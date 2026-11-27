@@ -107,6 +107,7 @@ League compatibility (2026-10-19): public `status=draft` with `kind=league` or `
 ## 부전승 홈·어웨이 (2026-10-27 확장)
 
 - `PUT /api/v1/admin/tournament-slots/:slotId/bye-side`: `{ side: 'HOME' | 'AWAY', expectedSide: 'HOME' | 'AWAY' }`.
+- 다른 경기로 옮길 때는 `PUT /api/v1/admin/tournament-slots/:slotId/bye-position`에 `sourceFixtureId`, `expectedSide`, `targetFixtureId`, `side`, `expectedOrigin`을 보낸다. 목적지의 기존 슬롯 ID, 승자 원천 경기 ID, 직접 배정한 팀의 참가 ID 또는 빈 자리의 목적지 경기 ID를 검증한다. 수동 부전승 저장 API는 `targetFixtureId`와 `targetSide`를 함께 받아 직행 경기를 연결한다.
   V1AuthGuard + mutation admin(owner/ops), support/비관리자 403. `side`는 원하는 최종 자리이며 같은 요청을 재전송해도 다시 뒤집지 않는다.
 - 부전승 슬롯과 바로 이전 라운드 WINNER 연결 하나를 가진 경기에서 허용한다. GROUP_RANK 부전승도 포함한다. 다른 경기로 이동하거나 상대를 바꾸지 않는다.
   슬롯 FK, 실제 경기/게임의 홈·어웨이 팀, 승자 edge의 targetSide, 부전승 sortOrder를 대회 잠금+게임 행 잠금 안의 단일 트랜잭션으로 교환한다.
@@ -1174,3 +1175,5 @@ assignment 확장: registrationIds는 자리 수만큼의 (UUID|null) 목록이�
 - 결과 생성 도중은in_progress이며 모든 결과/배정 후에만completed를 저장한다. seed 중에는CAS 기반 순차 배정, 완료 후autoAdvance를 켠다. 실패를 완료로 숨기지 않는다. 네트워크 타임아웃 때는 자동 중복 재시도하지 말고 관리자 목록의 생성 상태부터 확인한다.
 - availability 응답에 `rankedLeagueUsableTeamCount`, `rankedLeagueMaxTeamCount`를 추가해7명 팀 기준의 실제 상한을 표시한다. enabled=false/종목·config 부재는 두 필드를 생략할 수 있고UI는0으로 닫는다.
 - 응답 format은요청카테고리 ranked_leagues, teamCount/fixtureCount/gamesCreated/lineupsSubmitted/route와 테스트계정 목록을 제공한다. 비밀번호는 응답에 포함하지 않는다. 이 목업은 정식 UI 신청 통과 증거가 아니다.
+
+부전승 팀을 다른 팀과 맞바꾸는 경우 자리 배정 API에 상대 자리의 `swapSlotId`와 현재 부전승 팀의 `expectedRegistrationId`를 함께 보낸다. 두 자리는 같은 결선 조에 속해야 하며 서버가 양쪽 팀을 확인한 뒤 한 트랜잭션에서 교환한다.

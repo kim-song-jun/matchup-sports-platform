@@ -304,3 +304,5 @@ owner/ops authorization for sending is unchanged. Inbox creation, web acceptance
 acceptance are distinct measurements; missing historical payload/channel results remain unknown.
 A successful send with `historyRecorded:false` means the send completed but its audit write failed,
 and must not trigger an automatic resend. See [admin/ops](domains/admin-and-ops.md#수동-푸시-발송과-이력).
+
+공통 결선 수동 배정에서 템플릿의 조·순위는 기본 추천값이며 다른 조의 확정 참가팀도 경기 자리에 지정할 수 있다.

@@ -205,3 +205,6 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 회원·팀별 운영 조회 context와 상태 이력·문의·참가/공식 출전 기록은 active admin 전용이며 private/no-store다. 팀 목록은 종목·지역·팀장 검색을 지원한다. [관리자·운영 계약](./domains/admin-and-ops.md#회원팀-운영-정보-2026-11-19)을 따른다.
 
 회원 화면 대리 조회는 최근 로그인한 owner/ops가 별도 감사 grant로 시작하는 10분 조회 전용 세션이다. 일반 로그인 쿠키는 유지하며 모든 쓰기·운영 경로·소켓은 차단하고, 종료 시 감사 기록 후 관리자 화면으로 복귀한다. [관리자·운영 계약](./domains/admin-and-ops.md#회원-화면-대리-조회-2026-11-19)을 따른다.
+
+
+대진 초기화 POST는 정확한 confirmationText(초기화한다)를 요구하며, 변경 전 전체 대진 상태와 처리 결과 감사가 같은 트랜잭션에 저장된다. 상세는 tournaments 도메인 계약을 따른다.

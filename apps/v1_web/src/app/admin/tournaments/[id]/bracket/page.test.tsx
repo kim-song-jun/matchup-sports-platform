@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
   admin: { tournamentId: 't-1', canWrite: true, showToast: vi.fn() },
 }));
 
+vi.mock('@/components/admin/bracket-canvas/bracket-reset-button', () => ({
+  BracketResetButton: ({ tournamentId, canWrite }: { tournamentId: string; canWrite: boolean }) => canWrite ? <button data-tournament-id={tournamentId}>대진 초기화</button> : null,
+}));
+
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/tournaments/t-1/bracket',
   useRouter: () => ({ replace: mocks.replace }),
@@ -161,5 +165,17 @@ describe('AdminTournamentBracketPage — 신청 목록 조회 상태를 그림 �
     render(<AdminTournamentBracketPage />);
     expect(screen.getByTestId('list')).toHaveAttribute('data-confirmed-count', '0');
     expect(screen.getByTestId('list')).toHaveAttribute('data-registrations-status', 'pending');
+  });
+});
+
+describe('AdminTournamentBracketPage — 상단 초기화', () => {
+  it.each(['league', 'knockout', 'group_knockout', 'league_knockouts'])('%s 대진의 그림과 목록에서 상단 초기화 버튼을 유지한다', format => {
+    mocks.tournament.data = { format };
+    const rendered = render(<AdminTournamentBracketPage />);
+    expect(screen.getByRole('button', { name: '대진 초기화' })).toHaveAttribute('data-tournament-id', 't-1');
+    mocks.searchParams = new URLSearchParams('view=list');
+    rendered.rerender(<AdminTournamentBracketPage />);
+    expect(screen.getByRole('button', { name: '대진 초기화' })).toBeInTheDocument();
+    expect(screen.getByTestId('list')).toBeInTheDocument();
   });
 });

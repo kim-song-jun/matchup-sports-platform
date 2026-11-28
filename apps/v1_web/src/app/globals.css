@@ -5969,12 +5969,9 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   flex: none;
 }
 
+/* 목록 행(.tm-list-row)의 배경·테두리는 그대로 두고 버튼 기본 글꼴만 맞춘다 — 링크 행과 같은 모양. */
 .tm-team-more-menu-button {
-  width: 100%;
-  border: 0;
-  background: none;
   font: inherit;
-  text-align: left;
   color: inherit;
   cursor: pointer;
 }
@@ -5984,8 +5981,11 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   gap: var(--spacing-1);
 }
 
-/* 팀 채팅 — 하단 탭바가 없는 화면이라 탭바 높이를 빼고 안전영역 위에 띄운다. */
+/* 팀 채팅 — 셸 floatingSlot 이 아니라 팀 상세가 직접 그리므로 화면에 고정한다. 앱 틀(최대 480px)이 가운데에 놓이는
+ * 넓은 화면에서도 틀 오른쪽 끝에 붙게 남는 폭의 절반을 더한다. 하단 탭바가 없는 화면이라 안전영역 위에 띄운다. */
 .tm-team-chat-fab {
+  position: fixed;
+  right: calc((100vw - min(100vw, var(--v1-app-chrome-frame-width))) / 2 + 20px);
   bottom: calc(var(--v1-shell-safe-bottom) + var(--v1-shell-fab-gap));
   border: 0;
   cursor: pointer;
@@ -11861,9 +11861,11 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   padding-right: 0;
 }
 
-/* Desktop detail headings share the main-column edge with the member heading and cards. */
+/* Desktop detail headings share the main-column edge with the member heading and cards.
+ * 섹션(.tm-team-section) 안이나 회원 탭 패널 안에 든 제목도 잡도록 자손 선택자로 둔다 — 바로 아래 자식만 잡으면
+ * 팀 소개·활동 정보·참가 중인 경기 제목이 카드보다 20px 들어간다(PR #2569 alpha 확인). */
 @media (min-width: 1024px) {
-  .tm-team-detail-desktop-main > .tm-section-title {
+  .tm-team-detail-desktop-main .tm-section-title {
     padding-left: 0;
     padding-right: 0;
   }

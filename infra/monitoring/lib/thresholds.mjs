@@ -118,7 +118,7 @@ export const RULES = [
 /** Route 53 health checks live in us-east-1; the target path is part of the rule, the host is a parameter. */
 export const HEALTH_CHECKS = [
   { id: 'health-api', path: '/api/v1/health', title: '외부에서 /api/v1/health 가 안 열려요', anchor: '외부-헬스' },
-  { id: 'health-web', path: '/landing', title: '외부에서 /landing 이 안 열려요', anchor: '외부-헬스' },
+  { id: 'health-web', path: '/manifest.webmanifest', title: '외부에서 웹이 안 열려요(/manifest.webmanifest)', anchor: '외부-헬스' },
 ];
 
 /**

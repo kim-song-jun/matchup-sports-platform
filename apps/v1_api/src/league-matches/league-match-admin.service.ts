@@ -815,12 +815,12 @@ export class LeagueMatchAdminService {
     }, {
       // 팀 수 × 주차 수만큼 팀매치·게임·참가자 행을 한 트랜잭션에서 만들어, 대형 리그는
       // Prisma 기본 timeout(5초)을 쉽게 넘긴다.
-      // **앞단 ALB idle_timeout(60초)보다 낮아야 한다.** 예전 값 120초로는 운영자가 60초에
+      // **앞단 CloudFront 오리진 응답 대기(60초)보다 낮아야 한다.** 예전 값 120초로는 운영자가 60초에
       // 504 를 받아 "실패했다"고 믿는 동안 백엔드가 계속 돌아 **그대로 커밋**했다 —
       // 그 다음 클릭은 "이미 존재" 로 막히고 조가 잠긴다(대회 레인이 같은 이유로 이미
       // 45+5 로 내렸다: tournaments/league-fixture-generator.service.ts 의
-      // TRANSACTION_TIMEOUT_MS 주석, docs/ops/alb-idle-timeout.md).
-      // 45초 + maxWait 5초 = 최악 50초라 ALB 안에서 끝나고, 만료되면 열려 있던 쓰기는
+      // TRANSACTION_TIMEOUT_MS 주석, docs/ops/origin-response-timeout.md).
+      // 45초 + maxWait 5초 = 최악 50초라 60초 안에서 끝나고, 만료되면 열려 있던 쓰기는
       // 전부 롤백돼 운영자가 받는 실패가 실제 실패와 일치한다.
       timeout: 45_000,
       maxWait: 5_000,
@@ -955,7 +955,7 @@ export class LeagueMatchAdminService {
       );
       return carried;
     }, {
-      // 팀마다 리그 행 잠금 안에서 등록·명단을 쓴다 — 일괄 생성 레인과 같은 45초 + maxWait 5초(ALB 60초 안).
+      // 팀마다 리그 행 잠금 안에서 등록·명단을 쓴다 — 일괄 생성 레인과 같은 45초 + maxWait 5초(앞단 60초 안).
       timeout: 45_000,
       maxWait: 5_000,
     });
@@ -1431,12 +1431,12 @@ export class LeagueMatchAdminService {
       );
       return { cancelledCount, ids, cancelledFixtures };
     }, {
-      // **앞단 ALB idle_timeout(60초)보다 낮아야 한다.** 예전 값 120초로는 운영자가 60초에
+      // **앞단 CloudFront 오리진 응답 대기(60초)보다 낮아야 한다.** 예전 값 120초로는 운영자가 60초에
       // 504 를 받아 "실패했다"고 믿는 동안 백엔드가 계속 돌아 **그대로 커밋**했다 —
       // 그 다음 클릭은 "이미 존재" 로 막히고 조가 잠긴다(대회 레인이 같은 이유로 이미
       // 45+5 로 내렸다: tournaments/league-fixture-generator.service.ts 의
-      // TRANSACTION_TIMEOUT_MS 주석, docs/ops/alb-idle-timeout.md).
-      // 45초 + maxWait 5초 = 최악 50초라 ALB 안에서 끝나고, 만료되면 열려 있던 쓰기는
+      // TRANSACTION_TIMEOUT_MS 주석, docs/ops/origin-response-timeout.md).
+      // 45초 + maxWait 5초 = 최악 50초라 60초 안에서 끝나고, 만료되면 열려 있던 쓰기는
       // 전부 롤백돼 운영자가 받는 실패가 실제 실패와 일치한다.
       timeout: 45_000,
       maxWait: 5_000,
@@ -1553,7 +1553,7 @@ export class LeagueMatchAdminService {
       );
       return { slots: slotIds.length, fixtures: plan.fixtures.length, replaced };
     }, {
-      // 일괄 생성과 같은 이유 — ALB idle_timeout(60초)보다 낮아야 실패가 실제 실패와 일치한다.
+      // 일괄 생성과 같은 이유 — 앞단 오리진 응답 대기(60초)보다 낮아야 실패가 실제 실패와 일치한다.
       timeout: 45_000,
       maxWait: 5_000,
     });
@@ -1723,7 +1723,7 @@ export class LeagueMatchAdminService {
       return created;
     }, {
       // 리그 행 락을 기다린다 — 템플릿·재생성이 그 락을 45초까지 쥘 수 있어 Prisma 기본 5초면 정상 대기도 만료된다.
-      // 그 리그 레인과 같은 45초 + maxWait 5초(ALB idle_timeout 60초 안, 위 generateFixtures 주석).
+      // 그 리그 레인과 같은 45초 + maxWait 5초(앞단 60초 안, 위 generateFixtures 주석).
       timeout: 45_000,
       maxWait: 5_000,
     });

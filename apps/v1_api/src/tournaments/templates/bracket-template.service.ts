@@ -17,7 +17,7 @@ import { orderFixturesForTeardown } from './bracket-teardown-order';
 import { planBracketTemplate, type BracketTemplateInput, type BracketTemplatePlan } from './bracket-template-plan';
 import { ApplyBracketTemplateDto, toBracketTemplateInput } from './dto/bracket-template.dto';
 
-// 경기 최대 240개를 한 트랜잭션에서 만든다. 앞단 ALB idle_timeout(60초)보다 낮게 둔다
+// 경기 최대 240개를 한 트랜잭션에서 만든다. 앞단 CloudFront 오리진 응답 대기(60초)보다 낮게 둔다
 // (league-fixture-generator.service.ts 의 TRANSACTION_TIMEOUT_MS 주석과 같은 이유).
 const TRANSACTION_OPTIONS = { timeout: 45_000, maxWait: 5_000 } as const;
 

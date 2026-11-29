@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { AI_CRAWLER_USER_AGENTS, NAVER_USER_AGENT } from '@/lib/crawler-agents';
+import { AI_CRAWLER_USER_AGENTS, BLOCKED_CRAWLER_USER_AGENTS, NAVER_USER_AGENT } from '@/lib/crawler-agents';
 import { absoluteSiteUrl, NOTICES_FEED_PATH } from '@/lib/seo';
 import { PUBLIC_SITE_ALLOW_PATHS } from '@/lib/public-site/routes';
 
@@ -46,7 +46,8 @@ const fromTailDisallow = (allow: readonly string[]) => ['/', ...allow].map((pref
  * `User-agent: *`와 네이버 Yeti 는 정식 주소 신호(canonical)를 읽도록 꼬리 주소도 막지 않는다.
  * AI 크롤러(학습·검색 색인·실시간 열람)는 같은 allow/disallow 에 꼬리 주소 차단을 더한다 —
  * 전체 허용으로 열면 /admin·/my 같은 비공개 경로까지 넘어간다.
- * 명단과 각 크롤러를 허용하는 이유는 `@/lib/crawler-agents` 에 있다.
+ * 막는 크롤러(GPTBot)는 이름 있는 그룹으로 `Disallow: /` 만 받는다 — 로봇은 자기 이름에 맞는 그룹 하나만 따른다.
+ * 명단과 각 크롤러를 허용·차단하는 이유는 `@/lib/crawler-agents` 에 있다.
  */
 export default function robots(): MetadataRoute.Robots {
   const publicRule = { allow: ALLOWED_PATHS, disallow: DISALLOWED_PATHS };
@@ -57,6 +58,7 @@ export default function robots(): MetadataRoute.Robots {
       { userAgent: '*', ...publicRule },
       { userAgent: NAVER_USER_AGENT, ...publicRule },
       ...AI_CRAWLER_USER_AGENTS.map((userAgent) => ({ userAgent, ...aiRule })),
+      ...BLOCKED_CRAWLER_USER_AGENTS.map((userAgent) => ({ userAgent, disallow: '/' })),
     ],
     // Google·Bing 은 RSS 2.0 도 사이트맵 형식으로 받는다 — 공지 피드를 여기서 함께 알린다.
     sitemap: [absoluteSiteUrl('/sitemap.xml'), absoluteSiteUrl(NOTICES_FEED_PATH)],

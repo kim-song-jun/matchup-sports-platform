@@ -67,6 +67,7 @@ final class WidgetUpdater {
                     WidgetTokenStore.clear(app);
                     renderMessage(app, app.getString(R.string.widget_login_title), app.getString(R.string.widget_login_sub));
                     cancelLiveAlarm(app);
+                    LiveCard.cancel(app);
                 }
                 return;
             }
@@ -78,7 +79,7 @@ final class WidgetUpdater {
                 } catch (Exception ignored) {
                     return; // 다음 화면에서 다시(10분에 한 번까지).
                 }
-            } else if (WidgetTokenStore.refreshedWithin(app, now, 60_000)) {
+            } else if (WidgetTokenStore.refreshedWithin(app, now, hasWidgets(app) ? 60_000 : 5 * 60_000)) {
                 return;
             }
             refreshNow(app);
@@ -86,7 +87,8 @@ final class WidgetUpdater {
     }
 
     private static void refreshNow(Context context) {
-        if (!hasWidgets(context)) {
+        // 위젯이 없어도 알림 카드를 쓸 수 있으면(알림 허용) 계속 받는다.
+        if (!hasWidgets(context) && !LiveCard.allowed(context)) {
             cancelLiveAlarm(context);
             return;
         }
@@ -95,6 +97,7 @@ final class WidgetUpdater {
         if (token == null) {
             renderMessage(context, context.getString(R.string.widget_login_title), context.getString(R.string.widget_login_sub));
             cancelLiveAlarm(context);
+            LiveCard.cancel(context);
             return;
         }
         try {
@@ -106,6 +109,7 @@ final class WidgetUpdater {
             WidgetTokenStore.clear(context);
             renderMessage(context, context.getString(R.string.widget_login_title), context.getString(R.string.widget_login_sub));
             cancelLiveAlarm(context);
+            LiveCard.cancel(context);
         } catch (Exception e) {
             String cached = WidgetTokenStore.cachedJson(context);
             if (cached != null && now - WidgetTokenStore.cachedAt(context) < STALE_AFTER_MS) {
@@ -141,6 +145,7 @@ final class WidgetUpdater {
                 }
             }
             if (fetched) draw(context, plan, now, logos);
+            LiveCard.sync(context, plan, now, logos);
             if (plan.kind == WidgetPlan.Kind.LIVE && !"ENDED".equals(plan.live.state)) scheduleLiveAlarm(context, now);
             else cancelLiveAlarm(context);
         } catch (Exception e) {

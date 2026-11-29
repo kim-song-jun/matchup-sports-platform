@@ -20,6 +20,13 @@ public final class WidgetActionReceiver extends BroadcastReceiver {
             WidgetUpdater.refresh(context, pending::finish);
             return;
         }
+        if (LiveCard.ACTION_DISMISSED.equals(action)) {
+            // 사용자가 카드를 직접 밀어 닫았다 — 같은 경기는 다시 띄우지 않는다.
+            String gameId = intent.getStringExtra(LiveCard.EXTRA_GAME_ID);
+            if (gameId != null) WidgetTokenStore.saveDismissedCardGame(context, gameId);
+            pending.finish();
+            return;
+        }
         if (WidgetRenderer.ACTION_RESPOND.equals(action)) {
             String scheduleId = intent.getStringExtra(WidgetRenderer.EXTRA_SCHEDULE_ID);
             String status = intent.getStringExtra(WidgetRenderer.EXTRA_STATUS);

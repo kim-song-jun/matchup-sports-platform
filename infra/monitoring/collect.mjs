@@ -20,9 +20,10 @@ const STEP_TIMEOUT_MS = 15_000;
 const TOTAL_TIMEOUT_MS = 40_000;
 const CERT_DOMAIN = 'teameet.co.kr';
 const CERT_MOUNT = '/etc/letsencrypt';
-// docker logs reads a json-file log from its start; --tail makes it read from the end, so an nginx log
-// without rotation does not slow the minute down. A minute that hits the cap is reported, not hidden.
+// docker logs reads a json-file log from its start even with --since; --tail makes it read from the end, so
+// a long log does not slow the minute down. A read that hits the cap is reported, not hidden.
 const NGINX_TAIL_LINES = 20_000;
+const HEAP_TAIL_LINES = 20_000;
 
 const NAME_BY_LABEL = Object.fromEntries(Object.entries(CONTAINER_LABELS).map(([n, l]) => [l, n]));
 
@@ -73,9 +74,15 @@ export async function collectSample({ exec, readText, nowMs, state, env, certPat
   next.heapLast = { ...(state.heapLast ?? {}) };
   for (const label of Object.keys(heapOom)) {
     const logs = await step(`docker-logs-${label}`, () =>
-      exec('docker', ['logs', '--since', '70s', '--timestamps', NAME_BY_LABEL[label]]));
+      exec('docker', ['logs', '--since', '70s', '--tail', String(HEAP_TAIL_LINES), '--timestamps', NAME_BY_LABEL[label]]));
     if (!logs) continue;
-    const { count, lastCounted } = countNewHeapOom(splitLines(logs), state.heapLast?.[label] ?? null);
+    const lines = splitLines(logs);
+    // Not a `docker-logs-*` name: a cut-off read can miss a heap line, but the server is not down.
+    if (lines.length >= HEAP_TAIL_LINES) {
+      failed.push(`heap-logs-${label}-truncated`);
+      console.error(`[collector] heap-logs-${label}-truncated: ${lines.length} lines in 70s, heap deaths are a lower bound`);
+    }
+    const { count, lastCounted } = countNewHeapOom(lines, state.heapLast?.[label] ?? null);
     heapOom[label] = count;
     if (lastCounted) next.heapLast[label] = lastCounted;
   }

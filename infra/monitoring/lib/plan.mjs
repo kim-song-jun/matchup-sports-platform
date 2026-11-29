@@ -1,7 +1,7 @@
 // Builds the list of AWS CLI steps that create (or remove) the alerting stack, as data.
 // install.mjs prints them (default) or runs them (--apply). Nothing here touches AWS.
 import {
-  alarmName, HEALTH_CHECKS, LAMBDA_TIMEOUT_S, NAMESPACES, rulesFor, SPIKE_5XX_EXPRESSION,
+  alarmName, HEALTH_CHECKS, LAMBDA_TIMEOUT_S, NAMESPACES, rulesFor, SPIKE_5XX_EXPRESSION, splitsByContainer,
 } from './thresholds.mjs';
 
 export const DEFAULTS = {
@@ -76,6 +76,7 @@ export function alarmMetrics(env, rule, p) {
     return [metric('m1', s.namespace, s.metricName, s.period, s.stat, [{ Name: s.dimensionName, Value: value }])];
   }
   if (s.kind === 'sum-containers') {
+    if (!splitsByContainer(env)) return [metric('m1', ns, s.metricName, s.period, 'Sum')];
     const parts = s.containers.map((c, i) => ({
       ...metric(`m${i + 1}`, ns, s.metricName, s.period, 'Sum', [{ Name: 'Container', Value: c }]), ReturnData: false,
     }));
@@ -119,6 +120,17 @@ function heartbeatGate(env, region, now) {
       '--period', '900', '--statistics', 'Sum', '--query', 'Datapoints[0].Sum', '--output', 'text'],
   };
 }
+
+/**
+ * Alarms of rules that were removed from RULES. put-metric-alarm never deletes, so install removes these
+ * explicitly; CloudWatch's delete-alarms ignores names that do not exist.
+ */
+export const RETIRED_ALARMS = [
+  { env: 'prod', name: 'teameet-prod-ec2-credit-low' },
+  { env: 'alpha', name: 'teameet-alpha-web-restart' },
+  { env: 'alpha', name: 'teameet-alpha-collector-step-failed' },
+];
+const retiredAlarms = (p) => RETIRED_ALARMS.filter((a) => p.includeAlpha || a.env === 'prod').map((a) => a.name);
 
 export const alarmNames = (p) => {
   const r = resolve(p);
@@ -197,6 +209,11 @@ export function buildInstallPlan(input) {
           missing: rule.missing, topic, metrics: alarmMetrics(e, rule, p) }) });
     }
   }
+  const retired = retiredAlarms(p);
+  if (retired.length) {
+    add({ id: 'retire-alarms', title: `규칙에서 뺀 경보 ${retired.length}개 삭제(이미 없으면 그대로)`,
+      args: ['cloudwatch', 'delete-alarms', '--region', p.region, '--alarm-names', ...retired] });
+  }
   add({ id: 'alarm-lambda-errors', title: 'Lambda 가 실패하면 기존 메일 주제로(두 번째 길)',
     args: putAlarmArgs({ region: p.region, name: 'teameet-ops-slack-errors', description: 'Slack 전달 Lambda 오류', op: 'GreaterThanOrEqualToThreshold',
       threshold: 1, evaluationPeriods: 1, datapointsToAlarm: 1, missing: 'notBreaching', topic: mailTopic,
@@ -242,7 +259,7 @@ export function buildTeardownPlan(input) {
   const p = resolve(input);
   const steps = [];
   const byRegion = new Map();
-  for (const a of alarmNames(p)) {
+  for (const a of [...alarmNames(p), ...retiredAlarms(p).map((name) => ({ name }))]) {
     const region = a.region ?? p.region;
     byRegion.set(region, [...(byRegion.get(region) ?? []), a.name]);
   }

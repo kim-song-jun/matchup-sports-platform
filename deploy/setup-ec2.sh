@@ -192,6 +192,12 @@ else
   echo "🧩 DEPLOY_SYNC_V1_SEED_DATA=false 이므로 v1 seed sync를 건너뜁니다."
 fi
 
+# 11. 서버 사용량 수집기(infra/monitoring). 이게 빠지면 「수집기 끊김」 긴급 경보가 울린다.
+# 숫자가 올라가려면 인스턴스 역할에 PutMetricData 정책이 있어야 한다(infra/monitoring/README.md 설치 순서 3).
+echo "📈 서버 사용량 수집기 설치..."
+command -v node >/dev/null 2>&1 || sudo dnf install -y nodejs20
+sudo bash "$APP_DIR/infra/monitoring/install-collector.sh" --env prod --apply
+
 # 12. 상태 확인
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

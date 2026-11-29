@@ -64,14 +64,17 @@ health_value() { jq -r --arg s "$2" --arg k "$3" '.services[$s].healthcheck[$k] 
 for target in prod alpha; do
   if [[ "${target}" == prod ]]; then config="${web_config}"; else config="${alpha_config}"; fi
   for service in v1_api v1_web v1_web_b v1_game_operations_worker; do
-    start_period="$(duration_seconds "$(health_value "${config}" "${service}" start_period)")"
-    check_interval="$(duration_seconds "$(health_value "${config}" "${service}" interval)")"
-    check_retries="$(health_value "${config}" "${service}" retries)"
+    # duration_seconds 는 빈 값을 0 으로 바꾸므로 값이 있는지 먼저 본다.
+    start_period_value="$(health_value "${config}" "${service}" start_period)"
+    interval_value="$(health_value "${config}" "${service}" interval)"
     start_interval_value="$(health_value "${config}" "${service}" start_interval)"
-    if [[ ! "${check_retries}" =~ ^[1-9][0-9]*$ || "${check_interval}" == 0 || -z "${start_interval_value}" ]]; then
-      fail "${target} ${service}: healthcheck 의 interval·retries·start_interval 을 읽지 못했다"
+    check_retries="$(health_value "${config}" "${service}" retries)"
+    if [[ -z "${start_period_value}" || -z "${interval_value}" || -z "${start_interval_value}" || ! "${check_retries}" =~ ^[1-9][0-9]*$ ]]; then
+      fail "${target} ${service}: healthcheck 의 start_period·interval·start_interval·retries 중 없는 값이 있다"
       continue
     fi
+    start_period="$(duration_seconds "${start_period_value}")"
+    check_interval="$(duration_seconds "${interval_value}")"
     start_interval="$(duration_seconds "${start_interval_value}")"
     # 워커는 이 예산이 아니라 alpha-release-common.sh 의 wait_for_alpha_worker_healthy(36 × 5초)가 기다린다 — 길이는 같다.
     health_window=$(( start_period + check_interval * check_retries ))

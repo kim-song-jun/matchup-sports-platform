@@ -548,7 +548,7 @@ function TeamSelectStep({
             className="tm-btn tm-btn-lg tm-btn-primary [--button-fill-primary:var(--static-blue)] hover:[--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))]"
             disabled={!selectedTeamId || !hasManagerTeam || isCreating || nextBlocked}
             onClick={onNext}
-            aria-label="다음 단계: 동의 및 결제수단 선택"
+            aria-label="다음 단계: 동의 및 결제 수단 선택"
           >
             {isCreating ? '잠깐만요…' : '다음'}
           </button>

@@ -4,8 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FieldConsoleDemo } from './field-console-demo';
 import { TournamentOpsDemoEntry } from './demo-entry';
 import { DemoReturnLink, rememberDemoReturnPath } from './demo-return-link';
+import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { installMatchMedia } from '@/test/match-media';
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/field-console-demo', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/field-console-demo', useSearchParams: () => new URLSearchParams(), useRouter: () => router }));
 const EXPIRED_NOTICE = /설정된 시간이 끝났어요/;
 
 beforeEach(() => {
@@ -13,7 +17,7 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); router.push.mockClear(); router.replace.mockClear(); router.back.mockClear(); });
 
 describe('필드 운영콘솔 안내와 체험', () => {
   it('경기 콘솔 연습과 기존 주요 기능 안내를 각각 연결한다', () => {
@@ -59,7 +63,6 @@ describe('필드 운영콘솔 안내와 체험', () => {
     await user.click(screen.getByRole('button', { name: '직접 체험하기' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: '경기 콘솔 체험' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '대회 운영으로 돌아가기' })).toHaveAttribute('href', '/tournament-management');
     expect(screen.getByRole('button', { name: '경기 시작' })).toBeEnabled();
     expect(screen.getByLabelText(/스코어 블루 FC 0점, 오렌지 FS 0점/)).toBeInTheDocument();
     expect(network).not.toHaveBeenCalled();
@@ -92,7 +95,9 @@ describe('필드 운영콘솔 안내와 체험', () => {
     const history = screen.getByRole('heading', { name: /^최근 기록/ }).closest('section')!;
     expect(within(history).getByText(/옐로카드/)).toBeInTheDocument();
     expect(within(history).getByText(/윤겨울/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '안내 다시 보기' }));
+    await user.click(screen.getByRole('button', { name: '체험 메뉴' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '체험 메뉴' })).getByRole('button', { name: '안내 다시 보기' }));
+    expect(await screen.findByRole('dialog', { name: '먼저 팀·점수·경기 시간을 확인해요' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.getByLabelText(/스코어 블루 FC 1점, 오렌지 FS 0점/)).toBeInTheDocument();
     await command('일시 중지'); await command('재개');
@@ -125,6 +130,121 @@ describe('필드 운영콘솔 안내와 체험', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('경기 콘솔 체험 머리 — 한 줄 머리와 접힌 안내', () => {
+  let media: ReturnType<typeof installMatchMedia>;
+  beforeEach(() => { media = installMatchMedia(390); });
+  afterEach(() => {
+    media.restore();
+    __resetOverlayHistoryForTests();
+    __resetNavigationHistoryForTests();
+  });
+
+  async function openConsole() {
+    const user = userEvent.setup();
+    render(<FieldConsoleDemo />);
+    await user.click(screen.getByRole('button', { name: '건너뛰기' }));
+    return user;
+  }
+
+  it('머리에는 홈 링크와 체험 배지와 ⋯ 메뉴 하나만 남고 나머지는 메뉴 안에 있다', async () => {
+    const user = await openConsole();
+    // 콘솔 본문에도 머리가 있어 체험 머리는 홈 링크에서 찾는다.
+    const banner = screen.getByRole('link', { name: 'teameet' }).closest('header')!;
+    expect(within(banner).getAllByRole('link').map((link) => link.textContent)).toEqual(['teameet']);
+    expect(within(banner).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['체험 메뉴']);
+    expect(within(banner).getByText('구장 담당자 콘솔 · 샘플 체험')).toBeInTheDocument();
+    for (const name of ['대회 운영으로 돌아가기', '안내 다시 보기', '체험 초기화']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+    }
+    await user.click(within(banner).getByRole('button', { name: '체험 메뉴' }));
+    const menu = await screen.findByRole('dialog', { name: '체험 메뉴' });
+    expect(within(menu).getAllByRole('button').map((button) => button.textContent)).toEqual(
+      expect.arrayContaining(['대회 운영으로 돌아가기', '안내 다시 보기', '체험 초기화']),
+    );
+  });
+
+  it('데스크톱 폭에서는 같은 세 항목이 팝오버 메뉴로 열린다', async () => {
+    media.setWidth(1440);
+    const user = await openConsole();
+    await user.click(screen.getByRole('button', { name: '체험 메뉴' }));
+    const menu = await screen.findByRole('menu', { name: '체험 메뉴' });
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(
+      ['대회 운영으로 돌아가기', '안내 다시 보기', '체험 초기화'],
+    );
+  });
+
+  it('체험 안내문은 접혀 있다가 「체험 안내」를 누르면 펼쳐진다', async () => {
+    const user = await openConsole();
+    const notice = screen.getByText(/실제 구장 담당자와 같은 조작 화면이에요/);
+    const toggle = screen.getByRole('button', { name: '체험 안내' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(notice).not.toBeVisible();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(notice).toBeVisible();
+    expect(notice).toHaveTextContent('새로고침하면 체험 기록이 초기화돼요');
+    await user.click(toggle);
+    expect(notice).not.toBeVisible();
+  });
+
+  it('메뉴의 「체험 초기화」는 확인을 거쳐 샘플 기록을 지운다', async () => {
+    const user = await openConsole();
+    await user.click(screen.getByRole('button', { name: '경기 시작' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '경기 시작' }));
+    await user.click(await screen.findByRole('button', { name: '골' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /김하늘/ }));
+    await waitFor(() => expect(screen.getByLabelText(/스코어 블루 FC 1점, 오렌지 FS 0점/)).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: '체험 메뉴' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '체험 메뉴' })).getByRole('button', { name: '체험 초기화' }));
+    const confirm = await screen.findByRole('dialog', { name: '샘플 경기를 초기화할까요?' });
+    expect(screen.queryByRole('dialog', { name: '체험 메뉴' })).not.toBeInTheDocument();
+    await user.click(within(confirm).getByRole('button', { name: '초기화' }));
+    await waitFor(() => expect(screen.getByLabelText(/스코어 블루 FC 0점, 오렌지 FS 0점/)).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: '경기 시작' })).toBeEnabled();
+  });
+
+  // The return item must keep the back rule: a plain push would let a swipe-back land on the demo again.
+  it('메뉴의 「대회 운영으로 돌아가기」는 직전 항목이 목적지면 뒤로가기로 간다', async () => {
+    installNavigationHistory();
+    window.history.pushState({}, '', '/tournament-management');
+    window.history.pushState({}, '', '/field-console-demo');
+    rememberDemoReturnPath('/tournament-management');
+    const user = await openConsole();
+    await user.click(screen.getByRole('button', { name: '체험 메뉴' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '체험 메뉴' })).getByRole('button', { name: '대회 운영으로 돌아가기' }));
+    await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('직전 항목이 목적지가 아니면 저장해 둔 운영 화면으로 replace 한다', async () => {
+    installNavigationHistory();
+    window.history.pushState({}, '', '/home');
+    window.history.pushState({}, '', '/field-console-demo');
+    rememberDemoReturnPath('/my/tournament-staff');
+    const user = await openConsole();
+    await user.click(screen.getByRole('button', { name: '체험 메뉴' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '체험 메뉴' })).getByRole('button', { name: '대회 운영으로 돌아가기' }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/my/tournament-staff'));
+    expect(router.back).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('데스크톱 팝오버에서도 같은 뒤로가기 규칙으로 돌아간다', async () => {
+    media.setWidth(1440);
+    installNavigationHistory();
+    window.history.pushState({}, '', '/admin/ops/tournaments');
+    window.history.pushState({}, '', '/field-console-demo');
+    rememberDemoReturnPath('/admin/ops/tournaments');
+    const user = await openConsole();
+    await user.click(screen.getByRole('button', { name: '체험 메뉴' }));
+    await user.click(within(await screen.findByRole('menu', { name: '체험 메뉴' })).getByRole('menuitem', { name: '대회 운영으로 돌아가기' }));
+    await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+    expect(router.push).not.toHaveBeenCalled();
   });
 });
 

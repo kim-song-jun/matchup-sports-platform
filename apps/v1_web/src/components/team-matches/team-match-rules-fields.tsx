@@ -26,13 +26,14 @@ export function TeamMatchRulesFields({ rules }: { rules: TeamMatchRulesControl }
   return (
     <div data-team-match-field="rules" tabIndex={-1}>
       <h1 className="tm-text-heading">경기를 어떻게 진행하나요?</h1>
-      <p className="tm-text-body" style={{ marginTop: 'var(--spacing-2)' }}>
-        단판 또는 전후반을 선택하고 각 경기 시간을 입력해 주세요. 마지막 저장 버튼을 누르면 경기 정보와 함께 저장돼요.
-      </p>
       {rules.lockedReason ? <div role="status" className="tm-text-body" style={{ marginTop: 'var(--spacing-4)' }}>{rules.lockedReason}</div> : null}
-      {rules.error ? <ErrorState compact title="경기 규칙을 확인해 주세요" message={rules.error} onRetry={rules.onRetry} retryPending={rules.retryPending} /> : null}
+      {rules.error ? (
+        <div style={{ marginTop: 'var(--spacing-4)' }}>
+          <ErrorState compact title="경기 규칙을 확인해 주세요" message={rules.error} onRetry={rules.onRetry} retryPending={rules.retryPending} />
+        </div>
+      ) : null}
       {rules.allowDefaultChoice ? (
-        <button className="tm-btn tm-btn-md tm-btn-neutral" type="button" aria-pressed={rules.defaultSelected} onClick={rules.onKeepDefault}>
+        <button className="tm-btn tm-btn-md tm-btn-neutral" type="button" style={{ marginTop: 'var(--spacing-4)' }} aria-pressed={rules.defaultSelected} onClick={rules.onKeepDefault}>
           기존 기본 규칙 사용
         </button>
       ) : null}

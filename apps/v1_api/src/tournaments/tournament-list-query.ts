@@ -45,7 +45,7 @@ const STAGE_RANK: Record<NonNullable<TournamentListQueryDto['stage']>, number> =
 
 /**
  * Must stay equivalent to the Prisma `where` the public surface constants express
- * (TOURNAMENT_SURFACE_KIND, PUBLIC_COMPETITION_STATUS_WHERE, PUBLIC_TOURNAMENT_VISIBILITY_WHERE);
+ * (TOURNAMENT_SURFACE_KIND, PUBLIC_COMPETITION_STATUS_WHERE, PUBLIC_COMPETITION_WHERE);
  * the integration spec pins the two against each other.
  */
 function buildFilterSql(query: TournamentListQueryDto): Prisma.Sql {

@@ -27,6 +27,7 @@ import {
 } from './participant-name-gating';
 import { classifyTeamRecordCategory, type TeamRecordCategory } from './team-record-category';
 import { PUBLIC_OFFICIAL_TEAM_FACT_FILTER, PUBLIC_OFFICIAL_TEAM_FACT_JOINS } from './team-record-public-sql';
+import { PUBLIC_COMPETITION_WHERE, publicCompetitionTeamMatchSql } from '../../common/competition/competition-visibility';
 
 type GameSideRow = { readonly id: string; readonly sideKey: 'HOME' | 'AWAY'; readonly teamId: string | null };
 type GameParticipantRow = {
@@ -178,7 +179,7 @@ export class PublicTeamRecordsService {
           }),
       tournamentIds.length === 0
         ? []
-        : this.prisma.v1Tournament.findMany({ where: { id: { in: tournamentIds } }, select: { id: true, title: true } }),
+        : this.prisma.v1Tournament.findMany({ where: { id: { in: tournamentIds }, ...PUBLIC_COMPETITION_WHERE }, select: { id: true, title: true } }),
       // 리그 맥락(leagueId/leagueTitle)은 tournamentId 처럼 fact 에 직접 실려 있지
       // 않는다 -- 팀매치를 거쳐야만 얻어진다(game.teamMatchId -> V1TeamMatch.leagueId).
       // tournamentId 조회와 같은 "단일 IN 조회로 제목을 붙이는" 패턴을 그대로
@@ -202,7 +203,7 @@ export class PublicTeamRecordsService {
       leagueIds.length === 0
         ? []
         : await this.prisma.v1Tournament.findMany({
-            where: { id: { in: leagueIds }, kind: 'regular_league' },
+            where: { id: { in: leagueIds }, kind: 'regular_league', ...PUBLIC_COMPETITION_WHERE },
             select: { id: true, title: true },
           });
     const leagueTitleById = new Map(leagues.map((row) => [row.id, row.title]));
@@ -286,9 +287,8 @@ export class PublicTeamRecordsService {
         ON vp.game_id = g.id
        AND vp.mode IN ('LIVE', 'STATUS_ONLY', 'OFFICIAL_ONLY')
       LEFT JOIN v1_team_matches tm ON tm.id = g.team_match_id
-      LEFT JOIN v1_tournaments league ON league.id = COALESCE(tm.league_id, tm.tournament_id)
       WHERE trf.team_id = ${teamId}
-        AND (league.id IS NULL OR league.is_public IS TRUE)
+        AND ${publicCompetitionTeamMatchSql('tm')}
       ORDER BY season DESC
     `);
     return rows.map((row) => row.season);
@@ -326,9 +326,8 @@ export class PublicTeamRecordsService {
         ON game.id = trf.game_id
        AND game.current_official_revision_id = trf.revision_id
       LEFT JOIN v1_team_matches tm ON tm.id = game.team_match_id
-      LEFT JOIN v1_tournaments league ON league.id = COALESCE(tm.league_id, tm.tournament_id)
       WHERE trf.team_id = ${teamId}
-      AND (league.id IS NULL OR league.is_public IS TRUE)
+      AND ${publicCompetitionTeamMatchSql('tm')}
       ${seasonSql}
       ${cursorSql}
       ${typeSql}

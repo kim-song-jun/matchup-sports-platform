@@ -1,5 +1,5 @@
 import type { PrismaService } from '../prisma/prisma.service';
-import { PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../tournaments/tournament-surface-lookup';
+import { LIVE_COMPETITION_TEAM_MATCH_WHERE, PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
@@ -97,15 +97,10 @@ export async function countOfficialGameAppearances(
         officialAt: monthOnly ? { not: null, gte: monthStart, lt: nextMonthStart } : { not: null },
         // 공개 개인 기록과 같은 공식 게임 모집단. 팀매치를 빼면 개인 기록에는 3경기가
         // 보이는데 마이페이지 활동은 0회가 되어 같은 사용자의 두 화면이 모순된다.
+        // 본인 화면은 비공개 대회 경기도 세고, 공개 프로필은 공개 대회만 센다. 삭제·보류된 대회는 둘 다 뺀다.
         game: {
           sourceType: 'TEAM_MATCH',
-          ...(publicOnly
-            ? {
-                teamMatch: {
-                  is: PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
-                },
-              }
-            : {}),
+          teamMatch: { is: publicOnly ? PUBLIC_COMPETITION_TEAM_MATCH_WHERE : LIVE_COMPETITION_TEAM_MATCH_WHERE },
         },
       },
     },

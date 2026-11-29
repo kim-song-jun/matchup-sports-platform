@@ -1,4 +1,5 @@
 import { excludeUnfilledSlotFixturesWhere } from '../common/competition/unfilled-slot-gate';
+import { PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { genderRuleColumnFilter, normalizeGenderRule } from '../common/gender-rule';
 import { teamMatchChatEntitlementWhere } from '../chat/chat-entitlement';
 import { canConfirmTeamMatch, validateTeamMatchDates } from './team-match-dates';
@@ -64,12 +65,6 @@ import {
   WithdrawTeamMatchApplicationDto,
 } from './dto/team-match-application.dto';
 import { MyTeamMatchesQueryDto, TeamMatchEligibilityQueryDto, TeamMatchesQueryDto } from './dto/team-matches-query.dto';
-
-// A fixture is public while its league is public and not deleted. A deleted league's pages answer 404,
-// so its fixtures must neither be listed nor opened. Friendly matches (no league) always pass.
-const PUBLIC_LEAGUE_FIXTURE_WHERE: Prisma.V1TeamMatchWhereInput = {
-  OR: [{ leagueId: null }, { league: { is: { isPublic: true, deletedAt: null } } }],
-};
 
 type TeamMatchWithRelations = V1TeamMatch & {
   sport: { id: string; name: string };
@@ -276,7 +271,7 @@ export class TeamMatchesService {
       deletedAt: null,
       OR: [{ tournamentId: null }, { leagueId: { not: null } }],
       AND: [
-        PUBLIC_LEAGUE_FIXTURE_WHERE,
+        PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
         excludeUnfilledSlotFixturesWhere(),
         ...constraints,
         ...(isDefaultDiscovery
@@ -603,7 +598,7 @@ export class TeamMatchesService {
         AND: [
           { status: { notIn: ['cancelled', 'archived'] } },
           { OR: [{ tournamentId: null }, { leagueId: { not: null } }] },
-          PUBLIC_LEAGUE_FIXTURE_WHERE,
+          PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
           excludeUnfilledSlotFixturesWhere(),
           ...(matchStatusFilter === 'closed' || matchStatusFilter === 'recruiting'
             ? [deadlineAwareStatusWhere(matchStatusFilter, now)]
@@ -1985,7 +1980,7 @@ export class TeamMatchesService {
             { status: { not: 'cancelled' } },
             ...(options.includeCancelledLeague ? [{ leagueId: { not: null } }] : []),
           ],
-        }, PUBLIC_LEAGUE_FIXTURE_WHERE, {
+        }, PUBLIC_COMPETITION_TEAM_MATCH_WHERE, {
           OR: [
             { hostTeam: { status: 'active', deletedAt: null } },
             { hostTeamId: null, leagueId: null, tournamentId: null },

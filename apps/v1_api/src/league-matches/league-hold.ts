@@ -10,6 +10,14 @@ export const NOT_IN_HELD_LEAGUE_WHERE: Prisma.V1TeamMatchWhereInput = {
   OR: [{ leagueId: null }, { league: { is: { status: { not: 'on_hold' } } } }],
 };
 
+/**
+ * 삭제된 리그의 경기도 사람에게 알리거나 "다음 경기"로 올리지 않는다 — 리그 화면이 404 라 링크가 닫힌 화면으로 간다.
+ * 친선 경기(leagueId null)는 그대로 통과한다.
+ */
+export const NOT_IN_DELETED_LEAGUE_WHERE: Prisma.V1TeamMatchWhereInput = {
+  OR: [{ leagueId: null }, { league: { is: { deletedAt: null } } }],
+};
+
 /** 이 팀매치가 보류 리그의 경기인가. */
 export async function isTeamMatchInHeldLeague(tx: Prisma.TransactionClient, teamMatchId: string): Promise<boolean> {
   return (await tx.v1TeamMatch.count({ where: { id: teamMatchId, league: { is: { status: 'on_hold' } } } })) > 0;

@@ -55,7 +55,7 @@ describe('PlaceCard', () => {
     expect(screen.queryByRole('link', { name: /카카오맵/ })).not.toBeInTheDocument();
     const map = await screen.findByRole('link', { name: '망원한강공원 풋살장 지도 크게 보기' });
     expect(map.getAttribute('href')).toContain('https://map.kakao.com/link/map/');
-    expect(screen.queryByText(/정확한 위치가 등록되지 않았어요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/정확한 위치가 없어요/)).not.toBeInTheDocument();
   });
 
   it('길찾기를 누르면 앱 셸에서는 세 앱의 스킴 링크와 아이콘이 든 시트가 열리고 ESC 로 닫힌다', () => {
@@ -107,14 +107,14 @@ describe('PlaceCard', () => {
 
     expect(screen.getByText('아직 장소가 정해지지 않았어요.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '지도 앱에서 찾기' })).not.toBeInTheDocument();
-    expect(screen.queryByText(/정확한 위치가 등록되지 않았어요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/정확한 위치가 없어요/)).not.toBeInTheDocument();
   });
 
   it('좌표가 없으면 지도 없이 안내 문구와 "지도 앱에서 찾기" 버튼을 보여 준다', async () => {
     mockKakaoKey('test-js-key');
     renderCard(<PlaceCard place={nameOnly} platform="ios" />);
 
-    expect(screen.getByText(/정확한 위치가 등록되지 않았어요/)).toBeInTheDocument();
+    expect(screen.getByText(/정확한 위치가 없어요/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /지도 크게 보기/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /주소 복사/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '지도 앱에서 찾기' }));

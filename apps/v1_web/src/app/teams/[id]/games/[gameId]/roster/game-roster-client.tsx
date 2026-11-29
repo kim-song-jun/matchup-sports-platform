@@ -541,12 +541,12 @@ function RosterSection({
 
 function RosterLoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const status = error instanceof V1ApiError ? error.statusCode : null;
-  // 서버는 "이 팀이 뛰지 않는 경기"·친선·명단 없음을 같은 404 로 준다 — 셋을 함께 안내한다.
+  // 서버는 "이 팀이 뛰지 않는 경기"·친선·명단 없음을 같은 404 로 준다 — 한 문장으로 함께 안내한다.
   if (status === 404) {
     return (
       <EmptyState
         title="이 경기는 경기 명단이 없어요"
-        sub="이 팀이 뛰는 대회·리그 경기가 아니거나, 대진이 바뀌었거나, 참가 신청이 아직 확정되지 않았어요. 친선 경기는 참석명단에서 출전 선수를 정해요."
+        sub="이 팀의 경기가 아니거나 아직 확정 전이에요. 친선 경기는 참석명단에서 정해요."
       />
     );
   }

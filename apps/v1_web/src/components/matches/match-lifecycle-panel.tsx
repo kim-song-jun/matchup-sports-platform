@@ -53,7 +53,7 @@ export function MatchLifecyclePanel({ id, domain, status, lifecycle, canManage, 
       <h2 className="tm-text-body-lg" style={{ margin: 0 }}>{onHold ? '보류 · 진행 결정 대기' : status === 'in_progress' ? '진행 중' : status === 'completion_pending' ? '종료 확인 필요' : status === 'scheduled' ? '진행 확정' : status === 'cancelled' ? '취소된 매치' : status === 'completed' ? '완료된 매치' : '매치 관리'}</h2>
       {onHold ? <p className="tm-text-body" style={{ margin: '8px 0 0', color: 'var(--text-muted)' }}>
         {lifecycle.onHoldReason === 'NO_OPPONENT' ? '확정된 상대팀이 없어 보류됐어요. 주최팀이 일정을 변경하거나 취소할 수 있어요.'
-          : lifecycle.onHoldReason === 'NO_PARTICIPANTS' ? '주최자 외 확정 참가자가 없어 보류됐어요. 일정을 변경해 다시 모집할 수 있어요.'
+          : lifecycle.onHoldReason === 'NO_PARTICIPANTS' ? '확정 참가자가 없어 보류됐어요.'
           : `현재 확정 인원은 ${current ?? 0}/${capacity ?? 0}명이에요. 주최자의 진행 결정을 기다리고 있어요.`}
       </p> : null}
       {canManage ? <>

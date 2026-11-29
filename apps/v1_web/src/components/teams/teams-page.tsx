@@ -512,9 +512,9 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   ].filter(Boolean);
   // 기본 상태 '가입 가능'은 칩 없이 두고 예외(모집 마감·정원 마감)만 알린다(H2·G13) — 주황 주의 칩.
   const alertChip = team.status === 'closed' ? team.statusLabel : undefined;
-  // 정원이 다 찬 팀 — 버튼이 '정원 마감'으로 막힐 때 왜 막혔는지·언제 다시 되는지 버튼 위에 한 줄(A안).
+  // 정원이 다 찬 팀 — 버튼이 '정원 마감'으로 막힐 때 왜 막혔는지 버튼 위에 한 줄(A안).
   const fullNotice = cta === '정원 마감' ? (
-    <p className="tm-text-caption tm-team-full-notice">정원이 다 찼어요. 자리가 나면 다시 신청할 수 있어요.</p>
+    <p className="tm-text-caption tm-team-full-notice">정원이 다 찼어요.</p>
   ) : null;
   // 만든 지 3개월이 안 된 팀 — 경기·후기가 아직 없는 이유를 한 단어로 알린다(2026-11-26 사용자 확정).
   const newTeamBadge = team.isNew ? '신생팀' : undefined;

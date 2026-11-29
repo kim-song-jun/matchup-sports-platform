@@ -38,6 +38,7 @@ export function TournamentVenuePrepSection({
   announcements: TournamentAnnouncementSummary[];
 }) {
   const items = getTournamentVenuePrepItems({ venue: place?.name ?? null, parkingInfo, announcements });
+  if (!place && items.length === 0) return null;
 
   return (
     <section aria-labelledby="venue-prep-heading" style={{ marginTop: 24 }}>

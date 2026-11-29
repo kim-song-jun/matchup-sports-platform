@@ -12,7 +12,7 @@ export type TournamentVenuePrepItem = {
   label: string;
   value: string;
   detail: string | null;
-  /** null이면 상태 배지를 렌더하지 않는다. venue가 없는 극히 드문 폴백 분기만 공지 유무에 따라 배지를 쓴다. */
+  /** null이면 상태 배지를 렌더하지 않는다. venue가 없는 극히 드문 폴백 분기만 장소 공지 행에 배지를 쓴다. */
   status: HubState | null;
   actionLabel: string | null;
   href: string | null;
@@ -29,9 +29,13 @@ export type TournamentPostEventCard = {
   href: string | null;
 };
 
+/** `v1_tournaments.parking_info` 컬럼 기본값. 운영진이 주차 안내를 넣지 않은 행에 이 문장이 들어 있다. */
+const UNSET_PARKING_INFO = '주차와 입장 동선은 지도에서 확인해요.';
+
 /**
  * 장소 이름·주소·지도·길찾기는 PlaceCard 가 맡는다. 여기서는 그 아래 덧붙는 사실 행만 만든다 —
- * 대회가 정한 주차 안내와 운영진 장소 공지. venue 가 없는 극히 드문 경우에만 공지-only 폴백을 쓴다.
+ * 대회가 정한 주차 안내와 운영진 장소 공지. venue 가 없는 극히 드문 경우에만 공지-only 폴백을 쓰고,
+ * 그때 공지도 없으면 행이 없다.
  */
 export function getTournamentVenuePrepItems({
   venue = null,
@@ -47,7 +51,7 @@ export function getTournamentVenuePrepItems({
 
   if (venue) {
     const items: TournamentVenuePrepItem[] = [];
-    if (parkingInfo) {
+    if (parkingInfo && parkingInfo !== UNSET_PARKING_INFO) {
       items.push({
         key: 'parking',
         label: '주차',
@@ -72,16 +76,16 @@ export function getTournamentVenuePrepItems({
     return items;
   }
 
+  if (!venueNoticeLink) return [];
+
   return [
     {
       key: 'parking',
       label: '주차',
-      value: venueNotice ? '공지 확인 가능' : '운영진 공지 확인',
-      detail: venueNotice
-        ? '주차와 현장 입장 안내는 장소·준비 공지 기준으로 확인해요.'
-        : '주차와 입장 동선은 현장 운영 공지로 업데이트돼요.',
-      status: venueNotice ? 'available' : 'operator_update',
-      actionLabel: venueNoticeLink ? '공지 보기' : null,
+      value: '공지 확인 가능',
+      detail: '주차와 현장 입장 안내는 장소·준비 공지 기준으로 확인해요.',
+      status: 'available',
+      actionLabel: '공지 보기',
       href: venueNoticeLink,
     },
   ];

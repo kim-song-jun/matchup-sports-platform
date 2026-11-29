@@ -61,7 +61,8 @@ describe('match lifecycle actions', () => {
 
   it('no-participant and guest surfaces never expose proceeding', () => {
     mount(<MatchLifecyclePanel id="test" domain="matches" status="on_hold" lifecycle={{ ...lifecycle, canConfirmProceed: false, onHoldReason: 'NO_PARTICIPANTS' }} canManage={false} current={1} capacity={10} />);
-    expect(screen.getByText(/주최자 외 확정 참가자가 없어/)).toBeInTheDocument();
+    expect(screen.getByText('확정 참가자가 없어 보류됐어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/다시 모집할 수 있어요/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 

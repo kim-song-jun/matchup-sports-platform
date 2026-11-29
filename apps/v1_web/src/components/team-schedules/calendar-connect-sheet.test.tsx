@@ -53,8 +53,10 @@ describe('내 일정 — 캘린더 연결', () => {
     expect(api.v1Post).toHaveBeenCalledWith('/me/calendar-feed');
     expect(screen.queryByRole('button', { name: '캘린더 주소 만들기' })).toBeNull();
     // 버튼 → 안내 → 주소 → 설명 순서(설명이 맨 위에서 버튼을 밀어내지 않는다).
-    const description = screen.getByText(/앞으로 있을 팀 일정과 내 경기가 캘린더에 자동으로 들어와요/);
+    const description = screen.getByText('팀 일정과 내 경기가 캘린더에 자동으로 들어와요.');
     expect(copy.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // 「바뀌면 따라 바뀐다」는 자동이라는 말에 들어 있어 따로 풀어 쓰지 않는다.
+    expect(screen.queryByText(/따라 바뀌고/)).toBeNull();
     expect(screen.getByLabelText('캘린더 구독 주소')).toHaveValue(connectedFeed.feedUrl);
   });
 
@@ -97,7 +99,24 @@ describe('내 일정 — 캘린더 연결', () => {
     expect(google).toHaveAccessibleName('구글 캘린더에 추가 (새 창으로 열려요)');
     expect(screen.queryByRole('link', { name: '캘린더에서 열기' })).toBeNull();
     expect(screen.getByRole('button', { name: '주소 복사' })).toBeInTheDocument();
-    expect(screen.getByText(/갤럭시 캘린더에도 보여요/)).toBeInTheDocument();
+    expect(screen.getByText(/구독해 주세요\. 안 보이면/)).toBeInTheDocument();
+  });
+
+  it('갤럭시: 안 보일 때의 해결 방법은 ⓘ 를 눌러야 펼쳐지고 다시 누르면 접힌다', async () => {
+    shell.value = 'android';
+    api.v1Get.mockResolvedValue(connectedFeed);
+    renderButton();
+    openSheet();
+    const info = await screen.findByRole('button', { name: '자세히 보기' });
+    expect(info).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/갤럭시 캘린더에도 보여요/)).toBeNull();
+
+    fireEvent.click(info);
+    expect(info).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/갤럭시 캘린더에도 보여요\(안 보이면 구글 계정의 캘린더 동기화 설정에서 이 캘린더가 켜져 있는지 확인해 주세요\)/)).toBeInTheDocument();
+
+    fireEvent.click(info);
+    expect(screen.queryByText(/갤럭시 캘린더에도 보여요/)).toBeNull();
   });
 
   it('주소 복사: 클립보드에 구독 주소가 들어가고 「복사했어요」로 바뀐다', async () => {

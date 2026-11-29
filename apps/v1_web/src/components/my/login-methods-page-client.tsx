@@ -81,7 +81,7 @@ function ProviderRow({
 }: {
   mark: ProviderMarkKind;
   label: string;
-  caption: string;
+  caption?: string;
   /** 설명 아래 줄 — 연결된 수단의 "연결 해제" 버튼 또는 해제할 수 없는 이유. */
   detail?: ReactNode;
   badge?: ReactNode;
@@ -96,7 +96,7 @@ function ProviderRow({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>{label}</div>
           {/* caption 에는 계정 이메일이 들어온다 — 공백이 없어 keep-all 만으로는 좁은 폭에서 배지 쪽으로 넘친다. */}
-          <div className="tm-text-caption" style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{caption}</div>
+          {caption ? <div className="tm-text-caption" style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{caption}</div> : null}
           {detail}
         </div>
         {badge}
@@ -382,7 +382,7 @@ export function LoginMethodsPageClient() {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
           <p className="tm-text-body" style={{ margin: 0, color: 'var(--text-muted)', wordBreak: 'keep-all' }}>
-            {canLink ? '이 계정에 연결된 로그인 방법이에요. 카카오·Apple·이메일을 연결하면 같은 계정으로 바로 로그인할 수 있어요.' : '이 계정에 연결된 로그인 방법이에요.'}
+            어느 방법으로든 같은 계정에 들어와요.
           </p>
           {needsSignup ? (
             <div style={{ display: 'grid', gap: 12 }}>
@@ -455,7 +455,7 @@ export function LoginMethodsPageClient() {
                 <ProviderRow
                   mark="kakao"
                   label="카카오 로그인"
-                  caption={canLink ? '연결하면 카카오 버튼으로도 이 계정에 들어와요' : unavailableCaption}
+                  caption={canLink ? undefined : unavailableCaption}
                   action={canLink ? (
                     <Button
                       size="lg"
@@ -512,7 +512,7 @@ export function LoginMethodsPageClient() {
           </Card>
           {canLink && !has('kakao') ? (
             <p className="tm-text-caption" style={{ margin: 0, paddingInline: 4 }}>
-              연결할 때 카카오 화면으로 이동했다가 돌아와요. 연결해도 팀과 경기 기록은 그대로예요.
+              연결해도 팀·경기 기록은 그대로예요.
             </p>
           ) : null}
           {canLink && !has('email') ? (

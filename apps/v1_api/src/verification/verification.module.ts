@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { EmailVerificationService } from './email-verification.service';
 import { PhoneVerificationService } from './phone-verification.service';
+import { SmsDailyCapService } from './sms-daily-cap.service';
 import { EMAIL_SENDER } from './email/email-sender';
 import { SesEmailSender } from './email/ses-email-sender';
 import { SmsEventLogService } from './sms-event-log.service';
@@ -18,6 +19,7 @@ import { VerificationService } from './verification.service';
     VerificationService,
     VerificationDispatcherService,
     SmsEventLogService,
+    SmsDailyCapService,
     SolapiSmsSender,
     GabiaSmsSender,
     {

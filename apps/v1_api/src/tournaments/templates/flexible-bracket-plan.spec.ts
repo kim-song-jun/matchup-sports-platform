@@ -111,7 +111,64 @@ describe('flexible bracket', () => {
     expect(p.slots.filter(row => row.kind === 'GROUP_RANK')).toHaveLength(size);
   });
 
-  it.each([0, 3, 65, 66, 4.5])('rejects invalid standalone count %i', (size) => {
+  it.each([0, 1, 65, 66, 4.5])('rejects invalid standalone count %i', (size) => {
     expect(() => plan({ kind: 'knockout', schemaVersion: 2, size, thirdPlace: false })).toThrow();
+  });
+
+  it('2 teams make a single final with no bye', () => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size: 2, thirdPlace: false, drawSeed: 7 });
+    expect(p.groups.map(group => [group.phase, group.name])).toEqual([['final', '결승']]);
+    expect(p.fixtures).toHaveLength(1);
+    expect(p.fixtures[0]).toMatchObject({ groupKey: 'ko:final', round: '결승' });
+    expect(p.fixtures[0].homeSlotKey).not.toBeNull();
+    expect(p.fixtures[0].awaySlotKey).not.toBeNull();
+    expect(p.slots).toHaveLength(2);
+    expect(p.byeSlots).toHaveLength(0);
+    expect(p.edges).toHaveLength(0);
+  });
+
+  it('3 teams give one team a bye straight into the final', () => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size: 3, thirdPlace: false, drawSeed: 7 });
+    expect(p.groups.map(group => group.phase)).toEqual(['semi', 'final']);
+    expect(p.fixtures).toHaveLength(2);
+    expect(p.slots).toHaveLength(3);
+    expect(p.byeSlots).toHaveLength(1);
+    expect(p.slots.filter(slot => slot.byeSortOrder != null)).toHaveLength(1);
+    expect(p.edges).toEqual([expect.objectContaining({ outcome: 'WINNER', targetFixtureKey: 'ko:2:0' })]);
+  });
+
+  it.each([
+    [4, { groups: ['semi', 'final'], fixtures: 3, edges: 2, byes: 0 }],
+    [8, { groups: ['quarter', 'semi', 'final'], fixtures: 7, edges: 6, byes: 0 }],
+    [12, { groups: ['round16', 'quarter', 'semi', 'final'], fixtures: 11, edges: 10, byes: 4 }],
+  ])('%i teams keep the same bracket shape', (size, expected) => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size, thirdPlace: false, drawSeed: 7 });
+    expect(p.groups.map(group => group.phase)).toEqual(expected.groups);
+    expect(p.fixtures).toHaveLength(expected.fixtures);
+    expect(p.edges).toHaveLength(expected.edges);
+    expect(p.byeSlots).toHaveLength(expected.byes);
+    expect(p.slots).toHaveLength(size);
+  });
+
+  it.each([2, 3])('%i teams cannot have a third-place match', (size) => {
+    expect(() => plan({ kind: 'knockout', schemaVersion: 2, size, thirdPlace: true })).toThrow();
+  });
+
+  it.each([2, 3])('%i teams have a complete playable path to the final', (size) => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size, thirdPlace: false, drawSeed: 7 });
+    expect(p.fixtures).toHaveLength(size - 1);
+    const participants = new Map(p.slots.map((slot, i) => [slot.key, new Set([i])]));
+    const winners = new Map<string, Set<number>>();
+    for (const fixture of p.fixtures) {
+      const sides = (['HOME', 'AWAY'] as const).map((side) => {
+        const key = side === 'HOME' ? fixture.homeSlotKey : fixture.awaySlotKey;
+        const edges = p.edges.filter((edge) => edge.targetFixtureKey === fixture.key && edge.targetSide === side);
+        expect(Number(key !== null) + edges.length).toBe(1);
+        return key ? participants.get(key)! : winners.get(edges[0].sourceFixtureKey)!;
+      });
+      expect([...sides[0]].filter((id) => sides[1].has(id))).toEqual([]);
+      winners.set(fixture.key, new Set([...sides[0], ...sides[1]]));
+    }
+    expect(winners.get('ko:2:0')?.size).toBe(size);
   });
 });

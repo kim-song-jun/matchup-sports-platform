@@ -185,10 +185,56 @@ test('a clean pass publishes zero-valued counters and a heartbeat', async () => 
   assert.ok(data.every((d) => d.Timestamp === '2026-11-20T01:51:00.000Z'));
 });
 
-test('alpha publishes only what its five alarms read', async () => {
-  const { sample } = await run({}, {}, 'alpha');
-  const names = new Set(buildMetricData('alpha', sample).map((d) => d.MetricName));
-  assert.deepEqual([...names].sort(), ['CollectorSeconds', 'DiskUsedPct', 'HeapOom', 'Heartbeat', 'Restarts', 'StepFailures']);
+test('alpha publishes four metrics: restarts and heap deaths as one total each, no container dimension', async () => {
+  const first = await run({}, {}, 'alpha');
+  const { sample } = await run(first.nextState, {
+    inspect: inspectJson({ webStarted: '2026-11-20T01:53:36Z' }), webLogs: fx.HEAP_FATAL_1,
+  }, 'alpha');
+  const data = buildMetricData('alpha', sample);
+  assert.deepEqual(data.map((d) => d.MetricName).sort(), ['DiskUsedPct', 'HeapOom', 'Heartbeat', 'Restarts']);
+  assert.ok(data.every((d) => !d.Dimensions), 'one series per metric name');
+  assert.equal(data.find((d) => d.MetricName === 'Restarts').Value, 1);
+  assert.equal(data.find((d) => d.MetricName === 'HeapOom').Value, 1);
+  const quiet = buildMetricData('alpha', first.sample);
+  assert.equal(quiet.find((d) => d.MetricName === 'Restarts').Value, 0, 'a quiet minute is a published 0');
+});
+
+test('prod keeps restarts and heap deaths per container', async () => {
+  const first = await run({});
+  const { sample } = await run(first.nextState, { inspect: inspectJson({ webStarted: '2026-11-20T01:53:36Z' }), webLogs: fx.HEAP_FATAL_1 });
+  const data = buildMetricData('prod', sample);
+  const web = (name) => data.find((d) => d.MetricName === name && d.Dimensions?.[0]?.Value === 'web').Value;
+  assert.equal(web('Restarts'), 1);
+  assert.equal(web('HeapOom'), 1);
+  assert.equal(data.filter((d) => d.MetricName === 'Restarts' && !d.Dimensions).length, 0);
+});
+
+test('heap logs are read from the end of the file, only the last 70 seconds', async () => {
+  const fake = fakeExec();
+  await collectSample({ exec: fake.exec, readText: async () => fx.MEMINFO, nowMs: NOW, state: {}, env: 'prod' });
+  for (const name of ['teameet_v1_web', 'teameet_v1_api', 'teameet_v1_game_operations_worker']) {
+    assert.ok(fake.calls.includes(`docker logs --since 70s --tail 20000 --timestamps ${name}`), name);
+  }
+});
+
+test('heap deaths across the 10-second overlap of two windows: the old line once, the new line once', async () => {
+  const first = await run({});
+  const second = await run(first.nextState, { webLogs: fx.HEAP_FATAL_1 });
+  assert.equal(second.sample.heapOom.web, 1);
+  // the next window still holds HEAP_FATAL_1 at its start and a new death after it
+  const third = await run(second.nextState, { webLogs: `${fx.HEAP_FATAL_1}\n${fx.GC_LINE}\n${fx.HEAP_FATAL_2}` });
+  assert.equal(third.sample.heapOom.web, 1);
+  assert.equal(third.nextState.heapLast.web, fx.HEAP_FATAL_2.split(' ')[0]);
+  const fourth = await run(third.nextState, { webLogs: fx.HEAP_FATAL_2 });
+  assert.equal(fourth.sample.heapOom.web, 0);
+});
+
+test('a heap read that fills the line cap is reported but keeps the heartbeat', async () => {
+  const lines = [...Array.from({ length: 19_999 }, () => fx.GC_LINE), fx.HEAP_FATAL_1].join('\n');
+  const { sample } = await run({}, { webLogs: lines });
+  assert.deepEqual(sample.failed, ['heap-logs-web-truncated']);
+  assert.equal(sample.heapOom.web, 1, 'what was read still counts');
+  assert.ok(buildMetricData('prod', sample).some((d) => d.MetricName === 'Heartbeat'));
 });
 
 test('bot names become a Bot dimension only when asked', async () => {

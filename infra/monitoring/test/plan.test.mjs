@@ -4,7 +4,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from '../install.mjs';
 import {
-  alarmMetrics, buildInstallPlan, buildTeardownPlan, DEFAULTS, lambdaPolicy, serverPolicy,
+  alarmMetrics, buildInstallPlan, buildTeardownPlan, DEFAULTS, lambdaPolicy, RETIRED_ALARMS, serverPolicy,
 } from '../lib/plan.mjs';
 import { buildMetricData } from '../lib/metrics.mjs';
 import { assertApplicable, firstLine, normalizeCapture, renderCommand, runPlan } from '../lib/run-plan.mjs';
@@ -245,6 +245,27 @@ test('every container-summing alarm adds up exactly the containers the collector
   }
 });
 
+test('alpha restart and heap alarms read the one total the alpha collector publishes, with no metric math', () => {
+  const published = buildMetricData('alpha', { nowMs: 0, restarts: {}, heapOom: {}, failed: [] });
+  for (const rule of rulesFor('alpha').filter((r) => r.source.kind === 'sum-containers')) {
+    const m = alarmMetrics('alpha', rule, { instanceIds: {}, rdsId: '' });
+    assert.equal(m.length, 1, rule.id);
+    const { Namespace, MetricName, Dimensions } = m[0].MetricStat.Metric;
+    assert.equal(Namespace, 'Teameet/Ops/Alpha');
+    assert.equal(Dimensions, undefined, rule.id);
+    assert.ok(published.some((d) => d.MetricName === MetricName && !d.Dimensions), `${rule.id}: the collector publishes ${MetricName}`);
+  }
+});
+
+test('every alpha alarm reads a metric the alpha collector publishes', () => {
+  const published = new Set(buildMetricData('alpha', { nowMs: 0, restarts: {}, heapOom: {}, diskUsedPct: 50, failed: [] }).map((d) => d.MetricName));
+  for (const rule of rulesFor('alpha')) {
+    for (const m of alarmMetrics('alpha', rule, { instanceIds: {}, rdsId: '' }).filter((x) => x.MetricStat)) {
+      assert.ok(published.has(m.MetricStat.Metric.MetricName), `${rule.id} reads ${m.MetricStat.Metric.MetricName}`);
+    }
+  }
+});
+
 test('alarm metrics: EC2 and RDS rules carry their own dimension values, alpha never reads prod namespaces', () => {
   const p = { instanceIds: { prod: 'i-prod', alpha: 'i-alpha' }, rdsId: 'rds-main' };
   const ec2 = alarmMetrics('prod', RULES.find((r) => r.id === 'ec2-cpu-high'), p)[0].MetricStat.Metric;
@@ -253,6 +274,35 @@ test('alarm metrics: EC2 and RDS rules carry their own dimension values, alpha n
   assert.deepEqual(rds.Dimensions, [{ Name: 'DBInstanceIdentifier', Value: 'rds-main' }]);
   const alpha = alarmMetrics('alpha', rulesFor('alpha').find((r) => r.id === 'disk-high'), p)[0].MetricStat.Metric;
   assert.equal(alpha.Namespace, 'Teameet/Ops/Alpha');
+});
+
+test('install deletes the alarms of removed rules, and none of them is an alarm the plan still creates', () => {
+  const plan = buildInstallPlan(ids);
+  const retire = plan.filter((s) => s.args?.[1] === 'delete-alarms');
+  assert.equal(retire.length, 1);
+  const names = retire[0].args.slice(retire[0].args.indexOf('--alarm-names') + 1);
+  assert.deepEqual(names, RETIRED_ALARMS.map((a) => a.name));
+  assert.equal(retire[0].args[retire[0].args.indexOf('--region') + 1], 'ap-northeast-2');
+  const created = new Set(plan.filter((s) => s.args?.[1] === 'put-metric-alarm').map((s) => s.args[s.args.indexOf('--alarm-name') + 1]));
+  for (const n of names) assert.ok(!created.has(n), `${n} would be created and deleted in one run`);
+  assert.ok(!names.some((n) => /backup|slack-errors/.test(n)), 'hand-made and delivery-failure alarms are never retired');
+  const prodOnly = buildInstallPlan({ ...ids, includeAlpha: false }).find((s) => s.id === 'retire-alarms').args;
+  assert.ok(!prodOnly.some((a) => a.includes('alpha')), '--no-alpha leaves alpha alarms alone');
+});
+
+test('teardown also removes alarms of removed rules', () => {
+  const seoul = buildTeardownPlan(ids).find((s) => s.id === 'delete-alarms-ap-northeast-2').args;
+  for (const { name } of RETIRED_ALARMS) assert.ok(seoul.includes(name), name);
+});
+
+test('the CPU surplus alarm sums one day of charged credits', () => {
+  const a = buildInstallPlan(ids).find((s) => s.id === 'alarm-prod-ec2-credit-surplus').args;
+  const [m] = JSON.parse(a[a.indexOf('--metrics') + 1]);
+  assert.equal(m.MetricStat.Metric.MetricName, 'CPUSurplusCreditsCharged');
+  assert.equal(m.MetricStat.Period, 86400);
+  assert.equal(m.MetricStat.Stat, 'Sum');
+  assert.equal(a[a.indexOf('--threshold') + 1], '300');
+  assert.equal(buildInstallPlan(ids).find((s) => s.id === 'alarm-prod-ec2-credit-low'), undefined);
 });
 
 test('the collector-silent alarm treats missing data as breaching, a counter alarm does not', () => {

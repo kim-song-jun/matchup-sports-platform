@@ -1,4 +1,4 @@
-import { CONTAINERS, HEAP_CONTAINERS } from './thresholds.mjs';
+import { CONTAINERS, HEAP_CONTAINERS, splitsByContainer } from './thresholds.mjs';
 
 // docker container name -> short label used as the `Container` dimension.
 export const CONTAINER_LABELS = {
@@ -8,9 +8,8 @@ export const CONTAINER_LABELS = {
   teameet_nginx: 'nginx',
 };
 
-// Alpha pages on heartbeat, restarts, heap and disk; the collector's own CollectorSeconds / StepFailures
-// ride along, so it publishes just these six.
-const ALPHA_METRICS = new Set(['Heartbeat', 'Restarts', 'HeapOom', 'DiskUsedPct', 'CollectorSeconds', 'StepFailures']);
+// Alpha publishes only what its alarms read: heartbeat, restarts, heap deaths and disk.
+const ALPHA_METRICS = new Set(['Heartbeat', 'Restarts', 'HeapOom', 'DiskUsedPct']);
 
 /**
  * Steps whose failure makes a published zero meaningless (restart and heap counters come from them).
@@ -32,12 +31,13 @@ export function buildMetricData(env, sample, { botNames = false } = {}) {
     Value === null || Value === undefined || Number.isNaN(Value)
       ? null
       : { MetricName, Value, Unit, Timestamp: ts, ...(Dimensions ? { Dimensions } : {}) };
-  const byContainer = (name, names, values) =>
-    names.map((c) => entry(name, values[c] ?? 0, 'Count', [{ Name: 'Container', Value: c }]));
+  const counter = (name, names, values) => (splitsByContainer(env)
+    ? names.map((c) => entry(name, values[c] ?? 0, 'Count', [{ Name: 'Container', Value: c }]))
+    : [entry(name, names.reduce((sum, c) => sum + (values[c] ?? 0), 0))]);
 
   const data = [
-    ...byContainer('Restarts', CONTAINERS, sample.restarts),
-    ...byContainer('HeapOom', HEAP_CONTAINERS, sample.heapOom),
+    ...counter('Restarts', CONTAINERS, sample.restarts),
+    ...counter('HeapOom', HEAP_CONTAINERS, sample.heapOom),
     entry('Deploys', sample.deploys),
     entry('DeployWindow', sample.deployWindow),
     entry('Nginx5xx', sample.nginx?.errors5xx),

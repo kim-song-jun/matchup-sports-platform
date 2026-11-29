@@ -218,6 +218,15 @@ describe('BracketTemplateDialog — 리그 방식 대회', () => {
     expect(mocks.apply).toHaveBeenCalledWith({ kind: 'league', teamCount: 6, legs: 2 }, expect.any(Object));
   });
 
+  it('확정 참가팀이 3팀인 리그 대회는 3경기짜리 단일 리그를 끝까지 만든다', () => {
+    renderDialog({ format: 'league', confirmedTeamCount: 3 });
+    expect(screen.getByLabelText('팀 수')).toHaveValue('3');
+    expect(screen.getByText('경기 3개 · 자리 3개')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '대진 만들기' })).toBeEnabled();
+    create();
+    expect(mocks.apply).toHaveBeenCalledWith({ kind: 'league', teamCount: 3, legs: 1 }, expect.any(Object));
+  });
+
   it.each([['2'], ['21'], [''], ['4.5']])('팀 수 %s 는 3~20 범위 밖이라 만들 수 없다', (value) => {
     renderDialog({ format: 'league' });
     typeTeams(value);

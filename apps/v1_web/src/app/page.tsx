@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { SessionEntryGate } from '@/components/auth/session-entry-gate';
 
 export const metadata: Metadata = {
-  title: 'Teameet',
+  title: { absolute: 'Teameet' },
   robots: { index: false, follow: true },
 };
 

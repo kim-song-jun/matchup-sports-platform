@@ -1306,7 +1306,7 @@ jobs:
           fi
 
           # ② 러너에서 퍼블릭 경로를 직접 확인한다. ①은 --resolve 로 루프백을 강제하므로
-          #    ALB·DNS·인증서 경로가 실제로 새 릴리스를 내보내는지는 검증하지 못한다.
+          #    CloudFront·DNS·인증서 경로가 실제로 새 릴리스를 내보내는지는 검증하지 못한다.
           #    릴리스 헤더까지 대조해야 "옛 컨테이너가 응답해서 통과"하는 것을 배제할 수 있다.
           for i in $(seq 1 12); do
             served="$(curl -fsSI --connect-timeout 5 --max-time 15 https://teameet.co.kr/ 2>/dev/null |

@@ -9,6 +9,7 @@ import type {
   PublicMatchDetail,
   PublicTeamRecordsResponse,
   PublicTournamentScheduleResponse,
+  PublicTournamentScheduleSeed,
   PublicUserRecordsResponse,
   TeamRecordCategory,
   PublicTournamentPlayerRecordsResponse,
@@ -74,7 +75,7 @@ const LIVE_POLL_INTERVAL_MS = PUBLIC_LIVE_POLL_INTERVAL_MS;
 export function usePublicTournamentSchedule(
   tournamentId: string,
   filters: ScheduleFilters = {},
-  options: { enabled?: boolean } = {},
+  options: { enabled?: boolean; seed?: PublicTournamentScheduleSeed } = {},
 ) {
   const { v1Get } = useV1DataSource();
   return useInfiniteQuery({
@@ -85,6 +86,10 @@ export function usePublicTournamentSchedule(
         ...(pageParam ? { cursor: pageParam } : {}),
       }),
     initialPageParam: null as string | null,
+    // 서버 HTML 에 일정 목록을 싣는 서버 응답. placeholderData 가 아니라 initialData 인 이유: 무한 쿼리의
+    // 재조회는 가진 쪽을 모두 다시 읽은 뒤 한 번에 바꿔서, 화면의 목록이 첫 쪽(20건)으로 줄었다가 늘지 않는다.
+    // updatedAt 을 0 으로 두어 마운트하자마자 다시 받는다.
+    ...(options.seed ? { initialData: options.seed, initialDataUpdatedAt: 0 } : {}),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: Boolean(tournamentId) && (options.enabled ?? true),
     retry: false,

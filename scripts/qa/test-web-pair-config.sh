@@ -10,7 +10,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT_DIR}/deploy"
 WORK="$(mktemp -d)"
 PROBE_CONTAINERS=''
-trap '[[ -z "${PROBE_CONTAINERS}" ]] || docker rm -f ${PROBE_CONTAINERS} >/dev/null; rm -rf "${WORK}"' EXIT
+# 트랩 안에서도 set -e 가 살아 있어, 정리 실패가 그대로면 통과한 시험이 1 로 끝나고 WORK 도 남는다.
+trap '[[ -z "${PROBE_CONTAINERS}" ]] || docker rm -f ${PROBE_CONTAINERS} >/dev/null || echo "[web-pair-config] 가짜 서버 컨테이너를 지우지 못했습니다(이미 멈춰 지워졌을 수 있습니다)" >&2; rm -rf "${WORK}"' EXIT
 failures=0
 pass() { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; failures=$((failures + 1)); }

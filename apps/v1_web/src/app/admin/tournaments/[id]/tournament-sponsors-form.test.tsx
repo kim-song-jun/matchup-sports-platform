@@ -32,6 +32,13 @@ describe('TournamentSponsorForm', () => {
     expect(props.onSelectLogo).toHaveBeenCalledWith(file);
   });
 
+  it('제목과 버튼이 하는 말은 되풀이하지 않고, 로고는 파일 조건만 한 줄로 말한다', () => {
+    const { container } = renderForm();
+
+    expect(screen.getByText('JPG·PNG·WebP, 10MB까지 · 정사각형·가로 로고')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('이벤트 결과를 관리해요');
+  });
+
   it('previews and removes an uploaded logo URL through the form contract', () => {
     const setField = vi.fn();
     renderForm({

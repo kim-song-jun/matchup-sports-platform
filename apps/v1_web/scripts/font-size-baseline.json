@@ -45,7 +45,7 @@
   "src/app/admin/tournaments/[id]/tournament-campaign-tab.tsx": 11,
   "src/app/admin/tournaments/[id]/tournament-detail-shared.tsx": 1,
   "src/app/admin/tournaments/[id]/tournament-ops-quick-links.tsx": 2,
-  "src/app/admin/tournaments/[id]/tournament-sponsors-form.tsx": 2,
+  "src/app/admin/tournaments/[id]/tournament-sponsors-form.tsx": 1,
   "src/app/admin/tournaments/[id]/tournament-sponsors-preview.tsx": 2,
   "src/app/admin/tournaments/[id]/tournament-sponsors-tab.tsx": 4,
   "src/app/admin/tournaments/[id]/tournament-statistics-tab.tsx": 4,

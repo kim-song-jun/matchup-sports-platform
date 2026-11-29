@@ -24,6 +24,7 @@ import { fixtureDeleteBlockedReason, fixtureDeleteConfirm } from './fixture-dele
 import { FixtureMetadataEditor } from './fixture-metadata-editor';
 import { ByeSideControl } from './bye-side-control';
 import { useStartedTeamChangeReason } from './use-started-team-change-reason';
+import { GroupFixtureTeamControls } from './group-fixture-team-controls';
 
 export type BracketNodePanelProps = {
   tournamentId: string;
@@ -349,6 +350,8 @@ export function BracketNodePanel({
         <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>팀 자리</h3>
         {renderSide('HOME')}
         {renderSide('AWAY')}
+        <GroupFixtureTeamControls tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots}
+          canWrite={canWrite} showToast={showToast} onSwapped={onClose} disabled={updateFixture.isPending || assignSlot.isPending} />
         <ByeSideControl tournamentId={tournamentId} fixture={fixture} slots={slots} canWrite={canWrite && !stageManaged} showToast={showToast} onSaved={onClose} />
         {hidesOtherGroupTeams ? (
           <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{TEAM_IN_OTHER_GROUP_HIDDEN_NOTE}</p>

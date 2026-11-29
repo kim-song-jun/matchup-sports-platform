@@ -51,6 +51,7 @@ import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
 import { Button } from '@/components/v1-ui/button';
 import { BracketListSlotTools } from '@/components/admin/bracket-canvas/bracket-list-slot-tools';
 import { CrossGroupRound12Dialog } from '@/components/admin/bracket-canvas/cross-group-round12-dialog';
+import { GroupFixtureTeamControls } from '@/components/admin/bracket-canvas/group-fixture-team-controls';
 import { PeriodOverrideField, useGroupPeriodOverride, useMatchPeriodOverride } from '@/components/admin/period-override-field';
 
 
@@ -225,7 +226,8 @@ export function BracketTab({
   };
 
   const editFixtureAccess = editFixture ? fixtureTeamChangeAccess(editFixture) : 'free';
-  const editFixtureTeamsLocked = editFixtureAccess === 'official' || editFixtureAccess === 'cancelled' || tournamentFormat === 'league_knockouts';
+  const editFixtureStageManaged = (bracket?.groups ?? []).some(group => group.id === editFixture?.groupId && group.bracketTrack?.startsWith('stage:'));
+  const editFixtureTeamsLocked = editFixtureAccess === 'official' || editFixtureAccess === 'cancelled' || tournamentFormat === 'league_knockouts' || editFixtureStageManaged;
   const slotSideLocked = (side: 'HOME' | 'AWAY') => editFixtureAccess === 'started' && editFixture !== null && (side === 'HOME' ? editFixture.homeSlotId : editFixture.awaySlotId) !== null;
 
   function openFixtureEditor(fixture: V1AdminBracketFixture) {
@@ -885,6 +887,9 @@ export function BracketTab({
         onClose={() => setEditFixture(null)}
         pending={updateFixture.isPending || savingFixtureEdit || assignTournamentSlot.isPending}
       >
+        {editFixture ? <GroupFixtureTeamControls tournamentId={tournamentId} fixture={editFixture} groups={groups}
+          fixtures={fixtures} slots={bracket?.slots ?? []} canWrite={canWrite} showToast={showToast}
+          disabled={updateFixture.isPending || savingFixtureEdit || assignTournamentSlot.isPending} onSwapped={() => setEditFixture(null)} /> : null}
         <form onSubmit={handleUpdateFixture} noValidate className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <label htmlFor={editNumberId} className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">대진 번호</label>
@@ -955,7 +960,7 @@ export function BracketTab({
           </div>
           {editFixtureTeamsLocked && (
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] m-0">
-              {editFixtureAccess === 'official'
+              {editFixtureStageManaged ? '개별 참가팀은 「팀 채우기 → 단계·진출팀 관리」에서 변경해 주세요.' : tournamentFormat === 'league_knockouts' && editFixtureAccess === 'free' ? '팀 자리 편집이나 팀 채우기 메뉴에서 참가팀을 변경해 주세요.' : editFixtureAccess === 'official'
                 ? '공식 결과가 확정된 경기는 팀을 바꿀 수 없어요. 결과를 먼저 무효로 돌려 주세요.'
                 : '취소된 경기는 팀을 바꿀 수 없어요.'}
             </p>

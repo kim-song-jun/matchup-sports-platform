@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomePageView } from './home-page';
 import { getIdleWeather } from './home-client-model';
+import { getHomeViewModel } from './home.view-model';
 import type { V1TeamMatch, V1TournamentListItem } from '@/types/api';
 import type { HomeMatchCard, HomeViewModel } from './home.types';
 
@@ -576,7 +577,7 @@ describe('HomePageView — 남은 후기는 다음 경기와 같은 주 버튼�
     const slot = container.querySelector<HTMLElement>('.tm-home-banner-slot');
     if (!slot) throw new Error('배너 자리를 찾지 못했어요.');
 
-    expect(within(slot).getByRole('link', { name: '경기 후기 3건 쓰기' })).toHaveAttribute('href', '/my/reviews');
+    expect(within(slot).getByRole('link', { name: '경기 후기 쓰기' })).toHaveAttribute('href', '/my/reviews');
     expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toBeInTheDocument();
     expect(primaryLabels(slot)).toEqual(['이번 경기 출전 관리']);
   });
@@ -638,5 +639,43 @@ describe('HomePageView — 날씨 띠는 상태만 말하고 좌표 고지는 �
     expect(wrap.querySelector('.tm-weather-strip')).toHaveTextContent('서울 20° · 맑음');
     expect(wrap.querySelector('.tm-weather-strip .tm-text-micro')).toHaveTextContent('체감 20° · 바람 2m/s');
     expect(within(wrap).getByRole('button', { name: '자세히 보기' })).toBeInTheDocument();
+  });
+});
+
+describe('HomePageView — 제목·이름이 이미 말하는 보조 문구를 되풀이하지 않는다', () => {
+  it('바로가기 4개는 이름만 있고, 쓸 수 없을 때만 이유를 아래에 적는다', () => {
+    const quickActions = [
+      ...getHomeViewModel().quickActions.slice(0, 3),
+      { key: 'my_team' as const, label: '나의 팀', sub: '팀에 가입한 뒤 이용할 수 있어요', disabled: true, color: 'var(--grey500)' },
+    ];
+    const { container } = render(<HomePageView model={buildModel({ quickActions })} />);
+    const tiles = [...container.querySelectorAll('.tm-quick-action')].map((tile) => tile.textContent);
+
+    expect(tiles).toEqual(['팀매치', '매치', '팀', '나의 팀팀에 가입한 뒤 이용할 수 있어요']);
+  });
+
+  it('오늘의 추천 제목 아래에 부제가 없다', () => {
+    const { container } = render(<HomePageView model={buildModel()} />);
+    const block = container.querySelector<HTMLElement>('.tm-home-featured-block .tm-section-title');
+    if (!block) throw new Error('오늘의 추천 제목을 찾지 못했어요.');
+
+    expect(block).toHaveTextContent(/^오늘의 추천$/);
+  });
+
+  it('활동 정보 안내는 필요한 것만 말하고, 팀이 없는 새 가입자 카드는 개인 매치 한 줄만 보탠다', () => {
+    const { container } = render(
+      <HomePageView
+        model={buildModel({
+          activityProfileNudge: { onEnter: vi.fn() },
+          teamActivity: { hasTeam: false, nextGame: null, pendingInvitations: null, pendingJoinRequests: null },
+        })}
+      />,
+    );
+
+    expect(screen.getByText('이름·생년월일·휴대폰 인증이 필요해요.')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('팀 만들기·참가 신청 전에');
+    const starter = screen.getByRole('region', { name: '먼저 해 볼 일' });
+    expect(within(starter).getByText('팀 없이도 개인 매치는 바로 할 수 있어요.')).toBeInTheDocument();
+    expect(starter).not.toHaveTextContent('팀을 만들거나 내 지역 팀을 찾아보세요');
   });
 });

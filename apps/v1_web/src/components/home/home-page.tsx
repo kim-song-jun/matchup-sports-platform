@@ -158,7 +158,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             {model.activityProfileNudge ? (
               <BlockingNudgeBanner
                 title="활동 정보를 입력해 주세요"
-                description="팀 만들기·참가 신청 전에 이름·생년월일·휴대폰 인증이 필요해요."
+                description="이름·생년월일·휴대폰 인증이 필요해요."
                 actionLabel="입력하기"
                 onAction={model.activityProfileNudge.onEnter}
               />
@@ -241,7 +241,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             {/* 같은 화면의 "추천 매치"·"최근 채팅" 과 같은 역할인데 인라인 tm-text-label(13px)
                 이라 4px 작았다(2026-09-07 alpha 실측: 홈의 섹션 제목 역할 요소 28개 중 26개가
                 13px). 공유 SectionTitle 로 옮겨 17px/700 로 통일한다 — DESIGN.md §2.1. */}
-            <SectionTitle title="오늘의 추천" sub="지금 신청할 수 있는 매치·대회·리그·팀매치" />
+            <SectionTitle title="오늘의 추천" />
             <div className="tm-home-featured-carousel">
               {/* 추천 매치 슬롯도 **자리를 먼저 잡는다**. 이 카드는 /api/v1/home 응답으로 나타나는데
                   캐러셀의 0번 자리라, 늦게 끼어들면 이미 자리 잡은 대회 슬롯을 통째로 오른쪽으로
@@ -739,9 +739,11 @@ function QuickAction({ item }: { item: HomeQuickAction }) {
         <span className="tm-text-label" style={{ color: 'var(--text-strong)', textAlign: 'center', lineHeight: 1.2 }}>
           {item.label}
         </span>
-        <span className="tm-text-micro" style={{ color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.2 }}>
-          {item.sub}
-        </span>
+        {item.sub ? (
+          <span className="tm-text-micro" style={{ color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.2 }}>
+            {item.sub}
+          </span>
+        ) : null}
       </div>
     </>
   );

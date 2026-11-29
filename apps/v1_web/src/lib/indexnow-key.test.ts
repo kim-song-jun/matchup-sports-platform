@@ -33,7 +33,7 @@ describe('INDEXNOW_KEY_FILE_SOURCE', () => {
     expect(INDEXNOW_KEY_FILE_DESTINATION).toBe('/indexnow/:indexNowKey');
   });
 
-  it.each(['/llms.txt', '/robots.txt', '/abc.txt', `/nested/${KEY}.txt`, `/${KEY}.html`, `/${KEY}`, '/a b c d e f g h.txt'])(
+  it.each(['/llms.txt', '/llms-full.txt', '/robots.txt', '/abc.txt', `/nested/${KEY}.txt`, `/${KEY}.html`, `/${KEY}`, '/a b c d e f g h.txt'])(
     '%s 는 걸리지 않는다',
     (path) => {
       expect(matcher(path)).toBe(false);

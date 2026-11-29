@@ -7,7 +7,8 @@
  * 키 규칙(8~128자의 영문·숫자·대시)은 API 워커의 `indexnow-submit.service.ts` 와 같다.
  */
 export const INDEXNOW_KEY_PATTERN = /^[A-Za-z0-9-]{8,128}$/;
-export const INDEXNOW_KEY_FILE_SOURCE = '/:indexNowKey([A-Za-z0-9-]{8,128}).txt';
+// 이미 있는 `/llms-full.txt` 라우트는 키 모양(9자·대시)이라 rewrite 우선순위에 기대지 않고 처음부터 뺀다.
+export const INDEXNOW_KEY_FILE_SOURCE = '/:indexNowKey((?!llms-full\\.txt)[A-Za-z0-9-]{8,128}).txt';
 export const INDEXNOW_KEY_FILE_DESTINATION = '/indexnow/:indexNowKey';
 
 /** 설정된 키. 없거나 규칙에 맞지 않으면 null 이고, 그러면 키 파일은 어떤 이름으로도 열리지 않는다. */

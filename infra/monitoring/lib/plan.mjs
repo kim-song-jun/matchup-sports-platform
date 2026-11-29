@@ -1,8 +1,12 @@
 // Builds the list of AWS CLI steps that create (or remove) the alerting stack, as data.
 // install.mjs prints them (default) or runs them (--apply). Nothing here touches AWS.
 import {
-  alarmName, HEALTH_CHECKS, LAMBDA_TIMEOUT_S, NAMESPACES, rulesFor, SPIKE_5XX_EXPRESSION, splitsByContainer,
+  alarmName, EDGE_WAF_ACL, EDGE_WAF_ALARMS, HEALTH_CHECKS, LAMBDA_TIMEOUT_S, NAMESPACES, rulesFor, SPIKE_5XX_EXPRESSION,
+  splitsByContainer,
 } from './thresholds.mjs';
+
+/** Three is the Route 53 minimum (unset means all eight). Sorted, the order get-health-check returns. */
+export const HEALTH_CHECK_REGIONS = ['ap-northeast-1', 'ap-southeast-1', 'us-east-1'];
 
 export const DEFAULTS = {
   region: 'ap-northeast-2',
@@ -94,6 +98,20 @@ export function alarmMetrics(env, rule, p) {
   throw new Error(`unknown rule source: ${s.kind}`);
 }
 
+export function edgeWafMetrics(w) {
+  const dims = [{ Name: 'WebACL', Value: EDGE_WAF_ACL }, { Name: 'Rule', Value: w.rule }];
+  if (w.metrics.length === 1) return [metric('m1', 'AWS/WAFV2', w.metrics[0], w.period, 'Sum', dims)];
+  const parts = w.metrics.map((name, i) => ({ ...metric(`m${i + 1}`, 'AWS/WAFV2', name, w.period, 'Sum', dims), ReturnData: false }));
+  const sum = parts.map((m) => `FILL(${m.Id}, 0)`).join(' + ');
+  return [{ Id: 'e1', Expression: sum, Label: w.label, ReturnData: true }, ...parts];
+}
+
+/** Read-only lookup by CallerReference. A create answered with HealthCheckAlreadyExists carries no id; the alarm takes it from here. */
+const findHealthCheck = (h) => ({
+  id: `find-${h.id}`, title: `헬스 체크 ${h.path} 찾기(읽기)`, readonly: true, capture: h.id,
+  args: ['route53', 'list-health-checks', '--query', `HealthChecks[?CallerReference=='teameet-ops-${h.id}'].Id`, '--output', 'text'],
+});
+
 function putAlarmArgs({ region, name, description, op, threshold, evaluationPeriods, datapointsToAlarm, missing, topic, metrics }) {
   return ['cloudwatch', 'put-metric-alarm', '--region', region, '--alarm-name', name,
     '--alarm-description', description, '--comparison-operator', op, '--threshold', String(threshold),
@@ -139,6 +157,7 @@ export const alarmNames = (p) => {
     for (const rule of rulesFor(env)) names.push({ env, name: alarmName(env, rule.id) });
   }
   for (const h of HEALTH_CHECKS) names.push({ env: 'prod', name: alarmName('prod', h.id), region: r.healthRegion });
+  for (const w of EDGE_WAF_ALARMS) names.push({ env: 'prod', name: w.name, region: r.healthRegion });
   names.push({ env: 'prod', name: 'teameet-ops-slack-errors' });
   return names;
 };
@@ -227,7 +246,11 @@ export function buildInstallPlan(input) {
   add({ id: 'subscribe-use1', title: 'us-east-1 주제 → 서울 Lambda 구독',
     args: ['sns', 'subscribe', '--region', p.healthRegion, '--topic-arn', healthTopic, '--protocol', 'lambda', '--notification-endpoint', fn] });
   for (const h of HEALTH_CHECKS) {
-    const config = { Type: 'HTTPS', FullyQualifiedDomainName: p.host, Port: 443, ResourcePath: h.path, RequestInterval: 30, FailureThreshold: 3, EnableSNI: true };
+    const config = {
+      Type: 'HTTPS', FullyQualifiedDomainName: p.host, Port: 443, ResourcePath: h.path, RequestInterval: 30, FailureThreshold: 3,
+      EnableSNI: true, Regions: HEALTH_CHECK_REGIONS,
+    };
+    add(findHealthCheck(h));
     add({ id: h.id, title: `Route 53 헬스 체크 ${h.path}`, capture: h.id,
       args: ['route53', 'create-health-check', '--caller-reference', `teameet-ops-${h.id}`, '--health-check-config', JSON.stringify(config),
         '--query', 'HealthCheck.Id', '--output', 'text'], tolerate: 'HealthCheckAlreadyExists' });
@@ -235,6 +258,12 @@ export function buildInstallPlan(input) {
       args: putAlarmArgs({ region: p.healthRegion, name: alarmName('prod', h.id), description: h.title, op: 'LessThanThreshold', threshold: 1,
         evaluationPeriods: 3, datapointsToAlarm: 3, missing: 'breaching', topic: healthTopic,
         metrics: [metric('m1', 'AWS/Route53', 'HealthCheckStatus', 60, 'Minimum', [{ Name: 'HealthCheckId', Value: `{{${h.id}}}` }])] }) });
+  }
+  for (const w of EDGE_WAF_ALARMS) {
+    add({ id: `alarm-${w.id}`, title: `경보 ${w.name}`,
+      args: putAlarmArgs({ region: p.healthRegion, name: w.name, description: w.title, op: w.op, threshold: w.threshold,
+        evaluationPeriods: w.evaluationPeriods, datapointsToAlarm: w.datapointsToAlarm, missing: w.missing, topic: healthTopic,
+        metrics: edgeWafMetrics(w) }) });
   }
 
   add({ id: 'scheduler-role', title: `하루 요약 스케줄러 역할 ${p.schedulerRole}`, tolerate: 'EntityAlreadyExists',
@@ -269,8 +298,7 @@ export function buildTeardownPlan(input) {
     steps.push({ id: `delete-alarms-${region}`, title: `${region} 경보 ${names.length}개 삭제`, args: ['cloudwatch', 'delete-alarms', '--region', region, '--alarm-names', ...names] });
   }
   for (const h of HEALTH_CHECKS) {
-    steps.push({ id: `find-${h.id}`, title: `헬스 체크 ${h.path} 찾기(읽기)`, readonly: true, capture: h.id,
-      args: ['route53', 'list-health-checks', '--query', `HealthChecks[?CallerReference=='teameet-ops-${h.id}'].Id`, '--output', 'text'] });
+    steps.push(findHealthCheck(h));
     steps.push({ id: `delete-${h.id}`, title: `헬스 체크 ${h.path} 삭제`, args: ['route53', 'delete-health-check', '--health-check-id', `{{${h.id}}}`] });
   }
   steps.push({ id: 'delete-schedule', title: '하루 요약 스케줄 삭제', tolerate: 'ResourceNotFound', args: ['scheduler', 'delete-schedule', '--region', p.region, '--name', p.scheduleName] });

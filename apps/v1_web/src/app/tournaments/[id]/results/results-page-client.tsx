@@ -1091,8 +1091,10 @@ export function GroupStageFixtures({ tournament, fromHref }: { tournament: V1Tou
           ▾
         </span>
       </button>
-      {expanded && (
-        <div id={panelId} style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* 접혀 있어도 경기 목록은 서버 HTML 에 그려 두고 숨긴다 — 경기 상세로 가는 링크가 첫 HTML 에 실린다.
+          `hidden` 은 접근성 트리와 탭 순서에서도 빠지므로 접힘 상태의 화면은 그대로다. */}
+      {sections.length > 0 || expanded ? (
+        <div id={panelId} hidden={!expanded} style={{ marginTop: 8, display: expanded ? 'flex' : 'none', flexDirection: 'column', gap: 12 }}>
           {sections.length === 0 ? (
             <EmptyState
               illustration={{ name: 'journey-done' }}
@@ -1112,7 +1114,7 @@ export function GroupStageFixtures({ tournament, fromHref }: { tournament: V1Tou
             ))
           )}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

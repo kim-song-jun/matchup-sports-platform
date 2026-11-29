@@ -225,16 +225,19 @@ describe('최종결과 — 조별리그 경기 블록', () => {
     expect(screen.getAllByText('성수 FC')).toHaveLength(1);
   });
 
-  it('접기 상태에서는 경기 목록을 렌더하지 않는다', () => {
+  it('접기 상태에서는 경기 목록이 문서에는 있되 보이지 않고 접근성 트리에서도 빠진다', () => {
     render(<ResultsPageContent tournament={twoGroupTournament()} />);
 
     const toggle = screen.getByRole('button', { name: /조별리그 경기/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('성수 FC')).toBeNull();
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toHaveAttribute('hidden');
+    expect(screen.getByText('성수 FC')).not.toBeVisible();
+    expect(screen.queryByRole('link', { name: /성수 FC/ })).toBeNull();
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('성수 FC')).toBeInTheDocument();
+    expect(screen.getByText('성수 FC')).toBeVisible();
+    expect(screen.getByRole('link', { name: /성수 FC/ })).toBeVisible();
   });
 
   it('결과가 아직 없는 경기도 목록에 남기고 상태를 텍스트로 알린다', () => {

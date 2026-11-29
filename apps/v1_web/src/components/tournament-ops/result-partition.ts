@@ -24,6 +24,22 @@ export function partitionResultFixtures<T extends ResultRow>(
   return { pending, confirmed, voided };
 }
 
+/**
+ * 확정된 경기 가운데 가장 늦게 치른 것. 보드 응답에 확정 시각이 없어 치른 시각(`scheduledAt`)으로 가리고,
+ * 같으면 경기 번호가 큰 쪽, 그래도 같으면 목록에서 뒤에 오는 쪽이다. 없으면 `null`.
+ */
+export function latestConfirmedOf<T extends { scheduledAt?: string | null; fixtureNumber?: number | null }>(confirmed: readonly T[]): T | null {
+  const startOf = (item: T) => (item.scheduledAt ? Date.parse(item.scheduledAt) : Number.NEGATIVE_INFINITY);
+  const numberOf = (item: T) => item.fixtureNumber ?? Number.NEGATIVE_INFINITY;
+  let latest: T | null = null;
+  for (const item of confirmed) {
+    if (latest === null || startOf(item) > startOf(latest) || (startOf(item) === startOf(latest) && numberOf(item) >= numberOf(latest))) {
+      latest = item;
+    }
+  }
+  return latest;
+}
+
 /** 검토 기한 초과는 시계 의존이라 안정 스냅샷이 아니라 `liveWarnings` 로 온다. */
 export function overdueFixtureIdsOf(liveWarnings: ReadonlyArray<{ fixtureId: string; warnings: readonly string[] }> | undefined): Set<string> {
   const ids = new Set<string>();

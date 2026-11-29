@@ -5,7 +5,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { AdminKpiCard, AdminKpiGridSkeleton } from '@/components/admin';
-import { tournamentVisibilityHiddenReason } from '@/components/admin/tournaments/tournament-visibility-control';
 import { useV1AdminTournament } from '@/hooks/use-v1-api';
 import { isBracketPublished } from '@/lib/bracket-visibility';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -15,6 +14,8 @@ import { INFO_NEED_TIER_LABEL } from './info-sections';
 import {
   buildTournamentSetupItems,
   resolveNextMilestone,
+  resolveParticipantScreen,
+  type ParticipantScreenView,
   type TournamentSetupItem,
 } from './tournament-overview-model';
 
@@ -167,8 +168,7 @@ export function TournamentOverviewSection() {
         <SetupCard items={items} isDraft={tournament.status === 'draft'} />
         <ParticipantScreenCard
           tournamentId={tournamentId}
-          isPublic={tournament.isPublic ?? true}
-          hiddenReason={tournamentVisibilityHiddenReason(tournament.status)}
+          view={resolveParticipantScreen(tournament)}
         />
       </div>
     </div>
@@ -254,18 +254,13 @@ function SetupCard({ items, isDraft }: { items: TournamentSetupItem[]; isDraft: 
 
 function ParticipantScreenCard({
   tournamentId,
-  isPublic,
-  hiddenReason,
+  view,
 }: {
   tournamentId: string;
-  isPublic: boolean;
-  hiddenReason: string | undefined;
+  view: ParticipantScreenView;
 }) {
-  const badge = hiddenReason
-    ? { label: '노출 안 됨', className: 'tm-badge-grey', icon: <EyeOff size={12} aria-hidden="true" /> }
-    : isPublic
-      ? { label: '공개 중', className: 'tm-badge-blue', icon: <Eye size={12} aria-hidden="true" /> }
-      : { label: '비공개', className: 'tm-badge-grey', icon: <EyeOff size={12} aria-hidden="true" /> };
+  const badgeClass = view.badge.visible ? 'tm-badge-blue' : 'tm-badge-grey';
+  const BadgeIcon = view.badge.visible ? Eye : EyeOff;
 
   return (
     <section
@@ -274,21 +269,23 @@ function ParticipantScreenCard({
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">참가자 화면</h2>
-        <span className={`tm-badge tm-badge-sm inline-flex items-center gap-1 ${badge.className}`}>
-          {badge.icon}
-          {badge.label}
+        <span className={`tm-badge tm-badge-sm inline-flex items-center gap-1 ${badgeClass}`}>
+          <BadgeIcon size={12} aria-hidden="true" />
+          {view.badge.label}
         </span>
       </div>
-      <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
-        {hiddenReason ?? (isPublic ? '공개 대회 목록과 검색, 홈 화면에 보여요.' : '일반 사용자에게 숨겨져요.')}
-      </p>
-      <Link
-        href={`/tournaments/${tournamentId}`}
-        className={`inline-flex items-center gap-2 self-start min-h-[44px] px-3 rounded-xl text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--tint-blue)] transition-colors ${FOCUS_RING}`}
-      >
-        참가자에게 보이는 화면 열기
-        <ExternalLink size={13} aria-hidden="true" />
-      </Link>
+      <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{view.description}</p>
+      {view.unavailableReason ? (
+        <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{view.unavailableReason}</p>
+      ) : (
+        <Link
+          href={`/tournaments/${tournamentId}`}
+          className={`inline-flex items-center gap-2 self-start min-h-[44px] px-3 rounded-xl text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--tint-blue)] transition-colors ${FOCUS_RING}`}
+        >
+          참가자에게 보이는 화면 열기
+          <ExternalLink size={13} aria-hidden="true" />
+        </Link>
+      )}
     </section>
   );
 }

@@ -40,6 +40,9 @@ export function useMediaQuery(query: string, serverFallback = false): boolean {
  */
 export const DESKTOP_LIST_MEDIA_QUERY = '(min-width: 1024px)';
 
+/** 경기 콘솔이 진행 버튼을 시계 줄에 두는 최소 폭(Tailwind `sm`). 이보다 좁은 폰은 지금 누를 버튼을 화면 아래 바에 고정한다. */
+export const CONSOLE_WIDE_MEDIA_QUERY = '(min-width: 640px)';
+
 /** 운영 보드 「목록」 보기가 일곱 칸 표로 그려지는 최소 폭. 이보다 좁으면 상태 배지·버튼이 옆 칸을 덮어 카드 목록을 쓴다. */
 export const WIDE_TABLE_MEDIA_QUERY = '(min-width: 1280px)';
 

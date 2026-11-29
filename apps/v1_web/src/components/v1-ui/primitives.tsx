@@ -183,7 +183,7 @@ export function DatePickerTextInput({
 
 /* ── AlertBanner ── */
 
-type AlertBannerTone = 'error' | 'info' | 'warning';
+type AlertBannerTone = 'error' | 'info' | 'warning' | 'neutral';
 
 // 2026-08-11: 각 tone의 50계열 배경 위에 500계열 텍스트를 얹으면 라이트 모드에서
 // WCAG AA 4.5:1을 전부 미달한다(실측: error 3.24:1, info 3.31:1, warning 1.97:1 —
@@ -194,6 +194,8 @@ const ALERT_BANNER_STYLES: Record<AlertBannerTone, { bg: string; color: string }
   error:   { bg: 'var(--red50)',    color: 'var(--red700)'    },
   info:    { bg: 'var(--blue50)',   color: 'var(--blue700)'   },
   warning: { bg: 'var(--orange50)', color: 'var(--orange700)' },
+  // 파랑을 아껴 쓰는 화면(경기 콘솔)의 참고 안내 — 회색 바탕에 본문 글자.
+  neutral: { bg: 'var(--surface-soft)', color: 'var(--text-body)' },
 };
 
 export function AlertBanner({

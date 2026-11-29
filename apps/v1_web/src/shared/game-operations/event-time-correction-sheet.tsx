@@ -348,7 +348,7 @@ export function EventTimeCorrectionSheet({
                     disabled={pending}
                     placeholder="예) 심판 기록지 대조 결과 9분 경고"
                     onChange={(event) => setReason(event.target.value)}
-                    className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]"
+                    className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]"
                   />
                   <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     공개 화면과 결과 변경 이력에 반영돼요. 점수·카드 수는 바뀌지 않아요.

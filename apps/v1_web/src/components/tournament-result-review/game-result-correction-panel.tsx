@@ -486,6 +486,7 @@ export function GameResultCorrectionPanel({
               sides={game.sides}
               lineups={lineupsQuery.data ?? []}
               periodCount={regularPeriodCountOf(game.periods.length, game.periodDurations)}
+              cancelledRecords="toggle"
               onEditEvent={(event, linkedEvents) => {
                 correctEventTime.reset();
                 setTimeTarget(event);

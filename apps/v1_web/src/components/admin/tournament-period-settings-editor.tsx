@@ -275,7 +275,7 @@ function MinuteInputs({
                 onChange={(event) => onChange(index, event.target.value)}
                 disabled={disabled}
                 aria-invalid={invalid}
-                className={`h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 pr-10 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 ${
+                className={`h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 pr-10 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 ${
                   invalid ? 'border-[var(--red700)] focus:border-[var(--red700)]' : 'border-[var(--border)] focus:border-blue-500'
                 }`}
               />

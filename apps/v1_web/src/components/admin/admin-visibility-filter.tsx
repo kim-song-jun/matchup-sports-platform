@@ -26,7 +26,7 @@ export function AdminVisibilityFilter({
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+        className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
       >
         {ADMIN_VISIBILITY_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>

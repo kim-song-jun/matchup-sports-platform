@@ -75,7 +75,7 @@ export function TournamentCampaignStatusDialog({
               value={reason}
               disabled={pending}
               onChange={(event) => setReason(event.target.value)}
-              className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-sm text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+              className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
               aria-required="true"
             />
             <p className="text-right text-[length:var(--font-size-caption)] text-[var(--text-muted)] tabular-nums">{reason.length} / 500</p>

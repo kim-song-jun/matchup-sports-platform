@@ -84,6 +84,23 @@ function participantSuffix(
   return '';
 }
 
+function NoRecordsNote({ plain }: { readonly plain: boolean }) {
+  return <p className={`py-3 text-xs text-[var(--text-muted)] ${plain ? '' : 'px-1'}`}>아직 기록이 없어요.</p>;
+}
+
+/** 「경기 시작 취소」 뒤의 기록만 목록에 오른다 — 그 앞은 취소된 경기의 것이다. */
+function eventsAfterStartReset(history: readonly GameEventRecord[]): readonly GameEventRecord[] {
+  const lastReset = history.reduce((sequence, event) =>
+    event.type === 'CORRECTION' && event.payload?.reason === '경기 시작 취소' && typeof event.payload.commandId === 'string'
+      ? Math.max(sequence, event.sequence) : sequence, 0);
+  return lastReset ? history.filter(event => event.sequence > lastReset) : history;
+}
+
+/** 목록에서 `cancelledRecords` 로 숨길 수 있는 되돌린 기록이 있는가. 되돌린 골은 늘 「기록 취소」 줄과 함께 온다. */
+export function hasCancelledRecords(history: readonly GameEventRecord[]): boolean {
+  return eventsAfterStartReset(history).some((event) => event.type === 'CORRECTION');
+}
+
 /**
  * 서버에 확정된 경기 이벤트 로그.
  *
@@ -109,6 +126,7 @@ export function RecordedEventList({
   maxRows,
   compact = false,
   appearance = 'boxed',
+  cancelledRecords = 'show',
 }: {
   readonly events: readonly GameEventRecord[];
   /** 이 목록이 실제로 읽는 건 `id`·`displayNameSnapshot` 둘뿐이라 구조적
@@ -161,19 +179,17 @@ export function RecordedEventList({
    * `plain`: 경기 콘솔 — 흰 카드 안에 놓이는 줄이라 바깥 상자·색 점이 없고, 버튼은 회색 글자 버튼이다.
    */
   readonly appearance?: 'boxed' | 'plain';
+  /**
+   * 5초 되돌리기로 취소된 기록과 그 「기록 취소」 줄은 둘이 한 쌍이다.
+   * `show`(기본): 둘 다 회색으로 보인다. `hide`: 둘 다 뺀다(요약 자리). `toggle`: 처음엔 빼고, 있을 때만 「기록 전체 보기」 버튼으로 펼친다.
+   * 점수·감사 기록은 그대로이고 보이는 목록만 달라진다. 한 줄 표시(`compact`)는 늘 뺀다.
+   */
+  readonly cancelledRecords?: 'show' | 'hide' | 'toggle';
 }) {
+  const [showCancelled, setShowCancelled] = useState(false);
   const plain = appearance === 'plain';
-  const lastReset = history.reduce((sequence, event) =>
-    event.type === 'CORRECTION' && event.payload?.reason === '경기 시작 취소' && typeof event.payload.commandId === 'string'
-      ? Math.max(sequence, event.sequence) : sequence, 0);
-  const events = lastReset ? history.filter(event => event.sequence > lastReset) : history;
-  if (events.length === 0) {
-    return (
-      <p className={`py-3 text-xs text-[var(--text-muted)] ${plain ? '' : 'px-1'}`}>
-        아직 기록이 없어요.
-      </p>
-    );
-  }
+  const events = eventsAfterStartReset(history);
+  if (events.length === 0) return <NoRecordsNote plain={plain} />;
 
   const sideName = new Map(sides.map((side) => [side.id, side.displayNameSnapshot]));
   /**
@@ -205,6 +221,8 @@ export function RecordedEventList({
   const reversedIds = new Set(
     events.flatMap((event) => (typeof event.reversesEventId === 'string' ? [event.reversesEventId] : [])),
   );
+  /** 되돌려진 원본과 그 「기록 취소」 줄. */
+  const isCancelledRow = (event: GameEventRecord) => event.type === 'CORRECTION' || reversedIds.has(event.id);
 
   // MD-QA #187: 시각 정정 행(TIME_CORRECTION)은 목록의 한 줄이 아니라 원본 줄의 "정정됨" 이력이다.
   const corrections = collectEventTimeCorrections(events);
@@ -228,11 +246,29 @@ export function RecordedEventList({
       cancelled: reversedIds.has(event.id),
     };
   });
+  const hideCancelled = compact || cancelledRecords === 'hide' || (cancelledRecords === 'toggle' && !showCancelled);
   const listedEvents = visibleEvents.filter(
-    (event) =>
-      !secondYellowRed.absorbedYellows.has(event) &&
-      !(compact && (event.type === 'CORRECTION' || reversedIds.has(event.id))),
+    (event) => !secondYellowRed.absorbedYellows.has(event) && !(hideCancelled && isCancelledRow(event)),
   );
+  const cancelledToggle =
+    cancelledRecords === 'toggle' && visibleEvents.some(isCancelledRow) ? (
+      <button
+        type="button"
+        onClick={() => setShowCancelled((open) => !open)}
+        className="mt-1 inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-[var(--text-body)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+      >
+        <span className="text-[length:var(--font-size-label)] font-semibold">{showCancelled ? '되돌린 기록 숨기기' : '기록 전체 보기'}</span>
+        <ChevronDown size={14} aria-hidden="true" className={`transition-transform ${showCancelled ? 'rotate-180' : ''}`} />
+      </button>
+    ) : null;
+  if (listedEvents.length === 0) {
+    return (
+      <>
+        <NoRecordsNote plain={plain} />
+        {cancelledToggle}
+      </>
+    );
+  }
   const sortedEvents = order === 'newest-first' ? [...listedEvents].reverse() : listedEvents;
   const orderedEvents = maxRows === undefined ? sortedEvents : sortedEvents.slice(0, maxRows);
   const reverseHandler = onReverseEvent ?? onReverseSubstitution;
@@ -258,7 +294,7 @@ export function RecordedEventList({
         <span className="absolute left-0 top-0 h-2.5 w-2.5 rounded-full bg-[var(--yellow500)] ring-2 ring-[var(--card-surface)]" />
       </span>
     ) : (
-      <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${eventDotClass(event)}`} />
+      <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${isCancelledRow(event) ? 'bg-[var(--grey300)]' : eventDotClass(event)}`} />
     );
 
   /**
@@ -446,7 +482,7 @@ export function RecordedEventList({
               <div className="flex min-h-11 items-center gap-2">
                 <span className={`${TIME_LABEL_CLASS} min-w-16`}>{eventTimeLabel(event, periodCount)}</span>
                 <p
-                  className={`min-w-0 flex-1 break-keep text-[var(--text-strong)] ${EVENT_TEXT_CLASS.plain}`}
+                  className={`min-w-0 flex-1 break-keep ${isCancelledRow(event) ? 'text-[var(--text-muted)]' : 'text-[var(--text-strong)]'} ${EVENT_TEXT_CLASS.plain}`}
                   style={{ overflowWrap: 'anywhere' }}
                 >
                   {eventText}
@@ -494,7 +530,7 @@ export function RecordedEventList({
                     평범한 `골 · 10 {이름} (도움 7 {이름})` 도 두 줄이 정상이다. 예전엔 두 줄까지만 허용했지만
                     (`line-clamp-2`), 운영진에게 `실명 (닉네임)` 으로 이름이 길어지면서(2026-10-18) 두 줄로도
                     잘려 줄 수 제한을 없앴다 — 행이 길어지는 대가로 이름을 잃지 않는다. */}
-                <p className={`min-w-0 break-words text-[var(--text-strong)] ${EVENT_TEXT_CLASS.boxed}`}>{eventText}</p>
+                <p className={`min-w-0 break-words ${isCancelledRow(event) ? 'text-[var(--text-muted)]' : 'text-[var(--text-strong)]'} ${EVENT_TEXT_CLASS.boxed}`}>{eventText}</p>
               </div>
               <div className="flex min-w-0 flex-wrap items-center justify-start gap-2 @md:justify-end">
                 {actions}
@@ -521,6 +557,7 @@ export function RecordedEventList({
         );
       })}
     </ul>
+    {cancelledToggle}
     </>
   );
 }

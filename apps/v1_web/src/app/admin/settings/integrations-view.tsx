@@ -102,7 +102,7 @@ export function IntegrationsView() {
                 maxLength={200}
                 disabled={!canWrite || isPending || updateSettings.isPending}
                 placeholder={isPending ? '불러오는 중...' : settings?.kakaoRestApiKey ? `현재: ${settings.kakaoRestApiKey}` : '새 키 입력'}
-                className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
+                className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
               />
               <KeyFieldFooter
                 canWrite={canWrite}
@@ -123,7 +123,7 @@ export function IntegrationsView() {
                 maxLength={200}
                 disabled={!canWrite || isPending || updateSettings.isPending}
                 placeholder={isPending ? '불러오는 중...' : settings?.kakaoMapsJsKey ? `현재: ${settings.kakaoMapsJsKey}` : '새 키 입력'}
-                className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
+                className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
               />
               <KeyFieldFooter
                 canWrite={canWrite}

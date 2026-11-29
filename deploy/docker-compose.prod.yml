@@ -29,18 +29,15 @@ x-v1-web: &v1-web
   depends_on:
     v1_api:
       condition: service_healthy
+  # busybox wget 으로 본다 — node 를 띄우면 검사마다 CPU 0.3초 가까이 든다. start_interval 은 시작 뒤 start_period 동안만 쓰여 새 컨테이너가 바로 healthy 가 된다.
+  # 값을 바꾸면 deploy/web-replicas-common.sh 의 대기 예산과 맞춘다(scripts/qa/test-web-pair-config.sh 가 판정과 함께 확인한다).
   healthcheck:
-    test:
-      [
-        "CMD",
-        "node",
-        "-e",
-        "fetch('http://127.0.0.1:3013/landing').then((res) => { if (!res.ok) throw new Error('v1 web health ' + res.status); }).catch(() => process.exit(1));",
-      ]
-    interval: 10s
+    test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:3013/landing"]
+    interval: 30s
     timeout: 5s
-    retries: 12
-    start_period: 20s
+    retries: 4
+    start_period: 30s
+    start_interval: 2s
 
 services:
   # 운영 DB 는 RDS 라 이 파일에는 DB 컨테이너가 없다. alpha 의 DB 컨테이너(v1_postgres)는 docker-compose.alpha.yml 에 있다.
@@ -123,18 +120,14 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+    # 간격·명령 방식은 위 x-v1-web 건강검사와 같다.
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:8121/api/v1/health').then(async (res) => { if (!res.ok) throw new Error('v1 api health ' + res.status); const json = await res.json(); if (!json?.data?.checks?.db) throw new Error('v1 api health degraded'); }).catch(() => process.exit(1));",
-        ]
-      interval: 10s
+      test: ["CMD-SHELL", "wget -q -T 4 -O - http://127.0.0.1:8121/api/v1/health | grep -qF '\"db\":true'"]
+      interval: 30s
       timeout: 5s
-      retries: 12
-      start_period: 20s
+      retries: 4
+      start_period: 30s
+      start_interval: 2s
     # DB 컨테이너를 쓰는 alpha 는 오버레이가 v1_postgres 의존을 더한다.
     depends_on:
       v1_uploads_init:
@@ -187,18 +180,14 @@ services:
       options:
         max-size: "10m"
         max-file: "5"
+    # 간격·명령 방식은 위 x-v1-web 건강검사와 같다. status 가 아니라 deploymentStatus 를 본다(prod-release-common.sh 의 check_prod_health_contract 주석).
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:${WORKER_PORT:-8122}/api/v1/game-operations-worker/health').then(async (res) => { const json = await res.json(); const status = json?.data?.deploymentStatus ?? json?.deploymentStatus; if (!res.ok || status !== 'healthy') throw new Error('game operations worker health ' + res.status + ' deploymentStatus=' + status); }).catch(() => process.exit(1));",
-        ]
-      interval: 10s
+      test: ["CMD-SHELL", "wget -q -T 4 -O - http://127.0.0.1:${WORKER_PORT:-8122}/api/v1/game-operations-worker/health | grep -qF '\"deploymentStatus\":\"healthy\"'"]
+      interval: 30s
       timeout: 5s
-      retries: 12
-      start_period: 20s
+      retries: 4
+      start_period: 30s
+      start_interval: 2s
     deploy:
       resources:
         limits:

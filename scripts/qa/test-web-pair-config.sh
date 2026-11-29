@@ -2,13 +2,15 @@
 # 웹 컨테이너 개수(V1_WEB_REPLICAS) 설정이 실제 도구에서 해석되는지 본다.
 #  - compose: 기본(개수 1)은 v1_web_b 를 내지 않고 `--profile web-pair` 일 때만 낸다. nginx 웹 설정 마운트는 개수와 무관한 nginx-live/web 이다.
 #  - nginx: prod·alpha 설정 × 개수 1·2 모두 `nginx -t` 를 통과하고, 개수 1 의 upstream 은 v1_web 하나다.
+#  - 건강검사: 앱 서비스마다 배포 대기 예산·시작 직후 간격이 맞고, compose 의 검사 명령이 이미지 베이스에서 healthy 기준대로 판정한다.
 # docker(compose v2)가 필요하다. nginx 는 compose 에 고정된 이미지를 쓴다(NGINX_TEST_IMAGE 로 바꿀 수 있다).
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT_DIR}/deploy"
 WORK="$(mktemp -d)"
-trap 'rm -rf "${WORK}"' EXIT
+PROBE_CONTAINERS=''
+trap '[[ -z "${PROBE_CONTAINERS}" ]] || docker rm -f ${PROBE_CONTAINERS} >/dev/null; rm -rf "${WORK}"' EXIT
 failures=0
 pass() { printf '  ok    %s\n' "$1"; }
 fail() { printf '  FAIL  %s\n' "$1"; failures=$((failures + 1)); }
@@ -53,22 +55,128 @@ for service in v1_web v1_web_b; do
     fail "${service}: 종료 유예가 Docker 기본 10초 이하다(${grace}초) — 느린 서버 렌더가 잘린다"
   fi
 done
+alpha_config="$("${alpha[@]}" --profile web-pair config --format json)"
 # 산술식 안의 명령 치환은 실패해도 set -e 가 잡지 못해 값이 빈 채로 계산된다 — 변수로 먼저 받는다.
-start_period="$(duration_seconds "$(jq -r '.services.v1_web.healthcheck.start_period' <<<"${web_config}")")"
-check_interval="$(duration_seconds "$(jq -r '.services.v1_web.healthcheck.interval' <<<"${web_config}")")"
-check_retries="$(jq -er '.services.v1_web.healthcheck.retries' <<<"${web_config}")"
-health_window=$(( start_period + check_interval * check_retries ))
+poll_seconds="$(env -u WEB_HEALTH_ATTEMPTS -u WEB_HEALTH_POLL_SECONDS bash -c 'source ./web-replicas-common.sh && echo "${WEB_HEALTH_POLL_SECONDS}"')"
 wait_budget="$(env -u WEB_HEALTH_ATTEMPTS -u WEB_HEALTH_POLL_SECONDS bash -c 'source ./web-replicas-common.sh && echo $(( WEB_HEALTH_ATTEMPTS * WEB_HEALTH_POLL_SECONDS ))')"
-if (( wait_budget > health_window )); then
-  pass "배포의 웹 healthy 대기 ${wait_budget}초가 healthcheck 가 실패를 확정하는 창 ${health_window}초보다 길다"
-else
-  fail "배포의 웹 healthy 대기 ${wait_budget}초가 healthcheck 실패 확정 창 ${health_window}초 이하다 — 늦게 뜨는 정상 컨테이너에서 배포가 먼저 실패한다"
-fi
+health_value() { jq -r --arg s "$2" --arg k "$3" '.services[$s].healthcheck[$k] // empty' <<<"$1"; }
+for target in prod alpha; do
+  if [[ "${target}" == prod ]]; then config="${web_config}"; else config="${alpha_config}"; fi
+  for service in v1_api v1_web v1_web_b v1_game_operations_worker; do
+    start_period="$(duration_seconds "$(health_value "${config}" "${service}" start_period)")"
+    check_interval="$(duration_seconds "$(health_value "${config}" "${service}" interval)")"
+    check_retries="$(health_value "${config}" "${service}" retries)"
+    start_interval_value="$(health_value "${config}" "${service}" start_interval)"
+    if [[ ! "${check_retries}" =~ ^[1-9][0-9]*$ || "${check_interval}" == 0 || -z "${start_interval_value}" ]]; then
+      fail "${target} ${service}: healthcheck 의 interval·retries·start_interval 을 읽지 못했다"
+      continue
+    fi
+    start_interval="$(duration_seconds "${start_interval_value}")"
+    # 워커는 이 예산이 아니라 alpha-release-common.sh 의 wait_for_alpha_worker_healthy(36 × 5초)가 기다린다 — 길이는 같다.
+    health_window=$(( start_period + check_interval * check_retries ))
+    if (( wait_budget > health_window )); then
+      pass "${target} ${service}: 배포의 healthy 대기 ${wait_budget}초가 healthcheck 가 실패를 확정하는 창 ${health_window}초보다 길다"
+    else
+      fail "${target} ${service}: 배포의 healthy 대기 ${wait_budget}초가 healthcheck 실패 확정 창 ${health_window}초 이하다 — 늦게 뜨는 정상 컨테이너에서 배포가 먼저 실패한다"
+    fi
+    # start_interval 은 start_period 안에서만 쓰인다. 없으면 첫 검사가 interval 뒤라 배포가 그만큼 늦게 healthy 를 받는다.
+    if (( start_interval >= 1 && start_interval <= poll_seconds && start_period > start_interval )); then
+      pass "${target} ${service}: 시작 뒤 ${start_period}초 동안 ${start_interval}초마다 본다(배포 폴링 ${poll_seconds}초 이하)"
+    else
+      fail "${target} ${service}: start_interval ${start_interval}초가 배포 폴링 ${poll_seconds}초보다 길거나 start_period(${start_period}초) 안에 들지 않는다 — 새 컨테이너의 healthy 판정이 늦어진다"
+    fi
+  done
+done
 if grep -rq 'non_idempotent' nginx-web/; then
   fail 'nginx-web 재시도 설정에 non_idempotent 가 있다 — 보낸 POST 가 다른 웹으로 다시 가 두 번 처리된다'
 else
   pass 'nginx-web 재시도 설정은 non_idempotent 를 켜지 않는다'
 fi
+
+echo '[web-pair-config] 건강검사 판정'
+# compose 의 검사 명령을 앱 이미지의 베이스(Dockerfile 의 `FROM … AS base`)에서 가짜 응답에 돌린다.
+# 앱 이미지는 베이스에 앱만 얹으므로 검사 명령이 쓰는 sh·wget·grep 은 베이스 것 그대로다.
+# 응답은 /tmp/health-status·/tmp/health-body 를 요청마다 읽는다. 처음에는 200·빈 본문이다.
+fake_health_js="$(cat <<'JS'
+const http = require('node:http');
+const fs = require('node:fs');
+fs.writeFileSync('/tmp/health-status', '200');
+fs.writeFileSync('/tmp/health-body', '');
+for (const port of [3013, 8121, 8122]) {
+  http
+    .createServer((req, res) => {
+      res.writeHead(Number(fs.readFileSync('/tmp/health-status', 'utf8')), { 'content-type': 'application/json' });
+      res.end(fs.readFileSync('/tmp/health-body', 'utf8'));
+    })
+    .listen(port, '127.0.0.1');
+}
+JS
+)"
+base_image() { awk '$1 == "FROM" && $NF == "base" { print $2; exit }' "$1"; }
+# start_fake_health <이미지> — 컨테이너 id 를 FAKE_HEALTH_ID 에 둔다(명령 치환 안에서 부르면 정리 목록에 남지 않는다).
+# 세 포트가 모두 한 번 답할 때까지 기다린다 — 첫 요청이 느려 첫 판정이 시간 초과로 갈리지 않게.
+start_fake_health() {
+  FAKE_HEALTH_ID="$(docker run -d --rm --log-driver none "$1" node -e "${fake_health_js}")"
+  PROBE_CONTAINERS="${PROBE_CONTAINERS} ${FAKE_HEALTH_ID}"
+  for _ in $(seq 1 30); do
+    docker exec "${FAKE_HEALTH_ID}" sh -c 'for p in 3013 8121 8122; do wget -q -T 10 -O /dev/null "http://127.0.0.1:${p}/" || exit 1; done' 2>/dev/null && return 0
+    sleep 1
+  done
+  echo "[web-pair-config] 가짜 건강 응답 서버가 답하지 않았습니다 ($1)" >&2
+  return 1
+}
+api_base="$(base_image Dockerfile.v1-api)"
+web_base="$(base_image Dockerfile.v1-web)"
+[[ -n "${api_base}" && -n "${web_base}" ]] || { echo '[web-pair-config] Dockerfile 에서 베이스 이미지를 읽지 못했습니다' >&2; exit 1; }
+start_fake_health "${api_base}"
+api_probe="${FAKE_HEALTH_ID}"
+web_probe="${api_probe}"
+if [[ "${web_base}" != "${api_base}" ]]; then
+  start_fake_health "${web_base}"
+  web_probe="${FAKE_HEALTH_ID}"
+fi
+
+# expect_health <prod|alpha> <서비스> <HTTP 상태> <응답 본문> <healthy|unhealthy> <설명>
+expect_health() {
+  local target="$1" service="$2" status="$3" body="$4" want="$5" why="$6"
+  local config container got
+  local -a test_cmd=()
+  if [[ "${target}" == prod ]]; then config="${web_config}"; else config="${alpha_config}"; fi
+  case "${service}" in v1_web | v1_web_b) container="${web_probe}" ;; *) container="${api_probe}" ;; esac
+  while IFS= read -r part; do test_cmd+=("${part}"); done < <(jq -r --arg s "${service}" '.services[$s].healthcheck.test[]' <<<"${config}")
+  docker exec "${container}" sh -c 'printf "%s" "$1" > /tmp/health-status && printf "%s" "$2" > /tmp/health-body' _ "${status}" "${body}"
+  case "${test_cmd[0]:-}" in
+    CMD) if docker exec "${container}" "${test_cmd[@]:1}"; then got=healthy; else got=unhealthy; fi ;;
+    CMD-SHELL) if docker exec "${container}" /bin/sh -c "${test_cmd[1]}"; then got=healthy; else got=unhealthy; fi ;;
+    *) fail "${target} ${service}: healthcheck test 의 형식(${test_cmd[0]:-없음})을 모른다"; return 0 ;;
+  esac
+  if [[ "${got}" == "${want}" ]]; then
+    pass "${target} ${service}: ${why} → ${want}"
+  else
+    fail "${target} ${service}: ${why} → ${want} 이어야 하는데 ${got}"
+  fi
+}
+api_ok='{"status":"success","data":{"service":"v1_api","checks":{"db":true}},"timestamp":"2026-11-29T00:00:00.000Z"}'
+api_db_false='{"status":"success","data":{"service":"v1_api","checks":{"db":false}},"timestamp":"2026-11-29T00:00:00.000Z"}'
+# 워커 /health 는 POISONED 잡이 남으면 status 가 degraded 로 굳는다. 배포 판정은 deploymentStatus 만 본다.
+worker_ok='{"status":"degraded","deploymentStatus":"healthy","acceptingClaims":true,"activeHandlers":0,"registeredHandlers":12}'
+worker_wrapped_ok='{"status":"success","data":{"status":"healthy","deploymentStatus":"healthy"}}'
+worker_not_ready='{"status":"not_ready","deploymentStatus":"not_ready","acceptingClaims":false,"activeHandlers":0,"registeredHandlers":0}'
+for target in prod alpha; do
+  for service in v1_web v1_web_b; do
+    expect_health "${target}" "${service}" 200 '<!DOCTYPE html><html></html>' healthy '/landing 200'
+    expect_health "${target}" "${service}" 500 'Internal Server Error' unhealthy '/landing 500'
+  done
+  expect_health "${target}" v1_api 200 "${api_ok}" healthy '200 + checks.db true'
+  expect_health "${target}" v1_api 200 "${api_db_false}" unhealthy '200 + checks.db false'
+  expect_health "${target}" v1_api 503 "${api_ok}" unhealthy '503 (본문은 db true)'
+  expect_health "${target}" v1_game_operations_worker 200 "${worker_ok}" healthy '200 + deploymentStatus healthy(status degraded)'
+  expect_health "${target}" v1_game_operations_worker 503 "${worker_ok}" unhealthy '503 (본문은 deploymentStatus healthy)'
+done
+expect_health prod v1_game_operations_worker 200 "${worker_wrapped_ok}" healthy '200 + data.deploymentStatus healthy'
+expect_health prod v1_game_operations_worker 200 "${worker_not_ready}" unhealthy '200 + deploymentStatus not_ready'
+# alpha 오버레이의 워커 검사는 상태 코드만 본다(운영과 다르다).
+expect_health alpha v1_game_operations_worker 200 "${worker_not_ready}" healthy '200 + deploymentStatus not_ready'
 
 echo '[web-pair-config] nginx -t'
 image="${NGINX_TEST_IMAGE:-$(awk '/^  nginx:/ { in_n = 1; next } in_n && $1 == "image:" { print $2; exit }' docker-compose.prod.yml)}"

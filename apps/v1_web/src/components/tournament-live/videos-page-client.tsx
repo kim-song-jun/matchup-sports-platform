@@ -13,7 +13,7 @@ import { FixtureVideoAddForm } from '@/components/fixture-videos/fixture-video-a
 import { useV1Tournament } from '@/hooks/use-v1-api';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
-import { competitionFixtureName } from '@/lib/tournament-round-label';
+import { compactFixtureName } from '@/lib/tournament-round-label';
 import {
   useCreateFixtureVideoLink,
   useDeleteFixtureVideo,
@@ -30,7 +30,7 @@ interface Props {
 }
 
 function fixtureLabel(fixture: TournamentVideoFixture): string {
-  const name = competitionFixtureName({ displayTitle: fixture.displayTitle, groupName: fixture.groupName, round: fixture.round, legNumber: fixture.legNumber });
+  const name = compactFixtureName({ displayTitle: fixture.displayTitle, groupName: fixture.groupName, round: fixture.round, legNumber: fixture.legNumber });
   const home = fixture.homeTeamName ?? '미정';
   const away = fixture.awayTeamName ?? '미정';
   // 다른 운영 화면과 같은 "N번 경기" — "4강 9경기"는 "4강의 9번째 경기"로 읽힌다(번호는 대회 전체 연번).
@@ -197,13 +197,7 @@ export function VideosPageClient({ tournamentId }: Props) {
       <OpsPageHeader
         tournamentTitle={tournament.data?.title}
         title="영상"
-        description={
-          <>
-            경기마다 하이라이트·중계 영상을 등록해요. 유튜브 같은 외부 링크를 붙이거나,{' '}
-            {VIDEO_UPLOAD_EXTENSION_LABEL} 파일을 {VIDEO_UPLOAD_MAX_LABEL}까지 직접 올릴 수 있어요.
-            등록한 영상은 공개 경기 기록 화면에서 바로 재생돼요.
-          </>
-        }
+        description={`외부 링크나 ${VIDEO_UPLOAD_EXTENSION_LABEL.split(', ').join('·')} 파일을 ${VIDEO_UPLOAD_MAX_LABEL}까지 올려요.`}
       />
       {!canManage && (
         <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">

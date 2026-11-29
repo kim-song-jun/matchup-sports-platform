@@ -165,13 +165,25 @@ describe('buildSportsEventLd', () => {
     expect(buildSportsEventLd(tournament({ venue: null }))).not.toHaveProperty('location');
   });
 
-  it('description 은 상세 화면에 보이는 상금 문구만 쓰고, 홍보 캐러셀에만 뜨는 부제는 싣지 않는다', () => {
-    expect(buildSportsEventLd(tournament())?.description).toBe('우승 100만원');
-    expect(buildSportsEventLd(tournament({ prizeSummary: '  우승 \n 100만원 ' }))?.description).toBe('우승 100만원');
+  it('description 은 검색 메타 설명과 같은 문장이라 대회 이름·일정·장소와 상금 문구를 담는다', () => {
+    const description = String(buildSportsEventLd(tournament())?.description);
+
+    expect(description.startsWith('제2회 팀밋 풋살컵 · ')).toBe(true);
+    expect(description).toContain('서울 강남 풋살파크');
+    expect(description).toContain('참가비 120,000원');
+    expect(description).toContain('우승 100만원');
   });
 
-  it.each([null, '', '   '])('상금 문구가 %j이면 홍보 부제가 있어도 description 키를 내지 않는다', (prizeSummary) => {
-    expect(buildSportsEventLd(tournament({ prizeSummary }))).not.toHaveProperty('description');
+  it('부문만 다른 대회는 description 도 서로 다르다', () => {
+    const descriptions = ['(3학년부)', '(남성부)', '(여성 한음부)'].map((division) =>
+      buildSportsEventLd(tournament({ title: `제3회 회장배${division}` }))?.description,
+    );
+
+    expect(new Set(descriptions).size).toBe(3);
+  });
+
+  it('대표 이미지가 없으면 og:image 와 같은 기본 이미지를 싣는다', () => {
+    expect(buildSportsEventLd(tournament({ coverImageUrl: null }))?.image).toBe('https://teameet.co.kr/opengraph-image');
   });
 
   it('참가 팀 수를 참석 인원 필드에 넣지 않는다 — 값의 의미가 다르다', () => {

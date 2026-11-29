@@ -48,8 +48,8 @@ describe('매치·팀매치 상세 메타 설명', () => {
     expect(meta.openGraph?.description).toBe(description);
     expect(meta.twitter?.description).toBe(description);
     expect(meta.title).toBe('***-****-**** 팀장 주최 친선전');
-    expect(meta.openGraph?.title).toBe('***-****-**** 팀장 주최 친선전 | Teameet');
-    expect(meta.twitter?.title).toBe('***-****-**** 팀장 주최 친선전 | Teameet');
+    expect(meta.openGraph?.title).toBe('***-****-**** 팀장 주최 친선전 | 팀밋');
+    expect(meta.twitter?.title).toBe('***-****-**** 팀장 주최 친선전 | 팀밋');
     expect(JSON.stringify(meta)).not.toMatch(/010-1234-5678|1234-5678/);
   });
 });

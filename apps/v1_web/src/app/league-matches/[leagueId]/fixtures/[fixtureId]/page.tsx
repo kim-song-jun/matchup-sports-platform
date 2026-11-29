@@ -2,9 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import LeagueFixtureDetailClient from './league-fixture-detail-client';
 import { JsonLd } from '@/components/seo/json-ld';
-import { formatTournamentDateTimeLong } from '@/lib/date-utils';
 import { leagueFixtureWeekNumber, withDerivedWeek } from '@/lib/league-fixture-week';
-import { buildLeagueFixtureTitle, buildNoIndexMetadata, buildPublicMetadata } from '@/lib/seo';
+import { buildLeagueFixtureDescription, buildLeagueFixtureTitle, buildNoIndexMetadata, buildPublicMetadata } from '@/lib/seo';
 import { buildBreadcrumbLd, buildTeamMatchEventLd } from '@/lib/structured-data';
 import type { V1TeamMatch } from '@/types/api';
 import type { V1LeagueStandingsResponse, V1PublicLeagueDetail } from '@/types/league-match';
@@ -42,13 +41,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = resolveFixtureTitle(fixture.data, leagueDetail, fixtureId);
   // 주소의 leagueId 가 틀려도(깨진 링크) canonical 은 경기가 실제로 속한 리그를 가리킨다.
   const canonical = fixturePath(leagueRef.leagueId, fixtureId);
-  const parts = [leagueRef.title, formatTournamentDateTimeLong(startsAt), place?.name].filter(Boolean);
   return buildPublicMetadata({
     title: buildLeagueFixtureTitle(title, {
       host: fixture.data.hostTeam?.name ?? fixture.data.hostTeamName,
       opponent: fixture.data.approvedOpponentTeam?.name,
     }),
-    description: `${parts.join(' · ')}. 리그 경기의 일정과 결과를 확인해 보세요.`,
+    description: buildLeagueFixtureDescription({ leagueTitle: leagueRef.title, startsAt, placeName: place?.name }),
     path: canonical,
   });
 }
@@ -84,7 +82,10 @@ export default async function LeagueFixturePage({ params }: Props) {
   const eventLd = buildTeamMatchEventLd(
     { ...detail, title },
     fixtureId,
-    { path: fixturePath(league.leagueId, fixtureId) },
+    {
+      path: fixturePath(league.leagueId, fixtureId),
+      description: buildLeagueFixtureDescription({ leagueTitle: league.title, startsAt: detail.startsAt, placeName: detail.place?.name }),
+    },
   );
 
   return (

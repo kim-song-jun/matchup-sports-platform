@@ -270,7 +270,7 @@ describe('선수 카드·활동 기록 메타', () => {
     const meta = await userCardMetadata({ params: Promise.resolve({ id: 'u-1' }) });
 
     expect(meta.robots).toMatchObject({ index: false });
-    expect(meta.openGraph?.title).toBe('민수 · 77 | Teameet');
+    expect(meta.openGraph?.title).toBe('민수 · 77 | 팀밋');
     expect(meta.openGraph?.description).toContain('12경기');
     // images 를 직접 지정하면 같은 폴더의 opengraph-image 규약이 덮인다.
     expect(meta.openGraph).not.toHaveProperty('images');
@@ -282,7 +282,7 @@ describe('선수 카드·활동 기록 메타', () => {
     const meta = await userRecordsMetadata({ params: Promise.resolve({ id: 'u-1' }) });
 
     expect(meta.robots).toMatchObject({ index: false });
-    expect(meta.openGraph?.title).toBe('민수 님의 활동 기록 | Teameet');
+    expect(meta.openGraph?.title).toBe('민수 님의 활동 기록 | 팀밋');
     expect(ogImageUrl(meta)).toBe('/opengraph-image');
   });
 });

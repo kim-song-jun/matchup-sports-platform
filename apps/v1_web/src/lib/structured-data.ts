@@ -1,6 +1,6 @@
 import { OFFICIAL_SURFACES } from '@/lib/official-surfaces';
 import { maskContactNumbers } from '@/lib/public-text';
-import { absoluteSiteUrl, DEFAULT_SOCIAL_IMAGE, getSiteOrigin } from '@/lib/seo';
+import { absoluteSiteUrl, buildTournamentDescription, DEFAULT_SOCIAL_IMAGE, getSiteOrigin } from '@/lib/seo';
 import { resolveTeamLogoUrl } from '@/lib/team-logo-presets';
 import { canStartTournamentRegistration } from '@/lib/tournament-registration-availability';
 import type {
@@ -21,8 +21,9 @@ import type {
  *    판정한다. 여기 들어가는 필드는 전부 해당 화면이 실제로 렌더하는 값이다
  *    (대회 상세: 종목·일정·장소·참가비·참가 팀 / 팀 상세: 종목·지역·소개 /
  *    매치·팀매치: 종목·일정·구장·구 단위 지역·상태·팀 / 공지: 제목·날짜).
- *    예외 하나: 자유 입력(매치·팀매치 제목, 팀 소개)에 든 연락처 번호는 `maskContactNumbers`
- *    로 가려 싣는다 — 이 필드만 화면 값과 다를 수 있다.
+ *    예외 둘: 자유 입력(매치·팀매치 제목, 팀 소개)에 든 연락처 번호는 `maskContactNumbers`
+ *    로 가려 싣는다. 대회·경기의 `description` 은 검색 결과에 쓰는 메타 설명과 같은 문장이다 —
+ *    주최자 홍보 부제처럼 상세 화면이 직접 그리지 않는 공개 문구가 들어갈 수 있다.
  * 2. **엔티티는 전역에서 하나의 `@id`.** 페이지마다 Organization을 새로 선언하면
  *    검색엔진·LLM 안에서 같은 실체가 여러 개로 쪼개진다. 조직·사이트는 루트 레이아웃에서
  *    한 번만 선언하고, 개별 페이지는 `@id`로 참조만 한다.
@@ -51,6 +52,11 @@ export type JsonLdNode = Record<string, unknown>;
  */
 export function absoluteImageUrl(value: string): string {
   return /^https?:\/\//i.test(value) ? value : absoluteSiteUrl(value);
+}
+
+/** 대표 이미지가 없는 페이지의 og:image 와 같은 기본 이미지 주소. */
+export function defaultSocialImageUrl(): string {
+  return absoluteSiteUrl(DEFAULT_SOCIAL_IMAGE.path);
 }
 
 
@@ -159,11 +165,8 @@ export function buildSportsEventLd(
   if (place) node.location = place;
 
   const image = options.image ?? tournament.coverImageUrl;
-  if (image) node.image = absoluteImageUrl(image);
-
-  // 상세 화면은 상금 문구만 그린다(홍보 부제는 홍보 캐러셀에만 뜬다).
-  const description = tournament.prizeSummary?.replace(/\s+/g, ' ').trim();
-  if (description) node.description = description;
+  node.image = image ? absoluteImageUrl(image) : defaultSocialImageUrl();
+  node.description = buildTournamentDescription(tournament);
 
   // 참가비는 화면(참가 안내)에 그대로 노출되는 값이다. 무료 대회도 price 0으로 명시해야
   // 답변엔진이 "참가비 얼마"라는 질문에 이 페이지를 근거로 쓸 수 있다.
@@ -258,6 +261,11 @@ export function teamReference(teamId: string | null | undefined, name: string | 
   return { '@type': 'SportsTeam', '@id': `${url}#team`, name: teamName, url };
 }
 
+/** 맞붙는 두 팀. homeTeam·awayTeam 과 같은 팀을 이벤트 권장 필드 performer 로도 알린다. */
+export function teamPerformers(home: JsonLdNode | null, away: JsonLdNode | null): JsonLdNode[] {
+  return [home, away].filter((team): team is JsonLdNode => team !== null);
+}
+
 /**
  * 개인 매치. 주최자는 운영자가 연 모집(`platformManaged`)일 때만 조직으로 적는다 —
  * 사용자가 연 매치를 Teameet 이 주최했다고 쓰면 틀린 사실이다.
@@ -279,8 +287,9 @@ export function buildMatchEventLd(match: V1Match, id: string): JsonLdNode | null
 export function buildTeamMatchEventLd(
   teamMatch: V1TeamMatch,
   id: string,
-  // 리그 대진은 `/league-matches/:leagueId/fixtures/:id` 가 canonical 이라 경로를 받을 수 있다.
-  options: { readonly path?: string } = {},
+  // 리그 대진은 `/league-matches/:leagueId/fixtures/:id` 가 canonical 이라 경로를 받을 수 있고,
+  // 그 페이지의 검색 메타 설명을 같은 문장으로 싣는다.
+  options: { readonly path?: string; readonly description?: string } = {},
 ): JsonLdNode | null {
   const node = buildMatchEventBase(teamMatch, options.path ?? `/team-matches/${id}`);
   if (!node) return null;
@@ -290,6 +299,9 @@ export function buildTeamMatchEventLd(
   else if (host) node.organizer = host;
   const opponent = teamReference(teamMatch.approvedOpponentTeam?.teamId, teamMatch.approvedOpponentTeam?.name);
   if (opponent) node.awayTeam = opponent;
+  const performer = teamPerformers(host, opponent);
+  if (performer.length > 0) node.performer = performer;
+  if (options.description) node.description = options.description;
   return node;
 }
 
@@ -317,7 +329,7 @@ export function buildNoticeArticleLd(notice: V1Notice, id: string): JsonLdNode |
     inLanguage: 'ko-KR',
     author: { '@id': organizationId() },
     publisher: { '@id': organizationId() },
-    image: absoluteSiteUrl(DEFAULT_SOCIAL_IMAGE.path),
+    image: defaultSocialImageUrl(),
   };
 }
 

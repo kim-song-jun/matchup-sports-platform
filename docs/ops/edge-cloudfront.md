@@ -134,7 +134,8 @@ us-east-1 CLOUDFRONT 범위 웹 ACL 하나를 alpha·운영 두 배포가 공유
   막히지 않게 해요.
 - 합격 기준: Count 에 걸린 요청 중 사람 UA(브라우저 · 로그인 쿠키) 0건, 검색 로봇 0건, 링크 미리보기(카카오톡 Scrap · Facebook ·
   Slack · Twitter) 0건, 통신사 NAT 로 한 IP 에 사람이 몰리는 경우 없음, 우리가 쓰는 점검·모니터링 도구와 UA 겹침 없음.
-- 응답은 429 + `Retry-After` 로 줘요. 바꾼 뒤 30분은 차단 건수·5xx·사람 요청을 보고, 사람이 막히면 즉시 Count 로 되돌려요.
+- 응답은 WAF 기본 차단(403) 대신 규칙의 `Block` 동작에 사용자 지정 응답(`CustomResponse`: 429 + `Retry-After`)을 붙여 줘요
+  (56 은 사용자 지정 응답이 없어 기본 403 이에요). 바꾼 뒤 30분은 차단 건수·5xx·사람 요청을 보고, 사람이 막히면 즉시 Count 로 되돌려요.
   `update-web-acl` 은 `LockToken` 이 매번 바뀌므로 직전에 `get-web-acl` 로 새로 받고, **기존 규칙이 그대로 남는지** 변경 전후를
   `diff` 해요.
 

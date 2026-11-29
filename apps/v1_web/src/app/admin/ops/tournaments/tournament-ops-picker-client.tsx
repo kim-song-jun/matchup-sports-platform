@@ -339,7 +339,7 @@ export function TournamentOpsPickerClient() {
         />
         {recentTruncated ? (
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-            최근 {PAGE_SIZE}건과 진행 중·접수 중 대회를 보여요. 더 오래된 대회는 이름으로 찾아 주세요.
+            오래된 대회는 이름으로 찾아요.
           </p>
         ) : null}
         {serverNeedle !== '' && searched.isError ? (

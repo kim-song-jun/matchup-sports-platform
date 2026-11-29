@@ -26,14 +26,14 @@ const TOGGLES: readonly ToggleDef[] = [
   {
     key: 'PUBLIC_LIVE',
     label: '실시간 점수 공개',
-    onEffect: '관전자 화면(비로그인 포함)에 진행 중인 경기의 점수와 경기 시계를 그대로 보여줘요.',
+    onEffect: '관전 화면에 진행 중 점수·시계가 보여요.',
     offEffect: '끄면 진행 중인 경기의 점수와 경기 시계가 공개 화면에서 사라져요. 이미 확정된 경기 결과는 그대로 보여요 — 결과까지 감추려면 경기별 공개 정책을 따로 지정해야 해요.',
     techNote: 'PUBLIC_LIVE',
   },
   {
     key: 'DIRECTOR_OFFICIALIZE',
     label: '결과 확정 권한',
-    onEffect: '리그 디렉터의 결과 확정·무효화를 허용해요. 배정된 대회의 디렉터는 이 설정과 관계없이 관리할 수 있어요.',
+    onEffect: '리그 디렉터도 결과를 확정할 수 있어요. 배정된 대회 디렉터는 늘 돼요.',
     offEffect: '끄면 리그 디렉터의 결과 확정 요청이 거부돼요. 배정된 대회의 디렉터 권한과 이미 확정된 결과는 유지돼요.',
     techNote: 'DIRECTOR_OFFICIALIZE',
   },

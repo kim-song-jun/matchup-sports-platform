@@ -132,7 +132,7 @@ Route 53 이 밖에서 `/api/v1/health`(DB 가 안 되면 오류) 또는 `/manif
 
 `/manifest.webmanifest` 는 웹 컨테이너가 직접 답하는 가벼운 정적 주소라 웹이 죽으면 실패하고, 화면을 그리지 않아 서버 CPU 를 쓰지 않아요.
 
-확인은 버지니아 북부 · 도쿄 · 싱가포르 세 지역에서 30초마다 해요(Route 53 최소 개수, 2026-11-30 에 기본 8개 지역에서 줄였어요). 3번 연속 실패를 기준으로 하니 서비스가 멈추고 약 1분 반 안에 울려요.
+확인은 버지니아 북부 · 도쿄 · 싱가포르 세 지역에서 30초마다 해요(Route 53 최소 개수, 2026-11-30 에 기본 8개 지역에서 줄였어요). 3번 연속 실패면 체크가 「실패」로 바뀌고(약 1분 반), 경보는 그 상태가 3분 이어지면 울려요.
 
 ## 엣지 WAF
 
@@ -143,7 +143,7 @@ Route 53 이 밖에서 `/api/v1/health`(DB 가 안 되면 오류) 또는 `/manif
 | `teameet-edge-waf-ip3000-blocked` | `RateLimitPerIp`(IP 별 5분 3,000건)가 요청을 막았어요 | 대량 접속 · 긁어 가기. 한 IP 를 여럿이 쓰는 곳(사무실 · 행사장)이면 사람이 막혔을 수 있어요 |
 | `teameet-edge-waf-auth-rate-matched` | `RateLimitAuthEndpoints`(인증 경로, `/api/v1/auth/me` 제외, IP 별 5분 100건)에 걸렸어요. 막힌 수와 센 수의 합이라 규칙이 Count 인 동안에도 울려요 | 로그인 · 가입 남용, 또는 한 IP 에 사람이 몰린 가입 |
 
-1. WAF 로그(us-east-1 로그 그룹 `aws-waf-logs-teameet-edge`)를 Logs Insights 로 봐요: `terminatingRuleId` 가 `RateLimitPerIp` 인 것, 또는 `nonTerminatingMatchingRules` 에 `RateLimitAuthEndpoints` 가 든 것. Host 로 운영 · alpha 를 가르고, User-Agent · 나라 · 경로 · 로그인 쿠키 유무를 봐요.
+1. WAF 로그(us-east-1 로그 그룹 `aws-waf-logs-teameet-edge`)를 Logs Insights 로 봐요: `terminatingRuleId` 가 `RateLimitPerIp` 인 것, 또는 `nonTerminatingMatchingRules` 에 `RateLimitAuthEndpoints` 가 든 것(그 규칙이 Block 이 된 뒤에는 `terminatingRuleId`). Host 로 운영 · alpha 를 가르고, User-Agent · 나라 · 경로 · 로그인 쿠키 유무를 봐요.
 2. 브라우저 · 앱 요청이 걸렸으면 사람이 막힌 거예요. 규칙을 Count 로 돌릴지는 사용자 판단이에요(알림 문서는 WAF 를 바꾸지 않아요).
 3. 우리 QA · 캡처(alpha, 같은 IP 에서 HeadlessChrome · curl)면 그대로 둬요.
 

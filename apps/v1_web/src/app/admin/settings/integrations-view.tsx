@@ -120,7 +120,7 @@ export function IntegrationsView() {
                 onDelete={() => setKakaoMapsJsKey('')}
                 onCancelDelete={() => setKakaoMapsJsKey(undefined)}
               />
-              <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+              <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)] [text-wrap:pretty] [word-break:keep-all]">
                 JS 키는 브라우저에 보여서,{' '}
                 <a href="https://developers.kakao.com/console/app" target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--blue700)] underline">
                   카카오 콘솔

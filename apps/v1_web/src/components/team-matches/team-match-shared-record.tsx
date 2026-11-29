@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/v1-ui/button';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
@@ -26,7 +26,6 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { randomUuid } from '@/lib/uuid';
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
 import { sharedRecordPhaseLabel, sharedRecordActionLabel } from '@/lib/v1-status-labels';
 import { displayInitials } from '@/lib/display-initials';
 import {
@@ -221,12 +220,11 @@ export function TeamMatchSharedRecord({ teamMatchId, admin = false }: { teamMatc
   const { confirm, ConfirmModal: confirmModal } = useConfirm();
   const data = query.data;
   const router = useRouter();
-  const fromPath = sanitizeRedirectPath(useSearchParams().get('from'));
   // Competition fixtures have their own public detail contract. Regular leagues also
-  // carry tournamentId, so choose league ownership first and preserve the source page.
+  // carry tournamentId, so choose league ownership first.
   const competitionId = data?.leagueId ?? data?.tournamentId;
   const handoffHref = admin ? null : data?.phase === 'managed' && competitionId
-    ? fixtureDetailHref({ isRegularLeague: !!data.leagueId, competitionId, fixtureId: teamMatchId, fromHref: fromPath })
+    ? fixtureDetailHref({ isRegularLeague: !!data.leagueId, competitionId, fixtureId: teamMatchId })
     : null;
   useEffect(() => {
     if (handoffHref) router.replace(handoffHref);
@@ -314,7 +312,7 @@ export function TeamMatchSharedRecord({ teamMatchId, admin = false }: { teamMatc
   const legacyReadOnly = data.phase === 'legacy';
   const legacyResultUnavailable = legacyReadOnly && (home?.score == null || away?.score == null);
   const legacyDetailHref = admin ? `/admin/team-matches/${encodeURIComponent(teamMatchId)}`
-    : withFromPath(`/team-matches/${encodeURIComponent(teamMatchId)}?view=detail`, fromPath);
+    : `/team-matches/${encodeURIComponent(teamMatchId)}?view=detail`;
   const showGoalSection = subMatches.length === 0 && !legacyResultUnavailable;
   const hasPrimaryContent = subMatches.length > 0 || data.canEdit || showGoalSection;
   const showConfirmations = !legacyReadOnly && data.participant && data.phase !== 'cancelled';
@@ -663,22 +661,18 @@ function GoalForm({ data, goal, subMatchId, disabled, stale, onCancel, onRefresh
 export function TeamMatchRecordEntry({
   teamMatchId,
   detailOnly = false,
-  fromHref = null,
 }: {
   teamMatchId: string;
   detailOnly?: boolean;
-  fromHref?: string | null;
 }) {
   const query = useTeamMatchRecord(teamMatchId);
   const router = useRouter();
   const data = query.data;
-  // 뒤로가기는 매치 상세를 거치지 않고 이 화면이 받은 출처로 곧장 돌아간다 — 활동기록 등에서
-  // 들어왔다면 거기로 바로 돌아가는 게 맞고, 매치 상세는 이제 중간 경유지가 아니다.
-  // 출처가 아예 없을 때만(공유 링크로 바로 들어온 경우) route-chrome 의 정적 backHref가
-  // `?view=detail`로 매치 상세를 가리킨다 — 그 값이 없으면 매치 상세가 이 화면과 같은 조건
-  // (참가자 + live/official)에서 즉시 이 화면으로 되튕겨 뒤로가기가 제자리로 돌아와 버린다
-  // (route-chrome/fragments/team-matches.ts 참고, 2026-09-29 실사고).
-  const recordHref = withFromPath(`/team-matches/${teamMatchId}/record`, fromHref);
+  // replace 라 들어온 화면(origin)이 그대로여서 뒤로가기는 매치 상세를 거치지 않고 곧장 돌아간다.
+  // 들어온 화면이 없을 때(공유 링크)만 route-chrome 의 정적 backHref가 `?view=detail`로 매치 상세를
+  // 가리킨다 — 그 값이 없으면 매치 상세가 같은 조건(참가자 + live/official)에서 이 화면으로 되튕긴다
+  // (route-chrome/fragments/team-matches.ts 참고).
+  const recordHref = `/team-matches/${teamMatchId}/record`;
 
   useEffect(() => {
     if (

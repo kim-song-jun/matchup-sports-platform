@@ -2426,24 +2426,15 @@ describe('TeamMatchDetailPageView — 히어로의 매치 상태 자리 (W2-V8)'
   });
 });
 
-describe('TeamMatchListPageView — 상세로 가는 카드는 지금 목록(검색어·필터)을 출처로 싣는다', () => {
+describe('TeamMatchListPageView — 상세로 가는 카드 링크는 꼬리 없는 상세 주소다', () => {
   function twoCards() {
     const base = getTeamMatchListViewModel();
     return { ...base, matches: [{ ...base.matches[0], id: 'tm-a' }, { ...base.matches[0], id: 'tm-b' }] };
   }
 
-  it('q·kind 가 걸린 목록의 모든 카드 href 에 그 URL 이 from 으로 들어간다', () => {
+  it('q·kind 가 걸린 목록이어도 카드 href 는 ?from= 없이 상세 주소 하나다(돌아올 곳은 들어온 화면 기록이 맡는다)', () => {
     navState.pathname = '/team-matches';
     navState.search = 'q=QA179&kind=friendly';
-    const { container } = renderPage(<TeamMatchListPageView model={twoCards()} />);
-    const hrefs = Array.from(container.querySelectorAll<HTMLAnchorElement>('a.tm-match-row')).map((a) => a.getAttribute('href'));
-
-    const from = encodeURIComponent('/team-matches?q=QA179&kind=friendly');
-    expect(hrefs).toEqual([`/team-matches/tm-a?from=${from}`, `/team-matches/tm-b?from=${from}`]);
-  });
-
-  it('대조군: 쿼리 없는 목록은 from 을 싣지 않는다(fallback 이 같은 목록이고 공개 첫 HTML 링크가 깨끗해야 한다)', () => {
-    navState.pathname = '/team-matches';
     const { container } = renderPage(<TeamMatchListPageView model={twoCards()} />);
     const hrefs = Array.from(container.querySelectorAll<HTMLAnchorElement>('a.tm-match-row')).map((a) => a.getAttribute('href'));
 

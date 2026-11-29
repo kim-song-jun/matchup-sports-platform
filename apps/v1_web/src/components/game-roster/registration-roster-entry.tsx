@@ -2,10 +2,8 @@
 
 import Link from 'next/link';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import type { V1GameRosterView } from '@/hooks/use-v1-game-roster';
 import { registrationRosterPath } from '@/lib/game-roster-routes';
-import { withFromPath } from '@/lib/session-storage';
 import { useV1Tournament } from '@/hooks/use-v1-api';
 import { isTournamentRosterMutable } from '@/lib/roster-editability';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -23,7 +21,6 @@ export function RegistrationRosterEntry({
   /** block: 경기 명단 화면 출전 목록 끝 · inline: 경기 상세 "우리 팀 출전" 카드 아래 한 줄 */
   variant: 'block' | 'inline';
 }) {
-  const currentHref = useCurrentHref();
   const isLeague = view.competitionKind === 'LEAGUE';
   // 목적지와 같은 리그 전체 상태를 읽는다. 개별 경기 editable/LIVE/ENDED는 별도 축이다.
   const competition = useV1Tournament(isLeague && view.viewerRole === 'TEAM_MANAGER' ? view.competitionId : '');
@@ -32,7 +29,7 @@ export function RegistrationRosterEntry({
   // 신청 id 가 없으면 참가 명단이 아직 없는 팀이다(팀원 전체가 기준) — 내 신청 화면에서 명단을 낸다.
   const hasRoster = view.jerseyRegistrationId !== null;
   const rosterPath = registrationRosterPath(view.competitionId, view.jerseyRegistrationId);
-  const href = withFromPath(view.gameId && hasRoster ? `${rosterPath}?game=${encodeURIComponent(view.gameId)}` : rosterPath, currentHref);
+  const href = view.gameId && hasRoster ? `${rosterPath}?game=${encodeURIComponent(view.gameId)}` : rosterPath;
   const status = competition.data?.status;
   const closedLeague = isLeague && (status === 'completed' || status === 'cancelled');
   const editHint = !isLeague || (!competition.isError && status !== undefined && isTournamentRosterMutable(competition.data));

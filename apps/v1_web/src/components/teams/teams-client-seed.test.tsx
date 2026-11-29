@@ -168,7 +168,7 @@ describe('TeamListPageClient — 서버 seed 연결', () => {
 
     render(<TeamListPageClient seed={seed} />);
 
-    expect(screen.getByRole('link', { name: /두 번째 페이지 팀/ }).getAttribute('href')).toMatch(/^\/teams\/team-page-2\?from=/);
+    expect(screen.getByRole('link', { name: /두 번째 페이지 팀/ }).getAttribute('href')).toBe('/teams/team-page-2');
     expect(document.querySelector('.tm-team-summary-bar')?.textContent).toContain('105팀');
     expect(screen.getByRole('link', { name: /풋살\s+94/ })).toBeInTheDocument();
     const sportLink = new URL(screen.getByRole('link', { name: /풋살\s+94/ }).getAttribute('href') ?? '', 'https://teameet.test');

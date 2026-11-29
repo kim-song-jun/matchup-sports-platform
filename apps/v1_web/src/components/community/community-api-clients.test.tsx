@@ -468,7 +468,7 @@ describe('ChatRoomPageClient', () => {
       expect(within(head).getByRole('heading', { level: 2, name: '주말 풋살' })).toBeInTheDocument();
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
       expect(within(head).getByText('개인매치')).toBeInTheDocument();
-      expect(within(head).getByRole('link', { name: '매치 상세 보기' })).toHaveAttribute('href', '/matches/m-1?from=%2Fchat%2Froom-1');
+      expect(within(head).getByRole('link', { name: '매치 상세 보기' })).toHaveAttribute('href', '/matches/m-1');
       expect(container.querySelector('.tm-chat-context')?.className).toContain('tm-hide-desktop');
     });
 
@@ -483,7 +483,7 @@ describe('ChatRoomPageClient', () => {
       const head = container.querySelector('.tm-chat-room-desktop-head') as HTMLElement;
 
       expect(within(head).getByText('팀')).toBeInTheDocument();
-      expect(within(head).getByRole('link', { name: '팀 상세 보기' })).toHaveAttribute('href', '/teams/t-1?from=%2Fchat%2Froom-1');
+      expect(within(head).getByRole('link', { name: '팀 상세 보기' })).toHaveAttribute('href', '/teams/t-1');
     });
 
     it('팀 컨택 방은 상태 카드를 그대로 두고 헤더엔 종류 칩만 둔다(링크 없음)', () => {
@@ -614,8 +614,7 @@ describe('ChatRoomPageClient', () => {
     expect(screen.getAllByText('18:02')).toHaveLength(1);
     expect(screen.getAllByText('18:03')).toHaveLength(1);
     expect(screen.getAllByText('18:04')).toHaveLength(1);
-    // 채팅방 상단의 연결 화면 카드는 거기서 뒤로가면 이 채팅방으로 돌아오게 출처를 싣는다.
-    expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/teams/team-1?from=%2Fchat%2Froom-1')).toBe(true);
+    expect(screen.getAllByRole('link').some((link) => link.getAttribute('href') === '/teams/team-1')).toBe(true);
   });
 
   it('불러오는 동안엔 예시 대화·제목·연결 카드 없이 스켈레톤만 보이고, 말풍선은 실제 메시지를 받은 뒤에만 그린다', () => {
@@ -916,7 +915,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
   });
 
   describe('일정·매치 공유 (Task 181 ②)', () => {
-    it('받은 공유 카드는 그 화면으로 가고, 뒤로가기가 이 채팅방으로 돌아오게 출처를 싣는다', () => {
+    it('받은 공유 카드는 서버가 준 경로 그대로 그 화면으로 가고, 돌아올 곳 꼬리를 붙이지 않는다', () => {
       hooks.chatRoom.mockReturnValue({ data: contactRoomDetail('accepted', 'from'), isPending: false, isError: false, refetch: vi.fn() });
       hooks.chatMessages.mockReturnValue({
         data: { items: [{
@@ -928,9 +927,7 @@ describe('ChatRoomPageClient — 팀컨택 방', () => {
       });
       renderWithClient(<ChatRoomPageClient roomId="room-contact" />);
 
-      const href = screen.getByRole('link', { name: /매치 공유/ }).getAttribute('href') ?? '';
-      expect(href.startsWith('/matches/m-1?')).toBe(true);
-      expect(new URLSearchParams(href.split('?')[1]).get('from')).toContain('/chat');
+      expect(screen.getByRole('link', { name: /매치 공유/ })).toHaveAttribute('href', '/matches/m-1');
     });
 
     it('시트를 열 때만 불러오고, 지난·취소 매치는 빼고 중복 없이 빠른 순 · 고르면 공유로 보낸다', async () => {

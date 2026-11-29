@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useV1NotificationUnreadSummary } from '@/hooks/use-v1-api';
 import { hasStoredV1Session } from '@/lib/session-storage';
-import { FromLink } from './from-link';
+import Link from 'next/link';
 import { BellIcon } from './icons';
 
 type NotificationBellProps = {
@@ -117,14 +117,14 @@ export function NotificationBellLink({
     </>
   );
   return (
-    <FromLink
+    <Link
       className={className}
       aria-label={buildAriaLabel(ariaLabel, count, unknown)}
       prefetch={prefetch}
       href="/notifications"
     >
       {content}
-    </FromLink>
+    </Link>
   );
 }
 

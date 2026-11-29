@@ -10,8 +10,6 @@ import { ChevronRight, UsersRound } from 'lucide-react';
 import { getSportAccent } from '@/lib/v1-sport-accent';
 import { appRoute } from '@/lib/app-route';
 import { competitionDetailHref } from '@/lib/fixture-detail-route';
-import { withFromPath } from '@/lib/session-storage';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import {
   useV1Tournament,
   useV1MyRegistrations,
@@ -280,9 +278,7 @@ function RegistrationPass({
   minPlayers: number;
   belowMinimum: boolean;
 }) {
-  // 명단에서 돌아올 때 이 화면(받은 출처 포함)으로 오도록 출처를 싣는다.
-  const currentHref = useCurrentHref();
-  const rosterHref = withFromPath(appRoute(`/tournaments/${tournamentId}/registrations/${registrationId}/roster`), currentHref);
+  const rosterHref = appRoute(`/tournaments/${tournamentId}/registrations/${registrationId}/roster`);
 
   /* #24: awaiting_payment도 동등 강도로 렌더 — orange accent + 계좌 정보 안내 카드 */
   if (status === 'awaiting_payment') {
@@ -628,9 +624,9 @@ function RegistrationDetailView({
   applyHref,
 }: {
   tournamentId: string;
-  /** 대회 상세로 돌아가는 CTA href — 받은 from 을 이미 싣고 있다. */
+  /** 대회 상세로 돌아가는 CTA href. */
   detailHref: string;
-  /** '다시 신청하기' CTA href — 이 화면 자신을 apply 의 from 으로 싣고 있다. */
+  /** '다시 신청하기' CTA href. */
   applyHref: string;
   tournament: {
     sportCode: string;
@@ -651,9 +647,7 @@ function RegistrationDetailView({
   registration: V1TournamentRegistration;
   canManageRegistration: boolean;
 }) {
-  // 명단에서 돌아올 때 이 화면(받은 출처 포함)으로 오도록 출처를 싣는다.
-  const currentHref = useCurrentHref();
-  const rosterHref = withFromPath(appRoute(`/tournaments/${tournamentId}/registrations/${registration.id}/roster`), currentHref);
+  const rosterHref = appRoute(`/tournaments/${tournamentId}/registrations/${registration.id}/roster`);
   const { data: rosterData } = useV1TournamentPlayers(tournamentId, registration.id);
   const cancelRequest = useV1CancelRegistrationRequest(tournamentId, registration.id);
   const withdrawCancelRequest = useV1WithdrawCancelRegistrationRequest(tournamentId, registration.id);
@@ -1376,17 +1370,10 @@ function TeamRegistrationHub({
 export function MyRegistrationPageClient({ tournamentId }: { tournamentId: string }) {
   const searchParams = useSearchParams();
   const selectedRegistrationId = searchParams.get('reg');
-  const selfHref = useCurrentHref();
-  const applyHref = withFromPath(`/tournaments/${tournamentId}/apply`, selfHref);
+  const applyHref = `/tournaments/${tournamentId}/apply`;
   const { data: tournament, isLoading: loadingTournament } = useV1Tournament(tournamentId);
-  // 상세로 돌아가는 CTA는 받은 from 을 잇고, '다시 신청하기'는 이 화면 자신을
-  // apply 의 from 으로 실어 apply → 이 화면 → 상세 순으로 돌아오게 한다.
   const isRegularLeague = tournament?.kind === 'regular_league';
-  const detailHref = competitionDetailHref({
-    isRegularLeague,
-    competitionId: tournamentId,
-    fromHref: searchParams.get('from'),
-  });
+  const detailHref = competitionDetailHref({ isRegularLeague, competitionId: tournamentId });
   const {
     data: myTeamsData,
     isLoading: loadingTeams,

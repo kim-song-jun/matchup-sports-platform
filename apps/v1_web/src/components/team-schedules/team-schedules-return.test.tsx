@@ -302,7 +302,7 @@ describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
     expect(screen.queryByRole('link', { name: /10월 훈련/ })).not.toBeInTheDocument();
   });
 
-  it('연속 조건 입력과 늦은 query 응답도 마지막 선택과 카드 from을 덮지 않는다', async () => {
+  it('연속 조건 입력과 늦은 query 응답도 마지막 선택을 덮지 않고 카드 링크는 꼬리가 없다', async () => {
     // Given: 최초 query만 늦게 보고하는 Next 경계.
     renderRoute(); await screen.findByRole('link', { name: /10월 훈련/ }); navigation.reportedQuery = '';
 
@@ -313,15 +313,12 @@ describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
       fireEvent.click(screen.getByRole('tab', { name: '캘린더' }));
     }); await idle();
 
-    // Then: local draft 및 실제 URL/카드 출처가 마지막 조합을 유지한다.
+    // Then: local draft 와 실제 URL 이 마지막 조합을 유지한다.
     expect(screen.getByRole('button', { name: '훈련' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '예정' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('tab', { name: '캘린더' })).toHaveAttribute('aria-selected', 'true');
-    const href = screen.getByRole('link', { name: /10월 훈련/ }).getAttribute('href');
-    const from = new URL(href ?? '', 'https://teameet.example').searchParams.get('from');
-    const restored = new URL(from ?? '', 'https://teameet.example').searchParams;
-    expect(restored.get('type')).toBe('TRAINING'); expect(restored.get('state')).toBe('SCHEDULED'); expect(restored.get('view')).toBe('calendar');
-    expect(params().get('type')).toBe('TRAINING'); expect(params().get('state')).toBe('SCHEDULED');
+    expect(screen.getByRole('link', { name: /10월 훈련/ })).toHaveAttribute('href', `${LIST}/oct-training`);
+    expect(params().get('type')).toBe('TRAINING'); expect(params().get('state')).toBe('SCHEDULED'); expect(params().get('view')).toBe('calendar');
   });
 
   it('공유 URL의 유효한 캘린더 상태를 처음부터 hydrate한다', async () => {
@@ -349,14 +346,23 @@ describe('MD-QA #45 — 팀 일정 실제 상세 복귀', () => {
     expect(params().has('date')).toBe(false);
   });
 
-  it.each([null, '/my/schedule?status=scheduled', '/notifications', 'https://outside.example'])('직접 상세의 출처 %s는 기존 안전한 뒤로가기 계약을 유지한다', async (from) => {
-    // Given: 팀 목록 외부의 기존 상세 진입.
-    renderRoute(`${LIST}/oct-training${from ? `?from=${encodeURIComponent(from)}` : ''}`);
+  it.each(['/my/schedule?status=scheduled', '/notifications'])('팀 목록 밖(%s)에서 상세로 들어오면 헤더 뒤로가기가 그 화면으로 돌아간다', async (origin) => {
+    // Given: 팀 목록 외부에서 상세로 이동한 실제 이력.
+    renderRoute(origin); act(() => navigation.navigate(`${LIST}/oct-training`));
     await screen.findByRole('heading', { name: '10월 훈련' });
     // When: 실제 헤더 뒤로가기 링크를 누른다.
     await userEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
-    // Then: 개인 일정·알림 출처와 안전한 팀 목록 fallback을 유지한다.
-    expect(navigation.path).toBe(from?.startsWith('/') ? from : LIST);
+    // Then: 들어온 화면으로 돌아간다.
+    await waitFor(() => expect(navigation.path).toBe(origin));
+  });
+
+  it.each(['', `?from=${encodeURIComponent('/notifications')}`])('상세를 직접 열면(주소 꼬리 %s) 헤더 뒤로가기는 팀 일정 목록으로 간다', async (query) => {
+    // Given: 들어온 화면이 없는 새 탭·공유 링크.
+    renderRoute(`${LIST}/oct-training${query}`);
+    await screen.findByRole('heading', { name: '10월 훈련' });
+    // When / Then: 주소의 옛 ?from= 은 목적지로 쓰지 않고 기본 목록으로 간다.
+    await userEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
+    expect(navigation.path).toBe(LIST);
   });
 
   it('목록 실패는 실제 오류·재시도를 유지하고 멤버에게 관리 CTA를 노출하지 않는다', async () => {

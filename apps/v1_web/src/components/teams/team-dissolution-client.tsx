@@ -1,13 +1,14 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useV1DissolveTeam, useV1TeamDissolutionPreview } from '@/hooks/use-v1-api';
 import { V1ApiError } from '@/lib/api-client';
 import { extractErrorMessage } from '@/lib/error-message';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
+import { sanitizeRedirectPath } from '@/lib/session-storage';
 import { TeamDissolutionBlockedView, TeamDissolutionReadyView } from './team-dissolution-view';
 
 function errorCode(error: unknown) {
@@ -18,7 +19,7 @@ function errorCode(error: unknown) {
 export function TeamDissolutionPageClient({ teamId }: { teamId: string }) {
   const router = useRouter();
   const teamHref = `/teams/${teamId}`;
-  const cancelHref = sanitizeRedirectPath(useSearchParams().get('from')) ?? teamHref;
+  const cancelHref = useBackOrigin() ?? teamHref;
   const preview = useV1TeamDissolutionPreview(teamId);
   const dissolve = useV1DissolveTeam(teamId);
   const nameFieldId = useId();
@@ -76,8 +77,8 @@ export function TeamDissolutionPageClient({ teamId }: { teamId: string }) {
     dissolve.mutate(
       { confirmTeamName: confirmName.trim() },
       {
-        // 해체된 팀 페이지로 간다. 뒤로가기는 복구 입구가 있는 내 팀으로.
-        onSuccess: (result) => router.replace(withFromPath(sanitizeRedirectPath(result.detailRoute) ?? teamHref, '/my/teams')),
+        // 해체된 팀 페이지로 간다.
+        onSuccess: (result) => router.replace(sanitizeRedirectPath(result.detailRoute) ?? teamHref),
         onError: (err) => {
           const code = errorCode(err);
           if (code === 'TEAM_NAME_MISMATCH') {

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { TermsDocumentSubtitleAndCard } from '@/components/auth/terms-document-body';
 import { Button } from '@/components/v1-ui/button';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import {
   useV1AcceptSignupTerms,
   useV1CompleteSocialTerms,
@@ -14,7 +15,7 @@ import {
 import { V1ApiError } from '@/lib/api-client';
 import type { V1CurrentTerms } from '@/types/api';
 import { trackEvent } from '@/lib/analytics';
-import { resolveAuthContinuationPath, sanitizeRedirectPath } from '@/lib/session-storage';
+import { resolveAuthContinuationPath } from '@/lib/session-storage';
 import { saveSignupTermsDocumentIds } from '@/lib/signup-terms-storage';
 import { AUTH_WELCOME_STAGE, AuthFrame } from './auth-page';
 import { getTermsViewModel } from './auth.view-model';
@@ -31,6 +32,7 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
   const model = getTermsViewModel();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const origin = useBackOrigin();
   const socialTerms = useV1CompleteSocialTerms();
   const acceptTerms = useV1AcceptSignupTerms();
   // 이 화면의 가입 그만두기 출구는 social 모드에만 있고, 그 모드는 약관 미동의 가입 대기 계정만 들어온다.
@@ -203,7 +205,7 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
       // the document's own title here duplicated it: AuthFrame renders topTitle in both the
       // mobile topbar and the desktop nav, and the h1 (unlike topTitle) is never hidden at
       // either width, so a matching value doubled the same text on screen.
-      <AuthFrame topTitle="약관" backHref={sanitizeRedirectPath(searchParams.get('from')) ?? '/login'} appBack={Boolean(sanitizeRedirectPath(searchParams.get('from')))}>
+      <AuthFrame topTitle="약관" backHref={origin ?? '/login'} appBack={Boolean(origin)}>
         <div className="tm-auth-body">
           <h1 className="tm-text-heading tm-auth-heading">{managedDocument?.title ?? legalDocument.title}</h1>
           {footerTerms.isPending ? <p className="tm-text-body tm-auth-sub">약관을 불러오고 있어요.</p> : null}

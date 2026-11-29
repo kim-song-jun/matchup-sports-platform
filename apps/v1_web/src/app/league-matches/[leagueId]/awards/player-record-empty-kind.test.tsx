@@ -1,12 +1,13 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useV1LeagueMatch, useV1LeagueMatchStandings, useV1LeagueMatchPlayerRecords } from '@/hooks/use-v1-api';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom } from '@/test/back-origin';
 import { LeagueAwardsPageClient } from './league-awards-page-client';
 import actualServiceResults from './player-record-empty-kind.fixtures.json';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/league-matches/league-contract/awards',
-  useSearchParams: () => new URLSearchParams('from=%2Fhome'),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
 // Query boundaries only; the real awards view and shared empty-copy helper render below.
@@ -31,12 +32,17 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  __resetNavigationHistoryForTests();
+});
+
 describe('실제 service 출력 → 실제 시상 화면 (#1436)', () => {
   it.each([
     ['goalsHiddenGoals', '득점왕', '도움왕', '도움'],
     ['assistsHiddenAssists', '도움왕', '득점왕', '득점'],
   ] as const)('actual awards keeps public rows and neutralizes the empty kind: %s', (key, publicTitle, emptyTitle, label) => {
     vi.mocked(useV1LeagueMatchPlayerRecords, { partial: true }).mockReturnValue({ data: actualServiceResults[key], isError: false });
+    enterFrom('/home', '/league-matches/league-contract/awards');
     render(<LeagueAwardsPageClient leagueId="league-contract" />);
     const populated = screen.getByRole('heading', { name: publicTitle }).closest('section')!;
     expect(within(populated).getByText(/공개 합성 선수/)).toBeInTheDocument();
@@ -45,7 +51,7 @@ describe('실제 service 출력 → 실제 시상 화면 (#1436)', () => {
     expect(empty).toHaveTextContent('아직 공개할 수 있는 기록이 없어요');
     expect(empty).toHaveTextContent(`공개 가능한 ${label} 기록만 순위에 표시돼요`);
     expect(empty).not.toHaveTextContent(`${label} 기록은 있지만`);
-    expect(within(empty).getByRole('link', { name: '리그 순위표 보러가기' })).toHaveAttribute('href', '/tournaments/league-contract?from=%2Fhome');
+    expect(within(empty).getByRole('link', { name: '리그 순위표 보러가기' })).toHaveAttribute('href', '/tournaments/league-contract');
   });
 
   it.each([false, true])('awards keeps distinct both-empty titles and descriptions (hidden=%s)', (hidden) => {

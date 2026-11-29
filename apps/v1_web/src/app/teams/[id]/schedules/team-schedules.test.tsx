@@ -374,11 +374,10 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
 
     expect(screen.getByText('E2E 알파 B팀')).toBeInTheDocument();
     expect(screen.getByText('(테스트) 알파 구장')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /경기 상세 보기/ })).toHaveAttribute('href', '/team-matches/tm-1?from=%2Fteams%2Fteam-1%2Fschedules%2Fsched-1');
+    expect(screen.getByRole('link', { name: /경기 상세 보기/ })).toHaveAttribute('href', '/team-matches/tm-1');
   });
 
   describe('대회·리그 경기의 상대팀 요약', () => {
-    const fromQuery = '?from=%2Fteams%2Fteam-1%2Fschedules%2Fsched-1';
     function confirmedCompetitionSchedule(linkedMatch: { tournamentId: string | null; leagueId: string | null }) {
       scheduleApiMocks.useV1TeamDetail.mockReturnValue({ data: makeTeamDetail('member'), isError: false });
       scheduleApiMocks.useV1TeamSchedule.mockReturnValue({
@@ -406,7 +405,7 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
 
       expect(scheduleApiMocks.useV1TeamMatch).toHaveBeenCalledWith('tm-1');
       expect(screen.getByText('망원 FC')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /경기 상세 보기/ })).toHaveAttribute('href', `/league-matches/league-1/fixtures/tm-1${fromQuery}`);
+      expect(screen.getByRole('link', { name: /경기 상세 보기/ })).toHaveAttribute('href', '/league-matches/league-1/fixtures/tm-1');
     });
 
     it('대회 경기는 팀 매치 조회(404) 대신 공개 경기 상세로 상대팀을 보여주고 대회 경기 상세로 연결한다', async () => {
@@ -423,7 +422,7 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
       expect(publicRecordMocks.usePublicMatch).toHaveBeenCalledWith('cup-1', 'tm-1');
       expect(screen.getByText('천둥 FC')).toBeInTheDocument();
       expect(screen.getByText('알파 구장')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /경기 상세 보기/ })).toHaveAttribute('href', `/tournaments/cup-1/matches/tm-1${fromQuery}`);
+      expect(screen.getByRole('link', { name: /경기 상세 보기/ })).toHaveAttribute('href', '/tournaments/cup-1/matches/tm-1');
     });
 
     it('대진표 공개 전(공개 상세 404)인 대회 경기는 요약을 숨기고 오류도 띄우지 않는다', async () => {
@@ -497,7 +496,7 @@ describe('TeamScheduleDetailPage — 상세 라우트 권한 게이팅', () => {
       expect(scheduleApiMocks.useV1TeamMatchLineup).toHaveBeenCalledWith('tm-1', { enabled: true });
       const link = screen.getByRole('link', { name: /2명 · 팀장·매니저가 정해요/ });
       expect(link).toHaveTextContent('명단에 있어요');
-      expect(link).toHaveAttribute('href', '/team-matches/tm-1/lineup?from=%2Fteams%2Fteam-1%2Fschedules%2Fsched-1');
+      expect(link).toHaveAttribute('href', '/team-matches/tm-1/lineup');
     });
 
     it('멤버는 명단을 조회하지 않고 설명만 본다', async () => {

@@ -83,7 +83,7 @@ export function TournamentHeroCard({ items, loading = false }: { items: V1Tourna
             className="tm-featured-link tm-pressable"
             href={featured.campaignSlug
               ? `/tournaments/campaigns/${featured.campaignSlug}`
-              : competitionDetailHref({ isRegularLeague: featured.kind === 'regular_league', competitionId: featured.id, fromHref: '/home' })}
+              : competitionDetailHref({ isRegularLeague: featured.kind === 'regular_league', competitionId: featured.id })}
             aria-label={`대회 상세 — ${cardTitle} — ${ctaLabel}`}
           >
             <Card pad={0} className="tm-featured-card" style={{ overflow: 'hidden' }}>

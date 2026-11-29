@@ -9,7 +9,6 @@ import { tournamentVisibilityHiddenReason } from '@/components/admin/tournaments
 import { useV1AdminTournament } from '@/hooks/use-v1-api';
 import { isBracketPublished } from '@/lib/bracket-visibility';
 import { extractErrorMessage } from '@/lib/error-message';
-import { withFromPath } from '@/lib/session-storage';
 import { formatDate, formatDateRange } from './tournament-admin-shared';
 import { useTournamentAdmin } from './tournament-admin-context';
 import { INFO_NEED_TIER_LABEL } from './info-sections';
@@ -168,7 +167,6 @@ export function TournamentOverviewSection() {
         <SetupCard items={items} isDraft={tournament.status === 'draft'} />
         <ParticipantScreenCard
           tournamentId={tournamentId}
-          basePath={basePath}
           isPublic={tournament.isPublic ?? true}
           hiddenReason={tournamentVisibilityHiddenReason(tournament.status)}
         />
@@ -256,12 +254,10 @@ function SetupCard({ items, isDraft }: { items: TournamentSetupItem[]; isDraft: 
 
 function ParticipantScreenCard({
   tournamentId,
-  basePath,
   isPublic,
   hiddenReason,
 }: {
   tournamentId: string;
-  basePath: string;
   isPublic: boolean;
   hiddenReason: string | undefined;
 }) {
@@ -287,7 +283,7 @@ function ParticipantScreenCard({
         {hiddenReason ?? (isPublic ? '공개 대회 목록과 검색, 홈 화면에 보여요.' : '일반 사용자에게 숨겨져요.')}
       </p>
       <Link
-        href={withFromPath(`/tournaments/${tournamentId}`, basePath)}
+        href={`/tournaments/${tournamentId}`}
         className={`inline-flex items-center gap-2 self-start min-h-[44px] px-3 rounded-xl text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--tint-blue)] transition-colors ${FOCUS_RING}`}
       >
         참가자에게 보이는 화면 열기

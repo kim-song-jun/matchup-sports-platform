@@ -25,7 +25,6 @@ import {
 } from './format';
 import { InlineChevronLink } from './inline-chevron-link';
 import { resultChipStyle } from './result-emphasis';
-import { withFromPath } from '@/lib/session-storage';
 import type {
   PublicTeamRecordEvent,
   PublicTeamRecordItem,
@@ -56,16 +55,15 @@ function competitionLabel(item: PublicTeamRecordItem): string | null {
 /** 대회 축이면 대회 상세로, 팀매치 축이면 팀매치 상세로 이동한다. canonical tournament
  * 행은 두 식별자를 모두 가지므로 실제 경기 상세 route를 사용하고, legacy fixture는
  * tournament 상세를 유지한다. */
-function recordHref(item: PublicTeamRecordItem, fromHref: string): string | null {
-  // 뒤로가기가 이 팀 전적으로 돌아오도록 출처를 함께 넘긴다(각 상세 화면이 `?from=`을 읽는다).
+function recordHref(item: PublicTeamRecordItem): string | null {
   if (item.tournamentId && item.teamMatchId) {
-    return withFromPath(`/tournaments/${item.tournamentId}/matches/${item.teamMatchId}`, fromHref);
+    return `/tournaments/${item.tournamentId}/matches/${item.teamMatchId}`;
   }
-  if (item.tournamentId) return withFromPath(`/tournaments/${item.tournamentId}`, fromHref);
+  if (item.tournamentId) return `/tournaments/${item.tournamentId}`;
   // 대회 경기는 상세 화면이 곧 스코어·기록 전체화면이라 한 번에 들어간다. 친선 팀매치만
   // 매치 상세(관리용 요약)를 거쳐야 경기 기록에 닿는 구조였는데, 이 목록은 "경기 기록"을
   // 보러 오는 화면이라 여기서도 곧장 전체화면 경기 기록으로 보내야 한다.
-  if (item.teamMatchId) return withFromPath(`/team-matches/${item.teamMatchId}/record`, fromHref);
+  if (item.teamMatchId) return `/team-matches/${item.teamMatchId}/record`;
   return null;
 }
 
@@ -314,7 +312,6 @@ export function TeamRecordsContent({
   onChangeType,
   activeSeason,
   onChangeSeason,
-  selfHref,
 }: {
   data: PublicTeamRecordsResponse;
   hasNextPage?: boolean;
@@ -326,10 +323,7 @@ export function TeamRecordsContent({
   /** 미전달(`undefined`) = '전체 시즌'. 드롭다운 자체는 미전달 시 렌더하지 않는다(optional). */
   activeSeason?: string;
   onChangeSeason?: (season: string | undefined) => void;
-  /** 상세로 넘길 출처. 이 화면이 받은 `?from=` 까지 담아야 여러 단계 뒤에도 처음 출처가 남는다. */
-  selfHref?: string;
 }) {
-  const fromHref = selfHref ?? `/teams/${data.teamId}/records`;
   // 여러 행을 동시에 펼칠 수 있게 Set으로 관리한다 -- 아코디언끼리 서로 배타적이어야
   // 할 이유가 없고(다른 경기 두 개를 나란히 비교해 보고 싶을 수 있다), gameId는
   // 행마다 고유하다.
@@ -414,7 +408,7 @@ export function TeamRecordsContent({
         ) : (
           <Card pad={0}>
             {data.items.map((item) => {
-              const href = recordHref(item, fromHref);
+              const href = recordHref(item);
               const hasEvents = item.events.length > 0;
               const isExpanded = hasEvents && expandedGameIds.has(item.gameId);
               const panelId = `team-record-events-${item.gameId}`;

@@ -37,7 +37,7 @@ const DISALLOWED_PATHS = [
   '/users/',
 ];
 
-// 사이트 안 링크가 붙이는 `from=`(되돌아갈 곳) 꼬리 주소는 정식 주소와 같은 내용이다.
+// 예전 사이트 안 링크가 붙이던 `from=`(되돌아갈 곳) 꼬리 주소는 정식 주소와 같은 내용이다. 이미 퍼진 주소가 남아 있어 차단을 유지한다.
 // Allow 접두('/teams')가 `/*from=` 보다 길어서 한 줄 차단은 가장 긴 일치에 져, Allow 접두마다 짝을 둔다.
 const FROM_TAIL_PATTERN = '*from=';
 const fromTailDisallow = (allow: readonly string[]) => ['/', ...allow].map((prefix) => `${prefix}${FROM_TAIL_PATTERN}`);

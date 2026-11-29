@@ -6,22 +6,23 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import RecordPage from '@/app/team-matches/[id]/record/page';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import type { SharedRecord } from '@/hooks/use-team-match-record';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { TeamMatchSharedRecord } from './team-match-shared-record';
 import styles from './team-match-shared-record.module.css';
 
 // Only Next navigation and HTTP transport are replaced. The route, record view,
-// API client, React Query hooks, goal renderer, and source-back link stay real.
+// API client, React Query hooks, goal renderer, and origin-back link stay real.
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(), back: vi.fn(), push: vi.fn(), prefetch: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => navigation,
-  useSearchParams: () => new URLSearchParams(window.location.search),
-  usePathname: () => window.location.pathname,
 }));
 
 const matchId = 'ad400000-0000-4000-8000-000000000103';
 const sourceHref = '/teams/ab300000-0000-4000-8000-000000000001/records?type=friendly&year=2026#records';
+const recordPath = `/team-matches/${matchId}/record`;
 const fallbackHref = `/team-matches/${matchId}?view=detail`;
 let record: SharedRecord;
 let responseStatus: number;
@@ -65,10 +66,11 @@ beforeEach(() => {
       { sideId: 'away', participantName: null, minute: 45, ownGoal: false, subMatchId: null },
     ],
   };
-  window.history.replaceState({}, '', `/team-matches/${matchId}/record?from=${encodeURIComponent(sourceHref)}`);
+  enterFrom(sourceHref, recordPath);
 });
 afterEach(() => {
   cleanup();
+  __resetNavigationHistoryForTests();
   clients.splice(0).forEach((client) => client.clear());
   server.resetHandlers();
 });
@@ -149,17 +151,15 @@ describe('공개 친선 전적에서 기존 공식 기록 조회 (MD-QA #61)', (
     expectReadOnly();
   });
 
-  it.each(['source', 'unsafe', 'direct', 'admin'] as const)('외부 리뷰 F1: 공개 공식 기록이 없을 때 %s 맥락에서 사실과 안전한 상세 진입을 보여 준다', async (entry) => {
-    const from = entry === 'unsafe' ? 'https://example.org/secret' : entry === 'direct' ? null : sourceHref;
-    window.history.replaceState({}, '', `/team-matches/${matchId}/record${from ? `?from=${encodeURIComponent(from)}` : ''}`);
+  it.each(['source', 'direct', 'admin'] as const)('외부 리뷰 F1: 공개 공식 기록이 없을 때 %s 맥락에서 사실과 안전한 상세 진입을 보여 준다', async (entry) => {
+    if (entry === 'direct') openColdTab(recordPath);
     const admin = entry === 'admin';
     record = { ...record, sides: record.sides.map((side) => ({ ...side, score: null })), goalEvents: [], officialAt: null };
     await renderRecord({ admin });
     expect(screen.getByText('현재 공개 공식 경기 기록을 확인할 수 없어요.')).toBeInTheDocument();
     expect(screen.queryByLabelText('점수 ? 대 ?')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('점수 0 대 0')).not.toBeInTheDocument();
-    const safeFrom = entry === 'source' ? `&from=${encodeURIComponent(sourceHref)}` : '';
-    expect(screen.getByRole('link', { name: '경기 상세 보기' })).toHaveAttribute('href', admin ? `/admin/team-matches/${matchId}` : `${fallbackHref}${safeFrom}`);
+    expect(screen.getByRole('link', { name: '경기 상세 보기' })).toHaveAttribute('href', admin ? `/admin/team-matches/${matchId}` : fallbackHref);
     expect(screen.queryByRole('heading', { level: 2, name: '득점 기록' })).not.toBeInTheDocument();
     expect(navigation.replace).not.toHaveBeenCalled();
     expectReadOnly();
@@ -249,11 +249,11 @@ describe('공개 친선 전적에서 기존 공식 기록 조회 (MD-QA #61)', (
     expectReadOnly();
   });
 
-  it.each([true, false])('managed %s 리그/대회 handoff는 출처 query와 hash를 보존한다', async (league) => {
+  it.each([true, false])('managed %s 리그/대회 handoff는 꼬리 없는 상세 주소로 이동한다', async (league) => {
     record = { ...record, phase: 'managed', leagueId: league ? 'league-1' : null, tournamentId: 'tournament-1' };
     await renderRecord();
     const detail = league ? `/league-matches/league-1/fixtures/${matchId}` : `/tournaments/tournament-1/matches/${matchId}`;
-    expect(navigation.replace).toHaveBeenCalledWith(`${detail}?from=${encodeURIComponent(sourceHref)}`);
+    expect(navigation.replace).toHaveBeenCalledWith(detail);
     expect(screen.queryByRole('region', { name: '공동 점수판' })).not.toBeInTheDocument();
     expect(writes).toBe(0);
   });
@@ -261,14 +261,16 @@ describe('공개 친선 전적에서 기존 공식 기록 조회 (MD-QA #61)', (
   it('공개 기록에서 실제 AppBackLink가 친선/연도 필터와 hash가 있는 원래 전적으로 돌아간다', async () => {
     await renderRecord({ shell: true });
     expect(screen.getByLabelText('점수 1 대 3')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
-    expect(navigation.replace).toHaveBeenCalledWith(sourceHref);
-    expect(navigation.back).not.toHaveBeenCalled();
+    const back = screen.getByRole('link', { name: '뒤로가기' });
+    expect(back).toHaveAttribute('href', sourceHref);
+    fireEvent.click(back);
+    expect(navigation.back).toHaveBeenCalledOnce();
+    expect(navigation.replace).not.toHaveBeenCalled();
     expectReadOnly();
   });
 
-  it.each(['', '?from=https%3A%2F%2Fexample.org%2Fsecret'])('direct 또는 외부 from 경로(%s)는 현재 상세 fallback을 유지한다', async (query) => {
-    window.history.replaceState({}, '', `/team-matches/${matchId}/record${query}`);
+  it.each(['', `?from=${encodeURIComponent('/home')}`])('직접 진입은 주소 꼬리(%s)와 무관하게 현재 상세 fallback을 유지한다', async (query) => {
+    openColdTab(`${recordPath}${query}`);
     await renderRecord({ shell: true });
     expect(screen.getByLabelText('점수 1 대 3')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', fallbackHref);

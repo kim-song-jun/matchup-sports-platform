@@ -34,8 +34,6 @@ export interface AdminTabNavProps {
   more?: AdminTabNavMore;
   basePath: string;
   pathname: string;
-  /** 섹션 링크 뒤에 붙일 쿼리(`?from=…` 처럼 섹션을 옮겨도 이어 가야 하는 값). 셸 밖으로 나가는 링크에는 붙이지 않는다. */
-  query?: string;
 }
 
 /** 묶음 목록의 앞 `limit` 개를 탭으로, 나머지를 원래 묶음 이름 아래 더보기로 나눈다. 빈 묶음은 버린다. */
@@ -68,7 +66,7 @@ function isActive(pathname: string, basePath: string, item: AdminTabNavItem): bo
  * 폰에서는 화면 위쪽에 붙고, 현재 탭은 화면 안으로 스크롤한다.
  * 붙는 위치(`--admin-sticky-top`: 앱바 높이)와 본문 좌우 패딩(`--admin-gutter`)은 호스트가 정한다 — 변수가 없으면 0 이다.
  */
-export function AdminTabNav({ ariaLabel, tabs, more, basePath, pathname, query = '' }: AdminTabNavProps) {
+export function AdminTabNav({ ariaLabel, tabs, more, basePath, pathname }: AdminTabNavProps) {
   const activeRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
@@ -80,7 +78,7 @@ export function AdminTabNav({ ariaLabel, tabs, more, basePath, pathname, query =
     group.items.map((item) => ({
       key: item.slug,
       label: item.label,
-      href: item.externalHref ?? `${basePath}/${item.slug}${query}`,
+      href: item.externalHref ?? `${basePath}/${item.slug}`,
       groupLabel: group.label,
       description: item.externalNote,
       icon: item.externalHref ? <ExternalLink size={14} aria-hidden="true" /> : undefined,
@@ -102,7 +100,7 @@ export function AdminTabNav({ ariaLabel, tabs, more, basePath, pathname, query =
               <Link
                 key={tab.slug}
                 ref={active ? activeRef : undefined}
-                href={`${basePath}/${tab.slug}${query}`}
+                href={`${basePath}/${tab.slug}`}
                 aria-current={active ? 'page' : undefined}
                 aria-label={hasCount ? `${tab.label} ${tab.count}` : undefined}
                 className={[

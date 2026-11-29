@@ -58,18 +58,27 @@ describe('내 개인·팀 매치 이력', () => {
     mock.personalQuery.mockReturnValue({ ...emptyQuery(), data: { pages: [{ items: [item] }, { items: [{ ...item, id: 'm51', title: '51번째 매치' }] }] }, hasNextPage: false });
     rerender(<MyMatchesPageClient mode="joined" />);
     expect(screen.getByText('51번째 매치')).toBeInTheDocument();
-    // 뒤로가기가 이 목록으로 돌아오도록 `?from=`을 함께 실어 보낸다(MD-QA #15 후속).
-    expect(screen.getAllByRole('link', { name: '상세' }).at(-1)).toHaveAttribute('href', '/matches/m51?from=%2Fmy%2Fmatches%2Fjoined');
+    expect(screen.getAllByRole('link', { name: '상세' }).at(-1)).toHaveAttribute('href', '/matches/m51');
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
   });
 
-  // 상세 href 가 `?from=` 을 달게 되면서 `${href}/applications` 가 쿼리 뒤에 경로를 붙여 깨졌다.
   it('만든 매치의 참가 관리 링크는 쿼리 없는 관리 경로로 간다', () => {
     const item = { id: 'm1', title: '만든 매치', startsAt: '2026-09-18T01:00:00Z', status: 'recruiting', viewerState: 'host' };
     mock.personalQuery.mockReturnValue({ ...emptyQuery(), data: { pages: [{ items: [item] }] } });
     render(<MyMatchesPageClient mode="created" />);
-    expect(screen.getByRole('link', { name: '상세' })).toHaveAttribute('href', '/matches/m1?from=%2Fmy%2Fmatches%2Fcreated');
-    expect(screen.getByRole('link', { name: '참가 관리' })).toHaveAttribute('href', '/matches/m1/applications?from=%2Fmy%2Fmatches%2Fcreated');
+    expect(screen.getByRole('link', { name: '상세' })).toHaveAttribute('href', '/matches/m1');
+    expect(screen.getByRole('link', { name: '참가 관리' })).toHaveAttribute('href', '/matches/m1/applications');
+  });
+
+  it.each([
+    ['created', '', '개인 매치 만들기', '/matches/new/sport'],
+    ['created', 'type=personal', '개인 매치 만들기', '/matches/new/sport'],
+    ['created', 'type=team', '팀 매치 만들기', '/team-matches/new/team'],
+    ['joined', '', '매치 둘러보기', '/matches'],
+  ] as const)('빈 목록의 CTA는 꼬리 없는 주소로 간다 (%s %s)', (mode, search, label, href) => {
+    mock.search = search;
+    render(<MyMatchesPageClient mode={mode} />);
+    expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', href);
   });
 
   it('시작 후 개인매치는 모집 중이 아니라 진행중·종료 확인 상태로 보인다', () => {
@@ -85,7 +94,7 @@ describe('내 개인·팀 매치 이력', () => {
     expect(badge('모집 매치')).toBe('모집 중');
     expect(badge('진행 매치')).toBe('진행중');
     expect(badge('끝난 매치')).toBe('종료 확인 필요');
-    expect(screen.getByRole('link', { name: '참여 확인' })).toHaveAttribute('href', '/matches/m3/applications?tab=approved&from=%2Fmy%2Fmatches%2Fcreated');
+    expect(screen.getByRole('link', { name: '참여 확인' })).toHaveAttribute('href', '/matches/m3/applications?tab=approved');
   });
 
   it('참가자에게 종료 확인 대기 매치는 호스트 확인 중으로 보인다', () => {
@@ -133,7 +142,7 @@ describe('내 개인·팀 매치 이력', () => {
     expect(screen.getByText('성수 FC · 우리 팀 확정')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '팀 매치' })).toHaveAttribute('href', '/my/matches/joined?type=team');
     expect(screen.getAllByRole('link', { name: '상세' }).map((link) => link.getAttribute('href'))).toContain(
-      '/team-matches/same-id?from=%2Fmy%2Fmatches%2Fjoined',
+      '/team-matches/same-id',
     );
   });
 
@@ -159,10 +168,10 @@ describe('내 개인·팀 매치 이력', () => {
 
     expect(mock.personalQuery).toHaveBeenCalledWith('created', { enabled: false });
     expect(mock.teamQuery).toHaveBeenCalledWith('created', { enabled: true });
-    expect(screen.getByRole('link', { name: '팀매치 관리' })).toHaveAttribute('href', '/team-matches/tm-1?from=%2Fmy%2Fmatches%2Fcreated%3Ftype%3Dteam');
+    expect(screen.getByRole('link', { name: '팀매치 관리' })).toHaveAttribute('href', '/team-matches/tm-1');
     expect(screen.getByRole('link', { name: '상세' })).toHaveAttribute(
       'href',
-      '/team-matches/tm-1?from=%2Fmy%2Fmatches%2Fcreated%3Ftype%3Dteam',
+      '/team-matches/tm-1',
     );
   });
 

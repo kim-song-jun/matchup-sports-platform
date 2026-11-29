@@ -4,13 +4,13 @@
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { rememberListUrl } from '@/app/admin/use-admin-url-list-query';
 import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { LeagueAdminShell } from './league-admin-shell';
 
-const nav = vi.hoisted(() => ({ pathname: '/admin/league-matches/league-1/schedule', search: '' }));
+const nav = vi.hoisted(() => ({ pathname: '/admin/league-matches/league-1/schedule' }));
 vi.mock('next/navigation', () => ({
   usePathname: () => nav.pathname,
-  useSearchParams: () => new URLSearchParams(nav.search),
 }));
 
 const adminCanWrite = vi.hoisted(() => ({ value: true }));
@@ -67,7 +67,7 @@ describe('LeagueAdminShell', () => {
 
   beforeEach(() => {
     nav.pathname = '/admin/league-matches/league-1/schedule';
-    nav.search = '';
+    window.sessionStorage.clear();
     adminCanWrite.value = true;
     query.value = loaded();
     query.refetch.mockClear();
@@ -188,20 +188,17 @@ describe('LeagueAdminShell', () => {
       expect(screen.getByRole('link', { name: '리그 정보' })).toHaveAttribute('href', '/admin/league-matches/league-1/edit');
     });
 
-    it('목록에서 넘어온 출처는 복귀 링크가 되고, 섹션을 옮겨도 이어진다', () => {
-      const from = '/admin/league-matches?seriesId=series-1&from=%2Fadmin';
-      nav.search = `?from=${encodeURIComponent(from)}`;
+    it('허브가 마지막으로 본 목록 주소(검색·필터 포함)로 돌아가고, 섹션 링크는 꼬리가 없다', async () => {
+      const remembered = '/admin/league-matches?seriesId=series-1&status=in_progress';
+      rememberListUrl('/admin/league-matches', '?seriesId=series-1&status=in_progress');
       renderShell();
 
-      expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', from);
-      expect(screen.getByRole('link', { name: '경기 규칙' })).toHaveAttribute(
-        'href',
-        `/admin/league-matches/league-1/rules?from=${encodeURIComponent(from)}`,
-      );
+      await waitFor(() => expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', remembered));
+      expect(screen.getByRole('link', { name: '경기 규칙' })).toHaveAttribute('href', '/admin/league-matches/league-1/rules');
     });
 
-    it('믿을 수 없는 출처는 버리고 기본 목록으로 돌아간다', () => {
-      nav.search = `?from=${encodeURIComponent('//evil.example/admin')}`;
+    it('믿을 수 없는 기억은 버리고 기본 목록으로 돌아간다', () => {
+      window.sessionStorage.setItem('teameet.admin.listReturn:/admin/league-matches', '//evil.example/admin');
       renderShell();
 
       expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', '/admin/league-matches');

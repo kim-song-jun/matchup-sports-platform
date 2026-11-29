@@ -29,7 +29,6 @@ import {
 import { getV1ApiBaseUrl, v1Get, v1Patch } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 import { randomUuid } from '@/lib/uuid';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
 import { extractErrorCode } from '@/lib/error-message';
 import { isHiddenFromViewerError } from '@/lib/access-denied-error';
 import { formatTournamentDateRangeWithTime, formatTournamentDateTimeLong } from '@/lib/date-utils';
@@ -176,10 +175,6 @@ export function TeamScheduleListPageClient({ teamId }: { teamId: string }) {
     setNavigation(next);
     window.history.replaceState(null, '', listPathForState(next));
   }
-  // from은 실제 목록 이력과 같아야 AppBackLink가 replace 대신 back으로 복귀한다.
-  const listLocation = typeof window !== 'undefined' && window.location.pathname === basePath ? window.location : null;
-  const returnQuery = new URLSearchParams(listLocation?.search ?? queryString).toString();
-  const returnPath = `${basePath}${returnQuery ? `?${returnQuery}` : ''}${listLocation?.hash ?? ''}`;
 
   // 서버 캡(최대 100)을 그대로 사용 — 캘린더가 한 달 치를 필터 없이 훑어보려면
   // 목록 API의 종류/상태 필터를 그대로 쓰되 넉넉한 limit으로 한 페이지에 담는다.
@@ -195,10 +190,7 @@ export function TeamScheduleListPageClient({ teamId }: { teamId: string }) {
   const canManage = isScheduleManagerRole(team.data?.viewer.role);
   const todayKey = dateKeyOf(new Date().toISOString());
   const calendar = buildScheduleCalendarMonth(items, monthDate, todayKey);
-  const listItems = items.map((item) => {
-    const model = toScheduleListItemModel(item, teamId);
-    return { ...model, href: withFromPath(model.href, returnPath) };
-  });
+  const listItems = items.map((item) => toScheduleListItemModel(item, teamId));
   const visibleItems =
     view === 'calendar' && selectedDateKey ? listItems.filter((item) => item.dateKey === selectedDateKey) : listItems;
   const hasSelectedDate = view === 'calendar' && selectedDateKey !== null;
@@ -242,8 +234,6 @@ export function TeamScheduleListPageClient({ teamId }: { teamId: string }) {
 
 export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: string; scheduleId: string }) {
   const queryClient = useQueryClient();
-  // 내 일정·알림처럼 팀 일정 목록이 아닌 곳에서 들어왔으면 그 화면으로 돌아간다.
-  const fromPath = sanitizeRedirectPath(useSearchParams().get('from'));
   const team = useV1TeamDetail(teamId);
   const detail = useV1TeamSchedule(teamId, scheduleId, { refetchOnWindowFocus: 'always' });
   // M-M 감사: 상태 배지가 "상대팀 확정"이라 말하면서도 화면 어디에도 그 상대팀 이름·
@@ -288,7 +278,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
   const [pendingApplicationId, setPendingApplicationId] = useState<string | null>(null);
 
   const schedule = detail.data;
-  // 데스크톱 뒤로가기(AppBackLink)의 fallback — `?from=`이 있으면 AppBackLink가 직접 읽는다.
+  // 데스크톱 뒤로가기(AppBackLink)의 fallback — 들어온 화면이 없을 때만 쓴다.
   const backHref = `/teams/${teamId}/schedules`;
   const viewerRole = team.data?.viewer.role;
   const canManage = isScheduleManagerRole(viewerRole);
@@ -488,14 +478,11 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     ? scheduleTournamentOpponentTeamName(opponentTournamentMatch.data, teamId)
     : scheduleOpponentTeamName(opponentMatch.data, teamId);
   const opponentHref = confirmedLinkedMatch && linkedMatchKind
-    ? teamGameDetailHref(
-        {
-          competitionKind: linkedMatchKind,
-          competitionId: confirmedLinkedMatch.leagueId ?? confirmedLinkedMatch.tournamentId,
-          teamMatchId: confirmedLinkedMatch.teamMatchId,
-        },
-        withFromPath(`/teams/${teamId}/schedules/${scheduleId}`, fromPath),
-      )
+    ? teamGameDetailHref({
+        competitionKind: linkedMatchKind,
+        competitionId: confirmedLinkedMatch.leagueId ?? confirmedLinkedMatch.tournamentId,
+        teamMatchId: confirmedLinkedMatch.teamMatchId,
+      })
     : null;
   const opponent: ScheduleDetailViewModel['opponent'] =
     opponentHref && opponentTeamName
@@ -517,7 +504,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
               ? rosterEntries.some((entry) => entry.userId === rosterViewerId)
               : null,
           href: canManage
-            ? withFromPath(`/team-matches/${friendlyTeamMatchId}/lineup`, withFromPath(`/teams/${teamId}/schedules/${scheduleId}`, fromPath))
+            ? `/team-matches/${friendlyTeamMatchId}/lineup`
             : null,
         }
       : null;
@@ -876,8 +863,6 @@ export function MySchedulePageClient() {
     return `/my/schedule${query ? `?${query}` : ''}${currentLocation?.hash ?? ''}`;
   }
 
-  // 상세를 바로 열어도 URL 반영을 기다리지 않고 현재 선택을 출처에 담는다.
-  const returnPath = schedulePathForStatus(statusFilter);
   const filters = useMemo(
     () => (statusFilter === 'all' ? { limit: 50 } : { limit: 50, status: statusFilter }),
     [statusFilter],
@@ -910,7 +895,7 @@ export function MySchedulePageClient() {
         isTentative: display.isTentative,
         dateTimeLabel: formatTournamentDateRangeWithTime(item.startAt, item.endAt) ?? '일정 미정',
         myAttendanceLabel: item.myAttendanceStatus ? attendanceStatusLabel(item.myAttendanceStatus) : null,
-        href: withFromPath(`/teams/${item.teamId}/schedules/${item.id}`, returnPath),
+        href: `/teams/${item.teamId}/schedules/${item.id}`,
       };
     }),
     loading: query.isLoading,

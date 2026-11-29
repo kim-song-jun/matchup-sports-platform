@@ -22,7 +22,7 @@ const notification: NotificationModel = {
   body: LONG_BODY,
   time: '7월 26일 02:10',
   unread: true,
-  href: '/my/inquiries/inquiry-1?from=%2Fnotifications',
+  href: '/my/inquiries/inquiry-1',
   actionLabel: '보기',
 };
 
@@ -115,10 +115,10 @@ describe('NotificationsPageView — 상세 시트', () => {
       <NotificationsPageView
         model={makeModel({
           notifications: [
-            make('n-fixtures', 'team_match', '리그 대진이 확정됐어요', '/tournaments/l-1?kind=league&from=%2Fnotifications'),
-            make('n-roster', 'tournament', '리그 명단이 자동 확정됐어요', '/tournaments/l-1?kind=league&from=%2Fnotifications'),
-            make('n-friendly', 'team_match', '팀매치 신청이 왔어요', '/team-matches/tm-1?from=%2Fnotifications'),
-            make('n-cup', 'tournament', '대회 참가가 승인됐어요', '/tournaments/t-1?from=%2Fnotifications'),
+            make('n-fixtures', 'team_match', '리그 대진이 확정됐어요', '/tournaments/l-1?kind=league'),
+            make('n-roster', 'tournament', '리그 명단이 자동 확정됐어요', '/tournaments/l-1?kind=league'),
+            make('n-friendly', 'team_match', '팀매치 신청이 왔어요', '/team-matches/tm-1'),
+            make('n-cup', 'tournament', '대회 참가가 승인됐어요', '/tournaments/t-1'),
           ],
           onOpen: vi.fn(),
           onNavigate: vi.fn(),
@@ -147,7 +147,7 @@ describe('NotificationsPageView — 상세 시트', () => {
       type: 'system',
       title: '휴대폰 번호가 해제됐어요',
       body: '운영자가 이 계정의 휴대폰 번호를 해제했어요. 계정은 그대로이고, 휴대폰 번호를 다시 인증해 주세요.',
-      href: '/my/phone-verify?from=%2Fnotifications',
+      href: '/my/phone-verify',
       actionLabel: '보기',
     };
     renderWithClient(<NotificationsPageView model={makeModel({ notifications: [released], onOpen: vi.fn(), onNavigate })} />);

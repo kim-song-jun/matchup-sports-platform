@@ -127,12 +127,12 @@ describe('AdminTabNav', () => {
     expect(within(nav()).getByRole('button', { name: /더보기/ })).not.toHaveAttribute('aria-current');
   });
 
-  it('query 는 슬러그 링크에만 붙고 셸 밖으로 나가는 링크는 그대로 둔다', () => {
-    renderNav({ query: '?from=%2Fadmin%2Fthings' });
-    expect(within(nav()).getByRole('link', { name: '개요' })).toHaveAttribute('href', '/admin/things/1/overview?from=%2Fadmin%2Fthings');
+  it('슬러그 링크는 꼬리 없는 섹션 주소고 셸 밖으로 나가는 링크는 그대로 둔다', () => {
+    renderNav();
+    expect(within(nav()).getByRole('link', { name: '개요' })).toHaveAttribute('href', '/admin/things/1/overview');
 
     fireEvent.click(within(nav()).getByRole('button', { name: /더보기/ }));
-    expect(screen.getByRole('menuitem', { name: /협찬/ })).toHaveAttribute('href', '/admin/things/1/sponsors?from=%2Fadmin%2Fthings');
+    expect(screen.getByRole('menuitem', { name: /협찬/ })).toHaveAttribute('href', '/admin/things/1/sponsors');
     expect(screen.getByRole('menuitem', { name: /팝업/ })).toHaveAttribute('href', '/admin/content?tab=popups');
   });
 

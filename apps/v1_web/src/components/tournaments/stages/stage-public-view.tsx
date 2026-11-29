@@ -14,8 +14,6 @@ import { publicFixtureSideLabel } from '@/lib/public-fixture-side-label';
 import { competitionFixtureName, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { fixtureStatusLabel } from '@/components/public-game-records/format';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { withFromPath } from '@/lib/session-storage';
 export function StagePublicView({ tournament, mode = 'results' }: { tournament: V1TournamentDetail; mode?: 'bracket' | 'results' }) {
   const [key, setKey] = useState('');
   const [poolKey, setPoolKey] = useState('');
@@ -24,7 +22,6 @@ export function StagePublicView({ tournament, mode = 'results' }: { tournament: 
   const [showRecords, setShowRecords] = useState(false);
   const [tab, setTab] = useState(mode === 'bracket' ? 'schedule' : 'standings');
   const plan = tournament.stagePlan;
-  const selfHref = useCurrentHref();
   useEffect(() => {
     const restore = () => {
       const params = new URLSearchParams(window.location.search);
@@ -82,7 +79,7 @@ export function StagePublicView({ tournament, mode = 'results' }: { tournament: 
           {pool.format === 'league' && group && <TournamentStandingsTable advancingKeys={advancingKeys.size ? advancingKeys : null} rows={rows} ariaLabel={`${selected.name} ${pool.name} 순위표`} />}
           {pool.sixTeamFinalBye && progress?.sixTeamBracket ? <SixTeamBracket tournamentId={tournament.id} state={progress.sixTeamBracket} fixtures={fixtures} directFinalOrder={pool.sixTeamDirectFinalOrder} /> : pool.format === 'knockout' && !pool.sixTeamFinalBye && fixtures.length > 0 ? <TournamentBracket fixtures={fixtures} groups={groups} /> : null}
         </div>}
-        {(mode === 'results' || tab === 'schedule') && <div className="grid min-w-0 gap-3 lg:grid-cols-2">{fixtures.map(f => <Link key={f.id} className="block min-w-0" href={withFromPath(`/tournaments/${encodeURIComponent(tournament.id)}/matches/${encodeURIComponent(f.id)}`, selfHref)}>
+        {(mode === 'results' || tab === 'schedule') && <div className="grid min-w-0 gap-3 lg:grid-cols-2">{fixtures.map(f => <Link key={f.id} className="block min-w-0" href={`/tournaments/${encodeURIComponent(tournament.id)}/matches/${encodeURIComponent(f.id)}`}>
           <CompetitionFixtureCard header={{ label: competitionFixtureName({ displayTitle: f.displayTitle, groupName: pool.name, round: f.round, legNumber: f.legNumber, withinGroup: true }), caption: formatTournamentDateTimeShort(f.scheduledAt) ?? '시간 미정' }}
             badge={<span className={`tm-badge ${f.result ? 'tm-badge-grey' : 'tm-badge-blue'}`}>{fixtureStatusLabel(f.liveStatus)}</span>}
             homeLabel={publicFixtureSideLabel(f.homeTeamName, f.homeSlotLabel)} awayLabel={publicFixtureSideLabel(f.awayTeamName, f.awaySlotLabel)}

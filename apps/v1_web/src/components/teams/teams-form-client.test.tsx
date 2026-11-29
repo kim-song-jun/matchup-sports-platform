@@ -2,9 +2,12 @@ import { StrictMode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { V1ApiError } from '@/lib/api-client';
 import { trackEvent } from '@/lib/analytics';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import type { TeamFormViewModel } from './teams.types';
 import { TeamCreatePageClient, TeamEditPageClient } from './teams-form-client';
@@ -109,6 +112,7 @@ describe('Team form client contracts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     navigation.searchParams = new URLSearchParams();
+    openColdTab('/teams/new');
     useV1ProfileMock.mockReturnValue({ data: { regions: [] }, isPending: false });
     useV1TeamNameAvailabilityMock.mockReturnValue({ data: undefined });
     useV1MasterSportsMock.mockReturnValue({
@@ -155,6 +159,11 @@ describe('Team form client contracts', () => {
       teamId: 'team-futsal',
       detailRoute: '/teams/team-futsal',
     });
+  });
+
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+    __resetOverlayHistoryForTests();
   });
 
   it('keeps the pressed sport and submitted sportId in sync', async () => {
@@ -229,23 +238,25 @@ describe('Team form client contracts', () => {
   });
 
   it('팀매치에서 "팀 만들고 신청하기"로 왔으면 그 종목을 고르고, 만든 뒤 새 팀 상세가 아니라 그 팀매치로 돌아가 새 팀을 신청 팀으로 둔다', async () => {
-    navigation.searchParams = new URLSearchParams({ sportId: 'sport-futsal', from: '/team-matches/tm-1?from=%2Fteam-matches' });
+    navigation.searchParams = new URLSearchParams({ sportId: 'sport-futsal' });
+    enterFrom('/team-matches/tm-1?tab=info', '/teams/new?sportId=sport-futsal');
     window.localStorage.clear();
     render(<TeamCreatePageClient />);
 
     expect(screen.getByRole('button', { name: '풋살' })).toHaveAttribute('aria-pressed', 'true');
     // 이전도 원래 팀매치로 간다.
-    expect(screen.getByRole('link', { name: '취소' })).toHaveAttribute('href', '/team-matches/tm-1?from=%2Fteam-matches');
+    expect(screen.getByRole('link', { name: '취소' })).toHaveAttribute('href', '/team-matches/tm-1?tab=info');
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '새 풋살 팀' } });
     fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
 
-    await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/team-matches/tm-1?from=%2Fteam-matches'));
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/team-matches/tm-1?tab=info'));
     expect(createTeamMutateAsync).toHaveBeenCalledWith(expect.objectContaining({ sportId: 'sport-futsal' }));
     expect(window.localStorage.getItem('teameet.v1.lastTeamMatchApplyTeamId')).toBe('team-futsal');
   });
 
   it('팀매치가 아닌 출처나 목록에 없는 종목은 무시하고 예전처럼 새 팀 상세로 간다', async () => {
-    navigation.searchParams = new URLSearchParams({ sportId: 'sport-unknown', from: '/teams' });
+    navigation.searchParams = new URLSearchParams({ sportId: 'sport-unknown' });
+    enterFrom('/teams', '/teams/new?sportId=sport-unknown');
     render(<TeamCreatePageClient />);
 
     expect(screen.getByRole('button', { name: '축구' })).toHaveAttribute('aria-pressed', 'true');
@@ -372,21 +383,16 @@ describe('Team form client contracts', () => {
 
   // W2-V2: 취소는 들어온 곳으로 — 팀 목록으로 보내면 방금 보던 팀을 잃는다.
   describe('수정 취소 목적지', () => {
-    it('출처가 없으면 그 팀 상세로 돌아간다', () => {
+    it('들어온 화면이 없으면(새 탭·공유 링크) 그 팀 상세로 돌아간다', () => {
       render(<TeamEditPageClient teamId="team-futsal" />);
 
       expect(screen.getByRole('link', { name: '취소' })).toHaveAttribute('href', '/teams/team-futsal');
     });
 
-    it('안전한 출처가 있으면 그곳으로, 바깥 주소는 버리고 팀 상세로 돌아간다', () => {
-      navigation.searchParams = new URLSearchParams({ from: '/teams/team-futsal?from=%2Fmy%2Fteams' });
-      const view = render(<TeamEditPageClient teamId="team-futsal" />);
-      expect(screen.getByRole('link', { name: '취소' })).toHaveAttribute('href', '/teams/team-futsal?from=%2Fmy%2Fteams');
-
-      view.unmount();
-      navigation.searchParams = new URLSearchParams({ from: 'https://evil.example/teams' });
+    it('들어온 화면이 있으면 그곳으로 돌아간다', () => {
+      enterFrom('/teams/team-futsal?tab=info', '/teams/team-futsal/edit');
       render(<TeamEditPageClient teamId="team-futsal" />);
-      expect(screen.getByRole('link', { name: '취소' })).toHaveAttribute('href', '/teams/team-futsal');
+      expect(screen.getByRole('link', { name: '취소' })).toHaveAttribute('href', '/teams/team-futsal?tab=info');
     });
   });
 
@@ -511,11 +517,12 @@ describe('Team form client contracts', () => {
       await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/my/profile/edit?returnTo=%2Fteams%2Fnew'));
     });
 
-    it('팀매치에서 왔으면 프로필을 채우고 돌아올 주소에 팀매치 출처·종목을 그대로 싣는다', async () => {
-      navigation.searchParams = new URLSearchParams({ sportId: 'sport-futsal', from: '/team-matches/tm-1' });
+    it('팀매치에서 왔으면 프로필을 채우고 돌아올 주소에 종목을 그대로 싣는다', async () => {
+      navigation.searchParams = new URLSearchParams({ sportId: 'sport-futsal' });
+      enterFrom('/team-matches/tm-1', '/teams/new?sportId=sport-futsal');
       await submitDirtyWithoutProfile([true, true]);
       await waitFor(() => expect(routerPush).toHaveBeenCalledWith(
-        `/my/profile/edit?returnTo=${encodeURIComponent('/teams/new?sportId=sport-futsal&from=%2Fteam-matches%2Ftm-1')}`,
+        `/my/profile/edit?returnTo=${encodeURIComponent('/teams/new?sportId=sport-futsal')}`,
       ));
     });
   });

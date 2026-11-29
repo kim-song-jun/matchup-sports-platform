@@ -132,7 +132,6 @@ describe('cold entry — dirty form + back', () => {
 
   it.each([
     ['the route chrome parent', FORM, '/team-matches'],
-    ['the sanitized ?from=', `${FORM}?from=%2Fteams%2F7`, '/teams/7'],
     ['/home when the form has no parent', '/zz-no-chrome/new', '/home'],
   ])('나가기 with the form as the tab\'s first entry (new tab, Android cold start) exits to %s', async (_label, url, exit) => {
     bootTabFirst(url);

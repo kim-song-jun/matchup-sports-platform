@@ -2,9 +2,7 @@
 // U32 — tournaments-core: 목록/상세/브래킷/최종결과/시상 5패턴(일정은 설정의 영구 이동으로 접혔다).
 // docs/design/app-shell-promotion.md 부록 A TOURNAMENTS_ROUTES(7패턴, list/detail/
 // schedule/bracket/results/awards/campaigns)를 시드로, 실제 파일을 직접 열어 확인한
-// 값으로 채웠다. campaigns는 U32 시점엔 backHref가 검색 파라미터 의존이라 제외했으나,
-// ShellOverride(shell-override.ts)에 backHref 필드가 추가된 후속 유닛에서 등록했다
-// (아래 마지막 엔트리 주석 참조).
+// 값으로 채웠다. campaigns는 마지막 엔트리다(아래 주석 참조).
 import type { RouteChromeEntry } from '../types';
 
 export const TOURNAMENTS_CORE_ROUTES: RouteChromeEntry[] = [
@@ -16,8 +14,8 @@ export const TOURNAMENTS_CORE_ROUTES: RouteChromeEntry[] = [
     // 같은 pathname 패턴을 tournaments/[id]/not-found.tsx도 그대로 재사용한다 — not-found는
     // notFound()가 던져진 그 URL 그대로 렌더되므로 pathname이 실제 페이지와 동일하다
     // (§2.25~2.38 공통 절차 6번, 자체 AppChrome 제거). 계획 문서가 "4개"라 적은 not-found
-    // 중 이 패턴을 공유하는 건 [id]/bracket/results 3개 — campaigns(맨 아래 별도
-    // 패턴)는 검색 파라미터 backHref 계약 때문에 후속 유닛에서 등록했고, reviews는 U33
+    // 중 이 패턴을 공유하는 건 [id]/bracket/results 3개 — campaigns는 맨 아래 별도
+    // 패턴이고, reviews는 U33
     // (tournaments-extra)가 자기 페이지와 함께 등록할 몫이라 이 유닛에서 건드리지 않는다.
     pattern: '/tournaments/:id',
     chrome: {
@@ -67,18 +65,9 @@ export const TOURNAMENTS_CORE_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
-    // campaigns/[slug]/page.tsx는 ?from=events&sport=... 검색 파라미터에 따라 backHref를
-    // 동적으로 계산한다(이벤트 허브에서 들어온 방문자의 뒤로가기 보존, page.test.tsx
-    // "preserves a safe events filter in the campaign back link"가 계약 실측 확인).
-    // 이 테이블의 backHref는 라우트 파라미터 함수만 지원하고 검색 파라미터는 못 받으므로
-    // 여기 static 값은 "?from=events가 아닐 때"의 기본값(원래도 '/tournaments'였다)만
-    // 담당하고, 실제 페이지는 매번 CampaignChromeBridge(campaign-chrome-bridge.tsx)의
-    // useShellOverride({ backHref })로 계산된 최종 문자열을 덮어쓴다(app-shell-frame.tsx의
-    // override.backHref ?? table 우선순위) — U32 시점엔 ShellOverride에 backHref 필드가
-    // 없어 이 등록 자체가 불가능했다(이 fragment 상단 주석 참조).
-    // not-found.tsx는 검색 파라미터가 없는 화면이라 override 없이 이 정적 값을 그대로
-    // 쓴다 — title/backHref/showNotifications/desktopHead 5개 필드가 마이그레이션 전
-    // not-found.tsx의 자체 AppChrome 값과 완전히 동일하므로 회귀가 없다.
+    // 들어온 화면이 없을 때(공유 링크·새 탭)의 뒤로가기 목적지는 '/tournaments'다. 앱 안에서 들어오면
+    // AppBackLink 가 들어온 화면(origin)으로 돌아간다. 페이지는 대회명을 CampaignChromeBridge 의
+    // useShellOverride 로 덮고, not-found.tsx 는 override 없이 이 정적 값을 그대로 쓴다.
     pattern: '/tournaments/campaigns/:slug',
     chrome: {
       title: '대회 캠페인',

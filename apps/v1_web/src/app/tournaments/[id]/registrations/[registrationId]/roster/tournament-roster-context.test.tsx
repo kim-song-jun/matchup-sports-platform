@@ -16,7 +16,6 @@ const state = vi.hoisted(() => ({
   refetchTeam: vi.fn(), refetchRoster: vi.fn(), teamHook: vi.fn(), mutate: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams({ from: '/my/leagues' }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
@@ -67,10 +66,7 @@ describe('#1549 참가 명단의 선택 팀·대회/리그 문맥', () => {
     expect(screen.getByText(kind === 'regular_league' ? '리그 기간' : '대회 신청 마감')).toBeInTheDocument();
     expect(screen.getByText('최소 6명 · 최대 10명')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '선수 추가' })).toBeInTheDocument();
-    const back = new URL(screen.getByRole('link', { name: /내 신청으로 돌아가기/ }).getAttribute('href')!, 'https://example.test');
-    expect(back.pathname).toBe('/tournaments/competition-1/my');
-    expect(back.searchParams.get('reg')).toBe('registration-c');
-    expect(back.searchParams.get('from')).toBe('/my/leagues');
+    expect(screen.getByRole('link', { name: /내 신청으로 돌아가기/ })).toHaveAttribute('href', '/tournaments/competition-1/my?reg=registration-c');
     expect(state.mutate).not.toHaveBeenCalled();
   });
 

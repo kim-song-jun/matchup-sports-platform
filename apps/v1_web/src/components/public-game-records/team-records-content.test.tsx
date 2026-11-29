@@ -163,42 +163,23 @@ describe('TeamRecordsContent — 행 캡션의 대회·리그 이름', () => {
       />,
     );
 
-    // 뒤로가기가 이 팀 전적으로 돌아오도록 `?from=`을 함께 실어 보낸다(MD-QA #15 후속).
+    // 돌아올 곳은 들어온 화면 기록이 맡으므로 링크는 꼬리 없는 상세 주소다.
     expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-      '/tournaments/tournament-1/matches/team-match-1?from=%2Fteams%2Fteam-1%2Frecords',
-      '/tournaments/tournament-1?from=%2Fteams%2Fteam-1%2Frecords',
+      '/tournaments/tournament-1/matches/team-match-1',
+      '/tournaments/tournament-1',
     ]);
   });
 
-  it('selfHref 를 받으면 그 값을 경기 링크의 출처로 쓴다', () => {
+  it('친선 팀매치 행은 꼬리 없는 경기 기록 주소로 간다', () => {
     render(
       <TeamRecordsContent
-        selfHref="/teams/team-1/records?from=%2Fmy"
-        data={makeTeamRecords([makeItem({ gameId: 'game-canonical', teamMatchId: 'team-match-1' })])}
-      />,
-    );
-
-    expect(screen.getByRole('link')).toHaveAttribute(
-      'href',
-      '/tournaments/tournament-1/matches/team-match-1?from=%2Fteams%2Fteam-1%2Frecords%3Ffrom%3D%252Fmy',
-    );
-  });
-
-  // D2: withFromPath 로 바꾼 뒤에만 드러나는 차이 — 받은 출처가 지금 누르는 행과 같은
-  // 화면을 가리키면(이미 지나온 화면) 새로 감싸지 않고 그 값을 그대로 재사용한다.
-  // 수동 문자열 접합이던 예전 코드는 이 경우도 무조건 다시 감싸 URL이 계속 길어졌다.
-  it('받은 출처가 지금 누르는 경기 화면 자신이면 다시 감싸지 않고 그대로 재사용한다', () => {
-    const selfHref = '/team-matches/team-match-9/record?from=%2Fteams%2Fteam-1%2Frecords';
-    render(
-      <TeamRecordsContent
-        selfHref={selfHref}
         data={makeTeamRecords([
           makeItem({ gameId: 'game-friendly', tournamentId: null, teamMatchId: 'team-match-9' }),
         ])}
       />,
     );
 
-    expect(screen.getByRole('link')).toHaveAttribute('href', selfHref);
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/team-matches/team-match-9/record');
   });
 
   // MD-QA #118: 몰수 확정 점수(보통 3:0)는 표시가 없으면 실제 3:0 승패와 같아 보인다.

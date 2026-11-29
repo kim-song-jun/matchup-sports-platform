@@ -147,7 +147,7 @@ describe('ROUTE_CHROME_TABLE — 골든 샘플(전 세그먼트 통합, U39)', (
     expect(typeof registration?.chrome.backHref === 'function' ? registration.chrome.backHref(registration.params) : registration?.chrome.backHref).toBe('/tournaments/c-1/my');
   });
 
-  it('/events(팀밋이 여는 대회) — 뒤로가기가 있고 ?from= 이 없을 때의 고정 목적지는 대회 탭이다', () => {
+  it('/events(팀밋이 여는 대회) — 뒤로가기가 있고 들어온 화면이 없을 때의 고정 목적지는 대회 탭이다', () => {
     // 이 화면은 대회 탭의 배너로 들어오는 하위 화면인데 backHref 가 없어 모바일 헤더에 뒤로가기가 아예 없었다.
     expect(resolveRouteChrome('/events')?.chrome.backHref).toBe('/tournaments');
   });

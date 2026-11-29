@@ -48,7 +48,7 @@ export type ChatListViewModel = {
   };
 };
 
-/** 말풍선에 그리는 공유 카드. href 는 돌아올 곳(?from)까지 붙인 경로다. */
+/** 말풍선에 그리는 공유 카드. href 는 서버가 준 대상 화면 경로다. */
 export type ChatShareCardModel = {
   label: string;
   title: string;

@@ -4,9 +4,7 @@ import { PublicProfilePageClient } from './public-profile-client';
 import { useV1AuthMe, useV1PublicProfile } from '@/hooks/use-v1-api';
 import type { V1PublicProfile } from '@/types/api';
 
-// D1(2026-09-25): 이 화면은 더 이상 useShellOverride로 backHref를 게시하지 않는다 —
-// AppBackLink가 ?from=을 셸에서 직접 읽는다(app-back-link.tsx). 소속팀 칩은 이 화면이
-// 받은 from까지 담은 자기 자신(useCurrentHref)을 출처로 이어 붙인다.
+// 이 화면은 useShellOverride로 backHref를 게시하지 않는다 — 뒤로가기 목적지는 AppBackLink가 정한다.
 const navigation = vi.hoisted(() => ({ pathname: '/users/user-1', search: '' }));
 vi.mock('next/navigation', () => ({
   usePathname: () => navigation.pathname,
@@ -37,35 +35,19 @@ function profile(overrides: Partial<V1PublicProfile> = {}): V1PublicProfile {
   };
 }
 
-describe('PublicProfilePageClient — 소속팀 칩 출처', () => {
+describe('PublicProfilePageClient — 소속팀 칩', () => {
   beforeEach(() => {
     navigation.pathname = '/users/user-1';
     navigation.search = '';
     useV1AuthMeMock.mockReturnValue({ data: undefined } as never);
   });
 
-  it('받은 from 이 없으면 이 화면 자기 경로만을 출처로 담는다', () => {
+  it('소속팀 칩은 꼬리 없는 팀 주소다', () => {
     useV1PublicProfileMock.mockReturnValue({ isLoading: false, isError: false, data: profile() } as never);
 
     render(<PublicProfilePageClient userId="user-1" />);
 
-    expect(screen.getByRole('link', { name: '성수 FC' })).toHaveAttribute(
-      'href',
-      `/teams/team-9?from=${encodeURIComponent('/users/user-1')}`,
-    );
-  });
-
-  it('받은 from 을 소속팀 칩에도 이어 붙인다', () => {
-    navigation.search = 'from=%2Fmatches%2Fm-1';
-    useV1PublicProfileMock.mockReturnValue({ isLoading: false, isError: false, data: profile() } as never);
-
-    render(<PublicProfilePageClient userId="user-1" />);
-
-    const selfHref = `/users/user-1?from=${encodeURIComponent('/matches/m-1')}`;
-    expect(screen.getByRole('link', { name: '성수 FC' })).toHaveAttribute(
-      'href',
-      `/teams/team-9?from=${encodeURIComponent(selfHref)}`,
-    );
+    expect(screen.getByRole('link', { name: '성수 FC' })).toHaveAttribute('href', '/teams/team-9');
   });
 
   it('소속팀이 없으면 칩 자체가 없다', () => {
@@ -96,18 +78,12 @@ describe('PublicProfilePageClient — 카드 공유 링크 출처', () => {
     useV1AuthMeMock.mockReturnValue({ data: undefined } as never);
   });
 
-  // 프로필 → 카드 → 뒤로 → 프로필 → 뒤로 가 처음 화면에 닿으려면 카드 링크에 프로필이 받은 출처까지 실려야 한다.
-  it('프로필이 받은 from 까지 카드 링크에 이어 붙인다', () => {
-    navigation.search = 'from=%2Fmatches%2Fm-1';
+  it('카드 공유하기 링크는 꼬리 없는 카드 주소다', () => {
     useV1PublicProfileMock.mockReturnValue({ isLoading: false, isError: false, data: profile({ playerCard }) } as never);
 
     render(<PublicProfilePageClient userId="user-1" />);
 
-    const selfHref = `/users/user-1?from=${encodeURIComponent('/matches/m-1')}`;
-    expect(screen.getByRole('link', { name: '카드 공유하기' })).toHaveAttribute(
-      'href',
-      `/users/user-1/card?from=${encodeURIComponent(selfHref)}`,
-    );
+    expect(screen.getByRole('link', { name: '카드 공유하기' })).toHaveAttribute('href', '/users/user-1/card');
   });
 });
 
@@ -152,28 +128,24 @@ describe('PublicProfilePageClient — 받은 후기 요약 · 활동 카드', ()
 
   it('이번 달을 고르면 주소에 기간을 남기고, 그 주소로 돌아오면 이번 달이 그대로다 (MD-QA #20)', () => {
     useV1PublicProfileMock.mockReturnValue({ isLoading: false, isError: false, data: profile({ activitySummary }) } as never);
-    window.history.replaceState(null, '', '/users/user-1?from=%2Fteams%2Fteam-9');
+    window.history.replaceState(null, '', '/users/user-1');
     const { unmount } = render(<PublicProfilePageClient userId="user-1" />);
 
     fireEvent.click(screen.getByRole('tab', { name: '이번 달' }));
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/users/user-1?from=%2Fteams%2Fteam-9&period=monthly');
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/users/user-1?period=monthly');
     fireEvent.click(screen.getByRole('tab', { name: '전체' }));
-    expect(window.location.search).toBe('?from=%2Fteams%2Fteam-9');
+    expect(window.location.search).toBe('');
     unmount();
 
-    // 활동 기록의 '뒤로가기'가 출처(from)로 돌려보내는 주소 — 기간이 실려 있으면 이번 달로 연다.
+    // 활동 기록에서 돌아오면 주소에 실린 기간(period=monthly)으로 이번 달을 연다.
     navigation.search = 'period=monthly';
     render(<PublicProfilePageClient userId="user-1" />);
     expect(screen.getByRole('tab', { name: '이번 달' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByLabelText('팀 가입 1회')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /활동 기록 전체 보기/ })).toHaveAttribute(
-      'href',
-      `/users/user-1/records?from=${encodeURIComponent('/users/user-1?period=monthly')}`,
-    );
+    expect(screen.getByRole('link', { name: /활동 기록 전체 보기/ })).toHaveAttribute('href', '/users/user-1/records');
   });
 
-  it('최근 경기와 기록 전체 보기가 활동 카드 안에 있고, 기록 링크는 이 프로필을 출처로 싣는다', () => {
-    navigation.search = 'from=%2Fteams%2Fteam-9';
+  it('최근 경기와 기록 전체 보기가 활동 카드 안에 있고, 기록 링크는 꼬리 없는 주소다', () => {
     useV1PublicProfileMock.mockReturnValue({
       isLoading: false, isError: false,
       data: profile({ activitySummary, recentActivity: { teamName: '성수 FC', jerseyNumber: 7, position: null, playedAt: '2026-09-17T10:00:00.000Z' } as V1PublicProfile['recentActivity'] }),
@@ -184,8 +156,7 @@ describe('PublicProfilePageClient — 받은 후기 요약 · 활동 카드', ()
     const card = link.closest('.tm-card');
     expect(card).toHaveTextContent('최근 경기');
     expect(card).toHaveTextContent('성수 FC · 7번');
-    const selfHref = `/users/user-1?from=${encodeURIComponent('/teams/team-9')}`;
-    expect(link).toHaveAttribute('href', `/users/user-1/records?from=${encodeURIComponent(selfHref)}`);
+    expect(link).toHaveAttribute('href', '/users/user-1/records');
   });
 });
 

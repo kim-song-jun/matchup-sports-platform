@@ -12,11 +12,11 @@ import { saveStoredV1Session, V1_USER_ID_KEY, V1_USER_EMAIL_KEY } from '@/lib/se
 import { renderBracketPage, renderBracketStandingsTab } from './bracket-test-utils';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom } from '@/test/back-origin';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import type { V1TournamentDetail, V1TournamentFixture, V1TournamentGroup, V1TournamentStanding } from '@/types/api';
 
-// 순위표 링크의 출처는 현재 URL(받은 from 포함)이다 — 기본은 출처 없음으로 고정하고,
-// from 을 검증하는 테스트만 setMockSearchParams 로 override 한다.
+// 화면의 쿼리(tab·schedulePhase 등)는 기본 비어 있고, 쿼리를 검증하는 테스트만 setMockSearchParams 로 override 한다.
 const { getMockSearchParams, setMockSearchParams, getMockPathname, setMockPathname, replace } = vi.hoisted(() => {
   let params = new URLSearchParams();
   let pathname = '/tournaments/tour-1/bracket';
@@ -537,11 +537,8 @@ describe('BracketPageContent — 순위표 팀 링크', () => {
     renderBracketStandingsTab(tournament);
 
     const link = screen.getByRole('link', { name: /성수 FC/ });
-    // 뒤로가기가 이 대진표 화면으로 돌아오도록 ?from=이 함께 실린다.
-    expect(link).toHaveAttribute(
-      'href',
-      `/teams/team-42/records?from=${encodeURIComponent('/tournaments/tour-1/bracket?tab=standings')}`,
-    );
+    // 돌아오는 길은 앱 기록이 정하므로 주소에 출처를 싣지 않는다.
+    expect(link).toHaveAttribute('href', '/teams/team-42/records');
   });
 
   it('조별리그 포맷: 조별 순위표의 팀명을 누르면 /teams/:teamId/records 로 이동한다', () => {
@@ -1466,48 +1463,48 @@ describe('BracketPageContent — 정규 리그 거울 행(format=group_knockout,
   it('리그 순위의 팀 전적에서 화면 뒤로가기를 누르면 선택한 탭과 순위표를 복원한다', async () => {
     const tournament = { ...mirrorLeague(), id: 'tour-1', groups: [] };
     const schedule = { ...leagueSchedule(), tournamentId: 'tour-1' };
-    const detailFrom = '/tournaments/tour-1?from=%2Fhome';
-    const query = new URLSearchParams({ from: detailFrom, schedulePhase: 'knockout' });
-    query.set('q', 'one?two words');
-    query.append('tag', 'a');
-    query.append('tag', 'b');
-    setMockSearchParams(query);
-    window.history.replaceState(null, '', `/tournaments/tour-1/bracket?${query}#standings`);
+    // 대회 상세에서 들어온 대진표 화면 — 필터 쿼리와 앵커가 이미 주소에 있다.
+    const bracketUrl = '/tournaments/tour-1/bracket?schedulePhase=knockout&q=one%3Ftwo+words&tag=a&tag=b#standings';
+    enterFrom('/tournaments/tour-1', bracketUrl);
+    setMockSearchParams(new URL(bracketUrl, window.location.origin).searchParams);
 
     const bracket = renderBracketPage(tournament, schedule);
     await userEvent.click(screen.getByRole('tab', { name: '리그 순위' }));
     expect(screen.getByRole('table', { name: '리그 순위표' })).toBeVisible();
 
+    // 팀 전적 화면으로 이동한다 — 링크 주소에는 출처가 없다.
     const recordsHref = screen.getByRole('link', { name: /성수 FC/ }).getAttribute('href');
-    expect(recordsHref).not.toBeNull();
-    const recordsUrl = new URL(recordsHref ?? '', window.location.origin);
+    expect(recordsHref).toBe('/teams/team-42/records');
+    window.history.pushState({}, '', recordsHref);
     bracket.unmount();
-    setMockPathname(recordsUrl.pathname);
-    setMockSearchParams(recordsUrl.searchParams);
-    window.history.replaceState(null, '', `${recordsUrl.pathname}${recordsUrl.search}`);
+    setMockPathname('/teams/team-42/records');
+    setMockSearchParams(new URLSearchParams());
 
     const recordsBack = render(<AppBackLink fallbackHref="/teams/team-42">뒤로가기</AppBackLink>);
-    await userEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
-    const returnHref: unknown = replace.mock.calls[0]?.[0];
-    expect(typeof returnHref).toBe('string');
-    if (typeof returnHref !== 'string') throw new TypeError('화면 뒤로가기의 복귀 경로가 없어요.');
+    const returnHref = screen.getByRole('link', { name: '뒤로가기' }).getAttribute('href');
+    if (returnHref === null) throw new TypeError('화면 뒤로가기의 복귀 경로가 없어요.');
     const returnUrl = new URL(returnHref, window.location.origin);
-    expect(returnUrl.searchParams.get('from')).toBe(detailFrom);
+    expect(returnUrl.pathname).toBe('/tournaments/tour-1/bracket');
+    expect(returnUrl.searchParams.get('tab')).toBe('standings');
     expect(returnUrl.searchParams.get('schedulePhase')).toBe('knockout');
     expect(returnUrl.searchParams.get('q')).toBe('one?two words');
     expect(returnUrl.searchParams.getAll('tag')).toEqual(['a', 'b']);
     expect(returnUrl.hash).toBe('#standings');
     recordsBack.unmount();
 
+    // 돌아온 대진표 화면 — 같은 탭이 열리고, 이 화면의 뒤로가기는 여전히 대회 상세다.
     setMockPathname(returnUrl.pathname);
     setMockSearchParams(returnUrl.searchParams);
     window.history.replaceState(null, '', returnHref);
-    renderBracketPage(tournament, schedule);
+    const restored = renderBracketPage(tournament, schedule);
 
     expect(screen.getByRole('tab', { name: '리그 순위' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: '경기 일정' })).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByRole('table', { name: '리그 순위표' })).toBeVisible();
     expect(screen.getByRole('link', { name: /성수 FC/ })).toBeVisible();
+    restored.unmount();
+    render(<AppBackLink fallbackHref="/tournaments">뒤로가기</AppBackLink>);
+    expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/tournaments/tour-1');
   });
 
   it('복원된 순위에서 일정으로 바꾼 뒤 정규 라운드 경기를 보고 돌아오면 일정과 단계 필터를 복원한다', async () => {
@@ -1525,28 +1522,30 @@ describe('BracketPageContent — 정규 리그 거울 행(format=group_knockout,
       scorers: [], cards: [], outcome: null, hasVideo: false,
     };
     const schedule = { ...leagueSchedule(), tournamentId: 'tour-1', items: [entry] };
-    setMockSearchParams(new URLSearchParams({ tab: 'standings', from: '/tournaments/tour-1' }));
-    window.history.replaceState(null, '', `/tournaments/tour-1/bracket?${getMockSearchParams()}`);
+    enterFrom('/tournaments/tour-1', '/tournaments/tour-1/bracket?tab=standings');
+    setMockSearchParams(new URLSearchParams({ tab: 'standings' }));
     const bracket = renderBracketPage(tournament, schedule);
     expect(screen.getByRole('tab', { name: '리그 순위' })).toHaveAttribute('aria-selected', 'true');
 
     await userEvent.click(screen.getByRole('tab', { name: '경기 일정' }));
     await userEvent.click(screen.getByRole('tab', { name: '정규 라운드' }));
+    // 고른 탭과 단계 필터는 주소에 남고, 경기 링크에는 출처가 실리지 않는다.
+    const bracketUrl = new URL(window.location.href);
+    expect(bracketUrl.searchParams.has('tab')).toBe(false);
+    expect(bracketUrl.searchParams.get('schedulePhase')).toBe('knockout');
     const fixtureLink = bracket.container.querySelector<HTMLAnchorElement>('a[href^="/league-matches/tour-1/fixtures/fixture-1"]');
     if (!fixtureLink) throw new TypeError('선택한 정규 라운드의 경기 링크가 없어요.');
-    const fixtureUrl = new URL(fixtureLink.href);
-    const fixtureFrom = new URL(fixtureUrl.searchParams.get('from') ?? '', window.location.origin);
-    expect(fixtureFrom.searchParams.has('tab')).toBe(false);
-    expect(fixtureFrom.searchParams.get('schedulePhase')).toBe('knockout');
+    const fixtureHref = fixtureLink.getAttribute('href');
+    expect(fixtureHref).toBe('/league-matches/tour-1/fixtures/fixture-1');
+    window.history.pushState({}, '', fixtureHref);
     bracket.unmount();
-    setMockPathname(fixtureUrl.pathname);
-    setMockSearchParams(fixtureUrl.searchParams);
-    window.history.replaceState(null, '', `${fixtureUrl.pathname}${fixtureUrl.search}`);
+    setMockPathname('/league-matches/tour-1/fixtures/fixture-1');
+    setMockSearchParams(new URLSearchParams());
 
     const fixtureBack = render(<AppBackLink fallbackHref="/tournaments/tour-1/bracket">뒤로가기</AppBackLink>);
-    await userEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
-    const returnHref: unknown = replace.mock.calls[0]?.[0];
-    if (typeof returnHref !== 'string') throw new TypeError('경기 화면의 복귀 경로가 없어요.');
+    const returnHref = screen.getByRole('link', { name: '뒤로가기' }).getAttribute('href');
+    if (returnHref === null) throw new TypeError('경기 화면의 복귀 경로가 없어요.');
+    expect(returnHref).toBe(`${bracketUrl.pathname}${bracketUrl.search}${bracketUrl.hash}`);
     const returnUrl = new URL(returnHref, window.location.origin);
     fixtureBack.unmount();
     setMockPathname(returnUrl.pathname);
@@ -1675,9 +1674,8 @@ describe('BracketPageContent — 안내 문구(비리그)', () => {
   });
 });
 
-// 대회 상세로 되돌아가는 in-page 링크(flownav 이전 pill · 빈 대진표 CTA)는
-// 이 화면이 받은 from 을 그대로 실어야 한다.
-describe('BracketPageContent — 대회 상세로 돌아가는 링크는 받은 from 을 싣는다', () => {
+// 대회 상세로 되돌아가는 in-page 링크(flownav 이전 pill · 빈 대진표 CTA)는 출처 꼬리 없이 상세 경로만 쓴다.
+describe('BracketPageContent — 대회 상세로 돌아가는 링크는 상세 경로만 쓴다', () => {
   afterEach(() => {
     setMockSearchParams(new URLSearchParams());
   });
@@ -1692,18 +1690,9 @@ describe('BracketPageContent — 대회 상세로 돌아가는 링크는 받은 
     });
   }
 
-  it('from 이 상세 페이지의 자기 URL이면 그대로 붙는다', () => {
-    const detailWithFrom = `/tournaments/tour-1?from=${encodeURIComponent('/home')}`;
-    setMockSearchParams(new URLSearchParams({ from: detailWithFrom }));
+  it('주소에 옛 from 이 남아 있어도 상세 경로만 쓴다', () => {
+    setMockSearchParams(new URLSearchParams({ from: `/tournaments/tour-1?from=${encodeURIComponent('/home')}` }));
 
-    renderBracketStandingsTab(emptyBracketTournament());
-
-    const expectedHref = `/tournaments/tour-1?from=${encodeURIComponent('/home')}`;
-    expect(screen.getByRole('link', { name: '대회 정보 보기' })).toHaveAttribute('href', expectedHref);
-    expect(screen.getByRole('link', { name: '대회 정보로 이동' })).toHaveAttribute('href', expectedHref);
-  });
-
-  it('대조군: from 이 없으면 상세 경로만 쓴다', () => {
     renderBracketStandingsTab(emptyBracketTournament());
 
     expect(screen.getByRole('link', { name: '대회 정보 보기' })).toHaveAttribute('href', '/tournaments/tour-1');

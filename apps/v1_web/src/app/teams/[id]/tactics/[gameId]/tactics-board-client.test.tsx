@@ -285,8 +285,8 @@ describe('전술 조회 실패', () => {
 });
 
 describe('#1540 전술보드 실제 편집기와 Back 이탈', () => {
-  const TEAM_RETURN = '/teams/team-1?from=%2Fmy%2Fteams';
-  const BOARD_URL = `/teams/team-1/tactics/game-1?from=${encodeURIComponent(TEAM_RETURN)}`;
+  const TEAM_RETURN = '/teams/team-1?tab=members';
+  const BOARD_URL = '/teams/team-1/tactics/game-1';
   const TITLE = '작성 중인 내용이 사라져요. 나갈까요?';
   const step = async (action: () => void, ticks = 10) => {
     await act(async () => { action(); await settleHistory(ticks); });

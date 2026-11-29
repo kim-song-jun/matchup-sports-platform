@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { resolveTournamentImage } from '@/lib/tournament-promo';
-import { useSearchParams } from 'next/navigation';
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
@@ -23,7 +22,7 @@ import {
 } from '@/components/tournaments/league-standings-table';
 import { trackEvent } from '@/lib/analytics';
 import { extractErrorMessage } from '@/lib/error-message';
-import { hasStoredV1Session, sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
+import { hasStoredV1Session } from '@/lib/session-storage';
 import { getSportAccent } from '@/lib/v1-sport-accent';
 import { getTournamentStatusConfig } from '@/lib/v1-tournament-status';
 import { KNOCKOUT_PHASES, competitionFixtureName, tournamentRoundLabel } from '@/lib/tournament-round-label';
@@ -94,13 +93,6 @@ export { getParticipantTeamBuckets } from '@/components/tournaments/tournament-e
  * 거울 행의 `format` 은 사실이 아니므로(백필이 안 채워 기본값 `group_knockout` 이 남는다)
  * **리그 판정을 먼저** 한다 — 안 그러면 정규 리그 배지에 "조별리그 후 토너먼트"라고 적힌다.
  */
-// 이 대회 상세가 받은 출처까지 담은 자기 URL. 하위 화면(대진·결과·내 신청)으로 넘겨 두 단계 뒤에도 처음 출처가 남게 한다.
-const DetailChainFromContext = createContext<string | null>(null);
-function useChildHref() {
-  const chainFrom = useContext(DetailChainFromContext);
-  return (path: string) => withFromPath(path, chainFrom);
-}
-
 /** 배지 문구는 대회 진행 방식 섹션과 같은 단일 소스(`competitionFormatLabel`)를 쓴다. */
 function getFormatLabel(competition: V1TournamentDetail): string {
   return competitionFormatLabel(competition);
@@ -395,7 +387,6 @@ function ApplyCTAButtons({
   blockReason: TournamentRegistrationBlockReason | null;
   myRegistration: V1TournamentRegistration | null;
 }) {
-  const childHref = useChildHref();
   const primaryButtonClass = `tm-btn tm-btn-lg tm-btn-primary tm-btn-block${
     tournament.kind === 'regular_league'
       ? ' [--button-fill-primary:var(--static-blue)] [--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))]'
@@ -423,7 +414,7 @@ function ApplyCTAButtons({
 
   return (
     <Link
-      href={childHref(`/tournaments/${tournament.id}/my`)}
+      href={`/tournaments/${tournament.id}/my`}
       className={primaryButtonClass}
       style={{ fontSize: 'var(--font-size-body-lg)' }}
       aria-label={applyAriaLabel}
@@ -486,14 +477,13 @@ export function OtherTeamApplicationLink({ tournament, registrations }: {
 }) {
   const hasActiveRegistration = registrations.some((registration) => registration.status !== 'cancelled');
   const teams = useV1MyTeams(undefined, { enabled: hasActiveRegistration });
-  const childHref = useChildHref();
   if (!hasActiveRegistration || teams.isError || resolveTournamentRegistrationBlock(tournament) !== null) return null;
   const registeredTeamIds = new Set(registrations.filter((registration) => registration.status !== 'cancelled').map((registration) => registration.teamId));
   const hasOtherTeam = filterTournamentTeamsBySport(normalizeMyTeamsResponse(teams.data), tournament.sportId)
     .some((team) => isTeamOperatorRole(team.role) && !registeredTeamIds.has(team.teamId));
   if (!hasOtherTeam) return null;
   return (
-    <Link href={childHref(`/tournaments/${tournament.id}/my`)} className="tm-btn tm-btn-md tm-btn-outline tm-btn-block" style={{ marginBottom: 16 }}>
+    <Link href={`/tournaments/${tournament.id}/my`} className="tm-btn tm-btn-md tm-btn-outline tm-btn-block" style={{ marginBottom: 16 }}>
       다른 팀으로 신청하기
     </Link>
   );
@@ -572,13 +562,12 @@ function useKstToday(): string {
 }
 
 function BracketEntryCtaButton({ tournament, isLive }: { tournament: V1TournamentDetail; isLive: boolean }) {
-  const childHref = useChildHref();
   const label = getBracketEntryCtaLabel(tournament.status, tournament.kind === 'regular_league', isLive);
   if (!label) return null;
 
   return (
     <Link
-      href={childHref(`/tournaments/${tournament.id}/bracket`)}
+      href={`/tournaments/${tournament.id}/bracket`}
       className="tm-pressable"
       aria-label={label}
       style={{
@@ -644,10 +633,6 @@ export function TournamentDetailPageClient({
   tournamentId: string;
   seed?: V1TournamentDetail | null;
 }) {
-  // 뒤로가기 자체는 AppBackLink가 `?from=`을 직접 읽는다 — fromPath는 하위 화면(apply·
-  // bracket 등) 링크에 실어 보낼 체인 출처(chainFrom)를 만드는 데만 쓴다.
-  const fromPath = sanitizeRedirectPath(useSearchParams().get('from'));
-  const chainFrom = fromPath ? withFromPath(`/tournaments/${tournamentId}`, fromPath) : null;
   const [hasSessionHint, setHasSessionHint] = useState(false);
   const { data, isPending, isError, error, refetch, isFetching } = useV1Tournament(tournamentId, { seed });
   const displayData = (isError && !isTransientFailure(error) ? undefined : data?.id === tournamentId ? data : undefined)
@@ -682,11 +667,8 @@ export function TournamentDetailPageClient({
       ? {
           title: displayData.title,
           desktopHead: false,
-          // 셸이 이 슬롯을 페이지 트리 밖에 그리므로 체인 출처를 따로 감싼다.
           floatingSlot: (
-            <DetailChainFromContext.Provider value={chainFrom}>
-              <ApplyCTA tournament={displayData} myRegistration={myRegistration} myRegistrations={myRegistrations} />
-            </DetailChainFromContext.Provider>
+            <ApplyCTA tournament={displayData} myRegistration={myRegistration} myRegistrations={myRegistrations} />
           ),
         }
       : {},
@@ -713,7 +695,7 @@ export function TournamentDetailPageClient({
   }
 
   return (
-    <DetailChainFromContext.Provider value={chainFrom}>
+    <>
       {isError && (
         <div style={{ padding: '16px 20px 0' }}>
           <div data-nosnippet>
@@ -738,7 +720,7 @@ export function TournamentDetailPageClient({
           </>
         }
       />
-    </DetailChainFromContext.Provider>
+    </>
   );
 }
 
@@ -763,8 +745,6 @@ export function TournamentDetailView({
 }) {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const returningTeamId = useReturningTeamId(myRegistrations);
-  const childHref = useChildHref();
-  const participantFrom = useContext(DetailChainFromContext) ?? `/tournaments/${tournament.id}`;
   const sportAccent = getSportAccent(tournament.sport.code);
   const isOpen = tournament.kind === 'regular_league'
     ? tournament.status !== 'completed' && tournament.status !== 'cancelled'
@@ -876,7 +856,7 @@ export function TournamentDetailView({
           </div>
         )}
         {tournament.status === 'completed' && (
-          <Link href={childHref(`/tournaments/${tournament.id}/awards`)} style={{ display: 'inline-flex', minHeight: 44, alignItems: 'center', marginTop: 16, fontWeight: 700, color: 'var(--blue700)' }}>
+          <Link href={`/tournaments/${tournament.id}/awards`} style={{ display: 'inline-flex', minHeight: 44, alignItems: 'center', marginTop: 16, fontWeight: 700, color: 'var(--blue700)' }}>
             시상 결과 보기 →
           </Link>
         )}
@@ -1061,7 +1041,6 @@ export function TournamentDetailView({
 
       <TournamentParticipantSection
         teams={tournament.participantTeams}
-        fromHref={participantFrom}
         teamCount={teamCapacity}
         status={tournament.status}
         confirmedCount={tournament.confirmedCount}
@@ -1141,7 +1120,6 @@ export function TournamentDetailView({
 
       <TournamentParticipantSection
         teams={tournament.participantTeams}
-        fromHref={participantFrom}
         teamCount={teamCapacity}
         status={tournament.status}
         confirmedCount={tournament.confirmedCount}
@@ -1412,7 +1390,7 @@ export function TournamentDetailView({
       {/* Live CTA */}
       <Link
         aria-label={isLeagueMirror ? bracketCtaLabel ?? undefined : undefined}
-        href={childHref(`/tournaments/${tournament.id}/bracket`)}
+        href={`/tournaments/${tournament.id}/bracket`}
         style={{
           display: 'flex', alignItems: 'center', gap: 12,
           padding: '16px 16px',
@@ -1465,7 +1443,7 @@ export function TournamentDetailView({
     <aside className="tm-tournament-rail tm-show-desktop" role="complementary" aria-label={isLeagueMirror ? '리그 진행 상태' : '대진표·일정'}>
       <Link
         aria-label={isLeagueMirror ? bracketCtaLabel ?? undefined : undefined}
-        href={childHref(`/tournaments/${tournament.id}/bracket`)}
+        href={`/tournaments/${tournament.id}/bracket`}
         style={{
           display: 'flex', alignItems: 'center', gap: 12,
           padding: '16px 16px',
@@ -1502,7 +1480,7 @@ export function TournamentDetailView({
   ) : tournament.status === 'completed' ? (
     <aside className="tm-tournament-rail tm-show-desktop" role="complementary" aria-label="대회 결과">
       <Link
-        href={childHref(`/tournaments/${tournament.id}/results`)}
+        href={`/tournaments/${tournament.id}/results`}
         style={{
           display: 'flex', alignItems: 'center', gap: 12,
           padding: '16px 16px',
@@ -1611,7 +1589,6 @@ export function TournamentDetailView({
  * 브레이크포인트별로 나뉘지 않음 — leftContent는 두 화면 모두에서 렌더되는 영역).
  */
 function CompletedResultHero({ tournament }: { tournament: V1TournamentDetail }) {
-  const childHref = useChildHref();
   const trackChampions = getCompletedTrackChampions(tournament);
   const championName = trackChampions.length ? null : getCompletedChampionName(tournament);
   const title = trackChampions.length ? '토너먼트별 우승팀' : championName ? `${championName} 우승!` : '대회가 끝났어요';
@@ -1619,7 +1596,7 @@ function CompletedResultHero({ tournament }: { tournament: V1TournamentDetail })
   return (
     <section style={{ marginTop: 16 }}>
       <Link
-        href={childHref(`/tournaments/${tournament.id}/results`)}
+        href={`/tournaments/${tournament.id}/results`}
         className="tm-pressable"
         style={{
           display: 'flex',
@@ -1830,11 +1807,10 @@ function TournamentPreParticipationNotice({ hasCustomRefundPolicy, isFreeEntry }
  * 바로 봐야 하기 때문이다.
  */
 function StandingsMovedNotice({ tournamentId }: { tournamentId: string }) {
-  const childHref = useChildHref();
   return (
     <section aria-label="순위표 안내" style={{ marginTop: 24 }}>
       <Link
-        href={childHref(`/tournaments/${tournamentId}/bracket`)}
+        href={`/tournaments/${tournamentId}/bracket`}
         className="tm-pressable tm-on-tint"
         style={{
           display: 'flex',

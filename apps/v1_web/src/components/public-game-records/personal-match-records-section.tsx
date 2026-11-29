@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { Card, EmptyState, ErrorState, KPIStat } from '@/components/v1-ui/primitives';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { withFromPath } from '@/lib/session-storage';
 import { useV1MyMatchesInfinite } from '@/hooks/use-v1-api';
 import type { V1Match } from '@/types/api';
 
@@ -35,7 +34,7 @@ function toEntry(match: V1Match, mode: 'joined' | 'created'): PersonalMatchEntry
  * 보여준다) 이미 있는 "내 매치" 조회(useV1MyMatchesInfinite, /my/matches/* 와 동일)를
  * 그대로 재사용한다 -- 새 백엔드 엔드포인트 없이 참여 이력만 최소하게 보여준다.
  */
-export function PersonalMatchRecordsSection({ fromHref }: { fromHref: string }) {
+export function PersonalMatchRecordsSection() {
   const joined = useV1MyMatchesInfinite('joined');
   const created = useV1MyMatchesInfinite('created');
 
@@ -89,7 +88,7 @@ export function PersonalMatchRecordsSection({ fromHref }: { fromHref: string }) 
             {entries.map((entry) => (
               <Link
                 key={entry.id}
-                href={withFromPath(`/matches/${entry.id}`, fromHref)}
+                href={`/matches/${entry.id}`}
                 style={{ display: 'block', padding: '12px 16px', borderTop: '1px solid var(--grey100)', textDecoration: 'none', color: 'inherit' }}
               >
                 <div className="tm-text-caption">

@@ -11,7 +11,6 @@ import { usePendingIds } from '@/hooks/use-pending-ids';
 import { V1ApiError } from '@/lib/api-client';
 import { formatTournamentDateMedium, formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
-import { withFromPath } from '@/lib/session-storage';
 import type { V1MyDissolvedTeams } from '@/types/api';
 
 type DissolvedTeam = V1MyDissolvedTeams['items'][number];
@@ -62,7 +61,7 @@ export function MyDissolvedTeamsSection() {
     restore.mutate(
       { teamId: team.teamId },
       {
-        onSuccess: (result) => router.push(withFromPath(result.detailRoute, '/my/teams')),
+        onSuccess: (result) => router.push(result.detailRoute),
         onError: (err) => {
           // 목록을 받은 뒤 경계를 넘었거나 운영팀이 다시 보관했을 수 있다 — 다시 받아 "운영팀 문의" 안내로 바꾼다.
           if (err instanceof V1ApiError && RESTORE_CLOSED_CODES.has(err.code)) void query.refetch();
@@ -89,7 +88,7 @@ export function MyDissolvedTeamsSection() {
           return (
             <li key={team.teamId}>
               <Card pad={16}>
-                <Link className="tm-list-row tm-pressable" href={withFromPath(team.detailRoute, '/my/teams')} style={{ gap: 12 }}>
+                <Link className="tm-list-row tm-pressable" href={team.detailRoute} style={{ gap: 12 }}>
                   <TeamAvatar teamId={team.teamId} name={team.name} logoUrl={team.logoUrl} size="md" />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="tm-text-body" style={{ color: 'var(--text-strong)', overflowWrap: 'anywhere' }}>{team.name}</div>

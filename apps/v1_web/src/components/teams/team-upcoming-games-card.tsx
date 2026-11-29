@@ -141,7 +141,7 @@ export function formatRosterSummary(summary: V1GameRosterSummary): string {
  */
 function rowLinks(teamId: string, game: V1TeamUpcomingGame, canManage: boolean): { href: string; label: string }[] {
   const target = { competitionKind: game.competitionKind, competitionId: game.tournamentId, teamMatchId: game.teamMatchId };
-  const detail = teamGameDetailHref(target, `/teams/${teamId}`);
+  const detail = teamGameDetailHref(target);
   const roster = teamGameRosterHref({
     ...target,
     teamId,

@@ -11,7 +11,6 @@ import { formatTournamentDateRangeShort, formatTournamentDateTimeShort as format
 import { trackEvent } from '@/lib/analytics';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { AUTH_NOTICE_STAGE } from '@/components/auth/auth-page';
-import { withFromPath } from '@/lib/session-storage';
 import { teamRecruitmentLabel } from '@/lib/v1-status-labels';
 
 type SearchState = 'results' | 'new' | 'empty' | 'error' | 'stale';
@@ -50,17 +49,15 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
         (item.seriesTitle?.toLowerCase().includes(normalizedQuery) ?? false),
     );
   }, [leagueMatchesQuery.data?.items, normalizedQuery, shouldSearch]);
-  // 상세에서 돌아왔을 때 같은 결과를 다시 보도록 검색어를 출처에 담는다(getInitialQuery 가 q 를 읽는다).
-  const resultFrom = `/search?q=${encodeURIComponent(submittedQuery.trim())}`;
   const apiResults = useMemo(() => {
     if (!shouldSearch) return [];
     return [
-      ...(matchesQuery.data?.items ?? []).map((item) => toMatchResult(item, resultFrom)),
-      ...(teamMatchesQuery.data?.items ?? []).map((item) => toTeamMatchResult(item, resultFrom)),
-      ...(teamsQuery.data?.items ?? []).map((item) => toTeamResult(item, resultFrom)),
-      ...leagueResults.map((item) => toLeagueResult(item, resultFrom)),
+      ...(matchesQuery.data?.items ?? []).map((item) => toMatchResult(item)),
+      ...(teamMatchesQuery.data?.items ?? []).map((item) => toTeamMatchResult(item)),
+      ...(teamsQuery.data?.items ?? []).map((item) => toTeamResult(item)),
+      ...leagueResults.map((item) => toLeagueResult(item)),
     ];
-  }, [leagueResults, matchesQuery.data?.items, resultFrom, shouldSearch, teamMatchesQuery.data?.items, teamsQuery.data?.items]);
+  }, [leagueResults, matchesQuery.data?.items, shouldSearch, teamMatchesQuery.data?.items, teamsQuery.data?.items]);
   const loading = shouldSearch && (matchesQuery.isLoading || teamMatchesQuery.isLoading || teamsQuery.isLoading || leagueMatchesQuery.isLoading);
   const errored = shouldSearch && (matchesQuery.isError || teamMatchesQuery.isError || teamsQuery.isError || leagueMatchesQuery.isError);
 
@@ -290,26 +287,25 @@ function getInitialQuery(state: SearchState) {
   return new URLSearchParams(window.location.search).get('q') ?? '';
 }
 
-function toMatchResult(item: V1Match, from: string) {
+function toMatchResult(item: V1Match) {
   return {
     type: '매치',
     title: item.title,
     meta: [item.sport?.name ?? item.sportName, item.place?.name ?? item.placeName, formatDateTime(item.startsAt), item.capacityText].filter(Boolean).join(' · '),
-    // 뒤로가기가 검색 결과로 돌아오도록 출처를 함께 넘긴다(각 상세 화면이 `?from=`을 읽는다).
-    href: withFromPath(`/matches/${item.matchId ?? item.id}`, from),
+    href: `/matches/${item.matchId ?? item.id}`,
   };
 }
 
-function toTeamMatchResult(item: V1TeamMatch, from: string) {
+function toTeamMatchResult(item: V1TeamMatch) {
   return {
     type: '팀매치',
     title: item.title,
     meta: [item.sport?.name ?? item.sportName, item.hostTeam?.name ?? item.hostTeamName, item.place?.name ?? item.placeName, formatDateTime(item.startsAt)].filter(Boolean).join(' · '),
-    href: withFromPath(`/team-matches/${item.teamMatchId ?? item.id}`, from),
+    href: `/team-matches/${item.teamMatchId ?? item.id}`,
   };
 }
 
-function toLeagueResult(item: V1PublicLeagueListItem, from: string) {
+function toLeagueResult(item: V1PublicLeagueListItem) {
   const dateLabel = formatTournamentDateRangeShort(item.startsOn, item.endsOn);
   return {
     type: '정규 리그',
@@ -317,15 +313,15 @@ function toLeagueResult(item: V1PublicLeagueListItem, from: string) {
     meta: [item.sport.name, item.region.name, item.tierLabel, dateLabel ?? '일정 미정', `${item.teamCount}팀 참가`]
       .filter(Boolean)
       .join(' · '),
-    href: withFromPath(`/tournaments/${item.leagueId}`, from),
+    href: `/tournaments/${item.leagueId}`,
   };
 }
 
-function toTeamResult(item: V1Team, from: string) {
+function toTeamResult(item: V1Team) {
   return {
     type: '팀',
     title: item.name,
     meta: [item.sport?.name ?? item.sportName, item.region?.name ?? item.regionName, `${item.memberCount}명`, teamRecruitmentLabel(item)].filter(Boolean).join(' · '),
-    href: withFromPath(`/teams/${item.teamId ?? item.id}`, from),
+    href: `/teams/${item.teamId ?? item.id}`,
   };
 }

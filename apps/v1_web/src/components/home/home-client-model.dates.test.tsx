@@ -125,7 +125,7 @@ describe('MD-QA #58 실제 홈 날짜 소비자와 상세 계약', () => {
     clients.push(client);
     render(<QueryClientProvider client={client}><HomePageView model={homeModel()} /></QueryClientProvider>);
     const link = await screen.findByRole('link', { name: /UTC 경계 친선전/ });
-    expect(link).toHaveAttribute('href', `/team-matches/${MATCH_ID}?from=%2Fhome`);
+    expect(link).toHaveAttribute('href', `/team-matches/${MATCH_ID}`);
     expect(within(link).getByText(`${date} ${time}`)).toBeVisible();
     expect(within(link).getByText('경기 신청하기')).toBeInTheDocument();
     expect(teamRequests).toHaveLength(1);

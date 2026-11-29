@@ -91,8 +91,7 @@ describe('MyHomePageClient — 공개 프로필 진입점 (2026-09-26 B안: 카�
 
     render(<MyHomePageClient />);
 
-    // 뒤로가기가 마이페이지로 돌아오도록 `?from=`을 함께 실어 보낸다(MD-QA #15).
-    expect(screen.getByRole('link', { name: '공개 프로필 보기' })).toHaveAttribute('href', '/users/user-42?from=%2Fmy');
+    expect(screen.getByRole('link', { name: '공개 프로필 보기' })).toHaveAttribute('href', '/users/user-42');
     // 같은 사람을 두 번 소개하던 카드 아래 프로필 박스는 없다.
     expect(screen.queryByRole('heading', { name: '프로필' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '내 프로필' })).not.toBeInTheDocument();
@@ -104,7 +103,7 @@ describe('MyHomePageClient — 공개 프로필 진입점 (2026-09-26 B안: 카�
     render(<MyHomePageClient />);
 
     expect(screen.getByRole('heading', { name: '프로필' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '내 프로필' })).toHaveAttribute('href', '/users/user-42?from=%2Fmy');
+    expect(screen.getByRole('link', { name: '내 프로필' })).toHaveAttribute('href', '/users/user-42');
     expect(screen.queryByRole('link', { name: '공개 프로필 보기' })).not.toBeInTheDocument();
   });
 

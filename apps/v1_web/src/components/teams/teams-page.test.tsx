@@ -6,6 +6,9 @@ import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@t
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { resolveNextImageSrc } from '@/test/next-image';
 import { TeamMembersPageClient } from './teams-client';
 import { TeamDetailPageView, TeamFormPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
@@ -1376,8 +1379,7 @@ describe('TeamDetailPageView — 팀 기록 숫자 칸', () => {
     const reviewLinks = screen.getAllByRole('link', { name: /받은 후기/ });
     expect(reviewLinks).toHaveLength(2);
     const reviewLink = reviewLinks[0];
-    // 뒤로가기 출처(from=팀 상세 selfHref)를 담아야 후기 화면에서 이 팀으로 돌아온다.
-    expect(reviewLink).toHaveAttribute('href', '/my/reviews?tab=received&from=%2Fteams%2Fteam-1');
+    expect(reviewLink).toHaveAttribute('href', '/my/reviews?tab=received');
     // 종목별 가중 평균: (5×3 + 4×1) / 4 = 4.75 → 4.8. 단위는 후기 건수가 아니라 **평가한 팀 수**다.
     expect(reviewLink).toHaveAccessibleName('받은 후기 평균 4.8점, 4팀');
     expect(reviewLink).toHaveTextContent('4.8');
@@ -1445,22 +1447,6 @@ describe('TeamDetailPageView — 팀 기록 숫자 칸', () => {
     render(<TeamDetailPageView model={{ ...base, team: { ...base.team, recentMatchCount: undefined } }} />);
     expect(screen.getAllByRole('link', { name: '팀 전적 보기' })[0]).toHaveTextContent('—');
   });
-
-  it('model.selfHref 가 있으면 그 값을 뒤로가기 출처로 우선 사용한다', () => {
-    teamApiMocks.useV1PublicTeamReviewSummary.mockReturnValue({
-      data: { bySport: [{ sportId: 's1', sportCode: 'futsal', ratingAvg: 4, ratingCount: 1, tagRates: [] }], availableMonths: [] },
-    });
-
-    render(<TeamDetailPageView model={{ ...modelWithMode('mine'), selfHref: '/teams/team-4?from=%2Fmy%2Fteams' }} />);
-
-    const reviewLink = screen.getAllByRole('link', { name: /받은 후기/ })[0];
-    expect(reviewLink).toHaveAttribute(
-      'href',
-      '/my/reviews?tab=received&from=%2Fteams%2Fteam-4%3Ffrom%3D%252Fmy%252Fteams',
-    );
-    // 회귀 방지: from 이 조용히 빠지면 후기 화면에서 이 팀으로 못 돌아온다.
-    expect(reviewLink.getAttribute('href')).not.toBe('/my/reviews?tab=received');
-  });
 });
 
 describe('TeamStatePageView — 데스크톱 뒤로가기', () => {
@@ -1474,14 +1460,23 @@ describe('TeamStatePageView — 데스크톱 뒤로가기', () => {
     };
   }
 
-  it('?from= 이 없으면 /teams 로 떨어진다', () => {
+  beforeEach(() => {
+    openColdTab('/teams');
+  });
+
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+    __resetOverlayHistoryForTests();
+  });
+
+  it('들어온 화면이 없으면(새 탭·공유 링크) /teams 로 떨어진다', () => {
     render(<TeamStatePageView model={stateModel()} />);
 
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/teams');
   });
 
-  it('?from= 이 있으면 그 출처를 따라간다(알림 진입은 /notifications)', () => {
-    navMocks.searchParams.mockReturnValueOnce(new URLSearchParams('from=%2Fnotifications'));
+  it('들어온 화면이 있으면 그 화면을 따라간다(알림 진입은 /notifications)', () => {
+    enterFrom('/notifications', '/teams');
 
     render(<TeamStatePageView model={stateModel()} />);
 
@@ -1497,7 +1492,7 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
   const league = (id: string, title: string) => ({
     leagueId: id,
     title,
-    href: `/tournaments/${id}?from=%2Fteams%2Fteam-1`,
+    href: `/tournaments/${id}`,
     sub: '9월 1일 (월) ~ 11월 30일 (일)',
     status: { label: '진행 중', badgeClass: 'tm-badge-green' },
   });
@@ -1522,7 +1517,7 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
           openMatches: [{ id: 'tm-1', title: '일요일 저녁 6파전', dateLabel: '11월 30일 (일) 19:00', venue: '잠실 풋살파크' }],
           myLeagues: [league('lg-1', '가을 리그'), league('lg-2', '겨울 리그')],
           publicTournaments: publicTournaments([
-            { id: 'cup-1', title: '티밋컵', href: '/tournaments/cup-1?from=%2Fteams%2Fteam-1', sub: '12월 14일 (일)', status: { label: '모집 중', badgeClass: 'tm-badge-blue' } },
+            { id: 'cup-1', title: '티밋컵', href: '/tournaments/cup-1', sub: '12월 14일 (일)', status: { label: '모집 중', badgeClass: 'tm-badge-blue' } },
           ]),
         })}
       />,
@@ -1532,8 +1527,7 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
     expect(tabs.map((tab) => tab.textContent)).toEqual(['매치1', '리그2', '대회1']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     const matchLink = screen.getAllByRole('link', { name: /일요일 저녁 6파전/ })[0];
-    // 뒤로가기가 이 팀 상세로 돌아오도록 출처를 함께 넘긴다.
-    expect(matchLink).toHaveAttribute('href', '/team-matches/tm-1?from=%2Fteams%2Fteam-1');
+    expect(matchLink).toHaveAttribute('href', '/team-matches/tm-1');
     expect(matchLink).toHaveTextContent('모집 중');
     expect(screen.queryByRole('link', { name: /가을 리그/ })).not.toBeInTheDocument();
   });
@@ -1554,7 +1548,7 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
     const tablist = firstTablist();
     fireEvent.click(within(tablist).getByRole('tab', { name: /리그/ }));
     const leagueLink = screen.getAllByRole('link', { name: /가을 리그/ })[0];
-    expect(leagueLink).toHaveAttribute('href', '/tournaments/lg-1?from=%2Fteams%2Fteam-1');
+    expect(leagueLink).toHaveAttribute('href', '/tournaments/lg-1');
     expect(leagueLink).toHaveTextContent('진행 중');
 
     fireEvent.keyDown(within(tablist).getByRole('tab', { name: /리그/ }), { key: 'ArrowRight' });

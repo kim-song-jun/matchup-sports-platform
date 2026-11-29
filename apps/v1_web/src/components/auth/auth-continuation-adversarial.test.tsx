@@ -111,7 +111,7 @@ describe('적대적 인증 continuation의 실제 consumer 계약', () => {
   it('재동의가 필요하면 이메일 설정 없이 약관 다음 온보딩과 원 목적지로 돌아간다', async () => {
     state.auth.socialSignupPrefill = newSignupPrefill;
     saveStoredV1Session({ userId: PENDING });
-    saveRedirectPath('/teams/new?from=signup');
+    saveRedirectPath('/teams/new?ref=signup');
     server.use(
       http.post('*/api/v1/auth/social-profile', async () => {
         state.profileRequests++;
@@ -125,7 +125,7 @@ describe('적대적 인증 continuation의 실제 consumer 계약', () => {
     await user.click(await screen.findByRole('button', { name: /전체 동의/ }));
     await user.click(screen.getByRole('button', { name: '동의하고 계속하기' }));
     await finishOnboarding(user);
-    await expectDestination('/teams/new?from=signup');
+    await expectDestination('/teams/new?ref=signup');
     expect(state.acceptRequests).toBe(1);
   });
 

@@ -9,16 +9,16 @@ import { applyLabel, getMatchCreateViewModel, getMatchDetailViewModel, getMatchL
 import { getStatus, getViewerState, toMatchCard } from './matches.card-model';
 import { toDetailMode } from './matches.mode';
 import type { V1Match } from '@/types/api';
-
-const navState = vi.hoisted(() => ({ pathname: '/matches/match-4', search: '' }));
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom } from '@/test/back-origin';
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => navState.pathname,
+  usePathname: () => '/matches/match-4',
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),
   }),
-  useSearchParams: () => new URLSearchParams(navState.search),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 function render(ui: ReactElement) {
@@ -244,11 +244,7 @@ describe('MatchDetailPageView — approved mode (실제 참가 확정자)', () =
 });
 
 describe('MatchListPageView — 참가비 자유 입력의 의미와 원문 (#1586)', () => {
-  afterEach(() => { navState.pathname = '/matches/match-4'; navState.search = ''; });
-
   function list(costNote: string | null) {
-    navState.pathname = '/matches';
-    navState.search = 'q=qa&sportId=futsal';
     const base = getMatchListViewModel();
     const data: V1Match = {
       id: 'qa-cost-main', title: '비용 설명 합성 매치', sportName: '풋살', placeName: '합성 구장',
@@ -270,9 +266,8 @@ describe('MatchListPageView — 참가비 자유 입력의 의미와 원문 (#15
     expect(rails).toHaveLength(2);
     for (const rail of rails) expect(within(rail).getByText([card.level, card.gender, note].filter(Boolean).join(' · '))).toBeInTheDocument();
     expect(container.textContent?.match(/참가비 설명:/g)?.length ?? 0).toBe(raw ? 3 : 0);
-    const from = '/matches?q=qa&sportId=futsal';
     for (const link of container.querySelectorAll<HTMLAnchorElement>('.tm-match-row, .tm-match-list-card')) {
-      expect(link.getAttribute('href')).toContain(`from=${encodeURIComponent(from)}`);
+      expect(link.getAttribute('href')).toMatch(/^\/matches\/[^?#]+$/);
     }
   }
 
@@ -291,7 +286,7 @@ describe('MatchListPageView — 참가비 자유 입력의 의미와 원문 (#15
     expect(container.textContent).not.toContain('무료');
   });
 
-  it('연속 데이터 갱신에서도 최신 원문과 필터 출처 링크를 유지한다', () => {
+  it('연속 데이터 갱신에서도 최신 원문과 꼬리 없는 상세 링크를 유지한다', () => {
     const first = list('10000');
     const { container, rerender } = render(<MatchListPageView model={first} />);
     for (const raw of ['10,000원/1인', '구장비 현장 정산', null]) {
@@ -998,7 +993,7 @@ describe('MatchListPageView — 필터 시트 버튼 줄', () => {
   });
 });
 
-describe('MatchListPageView — 상세로 가는 카드는 지금 목록(검색어·필터)을 출처로 싣는다', () => {
+describe('MatchListPageView — 상세로 가는 카드 링크는 꼬리 없는 상세 주소다', () => {
   function listWithNearby() {
     const base = getMatchListViewModel();
     const card = base.matches[0];
@@ -1017,24 +1012,7 @@ describe('MatchListPageView — 상세로 가는 카드는 지금 목록(검색�
       .map((a) => a.getAttribute('href'))
       .sort();
 
-  afterEach(() => {
-    navState.pathname = '/matches/match-4';
-    navState.search = '';
-  });
-
-  it('q·필터가 걸린 목록의 행·사진 레일·인접 레일 카드 href 에 그 URL 이 from 으로 들어간다', () => {
-    navState.pathname = '/matches';
-    navState.search = 'q=QA&sport=futsal';
-    const { container } = render(<MatchListPageView model={listWithNearby()} />);
-
-    const from = encodeURIComponent('/matches?q=QA&sport=futsal');
-    expect(matchHrefs(container)).toEqual(
-      ['m-a', 'm-b', 'm-b', 'm-n'].map((id) => `/matches/${id}?from=${from}`),
-    );
-  });
-
-  it('대조군: 쿼리 없는 목록은 from 을 싣지 않는다(fallback 이 같은 목록)', () => {
-    navState.pathname = '/matches';
+  it('행·사진 레일·인접 레일 카드 href 는 ?from= 없이 상세 주소 하나다(돌아올 곳은 들어온 화면 기록이 맡는다)', () => {
     const { container } = render(<MatchListPageView model={listWithNearby()} />);
 
     expect(matchHrefs(container)).toEqual(['/matches/m-a', '/matches/m-b', '/matches/m-b', '/matches/m-n']);
@@ -1050,10 +1028,7 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     return { ...base, match: { ...base.match, id: 'title-fixture', title, host: '합성 호스트', image } };
   }
 
-  afterEach(() => {
-    navState.pathname = '/matches/match-4';
-    navState.search = '';
-  });
+  afterEach(() => __resetNavigationHistoryForTests());
 
   it.each([null, '/uploads/title-fixture.webp'])('사진 %s: entity H1을 유지하고 hero H2만 desktop utility에 연결한다', (image) => {
     const { container } = render(<MatchDetailPageView model={detail(image)} />);
@@ -1103,10 +1078,9 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     expect(globals).toMatch(/@media\s*\(min-width:\s*1024px\)\s*\{\s*\.tm-match-detail-overlay\s+\.tm-match-detail-meta\s*\{[^}]*margin-top:\s*0(?:px)?;/);
   });
 
-  it('Back/from·공유·배지·CTA를 실제 상세 view에 보존한다', async () => {
+  it('Back·공유·배지·CTA를 실제 상세 view에 보존한다', async () => {
     const from = '/matches?q=QA&sport=futsal';
-    navState.pathname = '/matches/title-fixture';
-    navState.search = `from=${encodeURIComponent(from)}`;
+    enterFrom(from, '/matches/title-fixture');
     const onShare = vi.fn().mockResolvedValue(null);
     const { container } = render(<MatchDetailPageView model={{ ...detail(), backHref: from, onShare }} />);
     const desktopBack = container.querySelector('.tm-desktop-page-head .tm-desktop-back');
@@ -1128,9 +1102,7 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     expect(screen.getByRole('heading', { level: 2, name: title })).toBeInTheDocument();
   });
 
-  it('목록의 scope H2·카드 제목·from 링크에는 상세 제목 숨김을 적용하지 않는다', () => {
-    navState.pathname = '/matches';
-    navState.search = 'q=QA&sport=futsal';
+  it('목록의 scope H2·카드 제목·상세 링크에는 상세 제목 숨김을 적용하지 않는다', () => {
     const base = getMatchListViewModel();
     const model = { ...base, matches: [{ ...base.matches[0], id: 'title-fixture', title }], nearbyMatches: [] };
     const { container } = render(<MatchListPageView model={model} />);
@@ -1140,7 +1112,7 @@ describe('MatchDetailPageView — desktop 제목 중복 정리 (#1588 A)', () =>
     expect(scopeHeading).not.toHaveClass('tm-hide-desktop');
     expect(rowTitle).toHaveTextContent(title);
     expect(rowTitle).not.toHaveClass('tm-hide-desktop');
-    expect(rowTitle?.closest('a')).toHaveAttribute('href', `/matches/title-fixture?from=${encodeURIComponent('/matches?q=QA&sport=futsal')}`);
+    expect(rowTitle?.closest('a')).toHaveAttribute('href', '/matches/title-fixture');
   });
 });
 

@@ -80,15 +80,12 @@ vi.mock('@/lib/analytics', () => ({
   trackEvent: vi.fn(),
 }));
 
-const navState = vi.hoisted(() => ({ search: '' }));
-
 vi.mock('next/navigation', () => ({
   usePathname: () => '/tournaments/tournament-1/awards',
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),
   }),
-  useSearchParams: () => new URLSearchParams(navState.search),
 }));
 
 function render(ui: ReactElement) {
@@ -364,9 +361,7 @@ describe('AwardsPageClient — regular league player records endpoint', () => {
   });
 });
 
-describe('AwardsPageClient — 개인 기록 프로필 링크의 뒤로가기 출처(MD-QA #15)', () => {
-  const FROM = '?from=%2Ftournaments%2Ftournament-1%2Fawards';
-
+describe('AwardsPageClient — 개인 기록 프로필 링크(MD-QA #15)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     awardsApiMocks.useV1LeagueMatchPlayerRecords.mockReturnValue({
@@ -381,7 +376,7 @@ describe('AwardsPageClient — 개인 기록 프로필 링크의 뒤로가기 �
       error: null,
       refetch: vi.fn(),
     });
-    // 일반 대회 행은 서버가 profileHref를 출처 없이 내려준다.
+    // 일반 대회 행은 서버가 profileHref를 bare `/users/:id` 로 내려준다.
     awardsApiMocks.usePublicTournamentPlayerRecords.mockReturnValue({
       data: {
         goals: [{ userId: 'cup-scorer', nickname: '대회 득점자', profileHref: '/users/cup-scorer', goals: 4, assists: 0 }] as PublicTournamentPlayerRecordRow[],
@@ -398,7 +393,7 @@ describe('AwardsPageClient — 개인 기록 프로필 링크의 뒤로가기 �
   it.each([
     ['일반 대회', undefined, ['cup-scorer']],
     ['정규 리그', 'regular_league', ['league-scorer']],
-  ] as const)('%s 득점 랭킹 링크가 시상 화면을 출처로 싣고 도움 순위는 표시하지 않는다', async (_label, kind, userIds) => {
+  ] as const)('%s 득점 랭킹 링크는 출처 꼬리 없는 프로필 주소이고 도움 순위는 표시하지 않는다', async (_label, kind, userIds) => {
     if (kind === 'regular_league') {
       v1GetMock.mockResolvedValueOnce(overallStandingsWithChampion('league-champion', '리그 우승팀'));
     }
@@ -418,10 +413,8 @@ describe('AwardsPageClient — 개인 기록 프로필 링크의 뒤로가기 �
     const hrefs = screen
       .getAllByRole('link', { name: /공개 프로필 보기/ })
       .map((link) => link.getAttribute('href'));
-    expect(hrefs).toEqual(expect.arrayContaining(userIds.map((id) => `/users/${id}${FROM}`)));
+    expect(hrefs).toEqual(userIds.map((id) => `/users/${id}`));
     expect(screen.queryByRole('heading', { name: '도움 순위' })).not.toBeInTheDocument();
-    expect(hrefs.some((href) => href?.includes('assister'))).toBe(false);
-    expect(hrefs.filter((href) => href?.startsWith('/users/') && !href.includes('?from='))).toEqual([]);
   });
 });
 
@@ -778,8 +771,8 @@ describe('AwardsPageClient — 개인 어워드 수상자 프로필 링크(M-A)'
     render(<AwardsPageClient tournamentId="tournament-1" />);
 
     const link = screen.getByRole('link', { name: 'MVP 수상자 tester 프로필 보기' });
-    // 뒤로가기가 이 어워드 화면으로 돌아오도록 `?from=`을 함께 실어 보낸다(MD-QA #15).
-    expect(link).toHaveAttribute('href', '/users/user-59050e8a?from=%2Ftournaments%2Ftournament-1%2Fawards');
+    // 프로필의 뒤로가기는 들어온 화면(이 어워드 화면)으로 가므로 주소에 출처를 싣지 않는다(MD-QA #15).
+    expect(link).toHaveAttribute('href', '/users/user-59050e8a');
     expect(link).toHaveTextContent('tester');
   });
 
@@ -861,10 +854,9 @@ const manyReviews = Array.from({ length: 4 }, (_, i) => ({
   createdAt: '2026-01-01T00:00:00.000Z',
 }));
 
-describe('AwardsPageClient — 상단 뒤로가기 출처(MD-QA #33·#34)', () => {
+describe('AwardsPageClient — 상단 뒤로가기(MD-QA #33·#34)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    navState.search = '';
     awardsApiMocks.useV1Tournament.mockReturnValue({
       data: makeCompletedTournament({ reviews: manyReviews, reviewsTotalCount: 4 }),
       isLoading: false,
@@ -884,32 +876,14 @@ describe('AwardsPageClient — 상단 뒤로가기 출처(MD-QA #33·#34)', () =
     );
   }
 
-  it('유효한 from 이 있으면 셸 뒤로가기가 그 주소(개요)로 바뀐다', () => {
-    navState.search = 'from=%2Ftournaments%2Ftournament-1';
-    renderAwards();
-    expect(screen.getByTestId('shell-back')).toHaveTextContent('/tournaments/tournament-1');
-  });
-
-  it('from 이 없으면 셸 뒤로가기를 덮어쓰지 않는다(표의 기본값 유지)', () => {
+  it('셸 뒤로가기를 덮어쓰지 않는다(들어온 화면과 표의 기본값이 그대로 쓰인다)', () => {
     renderAwards();
     expect(screen.getByTestId('shell-back')).toBeEmptyDOMElement();
   });
 
-  it.each(['https://evil.example', '//evil.example'])('외부 주소 from(%s)은 무시한다', (evil) => {
-    navState.search = `from=${encodeURIComponent(evil)}`;
+  it('후기 전체보기 링크는 출처 꼬리 없는 후기 화면 주소다', () => {
     renderAwards();
-    expect(screen.getByTestId('shell-back')).toBeEmptyDOMElement();
-  });
-
-  it('후기 전체보기 링크는 자기 from 을 포함한 시상 화면 주소를 출처로 싣는다', () => {
-    navState.search = 'from=%2Ftournaments%2Ftournament-1';
-    renderAwards();
-    const href = screen.getByRole('link', { name: /후기 전체보기/ }).getAttribute('href') as string;
-    const url = new URL(href, 'https://x.test');
-    expect(url.pathname).toBe('/tournaments/tournament-1/reviews');
-    expect(url.searchParams.get('from')).toBe(
-      '/tournaments/tournament-1/awards?from=%2Ftournaments%2Ftournament-1',
-    );
+    expect(screen.getByRole('link', { name: /후기 전체보기/ })).toHaveAttribute('href', '/tournaments/tournament-1/reviews');
   });
 });
 

@@ -105,7 +105,7 @@ describe('관리자 매치 목록의 URL 조회 조건', () => {
 
   it('빠른 검색과 상태 변경을 병합하고 API debounce·history 길이·다른 query/hash를 유지한다', () => {
     vi.useFakeTimers();
-    window.history.replaceState(null, '', '/admin/matches?from=hub#results');
+    window.history.replaceState(null, '', '/admin/matches?ref=hub#results');
     const length = window.history.length;
     render(<AdminMatchesPage />);
     act(() => {
@@ -116,7 +116,7 @@ describe('관리자 매치 목록의 URL 조회 조건', () => {
     expect(state.query.mock.lastCall?.[0].q).toBeUndefined();
     expect(params().get('q')).toBe('1.0.3');
     expect(params().get('status')).toBe('completed');
-    expect(params().get('from')).toBe('hub');
+    expect(params().get('ref')).toBe('hub');
     expect(window.location.hash).toBe('#results');
     expect(window.history.length).toBe(length);
     act(() => vi.advanceTimersByTime(300));

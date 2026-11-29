@@ -15,12 +15,10 @@ import { useMyMatchRosterTeam } from './use-my-match-roster-team';
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
-  usePathname: () => '/tournaments/tournament-1/matches/team-match-roster-game-1',
 }));
 
 const { teamId } = GAME_ROSTER_MSW;
 const [G1] = GAME_ROSTER_MSW.games;
-const TEAM_MATCH_ID = `team-match-${G1.gameId}`;
 const NOW = '2026-10-01T00:00:00.000Z';
 const BATCH = `/api/v1/teams/${teamId}/game-rosters/batch`;
 const rosterPath = (team: string) => `/api/v1/teams/${team}/games/${G1.gameId}/roster`;
@@ -161,10 +159,9 @@ describe('MatchTeamRosterCard — 참가 명단 한 줄(Task 180 R-1 C)', () => 
   it('팀장에게 [명단 조정](이번 경기)과 따로 참가 명단(선수·등번호)으로 가는 한 줄을 준다', async () => {
     renderCard();
     const link = await screen.findByRole('link', { name: '참가 선수 관리' });
-    const matchDetail = `/tournaments/tournament-1/matches/${TEAM_MATCH_ID}`;
     expect(link).toHaveAttribute(
       'href',
-      `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=${G1.gameId}&from=${encodeURIComponent(matchDetail)}`,
+      `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=${G1.gameId}`,
     );
     expect(screen.getByText('선수·번호·GK는 대회 공통 설정이에요')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '이번 경기 출전 관리' })).toBeInTheDocument();
@@ -191,7 +188,7 @@ describe('#1538 경기 상세의 실제 inline 참가 명단 안내', () => {
     mock.setGameState(G1.gameId, 'ENDED');
     renderCard();
     const link = await screen.findByRole('link', { name: '참가 명단 보기' });
-    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=${G1.gameId}&from=${encodeURIComponent(`/tournaments/tournament-1/matches/${TEAM_MATCH_ID}`)}`);
+    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=${G1.gameId}`);
     expect(screen.getByText('종료된 리그의 참가 명단은 조회만 할 수 있어요.')).toBeInTheDocument();
     expect(screen.queryByText(/선수 추가·빼기와 등번호는/)).not.toBeInTheDocument();
     expect(mock.requests.filter((r) => r.method !== 'GET')).toHaveLength(0);

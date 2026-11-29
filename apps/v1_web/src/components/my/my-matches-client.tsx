@@ -3,7 +3,6 @@
 import { useSearchParams } from 'next/navigation';
 import { useV1MyMatchesInfinite, useV1MyTeamMatchesInfinite } from '@/hooks/use-v1-api';
 import { formatCardDate, formatCardTime } from '@/lib/date-utils';
-import { withFromPath } from '@/lib/session-storage';
 import { personalMatchLifecycleLabel } from '@/lib/v1-status-labels';
 import { getStatus as getTeamMatchStatus } from '../team-matches/team-matches.card-model';
 import type { V1Match, V1MyTeamMatch } from '@/types/api';
@@ -19,20 +18,19 @@ export function MyMatchesPageClient({ mode }: { mode: 'joined' | 'created' }) {
   const teamEnabled = typeFilter !== 'personal';
   const personalQuery = useV1MyMatchesInfinite(mode, { enabled: personalEnabled });
   const teamQuery = useV1MyTeamMatchesInfinite(mode === 'created' ? 'created' : 'applied', { enabled: teamEnabled });
-  const listHref = matchListHref(mode, typeFilter);
 
   const personalMatches = personalQuery.data
     ? personalQuery.data.pages
       .flatMap((page) => page.items)
       .filter((item, index, items) => items.findIndex((other) => (other.matchId ?? other.id) === (item.matchId ?? item.id)) === index)
-      .map((match) => toPersonalMatch(match, listHref))
+      .map((match) => toPersonalMatch(match))
     : [];
   const teamMatches = teamQuery.data
     ? teamQuery.data.pages
       .flatMap((page) => page.items)
       .filter((item, index, items) => items.findIndex((other) => other.teamMatchId === item.teamMatchId) === index)
       .filter((match) => getTeamMatchStatus(match) !== 'cancelled')
-      .map((match) => toTeamMatch(match, mode, listHref))
+      .map((match) => toTeamMatch(match, mode))
     : [];
 
   const matches = sortMatches(
@@ -123,7 +121,7 @@ function buildEmptyState(mode: 'joined' | 'created', type: MatchTypeFilter): MyM
           title: '만든 팀 매치가 없어요',
           sub: '직접 만든 팀매치의 모집 현황을 여기서 관리할 수 있어요.',
           cta: '팀 매치 만들기',
-          ctaHref: withFromPath('/team-matches/new/team', '/my/matches/created?type=team'),
+          ctaHref: '/team-matches/new/team',
         };
   }
 
@@ -139,7 +137,7 @@ function buildEmptyState(mode: 'joined' | 'created', type: MatchTypeFilter): MyM
           title: '만든 개인 매치가 없어요',
           sub: '직접 만든 개인 매치의 모집 현황을 여기서 관리할 수 있어요.',
           cta: '개인 매치 만들기',
-          ctaHref: withFromPath('/matches/new/sport', '/my/matches/created?type=personal'),
+          ctaHref: '/matches/new/sport',
         };
   }
 
@@ -154,11 +152,11 @@ function buildEmptyState(mode: 'joined' | 'created', type: MatchTypeFilter): MyM
         title: '만든 매치가 없어요',
         sub: '개인 또는 팀 매치를 만들면 여기에 표시돼요.',
         cta: '개인 매치 만들기',
-        ctaHref: withFromPath('/matches/new/sport', '/my/matches/created'),
+        ctaHref: '/matches/new/sport',
       };
 }
 
-function toPersonalMatch(match: V1Match, listHref: string): MyMatch {
+function toPersonalMatch(match: V1Match): MyMatch {
   const status = toPersonalStatus(match);
   const id = match.matchId ?? match.id;
   const canReview = isReviewablePersonalMatch(match);
@@ -175,15 +173,15 @@ function toPersonalMatch(match: V1Match, listHref: string): MyMatch {
     status,
     statusLabel: personalStatusLabel(status, match),
     note: buildPersonalNote(match, status),
-    href: withFromPath(`/matches/${id}`, listHref),
+    href: `/matches/${id}`,
     // 종료 확인이 필요한 호스트는 참여 여부를 체크하는 확정 명단 탭으로 바로 보낸다(매치 상세 CTA 와 같은 경로).
-    manageHref: withFromPath(needsCompletion ? `/matches/${id}/applications?tab=approved` : `/matches/${id}/applications`, listHref),
+    manageHref: needsCompletion ? `/matches/${id}/applications?tab=approved` : `/matches/${id}/applications`,
     manageLabel: needsCompletion ? '참여 확인' : '참가 관리',
     reviewHref: canReview ? `/my/reviews/match/${id}` : undefined,
   };
 }
 
-function toTeamMatch(match: V1MyTeamMatch, mode: 'joined' | 'created', listHref: string): MyMatch {
+function toTeamMatch(match: V1MyTeamMatch, mode: 'joined' | 'created'): MyMatch {
   const display = match.displayState ?? match.status;
   const status = toTeamStatus(match);
   const completed = display === 'completed';
@@ -200,8 +198,8 @@ function toTeamMatch(match: V1MyTeamMatch, mode: 'joined' | 'created', listHref:
     status,
     statusLabel: teamStatusLabel(match, mode),
     note: buildTeamNote(match, mode),
-    href: withFromPath(match.detailRoute, listHref),
-    manageHref: mode === 'created' && match.manageRoute ? withFromPath(match.manageRoute, listHref) : undefined,
+    href: match.detailRoute,
+    manageHref: mode === 'created' && match.manageRoute ? match.manageRoute : undefined,
     manageLabel: '팀매치 관리',
     reviewHref: canReview ? `/my/reviews/team_match/${match.teamMatchId}` : undefined,
   };

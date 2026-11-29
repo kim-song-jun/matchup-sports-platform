@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { MailOpen, UserPlus } from 'lucide-react';
 import { Card } from '@/components/v1-ui/primitives';
-import { withFromPath } from '@/lib/session-storage';
 import type { V1HomeTeamActivity } from '@/types/api';
 
 type TeamRequestBannerProps =
@@ -19,13 +18,13 @@ export function TeamRequestBanner(props: TeamRequestBannerProps) {
           icon: <MailOpen size={18} strokeWidth={2} />,
           title: `팀 초대 ${props.invitations.count}건이 와 있어요`,
           sub: `${withOthers(props.invitations.latestTeamName, props.invitations.count - 1)}에서 초대했어요`,
-          href: withFromPath('/my/invitations', '/home'),
+          href: '/my/invitations',
         }
       : {
           icon: <UserPlus size={18} strokeWidth={2} />,
           title: `가입 신청 ${props.joinRequests.count}건이 기다려요`,
           sub: `${withOthers(props.joinRequests.teamName, props.joinRequests.otherTeamCount)} · 응답을 기다려요`,
-          href: withFromPath(`/teams/${encodeURIComponent(props.joinRequests.teamId)}/members`, '/home'),
+          href: `/teams/${encodeURIComponent(props.joinRequests.teamId)}/members`,
         };
 
   return (

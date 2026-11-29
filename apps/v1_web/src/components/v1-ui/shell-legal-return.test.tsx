@@ -10,6 +10,7 @@ import NotFound from '@/app/not-found';
 import { TermsClient } from '@/components/auth/terms-client';
 import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
 import { clearStoredV1Session, saveStoredV1Session } from '@/lib/session-storage';
+import { openColdTab } from '@/test/back-origin';
 import { createHistoryRouter, nextPopState } from '@/test/history-router';
 import type { V1CurrentTerms } from '@/types/api';
 import { AppShellFrame } from './app-shell-frame';
@@ -74,8 +75,8 @@ const footerTerms: V1CurrentTerms = {
   })),
 };
 const settingsPath = '/my/settings/legal';
-const upstream = '/my/settings?from=%2Fmy#account';
-const richSource = `${settingsPath}?view=all&filter=keep&from=${encodeURIComponent(upstream)}#legal-list`;
+const upstream = '/my/settings#account';
+const richSource = `${settingsPath}?view=all&filter=keep#legal-list`;
 const ok = (data: unknown) => HttpResponse.json({ status: 'success', data, timestamp: '2026-10-09T00:00:00.000Z' });
 const clients: QueryClient[] = [];
 let server: ReturnType<typeof setupServer>;
@@ -124,11 +125,21 @@ function HistoryConsumer() {
   if (window.location.pathname === '/home') return <p>원래 상위 항목</p>;
   return <AppShellFrame><MyLegalSettingsPage /></AppShellFrame>;
 }
-function renderAt(href: string) {
-  nativeRouter.push(href);
+function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } });
   clients.push(client);
   return { client, ...render(<QueryClientProvider client={client}><HistoryConsumer /></QueryClientProvider>) };
+}
+/** `href` 로 이동해 들어온다. `enteredFrom` 이 있으면 그 화면에서 `href` 로 이동한 것이다. */
+function renderAt(href: string, enteredFrom?: string) {
+  if (enteredFrom) nativeRouter.push(enteredFrom);
+  nativeRouter.push(href);
+  return mount();
+}
+/** 새 탭·공유 링크로 `href` 를 바로 연다 — 들어온 화면이 없다. */
+function renderInColdTab(href: string) {
+  openColdTab(href);
+  return mount();
 }
 function footerLink(title: string) {
   return within(screen.getByRole('navigation', { name: '푸터 링크' })).getByRole<HTMLAnchorElement>('link', { name: title });
@@ -165,16 +176,17 @@ describe('QA65 앱 푸터의 실제 문서 읽기와 상단 복귀', () => {
     await topBackTo(settingsPath);
   });
 
-  it.each(documents)('$key 문서의 query/hash/중첩 출처와 실제 상단 복귀를 유지한다', async (document) => {
-    renderAt(richSource);
+  it.each(documents)('$key 문서의 query/hash 와 실제 상단 복귀를 유지하고 설정 화면의 원래 뒤로가기도 그대로다', async (document) => {
+    renderAt(richSource, upstream);
     const entry = footerLink(document.title);
     expect(entry).toHaveAttribute('data-prefetch', 'false');
     fireEvent.click(entry);
     await readDocument(document.key);
+    expect(currentHref()).toBe(`/terms?document=${document.key}`);
     expect(screen.getByRole('heading', { name: document.title })).toBeInTheDocument();
     await topBackTo(richSource);
-    expect(new URLSearchParams(window.location.search).get('from')).toBe(upstream);
     expect(window.location.hash).toBe('#legal-list');
+    expect(screen.getAllByRole('link', { name: '뒤로가기' })[0]).toHaveAttribute('href', upstream);
   });
 
   it.each(['ctrlKey', 'metaKey'] as const)('%s 수정 클릭은 가로채지 않고 꼬리 없는 href 를 새 탭에 맡긴다', (modifier) => {
@@ -191,7 +203,7 @@ describe('QA65 앱 푸터의 실제 문서 읽기와 상단 복귀', () => {
     expect(termsRequests).toHaveLength(0);
   });
 
-  it('같은 셸에서 바뀐 query와 hash도 누르는 순간 다음 문서의 출처로 전달한다', async () => {
+  it('같은 셸에서 바뀐 query와 hash도 문서의 상단 뒤로가기 목적지가 된다', async () => {
     renderAt(settingsPath);
     act(() => {
       window.history.replaceState(null, '', richSource);
@@ -204,18 +216,8 @@ describe('QA65 앱 푸터의 실제 문서 읽기와 상단 복귀', () => {
     await topBackTo(richSource);
   });
 
-  it.each(['https://outside.invalid', '/login?redirect=%2Fmy'] as const)('잘못된 중첩 출처 %s를 문서 복귀에 전달하지 않는다', async (unsafeFrom) => {
-    renderAt(`${settingsPath}?filter=keep&from=${encodeURIComponent(unsafeFrom)}#legal-list`);
-    fireEvent.click(footerLink('개인정보처리방침'));
-    await readDocument('privacy');
-    const destination = `${settingsPath}?filter=keep#legal-list`;
-    expect(screen.getAllByRole('link', { name: '뒤로가기' })[0]).toHaveAttribute('href', destination);
-    fireEvent.click(screen.getAllByRole('link', { name: '뒤로가기' })[0]);
-    await waitFor(() => expect(currentHref()).toBe(destination));
-  });
-
-  it('직접 공개 문서는 실제 HTTP 본문과 기존 로그인 fallback을 유지한다', async () => {
-    renderAt('/terms?document=privacy');
+  it('새 탭으로 직접 연 공개 문서는 실제 HTTP 본문과 로그인 fallback을 유지한다', async () => {
+    renderInColdTab('/terms?document=privacy');
     await readDocument('privacy');
     for (const back of screen.getAllByRole('link', { name: '뒤로가기' })) {
       expect(back).toHaveAttribute('href', '/login');
@@ -239,7 +241,7 @@ describe('QA65 앱 푸터의 실제 문서 읽기와 상단 복귀', () => {
     expect(writes).toEqual([]);
   });
 
-  it('서버 HTML 과 마운트 뒤 footer 는 출처 꼬리가 없고 누르는 순간의 query와 hash 를 담아 이동한다', async () => {
+  it('서버 HTML 과 마운트 뒤 footer 는 출처 꼬리가 없고, 누른 화면의 query와 hash 가 문서의 뒤로가기 목적지가 된다', async () => {
     const { client } = renderAt(richSource);
     const html = renderToStaticMarkup(<QueryClientProvider client={client}><AppChrome title="정적 본문" showNotifications={false}><p>정적 본문</p></AppChrome></QueryClientProvider>);
     const parsed = new DOMParser().parseFromString(html, 'text/html');
@@ -250,7 +252,8 @@ describe('QA65 앱 푸터의 실제 문서 읽기와 상단 복귀', () => {
     }
     fireEvent.click(footerLink('개인정보처리방침'));
     await readDocument('privacy');
-    expect(new URLSearchParams(window.location.search).get('from')).toBe(richSource);
+    expect(currentHref()).toBe('/terms?document=privacy');
+    await topBackTo(richSource);
   });
 
   it('실제 searchParams suspension이 정적404 본문과 나머지 셸을 지우지 않는다', () => {

@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useEffect, useId, useState, type CSSProperties } from 'react';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { useV1MyRegistrations, useV1MyTeams, useV1TeamUpcomingGames, useV1Tournament } from '@/hooks/use-v1-api';
 import { formatKstMeridiemTime, formatTournamentDateMedium, formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { gameRosterScreenPath, registrationRosterPath } from '@/lib/game-roster-routes';
@@ -14,7 +13,7 @@ import {
   tournamentRosterClosedMessage,
   type RosterEditBlockReason,
 } from '@/lib/roster-editability';
-import { hasStoredV1Session, withFromPath } from '@/lib/session-storage';
+import { hasStoredV1Session } from '@/lib/session-storage';
 import { isTeamOperatorRole, normalizeMyTeamsResponse } from '@/lib/team-role';
 import { UPCOMING_GAME_TIME_TBD } from '@/lib/upcoming-game-time';
 import { tournamentRegistrationStatusConfig } from '@/lib/v1-status-labels';
@@ -94,7 +93,6 @@ function CompetitionEntryCard({
   headingLevel: HeadingLevel;
 }) {
   const headingId = useId();
-  const currentHref = useCurrentHref();
   // 수정은 팀장·매니저만 — 팀원도 같은 카드로 명단을 본다(결정 R-1-member).
   const canManage = isTeamOperatorRole(team?.role);
   const blockReason = registrationRosterBlockReason(competition, registration);
@@ -116,7 +114,7 @@ function CompetitionEntryCard({
   const teamName = registration.teamName ?? team?.name ?? '우리 팀';
   const status = tournamentRegistrationStatusConfig(registration.status, registration.cancelOutcome);
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
-  const rosterHref = withFromPath(registrationRosterPath(competition.id, registration.id), currentHref);
+  const rosterHref = registrationRosterPath(competition.id, registration.id);
   const secondaryButton = 'tm-btn tm-btn-md tm-btn-neutral';
 
   return (
@@ -156,7 +154,7 @@ function CompetitionEntryCard({
         </Link>
         {nextGame === null ? (
           <Link
-            href={withFromPath(`/tournaments/${competition.id}/my?reg=${registration.id}`, currentHref)}
+            href={`/tournaments/${competition.id}/my?reg=${registration.id}`}
             className={secondaryButton}
             style={{ minHeight: 44 }}
           >
@@ -164,7 +162,7 @@ function CompetitionEntryCard({
           </Link>
         ) : (
           <Link
-            href={withFromPath(gameRosterScreenPath(registration.teamId, nextGame.gameId), currentHref)}
+            href={gameRosterScreenPath(registration.teamId, nextGame.gameId)}
             className={secondaryButton}
             style={{ minHeight: 44 }}
             aria-label={`다음 경기 명단 열기 (${formatTournamentDateTimeShort(nextGame.scheduledAt) ?? UPCOMING_GAME_TIME_TBD})`}

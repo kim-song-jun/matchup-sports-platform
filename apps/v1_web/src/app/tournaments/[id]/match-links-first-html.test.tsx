@@ -134,13 +134,15 @@ async function serverHtml(node: Promise<ReactNode>): Promise<string> {
   return stripScriptTags(html);
 }
 
-/** 대회 t-1 의 경기 상세 링크가 가리키는 fixtureId. 꼬리(`?from=`)는 이 계약이 아니라 보지 않는다. */
+/** 대회 t-1 의 경기 상세 링크가 가리키는 fixtureId. 링크마다 주소가 하나여야 하므로 돌아올 곳(`from`) 꼬리가 없어야 한다. */
 function matchLinkIds(html: string): string[] {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   return [...doc.querySelectorAll('a[href]')].flatMap((anchor) => {
     const url = new URL(anchor.getAttribute('href')!, 'https://teameet.test');
     const match = url.pathname.match(/^\/tournaments\/t-1\/matches\/([^/]+)$/);
-    return match ? [match[1]] : [];
+    if (!match) return [];
+    expect(url.search).toBe('');
+    return [match[1]];
   }).sort();
 }
 

@@ -122,17 +122,17 @@ describe('TeamUpcomingGamesCard — 종류별 명단 입구(Task 179 팀 A)', ()
     const tournament = within(row('번개FC'));
     expect(tournament.getByRole('link', { name: 'vs 번개FC 경기 상세' })).toHaveAttribute(
       'href',
-      `/tournaments/league-1/matches/team-match-1?from=%2Fteams%2F${TEAM_ID}`,
+      '/tournaments/league-1/matches/team-match-1',
     );
     expect(tournament.getByRole('link', { name: 'vs 번개FC 명단 보기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/games/g-t/roster`);
     expect(within(row('한강유나이티드')).getByRole('link', { name: 'vs 한강유나이티드 경기 상세' })).toHaveAttribute(
       'href',
-      `/league-matches/league-1/fixtures/team-match-1?from=%2Fteams%2F${TEAM_ID}`,
+      '/league-matches/league-1/fixtures/team-match-1',
     );
 
     const friendly = within(row('성수FS'));
     expect(friendly.getByText('참석명단 제출 전')).toBeInTheDocument();
-    expect(friendly.getByRole('link', { name: 'vs 성수FS 경기 상세' })).toHaveAttribute('href', `/team-matches/tm-f?from=%2Fteams%2F${TEAM_ID}`);
+    expect(friendly.getByRole('link', { name: 'vs 성수FS 경기 상세' })).toHaveAttribute('href', '/team-matches/tm-f');
     expect(friendly.queryByRole('link', { name: /참석명단|명단 보기/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /명단$/ })).toBeNull();
     expect(screen.getAllByRole('link', { name: /전술$/ })).toHaveLength(3);

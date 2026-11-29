@@ -65,7 +65,7 @@ describe('ActivityProfileRequiredModal', () => {
   });
 
   it('서버가 알려 준 남은 항목을 체크리스트로 보여 주고 첫 항목 화면으로 보낸 뒤 원래 화면으로 돌아오게 한다', async () => {
-    setLocation('/teams/new', '?from=home');
+    setLocation('/teams/new', '?ref=home');
     stubApiError('ACTIVITY_PROFILE_REQUIRED', { missing: ['interestSport'], next: { route: '/onboarding/sport' } });
     render(<ActivityProfileRequiredModal />);
 
@@ -80,7 +80,7 @@ describe('ActivityProfileRequiredModal', () => {
       '관심 종목필요',
     ]);
     fireEvent.click(screen.getByRole('button', { name: '관심 종목 고르기' }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/onboarding/sport?redirect=%2Fteams%2Fnew%3Ffrom%3Dhome'));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/onboarding/sport?redirect=%2Fteams%2Fnew%3Fref%3Dhome'));
   });
 
   it('관심 종목 고르기는 모달의 히스토리 항목을 걷어 낸 뒤에 이동한다 — 먼저 이동하면 그 back 이 이동을 취소한다', async () => {

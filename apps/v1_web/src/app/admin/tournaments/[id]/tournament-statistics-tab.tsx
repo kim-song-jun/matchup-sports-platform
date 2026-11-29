@@ -194,7 +194,7 @@ function RankingTable({
   showPlayed = true,
 }: {
   title: string;
-  description: string;
+  description?: string;
   rows: Array<{ key: string; name: string; sub: ReactNode; played: number; value: number }>;
   valueLabel: string;
   value: (row: { value: number }) => string;
@@ -204,7 +204,7 @@ function RankingTable({
     <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] overflow-hidden">
       <div className="px-4 py-4 border-b border-[var(--border)]">
         <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">{title}</h3>
-        <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">{description}</p>
+        {description ? <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">{description}</p> : null}
       </div>
       {rows.length === 0 ? (
         <div className="p-4"><AdminEmpty title="아직 집계할 기록이 없어요." /></div>
@@ -284,14 +284,13 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
         />
         <RankingTable
           title="최소 실점 팀"
-          description="누적 실점이 적은 순서이며, 동률이면 경기 수가 많은 팀이 앞서요. 최소 실점 공동 1위 팀은 등록 명단의 GK를 함께 표시해요. 개인별 실점 기록은 아니에요."
+          description="실점이 적은 순, 같으면 경기 수가 많은 팀이 앞서요. 팀 기록이라 GK 개인 기록은 아니에요."
           rows={stats.leastConceded.map((row) => ({ key: row.key, name: row.teamName, sub: <>{row.goalsFor}득점{row.goalsAgainst === minimumConceded && <TeamGoalkeepers registrationId={row.key} />}</>, played: row.played, value: row.goalsAgainst }))}
           valueLabel="실점"
           value={(row) => `${row.value}골`}
         />
         <RankingTable
           title="최다 득점 팀"
-          description="대회에서 기록한 누적 득점이 많은 순서예요."
           rows={stats.mostScored.map((row) => ({ key: row.key, name: row.teamName, sub: `${row.goalsAgainst}실점`, played: row.played, value: row.goalsFor }))}
           valueLabel="득점"
           value={(row) => `${row.value}골`}
@@ -300,7 +299,7 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
       <div className="mt-4 grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
         <RankingTable
           title="결승전 득점자"
-          description="공식 결과에 기록된 결승전 득점자를 모두 표시해요. 자책골과 승부차기는 제외해요."
+          description="자책골·승부차기는 빼요."
           rows={finalScorers.map((row) => ({ key: row.key, name: row.playerName, sub: row.teamName, played: 0, value: row.goals }))}
           valueLabel="득점"
           value={(row) => `${row.value}골`}
@@ -308,7 +307,7 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
         />
         <RankingTable
           title="3·4위전 득점자"
-          description="공식 결과에 기록된 3·4위전 득점자를 모두 표시해요. 자책골과 승부차기는 제외해요."
+          description="자책골·승부차기는 빼요."
           rows={thirdPlaceScorers.map((row) => ({ key: row.key, name: row.playerName, sub: row.teamName, played: 0, value: row.goals }))}
           valueLabel="득점"
           value={(row) => `${row.value}골`}

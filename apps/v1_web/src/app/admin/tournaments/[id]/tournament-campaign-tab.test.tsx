@@ -172,6 +172,7 @@ describe('TournamentCampaignTab', () => {
     renderTab();
 
     expect(screen.getByText('캠페인이 아직 없어요')).toBeInTheDocument();
+    expect(screen.queryByText(/캠페인 초안을 만들어 보세요/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '캠페인 만들기' }));
     await user.click(screen.getByRole('button', { name: '캠페인 생성' }));
 

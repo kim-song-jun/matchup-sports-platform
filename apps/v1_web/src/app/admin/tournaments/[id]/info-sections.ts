@@ -4,14 +4,14 @@ import type { V1Tournament } from '@/types/api';
 export const TOURNAMENT_INFO_SECTIONS = ['basic', 'schedule', 'entry', 'rules', 'public', 'promo'] as const;
 export type TournamentInfoSectionKey = (typeof TOURNAMENT_INFO_SECTIONS)[number];
 
-/** 섹션 카드와 수정 시트가 같이 쓰는 이름과 한 줄 설명. */
-export const TOURNAMENT_INFO_SECTION_META: Record<TournamentInfoSectionKey, { title: string; description: string }> = {
-  basic: { title: '기본', description: '대회를 알아보는 정보예요.' },
-  schedule: { title: '일정·장소', description: '신청과 경기가 열리는 때와 곳이에요.' },
-  entry: { title: '참가', description: '몇 팀이, 몇 명으로, 얼마에 참가하는지예요.' },
-  rules: { title: '경기 규칙', description: '모든 경기에 똑같이 적용돼요.' },
-  public: { title: '공개 화면', description: '참가자가 대회 페이지에서 보는 내용이에요.' },
-  promo: { title: '홍보', description: '켜면 홈과 대회 목록 위쪽에 이 대회가 카드로 보여요.' },
+/** 섹션 카드와 수정 시트가 같이 쓰는 이름. 이름만으로 모자란 섹션만 한 줄 설명(결과)을 가진다. */
+export const TOURNAMENT_INFO_SECTION_META: Record<TournamentInfoSectionKey, { title: string; description?: string }> = {
+  basic: { title: '기본' },
+  schedule: { title: '일정·장소' },
+  entry: { title: '참가' },
+  rules: { title: '경기 규칙' },
+  public: { title: '공개 화면' },
+  promo: { title: '홍보', description: '켜면 홈·대회 목록 위에 카드로 보여요.' },
 };
 
 /** `?edit=` 값 해석 — 소문자 섹션 키와 정확히 같을 때만 섹션이다. */
@@ -83,7 +83,7 @@ function rulesDetail(t: V1Tournament): string {
 function publicScreenDetail(t: V1Tournament): string | null {
   const noImage = !t.coverImageUrl;
   const noPrize = !hasPrizeInfo(t);
-  if (noImage && noPrize) return '커버 이미지와 상금·시상 안내가 비어 있어요.';
+  if (noImage && noPrize) return '커버 이미지·상금 안내가 비어 있어요.';
   if (noImage) return '커버 이미지가 없으면 목록과 상세 상단이 비어 보여요.';
   if (noPrize) return '상금과 시상 정보는 참가 결정에 큰 영향을 줘요.';
   return null;
@@ -114,7 +114,7 @@ export function tournamentInfoNeeds(t: V1Tournament, basePath?: string): InfoNee
       section: 'schedule',
       tier: 'required',
       label: '명단 제출 마감',
-      detail: '마감이 없으면 경기 직전까지 선수단이 바뀔 수 있어요.',
+      detail: '마감이 없으면 경기 직전까지 선수단이 바뀌어요.',
     });
   }
   if (t.entryFee > 0 && !t.bankAccount?.trim()) {

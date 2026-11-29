@@ -88,7 +88,7 @@ describe('tournamentInfoNeeds', () => {
     ]);
     expect(needs.map((need) => need.detail)).toEqual([
       '정하지 않으면 참가자에게 「장소 미정」으로 보여요.',
-      '마감이 없으면 경기 직전까지 선수단이 바뀔 수 있어요.',
+      '마감이 없으면 경기 직전까지 선수단이 바뀌어요.',
       '참가비를 받는데 정산 계좌가 없으면 신청 팀이 입금할 곳을 알 수 없어요.',
       '마감이 없으면 신청이 언제까지 열려 있는지 알 수 없어요.',
       '대회 날짜가 없으면 목록과 상세에 일정이 보이지 않아요.',
@@ -198,7 +198,7 @@ describe('tournamentInfoNeeds', () => {
       section: 'public',
       tier: 'optional',
       label: '공개 화면',
-      detail: '커버 이미지와 상금·시상 안내가 비어 있어요.',
+      detail: '커버 이미지·상금 안내가 비어 있어요.',
     });
     expect(publicNeed({ coverImageUrl: null })?.detail).toBe('커버 이미지가 없으면 목록과 상세 상단이 비어 보여요.');
     expect(publicNeed({ prizePool: null })?.detail).toBe('상금과 시상 정보는 참가 결정에 큰 영향을 줘요.');
@@ -252,12 +252,11 @@ describe('parseInfoEditParam', () => {
 });
 
 describe('TOURNAMENT_INFO_SECTION_META', () => {
-  it('여섯 섹션의 이름과 한 줄 설명을 가진다', () => {
+  it('여섯 섹션의 이름을 가지고, 설명은 홍보 하나뿐이다', () => {
     expect(TOURNAMENT_INFO_SECTIONS.map((key) => TOURNAMENT_INFO_SECTION_META[key].title)).toEqual([
       '기본', '일정·장소', '참가', '경기 규칙', '공개 화면', '홍보',
     ]);
-    for (const key of TOURNAMENT_INFO_SECTIONS) {
-      expect(TOURNAMENT_INFO_SECTION_META[key].description).toMatch(/요\.$/);
-    }
+    expect(TOURNAMENT_INFO_SECTIONS.filter((key) => TOURNAMENT_INFO_SECTION_META[key].description)).toEqual(['promo']);
+    expect(TOURNAMENT_INFO_SECTION_META.promo.description).toBe('켜면 홈·대회 목록 위에 카드로 보여요.');
   });
 });

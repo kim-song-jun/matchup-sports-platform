@@ -30,6 +30,8 @@ describe('TournamentSponsorsPreview', () => {
     render(<TournamentSponsorsPreview sponsors={[sponsor()]} />);
     const preview = screen.getByRole('region', { name: '캠페인 협찬 미리보기' });
 
+    expect(within(preview).getByText('공개로 저장한 협찬만 미리보기에 보여요.')).toBeInTheDocument();
+    expect(within(preview).queryByText(/실제 캠페인과 같은 형태로/)).not.toBeInTheDocument();
     expect(within(preview).getByRole('heading', { name: '공식 파트너' })).toBeInTheDocument();
     expect(within(preview).getByText('서울 스포츠랩')).toBeInTheDocument();
     expect(within(preview).getByText('참가팀 유니폼 할인')).toBeInTheDocument();

@@ -53,15 +53,10 @@ export function TournamentSponsorForm({
 }) {
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-5">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
-            {mode === 'update' ? '협찬 정보 수정' : '협찬 정보 추가'}
-          </h3>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            대회 상세에 노출되는 협찬사, 혜택, 이벤트 결과를 관리해요.
-          </p>
-        </div>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+          {mode === 'update' ? '협찬 정보 수정' : '협찬 정보 추가'}
+        </h3>
         {mode === 'update' && onCancel ? (
           <button
             type="button"
@@ -110,7 +105,7 @@ export function TournamentSponsorForm({
             uploading={uploadingLogo}
             disabled={pending}
             label="협찬사 로고"
-            helperText="JPG, PNG, WebP · 최대 10MB. 정사각형 또는 가로형 로고를 권장해요."
+            helperText="JPG·PNG·WebP, 10MB까지 · 정사각형·가로 로고"
             previewAlt="선택한 협찬사 로고 미리보기"
             // 로고는 잘리면 안 된다 — 실제 노출(협찬 섹션 object-contain)과 동일하게 맞춘다.
             previewFit="contain"

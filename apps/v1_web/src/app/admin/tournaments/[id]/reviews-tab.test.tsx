@@ -5,6 +5,7 @@ import type { V1AdminTournamentReview } from '@/types/api';
 
 const hideMutate = vi.fn();
 const unhideMutate = vi.fn();
+const listHolder = vi.hoisted(() => ({ empty: false }));
 
 const review: V1AdminTournamentReview = {
   id: 'review-1',
@@ -22,7 +23,7 @@ const review: V1AdminTournamentReview = {
 
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminTournamentReviews: () => ({
-    data: { items: [review], total: 1, page: 1, pageSize: 10 },
+    data: listHolder.empty ? { items: [], total: 0, page: 1, pageSize: 10 } : { items: [review], total: 1, page: 1, pageSize: 10 },
     isPending: false,
     isError: false,
     error: null,
@@ -36,6 +37,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
 describe('ReviewsTab permissions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    listHolder.empty = false;
   });
 
   it('shows review data without mutation affordances when the admin has read-only access', () => {
@@ -52,5 +54,15 @@ describe('ReviewsTab permissions', () => {
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '숨기기' })).toBeEnabled();
+  });
+
+  it('숨기면 어떻게 되는지만 말하고, 버튼이 하는 말과 빈 상태의 당연한 말은 되풀이하지 않는다', () => {
+    listHolder.empty = true;
+    const { container } = render(<ReviewsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
+
+    expect(screen.getByText('숨긴 리뷰는 사용자에게 안 보여요.')).toBeInTheDocument();
+    expect(screen.getByText('등록된 리뷰가 없어요')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('부적절한 리뷰를 숨기거나');
+    expect(container.textContent).not.toContain('후기가 등록되면');
   });
 });

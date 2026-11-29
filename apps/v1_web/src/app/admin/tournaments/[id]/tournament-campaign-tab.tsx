@@ -103,7 +103,7 @@ export function TournamentCampaignTab({
         <AdminEmpty
           icon={<Globe2 size={40} />}
           title="캠페인이 아직 없어요"
-          description={canWrite ? '대회 소개와 참가 안내를 담은 캠페인 초안을 만들어 보세요.' : '아직 운영자가 캠페인을 만들지 않았어요.'}
+          description={canWrite ? undefined : '아직 운영자가 캠페인을 만들지 않았어요.'}
           action={canWrite ? (
             <button type="button" onClick={() => setEditorOpen(true)} className="min-h-[44px] rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-600">
               캠페인 만들기

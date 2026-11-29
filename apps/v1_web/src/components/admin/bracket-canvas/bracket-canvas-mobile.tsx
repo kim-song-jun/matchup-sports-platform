@@ -161,7 +161,7 @@ export function BracketCanvasMobile({ sixTeamState, registrations, competitionId
     return (
       <EmptyState
         title="아직 대진이 없어요"
-        sub="대진을 만드는 건 큰 화면에서 해요. 만들어지면 여기서 팀을 넣고 결과를 입력할 수 있어요."
+        sub={canWrite ? '위 「경기」 메뉴나 「목록」 보기에서 만들어요.' : '아직 만들어진 대진이 없어요.'}
       />
     );
   }

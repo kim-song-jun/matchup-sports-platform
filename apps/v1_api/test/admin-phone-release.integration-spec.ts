@@ -18,7 +18,8 @@ describe('operator phone release against PostgreSQL', () => {
   const dispatcher = {
     emailDeliverable: false,
     mayEchoCode: jest.fn().mockResolvedValue(false),
-    send: jest.fn(async (_channel: string, _target: string, code: string) => {
+    send: jest.fn(async (_channel: string, _target: string, code: string, options?: { beforeDelivery?: () => Promise<void> }) => {
+      await options?.beforeDelivery?.();
       sentCodes.push(code);
     }),
   };

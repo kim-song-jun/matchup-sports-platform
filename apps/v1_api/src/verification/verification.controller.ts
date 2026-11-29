@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Ip, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
@@ -30,8 +30,8 @@ export class VerificationController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('phone/request')
   @HttpCode(200)
-  requestPhone(@CurrentUser() user: V1AuthUser, @Body() dto: RequestPhoneVerificationDto) {
-    return this.verificationService.requestPhone(user, dto.phone);
+  requestPhone(@CurrentUser() user: V1AuthUser, @Body() dto: RequestPhoneVerificationDto, @Ip() ip: string) {
+    return this.verificationService.requestPhone(user, dto.phone, ip);
   }
 
   @Post('phone/confirm')

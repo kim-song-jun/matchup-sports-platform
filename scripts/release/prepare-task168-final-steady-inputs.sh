@@ -56,7 +56,9 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-11-28: additive V1WidgetLiveActivity (20261128090000_v1_widget_live_activities); M11 remains unchanged.
 # 2026-11-28: additive V1Tournament.showTeamFouls + V1TeamMatch.teamFoulThreshold (20261128100000_v1_team_foul_public_display); M11 remains unchanged.
 # 2026-11-29: v1_tournaments.parking_info DB default dropped (20261129090000_v1_tournament_parking_info_drop_default); M11 remains unchanged.
-[[ ( "$schema_sha" == 393c75466c201902e71d400f9af76f4c0184add02a14543561c61371ceec847f \
+# 2026-11-30: additive V1SmsDailySendCount + V1SmsSendCapScope (20261130090000_v1_sms_daily_send_cap); M11 remains unchanged.
+[[ ( "$schema_sha" == 8f61189abd93224f4416733179af656caa3d7bbb56d3a6a8486b13ffddf9caa8 \
+  || "$schema_sha" == 393c75466c201902e71d400f9af76f4c0184add02a14543561c61371ceec847f \
   || "$schema_sha" == f24c1aea3ea60f9053230b7b4dd062c318b5c27135f5a3a5a2b83571cb7b71c3 \
   || "$schema_sha" == 49c1c6af0bbe8887671747d26963fc7f8acebf75682aca1437154bdee3dc4db0 \
   || "$schema_sha" == 990db3888d9f8bd012a94f8003d5e51e968cd3969dec27a591cc120e9994a11e \

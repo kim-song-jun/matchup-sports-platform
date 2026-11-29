@@ -234,6 +234,7 @@ account. A password can only be reset through the separate email proof channel; 
 |---|---|
 | Rate limit | `phone/verify`, `find-account`, `email/confirm`, `email/find-account` 10/min · `phone/issue`, `email/request`, `email/reset-password` 5/min. Resetting is always at most as wide as looking up, and the paths that send a message are the narrowest. |
 | Resend cooldown | 30s per target, enforced per phone number and per email address (`VERIFICATION_RESEND_COOLDOWN`). |
+| Daily SMS cap | Every SMS code — `phone/issue` and `/verification/phone/request` alike — counts toward 10 per number and 50 per caller IP per KST day (it resets at midnight KST). Over either cap the request is `429 SMS_DAILY_LIMIT_EXCEEDED`, answered before a new code would replace the one already sent. A send that fails is not counted. Reserved test numbers (`010-0000-xxxx`) count too. |
 | Attempt cap | 5 wrong codes per challenge (`VERIFICATION_TOO_MANY_ATTEMPTS`). A correct code still succeeds at the cap, so a resubmit is never blocked by earlier typos. |
 | Code TTL | 5 minutes. Proof token TTL 10 minutes. |
 | Social-only accounts | Social-only accounts are never given a password. Email reset answers `PASSWORD_LOGIN_UNAVAILABLE` only after email ownership is proven, never at request time; its message and `details.providers` name the account's real sign-in methods (Kakao, Apple, Naver), never Kakao by default. |
@@ -343,6 +344,7 @@ Primary tables:
   `v1_verification_tokens` precisely because a row must exist for addresses that belong to no
   account; a `user_id` requirement would make "no such account" observable.
 - `v1_login_attempts`, `v1_login_step_up_challenges`, `v1_security_anomalies` — email login step-up (see above)
+- `v1_sms_daily_send_counts` — daily SMS cap counts per KST day; the number and the IP are stored only as server-keyed HMACs. Kept 30 days (worker purge).
 - `v1_status_change_logs`
 
 Managed terms phase-1 tables:

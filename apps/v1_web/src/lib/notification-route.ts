@@ -25,7 +25,8 @@ function isSafeInternalRoute(route: string): boolean {
 
   try {
     const parsed = new URL(route, 'https://teameet.internal');
-    return parsed.origin === 'https://teameet.internal' && parsed.pathname.startsWith('/');
+    // `/..//host` 는 정규화하면 pathname 이 `//host`(프로토콜 상대 주소)가 된다.
+    return parsed.origin === 'https://teameet.internal' && parsed.pathname.startsWith('/') && !parsed.pathname.startsWith('//');
   } catch {
     return false;
   }

@@ -7,6 +7,7 @@ describe('normalizeNotificationHref', () => {
     '//attacker.example/phish',
     'javascript:alert(1)',
     '/\\attacker.example/phish',
+    '/..//attacker.example/phish',
   ])('rejects unsafe notification route %s', (route) => {
     expect(normalizeNotificationHref(route)).toBe('/notifications');
   });

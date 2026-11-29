@@ -402,6 +402,18 @@ describe('buildPublicMetadata 공유 제목', () => {
     expect(metadata.twitter?.title).toBe('풋살 대회 | 팀밋');
     expect(metadata.openGraph).toMatchObject({ siteName: 'Teameet' });
   });
+
+  it.each([
+    ['팀밋 — 축구·풋살 매치, 팀 찾기와 대회'],
+    ['Teameet 소개'],
+    ['teameet 소개'],
+  ])('제목 「%s」 에 상호가 이미 있으면 template 꼬리도 공유 제목 꼬리도 붙이지 않는다', (title) => {
+    const metadata = buildPublicMetadata({ title, description: '설명', path: '/landing' });
+
+    expect(metadata.title).toEqual({ absolute: title });
+    expect(metadata.openGraph?.title).toBe(title);
+    expect(metadata.twitter?.title).toBe(title);
+  });
 });
 
 describe('buildPublicMetadata 공유 이미지', () => {

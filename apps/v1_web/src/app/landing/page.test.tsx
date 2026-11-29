@@ -107,8 +107,8 @@ describe('LandingPage', () => {
     expect(metadata.alternates?.canonical).toBe('/landing');
     expect(metadata.openGraph?.url).toBe('/landing');
     expect(metadata.description).toContain('팀밋');
-    expect(metadata.title).toContain('팀밋');
-    expect(metadata.title).toContain('축구·풋살');
+    expect(metadata.title).toEqual({ absolute: expect.stringContaining('팀밋') });
+    expect(metadata.title).toEqual({ absolute: expect.stringContaining('축구·풋살') });
     expect(metadata.description).not.toContain('Teameet');
   });
 
@@ -268,7 +268,7 @@ describe('LandingPage', () => {
     page.querySelector('#faq')?.remove();
     expect(container.querySelector('#faq')).not.toBeNull();
     expect(page.textContent).not.toMatch(forbidden);
-    expect(String(metadata.title)).not.toMatch(forbidden);
+    expect((metadata.title as { absolute: string }).absolute).not.toMatch(forbidden);
     expect(metadata.description).not.toMatch(forbidden);
   });
 });

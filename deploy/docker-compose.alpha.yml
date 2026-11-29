@@ -85,18 +85,14 @@ services:
       FRONTEND_URL: https://alpha.teameet.co.kr
       # 리그 명단 자동 확정 잡은 이 값이 "false" 일 때만 돈다. 프로덕션은 alpha 실측 뒤 따로 켠다(Task 170 D3).
       DISABLE_LEAGUE_ROSTER_AUTOCONFIRM_CRON: "false"
+    # 간격·명령 방식은 docker-compose.prod.yml 의 x-v1-web 건강검사와 같다. alpha 워커는 상태 코드만 본다.
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:${WORKER_PORT:-8122}/api/v1/game-operations-worker/health').then((res) => { if (!res.ok) throw new Error('game operations worker health ' + res.status); }).catch(() => process.exit(1));",
-        ]
-      interval: 10s
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:${WORKER_PORT:-8122}/api/v1/game-operations-worker/health"]
+      interval: 30s
       timeout: 5s
-      retries: 12
-      start_period: 20s
+      retries: 4
+      start_period: 30s
+      start_interval: 2s
     depends_on:
       v1_postgres:
         condition: service_healthy

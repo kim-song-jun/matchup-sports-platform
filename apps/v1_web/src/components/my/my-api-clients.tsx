@@ -2518,7 +2518,6 @@ function toMyHomeModel(
   if (myActivitySection && !myActivitySection.items.some((item) => item.href === activityRecordsHref)) {
     myActivitySection.items.push({
       label: '내 활동 기록',
-      sub: '팀 라인업에 연결된 경기 기록을 확인해요',
       href: activityRecordsHref,
       icon: 'Award',
     });
@@ -2527,7 +2526,7 @@ function toMyHomeModel(
   const loginMethod = formatLoginProvider(profile.authProvider);
   const accountItem = sections.find((section) => section.title === '설정·문의')?.items.find((item) => item.href === '/my/settings');
   if (accountItem) {
-    if (loginMethod) accountItem.sub = `${loginMethod} · ${accountItem.sub}`;
+    if (loginMethod) accountItem.sub = loginMethod;
     accountItem.tag = phoneVerified === true ? { label: '본인인증 완료', icon: 'ShieldCheck' } : undefined;
   }
   const inboxSection = sections.find((section) => section.title === '받은 소식');
@@ -2540,7 +2539,7 @@ function toMyHomeModel(
     // '보낸 가입 신청'(결과 대기) 앞에 둔다 -- 배지가 붙을 수 있는 항목끼리 위로 모은다.
     inboxSection.items.splice(2, 0, {
       label: '리뷰',
-      sub: hasPendingReviews ? '작성할 리뷰가 있어요' : '작성한 리뷰와 받은 리뷰를 확인해요',
+      sub: hasPendingReviews ? undefined : '작성한 리뷰와 받은 리뷰를 확인해요',
       href: '/my/reviews',
       icon: 'Star',
     });

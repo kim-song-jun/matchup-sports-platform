@@ -8032,6 +8032,11 @@ textarea.tm-chat-input-placeholder::placeholder {
   border-bottom: 0;
 }
 
+/* 설명 줄이 없는 한 줄짜리 행 — 72px 를 그대로 두면 글자 한 줄이 빈 칸 가운데 떠 보인다. */
+.tm-my-menu-row-single {
+  min-height: 58px;
+}
+
 .tm-my-menu-icon {
   width: 34px;
   height: 34px;

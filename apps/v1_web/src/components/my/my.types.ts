@@ -24,7 +24,8 @@ export type MyUser = {
 /** icon 값은 Lucide コンポーネント명 문자열 — MenuSection에서 매핑 후 렌더됨 */
 export type MyMenuItem = {
   label: string;
-  sub: string;
+  /** 라벨 아래 한 줄 설명. 없으면 한 줄짜리 행으로 그린다. */
+  sub?: string;
   href: string;
   icon: string;
   /** 라벨 옆 숫자 배지(예: 답장을 기다리는 컨택 수). 0 이거나 없으면 그리지 않는다. */

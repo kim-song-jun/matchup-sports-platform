@@ -283,7 +283,7 @@ describe('설정의 로그인 방법 진입 경로', () => {
     render(<SettingsPageView model={settingsModel} />);
     const row = screen.getByRole('link', { name: /^로그인 방법/ });
     expect(row).toHaveAttribute('href', '/my/settings/login-methods');
-    expect(row).toHaveTextContent('카카오·Apple을 연결해 한 계정으로 로그인해요');
+    expect(row.textContent).toBe('로그인 방법');
     expect(row.closest('section')?.querySelector('a.tm-my-menu-row')).toBe(row);
   });
 });
@@ -293,7 +293,7 @@ describe('설정의 로그인 기기 진입 경로', () => {
     render(<SettingsPageView model={settingsModel} />);
     const row = screen.getByRole('link', { name: /^로그인 기기/ });
     expect(row).toHaveAttribute('href', '/my/settings/devices');
-    expect(row).toHaveTextContent('다른 기기의 로그인을 한 번에 끊어요');
+    expect(row.textContent).toBe('로그인 기기');
     // 만료 장치가 없는 "새로 생겼어요" 표시는 두지 않는다.
     expect(row).not.toHaveTextContent('새로 생겼어요');
     const rows = Array.from(row.closest('section')?.querySelectorAll('a.tm-my-menu-row') ?? []);
@@ -318,6 +318,23 @@ describe('설정의 비밀번호·약관 진입 경로', () => {
         'href', `/terms?document=${document}`,
       );
     });
+  });
+  it('약관 목록은 이름과 시행일만 보여주고 이름을 되풀이하는 설명 줄은 두지 않는다', () => {
+    render(<LegalPageView model={settingsModel} />);
+    expect(screen.getByRole('link', { name: /^이용약관/ }).textContent).toBe('이용약관2026.05');
+    expect(screen.getByRole('link', { name: /^개인정보 처리방침/ }).textContent).toBe('개인정보 처리방침2026.05');
+    expect(screen.getByRole('link', { name: /^위치기반 서비스 약관/ }).textContent).toBe('위치기반 서비스 약관선택');
+  });
+  it('설정 메뉴 행은 이름을 되풀이하는 설명 줄 없이 한 줄 행으로 그린다', () => {
+    const { container } = render(<SettingsPageView model={settingsModel} />);
+    const labels = ['로그인 방법', '로그인 기기', '위치 및 활동 지역', '알림 설정', '화면 테마', '경기 기록 공개', '대회 기록 실명 표시', '선수 카드'];
+    for (const label of labels) {
+      const row = screen.getByRole('link', { name: new RegExp(`^${label}$`) });
+      expect(row.textContent).toBe(label);
+      expect(row).toHaveClass('tm-my-menu-row-single');
+    }
+    // 설명이 남아 있는 행(약관 및 정책·회원 탈퇴)은 단일 행 높이를 받지 않는다.
+    expect(container.querySelector('a.tm-my-menu-row:not(.tm-my-menu-row-single)')).not.toBeNull();
   });
 });
 

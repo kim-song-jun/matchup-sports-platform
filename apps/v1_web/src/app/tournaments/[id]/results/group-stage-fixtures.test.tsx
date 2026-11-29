@@ -281,9 +281,13 @@ describe('최종결과 — 조별리그 경기 블록', () => {
         })}
       />,
     );
-    expandGroupBlock();
+    const toggle = screen.getByRole('button', { name: /조별리그 경기/ });
+    // 접힘 상태에서도 aria-controls 가 가리키는 패널이 있고, 빈 상태 안내는 펼쳤을 때만 그린다.
+    expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toHaveAttribute('hidden');
+    expect(screen.queryByText('조별리그 경기가 아직 등록되지 않았어요.')).toBeNull();
 
-    expect(screen.getByText('조별리그 경기가 아직 등록되지 않았어요.')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByText('조별리그 경기가 아직 등록되지 않았어요.')).toBeVisible();
   });
 
   it('조별리그가 없는 순수 토너먼트에서는 블록을 내지 않는다', () => {

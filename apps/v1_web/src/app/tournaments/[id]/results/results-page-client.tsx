@@ -1093,28 +1093,28 @@ export function GroupStageFixtures({ tournament, fromHref }: { tournament: V1Tou
       </button>
       {/* 접혀 있어도 경기 목록은 서버 HTML 에 그려 두고 숨긴다 — 경기 상세로 가는 링크가 첫 HTML 에 실린다.
           `hidden` 은 접근성 트리와 탭 순서에서도 빠지므로 접힘 상태의 화면은 그대로다. */}
-      {sections.length > 0 || expanded ? (
-        <div id={panelId} hidden={!expanded} style={{ marginTop: 8, display: expanded ? 'flex' : 'none', flexDirection: 'column', gap: 12 }}>
-          {sections.length === 0 ? (
+      <div id={panelId} hidden={!expanded} style={{ marginTop: 8, display: expanded ? 'flex' : 'none', flexDirection: 'column', gap: 12 }}>
+        {sections.length === 0 ? (
+          expanded ? (
             <EmptyState
               illustration={{ name: 'journey-done' }}
               title="조별리그 경기가 아직 등록되지 않았어요."
               sub="운영진이 조별 대진을 확정하면 이곳에서 경기를 확인할 수 있어요."
             />
-          ) : (
-            sections.map((section) => (
-              <div key={section.key}>
-                <div className="tm-res-group-label">{section.name} · {section.fixtures.length}경기</div>
-                <div className="tm-res-matches-block">
-                  {section.fixtures.map((fixture) => (
-                    <GroupFixtureRow key={fixture.id} tournamentId={tournament.id} fixture={fixture} fromHref={fromHref} />
-                  ))}
-                </div>
+          ) : null
+        ) : (
+          sections.map((section) => (
+            <div key={section.key}>
+              <div className="tm-res-group-label">{section.name} · {section.fixtures.length}경기</div>
+              <div className="tm-res-matches-block">
+                {section.fixtures.map((fixture) => (
+                  <GroupFixtureRow key={fixture.id} tournamentId={tournament.id} fixture={fixture} fromHref={fromHref} />
+                ))}
               </div>
-            ))
-          )}
-        </div>
-      ) : null}
+            </div>
+          ))
+        )}
+      </div>
     </section>
   );
 }

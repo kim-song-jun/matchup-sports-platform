@@ -69,7 +69,7 @@ describe('RichContentRenderer 이미지', () => {
       type: 'image' as const,
       attrs: { src: `/uploads/2026/11/${name}.png`, alt: name, ...extra },
     });
-    const doc = (...content: V1RichContentDocument['content'] & object): V1RichContentDocument => ({ type: 'doc', content });
+    const doc = (...content: NonNullable<V1RichContentDocument['content']>): V1RichContentDocument => ({ type: 'doc', content });
 
     it('첫 그림만 바로 불러오고 높은 우선순위를 주며, 나머지는 스크롤 때 불러온다', () => {
       render(<RichContentRenderer priorityFirstImage content={doc(image('first'), image('second'), image('third'))} />);

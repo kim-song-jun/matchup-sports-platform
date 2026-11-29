@@ -344,6 +344,10 @@ jobs:
       - name: Prod DB backup script contract tests
         run: bash scripts/qa/test-backup-prod-db.sh
 
+      # nginx 로그 S3 보관(서버 타이머) — KST 날짜 경계, 이미 올린 날 건너뛰기, 확인된 것만 서버에서 지우기, 실패·빈 원본·밀린 날.
+      - name: nginx log archive script tests
+        run: bash scripts/qa/test-nginx-log-archive.sh
+
       # 운영 알림 코드(수집기 · 알림 판정 · Slack 문구 · 설치 계획)의 시험. node:test 만 쓰고 의존성이 없다.
       - name: Ops alert code tests
         run: node --test --test-concurrency=1 infra/monitoring/test/*.test.mjs

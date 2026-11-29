@@ -285,6 +285,10 @@ DB 백업·복원·읽기 전용 조회는 `docs/ops/prod-backup.md` 를 따른�
 sudo bash -c '. /usr/local/bin/teameet-backup-db.sh && prod_db_client psql -X -At -c "select count(*) from v1_users"'
 ```
 
+nginx 로그는 도커 json-file(`docker logs teameet_nginx`)에만 쌓인다. `teameet-nginx-log-archive.timer` 가 매일 00:15 KST 에
+어제 로그를 KST 날짜별 gzip 으로 백업 버킷 `logs/nginx/<env>/` 에 올리고(90일 보관), 올린 것을 확인한 뒤에만 서버 사본을
+지운다. 설치·첫 실행·읽는 법은 `docs/ops/nginx-logs.md` 를 따른다.
+
 ## 9. TLS
 
 nginx 가 쓰는 origin 인증서(`teameet.co.kr`, `www.teameet.co.kr`)는 Let's Encrypt 이고, Route53 DNS-01 로

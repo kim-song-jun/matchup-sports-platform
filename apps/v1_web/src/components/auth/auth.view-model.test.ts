@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { getEmailLoginViewModel, getLoginViewModel, getSignupCompleteViewModel, getSignupFormViewModel } from './auth.view-model';
+import { getEmailLoginViewModel, getLoginViewModel, getSignupCompleteViewModel } from './auth.view-model';
 
 describe('auth view models', () => {
   beforeEach(() => {
@@ -19,10 +19,8 @@ describe('auth view models', () => {
     expect(model.guestHref).toBe('/home');
     expect(model.signupHref).toBe('/terms?mode=signup');
     // Apple 은 목록에 없다 — 네이티브 셸에서만 동작하므로 AppleLoginButton 이 브리지를 보고
-    // 스스로 나타난다. 네이버는 버튼 없이 안내 줄로만 알린다.
+    // 스스로 나타난다. 네이버는 열릴 때 버튼으로 더한다.
     expect(model.providers).toEqual([{ label: '카카오 로그인', disabled: true }]);
-    // 카카오 로그인 설정이 없는 빌드는 카카오도 준비 중으로 함께 알린다.
-    expect(model.preparingProviderNames).toEqual(['카카오', '네이버']);
   });
 
   it('enables Kakao when Kakao OAuth env is configured', () => {
@@ -37,7 +35,6 @@ describe('auth view models', () => {
       href: 'https://kauth.kakao.com/oauth/authorize?client_id=kakao-rest-key&redirect_uri=https%3A%2F%2Fteameet.co.kr%2Fcallback%2Fkakao&response_type=code',
       disabled: false,
     });
-    expect(model.preparingProviderNames).toEqual(['네이버']);
   });
 
   it('keeps email login on a submit-driven real API flow', () => {
@@ -53,14 +50,6 @@ describe('auth view models', () => {
   it('carries the redirect on the email login back target and nothing else without one', () => {
     expect(getEmailLoginViewModel('/tournaments/t1/my').backHref).toBe('/login?redirect=%2Ftournaments%2Ft1%2Fmy');
     expect(getEmailLoginViewModel(null).backHref).toBe('/login');
-  });
-
-  it('keeps signup on a submit-driven real API flow', () => {
-    const model = getSignupFormViewModel();
-
-    expect(model.primary.disabled).toBeUndefined();
-    expect(model.primary.href).toBeUndefined();
-    expect(model.primary.label).toBe('회원가입하고 계속');
   });
 
   it('marks signup completion as a real post-registration state', () => {

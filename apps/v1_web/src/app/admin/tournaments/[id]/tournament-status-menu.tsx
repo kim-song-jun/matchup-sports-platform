@@ -44,7 +44,7 @@ function StageProgress({ status }: { status: V1TournamentStatus }) {
               <span
                 className={[
                   'mt-1 block text-center text-[length:var(--font-size-micro)]',
-                  index === current ? 'font-bold text-[var(--text-strong)]' : 'text-[var(--text-muted)]',
+                  index === current ? 'font-bold text-[var(--text-strong)]' : 'text-[var(--text-body)]',
                 ].join(' ')}
               >
                 {index < current ? <Check size={10} aria-hidden="true" className="mr-0.5 inline align-[-1px]" /> : null}

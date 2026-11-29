@@ -69,9 +69,9 @@ export const fieldBorderCls = (invalid: boolean) =>
 
 const BADGE_TONE_CLS: Record<InfoSummaryBadgeTone, string> = {
   needed: 'bg-[var(--tint-orange)] text-[var(--orange700)]',
-  default: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
-  optional: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
-  off: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
+  default: 'bg-[var(--surface-soft)] text-[var(--text-body)]',
+  optional: 'bg-[var(--surface-soft)] text-[var(--text-body)]',
+  off: 'bg-[var(--surface-soft)] text-[var(--text-body)]',
 };
 
 export function InfoBadge({ tone, children }: { tone: InfoSummaryBadgeTone; children: ReactNode }) {

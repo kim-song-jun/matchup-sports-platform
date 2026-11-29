@@ -1,3 +1,7 @@
+import {
+  tournamentVisibilityDescription,
+  tournamentVisibilityHiddenReason,
+} from '@/components/admin/tournaments/tournament-visibility-control';
 import type { V1Tournament } from '@/types/api';
 import { isBracketPublished } from '@/lib/bracket-visibility';
 import { infoNeedHref, tournamentInfoNeeds, type InfoNeedKey, type InfoNeedTier } from './info-sections';
@@ -210,4 +214,45 @@ export function buildTournamentSetupItems(
 
 export function requiredSetupLabels(items: readonly TournamentSetupItem[]): string[] {
   return items.filter((item) => item.tier === 'required').map((item) => item.label);
+}
+
+export interface ParticipantScreenView {
+  badge: { label: '공개 중' | '비공개' | '노출 안 됨'; visible: boolean };
+  description: string;
+  /** 참가자 화면이 열리면 null. 초안·비공개·취소 대회는 그 주소가 404 라서 링크 대신 이 이유를 보인다. */
+  unavailableReason: string | null;
+}
+
+/** 개요의 「참가자 화면」 카드 — 지금 참가자에게 보이는지와 그 화면을 열 수 있는지를 한 곳에서 정한다. */
+export function resolveParticipantScreen(tournament: Pick<V1Tournament, 'status' | 'isPublic'>): ParticipantScreenView {
+  const isPublic = tournament.isPublic ?? true;
+  const hiddenReason = tournamentVisibilityHiddenReason(tournament.status);
+  if (hiddenReason) {
+    return {
+      badge: { label: '노출 안 됨', visible: false },
+      description: hiddenReason,
+      unavailableReason: '취소된 대회는 참가자 화면을 열 수 없어요.',
+    };
+  }
+  const isDraft = tournament.status === 'draft';
+  const description = isDraft
+    ? tournamentVisibilityDescription(isPublic, 'draft')
+    : isPublic
+      ? '공개 대회 목록과 검색, 홈 화면에 보여요.'
+      : '일반 사용자에게 숨겨져요.';
+  if (!isPublic) {
+    return {
+      badge: { label: '비공개', visible: false },
+      description,
+      unavailableReason: '공개로 바꾸면 참가자 화면을 열 수 있어요.',
+    };
+  }
+  if (isDraft) {
+    return {
+      badge: { label: '노출 안 됨', visible: false },
+      description,
+      unavailableReason: '접수를 시작하면 참가자 화면을 열 수 있어요.',
+    };
+  }
+  return { badge: { label: '공개 중', visible: true }, description, unavailableReason: null };
 }

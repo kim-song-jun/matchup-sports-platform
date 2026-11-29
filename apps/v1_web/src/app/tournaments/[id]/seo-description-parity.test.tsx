@@ -24,9 +24,9 @@ function tournament(id: string, title: string): V1TournamentDetail {
 }
 
 const DIVISIONS: Record<string, V1TournamentDetail> = {
-  'd-1': tournament('d-1', '제3회 포천시 풋살연맹 회장배 전국풋살대회(3학년부)'),
-  'd-2': tournament('d-2', '제3회 포천시 풋살연맹 회장배 전국풋살대회(남성부)'),
-  'd-3': tournament('d-3', '제3회 포천시 풋살연맹 회장배 전국풋살대회(유치부)'),
+  'd-1': tournament('d-1', '제3회 가을 풋살연맹 회장배 전국풋살대회(3학년부)'),
+  'd-2': tournament('d-2', '제3회 가을 풋살연맹 회장배 전국풋살대회(남성부)'),
+  'd-3': tournament('d-3', '제3회 가을 풋살연맹 회장배 전국풋살대회(유치부)'),
 };
 
 const MATCH = {

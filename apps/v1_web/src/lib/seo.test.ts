@@ -225,12 +225,12 @@ describe('buildTournamentDescription', () => {
 
   it('일정·장소·방식·참가비가 같은 부문끼리도 이름이 달라 설명이 서로 다르다', () => {
     const divisions = ['(3학년부)', '(남성부)', '(여성 한음부)'].map((division) =>
-      buildTournamentDescription({ ...open, title: `제3회 포천시 풋살연맹 회장배 전국풋살대회${division}`, status: 'completed', prizeSummary: null }),
+      buildTournamentDescription({ ...open, title: `제3회 가을 풋살연맹 회장배 전국풋살대회${division}`, status: 'completed', prizeSummary: null }),
     );
 
     expect(new Set(divisions).size).toBe(3);
     divisions.forEach((description, index) => {
-      expect(description.startsWith('제3회 포천시 풋살연맹 회장배 전국풋살대회')).toBe(true);
+      expect(description.startsWith('제3회 가을 풋살연맹 회장배 전국풋살대회')).toBe(true);
       expect(description).toContain(['3학년부', '남성부', '여성 한음부'][index]);
       expect(description).toContain('대회 종료');
     });

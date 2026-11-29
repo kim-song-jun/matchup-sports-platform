@@ -18,14 +18,18 @@ vi.mock('@/lib/seo', async () => {
 const { GET } = await import('./route');
 const { PUBLIC_SITE_ROUTES } = await import('@/lib/public-site/routes');
 
+// 끝난 대회를 거르는 기준일이 실제 오늘이면 고정 일정 fixture 가 시간이 지나며 빠진다 — 날짜만 고정한다.
 beforeEach(() => {
   fetchPublicV1.mockReset();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-09-20T03:00:00.000Z'));
 });
 
 // 이 프로젝트 vitest 설정에는 restoreMocks 가 없다 — 아래 테스트가 거는 console.error spy 를
 // 직접 되돌리지 않으면 이후 파일까지 경고가 벙어리로 남는다.
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('GET /llms.txt', () => {
@@ -69,6 +73,48 @@ describe('GET /llms.txt', () => {
     // 일정·장소가 없는 대회도 빈 구분자 없이 깔끔하게 나가야 한다.
     expect(body).toContain('- [진행 중 리그](https://teameet.co.kr/tournaments/live-1): 농구\n');
     expect(body).not.toContain('· ·');
+  });
+
+  describe('끝 날짜가 지난 대회', () => {
+    const item = (id: string, status: string, scheduledAt: string | null, scheduledEndAt: string | null) => ({
+      id, title: `대회 ${id}`, status, sport: { code: 'futsal', name: '풋살' }, scheduledAt, scheduledEndAt, venue: '구장',
+    });
+    const listed = async (now: string, items: ReturnType<typeof item>[]) => {
+      vi.setSystemTime(new Date(now));
+      fetchPublicV1.mockResolvedValue({ items, pageInfo: { hasNext: false, nextCursor: null } });
+      const body = await (await GET()).text();
+      return items.filter((entry) => body.includes(`tournaments/${entry.id}`)).map((entry) => entry.id);
+    };
+    // 한국 기준 11-26 00:30 — 11-25(KST) 까지 열린 대회는 하루 지난 뒤다.
+    const AFTER_MIDNIGHT = '2026-11-25T15:30:00.000Z';
+    const items = [
+      item('range-ended', 'in_progress', '2026-11-11T01:00:00.000Z', '2026-11-25T09:00:00.000Z'),
+      item('single-ended', 'in_progress', '2026-11-25T01:00:00.000Z', null),
+      item('range-today', 'in_progress', '2026-11-11T01:00:00.000Z', '2026-11-26T09:00:00.000Z'),
+      item('single-today', 'open', '2026-11-26T01:00:00.000Z', null),
+      item('upcoming', 'open', '2026-12-05T01:00:00.000Z', null),
+      item('no-schedule', 'open', null, null),
+    ];
+
+    it('끝 날짜(없으면 시작 날짜)가 한국 날짜로 어제 이전이면 상태가 안 닫혔어도 빼고, 오늘 이후·일정 미정은 남긴다', async () => {
+      expect(await listed(AFTER_MIDNIGHT, items)).toEqual(['range-today', 'single-today', 'upcoming', 'no-schedule']);
+    });
+
+    it('끝나는 날 한국 시간 밤 11시 59분까지는 남기고 자정이 지나면 뺀다', async () => {
+      const endsOnTheDay = [item('last-day', 'in_progress', '2026-11-11T01:00:00.000Z', '2026-11-25T14:59:00.000Z')];
+
+      expect(await listed('2026-11-25T14:59:30.000Z', endsOnTheDay)).toEqual(['last-day']);
+      expect(await listed('2026-11-25T15:00:00.000Z', endsOnTheDay)).toEqual([]);
+    });
+
+    it('끝난 대회가 목록 자리 15개를 차지하지 않는다', async () => {
+      const crowded = [
+        ...Array.from({ length: 15 }, (_, index) => item(`old-${index}`, 'in_progress', '2026-11-01T01:00:00.000Z', null)),
+        item('still-open', 'open', '2026-12-01T01:00:00.000Z', null),
+      ];
+
+      expect(await listed(AFTER_MIDNIGHT, crowded)).toEqual(['still-open']);
+    });
   });
 
   it('도움말·이용 대상·문의 페이지를 한 줄 설명과 함께 싣고, 문의 이메일은 사업자 정보 설정 값을 쓴다', async () => {

@@ -160,7 +160,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
             />
           ) : null}
           {isDesktop && selected === null ? (
-            <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            <p className="rounded-2xl bg-[var(--card-surface)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
               왼쪽에서 경기를 고르면 기록과 결과가 보여요.
             </p>
           ) : null}

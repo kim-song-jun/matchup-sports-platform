@@ -297,7 +297,7 @@ export function GameResultReviewPanel({
       <GameSummaryHeader game={game} currentRevision={currentOfficial ?? null} />
 
       {missingAssists > 0 ? (
-        <AlertBanner tone="info" message={`어시스트 미기입 ${missingAssists}건 — 확정에는 영향 없어요.`} />
+        <AlertBanner tone="neutral" message={`어시스트 미기입 ${missingAssists}건 — 확정에는 영향 없어요.`} />
       ) : null}
 
       {readOnly ? (

@@ -2223,10 +2223,12 @@ export function OperateConsoleCore({
 
   // 경기가 정상으로 흐르는 동안은 시계·단계 줄·정규 종료 칩이 지금 상태를 말하므로 「진행 중」 배지를 숨긴다.
   // 일시 중지는 시계가 멈춘 구간을 그리고 있으면 시계 옆 「일시 중지」 배지가 말한다(상세가 아직 멈춤을 못 받았으면 이 배지가 남는다).
-  // 시작 전·종료·취소와 시계도 칩도 단계 줄도 없는 진행 중은 이 배지가 유일한 표시라 그대로 둔다.
+  // 종료는 결과 단계 줄(stageCaption)이 지금 단계를 말한다. 시작 전·취소와 시계도 칩도 단계 줄도 없는 진행 중은 이 배지가 유일한 표시다.
   const clockShowsPause = clockSlot !== null && currentPeriod?.pausedAt != null;
   const stateBadge =
-    (gameState === 'LIVE' && (clockSlot !== null || progressStrip !== null)) || (gameState === 'PAUSED' && clockShowsPause)
+    (gameState === 'LIVE' && (clockSlot !== null || progressStrip !== null)) ||
+    (gameState === 'PAUSED' && clockShowsPause) ||
+    gameState === 'ENDED'
       ? null
       : gameState
         ? STATE_LABEL[gameState]

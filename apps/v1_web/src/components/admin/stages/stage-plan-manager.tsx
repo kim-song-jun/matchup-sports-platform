@@ -7,6 +7,7 @@ import { Button } from '@/components/v1-ui/button';
 import { AlertBanner, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { stagePlanCounts } from '@/lib/stage-plan';
+import { poolNeedsTieDecision } from '@/lib/stage-ties';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { StagePlanView, StagePoolView } from '@/types/stage-plan';
 import { stageControl } from './stage-plan-editor';
@@ -16,9 +17,11 @@ import { StageFixtureRepair } from './stage-fixture-repair';
 import { StageSixTeamControl } from './stage-six-team-control';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 type PoolLabels = { name: string; stageName: string; rankStart: string };
-type PoolDraft = PoolLabels & { ids: string[]; reason: string; override: boolean; basis: string; labels: PoolLabels };
+type ConfirmedDecision = { reason: string; override: boolean };
+type PoolDraft = PoolLabels & { ids: string[]; reason: string; override: boolean; basis: string; labels: PoolLabels; confirmed: ConfirmedDecision };
 const assignmentBasis = (pool: StagePoolView) => JSON.stringify([pool.sourceVersion, pool.registrationIds, pool.assigned, pool.stale]);
 const serverIds = (pool: StagePoolView) => Array.from({ length: pool.capacity }, (_, i) => pool.registrationIds[i] ?? '');
+const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 /** `initialPoolKey` opens that pool with its decision fields scrolled to the top (tie entry links). */
 export function StagePlanManager({ tournamentId, canWrite, canOverride = false, compactNavigation = false, tournamentStatus, initialPoolKey }: { tournamentId: string; canWrite: boolean; canOverride?: boolean; compactNavigation?: boolean; tournamentStatus?: string; initialPoolKey?: string }) {
   // Written before the shared cache updates, so the render that shows the new server state already knows it is ours.
@@ -35,6 +38,12 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
   if (!view) return api.view.isError ? <ErrorState message={extractErrorMessage(api.view.error, '단계 구성을 불러오지 못했어요.')} onRetry={() => void api.view.refetch()} /> : <p role="status">단계 구성을 불러오고 있어요.</p>;
   const pool = view.pools.find(p => p.key === key) ?? view.pools[0];
   const counts = stagePlanCounts(view.config);
+  // A pool still waiting on a tie decision opens with its decision fields in view, the same as the tie entry links.
+  function selectPool(next: string) {
+    setKey(next);
+    const target = view?.pools.find(p => p.key === next);
+    setFocusPoolKey(target && poolNeedsTieDecision(target) ? next : undefined);
+  }
   async function reload() {
     if (!await confirm({ title: '최신 구성으로 다시 불러올까요?', message: '저장하지 않은 입력은 최신 서버 내용으로 바뀌어요.', confirmLabel: '다시 불러오기' })) return;
     const result = await api.view.refetch();
@@ -66,7 +75,7 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
       <Button variant="neutral" onClick={() => void reload()}>최신 구성 불러오기</Button>
       <Link className="tm-btn tm-btn-md tm-btn-neutral" href={`/tournament-ops/tournaments/${encodeURIComponent(tournamentId)}/operations`}>경기 운영 보드</Link>
     </div>
-    <label className="block tm-text-label">관리할 편성<select className={stageControl} value={pool?.key ?? ''} onChange={e => setKey(e.target.value)}>{view.config.stages.map(s => <optgroup key={s.key} label={s.name}>{s.pools.map(p => <option key={p.key} value={p.key}>{p.name} · {p.format === 'league' ? '풀리그' : '토너먼트'}</option>)}</optgroup>)}</select></label>
+    <label className="block tm-text-label">관리할 편성<select className={stageControl} value={pool?.key ?? ''} onChange={e => selectPool(e.target.value)}>{view.config.stages.map(s => <optgroup key={s.key} label={s.name}>{s.pools.map(p => <option key={p.key} value={p.key}>{p.name} · {p.format === 'league' ? '풀리그' : '토너먼트'}</option>)}</optgroup>)}</select></label>
     {pool && <StagePoolAssignment key={`assignment:${tournamentId}:${pool.key}:${editorEpoch}`} pool={pool} view={view} ownPool={ownResult.current?.pools.find(p => p.key === pool.key)} focusDecision={focusPoolKey === pool.key} onDecisionFocused={() => setFocusPoolKey(undefined)} initialDraft={drafts.current[`${tournamentId}:${pool.key}`]} onDraftChange={draft => { drafts.current[`${tournamentId}:${pool.key}`] = draft; }} canWrite={canWrite && !api.view.isError} canAssign={editable && !api.view.isError} canOverride={canOverride} onRename={names => api.rename.mutateAsync({ ...names, poolKey: pool.key, expectedRevision: view.revision })} onSave={registrationIds => api.assign.mutateAsync({ ...registrationIds, poolKey: pool.key, expectedRevision: view.revision, sourceVersion: pool.sourceVersion })} />}
     </div>
     {compactNavigation && panel === 'settings' && <label className="block tm-text-label">관리할 편성<select className={stageControl} value={pool?.key ?? ''} onChange={e => setKey(e.target.value)}>{view.config.stages.map(s => <optgroup key={s.key} label={s.name}>{s.pools.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</optgroup>)}</select></label>}
@@ -87,6 +96,7 @@ function StagePoolAssignment({ pool, view, ownPool, focusDecision, onDecisionFoc
   const [name, setName] = useState(() => initialLabel('name')), [stageName, setStageName] = useState(() => initialLabel('stageName')), [override, setOverride] = useState(initialDraft?.override ?? false);
   const [rankStart, setRankStart] = useState(() => initialLabel('rankStart'));
   const [basis, setBasis] = useState(initialDraft?.basis ?? assignmentBasis(pool));
+  const [confirmed, setConfirmed] = useState<ConfirmedDecision>(() => initialDraft?.confirmed ?? { reason: '', override: false });
   useEffect(() => { setSaved(false); }, [ids, reason, override]);
   const labels = useRef(poolLabels);
   useEffect(() => {
@@ -96,14 +106,14 @@ function StagePoolAssignment({ pool, view, ownPool, focusDecision, onDecisionFoc
     setRankStart(current => current === previous.rankStart ? next.rankStart : current);
     labels.current = next;
   }, [pool.name, pool.stageName, pool.overallRankStart]);
-  useEffect(() => { onDraftChange({ ids, reason, name, stageName, override, rankStart, basis, labels: labels.current }); }, [ids, reason, name, stageName, override, rankStart, basis, onDraftChange]);
+  useEffect(() => { onDraftChange({ ids, reason, name, stageName, override, rankStart, basis, labels: labels.current, confirmed }); }, [ids, reason, name, stageName, override, rankStart, basis, confirmed, onDraftChange]);
   const currentBasis = assignmentBasis(pool);
   // The server now shows this operator's own result (random draw, save): follow it instead of warning about someone else.
   const ownChange = basis !== currentBasis && ownPool !== undefined && assignmentBasis(ownPool) === currentBasis;
   useEffect(() => {
     if (!ownChange) return;
     const next = serverIds(pool);
-    setIds(current => current.length === next.length && current.every((id, i) => id === next[i]) ? current : next);
+    setIds(current => sameIds(current, next) ? current : next);
     setBasis(currentBasis);
   }, [ownChange, currentBasis, pool]);
   const assignmentChanged = basis !== currentBasis && !ownChange;
@@ -118,13 +128,15 @@ function StagePoolAssignment({ pool, view, ownPool, focusDecision, onDecisionFoc
   const rankInvalid = rankStart !== '' && (!Number.isInteger(Number(rankStart)) || Number(rankStart) < 1 || Number(rankStart) > stagePlanCounts(view.config).teams);
   const { confirm, ConfirmModal } = useConfirm();
   const disabled = !canAssign || !pool.generated || pool.started || busy || assignmentChanged;
+  // Re-sending the confirmed teams and reason only rewrites the audit record. A stale confirmation still needs re-confirming.
+  const confirmedAlready = canAssign && pool.generated && !pool.started && pool.assigned && !pool.stale && sameIds(ids, serverIds(pool)) && reason === confirmed.reason && override === confirmed.override;
   const acceptSavedAssignment = (next: StagePlanView) => { const current = next.pools.find(item => item.key === pool.key); if (current) setBasis(assignmentBasis(current)); };
   const others = new Set(view.pools.filter(p => p.stageKey === pool.stageKey && p.key !== pool.key).flatMap(p => p.registrationIds));
   const teamName = (id: string) => view.registrations.find(r => r.id === id)?.team.name ?? '확정 명단에 없는 팀';
   const ready = ids.every(Boolean) && new Set(ids).size === pool.capacity;
   async function save() {
     if (!ready || !await confirm({ title: `${pool.name} 참가팀을 확정할까요?`, message: ids.map((id, i) => `${i + 1}번: ${teamName(id)}`).join('\n'), confirmLabel: '참가팀 확정' })) return;
-    try { setBusy(true); setError(''); acceptSavedAssignment(await onSave({ registrationIds: ids, reason, ...(override ? { overrideCandidates: true } : {}) })); setSaved(true); } catch (e) { setError(extractErrorMessage(e, '참가팀을 확정하지 못했어요.')); } finally { setBusy(false); }
+    try { setBusy(true); setError(''); acceptSavedAssignment(await onSave({ registrationIds: ids, reason, ...(override ? { overrideCandidates: true } : {}) })); setConfirmed({ reason, override }); setSaved(true); } catch (e) { setError(extractErrorMessage(e, '참가팀을 확정하지 못했어요.')); } finally { setBusy(false); }
   }
   async function saveDraft() {
     try { setBusy(true); setError(''); acceptSavedAssignment(await onSave({ registrationIds: ids.map(id => id || null), reason, draft: true, ...(override ? { overrideCandidates: true } : {}) })); setSaved(false); } catch (e) { setError(extractErrorMessage(e, '배정 초안을 저장하지 못했어요.')); } finally { setBusy(false); }
@@ -160,7 +172,8 @@ function StagePoolAssignment({ pool, view, ownPool, focusDecision, onDecisionFoc
         </select></label>;
       })}
       {(override || pool.candidates.some(c => c.length > 1)) && <label className="block tm-text-label">{override ? '예외 배정 사유' : '동률 결정 사유'}<textarea className={stageControl} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
-      {canAssign && <div className="flex flex-wrap gap-2"><Button variant="neutral" disabled={!pool.generated || pool.started || busy || override && !reason.trim()} onClick={() => void saveDraft()}>미정 자리 포함 초안 저장</Button><Button variant="primary" disabled={!ready || !pool.generated || pool.started || busy || (override || pool.candidates.some(c => c.length > 1)) && !reason.trim()} onClick={() => void save()}>{busy ? '확정 중…' : '이 편성 참가팀 확정'}</Button></div>}
+      {canAssign && <div className="flex flex-wrap gap-2"><Button variant="neutral" disabled={!pool.generated || pool.started || busy || override && !reason.trim()} onClick={() => void saveDraft()}>미정 자리 포함 초안 저장</Button><Button variant="primary" disabled={!ready || !pool.generated || pool.started || busy || confirmedAlready || (override || pool.candidates.some(c => c.length > 1)) && !reason.trim()} onClick={() => void save()}>{busy ? '확정 중…' : '이 편성 참가팀 확정'}</Button></div>}
+      {confirmedAlready && <p className="tm-text-label sm:col-span-2">이미 확정한 참가팀이에요. 자리나 사유를 바꾸면 다시 확정할 수 있어요.</p>}
     </fieldset>{ConfirmModal}
   </section>;
 }

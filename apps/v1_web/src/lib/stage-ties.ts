@@ -1,6 +1,11 @@
-import type { StagePlanView } from '@/types/stage-plan';
+import type { StagePlanView, StagePoolView } from '@/types/stage-plan';
 
 export type StageTieDecision = { poolKey: string; poolName: string; stageName: string };
+
+/** A slot with several official candidates and no confirmed assignment yet: the server needs an operator's reason. */
+export function poolNeedsTieDecision(pool: StagePoolView): boolean {
+  return pool.stageIndex > 0 && pool.generated && !pool.assigned && !pool.started && pool.candidates.some(ids => ids.length > 1);
+}
 
 /**
  * Pools where automatic advancement stopped on a complete tie. The server only auto-fills a pool when every
@@ -9,7 +14,7 @@ export type StageTieDecision = { poolKey: string; poolName: string; stageName: s
 export function pendingStageTieDecisions(view: StagePlanView): StageTieDecision[] {
   if (!view.config.autoAdvance) return [];
   return view.pools
-    .filter(pool => pool.stageIndex > 0 && pool.generated && !pool.assigned && !pool.started && pool.candidates.some(ids => ids.length > 1))
+    .filter(poolNeedsTieDecision)
     .map(pool => ({ poolKey: pool.key, poolName: pool.name, stageName: pool.stageName }));
 }
 

@@ -10,7 +10,6 @@ import { BracketCanvasMobileScreen } from '@/components/admin/bracket-canvas/bra
 import { BracketCanvasResponsive } from '@/components/admin/bracket-canvas/bracket-canvas-responsive';
 import { BracketCanvasWorkspace } from '@/components/admin/bracket-canvas/bracket-canvas-workspace';
 import type { RegistrationsLoadState } from '@/components/admin/bracket-canvas/bracket-team-tray';
-import { BRACKET_CANVAS_WIDE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
 import { BracketTab } from '../bracket-tab';
 import { tournamentInfoHref } from '../info-sections';
@@ -41,9 +40,7 @@ function BracketPageBody() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const wide = useMediaQuery(BRACKET_CANVAS_WIDE_MEDIA_QUERY);
-  // 폰은 보기가 하나다 — 주소에 view=list 가 있어도 폰에서는 무시한다.
-  const view: BracketView = wide && searchParams.get('view') === 'list' ? 'list' : 'canvas';
+  const view: BracketView = searchParams.get('view') === 'list' ? 'list' : 'canvas';
   // 보기를 바꾸면 못 연 「경기 열기」 요청은 버린다 — 목록에서 만든 경기가 나중에 그림으로 돌아올 때 패널을 뜻밖에 열지 않게.
   const { clearFocusRequest } = controls;
   useEffect(() => { clearFocusRequest(); }, [view, clearFocusRequest]);
@@ -77,7 +74,7 @@ function BracketPageBody() {
       onCreate={tools.openCreate}
       sixTeamNotice={tournament?.format === 'knockout' && tournament.teamCount === 6 && !tournament.sixTeamMode}
       infoHref={tournamentInfoHref(tournamentId, 'rules', basePath)}
-      listHref={wide && tournament?.format !== 'league_knockouts' ? viewHref('list') : undefined}
+      listHref={tournament?.format !== 'league_knockouts' ? viewHref('list') : undefined}
     />
   ) : (
     <div className="flex flex-col gap-4">

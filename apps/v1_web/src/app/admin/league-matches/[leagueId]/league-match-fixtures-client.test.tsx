@@ -2288,6 +2288,9 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
     } as never);
     renderWithFixtures([]);
     expect(await screen.findByRole('button', { name: '경기 추가' })).not.toBeDisabled();
+    // 버튼 이름이 말하는 것은 되풀이하지 않고, 쓰임새 한 줄만 둔다.
+    expect(screen.getByText('우천 순연·대체 경기도 여기서 넣어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/한 주의 경기를 한 번에/)).not.toBeInTheDocument();
   });
 
   describe('끝난 리그', () => {
@@ -2308,7 +2311,7 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
       openFixtureManage();
       expect(await screen.findByRole('button', { name: '경기 추가' })).toBeDisabled();
       expect(screen.getByText(/끝난 리그에는 경기를 추가할 수 없어요/)).toBeInTheDocument();
-      expect(screen.queryByText(/우천 순연 재편성이나 대체 경기/)).toBeNull();
+      expect(screen.queryByText('우천 순연·대체 경기도 여기서 넣어요.')).toBeNull();
     });
 
     it('대진 재생성·미리보기를 누를 수 없고, 확정 결과가 있으면 되돌려도 안 된다고 적는다', async () => {
@@ -2648,6 +2651,57 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     fireEvent.click(within(dialog).getByRole('button', { name: '제외' }));
     expect(removeMutate).toHaveBeenCalledWith('t1', expect.anything());
     expect(screen.getByText(`${withJosa} 제외했어요.`)).toBeInTheDocument();
+  });
+});
+
+describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
+  const teams = [
+    { teamId: 't1', name: '마포 FC', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t1' },
+    { teamId: 't2', name: '합정 유나이티드', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t2' },
+  ];
+  const fixture = (resultStage: string) => ({
+    teamMatchId: 'tm-1', title: '1주차', homeTeamId: 't1', awayTeamId: 't2', startAt: '2026-09-30T01:10:00.000Z',
+    placeName: '망원 유수지', status: 'matched', resultStage, gameState: 'ENDED', homeScore: 1, awayScore: 0,
+  });
+
+  async function addTeamToLeague(resultStage: string) {
+    const addMutate = vi.fn((_body: unknown, options: { onSuccess: (result: { hasExistingFixtures: boolean }) => void }) =>
+      options.onSuccess({ hasExistingFixtures: true }));
+    useV1AddLeagueTeamMock.mockReturnValue({ mutate: addMutate, isPending: false } as never);
+    useV1TeamsMock.mockReturnValue({
+      data: { items: [{ id: 't9', name: '서초 FC', sportName: '풋살', regionName: '서초구' }] }, isFetching: false,
+    } as never);
+    useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
+    useV1AdminLeagueMatchMock.mockReturnValue({
+      data: {
+        leagueId: 'league-1', isPublic: true, title: '마포 주말 리그', state: 'active', teamIds: ['t1', 't2'],
+        startsOn: '2026-09-01T00:00:00.000Z', recentVenues: [], fixtures: [fixture(resultStage)],
+      },
+      isPending: false,
+    } as never);
+    useV1AdminLeagueTeamsMock.mockReturnValue({ data: { leagueId: 'league-1', teams } } as never);
+    useV1GenerateLeagueFixturesMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
+    useV1UpdateLeagueFixtureMock.mockReturnValue({ mutate: vi.fn() } as never);
+    render(<Providers><LeagueMatchFixturesClient leagueId="league-1" initialView="list" /></Providers>);
+    openFixtureManage();
+
+    fireEvent.click(screen.getByRole('combobox', { name: '팀 추가' }));
+    fireEvent.click(await screen.findByRole('option', { name: /서초 FC/ }));
+    expect(addMutate).toHaveBeenCalledWith({ teamId: 't9' }, expect.anything());
+  }
+
+  it('확정된 결과가 있는 리그에 팀을 넣으면 순위표에만 보인다고 한 줄로 알린다', async () => {
+    await addTeamToLeague('official');
+
+    expect(screen.getByText('서초 FC를 추가했어요. 확정된 결과가 있어 순위표에만 보여요.')).toBeInTheDocument();
+    expect(screen.queryByText(/대진 재생성이 불가능해요/)).not.toBeInTheDocument();
+  });
+
+  it('확정된 결과가 없으면 대진 재생성으로 반영하라고 안내한다 (대조)', async () => {
+    await addTeamToLeague('not_entered');
+
+    expect(screen.getByText(/서초 FC를 추가했어요\. 대진에 반영하려면/)).toBeInTheDocument();
+    expect(screen.queryByText(/순위표에만 보여요/)).not.toBeInTheDocument();
   });
 });
 

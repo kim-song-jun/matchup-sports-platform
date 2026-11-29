@@ -91,8 +91,13 @@ export async function collectPublicTournamentDetails(
   };
 }
 
+/** 경기 상세의 대표 주소가 대회 경기 주소(`/tournaments/:id/matches/:fixtureId`)인 대회인가. 정규 리그의 경기는 리그 경기 주소가 대표다. */
+export function hasTournamentFixturePages(kind: V1TournamentDetail['kind']): boolean {
+  return kind !== 'regular_league';
+}
+
 export function publicTournamentFixtures(details: PublicTournamentDetail[]): PublicTournamentFixture[] {
-  return details.flatMap(({ item, detail }) => item.kind === 'regular_league' ? [] : detail.fixtures.map((fixture) => ({
+  return details.flatMap(({ item, detail }) => !hasTournamentFixturePages(item.kind) ? [] : detail.fixtures.map((fixture) => ({
     tournamentId: item.id, tournamentTitle: item.title, sportName: item.sport.name, fixture,
   })));
 }

@@ -1,3 +1,4 @@
+import type { InfiniteData } from '@tanstack/react-query';
 import type { V1PlaceView, V1TournamentBracketTrack } from '@/types/api';
 /**
  * Task 24 -- frontend-local mirror of the public-records response shapes
@@ -241,6 +242,9 @@ export interface PublicTournamentScheduleResponse {
   readonly standings: readonly PublicStandingRow[];
   readonly nextCursor: string | null;
 }
+
+/** 서버가 받아 둔 일정 쪽들 — 서버 HTML 의 경기 목록과 클라이언트 쿼리의 첫 값이 된다. */
+export type PublicTournamentScheduleSeed = InfiniteData<PublicTournamentScheduleResponse, string | null>;
 
 /** A lineup slot's `displayName` is `null` exactly when D-03/D-11 consent gating withholds identity. */
 export interface PublicLineupSlot {

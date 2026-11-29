@@ -1560,7 +1560,7 @@ export function NotificationSettingsPageClient() {
                               ? '브라우저 설정에서 알림을 허용해 주세요'
                             : deviceSubscribed
                               ? '지금 이 기기에서 받고 있어요. 다른 기기에서는 따로 켜야 해요'
-                              : '켜면 앱을 닫아도 새 소식을 받을 수 있어요'}
+                              : '앱을 닫아도 알려 줘요'}
                       </div>
                     </div>
                     <span
@@ -1622,13 +1622,12 @@ export function NotificationSettingsPageClient() {
                 );
               })}
             </div>
-            <div className="tm-text-caption tm-my-settings-footnote">
-              {/* 위 푸시 토글과의 관계를 명시한다 — 예전에는 두 영역이 무관해 보여서,
-                  푸시를 켜지 않은 사용자가 왜 폰으로 알림이 안 오는지 알 수 없었다. */}
-              {deviceSubscribed
-                ? '여기서 끈 종류는 알림함과 푸시 알림 모두에서 빠져요.'
-                : '지금은 앱 안 알림함에서만 볼 수 있어요. 위에서 푸시 알림을 켜면 같은 종류를 폰으로도 받아요.'}
-            </div>
+            {/* 꺼져 있을 때의 상태는 맨 위 푸시 스위치가 말한다. */}
+            {deviceSubscribed ? (
+              <div className="tm-text-caption tm-my-settings-footnote">
+                여기서 끈 종류는 알림함과 푸시 알림 모두에서 빠져요.
+              </div>
+            ) : null}
           </section>
         </div>
       </div>
@@ -1768,10 +1767,9 @@ export function RecordConsentSettingsPageClient() {
                 {/* 각주는 **무엇이** 공개되는지와 켜기·끄기의 영향을 말한다. 현재 상태는 스위치 행이,
                     "왜 지금 이 화면인지"는 대회 맥락 배너가 맡는다 — 같은 말을 반복하지 않는다. */}
                 <div className="tm-text-caption tm-my-settings-footnote">
-                  내 프로필의 활동 기록에 출전 경기, 득점, 도움, 경고·퇴장, MVP 가 표시돼요.
-                  팀 라인업에 내 계정으로 연결된 경기만 해당돼요.
-                  {/* 소급 공개는 켜기 전에 반드시 알아야 하는 조건(사용자 명시 결정)이다. */}
-                  {' '}켜면 지금까지 참가한 경기 기록도 함께 공개되고, 끄면 바로 모두 비공개로 돌아가요.
+                  {/* 소급 공개("지난 경기도 함께")는 켜기 전에 반드시 알아야 하는 조건(사용자 명시 결정)이다. */}
+                  출전·득점·도움·경고·퇴장·MVP가 프로필에 보여요.
+                  내 계정이 라인업에 있는 경기만, 지난 경기도 함께예요. 끄면 바로 비공개예요.
                 </div>
               </section>
             </>
@@ -1852,7 +1850,7 @@ export function TournamentRealNameVisibilitySettingsPageClient() {
                     {update.isPending
                       ? '저장하는 중이에요…'
                       : visible
-                        ? '지금 실명으로 표시돼요. 끄면 닉네임으로 바뀌어요.'
+                        ? '끄면 닉네임으로 바뀌어요.'
                         : '지금은 닉네임으로 표시돼요. 켜면 실명으로 바뀌어요.'}
                   </div>
                 </div>
@@ -1869,8 +1867,7 @@ export function TournamentRealNameVisibilitySettingsPageClient() {
             {/* "끄면 닉네임으로 표시"는 위 토글 서브텍스트가 이미 상태로 말한다(alpha 감사,
                 2026-09-26) -- 여기서는 범위(어디에 붙는 이름인지)와 제약(언제 다시 안 묻는지)만. */}
             <div className="tm-text-caption tm-my-settings-footnote">
-              대회 라인업·득점자·MVP에 붙는 이름이에요. 대회 신청할 때마다 다시 묻지
-              않아요 — 여기서 한 번 켜면 계속 적용되고, 언제든 다시 끌 수 있어요.
+              대회 라인업·득점자·MVP 이름이에요. 한 번 켜면 계속 적용돼요.
             </div>
           </section>
         </div>
@@ -1943,7 +1940,7 @@ export function PlayerCardHiddenSettingsPageClient() {
                       ? '저장하는 중이에요…'
                       : hidden
                         ? '지금은 카드가 보이지 않아요. 끄면 다시 보여요.'
-                        : '지금은 카드가 보여요. 켜면 어디에도 표시되지 않아요.'}
+                        : '켜면 어디에도 안 보여요.'}
                   </div>
                 </div>
                 <span
@@ -1959,8 +1956,7 @@ export function PlayerCardHiddenSettingsPageClient() {
             {/* "숨기면 안 보인다"는 위 토글 서브텍스트가 이미 상태로 말한다(alpha 감사,
                 2026-09-26) -- 여기서는 그 범위(어디에 적용되는지)와 안심(뭐가 남는지)만 말한다. */}
             <div className="tm-text-caption tm-my-settings-footnote">
-              경기 기록으로 만든 카드예요. 마이페이지·공개 프로필·공유 화면 세 곳에 함께
-              적용돼요. 활동 기록과 프로필은 그대로 남아요 — 카드만 끄는 거예요.
+              마이·공개 프로필·공유 화면에서 함께 숨겨요. 기록은 그대로예요.
             </div>
           </section>
 
@@ -2078,9 +2074,6 @@ function PlayerCardPhotoAdjust() {
           </Link>
         )}
       </div>
-      <div className="tm-text-caption tm-my-settings-footnote">
-        카드에는 사진의 위쪽 가운데가 들어가요. 얼굴이 어긋나 보이면 위치를 다시 맞출 수 있어요.
-      </div>
       {open && current ? (
         <ProfilePhotoCropper
           source={current}
@@ -2174,7 +2167,7 @@ function PlayerCardShapePicker() {
         })}
       </div>
       <div className="tm-text-caption tm-my-settings-footnote">
-        모양은 꾸미기예요 — 능력치나 등급은 바뀌지 않아요.
+        모양만 바뀌어요.
       </div>
     </section>
   );
@@ -2241,7 +2234,7 @@ export function ThemeSettingsPageClient() {
               })}
             </div>
             <div className="tm-text-caption tm-my-settings-footnote">
-              기본값은 라이트예요. 로그인하면 이 기기뿐 아니라 다른 기기에서도 같은 설정으로 보여요.
+              로그인하면 다른 기기에도 같이 적용돼요.
             </div>
           </section>
         </div>

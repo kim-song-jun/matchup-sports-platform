@@ -28,7 +28,8 @@ import {
   partitionTournamentSections,
   isGroupStageComplete,
 } from '@/app/tournaments/[id]/tournament-detail-client';
-import { usePublicTournamentSchedule, type PublicTournamentScheduleSeed } from '@/components/public-game-records/use-public-game-records';
+import { usePublicTournamentSchedule } from '@/components/public-game-records/use-public-game-records';
+import type { PublicTournamentScheduleSeed } from '@/components/public-game-records/types';
 import { LeagueScheduleContent } from '@/components/public-game-records/league-schedule-content';
 // ⚠️ 이 파일에도 동명 지역 함수가 있다(대회 상세 `V1TournamentStanding` 용). 별칭으로 갈라
 // 둔다 — 같은 이름 두 개가 서로 다른 입력을 받으면 다음 사람이 아무거나 집는다.

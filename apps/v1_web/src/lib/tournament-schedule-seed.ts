@@ -1,5 +1,4 @@
-import type { PublicTournamentScheduleResponse } from '@/components/public-game-records/types';
-import type { PublicTournamentScheduleSeed } from '@/components/public-game-records/use-public-game-records';
+import type { PublicTournamentScheduleResponse, PublicTournamentScheduleSeed } from '@/components/public-game-records/types';
 import { fetchSeoSeed } from '@/lib/seo-list';
 
 // 일정 API 는 20건씩 준다. 넘는 쪽은 브라우저가 지금처럼 이어 받는다.

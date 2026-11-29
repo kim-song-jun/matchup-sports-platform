@@ -2,13 +2,14 @@
 
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 
-import { useInfiniteQuery, useQuery, type InfiniteData, type Query, type UseQueryResult } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, type Query, type UseQueryResult } from '@tanstack/react-query';
 import { V1ApiError, v1Get } from '@/lib/api-client';
 import { PUBLIC_LIVE_POLL_INTERVAL_MS, publicLivePollDelay } from '@/lib/public-live-polling';
 import type {
   PublicMatchDetail,
   PublicTeamRecordsResponse,
   PublicTournamentScheduleResponse,
+  PublicTournamentScheduleSeed,
   PublicUserRecordsResponse,
   TeamRecordCategory,
   PublicTournamentPlayerRecordsResponse,
@@ -63,9 +64,6 @@ export interface ScheduleFilters {
  * 쓰기 때문에 두 곳이 각자 숫자를 갖는 구조 자체가 드리프트 위험이었다.
  */
 const LIVE_POLL_INTERVAL_MS = PUBLIC_LIVE_POLL_INTERVAL_MS;
-
-/** 서버가 받아 둔 일정 쪽들 — 서버 HTML 의 경기 목록과 클라이언트 쿼리의 첫 값이 된다. */
-export type PublicTournamentScheduleSeed = InfiniteData<PublicTournamentScheduleResponse, string | null>;
 
 /**
  * `GET /tournaments/:id/schedule` -- cursor-paginated fixture list.

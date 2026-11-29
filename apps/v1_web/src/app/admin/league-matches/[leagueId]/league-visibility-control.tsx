@@ -11,7 +11,7 @@ export function LeagueVisibilityControl({ leagueId, isPublic }: { leagueId: stri
     <CompetitionVisibilityControl
       isPublic={isPublic}
       canWrite={canWrite}
-      publicDescription="공개 리그 목록과 검색, 홈 화면에 표시돼요."
+      publicDescription="목록·검색·홈에 보여요."
       privateDescription="일반 사용자에게 숨겨져요. 관리자 운영과 대진 정보는 유지돼요."
       mutation={updateVisibility}
     />

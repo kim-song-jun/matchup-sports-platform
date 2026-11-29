@@ -67,3 +67,14 @@ describe.each([
     expect(screen.getByText('not-a-date · 영상 0개')).toBeInTheDocument();
   });
 });
+
+describe('리그 영상 탭 설명', () => {
+  it('등록 방법과 파일 조건 한 줄만 두고, 탭 이름이 말하는 것과 재생 결과는 되풀이하지 않는다', () => {
+    api.items = [fixture('2026-09-17T09:00:00.000Z')];
+    render(<LeagueVideosClient leagueId="synthetic-league" />);
+
+    expect(screen.getByText('외부 링크나 mp4·webm·mov 파일을 200MB까지 올려요.')).toBeInTheDocument();
+    expect(screen.queryByText(/하이라이트·중계 영상을 등록해요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/바로 재생돼요/)).not.toBeInTheDocument();
+  });
+});

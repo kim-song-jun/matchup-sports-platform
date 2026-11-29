@@ -263,6 +263,13 @@ describe('경기 규칙 섹션 시트 — 출전 인원·교체', () => {
     expect(view.inSheet().queryByText(/경기장/)).toBeNull();
   });
 
+  it('팀 파울 기준 도움말은 콘솔이 알려 주는 것과 기본값만 말한다', async () => {
+    const view = await open(start());
+
+    expect(view.inSheet().getByText('이 개수에 이르면 콘솔이 10m 프리킥을 알려요. 비우면 5개예요.')).toBeInTheDocument();
+    expect(view.inSheet().queryByText(/다음부터 10m 프리킥/)).toBeNull();
+  });
+
   it('출전 인원을 고르면 lineupMaxPlayers 만 보낸다', async () => {
     const backend = start();
     const view = await open(backend);

@@ -17,7 +17,7 @@ describe('TeamMatchRulesFields — 팀 파울 기준(선택)', () => {
     const input = screen.getByLabelText('팀 파울 기준');
     expect(input).toHaveValue(null);
     expect(input).toHaveAttribute('placeholder', '비우면 5개');
-    expect(screen.getByText(/비우면 5개예요/)).toBeInTheDocument();
+    expect(screen.getByText('이 개수에 이르면 콘솔이 10m 프리킥을 알려요. 비우면 5개예요.')).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: '8' } });
     expect(onChange).toHaveBeenCalledWith('8');

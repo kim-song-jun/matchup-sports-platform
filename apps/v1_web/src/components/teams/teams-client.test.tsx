@@ -1268,7 +1268,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
       expect(buttons).toHaveLength(2); // 데스크톱 오른쪽 카드 · 모바일 하단
       buttons.forEach((button) => expect(button).toBeDisabled());
       expect(screen.queryByRole('button', { name: '정원이 다 찬 팀이에요.' })).toBeNull();
-      expect(screen.getAllByText('정원이 다 찼어요. 자리가 나면 다시 신청할 수 있어요.')).toHaveLength(2);
+      expect(screen.getAllByText('정원이 다 찼어요.')).toHaveLength(2);
       const chips = container.querySelectorAll('.tm-team-profile-chip-alert');
       expect(chips.length).toBe(2);
       chips.forEach((chip) => {
@@ -1298,7 +1298,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
       render(<TeamDetailPageClient teamId="team-1" />);
 
       expect(screen.getAllByRole('button', { name: '신청 취소' }).length).toBeGreaterThan(0);
-      expect(screen.queryByText('정원이 다 찼어요. 자리가 나면 다시 신청할 수 있어요.')).toBeNull();
+      expect(screen.queryByText('정원이 다 찼어요.')).toBeNull();
     });
 
     it('모집 마감이 정원보다 앞선다 — 칩은 [모집 마감](주황), 정원 안내 한 줄은 없다', () => {
@@ -1315,7 +1315,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
 
       expect(container.querySelector('.tm-team-profile-chip-alert')).toHaveTextContent('모집 마감');
       expect(screen.queryByRole('button', { name: '정원 마감' })).toBeNull();
-      expect(screen.queryByText('정원이 다 찼어요. 자리가 나면 다시 신청할 수 있어요.')).toBeNull();
+      expect(screen.queryByText('정원이 다 찼어요.')).toBeNull();
     });
   });
 

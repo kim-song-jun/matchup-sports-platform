@@ -138,6 +138,19 @@ describe('LandingPage', () => {
     expect(stage!.querySelector('.tm-landing-v4-rail')).toBeNull();
   });
 
+  it('팀 매치가 흐를 만큼 많아도 머리에는 제목만 있다 — 폰에 없는 마우스·키보드 안내를 싣지 않는다', async () => {
+    const [first] = FIXTURE.teamMatches;
+    landingData.fetchLandingV4Data.mockResolvedValue({
+      ...FIXTURE,
+      teamMatches: [first, { ...first, id: 'tm-b' }, { ...first, id: 'tm-c' }],
+    });
+    const doc = await serverDoc();
+
+    expect(doc.querySelector('.tm-landing-v4-mq')?.getAttribute('data-flow')).toBe('true');
+    expect(squash(doc.querySelector('.tm-landing-v4-mq-head')?.textContent)).toBe('곧열리는팀매치');
+    expect(doc.body.textContent).not.toContain('마우스를 올리거나');
+  });
+
   it('히어로 헤드라인은 서버 HTML 에 한 문장으로 있고 h1 은 하나다', async () => {
     const doc = await serverDoc();
     expect(squash(doc.querySelector('h1#hero-heading')?.textContent)).toBe('매치부터대회까지,한앱에서끝까지');

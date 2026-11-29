@@ -97,7 +97,6 @@ function Marquee({ data }: { data: LandingV4Data }) {
     <>
       <div className="tm-landing-section-inner tm-landing-v4-mq-head" data-reveal>
         <h3>곧 열리는 팀 매치</h3>
-        {flowing ? <p className="tm-landing-v4-mq-hint">마우스를 올리거나 키보드로 이동하면 멈춰요</p> : null}
       </div>
       <div className="tm-landing-v4-mq" data-flow={flowing ? 'true' : 'false'} data-loop="off">
         <div className="tm-landing-v4-mq-track">

@@ -78,6 +78,8 @@ interface Scenario {
 let scenario: Scenario;
 const operationRequests: string[] = [];
 let boardFails = false;
+// 비공개 대회는 공개 대회 상세가 404 로 답한다.
+let tournamentHidden = false;
 
 function defaultScenario(): Scenario {
   const items = dayItems();
@@ -112,7 +114,9 @@ const server = setupServer(
   ),
   http.get('*/api/v1/tournament-ops/tournaments/:id/staff', () => ok({ items: scenario.staff })),
   http.get('*/api/v1/tournaments/:id', () =>
-    ok({ id: 't-1', title: '겨울 풋살컵', kind: scenario.kind, status: 'in_progress', fixtures: scenario.fixtures, leagueFixtures: scenario.leagueFixtures }),
+    tournamentHidden
+      ? HttpResponse.json({ status: 'error', statusCode: 404, code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' }, { status: 404 })
+      : ok({ id: 't-1', title: '겨울 풋살컵', kind: scenario.kind, status: 'in_progress', fixtures: scenario.fixtures, leagueFixtures: scenario.leagueFixtures }),
   ),
 );
 
@@ -129,6 +133,7 @@ beforeEach(() => {
   scenario = defaultScenario();
   operationRequests.length = 0;
   boardFails = false;
+  tournamentHidden = false;
   restoreViewport = installViewport(1280);
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -635,5 +640,37 @@ describe('OperationsBoardClient — 빈 상태·특수 응답', () => {
     renderBoard();
 
     expect(await screen.findByRole('article', { name: 'A조 1위 vs 팀 미정' })).toBeInTheDocument();
+  });
+});
+
+describe('OperationsBoardClient — 비공개 대회', () => {
+  const REASON = '대회를 공개하면 참가자 화면에서 볼 수 있어요.';
+
+  it('데스크톱: 참가자 화면이 404 인 비공개 대회는 링크 대신 이유 한 줄을 보인다', async () => {
+    tournamentHidden = true;
+    renderBoard();
+
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '새로고침' })).toBeInTheDocument();
+  });
+
+  it('폰: 같은 이유를 머리말에 보이고 링크는 없다', async () => {
+    restoreViewport();
+    restoreViewport = installViewport(390);
+    tournamentHidden = true;
+    renderBoard();
+
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '새로고침' })).toBeInTheDocument();
+  });
+
+  it('대조군: 공개 대회에는 이유 줄이 없고 링크가 있다', async () => {
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    expect(screen.getByRole('link', { name: /참가자 화면 보기/ })).toHaveAttribute('href', '/tournaments/t-1');
+    expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
 });

@@ -13,14 +13,14 @@ import { ErrorState } from '@/components/v1-ui/primitives';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { useV1Tournament, useV1TournamentFields, useV1TournamentStaffAssignments } from '@/hooks/use-v1-api';
 import { DESKTOP_LIST_MEDIA_QUERY, MD_UP_MEDIA_QUERY, WIDE_TABLE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import type { V1TournamentOperationsBoardItem } from '@/types/api';
 import { BoardCardView } from './board-card';
 import { FieldChips } from './field-chips';
 import { MatchInfoSheet } from './match-info-sheet';
-import { OperationsBoardPhoneHeader } from './operations-board-phone-header';
+import { OperationsBoardPhoneHeader, type ParticipantView } from './operations-board-phone-header';
 import { OperationsListView } from './operations-list-view';
 import { OperationsPhoneList } from './operations-phone-list';
 import { OperationsTimeline } from './operations-timeline';
@@ -36,6 +36,7 @@ import {
   usesFieldStaff,
   type BoardCard,
 } from './ops-board-model';
+import { participantPageBlockedReason } from './result-public-view';
 import { useOperationsBoardAll } from './use-operations-board-all';
 
 const TEAM_TBD = '팀 미정';
@@ -169,6 +170,8 @@ export function OperationsBoardClient({ tournamentId }: Props) {
 
   const loading = board.isPending || tournament.isPending || fields.isPending || staff.isPending;
   const publicHref = tournament.data?.kind === 'regular_league' ? `/league-matches/${tournamentId}` : `/tournaments/${tournamentId}`;
+  const publicBlockedReason = participantPageBlockedReason(tournament.isError ? extractErrorCode(tournament.error) : null);
+  const publicView: ParticipantView = publicBlockedReason === null ? { href: publicHref } : { blockedReason: publicBlockedReason };
   const showStaffHint = staff.isSuccess && !usesFieldStaff(staffItems) && canAssignOperations(role) && cards.length > 0;
   const phoneColumn = !isDesktop && selectedKeys.length === 1 ? columnsAll.find((column) => column.key === selectedKeys[0]) : undefined;
   const nowTimeLabel = activeDay !== null && activeDay === todayKey ? nowLabel : null;
@@ -190,16 +193,20 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                 <RefreshCw size={16} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />
                 새로고침
               </button>
-              <Link href={publicHref} target="_blank" rel="noopener noreferrer" className={CONTROL_BUTTON}>
-                참가자 화면 보기
-                <ExternalLink size={14} aria-hidden="true" />
-                <span className="sr-only">(새 탭에서 열려요)</span>
-              </Link>
+              {'href' in publicView ? (
+                <Link href={publicView.href} target="_blank" rel="noopener noreferrer" className={CONTROL_BUTTON}>
+                  참가자 화면 보기
+                  <ExternalLink size={14} aria-hidden="true" />
+                  <span className="sr-only">(새 탭에서 열려요)</span>
+                </Link>
+              ) : (
+                <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{publicView.blockedReason}</p>
+              )}
             </div>
           }
         />
       ) : (
-        <OperationsBoardPhoneHeader title={headerTitle} stats={stats} caption={caption} publicHref={publicHref} isRefreshing={isRefreshing} onRefresh={refresh} />
+        <OperationsBoardPhoneHeader title={headerTitle} stats={stats} caption={caption} publicView={publicView} isRefreshing={isRefreshing} onRefresh={refresh} />
       )}
 
       {refreshStalled ? (

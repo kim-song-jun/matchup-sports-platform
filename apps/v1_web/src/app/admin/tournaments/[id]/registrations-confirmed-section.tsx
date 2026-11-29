@@ -21,6 +21,7 @@ const ROW_CLASS = [
 export function RegistrationsConfirmedSection({
   rows,
   teamCapacity,
+  minPlayers,
   tournamentId,
   ctx,
   handlers,
@@ -30,6 +31,8 @@ export function RegistrationsConfirmedSection({
   rows: readonly V1AdminTournamentRegistration[];
   /** 정원(팀 수). 리그처럼 정원이 없거나 아직 모르면 undefined. */
   teamCapacity: number | undefined;
+  /** 팀당 최소 선수 수. 모르면(리그) undefined 이고 명단 부족을 말하지 않는다. */
+  minPlayers?: number;
   tournamentId: string;
   ctx: RegistrationViewContext;
   handlers: RegistrationHandlers;
@@ -84,7 +87,7 @@ export function RegistrationsConfirmedSection({
                       {teamName}
                     </span>
                     <p className="m-0 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-                      {registrationMetaText(row, CONFIRMED_META)}
+                      {registrationMetaText(row, CONFIRMED_META, minPlayers)}
                       {row.rosterLockedAt ? (
                         <span className="tm-badge tm-badge-blue">잠김</span>
                       ) : (

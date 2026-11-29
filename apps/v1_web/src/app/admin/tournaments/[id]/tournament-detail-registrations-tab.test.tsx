@@ -413,6 +413,50 @@ describe('RegistrationsTab — 명단 보기 창 안의 잠금과 마감 예외'
       expect(confirmMutate).toHaveBeenCalledWith({ registrationId: 'reg-1', decision: 'confirm' }, expect.anything()),
     );
   });
+
+  // 명단은 확정한 뒤에도 채울 수 있어서 막지 않고, 부족하다는 사실만 확정 창에서 알린다.
+  it('명단이 최소 인원보다 적으면 확정 창이 경고하고 확정은 그대로 보낸다', async () => {
+    const confirmMutate = vi.fn();
+    arrangeAll([baseRegistration({ id: 'reg-1', status: 'paid', confirmedAt: null, playerCount: 1 })]);
+    useV1ConfirmRegistrationMock.mockReturnValue({ mutate: confirmMutate, isPending: false } as unknown as ReturnType<typeof useV1ConfirmRegistration>);
+
+    render(<RegistrationsTab tournamentId="tournament-1" showToast={showToast} canWrite tournamentTeamCount={8} minPlayers={6} />);
+    fireEvent.click(screen.getByRole('button', { name: '확정' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('현재 0/8팀 확정 — 이 팀을 확정하면 1/8팀이 돼요. 명단 1/6명 — 최소 인원보다 적어요.');
+    fireEvent.click(within(dialog).getByRole('button', { name: '확정' }));
+    await waitFor(() =>
+      expect(confirmMutate).toHaveBeenCalledWith({ registrationId: 'reg-1', decision: 'confirm' }, expect.anything()),
+    );
+  });
+
+  it.each([
+    ['명단이 최소 인원과 같으면', 6, 6],
+    ['최소 인원을 모르면(리그)', 1, undefined],
+  ])('%s 확정 창에 명단 경고가 없다', async (_name, playerCount, minPlayers) => {
+    arrangeAll([baseRegistration({ id: 'reg-1', status: 'paid', confirmedAt: null, playerCount })]);
+    useV1ConfirmRegistrationMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as unknown as ReturnType<typeof useV1ConfirmRegistration>);
+
+    render(<RegistrationsTab tournamentId="tournament-1" showToast={showToast} canWrite tournamentTeamCount={8} minPlayers={minPlayers} />);
+    fireEvent.click(screen.getByRole('button', { name: '확정' }));
+
+    expect(await screen.findByText('현재 0/8팀 확정 — 이 팀을 확정하면 1/8팀이 돼요.')).toBeInTheDocument();
+    expect(screen.queryByText(/최소 인원보다 적어요/)).not.toBeInTheDocument();
+  });
+
+  it('확정 팀 목록 줄도 명단이 최소 인원보다 적으면 그 숫자와 함께 말한다', () => {
+    arrangeAll([
+      baseRegistration({ id: 'reg-few', teamName: '적은 FC', status: 'confirmed', playerCount: 1 }),
+      baseRegistration({ id: 'reg-enough', teamId: 'team-2', teamName: '충분 FC', status: 'confirmed', playerCount: 6 }),
+    ]);
+
+    render(<RegistrationsTab tournamentId="tournament-1" showToast={showToast} canWrite tournamentTeamCount={8} minPlayers={6} />);
+
+    expect(screen.getByText(/명단 1\/6명 — 최소 인원보다 적어요/)).toBeInTheDocument();
+    expect(screen.getAllByText(/최소 인원보다 적어요/)).toHaveLength(1);
+    expect(screen.getByText(/명단 6명/)).toBeInTheDocument();
+  });
 });
 
 /**

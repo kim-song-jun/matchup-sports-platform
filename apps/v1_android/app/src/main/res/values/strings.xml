@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">팀밋</string>
     <string name="notification_channel_general">팀밋 알림</string>
+    <string name="notification_channel_live">경기 실시간</string>
+    <string name="notification_channel_live_description">진행 중인 내 팀 경기의 점수와 시간을 알림창과 잠금화면에 보여줘요</string>
     <string name="notification_channel_general_description">경기, 팀, 문의와 서비스 활동 알림</string>
     <string name="download_started">다운로드를 시작했어요.</string>
     <string name="download_failed">이 파일은 앱에서 안전하게 다운로드할 수 없어요.</string>

@@ -67,10 +67,19 @@ final class WidgetModel {
         final int penaltyOpponent;
         final Period period;
         final List<Scorer> scorers;
+        /** 끝난 경기(ENDED)의 공식 결과 확정 시각(ms), 모르면 -1. 알림 카드를 거두는 기준이다. */
+        final long endedAtMs;
 
         Live(String gameId, String teamName, String teamLogoUrl, String opponentName, String opponentLogoUrl, String competitionName,
              String venueName, String state, int mine, int opponent, boolean hasPenalties, int penaltyMine, int penaltyOpponent,
              Period period, List<Scorer> scorers) {
+            this(gameId, teamName, teamLogoUrl, opponentName, opponentLogoUrl, competitionName, venueName, state, mine, opponent,
+                hasPenalties, penaltyMine, penaltyOpponent, period, scorers, -1);
+        }
+
+        Live(String gameId, String teamName, String teamLogoUrl, String opponentName, String opponentLogoUrl, String competitionName,
+             String venueName, String state, int mine, int opponent, boolean hasPenalties, int penaltyMine, int penaltyOpponent,
+             Period period, List<Scorer> scorers, long endedAtMs) {
             this.gameId = gameId;
             this.teamName = teamName;
             this.teamLogoUrl = teamLogoUrl;
@@ -86,6 +95,7 @@ final class WidgetModel {
             this.penaltyOpponent = penaltyOpponent;
             this.period = period;
             this.scorers = scorers;
+            this.endedAtMs = endedAtMs;
         }
 
         boolean scoreVisible() {
@@ -211,7 +221,8 @@ final class WidgetModel {
             penalties == null ? 0 : penalties.optInt("mine", 0),
             penalties == null ? 0 : penalties.optInt("opponent", 0),
             readPeriod(o.optJSONObject("period")),
-            scorers);
+            scorers,
+            millis(o, "endedAt", -1));
     }
 
     private static Period readPeriod(JSONObject p) {

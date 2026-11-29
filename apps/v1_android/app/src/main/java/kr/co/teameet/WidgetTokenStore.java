@@ -11,11 +11,21 @@ final class WidgetTokenStore {
     private static final String CACHED_AT = "home_cached_at";
     private static final String LAST_ISSUE_ATTEMPT = "last_issue_attempt";
     private static final String LAST_REFRESH = "last_refresh";
+    private static final String CARD_DISMISSED = "card_dismissed_game";
 
     private WidgetTokenStore() {}
 
     private static SharedPreferences prefs(Context context) {
         return context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    /** 사용자가 알림 카드를 직접 닫은 경기 — 같은 경기는 다시 띄우지 않는다. */
+    static String dismissedCardGame(Context context) {
+        return prefs(context).getString(CARD_DISMISSED, null);
+    }
+
+    static void saveDismissedCardGame(Context context, String gameId) {
+        prefs(context).edit().putString(CARD_DISMISSED, gameId).apply();
     }
 
     static String token(Context context) {

@@ -257,6 +257,31 @@ final class WidgetRenderer {
         return "지난 경기 " + r.mine + ":" + r.opponent + " (" + word + ")";
     }
 
+    // ── 알림 카드(잠금화면·알림창) ──────────────────────────────────────────────
+
+    /** 경기 실시간 카드. 접힌 모양은 두 줄, 펼친 모양은 위젯처럼 마크·큰 점수·장소. 윗줄 글자·시계는 위젯과 같다. */
+    static RemoteViews card(Context context, WidgetModel.Live live, long now, Map<String, Bitmap> logos, boolean expanded) {
+        RemoteViews rv = new RemoteViews(context.getPackageName(), expanded ? R.layout.notification_live_big : R.layout.notification_live_small);
+        Header header = header(live, now);
+        rv.setImageViewResource(R.id.n_dot, dot(header, live));
+        rv.setTextViewText(R.id.n_head, header.text);
+        clock(rv, R.id.n_clock, header);
+        String opponent = live.opponentName == null ? "상대팀" : live.opponentName;
+        String score = live.scoreVisible() ? live.mine + " : " + live.opponent : "vs";
+        if (!expanded) {
+            rv.setTextViewText(R.id.n_line, live.teamName + "  " + score + "  " + opponent);
+            return rv;
+        }
+        rv.setTextViewText(R.id.n_score, live.scoreVisible() ? live.mine + ":" + live.opponent : "vs");
+        logo(rv, R.id.n_logo1, logos.get(live.teamLogoUrl));
+        logo(rv, R.id.n_logo2, logos.get(live.opponentLogoUrl));
+        rv.setTextViewText(R.id.n_name1, live.teamName);
+        rv.setTextViewText(R.id.n_name2, opponent);
+        rv.setViewVisibility(R.id.n_place, live.venueName == null ? View.GONE : View.VISIBLE);
+        if (live.venueName != null) rv.setTextViewText(R.id.n_place, "📍 " + live.venueName);
+        return rv;
+    }
+
     // ── 공통 ───────────────────────────────────────────────────────────────────
 
     private static String whenAndTitle(WidgetModel.Schedule s, long now) {

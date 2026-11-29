@@ -4261,7 +4261,15 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
   // 끝난 뒤엔 예정 · 진행 · 결과 확인 · 확정. 글자는 지금과 바로 다음 단계만 보이고 나머지 이름은 스크린리더용이다.
   describe('진행 단계 줄', () => {
     const strip = () => screen.queryByRole('list', { name: '경기 진행 단계' });
-    const names = () => within(strip() as HTMLElement).getAllByRole('listitem').map((item) => item.textContent);
+    /** 스크린리더가 읽는 이름 — 숨김(aria-hidden) 조각은 뺀다. */
+    const names = () =>
+      within(strip() as HTMLElement)
+        .getAllByRole('listitem')
+        .map((item) => {
+          const clone = item.cloneNode(true) as HTMLElement;
+          clone.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+          return clone.textContent;
+        });
     const current = () => strip()?.querySelector('[aria-current="step"]')?.textContent ?? null;
     /** 눈에 보이는 글자. 스타일이 없는 jsdom 에서는 시각 숨김 규약(`sr-only`)을 뺀 글자로 잰다. */
     const visibleLabels = () =>
@@ -4404,7 +4412,7 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
 
       expect(names()).toHaveLength(9);
       expect(names().slice(-3)).toEqual(['연장 후반', '승부차기(동점이면)', '종료']);
-      expect(strip()?.querySelector('[data-step-state="conditional"]')?.textContent).toBe('승부차기(동점이면)');
+      expect(within(strip()?.querySelector('[data-step-state="conditional"]') as HTMLElement).getByText('승부차기(동점이면)')).toBeInTheDocument();
       // 바로 다음 단계가 승부차기라 「승부차기」 글자가 보인다.
       expect(visibleLabels()).toEqual(['연장 후반', '승부차기']);
     });

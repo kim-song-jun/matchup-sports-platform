@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily Teameet nginx log archive to S3
+
+[Timer]
+# 15:15 UTC = 00:15 KST. 어제(KST) 하루가 끝난 직후이고, DB 백업(02:30 KST)과 겹치지 않는다.
+OnCalendar=*-*-* 15:15:00 UTC
+# 꺼져 있어 시각을 놓쳤으면 부팅 뒤 바로 돈다. 놓친 날은 다음 실행이 S3 에 없는 날로 채운다.
+Persistent=true
+RandomizedDelaySec=300
+Unit=teameet-nginx-log-archive.service
+
+[Install]
+WantedBy=timers.target

@@ -39,6 +39,9 @@ let revisionStates: Record<string, string>;
 let fixtures: unknown[];
 let tournamentKind: 'regular_tournament' | 'regular_league' | undefined;
 let liveWarnings: Array<{ fixtureId: string; warnings: string[] }>;
+let bracketPublishedAt: string | null;
+let bracketPublishScheduledAt: string | null;
+let tournamentHidden: boolean;
 const requestedCursors: Array<string | null> = [];
 
 const server = setupServer(
@@ -48,7 +51,12 @@ const server = setupServer(
     const page = pages[cursor === null ? 0 : Number(cursor.replace('c', ''))];
     return ok({ items: page.items.map(baseItem), nextCursor: page.nextCursor, watermark: 'w', liveWarnings });
   }),
-  http.get('*/api/v1/tournaments/:id', () => ok({ id: 't-1', title: '겨울 풋살컵', ...(tournamentKind === undefined ? {} : { kind: tournamentKind }), fixtures, leagueFixtures: [] })),
+  http.get('*/api/v1/tournaments/:id', () =>
+    tournamentHidden
+      ? HttpResponse.json({ status: 'error', statusCode: 404, code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' }, { status: 404 })
+      : ok({ id: 't-1', title: '겨울 풋살컵', status: 'in_progress', bracketPublishedAt, bracketPublishScheduledAt, ...(tournamentKind === undefined ? {} : { kind: tournamentKind }), fixtures, leagueFixtures: [] }),
+  ),
+  http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
   http.get('*/api/v1/games/:gameId/result-revisions', ({ params }) => ok([{ id: `rv-${String(params.gameId)}`, state: revisionStates[String(params.gameId)] ?? 'OFFICIAL' }])),
 );
 
@@ -71,6 +79,9 @@ beforeEach(() => {
   nav.pathname = '/admin/live/t-1/results';
   requestedCursors.length = 0;
   tournamentKind = 'regular_tournament';
+  bracketPublishedAt = '2026-12-01T00:00:00.000Z';
+  bracketPublishScheduledAt = null;
+  tournamentHidden = false;
   liveWarnings = [];
   restoreViewport = installViewport(1280);
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
@@ -422,6 +433,176 @@ describe('ResultsPageClient', () => {
     expect(within(pendingSection).getByRole('link', { name: '운영 보드로 가기' })).toHaveAttribute('href', '/admin/live/t-1/operations');
   });
 
+  it('확정 대기가 없으면 가장 늦게 치른 확정 경기를 자동으로 열어 오른쪽 칸을 비우지 않는다', async () => {
+    pages = [
+      {
+        items: [
+          { fixtureId: 'f2', gameId: 'g2', revisionId: 'r2', fixtureNumber: 1, scheduledAt: '2026-12-20T00:00:00.000Z' },
+          { fixtureId: 'f4', gameId: 'g4', revisionId: 'r4', fixtureNumber: 4, scheduledAt: '2026-12-20T03:00:00.000Z' },
+          { fixtureId: 'f3', gameId: 'g3', revisionId: 'r3', fixtureNumber: 3, scheduledAt: '2026-12-20T01:30:00.000Z' },
+        ],
+        nextCursor: null,
+      },
+    ];
+    fixtures = [fixtureNames(2, '잠실 레전드', '마포 FS'), fixtureNames(3, '성수 유나이티드', '한강 FC'), fixtureNames(4, '노원 킥스', '강서 드리블러')];
+    renderPage();
+
+    expect(await screen.findByTestId('correction-panel')).toHaveAttribute('data-game', 'g4');
+    expect(screen.getByRole('heading', { name: '노원 킥스 vs 강서 드리블러' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /노원 킥스 vs 강서 드리블러/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByText(/왼쪽에서 경기를 고르면/)).not.toBeInTheDocument();
+  });
+
+  it('치른 시각이 같으면 번호가 큰 확정 경기를 연다', async () => {
+    pages = [
+      {
+        items: [
+          { fixtureId: 'f2', gameId: 'g2', revisionId: 'r2', fixtureNumber: 8 },
+          { fixtureId: 'f3', gameId: 'g3', revisionId: 'r3', fixtureNumber: 9 },
+          { fixtureId: 'f4', gameId: 'g4', revisionId: 'r4', fixtureNumber: 2 },
+        ],
+        nextCursor: null,
+      },
+    ];
+    renderPage();
+
+    expect(await screen.findByTestId('correction-panel')).toHaveAttribute('data-game', 'g3');
+  });
+
+  it('자동으로 열린 확정 경기는 15초 갱신에 더 늦은 확정 경기가 들어와도 바뀌지 않는다', async () => {
+    pages = [{ items: [{ fixtureId: 'f2', gameId: 'g2', revisionId: 'r2', fixtureNumber: 1, scheduledAt: '2026-12-20T00:00:00.000Z' }], nextCursor: null }];
+    fixtures = [fixtureNames(2, '잠실 레전드', '마포 FS'), fixtureNames(3, '성수 유나이티드', '한강 FC')];
+    const { client } = renderPage();
+    expect(await screen.findByTestId('correction-panel')).toHaveAttribute('data-game', 'g2');
+
+    pages = [
+      {
+        items: [
+          { fixtureId: 'f2', gameId: 'g2', revisionId: 'r2', fixtureNumber: 1, scheduledAt: '2026-12-20T00:00:00.000Z' },
+          { fixtureId: 'f3', gameId: 'g3', revisionId: 'r3', fixtureNumber: 2, scheduledAt: '2026-12-20T02:00:00.000Z' },
+        ],
+        nextCursor: null,
+      },
+    ];
+    await act(async () => {
+      await client.refetchQueries();
+    });
+
+    expect(await screen.findByRole('region', { name: '확정됨 2' })).toBeInTheDocument();
+    expect(await screen.findByTestId('correction-panel')).toHaveAttribute('data-game', 'g2');
+  });
+
+  it('직접 고른 경기는 확정 대기가 없어도 15초 갱신에 그대로다', async () => {
+    pages = [
+      {
+        items: [
+          { fixtureId: 'f2', gameId: 'g2', revisionId: 'r2', fixtureNumber: 1, scheduledAt: '2026-12-20T00:00:00.000Z' },
+          { fixtureId: 'f3', gameId: 'g3', revisionId: 'r3', fixtureNumber: 2, scheduledAt: '2026-12-20T02:00:00.000Z' },
+        ],
+        nextCursor: null,
+      },
+    ];
+    fixtures = [fixtureNames(2, '잠실 레전드', '마포 FS'), fixtureNames(3, '성수 유나이티드', '한강 FC'), fixtureNames(4, '노원 킥스', '강서 드리블러')];
+    const user = userEvent.setup();
+    const { client } = renderPage();
+    expect(await screen.findByTestId('correction-panel')).toHaveAttribute('data-game', 'g3');
+    await user.click(screen.getByRole('button', { name: /잠실 레전드 vs 마포 FS/ }));
+    await waitFor(() => expect(screen.getByTestId('correction-panel')).toHaveAttribute('data-game', 'g2'));
+
+    pages = [
+      {
+        items: [
+          ...pages[0].items,
+          { fixtureId: 'f4', gameId: 'g4', revisionId: 'r4', fixtureNumber: 3, scheduledAt: '2026-12-20T05:00:00.000Z' },
+        ],
+        nextCursor: null,
+      },
+    ];
+    await act(async () => {
+      await client.refetchQueries();
+    });
+
+    expect(await screen.findByRole('region', { name: '확정됨 3' })).toBeInTheDocument();
+    expect(await screen.findByTestId('correction-panel')).toHaveAttribute('data-game', 'g2');
+  });
+
+  it('고를 만한 확정 경기도 대기도 없고 무효 결과만 있으면 오른쪽 칸에 안내 한 줄을 둔다', async () => {
+    pages = [{ items: [{ fixtureId: 'f3', gameId: 'g3', revisionId: 'r3', currentRevisionState: 'VOID' }], nextCursor: null }];
+    fixtures = [fixtureNames(3, '성수 유나이티드', '한강 FC')];
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('왼쪽에서 경기를 고르면 기록과 결과가 보여요.')).toBeInTheDocument();
+    expect(screen.queryByTestId('review-panel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('correction-panel')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /성수 유나이티드 vs 한강 FC/ }));
+    expect(await screen.findByTestId('correction-panel')).toHaveAttribute('data-game', 'g3');
+    expect(screen.queryByText('왼쪽에서 경기를 고르면 기록과 결과가 보여요.')).not.toBeInTheDocument();
+  });
+
+  it('대진이 아직 공개 전이면 확정된 경기에도 공개 화면 링크 대신 이유를 알려 준다', async () => {
+    bracketPublishedAt = null;
+    nav.search = 'fixtureId=f2';
+    renderPage();
+
+    await screen.findByTestId('correction-panel');
+    expect(screen.queryByRole('link', { name: '공개 화면에서 보기' })).not.toBeInTheDocument();
+    expect(screen.getByText('대진을 공개하면 참가자 화면에서 볼 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('공개 예약 시각이 이미 지났으면 공개된 대진으로 보고 링크를 낸다', async () => {
+    bracketPublishedAt = null;
+    bracketPublishScheduledAt = '2020-01-01T00:00:00.000Z';
+    nav.search = 'fixtureId=f2';
+    renderPage();
+
+    await screen.findByTestId('correction-panel');
+    expect(screen.getByRole('link', { name: '공개 화면에서 보기' })).toBeInTheDocument();
+    expect(screen.queryByText(/대진을 공개하면/)).not.toBeInTheDocument();
+  });
+
+  it('공개 예약 시각이 아직 안 왔으면 이유를 알려 준다', async () => {
+    bracketPublishedAt = null;
+    bracketPublishScheduledAt = '2999-01-01T00:00:00.000Z';
+    nav.search = 'fixtureId=f2';
+    renderPage();
+
+    await screen.findByTestId('correction-panel');
+    expect(screen.queryByRole('link', { name: '공개 화면에서 보기' })).not.toBeInTheDocument();
+    expect(screen.getByText('대진을 공개하면 참가자 화면에서 볼 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('정규 리그는 대진 공개와 관계없이 공개 화면 링크를 낸다', async () => {
+    tournamentKind = 'regular_league';
+    bracketPublishedAt = null;
+    nav.search = 'fixtureId=f2';
+    renderPage();
+
+    await screen.findByTestId('correction-panel');
+    expect(screen.getByRole('link', { name: '공개 화면에서 보기' })).toBeInTheDocument();
+    expect(screen.queryByText(/대진을 공개하면/)).not.toBeInTheDocument();
+  });
+
+  it('대회가 공개 화면에 없으면(초안·비공개) 링크 대신 대회를 공개하면 볼 수 있다고 알려 준다', async () => {
+    tournamentHidden = true;
+    nav.search = 'fixtureId=f2';
+    renderPage();
+
+    await screen.findByTestId('correction-panel');
+    expect(await screen.findByText('대회를 공개하면 참가자 화면에서 볼 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '공개 화면에서 보기' })).not.toBeInTheDocument();
+  });
+
+  it('확정 대기 경기에는 링크도 이유도 없다 — 아직 참가자에게 보일 결과가 없다', async () => {
+    bracketPublishedAt = null;
+    renderPage();
+
+    await screen.findByTestId('review-panel');
+    expect(screen.queryByText(/공개하면 참가자 화면/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '공개 화면에서 보기' })).not.toBeInTheDocument();
+  });
+
   it('끝난 경기가 하나도 없으면 그 사실을 알린다', async () => {
     pages = [{ items: [], nextCursor: null }];
     renderPage();
@@ -470,6 +651,15 @@ describe('ResultsPageClient — 폰', () => {
     await user.click(screen.getByRole('button', { name: '목록으로' }));
     await waitFor(() => expect(screen.getByRole('region', { name: '확정 대기 1' })).toBeInTheDocument());
     expect(screen.queryByTestId('review-panel')).not.toBeInTheDocument();
+  });
+
+  it('폰에서는 오른쪽 칸 안내를 두지 않는다 — 목록만 보인다', async () => {
+    pages = [{ items: [{ fixtureId: 'f3', gameId: 'g3', revisionId: 'r3', currentRevisionState: 'VOID' }], nextCursor: null }];
+    fixtures = [fixtureNames(3, '성수 유나이티드', '한강 FC')];
+    renderPage();
+
+    expect(await screen.findByRole('region', { name: '결과 무효 1' })).toBeInTheDocument();
+    expect(screen.queryByText('왼쪽에서 경기를 고르면 기록과 결과가 보여요.')).not.toBeInTheDocument();
   });
 
   it('딥링크로 들어오면 바로 패널이 열린다', async () => {

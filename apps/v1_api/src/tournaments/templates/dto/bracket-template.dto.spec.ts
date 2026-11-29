@@ -29,6 +29,18 @@ describe('ApplyBracketTemplateDto', () => {
     expect(toBracketTemplateInput(await run({ kind: 'knockout', size: 4 }))).toEqual({ kind: 'knockout', size: 4, thirdPlace: false });
   });
 
+  it.each([2, 3])('토너먼트 %i팀의 참가 수와 팀 배정 목록을 받는다', async (size) => {
+    const registrationIds = Array.from({ length: size }, (_, i) => `reg-${i}`);
+    expect(toBracketTemplateInput(await run({ schemaVersion: 2, kind: 'knockout', size, participantCount: size, registrationIds })))
+      .toMatchObject({ kind: 'knockout', size, participantCount: size, registrationIds });
+  });
+  it.each([
+    ['참가 수 1팀', { schemaVersion: 2, kind: 'knockout', size: 1, participantCount: 1 }],
+    ['배정 목록 1팀', { schemaVersion: 2, kind: 'knockout', size: 2, participantCount: 2, registrationIds: ['reg-0'] }],
+  ])('토너먼트 2팀 미만은 400 — %s', async (_label, body) => {
+    await expect(run(body)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('리그·조별+결선 본문을 입력으로 바꾼다', async () => {
     expect(toBracketTemplateInput(await run({ kind: 'league', teamCount: 6, legs: 2 }))).toEqual({ kind: 'league', teamCount: 6, legs: 2 });
     expect(

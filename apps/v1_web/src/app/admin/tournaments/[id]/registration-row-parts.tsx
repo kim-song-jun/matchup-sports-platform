@@ -4,14 +4,24 @@ import { formatRegistrationPaymentSubtitle } from './tournament-detail-shared';
 
 export type RegistrationMetaPart = 'roster' | 'autoConfirmed' | 'depositor' | 'applied' | 'cancelRequested' | 'payment';
 
+/** 명단이 대회의 최소 인원보다 적을 때만 「명단 1/6명 — 최소 인원보다 적어요」. 최소 인원을 모르면(리그) 말하지 않는다. */
+export function rosterShortfallText(playerCount: number, minPlayers: number | undefined): string | null {
+  if (minPlayers === undefined || minPlayers <= 0 || playerCount >= minPlayers) return null;
+  return `명단 ${playerCount}/${minPlayers}명 — 최소 인원보다 적어요`;
+}
+
 /** 행 아래 한 줄 — 호출하는 쪽이 보여 줄 조각만 고른다. 결제 요약은 금액이 있을 때만 붙는다(무료 참가는 말하지 않는다). */
 export function registrationMetaText(
   registration: V1AdminTournamentRegistration,
   include: readonly RegistrationMetaPart[],
+  minPlayers?: number,
 ): string {
   const parts: string[] = [];
   if (include.includes('roster')) {
-    parts.push(registration.playerCount > 0 ? `명단 ${registration.playerCount}명` : '명단 미등록');
+    parts.push(
+      rosterShortfallText(registration.playerCount, minPlayers) ??
+        (registration.playerCount > 0 ? `명단 ${registration.playerCount}명` : '명단 미등록'),
+    );
   }
   // 시즌 시작까지 명단을 안 낸 팀은 잡이 현재 멤버로 명단을 만든다 — 팀이 검토한 적 없는 명단이라 운영 판단이 달라진다.
   if (include.includes('autoConfirmed') && registration.rosterAutoConfirmedAt) {

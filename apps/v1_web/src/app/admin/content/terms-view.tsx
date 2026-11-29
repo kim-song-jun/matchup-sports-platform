@@ -102,7 +102,7 @@ function documentForm(document: V1AdminTermsDocument): DocumentForm {
 // 중첩된다 — 필드도 card-surface면 카드 안에 묻혀 경계가 안 보인다(전수검수에서 발견).
 // --surface-soft 로 구분하고, disabled 는 --card-surface(더 어두움)로 바꿔 "꺼짐" 느낌을 유지한다.
 const fieldClass =
-  'min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-sm text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--card-surface)] disabled:text-[var(--text-muted)]';
+  'min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--card-surface)] disabled:text-[var(--text-muted)]';
 
 /**
  * 약관 관리 본문. /admin/terms 전용 페이지였다가 콘텐츠 허브(/admin/content)의
@@ -509,7 +509,7 @@ export function TermsView() {
                       key={document.documentId}
                       onClick={() => setForm(documentForm(document))}
                       className={[
-                        'shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold',
+                        'min-h-[44px] shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold',
                         form.documentId === document.documentId ? 'border-blue-400 bg-[var(--blue50)] text-[var(--blue700)]' : 'border-[var(--border)] text-[var(--text-muted)]',
                       ].join(' ')}
                     >

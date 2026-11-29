@@ -324,9 +324,8 @@ describe('BracketToolsBar — 데스크톱', () => {
 describe('BracketToolsBar — 폰(390)', () => {
   beforeEach(() => at(390));
 
-  it('메뉴 3개가 한 줄이고 보기 전환이 없으며 공개 막대가 본문 뒤에 따로 있다', () => {
+  it('메뉴 3개가 한 줄이고 공개 막대가 본문 뒤에 따로 있다', () => {
     renderBar();
-    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     const menus = ['팀 채우기', '경기', '시간·구장'].map((name) => screen.getByRole('button', { name }));
     expect(new Set(menus.map((button) => button.closest('.grid-cols-3')))).toHaveProperty('size', 1);
     expect(menus[0].closest('.grid-cols-3')).toBeInTheDocument();
@@ -335,6 +334,26 @@ describe('BracketToolsBar — 폰(390)', () => {
     expect(bar).toBeInTheDocument();
     expect(screen.getByText('참가자에게 아직 대진이 안 보여요')).toBeInTheDocument();
     expect(body.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('폰에서도 보기 전환이 있어 「직접 조 만들기」 목록으로 갔다가 그림으로 돌아올 수 있다', () => {
+    renderBar();
+    expect(screen.getByRole('tablist', { name: '대진 보기 방식' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '목록' }));
+    expect(extras.onViewChange).toHaveBeenLastCalledWith('list');
+    cleanup();
+    renderBar({ view: 'list' });
+    fireEvent.click(screen.getByRole('tab', { name: '그림' }));
+    expect(extras.onViewChange).toHaveBeenLastCalledWith('canvas');
+  });
+
+  it('폰의 빈 대진 목록 보기에는 그림으로 돌아가는 전환만 남는다(막다른 길이 없다)', () => {
+    setBracket(makeBracket());
+    renderBar({ view: 'list' });
+    expect(screen.getByRole('tablist', { name: '대진 보기 방식' })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '그림' }));
+    expect(extras.onViewChange).toHaveBeenCalledWith('canvas');
   });
 
   it('메뉴는 시트로 열리고 같은 항목을 고를 수 있다', () => {

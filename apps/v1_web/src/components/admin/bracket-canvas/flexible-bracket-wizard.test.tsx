@@ -223,4 +223,54 @@ describe('단계별 대진 설정', () => {
     await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
     expect(checked).toBe(true); expect(ids).toHaveLength(2); expect(ids[0]).toBe(ids[1]);
   });
+
+  it.each([
+    [2, '결승만 — 2팀이 결승 1경기를 치러요.'],
+    [3, '3팀 토너먼트 — 1팀은 부전승으로 결승에 올라가요.'],
+  ] as const)('토너먼트 %i팀도 만들 수 있고 대진 모양을 설명하며 같은 크기로 미리보기·생성을 요청한다', async (count, shape) => {
+    const payloads: Record<string, unknown>[] = [];
+    const smallPlan = { ...plan, byeSlots: [], counts: { groups: 1, slots: count, fixtures: 1, edges: 0 }, previewHash: `preview-${count}` };
+    server.use(http.post(`${base}/preview`, async ({ request }) => { payloads.push(await request.json() as Record<string, unknown>); return success(smallPlan); }),
+      http.post(base, async ({ request }) => { payloads.push(await request.json() as Record<string, unknown>); return success(smallPlan.counts); }));
+    const props = show({ confirmedTeamCount: count });
+    expect(await screen.findByLabelText('참가 팀 수')).toHaveValue(count);
+    expect(screen.getByText(shape)).toBeInTheDocument();
+    expect(screen.getByText(/2~64팀으로 만들 수 있어요/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
+    next(); next(); next();
+    await screen.findByText(/총 1경기/);
+    fireEvent.click(screen.getByRole('button', { name: '이 설정으로 대진 만들기' }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
+    expect(payloads).toHaveLength(2);
+    for (const input of payloads) expect(input).toMatchObject({ kind: 'knockout', schemaVersion: 2, size: count, participantCount: count });
+  });
+
+  it('토너먼트는 1팀부터 막고, 2·3팀에서는 3·4위전을 고를 수 없다', async () => {
+    show({ confirmedTeamCount: 2 });
+    const count = await screen.findByLabelText('참가 팀 수');
+    fireEvent.change(count, { target: { value: '1' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('2~64 사이의 정수를 입력해 주세요.');
+    expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
+    fireEvent.change(count, { target: { value: '3' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    next();
+    expect(screen.getByRole('checkbox', { name: '3·4위전도 만들기' })).toBeDisabled();
+    expect(screen.getByText('결선 4팀 이상일 때 3·4위전을 만들 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('조별+토너먼트는 조 규칙 때문에 그대로 4팀부터다', async () => {
+    show({ format: 'group_knockout', confirmedTeamCount: 6 });
+    const count = await screen.findByLabelText('참가 팀 수');
+    expect(screen.getByText(/4~64팀으로 만들 수 있어요/)).toBeInTheDocument();
+    expect(screen.queryByText('결승만 — 2팀이 결승 1경기를 치러요.')).not.toBeInTheDocument();
+    for (const value of ['3', '2']) {
+      fireEvent.change(count, { target: { value } });
+      expect(screen.getByRole('alert')).toHaveTextContent('4~64 사이의 정수를 입력해 주세요.');
+      expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
+    }
+    fireEvent.change(count, { target: { value: '4' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
+  });
 });

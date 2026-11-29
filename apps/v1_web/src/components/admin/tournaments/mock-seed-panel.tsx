@@ -53,7 +53,7 @@ export function mockSeedBlockReason(input: Pick<CreateMockTournamentInput, 'form
 }
 
 const FIELD_CLASS =
-  'h-[44px] px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-[length:var(--font-size-label)] text-gray-900 dark:text-white focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+  'h-[44px] px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-[length:var(--font-size-input)] text-gray-900 dark:text-white focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /**
  * 검증용 목업 대회를 한 번에 만드는 패널 — alpha 전용.

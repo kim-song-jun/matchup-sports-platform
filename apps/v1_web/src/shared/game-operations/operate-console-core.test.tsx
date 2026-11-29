@@ -4161,6 +4161,49 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
       expect(visibleRows()).toHaveLength(6);
     });
 
+    describe('되돌린 기록 한 쌍(취소된 골과 「기록 취소」 줄)', () => {
+      const reversal = {
+        ...goal(7), id: 'event-7', sequence: 7, clientEventId: 'client-7', type: 'CORRECTION',
+        reversesEventId: 'event-6', participantId: null, payload: { reason: '골 기록 되돌리기' },
+      } as unknown as GameEventRecord;
+      const withUndoneGoal = [...six.slice(0, 3), six[5], reversal];
+      const clocksOf = () => visibleRows().map((row) => /후반 (\d+)/.exec(row.textContent ?? '')?.[1]);
+
+      it('끝난 경기의 기록 카드에서는 쌍을 빼고, 「전체 보기」 시트에서만 보여 준다', () => {
+        restoreViewport = installViewport(390);
+        setup({ state: 'ENDED', periods: PERIODS.regulationEnded, ops: { liveEvents: withUndoneGoal } });
+        render(<CoreHarness />);
+
+        expect(clocksOf()).toEqual(['3', '2', '1']);
+        expect(screen.queryByText(/취소된 기록|기록 취소/)).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: '전체 보기' }));
+        const sheet = screen.getByRole('dialog', { name: '기록 전체' });
+        expect(within(sheet).getAllByRole('listitem')).toHaveLength(5);
+        expect(within(sheet).getByText(/취소된 기록/)).toBeInTheDocument();
+        expect(within(sheet).getByText('기록 취소')).toBeInTheDocument();
+      });
+
+      it('넓은 화면의 기록 카드도 쌍을 빼고 전체 보기로 보낸다', () => {
+        restoreViewport = installViewport(1280);
+        setup({ ops: { liveEvents: withUndoneGoal } });
+        render(<CoreHarness />);
+
+        expect(clocksOf()).toEqual(['3', '2', '1']);
+        expect(screen.queryByText(/취소된 기록|기록 취소/)).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: '전체 보기' }));
+        expect(within(screen.getByRole('dialog', { name: '기록 전체' })).getAllByRole('listitem')).toHaveLength(5);
+      });
+
+      it('되돌린 기록이 없는 끝난 경기에는 전체 보기 버튼이 없다', () => {
+        restoreViewport = installViewport(390);
+        setup({ state: 'ENDED', periods: PERIODS.regulationEnded, ops: { liveEvents: six } });
+        render(<CoreHarness />);
+
+        expect(screen.queryByRole('button', { name: '전체 보기' })).toBeNull();
+      });
+    });
+
     it('전체 보기 시트에서 고치기를 누르면 시트가 닫히고 고치기 창 하나만 뜬다', async () => {
       restoreViewport = installViewport(390);
       setup({ ops: { liveEvents: six } });
@@ -4261,7 +4304,15 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
   // 끝난 뒤엔 예정 · 진행 · 결과 확인 · 확정. 글자는 지금과 바로 다음 단계만 보이고 나머지 이름은 스크린리더용이다.
   describe('진행 단계 줄', () => {
     const strip = () => screen.queryByRole('list', { name: '경기 진행 단계' });
-    const names = () => within(strip() as HTMLElement).getAllByRole('listitem').map((item) => item.textContent);
+    /** 스크린리더가 읽는 이름 — 숨김(aria-hidden) 조각은 뺀다. */
+    const names = () =>
+      within(strip() as HTMLElement)
+        .getAllByRole('listitem')
+        .map((item) => {
+          const clone = item.cloneNode(true) as HTMLElement;
+          clone.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+          return clone.textContent;
+        });
     const current = () => strip()?.querySelector('[aria-current="step"]')?.textContent ?? null;
     /** 눈에 보이는 글자. 스타일이 없는 jsdom 에서는 시각 숨김 규약(`sr-only`)을 뺀 글자로 잰다. */
     const visibleLabels = () =>
@@ -4404,7 +4455,7 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
 
       expect(names()).toHaveLength(9);
       expect(names().slice(-3)).toEqual(['연장 후반', '승부차기(동점이면)', '종료']);
-      expect(strip()?.querySelector('[data-step-state="conditional"]')?.textContent).toBe('승부차기(동점이면)');
+      expect(within(strip()?.querySelector('[data-step-state="conditional"]') as HTMLElement).getByText('승부차기(동점이면)')).toBeInTheDocument();
       // 바로 다음 단계가 승부차기라 「승부차기」 글자가 보인다.
       expect(visibleLabels()).toEqual(['연장 후반', '승부차기']);
     });

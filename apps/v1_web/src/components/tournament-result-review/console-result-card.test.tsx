@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installViewport } from '@/test/viewport';
 import type { GameResultRevision, TournamentGameDetail } from '@/hooks/use-tournament-result-review';
 import { ConsoleResultCard } from './console-result-card';
 
@@ -48,6 +49,12 @@ function renderCard(overrides: Partial<ComponentProps<typeof ConsoleResultCard>>
 }
 
 describe('ConsoleResultCard — 콘솔의 결과 확정 카드', () => {
+  let restoreViewport: () => void;
+  beforeEach(() => {
+    restoreViewport = installViewport(1280);
+  });
+  afterEach(() => restoreViewport());
+
   it('확정 대기 카드에는 「2 : 1 결과 확정」과 「결과 고치기」 두 버튼이 있고 「고치고 확인」은 없다', () => {
     renderCard();
     const card = screen.getByRole('region', { name: '결과 확정' });
@@ -103,3 +110,72 @@ describe('ConsoleResultCard — 콘솔의 결과 확정 카드', () => {
     expect(screen.queryByRole('button', { name: /결과 확정$/ })).toBeNull();
   });
 });
+
+describe('ConsoleResultCard — 폰(640 미만)은 결과 확정을 하단 고정 바에 둔다', () => {
+  let restoreViewport: () => void;
+  beforeEach(() => {
+    restoreViewport = installViewport(390);
+  });
+  afterEach(() => restoreViewport());
+
+  const bar = () => screen.getByRole('group', { name: '결과 확정 조작' });
+
+  it('확정 버튼은 하단 바에 있고, 카드에는 「결과 고치기」만 남는다', () => {
+    const { onOfficialize, onResubmit } = renderCard();
+
+    expect(within(bar()).getAllByRole('button').map((button) => button.textContent)).toEqual(['2 : 1 결과 확정']);
+    const card = screen.getByRole('region', { name: '결과 확정' });
+    expect(within(card).getAllByRole('button').map((button) => button.textContent)).toEqual(['결과 고치기']);
+    expect(within(card).getByText('2 : 1')).toBeInTheDocument();
+
+    fireEvent.click(within(bar()).getByRole('button', { name: '2 : 1 결과 확정' }));
+    expect(onOfficialize).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(card).getByRole('button', { name: '결과 고치기' }));
+    expect(onResubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it('확정하는 중에는 바의 버튼이 눌리지 않는다', () => {
+    const { onOfficialize } = renderCard({ officializing: true });
+
+    const button = within(bar()).getByRole('button', { name: '2 : 1 결과 확정' });
+    fireEvent.click(button);
+    expect(onOfficialize).not.toHaveBeenCalled();
+  });
+
+  it('확정이 실패하면 바 위쪽 한 곳에서 이유를 알려 준다 — 카드가 화면 밖이어도 보이게', () => {
+    renderCard({ errorMessage: '다른 운영자가 먼저 확정했어요.' });
+
+    expect(within(bar()).getByText('다른 운영자가 먼저 확정했어요. 다시 시도해 주세요.')).toBeInTheDocument();
+    expect(screen.getAllByText(/다른 운영자가 먼저 확정했어요/)).toHaveLength(1);
+  });
+
+  it.each([
+    ['확정 권한이 없으면', { readOnly: true }],
+    ['이미 확정됐으면', { latest: revision('OFFICIAL') }],
+    ['무효 처리됐으면', { latest: revision('VOID') }],
+    ['확정 기능이 닫혀 있으면', { officializeVisible: false, officializeGateClosed: true }],
+    ['아직 제출된 결과가 없으면', { latest: null }],
+  ] as const)('%s 하단 바를 두지 않고 기존 카드·안내 그대로다', (_label, overrides) => {
+    renderCard(overrides);
+
+    expect(screen.queryByRole('group', { name: '결과 확정 조작' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /결과 확정$/ })).toBeNull();
+  });
+
+  it('이미 확정된 경기는 카드의 이동 링크를 그대로 둔다', () => {
+    renderCard({ latest: revision('OFFICIAL'), confirmedFooter: <a href="/next">다음 경기로</a> });
+
+    expect(screen.getByRole('link', { name: '다음 경기로' })).toHaveAttribute('href', '/next');
+  });
+
+  it('640 이상에서는 바 없이 카드 안에 두 버튼이 그대로 있다', () => {
+    restoreViewport();
+    restoreViewport = installViewport(768);
+    renderCard();
+
+    expect(screen.queryByRole('group', { name: '결과 확정 조작' })).toBeNull();
+    const card = screen.getByRole('region', { name: '결과 확정' });
+    expect(within(card).getAllByRole('button').map((button) => button.textContent)).toEqual(['2 : 1 결과 확정', '결과 고치기']);
+  });
+});
+

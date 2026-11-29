@@ -56,7 +56,7 @@ export function applyGroupKnockoutChange(
 }
 
 const SELECT_CLASS =
-  'h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body)] ' +
+  'h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] ' +
   'text-[var(--text-strong)] transition-colors focus:outline-none focus:border-[var(--blue500)] disabled:opacity-50';
 const LABEL_CLASS = 'tm-text-label font-semibold';
 

@@ -202,6 +202,15 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 sudo bash "$APP_DIR/infra/monitoring/install-collector.sh" --env prod --apply
 
+# 11-1. nginx 로그를 하루 한 번 S3 로 옮기는 타이머(docs/ops/nginx-logs.md). 버킷 이름은 저장소에 두지 않아 환경변수로 받는다.
+# 서버 역할에 logs/nginx/prod/ 쓰기 권한이 먼저 있어야 한다.
+echo "🗄️ nginx 로그 S3 보관 설치..."
+if [ -n "${NGINX_LOG_BUCKET:-}" ]; then
+  sudo bash "$APP_DIR/deploy/install-nginx-log-archive.sh" --env prod --bucket "$NGINX_LOG_BUCKET"
+else
+  echo "⚠️ NGINX_LOG_BUCKET 이 없어 설치하지 않았어요. 로그가 서버에만 쌓여요 — docs/ops/nginx-logs.md 의 설치를 따라 하세요."
+fi
+
 # 12. 상태 확인
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

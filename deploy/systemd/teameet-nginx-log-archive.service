@@ -1,0 +1,18 @@
+[Unit]
+Description=Archive Teameet nginx logs to S3 (one gzip per KST day)
+Documentation=https://github.com/kim-song-jun/matchup-sports-platform/blob/main/docs/ops/nginx-logs.md
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# NGINX_LOG_BUCKET · NGINX_LOG_ENV(prod|alpha) 를 둔다(서버에만 있는 값, 0600). 파일이 없으면 시작하지 않고 실패한다.
+EnvironmentFile=/etc/teameet/nginx-log-archive.env
+ExecStart=/usr/local/bin/teameet-nginx-log-archive.sh
+# /var/lib/teameet-nginx-logs/spool 에 아직 못 올린 압축본이 남는다.
+StateDirectory=teameet-nginx-logs
+StateDirectoryMode=0700
+# 하루치는 몇 초, 도커 로그 2주치를 처음 채울 때도 몇 분이다.
+TimeoutStartSec=1800
+Nice=10
+IOSchedulingClass=idle

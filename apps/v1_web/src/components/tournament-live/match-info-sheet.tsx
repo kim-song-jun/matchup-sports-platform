@@ -107,7 +107,7 @@ function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, conso
                 value={value}
                 disabled={busy}
                 onChange={(e) => void handleFieldChange(e.target.value)}
-                className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-label)] text-[var(--text-body)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+                className="min-h-11 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-input)] text-[var(--text-body)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
               >
                 <option value="">구장 미정</option>
                 {fields.map((field) => (

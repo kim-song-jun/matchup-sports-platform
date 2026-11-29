@@ -40,7 +40,7 @@ function placeChoiceKey(choice: LeaguePlaceChoice): string {
 }
 
 const fieldClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
+  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
 
 /**
  * 한 경기 수정 — 홈·원정 팀, 경기 이름, 일시, 장소. 대진 표는 읽기만 하고, 고치는 일은 행의 ⋯ 에서

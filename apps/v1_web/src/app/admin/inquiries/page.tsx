@@ -196,7 +196,7 @@ function AdminInquiriesPageContent() {
                 value={activeCategory}
                 onChange={(event) => setActiveCategory(event.target.value)}
                 aria-label="문의 분류 필터"
-                className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-body)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-body)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
               >
                 {categoryOptions.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -209,7 +209,7 @@ function AdminInquiriesPageContent() {
                   value={activeReportReason}
                   onChange={(event) => setActiveReportReason(event.target.value)}
                   aria-label="신고 사유 필터"
-                  className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-body)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                  className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-body)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 >
                   {reportReasonOptions.map((option) => (
                     <option key={option.value} value={option.value}>

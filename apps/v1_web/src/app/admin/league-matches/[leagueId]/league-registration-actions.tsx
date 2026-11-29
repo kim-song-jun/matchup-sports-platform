@@ -138,7 +138,7 @@ function OpenRegistrationAction({ leagueId, league, showToast }: {
                 value={deadline}
                 disabled={noDeadline || busy}
                 onChange={(event) => setDeadline(event.target.value)}
-                className="block min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] disabled:opacity-50"
+                className="block min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] disabled:opacity-50"
               />
               {/* MD-QA #211: 정해 둔 마감이 있으면 아래 '마감 없이 받기' 때문에 마감이 사라지는 것처럼 보였다. */}
               {savedDeadline !== '' && deadline === savedDeadline && !noDeadline ? (

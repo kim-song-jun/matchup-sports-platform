@@ -9,6 +9,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import type { V1TeamInviteLink } from '@/types/api';
 import { createV1TeamInviteLinkMswHandlers, inviteLinkToken, TEAM_INVITE_LINK_MSW } from '@/test/msw/team-invite-link-handlers';
 import { TeamInviteGatherPageClient } from './team-invite-gather-client';
@@ -126,7 +127,10 @@ describe('초대 링크', () => {
     expect(await screen.findByRole('textbox', { name: '초대 링크' })).toHaveValue(expectedUrl(1));
   });
 
-  it('처음 열 때 자동으로 만드는 요청이 활동 정보 게이트에 막혀도 안내 창은 띄우지 않고, 직접 누른 「새 링크 만들기」가 막히면 띄운다', async () => {
+  it.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요' },
+  ])('자동으로 만드는 요청이 $code 에 막히면 오류 안내도 창도 없이 「아직 링크가 없어요」만 보여 주고, 직접 누른 「새 링크 만들기」가 막히면 창을 띄운다', async ({ code, message, details, modalTitle }) => {
     const user = userEvent.setup();
     start('owner');
     let attempts = 0;
@@ -134,7 +138,7 @@ describe('초대 링크', () => {
       http.post(`*/api/v1/teams/${teamId}/invite-link`, () => {
         attempts += 1;
         return HttpResponse.json(
-          { status: 'error', statusCode: 403, code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, timestamp: '2026-10-01T00:00:00.000Z' },
+          { status: 'error', statusCode: 403, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' },
           { status: 403 },
         );
       }),
@@ -144,17 +148,40 @@ describe('초대 링크', () => {
       <QueryClientProvider client={queryClient}>
         <TeamInviteGatherPageClient teamId={teamId} />
         <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('활동하려면 정보를 먼저 입력해 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
     expect(attempts).toBe(1);
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(screen.queryByText('링크를 준비하고 있어요…')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '새 링크 만들기' }));
 
-    expect(await screen.findByText('1가지가 더 필요해요')).toBeInTheDocument();
+    expect(await screen.findByText(modalTitle)).toBeInTheDocument();
     expect(attempts).toBe(2);
+  });
+
+  it('자동으로 만드는 요청이 게이트가 아닌 다른 이유로 실패하면 오류 안내를 보여 주고 다시 만들 수 있게 한다', async () => {
+    const user = userEvent.setup();
+    start('owner');
+    let attempts = 0;
+    server.use(
+      http.post(`*/api/v1/teams/${teamId}/invite-link`, () => {
+        attempts += 1;
+        return HttpResponse.json(
+          { status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: '2026-10-01T00:00:00.000Z' },
+          { status: 500 },
+        );
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText('서버에서 문제가 생겼어요.')).toBeInTheDocument();
+    expect(attempts).toBe(1);
+    expect(screen.getByRole('button', { name: '새 링크 만들기' })).toBeInTheDocument();
   });
 
   it('멤버에게는 화면을 열지 않고 링크도 요청하지 않는다', async () => {

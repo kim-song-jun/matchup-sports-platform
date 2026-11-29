@@ -146,7 +146,7 @@ export function FixtureMetadataEditor({ tournamentId, fixture, groups, fixtures,
   const moreId = `${id}-more`;
   // 고를 수 있는 등록 구장이 없으면 선택창은 「구장 미정」 하나뿐인 빈 칸이다 — 직접 입력을 기본 영역으로 올린다.
   const venueInBasic = fieldId === '' && registeredFields.data !== undefined && !registeredFields.data.items.some(field => field.active);
-  const venuePicker = <PlacePicker id={`${id}-venue`} label="구장 직접 입력" maxLength={PLACE_NAME_MAX_LENGTH.tournament} value={clearPlace ? null : venue} onChange={value => editPlace(() => { setClearPlace(false); setVenue(value); })} disabled={disabled} />;
+  const venuePicker = <PlacePicker id={`${id}-venue`} fieldTone="outlined" label="구장 직접 입력" maxLength={PLACE_NAME_MAX_LENGTH.tournament} value={clearPlace ? null : venue} onChange={value => editPlace(() => { setClearPlace(false); setVenue(value); })} disabled={disabled} />;
   return <><form onSubmit={save} className="flex flex-col gap-3" aria-label="경기 정보 편집">
     <h3 className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>시간·구장</h3>
     <div className="grid grid-cols-2 gap-2">

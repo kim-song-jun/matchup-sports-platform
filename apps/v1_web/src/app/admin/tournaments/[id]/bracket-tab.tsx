@@ -918,6 +918,7 @@ export function BracketTab({
           />
           <CompetitionFieldPicker tournamentId={tournamentId} value={editFxFieldId} onChange={value => { setEditFxFieldId(value); if (!value) setEditFxVenue(null); }} allowNew={false} allowEmpty emptyLabel="구장 미정" disabled={savingFixtureEdit || updateFixture.isPending} />
           {!editFxFieldId ? <PlacePicker
+            fieldTone="outlined"
             maxLength={PLACE_NAME_MAX_LENGTH.tournament}
             id="edit-fx-venue"
             label="장소"

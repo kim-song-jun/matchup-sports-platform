@@ -225,6 +225,20 @@ describe('BottomSheet onClose 모드', () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it('내용이 머리 밑으로 스크롤됐을 때만 시트에 스크롤 표시(data-scrolled)를 둔다 — 머리 아래 선은 그때만 그린다', () => {
+    renderLocal(vi.fn());
+    const dialog = screen.getByRole('dialog', { name: '매치 관리' });
+    expect(dialog).not.toHaveAttribute('data-scrolled');
+
+    dialog.scrollTop = 40;
+    fireEvent.scroll(dialog);
+    expect(dialog).toHaveAttribute('data-scrolled', 'true');
+
+    dialog.scrollTop = 0;
+    fireEvent.scroll(dialog);
+    expect(dialog).not.toHaveAttribute('data-scrolled');
+  });
+
   it('제목을 넘기면 dialog 이름이 되고 드래그 손잡이도 함께 그린다', () => {
     renderLocal(vi.fn());
     const dialog = screen.getByRole('dialog', { name: '매치 관리' });

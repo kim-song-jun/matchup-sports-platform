@@ -16,6 +16,8 @@ function tournamentFormatLabel(competition: FlowCompetition): string {
   return competition.format === 'knockout' ? '토너먼트 (단판 승부)' : '조별 리그 후 토너먼트';
 }
 
+const ROUND_ROBIN_BODY = '모든 팀이 서로 맞붙어요.';
+
 function getFlowSteps(competition: FlowCompetition): Array<{ title: string; body: string }> {
   if (competition.stagePlan) return competition.stagePlan.stages.map(stage => ({ title: stage.name, body: stage.pools.map(pool => `${pool.name} · ${pool.capacity}팀 ${pool.format === 'league' ? `풀리그 ${pool.legs}회전` : '토너먼트'}`).join(' / ') }));
   // 정규 리그를 **먼저** 걸러야 한다. 거울 행은 group_knockout 이라 아래 첫 분기에 걸려
@@ -23,9 +25,9 @@ function getFlowSteps(competition: FlowCompetition): Array<{ title: string; body
   // format=league 단발 대회도 참이라 쓰면 안 된다 — 단발 대회는 맨 아래 대진표 안내로 가야 한다.
   if (competition.kind === 'regular_league') {
     return [
-      { title: '풀리그', body: '참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.' },
-      { title: '순위 집계', body: `승점으로 순위를 가리고, 동점이면 리그 공통 규정(${formatTieBreakRule(LEAGUE_TIE_BREAK_ORDER.filter((criterion) => criterion !== 'points'))}) 순서로 가려요.` },
-      { title: '시즌 종료', body: '확정된 경기 결과와 최종 순위를 확인해요. 시상이 있는 경우 리그 안내를 확인해 주세요.' },
+      { title: '풀리그', body: ROUND_ROBIN_BODY },
+      { title: '순위 집계', body: `승점순, 같으면 ${formatTieBreakRule(LEAGUE_TIE_BREAK_ORDER.filter((criterion) => criterion !== 'points'))}이에요.` },
+      { title: '시즌 종료', body: '확정 결과로 최종 순위를 정해요.' },
     ];
   }
   const { format } = competition;
@@ -33,7 +35,7 @@ function getFlowSteps(competition: FlowCompetition): Array<{ title: string; body
     return [
       { title: '조별 리그', body: '같은 조 팀끼리 돌아가며 맞붙어 조 안에서 순위를 가려요.' },
       { title: '결선 진출', body: '각 조 상위 팀이 결선 토너먼트에 올라가요.' },
-      { title: '결선 토너먼트', body: '편성된 16강·12강·8강·4강 중 해당하는 단계를 거쳐 결승에서 우승팀을 가려요. 부전승 팀은 경기 없이 다음 단계로 올라가요.' },
+      { title: '결선 토너먼트', body: '단계를 거쳐 결승에서 우승팀을 가려요. 부전승 팀은 바로 다음 단계로 가요.' },
     ];
   }
   if (format === 'league_knockouts') {
@@ -52,7 +54,7 @@ function getFlowSteps(competition: FlowCompetition): Array<{ title: string; body
   }
   // 단발 대회의 리그 방식에는 시즌·주차가 없다 — 몇 번 맞붙는지는 대진 생성 때 정한 회전 수다.
   return [
-    { title: '풀리그', body: '참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.' },
+    { title: '풀리그', body: ROUND_ROBIN_BODY },
     { title: '순위 집계', body: '승점으로 순위를 가리고, 동점이면 대회가 정한 순서(맞대결·득실차 등)로 가려요.' },
     { title: '시상', body: '최종 순위에 따라 상금과 순위를 시상해요.' },
   ];

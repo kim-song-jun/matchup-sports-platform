@@ -54,7 +54,7 @@ export function TournamentApplicationGuideSection({ isFreeEntry, kind, rosterDea
         }
       : isLeague ? {
           title: '입금 안내 확인',
-          body: '신청 내역의 계좌와 운영진 안내를 확인해 입금해 주세요. 운영진의 입금 확인과 참가 확정 상태는 신청 내역에서 확인할 수 있어요.',
+          body: '신청 내역의 계좌로 입금해 주세요. 확정 여부도 거기서 봐요.',
         } : {
           title: '2시간 내 입금 확인',
           body: '계좌 안내 후 2시간 안에 입금이 확인되지 않으면 신청이 취소될 수 있어요. 입금 확인 후 대회 참가가 확정돼요.',

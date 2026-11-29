@@ -264,11 +264,12 @@ describe('getTournamentVenuePrepItems', () => {
     expect(getTournamentVenuePrepItems({ venue: '청라', parkingInfo: null })).toEqual([]);
   });
 
-  it('venue 없음 + 공지 없음(edge case): 기존 운영진 공지 확인 폴백을 유지한다', () => {
-    const items = getTournamentVenuePrepItems({});
+  it('venue 있음 + 컬럼 기본 문장(운영진이 안 채운 값): 주차 행을 만들지 않는다', () => {
+    expect(getTournamentVenuePrepItems({ venue: '청라', parkingInfo: '주차와 입장 동선은 지도에서 확인해요.' })).toEqual([]);
+  });
 
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ key: 'parking', label: '주차', status: 'operator_update', actionLabel: null, href: null });
+  it('venue 없음 + 공지 없음(edge case): 채울 내용이 없으니 행을 만들지 않는다', () => {
+    expect(getTournamentVenuePrepItems({})).toEqual([]);
   });
 
   it('venue 없음 + 공지 있음(edge case): 기존처럼 공지 링크로 폴백한다', () => {
@@ -782,7 +783,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
     expect(screen.getByText('대회 진행 방식')).toBeInTheDocument();
-    expect(screen.getByText('참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByText('모든 팀이 서로 맞붙어요.')).toBeInTheDocument();
     expect(screen.queryByText(/시즌 주차 수/)).not.toBeInTheDocument();
   });
 
@@ -798,7 +799,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
 
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
-    expect(screen.getByText('참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByText('모든 팀이 서로 맞붙어요.')).toBeInTheDocument();
     expect(screen.queryByText('결선 진출')).not.toBeInTheDocument();
     expect(screen.getByText('시즌 종료')).toBeInTheDocument();
     expect(screen.queryByText(/최종 순위에 따라 상금/)).not.toBeInTheDocument();
@@ -825,7 +826,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     // 그 섹션은 서버 조회 완료 전에는 아무것도 렌더하지 않으므로(레이아웃 흔들림 방지),
     // 여기서는 옛 안내 문구가 더 이상 나오지 않는 것을 확인한다.
     // 다른 format(group_knockout 등)에서는 StandingsMovedNotice가 그대로 유지된다.
-    expect(screen.queryByText('실시간 순위표는 대진표에서 확인하세요')).not.toBeInTheDocument();
+    expect(screen.queryByText('실시간 순위표 보기')).not.toBeInTheDocument();
     // **대회용 문구를 쓰지 않는다.** "대회 시작 전에 대진표가 공개돼요" 는 진행 중인 리그
     // 시즌에 뜨면 틀린 말이다 — 리그에는 "대진표 공개" 라는 사건이 없고 "대진 확정" 이
     // 있다. 문구는 리그 일정 목록이 같은 상황에 쓰는 것을 그대로 가져왔다.

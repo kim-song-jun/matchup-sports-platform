@@ -61,7 +61,7 @@ export function SixTeamBracketLayout({ first, semifinal, bye, final, swapFinal =
   ].filter(stage => !selectedStage || selectedStage === stage.key);
   return (
     <div className="w-full min-w-0 max-w-full">
-      {connected && <p className="tm-bk2-scroll-hint">단계별 대진은 옆으로 밀어 확인할 수 있어요.</p>}
+      {connected && <p className="tm-bk2-scroll-hint">옆으로 밀어 보세요</p>}
       <div role="region" aria-label="6강부터 결승까지 대진" tabIndex={0} className="w-full min-w-0 max-w-full overflow-x-auto pb-4 focus-visible:outline-2 focus-visible:outline-blue-500"
         style={admin ? { border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface-muted)' } : undefined}>
         <div ref={canvasRef} className="relative flex items-stretch justify-between" style={{ width: connected ? 'max-content' : '100%', minWidth: '100%', gap: admin ? CANVAS_COLUMN_GAP : 40, padding: admin ? CANVAS_PADDING : '12px 0' }}>

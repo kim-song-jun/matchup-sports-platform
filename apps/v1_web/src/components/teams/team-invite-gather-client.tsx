@@ -9,7 +9,7 @@ import { useConfirm, type ConfirmOptions } from '@/components/v1-ui/confirm-moda
 import { useToast } from '@/components/v1-ui/toast';
 import { useV1TeamDetail, useV1TeamInviteLink, useV1WriteTeamInviteLink } from '@/hooks/use-v1-api';
 import { formatKstMeridiemTime, formatTournamentDateMedium } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole } from '@/lib/team-role';
 import { TeamBatchInviteCard } from './team-batch-invite-card';
 
@@ -104,6 +104,8 @@ function TeamInviteLinkCard({
   const issue = write.mutate;
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  // 자동 만들기가 활동 정보·휴대폰 인증 게이트에 막힘 — 오류가 아니라 "아직 링크 없음"으로 보여 준다.
+  const [autoBlocked, setAutoBlocked] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const autoIssued = useRef(false);
   const status = link.data?.status;
@@ -114,7 +116,15 @@ function TeamInviteLinkCard({
   useEffect(() => {
     if (status !== 'none' || autoIssued.current) return;
     autoIssued.current = true;
-    issue({ reissue: false, automatic: true }, { onError: (err) => setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.')) });
+    issue(
+      { reissue: false, automatic: true },
+      {
+        onError: (err) => {
+          if (isGloballyHandledError(err)) setAutoBlocked(true);
+          else setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.'));
+        },
+      },
+    );
   }, [status, issue]);
 
   const writeLink = (reissue: boolean, done: string | null) => {
@@ -166,7 +176,7 @@ function TeamInviteLinkCard({
         <Link2 size={18} aria-hidden="true" />초대 링크로 한 번에 부르기
       </div>
       <div className="tm-text-caption" style={{ marginTop: 4 }}>단톡방에 링크를 올리면 눌러서 바로 가입 신청해요.</div>
-      {link.isPending || (status === 'none' && !error) ? (
+      {link.isPending || (status === 'none' && !error && !autoBlocked) ? (
         <div className="tm-text-caption" role="status" style={{ marginTop: 12 }}>링크를 준비하고 있어요…</div>
       ) : link.isError ? (
         <div style={{ marginTop: 12 }}>
@@ -202,6 +212,7 @@ function TeamInviteLinkCard({
           {status === 'expired' ? (
             <div className="tm-text-caption">{expiresLabel ? `${expiresLabel}에 링크가 만료됐어요.` : '링크가 만료됐어요.'} 새 링크를 만들어 보내 주세요.</div>
           ) : null}
+          {status === 'none' ? <div className="tm-text-caption">아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.</div> : null}
           <button className="tm-btn tm-btn-md tm-btn-primary" type="button" style={{ marginTop: 8 }} disabled={write.isPending} onClick={() => writeLink(false, null)}>
             {write.isPending ? '만드는 중' : '새 링크 만들기'}
           </button>

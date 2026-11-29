@@ -145,7 +145,6 @@ function AdminInquiriesPageContent() {
       <AdminPageHeader
         eyebrow="콘텐츠"
         title="문의 관리"
-        description="사용자 문의를 확인하고 답변 상태를 관리해요."
         action={
           // /admin/reports/teams 는 이 링크가 유일한 진입점이다 — 사이드바·허브 어디에도
           // 없어 URL 직접 입력으로만 도달 가능한 고아 화면이었다(전수 감사 확인). 신고

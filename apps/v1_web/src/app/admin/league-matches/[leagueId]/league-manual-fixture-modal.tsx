@@ -223,7 +223,7 @@ export function LeagueManualFixtureModal({
       <div className="flex-1 overflow-y-auto px-5 py-4">
         <div className="mx-auto flex max-w-2xl flex-col gap-4">
           <p className="text-xs text-[var(--text-muted)]">
-            날짜·경기 시간·장소는 한 번만 정하고 경기를 줄마다 넣어요. 저장하면 모두 한 번에 만들고, 하나라도 문제가 있으면 아무것도 만들지 않아요.
+            하나라도 문제가 있으면 아무 경기도 만들지 않아요.
           </p>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

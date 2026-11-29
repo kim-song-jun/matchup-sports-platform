@@ -188,7 +188,7 @@ export function LeagueTemplateDialog({
 
       <div className="flex-1 overflow-y-auto px-5 py-4">
         <p className="mb-4 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-          팀 없이 경기 틀과 일정을 먼저 만들어요. 팀은 일정 보드에서 자리에 넣어요. 기본 장소가 없으면 ‘장소 미정’으로 들어가고, 만든 뒤 경기마다 「일정 수정」에서 바꿀 수 있어요.
+          팀 없이 경기 틀과 일정을 먼저 만들어요. 팀은 일정 보드에서 넣어요.
           자리에 팀을 모두 넣기 전에는 공개 화면에 경기가 나오지 않아요.
         </p>
         {replaceExisting ? (

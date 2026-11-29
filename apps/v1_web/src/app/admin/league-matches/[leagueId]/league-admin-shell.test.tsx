@@ -266,7 +266,9 @@ describe('LeagueAdminShell', () => {
     it('모든 섹션 위에서 한 번 그린다', () => {
       renderShell();
 
-      expect(screen.getByRole('region', { name: '공개 설정' })).toHaveTextContent('현재 상태: 공개');
+      const region = screen.getByRole('region', { name: '공개 설정' });
+      expect(region).toHaveTextContent('목록·검색·홈에 보여요.');
+      expect(region).not.toHaveTextContent('현재 상태');
     });
 
     it('보류 중에는 그리지 않는다 — 보류 해제가 공개 여부까지 되돌린다', () => {

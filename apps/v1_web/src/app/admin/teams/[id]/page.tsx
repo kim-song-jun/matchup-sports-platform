@@ -201,7 +201,7 @@ export default function AdminTeamDetailPage() {
 
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">신뢰 정보</h2>
-            <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">확인된 자료·추정값·표본 부족을 구분해요. 표본이 부족하면 점수만으로 판단하지 마세요.</p>
+            <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">표본이 적으면 점수만 보고 판단하지 마세요.</p>
             {trust ? (
               <dl className="mt-4 grid gap-3">
                 <AdminSummaryItem icon={<Shield size={16} />} label="상태" value={adminTrustStateLabel(trust.trustState)} />

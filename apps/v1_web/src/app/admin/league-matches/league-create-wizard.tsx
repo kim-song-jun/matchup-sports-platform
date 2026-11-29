@@ -302,7 +302,7 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
           <AdminPageHeader
             eyebrow="플랫폼 · 리그"
             title="다음 시즌 만들기"
-            description="지난 시즌 설정을 채워 두었어요. 기간과 신청 마감을 정해 만들면 지난 시즌 화면에서 이 리그로 이어져요."
+            description="지난 시즌 설정을 채워 뒀어요. 기간·신청 마감만 정해 주세요."
           />
           <p role="note" className="tm-on-tint mb-5 rounded-xl border border-[var(--border)] bg-[var(--blue50)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--blue700)]">
             {`"${prefill.previousTitle}"의 다음 시즌으로 이어져요. 지난 시즌 팀은 재참가 신청을 하거나, 만든 뒤 참가팀 관리에서 한 번에 넣을 수 있어요.`}
@@ -310,16 +310,16 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
         </>
       ) : (
         <>
-          <AdminPageHeader eyebrow="플랫폼 · 리그" title="리그 개설" description="팀을 직접 넣거나 참가 신청으로 모아 리그를 만들어요. 만든 뒤 리그 위의 '접수 시작하기'로 신청을 받아요." />
+          <AdminPageHeader eyebrow="플랫폼 · 리그" title="리그 개설" description="만든 뒤 「접수 시작하기」로 신청을 받아요." />
 
-          {/* 그룹 B 감사 결함 4: 이 폼은 항상 단발 리그만 만든다 — 1부·2부처럼 승격·강등이
-              있는 리그 체계는 이 폼이 아니라 리그 체계(시즌 시딩) 경로로만 생긴다. */}
-          <div className="tm-on-tint mb-5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
-            1부·2부처럼 승격·강등이 있는 리그 체계를 만들려면{' '}
-            <Link href="/admin/league-series/new" className="font-medium text-[var(--blue700)] underline underline-offset-2">
-              리그 체계 만들기
+          {/* 이 폼은 항상 단발 리그만 만든다 — 승격·강등이 있는 리그 체계는 리그 체계 경로로만 생긴다. */}
+          <div className="tm-on-tint mb-5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-body-sm)]">
+            <Link
+              href="/admin/league-series/new"
+              className="flex min-h-[44px] items-center font-medium text-[var(--blue700)] underline underline-offset-2"
+            >
+              승격·강등이 있는 리그는 「리그 체계 만들기」로 가요<span aria-hidden="true"> ›</span>
             </Link>
-            로 가 주세요. 이 화면은 승격·강등이 없는 단발 리그 하나만 만들어요.
           </div>
         </>
       )}

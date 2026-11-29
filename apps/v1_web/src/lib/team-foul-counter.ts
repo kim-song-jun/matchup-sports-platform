@@ -48,6 +48,8 @@ export function deriveFoulCounts(events: readonly GameEventRecord[], period: num
  * 서버(`apps/v1_api/src/tournaments/team-foul-threshold.ts`)와 같은 값·같은 범위다.
  */
 export const DEFAULT_TEAM_FOUL_THRESHOLD = 5;
+/** 팀 파울 기준 입력 칸 도움말의 공통 문장(리그·리그 만들기·대회 규칙·팀매치 만들기). */
+export const TEAM_FOUL_THRESHOLD_HINT = '이 개수에 이르면 콘솔이 10m 프리킥을 알려요.';
 export const MIN_TEAM_FOUL_THRESHOLD = 1;
 export const MAX_TEAM_FOUL_THRESHOLD = 20;
 

@@ -6,7 +6,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { shouldServeStreamingMetadata } from 'next/dist/server/lib/streaming-metadata';
-import { resolveRobots } from 'next/dist/build/webpack/loaders/metadata/resolve-route-data';
 import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AI_CRAWLER_USER_AGENTS } from '@/lib/crawler-agents';
@@ -271,42 +270,41 @@ describe('robots', () => {
 /**
  * GPTBot(OpenAI 학습 수집기)만 통째로 막는다. 같은 OpenAI 의 검색 색인(OAI-SearchBot)·실시간 열람(ChatGPT-User)은
  * 검색 노출을 위해 열어 두고, Googlebot·Bingbot·Daumoa 는 이름 있는 그룹 없이 `*` 그룹을 받는다.
- * 로봇은 자기 이름에 가장 구체적으로 맞는 그룹 하나만 따르므로, 효력은 실제로 내보내는 robots.txt 의 그룹 구성이 정한다.
+ * 로봇은 자기 이름에 가장 구체적으로 맞는 그룹 하나만 따르므로, 효력은 이름 있는 그룹의 구성이 정한다.
  */
 describe('GPTBot 만 통째로 막는다', () => {
-  const groups = () => {
-    const text = resolveRobots(robots());
-    const byAgent = new Map<string, string[]>();
-    for (const chunk of text.split('\n\n').filter((part) => part.startsWith('User-Agent: '))) {
-      const [head, ...lines] = chunk.split('\n').filter(Boolean);
-      byAgent.set(head.slice('User-Agent: '.length), lines);
-    }
-    return { byAgent, text };
-  };
+  const groupsOf = (agent: string) => allRules().filter((rule) => rule.userAgent === agent);
 
-  it('GPTBot 그룹은 하나이고 전체 차단 한 줄뿐이다', () => {
-    const { byAgent, text } = groups();
-    expect(text.match(/^User-Agent: GPTBot$/gm)).toHaveLength(1);
-    expect(byAgent.get('GPTBot')).toEqual(['Disallow: /']);
+  it('GPTBot 그룹은 하나이고 어떤 경로도 허용하지 않는다', () => {
+    const [group, ...rest] = groupsOf('GPTBot');
+    expect(rest).toEqual([]);
+    expect(listOf(group.allow)).toEqual([]);
+    expect(listOf(group.disallow)).toEqual(['/']);
+    for (const pathname of PUBLIC_PATHS) {
+      expect(crawlAllowed(group, pathname), `GPTBot 이 ${pathname} 를 읽는다`).toBe(false);
+    }
   });
 
-  it('같은 OpenAI 의 OAI-SearchBot·ChatGPT-User 와 다른 AI·검색 로봇의 그룹은 막히지 않는다', () => {
-    const { byAgent } = groups();
+  it('같은 OpenAI 의 OAI-SearchBot·ChatGPT-User 와 다른 AI·검색 로봇은 공개 화면을 읽고 비공개 영역은 막힌다', () => {
     for (const agent of ['*', 'Yeti', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot']) {
-      const lines = byAgent.get(agent);
-      expect(lines, `${agent} 그룹이 없다`).toBeDefined();
-      expect(lines, `${agent} 가 통째로 막힌다`).not.toContain('Disallow: /');
-      expect(lines, `${agent} 가 공개 화면을 못 읽는다`).toEqual(expect.arrayContaining(['Allow: /landing', 'Allow: /tournaments', 'Disallow: /admin/']));
+      const [group, ...rest] = groupsOf(agent);
+      expect(group, `${agent} 그룹이 없다`).toBeDefined();
+      expect(rest, `${agent} 그룹이 둘 이상이다`).toEqual([]);
+      for (const pathname of PUBLIC_PATHS) {
+        expect(crawlAllowed(group, pathname), `${agent} 가 ${pathname} 를 읽지 못한다`).toBe(true);
+      }
+      for (const pathname of PRIVATE_PATHS) {
+        expect(crawlAllowed(group, pathname), `${agent} 가 ${pathname} 를 읽는다`).toBe(false);
+      }
     }
   });
 
   it('Googlebot·Bingbot·Daumoa 는 이름 있는 그룹 없이 `*` 그룹을 그대로 받는다', () => {
-    const { byAgent } = groups();
     for (const agent of ['Googlebot', 'Bingbot', 'Daumoa']) {
-      expect(byAgent.has(agent), `${agent} 에 따로 그룹이 생겨 \`*\` 규칙에서 갈라졌다`).toBe(false);
+      expect(groupsOf(agent), `${agent} 에 따로 그룹이 생겨 \`*\` 규칙에서 갈라졌다`).toEqual([]);
     }
     // `*` 그룹은 꼬리 주소 차단 없이 공개 규칙 그대로다 — 정식 주소 신호(canonical)를 읽어야 해서다.
-    expect(byAgent.get('*')?.filter((line) => line.includes('from='))).toEqual([]);
+    expect(listOf(groupsOf('*')[0].disallow).filter((pattern) => pattern.includes('from'))).toEqual([]);
   });
 });
 

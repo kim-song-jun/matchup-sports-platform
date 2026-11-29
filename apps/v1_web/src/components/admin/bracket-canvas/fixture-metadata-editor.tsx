@@ -160,11 +160,11 @@ export function FixtureMetadataEditor(props: {
   </>;
   return <><form onSubmit={save} className="flex flex-col gap-3" aria-label="경기 정보 편집">
     <h3 className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>시간·구장</h3>
-    <div className="grid grid-cols-2 gap-2">
-      <label className="flex flex-col gap-1 tm-text-label" htmlFor={`${id}-date`}>날짜
+    <div className="flex flex-wrap gap-2">
+      <label className="flex min-w-0 flex-[1_1_10rem] flex-col gap-1 tm-text-label" htmlFor={`${id}-date`}>날짜
         <input id={`${id}-date`} className="tm-input" type="date" value={date} disabled={disabled} onChange={event => editTime(event.target.value, clock)} />
       </label>
-      <label className="flex flex-col gap-1 tm-text-label" htmlFor={`${id}-clock`}>시각
+      <label className="flex min-w-0 flex-[1_1_9rem] flex-col gap-1 tm-text-label" htmlFor={`${id}-clock`}>시각
         <input id={`${id}-clock`} className="tm-input" type="time" value={clock} disabled={disabled} onChange={event => editTime(date, event.target.value)} />
       </label>
     </div>

@@ -55,7 +55,7 @@ function TitleButton({ card, onOpenInfo }: { card: BoardCard; onOpenInfo: (card:
       onClick={() => onOpenInfo(card)}
       className="min-h-11 min-w-0 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
     >
-      <span className="block break-words font-medium text-[var(--text-strong)]">{card.title}</span>
+      <span className="block break-keep break-words font-medium text-[var(--text-strong)]">{card.title}</span>
       {card.subtitle ? <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{card.subtitle}</span> : null}
     </button>
   );

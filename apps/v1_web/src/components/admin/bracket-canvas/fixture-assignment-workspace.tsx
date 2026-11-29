@@ -157,11 +157,11 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
       <p className="tm-text-caption text-[var(--text-muted)]" role="status">{label} 배정 {assignedCount}/{fixtures.length}경기 · 미배정 {fixtures.length - assignedCount}경기</p>
       {canWrite && (mode === 'time' || canManageFields) ? <form onSubmit={event => void add(event)} className="flex flex-col gap-2">
         <label htmlFor={`${id}-add-${mode}`} className="tm-text-label">{label} 추가{mode === 'time' ? ' (한국 시간)' : ''}</label>
-        <div className="flex items-center gap-2">
-          <input id={`${id}-add-${mode}`} className="tm-input min-w-0 flex-1" type={mode === 'time' ? 'datetime-local' : 'text'}
+        <div className="flex flex-wrap items-center gap-2">
+          <input id={`${id}-add-${mode}`} className={`tm-input min-w-0 ${mode === 'time' ? 'flex-[1_1_15.5rem]' : 'flex-1'}`} type={mode === 'time' ? 'datetime-local' : 'text'}
             value={mode === 'time' ? timeDraft : courtDraft} maxLength={mode === 'court' ? 120 : undefined} required disabled={busy || unavailable}
             placeholder={mode === 'court' ? '예: A구장' : undefined} onChange={event => mode === 'time' ? setTimeDraft(event.target.value) : setCourtDraft(event.target.value)} />
-          <Button type="submit" variant="outline" disabled={busy || unavailable} loading={addTime.isPending || addField.isPending}>추가</Button>
+          <Button type="submit" variant="outline" className="ml-auto" disabled={busy || unavailable} loading={addTime.isPending || addField.isPending}>추가</Button>
         </div>
       </form> : mode === 'court' && canWrite ? <p className="tm-text-caption text-[var(--text-muted)]">구장 등록은 플랫폼 운영자가 할 수 있어요. 등록된 구장은 배정할 수 있어요.</p> : null}
       <p className="tm-text-caption text-[var(--text-muted)]">{mode === 'court' ? '구장을 바꿔도 경기 시간은 유지돼요.' : '시간을 바꿔도 경기 구장은 유지돼요.'} 제목을 누르면 경기 목록을 접거나 펼칠 수 있어요.</p>

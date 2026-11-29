@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { NOTICES_FEED_PATH } from '@/lib/seo';
 import { isServerFetchTimeout, serverFetchSignal } from '@/lib/server-fetch-timeout';
 
+// API 가 내려 주는 세션 쿠키 이름(`apps/v1_api/src/auth/v1-session.ts`)이다.
+const SESSION_COOKIE_NAME = 'teameet_v1_session';
 const CAMPAIGN_PATH_PREFIX = '/tournaments/campaigns/';
 const PUBLIC_DETAIL_PATH =
   /^\/(matches|teams|team-matches|tournaments|notices)\/([^/]+)(?:\/(bracket|results|awards|reviews))?$/;
@@ -13,6 +15,7 @@ const UUID_PATH_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const pathname = request.nextUrl.pathname;
+  if (pathname === '/') return routeRoot(request);
   const tournamentFixture = pathname.match(TOURNAMENT_FIXTURE_PATH);
   if (tournamentFixture) return judgeTournamentFixture(tournamentFixture[1], tournamentFixture[2]);
   const leagueFixture = pathname.match(LEAGUE_FIXTURE_PATH);
@@ -55,8 +58,18 @@ export const config = {
     '/notices/:id',
     '/tournaments/:id/matches/:fixtureId',
     '/league-matches/:leagueId/fixtures/:fixtureId',
+    '/',
   ],
 };
+
+// 로그인 쿠키가 없는 `/` 는 검색 제외인 빈 문지기 화면 대신 랜딩으로 보낸다(로봇·사람 구분 없음). 쿠키가 있으면 문지기가 /home 으로 보낸다.
+// 308 은 브라우저가 기억해 로그인한 뒤에도 랜딩으로 가므로 임시 이동(307)이다.
+function routeRoot(request: NextRequest): NextResponse {
+  if (request.cookies.get(SESSION_COOKIE_NAME)?.value) return NextResponse.next();
+  const landing = request.nextUrl.clone();
+  landing.pathname = '/landing';
+  return NextResponse.redirect(landing, 307);
+}
 
 // 없는 경기 id 는 loading.tsx 가 먼저 흘러 나가 상태 코드가 200 으로 굳는다 — 여기서 404 로 정한다.
 // 숨긴 경기와 없는 경기는 서버가 같은 404 를 내므로 이 판정도 둘을 가르지 않는다. 429·5xx 는 통과시킨다.

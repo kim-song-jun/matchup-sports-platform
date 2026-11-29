@@ -83,11 +83,12 @@ for target in prod alpha; do
     else
       fail "${target} ${service}: 배포의 healthy 대기 ${wait_budget}초가 healthcheck 실패 확정 창 ${health_window}초 이하다 — 늦게 뜨는 정상 컨테이너에서 배포가 먼저 실패한다"
     fi
-    # start_interval 은 start_period 안에서만 쓰인다. 없으면 첫 검사가 interval 뒤라 배포가 그만큼 늦게 healthy 를 받는다.
-    if (( start_interval >= 1 && start_interval <= poll_seconds && start_period > start_interval )); then
-      pass "${target} ${service}: 시작 뒤 ${start_period}초 동안 ${start_interval}초마다 본다(배포 폴링 ${poll_seconds}초 이하)"
+    # start_interval 은 start_period 안에서만 쓰인다. 준비된 컨테이너를 배포가 알아차리기까지 최대 start_interval + 폴링이 걸리고,
+    # 이 합이 예전 첫 검사 시각(시작 10초 뒤)보다 짧아야 healthy 판정이 늦어지지 않는다. 폴링이 start_interval 보다 길면 그만큼 더 기다린다.
+    if (( start_interval >= 1 && start_period > start_interval && poll_seconds <= start_interval && start_interval + poll_seconds <= 10 )); then
+      pass "${target} ${service}: 시작 뒤 ${start_period}초 동안 ${start_interval}초마다 보고 배포는 ${poll_seconds}초마다 본다(늦음 최대 $(( start_interval + poll_seconds ))초)"
     else
-      fail "${target} ${service}: start_interval ${start_interval}초가 배포 폴링 ${poll_seconds}초보다 길거나 start_period(${start_period}초) 안에 들지 않는다 — 새 컨테이너의 healthy 판정이 늦어진다"
+      fail "${target} ${service}: start_interval ${start_interval}초·배포 폴링 ${poll_seconds}초·start_period ${start_period}초 — 폴링이 start_interval 보다 길거나, 합이 10초를 넘거나, start_interval 이 start_period 안에 들지 않는다(새 컨테이너의 healthy 판정이 늦어진다)"
     fi
   done
 done

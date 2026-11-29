@@ -151,7 +151,7 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
             fill
             illustration={{ name: 'matches-empty' }}
             title="조건에 맞는 매치가 없어요"
-            sub="다른 종목을 선택하거나 전체 매치로 돌아가면 모집 중인 매치를 볼 수 있어요."
+            sub="다른 종목이나 지역을 골라 보세요."
             cta={model.filterCount > 0 || model.sports.some((sport) => sport.active && sport.label !== '전체') ? '전체 매치 보기' : undefined}
             ctaHref="/matches"
           />

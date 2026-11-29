@@ -108,10 +108,10 @@ export function getHomeViewModel(): HomeViewModel {
     featuredMatch: sortedMatches[0] ?? null,
     recommendedMatches: matches,
     quickActions: [
-      { key: 'team_matches', label: '팀매치', sub: '팀 대항전', href: '/team-matches', color: 'var(--blue700)' },
-      { key: 'matches', label: '매치', sub: '개인 경기', href: '/matches', color: 'var(--blue700)' },
-      { key: 'teams', label: '팀', sub: '팀 둘러보기', href: '/teams', color: 'var(--grey500)' },
-      { key: 'my_team', label: '나의 팀', sub: '내 소속 팀', href: '/my/teams', color: 'var(--grey500)' },
+      { key: 'team_matches', label: '팀매치', href: '/team-matches', color: 'var(--blue700)' },
+      { key: 'matches', label: '매치', href: '/matches', color: 'var(--blue700)' },
+      { key: 'teams', label: '팀', href: '/teams', color: 'var(--grey500)' },
+      { key: 'my_team', label: '나의 팀', href: '/my/teams', color: 'var(--grey500)' },
     ],
     weather: {
       city: '마포',

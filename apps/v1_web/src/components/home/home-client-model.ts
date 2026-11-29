@@ -25,6 +25,14 @@ import { formatCardDate as formatDate, formatCardTime as formatTime } from '@/li
  *  실제 관측치처럼 보여주지 않는다 — 권한 안내 문구(getWeatherPermissionCopy)가 이유를 말한다. */
 export const EMPTY_WEATHER: HomeViewModel['weather'] = { city: '-', temp: '-', cond: '-', wind: '-' };
 
+/** 날씨를 아직 못 받았을 때 띠에 둘 상태 문장. 기온이 '-' 라 띠는 이 문장만 그린다. */
+export function getIdleWeather(permission: NonNullable<HomeViewModel['weatherPermission']>): HomeViewModel['weather'] {
+  if (permission === 'denied') return { city: '내 위치', temp: '-', cond: '위치가 꺼져 있어요', wind: '-' };
+  if (permission === 'unsupported') return { city: '내 위치', temp: '-', cond: '위치 기능을 지원하지 않아요', wind: '-' };
+  if (permission === 'granted') return { city: '내 위치', temp: '-', cond: '날씨를 확인해 주세요', wind: '-' };
+  return { city: '내 위치', temp: '-', cond: '↻ 누르면 날씨가 떠요 · 좌표 1회 전송', wind: '-' };
+}
+
 export function withoutHomeContent(model: HomeViewModel): HomeViewModel {
   return {
     ...model,

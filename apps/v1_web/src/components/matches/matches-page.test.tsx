@@ -498,6 +498,9 @@ describe('MatchListPageView — 로딩 중 EmptyState 오표시 방지', () => {
     render(<MatchListPageView model={model} />);
 
     expect(screen.getByText('조건에 맞는 매치가 없어요')).toBeInTheDocument();
+    // 「전체」가 이미 골라진 빈 화면에서 「전체 매치로 돌아가면」이라고 말하지 않는다.
+    expect(screen.getByText('다른 종목이나 지역을 골라 보세요.')).toBeInTheDocument();
+    expect(screen.queryByText(/전체 매치로 돌아가면/)).not.toBeInTheDocument();
   });
 });
 

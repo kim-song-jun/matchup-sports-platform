@@ -113,7 +113,7 @@ function SingleBracketCanvas({
     <div
       role="region"
       aria-label="대진 그림"
-      className="overflow-auto"
+      className="tm-on-tint overflow-auto"
       style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface-muted)' }}
     >
       <div style={{ position: 'relative', width: layout.width, height: layout.height }}>

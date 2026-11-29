@@ -337,6 +337,7 @@ export function GameResultReviewPanel({
             sides={game.sides}
             lineups={lineupsQuery.data ?? []}
             periodCount={periodCount}
+            cancelledRecords="toggle"
           />
         )}
       </div>

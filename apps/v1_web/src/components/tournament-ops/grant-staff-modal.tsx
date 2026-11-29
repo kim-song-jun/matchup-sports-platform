@@ -304,7 +304,7 @@ export function GrantStaffModal({
                       autoComplete="off"
                       aria-describedby="grant-staff-user-search-help"
                       aria-invalid={submitAttempted && selected === null ? true : undefined}
-                      className="w-full h-[44px] pl-9 pr-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+                      className="w-full h-[44px] pl-9 pr-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
                     />
                   </div>
 
@@ -375,7 +375,7 @@ export function GrantStaffModal({
                 value={role}
                 onChange={(e) => setRole(e.target.value as Exclude<V1TournamentStaffRole, 'PLATFORM_OPS'>)}
                 disabled={pending}
-                className="h-[44px] px-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+                className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
               >
                 {roleOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -398,7 +398,7 @@ export function GrantStaffModal({
                   onChange={(e) => setFieldId(e.target.value)}
                   disabled={pending || fields.length === 0}
                   aria-describedby="grant-staff-field-help"
-                  className="h-[44px] px-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+                  className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
                 >
                   <option value="">{fields.length === 0 ? '등록된 구장이 없어요' : '구장을 선택해 주세요'}</option>
                   {fields.map((field) => (
@@ -426,7 +426,7 @@ export function GrantStaffModal({
                 value={expiresAt}
                 onChange={(e) => setExpiresAt(e.target.value)}
                 disabled={pending}
-                className="h-[44px] px-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+                className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
               />
             </div>
 

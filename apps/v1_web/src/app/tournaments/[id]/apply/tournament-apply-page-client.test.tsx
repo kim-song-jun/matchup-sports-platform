@@ -11,6 +11,8 @@ const tournamentApplyApiMocks = vi.hoisted(() => ({
   useV1AuthMe: vi.fn(),
   useV1Tournament: vi.fn(),
   useV1MyTeams: vi.fn(),
+  // 팀 성별은 팀 상세 응답에만 있다. 받기 전(undefined)에는 막지 않는다.
+  useV1TeamDetail: vi.fn<(teamId: string) => { data: { profile: { genderRule: string | null } } | undefined }>(),
   useV1MyRegistrations: vi.fn(),
   useV1Registration: vi.fn(),
   useV1CreateRegistration: vi.fn(),
@@ -189,6 +191,8 @@ describe('TournamentApplyPageClient GA events', () => {
     window.sessionStorage.clear();
     searchParams = new URLSearchParams();
 
+    tournamentApplyApiMocks.useV1TeamDetail.mockReset();
+    tournamentApplyApiMocks.useV1TeamDetail.mockReturnValue({ data: undefined });
     // 기본은 본인인증을 마친 신청자 — 신청 위저드의 정상 경로.
     tournamentApplyApiMocks.useV1AuthMe.mockReturnValue({
       data: { verification: { phoneVerified: true } },
@@ -1170,6 +1174,99 @@ describe('TournamentApplyPageClient GA events', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(shown);
       expect(createRegistrationMutateAsync).toHaveBeenCalledWith({ teamId: 'team-1' });
       expect(screen.queryByLabelText('전체 동의')).not.toBeInTheDocument();
+    });
+  });
+
+  // 서버는 팀 성별이 비었거나 부문과 맞지 않으면 신청 생성을 거절한다 — 누르기 전에 이유와 팀 설정 길을 보인다.
+  describe('팀 성별 사전 안내', () => {
+    const TEAM_GENDER: Record<string, string | null> = {};
+
+    beforeEach(() => {
+      for (const key of Object.keys(TEAM_GENDER)) delete TEAM_GENDER[key];
+      tournamentApplyApiMocks.useV1TeamDetail.mockImplementation((teamId: string) => ({
+        data: teamId in TEAM_GENDER ? { profile: { genderRule: TEAM_GENDER[teamId] } } : undefined,
+      }));
+    });
+
+    function arrange(genderCategory: V1TournamentDetail['genderCategory'], kind: V1TournamentDetail['kind'] = 'regular_tournament') {
+      tournamentApplyApiMocks.useV1Tournament.mockReturnValue({
+        data: makeTournament({ genderCategory, kind }),
+        isLoading: false,
+        isError: false,
+        error: null,
+      });
+      const create = vi.fn().mockResolvedValue({ id: 'registration-1', status: 'draft' });
+      tournamentApplyApiMocks.useV1CreateRegistration.mockReturnValue({ mutateAsync: create, isPending: false });
+      tournamentApplyApiMocks.useV1SubmitRegistration.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+      return create;
+    }
+
+    it('성별을 정하지 않은 팀은 이유와 팀 설정 바로가기를 보이고 다음 버튼을 막는다 — 구분 없는 대회도 마찬가지', async () => {
+      TEAM_GENDER['team-1'] = null;
+      const create = arrange('mixed');
+
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+      expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+      expect(screen.getByText('팀 설정에서 성별을 정하면 대회에 신청할 수 있어요.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute('href', '/teams/team-1/edit');
+      const nextButtons = screen.getAllByRole('button', { name: /^다음 단계/ });
+      expect(nextButtons.length).toBeGreaterThan(0);
+      for (const button of nextButtons) {
+        expect(button).toBeDisabled();
+        fireEvent.click(button);
+      }
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('부문과 맞지 않는 팀은 서버와 같은 이유를 말하고 막는다 — 리그는 리그라고 부른다', async () => {
+      TEAM_GENDER['team-1'] = '남';
+      arrange('female', 'regular_league');
+
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+      expect(await screen.findByText('여성부 리그에는 남성팀이 신청할 수 없어요.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toBeInTheDocument();
+      for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeDisabled();
+    });
+
+    it('부문에 맞는 팀과 팀 정보를 아직 못 받은 팀은 안내 없이 신청을 시작할 수 있다', async () => {
+      TEAM_GENDER['team-1'] = '여';
+      const create = arrange('female');
+
+      const view = render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      const [nextButton] = await screen.findAllByRole('button', { name: /^다음 단계/ });
+      expect(nextButton).toBeEnabled();
+      expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: '팀 설정에서 성별 정하기' })).not.toBeInTheDocument();
+      fireEvent.click(nextButton);
+      await waitFor(() => expect(create).toHaveBeenCalledWith({ teamId: 'team-1' }));
+      view.unmount();
+
+      delete TEAM_GENDER['team-1'];
+      arrange('female');
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      const [loadingNext] = await screen.findAllByRole('button', { name: /^다음 단계/ });
+      expect(loadingNext).toBeEnabled();
+      expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+    });
+
+    it('팀을 바꾸면 고른 팀의 성별로 다시 판정한다', async () => {
+      TEAM_GENDER['team-1'] = null;
+      TEAM_GENDER['team-2'] = '성별 무관';
+      arrange('mixed');
+      tournamentApplyApiMocks.useV1MyTeams.mockReturnValue({
+        data: { items: [makeTeam(), makeTeam({ teamId: 'team-2', membershipId: 'membership-2', name: '성수 2군' })] },
+        isLoading: false,
+      });
+
+      render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+      expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('radio', { name: /성수 2군/ }));
+
+      expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+      for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeEnabled();
     });
   });
 

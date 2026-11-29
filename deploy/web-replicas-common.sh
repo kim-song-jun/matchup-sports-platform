@@ -14,12 +14,13 @@ WEB_COMPOSE_ARGS=()
 # 이번 compose 프로젝트(활성 릴리스 소스)에 실제로 정의된 웹 서비스와 전체 서비스 목록. resolve_web_services 가 채운다.
 WEB_ACTIVE=(v1_web)
 WEB_DEFINED_SERVICES=''
-# 대기 예산(5s × 36 = 180s)은 compose healthcheck 가 스스로 실패를 확정하는 창(start_period 20s +
-# interval 10s × retries 12 = 140s)보다 길어야 한다. 짧으면 늦게 뜨는 정상 컨테이너를 Docker 가 아직
+# 대기 예산(2s × 90 = 180s)은 compose healthcheck 가 스스로 실패를 확정하는 창(start_period 30s +
+# interval 30s × retries 4 = 150s)보다 길어야 한다. 짧으면 늦게 뜨는 정상 컨테이너를 Docker 가 아직
 # starting 으로 보는 사이에 배포가 먼저 실패한다. 성공하면 첫 healthy 에서 바로 끝나므로 예산은 실패를
-# 알아차리는 시간에만 든다. healthcheck 값을 바꾸면 이 숫자도 함께 올린다(scripts/qa/test-web-pair-config.sh 가 확인한다).
-WEB_HEALTH_POLL_SECONDS="${WEB_HEALTH_POLL_SECONDS:-5}"
-WEB_HEALTH_ATTEMPTS="${WEB_HEALTH_ATTEMPTS:-36}"
+# 알아차리는 시간에만 든다. 폴링 주기는 healthcheck 의 start_interval 보다 길지 않게 둔다 — 길면 Docker 가 healthy 로
+# 바꾼 뒤에도 그만큼 늦게 넘어간다. healthcheck 값을 바꾸면 이 숫자도 함께 맞춘다(scripts/qa/test-web-pair-config.sh 가 확인한다).
+WEB_HEALTH_POLL_SECONDS="${WEB_HEALTH_POLL_SECONDS:-2}"
+WEB_HEALTH_ATTEMPTS="${WEB_HEALTH_ATTEMPTS:-90}"
 
 # configure_web_replicas <값> <기본값> <개수 2 에 필요한 최소 MemTotal(KiB)>
 # 값은 런타임 .env 의 V1_WEB_REPLICAS 다. 비어 있으면 기본값(prod 1, alpha 2)을 쓴다.

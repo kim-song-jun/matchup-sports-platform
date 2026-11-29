@@ -195,24 +195,32 @@ describe('AdminTournamentBracketPage — 폰(390)', () => {
     restoreViewport = installViewport(390);
   });
 
-  it('보기가 하나다: view=list 여도 폰 보기를 그리고 목록은 그리지 않는다', () => {
-    mocks.searchParams = new URLSearchParams('view=list');
+  it('기본은 폰 그림 화면이다', () => {
     render(<AdminTournamentBracketPage />);
     expect(screen.getByTestId('mobile-screen')).toHaveAttribute('data-has-controls', 'true');
     expect(screen.getByTestId('tools-bar')).toHaveAttribute('data-view', 'canvas');
     expect(screen.queryByTestId('list')).not.toBeInTheDocument();
+  });
+
+  it('?view=list 이면 폰에서도 목록 화면을 열고 폰 그림은 그리지 않는다', () => {
+    mocks.searchParams = new URLSearchParams('view=list');
+    render(<AdminTournamentBracketPage />);
+    expect(screen.getByTestId('tools-bar')).toHaveAttribute('data-view', 'list');
+    expect(screen.getByTestId('list')).toHaveTextContent('t-1');
+    expect(screen.queryByTestId('mobile-screen')).not.toBeInTheDocument();
     expect(screen.queryByTestId('workspace')).not.toBeInTheDocument();
   });
 
-  it('폭을 넓히면 같은 주소가 목록을 연다', () => {
+  it('폰에서 목록 탭을 누르면 주소에 view=list 를 남기고, 그림 탭은 view 만 지운다', () => {
+    const first = render(<AdminTournamentBracketPage />);
+    fireEvent.click(screen.getByRole('tab', { name: '목록' }));
+    expect(mocks.replace).toHaveBeenLastCalledWith('/admin/tournaments/t-1/bracket?view=list', { scroll: false });
+    first.unmount();
+
     mocks.searchParams = new URLSearchParams('view=list');
     render(<AdminTournamentBracketPage />);
-    expect(screen.queryByTestId('list')).not.toBeInTheDocument();
-    restoreViewport?.();
-    cleanup();
-    restoreViewport = installViewport(1280);
-    render(<AdminTournamentBracketPage />);
-    expect(screen.getByTestId('list')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '그림' }));
+    expect(mocks.replace).toHaveBeenLastCalledWith('/admin/tournaments/t-1/bracket', { scroll: false });
   });
 });
 
@@ -245,11 +253,15 @@ describe('AdminTournamentBracketPage — 빈 대진', () => {
     expect(screen.queryByRole('link', { name: '직접 조 만들기' })).not.toBeInTheDocument();
   });
 
-  it('폰의 빈 상태에는 목록으로 가는 길이 없다(폰은 목록이 없다)', () => {
+  it('폰의 빈 상태에도 「직접 조 만들기」가 ?view=list 로 가는 링크로 있다(조별 목록이 없는 league_knockouts 는 없다)', () => {
     restoreViewport?.();
     restoreViewport = installViewport(390);
     render(<AdminTournamentBracketPage />);
     expect(screen.getByText('아직 대진이 없어요')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '직접 조 만들기' })).toHaveAttribute('href', '/admin/tournaments/t-1/bracket?view=list');
+    cleanup();
+    mocks.tournament.data = { format: 'league_knockouts' };
+    render(<AdminTournamentBracketPage />);
     expect(screen.queryByRole('link', { name: '직접 조 만들기' })).not.toBeInTheDocument();
   });
 

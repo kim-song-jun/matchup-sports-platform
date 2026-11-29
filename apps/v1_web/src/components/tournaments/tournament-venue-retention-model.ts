@@ -33,11 +33,9 @@ export type TournamentPostEventCard = {
  * 장소 이름·주소·지도·길찾기는 PlaceCard 가 맡는다. 여기서는 그 아래 덧붙는 사실 행만 만든다 —
  * 대회가 정한 주차 안내와 운영진 장소 공지. venue 가 없는 극히 드문 경우에만 공지-only 폴백을 쓴다.
  */
-const DEFAULT_PARKING_INFO = '주차와 입장 동선은 지도에서 확인해요.';
-
 export function getTournamentVenuePrepItems({
   venue = null,
-  parkingInfo = DEFAULT_PARKING_INFO,
+  parkingInfo = null,
   announcements = [],
 }: {
   venue?: string | null;

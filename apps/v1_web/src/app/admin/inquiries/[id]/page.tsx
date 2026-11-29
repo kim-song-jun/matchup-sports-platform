@@ -533,7 +533,7 @@ export default function AdminInquiryDetailPage() {
                             maxLength={2000}
                             disabled={updateReplyMutation.isPending}
                             aria-label="답변 내용 수정"
-                            className="resize-y rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-sm leading-relaxed text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
+                            className="resize-y rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] leading-relaxed text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
                           />
                           <div className="flex gap-2">
                             <button
@@ -591,7 +591,7 @@ export default function AdminInquiryDetailPage() {
                   rows={8}
                   maxLength={2000}
                   disabled={!canEditInquiry || replyMutation.isPending}
-                  className="resize-y rounded-xl border border-[var(--border)] px-3 py-3 text-sm leading-relaxed text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
+                  className="resize-y rounded-xl border border-[var(--border)] px-3 py-3 text-[length:var(--font-size-input)] leading-relaxed text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
                   placeholder="답변 내용"
                 />
               </label>
@@ -620,7 +620,7 @@ export default function AdminInquiryDetailPage() {
                   value={status}
                   onChange={(event) => setStatus(event.target.value as V1InquiryStatus)}
                   disabled={!canEditInquiry || statusMutation.isPending}
-                  className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-sm text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
+                  className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
                 >
                   {STATUS_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>

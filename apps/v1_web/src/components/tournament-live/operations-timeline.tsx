@@ -15,7 +15,7 @@ function NowRow({ label }: { label: string }) {
     <div role="row" className="px-3 py-1">
       <div role="cell">
         <div role="separator" aria-label={`지금 ${label}`} className="flex items-center gap-2">
-          <span className="rounded-full bg-[var(--blue500)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--button-text-primary)]">
+          <span className="rounded-full bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--blue700)]">
             지금 {label}
           </span>
           <span aria-hidden="true" className="h-px flex-1 bg-[var(--blue500)]" />

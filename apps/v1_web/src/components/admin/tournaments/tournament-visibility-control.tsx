@@ -6,7 +6,7 @@ export function tournamentVisibilityHiddenReason(status: V1TournamentStatus): st
   return status === 'cancelled' ? '취소된 대회는 공개 설정과 관계없이 일반 사용자 화면에 보이지 않아요.' : undefined;
 }
 
-function visibilityDescription(isPublic: boolean, status: V1TournamentStatus): string {
+export function tournamentVisibilityDescription(isPublic: boolean, status: V1TournamentStatus): string {
   if (status === 'draft') return isPublic ? '접수를 시작하면 공개돼요.' : '접수를 시작해도 비공개로 유지돼요.';
   return isPublic
     ? '공개 대회 목록과 검색, 홈 화면에 보여요.'
@@ -34,7 +34,7 @@ export function tournamentVisibilityAction({
   return {
     key: 'visibility',
     label: '참가자에게 공개',
-    description: visibilityDescription(isPublic, status),
+    description: tournamentVisibilityDescription(isPublic, status),
     groupLabel: '공개',
     checked: isPublic,
     disabled: !canWrite || pending,

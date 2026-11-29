@@ -7,6 +7,7 @@ import type { V1AdminTournamentRegistration } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
+import { rosterShortfallText } from './registration-row-parts';
 import { RosterLockControls } from './registration-roster-lock-controls';
 import { RosterModal } from './registration-roster-modal';
 import { CancelRequestSheet } from './registrations-cancel-request';
@@ -30,6 +31,7 @@ export function RegistrationsTab({
   tournamentId,
   showToast,
   tournamentTeamCount,
+  minPlayers,
   canWrite,
   admissionsBlockedReason = null,
   requireCancelReason = false,
@@ -40,6 +42,8 @@ export function RegistrationsTab({
   showToast: ShowToast;
   /** 정원(팀 수) — 참가 확정 시 정원 초과 경고에 사용. 로딩 중이면 undefined */
   tournamentTeamCount?: number;
+  /** 팀당 최소 선수 수 — 확정 창과 확정 팀 줄이 명단 부족을 알린다. 리그처럼 모르면 undefined. */
+  minPlayers?: number;
   canWrite: boolean;
   admissionsBlockedReason?: string | null;
   /**
@@ -153,12 +157,17 @@ export function RegistrationsTab({
     const overCapacity = tournamentTeamCount != null && nextCount > tournamentTeamCount;
     // 정원 초과일 땐 서버가 409 TOURNAMENT_CAPACITY_FULL 로 확정을 거절한다 — 확인 버튼 자체를
     // "대기로 처리"로 바꿔 버튼 라벨과 실제 동작(waitlist 결정)을 일치시킨다.
+    // 명단은 확정한 뒤에도 채울 수 있어서 막지 않고 알리기만 한다.
+    const shortfall = rosterShortfallText(reg.playerCount, minPlayers);
     const message = overCapacity
       ? `${capacityLine} 정원을 초과해 확정할 수 없어요 — 대신 대기 명단으로 처리할까요?`
       : capacityLine;
     const ok = await confirmDialog({
       title: overCapacity ? '정원 초과 — 대기 처리' : '참가 확정',
       message,
+      details: !overCapacity && shortfall
+        ? <p className="tm-text-label text-[var(--text-body)] [word-break:keep-all]">{shortfall}.</p>
+        : undefined,
       confirmLabel: overCapacity ? '대기로 처리' : '확정',
       tone: overCapacity ? 'danger' : 'default',
     });
@@ -341,6 +350,7 @@ export function RegistrationsTab({
           <RegistrationsConfirmedSection
             rows={groups.confirmed}
             teamCapacity={tournamentTeamCount}
+            minPlayers={minPlayers}
             tournamentId={tournamentId}
             ctx={ctx}
             handlers={handlers}

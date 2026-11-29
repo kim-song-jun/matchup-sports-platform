@@ -1,3 +1,4 @@
+import { useV1Tournament } from '@/hooks/use-v1-api';
 import { isBracketPublished } from '@/lib/bracket-visibility';
 import type { V1TournamentDetail } from '@/types/api';
 
@@ -5,6 +6,14 @@ import type { V1TournamentDetail } from '@/types/api';
 export const TOURNAMENT_NOT_FOUND_CODE = 'TOURNAMENT_NOT_FOUND';
 
 const NOT_PUBLIC_REASON = '대회를 공개하면 참가자 화면에서 볼 수 있어요.';
+
+/**
+ * Operations screens read the public detail for labels and public links only. A private tournament answers 404
+ * by design and every caller shows a reason instead, so that answer is not sent to the client error log.
+ */
+export function useOperationsTournamentDetail(tournamentId: string) {
+  return useV1Tournament(tournamentId, { expectedErrorCodes: [TOURNAMENT_NOT_FOUND_CODE] });
+}
 
 /** 참가자 화면(`/tournaments/<id>`)이 404 가 되는 경우(비공개·초안·취소 대회)의 이유. 링크를 내도 되면 `null`. */
 export function participantPageBlockedReason(errorCode: string | null): string | null {

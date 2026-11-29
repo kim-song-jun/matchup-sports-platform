@@ -28,7 +28,7 @@ const TONE_CLASSES: Record<Tone, string> = {
   green: 'bg-[var(--green50)] text-green-700 dark:text-green-300',
   amber: 'bg-[var(--tint-orange)] text-[var(--orange700)]',
   red: 'bg-[var(--red50)] text-[var(--red700)]',
-  gray: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
+  gray: 'bg-[var(--surface-soft)] text-[var(--text-body)]',
 };
 
 function Pill({ tone, icon, label }: { tone: Tone; icon: ReactNode; label: string }) {

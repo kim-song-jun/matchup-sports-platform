@@ -80,6 +80,11 @@ const operationRequests: string[] = [];
 let boardFails = false;
 // 비공개 대회는 공개 대회 상세가 404 로 답한다.
 let tournamentHidden = false;
+let hiddenMessage = '대회를 찾을 수 없어요.';
+const clientErrors: Array<{ context?: { path?: string } }> = [];
+// 단계 구성은 대회 운영자·플랫폼 운영자만 읽는다. 기본은 단계형이 아닌 대회(서버가 422 로 답한다).
+let stageView: unknown = null;
+const stageRequests: string[] = [];
 
 function defaultScenario(): Scenario {
   const items = dayItems();
@@ -108,14 +113,23 @@ const server = setupServer(
     return ok({ items: page.items, nextCursor: page.nextCursor, watermark: 'w', liveWarnings: [] });
   }),
   // 500 응답은 클라이언트 오류 로그 전송을 부른다.
-  http.post('*/api/v1/logs/client-error', () => ok({})),
+  http.post('*/api/v1/logs/client-error', async ({ request }) => {
+    clientErrors.push(await request.json() as { context?: { path?: string } });
+    return ok({});
+  }),
+  http.get('*/api/v1/admin/tournaments/:id/stages', ({ params }) => {
+    stageRequests.push(String(params.id));
+    return stageView === null
+      ? HttpResponse.json({ status: 'error', statusCode: 422, code: 'STAGE_PLAN_INVALID', message: '단계형 대회에서만 사용할 수 있어요.' }, { status: 422 })
+      : ok(stageView);
+  }),
   http.get('*/api/v1/tournament-ops/tournaments/:id/fields', () =>
     ok({ items: scenario.fields.map((f) => ({ ...f, tournamentId: 't-1', scopeKey: f.id, active: true, version: 1 })) }),
   ),
   http.get('*/api/v1/tournament-ops/tournaments/:id/staff', () => ok({ items: scenario.staff })),
   http.get('*/api/v1/tournaments/:id', () =>
     tournamentHidden
-      ? HttpResponse.json({ status: 'error', statusCode: 404, code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' }, { status: 404 })
+      ? HttpResponse.json({ status: 'error', statusCode: 404, code: 'TOURNAMENT_NOT_FOUND', message: hiddenMessage }, { status: 404 })
       : ok({ id: 't-1', title: '겨울 풋살컵', kind: scenario.kind, status: 'in_progress', fixtures: scenario.fixtures, leagueFixtures: scenario.leagueFixtures }),
   ),
 );
@@ -134,6 +148,10 @@ beforeEach(() => {
   operationRequests.length = 0;
   boardFails = false;
   tournamentHidden = false;
+  hiddenMessage = '대회를 찾을 수 없어요.';
+  clientErrors.length = 0;
+  stageView = null;
+  stageRequests.length = 0;
   restoreViewport = installViewport(1280);
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -674,3 +692,77 @@ describe('OperationsBoardClient — 비공개 대회', () => {
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
 });
+
+/** 오류 로그 전송은 응답 처리와 따로 날아간다 — 보낼 기회를 한 번 준 뒤 센다. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+describe('OperationsBoardClient — 비공개 대회는 오류 로그를 남기지 않는다', () => {
+  it('공개 상세의 404(비공개)는 화면이 이유로 설명하므로 클라이언트 오류 로그를 보내지 않는다', async () => {
+    tournamentHidden = true;
+    // 리포터는 같은 문구를 10초 동안 한 번만 보낸다 — 다른 시험과 겹치지 않는 문구를 쓴다.
+    hiddenMessage = '비공개 대회 로그 시험';
+    renderBoard();
+
+    expect(await screen.findByText('대회를 공개하면 참가자 화면에서 볼 수 있어요.')).toBeInTheDocument();
+    await settle();
+    expect(clientErrors.filter((body) => body.context?.path === '/tournaments/t-1')).toEqual([]);
+  });
+
+  it('단계형이 아닌 대회(422)도 운영자에게는 할 일이 아니라서 오류 로그 없이 지나간다', async () => {
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+    await settle();
+
+    expect(stageRequests).toEqual(['t-1']);
+    expect(clientErrors.filter((body) => body.context?.path === '/admin/tournaments/t-1/stages')).toEqual([]);
+    expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
+  });
+});
+
+describe('OperationsBoardClient — 자동 진출 완전 동률', () => {
+  function tiedStageView(assigned = false) {
+    const base = { format: 'league', capacity: 2, legs: 1, generated: true, complete: false, stale: false, started: false, sourceVersion: 'v', fixtureIds: [], slots: [], standings: [], registrationIds: [null, null] };
+    return {
+      revision: 7, registrations: [],
+      config: { version: 1, autoAdvance: true, stages: [] },
+      pools: [{ ...base, key: 'main-2', name: '2위 리그', stageKey: 'main', stageName: '본선', stageIndex: 1, sources: [{ poolKey: 'pre-a', rank: 2 }, { poolKey: 'pre-e', rank: 2 }], assigned, candidates: [['a2'], ['e2', 'e3']] }],
+    };
+  }
+
+  it('플랫폼 운영자: 보드 위 한 줄에서 어드민 대진 탭의 그 편성 결정으로 간다', async () => {
+    stageView = tiedStageView();
+    renderBoard('PLATFORM_OPS');
+
+    const notice = await screen.findByRole('list', { name: '동률 결정' });
+    expect(within(notice).getByText('동률 결정이 필요해요 · 2위 리그')).toBeInTheDocument();
+    expect(within(notice).getByRole('link', { name: '2위 리그 동률 정하기' })).toHaveAttribute('href', '/admin/tournaments/t-1/bracket?tie=main-2');
+  });
+
+  it('대회 운영자: 같은 줄이 대회 운영자 화면의 대진 탭으로 간다', async () => {
+    stageView = tiedStageView();
+    renderBoard('TOURNAMENT_DIRECTOR');
+
+    expect(await screen.findByRole('link', { name: '2위 리그 동률 정하기' })).toHaveAttribute('href', '/tournament-management/tournaments/t-1/bracket?tie=main-2');
+  });
+
+  it('구장 담당자는 단계 구성을 묻지 않고 줄도 없다(정할 수 없는 역할)', async () => {
+    stageView = tiedStageView();
+    renderBoard('FIELD_OPERATOR');
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+    await settle();
+
+    expect(stageRequests).toEqual([]);
+    expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
+  });
+
+  it('대조군: 확정한 뒤에는 줄이 없다', async () => {
+    stageView = tiedStageView(true);
+    renderBoard('PLATFORM_OPS');
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+    await waitFor(() => expect(stageRequests).toEqual(['t-1']));
+    await settle();
+
+    expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
+  });
+});
+

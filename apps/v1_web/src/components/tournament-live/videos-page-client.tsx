@@ -10,7 +10,7 @@ import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 // 등록 폼은 리그 어드민 영상 화면과 공유한다 — components/fixture-videos/ 참고.
 import { FixtureVideoAddForm } from '@/components/fixture-videos/fixture-video-add-form';
-import { useV1Tournament } from '@/hooks/use-v1-api';
+import { useOperationsTournamentDetail } from './result-public-view';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
@@ -156,7 +156,7 @@ export function VideosPageClient({ tournamentId }: Props) {
   const role = useTournamentOpsRole();
   /* 머리말 eyebrow 에 쓸 대회명 — 이 화면만 eyebrow 가 없어서 셸 안에서 혼자
      "어느 대회인지" 문맥이 끊겼다. 다른 네 화면과 같은 소스를 쓴다. */
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const videos = useTournamentFixtureVideos(tournamentId);
   const remove = useDeleteFixtureVideo(tournamentId);
   const { toasts, showToast } = useAdminToast();

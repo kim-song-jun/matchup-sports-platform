@@ -17,7 +17,8 @@ import type { V1CompetitionKind, V1TournamentStaffRole } from '@/types/api';
 import type { TournamentOpsOrigin } from '@/lib/session-storage';
 import { fixtureIdFromConsolePath, resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { competitionOpsTitle } from '@/lib/competition-kind';
-import { useV1Tournament, useV1TournamentFields } from '@/hooks/use-v1-api';
+import { useV1TournamentFields } from '@/hooks/use-v1-api';
+import { useOperationsTournamentDetail } from '@/components/tournament-live/result-public-view';
 import { staffRoleLabel } from './badges';
 import { consoleContextLabel, resolveOpsBridge, type OpsBridge } from './ops-bridge';
 import { usePendingResultCount } from './result-partition';
@@ -376,7 +377,7 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
 
   const bridge = resolveOpsBridge({ origin, role, kind: tournamentKind, tournamentId, basePath, isConsole: isFixtureConsole });
   // 콘솔 돌아가기 줄 옆에 어느 경기인지 알린다. 대회 상세는 같은 화면들이 이미 받아 둔 캐시를 쓴다.
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const fields = useV1TournamentFields(tournamentId, { enabled: isFixtureConsole });
   const contextLabel =
     consoleFixtureId === null || !tournament.data

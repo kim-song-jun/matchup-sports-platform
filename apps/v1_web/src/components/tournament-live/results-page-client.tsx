@@ -14,13 +14,12 @@ import { describeResultReviewError } from '@/components/tournament-result-review
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useTournamentEndedFixtures } from '@/hooks/use-tournament-result-review';
-import { useV1Tournament } from '@/hooks/use-v1-api';
 import { extractErrorCode } from '@/lib/error-message';
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { ResultFixtureList, type ResultListItem } from './result-fixture-list';
 import { ResultPanel } from './result-panel';
-import { publicResultViewBlockedReason } from './result-public-view';
+import { publicResultViewBlockedReason, useOperationsTournamentDetail } from './result-public-view';
 
 /** 끝난 경기의 결과를 확정하거나 고치는 한 화면. */
 export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
@@ -31,7 +30,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
   const canAct = canManageTournamentResults(useTournamentOpsRole());
 
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const ended = useTournamentEndedFixtures(tournamentId);
 
   const [pickedFixtureId, setPickedFixtureId] = useState<string | null>(deepLinkFixtureId);
@@ -110,7 +109,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
         tournamentTitle={tournament.data?.title}
         title="결과"
         description="끝난 경기의 결과를 확정하거나 고쳐요."
-        action={ended.isSuccess ? <p className="shrink-0 pt-1 text-[length:var(--font-size-label)] text-[var(--text-muted)]">끝난 경기 {all.length}</p> : undefined}
+        action={ended.isSuccess ? <p className="shrink-0 pt-1 text-[length:var(--font-size-label)] text-[var(--text-body)]">끝난 경기 {all.length}</p> : undefined}
       />
 
       {canAct ? null : (

@@ -30,7 +30,7 @@ export function OperationsBoardPhoneHeader({
           {title}
         </h1>
         <p className="mt-0.5 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">{stats}</p>
-        <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{caption}</p>
+        <p className="text-[length:var(--font-size-caption)] text-[var(--text-body)]">{caption}</p>
         {'href' in publicView ? (
           <Link
             href={publicView.href}

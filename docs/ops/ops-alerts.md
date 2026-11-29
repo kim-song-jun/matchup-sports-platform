@@ -15,6 +15,7 @@ Route 53 헬스 체크 2개(us-east-1) ─▶ 경보 ─▶ 같은 Lambda
 - 서버가 멈추면 수집기 하트비트가 끊겨 「수집기 끊김」 경보가 와요(서버가 스스로 알리지 못하는 경우를 메워요).
 - 이 경보들은 새 SNS 주제(`teameet-prod-ops-slack`)로 가서 Lambda 만 받아요. 기존 주제(`teameet-prod-ops-alerts`)와 메일 구독은 그대로고, 거기에는 백업 경보와 「Slack 전달 실패」 경보만 있어요 — 메일이 오면 곧 실제 문제예요.
 - 배포 중(컨테이너가 새로 만들어진 뒤 3분)에는 5xx 경보가 울리지 않게 빼요.
+- alpha 는 「수집기 끊김」 · 「디스크」 · 「재시작 루프」 · 「heap 부족」 네 가지만 봐요. 재시작 · heap 부족 숫자는 컨테이너를 나누지 않은 합계예요. 「web 재시작」 · 「수집기 단계 실패」는 운영에만 있어요(alpha 는 시험 배포로 컨테이너가 자주 다시 떠요).
 
 ## 메시지 읽는 법
 
@@ -37,7 +38,7 @@ Route 53 헬스 체크 2개(us-east-1) ─▶ 경보 ─▶ 같은 Lambda
 
 ## web 재시작
 
-컨테이너가 다시 시작됐어요(같은 컨테이너 ID 의 `StartedAt` 이 바뀜). 배포로 새로 만든 건 재시작으로 세지 않아요.
+컨테이너가 다시 시작됐어요(같은 컨테이너 ID 의 `StartedAt` 이 바뀜). 배포로 새로 만든 건 재시작으로 세지 않아요. 운영에만 있는 경보예요.
 
 1. `docker ps --format '{{.Names}} {{.Status}}'` 로 어느 컨테이너가 방금 떴는지 봐요.
 2. `docker logs --tail 80 teameet_v1_web` 의 마지막 줄들. `FATAL ERROR ... heap out of memory` 면 아래 「heap 부족」이에요.
@@ -75,14 +76,14 @@ web 컨테이너 사용률이 85% 이상으로 10분 이어졌어요. 안정일 
 
 ## 서버 메모리
 
-서버 사용 가능 메모리가 200MB 밑(주의) 또는 100MB 밑(긴급)이에요. 안정일 때 277~330MB 였어요.
+서버 사용 가능 메모리가 600MB 밑으로 5분(주의) 또는 300MB 밑으로 3분(긴급)이에요. 4GB 서버(11-24 증설 뒤) 7일 최저는 2,542MB 였어요. 서버 크기를 바꾸면 `infra/monitoring/lib/thresholds.mjs` 의 값도 같이 바꿔요.
 
 1. `free -m` 과 `docker stats --no-stream` 으로 누가 쓰는지.
 2. swap 이 같이 늘면 아래 「swap」도 봐요.
 
 ## swap
 
-swap 사용이 1,200MB 를 넘어 10분 이어졌어요(평소 약 450MB). `free -m`, `vmstat 5 3`(si/so 가 계속 0 이 아니면 swap 을 계속 오가는 중).
+swap 사용이 500MB 를 넘어 10분 이어졌어요(4GB 서버에서는 평소 0). `free -m`, `vmstat 5 3`(si/so 가 계속 0 이 아니면 swap 을 계속 오가는 중).
 
 ## 디스크
 
@@ -102,11 +103,11 @@ swap 사용이 1,200MB 를 넘어 10분 이어졌어요(평소 약 450MB). `free
 
 ## 수집기 단계 실패
 
-수집기는 돌지만 일부 단계(인증서 읽기 · nginx 로그 · `df` · `docker stats` · 메모리 읽기)가 5분 내내 실패했어요. 서버는 살아 있어요 — 컨테이너를 못 보는 경우(`docker-inspect` · `docker-logs-*` 실패)만 「수집기 끊김」으로 알려요.
+운영에만 있는 경보예요. 수집기는 돌지만 일부 단계(인증서 읽기 · nginx 로그 · `df` · `docker stats` · 메모리 읽기)가 5분 내내 실패했어요. 서버는 살아 있어요 — 컨테이너를 못 보는 경우(`docker-inspect` · `docker-logs-*` 실패)만 「수집기 끊김」으로 알려요.
 
 1. 서버에서: `journalctl -u teameet-ops-metrics.service -n 30 --no-pager` 에서 `[collector] <단계> failed` 줄을 봐요.
 2. `origin-cert` 면 nginx 컨테이너의 `/etc/letsencrypt` 마운트 아래 `live/teameet.co.kr/fullchain.pem` 을 읽을 수 있는지(`docker inspect` 의 Mounts · 읽기 권한).
-3. `nginx-logs` 가 시간 초과면 nginx 로그가 매우 큰 거예요(`docker inspect -f '{{.LogPath}}' teameet_nginx` 파일 크기를 `stat` 으로만 봐요). `nginx-logs-truncated` 는 1분에 2만 줄을 넘어 5xx · 요청 수가 실제보다 적게 잡힌다는 뜻이에요.
+3. `nginx-logs` 가 시간 초과면 nginx 로그가 매우 큰 거예요(`docker inspect -f '{{.LogPath}}' teameet_nginx` 파일 크기를 `stat` 으로만 봐요). `nginx-logs-truncated` 는 1분에 2만 줄을 넘어 5xx · 요청 수가 실제보다 적게 잡힌다는 뜻이에요. `heap-logs-<컨테이너>-truncated` 는 그 컨테이너가 70초에 2만 줄을 넘게 써서 heap 부족 줄을 놓쳤을 수 있다는 뜻이에요(재시작은 그대로 세요).
 
 ## 인증서
 
@@ -114,7 +115,7 @@ swap 사용이 1,200MB 를 넘어 10분 이어졌어요(평소 약 450MB). `free
 
 ## CPU
 
-서버 CPU 85% 이상 15분, 크레딧 잔고 60 미만, 또는 초과 크레딧 요금 발생이에요. 무제한 모드라 서비스는 느려지지 않고 돈이 나가요. 요청이 늘었는지(봇 포함)는 하루 요약의 요청 수와 봇 비중으로 봐요.
+서버 CPU 85% 이상 15분, 또는 하루 초과 크레딧 요금이 300크레딧(5 vCPU·시간, 공개 단가로 약 $0.25)을 넘었어요. 서버가 기본 몫(20%)보다 조금 높게 돌면 요금이 시간 단위로 붙었다 말았다 해서 하루 합으로 봐요(11-27 · 11-28 하루 합은 122 · 173). 크레딧 잔고는 같은 상태에서 늘 0 이라 잔고 경보는 두지 않아요. 무제한 모드라 서비스는 느려지지 않고 돈이 나가요. 요청이 늘었는지(봇 포함)는 하루 요약의 요청 수와 봇 비중으로 봐요.
 
 ## 서버 자체
 
@@ -131,6 +132,18 @@ Route 53 이 밖에서 `/api/v1/health`(DB 가 안 되면 오류) 또는 `/landi
 ## 백업
 
 `teameet-prod-backup-missing` — 26시간 안에 백업이 성공하지 않았어요. 절차는 [`prod-backup.md`](prod-backup.md) 「실패 감지」를 따라요.
+
+이 경보는 손으로 만든 것이라 `infra/monitoring/install.mjs` 가 만들거나 바꾸거나 지우지 않아요(`--teardown` 도 남겨요). 다시 만들거나 고칠 때 기준이 되는 지금 정의예요(2026-11-29 `describe-alarms` 실측).
+
+| 항목 | 값 |
+|---|---|
+| 지표 | `Teameet/Backup` · `BackupSuccess`(차원 없음) — 백업 스크립트가 성공했을 때만 1 을 올려요 |
+| 판정 | 합계(`Sum`) < 1, 기간 93,600초(26시간) × 1칸 |
+| 데이터 없음 | 위반(`breaching`) — 스크립트 실패 · 타이머 멈춤 · 서버 꺼짐을 모두 잡아요 |
+| 알림 | ALARM · OK 둘 다 SNS `teameet-prod-ops-alerts`(메일) |
+| 설명 | `Teameet prod DB backup did not succeed in the last 26 hours` |
+
+26시간 칸 하나라 칸 경계가 날마다 밀려요. 마지막 성공(11-21 02시 KST) 뒤 약 79시간, 첫 실패(11-22 02:30) 뒤 약 55시간이 지난 11-24 09:06 에야 울렸어요. 그 뒤로는 ALARM 에 머물러 다시 메일을 보내지 않아요.
 
 ## Slack 전달 실패
 

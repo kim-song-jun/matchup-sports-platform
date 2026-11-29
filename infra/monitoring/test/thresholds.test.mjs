@@ -21,11 +21,15 @@ test('every rule is well formed and ids are unique', () => {
   }
 });
 
-test('alpha pages on exactly six things and never as critical', () => {
+test('alpha pages on heartbeat, disk, restart loop and heap death only, never as critical', () => {
   const alpha = rulesFor('alpha');
-  assert.deepEqual(alpha.map((r) => r.id).sort(), ['collector-silent', 'collector-step-failed', 'disk-high', 'heap-oom', 'restart-loop', 'web-restart']);
+  assert.deepEqual(alpha.map((r) => r.id).sort(), ['collector-silent', 'disk-high', 'heap-oom', 'restart-loop']);
   assert.ok(alpha.every((r) => r.severity === 'warning'));
   assert.ok(rulesFor('prod').some((r) => r.severity === 'critical'));
+  for (const id of ['web-restart', 'collector-step-failed']) {
+    assert.ok(rulesFor('prod').some((r) => r.id === id), `prod keeps ${id}`);
+    assert.equal(describeAlarm(`teameet-alpha-${id}`), null);
+  }
 });
 
 test('a restart or heap death alarms on the first minute', () => {
@@ -64,12 +68,32 @@ test('the metric-math expression carries the same numbers as spike5xxValue', () 
   assert.ok(SPIKE_5XX_EXPRESSION.includes('FILL(m3,0)<1'));
 });
 
-test('server memory: 5 low minutes warn, 4 do not; 3 very low minutes are critical', () => {
-  assert.equal(evaluateRule(rule('mem-available-low'), [199, 150, 180, 190, 170]), 'ALARM');
-  assert.equal(evaluateRule(rule('mem-available-low'), [199, 150, 180, 190, 250]), 'OK');
-  assert.equal(evaluateRule(rule('mem-available-low'), [277, 312, 330, 300, 288]), 'OK');
-  assert.equal(evaluateRule(rule('mem-available-critical'), [90, 80, 99]), 'ALARM');
-  assert.equal(evaluateRule(rule('mem-available-critical'), [90, 100, 99]), 'OK');
+test('server memory (4 GB server): 5 minutes under 600 MB warn, 4 do not; 3 minutes under 300 MB are critical', () => {
+  assert.equal(evaluateRule(rule('mem-available-low'), [599, 450, 580, 590, 570]), 'ALARM');
+  assert.equal(evaluateRule(rule('mem-available-low'), [599, 450, 580, 590, 650]), 'OK');
+  // 7-day minimum after the 11-24 resize
+  assert.equal(evaluateRule(rule('mem-available-low'), Array(5).fill(2542)), 'OK');
+  assert.equal(evaluateRule(rule('mem-available-critical'), [290, 150, 299]), 'ALARM');
+  assert.equal(evaluateRule(rule('mem-available-critical'), [290, 300, 299]), 'OK');
+  assert.equal(evaluateRule(rule('mem-available-critical'), [450, 400, 350]), 'OK', 'low but not critical');
+});
+
+test('swap (4 GB server): over 500 MB for 10 minutes warns; the steady 0 MB and a 9-minute burst do not', () => {
+  assert.equal(evaluateRule(rule('swap-high'), Array(10).fill(501)), 'ALARM');
+  assert.equal(evaluateRule(rule('swap-high'), [...Array(9).fill(800), 480]), 'OK');
+  assert.equal(evaluateRule(rule('swap-high'), Array(10).fill(0)), 'OK');
+});
+
+test('CPU surplus credits: a daily sum over 300 warns; the 11-27 and 11-28 days (122 and 173) do not', () => {
+  const surplus = rule('ec2-credit-surplus');
+  assert.equal(surplus.source.period, 86400);
+  assert.equal(surplus.source.stat, 'Sum');
+  assert.equal(evaluateRule(surplus, [122.1]), 'OK');
+  assert.equal(evaluateRule(surplus, [173.1]), 'OK');
+  assert.equal(evaluateRule(surplus, [300]), 'OK');
+  assert.equal(evaluateRule(surplus, [301]), 'ALARM');
+  assert.equal(evaluateRule(surplus, [null]), 'OK', 'no data is a day without charges');
+  assert.equal(RULES.find((r) => r.source.metricName === 'CPUCreditBalance'), undefined, 'no rule watches the credit balance');
 });
 
 test('missing data: a silent collector alarms, a quiet counter does not', () => {
@@ -83,7 +107,6 @@ test('missing data: a silent collector alarms, a quiet counter does not', () => 
 test('prod steady state from the 7-day measurement stays quiet', () => {
   assert.equal(evaluateRule(rule('web-memory-high'), Array(10).fill(70)), 'OK');
   assert.equal(evaluateRule(rule('web-memory-high'), Array(10).fill(99)), 'ALARM');
-  assert.equal(evaluateRule(rule('swap-high'), Array(10).fill(449)), 'OK');
   assert.equal(evaluateRule(rule('disk-high'), [57, 57]), 'OK');
   assert.equal(evaluateRule(rule('disk-high'), [81, 82]), 'ALARM');
   assert.equal(evaluateRule(rule('rds-memory-low'), [51 * 1024 * 1024, 73 * 1024 * 1024, 60 * 1024 * 1024]), 'OK');

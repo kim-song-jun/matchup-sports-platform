@@ -16,7 +16,7 @@ export function MemberAccessStartButton({ userId, enabled }: { userId: string; e
   return (
     <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
       <SectionTitle title="회원으로 접속" compact />
-      <p className="mt-2 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">10분 동안 이 회원의 화면을 조회해요. 채팅 열람과 신청·수정·전송은 차단되며 접속 사유와 시작·종료가 기록돼요.</p>
+      <p className="mt-2 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">10분 동안 이 회원 화면을 봐요. 채팅·쓰기는 막히고 접속 기록이 남아요.</p>
       <button type="button" disabled={!enabled || transition.isPending} onClick={() => { transition.reset(); setOpen(true); }}
         className="mt-4 min-h-[44px] w-full rounded-xl bg-[var(--blue50)] px-4 font-semibold text-[var(--blue700)] disabled:cursor-not-allowed disabled:opacity-50">회원 화면 조회</button>
       <AdminReasonConfirmDialog open={open} title="회원 화면 조회" description={<><p>관리자 로그인은 유지돼요. 활성 일반 회원만 조회할 수 있으며 시작하려면 최근 30분 안에 로그인한 관리자 세션이 필요해요.</p>{transition.isError ? <p role="alert" className="mt-3 text-[var(--red700)]">{extractErrorMessage(transition.error, '회원 조회를 시작하지 못했어요.')}</p> : null}</>}

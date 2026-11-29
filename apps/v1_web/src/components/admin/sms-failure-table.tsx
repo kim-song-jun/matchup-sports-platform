@@ -9,8 +9,8 @@ import type { V1SmsFailureSummary } from '@/types/api';
 /**
  * 서버가 내려주는 eventType 은 자유 문자열이라, 아는 값만 한국어로 바꾸고 모르는 값은
  * 원문을 그대로 보여준다 — 백엔드에 새 이벤트가 추가돼도 빈칸이 되지 않는다.
- * (이메일 인증 실패도 같은 이벤트 유형으로 이 로그에 기록된다 — detail 의
- * channel=email-recovery 로 구분. email-verification.service.ts 실증.)
+ * (이메일 인증 실패도 같은 이벤트 유형으로 이 로그에 기록된다 — detail 맨 앞의
+ * 「이메일 찾기」 로 구분. email-verification.service.ts 실증.)
  */
 const EVENT_TYPE_LABEL: Record<string, string> = {
   SMS_SEND_FAILED: 'SMS 발송 실패',

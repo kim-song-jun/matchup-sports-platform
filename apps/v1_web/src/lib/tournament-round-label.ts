@@ -61,6 +61,23 @@ export function competitionFixtureName(input: CompetitionMatchLabelInput & { dis
   return custom ? custom : competitionMatchLabel(input);
 }
 
+/** 조 이름 앞에 단계 생성기가 붙이는 "1-1 · 예선 · " 머리(stage-plan.ts) — 저장된 조 이름이 이 모양이다. */
+const STAGE_NAME_PREFIX = /^\d+-\d+ · [^·]+ · /;
+
+/**
+ * 목록 줄에 쓰는 짧은 경기 이름 — "A조 1라운드". `competitionFixtureName` 에서 조 이름 앞의 단계 번호·이름을 떼고,
+ * 조가 보일 때는 "조별리그" 를 되풀이하지 않는다. 운영자가 정한 제목이 있으면 그대로 쓴다.
+ * 서버 알림·시드 복사본과 짝이 없는 화면 전용 이름이라 그쪽과 맞출 필요는 없다.
+ */
+export function compactFixtureName(input: CompetitionMatchLabelInput & { displayTitle?: string | null }): string {
+  const custom = input.displayTitle?.trim();
+  if (custom) return custom;
+  const pool = (input.groupName ?? '').trim().replace(STAGE_NAME_PREFIX, '');
+  const leagueRound = LEAGUE_ROUND.exec(input.round.trim());
+  if (leagueRound !== null && pool !== '') return `${pool} ${Number(leagueRound[1])}라운드`;
+  return competitionMatchLabel({ ...input, groupName: pool });
+}
+
 export function competitionMatchLabel({ groupName, round, legNumber, withinGroup = false }: CompetitionMatchLabelInput): string {
   const leg = legNumber != null && legNumber > 1 && !LEAGUE_ROUND.test(round.trim()) ? ` ${legNumber}차` : '';
   const roundPart = `${tournamentRoundLabel(round)}${leg}`;

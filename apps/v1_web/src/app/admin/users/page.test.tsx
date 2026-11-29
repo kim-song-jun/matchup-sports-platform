@@ -141,3 +141,26 @@ describe('AdminUsersPage — 회원 칸 실명 표기', () => {
     expect(screen.getAllByPlaceholderText('닉네임·이메일·전화번호 검색').length).toBeGreaterThan(0);
   });
 });
+
+describe('AdminUsersPage — 소개·필터 설명 정리', () => {
+  beforeEach(() => {
+    search.query = 'status=active';
+  });
+
+  it('제목 아래 소개 문장이 없고, 필터 설명은 한 줄 + ⓘ 로 접혀 있다가 누르면 세 문단이 펼쳐진다', () => {
+    render(<AdminUsersPage />);
+
+    expect(screen.queryByText('플랫폼 전체 회원의 상태를 검색하고 관리해요.')).toBeNull();
+    expect(screen.getByText('여러 개 고를 수 있어요 · 숫자는 겹쳐서 더해도 전체와 달라요')).toBeTruthy();
+    expect(screen.queryByText(/필수정보 완료는 가입 시 약관/)).toBeNull();
+
+    const toggle = screen.getByRole('button', { name: '자세히 보기' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText(/필수정보 완료는 가입 시 약관·기본 프로필 기준이며/)).toBeTruthy();
+    expect(screen.getByText(/같은 그룹은 하나라도, 다른 그룹은 모두 일치하는 회원을 표시해요/)).toBeTruthy();
+    expect(screen.getByText(/숫자를 더한 값은 전체와 다를 수 있어요/)).toBeTruthy();
+  });
+});

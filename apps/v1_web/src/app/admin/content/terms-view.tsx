@@ -432,7 +432,7 @@ export function TermsView() {
                     <ScrollText size={19} className="text-[var(--blue700)]" aria-hidden="true" />
                     <h2 className="text-lg font-bold text-[var(--text-strong)]">{creatingPolicy ? '새 약관 정책' : selected?.name}</h2>
                   </div>
-                  <p className="mt-1 text-xs text-[var(--text-muted)]">발행된 본문은 감사 이력을 위해 수정할 수 없어요.</p>
+                  <p className="mt-1 text-xs text-[var(--text-muted)]">발행한 본문은 고칠 수 없어요.</p>
                 </div>
                 {!creatingPolicy && canWrite ? (
                   <button type="button" onClick={beginNewVersion} className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[var(--tint-blue-border)] px-3 text-sm font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)]">

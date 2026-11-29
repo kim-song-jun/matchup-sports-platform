@@ -444,7 +444,7 @@ describe('EmailLinkService.verifyCode', () => {
 
     expect(await failure(service.verifyCode(CALLER, { code: wrong }))).toMatchObject({ code: 'VERIFICATION_CODE_MISMATCH', status: 400 });
     expect(state.tokens[0].attemptCount).toBe(1);
-    expect(smsEventLog.record).toHaveBeenCalledWith(expect.objectContaining({ detail: 'channel=email 인증 시도 1/5' }));
+    expect(smsEventLog.record).toHaveBeenCalledWith(expect.objectContaining({ detail: '이메일 · 인증 시도 1/5' }));
     for (let attempt = 0; attempt < 4; attempt += 1) await failure(service.verifyCode(CALLER, { code: wrong }));
 
     expect(await failure(service.verifyCode(CALLER, { code: right }))).toMatchObject({ code: 'VERIFICATION_TOO_MANY_ATTEMPTS', status: 400 });

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   importFieldPlacesMutate: vi.fn(),
   // 테스트마다 필드 목록을 바꿀 수 있게 한다(빈 목록 케이스가 이 이슈의 핵심).
   fieldsResult: vi.fn(() => ({ data: { items: [{ id: 'field-1', name: '1번 코트' }] } })),
+  // 배정 현황 목록. 빈 목록 상태를 보려고 테스트마다 바꾼다.
+  staffRows: [] as unknown[],
   // Kind of the tournament the grant dialog is open for; undefined means unknown (treated as a tournament).
   tournamentKind: undefined as string | undefined,
   // 스태프 배정 후보 검색. 배정 폼이 UUID 직접 입력에서 닉네임 검색으로 바뀌며 추가됐다.
@@ -60,7 +62,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1TournamentStaffAssignments: () => ({
     isPending: false,
     isError: false,
-    data: { items: [DIRECTOR_ROW, FIELD_OPERATOR_ROW] },
+    data: { items: mocks.staffRows },
     refetch: vi.fn(),
   }),
   useV1TournamentFields: () => mocks.fieldsResult(),
@@ -98,6 +100,7 @@ describe('StaffClient', () => {
     mocks.importFieldPlacesMutate.mockReset();
     mocks.fieldsResult.mockReturnValue({ data: { items: [{ id: 'field-1', name: '1번 코트' }] } });
     mocks.tournamentKind = undefined;
+    mocks.staffRows = [DIRECTOR_ROW, FIELD_OPERATOR_ROW];
     mocks.candidateSearchResult.mockReturnValue({
       data: { items: [{ id: 'user-seungmin', nickname: '이승민', displayName: null, maskedEmail: 'se***@example.com' }] },
       isError: false,
@@ -116,6 +119,24 @@ describe('StaffClient', () => {
     expect(screen.getAllByText('디렉터윤')[0].compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '기존 경기 장소 추가' }));
     expect(screen.getByRole('status')).toHaveTextContent('경기 장소 2개를 추가했어요. 이미 등록된 장소는 1개예요.');
+  });
+
+  it('제목과 구장 칸 설명은 한 줄로 줄이고, 제목이 말하는 스태프 소개 문장을 두지 않는다', () => {
+    setRole('PLATFORM_OPS');
+    render(<StaffClient tournamentId="t-1" />);
+
+    expect(screen.getByText('경기 설정과 스태프 배정에서 이 구장을 골라요.')).toBeInTheDocument();
+    expect(screen.queryByText(/배정 현황이에요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/이름별로 모을 수 있어요/)).not.toBeInTheDocument();
+  });
+
+  it('배정된 스태프가 없으면 빈 상태는 제목만 말한다', () => {
+    setRole('PLATFORM_OPS');
+    mocks.staffRows = [];
+    render(<StaffClient tournamentId="t-1" />);
+
+    expect(screen.getByText('배정된 스태프가 없어요')).toBeInTheDocument();
+    expect(screen.queryByText(/나눠 맡겨보세요/)).not.toBeInTheDocument();
   });
 
   it('가져오기 실패를 완료로 표시하지 않는다', async () => {

@@ -75,20 +75,6 @@ export function IntegrationsView() {
       <div className="max-w-[560px]">
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5" aria-label="카카오맵 연동 설정">
           <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">카카오맵 연동</h2>
-          <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)] leading-relaxed">
-            REST API 키는 대회 장소 지오코딩(서버 전용)에, JS 키는 대회 상세 지도 임베드에 사용돼요. 두 키
-            모두{' '}
-            <a
-              href="https://developers.kakao.com/console/app"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[var(--blue700)] font-semibold hover:underline"
-            >
-              Kakao Developers
-            </a>
-            에서 앱을 등록하고 발급받아요.
-          </p>
-
           {isError && errorMessage ? (
             <AdminInlineError message={errorMessage} onRetry={() => void refetch()} />
           ) : null}
@@ -135,8 +121,7 @@ export function IntegrationsView() {
                 onCancelDelete={() => setKakaoMapsJsKey(undefined)}
               />
               <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
-                JS 키는 지도 스크립트에 포함되어 브라우저에 그대로 노출돼요 — 카카오 개발자 콘솔에서 이 앱의
-                사용 도메인을 등록해두면 다른 도메인에서의 무단 사용을 막을 수 있어요.
+                JS 키는 브라우저에 보여서, 카카오 콘솔에 사용 도메인을 꼭 등록해 주세요.
               </span>
             </label>
 

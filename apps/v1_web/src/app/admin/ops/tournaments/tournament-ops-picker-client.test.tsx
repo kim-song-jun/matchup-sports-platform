@@ -187,11 +187,11 @@ describe('TournamentOpsPickerClient', () => {
     expect(boardReads).toContain('t-old');
   });
 
-  it('최근 50건이 꽉 차 잘렸으면 그 사실을 알린다', async () => {
+  it('최근 50건이 꽉 차 잘렸으면 오래된 대회는 이름으로 찾으라고 알린다', async () => {
     tournamentRows = Array.from({ length: 60 }, (_, i) => tournament(`t-${i}`, `대회 ${i}`, 'completed', kst('2026-01-10', '09:00')));
     renderPicker();
 
-    expect(await screen.findByText('최근 50건과 진행 중·접수 중 대회를 보여요. 더 오래된 대회는 이름으로 찾아 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('오래된 대회는 이름으로 찾아요.')).toBeInTheDocument();
   });
 
   it('상태 필터 칩이 없고, 접수 중이며 오늘 경기 없는 대회도 전체에서 열 수 있다', async () => {

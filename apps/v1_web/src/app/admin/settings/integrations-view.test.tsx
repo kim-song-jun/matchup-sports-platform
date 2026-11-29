@@ -77,6 +77,14 @@ describe('AdminIntegrationSettingsPage', () => {
     vi.clearAllMocks();
   });
 
+  it('keeps the one thing an operator must do for the browser-visible JS key, without maker jargon or a key-issuing walkthrough', () => {
+    renderPage();
+
+    expect(screen.getByText('JS 키는 브라우저에 보여서, 카카오 콘솔에 사용 도메인을 꼭 등록해 주세요.')).toBeInTheDocument();
+    expect(screen.queryByText(/지오코딩|임베드/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Kakao Developers' })).not.toBeInTheDocument();
+  });
+
   it('shows a delete action only for a key that is actually admin-set (source: "admin")', () => {
     renderPage();
 

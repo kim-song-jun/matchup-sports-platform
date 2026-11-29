@@ -109,7 +109,6 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
       <OpsPageHeader
         tournamentTitle={tournament.data?.title}
         title="결과"
-        description="끝난 경기의 결과를 확정하거나 고쳐요."
         action={ended.isSuccess ? <p className="shrink-0 pt-1 text-[length:var(--font-size-label)] text-[var(--text-muted)]">끝난 경기 {all.length}</p> : undefined}
       />
 
@@ -137,7 +136,6 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
         <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
           <AdminEmpty
             title="아직 끝난 경기가 없어요"
-            description="경기가 끝나면 여기에서 결과를 확정해요."
             action={
               <Link href={`${liveBase}/operations`} className="inline-flex min-h-11 items-center font-semibold text-[var(--blue700)] underline underline-offset-2">
                 운영 보드로 가기

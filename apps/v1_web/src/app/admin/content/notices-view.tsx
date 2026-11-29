@@ -335,9 +335,9 @@ export function NoticesView() {
                 </button>
               ) : null}
             </div>
-            <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-              {editingNotice ? '선택한 공지의 내용과 발행 상태를 수정해요.' : '공지는 팝업과 별도로 공지 목록에 발행돼요.'}
-            </p>
+            {editingNotice ? (
+              <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">선택한 공지의 내용과 발행 상태를 수정해요.</p>
+            ) : null}
           </div>
 
           <form className="flex flex-col gap-3" onSubmit={handleSubmit}>

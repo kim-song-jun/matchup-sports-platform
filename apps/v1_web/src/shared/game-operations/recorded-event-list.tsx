@@ -84,6 +84,10 @@ function participantSuffix(
   return '';
 }
 
+function NoRecordsNote({ plain }: { readonly plain: boolean }) {
+  return <p className={`py-3 text-xs text-[var(--text-muted)] ${plain ? '' : 'px-1'}`}>아직 기록이 없어요.</p>;
+}
+
 /** 「경기 시작 취소」 뒤의 기록만 목록에 오른다 — 그 앞은 취소된 경기의 것이다. */
 function eventsAfterStartReset(history: readonly GameEventRecord[]): readonly GameEventRecord[] {
   const lastReset = history.reduce((sequence, event) =>
@@ -185,13 +189,7 @@ export function RecordedEventList({
   const [showCancelled, setShowCancelled] = useState(false);
   const plain = appearance === 'plain';
   const events = eventsAfterStartReset(history);
-  if (events.length === 0) {
-    return (
-      <p className={`py-3 text-xs text-[var(--text-muted)] ${plain ? '' : 'px-1'}`}>
-        아직 기록이 없어요.
-      </p>
-    );
-  }
+  if (events.length === 0) return <NoRecordsNote plain={plain} />;
 
   const sideName = new Map(sides.map((side) => [side.id, side.displayNameSnapshot]));
   /**
@@ -266,7 +264,7 @@ export function RecordedEventList({
   if (listedEvents.length === 0) {
     return (
       <>
-        <p className={`py-3 text-xs text-[var(--text-muted)] ${plain ? '' : 'px-1'}`}>아직 기록이 없어요.</p>
+        <NoRecordsNote plain={plain} />
         {cancelledToggle}
       </>
     );

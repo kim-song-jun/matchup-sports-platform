@@ -964,8 +964,8 @@ describe('TournamentApplyPageClient GA events', () => {
     });
   });
 
-  describe('"대회 상세로 돌아가기" CTA는 받은 from 을 잇는다', () => {
-    it('대회 정보를 못 불러왔을 때의 CTA가 받은 from 을 싣는다', async () => {
+  describe('"대회 상세로 돌아가기" CTA는 상세 경로만 쓴다', () => {
+    it('대회 정보를 못 불러왔을 때의 CTA는 주소에 옛 from 이 남아 있어도 상세 경로만 쓴다', async () => {
       searchParams = new URLSearchParams({ from: '/home' });
       tournamentApplyApiMocks.useV1Tournament.mockReturnValue({
         data: undefined,
@@ -978,13 +978,10 @@ describe('TournamentApplyPageClient GA events', () => {
       render(<TournamentApplyPageClient tournamentId="tournament-1" />);
 
       const cta = await screen.findByRole('link', { name: '대회 상세로 돌아가기' });
-      expect(cta).toHaveAttribute(
-        'href',
-        `/tournaments/tournament-1?from=${encodeURIComponent('/home')}`,
-      );
+      expect(cta).toHaveAttribute('href', '/tournaments/tournament-1');
     });
 
-    it('본인인증 게이트의 CTA도 받은 from 을 싣는다', async () => {
+    it('본인인증 게이트의 CTA도 상세 경로만 쓴다', async () => {
       searchParams = new URLSearchParams({ from: '/home' });
       tournamentApplyApiMocks.useV1AuthMe.mockReturnValue({
         data: { verification: { phoneVerified: false } },
@@ -995,13 +992,10 @@ describe('TournamentApplyPageClient GA events', () => {
       render(<TournamentApplyPageClient tournamentId="tournament-1" />);
 
       const cta = await screen.findByRole('link', { name: '대회 상세로 돌아가기' });
-      expect(cta).toHaveAttribute(
-        'href',
-        `/tournaments/tournament-1?from=${encodeURIComponent('/home')}`,
-      );
+      expect(cta).toHaveAttribute('href', '/tournaments/tournament-1');
     });
 
-    it('대조군: from 없이 신청을 받지 않는 대회에 들어오면 CTA는 상세 경로만 쓴다', async () => {
+    it('신청을 받지 않는 대회에 들어오면 CTA는 상세 경로만 쓴다', async () => {
       tournamentApplyApiMocks.useV1Tournament.mockReturnValue({
         data: makeTournament({ status: 'in_progress' }),
         isLoading: false,
@@ -1031,7 +1025,7 @@ describe('TournamentApplyPageClient GA events', () => {
       render(<TournamentApplyPageClient tournamentId="tournament-1" />);
 
       const cta = await screen.findByRole('link', { name: '리그 상세로 돌아가기' });
-      expect(cta).toHaveAttribute('href', `/tournaments/tournament-1?from=${encodeURIComponent('/home')}`);
+      expect(cta).toHaveAttribute('href', '/tournaments/tournament-1');
       expect(screen.queryByText(/대회 상세로 돌아가기/)).not.toBeInTheDocument();
     });
 

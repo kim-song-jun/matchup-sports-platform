@@ -150,7 +150,7 @@ export function HomePopupDialog({ popup, location }: { popup: HomePopup | null; 
             className="tm-text-label"
             style={{ margin: '24px 0 0', color: 'var(--text-muted)', lineHeight: 1.65, maxHeight: 'min(52vh, 440px)', overflowY: 'auto' }}
           >
-            <RichContentRenderer content={popup.content} legacyBody={popup.body} />
+            <RichContentRenderer content={popup.content} legacyBody={popup.body} priorityFirstImage />
           </div>
         </div>
 

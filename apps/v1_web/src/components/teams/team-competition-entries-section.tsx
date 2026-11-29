@@ -5,7 +5,6 @@ import { formatTournamentDateMedium } from '@/lib/date-utils';
 import { competitionDetailHref } from '@/lib/fixture-detail-route';
 import { registrationRosterPath } from '@/lib/game-roster-routes';
 import { rosterStateBadgeLabel } from '@/lib/roster-editability';
-import { withFromPath } from '@/lib/session-storage';
 import { tournamentRegistrationStatusConfig } from '@/lib/v1-status-labels';
 import { getTournamentStatusConfig } from '@/lib/v1-tournament-status';
 import type { V1TeamCompetitionEntries } from '@/types/api';
@@ -37,10 +36,9 @@ export type TeamCompetitionEntriesModel = {
 
 const ENDED = new Set(['completed', 'cancelled']);
 
-/** `GET /teams/:teamId/competition-entries` 응답 → 팀 상세 줄. 링크는 이 팀 화면을 출처로 싣는다. */
+/** `GET /teams/:teamId/competition-entries` 응답 → 팀 상세 줄. */
 export function toCompetitionEntryRows(
   entries: V1TeamCompetitionEntries,
-  selfHref: string,
   now: number = Date.now(),
 ): TeamCompetitionEntryRow[] {
   return entries.items.map((entry) => {
@@ -58,12 +56,12 @@ export function toCompetitionEntryRows(
       key: entry.registrationId,
       kind: isLeague ? 'LEAGUE' : 'TOURNAMENT',
       title: entry.title,
-      href: competitionDetailHref({ isRegularLeague: isLeague, competitionId: entry.competitionId, fromHref: selfHref }),
+      href: competitionDetailHref({ isRegularLeague: isLeague, competitionId: entry.competitionId }),
       statusLabel: status.label,
       statusColor: status.textColor,
       playerCount: entry.playerCount,
       rosterNote,
-      rosterHref: withFromPath(registrationRosterPath(entry.competitionId, entry.registrationId), selfHref),
+      rosterHref: registrationRosterPath(entry.competitionId, entry.registrationId),
       canEdit: entries.viewerCanManageRoster && entry.rosterEditable,
     };
   });

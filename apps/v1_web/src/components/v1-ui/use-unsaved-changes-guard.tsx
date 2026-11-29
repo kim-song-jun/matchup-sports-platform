@@ -39,8 +39,8 @@ const GUARD_POP_PRIORITY = 10;
 // Our own buffer back() whose pop never arrives is given up after this long.
 const CONSUME_TIMEOUT_MS = 1000;
 const EXIT_URL = '/home';
-// Where a leave goes when the form is the tab's first entry: its parent (`?from=` → route chrome), else home.
-const exitUrl = () => resolveColdStartParent(window.location.pathname, window.location.search) ?? EXIT_URL;
+// Where a leave goes when the form is the tab's first entry: its parent (route chrome), else home.
+const exitUrl = () => resolveColdStartParent(window.location.pathname) ?? EXIT_URL;
 const withinScope = (pathname: string, scope: string) => pathname === scope || pathname.startsWith(`${scope}/`);
 
 /**

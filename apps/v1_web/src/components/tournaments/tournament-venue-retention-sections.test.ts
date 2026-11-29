@@ -9,11 +9,6 @@ import {
 } from './tournament-venue-retention-sections';
 import type { V1PlaceView, V1ReviewListItem, V1TournamentFixture } from '@/types/api';
 
-vi.mock('next/navigation', () => ({
-  usePathname: () => '/tournaments/t1',
-  useSearchParams: () => new URLSearchParams('from=%2Fhome'),
-}));
-
 // PlaceCard 의 지도 미리보기가 JS 키를 이 훅으로 받는다 — 키 없음 상태를 고정해 지도 SDK 를 건드리지 않는다.
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1PublicKakaoMapsKey: () => ({ data: { kakaoMapsJsKey: null }, isLoading: false }),
@@ -107,9 +102,6 @@ describe('TournamentVenuePrepSection — 현장 안내', () => {
 
 const NO_FIXTURES: V1TournamentFixture[] = [];
 
-// 시상·후기 행은 ?from= 을 싣는다 — 도착 경로만 비교하고 from 은 아래 전용 테스트가 본다.
-const hrefPath = (el: HTMLElement) => (el.getAttribute('href') ?? '').split('?')[0];
-
 describe('TournamentPostEventHubSection — completed action list vs default hub (regression guard)', () => {
   it('renders only the awards, bracket, and reviews actions when the completed hero owns /results', () => {
     render(
@@ -126,7 +118,7 @@ describe('TournamentPostEventHubSection — completed action list vs default hub
     // 행마다 라벨이 약속하는 화면으로 가야 한다 — 한때 "최종 결과·시상"이 경기별 결과
     // 목록(/results)으로, "대회 후기"가 시상 화면(/awards)으로 가서 두 행이 서로의
     // 화면을 가리키고 있었다(오너 지적: "이건 대회 후기를 보러가는거고").
-    expect(hrefPath(screen.getByRole('link', { name: /최종 결과·시상/ }))).toBe('/tournaments/tour-42/awards');
+    expect(screen.getByRole('link', { name: /최종 결과·시상/ })).toHaveAttribute('href', '/tournaments/tour-42/awards');
     expect(screen.getByRole('link', { name: /대진표·조별 순위/ })).toHaveAttribute(
       'href',
       '/tournaments/tour-42/bracket',
@@ -134,29 +126,8 @@ describe('TournamentPostEventHubSection — completed action list vs default hub
     expect(screen.queryByRole('link', { name: /경기별 결과·기록/ })).not.toBeInTheDocument();
     // 후기 행은 대회 컨텍스트를 유지해야 한다 — 예전엔 '/my/reviews'로 보내 "어느 대회의
     // 후기를 쓰려던 건지"가 사라졌고, 사용자가 목록에서 대회를 다시 찾아야 했다.
-    expect(hrefPath(screen.getByRole('link', { name: /대회 후기/ }))).toBe('/tournaments/tour-42/reviews');
+    expect(screen.getByRole('link', { name: /대회 후기/ })).toHaveAttribute('href', '/tournaments/tour-42/reviews');
     expect(screen.getByText('대회 후 더보기')).toBeInTheDocument();
-  });
-
-  it('시상·후기 행은 지금 개요 주소를 출처(from)로 싣는다 — 상단 뒤로가기가 개요로 돌아오게', () => {
-    render(
-      createElement(TournamentPostEventHubSection, {
-        tournamentId: 'tour-42',
-        status: 'completed',
-        fixtures: NO_FIXTURES,
-        hasAnnouncements: false,
-        sponsorCount: 0,
-        announcements: [],
-      }),
-    );
-    for (const [name, path] of [
-      [/최종 결과·시상/, '/tournaments/tour-42/awards'],
-      [/대회 후기/, '/tournaments/tour-42/reviews'],
-    ] as const) {
-      const url = new URL(screen.getByRole('link', { name }).getAttribute('href') as string, 'https://x.test');
-      expect(url.pathname).toBe(path);
-      expect(url.searchParams.get('from')).toBe('/tournaments/t1?from=%2Fhome');
-    }
   });
 
   it('renders nothing for draft/open/closed tournaments — too early for any "대회 후" content', () => {
@@ -272,7 +243,7 @@ describe('TournamentFixtureReviewEntrySection', () => {
     expect(screen.getByText('A조 · 조별 1라운드')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /팀A 대 팀B/ })).toHaveAttribute(
       'href',
-      `/my/reviews/tournament_fixture/fixture-9?from=${encodeURIComponent('/tournaments/t1?from=%2Fhome')}`,
+      '/my/reviews/tournament_fixture/fixture-9',
     );
     expect(screen.getByText('남은 리뷰 5개')).toBeInTheDocument();
   });

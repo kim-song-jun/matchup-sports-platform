@@ -6,12 +6,11 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { trackEvent } from '@/lib/analytics';
 import { normalizeNotificationHref } from '@/lib/notification-route';
-import { getCurrentRedirectPath, getLoginPathForRedirect, withFromPath } from '@/lib/session-storage';
+import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 import { clearStoredV1SessionAfterAuthLoss } from '@/lib/session-expiry';
 import { isUnauthenticatedError } from '@/lib/api-client';
 import { replaceDocument } from '@/lib/navigation-history';
 import { disconnectV1Socket } from '@/lib/v1-socket';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { ChatSafetyDialog, type ChatSafetyTarget } from './chat-safety-dialog';
 import { useV1ChatListSocket, useV1ChatRoomSocket } from '@/hooks/use-v1-realtime-socket';
 import {
@@ -161,7 +160,6 @@ function useChatListPageModel(): ChatListViewModel {
 }
 
 export function ChatRoomPageClient({ roomId }: { roomId: string }) {
-  const currentHref = useCurrentHref();
   const [safety, setSafety] = useState<ChatSafetyTarget | 'manage' | null>(null);
   // 실시간 수신. 이 훅은 만들어져 있었지만 **어디에도 마운트되지 않아** 열어 둔 채팅방에
   // 새 메시지가 실시간으로 들어오지 않았다 -- 30초 stale 이 지난 뒤 창 포커스가 바뀔 때만
@@ -228,7 +226,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   const isLoading = room.isPending || messages.isPending;
   // 말풍선은 실제 메시지를 받아온 뒤에만 그린다 — 불러오는 동안은 스켈레톤만 보인다(예시 대화를 깔면
   // 다른 채팅방의 대화처럼 잠깐 보였다).
-  const messageItems = messages.data ? items.map((message) => toChatMessageModel(message, currentHref, roomId)) : [];
+  const messageItems = messages.data ? items.map((message) => toChatMessageModel(message, roomId)) : [];
   const shareQueries = [mySchedules, joinedMatches, createdMatches];
   const model: ChatRoomViewModel = {
     onMessageSafety: setSafety,
@@ -240,8 +238,7 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
           sub: chatRoomContextSub(room.data.roomType),
           typeLabel: chatRoomTypeLabel(room.data.roomType),
           linkLabel: room.data.linkedTarget.route ? chatRoomDestinationLabel(room.data.roomType) : null,
-          // 연결된 화면에서 뒤로가면 이 채팅방으로 돌아온다.
-          href: room.data.linkedTarget.route ? withFromPath(room.data.linkedTarget.route, currentHref) : '/chat',
+          href: room.data.linkedTarget.route || '/chat',
         }
       : { title: '', sub: '', href: '/chat', typeLabel: '', linkLabel: null },
     teamContact: contact,
@@ -465,7 +462,7 @@ const SHARE_LABEL = { team_schedule: '일정', match: '매치' } as const;
 /** 서버 채팅 파일 한도(CHAT_FILE_MAX_BYTES)와 같게. */
 const CHAT_FILE_MAX_BYTES = 10 * 1024 * 1024;
 
-function toChatMessageModel(message: V1ChatMessage, currentHref: string | null, roomId: string): ChatRoomViewModel['messages'][number] {
+function toChatMessageModel(message: V1ChatMessage, roomId: string): ChatRoomViewModel['messages'][number] {
   if (message.messageType === 'system') {
     return {
       id: message.messageId,
@@ -502,7 +499,6 @@ function toChatMessageModel(message: V1ChatMessage, currentHref: string | null, 
       : message.messageType === 'share'
         ? {
             kind: 'share' as const,
-            // 카드에서 연 화면의 뒤로가기가 이 채팅방으로 돌아오게 출처를 싣는다.
             share: message.shareCard
               ? {
                   label: SHARE_LABEL[message.shareCard.kind],
@@ -510,7 +506,7 @@ function toChatMessageModel(message: V1ChatMessage, currentHref: string | null, 
                   when: formatTournamentDateTimeShort(message.shareCard.startAt),
                   place: message.shareCard.place,
                   sub: message.shareCard.sub,
-                  href: withFromPath(message.shareCard.route, currentHref),
+                  href: message.shareCard.route,
                 }
               : null,
           }

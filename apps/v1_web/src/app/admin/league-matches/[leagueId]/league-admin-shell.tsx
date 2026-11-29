@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 import {
   AdminLeagueStatePill,
@@ -13,10 +13,10 @@ import {
 } from '@/components/admin';
 import { AdminTabNav, splitTabGroups, type AdminTabNavGroup } from '@/components/admin/admin-tab-nav';
 import { TournamentOpsQuickLinks } from '@/app/admin/tournaments/[id]/tournament-ops-quick-links';
+import { useAdminListReturnHref } from '@/app/admin/use-admin-url-list-query';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
-import { sanitizeRedirectPath } from '@/lib/session-storage';
 import { LeagueRegistrationActions } from './league-registration-actions';
 import { LeagueStateModal } from './league-state-modal';
 import { Button } from '@/components/v1-ui/button';
@@ -40,12 +40,8 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
   const [stateModalOpen, setStateModalOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const pathname = usePathname();
-  // 목록에서 넘어온 출처(`?from=`) — 값이 하나이고 로컬 경로일 때만 믿는다. 섹션을 옮겨도 이어지도록
-  // 섹션 링크에도 붙인다.
-  const fromValues = useSearchParams().getAll('from');
-  const from = fromValues.length === 1 ? sanitizeRedirectPath(fromValues[0]) : null;
-  const returnHref = from ?? '/admin/league-matches';
-  const query = from === null ? '' : `?from=${encodeURIComponent(from)}`;
+  // 섹션을 옮겨도 목록의 검색·필터를 잃지 않게, 허브가 마지막으로 본 목록 주소를 돌려받는다.
+  const returnHref = useAdminListReturnHref('/admin/league-matches');
   const basePath = `/admin/league-matches/${encodeURIComponent(leagueId)}`;
 
   if (isPending) {
@@ -170,7 +166,6 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
         more={{ label: '더보기', groups: nav.more }}
         basePath={basePath}
         pathname={pathname}
-        query={query}
       />
 
       <div className="mt-6 min-w-0">{children}</div>

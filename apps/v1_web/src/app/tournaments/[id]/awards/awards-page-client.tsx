@@ -21,9 +21,7 @@ import { usePublicTournamentPlayerRecords } from '@/components/public-game-recor
 import { ProfileAvatar } from '@/components/users/public-profile-client';
 import { TournamentPlayerRecordsSections } from '@/components/public-game-records/player-records-sections';
 import { extractErrorMessage } from '@/lib/error-message';
-import { shouldProbeV1Session, sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
-import { useSearchParams } from 'next/navigation';
-import { useShellOverride } from '@/components/v1-ui/shell-override';
+import { shouldProbeV1Session } from '@/lib/session-storage';
 import { trackEvent } from '@/lib/analytics';
 import { isUnauthenticatedError, retryTransientFailure, V1ApiError, v1Get } from '@/lib/api-client';
 import { TournamentFlowNav } from '@/components/tournaments/tournament-flow-nav';
@@ -36,7 +34,6 @@ import { TournamentAwardIcon } from '@/components/tournaments/tournament-award-i
 import { isLeagueCompetition } from '@/lib/competition-kind';
 import { displayInitials } from '@/lib/display-initials';
 import { AvatarFallback } from '@/components/v1-ui/avatar-fallback';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { bracketTrackLabel, orderedBracketTracks, sortByBracketTrackOrder } from '@/lib/bracket-track';
 import { threeTeamBracketThird } from '@/lib/three-team-bracket';
 
@@ -357,15 +354,11 @@ function PrizeSection({
  * 옆에서 뒷받침한다. 기록이 없으면 안내 문구를 보여준다.
  */
 function PlayerRecordsSection({ tournamentId, isRegularLeague }: { tournamentId: string; isRegularLeague: boolean }) {
-  // 프로필에서 뒤로가면 이 시상 화면(받은 출처 포함)으로 돌아온다.
-  const currentHref = useCurrentHref();
   const tournamentRecords = usePublicTournamentPlayerRecords(tournamentId, { enabled: !isRegularLeague });
   const leagueRecords = useV1LeagueMatchPlayerRecords(isRegularLeague ? tournamentId : '');
   const records = isRegularLeague ? leagueRecords : tournamentRecords;
-  // 뒤로가기가 이 어워드 화면으로 돌아오도록 출처를 함께 넘긴다(public-profile-client.tsx가 `?from=`을 읽는다).
-  // 일반 대회 행의 profileHref는 서버가 bare `/users/:id`로 준다 — 두 분기 모두 여기서 붙인다.
-  const profileHref = (userId: string) =>
-    withFromPath(`/users/${userId}`, currentHref);
+  // 일반 대회 행의 profileHref는 서버가 bare `/users/:id`로 준다 — 두 분기 모두 여기서 채운다.
+  const profileHref = (userId: string) => `/users/${userId}`;
   const withProfileHref = <T extends { userId: string }>(rows: readonly T[] | undefined) =>
     rows?.map((row) => ({ ...row, profileHref: profileHref(row.userId) }));
   const goals = isRegularLeague
@@ -385,8 +378,6 @@ function PlayerRecordsSection({ tournamentId, isRegularLeague }: { tournamentId:
 }
 
 function IndividualAwardsSection({ tournament }: { tournament: V1TournamentDetail }) {
-  // 프로필에서 뒤로가면 이 시상 화면(받은 출처 포함)으로 돌아온다.
-  const currentHref = useCurrentHref();
   const awards = tournament.awards ?? [];
   const isScoped = awards.some((award) => Boolean(award.bracketTrack && award.bracketTrack !== 'overall'));
   const awardGroups = isScoped
@@ -426,7 +417,7 @@ function IndividualAwardsSection({ tournament }: { tournament: V1TournamentDetai
           // 공개한다 — recipientUserId가 있을 때만(탈퇴 계정 제외, presenter가 걸러줌)
           // 같은 방식으로 아바타+링크를 붙인다. 없으면 기존 아이콘·일반 텍스트 그대로.
           const profileHref = award.recipientUserId
-            ? withFromPath(`/users/${award.recipientUserId}`, currentHref)
+            ? `/users/${award.recipientUserId}`
             : null;
           const content = (
             <>
@@ -921,8 +912,6 @@ export function useTournamentReviewWriteGate(
 
 /* ── 리뷰 섹션 (실제 데이터 + 권한 gate) ── */
 function ReviewsSection({ tournament }: { tournament: V1TournamentDetail }) {
-  // 후기 화면의 뒤로가기가 이 시상 화면(받은 출처 포함)으로 돌아오게 한다.
-  const currentHref = useCurrentHref();
   const [showForm, setShowForm] = useState(false);
   const reviewGate = useTournamentReviewWriteGate(tournament.id, tournament.status);
   const { isCompleted, isParticipant, alreadyReviewed, canWrite } = reviewGate;
@@ -1007,7 +996,7 @@ function ReviewsSection({ tournament }: { tournament: V1TournamentDetail }) {
             ))}
             {reviews.length > REVIEW_EMBED_CAP && (
               <Link
-                href={withFromPath(`/tournaments/${tournament.id}/reviews`, currentHref)}
+                href={`/tournaments/${tournament.id}/reviews`}
                 className="tm-btn tm-btn-sm tm-btn-outline"
                 style={{ justifyContent: 'center' }}
               >
@@ -1237,9 +1226,6 @@ export function AwardsPageClient({
   tournamentId: string;
   seed?: V1TournamentDetail | null;
 }) {
-  // route-chrome 표는 awards 뒤로가기를 results 로 고정한다 — 개요 등에서 from 을 달고 왔으면 그곳으로 돌아간다.
-  const backFrom = sanitizeRedirectPath(useSearchParams()?.get('from'));
-  useShellOverride({ backHref: backFrom ?? undefined });
   const { data, isPending, isError, error, refetch } = useV1Tournament(tournamentId, { seed });
 
   // isPending — 서버 렌더에서 isLoading 은 false 라 오류 분기로 떨어진다(대회 상세와 같다).

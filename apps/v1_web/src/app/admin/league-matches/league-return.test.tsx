@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { renderToString } from 'react-dom/server';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installActualNextReplaceBoundary, type NextRestoreAction } from '@/test/helpers/next-history-boundary';
@@ -95,6 +95,7 @@ async function renderDetail() {
 describe('MD-QA #25 관리자 리그 목록 복귀', () => {
   beforeEach(() => {
     searchSnapshot = null;
+    window.sessionStorage.clear();
     navigate(LIST_PATH);
   });
 
@@ -137,9 +138,8 @@ describe('MD-QA #25 관리자 리그 목록 복귀', () => {
     expect(screen.queryByText(`${SERIES_TITLE} 1시즌 1부`)).not.toBeInTheDocument();
   });
 
-  it('이전 상태 snapshot이 늦게 도착해도 최신 진행 중 선택과 실제 목록 및 상세 출처를 유지한다', async () => {
+  it('이전 상태 snapshot이 늦게 도착해도 최신 진행 중 선택과 상세에서 돌아올 목록 주소를 유지한다', async () => {
     const user = userEvent.setup();
-    navigate(`${LIST_PATH}?from=%2Fadmin`);
     const view = render(<AdminLeagueHubPage />);
     searchSnapshot = new URLSearchParams(window.location.search);
     await user.click(screen.getByRole('button', { name: /^시즌 진행 중/ }));
@@ -156,11 +156,9 @@ describe('MD-QA #25 관리자 리그 목록 복귀', () => {
     expect(new URLSearchParams(window.location.search).get('status')).toBe('completed');
     await user.click(screen.getByRole('tab', { name: '정규 리그' }));
     fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: '독립 팀 리그 상세 보기' }));
-    const from = new URLSearchParams(window.location.search).get('from');
-    expect(from).toBe(`${LIST_PATH}?status=completed&from=%2Fadmin`);
     view.unmount();
     await renderDetail();
-    expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', from);
+    await waitFor(() => expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', `${LIST_PATH}?status=completed`));
   });
 
   it('이전 리그 체계 탭 snapshot이 늦게 도착해도 최신 정규 리그 탭과 선택을 유지한다', async () => {
@@ -179,13 +177,13 @@ describe('MD-QA #25 관리자 리그 목록 복귀', () => {
     expect(within(screen.getByRole('table')).getAllByRole('button', { name: /상세 보기/ })).toHaveLength(1);
   });
 
-  it('native Back/Forward로 상태를 복원하고 설치된 Next history 경계가 출처와 hash 및 내부 상태를 보존한다', async () => {
+  it('native Back/Forward로 상태를 복원하고 설치된 Next history 경계가 hash 및 내부 상태를 보존하며 상세에서 돌아올 목록 주소를 남긴다', async () => {
     const user = userEvent.setup();
-    navigate(`${LIST_PATH}?status=in_progress&from=%2Fadmin#leagues`);
+    navigate(`${LIST_PATH}?status=in_progress#leagues`);
     const view = render(<AdminLeagueHubPage />);
-    window.history.pushState(null, '', `${LIST_PATH}?status=completed&from=%2Fadmin#leagues`);
+    window.history.pushState(null, '', `${LIST_PATH}?status=completed#leagues`);
     view.rerender(<AdminLeagueHubPage />);
-    searchSnapshot = new URLSearchParams(`status=in_progress&from=%2Fadmin`);
+    searchSnapshot = new URLSearchParams('status=in_progress');
     view.rerender(<AdminLeagueHubPage />);
     expect(screen.getByRole('button', { name: /^종료/ })).toHaveAttribute('aria-pressed', 'true');
     for (const [direction, label, count] of [['back', /^시즌 진행 중/, 2], ['forward', /^종료/, 1]] as const) {
@@ -209,7 +207,9 @@ describe('MD-QA #25 관리자 리그 목록 복귀', () => {
       expect(restored.at(-1)?.url.searchParams.get('status')).toBe('in_progress');
       expect(restored.at(-1)?.url.hash).toBe('#leagues');
       fireEvent.click(within(screen.getByRole('table')).getByRole('button', { name: `${SERIES_TITLE} 1시즌 1부 상세 보기` }));
-      expect(new URLSearchParams(window.location.search).get('from')).toBe(`${LIST_PATH}?status=in_progress&from=%2Fadmin#leagues`);
+      view.unmount();
+      await renderDetail();
+      await waitFor(() => expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', `${LIST_PATH}?status=in_progress`));
     } finally {
       restoreBoundary();
     }
@@ -224,14 +224,12 @@ describe('MD-QA #25 관리자 리그 목록 복귀', () => {
     }
   });
 
-  it('상태 조건과 기존 출처를 탭 전환에 보존하고 외부 URL 변경에 맞춰 복원한다', async () => {
+  it('상태 조건을 탭 전환에 보존하고 외부 URL 변경에 맞춰 복원한다', async () => {
     const user = userEvent.setup();
-    navigate(`${LIST_PATH}?from=%2Fadmin`);
     const view = render(<AdminLeagueHubPage />);
     await user.click(screen.getByRole('button', { name: /^시즌 진행 중/ }));
     await user.click(screen.getByRole('tab', { name: '리그 체계' }));
     expect(new URLSearchParams(window.location.search).get('status')).toBe('in_progress');
-    expect(new URLSearchParams(window.location.search).get('from')).toBe('/admin');
     await user.click(screen.getByRole('tab', { name: '정규 리그' }));
     expect(screen.getByRole('button', { name: /^시즌 진행 중/ })).toHaveAttribute('aria-pressed', 'true');
     expect(within(screen.getByRole('table')).getAllByRole('button', { name: /상세 보기/ })).toHaveLength(2);
@@ -250,31 +248,16 @@ describe('MD-QA #25 관리자 리그 목록 복귀', () => {
     expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', LIST_PATH);
   });
 
-  it.each([
-    'https://evil.example/admin/league-matches',
-    '//evil.example/admin/league-matches',
-    '/\\evil.example/admin/league-matches',
-    '/..//evil.example',
-    'javascript:alert(1)',
-    '/login?redirect=/admin',
-  ])('검증되지 않은 출처 %s는 기본 목록으로 돌아간다', async (from) => {
-    navigate(`${LIST_PATH}/ad210000-0000-4000-8000-000000000001?from=${encodeURIComponent(from)}`);
+  it('옛 주소의 ?from= 꼬리는 읽지 않는다 — 기억된 목록이 없으면 기본 목록으로 돌아간다', async () => {
+    navigate(`${LIST_PATH}/ad210000-0000-4000-8000-000000000001?from=${encodeURIComponent(`${LIST_PATH}?status=in_progress`)}`);
     await renderDetail();
     expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', LIST_PATH);
   });
 
-  it('중복 from 값은 선택하지 않고 기본 목록으로 돌아간다', async () => {
-    navigate(
-      `${LIST_PATH}/ad210000-0000-4000-8000-000000000001?from=${encodeURIComponent(`${LIST_PATH}?status=in_progress`)}&from=${encodeURIComponent('//evil.example')}`,
-    );
+  it('기억된 목록 주소가 다른 경로를 가리키면 쓰지 않는다', async () => {
+    window.sessionStorage.setItem('teameet.admin.listReturn:/admin/league-matches', '//evil.example/admin/league-matches');
+    navigate(`${LIST_PATH}/ad210000-0000-4000-8000-000000000001`);
     await renderDetail();
     expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', LIST_PATH);
-  });
-
-  it('검증된 목록 조건과 중첩된 로컬 출처는 그대로 돌려준다', async () => {
-    const from = `${LIST_PATH}?status=in_progress&from=%2Fadmin%2Fleague-series%3Ftab%3Dseries`;
-    navigate(`${LIST_PATH}/ad210000-0000-4000-8000-000000000001?from=${encodeURIComponent(from)}`);
-    await renderDetail();
-    expect(screen.getByRole('link', { name: '리그 목록으로' })).toHaveAttribute('href', from);
   });
 });

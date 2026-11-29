@@ -9,14 +9,9 @@ export type ShellOverride = {
   topbarActions?: ReactNode;
   hasNewNotification?: boolean;
   desktopHead?: boolean;
-  // 검색 파라미터(`?from=events&sport=...`)에 따라 뒤로가기 목적지가 달라지는 라우트용.
-  // route-chrome 테이블의 backHref는 라우트 파라미터 함수만 받고 검색 파라미터는 못
-  // 받는다(RouteChromeConfig['backHref'], lib/route-chrome/types.ts) — 이 필드가 그
-  // 간극을 메운다. 다른 override 필드와 동일하게 `??` 병합(app-shell-frame.tsx)이라
-  // "명시적으로 undefined"와 "필드 자체가 없음"을 구분하지 않는다 — 즉 override로
-  // 테이블의 backHref를 "뒤로가기 버튼 없음"으로 지울 수는 없다. 다른 5개 필드도 같은
-  // 제약을 이미 갖고 있으므로(title을 override로 "제목 없음"으로 만들 수 없는 것과 동일)
-  // 이 필드만 예외를 두지 않는다 — 필요해지면 그때 5개 필드 전체를 함께 재설계한다.
+  // 화면이 아는 값(검색 파라미터·불러온 데이터)으로 정하는 기본 뒤로가기 목적지. 들어온 화면이 없을 때만 쓰이고,
+  // 있으면 AppBackLink 가 그 화면으로 간다. 다른 override 필드와 동일하게 `??` 병합(app-shell-frame.tsx)이라
+  // 테이블의 backHref를 "뒤로가기 버튼 없음"으로 지울 수는 없다 — 필요해지면 필드 전체를 함께 재설계한다.
   backHref?: string;
 };
 

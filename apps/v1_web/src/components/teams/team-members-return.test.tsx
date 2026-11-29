@@ -53,7 +53,6 @@ vi.mock('next/link', () => ({
 const teamId = 'qa60-team-one';
 const otherTeamId = 'qa60-team-two';
 const membersPath = `/teams/${teamId}/members`;
-const upstream = '/teams/qa60-team-one?from=%2Fmy%2Fteams#team-info';
 const members: V1TeamMember[] = Array.from({ length: 15 }, (_, index) => ({
   membershipId: `qa60-membership-${index + 1}`, userId: `qa60-user-${index + 1}`,
   displayName: index === 0 ? '정재원' : `합성 멤버 ${index + 1}`,
@@ -185,7 +184,7 @@ describe('MD-QA60 공개 멤버 검색의 실제 프로필 왕복', () => {
     await expectMembers('정재원', 1);
   });
 
-  it.each(['', `?from=${encodeURIComponent(upstream)}&tab=members&extra=keep#member-list`])('정재원1 검색→실제 프로필→페이지 Back에서 URL·검색·결과를 유지한다 (%s)', async (suffix) => {
+  it.each(['', '?tab=members&extra=keep#member-list'])('정재원1 검색→실제 프로필→페이지 Back에서 URL·검색·결과를 유지한다 (%s)', async (suffix) => {
     renderAt(`${membersPath}${suffix}`);
     await expectMembers('', 15);
     fireEvent.change(screen.getByRole('searchbox', { name: '멤버 검색' }), { target: { value: '정재원' } });
@@ -213,22 +212,21 @@ describe('MD-QA60 공개 멤버 검색의 실제 프로필 왕복', () => {
     if (count === 0) expect(screen.getByText('‘없는 이름’에 맞는 멤버가 없어요.')).toBeInTheDocument();
   });
 
-  it('clear는 q만 제거하고 전체15와 다른 query·hash·상위 출처를 보존한다', async () => {
-    renderAt(`${membersPath}?q=${encodeURIComponent('정재원')}&from=${encodeURIComponent(upstream)}&tab=members&extra=keep#member-list`);
+  it('clear는 q만 제거하고 전체15와 다른 query·hash를 보존한다', async () => {
+    renderAt(`${membersPath}?q=${encodeURIComponent('정재원')}&tab=members&extra=keep#member-list`);
     await expectMembers('정재원', 1);
     const historyLength = window.history.length;
     fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
     await expectMembers('', 15);
     expect(window.history.length).toBe(historyLength);
     expect(new URLSearchParams(window.location.search).has('q')).toBe(false);
-    expect(new URLSearchParams(window.location.search).get('from')).toBe(upstream);
     expect(new URLSearchParams(window.location.search).get('tab')).toBe('members');
     expect(new URLSearchParams(window.location.search).get('extra')).toBe('keep');
     expect(window.location.hash).toBe('#member-list');
   });
 
-  it('늦은 Next snapshot·빠른 연속 입력에서도 마지막 query와 프로필 출처가 유지된다', async () => {
-    renderAt(`${membersPath}?from=${encodeURIComponent(upstream)}&extra=keep#member-list`);
+  it('늦은 Next snapshot·빠른 연속 입력에서도 마지막 query와 프로필 왕복 뒤 주소가 유지된다', async () => {
+    renderAt(`${membersPath}?extra=keep#member-list`);
     await expectMembers('', 15);
     navigation.delayedSearch = window.location.search;
     const historyLength = window.history.length;
@@ -236,7 +234,6 @@ describe('MD-QA60 공개 멤버 검색의 실제 프로필 왕복', () => {
     await expectMembers('정재원', 1);
     expect(window.history.length).toBe(historyLength);
     await profileRoundTrip('정재원');
-    expect(new URLSearchParams(window.location.search).get('from')).toBe(upstream);
     expect(new URLSearchParams(window.location.search).get('extra')).toBe('keep');
     expect(window.location.hash).toBe('#member-list');
   });
@@ -283,8 +280,8 @@ describe('MD-QA60 공개 멤버 검색의 실제 프로필 왕복', () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
-  it('실제 HTTP cache로 만든 SSR 첫 markup도 URL 검색1을 유지하고 hash는 클라이언트에서 전달한다', async () => {
-    const { client } = renderAt(`${membersPath}?q=${encodeURIComponent('정재원')}&from=${encodeURIComponent(upstream)}#member-list`);
+  it('실제 HTTP cache로 만든 SSR 첫 markup도 URL 검색1을 유지하고 프로필 링크는 꼬리가 없다', async () => {
+    const { client } = renderAt(`${membersPath}?q=${encodeURIComponent('정재원')}#member-list`);
     await waitFor(() => expect(memberLinks().length).toBeGreaterThan(0));
     const markup = renderToStaticMarkup(<QueryClientProvider client={client}><AppShellFrame><TeamMembersPageClient teamId={teamId} /></AppShellFrame></QueryClientProvider>);
     const document = new DOMParser().parseFromString(markup, 'text/html');
@@ -292,12 +289,9 @@ describe('MD-QA60 공개 멤버 검색의 실제 프로필 왕복', () => {
     expect(document.querySelectorAll('.tm-member-rows a')).toHaveLength(1);
     const serverLink = document.querySelector<HTMLAnchorElement>('.tm-member-rows a');
     if (!serverLink) throw new Error('SSR 실제 프로필 링크가 없어요.');
-    const source = new URL(serverLink.getAttribute('href') ?? '/', window.location.origin).searchParams.get('from');
-    expect(source).toContain(`q=${encodeURIComponent('정재원')}`);
-    expect(source).not.toContain('#member-list');
+    expect(serverLink.getAttribute('href')).toBe('/users/qa60-user-1');
     await expectMembers('정재원', 1);
-    const clientSource = new URL(memberLinks()[0].href).searchParams.get('from');
-    expect(clientSource).toContain('#member-list');
+    expect(memberLinks()[0].getAttribute('href')).toBe('/users/qa60-user-1');
   });
 
   it('공개 프로필의 실제 auth401은 관전자 화면과 복귀를 막지 않는다', async () => {

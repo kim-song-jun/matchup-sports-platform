@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { MatchApplicationsPageClient } from './client';
 const mocks = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), query: vi.fn(), applications: vi.fn(), changeParticipant: vi.fn(), completeMatch: vi.fn() }));
 const navigation = vi.hoisted(() => ({ search: '' }));
@@ -20,16 +21,15 @@ vi.mock('@/hooks/use-v1-api', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   navigation.search = '';
+  openColdTab('/matches/m1/applications');
   mocks.applications.mockReturnValue({ data: { pages: [{ items: [] }] } });
 });
 describe('개인 매치 신청 관리', () => {
-  // 상세가 받은 출처까지 담아 넘긴 from 을 데스크톱 뒤로가기도 따라야 상세 → 뒤로가 처음 출처로 이어진다.
-  it('데스크톱 뒤로가기가 상세가 넘긴 출처를 따른다', () => {
-    navigation.search = `from=${encodeURIComponent('/matches/m1?from=%2Fmy%2Fmatches%2Fcreated')}`;
+  it('데스크톱 뒤로가기는 들어온 화면으로 간다', () => {
+    enterFrom('/my/matches/created', '/matches/m1/applications');
     mocks.query.mockReturnValue({ data: { title: '매치', viewer: { state: 'host' } } });
     render(<MatchApplicationsPageClient matchId="m1" />);
-    expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/matches/m1?from=%2Fmy%2Fmatches%2Fcreated');
-    navigation.search = '';
+    expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/my/matches/created');
   });
 
   it('출처가 없으면 매치 상세로 돌아간다', () => {
@@ -38,21 +38,11 @@ describe('개인 매치 신청 관리', () => {
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/matches/m1');
   });
 
-  // EmptyState CTA도 상세가 받은 출처를 이어 실어야 상세 → 뒤로가 처음 출처로 이어진다.
-  it('받은 출처가 이 매치 상세를 가리키면 매치 상세 보기 CTA가 그 출처까지 그대로 쓴다', () => {
-    navigation.search = `from=${encodeURIComponent('/matches/m1?from=%2Fmy%2Fmatches%2Fcreated')}`;
+  it('다른 화면에서 들어와도 매치 상세 보기 CTA는 꼬리 없는 매치 상세 주소다', () => {
+    enterFrom('/my/matches/created', '/matches/m1/applications');
     mocks.query.mockReturnValue({ data: { title: '매치', viewer: { state: 'host' } } });
     render(<MatchApplicationsPageClient matchId="m1" />);
-    expect(screen.getByRole('link', { name: '매치 상세 보기' })).toHaveAttribute('href', '/matches/m1?from=%2Fmy%2Fmatches%2Fcreated');
-    navigation.search = '';
-  });
-
-  it('받은 출처가 다른 화면이면 매치 상세로 가면서 그 출처를 잇는다', () => {
-    navigation.search = `from=${encodeURIComponent('/my/matches/created')}`;
-    mocks.query.mockReturnValue({ data: { title: '매치', viewer: { state: 'host' } } });
-    render(<MatchApplicationsPageClient matchId="m1" />);
-    expect(screen.getByRole('link', { name: '매치 상세 보기' })).toHaveAttribute('href', '/matches/m1?from=%2Fmy%2Fmatches%2Fcreated');
-    navigation.search = '';
+    expect(screen.getByRole('link', { name: '매치 상세 보기' })).toHaveAttribute('href', '/matches/m1');
   });
 
   it('출처가 없으면 매치 상세 보기 CTA도 매치 상세 기본 경로로 간다', () => {
@@ -102,21 +92,7 @@ describe('개인 매치 신청 관리', () => {
     confirmedApplication({ applicantUserId: 'user-77' });
     expect(screen.getByRole('link', { name: '참가자 프로필 보기' })).toHaveAttribute(
       'href',
-      '/users/user-77?from=%2Fmatches%2Fm1%2Fapplications%3Ftab%3Dapproved',
-    );
-  });
-
-  it('신청자 프로필 링크가 신청자 목록이 받은 원래 출처까지 이어서 보존한다', () => {
-    navigation.search = `from=${encodeURIComponent('/matches/m1?from=%2Fmy%2Fmatches%2Fcreated')}`;
-    confirmedApplication({ applicantUserId: 'user-77' });
-    const profileHref = screen.getByRole('link', { name: '참가자 프로필 보기' }).getAttribute('href');
-    expect(profileHref).not.toBeNull();
-    const applicationsFrom = new URL(profileHref!, 'https://teameet.test').searchParams.get('from');
-    expect(applicationsFrom).toBe(
-      '/matches/m1/applications?tab=approved&from=%2Fmatches%2Fm1%3Ffrom%3D%252Fmy%252Fmatches%252Fcreated',
-    );
-    expect(new URL(applicationsFrom!, 'https://teameet.test').searchParams.get('from')).toBe(
-      '/matches/m1?from=%2Fmy%2Fmatches%2Fcreated',
+      '/users/user-77',
     );
   });
 

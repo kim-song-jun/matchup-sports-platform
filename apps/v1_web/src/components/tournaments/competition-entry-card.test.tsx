@@ -11,13 +11,7 @@ import { clearStoredV1Session, saveStoredV1Session } from '@/lib/session-storage
 import type { V1TournamentRegistration } from '@/types/api';
 import { CompetitionEntrySection } from './competition-entry-card';
 
-vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams(),
-  usePathname: () => '/league-matches/comp-1',
-}));
-
 const NOW = '2026-10-01T00:00:00.000Z';
-const FROM = `?from=${encodeURIComponent('/league-matches/comp-1')}`;
 const PAST = '2026-09-26T14:59:00.000Z';
 const FUTURE = '2099-10-08T14:59:00.000Z';
 
@@ -95,11 +89,11 @@ describe('CompetitionEntrySection — 팀장', () => {
     expect(within(entry).getByText('선수 10명')).toBeInTheDocument();
     expect(within(entry).getByRole('link', { name: '마포 FC 참가 선수 관리' })).toHaveAttribute(
       'href',
-      `/tournaments/comp-1/registrations/reg-1/roster${FROM}`,
+      '/tournaments/comp-1/registrations/reg-1/roster',
     );
     expect(within(entry).getByRole('link', { name: '신청 내역' })).toHaveAttribute(
       'href',
-      `/tournaments/comp-1/my?reg=reg-1&from=${encodeURIComponent('/league-matches/comp-1')}`,
+      '/tournaments/comp-1/my?reg=reg-1',
     );
     expect(within(entry).getByText(/운영진이 명단을 잠그기 전까지/)).toBeInTheDocument();
     // 고칠 수 있으면 경기 명단 길은 필요 없다 — 다가오는 경기를 부르지 않는다.
@@ -134,7 +128,7 @@ describe('CompetitionEntrySection — 팀장', () => {
     expect(within(entry).getByText(/명단 제출 마감\(9월 26일 \(토\) 오후 11:59\)이 지났어요\./)).toBeInTheDocument();
     expect(within(entry).getByText(/경기 명단에서 뺄 수 있어요/)).toBeInTheDocument();
     const next = await within(entry).findByRole('link', { name: /^다음 경기 명단 열기/ });
-    expect(next).toHaveAttribute('href', `/teams/team-a/games/next-game/roster${FROM}`);
+    expect(next).toHaveAttribute('href', '/teams/team-a/games/next-game/roster');
     expect(within(entry).queryByRole('link', { name: '신청 내역' })).not.toBeInTheDocument();
   });
 
@@ -150,7 +144,7 @@ describe('CompetitionEntrySection — 팀장', () => {
     const withTimed = await card('마포 FC');
     expect(await within(withTimed).findByRole('link', { name: /^다음 경기 명단 열기/ })).toHaveAttribute(
       'href',
-      `/teams/team-a/games/timed-game/roster${FROM}`,
+      '/teams/team-a/games/timed-game/roster',
     );
     unmount();
 
@@ -162,7 +156,7 @@ describe('CompetitionEntrySection — 팀장', () => {
     renderSection();
     const untimedOnly = await card('마포 FC');
     const next = await within(untimedOnly).findByRole('link', { name: '다음 경기 명단 열기 (일정 미정)' });
-    expect(next).toHaveAttribute('href', `/teams/team-a/games/untimed-first/roster${FROM}`);
+    expect(next).toHaveAttribute('href', '/teams/team-a/games/untimed-first/roster');
   });
 
   it('마감이 지났어도 운영진 예외가 있으면 고칠 수 있다', async () => {
@@ -200,7 +194,7 @@ describe('CompetitionEntrySection — 팀원·여러 팀', () => {
     const entry = await card('마포 FC');
     expect(within(entry).getByRole('link', { name: '마포 FC 참가 선수 보기' })).toHaveAttribute(
       'href',
-      `/tournaments/comp-1/registrations/reg-1/roster${FROM}`,
+      '/tournaments/comp-1/registrations/reg-1/roster',
     );
     expect(within(entry).queryByRole('link', { name: /명단 수정/ })).not.toBeInTheDocument();
     expect(within(entry).getByText(/팀장·매니저가 바꿔요/)).toBeInTheDocument();
@@ -242,7 +236,7 @@ describe('CompetitionEntrySection — 팀원·여러 팀', () => {
     expect(within(a).getByRole('link', { name: '마포 FC 참가 선수 관리' })).toBeInTheDocument();
     expect(within(b).getByRole('link', { name: '합정 유나이티드 참가 선수 보기' })).toHaveAttribute(
       'href',
-      `/tournaments/comp-1/registrations/reg-2/roster${FROM}`,
+      '/tournaments/comp-1/registrations/reg-2/roster',
     );
     expect(within(b).getByText('입금 대기')).toBeInTheDocument();
     expect(within(b).getByText('선수 6명')).toBeInTheDocument();

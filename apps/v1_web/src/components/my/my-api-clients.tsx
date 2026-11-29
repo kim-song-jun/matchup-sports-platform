@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { AlertTriangleIcon, ChevronLeftIcon, ChevronRightIcon, InfoCircleIcon } from '@/components/v1-ui/icons';
 import { Card, DatePickerTextInput, ListItem } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -25,7 +26,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { TOURNAMENT_STAFF_ENTRY_LABEL } from '@/lib/tournament-staff-entry-label';
 import { reportClientError } from '@/lib/client-error-reporter';
 import { clearAuthHandoffStorage } from '@/lib/auth-handoff-storage';
-import { clearStoredV1Session, sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
+import { clearStoredV1Session, sanitizeRedirectPath } from '@/lib/session-storage';
 import { clearV1IdentityCache } from '@/lib/query-keys';
 import { emailChangePath, PROFILE_EDIT_PATH } from '@/lib/email-change-path';
 import { disconnectV1Socket } from '@/lib/v1-socket';
@@ -262,7 +263,7 @@ export function MyInvitationsPageClient() {
     accept.mutate({ invitationId }, {
       onSuccess: (result) => {
         if (result.teamId) {
-          router.push(withFromPath(`/teams/${result.teamId}`, '/my/invitations'));
+          router.push(`/teams/${result.teamId}`);
         } else {
           void query.refetch();
         }
@@ -352,9 +353,8 @@ export function MyJoinApplicationsPageClient() {
 export function ProfileEditPageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const returnTo = sanitizeRedirectPath(searchParams.get('from'))
-    ?? sanitizeRedirectPath(searchParams.get('returnTo'))
-    ?? '/my';
+  const origin = useBackOrigin();
+  const returnTo = origin ?? sanitizeRedirectPath(searchParams.get('returnTo')) ?? '/my';
   const profile = useV1Profile();
   const fixedCtaRef = useRef<HTMLDivElement>(null);
   useCreateCtaSpace(fixedCtaRef, !profile.isPending && !profile.isError && Boolean(profile.data));
@@ -487,7 +487,7 @@ export function ProfileEditPageClient() {
       });
       if (!proceed) return;
     }
-    // 돌아올 때 이 화면의 `?from=` 같은 쿼리까지 되살리도록 지금 주소를 그대로 싣는다.
+    // 돌아올 때 이 화면의 `?returnTo=` 같은 쿼리까지 되살리도록 지금 주소를 그대로 싣는다.
     const query = searchParams.toString();
     router.push(emailChangePath(query ? `${PROFILE_EDIT_PATH}?${query}` : PROFILE_EDIT_PATH));
   };
@@ -1655,7 +1655,6 @@ export function NotificationSettingsPageClient() {
  */
 function RecordConsentTournamentContext() {
   const params = useSearchParams();
-  // 알림을 거쳐 오면 `from` 이 notifications 로 바뀌므로 대회 맥락은 tournamentId 로 판단한다.
   const tournamentId = params.get('tournamentId') ?? '';
   const fromTournament = Boolean(tournamentId);
   const tournament = useV1Tournament(fromTournament ? tournamentId : '');
@@ -1982,9 +1981,6 @@ export function PlayerCardHiddenSettingsPageClient() {
  * 확인·성별 필수 같은 폼 게이트를 다시 통과시키면 "저장이 안 된다"로 읽힌다.
  */
 function PlayerCardPhotoAdjust() {
-  const searchParams = useSearchParams();
-  const query = searchParams.toString();
-  const source = `/my/settings/player-card${query ? `?${query}` : ''}`;
   const profile = useV1Profile();
   const uploadImages = useV1UploadImages();
   const update = useV1UpdateProfile();
@@ -2040,7 +2036,7 @@ function PlayerCardPhotoAdjust() {
         <Card pad={16} className="tm-auth-soft-card-warning" style={{ marginBottom: 8 }}>
           <div className="tm-text-label" style={{ color: 'var(--orange700)' }}>필수 정보를 먼저 입력해 주세요</div>
           <div className="tm-text-caption" style={{ marginTop: 4 }}>비어 있는 정보: {formatMissingProfileFields(missingFields)}. 프로필에 필수 정보가 있어야 사진을 저장할 수 있어요.</div>
-          <Link className="tm-btn tm-btn-md tm-btn-neutral" style={{ marginTop: 12 }} href={withFromPath('/my/profile/edit', source)}>
+          <Link className="tm-btn tm-btn-md tm-btn-neutral" style={{ marginTop: 12 }} href="/my/profile/edit">
             프로필 수정으로 가기
           </Link>
         </Card>
@@ -2073,7 +2069,7 @@ function PlayerCardPhotoAdjust() {
             <ChevronRightIcon size={18} strokeWidth={2.2} aria-hidden="true" />
           </button>
         ) : (
-          <Link className="tm-my-menu-row tm-pressable" href={withFromPath('/my/profile/edit', source)}>
+          <Link className="tm-my-menu-row tm-pressable" href="/my/profile/edit">
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="tm-text-body">사진 올리기</div>
               <div className="tm-text-caption" style={{ marginTop: 3 }}>프로필 수정에서 사진을 올리면 카드에 들어가요</div>
@@ -2518,9 +2514,7 @@ function toMyHomeModel(
   // F3: 마이페이지에서 내 활동 기록(/users/:id/records)으로 가는 동선이 아예 없었다 —
   // 정적 myHomeModel엔 내 userId를 미리 넣을 수 없어 여기서 프로필 응답으로 동적으로 붙인다.
   const myActivitySection = sections.find((section) => section.title === '내 활동');
-  // 뒤로가기가 마이페이지로 돌아오도록 출처를 함께 넘긴다(teams-client.tsx의 팀 상세
-  // profileHref와 동일 패턴 — user-records-page-client.tsx가 `?from=`을 읽는다).
-  const activityRecordsHref = withFromPath(`/users/${profile.userId}/records`, '/my');
+  const activityRecordsHref = `/users/${profile.userId}/records`;
   if (myActivitySection && !myActivitySection.items.some((item) => item.href === activityRecordsHref)) {
     myActivitySection.items.push({
       label: '내 활동 기록',
@@ -2537,7 +2531,7 @@ function toMyHomeModel(
     accountItem.tag = phoneVerified === true ? { label: '본인인증 완료', icon: 'ShieldCheck' } : undefined;
   }
   const inboxSection = sections.find((section) => section.title === '받은 소식');
-  const chatItem = inboxSection?.items.find((item) => item.href === withFromPath('/chat', '/my'));
+  const chatItem = inboxSection?.items.find((item) => item.href === '/chat');
   if (chatItem) {
     chatItem.badge = pendingContactCount > 0 ? pendingContactCount : undefined;
     chatItem.badgeLabel = pendingContactCount > 0 ? `답장을 기다리는 컨택 ${pendingContactCount}건` : undefined;

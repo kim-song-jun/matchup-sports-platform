@@ -7,6 +7,8 @@
  *   구분할 길이 없어서, 호출 시점에 끼운다. Next 가 읽는 키(__NA·트리)는 그대로 둔다.
  * - popstate 는 도착한 state 의 순번과 현재 순번을 비교한다. state 는 새로고침·bfcache 에도 남고
  *   거울은 탭 세션 동안 남는다.
+ * - 항목마다 origin(그 화면에 들어온 화면의 URL)도 거울에 남긴다. 헤더 뒤로가기의 목적지이고 주소에는 싣지 않는다 —
+ *   한 화면의 주소는 하나여야 한다.
  * - 설치는 Next Router 의 effect 보다 먼저여야 한다(Next 가 그때의 pushState 를 bind 해 둔다).
  *   소비 컴포넌트가 전부 Router 의 자손이라 effect 순서(자식 먼저)가 이를 보장한다.
  */
@@ -25,13 +27,14 @@ const APP_BACK_PENDING_MS = 1000;
 // 모듈이 다시 평가돼도(HMR) 이전 설치를 걷어 낼 수 있게 window 에 남기는 설치 기록.
 const INSTALL_MARKER = '__teameetNavHistoryInstall';
 const URL_BASE = 'https://nav-history.invalid';
-// withFromPath가 지원하는 출처 체인의 깊이까지만 비교용 query를 정규화한다.
-const FROM_COMPARISON_MAX_DEPTH = 4;
+// How many screens back the origin chain is followed when a navigation returns to a screen already on it.
+const ORIGIN_CHAIN_MAX_DEPTH = 4;
 
 // buffer: a same-URL entry the unsaved-changes guard pushes so a cold-entry back stays in this document.
 // stale: the form entry under a buffer that was reloaded — a dead same-URL copy that traversal skips.
 // gated: a screen rendered behind RequireAuth — going back to it with an ended session bounces to login again.
-type Entry = { url: string; overlay?: boolean; parent?: boolean; buffer?: boolean; stale?: boolean; gated?: boolean };
+// origin: the in-app URL of the screen this one was entered from (same tab) — what the header back goes to.
+type Entry = { url: string; origin?: string; overlay?: boolean; parent?: boolean; buffer?: boolean; stale?: boolean; gated?: boolean };
 // tabStart: mirror index of the tab's very first history entry (nothing, not even another site, is before it).
 // leaveTarget: where a leave traversal was headed. A leave out of the app never pops here, so a later forward
 // back into this tab must compare against it, not the index the leave started from.
@@ -54,6 +57,7 @@ let suppressedPops = 0;
 let pushCount = 0;
 let softNavigate: ((url: string) => void) | null = null;
 const popListeners = new Set<(pop: AppPop) => void>();
+const locationListeners = new Set<() => void>();
 /** 추적기가 본 이 pop — 방향(도장 순번 비교)과 떠난 항목과 URL 이 같은지. */
 export type PopInfo = { direction: AppPop['direction']; samePage: boolean; leftBuffer: boolean };
 /** true 를 돌려주면 그 pop 을 여기서 끝낸다(Next·다른 리스너에 전달하지 않음). */
@@ -82,27 +86,29 @@ function clearPendingAppBack() {
 const pathOf = (url: string) => url.split(/[?#]/)[0];
 const currentUrl = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
-function normalizeComparisonUrl(url: string, fromDepth: number): string | null {
+/** The in-app URL a push/replace is headed to, or null when it is not one (the call itself is left to the browser). */
+function destinationOf(url: string | URL | null | undefined): string | null {
+  if (url == null) return currentUrl();
   try {
-    const parsed = new URL(url, URL_BASE);
-    if (parsed.origin !== URL_BASE) return null;
-    const params = new URLSearchParams();
-    for (const [key, value] of parsed.searchParams) {
-      const from = key === 'from' && fromDepth < FROM_COMPARISON_MAX_DEPTH ? sanitizeRedirectPath(value) : null;
-      params.append(key, from ? normalizeComparisonUrl(from, fromDepth + 1) ?? value : value);
-    }
-    params.sort(); // stable sort: 반복 키의 값 순서는 바꾸지 않는다.
-    const query = params.toString();
-    // 현재 화면의 hash 비교는 기존처럼 생략하지만 부모의 복귀 앵커는 구분한다.
-    return `${parsed.pathname}${query ? `?${query}` : ''}${fromDepth > 0 ? parsed.hash : ''}`;
+    const parsed = new URL(String(url), window.location.href);
+    return parsed.origin === window.location.origin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : null;
   } catch {
-    return null; // URL 로 읽히지 않는 값은 어떤 항목과도 같지 않다.
+    return null;
   }
 }
 
-/** query 키 순서·인코딩은 안전한 중첩 출처까지 비교한다. URL 자체나 비정상 출처는 변경하지 않는다. */
-export function normalizeInAppUrl(url: string): string | null {
-  return normalizeComparisonUrl(url, 0);
+/** Query key order and encoding are normalised; the hash is ignored. Anything that is not an in-app URL is never equal. */
+function normalizeInAppUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url, URL_BASE);
+    if (parsed.origin !== URL_BASE) return null;
+    const params = new URLSearchParams(parsed.searchParams);
+    params.sort(); // stable sort: values of a repeated key keep their order.
+    const query = params.toString();
+    return `${parsed.pathname}${query ? `?${query}` : ''}`;
+  } catch {
+    return null;
+  }
 }
 
 const sameUrl = (a: string, b: string) => {
@@ -144,7 +150,7 @@ function persist() {
   }
 }
 
-function recordPush(state: unknown) {
+function recordPush(state: unknown, origin: string | undefined) {
   if (!mirror) return;
   const next = mirror.index + 1;
   for (const key of Object.keys(mirror.entries)) if (Number(key) >= next) delete mirror.entries[Number(key)];
@@ -152,9 +158,72 @@ function recordPush(state: unknown) {
   mirror.index = next;
   const gated = mirror.entries[next - 1]?.gated && pathOf(mirror.entries[next - 1].url) === window.location.pathname;
   mirror.entries[next] = pushingBuffer
-    ? { url: currentUrl(), buffer: true }
-    : { url: currentUrl(), overlay: Boolean(asRecord(state)?.[OVERLAY_STATE_KEY]), ...(gated ? { gated: true } : {}) };
+    ? { url: currentUrl(), ...(origin ? { origin } : {}), buffer: true }
+    : {
+        url: currentUrl(),
+        ...(origin ? { origin } : {}),
+        overlay: Boolean(asRecord(state)?.[OVERLAY_STATE_KEY]),
+        ...(gated ? { gated: true } : {}),
+      };
   persist();
+}
+
+/** Nearest entry below the current one that shows `url` — the earlier visit of a screen the user is returning to. */
+function earlierVisit(url: string): Entry | undefined {
+  if (!mirror) return undefined;
+  for (let i = mirror.index - 1; i >= 0 && mirror.entries[i] !== undefined; i -= 1) {
+    const entry = mirror.entries[i];
+    if (!entry.overlay && !entry.stale && sameUrl(entry.url, url)) return entry;
+  }
+  return undefined;
+}
+
+// A step of a creation flow (`/matches/new/info`): the screens it leads to take over its origin instead of going back to the step.
+const CREATION_STEP = /\/new(\/|$)/;
+
+/**
+ * Where the header back of the screen at `destUrl` goes, for a push from the current entry.
+ * - Same screen (query, anchor, overlay): the origin stays.
+ * - A creation step passes its own origin on, so the next step and the created item go back to where the flow began.
+ * - A screen already on the origin chain (detail → apply → detail): it takes the origin it had, so back is not a ping-pong.
+ * - Anything else: the screen being left.
+ */
+function originForPush(fromUrl: string, fromOrigin: string | undefined, destUrl: string | null): string | undefined {
+  if (destUrl === null || pathOf(destUrl) === pathOf(fromUrl)) return fromOrigin;
+  if (CREATION_STEP.test(pathOf(fromUrl))) return fromOrigin;
+  let origin = fromOrigin;
+  for (let depth = 0; origin && depth < ORIGIN_CHAIN_MAX_DEPTH; depth += 1) {
+    const visit = earlierVisit(origin);
+    if (sameUrl(origin, destUrl)) return visit?.origin;
+    origin = visit?.origin;
+  }
+  return fromUrl;
+}
+
+/**
+ * replaceState swaps the screen in the same slot (a redirect, a form's result, a back that replaces):
+ * the new screen keeps the replaced one's origin, or the origin it had on an earlier visit.
+ */
+function originForReplace(previous: Entry | undefined, nextUrl: string): string | undefined {
+  if (previous && pathOf(previous.url) === pathOf(nextUrl)) return previous.origin;
+  const earlier = earlierVisit(nextUrl);
+  if (earlier) return earlier.origin;
+  const inherited = previous?.origin;
+  return inherited && pathOf(inherited) !== pathOf(nextUrl) ? inherited : undefined;
+}
+
+let notifyQueued = false;
+/**
+ * Notifies subscribers that the current entry (and so its origin) may have changed. Next pushes from an insertion
+ * effect, where a subscriber must not schedule an update, so the call is deferred to a microtask (still before paint).
+ */
+function notifyLocation() {
+  if (notifyQueued) return;
+  notifyQueued = true;
+  queueMicrotask(() => {
+    notifyQueued = false;
+    locationListeners.forEach((listener) => listener());
+  });
 }
 
 function onPopState(event: PopStateEvent) {
@@ -175,6 +244,7 @@ function onPopState(event: PopStateEvent) {
     mirror.entries[target] = { ...arriving, url: currentUrl() };
     persist();
   }
+  notifyLocation();
   // 오버레이 표식을 지나도 화면(URL)이 바뀌었으면 페이지 이동이다 — 닫기 back 과 사용자 back 이 합쳐진 경우 등.
   const touchesOverlay = Boolean(leaving?.overlay) || Boolean(arriving?.overlay);
   const samePage = leaving !== undefined && sameUrl(leaving.url, currentUrl());
@@ -232,9 +302,11 @@ export function installNavigationHistory(): void {
   const stamped = readIdx(window.history.state);
   let skipStale: -1 | 1 | null = null;
   let leftoverMarker = false;
+  let entryOrigin: string | undefined;
   if (stamped !== null) {
     mirror = { index: stamped, entries: stored?.entries ?? {}, tabStart: stored?.tabStart }; // 새로고침·bfcache 복귀
     const here = mirror.entries[stamped];
+    entryOrigin = here?.origin;
     if (here?.buffer && sameUrl(here.url, currentUrl())) {
       // Reloaded on a buffer: this entry becomes the form entry; the old one below is now another document.
       markSameUrlRunStale(stamped - 1);
@@ -252,13 +324,15 @@ export function installNavigationHistory(): void {
     // 같은 탭의 전체 문서 이동(외부 복귀·네이티브 loadUrl) — 새 항목이 쌓인 것이다.
     mirror = stored;
     for (const key of Object.keys(mirror.entries)) if (Number(key) > stored.index) delete mirror.entries[Number(key)];
+    // A document that replaces the entry keeps its origin; one that stacks on it has none (a new tab clones the mirror).
+    entryOrigin = stored.replacing ? stored.entries[stored.index]?.origin : undefined;
     mirror.index = stored.replacing ? stored.index : stored.index + 1;
     delete mirror.replacing;
   } else {
     mirror = { index: 0, entries: {}, ...(window.history.length === 1 ? { tabStart: 0 } : {}) };
     coldStart = true;
   }
-  mirror.entries[mirror.index] = { url: currentUrl(), ...(skipStale ? { stale: true } : {}) };
+  mirror.entries[mirror.index] = { url: currentUrl(), ...(entryOrigin ? { origin: entryOrigin } : {}), ...(skipStale ? { stale: true } : {}) };
   documentStartIndex = mirror.index;
 
   const proto = History.prototype;
@@ -267,19 +341,22 @@ export function installNavigationHistory(): void {
   originals = { push, replace };
   proto.pushState = function pushState(this: History, data, unused, url) {
     const here = mirror?.entries[mirror.index];
+    const origin = mirror ? originForPush(currentUrl(), here?.origin, destinationOf(url)) : undefined;
     if (mirror && here?.buffer && !pushingBuffer && url != null && !sameUrl(String(url), currentUrl())) {
       // Leaving the buffer: the destination takes its place, so no duplicate form entry stays behind it.
       replace.call(this, withIdx(data, mirror.index), unused, url);
       untracked = false;
-      mirror.entries[mirror.index] = { url: currentUrl() };
+      mirror.entries[mirror.index] = { url: currentUrl(), ...(origin ? { origin } : {}) };
       persist();
+      notifyLocation();
       return;
     }
     const stampedState = withIdx(data, (mirror?.index ?? -1) + 1);
     push.call(this, stampedState, unused, url);
     pushCount += 1;
     untracked = false;
-    recordPush(stampedState);
+    recordPush(stampedState, origin);
+    notifyLocation();
   };
   proto.replaceState = function replaceState(this: History, data, unused, url) {
     const stampedState = withIdx(data, mirror?.index ?? 0);
@@ -288,13 +365,16 @@ export function installNavigationHistory(): void {
     const previous = mirror.entries[mirror.index];
     const keepBuffer = Boolean(previous?.buffer) && sameUrl(previous.url, currentUrl());
     const keepGated = Boolean(previous?.gated) && pathOf(previous.url) === window.location.pathname;
+    const origin = originForReplace(previous, currentUrl());
     mirror.entries[mirror.index] = {
       url: currentUrl(),
+      ...(origin ? { origin } : {}),
       overlay: Boolean(stampedState[OVERLAY_STATE_KEY]),
       ...(keepBuffer ? { buffer: true } : {}),
       ...(keepGated ? { gated: true } : {}),
     };
     persist();
+    notifyLocation();
   };
   replace.call(window.history, withIdx(leftoverMarker ? withoutOverlay(window.history.state) : window.history.state, mirror.index), '');
   window.addEventListener('popstate', onPopState);
@@ -302,6 +382,7 @@ export function installNavigationHistory(): void {
   window.addEventListener('pageshow', clearPendingAppBack);
   (window as MarkedWindow)[INSTALL_MARKER] = { originals, listener: onPopState, pageshow: clearPendingAppBack };
   persist();
+  notifyLocation();
   if (skipStale) window.history.go(skipStale); // traversal landed on a dead same-URL copy — keep going
 }
 
@@ -326,6 +407,23 @@ export function previousPublicEntryUrl(): string | null {
   if (untracked || !mirror) return null;
   const previous = mirror.entries[mirror.index - 1];
   return previous && !previous.overlay && !previous.gated ? previous.url : null;
+}
+
+/**
+ * In-app URL of the screen the current one was entered from in this tab — what the header back goes to.
+ * null on a cold entry (new tab, shared link, search result) or when the stored value is not a same-site path.
+ */
+export function currentOriginUrl(): string | null {
+  return sanitizeRedirectPath(mirror?.entries[mirror.index]?.origin);
+}
+
+/** Calls `listener` whenever the current entry may have changed (push, replace, pop, install). */
+export function subscribeLocation(listener: () => void): () => void {
+  installNavigationHistory();
+  locationListeners.add(listener);
+  return () => {
+    locationListeners.delete(listener);
+  };
 }
 
 /** Called by RequireAuth once it renders a screen: the current entry is behind a session. */
@@ -516,5 +614,6 @@ export function __resetNavigationHistoryForTests(): void {
   suppressedPops = 0;
   softNavigate = null;
   popListeners.clear();
+  locationListeners.clear();
   popInterceptors = [];
 }

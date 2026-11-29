@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sitemap from '@/app/sitemap';
 import { metadata as eventsMetadata } from '@/app/events/layout';
 import { parseNextImageSrc } from '@/test/next-image';
-import { absoluteSiteUrl, buildFixtureDescription, buildFixtureTitle, buildLeagueFixtureTitle, buildPublicMetadata, buildTeamRecordsDescription, buildTournamentDescription, buildTournamentSubpageDescription, buildTournamentTitle, DEFAULT_SOCIAL_IMAGE, fetchPublicV1, getSiteOrigin, metadataDescription, teamDescriptionFallback } from './seo';
+import { absoluteSiteUrl, buildFixtureDescription, buildFixtureTitle, buildLeagueFixtureTitle, buildNoIndexMetadata, buildPublicMetadata, buildTeamRecordsDescription, buildTournamentDescription, buildTournamentSubpageDescription, buildTournamentTitle, DEFAULT_SOCIAL_IMAGE, fetchPublicV1, getSiteOrigin, metadataDescription, teamDescriptionFallback } from './seo';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -195,6 +195,7 @@ describe('buildTournamentDescription', () => {
   afterEach(() => vi.useRealTimers());
   // 제2회 팀밋 풋살컵(비선출 남성부) 프로덕션 응답에서 가져온 값 — 주최자 소개는 이모지 한 줄뿐이었다.
   const open = {
+    title: '제2회 팀밋 풋살컵(비선출 남성부)',
     sport: { code: 'futsal', name: '풋살' },
     format: 'group_knockout',
     kind: 'regular_tournament',
@@ -211,15 +212,28 @@ describe('buildTournamentDescription', () => {
     promoListSubtitle: null,
   } as unknown as Parameters<typeof buildTournamentDescription>[0];
 
-  it('모집 중 대회는 언제·어디·방식·참가비·남은 자리·마감·상금을 앞에 둔다', () => {
+  it('모집 중 대회는 이름·언제·어디·방식·참가비·남은 자리·마감·상금을 앞에 둔다', () => {
     expect(buildTournamentDescription(open)).toBe(
-      '2026년 10월 25일 (일) · 경기대 케이풋살파크 · 풋살 조별리그 + 토너먼트 · 참가비 300,000원 · 20팀 중 14팀 확정 · 신청 마감 2026년 10월 16일 (금) · 총 800만원 상당의 상금 및 상품',
+      '제2회 팀밋 풋살컵(비선출 남성부) · 2026년 10월 25일 (일) · 경기대 케이풋살파크 · 풋살 조별리그 + 토너먼트 · 참가비 300,000원 · 20팀 중 14팀 확정 · 신청 마감 2026년 10월 16일 (금) · 총 800만원 상당의 상금 및 상품',
     );
   });
 
   it('모집이 끝난 대회는 정원·마감 대신 상태를 적는다', () => {
     const done = buildTournamentDescription({ ...open, status: 'completed', prizeSummary: null });
-    expect(done).toBe('2026년 10월 25일 (일) · 경기대 케이풋살파크 · 풋살 조별리그 + 토너먼트 · 참가비 300,000원 · 대회 종료');
+    expect(done).toBe('제2회 팀밋 풋살컵(비선출 남성부) · 2026년 10월 25일 (일) · 경기대 케이풋살파크 · 풋살 조별리그 + 토너먼트 · 참가비 300,000원 · 대회 종료');
+  });
+
+  it('일정·장소·방식·참가비가 같은 부문끼리도 이름이 달라 설명이 서로 다르다', () => {
+    const divisions = ['(3학년부)', '(남성부)', '(여성 한음부)'].map((division) =>
+      buildTournamentDescription({ ...open, title: `제3회 가을 풋살연맹 회장배 전국풋살대회${division}`, status: 'completed', prizeSummary: null }),
+    );
+
+    expect(new Set(divisions).size).toBe(3);
+    divisions.forEach((description, index) => {
+      expect(description.startsWith('제3회 가을 풋살연맹 회장배 전국풋살대회')).toBe(true);
+      expect(description).toContain(['3학년부', '남성부', '여성 한음부'][index]);
+      expect(description).toContain('대회 종료');
+    });
   });
 
   it('정규 리그는 형식 값이 기본값이어도 리그로 적는다', () => {
@@ -240,7 +254,7 @@ describe('buildTournamentDescription', () => {
   it('이모지뿐인 짧은 소개는 버리고, 충분한 소개는 사실 뒤에 잇되 155자에서 자른다', () => {
     expect(buildTournamentDescription({ ...open, promoListSubtitle: '⚽️ 5대5 ⚽️' })).not.toContain('⚽');
     const long = buildTournamentDescription({ ...open, promoListSubtitle: '비선출 남성 동호인을 위한 가을 정규 대회로 조별 예선 뒤 상위 팀이 결선 토너먼트에 오릅니다 '.repeat(3) });
-    expect(long.startsWith('2026년 10월 25일 (일) · 경기대 케이풋살파크')).toBe(true);
+    expect(long.startsWith('제2회 팀밋 풋살컵(비선출 남성부) · 2026년 10월 25일 (일) · 경기대 케이풋살파크')).toBe(true);
     expect(long).toContain('신청 마감 2026년 10월 16일');
     expect(long.length).toBeLessThanOrEqual(153);
     expect(long.endsWith('…')).toBe(true);
@@ -249,7 +263,7 @@ describe('buildTournamentDescription', () => {
   it('일정·장소가 비어도 방식과 참가비만으로 설명을 만든다', () => {
     expect(
       buildTournamentDescription({ ...open, scheduledAt: null, scheduledEndAt: null, venue: '  ', entryFee: 0, status: 'draft', prizeSummary: null }),
-    ).toBe('풋살 조별리그 + 토너먼트 · 참가비 무료');
+    ).toBe('제2회 팀밋 풋살컵(비선출 남성부) · 풋살 조별리그 + 토너먼트 · 참가비 무료');
   });
 
   it('검색 설명도 실제 마감·결제 대기 정원을 기준으로 모집 상태를 안내한다', () => {
@@ -376,6 +390,36 @@ describe('buildTournamentTitle', () => {
     ['축구', 'regular_league', '서울 축구 리그', '서울 축구 리그'],
   ] as const)('실제 %s 종목과 %s 유형을 보존한다', (sport, kind, title, expected) => {
     expect(buildTournamentTitle({ title, sport: { name: sport } as never, kind })).toBe(expected);
+  });
+});
+
+describe('buildPublicMetadata 공유 제목', () => {
+  it('og·twitter 제목 꼬리는 한글 상호 「팀밋」 이고, 사이트 이름 표기는 영문 그대로다', () => {
+    const metadata = buildPublicMetadata({ title: '풋살 대회', description: '설명', path: '/tournaments' });
+
+    expect(metadata.title).toBe('풋살 대회');
+    expect(metadata.openGraph?.title).toBe('풋살 대회 | 팀밋');
+    expect(metadata.twitter?.title).toBe('풋살 대회 | 팀밋');
+    expect(metadata.openGraph).toMatchObject({ siteName: 'Teameet' });
+  });
+
+  it.each([
+    ['팀밋 — 축구·풋살 매치, 팀 찾기와 대회'],
+    ['Teameet 소개'],
+    ['teameet 소개'],
+  ])('제목 「%s」 에 상호가 이미 있으면 template 꼬리도 공유 제목 꼬리도 붙이지 않는다', (title) => {
+    const metadata = buildPublicMetadata({ title, description: '설명', path: '/landing' });
+
+    expect(metadata.title).toEqual({ absolute: title });
+    expect(metadata.openGraph?.title).toBe(title);
+    expect(metadata.twitter?.title).toBe(title);
+  });
+});
+
+describe('buildNoIndexMetadata 제목', () => {
+  it('상호가 없는 제목은 문자열 그대로 두어 template 꼬리가 붙고, 상호가 있으면 꼬리를 건너뛴다', () => {
+    expect(buildNoIndexMetadata('팀을 찾을 수 없어요').title).toBe('팀을 찾을 수 없어요');
+    expect(buildNoIndexMetadata('팀밋 FC (해체된 팀)').title).toEqual({ absolute: '팀밋 FC (해체된 팀)' });
   });
 });
 

@@ -2,6 +2,8 @@ import { cleanup, fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import FindAccountPage from '@/app/auth/find-account/page';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom } from '@/test/back-origin';
 import { authUiServer, RECOVERY_EMAIL, RETURN_PATH, renderAuthUi, resetWireScenario, wireCalls } from './mdqa133-auth-ui.fixtures';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
@@ -13,7 +15,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
 });
-afterEach(() => { cleanup(); authUiServer.resetHandlers(); });
+afterEach(() => { cleanup(); authUiServer.resetHandlers(); __resetNavigationHistoryForTests(); });
 
 describe('MD-QA #133 실제 계정 찾기 페이지의 로그인 복귀', () => {
   it('서버 페이지의 query/hash 목적지가 실제 이메일 재설정과 로그인 링크까지 이어진다', async () => {
@@ -32,8 +34,9 @@ describe('MD-QA #133 실제 계정 찾기 페이지의 로그인 복귀', () => 
     expect(wireCalls.emailReset).toEqual([{ email: RECOVERY_EMAIL, proofToken: 'email-proof', newPassword: 'synthetic-new-password' }]);
   });
 
-  it.each(['https://outside.example.test/steal', ['/chat', 'https://outside.example.test']])('잘못된 redirect %s는 버리고 안전한 from은 보존한다', async (redirect) => {
-    renderAuthUi(await FindAccountPage({ searchParams: Promise.resolve({ redirect, from: '/my/settings' }) }));
+  it.each(['https://outside.example.test/steal', ['/chat', 'https://outside.example.test']])('잘못된 redirect %s는 버리고 들어온 설정 화면으로의 복귀는 보존한다', async (redirect) => {
+    enterFrom('/my/settings', '/auth/find-account');
+    renderAuthUi(await FindAccountPage({ searchParams: Promise.resolve({ redirect }) }));
     screen.getAllByRole('link', { name: '뒤로가기' }).forEach((link) => expect(link).toHaveAttribute('href', '/my/settings'));
     expect(screen.getByRole('group', { name: '찾을 항목' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '비밀번호 재설정' }));

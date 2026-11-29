@@ -78,6 +78,7 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:3013/v1/home)" 
 | `VAPID_PUBLIC_KEY` | Web Push VAPID public key, 선택 (미설정 시 `WebPushService`가 graceful disable) |
 | `VAPID_PRIVATE_KEY` | Web Push VAPID private key, 선택 (미설정 시 `WebPushService`가 graceful disable) |
 | `VAPID_SUBJECT` | Web Push VAPID subject (`mailto:` 또는 `https:` URI), 선택 |
+| `INDEXNOW_KEY` (repository **variable**) | IndexNow 키, 선택. 8~128자 영문·숫자·대시. 사이트 루트의 `/<키>.txt` 로 공개되는 값이라 secret 이 아니다. 웹이 이 값으로 키 파일을 열고, game-operations worker 가 하루 한 번 바뀐 공개 주소를 알린다. 비면 키 파일이 열리지 않고 워커는 경고 로그만 남긴다. alpha 는 비워 둔다(워커도 `V1_PUSH_ENVIRONMENT` 가 `production` 일 때만 보낸다). 절차: `docs/ops/indexnow-setup.md` |
 | `V1_PUSH_ENVIRONMENT` | Android 기기 격리 값. Alpha=`alpha`, production=`production` |
 | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Android FCM 서버 자격증명. 세 값 전체가 없으면 disabled, 일부만 있으면 fail-fast. `docs/ops/android-fcm-setup.md` 참조 |
 

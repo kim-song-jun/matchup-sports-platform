@@ -49,6 +49,12 @@ describe('루트 레이아웃 metadata', { timeout: 30_000 }, () => {
     expect(metadata.verification).toEqual({ google: 'gg' });
   });
 
+  it('탭 제목 꼬리는 한글 상호 「팀밋」 이고 영문 앱 이름은 그대로 둔다', async () => {
+    const metadata = await loadLayoutMetadata();
+    expect(metadata.title).toMatchObject({ template: '%s | 팀밋' });
+    expect(metadata.applicationName).toBe('Teameet');
+  });
+
   it('공지 RSS 를 자동 발견 링크로 알린다', async () => {
     const metadata = await loadLayoutMetadata();
     expect(metadata.alternates?.types).toEqual({

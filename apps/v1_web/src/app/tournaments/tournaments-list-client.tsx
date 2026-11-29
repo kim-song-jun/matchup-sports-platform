@@ -25,19 +25,17 @@ import { useInfiniteScroll } from '@/hooks/use-infinite-scroll';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
 import { PaginationBar } from '@/components/v1-ui/pagination-bar';
 import { extractErrorMessage } from '@/lib/error-message';
-import { withFromPath } from '@/lib/session-storage';
 import { TOURNAMENT_LIST_PAGE_SIZE, type TournamentListSeed } from '@/lib/public-list-seed';
 import { v1Keys } from '@/lib/query-keys';
 import { TournamentCard } from './tournament-card';
 import type { V1TournamentListItem } from '@/types/api';
 
 /** 이벤트 허브 진입 카드. */
-function TournamentEventHubEntry({ fromPath }: { fromPath: string }) {
+function TournamentEventHubEntry() {
   return (
     <div className="tm-tournament-event-hub-entry">
       <Link
-        // 지금 보는 목록 주소를 출처로 넘겨, 이벤트 화면의 뒤로가기가 바로 전 화면(필터·페이지 포함)으로 돌아오게 한다.
-        href={withFromPath('/events', fromPath)}
+        href="/events"
         // 지면에 색을 까므로 그 위 보조 텍스트를 함께 올린다(globals.css .tm-on-tint).
         className="tm-on-tint"
         style={{
@@ -200,9 +198,6 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
   });
 
   const pageItems = data?.items ?? [];
-  // placeholder로 직전 카드를 유지하는 동안 복귀 주소도 그 카드의 페이지를 가리킨다.
-  const displayedPage = isDesktop ? data?.pageInfo?.page ?? page : page;
-  const listPath = tournamentPagePath(new URLSearchParams(listQuery), displayedPage);
   // 데스크톱은 페이지를 **교체**하고, 모바일은 **누적**한다.
   const displayItems: V1TournamentListItem[] =
     isDesktop || !cursor
@@ -279,7 +274,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
       />
 
       {/* ── 이벤트 허브 배너 — 캠페인 발견 진입점 ── */}
-      <TournamentEventHubEntry fromPath={listPath} />
+      <TournamentEventHubEntry />
 
       {/* ── Tournament list (리스트 우선 — 대회 탭의 핵심) ── */}
       <section id="tournament-list" aria-labelledby="tournament-list-heading" className="tm-tournament-list-section">
@@ -319,7 +314,7 @@ function TournamentsListContent({ seed }: { readonly seed?: TournamentListSeed }
               aria-busy={isFetching || undefined}
             >
               {displayItems.map((item) => (
-                <TournamentCard key={item.id} item={item} fromPath={listPath} />
+                <TournamentCard key={item.id} item={item} />
               ))}
             </div>
 

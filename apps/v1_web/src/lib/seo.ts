@@ -24,6 +24,22 @@ export const DEFAULT_SOCIAL_IMAGE = { path: '/opengraph-image', width: 1200, hei
 
 export const NOTICES_FEED_PATH = '/notices/feed.xml';
 
+/** 탭·공유 제목의 꼬리. 같은 영문 이름의 해외 서비스와 겹치지 않도록 검색어와 같은 한글 상호를 쓴다. */
+export const SITE_TITLE_TAIL = '팀밋';
+export const SITE_TITLE_TEMPLATE = `%s | ${SITE_TITLE_TAIL}`;
+
+const SITE_BRAND_IN_TITLE = /팀밋|teameet/i;
+
+/** 제목에 상호가 이미 있으면 꼬리를 또 붙이지 않는다 — 「팀밋 — … | 팀밋」 처럼 상호가 두 번 나온다. */
+export function withSiteTitleTail(title: string): string {
+  return SITE_BRAND_IN_TITLE.test(title) ? title : `${title} | ${SITE_TITLE_TAIL}`;
+}
+
+/** Metadata `title` 값. 상호가 이미 있는 제목은 루트 template 을 건너뛰도록 `absolute` 로 낸다. */
+export function pageTitle(title: string): NonNullable<Metadata['title']> {
+  return SITE_BRAND_IN_TITLE.test(title) ? { absolute: title } : title;
+}
+
 /**
  * RSS 자동 발견 링크. Next 는 `alternates` 를 세그먼트마다 **통째로 교체**하므로, 레이아웃에만 두면
  * canonical 을 선언하는 공개 페이지에서 사라진다 — 레이아웃과 buildPublicMetadata 가 같이 쓴다.
@@ -88,7 +104,7 @@ export function buildPublicMetadata({
   squareImage = false,
   type = 'website',
 }: PublicMetadataInput): Metadata {
-  const socialTitle = `${title} | Teameet`;
+  const socialTitle = withSiteTitleTail(title);
   const imageUrl = socialImageSrc(image || DEFAULT_SOCIAL_IMAGE.path);
   // 크기를 아는 건 기본 이미지뿐이다 — 업로드 커버는 비율이 제각각이라 추측해 적지 않는다.
   const ogImage = image
@@ -96,7 +112,7 @@ export function buildPublicMetadata({
     : { url: imageUrl, width: DEFAULT_SOCIAL_IMAGE.width, height: DEFAULT_SOCIAL_IMAGE.height, alt: title };
 
   return {
-    title,
+    title: pageTitle(title),
     description,
     alternates: { canonical: path, types: SITE_FEED_ALTERNATE_TYPES },
     robots: { index: true, follow: true },
@@ -157,7 +173,7 @@ export function matchDescriptionFallback(
 
 export function buildNoIndexMetadata(title: string, description?: string): Metadata {
   return {
-    title,
+    title: pageTitle(title),
     ...(description ? { description } : {}),
     robots: { index: false, follow: false, nocache: true },
   };
@@ -201,11 +217,12 @@ function tournamentFactParts(
 
 /**
  * 대회 검색 설명문. 주최자 소개는 이모지 한 줄("⚽️ 5대5 풋살 ⚽️")인 경우가 많아 검색 결과·AI 요약이
- * 일정도 장소도 모른다 — 사람이 대회를 고를 때 묻는 사실(언제·어디·방식·참가비·자리)을 앞에 둔다.
+ * 일정도 장소도 모른다 — 대회 이름(부문)과 사람이 대회를 고를 때 묻는 사실(언제·어디·방식·참가비·자리)을 앞에 둔다.
  */
 export function buildTournamentDescription(
   tournament: Pick<
     V1TournamentDetail,
+    | 'title'
     | 'sport'
     | 'format'
     | 'kind'
@@ -223,7 +240,9 @@ export function buildTournamentDescription(
     | 'promoListSubtitle'
   >,
 ): string {
+  // 부문만 다른 대회는 일정·장소·방식·참가비가 같아 이름이 없으면 설명이 글자 하나 안 다르다.
   const facts = [
+    tournament.title.trim() || null,
     ...tournamentFactParts(tournament),
     // 미설정 리그의 entryFee 0 은 '무료' 가 아니라 미확정이다.
     tournament.kind === 'regular_league' && !tournament.entryFeeConfigured
@@ -322,6 +341,16 @@ export function buildLeagueFixtureTitle(
   const opponent = teams.opponent?.trim();
   if (!host && !opponent) return title;
   return `${title} · ${host || '미정'} vs ${opponent || '미정'}`;
+}
+
+/** 리그 경기 상세 검색 설명 — 리그 · 일정 · 장소를 앞에 두고, 아는 것만 적는다. */
+export function buildLeagueFixtureDescription(input: {
+  readonly leagueTitle: string;
+  readonly startsAt: string | null | undefined;
+  readonly placeName?: string | null;
+}): string {
+  const parts = [input.leagueTitle, formatTournamentDateTimeLong(input.startsAt), input.placeName].filter(Boolean);
+  return `${parts.join(' · ')}. 리그 경기의 일정과 결과를 확인해 보세요.`;
 }
 
 /**

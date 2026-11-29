@@ -31,6 +31,7 @@
 | API 계약 색인 | `api/README.md` → `api/global-contract.md` → `api/domains/*.md` |
 | PR·배포·시각검증 런북 | `ops/pr-review-visual-workflow.md` |
 | unhealthy 컨테이너 자동 재시작 | `ops/restart-unhealthy.md` |
+| IndexNow(바뀐 주소를 검색엔진에 알림) 설정·점검 | `ops/indexnow-setup.md` |
 | E2E 시나리오 인덱스 | `scenarios/index.md` |
 | 완료 태스크 아카이브 규칙 | 레포 루트 `.github/tasks/README.md` |
 

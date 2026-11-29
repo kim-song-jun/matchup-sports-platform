@@ -30,23 +30,23 @@ describe('useInfoEditParam', () => {
   });
 
   it('open 은 다른 파라미터를 지킨 채 edit 을 replace 로 넣는다', () => {
-    nav.params = new URLSearchParams('from=x');
+    nav.params = new URLSearchParams('ref=x');
     const { result } = renderHook(() => useInfoEditParam());
 
     act(() => result.current.open('entry'));
 
-    expect(nav.replace).toHaveBeenCalledWith('/admin/tournaments/t1/info?from=x&edit=entry', { scroll: false });
+    expect(nav.replace).toHaveBeenCalledWith('/admin/tournaments/t1/info?ref=x&edit=entry', { scroll: false });
   });
 
   it('close 는 시트를 바로 걷고 edit 만 지운다', async () => {
-    nav.params = new URLSearchParams('from=x&edit=entry');
+    nav.params = new URLSearchParams('ref=x&edit=entry');
     const { result } = renderHook(() => useInfoEditParam());
 
     act(() => result.current.close());
 
     // 주소가 아직 그대로여도 닫힌 것으로 본다 — 닫힌 시트가 주소를 기다리며 남지 않게.
     expect(result.current.section).toBeNull();
-    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/admin/tournaments/t1/info?from=x', { scroll: false }));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/admin/tournaments/t1/info?ref=x', { scroll: false }));
   });
 
   it('남는 파라미터가 없으면 물음표 없이 경로만 남긴다', async () => {

@@ -118,9 +118,7 @@ describe('#1543 대회 목록 — 상태와 모순되지 않는 영역 이름', 
         expect(detailUrl.origin).toBe('https://teameet.test');
         expect(detailUrl.pathname).toBe('/tournaments/swimming-control');
         expect(detailUrl.hash).toBe('');
-        expect([...detailUrl.searchParams.entries()]).toEqual([
-          ['from', `/tournaments?${params.toString()}`],
-        ]);
+        expect([...detailUrl.searchParams.entries()]).toEqual([]);
         expect(within(region).queryByText('선택한 조건에 맞는 대회가 없어요')).not.toBeInTheDocument();
       } else {
         expect(within(region).getByText('선택한 조건에 맞는 대회가 없어요')).toBeInTheDocument();

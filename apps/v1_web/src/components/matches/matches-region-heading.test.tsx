@@ -59,7 +59,7 @@ afterEach(() => window.history.replaceState(null, '', '/matches'));
 // H2/필터/카드 렌더를 사용하므로 제품의 고정 서울 제목이 다시 들어오면 실패한다.
 describe('#1544 개인 매치의 지역에 독립적인 목록 제목', () => {
   describe.each([false, true])('결과 카드 있음: %s', (hasItems) => {
-    it.each([BUSAN, SEOUL, 'unknown-region', null])('%s 지역의 H2·요청·결과·복귀 의미를 유지한다', (regionId) => {
+    it.each([BUSAN, SEOUL, 'unknown-region', null])('%s 지역의 H2·요청·결과·카드 링크를 유지한다', (regionId) => {
       state.hasItems = hasItems;
       state.search = regionId ? new URLSearchParams({ regionId }).toString() : '';
       render(<MatchListPageClient />);
@@ -73,10 +73,7 @@ describe('#1544 개인 매치의 지역에 독립적인 목록 제목', () => {
       }
       expect(screen.getByText(new RegExp(`^${hasItems ? 1 : 0}개 · 오늘`))).toBeInTheDocument();
       if (hasItems) {
-        const link = screen.getByRole('link', { name: /지역 대조 매치/ });
-        const href = new URL(link.getAttribute('href')!, 'https://example.test');
-        expect(href.pathname).toBe('/matches/busan-control');
-        expect(href.searchParams.get('from')).toBe(regionId ? `/matches?${state.search}` : null);
+        expect(screen.getByRole('link', { name: /지역 대조 매치/ })).toHaveAttribute('href', '/matches/busan-control');
         expect(screen.queryByText('조건에 맞는 매치가 없어요')).not.toBeInTheDocument();
       } else {
         expect(screen.getByText('조건에 맞는 매치가 없어요')).toBeInTheDocument();

@@ -109,7 +109,7 @@ describe('MyInvitationsPageClient — 동시 처리 시 아이템별 pending 추
     expect(screen.getByRole('button', { name: '마포 농구 클럽 초대 수락' })).toBeDisabled();
   });
 
-  it('초대 수락 후 팀 상세로 이동할 때 뒤로가기 출처(from=/my/invitations)를 담는다', async () => {
+  it('초대 수락 후 꼬리 없는 팀 상세 주소로 이동한다', async () => {
     routerPush.mockClear();
     apiMocks.useV1ReceivedInvitations.mockReturnValue({
       data: { items: [invitation('inv-a', 'team-a', '성수 러너스 FC')] },
@@ -126,6 +126,6 @@ describe('MyInvitationsPageClient — 동시 처리 시 아이템별 pending 추
       fireEvent.click(screen.getByRole('button', { name: '성수 러너스 FC 초대 수락' }));
     });
 
-    expect(routerPush).toHaveBeenCalledWith('/teams/team-a?from=%2Fmy%2Finvitations');
+    expect(routerPush).toHaveBeenCalledWith('/teams/team-a');
   });
 });

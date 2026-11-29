@@ -1,15 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import type { MouseEvent, ReactNode } from 'react';
-import { Suspense } from 'react';
 import { decideBackAction, isAppBackPending, markAppInitiatedBack } from '@/lib/navigation-history';
-import { sanitizeRedirectPath } from '@/lib/session-storage';
+import { useBackOrigin } from './use-back-origin';
 
 /**
- * 모든 뒤로가기(셸 상단·데스크톱 헤드·화면의 .tm-desktop-back)의 단일 경로. `?from=` 을 여기서 읽으므로
- * 화면은 fromPath 로 backHref 를 따로 계산해 넘기지 않는다 — fallbackHref 는 출처가 없을 때의 고정 목적지만.
+ * 모든 뒤로가기(셸 상단·데스크톱 헤드·화면의 .tm-desktop-back)의 단일 경로. 목적지는 이 탭에서 이 화면에 들어온
+ * 화면(추적기의 origin)이고, 없으면(새 탭·공유 링크·검색에서 바로 들어옴) fallbackHref — 화면이 정한 기본 상위 화면이다.
+ * 목적지를 주소(`?from=`)에 싣지 않으므로 한 화면의 주소는 하나다.
  *
  * href 는 그대로 렌더한다(SSR·새 탭 열기·접근성). 평범한 클릭만 가로채, 목적지가 바로 앞 앱 항목이면
  * history back(스크롤 복원), 아니면 replace 로 간다 — push 하면 하드웨어 뒤로가 방금 떠난 화면으로 튄다.
@@ -26,30 +26,8 @@ export function AppBackLink({
   label?: string;
   children: ReactNode;
 }) {
-  return (
-    <Suspense fallback={<BackAnchor className={className} href={fallbackHref} label={label}>{children}</BackAnchor>}>
-      <AppBackLinkContent fallbackHref={fallbackHref} className={className} label={label}>
-        {children}
-      </AppBackLinkContent>
-    </Suspense>
-  );
-}
-
-function AppBackLinkContent({
-  fallbackHref,
-  className,
-  label,
-  children,
-}: {
-  fallbackHref: string;
-  className?: string;
-  label?: string;
-  children: ReactNode;
-}) {
-  const searchParams = useSearchParams();
-  // 모든 셸 뒤로가기가 `?from=` 을 따른다 — 화면마다 override 를 달지 않아도 들어온 곳으로 돌아간다.
-  const href = sanitizeRedirectPath(searchParams.get('from')) ?? fallbackHref;
-  return <BackAnchor className={className} href={href} label={label}>{children}</BackAnchor>;
+  const origin = useBackOrigin();
+  return <BackAnchor className={className} href={origin ?? fallbackHref} label={label}>{children}</BackAnchor>;
 }
 
 /**

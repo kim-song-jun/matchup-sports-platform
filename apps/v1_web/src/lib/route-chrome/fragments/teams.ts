@@ -17,7 +17,7 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     chrome: { title: '팀 만들기', activeTab: 'teams', bottomNav: false, backHref: '/teams' },
   },
   {
-    // 기본값. `?from=` 이 있으면 TeamDetailPageClient가 ShellOverride.backHref로 덮는다.
+    // 들어온 화면이 없을 때의 기본값. 있으면 AppBackLink 가 그 화면으로 돌아간다.
     pattern: '/teams/:id',
     chrome: { title: '팀 상세', activeTab: 'teams', bottomNav: false, backHref: '/teams' },
   },
@@ -104,7 +104,7 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
-    // Task 180 H3 — 해체 버튼이 하단 고정이라 탭바를 숨긴다. `?from=` 은 AppBackLink 가 읽는다.
+    // Task 180 H3 — 해체 버튼이 하단 고정이라 탭바를 숨긴다. 뒤로가기는 AppBackLink 가 들어온 화면(없으면 backHref)으로 보낸다.
     pattern: '/teams/:id/dissolve',
     chrome: {
       title: '팀 해체',

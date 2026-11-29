@@ -1917,6 +1917,9 @@ export class TeamMatchesService {
       place: toPlaceView(teamMatch),
       startsAt: teamMatch.startAt,
       deadlineAt: teamMatch.deadlineAt,
+      // 사이트맵 lastmod = 결과 확정(완료) 시각 ?? 갱신 시각.
+      completedAt: teamMatch.completedAt,
+      updatedAt: teamMatch.updatedAt,
       status: this.getApiStatus(teamMatch),
       displayState: this.getDisplayState(teamMatch),
       isLive: teamMatch.status === 'matched' && !teamMatch.leagueId && !teamMatch.tournamentId && !!teamMatch.startAt && teamMatch.startAt <= new Date(),

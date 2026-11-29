@@ -7,14 +7,12 @@ import { KickoffChecklist } from './kickoff-checklist';
 const mocks = vi.hoisted(() => ({
   useV1TeamGameRoster: vi.fn(),
   setParticipation: vi.fn(),
-  href: { value: '/admin/live/l-1/fixtures/f-1/operate' as string | null },
 }));
 
 vi.mock('@/hooks/use-v1-game-roster', () => ({
   useV1TeamGameRoster: (...args: unknown[]) => mocks.useV1TeamGameRoster(...args),
   useV1SetGameRosterParticipation: () => ({ mutateAsync: mocks.setParticipation }),
 }));
-vi.mock('@/components/v1-ui/use-current-href', () => ({ useCurrentHref: () => mocks.href.value }));
 
 function side(id: string, teamId: string | null, name: string): GameSide {
   return {
@@ -62,7 +60,6 @@ describe('KickoffChecklist — 킥오프 준비', () => {
   beforeEach(() => {
     mocks.useV1TeamGameRoster.mockReset();
     mocks.useV1TeamGameRoster.mockReturnValue(rosterData({ excluded: 0, unavailable: 0, suspended: 0 }));
-    mocks.href.value = '/admin/live/l-1/fixtures/f-1/operate';
   });
 
   it('대회는 도착 검인 대신 팀의 경기 출전 명단을 조회 상태로 보여 준다', () => {

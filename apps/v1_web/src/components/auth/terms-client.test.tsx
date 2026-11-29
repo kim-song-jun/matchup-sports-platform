@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TermsClient } from './terms-client';
 import { v1Post } from '@/lib/api-client';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 
 const router = vi.hoisted(() => ({
   push: vi.fn(),
@@ -542,9 +544,21 @@ describe('TermsClient entry routing contract', () => {
 
 
 describe('공개 약관의 복귀 경로', () => {
-  it.each(['terms', 'privacy', 'location'])('%s 문서는 약관 목록으로 돌아간다', (document) => {
-    searchParamsValue = new URLSearchParams({ document, from: '/my/settings/legal' });
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
+  });
+
+  it.each(['terms', 'privacy', 'location'])('%s 문서는 들어온 약관 목록으로 돌아간다', (document) => {
+    searchParamsValue = new URLSearchParams({ document });
+    enterFrom('/my/settings/legal', `/terms?document=${document}`);
     render(<TermsClient />);
     screen.getAllByRole('link', { name: '뒤로가기' }).forEach((link) => expect(link).toHaveAttribute('href', '/my/settings/legal'));
+  });
+
+  it('들어온 화면이 없으면(새 탭·공유 링크) 로그인으로 돌아간다', () => {
+    searchParamsValue = new URLSearchParams({ document: 'terms' });
+    openColdTab('/terms?document=terms');
+    render(<TermsClient />);
+    screen.getAllByRole('link', { name: '뒤로가기' }).forEach((link) => expect(link).toHaveAttribute('href', '/login'));
   });
 });

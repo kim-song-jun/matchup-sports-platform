@@ -3,22 +3,24 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { v1MswHandlers } from '@/test/msw/handlers';
-import { withFromPath } from '@/lib/session-storage';
+import { __resetNavigationHistoryForTests, currentOriginUrl, installNavigationHistory } from '@/lib/navigation-history';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { V1Team, V1TeamDetail } from '@/types/api';
 import { TeamDetailPageClient, TeamListPageClient, TeamMembersPageClient } from './teams-client';
 
 const navigation = vi.hoisted(() => ({
   href: '/teams',
   params: new URLSearchParams(),
-  navigate: (_href: string) => {},
+  navigate: (_href: string, _mode: 'push' | 'replace') => {},
 }));
 const router = vi.hoisted(() => ({
-  push: (href: string) => navigation.navigate(href),
-  replace: (href: string) => navigation.navigate(href),
-  back: vi.fn(),
+  push: (href: string) => navigation.navigate(href, 'push'),
+  replace: (href: string) => navigation.navigate(href, 'replace'),
+  back: () => window.history.back(),
   prefetch: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
@@ -72,21 +74,31 @@ const server = setupServer(
 );
 const clients: QueryClient[] = [];
 
-// Next의 URL 갱신만 대체한다. 화면, 카드 href, API 훅, AppBackLink 클릭 처리는 실제 구현을 쓴다.
+// Next의 화면 전환만 대체한다 — 이동은 실제 history 로 하고(추적기가 들어온 화면을 기록한다), 화면 쪽은 그 주소를 따라간다.
+// 카드 href, API 훅, AppBackLink 클릭 처리는 실제 구현을 쓴다.
 function RouteHarness({ initialHref }: { initialHref: string }) {
   const [href, setHref] = useState(initialHref);
   navigation.href = href;
   const location = new URL(href, 'http://localhost');
   navigation.params = new URLSearchParams(location.search);
-  navigation.navigate = setHref;
+  navigation.navigate = (target, mode) => {
+    if (mode === 'push') window.history.pushState({}, '', target);
+    else window.history.replaceState(window.history.state, '', target);
+    setHref(target);
+  };
+  useEffect(() => {
+    const follow = () => setHref(`${window.location.pathname}${window.location.search}`);
+    window.addEventListener('popstate', follow);
+    return () => window.removeEventListener('popstate', follow);
+  }, []);
   return (
     <div onClickCapture={(event) => {
       const anchor = event.target instanceof Element ? event.target.closest('a') : null;
       const target = anchor?.getAttribute('href');
-      // 뒤로가기 링크는 자체 실제 onClick을 통해 router.replace를 실행한다.
+      // 뒤로가기 링크는 자체 실제 onClick을 통해 router.back/replace를 실행한다.
       if (!target || anchor?.hasAttribute('data-nav-back')) return;
       event.preventDefault();
-      setHref(target);
+      navigation.navigate(target, 'push');
     }}>
       {location.pathname === '/teams' ? <TeamListPageClient />
         : location.pathname.endsWith('/members') ? <TeamMembersPageClient teamId={teamId} />
@@ -95,7 +107,13 @@ function RouteHarness({ initialHref }: { initialHref: string }) {
   );
 }
 
-function renderRoute(initialHref = '/teams') {
+/** `origin` 화면에서 `initialHref` 로 들어온 것처럼, 없으면 새 탭의 첫 화면으로 연다. */
+function renderRoute(initialHref = '/teams', origin?: string) {
+  if (origin) enterFrom(origin, initialHref);
+  else {
+    openColdTab(initialHref);
+    installNavigationHistory();
+  }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   clients.push(client);
   return render(<QueryClientProvider client={client}><RouteHarness initialHref={initialHref} /></QueryClientProvider>);
@@ -106,6 +124,8 @@ afterEach(() => {
   cleanup();
   clients.splice(0).forEach((client) => client.clear());
   server.resetHandlers();
+  __resetNavigationHistoryForTests();
+  __resetOverlayHistoryForTests();
 });
 afterAll(() => server.close());
 
@@ -119,21 +139,21 @@ describe('팀 검색 목록 상세 복귀 (MD-QA #24)', () => {
     expect(rendered.container.querySelector('a.tm-team-card')).toHaveAttribute('href', teamPath);
   });
 
-  it('중첩 출처만 있는 목록도 상세와 앱 뒤로가기에서 원래 출처를 유지한다', async () => {
-    // Given: 검색어가 없어도 목록에는 내 팀에서 들어온 중첩 출처가 있어요.
-    const listHref = withFromPath('/teams', '/my/teams');
+  it('내 팀에서 들어온 목록도 상세 뒤로가기로 목록에 돌아오고, 목록의 들어온 화면은 그대로다', async () => {
+    // Given: 내 팀 화면에서 팀 목록으로 들어왔어요.
     const user = userEvent.setup();
-    renderRoute(listHref);
+    renderRoute('/teams', '/my/teams');
     const card = await screen.findByRole('link', { name: /E2E 알파 A팀/ });
-    expect(card).toHaveAttribute('href', withFromPath(teamPath, listHref));
+    expect(card).toHaveAttribute('href', teamPath);
     // When: 실제 카드를 열고 실제 앱 뒤로가기를 눌러요.
     await user.click(card);
     const back = await screen.findByRole('link', { name: '뒤로가기' });
-    expect(back).toHaveAttribute('href', listHref);
+    expect(back).toHaveAttribute('href', '/teams');
     await user.click(back);
-    // Then: 검색어 유무와 관계없이 중첩 출처가 담긴 목록으로 돌아와요.
-    await waitFor(() => expect(navigation.href).toBe(listHref));
+    // Then: 목록으로 돌아오고, 목록은 여전히 내 팀에서 들어온 화면이에요.
+    await waitFor(() => expect(navigation.href).toBe('/teams'));
     expect(await screen.findByRole('textbox', { name: '팀 검색어' })).toHaveValue('');
+    expect(currentOriginUrl()).toBe('/my/teams');
   });
 
   it.each(['', 'sportId=sport-futsal&regionId=region-seoul-gangdong&sort=latest&levelCodes=novice'])('확정 검색 뒤 상세에서 앱 뒤로가기를 누르면 검색어·조건과 1팀 결과를 보존한다 (%s)', async (filters) => {
@@ -157,32 +177,31 @@ describe('팀 검색 목록 상세 복귀 (MD-QA #24)', () => {
     expect(screen.queryByRole('link', { name: /다른 팀 18/ })).not.toBeInTheDocument();
   });
 
-  it('검색 출처를 가진 상세의 멤버·프로필·팀매치 링크가 해당 상세의 복귀 문맥을 이어간다', async () => {
-    // Given: 목록에서 받은 검색 출처가 있는 실제 팀 상세예요.
-    const selfHref = withFromPath(teamPath, searchedHref);
-    renderRoute(selfHref);
+  it('검색 결과에서 들어온 상세의 멤버·프로필·팀매치 링크는 꼬리가 없고, 뒤로가기는 한 칸씩 되돌아간다', async () => {
+    // Given: 검색 결과 목록에서 들어온 실제 팀 상세예요.
+    renderRoute(teamPath, searchedHref);
     const user = userEvent.setup();
     const memberLink = (await screen.findAllByRole('link', { name: /김도윤/ }))[0];
-    expect(memberLink).toHaveAttribute('href', withFromPath('/users/user-1', selfHref));
+    expect(memberLink).toHaveAttribute('href', '/users/user-1');
     const matchLink = (await screen.findAllByRole('link', { name: /마포 FC 상대팀 모집/ }))[0];
-    expect(matchLink).toHaveAttribute('href', withFromPath('/team-matches/team-match-1', selfHref));
+    expect(matchLink).toHaveAttribute('href', '/team-matches/team-match-1');
     // When: 전체 멤버로 들어가요.
     await user.click((await screen.findAllByRole('link', { name: /1명 더보기/ }))[0]);
-    const membersHref = withFromPath(`${teamPath}/members`, selfHref);
+    const membersHref = `${teamPath}/members`;
     await waitFor(() => expect(navigation.href).toBe(membersHref));
-    // Then: 멤버의 프로필과 실제 뒤로가기도 출처가 담긴 상세를 보존해요.
-    expect(await screen.findByRole('link', { name: /김도윤 팀장/ })).toHaveAttribute('href', withFromPath('/users/user-1', membersHref));
+    // Then: 멤버 프로필 링크도 꼬리가 없고, 뒤로가기는 상세로, 상세의 뒤로가기는 검색 결과로 가요.
+    expect(await screen.findByRole('link', { name: /김도윤 팀장/ })).toHaveAttribute('href', '/users/user-1');
     await user.click(screen.getByRole('link', { name: '뒤로가기' }));
-    await waitFor(() => expect(navigation.href).toBe(selfHref));
+    await waitFor(() => expect(navigation.href).toBe(teamPath));
     expect(await screen.findByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', searchedHref);
   });
 
-  it.each([teamPath, `${teamPath}?from=${encodeURIComponent('//external.example/teams')}`])('직접 진입하거나 외부 출처를 받으면 안전한 기본 팀 목록으로 돌아간다 (%s)', async (href) => {
-    // Given: 목록 출처가 없거나 신뢰할 수 없는 출처예요.
-    renderRoute(href);
+  it('직접 진입하면(들어온 화면이 없으면) 기본 팀 목록으로 돌아간다', async () => {
+    // Given: 새 탭이나 공유 링크로 상세에 바로 들어왔어요.
+    renderRoute(teamPath);
     // When: 실제 화면의 뒤로가기를 눌러요.
     await userEvent.setup().click(await screen.findByRole('link', { name: '뒤로가기' }));
-    // Then: 외부 사이트로 나가지 않고 기본 목록 20팀을 표시해요.
+    // Then: 기본 목록 20팀을 표시해요.
     await waitFor(() => expect(navigation.href).toBe('/teams'));
     expect(await screen.findByRole('textbox', { name: '팀 검색어' })).toHaveValue('');
     expect(await screen.findByRole('link', { name: /다른 팀 18/ })).toBeInTheDocument();

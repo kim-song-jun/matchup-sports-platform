@@ -1,10 +1,14 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render as rtlRender, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserRecordsPageClient } from './user-records-page-client';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import type { PublicUserRecordsResponse } from '@/components/public-game-records/types';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
+
+const RECORDS_PATH = '/users/user-1/records';
 
 function render(ui: ReactElement) {
   const queryClient = new QueryClient({
@@ -32,10 +36,8 @@ vi.mock('@/components/v1-ui/shell-override', () => ({
   useShellOverride: shellOverride.useShellOverride,
 }));
 
-const navigation = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
-
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => navigation.searchParams,
+  useSearchParams: () => new URLSearchParams(window.location.search),
   // AppBackLink 가 클릭 때 router.back/replace 를 쓴다 — 렌더만 하는 테스트라 빈 라우터면 된다.
   useRouter: () => ({ back: vi.fn(), forward: vi.fn(), push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
 }));
@@ -47,7 +49,7 @@ vi.mock('@/components/public-game-records/use-public-game-records', () => ({
 }));
 
 vi.mock('@/components/public-game-records/user-records-content', () => ({
-  UserRecordsContent: ({ selfHref }: { selfHref?: string }) => <div data-testid="records-content" data-self-href={selfHref} />,
+  UserRecordsContent: () => null,
 }));
 
 function page(nickname: string | null): PublicUserRecordsResponse {
@@ -88,7 +90,10 @@ describe('UserRecordsPageClient', () => {
   beforeEach(() => {
     mocks.usePublicUserRecords.mockReset();
     shellOverride.useShellOverride.mockReset();
-    navigation.searchParams = new URLSearchParams();
+    openColdTab(RECORDS_PATH);
+  });
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
   });
 
   it('names whose records these are so a deep-linked visitor can tell', () => {
@@ -111,10 +116,10 @@ describe('UserRecordsPageClient', () => {
 
   // MD-QA #15: 마이페이지 등 프로필을 거치지 않고 바로 들어온 진입점에서도 뒤로가기가
   // 그 화면으로 돌아와야 한다. D1: 이 화면은 더 이상 useShellOverride로 backHref를
-  // 게시하지 않는다 — AppBackLink가 ?from=을 직접 읽으므로 그 컴포넌트로 실제 href를 본다.
-  it('honors ?from= so back-navigation returns to the actual entry point', () => {
+  // 게시하지 않는다 — AppBackLink가 이 탭에서 들어온 화면으로 가므로 그 컴포넌트로 실제 href를 본다.
+  it('returns to the screen it was entered from', () => {
     mocks.usePublicUserRecords.mockReturnValue(loaded('멤버현'));
-    navigation.searchParams = new URLSearchParams('from=%2Fmy');
+    enterFrom('/my', RECORDS_PATH);
 
     render(
       <>
@@ -125,13 +130,11 @@ describe('UserRecordsPageClient', () => {
 
     expect(lastOverrideBackHref()).toBeUndefined();
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/my');
-    // 경기 상세로 넘길 출처에도 받은 출처를 담아, 거기서 두 번 돌아와도 마이페이지에 닿는다.
-    expect(screen.getByTestId('records-content')).toHaveAttribute('data-self-href', '/users/user-1/records?from=%2Fmy');
   });
 
-  it('ignores an unsafe ?from= value and falls back to the default back target', () => {
+  it('ignores a leftover ?from= tail and falls back to the default back target', () => {
     mocks.usePublicUserRecords.mockReturnValue(loaded('멤버현'));
-    navigation.searchParams = new URLSearchParams('from=https%3A%2F%2Fevil.example');
+    openColdTab(`${RECORDS_PATH}?from=https%3A%2F%2Fevil.example`);
 
     render(
       <>

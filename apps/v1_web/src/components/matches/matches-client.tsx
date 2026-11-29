@@ -20,7 +20,6 @@ import { trackEvent } from '@/lib/analytics';
 import { v1Keys } from '@/lib/query-keys';
 import { chatRoomHref } from '@/lib/chat-route';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
 import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/lib/v1-levels';
 import type { V1Match, V1MatchApiStatus, V1Sport, V1ViewerState } from '@/types/api';
 import { MatchLifecyclePanel } from './match-lifecycle-panel';
@@ -42,6 +41,7 @@ import {
   statusToCardStatus,
   toMatchCard,
 } from './matches.card-model';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 
@@ -276,9 +276,9 @@ export function MatchListPageClient({ seed }: { readonly seed?: CursorListSeed<V
  */
 export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed?: V1Match | null }) {
   const router = useRouter();
-  // topBar:false라 셸 뒤로가기가 없다 — 페이지가 직접 그리는 모바일·데스크톱 링크(matches-page.tsx)
-  // 둘 다 이 값을 쓴다. public-profile-client.tsx와 같은 `?from=` 패턴.
-  const fromPath = sanitizeRedirectPath(useSearchParams().get('from'));
+  // topBar:false라 셸 뒤로가기가 없다 — 페이지가 직접 그리는 모바일 링크(matches-page.tsx)가
+  // 이 탭에서 들어온 화면(origin)으로 돌아가는 데 쓴다.
+  const fromPath = useBackOrigin();
   const query = useV1Match(matchId, { seed });
   const eligibility = useV1MatchApplicationEligibility(matchId, { enabled: Boolean(query.data) && !query.isPlaceholderData && query.data?.viewer?.state !== 'guest' });
   const viewerState = query.data ? getViewerState(query.data, eligibility.data?.viewerState) : 'none';
@@ -324,10 +324,6 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
   // 상태·참가자는 아직 없다 — 이 동안 상태 라벨과 행동 버튼을 잠가, 이미 신청한 매치에
   // "참가 신청"이 뜨는 식의 잘못된 안내를 막는다.
   const seeding = query.isPlaceholderData;
-  // 하위 화면(수정/신청자 관리)에서 다시 뒤로가면 이 상세로, 그 뒤엔 원래 출처로 이어지도록
-  // 이 상세 페이지 자신의 URL(자기 ?from= 포함)을 다음 from으로 싣는다. fromPath가 없으면
-  // undefined — 기존 하위 링크(?from= 없음)를 그대로 유지한다.
-  const selfHref = fromPath ? withFromPath(`/matches/${matchId}`, fromPath) : undefined;
   const hostHasChatPeer = viewerState !== 'host'
     || (query.data.participantCount ?? 0) > (query.data.hostParticipates === false ? 0 : 1);
 
@@ -350,14 +346,14 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
       // API가 규칙을 안 주면 빈 배열 — 목업 규칙('풋살화 착용' 등)을 남의 매치에
       // 붙이지 않는다. 렌더 쪽(matches-page.tsx)이 `.length` 로 섹션을 숨긴다.
       rules: query.data.rulesText ? [query.data.rulesText] : [],
-      editHref: viewerState === 'host' && query.data.lifecycle?.canEdit !== false ? withFromPath(`/matches/${matchId}/edit`, selfHref) : undefined,
+      editHref: viewerState === 'host' && query.data.lifecycle?.canEdit !== false ? `/matches/${matchId}/edit` : undefined,
       applicationsHref: viewerState === 'host'
-        ? withFromPath(`/matches/${matchId}/applications${query.data.canComplete ? '?tab=approved' : ''}`, selfHref)
+        ? `/matches/${matchId}/applications${query.data.canComplete ? '?tab=approved' : ''}`
         : undefined,
       lifecycleStatus: getStatus(query.data),
       participants: toParticipants(
         query.data,
-        viewerState === 'host' ? withFromPath(`/matches/${matchId}/applications`, selfHref) : undefined,
+        viewerState === 'host' ? `/matches/${matchId}/applications` : undefined,
       ),
     },
     mode: toDetailMode(viewerState, getStatus(query.data)),

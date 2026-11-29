@@ -10,9 +10,6 @@ import { AlertBanner, Card, InfoRow } from '@/components/v1-ui/primitives';
 import { useV1AuthMe, useV1RevokeOtherSessions } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { LOGIN_METHOD_NAME, signInMethods } from '@/lib/login-method';
-import { withFromPath } from '@/lib/session-storage';
-
-const LOGIN_DEVICES_PATH = '/my/settings/devices';
 
 /**
  * 기기를 잃어버렸을 때 함께 챙길 것. 비밀번호가 있는 계정은 비밀번호 변경으로 이어 주고,
@@ -23,7 +20,7 @@ function LostDeviceTip({ hasPassword, providers }: { hasPassword: boolean; provi
     return (
       <p className="tm-text-caption" style={{ margin: 0, paddingInline: 4 }}>
         기기를 잃어버렸다면{' '}
-        <Link className="tm-auth-inline-link" href={withFromPath('/auth/find-account?mode=reset-password', LOGIN_DEVICES_PATH)}>
+        <Link className="tm-auth-inline-link" href="/auth/find-account?mode=reset-password">
           비밀번호 변경
         </Link>
         도 함께 해 두면 더 안전해요.

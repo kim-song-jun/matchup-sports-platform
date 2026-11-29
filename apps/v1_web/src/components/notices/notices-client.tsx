@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useV1Notice, useV1Notices } from '@/hooks/use-v1-api';
 import type { V1Notice, V1NoticeResponse, V1NoticesResponse } from '@/types/api';
 import { toNotice } from './notices.format';
@@ -13,16 +13,10 @@ const NOTICE_CATEGORIES = ['전체', '업데이트', '안내'] as const;
 
 /** `seed` 는 서버가 받은 전체(무필터) 목록이다 — 분류를 고르면 쓰지 않는다. */
 export function NoticeListPageClient({ seed }: { readonly seed?: V1NoticesResponse } = {}) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const urlCategory = NOTICE_CATEGORIES.find((category) => category === searchParams.get('category')) ?? '전체';
   const [selectedCategory, setSelectedCategory] = useState(urlCategory);
   useEffect(() => setSelectedCategory(urlCategory), [urlCategory]);
-  // 상세를 즉시 열어도 router.replace 반영 전의 쿼리로 복귀하지 않도록 로컬 선택값을 쓴다.
-  const listParams = new URLSearchParams(searchParams.toString());
-  if (selectedCategory === '전체') listParams.delete('category');
-  else listParams.set('category', selectedCategory);
-  const listQuery = listParams.toString();
 
   const query = useV1Notices(
     selectedCategory === '전체' ? undefined : { category: selectedCategory },
@@ -34,11 +28,12 @@ export function NoticeListPageClient({ seed }: { readonly seed?: V1NoticesRespon
     active: selectedCategory === label,
     onSelect: () => {
       setSelectedCategory(label);
-      const nextParams = new URLSearchParams(listParams);
+      const nextParams = new URLSearchParams(searchParams.toString());
       if (label === '전체') nextParams.delete('category');
       else nextParams.set('category', label);
       const nextQuery = nextParams.toString();
-      router.replace(`/notices${nextQuery ? `?${nextQuery}` : ''}`, { scroll: false });
+      // 주소를 바로 바꾼다 — router.replace 는 주소 반영이 늦을 수 있어, 그 사이 상세를 열면 들어온 화면이 이전 분류로 기록된다.
+      window.history.replaceState(window.history.state, '', `/notices${nextQuery ? `?${nextQuery}` : ''}`);
     },
   }));
 
@@ -63,7 +58,6 @@ export function NoticeListPageClient({ seed }: { readonly seed?: V1NoticesRespon
   const model: NoticeListViewModel = {
     ...fallback,
     filters: categories,
-    selfHref: listQuery ? `/notices?${listQuery}` : undefined,
     notices: visibleNotices,
     status,
     onRetry: query.isError ? () => query.refetch() : undefined,

@@ -196,7 +196,7 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
   });
 
-  it('URL 반영을 기다리는 빠른 페이지 선택도 최신 페이지와 상세 복귀 주소를 유지한다', async () => {
+  it('URL 반영을 기다리는 빠른 페이지 선택도 최신 페이지를 표시하고 주소에 반영한다', async () => {
     // Given: 라우터가 아직 URL을 반영하지 않은 데스크톱 목록.
     setViewport(true);
     navigation.search = 'kind=league&status=in_progress';
@@ -211,11 +211,9 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     await user.click(screen.getByRole('button', { name: '2페이지' }));
     await user.click(screen.getByRole('button', { name: '3페이지' }));
 
-    // Then: 마지막 선택을 표시하며 필터를 포함한 from도 같은 페이지를 가리킨다.
+    // Then: 마지막 선택을 표시하고 필터를 포함한 같은 페이지 주소로 교체한다. 카드 링크에는 목록 쿼리를 싣지 않는다.
     expect(screen.getByText(/전체 45건 중 41–45/)).toBeInTheDocument();
-    const detailHref = screen.getByRole('link', { name: /대회 page-3/ }).getAttribute('href');
-    expect(new URL(detailHref ?? '', 'https://teameet.example').searchParams.get('from'))
-      .toBe('/tournaments?kind=league&status=in_progress&page=3');
+    expect(screen.getByRole('link', { name: /대회 page-3/ })).toHaveAttribute('href', '/tournaments/page-3');
     expect(navigation.replace.mock.calls.at(-1)?.[0]).toBe('/tournaments?kind=league&status=in_progress&page=3');
   });
 
@@ -241,7 +239,7 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     expect(screen.getByText(/전체 45건 중 1–20/)).toBeInTheDocument();
   });
 
-  it.each(['0', '-2', '2.5', 'text', 'Infinity', '1e2', '9007199254740992'])('잘못된 page=%s는 첫 페이지를 표시하고 상세 복귀 URL에서도 제거한다', (page) => {
+  it.each(['0', '-2', '2.5', 'text', 'Infinity', '1e2', '9007199254740992'])('잘못된 page=%s는 첫 페이지를 표시한다', (page) => {
     // Given: 신뢰할 수 없는 URL page 입력.
     setViewport(true);
     navigation.search = `kind=league&page=${page}`;
@@ -253,10 +251,9 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     // When: 목록을 마운트한다.
     renderPage();
 
-    // Then: 서버가 거절하는 page를 보내지 않고 안전한 첫 페이지와 복귀 주소를 표시한다.
+    // Then: 서버가 거절하는 page를 보내지 않고 안전한 첫 페이지를 표시한다.
     expect(screen.getByText(/전체 45건 중 1–20/)).toBeInTheDocument();
-    const href = screen.getByRole('link', { name: /대회 page-1/ }).getAttribute('href');
-    expect(new URL(href ?? '', 'https://teameet.example').searchParams.get('from')).toBe('/tournaments?kind=league');
+    expect(screen.getByRole('link', { name: /대회 page-1/ })).toHaveAttribute('href', '/tournaments/page-1');
   });
 
   it('모바일: URL에 데스크톱 page가 있어도 cursor만 보내고 누적 목록을 유지한다', async () => {

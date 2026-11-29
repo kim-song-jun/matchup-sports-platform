@@ -133,17 +133,17 @@ Route 53 이 밖에서 `/api/v1/health`(DB 가 안 되면 오류) 또는 `/landi
 
 `teameet-prod-backup-missing` — 26시간 안에 백업이 성공하지 않았어요. 절차는 [`prod-backup.md`](prod-backup.md) 「실패 감지」를 따라요.
 
-이 경보는 손으로 만든 것이라 `infra/monitoring/install.mjs` 가 만들거나 바꾸거나 지우지 않아요(`--teardown` 도 남겨요). 다시 만들거나 고칠 때 기준이 되는 지금 정의예요(2026-11-29 `describe-alarms` 실측).
+이 경보는 손으로 만든 것이라 `infra/monitoring/install.mjs` 가 만들거나 바꾸거나 지우지 않아요(`--teardown` 도 남겨요). 다시 만들거나 고칠 때 기준이 되는 지금 정의예요(2026-11-29 18시 KST `describe-alarms` 실측). 경보를 손으로 바꾸면 이 표도 같이 고쳐요.
 
 | 항목 | 값 |
 |---|---|
 | 지표 | `Teameet/Backup` · `BackupSuccess`(차원 없음) — 백업 스크립트가 성공했을 때만 1 을 올려요 |
-| 판정 | 합계(`Sum`) < 1, 기간 93,600초(26시간) × 1칸 |
+| 판정 | 1시간(3,600초) 칸마다 합계(`Sum`) < 1, 26칸 연속 모두 위반일 때 울림 — 마지막 성공 26시간 뒤 1시간 안에 울려요 |
 | 데이터 없음 | 위반(`breaching`) — 스크립트 실패 · 타이머 멈춤 · 서버 꺼짐을 모두 잡아요 |
 | 알림 | ALARM · OK 둘 다 SNS `teameet-prod-ops-alerts`(메일) |
-| 설명 | `Teameet prod DB backup did not succeed in the last 26 hours` |
+| 설명 | `Teameet prod DB backup did not succeed in the last 26 hours (26 x 1h periods, all breaching; missing = breaching)` |
 
-26시간 칸 하나라 칸 경계가 날마다 밀려요. 마지막 성공(11-21 02시 KST) 뒤 약 79시간, 첫 실패(11-22 02:30) 뒤 약 55시간이 지난 11-24 09:06 에야 울렸어요. 그 뒤로는 ALARM 에 머물러 다시 메일을 보내지 않아요.
+26시간짜리 칸 하나로 두지 않아요. 칸 경계가 날마다 밀려 실패 뒤 며칠 늦게 울릴 수 있어요(11-24 실측 약 79시간). 실패가 이어지는 동안은 ALARM 에 머물러 다시 메일을 보내지 않아요.
 
 ## Slack 전달 실패
 

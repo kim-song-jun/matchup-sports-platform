@@ -5,9 +5,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { formatTournamentDateShort } from '@/lib/date-utils';
-import { withFromPath } from '@/lib/session-storage';
 import { displayInitials } from '@/lib/display-initials';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
@@ -51,8 +49,6 @@ function trustConfig(trustState: TrustState) {
 
 export function PublicProfilePageClient({ userId }: { userId: string }) {
   const profile = useV1PublicProfile(userId);
-  // 소속팀 칩에 넘길 출처 — 이 프로필 화면 자기 자신(받은 from까지 포함).
-  const selfHref = useCurrentHref();
   /**
    * 본인 여부. 적대 검증(2026-08-25)에서 isOwner=false 하드코딩이 확정됐다 -- 주인이
    * '내 프로필'로 자기 공개 프로필에 와도 남의 시점으로 렌더돼 진행도·해금 안내가
@@ -97,7 +93,7 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
           profileImageUrl={data.profileImageUrl}
           teamName={data.teams?.[0]?.name ?? null}
           isOwner={authMe.data?.user?.id === userId}
-          shareHref={withFromPath(`/users/${userId}/card`, selfHref)}
+          shareHref={`/users/${userId}/card`}
           belowCardSlot={
             <div className="tm-pcard-identity">
               <h1 className="tm-pcard-identity-name">{data.displayName}</h1>
@@ -211,7 +207,7 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
           {data.teams.map((team) => (
             <Link
               key={team.id}
-              href={withFromPath(`/teams/${team.id}`, selfHref)}
+              href={`/teams/${team.id}`}
               className="tm-btn tm-btn-sm tm-btn-neutral"
               style={{ minHeight: 44, textDecoration: 'none' }}
             >
@@ -225,7 +221,7 @@ export function PublicProfilePageClient({ userId }: { userId: string }) {
     <ProfileActivityCard
       summary={activitySummary}
       recent={data.recentActivity ?? null}
-      recordsHref={withFromPath(`/users/${userId}/records`, selfHref)}
+      recordsHref={`/users/${userId}/records`}
     />
     </div>
     </div>
@@ -248,7 +244,7 @@ function ProfileActivityCard({
   readonly recordsHref: string;
 }) {
   // 고른 기간은 주소(?period=monthly)에도 남긴다 — 화면 안 상태로만 들고 있으면 '활동 기록 전체 보기'에
-  // 다녀오는 사이 '전체'로 돌아갔다(MD-QA #20). 이 주소가 곧 기록 링크의 출처(from)라 돌아오면 복원된다.
+  // 다녀오는 사이 '전체'로 돌아갔다(MD-QA #20). 이 주소가 기록 화면의 돌아가기 목적지가 돼 돌아오면 복원된다.
   const searchParams = useSearchParams();
   const [period, setPeriod] = useState<ActivityPeriod>(() => (searchParams?.get('period') === 'monthly' ? 'monthly' : 'total'));
   const selectPeriod = (next: ActivityPeriod) => {

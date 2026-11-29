@@ -8,7 +8,6 @@ import { AdminKpiCard, AdminKpiGridSkeleton } from '@/components/admin';
 import { useV1AdminTournament } from '@/hooks/use-v1-api';
 import { isBracketPublished } from '@/lib/bracket-visibility';
 import { extractErrorMessage } from '@/lib/error-message';
-import { withFromPath } from '@/lib/session-storage';
 import { formatDate, formatDateRange } from './tournament-admin-shared';
 import { useTournamentAdmin } from './tournament-admin-context';
 import { INFO_NEED_TIER_LABEL } from './info-sections';
@@ -169,7 +168,6 @@ export function TournamentOverviewSection() {
         <SetupCard items={items} isDraft={tournament.status === 'draft'} />
         <ParticipantScreenCard
           tournamentId={tournamentId}
-          basePath={basePath}
           view={resolveParticipantScreen(tournament)}
         />
       </div>
@@ -256,11 +254,9 @@ function SetupCard({ items, isDraft }: { items: TournamentSetupItem[]; isDraft: 
 
 function ParticipantScreenCard({
   tournamentId,
-  basePath,
   view,
 }: {
   tournamentId: string;
-  basePath: string;
   view: ParticipantScreenView;
 }) {
   const badgeClass = view.badge.visible ? 'tm-badge-blue' : 'tm-badge-grey';
@@ -283,7 +279,7 @@ function ParticipantScreenCard({
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{view.unavailableReason}</p>
       ) : (
         <Link
-          href={withFromPath(`/tournaments/${tournamentId}`, basePath)}
+          href={`/tournaments/${tournamentId}`}
           className={`inline-flex items-center gap-2 self-start min-h-[44px] px-3 rounded-xl text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--tint-blue)] transition-colors ${FOCUS_RING}`}
         >
           참가자에게 보이는 화면 열기

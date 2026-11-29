@@ -23,7 +23,6 @@ import { Card, EmptyState, ErrorState, KPIStat, ListItem, NumberDisplay, Section
 import { optimizedCssUrl } from '@/lib/assets';
 import { SportIllustration } from '@/components/v1-ui/sport-illustration';
 import { formatTournamentDateRangeShort } from '@/lib/date-utils';
-import { withFromPath } from '@/lib/session-storage';
 import { competitionDetailHref } from '@/lib/fixture-detail-route';
 import { userRecordResultLabel } from '@/components/public-game-records/format';
 import { resultChipStyle } from '@/components/public-game-records/result-emphasis';
@@ -275,7 +274,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                   network={false}
                   signedOut={model.signedOut}
                   eyebrow="정규 리그 · 모집 중"
-                  href={withFromPath(`/tournaments/${featuredLeague.id}`, '/home')}
+                  href={`/tournaments/${featuredLeague.id}`}
                 />
               ) : null}
               {featuredTeamMatch ? (
@@ -284,7 +283,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                   network={false}
                   signedOut={model.signedOut}
                   eyebrow="팀매치 · 상대 팀 모집 중"
-                  href={withFromPath(`/team-matches/${featuredTeamMatch.id}`, '/home')}
+                  href={`/team-matches/${featuredTeamMatch.id}`}
                 />
               ) : null}
             </div>
@@ -624,7 +623,7 @@ function RecordConsentNudgeBanner({
         {/* 무엇이 공개되는지 확인할 경로를 항상 함께 둔다 -- 개인정보 공개를 "보지 않고
             버튼 한 번"으로 켜게 만들지 않기 위한 것이다. */}
         <Link
-          href={withFromPath('/my/settings/record-consent', '/home')}
+          href="/my/settings/record-consent"
           className="tm-btn tm-btn-sm tm-btn-neutral"
           style={{ flex: 1, minHeight: 44 }}
         >
@@ -854,7 +853,7 @@ function FeaturedMatchCard({
   );
 
   return network ? card : (
-    <Link className="tm-featured-link tm-pressable" href={href ?? withFromPath(`/matches/${match.id}`, '/home')}>
+    <Link className="tm-featured-link tm-pressable" href={href ?? `/matches/${match.id}`}>
       {card}
     </Link>
   );
@@ -905,7 +904,7 @@ function SidebarTournamentsWidget({ items, loading }: { items: V1TournamentListI
             return (
               <Link
                 key={t.id}
-                href={competitionDetailHref({ isRegularLeague: t.kind === 'regular_league', competitionId: t.id, fromHref: '/home' })}
+                href={competitionDetailHref({ isRegularLeague: t.kind === 'regular_league', competitionId: t.id })}
                 className="tm-pressable"
                 aria-label={`대회 상세 보기 — ${t.title}`}
                 style={{
@@ -1019,7 +1018,7 @@ function SidebarLeaguesWidget({ items, loading }: { items: V1PublicLeagueListIte
             return (
               <Link
                 key={l.leagueId}
-                href={withFromPath(`/tournaments/${l.leagueId}`, '/home')}
+                href={`/tournaments/${l.leagueId}`}
                 className="tm-pressable"
                 aria-label={`정규 리그 상세 보기 — ${l.title}`}
                 style={{
@@ -1083,7 +1082,7 @@ function RecommendedMatchRail({ matches }: { matches: HomeMatchCard[] }) {
         const capacity = homeCapacity(match.currentParticipants, match.maxParticipants);
 
         return (
-        <Link key={match.id} className="tm-pressable tm-match-card" href={withFromPath(`/matches/${match.id}`, '/home')}>
+        <Link key={match.id} className="tm-pressable tm-match-card" href={`/matches/${match.id}`}>
           <div
             className={`tm-match-card-media${match.imageUrl ? '' : ' tm-match-media-sport'}`}
             style={match.imageUrl ? { background: `${optimizedCssUrl(match.imageUrl, HOME_MATCH_CARD_MEDIA_PX)} center/cover` } : undefined}

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TeamRecordsPageClient } from './team-records-page-client';
 import { TeamMatchSharedRecord } from '@/components/team-matches/team-match-shared-record';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom } from '@/test/back-origin';
+import { settleHistory } from '@/test/history-router';
 import { installActualNextReplaceBoundary, type NextRestoreAction } from '@/test/helpers/next-history-boundary';
 import type { PublicTeamRecordItem, PublicTeamRecordsResponse, TeamRecordCategory } from '@/components/public-game-records/types';
 
@@ -80,7 +81,17 @@ function count(played: number) {
   expect(within(stat).getByText(String(played), { exact: true, selector: 'div.tab-num' })).toHaveTextContent(`${played}경기`);
   expect(recordLinks()).toHaveLength(played);
 }
+/** 뒤로가기를 누르고 jsdom 의 비동기 history 이동이 끝나길 기다린다. */
+async function clickBack() {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
+    await settleHistory();
+  });
+}
 function url(href = window.location.href) { return new URL(href, window.location.origin); }
+function expectRecordLinksClean() {
+  for (const link of recordLinks()) expect(url(link.getAttribute('href') ?? '').searchParams.has('from')).toBe(false);
+}
 let restoreNextHistory: (() => void) | undefined;
 
 describe('팀 전적의 실제 필터·경기 상세·화면 뒤로가기 계약', () => {
@@ -89,19 +100,18 @@ describe('팀 전적의 실제 필터·경기 상세·화면 뒤로가기 계약
     restoreNextHistory = undefined;
   });
   beforeEach(() => {
-    __resetNavigationHistoryForTests();
     boundary.searchOverride = undefined;
-    window.history.replaceState(null, '', `${recordsPath}?from=${encodeURIComponent(bracketPath)}`);
+    enterFrom(bracketPath, recordsPath);
     boundary.router.push.mockReset().mockImplementation((href: string) => window.history.pushState(null, '', href));
     boundary.router.replace.mockReset().mockImplementation((href: string) => window.history.replaceState(null, '', href));
-    boundary.router.back.mockReset();
+    boundary.router.back.mockReset().mockImplementation(() => window.history.back());
     boundary.records.mockReset().mockImplementation((teamId: string, season?: string, type?: TeamRecordCategory) => ({
       data: { pages: [response(teamId, season, type)] }, isPending: false, isError: false, error: null,
       refetch: vi.fn(), hasNextPage: false, isFetchingNextPage: false, fetchNextPage: vi.fn(),
     }));
   });
 
-  it('리그+2026시즌 선택과 1경기 집계를 정상 리그 redirect 및 앱 뒤로가기 뒤에도 유지한다', () => {
+  it('리그+2026시즌 선택과 1경기 집계를 정상 리그 redirect 및 앱 뒤로가기 뒤에도 유지한다', async () => {
     let view = renderRecords();
     selected('전체'); count(6);
     fireEvent.click(screen.getByRole('tab', { name: '리그' }));
@@ -117,7 +127,7 @@ describe('팀 전적의 실제 필터·경기 상세·화면 뒤로가기 계약
     expect(window.location.pathname).toBe('/league-matches/league-1/fixtures/match-1');
     view.unmount();
     view = render(<AppBackLink fallbackHref="/league-matches/league-1">뒤로가기</AppBackLink>);
-    fireEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
+    await clickBack();
     expect(window.location.pathname).toBe(recordsPath);
     view.unmount();
 
@@ -126,27 +136,31 @@ describe('팀 전적의 실제 필터·경기 상세·화면 뒤로가기 계약
     expect(boundary.records).toHaveBeenLastCalledWith('team-1', '2026', 'league', { seed: undefined });
     expect(url().searchParams.get('type')).toBe('league');
     expect(url().searchParams.get('season')).toBe('2026');
-    expect(url().searchParams.get('from')).toBe(bracketPath);
+    expect(url().searchParams.has('from')).toBe(false);
     render(<AppBackLink fallbackHref="/teams/team-1">뒤로가기</AppBackLink>);
-    fireEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
+    await clickBack();
     expect(window.location.pathname).toBe('/tournaments/league-1/bracket');
     expect(url().searchParams.get('view')).toBe('standings');
   });
 
-  it.each(['league', 'tournament', 'friendly'] as const)('%s+2025 URL 진입이 탭·시즌·조회·집계·복귀 주소에 함께 반영된다', (type) => {
-    window.history.replaceState(null, '', `${recordsPath}?type=${type}&season=2025&from=${encodeURIComponent(bracketPath)}`);
-    renderRecords();
+  it.each(['league', 'tournament', 'friendly'] as const)('%s+2025 URL 진입이 탭·시즌·조회·집계를 반영하고 경기 상세에서 돌아오면 같은 필터 주소로 온다', (type) => {
+    enterFrom(bracketPath, `${recordsPath}?type=${type}&season=2025`);
+    const view = renderRecords();
     selected(labels[type], '2025'); count(1);
     expect(boundary.records).toHaveBeenLastCalledWith('team-1', '2025', type, { seed: undefined });
-    const returnHref = url(recordLinks()[0]?.getAttribute('href') ?? '').searchParams.get('from');
-    if (!returnHref) throw new Error('복귀 주소가 없어요.');
-    expect(url(returnHref).searchParams.get('type')).toBe(type);
-    expect(url(returnHref).searchParams.get('season')).toBe('2025');
-    expect(url(returnHref).searchParams.get('from')).toBe(bracketPath);
+    expectRecordLinksClean();
+    const matchLink = recordLinks()[0];
+    if (!matchLink) throw new Error('경기 링크가 없어요.');
+    fireEvent.click(matchLink);
+    expect(window.location.pathname).not.toBe(recordsPath);
+    view.unmount();
+
+    render(<AppBackLink fallbackHref="/teams/team-1">뒤로가기</AppBackLink>);
+    expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', `${recordsPath}?type=${type}&season=2025`);
   });
 
   it('연속 선택은 두 조건과 기존 query를 보존하고 전체로 돌릴 때 해당 조건만 지운다', () => {
-    window.history.replaceState(null, '', `${recordsPath}?keep=summary&from=${encodeURIComponent(bracketPath)}`);
+    enterFrom(bracketPath, `${recordsPath}?keep=summary`);
     renderRecords();
     act(() => {
       fireEvent.click(screen.getByRole('tab', { name: '리그' }));
@@ -163,16 +177,17 @@ describe('팀 전적의 실제 필터·경기 상세·화면 뒤로가기 계약
     fireEvent.change(screen.getByRole('combobox', { name: '시즌' }), { target: { value: 'all' } });
     selected('전체'); count(6);
     expect(url().searchParams.has('season')).toBe(false);
-    expect(url().searchParams.get('from')).toBe(bracketPath);
+    expect(url().searchParams.has('from')).toBe(false);
+    render(<AppBackLink fallbackHref="/teams/team-1">뒤로가기</AppBackLink>);
+    expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', bracketPath);
   });
 
-  it('잘못된 종류·시즌은 서버로 전달하지 않고 외부 출처를 복귀 링크에서 제거한다', () => {
-    window.history.replaceState(null, '', `${recordsPath}?type=personal&season=2026bad&from=https%3A%2F%2Fevil.invalid`);
+  it('잘못된 종류·시즌은 서버로 전달하지 않는다', () => {
+    enterFrom(bracketPath, `${recordsPath}?type=personal&season=2026bad`);
     renderRecords();
     selected('전체'); count(6);
     expect(boundary.records).toHaveBeenLastCalledWith('team-1', undefined, undefined, { seed: undefined });
-    const returnHref = url(recordLinks()[0]?.getAttribute('href') ?? '').searchParams.get('from');
-    expect(returnHref).toBe(recordsPath);
+    expectRecordLinksClean();
   });
 
   it('설치된 Next의 native replace가 필터 URL을 복원하고 내부 router tree를 유지한다', () => {
@@ -194,7 +209,7 @@ describe('팀 전적의 실제 필터·경기 상세·화면 뒤로가기 계약
     const view = render(<TeamRecordsPageClient teamId="team-1" />);
     fireEvent.click(screen.getByRole('tab', { name: '리그' }));
     fireEvent.change(screen.getByRole('combobox', { name: '시즌' }), { target: { value: '2026' } });
-    boundary.searchOverride = `type=tournament&season=2025&from=${encodeURIComponent(bracketPath)}`;
+    boundary.searchOverride = 'type=tournament&season=2025';
     view.rerender(<TeamRecordsPageClient teamId="team-1" />);
     selected('리그', '2026'); count(1);
     expect(boundary.records).toHaveBeenLastCalledWith('team-1', '2026', 'league', { seed: undefined });

@@ -125,10 +125,9 @@ describe('TournamentHeroCard', () => {
       'href',
       '/tournaments/campaigns/summer-futsal-cup',
     );
-    // 뒤로가기가 홈으로 돌아오도록 `?from=`을 함께 실어 보낸다(MD-QA #15 후속).
     expect(screen.getByRole('link', { name: /홈 detail-tournament/ })).toHaveAttribute(
       'href',
-      '/tournaments/detail-tournament?from=%2Fhome',
+      '/tournaments/detail-tournament',
     );
   });
 });
@@ -176,7 +175,7 @@ describe('TournamentHeroCard — 현재 신청 게이트', () => {
       const link = screen.getByRole('link', { name: '대회 상세 — 홈 registration — 참가 신청하기' });
       expect(link).toHaveAttribute('href', item.campaignSlug
         ? `/tournaments/campaigns/${item.campaignSlug}`
-        : '/tournaments/registration?from=%2Fhome');
+        : '/tournaments/registration');
     } else {
       expect(screen.queryByRole('link')).not.toBeInTheDocument();
     }

@@ -29,6 +29,7 @@ import {
   isGroupStageComplete,
 } from '@/app/tournaments/[id]/tournament-detail-client';
 import { usePublicTournamentSchedule } from '@/components/public-game-records/use-public-game-records';
+import type { PublicTournamentScheduleSeed } from '@/components/public-game-records/types';
 import { LeagueScheduleContent } from '@/components/public-game-records/league-schedule-content';
 // ⚠️ 이 파일에도 동명 지역 함수가 있다(대회 상세 `V1TournamentStanding` 용). 별칭으로 갈라
 // 둔다 — 같은 이름 두 개가 서로 다른 입력을 받으면 다음 사람이 아무거나 집는다.
@@ -40,7 +41,7 @@ import {
 import { bracketIntroLine, competitionFormatLabel, isLeagueCompetition } from '@/lib/competition-kind';
 import { isKnockoutRound, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { hasStoredV1Session, withFromPath } from '@/lib/session-storage';
+import { hasStoredV1Session } from '@/lib/session-storage';
 import type {
   V1TournamentDetail,
   V1TournamentFixture,
@@ -189,13 +190,11 @@ function GroupStandingsSection({
   isMyGroup,
   myTeamIds,
   fixtures,
-  fromHref,
 }: {
   group: V1TournamentGroup;
   isMyGroup: boolean;
   myTeamIds: ReadonlySet<string>;
   fixtures: V1TournamentFixture[];
-  fromHref?: string;
 }) {
   const stageComplete = isGroupStageComplete(group.id, fixtures);
   // 진출 팀은 서버가 결선 대진 기준으로 알려 준다(group.qualification) — 완전 동률이면 position 이
@@ -273,7 +272,6 @@ function GroupStandingsSection({
         advancingColors={advancingColors}
         ariaLabel={`${group.name} 순위표`}
         renderDetail={(row) => <TeamFixturesDetail teamId={row.teamId} fixtures={groupFixtures} />}
-        fromHref={fromHref}
         myTeamIds={myTeamIds}
       />
     </section>
@@ -288,7 +286,6 @@ function LeagueStandingsSection({
   rows,
   label = '리그 순위',
   myTeamIds,
-  fromHref,
 }: {
   tournamentId: string;
   isRegularLeague: boolean;
@@ -297,7 +294,6 @@ function LeagueStandingsSection({
   myTeamIds: ReadonlySet<string>;
   /** 티어가 있으면 `'1부'`·`'2부'` — 아래 `leagueStandingsHeading` 참조. */
   label?: string;
-  fromHref?: string;
 }) {
   return (
     <section aria-label={standingsAriaLabel(label)} style={{ marginBottom: 16 }}>
@@ -305,7 +301,6 @@ function LeagueStandingsSection({
         rows={rows}
         advancingKeys={null}
         ariaLabel={standingsAriaLabel(label, '표')}
-        fromHref={fromHref}
         myTeamIds={myTeamIds}
         keepTeamLink
         header={<LeagueProgressSummary tournamentId={tournamentId} />}
@@ -415,7 +410,8 @@ export function BracketScheduleTab({
   tournamentId,
   tournament,
   isRegularLeague = false,
-  fromHref,
+  selfHref,
+  scheduleSeed,
 }: {
   tournamentId: string;
   tournament?: Pick<V1TournamentDetail, 'format' | 'fixtures' | 'groups'> & Partial<Pick<V1TournamentDetail, 'status'>>;
@@ -425,14 +421,16 @@ export function BracketScheduleTab({
    * 단계 어휘(칩·aria-label)만 가른다 — `ScheduleContent` 참조.
    */
   isRegularLeague?: boolean;
-  /** 이 화면 자신의 URL(`useCurrentHref()`) — 경기 상세의 셸 뒤로가기가 여기(일정 탭)로 돌아오게 한다. */
-  fromHref?: string | null;
+  /** 이 화면 자신의 URL — 일정이 필터 선택을 주소에서 복원하는 기준이다. */
+  selfHref?: string | null;
+  /** 서버가 받아 둔 일정 쪽들 — 첫 HTML 에 경기 목록이 실린다. */
+  scheduleSeed?: PublicTournamentScheduleSeed;
 }) {
   // schedule-page-client.tsx와 동일한 데이터 배선(usePublicTournamentSchedule 페이지
   // 합치기 + 로딩/에러 분기) — AppChrome 래핑만 없는 얇은 버전이라 별도 훅으로
   // 추출하지 않았다(두 곳뿐이라 공용 추상화를 새로 만드는 게 오히려 과설계).
   const { data, isPending, isError, error, refetch, hasNextPage, isFetching, isFetchingNextPage, fetchNextPage } =
-    usePublicTournamentSchedule(tournamentId);
+    usePublicTournamentSchedule(tournamentId, {}, { seed: scheduleSeed });
   // `/schedule`의 권한 기능도 통합 허브인 `/bracket`에서 동일하게 제공한다. 공개 일정
   // 조회와 분리된 인증 전용 요청이라 비로그인·비참가자는 빈 상태로 끝나고, 참가팀
   // owner/manager에게만 자기 팀 경기 강조가 열린다.
@@ -508,7 +506,7 @@ export function BracketScheduleTab({
   };
 
   if (isRegularLeague) {
-    return <LeagueScheduleContent tournamentId={tournamentId} data={combined} fromHref={fromHref}
+    return <LeagueScheduleContent tournamentId={tournamentId} data={combined} selfHref={selfHref}
       hasNextPage={hasNextPage} isFetchingNextPage={isFetchingNextPage} onLoadMore={() => void fetchNextPage()} />;
   }
 
@@ -525,7 +523,7 @@ export function BracketScheduleTab({
       onLoadMore={() => void fetchNextPage()}
       myFixtures={previewIdentity?.myFixtures ?? myFixtures.data}
       myTeamIds={myTeamIds}
-      fromHref={fromHref}
+      selfHref={selfHref}
       completedResultsHref={tournament?.status === 'completed' ? `/tournaments/${tournamentId}/results` : undefined}
       /* 순위표는 옆 탭("순위 · 대진표")이 이미 그린다 — 여기서 또 그리면 탭만 바꿔도
          같은 표가 두 번 나온다(오너 지적: "중복되는 정보도 많고"). */
@@ -536,8 +534,7 @@ export function BracketScheduleTab({
 }
 
 /* ── 메인 콘텐츠 ── */
-export function BracketPageContent({ tournament }: { tournament: V1TournamentDetail }) {
-  const source = useSearchParams().get('from');
+export function BracketPageContent({ tournament, scheduleSeed }: { tournament: V1TournamentDetail; scheduleSeed?: PublicTournamentScheduleSeed }) {
   return tournament.stagePlan ? <div className="tm-tourn-sub-page flex min-h-full min-w-0 flex-col pb-4">
     <header className="tm-bracket-page-intro"><div>
       <h1 className="sr-only">{tournament.title} 순위·대진표</h1><h2>{tournament.title}</h2>
@@ -545,10 +542,10 @@ export function BracketPageContent({ tournament }: { tournament: V1TournamentDet
     </div><span className="tm-bracket-page-format">{tournament.stagePlan.stages.length}단계 대회</span></header>
     <div className="tm-tourn-sub-header"><TournamentProgressStepper stages={buildTournamentStages(tournament)} /></div>
     <div className="min-w-0 flex-1 px-5 py-4"><StagePublicView tournament={tournament} mode="bracket" /></div>
-    <TournamentFlowNav prev={{ href: withFromPath(`/tournaments/${tournament.id}`, source), label: '대회 상세' }} next={{ href: withFromPath(`/tournaments/${tournament.id}/results`, source), label: '최종 결과', enabled: tournament.status === 'completed', disabledHint: '대회 종료 후 공개' }} />
-  </div> : <LegacyBracketPageContent tournament={tournament} />;
+    <TournamentFlowNav prev={{ href: `/tournaments/${tournament.id}`, label: '대회 상세' }} next={{ href: `/tournaments/${tournament.id}/results`, label: '최종 결과', enabled: tournament.status === 'completed', disabledHint: '대회 종료 후 공개' }} />
+  </div> : <LegacyBracketPageContent tournament={tournament} scheduleSeed={scheduleSeed} />;
 }
-function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDetail }) {
+function LegacyBracketPageContent({ tournament, scheduleSeed }: { tournament: V1TournamentDetail; scheduleSeed?: PublicTournamentScheduleSeed }) {
   const { format, fixtures, groups } = tournament;
   // 정규 리그 거울 행은 format='group_knockout' 이다(백필·dual-write 가 format 을 안 쓴다).
   // 그래서 format 만 보면 ① 리그 순위 칼럼이 안 그려지고 ② 없는 대진표를 그리려 든다.
@@ -607,7 +604,7 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
   useEffect(() => {
     setActiveTab(tabFromUrl === 'standings' ? 'standings' : 'schedule');
   }, [tabFromUrl]);
-  // 선택한 보기를 출처에 실어 순위표를 복원한다.
+  // 선택한 탭을 반영한 이 화면의 URL — 일정이 주소에서 필터를 복원하는 기준이다.
   let bracketSelfHref = useCurrentHref();
   if (bracketSelfHref) {
     const hashIndex = bracketSelfHref.indexOf('#');
@@ -619,8 +616,7 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
     else query.delete('tab');
     bracketSelfHref = `${path}${query.size ? `?${query.toString()}` : ''}${hash}`;
   }
-  // 이 화면으로 들어올 때 받은 from(대회 상세의 자기 URL)을 그대로 붙여 상세로 되돌아간다.
-  const detailHref = withFromPath(`/tournaments/${tournament.id}`, searchParams.get('from'));
+  const detailHref = `/tournaments/${tournament.id}`;
 
   const { groupPhaseGroups, knockoutFixtures, hasGroupStandings, hasKnockoutFixtures } =
     partitionTournamentSections(format, fixtures, groups);
@@ -779,15 +775,11 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
           onSelect={(id) => {
             const nextTab = id === 'standings' ? 'standings' : 'schedule';
             setActiveTab(nextTab);
-            // 복귀 표식이 일정의 단계 필터와 경기 링크 출처로 다시 섞이지 않게 한다.
-            if (nextTab === 'schedule' && bracketSelfHref) {
-              const source = new URL(bracketSelfHref, window.location.origin);
-              const url = new URL(window.location.href);
-              if (source.origin === url.origin && source.pathname === url.pathname && url.searchParams.get('tab') === 'standings') {
-                url.searchParams.delete('tab');
-                window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-              }
-            }
+            // 선택한 탭을 주소에 남긴다 — 다른 화면에 갔다 뒤로 돌아오면 같은 탭이 열린다.
+            const url = new URL(window.location.href);
+            if (nextTab === 'standings') url.searchParams.set('tab', 'standings');
+            else if (url.searchParams.get('tab') === 'standings') url.searchParams.delete('tab');
+            window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
           }}
           ariaLabel="보기 방식"
           role="tablist"
@@ -798,8 +790,8 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
           공간을 채우고, 아래 flownav가 marginTop:'auto'로 항상 바닥에 붙게 한다. */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
       {/* 순위·대진 패널은 닫혀 있어도 첫 HTML 에는 그려 두고 숨긴다 — 서버가 이미 받은 데이터라
-          검색엔진·AI 가 읽는다(탭으로 여는 콘텐츠라 숨긴 텍스트가 아니다). 경기 일정은 브라우저에서만
-          불러오고 라이브 폴링을 하므로 예전처럼 열렸을 때만 마운트한다. */}
+          검색엔진·AI 가 읽는다(탭으로 여는 콘텐츠라 숨긴 텍스트가 아니다). 경기 일정은 라이브 폴링을 하므로
+          열렸을 때만 마운트한다. 기본 탭이라 첫 HTML 에는 서버가 받아 둔 일정(scheduleSeed)이 실린다. */}
       {activeTab === 'schedule' ? (
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
         {/* §일정 탭 가로 밀도 — 데스크탑에서 카드가 콘텐츠 폭(1440에서 998px)까지 그대로
@@ -812,7 +804,8 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
             tournamentId={tournament.id}
             tournament={tournament}
             isRegularLeague={isRegularLeague}
-            fromHref={bracketSelfHref}
+            selfHref={bracketSelfHref}
+            scheduleSeed={scheduleSeed}
           />
         </div>
       </div>
@@ -863,7 +856,7 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
                       />
                     )
                   ) : (
-                    <LeagueStandingsSection tournamentId={tournament.id} isRegularLeague={isRegularLeague} fixtures={fixtures} rows={allLeagueRows} label={leagueStandingsHeading} myTeamIds={myTeamIds} fromHref={bracketSelfHref ?? undefined} />
+                    <LeagueStandingsSection tournamentId={tournament.id} isRegularLeague={isRegularLeague} fixtures={fixtures} rows={allLeagueRows} label={leagueStandingsHeading} myTeamIds={myTeamIds} />
                   )}
                 </section>
               )}
@@ -871,7 +864,7 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
               {!isLeague && hasGroupStage && hasGroupStandings && (
                 <section>
                   {visibleGroups.map((g) => (
-                    <GroupStandingsSection key={g.id} group={g} isMyGroup={isMyGroup(g)} myTeamIds={myTeamIds} fixtures={fixtures} fromHref={bracketSelfHref ?? undefined} />
+                    <GroupStandingsSection key={g.id} group={g} isMyGroup={isMyGroup(g)} myTeamIds={myTeamIds} fixtures={fixtures} />
                   ))}
                 </section>
               )}
@@ -954,9 +947,11 @@ function BracketPageSkeleton() {
 export function BracketPageClient({
   tournamentId,
   seed,
+  scheduleSeed,
 }: {
   tournamentId: string;
   seed?: V1TournamentDetail | null;
+  scheduleSeed?: PublicTournamentScheduleSeed;
 }) {
   // §B-9 — 이 화면(순위·대진표)은 useV1Tournament를 쓰는데 그 훅은 기본적으로
   // 폴링하지 않는다. use-public-game-records.ts의 공개 일정 폴링(LIVE 픽스처가 있을
@@ -980,5 +975,5 @@ export function BracketPageClient({
     );
   }
 
-  return <BracketPageContent tournament={data} />;
+  return <BracketPageContent tournament={data} scheduleSeed={scheduleSeed} />;
 }

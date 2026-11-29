@@ -164,10 +164,10 @@ describe('HomePageView — 오늘의 추천에 리그·팀매치', () => {
 
     render(<HomePageView model={buildModel()} />);
 
-    expect(screen.getByRole('link', { name: /리그 league-soon/ })).toHaveAttribute('href', '/tournaments/league-soon?from=%2Fhome');
+    expect(screen.getByRole('link', { name: /리그 league-soon/ })).toHaveAttribute('href', '/tournaments/league-soon');
     expect(screen.queryByRole('link', { name: /리그 league-later/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /리그 league-closed/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /토요일 친선전/ })).toHaveAttribute('href', '/team-matches/tm-1?from=%2Fhome');
+    expect(screen.getByRole('link', { name: /토요일 친선전/ })).toHaveAttribute('href', '/team-matches/tm-1');
     expect(screen.getByText('마포 풋살장 · FC 번개')).toBeInTheDocument();
     // 홈 방문자마다 팀매치 목록을 15초마다 다시 받지 않는다.
     expect(useV1TeamMatchesMock).toHaveBeenCalledWith(
@@ -177,29 +177,29 @@ describe('HomePageView — 오늘의 추천에 리그·팀매치', () => {
   });
 });
 
-describe('HomePageView back-navigation from=/home', () => {
-  it('carries from=/home on the featured match card link', () => {
+describe('HomePageView 상세 링크는 돌아올 곳 꼬리 없이 주소 하나다', () => {
+  it('keeps the featured match card link clean', () => {
     render(<HomePageView model={buildModel()} />);
     const link = screen.getByRole('link', { name: /매치 featured-1/ });
-    expect(link).toHaveAttribute('href', '/matches/featured-1?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/matches/featured-1');
   });
 
-  it('carries from=/home on the recommended match rail link', () => {
+  it('keeps the recommended match rail link clean', () => {
     render(<HomePageView model={buildModel()} />);
     const link = screen.getByRole('link', { name: /매치 rec-1/ });
-    expect(link).toHaveAttribute('href', '/matches/rec-1?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/matches/rec-1');
   });
 
-  it('carries from=/home on the sidebar league card link', () => {
+  it('keeps the sidebar league card link clean', () => {
     render(<HomePageView model={buildModel()} />);
     const link = screen.getByRole('link', { name: /정규 리그 상세 보기 — 테스트 리그/ });
-    expect(link).toHaveAttribute('href', '/tournaments/league-1?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/tournaments/league-1');
   });
 
-  it('carries from=/home on the record-consent nudge "어떤 기록인지 보기" link', () => {
+  it('keeps the record-consent nudge "어떤 기록인지 보기" link clean', () => {
     render(<HomePageView model={buildModel()} />);
     const link = screen.getByRole('link', { name: '어떤 기록인지 보기' });
-    expect(link).toHaveAttribute('href', '/my/settings/record-consent?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/my/settings/record-consent');
   });
 
   it('shows the latest pending record in the record-consent nudge, and only promises what the user will actually get', () => {
@@ -229,13 +229,7 @@ describe('HomePageView back-navigation from=/home', () => {
     expect(screen.getByRole('button', { name: '공개하기' })).toBeInTheDocument();
   });
 
-  it('regression: does not omit from= when navigating away from home', () => {
-    render(<HomePageView model={buildModel()} />);
-    const link = screen.getByRole('link', { name: /매치 featured-1/ });
-    expect(link.getAttribute('href')).not.toBe('/matches/featured-1');
-  });
-
-  it('carries from=/home on the sidebar tournament widget link', () => {
+  it('keeps the sidebar tournament widget link clean', () => {
     useV1AllTournamentsMock.mockReturnValueOnce({
       data: [
         {
@@ -257,7 +251,7 @@ describe('HomePageView back-navigation from=/home', () => {
     render(<HomePageView model={buildModel()} />);
 
     const link = screen.getByRole('link', { name: /테스트 대회/ });
-    expect(link).toHaveAttribute('href', '/tournaments/tour-1?from=%2Fhome');
+    expect(link).toHaveAttribute('href', '/tournaments/tour-1');
   });
 });
 
@@ -324,7 +318,7 @@ describe('HomePageView — 팀 초대·가입 신청 유도 배너 (Task 180 G7)
     );
     expect(screen.getByText('팀 초대 2건이 와 있어요')).toBeInTheDocument();
     expect(screen.getByText('한강 FC 외 1팀에서 초대했어요')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '팀 초대 2건이 와 있어요 — 확인하기' })).toHaveAttribute('href', '/my/invitations?from=%2Fhome');
+    expect(screen.getByRole('link', { name: '팀 초대 2건이 와 있어요 — 확인하기' })).toHaveAttribute('href', '/my/invitations');
 
     rerender(
       <HomePageView model={buildModel({ teamActivity, bannerDecision: { showPhoneVerify: false, nudge: 'joinRequests', deferred: [] } })} />,
@@ -332,7 +326,7 @@ describe('HomePageView — 팀 초대·가입 신청 유도 배너 (Task 180 G7)
     expect(screen.getByText('망원 FS 외 1팀 · 응답을 기다려요')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '가입 신청 4건이 기다려요 — 확인하기' })).toHaveAttribute(
       'href',
-      '/teams/team-m2/members?from=%2Fhome',
+      '/teams/team-m2/members',
     );
     expect(screen.queryByText('팀 초대 2건이 와 있어요')).not.toBeInTheDocument();
   });
@@ -570,7 +564,7 @@ describe('HomePageView — 남은 후기는 다음 경기와 같은 주 버튼�
     const slot = container.querySelector<HTMLElement>('.tm-home-banner-slot');
     if (!slot) throw new Error('배너 자리를 찾지 못했어요.');
 
-    expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toHaveAttribute('href', '/tournaments/tour-1/awards?from=%2Fhome');
+    expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toHaveAttribute('href', '/tournaments/tour-1/awards');
     expect(primaryLabels(slot)).toEqual(['이번 경기 출전 관리']);
   });
 
@@ -581,7 +575,7 @@ describe('HomePageView — 남은 후기는 다음 경기와 같은 주 버튼�
     const slot = container.querySelector<HTMLElement>('.tm-home-banner-slot');
     if (!slot) throw new Error('배너 자리를 찾지 못했어요.');
 
-    expect(within(slot).getByRole('link', { name: '경기 후기 3건 쓰기' })).toHaveAttribute('href', '/my/reviews?from=%2Fhome');
+    expect(within(slot).getByRole('link', { name: '경기 후기 3건 쓰기' })).toHaveAttribute('href', '/my/reviews');
     expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toBeInTheDocument();
     expect(primaryLabels(slot)).toEqual(['이번 경기 출전 관리']);
   });

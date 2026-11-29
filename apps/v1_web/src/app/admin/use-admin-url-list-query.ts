@@ -32,7 +32,8 @@ function readDraft(query: string, statuses: StatusOptions, multiFilters: MultiFi
 
 const LIST_RETURN_KEY_PREFIX = 'teameet.admin.listReturn:';
 
-function rememberListUrl(pathname: string, search: string): void {
+/** 목록 화면의 지금 주소(조회 조건 포함)를 탭 세션에 기억한다 — 상세의 '목록' 버튼이 `useAdminListReturnHref` 로 읽는다. */
+export function rememberListUrl(pathname: string, search: string): void {
   try {
     window.sessionStorage.setItem(`${LIST_RETURN_KEY_PREFIX}${pathname}`, `${pathname}${search}`);
   } catch (error) {

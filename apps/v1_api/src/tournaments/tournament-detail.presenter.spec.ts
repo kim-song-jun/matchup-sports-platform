@@ -101,6 +101,7 @@ describe('presentTournamentDetail — fixtures[].result (신규 경로)', () => 
       updatedAt: fixture.updatedAt ?? new Date('2026-06-01T00:00:00Z'),
       teamMatch: {
         startAt: fixture.scheduledAt ?? null,
+        updatedAt: fixture.updatedAt ?? new Date('2026-06-01T00:00:00Z'),
         fieldId: fixture.fieldId ?? null,
         placeName: fixture.venue ?? null,
         status: fixture.status ?? 'completed',
@@ -627,6 +628,24 @@ describe('presentTournamentDetail — fixtures[].result (신규 경로)', () => 
       }
     },
   );
+
+  it('fixtures[].updatedAt 은 대진 좌표 행이 아니라 경기 행의 갱신 시각을 낸다', () => {
+    const row = baseRow({
+      detailSeeds: [
+        { ...fixtureRow(null, 'scheduled'), id: 'fixture-a', fixtureNumber: 1, updatedAt: new Date('2026-07-02T03:04:05Z') },
+        { ...fixtureRow(null, 'scheduled'), id: 'fixture-b', fixtureNumber: 2, updatedAt: new Date('2026-08-09T10:11:12Z') },
+      ],
+    } as never);
+    // 대진 좌표 행(details)은 일부러 다른 시각으로 둔다 — 이 값이 새면 아래 단언이 깨진다.
+    for (const detail of row.tournamentMatchDetails) Object.assign(detail, { updatedAt: new Date('2026-01-01T00:00:00Z') });
+    for (const detail of row.tournamentMatchDetails) Object.assign(detail.teamMatch, { game: { state: 'SCHEDULED', sides: [], participants: [], events: [], currentOfficialRevision: null, visibilityPolicy: { mode: 'LIVE' } } });
+
+    const fixtures = presentTournamentDetail(row, true).fixtures;
+    expect(fixtures.map(({ id, updatedAt }) => [id, updatedAt])).toEqual([
+      ['fixture-a', '2026-07-02T03:04:05.000Z'],
+      ['fixture-b', '2026-08-09T10:11:12.000Z'],
+    ]);
+  });
 
   it('원본 status 컬럼이 무엇이든 두 레인의 진행 상태는 게임에서만 나온다', () => {
     // 컬럼이 completed 인데 경기가 다시 LIVE 인 조합(결과 정정 중 재개 등)에서도

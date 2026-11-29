@@ -7,7 +7,6 @@ import { MatchDetailContent } from '@/components/public-game-records/match-detai
 import { AttestRequestsSection } from '@/components/public-game-records/attest-requests';
 import { ClaimMyRecordSection } from '@/components/public-game-records/claim-my-record';
 import { TournamentInquirySection } from '@/components/tournaments/tournament-inquiry-section';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { MatchTeamRosterCard } from '@/components/game-roster/match-team-roster-card';
 import { useMyMatchRosterTeam } from '@/components/game-roster/use-my-match-roster-team';
 import type { PublicMatchDetail } from '@/components/public-game-records/types';
@@ -33,8 +32,6 @@ export function MatchPageClient({
   seed?: PublicMatchDetail | null;
 }) {
   const { data, isPending, isError, error, refetch } = usePublicMatch(tournamentId, fixtureId, { seed });
-  // 경기 기록의 팀·다음 경기 링크가 이 화면(받은 출처 포함)으로 돌아오게 한다.
-  const currentHref = useCurrentHref();
   // 참가팀 팀원에게만 "우리 팀 출전" 카드가 뜬다.
   const rosterTeam = useMyMatchRosterTeam({
     teamIds: [data?.home?.teamId ?? null, data?.away?.teamId ?? null],
@@ -63,7 +60,6 @@ export function MatchPageClient({
     <>
       <MatchDetailContent
         data={data}
-        from={currentHref ?? undefined}
         afterHeader={<MatchTeamRosterCard team={rosterTeam} showRegistrationRosterEntry={false} />}
       />
       <div style={{ padding: '0 16px' }}>

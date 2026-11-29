@@ -2462,6 +2462,8 @@ export class TeamsService {
       memberCount: team.memberCount,
       // 최근 3개월 공개·공식 경기 수(팀 전적과 같은 기준). 경기가 없으면 0 — 카드가 '0경기'를 그대로 보여 준다.
       recentMatchCount,
+      // 사이트맵 lastmod. 팀 수정은 이 행을 함께 갱신한다(수정 폼의 낙관적 락 버전과 같은 값).
+      updatedAt: team.updatedAt.toISOString(),
       trustState: liveTrust?.trustState ?? team.trustScore?.trustState ?? 'none',
       viewerRole: viewer.role,
       viewerJoinState: viewer.joinState,

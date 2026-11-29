@@ -165,14 +165,14 @@ describe('ResultsPageClient', () => {
     expect(await screen.findByTestId('correction-panel')).toHaveAttribute('data-auto-open', 'false');
   });
 
-  it('확정된 경기를 고르면 공개 경기 화면 링크가 나오고, 돌아올 주소는 그 경기를 고른 결과 화면이다', async () => {
+  it('확정된 경기를 고르면 공개 경기 화면 링크가 나온다 — 링크에 ?from= 꼬리가 붙지 않는다', async () => {
     nav.search = 'fixtureId=f2';
     renderPage();
 
     await screen.findByTestId('correction-panel');
     expect(screen.getByRole('link', { name: '공개 화면에서 보기' })).toHaveAttribute(
       'href',
-      '/tournaments/t-1/matches/f2?from=%2Fadmin%2Flive%2Ft-1%2Fresults%3FfixtureId%3Df2',
+      '/tournaments/t-1/matches/f2',
     );
   });
 
@@ -184,11 +184,11 @@ describe('ResultsPageClient', () => {
     await screen.findByTestId('correction-panel');
     expect(screen.getByRole('link', { name: '공개 화면에서 보기' })).toHaveAttribute(
       'href',
-      '/league-matches/t-1/fixtures/f2?from=%2Fadmin%2Flive%2Ft-1%2Fresults%3FfixtureId%3Df2',
+      '/league-matches/t-1/fixtures/f2',
     );
   });
 
-  it('스태프 표면에서는 돌아올 주소도 스태프 결과 화면이다', async () => {
+  it('스태프 표면에서도 같은 공개 경기 주소로 링크한다', async () => {
     nav.pathname = '/tournament-ops/tournaments/t-1/results';
     nav.search = 'fixtureId=f2';
     renderPage();
@@ -196,11 +196,11 @@ describe('ResultsPageClient', () => {
     await screen.findByTestId('correction-panel');
     expect(screen.getByRole('link', { name: '공개 화면에서 보기' })).toHaveAttribute(
       'href',
-      '/tournaments/t-1/matches/f2?from=%2Ftournament-ops%2Ftournaments%2Ft-1%2Fresults%3FfixtureId%3Df2',
+      '/tournaments/t-1/matches/f2',
     );
   });
 
-  it('다른 경기를 고르면 공개 화면의 돌아올 주소도 그 경기로 바뀐다', async () => {
+  it('다른 경기를 고르면 공개 화면 링크도 그 경기로 바뀐다', async () => {
     pages = [
       {
         items: [
@@ -220,7 +220,7 @@ describe('ResultsPageClient', () => {
 
     expect(screen.getByRole('link', { name: '공개 화면에서 보기' })).toHaveAttribute(
       'href',
-      '/tournaments/t-1/matches/f3?from=%2Fadmin%2Flive%2Ft-1%2Fresults%3FfixtureId%3Df3',
+      '/tournaments/t-1/matches/f3',
     );
   });
 

@@ -1,18 +1,19 @@
 import type { ReactNode } from 'react';
 import { render, screen } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useV1LeagueMatch, useV1LeagueMatchStandings, useV1ResolveChatRoom, useV1TeamMatch } from '@/hooks/use-v1-api';
 import { usePublicLeagueFixtureRecord } from '@/components/public-game-records/use-public-game-records';
 import { V1ApiError } from '@/lib/api-client';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { useMyMatchRosterTeam, type MyMatchRosterTeam } from '@/components/game-roster/use-my-match-roster-team';
 import LeagueFixtureDetailClient from './league-fixture-detail-client';
 
-const navigation = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
+const FIXTURE_PATH = '/league-matches/lg-1/fixtures/fx-1';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => '/league-matches/lg-1/fixtures/fx-1',
-  useSearchParams: () => navigation.searchParams,
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
@@ -175,6 +176,15 @@ function mockViewer(state: 'none' | 'approved' | 'host_team', extra: Record<stri
   mockRecord('absent');
 }
 
+// 뒤로가기 목적지는 이 탭에서 이 화면에 들어온 화면(origin)이다 — 기본은 새 탭(들어온 화면 없음)이고,
+// 들어온 화면이 필요한 시험만 enterFrom 으로 만든다.
+beforeEach(() => {
+  openColdTab(FIXTURE_PATH);
+});
+afterEach(() => {
+  __resetNavigationHistoryForTests();
+});
+
 describe('LeagueFixtureDetailClient', () => {
   afterEach(() => {
     useMyMatchRosterTeamMock.mockReturnValue({ status: 'none' });
@@ -257,8 +267,8 @@ describe('LeagueFixtureDetailClient', () => {
     mockViewer('none');
     render(<LeagueFixtureDetailClient leagueId="lg-1" fixtureId="fx-1" />);
 
-    expect(screen.getByRole('link', { name: /성수 FC 팀 상세로 이동/ })).toHaveAttribute('href', '/teams/t1?from=%2Fleague-matches%2Flg-1%2Ffixtures%2Ffx-1');
-    expect(screen.getByRole('link', { name: /왕십리 유나이티드 팀 상세로 이동/ })).toHaveAttribute('href', '/teams/t2?from=%2Fleague-matches%2Flg-1%2Ffixtures%2Ffx-1');
+    expect(screen.getByRole('link', { name: /성수 FC 팀 상세로 이동/ })).toHaveAttribute('href', '/teams/t1');
+    expect(screen.getByRole('link', { name: /왕십리 유나이티드 팀 상세로 이동/ })).toHaveAttribute('href', '/teams/t2');
     expect(screen.getByText('1위 · 1승 1무 0패')).toBeInTheDocument();
     // F59 — 리그 상태와 경기 상태를 대상이 적힌 칩 둘로 가른다. 대상 없는 "진행 중"은 남지 않는다.
     expect(screen.getByText('리그 · 시즌 진행 중')).toBeInTheDocument();
@@ -271,18 +281,16 @@ describe('LeagueFixtureDetailClient', () => {
     expect(screen.queryByText('상대팀과 채팅')).not.toBeInTheDocument();
   });
 
-  // D1: 이 화면은 더 이상 useShellOverride로 backHref를 게시하지 않는다 — 셸 뒤로가기의
-  // 단일 경로인 AppBackLink가 ?from=을 직접 읽는다(app-back-link.tsx). 그래서 여기서는
-  // 이 화면이 받는 것과 같은 ?from=을 AppBackLink에 직접 먹여 실제 뒤로가기 href를 본다.
+  // 이 화면은 useShellOverride로 backHref를 게시하지 않는다 — 셸 뒤로가기의 단일 경로인 AppBackLink가
+  // 이 탭에서 들어온 화면(origin)으로 간다(app-back-link.tsx). 여기서는 실제 이동으로 origin 을 만들어 href를 본다.
   it.each([
-    ['활동 기록에서 들어오면 그 화면으로', 'from=%2Fusers%2Fu1%2Frecords%3Ffrom%3D%252Fmy', '/users/u1/records?from=%2Fmy'],
-    ['출처가 없으면 셸 기본값(리그 화면)을 그대로', '', '/tournaments/lg-1'],
-    ['외부 주소는 무시하고 기본값을', 'from=%2F..%2F%2Fevil.example', '/tournaments/lg-1'],
-  ])('뒤로가기: %s 쓴다', async (_label, query, expectedHref) => {
-    navigation.searchParams = new URLSearchParams(query);
+    ['활동 기록에서 들어오면 그 화면으로', '/users/u1/records?type=league', '/users/u1/records?type=league'],
+    ['출처가 없으면 셸 기본값(리그 화면)을 그대로', null, '/tournaments/lg-1'],
+    ['경로 우회 주소는 무시하고 기본값을', '/..//evil.example', '/tournaments/lg-1'],
+  ])('뒤로가기: %s 쓴다', async (_label, origin, expectedHref) => {
+    if (origin !== null) enterFrom(origin, FIXTURE_PATH);
     render(<AppBackLink fallbackHref="/tournaments/lg-1">뒤로가기</AppBackLink>);
     expect(await screen.findByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', expectedHref);
-    navigation.searchParams = new URLSearchParams();
   });
 
   it('완료 경기: 스코어를 보여주고 몰수 결과에는 몰수 뱃지를 함께 싣는다', () => {
@@ -341,19 +349,16 @@ describe('LeagueFixtureDetailClient', () => {
     render(<LeagueFixtureDetailClient leagueId="lg-1" fixtureId="fx-1" />);
 
     expect(screen.getByRole('button', { name: '상대팀과 채팅' })).toBeInTheDocument();
-    // 리그 경기는 친선 참석명단이 아니라 우리 팀 경기 명단으로 간다(Task 179). 뒤로가면 이 화면으로 돌아온다.
-    expect(screen.getByRole('link', { name: '경기 명단' })).toHaveAttribute(
-      'href',
-      '/teams/t2/games/game-1/roster?from=%2Fleague-matches%2Flg-1%2Ffixtures%2Ffx-1',
-    );
+    // 리그 경기는 친선 참석명단이 아니라 우리 팀 경기 명단으로 간다(Task 179).
+    expect(screen.getByRole('link', { name: '경기 명단' })).toHaveAttribute('href', '/teams/t2/games/game-1/roster');
     expect(screen.queryByRole('link', { name: '라인업 관리' })).not.toBeInTheDocument();
     // 아직 스코어 없는 예정 경기라 결과 링크는 뜨지 않는다.
     expect(screen.queryByText('경기 결과 보기')).not.toBeInTheDocument();
   });
 
-  it('활동 기록에서 들어온 경우 경기 명단·결과 CTA 는 받은 출처까지 이어 붙인다', () => {
+  it('활동 기록에서 들어와도 경기 명단·결과 CTA 에는 출처 꼬리가 붙지 않는다', () => {
     useMyMatchRosterTeamMock.mockReturnValue(RESOLVED_TEAM);
-    navigation.searchParams = new URLSearchParams('from=%2Fusers%2Fu1%2Frecords');
+    enterFrom('/users/u1/records', FIXTURE_PATH);
     mockLeague({
       fixtures: [
         ...FIXTURES.filter((f) => f.teamMatchId !== 'fx-1'),
@@ -363,10 +368,8 @@ describe('LeagueFixtureDetailClient', () => {
     mockViewer('approved', { manageableOpponentTeam: true });
     render(<LeagueFixtureDetailClient leagueId="lg-1" fixtureId="fx-1" />);
 
-    const selfHref = '/league-matches/lg-1/fixtures/fx-1?from=%2Fusers%2Fu1%2Frecords';
-    expect(screen.getByRole('link', { name: '경기 명단' })).toHaveAttribute('href', `/teams/t2/games/game-1/roster?from=${encodeURIComponent(selfHref)}`);
-    expect(screen.getByRole('link', { name: '경기 결과 보기' })).toHaveAttribute('href', `/team-matches/fx-1/result?from=${encodeURIComponent(selfHref)}`);
-    navigation.searchParams = new URLSearchParams();
+    expect(screen.getByRole('link', { name: '경기 명단' })).toHaveAttribute('href', '/teams/t2/games/game-1/roster');
+    expect(screen.getByRole('link', { name: '경기 결과 보기' })).toHaveAttribute('href', '/team-matches/fx-1/result');
   });
 
   // 정본 §4 가 이의 경로를 없앴고 Task 166 이 화면·알림까지 지웠다(api.ts:1100). 예전 라벨
@@ -381,10 +384,7 @@ describe('LeagueFixtureDetailClient', () => {
     mockViewer('approved', { manageableOpponentTeam: true });
     render(<LeagueFixtureDetailClient leagueId="lg-1" fixtureId="fx-1" />);
 
-    expect(screen.getByRole('link', { name: '경기 결과 보기' })).toHaveAttribute(
-      'href',
-      '/team-matches/fx-1/result?from=%2Fleague-matches%2Flg-1%2Ffixtures%2Ffx-1',
-    );
+    expect(screen.getByRole('link', { name: '경기 결과 보기' })).toHaveAttribute('href', '/team-matches/fx-1/result');
     expect(document.body.textContent).not.toContain('이의');
   });
 
@@ -615,80 +615,53 @@ describe('LeagueFixtureDetailClient', () => {
     expect(screen.getByRole('button', { name: '다시 시도하기' })).toBeInTheDocument();
   });
 
-  it('리그 상세에서 왔어도 순위 탭으로 이동하고 복귀 체인을 보존한다', () => {
-    navigation.searchParams = new URLSearchParams('from=%2Fleague-matches%2Flg-1%3Ffrom%3D%252Fhome');
+  it.each([
+    ['리그 상세', '/tournaments/lg-1?schedule=upcoming#league-schedule'],
+    ['다른 화면(활동 기록)', '/users/u1/records'],
+  ])('%s에서 들어와도 전체 순위표 버튼은 출처 꼬리 없이 리그 순위 탭을 연다', (_label, origin) => {
+    enterFrom(origin, FIXTURE_PATH);
     mockLeague();
     mockViewer('none');
     render(<LeagueFixtureDetailClient leagueId="lg-1" fixtureId="fx-1" />);
 
-    const parentWithChain = '/tournaments/lg-1/bracket?tab=standings&from=%2Ftournaments%2Flg-1%3Ffrom%3D%252Fhome';
-    expect(screen.getByRole('link', { name: '전체 순위표·일정 보기' })).toHaveAttribute('href', parentWithChain);
-    navigation.searchParams = new URLSearchParams();
+    expect(screen.getByRole('link', { name: '전체 순위표·일정 보기' })).toHaveAttribute('href', '/tournaments/lg-1/bracket?tab=standings');
   });
 
-  it('홈에서 들어온 경기의 전체 순위표 버튼은 진행 화면의 리그 순위 탭을 연다', () => {
-    navigation.searchParams = new URLSearchParams('from=%2Fhome');
-    mockLeague();
-    mockViewer('none');
-    render(<LeagueFixtureDetailClient leagueId="lg-1" fixtureId="fx-1" />);
-
-    expect(screen.getByRole('link', { name: '전체 순위표·일정 보기' })).toHaveAttribute(
-      'href', '/tournaments/lg-1/bracket?tab=standings&from=%2Fhome',
-    );
-    navigation.searchParams = new URLSearchParams();
-  });
-  it('다른 화면에서 왔어도 순위 탭으로 이동하고 그 출처를 잇는다', () => {
-    navigation.searchParams = new URLSearchParams('from=%2Fusers%2Fu1%2Frecords');
-    mockLeague();
-    mockViewer('none');
-    render(<LeagueFixtureDetailClient leagueId="lg-1" fixtureId="fx-1" />);
-
-    expect(screen.getByRole('link', { name: '전체 순위표·일정 보기' })).toHaveAttribute('href', '/tournaments/lg-1/bracket?tab=standings&from=%2Fusers%2Fu1%2Frecords');
-    navigation.searchParams = new URLSearchParams();
-  });
-
-  describe('리그 상세 복귀 링크 — 받은 출처(from)에 따라 달라진다', () => {
-    const upstream = '/tournaments?kind=league&page=2#league-list';
+  describe('리그 상세 복귀 링크 — 들어온 화면(origin)에 따라 달라진다', () => {
     const parentLink = () => screen.getByRole('link', { name: '가을 리그' });
-    const renderFrom = (from: string | null) => {
-      navigation.searchParams = from === null ? new URLSearchParams() : new URLSearchParams({ from });
+    const renderEnteredFrom = (origin: string | null) => {
+      if (origin !== null) enterFrom(origin, FIXTURE_PATH);
       mockLeague();
       mockViewer('none');
       render(<LeagueFixtureDetailClient leagueId="lg-1" fixtureId="fx-1" />);
     };
-    afterEach(() => {
-      navigation.searchParams = new URLSearchParams();
-    });
 
-    it('같은 리그에서 온 출처는 일정 필터·hash·상위 출처를 그대로 가진 채 리그 상세로 돌아간다', () => {
-      const source = `/tournaments/lg-1?schedule=upcoming&from=${encodeURIComponent(upstream)}&extra=keep#league-schedule`;
-      renderFrom(source);
+    it('같은 리그에서 온 출처는 일정 필터·hash 를 그대로 가진 채 리그 상세로 돌아간다', () => {
+      const source = '/tournaments/lg-1?schedule=upcoming&extra=keep#league-schedule';
+      renderEnteredFrom(source);
 
       expect(parentLink()).toHaveAttribute('href', source);
     });
 
-    it('옛 /league-matches 주소로 받은 같은 리그 출처도 /tournaments 주소로 바꿔 그대로 돌려준다', () => {
-      renderFrom(`/league-matches/lg-1?schedule=upcoming&from=${encodeURIComponent(upstream)}#league-schedule`);
+    it('옛 /league-matches 주소로 들어온 같은 리그 출처도 /tournaments 주소로 바꿔 그대로 돌려준다', () => {
+      renderEnteredFrom('/league-matches/lg-1?schedule=upcoming#league-schedule');
 
-      expect(parentLink()).toHaveAttribute('href', `/tournaments/lg-1?schedule=upcoming&from=${encodeURIComponent(upstream)}#league-schedule`);
+      expect(parentLink()).toHaveAttribute('href', '/tournaments/lg-1?schedule=upcoming#league-schedule');
     });
 
     it.each([
-      ['출처가 없으면', null],
-      ['외부 주소면', 'https://unsafe.example/league'],
-      ['프로토콜 상대 주소면', '//unsafe.example/league'],
+      ['출처가 없으면(새 탭·공유 링크)', null],
       ['경로 우회 주소면', '/..//unsafe.example/league'],
-    ])('%s 리그 상세 기본 주소로만 돌아간다', (_label, from) => {
-      renderFrom(from);
+    ])('%s 리그 상세 기본 주소로만 돌아간다', (_label, origin) => {
+      renderEnteredFrom(origin);
 
       expect(parentLink()).toHaveAttribute('href', '/tournaments/lg-1');
     });
 
-    it('다른 리그에서 온 출처는 현재 리그 링크를 바꾸지 않고 상위 체인으로만 잇는다', () => {
-      const other = '/tournaments/other-league?schedule=upcoming#league-schedule';
-      renderFrom(other);
+    it('다른 리그에서 온 출처는 현재 리그 링크를 바꾸지 않는다', () => {
+      renderEnteredFrom('/tournaments/other-league?schedule=upcoming#league-schedule');
 
-      expect(parentLink()).toHaveAttribute('href', `/tournaments/lg-1?from=${encodeURIComponent(other)}`);
+      expect(parentLink()).toHaveAttribute('href', '/tournaments/lg-1');
     });
   });
 });

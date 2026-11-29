@@ -62,7 +62,7 @@ async function backTo(target:string) {
 
 beforeEach(() => {
  __resetNavigationHistoryForTests(); window.sessionStorage.clear(); window.localStorage.clear();
- window.history.replaceState({qaMarker:'keep'},'',`${bracketPath}?from=%2Ftournaments%3Fq%3Dleague`);
+ window.history.replaceState({qaMarker:'keep'},'',`${bracketPath}?keep=1`);
  navigation.snapshot=null; vi.clearAllMocks(); client=new QueryClient({defaultOptions:{queries:{retry:false}}});
  vi.mocked(useV1LeagueMatch,{partial:true}).mockReturnValue({data:{leagueId:'league-one',title:'검증 리그',state:'completed',teamIds:[],maxTeams:null,confirmedCount:0,pendingPaymentCount:0,startsOn:'2026-08-01',endsOn:'2026-08-02',registrationDeadlineAt:null,registrationOpen:false,sportCode:'futsal',coverImageUrl:null,entryFee:0,entryFeeConfigured:false,seriesSiblings:[],fixtures:[{teamMatchId:'fixture-one',title:'검증 경기',homeTeamId:'team-home',awayTeamId:'team-away',startAt:'2026-08-01T10:00:00.000Z',placeName:'합성 경기장',status:'completed',homeScore:1,awayScore:0}]},isError:false});
  vi.mocked(useV1LeagueMatchStandings,{partial:true}).mockReturnValue({data:{leagueId:'league-one',tier:null,tierLabel:null,tieBreakOrder:['points'],standings:[],pendingFixtures:[],champions:[],cancelledFixtureCount:0,promotionDecided:false,promotionForecast:null,tieBreakGroups:[]},isError:false});
@@ -238,24 +238,24 @@ describe('실제 bracket caller → 일정 → 경기 → 선수 → 페이지 B
   window.history.replaceState(null,'',`${bracketPath}?schedulePhase=knockout`);
   const view=mount(bracket());selected('정규 라운드');view.unmount();mount(bracket());selected('정규 라운드');
  });
- it('빠른 연속 선택은 마지막 선택과 그 경기 링크 출처를 유지한다',() => {
+ it('빠른 연속 선택은 마지막 선택을 주소에 남기고 경기 링크에는 꼬리를 붙이지 않는다',() => {
   navigation.snapshot=window.location.search;
   mount(bracket());selectRegular();fireEvent.click(phaseTab('전체'));selectRegular();
   selected('정규 라운드');expect(new URL(window.location.href).searchParams.get('schedulePhase')).toBe('knockout');
-  const link=new URL(fixtureLink().href);expect(new URL(link.searchParams.get('from')!,window.location.origin).searchParams.get('schedulePhase')).toBe('knockout');
+  expect(fixtureLink().getAttribute('href')).toBe('/league-matches/league-one/fixtures/fixture-one');
  });
- it('늦은 query snapshot은 최신 선택과 즉시 클릭할 fixture from을 덮지 않는다',() => {
+ it('늦은 query snapshot은 최신 선택을 덮지 않는다',() => {
   const initial=window.location.search;const view=mount(bracket());selectRegular();
   navigation.snapshot=initial;view.rerender(<QueryClientProvider client={client}>{bracket()}</QueryClientProvider>);
   selected('정규 라운드');
-  expect(new URL(new URL(fixtureLink().href).searchParams.get('from')!,window.location.origin).searchParams.get('schedulePhase')).toBe('knockout');
+  expect(new URL(window.location.href).searchParams.get('schedulePhase')).toBe('knockout');
  });
- it('phase만 replace하고 다른 query·nested from·hash·history 길이를 유지한다',() => {
-  window.history.replaceState({qaMarker:'keep'},'',`${bracketPath}?from=%2Ftournaments%3Fq%3Dqa&q=keep&tag=a&tag=b#schedule`);
-  const initial=new URL(window.location.href),length=window.history.length;
+ it('phase만 replace하고 다른 query·hash·history 길이를 유지한다',() => {
+  window.history.replaceState({qaMarker:'keep'},'',`${bracketPath}?region=seoul&q=keep&tag=a&tag=b#schedule`);
+  const length=window.history.length;
   mount(bracket());selectRegular();const now=new URL(window.location.href);
   expect(now.searchParams.get('schedulePhase')).toBe('knockout');
-  expect(now.searchParams.get('from')).toBe(initial.searchParams.get('from'));expect(now.searchParams.get('q')).toBe('keep');
+  expect(now.searchParams.get('region')).toBe('seoul');expect(now.searchParams.get('q')).toBe('keep');
   expect(now.searchParams.getAll('tag')).toEqual(['a','b']);expect(now.hash).toBe('#schedule');
   expect(window.history.length).toBe(length);
   fireEvent.click(phaseTab('전체'));expect(new URL(window.location.href).searchParams.has('schedulePhase')).toBe(false);
@@ -264,9 +264,9 @@ describe('실제 bracket caller → 일정 → 경기 → 선수 → 페이지 B
   window.history.replaceState(null,'',`${bracketPath}?schedulePhase=invalid`);mount(bracket());selected('전체');
  });
  it('다른 엔티티로 이동할 때 이전 선택을 넘기지 않는다',() => {
-  const view=mount(<ScheduleContent tournamentId="league-one" data={scheduleData()} isRegularLeague fromHref={relativeUrl()} />);selectRegular();
+  const view=mount(<ScheduleContent tournamentId="league-one" data={scheduleData()} isRegularLeague selfHref={relativeUrl()} />);selectRegular();
   window.history.replaceState(null,'','/tournaments/league-two/bracket');
-  view.rerender(<QueryClientProvider client={client}><ScheduleContent tournamentId="league-two" data={{...scheduleData(),tournamentId:'league-two'}} isRegularLeague fromHref={relativeUrl()} /></QueryClientProvider>);selected('전체');
+  view.rerender(<QueryClientProvider client={client}><ScheduleContent tournamentId="league-two" data={{...scheduleData(),tournamentId:'league-two'}} isRegularLeague selfHref={relativeUrl()} /></QueryClientProvider>);selected('전체');
  });
  it('mounted renderer도 브라우저 Back/Forward의 phase를 읽는다',() => {
   mount(bracket());
@@ -275,7 +275,7 @@ describe('실제 bracket caller → 일정 → 경기 → 선수 → 페이지 B
  });
  it('자기 URL을 받지 않은 공용 renderer는 기존 local 동작과 링크를 유지한다',() => {
   const initial=relativeUrl();mount(<ScheduleContent tournamentId="league-one" data={scheduleData()} isRegularLeague />);selectRegular();selected('정규 라운드');
-  expect(relativeUrl()).toBe(initial);expect(new URL(fixtureLink().href).searchParams.has('from')).toBe(false);
+  expect(relativeUrl()).toBe(initial);expect(fixtureLink().getAttribute('href')).toBe('/league-matches/league-one/fixtures/fixture-one');
  });
 });
 
@@ -292,7 +292,10 @@ describe('일정 phase SSR·query 정규화 경계', () => {
   fireEvent.click(screen.getByRole('tab',{name:'리그 순위'}));
   fireEvent.click(screen.getByRole('tab',{name:'경기 일정'}));
   selected('정규 라운드');
-  expect(dispatch).toHaveBeenCalledOnce();
+  // 일정 선택·순위 탭·일정 탭 복귀가 각각 한 번씩 router 에 알려지고, 마지막 URL 에 상위 탭 꼬리는 남지 않는다.
+  const dispatched = dispatch.mock.calls.map(([action]) => new URLSearchParams(action.url.search));
+  expect(dispatched.map((query) => query.get('tab'))).toEqual([null, 'standings', null]);
+  expect(dispatched.every((query) => query.get('schedulePhase') === 'knockout')).toBe(true);
   expect(new URLSearchParams(navigation.snapshot!).get('schedulePhase')).toBe('knockout');
   expect(window.history.state.__NA).toBe(true);
   expect(window.history.state.__PRIVATE_NEXTJS_INTERNALS_TREE).toEqual(tree);
@@ -301,7 +304,7 @@ describe('일정 phase SSR·query 정규화 경계', () => {
  it('SSR과 첫 client render가 동일한 deeplink phase를 선택한다',() => {
   const href=`${bracketPath}?schedulePhase=knockout`;
   window.history.replaceState(null,'',href);
-  const element=<ScheduleContent tournamentId="league-one" data={scheduleData()} isRegularLeague fromHref={href} />;
+  const element=<ScheduleContent tournamentId="league-one" data={scheduleData()} isRegularLeague selfHref={href} />;
   const html=renderToString(element);const node=document.createElement('div');node.innerHTML=html;
   expect(node.querySelector('[role="tab"][aria-selected="true"]')).toHaveTextContent('정규 라운드');
   mount(element);selected('정규 라운드');
@@ -309,6 +312,5 @@ describe('일정 phase SSR·query 정규화 경계', () => {
  it('query 값의 literal ?와 정규화된 space를 phase 분리자로 오해하지 않는다',() => {
   window.history.replaceState(null,'',`${bracketPath}?q=one?two%20words&schedulePhase=knockout`);
   mount(bracket());selected('정규 라운드');
-  expect(new URL(new URL(fixtureLink().href).searchParams.get('from')!,window.location.origin).searchParams.get('q')).toBe('one?two words');
  });
 });

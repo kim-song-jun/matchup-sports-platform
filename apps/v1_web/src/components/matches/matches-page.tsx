@@ -25,8 +25,6 @@ import type {
   MatchStateViewModel,
 } from './matches.types';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { withFromPath } from '@/lib/session-storage';
 import { PlaceCard } from '@/components/v1-ui/place-card';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
 import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
@@ -106,10 +104,6 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
   // 밀어넣는다(§1b, home-page.tsx의 동일 패턴 참조).
   // 필터 시트가 열려 있으면 FAB 이 시트 하단 버튼·칩을 가리므로 올리지 않는다.
   useShellOverride({ floatingSlot: model.filterSheet?.open ? undefined : <MatchCreateFloatingButton /> });
-  // 상세의 뒤로가기가 검색어·필터가 걸린 이 목록 URL 로 돌아오게 카드마다 출처로 싣는다.
-  // 쿼리 없는 목록은 상세 뒤로가기의 fallback 이 이미 같은 곳이라 싣지 않는다(공개 첫 HTML 의 카드 링크를 깨끗하게 유지).
-  const currentHref = useCurrentHref();
-  const listFromHref = currentHref?.includes('?') ? currentHref : null;
   return (
     <>
       {/* Desktop-only page header with inline "매치 만들기" CTA */}
@@ -141,11 +135,11 @@ export function MatchListPageView({ model }: { model: MatchListViewModel }) {
           <PageSkeleton />
         ) : model.matches.length ? (
           <>
-            <MatchFeatureRail matches={model.matches.filter((match) => match.image).slice(0, 6)} fromHref={listFromHref} />
+            <MatchFeatureRail matches={model.matches.filter((match) => match.image).slice(0, 6)} />
             <div className="tm-match-card-stack">
-              {model.matches.map((match) => <MatchRowItem key={match.id} match={match} fromHref={listFromHref} />)}
+              {model.matches.map((match) => <MatchRowItem key={match.id} match={match} />)}
             </div>
-            <MatchNearbyRail matches={model.nearbyMatches ?? []} fromHref={listFromHref} />
+            <MatchNearbyRail matches={model.nearbyMatches ?? []} />
           </>
         ) : (
           /* EmptyState must be a sibling of .tm-match-card-stack, not nested inside it —
@@ -192,12 +186,12 @@ export function MatchStatePageView({ model }: { model: MatchStateViewModel }) {
   // 재사용은 override 메커니즘엔 영향 없음). title은 에러 상태에 따라 달라지는 런타임 값이라
   // override로 밀어넣는다.
   useShellOverride({ title: model.title });
-  // /matches/:id에서 ?from=으로 들어왔다면 그 출처로, 없으면 전체 목록으로(MD-QA #15 후속).
+  // /matches/:id에서 들어왔다면 그 화면(origin)으로, 없으면 전체 목록으로(MD-QA #15 후속).
   const backHref = model.backHref ?? '/matches';
   return (
     <>
-      {/* 데스크톱: 기존 자체 헤더(뒤로가기+제목) 유지. AppBackLink는 `?from=`을 직접 읽으므로
-          fallback은 출처 없을 때의 고정 목적지만 준다. */}
+      {/* 데스크톱: 기존 자체 헤더(뒤로가기+제목) 유지. AppBackLink가 들어온 화면(origin)으로 가고
+          fallback은 들어온 화면이 없을 때의 고정 목적지다. */}
       <div className="tm-desktop-page-head tm-show-desktop">
         <AppBackLink className="tm-desktop-back" fallbackHref="/matches">
           <ChevronLeftIcon size={20} strokeWidth={2.2} aria-hidden="true" />
@@ -364,8 +358,8 @@ export function MatchDetailPageView({ model, lifecyclePanel }: { model: MatchDet
 
   return (
     <>
-      {/* Desktop: back link + match title (mobile topbar is hidden on desktop). AppBackLink
-          reads `?from=` itself, so the fallback is only the no-from default. */}
+      {/* Desktop: back link + match title (mobile topbar is hidden on desktop). AppBackLink goes to
+          the screen this one was entered from; the fallback is the default when there is none. */}
       <div className="tm-desktop-page-head tm-show-desktop">
         <AppBackLink className="tm-desktop-back" fallbackHref="/matches">
           <ChevronLeftIcon size={20} strokeWidth={2.2} aria-hidden="true" />
@@ -861,10 +855,10 @@ function matchStateBadge(match: MatchCardModel): { label: string; className: str
  * 배너 카드는 미디어가 카드의 절반(146/286px)을 써서 390 폭에서 2.95장밖에 안 보였다.
  * 목록은 이해시키는 화면이 아니라 비교시키는 화면이라 개수가 먼저다(browse-density 스킬).
  */
-function MatchRowItem({ match, fromHref }: { match: MatchCardModel; fromHref?: string | null }) {
+function MatchRowItem({ match }: { match: MatchCardModel }) {
   const stateBadge = matchStateBadge(match);
   return (
-    <Link className={`tm-match-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={withFromPath(`/matches/${match.id}`, fromHref)}>
+    <Link className={`tm-match-row tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`}>
       <div className={`tm-match-row-thumb${match.image ? '' : ' tm-match-media-sport'}`} style={match.image ? { backgroundImage: optimizedCssUrl(match.image, MATCH_ROW_THUMB_PX) } : undefined}>
         {match.image ? null : <SportIllustration sport={match.sport} sizes="76px" />}
       </div>
@@ -951,7 +945,7 @@ function revealFocusedRailCard(event: FocusEvent<HTMLDivElement>) {
  * 배너 카드를 없애지 않고 "몇 개만 눈에 띄는 자리"로 옮긴 것이라, 목록 본문은
  * 행 하나로 통일되면서도 공들인 매치는 그대로 두드러진다.
  */
-function MatchFeatureRail({ matches, fromHref }: { matches: MatchCardModel[]; fromHref: string | null }) {
+function MatchFeatureRail({ matches }: { matches: MatchCardModel[] }) {
   if (matches.length === 0) return null;
   return (
     <section className="tm-match-rail-section" aria-labelledby="match-rail-heading">
@@ -959,7 +953,7 @@ function MatchFeatureRail({ matches, fromHref }: { matches: MatchCardModel[]; fr
           카드 제목과 같은 크기라 위계가 서지 않았다 — DESIGN.md §2.1 의 섹션 제목 값. */}
       <h2 className="tm-text-body-lg tm-match-rail-heading" id="match-rail-heading">눈에 띄는 매치</h2>
       <div className="tm-match-rail-h" onFocus={revealFocusedRailCard}>
-        {matches.map((match) => <MatchCardItem key={`rail-${match.id}`} match={match} fromHref={fromHref} />)}
+        {matches.map((match) => <MatchCardItem key={`rail-${match.id}`} match={match} />)}
       </div>
     </section>
   );
@@ -975,23 +969,23 @@ function MatchFeatureRail({ matches, fromHref }: { matches: MatchCardModel[]; fr
  *
  * 채울 게 없으면 아무것도 그리지 않는다. 빈 레일이나 자리표시를 남기지 않는다.
  */
-function MatchNearbyRail({ matches, fromHref }: { matches: MatchCardModel[]; fromHref: string | null }) {
+function MatchNearbyRail({ matches }: { matches: MatchCardModel[] }) {
   if (matches.length === 0) return null;
   return (
     <section className="tm-match-nearby-section" aria-labelledby="match-nearby-heading">
       <h2 className="tm-text-body-lg tm-match-rail-heading" id="match-nearby-heading">이런 매치는 어때요?</h2>
       <p className="tm-text-caption tm-match-nearby-sub">검색 조건 밖이지만 지금 모집 중인 매치예요</p>
       <div className="tm-match-rail-h" onFocus={revealFocusedRailCard}>
-        {matches.map((match) => <MatchCardItem key={`nearby-${match.id}`} match={match} fromHref={fromHref} />)}
+        {matches.map((match) => <MatchCardItem key={`nearby-${match.id}`} match={match} />)}
       </div>
     </section>
   );
 }
 
-function MatchCardItem({ match, fromHref }: { match: MatchCardModel; fromHref: string | null }) {
+function MatchCardItem({ match }: { match: MatchCardModel }) {
   const stateBadge = matchStateBadge(match);
   return (
-    <Link className={`tm-match-list-card tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={withFromPath(`/matches/${match.id}`, fromHref)}>
+    <Link className={`tm-match-list-card tm-card-interactive tm-pressable${stateBadge?.subdued ? ' tm-card-closed' : ''}`} href={`/matches/${match.id}`}>
       <div className={`tm-match-list-media${match.image ? '' : ' tm-match-media-sport'}`} style={match.image ? { backgroundImage: optimizedCssUrl(match.image, MATCH_LIST_MEDIA_PX) } : undefined}>
         {match.image ? null : <SportIllustration sport={match.sport} sizes="132px" />}
         <span className="tm-badge tm-badge-blue">{match.sport}</span>

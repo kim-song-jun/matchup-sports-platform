@@ -221,7 +221,7 @@ describe('공개 목록 첫 HTML — seed 성공', () => {
     const html = await serverHtml(TeamsPage, 'sportId=sport-futsal-uuid');
 
     expect(requested).toContain('/teams?sportId=sport-futsal-uuid&sort=activity&limit=20&includeFacets=true');
-    expect(html).toContain('href="/teams/team-1?from=');
+    expect(html).toContain('href="/teams/team-1"');
     expect(html).toContain('강남 유나이티드');
     expect(itemList(html)).toBeNull();
   });

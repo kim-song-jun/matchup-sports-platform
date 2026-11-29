@@ -228,44 +228,40 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
     for (const link of links) expect(queryIn(link)).toBe(action === '지우기' ? null : '새검색');
   });
 
-  it.each(['지우기', '제출'] as const)('검색 %s 직후 실제 상세 카드의 복귀 URL도 적용한 검색 조건과 기존 맥락을 유지한다', async (action) => {
-    // Given: 외부 출처·구분·정렬·앵커가 있는 검색 목록이고 URL replace만 지연된다.
-    const outerFrom = '/my?tab=matches#saved';
-    window.history.replaceState({}, '', `/team-matches?q=이전검색&kind=friendly&sort=latest&from=${encodeURIComponent(outerFrom)}#list`);
+  it.each(['지우기', '제출'] as const)('검색 %s 직후 상세 카드는 꼬리 없는 주소이고 적용한 검색 조건·기존 맥락은 replace 대상 URL에 남는다', async (action) => {
+    // Given: 구분·정렬·앵커가 있는 검색 목록이고 URL replace만 지연된다.
+    window.history.replaceState({}, '', '/team-matches?q=이전검색&kind=friendly&sort=latest#list');
     const view = mount();
     await screen.findByText('조건에 맞는 팀매치가 없어요');
-    // When: 실제 검색 동작으로 렌더한 카드의 상세 URL에서 실제 복귀 주소를 읽는다.
+    // When: 실제 검색 동작을 한다.
     if (action === '지우기') fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
     else {
       fireEvent.change(screen.getByRole('textbox', { name: '팀매치 검색어' }), { target: { value: '새검색' } });
       fireEvent.click(screen.getByRole('button', { name: '검색' }));
     }
     await expectCards(action === '지우기' ? 20 : 3);
-    const detailHref = cards()[0].getAttribute('href');
-    const detail = new URL(detailHref ?? '', window.location.origin);
-    expect(detail.pathname).toMatch(/^\/team-matches\/search-sync-\d+$/);
-    const from = detail.searchParams.get('from');
-    if (!from) throw new Error('Actual team-match card has no return target');
-    const returned = new URL(from, window.location.origin);
-    // Then: 생성된 복귀 URL을 새 목록 마운트에 그대로 사용해 reload 경계를 검증한다.
-    expect(returned.pathname).toBe('/team-matches');
-    expect(returned.searchParams.get('q')).toBe(action === '지우기' ? null : '새검색');
-    expect(returned.searchParams.get('kind')).toBe('friendly');
-    expect(returned.searchParams.get('sort')).toBe('latest');
-    expect(returned.searchParams.get('from')).toBe(outerFrom);
-    expect(returned.hash).toBe('#list');
+    // Then: 카드 링크는 꼬리가 없고, 적용한 조건은 Next 에 요청한 replace URL 에 실린다.
+    for (const card of cards()) expect(card.getAttribute('href')).toMatch(/^\/team-matches\/search-sync-\d+$/);
+    const committed = navigation.pendingReplace;
+    if (!committed) throw new Error('Search did not request a URL replace');
+    const target = new URL(committed, window.location.origin);
+    expect(target.pathname).toBe('/team-matches');
+    expect(target.searchParams.get('q')).toBe(action === '지우기' ? null : '새검색');
+    expect(target.searchParams.get('kind')).toBe('friendly');
+    expect(target.searchParams.get('sort')).toBe('latest');
+    // 그 URL 을 새 목록 마운트에 그대로 사용해 reload 경계를 검증한다.
     view.unmount();
     client.clear();
     client = newClient();
-    window.history.replaceState({}, '', from);
+    window.history.replaceState({}, '', committed);
     mount();
     expect(screen.getByRole('textbox', { name: '팀매치 검색어' })).toHaveValue(action === '지우기' ? '' : '새검색');
     await expectCards(action === '지우기' ? 20 : 3);
   });
 
-  it('검색 조건 없는 기본 목록의 상세 카드는 불필요한 from을 추가하지 않는다', async () => {
+  it('검색 조건이 걸린 목록의 상세 카드도 from 을 싣지 않는다', async () => {
     // Given / When
-    window.history.replaceState({}, '', '/team-matches');
+    window.history.replaceState({}, '', '/team-matches?q=합성&kind=friendly');
     mount();
     await expectCards(20);
     // Then
@@ -295,11 +291,10 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
     expect(apiPost).not.toHaveBeenCalled();
   });
 
-  it.each(['back', 'forward'] as const)('검색 replace 커밋 전 실제 %s는 q가 같은 복귀 URL의 입력·목록·링크를 복원한다', async (direction) => {
+  it.each(['back', 'forward'] as const)('검색 replace 커밋 전 실제 %s는 q가 같은 history 항목의 입력·목록·링크를 복원한다', async (direction) => {
     // Given: 두 history 항목의 q는 모두 없고 종목만 다르다. replace는 아직 커밋되지 않는다.
-    const outerFrom = '/my?tab=matches#saved';
-    const allHref = `/team-matches?kind=friendly&sort=latest&from=${encodeURIComponent(outerFrom)}#list`;
-    const sportHref = `/team-matches?kind=friendly&sort=latest&from=${encodeURIComponent(outerFrom)}&sportId=futsal#list`;
+    const allHref = '/team-matches?kind=friendly&sort=latest#list';
+    const sportHref = '/team-matches?kind=friendly&sort=latest&sportId=futsal#list';
     window.history.replaceState({}, '', direction === 'back' ? sportHref : allHref);
     act(() => router.push(direction === 'back' ? allHref : sportHref));
     if (direction === 'forward') await browserNavigate('back');
@@ -320,18 +315,7 @@ describe('MD-QA #30 검색 적용과 탐색 URL 동기화', () => {
     for (const link of screen.getAllByRole('link').filter((link) => link.matches('.tm-sport-chip-row a, .tm-list-filter-button'))) {
       expect(queryIn(link)).toBeNull();
     }
-    for (const card of cards()) {
-      const detail = new URL(card.getAttribute('href') ?? '', window.location.origin);
-      const from = detail.searchParams.get('from');
-      expect(from).not.toBeNull();
-      const returned = new URL(from ?? '', window.location.origin);
-      expect(returned.searchParams.get('q')).toBeNull();
-      expect(returned.searchParams.get('sportId')).toBe('futsal');
-      expect(returned.searchParams.get('kind')).toBe('friendly');
-      expect(returned.searchParams.get('sort')).toBe('latest');
-      expect(returned.searchParams.get('from')).toBe(outerFrom);
-      expect(returned.hash).toBe('#list');
-    }
+    for (const card of cards()) expect(card.getAttribute('href')).toMatch(/^\/team-matches\/search-sync-\d+$/);
   });
 
   it('검색 지우기 replace 커밋 전 Back은 동일한 q의 다른 필터 항목도 다시 hydrate한다', async () => {

@@ -102,9 +102,8 @@ describe('MD-QA #62 실제 통합 검색 경기 시각', () => {
     }
     fireEvent.click(personal);
     fireEvent.click(team);
-    const from = encodeURIComponent(`/search?${new URLSearchParams({ q: SEARCH })}`);
-    expect(router.push).toHaveBeenNthCalledWith(1, `/matches/personal-match?from=${from}`);
-    expect(router.push).toHaveBeenNthCalledWith(2, `/team-matches/${TEAM_MATCH_ID}?from=${from}`);
+    expect(router.push).toHaveBeenNthCalledWith(1, '/matches/personal-match');
+    expect(router.push).toHaveBeenNthCalledWith(2, `/team-matches/${TEAM_MATCH_ID}`);
   });
 
   // 팀 목록 API 의 정렬은 latest/member_count/activity 뿐이다 — 매치 검색과 같은 sort=recommended 를 보내면 400 으로 팀 검색이 빈다.

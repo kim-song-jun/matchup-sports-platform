@@ -377,7 +377,6 @@ function ScheduleRow({
   groupHeading = null,
   hideRoundLabel = false,
   isRegularLeague,
-  fromHref,
 }: {
   tournamentId: string;
   entry: PublicScheduleEntry;
@@ -390,8 +389,6 @@ function ScheduleRow({
   hideRoundLabel?: boolean;
   /** 정규 리그 시즌인가 — 경기 상세 라우트를 가른다(`fixtureDetailHref`). */
   isRegularLeague: boolean;
-  /** 이 일정 화면 자신의 URL(`useCurrentHref()`) — 경기 상세의 셸 뒤로가기가 여기로 돌아오게 한다. */
-  fromHref?: string | null;
 }) {
   const dateLabel = formatTournamentDateTimeShort(entry.scheduledAt);
   const venue = venueLabel(entry);
@@ -408,7 +405,7 @@ function ScheduleRow({
       // **리그는 라우트가 다르다.** 이 화면은 대회와 리그가 같은 일정 응답을 쓰는데,
       // 리그 행의 `fixtureId` 에는 팀 매치 id 가 들어 있어 대회 패턴으로 링크하면
       // 경기 카드 전부가 404 로 떨어진다(근거는 `fixtureDetailHref`).
-      href={fixtureDetailHref({ isRegularLeague, competitionId: tournamentId, fixtureId: entry.fixtureId, fromHref })}
+      href={fixtureDetailHref({ isRegularLeague, competitionId: tournamentId, fixtureId: entry.fixtureId })}
       // 구분선을 인라인이 아니라 클래스로 그린다 — 인라인 style 은 미디어쿼리가 이길 수
       // 없어서, 데스크톱에서 목록을 2열로 펼 때 격자선을 다시 그릴 방법이 없어진다.
       // 내 팀·다음 경기의 파란 테두리는 바깥 컨테이너가 그린다.
@@ -653,7 +650,6 @@ function ScheduleGroupBlock({
   myFixtureIds,
   nextFixtureId,
   isRegularLeague,
-  fromHref,
 }: {
   tournamentId: string;
   group: { key: string; label: string; entries: PublicScheduleEntry[] };
@@ -662,8 +658,6 @@ function ScheduleGroupBlock({
   myFixtureIds: ReadonlySet<string>;
   nextFixtureId: string | null;
   isRegularLeague: boolean;
-  /** 이 일정 화면 자신의 URL(`useCurrentHref()`) — 경기 상세의 셸 뒤로가기가 여기로 돌아오게 한다. */
-  fromHref?: string | null;
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -685,7 +679,6 @@ function ScheduleGroupBlock({
             groupHeading={showGroupHeading ? group.label : null}
             hideRoundLabel={hideRoundLabel}
             isRegularLeague={isRegularLeague}
-            fromHref={fromHref}
           />
         ))}
       </div>
@@ -739,7 +732,6 @@ function ScheduleSections({
   phaseLabels,
   hideRoundLabel = false,
   isRegularLeague,
-  fromHref,
 }: {
   tournamentId: string;
   entries: readonly PublicScheduleEntry[];
@@ -752,8 +744,6 @@ function ScheduleSections({
   hideRoundLabel?: boolean;
   /** 정규 리그 시즌인가 — 경기 상세 라우트를 가른다(`fixtureDetailHref`). */
   isRegularLeague: boolean;
-  /** 이 일정 화면 자신의 URL(`useCurrentHref()`) — 경기 상세의 셸 뒤로가기가 여기로 돌아오게 한다. */
-  fromHref?: string | null;
 }) {
   const phases = groupScheduleEntries(entries, phaseLabels);
 
@@ -798,7 +788,6 @@ function ScheduleSections({
                 myFixtureIds={myFixtureIds}
                 nextFixtureId={nextFixtureId}
                 isRegularLeague={isRegularLeague}
-                fromHref={fromHref}
               />
             ))}
           </section>
@@ -863,7 +852,7 @@ export function ScheduleContent({
   isRegularLeague = false,
   knockoutOnly = false,
   finalTracks = [],
-  fromHref,
+  selfHref,
   completedResultsHref,
 }: {
   tournamentId: string;
@@ -901,8 +890,8 @@ export function ScheduleContent({
    */
   filterAction?: ReactNode;
   filterSummary?: ReactNode;
-  /** 이 일정 화면 자신의 URL(`useCurrentHref()`) — 경기 상세의 셸 뒤로가기가 여기로 돌아오게 한다. */
-  fromHref?: string | null;
+  /** 이 일정 화면 자신의 URL — 필터 선택(`schedulePhase` 등)을 주소에서 복원하고 주소에 동기화하는 기준이다. */
+  selfHref?: string | null;
   /** 끝난 대회의 최종 결과 주소. 주면 맨 위에 "모든 경기가 끝났어요 · 최종 결과 보기" 한 줄을 그린다. */
   completedResultsHref?: string;
 }) {
@@ -916,16 +905,15 @@ export function ScheduleContent({
   // 최상단(이른 return보다 앞)에서 훅을 선언해 두 섹션 모두 같은 값을 본다. early
   // return(!data.bracketPublished) 뒤에 두면 훅 순서가 렌더마다 달라질 수 있어 여기에 둔다.
   const [draft, setDraft] = useState(() => ({
-    tournamentId, filter: scheduleFilterFromHref(fromHref), group: scheduleGroupFromHref(fromHref), final: scheduleFinalFromHref(fromHref), mineOnly: mineOnlyFromHref(fromHref), upcomingOnly: upcomingOnlyFromHref(fromHref), href: fromHref,
+    tournamentId, filter: scheduleFilterFromHref(selfHref), group: scheduleGroupFromHref(selfHref), final: scheduleFinalFromHref(selfHref), mineOnly: mineOnlyFromHref(selfHref), upcomingOnly: upcomingOnlyFromHref(selfHref),
   }));
   const filter = draft.tournamentId === tournamentId ? draft.filter : 'all';
-  const mineOnly = draft.tournamentId === tournamentId ? draft.mineOnly : mineOnlyFromHref(fromHref);
-  const upcomingOnly = draft.tournamentId === tournamentId ? draft.upcomingOnly : upcomingOnlyFromHref(fromHref);
-  const scheduleFromHref = draft.tournamentId === tournamentId ? draft.href : fromHref;
+  const mineOnly = draft.tournamentId === tournamentId ? draft.mineOnly : mineOnlyFromHref(selfHref);
+  const upcomingOnly = draft.tournamentId === tournamentId ? draft.upcomingOnly : upcomingOnlyFromHref(selfHref);
 
   useEffect(() => {
-    if (!fromHref) return;
-    const source = new URL(fromHref, window.location.origin);
+    if (!selfHref) return;
+    const source = new URL(selfHref, window.location.origin);
     const sync = () => {
       if (source.origin !== window.location.origin || source.pathname !== window.location.pathname) return;
       const href = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -934,8 +922,8 @@ export function ScheduleContent({
       const nextGroup = scheduleGroupFromHref(href);
       const nextFinal = scheduleFinalFromHref(href);
       const nextUpcomingOnly = upcomingOnlyFromHref(href);
-      setDraft((previous) => previous.tournamentId === tournamentId && previous.filter === nextFilter && previous.group === nextGroup && previous.final === nextFinal && previous.mineOnly === nextMineOnly && previous.upcomingOnly === nextUpcomingOnly && previous.href === href
-        ? previous : { tournamentId, filter: nextFilter, group: nextGroup, final: nextFinal, mineOnly: nextMineOnly, upcomingOnly: nextUpcomingOnly, href });
+      setDraft((previous) => previous.tournamentId === tournamentId && previous.filter === nextFilter && previous.group === nextGroup && previous.final === nextFinal && previous.mineOnly === nextMineOnly && previous.upcomingOnly === nextUpcomingOnly
+        ? previous : { tournamentId, filter: nextFilter, group: nextGroup, final: nextFinal, mineOnly: nextMineOnly, upcomingOnly: nextUpcomingOnly });
     };
     // 늦은 router snapshot은 마지막 선택을 덮지 않는다. 실제 pop/hash 이벤트는 최신 URL을 읽는다.
     if (source.searchParams.toString() === new URLSearchParams(window.location.search).toString()) sync();
@@ -945,12 +933,11 @@ export function ScheduleContent({
       window.removeEventListener('popstate', sync);
       window.removeEventListener('hashchange', sync);
     };
-  }, [fromHref, tournamentId]);
+  }, [selfHref, tournamentId]);
 
   function setFilter(nextFilter: string, nextMineOnly = mineOnly, nextGroup: string | null = draft.tournamentId === tournamentId && nextFilter === filter ? draft.group : null, nextFinal: string | null = draft.tournamentId === tournamentId && nextFilter === filter ? draft.final : null, nextUpcomingOnly = upcomingOnly) {
-    let href = fromHref;
-    if (fromHref) {
-      const source = new URL(fromHref, window.location.origin);
+    if (selfHref) {
+      const source = new URL(selfHref, window.location.origin);
       const url = new URL(window.location.href);
       if (source.origin === url.origin && source.pathname === url.pathname) {
         if (nextFilter === 'all') url.searchParams.delete('schedulePhase');
@@ -963,12 +950,10 @@ export function ScheduleContent({
         else url.searchParams.delete('teamScope');
         if (nextUpcomingOnly) url.searchParams.set(UPCOMING_QUERY_KEY, UPCOMING_QUERY_VALUE);
         else url.searchParams.delete(UPCOMING_QUERY_KEY);
-        href = `${url.pathname}${url.search}${url.hash}`;
-        window.history.replaceState(null, '', href);
+        window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
       }
     }
-    // URL snapshot보다 먼저 실제 경기 링크에도 마지막 선택의 출처를 반영한다.
-    setDraft({ tournamentId, filter: nextFilter, group: nextGroup, final: nextFinal, mineOnly: nextMineOnly, upcomingOnly: nextUpcomingOnly, href });
+    setDraft({ tournamentId, filter: nextFilter, group: nextGroup, final: nextFinal, mineOnly: nextMineOnly, upcomingOnly: nextUpcomingOnly });
   }
 
   if (!data.bracketPublished) {
@@ -1149,7 +1134,7 @@ export function ScheduleContent({
             {filteredLive.map(entry => (
               <ScheduleRow key={entry.fixtureId} tournamentId={tournamentId} entry={entry}
                 hideRoundLabel={knockoutOnly}
-                isMine={myFixtureIds.has(entry.fixtureId)} isRegularLeague={isRegularLeague} fromHref={scheduleFromHref} />
+                isMine={myFixtureIds.has(entry.fixtureId)} isRegularLeague={isRegularLeague} />
             ))}
           </div>
         </section>
@@ -1227,7 +1212,6 @@ export function ScheduleContent({
             phaseLabels={phaseLabels}
             hideRoundLabel={knockoutOnly}
             isRegularLeague={isRegularLeague}
-            fromHref={scheduleFromHref}
           />
         )}
         {hasNextPage ? (
@@ -1269,7 +1253,6 @@ export function ScheduleContent({
                   myFixtureIds={myFixtureIds}
                   nextFixtureId={nextFixtureId}
                   isRegularLeague={isRegularLeague}
-                  fromHref={scheduleFromHref}
                 />
               ))}
             </div>

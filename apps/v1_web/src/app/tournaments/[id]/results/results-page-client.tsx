@@ -3,7 +3,6 @@ import { StagePublicView } from '@/components/tournaments/stages/stage-public-vi
 
 import { useState, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { ChevronRight, Trophy } from 'lucide-react';
 import { MatchVideos } from '@/components/tournaments/match-videos';
 import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
@@ -13,8 +12,6 @@ import { v1Get } from '@/lib/api-client';
 import { TournamentFlowNav } from '@/components/tournaments/tournament-flow-nav';
 import { formatTournamentDateRangeShort, formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { isLeagueCompetition } from '@/lib/competition-kind';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { withFromPath } from '@/lib/session-storage';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import { bracketStageLabel } from '@/lib/bracket-stage-label';
 import { bracketTrackLabel, effectiveBracketTrack, orderedBracketTracks } from '@/lib/bracket-track';
@@ -463,13 +460,11 @@ function KnockoutResultsTable({
   kindOf,
   labelOf,
   tournamentId,
-  fromHref,
 }: {
   fixtures: V1TournamentFixture[];
   kindOf: (fixture: V1TournamentFixture) => KnockoutKind | null;
   labelOf: (fixture: V1TournamentFixture) => string;
   tournamentId: string;
-  fromHref?: string;
 }) {
   if (fixtures.length === 0) return null;
 
@@ -610,7 +605,7 @@ function KnockoutResultsTable({
     }
     return (
       <Link
-        href={withFromPath(`/tournaments/${tournamentId}/matches/${fixtureId}`, fromHref)}
+        href={`/tournaments/${tournamentId}/matches/${fixtureId}`}
         style={wrapperStyle}
         aria-label={`${home ?? '팀 정보 없음'} ${scoreLabel} ${away ?? '팀 정보 없음'}, 경기 상세 보기`}
       >
@@ -1000,11 +995,9 @@ function GroupFixtureStatusChip({ fixture }: { fixture: V1TournamentFixture }) {
 function GroupFixtureRow({
   tournamentId,
   fixture,
-  fromHref,
 }: {
   tournamentId: string;
   fixture: V1TournamentFixture;
-  fromHref?: string;
 }) {
   const result = fixture.result;
   const winner = result ? getWinnerSide(result) : null;
@@ -1018,7 +1011,7 @@ function GroupFixtureRow({
 
   return (
     <Link
-      href={withFromPath(`/tournaments/${tournamentId}/matches/${fixture.id}`, fromHref)}
+      href={`/tournaments/${tournamentId}/matches/${fixture.id}`}
       className="tm-res-match-row"
       style={{ minHeight: 44, textDecoration: 'none', color: 'inherit' }}
       aria-label={`${home} ${scoreLabel} ${away}, 경기 상세 보기`}
@@ -1052,7 +1045,7 @@ function GroupFixtureRow({
   );
 }
 
-export function GroupStageFixtures({ tournament, fromHref }: { tournament: V1TournamentDetail; fromHref?: string }) {
+export function GroupStageFixtures({ tournament }: { tournament: V1TournamentDetail }) {
   const panelId = useId();
   const [expanded, setExpanded] = useState(false);
 
@@ -1091,28 +1084,30 @@ export function GroupStageFixtures({ tournament, fromHref }: { tournament: V1Tou
           ▾
         </span>
       </button>
-      {expanded && (
-        <div id={panelId} style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {sections.length === 0 ? (
+      {/* 접혀 있어도 경기 목록은 서버 HTML 에 그려 두고 숨긴다 — 경기 상세로 가는 링크가 첫 HTML 에 실린다.
+          `hidden` 은 접근성 트리와 탭 순서에서도 빠지므로 접힘 상태의 화면은 그대로다. */}
+      <div id={panelId} hidden={!expanded} style={{ marginTop: 8, display: expanded ? 'flex' : 'none', flexDirection: 'column', gap: 12 }}>
+        {sections.length === 0 ? (
+          expanded ? (
             <EmptyState
               illustration={{ name: 'journey-done' }}
               title="조별리그 경기가 아직 등록되지 않았어요."
               sub="운영진이 조별 대진을 확정하면 이곳에서 경기를 확인할 수 있어요."
             />
-          ) : (
-            sections.map((section) => (
-              <div key={section.key}>
-                <div className="tm-res-group-label">{section.name} · {section.fixtures.length}경기</div>
-                <div className="tm-res-matches-block">
-                  {section.fixtures.map((fixture) => (
-                    <GroupFixtureRow key={fixture.id} tournamentId={tournament.id} fixture={fixture} fromHref={fromHref} />
-                  ))}
-                </div>
+          ) : null
+        ) : (
+          sections.map((section) => (
+            <div key={section.key}>
+              <div className="tm-res-group-label">{section.name} · {section.fixtures.length}경기</div>
+              <div className="tm-res-matches-block">
+                {section.fixtures.map((fixture) => (
+                  <GroupFixtureRow key={fixture.id} tournamentId={tournament.id} fixture={fixture} />
+                ))}
               </div>
-            ))
-          )}
-        </div>
-      )}
+            </div>
+          ))
+        )}
+      </div>
     </section>
   );
 }
@@ -1124,11 +1119,7 @@ export function ResultsPageContent({ tournament }: { tournament: V1TournamentDet
 function LegacyResultsPageContent({ tournament }: { tournament: V1TournamentDetail }) {
   // 결과(순위·결선·조별)와 경기 영상을 세그먼트 탭으로 분리
   const [activeTab, setActiveTab] = useState<'results' | 'videos'>('results');
-  // 대회 상세로 돌아가는 링크는 이 화면이 받은 from 을 그대로 잇는다.
-  const searchParams = useSearchParams();
-  const detailHref = withFromPath(`/tournaments/${tournament.id}`, searchParams.get('from'));
-  // 경기 상세로 들어가는 링크는 이 화면(받은 from 포함) 자신을 다음 출처로 넘긴다.
-  const resultsSelfHref = useCurrentHref();
+  const detailHref = `/tournaments/${tournament.id}`;
   const videosTotal = tournament.fixtures.reduce(
     (sum, f) => sum + (f.status === 'completed' ? f.videos.length : 0), 0,
   );
@@ -1313,12 +1304,12 @@ function LegacyResultsPageContent({ tournament }: { tournament: V1TournamentDeta
                   {splitFinalResults.map(result => <section key={result.track} aria-label={`${result.label} 경기`} className="min-w-0">
                     <h4 className="tm-hub-section-title" style={{ marginBottom: 12 }}>{result.label}</h4>
                     <KnockoutResultsTable fixtures={knockoutFixtures.filter(fixture => result.fixtures.some(item => item.id === fixture.id))} kindOf={knockoutKind}
-                      labelOf={fixtureLabel} tournamentId={tournament.id} fromHref={resultsSelfHref ?? undefined} />
+                      labelOf={fixtureLabel} tournamentId={tournament.id} />
                   </section>)}
-                </div> : <KnockoutResultsTable fixtures={knockoutFixtures} kindOf={knockoutKind} labelOf={fixtureLabel} tournamentId={tournament.id} fromHref={resultsSelfHref ?? undefined} />}
+                </div> : <KnockoutResultsTable fixtures={knockoutFixtures} kindOf={knockoutKind} labelOf={fixtureLabel} tournamentId={tournament.id} />}
               </>
             )}
-            <GroupStageFixtures tournament={tournament} fromHref={resultsSelfHref ?? undefined} />
+            <GroupStageFixtures tournament={tournament} />
           </div>
         </div>
       ))}

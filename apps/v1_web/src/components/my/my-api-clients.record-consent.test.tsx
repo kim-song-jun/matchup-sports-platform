@@ -2,8 +2,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { RecordConsentSettingsPageClient } from './my-api-clients';
 
 // F2: 사용자 단위 공개 기록 동의 토글 — 켜면 과거 경기까지 소급 공개된다는 게 이 기능의
@@ -40,6 +42,11 @@ function renderWithClient(ui: ReactElement) {
 describe('RecordConsentSettingsPageClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    openColdTab('/my/settings/record-consent');
+  });
+
+  afterEach(() => {
+    __resetNavigationHistoryForTests();
   });
 
   it('꺼져 있으면 비공개로 보이고, 소급 공개를 미리 알린다', () => {
@@ -128,7 +135,7 @@ describe('RecordConsentSettingsPageClient', () => {
     expect(screen.queryByText('지금은 비공개예요.')).not.toBeInTheDocument();
   });
 
-  it('데스크톱 뒤로가기는 ?from= 이 없으면 /my/settings 로 떨어진다', () => {
+  it('데스크톱 뒤로가기는 들어온 화면이 없으면(새 탭·공유 링크) /my/settings 로 떨어진다', () => {
     hooks.consent.mockReturnValue({ data: { granted: false, effectiveAt: null }, isLoading: false, isError: false, refetch: vi.fn() });
     hooks.updateConsent.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
@@ -137,21 +144,22 @@ describe('RecordConsentSettingsPageClient', () => {
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/my/settings');
   });
 
-  it('데스크톱 뒤로가기는 ?from= 이 있으면 그 출처를 따라간다', () => {
+  it('데스크톱 뒤로가기는 들어온 화면이 있으면 그 화면을 따라간다', () => {
     hooks.consent.mockReturnValue({ data: { granted: false, effectiveAt: null }, isLoading: false, isError: false, refetch: vi.fn() });
     hooks.updateConsent.mockReturnValue({ mutate: vi.fn(), isPending: false });
-    hooks.searchParams.mockReturnValueOnce(new URLSearchParams('from=%2Fhome'));
+    enterFrom('/home', '/my/settings/record-consent');
 
     renderWithClient(<RecordConsentSettingsPageClient />);
 
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/home');
   });
 
-  // 알림을 거치면 딥링크의 from=tournament 가 from=/notifications 로 바뀐다 — 대회 맥락은 tournamentId 로 남아야 한다.
+  // 들어온 화면(알림)과 대회 맥락은 별개다 — 대회 맥락은 tournamentId 쿼리로 남는다.
   it('알림에서 들어오면 대회 맥락을 유지하고 뒤로가기는 알림으로 간다', () => {
     hooks.consent.mockReturnValue({ data: { granted: false, effectiveAt: null }, isLoading: false, isError: false, refetch: vi.fn() });
     hooks.updateConsent.mockReturnValue({ mutate: vi.fn(), isPending: false });
-    hooks.searchParams.mockReturnValue(new URLSearchParams('from=%2Fnotifications&tournamentId=t1'));
+    hooks.searchParams.mockReturnValue(new URLSearchParams('tournamentId=t1'));
+    enterFrom('/notifications', '/my/settings/record-consent?tournamentId=t1');
 
     renderWithClient(<RecordConsentSettingsPageClient />);
 

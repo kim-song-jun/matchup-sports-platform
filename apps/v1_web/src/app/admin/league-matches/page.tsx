@@ -16,10 +16,10 @@ import {
 import { ADMIN_VISIBILITY_OPTIONS, AdminVisibilityFilter } from '@/components/admin/admin-visibility-filter';
 import { AdminVisibilityBadge, LeagueRowVisibilityAction } from '@/components/admin/competition-visibility-row-action';
 import { pickAllowedParam } from '../pick-allowed-param';
+import { rememberListUrl } from '../use-admin-url-list-query';
 import { useV1AdminLeagueMatchList } from '@/hooks/use-v1-api';
 import type { V1AdminLeagueListItem, V1AdminLeagueStatusFilter } from '@/types/league-match';
 import { leagueLifecycleLabel } from '@/lib/v1-status-labels';
-import { withFromPath } from '@/lib/session-storage';
 import { LeagueSeriesView } from './league-series-view';
 
 type TabKey = 'leagues' | 'series';
@@ -100,6 +100,10 @@ function LeagueHub() {
     setFilters(next);
   }, [pathname, query]);
   useEffect(() => {
+    // 상세의 '목록' 버튼이 이 조건 그대로 돌아오게 지금 주소를 기억한다.
+    rememberListUrl(window.location.pathname, window.location.search);
+  }, [query]);
+  useEffect(() => {
     // Back이 직전에 무시한 snapshot과 같은 query여도 실제 주소에서 선택을 복원한다.
     const restore = () => {
       if (window.location.pathname !== pathname) return;
@@ -113,12 +117,13 @@ function LeagueHub() {
   // 검색어·상태·공개 여부 선택은 탭을 오가도 남아야 하므로 허브가 들고, 목록 쿼리는 정규 리그 패널만 마운트될 때 실행되도록
   // 패널 컴포넌트(LeaguesPanel) 안에 둔다 — 리그 체계 탭에서 리그 목록 API 가
   // 불필요하게 호출되지 않게 한다.
-  const listHref = buildListHref(pathname, query, filters);
   function handleFiltersChange(patch: Partial<HubFilters>) {
     const next = { ...latestFilters.current, ...patch };
     latestFilters.current = next;
     setFilters(next);
     window.history.replaceState(null, '', buildListHref(pathname, query, next));
+    // 상세로 곧바로 넘어가도 Next 의 query 스냅샷보다 먼저 이 주소가 기억돼 있어야 한다.
+    rememberListUrl(window.location.pathname, window.location.search);
   }
 
   return (
@@ -195,7 +200,6 @@ function LeagueHub() {
             onStatusChange={(value) => handleFiltersChange({ status: value })}
             visibility={visibility}
             onVisibilityChange={(value) => handleFiltersChange({ visibility: value })}
-            listHref={listHref}
           />
         )}
       </div>
@@ -211,7 +215,6 @@ function LeaguesPanel({
   onStatusChange,
   visibility,
   onVisibilityChange,
-  listHref,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
@@ -219,7 +222,6 @@ function LeaguesPanel({
   onStatusChange: (value: string) => void;
   visibility: string;
   onVisibilityChange: (value: string) => void;
-  listHref: string;
 }) {
   // 입력은 바로 주소에 남기고(상세에 다녀와도 유지), API 검색만 0.3초 늦춘다.
   const [debouncedSearch, setDebouncedSearch] = useState(search.trim());
@@ -262,7 +264,6 @@ function LeaguesPanel({
         isError={isError}
         onRetry={() => void refetch()}
         filtered={status !== '' || visibility !== '' || debouncedSearch !== ''}
-        listHref={listHref}
       />
     </>
   );
@@ -274,14 +275,12 @@ function LeagueListTable({
   isError,
   onRetry,
   filtered,
-  listHref,
 }: {
   items: V1AdminLeagueListItem[];
   isPending: boolean;
   isError: boolean;
   onRetry: () => void;
   filtered: boolean;
-  listHref: string;
 }) {
   const router = useRouter();
   const { toasts, showToast } = useAdminToast();
@@ -306,7 +305,7 @@ function LeagueListTable({
       // 그룹 G(alpha 실측): 제목 텍스트를 Link로만 두면 실제 클릭 표면이 글자 높이(15px)뿐이라
       // 44px 터치 기준에 못 미친다. 행/카드 전체를 누르는 onRowClick(AdminDataTable 내장 기능,
       // 44px+ 행 높이를 그대로 가짐)으로 옮기고 제목은 일반 텍스트로 되돌린다.
-      onRowClick={(row) => router.push(withFromPath(`/admin/league-matches/${encodeURIComponent(row.leagueId)}`, listHref))}
+      onRowClick={(row) => router.push(`/admin/league-matches/${encodeURIComponent(row.leagueId)}`)}
       rowClickLabel={(row) => `${row.title} 상세 보기`}
       // alpha 1440 실측: 기본 캡(max-w-[900px])이 카드를 899px 로 묶는데 표는 1041px 라서 대진 수가
       // 잘리고 숨기기·다시 보이기(작업 열)가 가로 스크롤 안으로 밀렸다. 대회 목록처럼 캡을 풀고

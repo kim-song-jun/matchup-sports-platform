@@ -14,11 +14,13 @@ import {
   TEAM_DISSOLUTION_MSW,
   teamDissolutionPreview,
 } from '@/test/msw/team-dissolution-handlers';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { TeamDissolutionPageClient } from './team-dissolution-client';
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams({ from: '/teams/team-dissolve-1/members' }),
   useRouter: () => router,
   usePathname: () => '/teams/team-dissolve-1/dissolve',
 }));
@@ -53,11 +55,14 @@ function start(init: Parameters<typeof createV1TeamDissolutionMswHandlers>[0] = 
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   vi.clearAllMocks();
+  openColdTab(`/teams/${teamId}/dissolve`);
 });
 
 afterEach(() => {
   server.close();
   vi.unstubAllEnvs();
+  __resetNavigationHistoryForTests();
+  __resetOverlayHistoryForTests();
 });
 
 function renderPage() {
@@ -95,14 +100,21 @@ describe('팀 해체 — 점검을 통과한 팀(A-2)', () => {
     expect(submit).toBeEnabled();
 
     fireEvent.click(submit);
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/teams/${teamId}?from=%2Fmy%2Fteams`));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/teams/${teamId}`));
     expect(dissolveBodies()).toEqual([{ confirmTeamName: teamName }]);
   });
 
   it('취소는 들어온 화면(멤버 관리)으로 돌아간다', async () => {
+    enterFrom(`/teams/${teamId}/members`, `/teams/${teamId}/dissolve`);
     start();
     renderPage();
-    expect(await screen.findByRole('link', { name: '취소' })).toHaveAttribute('href', '/teams/team-dissolve-1/members');
+    expect(await screen.findByRole('link', { name: '취소' })).toHaveAttribute('href', `/teams/${teamId}/members`);
+  });
+
+  it('들어온 화면이 없으면(새 탭·공유 링크) 취소는 팀 상세로 돌아간다', async () => {
+    start();
+    renderPage();
+    expect(await screen.findByRole('link', { name: '취소' })).toHaveAttribute('href', `/teams/${teamId}`);
   });
 
   it('점검 뒤 막는 조건이 생기면 해체되지 않고 막힘 화면과 이유로 바뀐다', async () => {

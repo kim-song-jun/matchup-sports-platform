@@ -20,7 +20,7 @@ import styles from './competition-roster-manager.module.css';
 type Entry = { teamId: string; gameId: string; competitionId?: never; registrationId?: never }
   | { competitionId: string; registrationId: string; teamId?: never; gameId?: never };
 
-/** 세 진입점과 기존 알림 URL이 모두 이 셸을 사용한다. 탭 전환은 원래 출처와 선택 경기를 보존한다. */
+/** 세 진입점과 기존 알림 URL이 모두 이 셸을 사용한다. 탭 전환은 선택 경기를 보존한다. */
 export function CompetitionRosterManager(entry: Entry) {
   const search = useSearchParams();
   const initialRoster = useV1TeamGameRoster(entry.teamId ?? null, entry.gameId ?? null);

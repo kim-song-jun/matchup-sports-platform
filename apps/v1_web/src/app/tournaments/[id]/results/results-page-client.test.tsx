@@ -13,7 +13,7 @@ import type {
 const { v1GetMock } = vi.hoisted(() => ({ v1GetMock: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ v1Get: v1GetMock }));
 
-// 대회 상세·경기 상세로 돌아가는 링크의 출처(from)를 검증하는 테스트만 override 한다.
+// 주소에 옛 from 이 남은 경우를 검증하는 테스트만 override 한다.
 const { getMockSearchParams, setMockSearchParams } = vi.hoisted(() => {
   let params = new URLSearchParams();
   return {
@@ -461,7 +461,7 @@ describe('ResultsPageContent — 정규 리그 거울 행(kind=regular_league)�
   });
 });
 
-describe('ResultsPageContent — 대회 상세·경기 상세로 돌아가는 링크는 from 을 잇는다', () => {
+describe('ResultsPageContent — 대회 상세·경기 상세 링크는 출처 꼬리가 없다', () => {
   afterEach(() => {
     setMockSearchParams(new URLSearchParams());
   });
@@ -479,27 +479,19 @@ describe('ResultsPageContent — 대회 상세·경기 상세로 돌아가는 �
     });
   }
 
-  it('대회 상세 보기 링크는 받은 from 을 상세 URL 에 그대로 싣는다', () => {
-    const detailWithFrom = `/tournaments/tour-1?from=${encodeURIComponent('/home')}`;
-    setMockSearchParams(new URLSearchParams({ from: detailWithFrom }));
+  it('대회 상세 보기 링크는 주소에 옛 from 이 남아 있어도 상세 경로만 쓴다', () => {
+    setMockSearchParams(new URLSearchParams({ from: `/tournaments/tour-1?from=${encodeURIComponent('/home')}` }));
 
     render(<ResultsPageContent tournament={singleChampionTournament()} />);
 
-    const expectedHref = `/tournaments/tour-1?from=${encodeURIComponent('/home')}`;
-    for (const link of screen.getAllByRole('link', { name: '대회 상세 보기' })) {
-      expect(link).toHaveAttribute('href', expectedHref);
-    }
-  });
-
-  it('대조군: from 이 없으면 상세 경로만 쓴다', () => {
-    render(<ResultsPageContent tournament={singleChampionTournament()} />);
-
-    for (const link of screen.getAllByRole('link', { name: '대회 상세 보기' })) {
+    const links = screen.getAllByRole('link', { name: '대회 상세 보기' });
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
       expect(link).toHaveAttribute('href', '/tournaments/tour-1');
     }
   });
 
-  it('결선 경기 스코어 링크는 from 이 없던 자리에 이 화면 자신을 from 으로 싣는다', () => {
+  it('결선 경기 스코어 링크는 경기 상세 경로만 쓴다', () => {
     const tournament = baseTournament({
       format: 'knockout',
       fixtures: [{ ...leagueFixtureWithVideo(), id: 'fx-final', round: 'final', videos: [] }],
@@ -507,8 +499,7 @@ describe('ResultsPageContent — 대회 상세·경기 상세로 돌아가는 �
 
     render(<ResultsPageContent tournament={tournament} />);
 
-    const expectedHref = `/tournaments/tour-1/matches/fx-final?from=${encodeURIComponent('/tournaments/tour-1/results')}`;
-    expect(screen.getByRole('link', { name: /성수 FC 3 대 1 한강 유나이티드/ })).toHaveAttribute('href', expectedHref);
+    expect(screen.getByRole('link', { name: /성수 FC 3 대 1 한강 유나이티드/ })).toHaveAttribute('href', '/tournaments/tour-1/matches/fx-final');
   });
 });
 

@@ -7,13 +7,7 @@ import type { V1TournamentCampaignListItem } from '@/types/tournament-campaign';
 import { TournamentCampaignMedia } from './tournament-campaign-media';
 import styles from '@/app/events/events-page.module.css';
 
-export function EventCampaignCard({
-  item,
-  activeSportCode,
-}: {
-  readonly item: V1TournamentCampaignListItem;
-  readonly activeSportCode?: string;
-}) {
+export function EventCampaignCard({ item }: { readonly item: V1TournamentCampaignListItem }) {
   const sportAccent = getSportAccent(item.tournament.sport.code);
   const status = getTournamentStatusConfig(
     item.tournament.status,
@@ -43,7 +37,7 @@ export function EventCampaignCard({
 
   return (
     <Link
-      href={`/tournaments/campaigns/${item.slug}?from=events${activeSportCode ? `&sport=${encodeURIComponent(activeSportCode)}` : ''}`}
+      href={`/tournaments/campaigns/${item.slug}`}
       className={`tm-card tm-pressable ${styles.card}`}
       aria-label={ariaLabel}
     >

@@ -126,10 +126,10 @@ describe('#1569 실제 개인매치 레일 focus 가시 영역', () => {
     expect(x.scroll).not.toHaveBeenCalled(); expect(navigation.push).toHaveBeenCalledWith(x.cards[1].getAttribute('href'));
   });
 
-  it.each([0, 1, 2])('키보드 Enter 카드%i의 기존 목적지와 from/필터를 유지한다', async (index) => {
+  it.each([0, 1, 2])('키보드 Enter 카드%i의 목적지는 꼬리 없는 상세 주소다', async (index) => {
     const x = setup(); await x.tabToFirst(); for (let i = 0; i < index; i += 1) await x.user.tab();
     await x.user.keyboard('{Enter}');
-    const expected = `/matches/focus-${index}?from=${encodeURIComponent('/matches?sort=latest&sportId=futsal')}`;
+    const expected = `/matches/focus-${index}`;
     expect(x.cards[index]).toHaveAttribute('href', expected); expect(navigation.push).toHaveBeenCalledWith(expected);
   });
 
@@ -190,10 +190,10 @@ describe('실제 개인매치 view와 FAB의 가시 영역', () => {
     expect(navigation.push).toHaveBeenCalledWith(x.cards[2].getAttribute('href'));
   });
 
-  it('보정된 마지막 카드 Enter/from과 기존 만들기 FAB 목적지를 유지한다', async () => {
+  it('보정된 마지막 카드 Enter와 기존 만들기 FAB 목적지를 유지한다', async () => {
     const x = setup('feature', 372.8, 276, { top: 260 }); await x.tabToFirst(); await x.user.tab(); await x.user.tab();
     x.expectFabClear(2); await x.user.keyboard('{Enter}');
-    expect(navigation.push).toHaveBeenCalledWith(`/matches/focus-2?from=${encodeURIComponent('/matches?sort=latest&sportId=futsal')}`);
+    expect(navigation.push).toHaveBeenCalledWith('/matches/focus-2');
     await x.user.click(x.fab!); expect(navigation.push).toHaveBeenLastCalledWith('/matches/new/sport');
   });
 

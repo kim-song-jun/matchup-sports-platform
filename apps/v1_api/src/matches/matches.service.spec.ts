@@ -850,6 +850,21 @@ describe('MatchesService', () => {
     matchRow({ id, sport: { id: 'sport-1', name: '풋살' }, region: null, participants: [], hostUser: { id: host.id, profile: null, reputationSummary: null }, ...overrides });
   const groupCalls = () => prisma.v1Match.findMany.mock.calls.map(([args]: [any]) => args).filter((args: any) => !args.select);
 
+  describe('list: 사이트맵 갱신 시각', () => {
+    it('완료된 매치는 completedAt 과 updatedAt 을 각각 내고, 완료 전이면 completedAt 은 null 이다', async () => {
+      serveList([
+        listRow('done', { status: 'completed', completedAt: new Date('2026-09-01T10:00:00.000Z'), updatedAt: new Date('2026-09-03T00:00:00.000Z') }),
+        listRow('open', { completedAt: null, updatedAt: new Date('2026-10-05T07:08:09.000Z') }),
+      ]);
+
+      const result = await service.list(null, {});
+
+      const byId = new Map(result.items.map((item: any) => [item.matchId, item]));
+      expect(byId.get('done')).toMatchObject({ completedAt: new Date('2026-09-01T10:00:00.000Z'), updatedAt: new Date('2026-09-03T00:00:00.000Z') });
+      expect(byId.get('open')).toMatchObject({ completedAt: null, updatedAt: new Date('2026-10-05T07:08:09.000Z') });
+    });
+  });
+
   describe('list: 상태 묶음 순서', () => {
     const now = Date.now();
     const HOUR = 60 * 60 * 1000;

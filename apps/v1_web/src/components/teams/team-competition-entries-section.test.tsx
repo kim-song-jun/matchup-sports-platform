@@ -8,8 +8,6 @@ import { v1TeamCompetitionEntriesFixture as fixture } from '@/test/msw/fixtures'
 import type { V1TeamCompetitionEntries, V1TeamCompetitionEntry } from '@/types/api';
 import { TeamCompetitionEntryList, toCompetitionEntryRows } from './team-competition-entries-section';
 
-const SELF = '/teams/team-1';
-const FROM = `?from=${encodeURIComponent(SELF)}`;
 const NOW = Date.parse('2026-10-01T00:00:00.000Z');
 
 function entries(items: Partial<V1TeamCompetitionEntry>[], viewerCanManageRoster = true): V1TeamCompetitionEntries {
@@ -21,16 +19,16 @@ function entries(items: Partial<V1TeamCompetitionEntry>[], viewerCanManageRoster
 }
 
 function renderList(data: V1TeamCompetitionEntries) {
-  return render(<TeamCompetitionEntryList rows={toCompetitionEntryRows(data, SELF, NOW)} />);
+  return render(<TeamCompetitionEntryList rows={toCompetitionEntryRows(data, NOW)} />);
 }
 
 describe('toCompetitionEntryRows', () => {
   it('리그는 리그 상세로, 대회는 대회 상세로 가고 [명단]은 그 신청의 참가 명단 화면으로 바로 간다', () => {
-    const [league, cup] = toCompetitionEntryRows(fixture, SELF, NOW);
-    expect(league).toMatchObject({ kind: 'LEAGUE', href: `/tournaments/league-1${FROM}`, statusLabel: '참가 확정' });
-    expect(league.rosterHref).toBe(`/tournaments/league-1/registrations/registration-league-1/roster${FROM}`);
-    expect(cup).toMatchObject({ kind: 'TOURNAMENT', href: `/tournaments/tournament-1${FROM}` });
-    expect(cup.rosterHref).toBe(`/tournaments/tournament-1/registrations/registration-1/roster${FROM}`);
+    const [league, cup] = toCompetitionEntryRows(fixture, NOW);
+    expect(league).toMatchObject({ kind: 'LEAGUE', href: '/tournaments/league-1', statusLabel: '참가 확정' });
+    expect(league.rosterHref).toBe('/tournaments/league-1/registrations/registration-league-1/roster');
+    expect(cup).toMatchObject({ kind: 'TOURNAMENT', href: '/tournaments/tournament-1' });
+    expect(cup.rosterHref).toBe('/tournaments/tournament-1/registrations/registration-1/roster');
   });
 
   it('명단 한 마디 — 수정 가능 · 마감 전 날짜 · 막힌 이유(명단 화면과 같은 말) · 끝난 대회는 종료', () => {
@@ -42,7 +40,6 @@ describe('toCompetitionEntryRows', () => {
         { rosterEditable: false, rosterBlockedBy: 'locked' },
         { status: 'completed', rosterEditable: false, rosterBlockedBy: 'closed' },
       ]),
-      SELF,
       NOW,
     );
     expect(rows.map((row) => row.rosterNote)).toEqual(['수정 가능', '10월 8일 (목)까지 수정', '제출 마감', '명단 마감', '종료']);
@@ -56,15 +53,15 @@ describe('toCompetitionEntryRows', () => {
       { rosterDeadlineAt: '2026-09-26T14:59:00.000Z', rosterEditable: false, rosterBlockedBy: 'deadline' as const },
     ];
     const notes = (canManage: boolean) =>
-      toCompetitionEntryRows(entries(items, canManage), SELF, NOW).map((row) => row.rosterNote);
+      toCompetitionEntryRows(entries(items, canManage), NOW).map((row) => row.rosterNote);
     expect(notes(false)).toEqual(['팀장에게 요청', '팀장에게 요청', '제출 마감']);
     expect(notes(true)).toEqual(['수정 가능', '10월 8일 (목)까지 수정', '제출 마감']);
   });
 
   it('[참가 선수 관리]는 팀장·매니저이면서 명단을 고칠 수 있을 때만 — 둘 중 하나라도 아니면 [참가 선수 보기]', () => {
     const items = [{ rosterEditable: true }, { rosterEditable: false, rosterBlockedBy: 'deadline' as const }];
-    expect(toCompetitionEntryRows(entries(items, true), SELF, NOW).map((row) => row.canEdit)).toEqual([true, false]);
-    expect(toCompetitionEntryRows(entries(items, false), SELF, NOW).map((row) => row.canEdit)).toEqual([false, false]);
+    expect(toCompetitionEntryRows(entries(items, true), NOW).map((row) => row.canEdit)).toEqual([true, false]);
+    expect(toCompetitionEntryRows(entries(items, false), NOW).map((row) => row.canEdit)).toEqual([false, false]);
   });
 });
 

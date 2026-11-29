@@ -52,6 +52,8 @@ DATABASE_URL: postgresql://${V1_DB_USER:-teameet_v1}:${V1_DB_PASSWORD:-${DB_PASS
               └───────────────────┘
 ```
 
+> 2026-11-29: 지금 앞단은 CloudFront + 엣지 WAF 이고 ALB 는 없다(`docs/ops/edge-cloudfront.md`).
+
 ### 네트워크
 
 기본 VPC 에 프라이빗 서브넷이 하나도 없으므로 새로 만든다. RDS 서브넷 그룹은 **최소 2개 AZ**

@@ -4,6 +4,7 @@ import { ErrorState } from '@/components/v1-ui/primitives';
 
 import { useEffect, useRef, useState } from 'react';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useV1CreateTeam, useV1MasterRegions, useV1MasterSports, useV1Profile, useV1TeamDetail, useV1TeamNameAvailability, useV1UpdateTeam, useV1UploadImages } from '@/hooks/use-v1-api';
@@ -11,7 +12,6 @@ import { trackEvent } from '@/lib/analytics';
 import { V1ApiError } from '@/lib/api-client';
 import { getCreatorProfilePrompt, profileEditHref } from '@/lib/creator-profile';
 import { isTeamOperatorRole } from '@/lib/team-role';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
 import { rememberApplyTeamId } from '@/components/team-matches/team-match-next-step';
 import { TEAM_NAME_TAKEN_MESSAGE, teamErrorMessage } from '@/lib/team-error-messages';
 import { labelToLevelCode } from '@/lib/v1-levels';
@@ -57,8 +57,8 @@ export function TeamCreatePageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // 팀매치의 "팀 만들고 신청하기"로 왔으면 만든 뒤(이전을 눌러도) 그 팀매치로 돌아간다 — 새 팀 상세가 아니라.
-  const fromPath = sanitizeRedirectPath(searchParams.get('from'));
-  const teamMatchReturn = fromPath?.startsWith('/team-matches/') ? fromPath : null;
+  const origin = useBackOrigin();
+  const teamMatchReturn = origin?.startsWith('/team-matches/') ? origin : null;
   const requestedSportId = searchParams.get('sportId');
   const { confirm, ConfirmModal } = useConfirm();
   const sports = useV1MasterSports();
@@ -171,7 +171,7 @@ export function TeamCreatePageClient() {
               confirmLabel: '프로필 수정',
             }).then(async (ok) => {
               // Leaving the form for the profile — the unsaved-changes guard still asks.
-              // 팀매치 출처·종목을 그대로 실어 돌아와야 만든 뒤에도 팀매치로 간다.
+              // 종목 같은 쿼리를 그대로 실어야 돌아와서도 같은 입력으로 만들 수 있다.
               const query = searchParams.toString();
               if (ok && (await confirmLeave())) router.push(profileEditHref(query ? `/teams/new?${query}` : '/teams/new'));
             });
@@ -197,7 +197,7 @@ export function TeamCreatePageClient() {
 export function TeamEditPageClient({ teamId }: { teamId: string }) {
   const router = useRouter();
   // 취소하면 들어온 곳(보통 팀 상세)으로 돌아간다 — 팀 목록으로 보내면 방금 보던 팀을 잃는다.
-  const cancelHref = sanitizeRedirectPath(useSearchParams().get('from')) ?? `/teams/${teamId}`;
+  const cancelHref = useBackOrigin() ?? `/teams/${teamId}`;
   const query = useV1TeamDetail(teamId);
   const sports = useV1MasterSports();
   const regions = useV1MasterRegions();
@@ -352,7 +352,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
 
   // 해체는 팀장만 — 멤버가 있는 팀은 여기가 해체 화면으로 가는 입구다(혼자면 멤버 관리에도 있다).
   if (query.data.viewer?.role === 'owner') {
-    model.dissolveHref = withFromPath(`/teams/${teamId}/dissolve`, `/teams/${teamId}/edit`);
+    model.dissolveHref = `/teams/${teamId}/dissolve`;
   }
 
   return (

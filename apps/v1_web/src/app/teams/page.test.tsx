@@ -142,7 +142,7 @@ describe('teams list metadata', () => {
     expect(body).toContain('105');
     expect(body).toContain('94');
     expect(body).toContain('11');
-    expect(body).toContain('href="/teams/cursor-team?from=');
+    expect(body).toContain('href="/teams/cursor-team"');
     const continuationHref = body.match(/href="([^"]*cursor=cursor-page-3[^"]*)"/)?.[1]?.replaceAll('&amp;', '&');
     expect(continuationHref).toBeDefined();
     const continuationUrl = new URL(continuationHref!, 'https://teameet.test');

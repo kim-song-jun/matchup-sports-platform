@@ -1361,7 +1361,6 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   const requestedTeamId = searchParams.get('team') ?? '';
   const hubHref = `/tournaments/${tournamentId}/my`;
   const detailHref = `/tournaments/${tournamentId}`;
-  const detailApplyHref = `${detailHref}/apply`;
   const applyBackHref = requestedTeamId ? hubHref : detailHref;
   // route-chrome 테이블(fragments/tournaments-extra.ts)의 backHref는 항상 detailHref로
   // 고정돼 있다 — `?team=` 딥링크(내 신청 페이지에서 팀을 골라 들어온 경우, my-registration-
@@ -1853,7 +1852,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
                     teamGenderBlock && selectedTeam
                       ? {
                           ...describeTeamGenderBlock(teamGenderBlock, competitionNoun),
-                          settingsHref: withFromPath(`/teams/${selectedTeam.teamId}/edit`, detailApplyHref),
+                          settingsHref: `/teams/${selectedTeam.teamId}/edit`,
                         }
                       : null
                   }

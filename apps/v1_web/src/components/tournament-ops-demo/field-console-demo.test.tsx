@@ -208,15 +208,21 @@ describe('경기 콘솔 체험 머리 — 한 줄 머리와 접힌 안내', () =
   });
 
   // The return item must keep the back rule: a plain push would let a swipe-back land on the demo again.
+  // The menu's own history entry has to be consumed first, or the first back only closes the menu.
   it('메뉴의 「대회 운영으로 돌아가기」는 직전 항목이 목적지면 뒤로가기로 간다', async () => {
     installNavigationHistory();
     window.history.pushState({}, '', '/tournament-management');
     window.history.pushState({}, '', '/field-console-demo');
     rememberDemoReturnPath('/tournament-management');
     const user = await openConsole();
+    const order: string[] = [];
+    const realBack = window.history.back.bind(window.history);
+    vi.spyOn(window.history, 'back').mockImplementation(() => { order.push('menu-pop'); realBack(); });
+    router.back.mockImplementationOnce(() => { order.push('go-back'); });
     await user.click(screen.getByRole('button', { name: '체험 메뉴' }));
     await user.click(within(await screen.findByRole('dialog', { name: '체험 메뉴' })).getByRole('button', { name: '대회 운영으로 돌아가기' }));
     await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+    expect(order).toEqual(['menu-pop', 'go-back']);
     expect(router.push).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
   });

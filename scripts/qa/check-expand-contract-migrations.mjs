@@ -1902,6 +1902,12 @@ $privacy_v12_guard$`,
     reason:
       "Drops the V1TournamentFixtureStatus enum. Postgres refuses DROP TYPE while any column still references it (v1_tournament_fixtures.status, dropped in statement 24), so the DROP succeeding is itself proof no live column used it.",
   },
+  {
+    file: "apps/v1_api/prisma/migrations/20261129090000_v1_tournament_parking_info_drop_default/migration.sql",
+    statement: "ALTER TABLE \"v1_tournaments\" ALTER COLUMN \"parking_info\" DROP DEFAULT",
+    reason:
+      "User-approved removal of the parking_info placeholder default (2026-11-29). DROP DEFAULT only affects rows inserted afterwards; every stored value is untouched. An old app instance during a rolling deploy inserts NULL instead of the placeholder for a new tournament, which every reader already treats as 'not entered'. Nothing reads the column default.",
+  },
 ];
 
 const normalizeStatementText = (statement) => statement.replace(/\s+/g, ' ').trim();

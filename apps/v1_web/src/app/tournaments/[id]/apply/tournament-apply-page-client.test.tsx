@@ -1209,10 +1209,7 @@ describe('TournamentApplyPageClient GA events', () => {
 
       expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
       expect(screen.getByText('팀 설정에서 성별을 정하면 대회에 신청할 수 있어요.')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute(
-        'href',
-        '/teams/team-1/edit?from=%2Ftournaments%2Ftournament-1%2Fapply',
-      );
+      expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute('href', '/teams/team-1/edit');
       const nextButtons = screen.getAllByRole('button', { name: /^다음 단계/ });
       expect(nextButtons.length).toBeGreaterThan(0);
       for (const button of nextButtons) {

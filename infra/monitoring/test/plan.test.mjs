@@ -8,7 +8,7 @@ import {
 } from '../lib/plan.mjs';
 import { buildMetricData } from '../lib/metrics.mjs';
 import { assertApplicable, firstLine, normalizeCapture, renderCommand, runPlan } from '../lib/run-plan.mjs';
-import { RULES, rulesFor, HEALTH_CHECKS } from '../lib/thresholds.mjs';
+import { EDGE_WAF_ALARMS, RULES, rulesFor, HEALTH_CHECKS } from '../lib/thresholds.mjs';
 
 const ids = { prodInstanceId: 'i-prod', alphaInstanceId: 'i-alpha', rdsId: 'rds-main' };
 const INSTALL = fileURLToPath(new URL('../install.mjs', import.meta.url));
@@ -177,9 +177,9 @@ test('a second apply tolerates "already exists" but not other errors', async () 
   await assert.rejects(runPlan(buildInstallPlan(ids), { apply: true, exec: bad, log() {}, buildZip: async () => '/x' }), /role 실패/);
 });
 
-test('plan creates one alarm per rule (prod + alpha subset) plus Lambda-errors and 2 health alarms', () => {
+test('plan creates one alarm per rule (prod + alpha subset) plus Lambda-errors, 2 health and 2 edge WAF alarms', () => {
   const alarms = buildInstallPlan(ids).filter((s) => s.args?.[1] === 'put-metric-alarm');
-  assert.equal(alarms.length, rulesFor('prod').length + rulesFor('alpha').length + 1 + HEALTH_CHECKS.length);
+  assert.equal(alarms.length, rulesFor('prod').length + rulesFor('alpha').length + 1 + HEALTH_CHECKS.length + EDGE_WAF_ALARMS.length);
   assert.equal(buildInstallPlan({ ...ids, includeAlpha: false }).filter((s) => s.id.startsWith('alarm-alpha')).length, 0);
   for (const a of alarms) {
     assert.ok(a.args.includes('--alarm-actions') && a.args.includes('--ok-actions'), 'recovery must notify too');
@@ -192,6 +192,64 @@ test('the Route 53 checks probe the API health endpoint and the static web manif
     return [s.id, config.ResourcePath];
   }));
   assert.deepEqual(probed, { 'health-api': '/api/v1/health', 'health-web': '/manifest.webmanifest' });
+});
+
+test('the Route 53 checks run from the three regions the live checks use, not the default eight', () => {
+  const checks = buildInstallPlan(ids).filter((s) => s.args?.[1] === 'create-health-check');
+  assert.equal(checks.length, 2);
+  for (const s of checks) {
+    const config = JSON.parse(s.args[s.args.indexOf('--health-check-config') + 1]);
+    assert.deepEqual(config.Regions, ['ap-northeast-1', 'ap-southeast-1', 'us-east-1'], s.id);
+  }
+});
+
+test('a health check whose create is refused as existing still gets its alarm, on the id found by CallerReference', async () => {
+  const puts = [];
+  const exec = async (args) => {
+    if (args[0] === 'sts') return '111122223333';
+    if (args[1] === 'list-health-checks') return args.some((a) => a.includes("'teameet-ops-health-web'")) ? 'hc-web\n' : 'hc-api\n';
+    if (args[1] === 'create-health-check') throw Object.assign(new Error('boom'), { stderr: 'An error occurred (HealthCheckAlreadyExists)' });
+    if (args[1] === 'put-metric-alarm') puts.push(args);
+    return '';
+  };
+  await runPlan(buildInstallPlan(ids), { apply: true, exec, log() {}, buildZip: async () => '/x' });
+  const checkId = (name) => {
+    const a = puts.find((x) => x[x.indexOf('--alarm-name') + 1] === name);
+    assert.ok(a, `${name} was not put`);
+    return JSON.parse(a[a.indexOf('--metrics') + 1])[0].MetricStat.Metric.Dimensions[0].Value;
+  };
+  assert.equal(checkId('teameet-prod-health-web'), 'hc-web');
+  assert.equal(checkId('teameet-prod-health-api'), 'hc-api');
+});
+
+test('the two edge WAF alarms read the shared web ACL in us-east-1, page the us-east-1 topic and are torn down with the stack', () => {
+  const plan = buildInstallPlan(ids);
+  const alarm = (name) => {
+    const s = plan.find((x) => x.args?.[1] === 'put-metric-alarm' && x.args[x.args.indexOf('--alarm-name') + 1] === name);
+    assert.ok(s, name);
+    const a = (flag) => s.args[s.args.indexOf(flag) + 1];
+    return {
+      shape: [a('--region'), a('--comparison-operator'), a('--threshold'), a('--evaluation-periods'), a('--datapoints-to-alarm'), a('--treat-missing-data')],
+      actions: [a('--alarm-actions'), a('--ok-actions')], metrics: JSON.parse(a('--metrics')),
+    };
+  };
+  const USE1 = 'arn:aws:sns:us-east-1:{{account}}:teameet-ops-alerts-use1';
+  const series = (m) => [m.MetricStat.Metric.Namespace, m.MetricStat.Metric.MetricName,
+    ...m.MetricStat.Metric.Dimensions.map((d) => `${d.Name}=${d.Value}`), m.MetricStat.Period, m.MetricStat.Stat];
+  const ip = alarm('teameet-edge-waf-ip3000-blocked');
+  const auth = alarm('teameet-edge-waf-auth-rate-matched');
+  for (const x of [ip, auth]) {
+    assert.deepEqual(x.shape, ['us-east-1', 'GreaterThanThreshold', '0', '1', '1', 'notBreaching']);
+    assert.deepEqual(x.actions, [USE1, USE1]);
+  }
+  assert.deepEqual(ip.metrics.map(series), [['AWS/WAFV2', 'BlockedRequests', 'WebACL=teameet-edge-waf', 'Rule=edge-RateLimitPerIp', 300, 'Sum']]);
+  assert.deepEqual(auth.metrics.filter((m) => m.MetricStat).map(series), [
+    ['AWS/WAFV2', 'BlockedRequests', 'WebACL=teameet-edge-waf', 'Rule=edge-RateLimitAuthEndpoints', 300, 'Sum'],
+    ['AWS/WAFV2', 'CountedRequests', 'WebACL=teameet-edge-waf', 'Rule=edge-RateLimitAuthEndpoints', 300, 'Sum'],
+  ]);
+  assert.deepEqual(auth.metrics.filter((m) => m.ReturnData).map((m) => m.Expression), ['FILL(m1, 0) + FILL(m2, 0)']);
+  const torn = buildTeardownPlan(ids).find((s) => s.id === 'delete-alarms-us-east-1').args;
+  for (const name of ['teameet-edge-waf-ip3000-blocked', 'teameet-edge-waf-auth-rate-matched']) assert.ok(torn.includes(name), name);
 });
 
 test('the webhook is only ever referenced by parameter name', () => {

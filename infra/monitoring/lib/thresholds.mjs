@@ -122,6 +122,24 @@ export const HEALTH_CHECKS = [
 ];
 
 /**
+ * Edge WAF web ACL (CLOUDFRONT scope: its metrics exist in us-east-1 only), shared by prod and alpha.
+ * `rule` is the rule's metric name in the web ACL, not its rule name. An alarm with several metrics sums them.
+ */
+export const EDGE_WAF_ACL = 'teameet-edge-waf';
+export const EDGE_WAF_ALARMS = [
+  { id: 'ip3000-blocked', name: 'teameet-edge-waf-ip3000-blocked', severity: 'warning', anchor: '엣지-waf',
+    title: '엣지 WAF 가 한 IP 의 대량 요청을 막았어요(IP 별 5분 3,000건)',
+    rule: 'edge-RateLimitPerIp', metrics: ['BlockedRequests'], period: 300,
+    op: 'GreaterThanThreshold', threshold: 0, evaluationPeriods: 1, datapointsToAlarm: 1, missing: 'notBreaching' },
+  // Blocked + Counted: the alarm works whether the rule counts or blocks.
+  { id: 'auth-rate-matched', name: 'teameet-edge-waf-auth-rate-matched', severity: 'warning', anchor: '엣지-waf',
+    title: '엣지 WAF 인증 경로 한도(IP 별 5분 100건)에 걸린 요청이 있어요',
+    rule: 'edge-RateLimitAuthEndpoints', metrics: ['BlockedRequests', 'CountedRequests'], period: 300,
+    label: 'RateLimitAuthEndpoints Blocked+Counted',
+    op: 'GreaterThanThreshold', threshold: 0, evaluationPeriods: 1, datapointsToAlarm: 1, missing: 'notBreaching' },
+];
+
+/**
  * Alpha keeps the `both` rules only (heartbeat, disk, restart loop, heap death), and never pages:
  * everything is demoted to warning.
  */
@@ -142,6 +160,7 @@ const BY_ALARM_NAME = new Map(
 for (const h of HEALTH_CHECKS) {
   BY_ALARM_NAME.set(alarmName('prod', h.id), { ...h, env: 'prod', severity: 'critical' });
 }
+for (const w of EDGE_WAF_ALARMS) BY_ALARM_NAME.set(w.name, { ...w, env: 'prod' });
 
 export const describeAlarm = (name) => BY_ALARM_NAME.get(name) ?? null;
 

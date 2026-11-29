@@ -11,10 +11,11 @@ set -Eeuo pipefail
 #
 # 이미 S3 에 있는 날짜는 다시 자르지 않는다. 자른 파일은 spool 에 두었다가 S3 가 돌려준 크기·SHA-256 이 서버
 # 파일과 같을 때만 지운다 — 올리기·확인이 실패한 파일은 남아 다음 실행이 다시 올린다.
-# 한 번에 하나만 돌아야 한다. 손으로 돌릴 때도 `systemctl start teameet-nginx-log-archive.service` 로 돌린다.
+# 한 번에 하나만 돈다(acquire_lock). 손으로 돌릴 때는 `systemctl start teameet-nginx-log-archive.service` 로 돌린다.
 
 NGINX_LOG_CONTAINER="${NGINX_LOG_CONTAINER:-teameet_nginx}"
 NGINX_LOG_SPOOL_DIR="${NGINX_LOG_SPOOL_DIR:-/var/lib/teameet-nginx-logs/spool}"
+NGINX_LOG_LOCK="${NGINX_LOG_LOCK:-/run/teameet-nginx-log-archive.lock}"
 # 이 기간 안에서 S3 에 없는 날을 채운다. 도커 로그(max-size × max-file)에 남은 날까지만 실제로 채울 수 있다.
 NGINX_LOG_LOOKBACK_DAYS="${NGINX_LOG_LOOKBACK_DAYS:-14}"
 AWS_REGION="${AWS_REGION:-ap-northeast-2}"
@@ -215,6 +216,28 @@ upload_spool() {
   return "${failed}"
 }
 
+# 두 실행이 겹치면 서로의 작업 폴더를 지운다. 심볼릭 링크는 내용(PID)과 함께 원자적으로 생기므로 잠금으로 쓴다.
+# 잡은 프로세스가 이미 없으면 이어받는다. 잠금은 /run 에 있어 재부팅하면 사라진다.
+acquire_lock() {
+  local pid
+
+  if ! ln -s "$$" "${NGINX_LOG_LOCK}" 2> /dev/null; then
+    pid="$(readlink "${NGINX_LOG_LOCK}" || true)"
+    if [[ "${pid}" =~ ^[0-9]+$ ]] && kill -0 "${pid}" 2> /dev/null; then
+      archive_log "다른 실행(PID ${pid})이 돌고 있어 멈춥니다"
+      return 1
+    fi
+    archive_log "끝나지 않은 이전 실행(PID ${pid:-?})의 잠금을 이어받습니다"
+    rm -f "${NGINX_LOG_LOCK}"
+    if ! ln -s "$$" "${NGINX_LOG_LOCK}" 2> /dev/null; then
+      archive_log "잠금을 잡지 못했습니다"
+      return 1
+    fi
+  fi
+  # shellcheck disable=SC2064 # 지금 정해진 경로를 지운다.
+  trap "rm -f '${NGINX_LOG_LOCK}'" EXIT
+}
+
 archive_main() {
   local existing now today_start start day i rc=0
   local -a todo=()
@@ -228,8 +251,14 @@ archive_main() {
     archive_log "NGINX_LOG_LOOKBACK_DAYS 는 1 이상의 정수여야 합니다"
     return 1
   fi
+  # 아래에서 이 폴더 안을 지우므로 절대 경로의 하위 폴더만 받는다.
+  if [[ "${NGINX_LOG_SPOOL_DIR}" != /?*/?* || "${NGINX_LOG_SPOOL_DIR}" == *..* ]]; then
+    archive_log "NGINX_LOG_SPOOL_DIR 은 / 아래 두 단계 이상인 절대 경로여야 합니다: ${NGINX_LOG_SPOOL_DIR}"
+    return 1
+  fi
   umask 077
   mkdir -p "${NGINX_LOG_SPOOL_DIR}"
+  acquire_lock || return 1
   rm -rf "${NGINX_LOG_SPOOL_DIR}"/.work-*
 
   if ! existing="$(s3_list_keys "logs/nginx/${NGINX_LOG_ENV}/")"; then

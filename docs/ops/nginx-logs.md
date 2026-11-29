@@ -62,6 +62,7 @@ nginx 컨테이너를 다시 만들면 그때까지의 로그가 통째로 사�
 ```
 
 `s3:GetObject` 는 올린 뒤 크기·체크섬을 확인하는 `head-object` 에, `s3:ListBucket` 은 이미 올린 날을 찾는 데 써요.
+백업 버킷의 기본 암호화는 SSE-S3(AES256)라 KMS 권한은 필요 없어요. 버킷을 SSE-KMS 로 바꾸면 그 키의 `kms:GenerateDataKey`·`kms:Decrypt` 도 더해야 해요.
 
 ## 설치 (서버 작업이라 승인 뒤에 해요)
 

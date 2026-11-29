@@ -112,7 +112,7 @@ new_case() {
 # run_case [VAR=값 …] — 지금 CASE_DIR 에서 한 번 돌리고 종료 코드를 CASE_RC 에 남긴다.
 run_case() {
   env PATH="${WORK}/bin:${PATH}" TMPDIR="${CASE_DIR}/tmp" FAKE_DIR="${CASE_DIR}" \
-    NGINX_LOG_BUCKET=test-bucket NGINX_LOG_ENV=prod NGINX_LOG_SPOOL_DIR="${CASE_DIR}/spool" \
+    NGINX_LOG_BUCKET=test-bucket NGINX_LOG_ENV=prod NGINX_LOG_SPOOL_DIR="${CASE_DIR}/spool" NGINX_LOG_LOCK="${CASE_DIR}/lock" \
     NGINX_LOG_LOOKBACK_DAYS=3 NGINX_LOG_NOW="${NOW_1129}" "$@" \
     bash "${SCRIPT}" > "${CASE_DIR}/out" 2>&1 && CASE_RC=0 || CASE_RC=$?
 }
@@ -214,6 +214,24 @@ check 'S3 목록 실패는 비-0, 도커 로그를 읽지 않음' "$([[ "${CASE_
 new_case no-env
 run_case NGINX_LOG_ENV=staging
 check '환경 이름이 틀리면 비-0' "$([[ "${CASE_RC}" -ne 0 ]] && echo nonzero)|$(s3_keys)" 'nonzero|'
+new_case root-spool
+run_case NGINX_LOG_SPOOL_DIR=/
+check 'spool 이 / 이면 비-0, 도커 로그를 읽지 않음' "$([[ "${CASE_RC}" -ne 0 ]] && echo nonzero)|$(cat "${CASE_DIR}/docker-logs.argv")" 'nonzero|'
+
+echo '[nginx-log-archive] 한 번에 하나만 돈다'
+new_case locked
+sleep 30 &
+holder=$!
+ln -s "${holder}" "${CASE_DIR}/lock"
+run_case
+kill "${holder}" 2>/dev/null || true
+wait "${holder}" 2>/dev/null || true
+check '살아 있는 실행이 잡은 잠금이면 비-0, 아무것도 안 함' "$([[ "${CASE_RC}" -ne 0 ]] && echo nonzero)|$(cat "${CASE_DIR}/docker-logs.argv")|$(s3_keys)" 'nonzero||'
+check '남의 잠금은 그대로' "$(readlink "${CASE_DIR}/lock")" "${holder}"
+new_case stale-lock
+ln -s "${holder}" "${CASE_DIR}/lock"
+run_case
+check '끝난 실행의 잠금은 이어받아 돌고, 끝나면 놓음' "${CASE_RC}|$(s3_keys | wc -w | tr -d ' ')|$([[ -L "${CASE_DIR}/lock" ]] && echo held)" '0|4|'
 
 if (( failures > 0 )); then
   echo "[nginx-log-archive] ${failures}건 실패"

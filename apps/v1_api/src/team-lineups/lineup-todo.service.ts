@@ -9,7 +9,7 @@ import { summarizeGameRoster, type GameRosterSummary } from '../games/roster/gam
 import { PrismaService } from '../prisma/prisma.service';
 import { loadTeamCompetitionGameOrder } from '../tournaments/discipline/team-game-order';
 import { competitionMatchLabel } from '../tournaments/tournament-round-label';
-import { NOT_IN_HELD_LEAGUE_WHERE } from '../league-matches/league-hold';
+import { NOT_IN_DELETED_LEAGUE_WHERE, NOT_IN_HELD_LEAGUE_WHERE } from '../league-matches/league-hold';
 import { compareScheduledAtNullLast, orderUntimedByProgress } from './untimed-game-order';
 
 /** 라인업이 아직 끝나지 않은 상태. 완료(SUBMITTED/LOCKED)는 아예 목록에 오르지 않는다. */
@@ -103,10 +103,10 @@ function untimedPublishedTournamentGameWhere(now: Date): Prisma.V1TeamMatchWhere
 function scheduleFilterOf(now: Date, options: TeamMatchCollectionOptions): Prisma.V1TeamMatchWhereInput {
   const timed = { startAt: { gte: new Date(now.getTime() - (options.startedWithinMs ?? 0)) } };
   if (!options.includeElapsedScheduledTournamentGames) {
-    return { ...timed, AND: [NOT_IN_HELD_LEAGUE_WHERE] };
+    return { ...timed, AND: [NOT_IN_HELD_LEAGUE_WHERE, NOT_IN_DELETED_LEAGUE_WHERE] };
   }
   return {
-    AND: [NOT_IN_HELD_LEAGUE_WHERE, { OR: [timed, { startAt: { lt: now }, ...UNSTARTED_TOURNAMENT_GAME_WHERE }] }],
+    AND: [NOT_IN_HELD_LEAGUE_WHERE, NOT_IN_DELETED_LEAGUE_WHERE, { OR: [timed, { startAt: { lt: now }, ...UNSTARTED_TOURNAMENT_GAME_WHERE }] }],
   };
 }
 

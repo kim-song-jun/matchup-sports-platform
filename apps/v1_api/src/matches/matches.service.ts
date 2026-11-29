@@ -1610,6 +1610,9 @@ export class MatchesService {
       startsAt: match.startAt,
       endsAt: match.endAt,
       deadlineAt: match.deadlineAt,
+      // 사이트맵 lastmod = 완료 시각 ?? 갱신 시각.
+      completedAt: match.completedAt,
+      updatedAt: match.updatedAt,
       capacity: match.maxParticipants,
       participantCount: this.getParticipantCount(match),
       hostParticipates: this.getHostParticipates(match),

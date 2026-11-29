@@ -23,6 +23,11 @@ import {
   SCHEDULE_CREATED_NOTIFICATION_TYPE,
 } from '../team-schedules/team-schedules.service';
 import {
+  INDEXNOW_SUBMIT_SCAN_TYPE,
+  IndexNowSubmitService,
+  scheduleNextIndexNowScan,
+} from './indexnow/indexnow-submit.service';
+import {
   LINEUP_REMINDER_SCAN_TYPE,
   LineupReminderService,
   scheduleNextScan,
@@ -147,6 +152,11 @@ async function bootstrap(): Promise<void> {
   const loginSecurityRetention = new LoginSecurityRetentionService(prisma);
   worker.registerHandler(LOGIN_SECURITY_RETENTION_SCAN_TYPE, loginSecurityRetention.scanHandler);
   await prisma.$transaction((tx) => scheduleNextLoginSecurityRetentionScan(tx, new Date()));
+
+  // 하루 한 번 바뀐 공개 주소를 IndexNow 로 알린다. 운영에서만 켜지고(INDEXNOW_KEY 필요), 같은 자기 예약 스캔이다.
+  const indexNowSubmit = new IndexNowSubmitService(prisma, { slackWebhookUrl: process.env.SLACK_INQUIRY_WEBHOOK_URL });
+  worker.registerHandler(INDEXNOW_SUBMIT_SCAN_TYPE, indexNowSubmit.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextIndexNowScan(tx, new Date()));
 
   // 30일이 지난 완료 일감 정리(지워도 되는 종류만). 같은 자기 예약 스캔이다.
   const outboxRetention = new OutboxRetentionService(prisma);

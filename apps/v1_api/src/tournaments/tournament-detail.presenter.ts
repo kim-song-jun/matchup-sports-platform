@@ -222,7 +222,7 @@ function presentCanonicalFixture(
     game: match.game,
     videos,
     createdAt: details.createdAt,
-    updatedAt: details.updatedAt,
+    updatedAt: match.updatedAt,
     competitionConfigVersionId: match.competitionConfigVersionId,
   };
 }
@@ -529,6 +529,8 @@ export function presentTournamentDetail(
       fieldId: fixture.fieldId,
       place: fixture.place,
       status: fixture.status,
+      // 경기 행의 마지막 갱신 시각. 사이트맵 lastmod 는 결과 확정 시각(`result.recordedAt`)이 없을 때 이 값을 쓴다.
+      updatedAt: fixture.updatedAt.toISOString(),
       /**
        * 라이브 여부를 말할 수 있는 유일한 필드. `status`는 아래 이유로 그 답을 낼 수
        * 없어서 남겨두되 손대지 않는다(어드민 화면이 원본 컬럼 어휘에 의존한다).

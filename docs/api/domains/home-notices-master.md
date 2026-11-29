@@ -32,7 +32,7 @@
 | POST | `/api/v1/admin/popups` | owner/ops | `{ audience, title, content, status, targetScreens[], targetPaths[], linkUrl?, linkLabel?, displayStartAt?, displayEndAt? }` | created popup with content + derived body |
 | PATCH | `/api/v1/admin/popups/:popupId` | owner/ops | same popup payload | updated popup |
 | DELETE | `/api/v1/admin/popups/:popupId` | owner/ops | path id | `{ popupId, deleted: true }` |
-| POST | `/api/v1/admin/content-assets` | owner/ops | multipart file (JPEG/PNG/WebP, max 5MB) | temporary managed asset |
+| POST | `/api/v1/admin/content-assets` | owner/ops | multipart file (JPEG/PNG/WebP, max 5MB) | `{ assetId, url, status, width, height }` temporary managed asset |
 | DELETE | `/api/v1/admin/content-assets/:assetId` | owner/ops | temporary asset id | `{ assetId, deleted: true }` |
 
 `GET /api/v1/popups/active?screen={screen}&path={exactPath}`는 활성 exact-path 팝업을 우선하고,
@@ -44,7 +44,9 @@
 - 공지·팝업 콘텐츠는 정본 Tiptap JSON이다. `body`는 검색·요약·레거시 행을 위해 서버가 파생한 평문 투영이다.
 - 허용 콘텐츠: 문단, 2~3단계 헤딩, 불릿/순서 목록, 인용, 구분선, 줄바꿈, 좌/중/우 정렬, 굵게/기울임/밑줄/취소선, 안전한 링크, 관리형 이미지.
 - Tiptap이 정렬 없는 문단/헤딩을 `textAlign=null`로 직렬화할 수 있다 — API는 이를 기본 정렬로 취급하고 저장 전 속성을 제거한다. 다른 정렬 값은 그대로면 무효다.
-- Tiptap Image 3.28은 `title`/`width`/`height`를 `null`로 직렬화할 수 있다 — 이 기본 전송 속성은 저장 전 제거되며, non-null 크기와 알 수 없는 이미지 속성은 여전히 무효다.
+- Tiptap Image는 `title`/`width`/`height`를 `null`로 직렬화할 수 있다 — 이 기본 전송 속성은 저장 전 제거된다. 이미지 `width`/`height`는 화면 크기(px)이고, 둘 다 1~65535 정수일 때만 저장된다(한쪽만·0·소수·문자열은 무효). 알 수 없는 이미지 속성은 무효다.
+- 업로드 응답의 `width`/`height`는 서버가 파일 머리(PNG IHDR·JPEG 프레임 머리·WebP VP8/VP8L/VP8X)에서 읽은 화면 크기다. JPEG EXIF 방향 5~8은 가로·세로를 바꾼다. 읽지 못하면 둘 다 `null`. 편집기는 이 값을 이미지 노드에 실어 저장하고, 웹은 그 크기로 그림이 오기 전에 자리를 잡는다.
+- 공개 팝업(`GET /popups/active`)·공지 상세(`GET /notices/:id`)·어드민 팝업/공지 목록·상세·생성·수정 응답은 크기 없이 저장된 관리형 이미지 노드에 파일에서 읽은 `width`/`height`를 채워 보낸다(저장값은 바꾸지 않음, 결과는 URL 별로 프로세스 메모리에 기억). 파일이 없거나 읽지 못하면 크기 없이 보내고, 웹은 그 그림을 3:2 고정 자리에 그린다.
 - 빈 문단/헤딩 노드는 `content`를 생략할 수 있고 빈 배열로 정규화된다. Tiptap Link의 기본 target/rel/class/title 전송 속성은 제거되고, 커스텀 링크 표시 속성은 여전히 무효다.
 - Raw HTML, 알 수 없는 노드/속성, 안전하지 않은 링크, base64/외부 이미지, alt 텍스트 없는 이미지, 서버 한도 초과 콘텐츠는 `400 INVALID_RICH_CONTENT`.
 - 관리형 이미지는 같은 관리자가 업로드한 임시 asset을 참조해야 한다. 저장하면 그 공지/팝업이 소유권을 갖고, 참조를 제거하면 미참조 asset 레코드와 파일이 삭제된다.

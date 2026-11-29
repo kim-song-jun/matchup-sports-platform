@@ -87,6 +87,8 @@ export function RichTextEditor({
             src: asset.url,
             alt: file.name.replace(/\.[^.]+$/, '') || '공지 이미지',
             title: null,
+            width: asset.width,
+            height: asset.height,
           },
         });
       }

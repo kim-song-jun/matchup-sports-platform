@@ -12,6 +12,7 @@ import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { AlertTriangleIcon, ChevronLeftIcon, ChevronRightIcon, InfoCircleIcon } from '@/components/v1-ui/icons';
 import { Card, DatePickerTextInput, ListItem } from '@/components/v1-ui/primitives';
+import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { Check, Lock } from 'lucide-react';
@@ -55,7 +56,6 @@ import {
   useV1ResolveLocation,
   useV1Reviews,
   useV1Settings,
-  useV1TeamDetail,
   useV1TeamJoinApplications,
   useV1TeamContactSummary,
   useV1TeamMembers,
@@ -79,7 +79,7 @@ import { usePendingIds } from '@/hooks/use-pending-ids';
 import { formatMonthDay, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import { isV1NetworkError, v1Api, V1ApiError } from '@/lib/api-client';
 import { toDistrictRegionOptions } from '@/lib/v1-regions';
-import type { V1MyActivitySummary, V1MyJoinApplication, V1MyTeam, V1Profile, V1ReceivedInvitation, V1Region, V1Settings, V1Sport, V1TeamDetail, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
+import type { V1MyActivitySummary, V1MyJoinApplication, V1MyTeam, V1Profile, V1ReceivedInvitation, V1Region, V1Settings, V1Sport, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
 import {
   MyHomePageView,
   MyInvitationsPageView,
@@ -117,6 +117,7 @@ type SettingsRegionGroup = {
   options: SettingsRegionOption[];
 };
 
+const SPORTS_SETTINGS_PATH = '/my/settings/sports';
 const WITHDRAWAL_PUSH_CLEANUP_TIMEOUT_MS = 1_500;
 const WITHDRAWAL_RECONCILIATION_TIMEOUT_MS = 1_500;
 
@@ -444,7 +445,7 @@ export function ProfileEditPageClient() {
   const nicknameChanged = normalizedNickname !== originalNickname;
   const nicknameVerified = !nicknameChanged || (nicknameCheck.status === 'available' && nicknameCheck.value === normalizedNickname);
   const isBlocked = update.isPending || uploadingProfileImage || checkNickname.isPending || !nicknameVerified || !gender || !normalizedRealName;
-  // 이메일 변경 화면으로 가면 이 폼에서 고친 값은 저장되지 않고 사라진다 — 저장된 값과 다른 칸이 있을 때만 먼저 묻는다.
+  // 이메일 변경·운동 정보 화면으로 가면 이 폼에서 고친 값은 저장되지 않고 사라진다 — 저장된 값과 다른 칸이 있을 때만 먼저 묻는다.
   const storedProfile = profile.data.profile;
   const formDirty = normalizedRealName !== normalizeSignupDisplayName(storedProfile.realName ?? '')
     || bio.trim() !== (storedProfile.bio ?? '')
@@ -478,15 +479,18 @@ export function ProfileEditPageClient() {
     });
   };
 
+  const confirmLeaveDirtyForm = async (message: string) => {
+    if (!formDirty) return true;
+    return confirm({ title: '저장하지 않은 변경이 있어요', message, confirmLabel: '계속하기' });
+  };
+
+  const startSportsSettings = async () => {
+    if (!(await confirmLeaveDirtyForm('운동 정보를 바꾸러 가면 지금 고친 내용은 저장되지 않고 사라져요. 계속할까요?'))) return;
+    router.push(SPORTS_SETTINGS_PATH);
+  };
+
   const startEmailChange = async () => {
-    if (formDirty) {
-      const proceed = await confirm({
-        title: '저장하지 않은 변경이 있어요',
-        message: '이메일을 바꾸러 가면 지금 고친 내용은 저장되지 않고 사라져요. 계속할까요?',
-        confirmLabel: '계속하기',
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmLeaveDirtyForm('이메일을 바꾸러 가면 지금 고친 내용은 저장되지 않고 사라져요. 계속할까요?'))) return;
     // 돌아올 때 이 화면의 `?returnTo=` 같은 쿼리까지 되살리도록 지금 주소를 그대로 싣는다.
     const query = searchParams.toString();
     router.push(emailChangePath(query ? `${PROFILE_EDIT_PATH}?${query}` : PROFILE_EDIT_PATH));
@@ -838,7 +842,20 @@ export function ProfileEditPageClient() {
             blue50 에서 4.11:1, red50 에서 4.02:1 로 둘 다 기준 아래였다. */}
         <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: fieldErrors.form ? 'var(--red50)' : 'var(--blue50)' }}>
           <div className="tm-text-label">{fieldErrors.form ?? '프로필 정보만 저장돼요.'}</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>종목·난이도·활동 지역은 '운동 정보'에서 따로 관리할 수 있어요.</div>
+          <div className="tm-text-caption" style={{ marginTop: 4 }}>
+            <Link
+              className="tm-auth-inline-link"
+              href={SPORTS_SETTINGS_PATH}
+              style={{ display: 'inline-block', padding: '13px 0', margin: '-13px 0' }}
+              onClick={(event) => {
+                if (!formDirty) return;
+                event.preventDefault();
+                void startSportsSettings();
+              }}
+            >
+              종목·지역은 '운동 정보'에서 바꿔요<span aria-hidden="true"> ›</span>
+            </Link>
+          </div>
         </Card>
       </form>
       {/*
@@ -990,8 +1007,7 @@ export function SportsSettingsPageClient() {
         </div>
         <Card pad={16}>
           <div className="tm-text-body-lg">운동 종목</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>매치 추천과 모집 조건에 쓸 종목을 선택해 주세요.</div>
-          <div className="tm-auth-sport-grid" style={{ marginTop: 16 }}>
+          <div className="tm-auth-sport-grid" style={{ marginTop: 12 }}>
             {sports.map((sport) => {
               const selected = selectedSports.some((item) => item.sportId === sport.id);
               return (
@@ -1063,7 +1079,7 @@ export function SportsSettingsPageClient() {
 
         <Card pad={16}>
           <div className="tm-text-body-lg">기본 활동 지역</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>매치와 팀 추천에 사용할 지역을 최대 2개까지 나눠 관리해요.</div>
+          <div className="tm-text-caption" style={{ marginTop: 4 }}>최대 2개까지 골라요.</div>
           <SettingsRegionSlot
             groupId={selectedRegionGroupIds[0]}
             groups={regionGroups}
@@ -1086,7 +1102,6 @@ export function SportsSettingsPageClient() {
 
         <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: message?.includes('실패') || message?.includes('선택해') ? 'var(--red50)' : 'var(--blue50)' }}>
           <div className="tm-text-label">{message ?? '운동 정보만 별도로 저장돼요.'}</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>저장하면 종목 태그와 추천 기준에 바로 반영돼요.</div>
         </Card>
       </form>
       <div className="tm-fixed-cta tm-my-sports-cta">
@@ -1269,7 +1284,7 @@ export function LocationSettingsPageClient() {
   const [selectedRegionId, setSelectedRegionId] = useState('');
   const [matchedLabel, setMatchedLabel] = useState<string | null>(null);
   const [status, setStatus] = useState<LocationStatus>('idle');
-  const [message, setMessage] = useState('현재 위치를 한 번 확인해 활동 지역으로 설정해요.');
+  const [message, setMessage] = useState('');
 
   const requestCurrentLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -1358,15 +1373,17 @@ export function LocationSettingsPageClient() {
             <div className="tm-text-label">현재 활동 지역</div>
             <div className="tm-text-heading" style={{ marginTop: 8 }}>{profile.data?.regionName ?? '지역 미설정'}</div>
             <div className="tm-text-caption" style={{ marginTop: 8 }}>
-              팀 목록 필터의 '내 지역'과 팀 만들기 기본 지역으로 사용돼요.
+              팀 찾기·만들기에 쓰여요.
             </div>
           </Card>
 
           <Card pad={16}>
             <div className="tm-text-body-lg">현재 위치로 찾기</div>
             <div className="tm-text-caption" style={{ marginTop: 4 }}>
-              버튼을 누르면 현재 좌표를 지역 확인 목적으로 팀밋 서버와 카카오에 1회 전송해요.
-              좌표 자체는 저장하지 않아요.
+              <InfoDisclosure lead="좌표는 한 번만 보내고 저장하지 않아요">
+                버튼을 누르면 현재 좌표를 지역 확인 목적으로 팀밋 서버와 카카오에 1회 전송해요.
+                좌표 자체는 저장하지 않아요.
+              </InfoDisclosure>
             </div>
             <button className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" style={{ marginTop: 12 }} type="button" onClick={requestCurrentLocation} disabled={status === 'requesting' || resolveLocation.isPending}>
               {status === 'requesting' || resolveLocation.isPending ? '현재 위치 확인 중' : '현재 위치로 지역 찾기'}
@@ -1390,7 +1407,7 @@ export function LocationSettingsPageClient() {
 
           <Card pad={16} className="tm-on-tint" style={{ background: status === 'denied' || status === 'unsupported' || status === 'unmatched' ? 'var(--red50)' : 'var(--blue50)' }}>
             <div className="tm-text-label">{matchedLabel ?? '지역을 선택해 주세요'}</div>
-            <div className="tm-text-caption" style={{ marginTop: 4 }}>{message}</div>
+            {message ? <div className="tm-text-caption" style={{ marginTop: 4 }}>{message}</div> : null}
           </Card>
         </div>
       </div>
@@ -1560,7 +1577,7 @@ export function NotificationSettingsPageClient() {
                               ? '브라우저 설정에서 알림을 허용해 주세요'
                             : deviceSubscribed
                               ? '지금 이 기기에서 받고 있어요. 다른 기기에서는 따로 켜야 해요'
-                              : '켜면 앱을 닫아도 새 소식을 받을 수 있어요'}
+                              : '앱을 닫아도 알려 줘요'}
                       </div>
                     </div>
                     <span
@@ -1622,13 +1639,12 @@ export function NotificationSettingsPageClient() {
                 );
               })}
             </div>
-            <div className="tm-text-caption tm-my-settings-footnote">
-              {/* 위 푸시 토글과의 관계를 명시한다 — 예전에는 두 영역이 무관해 보여서,
-                  푸시를 켜지 않은 사용자가 왜 폰으로 알림이 안 오는지 알 수 없었다. */}
-              {deviceSubscribed
-                ? '여기서 끈 종류는 알림함과 푸시 알림 모두에서 빠져요.'
-                : '지금은 앱 안 알림함에서만 볼 수 있어요. 위에서 푸시 알림을 켜면 같은 종류를 폰으로도 받아요.'}
-            </div>
+            {/* 꺼져 있을 때의 상태는 맨 위 푸시 스위치가 말한다. */}
+            {deviceSubscribed ? (
+              <div className="tm-text-caption tm-my-settings-footnote">
+                여기서 끈 종류는 알림함과 푸시 알림 모두에서 빠져요.
+              </div>
+            ) : null}
           </section>
         </div>
       </div>
@@ -1768,10 +1784,9 @@ export function RecordConsentSettingsPageClient() {
                 {/* 각주는 **무엇이** 공개되는지와 켜기·끄기의 영향을 말한다. 현재 상태는 스위치 행이,
                     "왜 지금 이 화면인지"는 대회 맥락 배너가 맡는다 — 같은 말을 반복하지 않는다. */}
                 <div className="tm-text-caption tm-my-settings-footnote">
-                  내 프로필의 활동 기록에 출전 경기, 득점, 도움, 경고·퇴장, MVP 가 표시돼요.
-                  팀 라인업에 내 계정으로 연결된 경기만 해당돼요.
-                  {/* 소급 공개는 켜기 전에 반드시 알아야 하는 조건(사용자 명시 결정)이다. */}
-                  {' '}켜면 지금까지 참가한 경기 기록도 함께 공개되고, 끄면 바로 모두 비공개로 돌아가요.
+                  {/* 소급 공개("지난 경기도 함께")는 켜기 전에 반드시 알아야 하는 조건(사용자 명시 결정)이다. */}
+                  출전·득점·도움·경고·퇴장·MVP가 프로필에 보여요.
+                  내 계정이 라인업에 있는 경기만, 지난 경기도 함께예요. 끄면 바로 비공개예요.
                 </div>
               </section>
             </>
@@ -1852,7 +1867,7 @@ export function TournamentRealNameVisibilitySettingsPageClient() {
                     {update.isPending
                       ? '저장하는 중이에요…'
                       : visible
-                        ? '지금 실명으로 표시돼요. 끄면 닉네임으로 바뀌어요.'
+                        ? '끄면 닉네임으로 바뀌어요.'
                         : '지금은 닉네임으로 표시돼요. 켜면 실명으로 바뀌어요.'}
                   </div>
                 </div>
@@ -1869,8 +1884,7 @@ export function TournamentRealNameVisibilitySettingsPageClient() {
             {/* "끄면 닉네임으로 표시"는 위 토글 서브텍스트가 이미 상태로 말한다(alpha 감사,
                 2026-09-26) -- 여기서는 범위(어디에 붙는 이름인지)와 제약(언제 다시 안 묻는지)만. */}
             <div className="tm-text-caption tm-my-settings-footnote">
-              대회 라인업·득점자·MVP에 붙는 이름이에요. 대회 신청할 때마다 다시 묻지
-              않아요 — 여기서 한 번 켜면 계속 적용되고, 언제든 다시 끌 수 있어요.
+              대회 라인업·득점자·MVP 이름이에요. 한 번 켜면 계속 적용돼요.
             </div>
           </section>
         </div>
@@ -1943,7 +1957,7 @@ export function PlayerCardHiddenSettingsPageClient() {
                       ? '저장하는 중이에요…'
                       : hidden
                         ? '지금은 카드가 보이지 않아요. 끄면 다시 보여요.'
-                        : '지금은 카드가 보여요. 켜면 어디에도 표시되지 않아요.'}
+                        : '켜면 어디에도 안 보여요.'}
                   </div>
                 </div>
                 <span
@@ -1959,8 +1973,7 @@ export function PlayerCardHiddenSettingsPageClient() {
             {/* "숨기면 안 보인다"는 위 토글 서브텍스트가 이미 상태로 말한다(alpha 감사,
                 2026-09-26) -- 여기서는 그 범위(어디에 적용되는지)와 안심(뭐가 남는지)만 말한다. */}
             <div className="tm-text-caption tm-my-settings-footnote">
-              경기 기록으로 만든 카드예요. 마이페이지·공개 프로필·공유 화면 세 곳에 함께
-              적용돼요. 활동 기록과 프로필은 그대로 남아요 — 카드만 끄는 거예요.
+              마이·공개 프로필·공유 화면에서 함께 숨겨요. 기록은 그대로예요.
             </div>
           </section>
 
@@ -2078,9 +2091,6 @@ function PlayerCardPhotoAdjust() {
           </Link>
         )}
       </div>
-      <div className="tm-text-caption tm-my-settings-footnote">
-        카드에는 사진의 위쪽 가운데가 들어가요. 얼굴이 어긋나 보이면 위치를 다시 맞출 수 있어요.
-      </div>
       {open && current ? (
         <ProfilePhotoCropper
           source={current}
@@ -2174,7 +2184,7 @@ function PlayerCardShapePicker() {
         })}
       </div>
       <div className="tm-text-caption tm-my-settings-footnote">
-        모양은 꾸미기예요 — 능력치나 등급은 바뀌지 않아요.
+        모양만 바뀌어요.
       </div>
     </section>
   );
@@ -2241,7 +2251,7 @@ export function ThemeSettingsPageClient() {
               })}
             </div>
             <div className="tm-text-caption tm-my-settings-footnote">
-              기본값은 라이트예요. 로그인하면 이 기기뿐 아니라 다른 기기에서도 같은 설정으로 보여요.
+              로그인하면 다른 기기에도 같이 적용돼요.
             </div>
           </section>
         </div>
@@ -2518,7 +2528,6 @@ function toMyHomeModel(
   if (myActivitySection && !myActivitySection.items.some((item) => item.href === activityRecordsHref)) {
     myActivitySection.items.push({
       label: '내 활동 기록',
-      sub: '팀 라인업에 연결된 경기 기록을 확인해요',
       href: activityRecordsHref,
       icon: 'Award',
     });
@@ -2527,7 +2536,7 @@ function toMyHomeModel(
   const loginMethod = formatLoginProvider(profile.authProvider);
   const accountItem = sections.find((section) => section.title === '설정·문의')?.items.find((item) => item.href === '/my/settings');
   if (accountItem) {
-    if (loginMethod) accountItem.sub = `${loginMethod} · ${accountItem.sub}`;
+    if (loginMethod) accountItem.sub = loginMethod;
     accountItem.tag = phoneVerified === true ? { label: '본인인증 완료', icon: 'ShieldCheck' } : undefined;
   }
   const inboxSection = sections.find((section) => section.title === '받은 소식');
@@ -2540,7 +2549,7 @@ function toMyHomeModel(
     // '보낸 가입 신청'(결과 대기) 앞에 둔다 -- 배지가 붙을 수 있는 항목끼리 위로 모은다.
     inboxSection.items.splice(2, 0, {
       label: '리뷰',
-      sub: hasPendingReviews ? '작성할 리뷰가 있어요' : '작성한 리뷰와 받은 리뷰를 확인해요',
+      sub: hasPendingReviews ? undefined : '작성한 리뷰와 받은 리뷰를 확인해요',
       href: '/my/reviews',
       icon: 'Star',
     });
@@ -2615,29 +2624,9 @@ function toMyTeam(item: V1MyTeam): MyTeam {
     roleLabel: teamRoleLabel(item.role) ?? '비회원',
     members: item.memberCount,
     manner: item.trust?.score != null && hasTrustValue(item.trust.trustState) ? String(item.trust.score) : '-',
-    next: item.canCreateTeamMatch ? '팀매치 만들 수 있어요' : '팀매치에 참여할 수 있어요',
     description: `${item.sport.name} 팀이에요.`,
   };
 }
-
-function toTeamDetailModel(team: V1TeamDetail): MyTeam {
-  return {
-    id: team.teamId,
-    name: team.name,
-    logoUrl: team.profile.logoUrl ?? null,
-    coverImageUrl: team.profile.coverImageUrl ?? null,
-    sport: team.sport.name,
-    region: team.region?.name ?? '지역 미정',
-    role: team.viewer.role as MyTeam['role'],
-    roleLabel: teamRoleLabel(team.viewer.role) ?? '비회원',
-    members: team.memberCount,
-    manner: team.trust.score && hasTrustValue(team.trust.trustState) ? String(team.trust.score) : '-',
-    next: team.profile.activitySummary ?? team.profile.activityAreaText ?? '팀매치에서 일정을 확인해 보세요',
-    description: team.profile.introduction ?? '아직 팀 소개가 없어요.',
-  };
-}
-
-
 
 /**
  * confirmAction — useConfirm()의 confirm 함수를 받아 모달 확인 후 action을 실행한다.

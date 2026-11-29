@@ -48,7 +48,7 @@ import { SECOND_YELLOW_RED_LABEL } from '@/lib/second-yellow-red';
 import { AssistPickerSheet } from './assist-picker-sheet';
 import { MatchProgressStrip } from './match-progress-strip';
 import { breakLabelBefore, matchProgressSteps, resultProgressSteps } from '@/lib/match-progress-steps';
-import { useMediaQuery } from '@/hooks/use-media-query';
+import { CONSOLE_WIDE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
   HALFTIME_REST_SCOPE_PREFIX,
   MANUAL_REST_SCOPE,
@@ -504,7 +504,7 @@ export function OperateConsoleCore({
   const [restSheetOpen, setRestSheetOpen] = useState(false);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   // 폰(640 미만)만 진행 버튼을 화면 아래에 고정한다. 그보다 넓으면 아래 바가 떠 보이므로 시계 줄로 올린다.
-  const isWide = useMediaQuery('(min-width: 640px)');
+  const isWide = useMediaQuery(CONSOLE_WIDE_MEDIA_QUERY);
 
   const gameState = ops.gameSnapshot?.state ?? gameDetail.data?.state ?? null;
   const gameVersion = ops.gameSnapshot?.version ?? gameDetail.data?.version ?? 0;

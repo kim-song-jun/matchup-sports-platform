@@ -1,6 +1,7 @@
 import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installViewport } from '@/test/viewport';
 import { GameResultReviewPanel } from './game-result-review-panel';
 import type { TournamentGameDetail } from '@/hooks/use-tournament-result-review';
 
@@ -435,6 +436,11 @@ describe('GameResultReviewPanel — 재제출 폼도 결선 승부차기 가드�
 // Task 180 G6(F78·F80·F81) — 운영 콘솔이 경기 종료 직후 끼우는 압축판.
 describe('GameResultReviewPanel — 콘솔 확정 카드(variant="console")', () => {
   let officializeMutate: ReturnType<typeof vi.fn>;
+  let restoreViewport: (() => void) | undefined;
+  afterEach(() => {
+    restoreViewport?.();
+    restoreViewport = undefined;
+  });
 
   function setup(options: {
     actorRole?: TournamentGameDetail['actorRole'];
@@ -464,6 +470,7 @@ describe('GameResultReviewPanel — 콘솔 확정 카드(variant="console")', ()
   }
 
   it('감독관에게는 스코어가 맨 위인 확정 카드와 확정 버튼이 보이고, 세부 기록·처리 이력은 없다', () => {
+    restoreViewport = installViewport(1280);
     setup({ actorRole: 'tournament_director' });
     render(<GameResultReviewPanel gameId={GAME_ID} variant="console" />);
 
@@ -475,6 +482,16 @@ describe('GameResultReviewPanel — 콘솔 확정 카드(variant="console")', ()
     // 콘솔은 자기 이벤트 목록이 있으므로 검토 화면의 세부 기록·처리 이력을 되풀이하지 않는다.
     expect(screen.queryByText('경기 세부 기록')).toBeNull();
     expect(screen.queryByText('처리 이력')).toBeNull();
+  });
+
+  it('폰에서는 확정 버튼이 카드가 아니라 하단 바에 있고 같은 확정 흐름을 탄다', () => {
+    restoreViewport = installViewport(390);
+    setup({ actorRole: 'tournament_director' });
+    render(<GameResultReviewPanel gameId={GAME_ID} variant="console" />);
+
+    const card = screen.getByRole('region', { name: '결과 확정' });
+    expect(within(card).queryByRole('button', { name: '2 : 1 결과 확정' })).toBeNull();
+    expect(within(screen.getByRole('group', { name: '결과 확정 조작' })).getByRole('button', { name: '2 : 1 결과 확정' })).toBeEnabled();
   });
 
   it('플랫폼 운영자에게도 확정 카드가 보인다', () => {

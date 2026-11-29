@@ -4,6 +4,7 @@ import bundleAnalyzer from '@next/bundle-analyzer';
 // 공개 export 가 없는 Next 내부 경로다. 업그레이드로 옮겨지면 config 로드가 실패해 빌드가 멈춘다(조용히 기본 봇을 잃지 않는다).
 import { HTML_LIMITED_BOT_UA_RE } from 'next/dist/shared/lib/router/utils/html-bots';
 import { buildHtmlLimitedBotsPattern } from './src/lib/crawler-agents';
+import { INDEXNOW_KEY_FILE_DESTINATION, INDEXNOW_KEY_FILE_SOURCE } from './src/lib/indexnow-key';
 
 const withBundleAnalyzer = bundleAnalyzer({ enabled: process.env.ANALYZE === 'true' });
 const isProd = process.env.NODE_ENV === 'production';
@@ -130,6 +131,8 @@ const nextConfig: NextConfig = {
       // 브라우저·검색엔진이 선언 없이 먼저 찾는 아이콘 주소. 새 파일을 두지 않고 선언된 파일로 잇는다.
       { source: '/favicon.ico', destination: '/favicon.png' },
       { source: '/apple-touch-icon.png', destination: '/brand/apple-touch-icon.png' },
+      // IndexNow 키 파일(`/<키>.txt`). 키는 런타임 설정이라 키 모양의 요청만 넘기고 일치 여부는 라우트가 가린다.
+      { source: INDEXNOW_KEY_FILE_SOURCE, destination: INDEXNOW_KEY_FILE_DESTINATION },
       {
         source: '/api/:path*',
         destination: `${internalApiOrigin}/api/:path*`,

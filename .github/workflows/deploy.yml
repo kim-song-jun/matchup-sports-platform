@@ -1209,6 +1209,8 @@ jobs:
           SECRET_EMAIL_FROM: ${{ vars.EMAIL_FROM }}
           SECRET_SLACK_INQUIRY_WEBHOOK_URL: ${{ secrets.SLACK_INQUIRY_WEBHOOK_URL }}
           SECRET_ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS: ${{ vars.ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS }}
+          # IndexNow 키는 키 파일로 공개되는 값이라 secret 이 아닌 repository variable 로 둔다.
+          SECRET_INDEXNOW_KEY: ${{ vars.INDEXNOW_KEY }}
         run: bash scripts/release/sync-prod-runtime-env.sh
 
       # 웹 이미지는 서버측 API origin 을 빌드 인자로 굽는다(build-images, 승인 전). 예전에는

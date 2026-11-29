@@ -727,6 +727,8 @@ export type V1Match = {
   canComplete?: boolean;
   canWithdraw?: boolean;
   completedAt?: string | null;
+  /** 행의 마지막 갱신 시각. 목록 응답에만 실린다 — 사이트맵 lastmod 에 쓴다. */
+  updatedAt?: string;
   id: string;
   matchId?: string;
   title: string;
@@ -940,6 +942,8 @@ export type V1Team = {
   memberCount: number;
   /** 최근 3개월 공개·공식 경기 수(팀 전적과 같은 기준). 목록 응답에만 실린다 — 값이 없는 옛 응답이면 카드가 칸을 뺀다. */
   recentMatchCount?: number;
+  /** 팀 행의 마지막 갱신 시각. 목록 응답에만 실린다 — 사이트맵 lastmod 에 쓴다. */
+  updatedAt?: string;
   trustState: TrustState | 'none';
   joinPolicy: 'approval_required' | 'closed';
   logoUrl?: string | null;
@@ -4388,6 +4392,8 @@ export type V1TournamentFixture = {
    * 어드민 화면이 이 원본 어휘에 의존하므로 타입은 넓게 유지한다.
    */
   status: string;
+  /** 경기 행(TeamMatch)의 마지막 갱신 시각. 공개 대회 상세 응답에 실린다 — 사이트맵은 결과 확정 시각이 없을 때 이 값을 lastmod 로 쓴다. */
+  updatedAt?: string;
   /**
    * `V1Game.state` 우선으로 파생한 공개 진행 상태. 서버의
    * `publicFixtureStatus()`(`PublicFixtureStatus`) 반환 타입과 1:1 대응하며, 공개 일정

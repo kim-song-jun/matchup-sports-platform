@@ -15,6 +15,8 @@ x-v1-web: &v1-web
     NEXT_PUBLIC_KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI:-}
     NEXT_PUBLIC_KAKAO_SCOPE: ${KAKAO_SCOPE:-}
     ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS: ${ANDROID_APP_LINKS_SHA256_CERT_FINGERPRINTS:-}
+    # IndexNow 키 파일(/<키>.txt)의 내용. 공개 값이다. 비워 두면 키 파일이 열리지 않는다(alpha 도 비운다).
+    INDEXNOW_KEY: ${INDEXNOW_KEY:-}
     INTERNAL_API_ORIGIN: ${V1_INTERNAL_API_ORIGIN:-http://v1_api:8121}
     HOSTNAME: 0.0.0.0
     PORT: 3013
@@ -158,6 +160,8 @@ services:
       WORKER_PORT: ${WORKER_PORT:-8122}
       FRONTEND_URL: ${FRONTEND_URL:-https://teameet.co.kr}
       SLACK_INQUIRY_WEBHOOK_URL: ${SLACK_INQUIRY_WEBHOOK_URL:-}
+      # 하루 한 번 바뀐 공개 주소를 IndexNow 로 알린다. 운영(V1_PUSH_ENVIRONMENT=production)에서만 돌고, 비어 있으면 꺼지며 경고 로그를 남긴다.
+      INDEXNOW_KEY: ${INDEXNOW_KEY:-}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}

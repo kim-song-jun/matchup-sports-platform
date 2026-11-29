@@ -537,6 +537,33 @@ describe('TeamsService', () => {
     });
   });
 
+  describe('list — 사이트맵 갱신 시각', () => {
+    const listRow = (id: string, updatedAt: Date) => ({
+      ...teamRow({ id, updatedAt }),
+      sport: { id: 'sport-1', name: 'Futsal' },
+      region: null,
+      profile: null,
+      memberships: [],
+      joinApplications: [],
+      trustScore: null,
+      ownerUser: { id: owner.id, profile: { nickname: 'owner-nick', displayName: '오너', profileImageUrl: null } },
+    });
+
+    it('팀마다 자기 행의 updatedAt 을 ISO 문자열로 낸다', async () => {
+      prisma.v1Team.findMany.mockResolvedValueOnce([
+        listRow('team-a', new Date('2026-07-02T03:04:05.000Z')),
+        listRow('team-b', new Date('2026-09-10T11:12:13.000Z')),
+      ]);
+
+      const result = await service.list(null, {});
+
+      expect(result.items.map(({ id, updatedAt }) => [id, updatedAt])).toEqual([
+        ['team-a', '2026-07-02T03:04:05.000Z'],
+        ['team-b', '2026-09-10T11:12:13.000Z'],
+      ]);
+    });
+  });
+
   describe('list — 활동 요약', () => {
     /**
      * 구조화된 값(요일·시간대)과 팀이 직접 쓴 메모가 같은 말을 하면 카드 한 줄이 통째로

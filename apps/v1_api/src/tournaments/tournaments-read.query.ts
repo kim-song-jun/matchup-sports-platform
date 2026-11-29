@@ -108,6 +108,7 @@ export const TOURNAMENT_DETAIL_INCLUDE = {
       teamMatch: {
         select: {
           startAt: true,
+          updatedAt: true,
           fieldId: true,
           field: { select: { name: true } },
           ...PLACE_SELECT,

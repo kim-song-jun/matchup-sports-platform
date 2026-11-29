@@ -101,6 +101,7 @@ function fullTournamentRow(overrides: Record<string, unknown> = {}) {
       teamMatch: {
         deletedAt: null,
         startAt: fixture.scheduledAt ?? null,
+        updatedAt: fixture.updatedAt ?? new Date('2026-06-01T00:00:00.000Z'),
       fieldId: fixture.fieldId ?? null,
       placeName: fixture.venue ?? null,
       status: fixture.status === 'completed' ? 'completed' : fixture.status === 'cancelled' ? 'cancelled' : 'scheduled',
@@ -567,6 +568,7 @@ describe('TournamentsReadService', () => {
     });
     expect(detailQuery.include.tournamentMatchDetails.include.teamMatch.select).toMatchObject({
       startAt: true,
+      updatedAt: true,
       fieldId: true,
       placeName: true,
       status: true,

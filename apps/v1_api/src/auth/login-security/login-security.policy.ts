@@ -1,5 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
-import { V1SessionConfigurationError } from '../v1-session';
+import { keyedHash } from '../../common/security/keyed-hash';
 
 /** Every login-hardening threshold lives here so ops can retune them from production data in one place. */
 export const LOGIN_SECURITY_POLICY = {
@@ -34,29 +33,6 @@ export const SECURITY_LOGIN_ANOMALY_TYPE = 'SECURITY_LOGIN_ANOMALY';
 
 const EMAIL_KEY_PURPOSE = 'teameet:login-attempt:email-key:v1';
 const IP_KEY_PURPOSE = 'teameet:login-attempt:ip-key:v1';
-const MINIMUM_SECRET_LENGTH = 32;
-
-let processLocalSecret: Buffer | undefined;
-
-/**
- * Production boot already refuses a session secret shorter than 32 characters, so the throw below only
- * guards direct callers. Outside production a missing secret gets a per-process random key instead of a
- * public constant: keys stay unlinkable to emails and merely reset on restart.
- */
-function keyedHashSecret(): string | Buffer {
-  const secret = process.env.V1_SESSION_SECRET;
-  if (secret && secret.length >= MINIMUM_SECRET_LENGTH) return secret;
-  if (process.env.NODE_ENV === 'production') {
-    throw new V1SessionConfigurationError('V1_SESSION_SECRET must contain at least 32 characters in production');
-  }
-  processLocalSecret ??= randomBytes(32);
-  return processLocalSecret;
-}
-
-function keyedHash(purpose: string, value: string): string {
-  const purposeKey = createHmac('sha256', keyedHashSecret()).update(purpose).digest();
-  return createHmac('sha256', purposeKey).update(value).digest('base64url');
-}
 
 /** Stable, non-reversible identifier of a normalized email for attempt counting. */
 export function loginEmailKey(normalizedEmail: string): string {

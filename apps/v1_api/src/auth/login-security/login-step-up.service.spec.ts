@@ -61,7 +61,7 @@ describe('LoginStepUpService.start', () => {
     await service.onApplicationShutdown();
 
     expect(dispatcher.send).toHaveBeenCalledTimes(1);
-    expect(dispatcher.send).toHaveBeenCalledWith('email', EMAIL, expect.stringMatching(/^\d{6}$/), 'login_step_up', expect.any(String));
+    expect(dispatcher.send).toHaveBeenCalledWith('email', EMAIL, expect.stringMatching(/^\d{6}$/), { emailPurpose: 'login_step_up', userId: expect.any(String) });
     expect(view).toEqual({
       challengeToken: expect.any(String),
       maskedEmail: 'ru***@example.com',

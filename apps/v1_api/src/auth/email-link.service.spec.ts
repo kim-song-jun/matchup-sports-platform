@@ -216,7 +216,7 @@ async function build(seed: Seed, options: { echo?: boolean; sendFails?: boolean;
   const db = createDatabase(seed);
   const sent: { channel: string; target: string; code: string; emailPurpose?: string }[] = [];
   const dispatcher = {
-    send: jest.fn(async (channel: string, target: string, code: string, emailPurpose?: string) => {
+    send: jest.fn(async (channel: string, target: string, code: string, { emailPurpose }: { emailPurpose?: string } = {}) => {
       if (options.sendFails) throw new Error('mail transport down');
       sent.push({ channel, target, code, emailPurpose });
     }),

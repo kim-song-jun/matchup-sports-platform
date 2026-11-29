@@ -81,7 +81,7 @@ export class VerificationService {
     return this.issue('email', user.id, user.email, 'contact');
   }
 
-  async requestPhone(authUser: V1AuthUser, phone: string) {
+  async requestPhone(authUser: V1AuthUser, phone: string, requesterIp?: string | null) {
     const user = await this.loadUser(authUser.id);
     // An unfinished social signup may ask for a number somebody else holds. Saying so before the code is entered would
     // hand anyone the link token of whoever owns the number; `confirm` answers once the code proves they hold it.
@@ -96,7 +96,8 @@ export class VerificationService {
       return { sent: false, alreadyVerified: true, channel: 'phone' as const };
     }
     await this.assertResendCooldown('phone', phone);
-    return this.issue('phone', user.id, phone, 'contact');
+    await this.dispatcher.assertPhoneSendAllowed(phone, requesterIp);
+    return this.issue('phone', user.id, phone, 'contact', requesterIp);
   }
 
   /**
@@ -355,7 +356,13 @@ export class VerificationService {
     return token.target;
   }
 
-  private async issue(channel: V1VerificationChannel, userId: string, target: string, purpose: V1VerificationPurpose) {
+  private async issue(
+    channel: V1VerificationChannel,
+    userId: string,
+    target: string,
+    purpose: V1VerificationPurpose,
+    requesterIp?: string | null,
+  ) {
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const codeHash = await hashPassword(code);
 
@@ -388,7 +395,7 @@ export class VerificationService {
     });
 
     try {
-      await this.dispatcher.send(channel, target, code, EMAIL_PURPOSE_OF[purpose], userId);
+      await this.dispatcher.send(channel, target, code, { emailPurpose: EMAIL_PURPOSE_OF[purpose], userId, requesterIp });
     } catch (err) {
       // 발송 실패 시 방금 만든 토큰을 삭제해, 사용자가 재발송 쿨다운(대상 번호 기준)에 걸리지 않고 즉시 재요청할 수 있게 한다.
       await this.prisma.v1VerificationToken.deleteMany({ where: { id: created.id } });

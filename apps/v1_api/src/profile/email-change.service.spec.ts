@@ -119,7 +119,7 @@ function harness(seed: { users: Row[]; identities?: Row[] }) {
     assertDeliveryAvailable: jest.fn(() => {
       if (!dispatcher.emailDeliverable) throw new ServiceUnavailableException({ code: 'EMAIL_SEND_UNAVAILABLE', message: '지금은 인증 메일을 보낼 수 없어요.' });
     }),
-    send: jest.fn(async (_channel: string, target: string, code: string, emailPurpose: string) => {
+    send: jest.fn(async (_channel: string, target: string, code: string, { emailPurpose }: { emailPurpose: string }) => {
       mails.push({ target, code, emailPurpose });
     }),
     mayEchoCode: jest.fn().mockResolvedValue(false),

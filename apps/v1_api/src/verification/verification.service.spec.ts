@@ -13,7 +13,13 @@ const smsStub: SmsSender = { enabled: false, send: jest.fn().mockResolvedValue(u
 const smsEventLog = { record: jest.fn().mockResolvedValue(undefined) };
 const eventLogStub = () => smsEventLog as unknown as SmsEventLogService;
 const emailStub = { enabled: false, send: jest.fn().mockResolvedValue(undefined) };
-const dispatcher = new VerificationDispatcherService(smsStub, emailStub, eventLogStub(), {} as never);
+// The daily SMS cap is its own service (integration spec); here it always has room unless a test says otherwise.
+const smsDailyCapStub = {
+  assertAvailable: jest.fn().mockResolvedValue(undefined),
+  reserve: jest.fn().mockResolvedValue({ kstDate: new Date(), keys: [] }),
+  release: jest.fn().mockResolvedValue(undefined),
+};
+const dispatcher = new VerificationDispatcherService(smsStub, emailStub, eventLogStub(), {} as never, smsDailyCapStub as never);
 
 function buildPrismaMock() {
   const prisma: Record<string, unknown> = {};
@@ -252,7 +258,7 @@ describe('VerificationService.requestEmail', () => {
   it('refuses a real address in a dev-echo environment that has no mail sending, before any token exists', async () => {
     const saved = process.env.V1_VERIFICATION_DEV_ECHO;
     process.env.V1_VERIFICATION_DEV_ECHO = 'true';
-    const echoDispatcher = new VerificationDispatcherService(smsStub, emailStub, eventLogStub(), {} as never);
+    const echoDispatcher = new VerificationDispatcherService(smsStub, emailStub, eventLogStub(), {} as never, smsDailyCapStub as never);
     if (saved === undefined) delete process.env.V1_VERIFICATION_DEV_ECHO;
     else process.env.V1_VERIFICATION_DEV_ECHO = saved;
     const { prisma, handle } = setupUnverified();
@@ -301,7 +307,7 @@ describe('VerificationService.requestEmail', () => {
 
     await expect(service.requestEmail(authUser)).resolves.toMatchObject({ sent: true, channel: 'email', target: 'a***@b.com' });
     expect(handle.v1VerificationToken.create).toHaveBeenCalledWith({ data: expect.objectContaining({ channel: 'email', purpose: 'contact', target: 'a@b.com' }) });
-    expect(send).toHaveBeenCalledWith('email', 'a@b.com', expect.stringMatching(/^\d{6}$/), 'verify', 'u1');
+    expect(send).toHaveBeenCalledWith('email', 'a@b.com', expect.stringMatching(/^\d{6}$/), { emailPurpose: 'verify', userId: 'u1' });
     send.mockRestore();
     deliverable.mockRestore();
   });
@@ -421,16 +427,43 @@ describe('VerificationService.requestPhone (MT)', () => {
     const echoSpy = jest.spyOn(dispatcher, 'mayEchoCode');
     const service = new VerificationService(prisma, dispatcher, eventLogStub());
 
-    const result = await service.requestPhone(authUser, '01012345678');
+    const result = await service.requestPhone(authUser, '01012345678', '203.0.113.7');
 
     expect(result).toMatchObject({ sent: true, channel: 'phone', expiresAt: expect.any(String) });
     expect(handle.v1VerificationToken.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ channel: 'phone', purpose: 'contact', target: '01012345678' }) }),
     );
-    expect(sendSpy).toHaveBeenCalledWith('phone', '01012345678', expect.stringMatching(/^\d{6}$/), 'verify', 'u1');
+    expect(sendSpy).toHaveBeenCalledWith('phone', '01012345678', expect.stringMatching(/^\d{6}$/), {
+      emailPurpose: 'verify',
+      userId: 'u1',
+      requesterIp: '203.0.113.7',
+    });
     expect(echoSpy).toHaveBeenCalledWith({ channel: 'phone', address: '01012345678', userId: 'u1' });
     sendSpy.mockRestore();
     echoSpy.mockRestore();
+  });
+
+  it('keeps the code already sent usable when the daily SMS cap refuses a new one', async () => {
+    const prisma = buildPrismaMock();
+    const handle = prisma as never as {
+      v1User: { findUnique: jest.Mock; findFirst: jest.Mock };
+      v1VerificationToken: { findFirst: jest.Mock; create: jest.Mock; updateMany: jest.Mock };
+    };
+    handle.v1User.findUnique.mockResolvedValue({ id: 'u1', email: 'a@b.com', phone: null, emailVerifiedAt: null, phoneVerifiedAt: null });
+    handle.v1User.findFirst.mockResolvedValue(null);
+    handle.v1VerificationToken.findFirst.mockResolvedValue(null);
+    smsDailyCapStub.assertAvailable.mockRejectedValueOnce(
+      new HttpException({ code: 'SMS_DAILY_LIMIT_EXCEEDED' }, 429),
+    );
+    const sendSpy = jest.spyOn(dispatcher, 'send');
+    const service = new VerificationService(prisma, dispatcher, eventLogStub());
+
+    await expect(service.requestPhone(authUser, '01012345678')).rejects.toMatchObject({ response: { code: 'SMS_DAILY_LIMIT_EXCEEDED' } });
+
+    expect(handle.v1VerificationToken.updateMany).not.toHaveBeenCalled();
+    expect(handle.v1VerificationToken.create).not.toHaveBeenCalled();
+    expect(sendSpy).not.toHaveBeenCalled();
+    sendSpy.mockRestore();
   });
 
   it('deletes the just-created token when SMS dispatch fails (즉시 재요청 가능)', async () => {

@@ -432,3 +432,16 @@ describe('BracketTemplateDialog — 조별+결선', () => {
     expect(screen.getByText(/진행 순서:/)).toHaveTextContent(/12강 4경기 → 부전승 4자리 → 8강 4경기/);
   });
 });
+
+// `.tm-input` 은 층 밖에서 15px 을 지정해 Tailwind 유틸이 이길 수 없다. iOS 는 16px 미만 입력에 포커스하면 화면을 확대하므로
+// 글자 크기는 인라인으로 준다.
+describe('BracketTemplateDialog — 폰 입력 칸 글자 크기', () => {
+  it.each([
+    ['knockout', '참가 팀 수'],
+    ['group_knockout', '참가 팀 수'],
+    ['league', '팀 수'],
+  ] as const)('%s 의 「%s」 칸은 16px 토큰을 쓴다', (format, label) => {
+    renderDialog({ format });
+    expect((screen.getByLabelText(label) as HTMLInputElement).style.fontSize).toBe('var(--font-size-input)');
+  });
+});

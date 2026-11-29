@@ -266,6 +266,11 @@ describe('getTournamentVenuePrepItems', () => {
     expect(getTournamentVenuePrepItems({ venue: '청라', parkingInfo: null })).toEqual([]);
   });
 
+  // 운영진이 적지 않은 주차 안내를 화면이 대신 지어내지 않는다 — 지도가 없는 장소에 「지도에서 확인해요」가 뜨던 원인이다.
+  it('venue 있음 + 주차 안내 값이 없음(undefined): 문구를 지어내지 않고 행을 만들지 않는다', () => {
+    expect(getTournamentVenuePrepItems({ venue: '청라' })).toEqual([]);
+  });
+
   it('venue 없음 + 공지 없음(edge case): 기존 운영진 공지 확인 폴백을 유지한다', () => {
     const items = getTournamentVenuePrepItems({});
 

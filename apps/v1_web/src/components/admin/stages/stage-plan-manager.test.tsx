@@ -132,6 +132,61 @@ describe('단계별 참가팀 확정', () => {
     await waitFor(() => expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue(''));
     expect(screen.getByRole('combobox', { name: '1번 자리' })).toBeEnabled();
   });
+  it('내가 한 무작위 배정 직후에는 경고 없이 새 배정을 보여 준다', async () => {
+    let view = data();
+    server.use(http.get(base, () => success(view)), http.post(`${base}/randomize`, () => {
+      view = { ...view, revision: 2, pools: view.pools.map(pool => ({ ...pool, assigned: true, registrationIds: ['r2', 'r1'], slots: pool.slots.map((slot, i) => ({ ...slot, registrationId: i === 0 ? 'r2' : 'r1' })) })) };
+      return success(view);
+    })); show();
+    await screen.findByRole('combobox', { name: '1번 자리' });
+    fireEvent.click(screen.getByRole('button', { name: '첫 단계 무작위 배정' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue('r2'));
+    expect(screen.getByRole('combobox', { name: '2번 자리' })).toHaveValue('r1');
+    expect(screen.queryByText(/입력은 보존했으며/)).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '1번 자리' })).toBeEnabled();
+  });
+  it('고르던 첫 단계 편성도 내 무작위 배정 결과로 바뀌고 경고하지 않는다', async () => {
+    let view = data();
+    server.use(http.get(base, () => success(view)), http.post(`${base}/randomize`, () => {
+      view = { ...view, revision: 2, pools: view.pools.map(pool => ({ ...pool, assigned: true, registrationIds: ['r1', 'r2'] })) };
+      return success(view);
+    })); show();
+    fireEvent.change(await screen.findByRole('combobox', { name: '1번 자리' }), { target: { value: 'r2' } });
+    fireEvent.click(screen.getByRole('button', { name: '첫 단계 무작위 배정' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue('r1'));
+    expect(screen.queryByText(/입력은 보존했으며/)).not.toBeInTheDocument();
+  });
+  it('다른 사람이 바꾼 배정은 고르던 것이 없어도 계속 경고한다', async () => {
+    let view = data();
+    server.use(http.get(base, () => success(view)));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite /></QueryClientProvider>);
+    await screen.findByRole('combobox', { name: '1번 자리' });
+    view = { ...view, revision: 2, pools: view.pools.map(pool => ({ ...pool, assigned: true, registrationIds: ['r1', 'r2'] })) };
+    act(() => { client.setQueryData(['stages', 'staged'], view); });
+    expect(await screen.findByText(/입력은 보존했으며/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '미정 자리 포함 초안 저장' })).toBeDisabled();
+  });
+  it('동률 「정하기」로 열면 그 편성을 고른 채 결정 칸을 화면 맨 위로 올린다', async () => {
+    const view = data(), tied = { ...view.pools[0], key: 'second', name: '2위 리그', stageIndex: 1, sources: [{ poolKey: 'league', rank: 1 }, { poolKey: 'league', rank: 2 }], candidates: [['r1', 'r2'], ['r1', 'r2']] };
+    view.pools.push(tied); view.config.stages.push({ key: 'next', name: '다음', pools: [tied] });
+    server.use(http.get(base, () => success(view)));
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    // jsdom 에는 레이아웃이 없어 스크롤을 구현하지 않는다 — 어느 요소를 올리는지만 기록한다.
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { scrolled.push(this); };
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(<QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite compactNavigation initialPoolKey="second" /></QueryClientProvider>);
+      expect(await screen.findByLabelText('동률 결정 사유')).toBeInTheDocument();
+      expect(screen.getAllByRole('combobox', { name: '관리할 편성' })[0]).toHaveValue('second');
+      await waitFor(() => expect(scrolled).toHaveLength(1));
+      expect(scrolled[0]).toContainElement(screen.getByRole('combobox', { name: /1번 자리/ }));
+      expect(scrolled[0]).toContainElement(screen.getByLabelText('동률 결정 사유'));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
   it('완료 대회는 구조·배정을 잠그고 이름·최종 순위 구간은 실제 표시 API로 저장한다', async () => {
     let view = data(), payload: unknown;
     server.use(http.get(base, () => success(view)), http.put(`${base}/names`, async ({ request }) => {

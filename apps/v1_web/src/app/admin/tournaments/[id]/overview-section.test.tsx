@@ -15,6 +15,15 @@ const h = vi.hoisted(() => ({
   search: 'x=1',
   replace: vi.fn(),
   basePath: undefined as string | undefined,
+  stageView: { current: { data: undefined } as { data?: unknown } },
+  stageViewCalls: [] as Array<{ id: string; options?: { enabled?: boolean } }>,
+}));
+
+vi.mock('@/hooks/use-stage-plan', () => ({
+  useStagePlanView: (id: string, options?: { enabled?: boolean }) => {
+    h.stageViewCalls.push({ id, options });
+    return options?.enabled === false ? { data: undefined } : h.stageView.current;
+  },
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
@@ -37,6 +46,8 @@ beforeEach(() => {
   h.search = 'x=1';
   h.basePath = undefined;
   h.replace.mockClear();
+  h.stageView.current = { data: undefined };
+  h.stageViewCalls.length = 0;
 });
 
 /** 비어 있는 설정이 하나도 없는 접수 중 대회 — 각 시험이 필요한 값만 바꾼다. */
@@ -374,5 +385,56 @@ describe('TournamentOverviewSection — 방금 만든 초안 안내', () => {
 
     expect(screen.getByRole('status')).toBeInTheDocument();
     expect(h.replace).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TournamentOverviewSection — 자동 진출 완전 동률', () => {
+  const autoPlan: StagePlan = { version: 1, autoAdvance: true, stages: [{ key: 'pre', name: '예선', pools: [] }, { key: 'main', name: '본선', pools: [] }] };
+  /** 2위 리그의 두 번째 자리(E조 2위)에 후보가 둘 — 자동 진출이 멈춘 상태. */
+  function stageView(candidates: string[][], assigned = false) {
+    return {
+      revision: 4,
+      config: autoPlan,
+      registrations: [],
+      pools: [{ key: 'main-2', name: '2위 리그', stageKey: 'main', stageName: '본선', stageIndex: 1, format: 'league', capacity: 2, legs: 1,
+        sources: [{ poolKey: 'pre-a', rank: 2 }, { poolKey: 'pre-e', rank: 2 }], generated: true, assigned, complete: false, stale: false, started: false,
+        sourceVersion: 'v', candidates, registrationIds: [null, null], fixtureIds: [], slots: [], standings: [] }],
+    };
+  }
+
+  it('동률로 멈춘 편성마다 한 줄과 「정하기」를 두고, 대진 탭의 단계 관리로 그 편성을 연다', () => {
+    h.stageView.current = { data: stageView([['a2'], ['e2', 'e3']]) };
+    renderWith({ stagePlan: autoPlan });
+
+    const notice = screen.getByRole('list', { name: '동률 결정' });
+    expect(within(notice).getByText('동률 결정이 필요해요 · 2위 리그')).toBeInTheDocument();
+    expect(within(notice).getByRole('link', { name: '2위 리그 동률 정하기' })).toHaveAttribute('href', `${BASE}/bracket?tie=main-2`);
+  });
+
+  it('대회 운영자 화면에서는 그 화면의 대진 탭으로 보낸다', () => {
+    h.basePath = '/tournament-management/tournaments/tournament-1';
+    h.stageView.current = { data: stageView([['a2'], ['e2', 'e3']]) };
+    renderWith({ stagePlan: autoPlan });
+
+    expect(screen.getByRole('link', { name: '2위 리그 동률 정하기' })).toHaveAttribute('href', '/tournament-management/tournaments/tournament-1/bracket?tie=main-2');
+  });
+
+  it('대조군: 사유로 확정했거나 후보가 한 팀씩이면 아무것도 보이지 않는다', () => {
+    h.stageView.current = { data: stageView([['a2'], ['e2', 'e3']], true) };
+    const { unmount } = renderWith({ stagePlan: autoPlan });
+    expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
+    unmount();
+
+    h.stageView.current = { data: stageView([['a2'], ['e2']]) };
+    renderWith({ stagePlan: autoPlan });
+    expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
+  });
+
+  it('자동 진출이 꺼졌거나 단계형이 아닌 대회는 단계 구성을 묻지 않는다(단계형 전용 API)', () => {
+    renderWith({ stagePlan: { ...autoPlan, autoAdvance: false } });
+    renderWith({ stagePlan: null });
+
+    expect(h.stageViewCalls.length).toBeGreaterThan(0);
+    expect(h.stageViewCalls.every(call => call.options?.enabled === false)).toBe(true);
   });
 });

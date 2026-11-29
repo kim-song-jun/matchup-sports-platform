@@ -50,6 +50,8 @@ export interface BracketTools {
   menus: { teamFill: ActionSheetAction[]; match: ActionSheetAction[]; timeVenue: ActionSheetAction[] };
   create: { key: BracketCreateKey; label: string } | null;
   openCreate: () => void;
+  /** Opens the stage manager on one pool (tie decision links). */
+  openStagePool: (poolKey: string) => void;
   resetError: string | null;
   dialogs: ReactNode;
 }
@@ -65,6 +67,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
   const randomFill = useV1RandomFillSlots(tournamentId, 'tournament');
   const resetFlow = useBracketResetFlow(tournamentId, canWrite, showToast);
   const [dialog, setDialog] = useState<OpenDialog>(null);
+  const [stagePoolKey, setStagePoolKey] = useState<string | undefined>(undefined);
   // 경기 열기 요청은 그림 보기에서 낸 것만 남긴다 — 목록에서 낸 요청은 그림이 나중에 마운트되며 먼저 소비해 패널을 뜻밖에 연다.
   // 대진을 다시 읽는 동안 보기가 바뀔 수 있어 요청하는 순간의 보기를 ref 로 읽는다.
   const viewRef = useRef(view);
@@ -104,7 +107,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
   const create = bracketCreateAction({ format, hasStagePlan, canWrite });
   const openCreate = (key: BracketCreateKey) => {
     if (key === 'template') setDialog('template');
-    else if (key === 'stage') setDialog('stage');
+    else if (key === 'stage') { setStagePoolKey(undefined); setDialog('stage'); }
     else setMultiFinals({ mode: 'create', open: true });
   };
 
@@ -120,7 +123,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
     'standings-fill': () => setDialog('standings'),
     finalists: () => setDialog('finalists'),
     'team-tray': () => controls.setTrayOpen(true),
-    'stage-teams': () => setDialog('stage'),
+    'stage-teams': () => { setStagePoolKey(undefined); setDialog('stage'); },
     'multi-finals-assign': () => setMultiFinals({ mode: 'assign', open: true }),
     'multi-finals-rules': () => setMultiFinals({ mode: 'rules', open: true }),
     'add-fixture': () => setDialog('add'),
@@ -194,7 +197,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
       ) : null}
       {dialog === 'finalists' ? <FinalistAssignmentDialog tournamentId={tournamentId} supportsRound12={supportsRound12} onClose={close} showToast={showToast} /> : null}
       {tournament !== undefined && hasStagePlan ? (
-        <StagePlanDialog open={dialog === 'stage'} onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={role === 'PLATFORM_OPS'} tournamentStatus={tournament.status} />
+        <StagePlanDialog open={dialog === 'stage'} onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={role === 'PLATFORM_OPS'} tournamentStatus={tournament.status} initialPoolKey={stagePoolKey} />
       ) : null}
       {format === 'league_knockouts' && !hasStagePlan ? (
         <MultiFinalsWizard
@@ -218,6 +221,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
     menus,
     create,
     openCreate: () => { if (create !== null) openCreate(create.key); },
+    openStagePool: (poolKey) => { setStagePoolKey(poolKey); setDialog('stage'); },
     resetError: resetFlow.error,
     dialogs,
   };

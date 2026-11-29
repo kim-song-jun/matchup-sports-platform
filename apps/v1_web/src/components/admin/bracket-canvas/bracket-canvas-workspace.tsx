@@ -32,6 +32,8 @@ import { useTeamPlacement } from './use-team-placement';
 
 export type BracketCanvasWorkspaceProps = {
   pool?: StagePool;
+  /** Teams in this pool still tied before an operator's reason (stage plans only). */
+  tiedRegistrationIds?: ReadonlySet<string>;
   sixTeamState?: V1SixTeamBracket | null;
   tournamentId: string;
   format: V1TournamentFormat | undefined;
@@ -44,6 +46,7 @@ export type BracketCanvasWorkspaceProps = {
 
 export function BracketCanvasWorkspace({
   pool,
+  tiedRegistrationIds,
   sixTeamState,
   tournamentId,
   format,
@@ -80,8 +83,8 @@ export function BracketCanvasWorkspace({
     [bracket],
   );
   const standingsGroups = useMemo(
-    () => (visible === undefined ? [] : buildLeagueStandings({ groups: visible.groups, standings: visible.standings })),
-    [visible],
+    () => (visible === undefined ? [] : buildLeagueStandings({ groups: visible.groups, standings: visible.standings, undecidedTieIds: tiedRegistrationIds })),
+    [visible, tiedRegistrationIds],
   );
   const filterMatchIds = useMemo(
     () => (controls.unscheduledOnly && visible ? new Set(visible.fixtures.filter((fixture) => fixture.scheduledAt === null).map((fixture) => fixture.id)) : undefined),

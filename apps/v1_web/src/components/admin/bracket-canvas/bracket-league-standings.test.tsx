@@ -54,4 +54,13 @@ describe('BracketLeagueStandings', () => {
     expect(cell).toHaveClass('flex-col');
     expect(cell).toContainElement(screen.getByText('동률'));
   });
+
+  it('사유로 정하기 전의 완전 동률 팀은 순위 칸에 순번 대신 「동률」이 보인다', () => {
+    render(<BracketLeagueStandings groups={[{ groupId: 'gE', name: 'E조', rows: [
+      row('e1', 'QC1106 리허설 17팀', 1), row('e2', 'QC1106 리허설 20팀', 2, { rankUndecided: true }), row('e3', 'QC1106 리허설 19팀', 3, { rankUndecided: true }), row('e4', 'QC1106 리허설 18팀', 4),
+    ] }]} />);
+    const rows = within(screen.getByRole('table', { name: 'E조 순위표' })).getAllByRole('row').slice(1);
+    expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['1', '동률', '동률', '4']);
+    expect(within(rows[1]).getByRole('cell', { name: 'QC1106 리허설 20팀' })).toBeInTheDocument();
+  });
 });

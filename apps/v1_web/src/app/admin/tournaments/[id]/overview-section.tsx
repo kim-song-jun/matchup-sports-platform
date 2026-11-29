@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, Eye, EyeOff } from 'lucide-react';
 import { AdminKpiCard, AdminKpiGridSkeleton } from '@/components/admin';
 import { useV1AdminTournament } from '@/hooks/use-v1-api';
+import { useStagePlanView } from '@/hooks/use-stage-plan';
+import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/stage-tie-notice';
+import { pendingStageTieDecisions } from '@/lib/stage-ties';
 import { isBracketPublished } from '@/lib/bracket-visibility';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatDate, formatDateRange } from './tournament-admin-shared';
@@ -28,6 +31,8 @@ const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-blue-500 focus
 export function TournamentOverviewSection() {
   const { tournamentId, basePath: managementBasePath, overviewAdvance } = useTournamentAdmin();
   const { data: tournament, isPending, isError, error, refetch } = useV1AdminTournament(tournamentId);
+  const stageView = useStagePlanView(tournamentId, { enabled: Boolean(tournament?.stagePlan?.autoAdvance) });
+  const ties = useMemo(() => (stageView.data ? pendingStageTieDecisions(stageView.data) : []), [stageView.data]);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -165,7 +170,10 @@ export function TournamentOverviewSection() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <SetupCard items={items} isDraft={tournament.status === 'draft'} />
+        <div className="flex min-w-0 flex-col gap-3">
+          <StageTieNotice ties={ties} decideHref={(poolKey) => stageTieDecideHref(basePath, poolKey)} />
+          <SetupCard items={items} isDraft={tournament.status === 'draft'} />
+        </div>
         <ParticipantScreenCard
           tournamentId={tournamentId}
           view={resolveParticipantScreen(tournament)}

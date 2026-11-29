@@ -1,3 +1,4 @@
+import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../../common/competition/competition-visibility';
 import { ScheduleReminderService } from './schedule-reminder.service';
 
 describe('ScheduleReminderService', () => {
@@ -80,7 +81,7 @@ describe('ScheduleReminderService', () => {
     };
   }
 
-  it('rsvpDeadlineReminderHandler is a no-op when the schedule belongs to a fixture of a league on hold', async () => {
+  it('rsvpDeadlineReminderHandler is a no-op when the schedule belongs to a fixture of a deleted or held competition', async () => {
     const service = new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never);
     const createMany = jest.fn();
     const tx = txWith({
@@ -93,7 +94,7 @@ describe('ScheduleReminderService', () => {
 
     await service.rsvpDeadlineReminderHandler(claim('schedule-1') as never, tx as never);
 
-    expect(tx.v1TeamMatch.count).toHaveBeenCalledWith({ where: { id: 'tm-1', league: { is: { status: 'on_hold' } } } });
+    expect(tx.v1TeamMatch.count).toHaveBeenCalledWith({ where: { id: 'tm-1', NOT: LIVE_COMPETITION_TEAM_MATCH_WHERE } });
     expect(createMany).not.toHaveBeenCalled();
   });
 

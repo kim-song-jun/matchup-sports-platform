@@ -52,13 +52,9 @@
     "allowed": 1,
     "why": "FOR UPDATE locks only the tournament id while deleting an unstarted fixture. Immediately after this lock findTournamentOnSurface(tx, TOURNAMENT_KINDS) revalidates tournament kind and deletedAt before any mutation; league rows are rejected."
   },
-  "src/games/public-records/public-team-records.service.ts": {
-    "allowed": 2,
-    "why": "Public team-record page, summary, and available-season queries join the parent competition (regular league via league_id, otherwise the tournament via tournament_id) to filter is_public in SQL before pagination or aggregation. This prevents hidden league/tournament fixtures from leaking titles/results or revealing their existence through totals and season options; each query is a read-only public parent filter."
-  },
-  "src/games/public-records/team-record-public-sql.ts": {
+  "src/common/competition/competition-visibility.ts": {
     "allowed": 1,
-    "why": "Public team-record summary(public-team-records.service.ts) and the team-list card's recent-match count share the same public/official fact conditions (current official revision, visibility policy, is_public of the parent competition via league_id or tournament_id). The shared SQL fragment joins the parent competition in SQL so hidden league/tournament fixtures never leak through totals; keeping it in one file stops the list count and the team detail record from drifting apart."
+    "why": "The single raw-SQL form of the public competition predicate (PUBLIC_COMPETITION_TEAM_MATCH_WHERE): a team match is public unless its league_id or tournament_id row is private, soft-deleted or on hold. Raw-SQL readers (team records page, summary, season options and the team card's recent-match count) embed this fragment instead of joining v1_tournaments themselves, and the competition-visibility integration spec pins it to the Prisma where so the two never drift. It is a read-only existence filter by id with no kind condition because both kinds share the rule."
   },
   "src/league-matches/league-cover-image.service.ts": {
     "allowed": 1,

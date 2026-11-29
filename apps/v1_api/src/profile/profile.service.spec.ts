@@ -2,6 +2,7 @@ import { ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ACTIVITY_RELATION_COUNTS } from '../auth/empty-signup-account';
 import { issueEmailLinkToken } from '../auth/email-link-token';
+import { LIVE_COMPETITION_TEAM_MATCH_WHERE, PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { issuePhoneProofToken } from '../verification/phone-proof-token';
 import { issueEmailChangeToken } from './email-change-token';
@@ -958,7 +959,7 @@ describe('ProfileService tournament appearance aggregation', () => {
           participantId: { in: ['participant-1'] },
           resultRevision: {
             officialAt: { not: null },
-            game: { sourceType: 'TEAM_MATCH' },
+            game: { sourceType: 'TEAM_MATCH', teamMatch: { is: LIVE_COMPETITION_TEAM_MATCH_WHERE } },
           },
         },
         select: {
@@ -1029,7 +1030,7 @@ describe('ProfileService tournament appearance aggregation', () => {
           where: expect.objectContaining({
             resultRevision: {
               officialAt: { not: null },
-              game: { sourceType: 'TEAM_MATCH' },
+              game: { sourceType: 'TEAM_MATCH', teamMatch: { is: LIVE_COMPETITION_TEAM_MATCH_WHERE } },
             },
           }),
         }),
@@ -1170,7 +1171,7 @@ describe('ProfileService tournament appearance aggregation', () => {
             resultRevision: expect.objectContaining({
               game: expect.objectContaining({
                 teamMatch: {
-                  is: { AND: [{ OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] }, { OR: [{ tournamentId: null }, { tournament: { is: { isPublic: true } } }] }] },
+                  is: PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
                 },
               }),
             }),

@@ -4,12 +4,12 @@ import {
   findTournamentOnSurface,
   findTournamentOnSurfaceOrThrow,
   findPublicTournamentOnSurface,
-  PUBLIC_TOURNAMENT_VISIBILITY_WHERE,
   LEAGUE_KINDS,
   TOURNAMENT_KINDS,
   tournamentKindCondition,
   type TournamentSurfaceClient,
 } from './tournament-surface-lookup';
+import { PUBLIC_COMPETITION_WHERE } from '../common/competition/competition-visibility';
 
 /**
  * **이 스펙이 잡아야 하는 버그 세 가지** — 전부 조용히 통과하는 종류다:
@@ -140,7 +140,7 @@ describe('findPublicTournamentOnSurface', () => {
     expect(calls[0].where).toEqual({
       AND: [
         { OR: [{ kind: V1CompetitionKind.regular_league }] },
-        PUBLIC_TOURNAMENT_VISIBILITY_WHERE,
+        PUBLIC_COMPETITION_WHERE,
         { id: 'private-league' },
       ],
     });

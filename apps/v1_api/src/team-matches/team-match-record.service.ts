@@ -3,6 +3,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException, U
 import { Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { completeTeamMatchAtResultBoundary } from '../games/team-match-result-boundary';
 import { canonicalGameCommandPayloadHash, toGameHttpException } from '../games/games.service';
@@ -69,7 +70,11 @@ export class TeamMatchRecordService {
   }
 
   private async assertVisible(tx: Tx, game: Loaded, user: V1AuthUser | null) {
-    if (!['cancelled', 'archived'].includes(game.teamMatch!.status)) return;
+    const match = game.teamMatch!;
+    // 비공개·삭제·보류된 대회·리그의 경기도 취소 경기처럼 운영자에게만 보인다.
+    const onPublicCompetition = (match.leagueId === null && match.tournamentId === null) ||
+      (await tx.v1TeamMatch.count({ where: { id: match.id, ...PUBLIC_COMPETITION_TEAM_MATCH_WHERE } })) > 0;
+    if (onPublicCompetition && !['cancelled', 'archived'].includes(match.status)) return;
     const admin = user?.accountStatus === 'active'
       ? await tx.v1AdminUser.findFirst({ where: { userId: user.id, status: 'active', user: { accountStatus: 'active' } }, select: { id: true } })
       : null;

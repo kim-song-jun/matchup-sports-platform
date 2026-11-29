@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { PUBLIC_COMPETITION_TEAM_MATCH_WHERE, PUBLIC_COMPETITION_WHERE } from '../../common/competition/competition-visibility';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PublicUserRecordsService } from './public-user-records.service';
 
@@ -213,7 +214,7 @@ describe('PublicUserRecordsService', () => {
           resultRevision: expect.objectContaining({
             game: expect.objectContaining({
               teamMatch: {
-                is: { AND: [{ OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] }, { OR: [{ tournamentId: null }, { tournament: { is: { isPublic: true } } }] }] },
+                is: PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
               },
             }),
           }),
@@ -223,7 +224,7 @@ describe('PublicUserRecordsService', () => {
     expect(prisma.v1TournamentAward.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          tournament: { is: { isPublic: true } },
+          tournament: { is: PUBLIC_COMPETITION_WHERE },
         }),
       }),
     );
@@ -648,7 +649,7 @@ describe('PublicUserRecordsService', () => {
             game: {
               sourceType: 'TEAM_MATCH',
               teamMatch: {
-                is: { AND: [{ OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] }, { OR: [{ tournamentId: null }, { tournament: { is: { isPublic: true } } }] }] },
+                is: PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
               },
             },
           }),

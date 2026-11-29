@@ -173,7 +173,7 @@ export function matchDescriptionFallback(
 
 export function buildNoIndexMetadata(title: string, description?: string): Metadata {
   return {
-    title,
+    title: pageTitle(title),
     ...(description ? { description } : {}),
     robots: { index: false, follow: false, nocache: true },
   };

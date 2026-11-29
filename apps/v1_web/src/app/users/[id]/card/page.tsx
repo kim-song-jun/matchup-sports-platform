@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { absoluteSiteUrl } from '@/lib/seo';
+import { absoluteSiteUrl, withSiteTitleTail } from '@/lib/seo';
 import { PlayerCardShareClient } from '@/components/users/player-card-share-client';
 import { fetchPublicProfileForOg } from './fetch-profile';
 
@@ -40,12 +40,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       type: 'profile',
       locale: 'ko_KR',
       siteName: 'Teameet',
-      title: `${title} | Teameet`,
+      title: withSiteTitleTail(title),
       description,
       url: absoluteSiteUrl(`/users/${id}/card`),
     },
     // 1200×630 카드이므로 작은 정사각 미리보기(summary)가 아니라 큰 이미지로 띄운다.
-    twitter: { card: 'summary_large_image', title: `${title} | Teameet`, description },
+    twitter: { card: 'summary_large_image', title: withSiteTitleTail(title), description },
   };
 }
 

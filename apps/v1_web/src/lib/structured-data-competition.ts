@@ -1,7 +1,7 @@
 import type { PublicMatchDetail } from '@/components/public-game-records/types';
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
-import { absoluteSiteUrl, fixtureVenueText, officialScoreText } from '@/lib/seo';
-import { organizationId, teamReference, type JsonLdNode } from '@/lib/structured-data';
+import { absoluteSiteUrl, buildFixtureDescription, fixtureVenueText } from '@/lib/seo';
+import { defaultSocialImageUrl, organizationId, teamPerformers, teamReference, type JsonLdNode } from '@/lib/structured-data';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 
 /**
@@ -37,6 +37,9 @@ export function buildFixtureEventLd(
       : 'https://schema.org/EventScheduled',
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     inLanguage: 'ko-KR',
+    // 경기 페이지는 대표 이미지를 따로 정하지 않아 og:image 가 기본 이미지다.
+    image: defaultSocialImageUrl(),
+    description: buildFixtureDescription(match),
     organizer: { '@id': organizationId() },
   };
 
@@ -44,6 +47,8 @@ export function buildFixtureEventLd(
   const away = teamReference(match.away?.teamId, match.away?.teamName);
   if (home) node.homeTeam = home;
   if (away) node.awayTeam = away;
+  const performer = teamPerformers(home, away);
+  if (performer.length > 0) node.performer = performer;
 
   const venue = fixtureVenueText(match);
   if (venue) {
@@ -64,7 +69,5 @@ export function buildFixtureEventLd(
     node.location = location;
   }
 
-  const score = officialScoreText(match, homeName, awayName);
-  if (score) node.description = score;
   return node;
 }

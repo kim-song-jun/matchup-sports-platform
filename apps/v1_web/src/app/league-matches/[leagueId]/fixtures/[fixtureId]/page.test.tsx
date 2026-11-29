@@ -51,6 +51,33 @@ describe('리그 경기 상세 JSON-LD', () => {
     ]));
   });
 
+  it('JSON-LD description 은 검색 메타 설명과 같고, 두 팀을 performer 로 싣는다', async () => {
+    const params = { leagueId: 'lg1', fixtureId: 'f9' };
+    loadPublic.mockImplementation(async (path: string) => {
+      if (path === '/team-matches/f9') return {
+        ok: true,
+        data: {
+          teamMatchId: 'f9', title: '1주차', sportName: '풋살', startsAt: '2026-09-20T01:00:00.000Z',
+          placeName: '송파 풋살파크', status: 'matched',
+          hostTeam: { teamId: 'team-a', name: '송파 유나이티드' },
+          approvedOpponentTeam: { teamId: 'team-b', name: '한강 로버스' },
+          league: { leagueId: 'lg1', title: '송파 풋살 리그' },
+        } as unknown as V1TeamMatch,
+      };
+      return { ok: true, data: { fixtures: [] } };
+    });
+
+    const metadata = await generateMetadata({ params: Promise.resolve(params) });
+    const html = renderToStaticMarkup(await LeagueFixturePage({ params: Promise.resolve(params) }));
+    const event = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)]
+      .map((match) => JSON.parse(match[1]))
+      .find((node) => node['@type'] === 'SportsEvent');
+
+    expect(metadata.description).toContain('송파 풋살 리그');
+    expect(event.description).toBe(metadata.description);
+    expect(event.performer.map((team: { name: string }) => team.name)).toEqual(['송파 유나이티드', '한강 로버스']);
+  });
+
   it('경기 조회 upstream 실패는 indexable 빈 리그 경기 메타데이터를 내지 않는다', async () => {
     loadPublic.mockResolvedValueOnce({ ok: false });
 

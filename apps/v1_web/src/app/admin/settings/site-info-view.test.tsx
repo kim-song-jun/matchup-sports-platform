@@ -82,17 +82,33 @@ describe('SiteInfoView (/admin/settings?tab=site-info)', () => {
     await ready();
     const days = screen.getByLabelText('비회원 문의 보관 기간(일)');
     expect(days).toHaveValue(365);
-    expect(days).toHaveAccessibleDescription(/"문의 처리 완료 후 1년"로 보여요/);
-    expect(days).toHaveAccessibleDescription(/늘려도 이미 받은 문의는 제출 때 안내한 기간이 지나면 파기 대상이에요/);
-    expect(days).toHaveAccessibleDescription(/문의 관리 화면에서 직접 파기해요/);
+    expect(days).toHaveAccessibleDescription(
+      '동의 안내에 「문의 처리 완료 후 1년」으로 보여요. 늘려도 이미 받은 문의는 안내한 기간이 지나면 파기해요. 자동으로 안 지워져서 문의 관리에서 직접 파기해요.',
+    );
 
     await user.clear(days);
     await user.type(days, '730');
-    expect(days).toHaveAccessibleDescription(/"문의 처리 완료 후 2년"로 보여요/);
+    expect(days).toHaveAccessibleDescription(/「문의 처리 완료 후 2년」으로 보여요/);
     await user.click(screen.getByRole('button', { name: '저장' }));
 
     await waitFor(() => expect(putCalls).toHaveLength(1));
     expect(putCalls[0]).toEqual({ guestInquiryRetentionDays: 730 });
+  });
+
+  it('일 단위로 보이는 보관 기간에는 받침 ㄹ 에 맞게 「로」 조사를 쓴다', async () => {
+    const user = renderView();
+    await ready();
+    const days = screen.getByLabelText('비회원 문의 보관 기간(일)');
+    await user.clear(days);
+    await user.type(days, '30');
+    expect(days).toHaveAccessibleDescription(/「문의 처리 완료 후 30일」로 보여요/);
+  });
+
+  it('제목 아래 줄은 비웠을 때와 저장했을 때의 결과만 말한다', async () => {
+    renderView();
+    await ready();
+    expect(screen.getByText('비운 항목은 화면에서 빠지고, 저장하면 5분 안에 반영돼요.')).toBeInTheDocument();
+    expect(screen.queryByText(/푸터와 문의 페이지에 보이는 값이에요/)).not.toBeInTheDocument();
   });
 
   it.each(['0', '3651'])('보관 기간 %s 일은 보내지 않고 칸 아래에 범위를 알려 준다', async (value) => {

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { isSafePopupLink } from '../popups/popup-screen';
+import { isImageDimension, MAX_IMAGE_DIMENSION, type ImageDimensions } from '../uploads/image-dimensions';
 
 export type RichContentMark = {
   type: 'bold' | 'italic' | 'underline' | 'strike' | 'link';
@@ -175,8 +176,11 @@ function validateAttributes(
   }
   if (node.type === 'image') {
     if (!isRecord(attrs)) throw invalidContent('이미지 정보가 필요해요.');
-    const allowed = new Set(['assetId', 'src', 'alt', 'title']);
+    const allowed = new Set(['assetId', 'src', 'alt', 'title', 'width', 'height']);
     if (Object.keys(attrs).some((key) => !allowed.has(key))) throw invalidContent('이미지에 허용되지 않은 속성이 있어요.');
+    if ((attrs.width !== undefined || attrs.height !== undefined) && !hasImageDimensions(attrs)) {
+      throw invalidContent(`이미지 가로·세로는 함께 1~${MAX_IMAGE_DIMENSION} 사이 정수로 보내야 해요.`);
+    }
     const assetId = typeof attrs.assetId === 'string' ? attrs.assetId : '';
     const src = typeof attrs.src === 'string' ? attrs.src : '';
     const alt = typeof attrs.alt === 'string' ? attrs.alt.trim() : '';
@@ -192,6 +196,28 @@ function validateAttributes(
     return;
   }
   if (attrs !== undefined && Object.keys(attrs).length > 0) throw invalidContent(`${node.type} 노드에는 속성을 사용할 수 없어요.`);
+}
+
+function hasImageDimensions(attrs: Record<string, unknown>) {
+  return isImageDimension(attrs.width) && isImageDimension(attrs.height);
+}
+
+/**
+ * 가로·세로 없이 저장된 이미지 노드에 파일에서 읽은 크기를 채운 사본. 응답에만 싣고 저장값은 바꾸지 않는다 —
+ * 화면은 이 크기로 그림이 오기 전에 자리를 잡는다.
+ */
+export async function withImageDimensions<T>(content: T, read: (src: string) => Promise<ImageDimensions | null>): Promise<T> {
+  const visit = async (node: unknown): Promise<unknown> => {
+    if (!isRecord(node)) return node;
+    const next: Record<string, unknown> = { ...node };
+    if (Array.isArray(node.content)) next.content = await Promise.all(node.content.map(visit));
+    if (node.type === 'image' && isRecord(node.attrs) && typeof node.attrs.src === 'string' && !hasImageDimensions(node.attrs)) {
+      const dimensions = await read(node.attrs.src);
+      if (dimensions) next.attrs = { ...node.attrs, width: dimensions.width, height: dimensions.height };
+    }
+    return next;
+  };
+  return (await visit(content)) as T;
 }
 
 function validateTextAlignAttrs(attrs: Record<string, unknown> | undefined) {

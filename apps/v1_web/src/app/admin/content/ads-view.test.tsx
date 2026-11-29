@@ -56,7 +56,7 @@ function useBackend(campaigns: V1AdCampaign[], capabilities = ['status:write']) 
     }),
     http.post(`${api}/admin/content-assets`, () => {
       uploads.push('upload');
-      return ok({ assetId: `asset-${uploads.length}`, url: `/uploads/ads/uploaded-${uploads.length}.webp`, status: 'temporary' });
+      return ok({ assetId: `asset-${uploads.length}`, url: `/uploads/ads/uploaded-${uploads.length}.webp`, status: 'temporary', width: 1200, height: 628 });
     }),
     http.delete(`${api}/admin/content-assets/:assetId`, ({ params }) => {
       deletedAssets.push(String(params.assetId));
@@ -314,7 +314,7 @@ describe('AdsView create and edit', () => {
     server.use(
       http.post(`${api}/admin/content-assets`, async () => {
         await uploadHeld;
-        return ok({ assetId: 'asset-held', url: '/uploads/ads/held.webp', status: 'temporary' });
+        return ok({ assetId: 'asset-held', url: '/uploads/ads/held.webp', status: 'temporary', width: 1200, height: 628 });
       }),
     );
     const user = renderAds();

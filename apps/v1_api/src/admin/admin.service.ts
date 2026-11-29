@@ -13,7 +13,7 @@ import {
   OnModuleInit,
   Optional,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type V1ContentAsset } from '@prisma/client';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { KakaoUnlinkService } from '../auth/kakao-unlink.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
@@ -27,8 +27,8 @@ import { emitTeamDissolutionNotifications } from '../teams/team-dissolution.serv
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { isSafePopupLink, isSafePopupTargetPath } from '../popups/popup-screen';
 import { computeRevealedTeamTrustBatch } from '../reviews/team-trust-aggregation';
-import { normalizeRichContent } from '../content/rich-content';
-import { UploadedFile, UploadsService } from '../uploads/uploads.service';
+import { normalizeRichContent, withImageDimensions } from '../content/rich-content';
+import { readUploadImageDimensions, UploadedFile, UploadsService } from '../uploads/uploads.service';
 import { formatLevelRange } from '../sports/level-range';
 import {
   assertNoTeamAuthority,
@@ -211,19 +211,28 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     const stored = await this.uploadsService.storeFiles(files, user.id);
     const url = stored.urls[0];
     if (!url) throw new BadRequestException({ code: 'CONTENT_ASSET_REQUIRED', message: '이미지 파일을 선택해 주세요.' });
+    let asset: V1ContentAsset;
     try {
-      const asset = await this.prisma.v1ContentAsset.create({
+      asset = await this.prisma.v1ContentAsset.create({
         data: {
           url,
           storagePath: url.slice(`${UploadsService.SERVE_PREFIX}/`.length),
           uploadedByAdminUserId: admin.id,
         },
       });
-      return { assetId: asset.id, url: asset.url, status: asset.status };
     } catch (error) {
       await this.uploadsService.removeStoredUrl(url);
       throw error;
     }
+    // 편집기가 이 크기를 이미지 노드에 실어 저장한다. 읽지 못하면 null — 화면이 크기 없는 그림으로 그린다.
+    const dimensions = await readUploadImageDimensions(asset.url);
+    return {
+      assetId: asset.id,
+      url: asset.url,
+      status: asset.status,
+      width: dimensions?.width ?? null,
+      height: dimensions?.height ?? null,
+    };
   }
 
   async deleteContentAsset(user: V1AuthUser, assetId: string) {
@@ -1848,7 +1857,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     );
 
     return {
-      items: pageItems.map((row) => this.toAdminPopupRow(row)),
+      items: await Promise.all(pageItems.map((row) => this.toAdminPopupRow(row))),
       pageInfo: buildPageInfo({
         page: query.page,
         limit,
@@ -1866,7 +1875,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     if (!row) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Popup was not found' });
     }
-    return { popup: this.toAdminPopupRow(row) };
+    return { popup: await this.toAdminPopupRow(row) };
   }
 
   async createPopup(user: V1AuthUser, dto: CreateAdminPopupDto) {
@@ -1927,7 +1936,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       return popup;
     });
 
-    return { popup: this.toAdminPopupRow(row) };
+    return { popup: await this.toAdminPopupRow(row) };
   }
 
   async updatePopup(user: V1AuthUser, popupId: string, dto: UpdateAdminPopupDto) {
@@ -2006,7 +2015,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     });
 
     await this.removeAssetUrls(result.removedAssetUrls);
-    return { popup: this.toAdminPopupRow(result.popup) };
+    return { popup: await this.toAdminPopupRow(result.popup) };
   }
 
   async deletePopup(user: V1AuthUser, popupId: string) {
@@ -2094,7 +2103,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     // groupBy 는 status 를 제외한 같은 필터로 집계하므로 추가 쿼리 없이 정확하다.
     const total = query.status ? summary.byStatus[query.status] ?? 0 : summary.total;
     return {
-      items: pageItems.map((row) => this.toAdminNoticeRow(row)),
+      items: await Promise.all(pageItems.map((row) => this.toAdminNoticeRow(row))),
       pageInfo: buildPageInfo({
         page: query.page,
         limit,
@@ -2118,7 +2127,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     if (!row) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'Notice was not found' });
     }
-    return { notice: this.toAdminNoticeRow(row) };
+    return { notice: await this.toAdminNoticeRow(row) };
   }
 
   async createNotice(user: V1AuthUser, dto: CreateAdminNoticeDto) {
@@ -2167,7 +2176,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       return notice;
     });
 
-    return { notice: this.toAdminNoticeRow(row) };
+    return { notice: await this.toAdminNoticeRow(row) };
   }
 
   async updateNotice(user: V1AuthUser, noticeId: string, dto: UpdateAdminNoticeDto) {
@@ -2229,7 +2238,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     });
 
     await this.removeAssetUrls(result.removedAssetUrls);
-    return { notice: this.toAdminNoticeRow(result.notice) };
+    return { notice: await this.toAdminNoticeRow(result.notice) };
   }
 
   async deleteNotice(user: V1AuthUser, noticeId: string) {
@@ -3425,7 +3434,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     return { targetScreens, targetPaths, linkUrl, linkLabel };
   }
 
-  private toAdminPopupRow(row: {
+  private async toAdminPopupRow(row: {
     id: string;
     audience: string;
     title: string;
@@ -3449,7 +3458,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       audience: row.audience,
       title: row.title,
       body: row.body,
-      content: row.contentJson,
+      content: await withImageDimensions(row.contentJson, readUploadImageDimensions),
       contentVersion: row.contentVersion,
       targetScreens: row.targetScreens,
       targetPaths: row.targetPaths ?? [],
@@ -3465,7 +3474,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  private toAdminNoticeRow(row: {
+  private async toAdminNoticeRow(row: {
     id: string;
     audience: string;
     category: string;
@@ -3485,7 +3494,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       category: row.category,
       title: row.title,
       body: row.body,
-      content: row.contentJson,
+      content: await withImageDimensions(row.contentJson, readUploadImageDimensions),
       contentVersion: row.contentVersion,
       status: row.status,
       publishedAt: row.publishedAt,

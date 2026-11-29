@@ -55,7 +55,10 @@ function Row({ item, kind, selected, onSelect, title, overdue }: { item: ResultL
       >
         <span className="min-w-0">
           <span className="block break-words font-semibold text-[var(--text-strong)]">{title}</span>
-          {meta ? <span className="mt-0.5 block text-[length:var(--font-size-caption)] tabular-nums text-[var(--text-muted)]">{meta}</span> : null}
+          {meta ? (
+            // 고른 줄은 연파랑 바탕이라 회색 글자가 4.5:1 에 못 미친다 — 본문 회색으로 한 단계 올린다.
+            <span className={`mt-0.5 block text-[length:var(--font-size-caption)] tabular-nums ${selected ? 'text-[var(--text-body)]' : 'text-[var(--text-muted)]'}`}>{meta}</span>
+          ) : null}
           {warnings.length > 0 ? (
             <span className="mt-1 flex flex-wrap gap-1">
               {warnings.map((code) => (

@@ -318,7 +318,7 @@ function TeamGenderNotice({ title, detail, settingsHref }: TeamGenderNoticeProps
   return (
     <div
       role="status"
-      className="tm-text-label"
+      className="tm-text-label tm-on-tint"
       style={{
         marginTop: 12,
         padding: '12px 16px',
@@ -632,7 +632,7 @@ function ExpandableCheckRow({
                     padding: '2px 8px',
                     borderRadius: 'var(--radius-pill)',
                     background: consentType === 'required' ? 'var(--red50)' : 'var(--grey100)',
-                    color: consentType === 'required' ? 'var(--red700)' : 'var(--text-muted)',
+                    color: consentType === 'required' ? 'var(--red700)' : 'var(--text-body)',
                     fontWeight: 700,
                     lineHeight: 1.2,
                   }}
@@ -881,7 +881,7 @@ function AgreementsStep({
       {/* Free tournament notice */}
       {isFreeEntry ? (
         <Card pad={12} style={{ marginTop: 16, background: 'var(--grey50)' }}>
-          <p className="tm-text-caption" style={{ color: 'var(--text-muted)', lineHeight: 1.6 }}>
+          <p className="tm-text-caption" style={{ color: 'var(--text-body)', lineHeight: 1.6 }}>
             이 {competitionNoun}는 무료로 참가할 수 있어요.
           </p>
         </Card>

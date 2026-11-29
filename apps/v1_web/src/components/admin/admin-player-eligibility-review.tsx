@@ -292,7 +292,7 @@ export function EligibilityRulingPanel({
             rows={2}
             onChange={(event) => setNote(event.target.value)}
             placeholder="예: 소속내역에 동호인 팀만 있어요"
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--text-strong)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>
         <p className="m-0 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">

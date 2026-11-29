@@ -203,7 +203,7 @@ export function SiteInfoView() {
                     placeholder={isPending ? '불러오는 중...' : field.placeholder}
                     aria-invalid={fieldError ? true : undefined}
                     aria-describedby={describedBy || undefined}
-                    className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 aria-[invalid=true]:border-[var(--red500)] read-only:bg-[var(--surface-soft)] disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]"
+                    className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 aria-[invalid=true]:border-[var(--red500)] read-only:bg-[var(--surface-soft)] disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]"
                   />
                   {hint ? (
                     <span id={`${id}-hint`} className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{hint}</span>

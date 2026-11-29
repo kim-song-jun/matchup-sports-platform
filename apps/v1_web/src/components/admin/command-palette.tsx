@@ -159,7 +159,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             onChange={(e) => setInput(e.target.value)}
             placeholder="회원 닉네임·이메일, 팀명, 매치명 검색"
             aria-label="회원·팀·매치 전역 검색"
-            className="flex-1 min-h-[52px] bg-transparent text-[length:var(--font-size-body)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] outline-none"
+            className="flex-1 min-h-[52px] bg-transparent text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] outline-none"
             role="combobox"
             aria-expanded={items.length > 0}
             aria-controls="command-palette-results"

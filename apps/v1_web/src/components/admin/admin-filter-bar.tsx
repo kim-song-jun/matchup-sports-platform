@@ -77,7 +77,7 @@ export function AdminFilterBar({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
             className={[
-              'w-full h-[44px] pl-9 pr-4 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl',
+              'w-full h-[44px] pl-9 pr-4 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl',
               'placeholder:text-[var(--text-muted)] text-[var(--text-strong)]',
               'transition-colors focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
             ].join(' ')}

@@ -114,7 +114,7 @@ export function AdminReasonConfirmDialog({
             setReason(event.target.value);
             setMissingReason(false);
           }}
-          className="mt-2 min-h-[120px] w-full resize-y rounded-xl border border-[var(--border)] px-3 py-2 text-[length:var(--font-size-body-sm)] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          className="mt-2 min-h-[120px] w-full resize-y rounded-xl border border-[var(--border)] px-3 py-2 text-[length:var(--font-size-input)] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           placeholder={reasonPlaceholder}
           maxLength={REASON_MAX}
           disabled={pending}

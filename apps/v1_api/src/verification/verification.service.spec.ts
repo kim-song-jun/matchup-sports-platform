@@ -94,9 +94,11 @@ describe('VerificationService.confirm', () => {
     token.v1VerificationToken.findFirst.mockResolvedValue({ id: 't1', channel: 'email', target: 'a@b.com', codeHash, attemptCount: 0 });
     const service = new VerificationService(prisma, dispatcher, eventLogStub());
 
+    smsEventLog.record.mockClear();
     await expect(service.confirm(authUser, 'email', '000000')).rejects.toMatchObject({
       response: { code: 'VERIFICATION_CODE_MISMATCH' },
     });
+    expect(smsEventLog.record).toHaveBeenCalledWith(expect.objectContaining({ detail: '이메일 · 인증 시도 1/5' }));
     expect(token.v1VerificationToken.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { attemptCount: { increment: 1 } } }),
     );
@@ -110,9 +112,11 @@ describe('VerificationService.confirm', () => {
     });
     const service = new VerificationService(prisma, dispatcher, eventLogStub());
 
+    smsEventLog.record.mockClear();
     await expect(service.confirm(authUser, 'email', '123456')).rejects.toMatchObject({
       response: { code: 'VERIFICATION_TOO_MANY_ATTEMPTS' },
     });
+    expect(smsEventLog.record).toHaveBeenCalledWith(expect.objectContaining({ detail: '이메일 · 인증 시도 5회 초과' }));
   });
 
   it('compares only five of many concurrent guesses', async () => {
@@ -285,9 +289,13 @@ describe('VerificationService.requestEmail', () => {
     const deliverable = jest.spyOn(dispatcher, 'assertDeliveryAvailable').mockImplementation(() => undefined);
     const service = new VerificationService(prisma, dispatcher, eventLogStub());
 
+    smsEventLog.record.mockClear();
     await expect(service.requestEmail(authUser)).rejects.toMatchObject({
       response: { code: 'VERIFICATION_RESEND_COOLDOWN' },
     });
+    expect(smsEventLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.stringMatching(/^이메일 · 재발송 대기 \d+초$/) }),
+    );
     expect(handle.v1VerificationToken.create).not.toHaveBeenCalled();
     deliverable.mockRestore();
   });
@@ -341,7 +349,10 @@ describe('VerificationService 발송 총량 상한', () => {
     // 쿨다운("너무 빨리")과 상한("너무 많이")은 운영에서 다른 신호다 — 같은 타입으로
     // 남기면 알람에서 둘이 섞인다.
     expect(smsEventLog.record).toHaveBeenCalledWith(
-      expect.objectContaining({ eventType: 'VERIFICATION_SEND_QUOTA_EXCEEDED' }),
+      expect.objectContaining({
+        eventType: 'VERIFICATION_SEND_QUOTA_EXCEEDED',
+        detail: '휴대폰 · 24시간 발송 상한 도달 (대상 5/5, 요청자 0/10)',
+      }),
     );
   });
 

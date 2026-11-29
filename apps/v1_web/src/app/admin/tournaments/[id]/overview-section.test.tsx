@@ -299,7 +299,7 @@ describe('TournamentOverviewSection — 참가자 화면', () => {
 
   // 참가자 화면은 초안·비공개·취소 대회에 404 라서, 링크 대신 왜 못 여는지 한 줄을 둔다.
   it.each([
-    ['초안', { status: 'draft', isPublic: true }, '접수를 시작하면 참가자 화면을 열 수 있어요.'],
+    ['초안', { status: 'draft', isPublic: true }, '그 전에는 참가자 화면이 열리지 않아요.'],
     ['비공개', { status: 'open', isPublic: false }, '공개로 바꾸면 참가자 화면을 열 수 있어요.'],
     ['취소', { status: 'cancelled', isPublic: true }, '취소된 대회는 참가자 화면을 열 수 없어요.'],
   ] as [string, Partial<V1Tournament>, string][])('%s 대회는 참가자 화면 링크 대신 이유를 보인다', (_name, overrides, reason) => {

@@ -424,7 +424,9 @@ describe('RegistrationsTab — 명단 보기 창 안의 잠금과 마감 예외'
     fireEvent.click(screen.getByRole('button', { name: '확정' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('현재 0/8팀 확정 — 이 팀을 확정하면 1/8팀이 돼요. 명단 1/6명 — 최소 인원보다 적어요.');
+    expect(within(dialog).getByText('현재 0/8팀 확정 — 이 팀을 확정하면 1/8팀이 돼요.')).toBeInTheDocument();
+    // 경고는 본문에 이어 붙이지 않고 따로 한 줄 — 폰에서 「1/6」과 「명」 사이가 끊기지 않게.
+    expect(within(dialog).getByText('명단 1/6명 — 최소 인원보다 적어요.')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: '확정' }));
     await waitFor(() =>
       expect(confirmMutate).toHaveBeenCalledWith({ registrationId: 'reg-1', decision: 'confirm' }, expect.anything()),

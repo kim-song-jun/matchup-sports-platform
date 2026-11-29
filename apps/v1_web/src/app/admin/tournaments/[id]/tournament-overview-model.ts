@@ -251,7 +251,7 @@ export function resolveParticipantScreen(tournament: Pick<V1Tournament, 'status'
     return {
       badge: { label: '노출 안 됨', visible: false },
       description,
-      unavailableReason: '접수를 시작하면 참가자 화면을 열 수 있어요.',
+      unavailableReason: '그 전에는 참가자 화면이 열리지 않아요.',
     };
   }
   return { badge: { label: '공개 중', visible: true }, description, unavailableReason: null };

@@ -191,7 +191,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
                 ) : null}
               </div>
               {hasPublicResult && publicViewBlockedReason !== null ? (
-                <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">{publicViewBlockedReason}</p>
+                <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{publicViewBlockedReason}</p>
               ) : null}
               <ResultPanel
                 key={selected.gameId}

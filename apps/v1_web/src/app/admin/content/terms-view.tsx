@@ -509,7 +509,7 @@ export function TermsView() {
                       key={document.documentId}
                       onClick={() => setForm(documentForm(document))}
                       className={[
-                        'shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold',
+                        'min-h-[44px] shrink-0 rounded-xl border px-3 py-2 text-xs font-semibold',
                         form.documentId === document.documentId ? 'border-blue-400 bg-[var(--blue50)] text-[var(--blue700)]' : 'border-[var(--border)] text-[var(--text-muted)]',
                       ].join(' ')}
                     >

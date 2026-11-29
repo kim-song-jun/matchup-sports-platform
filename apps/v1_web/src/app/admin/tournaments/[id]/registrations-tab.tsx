@@ -161,12 +161,13 @@ export function RegistrationsTab({
     const shortfall = rosterShortfallText(reg.playerCount, minPlayers);
     const message = overCapacity
       ? `${capacityLine} 정원을 초과해 확정할 수 없어요 — 대신 대기 명단으로 처리할까요?`
-      : shortfall
-        ? `${capacityLine} ${shortfall}.`
-        : capacityLine;
+      : capacityLine;
     const ok = await confirmDialog({
       title: overCapacity ? '정원 초과 — 대기 처리' : '참가 확정',
       message,
+      details: !overCapacity && shortfall
+        ? <p className="tm-text-label text-[var(--text-body)] [word-break:keep-all]">{shortfall}.</p>
+        : undefined,
       confirmLabel: overCapacity ? '대기로 처리' : '확정',
       tone: overCapacity ? 'danger' : 'default',
     });

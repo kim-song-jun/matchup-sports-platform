@@ -104,6 +104,31 @@ describe('리그 보류·보류 해제 HTTP/DB 계약', () => {
     expect(await isTeamMatchInHeldLeague(prisma, fixtureIds[0])).toBe(false);
   });
 
+  it('삭제된 리그의 경기는 경기 알림 대상과 공개 팀 매치 목록·상세에서 빠지고, 되살리면 돌아온다', async () => {
+    const fixtureIds = (await prisma.v1TeamMatch.findMany({ where: { leagueId }, select: { id: true } })).map((row) => row.id);
+    const league = await prisma.v1Tournament.findUniqueOrThrow({ where: { id: leagueId }, select: { regionId: true } });
+    const reminded = async () =>
+      (await loadReminderGameSides(prisma, { gte: new Date(0) })).filter((side) => fixtureIds.includes(side.teamMatchId)).length;
+    const listed = async () => {
+      const res = await request(app.getHttpServer()).get('/api/v1/team-matches').query({ regionId: league.regionId ?? undefined, limit: 50 }).expect(200);
+      return (res.body.data.items as Array<{ teamMatchId: string }>).filter((item) => fixtureIds.includes(item.teamMatchId)).length;
+    };
+    const detailStatus = async () => (await request(app.getHttpServer()).get(`/api/v1/team-matches/${fixtureIds[0]}`)).status;
+    expect(fixtureIds.length).toBeGreaterThan(0);
+    expect(await reminded()).toBeGreaterThan(0);
+    expect(await listed()).toBe(fixtureIds.length);
+    expect(await detailStatus()).toBe(200);
+
+    await prisma.v1Tournament.update({ where: { id: leagueId }, data: { deletedAt: new Date() } });
+    try {
+      expect([await reminded(), await listed(), await detailStatus()]).toEqual([0, 0, 404]);
+    } finally {
+      await prisma.v1Tournament.update({ where: { id: leagueId }, data: { deletedAt: null } });
+    }
+    expect(await reminded()).toBeGreaterThan(0);
+    expect([await listed(), await detailStatus()]).toEqual([fixtureIds.length, 200]);
+  });
+
   it('보류 전에 비공개였으면 해제해도 비공개로 돌아가고, 사유 없는 보류와 일반 사용자는 거부한다', async () => {
     await admin('patch', '/visibility', { isPublic: false }).expect(200);
     await admin('post', '/hold', {}).expect(400);

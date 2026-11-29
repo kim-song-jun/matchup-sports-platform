@@ -10423,6 +10423,11 @@ button:has(> .tm-toggle):focus-visible {
   object-fit: contain;
 }
 
+/* 크기를 모르는 그림은 3:2 자리에 고정한다 — 그림이 와도 높이가 그대로고, 비율은 object-fit 이 지킨다. */
+.tm-rich-content figure img.tm-rich-image-unsized {
+  aspect-ratio: 3 / 2;
+}
+
 .tm-rich-content figcaption {
   margin-top: 8px;
   color: var(--text-caption);

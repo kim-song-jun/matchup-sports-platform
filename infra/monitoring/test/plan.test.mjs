@@ -186,6 +186,14 @@ test('plan creates one alarm per rule (prod + alpha subset) plus Lambda-errors a
   }
 });
 
+test('the Route 53 checks probe the API health endpoint and the static web manifest, not a rendered page', () => {
+  const probed = Object.fromEntries(buildInstallPlan(ids).filter((s) => s.args?.[1] === 'create-health-check').map((s) => {
+    const config = JSON.parse(s.args[s.args.indexOf('--health-check-config') + 1]);
+    return [s.id, config.ResourcePath];
+  }));
+  assert.deepEqual(probed, { 'health-api': '/api/v1/health', 'health-web': '/manifest.webmanifest' });
+});
+
 test('the webhook is only ever referenced by parameter name', () => {
   const text = JSON.stringify(buildInstallPlan(ids));
   assert.ok(!/hooks\.slack\.com/.test(text));

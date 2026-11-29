@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { normalizeRichContent, plainTextToRichContent } from './rich-content';
+import { normalizeRichContent, plainTextToRichContent, withImageDimensions, type RichContentNode } from './rich-content';
 
 function managedImage(index: number, extension = 'webp') {
   const suffix = index.toString(16).padStart(12, '0');
@@ -85,6 +85,16 @@ describe('rich content contract', () => {
       src: '/uploads/2026/07/11111111-1111-4111-8111-111111111111.webp',
       alt: 'Managed image',
     });
+  });
+
+  it('stores an image width and height sent together', () => {
+    const image = managedImage(1);
+    const result = normalizeRichContent({
+      type: 'doc',
+      content: [{ ...image, attrs: { ...image.attrs, width: 1080, height: 1350 } }],
+    });
+
+    expect(result.document.content[0].attrs).toMatchObject({ width: 1080, height: 1350 });
   });
 
   it('collapses trailing spaces and tabs before newlines the same way as before', () => {
@@ -213,6 +223,9 @@ describe('rich content contract', () => {
     { type: 'doc', content: [{ type: 'image', attrs: { assetId: '11111111-1111-4111-8111-111111111111', src: 'data:image/png;base64,abc', alt: '위험 이미지' } }] },
     { type: 'doc', content: [{ type: 'image', attrs: { assetId: '11111111-1111-4111-8111-111111111111', src: 'https://example.com/a.png', alt: '외부 이미지' } }] },
     { type: 'doc', content: [{ type: 'image', attrs: { assetId: '11111111-1111-4111-8111-111111111111', src: '/uploads/2026/07/11111111-1111-4111-8111-111111111111.webp', alt: 'Sized image', width: 320 } }] },
+    { type: 'doc', content: [{ type: 'image', attrs: { assetId: '11111111-1111-4111-8111-111111111111', src: '/uploads/2026/07/11111111-1111-4111-8111-111111111111.webp', alt: 'Fractional size', width: 320.5, height: 400 } }] },
+    { type: 'doc', content: [{ type: 'image', attrs: { assetId: '11111111-1111-4111-8111-111111111111', src: '/uploads/2026/07/11111111-1111-4111-8111-111111111111.webp', alt: 'Zero size', width: 0, height: 400 } }] },
+    { type: 'doc', content: [{ type: 'image', attrs: { assetId: '11111111-1111-4111-8111-111111111111', src: '/uploads/2026/07/11111111-1111-4111-8111-111111111111.webp', alt: 'String size', width: '320', height: '400' } }] },
     { type: 'doc', content: [{ type: 'image', attrs: { assetId: 'not-a-uuid', src: '/uploads/2026/07/not-a-uuid.webp', alt: 'Invalid id' } }] },
     { type: 'doc', content: [{ type: 'image', attrs: { assetId: '11111111-1111-4111-8111-111111111111', src: '/uploads/2026/07/11111111-1111-4111-8111-111111111111.webp', alt: '   ' } }] },
     { type: 'doc', content: [{ type: 'image', attrs: { assetId: '11111111-1111-4111-8111-111111111111', src: '/uploads/2026/07/11111111-1111-4111-8111-111111111111.webp', alt: 'Unknown attr', loading: 'lazy' } }] },
@@ -225,5 +238,33 @@ describe('rich content contract', () => {
     },
   ])('rejects unsafe or unsupported documents', (document) => {
     expect(() => normalizeRichContent(document)).toThrow(BadRequestException);
+  });
+});
+
+describe('withImageDimensions', () => {
+  const sized = { width: 1080, height: 1350 };
+  const read = jest.fn(async (src: string) => (src.includes('missing') ? null : sized));
+
+  it('크기 없는 이미지에만 파일에서 읽은 크기를 채우고, 원본 문서는 바꾸지 않는다', async () => {
+    const legacy = managedImage(1);
+    const stored = { ...managedImage(2), attrs: { ...managedImage(2).attrs, width: 640, height: 480 } };
+    const missing = { ...managedImage(3), attrs: { ...managedImage(3).attrs, src: '/uploads/2026/07/missing.webp' } };
+    const document: RichContentNode = {
+      type: 'doc',
+      content: [legacy, { type: 'bulletList', content: [{ type: 'listItem', content: [stored] }] }, missing],
+    };
+    const snapshot = JSON.parse(JSON.stringify(document));
+
+    const result = await withImageDimensions(document, read);
+
+    expect(result.content?.[0].attrs).toEqual({ ...legacy.attrs, ...sized });
+    expect(result.content?.[1].content?.[0].content?.[0].attrs).toEqual(stored.attrs);
+    expect(result.content?.[2].attrs).toEqual(missing.attrs);
+    expect(read).not.toHaveBeenCalledWith(stored.attrs.src);
+    expect(document).toEqual(snapshot);
+  });
+
+  it('본문이 없으면 그대로 돌려준다', async () => {
+    await expect(withImageDimensions(null, read)).resolves.toBeNull();
   });
 });

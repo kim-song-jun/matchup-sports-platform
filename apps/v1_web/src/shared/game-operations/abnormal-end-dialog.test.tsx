@@ -72,6 +72,13 @@ describe('AbnormalEndDialog — 몰수·중단 종료', () => {
     ).toBeInTheDocument();
   });
 
+  it('사유 안내는 사유가 공개 경기 기록에 남는다는 사실만 말한다', () => {
+    render(<AbnormalEndDialog sides={SIDES} open onCancel={vi.fn()} onConfirm={vi.fn()} />);
+
+    expect(screen.getByText(/사유는 공개 경기 기록에 함께 남아요\./)).toBeInTheDocument();
+    expect(screen.queryByText(/유일한 근거/)).not.toBeInTheDocument();
+  });
+
   it('사유를 적으면 선택한 종류와 함께 확정한다', () => {
     const onConfirm = vi.fn();
     render(<AbnormalEndDialog sides={SIDES} open onCancel={vi.fn()} onConfirm={onConfirm} />);

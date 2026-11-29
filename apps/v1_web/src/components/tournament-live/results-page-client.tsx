@@ -8,17 +8,19 @@ import { AdminEmpty } from '@/components/admin/admin-empty';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { canManageTournamentResults, useTournamentOpsRole } from '@/components/tournament-ops/role-context';
-import { overdueFixtureIdsOf, partitionResultFixtures } from '@/components/tournament-ops/result-partition';
+import { latestConfirmedOf, overdueFixtureIdsOf, partitionResultFixtures } from '@/components/tournament-ops/result-partition';
 import { buildLeagueFixtureTitles, resolveFixtureLabel } from '@/components/tournament-result-review/fixture-label';
 import { describeResultReviewError } from '@/components/tournament-result-review/result-review-copy';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useTournamentEndedFixtures } from '@/hooks/use-tournament-result-review';
 import { useV1Tournament } from '@/hooks/use-v1-api';
+import { extractErrorCode } from '@/lib/error-message';
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
 import { resolveTournamentLiveBase, resultsHref } from '@/lib/tournament-live-routes';
 import { ResultFixtureList, type ResultListItem } from './result-fixture-list';
 import { ResultPanel } from './result-panel';
+import { publicResultViewBlockedReason } from './result-public-view';
 
 /** 끝난 경기의 결과를 확정하거나 고치는 한 화면. */
 export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
@@ -66,9 +68,12 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
     [ended.data?.items, overdueFixtureIds],
   );
   const all = useMemo(() => [...pending, ...confirmed, ...voided], [pending, confirmed, voided]);
-  // 아무것도 고르지 않았거나 고른 경기가 목록에 없으면(딥링크 경기가 아직 안 끝났거나 이미 처리됨) 첫 확정 대기를 자동으로 연다.
+  // 아무것도 고르지 않았거나 고른 경기가 목록에 없으면(딥링크 경기가 아직 안 끝났거나 이미 처리됨) 첫 확정 대기를,
+  // 대기가 없으면 가장 늦게 치른 확정 경기를 자동으로 연다 — 대기를 다 처리한 뒤에도 오른쪽 칸이 비지 않게.
   // 자동으로 연 경기는 목록에 있는 동안 고정한다 — 15초 갱신에 앞 번호 경기가 끝나도 쓰던 패널이 바뀌면 안 된다.
-  const autoAnchorId = all.some((item) => item.fixtureId === autoFixtureId) ? autoFixtureId : (pending[0]?.fixtureId ?? null);
+  const autoAnchorId = all.some((item) => item.fixtureId === autoFixtureId)
+    ? autoFixtureId
+    : ((pending[0] ?? latestConfirmedOf(confirmed))?.fixtureId ?? null);
   if (autoAnchorId !== autoFixtureId) setAutoFixtureId(autoAnchorId);
   const selected =
     all.find((item) => item.fixtureId === pickedFixtureId) ?? all.find((item) => item.fixtureId === autoAnchorId) ?? null;
@@ -78,8 +83,9 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   // 정규 리그가 대회 라우트로 링크돼 404 가 된다.
   const hasPublicResult = selected !== null && !pending.some((item) => item.fixtureId === selected.fixtureId);
   const tournamentKind = tournament.data?.kind;
+  const publicViewBlockedReason = publicResultViewBlockedReason(tournament.data, tournament.isError ? extractErrorCode(tournament.error) : null);
   const publicHref =
-    hasPublicResult && tournamentKind !== undefined
+    hasPublicResult && publicViewBlockedReason === null && tournamentKind !== undefined
       ? fixtureDetailHref({
           isRegularLeague: tournamentKind === 'regular_league',
           competitionId: tournamentId,
@@ -154,6 +160,11 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
               overdueFixtureIds={overdueFixtureIds}
             />
           ) : null}
+          {isDesktop && selected === null ? (
+            <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              왼쪽에서 경기를 고르면 기록과 결과가 보여요.
+            </p>
+          ) : null}
           {showPanel ? (
             <div className="flex min-w-0 flex-col gap-3">
               {!isDesktop ? (
@@ -179,6 +190,9 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
                   </Link>
                 ) : null}
               </div>
+              {hasPublicResult && publicViewBlockedReason !== null ? (
+                <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">{publicViewBlockedReason}</p>
+              ) : null}
               <ResultPanel
                 key={selected.gameId}
                 gameId={selected.gameId}

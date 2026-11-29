@@ -856,6 +856,79 @@ describe('RecordedEventList — 한 줄 표시(compact)', () => {
   });
 });
 
+describe('RecordedEventList — 되돌린 기록(cancelledRecords)', () => {
+  const rowsOf = () => within(screen.getByRole('list', { name: '기록 목록' })).getAllByRole('listitem');
+  const kept = goal(1, HOME_SIDE_ID, 'p-jung', 60000);
+  const undone = goal(2, HOME_SIDE_ID, 'p-jung', 120000);
+  const cancel: GameEventRecord = {
+    ...goal(3, HOME_SIDE_ID, null, 120000),
+    type: 'CORRECTION',
+    reversesEventId: undone.id,
+    payload: { reason: '골 기록 되돌리기' },
+  };
+  const later = goal(4, AWAY_SIDE_ID, 'p-cho', 180000);
+  const events = [kept, undone, cancel, later];
+
+  it('기본은 되돌린 골과 「기록 취소」 줄을 둘 다 보여 준다', () => {
+    render(<RecordedEventList events={events} sides={SIDES} lineups={LINEUPS} />);
+    expect(rowsOf()).toHaveLength(4);
+    expect(screen.getByText(/취소된 기록/)).toBeInTheDocument();
+    expect(screen.getByText('기록 취소')).toBeInTheDocument();
+  });
+
+  it('hide 는 되돌린 골과 그 「기록 취소」 줄을 한 쌍으로 빼고 나머지 순서는 그대로 둔다', () => {
+    render(<RecordedEventList events={events} sides={SIDES} lineups={LINEUPS} cancelledRecords="hide" order="newest-first" />);
+    expect(rowsOf().map((row) => row.textContent)).toEqual([
+      expect.stringContaining('조현우'),
+      expect.stringContaining('정우진'),
+    ]);
+    expect(screen.queryByText(/취소된 기록|기록 취소/)).toBeNull();
+  });
+
+  it('hide 에서 보일 줄이 하나도 없으면 빈 목록 대신 「아직 기록이 없어요.」를 보인다', () => {
+    render(<RecordedEventList events={[undone, cancel]} sides={SIDES} lineups={LINEUPS} cancelledRecords="hide" />);
+    expect(screen.getByText('아직 기록이 없어요.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: '기록 목록' })).toBeNull();
+  });
+
+  it('toggle 은 처음에 쌍을 숨기고 「기록 전체 보기」를 누르면 회색 줄로 보여 주며 다시 숨길 수 있다', async () => {
+    const user = userEvent.setup();
+    render(<RecordedEventList events={events} sides={SIDES} lineups={LINEUPS} cancelledRecords="toggle" />);
+
+    expect(rowsOf()).toHaveLength(2);
+    expect(screen.queryByText(/취소된 기록|기록 취소/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '기록 전체 보기' }));
+    expect(rowsOf()).toHaveLength(4);
+    expect(screen.getByText(/취소된 기록/)).toBeInTheDocument();
+    expect(screen.getByText('기록 취소')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '되돌린 기록 숨기기' }));
+    expect(rowsOf()).toHaveLength(2);
+    expect(screen.getByRole('button', { name: '기록 전체 보기' })).toBeInTheDocument();
+  });
+
+  it('toggle 은 되돌린 기록이 없으면 버튼도 두지 않는다', () => {
+    render(<RecordedEventList events={[kept, later]} sides={SIDES} lineups={LINEUPS} cancelledRecords="toggle" />);
+    expect(rowsOf()).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /기록 전체 보기|되돌린 기록 숨기기/ })).toBeNull();
+  });
+
+  it('toggle 에서 보일 줄이 없어도 전체 보기로 되돌린 기록을 찾아볼 수 있다', async () => {
+    const user = userEvent.setup();
+    render(<RecordedEventList events={[undone, cancel]} sides={SIDES} lineups={LINEUPS} cancelledRecords="toggle" />);
+
+    expect(screen.getByText('아직 기록이 없어요.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '기록 전체 보기' }));
+    expect(rowsOf()).toHaveLength(2);
+  });
+
+  it('maxRows 는 숨기고 남은 줄을 센다', () => {
+    render(<RecordedEventList events={events} sides={SIDES} lineups={LINEUPS} cancelledRecords="hide" order="newest-first" maxRows={2} />);
+    expect(rowsOf()).toHaveLength(2);
+  });
+});
+
 describe('RecordedEventList — 콘솔 표시(plain)', () => {
   const handlers = { onAttachAssist: vi.fn(), onEditEvent: vi.fn(), onReverseEvent: vi.fn() };
 

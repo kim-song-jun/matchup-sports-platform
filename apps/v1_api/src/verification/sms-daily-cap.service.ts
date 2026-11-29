@@ -55,22 +55,6 @@ export class SmsDailyCapService {
     private readonly smsEventLog: SmsEventLogService,
   ) {}
 
-  /**
-   * 세지 않고, 이미 찬 상한만 거절한다. 호출자가 새 코드로 이전 코드를 무르기 전에 불러, 상한에 걸린 사람이
-   * 이미 받은 코드를 그대로 쓰게 한다. 동시 요청까지 막는 판정은 `reserve` 가 한다.
-   */
-  async assertAvailable(phone: string, ip: string | null | undefined, now = new Date()): Promise<void> {
-    const keys = smsSendCapKeys(phone, ip);
-    const rows = await this.prisma.v1SmsDailySendCount.findMany({
-      where: { kstDate: kstCalendarDate(now), OR: keys.map(({ scope, keyHash }) => ({ scope, keyHash })) },
-      select: { scope: true, keyHash: true, sendCount: true },
-    });
-    const full = keys.find((key) =>
-      rows.some((row) => row.scope === key.scope && row.keyHash === key.keyHash && row.sendCount >= key.limit),
-    );
-    if (full) await this.reject(full, phone);
-  }
-
   /** 모든 키에 한 통씩 원자적으로 센다. 하나라도 차 있으면 아무것도 세지 않고 429 로 거절한다. */
   async reserve(phone: string, ip: string | null | undefined, now = new Date()): Promise<SmsSendSlot> {
     const kstDate = kstCalendarDate(now);

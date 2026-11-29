@@ -96,7 +96,6 @@ export class VerificationService {
       return { sent: false, alreadyVerified: true, channel: 'phone' as const };
     }
     await this.assertResendCooldown('phone', phone);
-    await this.dispatcher.assertPhoneSendAllowed(phone, requesterIp);
     return this.issue('phone', user.id, phone, 'contact', requesterIp);
   }
 
@@ -367,38 +366,48 @@ export class VerificationService {
     const codeHash = await hashPassword(code);
 
     const expiresAt = new Date(Date.now() + CODE_TTL_MS);
-    const created = await this.prisma.$transaction(async (tx) => {
-      // 상한 확인과 토큰 생성 사이에 다른 요청이 끼어들면 상한이 무의미해진다 --
-      // 병렬로 N 개를 던지면 전부 "아직 여유 있음"을 읽고 통과한다. 확인과 기록을 한
-      // 트랜잭션에 묶고 advisory lock 으로 직렬화한다(형제 레인들과 같은 방식:
-      // attendance.service.ts / guest-recruitment.service.ts 의 lockIdempotencyScope).
-      //
-      // 상한이 둘(대상 번호 / 요청자)이므로 잠금도 둘이다. 대상 하나만 잠그면 같은
-      // 사용자가 **서로 다른 번호로** 병렬 요청할 때 요청자 상한이 그대로 레이스로
-      // 뚫린다. 순서는 항상 요청자 → 대상으로 고정한다 -- 모든 호출부가 같은 순서로
-      // 잡으면 서로를 기다리는 고리(교착)가 생기지 않는다.
-      const userScope = JSON.stringify(['verification-send-user', channel, userId]);
-      const targetScope = JSON.stringify(['verification-send-target', channel, target]);
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userScope}, 0))`;
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${targetScope}, 0))`;
-      // 잠금 밖의 쿨다운 확인은 빠른 거절일 뿐이다 — 같은 대상으로 동시에 들어온 요청은 둘 다 그걸 통과하므로 잠금 아래에서 다시 본다.
-      await this.assertResendCooldown(channel, target, tx);
-      await this.assertSendQuota(tx, channel, userId, target);
-      // 새 코드는 같은 목적의 이전 코드만 폐기한다 — 다른 흐름이 보낸 코드는 그대로 쓸 수 있어야 한다.
-      await tx.v1VerificationToken.updateMany({
-        where: { userId, channel, purpose, consumedAt: null },
-        data: { consumedAt: new Date() },
+    // 문자는 하루 상한에 한 통을 잡은 뒤에 이 트랜잭션이 돈다 — 상한이 거절하면 이전 코드를 폐기하지 않는다.
+    const createToken = () =>
+      this.prisma.$transaction(async (tx) => {
+        // 상한 확인과 토큰 생성 사이에 다른 요청이 끼어들면 상한이 무의미해진다 --
+        // 병렬로 N 개를 던지면 전부 "아직 여유 있음"을 읽고 통과한다. 확인과 기록을 한
+        // 트랜잭션에 묶고 advisory lock 으로 직렬화한다(형제 레인들과 같은 방식:
+        // attendance.service.ts / guest-recruitment.service.ts 의 lockIdempotencyScope).
+        //
+        // 상한이 둘(대상 번호 / 요청자)이므로 잠금도 둘이다. 대상 하나만 잠그면 같은
+        // 사용자가 **서로 다른 번호로** 병렬 요청할 때 요청자 상한이 그대로 레이스로
+        // 뚫린다. 순서는 항상 요청자 → 대상으로 고정한다 -- 모든 호출부가 같은 순서로
+        // 잡으면 서로를 기다리는 고리(교착)가 생기지 않는다.
+        const userScope = JSON.stringify(['verification-send-user', channel, userId]);
+        const targetScope = JSON.stringify(['verification-send-target', channel, target]);
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${userScope}, 0))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${targetScope}, 0))`;
+        // 잠금 밖의 쿨다운 확인은 빠른 거절일 뿐이다 — 같은 대상으로 동시에 들어온 요청은 둘 다 그걸 통과하므로 잠금 아래에서 다시 본다.
+        await this.assertResendCooldown(channel, target, tx);
+        await this.assertSendQuota(tx, channel, userId, target);
+        // 새 코드는 같은 목적의 이전 코드만 폐기한다 — 다른 흐름이 보낸 코드는 그대로 쓸 수 있어야 한다.
+        await tx.v1VerificationToken.updateMany({
+          where: { userId, channel, purpose, consumedAt: null },
+          data: { consumedAt: new Date() },
+        });
+        return tx.v1VerificationToken.create({
+          data: { userId, channel, purpose, target, codeHash, expiresAt },
+        });
       });
-      return tx.v1VerificationToken.create({
-        data: { userId, channel, purpose, target, codeHash, expiresAt },
-      });
-    });
 
+    let created: { id: string } | null = null as { id: string } | null;
     try {
-      await this.dispatcher.send(channel, target, code, { emailPurpose: EMAIL_PURPOSE_OF[purpose], userId, requesterIp });
+      await this.dispatcher.send(channel, target, code, {
+        emailPurpose: EMAIL_PURPOSE_OF[purpose],
+        userId,
+        requesterIp,
+        beforeDelivery: async () => {
+          created = await createToken();
+        },
+      });
     } catch (err) {
       // 발송 실패 시 방금 만든 토큰을 삭제해, 사용자가 재발송 쿨다운(대상 번호 기준)에 걸리지 않고 즉시 재요청할 수 있게 한다.
-      await this.prisma.v1VerificationToken.deleteMany({ where: { id: created.id } });
+      if (created) await this.prisma.v1VerificationToken.deleteMany({ where: { id: created.id } });
       throw err;
     }
 

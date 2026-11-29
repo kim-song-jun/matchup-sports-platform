@@ -64,10 +64,6 @@ describe('SMS daily send cap on PostgreSQL', () => {
       await cap.reserve(capped, null, LAST_MOMENT_OF_DAY);
     }
 
-    await expect(cap.assertAvailable(capped, null, LAST_MOMENT_OF_DAY)).rejects.toMatchObject({
-      status: 429,
-      response: { code: 'SMS_DAILY_LIMIT_EXCEEDED' },
-    });
     await expect(cap.reserve(capped, null, LAST_MOMENT_OF_DAY)).rejects.toMatchObject({
       status: 429,
       response: { code: 'SMS_DAILY_LIMIT_EXCEEDED' },
@@ -80,7 +76,7 @@ describe('SMS daily send cap on PostgreSQL', () => {
     expect(await sendCount(prisma, 'phone', capped, NEXT_DAY)).toBe(1);
 
     const refusals = await prisma.v1SmsEventLog.findMany({ where: { eventType: 'SMS_DAILY_LIMIT_EXCEEDED', phoneMasked: '0101' } });
-    expect(refusals).toHaveLength(2);
+    expect(refusals).toHaveLength(1);
     expect(refusals[0].detail).toContain('scope=phone');
   });
 
@@ -175,24 +171,29 @@ describe('SMS daily send cap through the phone code routes', () => {
   const kstToday = () => kstCalendarDate(new Date());
   const issue = (phone: string) => request(app.getHttpServer()).post('/api/v1/auth/phone/issue').send({ phone });
 
-  it('answers 429 SMS_DAILY_LIMIT_EXCEEDED for a number at its cap and creates no challenge', async () => {
+  it('answers 429 SMS_DAILY_LIMIT_EXCEEDED for a number at its cap and leaves the code it already received usable', async () => {
     const phone = '01000005501';
+    const issued = await issue(phone).expect(200);
+    const code = issued.body.data.devCode as string;
     const [phoneKey] = smsSendCapKeys(phone, null);
-    await prisma.v1SmsDailySendCount.create({
-      data: { scope: 'phone', keyHash: phoneKey.keyHash, kstDate: kstToday(), sendCount: SMS_DAILY_CAP.perPhone },
+    await prisma.v1SmsDailySendCount.update({
+      where: { scope_keyHash_kstDate: { scope: 'phone', keyHash: phoneKey.keyHash, kstDate: kstToday() } },
+      data: { sendCount: SMS_DAILY_CAP.perPhone },
     });
+    // Past the 30 s resend cooldown, so the cap is what answers.
+    await prisma.v1PhoneVerificationChallenge.update({ where: { phone }, data: { expiresAt: new Date(Date.now() + 4 * 60_000) } });
 
     const response = await issue(phone).expect(429);
 
     expect(response.body).toMatchObject({ code: 'SMS_DAILY_LIMIT_EXCEEDED', message: expect.stringContaining('자정') });
-    expect(await prisma.v1PhoneVerificationChallenge.findUnique({ where: { phone } })).toBeNull();
+    await request(app.getHttpServer()).post('/api/v1/auth/phone/verify').send({ phone, code }).expect(200);
   });
 
   it('counts the caller IP across numbers and refuses a new number once that IP is at its cap', async () => {
     await issue('01000005502').expect(200);
     const ipRows = await prisma.v1SmsDailySendCount.findMany({ where: { scope: 'ip', kstDate: kstToday() } });
     expect(ipRows).toHaveLength(1);
-    expect(ipRows[0].sendCount).toBe(1);
+    expect(ipRows[0].sendCount).toBe(2); // this number and the one in the test above, from the same caller
 
     await prisma.v1SmsDailySendCount.update({
       where: { scope_keyHash_kstDate: { scope: 'ip', keyHash: ipRows[0].keyHash, kstDate: ipRows[0].kstDate } },

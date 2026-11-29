@@ -41,22 +41,26 @@ export class PhoneVerificationService {
 
   async issueChallenge(phone: string, requesterIp?: string | null): Promise<{ expiresAt: string; devCode?: string }> {
     await this.assertResendCooldown(phone);
-    await this.dispatcher.assertPhoneSendAllowed(phone, requesterIp);
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const codeHash = await hashPassword(code);
     const expiresAt = new Date(Date.now() + CODE_TTL_MS);
 
-    await this.prisma.v1PhoneVerificationChallenge.upsert({
-      where: { phone },
-      update: { codeHash, expiresAt, attemptCount: 0, verifiedAt: null },
-      create: { phone, codeHash, expiresAt },
-    });
-
+    let stored = false as boolean;
     try {
-      await this.dispatcher.send('phone', phone, code, { requesterIp });
+      await this.dispatcher.send('phone', phone, code, {
+        requesterIp,
+        beforeDelivery: async () => {
+          await this.prisma.v1PhoneVerificationChallenge.upsert({
+            where: { phone },
+            update: { codeHash, expiresAt, attemptCount: 0, verifiedAt: null },
+            create: { phone, codeHash, expiresAt },
+          });
+          stored = true;
+        },
+      });
     } catch (err) {
       // 발송 실패 시 방금 만든 챌린지를 정리해, 사용자가 재발송 쿨다운에 걸리지 않고 즉시 재요청할 수 있게 한다.
-      await this.prisma.v1PhoneVerificationChallenge.deleteMany({ where: { phone } });
+      if (stored) await this.prisma.v1PhoneVerificationChallenge.deleteMany({ where: { phone } });
       throw err;
     }
 

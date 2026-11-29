@@ -56,8 +56,10 @@ function dispatcherMock(devEcho = true) {
   return {
     devEcho,
     mayEchoCode: jest.fn().mockResolvedValue(devEcho),
-    assertPhoneSendAllowed: jest.fn().mockResolvedValue(undefined),
-    send: jest.fn().mockResolvedValue(undefined),
+    // Like the real dispatcher, the code is stored only once the send has its slot.
+    send: jest.fn(async (_channel: string, _target: string, _code: string, options?: { beforeDelivery?: () => Promise<void> }) => {
+      await options?.beforeDelivery?.();
+    }),
   } as unknown as VerificationDispatcherService;
 }
 
@@ -73,7 +75,7 @@ describe('PhoneVerificationService (MT SMS OTP)', () => {
 
     expect(res.expiresAt).toBeDefined();
     expect(res.devCode).toMatch(/^\d{6}$/);
-    expect(dispatcher.send).toHaveBeenCalledWith('phone', PHONE, res.devCode, { requesterIp: '203.0.113.7' });
+    expect(dispatcher.send).toHaveBeenCalledWith('phone', PHONE, res.devCode, expect.objectContaining({ requesterIp: '203.0.113.7' }));
     const row = (prisma as never as { __store: Map<string, ChallengeRow> }).__store.get(PHONE)!;
     expect(row.codeHash).toBeTruthy();
     expect(row.codeHash).not.toBe(res.devCode); // 평문 저장 금지
@@ -87,13 +89,12 @@ describe('PhoneVerificationService (MT SMS OTP)', () => {
     const store = (prisma as never as { __store: Map<string, ChallengeRow> }).__store;
     store.get(PHONE)!.expiresAt = new Date(Date.now() + 4 * 60 * 1000); // past the 30 s resend cooldown
     const sentBefore = { ...store.get(PHONE)! };
-    (dispatcher.assertPhoneSendAllowed as jest.Mock).mockRejectedValueOnce(
+    (dispatcher.send as jest.Mock).mockRejectedValueOnce(
       new HttpException({ code: 'SMS_DAILY_LIMIT_EXCEEDED' }, HttpStatus.TOO_MANY_REQUESTS),
     );
 
     await expect(svc.issueChallenge(PHONE)).rejects.toMatchObject({ response: { code: 'SMS_DAILY_LIMIT_EXCEEDED' } });
 
-    expect(dispatcher.send).toHaveBeenCalledTimes(1);
     expect(store.get(PHONE)).toEqual(sentBefore);
     expect(await svc.verifyCode(PHONE, devCode!)).toBe(true);
   });

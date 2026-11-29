@@ -28,9 +28,6 @@ const eventLogStub = () => smsEventLog as unknown as SmsEventLogService;
 function capStub(counts = new Map<string, number>(), limit = 10): SmsDailyCapService {
   const refuse = () => new HttpException({ code: 'SMS_DAILY_LIMIT_EXCEEDED' }, HttpStatus.TOO_MANY_REQUESTS);
   return {
-    assertAvailable: async (phone: string) => {
-      if ((counts.get(phone) ?? 0) >= limit) throw refuse();
-    },
     reserve: async (phone: string) => {
       const used = counts.get(phone) ?? 0;
       if (used >= limit) throw refuse();
@@ -239,17 +236,34 @@ describe('VerificationDispatcherService', () => {
       expect(Object.fromEntries(counts)).toEqual({ '01012345678': 2 });
     });
 
-    it('상한이 찬 번호에는 문자를 보내지 않고 429 를 그대로 돌려준다', async () => {
+    it('상한이 찬 번호에는 새 코드를 저장하지도 보내지도 않고 429 를 그대로 돌려준다', async () => {
       const sms = smsMock(true);
       const counts = new Map([['01012345678', 1]]);
       const d = new VerificationDispatcherService(sms, emailMock(), eventLogStub(), prismaStub(), capStub(counts, 1));
+      const stored: string[] = [];
+      const storing = (phone: string) => ({ beforeDelivery: async () => { stored.push(phone); } });
 
-      await expect(d.send('phone', '01012345678', '123456')).rejects.toMatchObject({ response: { code: 'SMS_DAILY_LIMIT_EXCEEDED' } });
-      await expect(d.assertPhoneSendAllowed('01012345678')).rejects.toMatchObject({ response: { code: 'SMS_DAILY_LIMIT_EXCEEDED' } });
-      await expect(d.send('phone', '01087654321', '123456')).resolves.toBeUndefined();
+      await expect(d.send('phone', '01012345678', '123456', storing('01012345678'))).rejects.toMatchObject({
+        response: { code: 'SMS_DAILY_LIMIT_EXCEEDED' },
+      });
+      await expect(d.send('phone', '01087654321', '123456', storing('01087654321'))).resolves.toBeUndefined();
 
+      expect(stored).toEqual(['01087654321']);
       expect(sms.send).toHaveBeenCalledTimes(1);
       expect(sms.send).toHaveBeenCalledWith('01087654321', expect.any(String));
+    });
+
+    it('새 코드를 저장하지 못하면 문자를 보내지 않고 셈을 되돌린다', async () => {
+      const sms = smsMock(true);
+      const counts = new Map<string, number>();
+      const d = new VerificationDispatcherService(sms, emailMock(), eventLogStub(), prismaStub(), capStub(counts));
+
+      await expect(
+        d.send('phone', '01012345678', '123456', { beforeDelivery: async () => { throw new Error('cooldown under lock'); } }),
+      ).rejects.toThrow('cooldown under lock');
+
+      expect(sms.send).not.toHaveBeenCalled();
+      expect(counts.get('01012345678')).toBe(0);
     });
 
     it.each([

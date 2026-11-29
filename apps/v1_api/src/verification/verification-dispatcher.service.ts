@@ -20,6 +20,11 @@ export interface VerificationSendOptions {
   userId?: string;
   /** 문자 하루 상한을 IP 로도 센다. 없으면 받는 번호로만 센다. */
   requesterIp?: string | null;
+  /**
+   * 새 코드를 저장하는 일. 문자 상한에 한 통을 잡은 뒤, 보내기 전에 부른다 — 상한이 거절하면 아무것도 쓰지 않아
+   * 이미 받은 코드가 그대로 남는다. 이 단계가 실패해도 잡은 한 통은 되돌린다.
+   */
+  beforeDelivery?: () => Promise<void>;
 }
 
 /**
@@ -76,14 +81,6 @@ export class VerificationDispatcherService {
     });
   }
 
-  /**
-   * 문자 하루 상한이 이미 찼으면 세지 않고 429 로 거절한다. 새 코드를 만들어 이전 코드를 무르기 전에 불러, 상한에 걸린
-   * 사람이 이미 받은 코드를 계속 쓰게 한다. 상한을 실제로 지키는 곳은 `send` 다.
-   */
-  assertPhoneSendAllowed(phone: string, requesterIp?: string | null): Promise<void> {
-    return this.smsDailyCap.assertAvailable(phone, requesterIp);
-  }
-
   /** 문자는 보내기 전에 하루 상한에 한 통을 세고, 보내지 못하면 되돌린다. 모든 문자 발송이 이 길을 지난다. */
   async send(
     channel: V1VerificationChannel,
@@ -91,9 +88,13 @@ export class VerificationDispatcherService {
     code: string,
     options: VerificationSendOptions = {},
   ): Promise<void> {
-    if (channel !== 'phone') return this.deliver(channel, target, code, options);
+    if (channel !== 'phone') {
+      await options.beforeDelivery?.();
+      return this.deliver(channel, target, code, options);
+    }
     const slot = await this.smsDailyCap.reserve(target, options.requesterIp);
     try {
+      await options.beforeDelivery?.();
       await this.deliver(channel, target, code, options);
     } catch (err) {
       await this.smsDailyCap.release(slot);

@@ -24,6 +24,7 @@ import { OperationsBoardPhoneHeader } from './operations-board-phone-header';
 import { OperationsListView } from './operations-list-view';
 import { OperationsPhoneList } from './operations-phone-list';
 import { OperationsTimeline } from './operations-timeline';
+import { OpsFixtureTimeSheet } from './ops-fixture-time-sheet';
 import {
   NO_FIELD_KEY,
   buildBoardCards,
@@ -82,6 +83,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const [fieldPick, setFieldPick] = useState<string[] | null>(null);
   const [onlyChecks, setOnlyChecks] = useState(false);
   const [infoFixtureId, setInfoFixtureId] = useState<string | null>(null);
+  const [timeFixtureId, setTimeFixtureId] = useState<string | null>(null);
 
   const fixturesById = useMemo(() => new Map((tournament.data?.fixtures ?? []).map((f) => [f.id, f] as const)), [tournament.data?.fixtures]);
   const leagueTitles = useMemo(() => buildLeagueFixtureTitles(tournament.data?.leagueFixtures), [tournament.data?.leagueFixtures]);
@@ -155,8 +157,21 @@ export function OperationsBoardClient({ tournamentId }: Props) {
 
   const infoCard = infoFixtureId === null ? null : (cards.find((card) => card.fixtureId === infoFixtureId) ?? null);
   const openInfo = useCallback((card: BoardCard) => setInfoFixtureId(card.fixtureId), []);
+  // 시간·구장 저장(`PATCH /admin/fixtures/:id`)은 구장 배정과 같은 두 역할만 통과한다. 정규 리그 경기는 리그 일정 화면에서 바꾼다.
+  const canEditFixtureTime = canAssignOperations(role) && tournament.data?.kind !== 'regular_league';
+  const timeCard = timeFixtureId === null ? null : (cards.find((card) => card.fixtureId === timeFixtureId) ?? null);
+  const openFixtureTime = useCallback((card: BoardCard) => setTimeFixtureId(card.fixtureId), []);
+  const onEditFixtureTime = canEditFixtureTime ? openFixtureTime : undefined;
   const renderCard = (card: BoardCard, showField = false) => (
-    <BoardCardView key={card.fixtureId} card={card} liveBase={liveBase} consoleQuery={consoleQuery} showField={showField} onOpenInfo={openInfo} />
+    <BoardCardView
+      key={card.fixtureId}
+      card={card}
+      liveBase={liveBase}
+      consoleQuery={consoleQuery}
+      showField={showField}
+      onOpenInfo={openInfo}
+      onEditFixtureTime={onEditFixtureTime}
+    />
   );
 
   const isRefreshing = board.isFetching || fields.isFetching || staff.isFetching;
@@ -317,6 +332,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
               liveBase={liveBase}
               consoleQuery={consoleQuery}
               onOpenInfo={openInfo}
+              onEditFixtureTime={onEditFixtureTime}
             />
           ) : (
             <>
@@ -359,6 +375,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         consoleQuery={consoleQuery}
         onClose={() => setInfoFixtureId(null)}
       />
+      <OpsFixtureTimeSheet card={timeCard} tournamentId={tournamentId} onClose={() => setTimeFixtureId(null)} />
     </div>
   );
 }

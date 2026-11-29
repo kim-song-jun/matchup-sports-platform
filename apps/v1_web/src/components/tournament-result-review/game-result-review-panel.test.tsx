@@ -1,5 +1,7 @@
 import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installViewport } from '@/test/viewport';
 import { GameResultReviewPanel } from './game-result-review-panel';
 import type { TournamentGameDetail } from '@/hooks/use-tournament-result-review';
 
@@ -221,6 +223,38 @@ describe('GameResultReviewPanel — 결과 확정 확인 모달은 캐시가 아
     expect(rows.map((row) => /전반 (\d+)/.exec(row.textContent ?? '')?.[1])).toEqual(['1', '7', '13']);
   });
 
+  it('경기 세부 기록은 되돌린 골과 「기록 취소」 줄을 숨기고, 「기록 전체 보기」에서만 보여 준다', async () => {
+    const event = (sequence: number, clockMs: number, extra: Record<string, unknown> = {}) => ({
+      id: `e${sequence}`, gameId: GAME_ID, sequence, clientEventId: `c${sequence}`, payloadHash: 'h', type: 'GOAL',
+      sideId: 'side-home', participantId: null, assistParticipantId: null, period: 1, clockMs,
+      occurredAt: '2026-08-11T00:05:00.000Z', receivedAt: '2026-08-11T00:05:00.000Z',
+      actorUserId: 'a', reversesEventId: null, payload: {}, ...extra,
+    });
+    eventsMock.state = {
+      data: {
+        events: [
+          event(1, 1 * 60000),
+          event(2, 7 * 60000),
+          event(3, 7 * 60000, { type: 'CORRECTION', reversesEventId: 'e2', payload: { reason: '골 기록 되돌리기' } }),
+          event(4, 13 * 60000),
+        ],
+        lastSequence: 4, gap: null,
+      },
+      isPending: false, isError: false, error: null, refetch: () => {},
+    };
+    const user = userEvent.setup();
+
+    render(<GameResultReviewPanel gameId={GAME_ID} />);
+
+    const rowsOf = () => within(screen.getByRole('list', { name: '기록 목록' })).getAllByRole('listitem');
+    expect(rowsOf().map((row) => /전반 (\d+)/.exec(row.textContent ?? '')?.[1])).toEqual(['1', '13']);
+    expect(screen.queryByText(/취소된 기록|기록 취소/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '기록 전체 보기' }));
+    expect(rowsOf()).toHaveLength(4);
+    expect(screen.getByText(/취소된 기록/)).toBeInTheDocument();
+  });
+
   it('단판 경기의 세부 기록은 "전반" 없이 시각만 보여준다', () => {
     mocks.useTournamentGame.mockReturnValue({
       data: gameDetail({ periods: [{ number: 1 }] }),
@@ -402,6 +436,11 @@ describe('GameResultReviewPanel — 재제출 폼도 결선 승부차기 가드�
 // Task 180 G6(F78·F80·F81) — 운영 콘솔이 경기 종료 직후 끼우는 압축판.
 describe('GameResultReviewPanel — 콘솔 확정 카드(variant="console")', () => {
   let officializeMutate: ReturnType<typeof vi.fn>;
+  let restoreViewport: (() => void) | undefined;
+  afterEach(() => {
+    restoreViewport?.();
+    restoreViewport = undefined;
+  });
 
   function setup(options: {
     actorRole?: TournamentGameDetail['actorRole'];
@@ -431,6 +470,7 @@ describe('GameResultReviewPanel — 콘솔 확정 카드(variant="console")', ()
   }
 
   it('감독관에게는 스코어가 맨 위인 확정 카드와 확정 버튼이 보이고, 세부 기록·처리 이력은 없다', () => {
+    restoreViewport = installViewport(1280);
     setup({ actorRole: 'tournament_director' });
     render(<GameResultReviewPanel gameId={GAME_ID} variant="console" />);
 
@@ -442,6 +482,16 @@ describe('GameResultReviewPanel — 콘솔 확정 카드(variant="console")', ()
     // 콘솔은 자기 이벤트 목록이 있으므로 검토 화면의 세부 기록·처리 이력을 되풀이하지 않는다.
     expect(screen.queryByText('경기 세부 기록')).toBeNull();
     expect(screen.queryByText('처리 이력')).toBeNull();
+  });
+
+  it('폰에서는 확정 버튼이 카드가 아니라 하단 바에 있고 같은 확정 흐름을 탄다', () => {
+    restoreViewport = installViewport(390);
+    setup({ actorRole: 'tournament_director' });
+    render(<GameResultReviewPanel gameId={GAME_ID} variant="console" />);
+
+    const card = screen.getByRole('region', { name: '결과 확정' });
+    expect(within(card).queryByRole('button', { name: '2 : 1 결과 확정' })).toBeNull();
+    expect(within(screen.getByRole('group', { name: '결과 확정 조작' })).getByRole('button', { name: '2 : 1 결과 확정' })).toBeEnabled();
   });
 
   it('플랫폼 운영자에게도 확정 카드가 보인다', () => {

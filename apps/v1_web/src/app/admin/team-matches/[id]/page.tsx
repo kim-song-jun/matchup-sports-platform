@@ -178,7 +178,7 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
                       onChange={(event) => setRejectReason(event.target.value)}
                       maxLength={500}
                       rows={3}
-                      className="mt-2 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-400/20"
+                      className="mt-2 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-400/20"
                       placeholder="신청 팀에 안내할 사유를 입력하세요"
                     />
                   </label>

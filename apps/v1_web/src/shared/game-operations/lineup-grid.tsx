@@ -218,7 +218,7 @@ export function LineupGrid({
             disabled={disabled}
             placeholder="등번호 또는 이름"
             autoComplete="off"
-            className="min-h-[44px] w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+            className="min-h-[44px] w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 text-[length:var(--font-size-input)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
           />
         </div>
       ) : null}

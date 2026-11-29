@@ -161,7 +161,7 @@ export function LeagueFeeCard({
   };
 
   const inputCls =
-    'mt-2 block min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)] disabled:opacity-60';
+    'mt-2 block min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] disabled:opacity-60';
   const labelCls = 'text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]';
   const locked = isFeeLocked(league.state);
   const disabled = !canWrite || locked || updateFee.isPending;

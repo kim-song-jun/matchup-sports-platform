@@ -72,11 +72,20 @@ describe('MatchProgressStrip — 진행 중 경기', () => {
     expect(penalty.textContent).toBe('승부차기(동점이면)');
   });
 
+  it.each([
+    ['글자가 숨은 단계', 3],
+    ['글자가 보이는 단계', 4],
+  ])('조건부 승부차기의 스크린리더 이름은 %s에서도 띄어쓰기 없는 「승부차기(동점이면)」 한 덩어리다', (_state, livePeriodNumber) => {
+    render(<MatchProgressStrip steps={finalWithExtra({ livePeriodNumber, breakBeforePeriodNumber: null })} label="경기 진행 단계" />);
+    const penalty = items().find((item) => item.getAttribute('data-step-state') === 'conditional') as HTMLElement;
+    // 이름을 보이는 글자와 따로 덧붙인 조각으로 나누면 브라우저가 그 사이에 공백을 넣어 「승부차기 (동점이면)」 으로 읽힌다.
+    expect(within(penalty).getByText('승부차기(동점이면)')).toBeInTheDocument();
+  });
+
   it('바로 다음 단계가 승부차기면 「승부차기?」가 아니라 「승부차기」 글자로 보이고 점선은 그대로다', () => {
     render(<MatchProgressStrip steps={finalWithExtra({ livePeriodNumber: 4, breakBeforePeriodNumber: null })} label="경기 진행 단계" />);
     const penalty = items().find((item) => item.getAttribute('data-step-state') === 'conditional') as HTMLElement;
     expect(visibleText(penalty)).toBe('승부차기');
-    expect(penalty.textContent).toBe('승부차기(동점이면)');
     expect(items().map(visibleText).filter((text) => text !== '')).toEqual(['연장 후반', '승부차기']);
   });
 

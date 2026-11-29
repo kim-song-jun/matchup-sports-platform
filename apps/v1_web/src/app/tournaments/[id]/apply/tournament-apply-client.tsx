@@ -16,6 +16,7 @@ import { SponsorLogoStrip } from '@/components/tournaments/tournament-sponsor-lo
 import {
   useV1Tournament,
   useV1MyTeams,
+  useV1TeamDetail,
   useV1MyRegistrations,
   useV1Registration,
   useV1CreateRegistration,
@@ -31,8 +32,11 @@ import { competitionNounOf, withCompetitionNoun } from '@/lib/competition-kind';
 import { formatEntryFee } from '@/lib/date-utils';
 import { resolveRegistrationAmount } from '@/lib/tournament-registration-amount';
 import {
+  describeTeamGenderBlock,
   filterTournamentTeamsBySport,
   getTournamentTeamEmptyState,
+  resolveTeamGenderBlock,
+  type TeamGenderBlock,
 } from '@/lib/tournament-team-eligibility';
 import {
   describeTournamentRegistrationBlock,
@@ -306,6 +310,38 @@ function DesktopRailSummary({
 
 /* ── Step 1: Team selection ── */
 
+type TeamGenderNoticeProps = { title: string; detail: string; settingsHref: string };
+
+/** 서버가 신청 생성을 거절할 팀(성별 미설정·부문 불일치)을 누르기 전에 알린다. */
+function TeamGenderNotice({ title, detail, settingsHref }: TeamGenderNoticeProps) {
+  return (
+    <div
+      role="status"
+      className="tm-text-label tm-on-tint"
+      style={{
+        marginTop: 12,
+        padding: '12px 16px',
+        borderRadius: 'var(--radius-control)',
+        background: 'var(--orange50)',
+        color: 'var(--orange700)',
+        lineHeight: 1.55,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+        alignItems: 'flex-start',
+      }}
+    >
+      <div>
+        <p style={{ fontWeight: 700 }}>{title}</p>
+        <p>{detail}</p>
+      </div>
+      <Link href={settingsHref} className="tm-btn tm-btn-md tm-btn-neutral">
+        팀 설정에서 성별 정하기
+      </Link>
+    </div>
+  );
+}
+
 function TeamSelectStep({
   tournament,
   teams,
@@ -317,6 +353,7 @@ function TeamSelectStep({
   onNext,
   isCreating,
   nextBlocked,
+  teamGenderNotice,
   cancelHref,
 }: {
   tournament: V1TournamentDetail;
@@ -329,6 +366,7 @@ function TeamSelectStep({
   onNext: () => void;
   isCreating: boolean;
   nextBlocked: boolean;
+  teamGenderNotice: TeamGenderNoticeProps | null;
   cancelHref: string;
 }) {
   const managerTeams = teams.filter((t) => t.role === 'owner' || t.role === 'manager');
@@ -482,6 +520,8 @@ function TeamSelectStep({
           </div>
         )}
 
+        {teamGenderNotice ? <TeamGenderNotice {...teamGenderNotice} /> : null}
+
         {/* Info card: entry fee */}
         {tournament.entryFee > 0 ? (
           <Card pad={16} style={{ marginTop: 16, background: 'var(--grey50)' }}>
@@ -591,7 +631,7 @@ function ExpandableCheckRow({
                     padding: '2px 8px',
                     borderRadius: 'var(--radius-pill)',
                     background: consentType === 'required' ? 'var(--red50)' : 'var(--grey100)',
-                    color: consentType === 'required' ? 'var(--red700)' : 'var(--text-muted)',
+                    color: consentType === 'required' ? 'var(--red700)' : 'var(--text-body)',
                     fontWeight: 700,
                     lineHeight: 1.2,
                   }}
@@ -840,7 +880,7 @@ function AgreementsStep({
       {/* Free tournament notice */}
       {isFreeEntry ? (
         <Card pad={12} style={{ marginTop: 16, background: 'var(--grey50)' }}>
-          <p className="tm-text-caption" style={{ color: 'var(--text-muted)', lineHeight: 1.6 }}>
+          <p className="tm-text-caption" style={{ color: 'var(--text-body)', lineHeight: 1.6 }}>
             이 {competitionNoun}는 무료로 참가할 수 있어요.
           </p>
         </Card>
@@ -1363,6 +1403,8 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
 
   const [step, setStep] = useState<ApplyStep>('team');
   const [selectedTeamId, setSelectedTeamId] = useState('');
+  // 팀 성별은 내 팀 목록에 없고 팀 상세에만 있다. 팀 설정을 고치고 돌아오면 다시 받는다.
+  const selectedTeamDetail = useV1TeamDetail(selectedTeamId, { refetchOnWindowFocus: true });
   const [registrationId, setRegistrationId] = useState<string | null>(null);
   const [agreements, setAgreements] = useState<AgreementsState>({
     acceptedTermsDocumentIds: [],
@@ -1550,8 +1592,17 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   const selectedTeam = eligibleTeams.find((t) => t.teamId === selectedTeamId);
   const selectedRegistration = myRegistrations.find((item) => item.teamId === selectedTeamId);
   // 마감·정원 차단은 새 신청을 만드는 '다음'만 막는다. 이어 진행할 신청(초안·입금 대기 등)은 그대로 열어 둔다.
-  const nextBlocked = Boolean(newRegistrationBlockMessage)
-    && !(selectedRegistration && resolveRegistrationResumeAction(selectedRegistration.status));
+  const resumeAction = selectedRegistration ? resolveRegistrationResumeAction(selectedRegistration.status) : null;
+  const registrationBlocked = Boolean(newRegistrationBlockMessage) && !resumeAction;
+  // 이미 신청이 서버에 있는 팀(입금 안내·내 신청으로 이어지는 상태)은 성별과 상관없이 이어 열 수 있다.
+  const teamGenderBlock: TeamGenderBlock | null =
+    selectedTeam && resumeAction !== 'payment' && resumeAction !== 'redirect'
+      ? resolveTeamGenderBlock(
+          tournament?.genderCategory,
+          selectedTeamDetail.data ? (selectedTeamDetail.data.profile.genderRule ?? null) : undefined,
+        )
+      : null;
+  const nextBlocked = registrationBlocked || teamGenderBlock !== null;
 
   function handleSelectTeam(teamId: string) {
     const registration = myRegistrations.find((item) => item.teamId === teamId);
@@ -1797,6 +1848,14 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
                   onNext={handleTeamNext}
                   isCreating={isCreating}
                   nextBlocked={nextBlocked}
+                  teamGenderNotice={
+                    teamGenderBlock && selectedTeam
+                      ? {
+                          ...describeTeamGenderBlock(teamGenderBlock, competitionNoun),
+                          settingsHref: `/teams/${selectedTeam.teamId}/edit`,
+                        }
+                      : null
+                  }
                   cancelHref={applyBackHref}
                 />
               </>

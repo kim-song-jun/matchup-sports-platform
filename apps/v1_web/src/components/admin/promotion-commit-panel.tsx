@@ -18,7 +18,7 @@ const KIND_META: Record<V1PromotionKind, { label: string; icon: typeof ArrowUp; 
 const KIND_ORDER: V1PromotionKind[] = ['promoted', 'stayed', 'relegated', 'withdrawn'];
 
 const selectClass =
-  'h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-2 text-sm text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
+  'h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
 
 interface PromotionCommitPanelProps {
   preview: V1PromotionPreviewResponse;
@@ -221,7 +221,7 @@ export function PromotionCommitPanel({ preview, submitting, onCommit }: Promotio
                           value={notes[entry.teamId] ?? ''}
                           onChange={(e) => setNotes((prev) => ({ ...prev, [entry.teamId]: e.target.value }))}
                           placeholder="수정 사유 (예: 다음 시즌 불참 통보)"
-                          className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                          className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
                         />
                       </span>
                     )}

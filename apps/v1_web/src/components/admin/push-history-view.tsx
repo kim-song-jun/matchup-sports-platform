@@ -39,7 +39,7 @@ export function PushHistoryView() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">관리자가 직접 보낸 푸시 이력이에요. 자동 경기·채팅 알림은 포함하지 않아요.</p>
-        <select aria-label="발송 대상 필터" value={target ?? ''} onChange={(event) => setTarget(event.target.value === '' ? undefined : event.target.value as V1AdminPushSendTarget)} className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500">
+        <select aria-label="발송 대상 필터" value={target ?? ''} onChange={(event) => setTarget(event.target.value === '' ? undefined : event.target.value as V1AdminPushSendTarget)} className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500">
           <option value="">모든 발송</option><option value="broadcast">전체 발송</option><option value="competition">대회·리그 참가팀</option><option value="user">특정 회원</option>
         </select>
       </div>

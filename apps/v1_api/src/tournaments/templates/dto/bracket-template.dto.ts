@@ -16,10 +16,10 @@ export class FlexibleGroupDto {
 export class ApplyBracketTemplateDto {
   @IsOptional() @IsBoolean() sixTeamMode?: boolean;
   @IsOptional() @IsIn([2]) schemaVersion?: 2;
-  @IsOptional() @IsInt() @Min(4) @Max(64) participantCount?: number;
+  @IsOptional() @IsInt() @Min(2) @Max(64) participantCount?: number;
   @IsOptional() @IsInt() @Min(0) @Max(4294967295) drawSeed?: number;
   @IsOptional() @IsIn(['random', 'seeded']) seedPolicy?: 'random' | 'seeded';
-  @IsOptional() @IsArray() @ArrayMinSize(4) @ArrayMaxSize(64) @IsString({ each: true })
+  @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(64) @IsString({ each: true })
   registrationIds?: string[];
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(16)
   @ValidateNested({ each: true }) @Type(() => FlexibleGroupDto)

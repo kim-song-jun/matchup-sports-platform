@@ -146,7 +146,7 @@ export function BracketStandingsFillDialog({
                             else next[r.slotId] = e.target.value;
                             return next;
                           })}
-                          className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body)] text-[var(--text-strong)] transition-colors focus:border-[var(--blue500)] focus:outline-none disabled:opacity-50"
+                          className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-[var(--blue500)] focus:outline-none disabled:opacity-50"
                         >
                           <option value="">팀 선택</option>
                           {r.tiedRegistrationIds.map((id) => (

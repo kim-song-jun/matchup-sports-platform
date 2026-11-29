@@ -87,7 +87,8 @@ export function BracketCanvasNode({
       <div
         key={side}
         data-side={side}
-        className="tm-on-tint border-t border-[var(--border)]"
+        // The divider is drawn over the row instead of being a border, so the team button fills the full 44px row.
+        className="tm-on-tint relative before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[var(--border)]"
         style={{ height: CANVAS_ROW_HEIGHT, background: filled && slot?.kind === 'BYE' ? 'var(--blue50)' : undefined }}
         onDragOver={assignable ? (event: DragEvent) => event.preventDefault() : undefined}
         onDrop={

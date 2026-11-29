@@ -15,7 +15,7 @@ import {
 } from './ads-view-model';
 
 const FIELD_INPUT_CLASS =
-  'h-[44px] w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]';
+  'h-[44px] w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]';
 
 const HINT_CLASS = 'text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]';
 

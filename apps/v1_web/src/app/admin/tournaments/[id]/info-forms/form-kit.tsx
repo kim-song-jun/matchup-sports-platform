@@ -61,17 +61,17 @@ export function useSectionDraft<Draft>(
 }
 
 export const fieldInputCls =
-  'h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
 export const fieldTextareaCls =
-  'w-full resize-none rounded-xl border bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'w-full resize-none rounded-xl border bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] leading-relaxed text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
 export const fieldBorderCls = (invalid: boolean) =>
   invalid ? 'border-[var(--red700)] focus:border-[var(--red700)]' : 'border-[var(--border)] focus:border-blue-500';
 
 const BADGE_TONE_CLS: Record<InfoSummaryBadgeTone, string> = {
   needed: 'bg-[var(--tint-orange)] text-[var(--orange700)]',
-  default: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
-  optional: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
-  off: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
+  default: 'bg-[var(--surface-soft)] text-[var(--text-body)]',
+  optional: 'bg-[var(--surface-soft)] text-[var(--text-body)]',
+  off: 'bg-[var(--surface-soft)] text-[var(--text-body)]',
 };
 
 export function InfoBadge({ tone, children }: { tone: InfoSummaryBadgeTone; children: ReactNode }) {

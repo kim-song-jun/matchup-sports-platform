@@ -149,7 +149,7 @@ export function ReviewPolicyView() {
                 disabled={!canWrite || busy}
                 placeholder={isPending ? '불러오는 중...' : '168'}
                 aria-describedby="review-window-help"
-                className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
+                className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
               />
               <span id="review-window-help" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 {hoursInput && !isValid

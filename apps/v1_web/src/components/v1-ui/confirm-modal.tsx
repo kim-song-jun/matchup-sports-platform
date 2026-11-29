@@ -22,6 +22,8 @@ export interface ConfirmOptions {
   acknowledgement?: string;
   /** 정확히 입력해야 실행할 수 있는 파괴적 작업 확인 문구. */
   confirmationText?: string;
+  /** 본문 아래 따로 한 줄로 둘 요약·경고(ConfirmModal 의 `details`). */
+  details?: ReactNode;
 }
 
 /** `confirmWithReason` 의 사유 입력칸 — 값은 훅이 들고 있으므로 라벨·제한만 넘긴다. */
@@ -109,6 +111,7 @@ export function useConfirm() {
         tone={state?.tone}
         acknowledgement={state?.acknowledgement}
         confirmationText={state?.confirmationText}
+        details={state?.details}
         reasonField={state?.reason ? { ...state.reason, value: reasonValue, onChange: setReasonValue } : undefined}
         onConfirm={() => handleResolve(true)}
         onCancel={() => handleResolve(false)}

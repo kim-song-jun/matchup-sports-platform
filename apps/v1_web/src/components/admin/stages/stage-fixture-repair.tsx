@@ -18,7 +18,7 @@ export function StageFixtureRepair({ tournamentId, view, pool, fixtures }: { tou
   });
   (pool.removedFixtures ?? []).forEach(fixture => choices.push({ value: `restore:${fixture.id}`, label: `${fixture.fixtureNumber}경기 · ${fixture.round} · 삭제한 경기 복원` }));
   async function save() {
-    if (!selection || !reason.trim() || !await confirm({ title: '경기 구성을 변경할까요?', message: '삭제·재경기 대상의 이전 기록은 보관해요. 복원·재경기는 새 경기 ID로 만들고 팀 자리와 연결을 복원해요. 해당 경기의 일정·장소·시간 재정의는 다시 확인해 주세요. 다른 경기 ID와 일정은 유지해요. 누락된 경기가 있으면 다음 단계로 자동 진출하지 않아요.', confirmLabel: '경기 변경 적용' })) return;
+    if (!selection || !reason.trim() || !await confirm({ title: '경기 구성을 변경할까요?', message: '이전 기록은 보관해요. 복원한 경기의 일정·장소는 다시 확인해 주세요. 빠진 경기가 있으면 다음 단계로 자동 진출하지 않아요.', confirmLabel: '경기 변경 적용' })) return;
     const [action, fixtureId] = selection.split(':');
     try { setError(''); await api.repair.mutateAsync({ expectedRevision: view.revision, fixtureId, action: action as 'remove' | 'restore' | 'replay', reason }); setSelection(''); setReason(''); } catch (cause) { setError(extractErrorMessage(cause, '경기를 변경하지 못했어요.')); }
   }

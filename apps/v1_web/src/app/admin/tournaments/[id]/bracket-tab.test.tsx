@@ -383,6 +383,8 @@ describe('BracketTab — 진출 연결 출처 선택', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: '진출 연결' })[0]);
     const dialog = await screen.findByRole('dialog', { name: '진출 경기 연결' });
+    expect(dialog).toHaveTextContent('미정 자리에 이전 경기 승자를 이어요. 결과가 확정되면 팀이 저절로 들어가요.');
+    expect(dialog).not.toHaveTextContent('기존 진출 처리');
     fireEvent.change(within(dialog).getByLabelText('홈 자리'), { target: { value: 'q1' } });
     const away = within(dialog).getByLabelText('원정 자리') as HTMLSelectElement;
     expect(Array.from(away.options).map((option) => option.value)).toEqual(['', 'q2']);

@@ -857,7 +857,7 @@ export function BracketTab({
           } catch (err) { showToast(extractErrorMessage(err, '진출 연결 저장에 실패했어요.'), 'error'); }
           finally { setSavingSources(false); }
         }}>
-          <p className="tm-text-caption">미정인 자리에 이전 경기의 승자를 연결해요. 3·4위전에는 4강 패자가 연결돼요. 결과 확정 시 기존 진출 처리로 팀이 배정돼요.</p>
+          <p className="tm-text-caption">미정 자리에 이전 경기 승자를 이어요. 결과가 확정되면 팀이 저절로 들어가요.</p>
           {(['HOME', 'AWAY'] as const).map((side) => {
             const candidates = sourceFixture && bracket
               ? bracketSourceCandidates({ target: sourceFixture, groups, fixtures: bracket.fixtures })

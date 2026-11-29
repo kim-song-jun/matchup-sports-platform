@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { V1DataSourceProvider } from '@/components/providers/v1-data-source';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -11,7 +12,7 @@ import { appendFieldDemoEvent, commandFieldDemo, createFieldDemo, fieldDemoComma
 import { v1Keys } from '@/lib/query-keys';
 import { FieldConsoleGuide } from './field-console-guide';
 import styles from './demo.module.css';
-import { DemoReturnLink } from './demo-return-link';
+import { DemoHeadMenu } from './demo-head-menu';
 import guide from './field-console-guide.module.css';
 
 export function FieldConsoleDemo() {
@@ -21,6 +22,8 @@ export function FieldConsoleDemo() {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   useEffect(() => () => client.clear(), [client]);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  const noticeId = useId();
   const root = useRef<HTMLDivElement>(null);
   const finishGuide = useCallback(() => { setStep(null); window.scrollTo({ top: 0 }); }, []);
   const { confirm, ConfirmModal } = useConfirm();
@@ -32,16 +35,19 @@ export function FieldConsoleDemo() {
     <div inert={step !== null}>
       <header className={styles.header}><div className={styles.headerInner}>
         <Link className={styles.brand} href="/home">teameet</Link>
-        <span className={styles.badge}>구장 담당자 콘솔 · 샘플 체험</span>
-        <div className={styles.actions}>
-        <DemoReturnLink />
-          <button className={styles.quiet} onClick={() => setStep(0)}>안내 다시 보기</button>
-          <button className={styles.quiet} onClick={() => void reset()}>체험 초기화</button>
+        <div className={styles.headerEnd}>
+          <span className={styles.badge}>구장 담당자 콘솔 · 샘플 체험</span>
+          <DemoHeadMenu onGuide={() => setStep(0)} onReset={() => void reset()} />
         </div>
       </div></header>
       <main className={styles.container}>
-        <h1 className="tm-text-heading mb-3">경기 콘솔 체험</h1>
-        <p className={styles.notice}>실제 구장 담당자와 같은 조작 화면이에요. 5인제 축구·팀별 교체 3회의 샘플 경기로 체험해요. 팀·선수는 모두 샘플이며 실제 서버에 전송하지 않아요. 새로고침하면 체험 기록이 초기화돼요.</p>
+        <div className={styles.titleRow}>
+          <h1 className="tm-text-heading">경기 콘솔 체험</h1>
+          <button type="button" className={styles.noticeToggle} aria-expanded={noticeOpen} aria-controls={noticeId} onClick={() => setNoticeOpen((open) => !open)}>
+            체험 안내<ChevronDown size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <p id={noticeId} hidden={!noticeOpen} className={styles.notice}>실제 구장 담당자와 같은 조작 화면이에요. 5인제 축구·팀별 교체 3회의 샘플 경기로 체험해요. 팀·선수는 모두 샘플이며 실제 서버에 전송하지 않아요. 새로고침하면 체험 기록이 초기화돼요.</p>
         <QueryClientProvider client={client}>
           <div hidden={step !== null}><FieldConsoleSession key={session} /></div>
         </QueryClientProvider>

@@ -41,7 +41,7 @@ import { deriveConsoleStatus } from './console-status';
 import { ConsoleStatusPanel, type RosterRow } from './console-status-panel';
 import { ConsoleScoreCard } from './console-score-card';
 import { RecordGrid, type RecordCellKey } from './record-grid';
-import { RecordedEventList, eventTypeLabel } from './recorded-event-list';
+import { RecordedEventList, eventTypeLabel, hasCancelledRecords } from './recorded-event-list';
 import { EventTimeCorrectionSheet } from './event-time-correction-sheet';
 import { collectEventTimeCorrections, eventClockUpperBoundMs, eventTimeCorrectionErrorMessage } from '@/lib/event-time-correction';
 import { SECOND_YELLOW_RED_LABEL } from '@/lib/second-yellow-red';
@@ -2350,6 +2350,8 @@ export function OperateConsoleCore({
         lineups={lineups}
         periodCount={periodCount}
         compact={options.compact}
+        // 기록 카드는 되돌린 골과 「기록 취소」 줄을 빼고, 전체 보기 시트에서만 회색으로 보여 준다.
+        cancelledRecords={options.fromSheet === true ? 'show' : 'hide'}
         maxRows={options.compact === true ? COMPACT_RECORD_ROWS : undefined}
         onAttachAssist={
           canOperate
@@ -2383,7 +2385,7 @@ export function OperateConsoleCore({
   };
   // 뛰는 동안 폰·태블릿 첫 화면에는 한 줄짜리 최근 기록만 둔다 — 넓은 화면(오른쪽 열)과 끝난 경기는 전부 보여 준다.
   const recentOnly = matchInPlay && !isDesktop;
-  const showAllRecords = recentOnly && ops.liveEvents.length > 0;
+  const showAllRecords = (recentOnly || hasCancelledRecords(ops.liveEvents)) && ops.liveEvents.length > 0;
   // 흰 카드 한 장. 순서(최신이 위)는 목록이 보여 주므로 제목에 적지 않는다. 링크성 버튼은 회색 글자 + › 다(파랑은 지금 할 일에만).
   const recordsSection = (
     <section data-console-guide="history" className="rounded-[var(--radius-container)] bg-[var(--card-surface)] px-4 pb-1 pt-2">

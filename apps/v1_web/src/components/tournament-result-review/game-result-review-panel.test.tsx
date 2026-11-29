@@ -1,4 +1,5 @@
 import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameResultReviewPanel } from './game-result-review-panel';
 import type { TournamentGameDetail } from '@/hooks/use-tournament-result-review';
@@ -219,6 +220,38 @@ describe('GameResultReviewPanel — 결과 확정 확인 모달은 캐시가 아
 
     const rows = within(screen.getByRole('list', { name: '기록 목록' })).getAllByRole('listitem');
     expect(rows.map((row) => /전반 (\d+)/.exec(row.textContent ?? '')?.[1])).toEqual(['1', '7', '13']);
+  });
+
+  it('경기 세부 기록은 되돌린 골과 「기록 취소」 줄을 숨기고, 「기록 전체 보기」에서만 보여 준다', async () => {
+    const event = (sequence: number, clockMs: number, extra: Record<string, unknown> = {}) => ({
+      id: `e${sequence}`, gameId: GAME_ID, sequence, clientEventId: `c${sequence}`, payloadHash: 'h', type: 'GOAL',
+      sideId: 'side-home', participantId: null, assistParticipantId: null, period: 1, clockMs,
+      occurredAt: '2026-08-11T00:05:00.000Z', receivedAt: '2026-08-11T00:05:00.000Z',
+      actorUserId: 'a', reversesEventId: null, payload: {}, ...extra,
+    });
+    eventsMock.state = {
+      data: {
+        events: [
+          event(1, 1 * 60000),
+          event(2, 7 * 60000),
+          event(3, 7 * 60000, { type: 'CORRECTION', reversesEventId: 'e2', payload: { reason: '골 기록 되돌리기' } }),
+          event(4, 13 * 60000),
+        ],
+        lastSequence: 4, gap: null,
+      },
+      isPending: false, isError: false, error: null, refetch: () => {},
+    };
+    const user = userEvent.setup();
+
+    render(<GameResultReviewPanel gameId={GAME_ID} />);
+
+    const rowsOf = () => within(screen.getByRole('list', { name: '기록 목록' })).getAllByRole('listitem');
+    expect(rowsOf().map((row) => /전반 (\d+)/.exec(row.textContent ?? '')?.[1])).toEqual(['1', '13']);
+    expect(screen.queryByText(/취소된 기록|기록 취소/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '기록 전체 보기' }));
+    expect(rowsOf()).toHaveLength(4);
+    expect(screen.getByText(/취소된 기록/)).toBeInTheDocument();
   });
 
   it('단판 경기의 세부 기록은 "전반" 없이 시각만 보여준다', () => {

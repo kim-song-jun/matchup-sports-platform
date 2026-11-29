@@ -28,8 +28,16 @@ export const NOTICES_FEED_PATH = '/notices/feed.xml';
 export const SITE_TITLE_TAIL = '팀밋';
 export const SITE_TITLE_TEMPLATE = `%s | ${SITE_TITLE_TAIL}`;
 
+const SITE_BRAND_IN_TITLE = /팀밋|teameet/i;
+
+/** 제목에 상호가 이미 있으면 꼬리를 또 붙이지 않는다 — 「팀밋 — … | 팀밋」 처럼 상호가 두 번 나온다. */
 export function withSiteTitleTail(title: string): string {
-  return `${title} | ${SITE_TITLE_TAIL}`;
+  return SITE_BRAND_IN_TITLE.test(title) ? title : `${title} | ${SITE_TITLE_TAIL}`;
+}
+
+/** Metadata `title` 값. 상호가 이미 있는 제목은 루트 template 을 건너뛰도록 `absolute` 로 낸다. */
+export function pageTitle(title: string): NonNullable<Metadata['title']> {
+  return SITE_BRAND_IN_TITLE.test(title) ? { absolute: title } : title;
 }
 
 /**
@@ -104,7 +112,7 @@ export function buildPublicMetadata({
     : { url: imageUrl, width: DEFAULT_SOCIAL_IMAGE.width, height: DEFAULT_SOCIAL_IMAGE.height, alt: title };
 
   return {
-    title,
+    title: pageTitle(title),
     description,
     alternates: { canonical: path, types: SITE_FEED_ALTERNATE_TYPES },
     robots: { index: true, follow: true },
@@ -165,7 +173,7 @@ export function matchDescriptionFallback(
 
 export function buildNoIndexMetadata(title: string, description?: string): Metadata {
   return {
-    title,
+    title: pageTitle(title),
     ...(description ? { description } : {}),
     robots: { index: false, follow: false, nocache: true },
   };

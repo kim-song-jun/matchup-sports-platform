@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sitemap from '@/app/sitemap';
 import { metadata as eventsMetadata } from '@/app/events/layout';
 import { parseNextImageSrc } from '@/test/next-image';
-import { absoluteSiteUrl, buildFixtureDescription, buildFixtureTitle, buildLeagueFixtureTitle, buildPublicMetadata, buildTeamRecordsDescription, buildTournamentDescription, buildTournamentSubpageDescription, buildTournamentTitle, DEFAULT_SOCIAL_IMAGE, fetchPublicV1, getSiteOrigin, metadataDescription, teamDescriptionFallback } from './seo';
+import { absoluteSiteUrl, buildFixtureDescription, buildFixtureTitle, buildLeagueFixtureTitle, buildNoIndexMetadata, buildPublicMetadata, buildTeamRecordsDescription, buildTournamentDescription, buildTournamentSubpageDescription, buildTournamentTitle, DEFAULT_SOCIAL_IMAGE, fetchPublicV1, getSiteOrigin, metadataDescription, teamDescriptionFallback } from './seo';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -401,6 +401,25 @@ describe('buildPublicMetadata 공유 제목', () => {
     expect(metadata.openGraph?.title).toBe('풋살 대회 | 팀밋');
     expect(metadata.twitter?.title).toBe('풋살 대회 | 팀밋');
     expect(metadata.openGraph).toMatchObject({ siteName: 'Teameet' });
+  });
+
+  it.each([
+    ['팀밋 — 축구·풋살 매치, 팀 찾기와 대회'],
+    ['Teameet 소개'],
+    ['teameet 소개'],
+  ])('제목 「%s」 에 상호가 이미 있으면 template 꼬리도 공유 제목 꼬리도 붙이지 않는다', (title) => {
+    const metadata = buildPublicMetadata({ title, description: '설명', path: '/landing' });
+
+    expect(metadata.title).toEqual({ absolute: title });
+    expect(metadata.openGraph?.title).toBe(title);
+    expect(metadata.twitter?.title).toBe(title);
+  });
+});
+
+describe('buildNoIndexMetadata 제목', () => {
+  it('상호가 없는 제목은 문자열 그대로 두어 template 꼬리가 붙고, 상호가 있으면 꼬리를 건너뛴다', () => {
+    expect(buildNoIndexMetadata('팀을 찾을 수 없어요').title).toBe('팀을 찾을 수 없어요');
+    expect(buildNoIndexMetadata('팀밋 FC (해체된 팀)').title).toEqual({ absolute: '팀밋 FC (해체된 팀)' });
   });
 });
 

@@ -109,7 +109,7 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
         >
           <span className="block text-[length:var(--font-size-caption)] tabular-nums text-[var(--text-muted)]">{topLine}</span>
           <span className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="min-w-0 break-words font-semibold text-[var(--text-strong)]">{card.title}</span>
+            <span className="min-w-0 break-keep break-words font-semibold text-[var(--text-strong)]">{card.title}</span>
             {score ? (
               <span className="shrink-0 font-bold tabular-nums text-[var(--text-strong)]">
                 {score.home} : {score.away}

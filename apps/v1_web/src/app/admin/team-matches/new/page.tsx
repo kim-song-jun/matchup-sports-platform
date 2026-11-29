@@ -139,7 +139,7 @@ export default function AdminTeamMatchNewPage() {
       <AdminPageHeader
         eyebrow="플랫폼 관리"
         title="팀매치 모집 만들기"
-        description="일반 팀매치와 같은 경기 조건으로 모집한 뒤, 신청 목록에서 참가할 두 팀을 확정해요."
+        description="모집을 연 뒤 신청한 팀 중 두 팀을 확정해요."
       />
 
       {!canWrite && adminMe ? (
@@ -149,10 +149,7 @@ export default function AdminTeamMatchNewPage() {
       ) : (
         <div className="space-y-6">
           <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
-            <div>
-              <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">모집 조건</h2>
-              <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이 단계에서는 팀을 지정하지 않아요. 같은 종목의 팀들이 모집에 신청할 수 있어요.</p>
-            </div>
+            <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">모집 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 종목
@@ -187,10 +184,7 @@ export default function AdminTeamMatchNewPage() {
           </section>
 
           <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
-            <div>
-              <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
-              <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">일반 팀매치와 동일하게 등급, 방식, 스타일, 유니폼, 성별과 비용을 설정해요.</p>
-            </div>
+            <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="md:col-span-2"><TeamMatchLevelRangeField value={grade} onChange={setGrade} /></div>
               <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
@@ -261,7 +255,7 @@ export default function AdminTeamMatchNewPage() {
           </section>
 
           <div className="rounded-xl bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
-            생성 후 팀매치 목록에 모집 중으로 공개돼요. 신청팀을 한 팀씩 승인할 수 있고, 두 번째 팀을 승인하면 매치가 자동으로 확정돼요.
+            두 번째 팀을 승인하면 매치가 자동으로 확정돼요.
           </div>
 
           <button

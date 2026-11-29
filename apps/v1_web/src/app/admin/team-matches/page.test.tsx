@@ -67,6 +67,13 @@ function renderWith(rows: V1AdminTeamMatchRow[]) {
 }
 
 describe('AdminTeamMatchesPage 리그 표시', () => {
+  it('제목 아래에는 종류 칩이 보여 주는 말 대신 리그·대회 경기를 어디서 관리하는지만 적는다', () => {
+    renderWith([BASE]);
+
+    expect(screen.getByText('리그·대회 경기는 각 운영 화면에서 관리해요.')).toBeInTheDocument();
+    expect(screen.queryByText(/함께 조회해요/)).not.toBeInTheDocument();
+  });
+
   it('리그전은 리그 배지와 리그명이 함께 보이고 리그 상세로 이어진다', () => {
     renderWith([{ ...BASE, league: { leagueId: 'lg-7', title: '가을 리그' } }]);
 

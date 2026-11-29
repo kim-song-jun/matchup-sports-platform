@@ -116,7 +116,7 @@ export function AdminMatchVisibilityCard({
       <p className={BODY}>
         {hidden
           ? `상태(${statusLabel})는 그대로라, 공개하면 숨기기 전 모습으로 돌아와요. 처리 사유는 감사 기록에 남아요.`
-          : '공개 목록·검색·사이트맵·주최자와 참가자의 「내 매치」·채팅에서 이 매치가 사라져요. 기록은 지우지 않고, 사유는 감사 기록에 남아요.'}
+          : '숨기면 목록·검색·「내 매치」·채팅에서 사라져요. 기록은 지우지 않아요.'}
       </p>
       {blocked ? (
         <p id={blockedId} className="mt-2 text-[length:var(--font-size-body-sm)] font-medium leading-relaxed text-[var(--orange700)]">

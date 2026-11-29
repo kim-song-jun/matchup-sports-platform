@@ -91,7 +91,7 @@ function expectReadOnly({ historyAllowed = false }: { historyAllowed?: boolean }
   expect(screen.queryByRole('button', { name: /득점 추가|득점 등록|득점 삭제|종료 확인|서브매치 추가|수정 저장/ })).not.toBeInTheDocument();
   if (!historyAllowed) expect(screen.queryByText(/변경 이력/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /명단에서 나 찾기|늦게 온 선수 추가/ })).not.toBeInTheDocument();
-  expect(screen.queryByText(/기록 편집은 양 팀의 참석명단/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/참석 선수·팀장·매니저·운영자가 고칠 수 있어요/)).not.toBeInTheDocument();
   expect(writes).toBe(0);
 }
 

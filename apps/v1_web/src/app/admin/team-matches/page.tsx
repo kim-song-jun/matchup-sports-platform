@@ -173,7 +173,7 @@ function AdminTeamMatchesPageContent() {
       <AdminPageHeader
         eyebrow="플랫폼"
         title="팀매치 관리"
-        description="친선·리그·대회 경기를 함께 조회해요. 리그·대회 경기는 해당 운영 화면에서 관리해요."
+        description="리그·대회 경기는 각 운영 화면에서 관리해요."
         action={
           canWrite ? (
             <Link

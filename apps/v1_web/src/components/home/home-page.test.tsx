@@ -1,7 +1,8 @@
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HomePageView } from './home-page';
+import { getIdleWeather } from './home-client-model';
 import type { V1TeamMatch, V1TournamentListItem } from '@/types/api';
 import type { HomeMatchCard, HomeViewModel } from './home.types';
 
@@ -578,5 +579,64 @@ describe('HomePageView — 남은 후기는 다음 경기와 같은 주 버튼�
     expect(within(slot).getByRole('link', { name: '경기 후기 3건 쓰기' })).toHaveAttribute('href', '/my/reviews');
     expect(within(slot).getByRole('link', { name: '대회 후기 쓰기' })).toBeInTheDocument();
     expect(primaryLabels(slot)).toEqual(['이번 경기 출전 관리']);
+  });
+});
+
+describe('HomePageView — 날씨 띠는 상태만 말하고 좌표 고지는 ⓘ 안에 둔다', () => {
+  const promptNotice = '버튼을 누르면 권한을 요청하고 Teameet와 날씨·지역 확인 제공처에 좌표를 1회 전송해요.';
+  const grantedNotice = '버튼을 누를 때만 Teameet와 날씨·지역 확인 제공처에 좌표를 1회 전송해요.';
+  const renderWeather = (overrides: Partial<HomeViewModel>) => {
+    const { container } = render(<HomePageView model={buildModel({ refreshWeather: vi.fn(), ...overrides })} />);
+    const wrap = container.querySelector<HTMLElement>('.tm-home-sidebar-weather-wrap');
+    if (!wrap) throw new Error('날씨 영역을 찾지 못했어요.');
+    return wrap;
+  };
+
+  it('위치를 묻기 전: 제목 아래 설명이 없고 띠 한 줄만 있다. ⓘ 를 눌러야 고지가 보인다', () => {
+    const wrap = renderWeather({ weather: getIdleWeather('prompt'), weatherPermission: 'prompt' });
+
+    expect(wrap.querySelector('.tm-home-weather-head .tm-text-caption')).toBeNull();
+    expect(wrap.querySelector('.tm-weather-strip')).toHaveTextContent(/^↻ 누르면 날씨가 떠요 · 좌표 1회 전송$/);
+    expect(within(wrap).queryByText(promptNotice)).toBeNull();
+
+    fireEvent.click(within(wrap).getByRole('button', { name: '자세히 보기' }));
+    expect(within(wrap).getByText(promptNotice)).toBeInTheDocument();
+  });
+
+  it('위치를 허용한 뒤: "권한은 허용되어 있어요" 없이 같은 고지가 ⓘ 안에 남는다', () => {
+    const wrap = renderWeather({ weather: getIdleWeather('granted'), weatherPermission: 'granted' });
+
+    expect(wrap.querySelector('.tm-home-weather-head .tm-text-caption')).toBeNull();
+    expect(wrap).not.toHaveTextContent('권한은 허용되어 있어요');
+
+    fireEvent.click(within(wrap).getByRole('button', { name: '자세히 보기' }));
+    expect(within(wrap).getByText(grantedNotice)).toBeInTheDocument();
+  });
+
+  it('위치 꺼짐: 풀이는 제목 아래에 남고 띠는 상태만 짧게 말한다. 좌표를 보내지 않으니 ⓘ 는 없다', () => {
+    const wrap = renderWeather({ weather: getIdleWeather('denied'), weatherPermission: 'denied' });
+
+    expect(wrap.querySelector('.tm-home-weather-head .tm-text-caption')).toHaveTextContent('브라우저 설정에서 위치를 허용한 뒤 다시 확인해 주세요.');
+    expect(wrap.querySelector('.tm-weather-strip')).toHaveTextContent(/^위치가 꺼져 있어요$/);
+    expect(within(wrap).queryByRole('button', { name: '자세히 보기' })).toBeNull();
+  });
+
+  it('값이 없는 상태에서는 "-°"·"정보 없음"을 어느 줄에도 그리지 않는다', () => {
+    const states = ['prompt', 'granted', 'denied', 'unsupported'] as const;
+    for (const permission of states) {
+      const wrap = renderWeather({ weather: getIdleWeather(permission), weatherPermission: permission });
+      expect(wrap).not.toHaveTextContent('-°');
+      expect(wrap).not.toHaveTextContent('정보 없음');
+      expect(wrap.querySelector('.tm-weather-strip .tm-text-micro')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('날씨를 받은 뒤에는 값 줄이 있고 위치 허용 상태 고지는 그대로 ⓘ 에 있다', () => {
+    const wrap = renderWeather({ weatherPermission: 'granted' });
+
+    expect(wrap.querySelector('.tm-weather-strip')).toHaveTextContent('서울 20° · 맑음');
+    expect(wrap.querySelector('.tm-weather-strip .tm-text-micro')).toHaveTextContent('체감 20° · 바람 2m/s');
+    expect(within(wrap).getByRole('button', { name: '자세히 보기' })).toBeInTheDocument();
   });
 });

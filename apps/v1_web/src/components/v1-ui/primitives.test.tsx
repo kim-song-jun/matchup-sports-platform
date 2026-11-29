@@ -1,6 +1,6 @@
 import { fireEvent, render, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Card, ErrorState } from './primitives';
+import { Card, ErrorState, WeatherStrip } from './primitives';
 
 describe('Card — aria-busy 는 실제로 DOM 에 닿아야 한다', () => {
   it('aria-busy 를 넘기면 렌더된 요소에 그대로 붙는다', () => {
@@ -60,5 +60,53 @@ describe('ErrorState optional compact and pending retry contracts', () => {
     expect(retry).not.toHaveAttribute('aria-disabled');
     fireEvent.click(retry);
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+});
+
+describe('WeatherStrip — 값이 없는 칸은 "정보 없음"으로 채우지 않고 뺀다', () => {
+  it('값이 다 있으면 두 줄이고 상태 값은 둘째 줄 끝에 붙는다', () => {
+    const { container } = render(<WeatherStrip city="서울 마포구" temp={20} cond="맑음" wind={2.5} feelsLike={18} status="현재 위치 기준" />);
+    expect(container).toHaveTextContent('서울 마포구 20° · 맑음');
+    expect(container.querySelector('.tm-text-micro')).toHaveTextContent('체감 18° · 바람 2.5m/s · 현재 위치 기준');
+  });
+
+  it('기온·바람이 없으면 `-°` 도 "정보 없음"도 그리지 않고 상태 문장 한 줄만 남는다', () => {
+    const { container } = render(<WeatherStrip city="내 위치" temp="-" cond="위치가 꺼져 있어요" wind="-" />);
+
+    expect(container.querySelector('.tm-weather-strip')).toHaveTextContent(/^위치가 꺼져 있어요$/);
+    expect(container.querySelector('.tm-text-micro')).toBeNull();
+  });
+
+  it('있는 값만 보이고 없는 값은 말하지 않는다', () => {
+    const { container } = render(<WeatherStrip city="서울" temp={20} cond="맑음" wind="-" />);
+
+    expect(container.querySelector('.tm-text-micro')).toHaveTextContent(/^체감 20°$/);
+  });
+});
+
+describe('WeatherStrip — ⓘ 로 펼치는 고지', () => {
+  const notice = '버튼을 누르면 권한을 요청하고 좌표를 1회 전송해요.';
+
+  it('notice 가 없으면 ⓘ 버튼이 없다', () => {
+    const { container } = render(<WeatherStrip city="서울" temp={20} cond="맑음" wind={2} />);
+
+    expect(within(container).queryByRole('button')).toBeNull();
+  });
+
+  it('notice 가 있으면 닫힌 채 시작하고, 누를 때마다 고지 문장이 열리고 닫힌다', () => {
+    const { container } = render(<WeatherStrip city="내 위치" temp="-" cond="↻ 누르면 날씨가 떠요 · 좌표 1회 전송" wind="-" notice={notice} />);
+    const info = within(container).getByRole('button', { name: '자세히 보기' });
+
+    expect(info).toHaveAttribute('aria-expanded', 'false');
+    expect(within(container).queryByText(notice)).toBeNull();
+
+    fireEvent.click(info);
+    expect(info).toHaveAttribute('aria-expanded', 'true');
+    expect(within(container).getByText(notice)).toBeInTheDocument();
+    expect(info).toHaveAttribute('aria-controls', within(container).getByText(notice).id);
+
+    fireEvent.click(info);
+    expect(info).toHaveAttribute('aria-expanded', 'false');
+    expect(within(container).queryByText(notice)).toBeNull();
   });
 });

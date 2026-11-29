@@ -65,7 +65,7 @@ export const config = {
 // 로그인 쿠키가 없는 `/` 는 검색 제외인 빈 문지기 화면 대신 랜딩으로 보낸다(로봇·사람 구분 없음). 쿠키가 있으면 문지기가 /home 으로 보낸다.
 // 308 은 브라우저가 기억해 로그인한 뒤에도 랜딩으로 가므로 임시 이동(307)이다.
 function routeRoot(request: NextRequest): NextResponse {
-  if (request.cookies.get(SESSION_COOKIE_NAME)?.value) return NextResponse.next();
+  if (request.cookies.get(SESSION_COOKIE_NAME)?.value.trim()) return NextResponse.next();
   const landing = request.nextUrl.clone();
   landing.pathname = '/landing';
   return NextResponse.redirect(landing, 307);

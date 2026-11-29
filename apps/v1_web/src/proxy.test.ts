@@ -43,7 +43,7 @@ describe('root entry proxy', () => {
   });
 
   it('값이 비었거나 다른 이름의 쿠키만 있으면 로그인하지 않은 것으로 본다', async () => {
-    for (const cookie of ['teameet_v1_session=', 'teameet_v1_session_old=v1.payload.signature', 'other=1']) {
+    for (const cookie of ['teameet_v1_session=', 'teameet_v1_session=%20', 'teameet_v1_session_old=v1.payload.signature', 'other=1']) {
       const response = await proxy(rootRequest('/', cookie));
 
       expect(response.status).toBe(307);

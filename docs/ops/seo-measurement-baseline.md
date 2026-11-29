@@ -52,6 +52,7 @@
 
 - `/tournaments/<id>/schedule`: 실제 대회와 없는 id 가 같은 응답을 낸다 — 200, 제목 「스포츠 대회 | Teameet」, 본문 0자, canonical `/tournaments`, 검색 제외 표시 없음(색인 허용). 사이트맵과 대회 상세 HTML 어디에도 이 주소로 가는 링크는 없다. 설정 이동(308, `/tournaments/<id>/bracket` 으로 영구 이동)으로 바꾸는 중이다(Task 20261135). 이 문서가 먼저 머지되므로 위 내용은 바꾸기 전의 측정값이다.
 - http→https 이동 응답의 `Location` 에 `:443` 이 붙는다(예: `https://teameet.co.kr:443/landing`). 응답 헤더가 `Server: awselb/2.0` 이라 nginx 가 아니라 앞단 로드밸런서의 80→443 규칙이 만든 것이고, 브라우저·검색엔진이 기본 포트로 정규화하므로 동작에 영향이 없다. 바꾸려면 nginx 가 아니라 로드밸런서 규칙을 봐야 한다.
+  - 2026-11-29 재확인: 앞단이 CloudFront 라 http→https 이동은 CloudFront 가 `301`(`Server: CloudFront`)로 내고, `Location` 에 `:443` 이 붙지 않는다(`https://teameet.co.kr/landing`).
 
 ## 2026-10-15 실제 검색 재확인과 후속 수정
 

@@ -476,7 +476,7 @@ Global rules inherited from `~/.codex/AGENTS.md`:
   4. **판정은 비인증 공개 API**(`GET /tournaments/:id/matches/:fixtureId`)를 ground truth로. 육안 스크린샷 대조로
      "차이 없음"을 결론내지 말고 computed 값을 직접 읽는다.
   5. 라이브 페이지는 10초 폴링이라 Playwright `networkidle`이 끝나지 않는다 → `domcontentloaded` + 명시적 대기.
-- **alpha에서 "오류 + 인증 풀림"은 세션 문제가 아니라 nginx `limit_req`를 먼저 의심하라**(ALB IP 합산으로 rate limit에 걸린 이력이 있다).
+- **alpha에서 "오류 + 인증 풀림"은 세션 문제가 아니라 nginx `limit_req`를 먼저 의심하라**(앞단 프록시 IP 합산으로 rate limit에 걸린 이력이 있다).
 - **`v1` 대회 도메인**: knockout 판별은 `group.phase`로 한다. `round`는 한글/영문이 혼재하는 **표시 라벨**이라 가드 조건으로 쓰면 안 된다.
 - **v1 로컬 어드민 검증**: dev 헤더 인증은 `userId`를 비우고 `userEmail=admin@teameet.v1`(시드 계정)로 한다(guard가 email로 resolve).
 - **Edit 도구로 파일이 손상되는 사례가 있다.** 같은 줄을 겨냥한 Edit이 이유 없이 `String to replace not found`로

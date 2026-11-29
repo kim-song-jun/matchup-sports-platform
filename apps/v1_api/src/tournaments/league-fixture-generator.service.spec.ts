@@ -881,10 +881,10 @@ describe('LeagueFixtureGeneratorService.generate', () => {
   });
 
   // ── D4: 앱 상한이 프록시 상한보다 낮아야 한다 ─────────────────────────────
-  // 예전 값(120초)은 앞단 ALB idle_timeout 60초보다 커서, 운영자가 504 를 받고 "실패했다"고
+  // 예전 값(120초)은 앞단 CloudFront 오리진 응답 대기 60초보다 커서, 운영자가 504 를 받고 "실패했다"고
   // 믿는 동안 백엔드는 계속 돌아 그대로 커밋했다. 그 조는 방금 만들어진 게임 때문에 교체도
   // 안 돼 영영 잠긴다. 상수 자체가 아니라 **부등식**을 못박는다.
-  it('D4: 트랜잭션 상한은 앞단 프록시(ALB idle 60초)보다 낮다', async () => {
+  it('D4: 트랜잭션 상한은 앞단 프록시(CloudFront 오리진 응답 대기 60초)보다 낮다', async () => {
     prisma.v1TournamentGroup.findFirst.mockResolvedValue(groupOf('group-a', ['r1', 'r2']));
 
     await service.generate(user, 't1', dto());

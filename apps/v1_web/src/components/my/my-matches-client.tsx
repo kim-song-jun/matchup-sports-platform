@@ -298,18 +298,18 @@ function buildPersonalNote(match: V1Match, status: MyMatchStatus) {
   }
   if (status === 'pending') return '호스트가 신청을 검토 중이에요.';
   if (status === 'approved') return '참가가 확정됐어요. 장소와 시간을 확인해 보세요.';
-  if (status === 'ended' && isReviewablePersonalMatch(match)) return '참여한 경기로 기록됐어요. 함께한 참가자에게 후기를 남길 수 있어요.';
+  if (status === 'ended' && isReviewablePersonalMatch(match)) return '후기를 남길 수 있어요.';
   if (status === 'ended') return '경기가 종료됐거나 모집이 마감된 상태예요.';
   return `${match.participantCount ?? 0}/${match.capacity ?? 0}명이 참가 확정했어요.`;
 }
 
 function buildTeamNote(match: V1MyTeamMatch, mode: 'joined' | 'created') {
   const display = match.displayState ?? match.status;
-  if (display === 'completed') return '완료된 팀 경기예요. 공식 출전 여부는 제출된 라인업과 경기 기록을 기준으로 해요.';
+  if (display === 'completed') return '';
   if (display === 'cancelled') return '취소된 팀 경기예요.';
   if (match.relation === 'requested') return '우리 팀의 참가 신청을 호스트 팀이 검토하고 있어요.';
   if (match.relation === 'rejected') return '우리 팀의 참가 신청이 승인되지 않았어요.';
   if (match.relation === 'withdrawn') return '우리 팀이 참가 신청을 취소했어요.';
-  if (display === 'matched' || match.relation === 'approved') return '상대 팀이 확정됐어요. 팀 상세에서 라인업과 경기 준비 상태를 확인하세요.';
+  if (display === 'matched' || match.relation === 'approved') return '';
   return mode === 'created' ? '상대 팀 신청과 모집 상태를 확인할 수 있어요.' : '소속 팀과 연결된 팀 경기예요.';
 }

@@ -16,7 +16,7 @@ export const submitBtnCls = [
 ].join(' ');
 
 export const inputCls = [
-  'h-[44px] px-3 text-[13px] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
+  'h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
   'placeholder:text-[var(--text-muted)]',
   'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
   'transition-colors disabled:opacity-50 w-full',

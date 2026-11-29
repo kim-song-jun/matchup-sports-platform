@@ -153,7 +153,7 @@ export function AdminDisciplinePanel({ competitionId }: { competitionId: string 
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="선수 이름·팀으로 찾기"
-          className="w-full h-[44px] pl-9 pr-3 text-[length:var(--font-size-label)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+          className="w-full h-[44px] pl-9 pr-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
         />
       </div>
 

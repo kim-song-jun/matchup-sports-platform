@@ -6,12 +6,12 @@ import { CoverImageUploader } from '@/components/admin/tournaments/cover-image-u
 import type { SponsorForm } from './tournament-sponsors-admin-model';
 
 const inputCls = [
-  'h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)]',
+  'h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
   'outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:ring-2',
   'focus:ring-blue-100 disabled:bg-[var(--surface-soft)] disabled:text-gray-400',
 ].join(' ');
 const textareaCls = [
-  'min-h-[88px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-label)] text-[var(--text-strong)]',
+  'min-h-[88px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
   'outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:ring-2',
   'focus:ring-blue-100 disabled:bg-[var(--surface-soft)] disabled:text-gray-400',
 ].join(' ');

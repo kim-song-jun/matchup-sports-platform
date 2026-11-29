@@ -40,7 +40,7 @@ const LABEL_PRESETS: Record<PrizeCategory, readonly string[]> = {
 };
 
 const fieldClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
 
 export function PrizeBreakdownEditor({
   rows,
@@ -91,7 +91,7 @@ export function PrizeBreakdownEditor({
                 onChange={(event) => updateRow(row.id, { category: event.target.value as PrizeCategory })}
                 disabled={disabled}
                 aria-label={`상금 항목 ${index + 1} 구분`}
-                className="h-[44px] w-fit rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                className="h-[44px] w-fit rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
               >
                 {PRIZE_CATEGORIES.map((option) => (
                   <option key={option} value={option}>{option}</option>

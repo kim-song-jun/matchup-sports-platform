@@ -209,7 +209,7 @@ export function AwardsTab({
         ) : (
           <>
             <label htmlFor="award-set-track" className="mb-2 block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">편집할 결선</label>
-            <select id="award-set-track" value={activeAwardSet} onChange={(event) => setActiveAwardSet(event.target.value)} disabled={setAwardSets.isPending} className="mb-4 h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)]">
+            <select id="award-set-track" value={activeAwardSet} onChange={(event) => setActiveAwardSet(event.target.value)} disabled={setAwardSets.isPending} className="mb-4 h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]">
               {finalTracks.map(track => <option key={track} value={track}>{bracketTrackLabel(track, stagePlan)}</option>)}
             </select>
             <PrizeBreakdownEditor
@@ -220,7 +220,7 @@ export function AwardsTab({
               disabled={!canWrite || setAwardSets.isPending}
             />
             <label htmlFor="award-set-summary" className="mt-4 mb-1 block text-[length:var(--font-size-caption)] text-[var(--text-body)]">시상 안내</label>
-            <textarea id="award-set-summary" rows={2} maxLength={500} value={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeSummary} onChange={(event) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeSummary: event.target.value } }))} disabled={!canWrite || setAwardSets.isPending} className="w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-label)] text-[var(--text-strong)]" />
+            <textarea id="award-set-summary" rows={2} maxLength={500} value={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeSummary} onChange={(event) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeSummary: event.target.value } }))} disabled={!canWrite || setAwardSets.isPending} className="w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]" />
             {canWrite ? <button type="button" onClick={saveAwardSets} disabled={setAwardSets.isPending || !awardSetsLoaded} className="mt-4 min-h-[44px] w-full rounded-xl bg-blue-600 px-4 font-semibold text-white disabled:opacity-50">{setAwardSets.isPending ? '저장 중…' : finalTracks.every(track => track === 'upper' || track === 'lower') ? '상·하위 시상 저장' : '토너먼트 시상 저장'}</button> : null}
           </>
         )}
@@ -374,7 +374,7 @@ function AwardRow({
           value={row.awardLabel}
           onChange={(e) => update(idx, 'awardLabel', e.target.value)}
           placeholder="어워드명 (예: MVP)"
-          className="min-w-0 flex-1 text-[length:var(--font-size-label)] font-semibold border-0 bg-[var(--surface-soft)] rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
+          className="min-w-0 flex-1 text-[length:var(--font-size-input)] font-semibold border-0 bg-[var(--surface-soft)] rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
         />
         {/* 파괴적 동작이므로 손가락으로 정확히 누를 수 있어야 한다 — 히트 영역 44px. */}
         <button type="button" onClick={() => removeRow(idx)} className="text-[var(--text-muted)] hover:text-red-500 inline-flex items-center justify-center min-h-11 min-w-11 shrink-0" aria-label="항목 삭제"><X size={16} /></button>
@@ -389,7 +389,7 @@ function AwardRow({
             id={`award-icon-${idx}`}
             value={row.iconKey}
             onChange={(event) => update(idx, 'iconKey', event.target.value)}
-            className="h-11 flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="h-11 flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           >
             {TOURNAMENT_AWARD_ICON_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -399,7 +399,7 @@ function AwardRow({
       </div>
       <div className="mb-2">
         <label htmlFor={`award-track-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">수상 범위</label>
-        <select id={`award-track-${idx}`} value={row.bracketTrack} disabled={!allowSplitAwards} onChange={(event) => update(idx, 'bracketTrack', event.target.value)} className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] text-[var(--text-strong)] disabled:opacity-70">
+        <select id={`award-track-${idx}`} value={row.bracketTrack} disabled={!allowSplitAwards} onChange={(event) => update(idx, 'bracketTrack', event.target.value)} className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] disabled:opacity-70">
           {allowSplitAwards || row.bracketTrack === 'overall' ? <option value="overall">대회 전체</option> : null}
           {[...new Set([...finalTracks, ...(row.bracketTrack !== 'overall' ? [row.bracketTrack] : [])])].filter(track => allowSplitAwards || track === row.bracketTrack).map(track => <option key={track} value={track}>{bracketTrackLabel(track, stagePlan)}</option>)}
         </select>
@@ -446,7 +446,7 @@ function AwardRow({
             value={row.note}
             onChange={(e) => update(idx, 'note', e.target.value)}
             placeholder="비고 (선택, 예: 3골 1어시스트)"
-            className="w-full text-xs border border-[var(--border)] rounded-xl px-3 py-2 bg-[var(--surface-soft)] focus:outline-none focus:ring-2 focus:ring-blue-300"
+            className="w-full text-[length:var(--font-size-input)] border border-[var(--border)] rounded-xl px-3 py-2 bg-[var(--surface-soft)] focus:outline-none focus:ring-2 focus:ring-blue-300"
           />
         </div>
       )}

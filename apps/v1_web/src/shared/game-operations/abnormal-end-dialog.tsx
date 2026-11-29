@@ -180,7 +180,7 @@ export function AbnormalEndDialog({ open, sides, onCancel, onConfirm, submitting
             onChange={(event) => setNote(event.target.value)}
             rows={3}
             placeholder="예) 원정팀이 킥오프 15분 경과까지 미출석"
-            className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-sm"
+            className="mt-2 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-[length:var(--font-size-input)]"
           />
           {/* 왜 못 누르는지 말해 준다 — 비활성 버튼만 두면 운영자가 현장에서 이유를 못 찾는다. */}
           {trimmed.length === 0 ? (

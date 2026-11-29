@@ -45,6 +45,8 @@ services:
       V1_ENABLE_MOCK_SEED: "true"
       # Flexible bracket settings are available for validation on alpha.
       V1_FLEXIBLE_BRACKETS_ENABLED: "true"
+      # 경기 상태가 바뀌면 위젯·아이폰 실시간 카드에 푸시를 보낸다(10초 주기 확인). 알파에서만 켜고 프로덕션 compose 에는 없다.
+      V1_WIDGET_PUSH_ENABLED: "true"
       # 예약된 테스트 주소만 실발송 없이 devCode를 받는다. 실제 주소는 제공자를 사용한다.
       # SES 키는 Alpha 전용 최소 권한 키이며 인스턴스 역할을 컨테이너에 노출하지 않는다.
       V1_VERIFICATION_DEV_ECHO: "true"

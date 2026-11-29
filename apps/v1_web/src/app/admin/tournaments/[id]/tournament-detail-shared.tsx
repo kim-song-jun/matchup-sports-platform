@@ -120,7 +120,7 @@ export function formatGenderQuotaError(details: unknown) {
 const submitBtnBaseCls = [
   'inline-flex items-center justify-center gap-2 h-[44px] px-4 rounded-xl',
   'whitespace-nowrap',
-  'text-[length:var(--font-size-label)] text-white',
+  'text-[length:var(--font-size-body-sm)] font-semibold text-white',
   'transition-colors disabled:opacity-50',
   'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
 ].join(' ');

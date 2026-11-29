@@ -221,7 +221,7 @@ export function AwardsTab({
             />
             <label htmlFor="award-set-summary" className="mt-4 mb-1 block text-[length:var(--font-size-caption)] text-[var(--text-body)]">시상 안내</label>
             <textarea id="award-set-summary" rows={2} maxLength={500} value={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeSummary} onChange={(event) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeSummary: event.target.value } }))} disabled={!canWrite || setAwardSets.isPending} className="w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]" />
-            {canWrite ? <button type="button" onClick={saveAwardSets} disabled={setAwardSets.isPending || !awardSetsLoaded} className="mt-4 min-h-[44px] w-full rounded-xl bg-blue-600 px-4 font-semibold text-white disabled:opacity-50">{setAwardSets.isPending ? '저장 중…' : finalTracks.every(track => track === 'upper' || track === 'lower') ? '상·하위 시상 저장' : '토너먼트 시상 저장'}</button> : null}
+            {canWrite ? <button type="button" onClick={saveAwardSets} disabled={setAwardSets.isPending || !awardSetsLoaded} className="mt-4 min-h-[44px] w-full rounded-xl bg-blue-600 px-4 text-[length:var(--font-size-body-sm)] font-semibold text-white disabled:opacity-50">{setAwardSets.isPending ? '저장 중…' : finalTracks.every(track => track === 'upper' || track === 'lower') ? '상·하위 시상 저장' : '토너먼트 시상 저장'}</button> : null}
           </>
         )}
       </section> : null}
@@ -281,7 +281,7 @@ export function AwardsTab({
             type="button"
             onClick={handleSave}
             disabled={setAwards.isPending}
-            className="w-full h-[44px] inline-flex items-center justify-center bg-blue-600 text-white font-semibold rounded-xl text-[length:var(--font-size-label)] disabled:opacity-50 hover:bg-blue-700 transition-colors"
+            className="w-full h-[44px] inline-flex items-center justify-center bg-blue-600 text-white font-semibold rounded-xl text-[length:var(--font-size-body-sm)] disabled:opacity-50 hover:bg-blue-700 transition-colors"
           >
             {setAwards.isPending ? '저장 중...' : '어워드 저장'}
           </button>

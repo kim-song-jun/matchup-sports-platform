@@ -21,7 +21,7 @@ const textareaCls = [
 // 덮어써 마지막 것만 남는다(Copilot) — 필요한 프로퍼티를 한 유틸에 전부 나열한다.
 const primaryBtnCls = [
   'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-500 px-4',
-  'text-[length:var(--font-size-label)] font-semibold text-white transition-[color,background-color,border-color,transform] hover:bg-blue-600 active:scale-[0.98]',
+  'text-[length:var(--font-size-body-sm)] font-semibold text-white transition-[color,background-color,border-color,transform] hover:bg-blue-600 active:scale-[0.98]',
   'disabled:cursor-not-allowed disabled:opacity-50',
 ].join(' ');
 const secondaryBtnCls = [

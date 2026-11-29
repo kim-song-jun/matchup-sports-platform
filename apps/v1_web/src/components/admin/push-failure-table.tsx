@@ -62,7 +62,6 @@ export function PushFailureTable() {
       ackPending={ackMutation.isPending}
       ackAriaLabel={(failure) => `${failure.userIdHash} 실패 알림 확인`}
       emptyTitle="최근 실패 기록이 없어요"
-      emptyDescription="웹 푸시 발송 실패가 발생하면 여기에 표시돼요."
     />
   );
 }

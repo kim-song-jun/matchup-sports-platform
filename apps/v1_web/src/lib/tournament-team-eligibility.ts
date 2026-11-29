@@ -1,4 +1,4 @@
-import type { V1MyTeam } from '@/types/api';
+import type { V1MyTeam, V1TournamentGenderCategory } from '@/types/api';
 import { competitionKindLabel } from './v1-status-labels';
 
 export function filterTournamentTeamsBySport(
@@ -20,4 +20,39 @@ export function getTournamentTeamEmptyState(hasAnyTeam: boolean, isRegularLeague
         title: '소속된 팀이 없어요',
         description: `팀을 만든 뒤 ${noun}에 참가 신청할 수 있어요.`,
       };
+}
+
+export type TeamGenderBlock =
+  | { kind: 'unset' }
+  | { kind: 'mismatch'; requiredGender: 'male' | 'female' };
+
+/**
+ * 서버 `findTeamGenderBlocker`(team-gender-eligibility.ts)의 화면 쪽 거울이다 — 서버가 신청을 거절할 팀을 누르기 전에 알린다.
+ * 팀 성별이 정본(`성별 무관`·`남`·`여`)이나 예전 별칭(`무관`, `any`)이 아니면 정하지 않은 것으로 본다.
+ * `undefined` 는 팀 정보를 아직 받지 못한 상태라 막지 않는다.
+ */
+export function resolveTeamGenderBlock(
+  genderCategory: V1TournamentGenderCategory | null | undefined,
+  teamGenderRule: string | null | undefined,
+): TeamGenderBlock | null {
+  if (teamGenderRule === undefined) return null;
+  const isAny = teamGenderRule === '성별 무관' || teamGenderRule === '무관' || teamGenderRule === 'any';
+  if (!isAny && teamGenderRule !== '남' && teamGenderRule !== '여') return { kind: 'unset' };
+  if (genderCategory === 'male' && teamGenderRule === '여') return { kind: 'mismatch', requiredGender: 'male' };
+  if (genderCategory === 'female' && teamGenderRule === '남') return { kind: 'mismatch', requiredGender: 'female' };
+  return null;
+}
+
+export function describeTeamGenderBlock(block: TeamGenderBlock, noun: string): { title: string; detail: string } {
+  if (block.kind === 'unset') {
+    return {
+      title: '팀 성별을 먼저 정해 주세요',
+      detail: `팀 설정에서 성별을 정하면 ${noun}에 신청할 수 있어요.`,
+    };
+  }
+  const [division, opposite] = block.requiredGender === 'female' ? ['여성', '남성'] : ['남성', '여성'];
+  return {
+    title: `${division}부 ${noun}에는 ${opposite}팀이 신청할 수 없어요.`,
+    detail: '팀 설정의 성별이 맞는지 확인해 주세요.',
+  };
 }

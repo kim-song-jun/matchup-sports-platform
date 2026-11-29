@@ -30,7 +30,7 @@ const parseOptionalCount = (text: string): number | null => (text.trim() === '' 
 const inRange = (value: number | null, min: number, max: number) => value === null || (value >= min && value <= max);
 
 const inputClass =
-  'h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
+  'h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
 
 export interface LeagueTemplateDialogProps {
   leagueId: string;

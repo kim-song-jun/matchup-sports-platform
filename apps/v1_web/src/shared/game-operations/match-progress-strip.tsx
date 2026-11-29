@@ -52,17 +52,17 @@ export function MatchProgressStrip({
             </span>
             {showLabel ? (
               <span
+                aria-hidden={conditionNote === '' ? undefined : true}
                 className={[
                   'ml-1 whitespace-nowrap text-[length:var(--font-size-caption)]',
                   isCurrent ? 'font-bold text-[var(--blue700)]' : 'font-medium text-[var(--text-muted)]',
                 ].join(' ')}
               >
                 {step.label}
-                {conditionNote === '' ? null : <span className="sr-only">{conditionNote}</span>}
               </span>
-            ) : (
-              <span className="sr-only">{`${step.label}${conditionNote}`}</span>
-            )}
+            ) : null}
+            {/* 조건 설명이 붙는 단계는 이름 전체를 한 요소에 둔다 — 보이는 글자와 따로 나누면 브라우저가 둘 사이에 공백을 넣는다. */}
+            {conditionNote !== '' || !showLabel ? <span className="sr-only">{`${step.label}${conditionNote}`}</span> : null}
             {isLast ? null : (
               <span
                 aria-hidden="true"

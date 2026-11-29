@@ -242,7 +242,7 @@ export function EntityPicker({
         aria-controls={showMenu ? menuId : undefined}
         aria-activedescendant={safeHighlightIdx >= 0 ? `${menuId}-opt-${safeHighlightIdx}` : undefined}
         className={[
-          'w-full h-[44px] pl-9 pr-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
+          'w-full h-[44px] pl-9 pr-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
           'placeholder:text-[var(--text-muted)]',
           'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
           'transition-colors disabled:opacity-50',

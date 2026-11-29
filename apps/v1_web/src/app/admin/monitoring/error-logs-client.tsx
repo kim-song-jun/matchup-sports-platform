@@ -306,7 +306,7 @@ export function ErrorLogsClient() {
               value={statusCode}
               onChange={(e) => setStatusCode(e.target.value)}
               placeholder="예: 500"
-              className="w-[88px] h-[44px] px-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="w-[88px] h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
             />
           </label>
           <label className="flex items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
@@ -316,7 +316,7 @@ export function ErrorLogsClient() {
               max={DATE_INPUT_MAX}
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="h-[44px] px-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
             />
           </label>
           <label className="flex items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
@@ -326,7 +326,7 @@ export function ErrorLogsClient() {
               max={DATE_INPUT_MAX}
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              className="h-[44px] px-3 text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
             />
           </label>
         </div>

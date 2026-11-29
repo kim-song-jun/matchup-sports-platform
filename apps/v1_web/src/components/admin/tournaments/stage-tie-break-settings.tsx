@@ -145,7 +145,7 @@ function StageRow({
         value={value}
         disabled={disabled || locked}
         onChange={(event) => onSelect(event.target.value)}
-        className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)] disabled:cursor-not-allowed"
+        className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)] disabled:cursor-not-allowed"
       >
         <option value={INHERIT}>대회 설정 따름 · {tieBreakOrderName(tournamentOrder)}</option>
         {TOURNAMENT_TIE_BREAK_PRESETS.map((preset) => (

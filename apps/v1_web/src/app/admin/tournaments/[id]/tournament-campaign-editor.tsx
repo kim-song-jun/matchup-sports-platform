@@ -12,7 +12,7 @@ import { validateTournamentCampaignForm } from './tournament-campaign-admin-mode
 import { TournamentCampaignEditorCollections } from './tournament-campaign-editor-collections';
 
 const INPUT_CLASS = [
-  'min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-sm text-[var(--text-strong)]',
+  'min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
   'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]',
 ].join(' ');
 

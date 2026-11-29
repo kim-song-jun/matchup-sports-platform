@@ -35,11 +35,19 @@ export function AppBackLink({
  * AppBackLink 말고 라벨·스타일이 다른 "돌아가기" 링크(예: 체험 화면의 운영 복귀)도 같은 규칙을 쓴다.
  */
 export function useAppBackClick(href: string) {
-  const router = useRouter();
+  const goBack = useAppBackNavigate(href);
   return (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    goBack();
+  };
+}
+
+/** 같은 뒤로가기 규칙을 클릭 이벤트 없이 부른다 — 링크가 아닌 메뉴 항목이 쓴다. */
+export function useAppBackNavigate(href: string) {
+  const router = useRouter();
+  return () => {
     if (isAppBackPending()) return; // 연타 — 앞 back 의 pop 이 오기 전 두 번째 back 은 한 칸 더 간다.
     if (decideBackAction(href) === 'back') {
       markAppInitiatedBack();

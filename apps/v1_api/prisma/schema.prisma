@@ -2843,7 +2843,7 @@ model V1Tournament {
   scheduledAt                DateTime?                   @map("scheduled_at")
   scheduledEndAt             DateTime?                   @map("scheduled_end_at")
   venue                      String?
-  parkingInfo                String?                     @default("주차와 입장 동선은 지도에서 확인해요.") @map("parking_info")
+  parkingInfo                String?                     @map("parking_info")
   // venue 의 장소 스냅샷(src/places/place-snapshot.ts). 직접 입력한 장소는 좌표·provider 가 null 이다.
   // 대회·리그 경기를 만들 때 기본 장소로 상속된다.
   venueAddress               String?                     @map("venue_address")

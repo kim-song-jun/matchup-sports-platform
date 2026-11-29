@@ -149,7 +149,7 @@ export function GateConfirmModal({
                 disabled={pending}
                 placeholder="이 작업이 왜 필요한지 남겨 주세요. 감사 로그에 그대로 기록돼요."
                 className={[
-                  'px-3 py-3 text-[length:var(--font-size-label)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] resize-none',
+                  'px-3 py-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] resize-none',
                   'placeholder:text-[var(--text-muted)]',
                   'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
                   'transition-colors disabled:opacity-50',
@@ -178,7 +178,7 @@ export function GateConfirmModal({
                   autoComplete="off"
                   placeholder={typedChallenge}
                   className={[
-                    'h-[44px] px-3 text-[length:var(--font-size-label)] bg-[var(--card-surface)] border rounded-xl text-[var(--text-strong)]',
+                    'h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border rounded-xl text-[var(--text-strong)]',
                     'placeholder:text-[var(--text-caption)]',
                     'focus:outline-none focus:ring-2 focus:ring-[var(--orange500)]/20',
                     'transition-colors disabled:opacity-50',

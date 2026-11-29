@@ -57,7 +57,7 @@ export interface BracketCanvasMobileProps {
 const ROUND_TABS_MAX = 5;
 
 const selectClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
+  'h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
 
 function findNode(rounds: MobileRound[], fixtureId: string): MobileNode | null {
   for (const round of rounds) {

@@ -23,6 +23,11 @@ type Group = NonNullable<FlexibleBracketInput['groups']>[number] & { legs: 1 | 2
 type Draft = { input: FlexibleBracketInput | null; revision: number };
 const inputClass = 'tm-input min-h-[44px] w-full';
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0];
+const MAX_TEAM_COUNT = 64;
+const KNOCKOUT_SHAPE_NOTE: Record<number, string> = {
+  2: '결승만 — 2팀이 결승 1경기를 치러요.',
+  3: '3팀 토너먼트 — 1팀은 부전승으로 결승에 올라가요.',
+};
 function distribute(total: number, count: number): Group[] {
   return Array.from({ length: count }, (_, i) => {
     const capacity = Math.floor(total / count) + Number(i < total % count);
@@ -87,7 +92,9 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   const total = groups.reduce((sum, group) => sum + group.capacity, 0);
   const finalists = format === 'knockout' ? count : groups.reduce((sum, group) => sum + group.advanceCount, 0);
   useEffect(() => { if (finalists < 4) setThirdPlace(false); }, [finalists]);
-  const validCount = Number.isInteger(count) && count >= 4 && count <= 64;
+  // 조별은 조 2개 이상·조당 2팀 이상이라 합계가 4팀 미만일 수 없다.
+  const minCount = format === 'knockout' ? 2 : 4;
+  const validCount = Number.isInteger(count) && count >= minCount && count <= MAX_TEAM_COUNT;
   const validGroups = format === 'knockout' || (total === count && groups.length >= 2 && groups.length <= 16
     && new Set(groups.map((group) => group.name.trim())).size === groups.length
     && groups.every((group) => group.name.trim() && Number.isInteger(group.capacity) && group.capacity >= 2 && group.capacity <= 8
@@ -166,9 +173,10 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
         {recovering && <p role="status" className="tm-text-caption">서버에 저장된 생성 결과를 확인하고 있어요.</p>}
         {draft.isError && <p role="alert">저장된 초안을 불러오지 못했어요. <button className="min-h-11 underline" onClick={() => void draft.refetch()}>다시 불러오기</button></p>}
         {step === 0 && <div className="space-y-4">
-          <label className="block tm-text-label">참가 팀 수<input aria-label="참가 팀 수" className={inputClass} type="number" min={4} max={64} step={1} value={count || ''} onChange={(e) => { setCount(Number(e.target.value)); mark(); }} /></label>
-          <p className="tm-text-caption">계획 {count || 0}팀 · 확정 참가 {props.confirmedTeamCount ?? 0}팀 · 4~64팀으로 만들 수 있어요.</p>
-          {!validCount && <p role="alert" className="tm-text-caption text-[var(--red700)]">4~64 사이의 정수를 입력해 주세요.</p>}
+          <label className="block tm-text-label">참가 팀 수<input aria-label="참가 팀 수" className={inputClass} type="number" min={minCount} max={MAX_TEAM_COUNT} step={1} value={count || ''} onChange={(e) => { setCount(Number(e.target.value)); mark(); }} /></label>
+          <p className="tm-text-caption">계획 {count || 0}팀 · 확정 참가 {props.confirmedTeamCount ?? 0}팀 · {minCount}~{MAX_TEAM_COUNT}팀으로 만들 수 있어요.</p>
+          {format === 'knockout' && validCount && KNOCKOUT_SHAPE_NOTE[count] && <p className="tm-text-caption">{KNOCKOUT_SHAPE_NOTE[count]}</p>}
+          {!validCount && <p role="alert" className="tm-text-caption text-[var(--red700)]">{minCount}~{MAX_TEAM_COUNT} 사이의 정수를 입력해 주세요.</p>}
           {draft.data?.input?.schemaVersion === 2 && <Button variant="outline" disabled={draft.isFetching} onClick={() => void restore()}>저장한 설정 불러오기</Button>}
           {format === 'group_knockout' && <button className="min-h-11 text-[var(--blue700)] underline" onClick={onLegacy}>기존 20팀 조 간 비교 12강 설정</button>}
         </div>}

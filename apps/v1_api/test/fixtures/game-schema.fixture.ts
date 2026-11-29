@@ -623,7 +623,8 @@ export const gameSchemaSourceManifest = {
   // 2026-11-27: additive V1Tournament.teamFoulThreshold (20261127090000_v1_tournament_team_foul_threshold); historical game migration unchanged.
   // 2026-11-28: additive V1WidgetLiveActivity (20261128090000_v1_widget_live_activities); historical game migration unchanged.
   // 2026-11-28: additive V1Tournament.showTeamFouls + V1TeamMatch.teamFoulThreshold (20261128100000_v1_team_foul_public_display); historical game migration unchanged.
-  schema: 'f24c1aea3ea60f9053230b7b4dd062c318b5c27135f5a3a5a2b83571cb7b71c3',
+  // 2026-11-29: V1Tournament.parkingInfo DB default dropped (20261129090000_v1_tournament_parking_info_drop_default); historical game migration unchanged.
+  schema: '393c75466c201902e71d400f9af76f4c0184add02a14543561c61371ceec847f',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

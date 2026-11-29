@@ -275,6 +275,44 @@ describe('TournamentOverviewSection — 참가자 화면', () => {
     ).toBeInTheDocument();
     expect(within(card).queryByText('공개 중')).not.toBeInTheDocument();
   });
+
+  it('초안은 공개 중이라고 말하지 않고 접수를 시작해야 공개된다고 말한다', () => {
+    renderWith({ status: 'draft', isPublic: true });
+
+    const card = screen.getByRole('region', { name: '참가자 화면' });
+    expect(within(card).getByText('노출 안 됨')).toBeInTheDocument();
+    expect(within(card).getByText('접수를 시작하면 공개돼요.')).toBeInTheDocument();
+    expect(within(card).queryByText('공개 중')).not.toBeInTheDocument();
+    expect(within(card).queryByText('공개 대회 목록과 검색, 홈 화면에 보여요.')).not.toBeInTheDocument();
+  });
+
+  it('초안이면서 비공개로 정해 둔 대회는 접수를 시작해도 비공개라고 말한다', () => {
+    renderWith({ status: 'draft', isPublic: false });
+
+    const card = screen.getByRole('region', { name: '참가자 화면' });
+    expect(within(card).getByText('비공개')).toBeInTheDocument();
+    expect(within(card).getByText('접수를 시작해도 비공개로 유지돼요.')).toBeInTheDocument();
+  });
+
+  // 참가자 화면은 초안·비공개·취소 대회에 404 라서, 링크 대신 왜 못 여는지 한 줄을 둔다.
+  it.each([
+    ['초안', { status: 'draft', isPublic: true }, '그 전에는 참가자 화면이 열리지 않아요.'],
+    ['비공개', { status: 'open', isPublic: false }, '공개로 바꾸면 참가자 화면을 열 수 있어요.'],
+    ['취소', { status: 'cancelled', isPublic: true }, '취소된 대회는 참가자 화면을 열 수 없어요.'],
+  ] as [string, Partial<V1Tournament>, string][])('%s 대회는 참가자 화면 링크 대신 이유를 보인다', (_name, overrides, reason) => {
+    renderWith(overrides);
+
+    const card = screen.getByRole('region', { name: '참가자 화면' });
+    expect(within(card).queryByRole('link', { name: /참가자에게 보이는 화면 열기/ })).not.toBeInTheDocument();
+    expect(within(card).getByText(reason)).toBeInTheDocument();
+  });
+
+  it.each(['open', 'closed', 'in_progress', 'completed'] as const)('공개된 %s 대회는 참가자 화면 링크를 가진다', (status) => {
+    renderWith({ status, isPublic: true });
+
+    const card = screen.getByRole('region', { name: '참가자 화면' });
+    expect(within(card).getByRole('link', { name: /참가자에게 보이는 화면 열기/ })).toBeInTheDocument();
+  });
 });
 
 describe('TournamentOverviewSection — 방금 만든 초안 안내', () => {

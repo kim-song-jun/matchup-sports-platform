@@ -1137,7 +1137,7 @@ describe('MatchDetailPageView — 일정·장소의 장소 카드', () => {
     expect(sheet.getByRole('link', { name: /^카카오맵/ }).getAttribute('href')).toContain('37.5558,126.8985');
     expect(sheet.getByRole('link', { name: /^네이버 지도/ })).toBeInTheDocument();
     expect(body.getByRole('button', { name: /주소 복사/ })).toBeInTheDocument();
-    expect(body.queryByText(/정확한 위치가 등록되지 않았어요/)).not.toBeInTheDocument();
+    expect(body.queryByText(/정확한 위치가 없어요/)).not.toBeInTheDocument();
   });
 
   it('온라인 매치는 실제 장소명과 주소를 보여 주고 지도 동작을 제공하지 않는다', () => {
@@ -1161,7 +1161,7 @@ describe('MatchDetailPageView — 일정·장소의 장소 카드', () => {
       <MatchDetailPageView model={withPlace({ name: '동네 운동장', address: null, latitude: null, longitude: null, provider: null, providerPlaceId: null })} />,
     );
     const body = mobileBody(container);
-    expect(body.getByText(/정확한 위치가 등록되지 않았어요/)).toBeInTheDocument();
+    expect(body.getByText(/정확한 위치가 없어요/)).toBeInTheDocument();
     expect(body.queryByRole('button', { name: '길찾기' })).not.toBeInTheDocument();
     fireEvent.click(body.getByRole('button', { name: '지도 앱에서 찾기' }));
     const sheet = within(screen.getByRole('dialog', { name: '지도 앱에서 찾기' }));

@@ -99,6 +99,8 @@ describe('/tournaments 서버 렌더', () => {
     expect(markup(html)).toContain('서울 풋살 오픈');
     expect(markup(html)).toContain('부산 농구 챌린지');
     expectFirstCardLink(html, '/tournaments/t-1');
+    // 같은 대회 상세가 꼬리만 다른 주소로 갈라지지 않는다 — 어떤 링크에도 돌아올 곳(`from`)이 붙지 않는다.
+    expect([...new DOMParser().parseFromString(markup(html), 'text/html').querySelectorAll('a[href]')].filter((a) => /[?&]from=/.test(a.getAttribute('href') ?? ''))).toEqual([]);
     expect(itemListNames(html)).toEqual(['서울 풋살 오픈', '부산 농구 챌린지']);
     expect(html).not.toContain('대회 목록 불러오는 중');
     // seed 없는 추천 캐러셀은 자리(스켈레톤)를 잡아 둔다 — null 이면 하이드레이션 뒤에 목록을 밀어낸다.

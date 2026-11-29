@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { MatchDetailViewModel, MatchListViewModel } from './matches.types';
 import { MatchDetailPageClient, MatchListPageClient } from './matches-client';
 
@@ -238,63 +240,53 @@ describe('MatchDetailPageClient — 주최자 채팅', () => {
   });
 });
 
-// alpha 실측(2026-09-24): /matches/:id는 topBar:false라 셸 뒤로가기가 없고 페이지가 직접
-// 모바일·데스크톱 링크를 그린다 — 둘 다 "/matches"로 하드코딩돼 있어서, 마이페이지의
-// "참여한 매치"에서 들어와도 뒤로가기가 항상 전체 매치 목록으로 나갔다(MD-QA #15 후속).
-describe('MatchDetailPageClient — 뒤로가기 출처(?from=)', () => {
+// /matches/:id는 topBar:false라 셸 뒤로가기가 없고 페이지가 직접 모바일 링크를 그린다 —
+// 목적지는 이 탭에서 들어온 화면이고, 없으면 전체 매치 목록이다(MD-QA #15 후속).
+describe('MatchDetailPageClient — 뒤로가기 목적지(들어온 화면)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    openColdTab('/matches/match-1');
     useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewerState: 'none' }, isError: false });
     useV1MatchApplicationEligibilityMock.mockReturnValue({ data: { eligible: true, applicationId: null } });
   });
 
   afterEach(() => {
-    searchParamsRef.current = new URLSearchParams();
+    __resetNavigationHistoryForTests();
   });
 
-  it('?from=이 있으면 그 화면으로 돌아가도록 model.backHref에 실어 보낸다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fmy%2Fmatches%2Fjoined');
+  it('다른 화면에서 들어왔으면 그 화면으로 돌아가도록 model.backHref에 실어 보낸다', () => {
+    enterFrom('/my/matches/joined', '/matches/match-1');
 
     render(<MatchDetailPageClient matchId="match-1" />);
 
     expect(screen.getByTestId('back-href')).toHaveTextContent('/my/matches/joined');
   });
 
-  it('?from=이 없으면 전체 매치 목록으로 돌아간다', () => {
-    render(<MatchDetailPageClient matchId="match-1" />);
-
-    expect(screen.getByTestId('back-href')).toHaveTextContent('/matches');
-  });
-
-  it('대조군: 외부 주소·프로토콜 상대 from 은 무시하고 전체 목록으로 돌아간다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2F%2Fevil.example%2Fx');
-
+  it('들어온 화면이 없으면(새 탭·공유 링크) 전체 매치 목록으로 돌아간다', () => {
     render(<MatchDetailPageClient matchId="match-1" />);
 
     expect(screen.getByTestId('back-href')).toHaveTextContent('/matches');
   });
 
   it('알림에서 들어오면 알림 화면으로 돌아간다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fnotifications');
+    enterFrom('/notifications', '/matches/match-1');
 
     render(<MatchDetailPageClient matchId="match-1" />);
 
     expect(screen.getByTestId('back-href')).toHaveTextContent('/notifications');
   });
 
-  // 상세 → 수정·신청 관리 → 뒤로 → 상세 → 뒤로가 처음 출처까지 이어져야 한다.
-  it('호스트의 수정·신청 관리 링크에 받은 출처까지 담은 상세 URL 을 싣는다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fmy%2Fmatches%2Fcreated');
+  it('호스트의 수정·신청 관리 링크는 어디서 들어왔든 꼬리 없는 주소 하나다', () => {
+    enterFrom('/my/matches/created', '/matches/match-1');
     useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewer: { state: 'host' } }, isError: false });
 
     render(<MatchDetailPageClient matchId="match-1" />);
 
-    const from = encodeURIComponent('/matches/match-1?from=%2Fmy%2Fmatches%2Fcreated');
-    expect(screen.getByTestId('edit-href')).toHaveTextContent(`/matches/match-1/edit?from=${from}`);
-    expect(screen.getByTestId('applications-href')).toHaveTextContent(`/matches/match-1/applications?from=${from}`);
+    expect(screen.getByTestId('edit-href').textContent).toBe('/matches/match-1/edit');
+    expect(screen.getByTestId('applications-href').textContent).toBe('/matches/match-1/applications');
   });
 
-  it('출처 없이 들어오면 하위 링크는 기존 그대로다', () => {
+  it('들어온 화면이 없어도 호스트의 하위 링크는 같은 주소다', () => {
     useV1MatchMock.mockReturnValue({ data: { ...baseMatch, viewer: { state: 'host' } }, isError: false });
 
     render(<MatchDetailPageClient matchId="match-1" />);

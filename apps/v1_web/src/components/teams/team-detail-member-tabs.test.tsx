@@ -30,7 +30,7 @@ describe('소속 회원 팀 상세 탭 부품', () => {
   });
 
   it('운영진에게만 회비 금액을 바꾸러 가는 링크가 붙는다', () => {
-    render(<TeamFeeTab fee={30000} editHref="/teams/team-1/edit?from=%2Fteams%2Fteam-1" />);
-    expect(screen.getByRole('link', { name: '회비 금액 바꾸기' })).toHaveAttribute('href', '/teams/team-1/edit?from=%2Fteams%2Fteam-1');
+    render(<TeamFeeTab fee={30000} editHref="/teams/team-1/edit" />);
+    expect(screen.getByRole('link', { name: '회비 금액 바꾸기' })).toHaveAttribute('href', '/teams/team-1/edit');
   });
 });

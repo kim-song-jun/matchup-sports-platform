@@ -1,22 +1,20 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useV1LeagueMatch, useV1LeagueMatchStandings, useV1ResolveChatRoom, useV1TeamMatch } from '@/hooks/use-v1-api';
 import { usePublicLeagueFixtureRecord } from '@/components/public-game-records/use-public-game-records';
 import type { PublicMatchDetail } from '@/components/public-game-records/types';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { resolveRouteChrome } from '@/lib/route-chrome';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import LeagueFixtureDetailClient from './league-fixture-detail-client';
 
 const navigation = vi.hoisted(() => ({
-  pathname: '/league-matches/league-one/fixtures/fixture-one' as string | null,
-  searchParams: new URLSearchParams(),
   router: { back: vi.fn(), replace: vi.fn(), push: vi.fn(), prefetch: vi.fn() },
 }));
 vi.mock('next/navigation', () => ({
-  usePathname: () => navigation.pathname,
-  useSearchParams: () => navigation.searchParams,
+  usePathname: () => '/league-matches/league-one/fixtures/fixture-one',
   useRouter: () => navigation.router,
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
@@ -24,16 +22,16 @@ vi.mock('@/hooks/use-v1-api', () => ({
 }));
 vi.mock('@/components/public-game-records/use-public-game-records', () => ({ usePublicLeagueFixtureRecord: vi.fn() }));
 // Unrelated participant actions are outside this public-link contract. The actual caller,
-// shared renderer, current-URL hook, URL safety helper and Back component stay unmocked.
+// shared renderer and Back component stay unmocked.
 vi.mock('@/components/game-roster/use-my-match-roster-team', () => ({ useMyMatchRosterTeam: () => ({ status: 'none' }) }));
 vi.mock('@/components/game-roster/match-team-roster-card', () => ({ MatchTeamRosterCard: () => null }));
 vi.mock('@/components/public-game-records/attest-requests', () => ({ AttestRequestsSection: () => null }));
 vi.mock('@/components/public-game-records/claim-my-record', () => ({ LeagueClaimMyRecordSection: () => null }));
 
 const fixturePath = '/league-matches/league-one/fixtures/fixture-one';
-const parentPath = '/league-matches/league-one?tab=fixtures&q=qa';
+const parentPath = '/tournaments/league-one?schedule=upcoming#league-schedule';
 const anchor = '#match-events-period-1';
-const source = `${fixturePath}?view=record&from=${encodeURIComponent(parentPath)}${anchor}`;
+const fixtureUrl = `${fixturePath}?view=record&mode=public${anchor}`;
 const players = [
   ['라인업 홈 선수', '/users/u-home'], ['라인업 원정 선수', '/users/u-away'],
   ['득점 선수', '/users/u-goal'], ['도움 선수', '/users/u-assist'],
@@ -69,16 +67,10 @@ function makeRecord(profileHref: (path: string) => string | null = (path) => pat
   };
 }
 
-function setLocation(path: string) {
-  window.history.replaceState(null, '', path);
-  navigation.pathname = window.location.pathname;
-  navigation.searchParams = new URLSearchParams(window.location.search);
-}
-
-function playerUrl(name: string): URL {
+function playerHref(name: string): string {
   const href = screen.getByRole('link', { name }).getAttribute('href');
   expect(href).not.toBeNull();
-  return new URL(href!, window.location.origin);
+  return href!;
 }
 
 function profileBack() {
@@ -91,7 +83,7 @@ beforeEach(() => {
   __resetNavigationHistoryForTests();
   window.sessionStorage.clear();
   Object.values(navigation.router).forEach((fn) => fn.mockReset());
-  setLocation(source);
+  openColdTab(fixtureUrl);
   vi.mocked(useV1LeagueMatch, { partial: true }).mockReturnValue({
     data: {
       leagueId: 'league-one', title: '검증 리그', state: 'completed', teamIds: ['team-home', 'team-away'],
@@ -115,125 +107,53 @@ afterEach(() => { cleanup(); __resetNavigationHistoryForTests(); });
 const fixture = <LeagueFixtureDetailClient leagueId="league-one" fixtureId="fixture-one" />;
 
 describe('실제 리그 caller → shared 선수 링크', () => {
-  describe.each([['중첩 리그 출처', source], ['부모 출처 없음', `${fixturePath}?view=record${anchor}`]])('%s', (_label, current) => {
-    it.each(players)('%s의 출처는 현재 query/hash까지 포함한다', (name, path) => {
-      setLocation(current);
+  describe.each([
+    ['리그 일정에서 들어온 경기', () => enterFrom(parentPath, fixtureUrl)],
+    ['새 탭으로 연 경기', () => openColdTab(fixtureUrl)],
+  ])('%s', (_label, open) => {
+    it.each(players)('%s 링크는 서버가 준 프로필 주소 그대로다(돌아올 곳 꼬리 없음)', (name, path) => {
+      open();
       render(fixture);
-      const href = playerUrl(name);
-      expect(href.pathname).toBe(path);
-      expect(href.searchParams.get('from')).toBe(current);
+      expect(playerHref(name)).toBe(path);
     });
   });
 
-  it.each([
-    `view=record&mode=public&from=${encodeURIComponent(parentPath)}`,
-    `from=${encodeURIComponent(parentPath)}&view=record&mode=public`,
-    `view=record&from=${encodeURIComponent(parentPath)}&mode=public`,
-  ])('같은 탭의 페이지 Back은 query 순서 %s에서도 바로 앞 경기로 한 번만 back한다', (search) => {
-    setLocation(`${fixturePath}?${search}${anchor}`);
-    installNavigationHistory();
+  it('경기에서 들어온 선수 프로필의 뒤로가기는 그 경기(쿼리·앵커 그대로)로 한 번만 back한다', () => {
     const { unmount } = render(fixture);
-    const href = playerUrl(players[2][0]);
-    window.history.pushState({}, '', `${href.pathname}${href.search}${href.hash}`);
-    navigation.searchParams = new URLSearchParams(window.location.search);
+    enterFrom(fixtureUrl, playerHref(players[2][0]));
     unmount();
+
     render(profileBack());
     const back = screen.getByRole('link', { name: '뒤로가기' });
+    expect(back).toHaveAttribute('href', fixtureUrl);
     fireEvent.click(back);
     fireEvent.click(back);
     expect(navigation.router.back).toHaveBeenCalledTimes(1);
     expect(navigation.router.replace).not.toHaveBeenCalled();
-    const target = new URL(back.getAttribute('href')!, window.location.origin);
-    expect(target.pathname).toBe(fixturePath);
-    expect(target.searchParams.get('view')).toBe('record');
-    expect(target.searchParams.get('mode')).toBe('public');
-    expect(target.searchParams.get('from')).toBe(parentPath);
-    expect(target.hash).toBe(anchor);
   });
 
-  it('새 탭 첫 진입의 Back도 실제 caller가 만든 경기 query/hash로 replace한다', () => {
+  it('선수 링크를 새 탭으로 열면 뒤로가기는 프로필의 기본 상위 화면으로 replace한다', () => {
     const { unmount } = render(fixture);
-    const href = playerUrl(players[2][0]);
+    const href = playerHref(players[2][0]);
     unmount();
-    setLocation(`${href.pathname}${href.search}${href.hash}`);
-    installNavigationHistory();
+    openColdTab(href);
+
     render(profileBack());
-    fireEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
-    expect(navigation.router.replace).toHaveBeenCalledWith(source);
+    const back = screen.getByRole('link', { name: '뒤로가기' });
+    expect(back).toHaveAttribute('href', '/teams');
+    fireEvent.click(back);
+    expect(navigation.router.replace).toHaveBeenCalledWith('/teams');
     expect(navigation.router.back).not.toHaveBeenCalled();
   });
 
-  it.each([
-    '/league-matches/league-one?from=%2Fhome&tab=fixtures&q=qa#league-schedule',
-    '/league-matches/league-one?tab=fixtures&from=%2Fhome&q=qa#league-schedule',
-  ])('부모 내부의 from query 순서 %s가 바뀌어도 같은 탭 Back을 보존한다', (parent) => {
-    setLocation(`${fixturePath}?view=record&from=${encodeURIComponent(parent)}${anchor}`);
-    installNavigationHistory();
-    const { unmount } = render(fixture);
-    const href = playerUrl(players[2][0]);
-    window.history.pushState({}, '', `${href.pathname}${href.search}${href.hash}`);
-    navigation.searchParams = new URLSearchParams(window.location.search);
-    unmount();
-    render(profileBack());
-    const back = screen.getByRole('link', { name: '뒤로가기' });
-    fireEvent.click(back);
-    expect(navigation.router.back).toHaveBeenCalledTimes(1);
-    expect(navigation.router.replace).not.toHaveBeenCalled();
-    const target = new URL(back.getAttribute('href')!, window.location.origin);
-    expect(target.searchParams.get('view')).toBe('record');
-    expect(target.hash).toBe(anchor);
-    const ancestor = new URL(target.searchParams.get('from')!, window.location.origin);
-    expect(ancestor.pathname).toBe('/league-matches/league-one');
-    expect(ancestor.searchParams.get('tab')).toBe('fixtures');
-    expect(ancestor.searchParams.get('q')).toBe('qa');
-    expect(ancestor.searchParams.get('from')).toBe('/home');
-    expect(ancestor.hash).toBe('#league-schedule');
-  });
-
-  it('앵커가 바뀌면 이전 앵커를 선수 링크에 남기지 않는다', () => {
-    render(fixture);
-    act(() => {
-      window.history.replaceState(null, '', source.replace(anchor, '#match-events-period-2'));
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
-    });
-    expect(playerUrl(players[2][0]).searchParams.get('from')).toBe(source.replace(anchor, '#match-events-period-2'));
-  });
-
-  it('query 변경 후 rerender하면 새 query와 hash를 전달한다', () => {
-    const { rerender } = render(fixture);
-    const changed = source.replace('view=record', 'view=summary').replace(anchor, '#match-events-period-2');
-    setLocation(changed);
-    rerender(<LeagueFixtureDetailClient leagueId="league-one" fixtureId="fixture-one" />);
-    expect(playerUrl(players[2][0]).searchParams.get('from')).toBe(changed);
-  });
-
-  it('SSR은 현재 query를 담고 hash는 hydration 이후에만 담는다', () => {
+  it('SSR 마크업과 hydration 뒤 클라이언트 렌더의 선수 링크가 같다', () => {
     const html = renderToString(fixture);
     const document = new DOMParser().parseFromString(html, 'text/html');
     const link = Array.from(document.querySelectorAll('a')).find((a) => a.textContent === players[2][0]);
     expect(link).toBeDefined();
-    const href = new URL(link!.getAttribute('href')!, window.location.origin);
-    expect(href.searchParams.get('from')).toBe(source.replace(anchor, ''));
+    expect(link!.getAttribute('href')).toBe(players[2][1]);
     render(fixture);
-    expect(playerUrl(players[2][0]).searchParams.get('from')).toBe(source);
-  });
-
-  it('query 없는 기존 링크와 부모 리그 버튼은 유지한다', () => {
-    setLocation(fixturePath);
-    render(fixture);
-    expect(playerUrl(players[2][0]).searchParams.get('from')).toBe(fixturePath);
-    expect(screen.getByRole('link', { name: '전체 순위표·일정 보기' })).toHaveAttribute('href', '/tournaments/league-one/bracket?tab=standings');
-  });
-
-  it.each(['https://outside.example/record', '//outside.example/record', '/\\outside.example/record', '/..//outside.example/record', 'javascript:alert(1)', '/login?from=%2Fhome'])('외부/비정상 부모 %s는 선수 복귀 체인에 남기지 않는다', (parent) => {
-    setLocation(`${fixturePath}?view=record&from=${encodeURIComponent(parent)}${anchor}`);
-    render(fixture);
-    const target = new URL(playerUrl(players[2][0]).searchParams.get('from')!, window.location.origin);
-    expect(target.pathname).toBe(fixturePath);
-    expect(target.searchParams.get('view')).toBe('record');
-    expect(target.searchParams.has('from')).toBe(false);
-    expect(target.hash).toBe(anchor);
-    expect(screen.getByRole('link', { name: '전체 순위표·일정 보기' })).toHaveAttribute('href', '/tournaments/league-one/bracket?tab=standings');
+    expect(playerHref(players[2][0])).toBe(players[2][1]);
   });
 
   it('서버가 profileHref:null을 주면 실제 caller에도 선수 링크가 생기지 않는다', () => {
@@ -242,11 +162,5 @@ describe('실제 리그 caller → shared 선수 링크', () => {
     for (const [name] of players) expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
     expect(screen.getByText('라인업 홈 선수')).toBeInTheDocument();
     expect(screen.getByText(/도움 ·/)).toHaveTextContent('도움 선수');
-  });
-
-  it('라우터 밖에서 현재 pathname을 모르면 임의의 복귀 출처를 만들지 않는다', () => {
-    navigation.pathname = null;
-    render(fixture);
-    expect(playerUrl(players[2][0]).searchParams.has('from')).toBe(false);
   });
 });

@@ -115,20 +115,17 @@ describe('선수 카드 공유 화면', () => {
     renderShare();
 
     expect(screen.queryByRole('link', { name: '카드 공유하기' })).not.toBeInTheDocument();
-    // 뒤로가기가 이 카드 화면으로 돌아오도록 `?from=`을 함께 실어 보낸다(MD-QA #15).
-    expect(screen.getByRole('link', { name: '프로필 전체 보기' })).toHaveAttribute('href', '/users/u-1?from=%2Fusers%2Fu-1%2Fcard');
+    expect(screen.getByRole('link', { name: '프로필 전체 보기' })).toHaveAttribute('href', '/users/u-1');
   });
 
-  // 마이페이지 → 카드 → 프로필 → 뒤로 → 카드 → 뒤로 가 마이페이지에 닿으려면 카드가 받은 출처가 이어져야 한다.
-  it('카드가 받은 출처까지 프로필 링크에 이어 붙이고, 공유 주소에는 싣지 않는다', async () => {
-    nav.search = 'from=%2Fmy';
-    window.history.replaceState(null, '', '/users/u-1/card?from=%2Fmy');
+  it('공유 주소에는 쿼리를 싣지 않고, 프로필 링크는 꼬리가 없다', async () => {
+    nav.search = 'ref=my';
+    window.history.replaceState(null, '', '/users/u-1/card?ref=my');
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     try {
       renderShare();
-      const href = screen.getByRole('link', { name: '프로필 전체 보기' }).getAttribute('href') ?? '';
-      expect(new URL(href, 'http://x').searchParams.get('from')).toBe('/users/u-1/card?from=%2Fmy');
+      expect(screen.getByRole('link', { name: '프로필 전체 보기' })).toHaveAttribute('href', '/users/u-1');
 
       fireEvent.click(screen.getByRole('button', { name: '카드 공유하기' }));
       await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/users/u-1/card`));

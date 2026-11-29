@@ -1,9 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { withFromPath } from '@/lib/session-storage';
 import { Star } from 'lucide-react';
 import { Card } from '@/components/v1-ui/primitives';
 import { hasStoredV1Session } from '@/lib/session-storage';
@@ -46,18 +43,13 @@ type ReviewAction = { href: string; label: string };
  */
 export function PendingReviewsCard({ layout = 'banner' }: { layout?: 'banner' | 'row' }) {
   const { total, eventRemaining, tournamentItems } = usePendingReviewsSummary();
-  // 홈·마이·시상 어디에 놓여도 도착 화면의 뒤로가기가 이 화면(받은 출처 포함)으로 돌아오게 한다.
-  const pathname = usePathname();
-  const here = useCurrentHref();
-  // 지금 보고 있는 화면으로 가는 링크는 받은 출처를 잃지 않도록 현재 URL 그대로 둔다.
-  const linkFrom = (target: string) => (target === pathname ? here ?? target : withFromPath(target, here));
   if (total === 0) return null;
 
   const firstTournament = tournamentItems[0];
   // 소스마다 작성 화면이 달라 CTA를 하나로 합칠 수 없다. 둘 다 있으면 둘 다 낸다.
   const actions = [
-    eventRemaining > 0 ? { href: linkFrom('/my/reviews'), label: `경기 후기 ${eventRemaining}건 쓰기` } : null,
-    firstTournament ? { href: linkFrom(`/tournaments/${firstTournament.tournamentId}/awards`), label: '대회 후기 쓰기' } : null,
+    eventRemaining > 0 ? { href: '/my/reviews', label: `경기 후기 ${eventRemaining}건 쓰기` } : null,
+    firstTournament ? { href: `/tournaments/${firstTournament.tournamentId}/awards`, label: '대회 후기 쓰기' } : null,
   ].filter((action): action is ReviewAction => action !== null);
   const sources = describeSources(eventRemaining, tournamentItems.length, firstTournament?.tournamentTitle);
 

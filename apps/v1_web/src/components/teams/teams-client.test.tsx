@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
 import { V1ApiError } from '@/lib/api-client';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { V1AuthMe } from '@/types/api';
 import { v1TeamCompetitionEntriesFixture } from '@/test/msw/fixtures';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
@@ -98,6 +101,12 @@ function render(ui: ReactElement) {
 beforeEach(() => {
   teamApiMocks.useV1LeagueMatches.mockReturnValue({ data: undefined, isLoading: false });
   navigationMocks.searchParams = new URLSearchParams();
+  openColdTab('/teams/team-1');
+});
+
+afterEach(() => {
+  __resetNavigationHistoryForTests();
+  __resetOverlayHistoryForTests();
 });
 
 describe('TeamDetailPageClient GA events', () => {
@@ -241,10 +250,9 @@ describe('TeamMembersPageClient GA events', () => {
     teamApiMocks.useV1LeaveTeam.mockReturnValue({ isPending: false, mutate: vi.fn() });
   });
 
-  // 팀 상세(내 팀에서 들어옴) → 멤버 목록 → 뒤로 → 팀 상세 → 뒤로가 내 팀으로 이어져야 한다.
-  it('팀 상세가 넘긴 출처를 뒤로가기와 멤버 프로필 링크에 이어 싣는다', () => {
-    const detailHref = '/teams/team-1?from=%2Fmy%2Fteams';
-    navigationMocks.searchParams = new URLSearchParams({ from: detailHref });
+  it('멤버 목록의 뒤로가기는 들어온 팀 상세로 가고, 멤버 프로필 링크는 꼬리 없는 주소다', () => {
+    const detailHref = '/teams/team-1?tab=info';
+    enterFrom(detailHref, '/teams/team-1/members');
     let published: ReturnType<typeof useShellOverrideForRoute> = {};
     function ShellProbe() {
       published = useShellOverrideForRoute('/teams/team-1');
@@ -253,17 +261,15 @@ describe('TeamMembersPageClient GA events', () => {
 
     render(<><ShellProbe /><TeamMembersPageClient teamId="team-1" /></>);
 
-    // backHref는 더 이상 게시하지 않는다 — AppBackLink가 `?from=`을 직접 읽는다.
+    // backHref는 게시하지 않는다 — 목적지는 AppBackLink가 정한다.
     expect(published).toEqual({});
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', detailHref);
-    const membersHref = `/teams/team-1/members?from=${encodeURIComponent(detailHref)}`;
     screen.getAllByRole('link', { name: /김도윤/ }).forEach((link) =>
-      expect(link).toHaveAttribute('href', `/users/user-owner?from=${encodeURIComponent(membersHref)}`),
+      expect(link).toHaveAttribute('href', '/users/user-owner'),
     );
   });
 
-  it('비공개 팀이면 상태 제목과 받은 출처를 함께 게시한다', () => {
-    navigationMocks.searchParams = new URLSearchParams({ from: '/teams/team-1?from=%2Fmy%2Fteams' });
+  it('비공개 팀이면 상태 제목을 게시한다', () => {
     teamApiMocks.useV1TeamDetail.mockReturnValue({
       data: { name: '성수 풋살 크루', canViewMembers: false, viewer: { role: null, membershipId: null } },
       isError: false,
@@ -276,11 +282,11 @@ describe('TeamMembersPageClient GA events', () => {
 
     render(<><ShellProbe /><TeamMembersPageClient teamId="team-1" /></>);
 
-    // backHref는 더 이상 게시하지 않는다 — AppBackLink가 `?from=`을 직접 읽는다.
+    // backHref는 게시하지 않는다 — 목적지는 AppBackLink가 정한다.
     expect(published).toEqual({ title: '멤버 목록이 비공개예요' });
   });
 
-  it('출처 없이 들어오면 팀 상세로 돌아가는 기본값을 그대로 쓴다', () => {
+  it('들어온 화면이 없으면(새 탭·공유 링크) 팀 상세로 돌아가는 기본값을 쓴다', () => {
     let published: ReturnType<typeof useShellOverrideForRoute> = {};
     function ShellProbe() {
       published = useShellOverrideForRoute('/teams/team-1');
@@ -292,7 +298,7 @@ describe('TeamMembersPageClient GA events', () => {
     expect(published).toEqual({});
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/teams/team-1');
     screen.getAllByRole('link', { name: /김도윤/ }).forEach((link) =>
-      expect(link).toHaveAttribute('href', '/users/user-owner?from=%2Fteams%2Fteam-1%2Fmembers'),
+      expect(link).toHaveAttribute('href', '/users/user-owner'),
     );
   });
 
@@ -578,7 +584,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
       expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['정보', '일정', '기록', '회비']);
       expect(within(tablist).getByRole('tab', { name: '일정' })).toHaveAttribute('aria-selected', 'true');
       const link = within(block).getByRole('link', { name: '팀 일정 전체 보기' });
-      expect(link).toHaveAttribute('href', '/teams/team-1/schedules?from=%2Fteams%2Fteam-1');
+      expect(link).toHaveAttribute('href', '/teams/team-1/schedules');
       expect(link.tabIndex).toBe(0);
       // 탭 막대는 상단 숫자 칸(받은 후기) 아래, 팀 일정은 탭 막대 아래에 있다.
       const reviews = within(block).getByRole('link', { name: /받은 후기/ });
@@ -600,7 +606,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     await user.click(within(mobile).getByRole('tab', { name: '정보' }));
     expect(within(mobile).getByRole('tab', { name: '정보' })).toHaveAttribute('aria-selected', 'true');
     expect(within(mobile).getAllByText('주요 멤버').length).toBeGreaterThan(0);
-    expect(within(mobile).getByRole('link', { name: /^팀 정보 수정/ })).toHaveAttribute('href', '/teams/team-1/edit?from=%2Fteams%2Fteam-1');
+    expect(within(mobile).getByRole('link', { name: /^팀 정보 수정/ })).toHaveAttribute('href', '/teams/team-1/edit');
     expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.stringContaining('tab=info'));
     await user.click(within(mobile).getByRole('tab', { name: '회비' }));
     expect(within(mobile).getByText('월 회비')).toBeInTheDocument();
@@ -644,7 +650,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(schedule).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(activation).toHaveBeenCalledOnce();
-    expect(schedule).toHaveAttribute('href', '/teams/team-1/schedules?from=%2Fteams%2Fteam-1');
+    expect(schedule).toHaveAttribute('href', '/teams/team-1/schedules');
     expect(teamApiMocks.useV1CreateTeamJoinApplication().mutateAsync).not.toHaveBeenCalled();
     expect(teamApiMocks.useV1WithdrawTeamJoinApplication().mutateAsync).not.toHaveBeenCalled();
   });
@@ -671,7 +677,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(screen.getAllByRole('link', { name: /경기 명단 관리/ })[0]).toHaveAttribute('href', '/teams/team-1/game-rosters');
   });
 
-  it('"팀매치 만들기" 는 이 팀 상세로 돌아오도록 항상 from= 을 담는다 (받은 출처가 없어도)', () => {
+  it('"팀매치 만들기" 는 꼬리 없는 생성 주소로 간다', () => {
     navigationMocks.searchParams = new URLSearchParams('tab=info');
     teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
     teamApiMocks.useV1TeamDetail.mockReturnValue({
@@ -684,25 +690,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
 
     const links = screen.getAllByRole('link', { name: /팀매치 만들기/ });
     expect(links.length).toBeGreaterThan(0);
-    // 자연스러운 뒤로가기는 (외부에서 받은 출처가 아니라) 이 팀 상세 자신이다.
-    links.forEach((link) => expect(link).toHaveAttribute('href', '/team-matches/new/team?from=%2Fteams%2Fteam-1'));
-    // 회귀 방지: from 이 빠지면 팀매치 생성 완료 후 팀 상세로 못 돌아온다.
-    links.forEach((link) => expect(link.getAttribute('href')).not.toBe('/team-matches/new/team'));
-  });
-
-  it('"팀매치 만들기" 는 팀 상세 자체가 받은 출처(selfHref 의 from)도 함께 실어 나른다', () => {
-    navigationMocks.searchParams = new URLSearchParams('from=%2Fmy%2Fteams&tab=info');
-    teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
-    teamApiMocks.useV1TeamDetail.mockReturnValue({
-      data: baseTeamDetail({ viewer: { role: 'owner', membershipId: 'mem-owner', joinState: 'member', canRequestJoin: false, disabledReason: null, manageRoute: null } }),
-      isError: false,
-    });
-    teamApiMocks.useV1TeamContactSummary.mockReturnValue({ data: { pendingInbound: 0, byTeam: [] } });
-
-    render(<TeamDetailPageClient teamId="team-1" />);
-
-    const [link] = screen.getAllByRole('link', { name: /팀매치 만들기/ });
-    expect(link).toHaveAttribute('href', '/team-matches/new/team?from=%2Fteams%2Fteam-1%3Ffrom%3D%252Fmy%252Fteams');
+    links.forEach((link) => expect(link).toHaveAttribute('href', '/team-matches/new/team'));
   });
 
   // G12(F25·F26·F24·F33): 만든 직후 성공·다음 할 일, 운영 바로가기는 히어로 아래, 팀원에게 관리 안내 없음.
@@ -730,15 +718,15 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
 
     it('안내는 처음 연 화면에만 — 표시를 URL 에서 지우되(다른 파라미터는 남김) 그 화면에선 계속 보이고, 다시 열면 없다', () => {
       routerMocks.replace.mockClear();
-      navigationMocks.searchParams = new URLSearchParams('created=1&from=%2Fmy%2Fteams');
+      navigationMocks.searchParams = new URLSearchParams('created=1&ref=share');
       viewAs('owner');
       const view = render(<TeamDetailPageClient teamId="team-1" />);
       expect(screen.getAllByText('팀을 만들었어요').length).toBeGreaterThan(0);
       expect(routerMocks.replace).toHaveBeenCalledTimes(1);
-      expect(routerMocks.replace).toHaveBeenCalledWith('/teams/team-1?from=%2Fmy%2Fteams', { scroll: false });
+      expect(routerMocks.replace).toHaveBeenCalledWith('/teams/team-1?ref=share', { scroll: false });
 
       // replace 가 반영된 URL 로 같은 화면이 다시 그려져도 안내는 남는다.
-      navigationMocks.searchParams = new URLSearchParams('from=%2Fmy%2Fteams');
+      navigationMocks.searchParams = new URLSearchParams('ref=share');
       view.rerender(<TeamDetailPageClient teamId="team-1" />);
       expect(screen.getAllByText('팀을 만들었어요').length).toBeGreaterThan(0);
       expect(routerMocks.replace).toHaveBeenCalledTimes(1);
@@ -766,7 +754,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
       viewAs('manager');
       const view = render(<TeamDetailPageClient teamId="team-1" />);
       expect(screen.getAllByRole('link', { name: /^멤버 관리/ })[0]).toHaveAttribute('href', '/teams/team-1/members');
-      expect(screen.getAllByRole('link', { name: /^팀 정보 수정/ })[0]).toHaveAttribute('href', '/teams/team-1/edit?from=%2Fteams%2Fteam-1');
+      expect(screen.getAllByRole('link', { name: /^팀 정보 수정/ })[0]).toHaveAttribute('href', '/teams/team-1/edit');
       view.unmount();
 
       viewAs('member');
@@ -868,13 +856,11 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
 
     const memberLinks = screen.getAllByRole('link', { name: /박서준/ });
     expect(memberLinks.length).toBeGreaterThanOrEqual(2);
-    // 뒤로가기가 이 팀 상세로 돌아오도록 `?from=`을 함께 실어 보낸다(QA 피드백 #1).
-    memberLinks.forEach((link) => expect(link).toHaveAttribute('href', '/users/user-owner-42?from=%2Fteams%2Fteam-1'));
+    memberLinks.forEach((link) => expect(link).toHaveAttribute('href', '/users/user-owner-42'));
   });
 
-  // 데스크톱 "팀 목록으로" 헤더 링크(AppBackLink)도 모바일 셸과 마찬가지로 `?from=`을 직접 읽는다.
   it('내 팀 목록에서 들어오면 데스크톱 뒤로가기 링크도 그 화면으로 돌아간다', () => {
-    navigationMocks.searchParams = new URLSearchParams('from=%2Fmy%2Fteams');
+    enterFrom('/my/teams', '/teams/team-1');
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: baseTeamDetail(), isError: false });
 
     render(<TeamDetailPageClient teamId="team-1" />);
@@ -882,8 +868,8 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/my/teams');
   });
 
-  it('받은 출처를 하위 화면(멤버 목록·팀 전적)과 프로필 링크에 이어 싣는다', () => {
-    navigationMocks.searchParams = new URLSearchParams('from=%2Fmy%2Fteams');
+  it('하위 화면(멤버 목록·팀 전적)과 프로필 링크는 어디서 들어왔든 꼬리 없는 주소다', () => {
+    enterFrom('/my/teams', '/teams/team-1');
     teamApiMocks.useV1TeamDetail.mockReturnValue({
       data: baseTeamDetail({ memberCount: 2, membersPreview: [{ membershipId: 'mem-owner', userId: 'user-owner-42', displayName: '박서준', role: 'owner' }, member(1)] }),
       isError: false,
@@ -891,19 +877,18 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
 
     render(<TeamDetailPageClient teamId="team-1" />);
 
-    const selfFrom = encodeURIComponent('/teams/team-1?from=%2Fmy%2Fteams');
     screen.getAllByRole('link', { name: '멤버 목록 보기' }).forEach((link) =>
-      expect(link).toHaveAttribute('href', `/teams/team-1/members?from=${selfFrom}`),
+      expect(link).toHaveAttribute('href', '/teams/team-1/members'),
     );
     screen.getAllByRole('link', { name: /박서준/ }).forEach((link) =>
-      expect(link).toHaveAttribute('href', `/users/user-owner-42?from=${selfFrom}`),
+      expect(link).toHaveAttribute('href', '/users/user-owner-42'),
     );
     const recordLinks = screen.getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/teams/team-1/records'));
     expect(recordLinks.length).toBeGreaterThan(0);
-    recordLinks.forEach((link) => expect(link).toHaveAttribute('href', `/teams/team-1/records?from=${selfFrom}`));
+    recordLinks.forEach((link) => expect(link).toHaveAttribute('href', '/teams/team-1/records'));
   });
 
-  it('출처가 없으면 데스크톱 뒤로가기 링크는 전체 팀 목록으로 돌아간다', () => {
+  it('들어온 화면이 없으면 데스크톱 뒤로가기 링크는 전체 팀 목록으로 돌아간다', () => {
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: baseTeamDetail(), isError: false });
 
     render(<TeamDetailPageClient teamId="team-1" />);
@@ -913,8 +898,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
 
   // override store는 한 칸이라, 부모(TeamDetailPageClient)가 게시한 backHref가 자식
   // 에러 뷰의 제목을 덮어쓰면 셸 제목이 route-chrome 기본값('팀 상세')으로 돌아간다.
-  it('상세를 못 불러오면 셸에 에러 제목과 출처 뒤로가기를 함께 게시한다', () => {
-    navigationMocks.searchParams = new URLSearchParams('from=%2Fmy%2Fteams');
+  it('상세를 못 불러오면 셸에 에러 제목을 게시한다', () => {
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: undefined, isError: true });
     let published: ReturnType<typeof useShellOverrideForRoute> = {};
     function ShellProbe() {
@@ -924,7 +908,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
 
     render(<><ShellProbe /><TeamDetailPageClient teamId="team-1" /></>);
 
-    // backHref는 더 이상 게시하지 않는다 — AppBackLink가 `?from=`을 직접 읽는다.
+    // backHref는 게시하지 않는다 — 목적지는 AppBackLink가 정한다.
     expect(published).toEqual({ title: '팀 정보를 불러오지 못했어요' });
   });
 
@@ -1025,8 +1009,7 @@ describe('TeamDetailPageClient — 내 리그', () => {
     // 데스크톱·모바일 레이아웃당 1개씩 = 2개.
     const leagueLinks = screen.getAllByRole('link', { name: /가을 리그/ });
     expect(leagueLinks).toHaveLength(2);
-    // 뒤로가기가 이 팀 상세로 돌아오도록 `?from=`을 함께 실어 보낸다(QA 피드백 #1).
-    leagueLinks.forEach((link) => expect(link).toHaveAttribute('href', '/tournaments/lg-1?from=%2Fteams%2Fteam-1'));
+    leagueLinks.forEach((link) => expect(link).toHaveAttribute('href', '/tournaments/lg-1'));
   });
 
   it('참가 중인 리그가 없어도 리그 탭은 남고(0), 셋 다 비면 첫 탭(매치)의 안내를 보인다', () => {
@@ -1079,7 +1062,7 @@ describe('TeamDetailPageClient — 내 리그', () => {
     // 리그·대회 탭이 신청 줄을 그린다(데스크톱·모바일 레이아웃당 한 벌).
     expect(screen.getAllByRole('tab', { name: /리그/ })).toHaveLength(2);
     screen.getAllByRole('link', { name: '가을 정규 리그 참가 선수 관리' }).forEach((link) =>
-      expect(link).toHaveAttribute('href', '/tournaments/league-1/registrations/registration-league-1/roster?from=%2Fteams%2Fteam-1'),
+      expect(link).toHaveAttribute('href', '/tournaments/league-1/registrations/registration-league-1/roster'),
     );
   });
 
@@ -1097,7 +1080,7 @@ describe('TeamDetailPageClient — 내 리그', () => {
 
     expect(teamApiMocks.useV1TeamCompetitionEntries).not.toHaveBeenCalledWith('team-1', { enabled: true });
     expect(screen.queryByRole('link', { name: /참가 선수/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: /가을 리그/ })[0]).toHaveAttribute('href', '/tournaments/lg-1?from=%2Fteams%2Fteam-1');
+    expect(screen.getAllByRole('link', { name: /가을 리그/ })[0]).toHaveAttribute('href', '/tournaments/lg-1');
   });
 
   it('상세 응답의 createdAt 이 3개월 안이면 신생팀 배지를, 오래된 팀이면 달지 않는다', () => {
@@ -1130,7 +1113,7 @@ describe('TeamDetailPageClient — 내 리그', () => {
     expect(teamApiMocks.useV1Tournaments).toHaveBeenLastCalledWith({ kind: 'tournament', teamId: 'team-1', limit: 10 }, { enabled: true });
     const cupLinks = screen.getAllByRole('link', { name: /티밋컵/ });
     expect(cupLinks).toHaveLength(2);
-    expect(cupLinks[0]).toHaveAttribute('href', '/tournaments/cup-1?from=%2Fteams%2Fteam-1');
+    expect(cupLinks[0]).toHaveAttribute('href', '/tournaments/cup-1');
     expect(cupLinks[0]).toHaveTextContent('모집 중');
   });
 });

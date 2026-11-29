@@ -9,10 +9,10 @@ describe('emailChangePath and parseEmailChangeReturnTo', () => {
   });
 
   it('carries the profile edit screen with its own query as an encoded redirect', () => {
-    expect(emailChangePath('/my/profile/edit?from=%2Fmy%2Fsettings')).toBe(
-      '/my/profile/edit/email?redirect=%2Fmy%2Fprofile%2Fedit%3Ffrom%3D%252Fmy%252Fsettings',
+    expect(emailChangePath('/my/profile/edit?returnTo=%2Fmy%2Fsettings')).toBe(
+      '/my/profile/edit/email?redirect=%2Fmy%2Fprofile%2Fedit%3FreturnTo%3D%252Fmy%252Fsettings',
     );
-    expect(parseEmailChangeReturnTo('/my/profile/edit?from=%2Fmy%2Fsettings')).toBe('/my/profile/edit?from=%2Fmy%2Fsettings');
+    expect(parseEmailChangeReturnTo('/my/profile/edit?returnTo=%2Fmy%2Fsettings')).toBe('/my/profile/edit?returnTo=%2Fmy%2Fsettings');
   });
 
   it.each([

@@ -102,12 +102,12 @@ describe('LoginDevicesPageClient - 처음 화면', () => {
     expect(revokeCalls).toHaveLength(0);
   });
 
-  it('비밀번호가 있는 계정은 팁에서 비밀번호 변경으로 이어지고, 이 화면으로 돌아오게 한다', async () => {
+  it('비밀번호가 있는 계정은 팁에서 꼬리 없는 비밀번호 변경 링크로 이어진다', async () => {
     serveMe({ providers: ['email', 'kakao'], hasPassword: true });
     render(<LoginDevicesPageClient />);
 
     const link = await screen.findByRole('link', { name: '비밀번호 변경' });
-    expect(link).toHaveAttribute('href', '/auth/find-account?mode=reset-password&from=%2Fmy%2Fsettings%2Fdevices');
+    expect(link).toHaveAttribute('href', '/auth/find-account?mode=reset-password');
     expect(link.closest('p')).toHaveTextContent('기기를 잃어버렸다면 비밀번호 변경도 함께 해 두면 더 안전해요.');
   });
 

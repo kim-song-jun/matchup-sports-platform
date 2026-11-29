@@ -5,7 +5,6 @@ import { useSearchParams } from 'next/navigation';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { extractErrorMessage } from '@/lib/error-message';
-import { withFromPath, sanitizeRedirectPath } from '@/lib/session-storage';
 import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
 import type { PublicTeamRecordsResponse, TeamRecordCategory, TeamRecordTypeFilter } from '@/components/public-game-records/types';
@@ -65,8 +64,6 @@ export function TeamRecordsPageClient({
     const params = new URLSearchParams(onRecordsPath ? window.location.search : queryString);
     const type = changes.type ?? recordTypeFromQuery(params.get('type'));
     const season = 'season' in changes ? changes.season : recordSeasonFromQuery(params.get('season'));
-    const returnFrom = sanitizeRedirectPath(params.get('from'));
-    params.delete('from');
     if (type === 'all') params.delete('type');
     else params.set('type', type);
     if (season === undefined) params.delete('season');
@@ -75,7 +72,7 @@ export function TeamRecordsPageClient({
     const hash = onRecordsPath ? window.location.hash : '';
     setSelection({ teamId, type, season });
     // Next의 native history 연동으로 검색 상태와 앱 history stamp를 함께 갱신한다.
-    window.history.replaceState(null, '', withFromPath(`${recordsPath}${query ? `?${query}` : ''}${hash}`, returnFrom));
+    window.history.replaceState(null, '', `${recordsPath}${query ? `?${query}` : ''}${hash}`);
   };
 
   const { data, isPending, isError, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
@@ -86,16 +83,6 @@ export function TeamRecordsPageClient({
   // 공유 링크로 들어온 방문자에게 "팀 전적"만 보여주면 어느 팀인지 알 수 없다.
   // 로딩·에러 중(firstPage 없음)엔 아직 팀명이 없으므로 테이블의 "팀 전적" 기본값이
   // 그대로 쓰인다(route-chrome/fragments/teams.ts, §1.9 "결합 제목" 하위유형).
-  // 팀 상세가 받은 출처를 이어받아 왔으면 뒤로가기를 그 팀 상세(출처 포함)로 돌린다.
-  const fromPath = sanitizeRedirectPath(searchParams.get('from'));
-  const returnParams = new URLSearchParams(queryString);
-  returnParams.delete('from');
-  if (activeType === 'all') returnParams.delete('type');
-  else returnParams.set('type', activeType);
-  if (activeSeason === undefined) returnParams.delete('season');
-  else returnParams.set('season', activeSeason);
-  const returnQuery = returnParams.toString();
-  const selfHref = withFromPath(`${recordsPath}${returnQuery ? `?${returnQuery}` : ''}`, fromPath);
   useShellOverride({
     ...(firstPage?.teamName ? { title: `${firstPage.teamName} 전적` } : {}),
   });
@@ -122,7 +109,6 @@ export function TeamRecordsPageClient({
   return (
     <TeamRecordsContent
       data={combined}
-      selfHref={selfHref}
       hasNextPage={hasNextPage}
       isFetchingNextPage={isFetchingNextPage}
       onLoadMore={() => void fetchNextPage()}

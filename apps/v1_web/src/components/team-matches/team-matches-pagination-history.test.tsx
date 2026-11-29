@@ -132,7 +132,7 @@ describe('#1568 실제 팀매치 목록 누적 상태와 상세 복귀', () => {
   it('q+kind+sort URL을 보존하고 Back→Forward→Back 반복에도 누적 목록을 유지한다', async () => {
     router.replace('/team-matches?q=합성&kind=friendly&sort=latest');
     mount(); await loadTo(40);
-    expect(cards()[0].getAttribute('href')).toContain(encodeURIComponent('/team-matches?q=%ED%95%A9%EC%84%B1&kind=friendly&sort=latest'));
+    expect(cards()[0].getAttribute('href')).toMatch(/^\/team-matches\/[^?#]+$/);
     await openDetail(); await browserBack(); await expectCards(40);
     expect(window.location.search).toBe('?q=%ED%95%A9%EC%84%B1&kind=friendly&sort=latest');
     await act(async () => {

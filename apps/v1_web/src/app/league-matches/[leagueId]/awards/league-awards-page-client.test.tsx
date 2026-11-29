@@ -1,19 +1,19 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { useV1ActivePopup, useV1LeagueMatch, useV1LeagueMatchPlayerRecords, useV1LeagueMatchStandings } from '@/hooks/use-v1-api';
-import { useSearchParams } from 'next/navigation';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { LeagueAwardsPageClient } from './league-awards-page-client';
+
+const AWARDS_PATH = '/league-matches/league-1/awards';
 
 vi.mock('next/navigation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/navigation')>()),
   usePathname: () => '/league-matches/league-1/awards',
-  useSearchParams: vi.fn(() => new URLSearchParams('from=%2Fhome')),
   // AppBackLink 가 클릭 때 router.back/replace 를 쓴다 — 렌더만 하는 테스트라 빈 라우터면 된다.
   useRouter: () => ({ back: vi.fn(), forward: vi.fn(), push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }),
 }));
-
-const useSearchParamsMock = vi.mocked(useSearchParams);
 
 vi.mock('@/components/auth/pending-social-signup-gate', () => ({
   PendingSocialSignupGate: ({ children }: { children: React.ReactNode }) => children,
@@ -44,8 +44,17 @@ function renderAwards(leagueId = 'league-1') {
   );
 }
 
+// 기본은 새 탭(들어온 화면 없음) — 들어온 화면이 필요한 시험만 enterFrom 으로 만든다.
+beforeEach(() => {
+  openColdTab(AWARDS_PATH);
+});
+afterEach(() => {
+  __resetNavigationHistoryForTests();
+});
+
 describe('LeagueAwardsPageClient', () => {
   it('종료되지 않은 리그로 들어오면 빈 화면 대신 안내와 순위표로 돌아가는 링크를 보여준다', async () => {
+    enterFrom('/home', AWARDS_PATH);
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1LeagueMatchMock.mockReturnValue({
       data: {
@@ -62,8 +71,8 @@ describe('LeagueAwardsPageClient', () => {
     expect(await screen.findByText(/리그가 진행 중이에요/)).toBeInTheDocument();
     // 종료 전이므로 우승·순위 콘텐츠는 전혀 그려지지 않는다.
     expect(screen.queryByText('시상 결과')).not.toBeInTheDocument();
-    // 받은 출처(from=/home)를 이어서 리그 상세로 돌아간다.
-    expect([...container.querySelectorAll('a')].some((a) => a.getAttribute('href') === '/tournaments/league-1?from=%2Fhome')).toBe(true);
+    // 들어온 화면(홈)이 리그 상세가 아니므로 꼬리 없이 리그 상세 기본 주소로 돌아간다.
+    expect([...container.querySelectorAll('a')].some((a) => a.getAttribute('href') === '/tournaments/league-1')).toBe(true);
   });
 
   it('준비 중(draft) 리그도 종료 전과 같은 안내로 처리한다', async () => {
@@ -139,14 +148,13 @@ describe('LeagueAwardsPageClient', () => {
     expect(within(scorerSection as HTMLElement).getByText(/김민준/)).toBeInTheDocument();
     expect(within(scorerSection as HTMLElement).getByText(/이서준/)).toBeInTheDocument();
 
-    // 우승팀·최종 순위의 팀 링크는 팀 상세에서 뒤로가면 이 시상 화면으로 돌아오게 출처를 싣는다.
+    // 우승팀·최종 순위의 팀 링크는 출처 꼬리 없이 팀 상세 주소 그대로다.
     const teamHrefs = screen
       .getAllByRole('link')
       .map((link) => link.getAttribute('href') ?? '')
       .filter((href) => href.startsWith('/teams/'));
-    const from = encodeURIComponent('/league-matches/league-1/awards?from=%2Fhome');
-    expect(teamHrefs).toEqual(expect.arrayContaining([`/teams/t1?from=${from}`, `/teams/t3?from=${from}`]));
-    expect(teamHrefs.every((href) => href.endsWith(`?from=${from}`))).toBe(true);
+    expect(teamHrefs).toEqual(expect.arrayContaining(['/teams/t1', '/teams/t3']));
+    expect(teamHrefs.every((href) => /^\/teams\/[^/?#]+$/.test(href))).toBe(true);
   });
 
   it('리그 조회가 실패하면 에러 상태와 재시도 버튼을 보여준다', async () => {
@@ -163,7 +171,8 @@ describe('LeagueAwardsPageClient', () => {
     await waitFor(() => expect(refetch).toHaveBeenCalled());
   });
 
-  it('받은 from 이 리그 상세가 아니면(홈 등) 하단 "리그 상세로" 링크는 리그 상세로 가면서 그 출처를 잇는다', async () => {
+  it('들어온 화면이 리그 상세가 아니면(홈 등) 하단 "리그 상세로" 링크는 꼬리 없이 리그 상세 기본 주소로 간다', async () => {
+    enterFrom('/home', AWARDS_PATH);
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1LeagueMatchMock.mockReturnValue({
       data: {
@@ -179,37 +188,14 @@ describe('LeagueAwardsPageClient', () => {
 
     renderAwards();
 
-    expect(await screen.findByRole('link', { name: /리그 상세로/ })).toHaveAttribute('href', '/tournaments/league-1?from=%2Fhome');
-  });
-
-  it('받은 from 이 리그 상세를 가리키면(자기 위 체인 포함) CTA·하단 링크 모두 그 값으로 돌아간다', async () => {
-    useSearchParamsMock.mockReturnValue(new URLSearchParams('from=%2Fleague-matches%2Fleague-1%3Ffrom%3D%252Ftournaments') as never);
-    useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
-    useV1LeagueMatchMock.mockReturnValue({
-      data: {
-        leagueId: 'league-1', title: '가을 리그', state: 'completed',
-        startsOn: '2026-09-01T00:00:00.000Z', endsOn: '2026-10-20T00:00:00.000Z',
-        teamIds: ['t1'], fixtures: [],
-      },
-    } as never);
-    useV1LeagueMatchStandingsMock.mockReturnValue({
-      data: { leagueId: 'league-1', tieBreakOrder: ['points'], standings: [], pendingFixtures: [], champions: [], promotionDecided: false },
-    } as never);
-    useV1LeagueMatchPlayerRecordsMock.mockReturnValue({ data: { leagueId: 'league-1', goals: [], assists: [] } } as never);
-
-    renderAwards();
-
-    const parentWithChain = '/tournaments/league-1?from=%2Ftournaments';
-    expect(await screen.findByRole('link', { name: /리그 상세로/ })).toHaveAttribute('href', parentWithChain);
-    useSearchParamsMock.mockReturnValue(new URLSearchParams('from=%2Fhome') as never);
+    expect(await screen.findByRole('link', { name: /리그 상세로/ })).toHaveAttribute('href', '/tournaments/league-1');
   });
 
   it.each([
     ['일정 필터와 hash', '/tournaments/league-1?schedule=upcoming#league-schedule', '/tournaments/league-1?schedule=upcoming#league-schedule'],
-    ['상위 출처까지', '/tournaments/league-1?schedule=upcoming&from=%2Fmy%2Fleagues#league-schedule', '/tournaments/league-1?schedule=upcoming&from=%2Fmy%2Fleagues#league-schedule'],
     ['옛 /league-matches 주소', '/league-matches/league-1?schedule=upcoming#league-schedule', '/tournaments/league-1?schedule=upcoming#league-schedule'],
-  ])('받은 from 의 %s 를 리그 상세 링크가 그대로 돌려준다', async (_label, from, expected) => {
-    useSearchParamsMock.mockReturnValue(new URLSearchParams({ from }) as never);
+  ])('같은 리그에서 들어온 화면의 %s 를 리그 상세 링크가 그대로 돌려준다', async (_label, origin, expected) => {
+    enterFrom(origin, AWARDS_PATH);
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1LeagueMatchMock.mockReturnValue({
       data: {
@@ -226,11 +212,10 @@ describe('LeagueAwardsPageClient', () => {
     renderAwards();
 
     expect(await screen.findByRole('link', { name: /리그 상세로/ })).toHaveAttribute('href', expected);
-    useSearchParamsMock.mockReturnValue(new URLSearchParams('from=%2Fhome') as never);
   });
 
-  it('종료 전 리그도 받은 from 이 리그 상세를 가리키면 "리그 순위표 보러가기" CTA 가 그 값으로 돌아간다', async () => {
-    useSearchParamsMock.mockReturnValue(new URLSearchParams('from=%2Fleague-matches%2Fleague-1%3Ffrom%3D%252Ftournaments') as never);
+  it('종료 전 리그도 같은 리그 화면에서 들어왔으면 "리그 순위표 보러가기" CTA 가 그 화면(필터·hash 그대로)으로 돌아간다', async () => {
+    enterFrom('/league-matches/league-1?schedule=upcoming#league-schedule', AWARDS_PATH);
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1LeagueMatchMock.mockReturnValue({
       data: {
@@ -246,9 +231,8 @@ describe('LeagueAwardsPageClient', () => {
 
     expect(await screen.findByRole('link', { name: '리그 순위표 보러가기' })).toHaveAttribute(
       'href',
-      '/tournaments/league-1?from=%2Ftournaments',
+      '/tournaments/league-1?schedule=upcoming#league-schedule',
     );
-    useSearchParamsMock.mockReturnValue(new URLSearchParams('from=%2Fhome') as never);
   });
 
   // 득점·도움이 비는 이유가 둘이라 제목도 갈라야 한다 — 가려진 기록을 "기록이 없어요"로 말하면 방금 입력한 기록이 사라진 것처럼 읽힌다.

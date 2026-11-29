@@ -96,24 +96,9 @@ describe('TournamentStandingsTable', () => {
     expect(screen.getByText('+6')).toBeInTheDocument();
   });
 
-  it('팀명을 누르면 /teams/:teamId/records 로 이동한다', () => {
+  it('팀명을 누르면 /teams/:teamId/records 로 이동한다 — 링크에 ?from= 꼬리가 붙지 않는다', () => {
     render(<TournamentStandingsTable rows={[ROW]} advancingKeys={null} ariaLabel="테스트 순위표" />);
     expect(screen.getByRole('link', { name: /성수 FC/ })).toHaveAttribute('href', '/teams/team-1/records');
-  });
-
-  it('fromHref가 있으면 팀 전적 링크에 ?from=이 붙는다', () => {
-    render(
-      <TournamentStandingsTable
-        rows={[ROW]}
-        advancingKeys={null}
-        ariaLabel="테스트 순위표"
-        fromHref="/tournaments/tour-1/bracket"
-      />,
-    );
-    expect(screen.getByRole('link', { name: /성수 FC/ })).toHaveAttribute(
-      'href',
-      `/teams/team-1/records?from=${encodeURIComponent('/tournaments/tour-1/bracket')}`,
-    );
   });
 
   const TIED_ROWS: TournamentStandingsRow[] = [

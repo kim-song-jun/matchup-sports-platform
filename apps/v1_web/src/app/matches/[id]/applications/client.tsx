@@ -18,7 +18,6 @@ import { ChevronLeftIcon } from '@/components/v1-ui/icons';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { extractErrorMessage } from '@/lib/error-message';
 import { optimizedCssUrl } from '@/lib/assets';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
 import { displayInitials } from '@/lib/display-initials';
 import type { V1MatchApplication } from '@/types/api';
 
@@ -29,9 +28,7 @@ const APPLICANT_AVATAR_SIZE = 44;
 export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const matchDetailPath = `/matches/${matchId}`;
-  // 상세로 돌아가는 버튼은 받은 출처를 잇는다(상세가 넘긴 출처면 그대로 접힌다).
-  const matchDetailHref = withFromPath(matchDetailPath, sanitizeRedirectPath(searchParams.get('from')));
+  const matchDetailHref = `/matches/${matchId}`;
   const matchQuery = useV1Match(matchId);
   const eligibility = useV1MatchApplicationEligibility(matchId, { enabled: Boolean(matchQuery.data) });
   const viewerState = matchQuery.data?.viewer?.state ?? matchQuery.data?.viewerState ?? 'none';
@@ -39,12 +36,6 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
   const requestedTab = searchParams.get('tab');
   const [tab, setTab] = useState<'requested' | 'approved' | 'all'>(
     requestedTab === 'approved' || requestedTab === 'all' ? requestedTab : 'requested',
-  );
-  // 프로필의 공용 뒤로가기가 이 신청자 목록과 현재 탭으로 돌아오도록 자기 경로를 출처로 넘긴다.
-  // 신청자 목록이 상세에서 받은 from 체인도 함께 보존해 목록 → 상세 → 최초 진입점 순서가 이어진다.
-  const applicationsSelfHref = withFromPath(
-    `/matches/${matchId}/applications?tab=${tab}`,
-    sanitizeRedirectPath(searchParams.get('from')),
   );
   // Fetch once we know user is host — avoids 403 for non-hosts.
   // Cursor-paginated: a match can hold up to 100 participants while the API caps each
@@ -268,7 +259,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
               <ApplicationRow
                 key={application.applicationId}
                 application={application}
-                profileHref={withFromPath(`/users/${application.applicantUserId}`, applicationsSelfHref)}
+                profileHref={`/users/${application.applicantUserId}`}
                 actionPending={actionPending}
                 isFull={isFull}
                 onApprove={() => handleApprove(application)}

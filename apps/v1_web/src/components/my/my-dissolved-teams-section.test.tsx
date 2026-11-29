@@ -81,7 +81,7 @@ describe('내 팀 — 해체한 팀과 30일 복구', () => {
     fireEvent.click(card.getByRole('button', { name: '망원 새벽 FC 복구' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '복구' }));
 
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/teams/team-recent?from=%2Fmy%2Fteams'));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/teams/team-recent'));
     expect(restoreCalls()).toEqual(['/api/v1/teams/team-recent/restore']);
   });
 

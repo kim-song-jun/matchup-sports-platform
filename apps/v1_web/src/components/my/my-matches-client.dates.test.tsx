@@ -117,8 +117,7 @@ describe('내 매치 일시 — 실제 조회 훅·카드·상세 KST 계약 (MD
         .toBe(`${expectedDateTime} · ${team.sportName}`);
     }
     expect({ personalRequests, teamRequests }).toEqual({ personalRequests: 1, teamRequests: 1 });
-    const from = encodeURIComponent(`/my/matches/${mode}`);
-    expect(screen.getAllByRole('link', { name: '상세' }).map((link) => link.getAttribute('href'))).toContain(`/team-matches/team-utc?from=${from}`);
+    expect(screen.getAllByRole('link', { name: '상세' }).map((link) => link.getAttribute('href'))).toContain('/team-matches/team-utc');
   });
 
   it('실제 UTC·KST·LA 호스트에서도 상세 공용 함수의 날짜·시각은 같다', () => {

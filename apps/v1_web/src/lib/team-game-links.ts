@@ -1,6 +1,5 @@
 import { fixtureDetailHref } from './fixture-detail-route';
 import { gameRosterScreenPath } from './game-roster-routes';
-import { withFromPath } from './session-storage';
 
 type TeamGameKind = 'TOURNAMENT' | 'LEAGUE' | 'FRIENDLY';
 
@@ -16,17 +15,16 @@ export interface TeamGameLinkInput {
 }
 
 /** 경기 상세. 대회·리그·친선의 라우트가 서로 다르다. 경기를 가리킬 식별자가 없으면 null. */
-export function teamGameDetailHref(game: TeamGameLinkInput, fromHref?: string | null): string | null {
+export function teamGameDetailHref(game: TeamGameLinkInput): string | null {
   if (game.teamMatchId === null) return null;
   if (game.competitionKind === 'FRIENDLY') {
-    return withFromPath(`/team-matches/${encodeURIComponent(game.teamMatchId)}`, fromHref);
+    return `/team-matches/${encodeURIComponent(game.teamMatchId)}`;
   }
   if (game.competitionId === null) return null;
   return fixtureDetailHref({
     isRegularLeague: game.competitionKind === 'LEAGUE',
     competitionId: game.competitionId,
     fixtureId: game.teamMatchId,
-    fromHref,
   });
 }
 

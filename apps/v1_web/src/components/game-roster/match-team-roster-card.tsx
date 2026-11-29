@@ -9,8 +9,6 @@ import { V1ApiError } from '@/lib/api-client';
 import { gameRosterErrorMessage } from '@/lib/game-roster-errors';
 import { gameRosterReasonLabel } from '@/lib/v1-status-labels';
 import { gameRosterScreenPath } from '@/lib/game-roster-routes';
-import { withFromPath } from '@/lib/session-storage';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import { GAME_ROSTER_TITLE } from '@/lib/roster-presentation';
 import { RegistrationRosterEntry } from './registration-roster-entry';
 import type { MyMatchRosterTeam } from './use-my-match-roster-team';
@@ -69,7 +67,6 @@ function ResolvedRosterCard({
   footer?: Parameters<typeof MatchTeamRosterCard>[0]['footer'];
 }) {
   const roster = useV1TeamGameRoster(teamId, gameId);
-  const currentHref = useCurrentHref();
 
   if (roster.isError) {
     if (isExpectedAbsence(roster.error)) return null;
@@ -130,7 +127,7 @@ function ResolvedRosterCard({
           예전에 저장한 참석명단이 아직 경기 기록에 쓰이고 있어요.
         </p>
       ) : null}
-      <RosterFooter view={data} href={withFromPath(gameRosterScreenPath(teamId, gameId), currentHref)} />
+      <RosterFooter view={data} href={gameRosterScreenPath(teamId, gameId)} />
       {showRegistrationRosterEntry ? <RegistrationRosterEntry view={data} variant="inline" /> : null}
       {footer?.({ view: data, viewerRow: data.base.find((row) => row.userId === viewerUserId) })}
     </Card>

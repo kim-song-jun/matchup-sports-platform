@@ -71,7 +71,7 @@ function itemListNames(html: string): string[] {
   return data?.itemListElement.map((entry) => entry.name) ?? [];
 }
 
-function expectFirstCardLink(html: string, detailPath: string, fromPath: string) {
+function expectFirstCardLink(html: string, detailPath: string) {
   const document = new DOMParser().parseFromString(markup(html), 'text/html');
   const href = document.querySelector('[role="list"][aria-label="대회 목록"] [role="listitem"] a')?.getAttribute('href');
   expect(href).toBeTruthy();
@@ -79,7 +79,7 @@ function expectFirstCardLink(html: string, detailPath: string, fromPath: string)
   expect(detailUrl.origin).toBe('https://teameet.test');
   expect(detailUrl.pathname).toBe(detailPath);
   expect(detailUrl.hash).toBe('');
-  expect([...detailUrl.searchParams.entries()]).toEqual([['from', fromPath]]);
+  expect([...detailUrl.searchParams.entries()]).toEqual([]);
 }
 
 describe('/tournaments 서버 렌더', () => {
@@ -98,7 +98,7 @@ describe('/tournaments 서버 렌더', () => {
 
     expect(markup(html)).toContain('서울 풋살 오픈');
     expect(markup(html)).toContain('부산 농구 챌린지');
-    expectFirstCardLink(html, '/tournaments/t-1', '/tournaments');
+    expectFirstCardLink(html, '/tournaments/t-1');
     expect(itemListNames(html)).toEqual(['서울 풋살 오픈', '부산 농구 챌린지']);
     expect(html).not.toContain('대회 목록 불러오는 중');
     // seed 없는 추천 캐러셀은 자리(스켈레톤)를 잡아 둔다 — null 이면 하이드레이션 뒤에 목록을 밀어낸다.
@@ -112,7 +112,7 @@ describe('/tournaments 서버 렌더', () => {
 
     expect(requested.some((url) => url.includes('/tournaments?') && url.includes('kind=league'))).toBe(true);
     expect(markup(html)).toContain('서울 나이트 리그');
-    expectFirstCardLink(html, '/tournaments/l-1', '/tournaments?kind=league');
+    expectFirstCardLink(html, '/tournaments/l-1');
     const metadata = await generateMetadata({ searchParams: Promise.resolve({ kind: 'league' }) });
     const body = new DOMParser().parseFromString(markup(html), 'text/html');
     const ld = parseJsonLd<{ name: string; url: string }>(html);
@@ -217,7 +217,7 @@ describe('/tournaments 서버 렌더', () => {
     // Then: 첫 페이지 본문과 ItemList가 일치하고 복귀 주소에 잘못된 page가 없다.
     expect(markup(html)).toContain('정상 첫 페이지 대회');
     expect(itemListNames(html)).toEqual(['정상 첫 페이지 대회']);
-    expectFirstCardLink(html, '/tournaments/first-page', '/tournaments?kind=league');
+    expectFirstCardLink(html, '/tournaments/first-page');
   });
 });
 

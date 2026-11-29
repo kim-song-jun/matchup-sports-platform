@@ -5,12 +5,14 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
 import { clearStoredV1Session } from '@/lib/session-storage';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { V1LeagueOverallStandingsResponse, V1TournamentDetail } from '@/types/api';
 import { TournamentDetailPageClient } from './[id]/tournament-detail-client';
 import { TournamentsListPageClient } from './tournaments-list-client';
 
-// jsdom에는 Next 라우터가 없으므로 이동 경계만 대체한다. 목록·카드·상세·뒤로가기와 API 훅은 실제 구현이다.
+// jsdom에는 Next 라우터가 없으므로 이동 경계만 대체한다(이동은 실제 history 에도 반영해 앱의 화면 이동 추적이 지켜본다). 목록·카드·상세·뒤로가기와 API 훅은 실제 구현이다.
 const navigation = vi.hoisted(() => ({
   path: '/tournaments',
   history: new Array<string>(),
@@ -154,6 +156,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  __resetNavigationHistoryForTests();
   queryClient.clear();
   server.close();
   server.resetHandlers();
@@ -165,8 +168,11 @@ function PublicRoute() {
   const [path, setPath] = useState(navigation.path);
   if (navigation.history.length === 0) navigation.history = [navigation.path];
   navigation.navigate = (next, replace = false) => {
-    if (replace) navigation.history[navigation.index] = next;
-    else {
+    if (replace) {
+      navigation.history[navigation.index] = next;
+      window.history.replaceState({}, '', next);
+    } else {
+      window.history.pushState({}, '', next);
       navigation.history = [...navigation.history.slice(0, navigation.index + 1), next];
       navigation.index += 1;
     }
@@ -178,13 +184,19 @@ function PublicRoute() {
     if (previous === undefined) return;
     navigation.index -= 1;
     navigation.path = previous;
+    window.history.back();
     setPath(previous);
   };
   return path.split('?')[0] === '/tournaments'
     ? <TournamentsListPageClient />
     : <TournamentDetailPageClient tournamentId={TOURNAMENT_ID} />;
 }
-function renderRoute() {
+function renderRoute(origin?: string) {
+  if (origin) enterFrom(origin, navigation.path);
+  else {
+    openColdTab(navigation.path);
+    installNavigationHistory();
+  }
   return render(<QueryClientProvider client={queryClient}><PublicRoute /></QueryClientProvider>);
 }
 async function expectFilteredList() {
@@ -197,36 +209,36 @@ async function expectFilteredList() {
 
 describe('MD-QA #22 — 공개 대회 상세 복귀', () => {
   it.each([
-    [null, FILTERED_LIST],
-    ['/home', `${FILTERED_LIST}&from=%2Fhome`],
-    ['https://outside.example/tournaments', FILTERED_LIST],
-  ])('정규 대회·진행 중 목록에서 상세 뒤로가기를 누르면 같은 선택과 6개 결과로 돌아온다 (상위 출처: %s)', async (parentFrom, returnPath) => {
+    ['새 탭에서 연', undefined],
+    ['홈에서 들어온', '/home'],
+  ])('%s 정규 대회·진행 중 목록에서 상세 뒤로가기를 누르면 같은 선택과 6개 결과로 돌아온다', async (_label, listOrigin) => {
     // Given: 유형·상태가 반영된 목록과 실제 API 필터 결과.
-    navigation.path = parentFrom ? `${FILTERED_LIST}&from=${encodeURIComponent(parentFrom)}` : FILTERED_LIST;
+    navigation.path = FILTERED_LIST;
     const user = userEvent.setup();
-    renderRoute();
+    renderRoute(listOrigin);
     await expectFilteredList();
     await user.click(screen.getByRole('link', { name: (name) => name.includes(tournament.title) }));
     await screen.findByRole('heading', { level: 1, name: tournament.title });
+    expect(navigation.path).toBe(`/tournaments/${TOURNAMENT_ID}`);
 
     // When: 상세 화면의 공통 뒤로가기 액션.
     await user.click(screen.getByRole('link', { name: '뒤로가기' }));
 
     // Then: URL뿐 아니라 선택 제어와 다른 종류·상태가 섞이지 않은 결과도 복원된다.
-    expect(navigation.path).toBe(returnPath);
+    expect(navigation.path).toBe(FILTERED_LIST);
     await expectFilteredList();
   });
 
-  it.each([null, 'https://outside.example/tournaments', '//outside.example/tournaments'])('직접 상세 진입의 출처 %s는 안전한 기본 목록으로 돌아간다', async (from) => {
-    // Given: 목록 출처가 없거나 신뢰할 수 없는 상세 URL.
-    navigation.path = `/tournaments/${TOURNAMENT_ID}${from ? `?from=${encodeURIComponent(from)}` : ''}`;
+  it('공유 링크로 바로 연 상세의 뒤로가기는 기본 전체 목록으로 돌아간다', async () => {
+    // Given: 목록을 거치지 않고 열린 상세 URL.
+    navigation.path = `/tournaments/${TOURNAMENT_ID}`;
     renderRoute();
     await screen.findByRole('heading', { level: 1, name: tournament.title });
 
     // When: 앱 뒤로가기.
     await userEvent.click(screen.getByRole('link', { name: '뒤로가기' }));
 
-    // Then: 외부로 이동하지 않고 기본 전체 목록의 결과를 보여준다.
+    // Then: 기본 전체 목록의 결과를 보여준다.
     expect(navigation.path).toBe('/tournaments');
     await waitFor(() => expect(within(screen.getByRole('list', { name: '대회 목록' })).getAllByRole('listitem')).toHaveLength(8));
   });
@@ -287,7 +299,7 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
     expect(navigation.path).toBe(secondPage);
     await user.click(screen.getByRole('link', { name: /정규 리그 21/ }));
     await screen.findByRole('heading', { level: 1, name: '정규 리그 21' });
-    expect(new URL(navigation.path, 'https://teameet.example').searchParams.get('from')).toBe(secondPage);
+    expect(navigation.path).toBe(`/tournaments/${TOURNAMENT_ID}`);
 
     // When: 상세의 앱 링크 또는 브라우저의 직전 history entry로 돌아간다.
     if (backAction === '상단 뒤로가기') await user.click(screen.getByRole('link', { name: '뒤로가기' }));
@@ -339,7 +351,7 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
     expect(requestedPages).toEqual([9, lastPage]);
   });
 
-  it('느린 페이지 이동 중 보이는 이전 카드의 상세 뒤로가기는 실제 표시 중인 페이지를 복원한다', async () => {
+  it('느린 페이지 이동 중 보이는 이전 카드를 열고 돌아오면 요청해 둔 첫 페이지로 돌아온다 — 카드 주소에는 아무 꼬리도 없다', async () => {
     // Given: 두 번째 페이지 카드가 남아 있는 상태로 첫 페이지 응답을 기다린다.
     navigation.path = secondPage;
     const user = userEvent.setup();
@@ -363,17 +375,20 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
     try {
       await user.click(screen.getByRole('button', { name: '1페이지' }));
       await waitFor(() => expect(waiting).toBe(true));
+      const requestedFirstPage = navigation.path;
+      expect(requestedFirstPage).not.toBe(secondPage);
       const oldCard = screen.getByRole('link', { name: /정규 리그 21/ });
-      expect(new URL(oldCard.getAttribute('href')!, 'https://teameet.test').searchParams.get('from')).toBe(secondPage);
+      expect(oldCard).toHaveAttribute('href', `/tournaments/${TOURNAMENT_ID}`);
 
       // When: 로딩 동안 실제로 남아 있는 카드를 열고 상세의 뒤로가기를 누른다.
       await user.click(oldCard);
       await screen.findByRole('heading', { level: 1, name: '정규 리그 21' });
+      releaseFirstPage();
       await user.click(screen.getByRole('link', { name: '뒤로가기' }));
 
-      // Then: 요청한 첫 페이지가 아니라 선택했던 카드의 두 번째 페이지로 돌아온다.
-      expect(navigation.path).toBe(secondPage);
-      await expectSecondPage();
+      // Then: 카드를 누른 순간의 주소(요청한 첫 페이지)로 돌아온다.
+      expect(navigation.path).toBe(requestedFirstPage);
+      await screen.findByText(/전체 22건 중 1–20/);
     } finally {
       releaseFirstPage();
     }

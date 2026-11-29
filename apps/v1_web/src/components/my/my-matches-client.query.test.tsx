@@ -108,7 +108,7 @@ describe('생성한 매치 — 실제 조회 훅과 HTTP 오류·회복', () => 
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
     // Then the response renders through the real query, with a valid detail link and no invented manage action.
     expect(await screen.findByText(platformRecruitment.title)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '상세' })).toHaveAttribute('href', '/team-matches/platform-match?from=%2Fmy%2Fmatches%2Fcreated');
+    expect(screen.getByRole('link', { name: '상세' })).toHaveAttribute('href', '/team-matches/platform-match');
     expect(screen.queryByRole('link', { name: '팀매치 관리' })).not.toBeInTheDocument();
     expect(screen.queryByText(/목록을 불러오지 못했어요/)).not.toBeInTheDocument();
     expect({ personalRequests, teamRequests }).toEqual({ personalRequests: 1, teamRequests: 2 });
@@ -136,7 +136,7 @@ describe('생성한 매치 — 실제 조회 훅과 HTTP 오류·회복', () => 
     // Then the loaded source stays usable alongside the partial failure.
     expect(await screen.findByText(/팀 매치 목록을 불러오지 못했어요/)).toBeInTheDocument();
     expect(screen.getByText('개인 풋살 모집')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '상세' })).toHaveAttribute('href', '/matches/personal-match?from=%2Fmy%2Fmatches%2Fcreated');
+    expect(screen.getByRole('link', { name: '상세' })).toHaveAttribute('href', '/matches/personal-match');
   });
 
   it('개인 전용 필터는 실패한 팀 소스를 요청하지 않고 정상 빈 상태를 보여준다', async () => {

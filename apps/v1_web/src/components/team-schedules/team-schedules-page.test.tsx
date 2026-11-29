@@ -303,11 +303,11 @@ describe('일정 상세 — 참석명단 요약 (H9 D-1)', () => {
   it('팀장·매니저에게는 인원·내 포함 여부를 보여 주고 참석명단 관리로 잇는다', () => {
     renderPage(
       <ScheduleDetailPageView
-        model={withRoster({ count: 8, viewerIncluded: true, href: '/team-matches/tm-1/lineup?from=x' })}
+        model={withRoster({ count: 8, viewerIncluded: true, href: '/team-matches/tm-1/lineup' })}
       />,
     );
     const link = screen.getByRole('link', { name: /8명 · 팀장·매니저가 정해요/ });
-    expect(link).toHaveAttribute('href', '/team-matches/tm-1/lineup?from=x');
+    expect(link).toHaveAttribute('href', '/team-matches/tm-1/lineup');
     expect(link).toHaveTextContent('명단에 있어요');
   });
 

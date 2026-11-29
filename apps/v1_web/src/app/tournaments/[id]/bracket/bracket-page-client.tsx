@@ -40,7 +40,7 @@ import {
 import { bracketIntroLine, competitionFormatLabel, isLeagueCompetition } from '@/lib/competition-kind';
 import { isKnockoutRound, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { hasStoredV1Session, withFromPath } from '@/lib/session-storage';
+import { hasStoredV1Session } from '@/lib/session-storage';
 import type {
   V1TournamentDetail,
   V1TournamentFixture,
@@ -189,13 +189,11 @@ function GroupStandingsSection({
   isMyGroup,
   myTeamIds,
   fixtures,
-  fromHref,
 }: {
   group: V1TournamentGroup;
   isMyGroup: boolean;
   myTeamIds: ReadonlySet<string>;
   fixtures: V1TournamentFixture[];
-  fromHref?: string;
 }) {
   const stageComplete = isGroupStageComplete(group.id, fixtures);
   // 진출 팀은 서버가 결선 대진 기준으로 알려 준다(group.qualification) — 완전 동률이면 position 이
@@ -273,7 +271,6 @@ function GroupStandingsSection({
         advancingColors={advancingColors}
         ariaLabel={`${group.name} 순위표`}
         renderDetail={(row) => <TeamFixturesDetail teamId={row.teamId} fixtures={groupFixtures} />}
-        fromHref={fromHref}
         myTeamIds={myTeamIds}
       />
     </section>
@@ -288,7 +285,6 @@ function LeagueStandingsSection({
   rows,
   label = '리그 순위',
   myTeamIds,
-  fromHref,
 }: {
   tournamentId: string;
   isRegularLeague: boolean;
@@ -297,7 +293,6 @@ function LeagueStandingsSection({
   myTeamIds: ReadonlySet<string>;
   /** 티어가 있으면 `'1부'`·`'2부'` — 아래 `leagueStandingsHeading` 참조. */
   label?: string;
-  fromHref?: string;
 }) {
   return (
     <section aria-label={standingsAriaLabel(label)} style={{ marginBottom: 16 }}>
@@ -305,7 +300,6 @@ function LeagueStandingsSection({
         rows={rows}
         advancingKeys={null}
         ariaLabel={standingsAriaLabel(label, '표')}
-        fromHref={fromHref}
         myTeamIds={myTeamIds}
         keepTeamLink
         header={<LeagueProgressSummary tournamentId={tournamentId} />}
@@ -415,7 +409,7 @@ export function BracketScheduleTab({
   tournamentId,
   tournament,
   isRegularLeague = false,
-  fromHref,
+  selfHref,
 }: {
   tournamentId: string;
   tournament?: Pick<V1TournamentDetail, 'format' | 'fixtures' | 'groups'> & Partial<Pick<V1TournamentDetail, 'status'>>;
@@ -425,8 +419,8 @@ export function BracketScheduleTab({
    * 단계 어휘(칩·aria-label)만 가른다 — `ScheduleContent` 참조.
    */
   isRegularLeague?: boolean;
-  /** 이 화면 자신의 URL(`useCurrentHref()`) — 경기 상세의 셸 뒤로가기가 여기(일정 탭)로 돌아오게 한다. */
-  fromHref?: string | null;
+  /** 이 화면 자신의 URL — 일정이 필터 선택을 주소에서 복원하는 기준이다. */
+  selfHref?: string | null;
 }) {
   // schedule-page-client.tsx와 동일한 데이터 배선(usePublicTournamentSchedule 페이지
   // 합치기 + 로딩/에러 분기) — AppChrome 래핑만 없는 얇은 버전이라 별도 훅으로
@@ -508,7 +502,7 @@ export function BracketScheduleTab({
   };
 
   if (isRegularLeague) {
-    return <LeagueScheduleContent tournamentId={tournamentId} data={combined} fromHref={fromHref}
+    return <LeagueScheduleContent tournamentId={tournamentId} data={combined} selfHref={selfHref}
       hasNextPage={hasNextPage} isFetchingNextPage={isFetchingNextPage} onLoadMore={() => void fetchNextPage()} />;
   }
 
@@ -525,7 +519,7 @@ export function BracketScheduleTab({
       onLoadMore={() => void fetchNextPage()}
       myFixtures={previewIdentity?.myFixtures ?? myFixtures.data}
       myTeamIds={myTeamIds}
-      fromHref={fromHref}
+      selfHref={selfHref}
       completedResultsHref={tournament?.status === 'completed' ? `/tournaments/${tournamentId}/results` : undefined}
       /* 순위표는 옆 탭("순위 · 대진표")이 이미 그린다 — 여기서 또 그리면 탭만 바꿔도
          같은 표가 두 번 나온다(오너 지적: "중복되는 정보도 많고"). */
@@ -537,7 +531,6 @@ export function BracketScheduleTab({
 
 /* ── 메인 콘텐츠 ── */
 export function BracketPageContent({ tournament }: { tournament: V1TournamentDetail }) {
-  const source = useSearchParams().get('from');
   return tournament.stagePlan ? <div className="tm-tourn-sub-page flex min-h-full min-w-0 flex-col pb-4">
     <header className="tm-bracket-page-intro"><div>
       <h1 className="sr-only">{tournament.title} 순위·대진표</h1><h2>{tournament.title}</h2>
@@ -545,7 +538,7 @@ export function BracketPageContent({ tournament }: { tournament: V1TournamentDet
     </div><span className="tm-bracket-page-format">{tournament.stagePlan.stages.length}단계 대회</span></header>
     <div className="tm-tourn-sub-header"><TournamentProgressStepper stages={buildTournamentStages(tournament)} /></div>
     <div className="min-w-0 flex-1 px-5 py-4"><StagePublicView tournament={tournament} mode="bracket" /></div>
-    <TournamentFlowNav prev={{ href: withFromPath(`/tournaments/${tournament.id}`, source), label: '대회 상세' }} next={{ href: withFromPath(`/tournaments/${tournament.id}/results`, source), label: '최종 결과', enabled: tournament.status === 'completed', disabledHint: '대회 종료 후 공개' }} />
+    <TournamentFlowNav prev={{ href: `/tournaments/${tournament.id}`, label: '대회 상세' }} next={{ href: `/tournaments/${tournament.id}/results`, label: '최종 결과', enabled: tournament.status === 'completed', disabledHint: '대회 종료 후 공개' }} />
   </div> : <LegacyBracketPageContent tournament={tournament} />;
 }
 function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDetail }) {
@@ -607,7 +600,7 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
   useEffect(() => {
     setActiveTab(tabFromUrl === 'standings' ? 'standings' : 'schedule');
   }, [tabFromUrl]);
-  // 선택한 보기를 출처에 실어 순위표를 복원한다.
+  // 선택한 탭을 반영한 이 화면의 URL — 일정이 주소에서 필터를 복원하는 기준이다.
   let bracketSelfHref = useCurrentHref();
   if (bracketSelfHref) {
     const hashIndex = bracketSelfHref.indexOf('#');
@@ -619,8 +612,7 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
     else query.delete('tab');
     bracketSelfHref = `${path}${query.size ? `?${query.toString()}` : ''}${hash}`;
   }
-  // 이 화면으로 들어올 때 받은 from(대회 상세의 자기 URL)을 그대로 붙여 상세로 되돌아간다.
-  const detailHref = withFromPath(`/tournaments/${tournament.id}`, searchParams.get('from'));
+  const detailHref = `/tournaments/${tournament.id}`;
 
   const { groupPhaseGroups, knockoutFixtures, hasGroupStandings, hasKnockoutFixtures } =
     partitionTournamentSections(format, fixtures, groups);
@@ -779,15 +771,11 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
           onSelect={(id) => {
             const nextTab = id === 'standings' ? 'standings' : 'schedule';
             setActiveTab(nextTab);
-            // 복귀 표식이 일정의 단계 필터와 경기 링크 출처로 다시 섞이지 않게 한다.
-            if (nextTab === 'schedule' && bracketSelfHref) {
-              const source = new URL(bracketSelfHref, window.location.origin);
-              const url = new URL(window.location.href);
-              if (source.origin === url.origin && source.pathname === url.pathname && url.searchParams.get('tab') === 'standings') {
-                url.searchParams.delete('tab');
-                window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-              }
-            }
+            // 선택한 탭을 주소에 남긴다 — 다른 화면에 갔다 뒤로 돌아오면 같은 탭이 열린다.
+            const url = new URL(window.location.href);
+            if (nextTab === 'standings') url.searchParams.set('tab', 'standings');
+            else if (url.searchParams.get('tab') === 'standings') url.searchParams.delete('tab');
+            window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
           }}
           ariaLabel="보기 방식"
           role="tablist"
@@ -812,7 +800,7 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
             tournamentId={tournament.id}
             tournament={tournament}
             isRegularLeague={isRegularLeague}
-            fromHref={bracketSelfHref}
+            selfHref={bracketSelfHref}
           />
         </div>
       </div>
@@ -863,7 +851,7 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
                       />
                     )
                   ) : (
-                    <LeagueStandingsSection tournamentId={tournament.id} isRegularLeague={isRegularLeague} fixtures={fixtures} rows={allLeagueRows} label={leagueStandingsHeading} myTeamIds={myTeamIds} fromHref={bracketSelfHref ?? undefined} />
+                    <LeagueStandingsSection tournamentId={tournament.id} isRegularLeague={isRegularLeague} fixtures={fixtures} rows={allLeagueRows} label={leagueStandingsHeading} myTeamIds={myTeamIds} />
                   )}
                 </section>
               )}
@@ -871,7 +859,7 @@ function LegacyBracketPageContent({ tournament }: { tournament: V1TournamentDeta
               {!isLeague && hasGroupStage && hasGroupStandings && (
                 <section>
                   {visibleGroups.map((g) => (
-                    <GroupStandingsSection key={g.id} group={g} isMyGroup={isMyGroup(g)} myTeamIds={myTeamIds} fixtures={fixtures} fromHref={bracketSelfHref ?? undefined} />
+                    <GroupStandingsSection key={g.id} group={g} isMyGroup={isMyGroup(g)} myTeamIds={myTeamIds} fixtures={fixtures} />
                   ))}
                 </section>
               )}

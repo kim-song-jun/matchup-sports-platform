@@ -6,7 +6,6 @@ import { useSearchParams } from 'next/navigation';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { extractErrorMessage } from '@/lib/error-message';
-import { withFromPath, sanitizeRedirectPath } from '@/lib/session-storage';
 import { usePublicUserRecords } from '@/components/public-game-records/use-public-game-records';
 import { UserRecordsContent, type UserRecordTabFilter } from '@/components/public-game-records/user-records-content';
 
@@ -49,15 +48,13 @@ export function UserRecordsPageClient({ userId }: { userId: string }) {
     if (type === 'personal' && !confirmedOwner) return;
     const onRecordsPath = window.location.pathname === recordsPath;
     const params = new URLSearchParams(onRecordsPath ? window.location.search : queryString);
-    const returnFrom = sanitizeRedirectPath(params.get('from'));
-    params.delete('from');
     if (type === 'all') params.delete('type');
     else params.set('type', type);
     const query = params.toString();
     const hash = onRecordsPath ? window.location.hash : '';
     setSelection({ userId, type });
     // Next의 native-history 연동을 사용한다. null은 Next 검색 상태와 앱 history stamp를 함께 갱신한다.
-    window.history.replaceState(null, '', withFromPath(`${recordsPath}${query ? `?${query}` : ''}${hash}`, returnFrom));
+    window.history.replaceState(null, '', `${recordsPath}${query ? `?${query}` : ''}${hash}`);
   };
 
   // 공유 링크로 들어온 방문자에게 "활동 기록"만 보여주면 누구의 기록인지 알 수 없다.
@@ -66,16 +63,6 @@ export function UserRecordsPageClient({ userId }: { userId: string }) {
   // Hooks 규칙: loading/error 조기 return보다 위에서 항상 호출한다(fetch된 제목 패턴,
   // app-shell-promotion.md §1.9). 로딩/에러 중엔 firstPage가 없어 fragment의 기본값
   // ('활동 기록')이 그대로 유지된다.
-  // 마이페이지 등 프로필을 거치지 않고 바로 들어오는 진입점을 위한 `?from=`
-  // 오버라이드 — public-profile-client.tsx와 동일 패턴(route-chrome backHref는
-  // 검색 파라미터를 못 받는다).
-  const fromPath = sanitizeRedirectPath(searchParams.get('from'));
-  const returnParams = new URLSearchParams(queryString);
-  if (activeType === 'all') returnParams.delete('type');
-  else returnParams.set('type', activeType);
-  returnParams.delete('from');
-  const returnQuery = returnParams.toString();
-  const selfHref = withFromPath(`${recordsPath}${returnQuery ? `?${returnQuery}` : ''}`, fromPath);
   useShellOverride({
     title: firstPage?.nickname ? `${firstPage.nickname} 님의 활동 기록` : '활동 기록',
   });
@@ -101,7 +88,6 @@ export function UserRecordsPageClient({ userId }: { userId: string }) {
   return (
     <UserRecordsContent
       data={combined}
-      selfHref={selfHref}
       hasNextPage={hasNextPage}
       isFetchingNextPage={isFetchingNextPage}
       onLoadMore={() => void fetchNextPage()}

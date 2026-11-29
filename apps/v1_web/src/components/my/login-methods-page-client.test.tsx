@@ -821,11 +821,11 @@ describe('LoginMethodsPageClient - 카카오를 다녀온 결과(주소 쿼리)'
   });
 
   it('다른 쿼리는 지우지 않고 결과 쿼리만 지운다', async () => {
-    setQuery('from=%2Fmy%2Fsettings&linkResult=linked&provider=kakao');
+    setQuery('ref=%2Fmy%2Fsettings&linkResult=linked&provider=kakao');
     await renderLoaded(['email']);
 
     await waitFor(() => expect(nav.router.replace).toHaveBeenCalledWith(
-      '/my/settings/login-methods?from=%2Fmy%2Fsettings',
+      '/my/settings/login-methods?ref=%2Fmy%2Fsettings',
       { scroll: false },
     ));
   });

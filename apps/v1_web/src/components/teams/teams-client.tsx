@@ -43,7 +43,7 @@ import { competitionDetailHref } from '@/lib/fixture-detail-route';
 import { getTournamentStatusConfig } from '@/lib/v1-tournament-status';
 import { teamErrorMessage } from '@/lib/team-error-messages';
 import { isTeamOperatorRole, normalizeMyTeamsResponse, TEAM_MANAGER_LIMIT } from '@/lib/team-role';
-import { getLoginPathForRedirect, withFromPath, sanitizeRedirectPath } from '@/lib/session-storage';
+import { getLoginPathForRedirect } from '@/lib/session-storage';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useCurrentHref } from '@/components/v1-ui/use-current-href';
@@ -299,9 +299,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     },
   };
 
-  // 기본 뒤로가기는 이미 /teams다. 검색·필터·중첩 출처가 있는 확정 URL만 상세에 이어 준다.
-  const listHref = sanitizeRedirectPath(buildTeamHref(searchParams, { filter: null }));
-  return <TeamListPageView model={model} fromHref={listHref?.includes('?') ? listHref : undefined} />;
+  return <TeamListPageView model={model} />;
 
   function submitSearch(value: string, options?: { source?: string }) {
     const nextQuery = value.trim();
@@ -344,7 +342,6 @@ function buildTeamHref(params: URLSearchParams, overrides: Record<string, string
  */
 export function TeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V1TeamDetail | null }) {
   const query = useV1TeamDetail(teamId, { seed, refetchOnWindowFocus: 'always' });
-  const fromPath = sanitizeRedirectPath(useSearchParams().get('from'));
   // 실패된 캐시는 현재 접근 권한이 아니다 — 활동 팀 하위 컴포넌트와 운영 요청도 함께 멈춘다.
   if (query.isError && isTeamReadAccessError(query.error)) {
     return <TeamDetailLoadError error={query.error} isFetching={query.isFetching} onRetry={() => void query.refetch({ cancelRefetch: false })} />;
@@ -354,7 +351,6 @@ export function TeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: 
     return (
       <DissolvedTeamView
         team={query.data}
-        selfHref={withFromPath(`/teams/${teamId}`, fromPath)}
         refreshError={query.isError ? <TeamDetailLoadError error={query.error} isFetching={query.isFetching} cached onRetry={() => void query.refetch({ cancelRefetch: false })} /> : undefined}
       />
     );
@@ -390,11 +386,7 @@ function TeamDetailLoadError({ error, isFetching, onRetry, cached = false }: {
 
 function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V1TeamDetail | null }) {
   const router = useRouter();
-  // 내 팀 목록 등 특정 화면에서 들어왔으면 뒤로가기를 그 화면으로 되돌린다(`?from=`).
-  // route-chrome 테이블의 backHref(fragments/teams.ts)는 검색 파라미터를 못 받아
-  // 기본값 '/teams'로 고정돼 있었다 — public-profile-client.tsx와 동일한 ShellOverride로 메운다.
   const searchParams = useSearchParams();
-  const fromPath = sanitizeRedirectPath(searchParams.get('from'));
   // 팀 만들기가 성공 뒤 붙여 보낸다 — 만든 직후 첫 화면에만 성공·다음 할 일을 보인다. 처음 값을 붙잡고 URL 에선
   // 지운다(히스토리 교체) — 남겨 두면 새로고침·뒤로가기·공유 링크마다 안내가 다시 뜬다.
   const [justCreatedParam] = useState(() => searchParams.get('created') === '1');
@@ -405,8 +397,6 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
     const rest = next.toString();
     router.replace(rest ? `/teams/${teamId}?${rest}` : `/teams/${teamId}`, { scroll: false });
   }, [router, searchParams, teamId]);
-  // 이 화면에서 나가는 링크의 출처 — 받은 출처까지 담아야 하위 화면에서 돌아와도 처음 출처가 남는다.
-  const selfHref = withFromPath(`/teams/${teamId}`, fromPath);
   // The current /auth/me result is the only authority for protected actions. A
   // local hint can be stale, while a cold HttpOnly cookie has no local hint.
   const authMe = useV1AuthMe({ enabled: true, retry: retryTransientFailure });
@@ -427,7 +417,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   // 일시적 재조회 실패는 캐시와 실제 오류를 함께 표시한다. 접근 차단은 부모 경계가 처리한다.
   const loadFailed = !query.data && (query.isError || retainedFirstLoadFailure !== null);
   const stateTitle = loadFailed ? '팀 정보를 불러오지 못했어요' : undefined;
-  // 뒤로가기는 AppBackLink 가 `?from=` 을 직접 읽으므로 여기서 backHref 로 따로 넘기지 않는다.
+  // 뒤로가기 목적지는 AppBackLink 가 정하므로 여기서 backHref 로 따로 넘기지 않는다.
   useShellOverride(stateTitle ? { title: stateTitle } : {});
   const eligibility = useV1TeamJoinEligibility(teamId, { enabled: Boolean(query.data) && authVerified });
   const join = useV1CreateTeamJoinApplication(teamId);
@@ -469,8 +459,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const myLeagues = (myLeaguesQuery.data?.items ?? []).map((item) => ({
     leagueId: item.leagueId,
     title: item.title,
-    // profileHref와 같은 이유로 출처를 넘긴다 — 뒤로가기가 리그 목록이 아니라 이 팀으로.
-    href: withFromPath(`/tournaments/${item.leagueId}`, selfHref),
+    href: `/tournaments/${item.leagueId}`,
     sub: [formatTournamentDateMedium(item.startsOn), formatTournamentDateMedium(item.endsOn)].filter(Boolean).join(' ~ '),
     status: { label: leagueStateLabel(item.state), badgeClass: LEAGUE_STATE_BADGE[item.state] },
   }));
@@ -484,7 +473,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
     return {
       id: item.id,
       title: item.title,
-      href: competitionDetailHref({ isRegularLeague: false, competitionId: item.id, fromHref: selfHref }),
+      href: competitionDetailHref({ isRegularLeague: false, competitionId: item.id }),
       sub: formatTournamentDateMedium(item.scheduledAt) ?? '',
       status: { label: status.label, badgeClass: status.badgeClass },
     };
@@ -556,9 +545,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         userId: member.userId,
         name: member.displayName,
         role: teamRoleLabel(member.role) ?? '멤버',
-        // 834행 TeamMembersPageClient의 프로필 링크 패턴과 동일 — 새 규칙을 만들지 않는다.
-        // 뒤로가기가 팀 목록이 아니라 이 팀 상세로 돌아오도록 출처를 함께 넘긴다.
-        profileHref: withFromPath(`/users/${member.userId}`, selfHref),
+        profileHref: `/users/${member.userId}`,
       })),
       memberAccess: {
         canView: canViewMembers,
@@ -573,11 +560,8 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
       },
     },
     mode: detailMode,
-    // 데스크톱 뒤로가기 헤더(AppBackLink)의 fallback — `?from=` 이 있을 때는 AppBackLink가
-    // 직접 읽어 쓰므로 여기엔 출처 없을 때의 고정 목적지만 둔다.
+    // 데스크톱 뒤로가기 헤더(AppBackLink)의 fallback — 들어온 화면이 없을 때의 목적지.
     backHref: '/teams',
-    selfHref,
-    subPageFrom: fromPath ? selfHref : null,
     ctaLabel: seeding
       ? '불러오는 중'
       : teamDetailCtaLabel(query.data, eligibility.data, {
@@ -651,13 +635,13 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         : undefined,
     canManageGameRosters: authVerified && isTeamOperatorRole(query.data.viewer.role),
     canManageInternalMatches: authVerified && isTeamOperatorRole(query.data.viewer.role),
-    operations: authVerified ? buildTeamOperations(query.data, pendingInboundContacts, selfHref) : undefined,
+    operations: authVerified ? buildTeamOperations(query.data, pendingInboundContacts) : undefined,
     justCreated: authVerified && justCreatedParam && query.data.viewer.role === 'owner',
     manageShortcuts:
       authVerified && isTeamOperatorRole(query.data.viewer.role)
         ? {
-            membersHref: withFromPath(`/teams/${teamId}/members`, fromPath ? selfHref : null),
-            editHref: withFromPath(`/teams/${teamId}/edit`, selfHref),
+            membersHref: `/teams/${teamId}/members`,
+            editHref: `/teams/${teamId}/edit`,
             inviteHref: `/teams/${teamId}/invite`,
           }
         : undefined,
@@ -684,7 +668,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         },
     competitionEntries: memberView
       ? {
-          rows: entriesQuery.data ? toCompetitionEntryRows(entriesQuery.data, selfHref) : [],
+          rows: entriesQuery.data ? toCompetitionEntryRows(entriesQuery.data) : [],
           viewerCanManageRoster: entriesQuery.data?.viewerCanManageRoster ?? false,
           loading: entriesQuery.isLoading,
           error: entriesQuery.isError,
@@ -711,23 +695,22 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   const searchParams = useSearchParams();
   const queryString = searchParams.toString();
   const membersPath = `/teams/${teamId}/members`;
-  const initialMembersHref = `${membersPath}${queryString ? `?${queryString}` : ''}`;
   const currentHref = useCurrentHref();
   // 첫 렌더는 서버가 아는 query만 사용한다. hash와 실제 history 항목은 마운트 뒤에 읽는다.
-  const [searchDraft, setSearchDraft] = useState(() => ({ teamId, query: searchParams.get('q') ?? '', href: initialMembersHref }));
+  const [searchDraft, setSearchDraft] = useState(() => ({ teamId, query: searchParams.get('q') ?? '' }));
   const draftTeamId = useRef(teamId);
   const memberSearch = searchDraft.teamId === teamId
     ? searchDraft
-    : { teamId, query: searchParams.get('q') ?? '', href: initialMembersHref };
+    : { teamId, query: searchParams.get('q') ?? '' };
   useEffect(() => {
     const location = window.location.pathname === membersPath ? window.location : null;
     // 같은 팀의 빠른 입력을 늦은 Next snapshot으로 덮지 않는다. 다른 팀은 새 URL로 초기화한다.
     if (location && draftTeamId.current === teamId && new URLSearchParams(location.search).toString() !== queryString) return;
     const params = new URLSearchParams(location?.search ?? queryString);
-    const restored = { teamId, query: params.get('q') ?? '', href: location ? `${membersPath}${location.search}${location.hash}` : initialMembersHref };
+    const restored = { teamId, query: params.get('q') ?? '' };
     draftTeamId.current = teamId;
-    setSearchDraft((current) => current.teamId === restored.teamId && current.query === restored.query && current.href === restored.href ? current : restored);
-  }, [currentHref, teamId, membersPath, queryString, initialMembersHref]);
+    setSearchDraft((current) => current.teamId === restored.teamId && current.query === restored.query ? current : restored);
+  }, [currentHref, teamId, membersPath, queryString]);
 
   function changeMemberLocation(change: { query?: string; tab?: TeamMembersViewModel['activeTab'] }) {
     const location = window.location.pathname === membersPath ? window.location : null;
@@ -742,10 +725,9 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     const nextQuery = params.toString();
     const href = `${membersPath}${nextQuery ? `?${nextQuery}` : ''}${location?.hash ?? ''}`;
     draftTeamId.current = teamId;
-    setSearchDraft({ teamId, query: params.get('q') ?? '', href });
+    setSearchDraft({ teamId, query: params.get('q') ?? '' });
     window.history.replaceState(null, '', href);
   }
-  const membersHref = memberSearch.href;
   const [activeTab, setActiveTab] = useState<TeamMembersViewModel['activeTab']>(() => membersTabFromQuery(searchParams.get('tab')));
   const team = useV1TeamDetail(teamId);
   const canViewMembers = Boolean(team.data?.canViewMembers);
@@ -753,7 +735,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
   // 상태 뷰(TeamStatePageView)의 제목도 여기서 함께 게시한다 — 부모 override가 자식 것을 덮는다.
   const pageState = team.isError || members.isError ? 'error' : team.data && !team.data.canViewMembers ? 'restricted' : null;
   const stateTitle = pageState ? getTeamStateViewModel(pageState).title : undefined;
-  // 뒤로가기는 AppBackLink 가 `?from=` 을 직접 읽으므로 여기서 backHref 로 따로 넘기지 않는다.
+  // 뒤로가기 목적지는 AppBackLink 가 정하므로 여기서 backHref 로 따로 넘기지 않는다.
   useShellOverride(stateTitle ? { title: stateTitle } : {});
   const viewerRole = team.data?.viewer.role;
   const viewerMembershipId = team.data?.viewer.membershipId ?? null;
@@ -968,12 +950,12 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     actionError,
     soloOwner:
       viewerRole === 'owner' && members.data && members.data.summary.memberCount <= 1
-        ? { onInvite: () => setActiveTab('invitations'), dissolveHref: withFromPath(`/teams/${teamId}/dissolve`, membersHref) }
+        ? { onInvite: () => setActiveTab('invitations'), dissolveHref: `/teams/${teamId}/dissolve` }
         : undefined,
     selfNotice:
       !canManageMembers && viewerUserId !== null ? <MyUnavailabilityNotice teamId={teamId} userId={viewerUserId} /> : undefined,
     members: memberItems.map((member) =>
-      toMemberModel(member, membersHref, {
+      toMemberModel(member, {
         actionPending,
         canManageMembers,
         canDelegateOwner,
@@ -1031,7 +1013,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     ),
     membersLoading: !team.data || (canViewMembers && members.isPending === true),
     requests: requestRows.map((application) =>
-      toRequestModel(application, membersHref, {
+      toRequestModel(application, {
         approved: approvedApplications.some((item) => item.applicationId === application.applicationId),
         pending: approvingAll || actionPending || approvingApplications.has(application.applicationId),
         approve: () => approveNow(application),
@@ -1467,8 +1449,6 @@ function teamDetailCtaAction({
 function buildTeamOperations(
   team: V1TeamDetail,
   pendingInboundContacts = 0,
-  // 팀매치 만들기의 자연스러운 뒤로가기는 (팀 상세로 들어온 출처가 아니라) 이 팀 상세 자신이다.
-  selfHref?: string,
 ): TeamDetailViewModel['operations'] {
   if (!isTeamOperatorRole(team.viewer.role)) return undefined;
   return [
@@ -1493,7 +1473,7 @@ function buildTeamOperations(
     {
       label: '팀매치 만들기',
       sub: '이 팀 명의로 새 팀매치를 모집해요.',
-      href: selfHref ? withFromPath('/team-matches/new/team', selfHref) : '/team-matches/new/team',
+      href: '/team-matches/new/team',
     },
   ];
 }
@@ -1504,7 +1484,6 @@ function isTeamMemberRole(role?: string | null) {
 
 function toMemberModel(
   member: V1TeamMember,
-  membersHref: string,
   actions: {
     actionPending: boolean;
     canManageMembers: boolean;
@@ -1573,8 +1552,7 @@ function toMemberModel(
     // 바로 확인할 수 있어야 팀원 화면과 라인업 화면이 따로 놀지 않는다.
     meta: hasJersey ? `${member.jerseyNumber}번 · 가입 ${formatDate(member.joinedAt)}` : `가입 ${formatDate(member.joinedAt)}`,
     jerseyNumber: member.jerseyNumber ?? null,
-    // 뒤로가기가 팀원 목록으로 돌아오도록 출처를 함께 넘긴다(팀 상세 "주요 멤버" 미리보기와 동일 패턴).
-    profileHref: withFromPath(`/users/${member.userId}`, membersHref),
+    profileHref: `/users/${member.userId}`,
     actions: itemActions,
     actionPending: actions.actionPending,
     highlighted: actions.highlighted,
@@ -1602,7 +1580,6 @@ async function shareTeam(team: V1TeamDetail) {
 
 function toRequestModel(
   application: V1TeamJoinApplication,
-  membersHref: string,
   actions: {
     approved: boolean;
     pending: boolean;
@@ -1614,8 +1591,7 @@ function toRequestModel(
     id: application.applicationId,
     name: application.applicant.displayName,
     meta: application.message ?? `신청 ${formatDate(application.createdAt)}`,
-    // 뒤로가기가 가입 신청 목록으로 돌아오도록 출처를 함께 넘긴다(toMemberModel과 동일 패턴).
-    profileHref: withFromPath(`/users/${application.applicant.userId}`, membersHref),
+    profileHref: `/users/${application.applicant.userId}`,
     approved: actions.approved,
     pending: actions.pending,
     onApprove: actions.approve,

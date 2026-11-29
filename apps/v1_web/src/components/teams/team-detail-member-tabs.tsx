@@ -9,7 +9,6 @@ import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState, ListItem } from '@/components/v1-ui/primitives';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { useV1TeamSchedules } from '@/hooks/use-v1-api';
-import { withFromPath } from '@/lib/session-storage';
 import { extractErrorMessage } from '@/lib/error-message';
 import { toScheduleListItemModel } from '@/components/team-schedules/team-schedules.view-model';
 import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
@@ -128,7 +127,7 @@ export function TeamDetailTabPanel({
 }
 
 /** 일정 탭의 팀 일정 — 다가오는 세 개만 보이고 나머지는 일정 화면으로 보낸다. */
-export function TeamUpcomingSchedulesSection({ teamId, from }: { teamId: string; from: string }) {
+export function TeamUpcomingSchedulesSection({ teamId }: { teamId: string }) {
   // 오늘 0시 기준 — 지금 시각을 그대로 넣으면 렌더마다 쿼리 키가 바뀌어 계속 다시 부른다.
   const filters = useMemo(() => {
     const today = new Date();
@@ -136,7 +135,7 @@ export function TeamUpcomingSchedulesSection({ teamId, from }: { teamId: string;
     return { state: 'SCHEDULED', from: today.toISOString(), limit: 3 };
   }, []);
   const query = useV1TeamSchedules(teamId, filters);
-  const listHref = withFromPath(`/teams/${teamId}/schedules`, from);
+  const listHref = `/teams/${teamId}/schedules`;
   const items = (query.data?.items ?? []).map((item) => toScheduleListItemModel(item, teamId));
   // 모바일·데스크톱 본문이 함께 그려지므로 고정 id 를 쓰지 않는다.
   const titleId = useId();
@@ -163,7 +162,7 @@ export function TeamUpcomingSchedulesSection({ teamId, from }: { teamId: string;
           {items.map((item) => (
             <ListItem
               key={item.id}
-              href={withFromPath(item.href, from)}
+              href={item.href}
               title={item.title}
               sub={[item.typeLabel, item.dateTimeLabel, item.attendanceSummary].filter((part) => part !== null).join(' · ')}
               trailing={<span className={`tm-badge ${item.stateTone === 'default' ? 'tm-badge-blue' : 'tm-badge-grey'}`}>{item.stateLabel}</span>}
@@ -181,7 +180,7 @@ export function TeamUpcomingSchedulesSection({ teamId, from }: { teamId: string;
  * 기록 탭 — 팀 전적 화면(/teams/:id/records)과 같은 내용이다. 종류·시즌 고르기는 이 탭 안에서만 바꾸고
  * 팀 상세 주소에는 남기지 않는다(주소에는 탭만 둔다).
  */
-export function TeamRecordsTab({ teamId, from }: { teamId: string; from: string }) {
+export function TeamRecordsTab({ teamId }: { teamId: string }) {
   const [type, setType] = useState<TeamRecordTypeFilter>('all');
   const [season, setSeason] = useState<string | undefined>(undefined);
   const { data, isPending, isError, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
@@ -195,7 +194,6 @@ export function TeamRecordsTab({ teamId, from }: { teamId: string; from: string 
     <div className="tm-team-detail-records">
       <TeamRecordsContent
         data={{ ...firstPage, items: data.pages.flatMap((page) => page.items) }}
-        selfHref={from}
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={() => void fetchNextPage()}

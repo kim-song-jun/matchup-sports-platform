@@ -258,10 +258,7 @@ describe('TournamentOverviewSection — 참가자 화면', () => {
     let card = screen.getByRole('region', { name: '참가자 화면' });
     expect(within(card).getByText('공개 중')).toBeInTheDocument();
     expect(within(card).getByText('공개 대회 목록과 검색, 홈 화면에 보여요.')).toBeInTheDocument();
-    expect(within(card).getByRole('link', { name: /참가자에게 보이는 화면 열기/ })).toHaveAttribute(
-      'href',
-      '/tournaments/tournament-1?from=%2Fadmin%2Ftournaments%2Ftournament-1',
-    );
+    expect(within(card).getByRole('link', { name: /참가자에게 보이는 화면 열기/ })).toHaveAttribute('href', '/tournaments/tournament-1');
     open.unmount();
 
     const hidden = renderWith({ isPublic: false });

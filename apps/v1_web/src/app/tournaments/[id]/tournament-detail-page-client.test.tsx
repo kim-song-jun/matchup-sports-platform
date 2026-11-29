@@ -7,6 +7,8 @@ import { v1Get } from '@/lib/api-client';
 import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
 import type { V1TournamentDetail } from '@/types/api';
 import { TournamentDetailPageClient } from './tournament-detail-client';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { queryImageBySrc } from '@/test/next-image';
 
 function render(ui: ReactElement) {
@@ -27,8 +29,7 @@ const tournamentApiMocks = vi.hoisted(() => ({
   useV1MyTeams: vi.fn(() => ({ data: undefined, isPending: true })),
 }));
 
-// 기본값은 빈 파라미터라 기존 테스트 동작은 그대로다 — `?from=` 테스트만 갈아끼운다.
-const searchParamsRef = vi.hoisted(() => ({ current: new URLSearchParams() }));
+const emptySearchParams = vi.hoisted(() => new URLSearchParams());
 
 vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
@@ -61,7 +62,7 @@ vi.mock('next/navigation', () => ({
     push: vi.fn(),
     replace: vi.fn(),
   }),
-  useSearchParams: () => searchParamsRef.current,
+  useSearchParams: () => emptySearchParams,
 }));
 
 function makeTournament(overrides: Partial<V1TournamentDetail> = {}): V1TournamentDetail {
@@ -394,7 +395,7 @@ describe('TournamentDetailPageClient — 참가 전 유의사항과 환불 정�
 // alpha 실측(2026-09-24): 데스크톱 "대회 목록으로" 헤더 링크가 항상 href="/tournaments"로
 // 고정돼 있었다 — 홈/활동기록 등 어디서 들어왔든 뒤로가기가 전체 대회 목록으로만
 // 나갔다(MD-QA #15 후속).
-describe('TournamentDetailPageClient — 뒤로가기 출처(?from=)', () => {
+describe('TournamentDetailPageClient — 뒤로가기 목적지', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tournamentApiMocks.useV1MyRegistrations.mockReturnValue({ data: [] });
@@ -414,12 +415,10 @@ describe('TournamentDetailPageClient — 뒤로가기 출처(?from=)', () => {
     });
   });
 
-  afterEach(() => {
-    searchParamsRef.current = new URLSearchParams();
-  });
+  afterEach(() => __resetNavigationHistoryForTests());
 
-  it('?from=이 있으면 그 화면으로 돌아간다', async () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fhome');
+  it('다른 화면에서 들어오면 그 화면으로 돌아간다', async () => {
+    enterFrom('/home', '/tournaments/tournament-1');
 
     render(<TournamentDetailPageClient tournamentId="tournament-1" />);
 
@@ -427,29 +426,18 @@ describe('TournamentDetailPageClient — 뒤로가기 출처(?from=)', () => {
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/home');
   });
 
-  it('?from=이 없으면 전체 대회 목록으로 돌아간다', async () => {
+  it('공유 링크로 바로 열면 전체 대회 목록으로 돌아간다', async () => {
+    openColdTab('/tournaments/tournament-1');
+
     render(<TournamentDetailPageClient tournamentId="tournament-1" />);
 
     await screen.findByRole('heading', { level: 1, name: '테스트 대회' });
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/tournaments');
   });
 
-  // 상세 → 대진·결과 → 뒤로 → 상세 → 뒤로가 처음 출처(홈)까지 이어져야 한다.
-  it('받은 출처가 있으면 대진·결과 링크에 그 출처까지 담은 상세 URL 을 싣는다', async () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fhome');
+  it('다른 화면에서 들어와도 대진·결과·내 신청 링크에는 출처 꼬리가 붙지 않는다', async () => {
+    enterFrom('/home', '/tournaments/tournament-1');
 
-    render(<TournamentDetailPageClient tournamentId="tournament-1" />);
-
-    await screen.findByRole('heading', { level: 1, name: '테스트 대회' });
-    const childLinks = screen
-      .getAllByRole('link')
-      .map((link) => link.getAttribute('href') ?? '')
-      .filter((href) => /^\/tournaments\/tournament-1\/(bracket|results|my)/.test(href));
-    expect(childLinks.length).toBeGreaterThan(0);
-    childLinks.forEach((href) => expect(href).toContain(`?from=${encodeURIComponent('/tournaments/tournament-1?from=%2Fhome')}`));
-  });
-
-  it('출처 없이 들어오면 대진·결과 링크는 기존 그대로다', async () => {
     render(<TournamentDetailPageClient tournamentId="tournament-1" />);
 
     await screen.findByRole('heading', { level: 1, name: '테스트 대회' });
@@ -465,7 +453,6 @@ describe('TournamentDetailPageClient — 뒤로가기 출처(?from=)', () => {
 describe('TournamentDetailPageClient — 우리 팀 참가 카드(Task 180 R-1 A)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    searchParamsRef.current = new URLSearchParams();
     window.localStorage.setItem('teameet.v1.userId', 'captain');
     tournamentApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament(), isPending: false, isError: false, error: null, refetch: vi.fn() });
     tournamentApiMocks.useV1Reviews.mockReturnValue({ data: undefined, isError: false, isPending: false, isFetching: false, refetch: vi.fn() });
@@ -487,7 +474,7 @@ describe('TournamentDetailPageClient — 우리 팀 참가 카드(Task 180 R-1 A
     expect(title.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('link', { name: '마포 FC 참가 선수 관리' })).toHaveAttribute(
       'href',
-      `/tournaments/tournament-1/registrations/reg-1/roster?from=${encodeURIComponent('/tournaments/tournament-1')}`,
+      '/tournaments/tournament-1/registrations/reg-1/roster',
     );
   });
 
@@ -657,7 +644,6 @@ describe('TournamentDetailPageClient — 대회 종류별 진행 안내', () => 
 
   beforeEach(() => {
     vi.clearAllMocks();
-    searchParamsRef.current = new URLSearchParams();
     window.localStorage.clear();
     tournamentApiMocks.useV1MyRegistrations.mockReturnValue({ data: [] });
     tournamentApiMocks.useV1MyTeams.mockReturnValue({ data: undefined, isPending: true });

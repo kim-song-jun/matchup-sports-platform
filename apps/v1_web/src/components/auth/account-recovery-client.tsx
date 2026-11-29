@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Card } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { EmailVerificationCard } from '@/components/auth/email-verification/email-verification-card';
 import { PhoneVerificationCard } from '@/components/auth/phone-verification/phone-verification-card';
 import {
@@ -29,6 +30,8 @@ import { RecycledNumberHelp } from './recycled-number-help';
 import { formatPhone, normalizeSeparatedDigits } from './signup-profile-validation';
 import { usePasswordFeedback } from './use-password-feedback';
 import styles from './account-recovery.module.css';
+
+const SETTINGS_PATH = '/my/settings';
 
 type Mode = 'find-id' | 'reset-password';
 
@@ -94,9 +97,8 @@ function FoundAccountCard({ account, emailLoginHref, loginHref, onResetPassword,
   );
 }
 
-export function AccountRecoveryClient({ initialMode, backHref = '/login/email', redirectPath }: {
+export function AccountRecoveryClient({ initialMode, redirectPath }: {
   initialMode?: Mode;
-  backHref?: string;
   redirectPath?: string | null;
 }) {
   const fieldId = useId();
@@ -104,8 +106,9 @@ export function AccountRecoveryClient({ initialMode, backHref = '/login/email', 
   const redirect = sanitizeRedirectPath(redirectPath);
   const loginHref = redirect ? `/login?redirect=${encodeURIComponent(redirect)}` : '/login';
   const emailLoginHref = redirect ? `/login/email?redirect=${encodeURIComponent(redirect)}` : '/login/email';
-  const recoveryBackHref = backHref === '/login/email' ? emailLoginHref : backHref;
-  const returnToSettings = backHref === '/my/settings';
+  // 계정 설정에서 들어왔으면 로그인한 계정의 비밀번호 변경이고, 그 밖에서는 로그아웃 상태의 계정 찾기다.
+  const origin = useBackOrigin();
+  const returnToSettings = origin === SETTINGS_PATH;
   const currentAccount = useV1AuthMe({ enabled: returnToSettings });
   const [ready, setReady] = useState(false);
   const [mode, setMode] = useState<Mode>(initialMode ?? 'find-id');
@@ -401,10 +404,10 @@ export function AccountRecoveryClient({ initialMode, backHref = '/login/email', 
   return (
     <AuthFrame
       topTitle={returnToSettings ? '비밀번호 변경' : '계정 찾기'}
-      backHref={firstStep ? recoveryBackHref : undefined}
+      backHref={firstStep ? origin ?? emailLoginHref : undefined}
       onBack={firstStep ? undefined : previousStep}
       backLabel={firstStep ? undefined : '이전 단계'}
-      appBack={returnToSettings}
+      appBack={Boolean(origin)}
       fixedAction={fixedAction}
       stage={AUTH_NOTICE_STAGE}
     >
@@ -539,7 +542,7 @@ export function AccountRecoveryClient({ initialMode, backHref = '/login/email', 
           ) : null}
 
           {step === 'complete' && resetDone ? (
-            <Link className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" href={returnToSettings ? backHref : emailLoginHref}>
+            <Link className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" href={returnToSettings ? SETTINGS_PATH : emailLoginHref}>
               {returnToSettings ? '계정 설정으로 돌아가기' : '로그인하러 가기'}
             </Link>
           ) : null}

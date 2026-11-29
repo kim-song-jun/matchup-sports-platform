@@ -2,9 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { BracketScheduleTab } from './bracket-page-client';
 
-// 공개 순위·브래킷 일정 탭은 개인 득점·도움 순위를 그리지 않는다(PR #1999). 예전에는 이 순위 행이
-// 선수 프로필 링크에 출처(from)를 실었다 — 그 출처 검증(외부·프로토콜 상대 주소 차단)은 이제
-// `withFromPath` 단위 테스트(`lib/session-storage.test.ts`)가 맡는다.
+// 공개 순위·브래킷 일정 탭은 개인 득점·도움 순위를 그리지 않는다(PR #1999).
 const playerRecords = {
   goals: [
     { userId: 'user-1', nickname: '득점왕', goals: 3, assists: 0, profileHref: '/users/user-1' },
@@ -45,11 +43,10 @@ vi.mock('@/hooks/use-v1-api', () => ({
 
 describe('BracketScheduleTab — 개인 기록 순위를 그리지 않는다', () => {
   it.each([
-    ['출처 있음', '/tournaments/tour-1/bracket'],
-    ['출처 없음', undefined],
-    ['악성 출처', '//evil.example/x'],
-  ])('%s — 선수 기록이 있어도 득점·도움 순위와 선수 프로필 링크가 없다', (_label, from) => {
-    render(<BracketScheduleTab tournamentId="tour-1" fromHref={from} />);
+    ['화면 주소 있음', '/tournaments/tour-1/bracket'],
+    ['화면 주소 없음', undefined],
+  ])('%s — 선수 기록이 있어도 득점·도움 순위와 선수 프로필 링크가 없다', (_label, selfHref) => {
+    render(<BracketScheduleTab tournamentId="tour-1" selfHref={selfHref} />);
 
     expect(screen.queryByRole('link', { name: /득점 순위/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /도움 순위/ })).not.toBeInTheDocument();

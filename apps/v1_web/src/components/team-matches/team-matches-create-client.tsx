@@ -6,8 +6,8 @@ import { DAY_MS, isoToKstDatetimeLocal, kstDatetimeLocalToIso, kstMidnightMs, to
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
+import { useRouter } from 'next/navigation';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import {
   useV1CancelTeamMatch,
   useV1CreateTeamMatch,
@@ -63,8 +63,8 @@ type TeamMatchSelection = { teamId: string; sportId: string; regionId: string };
 
 export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCreateStep, 'edit' | 'edit-rules'> }) {
   const router = useRouter();
-  // 마법사에 들어온 출처(예: 팀 상세)를 단계 사이에 실어 나른다 — 첫 단계 취소가 그 출처로 돌아간다.
-  const from = sanitizeRedirectPath(useSearchParams().get('from'));
+  // 마법사에 들어온 화면(origin, 예: 팀 상세) — 첫 단계 취소가 그 화면으로 돌아간다.
+  const fromPath = useBackOrigin();
   const { confirm, ConfirmModal } = useConfirm();
   const teams = useV1MyTeams();
   const sports = useV1MasterSports();
@@ -192,12 +192,12 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
     const targetIndex = FULL_STEP_ORDER.indexOf(target);
     const currentIndex = FULL_STEP_ORDER.indexOf(step);
     if (targetIndex <= currentIndex) {
-      router.push(withFromPath(teamMatchStepHref(target), from));
+      router.push(teamMatchStepHref(target));
       return;
     }
     const stepsBeforeTarget = CREATE_STEP_ORDER.slice(0, targetIndex);
     const blockedStep = firstIncompleteTeamMatchStep(validationCtx, stepsBeforeTarget);
-    router.push(withFromPath(teamMatchStepHref(blockedStep ?? target), from));
+    router.push(teamMatchStepHref(blockedStep ?? target));
   };
 
   const model = buildCreateModel({
@@ -291,11 +291,11 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
     },
     onBack: () => {
       if (step !== 'team') {
-        router.push(withFromPath(previousHref(step), from));
+        router.push(previousHref(step));
         return;
       }
       void confirmLeave().then((leave) => {
-        if (leave) router.push(from ?? previousHref(step));
+        if (leave) router.push(fromPath ?? previousHref(step));
       });
     },
     onGoToStep: handleGoToStep,
@@ -316,7 +316,7 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
           return;
         }
         setDraft((current) => ({ ...current, rules: { ...ruleDraft, confirmed: true } }));
-        router.push(withFromPath(nextHref(step), from));
+        router.push(nextHref(step));
         return;
       }
       // 팀 스텝의 데이터 준비·권한 게이트는 TeamMatchCreatePageView의 disabled CTA와
@@ -328,7 +328,7 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
         setPendingFocusField(firstInvalidField);
         return;
       }
-      router.push(withFromPath(nextHref(step), from));
+      router.push(nextHref(step));
     },
     onSubmit: () => {
       // 상태가 갱신되기 전 연속 클릭도 같은 저장 요청으로 묶어요.
@@ -388,8 +388,8 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
 
 export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { teamMatchId: string; rulesStep?: boolean }) {
   const router = useRouter();
-  // 상세가 넘긴 출처(자기 ?from= 포함)가 있으면 취소·저장 뒤 그 상세로 돌아가 체인을 잇는다.
-  const fromDetail = sanitizeRedirectPath(useSearchParams().get('from'));
+  // 들어온 화면(origin, 보통 상세)이 있으면 취소·저장 뒤 그 화면으로 돌아간다.
+  const fromDetail = useBackOrigin();
   const detailHref = fromDetail ?? `/team-matches/${teamMatchId}`;
   const { confirmWithReason, ConfirmModal } = useConfirm();
   const editQuery = useV1TeamMatchEdit(teamMatchId);
@@ -515,7 +515,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
     onOpenRules: () => {
       if (!editQuery.data || editQuery.data.teamMatchId !== teamMatchId || !version) return;
       persistEditDraft(editDraftRef.current, regionId, editRulesChanged, editTouched);
-      router.push(withFromPath('/team-matches/' + teamMatchId + '/edit/rules', fromDetail));
+      router.push('/team-matches/' + teamMatchId + '/edit/rules');
     },
     error: editQuery.isError ? '수정 권한이 없거나 팀매치를 불러오지 못했어요.' : error,
     lockedReason: editQuery.data?.editable === false
@@ -544,7 +544,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
     },
     onBack: () => {
       if (rulesStep) {
-        router.push(withFromPath('/team-matches/' + teamMatchId + '/edit', fromDetail));
+        router.push('/team-matches/' + teamMatchId + '/edit');
         return;
       }
       void confirmLeave().then((leave) => {
@@ -553,7 +553,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
     },
     onNext: () => {
       if (!editQuery.data?.rulesEditable) {
-        router.push(withFromPath('/team-matches/' + teamMatchId + '/edit', fromDetail));
+        router.push('/team-matches/' + teamMatchId + '/edit');
         return;
       }
       if (!draft.rules || !validTeamMatchPeriods(draft.rules.periods) || editRuleOptions.isError
@@ -564,7 +564,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
         return;
       }
       persistEditDraft({ ...editDraftRef.current, rules: { ...draft.rules, confirmed: true } });
-      router.push(withFromPath('/team-matches/' + teamMatchId + '/edit', fromDetail));
+      router.push('/team-matches/' + teamMatchId + '/edit');
     },
     onSubmit: () => {
       // 상태가 갱신되기 전 연속 클릭도 같은 저장 요청으로 묶어요.

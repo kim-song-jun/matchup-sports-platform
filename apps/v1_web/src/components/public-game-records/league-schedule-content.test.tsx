@@ -14,7 +14,7 @@ vi.mock('@/components/public-game-records/use-public-game-records', () => ({
 }));
 
 const path = '/tournaments/league-1/bracket';
-const base = `${path}?from=%2Ftournaments%3Fkind%3Dleague&keep=1#schedule`;
+const base = `${path}?tag=a&keep=1#schedule`;
 const side = (id: string) => ({ registrationId: id, teamId: id, teamName: id });
 function entry(id: string, home: string, away: string, overrides: Partial<PublicScheduleEntry> = {}): PublicScheduleEntry {
   return { fixtureId: id, round: '1주차', fixtureNumber: 1, legNumber: 1, groupId: null, groupName: null,
@@ -46,7 +46,7 @@ const gameIds = () => screen.queryAllByRole('link').flatMap((link) => {
   return href.includes('/fixtures/') ? [new URL(href, 'https://teameet.invalid').pathname.split('/').at(-1)] : [];
 });
 const href = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
-function mount() { return render(<BracketScheduleTab tournamentId="league-1" isRegularLeague fromHref={href()} />); }
+function mount() { return render(<BracketScheduleTab tournamentId="league-1" isRegularLeague selfHref={href()} />); }
 
 beforeEach(() => {
   window.history.replaceState({ marker: 'keep' }, '', base);
@@ -79,14 +79,14 @@ describe('정규 리그 bracket 일정의 전체/내 팀 계약', () => {
     expect(gameIds()).toHaveLength(7);
   });
 
-  it('비로그인은 로그인 안내와 원래 필터·출처가 담긴 redirect를 받는다', () => {
+  it('비로그인은 로그인 안내와 원래 필터·쿼리가 담긴 redirect를 받는다', () => {
     window.localStorage.clear(); mount(); mine();
     expect(gameIds()).toHaveLength(0);
     const url = new URL(screen.getByRole('link', { name: '로그인하기' }).getAttribute('href')!, 'https://teameet.invalid');
     const redirect = new URL(url.searchParams.get('redirect')!, 'https://teameet.invalid');
     expect(redirect.pathname).toBe(path);
     expect(redirect.searchParams.get('teamScope')).toBe('mine');
-    expect(redirect.searchParams.get('from')).toBe('/tournaments?kind=league');
+    expect(redirect.searchParams.get('tag')).toBe('a');
     expect(redirect.hash).toBe('#schedule');
     expect(mocks.teams).toHaveBeenLastCalledWith(undefined, { enabled: false });
   });
@@ -136,7 +136,7 @@ describe('정규 리그 bracket 일정의 전체/내 팀 계약', () => {
       { ...data(), items: [entry('other-game', 'other', 'other-2')], unscheduled: [] },
       { ...data(), items: [entry('late-mine', 'other', 'mine-a')], unscheduled: [] },
     ] } });
-    result.rerender(<BracketScheduleTab tournamentId="league-1" isRegularLeague fromHref={base} />);
+    result.rerender(<BracketScheduleTab tournamentId="league-1" isRegularLeague selfHref={base} />);
     expect(gameIds()).toEqual(['late-mine']);
     expect(screen.getByText('총 1경기')).toBeInTheDocument();
   });
@@ -164,21 +164,18 @@ describe('정규 리그 bracket 일정의 전체/내 팀 계약', () => {
     expect(screen.queryByText('이 리그에 참가하는 내 팀이 없어요')).not.toBeInTheDocument();
   });
 
-  it('선택·연속 토글·새로고침·상세 출처에 필터를 유지하며 from/hash/단계와 history state를 보존한다', () => {
-    window.history.replaceState({ marker: 'keep' }, '', `${path}?from=%2Ftournaments%3Fkind%3Dleague&schedulePhase=knockout#schedule`);
+  it('선택·연속 토글·새로고침에 필터를 유지하며 다른 쿼리·hash·단계와 history state를 보존하고, 경기 링크는 꼬리가 없다', () => {
+    window.history.replaceState({ marker: 'keep' }, '', `${path}?tag=a&schedulePhase=knockout#schedule`);
     const result = mount(); mine(); all(); mine();
     const selected = href();
     expect(window.history.state).toMatchObject({ marker: 'keep' });
     const selectedUrl = new URL(selected, 'https://teameet.invalid');
     expect(selectedUrl.searchParams.get('schedulePhase')).toBe('knockout');
-    expect(selectedUrl.searchParams.get('from')).toBe('/tournaments?kind=league');
+    expect(selectedUrl.searchParams.get('tag')).toBe('a');
     expect(selectedUrl.searchParams.get('teamScope')).toBe('mine');
     expect(selectedUrl.hash).toBe('#schedule');
     const gameLink = screen.getAllByRole('link').find((link) => link.getAttribute('href')?.includes('/fixtures/'))!;
-    const returnUrl = new URL(new URL(gameLink.getAttribute('href')!, 'https://teameet.invalid').searchParams.get('from')!, 'https://teameet.invalid');
-    expect(returnUrl.pathname).toBe(selectedUrl.pathname);
-    expect([...returnUrl.searchParams].sort()).toEqual([...selectedUrl.searchParams].sort());
-    expect(returnUrl.hash).toBe(selectedUrl.hash);
+    expect(gameLink.getAttribute('href')).not.toMatch(/[?#]/);
     result.unmount(); mount();
     expect(gameIds()).toHaveLength(4);
     expect(screen.getByRole('switch', { name: '내 팀만' })).toHaveAttribute('aria-checked', 'true');
@@ -191,14 +188,14 @@ describe('정규 리그 bracket 일정의 전체/내 팀 계약', () => {
   });
 
   it('대회 일정도 소속 팀(팀원 포함)으로 내 팀만 스위치를 한 벌만 그린다', () => {
-    render(<BracketScheduleTab tournamentId="league-1" fromHref={base} />);
+    render(<BracketScheduleTab tournamentId="league-1" selfHref={base} />);
     expect(screen.getAllByRole('switch', { name: '내 팀만' })).toHaveLength(1);
     expect(mocks.teams).toHaveBeenCalledWith(undefined, { enabled: true });
   });
 
   it('공개 전 일정은 내 팀 배정 여부보다 공개 게이트를 우선한다', () => {
     render(<LeagueScheduleContent tournamentId="league-1" data={{ ...data(), bracketPublished: false }}
-      fromHref={base} onLoadMore={vi.fn()} />); mine();
+      selfHref={base} onLoadMore={vi.fn()} />); mine();
     expect(screen.getByText('대진표가 아직 공개되지 않았어요')).toBeInTheDocument();
     expect(gameIds()).toHaveLength(0);
   });

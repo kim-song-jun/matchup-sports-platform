@@ -182,14 +182,14 @@ describe('대회 정보 — ?edit= 로 여닫는 수정 시트', () => {
   });
 
   it('「수정」 은 주소에 edit 을 넣어 시트를 열고, 닫으면 edit 만 지운다', async () => {
-    await renderPage({ search: '?from=overview' });
+    await renderPage({ search: '?ref=overview' });
 
     fireEvent.click(screen.getByRole('button', { name: '참가 수정' }));
     const sheet = await sheetOf('entry');
-    expect(currentPath()).toBe(`${INFO}?from=overview&edit=entry`);
+    expect(currentPath()).toBe(`${INFO}?ref=overview&edit=entry`);
 
     fireEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
-    await waitFor(() => expect(currentPath()).toBe(`${INFO}?from=overview`));
+    await waitFor(() => expect(currentPath()).toBe(`${INFO}?ref=overview`));
     noSheet();
   });
 

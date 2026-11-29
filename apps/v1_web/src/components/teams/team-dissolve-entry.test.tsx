@@ -95,10 +95,7 @@ describe('멤버 관리 — 팀장 혼자 남은 팀의 해체 입구(A-1)', () 
 
     expect(screen.getByText('혼자 남은 팀이에요')).toBeInTheDocument();
     expect(screen.getByText(/위임할 매니저가 없어서 팀 나가기는 쓸 수 없어요/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '팀 해체' })).toHaveAttribute(
-      'href',
-      '/teams/team-1/dissolve?from=%2Fteams%2Fteam-1%2Fmembers',
-    );
+    expect(screen.getByRole('link', { name: '팀 해체' })).toHaveAttribute('href', '/teams/team-1/dissolve');
   });
 
   it('"멤버 초대"는 초대 탭으로 바꿔 준다', () => {
@@ -171,10 +168,7 @@ describe('팀 수정 — 멤버가 있는 팀의 해체 입구("팀 관리")', (
     render(<TeamEditPageClient teamId="team-1" />);
 
     expect(screen.getByRole('heading', { name: '팀 관리' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '팀 해체하기' })).toHaveAttribute(
-      'href',
-      '/teams/team-1/dissolve?from=%2Fteams%2Fteam-1%2Fedit',
-    );
+    expect(screen.getByRole('link', { name: '팀 해체하기' })).toHaveAttribute('href', '/teams/team-1/dissolve');
   });
 
   it('매니저는 팀 정보를 고칠 수 있어도 해체 입구는 없다', () => {

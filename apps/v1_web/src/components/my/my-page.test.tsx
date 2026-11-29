@@ -180,19 +180,19 @@ describe('MyJoinApplicationsPageView — 보낸 가입 신청 상태 표시', ()
     expect(screen.getByRole('button', { name: '마포 농구 클럽 가입 신청 취소' })).not.toBeDisabled();
   });
 
-  it('팀 링크에 뒤로가기 출처(from=/my/join-applications)를 담는다', () => {
+  it('팀 링크는 꼬리 없는 팀 상세 주소다', () => {
     const model = applicationsModel({ applications: [joinApplication()] });
 
     render(<MyJoinApplicationsPageView model={model} />);
 
     expect(screen.getByRole('link', { name: '성수 러너스 FC' })).toHaveAttribute(
       'href',
-      '/teams/team-a?from=%2Fmy%2Fjoin-applications',
+      '/teams/team-a',
     );
   });
 });
 
-describe('MyMatchesPageView — 빈 상태 CTA 출처', () => {
+describe('MyMatchesPageView', () => {
   function matchesModel(overrides: Partial<MyMatchesViewModel> = {}): MyMatchesViewModel {
     return {
       mode: 'created',
@@ -208,7 +208,7 @@ describe('MyMatchesPageView — 빈 상태 CTA 출처', () => {
         title: '만든 매치가 없어요',
         sub: '개인 또는 팀 매치를 만들면 여기에 표시돼요.',
         cta: '개인 매치 만들기',
-        ctaHref: '/matches/new/sport?from=%2Fmy%2Fmatches%2Fcreated',
+        ctaHref: '/matches/new/sport',
       },
       loading: false,
       error: false,
@@ -216,29 +216,6 @@ describe('MyMatchesPageView — 빈 상태 CTA 출처', () => {
       ...overrides,
     };
   }
-
-  it('생성한 매치가 없으면 "매치 만들기" CTA에 from=/my/matches/created 를 담는다', () => {
-    render(<MyMatchesPageView model={matchesModel({ mode: 'created' })} />);
-
-    expect(screen.getByRole('link', { name: '개인 매치 만들기' })).toHaveAttribute(
-      'href',
-      '/matches/new/sport?from=%2Fmy%2Fmatches%2Fcreated',
-    );
-  });
-
-  it('회귀 방지: 참여 매치 빈 상태의 "매치 둘러보기" CTA는 from 없이 /matches 그대로다', () => {
-    render(<MyMatchesPageView model={matchesModel({
-      mode: 'joined',
-      emptyState: {
-        title: '신청·참여한 매치가 없어요',
-        sub: '개인 매치나 소속 팀의 팀매치에 참여하면 여기에 표시돼요.',
-        cta: '매치 둘러보기',
-        ctaHref: '/matches',
-      },
-    })} />);
-
-    expect(screen.getByRole('link', { name: '매치 둘러보기' })).toHaveAttribute('href', '/matches');
-  });
 
   it('긴 팀명과 매치명에 모바일 폭 축소용 구조를 유지한다', () => {
     const title = '성수동우리동네오래된축구회최강연합팀정기토요일저녁팀매치';
@@ -268,7 +245,7 @@ describe('MyMatchesPageView — 빈 상태 CTA 출처', () => {
   });
 });
 
-describe('MyTeamsPageView — 팀 카드 출처', () => {
+describe('MyTeamsPageView', () => {
   function team(overrides: Partial<MyTeam> = {}): MyTeam {
     return {
       id: 'team-1',
@@ -286,10 +263,10 @@ describe('MyTeamsPageView — 팀 카드 출처', () => {
     };
   }
 
-  it('팀 카드는 뒤로가기가 내 팀 목록으로 돌아오도록 출처를 담는다', () => {
+  it('팀 카드는 꼬리 없는 팀 상세 주소로 간다', () => {
     render(<MyTeamsPageView model={{ teams: [team()], summary: [] }} />);
 
-    expect(screen.getByRole('link', { name: /성수 FC/ })).toHaveAttribute('href', '/teams/team-1?from=%2Fmy%2Fteams');
+    expect(screen.getByRole('link', { name: /성수 FC/ })).toHaveAttribute('href', '/teams/team-1');
   });
 });
 
@@ -325,20 +302,20 @@ describe('설정의 로그인 기기 진입 경로', () => {
 });
 
 describe('설정의 비밀번호·약관 진입 경로', () => {
-  it('비밀번호 변경은 본인인증 재설정 화면과 설정 복귀 경로에 연결한다', () => {
+  it('비밀번호 변경은 본인인증 재설정 화면에 꼬리 없이 연결한다', () => {
     render(<SettingsPageView model={{ ...settingsModel, account: {
       loginMethod: '이메일', email: 'fixture@teameet.test', phone: '01012345678',
       phoneVerified: true, password: '설정됨', canRequestPasswordChange: true,
     } }} />);
     expect(screen.getByRole('link', { name: '비밀번호 변경' })).toHaveAttribute(
-      'href', '/auth/find-account?mode=reset-password&from=%2Fmy%2Fsettings',
+      'href', '/auth/find-account?mode=reset-password',
     );
   });
-  it('약관 3종은 각각 약관 목록을 복귀 경로로 전달한다', () => {
+  it('약관 3종은 각각 꼬리 없는 약관 문서 주소로 간다', () => {
     render(<LegalPageView model={settingsModel} />);
     [['terms', '이용약관'], ['privacy', '개인정보 처리방침'], ['location', '위치기반 서비스 약관']].forEach(([document, label]) => {
       expect(screen.getByRole('link', { name: new RegExp(`^${label}`) })).toHaveAttribute(
-        'href', `/terms?document=${document}&from=%2Fmy%2Fsettings%2Flegal`,
+        'href', `/terms?document=${document}`,
       );
     });
   });

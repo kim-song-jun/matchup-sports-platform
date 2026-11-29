@@ -78,7 +78,7 @@ describe('ScheduleContent — 순위표 팀 링크', () => {
       const finalTracks = Array.from({ length: 10 }, (_, i) => ({ id: `final-${i}`, label: `토너먼트 ${i + 1}`, colorIndex: i, fixtureIds: [`f${i}`] }));
       const data = makeData({ items: [fixtureEntry({ fixtureId: 'group' }), ...finalTracks.map((_, i) => fixtureEntry({ fixtureId: `f${i}`, round: 'final', home: { registrationId: 'r', teamId: 'mine', teamName: '내 팀' } }))] });
       const props = { tournamentId: 'tour-1', finalTracks, data, myTeamIds: new Set(['mine']) };
-      const view = render(<ScheduleContent {...props} fromHref={`${path}?q=keep#games`} />);
+      const view = render(<ScheduleContent {...props} selfHref={`${path}?q=keep#games`} />);
       fireEvent.click(screen.getByRole('tab', { name: '결선' }));
       fireEvent.click(within(screen.getByRole('navigation', { name: '일정 토너먼트 선택' })).getByRole('button', { name: '토너먼트 10' }));
       fireEvent.click(within(screen.getByRole('navigation', { name: '일정 결선 단계 선택' })).getByRole('button', { name: '결승' }));
@@ -89,9 +89,9 @@ describe('ScheduleContent — 순위표 팀 링크', () => {
       expect(url.hash).toBe('#games');
       const link = new URL(screen.getByRole('link').getAttribute('href')!, window.location.origin);
       expect(link.pathname.endsWith('/f9')).toBe(true);
-      expect(new URL(link.searchParams.get('from')!, window.location.origin).searchParams.get('scheduleFinal')).toBe('final-9');
+      expect(link.search).toBe('');
       view.unmount();
-      render(<ScheduleContent {...props} fromHref={`${path}${window.location.search}${window.location.hash}`} />);
+      render(<ScheduleContent {...props} selfHref={`${path}${window.location.search}${window.location.hash}`} />);
       expect(screen.getByRole('button', { name: '토너먼트 10' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByRole('button', { name: '결승' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getAllByRole('link')).toHaveLength(1);
@@ -131,7 +131,7 @@ describe('ScheduleContent — 순위표 팀 링크', () => {
     fireEvent.click(rounds.getByRole('button', { name: '전체' }));
     expect(screen.getAllByRole('link')).toHaveLength(2);
   });
-  it('선택한 조를 URL과 경기 상세 출처에 보존하고 재마운트 시 복원한다', () => {
+  it('선택한 조를 URL에 보존하고 재마운트 시 복원한다', () => {
     const original = window.location.href;
     const path = '/tournaments/tour-1/bracket';
     window.history.replaceState(null, '', path);
@@ -140,14 +140,13 @@ describe('ScheduleContent — 순위표 팀 링크', () => {
         fixtureEntry({ fixtureId: 'a', groupId: 'a', groupName: 'A조' }),
         fixtureEntry({ fixtureId: 'b', groupId: 'b', groupName: 'B조' }),
       ] });
-      const view = render(<ScheduleContent tournamentId="tour-1" data={data} fromHref={path} />);
+      const view = render(<ScheduleContent tournamentId="tour-1" data={data} selfHref={path} />);
       fireEvent.click(screen.getByRole('tab', { name: '조별리그' }));
       fireEvent.click(within(screen.getByRole('navigation', { name: '일정 조 선택' })).getByRole('button', { name: 'B조' }));
       expect(new URL(window.location.href).searchParams.get('scheduleGroup')).toBe('group:b');
-      const link = new URL(screen.getByRole('link').getAttribute('href')!, window.location.origin);
-      expect(new URL(link.searchParams.get('from')!, window.location.origin).searchParams.get('scheduleGroup')).toBe('group:b');
+      expect(new URL(screen.getByRole('link').getAttribute('href')!, window.location.origin).search).toBe('');
       view.unmount();
-      render(<ScheduleContent tournamentId="tour-1" data={data} fromHref={`${path}${window.location.search}`} />);
+      render(<ScheduleContent tournamentId="tour-1" data={data} selfHref={`${path}${window.location.search}`} />);
       expect(screen.getAllByRole('link')).toHaveLength(1);
       expect(screen.getByRole('button', { name: 'B조' })).toHaveAttribute('aria-pressed', 'true');
     } finally {
@@ -682,18 +681,17 @@ describe('ScheduleContent — 득점 기록 전·후반 구분', () => {
     );
   });
 
-  // 일정 탭에서 경기 상세로 들어갔다 뒤로가면 대진표 탭(route-chrome 고정 기본값)이
-  // 아니라 이 화면 자신으로 돌아와야 한다 — fromHref가 fixtureDetailHref까지 이어지는지 확인.
-  it('fromHref를 받으면 경기 카드 링크에 ?from=으로 실어 보낸다', () => {
+  // 돌아올 곳은 들어온 화면 기록이 맡는다 — 이 화면의 URL(selfHref)을 받아도 경기 카드 링크는 꼬리 없는 주소 하나다.
+  it('selfHref(이 화면 URL)를 받아도 경기 카드 링크에 돌아올 곳 꼬리를 붙이지 않는다', () => {
     const data = { ...makeData(), items: [fixtureEntry({ fixtureId: 'team-match-9' })] };
 
     render(
-      <ScheduleContent tournamentId="tour-1" data={data} fromHref="/tournaments/tour-1/bracket" />,
+      <ScheduleContent tournamentId="tour-1" data={data} selfHref="/tournaments/tour-1/bracket" />,
     );
 
     expect(screen.getByRole('link', { name: /홈팀/ })).toHaveAttribute(
       'href',
-      '/tournaments/tour-1/matches/team-match-9?from=%2Ftournaments%2Ftour-1%2Fbracket',
+      '/tournaments/tour-1/matches/team-match-9',
     );
   });
 
@@ -1418,7 +1416,7 @@ describe('ScheduleContent — 예정만·다음 경기', () => {
     const path = '/tournaments/tour-1/bracket';
     window.history.replaceState(null, '', `${path}?teamScope=mine&schedule=upcoming`);
     try {
-      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames fromHref={`${path}?teamScope=mine&schedule=upcoming`}
+      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames selfHref={`${path}?teamScope=mine&schedule=upcoming`}
         myTeamIds={new Set(['my-team'])} data={makeData({ items: [
           fixtureEntry({ fixtureId: 'done', status: 'ended', home: side('r1'), away: side('r2') }),
           fixtureEntry({ fixtureId: 'upcoming-others', fixtureNumber: 2, status: 'scheduled', home: side('r1'), away: side('r2') }),
@@ -1428,20 +1426,18 @@ describe('ScheduleContent — 예정만·다음 경기', () => {
     } finally { window.history.replaceState(null, '', original); }
   });
 
-  it('선택이 주소(schedule=upcoming)에 남고, 그 주소로 다시 열면 켜진 채 시작하며, 경기 링크의 출처에도 실린다', () => {
+  it('선택이 주소(schedule=upcoming)에 남고, 그 주소로 다시 열면 켜진 채 시작한다', () => {
     const original = window.location.href;
     const path = '/tournaments/tour-1/bracket';
     window.history.replaceState(null, '', `${path}?q=keep`);
     try {
-      const view = render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames fromHref={`${path}?q=keep`} data={makeData({ items: progressItems })} />);
+      const view = render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames selfHref={`${path}?q=keep`} data={makeData({ items: progressItems })} />);
       fireEvent.click(screen.getByRole('button', { name: '예정만' }));
       const url = new URL(window.location.href);
       expect(url.searchParams.get('schedule')).toBe('upcoming');
       expect(url.searchParams.get('q')).toBe('keep');
-      const from = new URL(new URL(screen.getAllByRole('link')[0].getAttribute('href')!, window.location.origin).searchParams.get('from')!, window.location.origin);
-      expect(from.searchParams.get('schedule')).toBe('upcoming');
       view.unmount();
-      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames fromHref={`${path}${window.location.search}`} data={makeData({ items: progressItems })} />);
+      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames selfHref={`${path}${window.location.search}`} data={makeData({ items: progressItems })} />);
       expect(screen.getByRole('button', { name: '예정만' })).toHaveAttribute('aria-pressed', 'true');
       expect(ids()).toEqual(['early', 'late', 'live-1']);
       fireEvent.click(screen.getByRole('button', { name: '예정만' }));
@@ -1454,7 +1450,7 @@ describe('ScheduleContent — 예정만·다음 경기', () => {
     const path = '/tournaments/tour-1/bracket';
     window.history.replaceState(null, '', `${path}?schedule=${value}`);
     try {
-      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames fromHref={`${path}?schedule=${value}`} data={makeData({ items: progressItems })} />);
+      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames selfHref={`${path}?schedule=${value}`} data={makeData({ items: progressItems })} />);
       expect(screen.getByRole('button', { name: '예정만' })).toHaveAttribute('aria-pressed', 'false');
       expect(ids()).toEqual(['cancelled-1', 'early', 'ended-1', 'late', 'live-1']);
     } finally { window.history.replaceState(null, '', original); }
@@ -1463,10 +1459,10 @@ describe('ScheduleContent — 예정만·다음 경기', () => {
   it('빠르게 연속으로 눌러도 다른 query·hash·history 길이는 그대로 두고 마지막 선택만 주소에 남긴다', () => {
     const original = window.location.href;
     const path = '/tournaments/tour-1/bracket';
-    const start = `${path}?q=keep&from=%2Fmy%2Fleagues#schedule`;
+    const start = `${path}?q=keep&tag=a#schedule`;
     window.history.replaceState(null, '', start);
     try {
-      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames fromHref={start} data={makeData({ items: progressItems })} />);
+      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames selfHref={start} data={makeData({ items: progressItems })} />);
       const historyLength = window.history.length;
       const chip = screen.getByRole('button', { name: '예정만' });
       act(() => { chip.click(); chip.click(); chip.click(); });
@@ -1474,7 +1470,7 @@ describe('ScheduleContent — 예정만·다음 경기', () => {
       expect(chip).toHaveAttribute('aria-pressed', 'true');
       expect(url.searchParams.get('schedule')).toBe('upcoming');
       expect(url.searchParams.get('q')).toBe('keep');
-      expect(url.searchParams.get('from')).toBe('/my/leagues');
+      expect(url.searchParams.get('tag')).toBe('a');
       expect(url.hash).toBe('#schedule');
       expect(window.history.length).toBe(historyLength);
     } finally { window.history.replaceState(null, '', original); }
@@ -1486,7 +1482,7 @@ describe('ScheduleContent — 예정만·다음 경기', () => {
     window.history.replaceState(null, '', `${path}?q=keep`);
     window.history.pushState(null, '', `${path}?q=keep&schedule=upcoming`);
     try {
-      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames fromHref={`${path}?q=keep&schedule=upcoming`} data={makeData({ items: progressItems })} />);
+      render(<ScheduleContent tournamentId="tour-1" prioritizeLiveGames selfHref={`${path}?q=keep&schedule=upcoming`} data={makeData({ items: progressItems })} />);
       expect(screen.getByRole('button', { name: '예정만' })).toHaveAttribute('aria-pressed', 'true');
       await act(async () => { const popped = nextPopState(); window.history.back(); await popped; });
       expect(screen.getByRole('button', { name: '예정만' })).toHaveAttribute('aria-pressed', 'false');

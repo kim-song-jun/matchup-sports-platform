@@ -16,12 +16,8 @@
 //   2. `app/not-found.tsx` — 전역 404. pathname이 매치 실패를 뜻하는 라우트라 테이블에
 //      등록할 대상 자체가 없다(§1.4의 영구 예외).
 //
-// (이력) 한때 `app/tournaments/campaigns/[slug]`의 page.tsx·not-found.tsx가 세 번째 예외였다.
-// 검색 파라미터(`?from=events&sport=...`) 의존 backHref를 이 테이블이 표현하지 못했기
-// 때문인데 — 테이블의 `backHref`는 라우트 파라미터 함수만 받는다(`RouteChromeConfig`,
-// ./types.ts) — `ShellOverride`에 backHref 필드가 추가되면서 해소됐다. 지금은 서버 컴포넌트인
-// page.tsx가 campaign-chrome-bridge.tsx(클라이언트 경계)를 통해 검색 파라미터 기반 backHref를
-// 셸에 주입하고, 검색 파라미터가 없는 not-found.tsx는 테이블의 정적값만 쓴다.
+// `app/tournaments/campaigns/[slug]`는 서버 컴포넌트인 page.tsx가 campaign-chrome-bridge.tsx
+// (클라이언트 경계)를 통해 대회명을 셸에 주입하고, not-found.tsx는 테이블의 정적값만 쓴다.
 
 import { literalSegmentCount, matchPattern } from './matcher';
 import type { RouteChromeConfig, RouteChromeEntry, RouteParams } from './types';

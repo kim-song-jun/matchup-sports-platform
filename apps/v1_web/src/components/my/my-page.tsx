@@ -34,7 +34,6 @@ import { Card, EmptyState, ErrorState, KPIStat, ListItem } from '@/components/v1
 import { MyPlayerCardSection, useMyPlayerCardAbsent } from './my-player-card-section';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
-import { withFromPath } from '@/lib/session-storage';
 import { PendingReviewsCard } from '@/components/tournaments/pending-review-card';
 import type {
   MyHomeViewModel,
@@ -145,7 +144,7 @@ export function MyHomePageView({ model }: { model: MyHomeViewModel }) {
                   <div className="tm-my-account-actions">
                     <Link
                       className="tm-btn tm-btn-sm tm-btn-neutral"
-                      href={withFromPath(`/users/${encodeURIComponent(model.user.userId)}`, '/my')}
+                      href={`/users/${encodeURIComponent(model.user.userId)}`}
                     >
                       내 프로필
                     </Link>
@@ -392,7 +391,7 @@ export function MyJoinApplicationsPageView({ model }: { model: MyJoinApplication
                 <div className="tm-invitation-card-head">
                   <TeamAvatar teamId={application.teamId} name={application.teamName} logoUrl={application.logoUrl} size="lg" />
                   <div className="tm-invitation-meta">
-                    <Link className="tm-invitation-meta-name tm-join-application-team-link" href={withFromPath(`/teams/${application.teamId}`, '/my/join-applications')}>
+                    <Link className="tm-invitation-meta-name tm-join-application-team-link" href={`/teams/${application.teamId}`}>
                       {application.teamName}
                     </Link>
                     <div className="tm-invitation-meta-date">{application.dateLabel} 신청</div>
@@ -458,7 +457,7 @@ export function SettingsPageView({ model }: { model: SettingsViewModel }) {
                   <InfoRow
                     label="비밀번호"
                     value="비밀번호 변경"
-                    href={withFromPath('/auth/find-account?mode=reset-password', '/my/settings')}
+                    href="/auth/find-account?mode=reset-password"
                   />
                 ) : (
                   <InfoRow label="비밀번호" value={model.account.password} />
@@ -494,10 +493,10 @@ export function LegalPageView({ model: _model }: { model: SettingsViewModel }) {
             <h1 className="tm-text-heading">약관 및 정책</h1>
           </div>
           <Card pad={16}>
-            <ListItem title="이용약관" sub="서비스 이용 전 꼭 확인해야 하는 약관이에요" trailing="2026.05" href={withFromPath('/terms?document=terms', '/my/settings/legal')} chev />
-            <ListItem title="개인정보 처리방침" sub="개인정보를 어떻게 수집하고 보관하는지 안내해요" trailing="2026.05" href={withFromPath('/terms?document=privacy', '/my/settings/legal')} chev />
+            <ListItem title="이용약관" sub="서비스 이용 전 꼭 확인해야 하는 약관이에요" trailing="2026.05" href="/terms?document=terms" chev />
+            <ListItem title="개인정보 처리방침" sub="개인정보를 어떻게 수집하고 보관하는지 안내해요" trailing="2026.05" href="/terms?document=privacy" chev />
             {/* chevron 만 있고 href 가 없어 눌러도 아무 데도 가지 않았다(2026-09-04 감사). */}
-            <ListItem title="위치기반 서비스 약관" sub="장소 추천과 거리 계산에 위치 정보를 사용해요" trailing="선택" href={withFromPath('/terms?document=location', '/my/settings/legal')} chev />
+            <ListItem title="위치기반 서비스 약관" sub="장소 추천과 거리 계산에 위치 정보를 사용해요" trailing="선택" href="/terms?document=location" chev />
           </Card>
         </div>
       </div>
@@ -585,7 +584,7 @@ function MyTeamCard({ team }: { team: MyTeam }) {
   const isManager = team.role === 'manager' || team.role === 'admin';
   const badgeClass = isOwner || isManager ? 'tm-badge tm-badge-blue' : 'tm-badge tm-badge-grey';
   return (
-    <Link className="tm-my-team-card tm-pressable" href={withFromPath(`/teams/${team.id}`, '/my/teams')}>
+    <Link className="tm-my-team-card tm-pressable" href={`/teams/${team.id}`}>
       <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="lg" />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="tm-my-card-head">

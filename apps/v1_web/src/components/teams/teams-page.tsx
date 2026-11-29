@@ -8,7 +8,6 @@ import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { FromLink } from '@/components/v1-ui/from-link';
 import { AlertBanner, Card, EmptyState, ErrorState, KPIStat, SectionTitle } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, PlusIcon, SearchIcon } from '@/components/v1-ui/icons';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
@@ -22,7 +21,6 @@ import { useV1PublicTeamReviewSummary } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { isTeamLogoPreset, TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { isTeamOperatorRole } from '@/lib/team-role';
-import { withFromPath } from '@/lib/session-storage';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
@@ -117,7 +115,7 @@ const ACTIVITY_TYPE_OPTIONS = [
   { value: 'competitive', label: '실력 중심' },
 ] as const;
 
-export function TeamListPageView({ model, fromHref }: { readonly model: TeamListViewModel; readonly fromHref?: string }) {
+export function TeamListPageView({ model }: { readonly model: TeamListViewModel }) {
   // RouteChromeConfig엔 floatingSlot 필드가 없다(정적 테이블은 ReactNode를 못 담는다,
   // 설계 문서 §1.3) — FAB이 고정 JSX라도 항상 override로 옮긴다.
   useShellOverride({
@@ -143,7 +141,7 @@ export function TeamListPageView({ model, fromHref }: { readonly model: TeamList
             <div className="tm-text-body-lg">내 팀</div>
             <div className="tm-my-team-row">
               {model.myTeams.map((team) => (
-                <Link key={team.id} className="tm-my-team-chip tm-pressable" href={withFromPath(`/teams/${team.id}`, fromHref)}>
+                <Link key={team.id} className="tm-my-team-chip tm-pressable" href={`/teams/${team.id}`}>
                   {/* 목록 카드(TeamCard)와 같은 로고 크기(lg). 이름·종목 줄에 인라인 display:block 을 두면 line-clamp-1(display:-webkit-box)을
                       덮어써서 긴 이름이 3줄로 늘어나 카드가 목록 카드보다 커진다 — 클래스만 쓴다. */}
                   <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="lg" />
@@ -178,7 +176,7 @@ export function TeamListPageView({ model, fromHref }: { readonly model: TeamList
           <TeamListSkeleton />
         ) : model.teams.length ? (
           <>
-            <div className="tm-team-card-stack">{model.teams.map((team) => <TeamCard key={team.id} team={team} fromHref={fromHref} />)}</div>
+            <div className="tm-team-card-stack">{model.teams.map((team) => <TeamCard key={team.id} team={team} />)}</div>
             {model.hasNextPage && model.loadMoreLocked ? (
               <button type="button" disabled className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block tm-load-more">
                 {model.isFetchingNextPage ? '불러오는 중…' : model.loadMoreError ? '다시 불러오기' : '더 보기'}
@@ -338,10 +336,10 @@ function TeamOperationsSection({
  * 기존 수량 라벨을 유지하고, 전원을 미리 보여주는 작은 팀에도 명시적인 진입점을 둔다.
  * 화면의 주요 CTA(가입/채팅 버튼)와 겹치지 않도록 tm-list-row 안의 텍스트 링크로만 표현한다.
  */
-function TeamMembersMoreLink({ teamId, count, from }: { teamId: string; count: number; from?: string | null }) {
+function TeamMembersMoreLink({ teamId, count }: { teamId: string; count: number }) {
   return (
     <Link
-      href={withFromPath(`/teams/${teamId}/members`, from)}
+      href={`/teams/${teamId}/members`}
       className="tm-list-row tm-pressable"
       style={{ justifyContent: 'center', gap: 4, minHeight: 44, textDecoration: 'none' }}
     >
@@ -353,7 +351,7 @@ function TeamMembersMoreLink({ teamId, count, from }: { teamId: string; count: n
   );
 }
 
-function TeamDetailMembersCard({ team, subPageFrom }: { team: TeamDetailViewModel['team']; subPageFrom?: string | null }) {
+function TeamDetailMembersCard({ team }: { team: TeamDetailViewModel['team'] }) {
   return (
     <section className="tm-team-detail-members-section">
       <div className="tm-section-row tm-team-detail-members-head" style={{ alignItems: 'flex-start', gap: 12, marginTop: 0 }}>
@@ -371,7 +369,7 @@ function TeamDetailMembersCard({ team, subPageFrom }: { team: TeamDetailViewMode
               return member.profileHref ? <Link key={member.membershipId} className="tm-list-row tm-pressable" href={member.profileHref}>{content}</Link> : <div key={member.membershipId} className="tm-list-row">{content}</div>;
             })
           ) : <div className="tm-text-caption" style={{ lineHeight: 1.55 }}>공개된 멤버가 아직 없어요.</div>}
-          <TeamMembersMoreLink teamId={team.id} count={team.memberAccess.moreCount} from={subPageFrom} />
+          <TeamMembersMoreLink teamId={team.id} count={team.memberAccess.moreCount} />
         </div>
       ) : <div className="tm-text-caption" style={{ lineHeight: 1.55 }}>멤버 목록은 비공개예요. 팀에 속한 멤버만 볼 수 있어요.</div>}
     </section>
@@ -401,7 +399,6 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   // 버튼까지 최강 강조로 두면 취소가 권장 행동처럼 읽힌다 → neutral로 낮춘다.
   const ctaTone = mode === 'pending' || mode === 'closed' ? 'tm-btn-neutral' : 'tm-btn-primary';
   const capacity = formatCapacity(team);
-  const selfHref = model.selfHref ?? `/teams/${team.id}`;
   const [heroMessage, setHeroMessage] = useState('');
   const [joinConfirmOpen, setJoinConfirmOpen] = useState(false);
   const heroMessageTimeoutRef = useRef<number | null>(null);
@@ -528,14 +525,14 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       value: team.capacity > 0 ? <>{team.members}<small>/{team.capacity}</small></> : <>{team.members}<small>명</small></>,
       label: '멤버',
       ariaLabel: `멤버 ${formatMemberCapacity(team)}`,
-      href: team.memberAccess.canView ? withFromPath(`/teams/${team.id}/members`, model.subPageFrom) : undefined,
+      href: team.memberAccess.canView ? `/teams/${team.id}/members` : undefined,
     },
     {
       key: 'recent',
       value: recentMatchCount === undefined ? '—' : <>{recentMatchCount}<small>경기</small></>,
       label: '최근 3개월',
       ariaLabel: recentMatchCount === undefined ? '팀 전적 보기' : `최근 3개월 ${recentMatchCount}경기, 팀 전적 보기`,
-      href: withFromPath(`/teams/${team.id}/records`, model.subPageFrom),
+      href: `/teams/${team.id}/records`,
     },
     {
       key: 'reviews',
@@ -544,7 +541,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       // 별점만 두면 몇 팀이 준 점수인지 알 수 없다 — 개수를 함께 읽는다.
       ariaLabel: teamReviewAvg === null ? '받은 후기 없음' : `받은 후기 평균 ${teamReviewAvg.toFixed(1)}점, ${teamReviewCount}팀`,
       // 내 팀만 내가 받은 후기 화면으로 보낸다 — 남의 팀 후기 목록 화면은 없다.
-      href: isMyTeam ? withFromPath('/my/reviews?tab=received', selfHref) : undefined,
+      href: isMyTeam ? '/my/reviews?tab=received' : undefined,
     },
   ];
   const teamReviewHighlight = reviewSummary.data?.highlight ?? null;
@@ -565,7 +562,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     { label: '가입 신청', value: team.statusLabel },
   ];
   const activityRows = teamActivityRows(team);
-  const participationTabs = buildParticipationTabs(model, selfHref);
+  const participationTabs = buildParticipationTabs(model);
 
   const ctaButton = (
     <button className={`tm-btn tm-btn-lg ${ctaTone} tm-btn-block`} type="button" disabled={!model.onCta || model.ctaPending} onClick={onCtaClick}>
@@ -583,8 +580,6 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   const manageMore = memberTabs && model.manageShortcuts ? (
     <TeamManageMoreButton membersHref={model.manageShortcuts.membersHref} editHref={model.manageShortcuts.editHref} onShare={onShare} />
   ) : undefined;
-  // 탭 안에서 다른 화면으로 갔다가 돌아오면 같은 탭이 열리도록 출처에 탭을 싣는다.
-  const tabFrom = activeTab === 'schedule' ? selfHref : `${selfHref}${selfHref.includes('?') ? '&' : '?'}tab=${activeTab}`;
   const renderMemberTab = (tab: TeamDetailTabKey, layout: 'mobile' | 'desktop') => {
     if (tab === 'info') {
       return (
@@ -595,7 +590,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           {layout === 'mobile' ? <TeamJoinConditions rows={conditionRows} /> : null}
           <TeamActivitySection rows={activityRows} />
           <TeamOperationsSection operations={model.operations} />
-          <TeamDetailMembersCard team={team} subPageFrom={model.subPageFrom} />
+          <TeamDetailMembersCard team={team} />
         </>
       );
     }
@@ -603,13 +598,13 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       return (
         <>
           <TeamUpcomingGamesCard teamId={team.id} canManageRosters={model.canManageGameRosters === true} />
-          <TeamUpcomingSchedulesSection teamId={team.id} from={tabFrom} />
+          <TeamUpcomingSchedulesSection teamId={team.id} />
           <TeamInternalMatchesSection teamId={team.id} canManage={model.canManageInternalMatches === true} />
           <TeamParticipationSection tabs={participationTabs} />
         </>
       );
     }
-    if (tab === 'records') return <TeamRecordsTab teamId={team.id} from={tabFrom} />;
+    if (tab === 'records') return <TeamRecordsTab teamId={team.id} />;
     return <TeamFeeTab fee={team.membershipFee} editHref={model.manageShortcuts?.editHref} />;
   };
 
@@ -641,7 +636,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
               <TeamActivitySection rows={activityRows} />
               <TeamParticipationSection tabs={participationTabs} />
               <TeamOperationsSection operations={model.operations} />
-              <TeamDetailMembersCard team={team} subPageFrom={model.subPageFrom} />
+              <TeamDetailMembersCard team={team} />
             </>
           )}
         </div>
@@ -679,7 +674,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
             <TeamActivitySection rows={activityRows} />
             <TeamParticipationSection tabs={participationTabs} />
             <TeamOperationsSection operations={model.operations} />
-            <TeamDetailMembersCard team={team} subPageFrom={model.subPageFrom} />
+            <TeamDetailMembersCard team={team} />
           </>
         )}
       </article>
@@ -733,11 +728,10 @@ function teamActivityRows(team: TeamDetailViewModel['team']): TeamActivityRows {
  * 참가 중인 경기 탭 세 개. 매치는 이 팀이 모집 중인 팀매치, 리그·대회는 팀원이면 신청 줄
  * (신청 상태·참가 명단 버튼), 비회원이면 공개 목록(참가 확정된 것만)이다.
  */
-function buildParticipationTabs(model: TeamDetailViewModel, selfHref: string): TeamParticipationTab[] {
+function buildParticipationTabs(model: TeamDetailViewModel): TeamParticipationTab[] {
   const matches = (model.openMatches ?? []).map((match) => ({
     key: match.id,
-    // 뒤로가기가 이 팀 상세로 돌아오도록 출처를 함께 넘긴다(team-matches-client.tsx가 `?from=`을 읽는다).
-    href: withFromPath(`/team-matches/${match.id}`, selfHref),
+    href: `/team-matches/${match.id}`,
     title: match.title,
     sub: [match.dateLabel, match.venue].filter(Boolean).join(' · '),
     status: { label: '모집 중', badgeClass: 'tm-badge-blue' },
@@ -1061,7 +1055,7 @@ export function TeamFormPageView({
   // title은 mode(edit/create)로만 갈리고 mode는 어느 pathname이 이 컴포넌트를 렌더했는지로
   // 완전히 결정된다(/teams/new → create, /teams/:id/edit → edit) — fetch 의존이 아니라
   // route-chrome 테이블에 두 pathname 각각의 정적 title로 등록돼 있다(fragments/teams.ts).
-  // backHref(cancelHref)는 `?from=my` 쿼리에 따라 달라질 수 있지만 ShellOverride엔 backHref
+  // backHref(cancelHref)는 들어온 화면에 따라 달라질 수 있지만 ShellOverride엔 backHref
   // 필드가 없어(shell-override.ts) 셸의 back 버튼은 테이블 값을 그대로 쓴다 — 콘텐츠 안의
   // 데스크톱 back 링크(바로 아래)만 cancelHref를 그대로 반영한다(fragments/teams.ts 주석 참고).
   return (
@@ -2042,7 +2036,7 @@ function TeamFilterSheet({ model }: { model: TeamListViewModel }) {
 function RegionNotice({ notice }: { notice: NonNullable<NonNullable<TeamListViewModel['filterSheet']>['regionNotice']> }) {
   return (
     <p className="tm-text-caption tm-filter-region-notice">
-      {notice.text} · <FromLink className="tm-filter-region-notice-link" href={notice.link.href} data-sheet-exit="true">{notice.link.label}</FromLink>
+      {notice.text} · <Link className="tm-filter-region-notice-link" href={notice.link.href} data-sheet-exit="true">{notice.link.label}</Link>
     </p>
   );
 }
@@ -2053,13 +2047,13 @@ function RegionNotice({ notice }: { notice: NonNullable<NonNullable<TeamListView
  * (설명이 있는 카드만 커서 줄마다 높이가 들쭉날쭉하던 문제 — alpha 390 에서 102px/124px 가 섞였다).
  * 팀장 이름은 비교 축이 아니라 팀 상세에서 본다.
  */
-function TeamCard({ team, fromHref }: { readonly team: TeamModel; readonly fromHref?: string }) {
+function TeamCard({ team }: { readonly team: TeamModel }) {
   // 활동 일정과 소개 중 한 줄만. 둘 다 없으면 빈 줄로 둔다(자리는 유지).
   const extraLine = team.next.trim() || team.intro.trim();
   const subLine = [team.sport, team.region, teamCardGenderLabel(team.genderRule)].filter(Boolean).join(' · ');
 
   return (
-    <Link className="tm-team-card tm-team-card-compact tm-pressable" href={withFromPath(`/teams/${team.id}`, fromHref)}>
+    <Link className="tm-team-card tm-team-card-compact tm-pressable" href={`/teams/${team.id}`}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
         <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="lg" />
         <div style={{ flex: 1, minWidth: 0 }}>

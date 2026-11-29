@@ -153,19 +153,18 @@ describe('SearchExperience GA events', () => {
     );
   });
 
-  // 상세에서 뒤로가기로 돌아왔을 때 빈 검색 화면이 아니라 같은 결과가 떠야 한다.
-  it('결과를 누르면 검색어를 담은 출처로 상세에 간다', async () => {
+  it('결과를 누르면 꼬리 없는 상세 주소로 간다', async () => {
     apiMocks.teams = { items: [{ id: 'team-1', name: '성수 FC' }] };
     render(<SearchExperience state="results" />);
 
     fireEvent.click(await screen.findByRole('button', { name: /성수 저녁 풋살/ }));
     fireEvent.click(screen.getByRole('button', { name: /성수 FC/ }));
 
-    expect(router.push).toHaveBeenCalledWith('/matches/match-1?from=%2Fsearch%3Fq%3Dfutsal');
-    expect(router.push).toHaveBeenCalledWith('/teams/team-1?from=%2Fsearch%3Fq%3Dfutsal');
+    expect(router.push).toHaveBeenCalledWith('/matches/match-1');
+    expect(router.push).toHaveBeenCalledWith('/teams/team-1');
   });
 
-  it('리그·팀매치 결과도 검색어를 담은 출처로 상세에 간다', async () => {
+  it('리그·팀매치 결과도 꼬리 없는 상세 주소로 간다', async () => {
     apiMocks.matches = { items: [] };
     apiMocks.teamMatches = {
       items: [{ id: 'tm-1', teamMatchId: 'tm-1', title: '성수 친선매치', sportName: '풋살', hostTeamName: '성수 FC', placeName: '성수 풋살장', startsAt: '2026-09-01T10:00:00.000Z' }],
@@ -185,8 +184,8 @@ describe('SearchExperience GA events', () => {
     fireEvent.click(await screen.findByRole('button', { name: /성수 친선매치/ }));
     fireEvent.click(screen.getByRole('button', { name: /성수 Futsal 리그/ }));
 
-    expect(router.push).toHaveBeenCalledWith('/team-matches/tm-1?from=%2Fsearch%3Fq%3Dfutsal');
-    expect(router.push).toHaveBeenCalledWith('/tournaments/league-1?from=%2Fsearch%3Fq%3Dfutsal');
+    expect(router.push).toHaveBeenCalledWith('/team-matches/tm-1');
+    expect(router.push).toHaveBeenCalledWith('/tournaments/league-1');
   });
 });
 

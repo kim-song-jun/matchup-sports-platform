@@ -34,8 +34,6 @@ import { buildTeamMatchSummaryLabel } from './team-matches.card-model';
 import { teamMatchStepHref } from './team-matches.routes';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { josa } from '@/lib/korean';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
-import { withFromPath } from '@/lib/session-storage';
 import { HostApplicationsCard, HostApplicationsErrorCard, HostWaitingCard, MatchProgressCard, PendingApplicationCard } from './team-match-now-card';
 import { TeamMatchApplyTeamSheet, TeamMatchManageMenuSheet } from './team-match-detail-sheets';
 import { TEAM_MATCH_HERO_WIDTH, TEAM_MATCH_THUMB_WIDTH, TeamMatchImagesField, TeamMatchImagesPreview, teamMatchImage, teamMatchBackgroundImage } from './team-match-images';
@@ -52,25 +50,6 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
   // (app-shell-promotion.md §1b, 6곳 중 하나).
   // 필터 시트가 열려 있으면 FAB 이 시트 하단 버튼·칩을 가리므로 올리지 않는다.
   useShellOverride({ floatingSlot: model.filterSheet?.open ? undefined : <TeamMatchCreateFloatingButton /> });
-  // 상세의 뒤로가기가 검색어·필터가 걸린 이 목록 URL 로 돌아오게 카드마다 출처로 싣는다.
-  // 쿼리 없는 목록은 상세 뒤로가기의 fallback 이 이미 같은 곳이라 싣지 않는다(공개 첫 HTML 의 카드 링크를 깨끗하게 유지).
-  const currentHref = useCurrentHref();
-  let listFromHref = currentHref?.includes('?') ? currentHref : null;
-  // 실제 검색 모델이 있으면 상세 복귀도 replace 완료 전의 URL보다 현재 적용한 검색어를 따른다.
-  // 첫 # 뒤는 앵커 전체로 보존해 앵커 안의 ?를 목록 검색 조건으로 해석하지 않는다.
-  if (currentHref && model.search) {
-    const hashIndex = currentHref.indexOf('#');
-    const hash = hashIndex >= 0 ? currentHref.slice(hashIndex) : '';
-    const pathAndQuery = hashIndex >= 0 ? currentHref.slice(0, hashIndex) : currentHref;
-    const queryIndex = pathAndQuery.indexOf('?');
-    const pathname = queryIndex >= 0 ? pathAndQuery.slice(0, queryIndex) : pathAndQuery;
-    const params = new URLSearchParams(queryIndex >= 0 ? pathAndQuery.slice(queryIndex + 1) : '');
-    const appliedQuery = model.query.trim();
-    if (appliedQuery) params.set('q', appliedQuery);
-    else params.delete('q');
-    const search = params.toString();
-    listFromHref = search ? `${pathname}?${search}${hash}` : null;
-  }
   return (
     <>
       {/* 데스크톱 전용 인라인 헤더 — FAB가 데스크톱에서 숨겨지므로 대체 CTA 제공 */}
@@ -97,7 +76,7 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
         {model.isLoading
           ? <PageSkeleton />
           : model.matches.length
-            ? <div className="tm-match-card-stack">{model.matches.map((match) => <TeamMatchCard key={match.id} match={match} fromHref={listFromHref} />)}</div>
+            ? <div className="tm-match-card-stack">{model.matches.map((match) => <TeamMatchCard key={match.id} match={match} />)}</div>
             : (
               /* matches-page.tsx MatchListPageView 와 동일한 이유·조건 — 필터/종목이 걸려 있을
                  때만 "전체 팀매치 보기" CTA 를 준다(웨이브4, 2026-09-04). */
@@ -137,8 +116,8 @@ export function TeamMatchListPageView({ model }: { model: TeamMatchListViewModel
 // /team-matches와 /team-matches/:id 양쪽의 error 분기가 공유하는 컴포넌트 — usePathname()
 // 기반 useShellOverride가 현재 라우트를 알아서 타깃하므로 어느 쪽에서 렌더돼도 정확히
 // 그 라우트의 override만 남긴다. topBar:false(fragments/team-matches.ts)라 셸 뒤로가기가
-// 없고, 이 "목록으로 돌아가기" Link가 유일한 내비다 — model.backHref(?from= 유래)가 있으면
-// 그 출처로, 없으면 '/team-matches'로 돌아간다.
+// 없고, 이 "목록으로 돌아가기" Link가 유일한 내비다 — model.backHref(들어온 화면)가 있으면
+// 그 화면으로, 없으면 '/team-matches'로 돌아간다.
 export function TeamMatchStatePageView({ model }: { model: TeamMatchStateViewModel }) {
   useShellOverride({ title: model.title, desktopHead: true });
   const backHref = model.backHref ?? '/team-matches';
@@ -633,8 +612,8 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
 
   return (
     <>
-      {/* Desktop page header: back link + title (mobile topbar is hidden on desktop). AppBackLink
-          reads `?from=` itself, so the fallback is only the no-from default. */}
+      {/* Desktop page header: back link + title (mobile topbar is hidden on desktop). AppBackLink goes
+          to the screen this one was entered from; the fallback is the default when there is none. */}
       <div className="tm-desktop-page-head tm-show-desktop">
         <AppBackLink className="tm-desktop-back" fallbackHref="/team-matches">
           <ChevronLeftIcon size={22} strokeWidth={2.2} />
@@ -1060,7 +1039,7 @@ function TeamMatchFilterSheet({ model }: { model: TeamMatchListViewModel }) {
   );
 }
 
-function TeamMatchCard({ match, fromHref }: { match: TeamMatchModel; fromHref: string | null }) {
+function TeamMatchCard({ match }: { match: TeamMatchModel }) {
   const listImage = teamMatchImage(match, 'list');
   /* #20: 상대팀 부담금은 핵심 결정요소 — tm-text-body-lg(17px/700)+blue로 격상.
    *      P1: 숫자:단위 2:1 비율 + tabular-nums. 매너·승 통계는 caption 유지. */
@@ -1101,7 +1080,7 @@ function TeamMatchCard({ match, fromHref }: { match: TeamMatchModel; fromHref: s
     ? (match.platformManaged ? '팀 모집 중' : '상대 모집 중')
     : null;
   return (
-    <Link className={`tm-match-row tm-card-interactive tm-pressable${isClosed ? ' tm-card-closed' : ''}`} href={withFromPath(`/team-matches/${match.id}`, fromHref)}>
+    <Link className={`tm-match-row tm-card-interactive tm-pressable${isClosed ? ' tm-card-closed' : ''}`} href={`/team-matches/${match.id}`}>
       {/* 예전엔 카드 위쪽 124px(카드의 44%)이 파란 VS 밴드였다. 그 밴드의 "상대팀" 칸에는
           담을 값이 없다 — 목록 API 응답에 상대팀이 없고, 팀매치는 대부분 상대가 아직 정해지지
           않은 모집 글이라 그 자리를 상태 배지가 차지하고 있었다. 결과적으로 시각 무게가 가장 큰

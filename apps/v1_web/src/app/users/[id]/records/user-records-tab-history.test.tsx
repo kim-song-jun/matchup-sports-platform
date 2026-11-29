@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserRecordsPageClient } from './user-records-page-client';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import type { PublicUserRecordItem, PublicUserRecordsResponse, TeamRecordCategory } from '@/components/public-game-records/types';
-import { __resetNavigationHistoryForTests, decideBackAction, installNavigationHistory } from '@/lib/navigation-history';
+import { __resetNavigationHistoryForTests, decideBackAction } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 
 const boundary = vi.hoisted(() => ({
   records: vi.fn(), personal: vi.fn(), refetch: vi.fn(), more: vi.fn(),
@@ -58,6 +59,7 @@ function selected(key: keyof typeof labels) { expect(tab(key)).toHaveAttribute('
 function recordLinks() {
   return screen.getAllByRole('link').filter((link) => /^\/(league-matches|tournaments|team-matches)\//.test(link.getAttribute('href') ?? ''));
 }
+function currentUrl() { return `${window.location.pathname}${window.location.search}`; }
 function currentType() { return new URLSearchParams(window.location.search).get('type'); }
 async function traverse(method: 'back' | 'forward') {
   await act(async () => {
@@ -70,7 +72,7 @@ async function traverse(method: 'back' | 'forward') {
 describe('활동 기록 실제 client의 URL·상세 복귀 계약', () => {
   beforeEach(() => {
     __resetNavigationHistoryForTests();
-    window.history.replaceState(null, '', `${recordsPath}?from=%2Fmy`);
+    openColdTab(recordsPath);
     boundary.searchOverride = undefined; boundary.owner = true; boundary.responseUserId = undefined;
     boundary.loading = false; boundary.failed = false; boundary.hasNext = false;
     boundary.refetch.mockReset(); boundary.more.mockReset();
@@ -89,33 +91,42 @@ describe('활동 기록 실제 client의 URL·상세 복귀 계약', () => {
     }));
   });
 
-  it.each(['league', 'tournament', 'friendly'] as const)('%s URL 진입의 탭·조회 조건·목록·상세 복귀 주소가 일치한다', (type) => {
-    window.history.replaceState(null, '', `${recordsPath}?type=${type}&from=%2Fmy`);
+  it.each(['league', 'tournament', 'friendly'] as const)('%s URL 진입의 탭·조회 조건·목록이 일치하고 상세 링크에 출처 꼬리가 없다', (type) => {
+    enterFrom('/my', `${recordsPath}?type=${type}`);
     renderPage();
     selected(type);
     expect(boundary.records).toHaveBeenLastCalledWith('fixture-user', undefined, type);
     expect(recordLinks()).toHaveLength(type === 'league' ? 1 : 2);
-    const from = new URL(recordLinks()[0]!.getAttribute('href')!, window.location.origin).searchParams.get('from')!;
-    expect(new URL(from, window.location.origin).searchParams.get('type')).toBe(type);
-    expect(new URL(from, window.location.origin).searchParams.get('from')).toBe('/my');
+    for (const link of recordLinks()) expect(link.getAttribute('href')).toMatch(/^\/[^?#]+$/);
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/my');
   });
 
-  it('선택 → 실제 상세 href의 from으로 재마운트해도 리그 1건과 마이 복귀를 유지한다', () => {
+  it('탭 선택 → 상세로 갔다 실제 뒤로가기로 돌아와도 리그 1건과 마이 복귀를 유지한다', async () => {
+    enterFrom('/my', recordsPath);
     const page = renderPage();
     fireEvent.click(tab('league'));
-    const from = new URL(recordLinks()[0]!.getAttribute('href')!, window.location.origin).searchParams.get('from')!;
+    const listUrl = currentUrl();
+    expect(listUrl).toBe(`${recordsPath}?type=league`);
+    const detailHref = recordLinks()[0]!.getAttribute('href')!;
     page.unmount();
-    window.history.replaceState(null, '', from);
+    window.history.pushState(null, '', detailHref);
+
+    // 상세의 뒤로가기는 선택한 탭이 반영된 목록 주소이고, 바로 앞 항목이라 실제 back 이다.
+    const detailBack = render(<AppBackLink fallbackHref="/">상세 뒤로</AppBackLink>);
+    expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', listUrl);
+    expect(decideBackAction(listUrl)).toBe('back');
+    detailBack.unmount();
+
+    await traverse('back');
     renderPage();
     selected('league'); expect(recordLinks()).toHaveLength(1);
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/my');
   });
 
   it('실제 native Back/Forward 뒤 query snapshot 재렌더가 선택 탭과 조회를 복원한다', async () => {
-    window.history.replaceState(null, '', `${recordsPath}?type=league&from=%2Fmy`);
+    window.history.replaceState(null, '', `${recordsPath}?type=league`);
     const page = renderPage();
-    window.history.pushState(null, '', `${recordsPath}?type=tournament&from=%2Fmy`);
+    window.history.pushState(null, '', `${recordsPath}?type=tournament`);
     page.rerender(pageUi());
     await traverse('back'); page.rerender(pageUi());
     await waitFor(() => selected('league')); expect(recordLinks()).toHaveLength(1);
@@ -124,7 +135,7 @@ describe('활동 기록 실제 client의 URL·상세 복귀 계약', () => {
   });
 
   it('빠른 연속 선택은 현재 query/hash를 보존하며 history 항목을 늘리지 않는다', () => {
-    window.history.replaceState(null, '', `${recordsPath}?from=%2Fmy&trace=fixture#records`);
+    window.history.replaceState(null, '', `${recordsPath}?trace=fixture#records`);
     const length = window.history.length;
     renderPage();
     for (const key of ['league', 'friendly', 'tournament', 'all', 'league'] as const) fireEvent.click(tab(key));
@@ -133,20 +144,19 @@ describe('활동 기록 실제 client의 URL·상세 복귀 계약', () => {
     expect(window.location.hash).toBe('#records'); expect(window.history.length).toBe(length);
   });
 
-  it('옛 query echo가 늦게 도착해도 마지막 선택과 상세 from을 덮어쓰지 않는다', () => {
-    boundary.searchOverride = 'from=%2Fmy';
+  it('옛 query echo가 늦게 도착해도 마지막 선택을 덮어쓰지 않는다', () => {
+    boundary.searchOverride = '';
     const page = renderPage();
     fireEvent.click(tab('league')); fireEvent.click(tab('friendly'));
     selected('friendly'); expect(currentType()).toBe('friendly'); expect(window.location.pathname).toBe(recordsPath);
-    boundary.searchOverride = 'from=%2Fmy&type=league';
+    boundary.searchOverride = 'type=league';
     page.rerender(pageUi());
     selected('friendly'); expect(currentType()).toBe('friendly'); expect(recordLinks()).toHaveLength(2);
-    expect(new URL(new URL(recordLinks()[0]!.getAttribute('href')!, window.location.origin).searchParams.get('from')!, window.location.origin).searchParams.get('type')).toBe('friendly');
   });
 
   it('다른 사용자 route에서는 이전 사용자 선택을 가져오지 않는다', () => {
     const page = renderPage(); fireEvent.click(tab('league'));
-    window.history.replaceState(null, '', '/users/fixture-other/records?from=%2Fmy');
+    window.history.replaceState(null, '', '/users/fixture-other/records');
     boundary.owner = false;
     page.rerender(pageUi('fixture-other'));
     selected('all'); expect(recordLinks()).toHaveLength(5);
@@ -154,14 +164,13 @@ describe('활동 기록 실제 client의 URL·상세 복귀 계약', () => {
     expect(screen.queryByRole('tab', { name: '개인' })).not.toBeInTheDocument();
   });
 
-  it('현재 사용자 본인 확인 후 개인 URL은 실제 기존 내 매치 패널과 복귀 주소를 사용한다', () => {
-    window.history.replaceState(null, '', `${recordsPath}?type=personal&from=%2Fmy`);
+  it('현재 사용자 본인 확인 후 개인 URL은 실제 기존 내 매치 패널과 꼬리 없는 상세 링크를 사용한다', () => {
+    window.history.replaceState(null, '', `${recordsPath}?type=personal`);
     renderPage(); selected('personal');
     expect(screen.getByRole('link', { name: /합성 개인 매치/ })).toBeInTheDocument();
     expect(boundary.personal).toHaveBeenCalledWith('joined'); expect(boundary.personal).toHaveBeenCalledWith('created');
     expect(boundary.records).toHaveBeenLastCalledWith('fixture-user', undefined, undefined);
-    const from = new URL(screen.getByRole('link', { name: /합성 개인 매치/ }).getAttribute('href')!, window.location.origin).searchParams.get('from')!;
-    expect(new URL(from, window.location.origin).searchParams.get('type')).toBe('personal');
+    expect(screen.getByRole('link', { name: /합성 개인 매치/ })).toHaveAttribute('href', '/matches/fixture-personal');
   });
 
   it('타인의 personal URL은 개인 패널을 열거나 내 매치 조회를 시작하지 않는다', () => {
@@ -191,13 +200,13 @@ describe('활동 기록 실제 client의 URL·상세 복귀 계약', () => {
   });
 
   it('전체 선택은 type을 제거하고 재마운트에도 전체 5건을 유지한다', () => {
-    window.history.replaceState(null, '', `${recordsPath}?type=league&from=%2Fmy`);
+    window.history.replaceState(null, '', `${recordsPath}?type=league`);
     const page = renderPage(); fireEvent.click(tab('all'));
     expect(currentType()).toBeNull(); page.unmount(); renderPage(); selected('all'); expect(recordLinks()).toHaveLength(5);
   });
 
   it('조회 실패 후 실제 재시도에도 선택과 비공개 안내를 유지한다', () => {
-    window.history.replaceState(null, '', `${recordsPath}?type=league&from=%2Fmy`);
+    window.history.replaceState(null, '', `${recordsPath}?type=league`);
     boundary.failed = true;
     const page = renderPage(); fireEvent.click(screen.getByRole('button', { name: '다시 시도하기' }));
     expect(boundary.refetch).toHaveBeenCalledTimes(1); expect(currentType()).toBe('league');
@@ -205,23 +214,10 @@ describe('활동 기록 실제 client의 URL·상세 복귀 계약', () => {
     selected('league'); expect(screen.getByText('이 기록은 아직 나에게만 보여요')).toBeInTheDocument(); expect(recordLinks()).toHaveLength(1);
   });
 
-  it('외부 from은 제외하면서 선택 탭을 상세 복귀 주소에 유지한다', () => {
-    window.history.replaceState(null, '', `${recordsPath}?type=league&from=https%3A%2F%2Fevil.example`);
+  it('주소에 남은 옛 외부 from 꼬리는 뒤로가기 목적지로 쓰지 않고 선택 탭은 유지한다', () => {
+    openColdTab(`${recordsPath}?type=league&from=https%3A%2F%2Fevil.example`);
     renderPage(); selected('league');
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/users/fixture-user');
-    const from = new URL(recordLinks()[0]!.getAttribute('href')!, window.location.origin).searchParams.get('from')!;
-    expect(new URL(from, window.location.origin).searchParams.get('type')).toBe('league');
-    expect(new URL(from, window.location.origin).searchParams.get('from')).toBeNull();
-  });
-
-  it('공유 history mirror도 탭 replace 후 동일 상세 출처에 실제 back을 선택한다', () => {
-    installNavigationHistory();
-    const page = renderPage(); fireEvent.click(tab('league'));
-    const href = recordLinks()[0]!.getAttribute('href')!;
-    const from = new URL(href, window.location.origin).searchParams.get('from')!;
-    page.unmount(); window.history.pushState(null, '', href);
-    expect(decideBackAction(from)).toBe('back');
-    __resetNavigationHistoryForTests();
   });
 
   it('종류 선택 뒤 실제 더 보기 handler와 해당 조회 조건을 유지한다', () => {

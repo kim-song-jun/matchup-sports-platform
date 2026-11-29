@@ -1,7 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import { ProfileEditPageClient } from './my-api-clients';
 
 const router = vi.hoisted(() => ({
@@ -58,6 +61,16 @@ function renderWithClient(ui: ReactElement) {
   });
   return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
+
+// 들어온 화면은 history 항목에 남으므로 매 시험을 새 탭으로 시작한다.
+beforeEach(() => {
+  openColdTab('/my/profile/edit');
+});
+
+afterEach(() => {
+  __resetNavigationHistoryForTests();
+  __resetOverlayHistoryForTests();
+});
 
 describe('ProfileEditPageClient query states', () => {
   beforeEach(() => {
@@ -154,10 +167,13 @@ describe('ProfileEditPageClient 번호 변경 본인인증 게이트', () => {
   });
 
   it.each([
-    ['from=%2Fmy%2Fsettings%2Fplayer-card%3Ffrom%3D%252Fmy', '/my/settings/player-card?from=%2Fmy'],
-    ['returnTo=%2Fmy%2Fsettings%2Fplayer-card', '/my/settings/player-card'],
-    ['from=%2F%5Cevil.example&returnTo=%2F%5Cevil.example', '/my'],
-  ])('저장과 뒤로가기의 안전한 복귀 경로를 통일한다 (%s)', async (search, destination) => {
+    ['들어온 화면', '/my/settings/player-card?tab=photo', '', '/my/settings/player-card?tab=photo'],
+    ['들어온 화면 + returnTo', '/home', 'returnTo=%2Fmy%2Fsettings%2Fplayer-card', '/home'],
+    ['returnTo', null, 'returnTo=%2Fmy%2Fsettings%2Fplayer-card', '/my/settings/player-card'],
+    ['안전하지 않은 returnTo', null, 'returnTo=%2F%5Cevil.example', '/my'],
+    ['아무것도 없음', null, '', '/my'],
+  ])('저장과 뒤로가기의 복귀 경로를 통일한다 (%s)', async (_name, origin, search, destination) => {
+    if (origin) enterFrom(origin, '/my/profile/edit');
     router.search = search;
     renderWithClient(<ProfileEditPageClient />);
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', destination);
@@ -333,14 +349,14 @@ describe('ProfileEditPageClient 이메일은 직접 고치지 않고 변경 화�
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('이 화면의 from 쿼리를 싣고 가서, 돌아올 때 같은 화면으로 되살린다', async () => {
-    router.search = 'from=%2Fmy%2Fsettings';
+  it('이 화면의 쿼리를 싣고 가서, 돌아올 때 같은 화면으로 되살린다', async () => {
+    router.search = 'returnTo=%2Fmy%2Fsettings';
     renderWithClient(<ProfileEditPageClient />);
 
     fireEvent.click(screen.getByRole('button', { name: '이메일 변경' }));
 
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith(
-      '/my/profile/edit/email?redirect=%2Fmy%2Fprofile%2Fedit%3Ffrom%3D%252Fmy%252Fsettings',
+      '/my/profile/edit/email?redirect=%2Fmy%2Fprofile%2Fedit%3FreturnTo%3D%252Fmy%252Fsettings',
     ));
   });
 

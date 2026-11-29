@@ -1,12 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useCurrentHref } from '@/components/v1-ui/use-current-href';
 import type { ReactNode } from 'react';
 import { Trophy, LayoutGrid, Star, ChevronRight, Video, Gift, Search } from 'lucide-react';
 import { PlaceCard } from '@/components/v1-ui/place-card';
 import { Card, ErrorState } from '@/components/v1-ui/primitives';
-import { withFromPath } from '@/lib/session-storage';
 import type {
   V1PlaceView,
   V1ReviewListItem,
@@ -258,8 +256,6 @@ function TournamentFixtureReviewEntryList({
 }: {
   entries: Array<{ fixture: V1TournamentFixture; groupName: string | null; remainingCount: number }>;
 }) {
-  // 리뷰 작성 화면에서 뒤로가면 이 대회 화면(받은 출처 포함)으로 돌아온다.
-  const from = useCurrentHref();
   return (
     <section aria-labelledby="fixture-review-heading" style={{ marginTop: 24 }}>
       <div id="fixture-review-heading" className="tm-text-body-lg" style={{ marginBottom: 4 }}>
@@ -282,7 +278,7 @@ function TournamentFixtureReviewEntryList({
           return (
             <Link
               key={fixture.id}
-              href={withFromPath(`/my/reviews/tournament_fixture/${fixture.id}`, from)}
+              href={`/my/reviews/tournament_fixture/${fixture.id}`}
               className="tm-list-row-interactive tm-pressable"
               aria-label={`${homeTeamName} 대 ${awayTeamName} 경기 남은 리뷰 ${remainingCount}개 작성`}
               style={{
@@ -376,15 +372,13 @@ type CompletedActionItem = {
  * 행마다 라벨이 약속하는 화면과 href가 같은지 확인한다.
  */
 function TournamentCompletedActionList({ tournamentId }: { tournamentId: string }) {
-  // 시상·후기 화면의 상단 뒤로가기가 이 개요로 돌아오도록 지금 주소를 출처로 싣는다.
-  const currentHref = useCurrentHref();
   const items: CompletedActionItem[] = [
     {
       key: 'results',
       label: '최종 결과·시상',
       // 이 라벨이 약속하는 화면(시상대·상금·개인 어워드)은 `/awards`다 — `/results`는
       // 경기별 결과·기록 페이지라, 시상을 보러 누른 사람이 경기 목록에 떨어졌다.
-      href: withFromPath(`/tournaments/${tournamentId}/awards`, currentHref),
+      href: `/tournaments/${tournamentId}/awards`,
       icon: <Trophy size={18} strokeWidth={2} aria-hidden="true" />,
     },
     {
@@ -400,7 +394,7 @@ function TournamentCompletedActionList({ tournamentId }: { tournamentId: string 
       // '/awards'(시상·리뷰)로 보냈다 — "대회 후기"를 눌렀는데 시상대·상금이 먼저 나오고
       // 후기는 스크롤 아래에 있어서, 라벨이 약속한 것과 도착지가 어긋났다(오너 지적).
       // 이제 후기 목록 그 자체로 보낸다.
-      href: withFromPath(`/tournaments/${tournamentId}/reviews`, currentHref),
+      href: `/tournaments/${tournamentId}/reviews`,
       icon: <Star size={18} strokeWidth={2} aria-hidden="true" />,
     },
   ];

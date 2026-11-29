@@ -5,6 +5,7 @@ import postcss from 'postcss';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { enterFrom } from '@/test/back-origin';
 import type { V1TeamMatch } from '@/types/api';
 import { toTeamMatch } from './team-matches.card-model';
 import { TeamMatchDetailPageView } from './team-matches-page';
@@ -20,7 +21,6 @@ let viewportStyle: HTMLStyleElement | undefined;
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/team-matches/7b63bb6e-8949-4aa4-8731-b901b79b17a6',
-  useSearchParams: () => new URLSearchParams({ from: '/team-matches?sport=futsal&q=QA' }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
 }));
 
@@ -34,6 +34,8 @@ afterEach(() => {
 });
 
 function renderAtWidth(model: TeamMatchDetailViewModel, width: number) {
+  // 데스크톱 머리글의 AppBackLink 는 이 탭에서 들어온 화면(origin)으로 간다.
+  enterFrom(BACK_HREF, `/team-matches/${MATCH_ID}`);
   // jsdom은 media query를 적용하지 않으므로 실제 responsive CSS의 너비 조건만 펼쳐요.
   // 숨김 규칙을 테스트에 복제하면 실제 .tm-show-desktop 회귀를 놓칠 수 있어요.
   const css = postcss.parse(desktopCss);

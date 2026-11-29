@@ -3,7 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { v1Keys } from '@/lib/query-keys';
+import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { V1TeamMatch, V1TeamMatchViewerState } from '@/types/api';
 import type { TeamMatchDetailViewModel, TeamMatchListViewModel, TeamMatchModel } from './team-matches.types';
 import { TeamMatchDetailPageClient, TeamMatchListPageClient } from './team-matches-client';
@@ -48,7 +50,7 @@ const {
     useV1TeamMatchMock: vi.fn(),
     useV1TeamMatchEligibilityMock: vi.fn(),
     useV1TeamMatchesMock: vi.fn(),
-    // 기본값은 빈 파라미터라 기존 테스트 동작은 그대로다 — `?from=` 테스트만 갈아끼운다.
+    // 기본값은 빈 파라미터다 — 목록 필터 테스트만 갈아끼운다.
     searchParamsRef: { current: new URLSearchParams() },
   };
 });
@@ -1312,14 +1314,14 @@ describe('TeamMatchDetailPageClient — 신청 마감된 매치는 로그인/팀
   });
 });
 
-// 팀이 없는 사람이 모집 중인 팀매치에서 "팀 만들고 신청하기"를 누르면 이 팀매치 주소와 종목을 들고 팀 만들기로
-// 간다 — 만든 뒤 새 팀 상세가 아니라 이 팀매치로 돌아와 새 팀으로 바로 신청한다.
+// 팀이 없는 사람이 모집 중인 팀매치에서 "팀 만들고 신청하기"를 누르면 이 팀매치 종목을 들고 팀 만들기로
+// 간다 — 팀 만들기는 들어온 화면(이 팀매치)으로 돌아와 새 팀으로 바로 신청하게 한다.
 describe('TeamMatchDetailPageClient — 팀 만들고 신청하기', () => {
   afterEach(() => window.history.replaceState({}, '', '/'));
 
-  it('팀 만들기로 이 팀매치 주소(from)와 경기 종목(sportId)을 넘긴다', async () => {
+  it('팀 만들기로 경기 종목(sportId)만 넘기고 돌아올 곳 꼬리는 붙이지 않는다', async () => {
     vi.clearAllMocks();
-    window.history.replaceState({}, '', '/team-matches/tm-open?from=%2Fteam-matches');
+    window.history.replaceState({}, '', '/team-matches/tm-open');
     useV1TeamMatchMock.mockReturnValue({
       data: {
         id: 'tm-open',
@@ -1343,9 +1345,7 @@ describe('TeamMatchDetailPageClient — 팀 만들고 신청하기', () => {
     expect(screen.getByTestId('team-match-apply-label')).toHaveTextContent('팀 만들고 신청하기');
     fireEvent.click(screen.getByRole('button', { name: '상대팀 신청' }));
 
-    await waitFor(() => expect(routerPush).toHaveBeenCalledWith(
-      `/teams/new?sportId=sport-futsal&from=${encodeURIComponent('/team-matches/tm-open?from=%2Fteam-matches')}`,
-    ));
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/teams/new?sportId=sport-futsal'));
   });
 });
 
@@ -1797,12 +1797,12 @@ describe('TeamMatchDetailPageClient — 로딩 중 목업 노출 방지', () => 
   });
 });
 
-// alpha 실측(2026-09-24): /team-matches/:id는 topBar:false라 셸 뒤로가기가 없고 페이지가
-// 직접 모바일·데스크톱 링크를 그린다 — 둘 다 "/team-matches"로 하드코딩돼 있었고, 셸의
-// ?from= 읽기 로직 자체도 없었다(MD-QA #15 후속).
-describe('TeamMatchDetailPageClient — 뒤로가기 출처(?from=)', () => {
+// /team-matches/:id는 topBar:false라 셸 뒤로가기가 없고 페이지가 직접 모바일 링크를 그린다 —
+// 목적지는 이 탭에서 들어온 화면이고, 없으면 전체 팀매치 목록이다(MD-QA #15 후속).
+describe('TeamMatchDetailPageClient — 뒤로가기 목적지(들어온 화면)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    openColdTab('/team-matches/team-match-1');
     useV1TeamMatchMock.mockReturnValue({
       data: {
         id: 'team-match-1',
@@ -1824,25 +1824,25 @@ describe('TeamMatchDetailPageClient — 뒤로가기 출처(?from=)', () => {
   });
 
   afterEach(() => {
-    searchParamsRef.current = new URLSearchParams();
+    __resetNavigationHistoryForTests();
   });
 
-  it('?from=이 있으면 그 화면으로 돌아가도록 model.detailBackHref에 실어 보낸다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fteams%2Fteam-host');
+  it('다른 화면에서 들어왔으면 그 화면으로 돌아가도록 model.detailBackHref에 실어 보낸다', () => {
+    enterFrom('/teams/team-host', '/team-matches/team-match-1');
 
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
 
     expect(screen.getByTestId('team-match-detail-back-href')).toHaveTextContent('/teams/team-host');
   });
 
-  it('?from=이 없으면 전체 팀매치 목록으로 돌아간다', () => {
+  it('들어온 화면이 없으면(새 탭·공유 링크) 전체 팀매치 목록으로 돌아간다', () => {
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
 
     expect(screen.getByTestId('team-match-detail-back-href')).toHaveTextContent('/team-matches');
   });
 
   it('알림에서 들어오면 알림 화면으로 돌아간다', () => {
-    searchParamsRef.current = new URLSearchParams('from=%2Fnotifications');
+    enterFrom('/notifications', '/team-matches/team-match-1');
 
     render(<TeamMatchDetailPageClient teamMatchId="team-match-1" />);
 

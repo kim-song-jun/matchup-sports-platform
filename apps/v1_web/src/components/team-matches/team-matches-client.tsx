@@ -5,6 +5,7 @@ import { TeamMatchRecordEntry } from './team-match-shared-record';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useCursorPagination, useCursorPaginationSnapshot } from '@/hooks/use-cursor-pagination';
 import { useListRegionPreference } from '@/hooks/use-list-region-preference';
 import {
@@ -36,7 +37,7 @@ import type { CursorListSeed } from '@/lib/public-list-seed';
 import { extractErrorMessage } from '@/lib/error-message';
 import { TEAM_MATCH_CANCELLED_LABEL, teamMatchApplicationStatusLabel } from '@/lib/v1-status-labels';
 import { gameRosterScreenPath } from '@/lib/game-roster-routes';
-import { getCurrentRedirectPath, getLoginPathForRedirect, sanitizeRedirectPath, withFromPath } from '@/lib/session-storage';
+import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
 // 호스트팀뿐 아니라 승인된 상대팀 매니저도 자기 사이드 라인업을 관리할 수 있다 — 이 판단은
 // team-match-lineup.service.ts의 loadContext()와 완전히 동일한 규칙이라 그 규칙을 그대로
 // 재현해둔 순수 함수를 라인업 모듈에서 재사용한다(새로 만들지 않음).
@@ -434,11 +435,9 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
     refetchOnWindowFocus: 'always',
   });
   const recordParams = useSearchParams();
-  // topBar:false라 셸 뒤로가기가 없다 — 페이지가 직접 그리는 모바일·데스크톱 링크
-  // (team-matches-page.tsx)가 이 값을 쓴다. public-profile-client.tsx와 같은 `?from=` 패턴.
-  const fromPath = sanitizeRedirectPath(recordParams.get('from'));
-  // 하위 화면(수정·참석명단·결과)에서 돌아와도 처음 출처가 남도록, 받은 출처가 있을 때만 자기 URL 을 싣는다.
-  const chainFrom = fromPath ? withFromPath(`/team-matches/${teamMatchId}`, fromPath) : null;
+  // topBar:false라 셸 뒤로가기가 없다 — 페이지가 직접 그리는 모바일 링크(team-matches-page.tsx)가
+  // 이 탭에서 들어온 화면(origin)으로 돌아가는 데 쓴다.
+  const fromPath = useBackOrigin();
   const rawViewerState = query.data ? getViewerState(query.data) : 'none';
   const canManageHostTeam = query.data?.viewer?.manageableHostTeam === true;
   // 플랫폼이 생성한 모집은 HOME/AWAY 배정 뒤에도 운영 주체가 플랫폼이다.
@@ -540,11 +539,11 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
   const apiStatus = query.data.status as V1TeamMatchApiStatus;
   const requestedCount = applications.data?.items.filter((item) => item.status === 'requested').length ?? 0;
   const approvedOpponent = query.data.approvedOpponentTeam ?? null;
-  const lineupAction = isCancelled ? undefined : buildLineupAction(teamMatchId, ownTeamId, query.data.gameId ?? null, isLeagueFixture, chainFrom);
-  const resultAction = seeding ? undefined : buildResultAction(teamMatchId, displayStatus, canManageHostTeam, canManageOpponentTeam, isLeagueFixture, chainFrom);
+  const lineupAction = isCancelled ? undefined : buildLineupAction(teamMatchId, ownTeamId, query.data.gameId ?? null, isLeagueFixture);
+  const resultAction = seeding ? undefined : buildResultAction(teamMatchId, displayStatus, canManageHostTeam, canManageOpponentTeam, isLeagueFixture);
   const reviewAction = buildReviewAction(teamMatchId, displayStatus, isParticipantMember);
   const scheduleLabel = seeding ? null : modelScheduleLabel(query.data);
-  const manageHref = canManageMatchListing ? withFromPath(`/team-matches/${teamMatchId}/edit`, chainFrom) : undefined;
+  const manageHref = canManageMatchListing ? `/team-matches/${teamMatchId}/edit` : undefined;
   const lineupState = attendanceLineup.data?.state;
   const lineupSubmitted = lineupAction?.kind === 'attendance' && attendanceLineup.isSuccess ? lineupState === 'SUBMITTED' || lineupState === 'LOCKED' : null;
   // 진행 체크리스트는 자기 편을 아는 참가팀 팀장·매니저에게만 — 일반 팀원은 하단 바의 후기 입구로 충분하다.
@@ -757,7 +756,7 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
     applyConfirm: applyAction && applyAction === withdrawApplication ? TEAM_MATCH_WITHDRAW_CONFIRM : undefined,
   };
 
-  return <TeamMatchDetailPageView model={model} recordEntry={query.data.gameId ? <TeamMatchRecordEntry teamMatchId={teamMatchId} detailOnly={recordParams.get('view') === 'detail'} fromHref={fromPath} /> : undefined} />;
+  return <TeamMatchDetailPageView model={model} recordEntry={query.data.gameId ? <TeamMatchRecordEntry teamMatchId={teamMatchId} detailOnly={recordParams.get('view') === 'detail'} /> : undefined} />;
 }
 
 
@@ -1128,15 +1127,14 @@ function buildLineupAction(
   ownTeamId: string | null,
   gameId: string | null,
   isLeagueFixture: boolean,
-  chainFrom: string | null,
 ): TeamMatchDetailViewModel['lineupAction'] {
   if (ownTeamId === null) return undefined;
   if (!isLeagueFixture) {
-    return { kind: 'attendance', href: withFromPath(`/team-matches/${teamMatchId}/lineup`, chainFrom) };
+    return { kind: 'attendance', href: `/team-matches/${teamMatchId}/lineup` };
   }
   // 리그 대진의 참석명단 저장은 서버가 409(ROSTER_MANAGED_BY_ADJUSTMENTS)로 막는다.
   if (gameId === null) return undefined;
-  return { kind: 'match-roster', href: withFromPath(gameRosterScreenPath(ownTeamId, gameId), chainFrom) };
+  return { kind: 'match-roster', href: gameRosterScreenPath(ownTeamId, gameId) };
 }
 
 // Task 17: entry point into /team-matches/:id/result(/approval). 친선 팀매치에서만
@@ -1159,25 +1157,24 @@ function buildResultAction(
   canManageHostTeam: boolean,
   canManageOpponentTeam: boolean,
   isLeagueFixture: boolean,
-  chainFrom: string | null = null,
 ): TeamMatchDetailViewModel['resultAction'] {
   if (status !== 'matched' && status !== 'completed') return null;
   if (isLeagueFixture) {
     if (!canManageHostTeam && !canManageOpponentTeam) return null;
     // 양쪽 진입점이 같은 읽기 전용 화면으로 합류하므로(/result/approval 도 마찬가지)
     // 상대팀을 approval 경로로 돌리는 건 의미 없는 우회다.
-    return { label: '경기 결과 보기', href: withFromPath(`/team-matches/${teamMatchId}/result`, chainFrom) };
+    return { label: '경기 결과 보기', href: `/team-matches/${teamMatchId}/result` };
   }
   if (canManageHostTeam) {
     return {
       label: status === 'completed' ? '경기 결과 보기' : '경기 기록 보기',
-      href: withFromPath(`/team-matches/${teamMatchId}/result`, chainFrom),
+      href: `/team-matches/${teamMatchId}/result`,
     };
   }
   if (canManageOpponentTeam) {
     return {
       label: status === 'completed' ? '경기 결과 보기' : '경기 기록 보기',
-      href: withFromPath(`/team-matches/${teamMatchId}/result/approval`, chainFrom),
+      href: `/team-matches/${teamMatchId}/result/approval`,
     };
   }
   return null;
@@ -1272,7 +1269,7 @@ function getApplyAction({
   // 종목도 이 경기 종목으로 채운다: 다른 종목 팀은 SPORT_MISMATCH 라 돌아와도 고를 수 없다.
   if (hasNoTeam) {
     const createPath = sportId ? `/teams/new?sportId=${encodeURIComponent(sportId)}` : '/teams/new';
-    return async () => { redirectTo(withFromPath(createPath, getCurrentRedirectPath())); };
+    return async () => { redirectTo(createPath); };
   }
   return undefined;
 }

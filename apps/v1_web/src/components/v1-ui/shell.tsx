@@ -23,7 +23,6 @@ import { DesktopScrollTop } from './desktop-scroll-top';
 import { scrollToTopOnTabRetap } from './scroll-restoration';
 import { BrandMark } from './brand-logo';
 import { AppBackLink } from './app-back-link';
-import { FromLink } from './from-link';
 import { NotificationBellLink } from './notification-bell';
 import { PullToRefresh } from './pull-to-refresh';
 
@@ -240,11 +239,11 @@ function DesktopFooter() {
             prefetch를 꺼도 클릭 시 정상적으로 그때 받아오므로 기능 손실은 없다. */}
         <nav className="tm-desktop-footer-links" aria-label="푸터 링크">
           <Link href="/notices" prefetch={false}>공지사항</Link>
-          <FromLink href="/terms?document=terms" prefetch={false}>서비스 이용약관</FromLink>
-          <FromLink href="/terms?document=privacy" prefetch={false}>개인정보처리방침</FromLink>
-          <FromLink href="/terms?document=location" prefetch={false}>위치기반서비스 이용약관</FromLink>
-          <FromLink href="/terms?document=tournament-policy" prefetch={false}>대회 운영정책</FromLink>
-          <FromLink href="/terms?document=support" prefetch={false}>고객센터</FromLink>
+          <Link href="/terms?document=terms" prefetch={false}>서비스 이용약관</Link>
+          <Link href="/terms?document=privacy" prefetch={false}>개인정보처리방침</Link>
+          <Link href="/terms?document=location" prefetch={false}>위치기반서비스 이용약관</Link>
+          <Link href="/terms?document=tournament-policy" prefetch={false}>대회 운영정책</Link>
+          <Link href="/terms?document=support" prefetch={false}>고객센터</Link>
         </nav>
         <p className="tm-desktop-footer-copy">© 2026 Teameet</p>
       </div>

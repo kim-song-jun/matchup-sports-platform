@@ -16,7 +16,7 @@ import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query
 import { useTournamentEndedFixtures } from '@/hooks/use-tournament-result-review';
 import { useV1Tournament } from '@/hooks/use-v1-api';
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
-import { resolveTournamentLiveBase, resultsHref } from '@/lib/tournament-live-routes';
+import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { ResultFixtureList, type ResultListItem } from './result-fixture-list';
 import { ResultPanel } from './result-panel';
 
@@ -84,7 +84,6 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
           isRegularLeague: tournamentKind === 'regular_league',
           competitionId: tournamentId,
           fixtureId: selected.fixtureId,
-          fromHref: resultsHref(liveBase, selected.fixtureId),
         })
       : null;
 

@@ -73,7 +73,7 @@ describe('#1547 빈 일정의 조회 범위', () => {
     fireEvent.click(screen.getByRole('button', { name: '4일, 일정 1건' }));
     const detailHref = new URL(screen.getByRole<HTMLAnchorElement>('link', { name: /합성 기존 훈련/ }).href);
     expect(detailHref.pathname).toBe('/teams/fixture-team/schedules/fixture-schedule');
-    expect(detailHref.searchParams.get('from')).toBe('/teams/fixture-team/schedules?view=calendar&month=2026-10&date=2026-10-04');
+    expect(detailHref.search).toBe('');
     fireEvent.click(screen.getByRole('button', { name: '8일' }));
     expect(screen.queryByRole('link', { name: /합성 기존 훈련/ })).not.toBeInTheDocument();
     expect(screen.getByText('선택한 날짜에 일정이 없어요')).toBeInTheDocument();

@@ -10,7 +10,6 @@ import {
   saveRedirectPath,
   getSavedRedirectPath,
   clearSavedRedirectPath,
-  withFromPath,
   saveStoredV1Session,
   saveTournamentOpsOrigin,
   shouldProbeV1Session,
@@ -208,69 +207,6 @@ describe('recordConsentNudge 넘김 기준', () => {
     });
     expect(shouldShowRecordConsentNudge(USER, 1)).toBe(false);
     blocked.mockRestore();
-  });
-});
-
-describe('withFromPath', () => {
-  it('출처가 없으면 경로를 그대로 둔다', () => {
-    expect(withFromPath('/teams/t1/members', null)).toBe('/teams/t1/members');
-  });
-
-  it('기존 쿼리 뒤에 이어 붙이고 hash 는 맨 뒤에 남긴다', () => {
-    expect(withFromPath('/search?q=a', '/my')).toBe('/search?q=a&from=%2Fmy');
-    expect(withFromPath('/teams/t1#members', '/my')).toBe('/teams/t1?from=%2Fmy#members');
-  });
-
-  // 받은 출처까지 담긴 URL 을 다시 출처로 넘겨도, 받는 쪽이 한 단계씩 원래 값으로 되돌릴 수 있어야 한다.
-  it('중첩된 출처가 sanitizeRedirectPath 를 거쳐 한 단계씩 복원된다', () => {
-    const detail = withFromPath('/teams/t1', '/my/teams');
-    const members = withFromPath('/teams/t1/members', detail);
-    const received = sanitizeRedirectPath(new URLSearchParams(members.split('?')[1]).get('from'));
-    expect(received).toBe(detail);
-    expect(sanitizeRedirectPath(new URLSearchParams(received!.split('?')[1]).get('from'))).toBe('/my/teams');
-  });
-});
-
-describe('withFromPath 체인 상한', () => {
-  // 팀 → 리그 → 팀으로 돌아오면 새로 감싸지 않고 처음 팀 방문 URL(원래 출처 포함)을 쓴다.
-  it('이미 지나온 화면으로 가면 그때의 URL 로 접는다', () => {
-    const team = withFromPath('/teams/t1', '/my/teams');
-    const league = withFromPath('/league-matches/l1', team);
-    expect(withFromPath('/teams/t1', league)).toBe(team);
-  });
-
-  // 중첩 from 은 URL 을 직접 고쳐 넣을 수 있다 — 렌더가 터지거나 표식·외부 주소가 경로로 섞이면 안 된다.
-  it('조작된 중첩 출처는 그 단계에서 끊고 예외를 내지 않는다', () => {
-    const crafted = `/teams/t1?from=${encodeURIComponent('http://[')}`;
-    expect(() => withFromPath('/users/u1', crafted)).not.toThrow();
-    expect(withFromPath('/users/u1', crafted)).toBe('/users/u1?from=%2Fteams%2Ft1');
-    expect(withFromPath('/users/u1', '/teams/t1?from=tournament')).toBe('/users/u1?from=%2Fteams%2Ft1');
-    expect(withFromPath('/users/u1', `/teams/t1?from=${encodeURIComponent('//evil.example')}`)).toBe('/users/u1?from=%2Fteams%2Ft1');
-    expect(withFromPath('/users/u1', 'https://evil.example')).toBe('/users/u1');
-    // 프로토콜 상대 주소도 출처로 붙지 않는다(공개 대진표 선수 순위 링크 테스트에서 옮겨 온 계약).
-    expect(withFromPath('/users/u1', '//evil.example/x')).toBe('/users/u1');
-    // 대상 경로가 URL 로 읽히지 않아도 렌더를 깨지 않고 그대로 돌려준다.
-    expect(() => withFromPath('http://[', '/my')).not.toThrow();
-    expect(withFromPath('http://[', '/my')).toBe('http://[');
-  });
-
-  it('체인을 줄여 다시 엮어도 각 단계의 hash 는 남는다', () => {
-    let href = '/home#rail';
-    for (let index = 0; index < 8; index += 1) href = withFromPath(`/teams/t${index}`, index === 0 ? href : `${href}#s${index}`);
-    expect(decodeURIComponent(href)).toContain('#s');
-  });
-
-  it('서로 다른 화면을 계속 거쳐도 체인 깊이가 상한을 넘지 않는다', () => {
-    let href = '/home';
-    for (let index = 0; index < 20; index += 1) href = withFromPath(`/teams/t${index}`, href);
-    let depth = 0;
-    let cursor: string | null = href;
-    while (cursor) {
-      depth += 1;
-      cursor = new URL(cursor, 'https://x.invalid').searchParams.get('from');
-    }
-    expect(depth).toBeLessThanOrEqual(6);
-    expect(href.length).toBeLessThan(600);
   });
 });
 

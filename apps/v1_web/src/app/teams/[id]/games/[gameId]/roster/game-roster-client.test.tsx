@@ -360,8 +360,6 @@ describe('권한별 — 팀·경기 명단 한 번의 조회로 연다', () => {
 });
 
 describe('참가 명단으로 가는 한 줄(Task 180 R-1 C)', () => {
-  const FROM = encodeURIComponent('/teams/team-1/games/roster-game-1/roster');
-
   it('팀장에게 출전 목록 끝에서 그 신청의 참가 명단 화면으로 바로 가는 길을 준다', async () => {
     renderScreen();
     await screen.findByRole('heading', { name: '출전 3명' });
@@ -369,7 +367,7 @@ describe('참가 명단으로 가는 한 줄(Task 180 R-1 C)', () => {
     const link = within(outing).getByRole('link', { name: '참가 선수 관리' });
     expect(link).toHaveAttribute(
       'href',
-      `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1&from=${FROM}`,
+      `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1`,
     );
     expect(within(outing).getByText(/대회 참가 명단에서 관리해요\. 선수 변경은 시작 전 경기에 반영돼요\./)).toBeInTheDocument();
   });
@@ -378,7 +376,7 @@ describe('참가 명단으로 가는 한 줄(Task 180 R-1 C)', () => {
     mock.useTeamMembersFallback();
     renderScreen();
     const link = await screen.findByRole('link', { name: '참가 명단 내러 가기' });
-    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/my?from=${FROM}`);
+    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/my`);
     expect(screen.queryByRole('link', { name: '참가 선수 관리' })).toBeNull();
   });
 
@@ -403,12 +401,12 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
   const readonlyName = '참가 명단 보기';
   const editName = '참가 선수 관리';
 
-  it('완료 리그의 종료 경기에서도 조회 링크/설명과 기존 중첩 from을 유지한다', async () => {
+  it('완료 리그의 종료 경기에서도 조회 링크/설명을 유지한다', async () => {
     leagueStatus('completed');
     mock.setGameState(G1.gameId, 'ENDED');
     renderScreen();
     const link = await screen.findByRole('link', { name: readonlyName });
-    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1&from=${encodeURIComponent('/teams/team-1/games/roster-game-1/roster')}`);
+    expect(link).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1`);
     expect(screen.getByText('종료된 리그의 참가 명단은 조회만 할 수 있어요.')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: editName })).not.toBeInTheDocument();
     expect(screen.queryByText(/바꾸면 시작 전 경기에 모두 반영/)).not.toBeInTheDocument();
@@ -444,7 +442,7 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
     renderScreen();
     try {
       expect(await screen.findByText('리그 상태를 확인하고 있어요. 참가 명단 화면에서 확인해 주세요.')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: '참가 명단 확인' })).toHaveAttribute('href', expect.stringContaining('/roster?game=roster-game-1&from='));
+      expect(screen.getByRole('link', { name: '참가 명단 확인' })).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1`);
       expect(screen.queryByRole('link', { name: editName })).not.toBeInTheDocument();
       expect(batchBodies()).toHaveLength(0);
     } finally {
@@ -459,7 +457,7 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
     leagueStatus('draft', 403);
     renderScreen();
     expect(await screen.findByText('리그 상태를 불러오지 못했어요. 조회할 수 없어요. 참가 명단 화면에서 확인해 주세요.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '참가 명단 확인' })).toHaveAttribute('href', expect.stringContaining('/roster?game=roster-game-1&from='));
+    expect(screen.getByRole('link', { name: '참가 명단 확인' })).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1`);
     expect(screen.queryByRole('link', { name: editName })).not.toBeInTheDocument();
     expect(batchBodies()).toHaveLength(0);
   });
@@ -469,7 +467,7 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
     mock.useTeamMembersFallback();
     mock.setGameState(G1.gameId, 'ENDED');
     renderScreen();
-    expect(await screen.findByRole('link', { name: '신청 내역 보기' })).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/my?from=${encodeURIComponent('/teams/team-1/games/roster-game-1/roster')}`);
+    expect(await screen.findByRole('link', { name: '신청 내역 보기' })).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/my`);
     expect(screen.queryByRole('link', { name: '참가 명단 내러 가기' })).not.toBeInTheDocument();
   });
 });

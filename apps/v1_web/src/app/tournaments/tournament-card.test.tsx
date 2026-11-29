@@ -261,18 +261,7 @@ describe('TournamentCard — 무제한 리그는 정원 진행바를 그리지 �
     return item;
   };
 
-  it.each([
-    '/tournaments?kind=league',
-    '/tournaments?kind=league&sport=futsal&status=open&page=2',
-  ])('리그 카드는 이전 상세로 이동하고 목록 복귀 경로 %s를 보존한다', (fromPath) => {
-    const item = leagueItem();
-    render(<TournamentCard item={item} fromPath={fromPath} />);
-    const detailUrl = new URL(screen.getByRole('link').getAttribute('href')!, 'https://alpha.teameet.co.kr');
-    expect(detailUrl.pathname).toBe(`/tournaments/${item.id}`);
-    expect(detailUrl.searchParams.get('from')).toBe(fromPath);
-  });
-
-  it('목록 복귀 경로가 없어도 리그 카드는 이전 상세로 간다', () => {
+  it('리그 카드는 쿼리 없는 이전 상세로 간다', () => {
     const item = leagueItem();
     render(<TournamentCard item={item} />);
     expect(screen.getByRole('link')).toHaveAttribute('href', `/tournaments/${item.id}`);

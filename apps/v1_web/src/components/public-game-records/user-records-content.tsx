@@ -11,7 +11,6 @@ import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { RECORD_TYPE_TABS, recordEmptyCopy, type RecordTypeFilter } from './record-category-tabs';
 import { PersonalMatchRecordsSection } from './personal-match-records-section';
 import { competitionLabel, matchupLabel } from './record-consent-preview';
-import { withFromPath } from '@/lib/session-storage';
 import { bracketTrackLabel } from '@/lib/bracket-track';
 import { FORFEIT_RECORD_STAT_TAG } from '@/lib/match-outcome';
 import type { PublicUserRecordItem, PublicUserRecordsResponse } from './types';
@@ -68,19 +67,18 @@ function hasStatRecords(item: PublicUserRecordItem): boolean {
   return item.goals + item.assists + item.cards.yellow + item.cards.red > 0;
 }
 
-function userRecordHref(item: PublicUserRecordItem, fromHref: string): string | null {
-  // 뒤로가기가 이 활동 기록으로 돌아오도록 출처를 함께 넘긴다(각 상세 화면이 `?from=`을 읽는다).
+function userRecordHref(item: PublicUserRecordItem): string | null {
   if (item.leagueId && item.teamMatchId) {
-    return withFromPath(`/league-matches/${item.leagueId}/fixtures/${item.teamMatchId}`, fromHref);
+    return `/league-matches/${item.leagueId}/fixtures/${item.teamMatchId}`;
   }
   if (item.tournamentId && item.teamMatchId) {
-    return withFromPath(`/tournaments/${item.tournamentId}/matches/${item.teamMatchId}`, fromHref);
+    return `/tournaments/${item.tournamentId}/matches/${item.teamMatchId}`;
   }
   // 리그·대회 대진(위 두 분기)은 각 상세 화면이 곧 스코어·기록 전체화면이라 한 번에 들어간다.
   // 친선 팀매치만 매치 상세(관리용 요약)를 거쳐야 경기 기록에 닿는 구조였는데, 이 목록은
   // "경기 기록"을 보러 오는 화면이라 여기서도 곧장 전체화면 경기 기록으로 보내야 한다.
-  if (item.teamMatchId) return withFromPath(`/team-matches/${item.teamMatchId}/record`, fromHref);
-  if (item.tournamentId) return withFromPath(`/tournaments/${item.tournamentId}`, fromHref);
+  if (item.teamMatchId) return `/team-matches/${item.teamMatchId}/record`;
+  if (item.tournamentId) return `/tournaments/${item.tournamentId}`;
   return null;
 }
 
@@ -177,7 +175,6 @@ export function UserRecordsContent({
   onLoadMore,
   activeType,
   onChangeType,
-  selfHref,
 }: {
   data: PublicUserRecordsResponse;
   hasNextPage?: boolean;
@@ -187,10 +184,7 @@ export function UserRecordsContent({
    *  화면이 있을 수 있어 팀 전적(`onChangeType`)과 같은 방식으로 optional 이다. */
   activeType?: UserRecordTabFilter;
   onChangeType?: (next: UserRecordTabFilter) => void;
-  /** 상세로 넘길 출처. 이 화면이 받은 `?from=` 까지 담아야 여러 단계 뒤에도 처음 출처가 남는다. */
-  selfHref?: string;
 }) {
-  const fromHref = selfHref ?? `/users/${data.userId}/records`;
   // 기록이 0건이면(대회 라인업에 아직 연결된 적 없음) 배너의 "이 기록은 아직 나에게만
   // 보여요" 문구가 바로 아래 EmptyState("아직 등록된 경기 기록이 없어요")와 모순된다 —
   // 숨겨진 기록이 실제로 있을 때만 보여준다.
@@ -237,7 +231,7 @@ export function UserRecordsContent({
       ) : null}
 
       {resolvedActiveType === 'personal' ? (
-        <PersonalMatchRecordsSection fromHref={fromHref} />
+        <PersonalMatchRecordsSection />
       ) : (
         <>
           <Card>
@@ -264,7 +258,7 @@ export function UserRecordsContent({
                   return (
                     <Link
                       key={award.id}
-                      href={withFromPath(`/tournaments/${award.tournamentId}`, fromHref)}
+                      href={`/tournaments/${award.tournamentId}`}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -349,7 +343,7 @@ export function UserRecordsContent({
             ) : (
               <Card pad={0}>
                 {data.items.map((item) => {
-                  const href = userRecordHref(item, fromHref);
+                  const href = userRecordHref(item);
                   return href ? (
                     <Link
                       key={item.id}

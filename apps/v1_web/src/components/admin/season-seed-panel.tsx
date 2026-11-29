@@ -124,7 +124,7 @@ export function SeasonSeedPanel({
             max={DATE_INPUT_MAX}
             value={startsOn}
             onChange={(event) => setStartsOn(event.target.value)}
-            className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>
         <div>
@@ -137,7 +137,7 @@ export function SeasonSeedPanel({
             max={DATE_INPUT_MAX}
             value={endsOn}
             onChange={(event) => setEndsOn(event.target.value)}
-            className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>
         <p className="text-xs text-[var(--text-muted)] sm:col-span-2">
@@ -167,7 +167,7 @@ export function SeasonSeedPanel({
                 value={titles[tier] ?? ''}
                 maxLength={100}
                 onChange={(event) => setTitles((prev) => ({ ...prev, [tier]: event.target.value }))}
-                className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               />
 
               <label htmlFor={`seed-picker-${tier}`} className="mt-3 mb-1 block text-xs font-semibold text-[var(--text-strong)]">

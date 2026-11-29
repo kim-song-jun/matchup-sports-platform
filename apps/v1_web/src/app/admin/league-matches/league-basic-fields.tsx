@@ -4,7 +4,7 @@ import { useId } from 'react';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
 
 export const leagueInputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
 export const leagueLabelClass = 'mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]';
 
 export interface LeagueBasicValue {

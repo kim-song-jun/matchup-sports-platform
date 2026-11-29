@@ -125,7 +125,7 @@ function manualFixtureHint(canAdd: boolean, leagueEnded: boolean): string {
 const ACTION_ROW_CLASS = 'col-span-full flex gap-2';
 
 const inputClass =
-  'h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-sm text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
+  'h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
 
 export type LeagueFixturesView = 'board' | 'list';
 

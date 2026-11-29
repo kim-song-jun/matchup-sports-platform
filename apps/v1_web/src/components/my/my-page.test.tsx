@@ -89,6 +89,16 @@ describe('MyInvitationsPageView — 받은 초대 아이템별 처리 상태', (
     expect(onAccept).toHaveBeenCalledWith('inv-b');
   });
 
+  it('받은 초대가 없으면 한 줄 설명과 팀 둘러보기 버튼 하나만 보인다', () => {
+    render(<MyInvitationsPageView model={baseModel()} />);
+
+    expect(screen.getByText('받은 초대가 없어요')).toBeInTheDocument();
+    expect(screen.getByText('초대를 받으면 여기에 떠요.')).toBeInTheDocument();
+    // 버튼이 이미 말하는 "팀을 둘러볼 수 있어요"는 문장으로 되풀이하지 않는다.
+    expect(screen.queryByText(/먼저 팀을 둘러볼 수도 있어요/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '팀 둘러보기' })).toHaveAttribute('href', '/teams');
+  });
+
   it('조회 실패 시 에러+재시도 UI를 보여준다', () => {
     const onRetry = vi.fn();
     const model = baseModel({ error: true, onRetry });
@@ -133,6 +143,15 @@ describe('MyJoinApplicationsPageView — 보낸 가입 신청 상태 표시', ()
       ...overrides,
     };
   }
+
+  it('보낸 신청이 없으면 한 줄 설명과 팀 둘러보기 버튼만 보인다', () => {
+    render(<MyJoinApplicationsPageView model={applicationsModel()} />);
+
+    expect(screen.getByText('보낸 가입 신청이 없어요')).toBeInTheDocument();
+    expect(screen.getByText('신청하면 여기서 진행을 봐요.')).toBeInTheDocument();
+    expect(screen.queryByText(/진행 상태를 여기에서 확인할 수 있어요/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '팀 둘러보기' })).toHaveAttribute('href', '/teams');
+  });
 
   it('승인 대기 건에만 취소 버튼이 붙고, 처리된 건은 결과만 보여준다', () => {
     const onWithdraw = vi.fn();
@@ -257,7 +276,6 @@ describe('MyTeamsPageView', () => {
       roleLabel: '멤버',
       members: 12,
       manner: '4.5',
-      next: '다음 경기 없음',
       description: '',
       ...overrides,
     };
@@ -267,6 +285,21 @@ describe('MyTeamsPageView', () => {
     render(<MyTeamsPageView model={{ teams: [team()], summary: [] }} />);
 
     expect(screen.getByRole('link', { name: /성수 FC/ })).toHaveAttribute('href', '/teams/team-1');
+  });
+
+  it('팀 카드는 역할 칩이 이미 말하는 할 수 있는 일을 문장으로 되풀이하지 않는다', () => {
+    render(<MyTeamsPageView model={{
+      teams: [team({ role: 'owner', roleLabel: '팀장' }), team({ id: 'team-2', name: '마포 FC' })],
+      summary: [],
+    }} />);
+
+    expect(screen.getByText('팀장')).toBeInTheDocument();
+    expect(screen.getByText('멤버')).toBeInTheDocument();
+    expect(screen.queryByText(/팀매치/)).not.toBeInTheDocument();
+    // 카드 글자는 이름·역할·종목/지역/인원 두 줄뿐이다.
+    const cards = screen.getAllByRole('link', { name: /FC/ });
+    expect(cards).toHaveLength(2);
+    expect(cards[0].querySelectorAll('.tm-text-caption')).toHaveLength(1);
   });
 });
 

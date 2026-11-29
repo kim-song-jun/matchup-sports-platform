@@ -128,7 +128,6 @@ export type MyTeam = {
   roleLabel: string;
   members: number;
   manner: string;
-  next: string;
   description: string;
 };
 

@@ -3171,6 +3171,37 @@ label.tm-btn:focus-within {
   border-radius: var(--radius-control);
 }
 
+/* ⓘ 정보 버튼 — 44×44 누름 영역은 그대로 두고 음수 여백으로 줄 높이를 늘리지 않는다. */
+.tm-info-disclosure-line {
+  display: flex;
+  align-items: center;
+}
+
+.tm-info-disclosure-trigger {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: -16px -12px -16px -8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-circle);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tm-info-disclosure-trigger:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-info-disclosure-body {
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
 .tm-weather-icon {
   width: 32px;
   height: 32px;

@@ -294,7 +294,7 @@ export function MyInvitationsPageView({ model }: { model: MyInvitationsViewModel
             fill
             illustration={{ name: 'auth-welcome' }}
             title="받은 초대가 없어요"
-            sub="팀에서 초대를 받으면 여기에 표시돼요. 먼저 팀을 둘러볼 수도 있어요."
+            sub="초대를 받으면 여기에 떠요."
             cta="팀 둘러보기"
             ctaHref="/teams"
           />
@@ -380,7 +380,7 @@ export function MyJoinApplicationsPageView({ model }: { model: MyJoinApplication
             fill
             illustration={{ name: 'auth-welcome' }}
             title="보낸 가입 신청이 없어요"
-            sub="팀에 가입 신청하면 진행 상태를 여기에서 확인할 수 있어요."
+            sub="신청하면 여기서 진행을 봐요."
             cta="팀 둘러보기"
             ctaHref="/teams"
           />
@@ -570,7 +570,7 @@ function MyMatchCard({ match, manage }: { match: MyMatch; manage?: boolean }) {
         </div>
         <span className={`tm-badge tm-my-card-status ${match.status === 'pending' ? 'tm-badge-orange' : match.status === 'ended' ? 'tm-badge-grey' : 'tm-badge-blue'}`}>{match.statusLabel}</span>
       </div>
-      <p className="tm-text-caption tm-my-card-note">{match.note}</p>
+      {match.note ? <p className="tm-text-caption tm-my-card-note">{match.note}</p> : null}
       <div className="tm-my-card-actions">
         <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={match.href}>상세</Link>
         {manage && match.manageHref ? <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={match.manageHref}>{match.manageLabel ?? '참가 관리'}</Link> : !manage && canReview ? <Link className="tm-btn tm-btn-sm tm-btn-primary" href={match.reviewHref ?? '/my/reviews'}>리뷰</Link> : !manage ? <button className="tm-btn tm-btn-sm tm-btn-neutral" type="button" disabled>{match.status === 'ended' ? '리뷰 불가' : '리뷰 대기'}</button> : null}
@@ -599,7 +599,6 @@ function MyTeamCard({ team }: { team: MyTeam }) {
           {/* P1 숫자:단위 2:1 tabular-nums — 멤버 수 */}
           <span className="tab-num" style={{ fontVariantNumeric: 'tabular-nums' }}>{team.members}</span>명
         </div>
-        <div className="tm-text-caption" style={{ marginTop: 8 }}>{team.next}</div>
       </div>
       <ChevronRightIcon size={17} stroke="var(--text-caption)" strokeWidth={2} />
     </Link>

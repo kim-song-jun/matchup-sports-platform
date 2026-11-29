@@ -12,6 +12,7 @@ import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { AlertTriangleIcon, ChevronLeftIcon, ChevronRightIcon, InfoCircleIcon } from '@/components/v1-ui/icons';
 import { Card, DatePickerTextInput, ListItem } from '@/components/v1-ui/primitives';
+import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { Check, Lock } from 'lucide-react';
@@ -55,7 +56,6 @@ import {
   useV1ResolveLocation,
   useV1Reviews,
   useV1Settings,
-  useV1TeamDetail,
   useV1TeamJoinApplications,
   useV1TeamContactSummary,
   useV1TeamMembers,
@@ -79,7 +79,7 @@ import { usePendingIds } from '@/hooks/use-pending-ids';
 import { formatMonthDay, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import { isV1NetworkError, v1Api, V1ApiError } from '@/lib/api-client';
 import { toDistrictRegionOptions } from '@/lib/v1-regions';
-import type { V1MyActivitySummary, V1MyJoinApplication, V1MyTeam, V1Profile, V1ReceivedInvitation, V1Region, V1Settings, V1Sport, V1TeamDetail, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
+import type { V1MyActivitySummary, V1MyJoinApplication, V1MyTeam, V1Profile, V1ReceivedInvitation, V1Region, V1Settings, V1Sport, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
 import {
   MyHomePageView,
   MyInvitationsPageView,
@@ -117,6 +117,7 @@ type SettingsRegionGroup = {
   options: SettingsRegionOption[];
 };
 
+const SPORTS_SETTINGS_PATH = '/my/settings/sports';
 const WITHDRAWAL_PUSH_CLEANUP_TIMEOUT_MS = 1_500;
 const WITHDRAWAL_RECONCILIATION_TIMEOUT_MS = 1_500;
 
@@ -444,7 +445,7 @@ export function ProfileEditPageClient() {
   const nicknameChanged = normalizedNickname !== originalNickname;
   const nicknameVerified = !nicknameChanged || (nicknameCheck.status === 'available' && nicknameCheck.value === normalizedNickname);
   const isBlocked = update.isPending || uploadingProfileImage || checkNickname.isPending || !nicknameVerified || !gender || !normalizedRealName;
-  // 이메일 변경 화면으로 가면 이 폼에서 고친 값은 저장되지 않고 사라진다 — 저장된 값과 다른 칸이 있을 때만 먼저 묻는다.
+  // 이메일 변경·운동 정보 화면으로 가면 이 폼에서 고친 값은 저장되지 않고 사라진다 — 저장된 값과 다른 칸이 있을 때만 먼저 묻는다.
   const storedProfile = profile.data.profile;
   const formDirty = normalizedRealName !== normalizeSignupDisplayName(storedProfile.realName ?? '')
     || bio.trim() !== (storedProfile.bio ?? '')
@@ -478,15 +479,18 @@ export function ProfileEditPageClient() {
     });
   };
 
+  const confirmLeaveDirtyForm = async (message: string) => {
+    if (!formDirty) return true;
+    return confirm({ title: '저장하지 않은 변경이 있어요', message, confirmLabel: '계속하기' });
+  };
+
+  const startSportsSettings = async () => {
+    if (!(await confirmLeaveDirtyForm('운동 정보를 바꾸러 가면 지금 고친 내용은 저장되지 않고 사라져요. 계속할까요?'))) return;
+    router.push(SPORTS_SETTINGS_PATH);
+  };
+
   const startEmailChange = async () => {
-    if (formDirty) {
-      const proceed = await confirm({
-        title: '저장하지 않은 변경이 있어요',
-        message: '이메일을 바꾸러 가면 지금 고친 내용은 저장되지 않고 사라져요. 계속할까요?',
-        confirmLabel: '계속하기',
-      });
-      if (!proceed) return;
-    }
+    if (!(await confirmLeaveDirtyForm('이메일을 바꾸러 가면 지금 고친 내용은 저장되지 않고 사라져요. 계속할까요?'))) return;
     // 돌아올 때 이 화면의 `?returnTo=` 같은 쿼리까지 되살리도록 지금 주소를 그대로 싣는다.
     const query = searchParams.toString();
     router.push(emailChangePath(query ? `${PROFILE_EDIT_PATH}?${query}` : PROFILE_EDIT_PATH));
@@ -838,7 +842,20 @@ export function ProfileEditPageClient() {
             blue50 에서 4.11:1, red50 에서 4.02:1 로 둘 다 기준 아래였다. */}
         <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: fieldErrors.form ? 'var(--red50)' : 'var(--blue50)' }}>
           <div className="tm-text-label">{fieldErrors.form ?? '프로필 정보만 저장돼요.'}</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>종목·난이도·활동 지역은 '운동 정보'에서 따로 관리할 수 있어요.</div>
+          <div className="tm-text-caption" style={{ marginTop: 4 }}>
+            <Link
+              className="tm-auth-inline-link"
+              href={SPORTS_SETTINGS_PATH}
+              style={{ display: 'inline-block', padding: '13px 0', margin: '-13px 0' }}
+              onClick={(event) => {
+                if (!formDirty) return;
+                event.preventDefault();
+                void startSportsSettings();
+              }}
+            >
+              종목·지역은 '운동 정보'에서 바꿔요<span aria-hidden="true"> ›</span>
+            </Link>
+          </div>
         </Card>
       </form>
       {/*
@@ -990,8 +1007,7 @@ export function SportsSettingsPageClient() {
         </div>
         <Card pad={16}>
           <div className="tm-text-body-lg">운동 종목</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>매치 추천과 모집 조건에 쓸 종목을 선택해 주세요.</div>
-          <div className="tm-auth-sport-grid" style={{ marginTop: 16 }}>
+          <div className="tm-auth-sport-grid" style={{ marginTop: 12 }}>
             {sports.map((sport) => {
               const selected = selectedSports.some((item) => item.sportId === sport.id);
               return (
@@ -1063,7 +1079,7 @@ export function SportsSettingsPageClient() {
 
         <Card pad={16}>
           <div className="tm-text-body-lg">기본 활동 지역</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>매치와 팀 추천에 사용할 지역을 최대 2개까지 나눠 관리해요.</div>
+          <div className="tm-text-caption" style={{ marginTop: 4 }}>최대 2개까지 골라요.</div>
           <SettingsRegionSlot
             groupId={selectedRegionGroupIds[0]}
             groups={regionGroups}
@@ -1086,7 +1102,6 @@ export function SportsSettingsPageClient() {
 
         <Card pad={16} className="tm-on-tint" style={{ marginTop: 16, background: message?.includes('실패') || message?.includes('선택해') ? 'var(--red50)' : 'var(--blue50)' }}>
           <div className="tm-text-label">{message ?? '운동 정보만 별도로 저장돼요.'}</div>
-          <div className="tm-text-caption" style={{ marginTop: 4 }}>저장하면 종목 태그와 추천 기준에 바로 반영돼요.</div>
         </Card>
       </form>
       <div className="tm-fixed-cta tm-my-sports-cta">
@@ -1269,7 +1284,7 @@ export function LocationSettingsPageClient() {
   const [selectedRegionId, setSelectedRegionId] = useState('');
   const [matchedLabel, setMatchedLabel] = useState<string | null>(null);
   const [status, setStatus] = useState<LocationStatus>('idle');
-  const [message, setMessage] = useState('현재 위치를 한 번 확인해 활동 지역으로 설정해요.');
+  const [message, setMessage] = useState('');
 
   const requestCurrentLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -1358,15 +1373,17 @@ export function LocationSettingsPageClient() {
             <div className="tm-text-label">현재 활동 지역</div>
             <div className="tm-text-heading" style={{ marginTop: 8 }}>{profile.data?.regionName ?? '지역 미설정'}</div>
             <div className="tm-text-caption" style={{ marginTop: 8 }}>
-              팀 목록 필터의 '내 지역'과 팀 만들기 기본 지역으로 사용돼요.
+              팀 찾기·만들기에 쓰여요.
             </div>
           </Card>
 
           <Card pad={16}>
             <div className="tm-text-body-lg">현재 위치로 찾기</div>
             <div className="tm-text-caption" style={{ marginTop: 4 }}>
-              버튼을 누르면 현재 좌표를 지역 확인 목적으로 팀밋 서버와 카카오에 1회 전송해요.
-              좌표 자체는 저장하지 않아요.
+              <InfoDisclosure lead="좌표는 한 번만 보내고 저장하지 않아요">
+                버튼을 누르면 현재 좌표를 지역 확인 목적으로 팀밋 서버와 카카오에 1회 전송해요.
+                좌표 자체는 저장하지 않아요.
+              </InfoDisclosure>
             </div>
             <button className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" style={{ marginTop: 12 }} type="button" onClick={requestCurrentLocation} disabled={status === 'requesting' || resolveLocation.isPending}>
               {status === 'requesting' || resolveLocation.isPending ? '현재 위치 확인 중' : '현재 위치로 지역 찾기'}
@@ -1390,7 +1407,7 @@ export function LocationSettingsPageClient() {
 
           <Card pad={16} className="tm-on-tint" style={{ background: status === 'denied' || status === 'unsupported' || status === 'unmatched' ? 'var(--red50)' : 'var(--blue50)' }}>
             <div className="tm-text-label">{matchedLabel ?? '지역을 선택해 주세요'}</div>
-            <div className="tm-text-caption" style={{ marginTop: 4 }}>{message}</div>
+            {message ? <div className="tm-text-caption" style={{ marginTop: 4 }}>{message}</div> : null}
           </Card>
         </div>
       </div>
@@ -2607,29 +2624,9 @@ function toMyTeam(item: V1MyTeam): MyTeam {
     roleLabel: teamRoleLabel(item.role) ?? '비회원',
     members: item.memberCount,
     manner: item.trust?.score != null && hasTrustValue(item.trust.trustState) ? String(item.trust.score) : '-',
-    next: item.canCreateTeamMatch ? '팀매치 만들 수 있어요' : '팀매치에 참여할 수 있어요',
     description: `${item.sport.name} 팀이에요.`,
   };
 }
-
-function toTeamDetailModel(team: V1TeamDetail): MyTeam {
-  return {
-    id: team.teamId,
-    name: team.name,
-    logoUrl: team.profile.logoUrl ?? null,
-    coverImageUrl: team.profile.coverImageUrl ?? null,
-    sport: team.sport.name,
-    region: team.region?.name ?? '지역 미정',
-    role: team.viewer.role as MyTeam['role'],
-    roleLabel: teamRoleLabel(team.viewer.role) ?? '비회원',
-    members: team.memberCount,
-    manner: team.trust.score && hasTrustValue(team.trust.trustState) ? String(team.trust.score) : '-',
-    next: team.profile.activitySummary ?? team.profile.activityAreaText ?? '팀매치에서 일정을 확인해 보세요',
-    description: team.profile.introduction ?? '아직 팀 소개가 없어요.',
-  };
-}
-
-
 
 /**
  * confirmAction — useConfirm()의 confirm 함수를 받아 모달 확인 후 action을 실행한다.

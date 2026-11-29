@@ -57,7 +57,7 @@ export function planFlexibleBracket(input: Input, offset: number): BracketTempla
   let number = offset;
   const sources: Source[] = [];
   if (input.kind === 'knockout') {
-    if (!integer(input.size, 4, 64)) invalid('참가 팀 수는 4~64팀 사이의 정수로 입력해 주세요.');
+    if (!integer(input.size, 2, 64)) invalid('참가 팀 수는 2~64팀 사이의 정수로 입력해 주세요.');
     if (input.participantCount !== undefined && input.participantCount !== input.size) invalid('참가 팀 수와 대진 팀 수를 맞춰 주세요.');
     for (let i = 1; i <= input.size; i++) sources.push({ key: `entry-${i}`, rank: 1, groupKey: null, position: i });
   } else {

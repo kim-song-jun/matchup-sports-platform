@@ -57,7 +57,7 @@ PR 이 머지돼도 AWS 와 서버는 그대로예요. 처음 설치는 아래 �
 
 ### 서버의 Node
 
-수집기는 Node 20 이상이 필요해요. Node 가 없으면 `install-collector.sh --apply` 가 설치 전에 멈춰요. 운영은 nodesource Node 20, alpha 는 Amazon Linux 저장소의 `nodejs20` 을 써요. 서버를 새로 만들 때는 `deploy/setup-ec2.sh` 가 Node 가 없으면 `nodejs20` 을 깔고 수집기를 운영(`--env prod`)으로 설치해요.
+수집기는 Node 20 이상이 필요해요. Node 가 없거나 20 미만이면 `install-collector.sh --apply` 가 그 이유를 적고 설치 전에 멈춰요. 서버를 새로 만들 때는 `deploy/setup-ec2.sh` 가 Node 가 없으면 Amazon Linux 2023 의 `nodejs20` 을 깔고 수집기를 운영(`--env prod`)으로 설치해요(dnf 가 없는 OS 에서는 이유를 적고 멈춰요). 이미 있는 Node 는 바꾸지 않아요 — 지금 운영 서버는 원래 있던 Node 20 을 그대로 써요.
 
 ### 수집기 한 번 돌려 보기
 

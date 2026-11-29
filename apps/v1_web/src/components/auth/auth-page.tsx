@@ -6,7 +6,7 @@ import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { AuthBackButton } from './auth-back-button';
 import { LoginExitBackButton, LoginGuestLink } from './login-exit';
 import { AuthFixedCta } from './auth-fixed-cta';
-import { ChevronLeftIcon, MatchIcon, TeamMatchIcon, TrophyIcon } from '@/components/v1-ui/icons';
+import { ChevronLeftIcon } from '@/components/v1-ui/icons';
 import { BrandMark } from '@/components/v1-ui/brand-logo';
 import { AppleLoginButton } from './apple-login-button';
 import { KakaoLoginButton } from './kakao-login-button';
@@ -24,20 +24,6 @@ export function LoginPageView({ model }: { model: LoginViewModel }) {
           <AuthIllustration name={AUTH_WELCOME_STAGE.illustration} className="tm-hide-desktop" />
           <h1 className="tm-text-heading tm-auth-title">{model.heroTitle}</h1>
           <p className="tm-text-body tm-auth-sub">{model.heroSub}</p>
-          <ul className="tm-auth-features">
-            <li className="tm-auth-feature">
-              <span className="tm-auth-feature-icon" aria-hidden="true"><MatchIcon size={16} strokeWidth={2} /></span>
-              <span className="tm-text-body">내 종목·실력·지역에 맞는 매치를 추천받아요</span>
-            </li>
-            <li className="tm-auth-feature">
-              <span className="tm-auth-feature-icon" aria-hidden="true"><TeamMatchIcon size={16} strokeWidth={2} /></span>
-              <span className="tm-text-body">팀을 만들고 다른 팀과 경기를 잡아요</span>
-            </li>
-            <li className="tm-auth-feature">
-              <span className="tm-auth-feature-icon" aria-hidden="true"><TrophyIcon size={16} strokeWidth={2} /></span>
-              <span className="tm-text-body">대회에 참가하고 기록을 쌓아요</span>
-            </li>
-          </ul>
         </div>
         <div>
           <PendingLinkNotice />
@@ -49,11 +35,6 @@ export function LoginPageView({ model }: { model: LoginViewModel }) {
           <div className="tm-auth-provider-group">
             <AppleLoginButton className="tm-btn tm-btn-lg tm-btn-block tm-auth-apple" />
             {model.providers.map((provider) => <KakaoProviderButton key={provider.label} provider={provider} />)}
-            {model.preparingProviderNames.length > 0 ? (
-              <p className="tm-text-caption tm-auth-provider-note">
-                {model.preparingProviderNames.join('·')} 로그인은 준비 중이에요
-              </p>
-            ) : null}
           </div>
           <AuthDivider />
           <Link className="tm-btn tm-btn-lg tm-btn-outline tm-btn-block tm-auth-email-link" href={model.emailHref}>이메일로 로그인</Link>
@@ -63,8 +44,9 @@ export function LoginPageView({ model }: { model: LoginViewModel }) {
           </p>
           <p className="tm-text-caption tm-auth-policy">
             {/* P0 R-X2: 링크 텍스트 blue500(3.71:1 불통과) → blue700(#1b64da, 5.41:1 AA 통과). blue600은 4.49:1로 0.01 미달. */}
-            <Link href="/terms?document=terms" style={{ color: 'var(--blue700)' }}>서비스 이용약관</Link>과{' '}
-            <Link href="/terms?document=privacy" style={{ color: 'var(--blue700)' }}>개인정보 처리방침</Link>을 확인할 수 있어요.
+            <Link href="/terms?document=terms" style={{ color: 'var(--blue700)' }}>이용약관</Link>
+            {' · '}
+            <Link href="/terms?document=privacy" style={{ color: 'var(--blue700)' }}>개인정보 처리방침</Link>
           </p>
           {/* 새로고침·뒤로가기 뒤에도 fragment를 정확히 유지하도록 문서 이동을 사용한다. */}
           <a className="tm-auth-business-link" href="/landing#business-info">사업자 정보</a>

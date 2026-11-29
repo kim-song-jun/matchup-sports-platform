@@ -127,7 +127,7 @@ describe('경기 전 알림 — 전날·킥오프 2시간 전 (Task 180 G7)', ()
     expect([...rows.keys()].sort()).toEqual(['a1', 'b1-muted']);
     expect(rows.get('a1')).toMatchObject({
       title: `${formatKstMonthDayTime(kickoff)} 경기가 있어요`,
-      body: `vs 합정 유나이티드 ${suiteId} · 망원 유수지 풋살장. 출전 명단은 경기 전까지 바뀔 수 있어요.`,
+      body: `vs 합정 유나이티드 ${suiteId} · 망원 유수지 풋살장.`,
       targetType: 'tournament',
       deepLink: `/tournaments/${tournamentId}/matches/${teamMatchId}`,
     });

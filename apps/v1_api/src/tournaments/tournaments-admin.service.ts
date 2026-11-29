@@ -988,6 +988,7 @@ export class TournamentsAdminService {
         },
       },
       select: {
+        tournament: { select: { title: true } },
         team: {
           select: {
             memberships: {
@@ -1002,7 +1003,9 @@ export class TournamentsAdminService {
       ...new Set(registrations.flatMap((registration) => registration.team.memberships.map((m) => m.userId))),
     ];
     if (userIds.length === 0) return;
-    await this.notifications.emitNotificationToMany(userIds, 'tournament_completed_review_request', tournamentId);
+    await this.notifications.emitNotificationToMany(userIds, 'tournament_completed_review_request', tournamentId, undefined, {
+      vars: { title: registrations[0].tournament.title },
+    });
   }
 
   /**

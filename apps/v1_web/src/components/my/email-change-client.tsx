@@ -111,7 +111,7 @@ function ProfileIncompleteView({ returnTo, missing }: { returnTo: string; missin
       <div className="tm-auth-body">
         <div className="tm-signup-hero">
           <h1 className="tm-text-heading tm-auth-heading">프로필을 먼저 저장해 주세요</h1>
-          <p className="tm-text-body tm-auth-sub">이메일을 바꾸려면 이름·닉네임·성별이 저장돼 있고 생년월일·휴대폰 번호가 올바르게 입력돼 있어야 해요. 프로필 수정에서 확인해 저장한 뒤 다시 시도해 주세요.</p>
+          <p className="tm-text-body tm-auth-sub">프로필(이름·닉네임·성별·생년월일·휴대폰)을 먼저 저장해 주세요.</p>
           {missing.length > 0 ? <p className="tm-text-body tm-auth-sub">비어 있는 정보: {formatMissingProfileFields(missing)}</p> : null}
         </div>
       </div>

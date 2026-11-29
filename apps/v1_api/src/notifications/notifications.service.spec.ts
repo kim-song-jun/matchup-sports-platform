@@ -415,6 +415,22 @@ describe('NotificationsService', () => {
     );
   });
 
+  it('대회 후기 요청 알림은 제목이 부탁을 한 번만 하고 본문 자리에는 대회 이름이 들어간다', async () => {
+    prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+    prisma.v1Notification.create.mockResolvedValue(makeNotification());
+
+    await service.emitNotification('user-1', 'tournament_completed_review_request', 'tour-1', undefined, {
+      vars: { title: '봄 풋살 대회' },
+    });
+    await new Promise(setImmediate);
+
+    expect(prisma.v1Notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ title: '대회 후기를 남겨 주세요', body: '봄 풋살 대회' }),
+      }),
+    );
+  });
+
   it('호출부가 body를 명시하면 기본값 대신 그 값이 저장된다', async () => {
     prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
     prisma.v1Notification.create.mockResolvedValue(makeNotification());
@@ -539,7 +555,7 @@ describe('NotificationsService', () => {
     prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
     prisma.v1Notification.create.mockResolvedValue(makeNotification());
 
-    await service.emitNotification('user-1', type, targetId);
+    await service.emitNotification('user-1', type, targetId, undefined, { vars: { title: '봄 풋살 대회' } });
     await new Promise(setImmediate);
 
     expect(prisma.v1Notification.create).toHaveBeenCalledWith(

@@ -987,12 +987,16 @@ button:disabled {
   margin-bottom: 24px;
 }
 
+/* 로그인 본문은 소개 문장과 버튼 묶음 사이를 열의 gap 하나로만 띄운다. */
+.tm-auth-login .tm-auth-sub {
+  margin-bottom: 0;
+}
+
 .tm-auth-email-link {
   margin-top: 0;
 }
 
-/* Landing value props in the login hero — fills the frame so the page reads as
-   a landing page, with the auth CTAs pushed to the bottom group. */
+/* Icon-chip list used by the account-exists guide steps. */
 .tm-auth-features {
   list-style: none;
   margin: 4px 0 0;

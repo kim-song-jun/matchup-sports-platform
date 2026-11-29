@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { Button } from '@/components/v1-ui/button';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { useCalendarFeed, useConnectCalendarFeed, useRegenerateCalendarFeed } from '@/hooks/use-calendar-feed';
 import { currentCalendarPlatform, googleCalendarAddUrl, type CalendarPlatform } from '@/lib/calendar-platform';
@@ -48,24 +49,31 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 /** 기기별 안내 — 버튼 바로 아래에 둔다. 아이폰·맥은 캘린더 앱이 구독을 바로 받고, 갤럭시는 구글 캘린더(웹)를 거친다. */
-const PLATFORM_HELP: Record<CalendarPlatform, string[]> = {
+const PLATFORM_HELP: Record<CalendarPlatform, Array<{ id: string; content: ReactNode }>> = {
   ios: [
-    '「캘린더에서 열기」를 누르고 구독을 확인해 주세요.',
-    '반영은 바로 되지 않아요. 몇 시간 걸릴 수 있어요. 캘린더 목록에서 아래로 당기면 바로 새로고침돼요.',
+    { id: 'open', content: '「캘린더에서 열기」를 누르고 구독을 확인해 주세요.' },
+    { id: 'delay', content: '반영은 바로 되지 않아요. 몇 시간 걸릴 수 있어요. 캘린더 목록에서 아래로 당기면 바로 새로고침돼요.' },
   ],
   mac: [
-    '「캘린더에서 열기」를 누르고 구독을 확인해 주세요. 맥 캘린더에 들어와요.',
-    '구글 캘린더를 쓴다면 「주소 복사」 후 구글 캘린더(웹)의 「다른 캘린더 → URL로 추가」에 붙여 넣어 주세요.',
-    '반영은 바로 되지 않아요. 몇 시간 걸릴 수 있어요.',
+    { id: 'open', content: '「캘린더에서 열기」를 누르고 구독을 확인해 주세요. 맥 캘린더에 들어와요.' },
+    { id: 'google', content: '구글 캘린더를 쓴다면 「주소 복사」 후 구글 캘린더(웹)의 「다른 캘린더 → URL로 추가」에 붙여 넣어 주세요.' },
+    { id: 'delay', content: '반영은 바로 되지 않아요. 몇 시간 걸릴 수 있어요.' },
   ],
   android: [
-    '「구글 캘린더에 추가」를 눌러 구독을 확인해 주세요. 구글 계정이 연결된 갤럭시 캘린더에도 보여요(안 보이면 구글 계정의 캘린더 동기화 설정에서 이 캘린더가 켜져 있는지 확인해 주세요).',
-    '열리지 않으면 「주소 복사」 후 브라우저에서 구글 캘린더(PC 보기)를 열고 「다른 캘린더 → URL로 추가」에 붙여 넣어 주세요.',
-    '반영은 바로 되지 않아요. 최대 하루 걸릴 수 있어요.',
+    {
+      id: 'subscribe',
+      content: (
+        <InfoDisclosure lead="「구글 캘린더에 추가」를 눌러 구독해 주세요. 안 보이면">
+          「구글 캘린더에 추가」를 눌러 구독을 확인해 주세요. 구글 계정이 연결된 갤럭시 캘린더에도 보여요(안 보이면 구글 계정의 캘린더 동기화 설정에서 이 캘린더가 켜져 있는지 확인해 주세요).
+        </InfoDisclosure>
+      ),
+    },
+    { id: 'copy', content: '열리지 않으면 「주소 복사」 후 브라우저에서 구글 캘린더(PC 보기)를 열고 「다른 캘린더 → URL로 추가」에 붙여 넣어 주세요.' },
+    { id: 'delay', content: '반영은 바로 되지 않아요. 최대 하루 걸릴 수 있어요.' },
   ],
   other: [
-    '「구글 캘린더에 추가」를 누르거나, 「주소 복사」 후 쓰는 캘린더의 「URL로 추가」에 붙여 넣어 주세요.',
-    '반영은 바로 되지 않아요. 몇 시간에서 최대 하루 걸릴 수 있어요.',
+    { id: 'add', content: '「구글 캘린더에 추가」를 누르거나, 「주소 복사」 후 쓰는 캘린더의 「URL로 추가」에 붙여 넣어 주세요.' },
+    { id: 'delay', content: '반영은 바로 되지 않아요. 몇 시간에서 최대 하루 걸릴 수 있어요.' },
   ],
 };
 
@@ -138,7 +146,7 @@ export function CalendarConnectSheet({ onClose }: { onClose: () => void }) {
               </div>
               {copied === 'failed' ? <p className="tm-text-caption" role="status">복사하지 못했어요. 아래 주소를 길게 눌러 복사해 주세요.</p> : null}
               <ul className="tm-text-caption tm-calendar-connect-help">
-                {PLATFORM_HELP[platform].map((line) => <li key={line}>{line}</li>)}
+                {PLATFORM_HELP[platform].map((line) => <li key={line.id}>{line.content}</li>)}
               </ul>
               <input
                 className="tm-calendar-connect-url"
@@ -147,9 +155,7 @@ export function CalendarConnectSheet({ onClose }: { onClose: () => void }) {
                 value={feed.data.feedUrl ?? ''}
                 onFocus={(event) => event.currentTarget.select()}
               />
-              <p className="tm-text-body">
-                앞으로 있을 팀 일정과 내 경기가 캘린더에 자동으로 들어와요. 일정이 바뀌면 캘린더도 따라 바뀌고, 끝나거나 취소된 일정과 불참을 누른 일정은 들어오지 않아요.
-              </p>
+              <p className="tm-text-body">팀 일정과 내 경기가 캘린더에 자동으로 들어와요.</p>
               <p className="tm-text-caption tm-calendar-connect-warning">
                 이 주소를 아는 사람은 내 일정을 볼 수 있어요. 다른 사람에게 알려 주지 마세요.
               </p>

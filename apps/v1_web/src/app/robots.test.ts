@@ -6,6 +6,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { shouldServeStreamingMetadata } from 'next/dist/server/lib/streaming-metadata';
+import { resolveRobots } from 'next/dist/build/webpack/loaders/metadata/resolve-route-data';
 import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AI_CRAWLER_USER_AGENTS } from '@/lib/crawler-agents';
@@ -23,10 +24,13 @@ vi.mock('@/lib/seo', async (importOriginal) => ({
 vi.mock('@/components/home/home-client', () => ({ HomePageClient: () => null }));
 const { metadata: homeMetadata } = await import('./home/page');
 
-const rules = () => {
+const allRules = () => {
   const value = robots().rules;
   return Array.isArray(value) ? value : [value];
 };
+/** 통째로 막는 학습 수집기. 아래 「열어 둔 로봇」 계약 시험은 이 그룹을 빼고 돌고, 이 그룹은 맨 아래 전용 시험이 맡는다. */
+const BLOCKED_USER_AGENT = 'GPTBot';
+const rules = () => allRules().filter((rule) => rule.userAgent !== BLOCKED_USER_AGENT);
 const listOf = (value: string | string[] | undefined) => (Array.isArray(value) ? value : value ? [value] : []);
 
 /**
@@ -164,7 +168,7 @@ describe('robots', () => {
   });
 
   it('AI 크롤러와 네이버 Yeti 를 명시적으로 다룬다', () => {
-    const agents = rules().map((rule) => rule.userAgent);
+    const agents = allRules().map((rule) => rule.userAgent);
 
     expect(agents).toContain('*');
     expect(agents).toContain('Yeti');
@@ -215,7 +219,7 @@ describe('robots', () => {
     ];
     const CANONICAL = ['/terms', '/terms?document=privacy', `/tournaments/${ID}`, `/tournaments?kind=league`, `/teams/${ID}/records?tab=x`, `/matches/${ID}`, '/help', '/for/clubs'];
 
-    it('AI 크롤러 11종 전부가 Allow 접두마다 짝이 되는 from= 차단을 가진다', () => {
+    it('열어 둔 AI 크롤러 전부가 Allow 접두마다 짝이 되는 from= 차단을 가진다', () => {
       expect(aiRules()).toHaveLength(AI_CRAWLER_USER_AGENTS.length);
       for (const rule of aiRules()) {
         const allow = listOf(rule.allow);
@@ -261,6 +265,48 @@ describe('robots', () => {
       'https://teameet.co.kr/notices/feed.xml',
     ]);
     expect(result).not.toHaveProperty('host');
+  });
+});
+
+/**
+ * GPTBot(OpenAI 학습 수집기)만 통째로 막는다. 같은 OpenAI 의 검색 색인(OAI-SearchBot)·실시간 열람(ChatGPT-User)은
+ * 검색 노출을 위해 열어 두고, Googlebot·Bingbot·Daumoa 는 이름 있는 그룹 없이 `*` 그룹을 받는다.
+ * 로봇은 자기 이름에 가장 구체적으로 맞는 그룹 하나만 따르므로, 효력은 실제로 내보내는 robots.txt 의 그룹 구성이 정한다.
+ */
+describe('GPTBot 만 통째로 막는다', () => {
+  const groups = () => {
+    const text = resolveRobots(robots());
+    const byAgent = new Map<string, string[]>();
+    for (const chunk of text.split('\n\n').filter((part) => part.startsWith('User-Agent: '))) {
+      const [head, ...lines] = chunk.split('\n').filter(Boolean);
+      byAgent.set(head.slice('User-Agent: '.length), lines);
+    }
+    return { byAgent, text };
+  };
+
+  it('GPTBot 그룹은 하나이고 전체 차단 한 줄뿐이다', () => {
+    const { byAgent, text } = groups();
+    expect(text.match(/^User-Agent: GPTBot$/gm)).toHaveLength(1);
+    expect(byAgent.get('GPTBot')).toEqual(['Disallow: /']);
+  });
+
+  it('같은 OpenAI 의 OAI-SearchBot·ChatGPT-User 와 다른 AI·검색 로봇의 그룹은 막히지 않는다', () => {
+    const { byAgent } = groups();
+    for (const agent of ['*', 'Yeti', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot']) {
+      const lines = byAgent.get(agent);
+      expect(lines, `${agent} 그룹이 없다`).toBeDefined();
+      expect(lines, `${agent} 가 통째로 막힌다`).not.toContain('Disallow: /');
+      expect(lines, `${agent} 가 공개 화면을 못 읽는다`).toEqual(expect.arrayContaining(['Allow: /landing', 'Allow: /tournaments', 'Disallow: /admin/']));
+    }
+  });
+
+  it('Googlebot·Bingbot·Daumoa 는 이름 있는 그룹 없이 `*` 그룹을 그대로 받는다', () => {
+    const { byAgent } = groups();
+    for (const agent of ['Googlebot', 'Bingbot', 'Daumoa']) {
+      expect(byAgent.has(agent), `${agent} 에 따로 그룹이 생겨 \`*\` 규칙에서 갈라졌다`).toBe(false);
+    }
+    // `*` 그룹은 꼬리 주소 차단 없이 공개 규칙 그대로다 — 정식 주소 신호(canonical)를 읽어야 해서다.
+    expect(byAgent.get('*')?.filter((line) => line.includes('from='))).toEqual([]);
   });
 });
 

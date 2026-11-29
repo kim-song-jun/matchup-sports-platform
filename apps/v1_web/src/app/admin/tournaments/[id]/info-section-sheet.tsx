@@ -123,7 +123,7 @@ export function InfoSectionSheet({
           </div>
         }
       >
-        <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">{description}</p>
+        {description ? <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">{description}</p> : null}
         <Form
           ref={formRef}
           base={base}

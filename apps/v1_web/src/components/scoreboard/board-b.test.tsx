@@ -66,6 +66,7 @@ type Props = ComponentProps<typeof BoardB>;
 function boardProps(entries: PublicScheduleEntry[], over: Partial<Props> = {}): Props {
   return {
     entries,
+    kind: 'tournament',
     fields: boardFields(entries, SB_TODAY_KST),
     clocks: new Map(),
     nowMs: NOW,
@@ -102,7 +103,7 @@ describe('BoardB 격자', () => {
     expect(cells()).toHaveLength(count);
   });
 
-  it('구장 7개면 3×2 로 한 쪽에 여섯 칸, 머리에 「1 / 2」 → 15초 뒤 「2 / 2」 와 남은 한 칸', () => {
+  it('구장 7개면 3×2 로 한 쪽에 여섯 칸, 본문 위 오른쪽에 「1 / 2」 → 15초 뒤 「2 / 2」 와 남은 한 칸', () => {
     const view = renderB(liveFields(7));
 
     expect(screen.getByText('1 / 2')).toBeInTheDocument();
@@ -146,6 +147,14 @@ describe('BoardB 격자', () => {
     expect(grid()).toHaveAttribute('data-cols', '1');
     expect(cells()).toHaveLength(1);
     expect(document.body).not.toHaveTextContent('성수 풋살장');
+  });
+
+  it('오늘 구장이 하나도 없으면(확정을 기다리는 지난 경기만 남음) 빈 격자 대신 「모든 경기가 끝났어요」', () => {
+    renderB([endedAt('A', { resultState: 'pending', scoreStatus: 'pending', scheduledAt: kst(10, 0, LAST_WEEK) })]);
+
+    expect(screen.getByRole('heading', { name: '모든 경기가 끝났어요' })).toBeInTheDocument();
+    expect(document.querySelector('[data-sb-empty]')).toHaveAttribute('data-placement', 'stage');
+    expect(grid()).toBeNull();
   });
 
   it('구장이 정해지지 않은 오늘 경기는 「구장 미정」 칸으로 보인다', () => {

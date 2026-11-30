@@ -114,7 +114,7 @@ describe('BoardA', () => {
       expect(within(home).getByRole('heading', { name: '합정 FS' })).toBeInTheDocument();
       expect(within(away).getByRole('heading', { name: '연남 SC' })).toBeInTheDocument();
       const homeLines = within(home).getAllByRole('listitem');
-      expect(homeLines.map((line) => line.textContent)).toEqual(['10번 김민수 12′', '9번 박도윤 4′ (자책)']);
+      expect(homeLines.map((line) => line.textContent)).toEqual(['10번 김민수 12′', '9번 박도윤 후반 4′ (자책)']);
       expect(within(away).getAllByRole('listitem')[0]).toHaveTextContent('7번 이서준 8′');
       expect(board()).not.toHaveTextContent('다른홈');
       expect(board()).not.toHaveTextContent('다른원정');

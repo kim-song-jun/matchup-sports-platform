@@ -1121,7 +1121,7 @@
 
 .aNextTime {
   flex: 0 0 auto;
-  font-size: calc(3.25 * var(--sb-u));
+  font-size: var(--sb-time-a);
   font-weight: 800;
   line-height: 1.2;
 }
@@ -1209,7 +1209,7 @@
 .bField {
   flex: 0 0 auto;
   margin: 0;
-  font-size: calc(2.5 * var(--sb-u));
+  font-size: var(--sb-field-b);
   font-weight: 800;
   line-height: 1.2;
 }
@@ -1259,7 +1259,7 @@
 
 .bScoreNote {
   color: var(--sb-muted-on-soft);
-  font-size: calc(3.5 * var(--sb-u));
+  font-size: var(--sb-note-b);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -1268,7 +1268,7 @@
 .bState {
   min-block-size: calc(3.4 * var(--sb-u));
   margin: 0;
-  font-size: calc(2.75 * var(--sb-u));
+  font-size: var(--sb-clock-b);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   line-height: 1.25;
@@ -1300,11 +1300,11 @@
 }
 
 .bGrid[data-cols="3"] .bScore {
-  font-size: calc(6.5 * var(--sb-u));
+  font-size: var(--sb-score-b3);
 }
 
 .bGrid[data-cols="3"] .bScoreNote {
-  font-size: calc(3 * var(--sb-u));
+  font-size: var(--sb-note-b3);
 }
 
 .bGrid[data-cols="3"] .bVs {

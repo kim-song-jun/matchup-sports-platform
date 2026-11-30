@@ -122,6 +122,7 @@ export function ScoreboardPageClient({
       board = (
         <BoardB
           entries={entries}
+          kind={kind}
           fields={boardFields(entries, todayKst)}
           clocks={data.clocks}
           nowMs={nowMs}

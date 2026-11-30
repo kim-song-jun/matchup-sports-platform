@@ -86,7 +86,7 @@ describe('fieldView', () => {
 });
 
 describe('scorerLines', () => {
-  it('그 쪽 득점자만 경기 시각순(구간 → 분)으로, 번호·이름·올림 분으로 적는다', () => {
+  it('그 쪽 득점자만 경기 시각순(구간 → 분)으로, 번호·이름·올림 분으로 적는다 — 후반 골은 구간 이름이 붙는다', () => {
     const entry = makeEntry({
       scorers: [
         makeScorer({ participantName: '이서준', jerseyNumber: 9, period: 2, clockMs: 3 * 60_000 }),
@@ -97,7 +97,7 @@ describe('scorerLines', () => {
 
     expect(scorerLines(entry, 'home').map((line) => [line.who, line.minute])).toEqual([
       ['10번 김민수', '12′'],
-      ['9번 이서준', '3′'],
+      ['9번 이서준', '후반 3′'],
     ]);
     expect(scorerLines(entry, 'away').map((line) => line.who)).toEqual(['7번 박도윤']);
   });
@@ -112,8 +112,27 @@ describe('scorerLines', () => {
 
     expect(scorerLines(entry, 'home').map((line) => [line.who, line.minute])).toEqual([
       [null, '5′'],
-      ['김민수', '1′'],
+      ['김민수', '후반 1′'],
     ]);
+  });
+
+  it('구간 이름은 둘째 구간부터 — 단판의 정규 구간은 분만, 단판 뒤 연장은 연장 이름', () => {
+    const scorer = (period: number | null, clockMs: number | null) => makeScorer({ period, clockMs });
+    const minutes = (entry: PublicScheduleEntry) => scorerLines(entry, 'home').map((line) => line.minute);
+
+    expect(minutes(makeEntry({ periodCount: 2, scorers: [scorer(1, 12 * 60_000), scorer(2, 3 * 60_000)] }))).toEqual(['12′', '후반 3′']);
+    expect(minutes(makeEntry({ periodCount: 1, scorers: [scorer(1, 9 * 60_000), scorer(2, 2 * 60_000), scorer(3, 1 * 60_000)] }))).toEqual([
+      '9′',
+      '연장 전반 2′',
+      '연장 후반 1′',
+    ]);
+    expect(minutes(makeEntry({ periodCount: null, scorers: [scorer(2, 3 * 60_000)] }))).toEqual(['후반 3′']);
+  });
+
+  it('기록 시각이 없으면 구간 이름도 붙이지 않는다', () => {
+    const entry = makeEntry({ scorers: [makeScorer({ period: 2, clockMs: null })] });
+
+    expect(scorerLines(entry, 'home')[0].minute).toBe('');
   });
 
   it('자책골 표시를 싣는다', () => {

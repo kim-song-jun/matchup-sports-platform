@@ -9,13 +9,23 @@ import { MatchStatusChip } from './match-status-chip';
 import { ScoreDigits } from './score-digits';
 import { formatBoardClock, type ClockAnchor } from './scoreboard-clock';
 import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
-import { bGridLayout, fieldOf, sideName, todayEntries, visibleScore, type ScoreboardField } from './scoreboard-model';
+import { ScoreboardEmpty } from './scoreboard-empty';
+import {
+  bGridLayout,
+  fieldOf,
+  sideName,
+  todayEntries,
+  visibleScore,
+  type ScoreboardField,
+  type ScoreboardKind,
+} from './scoreboard-model';
 import { pageAt } from './scoreboard-rotation';
 import styles from './scoreboard.module.css';
 
 export interface BoardBProps {
   /** 취소된 경기를 뺀 일정 */
   entries: readonly PublicScheduleEntry[];
+  kind: ScoreboardKind;
   /** 오늘 경기가 있는 구장(`boardFields`) */
   fields: readonly ScoreboardField[];
   clocks: ReadonlyMap<string, ClockAnchor>;
@@ -102,7 +112,7 @@ function Cell({
 }
 
 /** B 구장 격자 — 오늘 경기가 있는 구장마다 칸 하나. 칸 수에 따라 1×1 ~ 3×2, 일곱 곳부터는 쪽을 넘긴다. */
-export function BoardB({ entries, fields, clocks, nowMs, frozenAtMs, endedSeenAtMs, startedAtMs, forcedPage = null }: BoardBProps) {
+export function BoardB({ entries, kind, fields, clocks, nowMs, frozenAtMs, endedSeenAtMs, startedAtMs, forcedPage = null }: BoardBProps) {
   const todayKst = toKstDateString(new Date(nowMs));
   const todayList = useMemo(() => todayEntries(entries, todayKst), [entries, todayKst]);
   const layout = bGridLayout(fields.length);
@@ -111,6 +121,15 @@ export function BoardB({ entries, fields, clocks, nowMs, frozenAtMs, endedSeenAt
       ? pageAt(nowMs - startedAtMs, SCOREBOARD_TIMING.bPageMs, layout.pages)
       : Math.min(Math.max(0, forcedPage), layout.pages - 1);
   const pageFields = fields.slice(pageIndex * layout.perPage, (pageIndex + 1) * layout.perPage);
+
+  // 오늘 경기가 하나도 없는데 확정을 기다리는 지난 경기가 남아 페이지 수준 빈 상태가 나오지 않는 경우
+  if (fields.length === 0) {
+    return (
+      <div className={`${styles.board} ${styles.bBoard}`} data-sb-board="b">
+        <ScoreboardEmpty kind="all_done" scoreboardKind={kind} />
+      </div>
+    );
+  }
 
   return (
     <div className={`${styles.board} ${styles.bBoard}`} data-sb-board="b">

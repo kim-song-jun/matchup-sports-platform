@@ -1,4 +1,4 @@
-import { formatGoalMinute } from '@/components/public-game-records/format';
+import { formatGoalMinute, periodPrefix } from '@/components/public-game-records/format';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { formatKstTime } from '@/lib/date-utils';
 import {
@@ -49,7 +49,7 @@ export interface ScorerLine {
   key: string;
   /** 「10번 김민수」. 공개 동의가 없어 둘 다 가려졌으면 `null` — 이름 대신 문구를 만들지 않는다 */
   who: string | null;
-  /** 「12′」. 기록 시각이 없으면 빈 문자열 */
+  /** 「12′」, 둘째 구간부터는 「후반 3′」·「연장 전반 2′」. 기록 시각이 없으면 빈 문자열 */
   minute: string;
   ownGoal: boolean;
 }
@@ -65,10 +65,12 @@ export function scorerLines(entry: PublicScheduleEntry, side: 'home' | 'away'): 
     .map((scorer, index) => {
       const number = scorer.jerseyNumber === null ? null : `${scorer.jerseyNumber}번`;
       const who = [number, scorer.participantName].filter((part) => part !== null).join(' ');
+      const minute = formatGoalMinute(scorer.clockMs);
+      const named = minute !== '' && scorer.period !== null && scorer.period >= 2;
       return {
         key: `${index}-${scorer.period}-${scorer.clockMs}`,
         who: who === '' ? null : who,
-        minute: formatGoalMinute(scorer.clockMs),
+        minute: named && scorer.period !== null ? `${periodPrefix(scorer.period, entry.periodCount)}${minute}` : minute,
         ownGoal: scorer.ownGoal === true,
       };
     });

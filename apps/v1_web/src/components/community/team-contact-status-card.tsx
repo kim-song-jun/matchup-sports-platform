@@ -13,7 +13,7 @@ import {
   useV1WithdrawTeamContact,
 } from '@/hooks/use-v1-api';
 import type { V1ChatRoomTeamContact, V1InquiryReportReason } from '@/types/api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS as REPORT_REASON_OPTIONS, inquiryReportReasonLabel } from '@/lib/v1-status-labels';
 
 /**
@@ -83,6 +83,7 @@ export function TeamContactStatusCard({ contact }: { contact: V1ChatRoomTeamCont
 
   const [declineOpen, setDeclineOpen] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
+  // 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 주므로 null — 오류 상태를 세우지 않는다.
   const [actionError, setActionError] = useState<string | null>(null);
   const [blockConfirming, setBlockConfirming] = useState(false);
   const [blockCreated, setBlockCreated] = useState(false);
@@ -104,7 +105,7 @@ export function TeamContactStatusCard({ contact }: { contact: V1ChatRoomTeamCont
     if (!confirmed) return;
     setActionError(null);
     acceptContact.mutate(undefined, {
-      onError: (err) => setActionError(extractErrorMessage(err, '수락하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+      onError: (err) => setActionError(extractErrorMessageUnlessGated(err, '수락하지 못했어요. 잠시 후 다시 시도해 주세요.')),
     });
   }
 
@@ -115,7 +116,7 @@ export function TeamContactStatusCard({ contact }: { contact: V1ChatRoomTeamCont
       { reason: trimmed.length > 0 ? trimmed : undefined },
       {
         onSuccess: () => setDeclineOpen(false),
-        onError: (err) => setActionError(extractErrorMessage(err, '거절하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setActionError(extractErrorMessageUnlessGated(err, '거절하지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   }
@@ -123,7 +124,7 @@ export function TeamContactStatusCard({ contact }: { contact: V1ChatRoomTeamCont
   function handleWithdraw() {
     setActionError(null);
     withdrawContact.mutate(undefined, {
-      onError: (err) => setActionError(extractErrorMessage(err, '철회하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+      onError: (err) => setActionError(extractErrorMessageUnlessGated(err, '철회하지 못했어요. 잠시 후 다시 시도해 주세요.')),
     });
   }
 
@@ -136,7 +137,7 @@ export function TeamContactStatusCard({ contact }: { contact: V1ChatRoomTeamCont
           setBlockConfirming(false);
           setBlockCreated(true);
         },
-        onError: (err) => setBlockError(extractErrorMessage(err, '차단하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setBlockError(extractErrorMessageUnlessGated(err, '차단하지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   }
@@ -159,6 +160,7 @@ export function TeamContactStatusCard({ contact }: { contact: V1ChatRoomTeamCont
           setReportDialogOpen(false);
           setReportSubmitted(true);
         },
+        // 신고는 /inquiries(게이트 면제)라 게이트 오류가 오지 않는다.
         onError: (err) => setReportError(extractErrorMessage(err, '신고를 접수하지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );

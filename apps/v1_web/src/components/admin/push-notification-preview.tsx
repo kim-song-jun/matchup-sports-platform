@@ -8,7 +8,7 @@ export function PushNotificationPreview({ title, body }: { title: string; body: 
     <section className="min-w-0 space-y-4" aria-label="알림 표시 미리보기">
       <SectionTitle title="알림 미리보기" />
       <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-        표시 예시예요. 기기·글자 크기·알림 설정에 따라 줄바꿈과 노출 내용이 달라져요.
+        기기마다 줄바꿈이 달라질 수 있어요.
       </p>
       <div className="grid min-w-0 gap-5 sm:grid-cols-2">
         <div className="min-w-0 space-y-2">

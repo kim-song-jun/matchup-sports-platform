@@ -17,10 +17,8 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'ads', label: '광고' },
 ];
 
-const DESCRIPTIONS: Record<TabKey, string> = {
-  notices: '서비스 공지를 조회하고 운영자가 새 공지를 작성해요.',
-  popups: '팝업의 노출 화면, 이동 링크, 게시 기간을 관리해요.',
-  terms: '회원가입·대회 신청·하단 메뉴 약관을 버전 단위로 관리해요. 발행본은 수정하지 않고 새 버전으로 이어집니다.',
+const DESCRIPTIONS: Partial<Record<TabKey, string>> = {
+  terms: '발행한 약관은 고치지 않고 새 버전으로 내요.',
   ads: '배너·팝업 광고의 소재, 기간, 성과를 관리해요. 지원(support) 운영자는 조회만 할 수 있어요.',
 };
 

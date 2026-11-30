@@ -594,9 +594,14 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
       expect(within(block).queryByRole('link', { name: /정보 수정/ })).toBeNull();
       expect(Boolean(within(block).queryByRole('button', { name: '팀 관리 메뉴' }))).toBe(role !== 'member');
     }
-    // 모바일 팀 채팅은 셸의 떠 있는 버튼(floatingSlot)이라 여기선 데스크톱 오른쪽 카드 버튼만 남는다.
     expect(within(desktop).getByRole('button', { name: '팀 채팅' })).toBeInTheDocument();
     expect(mobile.querySelector('.tm-fixed-cta')).toBeNull();
+    // 모바일 팀 채팅 동그란 버튼은 처음 그린 화면에 바로 있어야 한다. 셸 floatingSlot 으로 넣었을 때는 부모
+    // (TeamDetailPageClient)가 늦게 게시한 빈 값에 지워져 alpha 에서 버튼이 없었다(PR #2569 확인).
+    const fab = document.querySelector<HTMLButtonElement>('.tm-team-chat-fab');
+    expect(fab).not.toBeNull();
+    expect(fab).toHaveAccessibleName('팀 채팅');
+    expect(fab).toHaveClass('tm-hide-desktop');
   });
 
   it('회원 탭을 누르면 그 탭 내용으로 바뀌고 주소에 탭을 남긴다', async () => {
@@ -632,8 +637,9 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
   ])('#1546 비소속 %s 상태는 회원용 일정 링크를 노출하지 않는다', (_mode, joinState, joinPolicy) => {
     renderScheduleEntry('none', joinState, joinPolicy);
     expect(screen.queryByRole('link', { name: /팀 일정/ })).not.toBeInTheDocument();
-    // 가입 전인 사람은 탭 없이 한 장짜리 화면 그대로다.
+    // 가입 전인 사람은 탭 없이 한 장짜리 화면 그대로다 — 채팅 동그란 버튼도 없다.
     expect(screen.queryByRole('tablist', { name: '팀 메뉴' })).not.toBeInTheDocument();
+    expect(document.querySelector('.tm-team-chat-fab')).toBeNull();
   });
 
   it('#1546 mobile 일정 링크는 바로 앞 컨트롤에서 Tab 한 번으로 닿고 Enter로 현재 href를 활성화한다', async () => {
@@ -1463,7 +1469,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
     const detail = seededDetail();
     const expired = new V1ApiError({ status: 'error', statusCode: 401, code: 'UNAUTHENTICATED', message: 'expired', timestamp: '' });
     const retryAuth = vi.fn().mockResolvedValue({ data: undefined, error: expired });
-    teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: false, isFetching: false, isError: true, error: new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_SERVER_ERROR', message: 'temporary auth failure', timestamp: '' }), refetch: retryAuth });
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: false, isFetching: false, isError: true, error: new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: 'temporary auth failure', timestamp: '' }), refetch: retryAuth });
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: { ...detail, viewer: { ...detail.viewer, disabledReason: null } }, isError: false, isPlaceholderData: false });
 
     const rendered = render(<TeamDetailPageClient teamId="team-1" />);
@@ -1480,17 +1486,19 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
     expect(teamApiMocks.useV1TeamJoinEligibility).toHaveBeenLastCalledWith('team-1', { enabled: false });
   });
 
-  it('auth retry returning 500 surfaces the actual error and keeps retry available', async () => {
+  it('auth retry returning 500 shows the try-again message instead of the server English text and keeps retry available', async () => {
     const detail = seededDetail();
-    const serverError = new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_SERVER_ERROR', message: 'temporary auth failure', timestamp: '' });
+    const serverError = new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: 'temporary auth failure', timestamp: '' });
     const retryAuth = vi.fn().mockResolvedValue({ data: undefined, error: serverError });
     teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: false, isFetching: false, isError: true, error: serverError, refetch: retryAuth });
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: { ...detail, viewer: { ...detail.viewer, disabledReason: null } }, isError: false, isPlaceholderData: false });
 
     render(<TeamDetailPageClient teamId="team-1" />);
+    expect(screen.queryByText('로그인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: '로그인 상태 다시 확인' })[0]);
     await waitFor(() => expect(retryAuth).toHaveBeenCalledTimes(1));
-    expect((await screen.findAllByText('temporary auth failure')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('로그인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('temporary auth failure')).toBeNull();
     expect(screen.getAllByRole('button', { name: '로그인 상태 다시 확인' })[0]).toBeEnabled();
     expect(screen.queryByText('신청을 완료했어요.')).toBeNull();
   });

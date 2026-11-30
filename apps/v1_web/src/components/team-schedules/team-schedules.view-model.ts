@@ -1,4 +1,4 @@
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { formatTournamentDateRangeWithTime, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import type {
@@ -170,6 +170,11 @@ export function mapScheduleErrorMessage(err: unknown, fallback: string): string 
   const code = extractErrorCode(err);
   if (code && SCHEDULE_ERROR_MESSAGES[code]) return SCHEDULE_ERROR_MESSAGES[code];
   return extractErrorMessage(err, fallback);
+}
+
+/** 사용자가 직접 누른 쓰기의 화면 안 오류 문구. 전역 안내 창이 뜨는 게이트 오류면 null — 같은 뜻을 한 번 더 그리지 않는다. */
+export function mapScheduleErrorMessageUnlessGated(err: unknown, fallback: string): string | null {
+  return isGloballyHandledError(err) ? null : mapScheduleErrorMessage(err, fallback);
 }
 
 /**

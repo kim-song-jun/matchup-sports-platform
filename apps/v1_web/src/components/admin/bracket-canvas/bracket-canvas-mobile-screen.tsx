@@ -19,6 +19,8 @@ import type { BracketViewControls } from './use-bracket-view-controls';
 
 export interface BracketCanvasMobileScreenProps {
   pool?: StagePool;
+  /** Teams in this pool still tied before an operator's reason (stage plans only). */
+  tiedRegistrationIds?: ReadonlySet<string>;
   sixTeamState?: V1SixTeamBracket | null;
   tournamentId: string;
   registrations: V1AdminTournamentRegistration[];
@@ -42,7 +44,7 @@ function unscheduledOnly(rounds: MobileRound[]): MobileRound[] {
 }
 
 /** 768px 미만의 대진 화면. 도구 메뉴·공개 막대는 위의 도구 줄이 그리고, 여기서는 경기 카드와 시트만 보여 준다. */
-export function BracketCanvasMobileScreen({ pool, sixTeamState, tournamentId, registrations, registrationsState, canWrite, format, showToast, controls }: BracketCanvasMobileScreenProps) {
+export function BracketCanvasMobileScreen({ pool, tiedRegistrationIds, sixTeamState, tournamentId, registrations, registrationsState, canWrite, format, showToast, controls }: BracketCanvasMobileScreenProps) {
   const { data: fullBracket, isPending, isError, error, refetch } = useV1AdminBracket(tournamentId);
   const bracket = useMemo(() => fullBracket && stageBracketView(fullBracket, pool), [fullBracket, pool]);
   const league = pool ? pool.format === 'league' : format === 'league';
@@ -53,8 +55,8 @@ export function BracketCanvasMobileScreen({ pool, sixTeamState, tournamentId, re
   }, [bracket, league]);
   const rounds = useMemo(() => (controls.unscheduledOnly ? unscheduledOnly(allRounds) : allRounds), [allRounds, controls.unscheduledOnly]);
   const standingsGroups = useMemo(
-    () => (bracket === undefined ? [] : buildLeagueStandings({ groups: bracket.groups, standings: bracket.standings })),
-    [bracket],
+    () => (bracket === undefined ? [] : buildLeagueStandings({ groups: bracket.groups, standings: bracket.standings, undecidedTieIds: tiedRegistrationIds })),
+    [bracket, tiedRegistrationIds],
   );
   const candidates = useMemo(() => candidatesFromRegistrations(registrations), [registrations]);
   // 도구 메뉴가 요청한 경기를 시트로 연다 — 열린 뒤에는 요청을 비워 다음 요청이 같은 경기여도 다시 열리게 한다.

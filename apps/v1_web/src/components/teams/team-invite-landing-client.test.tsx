@@ -2,12 +2,14 @@
  * 초대 링크 착지(Task 180 G12) — 링크로는 가입 신청만 보내고, 이미 멤버·대기 중이면 그 상태를, 쓸 수 없는 링크면 이유를 보여 준다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1TeamInviteLink } from '@/types/api';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1TeamInviteLinkMswHandlers, inviteLinkToken, TEAM_INVITE_LINK_MSW } from '@/test/msw/team-invite-link-handlers';
 import { TeamInviteLandingClient } from './team-invite-landing-client';
 
@@ -36,6 +38,8 @@ function renderLanding(token = TOKEN) {
   return render(
     <QueryClientProvider client={queryClient}>
       <TeamInviteLandingClient token={token} />
+      <ActivityProfileRequiredModal />
+      <PhoneVerificationRequiredModal />
     </QueryClientProvider>,
   );
 }
@@ -105,5 +109,45 @@ describe('초대 링크 착지', () => {
     expect(await screen.findByText(title)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '가입 신청하기' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '다른 팀 둘러보기' })).toHaveAttribute('href', '/teams');
+  });
+});
+
+describe('초대 링크 착지 — 가입 신청이 막힐 때', () => {
+  it.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('$code 에 막히면 창만 뜨고, 창을 닫은 화면은 오류 안내 없이 신청 버튼을 다시 보여 준다', async ({ code, message, details, modalTitle, dismiss }) => {
+    const user = userEvent.setup();
+    start({ link: ACTIVE, viewer: eligible });
+    server.use(
+      http.post(`*${JOIN}`, () =>
+        HttpResponse.json({ status: 'error', statusCode: 403, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' }, { status: 403 }),
+      ),
+    );
+    renderLanding();
+
+    await user.click(await screen.findByRole('button', { name: '가입 신청하기' }));
+    expect(await screen.findByText(modalTitle)).toBeInTheDocument();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '가입 신청하기' })).toBeEnabled();
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: '2026-10-01T00:00:00.000Z' }, { status: 500 }), shown: '서버에서 문제가 생겼어요.' },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '가입 신청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.' },
+  ])('$label 로 실패하면 창은 뜨지 않고 화면 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
+    const user = userEvent.setup();
+    start({ link: ACTIVE, viewer: eligible });
+    server.use(http.post(`*${JOIN}`, respond));
+    renderLanding();
+
+    await user.click(await screen.findByRole('button', { name: '가입 신청하기' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

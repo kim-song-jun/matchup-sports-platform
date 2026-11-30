@@ -36,6 +36,8 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<{ key: string; value: string; initialValue: string; fixtureIds: string[]; scheduleTimeId?: string | null; fieldId?: string; expectedVersion?: number } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
+  const [selections, setSelections] = useState<Record<string, string[]>>({});
+  const assigning = useRef(false);
   const editTrigger = useRef<HTMLButtonElement | null>(null);
   const editInput = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -64,7 +66,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
   } };
   const close = () => { if (!busy) onModeChange(null); };
   // 다른 패널로 바뀌거나 닫히면 쓰던 입력·오류는 버린다.
-  useEffect(() => { setError(null); setEditing(null); setEditError(null); }, [mode]);
+  useEffect(() => { setError(null); setEditing(null); setEditError(null); setSelections({}); }, [mode]);
 
   async function saveEntry(event: FormEvent) {
     event.preventDefault();
@@ -95,30 +97,76 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
     finally { setSaving(false); }
   }
 
-  async function assign(fixtureId: string, value: string | CourtChoice | null) {
-    if (!mode || !canWrite || busy) return;
-    const fixture = fixtures.find(item => item.id === fixtureId);
-    if (fixture && value && fixture.game?.state !== 'CANCELLED') {
-      const court = typeof value === 'string' ? fixtureCourtKey(fixture) : value.key;
-      const time = typeof value === 'string' ? value : fixture.scheduledAt;
-      const conflict = findAssignmentConflict(fixtures, fixtureId, time, court);
-      if (conflict) {
-        const accepted = await confirm({ title: '시간·구장이 겹쳐요', confirmLabel: '그대로 배정',
-          message: `${fixtureTitle(conflict, groups)} · ${fixtureName(conflict)} 경기와 시간·구장이 겹쳐요. 그대로 배정할까요?` });
-        if (!accepted) return;
-      }
-    }
-    setError(null); setSaving(true);
+  async function assign(selectionKey: string, selected: V1AdminBracketFixture[], value: string | CourtChoice | null) {
+    if (!mode || !canWrite || busy || assigning.current || !selected.length) return;
+    assigning.current = true;
+    const saved = new Set<string>();
+    const failures: string[] = [];
     try {
-      await update.mutateAsync({ fixtureId, ...assignmentPatch(mode, value) });
+      if (value) {
+        const ids = new Set(selected.map(fixture => fixture.id));
+        const others = fixtures.filter(fixture => !ids.has(fixture.id));
+        const projected = new Map<string, V1AdminBracketFixture>();
+        for (const fixture of selected) {
+          if (fixture.game?.state === 'CANCELLED') continue;
+          const court = typeof value === 'string' ? fixtureCourtKey(fixture) : value.key;
+          const time = typeof value === 'string' ? value : fixture.scheduledAt;
+          const key = time && court ? JSON.stringify([instant(time), court]) : null;
+          const conflict = findAssignmentConflict(others, fixture.id, time, court) ?? (key ? projected.get(key) : undefined);
+          if (conflict && !await confirm({ title: '시간·구장이 겹쳐요', confirmLabel: '그대로 배정',
+            message: `${fixtureTitle(fixture, groups)}와 ${fixtureTitle(conflict, groups)} · ${fixtureName(conflict)} 경기의 시간·구장이 겹쳐요. 선택한 경기를 그대로 배정할까요?` })) return;
+          if (key) projected.set(key, fixture);
+          if (conflict) break;
+        }
+      }
+      setError(null);
+      setSaving(true);
+      const patch = assignmentPatch(mode, value);
+      for (const fixture of selected) {
+        try {
+          await update.mutateAsync({ fixtureId: fixture.id, ...patch });
+          saved.add(fixture.id);
+        } catch (err) {
+          failures.push(`${fixtureTitle(fixture, groups)}: ${extractErrorMessage(err, '저장하지 못했어요.')}`);
+        }
+      }
+      setSelections(previous => ({ ...previous, [selectionKey]: (previous[selectionKey] ?? []).filter(id => !saved.has(id)) }));
       const refreshed = await bracket.refetch();
-      if (refreshed.isError) {
-        setError('배정은 저장됐지만 최신 대진을 불러오지 못했어요. 다시 불러와 확인해 주세요.');
+      if (failures.length || refreshed.isError) {
+        const result = `${selected.length}경기 중 ${saved.size}경기의 ${label} 배정을 ${value ? '저장' : '해제'}했어요.`;
+        setError([result, ...failures, ...(refreshed.isError ? ['최신 대진을 불러오지 못했어요. 다시 불러와 확인해 주세요.'] : [])].join(' '));
         return;
       }
-      showToast(`${label} 배정을 ${value ? '저장' : '해제'}했어요.`, 'success');
-    } catch (err) { setError(extractErrorMessage(err, `${label} 배정을 저장하지 못했어요.`)); }
-    finally { setSaving(false); }
+      showToast(`${saved.size}경기의 ${label} 배정을 ${value ? '저장' : '해제'}했어요.`, 'success');
+    } finally {
+      assigning.current = false;
+      setSaving(false);
+    }
+  }
+  function selectionControls(key: string, title: string, rows: V1AdminBracketFixture[], value: string | CourtChoice | null, enabled = true) {
+    if (!canWrite || (!value && !rows.length)) return null;
+    const ids = selections[key] ?? [];
+    const selected = rows.filter(row => ids.includes(row.id));
+    const all = selected.length === rows.length;
+    const action = value ? '배정' : '해제';
+    return <fieldset aria-label={title} disabled={busy || !enabled} className="flex min-w-0 flex-col gap-2">
+      <legend className="tm-text-label font-semibold">{title}</legend>
+      {rows.length === 0 ? <p className="tm-text-caption">배정할 경기가 없어요.</p> : <label className="flex min-h-11 items-center gap-2 tm-text-label">
+        <input type="checkbox" checked={all} onChange={() => setSelections(previous => ({ ...previous, [key]: all ? [] : rows.map(row => row.id) }))} />
+        전체 선택
+      </label>}
+      <div className="max-h-48 overflow-y-auto overscroll-contain" style={{ touchAction: 'pan-y' }}>
+        {rows.map(row => <label key={row.id} className="flex min-h-11 items-center gap-2 py-2 tm-text-label">
+          <input type="checkbox" value={row.id} checked={ids.includes(row.id)} onChange={event => {
+            const checked = event.currentTarget.checked;
+            setSelections(previous => ({ ...previous, [key]: checked ? [...(previous[key] ?? []), row.id] : (previous[key] ?? []).filter(id => id !== row.id) }));
+          }} />
+          <span className="min-w-0 break-words">{fixtureTitle(row, groups)} · {fixtureName(row)}</span>
+        </label>)}
+      </div>
+      <Button type="button" variant="outline" disabled={busy || !enabled || !selected.length}
+        onClick={() => void assign(key, selected, value)}>선택한 {selected.length}경기 {action}</Button>
+    </fieldset>;
   }
   async function add(event: FormEvent) {
     event.preventDefault(); setError(null);
@@ -157,11 +205,11 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
       <p className="tm-text-caption text-[var(--text-muted)]" role="status">{label} 배정 {assignedCount}/{fixtures.length}경기 · 미배정 {fixtures.length - assignedCount}경기</p>
       {canWrite && (mode === 'time' || canManageFields) ? <form onSubmit={event => void add(event)} className="flex flex-col gap-2">
         <label htmlFor={`${id}-add-${mode}`} className="tm-text-label">{label} 추가{mode === 'time' ? ' (한국 시간)' : ''}</label>
-        <div className="flex items-center gap-2">
-          <input id={`${id}-add-${mode}`} className="tm-input min-w-0 flex-1" type={mode === 'time' ? 'datetime-local' : 'text'}
+        <div className="flex flex-wrap items-center gap-2">
+          <input id={`${id}-add-${mode}`} className={`tm-input min-w-0 ${mode === 'time' ? 'flex-[1_1_15.5rem]' : 'flex-1'}`} type={mode === 'time' ? 'datetime-local' : 'text'}
             value={mode === 'time' ? timeDraft : courtDraft} maxLength={mode === 'court' ? 120 : undefined} required disabled={busy || unavailable}
             placeholder={mode === 'court' ? '예: A구장' : undefined} onChange={event => mode === 'time' ? setTimeDraft(event.target.value) : setCourtDraft(event.target.value)} />
-          <Button type="submit" variant="outline" disabled={busy || unavailable} loading={addTime.isPending || addField.isPending}>추가</Button>
+          <Button type="submit" variant="outline" className="ml-auto" disabled={busy || unavailable} loading={addTime.isPending || addField.isPending}>추가</Button>
         </div>
       </form> : mode === 'court' && canWrite ? <p className="tm-text-caption text-[var(--text-muted)]">구장 등록은 플랫폼 운영자가 할 수 있어요. 등록된 구장은 배정할 수 있어요.</p> : null}
       <p className="tm-text-caption text-[var(--text-muted)]">{mode === 'court' ? '구장을 바꿔도 경기 시간은 유지돼요.' : '시간을 바꿔도 경기 구장은 유지돼요.'} 제목을 누르면 경기 목록을 접거나 펼칠 수 있어요.</p>
@@ -207,13 +255,9 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
               {assigned.map(fixture => <div key={fixture.id} className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-soft)] p-3">
                 <div className="min-w-0"><p className="tm-text-caption text-[var(--text-muted)]">{fixtureTitle(fixture, groups)}</p><p className="break-words tm-text-label font-semibold">{fixtureName(fixture)}</p>
                   <p className="tm-text-caption text-[var(--text-muted)]">{mode === 'time' ? courts.find(court => court.key === fixtureCourtKey(fixture))?.name ?? '구장 미정' : fixture.scheduledAt ? `${formatKstDateShort(fixture.scheduledAt)} ${formatKstTime(fixture.scheduledAt)}` : '시간 미정'}</p></div>
-                {canWrite ? <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost min-h-11 shrink-0" aria-label={`${fixtureName(fixture)} ${label} 해제`} disabled={busy} onClick={() => void assign(fixture.id, null)}>해제</button> : null}
               </div>)}
-              {canWrite ? <><label className="sr-only" htmlFor={`${id}-assign-${index}`}>{entry.title}에 경기 배정</label>
-                <select id={`${id}-assign-${index}`} className="tm-input w-full" value="" disabled={busy || !entry.active} onChange={event => { if (event.target.value) void assign(event.target.value, entry.value); }}>
-                  <option value="">＋ 경기 선택해서 배정</option>
-                  {candidates.map(fixture => <option key={fixture.id} value={fixture.id}>{fixtureTitle(fixture, groups)} · {fixtureName(fixture)}</option>)}
-                </select></> : null}
+              {selectionControls(stateKey + ':clear', `${entry.title} 경기 해제`, assigned, null)}
+              {selectionControls(stateKey + ':assign', `${entry.title}에 경기 배정`, candidates, entry.value, entry.active)}
             </div> : null}
           </details>{editable ? <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost absolute right-0 top-3 min-h-11"
             aria-label={`${entry.title} ${mode === 'court' ? '이름' : '시간'} 수정`} aria-expanded={editingEntry} aria-controls={`${id}-edit-form-${index}`} disabled={busy}

@@ -205,7 +205,7 @@ export function MultiFinalAssignmentDialog({ initialFinal, tournamentId, open, o
             <Button variant="neutral" disabled={!ready || crossPolicy && openTieSeat} onClick={() => void recommend()}>{crossPolicy ? '무작위 추천 배치 만들기' : '공식 순위로 추천 배치 만들기'}</Button>
             {openTieSeat && policy === 'rank_order' && <p className="tm-text-caption">동률인 {openSeats.map(entry => entry.seat + 1).join('·')}번 시드는 비워 두고 나머지 {slots.length - openSeats.length}자리만 채워요. 위에서 팀을 고르면 그 자리가 채워져요.</p>}
             <SectionTitle title={`${name || '토너먼트'} 진출팀 · ${seated.length}/${slots.length}팀`} />
-            <p className="tm-text-caption">팀 선택이나 시드 순서를 직접 바꾸면 기본 수동 배치로 전환돼요. 다른 토너먼트에서 이미 확정한 팀은 중복 선택할 수 없어요.</p>
+            <p className="tm-text-caption">직접 바꾸면 수동 배치가 돼요.</p>
             {seated.some(id => !registrations.some(row => row.id === id)) && <Button variant="neutral" onClick={() => edit(drop(id => !registrations.some(row => row.id === id)))}>확정 명단에 없는 팀 제외</Button>}
             <div className="grid gap-2 sm:grid-cols-2">{registrations.map(reg => <label key={reg.id} className="flex min-h-11 items-center gap-2 tm-text-label">
               <input type="checkbox" checked={ids.includes(reg.id)} disabled={!ready || otherIds.has(reg.id) && !ids.includes(reg.id)} onChange={event => event.target.checked ? check(reg.id) : edit(drop(id => id === reg.id))} />

@@ -227,7 +227,6 @@ export default function AdminOverviewPage() {
     <>
       <AdminPageHeader
         title="대시보드"
-        description="처리할 일과 플랫폼 현황을 한 화면에서 확인해요."
       />
 
       {/* ── 할 일 (최상단 — 처리 대기 신호가 항상 첫눈에) ─────────────── */}

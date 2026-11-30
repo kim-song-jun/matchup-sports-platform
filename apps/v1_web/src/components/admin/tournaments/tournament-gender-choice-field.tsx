@@ -20,7 +20,6 @@ interface TournamentGenderChoiceFieldProps {
   /** 이 칸에 「기본」 표시를 붙인다. */
   readonly defaultValue: GenderChoice;
   readonly disabled?: boolean;
-  readonly hint?: ReactNode;
   /** 선택 칸 아래에 그릴 내용 — 혼성일 때 펼칠 인원 칸처럼 호출부가 정한다. */
   readonly children?: ReactNode;
 }
@@ -33,14 +32,12 @@ export function TournamentGenderChoiceField({
   onChange,
   defaultValue,
   disabled,
-  hint,
   children,
 }: TournamentGenderChoiceFieldProps) {
   const groupName = useId();
   return (
     <fieldset className="min-w-0" disabled={disabled}>
       <legend className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)]">성별</legend>
-      {hint ? <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-caption)]">{hint}</p> : null}
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {GENDER_CHOICE_OPTIONS.map(([option, label]) => {
           const selected = value === option;

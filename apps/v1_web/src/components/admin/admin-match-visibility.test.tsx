@@ -65,6 +65,13 @@ function renderCard(match: V1AdminMatchDetail, canWrite = true) {
 }
 
 describe('AdminMatchVisibilityCard — 숨기기', () => {
+  it('숨기면 생기는 일을 한 줄로 알리고, 사유 입력 칸이 말하는 감사 기록은 되풀이하지 않는다', () => {
+    renderCard(VISIBLE);
+
+    expect(screen.getByText('숨기면 목록·검색·「내 매치」·채팅에서 사라져요. 기록은 지우지 않아요.')).toBeInTheDocument();
+    expect(screen.queryByText(/사이트맵/)).not.toBeInTheDocument();
+  });
+
   it('사유가 비어 있는 동안 확인 버튼이 잠기고, 사유를 쓰면 숨기고 토스트로 알린다', async () => {
     const user = userEvent.setup();
     const onToast = renderCard(VISIBLE);

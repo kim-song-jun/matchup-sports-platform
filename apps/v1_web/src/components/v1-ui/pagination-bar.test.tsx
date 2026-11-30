@@ -14,7 +14,7 @@
  * 리셋 자체를 `@layer base` 로 옮기는 근본 수정은 하지 않았다 — 저장소의 `tm-btn-*` 버튼들이
  * 정상 렌더되는 것도 그 unlayered 우선순위 덕이라, 전수 조사 없이 옮기면 다른 버튼이 깨진다.
  */
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PaginationBar } from './pagination-bar';
 
@@ -54,5 +54,17 @@ describe('PaginationBar — 글자 크기', () => {
       expect(b.className).toContain('min-w-[44px]');
       expect(b.className).toContain('min-h-[44px]');
     });
+  });
+});
+
+describe('PaginationBar — 쪽 번호 줄', () => {
+  it('6쪽이면 넓은 화면에서 보일 번호가 모두 버튼으로 있고 지금 쪽만 현재 쪽이다', () => {
+    render(<PaginationBar page={3} totalPages={6} total={118} limit={20} onPageChange={vi.fn()} />);
+
+    for (let n = 1; n <= 6; n += 1) {
+      expect(screen.getByRole('button', { name: `${n}페이지` })).toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: '3페이지' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: '2페이지' })).not.toHaveAttribute('aria-current');
   });
 });

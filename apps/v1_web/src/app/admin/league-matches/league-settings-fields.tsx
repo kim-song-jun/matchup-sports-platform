@@ -7,6 +7,7 @@ import {
   MIN_TEAM_FOUL_THRESHOLD,
   parseTeamFoulThresholdInput,
   TEAM_FOUL_THRESHOLD_ERROR,
+  TEAM_FOUL_THRESHOLD_HINT,
 } from '@/lib/team-foul-counter';
 
 const fieldClass =
@@ -37,7 +38,7 @@ export function LeagueTeamCapacityField({ value, onChange, disabled, minimumTeam
         value={value} disabled={disabled} aria-invalid={error !== null} aria-describedby={`${id}-hint`}
         onChange={event => onChange(event.target.value)} className={fieldClass} />
       <p id={`${id}-hint`} className="mt-1 tm-text-caption text-[var(--text-muted)]">
-        {error ?? '비워 두면 참가팀 수에 제한이 없어요. 팀당 선수 인원과는 별개예요.'}
+        {error ?? '비우면 제한이 없어요.'}
       </p>
     </div>
   );
@@ -131,8 +132,8 @@ export function LeaguePlannedFixtureField({
       </div>
       <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         {teamCount >= 2
-          ? `${teamCount}팀이 한 번씩 만나면 ${counts.single}경기, 두 번씩이면 ${counts.double}경기예요. 대진을 만들 때 이 수만큼 만들고, 나중에 경기를 더 추가할 수 있어요. 이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.`
-          : '대진을 만들 때 이 수만큼 만들고, 나중에 경기를 더 추가할 수 있어요. 이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.'}
+          ? `${teamCount}팀이 한 번씩 만나면 ${counts.single}경기, 두 번씩이면 ${counts.double}경기예요. 이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.`
+          : '이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.'}
       </p>
     </div>
   );
@@ -172,7 +173,7 @@ export function LeagueTeamFoulThresholdField({ value, onChange, disabled }: {
       </div>
       {error !== null && <p role="alert" className="mt-1 text-[length:var(--font-size-caption)] text-[var(--red700)]">{error}</p>}
       <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-        한 팀의 파울이 이 개수에 이르면 경기 운영 화면이 &lsquo;다음부터 10m 프리킥&rsquo;으로 예고하고, 이 개수를 넘으면 &lsquo;10m 프리킥&rsquo;으로 알려요. 비우면 {DEFAULT_TEAM_FOUL_THRESHOLD}개예요. 리그를 연 뒤에도 규정 탭에서 바꿀 수 있어요.
+        {TEAM_FOUL_THRESHOLD_HINT} 비우면 {DEFAULT_TEAM_FOUL_THRESHOLD}개예요. 리그를 연 뒤에도 규정 탭에서 바꿀 수 있어요.
       </p>
     </div>
   );

@@ -42,6 +42,11 @@ describe('LeagueFeeCard', () => {
   });
 
   describe('배지', () => {
+    it('참가비를 정하는 때와 안내가 나오는 곳을 한 줄로 알린다', () => {
+      renderCard(paid);
+      expect(screen.getByText('신청 열기 전에 정해요. 팀장 입금 안내에 그대로 나와요.')).toBeInTheDocument();
+    });
+
     it('이어받음은 "미설정이고 금액이 있을 때"만 뜬다', () => {
       renderCard({ ...paid, entryFeeConfiguredAt: null });
       expect(screen.getByText('직전 시즌 설정을 이어받았어요')).toBeInTheDocument();

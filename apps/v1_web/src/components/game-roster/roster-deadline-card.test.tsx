@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { V1TournamentStatus } from '@/types/api';
 import { describe, expect, it } from 'vitest';
-import { TournamentRosterDeadlineCard } from './tournament-roster-client';
+import { TournamentRosterDeadlineCard, getRegistrationDeadlineState } from './roster-deadline-card';
 
 // 픽스처의 시각에 오프셋(+09:00)을 명시한다. 타임존 없는 '2026-07-20T18:30:00' 은
 // `new Date()` 가 **실행 머신의 로컬 시간**으로 해석하므로, 같은 문자열이 KST 개발
@@ -262,5 +262,16 @@ describe('TournamentRosterDeadlineCard', () => {
       expect(screen.queryByText('리그 기간')).not.toBeInTheDocument();
       expect(screen.getByText('신청 접수 중')).toBeInTheDocument();
     });
+  });
+});
+
+describe('getRegistrationDeadlineState', () => {
+  it('classifies registration deadlines independently from roster lock state', () => {
+    const now = new Date('2026-07-20T12:00:00Z').getTime();
+
+    expect(getRegistrationDeadlineState('2026-07-20T13:00:00Z', now)).toBe('upcoming');
+    expect(getRegistrationDeadlineState('2026-07-20T11:00:00Z', now)).toBe('closed');
+    expect(getRegistrationDeadlineState(null, now)).toBe('unscheduled');
+    expect(getRegistrationDeadlineState('invalid', now)).toBe('unscheduled');
   });
 });

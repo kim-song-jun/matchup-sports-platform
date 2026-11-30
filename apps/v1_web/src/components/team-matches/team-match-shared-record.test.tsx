@@ -682,6 +682,21 @@ describe('shared record participant flow', () => {
     expect(screen.queryByText('1경기')).toBeNull();
   });
 
+  it('서브매치가 있어도 점수 합산 설명은 서브매치 칸에 한 번만 나온다', () => {
+    state.data = { ...state.data, subMatches: [{ id: 'sub-1', title: '1경기', order: 0, scores: [{ sideId: 'home', score: 0 }, { sideId: 'away', score: 0 }] }] };
+    render(<TeamMatchSharedRecord teamMatchId="match" />);
+
+    expect(screen.getByText('필요할 때만 나눠 기록해요. 점수는 자동으로 더해져요.')).toBeInTheDocument();
+    expect(screen.queryByText(/모든 골을 합산한 팀매치 최종 점수/)).not.toBeInTheDocument();
+  });
+
+  it('기록을 고칠 수 없는 사람에게는 누가 고칠 수 있는지 한 줄로 알린다', () => {
+    state.data = { ...state.data, participant: false, operator: false, canEdit: false, ownSideId: null };
+    render(<TeamMatchSharedRecord teamMatchId="match" />);
+
+    expect(screen.getByText('참석 선수·팀장·매니저·운영자가 고칠 수 있어요.')).toBeInTheDocument();
+  });
+
   it('creates an optional submatch without removing the shared participant controls', async () => {
     render(<TeamMatchSharedRecord teamMatchId="match" />);
     fireEvent.click(screen.getByRole('button', { name: '서브매치 추가' }));

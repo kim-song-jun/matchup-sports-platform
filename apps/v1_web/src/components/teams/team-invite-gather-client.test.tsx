@@ -46,11 +46,20 @@ function start(role: string, init: Parameters<typeof createV1TeamInviteLinkMswHa
   server.listen({ onUnhandledRequest: 'error' });
 }
 
-beforeEach(() => vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1'));
+// jsdom 에는 scrollIntoView 가 없다 — 호출 대상과 인자만 본다.
+const scrollIntoView = vi.fn();
+const originalScrollIntoView = Element.prototype.scrollIntoView;
+
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
+  scrollIntoView.mockClear();
+  Element.prototype.scrollIntoView = scrollIntoView;
+});
 afterEach(() => {
   server.close();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+  Element.prototype.scrollIntoView = originalScrollIntoView;
 });
 
 function renderPage() {
@@ -102,7 +111,7 @@ describe('초대 링크', () => {
 
     await user.click(screen.getByRole('button', { name: '새 링크로 바꾸기' }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('이전 링크는 더 이상 쓸 수 없어요');
+    expect(dialog).toHaveTextContent('이미 보낸 링크로는 더 이상 가입 신청을 받지 못해요.');
     await user.click(within(dialog).getByRole('button', { name: '취소' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(linkPosts()).toHaveLength(0);
@@ -119,7 +128,7 @@ describe('초대 링크', () => {
     start('owner', { link: expired });
     renderPage();
 
-    expect(await screen.findByText(/9월 30일 \(수\) 오후 12:00에 링크가 만료됐어요/)).toBeInTheDocument();
+    expect(await screen.findByText('9월 30일 (수) 오후 12:00에 링크가 만료됐어요.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: '초대 링크' })).not.toBeInTheDocument();
     expect(linkPosts()).toHaveLength(0);
 
@@ -152,7 +161,7 @@ describe('초대 링크', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('아직 초대 링크가 없어요.')).toBeInTheDocument();
     expect(attempts).toBe(1);
     expect(screen.queryByText(message)).not.toBeInTheDocument();
     expect(screen.queryByText('링크를 준비하고 있어요…')).not.toBeInTheDocument();
@@ -194,7 +203,7 @@ describe('초대 링크', () => {
     expect(screen.queryByText(modalTitle)).not.toBeInTheDocument();
     expect(screen.queryByText(message)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
+    expect(screen.getByText('아직 초대 링크가 없어요.')).toBeInTheDocument();
   });
 
   it('자동 만들기가 서버 오류로 실패한 뒤 다시 누른 「새 링크 만들기」가 게이트에 막혀도 「링크를 준비하고 있어요」에 갇히지 않고 안내 한 줄과 버튼을 보여 준다', async () => {
@@ -224,7 +233,7 @@ describe('초대 링크', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '다음에 할게요' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    expect(await screen.findByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('아직 초대 링크가 없어요.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '새 링크 만들기' })).toBeEnabled();
     expect(screen.queryByText('링크를 준비하고 있어요…')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -391,5 +400,104 @@ describe('여러 명 초대', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('서버에서 문제가 생겼어요.');
     expect(screen.getByRole('button', { name: '김선수 빼기' })).toBeInTheDocument();
+  });
+
+  describe('실패 안내가 하단 고정 「팀 홈으로」 줄에 가려지지 않게 한다', () => {
+    const activeLink: V1TeamInviteLink = { teamId, status: 'active', token: inviteLinkToken(3), expiresAt: '2026-10-08T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z' };
+
+    async function sendOne() {
+      const user = userEvent.setup();
+      renderPage();
+      await user.type(await screen.findByRole('textbox', { name: '초대할 사람 추가' }), '김선수{Enter}');
+      await user.click(screen.getByRole('button', { name: '1명에게 초대 보내기' }));
+    }
+
+    function failBatch() {
+      server.use(
+        http.post(`*/api/v1/teams/${teamId}/invitations/batch`, () =>
+          HttpResponse.json(
+            { status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: '2026-10-01T00:00:00.000Z' },
+            { status: 500 },
+          ),
+        ),
+      );
+    }
+
+    it('실패 안내가 생기면 그 안내를 고정 줄 높이만큼 비워 두고 부드럽게 스크롤한다', async () => {
+      start('owner', { link: activeLink });
+      failBatch();
+      await sendOne();
+
+      const alert = await screen.findByRole('alert');
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+      const target = scrollIntoView.mock.contexts[0] as HTMLElement;
+      expect(target).toContainElement(alert);
+      expect(target).toHaveClass('tm-scroll-above-fixed-cta');
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
+    });
+
+    it('움직임 줄이기 설정이면 즉시 이동한다', async () => {
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query) => ({ matches: query === '(prefers-reduced-motion: reduce)', media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+      );
+      start('owner', { link: activeLink });
+      failBatch();
+      await sendOne();
+
+      await screen.findByRole('alert');
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', behavior: 'auto' }));
+    });
+
+    it('실패가 반복되면 안내가 새로 생길 때마다 다시 스크롤한다', async () => {
+      const user = userEvent.setup();
+      start('owner', { link: activeLink });
+      failBatch();
+      await sendOne();
+      await screen.findByRole('alert');
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+
+      await user.click(screen.getByRole('button', { name: '1명에게 초대 보내기' }));
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(2));
+    });
+
+    it('대조군 - 보내기가 성공하면 스크롤하지 않는다', async () => {
+      start('owner', { link: activeLink, people: [{ email: 'kim@example.com', nickname: '김선수' }] });
+      await sendOne();
+
+      expect(await screen.findByText('1명에게 초대를 보냈어요.')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it('고정 줄은 늦게 그려져도 그 높이를 스크롤 영역에 알려 준다', async () => {
+      // jsdom 에는 레이아웃이 없다 — 고정 줄만 position:fixed·높이 89px 로 보이게 한다.
+      const style = document.head.appendChild(document.createElement('style'));
+      style.textContent = '.tm-fixed-cta { position: fixed; }';
+      const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('tm-fixed-cta') ? 89 : 0;
+        },
+      });
+      try {
+        start('owner', { link: activeLink });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        const { container } = render(
+          <QueryClientProvider client={queryClient}>
+            <div className="tm-scroll-area">
+              <TeamInviteGatherPageClient teamId={teamId} />
+            </div>
+          </QueryClientProvider>,
+        );
+
+        await screen.findByRole('link', { name: '팀 홈으로' });
+        const scrollArea = container.querySelector<HTMLElement>('.tm-scroll-area');
+        expect(scrollArea?.style.getPropertyValue('--tm-create-cta-height')).toBe('89px');
+      } finally {
+        style.remove();
+        if (offsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
+      }
+    });
   });
 });

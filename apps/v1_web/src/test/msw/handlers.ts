@@ -1162,10 +1162,6 @@ export const v1MswHandlers = [
       status: 'active',
     });
   }),
-  http.post(`${api}/chat/rooms/:roomId/leave`, ({ params }) => {
-    v1ChatRoomsFixture.items = v1ChatRoomsFixture.items.filter((item) => item.roomId !== params.roomId);
-    return ok({ roomId: params.roomId, status: 'left' });
-  }),
   http.get(`${api}/notifications`, () => ok(v1NotificationsFixture)),
   http.get(`${api}/reviews`, ({ request }) => {
     const tab = new URL(request.url).searchParams.get('tab');

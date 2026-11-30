@@ -1,37 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import {
-  formatRosterBirthDate,
-  getMemberIneligibility,
-  getRegistrationDeadlineState,
+  getRosterDeadlineState,
   isTournamentRosterMutable,
-  normalizeBirthDateForInput,
+  rosterEditBlockReason,
   tournamentRosterClosedMessage,
-  normalizeProfileText,
-} from './tournament-roster-client';
+} from './roster-editability';
 
-describe('tournament roster profile/date helpers', () => {
-  it('normalizes team member profile fields before registerability checks use them', () => {
-    expect(normalizeProfileText('  홍길동  ')).toBe('홍길동');
-    expect(normalizeProfileText(null)).toBe('');
-    expect(normalizeBirthDateForInput('19950315')).toBe('1995-03-15');
-    expect(normalizeBirthDateForInput('1995.3.5')).toBe('1995-03-05');
-    expect(normalizeBirthDateForInput('1995-03-15T00:00:00.000Z')).toBe('1995-03-15');
+const PAST_DEADLINE = '2020-01-01T00:00:00.000Z';
+const FUTURE_DEADLINE = '2099-01-01T00:00:00.000Z';
+
+describe('getRosterDeadlineState', () => {
+  it('never blocks when there is no roster deadline set', () => {
+    expect(getRosterDeadlineState(null, null)).toEqual({ blocked: false, overridden: false });
   });
 
-  it('does not render invalid birthDateSnapshot values as NaN.NaN.NaN', () => {
-    expect(formatRosterBirthDate('1995-03-15')).toBe('1995.03.15');
-    expect(formatRosterBirthDate('19950315')).toBe('1995.03.15');
-    expect(formatRosterBirthDate('not-a-date')).toBe('미입력');
-    expect(formatRosterBirthDate(null)).toBe('미입력');
+  it('does not block before the deadline', () => {
+    expect(getRosterDeadlineState(FUTURE_DEADLINE, null)).toEqual({ blocked: false, overridden: false });
   });
 
-  it('classifies registration deadlines independently from roster lock state', () => {
-    const now = new Date('2026-07-20T12:00:00Z').getTime();
+  it('blocks after the deadline when there is no override', () => {
+    expect(getRosterDeadlineState(PAST_DEADLINE, null)).toEqual({ blocked: true, overridden: false });
+  });
 
-    expect(getRegistrationDeadlineState('2026-07-20T13:00:00Z', now)).toBe('upcoming');
-    expect(getRegistrationDeadlineState('2026-07-20T11:00:00Z', now)).toBe('closed');
-    expect(getRegistrationDeadlineState(null, now)).toBe('unscheduled');
-    expect(getRegistrationDeadlineState('invalid', now)).toBe('unscheduled');
+  it('does not block after the deadline when an override is present, and flags it as overridden', () => {
+    expect(getRosterDeadlineState(PAST_DEADLINE, '2020-01-02T00:00:00.000Z')).toEqual({
+      blocked: false,
+      overridden: true,
+    });
+  });
+
+  it('treats an invalid deadline string as not blocking', () => {
+    expect(getRosterDeadlineState('not-a-date', null)).toEqual({ blocked: false, overridden: false });
   });
 });
 
@@ -107,42 +106,19 @@ describe('tournamentRosterClosedMessage', () => {
   });
 });
 
-// 감사 finding #49: 명단 추가 화면이 실명·생년월일·휴대폰만 보고 "선택 가능"으로 표시해,
-// 여성부 대회의 남성 팀원·mixed 대회의 성별 미등록 팀원이 눌러 봐야 서버 400을 받았다.
-// 서버 evaluateRosterCandidate(tournament-players.service.ts)와 같은 메시지로 미리 판정한다.
-describe('getMemberIneligibility', () => {
-  const completeMaleMember = { realName: '김선수', birthDate: '1995-03-15', phone: '01011112222', gender: 'male' as const };
-  const completeFemaleMember = { ...completeMaleMember, gender: 'female' as const };
+// 서버 assertRosterMutable 과 같은 순서 — 종료 > 잠금 > 취소 > 제출 마감. 앞선 사유가 있으면 뒤 사유는 가려진다.
+describe('rosterEditBlockReason', () => {
+  const none = { isTournamentRosterClosed: false, isRosterLocked: false, isRosterEditBlockedByStatus: false, isRosterDeadlineBlocked: false };
 
-  it('allows a profile-complete member when the tournament has no gender restriction', () => {
-    expect(getMemberIneligibility(completeMaleMember, null)).toBeNull();
+  it('막힌 사유가 없으면 null 이다', () => {
+    expect(rosterEditBlockReason(none)).toBeNull();
   });
 
-  it('blocks incomplete profiles with the same message the server uses', () => {
-    const result = getMemberIneligibility({ realName: '', birthDate: '', phone: '', gender: null }, null);
-    // 빠진 칸과 채우는 곳(팀원 본인의 프로필 수정)을 함께 말한다 — 서버 evaluateRosterCandidate 와 같은 기준.
-    expect(result).toEqual({
-      listReason: '실명·생년월일·휴대폰 번호 미입력',
-      message: '이 팀원의 프로필에 실명·생년월일·휴대폰 번호가 없어 선수로 등록할 수 없어요. 팀원에게 마이 > 프로필 수정에서 입력해 달라고 요청해 주세요.',
-    });
-  });
-
-  it('blocks a male member in a female-only tournament', () => {
-    const result = getMemberIneligibility(completeMaleMember, 'female');
-    expect(result?.message).toBe('여성부 대회에는 여성 팀원만 등록할 수 있어요.');
-  });
-
-  it('allows a female member in a female-only tournament', () => {
-    expect(getMemberIneligibility(completeFemaleMember, 'female')).toBeNull();
-  });
-
-  it('blocks a mixed-tournament member with no gender on file, even with a complete profile otherwise', () => {
-    const result = getMemberIneligibility({ ...completeMaleMember, gender: null }, 'mixed');
-    expect(result?.message).toBe('이 팀원의 프로필에 성별이 없어 선수로 등록할 수 없어요. 팀원에게 마이 > 프로필 수정에서 입력해 달라고 요청해 주세요.');
-  });
-
-  it('allows a mixed-tournament member with any gender on file', () => {
-    expect(getMemberIneligibility(completeMaleMember, 'mixed')).toBeNull();
-    expect(getMemberIneligibility(completeFemaleMember, 'mixed')).toBeNull();
+  it('사유가 겹치면 종료, 잠금, 취소, 제출 마감 순으로 하나만 말한다', () => {
+    const all = { isTournamentRosterClosed: true, isRosterLocked: true, isRosterEditBlockedByStatus: true, isRosterDeadlineBlocked: true };
+    expect(rosterEditBlockReason(all)).toBe('closed');
+    expect(rosterEditBlockReason({ ...all, isTournamentRosterClosed: false })).toBe('locked');
+    expect(rosterEditBlockReason({ ...all, isTournamentRosterClosed: false, isRosterLocked: false })).toBe('cancelled');
+    expect(rosterEditBlockReason({ ...none, isRosterDeadlineBlocked: true })).toBe('deadline');
   });
 });

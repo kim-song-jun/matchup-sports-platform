@@ -15,13 +15,9 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'site-info', label: '사업자 정보' },
 ];
 
-const DESCRIPTIONS: Record<TabKey, string> = {
-  integrations:
-    '카카오맵 API 키를 등록하면 대회 상세의 현장 안내에 실제 지도와 내비게이션 길찾기가 표시돼요. 등록하지 않아도 기존 네이버 지도 검색 링크는 그대로 동작해요.',
-  reviews:
-    '경기 결과가 확정된 뒤 참가자가 상대팀·상대 선수 후기를 쓸 수 있는 기간이에요. 대회 경기와 팀 매치 모두에 함께 적용돼요.',
-  'site-info':
-    '공개 소개 페이지의 푸터 사업자 정보와 문의 페이지의 연락처·비회원 문의 보관 기간이에요.',
+const DESCRIPTIONS: Partial<Record<TabKey, string>> = {
+  integrations: '등록하면 대회 현장 안내에 지도와 길찾기가 보여요.',
+  reviews: '결과 확정 뒤 후기를 쓸 수 있는 기간이에요. 대회·팀매치 모두에 적용돼요.',
 };
 
 const TAB_BODIES: Record<TabKey, () => React.JSX.Element> = {

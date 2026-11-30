@@ -3138,22 +3138,9 @@ label.tm-btn:focus-within {
   background: var(--grey150);
 }
 
-/* 2026-08-12: [인라인 style 우선순위 fix] 아래 두 클래스는 원래 JSX에 인라인
-   style={{ background: 'var(--grey100)' }}가 같이 있어서, 다크 전용 클래스
-   오버라이드를 아무리 추가해도 인라인이 항상 이겨 dead code였다(라이트/다크
-   전부 이 CSS로만 배경을 관리하도록 인라인 background를 제거 — 해당 .tsx도 함께 수정). */
-.tm-roster-player-initial {
-  background: var(--grey100);
-}
-/* [토큰 충돌 fix] 다크모드에서 --grey100(#1c1e24)이 부모 <Card pad={0}>의
-   --card-surface(#1c1e24)와 완전히 같아 명단 선수 이니셜 배지 경계가 사라진다
-   (라이트모드는 grey100 #f2f4f6 vs card-surface #fff라 구분됨). 신규 토큰 없이
-   --grey150(다크 #20222a, card-surface와 구분)으로 다크 전용 오버라이드 —
-   .tm-quick-icon과 동일 패턴. tournament-roster-client.tsx PlayerRow 이니셜 배지. */
-:root.dark .tm-roster-player-initial {
-  background: var(--grey150);
-}
-
+/* [인라인 style 우선순위 fix] 아래 클래스는 JSX에 인라인 style={{ background: 'var(--grey100)' }}가
+   같이 있으면 다크 전용 클래스 오버라이드를 인라인이 항상 이긴다 — 라이트/다크 전부 이 CSS로만
+   배경을 관리한다. */
 .tm-guide-step-num {
   background: var(--grey100);
 }
@@ -4316,6 +4303,11 @@ label.tm-btn:focus-within {
   background: var(--bg);
 }
 
+/* 하단 고정 줄(.tm-fixed-cta) 위로 스크롤해 보여 줄 대상 — 높이는 useCreateCtaSpace 가 잰 값이다. */
+.tm-scroll-above-fixed-cta {
+  scroll-margin-bottom: calc(var(--tm-create-cta-height, 0px) + 12px);
+}
+
 .tm-match-detail-fixed-cta-state {
   display: flex;
   align-items: center;
@@ -4430,6 +4422,11 @@ label.tm-btn:focus-within {
   overscroll-behavior: contain;
   /* 키보드로 이동한 입력칸이 고정된 머리 아래에 가려지지 않게 한다. */
   scroll-padding-top: 88px;
+}
+
+/* 바닥에 붙은 [닫기][적용하기] 줄(버튼 48 + 위 4 + 페이드 16 + 바닥 여백)이 초점 간 칸을 덮지 않게 한다. */
+.tm-filter-sheet:has(> .tm-filter-actions) {
+  scroll-padding-bottom: calc(68px + var(--tm-filter-sheet-pad-bottom));
 }
 
 /* 시트가 화면 바닥에 붙을 때만 안전영역을 더한다 — 탭바 위에 얹히면 탭바가 이미 소비했다. */
@@ -4640,6 +4637,11 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   inset: calc(-1 * var(--tm-filter-sheet-head-cover)) calc(-1 * var(--v1-shell-page-x)) 0;
   z-index: -1;
   background: var(--bg);
+}
+
+/* 내용이 머리 밑으로 스크롤됐을 때만(BottomSheet 의 data-scrolled) 시트 폭 전체에 머리 아래 선을 긋는다. */
+.tm-filter-sheet[data-scrolled] .tm-filter-sheet-head::before {
+  box-shadow: 0 1px 0 var(--border);
 }
 
 .tm-filter-section {
@@ -4899,6 +4901,12 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* 흰 바탕 입력칸을 쓰는 폼(어드민)에 놓인 장소 칸. 아래 오류·초점·비활성 규칙이 이 값을 덮는다. */
+.tm-create-input-outlined {
+  border-color: var(--input-border);
+  background: var(--input-surface);
 }
 
 /* a11y R-A2: 키보드 포커스 시 내부 input이 focus를 받으면 컨테이너에 링 표시 */
@@ -5274,6 +5282,15 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 
 .tm-list-search-field::placeholder {
   color: var(--text-caption);
+}
+
+/* iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다 — 폰 폭에서만 입력 글자를 16px 로 올린다.
+ * .tm-input(위쪽)과 .tm-list-search-field 의 기본 15px 뒤에 와야 이긴다. */
+@media (max-width: 767px) {
+  .tm-input,
+  .tm-list-search-field {
+    font-size: var(--font-size-input);
+  }
 }
 
 .tm-list-search-clear,
@@ -6005,12 +6022,9 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   flex: none;
 }
 
+/* 목록 행(.tm-list-row)의 배경·테두리는 그대로 두고 버튼 기본 글꼴만 맞춘다 — 링크 행과 같은 모양. */
 .tm-team-more-menu-button {
-  width: 100%;
-  border: 0;
-  background: none;
   font: inherit;
-  text-align: left;
   color: inherit;
   cursor: pointer;
 }
@@ -6020,8 +6034,11 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   gap: var(--spacing-1);
 }
 
-/* 팀 채팅 — 하단 탭바가 없는 화면이라 탭바 높이를 빼고 안전영역 위에 띄운다. */
+/* 팀 채팅 — 셸 floatingSlot 이 아니라 팀 상세가 직접 그리므로 화면에 고정한다. 앱 틀(최대 480px)이 가운데에 놓이는
+ * 넓은 화면에서도 틀 오른쪽 끝에 붙게 남는 폭의 절반을 더한다. 하단 탭바가 없는 화면이라 안전영역 위에 띄운다. */
 .tm-team-chat-fab {
+  position: fixed;
+  right: calc((100vw - min(100vw, var(--v1-app-chrome-frame-width))) / 2 + 20px);
   bottom: calc(var(--v1-shell-safe-bottom) + var(--v1-shell-fab-gap));
   border: 0;
   cursor: pointer;
@@ -11907,9 +11924,11 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   padding-right: 0;
 }
 
-/* Desktop detail headings share the main-column edge with the member heading and cards. */
+/* Desktop detail headings share the main-column edge with the member heading and cards.
+ * 섹션(.tm-team-section) 안이나 회원 탭 패널 안에 든 제목도 잡도록 자손 선택자로 둔다 — 바로 아래 자식만 잡으면
+ * 팀 소개·활동 정보·참가 중인 경기 제목이 카드보다 20px 들어간다(PR #2569 alpha 확인). */
 @media (min-width: 1024px) {
-  .tm-team-detail-desktop-main > .tm-section-title {
+  .tm-team-detail-desktop-main .tm-section-title {
     padding-left: 0;
     padding-right: 0;
   }

@@ -49,7 +49,7 @@ export function OperationsTimeline({ columns, cards, nowTimeLabel, renderCard }:
       tabIndex={0}
       className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
     >
-      <div role="row" style={rowStyle} className="grid gap-2 border-b border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2">
+      <div role="row" style={rowStyle} className="grid gap-2 border-b border-[var(--border)] px-3 py-2">
         <div role="columnheader">
           <span className="sr-only">시간</span>
         </div>

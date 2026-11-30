@@ -204,6 +204,42 @@ describe('ErrorLogService.record', () => {
     expect(call.create.message).toBe('Cannot GET /api/v1/aaaaa?password=[REDACTED]&token=[REDACTED]');
   });
 
+  // The client error reporter sends the page path as the route, so an error on the invite page carries the credential.
+  // Both the stored route and the fingerprint use the masked value — two tokens must fold into one row.
+  it('stores a masked route for a client report from the invite page and folds different tokens into one fingerprint', async () => {
+    const prisma = buildPrismaMock();
+    const service = new ErrorLogService(prisma as never, logger as never);
+
+    for (const token of ['FAKEINVITETOKEN-aaa', 'FAKEINVITETOKEN-bbb']) {
+      service.record({ source: 'client', level: 'error', route: `/invite/${token}`, message: `boom at /invite/${token}` });
+    }
+    await flushMicrotasks();
+
+    const [first, second] = prisma.v1ErrorLog.upsert.mock.calls.map((call) => call[0]);
+    expect(first.create.route).toBe('/invite/[redacted]');
+    expect(first.create.message).toBe('boom at /invite/[redacted]');
+    expect(JSON.stringify([first.create, second.create])).not.toContain('FAKEINVITETOKEN');
+    expect(second.where).toEqual(first.where);
+  });
+
+  it('masks the invite token a Referer header carries into the stored requestHeaders', async () => {
+    const prisma = buildPrismaMock();
+    const service = new ErrorLogService(prisma as never, logger as never);
+
+    service.record({
+      source: 'server',
+      level: 'warn',
+      statusCode: 409,
+      route: '/api/v1/team-invite-links/[redacted]/join-applications',
+      message: 'HTTP 409',
+      requestHeaders: { referer: 'https://teameet.example.com/invite/FAKEINVITETOKEN-abc_123', 'user-agent': 'jest' },
+    });
+    await flushMicrotasks();
+
+    const { requestHeaders } = prisma.v1ErrorLog.upsert.mock.calls[0][0].create;
+    expect(requestHeaders).toEqual({ referer: 'https://teameet.example.com/invite/[redacted]', 'user-agent': 'jest' });
+  });
+
   it('replaces requestBody with a truncated placeholder object (not a bare string) when serialized size exceeds the cap', async () => {
     const prisma = buildPrismaMock();
     const service = new ErrorLogService(prisma as never, logger as never);

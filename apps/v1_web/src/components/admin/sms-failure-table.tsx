@@ -9,15 +9,15 @@ import type { V1SmsFailureSummary } from '@/types/api';
 /**
  * 서버가 내려주는 eventType 은 자유 문자열이라, 아는 값만 한국어로 바꾸고 모르는 값은
  * 원문을 그대로 보여준다 — 백엔드에 새 이벤트가 추가돼도 빈칸이 되지 않는다.
- * (이메일 인증 실패도 같은 이벤트 유형으로 이 로그에 기록된다 — detail 의
- * channel=email-recovery 로 구분. email-verification.service.ts 실증.)
+ * 이메일 인증 실패도 같은 이벤트 유형으로 기록된다. 어느 흐름인지는 detail 맨 앞 머리로 가른다 —
+ * 「가입 전 · 」「이메일 찾기 · 」, 로그인 뒤 인증은 「휴대폰 · 」「이메일 · 」.
  */
 const EVENT_TYPE_LABEL: Record<string, string> = {
   SMS_SEND_FAILED: 'SMS 발송 실패',
   SMS_NOT_CONFIGURED: 'SMS 설정 없음',
   VERIFICATION_CODE_MISMATCH: '인증번호 불일치',
   VERIFICATION_TOO_MANY_ATTEMPTS: '시도 횟수 초과',
-  VERIFICATION_RESEND_COOLDOWN: '재발송 쿨다운',
+  VERIFICATION_RESEND_COOLDOWN: '재발송 대기',
   SMS_DAILY_LIMIT_EXCEEDED: '문자 하루 상한',
 };
 

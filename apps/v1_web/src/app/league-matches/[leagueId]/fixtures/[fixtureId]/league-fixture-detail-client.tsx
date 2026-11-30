@@ -16,7 +16,7 @@ import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { MatchTeamRosterCard } from '@/components/game-roster/match-team-roster-card';
 import { useMyMatchRosterTeam } from '@/components/game-roster/use-my-match-roster-team';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { gameRosterScreenPath } from '@/lib/game-roster-routes';
 import { V1ApiError } from '@/lib/api-client';
 import { formatTournamentDateTimeLong, formatTournamentDateTimeShort } from '@/lib/date-utils';
@@ -280,7 +280,8 @@ export default function LeagueFixtureDetailClient({
       { targetType: 'team_match', targetId: fixtureId },
       {
         onSuccess: (data) => router.push(data.route || `/chat/${data.roomId}`),
-        onError: (error) => setChatError(extractErrorMessage(error, '채팅방을 열지 못했어요. 다시 시도해 주세요.')),
+        // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다.
+        onError: (error) => setChatError(extractErrorMessageUnlessGated(error, '채팅방을 열지 못했어요. 다시 시도해 주세요.') ?? ''),
       },
     );
   };

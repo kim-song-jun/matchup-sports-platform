@@ -160,7 +160,7 @@ export function BracketCanvasNode({
       {renderSide('HOME')}
       {renderSide('AWAY')}
       <div
-        className="tm-text-caption flex items-center justify-between gap-2 whitespace-nowrap border-t border-[var(--border)] bg-[var(--grey50)] px-2"
+        className="tm-text-caption flex items-center justify-between gap-2 whitespace-nowrap border-t border-[var(--border)] px-2"
         style={{ height: CANVAS_FOOTER_HEIGHT, color: 'var(--text-muted)' }}
       >
         <button type="button" className={`h-full min-w-0 flex-1 truncate text-left${filterMatch === true ? ' font-semibold' : ''}`}

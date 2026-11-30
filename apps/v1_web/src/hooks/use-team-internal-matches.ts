@@ -2,9 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { V1ApiError, v1Delete, v1Get, v1Post, v1Put } from '@/lib/api-client';
+import { isGloballyHandledError } from '@/lib/error-message';
 
-/** 서버가 사람에게 보여 줄 문장을 준 경우에만 그대로 쓰고, 아니면 fallback. */
-export function internalMatchErrorMessage(err: unknown, fallback: string): string {
+/**
+ * 화면 안 오류 자리에 쓸 문장. 서버가 사람에게 보여 줄 문장을 준 경우에만 그대로 쓰고, 아니면 fallback.
+ * 휴대폰 인증·활동 정보 게이트는 전역 안내 창이 따로 뜨므로 null — 같은 뜻을 배너로 한 번 더 그리지 않는다.
+ */
+export function internalMatchErrorMessageUnlessGated(err: unknown, fallback: string): string | null {
+  if (isGloballyHandledError(err)) return null;
   return err instanceof V1ApiError && err.displayableMessage ? err.message : fallback;
 }
 

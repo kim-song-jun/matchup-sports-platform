@@ -18,6 +18,12 @@ describe('리그 팀 파울 기준', () => {
     expect(screen.getByText('7개')).toBeInTheDocument();
   });
 
+  it('도움말은 콘솔이 알려 주는 것과 경기 중에도 바꿀 수 있다는 것만 말한다', () => {
+    render(<LeagueTeamFoulThresholdSettings league={league()} canWrite showToast={vi.fn()} />);
+    expect(screen.getByText('이 개수에 이르면 콘솔이 10m 프리킥을 알려요. 경기 중에도 바꿀 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/다음부터 10m 프리킥/)).not.toBeInTheDocument();
+  });
+
   it('입력한 개수를 이 칸만 담아 저장한다(출전정지 칸을 같이 보내지 않는다)', async () => {
     const toast = vi.fn();
     render(<LeagueTeamFoulThresholdSettings league={league()} canWrite showToast={toast} />);

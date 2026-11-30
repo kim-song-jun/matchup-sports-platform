@@ -27,7 +27,6 @@ export default function AdminPushSendPage() {
       <AdminPageHeader
         eyebrow="운영"
         title="푸시 발송"
-        description="앱·웹 알림을 보내고, 발송 이력과 표시 내용을 확인해요."
       />
       <div className="mb-5 max-w-sm" onKeyDown={onTabKeyDown}>
         <SegmentedTabs role="tablist" ariaLabel="푸시 발송 메뉴" activeId={activeTab} onSelect={setTab} items={[

@@ -25,13 +25,20 @@ export type V1RequestInit = RequestInit & {
    * 안내 창은 사용자가 직접 한 동작이 막혔을 때만 뜬다.
    */
   automatic?: boolean;
+  /** Error codes the calling screen explains itself (a product state, not a client error): not sent to the error log. */
+  expectedErrorCodes?: readonly string[];
 };
+
+// 사용자에게 보이게 쓴 서버 문장은 한국어다. 5xx 이거나 서버가 분류하지 못한 오류(INTERNAL_ERROR)인데 한글이 없으면 영어 기본 문구·개발자용 문구라서, 내용과 상관없이 화면에 보이지 않는다.
+function isServerDefaultMessage(body: ApiErrorBody, message: string): boolean {
+  return (body.statusCode >= 500 || body.code === 'INTERNAL_ERROR') && !/[가-힣]/.test(message);
+}
 
 export class V1ApiError extends Error {
   readonly statusCode: number;
   readonly code: string;
   readonly details: unknown;
-  /** 사람에게 보여 줄 문장인가 — 아니면 `message` 는 로그용 자리표시(`Request failed`·statusText)라 화면은 해요체 fallback 을 쓴다. */
+  /** 사람에게 보여 줄 문장인가 — 아니면 `message` 는 로그용 자리표시(`Request failed`·statusText)이거나 서버의 영어 기본 문구(`Internal server error`)라 화면은 해요체 fallback 을 쓴다. */
   readonly displayableMessage: boolean;
 
   constructor(body: ApiErrorBody, options: { displayableMessage?: boolean; cause?: unknown } = {}) {
@@ -41,7 +48,7 @@ export class V1ApiError extends Error {
     this.statusCode = body.statusCode;
     this.code = body.code;
     this.details = body.details;
-    this.displayableMessage = options.displayableMessage ?? message !== null;
+    this.displayableMessage = options.displayableMessage ?? (message !== null && !isServerDefaultMessage(body, message));
   }
 }
 
@@ -174,7 +181,7 @@ function isDesignedResponse(error: V1ApiError): boolean {
 }
 
 export async function v1Api<T>(path: string, requestInit: V1RequestInit = {}): Promise<T> {
-  const { automatic = false, ...init } = requestInit;
+  const { automatic = false, expectedErrorCodes = [], ...init } = requestInit;
   const response = await fetchOrNetworkError(`${getV1ApiBaseUrl()}${path}`, {
     ...init,
     credentials: 'include',
@@ -207,7 +214,8 @@ export async function v1Api<T>(path: string, requestInit: V1RequestInit = {}): P
     const accountExistsGuidance = error.statusCode === 409
       && (error.code === PHONE_CONFLICT_CODE || (error.details as { next?: unknown } | null)?.next === SIGN_IN_THEN_LINK_NEXT);
     if (!phoneVerificationRequired && !activityProfileRequired && !accountExistsGuidance
-      && !isDesignedResponse(error) && !isExpectedGuestAuthProbe(path, init, error)) {
+      && !isDesignedResponse(error) && !isExpectedGuestAuthProbe(path, init, error)
+      && !expectedErrorCodes.includes(error.code)) {
       reportClientError({
         message: error.message,
         level: error.statusCode >= 500 ? 'error' : 'warn',
@@ -232,8 +240,8 @@ export async function v1Api<T>(path: string, requestInit: V1RequestInit = {}): P
   return (body as ApiEnvelope<T>).data;
 }
 
-export function v1Get<T>(path: string, query?: QueryParams) {
-  return v1Api<T>(withQuery(path, query), { method: 'GET' });
+export function v1Get<T>(path: string, query?: QueryParams, init?: Pick<V1RequestInit, 'expectedErrorCodes'>) {
+  return v1Api<T>(withQuery(path, query), { ...init, method: 'GET' });
 }
 
 export function v1Post<T>(path: string, body?: unknown, init?: V1RequestInit) {

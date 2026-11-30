@@ -114,7 +114,7 @@ export function LeagueNextSeasonLink({ league, showToast }: { league: V1AdminLea
       ) : candidates.data.candidates.length === 0 ? (
         <AlertBanner
           tone="info"
-          message="이을 수 있는 리그가 없어요. 같은 종목의 독립 리그 중 지난 시즌이 아직 없는 리그만 고를 수 있어요. 먼저 리그를 만들거나 '새로 만들기'를 써 주세요."
+          message="같은 종목에서 지난 시즌이 없는 리그만 이을 수 있어요. 「새로 만들기」를 써 주세요."
         />
       ) : (
         <div className="space-y-4">

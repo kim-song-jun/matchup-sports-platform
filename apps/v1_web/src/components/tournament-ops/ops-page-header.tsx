@@ -30,7 +30,7 @@ export function OpsPageHeader({
         </p>
         <h1 className="text-[length:var(--font-size-heading)] font-bold text-[var(--text-strong)]">{title}</h1>
         {description ? (
-          <p className="mt-1 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-muted)]">{description}</p>
+          <p className="mt-1 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-body)]">{description}</p>
         ) : null}
       </div>
       {action ?? null}

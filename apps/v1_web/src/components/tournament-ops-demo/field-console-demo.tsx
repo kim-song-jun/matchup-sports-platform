@@ -47,7 +47,7 @@ export function FieldConsoleDemo() {
             체험 안내<ChevronDown size={16} aria-hidden="true" />
           </button>
         </div>
-        <p id={noticeId} hidden={!noticeOpen} className={styles.notice}>실제 구장 담당자와 같은 조작 화면이에요. 5인제 축구·팀별 교체 3회의 샘플 경기로 체험해요. 팀·선수는 모두 샘플이며 실제 서버에 전송하지 않아요. 새로고침하면 체험 기록이 초기화돼요.</p>
+        <p id={noticeId} hidden={!noticeOpen} className={styles.notice}>샘플 경기라 서버로 보내지 않아요. 새로고침하면 처음부터 다시 해요.</p>
         <QueryClientProvider client={client}>
           <div hidden={step !== null}><FieldConsoleSession key={session} /></div>
         </QueryClientProvider>

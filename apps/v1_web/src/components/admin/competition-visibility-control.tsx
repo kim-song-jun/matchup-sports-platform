@@ -10,7 +10,7 @@ import { SectionTitle } from '@/components/v1-ui/primitives';
  * 운영과 데이터는 그대로다. 어느 API 를 부를지는 감싸는 쪽(리그/대회)이 mutation 으로 넘긴다.
  *
  * 공개 설정과 별개로 **상태 때문에** 일반 화면에 안 보이는 경우가 있다(취소된 대회, 준비 중인 대회 —
- * 공개 조회는 접수 중·마감·진행 중·종료만 연다). 그때 "현재 상태: 공개"만 보여 주면 실제로 보이는
+ * 공개 조회는 접수 중·마감·진행 중·종료만 연다). 그때 공개 설명만 보여 주면 실제로 보이는
  * 줄 알게 된다:
  * - `hiddenReason` — 상태 때문에 설정이 아무 의미가 없다(취소). 실제 노출을 말하고 전환 버튼을 숨긴다.
  * - `exposureNote` — 지금은 안 보이지만 나중에 이 설정대로 보인다(준비 중). 설정은 그대로 바꿀 수 있다.
@@ -41,11 +41,8 @@ export function CompetitionVisibilityControl({
     >
       <div className="min-w-0">
         <SectionTitle title="공개 설정" id={headingId} compact />
-        <p className="tm-text-body-sm mt-1 text-[var(--text-muted)]">
+        <p className="tm-text-body-sm mt-1 text-[var(--text-muted)]" aria-live="polite">
           {hiddenReason ?? (isPublic ? publicDescription : privateDescription)}
-        </p>
-        <p className="tm-text-caption mt-2 font-medium text-[var(--text-muted)]" aria-live="polite">
-          현재 상태: {hiddenReason ? '일반 화면에 노출 안 됨' : isPublic ? '공개' : '비공개'}
         </p>
         {!hiddenReason && exposureNote && (
           <p className="tm-text-caption mt-1 text-[var(--text-muted)]" style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{exposureNote}</p>

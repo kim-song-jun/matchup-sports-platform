@@ -66,3 +66,19 @@ describe('AdminOverviewPage — ops summary 실패 무신호 금지', () => {
     expect(screen.getByText('SMS · 인증 실패')).toBeInTheDocument();
   });
 });
+
+describe('AdminOverviewPage 머리', () => {
+  it('제목 아래에 「한 화면에서 확인해요」 같은 기능 소개 줄을 두지 않는다', () => {
+    opsSummaryMock.mockReturnValue({
+      data: { pushFailures5m: 0, smsFailures5m: 0 },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    render(<AdminOverviewPage />);
+
+    expect(screen.getByRole('heading', { name: '대시보드' })).toBeInTheDocument();
+    expect(screen.queryByText(/한 화면에서 확인해요/)).not.toBeInTheDocument();
+  });
+});

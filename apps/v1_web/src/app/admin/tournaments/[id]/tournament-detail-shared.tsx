@@ -6,6 +6,7 @@ import { formatEntryFee } from '@/lib/date-utils';
 import type { V1AdminTournamentRegistration, V1PlayerEligibilityStatus } from '@/types/api';
 import { PLAYER_ELIGIBILITY_LABEL } from '@/lib/v1-status-labels';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
+import { useScrollEdges } from '@/components/v1-ui/use-scroll-edges';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 import { FOCUSABLE_SELECTOR } from '@/components/v1-ui/use-modal-a11y';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
@@ -159,6 +160,7 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<Element | null>(null);
+  const { ref: bodyRef, scrolled } = useScrollEdges<HTMLDivElement>();
 
   useEffect(() => {
     if (!open) {
@@ -223,7 +225,10 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
         aria-labelledby={titleId}
         className="bg-[var(--card-surface)] rounded-2xl overflow-hidden shadow-[var(--shadow-dropdown)] w-full max-w-[480px] flex flex-col max-h-[calc(var(--teameet-visual-viewport-height,100dvh)-2rem)]"
       >
-        <div className="flex shrink-0 items-center justify-between px-5 py-4 border-b border-[var(--border)]">
+        <div
+          className="flex shrink-0 items-center justify-between px-5 py-4 border-b"
+          style={{ borderBottomColor: scrolled ? 'var(--border)' : 'transparent' }}
+        >
           <h2 id={titleId} className="text-sm font-bold text-[var(--text-strong)]">
             {title}
           </h2>
@@ -237,7 +242,7 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
+        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
       </div>
     </div>
   );

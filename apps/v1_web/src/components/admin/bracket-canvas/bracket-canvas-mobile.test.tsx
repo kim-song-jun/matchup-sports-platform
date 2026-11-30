@@ -281,9 +281,17 @@ describe('BracketCanvasMobile — 목록', () => {
     expect(card(/30번 경기/)).toBeInTheDocument();
   });
 
-  it('대진이 비어 있으면 빈 상태를 보여 준다', () => {
+  it('대진이 비어 있으면 빈 상태를 보여 주고, 쓸 수 있는 사람에게는 폰에 있는 입구를 가리킨다', () => {
     renderMobile({ rounds: [] });
     expect(screen.getByText('아직 대진이 없어요')).toBeInTheDocument();
+    expect(screen.getByText('위 「경기」 메뉴나 「목록」 보기에서 만들어요.')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('큰 화면');
+  });
+
+  it('읽기 전용이면 입구 안내 없이 만들어진 대진이 없다고만 알린다', () => {
+    renderMobile({ rounds: [], canWrite: false });
+    expect(screen.getByText('아직 만들어진 대진이 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/「목록」 보기/)).not.toBeInTheDocument();
   });
 });
 

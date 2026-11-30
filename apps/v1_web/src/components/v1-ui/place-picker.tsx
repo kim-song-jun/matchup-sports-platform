@@ -71,6 +71,8 @@ export type PlacePickerProps = {
    * 고르거나 확정하거나 지우면 빈 문자열이다 — 저장 화면이 그 글을 조용히 버리지 않게 알리는 용도.
    */
   onPendingTextChange?: (text: string) => void;
+  /** 옆 칸이 흰 바탕 + 테두리 입력칸인 폼(어드민)은 `outlined` — 한 폼 안의 입력칸은 같은 바탕을 쓴다. */
+  fieldTone?: 'filled' | 'outlined';
 };
 
 export function PlacePicker({
@@ -85,6 +87,7 @@ export function PlacePicker({
   className,
   maxLength,
   onPendingTextChange,
+  fieldTone = 'filled',
 }: PlacePickerProps) {
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;
@@ -92,6 +95,9 @@ export function PlacePicker({
   const errorId = `${autoId}-error`;
   const statusId = `${autoId}-status`;
   const inputRef = useRef<HTMLInputElement>(null);
+  const fieldClass = ['tm-create-input', fieldTone === 'outlined' ? 'tm-create-input-outlined' : '', error ? 'tm-create-input-error' : '']
+    .filter(Boolean)
+    .join(' ');
 
   const [mode, setMode] = useState<'search' | 'manual'>(value?.kind === 'manual' ? 'manual' : 'search');
   const [query, setQuery] = useState('');
@@ -301,7 +307,7 @@ export function PlacePicker({
         </div>
       ) : mode === 'manual' ? (
         <>
-          <div className={`tm-create-input ${error ? 'tm-create-input-error' : ''}`}>
+          <div className={fieldClass}>
             <Pencil size={16} strokeWidth={2} aria-hidden="true" style={{ color: 'var(--text-caption)', flex: 'none' }} />
             <input
               id={inputId}
@@ -337,7 +343,7 @@ export function PlacePicker({
         </>
       ) : (
         <>
-          <div className={`tm-create-input ${error ? 'tm-create-input-error' : ''}`}>
+          <div className={fieldClass}>
             <Search size={16} strokeWidth={2} aria-hidden="true" style={{ color: 'var(--text-caption)', flex: 'none' }} />
             <input
               id={inputId}

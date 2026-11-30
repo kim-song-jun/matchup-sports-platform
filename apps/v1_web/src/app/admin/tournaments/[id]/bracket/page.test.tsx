@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installViewport } from '@/test/viewport';
 import AdminTournamentBracketPage from './page';
@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
   admin: { tournamentId: 't-1', role: 'PLATFORM_OPS', canWrite: true, showToast: vi.fn(), basePath: undefined as string | undefined },
   tools: { isEmpty: false, create: null as null | { key: string; label: string } },
   openCreate: vi.fn(),
+  openStagePool: vi.fn(),
   toolsInput: null as null | UseBracketToolsInput,
+  stageView: { data: undefined as unknown },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -22,6 +24,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => mocks.searchParams,
 }));
 vi.mock('../tournament-admin-context', () => ({ useTournamentAdmin: () => mocks.admin }));
+vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: (_id: string, options?: { enabled?: boolean }) => (options?.enabled === false ? { data: undefined } : mocks.stageView) }));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminTournament: () => mocks.tournament,
   useV1AdminTournamentRegistrations: () => mocks.registrations,
@@ -30,7 +33,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
 vi.mock('@/components/admin/bracket-canvas/use-bracket-tools', () => ({
   useBracketTools: (input: UseBracketToolsInput) => {
     mocks.toolsInput = input;
-    return { loading: false, isEmpty: mocks.tools.isEmpty, hasGroups: true, summary: '', unscheduledCount: 0, menus: { teamFill: [], match: [], timeVenue: [] }, create: mocks.tools.create, openCreate: mocks.openCreate, resetError: null, dialogs: null };
+    return { loading: false, isEmpty: mocks.tools.isEmpty, hasGroups: true, summary: '', unscheduledCount: 0, menus: { teamFill: [], match: [], timeVenue: [] }, create: mocks.tools.create, openCreate: mocks.openCreate, openStagePool: mocks.openStagePool, resetError: null, dialogs: null };
   },
 }));
 vi.mock('@/components/admin/bracket-canvas/bracket-tools-bar', () => ({
@@ -50,8 +53,8 @@ vi.mock('@/components/admin/bracket-canvas/fixture-assignment-workspace', () => 
   ),
 }));
 vi.mock('@/components/admin/bracket-canvas/bracket-canvas-workspace', () => ({
-  BracketCanvasWorkspace: (props: { pool?: { key: string }; tournamentId: string; format: string | undefined; canWrite: boolean; registrations: unknown[]; registrationsState: { status: string; truncated: boolean; refetchFailed: boolean; onRetry: () => void }; controls: object }) => (
-    <div data-testid="workspace" data-pool={props.pool?.key} data-format={props.format ?? ''} data-can-write={String(props.canWrite)} data-registrations={props.registrations.length} data-reg-status={props.registrationsState.status} data-reg-truncated={String(props.registrationsState.truncated)} data-has-controls={String(typeof props.controls === 'object')}>
+  BracketCanvasWorkspace: (props: { pool?: { key: string }; tiedRegistrationIds?: ReadonlySet<string>; tournamentId: string; format: string | undefined; canWrite: boolean; registrations: unknown[]; registrationsState: { status: string; truncated: boolean; refetchFailed: boolean; onRetry: () => void }; controls: object }) => (
+ <div data-testid="workspace" data-pool={props.pool?.key} data-tied={[...(props.tiedRegistrationIds ?? [])].sort().join(',')} data-format={props.format ?? ''} data-can-write={String(props.canWrite)} data-registrations={props.registrations.length} data-reg-status={props.registrationsState.status} data-reg-truncated={String(props.registrationsState.truncated)} data-has-controls={String(typeof props.controls === 'object')}>
       <button type="button" onClick={props.registrationsState.onRetry}>재시도</button>
     </div>
   ),
@@ -79,6 +82,7 @@ beforeEach(() => {
   mocks.tools.create = { key: 'template', label: '템플릿으로 대진 만들기' };
   mocks.admin.canWrite = true;
   mocks.admin.basePath = undefined;
+  mocks.stageView.data = undefined;
 });
 
 afterEach(() => {
@@ -348,5 +352,57 @@ describe('AdminTournamentBracketPage — 신청 목록 조회 상태를 그림 �
     mocks.registrations.isError = true;
     render(<AdminTournamentBracketPage />);
     expect(screen.getByTestId('list')).toHaveAttribute('data-registrations', '12');
+  });
+});
+
+describe('AdminTournamentBracketPage — 자동 진출 완전 동률', () => {
+  const plan = { version: 1, autoAdvance: true, stages: [
+    { key: 'pre', name: '예선', pools: [{ key: 'pre-e', name: 'E조', format: 'league', capacity: 4, legs: 1, sources: [] }, { key: 'pre-a', name: 'A조', format: 'league', capacity: 4, legs: 1, sources: [] }] },
+    { key: 'main', name: '본선', pools: [{ key: 'main-2', name: '2위 리그', format: 'league', capacity: 2, legs: 1, sources: [{ poolKey: 'pre-a', rank: 2 }, { poolKey: 'pre-e', rank: 2 }] }] },
+  ] };
+  function tiedView(assigned = false) {
+    const base = { format: 'league', capacity: 2, legs: 1, generated: true, complete: true, stale: false, started: false, sourceVersion: 'v', fixtureIds: [], slots: [], standings: [] };
+    return { revision: 5, config: plan, registrations: [], pools: [
+      { ...base, key: 'pre-e', name: 'E조', stageKey: 'pre', stageName: '예선', stageIndex: 0, sources: [], assigned: true, candidates: [], registrationIds: ['e1', 'e2', 'e3', 'e4'] },
+      { ...base, key: 'pre-a', name: 'A조', stageKey: 'pre', stageName: '예선', stageIndex: 0, sources: [], assigned: true, candidates: [], registrationIds: ['a1', 'a2', 'a3', 'a4'] },
+      { ...base, key: 'main-2', name: '2위 리그', stageKey: 'main', stageName: '본선', stageIndex: 1, sources: plan.stages[1].pools[0].sources, assigned, candidates: [['a2'], ['e2', 'e3']], registrationIds: [null, null] },
+    ] };
+  }
+  beforeEach(() => { mocks.tournament.data = { format: 'league_knockouts', stagePlan: plan, status: 'in_progress' }; });
+
+  it('대진 탭 위에 동률 한 줄을 두고 「정하기」가 그 편성으로 단계 관리를 연다', () => {
+    mocks.stageView.data = tiedView();
+    render(<AdminTournamentBracketPage />);
+
+    const notice = screen.getByRole('list', { name: '동률 결정' });
+    expect(notice.compareDocumentPosition(screen.getByTestId('tools-bar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(within(notice).getByRole('button', { name: '2위 리그 동률 정하기' }));
+    expect(mocks.openStagePool).toHaveBeenCalledWith('main-2');
+  });
+
+  it('개요·운영 보드의 ?tie= 링크로 들어오면 그 편성으로 바로 열고 주소에서 tie 만 지운다', () => {
+    mocks.stageView.data = tiedView();
+    mocks.searchParams = new URLSearchParams('tie=main-2&view=list');
+    render(<AdminTournamentBracketPage />);
+
+    expect(mocks.openStagePool).toHaveBeenCalledTimes(1);
+    expect(mocks.openStagePool).toHaveBeenCalledWith('main-2');
+    expect(mocks.replace).toHaveBeenCalledWith('/admin/tournaments/t-1/bracket?view=list', { scroll: false });
+  });
+
+  it('순위표에는 사유로 정하기 전의 동률 팀을 편성별로 넘긴다(그 팀들의 조만)', () => {
+    mocks.stageView.data = tiedView();
+    render(<AdminTournamentBracketPage />);
+
+    expect(screen.getByTestId('workspace')).toHaveAttribute('data-pool', 'pre-e');
+    expect(screen.getByTestId('workspace')).toHaveAttribute('data-tied', 'e2,e3');
+  });
+
+  it('대조군: 확정한 뒤에는 한 줄도 동률 표시도 없다', () => {
+    mocks.stageView.data = tiedView(true);
+    render(<AdminTournamentBracketPage />);
+
+    expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('workspace')).toHaveAttribute('data-tied', '');
   });
 });

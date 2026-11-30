@@ -427,9 +427,7 @@ export function BracketGroupCard({
               </div>
             )}
             {knockoutEmpty ? (
-              <div className="tm-on-tint flex items-center gap-2 px-3 py-2 rounded-xl bg-[var(--surface-soft)] border border-dashed border-[var(--border)]">
-                <span className="text-xs text-[var(--text-muted)]">아직 배정된 팀이 없어요</span>
-              </div>
+              <p className="px-1 text-xs text-[var(--text-muted)]">아직 배정된 팀이 없어요</p>
             ) : standings.length > 0 || (!isKnockout && teamCount > 0) ? (
               <AdminDataTable<V1AdminBracketStanding>
                 columns={standingColumns}

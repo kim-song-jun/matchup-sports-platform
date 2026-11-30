@@ -32,7 +32,14 @@ describe('leagueStateOptions — 서버 changeState 와 같은 전이 규칙', (
     const options = leagueStateOptions({ state: 'active', heldFromState: null, fixtures: [] });
     const draft = options.find((option) => option.state === 'draft');
     expect(draft?.description).not.toContain('다시 받을 수');
-    expect(draft?.description).toContain('접수를 시작');
+    expect(draft?.description).toBe('마감 상태로 돌아가요. 대진·참가 팀은 그대로예요.');
+  });
+
+  it('종료를 풀면 어떻게 되는지는 다시 자동으로 끝난다는 결과 한 줄이다', () => {
+    const options = leagueStateOptions({ state: 'completed', heldFromState: null, fixtures: [] });
+    expect(options.find((option) => option.state === 'active')?.description).toBe(
+      '다시 진행 중으로 돌려요. 남은 경기가 모두 확정되면 다시 자동으로 끝나요.',
+    );
   });
 
   it('보류 중에는 보류 전 상태로만, 종료된 리그는 진행 중으로만 돌아간다', () => {

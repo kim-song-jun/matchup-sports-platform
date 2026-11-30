@@ -4,6 +4,7 @@ import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { BoardCardStateBadge } from '@/components/tournament-ops/badges';
 import { formatPenaltyShootout, readGameResultScore } from '@/lib/game-result-score';
 import { resultsHref } from '@/lib/tournament-live-routes';
+import { BoardCardMenu } from './board-card-menu';
 import type { BoardCard, CardAction, CardActionKind, CardState } from './ops-board-model';
 
 const CARD_SURFACE: Record<CardState, string> = {
@@ -76,10 +77,12 @@ interface BoardCardViewProps {
   /** 구장 열이 없는 목록에서 카드가 구장 이름을 직접 알린다. */
   showField?: boolean;
   onOpenInfo: (card: BoardCard) => void;
+  /** 있으면 카드에 「⋯」 메뉴를 둔다. 시간·구장을 저장할 수 있는 사람에게만 넘긴다. */
+  onEditFixtureTime?: (card: BoardCard) => void;
 }
 
 /** 경기 한 장 — 상태 배지와 할 일 하나. 나머지는 제목을 눌러 여는 경기 정보에서 한다. */
-export function BoardCardView({ card, liveBase, consoleQuery, showField = false, onOpenInfo }: BoardCardViewProps) {
+export function BoardCardView({ card, liveBase, consoleQuery, showField = false, onOpenInfo, onEditFixtureTime }: BoardCardViewProps) {
   const { item, action } = card;
   const score = item.currentRevisionState === 'OFFICIAL' ? readGameResultScore(item.currentScore) : null;
   const topLine = [
@@ -90,6 +93,7 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
     .filter((part): part is string => part !== null)
     .join(' · ');
   const text = footerText(card);
+  const badge = <BoardCardStateBadge state={card.state} />;
 
   return (
     <article
@@ -105,7 +109,7 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
         >
           <span className="block text-[length:var(--font-size-caption)] tabular-nums text-[var(--text-muted)]">{topLine}</span>
           <span className="mt-1 flex items-baseline justify-between gap-2">
-            <span className="min-w-0 break-words font-semibold text-[var(--text-strong)]">{card.title}</span>
+            <span className="min-w-0 break-keep break-words font-semibold text-[var(--text-strong)]">{card.title}</span>
             {score ? (
               <span className="shrink-0 font-bold tabular-nums text-[var(--text-strong)]">
                 {score.home} : {score.away}
@@ -118,7 +122,14 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
             </span>
           ) : null}
         </button>
-        <BoardCardStateBadge state={card.state} />
+        {onEditFixtureTime ? (
+          <div className="-my-2 -mr-2 flex shrink-0 items-center gap-1">
+            {badge}
+            <BoardCardMenu card={card} onEditFixtureTime={onEditFixtureTime} />
+          </div>
+        ) : (
+          badge
+        )}
       </div>
       <div className="flex min-h-11 items-center justify-between gap-2">
         <span

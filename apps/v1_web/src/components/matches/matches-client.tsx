@@ -383,7 +383,10 @@ export function MatchDetailPageClient({ matchId, seed }: { matchId: string; seed
             { targetType: 'match', targetId: matchId },
             {
               onSuccess: (room) => router.push(chatRoomHref(room.roomId, room.route)),
-              onError: (error) => setChatError(extractErrorMessage(error, '채팅을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+              onError: (error) => {
+                if (isGloballyHandledError(error)) return;
+                setChatError(extractErrorMessage(error, '채팅을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+              },
             },
           );
         }

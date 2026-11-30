@@ -89,7 +89,9 @@ export const RULES = [
     op: 'GreaterThanOrEqualToThreshold', threshold: 1, evaluationPeriods: 5, datapointsToAlarm: 5, missing: 'notBreaching' },
   // Daily job at 00:15 KST, retried twice 15 minutes apart. Shaped like the backup alarm: 26 hourly sums with no
   // success. A gap between successes is at most ~25 hourly buckets even after retries, so only a whole missed
-  // night alarms (about 3-4 hours after the run). Missing data breaches, so a stopped timer is caught too.
+  // night alarms, about 4-6 hours after the run: CloudWatch still counts a success inside an evaluation range a
+  // little wider than 26 periods (a 3-of-3 test alarm fired ~5.3 periods after its last point). Missing data
+  // breaches, so a stopped timer is caught too.
   { id: 'nginx-log-archive', scope: 'both', severity: 'warning', title: 'nginx 로그를 S3 에 올리지 못했어요(26시간 동안 보관 성공 없음)',
     anchor: 'nginx-로그-보관', source: custom('NginxLogArchiveSuccess', { period: 3600 }),
     op: 'LessThanThreshold', threshold: 1, evaluationPeriods: 26, datapointsToAlarm: 26, missing: 'breaching' },

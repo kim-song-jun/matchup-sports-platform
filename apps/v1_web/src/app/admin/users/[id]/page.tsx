@@ -247,7 +247,7 @@ export default function AdminUserDetailPage() {
             <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">휴대폰 번호 해제</h2>
               <p className="mt-2 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-muted)]">
-                통신사가 번호를 다른 사람에게 다시 배정해 가입이 막힌 경우에 써요. 번호만 이 계정에서 빠지고 계정은 그대로 남아요. 처리 사유는 감사 로그에 남아요.
+                번호만 빠지고 계정은 그대로예요. 통신사가 번호를 다시 배정했을 때 써요.
               </p>
               <button
                 type="button"
@@ -264,7 +264,7 @@ export default function AdminUserDetailPage() {
           <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">삭제 처리</h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--text-muted)]">
-              이 버튼은 최종 삭제를 처리해요. 상태만 삭제로 바뀐 계정도 최종 삭제할 수 있어요. 삭제하면 계정 상태가 삭제로 바뀌고 이메일, 전화번호, 카카오 같은 로그인 식별자가 재가입 가능하도록 마스킹돼요. 처리 사유는 감사 로그에 남아요.
+              삭제하면 되돌릴 수 없어요. 이메일·전화번호·카카오 같은 로그인 정보는 다시 가입할 수 있게 가려져요.
             </p>
             <button
               type="button"

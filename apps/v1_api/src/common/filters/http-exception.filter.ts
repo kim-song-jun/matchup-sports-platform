@@ -2,7 +2,8 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { Request, Response } from 'express';
 import { ErrorLogService } from '../../error-logs/error-log.service';
-import { maskCalendarFeedToken } from '../logging/mask-calendar-feed-token';
+import { maskSensitiveText } from '../logging/mask-sensitive';
+import { loggableRequestPath } from '../logging/mask-url-secrets';
 import { shouldOmitErrorLogBody } from '../logging/omit-error-log-body';
 import {
   PRISMA_AVAILABILITY_CODE,
@@ -13,13 +14,10 @@ import {
 
 type V1Request = Request & { id?: string; v1User?: { id: string } };
 
-// pino-http 의 req serializer(app.module.ts)는 req.url 에서 쿼리스트링을 제거해 PII 유출을
-// 막는다. 이 필터는 그 자동 로그가 아니라 별도로 조립한 logContext 를 직접 warn/error 로
-// 남기므로 같은 보호를 받지 못한다 — route 에도 동일하게 쿼리스트링을 제거해야
-// GET /auth/check-email?email=... 같은 케이스에서 이메일이 로그에 그대로 남지 않는다.
-function stripQueryString(url: string): string {
-  return maskCalendarFeedToken(url.split('?')[0]);
-}
+// pino-http 의 req serializer(pino-http.config.ts)는 req.url 에서 쿼리스트링을 제거하고 경로의 비밀을
+// 가려 PII·토큰 유출을 막는다. 이 필터는 그 자동 로그가 아니라 별도로 조립한 logContext 를 직접
+// warn/error 로 남기므로 같은 보호를 받지 못한다 — route 에도 같은 함수를 써야
+// GET /auth/check-email?email=... 에서 이메일이, 초대 링크 경로에서 토큰이 로그에 그대로 남지 않는다.
 
 // 5xx 는 대부분 예상치 못한 드라이버/런타임 에러(Prisma, pg 등)이며 그 message 가 사용자
 // 입력 원문을 그대로 echo 하는 경우가 있다(예: "invalid input syntax for type integer: ...").
@@ -85,7 +83,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const logContext = {
       requestId: request.id,
-      route: stripQueryString(request.originalUrl ?? request.url),
+      route: loggableRequestPath(request.originalUrl ?? request.url),
       method: request.method,
       statusCode: status,
       code: code ?? 'INTERNAL_ERROR',
@@ -97,7 +95,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // 다만 어느 트랜잭션이 못 열렸는지는 남아야 하므로 스택은 그대로 기록한다.
     const shouldLogAsError = isServerError && !isAvailabilityFailure;
     const rawStack = isServerError ? (exception instanceof Error ? exception.stack : String(exception)) : undefined;
-    const truncatedStack = rawStack?.slice(0, MAX_LOGGED_STACK_LENGTH);
+    const truncatedStack = rawStack === undefined ? undefined : maskSensitiveText(rawStack).slice(0, MAX_LOGGED_STACK_LENGTH);
 
     if (shouldLogAsError) {
       this.logger.error(

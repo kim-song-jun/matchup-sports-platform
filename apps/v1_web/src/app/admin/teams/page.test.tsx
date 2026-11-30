@@ -80,6 +80,24 @@ describe('AdminTeamsPage — 주소로 들어온 검색어', () => {
   });
 });
 
+describe('AdminTeamsPage — 제목 아래 소개', () => {
+  it('제목이 말하는 「검색하고 관리해요」 소개 문장을 두지 않는다', () => {
+    hooks.teams.mockReturnValue({
+      data: { items: [], pageInfo: { page: 1, totalPages: 1, total: 0, limit: 20 }, summary: { total: 0, byStatus: {} } },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(<AdminTeamsPage />);
+
+    expect(screen.getByRole('heading', { name: '팀 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/검색하고 관리해요/)).not.toBeInTheDocument();
+  });
+});
+
 describe('AdminTeamsPage — query snapshot 갱신 전 상세 왕복', () => {
   afterEach(() => {
     hooks.querySnapshot = null;

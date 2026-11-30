@@ -17,7 +17,8 @@ import type { V1CompetitionKind, V1TournamentStaffRole } from '@/types/api';
 import type { TournamentOpsOrigin } from '@/lib/session-storage';
 import { fixtureIdFromConsolePath, resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { competitionOpsTitle } from '@/lib/competition-kind';
-import { useV1Tournament, useV1TournamentFields } from '@/hooks/use-v1-api';
+import { useV1TournamentFields } from '@/hooks/use-v1-api';
+import { useOperationsTournamentDetail } from '@/components/tournament-live/result-public-view';
 import { staffRoleLabel } from './badges';
 import { consoleContextLabel, resolveOpsBridge, type OpsBridge } from './ops-bridge';
 import { usePendingResultCount } from './result-partition';
@@ -131,12 +132,14 @@ function buildNavItems(basePath: string, pendingResults: number): NavItem[] {
 const NAV_ROW = 'flex items-center gap-3 rounded-lg px-3 min-h-[44px] text-[length:var(--font-size-body-sm)] transition-colors';
 const NAV_FOCUS = 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
-function NavCount({ item }: { item: NavItem }) {
+// 현재 메뉴(연파랑 바탕) 위에서는 반투명 주황이 회색으로 합성돼 흰 바탕(다크는 카드 바탕)으로 바꾼다.
+function NavCount({ item, active }: { item: NavItem; active: boolean }) {
   if (!item.count) return null;
   return (
     <span
       aria-label={item.countLabel}
-      className="ml-auto rounded-full bg-[var(--tint-orange)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--orange700)]"
+      data-on-selected={active ? 'true' : undefined}
+      className="ml-auto rounded-full bg-[var(--tint-orange)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--orange700)] data-[on-selected=true]:bg-[var(--card-surface)]"
     >
       {item.count}
     </span>
@@ -166,7 +169,7 @@ function NavList({ items, isActive, onNavigate, pathname }: { items: NavItem[]; 
               {item.icon}
             </span>
             <span>{item.label}</span>
-            <NavCount item={item} />
+            <NavCount item={item} active={active} />
           </Link>
         );
       })}
@@ -376,7 +379,7 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
 
   const bridge = resolveOpsBridge({ origin, role, kind: tournamentKind, tournamentId, basePath, isConsole: isFixtureConsole });
   // 콘솔 돌아가기 줄 옆에 어느 경기인지 알린다. 대회 상세는 같은 화면들이 이미 받아 둔 캐시를 쓴다.
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const fields = useV1TournamentFields(tournamentId, { enabled: isFixtureConsole });
   const contextLabel =
     consoleFixtureId === null || !tournament.data

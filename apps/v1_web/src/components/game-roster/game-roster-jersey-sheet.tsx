@@ -12,7 +12,7 @@ import {
   type V1GameRosterView,
 } from '@/hooks/use-v1-game-roster';
 import { extractErrorCode } from '@/lib/error-message';
-import { DUPLICATE_JERSEY_CODE, gameRosterErrorMessage, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
+import { DUPLICATE_JERSEY_CODE, gameRosterErrorMessageUnlessGated, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
 import { parseJerseyInput } from '@/lib/jersey-number';
 import { josa } from '@/lib/korean';
 
@@ -162,7 +162,7 @@ function JerseyForm({
           setDuplicateOf(value);
         } else {
           if (isStaleGameRosterWrite(caught)) onStale();
-          setError(gameRosterErrorMessage(caught, '등번호를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+          setError(gameRosterErrorMessageUnlessGated(caught, '등번호를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'));
         }
         return;
       }

@@ -18,7 +18,7 @@ import { readTopbarHeight } from '@/components/v1-ui/focus-below-topbar';
 import { revealAndFocus } from '@/components/v1-ui/reveal-and-focus';
 import { optimizedCssUrl } from '@/lib/assets';
 import { useV1PublicTeamReviewSummary } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamLogoPreset, TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { isTeamOperatorRole } from '@/lib/team-role';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
@@ -478,6 +478,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         showHeroMessage(successMessage, 2600);
       })
       .catch((err: unknown) => {
+        // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다.
+        if (isGloballyHandledError(err)) return;
         // 서버는 '이미 가입 신청해서 승인을 기다리고 있어요.'처럼 구체적인 사유를 준다.
         // 이를 버리고 일반 문구로 덮으면 사용자는 무엇이 잘못됐는지 알 수 없다.
         showHeroMessage(extractErrorMessage(err, failureMessage), 4000);
@@ -499,10 +501,6 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     runCta();
   };
   const onShare = () => runHeroAction(model.onShare, '링크를 복사했어요');
-  // 소속 회원의 팀 채팅 — 하단 긴 버튼 대신 오른쪽 아래 동그란 버튼(모바일). 데스크톱은 오른쪽 카드 버튼 그대로.
-  useShellOverride({
-    floatingSlot: mode === 'mine' && model.onCta ? <TeamChatFab onClick={onCtaClick} pending={model.ctaPending} /> : undefined,
-  });
 
   // ── 상단 팀 정보 ──
   const chips = [
@@ -678,6 +676,10 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           </>
         )}
       </article>
+      {/* 소속 회원의 팀 채팅 — 하단 긴 버튼 대신 오른쪽 아래 동그란 버튼(모바일). 데스크톱은 오른쪽 카드 버튼 그대로.
+          셸의 floatingSlot 은 화면 전체에 한 칸이고 부모(TeamDetailPageClient)가 자식보다 늦게 게시해 지워진다 —
+          그래서 이 화면이 직접 고정 위치로 그린다(PR #2569 alpha 확인에서 처음 연 화면에 버튼이 없었다). */}
+      {memberTabs && model.onCta ? <TeamChatFab onClick={onCtaClick} pending={model.ctaPending} /> : null}
       {memberTabs ? null : (
         <div ref={mobileCtaRef} className="tm-fixed-cta tm-hide-desktop">
           {heroStatus}

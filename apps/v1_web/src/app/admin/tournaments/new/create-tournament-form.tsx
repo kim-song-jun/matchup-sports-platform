@@ -209,7 +209,6 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
     <div className="mx-auto max-w-3xl">
       <AdminPageHeader
         title="새 대회 만들기"
-        description="꼭 필요한 6가지만 정하면 초안이 만들어져요. 나머지는 초안에서 채워요."
         back={{ fallbackHref: '/admin/tournaments', label: '대회 목록으로' }}
       />
       <ProgressSteps />
@@ -387,7 +386,6 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
             value={state.genderCategory}
             defaultValue={DEFAULT_GENDER_CATEGORY}
             disabled={pending}
-            hint={state.genderCategory === 'mixed' ? undefined : '혼성을 고르면 남녀 인원 조건을 함께 정할 수 있어요.'}
             onChange={(value) => {
               update({ type: 'set-gender', value });
               clearErrors('genderMinMale', 'genderMaxMale', 'genderMinFemale', 'genderMaxFemale', 'genderQuota');
@@ -407,7 +405,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
 
         <p className="mt-3 flex items-start gap-2 text-[length:var(--font-size-label)] text-[var(--text-caption)]">
           <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-          장소·참가비·경기 규칙·이미지는 초안을 만든 뒤 「대회 정보」에서 채워요.
+          장소·참가비·규칙·이미지는 초안에서 채워요.
         </p>
 
         <CreateBottomBar status={summarizeBarStatus(state, errors)} pending={pending} cancelHref="/admin/tournaments" />

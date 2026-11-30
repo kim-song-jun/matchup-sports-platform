@@ -113,6 +113,22 @@ describe('v1Api error reporting', () => {
     return reportSpy;
   }
 
+  it('does not report a code the calling screen declares it explains, but still reports any other code on that call', async () => {
+    const reportSpy = vi.spyOn(clientErrorReporter, 'reportClientError').mockImplementation(() => {});
+    const respond = (code: string) => vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      json: async () => ({ status: 'error', statusCode: 404, code, message: 'Not public.', timestamp: new Date().toISOString() }),
+    });
+    vi.stubGlobal('fetch', respond('TOURNAMENT_NOT_FOUND'));
+    await expect(v1Get('/tournaments/t-1', undefined, { expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] })).rejects.toThrow('Not public.');
+    expect(reportSpy).not.toHaveBeenCalled();
+
+    vi.stubGlobal('fetch', respond('ROUTE_NOT_FOUND'));
+    await expect(v1Get('/tournaments/t-1', undefined, { expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] })).rejects.toThrow('Not public.');
+    expect(reportSpy).toHaveBeenCalledWith(expect.objectContaining({ context: expect.objectContaining({ code: 'ROUTE_NOT_FOUND' }) }));
+  });
+
   it.each([
     [403, 'ACCOUNT_WITHDRAWAL_PENDING'],
     [400, 'PASSWORD_TOO_COMMON'],

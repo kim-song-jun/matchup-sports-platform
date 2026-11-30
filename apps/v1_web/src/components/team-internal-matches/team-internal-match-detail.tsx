@@ -6,7 +6,7 @@ import { AlertBanner, Card, EmptyState, ErrorState } from '@/components/v1-ui/pr
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import {
-  internalMatchErrorMessage,
+  internalMatchErrorMessageUnlessGated,
   useDeleteInternalMatch,
   useRecordInternalMatchResult,
   useTeamInternalMatch,
@@ -40,7 +40,7 @@ export function TeamInternalMatchDetailPageClient({ teamId, matchId }: { teamId:
     setError(null);
     remove.mutate(undefined, {
       onSuccess: () => router.replace(`/teams/${teamId}`),
-      onError: (err) => setError(internalMatchErrorMessage(err, '지우지 못했어요.')),
+      onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '지우지 못했어요.')),
     });
   }
 
@@ -124,7 +124,7 @@ function ResultEditor({ teamId, match, onDone }: { teamId: string; match: Intern
       scorerUserId: goal.scorerUserId,
       ...(goal.assistUserId ? { assistUserId: goal.assistUserId } : {}),
     }));
-    record.mutate({ scores: numbers, goals: payload }, { onSuccess: onDone, onError: (err) => setError(internalMatchErrorMessage(err, '저장하지 못했어요.')) });
+    record.mutate({ scores: numbers, goals: payload }, { onSuccess: onDone, onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '저장하지 못했어요.')) });
   }
 
   return (

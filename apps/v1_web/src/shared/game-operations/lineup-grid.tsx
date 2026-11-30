@@ -297,7 +297,7 @@ export function LineupGrid({
                         >
                           <span
                             aria-hidden="true"
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-soft)] text-xs font-bold tabular-nums text-[var(--text-muted)]"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-soft)] text-xs font-bold tabular-nums text-[var(--text-body)]"
                           >
                             {jerseyText(participant.jerseyNumber)}
                           </span>

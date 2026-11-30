@@ -28,7 +28,7 @@ import {
   serverAlignedNowMs,
   type FrozenEventCapture,
 } from '@/lib/game-operations-clock';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
@@ -1345,10 +1345,11 @@ export function OperateConsoleCore({
     async (clientEventIds: readonly string[], noun: string) => {
       if (clientEventIds.some((id) => undoStartedRef.current.has(id))) return;
       clientEventIds.forEach((id) => undoStartedRef.current.add(id));
-      const stop = (message: string) => {
+      // message 가 null 이면 잠금만 풀고 안내는 싣지 않는다(안내 창이 따로 알리는 게이트 거절).
+      const stop = (message: string | null) => {
         // 끝내지 못했으면 잠금을 푼다 — 다시 누르면 이미 취소된 기록은 건너뛰고 남은 것만 보낸다.
         clientEventIds.forEach((id) => undoStartedRef.current.delete(id));
-        setRecordError({ kind: 'undo', message });
+        setRecordError(message === null ? null : { kind: 'undo', message });
       };
       if (commandBlockedRef.current) {
         stop(UNDO_BLOCKED_BY_COMMAND);
@@ -1431,7 +1432,7 @@ export function OperateConsoleCore({
           } catch (err) {
             // 다른 길로 이미 취소된 기록이다 — 실패가 아니다.
             if (extractErrorCode(err) === 'EVENT_ALREADY_REVERSED') continue;
-            stop(undoFailureMessage(err, gameOperationsErrorMessage));
+            stop(isGloballyHandledError(err) ? null : undoFailureMessage(err, gameOperationsErrorMessage));
             return;
           } finally {
             limit.clear();
@@ -1691,8 +1692,9 @@ export function OperateConsoleCore({
         } catch (error) {
           if (ownsAttempt()) {
             const uncertain = !(error instanceof V1ApiError) || isV1NetworkError(error) || error.statusCode === 408 || error.statusCode >= 500;
+            // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 콘솔 안내 줄에 같은 뜻을 싣지 않는다.
             setCommandError(
-              uncertain
+              uncertain || isGloballyHandledError(error)
                 ? null
                 : error instanceof V1ApiError && error.code === 'VERSION_CONFLICT'
                   ? '다른 화면에서 경기가 바뀌었어요. 새로고침해 주세요.'
@@ -2223,10 +2225,12 @@ export function OperateConsoleCore({
 
   // 경기가 정상으로 흐르는 동안은 시계·단계 줄·정규 종료 칩이 지금 상태를 말하므로 「진행 중」 배지를 숨긴다.
   // 일시 중지는 시계가 멈춘 구간을 그리고 있으면 시계 옆 「일시 중지」 배지가 말한다(상세가 아직 멈춤을 못 받았으면 이 배지가 남는다).
-  // 시작 전·종료·취소와 시계도 칩도 단계 줄도 없는 진행 중은 이 배지가 유일한 표시라 그대로 둔다.
+  // 종료는 결과 단계 줄(stageCaption)이 지금 단계를 말한다. 시작 전·취소와 시계도 칩도 단계 줄도 없는 진행 중은 이 배지가 유일한 표시다.
   const clockShowsPause = clockSlot !== null && currentPeriod?.pausedAt != null;
   const stateBadge =
-    (gameState === 'LIVE' && (clockSlot !== null || progressStrip !== null)) || (gameState === 'PAUSED' && clockShowsPause)
+    (gameState === 'LIVE' && (clockSlot !== null || progressStrip !== null)) ||
+    (gameState === 'PAUSED' && clockShowsPause) ||
+    gameState === 'ENDED'
       ? null
       : gameState
         ? STATE_LABEL[gameState]

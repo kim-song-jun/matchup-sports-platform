@@ -80,7 +80,7 @@ function disconnectedBody(input: ConsoleStatusInput): string {
     return '실시간 연결이 끊겼어요. 진행 요청은 서버에 직접 보내고, 기록은 다시 연결되면 전송돼요.';
   }
   if (!input.offlineCommandAllowed) {
-    return '다시 연결하는 중이에요. 연결될 때까지 재개·종료 같은 진행 버튼은 잠겨요. 그동안 적는 기록은 이 기기에 모아 두었다가 보내요.';
+    return '다시 연결하는 중이에요. 진행 버튼은 잠기고, 기록은 모아 뒀다가 보내요.';
   }
   return input.canOperate
     ? '다시 연결하는 중이에요. 진행 버튼은 그대로 쓸 수 있고, 보낸 명령은 서버 기준으로 반영돼요.'

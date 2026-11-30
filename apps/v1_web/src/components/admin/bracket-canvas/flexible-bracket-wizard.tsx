@@ -22,6 +22,8 @@ import type { BracketTemplateDialogProps } from './bracket-template-dialog';
 type Group = NonNullable<FlexibleBracketInput['groups']>[number] & { legs: 1 | 2 };
 type Draft = { input: FlexibleBracketInput | null; revision: number };
 const inputClass = 'tm-input min-h-[44px] w-full';
+// `.tm-input` 은 층 밖에서 15px 을 지정해 Tailwind 유틸이 이길 수 없다. iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다.
+const inputStyle = { fontSize: 'var(--font-size-input)' } as const;
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const MAX_TEAM_COUNT = 64;
 const KNOCKOUT_SHAPE_NOTE: Record<number, string> = {
@@ -173,7 +175,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
         {recovering && <p role="status" className="tm-text-caption">서버에 저장된 생성 결과를 확인하고 있어요.</p>}
         {draft.isError && <p role="alert">저장된 초안을 불러오지 못했어요. <button className="min-h-11 underline" onClick={() => void draft.refetch()}>다시 불러오기</button></p>}
         {step === 0 && <div className="space-y-4">
-          <label className="block tm-text-label">참가 팀 수<input aria-label="참가 팀 수" className={inputClass} type="number" min={minCount} max={MAX_TEAM_COUNT} step={1} value={count || ''} onChange={(e) => { setCount(Number(e.target.value)); mark(); }} /></label>
+          <label className="block tm-text-label">참가 팀 수<input aria-label="참가 팀 수" className={inputClass} style={inputStyle} type="number" min={minCount} max={MAX_TEAM_COUNT} step={1} value={count || ''} onChange={(e) => { setCount(Number(e.target.value)); mark(); }} /></label>
           <p className="tm-text-caption">계획 {count || 0}팀 · 확정 참가 {props.confirmedTeamCount ?? 0}팀 · {minCount}~{MAX_TEAM_COUNT}팀으로 만들 수 있어요.</p>
           {format === 'knockout' && validCount && KNOCKOUT_SHAPE_NOTE[count] && <p className="tm-text-caption">{KNOCKOUT_SHAPE_NOTE[count]}</p>}
           {!validCount && <p role="alert" className="tm-text-caption text-[var(--red700)]">{minCount}~{MAX_TEAM_COUNT} 사이의 정수를 입력해 주세요.</p>}
@@ -182,15 +184,15 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
         </div>}
         {step === 1 && <div className="space-y-4">
           {format === 'group_knockout' && <>
-            <label className="block tm-text-label">조 수<select aria-label="조 수" className={inputClass} value={groups.length} onChange={(e) => void changeGroupCount(Number(e.target.value))}>
+            <label className="block tm-text-label">조 수<select aria-label="조 수" className={inputClass} style={inputStyle} value={groups.length} onChange={(e) => void changeGroupCount(Number(e.target.value))}>
               {candidates.map((n) => <option key={n} value={n}>{n}개 조</option>)}
             </select></label>
             <div className="flex flex-wrap gap-2" aria-label="조 편성 추천">{[...candidates].sort((a, b) => Math.abs(count / a - 4) - Math.abs(count / b - 4)).slice(0, 3).map((n) => <Button key={n} variant="outline" onClick={() => void changeGroupCount(n)}>{n}개 조 · {distribute(count, n).map((g) => g.capacity).join('·')}팀</Button>)}</div>
             <div className="space-y-3">{groups.map((group, index) => <fieldset key={index} className="grid min-w-0 grid-cols-3 gap-2 rounded-xl border border-[var(--border)] p-3 sm:grid-cols-4">
               <legend className="tm-text-label px-1">{group.name || `${index + 1}번째 조`}</legend>
-              {(['name', 'capacity', 'advanceCount'] as const).map((field, i) => <label key={field} className="tm-text-caption">{['조 이름', '팀 수', '진출 수'][i]}<input aria-label={`${index + 1}번째 조 ${['이름', '팀 수', '진출 수'][i]}`} className={inputClass} type={field === 'name' ? 'text' : 'number'} value={group[field]} min={field === 'capacity' ? 2 : 1} max={field === 'capacity' ? 8 : field === 'advanceCount' ? group.capacity - 1 : undefined} maxLength={80}
+              {(['name', 'capacity', 'advanceCount'] as const).map((field, i) => <label key={field} className="tm-text-caption">{['조 이름', '팀 수', '진출 수'][i]}<input aria-label={`${index + 1}번째 조 ${['이름', '팀 수', '진출 수'][i]}`} className={inputClass} style={inputStyle} type={field === 'name' ? 'text' : 'number'} value={group[field]} min={field === 'capacity' ? 2 : 1} max={field === 'capacity' ? 8 : field === 'advanceCount' ? group.capacity - 1 : undefined} maxLength={80}
                 onChange={(e) => { setGroups(groups.map((g, j) => j !== index ? g : { ...g, [field]: field === 'name' ? e.target.value : Number(e.target.value) })); mark(); }} /></label>)}
-              <label className="col-span-3 tm-text-caption sm:col-span-1">회전<select aria-label={`${index + 1}번째 조 회전`} className={inputClass} value={group.legs}
+              <label className="col-span-3 tm-text-caption sm:col-span-1">회전<select aria-label={`${index + 1}번째 조 회전`} className={inputClass} style={inputStyle} value={group.legs}
                 onChange={(e) => { setGroups(groups.map((g, j) => j !== index ? g : { ...g, legs: Number(e.target.value) as 1 | 2 })); mark(); }}><option value={1}>1회전</option><option value={2}>2회전</option></select></label>
               <p className="col-span-3 tm-text-caption text-[var(--text-muted)] sm:col-span-4">{group.capacity * (group.capacity - 1) / 2 * group.legs}경기 · 팀당 {(group.capacity - 1) * group.legs}경기 · {Math.round(group.advanceCount / group.capacity * 100)}% 진출</p>
             </fieldset>)}</div>
@@ -204,7 +206,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
         {step === 2 && <div className="space-y-4">
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={assignNow} onChange={(e) => { setAssignNow(e.target.checked); mark(); }} />확정 참가팀을 지금 배정하기</label>
           {!assignNow && <p className="tm-text-caption">빈 대진을 먼저 만들고 팀은 나중에 배정해요.</p>}
-          {format === 'knockout' && <label className="block tm-text-label">결선 시드 방식<select className={inputClass} value={seedPolicy} onChange={(e) => { setSeedPolicy(e.target.value as 'random' | 'seeded'); mark(); }}><option value="random">무작위 추첨</option><option value="seeded">시드 우선</option></select></label>}
+          {format === 'knockout' && <label className="block tm-text-label">결선 시드 방식<select className={inputClass} style={inputStyle} value={seedPolicy} onChange={(e) => { setSeedPolicy(e.target.value as 'random' | 'seeded'); mark(); }}><option value="random">무작위 추첨</option><option value="seeded">시드 우선</option></select></label>}
           {format === 'group_knockout' && <p className="tm-text-caption">조별 순위가 높은 팀부터 부전승을 배정하고, 같은 순위는 추첨해요. 같은 조 팀은 가능한 늦게 만나도록 편성해요.</p>}
           <Button variant="outline" onClick={() => { setSeed(draw()); mark(); }}>결선 추첨 다시 하기</Button>
           {assignNow && <>
@@ -213,10 +215,10 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
             <Button variant="outline" disabled={teams.length !== count} onClick={() => fillTeams(false)}>참가팀 무작위 배정</Button>
             {format === 'group_knockout' && <details className="space-y-3"><summary className="min-h-11 cursor-pointer tm-text-label">시드팀을 조별로 분산하기</summary>
               <p className="tm-text-caption">시드 순서대로 서로 다른 조에 배정하고, 남은 팀은 추첨해요. 배정 후 아래에서 직접 수정할 수 있어요.</p>
-              <div className="grid gap-2 sm:grid-cols-2">{groups.map((_, i) => <label key={i} className="tm-text-label">{i + 1}번 시드팀<select className={inputClass} value={groupSeeds[i] ?? ''} onChange={(e) => setGroupSeeds(Array.from({ length: groups.length }, (_, j) => j === i ? e.target.value : groupSeeds[j] ?? ''))}><option value="">시드 없음</option>{teams.map(team => <option key={team.id} value={team.id}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
+              <div className="grid gap-2 sm:grid-cols-2">{groups.map((_, i) => <label key={i} className="tm-text-label">{i + 1}번 시드팀<select className={inputClass} style={inputStyle} value={groupSeeds[i] ?? ''} onChange={(e) => setGroupSeeds(Array.from({ length: groups.length }, (_, j) => j === i ? e.target.value : groupSeeds[j] ?? ''))}><option value="">시드 없음</option>{teams.map(team => <option key={team.id} value={team.id}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
               <Button variant="outline" disabled={teams.length !== count || !groupSeeds.some(Boolean)} onClick={() => fillTeams(true)}>시드 분산 적용</Button>
             </details>}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{assignmentSlots.map((label, i) => <label key={i} className="tm-text-label">{label}<select className={inputClass} value={assignments[i] ?? ''} onChange={(e) => { const ids = Array.from({ length: count }, (_, j) => assignments[j] ?? ''); ids[i] = e.target.value; setAssignments(ids); mark(); }}><option value="">팀 선택</option>{teams.map((team) => <option key={team.id} value={team.id}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{assignmentSlots.map((label, i) => <label key={i} className="tm-text-label">{label}<select className={inputClass} style={inputStyle} value={assignments[i] ?? ''} onChange={(e) => { const ids = Array.from({ length: count }, (_, j) => assignments[j] ?? ''); ids[i] = e.target.value; setAssignments(ids); mark(); }}><option value="">팀 선택</option>{teams.map((team) => <option key={team.id} value={team.id}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
             {!validAssignment && <p role="alert" className="tm-text-caption">모든 자리에 서로 다른 확정 참가팀을 선택해 주세요.</p>}
           </>}
         </div>}

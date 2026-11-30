@@ -114,6 +114,15 @@ function renderPage(role: V1TournamentStaffRole = 'PLATFORM_OPS') {
 }
 
 describe('ResultsPageClient', () => {
+  it('제목 아래 소개 문장이 없고, 끝난 경기가 없을 때 빈 상태도 제목만 말한다', async () => {
+    pages = [{ items: [], nextCursor: null }];
+    renderPage();
+
+    expect(await screen.findByText('아직 끝난 경기가 없어요')).toBeInTheDocument();
+    expect(screen.queryByText(/결과를 확정하거나 고쳐요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/여기에서 결과를 확정해요/)).not.toBeInTheDocument();
+  });
+
   it('끝난 경기를 확정 대기와 확정됨 두 묶음으로 보여 주고, 점수는 확정됨 줄에만 둔다', async () => {
     renderPage();
 
@@ -272,6 +281,36 @@ describe('ResultsPageClient', () => {
     expect(within(row1).queryByText('검토 기한 초과')).not.toBeInTheDocument();
     expect(within(row3).getByText('검토 기한 초과')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: '확정됨 1' })).queryByText('득점자 미기재')).not.toBeInTheDocument();
+  });
+
+  it('고른 확정 대기 줄의 주황 칩만 고른 줄 표시를 달아 흰 바탕으로 바뀌고, 다른 줄을 고르면 표시가 따라 옮겨 간다', async () => {
+    const user = userEvent.setup();
+    pages = [
+      {
+        items: [
+          { fixtureId: 'f1', gameId: 'g1', revisionId: null, warnings: ['MISSING_SCORER'] },
+          { fixtureId: 'f3', gameId: 'g3', revisionId: 'r3', currentRevisionState: 'SUBMITTED', fixtureNumber: 3, warnings: ['MISSING_SCORER'] },
+        ],
+        nextCursor: null,
+      },
+    ];
+    fixtures = [fixtureNames(1, '노원 킥스', '강서 드리블러'), fixtureNames(3, '성수 유나이티드', '한강 FC')];
+    renderPage();
+
+    const pendingSection = await screen.findByRole('region', { name: '확정 대기 2' });
+    const row1 = () => within(pendingSection).getByRole('button', { name: /노원 킥스 vs 강서 드리블러/ });
+    const row3 = () => within(pendingSection).getByRole('button', { name: /성수 유나이티드 vs 한강 FC/ });
+    const chips = (row: HTMLElement) => [within(row).getByText('확정 대기'), within(row).getByText('득점자 미기재')];
+
+    expect(row1()).toHaveAttribute('aria-current', 'true');
+    for (const chip of chips(row1())) expect(chip).toHaveAttribute('data-on-selected', 'true');
+    for (const chip of chips(row3())) expect(chip).not.toHaveAttribute('data-on-selected');
+
+    await user.click(row3());
+
+    expect(row3()).toHaveAttribute('aria-current', 'true');
+    for (const chip of chips(row3())) expect(chip).toHaveAttribute('data-on-selected', 'true');
+    for (const chip of chips(row1())) expect(chip).not.toHaveAttribute('data-on-selected');
   });
 
   it('확정 대기 경기 딥링크는 확정 패널을 연다', async () => {

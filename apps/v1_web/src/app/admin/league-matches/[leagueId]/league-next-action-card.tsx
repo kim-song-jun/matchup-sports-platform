@@ -42,7 +42,7 @@ export function LeagueNextActionCard({
     action.kind === 'confirm'
       ? '확정하면 순위표와 전적에 반영돼요.'
       : action.kind === 'live'
-        ? '콘솔에서 골·카드를 기록하고 경기를 마칠 수 있어요.'
+        ? null
         : `${fixture.title} · ${when} — 킥오프 전에 콘솔에서 출전 선수를 확인해 주세요.`;
 
   return (
@@ -60,7 +60,9 @@ export function LeagueNextActionCard({
       <div className="min-w-0 flex-1 basis-[240px]">
         <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">지금 할 일</p>
         <p className="mt-0.5 text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{headline}</p>
-        <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{detail}</p>
+        {detail !== null ? (
+          <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{detail}</p>
+        ) : null}
       </div>
       <Link
         href={`/admin/live/${encodeURIComponent(leagueId)}/fixtures/${encodeURIComponent(fixture.teamMatchId)}/operate`}

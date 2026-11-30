@@ -2,14 +2,36 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import type { StagePlan, StagePlanView } from '@/types/stage-plan';
-export function useStagePlan(id: string) {
-  const { v1Get, v1Post, v1Put } = useV1DataSource();
-  const client = useQueryClient(), path = `/admin/tournaments/${encodeURIComponent(id)}/stages`;
+const stagesPath = (id: string) => `/admin/tournaments/${encodeURIComponent(id)}/stages`;
+/** The API's answers for a competition that has no stage plan (not staged, or a league). */
+const NOT_STAGED_CODES = ['STAGE_PLAN_INVALID', 'TOURNAMENT_NOT_FOUND'] as const;
+/**
+ * The stage plan view alone (shared cache with the management dialog), for screens that only read it.
+ * `whenStaged`: the screen does not know whether the competition is staged, so "not staged" answers are expected
+ * (not logged) and end polling.
+ */
+export function useStagePlanView(id: string, options: { enabled?: boolean; refetchInterval?: number; whenStaged?: boolean } = {}) {
+  const { v1Get } = useV1DataSource();
+  const { refetchInterval, whenStaged = false } = options;
+  return useQuery({
+    queryKey: ['stages', id],
+    queryFn: () => v1Get<StagePlanView>(stagesPath(id), undefined, whenStaged ? { expectedErrorCodes: NOT_STAGED_CODES } : undefined),
+    enabled: options.enabled ?? true,
+    refetchInterval: refetchInterval === undefined ? undefined : query => (query.state.status === 'error' ? false : refetchInterval),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+/** `onResult` sees this caller's own mutation result before the shared cache shows it. */
+export function useStagePlan(id: string, options: { onResult?: (data: StagePlanView) => void } = {}) {
+  const { v1Post, v1Put } = useV1DataSource();
+  const client = useQueryClient(), path = stagesPath(id);
   const refresh = async (data: StagePlanView) => {
+    options.onResult?.(data);
     client.setQueryData(['stages', id], data);
     await client.invalidateQueries({ predicate: q => q.queryKey.some(k => k === id) });
   };
-  const view = useQuery({ queryKey: ['stages', id], queryFn: () => v1Get<StagePlanView>(path), refetchOnWindowFocus: false, refetchOnReconnect: false });
+  const view = useStagePlanView(id);
   const generate = useMutation({ mutationFn: (input: { expectedRevision: number }) => v1Post<StagePlanView>(`${path}/generate`, input), onSuccess: refresh });
   const assign = useMutation({ mutationFn: (input: { expectedRevision: number; poolKey: string; registrationIds: Array<string | null>; sourceVersion: string; reason?: string; acknowledgeStartedCorrection?: boolean; draft?: boolean; overrideCandidates?: boolean }) => v1Put<StagePlanView>(`${path}/assignment`, input), onSuccess: refresh });
   const rename = useMutation({ mutationFn: (input: { expectedRevision: number; poolKey: string; name: string; stageName?: string; overallRankStart?: number | null }) => v1Put<StagePlanView>(`${path}/names`, input), onSuccess: refresh });

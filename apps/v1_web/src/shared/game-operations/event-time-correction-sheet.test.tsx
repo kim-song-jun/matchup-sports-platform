@@ -1,6 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { v1Post } from '@/lib/api-client';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -289,5 +294,94 @@ describe('EventTimeCorrectionSheet — 함께 옮기는 기록이 있을 때', (
     expect(screen.getByRole('tab', { name: '기록 취소' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: '기록 취소' }));
     expect(screen.getByRole('button', { name: '옐로·레드 모두 취소' })).toBeInTheDocument();
+  });
+});
+
+describe('EventTimeCorrectionSheet — 시각 정정이 활동 정보·휴대폰 인증 게이트에 막힐 때', () => {
+  let server: ReturnType<typeof setupServer>;
+  beforeEach(() => vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1'));
+  afterEach(() => {
+    server.close();
+    vi.unstubAllEnvs();
+  });
+
+  const start = (respond: () => Response) => {
+    server = setupServer(
+      http.post('*/api/v1/games/game-1/events/event-1/correct-time', respond),
+      http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
+    );
+    server.listen({ onUnhandledRequest: 'error' });
+  };
+  const reject = (statusCode: number, code: string, message: string, details: unknown = null) => () =>
+    HttpResponse.json({ status: 'error', statusCode, code, message, details, timestamp: '2026-11-30T01:00:00Z' }, { status: statusCode });
+
+  // 콘솔의 correctEventTime 과 같은 REST 호출이라 api-client 가 안내 창 신호를 함께 쏜다.
+  const renderGated = () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <EventTimeCorrectionSheet
+          open
+          mode="operator"
+          title="옐로카드 기록 고치기"
+          summary="2 한달 · 오렌지 FS"
+          periodLabel="전반"
+          currentClockMs={11 * MIN}
+          maxClockMs={22 * MIN + 30_000}
+          onSubmit={async ({ clockMs, reason }) => {
+            await v1Post('/games/game-1/events/event-1/correct-time', { clockMs, reason });
+          }}
+          onClose={onClose}
+        />
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </>,
+    );
+    return { onClose };
+  };
+  const submitMinusTwoMinutes = async () => {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '1분 빼기' }));
+    await user.click(screen.getByRole('button', { name: '1분 빼기' }));
+    await user.click(screen.getByRole('button', { name: '11:00 → 9:00으로 고치기' }));
+    return user;
+  };
+
+  it.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('$code 에 막히면 안내 창만 뜨고, 시트에는 같은 뜻의 오류 안내 없이 정정 버튼이 다시 눌린다', async ({ code, message, details, modalTitle, dismiss }) => {
+    start(reject(403, code, message, details));
+    const { onClose } = renderGated();
+
+    const user = await submitMinusTwoMinutes();
+    const gateDialog = await screen.findByRole('dialog', { name: modalTitle });
+    await user.click(within(gateDialog).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: modalTitle })).not.toBeInTheDocument());
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '11:00 → 9:00으로 고치기' })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('게이트가 아닌 이유로 거절되면 안내 창 없이 시트 안에 해요체 이유를 보여 준다', async () => {
+    start(reject(409, 'EVENT_ALREADY_REVERSED', 'Event already reversed.'));
+    renderGated();
+
+    await submitMinusTwoMinutes();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('이미 취소된 기록은 시각을 고칠 수 없어요.');
+    expect(screen.queryByRole('dialog', { name: '1가지가 더 필요해요' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '휴대폰 본인인증이 필요해요' })).not.toBeInTheDocument();
+  });
+
+  it('네트워크가 끊겨 실패하면 시트 안에 다시 시도 안내를 보여 준다', async () => {
+    start(() => HttpResponse.error());
+    renderGated();
+
+    await submitMinusTwoMinutes();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('시각을 고치지 못했어요. 잠시 후 다시 시도해 주세요.');
   });
 });

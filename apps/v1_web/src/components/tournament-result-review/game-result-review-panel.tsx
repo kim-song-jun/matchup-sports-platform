@@ -26,6 +26,7 @@ import { ResultEditModal, type ResultEditSubmitInput } from './result-edit-modal
 import {
   canActOnResultReview,
   describeResultReviewError,
+  describeResultReviewErrorUnlessGated,
   isDirectorOfficializeDisabledError,
   officializeAlwaysAllowed,
 } from './result-review-copy';
@@ -200,6 +201,8 @@ export function GameResultReviewPanel({
   const outcomeNotice =
     outcomeReason !== null ? { reason: outcomeReason, note: outcomeSource?.outcomeNote?.trim() ?? '' } : null;
   const periodCount = regularPeriodCountOf(game.periods.length, game.periodDurations);
+  const officializeErrorMessage =
+    officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? describeResultReviewErrorUnlessGated(officialize.error) : null;
   const resubmitModal = resubmitTarget && !eventsQuery.isPending && !eventsQuery.isError ? (
     <ResultEditModal
       open
@@ -227,9 +230,7 @@ export function GameResultReviewPanel({
       isKnockoutFixture={game.isKnockoutFixture}
       presentation={inline ? 'inline' : 'modal'}
       submitting={supersedeAndSubmit.isPending}
-      errorMessage={
-        supersedeAndSubmit.isError ? describeResultReviewError(supersedeAndSubmit.error) : null
-      }
+      errorMessage={supersedeAndSubmit.isError ? describeResultReviewErrorUnlessGated(supersedeAndSubmit.error) : null}
       onCancel={() => {
         setResubmitTarget(null);
         setResubmitExpectedVersion(null);
@@ -272,11 +273,7 @@ export function GameResultReviewPanel({
           officializeVisible={showOfficializeCta}
           officializeGateClosed={!officializeAlwaysVisible && directorGateStatus === 'disabled'}
           officializing={officialize.isPending}
-          errorMessage={
-            officialize.isError && !isDirectorOfficializeDisabledError(officialize.error)
-              ? describeResultReviewError(officialize.error)
-              : null
-          }
+          errorMessage={officializeErrorMessage}
           onOfficialize={() => latest && void handleOfficialize(latest)}
           onResubmit={() => {
             if (latest === null) return;
@@ -383,8 +380,8 @@ export function GameResultReviewPanel({
               다시 확인
             </Button>
           ) : null}
-          {officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? (
-            <AlertBanner tone="error" message={`${describeResultReviewError(officialize.error)} 다시 시도해 주세요.`} />
+          {officializeErrorMessage !== null ? (
+            <AlertBanner tone="error" message={`${officializeErrorMessage} 다시 시도해 주세요.`} />
           ) : null}
         </div>
       ) : null}

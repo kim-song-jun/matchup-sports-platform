@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import type { V1TournamentField, V1TournamentOperationsBoardItem } from '@/types/api';
 import { MatchInfoSheet } from './match-info-sheet';
 import { buildBoardCards, type BoardCard } from './ops-board-model';
@@ -198,6 +200,59 @@ describe('MatchInfoSheet', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('지금은 구장을 바꿀 수 없어요.');
     expect(screen.getByRole('combobox', { name: '경기 later 구장' })).toHaveValue('f2');
+  });
+
+  it('저장이 네트워크 오류로 실패하면 시트 안에 기본 안내를 보여 주고 선택을 서버 값으로 되돌린다', async () => {
+    server.use(http.patch('*/api/v1/tournament-ops/tournaments/:tid/fixtures/:fid/field', () => HttpResponse.error()));
+    const user = userEvent.setup();
+    renderSheet({ card: 'later' });
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '경기 later 구장' }), 'f1');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('구장을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.');
+    expect(screen.getByRole('combobox', { name: '경기 later 구장' })).toHaveValue('f2');
+  });
+
+  describe.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('구장 저장이 $code 에 막히면', ({ code, message, details, modalTitle, dismiss }) => {
+    const gated = () => HttpResponse.json({ status: 'error', statusCode: 403, code, message, details, timestamp: 't' }, { status: 403 });
+
+    async function pickAndDismiss(user: ReturnType<typeof userEvent.setup>, card: string, name: string, next: string) {
+      const all = cards();
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+      render(
+        <QueryClientProvider client={client}>
+          <MatchInfoSheet card={all.find((c) => c.fixtureId === card) ?? null} allCards={all} fields={fields} canAssignField liveBase="/admin/live/t-1" consoleQuery="" onClose={() => {}} />
+          <ActivityProfileRequiredModal />
+          <PhoneVerificationRequiredModal />
+        </QueryClientProvider>,
+      );
+      await user.selectOptions(screen.getByRole('combobox', { name }), next);
+      expect(await screen.findByText(modalTitle)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: dismiss }));
+      await waitFor(() => expect(screen.queryByText(modalTitle)).not.toBeInTheDocument());
+    }
+
+    it('구장 배정은 전역 안내 창만 뜨고 시트 안에는 오류 안내 없이 선택이 서버 값으로 돌아온다', async () => {
+      server.use(http.patch('*/api/v1/tournament-ops/tournaments/:tid/fixtures/:fid/field', gated));
+      await pickAndDismiss(userEvent.setup(), 'later', '경기 later 구장', 'f1');
+
+      expect(screen.queryByText(message)).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: '경기 later 구장' })).toHaveValue('f2');
+      expect(screen.getByRole('combobox', { name: '경기 later 구장' })).toBeEnabled();
+    });
+
+    it('구장 미정으로 되돌리는 해제도 같다', async () => {
+      server.use(http.delete('*/api/v1/tournament-ops/tournaments/:tid/fixtures/:fid/field', gated));
+      await pickAndDismiss(userEvent.setup(), 'f9', '경기 f9 구장', '');
+
+      expect(screen.queryByText(message)).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: '경기 f9 구장' })).toHaveValue('f1');
+    });
   });
 
   it('구장을 바꿀 권한이 없으면 select 없이 구장 이름만 보여 준다', () => {

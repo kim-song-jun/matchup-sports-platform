@@ -42,6 +42,7 @@ export function PhoneVerificationRequiredModal() {
   return (
     <ConfirmModal
       open={open}
+      topmost
       title="휴대폰 본인인증이 필요해요"
       message="안전한 이용을 위해 본인인증을 마쳐야 신청·등록 같은 기능을 쓸 수 있어요. 1분이면 끝나요."
       confirmLabel="인증하러 가기"

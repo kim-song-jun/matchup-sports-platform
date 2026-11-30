@@ -34,7 +34,7 @@ import {
   useV1WithdrawTeamJoinApplication,
 } from '@/hooks/use-v1-api';
 import { usePendingIds } from '@/hooks/use-pending-ids';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { trackEvent } from '@/lib/analytics';
 import { isUnauthenticatedError, retryTransientFailure, V1ApiError } from '@/lib/api-client';
 import { chatRoomHref } from '@/lib/chat-route';
@@ -796,7 +796,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
           if (responseCode === 'CONCURRENT_UPDATE') {
             setActionError('처리 중 팀 상태가 바뀌었어요. 다시 시도해 주세요.');
           } else {
-            setActionError(extractErrorMessage(err, '팀을 나가지 못했어요. 다시 시도해 주세요.'));
+            setActionError(extractErrorMessageUnlessGated(err, '팀을 나가지 못했어요. 다시 시도해 주세요.'));
           }
         },
       },
@@ -823,7 +823,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
           showToast(doneMessage);
           highlightRow(membershipId);
         },
-        onError: (err) => setActionError(teamErrorMessage(err, '역할을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setActionError(teamActionError(err, '역할을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   }
@@ -834,7 +834,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
       { membershipId, reason: 'removed_from_v1_web_member_page' },
       {
         onSuccess: () => showToast(`${displayName}님을 팀에서 내보냈어요`),
-        onError: (err) => setActionError(teamErrorMessage(err, '멤버를 내보내지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setActionError(teamActionError(err, '멤버를 내보내지 못했어요. 잠시 후 다시 시도해 주세요.')),
       },
     );
   }
@@ -850,7 +850,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
           trackEvent('team_application_accept', { teamId });
           setApprovedApplications((current) => [...current, application]);
         },
-        onError: (err) => setActionError(teamErrorMessage(err, '가입 신청을 승인하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        onError: (err) => setActionError(teamActionError(err, '가입 신청을 승인하지 못했어요. 잠시 후 다시 시도해 주세요.')),
         onSettled: () => approvingApplications.finish(application.applicationId),
       },
     );
@@ -881,8 +881,10 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
     setApprovedApplications((current) => [...current, ...approved]);
     setApprovingAll(false);
     if (approved.length > 0) showToast(`${approved.length}명을 승인했어요`);
-    if (failures.length > 0) {
-      setActionError(`${failures.length}명은 승인하지 못했어요. ${teamErrorMessage(failures[0], '잠시 후 다시 시도해 주세요.')}`);
+    // 게이트에 막힌 실패는 안내 창이 알려 주니, 그 밖의 이유가 있을 때만 줄을 올린다.
+    const reportable = failures.find((failure) => !isGloballyHandledError(failure));
+    if (reportable !== undefined) {
+      setActionError(`${failures.length}명은 승인하지 못했어요. ${teamErrorMessage(reportable, '잠시 후 다시 시도해 주세요.')}`);
     }
   }
 
@@ -915,7 +917,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
             setInviteError('이미 팀 멤버예요.');
           } else if (responseCode === 'VALIDATION_ERROR') {
             setInviteError(invitationValidationMessage(err));
-          } else {
+          } else if (!isGloballyHandledError(err)) {
             const raw = extractErrorMessage(err, '');
             setInviteError(raw || '초대를 보내지 못했어요. 다시 시도해 주세요.');
           }
@@ -1029,7 +1031,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
               trackEvent('team_application_reject', { teamId });
               showToast(`${application.applicant.displayName}님의 가입 신청을 거절했어요`);
             },
-            onError: (err) => setActionError(teamErrorMessage(err, '가입 신청을 거절하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+            onError: (err) => setActionError(teamActionError(err, '가입 신청을 거절하지 못했어요. 잠시 후 다시 시도해 주세요.')),
           },
         )),
       }),
@@ -1073,7 +1075,7 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
                     { invitationId: inv.invitationId },
                     {
                       onSuccess: () => showToast(`${inv.invitedUser.displayName}님에 대한 초대를 취소했어요`),
-                      onError: (err) => setActionError(teamErrorMessage(err, '초대를 취소하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+                      onError: (err) => setActionError(teamActionError(err, '초대를 취소하지 못했어요. 잠시 후 다시 시도해 주세요.')),
                       onSettled: () => cancellingInvitations.finish(inv.invitationId),
                     },
                   );
@@ -1132,13 +1134,18 @@ export function TeamMembersPageClient({ teamId }: { teamId: string }) {
               onSuccess: () => setJerseyTarget(null),
               // 같은 번호를 쓰는 팀원이 있으면 서버가 409로 막는다 — 다이얼로그를 열어 둔
               // 채로 이유를 보여줘야 다른 번호를 바로 넣을 수 있다.
-              onError: (error) => setJerseyError(extractErrorMessage(error, '등번호를 저장하지 못했어요.')),
+              onError: (error) => setJerseyError(extractErrorMessageUnlessGated(error, '등번호를 저장하지 못했어요.')),
             },
           );
         }}
       />
     </>
   );
+}
+
+/** 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 화면 안 오류 줄에는 올리지 않는다(null). */
+function teamActionError(err: unknown, fallback: string): string | null {
+  return isGloballyHandledError(err) ? null : teamErrorMessage(err, fallback);
 }
 
 /**

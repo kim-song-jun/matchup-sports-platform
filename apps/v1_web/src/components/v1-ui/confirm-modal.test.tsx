@@ -274,6 +274,11 @@ describe('ConfirmModal layer (W3-V10)', () => {
     expect(backdrop?.style.zIndex).toBe('var(--z-modal)');
   });
 
+  it('topmost 는 전체화면 모달(--z-top) 위에 뜬다 — 기본 모달 층은 그대로', () => {
+    render(<ConfirmModal open topmost title="안내" message="알려 드려요." onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByRole('dialog').parentElement?.style.zIndex).toBe('var(--z-top)');
+  });
+
   it('keeps the modal layer above the shell chrome and the desktop nav', () => {
     const tokens = read('src/app/tokens.css');
     const modal = zOf(tokens, /--z-modal:\s*(\d+)/);

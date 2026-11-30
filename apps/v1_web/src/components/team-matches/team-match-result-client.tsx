@@ -16,7 +16,7 @@ import {
   useV1TeamMatch,
   useV1TeamMatchLineup,
 } from '@/hooks/use-v1-api';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { displayRevisionReason } from '@/lib/revision-reason';
 import { randomUuid } from '@/lib/uuid';
 import { formatTournamentDateLong } from '@/lib/date-utils';
@@ -68,7 +68,9 @@ const RESULT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   LEAGUE_NOT_FOUND: '이 리그의 대진이 아니에요.',
 };
 
-function resultErrorMessage(err: unknown): string {
+/** 화면 안 오류 배너 문구. 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알리니 null — 배너를 그리지 않는다. */
+function resultErrorMessage(err: unknown): string | null {
+  if (isGloballyHandledError(err)) return null;
   const code = extractErrorCode(err);
   if (code && RESULT_ERROR_MESSAGES[code]) return RESULT_ERROR_MESSAGES[code];
   return extractErrorMessage(err, '처리하지 못했어요. 잠시 후 다시 시도해 주세요.');

@@ -8,6 +8,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1TeamDissolutionMswHandlers, dissolvedTeamItem } from '@/test/msw/team-dissolution-handlers';
 import { MyTeamsPageClient } from './my-api-clients';
 
@@ -55,6 +57,8 @@ function renderPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <MyTeamsPageClient />
+      <ActivityProfileRequiredModal />
+      <PhoneVerificationRequiredModal />
     </QueryClientProvider>,
   );
 }
@@ -144,5 +148,54 @@ describe('내 팀 — 해체한 팀과 30일 복구', () => {
     expect(await screen.findByText('소속 팀이 없어요')).toBeInTheDocument();
     await waitFor(() => expect(mock.state.requests.some((r) => r.path === '/api/v1/me/dissolved-teams')).toBe(true));
     expect(screen.queryByRole('heading', { name: '해체한 팀' })).not.toBeInTheDocument();
+  });
+});
+
+describe('내 팀 — 복구가 활동 정보·휴대폰 인증 게이트에 막힐 때', () => {
+  const restoreResponse = (status: number, code: string, message: string, details: unknown = null) =>
+    http.post('*/api/v1/teams/:teamId/restore', () =>
+      HttpResponse.json({ status: 'error', statusCode: status, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' }, { status }),
+    );
+
+  async function pressRestore() {
+    const card = await teamCard('망원 새벽 FC');
+    fireEvent.click(card.getByRole('button', { name: '망원 새벽 FC 복구' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '복구' }));
+    return card;
+  }
+
+  it.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('$code 에 막히면 안내 창만 뜨고, 창을 닫은 카드에는 같은 뜻의 오류 안내 없이 복구 버튼이 다시 눌려요', async ({ code, message, details, modalTitle, dismiss }) => {
+    start([IN_WINDOW]);
+    server.use(restoreResponse(403, code, message, details));
+    renderPage();
+
+    const card = await pressRestore();
+    const gateDialog = await screen.findByRole('dialog');
+    expect(gateDialog).toHaveTextContent(modalTitle);
+    fireEvent.click(within(gateDialog).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await waitFor(() => expect(card.getByRole('button', { name: '망원 새벽 FC 복구' })).toBeEnabled());
+    expect(card.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => restoreResponse(500, 'INTERNAL_ERROR', '서버에서 문제가 생겼어요.'), shown: '서버에서 문제가 생겼어요.' },
+    { label: '네트워크 끊김', respond: () => http.post('*/api/v1/teams/:teamId/restore', () => HttpResponse.error()), shown: '팀을 복구하지 못했어요. 잠시 후 다시 시도해 주세요.' },
+  ])('$label 로 실패하면 안내 창 없이 카드 안에 오류 안내를 보여 줘요', async ({ respond, shown }) => {
+    start([IN_WINDOW]);
+    server.use(respond());
+    renderPage();
+
+    const card = await pressRestore();
+
+    expect(await card.findByRole('alert')).toHaveTextContent(shown);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(card.getByRole('button', { name: '망원 새벽 FC 복구' })).toBeEnabled();
   });
 });

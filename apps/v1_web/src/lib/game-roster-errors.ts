@@ -1,4 +1,4 @@
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 
 /** 등번호 저장(참가 명단 API)이 같은 팀의 다른 선수 번호와 겹칠 때 — 문구는 시트가 누가 쓰는지 알고 직접 쓴다. */
 export const DUPLICATE_JERSEY_CODE = 'ROSTER_DUPLICATE_JERSEY_NUMBER';
@@ -38,4 +38,9 @@ export function gameRosterErrorMessage(err: unknown, fallback: string): string {
   const code = extractErrorCode(err);
   if (code !== null && GAME_ROSTER_ERROR_MESSAGES[code] !== undefined) return GAME_ROSTER_ERROR_MESSAGES[code];
   return extractErrorMessage(err, fallback);
+}
+
+/** 사용자가 직접 누른 쓰기용 — 안내 창이 따로 뜨는 게이트 오류면 null 이라 화면 안에는 같은 뜻을 겹쳐 그리지 않는다. */
+export function gameRosterErrorMessageUnlessGated(err: unknown, fallback: string): string | null {
+  return isGloballyHandledError(err) ? null : gameRosterErrorMessage(err, fallback);
 }

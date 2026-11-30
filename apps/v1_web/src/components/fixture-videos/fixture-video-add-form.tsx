@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Link2, Upload } from 'lucide-react';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import {
   VIDEO_UPLOAD_ACCEPT,
   VIDEO_UPLOAD_EXTENSION_LABEL,
@@ -63,7 +63,11 @@ export function FixtureVideoAddForm({
           reset();
           onDone('영상을 등록했어요.');
         })
-        .catch((error: unknown) => onError(extractErrorMessage(error, '영상을 등록하지 못했어요.')));
+        .catch((error: unknown) => {
+          // 게이트 오류는 전역 안내 창이 설명하므로 호출부 알림으로 겹쳐 보내지 않는다.
+          const message = extractErrorMessageUnlessGated(error, '영상을 등록하지 못했어요.');
+          if (message !== null) onError(message);
+        });
       return;
     }
 
@@ -78,6 +82,7 @@ export function FixtureVideoAddForm({
         reset();
         onDone('영상을 업로드했어요.');
       })
+      // 업로드 요청은 전역 안내 창을 띄우지 않아 게이트 오류도 여기서 알린다.
       .catch((error: unknown) => onError(extractErrorMessage(error, '영상을 업로드하지 못했어요.')));
   }
 

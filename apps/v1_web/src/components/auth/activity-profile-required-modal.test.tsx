@@ -64,6 +64,18 @@ describe('ActivityProfileRequiredModal', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/signup/social?redirect=%2Fmatches%2Fm-1%3Ftab%3Dinfo%23roster'));
   });
 
+  it('전체화면 모달(--z-top)이 열려 있어도 가려지지 않도록 가장 위 층에 뜬다', async () => {
+    setLocation('/tournaments/t-1/awards');
+    stubApiError('ACTIVITY_PROFILE_REQUIRED');
+    render(<ActivityProfileRequiredModal />);
+
+    await act(async () => {
+      await expect(v1Post('/tournaments/t-1/reviews', {})).rejects.toThrow();
+    });
+
+    expect((await screen.findByRole('dialog')).parentElement?.style.zIndex).toBe('var(--z-top)');
+  });
+
   it('서버가 알려 준 남은 항목을 체크리스트로 보여 주고 첫 항목 화면으로 보낸 뒤 원래 화면으로 돌아오게 한다', async () => {
     setLocation('/teams/new', '?ref=home');
     stubApiError('ACTIVITY_PROFILE_REQUIRED', { missing: ['interestSport'], next: { route: '/onboarding/sport' } });

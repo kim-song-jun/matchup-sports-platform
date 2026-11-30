@@ -16,7 +16,7 @@ import { AlertBanner, Card, EmptyState, ErrorState } from '@/components/v1-ui/pr
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ChevronLeftIcon } from '@/components/v1-ui/icons';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { optimizedCssUrl } from '@/lib/assets';
 import { displayInitials } from '@/lib/display-initials';
 import type { V1MatchApplication } from '@/types/api';
@@ -49,6 +49,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
   const rejectApplication = useV1RejectMatchApplication(matchId);
   const changeParticipant = useV1ChangeMatchParticipant();
   const completeMatch = useV1CompleteMatch(matchId);
+  // 휴대폰 인증·활동 정보 게이트 오류는 전역 안내 창이 설명하므로 null 로 두어 배너를 그리지 않는다.
   const [actionError, setActionError] = useState<string | null>(null);
   const [attendance, setAttendance] = useState<Attendance>({});
   const { confirm, ConfirmModal } = useConfirm();
@@ -136,7 +137,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
       { applicationId: application.applicationId, note: null },
       {
         onError: (err) => {
-          setActionError(extractErrorMessage(err, '승인하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+          setActionError(extractErrorMessageUnlessGated(err, '승인하지 못했어요. 잠시 후 다시 시도해 주세요.'));
         },
       },
     );
@@ -155,7 +156,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
       { applicationId: application.applicationId, reason: 'rejected_by_host_from_applications_page' },
       {
         onError: (err) => {
-          setActionError(extractErrorMessage(err, '거절하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+          setActionError(extractErrorMessageUnlessGated(err, '거절하지 못했어요. 잠시 후 다시 시도해 주세요.'));
         },
       },
     );
@@ -174,7 +175,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
     if (!ok) return;
     setActionError(null);
     changeParticipant.mutate({ participantId: application.participantId, action, reason: reason.trim() }, {
-      onError: (err) => setActionError(extractErrorMessage(err, `${label}하지 못했어요. 상태를 확인하고 다시 시도해 주세요.`)),
+      onError: (err) => setActionError(extractErrorMessageUnlessGated(err, `${label}하지 못했어요. 상태를 확인하고 다시 시도해 주세요.`)),
     });
   }
 
@@ -195,7 +196,7 @@ export function MatchApplicationsPageClient({ matchId }: { matchId: string }) {
       },
       {
         onSuccess: () => router.push(`/matches/${matchId}`),
-        onError: (error) => setActionError(extractErrorMessage(error, '경기 완료를 확정하지 못했어요.')),
+        onError: (error) => setActionError(extractErrorMessageUnlessGated(error, '경기 완료를 확정하지 못했어요.')),
       },
     );
   }

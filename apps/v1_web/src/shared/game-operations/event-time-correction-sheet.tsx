@@ -15,6 +15,7 @@ import {
   isClockInRange,
   parseTypedClock,
 } from '@/lib/event-time-correction';
+import { isGloballyHandledError } from '@/lib/error-message';
 
 export const EVENT_TIME_REASON_MAX_LENGTH = 200;
 
@@ -151,7 +152,8 @@ export function EventTimeCorrectionSheet({
       });
       onClose();
     } catch (err) {
-      setError(eventTimeCorrectionErrorMessage(err));
+      // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알린다 — 같은 뜻을 시트에 또 싣지 않는다.
+      setError(isGloballyHandledError(err) ? null : eventTimeCorrectionErrorMessage(err));
       setPending(false);
     }
   };

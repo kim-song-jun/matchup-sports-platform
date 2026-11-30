@@ -726,6 +726,7 @@ export class LeagueFixtureGeneratorService {
               scheduledAt: row.startAt,
               homeRegistrationId: row.homeRegistrationId,
               awayRegistrationId: row.awayRegistrationId,
+              skipScheduleConflictCheck: true,
             });
             reconciledRows.push(updated);
           }

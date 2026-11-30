@@ -1,6 +1,5 @@
 import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { MATCH_SCHEDULE_DEFAULT_DURATION_MS } from '../team-schedules/team-match-schedule';
 
 type Tx = Prisma.TransactionClient;
 
@@ -12,18 +11,19 @@ const KST_CLOCK = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hou
 
 export type ScheduleWindow = { start: Date; end: Date };
 
-/** 종료 시각을 모르는 경기는 기본 경기 길이로 본다. */
+/** 종료 시각을 모르는 경기(경기 설정이 없어 길이를 알 수 없는 경기)는 시작 순간만 차지하는 것으로 본다 — 길이를 지어내 연속 경기를 막지 않는다. */
 export function fixtureWindow(startAt: Date, endAt: Date | null): ScheduleWindow {
-  return { start: startAt, end: endAt ?? new Date(startAt.getTime() + MATCH_SCHEDULE_DEFAULT_DURATION_MS) };
+  return { start: startAt, end: endAt ?? startAt };
 }
 
-/** [시작, 종료) 끼리 겹치는가 — 앞 경기가 끝나는 순간 다음 경기가 시작하는 것은 겹침이 아니다. */
+/** [시작, 종료) 끼리 겹치는가 — 앞 경기가 끝나는 순간 다음 경기가 시작하는 것은 겹침이 아니다. 시작이 같으면 길이를 몰라도 겹친다. */
 export function windowsOverlap(a: ScheduleWindow, b: ScheduleWindow): boolean {
-  return a.start.getTime() < b.end.getTime() && b.start.getTime() < a.end.getTime();
+  return a.start.getTime() === b.start.getTime()
+    || (a.start.getTime() < b.end.getTime() && b.start.getTime() < a.end.getTime());
 }
 
 const clock = (date: Date) => KST_CLOCK.format(date);
-const range = (window: ScheduleWindow) => `${clock(window.start)}~${clock(window.end)}`;
+const range = (window: ScheduleWindow) => window.start.getTime() === window.end.getTime() ? clock(window.start) : `${clock(window.start)}~${clock(window.end)}`;
 
 /**
  * 같은 대회의 시간·구장 변경끼리 줄을 세운다 — 두 요청이 서로의 저장 전 값을 보고 둘 다 통과하는 일을 막는다.
@@ -66,7 +66,7 @@ export async function assertFixtureScheduleHasNoConflict(
       id: { not: input.teamMatchId },
       deletedAt: null,
       status: { notIn: ['cancelled', 'archived'] },
-      startAt: { not: null, lt: mine.end, gt: new Date(mine.start.getTime() - LOOKBACK_MS) },
+      startAt: { not: null, lte: mine.end, gt: new Date(mine.start.getTime() - LOOKBACK_MS) },
       tournamentDetails: { isNot: null },
       OR: [...(checkedCourt === null ? [] : [{ fieldId: checkedCourt.id }]), ...teamClause],
     },

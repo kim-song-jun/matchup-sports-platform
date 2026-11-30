@@ -10,10 +10,14 @@ describe('경기 시간대 겹침', () => {
     expect(windowsOverlap(fixtureWindow(at('09:11'), at('09:23')), first)).toBe(true);
   });
 
-  it('종료 시각이 없는 경기는 기본 경기 길이만큼으로 본다', () => {
+  it('종료 시각을 모르는 경기는 시작 순간만 차지한다 — 같은 시작이거나 다른 경기 시간대 안에 있을 때만 겹친다', () => {
     const open = fixtureWindow(at('09:00'), null);
-    expect(open.end.getTime()).toBeGreaterThan(at('09:00').getTime());
+    expect(open.end.getTime()).toBe(at('09:00').getTime());
     expect(windowsOverlap(open, fixtureWindow(at('09:00'), at('09:01')))).toBe(true);
+    expect(windowsOverlap(open, fixtureWindow(at('09:00'), null))).toBe(true);
+    expect(windowsOverlap(open, fixtureWindow(at('08:50'), at('09:10')))).toBe(true);
+    expect(windowsOverlap(open, fixtureWindow(at('09:14'), at('09:26')))).toBe(false);
+    expect(windowsOverlap(fixtureWindow(at('08:48'), at('09:00')), open)).toBe(false);
   });
 });
 
@@ -43,6 +47,16 @@ describe('assertFixtureScheduleHasNoConflict', () => {
     const tx = txWith({ id: 'f1', name: 'A구장', scopeKey: 'court-a' }, [other({ fieldId: 'f1', tournamentDetails: { homeRegistrationId: 'x', awayRegistrationId: 'y' } })]);
     await expect(assertFixtureScheduleHasNoConflict(tx as never, { ...base, fieldId: 'f1', registrationIds: [] })).rejects.toMatchObject({
       response: { code: 'FIXTURE_SCHEDULE_FIELD_CONFLICT', message: expect.stringContaining('A구장에는 같은 시간대(09:05~09:17)') },
+    });
+  });
+
+  it('종료 시각을 모르는 경기끼리는 시작이 다르면 연속 배치로 보고 통과하고, 시작이 같으면 막는다', async () => {
+    const unknownEnd = { ...base, endAt: null };
+    const consecutive = txWith({ id: 'f1', name: 'A구장', scopeKey: 'court-a' }, [other({ fieldId: 'f1', startAt: at('09:14'), endAt: null })]);
+    await expect(assertFixtureScheduleHasNoConflict(consecutive as never, { ...unknownEnd, fieldId: 'f1', registrationIds: [] })).resolves.toBeUndefined();
+    const same = txWith({ id: 'f1', name: 'A구장', scopeKey: 'court-a' }, [other({ fieldId: 'f1', startAt: at('09:00'), endAt: null })]);
+    await expect(assertFixtureScheduleHasNoConflict(same as never, { ...unknownEnd, fieldId: 'f1', registrationIds: [] })).rejects.toMatchObject({
+      response: { code: 'FIXTURE_SCHEDULE_FIELD_CONFLICT', message: expect.stringContaining('A구장에는 같은 시간대(09:00)') },
     });
   });
 

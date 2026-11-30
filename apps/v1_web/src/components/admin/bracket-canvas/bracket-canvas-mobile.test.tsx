@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { V1ApiError } from '@/lib/api-client';
@@ -16,7 +16,12 @@ import { BracketCanvasMobile, type BracketCanvasMobileProps } from './bracket-ca
 import type { RegistrationsLoadState } from './bracket-team-tray';
 
 const { assignSlot, quickMutate, updateFixture, assignField } = vi.hoisted(() => ({ assignSlot: vi.fn(), quickMutate: vi.fn(), updateFixture: vi.fn(), assignField: vi.fn() }));
+const swapTeams = vi.hoisted(() => vi.fn());
 
+vi.mock('@/components/providers/v1-data-source', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/providers/v1-data-source')>();
+  return { ...actual, useV1DataSource: () => ({ ...actual.useV1DataSource(), v1Post: swapTeams }) };
+});
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1PlaceSearch: () => ({ data: undefined, isFetching: false, isError: false }),
@@ -119,6 +124,54 @@ it('shows an assigned court before the time or either team is decided', () => {
 const card = (name: RegExp) => screen.getByRole('button', { name });
 
 describe('BracketCanvasMobile — 목록', () => {
+  it('단계형 조별 모바일 시트에서도 교환 상대와 참가팀 관리 경로를 제공한다', () => {
+    const stage = buildGroup({ id: 'stage-g', name: '예선 A조', phase: 'group', bracketTrack: 'stage:pre' });
+    const rows = [makeFixture({ id: 'stage-f1', groupId: stage.id, fixtureNumber: 1, game: makeGame('stage-game-1'), ...bothTeams }),
+      makeFixture({ id: 'stage-f2', groupId: stage.id, fixtureNumber: 2, game: makeGame('stage-game-2'), ...bothTeams })];
+    const rounds = buildBracketMobileRounds({ groups: [stage], fixtures: rows, slots: [] });
+    renderMobile({ groups: [stage], fixtures: rows, slots: [], rounds });
+    fireEvent.click(card(/1번 경기/));
+    const controls = within(screen.getByRole('dialog')).getByRole('region', { name: '조별 팀 변경·교환' });
+    fireEvent.click(within(controls).getByRole('button', { name: '팀 조합 교환' }));
+    expect(within(controls).getByRole('button', { name: /2번 경기/ })).toBeEnabled();
+    expect(within(controls).getByText(/팀 채우기 → 단계·진출팀 관리/)).toBeInTheDocument();
+  });
+
+  it('교환 응답 전에는 경기 상세를 잠그고 실패하면 같은 경기에서 다시 편집할 수 있다', async () => {
+    let rejectSwap!: (error: Error) => void;
+    swapTeams.mockImplementationOnce(() => new Promise((_, reject) => { rejectSwap = reject; }));
+    const group = buildGroup({ id: 'g-swap', name: 'A조', phase: 'group' });
+    const rows = [1, 2].map(number => makeFixture({
+      id: `fx-swap-${number}`, groupId: group.id, fixtureNumber: number, game: makeGame(`game-${number}`), ...bothTeams,
+    }));
+    const onEditFixture = vi.fn();
+    const { showToast } = renderMobile({
+      groups: [group], fixtures: rows, slots: [], onEditFixture,
+      rounds: buildBracketMobileRounds({ groups: [group], fixtures: rows, slots: [] }),
+    });
+    fireEvent.click(card(/1번 경기/));
+    const sheet = screen.getByRole('dialog', { name: /1번 경기/ });
+    const controls = within(sheet).getByRole('region', { name: '조별 팀 변경·교환' });
+    fireEvent.click(within(controls).getByRole('button', { name: '팀 조합 교환' }));
+    fireEvent.click(within(controls).getByRole('button', { name: /2번 경기/ }));
+    fireEvent.click(screen.getByRole('button', { name: '팀 조합 교환하기' }));
+    await waitFor(() => expect(swapTeams).toHaveBeenCalledTimes(1));
+
+    const close = within(sheet).getByRole('button', { name: '닫기' });
+    const edit = within(sheet).getByRole('button', { name: '경기 수정' });
+    expect(close).toBeDisabled();
+    expect(edit).toBeDisabled();
+    fireEvent.click(edit);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(card(/^2번 경기/));
+    expect(onEditFixture).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: /1번 경기/ })).toBe(sheet);
+
+    await act(async () => rejectSwap(new Error('교환 충돌')));
+    expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error');
+    expect(close).toBeEnabled();
+    expect(edit).toBeEnabled();
+  });
   it('6강은 단계 전부와 부전승을 함께 보여주며 결승 카드를 누르면 실제 경기 시트를 연다', () => {
     const ids: [string, string, string, string, string] = ['six1', 'six2', 'six3', 'sixsemi', 'sixfinal'];
     const sixGroups = [makeGroup('six', 'quarter', '6강', 0), makeGroup('semi', 'semi', '준결승', 1), makeGroup('final', 'final', '결승', 2)];

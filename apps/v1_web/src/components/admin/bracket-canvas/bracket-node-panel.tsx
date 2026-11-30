@@ -24,6 +24,7 @@ import { BracketResultActions } from './bracket-result-actions';
 import { FixtureMetadataEditor } from './fixture-metadata-editor';
 import { ByeSideControl } from './bye-side-control';
 import { useStartedTeamChangeReason } from './use-started-team-change-reason';
+import { GroupFixtureTeamControls } from './group-fixture-team-controls';
 
 export type BracketNodePanelProps = {
   tournamentId: string;
@@ -38,6 +39,8 @@ export type BracketNodePanelProps = {
   canWrite: boolean;
   showToast: (message: string, variant?: 'success' | 'error') => void;
   onClose: () => void;
+  swapPending?: boolean;
+  onSwapPendingChange?: (pending: boolean) => void;
 };
 
 const SIDE_NAME: Record<SideKey, string> = { HOME: '홈', AWAY: '어웨이' };
@@ -59,6 +62,8 @@ export function BracketNodePanel({
   canWrite,
   showToast,
   onClose,
+  swapPending = false,
+  onSwapPendingChange,
 }: BracketNodePanelProps) {
   const assignSlot = useV1AssignTournamentSlot(tournamentId, 'tournament');
   const quickResult = useV1QuickResult(tournamentId, 'tournament');
@@ -338,9 +343,17 @@ export function BracketNodePanel({
 
   const sectionTitle = 'tm-text-label font-semibold';
 
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // 확인 창은 portal 이라 React 이벤트는 올라와도 DOM 은 패널 밖이다 — 패널 안에서 누른 ESC 만 닫는다.
+    if (!swapPending && event.key === 'Escape' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) onClose();
+  };
+
   return (
     <aside
       aria-label="칸 상세"
+      onKeyDown={onKeyDown}
+      inert={swapPending}
+      aria-busy={swapPending}
       className="flex flex-col gap-5 p-4"
       style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface)' }}
     >
@@ -361,6 +374,8 @@ export function BracketNodePanel({
         <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>팀 자리</h3>
         {renderSide('HOME')}
         {renderSide('AWAY')}
+        <GroupFixtureTeamControls tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots}
+          canWrite={canWrite} showToast={showToast} onSwapped={onClose} onPendingChange={onSwapPendingChange} disabled={updateFixture.isPending || assignSlot.isPending} />
         <ByeSideControl tournamentId={tournamentId} fixture={fixture} slots={slots} canWrite={canWrite && !groups.some(group => group.id === fixture.groupId && group.bracketTrack?.startsWith('stage:'))} showToast={showToast} onSaved={onClose} />
         {hidesOtherGroupTeams ? (
           <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{TEAM_IN_OTHER_GROUP_HIDDEN_NOTE}</p>

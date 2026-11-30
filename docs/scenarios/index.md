@@ -1,3 +1,7 @@
+## 2026-11-29 — 모든 조별 경기 팀 변경·교환 (PR 준비)
+
+[시나리오](./all-group-team-controls.md) · [작업](../../.github/tasks/20261144-all-group-team-controls.md). 사용자 A안: 상단 교환 유지 + 데스크톱 상세·모바일 시트·목록 수정창 공통 교환. 모든 group phase 및 단계형/순위별 결선 포함, 상대 부족·시작/기록 상태의 이유와 단계 관리 안내를 제공한다. 실제 확인·취소·409·재조회 및 소비부 회귀를 검증한다. Alpha after 0/30이며 dev 머지 후 ego-browser로 측정한다.
+
 ## 2026-11-27 — 초기화 직접 입력 확인·감사 상세 (후속 검증 중)
 
 [시나리오](./bracket-reset-button.md) · [작업](../../.github/tasks/20261111-preliminary-edit-reset.md). `초기화한다` 정확 입력 후 실행, 서버 동일 검증, 변경 전 전체 대진/편성/순위와 처리 결과 감사의 원자적 저장. API22/Web23 및 타입/정책 PASS. 최종 감사 실패 rollback 실DB·새 PR/Alpha3폭은 진행 중이다.

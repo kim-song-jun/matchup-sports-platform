@@ -129,15 +129,17 @@ export function BracketCanvasMobile({ sixTeamState, registrations, competitionId
     !slots.some(slot => slot.groupId === group.id && slot.byeSortOrder === bye.sortOrder)).map(bye => ({ group, bye })));
   const editing = manual.find(row => row.bye.id === manualId);
   const [pickedRoundKey, setPickedRoundKey] = useState<string | null>(null);
+  const [swapPending, setSwapPending] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [view, setView] = useState<MobileSheetView>({ kind: 'detail' });
   const lastFocusedFixtureIdRef = useRef<string | null>(null);
   const closeSheet = useCallback(() => setSelectedId(null), []);
   // 다른 칸을 열 때 이전 칸의 팀 고르기 화면이 남지 않게 한다.
   const openNode = useCallback((fixtureId: string) => {
+    if (swapPending) return;
     setView({ kind: 'detail' });
     setSelectedId(fixtureId);
-  }, []);
+  }, [swapPending]);
 
   useEffect(() => {
     if (focusFixtureId === null || focusFixtureId === lastFocusedFixtureIdRef.current) return;
@@ -233,12 +235,13 @@ export function BracketCanvasMobile({ sixTeamState, registrations, competitionId
           canWrite={canWrite && registrationsState.status === 'success'} onSaved={() => setManualId(null)} />
       </BottomSheet>}
       {selected ? (
-        <BottomSheet open onClose={closeSheet} title={selected.title}>
+        <BottomSheet open pending={swapPending} onClose={closeSheet} title={selected.title}>
           {canWrite && onEditFixture && view.kind === 'detail' ? (
             <button
               type="button"
               className="tm-btn tm-btn-md tm-btn-outline mb-3 w-full"
               style={{ minHeight: 'var(--size-touch-min)' }}
+                disabled={swapPending}
               onClick={() => void closeOverlayThenNavigate(closeSheet, () => onEditFixture(selected.fixtureId))}
             >
               경기 수정
@@ -258,6 +261,8 @@ export function BracketCanvasMobile({ sixTeamState, registrations, competitionId
             view={view}
             onViewChange={setView}
             onDone={closeSheet}
+            swapPending={swapPending}
+            onSwapPendingChange={setSwapPending}
           />
           {canWrite && scope === 'league' && fixtureActions && view.kind === 'detail' ? (
             <section aria-label="경기 취소·삭제" className="mt-4 flex flex-col gap-3">

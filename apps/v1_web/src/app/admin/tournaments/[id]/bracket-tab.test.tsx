@@ -13,6 +13,7 @@
  *     매핑 없는 500 으로 끝나 운영자가 "서버 오류" 만 봤다.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { V1CreateFixtureResponse, V1AdminBracketFixture, V1AdminBracketFixtureGame, V1AdminTournamentBracket, V1AdminTournamentRegistration } from '@/types/api';
 import { makeGame, makeSlot } from '@/test/bracket-canvas-fixtures';
@@ -316,7 +317,7 @@ function alreadyExists(details: Record<string, unknown>) {
 
 function renderTab(showToast = vi.fn(), registrations: V1AdminTournamentRegistration[] = []) {
   render(
-    <BracketTab
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BracketTab
       tournamentId="t-1"
       showToast={showToast}
       registrations={registrations}
@@ -326,10 +327,19 @@ function renderTab(showToast = vi.fn(), registrations: V1AdminTournamentRegistra
       bracketPublishedAt={null}
       bracketPublishScheduledAt={null}
       canWrite
-    />,
+    /></QueryClientProvider>,
   );
   return showToast;
 }
+
+it('조별 목록 수정창에서도 현재 경기를 기준으로 교환 상대를 고를 수 있다', () => {
+  bracketFixtures = [fixtureRow({ id: 'f1', game: makeGame() }), fixtureRow({ id: 'f2', fixtureNumber: 2, game: makeGame({ id: 'g2' }) })];
+  renderTab();
+  fireEvent.click(screen.getAllByRole('button', { name: /1번 경기 수정/ })[0]);
+  const controls = within(screen.getByRole('dialog', { name: '경기 수정' })).getByRole('region', { name: '조별 팀 변경·교환' });
+  fireEvent.click(within(controls).getByRole('button', { name: '팀 조합 교환' }));
+  expect(within(controls).getByRole('button', { name: /2번 경기/ })).toBeEnabled();
+});
 
 describe('BracketTab — 결선 슬롯과 경기 배정 상태', () => {
   afterEach(() => {

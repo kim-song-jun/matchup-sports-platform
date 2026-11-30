@@ -1,7 +1,6 @@
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
-import { formatKstTime, formatTournamentDateMedium } from '@/lib/date-utils';
 import type { ScoreboardMode } from '@/lib/scoreboard-route';
-import { hasPendingWork, nextMatch, todayEntries, type ScoreboardKind } from './scoreboard-model';
+import { hasPendingWork, nextMatch, nextMatchLine, todayEntries, type ScoreboardKind } from './scoreboard-model';
 import styles from './scoreboard.module.css';
 
 export type EmptyKind =
@@ -56,15 +55,6 @@ const COPY: Record<EmptyKind, { title: string; description: string | null }> = {
   no_field: { title: '구장이 정해진 경기가 없어요', description: '주소에서 mode=c 로 열어 주세요' },
   loading: { title: '불러오는 중', description: null },
 };
-
-/** 「다음 경기 12월 6일 (토) 10:00」, 리그는 「다음 경기 4주차 · 12월 6일 (토) 10:00」. */
-function nextMatchLine(next: PublicScheduleEntry | null, kind: ScoreboardKind): string | null {
-  if (next === null || next.scheduledAt === null) return null;
-  const date = formatTournamentDateMedium(next.scheduledAt);
-  if (date === null) return null;
-  const when = `${date} ${formatKstTime(next.scheduledAt)}`;
-  return kind === 'league' ? `다음 경기 ${next.round} · ${when}` : `다음 경기 ${when}`;
-}
 
 export function ScoreboardEmpty({
   kind,

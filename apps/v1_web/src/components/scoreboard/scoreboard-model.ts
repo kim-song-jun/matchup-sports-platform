@@ -3,6 +3,7 @@ import type {
   PublicSideSummary,
   PublicStandingRow,
 } from '@/components/public-game-records/types';
+import { formatKstTime, formatTournamentDateMedium } from '@/lib/date-utils';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { josa } from '@/lib/korean';
 import { matchOutcomeReasonLabel, toDisplayableOutcomeReason } from '@/lib/match-outcome';
@@ -31,7 +32,7 @@ function scheduledMs(entry: PublicScheduleEntry): number | null {
   return Number.isNaN(ms) ? null : ms;
 }
 
-function kstDateOf(entry: PublicScheduleEntry): string | null {
+export function kstDateOf(entry: PublicScheduleEntry): string | null {
   const ms = scheduledMs(entry);
   return ms === null ? null : toKstDateString(new Date(ms));
 }
@@ -156,6 +157,15 @@ export function upcomingEntries(
     .filter((entry) => isUpcoming(entry, nowMs) && kstDateOf(entry) === todayKst)
     .sort(byTime)
     .slice(0, limit);
+}
+
+/** 「다음 경기 12월 6일 (토) 10:00」, 리그는 「다음 경기 4주차 · 12월 6일 (토) 10:00」. 시각을 모르면 `null`. */
+export function nextMatchLine(next: PublicScheduleEntry | null, kind: ScoreboardKind): string | null {
+  if (next === null || next.scheduledAt === null) return null;
+  const date = formatTournamentDateMedium(next.scheduledAt);
+  if (date === null) return null;
+  const when = `${date} ${formatKstTime(next.scheduledAt)}`;
+  return kind === 'league' ? `다음 경기 ${next.round} · ${when}` : `다음 경기 ${when}`;
 }
 
 /** 날짜와 상관없이 지금 이후 가장 가까운 예정 경기. 리그 빈 상태가 주차를 붙이려고 경기째 돌려준다. */

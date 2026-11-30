@@ -43,4 +43,11 @@ export const SCOREBOARD_LAYOUT = {
   standingsNormalRows: 8,
   /** 한 칸에 이 수를 넘는 경기가 있으면 대진 카드를 촘촘하게 */
   bracketRoomyMatches: 4,
+  /** 한 구장 화면의 띠 칸 「다음 경기」에 올리는 경기 수 */
+  aNextMax: 2,
+  /** 구장 격자의 띠 칸 「방금 끝난 경기」에 올리는 경기 수 */
+  recentStripMax: 3,
+  /** 한 팀 득점자 줄이 이 수까지는 가장 크게, 그다음 단계까지는 작게, 넘으면 두 열로 */
+  aScorersRoomyMax: 3,
+  aScorersCompactMax: 5,
 } as const;

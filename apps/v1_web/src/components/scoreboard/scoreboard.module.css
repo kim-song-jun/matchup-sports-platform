@@ -919,6 +919,485 @@
   white-space: nowrap;
 }
 
+/* ── A 한 구장 한 경기 ── */
+
+.aBoard {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-block-size: 0;
+}
+
+.aStage {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--sb-text-xl);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.aVs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: calc(3 * var(--sb-u));
+  margin-block-start: calc(1 * var(--sb-u));
+}
+
+.aSide {
+  min-inline-size: 0;
+  padding-block-start: calc(2 * var(--sb-u));
+}
+
+.aSide[data-side="home"] {
+  text-align: end;
+}
+
+.aTeam {
+  display: -webkit-box;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-team-a);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.aScorers {
+  margin: 0;
+  margin-block-start: calc(1.5 * var(--sb-u));
+  padding: 0;
+  color: var(--text-body);
+  font-size: var(--sb-text-lg);
+  font-weight: 600;
+  line-height: 1.6;
+  list-style: none;
+}
+
+.aScorers[data-density="compact"],
+.aScorers[data-density="dense"] {
+  font-size: var(--sb-text-md);
+  line-height: 1.45;
+}
+
+/* 여섯 골이 넘으면 두 열로 나눠 본문 높이를 넘지 않게 한다 */
+.aScorers[data-density="dense"] {
+  column-count: 2;
+  column-gap: calc(1.5 * var(--sb-u));
+  max-block-size: calc(11 * var(--sb-u));
+  overflow: hidden;
+}
+
+.aScorerMinute,
+.aOwnGoal {
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.aScore {
+  align-self: center;
+}
+
+.aScoreDigits {
+  display: block;
+  font-size: var(--sb-score-a);
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  white-space: nowrap;
+}
+
+.aScoreNote {
+  display: block;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-clock-a);
+  font-weight: 800;
+}
+
+.aClock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2.25 * var(--sb-u));
+  margin-block-start: calc(1.25 * var(--sb-u));
+}
+
+.aClock [data-sb-chip] {
+  font-size: var(--sb-text-xl);
+}
+
+.aClock .chipReason {
+  font-size: var(--sb-text-lg);
+}
+
+.aClockText,
+.aWhen {
+  margin: 0;
+  font-size: var(--sb-clock-a);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+/* 다음 경기가 오늘이 아니면 날짜까지 길어지므로 한 단계 작게 */
+.aWhenLong {
+  margin: calc(1.25 * var(--sb-u)) 0 0;
+  font-size: var(--sb-clock-c);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.aPeriod {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(1.5 * var(--sb-u));
+  margin-block-start: calc(1.25 * var(--sb-u));
+  color: var(--text-muted);
+  font-size: var(--sb-text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.aBar {
+  inline-size: calc(40 * var(--sb-u));
+  block-size: calc(0.9 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-soft);
+}
+
+.aBarFill {
+  display: block;
+  block-size: 100%;
+  background: var(--blue500);
+}
+
+/* 띠 칸: 이 구장의 다음 경기 두 개를 가로 한 줄로 */
+
+.aNext {
+  display: grid;
+  grid-template-columns: calc(11 * var(--sb-u)) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  block-size: 100%;
+}
+
+.aNextLabel {
+  font-size: var(--sb-text-lg);
+  font-weight: 700;
+}
+
+.aNextItem {
+  display: flex;
+  align-items: baseline;
+  gap: calc(1.25 * var(--sb-u));
+  min-inline-size: 0;
+  padding-block: calc(1.25 * var(--sb-u));
+  padding-inline: calc(2 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-container);
+  background: var(--surface-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.aNextDate {
+  flex: 0 0 auto;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+}
+
+.aNextTime {
+  flex: 0 0 auto;
+  font-size: calc(3.25 * var(--sb-u));
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.aNextTeams {
+  min-inline-size: 0;
+  overflow: hidden;
+  font-size: var(--sb-text-lg);
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+/* ── B 구장 격자 ── */
+
+.bBoard {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1 * var(--sb-u));
+}
+
+.bPager {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--sb-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.bGrid {
+  display: grid;
+  flex: 1 1 0;
+  gap: calc(1.5 * var(--sb-u));
+  min-block-size: 0;
+}
+
+.bGrid[data-cols="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bGrid[data-cols="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bGrid[data-cols="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.bGrid[data-rows="1"] {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.bGrid[data-rows="2"] {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.bCell {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-block: calc(1.25 * var(--sb-u));
+  padding-inline: calc(2 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-hero);
+  background: var(--surface-soft);
+}
+
+.bHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(1 * var(--sb-u));
+}
+
+.bHeadName {
+  display: flex;
+  align-items: baseline;
+  gap: calc(0.75 * var(--sb-u));
+  min-inline-size: 0;
+}
+
+.bField {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: calc(2.5 * var(--sb-u));
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.bMatchName {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bVs {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(1.75 * var(--sb-u));
+  min-block-size: 0;
+}
+
+.bTeam {
+  display: -webkit-box;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-team-b);
+  font-weight: 700;
+  line-height: 1.2;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.bTeam[data-side="home"] {
+  text-align: end;
+}
+
+.bScore {
+  font-size: var(--sb-score-b);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.bScoreNote {
+  color: var(--sb-muted-on-soft);
+  font-size: calc(3.5 * var(--sb-u));
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 상태 줄과 다음 줄은 내용이 없어도 자리를 지켜, 옆 칸과 시계·다음 줄 높이가 맞는다 */
+.bState {
+  min-block-size: calc(3.4 * var(--sb-u));
+  margin: 0;
+  font-size: calc(2.75 * var(--sb-u));
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.bNext {
+  display: flex;
+  align-items: baseline;
+  gap: calc(1 * var(--sb-u));
+  min-block-size: calc(2.7 * var(--sb-u));
+  margin: 0;
+  margin-block-start: calc(0.75 * var(--sb-u));
+  padding-block-start: calc(0.75 * var(--sb-u));
+  overflow: hidden;
+  border-block-start: 1px solid var(--border);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bNext:empty {
+  border-block-start-color: transparent;
+}
+
+/* 3열 칸은 안쪽 폭이 33u 라 기본 크기로는 팀 이름이 두세 글자만 남는다 — 글자를 한 단계씩 줄인다 */
+.bGrid[data-cols="3"] .bTeam {
+  font-size: var(--sb-text-lg);
+}
+
+.bGrid[data-cols="3"] .bScore {
+  font-size: calc(6.5 * var(--sb-u));
+}
+
+.bGrid[data-cols="3"] .bScoreNote {
+  font-size: calc(3 * var(--sb-u));
+}
+
+.bGrid[data-cols="3"] .bVs {
+  gap: calc(1 * var(--sb-u));
+}
+
+.bGrid[data-cols="3"] .bState {
+  min-block-size: calc(2.8 * var(--sb-u));
+  font-size: var(--sb-text-xl);
+}
+
+.bNextLabel {
+  color: var(--sb-muted-on-soft);
+}
+
+.bNextTime {
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+/* 띠 칸: 방금 끝난 경기 최근 세 개 */
+
+.bRecent {
+  display: grid;
+  grid-template-columns: calc(11 * var(--sb-u)) repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  block-size: 100%;
+}
+
+.bRecentLabel {
+  font-size: var(--sb-text-lg);
+  font-weight: 700;
+}
+
+.bRecentItem {
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.4 * var(--sb-u));
+  min-inline-size: 0;
+  padding-block: calc(0.9 * var(--sb-u));
+  padding-inline: calc(1.5 * var(--sb-u));
+  border-radius: var(--radius-container);
+  background: var(--surface-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.bRecentTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(1 * var(--sb-u));
+}
+
+.bRecentField {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bRecentTeams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(0.75 * var(--sb-u));
+  font-size: var(--sb-text-md);
+  font-weight: 700;
+}
+
+.bRecentName {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bRecentName[data-side="home"] {
+  text-align: end;
+}
+
+.bRecentScore {
+  font-size: var(--sb-text-lg);
+}
+
+.bRecentVs {
+  color: var(--sb-muted-on-soft);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .body,
   .fsButton,

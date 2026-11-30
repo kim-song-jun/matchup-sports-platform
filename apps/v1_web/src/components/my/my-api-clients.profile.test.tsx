@@ -389,6 +389,39 @@ describe('ProfileEditPageClient 이메일은 직접 고치지 않고 변경 화�
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('종목·지역 안내는 운동 정보 화면으로 가는 링크 한 줄이다', () => {
+    renderWithClient(<ProfileEditPageClient />);
+
+    const link = screen.getByRole('link', { name: /운동 정보/ });
+    expect(link).toHaveAttribute('href', '/my/settings/sports');
+    expect(link).toHaveTextContent("종목·지역은 '운동 정보'에서 바꿔요");
+    expect(screen.queryByText(/따로 관리할 수 있어요/)).not.toBeInTheDocument();
+  });
+
+  it('고친 칸이 있으면 운동 정보로 가기 전에 사라진다고 먼저 묻고, 취소하면 가지 않으며 계속하면 간다', async () => {
+    renderWithClient(<ProfileEditPageClient />);
+    fireEvent.change(screen.getByLabelText('한 줄 소개'), { target: { value: '새 소개로 바꿨어요' } });
+
+    fireEvent.click(screen.getByRole('link', { name: /운동 정보/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('운동 정보를 바꾸러 가면 지금 고친 내용은 저장되지 않고 사라져요.');
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(router.push).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('link', { name: /운동 정보/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '계속하기' }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/my/settings/sports'));
+  });
+
+  it('고친 칸이 없으면 묻지 않는다', async () => {
+    renderWithClient(<ProfileEditPageClient />);
+
+    fireEvent.click(screen.getByRole('link', { name: /운동 정보/ }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('이메일이 없는 계정은 비어 있는 칸에 "등록"으로 같은 인증 화면에 들어간다', async () => {
     hooks.profile.mockReturnValue(profileData({ email: null, hasPassword: false }));
     renderWithClient(<ProfileEditPageClient />);

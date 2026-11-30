@@ -45,7 +45,7 @@ export function AppShellFrame({ children }: { children: ReactNode }) {
       showSearch={chrome.showSearch}
       showNotifications={chrome.showNotifications}
       bottomNav={chrome.bottomNav}
-      topBar={chrome.topBar}
+      topBar={override.topBar ?? chrome.topBar}
       desktopHead={override.desktopHead ?? chrome.desktopHead}
       centerTitle={chrome.centerTitle}
       titleAsHeading={chrome.titleAsHeading}

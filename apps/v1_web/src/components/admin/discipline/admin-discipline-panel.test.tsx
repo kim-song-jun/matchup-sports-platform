@@ -152,6 +152,7 @@ describe('AdminDisciplinePanel', () => {
     respond = () => HttpResponse.json({ status: 'success', data: overview({ rules: null, summary: { suspended: 0, imminent: 0, withCards: 0 }, players: [] }), timestamp: NOW });
     renderPanel();
     expect(await screen.findByText('정지 규정이 없는 대회예요')).toBeInTheDocument();
+    expect(screen.getByText('규정을 켜면 정지·경고 임박 선수가 여기 모여요.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /정지 중/ })).toBeNull();
   });
 

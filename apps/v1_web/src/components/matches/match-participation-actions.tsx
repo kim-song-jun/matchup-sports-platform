@@ -5,7 +5,7 @@ import { useV1WithdrawMatchApplication } from '@/hooks/use-v1-api';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { AlertBanner, Card } from '@/components/v1-ui/primitives';
 import { Button } from '@/components/v1-ui/button';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 
 export function MatchParticipationActions({ matchId, applicationId }: {
   matchId: string; applicationId?: string | null;
@@ -26,7 +26,8 @@ export function MatchParticipationActions({ matchId, applicationId }: {
     try {
       await withdraw.mutateAsync({ reason: 'participant_withdrawn_before_start' });
     } catch (err) {
-      setError(extractErrorMessage(err, '처리하지 못했어요. 다시 시도해 주세요.'));
+      // 게이트 오류는 전역 안내 창이 설명한다.
+      setError(extractErrorMessageUnlessGated(err, '처리하지 못했어요. 다시 시도해 주세요.'));
     }
   }
   return <>

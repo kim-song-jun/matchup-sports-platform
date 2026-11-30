@@ -4,7 +4,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import type { CSSProperties, InputHTMLAttributes, PointerEvent, ReactNode, TextareaHTMLAttributes } from 'react';
 import { useRef } from 'react';
-import { ChevronRightIcon } from './icons';
+import { ChevronRightIcon, InfoCircleIcon } from './icons';
+import { InfoDisclosure } from './info-disclosure';
 import {
   CalendarIcon,
   CloudDrizzleIcon,
@@ -194,8 +195,8 @@ const ALERT_BANNER_STYLES: Record<AlertBannerTone, { bg: string; color: string }
   error:   { bg: 'var(--red50)',    color: 'var(--red700)'    },
   info:    { bg: 'var(--blue50)',   color: 'var(--blue700)'   },
   warning: { bg: 'var(--orange50)', color: 'var(--orange700)' },
-  // 파랑을 아껴 쓰는 화면(경기 콘솔)의 참고 안내 — 회색 바탕에 본문 글자.
-  neutral: { bg: 'var(--surface-soft)', color: 'var(--text-body)' },
+  // 참고 안내 — 상자 없이 아이콘 + 본문 회색 글자 한 줄(아래 분기). 흰 카드와 회색 지면 어디에 놓여도 4.5:1 을 넘는다.
+  neutral: { bg: 'transparent', color: 'var(--text-body)' },
 };
 
 export function AlertBanner({
@@ -212,6 +213,19 @@ export function AlertBanner({
   // error만 즉시 공지(assertive), info/warning은 비긴급이라 polite 공지로 스크린리더를 끊지 않음
   const isError = tone === 'error';
   const announceNow = isError || assertive;
+  if (tone === 'neutral') {
+    return (
+      <div
+        role={announceNow ? 'alert' : 'status'}
+        aria-live={announceNow ? 'assertive' : 'polite'}
+        style={{ display: 'flex', alignItems: 'flex-start', gap: 6, color: s.color, lineHeight: 1.55 }}
+        className="tm-text-label"
+      >
+        <InfoCircleIcon size={16} style={{ flex: 'none', marginTop: 2 }} />
+        <span>{message}</span>
+      </div>
+    );
+  }
   return (
     <div
       role={announceNow ? 'alert' : 'status'}
@@ -544,6 +558,8 @@ type WeatherStripProps = {
   feelsLike?: number | string;
   status?: string;
   icon?: 'sun' | 'cloud-sun' | 'cloud' | 'fog' | 'drizzle' | 'rain' | 'snow' | 'thunderstorm';
+  /** 주면 첫 줄 끝에 ⓘ 버튼이 붙고, 누르면 이 고지 문장이 줄 아래에 펼쳐진다. */
+  notice?: string;
 };
 
 type InfoRowProps = {
@@ -630,10 +646,15 @@ const WEATHER_ICONS = {
   thunderstorm: CloudLightningIcon,
 } satisfies Record<NonNullable<WeatherStripProps['icon']>, typeof SunIcon>;
 
-export function WeatherStrip({ city, temp, cond, wind, feelsLike, status, icon = 'sun' }: WeatherStripProps) {
+export function WeatherStrip({ city, temp, cond, wind, feelsLike, status, icon = 'sun', notice }: WeatherStripProps) {
   const feelsLikeVal = feelsLike ?? temp;
-  const feelsLikeText = isMissing(feelsLikeVal) ? '체감 정보 없음' : `체감 ${feelsLikeVal}°`;
-  const windText = isMissing(wind) ? '바람 정보 없음' : `바람 ${wind}m/s`;
+  // 값이 없는 칸은 "정보 없음"으로 채우지 않고 뺀다. 기온이 없으면 `-°` 를 그리지 않고 상태 문장만 둔다.
+  const headline = isMissing(temp) ? cond : `${city} ${temp}° · ${cond}`;
+  const details = [
+    isMissing(feelsLikeVal) ? null : `체감 ${feelsLikeVal}°`,
+    isMissing(wind) ? null : `바람 ${wind}m/s`,
+    status || null,
+  ].filter((part): part is string => part !== null);
 
   const WeatherIcon = WEATHER_ICONS[icon] ?? SunIcon;
 
@@ -642,13 +663,15 @@ export function WeatherStrip({ city, temp, cond, wind, feelsLike, status, icon =
       <div className={`tm-weather-icon tm-weather-icon-${icon}`} aria-hidden="true">
         <WeatherIcon size={20} strokeWidth={2.2} />
       </div>
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
         <div className="tab-num" style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-strong)' }}>
-          {city} {temp}° · {cond}
+          {notice ? <InfoDisclosure lead={headline}>{notice}</InfoDisclosure> : headline}
         </div>
-        <div className="tm-text-micro" style={{ color: 'var(--text-muted)', marginTop: 1 }}>
-          {feelsLikeText} · {windText}{status ? ` · ${status}` : ''}
-        </div>
+        {details.length > 0 ? (
+          <div className="tm-text-micro" style={{ color: 'var(--text-muted)', marginTop: 1 }}>
+            {details.join(' · ')}
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -138,6 +138,7 @@ function ScheduleForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormPro
         <div className="flex flex-col gap-4">
           <PlacePicker
             id={ids.venue}
+            fieldTone="outlined"
             label="장소"
             maxLength={PLACE_NAME_MAX_LENGTH.tournament}
             value={draft.venue}

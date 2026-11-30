@@ -31,7 +31,7 @@ export function StageStructureEditor({ tournamentId, view }: { tournamentId: str
   }
   async function save() {
     if (conflicted || api.view.isError) { setError('저장된 구성이 바뀌었어요. 현재 입력을 확인한 뒤 최신 구성을 다시 불러와 주세요.'); return; }
-    if (stagePlanError(plan) || !reason.trim() || !await confirm({ title: '시작 전 편성을 수정할까요?', message: '방식·정원을 바꾼 편성은 기존 시작 전 경기를 보관하고 새 대진을 만들어요. 해당 편성의 팀·일정·경기별 설정은 다시 입력해야 해요. 수정하지 않은 편성의 경기 ID와 기록은 유지해요. 시작한 편성과 연결된 변경은 거절해요.', confirmLabel: '구성 변경 저장' })) return;
+    if (stagePlanError(plan) || !reason.trim() || !await confirm({ title: '시작 전 편성을 수정할까요?', message: '방식·정원을 바꾼 편성은 대진을 새로 만들어요. 그 편성의 팀·일정은 다시 넣어야 해요.', confirmLabel: '구성 변경 저장' })) return;
     try {
       setError('');
       const saved = await api.structure.mutateAsync({ expectedRevision: baseline.revision, plan, reason });

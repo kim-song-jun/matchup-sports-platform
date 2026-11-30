@@ -222,7 +222,7 @@ export function BracketResultActions({
         open={step === 'void'}
         key={step === 'void' ? 'void-open' : 'void-closed'}
         title="결과를 무효로 처리할까요?"
-        message="기존 경기 기록은 이력으로 보존하고 공식 결과와 진출 배정을 취소해요. 대회 경기는 같은 팀·자리·시간·구장으로 시작 전 상태를 만들어요. 다음 경기가 시작됐다면 처리할 수 없어요."
+        message="공식 결과와 진출 배정을 취소하고 경기를 시작 전으로 돌려요. 기록은 이력으로 남아요."
         confirmationText="결과 무효"
         reasonLabel="무효 사유"
         confirmLabel="무효로 처리"

@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { useConfirm, type ConfirmOptions } from './confirm-modal';
 import { useModalA11y } from './use-modal-a11y';
 import { useOverlayHistory } from './use-overlay-history';
+import { useScrollEdges } from './use-scroll-edges';
 
 /** 바꾼 내용이 있는 시트를 닫으려 할 때 묻는 창 — 자체 「취소」 버튼을 가진 소비처도 같은 문구를 쓴다. */
 export const SIDE_SHEET_DISCARD_CONFIRM: ConfirmOptions = {
@@ -49,6 +50,8 @@ export function SideSheet({ open, title, onClose, children, footer, dirty = fals
     else setHistoryEpoch((epoch) => epoch + 1);
   }, [dirty, confirm, onClose]);
 
+  // 머리·바닥 선은 내용이 그 밑으로 들어갔을 때만 — 쉬는 시트는 선 없이 한 면이고, 스크롤하면 잘린 칸이 고정 영역 밑으로 지나가는 것으로 읽힌다.
+  const { ref: bodyRef, scrolled, more } = useScrollEdges<HTMLDivElement>();
   const { dialogRef, onBackdropClick } = useModalA11y<HTMLElement, HTMLDivElement>({
     open,
     onClose: () => void requestClose(),
@@ -76,7 +79,10 @@ export function SideSheet({ open, title, onClose, children, footer, dirty = fals
           aria-hidden="true"
           className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-[var(--radius-pill)] bg-[var(--border-strong)] lg:hidden"
         />
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
+        <div
+          className="flex shrink-0 items-center justify-between gap-2 border-b px-5 py-3"
+          style={{ borderBottomColor: scrolled ? 'var(--border)' : 'transparent' }}
+        >
           <h2 id={titleId} className="min-w-0 text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
             {title}
           </h2>
@@ -90,13 +96,16 @@ export function SideSheet({ open, title, onClose, children, footer, dirty = fals
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div data-testid="side-sheet-body" className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div ref={bodyRef} data-testid="side-sheet-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
           {children}
         </div>
         {footer ? (
           <div
-            className="shrink-0 border-t border-[var(--border)] px-5 pt-4"
-            style={{ paddingBottom: 'calc(16px + var(--v1-shell-safe-bottom, 0px))' }}
+            className="shrink-0 border-t px-5 pt-4"
+            style={{
+              borderTopColor: more ? 'var(--border)' : 'transparent',
+              paddingBottom: 'calc(16px + var(--v1-shell-safe-bottom, 0px))',
+            }}
           >
             {footer}
           </div>

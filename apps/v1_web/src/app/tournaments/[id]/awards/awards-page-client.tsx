@@ -20,7 +20,7 @@ import {
 import { usePublicTournamentPlayerRecords } from '@/components/public-game-records/use-public-game-records';
 import { ProfileAvatar } from '@/components/users/public-profile-client';
 import { TournamentPlayerRecordsSections } from '@/components/public-game-records/player-records-sections';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { shouldProbeV1Session } from '@/lib/session-storage';
 import { trackEvent } from '@/lib/analytics';
 import { isUnauthenticatedError, retryTransientFailure, V1ApiError, v1Get } from '@/lib/api-client';
@@ -624,7 +624,8 @@ export function ReviewFormModal({
             setTeamOptions(teams);
             return;
           }
-          setGenericError(true);
+          // 게이트 403 은 전역 안내 창이 이미 설명한다 — 시트 안에 같은 뜻을 또 그리지 않는다.
+          if (!isGloballyHandledError(err)) setGenericError(true);
         },
       },
     );
@@ -667,7 +668,7 @@ export function ReviewFormModal({
             </p>
             {/*
               커스텀 `role="radio"` 버튼 대신 sr-only native radio + 라벨 패턴을 쓴다
-              (tournament-roster-client.tsx의 eligibility 라디오와 같은 패턴). role만
+              (roster-add-player-form.tsx의 eligibility 라디오와 같은 패턴). role만
               선언한 버튼 묶음은 스크린리더에 라디오 그룹으로 보이지만 화살표 키 이동과
               roving tabindex가 없어 실제로는 그렇게 동작하지 않는다 — native input은
               그 전부를 브라우저가 제공한다.

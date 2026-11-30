@@ -91,7 +91,7 @@ export function ReviewsTab({
       <div className="mb-4">
         <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">리뷰 관리</h3>
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">
-          부적절한 리뷰를 숨기거나 다시 공개할 수 있어요. 숨긴 리뷰는 사용자 화면에서 보이지 않아요.
+          숨긴 리뷰는 사용자에게 안 보여요.
         </p>
       </div>
 
@@ -157,11 +157,7 @@ export function ReviewsTab({
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
           <AdminEmpty
             title={search ? '검색 결과가 없어요' : '등록된 리뷰가 없어요'}
-            description={
-              search
-                ? '다른 검색어로 다시 시도해보세요.'
-                : '참가팀의 후기가 등록되면 여기에서 볼 수 있어요.'
-            }
+            description={search ? '다른 검색어로 다시 시도해보세요.' : undefined}
           />
         </div>
       ) : (

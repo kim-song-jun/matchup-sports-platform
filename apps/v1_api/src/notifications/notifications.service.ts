@@ -650,7 +650,7 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   team_match_cancelled: '팀매치가 취소됐어요',
   team_match_updated: '팀매치 일정·장소가 변경됐어요',
   team_match_completed: '팀매치가 완료됐어요. 리뷰를 남겨보세요!',
-  tournament_completed_review_request: '대회가 끝났어요. 후기를 남겨주세요!',
+  tournament_completed_review_request: '대회 후기를 남겨 주세요',
   tournament_finals_advanced: '토너먼트에 진출했어요',
   tournament_award_received: '수상을 축하해요! 🏆',
   tournament_registration_confirmed: '대회 참가가 확정됐어요',
@@ -744,7 +744,7 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   team_match_cancelled: '팀매치가 취소됐어요.',
   team_match_updated: '변경 내용을 확인하고 다시 신청해 주세요.',
   team_match_completed: '팀매치 리뷰를 남겨보세요.',
-  tournament_completed_review_request: '함께한 대회는 어땠나요? 참가팀 후기를 남겨주세요.',
+  tournament_completed_review_request: '{title}',
   tournament_finals_advanced: '대진표에서 첫 경기를 확인해 보세요.',
   tournament_award_received: '대회 시상 결과가 공개됐어요. 눌러서 확인해 보세요.',
   tournament_registration_confirmed: '대회 참가가 확정됐어요.',
@@ -787,8 +787,8 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   tournament_match_result_corrected: '정정된 경기 결과를 확인해 보세요.',
   player_suspension_notice: '다음 경기 명단에서 자동으로 빠졌어요.',
   player_suspension_warning: '이번 경기에서 경고를 받으면 다음 경기부터 출전정지예요.',
-  // 두 경기 전 알림의 본문 끝 문장이다 — 발송 경로가 "vs 상대 · 장소." 뒤에 붙인다.
-  game_day_before_reminder: '출전 명단은 경기 전까지 바뀔 수 있어요.',
+  // matchup = "vs 상대팀 · 장소"(장소는 있을 때만) — 발송 경로가 채운다.
+  game_day_before_reminder: '{matchup}.',
   game_kickoff_reminder: '지금 출전 명단에 있어요.',
   // matchup = "vs 상대팀 · 일시 · 장소"(장소는 있을 때만) — 발송 경로가 조립한다.
   team_match_lineup_included: '"{team}" · {matchup}',

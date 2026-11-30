@@ -117,7 +117,7 @@ function fixtureHasStartedOrResult(fixture: V1LeagueFixture): boolean {
 function manualFixtureHint(canAdd: boolean, leagueEnded: boolean): string {
   if (leagueEnded) return '끝난 리그에는 경기를 추가할 수 없어요. 먼저 위 ‘상태 변경’에서 진행 중으로 바꿔 주세요.';
   return canAdd
-    ? '한 주의 경기를 한 번에 넣거나, 우천 순연·대체 경기를 넣을 때 써요. 주차 칸의 ‘이 주에 경기 추가’는 그 주 날짜로 열려요.'
+    ? '우천 순연·대체 경기도 여기서 넣어요.'
     : '참가팀이 2팀 이상이어야 경기를 추가할 수 있어요.';
 }
 
@@ -595,7 +595,7 @@ export default function LeagueMatchFixturesClient({
             !result.hasExistingFixtures
               ? `${josa(item.label, ['을', '를'])} 추가했어요.`
               : leagueHasOfficialResult
-                ? `${josa(item.label, ['을', '를'])} 추가했어요. 다만 이 리그는 이미 확정된 결과가 있어 대진 재생성이 불가능해요 — 이 팀은 순위표에만 표시돼요.`
+                ? `${josa(item.label, ['을', '를'])} 추가했어요. 확정된 결과가 있어 순위표에만 보여요.`
                 : `${josa(item.label, ['을', '를'])} 추가했어요. 대진에 반영하려면 표 아래 "대진 관리"에서 "대진 재생성"을 눌러 주세요.`,
             'success',
           );
@@ -831,7 +831,7 @@ export default function LeagueMatchFixturesClient({
                     // 템플릿 교체는 미확정 리비전도 보호하므로 팀 변경 gate와 별도로 확인해요.
                     fixtureHasStartedOrResult(fixture) || fixture.game?.latestRevision != null
                   ))
-                  ? '시작했거나 결과가 있는 경기가 있어 템플릿으로 다시 만들 수 없어요.'
+                  ? '시작한 경기가 있어 템플릿으로 다시 못 만들어요.'
                   : null}
               onOpenTemplate={() => setTemplateOpen(true)}
               onEditFixture={(teamMatchId) =>

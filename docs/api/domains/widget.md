@@ -61,7 +61,7 @@
 | PUT | `/widget/live-activity-token` | Bearer 위젯 토큰 | `{ gameId, pushToken }` → `{ registered: true }`. 아이폰 실시간 카드(Live Activity)가 받은 푸시 토큰(소문자 16진수)을 등록한다. 기기(위젯 토큰)·경기마다 한 줄이라 토큰이 바뀌면(회전) 같은 줄을 덮어쓴다. 내가 활성 팀원인 팀의 경기가 아니면 404 `NOT_FOUND_OR_ARCHIVED`. 기기당 5개까지(넘치면 오래된 것부터 지운다). |
 | DELETE | `/widget/live-activity-token` | Bearer 위젯 토큰 | 본문 `{ gameId, pushToken }` → `{ removed }`. **토큰까지 같은 줄만** 지운다 — 늦게 도착한 옛 취소가 새로 받은 토큰의 등록을 지우지 않게. |
 
-- 위젯 토큰을 폐기(`DELETE /widget/token`, `DELETE /me/widget-token`)하면 그 토큰의 카드 등록도 함께 지운다.
+- 위젯 토큰을 폐기(`DELETE /widget/token`, `DELETE /me/widget-token`)하면 그 토큰의 카드 등록도 함께 지운다. 폐기된 토큰 행은 30일 뒤, 계정 최종 삭제 때는 그 사용자의 토큰 행이 카드 등록과 함께 지워진다(`v1_widget_live_activities` 는 토큰 행 삭제에 cascade).
 - **`live[].endedAt`** (끝난 경기만, 아니면 `null`): 공식 결과가 확정된 시각(ISO). 「방금 끝남」 15분과 실시간 카드 정리 시각의 기준이다.
 - **아이폰 실시간 카드**: 등록된 카드에 APNs `liveactivity` 푸시를 보낸다. 내용(`content-state`)은 `live` 항목에서 득점자 목록을 뺀 것(`gameId, teamName, teamLogoUrl, opponentName, opponentLogoUrl, competitionName, venueName, state, score, penalties, period, updatedAt(ms), endedAt(ms|null)`)이다. 득점·구간·일시정지가 바뀌면 `event: update`, 경기가 끝나면 `event: end` + `dismissal-date`(= 종료 시각 + 15분, 초). 끝난 카드와 Apple이 거절한 토큰의 등록은 지운다.
 - **안드로이드 위젯**: 내 팀 경기가 바뀌면 위젯 토큰이 있는 사용자의 안드로이드 기기에 데이터 전용 FCM(`type=widget_refresh`)을 보내 위젯이 다시 불러오게 한다.

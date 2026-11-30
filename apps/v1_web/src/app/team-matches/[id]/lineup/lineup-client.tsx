@@ -31,7 +31,7 @@ import {
   useV1Game,
 } from '@/hooks/use-v1-api';
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { formatTournamentDateShort, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import { josa } from '@/lib/korean';
 import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
@@ -276,13 +276,16 @@ export function TeamMatchLineupPageClient({ teamMatchId }: { teamMatchId: string
             setConflict(true);
           }
           setSaveStatus('error');
+          // 휴대폰 인증·활동 정보 게이트는 안내 창이 따로 알려 주니 화면 안에는 같은 뜻의 오류 문구를 두지 않는다(null).
           if (pendingSubmitRef.current) {
             pendingSubmitRef.current = false;
             setSubmitFlowPending(false);
-            setSaveErrorMessage('변경사항을 저장하지 못해 참석명단을 제출할 수 없어요. 다시 시도해 주세요.');
+            setSaveErrorMessage(
+              isGloballyHandledError(error) ? null : '변경사항을 저장하지 못해 참석명단을 제출할 수 없어요. 다시 시도해 주세요.',
+            );
           } else {
             setSaveErrorMessage(
-              extractErrorMessage(error, submittedLineup ? '참석명단을 다시 제출하지 못했어요.' : '변경사항을 저장하지 못했어요.'),
+              extractErrorMessageUnlessGated(error, submittedLineup ? '참석명단을 다시 제출하지 못했어요.' : '변경사항을 저장하지 못했어요.'),
             );
           }
         },
@@ -566,7 +569,7 @@ export function TeamMatchLineupPageClient({ teamMatchId }: { teamMatchId: string
       { membershipId: jerseyMember.membershipId, jerseyNumber },
       {
         onSuccess: applyToDraft,
-        onError: (error) => setJerseyError(extractErrorMessage(error, '팀 번호를 바꾸지 못했어요. 이 경기만 바꾸거나 다시 시도해 주세요.')),
+        onError: (error) => setJerseyError(extractErrorMessageUnlessGated(error, '팀 번호를 바꾸지 못했어요. 이 경기만 바꾸거나 다시 시도해 주세요.')),
       },
     );
   }
@@ -618,7 +621,7 @@ export function TeamMatchLineupPageClient({ teamMatchId }: { teamMatchId: string
       setSavePresetOpen(false);
       setLoadNotice(`'${name}' 프리셋으로 저장했어요.`);
     } catch (error) {
-      setPresetError(extractErrorMessage(error, '프리셋을 저장하지 못했어요.'));
+      setPresetError(extractErrorMessageUnlessGated(error, '프리셋을 저장하지 못했어요.'));
     }
   }
   const validationErrors = validateLineupForSubmit(state);
@@ -1238,7 +1241,7 @@ function GuestAddCard({ guestName, onChange, onAdd }: { guestName: string; onCha
   return (
     <Card pad={12} style={{ marginTop: 12 }}>
       <p className="tm-text-caption" style={{ color: 'var(--text-muted)', marginBottom: 8 }}>
-        팀에 소속되지 않은 게스트를 이름만으로 추가할 수 있어요. 게스트는 팀 기록에만 반영되고 개인 기록에는 남지 않아요.
+        게스트 기록은 팀 기록에만 남아요.
       </p>
       <div style={{ display: 'flex', gap: 8 }}>
         <label htmlFor="lineup-guest-name" className="sr-only">게스트 이름</label>

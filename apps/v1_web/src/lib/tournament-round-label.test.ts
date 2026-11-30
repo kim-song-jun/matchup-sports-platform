@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { V1TournamentGroupPhase } from '@/types/api';
-import { KNOCKOUT_PHASES, competitionFixtureName, competitionMatchLabel, isKnockoutPhase, tournamentRoundLabel, type CompetitionMatchLabelInput } from './tournament-round-label';
+import { KNOCKOUT_PHASES, compactFixtureName, competitionFixtureName, competitionMatchLabel, isKnockoutPhase, tournamentRoundLabel, type CompetitionMatchLabelInput } from './tournament-round-label';
 
 // 서버 tournament-round-label.spec.ts 와 같은 표 — 두 규칙이 갈리면 알림과 화면이 다른 이름을 쓴다.
 describe('tournamentRoundLabel', () => {
@@ -64,6 +64,31 @@ describe('competitionFixtureName', () => {
 
   it.each([[undefined], [null], [''], ['   ']])('제목이 %j 이면 라운드·조 이름으로 만든 이름을 쓴다', (displayTitle) => {
     expect(competitionFixtureName({ ...base, displayTitle })).toBe('A조 · 조별리그 1라운드');
+  });
+});
+
+// 영상 관리처럼 줄마다 경기 이름이 반복되는 화면용 짧은 이름. 단계 생성기가 저장하는 조 이름("1-1 · 예선 · A조")의 머리를 뗀다.
+describe('compactFixtureName', () => {
+  it.each<[string, CompetitionMatchLabelInput, string]>([
+    ['단계 번호·이름이 붙은 조 + 조별 라운드', { groupName: '1-1 · 예선 · A조', round: 'league_r1' }, 'A조 1라운드'],
+    ['머리가 없는 조 이름', { groupName: 'A조', round: 'league_r2', legNumber: 2 }, 'A조 2라운드'],
+    ['리그 방식 대회(조 하나 "리그")', { groupName: '1-1 · 본선 · 리그', round: 'league_r3' }, '리그 3라운드'],
+    ['조가 없으면 「조별리그」가 있어야 뜻이 읽힌다', { groupName: null, round: 'league_r1' }, '조별리그 1라운드'],
+    ['단계 머리가 붙은 결선 조', { groupName: '2-1 · 본선 · 본선 토너먼트 · 4강', round: 'semi' }, '본선 토너먼트 · 4강'],
+    ['결선 2차전은 차수가 붙는다', { groupName: '2-1 · 본선 · 본선 토너먼트 · 4강', round: 'semi', legNumber: 2 }, '본선 토너먼트 · 4강 2차'],
+    ['운영자가 입력한 라운드는 그대로 둔다', { groupName: '1-1 · 예선 · A조', round: '조별 3라운드' }, 'A조 · 조별 3라운드'],
+    ['단계 이름에 가운뎃점이 든 조', { groupName: '2-2 · 3·4위전 · B조', round: 'league_r1' }, 'B조 1라운드'],
+  ])('%s', (_case, input, label) => {
+    expect(compactFixtureName(input)).toBe(label);
+  });
+
+  it('운영자가 정한 경기 제목이 있으면 그것을 쓴다', () => {
+    expect(compactFixtureName({ groupName: '1-1 · 예선 · A조', round: 'league_r1', displayTitle: '  개막전  ' })).toBe('개막전');
+  });
+
+  it('모양이 달라도 compact 가 competitionMatchLabel 과 갈라지는 곳은 조 머리와 조별리그 반복뿐이다', () => {
+    const input = { groupName: '16강', round: 'round16', legNumber: 2 };
+    expect(compactFixtureName(input)).toBe(competitionMatchLabel(input));
   });
 });
 

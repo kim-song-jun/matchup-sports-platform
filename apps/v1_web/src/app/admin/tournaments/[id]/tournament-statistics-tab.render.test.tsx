@@ -47,6 +47,15 @@ describe('어드민 대회 통계 추가 기록', () => {
     expect(screen.queryByText(/제외 선수|필드 선수/)).not.toBeInTheDocument();
   });
 
+  it('표 제목이 말하는 것은 되풀이하지 않고, 순서 규칙과 빼는 기록만 한 줄로 말한다', () => {
+    const { container } = render(<TournamentStatisticsTab tournamentId="t1" />);
+    expect(section('최소 실점 팀').getByText('실점이 적은 순, 같으면 경기 수가 많은 팀이 앞서요. 팀 기록이라 GK 개인 기록은 아니에요.')).toBeInTheDocument();
+    expect(section('결승전 득점자').getByText('자책골·승부차기는 빼요.')).toBeInTheDocument();
+    expect(section('3·4위전 득점자').getByText('자책골·승부차기는 빼요.')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('누적 득점이 많은 순서예요');
+    expect(container.textContent).not.toContain('득점자를 모두 표시해요');
+  });
+
   it('GK 조회 실패는 오류와 재시도를 제공하고 득점자 표는 유지한다', () => {
     roster({ isPending: false, isError: true, error: new Error('명단 조회 실패'), refetch: retry });
     render(<TournamentStatisticsTab tournamentId="t1" />);

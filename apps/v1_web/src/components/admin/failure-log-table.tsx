@@ -36,7 +36,7 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
   /** 같은 유형의 행끼리도 스크린리더에서 구분되게 하는 행별 라벨 */
   ackAriaLabel: (row: T) => string;
   emptyTitle: string;
-  emptyDescription: string;
+  emptyDescription?: string;
 }) {
   const allColumns: AdminTableColumn<T>[] = [
     ...columns,

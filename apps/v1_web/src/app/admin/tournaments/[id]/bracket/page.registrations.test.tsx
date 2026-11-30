@@ -6,7 +6,7 @@ import { installViewport } from '@/test/viewport';
 import AdminTournamentBracketPage from './page';
 
 vi.mock('@/components/admin/bracket-canvas/use-bracket-tools', () => ({
-  useBracketTools: () => ({ loading: false, isEmpty: false, hasGroups: true, summary: '', unscheduledCount: 0, menus: { teamFill: [], match: [], timeVenue: [] }, create: null, openCreate: vi.fn(), resetError: null, dialogs: null }),
+  useBracketTools: () => ({ loading: false, isEmpty: false, hasGroups: true, summary: '', unscheduledCount: 0, menus: { teamFill: [], match: [], timeVenue: [] }, create: null, openCreate: vi.fn(), openStagePool: vi.fn(), resetError: null, dialogs: null }),
 }));
 vi.mock('@/components/admin/bracket-canvas/bracket-tools-bar', () => ({ BracketToolsBar: ({ children }: { children: React.ReactNode }) => <div data-testid="tools-bar">{children}</div> }));
 
@@ -25,6 +25,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('../tournament-admin-context', () => ({
   useTournamentAdmin: () => ({ tournamentId: 't-1', canWrite: true, showToast: vi.fn() }),
 }));
+// 단계 구성(동률)은 page.test.tsx 가 본다 — 여기서는 단계형이 아니다.
+vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: () => ({ data: undefined }) }));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminTournament: () => ({ data: { format: 'knockout' } }),
   useV1AdminTournamentRegistrations: () => mocks.registrations,

@@ -130,6 +130,20 @@ async function toGameSettings() {
 }
 
 describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
+  it('맨 위에는 만든 뒤 할 일 한 줄과 리그 체계로 가는 링크 한 줄만 둔다', () => {
+    mockData();
+    mockCreate();
+    renderPage();
+
+    expect(screen.getByText('만든 뒤 「접수 시작하기」로 신청을 받아요.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '승격·강등이 있는 리그는 「리그 체계 만들기」로 가요' })).toHaveAttribute(
+      'href',
+      '/admin/league-series/new',
+    );
+    expect(screen.queryByText(/참가 신청으로 모아/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/단발 리그 하나만/)).not.toBeInTheDocument();
+  });
+
   it('기본 정보 → 팀 두 개 → 경기 설정 → 확인 순서로 진행하면 리그 생성 mutation을 호출한다', async () => {
     mockData();
     const mutateAsync = mockCreate({ leagueId: 'league-1', title: '가을 풋살 리그', state: 'draft' });
@@ -272,7 +286,7 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
     const mutateAsync = mockCreate();
     await toGameSettings();
 
-    expect(screen.getByText('2팀이 한 번씩 만나면 1경기, 두 번씩이면 2경기예요. 대진을 만들 때 이 수만큼 만들고, 나중에 경기를 더 추가할 수 있어요. 이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.')).toBeInTheDocument();
+    expect(screen.getByText('2팀이 한 번씩 만나면 1경기, 두 번씩이면 2경기예요. 이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('제한 없음'));
     fireEvent.change(screen.getByLabelText('최소 (명)'), { target: { value: '5' } });
     fireEvent.change(screen.getByLabelText('최대 (명)'), { target: { value: '15' } });

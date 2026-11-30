@@ -202,8 +202,8 @@ describe('TournamentDetailPageClient GA events', () => {
     render(<TournamentDetailPageClient tournamentId="tournament-1" />);
     expect(await screen.findByText('이 리그는 팀 단위로 신청해요')).toBeInTheDocument();
     expect(screen.queryByText('2시간 내 입금 확인')).not.toBeInTheDocument();
-    expect(screen.getAllByText(/^리그 일정 및 경기 방식/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('region', { name: '리그 문의' })).toHaveTextContent('리그 문의는 회원가입');
+    expect(screen.getAllByText('일정·방식은 현장 사정으로 바뀔 수 있어요.').length).toBeGreaterThan(0);
+    expect(screen.getByRole('region', { name: '리그 문의' })).toBeInTheDocument();
     const flow = screen.getByRole('region', { name: '리그 진행 방식' });
     expect(flow).toHaveTextContent('시즌 종료');
     expect(flow).not.toHaveTextContent('상금');
@@ -622,19 +622,19 @@ describe('TournamentDetailPageClient — 리그 방식 일정', () => {
 
 describe('TournamentDetailPageClient — 대회 종류별 진행 안내', () => {
   const tournamentLeagueSteps = [
-    ['풀리그', '참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.'],
+    ['풀리그', '모든 팀이 서로 맞붙어요.'],
     ['순위 집계', '승점으로 순위를 가리고, 동점이면 대회가 정한 순서(맞대결·득실차 등)로 가려요.'],
     ['시상', '최종 순위에 따라 상금과 순위를 시상해요.'],
   ] as const;
   const seasonLeagueSteps = [
-    ['풀리그', '참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.'],
-    ['순위 집계', '승점으로 순위를 가리고, 동점이면 리그 공통 규정(골득실 → 다득점 → 승자승 → 최소 실점) 순서로 가려요.'],
-    ['시즌 종료', '확정된 경기 결과와 최종 순위를 확인해요. 시상이 있는 경우 리그 안내를 확인해 주세요.'],
+    ['풀리그', '모든 팀이 서로 맞붙어요.'],
+    ['순위 집계', '승점순, 같으면 골득실 → 다득점 → 승자승 → 최소 실점이에요.'],
+    ['시즌 종료', '확정 결과로 최종 순위를 정해요.'],
   ] as const;
   const groupSteps = [
     ['조별 리그', '같은 조 팀끼리 돌아가며 맞붙어 조 안에서 순위를 가려요.'],
     ['결선 진출', '각 조 상위 팀이 결선 토너먼트에 올라가요.'],
-    ['결선 토너먼트', '편성된 16강·12강·8강·4강 중 해당하는 단계를 거쳐 결승에서 우승팀을 가려요. 부전승 팀은 경기 없이 다음 단계로 올라가요.'],
+    ['결선 토너먼트', '단계를 거쳐 결승에서 우승팀을 가려요. 부전승 팀은 바로 다음 단계로 가요.'],
   ] as const;
   const knockoutSteps = [
     ['대진 편성', '참가 팀을 토너먼트 대진표에 배치해요.'],

@@ -133,7 +133,7 @@ describe('MyHomePageClient — 공개 프로필 진입점 (2026-09-26 B안: 카�
     render(<MyHomePageClient />);
 
     const row = settingsRow(/^계정 설정/);
-    expect(row).toHaveTextContent('이메일 로그인 · 계정 보안과 알림을 관리해요');
+    expect(row.textContent).toBe('계정 설정본인인증 완료이메일 로그인');
     expect(within(row).getByText('본인인증 완료')).toBeInTheDocument();
   });
 

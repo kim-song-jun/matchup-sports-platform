@@ -8,7 +8,7 @@ import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useV1AssignFixtureField, useV1ClearFixtureField } from '@/hooks/use-v1-api';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { overlayLinkClick } from '@/lib/overlay-history';
 import type { V1TournamentField } from '@/types/api';
 import type { BoardCard } from './ops-board-model';
@@ -80,7 +80,8 @@ function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, conso
     setChosen(next);
     const onError = (err: unknown) => {
       setChosen(null);
-      setError(extractErrorMessage(err, '구장을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'));
+      // 게이트 오류는 전역 안내 창이 설명하므로 시트 안에는 그리지 않는다.
+      setError(extractErrorMessageUnlessGated(err, '구장을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'));
     };
     if (next === '') clear.mutate({ fixtureId: card.fixtureId }, { onError });
     else assign.mutate({ fixtureId: card.fixtureId, fieldId: next }, { onError });

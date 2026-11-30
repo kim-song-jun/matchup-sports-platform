@@ -17,7 +17,7 @@ describe('TeamMatchRulesFields — 팀 파울 기준(선택)', () => {
     const input = screen.getByLabelText('팀 파울 기준');
     expect(input).toHaveValue(null);
     expect(input).toHaveAttribute('placeholder', '비우면 5개');
-    expect(screen.getByText(/비우면 5개예요/)).toBeInTheDocument();
+    expect(screen.getByText('이 개수에 이르면 콘솔이 10m 프리킥을 알려요. 비우면 5개예요.')).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: '8' } });
     expect(onChange).toHaveBeenCalledWith('8');
@@ -37,5 +37,18 @@ describe('TeamMatchRulesFields — 팀 파울 기준(선택)', () => {
   it('입력칸 정의가 없으면 그리지 않는다(옛 호출부 호환)', () => {
     render(<TeamMatchRulesFields rules={rules()} />);
     expect(screen.queryByLabelText('팀 파울 기준')).toBeNull();
+  });
+});
+
+describe('TeamMatchRulesFields — 제목 아래 안내', () => {
+  // 입력 칸이 할 일을 보여 주고 저장은 저장 버튼이 말한다 — 제목 밑에 같은 말을 풀어 쓰지 않는다.
+  it('제목 아래에 선택·저장 방법을 설명하는 문장을 두지 않는다', () => {
+    render(<TeamMatchRulesFields rules={rules()} />);
+
+    expect(screen.getByRole('heading', { name: '경기를 어떻게 진행하나요?' })).toBeInTheDocument();
+    expect(screen.queryByText(/단판 또는 전후반을 선택하고/)).toBeNull();
+    expect(screen.queryByText(/마지막 저장 버튼을 누르면/)).toBeNull();
+    expect(screen.getByRole('radio', { name: '단판' })).toBeInTheDocument();
+    expect(screen.getByLabelText('전반 시간')).toBeInTheDocument();
   });
 });

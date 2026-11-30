@@ -1,3 +1,6 @@
+/** 오늘 이 번호·접속 위치로 보낼 수 있는 인증번호 상한에 닿았다는 429 코드. 화면이 안내 문구로 보여 주는 설계된 상태다. */
+export const SMS_DAILY_LIMIT_EXCEEDED_CODE = 'SMS_DAILY_LIMIT_EXCEEDED';
+
 /** 번호가 이미 다른 계정에 등록돼 있다는 409 코드. */
 export const PHONE_CONFLICT_CODE = 'PHONE_CONFLICT';
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { adminActionLabel, adminTargetTypeLabel } from './admin-labels';
 
+describe('audit labels for bracket templates', () => {
+  it('names the template apply action instead of showing the raw code', () => {
+    expect(adminActionLabel('tournament.bracket.template.apply')).toBe('대진 템플릿 적용');
+  });
+});
+
 describe('audit labels for ad campaigns', () => {
   it.each([
     ['ad_campaign.create', '광고 초안 생성'],

@@ -39,6 +39,8 @@ export type BracketTemplateDialogProps = {
 };
 
 const TEAM_COUNT_PATTERN = /^\d{1,2}$/;
+// `.tm-input` 은 층 밖에서 15px 을 지정해 Tailwind 유틸이 이길 수 없다. iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다.
+const PHONE_INPUT_STYLE = { minHeight: 44, fontSize: 'var(--font-size-input)' } as const;
 const KNOCKOUT_SIZES = [4, 8, 12, 16] as const;
 
 function applyGroupShape(current: GroupKnockoutTemplateValue, shape: GroupKnockoutTemplateValue): GroupKnockoutTemplateValue {
@@ -267,7 +269,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     const nextCount = /^\d{1,2}$/.test(event.target.value) ? Number(event.target.value) : null;
                     const recommendation = nextCount === null ? null : recommendedKnockoutSize(nextCount);
                     if (recommendation !== null) setSize(recommendation);
-                  }} className="tm-input" style={{ minHeight: 44 }} />
+                  }} className="tm-input" style={PHONE_INPUT_STYLE} />
                   {knockoutRecommendation === null ? (
                     <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>녹아웃 템플릿은 참가팀 수가 정확히 4·8·12·16팀일 때만 만들 수 있어요. 다른 인원은 대진을 직접 편성해 주세요.</p>
                   ) : confirmedTeamCount > 0 && teamCount !== confirmedTeamCount ? (
@@ -326,13 +328,13 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                         ? { ...DEFAULT_GROUP_KNOCKOUT_VALUE }
                         : current);
                     }
-                  }} className="tm-input" style={{ minHeight: 44 }} />
+                  }} className="tm-input" style={PHONE_INPUT_STYLE} />
                   {confirmedTeamCount > 0 && teamCount !== confirmedTeamCount ? (
                     <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>확정 참가팀은 {confirmedTeamCount}팀이에요. 참가 인원과 구성을 확인해 주세요.</p>
                   ) : null}
                 </div>
                 {groupShapes.length === 0 && teamCount !== 20 ? (
-                  <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>현재 지원 범위(2~8개 조, 조당 3~6팀, 결선 2·4·8·16팀)에 맞는 조 편성이 없어요. 팀 수를 바꾸거나 녹아웃 템플릿을 선택해 주세요.</p>
+                  <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>맞는 조 편성이 없어요. 조 2~8개·조당 3~6팀·결선 2·4·8·16팀만 돼요. 팀 수를 바꾸거나 녹아웃을 골라 주세요.</p>
                 ) : null}
                 {groupShapes.length > 0 || teamCount === 20 ? (
                   <fieldset className="min-w-0">
@@ -395,7 +397,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     value={teamCountText}
                     onChange={(event) => { draftTouchedRef.current = true; setTeamCountText(event.target.value); }}
                     className="tm-input"
-                    style={{ minHeight: 44 }}
+                    style={PHONE_INPUT_STYLE}
                   />
                   {!teamCountValid ? (
                     <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>팀 수는 3팀부터 20팀까지 정할 수 있어요.</p>

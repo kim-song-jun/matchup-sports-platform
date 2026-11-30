@@ -34,7 +34,7 @@ import { chatRoomHref } from '@/lib/chat-route';
 import { V1_LEVELS, levelRangeMatches, toLevelCodes, toggleLevelCode } from '@/lib/v1-levels';
 import type { V1TeamMatch, V1TeamMatchApiStatus, V1TeamMatchViewerState } from '@/types/api';
 import type { CursorListSeed } from '@/lib/public-list-seed';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { TEAM_MATCH_CANCELLED_LABEL, teamMatchApplicationStatusLabel } from '@/lib/v1-status-labels';
 import { gameRosterScreenPath } from '@/lib/game-roster-routes';
 import { getCurrentRedirectPath, getLoginPathForRedirect } from '@/lib/session-storage';
@@ -634,14 +634,15 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
           setActionError(null);
           approveApplication.mutate(
             { applicationId },
-            { onError: (e) => setActionError(extractErrorMessage(e, '승인 처리에 실패했어요. 다시 시도해 주세요.')) },
+            // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알리니 카드에 같은 뜻을 겹쳐 그리지 않는다(null).
+            { onError: (e) => setActionError(extractErrorMessageUnlessGated(e, '승인 처리에 실패했어요. 다시 시도해 주세요.')) },
           );
         },
         (applicationId) => {
           setActionError(null);
           rejectApplication.mutate(
             { applicationId },
-            { onError: (e) => setActionError(extractErrorMessage(e, '거절 처리에 실패했어요. 다시 시도해 주세요.')) },
+            { onError: (e) => setActionError(extractErrorMessageUnlessGated(e, '거절 처리에 실패했어요. 다시 시도해 주세요.')) },
           );
         },
         approveApplication.isPending || rejectApplication.isPending,
@@ -745,7 +746,7 @@ export function TeamMatchDetailPageClient({ teamMatchId, seed }: { teamMatchId: 
             { targetType: 'team_match', targetId: teamMatchId },
             {
               onSuccess: (room) => router.push(chatRoomHref(room.roomId, room.route)),
-              onError: (e) => setChatError(extractErrorMessage(e, '채팅방을 열지 못했어요. 다시 시도해 주세요.')),
+              onError: (e) => setChatError(extractErrorMessageUnlessGated(e, '채팅방을 열지 못했어요. 다시 시도해 주세요.')),
             },
           );
         }

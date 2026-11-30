@@ -126,7 +126,9 @@ describe('PhoneVerificationService (MT SMS OTP)', () => {
     const { devCode } = await svc.issueChallenge(PHONE);
     const wrong = devCode === '000000' ? '111111' : '000000';
 
+    smsEventLog.record.mockClear();
     await expect(svc.verifyCode(PHONE, wrong)).rejects.toMatchObject({ response: { code: 'VERIFICATION_CODE_MISMATCH' } });
+    expect(smsEventLog.record).toHaveBeenCalledWith(expect.objectContaining({ detail: '가입 전 · 인증 시도 1/5' }));
     expect((prisma as never as { __store: Map<string, ChallengeRow> }).__store.get(PHONE)!.attemptCount).toBe(1);
     expect((prisma as never as { __store: Map<string, ChallengeRow> }).__store.get(PHONE)!.verifiedAt).toBeNull();
   });
@@ -151,7 +153,9 @@ describe('PhoneVerificationService (MT SMS OTP)', () => {
     const { devCode } = await svc.issueChallenge(PHONE);
     const wrong = devCode === '000000' ? '111111' : '000000';
     (prisma as never as { __store: Map<string, ChallengeRow> }).__store.get(PHONE)!.attemptCount = 5;
+    smsEventLog.record.mockClear();
     await expect(svc.verifyCode(PHONE, wrong)).rejects.toMatchObject({ response: { code: 'VERIFICATION_TOO_MANY_ATTEMPTS' } });
+    expect(smsEventLog.record).toHaveBeenCalledWith(expect.objectContaining({ detail: '가입 전 · 인증 시도 5회 초과' }));
   });
 
   it('verifyCode rejects even the correct code after five wrong attempts — otherwise the cap does not cap guessing', async () => {
@@ -223,7 +227,11 @@ describe('PhoneVerificationService (MT SMS OTP)', () => {
     const prisma = prismaMock();
     const svc = new PhoneVerificationService(prisma, dispatcherMock(true), eventLogStub());
     await svc.issueChallenge(PHONE);
+    smsEventLog.record.mockClear();
     await expect(svc.issueChallenge(PHONE)).rejects.toMatchObject({ response: { code: 'VERIFICATION_RESEND_COOLDOWN' } });
+    expect(smsEventLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.stringMatching(/^가입 전 · 재발송 대기 \d+초$/) }),
+    );
   });
 
   it('issueChallenge cleans up the challenge when SMS dispatch fails (즉시 재요청 가능)', async () => {

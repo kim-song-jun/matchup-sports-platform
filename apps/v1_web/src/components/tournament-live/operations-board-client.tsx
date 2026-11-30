@@ -11,19 +11,24 @@ import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { canAssignOperations, useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
-import { useV1Tournament, useV1TournamentFields, useV1TournamentStaffAssignments } from '@/hooks/use-v1-api';
+import { useV1TournamentFields, useV1TournamentStaffAssignments } from '@/hooks/use-v1-api';
+import { useStagePlanView } from '@/hooks/use-stage-plan';
+import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/stage-tie-notice';
+import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
+import { pendingStageTieDecisions } from '@/lib/stage-ties';
 import { DESKTOP_LIST_MEDIA_QUERY, MD_UP_MEDIA_QUERY, WIDE_TABLE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import type { V1TournamentOperationsBoardItem } from '@/types/api';
 import { BoardCardView } from './board-card';
 import { FieldChips } from './field-chips';
 import { MatchInfoSheet } from './match-info-sheet';
-import { OperationsBoardPhoneHeader } from './operations-board-phone-header';
+import { OperationsBoardPhoneHeader, type ParticipantView } from './operations-board-phone-header';
 import { OperationsListView } from './operations-list-view';
 import { OperationsPhoneList } from './operations-phone-list';
 import { OperationsTimeline } from './operations-timeline';
+import { OpsFixtureTimeSheet } from './ops-fixture-time-sheet';
 import {
   NO_FIELD_KEY,
   buildBoardCards,
@@ -36,6 +41,7 @@ import {
   usesFieldStaff,
   type BoardCard,
 } from './ops-board-model';
+import { participantPageBlockedReason, useOperationsTournamentDetail } from './result-public-view';
 import { useOperationsBoardAll } from './use-operations-board-all';
 
 const TEAM_TBD = '팀 미정';
@@ -67,9 +73,16 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const bundleHeadingId = useId();
 
   const board = useOperationsBoardAll(tournamentId);
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const fields = useV1TournamentFields(tournamentId);
   const staff = useV1TournamentStaffAssignments(tournamentId);
+  // Only the roles that can decide a tie read the stage plan; the board does not know whether this competition is staged.
+  const canDecideTies = canAssignOperations(role);
+  const stageView = useStagePlanView(tournamentId, { enabled: canDecideTies, refetchInterval: OPERATIONS_BOARD_POLL_INTERVAL_MS, whenStaged: true });
+  const ties = useMemo(() => (stageView.data ? pendingStageTieDecisions(stageView.data) : []), [stageView.data]);
+  const managementBase = role === 'PLATFORM_OPS'
+    ? `/admin/tournaments/${encodeURIComponent(tournamentId)}`
+    : `/tournament-management/tournaments/${encodeURIComponent(tournamentId)}`;
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -82,6 +95,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const [fieldPick, setFieldPick] = useState<string[] | null>(null);
   const [onlyChecks, setOnlyChecks] = useState(false);
   const [infoFixtureId, setInfoFixtureId] = useState<string | null>(null);
+  const [timeFixtureId, setTimeFixtureId] = useState<string | null>(null);
 
   const fixturesById = useMemo(() => new Map((tournament.data?.fixtures ?? []).map((f) => [f.id, f] as const)), [tournament.data?.fixtures]);
   const leagueTitles = useMemo(() => buildLeagueFixtureTitles(tournament.data?.leagueFixtures), [tournament.data?.leagueFixtures]);
@@ -155,8 +169,21 @@ export function OperationsBoardClient({ tournamentId }: Props) {
 
   const infoCard = infoFixtureId === null ? null : (cards.find((card) => card.fixtureId === infoFixtureId) ?? null);
   const openInfo = useCallback((card: BoardCard) => setInfoFixtureId(card.fixtureId), []);
+  // 시간·구장 저장(`PATCH /admin/fixtures/:id`)은 구장 배정과 같은 두 역할만 통과한다. 정규 리그 경기는 리그 일정 화면에서 바꾼다.
+  const canEditFixtureTime = canAssignOperations(role) && tournament.data?.kind !== 'regular_league';
+  const timeCard = timeFixtureId === null ? null : (cards.find((card) => card.fixtureId === timeFixtureId) ?? null);
+  const openFixtureTime = useCallback((card: BoardCard) => setTimeFixtureId(card.fixtureId), []);
+  const onEditFixtureTime = canEditFixtureTime ? openFixtureTime : undefined;
   const renderCard = (card: BoardCard, showField = false) => (
-    <BoardCardView key={card.fixtureId} card={card} liveBase={liveBase} consoleQuery={consoleQuery} showField={showField} onOpenInfo={openInfo} />
+    <BoardCardView
+      key={card.fixtureId}
+      card={card}
+      liveBase={liveBase}
+      consoleQuery={consoleQuery}
+      showField={showField}
+      onOpenInfo={openInfo}
+      onEditFixtureTime={onEditFixtureTime}
+    />
   );
 
   const isRefreshing = board.isFetching || fields.isFetching || staff.isFetching;
@@ -165,10 +192,13 @@ export function OperationsBoardClient({ tournamentId }: Props) {
     void fields.refetch();
     void staff.refetch();
     void tournament.refetch();
+    if (canDecideTies && stageView.isSuccess) void stageView.refetch();
   };
 
   const loading = board.isPending || tournament.isPending || fields.isPending || staff.isPending;
   const publicHref = tournament.data?.kind === 'regular_league' ? `/league-matches/${tournamentId}` : `/tournaments/${tournamentId}`;
+  const publicBlockedReason = participantPageBlockedReason(tournament.isError ? extractErrorCode(tournament.error) : null);
+  const publicView: ParticipantView = publicBlockedReason === null ? { href: publicHref } : { blockedReason: publicBlockedReason };
   const showStaffHint = staff.isSuccess && !usesFieldStaff(staffItems) && canAssignOperations(role) && cards.length > 0;
   const phoneColumn = !isDesktop && selectedKeys.length === 1 ? columnsAll.find((column) => column.key === selectedKeys[0]) : undefined;
   const nowTimeLabel = activeDay !== null && activeDay === todayKey ? nowLabel : null;
@@ -190,16 +220,20 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                 <RefreshCw size={16} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />
                 새로고침
               </button>
-              <Link href={publicHref} target="_blank" rel="noopener noreferrer" className={CONTROL_BUTTON}>
-                참가자 화면 보기
-                <ExternalLink size={14} aria-hidden="true" />
-                <span className="sr-only">(새 탭에서 열려요)</span>
-              </Link>
+              {'href' in publicView ? (
+                <Link href={publicView.href} target="_blank" rel="noopener noreferrer" className={CONTROL_BUTTON}>
+                  참가자 화면 보기
+                  <ExternalLink size={14} aria-hidden="true" />
+                  <span className="sr-only">(새 탭에서 열려요)</span>
+                </Link>
+              ) : (
+                <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{publicView.blockedReason}</p>
+              )}
             </div>
           }
         />
       ) : (
-        <OperationsBoardPhoneHeader title={headerTitle} stats={stats} caption={caption} publicHref={publicHref} isRefreshing={isRefreshing} onRefresh={refresh} />
+        <OperationsBoardPhoneHeader title={headerTitle} stats={stats} caption={caption} publicView={publicView} isRefreshing={isRefreshing} onRefresh={refresh} />
       )}
 
       {refreshStalled ? (
@@ -211,6 +245,8 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           </button>
         </div>
       ) : null}
+
+      <StageTieNotice ties={ties} decideHref={(poolKey) => stageTieDecideHref(managementBase, poolKey)} />
 
       {loading ? (
         <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
@@ -317,6 +353,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
               liveBase={liveBase}
               consoleQuery={consoleQuery}
               onOpenInfo={openInfo}
+              onEditFixtureTime={onEditFixtureTime}
             />
           ) : (
             <>
@@ -325,7 +362,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
               ) : (
                 <>
                   {phoneColumn ? (
-                    <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">
+                    <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">
                       {`${phoneColumn.name} · ${phoneColumn.staffLine}${phoneColumn.expiresLabel === null ? '' : ` · ${phoneColumn.expiresLabel}`} · 경기 ${phoneColumn.count}`}
                     </p>
                   ) : null}
@@ -359,6 +396,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         consoleQuery={consoleQuery}
         onClose={() => setInfoFixtureId(null)}
       />
+      <OpsFixtureTimeSheet card={timeCard} tournamentId={tournamentId} onClose={() => setTimeFixtureId(null)} />
     </div>
   );
 }

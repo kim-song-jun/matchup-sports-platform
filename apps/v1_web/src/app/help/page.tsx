@@ -101,7 +101,6 @@ export default async function HelpPage() {
             id="guides"
             keyword="이용 가이드"
             title="처음이라면, 하고 싶은 일부터 골라 보세요"
-            lead="가이드마다 맨 위 한 문장이 전체 흐름이에요."
           >
             <HelpGuideCards guides={GUIDES} />
           </PublicSection>

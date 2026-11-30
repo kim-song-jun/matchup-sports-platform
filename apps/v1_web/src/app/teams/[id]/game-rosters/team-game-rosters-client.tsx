@@ -17,7 +17,7 @@ import {
 } from '@/hooks/use-v1-game-roster';
 import { V1ApiError } from '@/lib/api-client';
 import { formatKstMonthDaySlash, formatKstTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { gameRosterErrorMessage } from '@/lib/game-roster-errors';
 import { gameRosterReasonLabel, gameRosterStatusLabel } from '@/lib/v1-status-labels';
 import { disciplineWarningChip, type StatusChipModel } from '@/lib/competition-status';
@@ -96,6 +96,8 @@ export function TeamGameRostersClient({ teamId }: { teamId: string }) {
       setDraft({});
       setNotice({ tone: 'info', message: `변경 ${changes.length}건을 저장했어요.` });
     } catch (caught) {
+      // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주고, 고른 변경은 그대로 둬 다시 저장하게 한다.
+      if (isGloballyHandledError(caught)) return;
       const recovery = batchFailureRecovery(caught);
       setDraft(recovery.nextDraft);
       if (recovery.refetch) void matrix.refetch();

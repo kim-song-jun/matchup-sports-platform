@@ -2636,11 +2636,6 @@ export type V1ChatRoomMeUpdate = {
   status: string;
 };
 
-export type V1ChatRoomLeaveResult = {
-  roomId: string;
-  status: string;
-};
-
 export type V1Notification = {
   notificationId: string;
   type: string;

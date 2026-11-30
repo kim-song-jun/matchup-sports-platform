@@ -31,6 +31,11 @@ beforeEach(() => {
 });
 
 describe('단계·편성별 경기 시간', () => {
+  it('적용 순서 안내는 경기에 따로 정한 시간이 가장 먼저라는 결론만 말한다', () => {
+    render(<StagePeriodSettings {...props} />);
+    expect(screen.getByText('경기에 따로 정한 시간이 가장 먼저예요. 시작한 경기는 그대로예요.')).toBeInTheDocument();
+    expect(screen.queryByText(/경기 → 조 → 편성/)).not.toBeInTheDocument();
+  });
   it('조회 갱신으로 편집 기준 버전이 바뀌면 입력을 보존하고 저장을 막는다', () => {
     const view = render(<StagePeriodSettings {...props} />);
     fireEvent.change(screen.getByLabelText('경기 시간 · 분'), { target: { value: '15 / 15' } });

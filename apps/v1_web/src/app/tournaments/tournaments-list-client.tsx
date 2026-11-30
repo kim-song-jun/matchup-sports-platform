@@ -46,16 +46,14 @@ function TournamentEventHubEntry() {
           border: '1px solid var(--blue100)',
           borderRadius: 'var(--radius-field)',
           padding: '12px 16px',
+          minHeight: 44,
           textDecoration: 'none',
         }}
-        aria-label="팀밋이 여는 대회 — 직접 기획해 여는 대회 모아보기"
+        aria-label="팀밋이 여는 대회 바로가기"
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Sparkles size={18} style={{ color: 'var(--blue700)', flexShrink: 0 }} aria-hidden="true" />
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue700)' }}>팀밋이 여는 대회</div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>직접 기획해 여는 대회를 모았어요</div>
-          </div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue700)' }}>팀밋이 여는 대회</div>
         </div>
         <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--blue700)', whiteSpace: 'nowrap' }}>바로가기 →</span>
       </Link>

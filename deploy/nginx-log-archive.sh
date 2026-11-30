@@ -16,6 +16,9 @@ set -Eeuo pipefail
 NGINX_LOG_CONTAINER="${NGINX_LOG_CONTAINER:-teameet_nginx}"
 NGINX_LOG_SPOOL_DIR="${NGINX_LOG_SPOOL_DIR:-/var/lib/teameet-nginx-logs/spool}"
 NGINX_LOG_LOCK="${NGINX_LOG_LOCK:-/run/teameet-nginx-log-archive.lock}"
+# The ops collector (infra/monitoring/collect.mjs) reads this exact path; its alarm fires when the value has
+# not changed for 26 hours.
+NGINX_LOG_SUCCESS_FILE="${NGINX_LOG_SUCCESS_FILE:-/var/lib/teameet-nginx-logs/last-success}"
 # 이 기간 안에서 S3 에 없는 날을 채운다. 도커 로그(max-size × max-file)에 남은 날까지만 실제로 채울 수 있다.
 NGINX_LOG_LOOKBACK_DAYS="${NGINX_LOG_LOOKBACK_DAYS:-14}"
 AWS_REGION="${AWS_REGION:-ap-northeast-2}"
@@ -256,6 +259,10 @@ archive_main() {
     archive_log "NGINX_LOG_SPOOL_DIR 은 / 아래 두 단계 이상인 절대 경로여야 합니다: ${NGINX_LOG_SPOOL_DIR}"
     return 1
   fi
+  if [[ "${NGINX_LOG_SUCCESS_FILE}" != /?*/?* ]]; then
+    archive_log "NGINX_LOG_SUCCESS_FILE 은 절대 경로여야 합니다: ${NGINX_LOG_SUCCESS_FILE}"
+    return 1
+  fi
   umask 077
   mkdir -p "${NGINX_LOG_SPOOL_DIR}"
   acquire_lock || return 1
@@ -283,8 +290,13 @@ archive_main() {
   upload_spool "${existing}" || rc=1
   if (( rc != 0 )); then
     archive_log "실패한 것이 있습니다 — 위 줄을 보세요. 서버에 남은 파일은 다음 실행이 다시 올립니다"
+    return "${rc}"
   fi
-  return "${rc}"
+  if ! { printf '%s\n' "${now}" > "${NGINX_LOG_SUCCESS_FILE}.tmp" && mv -f "${NGINX_LOG_SUCCESS_FILE}.tmp" "${NGINX_LOG_SUCCESS_FILE}"; }; then
+    archive_log "성공 기록(${NGINX_LOG_SUCCESS_FILE})을 쓰지 못했습니다 — 보관 경보가 이 실행을 성공으로 보지 못합니다"
+    return 1
+  fi
+  return 0
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

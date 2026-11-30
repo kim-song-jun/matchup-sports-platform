@@ -10,10 +10,10 @@ import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 // 등록 폼은 리그 어드민 영상 화면과 공유한다 — components/fixture-videos/ 참고.
 import { FixtureVideoAddForm } from '@/components/fixture-videos/fixture-video-add-form';
-import { useV1Tournament } from '@/hooks/use-v1-api';
+import { useOperationsTournamentDetail } from './result-public-view';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
-import { competitionFixtureName } from '@/lib/tournament-round-label';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
+import { compactFixtureName } from '@/lib/tournament-round-label';
 import {
   useCreateFixtureVideoLink,
   useDeleteFixtureVideo,
@@ -30,7 +30,7 @@ interface Props {
 }
 
 function fixtureLabel(fixture: TournamentVideoFixture): string {
-  const name = competitionFixtureName({ displayTitle: fixture.displayTitle, groupName: fixture.groupName, round: fixture.round, legNumber: fixture.legNumber });
+  const name = compactFixtureName({ displayTitle: fixture.displayTitle, groupName: fixture.groupName, round: fixture.round, legNumber: fixture.legNumber });
   const home = fixture.homeTeamName ?? '미정';
   const away = fixture.awayTeamName ?? '미정';
   // 다른 운영 화면과 같은 "N번 경기" — "4강 9경기"는 "4강의 9번째 경기"로 읽힌다(번호는 대회 전체 연번).
@@ -156,7 +156,7 @@ export function VideosPageClient({ tournamentId }: Props) {
   const role = useTournamentOpsRole();
   /* 머리말 eyebrow 에 쓸 대회명 — 이 화면만 eyebrow 가 없어서 셸 안에서 혼자
      "어느 대회인지" 문맥이 끊겼다. 다른 네 화면과 같은 소스를 쓴다. */
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const videos = useTournamentFixtureVideos(tournamentId);
   const remove = useDeleteFixtureVideo(tournamentId);
   const { toasts, showToast } = useAdminToast();
@@ -185,7 +185,11 @@ export function VideosPageClient({ tournamentId }: Props) {
       { fixtureId: fixture.fixtureId, videoId: video.id },
       {
         onSuccess: () => showToast('영상을 삭제했어요.'),
-        onError: (error) => showToast(extractErrorMessage(error, '영상을 삭제하지 못했어요.'), 'error'),
+        onError: (error) => {
+          // 게이트 오류는 전역 안내 창이 설명하므로 토스트로 겹쳐 알리지 않는다.
+          const message = extractErrorMessageUnlessGated(error, '영상을 삭제하지 못했어요.');
+          if (message !== null) showToast(message, 'error');
+        },
       },
     );
   }
@@ -197,13 +201,7 @@ export function VideosPageClient({ tournamentId }: Props) {
       <OpsPageHeader
         tournamentTitle={tournament.data?.title}
         title="영상"
-        description={
-          <>
-            경기마다 하이라이트·중계 영상을 등록해요. 유튜브 같은 외부 링크를 붙이거나,{' '}
-            {VIDEO_UPLOAD_EXTENSION_LABEL} 파일을 {VIDEO_UPLOAD_MAX_LABEL}까지 직접 올릴 수 있어요.
-            등록한 영상은 공개 경기 기록 화면에서 바로 재생돼요.
-          </>
-        }
+        description={`외부 링크나 ${VIDEO_UPLOAD_EXTENSION_LABEL.split(', ').join('·')} 파일을 ${VIDEO_UPLOAD_MAX_LABEL}까지 올려요.`}
       />
       {!canManage && (
         <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">

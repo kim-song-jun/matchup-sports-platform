@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useChatSafety } from '@/hooks/use-chat-safety';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { INQUIRY_REPORT_REASON_OPTIONS } from '@/lib/v1-status-labels';
 import type { V1InquiryReportReason } from '@/types/api';
 
@@ -19,9 +19,11 @@ export function ChatSafetyDialog({ roomId, target, onClose }: {
   const [notice, setNotice] = useState('');
   const pending = block.isPending || unblock.isPending || report.isPending;
   const { dialogRef, onBackdropClick } = useModalA11y({ open: true, onClose, pending });
-  const error = block.error || unblock.error || report.error;
+  // 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 준다. 묵은 게이트 오류가 뒤의 다른 오류를 가리지 않게 게이트가 아닌 첫 오류만 본다.
+  const error = [block.error, unblock.error, report.error].find((e) => e && !isGloballyHandledError(e));
+  // 전역 안내 창(--z-modal)이 이 대화상자에 가려지지 않도록 그보다 낮은 층에 둔다.
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" style={{ background: 'rgba(25,31,40,.45)' }} onClick={onBackdropClick}>
+    <div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: 'rgba(25,31,40,.45)', zIndex: 'var(--z-sheet)' }} onClick={onBackdropClick}>
       <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="chat-safety-title"
         className="w-full max-w-[420px] rounded-2xl p-5" style={{ background: 'var(--card-surface)', maxHeight: '85dvh', overflowY: 'auto' }}>
         <div className="flex items-center justify-between gap-3">

@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { loggableRequestPath } from '../common/logging/mask-url-secrets';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   activityRouteFor,
@@ -59,7 +60,7 @@ export class V1AuthGuard implements CanActivate {
         .filter(Boolean);
       const sessionCookieCount = cookieNames.filter((name) => name === 'teameet_v1_session').length;
       this.logger.warn(
-        `[authdrop-diag] 401 !identity path=${request.originalUrl ?? request.url} ` +
+        `[authdrop-diag] 401 !identity path=${loggableRequestPath(request.originalUrl ?? request.url)} ` +
           `sessionCookieCount=${sessionCookieCount} cookieNames=[${cookieNames.join(',')}]`,
       );
       throw new UnauthorizedException({

@@ -118,4 +118,16 @@ describe('ConsoleNextSteps', () => {
       expect(screen.getByRole('link', { name: '순위표 보기' })).toBeInTheDocument();
     },
   );
+
+  it('비공개 대회: 404 가 될 「대회 결과 보기」 대신 이유 한 줄을 두고, 그 404 는 오류 로그로 보내지 않게 묻는다', () => {
+    mocks.usePathname.mockReturnValue('/tournament-ops/tournaments/t-1/fixtures/f1/operate');
+    mocks.useV1Tournament.mockReturnValue({ data: undefined, isError: true, error: { code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' } });
+    render(<ConsoleNextSteps tournamentId="t-1" fixtureId="f1" />);
+
+    expect(screen.getByText('대회를 공개하면 참가자 화면에서 볼 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /대회 결과 보기|순위표 보기/ })).toBeNull();
+    expect(screen.getByRole('link', { name: '결과 고치기' })).toBeInTheDocument();
+    expect(mocks.useV1Tournament).toHaveBeenCalledWith('t-1', expect.objectContaining({ expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] }));
+  });
 });
+

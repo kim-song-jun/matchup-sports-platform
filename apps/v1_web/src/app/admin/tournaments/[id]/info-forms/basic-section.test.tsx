@@ -21,7 +21,7 @@ describe('기본 섹션 시트', () => {
     expect(view.inSheet().getByLabelText('진행 방식')).toHaveValue('group_knockout');
     expect(view.inSheet().getByRole('radio', { name: '여성부' })).toBeChecked();
     await waitFor(() => expect(view.inSheet().getByLabelText('종목')).toHaveValue('sport-futsal'));
-    expect(view.inSheet().getByText('대회를 알아보는 정보예요.')).toBeInTheDocument();
+    expect(view.sheet().textContent).not.toContain('대회를 알아보는 정보예요');
   });
 
   it('대회명만 바꾸면 PATCH 본문 키는 title 과 expectedVersion 뿐이다', async () => {

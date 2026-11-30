@@ -94,7 +94,7 @@ export function TournamentOpsDemo({ children }: { children: ReactNode }) {
       </div>
     </div></header>
     <main className={styles.container}>
-      <p className={styles.notice}>실제 어드민과 같은 관리 화면을 체험해요. 변경은 이 탭에만 저장되며 실제 대회·알림·공식 기록에는 반영되지 않아요.</p>
+      <p className={styles.notice}>바꾼 내용은 이 탭에만 남아요.</p>
       {storageError && <p className={styles.error} role="alert">{storageError}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
@@ -105,8 +105,8 @@ export function TournamentOpsDemo({ children }: { children: ReactNode }) {
       </NavigationScopeProvider></V1DataSourceProvider></QueryClientProvider>}
       {!ready && !storageError && <p role="status">체험을 준비하고 있어요.</p>}
       <details className={styles.guide} id="demo-guide"><summary className={styles.quiet}>체험 안내와 공유 주소</summary>
-        <p className={styles.muted}>신청 관리에서 4팀을 확정하고 대진 관리에서 4팀 토너먼트를 만들어 보세요. 팀을 배정한 뒤 점수 입력으로 결과를 확정하면 결승과 통계에 반영돼요.</p>
-        <p className={styles.small}>샘플은 4팀 토너먼트를 지원해요. 파일 업로드·외부 캠페인 발행·실제 회원 초대는 지원하지 않아요. 이전 단계형 체험의 진행 기록은 이전하지 않아요. 실제 개인정보는 입력하지 마세요.</p>
+        <p className={styles.muted}>4팀을 확정하고 토너먼트를 만든 뒤 결과를 넣어 보세요.</p>
+        <p className={styles.small}>4팀 토너먼트만 돼요. 실제 개인정보는 넣지 마세요.</p>
         <label className={styles.field}>공유할 체험 주소<input className={styles.input} value={shareUrl} readOnly onFocus={(e) => e.target.select()} /></label>
       </details>
     </main>{ConfirmModal}

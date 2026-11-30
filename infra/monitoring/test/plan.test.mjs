@@ -78,7 +78,10 @@ test('apply runs steps in order and threads captured values (account, health che
 const aws = (calls, over = {}) => async (args) => {
   calls.push(args.join(' '));
   if (args[0] === 'sts') return '111122223333';
-  if (args[1] === 'get-metric-statistics') return over[args.at(args.indexOf('--namespace') + 1)] ?? 'None\n';
+  if (args[1] === 'get-metric-statistics') {
+    const ns = args.at(args.indexOf('--namespace') + 1);
+    return over[`${ns}:${args.at(args.indexOf('--metric-name') + 1)}`] ?? over[ns] ?? 'None\n';
+  }
   return '';
 };
 
@@ -106,7 +109,30 @@ test('the Heartbeat check is read-only, looks at the last 15 minutes of the righ
   assert.equal(arg('--end-time'), '2026-11-21T03:00:00.000Z');
   assert.ok(plan.findIndex((s) => s.id === 'heartbeat-prod') < plan.findIndex((s) => s.id === 'alarm-prod-collector-silent'));
   assert.equal(plan.find((s) => s.id === 'alarm-prod-collector-silent').requires, 'heartbeat-prod');
-  assert.equal(plan.filter((s) => s.requires).length, 2, 'no other alarm is gated');
+  assert.deepEqual(plan.filter((s) => s.requires).map((s) => s.id).sort(), [
+    'alarm-alpha-collector-silent', 'alarm-alpha-nginx-log-archive', 'alarm-prod-collector-silent', 'alarm-prod-nginx-log-archive',
+  ], 'no other alarm is gated');
+});
+
+test('the log archive alarm is only created once a success is in the completed hours of the last day', async () => {
+  const now = Date.parse('2026-11-30T04:20:00Z');
+  const plan = buildInstallPlan({ ...ids, now });
+  const gate = plan.find((s) => s.id === 'archive-prod');
+  assert.equal(gate.readonly, true);
+  const arg = (name) => gate.args[gate.args.indexOf(name) + 1];
+  assert.deepEqual([arg('--namespace'), arg('--metric-name'), arg('--statistics')], ['Teameet/Ops/Prod', 'NginxLogArchiveSuccess', 'Sum']);
+  // The current hour (04:00-04:20) is left out: the alarm's hourly evaluation may not count it yet.
+  assert.deepEqual([arg('--start-time'), arg('--end-time'), arg('--period')], ['2026-11-29T04:00:00.000Z', '2026-11-30T04:00:00.000Z', '86400']);
+  assert.ok(plan.findIndex((s) => s.id === 'archive-prod') < plan.findIndex((s) => s.id === 'alarm-prod-nginx-log-archive'));
+
+  const calls = [];
+  const logs = [];
+  await runPlan(plan, {
+    apply: true, exec: aws(calls, { 'Teameet/Ops/Prod:NginxLogArchiveSuccess': '1.0\n' }), log: (l) => logs.push(l), buildZip: async () => '/x',
+  });
+  assert.ok(calls.some((c) => c.includes('--alarm-name teameet-prod-nginx-log-archive')), 'prod reported a success, alarm created');
+  assert.ok(!calls.some((c) => c.includes('--alarm-name teameet-alpha-nginx-log-archive')), 'alpha reported none, alarm withheld');
+  assert.ok(logs.some((l) => /alpha 서버의 nginx 로그 보관 성공 숫자가/.test(l)));
 });
 
 test('the dry run shows which alarm is gated on the Heartbeat check', async () => {
@@ -324,7 +350,8 @@ test('alpha restart and heap alarms read the one total the alpha collector publi
 });
 
 test('every alpha alarm reads a metric the alpha collector publishes', () => {
-  const published = new Set(buildMetricData('alpha', { nowMs: 0, restarts: {}, heapOom: {}, diskUsedPct: 50, failed: [] }).map((d) => d.MetricName));
+  const sample = { nowMs: 0, restarts: {}, heapOom: {}, diskUsedPct: 50, nginxLogArchiveSuccessMs: 1, failed: [] };
+  const published = new Set(buildMetricData('alpha', sample).map((d) => d.MetricName));
   for (const rule of rulesFor('alpha')) {
     for (const m of alarmMetrics('alpha', rule, { instanceIds: {}, rdsId: '' }).filter((x) => x.MetricStat)) {
       assert.ok(published.has(m.MetricStat.Metric.MetricName), `${rule.id} reads ${m.MetricStat.Metric.MetricName}`);
@@ -377,6 +404,7 @@ test('the collector-silent alarm treats missing data as breaching, a counter ala
     return a[a.indexOf('--treat-missing-data') + 1];
   };
   assert.equal(arg('alarm-prod-collector-silent'), 'breaching');
+  assert.equal(arg('alarm-prod-nginx-log-archive'), 'breaching', 'a stopped archive timer sends nothing at all');
   assert.equal(arg('alarm-prod-web-restart'), 'notBreaching');
 });
 

@@ -25,6 +25,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 
+// 개요의 동률 줄(단계 구성)은 overview-section.test.tsx 가 본다.
+vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: () => ({ data: undefined }) }));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminTournament: () => ({ data: h.tournament, isPending: false, isError: false, error: null, refetch: vi.fn() }),
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'], adminRole: h.adminRole } }),

@@ -581,6 +581,7 @@ describe('private assigned tournament metadata', () => {
     render(<TournamentLiveGate tournamentId="t-1"><div>비공개 보드</div></TournamentLiveGate>);
     expect(screen.getByTestId('shell')).toHaveAttribute('data-title', '비공개 담당 대회');
     expect(screen.getByTestId('shell')).toHaveAttribute('data-kind', kind);
-    expect(mocks.useV1Tournament).toHaveBeenLastCalledWith('t-1');
+    // 비공개 대회의 404 는 화면이 배정 응답으로 메우므로 오류 로그로 보내지 않게 묻는다.
+    expect(mocks.useV1Tournament).toHaveBeenLastCalledWith('t-1', { expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] });
   });
 });

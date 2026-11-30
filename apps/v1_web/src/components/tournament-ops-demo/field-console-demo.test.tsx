@@ -22,6 +22,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); router.push.mockClear(); rout
 describe('필드 운영콘솔 안내와 체험', () => {
   it('경기 콘솔 연습과 기존 주요 기능 안내를 각각 연결한다', () => {
     render(<TournamentOpsDemoEntry />);
+    expect(screen.getByText('로그인 없이 5분 연습해요. 실제 대회와는 상관없어요.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /경기 콘솔 연습하기/ })).toHaveAttribute('href', '/field-console-demo');
     expect(screen.getByRole('link', { name: /주요 기능 보기/ })).toHaveAttribute('href', '/tournament-ops-demo#demo-guide');
     for (const name of [/경기 콘솔 연습하기/, /주요 기능 보기/]) {
@@ -53,12 +54,23 @@ describe('필드 운영콘솔 안내와 체험', () => {
     const network = vi.spyOn(globalThis, 'fetch');
     render(<FieldConsoleDemo />);
     expect(screen.getByRole('dialog')).toHaveAccessibleName('먼저 팀·점수·경기 시간을 확인해요');
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('안내는 미리보기라 체험 기록은 안 바뀌어요.');
     expect(screen.getByText('콘솔 사용 안내 · 1/5')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '다음' }));
     expect(screen.getByRole('dialog')).toHaveAccessibleName('준비가 끝나면 ‘경기 시작’을 눌러요');
     await user.click(screen.getByRole('button', { name: '이전' }));
     expect(screen.getByText('콘솔 사용 안내 · 1/5')).toBeInTheDocument();
-    for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: '다음' }));
+    // 단계마다 제목이 할 일을 말하므로 본문은 제목이 말하지 않는 사실만 남긴다 — 되돌리기 5초 안내는 그대로다.
+    const bodies = [
+      '확인 창에서 한 번 더 누르면 시간이 흘러요. 폰에서는 기록 버튼이 아래에 있어요.',
+      '골·카드·파울은 선수를 고르면 바로 저장돼요. 잘못 눌렀으면 5초 안에 ‘되돌리기’를 눌러요.',
+      '잘못된 기록은 여기서 취소해요.',
+      '잠시 멈출 땐 시계 옆 일시 중지를 눌러요.',
+    ];
+    for (const body of bodies) {
+      await user.click(screen.getByRole('button', { name: '다음' }));
+      expect(screen.getByRole('dialog')).toHaveAccessibleDescription(body);
+    }
     expect(screen.getByText('콘솔 사용 안내 · 5/5')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '직접 체험하기' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -179,14 +191,14 @@ describe('경기 콘솔 체험 머리 — 한 줄 머리와 접힌 안내', () =
 
   it('체험 안내문은 접혀 있다가 「체험 안내」를 누르면 펼쳐진다', async () => {
     const user = await openConsole();
-    const notice = screen.getByText(/실제 구장 담당자와 같은 조작 화면이에요/);
+    const notice = screen.getByText(/샘플 경기라 서버로 보내지 않아요/);
     const toggle = screen.getByRole('button', { name: '체험 안내' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(notice).not.toBeVisible();
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(notice).toBeVisible();
-    expect(notice).toHaveTextContent('새로고침하면 체험 기록이 초기화돼요');
+    expect(notice).toHaveTextContent('새로고침하면 처음부터 다시 해요');
     await user.click(toggle);
     expect(notice).not.toBeVisible();
   });

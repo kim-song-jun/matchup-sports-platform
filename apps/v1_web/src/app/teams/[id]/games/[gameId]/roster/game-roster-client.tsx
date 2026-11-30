@@ -28,7 +28,7 @@ import {
   type V1GameRosterView,
 } from '@/hooks/use-v1-game-roster';
 import { V1ApiError } from '@/lib/api-client';
-import { gameRosterErrorMessage, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
+import { gameRosterErrorMessage, gameRosterErrorMessageUnlessGated, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
 import { gameRosterEditStateLabel } from '@/lib/v1-status-labels';
 import { disciplineWarningChip } from '@/lib/competition-status';
 import { StatusChip } from '@/components/v1-ui/status-chip';
@@ -95,10 +95,9 @@ export function GameRosterClient({ teamId, gameId }: { teamId: string; gameId: s
         void roster.refetch();
         void history.refetch();
       }
-      setNotice({
-        tone: 'error',
-        message: gameRosterErrorMessage(caught, '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'),
-      });
+      // 게이트 오류는 안내 창이 알려 준다 — 초안은 그대로 둬 창을 닫고 다시 저장할 수 있다.
+      const message = gameRosterErrorMessageUnlessGated(caught, '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      if (message !== null) setNotice({ tone: 'error', message });
       return false;
     }
   }
@@ -541,12 +540,12 @@ function RosterSection({
 
 function RosterLoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const status = error instanceof V1ApiError ? error.statusCode : null;
-  // 서버는 "이 팀이 뛰지 않는 경기"·친선·명단 없음을 같은 404 로 준다 — 셋을 함께 안내한다.
+  // 서버는 "이 팀이 뛰지 않는 경기"·친선·명단 없음을 같은 404 로 준다 — 한 문장으로 함께 안내한다.
   if (status === 404) {
     return (
       <EmptyState
         title="이 경기는 경기 명단이 없어요"
-        sub="이 팀이 뛰는 대회·리그 경기가 아니거나, 대진이 바뀌었거나, 참가 신청이 아직 확정되지 않았어요. 친선 경기는 참석명단에서 출전 선수를 정해요."
+        sub="이 팀의 경기가 아니거나 아직 확정 전이에요. 친선 경기는 참석명단에서 정해요."
       />
     );
   }

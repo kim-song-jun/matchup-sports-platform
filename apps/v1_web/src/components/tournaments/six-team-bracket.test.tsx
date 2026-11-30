@@ -70,6 +70,12 @@ describe('6강 공개 대진표 A안', () => {
     expect(screen.queryByRole('link', { name: '경기 상세' })).not.toBeInTheDocument();
   });
 
+  it('연결된 대진표 위 손짓 안내는 한 마디다', () => {
+    render(<SixTeamBracket tournamentId="t1" state={state} fixtures={fixtures} />);
+    expect(screen.getByText('옆으로 밀어 보세요')).toBeInTheDocument();
+    expect(screen.queryByText(/밀어 확인할 수 있어요/)).not.toBeInTheDocument();
+  });
+
   it('결승 홈·원정을 바꿔도 선이 교차하지 않도록 준결승 두 경로의 순서를 함께 바꾼다', () => {
     const { container } = render(<SixTeamBracket tournamentId="t1" state={{ ...state, swapFinal: true }} fixtures={fixtures} />);
     const semi = screen.getByRole('region', { name: '준결승' });

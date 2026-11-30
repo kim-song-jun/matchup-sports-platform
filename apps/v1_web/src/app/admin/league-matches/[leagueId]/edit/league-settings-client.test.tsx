@@ -161,6 +161,15 @@ describe('실제 설정 hook/API를 통한 별도 리그 수정 화면', () => {
     fireEvent.click(gender.getByRole('radio', { name: '남성부' }));
     expect(gender.getByRole('radio', { name: '남성부' })).toBeChecked();
   });
+  it('성별·총 경기 수·참가팀 정원 도움말은 칸 이름이 말하는 것을 되풀이하지 않고 결과만 알려 준다', async () => {
+    mount();
+    expect(await screen.findByLabelText('참가팀 정원 (선택)')).toHaveAccessibleDescription('비우면 제한이 없어요.');
+    expect(screen.getByText('바꿔도 이미 올린 명단은 그대로예요.')).toBeInTheDocument();
+    expect(screen.getByText('이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.')).toBeInTheDocument();
+    expect(screen.queryByText(/그 성별 선수만/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/나중에 경기를 더 추가할 수 있어요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/팀당 선수 인원과는 별개/)).not.toBeInTheDocument();
+  });
   it('읽기 전용 계정은 현재 정보를 볼 수 있고 저장할 수 없다', async () => {
     mocks.canWrite = false; mount();
     expect(await screen.findByLabelText('리그 이름')).toBeDisabled();

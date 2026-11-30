@@ -373,3 +373,24 @@ it('세 번째 이름을 가진 토너먼트의 팀 시상을 저장하고 개�
   await user.selectOptions(screen.getByLabelText('수상 범위'), '챌린지');
   expect(screen.getByLabelText('수상 범위')).toHaveValue('챌린지');
 });
+
+describe('AwardsTab 안내 문구', () => {
+  beforeEach(() => { vi.clearAllMocks(); awardsHolder.current = []; awardSetsHolder.current = []; });
+  afterEach(() => { awardsHolder.current = null; });
+
+  it('다른 곳으로 가야 하는 경우와 보이는 곳만 말하고, 칸 제목·버튼이 하는 말은 되풀이하지 않는다', () => {
+    const { container } = render(<AwardsTab tournamentId="tournament-1" canWrite allowSplitAwards showToast={vi.fn()} />);
+
+    expect(screen.getByText('대회 전체 시상은 「대회 정보」에서 정해요.')).toBeInTheDocument();
+    expect(screen.getByText('시상·리뷰 화면에 보여요.')).toBeInTheDocument();
+    for (const gone of ['여기에서 저장해요', '개인 수상자를 입력하세요', '필요한 어워드만 항목 추가로']) {
+      expect(container.textContent).not.toContain(gone);
+    }
+  });
+
+  it('조회 전용 권한의 빈 상태는 등록된 내역이 없다고만 말한다', () => {
+    render(<AwardsTab tournamentId="tournament-1" canWrite={false} showToast={vi.fn()} />);
+
+    expect(screen.getByText('아직 등록된 시상 내역이 없어요.')).toBeInTheDocument();
+  });
+});

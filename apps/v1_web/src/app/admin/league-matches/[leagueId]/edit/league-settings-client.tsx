@@ -112,7 +112,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
         periodDisabled={lockedDisabled}
       />
       <GenderCategoryField value={draft.genderCategory} onChange={value => change('genderCategory', value)} disabled={lockedDisabled}
-        hint="남성부·여성부는 그 성별 선수만 참가 명단에 올릴 수 있어요. 바꿔도 이미 올린 명단은 그대로예요." />
+        hint="바꿔도 이미 올린 명단은 그대로예요." />
       {regions.isError && <p role="alert">지역 목록을 불러오지 못했어요. <button className={buttonClass} type="button" disabled={busy} onClick={() => regions.refetch()}>지역 다시 불러오기</button></p>}
       <LeaguePlannedFixtureField value={draft.plannedFixtureCount} onChange={value => change('plannedFixtureCount', value)} disabled={lockedDisabled} />
       <p className="tm-text-caption text-[var(--text-muted)]">총 경기 수나 기간을 바꿔도 기존 경기의 수와 일정은 바뀌지 않아요.</p>

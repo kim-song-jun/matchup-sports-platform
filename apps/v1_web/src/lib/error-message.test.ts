@@ -9,7 +9,7 @@ import {
   v1Post,
 } from './api-client';
 import * as clientErrorReporter from './client-error-reporter';
-import { extractErrorCode, extractErrorMessage } from './error-message';
+import { extractErrorCode, extractErrorMessage, extractErrorMessageUnlessGated } from './error-message';
 
 // W4-V7: 배포 교체 중 502(본문 HTML)가 오면 해체 화면에 영어 "Request failed" 가 그대로 떴다.
 describe('extractErrorMessage — 서버가 메시지를 주지 않은 실패만 해요체 fallback', () => {
@@ -120,6 +120,53 @@ describe('extractErrorMessage — 서버가 메시지를 주지 않은 실패만
   });
 });
 
+// 서버가 분류하지 못한 오류(코드 INTERNAL_ERROR)나 5xx 의 영어 기본 문구는 사용자에게 보일 뜻이 없다.
+describe('extractErrorMessage — 서버의 영어 기본 문구는 화면에 그대로 나오지 않는다', () => {
+  const FALLBACK = '초대 링크를 만들지 못했어요. 잠시 후 다시 시도해 주세요.';
+  const envelope = (statusCode: number, code: string, message: unknown) => async () => ({
+    status: 'error', statusCode, code, message, timestamp: '2026-11-30T00:00:00.000Z',
+  });
+  const rejection = (promise: Promise<unknown>) => promise.then(() => { throw new Error('실패해야 한다'); }, (error: unknown) => error);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  async function failWith(status: number, code: string, message: unknown) {
+    const report = vi.spyOn(clientErrorReporter, 'reportClientError').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: envelope(status, code, message) }));
+    const error = await rejection(v1Post('/teams/team-1/invite-link', {}));
+    return { error, report };
+  }
+
+  it('500 "Internal server error" 는 fallback 을 보여 주고, 로그에는 원문을 그대로 남긴다', async () => {
+    const { error, report } = await failWith(500, 'INTERNAL_ERROR', 'Internal server error');
+    expect(extractErrorMessage(error, FALLBACK)).toBe(FALLBACK);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ message: 'Internal server error', level: 'error' }));
+  });
+
+  it('코드 없이 던져 INTERNAL_ERROR 로 분류된 영어 4xx(검증 메시지 배열 포함)도 fallback 이다', async () => {
+    expect(extractErrorMessage((await failWith(404, 'INTERNAL_ERROR', 'Notice not found')).error, FALLBACK)).toBe(FALLBACK);
+    expect(extractErrorMessage((await failWith(400, 'INTERNAL_ERROR', ['teamId must be a UUID', 'name must be a string'])).error, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('도메인 코드가 있어도 5xx 영어 문구는 사용자에게 보일 뜻이 없다', async () => {
+    expect(extractErrorMessage((await failWith(503, 'KAKAO_UNAVAILABLE', 'Kakao is temporarily unavailable')).error, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it('대조군 — 한국어로 쓴 안내는 5xx·INTERNAL_ERROR 여도 그대로 보여 준다', async () => {
+    expect(extractErrorMessage((await failWith(500, 'INTERNAL_ERROR', '파일 저장에 실패했어요. 다시 시도해주세요.')).error, FALLBACK)).toBe('파일 저장에 실패했어요. 다시 시도해주세요.');
+    expect(extractErrorMessage((await failWith(503, 'PRISMA_AVAILABILITY', '요청이 몰려 잠시 처리할 수 없어요. 잠깐 뒤에 다시 시도해 주세요.')).error, FALLBACK)).toBe('요청이 몰려 잠시 처리할 수 없어요. 잠깐 뒤에 다시 시도해 주세요.');
+    expect(extractErrorMessage((await failWith(404, 'INTERNAL_ERROR', '공지를 찾을 수 없어요.')).error, FALLBACK)).toBe('공지를 찾을 수 없어요.');
+  });
+
+  it('대조군 — 도메인 코드가 있는 4xx 는 서버가 준 문구를 그대로 보여 준다', async () => {
+    expect(extractErrorMessage((await failWith(403, 'PERMISSION_DENIED', '팀장만 할 수 있어요.')).error, FALLBACK)).toBe('팀장만 할 수 있어요.');
+    expect(extractErrorMessage((await failWith(409, 'TEAM_NAME_TAKEN', 'Team name is already taken')).error, FALLBACK)).toBe('Team name is already taken');
+  });
+});
+
 describe('extractErrorCode', () => {
   it('V1ApiError 처럼 최상위 code 만 있는 에러는 그 값을 돌려준다', () => {
     expect(extractErrorCode({ code: 'VERIFICATION_RESEND_COOLDOWN' })).toBe(
@@ -144,5 +191,26 @@ describe('extractErrorCode', () => {
     expect(extractErrorCode(new Error('boom'))).toBeNull();
     expect(extractErrorCode(null)).toBeNull();
     expect(extractErrorCode('문자열 에러')).toBeNull();
+  });
+});
+
+describe('extractErrorMessageUnlessGated — 안내 창이 따로 뜨는 게이트 오류는 화면 안에 다시 그리지 않는다', () => {
+  const FALLBACK = '저장하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  const apiError = (statusCode: number, code: string, message: string) =>
+    new V1ApiError({ status: 'error', statusCode, code, message, timestamp: '2026-11-30T00:00:00.000Z' });
+
+  it('활동 정보·휴대폰 인증 게이트 403 은 null 이라 호출부가 배너·토스트를 그리지 않는다', () => {
+    expect(extractErrorMessageUnlessGated(apiError(403, 'ACTIVITY_PROFILE_REQUIRED', '활동하려면 정보를 먼저 입력해 주세요.'), FALLBACK)).toBeNull();
+    expect(extractErrorMessageUnlessGated(apiError(403, 'PHONE_VERIFICATION_REQUIRED', '휴대폰 본인인증을 완료해야 이용할 수 있어요.'), FALLBACK)).toBeNull();
+  });
+
+  it('게이트가 아닌 4xx 는 서버가 준 한국어 안내를 그대로 돌려준다', () => {
+    expect(extractErrorMessageUnlessGated(apiError(403, 'PERMISSION_DENIED', '팀장만 할 수 있어요.'), FALLBACK)).toBe('팀장만 할 수 있어요.');
+  });
+
+  it('서버 오류·응답 없는 실패도 extractErrorMessage 와 같은 문구를 돌려준다', () => {
+    const noBody = new V1ApiError({ status: 'error', statusCode: 502, code: 'NETWORK_OR_PARSE_ERROR', message: 'Bad Gateway', timestamp: '2026-11-30T00:00:00.000Z' }, { displayableMessage: false });
+    expect(extractErrorMessageUnlessGated(noBody, FALLBACK)).toBe(FALLBACK);
+    expect(extractErrorMessageUnlessGated(new Error('boom'), FALLBACK)).toBe(extractErrorMessage(new Error('boom'), FALLBACK));
   });
 });

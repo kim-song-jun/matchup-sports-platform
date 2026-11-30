@@ -202,7 +202,7 @@ export function AwardsTab({
       {allowSplitAwards ? <section aria-label="팀 시상 안내" className="mb-8 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
         <div className="mb-4">
           <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">팀 시상 안내</h3>
-          <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">대회 전체 시상은 대회 정보에서 관리하고, 토너먼트별 시상은 여기에서 저장해요.</p>
+          <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">대회 전체 시상은 「대회 정보」에서 정해요.</p>
         </div>
         {awardSetsPending ? <AdminTableSkeleton rows={3} cols={2} /> : awardSetsError ? (
           <AdminEmpty title="결선 시상 안내를 불러오지 못했어요." action={<button type="button" onClick={() => void refetchAwardSets()} className="min-h-[44px] px-4 rounded-lg border border-[var(--border)] font-semibold">다시 시도</button>} />
@@ -228,7 +228,7 @@ export function AwardsTab({
       <div className="flex items-center justify-between gap-3 mb-4">
         <div className="min-w-0">
           <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">개인 어워드</h3>
-          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">MVP, 득점왕 등 개인 수상자를 입력하세요. 사용자 페이지(시상·리뷰)에 표시돼요.</p>
+          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">시상·리뷰 화면에 보여요.</p>
         </div>
         {canWrite && (
           <button type="button" onClick={addRow} className="inline-flex shrink-0 items-center whitespace-nowrap text-xs text-[var(--blue700)] font-semibold px-3 min-h-[44px] rounded-lg border border-[var(--tint-blue-border)] hover:bg-[var(--blue50)]">+ 항목 추가</button>
@@ -252,9 +252,7 @@ export function AwardsTab({
         {loaded && rows.length === 0 && (
           <div className="tm-on-tint rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-5 text-center">
             <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">등록된 개인 어워드가 없어요.</p>
-            <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-              {canWrite ? '필요한 어워드만 항목 추가로 등록해 주세요.' : '아직 등록된 시상 내역이 없어요.'}
-            </p>
+            {canWrite ? null : <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">아직 등록된 시상 내역이 없어요.</p>}
           </div>
         )}
         {canWrite

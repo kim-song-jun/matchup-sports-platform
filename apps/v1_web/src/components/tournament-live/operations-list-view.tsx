@@ -1,6 +1,7 @@
 import { BoardCardStateBadge, WarningBadge } from '@/components/tournament-ops/badges';
 import { formatPenaltyShootout, readGameResultScore } from '@/lib/game-result-score';
 import { CardActionLink } from './board-card';
+import { BoardCardMenu } from './board-card-menu';
 import type { BoardCard, CardAction } from './ops-board-model';
 
 const CONSOLE_FALLBACK: CardAction = { kind: 'console', label: '경기 콘솔 열기', emphasis: 'secondary' };
@@ -12,6 +13,8 @@ interface OperationsListViewProps {
   liveBase: string;
   consoleQuery: string;
   onOpenInfo: (card: BoardCard) => void;
+  /** 있으면 행마다 「⋯」 메뉴를 둔다. 시간·구장을 저장할 수 있는 사람에게만 넘긴다. */
+  onEditFixtureTime?: (card: BoardCard) => void;
 }
 
 function ResultText({ card }: { card: BoardCard }) {
@@ -52,7 +55,7 @@ function TitleButton({ card, onOpenInfo }: { card: BoardCard; onOpenInfo: (card:
       onClick={() => onOpenInfo(card)}
       className="min-h-11 min-w-0 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
     >
-      <span className="block break-words font-medium text-[var(--text-strong)]">{card.title}</span>
+      <span className="block break-keep break-words font-medium text-[var(--text-strong)]">{card.title}</span>
       {card.subtitle ? <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{card.subtitle}</span> : null}
     </button>
   );
@@ -61,7 +64,7 @@ function TitleButton({ card, onOpenInfo }: { card: BoardCard; onOpenInfo: (card:
 const TH = 'px-4 py-3 text-left text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]';
 
 /** 경기를 한 줄씩 보는 표. 판에서 보기 어려운 긴 대회·리그를 위한 보기이고, 할 일은 카드와 같은 규칙이다. */
-export function OperationsListView({ cards, asTable, liveBase, consoleQuery, onOpenInfo }: OperationsListViewProps) {
+export function OperationsListView({ cards, asTable, liveBase, consoleQuery, onOpenInfo, onEditFixtureTime }: OperationsListViewProps) {
   if (!asTable) {
     return (
       <ul className="flex flex-col gap-2" role="list">
@@ -69,7 +72,14 @@ export function OperationsListView({ cards, asTable, liveBase, consoleQuery, onO
           <li key={card.fixtureId} className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3">
             <div className="flex items-start justify-between gap-2">
               <TitleButton card={card} onOpenInfo={onOpenInfo} />
-              <BoardCardStateBadge state={card.state} />
+              {onEditFixtureTime ? (
+                <div className="-my-2 -mr-2 flex shrink-0 items-center gap-1">
+                  <BoardCardStateBadge state={card.state} />
+                  <BoardCardMenu card={card} onEditFixtureTime={onEditFixtureTime} />
+                </div>
+              ) : (
+                <BoardCardStateBadge state={card.state} />
+              )}
             </div>
             <p className="text-[length:var(--font-size-caption)] tabular-nums text-[var(--text-muted)]">
               {[card.timeLabel ?? '시간 미정', card.fieldName ?? '구장 미정'].join(' · ')}
@@ -89,13 +99,13 @@ export function OperationsListView({ cards, asTable, liveBase, consoleQuery, onO
     <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
       <table className="w-full table-fixed text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
         <colgroup>
-          <col className="w-[22%]" />
+          <col className="w-[20%]" />
           <col className="w-[9%]" />
           <col className="w-[11%]" />
-          <col className="w-[14%]" />
+          <col className="w-[13%]" />
           <col className="w-[9%]" />
-          <col className="w-[16%]" />
-          <col className="w-[19%]" />
+          <col className="w-[14%]" />
+          <col className="w-[24%]" />
         </colgroup>
         <thead className="border-b border-[var(--border)] bg-[var(--surface-soft)]">
           <tr>
@@ -126,7 +136,10 @@ export function OperationsListView({ cards, asTable, liveBase, consoleQuery, onO
                 <ChecksCell card={card} />
               </td>
               <td className="px-4 py-2 align-middle">
-                <CardActionLink card={card} action={card.action ?? CONSOLE_FALLBACK} liveBase={liveBase} consoleQuery={consoleQuery} />
+                <div className="flex items-center justify-between gap-1">
+                  <CardActionLink card={card} action={card.action ?? CONSOLE_FALLBACK} liveBase={liveBase} consoleQuery={consoleQuery} />
+                  <BoardCardMenu card={card} onEditFixtureTime={onEditFixtureTime} />
+                </div>
               </td>
             </tr>
           ))}

@@ -9,9 +9,8 @@ import {
   useV1RevokeTournamentStaff,
   useV1TournamentFields,
   useV1TournamentStaffAssignments,
-  useV1Tournament,
 } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { TOURNAMENT_STAFF_ENTRY_LABEL, tournamentStaffEntryDestination } from '@/lib/tournament-staff-entry-label';
 import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
@@ -29,6 +28,7 @@ import type {
   V1TournamentStaffRole,
 } from '@/types/api';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useOperationsTournamentDetail } from './result-public-view';
 import { ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 
 interface Props {
@@ -91,6 +91,7 @@ function TournamentFieldsSection({
   queryError?: string;
   onRetry: () => void;
 }) {
+  // 등록·가져오기는 canCreate(활성 플랫폼 운영자)만 누르고 이 사람은 게이트 면제라 오류를 그대로 그린다.
   const create = useV1CreateTournamentField(tournamentId);
   const importPlaces = useV1ImportTournamentFieldPlaces(tournamentId);
   const [name, setName] = useState('');
@@ -151,7 +152,7 @@ function TournamentFieldsSection({
         <div className="min-w-0 flex-1">
           <div role="heading" aria-level={2}><SectionTitle id="tournament-fields-heading" title="구장" compact /></div>
           <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)] mt-0.5">
-            경기 설정과 스태프 배정에서 같은 구장을 선택해요. 기존 경기 장소도 이름별로 모을 수 있어요.
+            경기 설정과 스태프 배정에서 이 구장을 골라요.
           </p>
         </div>
       </div>
@@ -251,7 +252,7 @@ export function StaffClient({ tournamentId }: Props) {
   const role = useTournamentOpsRole();
   const staff = useV1TournamentStaffAssignments(tournamentId);
   const fields = useV1TournamentFields(tournamentId);
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const grant = useV1GrantTournamentStaff(tournamentId);
   const revoke = useV1RevokeTournamentStaff(tournamentId);
   const { toasts, showToast } = useAdminToast();
@@ -299,7 +300,8 @@ export function StaffClient({ tournamentId }: Props) {
         );
       },
       onError: (error) => {
-        setGrantError(extractErrorMessage(error, '스태프 배정에 실패했어요.'));
+        // 게이트 오류는 전역 안내 창이 설명한다 — 창 안에 같은 뜻을 한 번 더 그리지 않는다.
+        setGrantError(extractErrorMessageUnlessGated(error, '스태프 배정에 실패했어요.'));
       },
     });
   }
@@ -315,7 +317,7 @@ export function StaffClient({ tournamentId }: Props) {
           showToast('배정을 해제했어요.');
         },
         onError: (error) => {
-          setRevokeError(extractErrorMessage(error, '배정 해제에 실패했어요.'));
+          setRevokeError(extractErrorMessageUnlessGated(error, '배정 해제에 실패했어요.'));
         },
       },
     );
@@ -326,7 +328,6 @@ export function StaffClient({ tournamentId }: Props) {
       <OpsPageHeader
         tournamentTitle={tournament.data?.title}
         title="스태프·구장"
-        description="대회 운영을 도와주는 스태프의 배정 현황이에요."
         action={
           canManage ? (
             <button
@@ -377,7 +378,7 @@ export function StaffClient({ tournamentId }: Props) {
         </div>
       ) : items.length === 0 ? (
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-          <AdminEmpty title="배정된 스태프가 없어요" description="스태프를 배정해 대회 운영을 나눠 맡겨보세요." />
+          <AdminEmpty title="배정된 스태프가 없어요" />
         </div>
       ) : (
         <>

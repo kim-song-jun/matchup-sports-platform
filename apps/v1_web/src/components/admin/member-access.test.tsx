@@ -45,6 +45,12 @@ describe('member access entry and return', () => {
     cleanup();
   });
 
+  it('states the three facts an operator must know: 10 minutes, chat and writes blocked, access recorded', () => {
+    const cleanup = mount(<MemberAccessStartButton userId="selected-member" enabled />);
+    expect(screen.getByText('10분 동안 이 회원 화면을 봐요. 채팅·쓰기는 막히고 접속 기록이 남아요.')).toBeInTheDocument();
+    cleanup();
+  });
+
   it('does not offer member access without write capability', () => {
     const cleanup = mount(<MemberAccessStartButton userId="selected-member" enabled={false} />);
     expect(screen.getByRole('button', { name: '회원 화면 조회' })).toBeDisabled();

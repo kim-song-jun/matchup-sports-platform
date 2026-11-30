@@ -274,3 +274,37 @@ describe('단계별 대진 설정', () => {
     expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
   });
 });
+
+// `.tm-input` 은 층 밖에서 15px 을 지정해 Tailwind 유틸이 이길 수 없다. iOS 는 16px 미만 입력에 포커스하면 화면을 확대하므로
+// 글자 크기는 인라인으로 준다.
+describe('폰 입력 칸 글자 크기', () => {
+  const PHONE_INPUT_SIZE = 'var(--font-size-input)';
+  function textControls() {
+    const dialog = screen.getByRole('dialog');
+    return [...dialog.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input:not([type="checkbox"]), select')];
+  }
+  function expectAllPhoneSized() {
+    const controls = textControls();
+    expect(controls.length).toBeGreaterThan(0);
+    for (const control of controls) expect(control.style.fontSize).toBe(PHONE_INPUT_SIZE);
+  }
+
+  it('토너먼트: 참가 팀 수와 결선 시드 방식 칸이 16px 토큰을 쓴다', async () => {
+    show({ format: 'knockout' });
+    await screen.findByLabelText('참가 팀 수');
+    expectAllPhoneSized();
+    next(); next();
+    expect(screen.getByLabelText('결선 시드 방식')).toBeInTheDocument();
+    expectAllPhoneSized();
+  });
+
+  it('조별+결선: 참가 팀 수·조 수·조 이름·팀 수·진출 수·회전 칸이 모두 16px 토큰을 쓴다', async () => {
+    show({ format: 'group_knockout', confirmedTeamCount: 6 });
+    await screen.findByLabelText('참가 팀 수');
+    expectAllPhoneSized();
+    next();
+    expect(screen.getByLabelText('조 수')).toBeInTheDocument();
+    expect(textControls().length).toBeGreaterThanOrEqual(1 + 2 * 4);
+    expectAllPhoneSized();
+  });
+});

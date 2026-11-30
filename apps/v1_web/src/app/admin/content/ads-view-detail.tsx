@@ -123,7 +123,7 @@ export function AdDetail({
 
   if (!campaign) {
     if (loading) return <AdminTableSkeleton rows={4} />;
-    return <AdminEmpty title="광고를 선택해 주세요" description="목록의 조회 버튼을 누르면 소재와 성과를 확인할 수 있어요." />;
+    return <AdminEmpty title="광고를 선택해 주세요" />;
   }
 
   const channels = configuredChannels(campaign);

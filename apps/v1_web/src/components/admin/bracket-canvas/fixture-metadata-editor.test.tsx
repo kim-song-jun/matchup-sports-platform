@@ -243,3 +243,36 @@ describe('shared fixture metadata editor', () => {
     } finally { native.mockRestore(); }
   });
 });
+
+describe('시간·구장만 바꾸는 범위 (scope="time-venue")', () => {
+  const timeVenue = (f = fixture) => <FixtureMetadataEditor tournamentId="t-1" fixture={f} fixtures={[source, f]} groups={[group]} slots={[]} canWrite scope="time-venue" />;
+
+  it('「더 보기」 없이 시간·구장 입력만 보이고, 표시 문구·경기 방식·번호·이긴 팀이 갈 경기는 없다', () => {
+    render(timeVenue(makeFixture({ id: 'final', groupId: null, fixtureNumber: 13, scheduledAt: '2026-10-25T05:00:00.000Z' })));
+    expect(screen.getByLabelText('날짜')).toHaveValue('2026-10-25');
+    expect(screen.getByLabelText('시각')).toHaveValue('14:00');
+    expect(screen.getByLabelText('등록된 구장')).toBeInTheDocument();
+    expect(screen.getByLabelText('구장 직접 입력')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '구장 비우기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /더 보기|접기/ })).toBeNull();
+    expect(screen.queryByLabelText('경기 번호')).toBeNull();
+    expect(screen.queryByLabelText('경기 제목')).toBeNull();
+    expect(screen.queryByText(/경기 방식|이 경기만 따로|이긴 팀이 갈 경기/)).toBeNull();
+  });
+
+  it('시각과 구장을 함께 바꾸면 scheduledAt·fieldId 만 보낸다', async () => {
+    render(timeVenue());
+    fireEvent.change(screen.getByLabelText('시각'), { target: { value: '16:30' } });
+    fireEvent.change(screen.getByLabelText('등록된 구장'), { target: { value: 'field-b' } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ fixtureId: 'final', scheduledAt: '2026-10-25T07:30:00.000Z', fieldId: 'field-b' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('경기 정보를 저장했어요.');
+  });
+
+  it('구장 비우기는 더 보기 없이도 등록 구장과 저장된 장소를 함께 비운다', async () => {
+    render(timeVenue());
+    fireEvent.click(screen.getByRole('button', { name: '구장 비우기' }));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ fixtureId: 'final', fieldId: null, venue: '' }));
+  });
+});

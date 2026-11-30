@@ -181,12 +181,13 @@ export class ErrorLogService {
 
   private async persist(input: RecordErrorLogInput): Promise<void> {
     const now = new Date();
-    const rawRoute = input.route ?? '';
-    const normalizedRoute = normalizeForFingerprint(rawRoute);
+    // 클라이언트 리포트의 route 는 페이지 경로 그대로라(`/invite/<토큰>`) 이 안에서도 가린다.
+    const maskedRoute = maskSensitiveText(input.route ?? '');
+    const normalizedRoute = normalizeForFingerprint(maskedRoute);
     // 지문은 저장되는 값과 같은 기준으로 계산한다 — 마스킹 전 원본으로 해시하면 시크릿이
     // 바뀔 때마다 지문이 갈라져, 정작 저장된 message는 똑같은데 행만 늘어난다.
     const maskedMessage = maskSensitiveText(input.message);
-    const fingerprint = computeFingerprint(input.source, input.statusCode ?? null, rawRoute, maskedMessage);
+    const fingerprint = computeFingerprint(input.source, input.statusCode ?? null, maskedRoute, maskedMessage);
     const windowBucket = computeWindowBucket(now, input.statusCode ?? null);
 
     await this.prisma.v1ErrorLog.upsert({

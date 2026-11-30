@@ -7,7 +7,6 @@ import { ShieldOff } from 'lucide-react';
 import {
   useV1AuthMe,
   useV1MyTournamentStaffAssignments,
-  useV1Tournament,
   useV1TournamentStaffAssignments,
 } from '@/hooks/use-v1-api';
 import { findMyTournamentGroup } from '@/hooks/use-v1-my-staff-assignments';
@@ -19,6 +18,7 @@ import { TournamentOpsShell } from '@/components/tournament-ops/tournament-ops-s
 import { FieldOperatorConsoleFrame } from '@/components/tournament-ops/field-operator-console-frame';
 import { TournamentOpsRoleProvider } from '@/components/tournament-ops/role-context';
 import { fixtureIdFromConsolePath, isAdminLiveConsolePath } from '@/lib/tournament-live-routes';
+import { useOperationsTournamentDetail } from './result-public-view';
 
 // ── 역할 도출 ────────────────────────────────────────────────────────────
 /**
@@ -198,7 +198,7 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
   const ownGroup = findMyTournamentGroup(myAssignments.data, tournamentId);
   // 비공개 대회도 자기 배정 응답에는 제목·종류가 있다. 공개 상세의 404로
   // 운영 셸이 대회 이름을 잃거나 리그를 대회 관리로 안내하지 않게 한다.
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const tournamentTitle = ownGroup?.tournamentTitle ?? tournament.data?.title;
   const ownAssignmentRole = deriveMyRole(myAssignments.data, tournamentId);
   const ownConsoleAccess =

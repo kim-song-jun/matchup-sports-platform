@@ -384,7 +384,7 @@ export function RosterModal({
       <button
         type="button"
         onClick={onClose}
-        className="tm-on-tint mt-4 w-full h-[44px] rounded-xl text-[length:var(--font-size-label)] text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+        className="tm-btn tm-btn-md tm-btn-neutral mt-4 w-full"
       >
         닫기
       </button>

@@ -66,10 +66,9 @@ describe('TournamentGenderChoiceField', () => {
     for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled();
   });
 
-  it('hint 와 children 이 그려진다', () => {
-    setup({ value: 'mixed', hint: '혼성이면 팀 인원 구성을 정해 주세요.', children: <p>팀당 남성 최소 1명</p> });
+  it('children 이 그려진다', () => {
+    setup({ value: 'mixed', children: <p>팀당 남성 최소 1명</p> });
 
-    expect(screen.getByText('혼성이면 팀 인원 구성을 정해 주세요.')).toBeInTheDocument();
     expect(screen.getByText('팀당 남성 최소 1명')).toBeInTheDocument();
   });
 });

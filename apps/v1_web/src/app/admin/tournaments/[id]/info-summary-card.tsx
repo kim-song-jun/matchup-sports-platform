@@ -26,12 +26,12 @@ export function InfoSummaryCard({
       aria-labelledby={headingId}
       className="break-keep rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 sm:p-5"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className={`flex justify-between gap-3 ${description ? 'items-start' : 'items-center'}`}>
         <div className="min-w-0">
           <h2 id={headingId} className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
             {title}
           </h2>
-          <p className="mt-0.5 text-[length:var(--font-size-label)] text-[var(--text-muted)]">{description}</p>
+          {description ? <p className="mt-0.5 text-[length:var(--font-size-label)] text-[var(--text-muted)]">{description}</p> : null}
         </div>
         {canWrite ? (
           <Button type="button" variant="neutral" size="sm" aria-label={`${title} 수정`} onClick={() => onEdit(definition.key)}>

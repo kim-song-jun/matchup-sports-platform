@@ -66,14 +66,15 @@ describe('확정된 친선 상세의 공동 기록 안내 (#1518)', () => {
     expect(state.mutate).not.toHaveBeenCalled();
   });
 
-  it.each([0, 1])('live 비참가자의 안내는 한 팀 확인 여부(%s)와 무관하게 유지된다', (count) => {
+  it.each([0, 1])('live 비참가자에게는 한 팀 확인 여부(%s)와 무관하게 안내 상자를 그리지 않는다', (count) => {
     state.data = {
       ...state.data, participant: false, canEdit: false, ownSideId: null,
       confirmations: count ? [{ sideId: 'home', name: '팀장', at: state.data.serverTime }] : [],
     };
     render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
-    expect(screen.getByText('참석명단 참가자와 팀장·매니저는 경기 시작 뒤 공동 기록에 참여할 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/경기 시작 뒤 공동 기록에 참여/)).not.toBeInTheDocument();
     expect(screen.queryByText('경기 결과가 확정됐어요.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '공동 경기 기록 열기' })).not.toBeInTheDocument();
     expect(state.mutate).not.toHaveBeenCalled();
   });
 
@@ -679,6 +680,21 @@ describe('shared record participant flow', () => {
     expect(screen.getByRole('form', { name: '1경기 이름 변경' })).toBeInTheDocument();
     expect(screen.getByLabelText('서브매치 이름')).toHaveValue('1경기');
     expect(screen.queryByText('1경기')).toBeNull();
+  });
+
+  it('서브매치가 있어도 점수 합산 설명은 서브매치 칸에 한 번만 나온다', () => {
+    state.data = { ...state.data, subMatches: [{ id: 'sub-1', title: '1경기', order: 0, scores: [{ sideId: 'home', score: 0 }, { sideId: 'away', score: 0 }] }] };
+    render(<TeamMatchSharedRecord teamMatchId="match" />);
+
+    expect(screen.getByText('필요할 때만 나눠 기록해요. 점수는 자동으로 더해져요.')).toBeInTheDocument();
+    expect(screen.queryByText(/모든 골을 합산한 팀매치 최종 점수/)).not.toBeInTheDocument();
+  });
+
+  it('기록을 고칠 수 없는 사람에게는 누가 고칠 수 있는지 한 줄로 알린다', () => {
+    state.data = { ...state.data, participant: false, operator: false, canEdit: false, ownSideId: null };
+    render(<TeamMatchSharedRecord teamMatchId="match" />);
+
+    expect(screen.getByText('참석 선수·팀장·매니저·운영자가 고칠 수 있어요.')).toBeInTheDocument();
   });
 
   it('creates an optional submatch without removing the shared participant controls', async () => {

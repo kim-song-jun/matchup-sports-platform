@@ -113,6 +113,53 @@ describe('내 개인·팀 매치 이력', () => {
     expect(screen.queryByText('경기가 진행 중이에요.')).toBeNull();
   });
 
+  describe('팀 경기 카드 설명 줄', () => {
+    const teamItem = (overrides: Record<string, unknown>) => ({
+      teamMatchId: 'tm-note',
+      title: '설명 줄 확인 경기',
+      sportName: '풋살',
+      startsAt: '2026-10-01T10:00:00Z',
+      teamId: 'team-a',
+      teamName: '성수 FC',
+      detailRoute: '/team-matches/tm-note',
+      manageRoute: null,
+      ...overrides,
+    });
+    const renderTeamItem = (overrides: Record<string, unknown>) => {
+      mock.teamQuery.mockReturnValue({ ...emptyQuery(), data: { pages: [{ items: [teamItem(overrides)] }] } });
+      return render(<MyMatchesPageClient mode="joined" />);
+    };
+
+    it('상대 팀이 확정된 카드는 상태 칩만 말하고 설명 줄을 두지 않는다', () => {
+      const { container } = renderTeamItem({ status: 'matched', displayState: 'matched', relation: 'approved' });
+
+      expect(container.querySelector('.tm-my-card-status')?.textContent).toBe('상대팀 확정');
+      expect(container.querySelector('.tm-my-card-note')).toBeNull();
+    });
+
+    it('끝난 카드는 상태 칩만 말하고 설명 줄을 두지 않는다', () => {
+      const { container } = renderTeamItem({ status: 'completed', displayState: 'completed', relation: 'approved' });
+
+      expect(container.querySelector('.tm-my-card-status')?.textContent).toBe('경기 완료');
+      expect(container.querySelector('.tm-my-card-note')).toBeNull();
+    });
+
+    it('칩이 말하지 못하는 사정이 있는 카드는 설명 줄을 그대로 둔다', () => {
+      const { container } = renderTeamItem({ status: 'recruiting', displayState: 'recruiting', relation: 'requested' });
+
+      expect(container.querySelector('.tm-my-card-note')?.textContent).toBe('우리 팀의 참가 신청을 호스트 팀이 검토하고 있어요.');
+    });
+  });
+
+  it('참여 완료한 개인 매치는 후기를 남길 수 있다는 한 줄만 말한다', () => {
+    const item = { id: 'm-review', title: '후기 남길 매치', startsAt: '2026-09-18T01:00:00Z', status: 'completed', viewerState: 'participant' };
+    mock.personalQuery.mockReturnValue({ ...emptyQuery(), data: { pages: [{ items: [item] }] } });
+    const { container } = render(<MyMatchesPageClient mode="joined" />);
+
+    expect(container.querySelector('.tm-my-card-note')?.textContent).toBe('후기를 남길 수 있어요.');
+    expect(screen.queryByText(/참여한 경기로 기록됐어요/)).not.toBeInTheDocument();
+  });
+
   it('전체 필터에서 개인매치와 우리 팀이 신청한 팀매치를 함께 보여준다', () => {
     mock.personalQuery.mockReturnValue({
       ...emptyQuery(),

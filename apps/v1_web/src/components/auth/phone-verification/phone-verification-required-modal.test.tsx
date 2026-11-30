@@ -75,6 +75,7 @@ describe('PhoneVerificationRequiredModal', () => {
     });
 
     expect(await screen.findByText('휴대폰 본인인증이 필요해요')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('신청·등록 전에 한 번, 1분이면 끝나요.');
 
     fireEvent.click(screen.getByRole('button', { name: '인증하러 가기' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/my/phone-verify?redirect=%2Ftournaments%2Ft-1%2Fapply'));

@@ -27,6 +27,8 @@ describe('계정 복구 단계별 흐름', () => {
     expect(screen.queryByRole('button', { name: '인증번호 받기' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '다음' }));
     expect(screen.queryByLabelText('휴대폰 번호')).not.toBeInTheDocument();
+    // 제목과 「인증번호 받기」 버튼이 이미 말하는 단계라 부제 없이 제목만 둔다.
+    expect(screen.getByRole('heading', { name: '인증번호를 확인해 주세요' }).parentElement).toHaveClass('tm-signup-hero-title-only');
     await user.click(screen.getByRole('button', { name: '인증번호 받기' }));
     await user.click(await screen.findByRole('button', { name: '확인' }));
     expect(await screen.findByText('가입한 로그인 방법')).toBeVisible();

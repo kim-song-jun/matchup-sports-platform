@@ -316,7 +316,7 @@ describe('PhoneVerificationCard 실패 안내 배치·톤', () => {
 
   // 쿨다운과 달리 기다려도 오늘은 풀리지 않으므로, 안내(info)로 가볍게 보이면 사람이 계속 누른다.
   it('문자 하루 상한은 서버 안내를 오류로 보여 준다', async () => {
-    const message = '오늘은 인증번호를 더 보낼 수 없어요. 자정이 지나면 다시 받을 수 있어요.';
+    const message = '오늘은 인증번호를 더 못 받아요. 자정 뒤에 다시 받아요.';
     const issue = {
       mutateAsync: vi
         .fn()

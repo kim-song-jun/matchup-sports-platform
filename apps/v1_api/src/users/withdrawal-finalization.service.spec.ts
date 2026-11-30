@@ -67,6 +67,7 @@ function createDatabase(initial: Partial<State> = {}) {
     pushSubscription: jest.fn().mockResolvedValue({ count: 1 }),
     pushDevice: jest.fn().mockResolvedValue({ count: 1 }),
     profile: jest.fn().mockResolvedValue({ count: 1 }),
+    accessToken: jest.fn().mockResolvedValue({ count: 3 }),
   };
   let queue: Promise<unknown> = Promise.resolve();
   let transactionOpen = false;
@@ -188,6 +189,7 @@ function createDatabase(initial: Partial<State> = {}) {
     v1UserSportPreference: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     v1SearchHistory: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     v1VerificationToken: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    v1AccessToken: { deleteMany: cleanup.accessToken },
     v1OutboxEvent: {
       createMany: jest.fn(async ({ data }: { data: (Omit<OutboxRow, 'payload'> & { payload: OutboxRow['payload'] })[] }) => {
         if (hooks.failReport) throw hooks.failReport;
@@ -415,6 +417,7 @@ describe('WithdrawalFinalizationService', () => {
       expect(db.state.onboarding[0].draftJson).toEqual({});
       expect(db.cleanup.pushDevice).toHaveBeenCalledWith({ where: { userId: 'past' } });
       expect(db.cleanup.pushSubscription).toHaveBeenCalledWith({ where: { userId: 'past' } });
+      expect(db.cleanup.accessToken).toHaveBeenCalledWith({ where: { userId: 'past' } });
       const statusLog = db.state.logs.find((row) => row.toStatus === 'deleted');
       expect(statusLog).toMatchObject({
         targetType: 'user',

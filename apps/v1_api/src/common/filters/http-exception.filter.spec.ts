@@ -144,6 +144,39 @@ describe('AllExceptionsFilter', () => {
     expect(JSON.stringify(loggedContext)).not.toContain('secret@example.com');
   });
 
+  it('masks the team invite token in the logged route, log message and recorded route', () => {
+    const request = {
+      id: 'req-7',
+      method: 'POST',
+      originalUrl: '/api/v1/team-invite-links/FAKEINVITETOKEN-abc_123/join-applications?x=1',
+    };
+    const { host } = buildHost(request);
+
+    filter.catch(new HttpException({ code: 'INVITE_LINK_EXPIRED', message: '만료됐어요.' }, HttpStatus.GONE), host);
+
+    const [loggedContext, loggedMessage] = logger.warn.mock.calls[0];
+    expect(loggedContext.route).toBe('/api/v1/team-invite-links/[redacted]/join-applications');
+    expect(loggedMessage).toBe('HTTP 410 POST /api/v1/team-invite-links/[redacted]/join-applications');
+    expect(errorLogService.record).toHaveBeenCalledWith(
+      expect.objectContaining({ route: '/api/v1/team-invite-links/[redacted]/join-applications' }),
+    );
+    expect(JSON.stringify([logger.warn.mock.calls, errorLogService.record.mock.calls])).not.toContain('FAKEINVITETOKEN');
+  });
+
+  it('masks tokens that appear inside the logged 5xx stack text', () => {
+    const request = { id: 'req-8', method: 'GET', originalUrl: '/api/v1/home' };
+    const { host } = buildHost(request);
+    const exception = new Error('upstream failed for https://teameet.example.com/invite/FAKEINVITETOKEN-abc_123');
+    exception.stack = `Error: upstream failed for https://teameet.example.com/invite/FAKEINVITETOKEN-abc_123\n    at handler (/app/x.js:1:1)`;
+
+    filter.catch(exception, host);
+
+    const [loggedContext] = logger.error.mock.calls[0];
+    expect(loggedContext.stack).toContain('/invite/[redacted]');
+    expect(loggedContext.stack).toContain('at handler (/app/x.js:1:1)');
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('FAKEINVITETOKEN');
+  });
+
   it('truncates an oversized stack trace to bound log exposure for 5xx errors', () => {
     const request = { id: 'req-6', method: 'GET', originalUrl: '/api/v1/home' };
     const { host } = buildHost(request);

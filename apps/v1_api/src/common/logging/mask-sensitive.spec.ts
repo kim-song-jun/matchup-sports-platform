@@ -296,6 +296,29 @@ describe('maskSensitiveText', () => {
     expect(maskSensitiveText('/matches?page=2&sort=asc')).toBe('/matches?page=2&sort=asc');
   });
 
+  it('masks the credential carried in the path of an invite link or a calendar feed address', () => {
+    expect(maskSensitiveText('Cannot GET /api/v1/team-invite-links/FAKEINVITETOKEN-abc_123/x')).toBe(
+      'Cannot GET /api/v1/team-invite-links/[redacted]/x',
+    );
+    expect(maskSensitiveText('feed /api/v1/calendar/feed/FAKEFEEDTOKEN.0123456789abcdef.ics gone')).toBe(
+      'feed /api/v1/calendar/feed/[redacted].ics gone',
+    );
+  });
+
+  it('masks an invite token that arrives inside a non-sensitive string field (a Referer value)', () => {
+    expect(
+      maskSensitive({
+        referer: 'https://teameet.example.com/invite/FAKEINVITETOKEN-abc_123',
+        loginReferer: 'https://teameet.example.com/login?redirect=%2Finvite%2FFAKEINVITETOKEN-abc_123',
+        teamPage: 'https://teameet.example.com/teams/11111111-2222-3333-4444-555555555555',
+      }),
+    ).toEqual({
+      referer: 'https://teameet.example.com/invite/[redacted]',
+      loginReferer: 'https://teameet.example.com/login?redirect=%2Finvite%2F[redacted]',
+      teamPage: 'https://teameet.example.com/teams/11111111-2222-3333-4444-555555555555',
+    });
+  });
+
   it('masks the signup personal fields in a query string and in embedded JSON text, keeping their neighbours', () => {
     expect(maskSensitiveText('Cannot GET /api/v1/x?email=a@example.com&gender=male&realName=%ED%99%8D&title=cup&genderRule=any')).toBe(
       'Cannot GET /api/v1/x?email=[REDACTED]&gender=[REDACTED]&realName=[REDACTED]&title=cup&genderRule=any',

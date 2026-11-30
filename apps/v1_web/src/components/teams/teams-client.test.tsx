@@ -1469,7 +1469,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
     const detail = seededDetail();
     const expired = new V1ApiError({ status: 'error', statusCode: 401, code: 'UNAUTHENTICATED', message: 'expired', timestamp: '' });
     const retryAuth = vi.fn().mockResolvedValue({ data: undefined, error: expired });
-    teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: false, isFetching: false, isError: true, error: new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_SERVER_ERROR', message: 'temporary auth failure', timestamp: '' }), refetch: retryAuth });
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: false, isFetching: false, isError: true, error: new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: 'temporary auth failure', timestamp: '' }), refetch: retryAuth });
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: { ...detail, viewer: { ...detail.viewer, disabledReason: null } }, isError: false, isPlaceholderData: false });
 
     const rendered = render(<TeamDetailPageClient teamId="team-1" />);
@@ -1486,17 +1486,19 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
     expect(teamApiMocks.useV1TeamJoinEligibility).toHaveBeenLastCalledWith('team-1', { enabled: false });
   });
 
-  it('auth retry returning 500 surfaces the actual error and keeps retry available', async () => {
+  it('auth retry returning 500 shows the try-again message instead of the server English text and keeps retry available', async () => {
     const detail = seededDetail();
-    const serverError = new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_SERVER_ERROR', message: 'temporary auth failure', timestamp: '' });
+    const serverError = new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: 'temporary auth failure', timestamp: '' });
     const retryAuth = vi.fn().mockResolvedValue({ data: undefined, error: serverError });
     teamApiMocks.useV1AuthMe.mockReturnValue({ data: undefined, isPending: false, isFetching: false, isError: true, error: serverError, refetch: retryAuth });
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: { ...detail, viewer: { ...detail.viewer, disabledReason: null } }, isError: false, isPlaceholderData: false });
 
     render(<TeamDetailPageClient teamId="team-1" />);
+    expect(screen.queryByText('로그인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: '로그인 상태 다시 확인' })[0]);
     await waitFor(() => expect(retryAuth).toHaveBeenCalledTimes(1));
-    expect((await screen.findAllByText('temporary auth failure')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('로그인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('temporary auth failure')).toBeNull();
     expect(screen.getAllByRole('button', { name: '로그인 상태 다시 확인' })[0]).toBeEnabled();
     expect(screen.queryByText('신청을 완료했어요.')).toBeNull();
   });

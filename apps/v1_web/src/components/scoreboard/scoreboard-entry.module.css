@@ -1,0 +1,194 @@
+/* 공개 대회·리그 화면의 「전광판으로 보기」 줄과 고르기 창. 색·간격·글자 크기는 토큰만 쓴다. */
+
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  width: 100%;
+  min-height: var(--size-control-md);
+  margin-top: var(--spacing-1);
+  padding: 0 var(--spacing-1);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 데스크톱 진행 칸에서는 위 진행 링크가 아래 여백을 이미 가져, 이 줄 아래만 띄운다. */
+:global(.tm-tournament-rail) .trigger {
+  margin-top: 0;
+  margin-bottom: var(--spacing-4);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.triggerIcon {
+  flex-shrink: 0;
+  color: var(--text-body);
+}
+
+.triggerLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+}
+
+.triggerHint {
+  margin-left: auto;
+  font-size: var(--font-size-label);
+  color: var(--text-caption);
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-4);
+  padding: 0 var(--spacing-1) var(--spacing-2);
+}
+
+.lead {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.group {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.groupLabel {
+  font-size: var(--font-size-label);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+/* 필드셋의 제목은 그리드 칸이 아니라 간격이 따로 필요하다 */
+.legend {
+  padding: 0;
+  margin-bottom: var(--spacing-2);
+  font-size: var(--font-size-label);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-2);
+}
+
+.mode {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+/* 라디오 자체는 카드 전체를 덮어 눌림·키보드·읽기를 그대로 받고, 모양은 옆 칸이 그린다. */
+.modeInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.modeBody {
+  display: grid;
+  gap: var(--spacing-1);
+  min-height: var(--size-control-lg);
+  height: 100%;
+  padding: var(--spacing-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface);
+}
+
+.modeInput:checked + .modeBody {
+  border-color: var(--blue500);
+  /* 색만으로 고른 칸을 알리지 않도록 테두리도 두껍게 */
+  box-shadow: inset 0 0 0 1px var(--blue500);
+  background: var(--blue50);
+}
+
+.modeInput:focus-visible + .modeBody {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.modeInput:disabled {
+  cursor: not-allowed;
+}
+
+.modeInput:disabled + .modeBody {
+  opacity: 0.45;
+}
+
+.modeTitle {
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.modeInput:checked + .modeBody .modeTitle {
+  color: var(--blue700);
+}
+
+.modeHint {
+  font-size: var(--font-size-caption);
+  color: var(--text-caption);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-3);
+}
+
+.field {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.address {
+  margin: 0;
+  padding: var(--spacing-3);
+  border-radius: var(--radius-field);
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  /* 복사가 막힌 환경에서도 한 번 눌러 전체를 고를 수 있게 한다 */
+  user-select: all;
+}
+
+.addressQuery {
+  color: var(--blue700);
+  font-weight: 700;
+}
+
+.notice {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--spacing-2);
+}

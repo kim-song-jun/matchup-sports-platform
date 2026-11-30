@@ -1,0 +1,226 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, Copy, ExternalLink, Tv } from 'lucide-react';
+import { useId, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { PublicScheduleEntry } from '@/components/public-game-records/types';
+import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
+import { Button } from '@/components/v1-ui/button';
+import { AlertBanner } from '@/components/v1-ui/primitives';
+import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { v1Get } from '@/lib/api-client';
+import { isBracketPublished } from '@/lib/bracket-visibility';
+import { extractErrorMessage } from '@/lib/error-message';
+import { toKstDateString } from '@/lib/kst-calendar';
+import { scoreboardHref, type ScoreboardMode, type ScoreboardTheme } from '@/lib/scoreboard-route';
+import type { V1TournamentDetail } from '@/types/api';
+import styles from './scoreboard-entry.module.css';
+import {
+  activeEntries,
+  buildFieldList,
+  isFieldPageTarget,
+  kstDateOf,
+  nextMatch,
+  scoreboardKindOf,
+  todayEntries,
+} from './scoreboard-model';
+import { fetchScheduleAllPages } from './use-scoreboard-data';
+
+const FIELDS_FAILED = '구장을 불러오지 못했어요. 한 구장 화면은 잠시 뒤에 다시 골라 주세요';
+const COPY_FAILED = '주소를 복사하지 못했어요. 주소를 길게 눌러 복사해 주세요';
+
+/** 상세 화면이 입구를 보일지. 취소 경기는 어느 쪽에서도 세지 않는다. */
+export function shouldShowScoreboardEntry(tournament: V1TournamentDetail): boolean {
+  if (tournament.status !== 'in_progress' && tournament.status !== 'closed') return false;
+  if (scoreboardKindOf(tournament) === 'league') {
+    return tournament.leagueFixtures.some(
+      (fixture) => fixture.status !== 'cancelled' && fixture.gameState !== 'CANCELLED',
+    );
+  }
+  return (
+    isBracketPublished(tournament.bracketPublishedAt, tournament.bracketPublishScheduledAt) &&
+    tournament.fixtures.some((fixture) => fixture.scheduledAt !== null && fixture.liveStatus !== 'cancelled')
+  );
+}
+
+function fieldNames(entries: readonly PublicScheduleEntry[]): string[] {
+  return [...new Set(buildFieldList(entries).filter(isFieldPageTarget).map((field) => field.name))];
+}
+
+/** 한 구장 화면에서 고를 구장 이름 — 오늘 경기의 구장, 오늘 구장이 없으면 가장 가까운 다음 경기일의 구장. */
+export function entryFieldOptions(entries: readonly PublicScheduleEntry[], nowMs: number): string[] {
+  const active = activeEntries(entries);
+  const today = fieldNames(todayEntries(active, toKstDateString(new Date(nowMs))));
+  if (today.length > 0) return today;
+
+  const withField = active.filter((entry) => entry.fieldId !== null);
+  const next = nextMatch(withField, nowMs);
+  const nextDay = next === null ? null : kstDateOf(next);
+  if (nextDay === null) return [];
+  return fieldNames(withField.filter((entry) => kstDateOf(entry) === nextDay));
+}
+
+const MODES: readonly { mode: ScoreboardMode; title: string; hint: string }[] = [
+  { mode: 'c', title: '진행판', hint: '지금 경기 · 순위 · 다음 일정' },
+  { mode: 'a', title: '한 구장 크게', hint: '구장마다 TV가 있을 때' },
+  { mode: 'b', title: '구장 전체', hint: '모든 구장을 한 화면에' },
+  { mode: 'auto', title: '자동', hint: '세 화면을 돌아가며' },
+];
+
+const THEME_ITEMS: { id: ScoreboardTheme; label: string }[] = [
+  { id: 'dark', label: '다크(기본)' },
+  { id: 'light', label: '라이트' },
+];
+
+function isTheme(id: string): id is ScoreboardTheme {
+  return THEME_ITEMS.some((item) => item.id === id);
+}
+
+function ScoreboardEntrySheet({ tournamentId, onClose }: { tournamentId: string; onClose: () => void }) {
+  const groupName = useId();
+  const fieldId = useId();
+  const [mode, setMode] = useState<ScoreboardMode>('c');
+  const [theme, setTheme] = useState<ScoreboardTheme>('dark');
+  const [pickedField, setPickedField] = useState<string | null>(null);
+  const [copy, setCopy] = useState<{ address: string; ok: boolean } | null>(null);
+
+  // 창이 떠 있는 동안에만 받는다 — 열 때마다 그날 기준으로 다시 고른다.
+  const fields = useQuery({
+    queryKey: ['scoreboard', 'entry-fields', tournamentId],
+    queryFn: async () => entryFieldOptions((await fetchScheduleAllPages(v1Get, tournamentId)).entries, Date.now()),
+    retry: false,
+  });
+  const options = fields.data;
+  const fieldsState = options === undefined ? (fields.isError ? 'failed' : 'loading') : options.length === 0 ? 'empty' : 'ready';
+  const field = options !== undefined && pickedField !== null && options.includes(pickedField) ? pickedField : (options?.[0] ?? null);
+
+  const href = scoreboardHref(tournamentId, { mode, field: mode === 'a' ? field : null, theme });
+  const address = `${window.location.origin}${href}`;
+  const queryStart = href.indexOf('?');
+  const addressPath = `${window.location.origin}${queryStart === -1 ? href : href.slice(0, queryStart)}`;
+  const addressQuery = queryStart === -1 ? '' : href.slice(queryStart);
+
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopy({ address, ok: true });
+    } catch {
+      setCopy({ address, ok: false });
+    }
+  }
+  // 고른 것이 바뀌어 주소가 달라지면 앞 주소의 복사 안내는 걷힌다.
+  const copyNotice = copy !== null && copy.address === address ? copy : null;
+
+  return createPortal(
+    <BottomSheet open onClose={onClose} title="전광판으로 보기">
+      <div className={styles.sheet}>
+        <p className={`tm-text-body ${styles.lead}`}>TV·모니터에 띄울 화면을 골라요. 고른 대로 주소가 만들어져요.</p>
+
+        <fieldset className={styles.group}>
+          <legend className={styles.legend}>화면</legend>
+          <div className={styles.modes}>
+            {MODES.map((item) => (
+              <label key={item.mode} className={styles.mode}>
+                <input
+                  type="radio"
+                  className={styles.modeInput}
+                  name={groupName}
+                  value={item.mode}
+                  checked={mode === item.mode}
+                  disabled={item.mode === 'a' && fieldsState !== 'ready'}
+                  onChange={() => setMode(item.mode)}
+                />
+                <span className={styles.modeBody}>
+                  <span className={styles.modeTitle}>{item.title}</span>
+                  <span className={styles.modeHint}>{item.hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className={styles.pair}>
+          <div className={styles.field}>
+            <label htmlFor={fieldId} className={styles.groupLabel}>구장</label>
+            <select
+              id={fieldId}
+              className="tm-input tm-input-select"
+              value={field ?? ''}
+              disabled={mode !== 'a' || fieldsState !== 'ready'}
+              onChange={(event) => setPickedField(event.target.value)}
+            >
+              {fieldsState === 'ready' && options !== undefined ? (
+                options.map((name) => <option key={name} value={name}>{name}</option>)
+              ) : (
+                <option value="">
+                  {fieldsState === 'loading' ? '불러오는 중이에요' : fieldsState === 'failed' ? '불러오지 못했어요' : '구장이 없어요'}
+                </option>
+              )}
+            </select>
+          </div>
+          <div className={styles.field}>
+            <span className={styles.groupLabel}>화면색</span>
+            <SegmentedTabs
+              role="radiogroup"
+              ariaLabel="화면색"
+              items={THEME_ITEMS}
+              activeId={theme}
+              onSelect={(id) => {
+                if (isTheme(id)) setTheme(id);
+              }}
+            />
+          </div>
+        </div>
+
+        {fieldsState === 'loading' ? <p role="status" className={`tm-text-caption ${styles.notice}`}>구장을 불러오는 중이에요</p> : null}
+        {fieldsState === 'failed' ? <AlertBanner tone="warning" message={extractErrorMessage(fields.error, FIELDS_FAILED)} /> : null}
+        {fieldsState === 'empty' ? (
+          <p role="status" className={`tm-text-caption ${styles.notice}`}>고를 수 있는 구장이 아직 없어요. 경기장이 정해지면 한 구장 화면을 고를 수 있어요</p>
+        ) : null}
+
+        <p className={styles.address}>
+          {addressPath}
+          <span className={styles.addressQuery}>{addressQuery}</span>
+        </p>
+        {copyNotice !== null ? (
+          copyNotice.ok ? (
+            <p role="status" className={`tm-text-caption ${styles.notice}`}>주소를 복사했어요</p>
+          ) : (
+            <AlertBanner tone="warning" message={COPY_FAILED} />
+          )
+        ) : null}
+
+        <div className={styles.actions}>
+          <Button type="button" variant="neutral" block onClick={() => void copyAddress()}>
+            <Copy size={16} aria-hidden="true" /> 주소 복사
+          </Button>
+          <a className="tm-btn tm-btn-md tm-btn-primary tm-btn-block" href={href} target="_blank" rel="noopener">
+            새 창으로 열기 <ExternalLink size={16} aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </BottomSheet>,
+    document.body,
+  );
+}
+
+/** 공개 대회·리그 상세의 「전광판으로 보기」 줄. 누르면 화면·구장·화면색을 고르는 창이 열린다. */
+export function ScoreboardEntry({ tournament }: { tournament: V1TournamentDetail }) {
+  const [open, setOpen] = useState(false);
+  if (!shouldShowScoreboardEntry(tournament)) return null;
+
+  return (
+    <>
+      <button type="button" className={styles.trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <Tv size={20} aria-hidden="true" className={styles.triggerIcon} />
+        <span className={styles.triggerLabel}>
+          전광판으로 보기
+          <ChevronRight size={16} aria-hidden="true" />
+        </span>
+        <span className={styles.triggerHint}>TV 화면 고르기</span>
+      </button>
+      {open ? <ScoreboardEntrySheet tournamentId={tournament.id} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}

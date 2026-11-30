@@ -7,6 +7,7 @@ import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { TournamentFlowSection } from '@/components/tournaments/tournament-flow-section';
+import { ScoreboardEntry } from '@/components/scoreboard/scoreboard-entry';
 import { FormattedText } from '@/components/v1-ui/formatted-text';
 import { BlockedAction } from '@/components/v1-ui/blocked-action';
 import { TournamentCampaignMedia } from '@/components/tournaments/tournament-campaign-media';
@@ -1408,6 +1409,7 @@ export function TournamentDetailView({
         <span style={{ flex: 1, fontSize: 'var(--font-size-body-lg)', fontWeight: 800, color: '#fff', letterSpacing: '-0.01em' }}>{bracketCtaLabel}</span>
         <ChevronRight size={17} strokeWidth={2.5} style={{ color: 'rgba(255,255,255,0.65)', flexShrink: 0 }} aria-hidden="true" />
       </Link>
+      <ScoreboardEntry tournament={tournament} />
       {nextLeagueInvite}
       {previousSeasonRail}
       {/* Key facts */}
@@ -1463,6 +1465,7 @@ export function TournamentDetailView({
         <span style={{ flex: 1, fontSize: 'var(--font-size-body-lg)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: '-0.01em' }}>{bracketCtaLabel}</span>
         <ChevronRight size={17} strokeWidth={2.5} style={{ color: 'var(--text-caption)', flexShrink: 0 }} aria-hidden="true" />
       </Link>
+      <ScoreboardEntry tournament={tournament} />
       {nextLeagueInvite}
       {previousSeasonRail}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1547,6 +1550,7 @@ export function TournamentDetailView({
           className="tm-tournament-detail-entry tm-hide-desktop"
         >
           <BracketEntryCtaButton tournament={tournament} isLive={isEntryLive} />
+          <ScoreboardEntry tournament={tournament} />
         </div>
       ) : null}
 

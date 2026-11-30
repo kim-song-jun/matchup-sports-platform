@@ -45,7 +45,8 @@ FEED='FAKEFEEDTOKEN.0123456789abcdef'
 INV='FAKEINVITETOKEN-abc_123'
 CODE='FAKEOAUTHCODE'
 STATE='FAKEOAUTHSTATE'
-SECRETS="${FEED}|${INV}|${CODE}|${STATE}"
+INVPCT='FAKEPCTTOKEN%5Fabc%41def'
+SECRETS="${FEED}|${INV}|${CODE}|${STATE}|FAKEPCTTOKEN|abc%41def"
 
 start_nginx() { # <conf>
   docker run -d --rm --name "${NAME}" --add-host v1_web:127.0.0.1 --add-host v1_web_b:127.0.0.1 --add-host v1_api:127.0.0.1 \
@@ -75,6 +76,9 @@ path_of() {
     feedwww) printf '%s' "/api/v1/calendar/feed/${FEED}.ics" ;;
     invget) printf '%s' "/api/v1/team-invite-links/${INV}" ;;
     invjoin) printf '%s' "/api/v1/team-invite-links/${INV}/join-applications" ;;
+    feeddbl) printf '%s' "/api/v1/calendar/feed//${FEED}.ics" ;;
+    invdbl) printf '%s' "/api/v1/team-invite-links//${INV}" ;;
+    invpct) printf '%s' "/invite/${INVPCT}" ;;
     invpage) printf '%s' "/invite/${INV}" ;;
     invhttp) printf '%s' "/invite/${INV}" ;;
     login) printf '%s' "/login?redirect=%2Finvite%2F${INV}" ;;
@@ -146,6 +150,9 @@ run_conf() { # <설정 파일> <기본 Host> <www 리다이렉트 서버가 있�
   [[ "${has_www}" == yes ]] && probe feedwww https "www.teameet.co.kr"
   probe invget https "${host}" -e "${ORIGIN}/invite/${INV}"
   probe invjoin https "${host}" -X POST -e "${ORIGIN}/invite/${INV}"
+  probe feeddbl https "${host}"
+  probe invdbl https "${host}"
+  probe invpct https "${host}"
   probe invpage https "${host}"
   probe invhttp http "${host}"
   probe login https "${host}"
@@ -177,6 +184,9 @@ run_conf() { # <설정 파일> <기본 Host> <www 리다이렉트 서버가 있�
   [[ "${has_www}" == yes ]] && expect feedwww 'www 리다이렉트 줄의 구독 주소도 가린다' 'GET /api/v1/calendar/feed/[redacted].ics HTTP/1.1' '-'
   expect invget '초대 링크 조회: 경로와 Referer 의 토큰을 가린다' 'GET /api/v1/team-invite-links/[redacted] HTTP/1.1' "${ORIGIN}/invite/[redacted]"
   expect invjoin '초대 링크 가입 신청: 토큰만 가리고 뒤 경로는 남는다' 'POST /api/v1/team-invite-links/[redacted]/join-applications HTTP/1.1' "${ORIGIN}/invite/[redacted]"
+  expect feeddbl '슬래시가 겹친 구독 주소도 가린다' 'GET /api/v1/calendar/feed//[redacted].ics HTTP/1.1' '-'
+  expect invdbl '슬래시가 겹친 초대 링크 주소도 가린다' 'GET /api/v1/team-invite-links//[redacted] HTTP/1.1' '-'
+  expect invpct '퍼센트 인코딩이 섞인 초대 토큰도 끝까지 가린다' 'GET /invite/[redacted] HTTP/1.1' '-'
   expect invpage '초대 화면 주소의 토큰을 가린다' 'GET /invite/[redacted] HTTP/1.1' '-'
   expect invhttp '80 포트 리다이렉트 줄의 초대 화면 주소도 가린다' 'GET /invite/[redacted] HTTP/1.1' '-'
   expect login '로그인 redirect 값에 든 초대 토큰(인코딩 1번)을 가린다' 'GET /login?redirect=%2Finvite%2F[redacted] HTTP/1.1' '-'

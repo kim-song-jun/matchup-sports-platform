@@ -31,7 +31,7 @@ export interface LeagueParticipationPanelProps {
  * 리그 경기의 킥오프 준비. 리그는 운영자가 팀을 고르고 팀 전원이 명단(= 경기 출전자)에 오르므로, 처음부터 전원이
  * 체크돼 있고 오지 않은 사람만 해제한다(2026-10-13 사용자 확정 — 체크 = 출전). 해제는 '이번 경기 빠짐'(명단 조정)이라
  * 경기 기록·출전 횟수에서도 빠지고, 다시 누르면 되돌린다. 결장 기간·출전정지인 사람은 바꿀 수 없다.
- * 대회는 팀이 명단을 직접 내므로 도착 확인(`ArrivalCheckinPanel`)을 그대로 쓴다.
+ * 대회는 팀이 명단을 직접 내므로 `TournamentParticipationPanel` 을 쓴다.
  */
 export function LeagueParticipationPanel({ gameId, sides, disabled = false, onError }: LeagueParticipationPanelProps) {
   return (

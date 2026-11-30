@@ -1,13 +1,13 @@
 'use client';
 
 import { useId, useMemo, useRef, useState } from 'react';
-import { AddPlayerForm, TournamentRosterDeadlineCard, formatRosterBirthDate } from '@/app/tournaments/[id]/registrations/[registrationId]/roster/tournament-roster-client';
 import { useV1AddPlayer, useV1Registration, useV1RemovePlayer, useV1TeamDetail, useV1Tournament,
   useV1TournamentPlayers, useV1UpdatePlayer, useV1UpdatePlayerRosterSettings } from '@/hooks/use-v1-api';
 import type { V1PlayerEligibilityStatus } from '@/types/api';
 import { getRosterDeadlineState, isTournamentRosterMutable, rosterEditBlockReason } from '@/lib/roster-editability';
 import { compareRosterPlayers, rosterDisplayName, ROSTER_SAVE_LABEL } from '@/lib/roster-presentation';
 import { parseJerseyInput } from '@/lib/jersey-number';
+import { formatRosterBirthDate } from '@/lib/roster-birth-date';
 import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { rosterLimitText } from '@/lib/roster-limit';
 import { PLAYER_ELIGIBILITY_LABEL } from '@/lib/v1-status-labels';
@@ -21,6 +21,8 @@ import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { GameRosterPlayerRow, RosterPlayerColumns } from './game-roster-player-row';
+import { AddPlayerForm } from './roster-add-player-form';
+import { TournamentRosterDeadlineCard } from './roster-deadline-card';
 import { useRosterEditorNavigation } from './roster-manager-navigation';
 import styles from './participant-roster-editor.module.css';
 
@@ -139,10 +141,9 @@ export function ParticipantRosterEditor({ tournamentId, registrationId }: { tour
     {notice ? <AlertBanner tone="info" message={notice} /> : null}
     {adding && editable ? <>
       <AddPlayerForm formId={`${id}-add`} teamId={registration.data.teamId} genderCategory={tournament.data.genderCategory}
-        registeredUserIds={registered} pendingUserIds={new Set()} isSubmitting={add.isPending} error={addError}
-        isActive multipleDrafts={false} onActivate={() => {}} onFooterNeededChange={() => {}}
-        footerSlot={addFooter} onUserChange={() => {}} onRemove={() => setAdding(false)}
-        onSubmit={async (_id, form) => {
+        registeredUserIds={registered} isSubmitting={add.isPending} error={addError}
+        footerSlot={addFooter} onRemove={() => setAdding(false)}
+        onSubmit={async form => {
           const jersey = parseJerseyInput(form.jerseyNumber);
           if (!jersey.ok) { setAddError('등번호는 0에서 99 사이 숫자로 입력해 주세요.'); return; }
           if (add.isPending) return;

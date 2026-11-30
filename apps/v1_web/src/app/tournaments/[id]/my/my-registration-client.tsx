@@ -417,7 +417,7 @@ function RegistrationPass({
           {/*
             감사 finding #51: 잠기면 이 링크가 통째로 사라져, 팀장이 대회 당일 자기 팀 확정
             명단을 앱에서 확인할 방법이 없었다(명단 페이지 자체는 잠금 상태에서도 읽기 전용으로
-            잘 그린다 — tournament-roster-client.tsx 참조). 못 고칠 땐(잠금·마감·종료) 글자를
+            잘 그린다 — participant-roster-editor.tsx 참조). 못 고칠 땐(잠금·마감·종료) 글자를
             '참가 선수 보기'로 바꿔 읽기 전용으로라도 계속 연결한다(팀 화면·대회 참가 카드와 같은 이름).
           */}
           <Link

@@ -1,18 +1,15 @@
 /**
  * 웨이브 5(2026-09-04): 대회 캠페인의 목업 사진 폴백 제거, 손수 만든 빈/에러 상태의
- * EmptyState/ErrorState 전환, 로스터 primary CTA 상한(화면당 1개), /tournaments
- * 데스크톱 헤드 + 중복 h1 제거를 못박는다.
+ * EmptyState/ErrorState 전환, /tournaments 데스크톱 헤드 + 중복 h1 제거를 못박는다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as api from '@/hooks/use-v1-api';
+import { describe, expect, it, vi } from 'vitest';
 import { queryImageBySrc, resolveNextImageSrc } from '@/test/next-image';
 import { resolveRouteChrome } from '@/lib/route-chrome';
 import { TournamentCampaignMedia } from './tournament-campaign-media';
 import { renderBracketStandingsTab } from '@/app/tournaments/[id]/bracket/bracket-test-utils';
 import { TournamentReviewsPageClient } from '@/app/tournaments/[id]/reviews/reviews-page-client';
-import { TournamentRosterPageClient } from '@/app/tournaments/[id]/registrations/[registrationId]/roster/tournament-roster-client';
 import type { V1TournamentDetail } from '@/types/api';
 
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -165,107 +162,5 @@ describe('셸 크롬 — 데스크톱 헤드 + 중복 h1 제거', () => {
 
     expect(container.querySelectorAll('h1')).toHaveLength(0);
     expect(screen.getByRole('heading', { level: 2, name: '참가팀 후기' })).toBeInTheDocument();
-  });
-});
-
-describe('로스터 — 화면당 primary CTA 1개', () => {
-  const player = {
-    id: 'player-1',
-    userId: 'user-1',
-    realName: '홍길동',
-    nickname: '길동이',
-    birthDateSnapshot: '1995-03-15',
-    genderSnapshot: 'male' as const,
-    personalInfoVisible: true,
-    eligibilityStatus: 'non_pro' as const,
-    eligibilityNote: null,
-    addedAt: '2026-01-01T00:00:00.000Z',
-    removedAt: null,
-  };
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  function renderRoster() {
-    vi.spyOn(api, 'useV1Tournament').mockReturnValue({
-      data: { minPlayers: 5, maxPlayers: 20, rosterDeadlineAt: null, status: 'open', genderCategory: null },
-    } as never);
-    vi.spyOn(api, 'useV1Registration').mockReturnValue({
-      data: { id: 'reg-1', teamId: 'team-1', status: 'confirmed', rosterLockedAt: null, rosterDeadlineOverrideAt: null },
-    } as never);
-    // M-T 게이트(팀 role owner/manager만 편집)가 이 스위트의 관심사(primary CTA 개수)와
-    // 무관하게 항상 owner로 통과하게 해서, 버튼 존재 자체는 그대로 전제로 둔다.
-    vi.spyOn(api, 'useV1TeamDetail').mockReturnValue({
-      data: { viewer: { role: 'owner' } },
-      isPending: false,
-      isError: false,
-      isPlaceholderData: false,
-      refetch: vi.fn(),
-    } as never);
-    vi.spyOn(api, 'useV1TournamentPlayers').mockReturnValue({
-      data: { players: [player], belowMinimum: false },
-      isLoading: false,
-      isError: false,
-      error: null,
-      refetch: vi.fn(),
-    } as never);
-    vi.spyOn(api, 'useV1AddPlayer').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
-    vi.spyOn(api, 'useV1UpdatePlayer').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
-    vi.spyOn(api, 'useV1RemovePlayer').mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
-
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-      <QueryClientProvider client={queryClient}>
-        <TournamentRosterPageClient tournamentId="tournament-1" registrationId="reg-1" />
-      </QueryClientProvider>,
-    );
-  }
-
-  function primaryButtons() {
-    return Array.from(document.querySelectorAll('button.tm-btn-primary'));
-  }
-
-  it('평시엔 헤더 "선수 추가"만 primary 다', () => {
-    renderRoster();
-
-    expect(primaryButtons()).toHaveLength(1);
-    expect(screen.getByRole('button', { name: '선수 추가' })).toHaveClass('tm-btn-primary');
-  });
-
-  it('추가 칸을 열면 헤더는 outline 으로, 그 칸의 "선수 등록"만 primary 로 바뀐다', () => {
-    renderRoster();
-
-    fireEvent.click(screen.getByRole('button', { name: '선수 추가' }));
-
-    const headerAdd = screen.getByRole('button', { name: '선수 추가' });
-    expect(headerAdd).toHaveClass('tm-btn-outline');
-    expect(headerAdd).not.toHaveClass('tm-btn-primary');
-    const primaries = primaryButtons();
-    expect(primaries).toHaveLength(1);
-    expect(primaries[0]).toHaveTextContent('선수 등록');
-  });
-
-  it('행 수정을 열면 헤더는 outline, 그 행의 "저장"만 primary 다', () => {
-    renderRoster();
-
-    // 목록은 경기 명단과 같은 공개 이름(닉네임)으로 부른다 — 등록 실명은 행 아래 보조 정보다.
-    fireEvent.click(screen.getByRole('button', { name: '길동이 수정' }));
-
-    const save = screen.getByRole('button', { name: '저장' });
-    expect(save).toHaveClass('tm-btn-primary');
-    expect(screen.getByRole('button', { name: '선수 추가' })).toHaveClass('tm-btn-outline');
-    expect(primaryButtons()).toHaveLength(1);
-  });
-
-  it('추가 칸과 행 편집이 동시에 열려도 primary 는 하나(추가 칸)뿐이다', () => {
-    renderRoster();
-
-    fireEvent.click(screen.getByRole('button', { name: '길동이 수정' }));
-    fireEvent.click(screen.getByRole('button', { name: '선수 추가' }));
-
-    expect(primaryButtons()).toHaveLength(1);
-    expect(primaryButtons()[0]).toHaveTextContent('선수 등록');
-    expect(screen.getByRole('button', { name: '저장' })).toHaveClass('tm-btn-outline');
   });
 });

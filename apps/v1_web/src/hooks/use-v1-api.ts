@@ -129,7 +129,6 @@ import type {
   V1ChatFileUploadResult,
   V1ChatRoom,
   V1ChatRoomDetail,
-  V1ChatRoomLeaveResult,
   V1ChatRoomMeUpdate,
   V1ChatRoomResolveResult,
   V1CreateInquiryPayload,
@@ -2987,18 +2986,6 @@ export function useV1UpdateChatRoomMe() {
   });
 }
 
-export function useV1LeaveChatRoom() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ roomId, reason }: { roomId: string; reason?: string | null }) =>
-      v1Post<V1ChatRoomLeaveResult>(`/chat/rooms/${roomId}/leave`, { reason: reason ?? null }),
-    onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: v1Keys.chatRooms() });
-      queryClient.invalidateQueries({ queryKey: v1Keys.chatRoom(variables.roomId) });
-    },
-  });
-}
-
 export function useV1Notifications(filters?: ListFilters) {
   return useQuery({
     queryKey: v1Keys.notifications(filters),
@@ -4873,22 +4860,7 @@ export function useV1AddPlayer(tournamentId: string, registrationId: string) {
   });
 }
 
-/**
- * 등번호만 고친다 — 자격 판정(`useV1UpdatePlayer`)과 **다른 엔드포인트**다.
- *
- * 자격 DTO 는 `eligibilityStatus` 가 필수라 등번호만 바꾸려 해도 자격을 함께 보내야 하고,
- * 그러면 팀장이 어드민 판정을 덮어쓸 여지가 생긴다. 축이 다른 두 값을 한 요청에 묶지 않는다.
- */
-export function useV1UpdatePlayerJersey(tournamentId: string, registrationId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ playerId, jerseyNumber }: { playerId: string; jerseyNumber: number | null }) =>
-      patchPlayerJersey({ tournamentId, registrationId, playerId, jerseyNumber }),
-    onSuccess: () => invalidateRosterViews(queryClient, tournamentId, registrationId),
-  });
-}
-
-/** 등번호 저장 요청 — 참가 명단 화면과 경기 명단 화면이 같은 엔드포인트를 쓴다. */
+/** 등번호 저장 요청 — 경기 명단 화면이 쓴다(참가 명단 화면은 `roster-settings` 경로로 저장한다). */
 export function patchPlayerJersey(input: {
   tournamentId: string;
   registrationId: string;

@@ -3138,22 +3138,9 @@ label.tm-btn:focus-within {
   background: var(--grey150);
 }
 
-/* 2026-08-12: [인라인 style 우선순위 fix] 아래 두 클래스는 원래 JSX에 인라인
-   style={{ background: 'var(--grey100)' }}가 같이 있어서, 다크 전용 클래스
-   오버라이드를 아무리 추가해도 인라인이 항상 이겨 dead code였다(라이트/다크
-   전부 이 CSS로만 배경을 관리하도록 인라인 background를 제거 — 해당 .tsx도 함께 수정). */
-.tm-roster-player-initial {
-  background: var(--grey100);
-}
-/* [토큰 충돌 fix] 다크모드에서 --grey100(#1c1e24)이 부모 <Card pad={0}>의
-   --card-surface(#1c1e24)와 완전히 같아 명단 선수 이니셜 배지 경계가 사라진다
-   (라이트모드는 grey100 #f2f4f6 vs card-surface #fff라 구분됨). 신규 토큰 없이
-   --grey150(다크 #20222a, card-surface와 구분)으로 다크 전용 오버라이드 —
-   .tm-quick-icon과 동일 패턴. tournament-roster-client.tsx PlayerRow 이니셜 배지. */
-:root.dark .tm-roster-player-initial {
-  background: var(--grey150);
-}
-
+/* [인라인 style 우선순위 fix] 아래 클래스는 JSX에 인라인 style={{ background: 'var(--grey100)' }}가
+   같이 있으면 다크 전용 클래스 오버라이드를 인라인이 항상 이긴다 — 라이트/다크 전부 이 CSS로만
+   배경을 관리한다. */
 .tm-guide-step-num {
   background: var(--grey100);
 }

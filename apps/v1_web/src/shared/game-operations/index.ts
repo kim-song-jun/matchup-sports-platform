@@ -9,7 +9,7 @@ export { MatchProgressStrip } from './match-progress-strip';
 export { RestTimerCard, RestTimerPresets, useRestTimer, type RestTimerApi, type RestTimerState } from './rest-timer';
 export { endPeriodLabel, isSinglePeriod, needsPeriodChoice, periodLabel, periodPrefix, regularPeriodCountOf } from './period-label';
 export { clockCheckConfirmCopy, commandConfirmCopy, recordedToastCopy, secondYellowConfirmCopy, penaltyShootoutFinishConfirmCopy, penaltyShootoutOverrideFinishConfirmCopy, penaltyShootoutStartConfirmCopy, eventTimeSummary, playerLabel, sideLabel, type ConfirmCopy } from './confirm-copy';
-export { participantIdentityCopyText, participantIdentityName, participantIdentityPhone } from './participant-identity';
+export { participantIdentityName } from './participant-identity';
 export { formatPlayerLabel, jerseyText } from './player-label';
 export { AbnormalEndDialog, type AbnormalEndReason, type AbnormalEndDialogProps } from './abnormal-end-dialog';
 export { EventToasts, useEventToast, type EventToastAction, type EventToastItem } from './event-toast';

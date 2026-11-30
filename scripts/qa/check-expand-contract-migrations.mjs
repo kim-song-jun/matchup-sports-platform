@@ -1908,6 +1908,12 @@ $privacy_v12_guard$`,
     reason:
       "User-approved removal of the parking_info placeholder default (2026-11-29). DROP DEFAULT only affects rows inserted afterwards; every stored value is untouched. An old app instance during a rolling deploy inserts NULL instead of the placeholder for a new tournament, which every reader already treats as 'not entered'. Nothing reads the column default.",
   },
+  {
+    file: "apps/v1_api/prisma/migrations/20261130100000_v1_team_foul_display_default_off/migration.sql",
+    statement: "ALTER TABLE \"v1_tournaments\" ALTER COLUMN \"show_team_fouls\" SET DEFAULT FALSE",
+    reason:
+      "User-requested change of the spectator team-foul display default from on to off (2026-11-30). SET DEFAULT only affects rows inserted afterwards; every stored show_team_fouls value is untouched and the column stays NOT NULL. During a rolling deploy an old app instance omits the column on create and gets the new default, which is the behaviour being asked for; no code reads the column default.",
+  },
 ];
 
 const normalizeStatementText = (statement) => statement.replace(/\s+/g, ' ').trim();

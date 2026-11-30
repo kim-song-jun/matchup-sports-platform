@@ -576,13 +576,20 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     return { mobile, desktop };
   }
 
-  // 2026-11-27 사용자 확정 A안: 소속 회원은 [정보 / 일정 / 기록 / 회비] 탭으로 보고, 처음엔 일정 탭이 열린다.
-  it.each(['owner', 'manager', 'member'])('#1546 %s의 두 블록은 일정 탭으로 열리고 팀 일정 전체 보기 링크를 제공한다', (role) => {
+  // 2026-11-27 사용자 확정 A안: 소속 회원은 [정보 / 일정 / 기록 / 회비] 탭으로 본다. 처음엔 탭 순서대로 정보 탭이
+  // 열린다(2026-11-30 사용자 확정 — 일정 탭에서 바꿈). 팀 일정 링크는 일정 탭에 있다.
+  it.each(['owner', 'manager', 'member'])('#1546 %s의 두 블록은 정보 탭으로 열리고, 일정 탭에 팀 일정 전체 보기 링크를 제공한다', async (role) => {
+    const user = userEvent.setup();
     const { mobile, desktop } = renderScheduleEntry(role);
     for (const block of [mobile, desktop]) {
       const tablist = within(block).getByRole('tablist', { name: '팀 메뉴' });
       expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['정보', '일정', '기록', '회비']);
-      expect(within(tablist).getByRole('tab', { name: '일정' })).toHaveAttribute('aria-selected', 'true');
+      expect(within(tablist).getByRole('tab', { name: '정보' })).toHaveAttribute('aria-selected', 'true');
+      expect(within(block).queryByRole('link', { name: '팀 일정 전체 보기' })).toBeNull();
+    }
+    await user.click(within(mobile).getByRole('tab', { name: '일정' }));
+    for (const block of [mobile, desktop]) {
+      const tablist = within(block).getByRole('tablist', { name: '팀 메뉴' });
       const link = within(block).getByRole('link', { name: '팀 일정 전체 보기' });
       expect(link).toHaveAttribute('href', '/teams/team-1/schedules');
       expect(link.tabIndex).toBe(0);
@@ -590,7 +597,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
       const reviews = within(block).getByRole('link', { name: /받은 후기/ });
       expect(reviews.compareDocumentPosition(tablist) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(tablist.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // 운영 바로가기는 헤더 아래에서 빠지고 ⋯ 팀 관리 메뉴(운영진만)와 정보 탭으로 옮겼다.
+      // 운영 바로가기는 헤더 아래에서 빠지고 ⋯ 팀 관리 메뉴(운영진만)와 정보 탭으로 옮겼다 — 일정 탭에는 없다.
       expect(within(block).queryByRole('link', { name: /정보 수정/ })).toBeNull();
       expect(Boolean(within(block).queryByRole('button', { name: '팀 관리 메뉴' }))).toBe(role !== 'member');
     }
@@ -608,25 +615,26 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     const user = userEvent.setup();
     const replaceState = vi.spyOn(window.history, 'replaceState');
     const { mobile } = renderScheduleEntry('owner');
-    await user.click(within(mobile).getByRole('tab', { name: '정보' }));
-    expect(within(mobile).getByRole('tab', { name: '정보' })).toHaveAttribute('aria-selected', 'true');
+    // 처음 열리는 정보 탭에 주요 멤버와 운영 바로가기가 있다.
     expect(within(mobile).getAllByText('주요 멤버').length).toBeGreaterThan(0);
     expect(within(mobile).getByRole('link', { name: /^팀 정보 수정/ })).toHaveAttribute('href', '/teams/team-1/edit');
-    expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.stringContaining('tab=info'));
+    await user.click(within(mobile).getByRole('tab', { name: '일정' }));
+    expect(within(mobile).getByRole('tab', { name: '일정' })).toHaveAttribute('aria-selected', 'true');
+    expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.stringContaining('tab=schedule'));
     await user.click(within(mobile).getByRole('tab', { name: '회비' }));
     expect(within(mobile).getByText('월 회비')).toBeInTheDocument();
-    // 처음 탭(일정)으로 돌아오면 주소에서 탭을 지운다.
-    await user.click(within(mobile).getByRole('tab', { name: '일정' }));
+    // 처음 탭(정보)으로 돌아오면 주소에서 탭을 지운다.
+    await user.click(within(mobile).getByRole('tab', { name: '정보' }));
     expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.not.stringContaining('tab='));
     replaceState.mockRestore();
   });
 
   it('주소의 ?tab= 으로 처음 열 탭을 고른다', () => {
-    navigationMocks.searchParams = new URLSearchParams('tab=info');
+    navigationMocks.searchParams = new URLSearchParams('tab=schedule');
     const { mobile, desktop } = renderScheduleEntry('member');
     for (const block of [mobile, desktop]) {
-      expect(within(block).getByRole('tab', { name: '정보' })).toHaveAttribute('aria-selected', 'true');
-      expect(within(block).queryByRole('link', { name: '팀 일정 전체 보기' })).toBeNull();
+      expect(within(block).getByRole('tab', { name: '일정' })).toHaveAttribute('aria-selected', 'true');
+      expect(within(block).getByRole('link', { name: '팀 일정 전체 보기' })).toBeInTheDocument();
     }
   });
 
@@ -644,6 +652,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
 
   it('#1546 mobile 일정 링크는 바로 앞 컨트롤에서 Tab 한 번으로 닿고 Enter로 현재 href를 활성화한다', async () => {
     const user = userEvent.setup();
+    navigationMocks.searchParams = new URLSearchParams('tab=schedule'); // 팀 일정 링크는 일정 탭에 있다.
     const { mobile } = renderScheduleEntry('owner');
     const schedule = within(mobile).getByRole('link', { name: '팀 일정 전체 보기' });
     const activation = vi.fn((event: Event) => event.preventDefault());
@@ -803,12 +812,12 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(teamApiMocks.useV1TeamContactSummary).toHaveBeenLastCalledWith({ enabled: true });
     expect(teamApiMocks.useV1TeamJoinEligibility).toHaveBeenLastCalledWith('team-1', { enabled: true });
     expect(teamApiMocks.useV1MyTeams).toHaveBeenLastCalledWith(undefined, { enabled: true });
-    // 처음 열리는 일정 탭이 다가오는 경기를 읽는다.
-    expect(teamApiMocks.useV1TeamUpcomingGames).toHaveBeenCalledWith('team-1');
-    // 운영 바로가기·운영 메뉴는 정보 탭에 있다.
-    await userEvent.setup().click(screen.getAllByRole('tab', { name: '정보' })[0]);
+    // 운영 바로가기·운영 메뉴는 처음 열리는 정보 탭에 있다.
     expect(screen.getAllByRole('link', { name: /^팀 정보 수정/ }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /받은 컨택/ }).length).toBeGreaterThan(0);
+    // 일정 탭을 열면 다가오는 경기를 읽는다.
+    await userEvent.setup().click(screen.getAllByRole('tab', { name: '일정' })[0]);
+    expect(teamApiMocks.useV1TeamUpcomingGames).toHaveBeenCalledWith('team-1');
   });
 
   it('총원이 미리보기(8명)보다 많으면 정확한 남은 인원 수로 "+ n명 더보기" CTA가 뜨고 전체 멤버 목록으로 연결된다', () => {
@@ -1050,6 +1059,7 @@ describe('TeamDetailPageClient — 내 리그', () => {
 
   // R-1 B — 신청 상태·신청 id 는 팀 내부 정보라 팀원에게만 "참가 중인 대회·리그"를 보이고, 비회원은 공개 리그 목록 그대로.
   it('팀원(팀장)에게는 "참가 중인 대회·리그"를 보이고 공개 리그 목록은 부르지 않는다', () => {
+    navigationMocks.searchParams = new URLSearchParams('tab=schedule'); // 회원의 참가 중인 경기는 일정 탭에 있다.
     teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
     teamApiMocks.useV1TeamDetail.mockReturnValue({
       data: baseTeamDetail({ viewer: { role: 'owner', membershipId: 'mem-owner', joinState: 'member', canRequestJoin: false, disabledReason: null, manageRoute: null } }),
@@ -1545,7 +1555,6 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
     render(<TeamDetailPageClient teamId="team-1" />);
     fireEvent.click(screen.getAllByRole('button', { name: '팀 채팅' })[0]);
     await waitFor(() => expect(chatMutateAsync).toHaveBeenCalledWith({ targetType: 'team', targetId: 'team-1' }));
-    expect(teamApiMocks.useV1TeamUpcomingGames).toHaveBeenCalledWith('team-1');
   });
 
   // 진입 시 자동 resolve 가 막히는 계정(관심 종목을 건너뛴 소셜 계정)이 팀 상세를 열 때마다 안내 창이

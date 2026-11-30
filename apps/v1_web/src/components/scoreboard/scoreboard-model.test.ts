@@ -152,9 +152,16 @@ describe('구장의 지금·다음', () => {
     expect(now.field).toBe(field);
   });
 
-  it('이미 지난 예정 시각의 미시작 경기는 다음 경기가 아니다', () => {
-    const stale = makeEntry({ fixtureId: 'stale', status: 'scheduled', score: null, scoreStatus: 'unavailable', scheduledAt: kst(TODAY_KST, 9) });
-    expect(fieldNow([stale], field, ctx()).next).toEqual([]);
+  it('오늘 예정 시각이 지난 미시작 경기(지연 시작)는 여전히 다음 경기', () => {
+    const delayed = makeEntry({ fixtureId: 'delayed', status: 'scheduled', score: null, scoreStatus: 'unavailable', scheduledAt: kst(TODAY_KST, 9) });
+    const later = makeEntry({ fixtureId: 'later', status: 'scheduled', score: null, scoreStatus: 'unavailable', scheduledAt: kst(TODAY_KST, 14) });
+    expect(fieldNow([delayed], field, ctx()).next.map((x) => x.fixtureId)).toEqual(['delayed']);
+    expect(fieldNow([later, delayed], field, ctx()).next.map((x) => x.fixtureId)).toEqual(['delayed', 'later']);
+  });
+
+  it('다른 날(어제)의 옛 scheduled 는 다음 경기가 아니다', () => {
+    const yesterday = makeEntry({ fixtureId: 'yesterday', status: 'scheduled', score: null, scoreStatus: 'unavailable', scheduledAt: kst('2026-12-05', 18) });
+    expect(fieldNow([yesterday], field, ctx()).next).toEqual([]);
   });
 
   it('다른 구장 경기는 섞이지 않고, 구장 미정은 구장 없는 경기만 묶는다', () => {
@@ -188,8 +195,9 @@ describe('오늘·다음 경기', () => {
       mk('d', kst(TODAY_KST, 16)),
       makeEntry({ fixtureId: 'live-now', scheduledAt: kst(TODAY_KST, 12) }),
     ];
-    expect(upcomingEntries(list, NOW, TODAY_KST, 3).map((x) => x.fixtureId)).toEqual(['a', 'b', 'c']);
-    expect(upcomingEntries(list, NOW, TODAY_KST, 10).map((x) => x.fixtureId)).toEqual(['a', 'b', 'c', 'd']);
+    // 오늘 예정 시각이 지난 'past'(지연 시작)도 오늘 할 일로 앞에 선다
+    expect(upcomingEntries(list, NOW, TODAY_KST, 3).map((x) => x.fixtureId)).toEqual(['past', 'a', 'b']);
+    expect(upcomingEntries(list, NOW, TODAY_KST, 10).map((x) => x.fixtureId)).toEqual(['past', 'a', 'b', 'c', 'd']);
   });
 
   it('nextMatch 는 날짜와 상관없이 지금 이후 가장 가까운 예정 경기, 없으면 null', () => {
@@ -199,6 +207,15 @@ describe('오늘·다음 경기', () => {
     expect(nextMatch(list, NOW)?.round).toBe('4주차');
     expect(nextMatch([list[2], list[3]], NOW)).toBeNull();
     expect(nextMatch([], NOW)).toBeNull();
+  });
+
+  it('오늘 남은 경기가 지연 시작 하나뿐이면 그 경기가 다음 경기, 어제의 옛 예정은 아니다', () => {
+    const mk = (id: string, at: string) => makeLeagueEntry({ fixtureId: id, status: 'scheduled', score: null, scoreStatus: 'unavailable', scheduledAt: at });
+    const delayed = mk('delayed', kst(TODAY_KST, 9));
+    const ended = makeLeagueEntry({ fixtureId: 'done', status: 'ended', scheduledAt: TODAY_10 });
+    expect(nextMatch([ended, delayed], NOW)?.fixtureId).toBe('delayed');
+    expect(nextMatch([ended, delayed, mk('later-week', kst('2026-12-13', 10))], NOW)?.fixtureId).toBe('delayed');
+    expect(nextMatch([ended, mk('yesterday', kst('2026-12-05', 18))], NOW)).toBeNull();
   });
 
   it('받기 주기: 진행 중·오늘 예정·결과 확정 대기가 하나라도 있으면 일, 없으면 아님', () => {

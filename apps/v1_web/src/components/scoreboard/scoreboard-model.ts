@@ -48,10 +48,11 @@ function byTime(a: PublicScheduleEntry, b: PublicScheduleEntry): number {
   return a.fixtureNumber - b.fixtureNumber || a.fixtureId.localeCompare(b.fixtureId);
 }
 
-/** 아직 시작하지 않았고 예정 시각이 지금 이후인 경기. 시각이 지난 채 시작 안 한 경기는 다음 경기로 보지 않는다. */
+/** 아직 시작하지 않은 경기 중 예정 시각이 지금 이후이거나, 오늘 예정이라 지연 시작을 기다리는 경기. 지난 날의 옛 예정은 뺀다. */
 function isUpcoming(entry: PublicScheduleEntry, nowMs: number): boolean {
   const ms = scheduledMs(entry);
-  return entry.status === 'scheduled' && ms !== null && ms >= nowMs;
+  if (entry.status !== 'scheduled' || ms === null) return false;
+  return ms >= nowMs || kstDateOf(entry) === toKstDateString(new Date(nowMs));
 }
 
 // ── 구장 ──

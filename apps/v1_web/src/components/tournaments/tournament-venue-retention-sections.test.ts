@@ -83,20 +83,21 @@ describe('TournamentVenuePrepSection — 현장 안내', () => {
     expect(screen.getByRole('link', { name: '공지 보기' })).toHaveAttribute('href', '#announcement-ann-venue');
   });
 
-  it('장소가 없는 극히 드문 경우에는 공지 확인 폴백만 보이고 지도 링크는 없다', () => {
-    const { unmount } = render(createElement(TournamentVenuePrepSection, { place: null, announcements: [] }));
-    expect(screen.getByText('운영진 공지 확인')).toBeInTheDocument();
-    expect(screen.getByText('공지 대기')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /카카오맵/ })).not.toBeInTheDocument();
-    unmount();
+  it('장소도 공지도 없으면 현장 안내 섹션 자체를 그리지 않는다', () => {
+    const { container } = render(createElement(TournamentVenuePrepSection, { place: null, announcements: [] }));
+    expect(container).toBeEmptyDOMElement();
+  });
 
+  it('장소가 없는 극히 드문 경우에는 장소 공지 행만 보이고 지도 링크는 없다', () => {
     render(
       createElement(TournamentVenuePrepSection, {
         place: null,
         announcements: [{ id: 'ann-venue', title: '주차 안내', category: 'venue' }],
       }),
     );
+    expect(screen.getByText('현장 안내')).toBeInTheDocument();
     expect(screen.getByText('확인 가능')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /카카오맵/ })).not.toBeInTheDocument();
   });
 });
 

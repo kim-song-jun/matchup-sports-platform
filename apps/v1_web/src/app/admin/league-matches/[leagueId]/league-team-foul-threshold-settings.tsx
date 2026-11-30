@@ -8,6 +8,7 @@ import {
   DEFAULT_TEAM_FOUL_THRESHOLD,
   parseTeamFoulThresholdInput,
   TEAM_FOUL_THRESHOLD_ERROR,
+  TEAM_FOUL_THRESHOLD_HINT,
 } from '@/lib/team-foul-counter';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
 
@@ -81,7 +82,7 @@ export function LeagueTeamFoulThresholdSettings({ league, canWrite, showToast }:
         {canWrite && !editing && loaded && <button type="button" onClick={startEditing} className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px]">수정</button>}
       </div>
       <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-        한 팀의 파울이 이 개수에 이르면 경기 운영 화면이 &lsquo;다음부터 10m 프리킥&rsquo;으로 예고하고, 이 개수를 넘으면 &lsquo;10m 프리킥&rsquo;으로 알려요. 경기 진행 중에도 바꿀 수 있어요.
+        {TEAM_FOUL_THRESHOLD_HINT} 경기 중에도 바꿀 수 있어요.
       </p>
       {canWrite && loaded && <TeamFoulPublicSwitch checked={shown} onChange={(next) => void toggleShown(next)} disabled={update.isPending} />}
       {editing && <div className="mt-4 border-t border-[var(--border)] pt-4">

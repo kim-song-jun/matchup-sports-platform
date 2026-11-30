@@ -108,6 +108,7 @@ describe('TournamentOverviewSection — 채워야 할 설정', () => {
     expect(within(row('정산 계좌')).getByRole('link')).toHaveAttribute('href', `${BASE}/info?edit=entry`);
     expect(within(row('대진')).getByRole('link')).toHaveAttribute('href', `${BASE}/bracket`);
     expect(within(row('공지')).getByRole('link')).toHaveAttribute('href', `${BASE}/announcements`);
+    expect(within(row('공지')).queryByText(/공지로 남겨요/)).toBeNull();
   });
 
   it('스태프 면처럼 기본 경로가 다르면 그 경로 아래로 보낸다', () => {

@@ -9,6 +9,7 @@ import {
   type CreateMockTournamentInput,
   type CreateMockTournamentResult,
 } from '@/hooks/use-v1-api';
+import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import { extractErrorMessage } from '@/lib/error-message';
 
 const FORMATS: Array<{ value: NonNullable<CreateMockTournamentInput['format']>; label: string }> = [
@@ -109,20 +110,21 @@ export function MockSeedPanel() {
         </h2>
       </div>
       <p className="mt-1 text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">
-        조건에 맞는 테스트 대회를 하나 만들어요. 팀 등록·명단·경기(운영 콘솔)까지 준비해요.
-        {ranked || staged ? '단계형 대회는 참가팀을 배정하면서 경기 명단도 함께 반영해요.' : <>라인업은 기본적으로 비워 두니 직접 제출해 보시고, 그 다음 단계를 테스트하려면{' '}<strong>라인업까지 제출</strong>을 켜세요.</>}
+        팀·명단·경기까지 갖춘 테스트 대회를 만들어요.{' '}
+        {ranked || staged ? '단계형 대회는 참가팀을 배정하면서 경기 명단도 함께 반영해요.' : '라인업은 「라인업까지 제출」을 켤 때만 채워요.'}
       </p>
       {staged && <p className="mt-2 tm-text-caption text-[var(--text-muted)]">예선 조별리그 → 각 조 상위 2팀 본선 토너먼트로 만들어요. 세부 설정은 생성 후 대진의 ‘단계·진출팀 관리 → 구성 수정’에서 바꿀 수 있어요. 경기 결과는 비워 둬요.</p>}
-      <p className="mt-1 text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">
-        지금 쓸 수 있는 테스트 팀 <strong>{usableTeamCount}팀</strong> (최대 {maxTeamCount}팀까지 만들 수 있어요).
-        실제 사용자가 섞인 팀은 쓰지 않아요.
-        {ranked ? <> 등록 명단 7명을 채울 수 있도록 멤버가 7명 이상인 테스트 팀만 사용해요.</> : minPlayersPerTeam > 0 ? (
-          <>
-            {' '}이 대회 설정은 선발 <strong>{minPlayersPerTeam}명</strong> 이상이라, 멤버가 그보다 적은 팀은
-            라인업을 제출할 수 없어 제외돼요.
-          </>
-        ) : null}
-      </p>
+      <div className="mt-1 text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">
+        <InfoDisclosure lead={<>쓸 수 있는 테스트 팀 <strong>{usableTeamCount}팀</strong> · 한 대회 최대 {maxTeamCount}팀</>}>
+          실제 사용자가 섞인 팀은 쓰지 않아요.
+          {ranked ? <> 등록 명단 7명을 채울 수 있도록 멤버가 7명 이상인 테스트 팀만 사용해요.</> : minPlayersPerTeam > 0 ? (
+            <>
+              {' '}이 대회 설정은 선발 <strong>{minPlayersPerTeam}명</strong> 이상이라, 멤버가 그보다 적은 팀은
+              라인업을 제출할 수 없어 제외돼요.
+            </>
+          ) : null}
+        </InfoDisclosure>
+      </div>
 
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">

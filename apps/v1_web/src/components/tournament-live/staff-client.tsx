@@ -151,7 +151,7 @@ function TournamentFieldsSection({
         <div className="min-w-0 flex-1">
           <div role="heading" aria-level={2}><SectionTitle id="tournament-fields-heading" title="구장" compact /></div>
           <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)] mt-0.5">
-            경기 설정과 스태프 배정에서 같은 구장을 선택해요. 기존 경기 장소도 이름별로 모을 수 있어요.
+            경기 설정과 스태프 배정에서 이 구장을 골라요.
           </p>
         </div>
       </div>
@@ -326,7 +326,6 @@ export function StaffClient({ tournamentId }: Props) {
       <OpsPageHeader
         tournamentTitle={tournament.data?.title}
         title="스태프·구장"
-        description="대회 운영을 도와주는 스태프의 배정 현황이에요."
         action={
           canManage ? (
             <button
@@ -377,7 +376,7 @@ export function StaffClient({ tournamentId }: Props) {
         </div>
       ) : items.length === 0 ? (
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-          <AdminEmpty title="배정된 스태프가 없어요" description="스태프를 배정해 대회 운영을 나눠 맡겨보세요." />
+          <AdminEmpty title="배정된 스태프가 없어요" />
         </div>
       ) : (
         <>

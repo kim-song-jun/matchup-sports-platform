@@ -71,6 +71,13 @@ async function openReview(finalName: string) {
 }
 
 describe('토너먼트별 독립 진출팀 배정', () => {
+  it('직접 바꾸면 수동 배치가 된다는 것만 안내한다', async () => {
+    handlers(savedView());
+    show();
+    await screen.findByRole('table', { name: 'A조 · 확정 순위표' });
+    expect(screen.getByText('직접 바꾸면 수동 배치가 돼요.')).toBeInTheDocument();
+    expect(screen.queryByText(/중복 선택할 수 없어요/)).not.toBeInTheDocument();
+  });
   it('확정 전에는 저장하지 않고 선택한 결선만 확정한 뒤 다른 결선을 계속 선택한다', async () => {
     let view = savedView(); const requests: unknown[] = [];
     handlers(view);

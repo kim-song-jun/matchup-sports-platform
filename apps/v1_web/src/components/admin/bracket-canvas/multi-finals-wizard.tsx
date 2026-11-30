@@ -60,7 +60,7 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
   // Rules stored before rank-first ordering keep their old seed order until they are saved again.
   const needsReorder = finals.some((f, i) => f.rules.some((rule, j) => rule.groupId !== seedOrders[i][j].groupId || rule.rank !== seedOrders[i][j].rank));
   async function resetBracket() {
-    if (!server || busy || !await confirm({ title: '대진 초기화', confirmationText: '초기화한다', message: '예선과 결선의 모든 대진·일정·대진 자리와 진출팀 선택을 삭제해요. 참가 신청, 예선 조 설정과 팀 선택, 토너먼트 규칙은 유지해요. 시작했거나 기록·결과가 있는 경기가 있으면 초기화할 수 없어요. 초기화할까요?', confirmLabel: '대진 초기화', tone: 'danger' })) return;
+    if (!server || busy || !await confirm({ title: '대진 초기화', confirmationText: '초기화한다', message: '예선과 결선의 모든 대진·일정·대진 자리와 진출팀 선택을 삭제해요. 참가 신청, 예선 조 설정과 팀 선택, 토너먼트 규칙은 유지해요. 초기화할까요?', confirmLabel: '대진 초기화', tone: 'danger' })) return;
     try {
       const result = await api.reset.mutateAsync({ expectedRevision: server.revision });
       hydrate(result); setDirty(false); setError(''); setNotice('대진을 초기화했어요. 예선 편성과 팀 선택을 수정한 뒤 별도로 저장해 주세요.'); api.preview.reset(); requestId.current = null; setStep(0);
@@ -120,7 +120,7 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
             <Button variant="neutral" onClick={() => { setFinals(rows => rows.map(final => ({ ...final, registrationIds: final.registrationIds == null ? final.registrationIds : final.registrationIds.filter(id => registrations.some(reg => reg.id === id)) }))); setDirty(true); }}>확정 명단에 없는 팀 제외</Button>
           </div> : null}
           {step === 0 ? <>
-            <SectionTitle title="예선 조 편성" /><p className="tm-text-label text-[var(--text-muted)]">예선은 조별리그로 진행해요. 확정 참가팀을 직접 선택하거나 자동 배정할 수 있고, 빈 자리는 생성 후에도 채울 수 있어요.</p>
+            <SectionTitle title="예선 조 편성" /><p className="tm-text-label text-[var(--text-muted)]">빈 자리는 만든 뒤에도 채울 수 있어요.</p>
             {configured && <Button variant="outline" disabled={busy || remainingFixtures === 0 && !server.generated} onClick={() => void resetBracket()}>대진 초기화</Button>}
             {!editable ? <><p className="tm-text-label">기존 대진이 있어 예선 편성을 수정할 수 없어요. 수정하려면 별도의 대진 초기화를 먼저 실행해 주세요.</p>{groups.map(g => <p key={g.id} className="tm-text-label">{g.name} · {g.capacity}팀 · {g.legs}회전</p>)}</> : <>
             {configured && <p role="status" className="tm-text-label">대진이 없어 저장된 예선 편성을 수정할 수 있어요. 저장하면 예선 대진을 다시 만들어요.</p>}
@@ -148,13 +148,13 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
             </>}
           </> : null}
           {step === 1 ? <>
-            <SectionTitle title={rulesOnly ? "토너먼트별 진출 규칙" : "토너먼트 이름과 자리 수"} /><p className="tm-text-label text-[var(--text-muted)]">{rulesOnly ? "각 조의 몇 위를 어느 토너먼트로 보낼지 선택해요. 이미 확정한 팀은 유지하며, 새 추천을 적용하려면 토너먼트별 진출팀 배정에서 다시 확정해 주세요." : "이름과 자리 수로 빈 대진을 먼저 만들어요. 순위별 목적지는 별도의 토너먼트 배정 규칙에서 설정해요."}</p>
+            <SectionTitle title={rulesOnly ? "토너먼트별 진출 규칙" : "토너먼트 이름과 자리 수"} /><p className="tm-text-label text-[var(--text-muted)]">{rulesOnly ? "이미 확정한 팀은 그대로예요. 새 추천은 「진출팀 배정」에서 다시 확정해요." : "이름과 자리 수로 빈 대진을 먼저 만들어요. 순위별 목적지는 별도의 토너먼트 배정 규칙에서 설정해요."}</p>
             {!rulesOnly ? <>
             {finals.map((f, index) => <div key={index} className="grid items-end gap-3 border-b border-[var(--border)] pb-3 sm:grid-cols-[1fr_auto_auto_auto]"><label className="tm-text-label">토너먼트 {index + 1} 이름<input aria-label={`토너먼트 ${index + 1} 이름`} className={control} value={f.name} maxLength={80} onChange={e => changeFinal(index, { name: e.target.value })} /></label><label className="tm-text-label">자리 수<input aria-label={`토너먼트 ${index + 1} 자리 수`} className={control} type="number" min={2} value={f.capacity ?? f.registrationIds?.length ?? f.rules.length} disabled={rulesOnly} onChange={e => changeFinal(index, { capacity: Number(e.target.value), registrationIds: null })} /></label><label className="flex min-h-11 items-center gap-2 tm-text-label"><input type="checkbox" checked={f.thirdPlace} onChange={e => changeFinal(index, { thirdPlace: e.target.checked })} />3·4위전</label><Button variant="neutral" onClick={() => { setFinals(rows => rows.filter((_, i) => i !== index)); setDirty(true); }}>토너먼트 삭제</Button></div>)}
             <Button variant="neutral" onClick={() => { setFinals(rows => [...rows, { name: `토너먼트 ${rows.length + 1}`, capacity: 2, rules: [], thirdPlace: false, registrationIds: null }]); setDirty(true); }}>토너먼트 추가</Button>
             </> : <div className="space-y-2">
               {finals.map(f => <p key={f.name} className="tm-text-label">{f.name} · {f.capacity ?? f.rules.length}자리 · {f.rules.length}개 순위 연결</p>)}
-              {finals.length > 0 ? <p className="tm-text-caption text-[var(--text-caption)]">저장하면 순위가 높은 팀부터 시드를 받아요. 같은 순위끼리는 조 순서대로예요(임시 기본값). 진출팀 배정 화면에서 바꿀 수 있어요.</p> : null}
+              {finals.length > 0 ? <p className="tm-text-caption text-[var(--text-caption)]">순위가 높은 팀부터 시드를 받아요. 「진출팀 배정」에서 바꿀 수 있어요.</p> : null}
             </div>}
             {rulesOnly && groups.map(g => <fieldset key={g.id} className="space-y-2"><legend className="tm-text-body font-semibold">{g.name} · {finals.reduce((sum, f) => sum + f.rules.filter(rule => rule.groupId === g.id).length, 0)}팀 기본 진출</legend>
               {Array.from({ length: Number.isSafeInteger(g.capacity) && g.capacity > 0 ? g.capacity : 0 }, (_, rankIndex) => {
@@ -164,7 +164,7 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
                   <span className="flex min-h-11 items-center gap-1 whitespace-nowrap">{seed > 0 ? <><b className="inline-flex h-6 items-center rounded-full bg-[var(--blue50)] px-2 tm-text-caption font-bold text-[var(--blue700)]">시드 {seed}</b>{seed <= byeSeedCount(capacityOf(finals[target])) ? <span className="tm-text-caption font-semibold text-[var(--text-muted)]">부전승</span> : null}</> : null}</span></label>;
               })}
             </fieldset>)}
-            {!configured ? <p className="tm-text-caption">다음 단계로 이동하면 예선 대진과 기본 규칙을 저장해요. 대진 생성 후 토너먼트 배정 규칙에서 순위별 목적지를 설정해 주세요.</p> : null}
+            {!configured ? <p className="tm-text-caption">다음으로 가면 예선 대진과 기본 규칙이 저장돼요.</p> : null}
           </> : null}
           {step === 3 && api.preview.data ? <>
             <SectionTitle title="결선 대진 미리보기" />

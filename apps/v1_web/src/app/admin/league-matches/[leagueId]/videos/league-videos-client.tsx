@@ -158,7 +158,7 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
   return (
     <div className="tm-content-enter">
       <p className="mb-4 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
-        경기마다 하이라이트·중계 영상을 등록해요. 외부 링크를 붙이거나 {VIDEO_UPLOAD_EXTENSION_LABEL} 파일을 {VIDEO_UPLOAD_MAX_LABEL}까지 직접 올릴 수 있어요. 등록한 영상은 리그 경기 상세에서 바로 재생돼요.
+        외부 링크나 {VIDEO_UPLOAD_EXTENSION_LABEL.replaceAll(', ', '·')} 파일을 {VIDEO_UPLOAD_MAX_LABEL}까지 올려요.
       </p>
 
       {videos.isPending ? (

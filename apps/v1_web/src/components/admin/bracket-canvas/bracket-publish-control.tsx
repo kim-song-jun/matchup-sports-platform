@@ -100,7 +100,7 @@ export function BracketPublishControl({
     const ok = await confirm({
       title: published ? '대진표 공개 취소' : '공개 예약 취소',
       message: published
-        ? '대진표를 다시 비공개로 되돌려요. 공개 페이지에서는 대진표가 보이지 않고 준비 중 안내만 남아요. 이미 대진표를 본 참가자의 기억까지 되돌릴 수는 없어요.'
+        ? '대진표를 비공개로 돌려요. 공개 화면에는 준비 중 안내만 남아요.'
         : '예약된 공개를 취소해요. 대진표는 계속 비공개로 남아요.',
       confirmLabel: published ? '비공개로 되돌리기' : '예약 취소',
       tone: 'danger',

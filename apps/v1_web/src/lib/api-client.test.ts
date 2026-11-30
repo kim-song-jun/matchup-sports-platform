@@ -133,6 +133,13 @@ describe('v1Api error reporting', () => {
     [403, 'ACCOUNT_WITHDRAWAL_PENDING'],
     [400, 'PASSWORD_TOO_COMMON'],
     [429, 'SMS_DAILY_LIMIT_EXCEEDED'],
+    [429, 'VERIFICATION_SEND_QUOTA_EXCEEDED'],
+    [429, 'TEAM_CONTACT_DAILY_LIMIT_EXCEEDED'],
+    [400, 'STEP_UP_CODE_INVALID'],
+    [410, 'STEP_UP_EXPIRED'],
+    [429, 'STEP_UP_TOO_MANY_ATTEMPTS'],
+    [429, 'STEP_UP_RESEND_COOLDOWN'],
+    [429, 'STEP_UP_SEND_LIMIT'],
   ])('does not report the designed state %i %s', async (statusCode, code) => {
     expect(await failWith(statusCode, code)).not.toHaveBeenCalled();
   });
@@ -142,8 +149,23 @@ describe('v1Api error reporting', () => {
     [403, 'PERMISSION_DENIED'],
     [400, 'VALIDATION_ERROR'],
     [429, 'TOO_MANY_REQUESTS'],
+    [410, 'GONE'],
   ])('still reports %i %s', async (statusCode, code) => {
     expect(await failWith(statusCode, code)).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
+  });
+
+  // A designed code under another status is a different failure, so the match needs both.
+  it('still reports a designed code that arrives with another status', async () => {
+    expect(await failWith(400, 'STEP_UP_SEND_LIMIT')).toHaveBeenCalledWith(
+      expect.objectContaining({ context: expect.objectContaining({ statusCode: 400, code: 'STEP_UP_SEND_LIMIT' }) }),
+    );
+  });
+
+  // Missing mail delivery is a server misconfiguration, not guidance the screen can resolve.
+  it('still reports STEP_UP_UNAVAILABLE as an error', async () => {
+    expect(await failWith(503, 'STEP_UP_UNAVAILABLE')).toHaveBeenCalledWith(
+      expect.objectContaining({ level: 'error', context: expect.objectContaining({ code: 'STEP_UP_UNAVAILABLE' }) }),
+    );
   });
 
   it('reports API errors to the client-error reporter before rethrowing', async () => {

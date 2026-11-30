@@ -143,6 +143,44 @@ describe('마이 메뉴 분류 — 서랍을 바꿔도 목적지는 그대로', 
   });
 });
 
+describe('마이 메뉴 행 — 이름을 되풀이하는 설명 줄이 없다', () => {
+  function rowTexts(sectionName: string) {
+    const section = screen.getByRole('heading', { name: sectionName }).closest('section');
+    return Array.from(section!.querySelectorAll('a.tm-my-menu-row')).map((el) => el.textContent);
+  }
+
+  it('받은 소식·내 활동·내 팀·설정·문의 행은 이름만 보인다', () => {
+    mockBaseHooks();
+    apiMocks.useV1Reviews.mockReturnValue({ data: { items: [{ reviewId: 'r-1' }] } });
+
+    render(<MyHomePageClient />);
+
+    expect(rowTexts('받은 소식')).toEqual(['채팅', '받은 초대', '리뷰', '보낸 가입 신청']);
+    expect(rowTexts('내 활동')).toEqual(['참여한 매치', '내가 만든 매치', '내 활동 기록']);
+    expect(rowTexts('내 팀')).toEqual(['내 팀', '내 리그', '내 일정']);
+    expect(rowTexts('설정·문의')).toEqual(['프로필 수정', '운동 정보', '계정 설정본인인증 완료이메일 로그인', '문의하기']);
+  });
+
+  it('작성할 후기가 없을 때만 리뷰 행에 설명이 남는다 — 있을 때는 남은 후기 카드가 같은 말을 한다', () => {
+    mockBaseHooks();
+
+    render(<MyHomePageClient />);
+
+    expect(rowTexts('받은 소식')).toContain('리뷰작성한 리뷰와 받은 리뷰를 확인해요');
+  });
+
+  it('설명이 없는 행은 한 줄 행 높이를 받고, 설명이 있는 행은 받지 않는다', () => {
+    mockBaseHooks();
+
+    render(<MyHomePageClient />);
+
+    const chat = screen.getByRole('link', { name: /^채팅/ });
+    expect(chat).toHaveClass('tm-my-menu-row-single');
+    const review = screen.getByRole('link', { name: /^리뷰/ });
+    expect(review).not.toHaveClass('tm-my-menu-row-single');
+  });
+});
+
 describe('중복 표기 정리 — 같은 사실을 두 번 세지 않는다', () => {
   it('활동 요약의 첫 라벨이 카드 제목("활동")과 겹치지 않는다', () => {
     mockBaseHooks();

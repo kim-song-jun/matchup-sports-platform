@@ -69,6 +69,13 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('관리자 매치 목록의 URL 조회 조건', () => {
+  it('제목 아래에 검색창·상태 필터가 말하는 소개 문장을 두지 않는다', () => {
+    render(<AdminMatchesPage />);
+
+    expect(screen.getByRole('heading', { name: '매치 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/상태를 검색하고 관리해요/)).not.toBeInTheDocument();
+  });
+
   it('새로 마운트할 때 검색·완료·페이지와 실제 목록 결과를 즉시 복원한다', () => {
     window.history.replaceState(null, '', '/admin/matches?q=1.0.3&status=completed&page=2');
     render(<AdminMatchesPage />);

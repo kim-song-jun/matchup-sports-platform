@@ -114,6 +114,15 @@ function renderPage(role: V1TournamentStaffRole = 'PLATFORM_OPS') {
 }
 
 describe('ResultsPageClient', () => {
+  it('제목 아래 소개 문장이 없고, 끝난 경기가 없을 때 빈 상태도 제목만 말한다', async () => {
+    pages = [{ items: [], nextCursor: null }];
+    renderPage();
+
+    expect(await screen.findByText('아직 끝난 경기가 없어요')).toBeInTheDocument();
+    expect(screen.queryByText(/결과를 확정하거나 고쳐요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/여기에서 결과를 확정해요/)).not.toBeInTheDocument();
+  });
+
   it('끝난 경기를 확정 대기와 확정됨 두 묶음으로 보여 주고, 점수는 확정됨 줄에만 둔다', async () => {
     renderPage();
 

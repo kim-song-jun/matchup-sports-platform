@@ -89,6 +89,16 @@ describe('MyInvitationsPageView — 받은 초대 아이템별 처리 상태', (
     expect(onAccept).toHaveBeenCalledWith('inv-b');
   });
 
+  it('받은 초대가 없으면 한 줄 설명과 팀 둘러보기 버튼 하나만 보인다', () => {
+    render(<MyInvitationsPageView model={baseModel()} />);
+
+    expect(screen.getByText('받은 초대가 없어요')).toBeInTheDocument();
+    expect(screen.getByText('초대를 받으면 여기에 떠요.')).toBeInTheDocument();
+    // 버튼이 이미 말하는 "팀을 둘러볼 수 있어요"는 문장으로 되풀이하지 않는다.
+    expect(screen.queryByText(/먼저 팀을 둘러볼 수도 있어요/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '팀 둘러보기' })).toHaveAttribute('href', '/teams');
+  });
+
   it('조회 실패 시 에러+재시도 UI를 보여준다', () => {
     const onRetry = vi.fn();
     const model = baseModel({ error: true, onRetry });
@@ -133,6 +143,15 @@ describe('MyJoinApplicationsPageView — 보낸 가입 신청 상태 표시', ()
       ...overrides,
     };
   }
+
+  it('보낸 신청이 없으면 한 줄 설명과 팀 둘러보기 버튼만 보인다', () => {
+    render(<MyJoinApplicationsPageView model={applicationsModel()} />);
+
+    expect(screen.getByText('보낸 가입 신청이 없어요')).toBeInTheDocument();
+    expect(screen.getByText('신청하면 여기서 진행을 봐요.')).toBeInTheDocument();
+    expect(screen.queryByText(/진행 상태를 여기에서 확인할 수 있어요/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '팀 둘러보기' })).toHaveAttribute('href', '/teams');
+  });
 
   it('승인 대기 건에만 취소 버튼이 붙고, 처리된 건은 결과만 보여준다', () => {
     const onWithdraw = vi.fn();
@@ -257,7 +276,6 @@ describe('MyTeamsPageView', () => {
       roleLabel: '멤버',
       members: 12,
       manner: '4.5',
-      next: '다음 경기 없음',
       description: '',
       ...overrides,
     };
@@ -267,6 +285,21 @@ describe('MyTeamsPageView', () => {
     render(<MyTeamsPageView model={{ teams: [team()], summary: [] }} />);
 
     expect(screen.getByRole('link', { name: /성수 FC/ })).toHaveAttribute('href', '/teams/team-1');
+  });
+
+  it('팀 카드는 역할 칩이 이미 말하는 할 수 있는 일을 문장으로 되풀이하지 않는다', () => {
+    render(<MyTeamsPageView model={{
+      teams: [team({ role: 'owner', roleLabel: '팀장' }), team({ id: 'team-2', name: '마포 FC' })],
+      summary: [],
+    }} />);
+
+    expect(screen.getByText('팀장')).toBeInTheDocument();
+    expect(screen.getByText('멤버')).toBeInTheDocument();
+    expect(screen.queryByText(/팀매치/)).not.toBeInTheDocument();
+    // 카드 글자는 이름·역할·종목/지역/인원 두 줄뿐이다.
+    const cards = screen.getAllByRole('link', { name: /FC/ });
+    expect(cards).toHaveLength(2);
+    expect(cards[0].querySelectorAll('.tm-text-caption')).toHaveLength(1);
   });
 });
 
@@ -283,7 +316,7 @@ describe('설정의 로그인 방법 진입 경로', () => {
     render(<SettingsPageView model={settingsModel} />);
     const row = screen.getByRole('link', { name: /^로그인 방법/ });
     expect(row).toHaveAttribute('href', '/my/settings/login-methods');
-    expect(row).toHaveTextContent('카카오·Apple을 연결해 한 계정으로 로그인해요');
+    expect(row.textContent).toBe('로그인 방법');
     expect(row.closest('section')?.querySelector('a.tm-my-menu-row')).toBe(row);
   });
 });
@@ -293,7 +326,7 @@ describe('설정의 로그인 기기 진입 경로', () => {
     render(<SettingsPageView model={settingsModel} />);
     const row = screen.getByRole('link', { name: /^로그인 기기/ });
     expect(row).toHaveAttribute('href', '/my/settings/devices');
-    expect(row).toHaveTextContent('다른 기기의 로그인을 한 번에 끊어요');
+    expect(row.textContent).toBe('로그인 기기');
     // 만료 장치가 없는 "새로 생겼어요" 표시는 두지 않는다.
     expect(row).not.toHaveTextContent('새로 생겼어요');
     const rows = Array.from(row.closest('section')?.querySelectorAll('a.tm-my-menu-row') ?? []);
@@ -318,6 +351,23 @@ describe('설정의 비밀번호·약관 진입 경로', () => {
         'href', `/terms?document=${document}`,
       );
     });
+  });
+  it('약관 목록은 이름과 시행일만 보여주고 이름을 되풀이하는 설명 줄은 두지 않는다', () => {
+    render(<LegalPageView model={settingsModel} />);
+    expect(screen.getByRole('link', { name: /^이용약관/ }).textContent).toBe('이용약관2026.05');
+    expect(screen.getByRole('link', { name: /^개인정보 처리방침/ }).textContent).toBe('개인정보 처리방침2026.05');
+    expect(screen.getByRole('link', { name: /^위치기반 서비스 약관/ }).textContent).toBe('위치기반 서비스 약관선택');
+  });
+  it('설정 메뉴 행은 이름을 되풀이하는 설명 줄 없이 한 줄 행으로 그린다', () => {
+    const { container } = render(<SettingsPageView model={settingsModel} />);
+    const labels = ['로그인 방법', '로그인 기기', '위치 및 활동 지역', '알림 설정', '화면 테마', '경기 기록 공개', '대회 기록 실명 표시', '선수 카드'];
+    for (const label of labels) {
+      const row = screen.getByRole('link', { name: new RegExp(`^${label}$`) });
+      expect(row.textContent).toBe(label);
+      expect(row).toHaveClass('tm-my-menu-row-single');
+    }
+    // 설명이 남아 있는 행(약관 및 정책·회원 탈퇴)은 단일 행 높이를 받지 않는다.
+    expect(container.querySelector('a.tm-my-menu-row:not(.tm-my-menu-row-single)')).not.toBeNull();
   });
 });
 

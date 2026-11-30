@@ -164,6 +164,126 @@ describe('초대 링크', () => {
     expect(attempts).toBe(2);
   });
 
+  it.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('직접 누른 「새 링크 만들기」가 $code 에 막히면 창만 뜨고, 창을 닫은 카드는 오류 안내 없이 「아직 링크가 없어요」와 버튼만 남는다', async ({ code, message, details, modalTitle, dismiss }) => {
+    const user = userEvent.setup();
+    start('owner');
+    server.use(
+      http.post(`*/api/v1/teams/${teamId}/invite-link`, () =>
+        HttpResponse.json(
+          { status: 'error', statusCode: 403, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' },
+          { status: 403 },
+        ),
+      ),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TeamInviteGatherPageClient teamId={teamId} />
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: '새 링크 만들기' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '새 링크 만들기' })).toBeEnabled());
+
+    expect(screen.queryByText(modalTitle)).not.toBeInTheDocument();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
+  });
+
+  it('자동 만들기가 서버 오류로 실패한 뒤 다시 누른 「새 링크 만들기」가 게이트에 막혀도 「링크를 준비하고 있어요」에 갇히지 않고 안내 한 줄과 버튼을 보여 준다', async () => {
+    const user = userEvent.setup();
+    start('owner');
+    let attempts = 0;
+    server.use(
+      http.post(`*/api/v1/teams/${teamId}/invite-link`, () => {
+        attempts += 1;
+        return attempts === 1
+          ? HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: '2026-10-01T00:00:00.000Z' }, { status: 500 })
+          : HttpResponse.json(
+              { status: 'error', statusCode: 403, code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, timestamp: '2026-10-01T00:00:00.000Z' },
+              { status: 403 },
+            );
+      }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TeamInviteGatherPageClient teamId={teamId} />
+        <ActivityProfileRequiredModal />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('서버에서 문제가 생겼어요.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '새 링크 만들기' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '다음에 할게요' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(await screen.findByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '새 링크 만들기' })).toBeEnabled();
+    expect(screen.queryByText('링크를 준비하고 있어요…')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
+  it('살아 있는 링크를 새로 바꾸려다 게이트에 막혀도 오류 안내를 겹쳐 그리지 않고 지금 링크를 그대로 보여 준다', async () => {
+    const user = userEvent.setup();
+    const active: V1TeamInviteLink = { teamId, status: 'active', token: inviteLinkToken(7), expiresAt: '2026-10-08T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z' };
+    start('owner', { link: active });
+    server.use(
+      http.post(`*/api/v1/teams/${teamId}/invite-link/reissue`, () =>
+        HttpResponse.json(
+          { status: 'error', statusCode: 403, code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, timestamp: '2026-10-01T00:00:00.000Z' },
+          { status: 403 },
+        ),
+      ),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TeamInviteGatherPageClient teamId={teamId} />
+        <ActivityProfileRequiredModal />
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: '새 링크로 바꾸기' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '새 링크 만들기' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '다음에 할게요' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '새 링크로 바꾸기' })).toBeEnabled());
+
+    expect(screen.queryByText('활동하려면 정보를 먼저 입력해 주세요.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: '초대 링크' })).toHaveValue(`${window.location.origin}/invite/${inviteLinkToken(7)}`);
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: '2026-10-01T00:00:00.000Z' }, { status: 500 }), shown: '서버에서 문제가 생겼어요.' },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '초대 링크를 만들지 못했어요.' },
+  ])('직접 누른 「새 링크 만들기」가 $label 로 실패하면 창은 뜨지 않고 카드 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
+    const user = userEvent.setup();
+    const expired: V1TeamInviteLink = { teamId, status: 'expired', token: null, expiresAt: '2026-09-30T03:00:00.000Z', createdAt: '2026-09-23T03:00:00.000Z' };
+    start('owner', { link: expired });
+    server.use(http.post(`*/api/v1/teams/${teamId}/invite-link`, respond));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TeamInviteGatherPageClient teamId={teamId} />
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: '새 링크 만들기' }));
+
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(shown);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('자동으로 만드는 요청이 게이트가 아닌 다른 이유로 실패하면 오류 안내를 보여 주고 다시 만들 수 있게 한다', async () => {
     const user = userEvent.setup();
     start('owner');
@@ -219,5 +339,57 @@ describe('여러 명 초대', () => {
     expect(screen.queryByRole('button', { name: '김선수 빼기' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ghost@example.com 빼기' })).toBeInTheDocument();
     expect(screen.getByText('ghost@example.com — 가입한 사람을 찾지 못했어요')).toBeInTheDocument();
+  });
+
+  it('여러 명 초대 보내기가 활동 정보 게이트에 막히면 창만 뜨고, 창을 닫아도 오류 안내 없이 담아 둔 사람이 그대로 남는다', async () => {
+    const user = userEvent.setup();
+    start('owner', {
+      link: { teamId, status: 'active', token: inviteLinkToken(3), expiresAt: '2026-10-08T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z' },
+    });
+    server.use(
+      http.post(`*/api/v1/teams/${teamId}/invitations/batch`, () =>
+        HttpResponse.json(
+          { status: 'error', statusCode: 403, code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, timestamp: '2026-10-01T00:00:00.000Z' },
+          { status: 403 },
+        ),
+      ),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TeamInviteGatherPageClient teamId={teamId} />
+        <ActivityProfileRequiredModal />
+      </QueryClientProvider>,
+    );
+    await user.type(await screen.findByRole('textbox', { name: '초대할 사람 추가' }), '김선수{Enter}');
+    await user.click(screen.getByRole('button', { name: '1명에게 초대 보내기' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '다음에 할게요' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: '1명에게 초대 보내기' })).toBeEnabled());
+
+    expect(screen.queryByText('활동하려면 정보를 먼저 입력해 주세요.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '김선수 빼기' })).toBeInTheDocument();
+  });
+
+  it('여러 명 초대 보내기가 서버 오류로 실패하면 카드 안에 오류 안내를 보여 준다', async () => {
+    const user = userEvent.setup();
+    start('owner', {
+      link: { teamId, status: 'active', token: inviteLinkToken(3), expiresAt: '2026-10-08T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z' },
+    });
+    server.use(
+      http.post(`*/api/v1/teams/${teamId}/invitations/batch`, () =>
+        HttpResponse.json(
+          { status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: '2026-10-01T00:00:00.000Z' },
+          { status: 500 },
+        ),
+      ),
+    );
+    renderPage();
+    await user.type(await screen.findByRole('textbox', { name: '초대할 사람 추가' }), '김선수{Enter}');
+    await user.click(screen.getByRole('button', { name: '1명에게 초대 보내기' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('서버에서 문제가 생겼어요.');
+    expect(screen.getByRole('button', { name: '김선수 빼기' })).toBeInTheDocument();
   });
 });

@@ -44,6 +44,7 @@ describe('PushSendForm', () => {
     await user.type(screen.getByLabelText('내용'), '상금과 상품권 안내');
     expect(screen.getByTestId('phone-push-preview')).toHaveTextContent('우승 혜택 안내');
     expect(screen.getByTestId('inbox-push-preview')).toHaveTextContent('상금과 상품권 안내');
+    expect(screen.getByText('기기마다 줄바꿈이 달라질 수 있어요.')).toBeInTheDocument();
     expect(sendMutate).not.toHaveBeenCalled();
   });
 
@@ -144,6 +145,7 @@ describe('PushSendForm', () => {
       render(<PushSendForm />);
       await user.click(screen.getByRole('radio', { name: /대회·리그 참가팀/ }));
       await user.type(screen.getByLabelText(/제목/), '일정 안내');
+      expect(screen.getByRole('note')).toHaveTextContent('확정 팀의 팀원에게 보내요. 확정 전 팀과 공지 알림을 끈 회원은 빠져요.');
       expect(screen.getByRole('button', { name: '참가팀 발송 확인' })).toBeDisabled();
       expect(screen.getByTestId('push-audience-estimate')).toHaveTextContent('대회·리그를 고르면 예상 인원을 보여 드려요.');
 

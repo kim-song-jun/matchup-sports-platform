@@ -36,6 +36,12 @@ describe('인증 안내 화면', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('현재 계정은 이용할 수 없어요');
   });
 
+  it('동의 취소 화면은 원인과 결과만 한 줄로 말한다', () => {
+    render(<AuthExceptionPageView model={getAuthExceptionViewModel('provider-denied')} />);
+    expect(screen.getByText('동의가 취소돼 가입되지 않았어요. 다시 시도해 주세요.')).toBeInTheDocument();
+    expect(screen.queryByText(/같은 방법 또는 다른 로그인으로/)).not.toBeInTheDocument();
+  });
+
   it('이용이 제한된 계정 화면의 고객센터 문의는 문의 화면으로 가는 링크다', () => {
     render(<AuthExceptionPageView model={getAuthExceptionViewModel('blocked')} />);
     expect(screen.getByRole('link', { name: '고객센터 문의' })).toHaveAttribute('href', '/contact');
@@ -59,8 +65,19 @@ describe('로그인 화면', () => {
     expect(screen.getByRole('link', { name: '사업자 정보' })).toHaveAttribute('href', '/landing#business-info');
     expect(screen.queryByRole('region', { name: '사업자 정보' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '개인정보 처리방침' }).closest('p'))
-      .toHaveTextContent('서비스 이용약관과 개인정보 처리방침을 확인할 수 있어요.');
+      .toHaveTextContent(/^이용약관 · 개인정보 처리방침$/);
+    expect(screen.getByRole('link', { name: '이용약관' })).toHaveAttribute('href', '/terms?document=terms');
+    expect(screen.getByRole('link', { name: '개인정보 처리방침' })).toHaveAttribute('href', '/terms?document=privacy');
     expect(screen.queryByText(/동의하는 것으로 간주돼요/)).not.toBeInTheDocument();
+  });
+
+  // 제목 「같이 뛸 사람을 한 번에 찾아요」 밑에 장점 세 줄을 되풀이하지 않는다 — 소개 페이지와 어긋나는 약속도 함께 사라진다.
+  it('제목 아래에 장점 나열을 그리지 않는다', () => {
+    const { container } = renderWithClient(<LoginPageView model={getLoginViewModel(null)} />);
+    expect(container.querySelector('.tm-auth-features')).toBeNull();
+    expect(screen.queryByText(/매치를 추천받아요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/다른 팀과 경기를 잡아요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/기록을 쌓아요/)).not.toBeInTheDocument();
   });
 
   /**
@@ -125,7 +142,7 @@ describe('로그인 화면', () => {
       delete window.TeameetNative;
     });
 
-    it('브라우저: 카카오가 심볼과 문구를 단 전체 폭 버튼이고, 네이버는 버튼 없이 안내 줄로만 알린다', () => {
+    it('브라우저: 카카오가 심볼과 문구를 단 전체 폭 버튼이고, 네이버는 버튼도 안내 줄도 없다', () => {
       configureKakao();
       const { container } = renderWithClient(<LoginPageView model={getLoginViewModel(null)} />);
 
@@ -136,7 +153,7 @@ describe('로그인 화면', () => {
       expect(kakao.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
       expect(screen.queryByRole('button', { name: /네이버/ })).toBeNull();
       expect(container.querySelector('.tm-auth-provider-row')).toBeNull();
-      expect(screen.getByText('네이버 로그인은 준비 중이에요')).toBeInTheDocument();
+      expect(screen.queryByText(/준비 중이에요/)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Apple로 계속하기' })).toBeNull();
     });
 
@@ -152,7 +169,7 @@ describe('로그인 화면', () => {
       expect(apple.compareDocumentPosition(kakao) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it('카카오 로그인 설정이 없는 빌드: 카카오 버튼은 비활성이고 안내 줄에 카카오도 함께 나온다', () => {
+    it('카카오 로그인 설정이 없는 빌드: 카카오 버튼이 스스로 「준비 중」을 알리고 안내 줄은 따로 없다', () => {
       unconfigureKakao();
       renderWithClient(<LoginPageView model={getLoginViewModel(null)} />);
 
@@ -161,7 +178,7 @@ describe('로그인 화면', () => {
       expect(kakao).toHaveClass('tm-btn-block', 'tm-auth-kakao');
       expect(kakao.getAttribute('style')).toBeNull();
       expect(screen.queryByRole('button', { name: '카카오 로그인' })).toBeNull();
-      expect(screen.getByText('카카오·네이버 로그인은 준비 중이에요')).toBeInTheDocument();
+      expect(screen.queryByText(/로그인은 준비 중이에요/)).toBeNull();
     });
   });
 });

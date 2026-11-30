@@ -1010,7 +1010,7 @@ export function TournamentDetailView({
           {/* 일정·참가비 (모바일 전용 — 데스크탑은 우측 레일) */}
           <div className="tm-hide-desktop">
             <InfoRow label="일정" value={scheduleLabel(tournament)} />
-            <ScheduleNoticeCaption kind={tournament.kind} style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
+            <ScheduleNoticeCaption style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
             {showsEntryFee ? <InfoRow label="참가비" value={formatEntryFee(tournament.entryFee)} /> : null}
           </div>
           {/* 항상 표시 */}
@@ -1131,7 +1131,7 @@ export function TournamentDetailView({
         </div>
         <Card pad={0}>
           <InfoRow label="일정" value={scheduleLabel(tournament)} />
-          <ScheduleNoticeCaption kind={tournament.kind} style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
+          <ScheduleNoticeCaption style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
           <InfoRow
             label="참가팀"
             value={
@@ -1367,7 +1367,7 @@ export function TournamentDetailView({
             {scheduleLabel(tournament)}
           </span>
         </div>
-        <ScheduleNoticeCaption kind={tournament.kind} style={{ marginTop: 0 }} />
+        <ScheduleNoticeCaption style={{ marginTop: 0 }} />
         {showsCapacity ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>정원</span>
@@ -1416,7 +1416,7 @@ export function TournamentDetailView({
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>일정</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{scheduleLabel(tournament)}</span>
         </div>
-        <ScheduleNoticeCaption kind={tournament.kind} style={{ marginTop: 0 }} />
+        <ScheduleNoticeCaption style={{ marginTop: 0 }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>
             {showsCapacity ? '정원' : '참가팀'}
@@ -1470,7 +1470,7 @@ export function TournamentDetailView({
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>일정</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{scheduleLabel(tournament)}</span>
         </div>
-        <ScheduleNoticeCaption kind={tournament.kind} style={{ marginTop: 0 }} />
+        <ScheduleNoticeCaption style={{ marginTop: 0 }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>{showsCapacity ? '정원' : '참가팀'}</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{showsCapacity ? `${reservedTeamCount}/${teamCapacity}팀` : `${tournament.confirmedCount}팀`}</span>
@@ -1504,7 +1504,7 @@ export function TournamentDetailView({
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>일정</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{scheduleLabel(tournament)}</span>
         </div>
-        <ScheduleNoticeCaption kind={tournament.kind} style={{ marginTop: 0 }} />
+        <ScheduleNoticeCaption style={{ marginTop: 0 }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>{showsCapacity ? '정원' : '참가팀'}</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{showsCapacity ? `${reservedTeamCount}/${teamCapacity}팀` : `${tournament.confirmedCount}팀`}</span>
@@ -1834,10 +1834,7 @@ function StandingsMovedNotice({ tournamentId }: { tournamentId: string }) {
           <Trophy size={18} color="var(--text-strong)" strokeWidth={2} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>실시간 순위표는 대진표에서 확인하세요</div>
-          <div className="tm-text-caption" style={{ color: 'var(--text-caption)', marginTop: 2 }}>
-            조별 순위와 결선 진행 상황을 한 곳에서 볼 수 있어요.
-          </div>
+          <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>실시간 순위표 보기</div>
         </div>
         <ChevronRight size={16} strokeWidth={2.4} style={{ color: 'var(--text-caption)', flexShrink: 0 }} aria-hidden="true" />
       </Link>
@@ -2227,13 +2224,13 @@ function InfoRow({
  * 기본 marginTop=8 은 InfoRow 리스트 밖 등 독립 블록 배치용 — desktop rail 의 flex(gap) 목록
  * 안에서는 gap 이 간격을 이미 담당하므로 style로 marginTop:0 을 넘겨 이중 여백을 막는다.
  */
-function ScheduleNoticeCaption({ kind, style }: { kind: V1TournamentDetail['kind']; style?: React.CSSProperties }) {
+function ScheduleNoticeCaption({ style }: { style?: React.CSSProperties }) {
   return (
     <div
       className="tm-text-caption"
       style={{ color: 'var(--text-muted)', lineHeight: 1.5, marginTop: 8, ...style }}
     >
-      {competitionNounOf(kind)} 일정 및 경기 방식은 현장 상황에 따라 일부 변경될 수 있어요. 참가 전 꼭 확인해 주세요.
+      일정·방식은 현장 사정으로 바뀔 수 있어요.
     </div>
   );
 }

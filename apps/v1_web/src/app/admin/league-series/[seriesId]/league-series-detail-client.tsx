@@ -186,12 +186,12 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
 
               {decided ? (
                 <p className="mt-2 text-xs text-[var(--text-muted)]">
-                  다음 시즌 리그가 이미 만들어졌어요. {season.seasonNo + 1}시즌 카드에서 결과를 볼 수 있어요.
+                  다음 시즌은 {season.seasonNo + 1}시즌 카드에 있어요.
                 </p>
               ) : (
                 !season.allCompleted && (
                   <p id={`season-${season.seasonNo}-gate`} className="mt-2 text-xs text-[var(--text-muted)]">
-                    아직 끝나지 않은 리그가 있어요. 모든 티어가 종료돼야 승강을 계산할 수 있어요.
+                    모든 티어가 끝나야 승강을 계산해요.
                   </p>
                 )
               )}

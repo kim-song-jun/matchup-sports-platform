@@ -7,6 +7,7 @@ import type { V1AdminTournamentSponsor } from '@/types/api';
 const createMutate = vi.fn();
 const updateMutate = vi.fn();
 const deactivateMutate = vi.fn();
+const listHolder = vi.hoisted(() => ({ empty: false }));
 
 const sponsor: V1AdminTournamentSponsor = {
   id: 'sponsor-1',
@@ -29,7 +30,7 @@ const sponsor: V1AdminTournamentSponsor = {
 
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminTournamentSponsors: () => ({
-    data: { items: [sponsor] },
+    data: { items: listHolder.empty ? [] : [sponsor] },
     isPending: false,
     isError: false,
     error: null,
@@ -44,6 +45,15 @@ vi.mock('@/hooks/use-v1-api', () => ({
 describe('TournamentSponsorsTab permissions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    listHolder.empty = false;
+  });
+
+  it('협찬이 없으면 제목과 추가 버튼이 하는 말을 되풀이하지 않는다', () => {
+    listHolder.empty = true;
+    render(<TournamentSponsorsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
+
+    expect(screen.getByText('협찬 정보가 없어요')).toBeInTheDocument();
+    expect(screen.queryByText(/이벤트 정보를 추가해 주세요/)).not.toBeInTheDocument();
   });
 
   it('shows sponsor data without mutation affordances when the admin has read-only access', () => {

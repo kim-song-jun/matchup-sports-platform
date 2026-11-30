@@ -21,6 +21,15 @@ function ControlledEditor({ rows = initialRows, pool = '', disabled = false }: {
   return <PrizeBreakdownEditor rows={currentRows} onChange={setRows} prizePool={currentPool} onPrizePoolChange={setPool} disabled={disabled} />;
 }
 
+describe('PrizeBreakdownEditor — 도움말', () => {
+  it('저장할 때 알아서 되는 일은 말하지 않고, 물품도 적을 수 있다는 것만 말한다', () => {
+    const { container } = render(<ControlledEditor />);
+
+    expect(screen.getByText('트로피·상품권 같은 물품도 적어도 돼요.')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('원 단위로 정리');
+  });
+});
+
 describe('PrizeBreakdownEditor — 모바일 내용 전체폭 (#1439 A)', () => {
   it('실제 행의 내용은 모바일 전체폭2행이고 sm부터 기존3열이며 이름·내용·삭제 DOM을 유지한다', () => {
     render(<ControlledEditor />);

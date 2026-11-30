@@ -879,7 +879,7 @@ function SingleTournamentBracket({ fixtures, groups, selectedRoundKey }: Tournam
       {/* 실제로 스크롤할 내용이 없으면(트리가 컬럼 폭 안에 다 들어옴) 힌트 자체가
           거짓 안내가 되므로 숨긴다 — 데스크톱 전용 CSS(.tm-bracket-page-grid
           .tm-bk2-scroll-hint)와 별개로 모바일 폭에서도 동일하게 적용. */}
-      {!fitsWithoutScroll && <p className="tm-bk2-scroll-hint">단계별 대진은 옆으로 밀어 확인할 수 있어요.</p>}
+      {!fitsWithoutScroll && <p className="tm-bk2-scroll-hint">옆으로 밀어 보세요</p>}
       {/* ── 수평 스크롤 브래킷 트리 (드래그 가능) ── */}
       <div style={{ position: 'relative' }}>
         <div

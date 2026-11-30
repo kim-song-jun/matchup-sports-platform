@@ -63,7 +63,7 @@ export function TournamentInquirySection({
         <MessageCircleQuestion size={18} aria-hidden="true" />
         {authMe.isPending || authMe.isFetching ? '로그인 확인 중...' : isGuest ? '로그인 후 문의하기' : '문의하기'}
       </button>
-      <p className={styles.memberNotice}>{targetLabel} 문의는 회원가입 후 로그인한 사용자만 접수할 수 있어요.</p>
+      {isGuest ? <p className={styles.memberNotice}>로그인하면 문의할 수 있어요.</p> : null}
 
       <div className={styles.contactList} aria-label={`${targetLabel} 문의 연락처`}>
         <a href={TOURNAMENT_CONTACT.instagramUrl} target="_blank" rel="noreferrer" className={styles.contactItem}>

@@ -99,7 +99,7 @@ export function AdminDisciplinePanel({ competitionId }: { competitionId: string 
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
           <AdminEmpty
             title="정지 규정이 없는 대회예요"
-            description="경고 누적·퇴장 정지 규정을 켜면 정지 중인 선수와 경고 임박 선수가 여기에 모여요."
+            description="규정을 켜면 정지·경고 임박 선수가 여기 모여요."
           />
         </div>
       </div>

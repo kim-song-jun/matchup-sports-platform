@@ -334,7 +334,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                   ) : null}
                 </div>
                 {groupShapes.length === 0 && teamCount !== 20 ? (
-                  <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>현재 지원 범위(2~8개 조, 조당 3~6팀, 결선 2·4·8·16팀)에 맞는 조 편성이 없어요. 팀 수를 바꾸거나 녹아웃 템플릿을 선택해 주세요.</p>
+                  <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>맞는 조 편성이 없어요. 조 2~8개·조당 3~6팀·결선 2·4·8·16팀만 돼요. 팀 수를 바꾸거나 녹아웃을 골라 주세요.</p>
                 ) : null}
                 {groupShapes.length > 0 || teamCount === 20 ? (
                   <fieldset className="min-w-0">

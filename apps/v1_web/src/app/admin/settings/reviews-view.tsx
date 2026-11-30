@@ -87,11 +87,6 @@ export function ReviewPolicyView() {
           <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
             후기 작성 가능 기간
           </h2>
-          <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)] leading-relaxed">
-            공식 결과가 확정된 시각부터 이 기간 안에만 후기를 쓸 수 있어요. 결과가 정정되면 확정 시각이
-            갱신되면서 기간도 함께 밀려요.
-          </p>
-
           {isError && errorMessage ? (
             <AdminInlineError message={errorMessage} onRetry={() => void refetch()} />
           ) : null}
@@ -161,9 +156,7 @@ export function ReviewPolicyView() {
             </div>
 
             <p className="rounded-xl bg-[var(--yellow50,var(--card-surface))] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-body)] leading-relaxed">
-              마감은 저장해 두지 않고 요청할 때마다 계산해요. 그래서 기간을 <strong>늘리면</strong> 이전
-              기준으로 이미 마감됐던 경기도 다시 열리고, <strong>줄이면</strong> 열려 있던 경기가 곧바로
-              닫혀요.
+              <strong>늘리면</strong> 이미 닫힌 경기도 다시 열리고, <strong>줄이면</strong> 바로 닫혀요.
             </p>
 
             {!canWrite ? (

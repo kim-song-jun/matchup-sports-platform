@@ -96,6 +96,18 @@ describe('LeagueSeriesEditClient', () => {
     );
   });
 
+  it('티어 수 도움말은 티어가 늘면 리그당 팀이 줄어든다는 결과만 말한다', async () => {
+    useV1AdminLeagueSeriesMock.mockReturnValue({ data: SERIES, isPending: false, isError: false, refetch: vi.fn() } as never);
+    useV1MasterSportsMock.mockReturnValue({ data: [{ id: 'sport-futsal', name: '풋살', levels: [] }] } as never);
+    useV1MasterRegionsMock.mockReturnValue({ data: [{ id: 'region-1', name: '서울', parentId: null }] } as never);
+    useV1UpdateLeagueSeriesMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+
+    renderClient();
+
+    expect(await screen.findByText('티어가 많을수록 리그당 팀이 줄어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/티어를 쪼갤수록/)).not.toBeInTheDocument();
+  });
+
   it('티어 수를 줄여 저장했다가 서버가 고아 리그 충돌로 막으면 그 문구를 그대로 보여준다', async () => {
     const mutate = vi.fn((_body, opts) => {
       opts.onError({ response: { data: { message: '이미 2부까지 리그가 만들어져 있어서 티어 수를 줄일 수 없어요.' } } });

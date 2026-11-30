@@ -79,7 +79,7 @@ export function PrizeBreakdownEditor({
         <div>
           <p className="text-[length:var(--font-size-body)] font-semibold text-[var(--text-body)]">상금 배분</p>
           <p className="mt-0.5 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-caption)]">
-            숫자는 원 단위로 정리되고, 트로피·상품권 같은 물품도 적을 수 있어요.
+            트로피·상품권 같은 물품도 적어도 돼요.
           </p>
         </div>
         {rows.map((row, index) => {

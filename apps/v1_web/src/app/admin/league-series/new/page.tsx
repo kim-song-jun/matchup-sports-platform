@@ -45,7 +45,7 @@ export default function AdminLeagueSeriesNewPage() {
       <AdminPageHeader
         eyebrow="플랫폼"
         title="리그 체계 만들기"
-        description="실력별로 나눈 리그를 묶어요. 시즌이 끝나면 순위표를 보고 승격·강등을 계산해 드려요."
+        description="시즌이 끝나면 순위대로 승격·강등을 계산해요."
       />
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -113,7 +113,7 @@ export default function AdminLeagueSeriesNewPage() {
                 <option value={3}>3개 (1부 · 2부 · 3부)</option>
               </select>
               <p className="mt-1 text-xs text-[var(--text-muted)]">
-                팀이 많지 않은 종목·지역은 티어를 적게 두는 편이 나아요. 티어를 쪼갤수록 리그당 팀이 줄어들어요.
+                티어가 많을수록 리그당 팀이 줄어요.
               </p>
             </div>
           </div>

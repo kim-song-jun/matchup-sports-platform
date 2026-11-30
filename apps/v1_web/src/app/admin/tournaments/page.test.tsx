@@ -72,6 +72,15 @@ describe('AdminTournamentsPage 실제 날짜 열 · MD-QA #27', () => {
   });
 });
 
+describe('AdminTournamentsPage 머리', () => {
+  it('제목과 상태 필터가 말하는 것을 설명 줄로 되풀이하지 않는다', () => {
+    render(<AdminTournamentsPage />);
+
+    expect(screen.getByRole('heading', { name: '대회 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/필터링하고 관리해요/)).not.toBeInTheDocument();
+  });
+});
+
 describe('AdminTournamentsPage 상태 이름', () => {
   it('접수 마감 대회의 알약과 상태 필터가 상세 머리와 같은 「접수 마감」 이름을 쓴다', () => {
     listStatus.value = 'closed';

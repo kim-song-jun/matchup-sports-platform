@@ -9,7 +9,7 @@ describe('TeamFoulPublicSwitch — 관전 화면 팀 파울 표시 스위치', (
     const toggle = screen.getByRole('switch', { name: '관전 화면에 팀 파울 보여주기' });
     expect(toggle).toBeChecked();
     expect(toggle).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText(/경기가 진행되는 동안.*팀 파울 바가 보여요/)).toBeInTheDocument();
+    expect(screen.getByText('켜면 경기 중 관전 화면에 팀 파울이 보여요.')).toBeInTheDocument();
 
     fireEvent.click(toggle);
     expect(onChange).toHaveBeenCalledWith(false);
@@ -24,7 +24,7 @@ describe('TeamFoulPublicSwitch — 관전 화면 팀 파울 표시 스위치', (
     const toggle = screen.getByRole('switch', { name: '관전 화면에 팀 파울 보여주기' });
     const describedBy = toggle.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
-    expect(document.getElementById(describedBy as string)).toHaveTextContent('팀 파울 바가 보여요');
+    expect(document.getElementById(describedBy as string)).toHaveTextContent('관전 화면에 팀 파울이 보여요');
   });
 
   it('저장 중에는 누를 수 없다', () => {

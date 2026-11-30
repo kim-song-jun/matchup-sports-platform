@@ -294,7 +294,7 @@ export function MyInvitationsPageView({ model }: { model: MyInvitationsViewModel
             fill
             illustration={{ name: 'auth-welcome' }}
             title="받은 초대가 없어요"
-            sub="팀에서 초대를 받으면 여기에 표시돼요. 먼저 팀을 둘러볼 수도 있어요."
+            sub="초대를 받으면 여기에 떠요."
             cta="팀 둘러보기"
             ctaHref="/teams"
           />
@@ -380,7 +380,7 @@ export function MyJoinApplicationsPageView({ model }: { model: MyJoinApplication
             fill
             illustration={{ name: 'auth-welcome' }}
             title="보낸 가입 신청이 없어요"
-            sub="팀에 가입 신청하면 진행 상태를 여기에서 확인할 수 있어요."
+            sub="신청하면 여기서 진행을 봐요."
             cta="팀 둘러보기"
             ctaHref="/teams"
           />
@@ -493,10 +493,10 @@ export function LegalPageView({ model: _model }: { model: SettingsViewModel }) {
             <h1 className="tm-text-heading">약관 및 정책</h1>
           </div>
           <Card pad={16}>
-            <ListItem title="이용약관" sub="서비스 이용 전 꼭 확인해야 하는 약관이에요" trailing="2026.05" href="/terms?document=terms" chev />
-            <ListItem title="개인정보 처리방침" sub="개인정보를 어떻게 수집하고 보관하는지 안내해요" trailing="2026.05" href="/terms?document=privacy" chev />
+            <ListItem title="이용약관" trailing="2026.05" href="/terms?document=terms" chev />
+            <ListItem title="개인정보 처리방침" trailing="2026.05" href="/terms?document=privacy" chev />
             {/* chevron 만 있고 href 가 없어 눌러도 아무 데도 가지 않았다(2026-09-04 감사). */}
-            <ListItem title="위치기반 서비스 약관" sub="장소 추천과 거리 계산에 위치 정보를 사용해요" trailing="선택" href="/terms?document=location" chev />
+            <ListItem title="위치기반 서비스 약관" trailing="선택" href="/terms?document=location" chev />
           </Card>
         </div>
       </div>
@@ -515,7 +515,7 @@ function MenuSection({ section }: { section: MyMenuSection }) {
         {section.items.map((item) => {
           const IconComponent = MENU_ICON_MAP[item.icon];
           return (
-            <Link key={item.label} className="tm-my-menu-row" href={item.href}>
+            <Link key={item.label} className={item.sub ? 'tm-my-menu-row' : 'tm-my-menu-row tm-my-menu-row-single'} href={item.href}>
               {/* Lucide 아이콘: 단일 글자 모노그램 대체. 의미 있는 시각 단서 제공.
                   2026-08-11: 배경(.tm-my-menu-icon = --grey150, 무채색)은 이미 통일돼
                   있었는데 아이콘 색만 --blue500라 타일마다 "파랑+회색이 섞인" 것처럼
@@ -534,7 +534,7 @@ function MenuSection({ section }: { section: MyMenuSection }) {
                   ) : null}
                   {item.tag ? <MenuItemTag tag={item.tag} /> : null}
                 </span>
-                <span className="tm-text-caption" style={{ marginTop: 2, display: 'block' }}>{item.sub}</span>
+                {item.sub ? <span className="tm-text-caption" style={{ marginTop: 2, display: 'block' }}>{item.sub}</span> : null}
               </span>
               <ChevronRightIcon size={17} stroke="var(--text-caption)" strokeWidth={2} />
             </Link>
@@ -570,7 +570,7 @@ function MyMatchCard({ match, manage }: { match: MyMatch; manage?: boolean }) {
         </div>
         <span className={`tm-badge tm-my-card-status ${match.status === 'pending' ? 'tm-badge-orange' : match.status === 'ended' ? 'tm-badge-grey' : 'tm-badge-blue'}`}>{match.statusLabel}</span>
       </div>
-      <p className="tm-text-caption tm-my-card-note">{match.note}</p>
+      {match.note ? <p className="tm-text-caption tm-my-card-note">{match.note}</p> : null}
       <div className="tm-my-card-actions">
         <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={match.href}>상세</Link>
         {manage && match.manageHref ? <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={match.manageHref}>{match.manageLabel ?? '참가 관리'}</Link> : !manage && canReview ? <Link className="tm-btn tm-btn-sm tm-btn-primary" href={match.reviewHref ?? '/my/reviews'}>리뷰</Link> : !manage ? <button className="tm-btn tm-btn-sm tm-btn-neutral" type="button" disabled>{match.status === 'ended' ? '리뷰 불가' : '리뷰 대기'}</button> : null}
@@ -599,7 +599,6 @@ function MyTeamCard({ team }: { team: MyTeam }) {
           {/* P1 숫자:단위 2:1 tabular-nums — 멤버 수 */}
           <span className="tab-num" style={{ fontVariantNumeric: 'tabular-nums' }}>{team.members}</span>명
         </div>
-        <div className="tm-text-caption" style={{ marginTop: 8 }}>{team.next}</div>
       </div>
       <ChevronRightIcon size={17} stroke="var(--text-caption)" strokeWidth={2} />
     </Link>

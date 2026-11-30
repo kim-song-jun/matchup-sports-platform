@@ -316,12 +316,13 @@ describe('TermsClient GA events (email signup)', () => {
     )).toHaveClass('tm-text-caption');
   });
 
-  // 제목과 안내 문장이 같은 말을 되풀이하면 첫 화면이 "확인해 주세요"로 두 번 시작한다.
-  it('states the title and the required-consent rule once each', () => {
+  // 필수 동의 규칙은 제목과 아래 버튼(「필수 약관에 동의해 주세요」)이 이미 말한다 — 제목 밑 문장은 두지 않는다.
+  it('states the required-consent rule in the title and the button only', () => {
     render(<TermsClient />);
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('약관에 동의해 주세요');
-    expect(screen.getByText('필수 약관에 동의해야 다음 단계로 넘어갈 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '필수 약관에 동의해 주세요' })).toBeDisabled();
+    expect(screen.queryByText('필수 약관에 동의해야 다음 단계로 넘어갈 수 있어요.')).not.toBeInTheDocument();
     expect(screen.queryByText(/가입 전에/)).not.toBeInTheDocument();
   });
 

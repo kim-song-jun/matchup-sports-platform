@@ -131,11 +131,6 @@ function LeagueHub() {
       <AdminPageHeader
         eyebrow="플랫폼"
         title="리그 관리"
-        description={
-          activeTab === 'series'
-            ? '1부·2부·3부로 나뉜 리그를 개설하고 시즌마다 승격·강등을 확정해요.'
-            : '공식 리그를 개설하고 대진·순위를 관리해요.'
-        }
         action={
           <Link
             href={activeTab === 'series' ? '/admin/league-series/new' : '/admin/league-matches/new'}

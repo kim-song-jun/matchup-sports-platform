@@ -99,6 +99,13 @@ describe('AdminPopupsPage', () => {
 
   // 모바일 가로 넘침(#1463): 단일 열 grid 의 암묵 트랙은 min-content 라 편집기의 datetime-local·select 고유 폭이
   // 트랙을 키운다. 트랙이 minmax(0,1fr) 로 고정돼야 aside 가 viewport 안에 머문다.
+  it('아직 고르지 않은 팝업 상세 칸은 제목만 두고 같은 말을 되풀이하는 설명을 두지 않는다', () => {
+    render(<AdminPopupsPage />);
+
+    expect(screen.getByText('팝업을 선택해 주세요')).toBeInTheDocument();
+    expect(screen.queryByText(/목록의 조회 버튼을 누르면/)).not.toBeInTheDocument();
+  });
+
   it('pins every single-column grid track in the editor to minmax(0,1fr) so intrinsic input widths cannot widen the page', async () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);

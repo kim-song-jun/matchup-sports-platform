@@ -1,4 +1,4 @@
-import type { AuthExceptionKind, AuthExceptionViewModel, EmailLoginViewModel, LoginViewModel, SignupCompleteViewModel, SignupFormViewModel, TermsViewModel } from './auth.types';
+import type { AuthExceptionKind, AuthExceptionViewModel, EmailLoginViewModel, LoginViewModel, SignupCompleteViewModel, TermsViewModel } from './auth.types';
 
 /** 카카오 로그인 버튼 가이드가 허용하는 문구는 「카카오 로그인」과 「로그인」뿐이다. */
 export const KAKAO_LOGIN_LABEL = '카카오 로그인';
@@ -17,8 +17,6 @@ export function getLoginViewModel(redirectPath?: string | null): LoginViewModel 
     // Apple 은 여기 없다. 네이티브 셸에서만 동작하므로 AppleLoginButton 이 브리지 존재
     // 여부를 보고 스스로 나타난다 — 목록에 두면 브라우저에서 영영 "준비 중" 으로 남는다.
     providers: [{ label: KAKAO_LOGIN_LABEL, ...(kakaoHref ? { href: kakaoHref } : {}), disabled: !kakaoHref }],
-    // 버튼 없이 안내 줄로만 알리는 제공자. 네이버는 항상, 카카오는 로그인 설정이 없는 빌드에서만 든다.
-    preparingProviderNames: [...(kakaoHref ? [] : ['카카오']), '네이버'],
   };
 }
 
@@ -79,7 +77,7 @@ export function getAuthExceptionViewModel(kind: AuthExceptionKind): AuthExceptio
       badge: '소셜 권한 거부',
       title: '로그인을 완료하지 못했어요',
       /* P2 UX 라이팅: 불안 상황(권한 거부) — 능동형보다 안심 유도 수동형 유지 */
-      body: '필수 정보 제공 동의가 취소됐어요. 계정은 만들어지지 않았으니 같은 방법 또는 다른 로그인으로 다시 시도해 보세요.',
+      body: '동의가 취소돼 가입되지 않았어요. 다시 시도해 주세요.',
       tone: 'orange',
       primary: { label: '다시 로그인하기', href: '/login' },
       secondary: { label: '다른 방법 선택', href: '/login', tone: 'neutral' },
@@ -111,27 +109,7 @@ export function getTermsViewModel(): TermsViewModel {
   return {
     backHref: '/login',
     title: '약관에 동의해 주세요',
-    sub: '필수 약관에 동의해야 다음 단계로 넘어갈 수 있어요.',
     primary: { label: '동의하고 회원가입하기', href: '/signup' },
-  };
-}
-
-export function getSignupFormViewModel(): SignupFormViewModel {
-  return {
-    backHref: '/terms?mode=signup',
-    title: '계정을 만들고\n운동 설정을 이어가요',
-    sub: '가입 후 종목, 실력, 지역을 설정하면 딱 맞는 매치를 추천받을 수 있어요.',
-    fields: [
-      { label: '닉네임', placeholder: '사용할 닉네임', type: 'text', helper: '2자 이상 입력해 주세요.', action: { label: '중복체크', disabled: true, tone: 'neutral' } },
-      { label: '이메일', placeholder: 'you@example.com', type: 'email' },
-      { label: '비밀번호', placeholder: '8자 이상', type: 'password' },
-      { label: '비밀번호 확인', placeholder: '비밀번호 다시 입력', type: 'password', helper: '비밀번호가 일치하지 않으면 가입 버튼이 비활성화돼요.' },
-    ],
-    notice: {
-      title: '안내',
-      body: '가입이 완료되면 바로 종목 설정 화면으로 이동해요. 닉네임 중복이나 비밀번호 불일치는 이 화면에서 수정할 수 있어요.',
-    },
-    primary: { label: '회원가입하고 계속', tone: 'primary' },
   };
 }
 

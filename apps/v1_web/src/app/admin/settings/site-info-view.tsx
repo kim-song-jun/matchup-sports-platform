@@ -6,6 +6,7 @@ import { AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminSiteInfo, useV1UpdateSiteInfo } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
+import { josa } from '@/lib/korean';
 import {
   formatGuestInquiryRetention,
   GUEST_INQUIRY_RETENTION_DAYS_RANGE,
@@ -56,8 +57,8 @@ function parseRetentionDays(value: string): number | null {
 
 function retentionHint(value: string): string {
   const days = parseRetentionDays(value);
-  const notice = days === null ? '' : `문의 페이지 동의 안내에 "${formatGuestInquiryRetention(days)}"로 보여요. `;
-  return `${notice}늘려도 이미 받은 문의는 제출 때 안내한 기간이 지나면 파기 대상이에요. 자동으로 지우지 않아요 — 기간이 지난 비회원 문의는 문의 관리 화면에서 직접 파기해요.`;
+  const notice = days === null ? '' : `동의 안내에 ${josa(`「${formatGuestInquiryRetention(days)}」`, ['으로', '로'])} 보여요. `;
+  return `${notice}늘려도 이미 받은 문의는 안내한 기간이 지나면 파기해요. 자동으로 안 지워져서 문의 관리에서 직접 파기해요.`;
 }
 
 const BUSINESS_NUMBER_PATTERN = /^\d{3}-\d{2}-\d{5}$/;
@@ -165,8 +166,7 @@ export function SiteInfoView() {
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5" aria-label="사업자 정보 설정">
           <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">사업자 정보</h2>
           <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)] leading-relaxed">
-            공개 페이지 푸터와 문의 페이지에 보이는 값이에요. 비운 항목은 화면에서 줄째 빠지고, 저장한 값은 최대
-            5분 뒤 공개 페이지에 반영돼요.
+            비운 항목은 화면에서 빠지고, 저장하면 5분 안에 반영돼요.
           </p>
 
           {isError && errorMessage ? <AdminInlineError message={errorMessage} onRetry={() => void refetch()} /> : null}

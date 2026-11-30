@@ -348,7 +348,8 @@ describe('BracketTemplateDialog — 조별+결선', () => {
     renderDialog({ format: 'group_knockout' });
     change('참가 팀 수', '11');
     expect(screen.getByRole('button', { name: '대진 만들기' })).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('지원 범위');
+    expect(screen.getByRole('alert')).toHaveTextContent('맞는 조 편성이 없어요. 조 2~8개·조당 3~6팀·결선 2·4·8·16팀만 돼요. 팀 수를 바꾸거나 녹아웃을 골라 주세요.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('지원 범위');
     expect(screen.queryByText(/^경기 \d+개/)).not.toBeInTheDocument();
     change('참가 팀 수', '12');
     expect(screen.getByRole('button', { name: '대진 만들기' })).toBeEnabled();

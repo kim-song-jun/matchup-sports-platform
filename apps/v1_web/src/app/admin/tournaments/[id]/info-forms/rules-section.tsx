@@ -15,7 +15,7 @@ import type { TournamentPeriodPhase } from '@/hooks/use-tournament-period-settin
 import { useV1AdminBracket, useV1AdminTournament, useV1LineupSizeOptions } from '@/hooks/use-v1-api';
 import { josa } from '@/lib/korean';
 import { saveStep } from '@/lib/sequential-save';
-import { DEFAULT_TEAM_FOUL_THRESHOLD, parseTeamFoulThresholdInput, resolveTeamFoulThreshold, TEAM_FOUL_THRESHOLD_ERROR } from '@/lib/team-foul-counter';
+import { DEFAULT_TEAM_FOUL_THRESHOLD, parseTeamFoulThresholdInput, resolveTeamFoulThreshold, TEAM_FOUL_THRESHOLD_ERROR, TEAM_FOUL_THRESHOLD_HINT } from '@/lib/team-foul-counter';
 import { TOURNAMENT_PERIOD_PHASES, tournamentPeriodPhaseShortLabel } from '@/lib/tournament-period-phases';
 import {
   DEFAULT_SIX_TEAM_DIRECT_FINAL_ORDER,
@@ -318,7 +318,7 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
             onChange={(value) => set('teamFoulThreshold', value)}
             disabled={disabled}
             placeholder={String(DEFAULT_TEAM_FOUL_THRESHOLD)}
-            hint={`한 팀의 파울이 이 개수에 이르면 경기 화면이 '다음부터 10m 프리킥'으로 예고하고, 넘으면 '10m 프리킥'으로 알려요. 비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개예요.`}
+            hint={`${TEAM_FOUL_THRESHOLD_HINT} 비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개예요.`}
             error={errorFor(ids.teamFoulThreshold)}
           />
           <TeamFoulPublicSwitch checked={draft.showTeamFouls} onChange={(checked) => set('showTeamFouls', checked)} disabled={disabled} />

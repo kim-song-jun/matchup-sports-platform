@@ -133,6 +133,13 @@ describe('AdminInquiriesPage — 신고 사유 필터', () => {
     expect(lastCallArgs).not.toHaveProperty('reportReason');
   });
 
+  it('제목 아래에 「답변 상태를 관리해요」 소개 문장을 두지 않는다', () => {
+    render(<AdminInquiriesPage />);
+
+    expect(screen.getByRole('heading', { name: '문의 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/답변 상태를 관리해요/)).not.toBeInTheDocument();
+  });
+
   it('신고 문의 행에는 분류 옆에 사유 라벨이 함께 보인다', () => {
     render(<AdminInquiriesPage />);
 

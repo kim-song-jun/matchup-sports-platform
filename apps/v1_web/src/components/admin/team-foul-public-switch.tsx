@@ -36,7 +36,7 @@ export function TeamFoulPublicSwitch({
       </label>
       <p id={hintId} className="tm-text-caption text-[var(--text-muted)]" style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>
         {checked
-          ? '켜면 경기가 진행되는 동안 경기 상세 스코어 카드에 팀 파울 바가 보여요. 경기가 끝나면 사라져요.'
+          ? '켜면 경기 중 관전 화면에 팀 파울이 보여요.'
           : '관전 화면에는 팀 파울이 보이지 않아요. 경기 운영 화면의 팀 파울과 경고는 그대로예요.'}
       </p>
     </div>

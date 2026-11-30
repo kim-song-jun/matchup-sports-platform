@@ -79,7 +79,7 @@ describe('AdminReportedTeamsPage', () => {
     expect(rows[1]).toHaveTextContent('A팀');
   });
 
-  it('안내 문구는 순위가 전체 누적 기준이고 최근 기간은 별도 열임을 말한다', () => {
+  it('안내 문구는 정렬 기준(누적 신고 많은 순)만 말하고 최근 기간 설명은 머리글에 맡긴다', () => {
     reportedTeamsMock.mockReturnValue({
       data: { items: [rowA()], windowDays: 30 },
       isPending: false,
@@ -89,8 +89,8 @@ describe('AdminReportedTeamsPage', () => {
     });
     render(<AdminReportedTeamsPage />);
 
-    expect(screen.getByText(/전체 누적 신고 건수 순/)).toBeInTheDocument();
-    expect(screen.queryByText(/최근 30일 동안 반복 신고된/)).not.toBeInTheDocument();
+    expect(screen.getByText('누적 신고가 많은 순이에요.')).toBeInTheDocument();
+    expect(screen.queryByText(/건수는 따로 표시해요/)).not.toBeInTheDocument();
   });
 
   it('행을 누르면 그 팀의 신고만 필터된 문의 목록으로 간다', () => {

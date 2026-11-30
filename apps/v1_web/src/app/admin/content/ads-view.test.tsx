@@ -153,6 +153,15 @@ describe('AdsView list', () => {
     expect(screen.getByText(/겨울 신상품/)).toBeInTheDocument();
   });
 
+  it('before a campaign is picked the detail pane states only its title, without repeating how to pick one', async () => {
+    useBackend([published, draft]);
+    renderAds();
+    await cardOf('가을 할인');
+
+    expect(screen.getByText('광고를 선택해 주세요')).toBeInTheDocument();
+    expect(screen.queryByText(/목록의 조회 버튼을 누르면/)).toBeNull();
+  });
+
   it('shows an empty state when there is no campaign', async () => {
     useBackend([]);
     renderAds();

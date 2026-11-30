@@ -477,7 +477,7 @@ export function PushSendForm() {
             <p className="flex items-start gap-2">
               <AlertTriangle size={15} className="text-[var(--orange700)] shrink-0 mt-0.5" aria-hidden="true" />
               {target === 'competition'
-                ? '참가가 확정된 팀의 활성 팀원의 알림함에 저장해요. 신청만 하고 확정 전인 팀은 제외하고, 공지 알림을 꺼둔 회원도 제외해요. 앱·웹 푸시는 수신 기기를 등록한 회원에게 보내요.'
+                ? '확정 팀의 팀원에게 보내요. 확정 전 팀과 공지 알림을 끈 회원은 빠져요.'
                 : '모든 활성 회원의 알림함에 저장해요. 공지 알림을 꺼둔 회원은 제외하고, 앱·웹 푸시는 수신 기기를 등록한 회원에게 보내요.'}
             </p>
             <p data-testid="push-audience-estimate" className="font-semibold pl-6">

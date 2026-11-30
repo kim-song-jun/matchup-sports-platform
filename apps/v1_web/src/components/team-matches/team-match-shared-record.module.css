@@ -32,7 +32,6 @@
 .form > label:not(.field) { min-height: var(--size-touch-min); display: flex; gap: 8px; align-items: center; }
 .page :is(a, button, input, select, summary):focus-visible { outline: 2px solid var(--blue500); outline-offset: 2px; }
 
-.aggregateNote { margin: 0; text-align: center; color: var(--text-caption); font-size: var(--font-size-body-sm); }
 .sectionHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .sectionHead h2 { margin-bottom: 4px; }
 .inlineForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; padding: 16px 0; }

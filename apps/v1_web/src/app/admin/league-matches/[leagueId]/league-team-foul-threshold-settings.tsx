@@ -55,7 +55,7 @@ export function LeagueTeamFoulThresholdSettings({ league, canWrite, showToast }:
   };
 
   // 관전 화면 팀 파울 표시 — 스위치를 누르면 바로 저장한다(경기 진행 중에도 바꿀 수 있고, 기준 개수와 따로 저장된다).
-  const shown = league.showTeamFouls ?? true;
+  const shown = league.showTeamFouls ?? false;
   const toggleShown = async (next: boolean) => {
     if (!canWrite || update.isPending || !loaded) return;
     try {

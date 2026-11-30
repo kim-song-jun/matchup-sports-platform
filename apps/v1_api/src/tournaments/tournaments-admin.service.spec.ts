@@ -43,7 +43,7 @@ function tournamentRow(overrides: Record<string, unknown> = {}) {
     venueAddress: null,
     venueProvider: null,
     venueProviderId: null,
-    parkingInfo: '주차와 입장 동선은 지도에서 확인해요.',
+    parkingInfo: null,
     teamCount: 8,
     minPlayers: 6,
     maxPlayers: 10,

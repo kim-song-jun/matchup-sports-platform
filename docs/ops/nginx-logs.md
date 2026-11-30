@@ -28,6 +28,28 @@ nginx 컨테이너를 다시 만들면 그때까지의 로그가 통째로 사�
   (`infra/monitoring`)가 이 값으로 성공 지표를 올리고, 26시간 동안 성공이 없으면 경보가 울려요(아래 「실패 알림」).
 - 로그는 `journalctl -u teameet-nginx-log-archive` 로 봐요.
 
+## 주소에 든 비밀 가리기
+
+접속 로그에는 요청 줄과 Referer 가 그대로 남는데, 아래 주소는 주소 자체가 비밀이에요. 그래서 로그 줄에는 그 부분을
+`[redacted]` 로 바꿔 적어요. 요청 처리·프록시는 그대로고(upstream 에는 원래 주소가 가요) 기록할 문자열만 바뀌어요.
+규칙은 `deploy/nginx.conf`·`deploy/nginx.alpha.conf` 의 `teameet_log_request`·`teameet_log_referer` map 이고,
+`scripts/qa/test-nginx-token-mask.sh` 가 실제 nginx 로 확인해요.
+
+| 주소 | 가리는 부분 | 로그에 남는 모양 |
+|---|---|---|
+| 캘린더 구독 주소 `/api/v1/calendar/feed/<토큰>.ics` | 토큰(폐기 전까지 만료 없는 읽기용 비밀) | `/api/v1/calendar/feed/[redacted].ics` |
+| 팀 초대 링크 `/api/v1/team-invite-links/<토큰>[/join-applications]` · 화면 `/invite/<토큰>` | 토큰 | `/invite/[redacted]` |
+| 로그인·가입 화면의 `?redirect=` 에 든 초대 경로(인코딩 1·2번) | 토큰 | `?redirect=%2Finvite%2F[redacted]` |
+| OAuth 콜백 `/callback/<제공자>?code=…&state=…` | 쿼리 전체(순서가 일정하지 않아요) | `/callback/kakao?[redacted]` |
+
+- 같은 출처 요청의 Referer 는 쿼리까지 담긴 전체 주소라서 `/invite/<토큰>` 화면이 부르는 모든 API 줄에 토큰이 실려요.
+  Referer 에도 같은 규칙을 걸어요.
+- 줄 모양은 이미지 기본 `main` 과 같고 요청 줄·Referer 값만 달라요. 서버 수집기(`infra/monitoring`)가 읽는 필드는 그대로예요.
+- 주소에 비밀이 들어가는 라우트를 새로 만들면 두 map(요청 줄·Referer)과 두 설정 파일에 같은 규칙을 더하고 시험에 프로브를 더해요.
+- 한계: **오류 로그(`…-error.log.gz`)는 가릴 수 없어요.** nginx 가 `request:`·`referrer:` 를 그대로 적어서, upstream 연결 실패나
+  `limit_req` 거절이 그 주소에서 나면 토큰이 오류 줄에 남아요. 이 변경 이전에 이미 S3 에 올라간 로그와 서버 도커 로그도
+  그대로예요(90일 보관 규칙으로 사라져요).
+
 ## 한계
 
 - nginx 컨테이너를 다시 만들면(이미지 판 올림, compose 의 nginx 정의 변경) 그날 00:00 KST 부터 다시 만든 순간까지의

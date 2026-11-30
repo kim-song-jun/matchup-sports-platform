@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { ScoreboardEvent, ScoreboardEventKind } from './scoreboard-events';
 import { useAutoRotation } from './use-auto-rotation';
@@ -49,6 +50,28 @@ function setup(overrides: Partial<Input> = {}) {
 const viewOf = (result: { current: ReturnType<typeof useAutoRotation> }) => result.current.view;
 
 describe('자동 순환 훅', () => {
+  it('렌더 중에 맞춘 상태는 한 번에 멈춘다 — StrictMode 에서 같은 시각으로 다시 그려도, 바퀴가 돌아 칸 목록을 새로 만들어도', () => {
+    let renders = 0;
+    const input: Input = { enabled: true, bPages: 1, fieldCount: 3, liveFieldIds: ['field-a'], fieldNames: FIELD_NAMES, nowMs: 0 };
+    const hook = renderHook(
+      (props: Input) => {
+        renders += 1;
+        return useAutoRotation(props);
+      },
+      { initialProps: input, wrapper: StrictMode },
+    );
+    const counts: number[] = [];
+    for (const nowMs of [0, 0, 45_000, 200_000, 200_000]) {
+      renders = 0;
+      hook.rerender({ ...input, nowMs });
+      counts.push(renders);
+    }
+    // C 45초 · B 15초 · A 10초 바퀴 — 200초는 셋째 바퀴의 A 칸
+    expect(hook.result.current.view).toMatchObject({ mode: 'a', fieldId: 'field-a' });
+    // StrictMode 두 번 그리기 + 상태를 맞춘 한 번. 맞춘 값이 매번 새 객체면 React 가 「Too many re-renders」로 멈춘다
+    expect(Math.max(...counts)).toBeLessThanOrEqual(4);
+  });
+
   it('C 45초 → B → 진행 중 구장 A → C, 바닥 줄 다음 칸 이름이 따라 바뀐다', () => {
     const { result, at } = setup();
     expect(viewOf(result)).toMatchObject({ mode: 'c' });

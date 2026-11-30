@@ -289,6 +289,7 @@ nginx 로그는 도커 json-file(`docker logs teameet_nginx`)에만 쌓인다. `
 어제 로그를 KST 날짜별 gzip 으로 백업 버킷 `logs/nginx/<env>/` 에 올리고(90일 보관), 올린 것을 확인한 뒤에만 서버 사본을
 지운다. 실패가 없을 때만 `/var/lib/teameet-nginx-logs/last-success` 를 남기고, 26시간 동안 그 값이 새로 생기지 않으면
 서버 수집기 경보 `teameet-<env>-nginx-log-archive` 가 울린다. 설치·첫 실행·읽는 법·실패했을 때는 `docs/ops/nginx-logs.md` 를 따른다.
+접속 로그의 요청 줄·Referer 에서 캘린더 구독 주소·팀 초대 토큰·OAuth 콜백 쿼리는 `[redacted]` 로 가려 적는다(같은 문서 「주소에 든 비밀 가리기」).
 
 ## 9. TLS
 

@@ -365,6 +365,11 @@ jobs:
       - name: nginx AI crawler rate limit tests
         run: bash scripts/qa/test-nginx-crawler-limit.sh
 
+      # 접속 기록의 비밀 가리기 — 실제 nginx 에 운영·alpha 설정을 올려 캘린더 구독 주소·초대 토큰·OAuth 콜백 쿼리가 요청 줄과 Referer 에서
+      # 가려지고, 비슷한 주소는 그대로이며, upstream 에는 원래 주소가 가고, 수집기 파서가 가린 줄을 읽는지 본다.
+      - name: nginx access log token mask tests
+        run: bash scripts/qa/test-nginx-token-mask.sh
+
       # upstream 연결 재사용 — 실제 nginx 에 운영·alpha 설정을 올려 일반 요청에는 Connection·Upgrade 헤더가 붙지 않고,
       # 웹소켓 업그레이드는 헤더 그대로 upstream 에 닿으며, upstream keepalive_timeout 이 Node 기본(5초)보다 짧은지 본다.
       - name: nginx upstream keepalive tests

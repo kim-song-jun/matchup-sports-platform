@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Copy, ExternalLink, Tv } from 'lucide-react';
+import { Check, ChevronRight, Copy, ExternalLink, Tv } from 'lucide-react';
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
@@ -90,6 +90,8 @@ function ScoreboardEntrySheet({ tournamentId, onClose }: { tournamentId: string;
     queryKey: ['scoreboard', 'entry-fields', tournamentId],
     queryFn: async () => entryFieldOptions((await fetchScheduleAllPages(v1Get, tournamentId)).entries, Date.now()),
     retry: false,
+    // 오프라인이면 기본 설정은 요청을 멈춰 두어 창이 불러오는 중에서 끝나지 않는다 — 실패로 끝나 안내가 뜨게 한다.
+    networkMode: 'always',
   });
   const options = fields.data;
   const fieldsState = options === undefined ? (fields.isError ? 'failed' : 'loading') : options.length === 0 ? 'empty' : 'ready';
@@ -132,7 +134,10 @@ function ScoreboardEntrySheet({ tournamentId, onClose }: { tournamentId: string;
                   onChange={() => setMode(item.mode)}
                 />
                 <span className={styles.modeBody}>
-                  <span className={styles.modeTitle}>{item.title}</span>
+                  <span className={styles.modeHead}>
+                    <span className={styles.modeTitle}>{item.title}</span>
+                    {mode === item.mode ? <Check size={16} strokeWidth={2.5} aria-hidden="true" className={styles.modeCheck} /> : null}
+                  </span>
                   <span className={styles.modeHint}>{item.hint}</span>
                 </span>
               </label>
@@ -176,7 +181,7 @@ function ScoreboardEntrySheet({ tournamentId, onClose }: { tournamentId: string;
         {fieldsState === 'loading' ? <p role="status" className={`tm-text-caption ${styles.notice}`}>구장을 불러오는 중이에요</p> : null}
         {fieldsState === 'failed' ? <AlertBanner tone="warning" message={extractErrorMessage(fields.error, FIELDS_FAILED)} /> : null}
         {fieldsState === 'empty' ? (
-          <p role="status" className={`tm-text-caption ${styles.notice}`}>고를 수 있는 구장이 아직 없어요. 경기장이 정해지면 한 구장 화면을 고를 수 있어요</p>
+          <p role="status" className={`tm-text-caption ${styles.notice}`}>오늘이나 다음 경기일에 쓰는 구장이 없어요. 경기에 구장이 정해지면 한 구장 화면을 고를 수 있어요</p>
         ) : null}
 
         <p className={styles.address}>

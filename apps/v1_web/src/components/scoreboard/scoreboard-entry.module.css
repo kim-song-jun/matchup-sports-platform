@@ -137,6 +137,18 @@
   opacity: 0.45;
 }
 
+.modeHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.modeCheck {
+  flex-shrink: 0;
+  color: var(--blue700);
+}
+
 .modeTitle {
   font-size: var(--font-size-body);
   font-weight: 700;

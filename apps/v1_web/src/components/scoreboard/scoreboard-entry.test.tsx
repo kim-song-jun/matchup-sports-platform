@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -23,6 +23,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   vi.useRealTimers();
+  onlineManager.setOnline(true);
 });
 afterAll(() => server.close());
 
@@ -319,11 +320,34 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard?mode=b');
   });
 
+  it('기기가 오프라인이어도 구장 받기가 멈추지 않고 실패 안내로 끝난다', async () => {
+    onlineManager.setOnline(false);
+    server.use(http.get('*/api/v1/tournaments/:id/schedule', () => HttpResponse.error()));
+    renderEntry(tournament());
+    openSheet();
+    expect(await screen.findByText(/구장을 불러오지 못했어요/)).toBeInTheDocument();
+    expect(screen.queryByText('구장을 불러오는 중이에요')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /한 구장/ })).toBeDisabled();
+  });
+
+  it('고른 화면 카드에는 색 말고도 확인 표시가 붙는다', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
+    renderEntry(tournament());
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+    const marked = () =>
+      screen.getAllByRole('radio').filter((radio) => radio.closest('label')?.querySelector('svg[aria-hidden="true"]'));
+
+    expect(marked()).toEqual([screen.getByRole('radio', { name: /진행판/ })]);
+    pickMode(/한 구장/);
+    expect(marked()).toEqual([screen.getByRole('radio', { name: /한 구장/ })]);
+  });
+
   it('고를 구장이 하나도 없으면 한 구장만 막는다', async () => {
     serve([fieldEntry('A구장', { scheduledAt: YESTERDAY_10, status: 'ended' })]);
     renderEntry(tournament());
     openSheet();
-    expect(await screen.findByText(/고를 수 있는 구장이 아직 없어요/)).toBeInTheDocument();
+    expect(await screen.findByText(/오늘이나 다음 경기일에 쓰는 구장이 없어요/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /한 구장/ })).toBeDisabled();
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
   });

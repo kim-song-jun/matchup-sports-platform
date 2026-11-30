@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render as rtlRender, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OtherTeamApplicationLink, ApplyCTA, TournamentDetailView, getBracketEntryCtaLabel, showsNextLeagueInvite } from './tournament-detail-client';
 import type { V1TournamentDetail, V1TournamentGroup, V1TournamentRegistration, V1TournamentStatus } from '@/types/api';
@@ -693,7 +693,25 @@ describe('공개 상세 — 전광판으로 보기 입구 자리', () => {
     expect(link.nextElementSibling).toBe(within(desktop).getByRole('button', { name: /전광판으로 보기/ }));
   });
 
-  it('신청 칸(모집 중)과 끝난 상세에는 없다 — 신청 칸 안에도 없다', () => {
+  it('고르기 창은 묶음 밖(body)에 뜬다 — 고정 묶음의 쌓임 맥락에 갇히지 않는다', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+    // 구장 목록을 받는 요청은 이 시험의 관심사가 아니다 — 끝나지 않는 요청으로 둔다(브라우저 API 대역).
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    try {
+      const { container } = render(<TournamentDetailView tournament={leagueAt('2026-10-26T05:00:00Z')} myRegistration={null} />);
+      const entry = mobileEntry(container);
+      fireEvent.click(within(entry).getByRole('button', { name: /전광판으로 보기/ }));
+
+      const dialog = screen.getByRole('dialog', { name: '전광판으로 보기' });
+      expect(entry.contains(dialog)).toBe(false);
+      expect(rail('리그 진행 상태').contains(dialog)).toBe(false);
+      expect(container.contains(dialog)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('모집 중에는 어디에도 없다 — 리그 신청 칸 안에도, 대회에도', () => {
     const { unmount } = render(<TournamentDetailView tournament={makeTournament({ id: 'league-open', status: 'open', format: 'group_knockout', kind: 'regular_league', leagueFixtures: leagueAt('2026-10-26T05:00:00Z').leagueFixtures })} myRegistration={null} />);
     expect(rail('리그 참가 신청')).toBeInTheDocument();
     expect(entryButtons()).toHaveLength(0);

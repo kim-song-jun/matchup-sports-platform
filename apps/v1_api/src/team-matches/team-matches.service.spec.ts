@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { excludeUnfilledSlotFixturesWhere } from '../common/competition/unfilled-slot-gate';
+import { PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { formatKstMonthDayTime } from '../common/kst-datetime';
@@ -35,11 +36,6 @@ const suspended: V1AuthUser = {
   email: 's@teameet.v1',
   accountStatus: 'suspended',
   onboardingStatus: 'completed',
-};
-
-// What a viewer may open: friendly matches, or fixtures of a league that is public and not deleted.
-const PUBLIC_LEAGUE_FIXTURE_WHERE = {
-  OR: [{ leagueId: null }, { league: { is: { isPublic: true, deletedAt: null } } }],
 };
 
 const FUTURE = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -749,15 +745,6 @@ describe('TeamMatchesService', () => {
     ]));
   });
 
-  it('myTeamMatches: 삭제된 리그의 경기는 내 매치 목록에서도 빠진다', async () => {
-    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
-    prisma.v1TeamMatch.findMany.mockResolvedValue([]);
-
-    await service.myTeamMatches(manager, { scope: 'hosted' });
-
-    expect(prisma.v1TeamMatch.findMany.mock.calls[0][0].where.AND).toEqual(expect.arrayContaining([PUBLIC_LEAGUE_FIXTURE_WHERE]));
-  });
-
   it('myTeamMatches: 매치 상태 필터(cancelled)가 DB 쿼리에 실제로 적용된다', async () => {
     prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-host', role: 'owner' }]);
     prisma.v1TeamMatch.findMany.mockResolvedValue([]);
@@ -971,7 +958,7 @@ describe('TeamMatchesService', () => {
     expect(args.where.status).toBeUndefined();
     expect(args.where.startAt).toBeUndefined();
     expect(args.where.AND).toEqual([
-      PUBLIC_LEAGUE_FIXTURE_WHERE,
+      PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
       excludeUnfilledSlotFixturesWhere(),
       {
         OR: [
@@ -1193,7 +1180,7 @@ describe('TeamMatchesService', () => {
       await service.list(null, { limit: 1, cursor: `open:a@${T0.getTime()}` });
 
       const where = prisma.v1TeamMatch.findMany.mock.calls[0][0].where;
-      expect(where.AND[0]).toEqual(PUBLIC_LEAGUE_FIXTURE_WHERE);
+      expect(where.AND[0]).toEqual(PUBLIC_COMPETITION_TEAM_MATCH_WHERE);
       const visibility = where.AND[2].OR;
       expect(visibility[0]).toEqual({ status: { in: ['recruiting', 'closed'] }, startAt: { gte: later } });
       expect(visibility[2].OR).toEqual([
@@ -2996,7 +2983,7 @@ describe('TeamMatchesService', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           AND: expect.arrayContaining([
-            PUBLIC_LEAGUE_FIXTURE_WHERE,
+            PUBLIC_COMPETITION_TEAM_MATCH_WHERE,
             excludeUnfilledSlotFixturesWhere(),
           ]),
         }),
@@ -3012,7 +2999,7 @@ describe('TeamMatchesService', () => {
     const after = Date.now();
 
     const where = prisma.v1TeamMatch.findMany.mock.calls[0][0].where;
-    expect(where.AND[0]).toEqual(PUBLIC_LEAGUE_FIXTURE_WHERE);
+    expect(where.AND[0]).toEqual(PUBLIC_COMPETITION_TEAM_MATCH_WHERE);
     const visibility = where.AND[2];
     expect(where.status).toBeUndefined();
     expect(visibility).toEqual({

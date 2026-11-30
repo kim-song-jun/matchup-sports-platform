@@ -18,6 +18,7 @@ const EVENT_TYPE_LABEL: Record<string, string> = {
   VERIFICATION_CODE_MISMATCH: '인증번호 불일치',
   VERIFICATION_TOO_MANY_ATTEMPTS: '시도 횟수 초과',
   VERIFICATION_RESEND_COOLDOWN: '재발송 쿨다운',
+  SMS_DAILY_LIMIT_EXCEEDED: '문자 하루 상한',
 };
 
 function eventTypeLabel(eventType: string): string {

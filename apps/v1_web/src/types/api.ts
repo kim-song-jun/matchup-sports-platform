@@ -5178,6 +5178,9 @@ export type V1AdminContentAsset = {
   assetId: string;
   url: string;
   status: 'temporary' | 'attached';
+  /** 서버가 파일 머리에서 읽은 화면 크기(EXIF 방향 반영). 읽지 못하면 null. */
+  width: number | null;
+  height: number | null;
 };
 
 export type V1AdminRegistrationListPage = {

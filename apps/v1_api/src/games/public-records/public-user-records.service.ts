@@ -12,7 +12,7 @@ import {
   isParticipantPubliclyEligible,
   loadParticipantConsentEligibility,
 } from './public-consent';
-import { PUBLIC_COMPETITION_TEAM_MATCH_WHERE, PUBLIC_TOURNAMENT_VISIBILITY_WHERE } from '../../tournaments/tournament-surface-lookup';
+import { PUBLIC_COMPETITION_TEAM_MATCH_WHERE, PUBLIC_COMPETITION_WHERE } from '../../common/competition/competition-visibility';
 
 interface EligibleResultRow {
   readonly participantResultId: string;
@@ -176,7 +176,7 @@ export class PublicUserRecordsService {
     const awards = await this.prisma.v1TournamentAward.findMany({
       where: {
         recipientUserId: userId,
-        tournament: { is: PUBLIC_TOURNAMENT_VISIBILITY_WHERE },
+        tournament: { is: PUBLIC_COMPETITION_WHERE },
       },
       orderBy: [{ tournament: { scheduledEndAt: 'desc' } }, { sortOrder: 'asc' }],
       select: {
@@ -481,11 +481,11 @@ export class PublicUserRecordsService {
         : this.prisma.v1Team.findMany({ where: { id: { in: teamIds } }, select: { id: true, name: true } }),
       tournamentIds.length === 0
         ? []
-        : this.prisma.v1Tournament.findMany({ where: { id: { in: tournamentIds }, ...PUBLIC_TOURNAMENT_VISIBILITY_WHERE }, select: { id: true, title: true } }),
+        : this.prisma.v1Tournament.findMany({ where: { id: { in: tournamentIds }, ...PUBLIC_COMPETITION_WHERE }, select: { id: true, title: true } }),
       leagueIds.length === 0
         ? []
         : this.prisma.v1Tournament.findMany({
-            where: { id: { in: leagueIds }, kind: 'regular_league', isPublic: true },
+            where: { id: { in: leagueIds }, kind: 'regular_league', ...PUBLIC_COMPETITION_WHERE },
             select: { id: true, title: true },
           }),
     ]);

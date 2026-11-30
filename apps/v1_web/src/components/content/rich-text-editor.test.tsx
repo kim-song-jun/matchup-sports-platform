@@ -8,6 +8,8 @@ const firstAsset = {
   assetId: '123e4567-e89b-42d3-a456-426614174000',
   url: '/uploads/2026/07/123e4567-e89b-42d3-a456-426614174000.webp',
   status: 'temporary' as const,
+  width: 1080,
+  height: 1350,
 };
 
 function imageNodes(document: V1RichContentDocument) {
@@ -21,7 +23,7 @@ function imageNodes(document: V1RichContentDocument) {
 }
 
 describe('RichTextEditor managed images', () => {
-  it('serializes the actual Tiptap 3.28 image defaults used by the API boundary', async () => {
+  it('serializes the uploaded size and the Tiptap image defaults the API boundary accepts', async () => {
     const onChange = vi.fn();
     const onUploadImage = vi.fn().mockResolvedValue(firstAsset);
     const { container } = render(
@@ -44,8 +46,8 @@ describe('RichTextEditor managed images', () => {
         src: firstAsset.url,
         alt: 'match-photo',
         title: null,
-        width: null,
-        height: null,
+        width: 1080,
+        height: 1350,
         assetId: firstAsset.assetId,
       },
     });
@@ -56,6 +58,8 @@ describe('RichTextEditor managed images', () => {
       assetId: '223e4567-e89b-42d3-a456-426614174000',
       url: '/uploads/2026/07/223e4567-e89b-42d3-a456-426614174000.png',
       status: 'temporary' as const,
+      width: null,
+      height: null,
     };
     const onChange = vi.fn();
     const onUploadImage = vi.fn()
@@ -78,6 +82,8 @@ describe('RichTextEditor managed images', () => {
     const images = imageNodes(onChange.mock.calls.at(-1)?.[0] as V1RichContentDocument);
     expect(images.map((image) => image.attrs?.assetId)).toEqual([firstAsset.assetId, secondAsset.assetId]);
     expect(images.map((image) => image.attrs?.alt)).toEqual(['first', 'second']);
+    // 서버가 크기를 읽지 못한 그림은 null 로 두고, API 가 저장 전에 지운다.
+    expect(images.map((image) => [image.attrs?.width, image.attrs?.height])).toEqual([[1080, 1350], [null, null]]);
   });
 
   it('ignores unsupported files without calling the upload API', async () => {

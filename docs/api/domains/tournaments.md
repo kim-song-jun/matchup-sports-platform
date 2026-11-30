@@ -134,9 +134,18 @@ schedule, match detail, player records, public reviews and published campaigns
 (`GET /tournaments/:id/announcements/me` returns `404 TOURNAMENT_NOT_FOUND` unless the
 caller has an active registration; active participants keep their audience-scoped
 announcements), and
-their fixtures are excluded from public team/user records, profile activity counts
-and the public game record. Admin operations remain available, and the gate does not
-change lifecycle, registrations, fixtures or bracket publication.
+their fixtures are excluded from public team/user records (list, summary, season
+options, the team card's recent-match count, awards), profile activity counts, the
+player card and the public game record (`GET /games/:id/visibility`,
+`GET /team-matches/:id/record`; active admins still read the record). Soft-deleted and
+held (`on_hold`) competitions are hidden from all of these the same way. Their fixtures
+also leave member surfaces — team and my schedules, calendar feeds, widgets, the home
+next game, lineup todos — and scheduled reminders, while a private but live
+competition stays there for its participants (and its result-entry reminder still
+reaches admins). One module holds the rule:
+`src/common/competition/competition-visibility.ts` (`PUBLIC_*` for public pages,
+`LIVE_*` for member and notification surfaces). Admin operations remain available, and
+the gate does not change lifecycle, registrations, fixtures or bracket publication.
 
 `PATCH /api/v1/admin/tournaments/:tournamentId/visibility` accepts only
 `{ "isPublic": boolean }` (same validation as the league endpoint — non-boolean JSON

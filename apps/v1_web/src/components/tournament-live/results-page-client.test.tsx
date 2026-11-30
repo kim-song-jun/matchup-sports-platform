@@ -274,6 +274,36 @@ describe('ResultsPageClient', () => {
     expect(within(screen.getByRole('region', { name: '확정됨 1' })).queryByText('득점자 미기재')).not.toBeInTheDocument();
   });
 
+  it('고른 확정 대기 줄의 주황 칩만 고른 줄 표시를 달아 흰 바탕으로 바뀌고, 다른 줄을 고르면 표시가 따라 옮겨 간다', async () => {
+    const user = userEvent.setup();
+    pages = [
+      {
+        items: [
+          { fixtureId: 'f1', gameId: 'g1', revisionId: null, warnings: ['MISSING_SCORER'] },
+          { fixtureId: 'f3', gameId: 'g3', revisionId: 'r3', currentRevisionState: 'SUBMITTED', fixtureNumber: 3, warnings: ['MISSING_SCORER'] },
+        ],
+        nextCursor: null,
+      },
+    ];
+    fixtures = [fixtureNames(1, '노원 킥스', '강서 드리블러'), fixtureNames(3, '성수 유나이티드', '한강 FC')];
+    renderPage();
+
+    const pendingSection = await screen.findByRole('region', { name: '확정 대기 2' });
+    const row1 = () => within(pendingSection).getByRole('button', { name: /노원 킥스 vs 강서 드리블러/ });
+    const row3 = () => within(pendingSection).getByRole('button', { name: /성수 유나이티드 vs 한강 FC/ });
+    const chips = (row: HTMLElement) => [within(row).getByText('확정 대기'), within(row).getByText('득점자 미기재')];
+
+    expect(row1()).toHaveAttribute('aria-current', 'true');
+    for (const chip of chips(row1())) expect(chip).toHaveAttribute('data-on-selected', 'true');
+    for (const chip of chips(row3())) expect(chip).not.toHaveAttribute('data-on-selected');
+
+    await user.click(row3());
+
+    expect(row3()).toHaveAttribute('aria-current', 'true');
+    for (const chip of chips(row3())) expect(chip).toHaveAttribute('data-on-selected', 'true');
+    for (const chip of chips(row1())) expect(chip).not.toHaveAttribute('data-on-selected');
+  });
+
   it('확정 대기 경기 딥링크는 확정 패널을 연다', async () => {
     nav.search = 'fixtureId=f1';
     renderPage();

@@ -92,6 +92,23 @@ describe('TournamentOpsShell 메뉴', () => {
     expect(requests[0]).toContain('status=ENDED');
   });
 
+  it('확정 대기 숫자는 결과 메뉴가 현재 화면일 때만 고른 줄 표시를 달아 흰 바탕으로 바뀐다', async () => {
+    pathnameMock.value = '/admin/live/t-1/results';
+    const onResults = renderShell(shell());
+
+    const selectedCount = await within(sidebar()).findByLabelText('확정 대기 2');
+    expect(within(sidebar()).getByRole('link', { name: /^결과/ })).toContainElement(selectedCount);
+    expect(selectedCount).toHaveAttribute('data-on-selected', 'true');
+    onResults.unmount();
+
+    pathnameMock.value = '/admin/live/t-1/operations';
+    renderShell(shell());
+
+    const idleCount = await within(sidebar()).findByLabelText('확정 대기 2');
+    expect(within(sidebar()).getByRole('link', { name: /^결과/ })).not.toHaveAttribute('aria-current');
+    expect(idleCount).not.toHaveAttribute('data-on-selected');
+  });
+
   it('지원도 결과 메뉴를 열 수 있다 — 화면 안에서 보기만 한다', async () => {
     pathnameMock.value = '/tournament-ops/tournaments/t-1/operations';
     renderShell(shell({ role: 'SUPPORT_READONLY', origin: 'home' }));

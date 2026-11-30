@@ -62,13 +62,13 @@ function Row({ item, kind, selected, onSelect, title, overdue }: { item: ResultL
           {warnings.length > 0 ? (
             <span className="mt-1 flex flex-wrap gap-1">
               {warnings.map((code) => (
-                <WarningBadge key={code} code={code} />
+                <WarningBadge key={code} code={code} onSelected={selected} />
               ))}
             </span>
           ) : null}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
-          <ResultListBadge kind={kind} />
+          <ResultListBadge kind={kind} onSelected={selected} />
           {score ? <span className="text-[length:var(--font-size-label)] font-semibold tabular-nums text-[var(--text-strong)]">{score}</span> : null}
         </span>
       </button>

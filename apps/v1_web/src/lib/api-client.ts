@@ -152,6 +152,27 @@ export function getV1DevAuthHeaders(): HeadersInit {
   };
 }
 
+// Responses a screen turns into guidance instead of an error: withdrawal-pending and common-password
+// rejections, send caps, resend cooldowns, mistyped or expired step-up codes. They are matched on status
+// and code together, so the same status with another code is still reported. STEP_UP_UNAVAILABLE (503) is
+// deliberately absent: it means mail delivery is not configured, which the screen cannot resolve.
+const DESIGNED_RESPONSES: ReadonlyArray<readonly [statusCode: number, code: string]> = [
+  [403, ACCOUNT_WITHDRAWAL_PENDING_CODE],
+  [400, COMMON_PASSWORD_ERROR_CODE],
+  [429, SMS_DAILY_LIMIT_EXCEEDED_CODE],
+  [429, 'VERIFICATION_SEND_QUOTA_EXCEEDED'],
+  [429, 'TEAM_CONTACT_DAILY_LIMIT_EXCEEDED'],
+  [400, 'STEP_UP_CODE_INVALID'],
+  [410, 'STEP_UP_EXPIRED'],
+  [429, 'STEP_UP_TOO_MANY_ATTEMPTS'],
+  [429, 'STEP_UP_RESEND_COOLDOWN'],
+  [429, 'STEP_UP_SEND_LIMIT'],
+];
+
+function isDesignedResponse(error: V1ApiError): boolean {
+  return DESIGNED_RESPONSES.some(([statusCode, code]) => error.statusCode === statusCode && error.code === code);
+}
+
 export async function v1Api<T>(path: string, requestInit: V1RequestInit = {}): Promise<T> {
   const { automatic = false, ...init } = requestInit;
   const response = await fetchOrNetworkError(`${getV1ApiBaseUrl()}${path}`, {
@@ -185,13 +206,8 @@ export async function v1Api<T>(path: string, requestInit: V1RequestInit = {}): P
     // 번호 중복과 "원래 계정으로 로그인 뒤 연결" 안내도 같은 이유로 제품 상태다.
     const accountExistsGuidance = error.statusCode === 409
       && (error.code === PHONE_CONFLICT_CODE || (error.details as { next?: unknown } | null)?.next === SIGN_IN_THEN_LINK_NEXT);
-    // 탈퇴 유예 계정의 로그인·재설정 거절과 흔한 비밀번호 거절도 화면이 안내로 이어 주는 제품 상태다.
-    const withdrawalPendingGuidance = error.statusCode === 403 && error.code === ACCOUNT_WITHDRAWAL_PENDING_CODE;
-    const commonPasswordRejection = error.statusCode === 400 && error.code === COMMON_PASSWORD_ERROR_CODE;
-    // 하루 인증번호 상한은 사용자가 쓰다 닿는 한도이고, 화면이 자정 뒤 재시도 안내를 보여 준다.
-    const smsDailyLimit = error.statusCode === 429 && error.code === SMS_DAILY_LIMIT_EXCEEDED_CODE;
     if (!phoneVerificationRequired && !activityProfileRequired && !accountExistsGuidance
-      && !withdrawalPendingGuidance && !commonPasswordRejection && !smsDailyLimit && !isExpectedGuestAuthProbe(path, init, error)) {
+      && !isDesignedResponse(error) && !isExpectedGuestAuthProbe(path, init, error)) {
       reportClientError({
         message: error.message,
         level: error.statusCode >= 500 ? 'error' : 'warn',

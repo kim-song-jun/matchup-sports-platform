@@ -1,0 +1,424 @@
+import type {
+  PublicScheduleEntry,
+  PublicSideSummary,
+  PublicStandingRow,
+} from '@/components/public-game-records/types';
+import { toKstDateString } from '@/lib/kst-calendar';
+import { josa } from '@/lib/korean';
+import { matchOutcomeReasonLabel, toDisplayableOutcomeReason } from '@/lib/match-outcome';
+import { isKnockoutPhase, tournamentRoundLabel } from '@/lib/tournament-round-label';
+import type { V1TournamentDetail, V1TournamentFixture } from '@/types/api';
+import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
+
+// 이 파일의 목록 함수는 모두 `activeEntries`(취소 제외)를 거친 목록을 받는다.
+
+export type ScoreboardKind = 'tournament' | 'league';
+
+/** `kind` 가 `regular_league` 일 때만 리그다. `null`(옛 대회)과 리그 방식 대회(`regular_tournament`)는 대회. */
+export function scoreboardKindOf(detail: Pick<V1TournamentDetail, 'kind'>): ScoreboardKind {
+  return detail.kind === 'regular_league' ? 'league' : 'tournament';
+}
+
+export function activeEntries(entries: readonly PublicScheduleEntry[]): PublicScheduleEntry[] {
+  return entries.filter((entry) => entry.status !== 'cancelled');
+}
+
+// ── 시각 ──
+
+function scheduledMs(entry: PublicScheduleEntry): number | null {
+  if (!entry.scheduledAt) return null;
+  const ms = Date.parse(entry.scheduledAt);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function kstDateOf(entry: PublicScheduleEntry): string | null {
+  const ms = scheduledMs(entry);
+  return ms === null ? null : toKstDateString(new Date(ms));
+}
+
+/** 예정 시각 오름차순, 시각 없는 경기는 뒤, 같으면 경기 번호·id 순. */
+function byTime(a: PublicScheduleEntry, b: PublicScheduleEntry): number {
+  const am = scheduledMs(a);
+  const bm = scheduledMs(b);
+  if (am !== bm) {
+    if (am === null) return 1;
+    if (bm === null) return -1;
+    return am - bm;
+  }
+  return a.fixtureNumber - b.fixtureNumber || a.fixtureId.localeCompare(b.fixtureId);
+}
+
+/** 아직 시작하지 않았고 예정 시각이 지금 이후인 경기. 시각이 지난 채 시작 안 한 경기는 다음 경기로 보지 않는다. */
+function isUpcoming(entry: PublicScheduleEntry, nowMs: number): boolean {
+  const ms = scheduledMs(entry);
+  return entry.status === 'scheduled' && ms !== null && ms >= nowMs;
+}
+
+// ── 구장 ──
+
+export interface ScoreboardField {
+  /** `null` 은 구장이 정해지지 않은 경기 묶음 */
+  id: string | null;
+  name: string;
+}
+
+export const UNASSIGNED_FIELD_NAME = '구장 미정';
+
+function fieldOf(entry: PublicScheduleEntry): ScoreboardField {
+  return entry.fieldId === null
+    ? { id: null, name: UNASSIGNED_FIELD_NAME }
+    : { id: entry.fieldId, name: entry.fieldName ?? UNASSIGNED_FIELD_NAME };
+}
+
+function compareFields(a: ScoreboardField, b: ScoreboardField): number {
+  if ((a.id === null) !== (b.id === null)) return a.id === null ? 1 : -1;
+  return a.name.localeCompare(b.name, 'ko', { numeric: true }) || String(a.id).localeCompare(String(b.id));
+}
+
+/** 경기가 있는 구장을 자연 정렬로, 구장 미정은 맨 뒤에 둔다. */
+export function buildFieldList(entries: readonly PublicScheduleEntry[]): ScoreboardField[] {
+  const fields = new Map<string | null, ScoreboardField>();
+  for (const entry of entries) {
+    const field = fieldOf(entry);
+    if (!fields.has(field.id)) fields.set(field.id, field);
+  }
+  return [...fields.values()].sort(compareFields);
+}
+
+/** B·C·자동이 그리는 구장 — 오늘 경기가 있는 구장만. */
+export function boardFields(entries: readonly PublicScheduleEntry[], todayKst: string): ScoreboardField[] {
+  return buildFieldList(todayEntries(entries, todayKst));
+}
+
+/** 구장 미정은 한 구장 화면(A)의 대상이 아니다. */
+export function isFieldPageTarget(field: ScoreboardField): boolean {
+  return field.id !== null;
+}
+
+/** 주소의 `field` 를 id → 이름 순으로 찾는다. 못 찾으면 첫 구장을 보여 주고 안내 문구를 낸다. */
+export function resolveField(
+  fields: readonly ScoreboardField[],
+  param: string | null,
+): { field: ScoreboardField | null; notice: string | null } {
+  const targets = fields.filter(isFieldPageTarget);
+  const first = targets[0] ?? null;
+  const wanted = param?.trim() ?? '';
+  if (wanted === '' || first === null) return { field: first, notice: null };
+  const found = targets.find((field) => field.id === wanted) ?? targets.find((field) => field.name === wanted);
+  if (found !== undefined) return { field: found, notice: null };
+  return { field: first, notice: `주소의 구장(${wanted})을 찾지 못해 ${josa(first.name, ['을', '를'])} 보여 줘요` };
+}
+
+export interface FieldNow {
+  field: ScoreboardField;
+  live: PublicScheduleEntry[];
+  recent: PublicScheduleEntry | null;
+  next: PublicScheduleEntry[];
+}
+
+/** 한 구장의 지금(진행 중) · 방금 끝난 경기(처음 본 뒤 `resultHoldMs` 까지) · 다음 경기들. */
+export function fieldNow(
+  entries: readonly PublicScheduleEntry[],
+  field: ScoreboardField,
+  ctx: { nowMs: number; endedSeenAtMs: ReadonlyMap<string, number> },
+): FieldNow {
+  const mine = entries.filter((entry) => entry.fieldId === field.id);
+  const recent = mine
+    .flatMap((entry) => {
+      const seenAtMs = entry.status === 'ended' ? ctx.endedSeenAtMs.get(entry.fixtureId) : undefined;
+      return seenAtMs !== undefined && ctx.nowMs - seenAtMs <= SCOREBOARD_TIMING.resultHoldMs ? [{ entry, seenAtMs }] : [];
+    })
+    .sort((a, b) => b.seenAtMs - a.seenAtMs || byTime(b.entry, a.entry))[0]?.entry ?? null;
+  return {
+    field,
+    live: mine.filter((entry) => entry.status === 'live').sort(byTime),
+    recent,
+    next: mine.filter((entry) => isUpcoming(entry, ctx.nowMs)).sort(byTime),
+  };
+}
+
+// ── 오늘·다음 경기 ──
+
+/** 오늘(한국 날짜)의 경기와, 날짜와 무관하게 진행 중인 경기. */
+export function todayEntries(entries: readonly PublicScheduleEntry[], todayKst: string): PublicScheduleEntry[] {
+  return entries.filter((entry) => entry.status === 'live' || kstDateOf(entry) === todayKst);
+}
+
+/** 오늘 남은 예정 경기를 시각순으로 `limit` 개. */
+export function upcomingEntries(
+  entries: readonly PublicScheduleEntry[],
+  nowMs: number,
+  todayKst: string,
+  limit: number,
+): PublicScheduleEntry[] {
+  return entries
+    .filter((entry) => isUpcoming(entry, nowMs) && kstDateOf(entry) === todayKst)
+    .sort(byTime)
+    .slice(0, limit);
+}
+
+/** 날짜와 상관없이 지금 이후 가장 가까운 예정 경기. 리그 빈 상태가 주차를 붙이려고 경기째 돌려준다. */
+export function nextMatch(entries: readonly PublicScheduleEntry[], nowMs: number): PublicScheduleEntry | null {
+  return entries.filter((entry) => isUpcoming(entry, nowMs)).sort(byTime)[0] ?? null;
+}
+
+/** 10초 주기로 받아야 하는가 — 진행 중 · 오늘 예정 · 결과 확정 대기 중인 경기가 하나라도 있을 때. */
+export function hasPendingWork(entries: readonly PublicScheduleEntry[], todayKst: string): boolean {
+  return entries.some(
+    (entry) =>
+      entry.status === 'live' ||
+      (entry.status === 'scheduled' && kstDateOf(entry) === todayKst) ||
+      (entry.status === 'ended' && entry.resultState === 'pending'),
+  );
+}
+
+/** 오늘 전 가장 최근 경기일의 경기들(시각순). 리그 「N주차 결과」가 쓴다. */
+export function latestPastMatchday(
+  entries: readonly PublicScheduleEntry[],
+  todayKst: string,
+): { round: string; entries: PublicScheduleEntry[] } | null {
+  const past = entries.flatMap((entry) => {
+    const date = kstDateOf(entry);
+    return date !== null && date < todayKst ? [{ entry, date }] : [];
+  });
+  if (past.length === 0) return null;
+  const latest = past.reduce((max, { date }) => (date > max ? date : max), '');
+  const matchday = past.filter(({ date }) => date === latest).map(({ entry }) => entry).sort(byTime);
+  return { round: matchday[0].round, entries: matchday };
+}
+
+// ── 표시 값 ──
+
+function present(value: string | null | undefined): value is string {
+  return value != null && value.trim() !== '';
+}
+
+/** 아직 팀이 없는 쪽은 `'TBD'`·빈 값으로 올 수 있다. */
+function teamLabel(teamName: string | null | undefined, slotLabel: string | null | undefined): string {
+  if (present(teamName) && teamName !== 'TBD') return teamName;
+  return present(slotLabel) ? slotLabel : '미정';
+}
+
+/** 머리 줄 장소 알약. 대회는 상세의 장소, 리그는 오늘 경기의 장소(하나면 이름·여럿이면 개수). */
+export function headerPlace(
+  kind: ScoreboardKind,
+  detail: Pick<V1TournamentDetail, 'venue'>,
+  todayList: readonly PublicScheduleEntry[],
+): string | null {
+  if (kind === 'tournament') return present(detail.venue) ? detail.venue : null;
+  const venues = new Set(todayList.map((entry) => entry.venue?.trim()).filter(present));
+  if (venues.size === 0) return null;
+  return venues.size === 1 ? [...venues][0] : `경기장 ${venues.size}곳`;
+}
+
+export function sideName(entry: PublicScheduleEntry, side: 'home' | 'away'): string {
+  return side === 'home' ? teamLabel(entry.home?.teamName, entry.homeSlotLabel) : teamLabel(entry.away?.teamName, entry.awaySlotLabel);
+}
+
+/** 점수·득점자·카드를 그려도 되는 경기. 비공개 정책이면 점수를 거꾸로 알려 주지 않는다. */
+export function isScoreVisible(entry: PublicScheduleEntry): boolean {
+  return entry.scoreStatus === 'live' || entry.scoreStatus === 'pending' || entry.scoreStatus === 'official';
+}
+
+/** 몰수·중단 같은 종결 사유 글자. 모르는 값이면 `null`. */
+export function outcomeLabel(entry: PublicScheduleEntry): string | null {
+  const reason = toDisplayableOutcomeReason(entry.outcome?.reason);
+  return reason === null ? null : matchOutcomeReasonLabel(reason);
+}
+
+/** 순위 행과 경기 쪽을 맞추는 키(`sideTeamKey` 와 같은 규칙). 리그 행은 `registrationId` 가 없고 `teamId` 가 늘 있다. */
+export function standingTeamKey(row: PublicStandingRow): string {
+  return row.registrationId === undefined ? row.teamId : (row.teamId ?? row.registrationId);
+}
+
+export function sideTeamKey(side: PublicSideSummary): string {
+  return side.teamId ?? side.registrationId;
+}
+
+// ── 구장 격자(B) ──
+
+/** 1곳 1×1 · 2곳 2×1 · 3~4곳 2×2 · 5~6곳 3×2 · 7곳부터는 3×2 쪽으로 나눈다. */
+export function bGridLayout(fieldCount: number): { cols: number; rows: number; perPage: number; pages: number } {
+  if (fieldCount <= 1) return { cols: 1, rows: 1, perPage: 1, pages: 1 };
+  if (fieldCount === 2) return { cols: 2, rows: 1, perPage: 2, pages: 1 };
+  if (fieldCount <= 4) return { cols: 2, rows: 2, perPage: 4, pages: 1 };
+  return { cols: 3, rows: 2, perPage: 6, pages: Math.ceil(fieldCount / 6) };
+}
+
+// ── 오른쪽 판 ──
+
+export interface BracketMatch {
+  fixtureId: string;
+  home: string;
+  away: string;
+  score: { home: number; away: number } | null;
+  penalties: { home: number; away: number } | null;
+  state: 'scheduled' | 'live' | 'ended';
+  winner: 'home' | 'away' | null;
+}
+
+export interface BracketColumn {
+  groupId: string;
+  title: string;
+  matches: BracketMatch[];
+}
+
+export type RightPanelPage =
+  | {
+      kind: 'standings';
+      groupId: string;
+      title: string;
+      rows: PublicStandingRow[];
+      /** 이 쪽 위에서부터 몇 줄 아래에 진출선을 그리나. 선이 이 쪽에 없으면 `null` */
+      cutAfter: number | null;
+      cutLabel: string | null;
+    }
+  | { kind: 'bracket'; title: string; columns: BracketColumn[] }
+  | { kind: 'matchday'; title: string; entries: PublicScheduleEntry[] };
+
+type RightPanelDetail = Pick<V1TournamentDetail, 'kind' | 'status' | 'groups' | 'fixtures'>;
+
+interface RightPanelInput {
+  standings: readonly PublicStandingRow[];
+  entries: readonly PublicScheduleEntry[];
+  entriesById: ReadonlyMap<string, PublicScheduleEntry>;
+  todayKst: string;
+}
+
+function chunk<T>(items: readonly T[], size: number): T[][] {
+  const pages: T[][] = [];
+  for (let start = 0; start < items.length; start += size) pages.push(items.slice(start, start + size));
+  return pages;
+}
+
+/** 둘째 쪽부터 제목 끝에 쪽 번호. */
+function pageTitle(base: string, pageIndex: number): string {
+  return pageIndex === 0 ? base : `${base} ${pageIndex + 1}`;
+}
+
+function sortedByPosition(rows: readonly PublicStandingRow[]): PublicStandingRow[] {
+  return [...rows].sort((a, b) => a.position - b.position);
+}
+
+function winnerOf(
+  score: { home: number; away: number } | null,
+  penalties: { home: number; away: number } | null,
+): 'home' | 'away' | null {
+  if (score === null) return null;
+  if (score.home !== score.away) return score.home > score.away ? 'home' : 'away';
+  if (penalties !== null && penalties.home !== penalties.away) return penalties.home > penalties.away ? 'home' : 'away';
+  return null;
+}
+
+function visibleScore(entry: PublicScheduleEntry | undefined): { home: number; away: number } | null {
+  return entry !== undefined && isScoreVisible(entry) && entry.score !== null ? { home: entry.score.home, away: entry.score.away } : null;
+}
+
+/** 일정 응답이 더 자주 갱신되므로 상태·이름은 일정 쪽 경기를 먼저 보고, 끝난 경기의 점수는 상세의 결과를 먼저 본다. */
+function bracketMatch(fixture: V1TournamentFixture, entry: PublicScheduleEntry | undefined): BracketMatch | null {
+  const status = entry?.status ?? fixture.liveStatus;
+  if (status === 'cancelled') return null;
+  const names = entry
+    ? { home: sideName(entry, 'home'), away: sideName(entry, 'away') }
+    : { home: teamLabel(fixture.homeTeamName, fixture.homeSlotLabel), away: teamLabel(fixture.awayTeamName, fixture.awaySlotLabel) };
+  const base = { fixtureId: fixture.id, ...names };
+  if (status === 'live') return { ...base, state: 'live', score: visibleScore(entry), penalties: null, winner: null };
+  const result = fixture.result;
+  if (result === null && status !== 'ended') return { ...base, state: 'scheduled', score: null, penalties: null, winner: null };
+  const score = result !== null ? { home: result.homeScore, away: result.awayScore } : visibleScore(entry);
+  const penalties =
+    result !== null
+      ? result.hasPenalty && result.homePenaltyScore !== null && result.awayPenaltyScore !== null
+        ? { home: result.homePenaltyScore, away: result.awayPenaltyScore }
+        : null
+      : score !== null && entry?.score?.penalties
+        ? { home: entry.score.penalties.home, away: entry.score.penalties.away }
+        : null;
+  return { ...base, state: 'ended', score, penalties, winner: winnerOf(score, penalties) };
+}
+
+function standingsPages(
+  groupId: string,
+  baseTitle: string,
+  rows: readonly PublicStandingRow[],
+  cut: { after: number; label: string } | null,
+): RightPanelPage[] {
+  return chunk(sortedByPosition(rows), SCOREBOARD_LAYOUT.standingsRowsPerPage).map((pageRows, pageIndex) => {
+    const cutAfter = cut === null ? 0 : cut.after - pageIndex * SCOREBOARD_LAYOUT.standingsRowsPerPage;
+    const hasCut = cut !== null && cutAfter > 0 && cutAfter <= pageRows.length;
+    return {
+      kind: 'standings' as const,
+      groupId,
+      title: pageTitle(baseTitle, pageIndex),
+      rows: pageRows,
+      cutAfter: hasCut ? cutAfter : null,
+      cutLabel: hasCut ? cut.label : null,
+    };
+  });
+}
+
+function bySortOrder(a: { sortOrder: number; name: string }, b: { sortOrder: number; name: string }): number {
+  return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'ko', { numeric: true });
+}
+
+function tournamentPages(detail: RightPanelDetail, input: RightPanelInput): RightPanelPage[] {
+  const groups = [...detail.groups].sort(bySortOrder);
+  const knockoutGroups = groups.filter((group) => isKnockoutPhase(group.phase));
+  const advanceTarget = knockoutGroups[0] ? tournamentRoundLabel(knockoutGroups[0].phase) : '진출';
+
+  const pages: RightPanelPage[] = [];
+  for (const group of groups.filter((g) => !isKnockoutPhase(g.phase))) {
+    const rows = input.standings.filter((row) => row.groupId === group.id);
+    if (rows.length === 0) continue;
+    const advance = group.advanceCount;
+    // 전원이 진출하면 가를 선이 없다
+    const cut = advance !== null && advance > 0 && advance < rows.length ? { after: advance, label: `${advance}위까지 ${advanceTarget}` } : null;
+    pages.push(...standingsPages(group.id, `${group.name} 순위`, rows, cut));
+  }
+
+  const columns = knockoutGroups
+    .map((group): BracketColumn => ({
+      groupId: group.id,
+      title: group.name,
+      matches: detail.fixtures
+        .filter((fixture) => fixture.groupId === group.id)
+        .sort((a, b) => a.fixtureNumber - b.fixtureNumber || a.legNumber - b.legNumber || a.id.localeCompare(b.id))
+        .flatMap((fixture) => bracketMatch(fixture, input.entriesById.get(fixture.id)) ?? []),
+    }))
+    .filter((column) => column.matches.length > 0);
+  chunk(columns, SCOREBOARD_LAYOUT.bracketColumnsPerPage).forEach((pageColumns, pageIndex) => {
+    pages.push({ kind: 'bracket', title: pageTitle('결선 대진', pageIndex), columns: pageColumns });
+  });
+  return pages;
+}
+
+const LEAGUE_STANDINGS_NAME = '리그 순위';
+
+function leaguePages(detail: RightPanelDetail, input: RightPanelInput): RightPanelPage[] {
+  const pages: RightPanelPage[] = [];
+
+  // 리그 상세에는 `groups` 가 없어 순위는 일정 응답의 `groupId` 로 묶는다
+  const rowsByGroup = new Map<string, PublicStandingRow[]>();
+  for (const row of input.standings) rowsByGroup.set(row.groupId, [...(rowsByGroup.get(row.groupId) ?? []), row]);
+  for (const [groupId, rows] of rowsByGroup) {
+    const groupName = rows[0].groupName;
+    const baseTitle = detail.status === 'completed' ? '최종 순위' : groupName === LEAGUE_STANDINGS_NAME ? groupName : `${groupName} 순위`;
+    pages.push(...standingsPages(groupId, baseTitle, rows, null));
+  }
+
+  const today = todayEntries(input.entries, input.todayKst);
+  const past = today.length === 0 ? latestPastMatchday(input.entries, input.todayKst) : null;
+  const matchday = past?.entries ?? [...today].sort(byTime);
+  if (matchday.length === 0) return pages;
+  const rounds = new Set(matchday.map((entry) => entry.round));
+  const baseTitle = past !== null ? `${past.round} 결과` : rounds.size > 1 ? '오늘 경기' : `${matchday[0].round} 경기`;
+  chunk(matchday, SCOREBOARD_LAYOUT.matchdayRowsPerPage).forEach((pageEntries, pageIndex) => {
+    pages.push({ kind: 'matchday', title: pageTitle(baseTitle, pageIndex), entries: pageEntries });
+  });
+  return pages;
+}
+
+/** C 오른쪽 판의 쪽들. 대회는 조 순위 → 결선 대진, 리그는 순위 → 그날 경기. */
+export function rightPanelPages(detail: RightPanelDetail, input: RightPanelInput): RightPanelPage[] {
+  return scoreboardKindOf(detail) === 'league' ? leaguePages(detail, input) : tournamentPages(detail, input);
+}

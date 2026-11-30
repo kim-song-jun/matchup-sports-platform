@@ -1,0 +1,41 @@
+import { PUBLIC_LIVE_POLL_INTERVAL_MS } from '@/lib/public-live-polling';
+
+/** 전광판의 모든 시간 상수. 화면·훅은 여기 값만 쓰고 리터럴을 두지 않는다. */
+export const SCOREBOARD_TIMING = {
+  /** 끝난 경기를 처음 본 뒤 결과를 계속 보여 주는 시간 */
+  resultHoldMs: 60_000,
+  cRightPageMs: 15_000,
+  cLeftLiveMs: 20_000,
+  bPageMs: 15_000,
+  autoCMs: 45_000,
+  autoBPageMs: 15_000,
+  autoAMs: 10_000,
+  /** 띠가 떠 있는 시간(종류별) */
+  bannerMs: { goal: 8_000, red: 6_000, ended: 6_000, shootout: 6_000, yellow: 4_000 },
+  bannerGapMs: 600,
+  /** 줄 선 띠가 이만큼 기다려도 못 나오면 버린다 */
+  maxWaitMs: { goal: 40_000, other: 20_000 },
+  offlineAfterFailures: 2,
+  rebaselineGapMs: 25_000,
+  livePollMs: PUBLIC_LIVE_POLL_INTERVAL_MS,
+  slowPollMs: 60_000,
+  detailPollMs: 30_000,
+  cursorIdleMs: 3_000,
+  clockBackwardToleranceMs: 2_000,
+  autoInterruptExtraMs: 2_000,
+  autoMaxConsecutiveJumps: 3,
+  schedulePageLimit: 100,
+  scheduleMaxPages: 5,
+  ringMs: 2_400,
+  goalChipMs: 8_000,
+  cancelChipMs: 6_000,
+  bannerOutMs: 240,
+  loadingDelayMs: 2_000,
+} as const;
+
+export const SCOREBOARD_LAYOUT = {
+  standingsRowsPerPage: 10,
+  matchdayRowsPerPage: 8,
+  otherFieldsMax: 3,
+  bracketColumnsPerPage: 4,
+} as const;

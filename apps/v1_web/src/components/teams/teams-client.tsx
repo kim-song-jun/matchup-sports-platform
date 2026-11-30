@@ -1393,10 +1393,12 @@ function teamDetailCtaFailureMessage(
   eligibility: { joinState: string; eligible: boolean; applicationId?: string | null } | undefined,
   state: TeamJoinAuthState,
 ): string | undefined {
-  if (state.authPending || state.authError || state.authUnauthorized) return '';
+  if (state.authError) return '로그인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  if (state.authPending || state.authUnauthorized) return '';
   if (isTeamMemberRole(team.viewer.role)) return '팀 채팅을 열지 못했어요. 잠시 후 다시 시도해 주세요.';
   if (canWithdrawJoin(team, eligibility)) return '가입 신청을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.';
-  if (state.eligibilityError || state.eligibilityUnauthorized || team.viewer.disabledReason === 'LOGIN_REQUIRED') return '';
+  if (state.eligibilityError) return '가입 가능 여부를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  if (state.eligibilityUnauthorized || team.viewer.disabledReason === 'LOGIN_REQUIRED') return '';
   if (eligibility?.eligible) return '가입 신청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.';
   return undefined;
 }

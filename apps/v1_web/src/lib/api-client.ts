@@ -29,7 +29,7 @@ export type V1RequestInit = RequestInit & {
   expectedErrorCodes?: readonly string[];
 };
 
-// 사용자에게 보이게 쓴 서버 문장은 한국어다. 5xx 이거나 서버가 분류하지 못한 오류(INTERNAL_ERROR)인데 한글이 없으면 프레임워크가 붙인 영어 기본 문구다.
+// 사용자에게 보이게 쓴 서버 문장은 한국어다. 5xx 이거나 서버가 분류하지 못한 오류(INTERNAL_ERROR)인데 한글이 없으면 영어 기본 문구·개발자용 문구라서, 내용과 상관없이 화면에 보이지 않는다.
 function isServerDefaultMessage(body: ApiErrorBody, message: string): boolean {
   return (body.statusCode >= 500 || body.code === 'INTERNAL_ERROR') && !/[가-힣]/.test(message);
 }

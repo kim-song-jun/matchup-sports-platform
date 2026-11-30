@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeEntry, makeLeagueEntry } from '@/test/msw/scoreboard-fixtures';
-import { ScoreboardEmpty, emptyStateFor, type EmptyKind } from './scoreboard-empty';
+import { ScoreboardEmpty, emptyPlacement, emptyStateFor, type EmptyKind } from './scoreboard-empty';
 
 // 한국 시각 2026-12-06 14:08:21
 const NOW = Date.parse('2026-12-06T05:08:21.000Z');
@@ -138,5 +138,22 @@ describe('ScoreboardEmpty', () => {
 
     rerender(<ScoreboardEmpty kind="no_today" scoreboardKind="tournament" placement="left" />);
     expect(container.querySelector('[data-sb-empty="no_today"]')).toHaveAttribute('data-placement', 'left');
+  });
+});
+
+describe('emptyPlacement', () => {
+  it('C 는 오늘 경기 없음·모두 끝남만 왼쪽 판에 놓는다(R9)', () => {
+    expect(emptyPlacement('no_today', 'c')).toBe('left');
+    expect(emptyPlacement('all_done', 'c')).toBe('left');
+  });
+
+  it('C 의 다른 빈 상태와 C 가 아닌 모드는 무대 가운데', () => {
+    for (const kind of ['private', 'unpublished', 'no_fixtures', 'loading'] as const) {
+      expect(emptyPlacement(kind, 'c')).toBe('stage');
+    }
+    for (const mode of ['a', 'b', 'auto'] as const) {
+      expect(emptyPlacement('no_today', mode)).toBe('stage');
+      expect(emptyPlacement('all_done', mode)).toBe('stage');
+    }
   });
 });

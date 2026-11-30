@@ -38,4 +38,9 @@ export const SCOREBOARD_LAYOUT = {
   matchdayRowsPerPage: 8,
   otherFieldsMax: 3,
   bracketColumnsPerPage: 4,
+  /** 이 행 수까지는 순위표 글자를 가장 크게, 그다음 단계까지는 중간으로, 넘으면 촘촘하게 */
+  standingsRoomyRows: 6,
+  standingsNormalRows: 8,
+  /** 한 칸에 이 수를 넘는 경기가 있으면 대진 카드를 촘촘하게 */
+  bracketRoomyMatches: 4,
 } as const;

@@ -42,6 +42,11 @@ export function emptyStateFor(input: {
   return !hasNext && !hasPendingWork(entries, todayKst) ? 'all_done' : null;
 }
 
+/** C 진행판은 오늘 경기 없음·모두 끝남을 왼쪽 판에만 그리고 오른쪽 판은 계속 돈다(R9). 그 밖은 무대 가운데. */
+export function emptyPlacement(kind: EmptyKind, mode: ScoreboardMode): 'stage' | 'left' {
+  return mode === 'c' && (kind === 'no_today' || kind === 'all_done') ? 'left' : 'stage';
+}
+
 const COPY: Record<EmptyKind, { title: string; description: string | null }> = {
   private: { title: '공개된 대회·리그만 볼 수 있어요', description: null },
   unpublished: { title: '대진이 공개되면 여기에 경기가 나와요', description: null },

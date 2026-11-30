@@ -37,7 +37,7 @@ function kstDateOf(entry: PublicScheduleEntry): string | null {
 }
 
 /** 예정 시각 오름차순, 시각 없는 경기는 뒤, 같으면 경기 번호·id 순. */
-function byTime(a: PublicScheduleEntry, b: PublicScheduleEntry): number {
+export function byTime(a: PublicScheduleEntry, b: PublicScheduleEntry): number {
   const am = scheduledMs(a);
   const bm = scheduledMs(b);
   if (am !== bm) {
@@ -65,7 +65,7 @@ export interface ScoreboardField {
 
 export const UNASSIGNED_FIELD_NAME = '구장 미정';
 
-function fieldOf(entry: PublicScheduleEntry): ScoreboardField {
+export function fieldOf(entry: PublicScheduleEntry): ScoreboardField {
   return entry.fieldId === null
     ? { id: null, name: UNASSIGNED_FIELD_NAME }
     : { id: entry.fieldId, name: entry.fieldName ?? UNASSIGNED_FIELD_NAME };
@@ -277,9 +277,9 @@ export type RightPanelPage =
   | { kind: 'bracket'; title: string; columns: BracketColumn[] }
   | { kind: 'matchday'; title: string; entries: PublicScheduleEntry[] };
 
-type RightPanelDetail = Pick<V1TournamentDetail, 'kind' | 'status' | 'groups' | 'fixtures'>;
+export type RightPanelDetail = Pick<V1TournamentDetail, 'kind' | 'status' | 'groups' | 'fixtures'>;
 
-interface RightPanelInput {
+export interface RightPanelInput {
   standings: readonly PublicStandingRow[];
   entries: readonly PublicScheduleEntry[];
   entriesById: ReadonlyMap<string, PublicScheduleEntry>;

@@ -13,6 +13,7 @@ import {
 } from '@/test/msw/scoreboard-fixtures';
 import {
   UNASSIGNED_FIELD_NAME,
+  type RightPanelInput,
   activeEntries,
   bGridLayout,
   boardFields,
@@ -324,7 +325,7 @@ describe('오른쪽 판 — 대회', () => {
     groups: groupsAB8,
     fixtures: [makeDetailFixture({ id: 'q1', groupId: 'group-qf', fixtureNumber: 1 }), makeDetailFixture({ id: 's1', groupId: 'group-sf', fixtureNumber: 1, round: 'semi' })],
   });
-  const input = (over: Partial<Parameters<typeof rightPanelPages>[1]> = {}) => ({ standings, entries: [], entriesById: new Map<string, PublicScheduleEntry>(), todayKst: TODAY_KST, ...over });
+  const input = (over: Partial<RightPanelInput> = {}) => ({ standings, entries: [], entriesById: new Map<string, PublicScheduleEntry>(), todayKst: TODAY_KST, ...over });
 
   it('순위 쪽에 진출선, 결선은 대진 쪽', () => {
     const pages = rightPanelPages(detailWithGroupsAB8, input());
@@ -357,6 +358,18 @@ describe('오른쪽 판 — 대회', () => {
     expect(pages[1]).toMatchObject({ cutAfter: null, cutLabel: null });
     expect(pages[0].kind === 'standings' && pages[0].rows).toHaveLength(10);
     expect(pages[1].kind === 'standings' && pages[1].rows.map((r) => r.position)).toEqual([11, 12]);
+  });
+
+  it('진출선이 쪽 경계에 닿으면 — 마지막 줄 아래(10위까지)이거나 다음 쪽 첫 줄 아래(11위까지), 한 번만 그린다', () => {
+    const cutAt = (advanceCount: number) =>
+      rightPanelPages(
+        makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount }), makeGroup({ id: 'g-qf', phase: 'quarter', sortOrder: 5 })] }),
+        input({ standings: standingsFor('group-a', 'A조', 12) }),
+      ).map((page) => (page.kind === 'standings' ? page.cutAfter : 'x'));
+
+    expect(cutAt(10)).toEqual([10, null]);
+    expect(cutAt(11)).toEqual([null, 1]);
+    expect(cutAt(12)).toEqual([null, null]);
   });
 
   describe('대진 쪽', () => {
@@ -458,7 +471,7 @@ describe('오른쪽 판 — 리그', () => {
     Array.from({ length: count }, (_, i) => makeLeagueStanding({ groupName, teamId: `t-${i + 1}`, teamName: `팀${i + 1}`, position: i + 1 }));
   const twelveLeagueRows = rows(12);
   const todayLeague = [lg({ fixtureId: 'm2', scheduledAt: TODAY_11 }), lg({ fixtureId: 'm1', scheduledAt: TODAY_10 })];
-  const input = (over: Partial<Parameters<typeof rightPanelPages>[1]> = {}) => ({
+  const input = (over: Partial<RightPanelInput> = {}) => ({
     standings: twelveLeagueRows,
     entries: todayLeague,
     entriesById: new Map<string, PublicScheduleEntry>(),

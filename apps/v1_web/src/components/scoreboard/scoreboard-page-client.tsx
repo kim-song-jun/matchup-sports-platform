@@ -6,8 +6,9 @@ import type { PublicScheduleEntry } from '@/components/public-game-records/types
 import { toKstDateString } from '@/lib/kst-calendar';
 import type { ScoreboardParams } from '@/lib/scoreboard-route';
 import type { V1TournamentDetail } from '@/types/api';
+import { BoardC, CNextStrip } from './board-c';
 import { SCOREBOARD_TIMING } from './scoreboard-constants';
-import { ScoreboardEmpty, emptyStateFor, type EmptyKind } from './scoreboard-empty';
+import { ScoreboardEmpty, emptyPlacement, emptyStateFor, type EmptyKind } from './scoreboard-empty';
 import { ScoreboardFrame } from './scoreboard-frame';
 import {
   activeEntries,
@@ -58,6 +59,8 @@ export function ScoreboardPageClient({
   const keepAwake = useKeepAwake();
   const reducedMotion = usePrefersReducedMotion();
   const loadingShown = useElapsed(SCOREBOARD_TIMING.loadingDelayMs);
+  // 쪽·경기를 넘기는 박자의 기준 — 화면을 연 시각
+  const [startedAtMs] = useState(() => Date.now());
 
   const kind = scoreboardKindOf(data.detail);
   const todayKst = nowMs > 0 ? toKstDateString(new Date(nowMs)) : '';
@@ -75,6 +78,22 @@ export function ScoreboardPageClient({
         ? 'loading'
         : emptyStateFor({ kind, mode: params.mode, schedule: data.schedule, entries, todayKst, nowMs, fieldCount });
 
+  // 404 뒤에도 훅은 마지막 시계·끝난 경기 기록을 들고 있다 — 일정이 있을 때만 판에 넘긴다
+  const board =
+    data.schedule !== null && params.mode === 'c' && (emptyKind === null || emptyPlacement(emptyKind, params.mode) === 'left') ? (
+      <BoardC
+        entries={data.schedule.entries}
+        detail={data.detail}
+        standings={data.schedule.standings}
+        clocks={data.clocks}
+        frozenAtMs={data.frozenAtMs}
+        endedSeenAtMs={data.endedSeenAtMs}
+        todayKst={todayKst}
+        nowMs={nowMs}
+        startedAtMs={startedAtMs}
+      />
+    ) : null;
+
   const footerNotes = [
     keepAwake === 'active' ? null : KEEP_AWAKE_NOTE,
     data.status === 'ready' && liveScoresWithheld(entries) ? LIVE_SCORES_WITHHELD_NOTE : null,
@@ -91,10 +110,12 @@ export function ScoreboardPageClient({
         lastSuccessAtMs={data.status === 'not_found' ? null : data.lastSuccessAtMs}
         idle={idle}
         pollMs={schedulePollMs(entries, nowMs)}
-        zone={null}
+        zone={board === null ? null : <CNextStrip entries={entries} nowMs={nowMs} todayKst={todayKst} />}
         banner={null}
       >
-        {emptyKind === null ? (
+        {board !== null ? (
+          board
+        ) : emptyKind === null ? (
           <div className={styles.board} data-sb-board={params.mode} />
         ) : emptyKind === 'loading' && !loadingShown ? null : (
           <ScoreboardEmpty kind={emptyKind} next={nextMatch(entries, nowMs)} scoreboardKind={kind} />

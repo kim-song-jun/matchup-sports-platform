@@ -1,5 +1,5 @@
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { http } from 'msw';
 import { setupServer } from 'msw/node';
 import { renderToString } from 'react-dom/server';
@@ -9,11 +9,13 @@ import type { ScoreboardParams } from '@/lib/scoreboard-route';
 import {
   makeDetail,
   makeEntry,
+  makeGroup,
   makeLeagueDetail,
   makeLeagueEntry,
   makeLeagueSchedule,
   makeLeagueStanding,
   makeSchedule,
+  makeStanding,
 } from '@/test/msw/scoreboard-fixtures';
 import { NETWORK_FAILURE, createScoreboardBackend } from '@/test/msw/scoreboard-handlers';
 import {
@@ -239,6 +241,49 @@ describe('ScoreboardPageClient', () => {
     expect(container.querySelector('[data-sb-board]')).not.toBeNull();
   });
 
+  describe('C 진행판 연결', () => {
+    it('본문에는 지금 경기, 띠 칸에는 다음 일정 — 다음 일정은 본문 안에 없다', async () => {
+      const upcoming = makeEntry({
+        fixtureId: 'fx-up',
+        status: 'scheduled',
+        scoreStatus: 'unavailable',
+        score: null,
+        clock: null,
+        scheduledAt: '2026-12-06T05:20:00.000Z',
+        fieldId: 'field-b',
+        fieldName: 'B구장',
+      });
+      const { container } = mount(tournamentBackend([live(), upcoming]));
+      await advance(0);
+
+      expect(within(region(container, 'body')).getByRole('img', { name: '1 대 0' })).toBeInTheDocument();
+      expect(region(container, 'body')).not.toHaveTextContent('다음 일정');
+      expect(region(container, 'zone')).toHaveTextContent('다음 일정');
+      expect(region(container, 'zone')).toHaveTextContent('14:20');
+      expect(region(container, 'zone')).toHaveTextContent('B구장');
+    });
+
+    it('C 가 아닌 모드는 아직 판을 그리지 않는다 — 다음 일정 줄도 없다', async () => {
+      const { container } = mount(tournamentBackend([live()]), makeDetail(), { ...PARAMS, mode: 'b' });
+      await advance(0);
+
+      expect(container.querySelector('[data-sb-left]')).toBeNull();
+      expect(region(container, 'zone')).not.toHaveTextContent('다음 일정');
+    });
+
+    it('10초마다 받은 새 점수가 왼쪽 점수에 곧바로 반영된다', async () => {
+      const backend = tournamentBackend([live()]);
+      mount(backend);
+      await advance(0);
+      expect(screen.getByRole('img', { name: '1 대 0' })).toBeInTheDocument();
+
+      backend.setSchedule(makeSchedule([live({ score: { home: 2, away: 0, penalties: null } })]));
+      await advance(10_000);
+
+      expect(screen.getByRole('img', { name: '2 대 0' })).toBeInTheDocument();
+    });
+  });
+
   it('할 일이 없으면 받는 주기 안내가 1분으로 바뀐다', async () => {
     mount(tournamentBackend([ended()]));
     await advance(0);
@@ -448,6 +493,45 @@ describe('ScoreboardPageClient', () => {
       expect(screen.getByRole('heading', { name: '모든 경기가 끝났어요' })).toBeInTheDocument();
     });
 
+    describe('C 는 빈 상태를 왼쪽 판에만 그리고 오른쪽 판은 계속 보인다(R9)', () => {
+      const withStandings = () => {
+        const detail = makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: null })] });
+        return { detail, standings: [makeStanding()] };
+      };
+      const mountC = async (entries: PublicScheduleEntry[], mode: ScoreboardParams['mode']) => {
+        const { detail, standings } = withStandings();
+        const backend = createScoreboardBackend({ detail, schedule: makeSchedule(entries, { standings }) });
+        const view = mount(backend, detail, { ...PARAMS, mode });
+        await advance(0);
+        return view;
+      };
+
+      it('모든 경기가 끝난 날', async () => {
+        const { container } = await mountC([ended({ scheduledAt: TODAY_10 })], 'c');
+
+        const leftPanel = container.querySelector('[data-sb-left]') as HTMLElement;
+        expect(within(leftPanel).getByRole('heading', { name: '모든 경기가 끝났어요' })).toBeInTheDocument();
+        expect(leftPanel.querySelector('[data-sb-empty]')).toHaveAttribute('data-placement', 'left');
+        expect(container.querySelector('[data-sb-right]')).toHaveTextContent('A조 순위');
+      });
+
+      it('오늘 경기가 없는 날 — 다음 경기 안내도 왼쪽 판에', async () => {
+        const { container } = await mountC([scheduledLater()], 'c');
+
+        const leftPanel = container.querySelector('[data-sb-left]') as HTMLElement;
+        expect(within(leftPanel).getByText('다음 경기 12월 12일 (토) 10:00')).toBeInTheDocument();
+        expect(container.querySelector('[data-sb-right]')).toHaveTextContent('A조 순위');
+      });
+
+      it('C 가 아닌 모드는 무대 가운데에 그리고 판이 없다', async () => {
+        const { container } = await mountC([scheduledLater()], 'b');
+
+        expect(container.querySelector('[data-sb-empty]')).toHaveAttribute('data-placement', 'stage');
+        expect(container.querySelector('[data-sb-left]')).toBeNull();
+        expect(container.querySelector('[data-sb-right]')).toBeNull();
+      });
+    });
+
     it('오늘 마지막 경기가 시작 시각이 지나도 시작하지 않았으면 끝난 것이 아니다', async () => {
       mount(tournamentBackend([ended({ scheduledAt: '2026-12-06T00:00:00.000Z' }), scheduledLater({ scheduledAt: TODAY_10 })]));
       await advance(0);
@@ -478,11 +562,15 @@ describe('ScoreboardPageClient', () => {
       await advance(0);
       expect(container.querySelector('[data-sb-board]')).not.toBeNull();
 
+      expect(screen.getByRole('img', { name: '1 대 0' })).toBeInTheDocument();
+
       backend.failSchedule(404);
       await advance(10_000);
 
       expect(screen.getByRole('heading', { name: '공개된 대회·리그만 볼 수 있어요' })).toBeInTheDocument();
       expect(container.querySelector('[data-sb-board]')).toBeNull();
+      expect(screen.queryByRole('img', { name: '1 대 0' })).not.toBeInTheDocument();
+      expect(region(container, 'zone')).not.toHaveTextContent('다음 일정');
       expect(screen.queryByText(/연결이 잠깐 끊겼어요/)).not.toBeInTheDocument();
       expect(screen.queryByText(/새로 받아요/)).not.toBeInTheDocument();
     });
@@ -548,6 +636,22 @@ describe('ScoreboardPageClient', () => {
       await advance(0);
 
       expect(screen.getByText('다음 경기 4주차 · 12월 12일 (토) 10:00')).toBeInTheDocument();
+    });
+
+    it('C 는 순위 → 그날 경기 쪽을 돌리고 대진 쪽·대진 공개 문구가 없다', async () => {
+      const entries = [makeLeagueEntry({ status: 'live', score: { home: 1, away: 0, penalties: null } })];
+      const seed = makeLeagueDetail({ entries });
+      const backend = createScoreboardBackend({ detail: seed, schedule: makeLeagueSchedule(entries, [makeLeagueStanding()]) });
+      const { container } = mount(backend, seed);
+      await advance(0);
+
+      const rightPanel = () => container.querySelector('[data-sb-right]') as HTMLElement;
+      expect(rightPanel()).toHaveTextContent('1부 순위');
+      await advance(15_000);
+      expect(rightPanel()).toHaveTextContent('3주차 경기');
+      expect(screen.queryByText('결선 대진')).not.toBeInTheDocument();
+      expect(screen.queryByText(/대진이 공개되면/)).not.toBeInTheDocument();
+      expect(within(container.querySelector('[data-sb-left]') as HTMLElement).getByText('경기 중')).toBeInTheDocument();
     });
 
     it('받기 중 보류되면(404) 비공개 안내로 바뀌고 장소 알약·판을 남기지 않는다', async () => {

@@ -106,6 +106,15 @@ export function TeamDetailHeader({
         // 커버 사진이 없으면 종목 색 배너 — 목록·대회 카드의 종목 아이콘과 같은 그라디언트(dot → gradientTo).
         <div className="tm-team-profile-banner" aria-hidden="true" style={{ backgroundImage: sportBannerGradient(team.sportCode) }} />
       )}
+      {/* 공유(운영진은 ⋯ 팀 관리 메뉴) — 이름 줄이 아니라 배너 오른쪽 위에 둔다. 이름 줄에 두면 360 폭에서 이름 칸이
+          138px만 남아 7글자 이름도 두 줄로 밀렸다(2026-11-30 alpha 실측, 사용자 확정 B안). */}
+      <div className="tm-team-profile-corner">
+        {action ?? (
+          <button className="tm-btn tm-btn-icon tm-btn-ghost tm-team-profile-share" type="button" aria-label="공유" onClick={onShare}>
+            <ShareIcon size={20} />
+          </button>
+        )}
+      </div>
       <div className="tm-team-profile-main">
         <div className="tm-team-profile-identity">
           {/* 로고는 배너에 반쯤 걸친다(흰 테두리로 배너와 떼어 낸다). */}
@@ -116,11 +125,6 @@ export function TeamDetailHeader({
             <Name className="tm-team-profile-name" aria-hidden={nameAs === 'div' ? true : undefined}>{team.name}</Name>
             <div className="tm-text-caption tm-team-profile-meta">{[team.sport, team.region].filter(Boolean).join(' · ')}</div>
           </div>
-          {action ?? (
-            <button className="tm-btn tm-btn-icon tm-btn-ghost tm-team-profile-share" type="button" aria-label="공유" onClick={onShare}>
-              <ShareIcon size={20} />
-            </button>
-          )}
         </div>
         {chips.length || badge || alertChip ? (
           <ul className="tm-team-profile-chips" aria-label="팀 조건">

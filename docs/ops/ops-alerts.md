@@ -153,10 +153,10 @@ Route 53 이 밖에서 `/api/v1/health`(DB 가 안 되면 오류) 또는 `/manif
 `teameet-prod-nginx-log-archive` · `teameet-alpha-nginx-log-archive` — 26시간 동안 nginx 로그 S3 보관([`nginx-logs.md`](nginx-logs.md))이 한 번도 성공하지 않았어요. 그날 밤 세 번(00:15 KST 무렵, 15분 간격)이 모두 실패했거나, 타이머가 돌지 않았거나, 수집기가 성공을 올리지 못한 거예요. 운영 · alpha 모두 `[주의]` 예요.
 
 - 보관 스크립트는 실패가 하나도 없을 때만 `/var/lib/teameet-nginx-logs/last-success` 에 실행 시각(epoch 초)을 써요. 수집기는 새 값을 볼 때마다 지표 `NginxLogArchiveSuccess` 에 1 을 **그 성공 시각으로** 한 번 올려요.
-- 판정은 「백업」 경보와 같은 모양이에요: 1시간 칸 합계 < 1 이 26칸 연속, 데이터 없음 = 위반. 한 밤을 통째로 놓치면 다음 날 02~03시 칸이 끝난 뒤의 시간 평가(대개 03~04시 KST)에 울려요. 같은 밤 재시도로 성공하면 울리지 않아요. 수집기가 하루 넘게 멈춰도 울려요(그 전에 「수집기 끊김」이 먼저 와요).
+- 판정은 「백업」 경보와 같은 모양이에요: 1시간 칸 합계 < 1 이 26칸 연속, 데이터 없음 = 위반. 한 밤을 통째로 놓치면 다음 날 새벽(대략 04~06시 KST)에 울려요 — CloudWatch 는 26칸보다 조금 넓은 범위(축소 시험에서 칸 수 + 2 안팎)에 성공이 남아 있으면 그것을 세요. 같은 밤 재시도로 성공하면 울리지 않아요. 수집기가 하루 넘게 멈춰도 울려요(그 전에 「수집기 끊김」이 먼저 와요).
 - 서버의 도커 로그(운영 기준 며칠~2주)가 남아 있는 동안 고치면 다음 실행이 빠진 날을 채워요. 오늘 안에 봐요.
 
-1. 서버에서: `systemctl status teameet-nginx-log-archive.service teameet-nginx-log-archive.timer`, `journalctl -u teameet-nginx-log-archive.service --since -2d --no-pager`. `[nginx-log-archive]` 줄에 실패 이유(올리기 실패 · S3 크기 · 체크섬 불일치 · S3 목록 실패(권한) · 빈 원본 · S3 의 다른 내용)가 있어요. `start-limit-hit` 이면 그날 세 번 다 실패한 거예요.
+1. 서버에서: `systemctl status teameet-nginx-log-archive.service teameet-nginx-log-archive.timer`, `journalctl -u teameet-nginx-log-archive.service --since -2d --no-pager`. `[nginx-log-archive]` 줄에 실패 이유(올리기 실패 · S3 크기 · 체크섬 불일치 · S3 목록 실패(권한) · 빈 원본 · S3 의 다른 내용)가 있어요. journal 에 `Start request repeated too quickly` 가 있으면 그날 세 번 다 실패하고 네 번째 시작이 거절된 거예요(서비스 `Result` 는 `start-limit-hit` 이 아니라 마지막 실패 이유 그대로예요 — 2026-11-30 alpha 의 systemd 252 실측).
 2. `sudo cat /var/lib/teameet-nginx-logs/last-success` 를 `date -d @<값>` 으로 읽어요. 최근 성공이 있는데 경보가 울렸으면 수집기 쪽이에요: `journalctl -u teameet-ops-metrics.service -n 30 --no-pager` 의 `[collector] nginx-log-archive failed`.
 3. 못 올린 압축본은 `/var/lib/teameet-nginx-logs/spool/` 에 남아 있어요(지우지 않아요). 원인을 고친 뒤 다시 돌리는 법은 [`nginx-logs.md`](nginx-logs.md) 「실패했을 때」예요.
 

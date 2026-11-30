@@ -125,6 +125,18 @@ it('shows an assigned court before the time or either team is decided', () => {
 const card = (name: RegExp) => screen.getByRole('button', { name });
 
 describe('BracketCanvasMobile — 목록', () => {
+  it('단계형 조별 모바일 시트에서도 교환 상대와 참가팀 관리 경로를 제공한다', () => {
+    const stage = buildGroup({ id: 'stage-g', name: '예선 A조', phase: 'group', bracketTrack: 'stage:pre' });
+    const rows = [makeFixture({ id: 'stage-f1', groupId: stage.id, fixtureNumber: 1, game: makeGame('stage-game-1'), ...bothTeams }),
+      makeFixture({ id: 'stage-f2', groupId: stage.id, fixtureNumber: 2, game: makeGame('stage-game-2'), ...bothTeams })];
+    const rounds = buildBracketMobileRounds({ groups: [stage], fixtures: rows, slots: [] });
+    renderMobile({ groups: [stage], fixtures: rows, slots: [], rounds });
+    fireEvent.click(card(/1번 경기/));
+    const controls = within(screen.getByRole('dialog')).getByRole('region', { name: '조별 팀 변경·교환' });
+    fireEvent.click(within(controls).getByRole('button', { name: '팀 조합 교환' }));
+    expect(within(controls).getByRole('button', { name: /2번 경기/ })).toBeEnabled();
+    expect(within(controls).getByText(/팀 채우기 → 단계·진출팀 관리/)).toBeInTheDocument();
+  });
   it('6강은 단계 전부와 부전승을 함께 보여주며 결승 카드를 누르면 실제 경기 시트를 연다', () => {
     const ids: [string, string, string, string, string] = ['six1', 'six2', 'six3', 'sixsemi', 'sixfinal'];
     const sixGroups = [makeGroup('six', 'quarter', '6강', 0), makeGroup('semi', 'semi', '준결승', 1), makeGroup('final', 'final', '결승', 2)];

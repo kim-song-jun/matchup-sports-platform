@@ -347,7 +347,8 @@ describe('mode 를 부모가 쥔다', () => {
     expect(await screen.findByRole('region', { name: '구장 배정' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '시간 배정' })).not.toBeInTheDocument();
     again(null);
-    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '구장 배정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '시간 배정' })).not.toBeInTheDocument();
   });
 
   it('패널의 「닫기」가 onModeChange(null) 을 부르고, 내부에 「시간 배정」「구장 배정」 버튼이 없다', async () => {

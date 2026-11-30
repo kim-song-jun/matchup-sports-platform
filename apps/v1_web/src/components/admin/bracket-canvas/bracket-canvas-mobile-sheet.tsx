@@ -32,6 +32,7 @@ import { FixtureMetadataEditor } from './fixture-metadata-editor';
 import { ByeSideControl } from './bye-side-control';
 import type { RegistrationsLoadState } from './bracket-team-tray';
 import { useLeagueResultToast } from './use-league-result-toast';
+import { GroupFixtureTeamControls } from './group-fixture-team-controls';
 
 export type MobileSheetView = { kind: 'detail' } | { kind: 'pick'; side: 'HOME' | 'AWAY' };
 
@@ -456,6 +457,8 @@ export function MobileNodeSheetBody(props: MobileNodeSheetBodyProps) {
         <SideRow label="홈" side={node.home} canPick={pickKind(node.home) !== null} onPick={() => onViewChange({ kind: 'pick', side: 'HOME' })} />
         <SideRow label="원정" side={node.away} canPick={pickKind(node.away) !== null} onPick={() => onViewChange({ kind: 'pick', side: 'AWAY' })} />
       </ul>
+      {scope === 'tournament' && fixture ? <GroupFixtureTeamControls tournamentId={props.competitionId} fixture={fixture}
+        groups={groups} fixtures={props.fixtures ?? []} slots={props.slots} canWrite={canWrite} showToast={props.showToast} onSwapped={props.onDone} /> : null}
       {hasRankSlot ? <Note>조 순위가 정해지면 「팀 채우기」 메뉴에서 순위대로 채워요.</Note> : null}
       {scope === 'tournament' && props.fixtures?.find((fixture) => fixture.id === node.fixtureId) ? (
         <ByeSideControl tournamentId={props.competitionId} fixture={props.fixtures.find((fixture) => fixture.id === node.fixtureId)!}

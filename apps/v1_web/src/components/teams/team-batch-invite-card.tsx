@@ -75,7 +75,7 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
           setFailures(retry.map((row) => ({ recipient: row.recipient, label: teamInvitationBatchStatusLabel(row.status) })));
           onToast(batchSummary(result));
         },
-        // The global gate dialog already says what is missing; a banner here would repeat it after the dialog closes.
+        // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니, 창을 닫은 뒤 카드에 같은 뜻의 배너를 남기지 않는다.
         onError: (err) => {
           if (!isGloballyHandledError(err)) setError(extractErrorMessage(err, '초대를 보내지 못했어요. 잠시 후 다시 시도해 주세요.'));
         },

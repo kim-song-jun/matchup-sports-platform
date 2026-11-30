@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Copy, Link2, RefreshCw, Share2, UserPlus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertBanner, Card, ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useConfirm, type ConfirmOptions } from '@/components/v1-ui/confirm-modal';
@@ -104,28 +104,25 @@ function TeamInviteLinkCard({
   const issue = write.mutate;
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
-  // 자동 만들기가 활동 정보·휴대폰 인증 게이트에 막힘 — 오류가 아니라 "아직 링크 없음"으로 보여 준다.
-  const [autoBlocked, setAutoBlocked] = useState(false);
+  // 활동 정보·휴대폰 인증 게이트에 막힘 — 안내 창이 따로 있으니 오류 배너 없이 "아직 링크 없음"으로 보여 준다.
+  const [gateBlocked, setGateBlocked] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const autoIssued = useRef(false);
   const status = link.data?.status;
 
   useEffect(() => setCanShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function'), []);
 
+  const showIssueError = useCallback((err: unknown) => {
+    if (isGloballyHandledError(err)) setGateBlocked(true);
+    else setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.'));
+  }, []);
+
   // 처음 열었는데 링크가 없으면 바로 만든다 — 살아 있는 링크가 있으면 서버가 그대로 돌려준다(새로 만들지 않는다).
   useEffect(() => {
     if (status !== 'none' || autoIssued.current) return;
     autoIssued.current = true;
-    issue(
-      { reissue: false, automatic: true },
-      {
-        onError: (err) => {
-          if (isGloballyHandledError(err)) setAutoBlocked(true);
-          else setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.'));
-        },
-      },
-    );
-  }, [status, issue]);
+    issue({ reissue: false, automatic: true }, { onError: showIssueError });
+  }, [status, issue, showIssueError]);
 
   const writeLink = (reissue: boolean, done: string | null) => {
     setError(null);
@@ -133,10 +130,7 @@ function TeamInviteLinkCard({
       { reissue },
       {
         onSuccess: () => (done ? onToast(done) : undefined),
-        // The global gate dialog already says what is missing; a banner here would repeat it after the dialog closes.
-        onError: (err) => {
-          if (!isGloballyHandledError(err)) setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.'));
-        },
+        onError: showIssueError,
       },
     );
   };
@@ -179,7 +173,7 @@ function TeamInviteLinkCard({
         <Link2 size={18} aria-hidden="true" />초대 링크로 한 번에 부르기
       </div>
       <div className="tm-text-caption" style={{ marginTop: 4 }}>단톡방에 링크를 올리면 눌러서 바로 가입 신청해요.</div>
-      {link.isPending || (status === 'none' && !error && !autoBlocked) ? (
+      {link.isPending || (status === 'none' && !error && !gateBlocked) ? (
         <div className="tm-text-caption" role="status" style={{ marginTop: 12 }}>링크를 준비하고 있어요…</div>
       ) : link.isError ? (
         <div style={{ marginTop: 12 }}>

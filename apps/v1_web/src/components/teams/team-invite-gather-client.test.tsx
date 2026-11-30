@@ -197,6 +197,40 @@ describe('초대 링크', () => {
     expect(screen.getByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
   });
 
+  it('자동 만들기가 서버 오류로 실패한 뒤 다시 누른 「새 링크 만들기」가 게이트에 막혀도 「링크를 준비하고 있어요」에 갇히지 않고 안내 한 줄과 버튼을 보여 준다', async () => {
+    const user = userEvent.setup();
+    start('owner');
+    let attempts = 0;
+    server.use(
+      http.post(`*/api/v1/teams/${teamId}/invite-link`, () => {
+        attempts += 1;
+        return attempts === 1
+          ? HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: '2026-10-01T00:00:00.000Z' }, { status: 500 })
+          : HttpResponse.json(
+              { status: 'error', statusCode: 403, code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, timestamp: '2026-10-01T00:00:00.000Z' },
+              { status: 403 },
+            );
+      }),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TeamInviteGatherPageClient teamId={teamId} />
+        <ActivityProfileRequiredModal />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('서버에서 문제가 생겼어요.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '새 링크 만들기' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '다음에 할게요' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(await screen.findByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '새 링크 만들기' })).toBeEnabled();
+    expect(screen.queryByText('링크를 준비하고 있어요…')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
   it('살아 있는 링크를 새로 바꾸려다 게이트에 막혀도 오류 안내를 겹쳐 그리지 않고 지금 링크를 그대로 보여 준다', async () => {
     const user = userEvent.setup();
     const active: V1TeamInviteLink = { teamId, status: 'active', token: inviteLinkToken(7), expiresAt: '2026-10-08T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z' };

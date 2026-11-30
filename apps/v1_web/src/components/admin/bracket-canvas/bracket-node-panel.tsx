@@ -2,7 +2,7 @@
 
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { Trash2, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useV1DeleteFixture, useV1UpdateFixture } from '@/hooks/use-v1-api';
 import { useV1AssignTournamentSlot, useV1QuickResult } from '@/hooks/use-v1-bracket-canvas';
@@ -38,8 +38,9 @@ export type BracketNodePanelProps = {
   sideLabels: Record<SideKey, string>;
   canWrite: boolean;
   showToast: (message: string, variant?: 'success' | 'error') => void;
-  /** 그림 위에 겹쳐 뜨는 패널은 열릴 때 제목으로 포커스를 가져와 ESC 가 바로 닫게 한다. 시트는 자기 포커스를 관리하므로 켜지 않는다. */
-  autoFocusTitle?: boolean;
+  /** 오른쪽 열에서만 제목에 포커스를 주고 본문을 독립적으로 스크롤한다. 시트는 자체 스크롤과 포커스를 관리한다. */
+  sideColumn?: boolean;
+  children?: ReactNode;
   onClose: () => void;
   swapPending?: boolean;
   onSwapPendingChange?: (pending: boolean) => void;
@@ -63,7 +64,8 @@ export function BracketNodePanel({
   sideLabels,
   canWrite,
   showToast,
-  autoFocusTitle = false,
+  sideColumn = false,
+  children,
   onClose,
   swapPending = false,
   onSwapPendingChange,
@@ -78,8 +80,8 @@ export function BracketNodePanel({
   const deleteReasonId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (autoFocusTitle) titleRef.current?.focus();
-  }, [autoFocusTitle]);
+    if (sideColumn) titleRef.current?.focus();
+  }, [sideColumn]);
 
   const title = fixtureTitle(fixture, groups);
   const deleteBlockedReason = fixtureDeleteBlockedReason(fixture);
@@ -329,10 +331,10 @@ export function BracketNodePanel({
       onKeyDown={onKeyDown}
       inert={swapPending}
       aria-busy={swapPending}
-      className="flex flex-col gap-5 p-4"
+      className={`flex min-h-0 flex-col ${sideColumn ? 'overflow-hidden' : ''}`}
       style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface)', boxShadow: 'var(--shadow-dropdown)' }}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className={`flex shrink-0 items-center justify-between gap-2 p-4 ${sideColumn ? 'border-b border-[var(--border)]' : 'pb-0'}`}>
         <h2 ref={titleRef} tabIndex={-1} className="tm-text-body-lg min-w-0 truncate font-bold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500" style={{ color: 'var(--text-strong)' }}>{title}</h2>
         <div className="flex shrink-0 items-center">
           {canWrite && !stageManaged ? (
@@ -352,24 +354,32 @@ export function BracketNodePanel({
         </div>
       </div>
 
-      <section aria-label="팀 자리" className="flex flex-col gap-3">
-        <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>팀 자리</h3>
-        {renderSide('HOME')}
-        {renderSide('AWAY')}
-        <GroupFixtureTeamControls tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots}
-          canWrite={canWrite} showToast={showToast} onSwapped={onClose} onPendingChange={onSwapPendingChange} disabled={updateFixture.isPending || assignSlot.isPending} />
-        <ByeSideControl tournamentId={tournamentId} fixture={fixture} slots={slots} canWrite={canWrite && !stageManaged} showToast={showToast} onSaved={onClose} />
-        {hidesOtherGroupTeams ? (
-          <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{TEAM_IN_OTHER_GROUP_HIDDEN_NOTE}</p>
-        ) : null}
-      </section>
+      <div
+        role={sideColumn ? 'region' : undefined}
+        aria-label={sideColumn ? '경기 상세 내용' : undefined}
+        tabIndex={sideColumn ? 0 : undefined}
+        className={`flex min-h-0 flex-col gap-5 p-4 ${sideColumn ? 'overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500' : 'pt-5'}`}
+      >
+        <section aria-label="팀 자리" className="flex flex-col gap-3">
+          <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>팀 자리</h3>
+          {renderSide('HOME')}
+          {renderSide('AWAY')}
+          <GroupFixtureTeamControls tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots}
+            canWrite={canWrite} showToast={showToast} onSwapped={onClose} onPendingChange={onSwapPendingChange} disabled={updateFixture.isPending || assignSlot.isPending} />
+          <ByeSideControl tournamentId={tournamentId} fixture={fixture} slots={slots} canWrite={canWrite && !stageManaged} showToast={showToast} onSaved={onClose} />
+          {hidesOtherGroupTeams ? (
+            <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{TEAM_IN_OTHER_GROUP_HIDDEN_NOTE}</p>
+          ) : null}
+        </section>
 
-      <FixtureMetadataEditor tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots} canWrite={canWrite} showToast={showToast} />
+        <FixtureMetadataEditor tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots} canWrite={canWrite} showToast={showToast} />
 
-      <section aria-label="결과" className="flex flex-col gap-3">
-        <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>결과</h3>
-        {renderResult()}
-      </section>
+        <section aria-label="결과" className="flex flex-col gap-3">
+          <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>결과</h3>
+          {renderResult()}
+        </section>
+        {children}
+      </div>
 
       {ConfirmModal}
       {teamChangeDialog}

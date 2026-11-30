@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, V1ScheduleState, V1ScheduleType } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
+import { LIVE_COMPETITION_GAME_WHERE } from '../common/competition/competition-visibility';
 import { isPublicLiveEnabled } from '../games/public-records/public-live-flag';
 import { effectivePublicVisibilityMode } from '../games/public-records/public-visibility';
 import { PrismaService } from '../prisma/prisma.service';
@@ -130,8 +131,8 @@ export function liveGameWhere(now: Date, teamIds?: string[]): Prisma.V1GameWhere
     NOT: [
       { teamMatch: { is: { deletedAt: { not: null } } } },
       { teamMatch: { is: { status: { in: ['cancelled', 'archived'] } } } },
-      { teamMatch: { is: { tournament: { is: { deletedAt: { not: null } } } } } },
     ],
+    AND: [LIVE_COMPETITION_GAME_WHERE],
   };
 }
 
@@ -318,8 +319,8 @@ export class WidgetHomeService {
         NOT: [
           { teamMatch: { is: { deletedAt: { not: null } } } },
           { teamMatch: { is: { status: { in: ['cancelled', 'archived'] } } } },
-          { teamMatch: { is: { tournament: { is: { deletedAt: { not: null } } } } } },
         ],
+        AND: [LIVE_COMPETITION_GAME_WHERE],
       },
       select: {
         id: true,

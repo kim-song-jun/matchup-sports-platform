@@ -71,6 +71,7 @@ import {
   loadParticipantConsentEligibility,
 } from './public-records/public-consent';
 import { isPublicLiveEnabled } from './public-records/public-live-flag';
+import { PUBLIC_COMPETITION_GAME_WHERE } from '../common/competition/competition-visibility';
 import { effectivePublicVisibilityMode, isLineupPublished } from './public-records/public-visibility';
 import {
   loadParticipantNameProfiles,
@@ -1382,8 +1383,9 @@ export class GamesService {
   }
 
   async getVisibility(gameId: string) {
-    const game = await this.prisma.v1Game.findUnique({
-      where: { id: gameId },
+    // 비공개·삭제·보류된 대회·리그의 경기는 공개 기록 화면에서도 없는 경기다.
+    const game = await this.prisma.v1Game.findFirst({
+      where: { id: gameId, ...PUBLIC_COMPETITION_GAME_WHERE },
       select: {
         id: true,
         state: true,
@@ -1395,16 +1397,9 @@ export class GamesService {
         },
         events: { orderBy: { sequence: 'asc' } },
         currentOfficialRevision: true,
-        teamMatch: { select: { league: { select: { isPublic: true } }, tournament: { select: { isPublic: true } } } },
       },
-      });
-    // 비공개 리그·대회의 경기는 공개 기록 화면에서도 없는 경기다.
-    if (
-      game === null ||
-      game.visibilityPolicy === null ||
-      game.teamMatch?.league?.isPublic === false ||
-      game.teamMatch?.tournament?.isPublic === false
-    ) {
+    });
+    if (game === null || game.visibilityPolicy === null) {
       throw this.notFound();
     }
     const publicLiveEnabled = await isPublicLiveEnabled(this.prisma);

@@ -165,7 +165,7 @@ describe('AuthService.login once step-up applies', () => {
       'gh***@example.com',
     ]);
     expect(dispatcher.send).toHaveBeenCalledTimes(1);
-    expect(dispatcher.send).toHaveBeenCalledWith('email', EMAIL, expect.stringMatching(/^\d{6}$/), 'login_step_up', 'user-1');
+    expect(dispatcher.send).toHaveBeenCalledWith('email', EMAIL, expect.stringMatching(/^\d{6}$/), { emailPurpose: 'login_step_up', userId: 'user-1' });
     expect(state.challenges.map((row) => row.userId)).toEqual(['user-1', null, null]);
   });
 

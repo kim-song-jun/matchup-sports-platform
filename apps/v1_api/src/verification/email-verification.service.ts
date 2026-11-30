@@ -63,7 +63,7 @@ export class EmailVerificationService {
     }
 
     try {
-      await this.dispatcher.send('email', email, code, 'password_reset');
+      await this.dispatcher.send('email', email, code, { emailPurpose: 'password_reset' });
     } catch (err) {
       // 발송 실패 시 방금 만든 챌린지를 정리해, 사용자가 재발송 쿨다운에 걸리지 않고 즉시 재요청할 수 있게 한다.
       await this.prisma.v1EmailVerificationChallenge.deleteMany({ where: { email } });

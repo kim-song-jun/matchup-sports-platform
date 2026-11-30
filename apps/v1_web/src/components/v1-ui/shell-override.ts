@@ -9,6 +9,8 @@ export type ShellOverride = {
   topbarActions?: ReactNode;
   hasNewNotification?: boolean;
   desktopHead?: boolean;
+  // route-chrome 에서 모바일 머리줄을 껐더라도(`topBar: false`) 이 화면만은 머리줄이 필요할 때 — 404 의 뒤로가기가 머리줄에 있다.
+  topBar?: boolean;
   // 화면이 아는 값(검색 파라미터·불러온 데이터)으로 정하는 기본 뒤로가기 목적지. 들어온 화면이 없을 때만 쓰이고,
   // 있으면 AppBackLink 가 그 화면으로 간다. 다른 override 필드와 동일하게 `??` 병합(app-shell-frame.tsx)이라
   // 테이블의 backHref를 "뒤로가기 버튼 없음"으로 지울 수는 없다 — 필요해지면 필드 전체를 함께 재설계한다.

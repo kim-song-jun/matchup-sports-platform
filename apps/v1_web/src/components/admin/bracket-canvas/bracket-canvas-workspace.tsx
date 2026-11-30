@@ -59,6 +59,7 @@ export function BracketCanvasWorkspace({
   const { data: bracket, isPending, isError, error, refetch } = useV1AdminBracket(tournamentId);
   const [manualId, setManualId] = useState<string | null>(null);
   const [selectedByeSlotId, setSelectedByeSlotId] = useState<string | null>(null);
+  const [swapPending, setSwapPending] = useState(false);
   const [selectedFixtureId, setSelectedFixtureId] = useState<string | null>(null);
   const [pendingRegistrationId, setPendingRegistrationId] = useState<string | null>(null);
   const [standingsSheetOpen, setStandingsSheetOpen] = useState(false);
@@ -94,13 +95,13 @@ export function BracketCanvasWorkspace({
   // 도구 메뉴가 요청한 경기를 연다. 아직 대진에 없으면 요청을 남겨 두었다가 불러온 뒤에 연다.
   useEffect(() => {
     const request = controls.focusRequest;
-    if (request === null || request.nonce === handledFocusNonce.current) return;
+    if (swapPending || request === null || request.nonce === handledFocusNonce.current) return;
     if (!bracket?.fixtures.some((fixture) => fixture.id === request.fixtureId)) return;
     handledFocusNonce.current = request.nonce;
     setSelectedByeSlotId(null);
     setSelectedFixtureId(request.fixtureId);
     controls.clearFocusRequest();
-  }, [controls, bracket]);
+  }, [controls, bracket, swapPending]);
 
   // 패널은 열린 칸의 반대쪽 가장자리에 붙는다 — 칸을 가리지 않게.
   useLayoutEffect(() => {
@@ -157,8 +158,8 @@ export function BracketCanvasWorkspace({
   const manualGroup = visible.groups.find(group => group.groupTeams.some(row => row.id === manualId));
   const manualBye = manualGroup?.groupTeams.find(row => row.id === manualId);
   const selectedBye = bracket.slots.find(slot => slot.id === selectedByeSlotId && (slot.kind === 'BYE' || slot.byeSortOrder != null));
-  const selectFixture = (id: string) => { setSelectedByeSlotId(null); setSelectedFixtureId(id); };
-  const selectBye = (slotId: string) => { const fixture = bracket.fixtures.find(f => f.homeSlotId === slotId || f.awaySlotId === slotId); if (fixture) { setSelectedByeSlotId(slotId); setSelectedFixtureId(fixture.id); } };
+  const selectFixture = (id: string) => { if (swapPending) return; setSelectedByeSlotId(null); setSelectedFixtureId(id); };
+  const selectBye = (slotId: string) => { if (swapPending) return; const fixture = bracket.fixtures.find(f => f.homeSlotId === slotId || f.awaySlotId === slotId); if (fixture) { setSelectedByeSlotId(slotId); setSelectedFixtureId(fixture.id); } };
   const panel = selectedBye && selectedFixture ? <ByeSlotEditor fixtures={bracket.fixtures} key={selectedBye.id} tournamentId={tournamentId} slot={selectedBye} fixture={selectedFixture} groups={bracket.groups} slots={bracket.slots} candidates={confirmedTeams.map(r => ({ registrationId: r.id, teamName: r.teamName ?? r.teamId }))} canWrite={canWrite && !staged} registrationsLoaded={registrationsState.status === 'success'} onClose={() => { setSelectedByeSlotId(null); setSelectedFixtureId(null); }} /> :
     selectedFixture !== null && selectedLabels !== null ? (
       <BracketNodePanel
@@ -174,6 +175,8 @@ export function BracketCanvasWorkspace({
         canWrite={canWrite}
         showToast={showToast}
         autoFocusTitle={sidePanel}
+        swapPending={swapPending}
+        onSwapPendingChange={setSwapPending}
         onClose={() => {
           if (sidePanel) focusFixtureOpener(selectedFixture.id);
           setSelectedFixtureId(null);
@@ -199,8 +202,8 @@ export function BracketCanvasWorkspace({
   const sharedViewProps = {
     selectedFixtureId: selectedFixture?.id ?? null,
     filterMatchIds,
-    pendingRegistrationId: canWrite && !staged ? activePendingId : null,
-    canWrite: canWrite && !staged,
+    pendingRegistrationId: canWrite && !staged && !swapPending ? activePendingId : null,
+    canWrite: canWrite && !staged && !swapPending,
     onSelectFixture: selectFixture,
     onAssignSlot: placement.placeIntoSlot,
     onAssignDirect: placement.placeDirect,
@@ -252,7 +255,7 @@ export function BracketCanvasWorkspace({
           fixtures={visible.fixtures} groups={visible.groups} canWrite={canWrite && !staged && registrationsState.status === 'success'} onSaved={() => setManualId(null)} />
       </BottomSheet>}
       {panel !== null && selectedFixture !== null && !sidePanel ? (
-        <BottomSheet open onClose={() => { setSelectedByeSlotId(null); setSelectedFixtureId(null); }} ariaLabel={selectedBye ? "부전승 자리 편집" : fixtureTitle(selectedFixture, bracket.groups)}>
+        <BottomSheet open pending={swapPending} onClose={() => { setSelectedByeSlotId(null); setSelectedFixtureId(null); }} ariaLabel={selectedBye ? "부전승 자리 편집" : fixtureTitle(selectedFixture, bracket.groups)}>
           {panel}
         </BottomSheet>
       ) : null}

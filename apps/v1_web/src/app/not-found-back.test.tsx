@@ -1,0 +1,88 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppShellFrame } from '@/components/v1-ui/app-shell-frame';
+import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { enterFrom, openColdTab } from '@/test/back-origin';
+
+const nav = vi.hoisted(() => ({ pathname: '/' }));
+
+vi.mock('@/hooks/use-v1-api', () => ({
+  useV1NotificationUnreadSummary: vi.fn(() => ({ data: { unreadCount: 0 } })),
+}));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => nav.pathname,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+afterEach(() => __resetNavigationHistoryForTests());
+
+const APP = resolve(process.cwd(), 'src/app');
+const ROOT_BOUNDARY = join(APP, 'not-found.tsx');
+// 이 화면은 레이아웃(TournamentOpsDemo)이 "체험 종료" 링크를 따로 가진다.
+const OWN_NAVIGATION = ['tournament-ops-demo/[section]'];
+const MISSING_ID = 'gone';
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.tsx?$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+function callsNotFound(file: string): boolean {
+  const code = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  return /\bnotFound\(\)/.test(code);
+}
+
+// Next 는 notFound() 를 부른 화면에서 위로 올라가며 처음 만나는 not-found.tsx 를 그린다.
+function nearestBoundary(dir: string): string {
+  for (let current = dir; current.startsWith(APP); current = dirname(current)) {
+    const candidate = join(current, 'not-found.tsx');
+    if (existsSync(candidate)) return candidate;
+  }
+  return ROOT_BOUNDARY;
+}
+
+const NOT_FOUND_ROUTES = [...new Set(sourceFiles(APP).filter(callsNotFound).map((file) => relative(APP, dirname(file))))].sort();
+
+describe('notFound() 를 부르는 모든 화면의 404', () => {
+  it('루트 not-found 로 떨어지는 화면은 자체 내비를 가진 체험 화면뿐이다', () => {
+    const fallsToRoot = NOT_FOUND_ROUTES.filter((route) => nearestBoundary(join(APP, route)) === ROOT_BOUNDARY);
+
+    expect(fallsToRoot).toEqual(OWN_NAVIGATION);
+  });
+
+  const withBoundary = NOT_FOUND_ROUTES.filter((route) => !OWN_NAVIGATION.includes(route));
+
+  it.each(withBoundary)('%s — 돌아가기가 모바일 머리줄과 데스크톱 헤더 둘 다에 있다', async (route) => {
+    const pathname = `/${route.replace(/\[[^\]]+\]/g, MISSING_ID)}`;
+    nav.pathname = pathname;
+    openColdTab(pathname);
+    const { default: NotFound } = await import(/* @vite-ignore */ nearestBoundary(join(APP, route)));
+
+    render(<AppShellFrame><NotFound /></AppShellFrame>);
+
+    const mobile = within(screen.getByRole('banner')).getByRole('link', { name: '뒤로가기' });
+    const desktop = document.querySelector<HTMLAnchorElement>('.tm-desktop-page-head a[aria-label="뒤로가기"]');
+    expect(desktop).not.toBeNull();
+    // 들어온 화면이 없을 때의 목적지는 없는 id 를 지나가는 상위 주소가 아니라 그 id 와 무관한 목록이다.
+    expect(mobile.getAttribute('href')).not.toContain(MISSING_ID);
+    expect(desktop!.getAttribute('href')).toBe(mobile.getAttribute('href'));
+  });
+
+  it.each(withBoundary)('%s — 들어온 화면이 있으면 그 화면으로 간다', async (route) => {
+    const pathname = `/${route.replace(/\[[^\]]+\]/g, MISSING_ID)}`;
+    nav.pathname = pathname;
+    enterFrom('/notifications', pathname);
+    const { default: NotFound } = await import(/* @vite-ignore */ nearestBoundary(join(APP, route)));
+
+    render(<AppShellFrame><NotFound /></AppShellFrame>);
+
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/notifications');
+  });
+});

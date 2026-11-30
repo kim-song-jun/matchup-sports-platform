@@ -26,6 +26,7 @@ interface BottomSheetBaseProps {
    * `mounted`/`closing`을 직접 쓰는 별도 패턴을 그대로 유지한다.)
    */
   open: boolean;
+  pending?: boolean;
   children: ReactNode;
 }
 
@@ -85,7 +86,7 @@ const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea, label, [role="
  * 없으므로 임계치 미만이면 무조건 원위치, 초과면 무조건 닫는다.
  */
 export function BottomSheet(props: BottomSheetProps) {
-  const { open, closeHref, onClose, children, title, ariaLabel } = props;
+  const { open, pending = false, closeHref, onClose, children, title, ariaLabel } = props;
   const router = useRouter();
 
   const navigate = useCallback(
@@ -101,9 +102,10 @@ export function BottomSheet(props: BottomSheetProps) {
     [router],
   );
   const onRequestClose = useCallback(() => {
+    if (pending) return;
     if (onClose) onClose();
     else if (closeHref !== undefined) navigate(closeHref);
-  }, [closeHref, navigate, onClose]);
+  }, [closeHref, navigate, onClose, pending]);
 
   // 시트 안의 링크(칩·초기화·적용·닫기)는 push 대신 navigate 로 — 시트 항목을 쌓지 않는다.
   // 시트 밖 다른 화면으로 나가는 링크는 `data-sheet-exit` 로 표시한다 — 가로채지 않으므로 그 링크 자체의 이동(push)이
@@ -139,6 +141,7 @@ export function BottomSheet(props: BottomSheetProps) {
   const { dialogRef, initialFocusRef } = useModalA11y<HTMLButtonElement, HTMLElement>({
     open: onClose ? open : true,
     onClose: onRequestClose,
+    pending,
     closeOnBack: Boolean(onClose), // URL 시트는 열림이 URL 항목이라 뒤로가기가 이미 닫는다.
   });
 
@@ -157,6 +160,7 @@ export function BottomSheet(props: BottomSheetProps) {
   );
 
   const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    if (pending) return;
     const target = event.target;
     if (target instanceof Element && target.closest(INTERACTIVE_SELECTOR)) return;
     // 내용이 긴 시트는 본문 스와이프를 스크롤에 양보하고 손잡이에서만 닫는다.
@@ -167,7 +171,7 @@ export function BottomSheet(props: BottomSheetProps) {
     activePointerIdRef.current = event.pointerId;
     setIsDragging(true);
     event.currentTarget.setPointerCapture(event.pointerId);
-  }, []);
+  }, [pending]);
 
   const handlePointerMove = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     if (activePointerIdRef.current !== event.pointerId) return;
@@ -186,7 +190,7 @@ export function BottomSheet(props: BottomSheetProps) {
 
       const sheetHeight = dialogRef.current?.getBoundingClientRect().height ?? 0;
       const crossedThreshold = sheetHeight > 0 && dragOffset > sheetHeight * DRAG_CLOSE_RATIO;
-      if (crossedThreshold) {
+      if (crossedThreshold && !pending) {
         // 부모가 네비게이션으로 실제로 닫는다 — 이 오프셋 값은 그대로 둔다. 즉시 0 으로
         // 되돌리면 닫히기 직전 한 프레임 동안 시트가 제자리로 튀었다가 사라져 보인다.
         onRequestClose();
@@ -196,7 +200,7 @@ export function BottomSheet(props: BottomSheetProps) {
       // 의 transition 이 다시 적용되므로 CSS 가 자연스럽게 되돌려준다.
       setDragOffset(0);
     },
-    [dialogRef, dragOffset, onRequestClose],
+    [dialogRef, dragOffset, onRequestClose, pending],
   );
 
   if (!open) return null;
@@ -232,6 +236,7 @@ export function BottomSheet(props: BottomSheetProps) {
             </p>
             <button
               ref={initialFocusRef}
+              disabled={pending}
               type="button"
               aria-label="닫기"
               onClick={onRequestClose}

@@ -5,7 +5,7 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import { ManagedTermsRuntimeService } from '../../src/terms/managed-terms-runtime.service';
 import { createV1IntegrationApp } from '../integration/integration-app';
 import { loadReminderGameSides } from '../../src/jobs/lineup-reminders/game-attendee-reminders';
-import { isTeamMatchInHeldLeague } from '../../src/league-matches/league-hold';
+import { isTeamMatchOutsideLiveCompetition } from '../../src/common/competition/competition-visibility';
 
 const suiteId = randomUUID().slice(0, 8);
 const ownerUserId = `league-hold-owner-${suiteId}`;
@@ -93,15 +93,15 @@ describe('리그 보류·보류 해제 HTTP/DB 계약', () => {
       (await loadReminderGameSides(prisma, { gte: new Date(0) })).filter((side) => fixtureIds.includes(side.teamMatchId)).length;
     expect(fixtureIds.length).toBeGreaterThan(0);
     expect(await remindable()).toBeGreaterThan(0);
-    expect(await isTeamMatchInHeldLeague(prisma, fixtureIds[0])).toBe(false);
+    expect(await isTeamMatchOutsideLiveCompetition(prisma, fixtureIds[0])).toBe(false);
 
     await admin('post', '/hold', { reason: '알림 보류 확인' }).expect(200);
     expect(await remindable()).toBe(0);
-    expect(await isTeamMatchInHeldLeague(prisma, fixtureIds[0])).toBe(true);
+    expect(await isTeamMatchOutsideLiveCompetition(prisma, fixtureIds[0])).toBe(true);
 
     await admin('post', '/resume', {}).expect(200);
     expect(await remindable()).toBeGreaterThan(0);
-    expect(await isTeamMatchInHeldLeague(prisma, fixtureIds[0])).toBe(false);
+    expect(await isTeamMatchOutsideLiveCompetition(prisma, fixtureIds[0])).toBe(false);
   });
 
   it('삭제된 리그의 경기는 경기 알림 대상과 공개 팀 매치 목록·상세에서 빠지고, 되살리면 돌아온다', async () => {

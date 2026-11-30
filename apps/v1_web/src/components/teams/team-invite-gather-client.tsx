@@ -133,7 +133,10 @@ function TeamInviteLinkCard({
       { reissue },
       {
         onSuccess: () => (done ? onToast(done) : undefined),
-        onError: (err) => setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.')),
+        // The global gate dialog already says what is missing; a banner here would repeat it after the dialog closes.
+        onError: (err) => {
+          if (!isGloballyHandledError(err)) setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.'));
+        },
       },
     );
   };

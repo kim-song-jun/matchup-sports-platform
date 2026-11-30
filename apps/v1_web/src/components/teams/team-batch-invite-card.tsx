@@ -4,7 +4,7 @@ import { Users, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { AlertBanner, Card } from '@/components/v1-ui/primitives';
 import { useV1SendTeamInvitationsBatch } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { teamInvitationBatchStatusLabel } from '@/lib/v1-status-labels';
 import type { V1TeamInvitationBatchResult } from '@/types/api';
 
@@ -75,7 +75,10 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
           setFailures(retry.map((row) => ({ recipient: row.recipient, label: teamInvitationBatchStatusLabel(row.status) })));
           onToast(batchSummary(result));
         },
-        onError: (err) => setError(extractErrorMessage(err, '초대를 보내지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        // The global gate dialog already says what is missing; a banner here would repeat it after the dialog closes.
+        onError: (err) => {
+          if (!isGloballyHandledError(err)) setError(extractErrorMessage(err, '초대를 보내지 못했어요. 잠시 후 다시 시도해 주세요.'));
+        },
       },
     );
   };

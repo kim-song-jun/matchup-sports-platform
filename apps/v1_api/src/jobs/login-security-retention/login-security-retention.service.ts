@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { LOGIN_SECURITY_POLICY } from '../../auth/login-security/login-security.policy';
+import { purgeRevokedAccessTokens } from '../../calendar-feed/access-token';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { purgeSmsDailySendCounts } from '../../verification/sms-daily-cap.service';
 import type { GameOperationHandler } from '../v1-game-operations-worker.service';
@@ -10,8 +11,8 @@ const SCAN_INTERVAL_MS = 6 * 60 * 60_000;
 
 /**
  * Keeps the login-hardening tables bounded: attempt rows after 30 days, step-up challenges 7 days after
- * they expired, SMS daily send counts after 30 days. Self-rescheduling like the other worker scans, so no
- * second scheduler is involved.
+ * they expired, SMS daily send counts after 30 days, and read-only personal tokens 30 days after they were revoked.
+ * Self-rescheduling like the other worker scans, so no second scheduler is involved.
  */
 export class LoginSecurityRetentionService {
   constructor(private readonly prisma: PrismaService) {}
@@ -21,6 +22,7 @@ export class LoginSecurityRetentionService {
     const now = new Date();
     await this.prisma.$transaction((scheduleTx) => scheduleNextLoginSecurityRetentionScan(scheduleTx, now));
     await purgeLoginSecurityRecords(tx, now);
+    await purgeRevokedAccessTokens(tx, now);
   };
 }
 

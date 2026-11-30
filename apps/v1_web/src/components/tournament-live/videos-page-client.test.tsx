@@ -105,8 +105,20 @@ describe('VideosPageClient', () => {
 
     render(<VideosPageClient tournamentId="t-1" />);
 
-    expect(screen.getByText('A조 · 조별리그 2라운드 · 3번 경기 · 서울FC vs 부산FC')).toBeInTheDocument();
+    expect(screen.getByText('A조 2라운드 · 3번 경기 · 서울FC vs 부산FC')).toBeInTheDocument();
     expect(screen.getByText('본선 · 9번 경기 · 서울FC vs 부산FC')).toBeInTheDocument();
+  });
+
+  // 단계 생성기가 저장하는 조 이름은 "1-1 · 예선 · A조" 꼴이다 — 줄마다 되풀이되는 번호·단계 이름·「조별리그」는 뗀다.
+  it('단계 번호·이름이 붙은 조 이름도 조와 라운드만 남긴다', () => {
+    setVideos([
+      { ...FIXTURE, fixtureId: 'fixture-s', round: 'league_r1', fixtureNumber: 1, groupName: '1-1 · 예선 · A조', videos: [] },
+    ]);
+
+    render(<VideosPageClient tournamentId="t-1" />);
+
+    expect(screen.getByText('A조 1라운드 · 1번 경기 · 서울FC vs 부산FC')).toBeInTheDocument();
+    expect(screen.queryByText(/1-1 · 예선|조별리그/)).not.toBeInTheDocument();
   });
 
   // 어드민에서 고친 경기 제목은 영상 관리 목록에도 같은 이름으로 보여야 한다.
@@ -124,8 +136,8 @@ describe('VideosPageClient', () => {
   it('업로드 한도와 허용 형식을 미리 알려준다', () => {
     render(<VideosPageClient tournamentId="t-1" />);
 
-    expect(screen.getByText(/mp4, webm, mov/)).toBeInTheDocument();
-    expect(screen.getByText(/200MB/)).toBeInTheDocument();
+    expect(screen.getByText('외부 링크나 mp4·webm·mov 파일을 200MB까지 올려요.')).toBeInTheDocument();
+    expect(screen.queryByText(/공개 경기 기록 화면에서 바로 재생돼요/)).not.toBeInTheDocument();
   });
 
   it('링크를 등록하면 입력한 주소와 제목이 그대로 전달된다', async () => {

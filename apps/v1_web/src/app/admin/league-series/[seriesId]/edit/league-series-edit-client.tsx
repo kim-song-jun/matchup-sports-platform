@@ -140,7 +140,7 @@ export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string 
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  팀이 많지 않은 종목·지역은 티어를 적게 두는 편이 나아요. 티어를 쪼갤수록 리그당 팀이 줄어들어요.
+                  티어가 많을수록 리그당 팀이 줄어요.
                 </p>
               )}
             </div>

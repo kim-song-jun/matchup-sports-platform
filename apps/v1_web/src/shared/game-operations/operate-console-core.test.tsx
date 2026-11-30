@@ -1641,7 +1641,7 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       fireEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
       expect(statusRow()).toHaveTextContent('연결이 끊겼어요');
       expect(
-        await findConsoleNotice('다시 연결하는 중이에요. 연결될 때까지 재개·종료 같은 진행 버튼은 잠겨요. 그동안 적는 기록은 이 기기에 모아 두었다가 보내요.'),
+        await findConsoleNotice('다시 연결하는 중이에요. 진행 버튼은 잠기고, 기록은 모아 뒀다가 보내요.'),
       ).toBeInTheDocument();
       // 골·카드는 이 기기 큐에 모였다가 연결되면 나간다 — 잠그는 건 진행 명령뿐이다.
       expect(screen.getByRole('button', { name: /^골/ })).toBeEnabled();

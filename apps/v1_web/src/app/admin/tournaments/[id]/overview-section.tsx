@@ -230,7 +230,7 @@ function SetupCard({ items, isDraft }: { items: TournamentSetupItem[]; isDraft: 
                   {INFO_NEED_TIER_LABEL[item.tier]}
                 </span>
               </div>
-              <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{item.detail}</p>
+              {item.detail ? <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] [text-wrap:pretty] [word-break:keep-all] [overflow-wrap:anywhere]">{item.detail}</p> : null}
             </div>
             {item.key === primaryKey ? (
               <Link href={item.href} className={`tm-btn tm-btn-md tm-btn-primary shrink-0 ${FOCUS_RING}`}>

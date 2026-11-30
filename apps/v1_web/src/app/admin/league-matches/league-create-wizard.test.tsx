@@ -71,7 +71,8 @@ describe('LeagueCreateWizard — 다음 시즌 만들기', () => {
     setup();
     expect(screen.getByRole('heading', { name: '다음 시즌 만들기' })).toBeInTheDocument();
     expect(screen.getByRole('note')).toHaveTextContent('"가을 풋살 리그"의 다음 시즌으로 이어져요.');
-    expect(screen.queryByRole('link', { name: '리그 체계 만들기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /리그 체계 만들기/ })).not.toBeInTheDocument();
+    expect(screen.getByText('지난 시즌 설정을 채워 뒀어요. 기간·신청 마감만 정해 주세요.')).toBeInTheDocument();
     expect(screen.getByLabelText('리그 이름')).toHaveValue('가을 풋살 리그 다음 시즌');
     expect(screen.getByLabelText('종목')).toBeDisabled();
     expect(screen.getByText('다음 시즌은 지난 시즌과 같은 종목이에요')).toBeInTheDocument();

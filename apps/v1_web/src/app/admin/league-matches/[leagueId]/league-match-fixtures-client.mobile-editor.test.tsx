@@ -198,7 +198,9 @@ describe('MD-QA #138 초기 모바일 consumer → 실제 편집 → HTTP 저장
     await renderMobileConsumer();
     // Then: 교체 POST로 결과 이력을 덮으려는 진입 대신 서버와 같은 제한 이유를 보여줘요.
     expect(screen.queryByRole('button', { name: '템플릿으로 다시 만들기' })).not.toBeInTheDocument();
-    expect(screen.getByText('시작했거나 결과가 있는 경기가 있어 템플릿으로 다시 만들 수 없어요.')).toBeVisible();
+    expect(screen.getByText('시작한 경기가 있어 템플릿으로 다시 못 만들어요.')).toBeVisible();
+    // 막힌 이유 한 줄만 남기고, 경기를 누르면 아는 말은 두지 않는다.
+    expect(screen.queryByText('경기를 눌러 경기 정보와 결과를 관리해요.')).not.toBeInTheDocument();
     expect(mobileEditorFixture.templateWrites).toEqual([]);
     expect(mobileEditorFixture.hiddenFixtures).toEqual([]);
   });

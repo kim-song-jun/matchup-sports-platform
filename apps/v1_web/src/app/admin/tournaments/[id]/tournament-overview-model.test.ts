@@ -192,7 +192,7 @@ describe('buildTournamentSetupItems', () => {
       key: 'announcements',
       tier: 'optional',
       label: '공지',
-      detail: '집합 시간·준비물 같은 안내를 공지로 남겨요.',
+      detail: null,
       href: `${BASE}/announcements`,
     });
   });

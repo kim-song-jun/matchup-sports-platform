@@ -7,7 +7,8 @@ import { StagePlanManager } from './stage-plan-manager';
 import { useState } from 'react';
 import { StagePlanDialog } from './stage-plan-dialog';
 import type { StagePlanView } from '@/types/stage-plan';
-vi.mock('@/components/v1-ui/confirm-modal', () => ({ useConfirm: () => ({ confirm: async () => true, ConfirmModal: null }) }));
+const confirmMock = vi.hoisted(() => vi.fn(async (_options: { message: string }) => true));
+vi.mock('@/components/v1-ui/confirm-modal', () => ({ useConfirm: () => ({ confirm: confirmMock, ConfirmModal: null }) }));
 const base = '*/api/v1/admin/tournaments/staged/stages';
 const success = (data: unknown) => HttpResponse.json({ status: 'success', data });
 const server = setupServer(http.get('*/api/v1/admin/tournaments/staged/periods', () => success({ expectedVersion: '2026-11-16T00:00:00Z', periods: [{ code: 'P1', label: '단판', durationMinutes: 20, extraTime: false }], compositionOverrides: [], stageOverrides: [], groupOverrides: [] })), http.get('*/api/v1/admin/tournaments/staged/bracket', () => success({ groups: [], fixtures: [], standings: [], slots: [] })), http.post('*/api/v1/logs/client-error', () => success({})));
@@ -72,6 +73,18 @@ describe('단계별 참가팀 확정', () => {
     await waitFor(() => expect(payload).toMatchObject({ expectedRevision: 2, plan: { autoAdvance: true } }));
     await waitFor(() => expect(screen.getByLabelText('구성 변경 사유')).toHaveValue(''));
     expect(screen.queryByText(/작성 중인 구성과 사유는 보존/)).not.toBeInTheDocument();
+  });
+  it('구성 변경 확인 창은 대진을 새로 만든다는 것과 다시 넣을 것만 안내하고, 거절하면 저장하지 않는다', async () => {
+    server.use(http.get(base, () => success(data()))); show();
+    const reason = await screen.findByLabelText('구성 변경 사유');
+    fireEvent.click(screen.getByText('단계·편성 구성 수정'));
+    fireEvent.change(reason, { target: { value: '구성 확인' } });
+    confirmMock.mockClear(); confirmMock.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: '구성 변경 저장' }));
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledOnce());
+    const { message } = confirmMock.mock.calls[0][0];
+    expect(message).toBe('방식·정원을 바꾼 편성은 대진을 새로 만들어요. 그 편성의 팀·일정은 다시 넣어야 해요.');
+    expect(message).not.toMatch(/경기 ID|거절해요/);
   });
   it('구성 새로고침 실패는 실제 오류와 함께 미저장 입력을 유지한다', async () => {
     server.use(http.get(base, () => success(data()))); show();

@@ -109,7 +109,7 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
     <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-4">
       <h3 className="text-sm font-bold text-[var(--text-strong)]">승강 규칙</h3>
       <p className="mt-1 text-xs text-[var(--text-muted)]">
-        시즌이 끝나면 이 규칙으로 승격·강등 후보를 계산해요. 계산 결과는 확정 전에 직접 고칠 수 있어요.
+        계산 결과는 확정 전에 고칠 수 있어요.
       </p>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">

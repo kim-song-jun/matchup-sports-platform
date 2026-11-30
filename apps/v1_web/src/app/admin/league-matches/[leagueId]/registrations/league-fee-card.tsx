@@ -192,7 +192,7 @@ export function LeagueFeeCard({
         )}
       </div>
       <p className="mb-4 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-        신청 열기 전에 먼저 정해 주세요. 팀장 신청 화면의 입금 안내에 그대로 나와요.
+        신청 열기 전에 정해요. 팀장 입금 안내에 그대로 나와요.
         {inherited ? ' 금액과 계좌가 맞는지 확인하고 저장해 주세요.' : ''}
       </p>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[200px_1fr_1fr_1fr_auto] md:items-end">

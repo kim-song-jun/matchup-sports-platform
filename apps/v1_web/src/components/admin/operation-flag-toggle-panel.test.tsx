@@ -71,6 +71,13 @@ describe('OperationFlagTogglePanel', () => {
     expect(screen.getByRole('button', { name: '결과 확정 권한 켜기' })).not.toBeDisabled();
   });
 
+  it('간소 전환 카드는 켜면 무엇이 되는지와 감사 기록이 남는다는 것만 말한다', () => {
+    render(<OperationFlagTogglePanel />);
+
+    expect(screen.getByText('켜면 아래 두 스위치를 서류 절차 없이 바로 바꿀 수 있어요. 감사 기록은 그대로 남아요.')).toBeInTheDocument();
+    expect(screen.queryByText(/게이트 번들|R1\/R2|CAS/)).not.toBeInTheDocument();
+  });
+
   it('간소 전환 모드가 꺼져 있으면 두 토글 버튼 모두 비활성이 된다', () => {
     gateEnabled = false;
     render(<OperationFlagTogglePanel />);
@@ -86,7 +93,7 @@ describe('OperationFlagTogglePanel', () => {
     await user.click(screen.getByRole('button', { name: '실시간 점수 공개 켜기' }));
     const dialog = await screen.findByRole('alertdialog', { name: '실시간 점수 공개 켜기' });
 
-    expect(within(dialog).getByText(/관전자 화면.*점수와 경기 시계를 그대로 보여줘요/)).toBeInTheDocument();
+    expect(within(dialog).getByText('관전 화면에 진행 중 점수·시계가 보여요.')).toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText(/사유/), '알파 검증 완료');
     await user.click(within(dialog).getByRole('button', { name: '켜기' }));

@@ -460,7 +460,7 @@ function PopupDetail({
 }) {
   if (loading) return <AdminTableSkeleton rows={4} />;
   if (error) return <AdminEmpty title="상세 조회 실패" description={error} />;
-  if (!popup) return <AdminEmpty title="팝업을 선택해 주세요" description="목록의 조회 버튼을 누르면 전체 내용을 확인할 수 있어요." />;
+  if (!popup) return <AdminEmpty title="팝업을 선택해 주세요" />;
   return (
     <div>
       <div className="flex items-start justify-between gap-3">

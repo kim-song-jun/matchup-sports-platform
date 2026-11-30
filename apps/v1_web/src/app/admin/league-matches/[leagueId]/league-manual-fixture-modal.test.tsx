@@ -78,6 +78,12 @@ describe('LeagueManualFixtureModal (주차 단위 경기 추가, 2026-11-03 A안
     ]);
   });
 
+  it('설명은 전부 아니면 아무것도 만들지 않는다는 결과 한 줄만 둔다', () => {
+    setup();
+    expect(screen.getByText('하나라도 문제가 있으면 아무 경기도 만들지 않아요.')).toBeInTheDocument();
+    expect(screen.queryByText(/경기를 줄마다 넣어요/)).not.toBeInTheDocument();
+  });
+
   it('주차 칸에서 열면 제목에 주차가 붙는다', () => {
     setup({ weekLabel: '2주차' });
     expect(screen.getByRole('heading', { name: '2주차 경기 추가' })).toBeInTheDocument();

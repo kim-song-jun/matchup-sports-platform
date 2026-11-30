@@ -87,6 +87,22 @@ describe('LeagueSeriesDetailClient promotion state', () => {
     }
   });
 
+  it('시즌 카드 안내는 막힌 이유와 다음 시즌 위치만 한 줄로 말한다', () => {
+    setup();
+    useSeries.mockReturnValue({
+      data: { ...SERIES, seasons: [
+        { ...SERIES.seasons[0], allCompleted: true },
+        { seasonNo: 2, allCompleted: false, tiers: [{ ...SERIES.seasons[0].tiers[0], leagueId: 'league-9', state: 'active' }] },
+      ] }, isPending: false, isError: false, refetch: vi.fn(),
+    } as never);
+    render(<LeagueSeriesDetailClient seriesId="series-1" />);
+
+    expect(screen.getByText('다음 시즌은 2시즌 카드에 있어요.')).toBeInTheDocument();
+    expect(screen.getByText('모든 티어가 끝나야 승강을 계산해요.')).toBeInTheDocument();
+    expect(screen.queryByText(/아직 끝나지 않은 리그가 있어요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/이미 만들어졌어요/)).not.toBeInTheDocument();
+  });
+
   it('does not mount an actionable panel when preview reports an already-decided season', () => {
     const refetch = setup();
     const previewMutate = vi.fn((_seasonNo, options) => options.onSuccess({ alreadyDecided: true }));

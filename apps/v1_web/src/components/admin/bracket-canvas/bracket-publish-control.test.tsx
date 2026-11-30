@@ -110,6 +110,8 @@ describe('BracketPublishControl', () => {
     fireEvent.click(within(sheet()).getByRole('button', { name: '비공개로 되돌리기' }));
     expect(hooks.unpublish).not.toHaveBeenCalled();
     const confirm = await screen.findByRole('dialog', { name: '대진표 공개 취소' });
+    expect(confirm).toHaveTextContent('대진표를 비공개로 돌려요. 공개 화면에는 준비 중 안내만 남아요.');
+    expect(confirm).not.toHaveTextContent('기억');
     fireEvent.click(within(confirm).getByRole('button', { name: '비공개로 되돌리기' }));
     await waitFor(() => expect(hooks.unpublish).toHaveBeenCalled());
     hooks.unpublish.mock.calls[0][1].onSuccess({ tournamentId: 't-1', bracketPublishedAt: null, bracketPublishScheduledAt: null, alreadyUnpublished: false });

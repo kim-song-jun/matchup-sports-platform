@@ -132,6 +132,7 @@ describe('AdminTeamMatchEditPage', () => {
     hooks.detail = { ...hooks.detail, data: { ...DETAIL, status: 'matched' } };
     render(<AdminTeamMatchEditPage />);
     expect(screen.getByText('수정할 수 없는 팀매치예요')).toBeInTheDocument();
+    expect(screen.getByText('모집 중·마감된 팀매치만 고칠 수 있어요.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '수정 내용 저장' })).not.toBeInTheDocument();
   });
 

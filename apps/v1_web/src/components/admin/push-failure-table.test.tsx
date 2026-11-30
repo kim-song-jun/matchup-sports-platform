@@ -1,28 +1,34 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PushFailureTable } from './push-failure-table';
 
 const ackMutate = vi.fn();
+const state = vi.hoisted(() => ({
+  failures: [] as Array<Record<string, unknown>>,
+}));
+const oneFailure = {
+  id: 'fail-1',
+  userIdHash: 'abcd1234',
+  endpointSuffix: 'ghijkl',
+  statusCode: 500,
+  occurredAt: '2026-07-19T00:00:00Z',
+  acknowledgedAt: null,
+};
 
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1RecentPushFailures: () => ({
-    data: [
-      {
-        id: 'fail-1',
-        userIdHash: 'abcd1234',
-        endpointSuffix: 'ghijkl',
-        statusCode: 500,
-        occurredAt: '2026-07-19T00:00:00Z',
-        acknowledgedAt: null,
-      },
-    ],
+    data: state.failures,
     isLoading: false,
   }),
   useV1AckPushFailures: () => ({ mutate: ackMutate, isPending: false }),
 }));
 
 describe('PushFailureTable', () => {
+  beforeEach(() => {
+    state.failures = [oneFailure];
+  });
+
   // AdminDataTable dual-renders a desktop <table> and a mobile card <ul>
   // (CSS-only responsive, both present in jsdom) — assertions use
   // getAllBy* and take the first match rather than a single getBy*.
@@ -40,5 +46,13 @@ describe('PushFailureTable', () => {
 
     await user.click(screen.getAllByRole('button', { name: /확인/ })[0]);
     expect(ackMutate).toHaveBeenCalledWith(['fail-1']);
+  });
+
+  it('shows only the empty title when there are no failures, without a line saying failures will appear here', () => {
+    state.failures = [];
+    render(<PushFailureTable />);
+
+    expect(screen.getByText('최근 실패 기록이 없어요')).toBeInTheDocument();
+    expect(screen.queryByText(/여기에 표시돼요/)).not.toBeInTheDocument();
   });
 });

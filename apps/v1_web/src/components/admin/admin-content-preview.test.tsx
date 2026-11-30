@@ -12,6 +12,13 @@ describe('AdminContentPreview', () => {
     expect(screen.getByRole('status')).toHaveTextContent('실제 서비스로 연결되는 이 화면은 체험에서 열 수 없어요.');
     expect(screen.queryByRole('button', { name: '웹' })).not.toBeInTheDocument();
   });
+  it('tells the operator in plain words that the preview looks like the user screen', () => {
+    render(<AdminContentPreview payload={{ kind: 'popup', title: '샘플 팝업', body: '내용', content: { type: 'doc', content: [] } }} />);
+
+    expect(screen.getByText('사용자 화면과 같은 모양으로 미리 봐요.')).toBeInTheDocument();
+    expect(screen.queryByText(/viewport/)).not.toBeInTheDocument();
+  });
+
   it('points the preview iframe at the root-relative admin-content-preview route', () => {
     render(
       <AdminContentPreview

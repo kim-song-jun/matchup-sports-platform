@@ -121,7 +121,10 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     expect(screen.queryByText(/대회 리그전/)).toBeNull();
     expect(screen.queryByRole('link', { name: /정규 리그 만들기/ })).toBeNull();
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
-    expect(screen.getByText(/초안을 만든 뒤 「대회 정보」에서 채워요/)).toBeInTheDocument();
+    expect(screen.getByText('장소·참가비·규칙·이미지는 초안에서 채워요.')).toBeInTheDocument();
+    // 제목·단계 표시·맨 아래 안내가 이미 말하는 문장은 다시 쓰지 않는다.
+    expect(screen.queryByText(/꼭 필요한 6가지만 정하면/)).toBeNull();
+    expect(screen.queryByText(/혼성을 고르면 남녀 인원 조건/)).toBeNull();
   });
 
   it('시작을 고르면 신청 마감을 3일 전 밤으로 채우고, 직접 고친 뒤에는 지킨다', async () => {

@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eye } from 'lucide-react';
+import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import {
   useV1AdminUsers,
   useV1ChangeUserStatus,
@@ -143,7 +144,6 @@ function AdminUsersPageContent() {
       <AdminPageHeader
         eyebrow="플랫폼"
         title="회원 관리"
-        description="플랫폼 전체 회원의 상태를 검색하고 관리해요."
       />
 
       <div className="tm-content-enter flex flex-col gap-4">
@@ -172,7 +172,6 @@ function AdminUsersPageContent() {
                 selectedStatuses={selectedFilters.signup?.split(',').filter(Boolean) ?? []}
                 onStatusesChange={(values) => setMultiFilter('signup', values)}
               />
-              <p className="mt-2 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">필수정보 완료는 가입 시 약관·기본 프로필 기준이며, 온보딩 완료자를 포함해요. 가입 미완료에는 입력 보류도 포함해요.</p>
             </div>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
@@ -185,10 +184,17 @@ function AdminUsersPageContent() {
                 selectedStatuses={selectedFilters.providers?.split(',').filter(Boolean) ?? []}
                 onStatusesChange={(values) => setMultiFilter('providers', values)}
               />
-              <p className="mt-2 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">복수 선택할 수 있어요. 같은 그룹은 하나라도, 다른 그룹은 모두 일치하는 회원을 표시해요. 여러 수단을 연결한 회원은 목록에서 한 명으로 세요.</p>
             </div>
           </div>
-          <p className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">필터 숫자는 검색어와 다른 그룹 조건을 적용한 인원이에요. 완료 상태와 로그인 수단이 겹칠 수 있어 숫자를 더한 값은 전체와 다를 수 있어요.</p>
+          <div className="tm-text-caption text-[var(--text-muted)]">
+            <InfoDisclosure lead="여러 개 고를 수 있어요 · 숫자는 겹쳐서 더해도 전체와 달라요">
+              <div className="flex flex-col gap-1">
+                <p>필수정보 완료는 가입 시 약관·기본 프로필 기준이며, 온보딩 완료자를 포함해요. 가입 미완료에는 입력 보류도 포함해요.</p>
+                <p>복수 선택할 수 있어요. 같은 그룹은 하나라도, 다른 그룹은 모두 일치하는 회원을 표시해요. 여러 수단을 연결한 회원은 목록에서 한 명으로 세요.</p>
+                <p>필터 숫자는 검색어와 다른 그룹 조건을 적용한 인원이에요. 완료 상태와 로그인 수단이 겹칠 수 있어 숫자를 더한 값은 전체와 다를 수 있어요.</p>
+              </div>
+            </InfoDisclosure>
+          </div>
         </div>
 
         {/* Card list */}

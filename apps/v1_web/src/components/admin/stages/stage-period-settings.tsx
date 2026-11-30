@@ -59,7 +59,7 @@ function StagePeriodSettingsForm({ tournamentId, plan, canWrite }: Props) {
   }
   return <section className="space-y-3">
     <SectionTitle title="단계·편성별 경기 시간" />
-    <p className="tm-text-caption">경기 → 조 → 편성 → 단계 → 대회 순서로 적용해요. 시작한 경기와 별도 규칙에 고정된 경기는 유지해요.</p>
+    <p className="tm-text-caption">경기에 따로 정한 시간이 가장 먼저예요. 시작한 경기는 그대로예요.</p>
     {query.isError ? <ErrorState message="경기 시간을 불러오지 못했어요." onRetry={() => void query.refetch()} /> : <>
       <label className="block tm-text-label">적용 범위<select className={stageControl} value={activeScope} disabled={mutation.isPending || query.isFetching} onChange={event => void changeScope(event.target.value)}>{plan.stages.map(stage => <optgroup key={stage.key} label={stage.name}><option value={`stage:${stage.key}`}>{stage.name} 전체</option>{stage.pools.map(pool => <option key={pool.key} value={`pool:${pool.key}`}>{pool.name}</option>)}</optgroup>)}</select></label>
       <p className="tm-text-label">{override ? '별도 설정' : '위 설정 따름'} · {periods?.map(period => `${period.durationMinutes}분`).join(' / ') ?? '기본 경기 시간 입력 필요'}</p>

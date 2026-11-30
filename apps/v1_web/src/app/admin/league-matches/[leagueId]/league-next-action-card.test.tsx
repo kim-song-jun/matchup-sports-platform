@@ -11,4 +11,12 @@ describe('LeagueNextActionCard', () => {
     render(<LeagueNextActionCard action={{ kind: 'next', fixture }} leagueId="league-1" matchupLabel="알파 1팀 vs 알파 2팀" />);
     expect(screen.getByText('다음 경기는 알파 1팀 vs 알파 2팀이에요')).toBeInTheDocument();
   });
+
+  it('진행 중인 경기는 「콘솔 열기」 버튼과 한 줄 제목만 두고, 버튼이 말하는 설명 줄은 두지 않는다', () => {
+    render(<LeagueNextActionCard action={{ kind: 'live', fixture }} leagueId="league-1" matchupLabel="알파 1팀 vs 알파 2팀" />);
+    const card = screen.getByRole('region', { name: '지금 할 일' });
+    expect(screen.getByText('알파 1팀 vs 알파 2팀 경기가 진행 중이에요')).toBeInTheDocument();
+    expect(card).not.toHaveTextContent('콘솔에서 골·카드를 기록하고');
+    expect(card.querySelectorAll('p')).toHaveLength(2);
+  });
 });

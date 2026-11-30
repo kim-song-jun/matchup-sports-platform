@@ -146,7 +146,7 @@ export function TournamentSponsorsTab({
         loading={isPending}
         error={isError ? extractErrorMessage(error, '협찬 목록을 불러오지 못했어요.') : undefined}
         onRetry={() => void refetch()}
-        empty={<AdminEmpty title="협찬 정보가 없어요" description="대회 한정 협찬사와 이벤트 정보를 추가해 주세요." />}
+        empty={<AdminEmpty title="협찬 정보가 없어요" />}
         minCardWidth="100%"
         actionLayout="compact"
         card={(sponsor) => ({

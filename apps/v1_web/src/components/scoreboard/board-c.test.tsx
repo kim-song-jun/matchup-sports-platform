@@ -179,6 +179,15 @@ describe('왼쪽 「지금 경기」', () => {
     expect(left().querySelector('[data-sb-progress]')).toBeNull();
   });
 
+  it('단판 경기의 막대 이름은 「단판 20분 중 12분」', () => {
+    const entry = liveAt('A', { periodCount: 1, periodMinutes: [20], clock: { periodNumber: 1, elapsedMs: 754_000, isPaused: false } });
+    renderBoard({ entries: [entry], clocks: new Map([[entry.fixtureId, anchor(1, 754_000)]]) });
+
+    expect(within(left()).getByText('12:34')).toBeInTheDocument();
+    expect(within(left()).getByText('단판 20분 중 12분')).toBeInTheDocument();
+    expect(left().querySelector('[data-sb-progress]')).toHaveStyle({ width: '62.8%' });
+  });
+
   it('추가시간으로 구간 길이를 넘기면 막대는 가득 차고 분은 실제 값 그대로', () => {
     const entry = liveAt('A', { periodMinutes: [15, 15], clock: { periodNumber: 2, elapsedMs: 16 * 60_000, isPaused: false } });
     renderBoard({ entries: [entry], clocks: new Map([[entry.fixtureId, anchor(2, 16 * 60_000)]]) });
@@ -589,6 +598,21 @@ describe('오른쪽 판 — 결선 대진', () => {
     expect(within(card('q-wait')).queryByText('진행 중')).toBeNull();
   });
 
+  it('한 칸에 9경기 이상이면 쪽이 늘어 15초마다 이어서 보인다 — 어느 경기도 잘리지 않는다', () => {
+    const fixtures = Array.from({ length: 9 }, (_, i) => makeDetailFixture({ id: `q-${i + 1}`, groupId: 'group-qf', fixtureNumber: i + 1 }));
+    const { at } = renderBoard({ entries: [liveAt('A')], detail: bracketOnly(fixtures) });
+
+    expect(rightTitle()).toBe('결선 대진');
+    expect(right().querySelectorAll('[data-fixture-id]')).toHaveLength(8);
+    expect(right().querySelector('[data-fixture-id="q-9"]')).toBeNull();
+    expect(screen.getByTestId('c-rot').textContent).toBe('결선 대진결선 대진 2');
+
+    at(NOW + SCOREBOARD_TIMING.cRightPageMs);
+    expect(rightTitle()).toBe('결선 대진 2');
+    expect(right().querySelector('[data-fixture-id="q-9"]')).not.toBeNull();
+    expect(within(right()).getByRole('heading', { level: 3, name: '8강 2' })).toBeInTheDocument();
+  });
+
   it('점수가 비공개인 진행 중 경기는 점수 없이 「진행 중」만', () => {
     const hidden = makeEntry({ fixtureId: 'q-hid', status: 'live', scoreStatus: 'unavailable', score: null, clock: null });
     renderBoard({ entries: [hidden], detail: bracketOnly([makeDetailFixture({ id: 'q-hid', groupId: 'group-qf', fixtureNumber: 1, liveStatus: 'live' })]) });
@@ -708,6 +732,18 @@ describe('정규 리그 C', () => {
     expect(within(upcoming).getByText('14:30 시작')).toBeInTheDocument();
     expect(within(upcoming).getByText('합정 풋살장')).toBeInTheDocument();
     expect(within(upcoming).queryByRole('img')).toBeNull();
+  });
+
+  it('구장 칸은 그날 경기 전체로 정한다 — 둘째 쪽에 한 경기뿐이어도 첫 쪽과 같게 보인다', () => {
+    const nine = Array.from({ length: 9 }, (_, i) =>
+      lg(`m${i + 1}`, 9 + i, 0, i === 8 ? { fieldId: 'field-hapjeong', fieldName: '합정 풋살장' } : {}),
+    );
+    const { at } = renderBoard({ entries: nine, detail: makeLeagueDetail({ entries: nine }), standings: [] });
+
+    expect(right().querySelector('[data-sb-matchday-row]')).toHaveTextContent('망원 풋살장');
+    at(NOW + SCOREBOARD_TIMING.cRightPageMs);
+    expect(right().querySelectorAll('[data-sb-matchday-row]')).toHaveLength(1);
+    expect(right().querySelector('[data-sb-matchday-row]')).toHaveTextContent('합정 풋살장');
   });
 
   it('경기가 모두 같은 구장이면 줄마다 구장 이름을 되풀이하지 않는다', () => {

@@ -38,6 +38,8 @@ export const SCOREBOARD_LAYOUT = {
   matchdayRowsPerPage: 8,
   otherFieldsMax: 3,
   bracketColumnsPerPage: 4,
+  /** 결선 한 칸에 그리는 경기 수. 넘으면 오른쪽 판에 쪽을 더 만든다 */
+  bracketMatchesPerColumn: 8,
   /** 이 행 수까지는 순위표 글자를 가장 크게, 그다음 단계까지는 중간으로, 넘으면 촘촘하게 */
   standingsRoomyRows: 6,
   standingsNormalRows: 8,

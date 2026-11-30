@@ -2,7 +2,7 @@ import { publicCardFacts } from '@/components/public-game-records/format';
 import type { PublicScheduleCard, PublicScheduleEntry, PublicScheduleScorer } from '@/components/public-game-records/types';
 import { pairSecondYellowRed } from '@/lib/second-yellow-red';
 import { SCOREBOARD_TIMING } from './scoreboard-constants';
-import { isScoreVisible } from './scoreboard-model';
+import { visibleScore } from './scoreboard-model';
 
 export type ScoreboardEventKind =
   | 'goal'
@@ -180,7 +180,7 @@ function detectStateChanges(prev: PublicScheduleEntry, next: PublicScheduleEntry
   const id = next.fixtureId;
   const state = (kind: ScoreboardEventKind, section: string | number, banner: boolean, extra: Partial<Pick<ScoreboardEvent, 'scoreAfter' | 'penalties'>> = {}): void =>
     emit({ key: `${id}|${kind}|${section}`, kind, side: null, scoreAfter: null, penalties: null, person: null, at: null, banner, ...extra });
-  const visibleScore = isScoreVisible(next) && next.score !== null ? { home: next.score.home, away: next.score.away } : null;
+  const published = visibleScore(next);
 
   if (prev.status === 'scheduled' && next.status === 'live') state('kickoff', part(next.clock?.periodNumber ?? null), false);
 
@@ -193,11 +193,11 @@ function detectStateChanges(prev: PublicScheduleEntry, next: PublicScheduleEntry
     }
   }
 
-  if (prev.status === 'live' && next.status === 'ended') state('ended', 'x', true, { scoreAfter: visibleScore });
+  if (prev.status === 'live' && next.status === 'ended') state('ended', 'x', true, { scoreAfter: published });
 
   const penalties = next.score?.penalties ?? null;
-  if (visibleScore !== null && penalties !== null && (prev.score?.penalties ?? null) === null) {
-    state('shootout', 'x', true, { scoreAfter: visibleScore, penalties: { home: penalties.home, away: penalties.away } });
+  if (published !== null && penalties !== null && (prev.score?.penalties ?? null) === null) {
+    state('shootout', 'x', true, { scoreAfter: published, penalties: { home: penalties.home, away: penalties.away } });
   }
 
   if (prev.resultState === 'pending' && (next.resultState === 'official' || next.resultState === 'corrected')) state('official', 'x', false);

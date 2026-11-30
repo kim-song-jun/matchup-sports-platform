@@ -11,7 +11,6 @@ import {
   liveTeamKeysOf,
   otherFieldLines,
   periodProgress,
-  visibleScore,
   type LeftMode,
 } from './board-c-model';
 import { MatchdayPanel } from './matchday-panel';
@@ -29,6 +28,7 @@ import {
   scoreboardKindOf,
   sideName,
   upcomingEntries,
+  visibleScore,
 } from './scoreboard-model';
 import { pageAt } from './scoreboard-rotation';
 import styles from './scoreboard.module.css';

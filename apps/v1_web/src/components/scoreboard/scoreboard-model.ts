@@ -231,6 +231,11 @@ export function isScoreVisible(entry: PublicScheduleEntry): boolean {
   return entry.scoreStatus === 'live' || entry.scoreStatus === 'pending' || entry.scoreStatus === 'official';
 }
 
+/** 공개 정책이 허락하는 점수. 비공개 정책이면 응답이 점수를 실어 보내도 `null` — 판은 점수를 이 함수로만 꺼낸다. */
+export function visibleScore(entry: PublicScheduleEntry): { home: number; away: number } | null {
+  return isScoreVisible(entry) && entry.score !== null ? { home: entry.score.home, away: entry.score.away } : null;
+}
+
 /** 몰수·중단 같은 종결 사유 글자. 모르는 값이면 `null`. */
 export function outcomeLabel(entry: PublicScheduleEntry): string | null {
   const reason = toDisplayableOutcomeReason(entry.outcome?.reason);
@@ -285,7 +290,13 @@ export type RightPanelPage =
       cutLabel: string | null;
     }
   | { kind: 'bracket'; title: string; columns: BracketColumn[] }
-  | { kind: 'matchday'; title: string; entries: PublicScheduleEntry[] };
+  | {
+      kind: 'matchday';
+      title: string;
+      entries: PublicScheduleEntry[];
+      /** 그날 경기 전체가 구장 둘 이상을 쓰는가 — 쪽마다 다르게 보이지 않도록 전체로 정한다 */
+      fieldColumn: boolean;
+    };
 
 export type RightPanelDetail = Pick<V1TournamentDetail, 'kind' | 'status' | 'groups' | 'fixtures'>;
 
@@ -321,10 +332,6 @@ function winnerOf(
   return null;
 }
 
-function visibleScore(entry: PublicScheduleEntry | undefined): { home: number; away: number } | null {
-  return entry !== undefined && isScoreVisible(entry) && entry.score !== null ? { home: entry.score.home, away: entry.score.away } : null;
-}
-
 /** 일정 응답이 더 자주 갱신되므로 상태·이름은 일정 쪽 경기를 먼저 보고, 끝난 경기의 점수는 상세의 결과를 먼저 본다. */
 function bracketMatch(fixture: V1TournamentFixture, entry: PublicScheduleEntry | undefined): BracketMatch | null {
   const status = entry?.status ?? fixture.liveStatus;
@@ -333,10 +340,11 @@ function bracketMatch(fixture: V1TournamentFixture, entry: PublicScheduleEntry |
     ? { home: sideName(entry, 'home'), away: sideName(entry, 'away') }
     : { home: teamLabel(fixture.homeTeamName, fixture.homeSlotLabel), away: teamLabel(fixture.awayTeamName, fixture.awaySlotLabel) };
   const base = { fixtureId: fixture.id, ...names };
-  if (status === 'live') return { ...base, state: 'live', score: visibleScore(entry), penalties: null, winner: null };
+  const published = entry === undefined ? null : visibleScore(entry);
+  if (status === 'live') return { ...base, state: 'live', score: published, penalties: null, winner: null };
   const result = fixture.result;
   if (result === null && status !== 'ended') return { ...base, state: 'scheduled', score: null, penalties: null, winner: null };
-  const score = result !== null ? { home: result.homeScore, away: result.awayScore } : visibleScore(entry);
+  const score = result !== null ? { home: result.homeScore, away: result.awayScore } : published;
   const penalties =
     result !== null
       ? result.hasPenalty && result.homePenaltyScore !== null && result.awayPenaltyScore !== null
@@ -397,10 +405,24 @@ function tournamentPages(detail: RightPanelDetail, input: RightPanelInput): Righ
         .flatMap((fixture) => bracketMatch(fixture, input.entriesById.get(fixture.id)) ?? []),
     }))
     .filter((column) => column.matches.length > 0);
-  chunk(columns, SCOREBOARD_LAYOUT.bracketColumnsPerPage).forEach((pageColumns, pageIndex) => {
+  bracketColumnPages(columns).forEach((pageColumns, pageIndex) => {
     pages.push({ kind: 'bracket', title: pageTitle('결선 대진', pageIndex), columns: pageColumns });
   });
   return pages;
+}
+
+/** 칸을 쪽당 4칸씩 묶고, 한 칸의 경기가 8개를 넘으면 그 묶음에 쪽을 더해 이어서 보인다. 이어지는 칸 이름 끝에는 쪽 번호. */
+function bracketColumnPages(columns: readonly BracketColumn[]): BracketColumn[][] {
+  const perColumn = SCOREBOARD_LAYOUT.bracketMatchesPerColumn;
+  return chunk(columns, SCOREBOARD_LAYOUT.bracketColumnsPerPage).flatMap((group) => {
+    const slices = Math.max(...group.map((column) => Math.ceil(column.matches.length / perColumn)));
+    return Array.from({ length: slices }, (_, slice) =>
+      group.flatMap((column) => {
+        const matches = column.matches.slice(slice * perColumn, (slice + 1) * perColumn);
+        return matches.length === 0 ? [] : [{ ...column, title: pageTitle(column.title, slice), matches }];
+      }),
+    );
+  });
 }
 
 const LEAGUE_STANDINGS_NAME = '리그 순위';
@@ -423,8 +445,9 @@ function leaguePages(detail: RightPanelDetail, input: RightPanelInput): RightPan
   if (matchday.length === 0) return pages;
   const rounds = new Set(matchday.map((entry) => entry.round));
   const baseTitle = past !== null ? `${past.round} 결과` : rounds.size > 1 ? '오늘 경기' : `${matchday[0].round} 경기`;
+  const fieldColumn = new Set(matchday.map((entry) => fieldOf(entry).name)).size > 1;
   chunk(matchday, SCOREBOARD_LAYOUT.matchdayRowsPerPage).forEach((pageEntries, pageIndex) => {
-    pages.push({ kind: 'matchday', title: pageTitle(baseTitle, pageIndex), entries: pageEntries });
+    pages.push({ kind: 'matchday', title: pageTitle(baseTitle, pageIndex), entries: pageEntries, fieldColumn });
   });
   return pages;
 }

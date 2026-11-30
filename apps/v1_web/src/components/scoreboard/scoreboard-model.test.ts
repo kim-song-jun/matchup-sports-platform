@@ -34,6 +34,7 @@ import {
   standingTeamKey,
   todayEntries,
   upcomingEntries,
+  visibleScore,
 } from './scoreboard-model';
 
 /** 한국 시각 날짜·시각을 UTC ISO 로. 시험 러너의 타임존과 무관하다. */
@@ -263,6 +264,14 @@ describe('표시 값', () => {
     expect((['live', 'pending', 'official'] as const).map((s) => isScoreVisible(makeEntry({ scoreStatus: s })))).toEqual([true, true, true]);
   });
 
+  it('visibleScore: 공개되는 점수만 — 비공개 정책이면 점수가 실려 와도, 점수가 없어도 null', () => {
+    const score = { home: 3, away: 0, penalties: null };
+    expect(visibleScore(makeEntry({ scoreStatus: 'official', score }))).toEqual({ home: 3, away: 0 });
+    expect(visibleScore(makeEntry({ scoreStatus: 'pending', score }))).toEqual({ home: 3, away: 0 });
+    expect(visibleScore(makeEntry({ scoreStatus: 'unavailable', score }))).toBeNull();
+    expect(visibleScore(makeEntry({ scoreStatus: 'official', score: null }))).toBeNull();
+  });
+
   it('결과 사유: FORFEIT → 몰수·기권, 모르는 값·null → null', () => {
     expect(outcomeLabel(makeEntry({ outcome: { reason: 'FORFEIT', note: null } }))).toBe('몰수·기권');
     expect(outcomeLabel(makeEntry({ outcome: { reason: 'ABANDONED', note: null } }))).toBe('경기 중단');
@@ -399,6 +408,51 @@ describe('오른쪽 판 — 대회', () => {
       expect(rightPanelPages(makeDetail({ groups: koGroups(2) }), input({ standings: [] }))).toEqual([]);
     });
 
+    describe('한 칸 8경기 넘으면 쪽을 더 만든다(R22)', () => {
+      const column = (groupId: string, name: string, count: number, sortOrder: number) => ({
+        group: makeGroup({ id: groupId, name, phase: 'round16', sortOrder }),
+        fixtures: Array.from({ length: count }, (_, i) => makeDetailFixture({ id: `${groupId}-${i + 1}`, groupId, fixtureNumber: i + 1 })),
+      });
+      const pagesOf = (...columns: ReturnType<typeof column>[]) => {
+        const detail = makeDetail({ groups: columns.map((c) => c.group), fixtures: columns.flatMap((c) => c.fixtures) });
+        return rightPanelPages(detail, input({ standings: [] })).flatMap((page) => (page.kind === 'bracket' ? [page] : []));
+      };
+      const ids = (page: ReturnType<typeof pagesOf>[number]) => page.columns.flatMap((c) => c.matches.map((m) => m.fixtureId));
+
+      it('8경기까지는 한 쪽', () => {
+        expect(pagesOf(column('a', '16강', 8, 1)).map((p) => p.title)).toEqual(['결선 대진']);
+      });
+
+      it('9경기 칸은 두 쪽 — 처음 8경기와 나머지 1경기, 빠지는 경기 없음', () => {
+        const pages = pagesOf(column('a', '16강', 9, 1));
+        expect(pages.map((p) => p.title)).toEqual(['결선 대진', '결선 대진 2']);
+        expect(ids(pages[0])).toEqual(Array.from({ length: 8 }, (_, i) => `a-${i + 1}`));
+        expect(ids(pages[1])).toEqual(['a-9']);
+        expect(pages[1].columns[0].title).toBe('16강 2');
+      });
+
+      it('16경기 칸은 8 + 8, 17경기 칸은 세 쪽', () => {
+        const sixteen = pagesOf(column('a', '32강', 16, 1));
+        expect(sixteen.map((p) => ids(p).length)).toEqual([8, 8]);
+        expect(new Set(sixteen.flatMap(ids)).size).toBe(16);
+        expect(pagesOf(column('a', '32강', 17, 1)).map((p) => ids(p).length)).toEqual([8, 8, 1]);
+      });
+
+      it('여러 칸이 한 쪽에 있으면 긴 칸만 다음 쪽으로 이어지고, 짧은 칸은 첫 쪽에만 있다', () => {
+        const pages = pagesOf(column('a', '32강', 16, 1), column('b', '16강', 8, 2), column('c', '8강', 4, 3), column('d', '4강', 2, 4));
+        expect(pages.map((p) => p.columns.map((c) => [c.groupId, c.matches.length]))).toEqual([
+          [['a', 8], ['b', 8], ['c', 4], ['d', 2]],
+          [['a', 8]],
+        ]);
+      });
+
+      it('칸 쪽 나누기(4칸)와 경기 쪽 나누기가 함께 — 쪽 제목은 이어서 번호', () => {
+        const columns = [1, 2, 3, 4, 5].map((n) => column(`k${n}`, `결선${n}`, n === 2 ? 9 : 1, n));
+        const pages = pagesOf(...columns);
+        expect(pages.map((p) => [p.title, ids(p).length])).toEqual([['결선 대진', 11], ['결선 대진 2', 1], ['결선 대진 3', 1]]);
+      });
+    });
+
     const bracketMatches = (fixtures: ReturnType<typeof makeDetailFixture>[], entries: PublicScheduleEntry[] = []) => {
       const detail = makeDetail({ groups: koGroups(1), fixtures: fixtures.map((f) => ({ ...f, groupId: 'ko-0' })) });
       const page = rightPanelPages(detail, input({ standings: [], entries, entriesById: new Map(entries.map((x) => [x.fixtureId, x])) }))[0];
@@ -511,6 +565,18 @@ describe('오른쪽 판 — 리그', () => {
     const pages = rightPanelPages(makeLeagueDetail(), input({ standings: [], entries: many }));
     expect(pages.map((p) => p.title)).toEqual(['3주차 경기', '3주차 경기 2']);
     expect(pages.map((p) => (p.kind === 'matchday' ? p.entries.length : -1))).toEqual([8, 1]);
+  });
+
+  it('구장 칸 여부는 그날 경기 전체로 정한다(R25) — 쪽마다 따로 정하지 않는다', () => {
+    const matchdayPages = (entries: PublicScheduleEntry[]) =>
+      rightPanelPages(makeLeagueDetail(), input({ standings: [], entries })).flatMap((page) => (page.kind === 'matchday' ? [page] : []));
+    const nine = (otherField: boolean) =>
+      Array.from({ length: 9 }, (_, i) =>
+        lg({ fixtureId: `y${i}`, scheduledAt: kst(TODAY_KST, 9 + i), ...(otherField && i === 8 ? { fieldId: 'field-b', fieldName: '합정 풋살장' } : {}) }),
+      );
+
+    expect(matchdayPages(nine(true)).map((p) => p.fieldColumn)).toEqual([true, true]);
+    expect(matchdayPages(nine(false)).map((p) => p.fieldColumn)).toEqual([false, false]);
   });
 
   it('순위도 경기도 없으면 쪽이 없다', () => {

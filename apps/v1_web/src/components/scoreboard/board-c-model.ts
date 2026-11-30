@@ -1,4 +1,4 @@
-import { periodLabel } from '@/components/public-game-records/format';
+import { isSinglePeriod, periodLabel } from '@/components/public-game-records/format';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import { shownElapsedMs, type ClockAnchor } from './scoreboard-clock';
@@ -9,7 +9,6 @@ import {
   buildFieldList,
   byTime,
   fieldNow,
-  isScoreVisible,
   sideTeamKey,
   todayEntries,
   upcomingEntries,
@@ -19,6 +18,8 @@ import {
 import { pageAt } from './scoreboard-rotation';
 
 // 이 파일의 목록 함수는 모두 `activeEntries`(취소 제외)를 거친 목록을 받는다.
+
+const SINGLE_PERIOD_NAME = '단판';
 
 export type LeftMode = 'live' | 'recent' | 'next' | 'last';
 
@@ -105,11 +106,6 @@ export function otherFieldLines(input: {
   return { lines, more: subjects.length - lines.length };
 }
 
-/** 지금 이 순서로 점수를 그려도 되는 경기의 점수. 비공개 정책이면 `null`. */
-export function visibleScore(entry: PublicScheduleEntry): { home: number; away: number } | null {
-  return isScoreVisible(entry) && entry.score !== null ? { home: entry.score.home, away: entry.score.away } : null;
-}
-
 /** 경기 이름 — 운영자가 정한 제목이 있으면 그것, 없으면 대회·리그 공용 이름 규칙 그대로. */
 export function entryName(entry: PublicScheduleEntry): string {
   return competitionFixtureName({
@@ -120,7 +116,7 @@ export function entryName(entry: PublicScheduleEntry): string {
   });
 }
 
-/** 지금 구간의 「후반 15분 중 12분」과 막대 비율(0~1). 구간 길이를 모르면 `null`. */
+/** 지금 구간의 「후반 15분 중 12분」(단판은 「단판 20분 중 12분」)과 막대 비율(0~1). 구간 길이를 모르면 `null`. */
 export function periodProgress(
   entry: PublicScheduleEntry,
   anchor: ClockAnchor,
@@ -130,8 +126,9 @@ export function periodProgress(
   const total = entry.periodMinutes?.[anchor.periodNumber - 1];
   if (total === undefined || total <= 0) return null;
   const elapsedMs = shownElapsedMs(anchor, nowMs, frozenAtMs);
+  const name = isSinglePeriod(entry.periodCount) && anchor.periodNumber === 1 ? SINGLE_PERIOD_NAME : periodLabel(anchor.periodNumber, entry.periodCount);
   return {
-    label: `${periodLabel(anchor.periodNumber, entry.periodCount)} ${total}분 중 ${Math.floor(elapsedMs / 60_000)}분`,
+    label: `${name} ${total}분 중 ${Math.floor(elapsedMs / 60_000)}분`,
     ratio: Math.min(1, elapsedMs / (total * 60_000)),
   };
 }

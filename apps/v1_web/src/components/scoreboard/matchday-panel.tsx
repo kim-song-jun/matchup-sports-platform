@@ -1,18 +1,17 @@
 import { formatKstTime } from '@/lib/date-utils';
-import { visibleScore } from './board-c-model';
 import { MatchStatusChip } from './match-status-chip';
 import { ScoreDigits } from './score-digits';
-import { fieldOf, sideName, type RightPanelPage } from './scoreboard-model';
+import { fieldOf, sideName, visibleScore, type RightPanelPage } from './scoreboard-model';
 import styles from './scoreboard.module.css';
 
 type MatchdayPage = Extract<RightPanelPage, { kind: 'matchday' }>;
 
 /**
  * 리그의 그날 경기(또는 지난 경기일 결과) — 시각순 한 줄씩: 시각 · 구장 · 두 팀 · 점수 · 상태 칩.
- * 경기가 모두 같은 구장이면 줄마다 같은 이름을 되풀이하지 않고 구장 칸을 뺀다(머리 줄 장소 알약이 알린다).
+ * 그날 경기 전체가 같은 구장이면 줄마다 같은 이름을 되풀이하지 않고 구장 칸을 뺀다(머리 줄 장소 알약이 알린다).
  */
 export function MatchdayPanel({ page }: { page: MatchdayPage }) {
-  const showField = new Set(page.entries.map((entry) => fieldOf(entry).name)).size > 1;
+  const showField = page.fieldColumn;
   return (
     <ol className={styles.cDay} data-field-col={showField}>
       {page.entries.map((entry) => {

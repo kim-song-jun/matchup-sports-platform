@@ -4,12 +4,12 @@ import { useMemo } from 'react';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { fieldView, recentEnded, scheduledTimeLabel, type FieldView } from './board-ab-model';
-import { entryName, visibleScore } from './board-c-model';
+import { entryName } from './board-c-model';
 import { MatchStatusChip } from './match-status-chip';
 import { ScoreDigits } from './score-digits';
 import { formatBoardClock, type ClockAnchor } from './scoreboard-clock';
 import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
-import { bGridLayout, fieldOf, sideName, todayEntries, type ScoreboardField } from './scoreboard-model';
+import { bGridLayout, fieldOf, sideName, todayEntries, visibleScore, type ScoreboardField } from './scoreboard-model';
 import { pageAt } from './scoreboard-rotation';
 import styles from './scoreboard.module.css';
 

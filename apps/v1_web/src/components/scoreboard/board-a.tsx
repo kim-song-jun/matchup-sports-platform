@@ -4,7 +4,7 @@ import type { PublicScheduleEntry } from '@/components/public-game-records/types
 import { formatTournamentDateMedium } from '@/lib/date-utils';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { fieldView, scheduledTimeLabel, scorerLines, type FieldView } from './board-ab-model';
-import { entryName, periodProgress, visibleScore } from './board-c-model';
+import { entryName, periodProgress } from './board-c-model';
 import { MatchStatusChip } from './match-status-chip';
 import { ScoreDigits } from './score-digits';
 import { formatBoardClock, type ClockAnchor } from './scoreboard-clock';
@@ -14,6 +14,7 @@ import {
   kstDateOf,
   nextMatchLine,
   sideName,
+  visibleScore,
   type ScoreboardField,
   type ScoreboardKind,
 } from './scoreboard-model';

@@ -484,7 +484,7 @@ describe('EmailChangeClient — 프로필 상태', () => {
       renderClient();
 
       expect(await heading('프로필을 먼저 저장해 주세요')).toBeInTheDocument();
-      expect(screen.getByText('프로필(이름·닉네임·성별·생년월일·휴대폰)을 먼저 저장해 주세요.')).toBeInTheDocument();
+      expect(screen.getByText('이름·닉네임·성별·생년월일·휴대폰이 필요해요.')).toBeInTheDocument();
       expect(screen.queryByText(/올바르게 입력돼 있어야 해요/)).not.toBeInTheDocument();
       expect(screen.getByText(/비어 있는 정보: 이름/)).toBeInTheDocument();
       expect(screen.queryByLabelText('이메일')).not.toBeInTheDocument();

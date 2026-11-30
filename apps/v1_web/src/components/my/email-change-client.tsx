@@ -111,7 +111,7 @@ function ProfileIncompleteView({ returnTo, missing }: { returnTo: string; missin
       <div className="tm-auth-body">
         <div className="tm-signup-hero">
           <h1 className="tm-text-heading tm-auth-heading">프로필을 먼저 저장해 주세요</h1>
-          <p className="tm-text-body tm-auth-sub">프로필(이름·닉네임·성별·생년월일·휴대폰)을 먼저 저장해 주세요.</p>
+          <p className="tm-text-body tm-auth-sub">이름·닉네임·성별·생년월일·휴대폰이 필요해요.</p>
           {missing.length > 0 ? <p className="tm-text-body tm-auth-sub">비어 있는 정보: {formatMissingProfileFields(missing)}</p> : null}
         </div>
       </div>

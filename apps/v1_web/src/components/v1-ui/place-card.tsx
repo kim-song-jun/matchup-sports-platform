@@ -150,7 +150,7 @@ export function PlaceCard({
         </div>
       ) : (
         <p className="tm-text-caption" style={{ color: 'var(--text-muted)', marginTop: 12, lineHeight: 1.5 }}>
-          정확한 위치가 등록되지 않았어요. 지도 앱에서 이름으로 찾아볼 수 있어요.
+          정확한 위치가 없어요.
         </p>
       )}
 

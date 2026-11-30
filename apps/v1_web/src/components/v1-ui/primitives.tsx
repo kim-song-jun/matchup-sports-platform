@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { CSSProperties, InputHTMLAttributes, PointerEvent, ReactNode, TextareaHTMLAttributes } from 'react';
 import { useRef } from 'react';
 import { ChevronRightIcon } from './icons';
+import { InfoDisclosure } from './info-disclosure';
 import {
   CalendarIcon,
   CloudDrizzleIcon,
@@ -544,6 +545,8 @@ type WeatherStripProps = {
   feelsLike?: number | string;
   status?: string;
   icon?: 'sun' | 'cloud-sun' | 'cloud' | 'fog' | 'drizzle' | 'rain' | 'snow' | 'thunderstorm';
+  /** 주면 첫 줄 끝에 ⓘ 버튼이 붙고, 누르면 이 고지 문장이 줄 아래에 펼쳐진다. */
+  notice?: string;
 };
 
 type InfoRowProps = {
@@ -630,10 +633,15 @@ const WEATHER_ICONS = {
   thunderstorm: CloudLightningIcon,
 } satisfies Record<NonNullable<WeatherStripProps['icon']>, typeof SunIcon>;
 
-export function WeatherStrip({ city, temp, cond, wind, feelsLike, status, icon = 'sun' }: WeatherStripProps) {
+export function WeatherStrip({ city, temp, cond, wind, feelsLike, status, icon = 'sun', notice }: WeatherStripProps) {
   const feelsLikeVal = feelsLike ?? temp;
-  const feelsLikeText = isMissing(feelsLikeVal) ? '체감 정보 없음' : `체감 ${feelsLikeVal}°`;
-  const windText = isMissing(wind) ? '바람 정보 없음' : `바람 ${wind}m/s`;
+  // 값이 없는 칸은 "정보 없음"으로 채우지 않고 뺀다. 기온이 없으면 `-°` 를 그리지 않고 상태 문장만 둔다.
+  const headline = isMissing(temp) ? cond : `${city} ${temp}° · ${cond}`;
+  const details = [
+    isMissing(feelsLikeVal) ? null : `체감 ${feelsLikeVal}°`,
+    isMissing(wind) ? null : `바람 ${wind}m/s`,
+    status || null,
+  ].filter((part): part is string => part !== null);
 
   const WeatherIcon = WEATHER_ICONS[icon] ?? SunIcon;
 
@@ -642,13 +650,15 @@ export function WeatherStrip({ city, temp, cond, wind, feelsLike, status, icon =
       <div className={`tm-weather-icon tm-weather-icon-${icon}`} aria-hidden="true">
         <WeatherIcon size={20} strokeWidth={2.2} />
       </div>
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
         <div className="tab-num" style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-strong)' }}>
-          {city} {temp}° · {cond}
+          {notice ? <InfoDisclosure lead={headline}>{notice}</InfoDisclosure> : headline}
         </div>
-        <div className="tm-text-micro" style={{ color: 'var(--text-muted)', marginTop: 1 }}>
-          {feelsLikeText} · {windText}{status ? ` · ${status}` : ''}
-        </div>
+        {details.length > 0 ? (
+          <div className="tm-text-micro" style={{ color: 'var(--text-muted)', marginTop: 1 }}>
+            {details.join(' · ')}
+          </div>
+        ) : null}
       </div>
     </div>
   );

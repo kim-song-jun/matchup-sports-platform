@@ -89,12 +89,13 @@ function render(ui: ReactElement) {
 }
 
 describe('LoginDevicesPageClient - 처음 화면', () => {
-  it('무엇이 끊기고 무엇이 남는지 설명한 뒤에 버튼을 보여 준다', async () => {
+  it('무엇이 끊기고 무엇이 남는지 보여 준 뒤에 버튼을 보여 준다', async () => {
     serveMe({ providers: ['email'], hasPassword: true });
     render(<LoginDevicesPageClient />);
 
     expect(screen.getByRole('heading', { name: '다른 기기의 로그인을 끊어요' })).toBeInTheDocument();
-    expect(screen.getByText('잃어버린 휴대폰이나 남의 기기에 로그인해 둔 게 걱정될 때 써요.')).toBeInTheDocument();
+    // 제목이 이미 할 일을 말하므로 쓰는 때를 되풀이하는 설명 줄은 두지 않는다.
+    expect(screen.queryByText(/걱정될 때 써요/)).not.toBeInTheDocument();
     const rows = Array.from(document.querySelectorAll('.tm-info-row')).map((row) => row.textContent);
     expect(rows).toEqual(['이 기기로그인 유지', '다른 기기모두 로그아웃', '비밀번호·계정 정보그대로예요']);
     expect(screen.getByRole('button', { name: REVOKE_BUTTON })).toBeEnabled();
@@ -108,7 +109,7 @@ describe('LoginDevicesPageClient - 처음 화면', () => {
 
     const link = await screen.findByRole('link', { name: '비밀번호 변경' });
     expect(link).toHaveAttribute('href', '/auth/find-account?mode=reset-password');
-    expect(link.closest('p')).toHaveTextContent('기기를 잃어버렸다면 비밀번호 변경도 함께 해 두면 더 안전해요.');
+    expect(link.closest('p')).toHaveTextContent('비밀번호도 바꿔 두면 더 안전해요.');
   });
 
   it('소셜로만 들어오는 계정은 바꿀 비밀번호가 없으니 링크 없이 그 계정의 보안을 말한다', async () => {

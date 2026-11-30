@@ -1238,7 +1238,7 @@ function GuestAddCard({ guestName, onChange, onAdd }: { guestName: string; onCha
   return (
     <Card pad={12} style={{ marginTop: 12 }}>
       <p className="tm-text-caption" style={{ color: 'var(--text-muted)', marginBottom: 8 }}>
-        팀에 소속되지 않은 게스트를 이름만으로 추가할 수 있어요. 게스트는 팀 기록에만 반영되고 개인 기록에는 남지 않아요.
+        게스트 기록은 팀 기록에만 남아요.
       </p>
       <div style={{ display: 'flex', gap: 8 }}>
         <label htmlFor="lineup-guest-name" className="sr-only">게스트 이름</label>

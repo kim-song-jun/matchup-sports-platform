@@ -266,7 +266,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
     expect(screen.getByText(/알림함과 푸시 알림 모두에서 빠져요/)).toBeInTheDocument();
   });
 
-  it('구독 전이면 켰을 때 무엇이 달라지는지 알리고, 지금은 알림함에서만 보인다고 안내한다', () => {
+  it('구독 전이면 스위치 설명이 앱을 닫아도 알려 준다고 말하고, 아래 각주는 두지 않는다', () => {
     vi.mocked(useV1PushRegistration).mockReturnValue({
       subscribe: vi.fn(),
       unsubscribe: vi.fn(),
@@ -276,8 +276,10 @@ describe('NotificationSettingsPageClient push toggle', () => {
     });
     renderWithClient(<NotificationSettingsPageClient />);
 
-    expect(screen.getByText(/켜면 앱을 닫아도 새 소식을 받을 수 있어요/)).toBeInTheDocument();
-    expect(screen.getByText(/지금은 앱 안 알림함에서만 볼 수 있어요/)).toBeInTheDocument();
+    expect(screen.getByText('앱을 닫아도 알려 줘요')).toBeInTheDocument();
+    // 맨 위 스위치가 꺼져 있는 상태를 이미 보여 준다 -- 같은 말을 아래에서 되풀이하지 않는다.
+    expect(screen.queryByText(/앱 안 알림함에서만 볼 수 있어요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/알림함과 푸시 알림 모두에서 빠져요/)).not.toBeInTheDocument();
     // 꺼져 있는데 "받아요"라고 단정하지 않는다.
     expect(screen.queryByText(/브라우저 푸시로 받아요/)).not.toBeInTheDocument();
   });

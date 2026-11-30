@@ -59,7 +59,7 @@ describe('RecordConsentSettingsPageClient', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('지금은 비공개예요.')).toBeInTheDocument();
     // 켜기 전에도 소급 공개 사실을 알아야 한다 — 켜고 나서 놀라지 않게.
-    expect(screen.getByText(/켜면 지금까지 참가한 경기 기록도 함께 공개되고/)).toBeInTheDocument();
+    expect(screen.getByText(/지난 경기도 함께예요/)).toBeInTheDocument();
   });
 
   it('토글을 누르면 granted:true + 고정 policyHash로 저장한다', async () => {
@@ -96,10 +96,10 @@ describe('RecordConsentSettingsPageClient', () => {
     expect(screen.queryByText('ON')).not.toBeInTheDocument();
     expect(screen.queryByText(/부터 공개하고 있어요/)).not.toBeInTheDocument();
     // 서버는 끄는 즉시 연결된 모든 기록을 비공개로 돌린다(새 경기부터가 아니다) -- 각주가 그 동작을 말한다.
-    expect(screen.getByText(/끄면 바로 모두 비공개로 돌아가요/)).toBeInTheDocument();
+    expect(screen.getByText(/끄면 바로 비공개예요/)).toBeInTheDocument();
     expect(screen.queryByText(/새 경기부터/)).not.toBeInTheDocument();
     // 활동 기록 KPI·득점 목록에는 도움도 나온다 -- 무엇이 공개되는지 말하는 각주가 빠뜨리면 안 된다.
-    expect(screen.getByText(/득점, 도움, 경고·퇴장/)).toBeInTheDocument();
+    expect(screen.getByText(/출전·득점·도움·경고·퇴장·MVP가 프로필에 보여요\. 내 계정이 라인업에 있는 경기만/)).toBeInTheDocument();
   });
 
   it('저장에 실패하면 조용히 넘어가지 않고 이유를 알린다', async () => {

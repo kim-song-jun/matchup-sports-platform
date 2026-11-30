@@ -681,18 +681,22 @@ describe('TournamentsAdminService', () => {
     prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
     prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ status: 'in_progress', entryFee: 0 }));
     prisma.v1Tournament.update.mockResolvedValue(tournamentRow({ status: 'completed' }));
+    const tournament = { title: '테스트 대회' };
     prisma.v1TournamentRegistration.findMany.mockResolvedValue([
-      { team: { memberships: [{ userId: 'owner-a' }, { userId: 'manager-a' }, { userId: 'member-a' }] } },
+      { tournament, team: { memberships: [{ userId: 'owner-a' }, { userId: 'manager-a' }, { userId: 'member-a' }] } },
       // 같은 사람이 두 팀에 속해 있으면 알림은 한 번만 가야 한다.
-      { team: { memberships: [{ userId: 'manager-a' }, { userId: 'owner-b' }] } },
+      { tournament, team: { memberships: [{ userId: 'manager-a' }, { userId: 'owner-b' }] } },
     ]);
 
     await service.changeStatus(ownerAuthUser, 'tournament-1', { status: 'completed' });
 
+    // 본문 자리에는 문장 대신 대회 이름이 들어간다.
     expect(notifications.emitNotificationToMany).toHaveBeenCalledWith(
       ['owner-a', 'manager-a', 'member-a', 'owner-b'],
       'tournament_completed_review_request',
       'tournament-1',
+      undefined,
+      { vars: { title: '테스트 대회' } },
     );
     // 조회 조건이 후기 권한과 갈리면 못 쓰는 사람에게 알림이 간다 — 조건 자체를 고정한다.
     const args = prisma.v1TournamentRegistration.findMany.mock.calls[0][0];
@@ -731,7 +735,7 @@ describe('TournamentsAdminService', () => {
     prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ status: 'in_progress', entryFee: 0 }));
     prisma.v1Tournament.update.mockResolvedValue(tournamentRow({ status: 'completed' }));
     prisma.v1TournamentRegistration.findMany.mockResolvedValue([
-      { team: { memberships: [{ userId: 'owner-a' }] } },
+      { tournament: { title: '테스트 대회' }, team: { memberships: [{ userId: 'owner-a' }] } },
     ]);
     notifications.emitNotificationToMany.mockRejectedValueOnce(new Error('notification infra down'));
 

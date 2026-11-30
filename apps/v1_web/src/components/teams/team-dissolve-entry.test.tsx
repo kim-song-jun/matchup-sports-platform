@@ -94,7 +94,7 @@ describe('멤버 관리 — 팀장 혼자 남은 팀의 해체 입구(A-1)', () 
     render(<TeamMembersPageClient teamId="team-1" />);
 
     expect(screen.getByText('혼자 남은 팀이에요')).toBeInTheDocument();
-    expect(screen.getByText(/위임할 매니저가 없어서 팀 나가기는 쓸 수 없어요/)).toBeInTheDocument();
+    expect(screen.getByText('위임할 매니저가 없어 나갈 수 없어요. 팀을 해체하거나 멤버를 초대해 주세요.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '팀 해체' })).toHaveAttribute('href', '/teams/team-1/dissolve');
   });
 

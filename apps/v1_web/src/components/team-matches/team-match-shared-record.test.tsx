@@ -66,14 +66,15 @@ describe('확정된 친선 상세의 공동 기록 안내 (#1518)', () => {
     expect(state.mutate).not.toHaveBeenCalled();
   });
 
-  it.each([0, 1])('live 비참가자의 안내는 한 팀 확인 여부(%s)와 무관하게 유지된다', (count) => {
+  it.each([0, 1])('live 비참가자에게는 한 팀 확인 여부(%s)와 무관하게 안내 상자를 그리지 않는다', (count) => {
     state.data = {
       ...state.data, participant: false, canEdit: false, ownSideId: null,
       confirmations: count ? [{ sideId: 'home', name: '팀장', at: state.data.serverTime }] : [],
     };
     render(<TeamMatchRecordEntry teamMatchId="match" detailOnly />);
-    expect(screen.getByText('참석명단 참가자와 팀장·매니저는 경기 시작 뒤 공동 기록에 참여할 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/경기 시작 뒤 공동 기록에 참여/)).not.toBeInTheDocument();
     expect(screen.queryByText('경기 결과가 확정됐어요.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '공동 경기 기록 열기' })).not.toBeInTheDocument();
     expect(state.mutate).not.toHaveBeenCalled();
   });
 

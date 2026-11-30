@@ -57,6 +57,17 @@ beforeEach(() => {
   });
 });
 
+describe('대회 목록 — 팀밋이 여는 대회 진입 카드', () => {
+  it('제목과 바로가기만 있고 꾸밈말 줄은 없다. 누르면 /events 로 간다', () => {
+    render(<TournamentsPage />);
+
+    const entry = screen.getByRole('link', { name: '팀밋이 여는 대회 바로가기' });
+    expect(entry).toHaveAttribute('href', '/events');
+    expect(entry).toHaveTextContent(/^팀밋이 여는 대회바로가기 →$/);
+    expect(screen.queryByText(/모았어요/)).not.toBeInTheDocument();
+  });
+});
+
 describe('#1543 대회 목록 — 상태와 모순되지 않는 영역 이름', () => {
   it('current effective filter differs from the seed query, so the stale page is not passed to the query hook', () => {
     search = `sportId=${BASKETBALL_ID}`;

@@ -353,7 +353,7 @@ describe('권한별 — 팀·경기 명단 한 번의 조회로 연다', () => {
   it('이 팀이 뛰지 않는 경기(404)는 경기 명단이 없다고 안내하고 변경 기록을 부르지 않는다', async () => {
     renderScreen('team-2');
     expect(await screen.findByText('이 경기는 경기 명단이 없어요')).toBeInTheDocument();
-    expect(screen.getByText(/친선 경기는 참석명단에서 출전 선수를 정해요/)).toBeInTheDocument();
+    expect(screen.getByText('이 팀의 경기가 아니거나 아직 확정 전이에요. 친선 경기는 참석명단에서 정해요.')).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(getPaths()).toEqual([`/api/v1/teams/team-2/games/${G1.gameId}/roster`]);
   });
@@ -369,7 +369,9 @@ describe('참가 명단으로 가는 한 줄(Task 180 R-1 C)', () => {
       'href',
       `/tournaments/${GAME_ROSTER_MSW.tournamentId}/registrations/${GAME_ROSTER_MSW.registrationId}/roster?game=roster-game-1`,
     );
-    expect(within(outing).getByText(/대회 참가 명단에서 관리해요\. 선수 변경은 시작 전 경기에 반영돼요\./)).toBeInTheDocument();
+    expect(within(outing).getByText('선수·등번호는 참가 명단에서 바꿔요')).toBeInTheDocument();
+    expect(within(outing).queryByText(/시작 전 경기에 반영/)).toBeNull();
+    expect(within(outing).queryByText(/출전 체크와는/)).toBeNull();
   });
 
   it('참가 명단이 없는 팀(팀원 전체 기준)은 내 신청 화면에서 명단을 내러 간다', async () => {
@@ -418,7 +420,7 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
     mock.setGameState(G1.gameId, gameState);
     renderScreen();
     expect(await screen.findByRole('link', { name: editName })).toBeInTheDocument();
-    expect(screen.getByText(/리그 참가 명단에서 관리해요/)).toBeInTheDocument();
+    expect(screen.getByText('선수·등번호는 참가 명단에서 바꿔요')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: readonlyName })).not.toBeInTheDocument();
     expect(batchBodies()).toHaveLength(0);
   });

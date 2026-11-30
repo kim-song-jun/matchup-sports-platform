@@ -987,12 +987,16 @@ button:disabled {
   margin-bottom: 24px;
 }
 
+/* 로그인 본문은 소개 문장과 버튼 묶음 사이를 열의 gap 하나로만 띄운다. */
+.tm-auth-login .tm-auth-sub {
+  margin-bottom: 0;
+}
+
 .tm-auth-email-link {
   margin-top: 0;
 }
 
-/* Landing value props in the login hero — fills the frame so the page reads as
-   a landing page, with the auth CTAs pushed to the bottom group. */
+/* Icon-chip list used by the account-exists guide steps. */
 .tm-auth-features {
   list-style: none;
   margin: 4px 0 0;
@@ -3170,6 +3174,37 @@ label.tm-btn:focus-within {
   /* 날씨는 할 일이 아니라 정보라 파란 바탕을 쓰지 않는다. 홈 위쪽 강조는 다음 경기 하나다. */
   background: var(--grey50);
   border-radius: var(--radius-control);
+}
+
+/* ⓘ 정보 버튼 — 44×44 누름 영역은 그대로 두고 음수 여백으로 줄 높이를 늘리지 않는다. */
+.tm-info-disclosure-line {
+  display: flex;
+  align-items: center;
+}
+
+.tm-info-disclosure-trigger {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: -16px -16px -16px -8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-circle);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tm-info-disclosure-trigger:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-info-disclosure-body {
+  margin-top: 2px;
+  color: var(--text-muted);
 }
 
 .tm-weather-icon {
@@ -8031,6 +8066,11 @@ textarea.tm-chat-input-placeholder::placeholder {
 
 .tm-my-menu-row:last-child {
   border-bottom: 0;
+}
+
+/* 설명 줄이 없는 한 줄짜리 행 — 72px 를 그대로 두면 글자 한 줄이 빈 칸 가운데 떠 보인다. */
+.tm-my-menu-row-single {
+  min-height: 58px;
 }
 
 .tm-my-menu-icon {

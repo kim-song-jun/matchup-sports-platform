@@ -47,8 +47,9 @@ export function PendingReviewsCard({ layout = 'banner' }: { layout?: 'banner' | 
 
   const firstTournament = tournamentItems[0];
   // 소스마다 작성 화면이 달라 CTA를 하나로 합칠 수 없다. 둘 다 있으면 둘 다 낸다.
+  // 건수는 제목에만 둔다. 버튼이 둘이면 경기·대회를 가르는 말은 남긴다.
   const actions = [
-    eventRemaining > 0 ? { href: '/my/reviews', label: `경기 후기 ${eventRemaining}건 쓰기` } : null,
+    eventRemaining > 0 ? { href: '/my/reviews', label: firstTournament ? '경기 후기 쓰기' : '후기 쓰기' } : null,
     firstTournament ? { href: `/tournaments/${firstTournament.tournamentId}/awards`, label: '대회 후기 쓰기' } : null,
   ].filter((action): action is ReviewAction => action !== null);
   const sources = describeSources(eventRemaining, tournamentItems.length, firstTournament?.tournamentTitle);
@@ -72,9 +73,11 @@ export function PendingReviewsCard({ layout = 'banner' }: { layout?: 'banner' | 
             <div className="tm-text-label">
               남은 후기 <span className="tab-num">{total}</span>건
             </div>
-            <div className="tm-text-caption" style={{ marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {sources}
-            </div>
+            {sources ? (
+              <div className="tm-text-caption" style={{ marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {sources}
+              </div>
+            ) : null}
           </div>
           {single ? (
             <Link href={single.href} className="tm-btn tm-btn-sm tm-btn-neutral" style={{ whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 'auto' }}>
@@ -116,14 +119,16 @@ export function PendingReviewsCard({ layout = 'banner' }: { layout?: 'banner' | 
           <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--blue700)' }}>
             남은 후기 <span className="tab-num">{total}</span>건
           </div>
-          <div
-            style={{
-              fontSize: 12, color: 'var(--text-caption)', marginTop: 2,
-              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            }}
-          >
-            {sources}
-          </div>
+          {sources ? (
+            <div
+              style={{
+                fontSize: 12, color: 'var(--text-caption)', marginTop: 2,
+                overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              }}
+            >
+              {sources}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -145,10 +150,11 @@ export function PendingReviewsCard({ layout = 'banner' }: { layout?: 'banner' | 
   );
 }
 
+/** 제목·버튼이 이미 말하는 경기 후기만 남았을 때는 보조 줄이 없다(null). */
 function describeSources(eventRemaining: number, tournamentCount: number, tournamentTitle?: string) {
   if (eventRemaining > 0 && tournamentCount > 0) {
     return `함께 뛴 상대 평가 ${eventRemaining}건 · 대회 후기 ${tournamentCount}건`;
   }
-  if (eventRemaining > 0) return '함께 뛴 상대에게 후기를 남겨주세요';
+  if (eventRemaining > 0) return null;
   return tournamentTitle ?? '참가팀 후기를 기다리고 있어요';
 }

@@ -1,0 +1,105 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { useForcedTheme } from '@/components/providers/theme-provider';
+import type { PublicScheduleEntry } from '@/components/public-game-records/types';
+import { toKstDateString } from '@/lib/kst-calendar';
+import type { ScoreboardParams } from '@/lib/scoreboard-route';
+import type { V1TournamentDetail } from '@/types/api';
+import { SCOREBOARD_TIMING } from './scoreboard-constants';
+import { ScoreboardEmpty, emptyStateFor, type EmptyKind } from './scoreboard-empty';
+import { ScoreboardFrame } from './scoreboard-frame';
+import {
+  activeEntries,
+  buildFieldList,
+  headerPlace,
+  isFieldPageTarget,
+  nextMatch,
+  scoreboardKindOf,
+  todayEntries,
+} from './scoreboard-model';
+import styles from './scoreboard.module.css';
+import { useIdleCursor, useKeepAwake, useNow, usePrefersReducedMotion } from './use-board-env';
+import { schedulePollMs, useScoreboardData } from './use-scoreboard-data';
+
+const KEEP_AWAKE_NOTE = '이 브라우저는 화면 켜 두기를 지원하지 않아요 · TV 절전을 꺼 주세요';
+const LIVE_SCORES_WITHHELD_NOTE = '진행 중 점수는 경기가 끝나면 나와요';
+
+function useElapsed(ms: number): boolean {
+  const [elapsed, setElapsed] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setElapsed(true), ms);
+    return () => clearTimeout(id);
+  }, [ms]);
+  return elapsed;
+}
+
+/** 진행 중 경기가 있는데 그 점수가 모두 비공개인가. */
+function liveScoresWithheld(entries: readonly PublicScheduleEntry[]): boolean {
+  const live = entries.filter((entry) => entry.status === 'live');
+  return live.length > 0 && live.every((entry) => entry.scoreStatus === 'unavailable');
+}
+
+export function ScoreboardPageClient({
+  tournamentId,
+  seed,
+  params,
+}: {
+  tournamentId: string;
+  seed: V1TournamentDetail;
+  params: ScoreboardParams;
+}) {
+  // 테마는 주소의 값에서만 정한다 — 사용자의 저장된 테마(useTheme)를 읽지 않는다.
+  useForcedTheme(params.theme);
+
+  const nowMs = useNow(1000);
+  const data = useScoreboardData(tournamentId, seed);
+  const idle = useIdleCursor(SCOREBOARD_TIMING.cursorIdleMs);
+  const keepAwake = useKeepAwake();
+  const reducedMotion = usePrefersReducedMotion();
+  const loadingShown = useElapsed(SCOREBOARD_TIMING.loadingDelayMs);
+
+  const kind = scoreboardKindOf(data.detail);
+  const todayKst = nowMs > 0 ? toKstDateString(new Date(nowMs)) : '';
+  const entries = useMemo(
+    () => (data.schedule === null ? [] : activeEntries(data.schedule.entries)),
+    [data.schedule],
+  );
+  const todayList = useMemo(() => todayEntries(entries, todayKst), [entries, todayKst]);
+  const fieldCount = useMemo(() => buildFieldList(entries).filter(isFieldPageTarget).length, [entries]);
+
+  const emptyKind: EmptyKind | null =
+    data.status === 'not_found'
+      ? 'private'
+      : data.status === 'loading' || nowMs === 0
+        ? 'loading'
+        : emptyStateFor({ kind, mode: params.mode, schedule: data.schedule, entries, todayKst, nowMs, fieldCount });
+
+  const footerNotes = [
+    keepAwake === 'active' ? null : KEEP_AWAKE_NOTE,
+    data.status === 'ready' && liveScoresWithheld(entries) ? LIVE_SCORES_WITHHELD_NOTE : null,
+  ].filter((note) => note !== null);
+
+  return (
+    <div className={styles.page} data-sb-mode={params.mode} data-motion={reducedMotion ? 'reduced' : 'full'}>
+      <ScoreboardFrame
+        title={data.detail.title}
+        place={data.status === 'not_found' ? null : headerPlace(kind, data.detail, todayList)}
+        nowMs={nowMs}
+        footerNote={footerNotes.length > 0 ? footerNotes.join(' · ') : null}
+        offline={data.offline}
+        lastSuccessAtMs={data.status === 'not_found' ? null : data.lastSuccessAtMs}
+        idle={idle}
+        pollMs={schedulePollMs(entries, nowMs)}
+        zone={null}
+        banner={null}
+      >
+        {emptyKind === null ? (
+          <div className={styles.board} data-sb-board={params.mode} />
+        ) : emptyKind === 'loading' && !loadingShown ? null : (
+          <ScoreboardEmpty kind={emptyKind} next={nextMatch(entries, nowMs)} scoreboardKind={kind} />
+        )}
+      </ScoreboardFrame>
+    </div>
+  );
+}

@@ -1,0 +1,327 @@
+/* 전광판 — 크기는 모두 --sb-u(globals.css)의 배수라 화면 크기에 비례한다. */
+
+.page {
+  display: contents;
+}
+
+.root {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  min-block-size: 100vh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text-strong);
+}
+
+.root[data-idle="true"] {
+  cursor: none;
+}
+
+/* ── 무대: 가로 120u × 세로 67.5u, 위에서 아래로 머리 · 틈 · 본문 · 틈 · 띠 칸 · 바닥 ── */
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    var(--sb-head-h)
+    calc(1.5 * var(--sb-u))
+    minmax(0, 1fr)
+    var(--sb-u)
+    var(--sb-zone-h)
+    var(--sb-foot-h);
+  inline-size: calc(120 * var(--sb-u));
+  block-size: calc(67.5 * var(--sb-u));
+  padding-inline: calc(3.5 * var(--sb-u));
+}
+
+/* 로딩·404: 머리·바닥 없이 안내 한 줄을 무대 가운데에 둔다 */
+.stageMessage {
+  grid-row: 1 / -1;
+}
+
+.head {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  min-inline-size: 0;
+}
+
+.title {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-text-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  padding-block: calc(0.375 * var(--sb-u));
+  padding-inline: calc(1.25 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  background: var(--surface-soft);
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.now {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  color: var(--text-body);
+  font-size: var(--sb-text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.body {
+  grid-row: 3;
+  position: relative;
+  min-block-size: 0;
+  overflow: hidden;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+/* 연결이 끊긴 동안 점수·시계를 흐리게(마지막 값은 지우지 않는다) */
+.body[data-stale="true"] {
+  opacity: 0.55;
+}
+
+.board {
+  block-size: 100%;
+}
+
+.zone {
+  grid-row: 5;
+  position: relative;
+  overflow: hidden;
+}
+
+.zoneRow {
+  block-size: 100%;
+}
+
+/* 골·카드 띠가 이 칸 안에서만 들어오고 나간다 */
+.bannerSlot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.foot {
+  grid-row: 6;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  color: var(--text-muted);
+  font-size: var(--sb-text-xs);
+}
+
+.footNote {
+  grid-column: 1;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.offline {
+  grid-column: 2;
+  margin: 0;
+  padding-block: calc(0.375 * var(--sb-u));
+  padding-inline: calc(1.5 * var(--sb-u));
+  border: 1px solid var(--tint-orange-border);
+  border-radius: var(--radius-pill);
+  background: var(--tint-orange);
+  color: var(--orange700);
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sync {
+  grid-column: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: calc(0.5 * var(--sb-u));
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.syncDot {
+  inline-size: calc(0.75 * var(--sb-u));
+  block-size: calc(0.75 * var(--sb-u));
+  border-radius: var(--radius-circle);
+  background: var(--green500);
+}
+
+/* ── 전체 화면 버튼: 움직이면 3초 보이고, 키보드 포커스면 숨어 있어도 보인다 ── */
+
+.fsButton {
+  position: absolute;
+  inset-block-start: calc(1 * var(--sb-u));
+  inset-inline-end: calc(1 * var(--sb-u));
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.5 * var(--sb-u));
+  min-inline-size: var(--size-touch-min);
+  min-block-size: var(--size-touch-min);
+  padding-inline: calc(1.5 * var(--sb-u));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+.fsButton[data-visible="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fsButton:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.fsIcon {
+  inline-size: calc(1.5 * var(--sb-u));
+  block-size: calc(1.5 * var(--sb-u));
+}
+
+/* ── 빈 상태 ── */
+
+.empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: calc(1 * var(--sb-u));
+  block-size: 100%;
+  text-align: center;
+}
+
+.empty[data-placement="left"] {
+  padding-inline: calc(2 * var(--sb-u));
+  border-radius: var(--radius-container);
+  background: var(--surface-soft);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: var(--sb-text-xl);
+  font-weight: 700;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.emptyDescription {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  word-break: keep-all;
+}
+
+/* ── 상태 칩 ── */
+
+.chipGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.75 * var(--sb-u));
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.5 * var(--sb-u));
+  padding-block: calc(0.25 * var(--sb-u));
+  padding-inline: calc(1 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chip[data-tone="live"] {
+  background: var(--tint-red);
+  color: var(--red700);
+}
+
+.chip[data-tone="warn"] {
+  background: var(--tint-orange);
+  color: var(--orange700);
+}
+
+.chip[data-tone="upcoming"] {
+  background: var(--tint-blue);
+  color: var(--blue700);
+}
+
+.chip[data-tone="done"] {
+  background: var(--surface-soft);
+  color: var(--sb-muted-on-soft);
+}
+
+.chipDot {
+  inline-size: calc(0.75 * var(--sb-u));
+  block-size: calc(0.75 * var(--sb-u));
+  border-radius: var(--radius-circle);
+  background: var(--red500);
+}
+
+.chipClock {
+  color: var(--text-body);
+  font-size: var(--sb-text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.chipReason {
+  color: var(--text-muted);
+  font-size: var(--sb-text-sm);
+  font-weight: 600;
+}
+
+/* ── 점수 ── */
+
+.digits {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.digit {
+  display: inline-block;
+}
+
+.digitsSeparator {
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body,
+  .fsButton {
+    transition: none;
+  }
+}

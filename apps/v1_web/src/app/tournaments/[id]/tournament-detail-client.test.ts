@@ -269,10 +269,6 @@ describe('getTournamentVenuePrepItems', () => {
     expect(getTournamentVenuePrepItems({ venue: '청라' })).toEqual([]);
   });
 
-  it('venue 있음 + 컬럼 기본 문장(운영진이 안 채운 값): 주차 행을 만들지 않는다', () => {
-    expect(getTournamentVenuePrepItems({ venue: '청라', parkingInfo: '주차와 입장 동선은 지도에서 확인해요.' })).toEqual([]);
-  });
-
   it('venue 없음 + 공지 없음(edge case): 채울 내용이 없으니 행을 만들지 않는다', () => {
     expect(getTournamentVenuePrepItems({})).toEqual([]);
   });

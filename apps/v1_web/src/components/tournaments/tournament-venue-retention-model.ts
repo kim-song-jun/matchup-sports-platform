@@ -29,9 +29,6 @@ export type TournamentPostEventCard = {
   href: string | null;
 };
 
-/** `v1_tournaments.parking_info` 컬럼 기본값. 운영진이 주차 안내를 넣지 않은 행에 이 문장이 들어 있다. */
-const UNSET_PARKING_INFO = '주차와 입장 동선은 지도에서 확인해요.';
-
 /**
  * 장소 이름·주소·지도·길찾기는 PlaceCard 가 맡는다. 여기서는 그 아래 덧붙는 사실 행만 만든다 —
  * 대회가 정한 주차 안내와 운영진 장소 공지. venue 가 없는 극히 드문 경우에만 공지-only 폴백을 쓰고,
@@ -51,7 +48,7 @@ export function getTournamentVenuePrepItems({
 
   if (venue) {
     const items: TournamentVenuePrepItem[] = [];
-    if (parkingInfo && parkingInfo !== UNSET_PARKING_INFO) {
+    if (parkingInfo) {
       items.push({
         key: 'parking',
         label: '주차',

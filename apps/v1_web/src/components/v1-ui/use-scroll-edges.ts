@@ -24,14 +24,25 @@ export function useScrollEdges<T extends HTMLElement>(): ScrollEdges & { ref: (n
     };
     sync();
     node.addEventListener('scroll', sync, { passive: true });
+    // Direct children only: their size is what moves scrollHeight. Children swapped in by later renders
+    // (skeleton → list) are picked up by the MutationObserver, which also re-syncs right away.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync);
     if (observer) {
       observer.observe(node);
       for (const child of Array.from(node.children)) observer.observe(child);
     }
+    const mutations = typeof MutationObserver === 'undefined' ? null : new MutationObserver((records) => {
+      for (const record of records) {
+        record.removedNodes.forEach((n) => { if (n instanceof Element) observer?.unobserve(n); });
+        record.addedNodes.forEach((n) => { if (n instanceof Element) observer?.observe(n); });
+      }
+      sync();
+    });
+    mutations?.observe(node, { childList: true });
     return () => {
       node.removeEventListener('scroll', sync);
       observer?.disconnect();
+      mutations?.disconnect();
     };
   }, []);
   return { ref, ...edges };

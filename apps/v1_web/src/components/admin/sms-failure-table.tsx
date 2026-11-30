@@ -17,7 +17,7 @@ const EVENT_TYPE_LABEL: Record<string, string> = {
   SMS_NOT_CONFIGURED: 'SMS 설정 없음',
   VERIFICATION_CODE_MISMATCH: '인증번호 불일치',
   VERIFICATION_TOO_MANY_ATTEMPTS: '시도 횟수 초과',
-  VERIFICATION_RESEND_COOLDOWN: '재발송 쿨다운',
+  VERIFICATION_RESEND_COOLDOWN: '재발송 대기',
 };
 
 function eventTypeLabel(eventType: string): string {

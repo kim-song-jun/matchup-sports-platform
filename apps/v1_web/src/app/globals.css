@@ -4316,6 +4316,11 @@ label.tm-btn:focus-within {
   background: var(--bg);
 }
 
+/* 하단 고정 줄(.tm-fixed-cta) 위로 스크롤해 보여 줄 대상 — 높이는 useCreateCtaSpace 가 잰 값이다. */
+.tm-scroll-above-fixed-cta {
+  scroll-margin-bottom: calc(var(--tm-create-cta-height, 0px) + 12px);
+}
+
 .tm-match-detail-fixed-cta-state {
   display: flex;
   align-items: center;

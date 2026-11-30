@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installViewport, resizeViewport } from '@/test/viewport';
 import { makeBracket, makeFixture, makeGroup, makeRegistration, makeSlot, makeStanding } from '@/test/bracket-canvas-fixtures';
@@ -25,10 +26,11 @@ vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
 }));
 // 패널은 자기 테스트가 있다 — 여기서는 열림/닫힘과 넘겨 받는 값만 본다.
 vi.mock('./bracket-node-panel', () => ({
-  BracketNodePanel: (props: { fixture: { id: string }; canWrite: boolean; autoFocusTitle?: boolean; onClose: () => void }) => (
-    <aside data-testid="panel" data-can-write={String(props.canWrite)} data-auto-focus-title={String(props.autoFocusTitle === true)}>
+  BracketNodePanel: (props: { fixture: { id: string }; canWrite: boolean; sideColumn?: boolean; children?: ReactNode; onClose: () => void }) => (
+    <aside data-testid="panel" data-can-write={String(props.canWrite)} data-side-column={String(props.sideColumn === true)}>
       {props.fixture.id}
       <button type="button" onClick={props.onClose}>패널 닫기</button>
+      {props.children}
     </aside>
   ),
 }));
@@ -245,13 +247,13 @@ describe('BracketCanvasWorkspace — 칸 패널', () => {
   it('1440: 오른쪽 패널은 제목에 포커스를 주고, 1439 시트는 자체 포커스를 관리한다', () => {
     renderWorkspace();
     fireEvent.click(screen.getByRole('button', { name: '8강 2번 경기 열기' }));
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-auto-focus-title', 'true');
+    expect(screen.getByTestId('panel')).toHaveAttribute('data-side-column', 'true');
     cleanup();
 
     resizeViewport(1439);
     renderWorkspace();
     fireEvent.click(screen.getByRole('button', { name: '8강 2번 경기 열기' }));
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-auto-focus-title', 'false');
+    expect(screen.getByTestId('panel')).toHaveAttribute('data-side-column', 'false');
   });
 
   it('읽기 전용: 패널에 쓰기 권한 없음을 그대로 넘긴다(저장·삭제는 패널이 숨긴다)', () => {
@@ -513,9 +515,15 @@ describe('BracketCanvasWorkspace — 리그 순위표 배치', () => {
     const panel = screen.getByTestId('panel');
     expect(panel).toHaveTextContent('l1');
     expect(screen.getByTestId('bracket-canvas-area').nextElementSibling).toBe(panel.parentElement);
-    expect(panel.nextElementSibling).toBe(aside);
-    expect(screen.getByRole('complementary', { name: '조별 순위' })).toBe(aside);
+    expect(panel.parentElement).not.toHaveClass('overflow-y-auto');
+    expect(within(panel).getByRole('table', { name: 'A조 순위표' })).toBeInTheDocument();
+    expect(within(panel).getByRole('table', { name: 'B조 순위표' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '순위표 보기' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole('button', { name: '패널 닫기' }));
+    const restoredStandings = screen.getByRole('complementary', { name: '조별 순위' });
+    expect(within(restoredStandings).getByRole('table', { name: 'A조 순위표' })).toBeInTheDocument();
+    expect(restoredStandings.parentElement).toHaveClass('overflow-y-auto');
   });
 
   it('1440 과 1439 경계: 1440 은 옆 열, 1439 는 옆 열 없이 「순위표」 시트 버튼', () => {

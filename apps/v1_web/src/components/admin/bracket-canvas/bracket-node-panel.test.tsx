@@ -487,17 +487,25 @@ describe('BracketNodePanel — 구성·시간·삭제', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('autoFocusTitle: 열리면 제목으로 포커스가 들어가고, 거기서 누른 ESC 로 닫힌다', () => {
-    const props = renderPanel(fixtureOf(), { autoFocusTitle: true });
+  it('오른쪽 열은 제목과 닫기 버튼을 스크롤 본문 밖에 두고, 본문에 포커스가 있어도 ESC로 닫힌다', () => {
+    const props = renderPanel(fixtureOf(), { sideColumn: true });
     const heading = screen.getByRole('heading', { level: 2 });
+    const body = screen.getByRole('region', { name: '경기 상세 내용' });
     expect(heading).toHaveFocus();
-    fireEvent.keyDown(heading, { key: 'Escape' });
+    expect(body).toHaveClass('overflow-y-auto', 'overscroll-contain');
+    expect(body).toHaveAttribute('tabindex', '0');
+    expect(body).not.toContainElement(heading);
+    expect(body).not.toContainElement(screen.getByRole('button', { name: '패널 닫기' }));
+    expect(within(body).getByRole('region', { name: '결과' })).toBeInTheDocument();
+    body.focus();
+    fireEvent.keyDown(body, { key: 'Escape' });
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('autoFocusTitle 이 없으면 포커스를 옮기지 않는다 — 시트는 자기 포커스를 관리한다', () => {
+  it('시트 안의 패널은 별도 스크롤 영역이나 초기 포커스를 만들지 않는다', () => {
     renderPanel();
     expect(screen.getByRole('heading', { level: 2 })).not.toHaveFocus();
+    expect(screen.queryByRole('region', { name: '경기 상세 내용' })).not.toBeInTheDocument();
   });
 
   it('단계 관리 경기(bracketTrack stage:)와 읽기 전용에는 휴지통이 없고, 팀 자리는 「팀 채우기」 메뉴 안내만 보인다', () => {

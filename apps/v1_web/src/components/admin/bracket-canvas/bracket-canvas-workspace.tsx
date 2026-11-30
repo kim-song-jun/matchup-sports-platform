@@ -139,6 +139,11 @@ export function BracketCanvasWorkspace({
   const manualGroup = visible.groups.find(group => group.groupTeams.some(row => row.id === manualId));
   const manualBye = manualGroup?.groupTeams.find(row => row.id === manualId);
   const selectedBye = bracket.slots.find(slot => slot.id === selectedByeSlotId && (slot.kind === 'BYE' || slot.byeSortOrder != null));
+  const standingsColumn = showStandings && sidePanel ? (
+    <aside aria-label="조별 순위">
+      <BracketLeagueStandings groups={standingsGroups} />
+    </aside>
+  ) : null;
   const selectFixture = (id: string) => { if (swapPending) return; setSelectedByeSlotId(null); setSelectedFixtureId(id); };
   const selectBye = (slotId: string) => { if (swapPending) return; const fixture = bracket.fixtures.find(f => f.homeSlotId === slotId || f.awaySlotId === slotId); if (fixture) { setSelectedByeSlotId(slotId); setSelectedFixtureId(fixture.id); } };
   const panel = selectedBye && selectedFixture ? <ByeSlotEditor fixtures={bracket.fixtures} key={selectedBye.id} tournamentId={tournamentId} slot={selectedBye} fixture={selectedFixture} groups={bracket.groups} slots={bracket.slots} candidates={confirmedTeams.map(r => ({ registrationId: r.id, teamName: r.teamName ?? r.teamId }))} canWrite={canWrite && !staged} registrationsLoaded={registrationsState.status === 'success'} onClose={() => { setSelectedByeSlotId(null); setSelectedFixtureId(null); }} /> :
@@ -155,17 +160,19 @@ export function BracketCanvasWorkspace({
         sideLabels={selectedLabels}
         canWrite={canWrite}
         showToast={showToast}
-        autoFocusTitle={sidePanel}
+        sideColumn={sidePanel}
         swapPending={swapPending}
         onSwapPendingChange={setSwapPending}
         onClose={() => {
           if (sidePanel) focusFixtureOpener(selectedFixture.id);
           setSelectedFixtureId(null);
         }}
-      />
+      >
+        {standingsColumn}
+      </BracketNodePanel>
     ) : null;
   const showPanelColumn = sidePanel && panel !== null;
-  const showStandingsColumn = sidePanel && showStandings;
+  const scrollDetails = showPanelColumn && !selectedBye;
 
   const tray = (collapsible: boolean) => (
     <BracketTeamTray
@@ -221,14 +228,10 @@ export function BracketCanvasWorkspace({
             />
           )}
         </div>
-        {showPanelColumn || showStandingsColumn ? (
-          <div className={`sticky top-4 flex max-h-[calc(100dvh-2rem)] shrink-0 flex-col gap-4 overflow-y-auto ${showPanelColumn ? 'w-[360px]' : 'w-[320px]'}`}>
+        {showPanelColumn || standingsColumn ? (
+          <div className={`sticky top-4 flex max-h-[calc(100dvh-2rem)] shrink-0 flex-col gap-4 ${showPanelColumn ? 'w-[360px]' : 'w-[320px]'} ${scrollDetails ? '' : 'overflow-y-auto overscroll-contain'}`}>
             {showPanelColumn ? panel : null}
-            {showStandingsColumn ? (
-              <aside aria-label="조별 순위">
-                <BracketLeagueStandings groups={standingsGroups} />
-              </aside>
-            ) : null}
+            {scrollDetails ? null : standingsColumn}
           </div>
         ) : null}
       </div>

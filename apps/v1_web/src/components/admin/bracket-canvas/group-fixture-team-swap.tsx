@@ -21,12 +21,13 @@ function assignment(f: Fixture) {
   return [f.homeRegistrationId, f.awayRegistrationId, f.homeSlotId, f.awaySlotId].join('|');
 }
 
-export function GroupFixtureTeamSwap({ tournamentId, groups, fixtures, teamNames, showToast, fixtureId, onSwapped, disabled = false }: {
+export function GroupFixtureTeamSwap({ tournamentId, groups, fixtures, teamNames, showToast, fixtureId, onSwapped, onPendingChange, disabled = false }: {
   tournamentId: string; groups: readonly V1AdminBracketGroup[]; fixtures: readonly Fixture[]; teamNames: (fixture: Fixture) => string;
   showToast: (message: string, variant: 'success' | 'error') => void;
   /** 경기 상세에서는 현재 경기를 첫 번째 경기로 고정한다. */
   fixtureId?: string;
   onSwapped?: () => void;
+  onPendingChange?: (pending: boolean) => void;
   disabled?: boolean;
 }) {
   const { v1Post } = useV1DataSource();
@@ -60,6 +61,7 @@ export function GroupFixtureTeamSwap({ tournamentId, groups, fixtures, teamNames
       message: [preview(selected, second), preview(second, selected), '두 경기의 홈·원정 팀 조합 전체를 맞바꿔요. 경기 번호, 시간, 구장은 유지돼요.'].join('\n') });
     if (!confirmed) { choosing.current = false; return; }
     setSaving(true);
+    onPendingChange?.(true);
     let swapped = false;
     try {
       await v1Post('/admin/tournaments/' + tournamentId + '/group-fixture-team-swap', {
@@ -77,7 +79,11 @@ export function GroupFixtureTeamSwap({ tournamentId, groups, fixtures, teamNames
           v1Keys.adminTournament(tournamentId)].map(queryKey => client.invalidateQueries({ queryKey }, { throwOnError: true })));
       } catch (error) {
         showToast(extractErrorMessage(error, '최신 대진 정보를 불러오지 못했어요. 다시 불러와 주세요.'), 'error');
-      } finally { setSaving(false); choosing.current = false; }
+      } finally {
+        setSaving(false);
+        choosing.current = false;
+        onPendingChange?.(false);
+      }
       if (swapped) { setOpen(false); onSwapped?.(); }
     }
   }

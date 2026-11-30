@@ -41,6 +41,8 @@ export type BracketNodePanelProps = {
   /** 그림 위에 겹쳐 뜨는 패널은 열릴 때 제목으로 포커스를 가져와 ESC 가 바로 닫게 한다. 시트는 자기 포커스를 관리하므로 켜지 않는다. */
   autoFocusTitle?: boolean;
   onClose: () => void;
+  swapPending?: boolean;
+  onSwapPendingChange?: (pending: boolean) => void;
 };
 
 const SIDE_NAME: Record<SideKey, string> = { HOME: '홈', AWAY: '원정' };
@@ -63,6 +65,8 @@ export function BracketNodePanel({
   showToast,
   autoFocusTitle = false,
   onClose,
+  swapPending = false,
+  onSwapPendingChange,
 }: BracketNodePanelProps) {
   const assignSlot = useV1AssignTournamentSlot(tournamentId, 'tournament');
   const quickResult = useV1QuickResult(tournamentId, 'tournament');
@@ -315,7 +319,7 @@ export function BracketNodePanel({
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     // 확인 창은 portal 이라 React 이벤트는 올라와도 DOM 은 패널 밖이다 — 패널 안에서 누른 ESC 만 닫는다.
-    if (event.key === 'Escape' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) onClose();
+    if (!swapPending && event.key === 'Escape' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) onClose();
   };
   const iconButton = 'flex size-11 shrink-0 items-center justify-center transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
 
@@ -323,6 +327,8 @@ export function BracketNodePanel({
     <aside
       aria-label="칸 상세"
       onKeyDown={onKeyDown}
+      inert={swapPending}
+      aria-busy={swapPending}
       className="flex flex-col gap-5 p-4"
       style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface)', boxShadow: 'var(--shadow-dropdown)' }}
     >
@@ -351,7 +357,7 @@ export function BracketNodePanel({
         {renderSide('HOME')}
         {renderSide('AWAY')}
         <GroupFixtureTeamControls tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots}
-          canWrite={canWrite} showToast={showToast} onSwapped={onClose} disabled={updateFixture.isPending || assignSlot.isPending} />
+          canWrite={canWrite} showToast={showToast} onSwapped={onClose} onPendingChange={onSwapPendingChange} disabled={updateFixture.isPending || assignSlot.isPending} />
         <ByeSideControl tournamentId={tournamentId} fixture={fixture} slots={slots} canWrite={canWrite && !stageManaged} showToast={showToast} onSaved={onClose} />
         {hidesOtherGroupTeams ? (
           <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{TEAM_IN_OTHER_GROUP_HIDDEN_NOTE}</p>

@@ -167,6 +167,7 @@ export function BracketTab({
   const [homeSource, setHomeSource] = useState('');
   const [awaySource, setAwaySource] = useState('');
   const [savingSources, setSavingSources] = useState(false);
+  const [swapPending, setSwapPending] = useState(false);
   const [editFixture, setEditFixture] = useState<V1AdminBracketFixture | null>(null);
   const editNumberId = useId();
   const [editFxNumber, setEditFxNumber] = useState('');
@@ -231,6 +232,7 @@ export function BracketTab({
   const slotSideLocked = (side: 'HOME' | 'AWAY') => editFixtureAccess === 'started' && editFixture !== null && (side === 'HOME' ? editFixture.homeSlotId : editFixture.awaySlotId) !== null;
 
   function openFixtureEditor(fixture: V1AdminBracketFixture) {
+    if (swapPending) return;
     setEditFixture(fixture);
     setEditFxNumber(String(fixture.fixtureNumber));
     setEditFxScheduledAt(isoToKstDatetimeLocal(fixture.scheduledAt));
@@ -257,7 +259,7 @@ export function BracketTab({
 
   const handleUpdateFixture = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editFixture) return;
+    if (!editFixture || swapPending) return;
     const fixtureNumber = Number(editFxNumber);
     if (!editFxNumber.trim() || !Number.isInteger(fixtureNumber) || fixtureNumber < 1 || fixtureNumber > 2147483647) {
       showToast('대진 번호는 1부터 2147483647까지의 정수로 입력해 주세요.', 'error');
@@ -885,12 +887,12 @@ export function BracketTab({
         open={editFixture !== null}
         title="경기 수정"
         onClose={() => setEditFixture(null)}
-        pending={updateFixture.isPending || savingFixtureEdit || assignTournamentSlot.isPending}
+        pending={swapPending || updateFixture.isPending || savingFixtureEdit || assignTournamentSlot.isPending}
       >
         {editFixture ? <GroupFixtureTeamControls tournamentId={tournamentId} fixture={editFixture} groups={groups}
           fixtures={fixtures} slots={bracket?.slots ?? []} canWrite={canWrite} showToast={showToast}
-          disabled={updateFixture.isPending || savingFixtureEdit || assignTournamentSlot.isPending} onSwapped={() => setEditFixture(null)} /> : null}
-        <form onSubmit={handleUpdateFixture} noValidate className="flex flex-col gap-4">
+          disabled={updateFixture.isPending || savingFixtureEdit || assignTournamentSlot.isPending} onSwapped={() => setEditFixture(current => current?.id === editFixture.id ? null : current)} onPendingChange={setSwapPending} /> : null}
+        <form onSubmit={handleUpdateFixture} inert={swapPending} aria-busy={swapPending} noValidate className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <label htmlFor={editNumberId} className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">대진 번호</label>
             <input id={editNumberId} type="number" inputMode="numeric" min={1} max={2147483647} step={1}

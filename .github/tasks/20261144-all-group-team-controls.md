@@ -71,3 +71,5 @@ Phase 1/2/3 완료. 모든 조별의 공통 교환을 실제 데스크톱·모�
 환경: Windows 기본 Node 24.15.0(프로젝트는 Node22); 엔진 버전 차이를 기록하며 CI의 Node22 검증을 별도 gate로 둔다. 기존 공유 Linux 의존성이 Windows에서 해석되지 않아 그 junction 두 개만 검증 후 제거하고, 이 worktree에 frozen lockfile/ignore-scripts로 frontend만 설치했다(365 packages, lockfile 변경 없음). Docker daemon 없음; backend 변경/DB 검증 대상 없음. 사전 부하 CPU4%, 24 logical cores, free RAM 약18GB, Node1이었다.
 
 사용자 요청 범위는 PR 생성까지다. 실제 변경 후 Alpha 0/30. 기존 baseline 24/24를 after 증거로 재사용하지 않는다. 미병합 변경 보존을 위해 PR 브랜치/worktree는 유지한다.
+
+후속 리뷰에서 교환 요청 중 상세의 다른 편집·닫기가 가능했던 문제를 확인했다. 요청과 대진 재조회가 끝날 때까지 데스크톱 패널·모바일 시트·목록 수정창의 편집과 닫기를 잠근다. 모바일 회귀 테스트는 지연된 교환 요청 중 경기 수정·닫기·다른 경기 선택이 차단되고, 실패 뒤 같은 경기에서 편집을 재개하는 흐름을 검증한다. 관련 웹 테스트 6파일 250건 통과.

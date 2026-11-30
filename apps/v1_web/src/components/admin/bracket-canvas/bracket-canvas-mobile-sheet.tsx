@@ -53,6 +53,8 @@ export interface MobileNodeSheetBodyProps {
   onViewChange: (view: MobileSheetView) => void;
   /** 빠른 입력이 성공하면 시트를 닫는다 — 현장 입력은 곧바로 다음 칸으로 넘어가야 한다. */
   onDone: () => void;
+  swapPending?: boolean;
+  onSwapPendingChange?: (pending: boolean) => void;
 }
 
 function Note({ children }: { children: ReactNode }) {
@@ -443,7 +445,7 @@ export function MobileNodeSheetBody(props: MobileNodeSheetBodyProps) {
   const deletable = canWrite && fixture !== undefined && !groups.some((group) => group.id === fixture.groupId && group.bracketTrack?.startsWith('stage:'));
 
   return (
-    <div className="flex flex-col gap-4 pb-1">
+    <div className="flex flex-col gap-4 pb-1" inert={props.swapPending} aria-busy={props.swapPending}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <StatusChip chip={bracketNodeStateChip(node.state)} />
@@ -458,7 +460,7 @@ export function MobileNodeSheetBody(props: MobileNodeSheetBodyProps) {
         <SideRow label="원정" side={node.away} canPick={pickKind(node.away) !== null} onPick={() => onViewChange({ kind: 'pick', side: 'AWAY' })} />
       </ul>
       {scope === 'tournament' && fixture ? <GroupFixtureTeamControls tournamentId={props.competitionId} fixture={fixture}
-        groups={groups} fixtures={props.fixtures ?? []} slots={props.slots} canWrite={canWrite} showToast={props.showToast} onSwapped={props.onDone} /> : null}
+        groups={groups} fixtures={props.fixtures ?? []} slots={props.slots} canWrite={canWrite} showToast={props.showToast} onSwapped={props.onDone} onPendingChange={props.onSwapPendingChange} /> : null}
       {hasRankSlot ? <Note>조 순위가 정해지면 「팀 채우기」 메뉴에서 순위대로 채워요.</Note> : null}
       {scope === 'tournament' && props.fixtures?.find((fixture) => fixture.id === node.fixtureId) ? (
         <ByeSideControl tournamentId={props.competitionId} fixture={props.fixtures.find((fixture) => fixture.id === node.fixtureId)!}

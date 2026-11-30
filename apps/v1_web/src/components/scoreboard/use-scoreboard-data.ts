@@ -80,7 +80,7 @@ export interface ScoreboardData {
   frozenAtMs: number | null;
   /** 응답 하나를 처리할 때마다 `id` 가 1 늘고 `events` 가 통째로 바뀐다 */
   eventBatch: { id: number; events: ScoreboardEvent[] };
-  /** 끝난 경기를 처음 본 시각(받은 시각) */
+  /** 첫 응답 뒤 끝나는 것을 본 경기의 받은 시각. 첫 응답·25초 넘게 벌어진 응답 전에 끝난 경기는 없다 */
   endedSeenAtMs: ReadonlyMap<string, number>;
   clocks: ReadonlyMap<string, ClockAnchor>;
 }
@@ -116,6 +116,8 @@ export function useScoreboardData(tournamentId: string, seed: V1TournamentDetail
   const scheduleQuery = useQuery({
     queryKey: ['scoreboard', 'schedule', tournamentId],
     queryFn: () => fetchScheduleAllPages(v1Get, tournamentId),
+    // 오프라인이면 요청을 멈추는 기본값으로는 실패가 세어지지 않아 끊김 안내가 나오지 않는다
+    networkMode: 'always',
     retry: false,
     refetchInterval: scheduleRefetchInterval,
     refetchIntervalInBackground: true,
@@ -126,6 +128,7 @@ export function useScoreboardData(tournamentId: string, seed: V1TournamentDetail
     queryFn: () => v1Get<V1TournamentDetail>(`/tournaments/${encodeURIComponent(tournamentId)}`),
     initialData: seed,
     staleTime: SCOREBOARD_TIMING.detailPollMs,
+    networkMode: 'always',
     retry: false,
     refetchInterval: SCOREBOARD_TIMING.detailPollMs,
     refetchIntervalInBackground: true,
@@ -174,11 +177,19 @@ export function useScoreboardData(tournamentId: string, seed: V1TournamentDetail
       receivedAtMs: dataUpdatedAt,
       entries: new Map(active.map((entry) => [entry.fixtureId, entry])),
     };
-    const diff = diffSnapshots(prevSnapshotRef.current, snapshot, ledgerRef.current);
+    const prev = prevSnapshotRef.current;
+    const diff = diffSnapshots(prev, snapshot, ledgerRef.current);
     prevSnapshotRef.current = snapshot;
     ledgerRef.current = diff.ledger;
 
-    const newlyEnded = active.filter((entry) => entry.status === 'ended' && !endedSeenRef.current.has(entry.fixtureId));
+    // 첫 응답과 오래 벌어진 응답(`diffSnapshots` 가 기준으로만 쓰는 것과 같은 조건)은 끝나는 순간을 본 것이 아니다
+    const rebaselined = prev === null || dataUpdatedAt - prev.receivedAtMs > SCOREBOARD_TIMING.rebaselineGapMs;
+    const newlyEnded = rebaselined
+      ? []
+      : active.filter((entry) => {
+          const before = prev.entries.get(entry.fixtureId);
+          return entry.status === 'ended' && before !== undefined && before.status !== 'ended';
+        });
     if (newlyEnded.length > 0) {
       const next = new Map(endedSeenRef.current);
       for (const entry of newlyEnded) next.set(entry.fixtureId, dataUpdatedAt);

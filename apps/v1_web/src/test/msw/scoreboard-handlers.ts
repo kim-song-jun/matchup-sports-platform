@@ -9,7 +9,13 @@ function ok<T>(data: T) {
   return HttpResponse.json({ status: 'success', data, timestamp: TIMESTAMP });
 }
 
-function fail(statusCode: number) {
+/** 응답을 못 받은 실패(기기가 오프라인) — `fetch` 가 거절된다. */
+export const NETWORK_FAILURE = 'network';
+export type ScoreboardFailure = number | typeof NETWORK_FAILURE;
+
+function fail(failure: ScoreboardFailure) {
+  if (failure === NETWORK_FAILURE) return HttpResponse.error();
+  const statusCode = failure;
   const code = statusCode === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE';
   return HttpResponse.json(
     { status: 'error', statusCode, code, message: '서버 원문', timestamp: TIMESTAMP },
@@ -30,9 +36,9 @@ export interface ScoreboardBackend {
   /** `true` 면 마지막 쪽이어도 늘 `nextCursor` 를 준다 */
   setEndlessCursor(endless: boolean): void;
   setDetail(detail: V1TournamentDetail): void;
-  /** 일정 요청을 이 상태 코드로 실패시킨다. `null` 이면 다시 정상 */
-  failSchedule(statusCode: number | null): void;
-  failDetail(statusCode: number | null): void;
+  /** 일정 요청을 이 상태 코드(또는 응답 없음)로 실패시킨다. `null` 이면 다시 정상 */
+  failSchedule(failure: ScoreboardFailure | null): void;
+  failDetail(failure: ScoreboardFailure | null): void;
 }
 
 export function createScoreboardBackend(initial: {
@@ -42,8 +48,8 @@ export function createScoreboardBackend(initial: {
   let pages: readonly PublicTournamentScheduleResponse[] = [initial.schedule];
   let detail = initial.detail;
   let endlessCursor = false;
-  let scheduleFailure: number | null = null;
-  let detailFailure: number | null = null;
+  let scheduleFailure: ScoreboardFailure | null = null;
+  let detailFailure: ScoreboardFailure | null = null;
   const scheduleRequests: { cursor: string | null; limit: string | null }[] = [];
   const detailRequests = { count: 0 };
 
@@ -72,7 +78,7 @@ export function createScoreboardBackend(initial: {
     setPages: (next) => { pages = next; },
     setEndlessCursor: (endless) => { endlessCursor = endless; },
     setDetail: (next) => { detail = next; },
-    failSchedule: (statusCode) => { scheduleFailure = statusCode; },
-    failDetail: (statusCode) => { detailFailure = statusCode; },
+    failSchedule: (failure) => { scheduleFailure = failure; },
+    failDetail: (failure) => { detailFailure = failure; },
   };
 }

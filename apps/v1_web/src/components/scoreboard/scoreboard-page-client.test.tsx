@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { http } from 'msw';
 import { setupServer } from 'msw/node';
@@ -15,7 +15,7 @@ import {
   makeLeagueStanding,
   makeSchedule,
 } from '@/test/msw/scoreboard-fixtures';
-import { createScoreboardBackend } from '@/test/msw/scoreboard-handlers';
+import { NETWORK_FAILURE, createScoreboardBackend } from '@/test/msw/scoreboard-handlers';
 import {
   advance,
   newQueryClient,
@@ -105,6 +105,7 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   vi.useRealTimers();
+  onlineManager.setOnline(true);
   vi.clearAllMocks();
   for (const name of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen']) Reflect.deleteProperty(document, name);
   Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
@@ -267,6 +268,19 @@ describe('ScoreboardPageClient', () => {
       expect(screen.queryByText(/연결이 잠깐 끊겼어요/)).not.toBeInTheDocument();
       expect(region(container, 'body')).toHaveAttribute('data-stale', 'false');
       expect(screen.getByText('10초마다 새로 받아요 · 14:08:51')).toBeInTheDocument();
+    });
+
+    it('기기의 네트워크가 끊겨도 점수만 멈추지 않고 주황 안내가 나온다', async () => {
+      const backend = tournamentBackend([live()]);
+      const { container } = mount(backend);
+      await advance(0);
+
+      onlineManager.setOnline(false);
+      backend.failSchedule(NETWORK_FAILURE);
+      await advance(20_000);
+
+      expect(screen.getByText('연결이 잠깐 끊겼어요 · 다시 연결하는 중 · 마지막 점수 14:08')).toBeInTheDocument();
+      expect(region(container, 'body')).toHaveAttribute('data-stale', 'true');
     });
 
     it('첫 받기부터 두 번 실패하면 「마지막 점수」 부분을 뺀 안내', async () => {

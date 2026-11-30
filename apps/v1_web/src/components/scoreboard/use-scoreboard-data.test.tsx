@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { render, renderHook } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { StrictMode, type ReactNode } from 'react';
@@ -16,7 +16,7 @@ import {
   makeScorer,
   makeStanding,
 } from '@/test/msw/scoreboard-fixtures';
-import { createScoreboardBackend } from '@/test/msw/scoreboard-handlers';
+import { NETWORK_FAILURE, createScoreboardBackend } from '@/test/msw/scoreboard-handlers';
 import {
   SB_NOW_MS as T0,
   advance,
@@ -39,6 +39,7 @@ beforeAll(() => {
 afterEach(() => {
   server.resetHandlers();
   vi.useRealTimers();
+  onlineManager.setOnline(true);
 });
 afterAll(() => {
   server.close();
@@ -216,6 +217,44 @@ describe('useScoreboardData', () => {
     expect(result.current.eventBatch.events.map((event) => event.kind)).toEqual(['yellow']);
   });
 
+  it('기기가 오프라인이어도 요청이 멈추지 않고 실패로 세어져 끊김 안내가 나온다', async () => {
+    const { backend, result } = setup();
+    await advance(0);
+    expect(result.current.lastSuccessAtMs).toBe(T0);
+
+    onlineManager.setOnline(false);
+    backend.failSchedule(NETWORK_FAILURE);
+    backend.failDetail(NETWORK_FAILURE);
+    await advance(20_000);
+
+    expect(backend.scheduleRequests.length).toBeGreaterThanOrEqual(3);
+    expect(result.current.consecutiveFailures).toBe(2);
+    expect(result.current.offline).toBe(true);
+    expect(result.current.frozenAtMs).toBe(T0 + 20_000);
+    expect(result.current.schedule?.entries).toHaveLength(1);
+
+    onlineManager.setOnline(true);
+    backend.failSchedule(null);
+    backend.failDetail(null);
+    await advance(10_000);
+
+    expect(result.current.offline).toBe(false);
+    expect(result.current.consecutiveFailures).toBe(0);
+  });
+
+  it('오프라인이어도 상세를 30초마다 계속 요청한다 — 요청이 멈춰 마지막 값에서 굳지 않게', async () => {
+    const { backend, result } = setup();
+    await advance(0);
+
+    onlineManager.setOnline(false);
+    backend.failDetail(NETWORK_FAILURE);
+    await advance(SCOREBOARD_TIMING.detailPollMs);
+
+    expect(backend.detailRequests.count).toBe(1);
+    expect(result.current.detail.title).toBe('테스트 대회');
+    expect(result.current.status).toBe('ready');
+  });
+
   it('받기 중 404 는 끊김이 아니라 not_found 이고, 마지막 일정을 들고 있지 않는다', async () => {
     const { backend, result } = setup();
     await advance(0);
@@ -293,7 +332,7 @@ describe('useScoreboardData', () => {
     expect(result.current.schedule?.standings[0].groupName).toBe('1부');
   });
 
-  it('끝난 경기를 처음 본 시각을 한 번만 적고, 시계는 받은 시각에 고정한다', async () => {
+  it('시계는 받은 시각에 고정하고, 첫 응답 뒤 끝나는 것을 본 경기는 그 응답의 받은 시각을 한 번만 적는다', async () => {
     const { backend, result } = setup({ schedule: makeSchedule([liveEntry()]) });
     await advance(0);
     expect(result.current.endedSeenAtMs.size).toBe(0);
@@ -311,6 +350,64 @@ describe('useScoreboardData', () => {
 
     await advance(10_000);
     expect(result.current.endedSeenAtMs.get('fx-1')).toBe(T0 + 10_000);
+  });
+
+  it('첫 응답에 이미 끝나 있던 경기는 「방금 끝남」 으로 적지 않는다 — TV 를 켠 순간 끝난 경기는 표시가 없다', async () => {
+    const { result } = setup({
+      schedule: makeSchedule([liveEntry({ fixtureId: 'fx-old', status: 'ended', clock: null, resultState: 'official' })]),
+    });
+
+    await advance(0);
+    expect(result.current.schedule?.entries).toHaveLength(1);
+    expect(result.current.endedSeenAtMs.size).toBe(0);
+
+    await advance(10_000);
+    expect(result.current.endedSeenAtMs.size).toBe(0);
+  });
+
+  it('응답에 처음 나타난 경기가 이미 끝나 있어도 끝나는 것을 본 것이 아니라서 적지 않는다', async () => {
+    const { backend, result } = setup({ schedule: makeSchedule([liveEntry()]) });
+    await advance(0);
+
+    backend.setSchedule(
+      makeSchedule([
+        liveEntry(),
+        liveEntry({ fixtureId: 'fx-late', status: 'ended', clock: null, resultState: 'official' }),
+      ]),
+    );
+    await advance(10_000);
+
+    expect(result.current.endedSeenAtMs.size).toBe(0);
+  });
+
+  it('25초 넘게 끊겼다 돌아오면 그 사이 끝난 경기는 적지 않고, 그 뒤 끝나는 경기부터 적는다', async () => {
+    const { backend, result } = setup({
+      schedule: makeSchedule([liveEntry(), liveEntry({ fixtureId: 'fx-2', fieldId: 'field-b', fieldName: 'B구장' })]),
+    });
+    await advance(0);
+    backend.failSchedule(503);
+    await advance(20_000);
+    expect(result.current.offline).toBe(true);
+
+    backend.failSchedule(null);
+    const endedMeanwhile = { status: 'ended', clock: null, resultState: 'official' } as const;
+    backend.setSchedule(
+      makeSchedule([liveEntry(endedMeanwhile), liveEntry({ fixtureId: 'fx-2', fieldId: 'field-b', fieldName: 'B구장' })]),
+    );
+    await advance(10_000);
+    expect(result.current.offline).toBe(false);
+    expect(result.current.endedSeenAtMs.size).toBe(0);
+
+    backend.setSchedule(
+      makeSchedule([
+        liveEntry(endedMeanwhile),
+        liveEntry({ fixtureId: 'fx-2', fieldId: 'field-b', fieldName: 'B구장', ...endedMeanwhile }),
+      ]),
+    );
+    await advance(10_000);
+
+    expect([...result.current.endedSeenAtMs.keys()]).toEqual(['fx-2']);
+    expect(result.current.endedSeenAtMs.get('fx-2')).toBe(T0 + 40_000);
   });
 
   it('취소된 경기는 끝난 경기·시계·이벤트 어디에도 넣지 않는다', async () => {

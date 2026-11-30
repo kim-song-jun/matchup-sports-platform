@@ -2,55 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SCOREBOARD_TIMING } from './scoreboard-constants';
+import { CSS, GLOBALS, TOP, blocksOf, declarations } from './scoreboard-css-source';
 
-// jsdom 은 CSS 를 그리지 않으므로 움직임 명세(스펙 §10.5·§10.6)는 스타일시트 원문으로 지킨다.
-const CSS = readFileSync(path.resolve(__dirname, 'scoreboard.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const GLOBALS = readFileSync(path.resolve(__dirname, '../../app/globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-
-interface Block {
-  header: string;
-  body: string;
-}
-
-/** 중괄호 짝을 맞춰 최상위 블록을 나눈다. 안쪽 블록(@media 안의 규칙)은 `body` 에 그대로 남는다. */
-function blocksOf(source: string): Block[] {
-  const blocks: Block[] = [];
-  let depth = 0;
-  let headerStart = 0;
-  let bodyStart = 0;
-  let header = '';
-  for (let index = 0; index < source.length; index += 1) {
-    const char = source[index];
-    if (char === '{') {
-      if (depth === 0) {
-        header = source.slice(headerStart, index).trim();
-        bodyStart = index + 1;
-      }
-      depth += 1;
-    } else if (char === '}') {
-      depth -= 1;
-      if (depth === 0) {
-        blocks.push({ header, body: source.slice(bodyStart, index) });
-        headerStart = index + 1;
-      }
-    }
-  }
-  return blocks;
-}
-
-const TOP = blocksOf(CSS);
 const KEYFRAMES = TOP.filter((block) => block.header.startsWith('@keyframes'));
 const REDUCED = TOP.filter((block) => block.header.replace(/\s+/g, ' ') === '@media (prefers-reduced-motion: reduce)');
-
-const declarations = (body: string): Array<[string, string]> =>
-  body
-    .split(';')
-    .map((line) => line.trim())
-    .filter((line) => line.includes(':'))
-    .map((line) => {
-      const at = line.indexOf(':');
-      return [line.slice(0, at).trim(), line.slice(at + 1).trim()];
-    });
 
 const SPEC = [
   { name: 'sb-digit-out', time: '280ms', ease: 'var(--ease-standard)' },
@@ -70,7 +25,8 @@ const animatedRules = TOP.filter((block) => !block.header.startsWith('@')).flatM
 );
 
 describe('전광판 움직임 — 키프레임 명세(§10.5)', () => {
-  it('키프레임은 일곱 개이고 이름이 모두 sb- 로 시작한다', () => {
+  // 소스 이름이다 — CSS Modules 가 실행 때 `scoreboard_sb-…__해시` 로 바꾸므로 런타임 이름은 `_sb-` 를 포함한다.
+  it('키프레임은 일곱 개이고 소스 이름이 모두 sb- 로 시작한다', () => {
     const names = KEYFRAMES.map((block) => block.header.replace('@keyframes', '').trim());
 
     expect(names.sort()).toEqual(SPEC.map((item) => item.name).sort());

@@ -60,6 +60,12 @@ export function entryFieldOptions(entries: readonly PublicScheduleEntry[], nowMs
   return fieldNames(withField.filter((entry) => kstDateOf(entry) === nextDay));
 }
 
+/** 주소 칸에 보이는 `?mode=a&field=B구장` — 구장 이름을 퍼센트 부호 대신 글자 그대로 보인다. 복사·열기는 부호화된 `href` 를 쓴다. */
+function readableQuery(query: string): string {
+  const pairs = [...new URLSearchParams(query).entries()].map(([name, value]) => `${name}=${value}`);
+  return pairs.length === 0 ? '' : `?${pairs.join('&')}`;
+}
+
 const MODES: readonly { mode: ScoreboardMode; title: string; hint: string }[] = [
   { mode: 'c', title: '진행판', hint: '지금 경기 · 순위 · 다음 일정' },
   { mode: 'a', title: '한 구장 크게', hint: '구장마다 TV가 있을 때' },
@@ -101,7 +107,7 @@ function ScoreboardEntrySheet({ tournamentId, onClose }: { tournamentId: string;
   const address = `${window.location.origin}${href}`;
   const queryStart = href.indexOf('?');
   const addressPath = `${window.location.origin}${queryStart === -1 ? href : href.slice(0, queryStart)}`;
-  const addressQuery = queryStart === -1 ? '' : href.slice(queryStart);
+  const addressQuery = queryStart === -1 ? '' : readableQuery(href.slice(queryStart));
 
   async function copyAddress() {
     try {

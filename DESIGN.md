@@ -384,7 +384,7 @@ TeamMeet은 금융 앱이 아니다. 사용자가 첫 3초에 읽어야 할 것�
 - `prefers-reduced-motion: reduce`에서는 모든 캠페인 transform·stagger를 제거하고 최종 상태를 즉시 표시한다
 
 **전광판 이벤트 모션** (`/tournaments/:id/scoreboard`):
-- 모든 움직임은 CSS 키프레임이고 이름이 `sb-` 로 시작한다. `requestAnimationFrame`·JS 보간은 쓰지 않고, `transform`·`opacity` 만 움직인다
+- 모든 움직임은 CSS 키프레임이고 소스 이름이 `sb-` 로 시작한다(실행 때는 CSS Modules 가 `scoreboard_sb-…__해시` 로 바꾸므로 시험·캡처는 `animationName.includes('_sb-')` 로 고른다). `requestAnimationFrame`·JS 보간은 쓰지 않고, `transform`·`opacity` 만 움직인다
 - 표의 `u` 는 `--sb-u`(무대 단위 — `min(0.8333vw, 1.4815vh)`, 스펙 `docs/superpowers/specs/2026-11-30-tournament-scoreboard-design.md` §5·§13)
 
 | 이름 | 대상 | 내용 | 길이 · 곡선 |

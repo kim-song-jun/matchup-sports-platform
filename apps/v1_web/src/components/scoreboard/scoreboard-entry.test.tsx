@@ -262,7 +262,30 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(link.getAttribute('href')).toBe('/tournaments/t1/scoreboard?mode=a&field=B%EA%B5%AC%EC%9E%A5&theme=light');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener');
-    expect(dialog).toHaveTextContent(`${window.location.origin}${link.getAttribute('href')}`);
+  });
+
+  it('주소 칸에는 구장 이름이 읽을 수 있는 글자로 보이고, 복사·새 창 주소는 부호화된 그대로다', async () => {
+    serve([fieldEntry('A 구장', { scheduledAt: TODAY_10 }), fieldEntry('B구장', { scheduledAt: TODAY_10 })]);
+    renderEntry(tournament());
+    openSheet();
+    const dialog = await screen.findByRole('dialog', { name: '전광판으로 보기' });
+    await screen.findByRole('option', { name: 'B구장' });
+
+    pickMode(/한 구장/);
+    fireEvent.change(screen.getByRole('combobox', { name: '구장' }), { target: { value: 'B구장' } });
+    fireEvent.click(screen.getByRole('radio', { name: '라이트' }));
+    expect(dialog).toHaveTextContent(`${window.location.origin}/tournaments/t1/scoreboard?mode=a&field=B구장&theme=light`);
+    expect(dialog.textContent).not.toContain('%EA');
+
+    fireEvent.change(screen.getByRole('combobox', { name: '구장' }), { target: { value: 'A 구장' } });
+    expect(dialog).toHaveTextContent(`${window.location.origin}/tournaments/t1/scoreboard?mode=a&field=A 구장&theme=light`);
+    expect(dialog.textContent).not.toContain('A+');
+
+    const href = openLink().getAttribute('href');
+    expect(href).toBe('/tournaments/t1/scoreboard?mode=a&field=A+%EA%B5%AC%EC%9E%A5&theme=light');
+    fireEvent.click(screen.getByRole('button', { name: '주소 복사' }));
+    expect(await screen.findByText('주소를 복사했어요')).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${href}`);
   });
 
   it('고르지 않으면 기본 진행판 주소이고, 한 구장은 첫 구장이 기본이며, 한 구장이 아니면 구장은 주소에 실리지 않는다', async () => {

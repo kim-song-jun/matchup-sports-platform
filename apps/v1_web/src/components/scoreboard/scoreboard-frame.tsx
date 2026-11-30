@@ -69,7 +69,27 @@ export function ScoreboardFrame({
         <header className={styles.head} data-sb-region="head">
           <h1 className={styles.title}>{title}</h1>
           {place === null ? null : <span className={styles.place}>{place}</span>}
-          {nowMs > 0 ? <span className={styles.now}>{`지금 ${kstTime(nowMs)}`}</span> : null}
+          <div className={styles.headAside}>
+            {fullscreen.supported ? (
+              <button
+                type="button"
+                className={styles.fsButton}
+                data-sb-fullscreen
+                data-visible={!idle || buttonFocused ? 'true' : 'false'}
+                onClick={fullscreen.toggle}
+                onFocus={(event) => setButtonFocused(event.currentTarget.matches(':focus-visible'))}
+                onBlur={() => setButtonFocused(false)}
+              >
+                {fullscreen.active ? (
+                  <Minimize2 className={styles.fsIcon} aria-hidden="true" />
+                ) : (
+                  <Maximize2 className={styles.fsIcon} aria-hidden="true" />
+                )}
+                {fullscreen.active ? '전체 화면 끝내기' : '전체 화면'}
+              </button>
+            ) : null}
+            {nowMs > 0 ? <span className={styles.now}>{`지금 ${kstTime(nowMs)}`}</span> : null}
+          </div>
         </header>
         <div className={styles.body} data-sb-region="body" data-stale={offline ? 'true' : 'false'}>
           {children}
@@ -94,24 +114,6 @@ export function ScoreboardFrame({
           )}
         </footer>
       </div>
-      {fullscreen.supported ? (
-        <button
-          type="button"
-          className={styles.fsButton}
-          data-sb-fullscreen
-          data-visible={!idle || buttonFocused ? 'true' : 'false'}
-          onClick={fullscreen.toggle}
-          onFocus={(event) => setButtonFocused(event.currentTarget.matches(':focus-visible'))}
-          onBlur={() => setButtonFocused(false)}
-        >
-          {fullscreen.active ? (
-            <Minimize2 className={styles.fsIcon} aria-hidden="true" />
-          ) : (
-            <Maximize2 className={styles.fsIcon} aria-hidden="true" />
-          )}
-          {fullscreen.active ? '전체 화면 끝내기' : '전체 화면'}
-        </button>
-      ) : null}
     </main>
   );
 }

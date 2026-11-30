@@ -76,9 +76,16 @@
   white-space: nowrap;
 }
 
-.now {
+/* 시계와 전체 화면 버튼은 머리 줄 오른쪽 끝에 함께 놓인다. 이름·장소가 줄어들어 자리를 내므로 둘이 겹치지 않는다. */
+.headAside {
+  display: flex;
   flex: 0 0 auto;
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
   margin-inline-start: auto;
+}
+
+.now {
   color: var(--text-body);
   font-size: var(--sb-text-lg);
   font-variant-numeric: tabular-nums;
@@ -170,12 +177,9 @@
   background: var(--green500);
 }
 
-/* ── 전체 화면 버튼: 움직이면 3초 보이고, 키보드 포커스면 숨어 있어도 보인다 ── */
+/* ── 전체 화면 버튼: 움직이면 3초 보이고, 키보드 포커스면 숨어 있어도 보인다. 숨어도 자리는 그대로다 ── */
 
 .fsButton {
-  position: absolute;
-  inset-block-start: calc(1 * var(--sb-u));
-  inset-inline-end: calc(1 * var(--sb-u));
   display: inline-flex;
   align-items: center;
   gap: calc(0.5 * var(--sb-u));
@@ -709,11 +713,20 @@
 
 /* 순위표 */
 
+/* 표를 가두는 칸: 안내 줄을 뺀 나머지 높이를 받는다. 표가 모자라면 이 칸 안에서 잘리지, 안내 줄을 판 밖으로 밀지 않는다. */
+.cTableWrap {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+/* 줄 높이를 1.2 로 고정한다 — 아래 행 높이 단계는 10행까지 쪽 알약 줄·15초 막대·안내 줄과 함께 판 안에 들도록 이 값으로 잡았다. */
 .cTable {
   inline-size: 100%;
   margin-block-start: calc(1.25 * var(--sb-u));
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
   table-layout: fixed;
 }
 
@@ -747,11 +760,11 @@
 }
 
 .cTable[data-density="roomy"] td {
-  padding-block: calc(0.85 * var(--sb-u));
+  padding-block: calc(0.75 * var(--sb-u));
 }
 
 .cTable[data-density="normal"] td {
-  padding-block: calc(0.55 * var(--sb-u));
+  padding-block: calc(0.45 * var(--sb-u));
 }
 
 .cTable[data-density="dense"] td {
@@ -818,8 +831,8 @@
 }
 
 .cNote {
+  flex: 0 0 auto;
   margin: 0;
-  margin-block-start: auto;
   padding-block-start: calc(0.75 * var(--sb-u));
   color: var(--sb-muted-on-soft);
   font-size: var(--sb-text-sm);

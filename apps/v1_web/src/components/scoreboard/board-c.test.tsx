@@ -705,6 +705,18 @@ describe('정규 리그 C', () => {
     expect(screen.getByTestId('c-rot').textContent).toBe('1부 순위3주차 경기');
   });
 
+  it('순위표 아래 안내 줄은 표를 가두는 칸 밖, 판 본문의 마지막 자리에 있다 — 표가 넘쳐도 안내 줄이 밀려나지 않는다', () => {
+    renderBoard({ entries: todayFour, detail: makeLeagueDetail({ entries: todayFour }), standings: leagueRows() });
+
+    const table = right().querySelector('table') as HTMLElement;
+    const note = within(right()).getByText('15초마다 다음 화면');
+    const slot = table.parentElement as HTMLElement;
+
+    expect(slot.contains(note)).toBe(false);
+    expect(slot.nextElementSibling).toBe(note);
+    expect(note.nextElementSibling).toBeNull();
+  });
+
   it('그날 경기 쪽은 시각순 한 줄씩 — 시각 · 구장 · 두 팀 · 점수, 점수가 비공개면 점수 없이 경기 중 칩', () => {
     const entries = [
       lg('m1', 10, 0, { status: 'ended', resultState: 'official', scoreStatus: 'official', score: { home: 2, away: 1, penalties: null }, clock: null, home: side('lg-h', 'FC 성수'), away: side('lg-a', '연남 SC') }),

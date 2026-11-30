@@ -618,6 +618,17 @@ describe('ScoreboardPageClient', () => {
       expect(requestFullscreen).toHaveBeenCalledTimes(1);
     });
 
+    it('버튼은 머리 줄 안에서 시계 바로 앞에 있다 — 시계 위에 떠 있지 않다', async () => {
+      const { container } = mount(tournamentBackend([live()]));
+      await advance(0);
+      const head = region(container, 'head');
+      const button = screen.getByRole('button', { name: '전체 화면' });
+      const clock = within(head).getByText('지금 14:08');
+
+      expect(head).toContainElement(button);
+      expect(button.nextElementSibling).toBe(clock);
+    });
+
     it('이미 전체 화면이면 「전체 화면 끝내기」 이고 누르면 끝낸다', async () => {
       mount(tournamentBackend([live()]));
       await advance(0);

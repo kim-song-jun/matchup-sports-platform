@@ -39,41 +39,43 @@ export function StandingsPanel({
 
   return (
     <>
-      <table className={styles.cTable} data-density={density(page.rows.length)}>
-        <thead>
-          <tr>
-            {COLUMNS.map((name) => (
-              <th key={name} scope="col">
-                {name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {page.rows.map((row, index) => (
-            <tr key={standingTeamKey(row)} data-cut={page.cutAfter === index + 1 ? 'true' : undefined}>
-              <td>{row.sharedRank ?? row.position}</td>
-              <td>
-                <span className={styles.cTeamCell}>
-                  <span className={styles.cTeamCellName}>{row.teamName ?? '미정'}</span>
-                  {liveTeamKeys.has(standingTeamKey(row)) ? (
-                    <span className={`${styles.chip} ${styles.cRowChip}`} data-sb-chip data-tone="live">
-                      <span className={styles.chipDot} aria-hidden="true" />
-                      경기 중
-                    </span>
-                  ) : null}
-                </span>
-              </td>
-              <td>{row.wins + row.draws + row.losses}</td>
-              <td>{row.wins}</td>
-              <td>{row.draws}</td>
-              <td>{row.losses}</td>
-              <td>{goalDifference(row.goalsFor, row.goalsAgainst)}</td>
-              <td>{row.points}</td>
+      <div className={styles.cTableWrap}>
+        <table className={styles.cTable} data-density={density(page.rows.length)}>
+          <thead>
+            <tr>
+              {COLUMNS.map((name) => (
+                <th key={name} scope="col">
+                  {name}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {page.rows.map((row, index) => (
+              <tr key={standingTeamKey(row)} data-cut={page.cutAfter === index + 1 ? 'true' : undefined}>
+                <td>{row.sharedRank ?? row.position}</td>
+                <td>
+                  <span className={styles.cTeamCell}>
+                    <span className={styles.cTeamCellName}>{row.teamName ?? '미정'}</span>
+                    {liveTeamKeys.has(standingTeamKey(row)) ? (
+                      <span className={`${styles.chip} ${styles.cRowChip}`} data-sb-chip data-tone="live">
+                        <span className={styles.chipDot} aria-hidden="true" />
+                        경기 중
+                      </span>
+                    ) : null}
+                  </span>
+                </td>
+                <td>{row.wins + row.draws + row.losses}</td>
+                <td>{row.wins}</td>
+                <td>{row.draws}</td>
+                <td>{row.losses}</td>
+                <td>{goalDifference(row.goalsFor, row.goalsAgainst)}</td>
+                <td>{row.points}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {note === '' ? null : <p className={styles.cNote}>{note}</p>}
     </>
   );

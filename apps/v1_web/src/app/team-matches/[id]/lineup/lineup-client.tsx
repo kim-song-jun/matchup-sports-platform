@@ -31,7 +31,7 @@ import {
   useV1Game,
 } from '@/hooks/use-v1-api';
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { formatTournamentDateShort, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import { josa } from '@/lib/korean';
 import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
@@ -276,13 +276,16 @@ export function TeamMatchLineupPageClient({ teamMatchId }: { teamMatchId: string
             setConflict(true);
           }
           setSaveStatus('error');
+          // 휴대폰 인증·활동 정보 게이트는 안내 창이 따로 알려 주니 화면 안에는 같은 뜻의 오류 문구를 두지 않는다(null).
           if (pendingSubmitRef.current) {
             pendingSubmitRef.current = false;
             setSubmitFlowPending(false);
-            setSaveErrorMessage('변경사항을 저장하지 못해 참석명단을 제출할 수 없어요. 다시 시도해 주세요.');
+            setSaveErrorMessage(
+              isGloballyHandledError(error) ? null : '변경사항을 저장하지 못해 참석명단을 제출할 수 없어요. 다시 시도해 주세요.',
+            );
           } else {
             setSaveErrorMessage(
-              extractErrorMessage(error, submittedLineup ? '참석명단을 다시 제출하지 못했어요.' : '변경사항을 저장하지 못했어요.'),
+              extractErrorMessageUnlessGated(error, submittedLineup ? '참석명단을 다시 제출하지 못했어요.' : '변경사항을 저장하지 못했어요.'),
             );
           }
         },
@@ -566,7 +569,7 @@ export function TeamMatchLineupPageClient({ teamMatchId }: { teamMatchId: string
       { membershipId: jerseyMember.membershipId, jerseyNumber },
       {
         onSuccess: applyToDraft,
-        onError: (error) => setJerseyError(extractErrorMessage(error, '팀 번호를 바꾸지 못했어요. 이 경기만 바꾸거나 다시 시도해 주세요.')),
+        onError: (error) => setJerseyError(extractErrorMessageUnlessGated(error, '팀 번호를 바꾸지 못했어요. 이 경기만 바꾸거나 다시 시도해 주세요.')),
       },
     );
   }
@@ -618,7 +621,7 @@ export function TeamMatchLineupPageClient({ teamMatchId }: { teamMatchId: string
       setSavePresetOpen(false);
       setLoadNotice(`'${name}' 프리셋으로 저장했어요.`);
     } catch (error) {
-      setPresetError(extractErrorMessage(error, '프리셋을 저장하지 못했어요.'));
+      setPresetError(extractErrorMessageUnlessGated(error, '프리셋을 저장하지 못했어요.'));
     }
   }
   const validationErrors = validateLineupForSubmit(state);

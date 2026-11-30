@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/v1-ui/button';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { FOCUSABLE_SELECTOR, useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { formatMatchClock } from '@/lib/game-operations-clock';
 import { wasSentOffAt, type SentOffRedCard } from '@/lib/on-pitch-state';
@@ -123,7 +123,8 @@ export function AssistPickerSheet({
       await onAttach(teammate.id);
       onClose();
     } catch (err) {
-      setError(extractErrorMessage(err, '어시스트를 추가하지 못했어요. 다시 시도해주세요.'));
+      // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 시트 안에 같은 뜻의 오류를 겹쳐 그리지 않는다.
+      setError(extractErrorMessageUnlessGated(err, '어시스트를 추가하지 못했어요. 다시 시도해주세요.'));
     } finally {
       setPending(null);
     }

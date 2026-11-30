@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { AlertBanner, Card, SectionTitle } from '@/components/v1-ui/primitives';
 import { useV1SelfDeclareEligibility } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { PLAYER_ELIGIBILITY_LABEL } from '@/lib/v1-status-labels';
 import type { V1PlayerEligibilityStatus, V1TournamentRosterPlayer } from '@/types/api';
 import {
@@ -55,7 +55,8 @@ export function PlayerSelfDeclarationCard({
       setConsent(false);
       setNotice('선출 여부를 신고했어요. 운영진이 확인하면 결과가 표시돼요.');
     } catch (err) {
-      setError(extractErrorMessage(err, '선출 여부를 신고하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+      // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다 — 같은 뜻의 배너를 겹치지 않는다.
+      setError(extractErrorMessageUnlessGated(err, '선출 여부를 신고하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 

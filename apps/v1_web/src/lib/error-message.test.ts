@@ -9,7 +9,7 @@ import {
   v1Post,
 } from './api-client';
 import * as clientErrorReporter from './client-error-reporter';
-import { extractErrorCode, extractErrorMessage } from './error-message';
+import { extractErrorCode, extractErrorMessage, extractErrorMessageUnlessGated } from './error-message';
 
 // W4-V7: 배포 교체 중 502(본문 HTML)가 오면 해체 화면에 영어 "Request failed" 가 그대로 떴다.
 describe('extractErrorMessage — 서버가 메시지를 주지 않은 실패만 해요체 fallback', () => {
@@ -144,5 +144,26 @@ describe('extractErrorCode', () => {
     expect(extractErrorCode(new Error('boom'))).toBeNull();
     expect(extractErrorCode(null)).toBeNull();
     expect(extractErrorCode('문자열 에러')).toBeNull();
+  });
+});
+
+describe('extractErrorMessageUnlessGated — 안내 창이 따로 뜨는 게이트 오류는 화면 안에 다시 그리지 않는다', () => {
+  const FALLBACK = '저장하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  const apiError = (statusCode: number, code: string, message: string) =>
+    new V1ApiError({ status: 'error', statusCode, code, message, timestamp: '2026-11-30T00:00:00.000Z' });
+
+  it('활동 정보·휴대폰 인증 게이트 403 은 null 이라 호출부가 배너·토스트를 그리지 않는다', () => {
+    expect(extractErrorMessageUnlessGated(apiError(403, 'ACTIVITY_PROFILE_REQUIRED', '활동하려면 정보를 먼저 입력해 주세요.'), FALLBACK)).toBeNull();
+    expect(extractErrorMessageUnlessGated(apiError(403, 'PHONE_VERIFICATION_REQUIRED', '휴대폰 본인인증을 완료해야 이용할 수 있어요.'), FALLBACK)).toBeNull();
+  });
+
+  it('게이트가 아닌 4xx 는 서버가 준 한국어 안내를 그대로 돌려준다', () => {
+    expect(extractErrorMessageUnlessGated(apiError(403, 'PERMISSION_DENIED', '팀장만 할 수 있어요.'), FALLBACK)).toBe('팀장만 할 수 있어요.');
+  });
+
+  it('서버 오류·응답 없는 실패도 extractErrorMessage 와 같은 문구를 돌려준다', () => {
+    const noBody = new V1ApiError({ status: 'error', statusCode: 502, code: 'NETWORK_OR_PARSE_ERROR', message: 'Bad Gateway', timestamp: '2026-11-30T00:00:00.000Z' }, { displayableMessage: false });
+    expect(extractErrorMessageUnlessGated(noBody, FALLBACK)).toBe(FALLBACK);
+    expect(extractErrorMessageUnlessGated(new Error('boom'), FALLBACK)).toBe(extractErrorMessage(new Error('boom'), FALLBACK));
   });
 });

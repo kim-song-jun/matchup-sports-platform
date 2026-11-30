@@ -12,7 +12,7 @@ import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { FixtureVideoAddForm } from '@/components/fixture-videos/fixture-video-add-form';
 import { useOperationsTournamentDetail } from './result-public-view';
 import { formatAdminDateTime } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { compactFixtureName } from '@/lib/tournament-round-label';
 import {
   useCreateFixtureVideoLink,
@@ -185,7 +185,11 @@ export function VideosPageClient({ tournamentId }: Props) {
       { fixtureId: fixture.fixtureId, videoId: video.id },
       {
         onSuccess: () => showToast('영상을 삭제했어요.'),
-        onError: (error) => showToast(extractErrorMessage(error, '영상을 삭제하지 못했어요.'), 'error'),
+        onError: (error) => {
+          // 게이트 오류는 전역 안내 창이 설명하므로 토스트로 겹쳐 알리지 않는다.
+          const message = extractErrorMessageUnlessGated(error, '영상을 삭제하지 못했어요.');
+          if (message !== null) showToast(message, 'error');
+        },
       },
     );
   }

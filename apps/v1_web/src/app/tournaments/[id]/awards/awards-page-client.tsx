@@ -20,7 +20,7 @@ import {
 import { usePublicTournamentPlayerRecords } from '@/components/public-game-records/use-public-game-records';
 import { ProfileAvatar } from '@/components/users/public-profile-client';
 import { TournamentPlayerRecordsSections } from '@/components/public-game-records/player-records-sections';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { shouldProbeV1Session } from '@/lib/session-storage';
 import { trackEvent } from '@/lib/analytics';
 import { isUnauthenticatedError, retryTransientFailure, V1ApiError, v1Get } from '@/lib/api-client';
@@ -624,7 +624,8 @@ export function ReviewFormModal({
             setTeamOptions(teams);
             return;
           }
-          setGenericError(true);
+          // 게이트 403 은 전역 안내 창이 이미 설명한다 — 시트 안에 같은 뜻을 또 그리지 않는다.
+          if (!isGloballyHandledError(err)) setGenericError(true);
         },
       },
     );

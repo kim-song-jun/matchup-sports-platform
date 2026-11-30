@@ -1,8 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1GameRosterMswHandlers, GAME_ROSTER_MSW } from '@/test/msw/game-roster-handlers';
 import type { GameSide } from '@/types/game-operations';
 import { TournamentParticipationPanel } from './tournament-participation-panel';
@@ -122,5 +125,46 @@ describe('대회 운영콘솔 경기 출전 명단', () => {
     if (mode === 'started') mock.setGameState(game.gameId, 'LIVE');
     panel(mode === 'disabled');
     expect(await screen.findByRole('button', { name: '우리팀 명단 수정하기' })).toBeDisabled();
+  });
+  describe.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('저장이 $code 에 막히면', ({ code, message, details, modalTitle, dismiss }) => {
+    it('전역 안내 창만 뜨고 같은 뜻을 알림으로 겹쳐 보내지 않으며 서버 상태로 돌아간다', async () => {
+      const user = userEvent.setup();
+      server.use(http.post('*/api/v1/games/:gameId/sides/:sideId/roster-adjustments', () =>
+        HttpResponse.json({ status: 'error', statusCode: 403, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' }, { status: 403 })));
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+      render(
+        <QueryClientProvider client={client}>
+          <TournamentParticipationPanel gameId={game.gameId} sides={[side]} onError={onError} />
+          <ActivityProfileRequiredModal />
+          <PhoneVerificationRequiredModal />
+        </QueryClientProvider>,
+      );
+      await user.click(await screen.findByRole('button', { name: '우리팀 명단 수정하기' }));
+      await user.click(screen.getByRole('checkbox', { name: '김민재 출전' }));
+      await user.click(screen.getByRole('button', { name: '저장' }));
+
+      expect(await screen.findByText(modalTitle)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+      await user.click(screen.getByRole('button', { name: dismiss }));
+      await waitFor(() => expect(screen.queryByText(modalTitle)).not.toBeInTheDocument());
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(screen.getByText(/김민재/).closest('li')).toHaveTextContent('출전');
+      expect(screen.getByRole('button', { name: '우리팀 명단 수정하기' })).toBeEnabled();
+    });
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.' }, { status: 500 }), shown: '서버에서 문제가 생겼어요.' },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '경기 명단을 저장하지 못했어요.' },
+  ])('저장이 $label 로 실패하면 알림으로 알린다', async ({ respond, shown }) => {
+    server.use(http.post('*/api/v1/games/:gameId/sides/:sideId/roster-adjustments', respond));
+    panel(); await edit();
+    fireEvent.click(screen.getByRole('checkbox', { name: '김민재 출전' }));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.stringContaining(shown)));
   });
 });

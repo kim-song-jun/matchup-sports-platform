@@ -44,6 +44,7 @@ export function ActivityProfileRequiredModal() {
   return (
     <ConfirmModal
       open={open}
+      topmost
       title={detailed ? `${missing.length}가지가 더 필요해요` : '활동하려면 정보가 필요해요'}
       message={
         detailed

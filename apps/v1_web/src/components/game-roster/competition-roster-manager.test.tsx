@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1GameRosterMswHandlers, GAME_ROSTER_MSW } from '@/test/msw/game-roster-handlers';
 import { CompetitionRosterManager } from './competition-roster-manager';
 
@@ -267,5 +269,126 @@ describe('공통 명단 관리의 실제 탭·저장 흐름', () => {
     await screen.findByText('참가 선수 3명');
     expect(screen.queryByRole('button', { name: '김민재 GK 지정' })).not.toBeInTheDocument();
     expect(screen.queryByText(/참가 명단 관리 권한이 없어요/)).not.toBeInTheDocument();
+  });
+});
+
+describe('게이트에 막힌 참가 선수 쓰기', () => {
+  const GATES = [
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ];
+  const errorBody = (statusCode: number, code: string, message: string, details: unknown = null) =>
+    HttpResponse.json({ status: 'error', statusCode, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' }, { status: statusCode });
+  const PLAYERS = '*/api/v1/tournaments/:id/registrations/:reg/players';
+  type Respond = Parameters<typeof http.patch>[1];
+  const WRITES: { name: string; fallback: string; reject: (respond: Respond) => ReturnType<typeof http.patch>; act: () => Promise<void>; kept: () => void }[] = [
+    {
+      name: '참가 선수 공통 설정 저장',
+      fallback: '참가 선수 설정을 저장하지 못했어요.',
+      reject: respond => http.patch(`${PLAYERS}/:player/roster-settings`, respond),
+      act: async () => {
+        fireEvent.click(await screen.findByRole('button', { name: '김민재 GK 지정' }));
+        fireEvent.click(screen.getByRole('button', { name: '변경사항 저장' }));
+      },
+      kept: () => {
+        expect(screen.getByRole('button', { name: '김민재 GK 지정' })).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', { name: '변경사항 저장' })).toBeEnabled();
+      },
+    },
+    {
+      name: '선수 추가',
+      fallback: '선수를 추가하지 못했어요.',
+      reject: respond => http.post(PLAYERS, respond),
+      act: async () => {
+        fireEvent.click(await screen.findByRole('button', { name: '선수 추가' }));
+        await screen.findByRole('option', { name: /새선수/ });
+        fireEvent.change(screen.getByLabelText(/팀원 선택/), { target: { value: 'new-player' } });
+        fireEvent.click(screen.getByRole('button', { name: '선수 등록' }));
+      },
+      kept: () => expect(screen.getByRole('button', { name: '선수 등록' })).toBeEnabled(),
+    },
+    {
+      name: '선수 정보 저장',
+      fallback: '선수 정보를 저장하지 못했어요.',
+      reject: respond => http.patch(`${PLAYERS}/:player`, respond),
+      act: async () => {
+        fireEvent.click(await screen.findByRole('button', { name: '김민재 선수 정보' }));
+        fireEvent.change(await screen.findByLabelText('선출 여부'), { target: { value: 'pro' } });
+        fireEvent.click(screen.getByRole('button', { name: '선수 정보 저장' }));
+      },
+      kept: () => {
+        expect(screen.getByLabelText('선출 여부')).toHaveValue('pro');
+        expect(screen.getByRole('button', { name: '선수 정보 저장' })).toBeEnabled();
+      },
+    },
+    {
+      name: '참가 명단에서 제외',
+      fallback: '선수를 제외하지 못했어요.',
+      reject: respond => http.delete(`${PLAYERS}/:player`, respond),
+      act: async () => {
+        fireEvent.click(await screen.findByRole('button', { name: '김민재 선수 정보' }));
+        fireEvent.click(await screen.findByRole('button', { name: '참가 명단에서 제외' }));
+        const confirm = await screen.findByRole('dialog', { name: '참가 명단에서 제외할까요?' });
+        fireEvent.click(within(confirm).getByRole('button', { name: '참가 명단에서 제외' }));
+      },
+      kept: () => expect(screen.getByRole('button', { name: '김민재 선수 정보' })).toBeInTheDocument(),
+    },
+  ];
+
+  beforeEach(() => {
+    server.use(http.get('*/api/v1/teams/:id/members', () => ok({ items: [{ userId: 'new-player', displayName: '새선수',
+      realName: '새선수', gender: 'female', birthDate: '1995-03-15', phone: '01012345678', role: 'member' }],
+      pageInfo: { hasNext: false, nextCursor: null } })));
+  });
+  function renderWithGateModals() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return render(<QueryClientProvider client={client}>
+      <CompetitionRosterManager competitionId={tournamentId} registrationId={registrationId} />
+      <ActivityProfileRequiredModal />
+      <PhoneVerificationRequiredModal />
+    </QueryClientProvider>);
+  }
+
+  describe.each(WRITES)('$name', write => {
+    it.each(GATES)('$code 에 막히면 창만 뜨고, 화면 안에는 같은 뜻의 오류 안내를 그리지 않은 채 입력이 그대로 남는다', async gate => {
+      server.use(write.reject(() => errorBody(403, gate.code, gate.message, gate.details)));
+      renderWithGateModals();
+      await write.act();
+      fireEvent.click(within(await screen.findByRole('dialog', { name: gate.modalTitle })).getByRole('button', { name: gate.dismiss }));
+      await waitFor(() => expect(screen.queryByText(gate.modalTitle)).not.toBeInTheDocument());
+
+      expect(screen.queryByText(gate.message)).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      write.kept();
+    });
+
+    it.each([
+      { label: '서버 오류', respond: () => errorBody(500, 'INTERNAL_ERROR', '서버에서 문제가 생겼어요.'), shown: '서버에서 문제가 생겼어요.' },
+      { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: write.fallback },
+    ])('$label 로 실패하면 창은 뜨지 않고 화면 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
+      server.use(write.reject(respond));
+      renderWithGateModals();
+      await write.act();
+
+      expect(await screen.findByText(shown)).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(shown);
+      expect(screen.queryByText(/가지가 더 필요해요|본인인증이 필요해요/)).not.toBeInTheDocument();
+    });
+  });
+
+  it('일부 선수를 저장한 뒤 게이트에 막히면 저장된 인원만 알리고 같은 뜻의 사유는 겹쳐 그리지 않는다', async () => {
+    const gate = GATES[0];
+    server.use(http.patch(`${PLAYERS}/:player/roster-settings`, ({ params }) => params.player === players[1].participantId
+      ? errorBody(403, gate.code, gate.message, gate.details)
+      : ok({ id: params.player })));
+    renderWithGateModals();
+    fireEvent.click(await screen.findByRole('button', { name: '김민재 GK 지정' }));
+    fireEvent.click(screen.getByRole('button', { name: '박서준 GK 지정' }));
+    fireEvent.click(screen.getByRole('button', { name: '변경사항 저장' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: gate.modalTitle })).getByRole('button', { name: gate.dismiss }));
+    await waitFor(() => expect(screen.queryByText(gate.modalTitle)).not.toBeInTheDocument());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^1명은 저장됐어요\. 나머지 변경을 다시 저장해 주세요\.$/);
+    expect(screen.queryByText(gate.message)).not.toBeInTheDocument();
   });
 });

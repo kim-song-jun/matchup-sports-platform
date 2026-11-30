@@ -8,7 +8,7 @@ import type { V1PlayerEligibilityStatus } from '@/types/api';
 import { getRosterDeadlineState, isTournamentRosterMutable, rosterEditBlockReason } from '@/lib/roster-editability';
 import { compareRosterPlayers, rosterDisplayName, ROSTER_SAVE_LABEL } from '@/lib/roster-presentation';
 import { parseJerseyInput } from '@/lib/jersey-number';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { rosterLimitText } from '@/lib/roster-limit';
 import { PLAYER_ELIGIBILITY_LABEL } from '@/lib/v1-status-labels';
 import { EligibilityCriteriaHelp, EligibilityLockedNote } from '@/components/tournaments/player-eligibility';
@@ -100,7 +100,9 @@ export function ParticipantRosterEditor({ tournamentId, registrationId }: { tour
       setNotice('참가 선수의 공통 설정을 저장했어요.');
       return true;
     } catch (caught) {
-      setError(`${completed ? `${completed}명은 저장됐어요. 나머지 변경을 다시 저장해 주세요. ` : ''}${extractErrorMessage(caught, '참가 선수 설정을 저장하지 못했어요.')}`);
+      // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다 — 저장된 인원 안내만 남기고 같은 뜻의 사유는 겹쳐 그리지 않는다.
+      const partial = completed ? `${completed}명은 저장됐어요. 나머지 변경을 다시 저장해 주세요.` : '';
+      setError([partial, extractErrorMessageUnlessGated(caught, '참가 선수 설정을 저장하지 못했어요.')].filter(Boolean).join(' ') || null);
       return false;
     } finally { savingRef.current = false; setSaving(false); }
   }
@@ -147,7 +149,7 @@ export function ParticipantRosterEditor({ tournamentId, registrationId }: { tour
           try { await add.mutateAsync({ userId: form.userId, realName: form.realName, birthDate: form.birthDate,
             goalkeeper: form.goalkeeper, eligibilityStatus: form.eligibilityStatus, ...(jersey.value === undefined ? {} : { jerseyNumber: jersey.value }) });
             setAdding(false); setNotice('선수를 추가했어요. 시작 전 경기에도 반영돼요.');
-          } catch (caught) { setAddError(extractErrorMessage(caught, '선수를 추가하지 못했어요.')); }
+          } catch (caught) { setAddError(extractErrorMessageUnlessGated(caught, '선수를 추가하지 못했어요.')); }
         }} />
       <div ref={setAddFooter} />
     </> : null}
@@ -201,14 +203,14 @@ export function ParticipantRosterEditor({ tournamentId, registrationId }: { tour
         {editable ? <>
           <Button block loading={updateEligibility.isPending} disabled={eligibility === info.eligibilityStatus || busy}
             onClick={async () => { try { await updateEligibility.mutateAsync({ playerId: info.id, body: { eligibilityStatus: eligibility } }); setInfoId(null); }
-              catch (caught) { setSheetError(extractErrorMessage(caught, '선수 정보를 저장하지 못했어요.')); } }}>선수 정보 저장</Button>
+              catch (caught) { setSheetError(extractErrorMessageUnlessGated(caught, '선수 정보를 저장하지 못했어요.')); } }}>선수 정보 저장</Button>
           <Button block variant="ghost" disabled={busy} onClick={async () => {
             const player = info;
             await closeOverlayThenNavigate(() => setInfoId(null), () => {});
             const ok = await confirm({ title: '참가 명단에서 제외할까요?', message: `${player.displayName} 선수가 ${noun} 참가 명단과 시작 전 경기에서 빠져요. 이번 경기만 빠지면 경기 출전 탭에서 체크를 풀어 주세요.`, confirmLabel: '참가 명단에서 제외', tone: 'danger' });
             if (!ok) return;
             try { await remove.mutateAsync(player.id); setDraft(prev => { const next = { ...prev }; delete next[player.id]; return next; }); setNotice('참가 명단에서 제외했어요.'); }
-            catch (caught) { setError(extractErrorMessage(caught, '선수를 제외하지 못했어요.')); }
+            catch (caught) { setError(extractErrorMessageUnlessGated(caught, '선수를 제외하지 못했어요.')); }
           }}>참가 명단에서 제외</Button>
         </> : null}
       </div> : null}

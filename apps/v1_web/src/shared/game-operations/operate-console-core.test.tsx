@@ -11,6 +11,11 @@ import type { V1GameResultRevision } from '@/types/api';
 import type { QueuedGameEvent } from '@/lib/game-operations-queue';
 import { V1_NETWORK_ERROR_CODE, V1ApiError } from '@/lib/api-client';
 import { liveV1DataSource, V1DataSourceProvider, type V1DataSource } from '@/components/providers/v1-data-source';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { postV1GameCommand } from '@/hooks/use-v1-game-operations';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
 import * as overlayHistory from '@/lib/overlay-history';
 import { installViewport } from '@/test/viewport';
 
@@ -3797,6 +3802,103 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     await waitFor(() => expect(state.reverseEvent).toHaveBeenCalledWith({ eventId: 'e-y2', reason: '옐로카드 기록 되돌리기' }));
     expect(state.reverseEvent).toHaveBeenCalledTimes(1);
     expect(state.submitEvent).toHaveBeenCalledTimes(1);
+  });
+
+  // 활동 정보·휴대폰 인증 게이트는 api-client 가 안내 창을 따로 띄운다 — 콘솔 안 안내 줄에 같은 뜻을 한 번 더 싣지 않는다.
+  describe('활동 정보·휴대폰 인증 게이트에 막힐 때', () => {
+    const GATES = [
+      { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+      { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+    ];
+    const gateBody = (statusCode: number, code: string, message: string, details: unknown) =>
+      HttpResponse.json({ status: 'error', statusCode, code, message, details, timestamp: '2026-10-14T01:00:00Z' }, { status: statusCode });
+    let server: ReturnType<typeof setupServer>;
+    let previousSend: ReturnType<typeof testFixtures.sendCommand.getMockImplementation>;
+
+    beforeEach(() => {
+      vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
+      previousSend = testFixtures.sendCommand.getMockImplementation();
+      // 진행 명령은 실제 REST 호출을 거쳐야 api-client 의 안내 창 신호가 함께 난다. jsdom 의 AbortSignal 은 fetch 가 받지 않아 신호는 빼고 부른다.
+      testFixtures.sendCommand.mockImplementation((gameId, command, body) => postV1GameCommand(gameId, command, body));
+    });
+    afterEach(() => {
+      server?.close();
+      if (previousSend !== undefined) testFixtures.sendCommand.mockImplementation(previousSend);
+      else testFixtures.sendCommand.mockReset();
+      vi.unstubAllEnvs();
+    });
+
+    async function settle() {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+
+    it.each(GATES)('진행 명령이 $code 에 막히면 안내 창만 뜨고, 콘솔 안 안내 줄에는 같은 뜻이 없고 버튼은 다시 눌린다', async ({ code, message, details, modalTitle, dismiss }) => {
+      server = setupServer(
+        http.post('*/api/v1/games/game-1/commands/pause', () => gateBody(403, code, message, details)),
+        http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
+      );
+      server.listen({ onUnhandledRequest: 'error' });
+      setup();
+      render(
+        <>
+          <CoreHarness />
+          <ActivityProfileRequiredModal />
+          <PhoneVerificationRequiredModal />
+        </>,
+      );
+
+      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: '일시 중지' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '일시 중지' }));
+      const gateDialog = await screen.findByRole('dialog', { name: modalTitle });
+      fireEvent.click(within(gateDialog).getByRole('button', { name: dismiss }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await settle();
+
+      await waitFor(() => expect(within(screen.getByRole('banner')).getByRole('button', { name: '일시 중지' })).toBeEnabled());
+      openStatusSheet();
+      expect(document.body).not.toHaveTextContent(message);
+      expect(document.body).not.toHaveTextContent('요청을 처리하지 못했어요');
+    }, 15_000);
+
+    it('진행 명령이 게이트가 아닌 이유로 거절되면 안내 창 없이 콘솔 안 안내 줄에 이유를 보여 준다', async () => {
+      server = setupServer(
+        http.post('*/api/v1/games/game-1/commands/pause', () => gateBody(400, 'INVALID_COMMAND', '명령을 처리하지 못했어요.', null)),
+        http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
+      );
+      server.listen({ onUnhandledRequest: 'error' });
+      setup();
+      render(
+        <>
+          <CoreHarness />
+          <ActivityProfileRequiredModal />
+          <PhoneVerificationRequiredModal />
+        </>,
+      );
+
+      fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: '일시 중지' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '일시 중지' }));
+
+      expect(await findConsoleNotice('명령을 처리하지 못했어요.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '1가지가 더 필요해요' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '휴대폰 본인인증이 필요해요' })).not.toBeInTheDocument();
+    });
+
+    it.each(GATES)('되돌리기가 $code 에 막히면 콘솔 안 안내 줄에 같은 뜻을 싣지 않는다', async ({ code, message }) => {
+      const state = setup();
+      state.reverseEvent.mockRejectedValue(rejection(code, message, 403));
+      const { undo } = await recordedGoalWithUndo(state);
+
+      fireEvent.click(undo);
+      await waitFor(() => expect(state.reverseEvent).toHaveBeenCalledTimes(1));
+      await settle();
+
+      openStatusSheet();
+      expect(document.body).not.toHaveTextContent(message);
+      expect(document.body).not.toHaveTextContent('되돌리지 못했어요');
+      expect(screen.queryByText('되돌렸어요')).toBeNull();
+    }, 15_000);
   });
 });
 

@@ -28,7 +28,7 @@ import {
   serverAlignedNowMs,
   type FrozenEventCapture,
 } from '@/lib/game-operations-clock';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
@@ -1345,10 +1345,11 @@ export function OperateConsoleCore({
     async (clientEventIds: readonly string[], noun: string) => {
       if (clientEventIds.some((id) => undoStartedRef.current.has(id))) return;
       clientEventIds.forEach((id) => undoStartedRef.current.add(id));
-      const stop = (message: string) => {
+      // message 가 null 이면 잠금만 풀고 안내는 싣지 않는다(안내 창이 따로 알리는 게이트 거절).
+      const stop = (message: string | null) => {
         // 끝내지 못했으면 잠금을 푼다 — 다시 누르면 이미 취소된 기록은 건너뛰고 남은 것만 보낸다.
         clientEventIds.forEach((id) => undoStartedRef.current.delete(id));
-        setRecordError({ kind: 'undo', message });
+        setRecordError(message === null ? null : { kind: 'undo', message });
       };
       if (commandBlockedRef.current) {
         stop(UNDO_BLOCKED_BY_COMMAND);
@@ -1431,7 +1432,7 @@ export function OperateConsoleCore({
           } catch (err) {
             // 다른 길로 이미 취소된 기록이다 — 실패가 아니다.
             if (extractErrorCode(err) === 'EVENT_ALREADY_REVERSED') continue;
-            stop(undoFailureMessage(err, gameOperationsErrorMessage));
+            stop(isGloballyHandledError(err) ? null : undoFailureMessage(err, gameOperationsErrorMessage));
             return;
           } finally {
             limit.clear();
@@ -1691,8 +1692,9 @@ export function OperateConsoleCore({
         } catch (error) {
           if (ownsAttempt()) {
             const uncertain = !(error instanceof V1ApiError) || isV1NetworkError(error) || error.statusCode === 408 || error.statusCode >= 500;
+            // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 콘솔 안내 줄에 같은 뜻을 싣지 않는다.
             setCommandError(
-              uncertain
+              uncertain || isGloballyHandledError(error)
                 ? null
                 : error instanceof V1ApiError && error.code === 'VERSION_CONFLICT'
                   ? '다른 화면에서 경기가 바뀌었어요. 새로고침해 주세요.'

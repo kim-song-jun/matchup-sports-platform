@@ -148,6 +148,8 @@ interface ConfirmModalProps {
   busy?: boolean;
   /** 창을 연 채로 보여 줄 실패 사유(role=alert). */
   error?: string | null;
+  /** 전체화면 모달(`--z-top`) 위에도 떠야 하는 전역 안내 전용 — 쓰지 않으면 일반 모달 층이다. */
+  topmost?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -182,6 +184,7 @@ export function ConfirmModal({
   reasonField,
   busy = false,
   error = null,
+  topmost = false,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -214,7 +217,7 @@ export function ConfirmModal({
     <div
       className="fixed inset-0 flex items-end justify-center sm:items-center p-4"
       style={{
-        zIndex: 'var(--z-modal)',
+        zIndex: topmost ? 'var(--z-top)' : 'var(--z-modal)',
         background: 'color-mix(in srgb, var(--static-ink) 45%, transparent)',
         paddingBottom: 'calc(16px + var(--v1-shell-safe-bottom, 0px))',
       }}

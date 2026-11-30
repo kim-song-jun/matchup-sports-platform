@@ -28,7 +28,7 @@ import {
   type V1GameRosterView,
 } from '@/hooks/use-v1-game-roster';
 import { V1ApiError } from '@/lib/api-client';
-import { gameRosterErrorMessage, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
+import { gameRosterErrorMessage, gameRosterErrorMessageUnlessGated, isStaleGameRosterWrite } from '@/lib/game-roster-errors';
 import { gameRosterEditStateLabel } from '@/lib/v1-status-labels';
 import { disciplineWarningChip } from '@/lib/competition-status';
 import { StatusChip } from '@/components/v1-ui/status-chip';
@@ -95,10 +95,9 @@ export function GameRosterClient({ teamId, gameId }: { teamId: string; gameId: s
         void roster.refetch();
         void history.refetch();
       }
-      setNotice({
-        tone: 'error',
-        message: gameRosterErrorMessage(caught, '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'),
-      });
+      // 게이트 오류는 안내 창이 알려 준다 — 초안은 그대로 둬 창을 닫고 다시 저장할 수 있다.
+      const message = gameRosterErrorMessageUnlessGated(caught, '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      if (message !== null) setNotice({ tone: 'error', message });
       return false;
     }
   }

@@ -18,7 +18,7 @@ import { readTopbarHeight } from '@/components/v1-ui/focus-below-topbar';
 import { revealAndFocus } from '@/components/v1-ui/reveal-and-focus';
 import { optimizedCssUrl } from '@/lib/assets';
 import { useV1PublicTeamReviewSummary } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamLogoPreset, TEAM_LOGO_PRESETS } from '@/lib/team-logo-presets';
 import { isTeamOperatorRole } from '@/lib/team-role';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
@@ -478,6 +478,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         showHeroMessage(successMessage, 2600);
       })
       .catch((err: unknown) => {
+        // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다.
+        if (isGloballyHandledError(err)) return;
         // 서버는 '이미 가입 신청해서 승인을 기다리고 있어요.'처럼 구체적인 사유를 준다.
         // 이를 버리고 일반 문구로 덮으면 사용자는 무엇이 잘못됐는지 알 수 없다.
         showHeroMessage(extractErrorMessage(err, failureMessage), 4000);

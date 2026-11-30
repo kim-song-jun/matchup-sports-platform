@@ -7,6 +7,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1GameRosterMswHandlers, GAME_ROSTER_MSW } from '@/test/msw/game-roster-handlers';
 import { GameRosterClient } from './game-roster-client';
 
@@ -471,5 +473,76 @@ describe('#1538 리그 전체 상태에 맞는 실제 명단 화면 entry', () =
     renderScreen();
     expect(await screen.findByRole('link', { name: '신청 내역 보기' })).toHaveAttribute('href', `/tournaments/${GAME_ROSTER_MSW.tournamentId}/my`);
     expect(screen.queryByRole('link', { name: '참가 명단 내러 가기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('게이트에 막힌 명단 저장', () => {
+  const GATES = [
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ];
+  const errorBody = (statusCode: number, code: string, message: string, details: unknown = null) =>
+    HttpResponse.json({ status: 'error', statusCode, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' }, { status: statusCode });
+  const WRITES = [
+    {
+      name: '변경사항 저장',
+      act: async () => {
+        fireEvent.click(await screen.findByRole('checkbox', { name: '박서준 이번 경기 출전' }));
+        fireEvent.click(screen.getByRole('button', { name: '변경사항 저장 (1건)' }));
+      },
+      kept: () => {
+        expect(screen.getByRole('checkbox', { name: '박서준 이번 경기 출전' })).not.toBeChecked();
+        expect(screen.getByRole('button', { name: '변경사항 저장 (1건)' })).toBeEnabled();
+      },
+    },
+    {
+      name: '참가 명단대로 되돌리기',
+      act: async () => {
+        mock.excludeAsTeamManager(G1.gameId, 'player-1', null);
+        fireEvent.click(await screen.findByRole('button', { name: '참가 명단대로' }));
+        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '되돌리기' }));
+      },
+      kept: () => {
+        expect(screen.getByRole('button', { name: '참가 명단대로' })).toBeEnabled();
+        expect(screen.getByRole('checkbox', { name: '김민재 이번 경기 출전' })).not.toBeChecked();
+      },
+    },
+  ];
+
+  function renderWithGateModals() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return render(
+      <QueryClientProvider client={client}>
+        <GameRosterClient teamId={teamId} gameId={G1.gameId} />
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </QueryClientProvider>,
+    );
+  }
+
+  describe.each(WRITES)('$name', (write) => {
+    it.each(GATES)('$code 에 막히면 창만 뜨고, 화면 안에는 같은 뜻의 오류 안내를 그리지 않은 채 화면이 그대로 남는다', async (gate) => {
+      server.use(http.post(`*${BATCH}`, () => errorBody(403, gate.code, gate.message, gate.details)));
+      renderWithGateModals();
+      await write.act();
+      fireEvent.click(within(await screen.findByRole('dialog', { name: gate.modalTitle })).getByRole('button', { name: gate.dismiss }));
+      await waitFor(() => expect(screen.queryByText(gate.modalTitle)).not.toBeInTheDocument());
+
+      expect(screen.queryByText(gate.message)).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      write.kept();
+    });
+
+    it.each([
+      { label: '서버 오류', respond: () => errorBody(500, 'INTERNAL_ERROR', '서버에서 문제가 생겼어요.'), shown: '서버에서 문제가 생겼어요.' },
+      { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' },
+    ])('$label 로 실패하면 창은 뜨지 않고 화면 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
+      server.use(http.post(`*${BATCH}`, respond));
+      renderWithGateModals();
+      await write.act();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+      expect(screen.queryByText(/가지가 더 필요해요|본인인증이 필요해요/)).not.toBeInTheDocument();
+    });
   });
 });

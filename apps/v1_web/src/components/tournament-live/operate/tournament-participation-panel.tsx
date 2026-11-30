@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useV1SetGameRosterParticipation, useV1TeamGameRoster, type V1GameRosterView } from '@/hooks/use-v1-game-roster';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { GameRosterDisciplineBanners } from '@/components/game-roster/game-roster-discipline-banners';
 import { rosterPersonLabel } from '@/lib/roster-presentation';
@@ -73,7 +73,9 @@ function SideParticipation({ gameId, side, disabled, onError }: {
       }
       setDraft(null);
     } catch (error) {
-      onError(`${applied > 0 ? `${applied}명의 변경은 저장됐어요. ` : ''}${extractErrorMessage(error, '경기 명단을 저장하지 못했어요.')} 최신 명단을 확인하고 다시 수정해 주세요.`);
+      // 게이트 오류는 전역 안내 창이 설명한다. 게이트는 첫 쓰기에서 막으므로 일부 저장 안내와 겹치지 않는다.
+      const reason = extractErrorMessageUnlessGated(error, '경기 명단을 저장하지 못했어요.');
+      if (reason !== null) onError(`${applied > 0 ? `${applied}명의 변경은 저장됐어요. ` : ''}${reason} 최신 명단을 확인하고 다시 수정해 주세요.`);
       setDraft(null);
     } finally {
       await roster.refetch();

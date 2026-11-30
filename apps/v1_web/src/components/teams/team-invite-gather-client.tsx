@@ -7,6 +7,7 @@ import { AlertBanner, Card, ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useConfirm, type ConfirmOptions } from '@/components/v1-ui/confirm-modal';
 import { useToast } from '@/components/v1-ui/toast';
+import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { useV1TeamDetail, useV1TeamInviteLink, useV1WriteTeamInviteLink } from '@/hooks/use-v1-api';
 import { formatKstMeridiemTime, formatTournamentDateMedium } from '@/lib/date-utils';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
@@ -43,6 +44,8 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
   const canInvite = isTeamOperatorRole(team.data?.viewer.role);
   const { confirm, ConfirmModal } = useConfirm();
   const { showToast, toast } = useToast();
+  const fixedCtaRef = useRef<HTMLDivElement>(null);
+  useCreateCtaSpace(fixedCtaRef, !team.isPending && !team.isError && canInvite);
 
   if (team.isPending) return <PageSkeleton variant="form" />;
   if (team.isError) {
@@ -79,7 +82,7 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
           <TeamBatchInviteCard teamId={teamId} onToast={showToast} />
         </div>
       </div>
-      <div className="tm-fixed-cta">
+      <div ref={fixedCtaRef} className="tm-fixed-cta">
         <Link className="tm-btn tm-btn-lg tm-btn-neutral tm-btn-block" href={teamHref}>팀 홈으로</Link>
       </div>
       {ConfirmModal}

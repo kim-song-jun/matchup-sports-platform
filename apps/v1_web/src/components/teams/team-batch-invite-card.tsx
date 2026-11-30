@@ -1,7 +1,7 @@
 'use client';
 
 import { Users, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AlertBanner, Card } from '@/components/v1-ui/primitives';
 import { useV1SendTeamInvitationsBatch } from '@/hooks/use-v1-api';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
@@ -35,6 +35,14 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
   const [failures, setFailures] = useState<Array<{ recipient: string; label: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const send = useV1SendTeamInvitationsBatch(teamId);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // 안내는 버튼 아래에 생겨 하단 고정 줄에 가려질 수 있다 — 생기면 그 줄 위로 올려 보여 준다.
+  useEffect(() => {
+    if (!error) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    errorRef.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [error]);
 
   const withAdded = (current: string[], raw: string) => {
     const next = [...current];
@@ -156,7 +164,11 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
       >
         {send.isPending ? '보내는 중' : count > 0 ? `${count}명에게 초대 보내기` : '초대 보내기'}
       </button>
-      {error ? <div style={{ marginTop: 12 }}><AlertBanner message={error} /></div> : null}
+      {error ? (
+        <div ref={errorRef} className="tm-scroll-above-fixed-cta" style={{ marginTop: 12 }}>
+          <AlertBanner message={error} />
+        </div>
+      ) : null}
     </Card>
   );
 }

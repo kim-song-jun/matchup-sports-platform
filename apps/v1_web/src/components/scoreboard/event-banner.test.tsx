@@ -74,6 +74,13 @@ describe('EventBanner — 골', () => {
     expect(own).toHaveTextContent('A구장 · 자책골 · 후반 12′');
   });
 
+  it('이름이 있는 자책골도 득점자 이름은 쓰지 않는다 — 「구장 · 자책골 · 시각」', () => {
+    const { banner } = renderBanner(goal({ person: { name: '김민수', jerseyNumber: 10, ownGoal: true } }));
+
+    expect(banner.querySelector('[data-sb-banner-detail]')?.textContent).toBe('A구장 · 자책골 · 후반 12′');
+    expect(banner).not.toHaveTextContent('김민수');
+  });
+
   it('공개 동의가 없어 이름이 가려졌으면 번호만 쓴다', () => {
     const { banner } = renderBanner(goal({ person: { name: null, jerseyNumber: 10, ownGoal: false } }));
 

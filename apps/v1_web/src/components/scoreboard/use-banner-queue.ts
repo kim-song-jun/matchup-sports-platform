@@ -5,8 +5,9 @@ import { SCOREBOARD_TIMING } from './scoreboard-constants';
 import {
   EMPTY_QUEUE,
   advanceQueue,
-  bannerDurationMs,
+  bannerEndMs,
   enqueueEvents,
+  exitCancelledGoalBanner,
   nextBannerBoundaryMs,
   type BannerQueue,
   type ScoreboardEvent,
@@ -34,9 +35,8 @@ export interface BannerView {
 const IDLE: BannerView = { banner: null, phase: 'hold' };
 
 function phaseAt(current: NonNullable<BannerQueue['current']>, nowMs: number): BannerPhase {
-  const elapsedMs = nowMs - current.startedAtMs;
-  if (elapsedMs >= bannerDurationMs(current.event.kind) - SCOREBOARD_TIMING.bannerOutMs) return 'out';
-  return elapsedMs < SCOREBOARD_TIMING.bannerInMs ? 'in' : 'hold';
+  if (nowMs >= bannerEndMs(current) - SCOREBOARD_TIMING.bannerOutMs) return 'out';
+  return nowMs - current.startedAtMs < SCOREBOARD_TIMING.bannerInMs ? 'in' : 'hold';
 }
 
 /** 줄·국면이 다음에 바뀔 수 있는 시각 중 `nowMs` 이후 가장 이른 것. 할 일이 없으면 `null`. */
@@ -45,8 +45,7 @@ function nextWakeMs(queue: BannerQueue, nowMs: number): number | null {
   const boundary = nextBannerBoundaryMs(queue);
   if (boundary !== null) candidates.push(boundary);
   if (queue.current !== null) {
-    const { startedAtMs, event } = queue.current;
-    candidates.push(startedAtMs + SCOREBOARD_TIMING.bannerInMs, startedAtMs + bannerDurationMs(event.kind) - SCOREBOARD_TIMING.bannerOutMs);
+    candidates.push(queue.current.startedAtMs + SCOREBOARD_TIMING.bannerInMs, bannerEndMs(queue.current) - SCOREBOARD_TIMING.bannerOutMs);
   }
   const upcoming = candidates.filter((at) => at > nowMs);
   return upcoming.length === 0 ? null : Math.min(...upcoming);
@@ -61,8 +60,8 @@ export function useBannerQueue(batch: { id: number; events: ScoreboardEvent[] },
   const enabled = options.enabled ?? true;
   const [view, setView] = useState<BannerView>(IDLE);
   const queueRef = useRef<BannerQueue>(EMPTY_QUEUE);
-  // 이미 시작을 알린 띠 — 효과가 다시 돌아도(StrictMode) 같은 띠로 `onStart` 를 또 부르지 않는다
-  const startedRef = useRef<BannerQueue['current']>(null);
+  // 이미 시작을 알린 띠 — 효과가 다시 돌아도(StrictMode) 같은 띠로 `onStart` 를 또 부르지 않는다. 일찍 나가게 해도 같은 띠다
+  const startedRef = useRef<ScoreboardEvent | null>(null);
   const processedBatchRef = useRef(batch.id);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -83,9 +82,10 @@ export function useBannerQueue(batch: { id: number; events: ScoreboardEvent[] },
     const queue = advanceQueue(queueRef.current, nowMs);
     queueRef.current = queue;
 
-    if (queue.current !== startedRef.current) {
-      startedRef.current = queue.current;
-      if (queue.current !== null) latest.current.options.onStart?.(queue.current.event);
+    const showing = queue.current?.event ?? null;
+    if (showing !== startedRef.current) {
+      startedRef.current = showing;
+      if (showing !== null) latest.current.options.onStart?.(showing);
     }
 
     const next: BannerView = queue.current === null ? IDLE : { banner: queue.current.event, phase: phaseAt(queue.current, nowMs) };
@@ -108,7 +108,7 @@ export function useBannerQueue(batch: { id: number; events: ScoreboardEvent[] },
       processedBatchRef.current = batch.id;
       const { events } = latest.current.batch;
       const before = queueRef.current;
-      const after = enqueueEvents(before, events, latest.current.options.fieldOrder);
+      const after = exitCancelledGoalBanner(enqueueEvents(before, events, latest.current.options.fieldOrder), events, Date.now());
       queueRef.current = after;
 
       const kept = new Set(after.waiting);

@@ -251,9 +251,9 @@ describe('useBannerQueue — onStart · onDiscard', () => {
     expect(vi.getTimerCount()).toBe(1);
   });
 
-  it('골 취소가 기다리던 골을 줄에서 빼면 onDiscard 로 알린다 — 지금 떠 있는 골은 빼지 않는다', () => {
+  it('골 취소가 기다리던 골을 줄에서 빼면 onDiscard 로 알린다 — 떠 있는 골은 줄에서 빼는 것이 아니라 onDiscard 에 오르지 않는다', () => {
     const onDiscard = vi.fn();
-    const { result, receive, advance } = setup({ onDiscard });
+    const { receive, advance } = setup({ onDiscard });
     const showing = ev('goal', { fixtureId: 'fx-a', side: 'home', scoreAfter: { home: 1, away: 0 } });
     const waiting = ev('goal', { fixtureId: 'fx-c', fieldId: 'field-c', side: 'home', scoreAfter: { home: 1, away: 0 } });
     receive(showing, waiting);
@@ -265,9 +265,59 @@ describe('useBannerQueue — onStart · onDiscard', () => {
 
     receive(ev('goal_cancelled', { fixtureId: 'fx-a', side: 'home', scoreAfter: { home: 0, away: 0 }, banner: false }));
     expect(onDiscard).toHaveBeenCalledTimes(1);
-    expect(keyOf(result)).toBe(showing.key);
+  });
 
-    advance(3_000 + 600);
+  it('R30: 떠 있는 골이 취소되면 띠는 곧바로 나가기 시작해 240ms 뒤 사라지고, 기다리던 다음 띠는 0.6초 쉰 뒤 나온다', () => {
+    const onStart = vi.fn();
+    const { result, receive, advance } = setup({ onStart });
+    const showing = ev('goal', { fixtureId: 'fx-a', side: 'home', scoreAfter: { home: 1, away: 0 } });
+    const next = ev('goal', { fixtureId: 'fx-c', fieldId: 'field-c', side: 'home', scoreAfter: { home: 1, away: 0 } });
+    receive(showing, next);
+    advance(5_000);
+    expect(result.current).toEqual({ banner: showing, phase: 'hold' });
+
+    receive(ev('goal_cancelled', { fixtureId: 'fx-a', side: 'home', scoreAfter: { home: 0, away: 0 }, banner: false }));
+    expect(result.current).toEqual({ banner: showing, phase: 'out' });
+
+    advance(239);
+    expect(result.current.banner).toBe(showing);
+    advance(1);
+    expect(result.current.banner).toBeNull();
+    advance(599);
+    expect(result.current.banner).toBeNull();
+    advance(1);
+    expect(result.current).toEqual({ banner: next, phase: 'in' });
+    expect(onStart).toHaveBeenCalledTimes(2);
+  });
+
+  it('R30: 이미 나가는 중이라 240ms 안에 끝날 띠는 더 늘리지 않는다', () => {
+    const { result, receive, advance } = setup();
+    const showing = ev('goal', { side: 'home', scoreAfter: { home: 1, away: 0 } });
+    receive(showing);
+    advance(7_900);
+
+    receive(ev('goal_cancelled', { side: 'home', scoreAfter: { home: 0, away: 0 }, banner: false }));
+    expect(result.current.phase).toBe('out');
+
+    advance(99);
+    expect(result.current.banner).toBe(showing);
+    advance(1);
+    expect(result.current.banner).toBeNull();
+  });
+
+  it('R30: 점수가 그 골 아래로 내려가지 않는 취소(앞선 골의 취소)는 떠 있는 띠를 건드리지 않는다', () => {
+    const { result, receive, advance } = setup();
+    const showing = ev('goal', { side: 'home', scoreAfter: { home: 1, away: 0 } });
+    receive(showing);
+    advance(2_000);
+
+    receive(ev('goal_cancelled', { side: 'home', scoreAfter: { home: 1, away: 0 }, banner: false }));
+    expect(result.current).toEqual({ banner: showing, phase: 'hold' });
+    receive(ev('goal_cancelled', { side: 'away', scoreAfter: { home: 1, away: 0 }, banner: false }));
+    receive(ev('goal_cancelled', { fixtureId: 'fx-other', side: 'home', scoreAfter: { home: 0, away: 0 }, banner: false }));
+    expect(result.current).toEqual({ banner: showing, phase: 'hold' });
+
+    advance(6_000);
     expect(result.current.banner).toBeNull();
   });
 });

@@ -354,6 +354,9 @@
   --sb-banner-score: calc(4.5 * var(--sb-u));
   --sb-banner-lead: calc(3 * var(--sb-u));
   --sb-banner-detail: calc(2 * var(--sb-u));
+  /* 띠가 들어오고 나가는 시간 — SCOREBOARD_TIMING.bannerInMs·bannerOutMs 와 같은 값이어야 한다(스타일시트 시험이 묶는다) */
+  --sb-banner-in-duration: 320ms;
+  --sb-banner-out-duration: 240ms;
   --sb-time-a: calc(3.25 * var(--sb-u));
   --sb-field-b: calc(2.5 * var(--sb-u));
   --sb-clock-b: calc(2.75 * var(--sb-u));

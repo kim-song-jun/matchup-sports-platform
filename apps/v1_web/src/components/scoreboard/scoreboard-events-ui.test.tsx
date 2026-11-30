@@ -243,6 +243,34 @@ describe('S6 골 취소', () => {
   });
 });
 
+describe('R30 떠 있는 골의 취소', () => {
+  it('지금 화면에 떠 있는 골 띠의 골이 취소되면 띠는 곧바로 나가고(240ms) 판은 「득점 취소」 칩을 보인다', async () => {
+    const view = mount([
+      S(game('f1', FIELD_A), game('f2', FIELD_C)),
+      S(afterGoal('f1', FIELD_A), afterGoal('f2', FIELD_C)),
+      S(afterGoal('f1', FIELD_A), game('f2', FIELD_C)),
+    ]);
+    await advance(0);
+    await advance(10_000);
+    // 10초: A구장 띠(10~18초). 18.6초에 C구장 띠가 떠서 20초에는 그 띠가 화면에 있다
+    await advance(8_600);
+    expect(status(view)).toHaveTextContent('C구장');
+    expect(left(view)).toHaveAttribute('data-fixture-id', 'f2');
+    await advance(500);
+    expect(status(view).querySelector('[data-sb-banner]')).toHaveAttribute('data-phase', 'hold');
+
+    await advance(900);
+    expect(chips(left(view))).toEqual(['득점 취소']);
+    expect(status(view).querySelector('[data-sb-banner]')).toHaveAttribute('data-phase', 'out');
+    expect(status(view)).toHaveTextContent('C구장');
+
+    await advance(239);
+    expect(status(view)).toHaveTextContent('C구장');
+    await advance(1);
+    expect(status(view)).toBeEmptyDOMElement();
+  });
+});
+
 describe('S7 두 구장 동시 골 — 구장 격자(B)', () => {
   it('A구장 띠 → 0.6초 쉼 → C구장 띠, 두 칸은 둘 다 곧바로 굴림·테두리', async () => {
     const view = mount(
@@ -336,6 +364,21 @@ describe('모드별 띠', () => {
     expect(left(view)).toHaveAttribute('data-fixture-id', 'f2');
     await advance(1);
     expect(left(view)).toHaveAttribute('data-fixture-id', 'f1');
+  });
+
+  it('모드 C: 이미 왼쪽에 있는 경기의 골은 20초 박자를 다시 세지 않는다 — 원래 경계에서 다음 경기로 넘어간다', async () => {
+    const view = mount([S(game('f1', FIELD_A), game('f2', FIELD_C)), S(afterGoal('f1', FIELD_A), game('f2', FIELD_C))]);
+    await advance(0);
+    expect(left(view)).toHaveAttribute('data-fixture-id', 'f1');
+
+    await advance(10_000);
+    expect(status(view)).toHaveTextContent('A구장');
+    expect(left(view)).toHaveAttribute('data-fixture-id', 'f1');
+
+    await advance(9_999);
+    expect(left(view)).toHaveAttribute('data-fixture-id', 'f1');
+    await advance(1);
+    expect(left(view)).toHaveAttribute('data-fixture-id', 'f2');
   });
 
   describe('모드 auto', () => {
@@ -488,7 +531,8 @@ describe('404 뒤에는 아무것도 그리지 않는다', () => {
     await advance(5_000);
     expect(view.container.querySelector('[data-sb-banner]')).toBeNull();
 
-    // 30초: 다시 200 이 오지만 25초 넘게 벌어졌으니 기준만 — 줄에 남아 있었다면 셋째 골 띠가 지금 떠 있을 것이다
+    // 30초: 다시 200 이 오지만 점수가 10초 때와 같아 새 이벤트가 없다(404 는 기준을 지우지 않고, 마지막 성공과 20초 벌어졌을 뿐이다).
+    // 줄에 남아 있었다면 셋째 골 띠가 지금 떠 있을 것이다
     await advance(5_000);
     expect(view.container.querySelector('[data-sb-banner]')).toBeNull();
     expect(status(view)).toBeEmptyDOMElement();

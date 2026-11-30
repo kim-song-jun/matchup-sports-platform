@@ -1534,7 +1534,7 @@
   border-radius: var(--radius-hero);
   background: var(--surface-soft);
   color: var(--text-strong);
-  animation: sb-banner-in 320ms var(--ease-out) both;
+  animation: sb-banner-in var(--sb-banner-in-duration) var(--ease-out) both;
 }
 
 .banner[data-phase="hold"] {
@@ -1542,7 +1542,7 @@
 }
 
 .banner[data-phase="out"] {
-  animation: sb-banner-out var(--duration-slow) var(--ease-standard) both;
+  animation: sb-banner-out var(--sb-banner-out-duration) var(--ease-standard) both;
 }
 
 .banner[data-kind="goal"] {
@@ -1608,13 +1608,14 @@
   line-height: 1.1;
 }
 
+/* 판의 끝남 칩(.chip[data-tone="done"])과 같은 글자색. 띠 바탕이 이미 --surface-soft 라 칩 바탕은 --bg 로 띄운다 */
 .bannerChip {
   flex: 0 0 auto;
   padding-block: calc(0.25 * var(--sb-u));
   padding-inline: calc(1 * var(--sb-u));
   border-radius: var(--radius-pill);
-  background: var(--tint-blue);
-  color: var(--blue700);
+  background: var(--bg);
+  color: var(--sb-muted-on-soft);
   font-size: var(--sb-text-md);
   font-weight: 700;
   white-space: nowrap;

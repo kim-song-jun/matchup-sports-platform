@@ -29,8 +29,10 @@ function timeOf(at: ScoreboardEvent['at'], periodCount: number | null | undefine
   return at.period === null ? minute : `${periodPrefix(at.period, periodCount)}${minute}`;
 }
 
+/** 둘째 줄. 자책골은 득점 팀 쪽에 얹히는 골이라 자책한 선수 이름을 쓰지 않고 「자책골」 만 적는다. */
 function detailOf(event: ScoreboardEvent, fieldName: string, entry: PublicScheduleEntry | undefined): string {
-  return [fieldName, whoOf(event.person), event.person?.ownGoal === true ? '자책골' : null, timeOf(event.at, entry?.periodCount)]
+  const ownGoal = event.person?.ownGoal === true;
+  return [fieldName, ownGoal ? '자책골' : whoOf(event.person), timeOf(event.at, entry?.periodCount)]
     .filter((part) => part !== null && part !== '')
     .join(' · ');
 }

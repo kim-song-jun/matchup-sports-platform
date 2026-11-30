@@ -237,7 +237,7 @@ export function diffSnapshots(
 // ── 띠 줄 ──
 
 export interface BannerQueue {
-  current: { event: ScoreboardEvent; startedAtMs: number } | null;
+  current: { event: ScoreboardEvent; startedAtMs: number; /** 일찍 나가게 한 띠의 끝 시각. 없으면 시작 + 종류별 길이 */ endsAtMs?: number } | null;
   waiting: ScoreboardEvent[];
   /** 앞 띠가 끝난 뒤 쉬는 시간이 지나 다음 띠가 나갈 수 있는 시각 */
   nextFreeAtMs: number;
@@ -263,6 +263,11 @@ function isBannerKind(kind: ScoreboardEventKind): kind is BannerKind {
 /** 띠가 없는 종류는 0. */
 export function bannerDurationMs(kind: ScoreboardEventKind): number {
   return isBannerKind(kind) ? BANNER_SPEC[kind].ms : 0;
+}
+
+/** 떠 있는 띠가 사라지는 시각. */
+export function bannerEndMs(current: NonNullable<BannerQueue['current']>): number {
+  return current.endsAtMs ?? current.startedAtMs + bannerDurationMs(current.event.kind);
 }
 
 function maxWaitMs(kind: ScoreboardEventKind): number {
@@ -305,6 +310,18 @@ export function enqueueEvents(q: BannerQueue, events: readonly ScoreboardEvent[]
 }
 
 /**
+ * 지금 떠 있는 골 띠의 골이 취소됐으면(같은 경기·같은 쪽의 점수가 그 골 아래로 내려감) 그 띠를 곧바로 나가게 한다 — 나가는 시간(240ms)만 남기고
+ * 끝내며, 이어지는 쉬는 시간은 줄어든 끝 시각부터 센다. 이미 그보다 일찍 끝날 띠는 늘리지 않는다. 기다리던 골은 `enqueueEvents` 가 뺀다.
+ */
+export function exitCancelledGoalBanner(q: BannerQueue, events: readonly ScoreboardEvent[], nowMs: number): BannerQueue {
+  const { current } = q;
+  if (current === null || current.event.kind !== 'goal') return q;
+  if (!events.some((event) => event.kind === 'goal_cancelled' && isCancelledGoal(current.event, event))) return q;
+  const endsAtMs = nowMs + SCOREBOARD_TIMING.bannerOutMs;
+  return endsAtMs >= bannerEndMs(current) ? q : { ...q, current: { ...current, endsAtMs } };
+}
+
+/**
  * `nowMs` 시점의 줄 상태. 떠 있던 띠가 끝났으면 내리고 쉬는 시간을 시작하며, 쉬는 시간이 지났으면 다음 띠를 띄운다.
  * 너무 오래 기다린 띠는 버린다. 호출 간격에 기대지 않는다 — 다음 경계(`nextBannerBoundaryMs`)에 맞춰 부르면 된다.
  */
@@ -312,7 +329,7 @@ export function advanceQueue(q: BannerQueue, nowMs: number): BannerQueue {
   let { current, nextFreeAtMs } = q;
   let waiting = q.waiting.filter((event) => nowMs - event.detectedAtMs <= maxWaitMs(event.kind));
   if (current !== null) {
-    const endMs = current.startedAtMs + bannerDurationMs(current.event.kind);
+    const endMs = bannerEndMs(current);
     if (nowMs >= endMs) {
       current = null;
       nextFreeAtMs = endMs + SCOREBOARD_TIMING.bannerGapMs;
@@ -328,7 +345,7 @@ export function advanceQueue(q: BannerQueue, nowMs: number): BannerQueue {
 
 /** 줄 상태가 다음에 바뀔 수 있는 시각(떠 있는 띠가 끝나는 때, 또는 다음 띠가 나갈 수 있는 때). 할 일이 없으면 `null`. */
 export function nextBannerBoundaryMs(q: BannerQueue): number | null {
-  if (q.current !== null) return q.current.startedAtMs + bannerDurationMs(q.current.event.kind);
+  if (q.current !== null) return bannerEndMs(q.current);
   return q.waiting.length > 0 ? q.nextFreeAtMs : null;
 }
 

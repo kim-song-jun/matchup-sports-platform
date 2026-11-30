@@ -10,6 +10,7 @@ import {
   diffSnapshots,
   enqueueEvents,
   eventsForField,
+  exitCancelledGoalBanner,
   nextBannerBoundaryMs,
   scorerKey,
   type BoardSnapshot,
@@ -496,3 +497,63 @@ describe('띠 줄', () => {
     expect(eventsForField([a, b, none], null)).toEqual([none]);
   });
 });
+
+describe('떠 있는 골의 취소(R30)', () => {
+  const order = ['field-a', 'field-b', 'field-c'];
+  const cancel = (overrides: Partial<ScoreboardEvent> = {}) =>
+    ev('goal_cancelled', { side: 'home', banner: false, scoreAfter: { home: 0, away: 0 }, ...overrides });
+  const showingGoal = (overrides: Partial<ScoreboardEvent> = {}) => {
+    const goal = ev('goal', { side: 'home', scoreAfter: { home: 1, away: 0 }, ...overrides });
+    return { goal, queue: advanceQueue(enqueueEvents(EMPTY_QUEUE, [goal], order), 1_000) };
+  };
+
+  it('그 골의 취소가 오면 지금 시각부터 나가는 시간(240ms)만 남기고 끝낸다', () => {
+    const { goal, queue } = showingGoal();
+
+    const next = exitCancelledGoalBanner(queue, [cancel()], 5_000);
+
+    expect(next.current?.event).toBe(goal);
+    expect(nextBannerBoundaryMs(next)).toBe(5_000 + SCOREBOARD_TIMING.bannerOutMs);
+    expect(advanceQueue(next, 5_240).current).toBeNull();
+    expect(advanceQueue(next, 5_239).current?.event).toBe(goal);
+  });
+
+  it('끝난 뒤 쉬는 시간은 줄어든 끝 시각부터 센다', () => {
+    const { queue } = showingGoal();
+    const waiting = ev('goal', { fixtureId: 'fx-2', fieldId: 'field-c', detectedAtMs: 1_000 });
+    const queued = enqueueEvents(queue, [waiting], order);
+
+    const ended = advanceQueue(exitCancelledGoalBanner(queued, [cancel()], 5_000), 5_240);
+
+    expect(ended.nextFreeAtMs).toBe(5_240 + SCOREBOARD_TIMING.bannerGapMs);
+    expect(advanceQueue(ended, 5_839).current).toBeNull();
+    expect(advanceQueue(ended, 5_840).current?.event).toBe(waiting);
+  });
+
+  it('이미 240ms 안에 끝날 띠는 늘리지 않는다', () => {
+    const { queue } = showingGoal();
+
+    expect(exitCancelledGoalBanner(queue, [cancel()], 8_900)).toBe(queue);
+  });
+
+  it('다른 경기·다른 쪽·점수가 그 골 아래로 내려가지 않는 취소, 골이 아닌 띠는 건드리지 않는다', () => {
+    const { queue } = showingGoal();
+
+    expect(exitCancelledGoalBanner(queue, [cancel({ fixtureId: 'fx-other' })], 5_000)).toBe(queue);
+    expect(exitCancelledGoalBanner(queue, [cancel({ side: 'away' })], 5_000)).toBe(queue);
+    expect(exitCancelledGoalBanner(queue, [cancel({ scoreAfter: { home: 1, away: 0 } })], 5_000)).toBe(queue);
+    expect(exitCancelledGoalBanner(queue, [], 5_000)).toBe(queue);
+
+    const yellow = advanceQueue(enqueueEvents(EMPTY_QUEUE, [ev('yellow')], order), 1_000);
+    expect(exitCancelledGoalBanner(yellow, [cancel()], 5_000)).toBe(yellow);
+    expect(exitCancelledGoalBanner(EMPTY_QUEUE, [cancel()], 5_000)).toBe(EMPTY_QUEUE);
+  });
+
+  it('둘째 골(2 : 0)이 떠 있을 때 점수가 1 : 0 으로 내려가는 취소도 그 골을 취소한 것이다', () => {
+    const { goal, queue } = showingGoal({ scoreAfter: { home: 2, away: 0 } });
+
+    expect(exitCancelledGoalBanner(queue, [cancel({ scoreAfter: { home: 1, away: 0 } })], 5_000).current?.event).toBe(goal);
+    expect(nextBannerBoundaryMs(exitCancelledGoalBanner(queue, [cancel({ scoreAfter: { home: 1, away: 0 } })], 5_000))).toBe(5_240);
+  });
+});
+

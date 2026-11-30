@@ -9,6 +9,7 @@ import type { V1TournamentDetail } from '@/types/api';
 import { ANextStrip, BoardA } from './board-a';
 import { BRecentStrip, BoardB } from './board-b';
 import { BoardC, CNextStrip } from './board-c';
+import { leftPanelState } from './board-c-model';
 import { EventBanner } from './event-banner';
 import { SCOREBOARD_TIMING } from './scoreboard-constants';
 import { ScoreboardEmpty, emptyPlacement, emptyStateFor, type EmptyKind } from './scoreboard-empty';
@@ -124,7 +125,7 @@ export function ScoreboardPageClient({
     [data.eventBatch, singleField, boardField],
   );
   const fieldOrder = useMemo(() => todayFields.map((field) => field.id), [todayFields]);
-  // 모드 C: 띠가 시작될 때 진행 중인 그 경기로 왼쪽 「지금 경기」를 바꾸고 20초를 다시 센다
+  // 모드 C: 왼쪽 「지금 경기」가 다른 경기를 보여 주고 있을 때만 띠가 시작될 때 진행 중인 그 경기로 바꾸고 20초를 다시 센다
   const [focus, setFocus] = useState<{ fixtureId: string; sinceMs: number } | null>(null);
   const { interrupt } = rotation;
   const onBannerStart = useCallback(
@@ -136,9 +137,13 @@ export function ScoreboardPageClient({
       }
       if (params.mode !== 'c') return;
       const entry = entries.find((candidate) => candidate.fixtureId === event.fixtureId);
-      if (entry?.status === 'live') setFocus({ fixtureId: entry.fixtureId, sinceMs: Date.now() });
+      if (entry?.status !== 'live') return;
+      const nowMs = Date.now();
+      const left = leftPanelState({ entries, kind, nowMs, todayKst, endedSeenAtMs: data.endedSeenAtMs, startedAtMs, focus });
+      if (left.type === 'match' && left.entry.fixtureId === entry.fixtureId) return;
+      setFocus({ fixtureId: entry.fixtureId, sinceMs: nowMs });
     },
-    [autoMode, interrupt, params.mode, entries],
+    [autoMode, interrupt, params.mode, entries, kind, todayKst, data.endedSeenAtMs, startedAtMs, focus],
   );
   const bannerQueue = useBannerQueue(bannerBatch, {
     enabled: data.schedule !== null,

@@ -393,8 +393,8 @@ TeamMeet은 금융 앱이 아니다. 사용자가 첫 3초에 읽어야 할 것�
 | `sb-digit-fix` | 골 취소의 새 숫자 | 불투명 0 → 1(움직임 없음 — 축하가 아니라 정정) | 240ms · `--ease-standard` |
 | `sb-ring` | 골 난 경기 칸 | 바깥 테두리 0.375u `--blue500`, 불투명 0 → 1 → 0 | 800ms × 3번 = 2.4초 · `--ease-standard` |
 | `sb-chip-swap` | 바뀐 상태 칩·「골」·「득점 취소」 칩 | 불투명 0 → 1 | 160ms(`--duration-base`) |
-| `sb-banner-in` | 띠 | `translateY(100% → 0)`, 불투명 0 → 1 | 320ms · `--ease-out` |
-| `sb-banner-out` | 띠 | `translateY(0 → 100%)`, 불투명 1 → 0 | 240ms(`--duration-slow`) · `--ease-standard` |
+| `sb-banner-in` | 띠 | `translateY(100% → 0)`, 불투명 0 → 1 | 320ms(`--sb-banner-in-duration`) · `--ease-out` |
+| `sb-banner-out` | 띠 | `translateY(0 → 100%)`, 불투명 1 → 0 | 240ms(`--sb-banner-out-duration`) · `--ease-standard` |
 
 - 띠는 띠 칸 안에서만 움직이고 판 본문을 가리지 않는다
 - `prefers-reduced-motion: reduce` 에서는 키프레임을 모두 끈다(`animation: none`). 숫자는 곧바로 바뀌고, 띠는 곧바로 나타나 같은 시간 머문 뒤 곧바로 사라진다. 테두리는 깜빡이지 않고 2.4초 동안 그대로 켜 두며, 「골」·「득점 취소」 칩은 그대로 나온다(강조는 남기고 움직임만 뺀다)

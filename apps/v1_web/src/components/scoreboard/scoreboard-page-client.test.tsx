@@ -483,6 +483,16 @@ describe('ScoreboardPageClient', () => {
       });
     });
 
+    it('A: 오늘 모든 구장의 경기가 끝나도 그 구장의 마지막 결과를 판에 둔다(D-d)', async () => {
+      const backend = tournamentBackend([ended({ scheduledAt: TODAY_10, score: { home: 2, away: 1, penalties: null } })]);
+      const { container } = await mountMode(backend, { mode: 'a' });
+
+      expect(screen.queryByRole('heading', { name: '모든 경기가 끝났어요' })).not.toBeInTheDocument();
+      expect(container.querySelector('[data-sb-board="a"]')).toHaveAttribute('data-fixture-id', 'fx-end');
+      expect(region(container, 'head')).toHaveTextContent('A구장');
+      expect(container.querySelector('[data-sb-board="a"] [data-sb-score]')).toHaveTextContent(/2.*1/);
+    });
+
     it('받기 중 404 뒤에는 A·B 판도 띠 칸도 남기지 않는다', async () => {
       for (const mode of ['a', 'b'] as const) {
         const backend = tournamentBackend([live(), liveB(), nextAt('n1', '05:30')]);

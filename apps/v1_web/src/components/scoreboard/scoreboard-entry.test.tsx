@@ -206,7 +206,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     server.use(...backend.handlers);
     return backend;
   }
-  const openSheet = () => fireEvent.click(screen.getByRole('button', { name: /전광판으로 보기/ }));
+  const openSheet = () => fireEvent.click(screen.getByRole('button', { name: /전체 화면 보기/ }));
   const openLink = () => screen.getByRole('link', { name: /새 창으로 열기/ });
   const pickMode = (name: RegExp) => fireEvent.click(screen.getByRole('radio', { name }));
   const hrefOf = (link: HTMLElement) => new URL(link.getAttribute('href') ?? '', 'http://localhost');
@@ -250,7 +250,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     ]);
     renderEntry(tournament());
     openSheet();
-    const dialog = await screen.findByRole('dialog', { name: '전광판으로 보기' });
+    const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
     await screen.findByRole('option', { name: 'B구장' });
     expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['A구장', 'B구장']);
 
@@ -268,7 +268,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     serve([fieldEntry('A 구장', { scheduledAt: TODAY_10 }), fieldEntry('B구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());
     openSheet();
-    const dialog = await screen.findByRole('dialog', { name: '전광판으로 보기' });
+    const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
     await screen.findByRole('option', { name: 'B구장' });
 
     pickMode(/한 구장/);
@@ -322,7 +322,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     );
     renderEntry(lg);
     openSheet();
-    const dialog = await screen.findByRole('dialog', { name: '전광판으로 보기' });
+    const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
     await screen.findByRole('option', { name: '망원 풋살장' });
     expect(within(dialog).getAllByRole('option').map((option) => option.textContent)).toEqual(['망원 풋살장', '성수 풋살장']);
 

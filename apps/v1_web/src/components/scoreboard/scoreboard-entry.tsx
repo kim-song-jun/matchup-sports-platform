@@ -121,7 +121,7 @@ function ScoreboardEntrySheet({ tournamentId, onClose }: { tournamentId: string;
   const copyNotice = copy !== null && copy.address === address ? copy : null;
 
   return createPortal(
-    <BottomSheet open onClose={onClose} title="전광판으로 보기">
+    <BottomSheet open onClose={onClose} title="전체 화면 보기">
       <div className={styles.sheet}>
         <p className={`tm-text-body ${styles.lead}`}>TV·모니터에 띄울 화면을 골라요. 고른 대로 주소가 만들어져요.</p>
 
@@ -216,7 +216,7 @@ function ScoreboardEntrySheet({ tournamentId, onClose }: { tournamentId: string;
   );
 }
 
-/** 공개 대회·리그 상세의 「전광판으로 보기」 줄. 누르면 화면·구장·화면색을 고르는 창이 열린다. */
+/** 공개 대회·리그 상세의 「전체 화면 보기」 줄. 누르면 화면·구장·화면색을 고르는 창이 열린다. */
 export function ScoreboardEntry({ tournament }: { tournament: V1TournamentDetail }) {
   const [open, setOpen] = useState(false);
   if (!shouldShowScoreboardEntry(tournament)) return null;
@@ -226,7 +226,7 @@ export function ScoreboardEntry({ tournament }: { tournament: V1TournamentDetail
       <button type="button" className={styles.trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Tv size={20} aria-hidden="true" className={styles.triggerIcon} />
         <span className={styles.triggerLabel}>
-          전광판으로 보기
+          전체 화면 보기
           <ChevronRight size={16} aria-hidden="true" />
         </span>
         <span className={styles.triggerHint}>TV 화면 고르기</span>

@@ -632,10 +632,10 @@ describe('다른 팀으로 신청하기', () => {
 });
 
 /**
- * 「전광판으로 보기」 입구 — 기존 진행 입구(진행 중인 대회·리그 보기 / 일정 보기)의 문구·목적지는 그대로 두고 그 바로 아래에만 붙는다.
+ * 「전체 화면 보기」 입구 — 기존 진행 입구(진행 중인 대회·리그 보기 / 일정 보기)의 문구·목적지는 그대로 두고 그 바로 아래에만 붙는다.
  * jsdom 은 CSS 를 적용하지 않아 모바일 묶음과 데스크톱 진행 칸이 함께 그려진다.
  */
-describe('공개 상세 — 전광판으로 보기 입구 자리', () => {
+describe('공개 상세 — 전체 화면 보기 입구 자리', () => {
   afterEach(() => vi.useRealTimers());
 
   const NOW = new Date('2026-10-19T03:00:00Z'); // 한국 시각 10월 19일 12:00
@@ -646,7 +646,7 @@ describe('공개 상세 — 전광판으로 보기 입구 자리', () => {
   const tournamentWith = (status: V1TournamentStatus) => makeTournament({
     id: 't-sb', status, format: 'knockout', fixtures: [makeDetailFixture({ id: 'fx-sb' })],
   });
-  const entryButtons = () => screen.queryAllByRole('button', { name: /전광판으로 보기/ });
+  const entryButtons = () => screen.queryAllByRole('button', { name: /전체 화면 보기/ });
   const mobileEntry = (container: HTMLElement) => container.querySelector('.tm-tournament-detail-entry') as HTMLElement;
   const rail = (name: string) => screen.getByRole('complementary', { name });
 
@@ -656,7 +656,7 @@ describe('공개 상세 — 전광판으로 보기 입구 자리', () => {
     const entry = mobileEntry(container);
     expect(entry.children[0]).toHaveAttribute('aria-label', '일정 보기');
     expect(entry.children[0]).toHaveAttribute('href', '/tournaments/league-sb/bracket');
-    expect(entry.children[1]).toBe(within(entry).getByRole('button', { name: /전광판으로 보기/ }));
+    expect(entry.children[1]).toBe(within(entry).getByRole('button', { name: /전체 화면 보기/ }));
     expect(entry.children).toHaveLength(2);
   });
 
@@ -665,11 +665,11 @@ describe('공개 상세 — 전광판으로 보기 입구 자리', () => {
     const { container } = render(<TournamentDetailView tournament={leagueAt('2026-10-19T05:00:00Z')} myRegistration={null} />);
     const entry = mobileEntry(container);
     expect(entry.children[0]).toHaveAttribute('aria-label', '진행 중인 리그 보기');
-    expect(entry.children[1]).toBe(within(entry).getByRole('button', { name: /전광판으로 보기/ }));
+    expect(entry.children[1]).toBe(within(entry).getByRole('button', { name: /전체 화면 보기/ }));
 
     const link = within(rail('리그 진행 상태')).getByRole('link', { name: '진행 중인 리그 보기' });
     expect(link).toHaveAttribute('href', '/tournaments/league-sb/bracket');
-    expect(link.nextElementSibling).toBe(within(rail('리그 진행 상태')).getByRole('button', { name: /전광판으로 보기/ }));
+    expect(link.nextElementSibling).toBe(within(rail('리그 진행 상태')).getByRole('button', { name: /전체 화면 보기/ }));
     expect(entryButtons()).toHaveLength(2);
   });
 
@@ -677,7 +677,7 @@ describe('공개 상세 — 전광판으로 보기 입구 자리', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
     render(<TournamentDetailView tournament={leagueAt('2026-10-26T05:00:00Z')} myRegistration={null} />);
     const link = within(rail('리그 진행 상태')).getByRole('link', { name: '일정 보기' });
-    expect(link.nextElementSibling).toBe(within(rail('리그 진행 상태')).getByRole('button', { name: /전광판으로 보기/ }));
+    expect(link.nextElementSibling).toBe(within(rail('리그 진행 상태')).getByRole('button', { name: /전체 화면 보기/ }));
   });
 
   it.each([
@@ -687,11 +687,11 @@ describe('공개 상세 — 전광판으로 보기 입구 자리', () => {
     const { container } = render(<TournamentDetailView tournament={tournamentWith(status)} myRegistration={null} />);
     const entry = mobileEntry(container);
     expect(entry.children[0]).toHaveAttribute('aria-label', label);
-    expect(entry.children[1]).toBe(within(entry).getByRole('button', { name: /전광판으로 보기/ }));
+    expect(entry.children[1]).toBe(within(entry).getByRole('button', { name: /전체 화면 보기/ }));
 
     const desktop = rail(railName);
     const link = desktop.querySelector('a[href="/tournaments/t-sb/bracket"]') as HTMLElement;
-    expect(link.nextElementSibling).toBe(within(desktop).getByRole('button', { name: /전광판으로 보기/ }));
+    expect(link.nextElementSibling).toBe(within(desktop).getByRole('button', { name: /전체 화면 보기/ }));
   });
 
   it('고르기 창은 묶음 밖(body)에 뜬다 — 고정 묶음의 쌓임 맥락에 갇히지 않는다', () => {
@@ -701,9 +701,9 @@ describe('공개 상세 — 전광판으로 보기 입구 자리', () => {
     try {
       const { container } = render(<TournamentDetailView tournament={leagueAt('2026-10-26T05:00:00Z')} myRegistration={null} />);
       const entry = mobileEntry(container);
-      fireEvent.click(within(entry).getByRole('button', { name: /전광판으로 보기/ }));
+      fireEvent.click(within(entry).getByRole('button', { name: /전체 화면 보기/ }));
 
-      const dialog = screen.getByRole('dialog', { name: '전광판으로 보기' });
+      const dialog = screen.getByRole('dialog', { name: '전체 화면 보기' });
       expect(entry.contains(dialog)).toBe(false);
       expect(rail('리그 진행 상태').contains(dialog)).toBe(false);
       expect(container.contains(dialog)).toBe(false);

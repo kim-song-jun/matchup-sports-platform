@@ -108,7 +108,14 @@ export function resolveField(
   if (wanted === '' || first === null) return { field: first, notice: null };
   const found = targets.find((field) => field.id === wanted) ?? targets.find((field) => field.name === wanted);
   if (found !== undefined) return { field: found, notice: null };
-  return { field: first, notice: `주소의 구장(${wanted})을 찾지 못해 ${josa(first.name, ['을', '를'])} 보여 줘요` };
+  return { field: first, notice: `주소의 구장(${clipForDisplay(wanted)})을 찾지 못해 ${josa(first.name, ['을', '를'])} 보여 줘요` };
+}
+
+/** 글자(코드 포인트) 단위로 자르고 잘렸으면 「…」 를 붙인다. */
+function clipForDisplay(text: string): string {
+  const chars = Array.from(text);
+  const max = SCOREBOARD_LAYOUT.fieldParamDisplayMax;
+  return chars.length <= max ? text : `${chars.slice(0, max).join('')}…`;
 }
 
 export interface FieldNow {
@@ -168,7 +175,7 @@ export function nextMatchLine(next: PublicScheduleEntry | null, kind: Scoreboard
   return kind === 'league' ? `다음 경기 ${next.round} · ${when}` : `다음 경기 ${when}`;
 }
 
-/** 날짜와 상관없이 지금 이후 가장 가까운 예정 경기. 리그 빈 상태가 주차를 붙이려고 경기째 돌려준다. */
+/** 날짜와 상관없이 가장 가까운 예정 경기 — 지금 이후이거나 오늘 지연 시작을 기다리는 경기(R20). 리그 빈 상태가 주차를 붙이려고 경기째 돌려준다. */
 export function nextMatch(entries: readonly PublicScheduleEntry[], nowMs: number): PublicScheduleEntry | null {
   return entries.filter((entry) => isUpcoming(entry, nowMs)).sort(byTime)[0] ?? null;
 }

@@ -4,13 +4,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronRight, Copy, ExternalLink, Tv } from 'lucide-react';
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useV1DataSource } from '@/components/providers/v1-data-source';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { Button } from '@/components/v1-ui/button';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
-import { v1Get } from '@/lib/api-client';
 import { isBracketPublished } from '@/lib/bracket-visibility';
+import { isLeagueFixtureCancelled } from '@/lib/competition-status';
 import { extractErrorMessage } from '@/lib/error-message';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { scoreboardHref, type ScoreboardMode, type ScoreboardTheme } from '@/lib/scoreboard-route';
@@ -34,9 +35,7 @@ const COPY_FAILED = '주소를 복사하지 못했어요. 주소를 길게 눌�
 export function shouldShowScoreboardEntry(tournament: V1TournamentDetail): boolean {
   if (tournament.status !== 'in_progress' && tournament.status !== 'closed') return false;
   if (scoreboardKindOf(tournament) === 'league') {
-    return tournament.leagueFixtures.some(
-      (fixture) => fixture.status !== 'cancelled' && fixture.gameState !== 'CANCELLED',
-    );
+    return tournament.leagueFixtures.some((fixture) => !isLeagueFixtureCancelled(fixture));
   }
   return (
     isBracketPublished(tournament.bracketPublishedAt, tournament.bracketPublishScheduledAt) &&
@@ -84,6 +83,7 @@ function ScoreboardEntrySheet({ tournamentId, onClose }: { tournamentId: string;
   const [theme, setTheme] = useState<ScoreboardTheme>('dark');
   const [pickedField, setPickedField] = useState<string | null>(null);
   const [copy, setCopy] = useState<{ address: string; ok: boolean } | null>(null);
+  const { v1Get } = useV1DataSource();
 
   // 창이 떠 있는 동안에만 받는다 — 열 때마다 그날 기준으로 다시 고른다.
   const fields = useQuery({

@@ -53,6 +53,7 @@ import { TournamentInquirySection } from '@/components/tournaments/tournament-in
 import { getTournamentAnnouncementCategoryLabel } from '@/components/tournaments/tournament-announcement-category';
 import { fixtureStatusLabel } from '@/components/public-game-records/format';
 import { competitionFormatLabel, competitionNounOf, isLeagueCompetition } from '@/lib/competition-kind';
+import { isLeagueFixtureCancelled } from '@/lib/competition-status';
 import { bracketTrackLabel, orderedBracketTracks } from '@/lib/bracket-track';
 import {
   formatTournamentDateShort,
@@ -534,7 +535,7 @@ export function isTournamentEntryLive(tournament: V1TournamentDetail, today: str
   if (tournament.status !== 'in_progress') return false;
   if (tournament.kind !== 'regular_league') return true;
   return tournament.leagueFixtures.some((fixture) => {
-    if (fixture.status === 'cancelled' || fixture.gameState === 'CANCELLED') return false;
+    if (isLeagueFixtureCancelled(fixture)) return false;
     const startAt = new Date(fixture.startAt);
     return Number.isFinite(startAt.getTime()) && toKstDateString(startAt) === today;
   });

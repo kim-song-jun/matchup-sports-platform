@@ -162,12 +162,11 @@ export function ScoreboardPageClient({
     return index === -1 ? null : Math.floor(index / bGridLayout(todayFields.length).perPage);
   }, [autoMode, params.mode, banner, todayFields]);
 
+  const scheduleEmpty = emptyStateFor({ kind, mode: boardMode, schedule: data.schedule, entries, todayKst, nowMs, fieldCount });
+  // 한 구장 화면의 오늘 경기 없음은 판이 그린다 — 전체 일정의 다음 경기가 아니라 그 구장의 다음 경기 날짜를 알려야 한다
+  const boardOwnsNoToday = scheduleEmpty === 'no_today' && singleField && boardField !== null;
   const emptyKind: EmptyKind | null =
-    data.status === 'not_found'
-      ? 'private'
-      : data.status === 'loading' || nowMs === 0
-        ? 'loading'
-        : emptyStateFor({ kind, mode: boardMode, schedule: data.schedule, entries, todayKst, nowMs, fieldCount });
+    data.status === 'not_found' ? 'private' : data.status === 'loading' || nowMs === 0 ? 'loading' : boardOwnsNoToday ? null : scheduleEmpty;
 
   // 404 뒤에도 훅은 마지막 시계·끝난 경기 기록을 들고 있다 — 일정이 있을 때만 판에 넘긴다
   let board: ReactNode = null;

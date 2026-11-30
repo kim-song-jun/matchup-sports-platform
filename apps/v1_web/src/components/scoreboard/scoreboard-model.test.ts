@@ -103,6 +103,22 @@ describe('주소의 구장 찾기', () => {
     expect(resolveField([], null)).toEqual({ field: null, notice: null });
   });
 
+  it('안내에 싣는 주소의 구장은 40자까지만 — 길게 꾸민 주소로 아무 글이나 TV 에 띄우지 못한다', () => {
+    const long = '가'.repeat(100);
+    const { field, notice } = resolveField(fields, long);
+
+    expect(field).toBe(fields[0]);
+    expect(notice).toBe(`주소의 구장(${'가'.repeat(40)}…)을 찾지 못해 A구장을 보여 줘요`);
+    expect(resolveField(fields, '가'.repeat(40)).notice).toBe(`주소의 구장(${'가'.repeat(40)})을 찾지 못해 A구장을 보여 줘요`);
+  });
+
+  it('주소의 구장이 길어도 이름이 같으면 찾는다 — 자르는 것은 보이는 글자뿐', () => {
+    const longName = '나'.repeat(60);
+    const longFields = buildFieldList([makeEntry({ fieldId: 'field-long', fieldName: longName })]);
+
+    expect(resolveField(longFields, longName)).toEqual({ field: longFields[0], notice: null });
+  });
+
   it('주소에 구장이 없으면 첫 구장을 안내 없이 보여 준다', () => {
     expect(resolveField(fields, null)).toEqual({ field: fields[0], notice: null });
     expect(resolveField(fields, '')).toEqual({ field: fields[0], notice: null });
@@ -202,7 +218,7 @@ describe('오늘·다음 경기', () => {
     expect(upcomingEntries(list, NOW, TODAY_KST, 10).map((x) => x.fixtureId)).toEqual(['past', 'a', 'b', 'c', 'd']);
   });
 
-  it('nextMatch 는 날짜와 상관없이 지금 이후 가장 가까운 예정 경기, 없으면 null', () => {
+  it('nextMatch 는 날짜와 상관없이 가장 가까운 예정 경기(지금 이후이거나 오늘 지연 시작을 기다리는 경기), 없으면 null', () => {
     const mk = (id: string, at: string, over: Partial<PublicScheduleEntry> = {}) => makeLeagueEntry({ fixtureId: id, status: 'scheduled', score: null, scoreStatus: 'unavailable', scheduledAt: at, ...over });
     const list = [mk('w5', kst('2026-12-20', 10), { round: '5주차' }), mk('w4', kst('2026-12-13', 10), { round: '4주차' }), mk('old', kst('2026-11-29', 10), { round: '2주차' }), makeLeagueEntry({ fixtureId: 'done', status: 'ended' })];
     expect(nextMatch(list, NOW)?.fixtureId).toBe('w4');

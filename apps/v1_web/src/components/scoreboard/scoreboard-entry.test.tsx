@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { HttpResponse, http } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { V1DataSourceProvider, liveV1DataSource } from '@/components/providers/v1-data-source';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { makeDetail, makeDetailFixture, makeEntry, makeLeagueDetail, makeLeagueEntry, makeSchedule } from '@/test/msw/scoreboard-fixtures';
 import { createScoreboardBackend } from '@/test/msw/scoreboard-handlers';
@@ -224,6 +225,21 @@ describe('ScoreboardEntry — 고르기 창', () => {
     openSheet();
     await screen.findByRole('option', { name: 'A구장' });
     expect(backend.scheduleRequests).toEqual([{ cursor: null, limit: String(SCOREBOARD_TIMING.schedulePageLimit) }]);
+  });
+
+  it('구장 일정은 화면에 주어진 데이터 소스로 받는다 — 전역 클라이언트를 직접 부르지 않는다', async () => {
+    const v1Get = vi.fn().mockResolvedValue(makeSchedule([fieldEntry('A구장', { scheduledAt: TODAY_10 })]));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <V1DataSourceProvider source={{ ...liveV1DataSource, v1Get }}>
+          <ScoreboardEntry tournament={tournament()} />
+        </V1DataSourceProvider>
+      </QueryClientProvider>,
+    );
+    openSheet();
+
+    await screen.findByRole('option', { name: 'A구장' });
+    expect(v1Get).toHaveBeenCalledWith('/tournaments/t1/schedule', { limit: SCOREBOARD_TIMING.schedulePageLimit });
   });
 
   it('모드·구장·화면색을 고르면 그대로 주소가 만들어지고 새 창으로 열린다', async () => {

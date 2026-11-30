@@ -700,9 +700,11 @@
 
 .cTimerFill {
   display: block;
+  inline-size: 100%;
   block-size: 100%;
   background: var(--blue500);
-  transition: width 1s linear;
+  transform-origin: left center;
+  transition: transform 1s linear;
 }
 
 /* 순위표 */

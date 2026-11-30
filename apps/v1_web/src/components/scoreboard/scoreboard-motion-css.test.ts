@@ -85,6 +85,25 @@ describe('전광판 움직임 — 키프레임 명세(§10.5)', () => {
     }
   });
 
+  it('전환(transition)도 transform 과 opacity 만 움직인다 — 24시간 켜 두는 TV 에서 배치를 다시 계산하지 않는다', () => {
+    const transitions = TOP.flatMap((block) =>
+      [block, ...blocksOf(block.body)].flatMap((inner) =>
+        declarations(inner.body)
+          .filter(([property]) => property === 'transition' || property === 'transition-property')
+          .map(([, value]) => ({ selector: inner.header, value })),
+      ),
+    ).filter((rule) => rule.value !== 'none');
+
+    expect(transitions.length).toBeGreaterThan(0);
+    for (const { selector, value } of transitions) {
+      const properties = value
+        .split(',')
+        .map((part) => part.trim().split(/\s+/)[0])
+        .filter((property) => property !== '' && property !== 'none');
+      for (const property of properties) expect(['transform', 'opacity'], `${selector}: ${property}`).toContain(property);
+    }
+  });
+
   it.each(SPEC)('$name 은 명세의 길이와 곡선으로 쓰인다', ({ name, time, ease }) => {
     const uses = animatedRules.filter((rule) => rule.value.split(/\s+/).includes(name));
 

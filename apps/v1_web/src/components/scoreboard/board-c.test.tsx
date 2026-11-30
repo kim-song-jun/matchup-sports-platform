@@ -457,14 +457,14 @@ describe('오른쪽 판 — 대회', () => {
     expect([...rot.children].map((pill) => pill.textContent)).toEqual(['A조 순위', 'B조 순위', '결선 대진']);
     expect(rot.querySelector('[data-active="true"]')).toHaveTextContent('A조 순위');
     expect(rot.querySelectorAll('[data-active="true"]')).toHaveLength(1);
-    expect(right().querySelector('[data-sb-timer]')).toHaveStyle({ width: '0%' });
+    expect(right().querySelector('[data-sb-timer]')).toHaveStyle({ transform: 'scaleX(0)' });
 
     at(NOW + 5_000);
-    expect(right().querySelector('[data-sb-timer]')).toHaveStyle({ width: '33.3%' });
+    expect(right().querySelector('[data-sb-timer]')).toHaveStyle({ transform: 'scaleX(0.333)' });
 
     at(NOW + SCOREBOARD_TIMING.cRightPageMs + 7_500);
     expect(rot.querySelector('[data-active="true"]')).toHaveTextContent('B조 순위');
-    expect(right().querySelector('[data-sb-timer]')).toHaveStyle({ width: '50%' });
+    expect(right().querySelector('[data-sb-timer]')).toHaveStyle({ transform: 'scaleX(0.5)' });
   });
 
   it('쪽이 하나면 알약 줄도 막대도 없고 넘기지 않는다', () => {

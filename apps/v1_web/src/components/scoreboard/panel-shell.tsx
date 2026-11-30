@@ -8,8 +8,8 @@ export interface PanelPager {
   progress: number;
 }
 
-function percent(ratio: number): string {
-  return `${Math.round(ratio * 1000) / 10}%`;
+function scaleX(ratio: number): string {
+  return `scaleX(${Math.round(ratio * 1000) / 1000})`;
 }
 
 /** C 오른쪽 판의 겉틀 — 쪽 제목, 쪽이 여럿일 때만 알약 줄과 15초 막대. 순위·대진·그날 경기 쪽이 같은 머리를 쓴다. */
@@ -42,7 +42,7 @@ export function PanelShell({
             ))}
           </div>
           <div className={styles.cTimer} aria-hidden="true">
-            <span key={pager.activeIndex} className={styles.cTimerFill} data-sb-timer style={{ width: percent(pager.progress) }} />
+            <span key={pager.activeIndex} className={styles.cTimerFill} data-sb-timer style={{ transform: scaleX(pager.progress) }} />
           </div>
         </>
       )}

@@ -56,4 +56,6 @@ export const SCOREBOARD_LAYOUT = {
   /** 한 팀 득점자 줄이 이 수까지는 가장 크게, 그다음 단계까지는 작게, 넘으면 두 열로 */
   aScorersRoomyMax: 3,
   aScorersCompactMax: 5,
+  /** 주소의 구장을 못 찾았다는 안내에 싣는 글자 수 — 주소로 긴 글을 화면에 올리지 못하게 */
+  fieldParamDisplayMax: 40,
 } as const;

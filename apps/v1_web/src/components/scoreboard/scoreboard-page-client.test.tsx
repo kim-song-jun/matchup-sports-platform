@@ -414,6 +414,75 @@ describe('ScoreboardPageClient', () => {
       expect(region(container, 'foot')).not.toHaveTextContent('찾지 못해');
     });
 
+    describe('오늘 경기가 하나도 없는 날(리그)', () => {
+      const leagueEntry = (fixtureId: string, fieldId: string, fieldName: string, scheduledAt: string, round: string) =>
+        makeLeagueEntry({
+          fixtureId,
+          round,
+          status: 'scheduled',
+          scoreStatus: 'unavailable',
+          score: null,
+          clock: null,
+          fieldId,
+          fieldName,
+          venue: fieldName,
+          scheduledAt,
+        });
+      const noMatchToday = () => [
+        leagueEntry('lg-mangwon', 'field-mangwon', '망원 풋살장', NEXT_WEEK_10, '4주차'),
+        leagueEntry('lg-seongsu', 'field-seongsu', '성수 풋살장', '2026-12-19T01:00:00.000Z', '5주차'),
+      ];
+      const mountLeague = async (params: Partial<ScoreboardParams>) => {
+        const entries = noMatchToday();
+        const seed = makeLeagueDetail({ entries });
+        const backend = createScoreboardBackend({ detail: seed, schedule: makeLeagueSchedule(entries, [makeLeagueStanding()]) });
+        return mountMode(backend, { mode: 'a', ...params }, seed);
+      };
+
+      it('머리에 그 구장 이름, 본문에 다른 구장이 아니라 그 구장의 다음 경기 날짜를 보인다', async () => {
+        const { container } = await mountLeague({ field: '성수 풋살장' });
+
+        expect(region(container, 'head')).toHaveTextContent('성수 풋살장');
+        expect(region(container, 'body')).toHaveTextContent('다음 경기 5주차 · 12월 19일 (토) 10:00');
+        expect(region(container, 'body')).not.toHaveTextContent('12월 12일');
+        expect(container.querySelector('[data-sb-empty="no_today"]')).toBeNull();
+        expect(container.querySelector('[data-sb-board="a"]')).toHaveAttribute('data-field-id', 'field-seongsu');
+        expect(region(container, 'foot')).not.toHaveTextContent('찾지 못해');
+      });
+
+      it('주소의 구장을 못 찾으면 첫 구장의 다음 경기를 보이고 안내를 계속 띄운다', async () => {
+        const { container } = await mountLeague({ field: '성수 풋살 장' });
+
+        expect(region(container, 'head')).toHaveTextContent('망원 풋살장');
+        expect(region(container, 'body')).toHaveTextContent('다음 경기 4주차 · 12월 12일 (토) 10:00');
+        expect(region(container, 'foot')).toHaveTextContent('주소의 구장(성수 풋살 장)을 찾지 못해 망원 풋살장을 보여 줘요');
+      });
+
+      it('그 구장에 앞으로 경기가 없으면 구장 판 안에서 「오늘은 경기가 없어요」', async () => {
+        const entries = [
+          leagueEntry('lg-mangwon', 'field-mangwon', '망원 풋살장', NEXT_WEEK_10, '4주차'),
+          makeLeagueEntry({
+            fixtureId: 'lg-seongsu-old',
+            status: 'ended',
+            resultState: 'official',
+            scoreStatus: 'official',
+            clock: null,
+            fieldId: 'field-seongsu',
+            fieldName: '성수 풋살장',
+            venue: '성수 풋살장',
+            scheduledAt: '2026-11-29T01:00:00.000Z',
+          }),
+        ];
+        const seed = makeLeagueDetail({ entries });
+        const backend = createScoreboardBackend({ detail: seed, schedule: makeLeagueSchedule(entries, [makeLeagueStanding()]) });
+        const { container } = await mountMode(backend, { mode: 'a', field: '성수 풋살장' }, seed);
+
+        expect(region(container, 'head')).toHaveTextContent('성수 풋살장');
+        expect(container.querySelector('[data-sb-board="a"] [data-sb-empty="no_today"]')).not.toBeNull();
+        expect(region(container, 'body')).not.toHaveTextContent('12월 12일');
+      });
+    });
+
     it('받기 중 404 뒤에는 A·B 판도 띠 칸도 남기지 않는다', async () => {
       for (const mode of ['a', 'b'] as const) {
         const backend = tournamentBackend([live(), liveB(), nextAt('n1', '05:30')]);

@@ -13,10 +13,11 @@ import {
   periodProgress,
   type LeftMode,
 } from './board-c-model';
+import { FixtureRing, PenaltyLine, TeamEventChip } from './board-motion-parts';
 import { MatchdayPanel } from './matchday-panel';
 import { MatchStatusChip } from './match-status-chip';
 import { PanelShell } from './panel-shell';
-import { ScoreDigits } from './score-digits';
+import { FixtureScoreDigits } from './score-digits';
 import { formatBoardClock, type ClockAnchor } from './scoreboard-clock';
 import { SCOREBOARD_TIMING } from './scoreboard-constants';
 import { ScoreboardEmpty } from './scoreboard-empty';
@@ -30,6 +31,7 @@ import {
   upcomingEntries,
   visibleScore,
 } from './scoreboard-model';
+import { useFixtureMotion } from './scoreboard-motion';
 import { pageAt } from './scoreboard-rotation';
 import styles from './scoreboard.module.css';
 import { StandingsPanel } from './standings-panel';
@@ -90,7 +92,7 @@ function OtherLine({
           <span className={styles.cOtherVs}>vs</span>
         ) : (
           <span className={styles.cOtherScore}>
-            <ScoreDigits home={score.home} away={score.away} />
+            <FixtureScoreDigits fixtureId={entry.fixtureId} home={score.home} away={score.away} />
           </span>
         )}
         <span className={styles.cOtherName}>{sideName(entry, 'away')}</span>
@@ -120,8 +122,15 @@ function LeftMatch({
   const anchor = mode === 'live' ? (clocks.get(entry.fixtureId) ?? null) : null;
   const progress = anchor === null ? null : periodProgress(entry, anchor, nowMs, frozenAtMs);
   const score = visibleScore(entry);
+  const motion = useFixtureMotion(entry.fixtureId);
   return (
-    <div className={styles.cPanel} data-fixture-id={entry.fixtureId} data-left-mode={mode}>
+    <div
+      className={styles.cPanel}
+      data-fixture-id={entry.fixtureId}
+      data-left-mode={mode}
+      data-ring={motion.ring === null ? undefined : 'on'}
+    >
+      <FixtureRing ring={motion.ring} />
       <div className={styles.cPanelHead}>
         <div className={styles.cPanelTitleGroup}>
           <h2 className={styles.cPanelTitle}>{LEFT_TITLE[mode]}</h2>
@@ -134,21 +143,30 @@ function LeftMatch({
       </div>
       <div className={styles.cMain}>
         <div className={styles.cVs}>
-          <p className={styles.cTeam} data-side="home">
-            {sideName(entry, 'home')}
-          </p>
+          <div className={styles.teamBox} data-team-box="home">
+            <p className={styles.cTeam} data-side="home">
+              {sideName(entry, 'home')}
+            </p>
+            <TeamEventChip chip={motion.chips.home} />
+          </div>
           {score === null ? (
             <span className={styles.cScoreNote} data-sb-score-note>
               {entry.status === 'live' ? '경기 중' : 'vs'}
             </span>
           ) : (
-            <span className={styles.cScore} data-sb-score>
-              <ScoreDigits home={score.home} away={score.away} />
+            <span className={styles.cScoreCol}>
+              <span className={styles.cScore} data-sb-score>
+                <FixtureScoreDigits fixtureId={entry.fixtureId} home={score.home} away={score.away} />
+              </span>
+              <PenaltyLine entry={entry} />
             </span>
           )}
-          <p className={styles.cTeam} data-side="away">
-            {sideName(entry, 'away')}
-          </p>
+          <div className={styles.teamBox} data-team-box="away">
+            <p className={styles.cTeam} data-side="away">
+              {sideName(entry, 'away')}
+            </p>
+            <TeamEventChip chip={motion.chips.away} />
+          </div>
         </div>
         {anchor === null ? null : <p className={styles.cClock}>{formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)}</p>}
         {progress === null ? null : (

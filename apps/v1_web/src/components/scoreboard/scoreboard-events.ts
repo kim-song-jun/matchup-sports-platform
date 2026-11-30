@@ -220,8 +220,11 @@ export function diffSnapshots(
     const before = prev.entries.get(entry.fixtureId);
     if (before === undefined) continue;
     const emit: Emit = (event) => {
-      if (seen.has(event.key)) return;
-      seen.add(event.key);
+      // 골 취소는 장부에 넣지 않는다 — 같은 점수로 되돌아가는 취소는 몇 번이든 새 일이다.
+      if (event.kind !== 'goal_cancelled') {
+        if (seen.has(event.key)) return;
+        seen.add(event.key);
+      }
       events.push({ ...event, fixtureId: entry.fixtureId, fieldId: entry.fieldId, detectedAtMs: next.receivedAtMs });
     };
     detectGoals(before, entry, emit);

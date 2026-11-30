@@ -26,9 +26,13 @@ export const SCOREBOARD_TIMING = {
   autoMaxConsecutiveJumps: 3,
   schedulePageLimit: 100,
   scheduleMaxPages: 5,
+  /** 골 난 칸의 테두리를 켜 두는 시간. 숫자 굴림·상태 칩 바뀜 표시도 같은 시간 달아 둔다(키프레임은 그 안에 끝난다) */
   ringMs: 2_400,
   goalChipMs: 8_000,
   cancelChipMs: 6_000,
+  /** 띠가 들어오는 시간(`sb-banner-in`) */
+  bannerInMs: 320,
+  /** 띠가 끝나기 이만큼 전부터 나가기 시작한다(`sb-banner-out`) */
   bannerOutMs: 240,
   loadingDelayMs: 2_000,
 } as const;

@@ -23,6 +23,13 @@ function fail(failure: ScoreboardFailure) {
   );
 }
 
+/** 시나리오의 한 걸음 — 응답 하나, 또는 그 차례의 요청을 실패시키는 상태 코드(응답 없음) */
+export type ScoreboardStep = PublicTournamentScheduleResponse | { failure: ScoreboardFailure };
+
+function isFailureStep(step: ScoreboardStep): step is { failure: ScoreboardFailure } {
+  return 'failure' in step;
+}
+
 /** 전광판이 읽는 두 공개 응답을 시험이 바꿔 끼울 수 있게 둔 가짜 서버. */
 export interface ScoreboardBackend {
   readonly handlers: HttpHandler[];
@@ -31,6 +38,11 @@ export interface ScoreboardBackend {
   readonly detailRequests: { count: number };
   /** 한 쪽짜리 응답으로 바꾼다 */
   setSchedule(response: PublicTournamentScheduleResponse): void;
+  /**
+   * 일정 받기(첫 쪽 요청)마다 다음 걸음을 준다 — 첫 요청이 0번째. 마지막 걸음은 그 뒤 요청에도 계속 쓴다.
+   * `setSchedule`·`failSchedule` 이 정한 값보다 우선한다.
+   */
+  setSequence(steps: readonly ScoreboardStep[]): void;
   /** 쪽마다 다른 응답. `nextCursor` 는 마지막 쪽을 뺀 쪽마다 서버가 채운다 */
   setPages(pages: readonly PublicTournamentScheduleResponse[]): void;
   /** `true` 면 마지막 쪽이어도 늘 `nextCursor` 를 준다 */
@@ -49,6 +61,8 @@ export function createScoreboardBackend(initial: {
   let detail = initial.detail;
   let endlessCursor = false;
   let scheduleFailure: ScoreboardFailure | null = null;
+  let sequence: readonly ScoreboardStep[] = [];
+  let sequenceIndex = 0;
   let detailFailure: ScoreboardFailure | null = null;
   const scheduleRequests: { cursor: string | null; limit: string | null }[] = [];
   const detailRequests = { count: 0 };
@@ -58,6 +72,11 @@ export function createScoreboardBackend(initial: {
       const query = new URL(request.url).searchParams;
       const cursor = query.get('cursor');
       scheduleRequests.push({ cursor, limit: query.get('limit') });
+      if (sequence.length > 0 && cursor === null) {
+        const step = sequence[Math.min(sequenceIndex, sequence.length - 1)];
+        sequenceIndex += 1;
+        return isFailureStep(step) ? fail(step.failure) : ok({ ...step, nextCursor: null });
+      }
       if (scheduleFailure !== null) return fail(scheduleFailure);
       const index = cursor === null ? 0 : Number(cursor);
       const page = pages[Math.min(index, pages.length - 1)];
@@ -75,6 +94,10 @@ export function createScoreboardBackend(initial: {
     scheduleRequests,
     detailRequests,
     setSchedule: (response) => { pages = [response]; },
+    setSequence: (steps) => {
+      sequence = steps;
+      sequenceIndex = 0;
+    },
     setPages: (next) => { pages = next; },
     setEndlessCursor: (endless) => { endlessCursor = endless; },
     setDetail: (next) => { detail = next; },

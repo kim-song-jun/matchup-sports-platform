@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, type Query } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useV1DataSource, type V1DataSource } from '@/components/providers/v1-data-source';
 import type {
   PublicScheduleEntry,
@@ -83,6 +83,8 @@ export interface ScoreboardData {
   /** 첫 응답 뒤 끝나는 것을 본 경기의 받은 시각. 첫 응답·25초 넘게 벌어진 응답 전에 끝난 경기는 없다 */
   endedSeenAtMs: ReadonlyMap<string, number>;
   clocks: ReadonlyMap<string, ClockAnchor>;
+  /** 띠로 보여 주지 못하고 줄에서 빠진 골의 키를 장부에서 지운다 — 같은 골이 다시 기록되면 새 이벤트로 나오게 한다 */
+  forgetEvents(keys: readonly string[]): void;
 }
 
 interface Derived {
@@ -168,6 +170,12 @@ export function useScoreboardData(tournamentId: string, seed: V1TournamentDetail
   const endedSeenRef = useRef<ReadonlyMap<string, number>>(INITIAL_DERIVED.endedSeenAtMs);
   const clocksRef = useRef<ReadonlyMap<string, ClockAnchor>>(INITIAL_DERIVED.clocks);
   const [derived, setDerived] = useState(INITIAL_DERIVED);
+  const forgetEvents = useCallback((keys: readonly string[]) => {
+    if (!keys.some((key) => ledgerRef.current.has(key))) return;
+    const next = new Set(ledgerRef.current);
+    for (const key of keys) next.delete(key);
+    ledgerRef.current = next;
+  }, []);
   useEffect(() => {
     if (schedule === undefined || dataUpdatedAt === processedAtRef.current) return;
     processedAtRef.current = dataUpdatedAt;
@@ -226,5 +234,6 @@ export function useScoreboardData(tournamentId: string, seed: V1TournamentDetail
     eventBatch: derived.eventBatch,
     endedSeenAtMs: derived.endedSeenAtMs,
     clocks: derived.clocks,
+    forgetEvents,
   };
 }

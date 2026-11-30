@@ -4,9 +4,10 @@ import { useMemo } from 'react';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { fieldView, recentEnded, scheduledTimeLabel, type FieldView } from './board-ab-model';
+import { FixtureRing, PenaltyLine, TeamEventChip } from './board-motion-parts';
 import { entryName } from './board-c-model';
 import { MatchStatusChip } from './match-status-chip';
-import { ScoreDigits } from './score-digits';
+import { FixtureScoreDigits } from './score-digits';
 import { formatBoardClock, type ClockAnchor } from './scoreboard-clock';
 import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
 import { ScoreboardEmpty } from './scoreboard-empty';
@@ -19,6 +20,7 @@ import {
   type ScoreboardField,
   type ScoreboardKind,
 } from './scoreboard-model';
+import { useFixtureMotion } from './scoreboard-motion';
 import { pageAt } from './scoreboard-rotation';
 import styles from './scoreboard.module.css';
 
@@ -52,6 +54,7 @@ function Cell({
   frozenAtMs: number | null;
 }) {
   const fieldAttr = field.id ?? undefined;
+  const motion = useFixtureMotion(view?.entry.fixtureId ?? '');
   if (view === null) {
     return (
       <article className={styles.bCell} aria-label={field.name} data-sb-cell data-field-id={fieldAttr}>
@@ -66,7 +69,15 @@ function Cell({
   const anchor = mode === 'live' ? (clocks.get(entry.fixtureId) ?? null) : null;
   const nextLine = view.upcoming[0] ?? null;
   return (
-    <article className={styles.bCell} aria-label={field.name} data-sb-cell data-field-id={fieldAttr} data-fixture-id={entry.fixtureId}>
+    <article
+      className={styles.bCell}
+      aria-label={field.name}
+      data-sb-cell
+      data-field-id={fieldAttr}
+      data-fixture-id={entry.fixtureId}
+      data-ring={motion.ring === null ? undefined : 'on'}
+    >
+      <FixtureRing ring={motion.ring} />
       <div className={styles.bHead}>
         <span className={styles.bHeadName}>
           <h3 className={styles.bField}>{field.name}</h3>
@@ -75,21 +86,30 @@ function Cell({
         <MatchStatusChip entry={entry} clock={null} />
       </div>
       <div className={styles.bVs}>
-        <p className={styles.bTeam} data-side="home">
-          {sideName(entry, 'home')}
-        </p>
+        <div className={styles.teamBox} data-team-box="home">
+          <p className={styles.bTeam} data-side="home">
+            {sideName(entry, 'home')}
+          </p>
+          <TeamEventChip chip={motion.chips.home} />
+        </div>
         {score === null ? (
           <span className={styles.bScoreNote} data-sb-score-note>
             {entry.status === 'live' ? '경기 중' : 'vs'}
           </span>
         ) : (
-          <span className={styles.bScore} data-sb-score>
-            <ScoreDigits home={score.home} away={score.away} />
+          <span className={styles.bScoreCol}>
+            <span className={styles.bScore} data-sb-score>
+              <FixtureScoreDigits fixtureId={entry.fixtureId} home={score.home} away={score.away} />
+            </span>
+            <PenaltyLine entry={entry} />
           </span>
         )}
-        <p className={styles.bTeam} data-side="away">
-          {sideName(entry, 'away')}
-        </p>
+        <div className={styles.teamBox} data-team-box="away">
+          <p className={styles.bTeam} data-side="away">
+            {sideName(entry, 'away')}
+          </p>
+          <TeamEventChip chip={motion.chips.away} />
+        </div>
       </div>
       <p className={styles.bState} data-sb-clock={anchor === null ? undefined : true}>
         {anchor !== null
@@ -183,7 +203,7 @@ export function BRecentStrip({
                 <span className={styles.bRecentVs}>vs</span>
               ) : (
                 <span className={styles.bRecentScore}>
-                  <ScoreDigits home={score.home} away={score.away} />
+                  <FixtureScoreDigits fixtureId={entry.fixtureId} home={score.home} away={score.away} />
                 </span>
               )}
               <span className={styles.bRecentName} data-side="away">

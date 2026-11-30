@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
-import { render, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { StrictMode, type ReactNode } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -160,6 +160,34 @@ describe('useScoreboardData', () => {
 
     expect(result.current.eventBatch.id).toBe(baseBatchId + 2);
     expect(result.current.eventBatch.events).toEqual([]);
+  });
+
+  it('보여 준 이벤트 장부에서 키를 잊게 하면 같은 골을 취소했다 다시 기록할 때 새 이벤트로 나온다', async () => {
+    const { backend, result } = setup();
+    await advance(0);
+    const goal = makeSchedule([liveEntry({ score: { home: 1, away: 0, penalties: null }, scorers: [makeScorer()] })]);
+
+    backend.setSchedule(goal);
+    await advance(10_000);
+    const first = result.current.eventBatch.events[0];
+    expect(first.kind).toBe('goal');
+
+    backend.setSchedule(makeSchedule([liveEntry()]));
+    await advance(10_000);
+    expect(result.current.eventBatch.events.map((event) => event.kind)).toEqual(['goal_cancelled']);
+
+    // 장부에 남아 있으면 같은 선수·같은 분의 재기록은 이벤트가 되지 않는다
+    backend.setSchedule(goal);
+    await advance(10_000);
+    expect(result.current.eventBatch.events).toEqual([]);
+
+    backend.setSchedule(makeSchedule([liveEntry()]));
+    await advance(10_000);
+    act(() => result.current.forgetEvents([first.key]));
+    backend.setSchedule(goal);
+    await advance(10_000);
+
+    expect(result.current.eventBatch.events.map((event) => event.key)).toEqual([first.key]);
   });
 
   it('두 번 연달아 실패하면 끊김이고 그때 시계가 멈춘다. 마지막 값은 남긴다', async () => {

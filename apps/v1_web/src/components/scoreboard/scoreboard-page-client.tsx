@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useForcedTheme } from '@/components/providers/theme-provider';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { toKstDateString } from '@/lib/kst-calendar';
@@ -9,14 +9,17 @@ import type { V1TournamentDetail } from '@/types/api';
 import { ANextStrip, BoardA } from './board-a';
 import { BRecentStrip, BoardB } from './board-b';
 import { BoardC, CNextStrip } from './board-c';
+import { EventBanner } from './event-banner';
 import { SCOREBOARD_TIMING } from './scoreboard-constants';
 import { ScoreboardEmpty, emptyPlacement, emptyStateFor, type EmptyKind } from './scoreboard-empty';
+import { eventsForField, type ScoreboardEvent } from './scoreboard-events';
 import { ScoreboardFrame } from './scoreboard-frame';
 import {
   activeEntries,
   bGridLayout,
   boardFields,
   buildFieldList,
+  fieldOf,
   headerPlace,
   isFieldPageTarget,
   nextMatch,
@@ -24,8 +27,10 @@ import {
   scoreboardKindOf,
   todayEntries,
 } from './scoreboard-model';
+import { ScoreboardMotionProvider } from './scoreboard-motion';
 import styles from './scoreboard.module.css';
 import { useAutoRotation } from './use-auto-rotation';
+import { useBannerQueue } from './use-banner-queue';
 import { useIdleCursor, useKeepAwake, useNow, usePrefersReducedMotion } from './use-board-env';
 import { schedulePollMs, useScoreboardData } from './use-scoreboard-data';
 
@@ -109,6 +114,49 @@ export function ScoreboardPageClient({
       : null
     : resolved.field;
 
+  // 띠 — 판의 숫자는 이 줄과 상관없이 늘 최신이다. 한 구장 화면은 그 구장의 이벤트만 줄에 세운다(§10.4)
+  const singleField = !autoMode && params.mode === 'a';
+  const bannerBatch = useMemo(
+    () => ({
+      id: data.eventBatch.id,
+      events: singleField ? (boardField === null ? [] : eventsForField(data.eventBatch.events, boardField.id)) : data.eventBatch.events,
+    }),
+    [data.eventBatch, singleField, boardField],
+  );
+  const fieldOrder = useMemo(() => todayFields.map((field) => field.id), [todayFields]);
+  // 모드 C: 띠가 시작될 때 진행 중인 그 경기로 왼쪽 「지금 경기」를 바꾸고 20초를 다시 센다
+  const [focus, setFocus] = useState<{ fixtureId: string; sinceMs: number } | null>(null);
+  const { interrupt } = rotation;
+  const onBannerStart = useCallback(
+    (event: ScoreboardEvent) => {
+      // 자동 순환이 화면을 옮기는 길은 `interrupt` 하나뿐이다
+      if (autoMode) {
+        interrupt(event);
+        return;
+      }
+      if (params.mode !== 'c') return;
+      const entry = entries.find((candidate) => candidate.fixtureId === event.fixtureId);
+      if (entry?.status === 'live') setFocus({ fixtureId: entry.fixtureId, sinceMs: Date.now() });
+    },
+    [autoMode, interrupt, params.mode, entries],
+  );
+  const bannerQueue = useBannerQueue(bannerBatch, {
+    enabled: data.schedule !== null,
+    fieldOrder,
+    onStart: onBannerStart,
+    onDiscard: (events) => data.forgetEvents(events.map((event) => event.key)),
+  });
+  const banner = bannerQueue.banner;
+  const bannerEntry = banner === null ? undefined : entries.find((entry) => entry.fixtureId === banner.fixtureId);
+  const bannerFieldName =
+    bannerEntry !== undefined ? fieldOf(bannerEntry).name : banner === null || banner.fieldId === null ? '' : (fieldNames.get(banner.fieldId) ?? '');
+  // 구장 격자(모드 B)는 띠가 가리키는 구장이 다른 쪽에 있으면 띠 동안 그 쪽을 보인다(§10.4)
+  const bannerPage = useMemo(() => {
+    if (autoMode || params.mode !== 'b' || banner === null) return null;
+    const index = todayFields.findIndex((field) => field.id === banner.fieldId);
+    return index === -1 ? null : Math.floor(index / bGridLayout(todayFields.length).perPage);
+  }, [autoMode, params.mode, banner, todayFields]);
+
   const emptyKind: EmptyKind | null =
     data.status === 'not_found'
       ? 'private'
@@ -130,6 +178,7 @@ export function ScoreboardPageClient({
           frozenAtMs={data.frozenAtMs}
           endedSeenAtMs={data.endedSeenAtMs}
           todayKst={todayKst}
+          focus={focus}
           nowMs={nowMs}
           startedAtMs={startedAtMs}
         />
@@ -160,7 +209,7 @@ export function ScoreboardPageClient({
           frozenAtMs={data.frozenAtMs}
           endedSeenAtMs={data.endedSeenAtMs}
           startedAtMs={startedAtMs}
-          forcedPage={slot.mode === 'b' ? slot.page : null}
+          forcedPage={autoMode ? (slot.mode === 'b' ? slot.page : null) : bannerPage}
         />
       );
       zone = <BRecentStrip entries={entries} endedSeenAtMs={data.endedSeenAtMs} />;
@@ -178,32 +227,38 @@ export function ScoreboardPageClient({
 
   return (
     <div className={styles.page} data-sb-mode={params.mode} data-motion={reducedMotion ? 'reduced' : 'full'}>
-      <ScoreboardFrame
-        title={data.detail.title}
-        place={
-          data.status === 'not_found'
-            ? null
-            : shownField !== null
-              ? shownField.name
-              : headerPlace(kind, data.detail, todayList)
-        }
-        nowMs={nowMs}
-        footerNote={footerNotes.length > 0 ? footerNotes.join(' · ') : null}
-        offline={data.offline}
-        lastSuccessAtMs={data.status === 'not_found' ? null : data.lastSuccessAtMs}
-        idle={idle}
-        pollMs={schedulePollMs(entries, nowMs)}
-        zone={zone}
-        banner={null}
-      >
-        {board !== null ? (
-          board
-        ) : emptyKind === null ? (
-          <div className={styles.board} data-sb-board={boardMode} />
-        ) : emptyKind === 'loading' && !loadingShown ? null : (
-          <ScoreboardEmpty kind={emptyKind} next={nextMatch(entries, nowMs)} scoreboardKind={kind} />
-        )}
-      </ScoreboardFrame>
+      <ScoreboardMotionProvider batch={data.eventBatch} enabled={data.schedule !== null} reducedMotion={reducedMotion}>
+        <ScoreboardFrame
+          title={data.detail.title}
+          place={
+            data.status === 'not_found'
+              ? null
+              : shownField !== null
+                ? shownField.name
+                : headerPlace(kind, data.detail, todayList)
+          }
+          nowMs={nowMs}
+          footerNote={footerNotes.length > 0 ? footerNotes.join(' · ') : null}
+          offline={data.offline}
+          lastSuccessAtMs={data.status === 'not_found' ? null : data.lastSuccessAtMs}
+          idle={idle}
+          pollMs={schedulePollMs(entries, nowMs)}
+          zone={zone}
+          banner={
+            banner === null || data.schedule === null ? null : (
+              <EventBanner key={banner.key} event={banner} phase={bannerQueue.phase} fieldName={bannerFieldName} entry={bannerEntry} />
+            )
+          }
+        >
+          {board !== null ? (
+            board
+          ) : emptyKind === null ? (
+            <div className={styles.board} data-sb-board={boardMode} />
+          ) : emptyKind === 'loading' && !loadingShown ? null : (
+            <ScoreboardEmpty kind={emptyKind} next={nextMatch(entries, nowMs)} scoreboardKind={kind} />
+          )}
+        </ScoreboardFrame>
+      </ScoreboardMotionProvider>
     </div>
   );
 }

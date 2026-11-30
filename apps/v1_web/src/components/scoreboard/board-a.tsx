@@ -4,9 +4,10 @@ import type { PublicScheduleEntry } from '@/components/public-game-records/types
 import { formatTournamentDateMedium } from '@/lib/date-utils';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { fieldView, scheduledTimeLabel, scorerLines, type FieldView } from './board-ab-model';
+import { FixtureRing, PenaltyLine, TeamEventChip } from './board-motion-parts';
 import { entryName, periodProgress } from './board-c-model';
 import { MatchStatusChip } from './match-status-chip';
-import { ScoreDigits } from './score-digits';
+import { FixtureScoreDigits } from './score-digits';
 import { formatBoardClock, type ClockAnchor } from './scoreboard-clock';
 import { SCOREBOARD_LAYOUT } from './scoreboard-constants';
 import { ScoreboardEmpty } from './scoreboard-empty';
@@ -18,6 +19,7 @@ import {
   type ScoreboardField,
   type ScoreboardKind,
 } from './scoreboard-model';
+import { useFixtureMotion } from './scoreboard-motion';
 import styles from './scoreboard.module.css';
 
 export interface BoardAProps {
@@ -39,8 +41,10 @@ function scorerDensity(count: number): 'roomy' | 'compact' | 'dense' {
 
 function Side({ entry, side }: { entry: PublicScheduleEntry; side: 'home' | 'away' }) {
   const lines = scorerLines(entry, side);
+  const { chips } = useFixtureMotion(entry.fixtureId);
   return (
     <div className={styles.aSide} data-side={side}>
+      <TeamEventChip chip={chips[side]} />
       <h2 className={styles.aTeam}>{sideName(entry, side)}</h2>
       {lines.length === 0 ? null : (
         <ul className={styles.aScorers} data-density={scorerDensity(lines.length)} aria-label="득점자">
@@ -113,6 +117,7 @@ function Status({
 /** A 한 구장 — 그 구장의 지금 경기를 크게. 진행 중이 없으면 방금 끝난 경기 → 곧 시작 → 오늘 마지막 경기. */
 export function BoardA({ entries, field, kind, clocks, nowMs, frozenAtMs, endedSeenAtMs, todayKst }: BoardAProps) {
   const view = fieldView(entries, field, { nowMs, endedSeenAtMs, todayKst });
+  const { ring } = useFixtureMotion(view?.entry.fixtureId ?? '');
   if (view === null) {
     return (
       <div className={`${styles.board} ${styles.aBoard}`} data-sb-board="a" data-field-id={field.id ?? undefined}>
@@ -128,7 +133,9 @@ export function BoardA({ entries, field, kind, clocks, nowMs, frozenAtMs, endedS
       data-sb-board="a"
       data-field-id={field.id ?? undefined}
       data-fixture-id={entry.fixtureId}
+      data-ring={ring === null ? undefined : 'on'}
     >
+      <FixtureRing ring={ring} />
       <p className={styles.aStage}>{entryName(entry)}</p>
       <div className={styles.aVs}>
         <Side entry={entry} side="home" />
@@ -139,9 +146,10 @@ export function BoardA({ entries, field, kind, clocks, nowMs, frozenAtMs, endedS
             </span>
           ) : (
             <span className={styles.aScoreDigits} data-sb-score>
-              <ScoreDigits home={score.home} away={score.away} />
+              <FixtureScoreDigits fixtureId={entry.fixtureId} home={score.home} away={score.away} />
             </span>
           )}
+          <PenaltyLine entry={entry} />
         </div>
         <Side entry={entry} side="away" />
       </div>

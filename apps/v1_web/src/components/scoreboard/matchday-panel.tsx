@@ -1,6 +1,6 @@
 import { formatKstTime } from '@/lib/date-utils';
 import { MatchStatusChip } from './match-status-chip';
-import { ScoreDigits } from './score-digits';
+import { FixtureScoreDigits } from './score-digits';
 import { fieldOf, sideName, visibleScore, type RightPanelPage } from './scoreboard-model';
 import styles from './scoreboard.module.css';
 
@@ -28,7 +28,7 @@ export function MatchdayPanel({ page }: { page: MatchdayPage }) {
                 <span className={styles.cDayVs}>vs</span>
               ) : (
                 <span className={styles.cDayScore}>
-                  <ScoreDigits home={score.home} away={score.away} />
+                  <FixtureScoreDigits fixtureId={entry.fixtureId} home={score.home} away={score.away} />
                 </span>
               )}
               <span className={styles.cDayName} data-side="away">

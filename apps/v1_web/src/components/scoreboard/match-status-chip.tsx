@@ -2,6 +2,7 @@ import { fixtureStatusLabel, resultStateLabel } from '@/components/public-game-r
 import type { PublicPeriodBreak, PublicScheduleEntry } from '@/components/public-game-records/types';
 import { formatKstTime } from '@/lib/date-utils';
 import { outcomeLabel } from './scoreboard-model';
+import { useFixtureMotion } from './scoreboard-motion';
 import styles from './scoreboard.module.css';
 
 type Tone = 'live' | 'warn' | 'upcoming' | 'done';
@@ -31,13 +32,14 @@ function chipOf(entry: PublicScheduleEntry): { tone: Tone; label: string } {
   }
 }
 
-/** 상태는 색만으로 구분하지 않는다 — 글자가 늘 붙고 진행 중에는 점이 더해진다. */
+/** 상태는 색만으로 구분하지 않는다 — 글자가 늘 붙고 진행 중에는 점이 더해진다. 상태가 바뀐 직후에는 칩이 새로 나타나는 표시(`data-swap`)를 단다. */
 export function MatchStatusChip({ entry, clock }: { entry: PublicScheduleEntry; clock: string | null }) {
   const { tone, label } = chipOf(entry);
   const reason = entry.status === 'ended' ? outcomeLabel(entry) : null;
+  const { swap } = useFixtureMotion(entry.fixtureId);
   return (
     <span className={styles.chipGroup}>
-      <span className={styles.chip} data-sb-chip data-tone={tone}>
+      <span key={swap ?? 'still'} className={styles.chip} data-sb-chip data-tone={tone} data-swap={swap === null ? undefined : 'on'}>
         {tone === 'live' ? <span className={styles.chipDot} aria-hidden="true" /> : null}
         {label}
       </span>

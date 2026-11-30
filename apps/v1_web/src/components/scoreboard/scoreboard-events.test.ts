@@ -183,6 +183,19 @@ describe('이벤트 감지: 골 취소와 장부', () => {
     expect(again.events.map((e) => [e.kind, e.person?.name])).toEqual([['goal', '이영호']]);
   });
 
+  it('같은 점수로 돌아가는 취소가 두 번째여도 득점 취소 이벤트가 나온다 — 취소는 장부에 넣지 않는다', () => {
+    const one = makeEntry({ score: score(1, 0), scorers: [makeScorer()] });
+    const zero = makeEntry();
+    const firstCancel = diff(one, zero);
+    expect(firstCancel.events.map((e) => e.kind)).toEqual(['goal_cancelled']);
+
+    const rerecorded = diff(zero, one, firstCancel.ledger);
+    const secondCancel = diff(one, zero, rerecorded.ledger);
+
+    expect(secondCancel.events.map((e) => [e.kind, e.scoreAfter?.home])).toEqual([['goal_cancelled', 0]]);
+    expect([...firstCancel.ledger].some((key) => key.includes('goal_cancelled'))).toBe(false);
+  });
+
   it('장부는 새 집합으로 돌려주고 받은 집합은 건드리지 않는다', () => {
     const ledger = new Set<string>();
     const result = diff(makeEntry(), makeEntry({ score: score(1, 0), scorers: [makeScorer()] }), ledger);

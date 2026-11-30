@@ -315,6 +315,124 @@
   display: inline-block;
 }
 
+/* 굴리는 자리: 넘침을 숨겨 옛 숫자가 나가고 새 숫자가 올라오는 창이 된다. 좌우 여유는 음수 글자 간격에 잘리는 숫자 가장자리를 지키고, 안팎 여백이 같아 줄 길이는 그대로다 */
+.digitPlace {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  padding-inline: 0.05em;
+  margin-inline: -0.05em;
+  vertical-align: top;
+}
+
+.digitPlaceOld {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0.05em;
+  opacity: 0;
+}
+
+.digitPlaceNew {
+  display: inline-block;
+}
+
+.digitPlace[data-rolling="true"] > .digitPlaceOld {
+  animation: sb-digit-out 280ms var(--ease-standard);
+}
+
+.digitPlace[data-rolling="true"] > .digitPlaceNew {
+  animation: sb-digit-in 420ms var(--ease-spring);
+}
+
+.digit[data-roll="fix"] {
+  animation: sb-digit-fix 240ms var(--ease-standard);
+}
+
+/* ── 골 난 경기 칸의 테두리 · 팀 이름 옆 칩 · 승부차기 점수 ── */
+
+.ring {
+  position: absolute;
+  inset: 0;
+  border: calc(0.375 * var(--sb-u)) solid var(--blue500);
+  border-radius: var(--radius-hero);
+  opacity: 0;
+  pointer-events: none;
+  animation: sb-ring 800ms var(--ease-standard) 3;
+}
+
+/* 팀 이름을 감싼 칸 — 칩은 이 칸의 위쪽 모서리에 얹혀서 나타나도 이름이 밀리지 않는다 */
+.teamBox {
+  position: relative;
+  display: grid;
+  align-content: center;
+  align-self: stretch;
+  min-inline-size: 0;
+}
+
+.teamChip {
+  position: absolute;
+  inset-block-start: 0;
+  padding-block: calc(0.125 * var(--sb-u));
+  padding-inline: calc(0.875 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  font-size: var(--sb-text-sm);
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  animation: sb-chip-swap var(--duration-base) both;
+}
+
+.teamBox[data-team-box="home"] > .teamChip,
+.aSide[data-side="home"] > .teamChip {
+  inset-inline-end: 0;
+}
+
+.teamBox[data-team-box="away"] > .teamChip,
+.aSide[data-side="away"] > .teamChip {
+  inset-inline-start: 0;
+}
+
+.teamChip[data-kind="goal"] {
+  background: var(--sb-goal-bg);
+  color: var(--static-white);
+}
+
+.teamChip[data-kind="cancel"] {
+  background: var(--tint-orange);
+  color: var(--orange700);
+}
+
+.chip[data-swap="on"] {
+  animation: sb-chip-swap var(--duration-base) both;
+}
+
+.cScoreCol,
+.bScoreCol {
+  display: grid;
+  justify-items: center;
+  gap: calc(0.25 * var(--sb-u));
+}
+
+.penalties {
+  display: block;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.bScoreCol .penalties {
+  font-size: var(--sb-text-sm);
+}
+
+.aScore > .penalties {
+  margin-block-start: calc(0.5 * var(--sb-u));
+  color: var(--text-muted);
+  font-size: var(--sb-text-xl);
+}
+
 .digitsSeparator {
   color: var(--text-muted);
 }
@@ -339,6 +457,7 @@
 }
 
 .cPanel {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
@@ -922,6 +1041,7 @@
 /* ── A 한 구장 한 경기 ── */
 
 .aBoard {
+  position: relative;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -946,6 +1066,7 @@
 }
 
 .aSide {
+  position: relative;
   min-inline-size: 0;
   padding-block-start: calc(2 * var(--sb-u));
 }
@@ -1181,6 +1302,7 @@
 }
 
 .bCell {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
@@ -1398,10 +1520,231 @@
   color: var(--sb-muted-on-soft);
 }
 
+/* ── 이벤트 띠: 띠 칸(.bannerSlot) 안에서만 들어오고 나간다 ── */
+
+.banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(0.25 * var(--sb-u));
+  padding-block: calc(0.5 * var(--sb-u));
+  padding-inline: calc(2.5 * var(--sb-u));
+  border-radius: var(--radius-hero);
+  background: var(--surface-soft);
+  color: var(--text-strong);
+  animation: sb-banner-in 320ms var(--ease-out) both;
+}
+
+.banner[data-phase="hold"] {
+  animation: none;
+}
+
+.banner[data-phase="out"] {
+  animation: sb-banner-out var(--duration-slow) var(--ease-standard) both;
+}
+
+.banner[data-kind="goal"] {
+  background: var(--sb-goal-bg);
+  color: var(--static-white);
+}
+
+.banner[data-kind="red"],
+.banner[data-kind="second_yellow_red"] {
+  background: var(--sb-red-bg);
+  color: var(--static-white);
+}
+
+/* 다크에서 --yellow50 은 투명도가 있어 아래 줄이 비친다 — 바탕색 위에 얹어 불투명하게 */
+.banner[data-kind="yellow"] {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--yellow50), var(--yellow50));
+}
+
+.bannerMain {
+  display: flex;
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  min-inline-size: 0;
+}
+
+.bannerLead {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: calc(0.75 * var(--sb-u));
+  font-size: var(--sb-banner-lead);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.banner[data-kind="goal"] .bannerLead {
+  padding-block: calc(0.25 * var(--sb-u));
+  padding-inline: calc(1.5 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  background: var(--static-white);
+  color: var(--sb-goal-bg);
+}
+
+.bannerTeam {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  font-size: var(--sb-banner-title);
+  font-weight: 800;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bannerScore {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  font-size: var(--sb-banner-score);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.bannerChip {
+  flex: 0 0 auto;
+  padding-block: calc(0.25 * var(--sb-u));
+  padding-inline: calc(1 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  background: var(--tint-blue);
+  color: var(--blue700);
+  font-size: var(--sb-text-md);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bannerDetail {
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-banner-detail);
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardIcon {
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: calc(1.5 * var(--sb-u));
+  block-size: calc(2.1 * var(--sb-u));
+  border: calc(0.125 * var(--sb-u)) solid var(--static-white);
+  border-radius: var(--radius-tight);
+}
+
+.cardIcon[data-card="red"] {
+  background: var(--red500);
+}
+
+.cardIcon[data-card="yellow"] {
+  border-color: var(--yellow700);
+  background: var(--yellow500);
+}
+
+/* ── 움직임 명세(스펙 §10.5) — 이름은 모두 sb-, 움직이는 속성은 transform 과 opacity 뿐 ── */
+
+@keyframes sb-digit-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-0.6em);
+  }
+}
+
+@keyframes sb-digit-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sb-digit-fix {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sb-ring {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes sb-chip-swap {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sb-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sb-banner-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* 움직임 줄이기: 키프레임을 모두 끈다. 숫자는 곧바로 바뀌고, 띠는 곧바로 나타나 같은 시간 머문 뒤 곧바로 사라지고, 테두리는 깜빡이지 않고 켜 둔다 */
 @media (prefers-reduced-motion: reduce) {
   .body,
   .fsButton,
   .cTimerFill {
     transition: none;
+  }
+
+  .digitPlace[data-rolling="true"] > .digitPlaceOld,
+  .digitPlace[data-rolling="true"] > .digitPlaceNew,
+  .digit[data-roll="fix"],
+  .chip[data-swap="on"],
+  .teamChip,
+  .banner,
+  .banner[data-phase="out"] {
+    animation: none;
+  }
+
+  .ring {
+    animation: none;
+    opacity: 1;
   }
 }

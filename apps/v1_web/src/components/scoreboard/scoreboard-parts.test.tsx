@@ -123,18 +123,18 @@ describe('ScoreDigits', () => {
     const { container, rerender } = render(<ScoreDigits home={1} away={0} />);
     expect(container.querySelector('[data-roll]')).toBeNull();
 
-    rerender(<ScoreDigits home={1} away={0} roll={{ side: 'home', kind: 'up', key: 'fx-1|goal|home|1' }} />);
+    rerender(<ScoreDigits home={1} away={0} roll={{ home: { kind: 'up', key: 'fx-1|goal|home|1', from: 0 } }} />);
     const home = container.querySelector('[data-side="home"]');
     expect(home).toHaveAttribute('data-roll', 'up');
     expect(container.querySelector('[data-side="away"]')).not.toHaveAttribute('data-roll');
     const firstNode = home;
 
-    rerender(<ScoreDigits home={2} away={0} roll={{ side: 'home', kind: 'up', key: 'fx-1|goal|home|2' }} />);
+    rerender(<ScoreDigits home={2} away={0} roll={{ home: { kind: 'up', key: 'fx-1|goal|home|2', from: 1 } }} />);
     expect(container.querySelector('[data-side="home"]')).not.toBe(firstNode);
   });
 
   it('같은 굴림 key 면 숫자 요소를 다시 만들지 않는다', () => {
-    const roll = { side: 'away', kind: 'fix', key: 'fx-1|cancel' } as const;
+    const roll = { away: { kind: 'fix', key: 'fx-1|cancel', from: 1 } } as const;
     const { container, rerender } = render(<ScoreDigits home={1} away={0} roll={roll} />);
     const node = container.querySelector('[data-side="away"]');
 
@@ -142,5 +142,49 @@ describe('ScoreDigits', () => {
 
     expect(container.querySelector('[data-side="away"]')).toBe(node);
     expect(node).toHaveAttribute('data-roll', 'fix');
+  });
+
+  it('양쪽이 함께 바뀌면 양쪽 숫자가 각자 굴린다', () => {
+    const { container } = render(
+      <ScoreDigits home={2} away={1} roll={{ home: { kind: 'up', key: 'h', from: 1 }, away: { kind: 'up', key: 'a', from: 0 } }} />,
+    );
+
+    expect([...container.querySelectorAll('[data-roll]')].map((node) => node.getAttribute('data-side'))).toEqual(['home', 'away']);
+  });
+
+  it('득점 굴림은 옛 숫자 층과 새 숫자 층을 겹쳐 두고, 새 숫자가 읽는 값이다', () => {
+    const { container } = render(<ScoreDigits home={2} away={1} roll={{ home: { kind: 'up', key: 'h', from: 1 } }} />);
+    const home = container.querySelector('[data-side="home"]');
+
+    expect(home?.querySelector('[data-sb-digit-old]')).toHaveTextContent('1');
+    expect(home?.querySelector('[data-sb-digit-old]')).toHaveAttribute('aria-hidden', 'true');
+    expect(home?.querySelector('[data-sb-digit-old]')?.nextElementSibling).toHaveTextContent('2');
+    expect(container.querySelector('[role="img"]')).toHaveAttribute('aria-label', '2 대 1');
+  });
+
+  it('두 자리로 넘어가면(9 → 10) 자리마다 따로 — 새로 생긴 자리는 옛 숫자 없이 올라오고, 바뀐 일의 자리는 9 가 나간다', () => {
+    const { container } = render(<ScoreDigits home={10} away={0} roll={{ home: { kind: 'up', key: 'h', from: 9 } }} />);
+    const places = [...(container.querySelector('[data-side="home"]')?.querySelectorAll('[data-rolling]') ?? [])];
+
+    expect(places).toHaveLength(2);
+    expect(places.map((place) => place.querySelector('[data-sb-digit-old]')?.textContent ?? null)).toEqual([null, '9']);
+    const newLayer = (place: Element) => (place.querySelector('[data-sb-digit-old]')?.nextElementSibling ?? place.firstElementChild)?.textContent;
+    expect(places.map(newLayer)).toEqual(['1', '0']);
+  });
+
+  it('값이 같은 자리는 굴리지 않는다 — 19 → 20 에서 바뀌지 않는 자리는 없고, 11 → 12 에서 십의 자리는 가만히', () => {
+    const { container } = render(<ScoreDigits home={12} away={0} roll={{ home: { kind: 'up', key: 'h', from: 11 } }} />);
+    const home = container.querySelector('[data-side="home"]');
+
+    expect(home?.querySelectorAll('[data-rolling]')).toHaveLength(1);
+    expect(home?.querySelectorAll('[data-sb-digit-old]')).toHaveLength(1);
+  });
+
+  it('골 취소(fix)는 옛 숫자 층 없이 새 숫자만 흐려졌다 나타난다', () => {
+    const { container } = render(<ScoreDigits home={0} away={0} roll={{ home: { kind: 'fix', key: 'c', from: 1 } }} />);
+
+    expect(container.querySelector('[data-side="home"]')).toHaveAttribute('data-roll', 'fix');
+    expect(container.querySelector('[data-sb-digit-old]')).toBeNull();
+    expect(container.querySelector('[data-rolling]')).toBeNull();
   });
 });

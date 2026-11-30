@@ -116,6 +116,7 @@ describe('v1Api error reporting', () => {
   it.each([
     [403, 'ACCOUNT_WITHDRAWAL_PENDING'],
     [400, 'PASSWORD_TOO_COMMON'],
+    [429, 'SMS_DAILY_LIMIT_EXCEEDED'],
   ])('does not report the designed state %i %s', async (statusCode, code) => {
     expect(await failWith(statusCode, code)).not.toHaveBeenCalled();
   });
@@ -124,6 +125,7 @@ describe('v1Api error reporting', () => {
   it.each([
     [403, 'PERMISSION_DENIED'],
     [400, 'VALIDATION_ERROR'],
+    [429, 'TOO_MANY_REQUESTS'],
   ])('still reports %i %s', async (statusCode, code) => {
     expect(await failWith(statusCode, code)).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
   });

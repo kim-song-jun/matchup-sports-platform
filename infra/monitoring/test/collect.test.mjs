@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { collectSample } from '../collect.mjs';
+import { ARCHIVE_SUCCESS_FILE, collectSample } from '../collect.mjs';
 import { buildMetricData } from '../lib/metrics.mjs';
 import * as fx from './fixtures.mjs';
 
@@ -43,8 +43,15 @@ function fakeExec(over = {}) {
   };
   return { exec, calls };
 }
+const enoent = (path) => Object.assign(new Error(`ENOENT: no such file or directory, open '${path}'`), { code: 'ENOENT' });
+// Files the collector reads; any other path does not exist (the archive success file by default).
+const readFixture = (files = {}) => async (path) => {
+  if (path === '/proc/meminfo') return fx.MEMINFO;
+  if (path in files) return files[path];
+  throw enoent(path);
+};
 const run = (state, over, env = 'prod') =>
-  collectSample({ exec: fakeExec(over).exec, readText: async () => fx.MEMINFO, nowMs: NOW, state, env });
+  collectSample({ exec: fakeExec(over).exec, readText: readFixture(over?.files), nowMs: NOW, state, env });
 
 test('first pass is a baseline: no restart is invented, every number is read', async () => {
   const { sample, nextState } = await run({});
@@ -124,14 +131,14 @@ test('a step that feeds the restart / heap counters withholds the heartbeat when
 
 test('the origin certificate is read from the directory nginx has mounted, not from an assumed host path', async () => {
   const fake = fakeExec();
-  const { sample } = await collectSample({ exec: fake.exec, readText: async () => fx.MEMINFO, nowMs: NOW, state: {}, env: 'prod' });
+  const { sample } = await collectSample({ exec: fake.exec, readText: readFixture(), nowMs: NOW, state: {}, env: 'prod' });
   assert.equal(sample.originCertDays, 42);
   assert.ok(fake.calls.includes('openssl x509 -enddate -noout -in /srv/release/certbot/conf/live/teameet.co.kr/fullchain.pem'));
 });
 
 test('--cert-path overrides the mount lookup', async () => {
   const fake = fakeExec();
-  await collectSample({ exec: fake.exec, readText: async () => fx.MEMINFO, nowMs: NOW, state: {}, env: 'prod', certPath: '/x/fullchain.pem' });
+  await collectSample({ exec: fake.exec, readText: readFixture(), nowMs: NOW, state: {}, env: 'prod', certPath: '/x/fullchain.pem' });
   assert.ok(fake.calls.includes('openssl x509 -enddate -noout -in /x/fullchain.pem'));
 });
 
@@ -147,7 +154,7 @@ test('no letsencrypt mount: the certificate step fails visibly, the heartbeat su
 
 test('nginx logs are read from the end of the file with a line cap', async () => {
   const fake = fakeExec();
-  await collectSample({ exec: fake.exec, readText: async () => fx.MEMINFO, nowMs: NOW, state: {}, env: 'prod' });
+  await collectSample({ exec: fake.exec, readText: readFixture(), nowMs: NOW, state: {}, env: 'prod' });
   assert.ok(fake.calls.includes('docker logs --since 60s --tail 20000 --timestamps teameet_nginx'));
 });
 
@@ -211,7 +218,7 @@ test('prod keeps restarts and heap deaths per container', async () => {
 
 test('heap logs are read from the end of the file, only the last 70 seconds', async () => {
   const fake = fakeExec();
-  await collectSample({ exec: fake.exec, readText: async () => fx.MEMINFO, nowMs: NOW, state: {}, env: 'prod' });
+  await collectSample({ exec: fake.exec, readText: readFixture(), nowMs: NOW, state: {}, env: 'prod' });
   for (const name of ['teameet_v1_web', 'teameet_v1_api', 'teameet_v1_game_operations_worker']) {
     assert.ok(fake.calls.includes(`docker logs --since 70s --tail 20000 --timestamps ${name}`), name);
   }
@@ -295,4 +302,60 @@ test('the service runs collect.mjs once under flock with the env file value', ()
   assert.match(unit, /Type=oneshot/);
   const timer = readFileSync(fileURLToPath(new URL('../systemd/teameet-ops-metrics.timer', import.meta.url)), 'utf8');
   assert.match(timer, /OnCalendar=\*:0\/1/);
+});
+
+// 11-20 00:17:42 KST, the nightly run before NOW.
+const SUCCESS_AT = Date.parse('2026-11-19T15:17:42Z');
+const stampFile = (ms) => ({ [ARCHIVE_SUCCESS_FILE]: `${ms / 1000}\n` });
+const archivePoints = (env, sample) => buildMetricData(env, sample).filter((d) => d.MetricName === 'NginxLogArchiveSuccess');
+
+test('an archive success is published once, at the time of the success, and the next success again', async () => {
+  const first = await run({}, { files: stampFile(SUCCESS_AT) });
+  assert.deepEqual(archivePoints('prod', first.sample),
+    [{ MetricName: 'NginxLogArchiveSuccess', Value: 1, Unit: 'Count', Timestamp: '2026-11-19T15:17:42.000Z' }]);
+  assert.deepEqual(first.sample.failed, []);
+  const same = await run(first.nextState, { files: stampFile(SUCCESS_AT) });
+  assert.deepEqual(archivePoints('prod', same.sample), [], 'the same success is not re-sent every minute');
+  const retried = Date.parse('2026-11-20T01:30:00Z');
+  const next = await run(same.nextState, { files: stampFile(retried) });
+  assert.deepEqual(archivePoints('prod', next.sample).map((d) => d.Timestamp), ['2026-11-20T01:30:00.000Z']);
+});
+
+test('no success file is not a collector fault: no point, no step failure, heartbeat kept', async () => {
+  const { sample } = await run({});
+  assert.deepEqual(sample.failed, []);
+  const data = buildMetricData('prod', sample);
+  assert.ok(!data.some((d) => d.MetricName === 'NginxLogArchiveSuccess'));
+  assert.ok(data.some((d) => d.MetricName === 'Heartbeat'));
+});
+
+test('an unreadable or impossible success file fails its step visibly and publishes no success', async () => {
+  for (const text of ['garbage\n', '', `${(NOW + 3_600_000) / 1000}\n`]) {
+    const { sample, nextState } = await run({}, { files: { [ARCHIVE_SUCCESS_FILE]: text } });
+    assert.deepEqual(sample.failed, ['nginx-log-archive'], JSON.stringify(text));
+    assert.equal(nextState.archiveReportedMs, undefined);
+    const data = buildMetricData('prod', sample);
+    assert.ok(!data.some((d) => d.MetricName === 'NginxLogArchiveSuccess'));
+    assert.equal(data.find((d) => d.MetricName === 'StepFailures').Value, 1);
+    assert.ok(data.some((d) => d.MetricName === 'Heartbeat'), 'an archive problem is not a stopped server');
+  }
+});
+
+test('a success older than 13 days is not sent: one stale timestamp would make PutMetricData reject every metric', async () => {
+  const { sample } = await run({}, { files: stampFile(NOW - 14 * 86_400_000) });
+  assert.deepEqual(archivePoints('prod', sample), []);
+  assert.deepEqual(sample.failed, []);
+});
+
+test('alpha publishes archive successes too (its alarm reads them)', async () => {
+  const { sample } = await run({}, { files: stampFile(SUCCESS_AT) }, 'alpha');
+  assert.equal(archivePoints('alpha', sample).length, 1);
+});
+
+test('the collector reads the file the archive script writes, inside the archive unit\'s state directory', () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
+  const script = read('../../../deploy/nginx-log-archive.sh');
+  assert.ok(script.includes(`NGINX_LOG_SUCCESS_FILE="\${NGINX_LOG_SUCCESS_FILE:-${ARCHIVE_SUCCESS_FILE}}"`));
+  const stateDir = /^StateDirectory=(\S+)$/m.exec(read('../../../deploy/systemd/teameet-nginx-log-archive.service'))[1];
+  assert.equal(ARCHIVE_SUCCESS_FILE, `/var/lib/${stateDir}/last-success`);
 });

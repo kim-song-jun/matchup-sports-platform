@@ -2472,6 +2472,28 @@ model V1SmsEventLog {
   @@map("v1_sms_event_logs")
 }
 
+enum V1SmsSendCapScope {
+  /// 받는 번호
+  phone
+  /// 요청한 접속 IP
+  ip
+}
+
+/// 인증번호 문자 발송의 하루(KST) 상한 셈. 번호·IP 는 원문이 아니라 서버 비밀값 HMAC(keyHash)으로만 둔다.
+/// 발송에 실패한 건은 되돌려 세지 않는다. 보관 30일(워커 정리).
+model V1SmsDailySendCount {
+  scope     V1SmsSendCapScope
+  keyHash   String            @map("key_hash")
+  kstDate   DateTime          @map("kst_date") @db.Date
+  sendCount Int               @default(0) @map("send_count")
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  @@id([scope, keyHash, kstDate])
+  @@index([kstDate])
+  @@map("v1_sms_daily_send_counts")
+}
+
 /// 서버(AllExceptionsFilter)·클라이언트(POST /logs/client-error) 에러를 어드민에서
 /// 조사할 수 있도록 적재하는 로그. 창(window) 버킷으로 같은 에러를 한 행에 접어
 /// occurrenceCount 로 누적한다 — 정상 흐름 전수 적재라 dedupe 없이는 목록이 즉시 뒤덮인다.

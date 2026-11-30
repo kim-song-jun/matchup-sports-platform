@@ -1,10 +1,20 @@
 import Link from 'next/link';
 import { AppChrome } from '@/components/v1-ui/shell';
+import { ShellBackFallback } from '@/components/v1-ui/shell-back-fallback';
+
+type NotFoundBack = {
+  /** Where back goes when the tab has no in-app origin — a list that cannot itself be a 404 for the missing id. */
+  href: string;
+  /** Header title; omit to keep the route-chrome row's own title and header. */
+  title?: string;
+};
 
 // activeTab 은 지정하지 않는다 — 404 는 5개 탭 어디에도 속하지 않으므로 활성 탭이 없어야 한다.
-export function NotFoundScreen() {
+// `back` 은 route-chrome 행이 있는 경로(ShellBackFallback)와 없는 경로(AppChrome)를 한 번에 맡는다.
+export function NotFoundScreen({ back }: { back?: NotFoundBack }) {
   return (
-    <AppChrome title="" showNotifications={false}>
+    <AppChrome title={back?.title ?? ''} backHref={back?.href} desktopHead={Boolean(back?.title)} showNotifications={false}>
+      {back ? <ShellBackFallback href={back.href} title={back.title} /> : null}
       <section
         aria-labelledby="not-found-title"
         style={{ padding: '48px 20px', textAlign: 'center', display: 'grid', justifyItems: 'center', gap: 8 }}

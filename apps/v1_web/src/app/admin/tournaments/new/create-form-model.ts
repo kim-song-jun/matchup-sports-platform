@@ -7,13 +7,14 @@ import { TOURNAMENT_FORMAT_NAMES } from '@/lib/tournament-format-labels';
 import type { StagePlan, StagePool } from '@/types/stage-plan';
 import type { V1CreateTournamentPayload } from '@/types/api';
 
-export type CreateFormatChoice = 'group_knockout' | 'knockout' | 'league' | 'staged';
+export type CreateFormatChoice = 'group_knockout' | 'knockout' | 'league' | 'league_knockouts' | 'staged';
 
 export const CREATE_FORMAT_OPTIONS: ReadonlyArray<{ value: CreateFormatChoice; label: string; description: string }> = [
   { value: 'group_knockout', label: TOURNAMENT_FORMAT_NAMES.group_knockout, description: '조별로 겨룬 뒤 상위 팀끼리 토너먼트를 해요' },
   { value: 'knockout', label: TOURNAMENT_FORMAT_NAMES.knockout, description: '한 번 지면 탈락해요' },
   { value: 'league', label: TOURNAMENT_FORMAT_NAMES.league, description: '모든 팀과 한 번씩 겨뤄 순위를 정해요' },
-  { value: 'staged', label: TOURNAMENT_FORMAT_NAMES.league_knockouts, description: '예선 순위대로 상위·하위 결선을 따로 열어요' },
+  { value: 'league_knockouts', label: '조별리그 + 복수 토너먼트', description: '조별 예선 뒤 여러 토너먼트를 열고 진출팀을 직접 정해요' },
+  { value: 'staged', label: '여러 단계', description: '단계마다 리그·토너먼트와 진출 규칙을 구성해요' },
 ];
 
 export const DEFAULT_GENDER_CATEGORY: GenderChoice = 'none';
@@ -269,6 +270,10 @@ export function describeFormatOutcome(format: CreateFormatChoice, teamCount: num
 
   if (format === 'league') {
     return `모든 팀이 한 번씩 겨뤄 경기 ${(teamCount * (teamCount - 1)) / 2}개로 치러요.`;
+  }
+
+  if (format === 'league_knockouts') {
+    return '조별 예선과 여러 토너먼트를 진행해요. 조 편성과 결선별 진출팀은 대진에서 정해요.';
   }
 
   const plan = stagePlanForTeamCount(teamCount);

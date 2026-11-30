@@ -7,7 +7,7 @@ import { stagePlanCounts } from '@/lib/stage-plan';
 import { TOURNAMENT_FORMAT_NAMES } from '@/lib/tournament-format-labels';
 import { server } from '@/test/msw/server';
 import type { V1CreateTournamentPayload } from '@/types/api';
-import { DEFAULT_GENDER_CATEGORY } from './create-form-model';
+import { CREATE_FORMAT_OPTIONS, DEFAULT_GENDER_CATEGORY } from './create-form-model';
 import AdminTournamentsNewPage from './page';
 
 const routerPush = vi.fn();
@@ -98,9 +98,9 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     expect(within(sports).getAllByRole('radio')[0]).toHaveAttribute('id', 'create-sport');
 
     const formats = screen.getByRole('radiogroup', { name: /진행 방식/ });
-    expect(within(formats).getAllByRole('radio')).toHaveLength(4);
-    for (const name of Object.values(TOURNAMENT_FORMAT_NAMES)) {
-      expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+    expect(within(formats).getAllByRole('radio')).toHaveLength(5);
+    for (const option of CREATE_FORMAT_OPTIONS) {
+      expect(screen.getByRole('radio', { name: option.label })).toBeInTheDocument();
     }
 
     expect(field(/대회명/)).toBeInTheDocument();
@@ -231,7 +231,7 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     useCreateHandler();
     renderPage();
     await fillRequired();
-    fireEvent.click(screen.getByRole('radio', { name: TOURNAMENT_FORMAT_NAMES.league_knockouts }));
+    fireEvent.click(screen.getByRole('radio', { name: '여러 단계' }));
     fireEvent.change(field(/팀 수/), { target: { value: '24' } });
     fireEvent.click(submitButton());
     await waitFor(() => expect(posted).toHaveLength(1));
@@ -241,7 +241,7 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
 
     renderPage();
     await fillRequired();
-    fireEvent.click(screen.getByRole('radio', { name: TOURNAMENT_FORMAT_NAMES.league_knockouts }));
+    fireEvent.click(screen.getByRole('radio', { name: '여러 단계' }));
     fireEvent.change(field(/팀 수/), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('radio', { name: TOURNAMENT_FORMAT_NAMES.knockout }));
     expect(field(/팀 수/)).toHaveValue('8');
@@ -251,11 +251,25 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     expect(posted[1]).not.toHaveProperty('stagePlan');
   });
 
+  it('복수 토너먼트는 여러 단계와 별도로 선택하고 기존 운영 경로로 생성한다', async () => {
+    useCreateHandler();
+    renderPage();
+    await fillRequired();
+    expect(within(screen.getByRole('radiogroup', { name: /진행 방식/ })).getAllByRole('radio')).toHaveLength(5);
+    fireEvent.click(screen.getByRole('radio', { name: '여러 단계' }));
+    fireEvent.click(screen.getByRole('radio', { name: '조별리그 + 복수 토너먼트' }));
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0].format).toBe('league_knockouts');
+    expect(posted[0]).not.toHaveProperty('stagePlan');
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/admin/tournaments/t-1/overview?created=1'));
+  });
+
   it('주소에 format=staged 가 있으면 처음부터 여러 단계가 골라져 있다', async () => {
     searchParamsValue = new URLSearchParams('format=staged');
     renderPage();
     await sportGroup();
-    expect(screen.getByRole('radio', { name: TOURNAMENT_FORMAT_NAMES.league_knockouts })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '여러 단계' })).toBeChecked();
     expect(screen.getByRole('radio', { name: TOURNAMENT_FORMAT_NAMES.group_knockout })).not.toBeChecked();
   });
 

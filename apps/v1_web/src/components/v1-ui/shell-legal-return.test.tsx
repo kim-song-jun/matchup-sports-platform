@@ -171,7 +171,7 @@ describe('QA65 앱 푸터의 실제 문서 읽기와 상단 복귀', () => {
 
   it('기존 본문 카드 경로는 실제 문서와 상단 Back 복귀를 유지한다', async () => {
     renderAt(settingsPath);
-    fireEvent.click(screen.getByRole('link', { name: /개인정보 처리방침 개인정보를/ }));
+    fireEvent.click(screen.getByRole('link', { name: /^개인정보 처리방침/ }));
     await readDocument('privacy');
     await topBackTo(settingsPath);
   });

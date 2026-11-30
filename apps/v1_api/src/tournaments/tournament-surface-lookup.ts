@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma, V1CompetitionKind } from '@prisma/client';
+import { PUBLIC_COMPETITION_WHERE } from '../common/competition/competition-visibility';
 
 /**
  * **대회 단건 조회의 단 하나의 입구.**
@@ -36,23 +37,6 @@ export const ALL_COMPETITION_KINDS = [
   V1CompetitionKind.regular_tournament,
   V1CompetitionKind.regular_league,
 ] as const;
-
-/**
- * 공개 조회의 공개 여부 조건 — 대회·리그 모두 관리자가 비공개로 돌린 행은 일반 사용자에게 보이지
- * 않는다(관리자 운영 조회는 findTournamentOnSurface 를 그대로 쓴다). 예전엔 리그에만 걸었다.
- */
-export const PUBLIC_TOURNAMENT_VISIBILITY_WHERE: Prisma.V1TournamentWhereInput = { isPublic: true };
-
-/**
- * 공개 기록·집계에 실어도 되는 팀매치 — 비공개 리그(`leagueId`)나 비공개 대회(`tournamentId`)에
- * 속한 경기는 선수 기록·활동 수에서 뺀다. 일반 친선 팀매치는 둘 다 null 이라 그대로 통과한다.
- */
-export const PUBLIC_COMPETITION_TEAM_MATCH_WHERE: Prisma.V1TeamMatchWhereInput = {
-  AND: [
-    { OR: [{ leagueId: null }, { league: { is: { isPublic: true } } }] },
-    { OR: [{ tournamentId: null }, { tournament: { is: { isPublic: true } } }] },
-  ],
-};
 
 /**
  * `PrismaService` 와 `$transaction` 콜백이 주는 클라이언트를 **둘 다** 받는다.
@@ -110,7 +94,7 @@ export async function findTournamentOnSurface<Args extends Prisma.V1TournamentFi
   return result as Prisma.V1TournamentGetPayload<Args> | null;
 }
 
-/** Public counterpart. Keep admin and operational reads on findTournamentOnSurface. */
+/** 공개 화면용 — 비공개·삭제·보류된 행은 없는 행이다. 관리자·운영 조회는 findTournamentOnSurface 를 쓴다. */
 export async function findPublicTournamentOnSurface<Args extends Prisma.V1TournamentFindFirstArgs>(
   db: TournamentSurfaceClient,
   allowedKinds: readonly V1CompetitionKind[],
@@ -120,7 +104,7 @@ export async function findPublicTournamentOnSurface<Args extends Prisma.V1Tourna
   const result = await db.v1Tournament.findFirst({
     ...rest,
     where: {
-      AND: [tournamentKindCondition(allowedKinds), PUBLIC_TOURNAMENT_VISIBILITY_WHERE, where ?? {}],
+      AND: [tournamentKindCondition(allowedKinds), PUBLIC_COMPETITION_WHERE, where ?? {}],
     },
   });
   return result as Prisma.V1TournamentGetPayload<Args> | null;

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  alarmName, describeAlarm, evaluateRule, groupAlarmNames, HEALTH_CHECKS, RULES, rulesFor, SPIKE_5XX_EXPRESSION,
+  alarmName, describeAlarm, EDGE_WAF_ALARMS, evaluateRule, groupAlarmNames, HEALTH_CHECKS, RULES, rulesFor, SPIKE_5XX_EXPRESSION,
   SPIKE_5XX_MIN_COUNT, SPIKE_5XX_MIN_RATIO, spike5xxValue,
 } from '../lib/thresholds.mjs';
 
@@ -21,9 +21,9 @@ test('every rule is well formed and ids are unique', () => {
   }
 });
 
-test('alpha pages on heartbeat, disk, restart loop and heap death only, never as critical', () => {
+test('alpha pages on heartbeat, disk, restart loop, heap death and log archive only, never as critical', () => {
   const alpha = rulesFor('alpha');
-  assert.deepEqual(alpha.map((r) => r.id).sort(), ['collector-silent', 'disk-high', 'heap-oom', 'restart-loop']);
+  assert.deepEqual(alpha.map((r) => r.id).sort(), ['collector-silent', 'disk-high', 'heap-oom', 'nginx-log-archive', 'restart-loop']);
   assert.ok(alpha.every((r) => r.severity === 'warning'));
   assert.ok(rulesFor('prod').some((r) => r.severity === 'critical'));
   for (const id of ['web-restart', 'collector-step-failed']) {
@@ -119,6 +119,7 @@ test('describeAlarm resolves the stack alarms and nothing else', () => {
   assert.equal(describeAlarm('teameet-alpha-heap-oom').severity, 'warning');
   assert.equal(describeAlarm('teameet-prod-backup-missing'), null, 'mail-only alarms never reach the Lambda');
   assert.equal(describeAlarm('teameet-prod-health-web').severity, 'critical');
+  assert.equal(describeAlarm('teameet-edge-waf-auth-rate-matched').title, '엣지 WAF 인증 경로 한도(IP 별 5분 100건)에 걸린 요청이 있어요');
   assert.equal(describeAlarm('something-else'), null);
 });
 
@@ -126,7 +127,7 @@ test('every runbook anchor used in Slack links exists as a heading in docs/ops/o
   const md = readFileSync(fileURLToPath(new URL('../../../docs/ops/ops-alerts.md', import.meta.url)), 'utf8');
   const slugs = new Set(md.split('\n').filter((l) => /^#{2,3} /.test(l)).map((l) =>
     l.replace(/^#+ /, '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-')));
-  const anchors = new Set([...RULES.map((r) => r.anchor), ...HEALTH_CHECKS.map((h) => h.anchor)]);
+  const anchors = new Set([...RULES, ...HEALTH_CHECKS, ...EDGE_WAF_ALARMS].map((r) => r.anchor));
   for (const a of anchors) assert.ok(slugs.has(a), `runbook has no heading for #${a}`);
 });
 
@@ -170,4 +171,28 @@ test('restart-loop is a state alarm in a group of its own: no event flag, so its
   assert.equal(loop.group, 'restart-loop');
   assert.deepEqual(groupAlarmNames('prod', 'restart-loop'), ['teameet-prod-restart-loop'], 'it must not share a group with the event alarms');
   assert.equal(loop.source.kind, 'sum-containers');
+});
+
+// Hourly sums of NginxLogArchiveSuccess (1 or no data) and the alarm state after each completed hour.
+function archiveStates(successHours, hours) {
+  const values = Array.from({ length: hours }, (_, h) => (successHours.includes(h) ? 1 : null));
+  return values.map((_, h) => evaluateRule(rule('nginx-log-archive'), values.slice(0, h + 1)));
+}
+
+test('log archive alarm: nightly runs, even when retries push a success into 01:00 or 02:00, never alarm', () => {
+  // Hour 0 = 00:00-01:00 KST of day 1. Successes: 00h, next night 01h (one retry), 00h, 02h (all retries).
+  const states = archiveStates([0, 25, 48, 74], 96);
+  assert.deepEqual([...new Set(states.slice(25))], ['OK']);
+});
+
+test('log archive alarm: one missed night alarms after the 02:00-03:00 hour, about 3 hours after the run', () => {
+  const states = archiveStates([0, 48], 60);
+  assert.equal(states[25], 'OK');
+  assert.equal(states[26], 'ALARM', '26 hours without a success');
+  assert.equal(states.indexOf('ALARM'), 26);
+  assert.equal(states[48], 'OK', 'the next success recovers it');
+});
+
+test('log archive alarm: a timer that never runs (no data at all) alarms', () => {
+  assert.equal(evaluateRule(rule('nginx-log-archive'), Array(26).fill(null)), 'ALARM');
 });

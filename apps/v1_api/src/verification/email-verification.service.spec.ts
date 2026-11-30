@@ -146,7 +146,7 @@ describe('EmailVerificationService (공개 이메일 OTP)', () => {
 
     expect(res.devCode).toMatch(/^\d{6}$/);
     // 계정 찾기와 비밀번호 재설정은 동일한 이메일 소유 증명 경로를 쓴다.
-    expect(dispatcher.send).toHaveBeenCalledWith('email', EMAIL, res.devCode, 'password_reset');
+    expect(dispatcher.send).toHaveBeenCalledWith('email', EMAIL, res.devCode, { emailPurpose: 'password_reset' });
     expect(dispatcher.mayEchoCode).toHaveBeenCalledWith({ channel: 'email', address: EMAIL });
     const row = storeOf(prisma).get(EMAIL)!;
     expect(row.codeHash).toBeTruthy();

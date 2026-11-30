@@ -46,9 +46,9 @@ PR 이 머지돼도 AWS 와 서버는 그대로예요. 처음 설치는 아래 �
    node infra/monitoring/install.mjs --apply \
      --prod-instance-id <운영 인스턴스 ID> --alpha-instance-id <alpha 인스턴스 ID> --rds-id <RDS 인스턴스 이름>
    ```
-   웹훅 매개변수가 없어도 멈추지 않고, 그동안 Lambda 가 메일 주제로 보낸다고 알려 줘요. 두 번 실행해도 안전해요(이미 있는 것은 그대로 두고 코드 · 경보는 덮어써요). 만들어지는 것: Lambda 1 + 역할 2, 서울 경보 25개(운영 20 · alpha 4 · Slack 전달 실패 1) · us-east-1 경보 2개, us-east-1 SNS 주제 1, Route 53 헬스 체크 2, 하루 요약 스케줄 1, 서울 SNS 주제 `teameet-prod-ops-slack` 1(경보와 Lambda 만 써요, 메일 구독 없음). 기존 SNS 주제 `teameet-prod-ops-alerts` 와 메일 구독은 그대로고, 이 주제에는 백업 경보와 「Slack 전달 실패」 경보만 있고, 웹훅이 없는 동안에는 Lambda 가 알림 문구도 여기로 보내요(Lambda 역할은 이 주제 하나에만 `sns:Publish` 할 수 있어요). 이 주제가 없으면 아무것도 만들기 전에 멈춰요.
+   웹훅 매개변수가 없어도 멈추지 않고, 그동안 Lambda 가 메일 주제로 보낸다고 알려 줘요. 두 번 실행해도 안전해요(이미 있는 것은 그대로 두고 코드 · 경보는 덮어써요). 만들어지는 것: Lambda 1 + 역할 2, 서울 경보 27개(운영 21 · alpha 5 · Slack 전달 실패 1) · us-east-1 경보 4개(외부 헬스 2 · 엣지 WAF 2), us-east-1 SNS 주제 1, Route 53 헬스 체크 2(세 지역에서 확인, 이미 있으면 `CallerReference` 로 찾아 경보만 다시 넣어요), 하루 요약 스케줄 1, 서울 SNS 주제 `teameet-prod-ops-slack` 1(경보와 Lambda 만 써요, 메일 구독 없음). 기존 SNS 주제 `teameet-prod-ops-alerts` 와 메일 구독은 그대로고, 이 주제에는 백업 경보와 「Slack 전달 실패」 경보만 있고, 웹훅이 없는 동안에는 Lambda 가 알림 문구도 여기로 보내요(Lambda 역할은 이 주제 하나에만 `sns:Publish` 할 수 있어요). 이 주제가 없으면 아무것도 만들기 전에 멈춰요.
 
-   **「수집기 끊김」 경보는 그 환경의 Heartbeat 가 최근 15분에 들어온 것을 확인한 뒤에만 만들어요**(숫자가 없으면 만들자마자 긴급이 울려요). 수집기를 아직 못 깔았으면(예: 운영 서버에 Node 가 없을 때) 그 경보만 건너뛰고 나머지는 만들어요. 수집기를 깐 뒤 같은 명령을 다시 실행하면 그때 만들어져요 — 그 전까지 운영은 수집기 끊김 경보가 없다는 뜻이니 설치 완료 전까지 사람이 서버 상태를 봐요.
+   **「수집기 끊김」 경보는 그 환경의 Heartbeat 가 최근 15분에 들어온 것을 확인한 뒤에만 만들어요**(숫자가 없으면 만들자마자 긴급이 울려요). 「nginx 로그 보관」 경보(`nginx-log-archive`)도 같은 까닭으로, 그 환경의 `NginxLogArchiveSuccess` 가 최근 24시간(지난 정시까지)에 있을 때만 만들어요 — 하루 넘는 범위의 경보는 한 시간에 한 번, 끝난 시간 칸으로 평가해서 지금 시간 칸의 성공은 첫 평가에 안 보일 수 있어요. 보관 타이머 설치 · 첫 성공은 [`docs/ops/nginx-logs.md`](../../docs/ops/nginx-logs.md) 를 따라요. 수집기를 아직 못 깔았으면(예: 운영 서버에 Node 가 없을 때) 그 경보만 건너뛰고 나머지는 만들어요. 수집기를 깐 뒤 같은 명령을 다시 실행하면 그때 만들어져요 — 그 전까지 운영은 수집기 끊김 경보가 없다는 뜻이니 설치 완료 전까지 사람이 서버 상태를 봐요.
 6. **시험.** `aws cloudwatch set-alarm-state --alarm-name teameet-alpha-disk-high --state-value ALARM --state-reason test` 로 Slack 모양을 확인하고, alpha 에서 `systemctl stop teameet-ops-metrics.timer` 5분 뒤 「수집기 끊김」 경보와 회복을 확인해요. 시험 채널로 1주 돌린 뒤 임계값을 보고 운영 채널로 옮겨요.
 
 ### 오리진 인증서 경로
@@ -85,7 +85,7 @@ node infra/monitoring/install.mjs --teardown --apply                        # �
 
 - **경보 규칙만 바뀌었으면**(`lib/thresholds.mjs` 의 값 · 규칙, `lib/plan.mjs`) 미리보기 → `install.mjs --apply` 한 번이에요. Lambda 코드도 같이 갱신돼요.
 - **규칙을 뺐으면** 그 경보 이름을 `lib/plan.mjs` 의 `RETIRED_ALARMS` 에 넣어요. `put-metric-alarm` 은 지우지 않아서, 넣지 않으면 옛 경보가 남아 계속 울려요. 설치할 때 그 이름들을 지워요(이미 없으면 그대로).
-- **수집기가 바뀌었으면**(`collect.mjs` · `lib/parse.mjs` · `lib/metrics.mjs` · `lib/thresholds.mjs`) 서버마다 `install-collector.sh --apply` 를 다시 돌려요. 지표 모양이 바뀌면(이름 · 차원) 경보도 같은 모양을 읽어야 하니, 수집기를 다시 깐 뒤 바로 `install.mjs --apply` 를 돌려요. 그 사이 몇 분은 그 경보가 숫자를 못 봐요.
+- **수집기가 바뀌었으면**(`collect.mjs` · `lib/parse.mjs` · `lib/metrics.mjs` · `lib/thresholds.mjs`) 서버마다 `install-collector.sh --apply` 를 다시 돌려요. 수집기는 nginx 로그 보관이 쓰는 `/var/lib/teameet-nginx-logs/last-success` 를 읽어요(`deploy/nginx-log-archive.sh` 의 `NGINX_LOG_SUCCESS_FILE` 과 같은 경로여야 하고, 시험이 둘을 맞대요). 파일이 없으면 실패가 아니라 지표를 안 올릴 뿐이에요. 지표 모양이 바뀌면(이름 · 차원) 경보도 같은 모양을 읽어야 하니, 수집기를 다시 깐 뒤 바로 `install.mjs --apply` 를 돌려요. 그 사이 몇 분은 그 경보가 숫자를 못 봐요.
 - alpha 는 `Restarts` · `HeapOom` 을 컨테이너를 나누지 않은 합계 하나씩으로 올리고(`splitsByContainer`), 경보도 그 합계를 읽어요. 운영은 하루 요약이 컨테이너 이름을 적어서 컨테이너별로 올려요.
 
 ## 임계값 조정
@@ -115,10 +115,6 @@ node --test infra/monitoring/test/*.test.mjs
 ```
 
 실제 11-20 heap 부족 줄 · nginx combined 줄 모양으로 파서를 시험하고, 임계값은 11-20 실측 5분 창으로 판정해요. CI 에서는 `deploy.yml` 의 「Ops alert code tests」 단계가 같은 명령을 돌려요.
-
-## 다른 작업에 넘기는 것
-
-- 운영 `nginx` 서비스(`deploy/docker-compose.prod.yml`)에는 `logging` 제한이 없어 로그 파일이 계속 커져요. 수집기는 `--tail` 로 끝에서부터 읽어 영향을 줄였지만, 디스크를 위해서도 다른 서비스처럼 `max-size` · `max-file` 을 두는 것이 좋아요(이 폴더의 범위 밖이라 고치지 않았어요).
 
 ## 이 PR 에 없는 것
 

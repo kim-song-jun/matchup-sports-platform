@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma, V1NoticeAudience } from '@prisma/client';
+import { withImageDimensions } from '../content/rich-content';
 import { PrismaService } from '../prisma/prisma.service';
+import { readUploadImageDimensions } from '../uploads/uploads.service';
 import type { NoticesQueryDto } from './dto/notices-query.dto';
 
 type PublicNotice = {
@@ -93,7 +95,7 @@ export class NoticesService {
         category: notice.category,
         title: notice.title,
         body: notice.body,
-        content: notice.contentJson,
+        content: await withImageDimensions(notice.contentJson, readUploadImageDimensions),
         contentVersion: notice.contentVersion,
         publishedAt: notice.publishedAt,
         updatedAt: notice.updatedAt,

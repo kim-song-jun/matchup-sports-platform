@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { buildMetricData, CONTAINER_LABELS } from './lib/metrics.mjs';
 import { NAMESPACES } from './lib/thresholds.mjs';
 import {
-  countNewHeapOom, diffContainers, linesAfter, parseCertDaysLeft, parseDfUsedPct, parseMemPerc,
+  countNewHeapOom, diffContainers, linesAfter, parseArchiveSuccess, parseCertDaysLeft, parseDfUsedPct, parseMemPerc,
   parseMeminfo, summarizeNginx,
 } from './lib/parse.mjs';
 
@@ -24,6 +24,10 @@ const CERT_MOUNT = '/etc/letsencrypt';
 // a long log does not slow the minute down. A read that hits the cap is reported, not hidden.
 const NGINX_TAIL_LINES = 20_000;
 const HEAP_TAIL_LINES = 20_000;
+/** Written by deploy/nginx-log-archive.sh (NGINX_LOG_SUCCESS_FILE) after a run where nothing failed. */
+export const ARCHIVE_SUCCESS_FILE = '/var/lib/teameet-nginx-logs/last-success';
+// PutMetricData rejects the whole batch when one timestamp is more than two weeks old.
+const ARCHIVE_MAX_AGE_MS = 13 * 86_400_000;
 
 const NAME_BY_LABEL = Object.fromEntries(Object.entries(CONTAINER_LABELS).map(([n, l]) => [l, n]));
 
@@ -106,6 +110,23 @@ export async function collectSample({ exec, readText, nowMs, state, env, certPat
   const mem = await step('meminfo', async () => parseMeminfo(await readText('/proc/meminfo')));
   const diskUsedPct = await step('df', async () => parseDfUsedPct((await exec('df', ['-P', '/'])).stdout));
 
+  // No file means the archive is not installed or never succeeded here: not a collector fault. The archive
+  // alarm is only created after a first success, and from then on it is what notices successes stopping.
+  const archiveSuccessMs = await step('nginx-log-archive', async () => {
+    try { return parseArchiveSuccess(await readText(ARCHIVE_SUCCESS_FILE), nowMs); } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+  });
+  // One datapoint per success, stamped with the success time: a lost state file then re-sends an old success
+  // into its own hour instead of making it look recent.
+  let nginxLogArchiveSuccessMs = null;
+  if (archiveSuccessMs !== null && archiveSuccessMs > (state.archiveReportedMs ?? 0)
+    && nowMs - archiveSuccessMs < ARCHIVE_MAX_AGE_MS) {
+    nginxLogArchiveSuccessMs = archiveSuccessMs;
+    next.archiveReportedMs = archiveSuccessMs;
+  }
+
   let originCertDays;
   const today = new Date(nowMs).toISOString().slice(0, 10);
   if (env === 'prod' && state.certDay !== today) {
@@ -131,6 +152,7 @@ export async function collectSample({ exec, readText, nowMs, state, env, certPat
       memAvailableMB: mem?.memAvailableMB ?? null,
       swapUsedMB: mem?.swapUsedMB ?? null,
       diskUsedPct,
+      nginxLogArchiveSuccessMs,
       originCertDays,
       collectorSeconds: Number(((Date.now() - started) / 1000).toFixed(2)),
       failed,

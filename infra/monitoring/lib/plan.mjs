@@ -1,8 +1,12 @@
 // Builds the list of AWS CLI steps that create (or remove) the alerting stack, as data.
 // install.mjs prints them (default) or runs them (--apply). Nothing here touches AWS.
 import {
-  alarmName, HEALTH_CHECKS, LAMBDA_TIMEOUT_S, NAMESPACES, rulesFor, SPIKE_5XX_EXPRESSION, splitsByContainer,
+  alarmName, EDGE_WAF_ACL, EDGE_WAF_ALARMS, HEALTH_CHECKS, LAMBDA_TIMEOUT_S, NAMESPACES, rulesFor, SPIKE_5XX_EXPRESSION,
+  splitsByContainer,
 } from './thresholds.mjs';
+
+/** Three is the Route 53 minimum (unset means all eight). Sorted, the order get-health-check returns. */
+export const HEALTH_CHECK_REGIONS = ['ap-northeast-1', 'ap-southeast-1', 'us-east-1'];
 
 export const DEFAULTS = {
   region: 'ap-northeast-2',
@@ -94,6 +98,20 @@ export function alarmMetrics(env, rule, p) {
   throw new Error(`unknown rule source: ${s.kind}`);
 }
 
+export function edgeWafMetrics(w) {
+  const dims = [{ Name: 'WebACL', Value: EDGE_WAF_ACL }, { Name: 'Rule', Value: w.rule }];
+  if (w.metrics.length === 1) return [metric('m1', 'AWS/WAFV2', w.metrics[0], w.period, 'Sum', dims)];
+  const parts = w.metrics.map((name, i) => ({ ...metric(`m${i + 1}`, 'AWS/WAFV2', name, w.period, 'Sum', dims), ReturnData: false }));
+  const sum = parts.map((m) => `FILL(${m.Id}, 0)`).join(' + ');
+  return [{ Id: 'e1', Expression: sum, Label: w.label, ReturnData: true }, ...parts];
+}
+
+/** Read-only lookup by CallerReference. A create answered with HealthCheckAlreadyExists carries no id; the alarm takes it from here. */
+const findHealthCheck = (h) => ({
+  id: `find-${h.id}`, title: `헬스 체크 ${h.path} 찾기(읽기)`, readonly: true, capture: h.id,
+  args: ['route53', 'list-health-checks', '--query', `HealthChecks[?CallerReference=='teameet-ops-${h.id}'].Id`, '--output', 'text'],
+});
+
 function putAlarmArgs({ region, name, description, op, threshold, evaluationPeriods, datapointsToAlarm, missing, topic, metrics }) {
   return ['cloudwatch', 'put-metric-alarm', '--region', region, '--alarm-name', name,
     '--alarm-description', description, '--comparison-operator', op, '--threshold', String(threshold),
@@ -122,6 +140,30 @@ function heartbeatGate(env, region, now) {
 }
 
 /**
+ * Read-only: archive successes in the 24 completed hours before now ('' when none). An alarm whose range is
+ * over a day is evaluated once an hour on completed hours, so a success in the current hour may not count yet.
+ */
+function archiveGate(env, region, now) {
+  const end = Math.floor(now / 3_600_000) * 3_600_000;
+  return {
+    id: `archive-${env}`, title: `${env} nginx 로그 보관 성공이 최근 24시간(지난 정시까지)에 있는지 확인(읽기)`, readonly: true,
+    capture: `archive-${env}`,
+    args: ['cloudwatch', 'get-metric-statistics', '--region', region, '--namespace', NAMESPACES[env], '--metric-name', 'NginxLogArchiveSuccess',
+      '--start-time', new Date(end - 24 * 3_600_000).toISOString(), '--end-time', new Date(end).toISOString(),
+      '--period', '86400', '--statistics', 'Sum', '--query', 'Datapoints[0].Sum', '--output', 'text'],
+  };
+}
+
+/**
+ * missing=breaching alarms would page at once without numbers, so each is created only after its gate saw one.
+ * A rerun of the installer adds it later.
+ */
+const ALARM_GATES = {
+  'collector-silent': { build: heartbeatGate, hint: (e) => `${e} 서버의 Heartbeat 숫자가 아직 없어요. 수집기를 깐 뒤 이 스크립트를 다시 실행하면 이 경보가 만들어져요` },
+  'nginx-log-archive': { build: archiveGate, hint: (e) => `${e} 서버의 nginx 로그 보관 성공 숫자가 최근 24시간(지난 정시까지)에 없어요. 보관이 한 번 성공하고 수집기가 그 숫자를 올린 뒤 정시가 지나면 다시 실행해요` },
+};
+
+/**
  * Alarms of rules that were removed from RULES. put-metric-alarm never deletes, so install removes these
  * explicitly; CloudWatch's delete-alarms ignores names that do not exist.
  */
@@ -139,6 +181,7 @@ export const alarmNames = (p) => {
     for (const rule of rulesFor(env)) names.push({ env, name: alarmName(env, rule.id) });
   }
   for (const h of HEALTH_CHECKS) names.push({ env: 'prod', name: alarmName('prod', h.id), region: r.healthRegion });
+  for (const w of EDGE_WAF_ALARMS) names.push({ env: 'prod', name: w.name, region: r.healthRegion });
   names.push({ env: 'prod', name: 'teameet-ops-slack-errors' });
   return names;
 };
@@ -199,11 +242,11 @@ export function buildInstallPlan(input) {
 
   for (const e of p.includeAlpha ? ['prod', 'alpha'] : ['prod']) {
     for (const rule of rulesFor(e)) {
-      // missing=breaching: without a collector sending numbers this alarm would page at once, so it is only
-      // created after a Heartbeat arrived. A rerun of the installer adds it later.
-      if (rule.id === 'collector-silent') add(heartbeatGate(e, p.region, p.now));
+      const gate = ALARM_GATES[rule.id];
+      const gateStep = gate?.build(e, p.region, p.now);
+      if (gateStep) add(gateStep);
       add({ id: `alarm-${e}-${rule.id}`, title: `경보 ${alarmName(e, rule.id)}`,
-        ...(rule.id === 'collector-silent' ? { requires: `heartbeat-${e}`, skipHint: `${e} 서버의 Heartbeat 숫자가 아직 없어요. 수집기를 깐 뒤 이 스크립트를 다시 실행하면 이 경보가 만들어져요` } : {}),
+        ...(gateStep ? { requires: gateStep.capture, skipHint: gate.hint(e) } : {}),
         args: putAlarmArgs({ region: p.region, name: alarmName(e, rule.id), description: rule.title, op: rule.op,
           threshold: rule.threshold, evaluationPeriods: rule.evaluationPeriods, datapointsToAlarm: rule.datapointsToAlarm,
           missing: rule.missing, topic, metrics: alarmMetrics(e, rule, p) }) });
@@ -227,7 +270,11 @@ export function buildInstallPlan(input) {
   add({ id: 'subscribe-use1', title: 'us-east-1 주제 → 서울 Lambda 구독',
     args: ['sns', 'subscribe', '--region', p.healthRegion, '--topic-arn', healthTopic, '--protocol', 'lambda', '--notification-endpoint', fn] });
   for (const h of HEALTH_CHECKS) {
-    const config = { Type: 'HTTPS', FullyQualifiedDomainName: p.host, Port: 443, ResourcePath: h.path, RequestInterval: 30, FailureThreshold: 3, EnableSNI: true };
+    const config = {
+      Type: 'HTTPS', FullyQualifiedDomainName: p.host, Port: 443, ResourcePath: h.path, RequestInterval: 30, FailureThreshold: 3,
+      EnableSNI: true, Regions: HEALTH_CHECK_REGIONS,
+    };
+    add(findHealthCheck(h));
     add({ id: h.id, title: `Route 53 헬스 체크 ${h.path}`, capture: h.id,
       args: ['route53', 'create-health-check', '--caller-reference', `teameet-ops-${h.id}`, '--health-check-config', JSON.stringify(config),
         '--query', 'HealthCheck.Id', '--output', 'text'], tolerate: 'HealthCheckAlreadyExists' });
@@ -235,6 +282,12 @@ export function buildInstallPlan(input) {
       args: putAlarmArgs({ region: p.healthRegion, name: alarmName('prod', h.id), description: h.title, op: 'LessThanThreshold', threshold: 1,
         evaluationPeriods: 3, datapointsToAlarm: 3, missing: 'breaching', topic: healthTopic,
         metrics: [metric('m1', 'AWS/Route53', 'HealthCheckStatus', 60, 'Minimum', [{ Name: 'HealthCheckId', Value: `{{${h.id}}}` }])] }) });
+  }
+  for (const w of EDGE_WAF_ALARMS) {
+    add({ id: `alarm-${w.id}`, title: `경보 ${w.name}`,
+      args: putAlarmArgs({ region: p.healthRegion, name: w.name, description: w.title, op: w.op, threshold: w.threshold,
+        evaluationPeriods: w.evaluationPeriods, datapointsToAlarm: w.datapointsToAlarm, missing: w.missing, topic: healthTopic,
+        metrics: edgeWafMetrics(w) }) });
   }
 
   add({ id: 'scheduler-role', title: `하루 요약 스케줄러 역할 ${p.schedulerRole}`, tolerate: 'EntityAlreadyExists',
@@ -269,8 +322,7 @@ export function buildTeardownPlan(input) {
     steps.push({ id: `delete-alarms-${region}`, title: `${region} 경보 ${names.length}개 삭제`, args: ['cloudwatch', 'delete-alarms', '--region', region, '--alarm-names', ...names] });
   }
   for (const h of HEALTH_CHECKS) {
-    steps.push({ id: `find-${h.id}`, title: `헬스 체크 ${h.path} 찾기(읽기)`, readonly: true, capture: h.id,
-      args: ['route53', 'list-health-checks', '--query', `HealthChecks[?CallerReference=='teameet-ops-${h.id}'].Id`, '--output', 'text'] });
+    steps.push(findHealthCheck(h));
     steps.push({ id: `delete-${h.id}`, title: `헬스 체크 ${h.path} 삭제`, args: ['route53', 'delete-health-check', '--health-check-id', `{{${h.id}}}`] });
   }
   steps.push({ id: 'delete-schedule', title: '하루 요약 스케줄 삭제', tolerate: 'ResourceNotFound', args: ['scheduler', 'delete-schedule', '--region', p.region, '--name', p.scheduleName] });

@@ -105,7 +105,8 @@ type ReviewCompetitionFixture = {
   readonly status: string;
 };
 
-type ReviewCompetitionWhere = Partial<ReviewCompetitionFixture> & {
+type ReviewCompetitionWhere = Omit<Partial<ReviewCompetitionFixture>, 'status'> & {
+  status?: string | { not: string };
   AND?: ReviewCompetitionWhere | ReviewCompetitionWhere[];
   OR?: ReviewCompetitionWhere[];
 };
@@ -120,7 +121,8 @@ function matchesReviewCompetition(row: ReviewCompetitionFixture, where: ReviewCo
     && (where.kind === undefined || row.kind === where.kind)
     && (where.isPublic === undefined || row.isPublic === where.isPublic)
     && (where.deletedAt === undefined || row.deletedAt === where.deletedAt)
-    && (where.status === undefined || row.status === where.status);
+    && (where.status === undefined
+      || (typeof where.status === 'string' ? row.status === where.status : row.status !== where.status.not));
 }
 
 type ReviewRegistrationFixture = {

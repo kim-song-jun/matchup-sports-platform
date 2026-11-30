@@ -84,12 +84,28 @@ describe('RichContentRenderer 이미지', () => {
       }
     });
 
-    it('그림이 오기 전에도 자리를 잡도록 너비·높이를 그대로 싣는다', () => {
-      render(<RichContentRenderer priorityFirstImage content={doc(image('first'))} />);
+    it('저장된 실제 크기를 너비·높이로 실어 그림이 오기 전에 같은 비율의 자리를 잡는다', () => {
+      render(<RichContentRenderer priorityFirstImage content={doc(image('portrait', { width: 1080, height: 1350 }))} />);
 
-      const first = screen.getByRole('img', { name: 'first' });
-      expect(first).toHaveAttribute('width', '1200');
-      expect(first).toHaveAttribute('height', '800');
+      const portrait = screen.getByRole('img', { name: 'portrait' });
+      expect(portrait).toHaveAttribute('width', '1080');
+      expect(portrait).toHaveAttribute('height', '1350');
+      expect(portrait).not.toHaveClass('tm-rich-image-unsized');
+    });
+
+    it('크기를 모르는 그림은 고정 자리(tm-rich-image-unsized)에 그려 그림이 와도 높이가 바뀌지 않는다', () => {
+      render(
+        <RichContentRenderer
+          content={doc(image('legacy'), image('half', { width: 640, height: null }), image('broken', { width: 0, height: 480 }))}
+        />,
+      );
+
+      for (const name of ['legacy', 'half', 'broken']) {
+        const img = screen.getByRole('img', { name });
+        expect(img).toHaveClass('tm-rich-image-unsized');
+        expect(img).toHaveAttribute('width', '1200');
+        expect(img).toHaveAttribute('height', '800');
+      }
     });
 
     it('옵션이 없으면(공지 본문 등) 모든 그림이 지금처럼 늦게 불러온다', () => {

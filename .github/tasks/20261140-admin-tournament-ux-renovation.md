@@ -267,3 +267,15 @@ As a 대회 운영자, I want to 운영 보드에서 구장별로 지금 경기�
 | S6-5 | 구장 4곳 이상은 구장 칩으로 최대 3곳 골라 열로 |
 | M6-1 | 폰 「대회 관리로 돌아가기」 줄 늘 보임 |
 | M6-2 | 끝난 경기는 「끝난 경기 n」 한 줄로 접고 지금 경기부터 |
+
+## 2026-11-29 생성 방식 5종 분리 후속
+- 사용자 확정: 단계형 이름은 ‘여러 단계’, ‘조별리그 + 복수 토너먼트’를 추가하고 실제 생성 경로 연결.
+- Owned: new/create-form-model.ts 및 모델·페이지 테스트, 이 task, changeset. 단일 에이전트 순차 작업. Backend/DB/운영 데이터 변경 없음.
+- 생성 계약: 복수 토너먼트는 format=league_knockouts + stagePlan 생략, 여러 단계는 같은 format + stagePlan 포함. 기존 hasStagePlan 분기로 MultiFinalsWizard/StagePlanDialog 연결.
+- 기존 문서의 생성 화면 4종은 이번 사용자 결정으로 5종으로 대체. 여러 단계의 설명은 단계별 리그·토너먼트·진출 규칙 구성을 명시.
+- Acceptance: [x] 선택지5종 [x] 두 생성 payload 분리 [x] 여러 단계→복수 토너먼트 전환 시 stagePlan 미전송 [ ] 좁은 회귀 [ ] CI/dev 머지 [ ] Alpha 390/768/1440 실측.
+- Test Scenarios: 실제 생성 폼 클릭→POST payload→관리 화면 이동 회귀, 기존 모델 회귀. Alpha 두 형식 생성·운영 도구 분기 및 오류/콘솔·네트워크·반응형 확인, 소유 QA 데이터만 정리.
+- Risks/Ambiguity: 팀 수 제한·기존 데이터 전환·글로벌 형식 표시는 범위 밖. 사용자 지정 문구·기존 선택지 패턴 연장이므로 별도 디자인안 선택 불필요. schema/MSW 응답 변경 없음.
+- Security/Tech Debt: 기존 관리자 생성 API 및 권한 유지. 숨겨진 stagePlan 전송 없이 분기 명시.
+- Progress Snapshot: fix/create-multi-finals-choice, base 09366ca4d. 테스트·PR·Alpha 결과 후속 기록.
+- 로컬 검증: 생성 UI24 + 모델50 = 74/74 PASS. Node24(정책 Node22와 다름), Windows 권한 제한은 escalated 실행으로 해소. Alpha 기존 화면 로그인 유지 확인 및 before 390/768/1440 캡처 완료. 변경 후 검증은 배포 뒤 수행.

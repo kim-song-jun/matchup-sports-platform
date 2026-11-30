@@ -87,6 +87,12 @@ export const RULES = [
   { id: 'collector-step-failed', scope: 'prod', severity: 'warning', title: '수집기의 일부 단계가 계속 실패해요',
     anchor: '수집기-단계-실패', source: custom('StepFailures', { stat: 'Maximum' }),
     op: 'GreaterThanOrEqualToThreshold', threshold: 1, evaluationPeriods: 5, datapointsToAlarm: 5, missing: 'notBreaching' },
+  // Daily job at 00:15 KST, retried twice 15 minutes apart. Shaped like the backup alarm: 26 hourly sums with no
+  // success. A gap between successes is at most ~25 hourly buckets even after retries, so only a whole missed
+  // night alarms (about 3-4 hours after the run). Missing data breaches, so a stopped timer is caught too.
+  { id: 'nginx-log-archive', scope: 'both', severity: 'warning', title: 'nginx 로그를 S3 에 올리지 못했어요(26시간 동안 보관 성공 없음)',
+    anchor: 'nginx-로그-보관', source: custom('NginxLogArchiveSuccess', { period: 3600 }),
+    op: 'LessThanThreshold', threshold: 1, evaluationPeriods: 26, datapointsToAlarm: 26, missing: 'breaching' },
   { id: 'origin-cert-expiring', scope: 'prod', severity: 'warning', title: '오리진 인증서 만료가 가까워요',
     anchor: '인증서', source: custom('OriginCertDays', { stat: 'Minimum', period: 86400 }),
     op: 'LessThanThreshold', threshold: 20, evaluationPeriods: 1, datapointsToAlarm: 1, missing: 'ignore' },
@@ -118,11 +124,29 @@ export const RULES = [
 /** Route 53 health checks live in us-east-1; the target path is part of the rule, the host is a parameter. */
 export const HEALTH_CHECKS = [
   { id: 'health-api', path: '/api/v1/health', title: '외부에서 /api/v1/health 가 안 열려요', anchor: '외부-헬스' },
-  { id: 'health-web', path: '/landing', title: '외부에서 /landing 이 안 열려요', anchor: '외부-헬스' },
+  { id: 'health-web', path: '/manifest.webmanifest', title: '외부에서 웹이 안 열려요(/manifest.webmanifest)', anchor: '외부-헬스' },
 ];
 
 /**
- * Alpha keeps the `both` rules only (heartbeat, disk, restart loop, heap death), and never pages:
+ * Edge WAF web ACL (CLOUDFRONT scope: its metrics exist in us-east-1 only), shared by prod and alpha.
+ * `rule` is the rule's metric name in the web ACL, not its rule name. An alarm with several metrics sums them.
+ */
+export const EDGE_WAF_ACL = 'teameet-edge-waf';
+export const EDGE_WAF_ALARMS = [
+  { id: 'ip3000-blocked', name: 'teameet-edge-waf-ip3000-blocked', severity: 'warning', anchor: '엣지-waf',
+    title: '엣지 WAF 가 한 IP 의 대량 요청을 막았어요(IP 별 5분 3,000건)',
+    rule: 'edge-RateLimitPerIp', metrics: ['BlockedRequests'], period: 300,
+    op: 'GreaterThanThreshold', threshold: 0, evaluationPeriods: 1, datapointsToAlarm: 1, missing: 'notBreaching' },
+  // Blocked + Counted: the alarm works whether the rule counts or blocks.
+  { id: 'auth-rate-matched', name: 'teameet-edge-waf-auth-rate-matched', severity: 'warning', anchor: '엣지-waf',
+    title: '엣지 WAF 인증 경로 한도(IP 별 5분 100건)에 걸린 요청이 있어요',
+    rule: 'edge-RateLimitAuthEndpoints', metrics: ['BlockedRequests', 'CountedRequests'], period: 300,
+    label: 'RateLimitAuthEndpoints Blocked+Counted',
+    op: 'GreaterThanThreshold', threshold: 0, evaluationPeriods: 1, datapointsToAlarm: 1, missing: 'notBreaching' },
+];
+
+/**
+ * Alpha keeps the `both` rules only (heartbeat, disk, restart loop, heap death, log archive), and never pages:
  * everything is demoted to warning.
  */
 export function rulesFor(env) {
@@ -142,6 +166,7 @@ const BY_ALARM_NAME = new Map(
 for (const h of HEALTH_CHECKS) {
   BY_ALARM_NAME.set(alarmName('prod', h.id), { ...h, env: 'prod', severity: 'critical' });
 }
+for (const w of EDGE_WAF_ALARMS) BY_ALARM_NAME.set(w.name, { ...w, env: 'prod' });
 
 export const describeAlarm = (name) => BY_ALARM_NAME.get(name) ?? null;
 

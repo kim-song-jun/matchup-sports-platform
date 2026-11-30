@@ -231,6 +231,10 @@ describe('buildCreatePayload', () => {
     expect(payload.stagePlan).toBeDefined();
     expect(stagePlanCounts(payload.stagePlan!).teams).toBe(24);
 
+    const multi = apply(staged, { type: 'set-format', value: 'league_knockouts' });
+    expect(buildCreatePayload(multi).format).toBe('league_knockouts');
+    expect(buildCreatePayload(multi)).not.toHaveProperty('stagePlan');
+
     const back = apply(staged, { type: 'set-format', value: 'knockout' });
     expect(back.teamCount).toBe('24');
     const backPayload = buildCreatePayload(back);
@@ -278,6 +282,7 @@ describe('describeFormatOutcome', () => {
     ['knockout', 8, '8강 → 4강 → 결승, 경기 7개로 치러요.'],
     ['knockout', 10, '대진은 신청이 끝난 뒤 만들 때 정해요.'],
     ['league', 6, '모든 팀이 한 번씩 겨뤄 경기 15개로 치러요.'],
+    ['league_knockouts', 24, '조별 예선과 여러 토너먼트를 진행해요. 조 편성과 결선별 진출팀은 대진에서 정해요.'],
     ['staged', 8, '예선 8팀 리그(경기 28개)로 시작해요. 결선은 대진에서 이어서 짜요.'],
     ['staged', 24, '예선 3개 조(경기 84개)로 시작해요. 결선은 대진에서 이어서 짜요.'],
   ] as const)('%s %i팀', (format, teamCount, expected) => {
@@ -323,12 +328,13 @@ describe('하단 바', () => {
 });
 
 describe('형식 선택지', () => {
-  it('진행 방식 4가지를 정해진 이름으로 보여 준다', () => {
+  it('진행 방식 5가지를 정해진 이름으로 보여 준다', () => {
     expect(CREATE_FORMAT_OPTIONS.map((option) => [option.value, option.label])).toEqual([
       ['group_knockout', TOURNAMENT_FORMAT_NAMES.group_knockout],
       ['knockout', TOURNAMENT_FORMAT_NAMES.knockout],
       ['league', TOURNAMENT_FORMAT_NAMES.league],
-      ['staged', TOURNAMENT_FORMAT_NAMES.league_knockouts],
+      ['league_knockouts', '조별리그 + 복수 토너먼트'],
+      ['staged', '여러 단계'],
     ]);
   });
 

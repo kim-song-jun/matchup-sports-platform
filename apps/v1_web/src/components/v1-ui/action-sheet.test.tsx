@@ -136,6 +136,16 @@ describe('ActionSheet', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it('항목 목록이 스크롤됐을 때만 제목 아래에 선이 생긴다', () => {
+    setup([{ key: 'a', label: '동작', onSelect: vi.fn() }]);
+    const list = within(screen.getByRole('dialog', { name: '경기 더보기' })).getByRole('list');
+    expect(list.style.borderTopColor).toBe('transparent');
+
+    list.scrollTop = 30;
+    fireEvent.scroll(list);
+    expect(list.style.borderTopColor).toBe('var(--border)');
+  });
+
   it('header 는 제목 아래·첫 항목 위에 그려진다', () => {
     render(
       <ActionSheet

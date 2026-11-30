@@ -87,6 +87,7 @@ function SideName({ side }: { side: MobileSide }) {
 
 function MobileNodeCard({ node, expanded, onOpen }: { node: MobileNode; expanded: boolean; onOpen: (fixtureId: string) => void }) {
   const when = whenText(node);
+  // scroll-mb: the phone's sticky publish bar covers the bottom of the list, so focus and scroll-into-view stop above it.
   return (
     <button
       type="button"
@@ -95,7 +96,7 @@ function MobileNodeCard({ node, expanded, onOpen }: { node: MobileNode; expanded
       style={{ background: node.byeSlotId && hasTeam(node.home) ? 'var(--blue50)' : undefined }}
       aria-haspopup="dialog"
       aria-expanded={expanded}
-      className="tm-on-tint flex min-h-[44px] w-full flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-left transition-colors hover:bg-[var(--grey50)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]"
+      className="tm-on-tint flex min-h-[44px] w-full scroll-mb-28 flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-left transition-colors hover:bg-[var(--grey50)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]"
     >
       <span className="flex items-center justify-between gap-2">
         <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{node.title}</span>
@@ -110,7 +111,7 @@ function MobileNodeCard({ node, expanded, onOpen }: { node: MobileNode; expanded
         <span className="text-center text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{node.scoreText}</span>
       ) : null}
       {when || node.quickEntered ? (
-        <span className="flex max-w-full flex-nowrap items-center gap-2 whitespace-nowrap rounded bg-[var(--grey50)] px-2 py-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+        <span className="flex max-w-full flex-nowrap items-center gap-2 whitespace-nowrap text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
           {when ? <span className="min-w-0 truncate">{when} · {node.venue || '구장 미정'}</span> : null}
           {node.quickEntered ? (
             <span className="inline-flex items-center gap-1 font-semibold">

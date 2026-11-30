@@ -4363,13 +4363,14 @@ export function useV1AllTournaments(params?: AllTournamentListFilters) {
  */
 export function useV1Tournament(
   id: string,
-  options?: { livePolling?: boolean; seed?: V1TournamentDetail | null },
+  options?: { livePolling?: boolean; seed?: V1TournamentDetail | null; expectedErrorCodes?: readonly string[] },
 ) {
   const { v1Get } = useV1DataSource();
   const livePolling = options?.livePolling ?? false;
+  const expectedErrorCodes = options?.expectedErrorCodes;
   return useQuery({
     queryKey: v1Keys.tournament(id),
-    queryFn: () => v1Get<V1TournamentDetail>(`/tournaments/${id}`),
+    queryFn: () => v1Get<V1TournamentDetail>(`/tournaments/${id}`, undefined, expectedErrorCodes ? { expectedErrorCodes } : undefined),
     enabled: !!id,
     // 서버 page 가 이미 받은 공개 응답을 첫 화면(서버 HTML 포함)에 쓴다. 뷰어별 필드가 없는
     // 응답이라 그대로 써도 되고, 클라이언트는 곧바로 다시 받아 교체한다.

@@ -25,6 +25,8 @@ export type V1RequestInit = RequestInit & {
    * 안내 창은 사용자가 직접 한 동작이 막혔을 때만 뜬다.
    */
   automatic?: boolean;
+  /** Error codes the calling screen explains itself (a product state, not a client error): not sent to the error log. */
+  expectedErrorCodes?: readonly string[];
 };
 
 export class V1ApiError extends Error {
@@ -174,7 +176,7 @@ function isDesignedResponse(error: V1ApiError): boolean {
 }
 
 export async function v1Api<T>(path: string, requestInit: V1RequestInit = {}): Promise<T> {
-  const { automatic = false, ...init } = requestInit;
+  const { automatic = false, expectedErrorCodes = [], ...init } = requestInit;
   const response = await fetchOrNetworkError(`${getV1ApiBaseUrl()}${path}`, {
     ...init,
     credentials: 'include',
@@ -207,7 +209,8 @@ export async function v1Api<T>(path: string, requestInit: V1RequestInit = {}): P
     const accountExistsGuidance = error.statusCode === 409
       && (error.code === PHONE_CONFLICT_CODE || (error.details as { next?: unknown } | null)?.next === SIGN_IN_THEN_LINK_NEXT);
     if (!phoneVerificationRequired && !activityProfileRequired && !accountExistsGuidance
-      && !isDesignedResponse(error) && !isExpectedGuestAuthProbe(path, init, error)) {
+      && !isDesignedResponse(error) && !isExpectedGuestAuthProbe(path, init, error)
+      && !expectedErrorCodes.includes(error.code)) {
       reportClientError({
         message: error.message,
         level: error.statusCode >= 500 ? 'error' : 'warn',
@@ -232,8 +235,8 @@ export async function v1Api<T>(path: string, requestInit: V1RequestInit = {}): P
   return (body as ApiEnvelope<T>).data;
 }
 
-export function v1Get<T>(path: string, query?: QueryParams) {
-  return v1Api<T>(withQuery(path, query), { method: 'GET' });
+export function v1Get<T>(path: string, query?: QueryParams, init?: Pick<V1RequestInit, 'expectedErrorCodes'>) {
+  return v1Api<T>(withQuery(path, query), { ...init, method: 'GET' });
 }
 
 export function v1Post<T>(path: string, body?: unknown, init?: V1RequestInit) {

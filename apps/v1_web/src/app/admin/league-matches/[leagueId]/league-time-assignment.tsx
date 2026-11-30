@@ -92,8 +92,8 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     <p className="tm-text-caption text-[var(--text-muted)]">시간을 등록하고 경기를 골라 넣어요. 구장과 팀은 유지돼요. 제목을 누르면 경기 목록을 접거나 펼칠 수 있어요.</p>
     {canWrite ? <form onSubmit={event => void add(event)} className="flex flex-col gap-2">
       <label htmlFor={id + '-add'} className="tm-text-label">시간 추가 (한국 시간)</label>
-      <div className="flex items-center gap-2"><input id={id + '-add'} type="datetime-local" className="tm-input min-w-0 flex-1" value={draft} onChange={event => setDraft(event.target.value)} required disabled={busy || unavailable} />
-        <Button type="submit" variant="outline" loading={create.isPending} disabled={busy || unavailable}>추가</Button></div>
+      <div className="flex flex-wrap items-center gap-2"><input id={id + '-add'} type="datetime-local" className="tm-input min-w-0 flex-[1_1_15.5rem]" value={draft} onChange={event => setDraft(event.target.value)} required disabled={busy || unavailable} />
+        <Button type="submit" variant="outline" className="ml-auto" loading={create.isPending} disabled={busy || unavailable}>추가</Button></div>
     </form> : null}
     {error ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{error}</p> : null}
     {times.isError ? <ErrorState compact message={extractErrorMessage(times.error, '시간 목록을 불러오지 못했어요.')} onRetry={() => void times.refetch()} /> : null}

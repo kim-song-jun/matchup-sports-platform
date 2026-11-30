@@ -49,6 +49,8 @@ vi.mock('../tournament-admin-context', () => ({
   useTournamentAdmin: () => ({ tournamentId: 't-1', role: 'PLATFORM_OPS', canWrite: true, showToast: world.showToast, basePath: undefined }),
 }));
 
+// 단계 구성(동률)은 page.test.tsx 가 본다 — 여기서는 단계형이 아니다.
+vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: () => ({ data: undefined }) }));
 vi.mock('@/hooks/use-v1-api', async () => {
   const { useSyncExternalStore } = await import('react');
   const useWorld = () => useSyncExternalStore(world.subscribe, () => world.version, () => world.version);
@@ -125,7 +127,7 @@ vi.mock('@/components/admin/bracket-canvas/use-bracket-tools', async () => {
       useSyncExternalStore(world.subscribe, () => world.version, () => world.version);
       return {
         loading: false, isEmpty: world.groups.length === 0 && world.fixtures.length === 0, hasGroups: world.groups.length > 0, summary: '', unscheduledCount: 0,
-        menus: { teamFill: [], match: [], timeVenue: [] }, create: { key: 'template', label: '템플릿으로 대진 만들기' }, openCreate: vi.fn(), resetError: null, dialogs: null,
+        menus: { teamFill: [], match: [], timeVenue: [] }, create: { key: 'template', label: '템플릿으로 대진 만들기' }, openCreate: vi.fn(), openStagePool: vi.fn(), resetError: null, dialogs: null,
       };
     },
   };

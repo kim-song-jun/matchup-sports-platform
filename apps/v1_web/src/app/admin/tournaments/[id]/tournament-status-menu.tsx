@@ -29,7 +29,7 @@ export interface TournamentStatusMenuProps {
 function StageProgress({ status }: { status: V1TournamentStatus }) {
   const current = stageIndex(status);
   return (
-    <div className="rounded-xl bg-[var(--surface-soft)] p-3">
+    <div>
       <p className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
         지금: {tournamentStatusLabel(status)}
       </p>

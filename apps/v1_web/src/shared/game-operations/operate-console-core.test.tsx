@@ -1561,6 +1561,15 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       expect(screen.getByRole('list', { name: '기록 목록' })).toBeInTheDocument();
     });
 
+    it('끝난 경기는 결과 단계 줄이 지금 단계를 말하므로 점수 카드에 「종료」 칩을 따로 두지 않는다', () => {
+      endedGame('ENDED');
+      render(<CoreHarness />);
+
+      const strip = screen.getByRole('list', { name: '경기 진행 단계' });
+      expect(within(strip).getByText('결과 확인').closest('[aria-current="step"]')).not.toBeNull();
+      expect(screen.queryByText('종료')).toBeNull();
+    });
+
     it('아직 끝나지 않은 경기(정규 시간 종료 직후 포함)에는 확정 카드가 없다', () => {
       endedGame('LIVE');
       render(<CoreHarness />);
@@ -4529,7 +4538,7 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
       expect(within(card).getByLabelText(/경과 시간 .*\(일시 중지됨\)/)).toBeInTheDocument();
     });
 
-    it('시작 전 · 종료에는 상태 배지가 남는다', () => {
+    it('시작 전에는 상태 배지가 남고, 종료는 결과 단계 줄이 대신 말한다', () => {
       setup({ state: 'SCHEDULED', periods: PERIODS.scheduled });
       const { unmount } = render(<CoreHarness />);
       expect(badge('시작 전')).toBeInTheDocument();
@@ -4537,7 +4546,8 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
 
       setup({ state: 'ENDED', periods: PERIODS.regulationEnded });
       render(<CoreHarness />);
-      expect(badge('종료')).toBeInTheDocument();
+      expect(badge('종료')).toBeNull();
+      expect(screen.getByRole('list', { name: '경기 진행 단계' })).toHaveTextContent('결과 확인');
     });
   });
 

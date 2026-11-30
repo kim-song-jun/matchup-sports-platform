@@ -110,7 +110,7 @@ export function PromoCardFields({
   // 언마운트돼 포커스가 body 로 떨어진다.
   return (
     <section
-      className={`tm-on-tint rounded-2xl border border-[var(--border)] bg-[var(--grey50)] ${
+      className={`rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] ${
         folded ? 'px-4 py-2' : 'p-4'
       }`}
     >

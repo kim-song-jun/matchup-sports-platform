@@ -9,7 +9,6 @@ import {
   useV1RevokeTournamentStaff,
   useV1TournamentFields,
   useV1TournamentStaffAssignments,
-  useV1Tournament,
 } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
@@ -29,6 +28,7 @@ import type {
   V1TournamentStaffRole,
 } from '@/types/api';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useOperationsTournamentDetail } from './result-public-view';
 import { ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 
 interface Props {
@@ -251,7 +251,7 @@ export function StaffClient({ tournamentId }: Props) {
   const role = useTournamentOpsRole();
   const staff = useV1TournamentStaffAssignments(tournamentId);
   const fields = useV1TournamentFields(tournamentId);
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const grant = useV1GrantTournamentStaff(tournamentId);
   const revoke = useV1RevokeTournamentStaff(tournamentId);
   const { toasts, showToast } = useAdminToast();

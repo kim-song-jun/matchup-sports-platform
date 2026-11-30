@@ -4,13 +4,16 @@ import { BracketEmptyState } from '@/components/admin/bracket-canvas/bracket-emp
 import { BracketToolsBar } from '@/components/admin/bracket-canvas/bracket-tools-bar';
 import { useBracketTools } from '@/components/admin/bracket-canvas/use-bracket-tools';
 import { useBracketViewControls } from '@/components/admin/bracket-canvas/use-bracket-view-controls';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { BracketCanvasMobileScreen } from '@/components/admin/bracket-canvas/bracket-canvas-mobile-screen';
 import { BracketCanvasResponsive } from '@/components/admin/bracket-canvas/bracket-canvas-responsive';
 import { BracketCanvasWorkspace } from '@/components/admin/bracket-canvas/bracket-canvas-workspace';
 import type { RegistrationsLoadState } from '@/components/admin/bracket-canvas/bracket-team-tray';
 import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
+import { useStagePlanView } from '@/hooks/use-stage-plan';
+import { StageTieNotice } from '@/components/admin/stages/stage-tie-notice';
+import { pendingStageTieDecisions, unresolvedTiedTeamsByPool } from '@/lib/stage-ties';
 import { BracketTab } from '../bracket-tab';
 import { tournamentInfoHref } from '../info-sections';
 import { useTournamentAdmin } from '../tournament-admin-context';
@@ -56,6 +59,25 @@ function BracketPageBody() {
   const tools = useBracketTools({
     tournamentId, tournament, registrations, registrationsState, canWrite, role, showToast, controls, view, onAssignmentModeChange: setAssignmentMode,
   });
+  const stageView = useStagePlanView(tournamentId, { enabled: Boolean(tournament?.stagePlan) });
+  const ties = useMemo(() => (stageView.data ? pendingStageTieDecisions(stageView.data) : []), [stageView.data]);
+  const tiedByPool = useMemo(() => (stageView.data ? unresolvedTiedTeamsByPool(stageView.data) : new Map<string, Set<string>>()), [stageView.data]);
+  const tiedInPool = pool ? tiedByPool.get(pool.key) : undefined;
+
+  // `?tie=<pool>` from the overview or the operations board opens that pool's decision once, then leaves the address.
+  const tiePoolKey = searchParams.get('tie');
+  const handledTie = useRef<string | null>(null);
+  const { openStagePool } = tools;
+  const staged = Boolean(tournament?.stagePlan);
+  useEffect(() => {
+    if (!tiePoolKey || !staged || handledTie.current === tiePoolKey) return;
+    handledTie.current = tiePoolKey;
+    openStagePool(tiePoolKey);
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('tie');
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [tiePoolKey, staged, openStagePool, searchParams, router, pathname]);
 
   // 주소가 보기 방식의 정본이다 — 새로고침·뒤로가기에서도 유지되고, 다른 쿼리는 건드리지 않는다.
   const viewHref = (next: BracketView) => {
@@ -95,7 +117,7 @@ function BracketPageBody() {
       {view === 'canvas' ? (
         <BracketCanvasResponsive key={pool?.key}
           wide={
-            <BracketCanvasWorkspace pool={pool}
+            <BracketCanvasWorkspace pool={pool} tiedRegistrationIds={tiedInPool}
               tournamentId={tournamentId}
               format={tournament?.format}
               sixTeamState={tournament?.sixTeamBracket}
@@ -107,7 +129,7 @@ function BracketPageBody() {
             />
           }
           narrow={
-            <BracketCanvasMobileScreen pool={pool}
+            <BracketCanvasMobileScreen pool={pool} tiedRegistrationIds={tiedInPool}
               tournamentId={tournamentId}
               registrations={registrations}
               registrationsState={registrationsState}
@@ -132,9 +154,12 @@ function BracketPageBody() {
     </div>
   );
   const content = (
-    <BracketToolsBar tools={tools} tournament={tournament} tournamentId={tournamentId} canWrite={canWrite} view={view} onViewChange={changeView} controls={controls} showToast={showToast}>
-      {body}
-    </BracketToolsBar>
+    <div className="flex min-w-0 flex-col gap-3">
+      <StageTieNotice ties={ties} onDecide={openStagePool} />
+      <BracketToolsBar tools={tools} tournament={tournament} tournamentId={tournamentId} canWrite={canWrite} view={view} onViewChange={changeView} controls={controls} showToast={showToast}>
+        {body}
+      </BracketToolsBar>
+    </div>
   );
   return tournament ? <FixtureAssignmentWorkspace tournamentId={tournamentId} canWrite={canWrite}
     canManageFields={role === 'PLATFORM_OPS'} showToast={showToast} mode={assignmentMode} onModeChange={setAssignmentMode}>{content}</FixtureAssignmentWorkspace> : content;

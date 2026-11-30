@@ -8,8 +8,8 @@ import { useIsMutating } from '@tanstack/react-query';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 
 /** Match the existing bracket tools: keep the canvas visible and edit in an accessible panel. */
-export function StagePlanDialog({ open, onClose, tournamentId, canWrite, canOverride, tournamentStatus }: {
-  open: boolean; onClose: () => void; tournamentId: string; canWrite: boolean; canOverride: boolean; tournamentStatus?: string;
+export function StagePlanDialog({ open, onClose, tournamentId, canWrite, canOverride, tournamentStatus, initialPoolKey }: {
+  open: boolean; onClose: () => void; tournamentId: string; canWrite: boolean; canOverride: boolean; tournamentStatus?: string; initialPoolKey?: string;
 }) {
   const titleId = useId();
   const [edited, setEdited] = useState(false), pending = useIsMutating() > 0;
@@ -28,7 +28,7 @@ export function StagePlanDialog({ open, onClose, tournamentId, canWrite, canOver
             <Button variant="ghost" disabled={pending} onClick={() => void close()} aria-label="단계 관리 닫기">닫기</Button>
           </div>
           <div className="min-h-0 overflow-y-auto overscroll-contain p-4" onChangeCapture={() => setEdited(true)}>
-            <StagePlanManager tournamentId={tournamentId} tournamentStatus={tournamentStatus} canWrite={canWrite} canOverride={canOverride} compactNavigation />
+            <StagePlanManager tournamentId={tournamentId} tournamentStatus={tournamentStatus} canWrite={canWrite} canOverride={canOverride} compactNavigation initialPoolKey={initialPoolKey} />
           </div>
         </div>
       </div>, document.body)}{ConfirmModal}

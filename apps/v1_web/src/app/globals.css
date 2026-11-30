@@ -335,6 +335,33 @@
      거의 안 보였다. 4/1로 완화해 세로 가시 영역을 넓혀 사진 하단부가 안정적으로
      드러나도록 함(1440px 데스크톱 실측: 라이브 스크린샷으로 확인 완료). */
   --tm-tournament-banner-ratio: 4 / 1;
+
+  /* 전광판 전용 — DESIGN.md §11 예외. 다른 화면에서 쓰지 않는다.
+   * 1u = 1920×1080 에서 16px. 칸 높이·글자 크기는 모두 u 의 배수라 화면 크기에 비례해 커지고 줄어든다. */
+  --sb-u: min(0.8333vw, 1.4815vh);
+  --sb-head-h: calc(7 * var(--sb-u));
+  --sb-zone-h: calc(9.5 * var(--sb-u));
+  --sb-foot-h: calc(3.25 * var(--sb-u));
+  --sb-score-a: calc(21 * var(--sb-u));
+  --sb-score-c: calc(13 * var(--sb-u));
+  --sb-score-b: calc(8 * var(--sb-u));
+  --sb-clock-a: calc(6.5 * var(--sb-u));
+  --sb-clock-c: calc(4 * var(--sb-u));
+  --sb-team-a: calc(5.5 * var(--sb-u));
+  --sb-team-c: calc(3.5 * var(--sb-u));
+  --sb-team-b: calc(2.625 * var(--sb-u));
+  --sb-banner-title: calc(3.5 * var(--sb-u));
+  --sb-banner-score: calc(4.5 * var(--sb-u));
+  --sb-text-xl: calc(2.25 * var(--sb-u));
+  --sb-text-lg: calc(1.875 * var(--sb-u));
+  --sb-text-md: calc(1.5 * var(--sb-u));
+  --sb-text-sm: calc(1.25 * var(--sb-u));
+  --sb-text-xs: calc(1.125 * var(--sb-u));
+  /* 골·퇴장 띠 배경 — 라이트·다크 같은 값(흰 글자 대비 5.41 · 6.51). --blue700 은 다크에서 밝아져 쓸 수 없다. */
+  --sb-goal-bg: #1b64da;
+  --sb-red-bg: #b42332;
+  /* 회색 판(--surface-soft) 위 보조 글자 */
+  --sb-muted-on-soft: var(--grey700);
 }
 
 /* ── 핵심 다크모드 토큰 ────────────────────────────────────────────
@@ -441,6 +468,7 @@
    * 자신의 dark teal50 틴트 배경 양쪽에서 대비가 무너진다. blue700/green700과 동일한
    * 여유폭(카드 9.6:1, 틴트 배경 7.3:1)으로 밝은 시안 계열을 재계산해 선택. */
   --teal700: #29d9e0;
+  --sb-muted-on-soft: var(--text-muted);
 }
 
 /* alpha 라이브 확인 중 발견: 흰 유리(glass) 배경을 CSS 변수 없이 rgba(255,255,255,X)로

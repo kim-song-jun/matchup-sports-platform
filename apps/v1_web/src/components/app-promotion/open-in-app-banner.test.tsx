@@ -93,6 +93,9 @@ describe('OpenInAppBanner', () => {
     '/terms',
     '/account-deletion',
     '/my/settings/login-methods/email',
+    // TV 전광판 — 화면을 가리는 것이 하나도 없어야 한다.
+    '/tournaments/t1/scoreboard',
+    '/tournaments/t1/scoreboard/',
   ])('제외 경로 %s 에서는 보이지 않는다', async (path) => {
     nav.pathname = path;
     await mount();
@@ -100,7 +103,16 @@ describe('OpenInAppBanner', () => {
   });
 
   // 제외를 넓힌 쪽 대조군: 이웃 경로까지 같이 막히면 배너가 조용히 사라진다.
-  it.each(['/home', '/my', '/my/settings', '/my/settings/login-methods', '/landing', '/teams/abc'])(
+  it.each([
+    '/home',
+    '/my',
+    '/my/settings',
+    '/my/settings/login-methods',
+    '/landing',
+    '/teams/abc',
+    '/tournaments/t1',
+    '/tournaments/t1/scoreboard-x',
+  ])(
     '이웃 경로 %s 에서는 그대로 보인다',
     async (path) => {
       nav.pathname = path;

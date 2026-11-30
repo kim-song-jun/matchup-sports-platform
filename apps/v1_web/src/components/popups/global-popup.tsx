@@ -7,11 +7,15 @@ import { HOME_AD_POPUP_PATH, useNoticeAllowsHomeAd } from '@/components/ads/home
 import { HomePopupDialog } from '@/components/home/home-notice-popup';
 import { useV1ActivePopup } from '@/hooks/use-v1-api';
 import { isSafePopupTargetPath, resolvePopupTargetScreen } from '@/lib/popup-targets';
+import { isScoreboardPath } from '@/lib/scoreboard-route';
 
 // This component mounts on every route, but the ad popup is only for `/home`: its chunk loads when it is first rendered there.
 const HomeAdPopup = dynamic(() => import('@/components/ads/home-ad-popup').then((module) => module.HomeAdPopup), { ssr: false });
 
 export function GlobalPopup() {
+  const pathname = usePathname();
+  // TV 전광판은 화면을 가리는 것이 하나도 없어야 한다 — 아래를 마운트하지 않으니 팝업 조회도 나가지 않는다.
+  if (isScoreboardPath(pathname)) return null;
   return (
     <Suspense fallback={null}>
       <GlobalPopupForLocation />

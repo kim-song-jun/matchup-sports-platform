@@ -46,7 +46,6 @@ INV='FAKEINVITETOKEN-abc_123'
 CODE='FAKEOAUTHCODE'
 STATE='FAKEOAUTHSTATE'
 INVPCT='FAKEPCTTOKEN%5Fabc%41def'
-SECRETS="${FEED}|${INV}|${CODE}|${STATE}|FAKEPCTTOKEN|abc%41def"
 
 start_nginx() { # <conf>
   docker run -d --rm --name "${NAME}" --add-host v1_web:127.0.0.1 --add-host v1_web_b:127.0.0.1 --add-host v1_api:127.0.0.1 \
@@ -204,7 +203,7 @@ run_conf() { # <설정 파일> <기본 Host> <www 리다이렉트 서버가 있�
   expect u-noref 'Referer 가 없으면 stock 처럼 "-"' 'GET /api/v1/health HTTP/1.1' '-'
 
   local leaked
-  leaked="$(grep -E "${SECRETS}" <<<"${LOG}" || true)"
+  leaked="$(grep -F -e "${FEED}" -e "${INV}" -e "${CODE}" -e "${STATE}" -e FAKEPCTTOKEN -e abc%41def <<<"${LOG}" || true)"
   if [[ -z "${leaked}" ]]; then
     pass '접속·오류 기록 전체에 가짜 비밀이 한 번도 없다'
   else

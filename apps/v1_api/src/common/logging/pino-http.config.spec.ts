@@ -75,6 +75,22 @@ describe('buildPinoHttpOptions', () => {
     expect((entry.req as Record<string, unknown>).url).toBe('/api/v1/calendar/feed/[redacted].ics');
   });
 
+  it('masks the team invite token in the request path and keeps ids and the rest of the path', () => {
+    const { stream, lines } = captureLogLines();
+    const { logger } = pinoHttp(optionsForTest(), stream);
+
+    logger.info({ req: { id: 'r-1', method: 'GET', url: '/api/v1/team-invite-links/FAKEINVITETOKEN-abc_123', headers: {} } }, 'preview');
+    logger.info({ req: { id: 'r-2', method: 'POST', url: '/api/v1/team-invite-links/FAKEINVITETOKEN-abc_123/join-applications', headers: {} } }, 'join');
+    logger.info({ req: { id: 'r-3', method: 'GET', url: '/api/v1/teams/11111111-2222-3333-4444-555555555555/invite-link', headers: {} } }, 'control');
+
+    const urls = lines().map((entry) => (entry.req as Record<string, unknown>).url);
+    expect(urls).toEqual([
+      '/api/v1/team-invite-links/[redacted]',
+      '/api/v1/team-invite-links/[redacted]/join-applications',
+      '/api/v1/teams/11111111-2222-3333-4444-555555555555/invite-link',
+    ]);
+  });
+
   it('redacts req.headers.referer to prevent leaking OAuth code/state carried by same-origin Referer headers', () => {
     const { stream, lines } = captureLogLines();
     const { logger } = pinoHttp(optionsForTest(), stream);

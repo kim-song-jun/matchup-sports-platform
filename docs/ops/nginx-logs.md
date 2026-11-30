@@ -42,6 +42,9 @@ nginx 컨테이너를 다시 만들면 그때까지의 로그가 통째로 사�
 | 로그인·가입 화면의 `?redirect=` 에 든 초대 경로(인코딩 1·2번) | 토큰 | `?redirect=%2Finvite%2F[redacted]` |
 | OAuth 콜백 `/callback/<제공자>?code=…&state=…` | 쿼리 전체(순서가 일정하지 않아요) | `/callback/kakao?[redacted]` |
 
+- API 컨테이너 로그(pino 요청 로그·예외 필터)와 어드민 에러 로그(`V1ErrorLog`)도 같은 경로 규칙으로 가려요 — 구독·초대 토큰은
+  `apps/v1_api/src/common/logging/mask-url-secrets.ts` 가 `[redacted]` 로 바꾸고, 요청 로그는 쿼리스트링을 아예 버려요(콜백의 `code`·`state` 포함).
+  nginx 규칙과 한쪽만 고치지 않도록 두 파일이 서로의 위치를 주석으로 가리켜요.
 - 같은 출처 요청의 Referer 는 쿼리까지 담긴 전체 주소라서 `/invite/<토큰>` 화면이 부르는 모든 API 줄에 토큰이 실려요.
   Referer 에도 같은 규칙을 걸어요.
 - 줄 모양은 이미지 기본 `main` 과 같고 요청 줄·Referer 값만 달라요. 서버 수집기(`infra/monitoring`)가 읽는 필드는 그대로예요.

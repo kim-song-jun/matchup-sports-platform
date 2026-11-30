@@ -56,6 +56,7 @@ describe('RequireActivityProfile', () => {
 
     expect(screen.getByRole('dialog', { name: '팀을 만들려면 2가지가 더 필요해요' })).toBeInTheDocument();
     expect(screen.queryByText('팀 만들기 폼')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('입력을 마치면 이 화면으로 돌아와요.');
     // 체크리스트: 휴대폰 인증은 끝났고, 기본 정보와 관심 종목이 남았다 — 색이 아니라 글자로 구분한다.
     const items = screen.getAllByRole('listitem').map((item) => item.textContent);
     expect(items).toEqual(['휴대폰 인증완료', '이름·성별·생년월일필요', '관심 종목필요']);

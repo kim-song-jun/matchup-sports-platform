@@ -161,7 +161,7 @@ function TeamInviteLinkCard({
   const reissue = async () => {
     const ok = await confirm({
       title: '새 링크로 바꿀까요?',
-      message: '이전 링크는 더 이상 쓸 수 없어요. 이미 보낸 링크로는 가입 신청을 받지 못해요.',
+      message: '이미 보낸 링크로는 더 이상 가입 신청을 받지 못해요.',
       confirmLabel: '새 링크 만들기',
     });
     if (ok) writeLink(true, '새 링크를 만들었어요. 이전 링크는 이제 쓸 수 없어요.');
@@ -207,9 +207,9 @@ function TeamInviteLinkCard({
       ) : (
         <div style={{ marginTop: 12 }}>
           {status === 'expired' ? (
-            <div className="tm-text-caption">{expiresLabel ? `${expiresLabel}에 링크가 만료됐어요.` : '링크가 만료됐어요.'} 새 링크를 만들어 보내 주세요.</div>
+            <div className="tm-text-caption">{expiresLabel ? `${expiresLabel}에 링크가 만료됐어요.` : '링크가 만료됐어요.'}</div>
           ) : null}
-          {status === 'none' ? <div className="tm-text-caption">아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.</div> : null}
+          {status === 'none' ? <div className="tm-text-caption">아직 초대 링크가 없어요.</div> : null}
           <button className="tm-btn tm-btn-md tm-btn-primary" type="button" style={{ marginTop: 8 }} disabled={write.isPending} onClick={() => writeLink(false, null)}>
             {write.isPending ? '만드는 중' : '새 링크 만들기'}
           </button>

@@ -100,7 +100,7 @@ export class SmsDailyCapService {
     throw new HttpException(
       {
         code: 'SMS_DAILY_LIMIT_EXCEEDED',
-        message: '오늘은 인증번호를 더 보낼 수 없어요. 자정이 지나면 다시 받을 수 있어요.',
+        message: '오늘은 인증번호를 더 못 받아요. 자정 뒤에 다시 받아요.',
       },
       HttpStatus.TOO_MANY_REQUESTS,
     );

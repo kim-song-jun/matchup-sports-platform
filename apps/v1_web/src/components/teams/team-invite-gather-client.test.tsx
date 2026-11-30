@@ -102,7 +102,7 @@ describe('초대 링크', () => {
 
     await user.click(screen.getByRole('button', { name: '새 링크로 바꾸기' }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('이전 링크는 더 이상 쓸 수 없어요');
+    expect(dialog).toHaveTextContent('이미 보낸 링크로는 더 이상 가입 신청을 받지 못해요.');
     await user.click(within(dialog).getByRole('button', { name: '취소' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(linkPosts()).toHaveLength(0);
@@ -119,7 +119,7 @@ describe('초대 링크', () => {
     start('owner', { link: expired });
     renderPage();
 
-    expect(await screen.findByText(/9월 30일 \(수\) 오후 12:00에 링크가 만료됐어요/)).toBeInTheDocument();
+    expect(await screen.findByText('9월 30일 (수) 오후 12:00에 링크가 만료됐어요.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: '초대 링크' })).not.toBeInTheDocument();
     expect(linkPosts()).toHaveLength(0);
 
@@ -152,7 +152,7 @@ describe('초대 링크', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('아직 초대 링크가 없어요.')).toBeInTheDocument();
     expect(attempts).toBe(1);
     expect(screen.queryByText(message)).not.toBeInTheDocument();
     expect(screen.queryByText('링크를 준비하고 있어요…')).not.toBeInTheDocument();
@@ -194,7 +194,7 @@ describe('초대 링크', () => {
     expect(screen.queryByText(modalTitle)).not.toBeInTheDocument();
     expect(screen.queryByText(message)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
+    expect(screen.getByText('아직 초대 링크가 없어요.')).toBeInTheDocument();
   });
 
   it('자동 만들기가 서버 오류로 실패한 뒤 다시 누른 「새 링크 만들기」가 게이트에 막혀도 「링크를 준비하고 있어요」에 갇히지 않고 안내 한 줄과 버튼을 보여 준다', async () => {
@@ -224,7 +224,7 @@ describe('초대 링크', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '다음에 할게요' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    expect(await screen.findByText('아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.')).toBeInTheDocument();
+    expect(await screen.findByText('아직 초대 링크가 없어요.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '새 링크 만들기' })).toBeEnabled();
     expect(screen.queryByText('링크를 준비하고 있어요…')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

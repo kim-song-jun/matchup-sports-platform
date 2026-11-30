@@ -48,8 +48,8 @@ export function ActivityProfileRequiredModal() {
       title={detailed ? `${missing.length}가지가 더 필요해요` : '활동하려면 정보가 필요해요'}
       message={
         detailed
-          ? '남은 항목만 입력하면 바로 이어서 할 수 있어요.'
-          : '이름·생년월일·성별과 휴대폰 인증을 한 번만 입력하면 바로 이어서 할 수 있어요.'
+          ? '입력을 마치면 이 화면으로 돌아와요.'
+          : '이름·성별·생년월일과 휴대폰 인증을 마치면 돌아와요.'
       }
       details={detailed ? <ActivityGateChecklist missing={missing} /> : undefined}
       confirmLabel={missing[0] === 'interestSport' ? '관심 종목 고르기' : '정보 입력하기'}

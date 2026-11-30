@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useForcedTheme } from '@/components/providers/theme-provider';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { toKstDateString } from '@/lib/kst-calendar';
-import type { ScoreboardParams } from '@/lib/scoreboard-route';
+import type { ScoreboardMode, ScoreboardParams } from '@/lib/scoreboard-route';
 import type { V1TournamentDetail } from '@/types/api';
 import { ANextStrip, BoardA } from './board-a';
 import { BRecentStrip, BoardB } from './board-b';
@@ -14,6 +14,7 @@ import { ScoreboardEmpty, emptyPlacement, emptyStateFor, type EmptyKind } from '
 import { ScoreboardFrame } from './scoreboard-frame';
 import {
   activeEntries,
+  bGridLayout,
   boardFields,
   buildFieldList,
   headerPlace,
@@ -24,11 +25,13 @@ import {
   todayEntries,
 } from './scoreboard-model';
 import styles from './scoreboard.module.css';
+import { useAutoRotation } from './use-auto-rotation';
 import { useIdleCursor, useKeepAwake, useNow, usePrefersReducedMotion } from './use-board-env';
 import { schedulePollMs, useScoreboardData } from './use-scoreboard-data';
 
 const KEEP_AWAKE_NOTE = '이 브라우저는 화면 켜 두기를 지원하지 않아요 · TV 절전을 꺼 주세요';
 const LIVE_SCORES_WITHHELD_NOTE = '진행 중 점수는 경기가 끝나면 나와요';
+const AUTO_NOTE = '자동';
 
 function useElapsed(ms: number): boolean {
   const [elapsed, setElapsed] = useState(false);
@@ -78,18 +81,46 @@ export function ScoreboardPageClient({
   // 한 구장 화면의 구장은 오늘이 아니라 받은 경기 전체에서 찾는다 — 구장 TV 주소가 주마다 깨지지 않게
   const resolved = useMemo(() => resolveField(fieldList, params.field), [fieldList, params.field]);
 
+  // B·자동이 그리는 구장은 오늘 경기가 있는 구장이다
+  const todayFields = useMemo(() => boardFields(entries, todayKst), [entries, todayKst]);
+  const liveFieldIds = useMemo(
+    () => todayFields.filter((field) => entries.some((entry) => entry.status === 'live' && entry.fieldId === field.id)).map((field) => field.id),
+    [todayFields, entries],
+  );
+  const fieldNames = useMemo(
+    () => new Map(todayFields.flatMap((field) => (field.id === null ? [] : [[field.id, field.name] as const]))),
+    [todayFields],
+  );
+  const autoMode = params.mode === 'auto';
+  const rotation = useAutoRotation({
+    enabled: autoMode && data.schedule !== null && nowMs > 0,
+    bPages: bGridLayout(todayFields.length).pages,
+    fieldCount: todayFields.length,
+    liveFieldIds,
+    fieldNames,
+    nowMs,
+  });
+  const slot = rotation.view;
+  // 자동은 지금 칸이 곧 지금 모드다. 한 구장 칸의 구장은 주소가 아니라 그 칸이 정한다
+  const boardMode: ScoreboardMode = autoMode ? slot.mode : params.mode;
+  const boardField = autoMode
+    ? slot.mode === 'a'
+      ? (fieldList.find((field) => field.id === slot.fieldId) ?? null)
+      : null
+    : resolved.field;
+
   const emptyKind: EmptyKind | null =
     data.status === 'not_found'
       ? 'private'
       : data.status === 'loading' || nowMs === 0
         ? 'loading'
-        : emptyStateFor({ kind, mode: params.mode, schedule: data.schedule, entries, todayKst, nowMs, fieldCount });
+        : emptyStateFor({ kind, mode: boardMode, schedule: data.schedule, entries, todayKst, nowMs, fieldCount });
 
   // 404 뒤에도 훅은 마지막 시계·끝난 경기 기록을 들고 있다 — 일정이 있을 때만 판에 넘긴다
   let board: ReactNode = null;
   let zone: ReactNode = null;
-  if (data.schedule !== null && (emptyKind === null || emptyPlacement(emptyKind, params.mode) === 'left')) {
-    if (params.mode === 'c') {
+  if (data.schedule !== null && (emptyKind === null || emptyPlacement(emptyKind, boardMode) === 'left')) {
+    if (boardMode === 'c') {
       board = (
         <BoardC
           entries={data.schedule.entries}
@@ -104,11 +135,11 @@ export function ScoreboardPageClient({
         />
       );
       zone = <CNextStrip entries={entries} nowMs={nowMs} todayKst={todayKst} />;
-    } else if (params.mode === 'a' && resolved.field !== null) {
+    } else if (boardMode === 'a' && boardField !== null) {
       board = (
         <BoardA
           entries={entries}
-          field={resolved.field}
+          field={boardField}
           kind={kind}
           clocks={data.clocks}
           nowMs={nowMs}
@@ -117,28 +148,30 @@ export function ScoreboardPageClient({
           todayKst={todayKst}
         />
       );
-      zone = <ANextStrip entries={entries} field={resolved.field} nowMs={nowMs} endedSeenAtMs={data.endedSeenAtMs} />;
-    } else if (params.mode === 'b') {
+      zone = <ANextStrip entries={entries} field={boardField} nowMs={nowMs} endedSeenAtMs={data.endedSeenAtMs} />;
+    } else if (boardMode === 'b') {
       board = (
         <BoardB
           entries={entries}
           kind={kind}
-          fields={boardFields(entries, todayKst)}
+          fields={todayFields}
           clocks={data.clocks}
           nowMs={nowMs}
           frozenAtMs={data.frozenAtMs}
           endedSeenAtMs={data.endedSeenAtMs}
           startedAtMs={startedAtMs}
+          forcedPage={slot.mode === 'b' ? slot.page : null}
         />
       );
       zone = <BRecentStrip entries={entries} endedSeenAtMs={data.endedSeenAtMs} />;
     }
   }
   // 한 구장 화면이 판을 그리는 동안만 그 구장이 머리 줄 장소와 주소 안내의 주인이다
-  const shownField = board !== null && params.mode === 'a' ? resolved.field : null;
+  const shownField = board !== null && boardMode === 'a' ? boardField : null;
 
   const footerNotes = [
-    shownField === null ? null : resolved.notice,
+    board === null || !autoMode ? null : rotation.nextLabel === null ? AUTO_NOTE : `${AUTO_NOTE} · 다음: ${rotation.nextLabel}`,
+    shownField === null || autoMode ? null : resolved.notice,
     keepAwake === 'active' ? null : KEEP_AWAKE_NOTE,
     data.status === 'ready' && liveScoresWithheld(entries) ? LIVE_SCORES_WITHHELD_NOTE : null,
   ].filter((note) => note !== null);
@@ -166,7 +199,7 @@ export function ScoreboardPageClient({
         {board !== null ? (
           board
         ) : emptyKind === null ? (
-          <div className={styles.board} data-sb-board={params.mode} />
+          <div className={styles.board} data-sb-board={boardMode} />
         ) : emptyKind === 'loading' && !loadingShown ? null : (
           <ScoreboardEmpty kind={emptyKind} next={nextMatch(entries, nowMs)} scoreboardKind={kind} />
         )}

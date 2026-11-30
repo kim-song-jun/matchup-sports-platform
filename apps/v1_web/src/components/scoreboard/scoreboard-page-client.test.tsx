@@ -814,4 +814,184 @@ describe('ScoreboardPageClient', () => {
       expect(container.querySelector('[data-sb-board]')).toBeNull();
     });
   });
+
+  describe('자동 순환(mode=auto)', () => {
+    const AUTO: ScoreboardParams = { ...PARAMS, mode: 'auto' };
+    const side = (key: string, teamName: string) => ({ registrationId: `reg-${key}`, teamId: `team-${key}`, teamName });
+    const liveB = (overrides: Partial<PublicScheduleEntry> = {}) =>
+      live({
+        fixtureId: 'fx-b',
+        fieldId: 'field-b',
+        fieldName: 'B구장',
+        home: side('bh', '다른홈'),
+        away: side('ba', '다른원정'),
+        ...overrides,
+      });
+    const foot = (container: HTMLElement) => region(container, 'foot');
+    const boardKind = (container: HTMLElement) => container.querySelector('[data-sb-board]')?.getAttribute('data-sb-board');
+
+    async function mountAuto(backend: Backend, params: Partial<ScoreboardParams> = {}, seed = makeDetail()) {
+      const view = mount(backend, seed, { ...AUTO, ...params });
+      await advance(0);
+      return view;
+    }
+
+    it('C 45초 → 구장 격자 → 진행 중 구장 A(구장 순서) → C, 바닥 줄 다음 칸 이름과 머리 줄 장소가 따라 바뀐다', async () => {
+      const { container } = await mountAuto(tournamentBackend([live(), liveB()]));
+      expect(boardKind(container)).toBe('c');
+      expect(foot(container)).toHaveTextContent('자동 · 다음: 구장 전체');
+
+      await advance(44_000);
+      expect(boardKind(container)).toBe('c');
+
+      await advance(1_000);
+      expect(boardKind(container)).toBe('b');
+      expect(container.querySelectorAll('[data-sb-cell]')).toHaveLength(2);
+      expect(foot(container)).toHaveTextContent('자동 · 다음: A구장');
+
+      await advance(15_000);
+      expect(boardKind(container)).toBe('a');
+      expect(container.querySelector('[data-sb-board="a"]')).toHaveAttribute('data-field-id', 'field-a');
+      expect(region(container, 'head')).toHaveTextContent('A구장');
+      expect(foot(container)).toHaveTextContent('자동 · 다음: B구장');
+
+      await advance(10_000);
+      expect(container.querySelector('[data-sb-board="a"]')).toHaveAttribute('data-field-id', 'field-b');
+      expect(region(container, 'head')).toHaveTextContent('B구장');
+      expect(foot(container)).toHaveTextContent('자동 · 다음: 진행판');
+
+      await advance(10_000);
+      expect(boardKind(container)).toBe('c');
+      expect(region(container, 'head')).not.toHaveTextContent('B구장');
+      expect(foot(container)).toHaveTextContent('자동 · 다음: 구장 전체');
+    });
+
+    it('구장 일곱 곳이면 격자는 두 쪽이고 쪽마다 15초씩 보인다', async () => {
+      const entries = [1, 2, 3, 4, 5, 6, 7].map((n) =>
+        live({
+          fixtureId: `fx-${n}`,
+          fieldId: `field-${n}`,
+          fieldName: `${n}구장`,
+          home: side(`h${n}`, `홈${n}`),
+          away: side(`a${n}`, `원정${n}`),
+        }),
+      );
+      const { container } = await mountAuto(tournamentBackend(entries));
+
+      await advance(45_000);
+      expect(container.querySelector('[data-sb-pager]')).toHaveTextContent('1 / 2');
+      expect(container.querySelectorAll('[data-sb-cell]')).toHaveLength(6);
+      expect(foot(container)).toHaveTextContent('자동 · 다음: 구장 전체');
+
+      await advance(15_000);
+      expect(container.querySelector('[data-sb-pager]')).toHaveTextContent('2 / 2');
+      expect(container.querySelectorAll('[data-sb-cell]')).toHaveLength(1);
+      expect(foot(container)).toHaveTextContent('자동 · 다음: 1구장');
+    });
+
+    it('경기장이 한 곳인 리그는 구장 격자 없이 C → 그 경기장 A → C 이고 다음 칸 이름이 경기장 이름이다(R10)', async () => {
+      const entries = [makeLeagueEntry({ status: 'live' })];
+      const seed = makeLeagueDetail({ entries });
+      const backend = createScoreboardBackend({ detail: seed, schedule: makeLeagueSchedule(entries, [makeLeagueStanding()]) });
+      const { container } = await mountAuto(backend, {}, seed);
+      expect(foot(container)).toHaveTextContent('자동 · 다음: 망원 풋살장');
+
+      await advance(44_000);
+      expect(boardKind(container)).toBe('c');
+      await advance(1_000);
+      expect(boardKind(container)).toBe('a');
+      expect(foot(container)).toHaveTextContent('자동 · 다음: 진행판');
+
+      await advance(10_000);
+      expect(boardKind(container)).toBe('c');
+      expect(container.querySelector('[data-sb-board="b"]')).toBeNull();
+    });
+
+    it('C 칸 안에서 오른쪽 판은 그대로 15초마다 넘어간다', async () => {
+      const entries = [makeLeagueEntry({ status: 'live' })];
+      const seed = makeLeagueDetail({ entries });
+      const backend = createScoreboardBackend({ detail: seed, schedule: makeLeagueSchedule(entries, [makeLeagueStanding()]) });
+      const { container } = await mountAuto(backend, {}, seed);
+      const rightPanel = () => container.querySelector('[data-sb-right]') as HTMLElement;
+
+      expect(rightPanel()).toHaveTextContent('1부 순위');
+      await advance(15_000);
+      expect(boardKind(container)).toBe('c');
+      expect(rightPanel()).toHaveTextContent('3주차 경기');
+    });
+
+    it('도는 칸이 C 하나뿐이면 바닥 줄은 「자동」만 — 자기 자신을 다음 칸으로 알리지 않는다', async () => {
+      const upcoming = makeEntry({
+        fixtureId: 'fx-up',
+        status: 'scheduled',
+        scoreStatus: 'unavailable',
+        score: null,
+        clock: null,
+        scheduledAt: '2026-12-06T05:20:00.000Z',
+      });
+      const { container } = await mountAuto(tournamentBackend([upcoming]));
+
+      expect(boardKind(container)).toBe('c');
+      expect(within(foot(container)).getByText('자동')).toBeInTheDocument();
+      expect(foot(container)).not.toHaveTextContent('다음:');
+    });
+
+    it('오늘 경기가 없는 날은 C 만 돌고, 안내는 왼쪽 판에만 그리고 오른쪽 판은 계속 보인다(R9)', async () => {
+      const detail = makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: null })] });
+      const backend = createScoreboardBackend({
+        detail,
+        schedule: makeSchedule([scheduledLater()], { standings: [makeStanding()] }),
+      });
+      const { container } = await mountAuto(backend, {}, detail);
+
+      const leftPanel = container.querySelector('[data-sb-left]') as HTMLElement;
+      expect(within(leftPanel).getByText('오늘은 경기가 없어요')).toBeInTheDocument();
+      expect(leftPanel.querySelector('[data-sb-empty]')).toHaveAttribute('data-placement', 'left');
+      expect(container.querySelector('[data-sb-right]')).toHaveTextContent('A조 순위');
+
+      await advance(45_000);
+      expect(boardKind(container)).toBe('c');
+      expect(container.querySelector('[data-sb-right]')).toHaveTextContent('A조 순위');
+    });
+
+    it('주소의 field 는 쓰지 않는다 — A 칸에서도 주소 구장 안내가 나오지 않는다', async () => {
+      const { container } = await mountAuto(tournamentBackend([live()]), { field: '없는구장' });
+      await advance(45_000);
+
+      expect(boardKind(container)).toBe('a');
+      expect(foot(container)).not.toHaveTextContent('주소의 구장');
+      expect(region(container, 'head')).toHaveTextContent('A구장');
+    });
+
+    it('움직임 줄이기 설정이어도 순환은 멈추지 않는다', async () => {
+      window.matchMedia = ((query: string) => ({
+        matches: true,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+      const { container } = await mountAuto(tournamentBackend([live(), liveB()]));
+      expect(container.querySelector('[data-sb-mode]')).toHaveAttribute('data-motion', 'reduced');
+
+      await advance(45_000);
+      expect(boardKind(container)).toBe('b');
+    });
+
+    it('받기 중 404 뒤에는 판도 「자동」 안내도 남기지 않고, 다시 공개되면 돌아온다', async () => {
+      const backend = tournamentBackend([live(), liveB()]);
+      const { container } = await mountAuto(backend);
+      expect(foot(container)).toHaveTextContent('자동 · 다음: 구장 전체');
+
+      backend.failSchedule(404);
+      await advance(10_000);
+      expect(screen.getByRole('heading', { name: '공개된 대회·리그만 볼 수 있어요' })).toBeInTheDocument();
+      expect(container.querySelector('[data-sb-board]')).toBeNull();
+      expect(foot(container)).not.toHaveTextContent('자동');
+
+      backend.failSchedule(null);
+      await advance(10_000);
+      expect(container.querySelector('[data-sb-board]')).not.toBeNull();
+      expect(foot(container)).toHaveTextContent('자동 · 다음:');
+    });
+  });
 });

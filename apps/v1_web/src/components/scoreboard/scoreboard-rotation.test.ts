@@ -137,6 +137,12 @@ describe('끼어들기', () => {
     expect(interruptForEvent(state, slots, event('goal', null), 50_000)).toBe(state);
   });
 
+  it('띠가 없는 골(경기가 끝나는 순간의 골)은 화면을 옮기지 않는다', () => {
+    const state = atB0();
+    expect(interruptForEvent(state, slots, { ...event('goal', 'field-c'), banner: false }, 50_000)).toBe(state);
+    expect(interruptForEvent(state, slots, { ...event('red', 'field-c'), banner: false }, 50_000)).toBe(state);
+  });
+
   it('이미 그 화면이면 끼어들지 않는다', () => {
     const atA = rotationTick(startRotation(0), slots, 75_000);
     expect(currentView(atA, slots)).toMatchObject({ mode: 'a', fieldId: 'field-a' });

@@ -65,11 +65,11 @@ export function rotationTick(state: RotationState, slots: readonly AutoSlot[], n
 const JUMP_KINDS: ReadonlySet<ScoreboardEvent['kind']> = new Set(['goal', 'red', 'second_yellow_red']);
 
 /**
- * 골·퇴장 띠가 시작될 때 그 구장 A 로 옮긴다(띠 길이 + 2초). 이미 그 화면이면 옮기지 않고, 연달아 세 번 옮겼으면 네 번째는 옮기지 않는다.
+ * 띠가 뜨는 골·퇴장이 시작될 때 그 구장 A 로 옮긴다(띠 길이 + 2초). 이미 그 화면이면 옮기지 않고, 연달아 세 번 옮겼으면 네 번째는 옮기지 않는다.
  * 끼어든 구장에서 띠가 이어지면 돌아오는 시각만 늘린다.
  */
 export function interruptForEvent(state: RotationState, slots: readonly AutoSlot[], event: ScoreboardEvent, nowMs: number): RotationState {
-  if (!JUMP_KINDS.has(event.kind) || event.fieldId === null) return state;
+  if (!event.banner || !JUMP_KINDS.has(event.kind) || event.fieldId === null) return state;
   const untilMs = nowMs + bannerDurationMs(event.kind) + SCOREBOARD_TIMING.autoInterruptExtraMs;
 
   const view = currentView(state, slots);

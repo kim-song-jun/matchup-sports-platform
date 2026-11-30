@@ -263,6 +263,19 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
     }
   });
 
+  it('공개 일정·상세(GET /tournaments/:id/schedule, /tournaments/:id): 보류·삭제·비공개 리그는 404, 공개 리그는 200 이고 그 경기가 실린다', async () => {
+    for (const key of ['leagueLive', 'leagueDeleted', 'leagueHeld', 'leaguePrivate'] as const) {
+      const id = competitionOf[key].leagueId!;
+      const expected = key === 'leagueLive' ? 200 : 404;
+      expect([key, (await get(`/tournaments/${id}/schedule?limit=100`)).status]).toEqual([key, expected]);
+      expect([key, (await get(`/tournaments/${id}`)).status]).toEqual([key, expected]);
+    }
+    const data = (await get(`/tournaments/${competitionOf.leagueLive.leagueId}/schedule?limit=100`).expect(200)).body.data;
+    expect(data).toMatchObject({ bracketPublished: true, unscheduled: [] });
+    expect(data.items.map((item: { fixtureId: string }) => item.fixtureId)).toEqual(
+      expect.arrayContaining([played.leagueLive.teamMatchId, current.leagueLive.teamMatchId]));
+  });
+
   it('공개 대회 선수 기록(GET /tournaments/:id/player-records): 삭제된 대회는 404, 공개 대회는 200', async () => {
     await get(`/tournaments/${competitionOf.cupLive.tournamentId}/player-records`).expect(200);
     await get(`/tournaments/${competitionOf.cupDeleted.tournamentId}/player-records`).expect(404);

@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShellFrame } from '@/components/v1-ui/app-shell-frame';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { resolveRouteChrome } from '@/lib/route-chrome';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 
 const nav = vi.hoisted(() => ({ pathname: '/' }));
@@ -30,6 +31,11 @@ const ROOT_BOUNDARY_ROUTES: Record<string, string> = {
   'help/guides/[slug]': 'unreachable notFound()',
 };
 const ROOT_BOUNDARY_ROUTE_NAMES = Object.keys(ROOT_BOUNDARY_ROUTES).sort();
+// 앱 머리줄·탭 없이 화면 전체를 쓰는 화면 — 404 도 그 화면 안의 안내 한 줄이고, 돌아가기를 두지 않는다.
+const BARE_SCREEN_ROUTES: Record<string, string> = {
+  // TV 전광판: 입구의 고르기 창이 새 창으로 열어 돌아갈 화면이 없다.
+  'tournaments/[id]/scoreboard': 'TV full screen opened in a new window',
+};
 const MISSING_ID = 'gone';
 
 function sourceFiles(dir: string): string[] {
@@ -63,7 +69,15 @@ describe('notFound() 를 부르는 모든 화면의 404', () => {
     expect(fallsToRoot).toEqual(ROOT_BOUNDARY_ROUTE_NAMES);
   });
 
-  const withBoundary = NOT_FOUND_ROUTES.filter((route) => !ROOT_BOUNDARY_ROUTE_NAMES.includes(route));
+  it.each(Object.keys(BARE_SCREEN_ROUTES))('%s — 머리줄이 없는 화면이고 자기 404 를 가진다', (route) => {
+    expect(NOT_FOUND_ROUTES).toContain(route);
+    expect(resolveRouteChrome(`/${route.replace(/\[[^\]]+\]/g, MISSING_ID)}`)).toBeNull();
+    expect(nearestBoundary(join(APP, route))).toBe(join(APP, route, 'not-found.tsx'));
+  });
+
+  const withBoundary = NOT_FOUND_ROUTES.filter(
+    (route) => !ROOT_BOUNDARY_ROUTE_NAMES.includes(route) && !(route in BARE_SCREEN_ROUTES),
+  );
 
   it.each(withBoundary)('%s — 돌아가기가 모바일 머리줄과 데스크톱 헤더 둘 다에 있다', async (route) => {
     const pathname = `/${route.replace(/\[[^\]]+\]/g, MISSING_ID)}`;

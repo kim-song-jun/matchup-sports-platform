@@ -1,0 +1,1766 @@
+/* 전광판 — 크기는 모두 --sb-u(globals.css)의 배수라 화면 크기에 비례한다. */
+
+.page {
+  display: contents;
+}
+
+.root {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  min-block-size: 100vh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text-strong);
+}
+
+.root[data-idle="true"] {
+  cursor: none;
+}
+
+/* ── 무대: 가로 120u × 세로 67.5u, 위에서 아래로 머리 · 틈 · 본문 · 틈 · 띠 칸 · 바닥 ── */
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    var(--sb-head-h)
+    calc(1.5 * var(--sb-u))
+    minmax(0, 1fr)
+    var(--sb-u)
+    var(--sb-zone-h)
+    var(--sb-foot-h);
+  inline-size: calc(120 * var(--sb-u));
+  block-size: calc(67.5 * var(--sb-u));
+  padding-inline: calc(3.5 * var(--sb-u));
+}
+
+/* 로딩·404: 머리·바닥 없이 안내 한 줄을 무대 가운데에 둔다 */
+.stageMessage {
+  grid-row: 1 / -1;
+}
+
+.head {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  min-inline-size: 0;
+}
+
+.title {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-text-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  padding-block: calc(0.375 * var(--sb-u));
+  padding-inline: calc(1.25 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  background: var(--surface-soft);
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 시계와 전체 화면 버튼은 머리 줄 오른쪽 끝에 함께 놓인다. 이름·장소가 줄어들어 자리를 내므로 둘이 겹치지 않는다. */
+.headAside {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  margin-inline-start: auto;
+}
+
+.now {
+  color: var(--text-body);
+  font-size: var(--sb-text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.body {
+  grid-row: 3;
+  position: relative;
+  min-block-size: 0;
+  overflow: hidden;
+  transition: opacity var(--duration-slow) var(--ease-standard);
+}
+
+/* 연결이 끊긴 동안 점수·시계를 흐리게(마지막 값은 지우지 않는다) */
+.body[data-stale="true"] {
+  opacity: 0.55;
+}
+
+.board {
+  block-size: 100%;
+}
+
+.zone {
+  grid-row: 5;
+  position: relative;
+  overflow: hidden;
+}
+
+.zoneRow {
+  block-size: 100%;
+}
+
+/* 골·카드 띠가 이 칸 안에서만 들어오고 나간다 */
+.bannerSlot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.foot {
+  grid-row: 6;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  color: var(--text-muted);
+  font-size: var(--sb-text-xs);
+}
+
+.footNote {
+  grid-column: 1;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.offline {
+  grid-column: 2;
+  margin: 0;
+  padding-block: calc(0.375 * var(--sb-u));
+  padding-inline: calc(1.5 * var(--sb-u));
+  border: 1px solid var(--tint-orange-border);
+  border-radius: var(--radius-pill);
+  background: var(--tint-orange);
+  color: var(--orange700);
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sync {
+  grid-column: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: calc(0.5 * var(--sb-u));
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.syncDot {
+  inline-size: calc(0.75 * var(--sb-u));
+  block-size: calc(0.75 * var(--sb-u));
+  border-radius: var(--radius-circle);
+  background: var(--green500);
+}
+
+/* ── 전체 화면 버튼: 움직이면 3초 보이고, 키보드 포커스면 숨어 있어도 보인다. 숨어도 자리는 그대로다 ── */
+
+.fsButton {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.5 * var(--sb-u));
+  min-inline-size: var(--size-touch-min);
+  min-block-size: var(--size-touch-min);
+  padding-inline: calc(1.5 * var(--sb-u));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+.fsButton[data-visible="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fsButton:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.fsIcon {
+  inline-size: calc(1.5 * var(--sb-u));
+  block-size: calc(1.5 * var(--sb-u));
+}
+
+/* ── 빈 상태 ── */
+
+.empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: calc(1 * var(--sb-u));
+  block-size: 100%;
+  text-align: center;
+}
+
+.empty[data-placement="left"] {
+  padding-inline: calc(2 * var(--sb-u));
+  border-radius: var(--radius-container);
+  background: var(--surface-soft);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: var(--sb-text-xl);
+  font-weight: 700;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+
+.emptyDescription {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  word-break: keep-all;
+}
+
+/* ── 상태 칩 ── */
+
+.chipGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.75 * var(--sb-u));
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.5 * var(--sb-u));
+  padding-block: calc(0.25 * var(--sb-u));
+  padding-inline: calc(1 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chip[data-tone="live"] {
+  background: var(--tint-red);
+  color: var(--red700);
+}
+
+.chip[data-tone="warn"] {
+  background: var(--tint-orange);
+  color: var(--orange700);
+}
+
+.chip[data-tone="upcoming"] {
+  background: var(--tint-blue);
+  color: var(--blue700);
+}
+
+.chip[data-tone="done"] {
+  background: var(--surface-soft);
+  color: var(--sb-muted-on-soft);
+}
+
+.chipDot {
+  inline-size: calc(0.75 * var(--sb-u));
+  block-size: calc(0.75 * var(--sb-u));
+  border-radius: var(--radius-circle);
+  background: var(--red500);
+}
+
+.chipClock {
+  color: var(--text-body);
+  font-size: var(--sb-text-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.chipReason {
+  color: var(--text-muted);
+  font-size: var(--sb-text-sm);
+  font-weight: 600;
+}
+
+/* ── 점수 ── */
+
+.digits {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.digit {
+  display: inline-block;
+}
+
+/* 굴리는 자리: 넘침을 숨겨 옛 숫자가 나가고 새 숫자가 올라오는 창이 된다. 좌우 여유는 음수 글자 간격에 잘리는 숫자 가장자리를 지키고, 안팎 여백이 같아 줄 길이는 그대로다 */
+.digitPlace {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  padding-inline: 0.05em;
+  margin-inline: -0.05em;
+  vertical-align: top;
+}
+
+.digitPlaceOld {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0.05em;
+  opacity: 0;
+}
+
+.digitPlaceNew {
+  display: inline-block;
+}
+
+.digitPlace[data-rolling="true"] > .digitPlaceOld {
+  animation: sb-digit-out 280ms var(--ease-standard);
+}
+
+.digitPlace[data-rolling="true"] > .digitPlaceNew {
+  animation: sb-digit-in 420ms var(--ease-spring);
+}
+
+.digit[data-roll="fix"] {
+  animation: sb-digit-fix 240ms var(--ease-standard);
+}
+
+/* ── 골 난 경기 칸의 테두리 · 팀 이름 옆 칩 · 승부차기 점수 ── */
+
+.ring {
+  position: absolute;
+  inset: 0;
+  border: calc(0.375 * var(--sb-u)) solid var(--blue500);
+  border-radius: var(--radius-hero);
+  opacity: 0;
+  pointer-events: none;
+  animation: sb-ring 800ms var(--ease-standard) 3;
+}
+
+/* 팀 이름을 감싼 칸 — 칩은 이 칸의 위쪽 모서리에 얹혀서 나타나도 이름이 밀리지 않는다 */
+.teamBox {
+  position: relative;
+  display: grid;
+  align-content: center;
+  align-self: stretch;
+  min-inline-size: 0;
+}
+
+.teamChip {
+  position: absolute;
+  inset-block-start: 0;
+  padding-block: calc(0.125 * var(--sb-u));
+  padding-inline: calc(0.875 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  font-size: var(--sb-text-sm);
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  animation: sb-chip-swap var(--duration-base) both;
+}
+
+.teamBox[data-team-box="home"] > .teamChip,
+.aSide[data-side="home"] > .teamChip {
+  inset-inline-end: 0;
+}
+
+.teamBox[data-team-box="away"] > .teamChip,
+.aSide[data-side="away"] > .teamChip {
+  inset-inline-start: 0;
+}
+
+.teamChip[data-kind="goal"] {
+  background: var(--sb-goal-bg);
+  color: var(--static-white);
+}
+
+.teamChip[data-kind="cancel"] {
+  background: var(--tint-orange);
+  color: var(--orange700);
+}
+
+.chip[data-swap="on"] {
+  animation: sb-chip-swap var(--duration-base) both;
+}
+
+.cScoreCol,
+.bScoreCol {
+  display: grid;
+  justify-items: center;
+  gap: calc(0.25 * var(--sb-u));
+}
+
+.penalties {
+  display: block;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.bScoreCol .penalties {
+  font-size: var(--sb-text-sm);
+}
+
+.aScore > .penalties {
+  margin-block-start: calc(0.5 * var(--sb-u));
+  color: var(--text-muted);
+  font-size: var(--sb-text-xl);
+}
+
+.digitsSeparator {
+  color: var(--text-muted);
+}
+
+/* ── C 진행판: 왼쪽 62 · 오른쪽 46 ── */
+
+.cBoard {
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 46fr);
+  gap: calc(1.75 * var(--sb-u));
+}
+
+/* 쪽이 하나도 없으면 왼쪽이 전체 폭을 쓴다 */
+.cBoard[data-solo="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cLeft {
+  display: grid;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.cPanel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-block: calc(2 * var(--sb-u));
+  padding-inline: calc(2.5 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-hero);
+  background: var(--surface-soft);
+}
+
+.cPanelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(1 * var(--sb-u));
+}
+
+.cPanelTitleGroup {
+  display: flex;
+  align-items: baseline;
+  gap: calc(0.75 * var(--sb-u));
+  min-inline-size: 0;
+}
+
+.cPanelTitle {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: var(--sb-text-xl);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.cPanelSub {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cHeadAside {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: calc(1 * var(--sb-u));
+}
+
+.cPage {
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.cPanelBody {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/* 왼쪽: 지금 경기 */
+
+/* 이름·점수·시계·막대를 한 묶음으로 두고, 다른 구장 줄이 있든 없든 남는 높이의 가운데에 놓는다 */
+.cMain {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
+  min-block-size: 0;
+}
+
+.cVs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(2 * var(--sb-u));
+}
+
+.cTeam {
+  display: -webkit-box;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-team-c);
+  font-weight: 800;
+  line-height: 1.15;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cTeam[data-side="home"] {
+  text-align: end;
+}
+
+.cScore {
+  font-size: var(--sb-score-c);
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+  white-space: nowrap;
+}
+
+.cScoreNote {
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-clock-c);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.cClock {
+  margin: calc(0.25 * var(--sb-u)) 0 0;
+  font-size: var(--sb-clock-c);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.cProgress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(1.25 * var(--sb-u));
+  margin-block-start: calc(1 * var(--sb-u));
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.cProgressBar {
+  inline-size: calc(26 * var(--sb-u));
+  block-size: calc(0.7 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+}
+
+.cProgressFill {
+  display: block;
+  block-size: 100%;
+  background: var(--blue500);
+}
+
+.cOthers {
+  margin: 0;
+  margin-block-start: auto;
+  padding: 0;
+  padding-block-start: calc(1 * var(--sb-u));
+  border-block-start: 1px solid var(--border);
+  list-style: none;
+}
+
+.cOther {
+  display: grid;
+  grid-template-columns: calc(8 * var(--sb-u)) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(1.25 * var(--sb-u));
+  padding-block: calc(0.45 * var(--sb-u));
+  font-size: var(--sb-text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.cOtherField {
+  overflow: hidden;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cOtherTeams {
+  display: flex;
+  align-items: center;
+  gap: calc(0.75 * var(--sb-u));
+  min-inline-size: 0;
+}
+
+.cOtherName {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cOtherVs {
+  flex: 0 0 auto;
+  color: var(--sb-muted-on-soft);
+}
+
+.cOtherScore {
+  flex: 0 0 auto;
+  margin-inline: calc(0.25 * var(--sb-u));
+}
+
+.cOthersMore {
+  padding-block: calc(0.45 * var(--sb-u));
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+}
+
+/* 오른쪽: 쪽 알약 줄 · 15초 막대 */
+
+.cRot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(0.6 * var(--sb-u));
+  margin-block-start: calc(1.25 * var(--sb-u));
+}
+
+.cRotPill {
+  padding-block: calc(0.35 * var(--sb-u));
+  padding-inline: calc(0.9 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+}
+
+.cRotPill[data-active="true"] {
+  background: var(--blue50);
+  box-shadow: inset 0 0 0 1px var(--blue100);
+  color: var(--blue700);
+}
+
+.cTimer {
+  block-size: calc(0.45 * var(--sb-u));
+  margin-block-start: calc(1 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+}
+
+.cTimerFill {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  background: var(--blue500);
+  transform-origin: left center;
+  transition: transform 1s linear;
+}
+
+/* 순위표 */
+
+/* 표를 가두는 칸: 안내 줄을 뺀 나머지 높이를 받는다. 표가 모자라면 이 칸 안에서 잘리지, 안내 줄을 판 밖으로 밀지 않는다. */
+.cTableWrap {
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+/* 줄 높이를 1.2 로 고정한다 — 아래 행 높이 단계는 10행까지 쪽 알약 줄·15초 막대·안내 줄과 함께 판 안에 들도록 이 값으로 잡았다. */
+.cTable {
+  inline-size: 100%;
+  margin-block-start: calc(1.25 * var(--sb-u));
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  table-layout: fixed;
+}
+
+.cTable[data-density="roomy"] {
+  font-size: var(--sb-text-xl);
+}
+
+.cTable[data-density="normal"] {
+  font-size: var(--sb-text-lg);
+}
+
+.cTable[data-density="dense"] {
+  font-size: var(--sb-text-md);
+}
+
+.cTable th {
+  padding-block: calc(0.5 * var(--sb-u));
+  padding-inline: calc(0.4 * var(--sb-u));
+  border-block-end: 1px solid var(--border);
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-sm);
+  font-weight: 600;
+  text-align: end;
+}
+
+.cTable td {
+  padding-inline: calc(0.4 * var(--sb-u));
+  border-block-end: 1px solid var(--border);
+  font-weight: 600;
+  text-align: end;
+}
+
+.cTable[data-density="roomy"] td {
+  padding-block: calc(0.75 * var(--sb-u));
+}
+
+.cTable[data-density="normal"] td {
+  padding-block: calc(0.45 * var(--sb-u));
+}
+
+.cTable[data-density="dense"] td {
+  padding-block: calc(0.35 * var(--sb-u));
+}
+
+.cTable th:nth-child(1),
+.cTable td:nth-child(1) {
+  inline-size: calc(3.5 * var(--sb-u));
+  text-align: start;
+}
+
+.cTable th:nth-child(n + 3):nth-child(-n + 6),
+.cTable td:nth-child(n + 3):nth-child(-n + 6) {
+  inline-size: calc(3.4 * var(--sb-u));
+}
+
+.cTable th:nth-child(7),
+.cTable td:nth-child(7) {
+  inline-size: calc(5 * var(--sb-u));
+}
+
+.cTable th:nth-child(8),
+.cTable td:nth-child(8) {
+  inline-size: calc(4.4 * var(--sb-u));
+}
+
+.cTable th:nth-child(2),
+.cTable td:nth-child(2) {
+  text-align: start;
+}
+
+.cTable td:nth-child(1) {
+  color: var(--sb-muted-on-soft);
+  font-weight: 700;
+}
+
+.cTable td:last-child {
+  font-weight: 800;
+}
+
+/* 진출선: 그 순위 줄 아래 파란 구분선 */
+.cTable tr[data-cut="true"] td {
+  border-block-end: 2px solid var(--blue500);
+}
+
+.cTeamCell {
+  display: flex;
+  align-items: center;
+  gap: calc(0.6 * var(--sb-u));
+  min-inline-size: 0;
+}
+
+.cTeamCellName {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cRowChip {
+  flex: 0 0 auto;
+  font-size: var(--sb-text-xs);
+}
+
+.cNote {
+  flex: 0 0 auto;
+  margin: 0;
+  padding-block-start: calc(0.75 * var(--sb-u));
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-sm);
+  font-weight: 500;
+}
+
+/* 결선 대진 */
+
+.cBracket {
+  display: grid;
+  flex: 1 1 0;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: calc(1 * var(--sb-u));
+  min-block-size: 0;
+  margin-block-start: calc(1.25 * var(--sb-u));
+}
+
+.cBracketCol {
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.75 * var(--sb-u));
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.cBracketTitle {
+  margin: 0;
+  font-size: var(--sb-text-md);
+  font-weight: 800;
+  text-align: center;
+}
+
+.cBracketList {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: calc(0.5 * var(--sb-u));
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cCard {
+  display: grid;
+  gap: calc(0.25 * var(--sb-u));
+  padding-block: calc(0.6 * var(--sb-u));
+  padding-inline: calc(0.75 * var(--sb-u));
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  font-size: var(--sb-text-sm);
+}
+
+.cBracket[data-cols="1"] .cCard,
+.cBracket[data-cols="2"] .cCard {
+  font-size: var(--sb-text-md);
+}
+
+.cBracket[data-density="dense"] .cCard {
+  padding-block: calc(0.35 * var(--sb-u));
+  font-size: var(--sb-text-xs);
+}
+
+.cCardSide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(0.5 * var(--sb-u));
+  color: var(--text-body);
+  font-weight: 600;
+}
+
+.cCardSide[data-winner="true"] {
+  color: var(--text-strong);
+  font-weight: 800;
+}
+
+.cCardName {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cCardScore {
+  font-variant-numeric: tabular-nums;
+}
+
+.cCardPenalty {
+  color: var(--sb-muted-on-soft);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: end;
+}
+
+/* 리그: 그날 경기 쪽 */
+
+.cDay {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-block-size: 0;
+  margin: 0;
+  margin-block-start: calc(1.25 * var(--sb-u));
+  padding: 0;
+  list-style: none;
+}
+
+.cDayRow {
+  display: grid;
+  grid-template-columns: calc(5 * var(--sb-u)) minmax(0, 1fr) calc(11 * var(--sb-u));
+  align-items: center;
+  gap: calc(1 * var(--sb-u));
+  padding-block: calc(0.8 * var(--sb-u));
+  border-block-end: 1px solid var(--border);
+  font-size: var(--sb-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* 구장 칸이 있으면 시각 뒤에 한 칸 */
+.cDay[data-field-col="true"] .cDayRow {
+  grid-template-columns: calc(5 * var(--sb-u)) calc(7.5 * var(--sb-u)) minmax(0, 1fr) calc(11 * var(--sb-u));
+}
+
+.cDayTime {
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.cDayField {
+  overflow: hidden;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cDayChip {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cDayTeams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(0.75 * var(--sb-u));
+}
+
+.cDayName {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cDayName[data-side="home"] {
+  text-align: end;
+}
+
+.cDayVs {
+  color: var(--sb-muted-on-soft);
+}
+
+.cDayScore {
+  font-size: var(--sb-text-lg);
+}
+
+/* 띠 칸: 다음 일정 */
+
+.cNext {
+  display: grid;
+  grid-template-columns: calc(11 * var(--sb-u)) repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  block-size: 100%;
+}
+
+.cNextLabel {
+  font-size: var(--sb-text-lg);
+  font-weight: 700;
+}
+
+.cNextItem {
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.2 * var(--sb-u));
+  min-inline-size: 0;
+  padding-block: calc(0.9 * var(--sb-u));
+  padding-inline: calc(1.5 * var(--sb-u));
+  border-radius: var(--radius-container);
+  background: var(--surface-soft);
+  font-size: var(--sb-text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.cNextTime {
+  margin-inline-end: calc(0.75 * var(--sb-u));
+  font-weight: 800;
+}
+
+.cNextField {
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+}
+
+.cNextTeams {
+  overflow: hidden;
+  font-size: var(--sb-text-md);
+  font-style: normal;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── A 한 구장 한 경기 ── */
+
+.aBoard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-block-size: 0;
+}
+
+.aStage {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--sb-text-xl);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.aVs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: calc(3 * var(--sb-u));
+  margin-block-start: calc(1 * var(--sb-u));
+}
+
+.aSide {
+  position: relative;
+  min-inline-size: 0;
+  padding-block-start: calc(2 * var(--sb-u));
+}
+
+.aSide[data-side="home"] {
+  text-align: end;
+}
+
+.aTeam {
+  display: -webkit-box;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-team-a);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.aScorers {
+  margin: 0;
+  margin-block-start: calc(1.5 * var(--sb-u));
+  padding: 0;
+  color: var(--text-body);
+  font-size: var(--sb-text-lg);
+  font-weight: 600;
+  line-height: 1.6;
+  list-style: none;
+}
+
+.aScorers[data-density="compact"],
+.aScorers[data-density="dense"] {
+  font-size: var(--sb-text-md);
+  line-height: 1.45;
+}
+
+/* 여섯 골이 넘으면 두 열로 나눠 본문 높이를 넘지 않게 한다 */
+.aScorers[data-density="dense"] {
+  column-count: 2;
+  column-gap: calc(1.5 * var(--sb-u));
+  max-block-size: calc(11 * var(--sb-u));
+  overflow: hidden;
+}
+
+.aScorerMinute,
+.aOwnGoal {
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.aScore {
+  align-self: center;
+}
+
+.aScoreDigits {
+  display: block;
+  font-size: var(--sb-score-a);
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  white-space: nowrap;
+}
+
+.aScoreNote {
+  display: block;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-clock-a);
+  font-weight: 800;
+}
+
+.aClock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2.25 * var(--sb-u));
+  margin-block-start: calc(1.25 * var(--sb-u));
+}
+
+.aClock [data-sb-chip] {
+  font-size: var(--sb-text-xl);
+}
+
+.aClock .chipReason {
+  font-size: var(--sb-text-lg);
+}
+
+.aClockText,
+.aWhen {
+  margin: 0;
+  font-size: var(--sb-clock-a);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+/* 다음 경기가 오늘이 아니면 날짜까지 길어지므로 한 단계 작게 */
+.aWhenLong {
+  margin: calc(1.25 * var(--sb-u)) 0 0;
+  font-size: var(--sb-clock-c);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.aPeriod {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(1.5 * var(--sb-u));
+  margin-block-start: calc(1.25 * var(--sb-u));
+  color: var(--text-muted);
+  font-size: var(--sb-text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.aBar {
+  inline-size: calc(40 * var(--sb-u));
+  block-size: calc(0.9 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface-soft);
+}
+
+.aBarFill {
+  display: block;
+  block-size: 100%;
+  background: var(--blue500);
+}
+
+/* 띠 칸: 이 구장의 다음 경기 두 개를 가로 한 줄로 */
+
+.aNext {
+  display: grid;
+  grid-template-columns: calc(11 * var(--sb-u)) repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  block-size: 100%;
+}
+
+.aNextLabel {
+  font-size: var(--sb-text-lg);
+  font-weight: 700;
+}
+
+.aNextItem {
+  display: flex;
+  align-items: baseline;
+  gap: calc(1.25 * var(--sb-u));
+  min-inline-size: 0;
+  padding-block: calc(1.25 * var(--sb-u));
+  padding-inline: calc(2 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-container);
+  background: var(--surface-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.aNextDate {
+  flex: 0 0 auto;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+}
+
+.aNextTime {
+  flex: 0 0 auto;
+  font-size: var(--sb-time-a);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.aNextTeams {
+  min-inline-size: 0;
+  overflow: hidden;
+  font-size: var(--sb-text-lg);
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+/* ── B 구장 격자 ── */
+
+.bBoard {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1 * var(--sb-u));
+}
+
+.bPager {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--sb-text-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.bGrid {
+  display: grid;
+  flex: 1 1 0;
+  gap: calc(1.5 * var(--sb-u));
+  min-block-size: 0;
+}
+
+.bGrid[data-cols="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bGrid[data-cols="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.bGrid[data-cols="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.bGrid[data-rows="1"] {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.bGrid[data-rows="2"] {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.bCell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-block: calc(1.25 * var(--sb-u));
+  padding-inline: calc(2 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-hero);
+  background: var(--surface-soft);
+}
+
+.bHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(1 * var(--sb-u));
+}
+
+.bHeadName {
+  display: flex;
+  align-items: baseline;
+  gap: calc(0.75 * var(--sb-u));
+  min-inline-size: 0;
+}
+
+.bField {
+  flex: 0 0 auto;
+  margin: 0;
+  font-size: var(--sb-field-b);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.bMatchName {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bVs {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(1.75 * var(--sb-u));
+  min-block-size: 0;
+}
+
+.bTeam {
+  display: -webkit-box;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-team-b);
+  font-weight: 700;
+  line-height: 1.2;
+  word-break: keep-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.bTeam[data-side="home"] {
+  text-align: end;
+}
+
+.bScore {
+  font-size: var(--sb-score-b);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.bScoreNote {
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-note-b);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 상태 줄과 다음 줄은 내용이 없어도 자리를 지켜, 옆 칸과 시계·다음 줄 높이가 맞는다 */
+.bState {
+  min-block-size: calc(3.4 * var(--sb-u));
+  margin: 0;
+  font-size: var(--sb-clock-b);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.bNext {
+  display: flex;
+  align-items: baseline;
+  gap: calc(1 * var(--sb-u));
+  min-block-size: calc(2.7 * var(--sb-u));
+  margin: 0;
+  margin-block-start: calc(0.75 * var(--sb-u));
+  padding-block-start: calc(0.75 * var(--sb-u));
+  overflow: hidden;
+  border-block-start: 1px solid var(--border);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bNext:empty {
+  border-block-start-color: transparent;
+}
+
+/* 3열 칸은 안쪽 폭이 33u 라 기본 크기로는 팀 이름이 두세 글자만 남는다 — 글자를 한 단계씩 줄인다 */
+.bGrid[data-cols="3"] .bTeam {
+  font-size: var(--sb-text-lg);
+}
+
+.bGrid[data-cols="3"] .bScore {
+  font-size: var(--sb-score-b3);
+}
+
+.bGrid[data-cols="3"] .bScoreNote {
+  font-size: var(--sb-note-b3);
+}
+
+.bGrid[data-cols="3"] .bVs {
+  gap: calc(1 * var(--sb-u));
+}
+
+.bGrid[data-cols="3"] .bState {
+  min-block-size: calc(2.8 * var(--sb-u));
+  font-size: var(--sb-text-xl);
+}
+
+.bNextLabel {
+  color: var(--sb-muted-on-soft);
+}
+
+.bNextTime {
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+/* 띠 칸: 방금 끝난 경기 최근 세 개 */
+
+.bRecent {
+  display: grid;
+  grid-template-columns: calc(11 * var(--sb-u)) repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  block-size: 100%;
+}
+
+.bRecentLabel {
+  font-size: var(--sb-text-lg);
+  font-weight: 700;
+}
+
+.bRecentItem {
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.4 * var(--sb-u));
+  min-inline-size: 0;
+  padding-block: calc(0.9 * var(--sb-u));
+  padding-inline: calc(1.5 * var(--sb-u));
+  border-radius: var(--radius-container);
+  background: var(--surface-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.bRecentTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(1 * var(--sb-u));
+}
+
+.bRecentField {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bRecentTeams {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(0.75 * var(--sb-u));
+  font-size: var(--sb-text-md);
+  font-weight: 700;
+}
+
+.bRecentName {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bRecentName[data-side="home"] {
+  text-align: end;
+}
+
+.bRecentScore {
+  font-size: var(--sb-text-lg);
+}
+
+.bRecentVs {
+  color: var(--sb-muted-on-soft);
+}
+
+/* ── 이벤트 띠: 띠 칸(.bannerSlot) 안에서만 들어오고 나간다 ── */
+
+.banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(0.25 * var(--sb-u));
+  padding-block: calc(0.5 * var(--sb-u));
+  padding-inline: calc(2.5 * var(--sb-u));
+  border-radius: var(--radius-hero);
+  background: var(--surface-soft);
+  color: var(--text-strong);
+  animation: sb-banner-in var(--sb-banner-in-duration) var(--ease-out) both;
+}
+
+.banner[data-phase="hold"] {
+  animation: none;
+}
+
+.banner[data-phase="out"] {
+  animation: sb-banner-out var(--sb-banner-out-duration) var(--ease-standard) both;
+}
+
+.banner[data-kind="goal"] {
+  background: var(--sb-goal-bg);
+  color: var(--static-white);
+}
+
+.banner[data-kind="red"],
+.banner[data-kind="second_yellow_red"] {
+  background: var(--sb-red-bg);
+  color: var(--static-white);
+}
+
+/* 다크에서 --yellow50 은 투명도가 있어 아래 줄이 비친다 — 바탕색 위에 얹어 불투명하게 */
+.banner[data-kind="yellow"] {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--yellow50), var(--yellow50));
+}
+
+.bannerMain {
+  display: flex;
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  min-inline-size: 0;
+}
+
+.bannerLead {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: calc(0.75 * var(--sb-u));
+  font-size: var(--sb-banner-lead);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.banner[data-kind="goal"] .bannerLead {
+  padding-block: calc(0.25 * var(--sb-u));
+  padding-inline: calc(1.5 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  background: var(--static-white);
+  color: var(--sb-goal-bg);
+}
+
+.bannerTeam {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  font-size: var(--sb-banner-title);
+  font-weight: 800;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bannerScore {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  font-size: var(--sb-banner-score);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* 판의 끝남 칩(.chip[data-tone="done"])과 같은 글자색. 띠 바탕이 이미 --surface-soft 라 칩 바탕은 --bg 로 띄운다 */
+.bannerChip {
+  flex: 0 0 auto;
+  padding-block: calc(0.25 * var(--sb-u));
+  padding-inline: calc(1 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--sb-muted-on-soft);
+  font-size: var(--sb-text-md);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bannerDetail {
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-banner-detail);
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardIcon {
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: calc(1.5 * var(--sb-u));
+  block-size: calc(2.1 * var(--sb-u));
+  border: calc(0.125 * var(--sb-u)) solid var(--static-white);
+  border-radius: var(--radius-tight);
+}
+
+.cardIcon[data-card="red"] {
+  background: var(--red500);
+}
+
+.cardIcon[data-card="yellow"] {
+  border-color: var(--yellow700);
+  background: var(--yellow500);
+}
+
+/* ── 움직임 명세(스펙 §10.5) — 이름은 모두 sb-, 움직이는 속성은 transform 과 opacity 뿐 ── */
+
+@keyframes sb-digit-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-0.6em);
+  }
+}
+
+@keyframes sb-digit-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sb-digit-fix {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sb-ring {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes sb-chip-swap {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sb-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sb-banner-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* 움직임 줄이기: 키프레임을 모두 끈다. 숫자는 곧바로 바뀌고, 띠는 곧바로 나타나 같은 시간 머문 뒤 곧바로 사라지고, 테두리는 깜빡이지 않고 켜 둔다 */
+@media (prefers-reduced-motion: reduce) {
+  .body,
+  .fsButton,
+  .cTimerFill {
+    transition: none;
+  }
+
+  .digitPlace[data-rolling="true"] > .digitPlaceOld,
+  .digitPlace[data-rolling="true"] > .digitPlaceNew,
+  .digit[data-roll="fix"],
+  .chip[data-swap="on"],
+  .teamChip,
+  .banner,
+  .banner[data-phase="out"] {
+    animation: none;
+  }
+
+  .ring {
+    animation: none;
+    opacity: 1;
+  }
+}

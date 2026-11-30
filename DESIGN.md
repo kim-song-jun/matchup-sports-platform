@@ -266,6 +266,7 @@ TeamMeet은 금융 앱이 아니다. 사용자가 첫 3초에 읽어야 할 것�
 **큰 숫자(`text-3xl`)가 허용되는 곳:**
 - 프로필 통계 카드 (매너 점수, 총 매치 수, 종목 수) — `grid grid-cols-3 text-center`
 - Admin 대시보드 KPI 카드 — 메트릭 카드 패턴
+- 전광판(`/tournaments/:id/scoreboard`) — 멀리 떨어진 TV 에서 읽는 화면이라 점수·시계·팀 이름에 전광판 전용 크기 단계(`--sb-*`, `globals.css`)를 쓴다. 글자 토큰 사다리(11–24px)는 휴대폰·데스크톱 화면용이라 전광판 밖에서는 이 단계를 쓰지 않는다
 - 그 외 모든 곳에서 `text-3xl` 숫자는 과잉이다
 
 **숫자 표기 규칙:**
@@ -381,6 +382,24 @@ TeamMeet은 금융 앱이 아니다. 사용자가 첫 3초에 읽어야 할 것�
 - 본문 섹션은 기본 상태에서 항상 보이게 두고, 지원 브라우저에서만 view timeline 기반 `opacity + translateY(8px 이하)` 진입을 240ms 이내로 적용한다
 - `content-visibility`로 캠페인 본문을 숨기거나 스크롤 중 뒤늦게 materialize하지 않는다
 - `prefers-reduced-motion: reduce`에서는 모든 캠페인 transform·stagger를 제거하고 최종 상태를 즉시 표시한다
+
+**전광판 이벤트 모션** (`/tournaments/:id/scoreboard`):
+- 모든 움직임은 CSS 키프레임이고 소스 이름이 `sb-` 로 시작한다(실행 때는 CSS Modules 가 `scoreboard_sb-…__해시` 로 바꾸므로 시험·캡처는 `animationName.includes('_sb-')` 로 고른다). `requestAnimationFrame`·JS 보간은 쓰지 않고, `transform`·`opacity` 만 움직인다
+- 표의 `u` 는 `--sb-u`(무대 단위 — `min(0.8333vw, 1.4815vh)`, 스펙 `docs/superpowers/specs/2026-11-30-tournament-scoreboard-design.md` §5·§13)
+
+| 이름 | 대상 | 내용 | 길이 · 곡선 |
+|---|---|---|---|
+| `sb-digit-out` | 바뀌는 쪽의 옛 숫자 | `translateY(0 → −0.6em)`, 불투명 1 → 0 | 280ms · `--ease-standard` |
+| `sb-digit-in` | 새 숫자 | `translateY(0.6em → 0)`, 불투명 0 → 1 | 420ms · `--ease-spring` |
+| `sb-digit-fix` | 골 취소의 새 숫자 | 불투명 0 → 1(움직임 없음 — 축하가 아니라 정정) | 240ms · `--ease-standard` |
+| `sb-ring` | 골 난 경기 칸 | 바깥 테두리 0.375u `--blue500`, 불투명 0 → 1 → 0 | 800ms × 3번 = 2.4초 · `--ease-standard` |
+| `sb-chip-swap` | 바뀐 상태 칩·「골」·「득점 취소」 칩 | 불투명 0 → 1 | 160ms(`--duration-base`) |
+| `sb-banner-in` | 띠 | `translateY(100% → 0)`, 불투명 0 → 1 | 320ms(`--sb-banner-in-duration`) · `--ease-out` |
+| `sb-banner-out` | 띠 | `translateY(0 → 100%)`, 불투명 1 → 0 | 240ms(`--sb-banner-out-duration`) · `--ease-standard` |
+
+- 띠는 띠 칸 안에서만 움직이고 판 본문을 가리지 않는다
+- `prefers-reduced-motion: reduce` 에서는 키프레임을 모두 끈다(`animation: none`). 숫자는 곧바로 바뀌고, 띠는 곧바로 나타나 같은 시간 머문 뒤 곧바로 사라진다. 테두리는 깜빡이지 않고 2.4초 동안 그대로 켜 두며, 「골」·「득점 취소」 칩은 그대로 나온다(강조는 남기고 움직임만 뺀다)
+- 자동 순환·쪽 넘김은 움직임이 아니라 바뀜이라 reduced-motion 에서도 그대로 한다
 
 **스크롤:**
 - 가로 스크롤 영역: 스크롤바 숨김 (`scrollbar-hide`)

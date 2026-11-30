@@ -85,6 +85,11 @@ type LeagueFixturePhaseInput = Pick<
   'status' | 'startAt' | 'homeScore' | 'awayScore' | 'scoreHidden' | 'gameState' | 'resultVoided'
 >;
 
+/** 취소된 리그 대진 — 대진 상태(`status`)와 경기 상태(`gameState`) 어느 쪽이든 취소면 취소다. */
+export function isLeagueFixtureCancelled(fixture: Pick<V1LeagueFixture, 'status' | 'gameState'>): boolean {
+  return fixture.status === 'cancelled' || fixture.gameState === 'CANCELLED';
+}
+
 /**
  * 리그 대진 한 경기의 단계. 리그 대진은 status='matched' 로 만들어져 결과가 제출돼야 바뀌므로
  * 킥오프가 지났는데 결과가 없으면 '결과 대기'다(status 만 보면 '예정'으로 잘못 읽힌다).
@@ -92,7 +97,7 @@ type LeagueFixturePhaseInput = Pick<
  * 게임 상태가 있으면 킥오프 시각보다 먼저 본다 — 예정보다 일찍 시작·종료한 경기가 '예정'으로 남지 않게(W4-V13).
  */
 export function leagueFixturePhase(fixture: LeagueFixturePhaseInput, nowMs: number = Date.now()): MatchPhase {
-  if (fixture.status === 'cancelled' || fixture.gameState === 'CANCELLED') return 'cancelled';
+  if (isLeagueFixtureCancelled(fixture)) return 'cancelled';
   // 무효는 결과를 기다리는 게 아니라 끝난 경기의 결과를 지운 것이다.
   if (fixture.scoreHidden === true || fixture.resultVoided === true) return 'ended';
   if (typeof fixture.homeScore === 'number' && typeof fixture.awayScore === 'number') return 'ended';

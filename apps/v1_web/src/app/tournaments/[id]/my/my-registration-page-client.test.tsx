@@ -1,8 +1,12 @@
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render as rtlRender, screen } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { useShellOverrideForRoute } from '@/components/v1-ui/shell-override';
 import type { V1MyTeam, V1TournamentDetail, V1TournamentRegistration } from '@/types/api';
 import { MyRegistrationPageClient } from './my-registration-client';
@@ -1103,5 +1107,120 @@ describe('#1535 실제 선택 신청 카드의 대회 KST 일정', () => {
     for (const link of screen.getAllByRole('link', { name: '대회 상세 보기' })) {
       expect(link).toHaveAttribute('href', expect.stringContaining('/tournaments/tournament-1'));
     }
+  });
+});
+
+/**
+ * 취소 요청·철회는 실제 훅이 MSW 로 보내고, 읽기 훅만 고정 데이터로 둔다.
+ * 게이트(활동 정보·휴대폰 인증)에 막히면 안내 창이 따로 뜨니 화면 안에 같은 뜻의 오류를 겹쳐 그리지 않는다.
+ */
+describe('MyRegistrationPageClient — 활동 정보·휴대폰 인증 게이트', () => {
+  const CANCEL_REQUEST = '*/api/v1/tournaments/tournament-1/registrations/registration-1/cancel-request';
+  const WITHDRAW = `${CANCEL_REQUEST}/withdraw`;
+  const GATES = [
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ];
+  const failure = (statusCode: number, code: string, message: string, details: unknown = null) =>
+    HttpResponse.json({ status: 'error', statusCode, code, message, details, timestamp: '2026-10-01T00:00:00.000Z' }, { status: statusCode });
+  const server = setupServer(http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })));
+
+  beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+  afterAll(() => server.close());
+
+  beforeEach(async () => {
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
+    searchParams = new URLSearchParams('reg=registration-1');
+    const actual = await vi.importActual<typeof import('@/hooks/use-v1-api')>('@/hooks/use-v1-api');
+    myRegistrationApiMocks.useV1CancelRegistrationRequest.mockImplementation(actual.useV1CancelRegistrationRequest);
+    myRegistrationApiMocks.useV1WithdrawCancelRegistrationRequest.mockImplementation(actual.useV1WithdrawCancelRegistrationRequest);
+    myRegistrationApiMocks.useV1Tournament.mockReturnValue({ data: makeTournament({ status: 'in_progress' }), isLoading: false });
+    myRegistrationApiMocks.useV1MyTeams.mockReturnValue({ data: { items: [makeTeam()] }, isLoading: false });
+    myRegistrationApiMocks.useV1TournamentPlayers.mockReturnValue({ data: { players: [], belowMinimum: false } });
+    myRegistrationApiMocks.useV1Team.mockReturnValue({ data: undefined });
+  });
+  afterEach(() => {
+    server.resetHandlers();
+    vi.unstubAllEnvs();
+    myRegistrationApiMocks.useV1CancelRegistrationRequest.mockReset();
+    myRegistrationApiMocks.useV1WithdrawCancelRegistrationRequest.mockReset();
+  });
+
+  function arrange(status: V1TournamentRegistration['status']) {
+    myRegistrationApiMocks.useV1MyRegistrations.mockReturnValue({
+      data: [makeRegistration({ status })],
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+    render(
+      <>
+        <MyRegistrationPageClient tournamentId="tournament-1" />
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </>,
+    );
+  }
+
+  async function sendCancelRequest(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getAllByRole('button', { name: '참가 취소 요청' })[0]);
+    const sheet = await screen.findByRole('dialog', { name: '취소 요청' });
+    await user.click(within(sheet).getByRole('button', { name: '참가 취소 요청' }));
+    return sheet;
+  }
+
+  it.each(GATES)('참가 취소 요청이 $code 에 막히면 안내 창만 뜨고, 창을 닫은 취소 시트에는 오류 배너가 남지 않는다', async ({ code, message, details, modalTitle, dismiss }) => {
+    server.use(http.post(CANCEL_REQUEST, () => failure(403, code, message, details)));
+    const user = userEvent.setup();
+    arrange('confirmed');
+    await sendCancelRequest(user);
+
+    await user.click(within(await screen.findByRole('dialog', { name: modalTitle })).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: modalTitle })).not.toBeInTheDocument());
+
+    const sheet = screen.getByRole('dialog', { name: '취소 요청' });
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: '참가 취소 요청' })).toBeEnabled();
+  });
+
+  it.each(GATES)('취소 요청 철회가 $code 에 막히면 안내 창만 뜨고, 창을 닫은 화면에는 오류 문구가 남지 않는다', async ({ code, message, details, modalTitle, dismiss }) => {
+    server.use(http.post(WITHDRAW, () => failure(403, code, message, details)));
+    const user = userEvent.setup();
+    arrange('cancel_requested');
+    await user.click(screen.getAllByRole('button', { name: '취소 요청 철회' })[0]);
+
+    await user.click(within(await screen.findByRole('dialog', { name: modalTitle })).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: modalTitle })).not.toBeInTheDocument());
+
+    expect(screen.queryAllByText(message)).toHaveLength(0);
+    expect(screen.queryAllByRole('alert')).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: '취소 요청 철회' })[0]).toBeEnabled();
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => failure(500, 'INTERNAL_ERROR', '서버에서 문제가 생겼어요.'), shown: '서버에서 문제가 생겼어요.' },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '취소 요청 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.' },
+  ])('참가 취소 요청이 $label 로 실패하면 창은 뜨지 않고 취소 시트 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
+    server.use(http.post(CANCEL_REQUEST, respond));
+    const user = userEvent.setup();
+    arrange('confirmed');
+    const sheet = await sendCancelRequest(user);
+
+    expect(await within(sheet).findByRole('alert')).toHaveTextContent(shown);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => failure(500, 'INTERNAL_ERROR', '서버에서 문제가 생겼어요.'), shown: '서버에서 문제가 생겼어요.' },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '취소 요청 철회 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.' },
+  ])('취소 요청 철회가 $label 로 실패하면 창은 뜨지 않고 화면 안에 오류 문구를 보여 준다', async ({ respond, shown }) => {
+    server.use(http.post(WITHDRAW, respond));
+    const user = userEvent.setup();
+    arrange('cancel_requested');
+    await user.click(screen.getAllByRole('button', { name: '취소 요청 철회' })[0]);
+
+    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent(shown);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

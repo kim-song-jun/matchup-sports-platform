@@ -14,7 +14,7 @@ import {
 } from '@/hooks/use-v1-game-roster';
 import { formatExclusiveEndRangeShort } from '@/lib/date-utils';
 import { DATE_INPUT_MAX, DAY_MS, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
-import { gameRosterErrorMessage } from '@/lib/game-roster-errors';
+import { gameRosterErrorMessageUnlessGated } from '@/lib/game-roster-errors';
 import {
   MEMBER_UNAVAILABILITY_REASON_OPTIONS,
   gameRosterActorRoleLabel,
@@ -79,6 +79,11 @@ export function MemberUnavailabilitySheet({
   const affected = period === null ? null : countAffectedGames(matrix.data, userId, period);
   const active = (list.data?.items ?? []).filter((item) => isActive(item));
 
+  // null = 게이트 오류 — 안내 창이 따로 뜨니 시트 안에는 같은 뜻을 겹쳐 그리지 않는다.
+  function showFailure(message: string | null) {
+    if (message !== null) setNotice({ tone: 'error', message });
+  }
+
   async function submit() {
     if (period === null) return;
     setNotice(null);
@@ -92,7 +97,7 @@ export function MemberUnavailabilitySheet({
       resetForm();
       setNotice({ tone: 'info', message: '결장 기간을 등록했어요.' });
     } catch (caught) {
-      setNotice({ tone: 'error', message: gameRosterErrorMessage(caught, '결장 기간을 등록하지 못했어요. 잠시 후 다시 시도해 주세요.') });
+      showFailure(gameRosterErrorMessageUnlessGated(caught, '결장 기간을 등록하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 
@@ -109,7 +114,7 @@ export function MemberUnavailabilitySheet({
           : '결장 기간을 취소했어요. 그 기간 경기에 다시 출전으로 들어가요.',
       });
     } catch (caught) {
-      setNotice({ tone: 'error', message: gameRosterErrorMessage(caught, '결장 기간을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.') });
+      showFailure(gameRosterErrorMessageUnlessGated(caught, '결장 기간을 취소하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }
 

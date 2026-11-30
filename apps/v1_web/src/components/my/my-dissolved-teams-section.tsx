@@ -10,7 +10,7 @@ import { useV1MyDissolvedTeams, useV1RestoreTeam } from '@/hooks/use-v1-api';
 import { usePendingIds } from '@/hooks/use-pending-ids';
 import { V1ApiError } from '@/lib/api-client';
 import { formatTournamentDateMedium, formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import type { V1MyDissolvedTeams } from '@/types/api';
 
 type DissolvedTeam = V1MyDissolvedTeams['items'][number];
@@ -65,7 +65,9 @@ export function MyDissolvedTeamsSection() {
         onError: (err) => {
           // 목록을 받은 뒤 경계를 넘었거나 운영팀이 다시 보관했을 수 있다 — 다시 받아 "운영팀 문의" 안내로 바꾼다.
           if (err instanceof V1ApiError && RESTORE_CLOSED_CODES.has(err.code)) void query.refetch();
-          setErrors((current) => ({ ...current, [team.teamId]: extractErrorMessage(err, '팀을 복구하지 못했어요. 잠시 후 다시 시도해 주세요.') }));
+          // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니 카드에 같은 뜻의 오류를 겹쳐 그리지 않는다.
+          const message = extractErrorMessageUnlessGated(err, '팀을 복구하지 못했어요. 잠시 후 다시 시도해 주세요.');
+          if (message !== null) setErrors((current) => ({ ...current, [team.teamId]: message }));
         },
         onSettled: () => restoring.finish(team.teamId),
       },

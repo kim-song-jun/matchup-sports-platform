@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertBanner, Card, EmptyState, ErrorState, TextField } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useV1TeamDetail, useV1TeamMembers } from '@/hooks/use-v1-api';
-import { internalMatchErrorMessage, useCreateInternalMatch, usePreviewInternalMatch, type InternalMatchPreview } from '@/hooks/use-team-internal-matches';
+import { internalMatchErrorMessageUnlessGated, useCreateInternalMatch, usePreviewInternalMatch, type InternalMatchPreview } from '@/hooks/use-team-internal-matches';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { isTeamOperatorRole } from '@/lib/team-role';
 
@@ -48,7 +48,7 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
       { userIds: selected, teamCount, seed: nextSeed },
       {
         onSuccess: (result) => { setSides(result.sides); setSeed(nextSeed); },
-        onError: (err) => setError(internalMatchErrorMessage(err, '편성하지 못했어요.')),
+        onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '편성하지 못했어요.')),
       },
     );
   }
@@ -76,7 +76,7 @@ export function TeamInternalMatchFormPageClient({ teamId }: { teamId: string }) 
       { playedAt: iso, sides: sides.map((side) => ({ userIds: side.players.map((p) => p.userId) })) },
       {
         onSuccess: (match) => router.replace(`/teams/${teamId}/internal-matches/${match.id}`),
-        onError: (err) => setError(internalMatchErrorMessage(err, '저장하지 못했어요.')),
+        onError: (err) => setError(internalMatchErrorMessageUnlessGated(err, '저장하지 못했어요.')),
       },
     );
   }

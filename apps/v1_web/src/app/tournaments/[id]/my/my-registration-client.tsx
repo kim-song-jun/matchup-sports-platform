@@ -19,7 +19,7 @@ import {
   useV1Team,
   useV1MyTeams,
 } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { formatEntryFee, formatTournamentDateRangeMedium } from '@/lib/date-utils';
 import { resolveRegistrationAmount } from '@/lib/tournament-registration-amount';
 import {
@@ -731,7 +731,8 @@ function RegistrationDetailView({
       await cancelRequest.mutateAsync({ reason: reason || undefined });
       setShowCancelModal(false);
     } catch (err) {
-      setCancelError(extractErrorMessage(err, '취소 요청 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'));
+      // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다 — 같은 뜻의 배너를 겹치지 않는다.
+      setCancelError(extractErrorMessageUnlessGated(err, '취소 요청 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       cancelBusyRef.current = false;
     }
@@ -744,7 +745,7 @@ function RegistrationDetailView({
     try {
       await withdrawCancelRequest.mutateAsync();
     } catch (err) {
-      setWithdrawCancelError(extractErrorMessage(err, '취소 요청 철회 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'));
+      setWithdrawCancelError(extractErrorMessageUnlessGated(err, '취소 요청 철회 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       withdrawCancelBusyRef.current = false;
     }

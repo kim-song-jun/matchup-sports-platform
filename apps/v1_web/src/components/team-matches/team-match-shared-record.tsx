@@ -22,7 +22,7 @@ import {
   type RecordChange,
   type RecordCommand,
 } from '@/hooks/use-team-match-record';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { isV1NetworkError, V1ApiError } from '@/lib/api-client';
 import { randomUuid } from '@/lib/uuid';
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
@@ -251,6 +251,8 @@ export function TeamMatchSharedRecord({ teamMatchId, admin = false }: { teamMatc
   }
 
   const uncertain = mutation.isError && (!(mutation.error instanceof V1ApiError) || isV1NetworkError(mutation.error) || mutation.error.statusCode >= 500);
+  // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알리니 저장 오류 상자를 그리지 않는다(null).
+  const saveError = mutation.isError ? extractErrorMessageUnlessGated(mutation.error, '저장하지 못했어요.') : null;
   async function command(input: Omit<RecordCommand, 'commandId' | 'expectedVersion'>, version = data?.version ?? 0) {
     try {
       await mutation.mutateAsync({ ...input, expectedVersion: version, commandId: randomUuid() });
@@ -331,8 +333,8 @@ export function TeamMatchSharedRecord({ teamMatchId, admin = false }: { teamMatc
 
     <div role="status" className="sr-only">{announcement}</div>
     {query.isError && <div role="alert" className={`${styles.notice} ${styles.error}`}>동기화가 끊겼어요. 마지막으로 받은 기록을 표시하고 있어요. <Button size="sm" onClick={() => void query.refetch()}>다시 연결</Button></div>}
-    {mutation.isError && <div role="alert" className={`${styles.notice} ${styles.error}`}>
-      {extractErrorMessage(mutation.error, '저장하지 못했어요.')}
+    {saveError !== null && <div role="alert" className={`${styles.notice} ${styles.error}`}>
+      {saveError}
       {uncertain && <><p>저장 여부를 확인하지 못했어요. 같은 요청으로 재시도하면 중복 등록되지 않아요.</p><Button onClick={() => { if (mutation.variables) mutation.mutate(mutation.variables, { onSuccess: () => { setEditing(null); setSubMatchForm(null); setEndPrompt(null); } }); }}>저장 재시도</Button></>}
     </div>}
 

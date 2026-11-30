@@ -23,6 +23,7 @@ import { ResultEditModal, type ResultEditSubmitInput } from './result-edit-modal
 import {
   canActOnResultReview,
   describeResultReviewError,
+  describeResultReviewErrorUnlessGated,
   isDirectorOfficializeDisabledError,
   officializeAlwaysAllowed,
 } from './result-review-copy';
@@ -34,6 +35,7 @@ import type { GameEventRecord } from '@/types/game-operations';
 import { josa } from '@/lib/korean';
 
 type DirectorGateStatus = 'unknown' | 'enabled' | 'disabled';
+
 type CorrectionSnapshot = {
   expectedVersion: number;
   baseRevisionId: string;
@@ -232,6 +234,8 @@ export function GameResultCorrectionPanel({
   const readOnly = !canActOnResultReview(game.actorRole);
   const officializeAlwaysVisible = officializeAlwaysAllowed(game.actorRole);
   const showGatedCta = officializeAlwaysVisible || directorGateStatus !== 'disabled';
+  const officializeErrorMessage =
+    officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? describeResultReviewErrorUnlessGated(officialize.error) : null;
 
   async function handleOfficializeCorrection() {
     if (!pendingCorrection) return;
@@ -302,7 +306,7 @@ export function GameResultCorrectionPanel({
         isKnockoutFixture={game.isKnockoutFixture}
         presentation={inline ? 'inline' : 'modal'}
         submitting={createCorrection.isPending}
-        errorMessage={createCorrection.isError ? describeResultReviewError(createCorrection.error) : null}
+        errorMessage={createCorrection.isError ? describeResultReviewErrorUnlessGated(createCorrection.error) : null}
         onCancel={() => {
           setCorrectionFormOpen(false);
           setCorrectionSnapshot(null);
@@ -436,8 +440,8 @@ export function GameResultCorrectionPanel({
               </Button>
             </>
           ) : null}
-          {officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? (
-            <AlertBanner tone="error" message={`${describeResultReviewError(officialize.error)} 다시 시도해 주세요.`} />
+          {officializeErrorMessage !== null ? (
+            <AlertBanner tone="error" message={`${officializeErrorMessage} 다시 시도해 주세요.`} />
           ) : null}
         </div>
       ) : null}
@@ -572,7 +576,7 @@ export function GameResultCorrectionPanel({
         confirmLabel="무효화"
         tone="danger"
         submitting={voidRevision.isPending}
-        errorMessage={voidRevision.isError ? describeResultReviewError(voidRevision.error) : null}
+        errorMessage={voidRevision.isError ? describeResultReviewErrorUnlessGated(voidRevision.error) : null}
         onCancel={() => {
           setVoidRequested(false);
           voidRevision.reset();

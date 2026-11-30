@@ -10,7 +10,7 @@ import {
   useV1TournamentFields,
   useV1TournamentStaffAssignments,
 } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { TOURNAMENT_STAFF_ENTRY_LABEL, tournamentStaffEntryDestination } from '@/lib/tournament-staff-entry-label';
 import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
@@ -91,6 +91,7 @@ function TournamentFieldsSection({
   queryError?: string;
   onRetry: () => void;
 }) {
+  // 등록·가져오기는 canCreate(활성 플랫폼 운영자)만 누르고 이 사람은 게이트 면제라 오류를 그대로 그린다.
   const create = useV1CreateTournamentField(tournamentId);
   const importPlaces = useV1ImportTournamentFieldPlaces(tournamentId);
   const [name, setName] = useState('');
@@ -299,7 +300,8 @@ export function StaffClient({ tournamentId }: Props) {
         );
       },
       onError: (error) => {
-        setGrantError(extractErrorMessage(error, '스태프 배정에 실패했어요.'));
+        // 게이트 오류는 전역 안내 창이 설명한다 — 창 안에 같은 뜻을 한 번 더 그리지 않는다.
+        setGrantError(extractErrorMessageUnlessGated(error, '스태프 배정에 실패했어요.'));
       },
     });
   }
@@ -315,7 +317,7 @@ export function StaffClient({ tournamentId }: Props) {
           showToast('배정을 해제했어요.');
         },
         onError: (error) => {
-          setRevokeError(extractErrorMessage(error, '배정 해제에 실패했어요.'));
+          setRevokeError(extractErrorMessageUnlessGated(error, '배정 해제에 실패했어요.'));
         },
       },
     );

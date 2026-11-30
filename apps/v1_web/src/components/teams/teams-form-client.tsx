@@ -11,6 +11,7 @@ import { useV1CreateTeam, useV1MasterRegions, useV1MasterSports, useV1Profile, u
 import { trackEvent } from '@/lib/analytics';
 import { V1ApiError } from '@/lib/api-client';
 import { getCreatorProfilePrompt, profileEditHref } from '@/lib/creator-profile';
+import { isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole } from '@/lib/team-role';
 import { rememberApplyTeamId } from '@/components/team-matches/team-match-next-step';
 import { TEAM_NAME_TAKEN_MESSAGE, teamErrorMessage } from '@/lib/team-error-messages';
@@ -177,6 +178,8 @@ export function TeamCreatePageClient() {
             });
             return;
           }
+          // 게이트 오류는 전역 안내 창이 이미 설명한다.
+          if (isGloballyHandledError(err)) return;
           setError(teamErrorMessage(err, '팀을 만들지 못했어요. 잠시 후 다시 시도해 주세요.'));
         })
         .finally(() => {
@@ -343,7 +346,10 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
       submitLockRef.current = true;
       void updateTeamWithActivityCompatibility({ ...payload, version, membersVisibilityEnabled }, draft)
         .then((result) => router.push(result.detailRoute ?? `/teams/${teamId}`))
-        .catch((err) => setError(teamErrorMessage(err, '팀 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.', { memberCount: query.data.memberCount })))
+        .catch((err) => {
+          if (isGloballyHandledError(err)) return;
+          setError(teamErrorMessage(err, '팀 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.', { memberCount: query.data.memberCount }));
+        })
         .finally(() => {
           submitLockRef.current = false;
         });

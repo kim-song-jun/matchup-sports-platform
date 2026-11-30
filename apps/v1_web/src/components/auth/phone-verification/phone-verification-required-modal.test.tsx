@@ -80,6 +80,18 @@ describe('PhoneVerificationRequiredModal', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/my/phone-verify?redirect=%2Ftournaments%2Ft-1%2Fapply'));
   });
 
+  it('sits on the topmost layer so a full-screen modal cannot cover it', async () => {
+    setLocation('/tournaments/t-1/awards');
+    stubApiError('PHONE_VERIFICATION_REQUIRED');
+    render(<PhoneVerificationRequiredModal />);
+
+    await act(async () => {
+      await expect(v1Post('/tournaments/t-1/reviews', {})).rejects.toThrow();
+    });
+
+    expect((await screen.findByRole('dialog')).parentElement?.style.zIndex).toBe('var(--z-top)');
+  });
+
   it('leaves only after the dialog history entry is gone — leaving first lets that back cancel the navigation', async () => {
     const { order, restore } = recordCloseThenNavigateOrder('/tournaments/t-1/apply');
     try {

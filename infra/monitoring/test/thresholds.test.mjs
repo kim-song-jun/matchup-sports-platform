@@ -21,9 +21,9 @@ test('every rule is well formed and ids are unique', () => {
   }
 });
 
-test('alpha pages on heartbeat, disk, restart loop and heap death only, never as critical', () => {
+test('alpha pages on heartbeat, disk, restart loop, heap death and log archive only, never as critical', () => {
   const alpha = rulesFor('alpha');
-  assert.deepEqual(alpha.map((r) => r.id).sort(), ['collector-silent', 'disk-high', 'heap-oom', 'restart-loop']);
+  assert.deepEqual(alpha.map((r) => r.id).sort(), ['collector-silent', 'disk-high', 'heap-oom', 'nginx-log-archive', 'restart-loop']);
   assert.ok(alpha.every((r) => r.severity === 'warning'));
   assert.ok(rulesFor('prod').some((r) => r.severity === 'critical'));
   for (const id of ['web-restart', 'collector-step-failed']) {
@@ -171,4 +171,28 @@ test('restart-loop is a state alarm in a group of its own: no event flag, so its
   assert.equal(loop.group, 'restart-loop');
   assert.deepEqual(groupAlarmNames('prod', 'restart-loop'), ['teameet-prod-restart-loop'], 'it must not share a group with the event alarms');
   assert.equal(loop.source.kind, 'sum-containers');
+});
+
+// Hourly sums of NginxLogArchiveSuccess (1 or no data) and the alarm state after each completed hour.
+function archiveStates(successHours, hours) {
+  const values = Array.from({ length: hours }, (_, h) => (successHours.includes(h) ? 1 : null));
+  return values.map((_, h) => evaluateRule(rule('nginx-log-archive'), values.slice(0, h + 1)));
+}
+
+test('log archive alarm: nightly runs, even when retries push a success into 01:00 or 02:00, never alarm', () => {
+  // Hour 0 = 00:00-01:00 KST of day 1. Successes: 00h, next night 01h (one retry), 00h, 02h (all retries).
+  const states = archiveStates([0, 25, 48, 74], 96);
+  assert.deepEqual([...new Set(states.slice(25))], ['OK']);
+});
+
+test('log archive alarm: one missed night alarms after the 02:00-03:00 hour, about 3 hours after the run', () => {
+  const states = archiveStates([0, 48], 60);
+  assert.equal(states[25], 'OK');
+  assert.equal(states[26], 'ALARM', '26 hours without a success');
+  assert.equal(states.indexOf('ALARM'), 26);
+  assert.equal(states[48], 'OK', 'the next success recovers it');
+});
+
+test('log archive alarm: a timer that never runs (no data at all) alarms', () => {
+  assert.equal(evaluateRule(rule('nginx-log-archive'), Array(26).fill(null)), 'ALARM');
 });

@@ -88,7 +88,7 @@ export function PhoneVerifyPageClient() {
         <>
           <Card pad={16}>
             <p className="tm-text-body" style={{ margin: 0 }}>
-              안전한 이용을 위해 휴대폰 본인인증이 필요해요.
+              신청·등록 전에 한 번, 1분이면 끝나요.
             </p>
           </Card>
 

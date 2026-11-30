@@ -185,7 +185,7 @@ describe('SMS daily send cap through the phone code routes', () => {
 
     const response = await issue(phone).expect(429);
 
-    expect(response.body).toMatchObject({ code: 'SMS_DAILY_LIMIT_EXCEEDED', message: expect.stringContaining('자정') });
+    expect(response.body).toMatchObject({ code: 'SMS_DAILY_LIMIT_EXCEEDED', message: '오늘은 인증번호를 더 못 받아요. 자정 뒤에 다시 받아요.' });
     await request(app.getHttpServer()).post('/api/v1/auth/phone/verify').send({ phone, code }).expect(200);
   });
 

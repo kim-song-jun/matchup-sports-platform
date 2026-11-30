@@ -58,6 +58,7 @@ describe('ActivityProfileRequiredModal', () => {
     });
 
     expect(await screen.findByText(TITLE)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('이름·성별·생년월일과 휴대폰 인증을 마치면 돌아와요.');
     expect(reportClientError).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: '정보 입력하기' }));
@@ -86,6 +87,7 @@ describe('ActivityProfileRequiredModal', () => {
     });
 
     expect(await screen.findByText('1가지가 더 필요해요')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('입력을 마치면 이 화면으로 돌아와요.');
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       '휴대폰 인증완료',
       '이름·성별·생년월일완료',

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  alarmName, describeAlarm, evaluateRule, groupAlarmNames, HEALTH_CHECKS, RULES, rulesFor, SPIKE_5XX_EXPRESSION,
+  alarmName, describeAlarm, EDGE_WAF_ALARMS, evaluateRule, groupAlarmNames, HEALTH_CHECKS, RULES, rulesFor, SPIKE_5XX_EXPRESSION,
   SPIKE_5XX_MIN_COUNT, SPIKE_5XX_MIN_RATIO, spike5xxValue,
 } from '../lib/thresholds.mjs';
 
@@ -119,6 +119,7 @@ test('describeAlarm resolves the stack alarms and nothing else', () => {
   assert.equal(describeAlarm('teameet-alpha-heap-oom').severity, 'warning');
   assert.equal(describeAlarm('teameet-prod-backup-missing'), null, 'mail-only alarms never reach the Lambda');
   assert.equal(describeAlarm('teameet-prod-health-web').severity, 'critical');
+  assert.equal(describeAlarm('teameet-edge-waf-auth-rate-matched').title, '엣지 WAF 인증 경로 한도(IP 별 5분 100건)에 걸린 요청이 있어요');
   assert.equal(describeAlarm('something-else'), null);
 });
 
@@ -126,7 +127,7 @@ test('every runbook anchor used in Slack links exists as a heading in docs/ops/o
   const md = readFileSync(fileURLToPath(new URL('../../../docs/ops/ops-alerts.md', import.meta.url)), 'utf8');
   const slugs = new Set(md.split('\n').filter((l) => /^#{2,3} /.test(l)).map((l) =>
     l.replace(/^#+ /, '').trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-')));
-  const anchors = new Set([...RULES.map((r) => r.anchor), ...HEALTH_CHECKS.map((h) => h.anchor)]);
+  const anchors = new Set([...RULES, ...HEALTH_CHECKS, ...EDGE_WAF_ALARMS].map((r) => r.anchor));
   for (const a of anchors) assert.ok(slugs.has(a), `runbook has no heading for #${a}`);
 });
 

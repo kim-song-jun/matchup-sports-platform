@@ -66,6 +66,8 @@ function createFake(options: {
   official?: boolean;
   configPeriods?: unknown;
   revokedDefaultUserId?: string;
+  /** 대회·리그가 비공개·삭제·보류라 공개 판정(PUBLIC_COMPETITION_TEAM_MATCH_WHERE)에 걸리지 않는다. */
+  competitionHidden?: boolean;
 }) {
   const changes: Array<{ version: number; actorUserId: string; actorName: string; action: string }> = [];
   const audits: Prisma.V1OperationAuditUncheckedCreateInput[] = [];
@@ -206,6 +208,7 @@ function createFake(options: {
       findFirst: async (args: { where: { userId: string } }) =>
         (options.admins ?? []).includes(args.where.userId) ? { id: `admin-${args.where.userId}` } : null,
     },
+    v1TeamMatch: { count: async () => (options.competitionHidden ? 0 : 1) },
     v1GameOperationFlag: { findUnique: async () => null },
     v1TeamMatchRecord: {
       upsert: async (args: { create: { version: number; goals: unknown[]; subMatches: unknown[]; confirmations: unknown[]; officialAt: Date | null } }) => {
@@ -229,6 +232,17 @@ function createFake(options: {
 it.each(['cancelled', 'archived'])('%s record is absent for guests/team managers, while active admins retain the record', async (status) => {
   const { service, game } = createFake({ memberships: [{ userId: 'coach', teamId: 'team-home', role: 'owner' }], admins: ['ops-admin'] });
   game.teamMatch.status = status;
+  for (const viewer of [null, user('coach')]) {
+    await expect(service.read(viewer, 'tm-1')).rejects.toMatchObject({ status: 404, response: { code: 'TEAM_MATCH_NOT_FOUND' } });
+  }
+  await expect(service.read(user('ops-admin'), 'tm-1')).resolves.toMatchObject({ teamMatchId: 'tm-1' });
+});
+
+it('record of a hidden (private, deleted or held) competition is absent for guests and team managers, while active admins retain it', async () => {
+  const { service } = createFake({
+    leagueId: 'league-1', tournamentId: 'league-1', competitionHidden: true,
+    memberships: [{ userId: 'coach', teamId: 'team-home', role: 'owner' }], admins: ['ops-admin'],
+  });
   for (const viewer of [null, user('coach')]) {
     await expect(service.read(viewer, 'tm-1')).rejects.toMatchObject({ status: 404, response: { code: 'TEAM_MATCH_NOT_FOUND' } });
   }

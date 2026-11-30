@@ -1,3 +1,4 @@
+import { PUBLIC_COMPETITION_GAME_WHERE } from '../../common/competition/competition-visibility';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { PlayerCardPosition } from '../../profile/player-card';
 import {
@@ -108,8 +109,9 @@ export async function loadPlayerCardRecordStats(
 
   // 후보 전체를 조회한다. 동의 전(visible 이 빈 집합)에도 "켜면 열릴 것이 있는지"를
   // 알아야 하므로 공개 게이트를 통과한 것만 조회할 수 없다.
+  // 비공개·삭제·보류된 대회·리그의 경기는 공개 기록(`GET /users/:id/records`)처럼 카드에서도 뺀다.
   const rows = await prisma.v1GameResultParticipant.findMany({
-    where: { participantId: { in: unlockable } },
+    where: { participantId: { in: unlockable }, resultRevision: { game: PUBLIC_COMPETITION_GAME_WHERE } },
     select: {
       participantId: true,
       goals: true,
@@ -198,7 +200,7 @@ export async function loadPlayerCardRecordStats(
   // (V1GameResultParticipant.goalkeeper)에 있다. 라인업에는 position 문자열만 있고,
   // 종목 프리셋에 따라 그 값이 'GK'(축구) 또는 'GOLEIRO'(풋살)로 들어온다.
   const lineup = await prisma.v1GameParticipant.findMany({
-    where: { id: { in: [...visible] } },
+    where: { id: { in: [...visible] }, game: PUBLIC_COMPETITION_GAME_WHERE },
     select: { position: true, jerseyNumber: true },
   });
   const tally = new Map<string, number>();

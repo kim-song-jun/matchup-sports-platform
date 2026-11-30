@@ -9,7 +9,7 @@ import { summarizeGameRoster, type GameRosterSummary } from '../games/roster/gam
 import { PrismaService } from '../prisma/prisma.service';
 import { loadTeamCompetitionGameOrder } from '../tournaments/discipline/team-game-order';
 import { competitionMatchLabel } from '../tournaments/tournament-round-label';
-import { NOT_IN_DELETED_LEAGUE_WHERE, NOT_IN_HELD_LEAGUE_WHERE } from '../league-matches/league-hold';
+import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { compareScheduledAtNullLast, orderUntimedByProgress } from './untimed-game-order';
 
 /** 라인업이 아직 끝나지 않은 상태. 완료(SUBMITTED/LOCKED)는 아예 목록에 오르지 않는다. */
@@ -95,6 +95,7 @@ function untimedPublishedTournamentGameWhere(now: Date): Prisma.V1TeamMatchWhere
     AND: [
       { startAt: null },
       UNSTARTED_TOURNAMENT_GAME_WHERE,
+      LIVE_COMPETITION_TEAM_MATCH_WHERE,
       { tournament: { OR: [{ bracketPublishedAt: { not: null } }, { bracketPublishScheduledAt: { lte: now } }] } },
     ],
   };
@@ -103,10 +104,10 @@ function untimedPublishedTournamentGameWhere(now: Date): Prisma.V1TeamMatchWhere
 function scheduleFilterOf(now: Date, options: TeamMatchCollectionOptions): Prisma.V1TeamMatchWhereInput {
   const timed = { startAt: { gte: new Date(now.getTime() - (options.startedWithinMs ?? 0)) } };
   if (!options.includeElapsedScheduledTournamentGames) {
-    return { ...timed, AND: [NOT_IN_HELD_LEAGUE_WHERE, NOT_IN_DELETED_LEAGUE_WHERE] };
+    return { ...timed, AND: [LIVE_COMPETITION_TEAM_MATCH_WHERE] };
   }
   return {
-    AND: [NOT_IN_HELD_LEAGUE_WHERE, NOT_IN_DELETED_LEAGUE_WHERE, { OR: [timed, { startAt: { lt: now }, ...UNSTARTED_TOURNAMENT_GAME_WHERE }] }],
+    AND: [LIVE_COMPETITION_TEAM_MATCH_WHERE, { OR: [timed, { startAt: { lt: now }, ...UNSTARTED_TOURNAMENT_GAME_WHERE }] }],
   };
 }
 
@@ -261,9 +262,6 @@ export class LineupTodoService {
       hostTeamId: { not: null },
       approvedApplicantTeamId: { not: null },
       game: { isNot: null },
-      // 삭제된 대회의 경기는 목록·알림에서 뺀다 — 남기면 "경기 상세" 링크가 404 로 끊긴다.
-      // 최상위 NOT 은 아래 일정 조건(AND/OR)과 겹치지 않아 시각 있는/없는 경기 모두에 걸린다.
-      NOT: { tournament: { is: { deletedAt: { not: null } } } },
       ...(teamIds !== null
         ? { OR: [{ hostTeamId: { in: teamIds } }, { approvedApplicantTeamId: { in: teamIds } }] }
         : {}),
@@ -315,6 +313,8 @@ export class LineupTodoService {
       return rows;
     };
 
+    // 삭제·보류된 대회·리그의 경기는 목록·알림에서 뺀다 — 남기면 "경기 상세" 링크가 404 로 끊긴다.
+    // 시각 있는·없는 두 조회의 일정 조건(scheduleFilterOf·untimedPublishedTournamentGameWhere)이 함께 건다.
     const timedWhere = { ...candidateWhere, ...scheduleFilterOf(now, options) };
     // The stable tie-breaker lets the roster-only path continue after a cursor without dropping matches that
     // share a kickoff time. Every row this filter returns has a `startAt`, so the cursor comparison never meets NULL.

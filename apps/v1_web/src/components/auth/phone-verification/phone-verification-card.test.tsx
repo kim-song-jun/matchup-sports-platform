@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PhoneVerificationCard } from './phone-verification-card';
 import * as api from '@/hooks/use-v1-api';
+import { V1ApiError } from '@/lib/api-client';
 
 function wrap(ui: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -311,5 +312,29 @@ describe('PhoneVerificationCard 실패 안내 배치·톤', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('잠시 후 다시 시도해 주세요.');
     expect(screen.getByLabelText('인증번호 6자리')).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  // 쿨다운과 달리 기다려도 오늘은 풀리지 않으므로, 안내(info)로 가볍게 보이면 사람이 계속 누른다.
+  it('문자 하루 상한은 서버 안내를 오류로 보여 준다', async () => {
+    const message = '오늘은 인증번호를 더 보낼 수 없어요. 자정이 지나면 다시 받을 수 있어요.';
+    const issue = {
+      mutateAsync: vi
+        .fn()
+        .mockResolvedValueOnce({ expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString() })
+        .mockRejectedValueOnce(
+          new V1ApiError({ status: 'error', statusCode: 429, code: 'SMS_DAILY_LIMIT_EXCEEDED', message, timestamp: '2026-11-30T00:00:00.000Z' }),
+        ),
+      isPending: false,
+    };
+    await toSentPhase(mutation({ verified: false }), issue);
+
+    await advance(30_000);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /다시 받기/ }));
+    });
+    await flush();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

@@ -173,12 +173,15 @@ as a deadlock victim. Team removal and hold release already hold the league row 
 transaction, so they are unaffected; manual completion (`complete`) gets the same retryable 409 when
 the league row is busy.
 
-While a league is on hold, already-scheduled notifications for its fixtures are
-suppressed at fire time (the outbox rows are kept, so resuming re-enables the next
-firing): game day-before/kickoff reminders and lineup reminders/todos
-(`NOT_IN_HELD_LEAGUE_WHERE`), the admin result-entry reminder, team schedule
-RSVP-deadline and guest-recruitment-close reminders for fixture schedules, and the
-league roster-submission reminder (`src/league-matches/league-hold.ts`).
+While a league is on hold or deleted (and while a tournament is deleted),
+already-scheduled notifications for its fixtures are suppressed at fire time (the
+outbox rows are kept, so resuming or restoring re-enables the next firing): game
+day-before/kickoff reminders and lineup reminders/todos, the admin result-entry
+reminder, team schedule RSVP-deadline and guest-recruitment-close reminders for
+fixture schedules, and the league roster-submission reminder. The same fixtures also
+leave members' schedules, calendar feeds, widgets and the home next game. The rule
+lives in `src/common/competition/competition-visibility.ts` (`LIVE_*` for member and
+notification surfaces, `PUBLIC_*` = live + `isPublic` for public pages and records).
 
 ## Open registration (접수 시작하기)
 

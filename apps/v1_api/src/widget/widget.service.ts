@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import type { V1AuthUser } from '../auth/v1-auth-user';
+import { LIVE_COMPETITION_GAME_WHERE } from '../common/competition/competition-visibility';
 import { isUsableAccessTokenSecret, issueAccessToken, parseAccessToken } from '../calendar-feed/access-token';
 import { isPublicLiveEnabled } from '../games/public-records/public-live-flag';
 import { effectivePublicVisibilityMode } from '../games/public-records/public-visibility';
@@ -137,16 +138,13 @@ export class WidgetService {
       includeUntimedTournamentGames: true,
     });
     // 3시간을 넘겨 길어지는 진행 중 경기도 놓치지 않게 따로 찾는다.
-    // 위 수집 경로와 같은 숨김 규칙을 건다 — 삭제된 경기·삭제된 대회·보류된 리그의 경기는 오래 진행 중이어도 안 나온다.
+    // 위 수집 경로와 같은 숨김 규칙을 건다 — 삭제된 경기·삭제·보류된 대회·리그의 경기는 오래 진행 중이어도 안 나온다.
     const liveRows = await this.prisma.v1Game.findMany({
       where: {
         state: { in: ['LIVE', 'PAUSED'] },
         sides: { some: { teamId: { in: teamIds } } },
-        NOT: [
-          { teamMatch: { is: { deletedAt: { not: null } } } },
-          { teamMatch: { is: { tournament: { is: { deletedAt: { not: null } } } } } },
-          { teamMatch: { is: { league: { is: { status: 'on_hold' } } } } },
-        ],
+        NOT: { teamMatch: { is: { deletedAt: { not: null } } } },
+        AND: [LIVE_COMPETITION_GAME_WHERE],
       },
       select: { id: true },
       orderBy: { id: 'asc' },

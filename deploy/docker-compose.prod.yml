@@ -248,6 +248,14 @@ services:
       - ./nginx-live/web:/etc/nginx/teameet-web:ro
       - ./certbot/conf:/etc/letsencrypt
       - ./certbot/www:/var/www/certbot
+    # 접속·오류 로그는 이 json-file 에만 쌓인다. 날마다 S3 로 옮기므로(docs/ops/nginx-logs.md) 서버에는 100MB × 5개만 둔다 —
+    # 봇이 많던 때(하루 약 130MB) 기준으로 약 4일이라, 보관 타이머가 며칠 실패해도 다음 실행이 채울 수 있다.
+    # 이 값을 바꾸면 다음 배포가 nginx 컨테이너를 다시 만들고, 그날 00:00 KST 부터의 로그는 S3 에 가기 전에 사라진다.
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "5"
     depends_on:
       v1_web:
         condition: service_healthy

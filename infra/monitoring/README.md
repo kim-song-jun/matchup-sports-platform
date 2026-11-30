@@ -46,7 +46,7 @@ PR 이 머지돼도 AWS 와 서버는 그대로예요. 처음 설치는 아래 �
    node infra/monitoring/install.mjs --apply \
      --prod-instance-id <운영 인스턴스 ID> --alpha-instance-id <alpha 인스턴스 ID> --rds-id <RDS 인스턴스 이름>
    ```
-   웹훅 매개변수가 없어도 멈추지 않고, 그동안 Lambda 가 메일 주제로 보낸다고 알려 줘요. 두 번 실행해도 안전해요(이미 있는 것은 그대로 두고 코드 · 경보는 덮어써요). 만들어지는 것: Lambda 1 + 역할 2, 서울 경보 25개(운영 20 · alpha 4 · Slack 전달 실패 1) · us-east-1 경보 2개, us-east-1 SNS 주제 1, Route 53 헬스 체크 2, 하루 요약 스케줄 1, 서울 SNS 주제 `teameet-prod-ops-slack` 1(경보와 Lambda 만 써요, 메일 구독 없음). 기존 SNS 주제 `teameet-prod-ops-alerts` 와 메일 구독은 그대로고, 이 주제에는 백업 경보와 「Slack 전달 실패」 경보만 있고, 웹훅이 없는 동안에는 Lambda 가 알림 문구도 여기로 보내요(Lambda 역할은 이 주제 하나에만 `sns:Publish` 할 수 있어요). 이 주제가 없으면 아무것도 만들기 전에 멈춰요.
+   웹훅 매개변수가 없어도 멈추지 않고, 그동안 Lambda 가 메일 주제로 보낸다고 알려 줘요. 두 번 실행해도 안전해요(이미 있는 것은 그대로 두고 코드 · 경보는 덮어써요). 만들어지는 것: Lambda 1 + 역할 2, 서울 경보 25개(운영 20 · alpha 4 · Slack 전달 실패 1) · us-east-1 경보 4개(외부 헬스 2 · 엣지 WAF 2), us-east-1 SNS 주제 1, Route 53 헬스 체크 2(세 지역에서 확인, 이미 있으면 `CallerReference` 로 찾아 경보만 다시 넣어요), 하루 요약 스케줄 1, 서울 SNS 주제 `teameet-prod-ops-slack` 1(경보와 Lambda 만 써요, 메일 구독 없음). 기존 SNS 주제 `teameet-prod-ops-alerts` 와 메일 구독은 그대로고, 이 주제에는 백업 경보와 「Slack 전달 실패」 경보만 있고, 웹훅이 없는 동안에는 Lambda 가 알림 문구도 여기로 보내요(Lambda 역할은 이 주제 하나에만 `sns:Publish` 할 수 있어요). 이 주제가 없으면 아무것도 만들기 전에 멈춰요.
 
    **「수집기 끊김」 경보는 그 환경의 Heartbeat 가 최근 15분에 들어온 것을 확인한 뒤에만 만들어요**(숫자가 없으면 만들자마자 긴급이 울려요). 수집기를 아직 못 깔았으면(예: 운영 서버에 Node 가 없을 때) 그 경보만 건너뛰고 나머지는 만들어요. 수집기를 깐 뒤 같은 명령을 다시 실행하면 그때 만들어져요 — 그 전까지 운영은 수집기 끊김 경보가 없다는 뜻이니 설치 완료 전까지 사람이 서버 상태를 봐요.
 6. **시험.** `aws cloudwatch set-alarm-state --alarm-name teameet-alpha-disk-high --state-value ALARM --state-reason test` 로 Slack 모양을 확인하고, alpha 에서 `systemctl stop teameet-ops-metrics.timer` 5분 뒤 「수집기 끊김」 경보와 회복을 확인해요. 시험 채널로 1주 돌린 뒤 임계값을 보고 운영 채널로 옮겨요.

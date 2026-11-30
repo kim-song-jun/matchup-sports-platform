@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { publicCompetitionTeamMatchSql } from '../../common/competition/competition-visibility';
 
 /**
  * 팀 전적이 "공개해도 되는 공식 경기"로 세는 기준의 단일 소스.
@@ -12,15 +13,15 @@ import { Prisma } from '@prisma/client';
  * - 공개 정책 row 가 없는 경기는 fail-closed(=제외)라 INNER JOIN 이다.
  * - 숨김(HIDDEN)·결과 비공개(STATUS_ONLY) 경기는 경기 수로도 간접 노출되므로 뺀다 —
  *   effectivePublicVisibilityMode 를 SQL 로 옮겨 적은 자리다. LIVE 는 킬스위치와 무관하게 남는다.
+ * - 비공개·삭제·보류된 대회·리그의 경기는 뺀다(`publicCompetitionTeamMatchSql`).
  */
 export const PUBLIC_OFFICIAL_TEAM_FACT_JOINS = Prisma.sql`
       INNER JOIN v1_games g ON g.id = trf.game_id AND g.current_official_revision_id = trf.revision_id
       INNER JOIN v1_game_visibility_policies vp ON vp.game_id = g.id
-      LEFT JOIN v1_team_matches tm ON tm.id = g.team_match_id
-      LEFT JOIN v1_tournaments league ON league.id = COALESCE(tm.league_id, tm.tournament_id)`;
+      LEFT JOIN v1_team_matches tm ON tm.id = g.team_match_id`;
 
-/** 위 JOIN 의 별칭(`league`, `vp`)을 쓰는 공개 조건. WHERE 절에 AND 로 붙인다. */
-export const PUBLIC_OFFICIAL_TEAM_FACT_FILTER = Prisma.sql`(league.id IS NULL OR league.is_public IS TRUE)
+/** 위 JOIN 의 별칭(`tm`, `vp`)을 쓰는 공개 조건. WHERE 절에 AND 로 붙인다. */
+export const PUBLIC_OFFICIAL_TEAM_FACT_FILTER = Prisma.sql`${publicCompetitionTeamMatchSql('tm')}
       AND vp.mode IN ('LIVE', 'OFFICIAL_ONLY')`;
 
 type RawQueryClient = {

@@ -99,52 +99,88 @@ S07 이전에는 **사람에게 `from` 을 캐시 키에서 빼지 않았어요*
 
 ## 4. WAF — `teameet-edge-waf`
 
-us-east-1 CLOUDFRONT 범위 웹 ACL 하나를 alpha·운영 두 배포가 공유해요. 다른 WAF 는 없어요.
+us-east-1 CLOUDFRONT 범위 웹 ACL 하나를 alpha·운영 두 배포가 공유해요. 다른 WAF 는 없어요. 아래는 2026-11-30 기준 평가 순서예요.
 
-| 우선순위 | 규칙 | 동작 |
-|---|---|---|
-| 1 | 국가 차단 | 차단 |
-| 10 · 20 · 30 · 40 | AWS 관리형 Common / KnownBadInputs / SQLi / IpReputation | 차단(아래 Count 예외 제외) |
-| 45 | IP당 속도 제한 — 인증 경로(5분 300건) | 차단 |
-| 50 | IP당 속도 제한 — 전체(5분 3,000건) | 차단 |
-| 55 | `teameet-count-ip-1000-5m` — 같은 IP 5분 1,000건 이상 | **Count 만** |
-| 56 | `teameet-count-ai-crawler-ua-300-5m` — AI 수집기 UA(소문자 비교) 별 5분 300건 이상 | **차단** · 라벨 `teameet:ai-crawler` |
+| 순서 | 규칙 | 하는 일 | 동작 | 한도 | 라벨 |
+|---|---|---|---|---|---|
+| 1 | `GeoBlockHighAbuse` | 지정한 나라에서 오는 요청 | Block | — | — |
+| 5 | `teameet-page-write-method` | 방법이 POST · PUT · PATCH · DELETE 이고 경로가 `/api/` · `/socket.io/` 로 시작하지 않음(대소문자 그대로 비교) | **Count** · 12-07 Block 검토 | — | `teameet:page-write` |
+| 10 | `AWSCommonRuleSet` | AWS 관리형 Common | Block(세부 2개 Count, 4.1) | — | 관리형 라벨 |
+| 20 | `AWSKnownBadInputs` | AWS 관리형 | Block | — | 관리형 라벨 |
+| 30 | `AWSSQLiRuleSet` | AWS 관리형 SQLi | Block(세부 2개 Count, 4.1) | — | 관리형 라벨 |
+| 35 | `teameet-managed-body-outside-upload` | 10 · 30 의 본문 세부 규칙 라벨(`SizeRestrictions_Body` · `CrossSiteScripting_Body` · `SQLi_Body`) 중 하나가 붙었고 경로가 `/api/v1/uploads` · `/api/v1/admin/` · `/api/v1/tournament-ops/` 로 시작하지 않음(대소문자 그대로). 라벨을 만드는 10 · 30 보다 뒤에 있어야 해요 | **Count** · 12-07 Block 검토 | — | `teameet:managed-body-outside-upload` |
+| 40 | `AWSIpReputation` | AWS 관리형 | Block | — | 관리형 라벨 |
+| 44 | `teameet-sms-issue-ip-10-5m` | POST 이고 경로(소문자)가 `/api/v1/auth/phone/issue` 로 시작 — 인증번호 문자 요청 | **Count** · 12-07 Block 검토 | IP 별 5분 10건 | `teameet:sms-issue-rate` |
+| 45 | `RateLimitAuthEndpoints` | 경로(소문자)가 `/api/v1/auth` 로 시작, `/api/v1/auth/me` 는 뺌 | **Count** · 12-07 Block 검토 | IP 별 5분 100건 | — |
+| 50 | `RateLimitPerIp` | 모든 요청 | Block | IP 별 5분 3,000건 | — |
+| 55 | `teameet-count-ip-1000-5m` | 경로(소문자)가 `/api/v1/` 로 시작, `/api/v1/auth/me` · `/api/v1/health` 는 뺌 | **Count** · 12-07 Block 검토(4.2) | IP 별 5분 1,000건 | — |
+| 56 | `teameet-count-ai-crawler-ua-300-5m` | AI 학습 수집기 UA(아래 목록) | **Block** | UA 문자열 별 5분 300건 | `teameet:ai-crawler` |
+| 57 | `teameet-alpha-crawler-ua-block` | Host(소문자)가 `alpha.teameet.co.kr` 이고 UA 가 수집기 목록(아래)에 맞음 | **Block** | — (전부) | — |
+| — | 기본 동작 | 위에 안 걸린 요청 | Allow | | |
 
-- 55·56 은 2026-11-21 에 더했어요. GPTBot 은 여러 IP 로 나눠 와서 IP 규칙(45·50)에 걸리지 않아 UA 별로 묶는 규칙이 필요했어요.
-  숫자는 운영 nginx 로그로 정했어요(IP당 5분 최대 599, GPTBot UA 별 5분 중앙값 501). 검색 로봇(Googlebot · Yeti · Bing · Daum)은
-  56 에 넣지 않았어요(검색 노출).
-- **56 은 2026-11-29 부터 차단이에요.** 대상 UA 는 GPTBot · ChatGPT-User · OAI-SearchBot · ClaudeBot · meta-externalagent ·
-  Bytespider · CCBot · PerplexityBot · Amazonbot 이에요. Host 한정이 없어 alpha 에도 걸리지만 AI 수집기 UA 만 대상이라 QA 요청과
-  겹치지 않아요. 응답은 WAF 기본 차단(403)이에요. 이름에 `count` 가 남은 것은 지표·로그 이름을 바꾸지 않으려고예요.
-- **55 는 Count 예요.** 사람·앱 요청이 걸려서 차단하지 않아요(4.2절).
-- 규칙 1개당 월 $1(요청료 100만 건당 $0.60 은 별도)이고 용량 단위(WCU)는 한도 1500 안이에요.
+- **Count 규칙 다섯 개(5 · 35 · 44 · 45 · 55)는 2026-11-30 에 넣거나 범위를 바꿨어요.** 1주(12-07 무렵) WAF 로그로 사람 ·
+  앱 요청이 걸리는지 본 뒤 규칙마다 Block 으로 올릴지 사용자가 정해요. 올리면 이 표의 동작 칸을 같이 고쳐요.
+- **경로 비교:** API 는 `/API/V1/HEALTH` · 끝에 `/` 붙은 경로도 받아요. 그래서 세는 규칙(44 · 45 · 55)은 소문자로 바꿔
+  「~로 시작」으로 비교하고, 빼 주는 조건(5 의 `/api/` · `/socket.io/`, 35 의 업로드 · 운영 콘솔 경로)은 대소문자 그대로 비교해요 —
+  대문자로 바꿔 보낸 요청이 예외에 들지 않게요(정상 앱은 소문자만 써요).
+- **5 는 웹에 쓰기 요청을 받는 화면이 없다는 전제예요.** 웹에 Server Action(`'use server'`)이나 쓰기 route handler
+  (`export function POST` 등)를 넣으면 그 요청이 이 규칙에 걸리고, Block 뒤에는 막혀요. 넣는 변경에서 이 규칙의 예외 경로도 같이 고쳐요.
+- **35 의 예외 경로**는 저장소의 파일 업로드 엔드포인트(`uploads` · `admin/content-assets` · 리그 · 대회 영상 업로드)와 7일 오탐
+  경로로 정했어요. 이 접두어 밖에 업로드 엔드포인트를 새로 만들면 예외 목록에 더해요.
+- **56 이 세는 UA**(소문자 비교): `gptbot|claudebot|meta-externalagent|bytespider|ccbot|amazonbot`. IP 가 아니라 UA 문자열 하나하나를
+  alpha · 운영 합쳐 세요. 이름에 `count` 가 남은 것은 지표 · 로그 이름을 바꾸지 않으려고예요.
+  - **AI 답변용 로봇(OAI-SearchBot · ChatGPT-User · PerplexityBot)은 대상이 아니에요**(2026-11-29 22:07 에 뺐어요). 속도 규칙은
+    막힌 요청도 계속 세서, 한도를 넘긴 UA 는 「한도까지만」이 아니라 통째로 막혀요. 답변 노출(AEO)이 그렇게 끊기지 않게 뺐어요.
+    Claude-SearchBot · Claude-User · Perplexity-User 도 대상이 아니에요.
+  - 검색 로봇(Googlebot · Bingbot · Yeti · Daumoa · Applebot)과 링크 미리보기(kakaotalk-scrap · facebookexternalhit)도 대상이 아니에요(검색 노출).
+  - **GPTBot 은 사실상 전부 403 이에요.** 막힌 뒤에도 5분 300건보다 많이 두드려 한도 아래로 내려가지 않아요. GPTBot 은 OpenAI 학습용
+    수집기라 ChatGPT 검색 노출(OAI-SearchBot 이 정해요)과 관계없어요. `robots.txt` 도 GPTBot 에게 `Disallow: /` 를 내요
+    (`apps/v1_web/src/app/robots.ts` · `src/lib/crawler-agents.ts`) — WAF 와 robots 가 같은 신호예요. 2026-11-30 기준 이 robots 는
+    dev(alpha)에만 있고 운영 robots 는 아직 GPTBot 에게 공개 화면을 Allow 해요(다음 승격 때 맞춰져요).
+- **57 은 alpha 만이에요.** 대상 UA: `meta-externalagent|facebookexternalhit|gptbot|claudebot|bytespider|ccbot|amazonbot|perplexitybot|oai-searchbot|chatgpt-user|exasearchbot`.
+  alpha 는 검색 · 답변 노출이 필요 없어 답변 로봇과 링크 미리보기까지 막아요. 운영 요청은 Host 조건 때문에 이 규칙과 관계없어요.
+- 이력: 55 · 56 은 2026-11-21 에 Count 로 더했어요(GPTBot 은 여러 IP 로 나눠 와서 IP 규칙에 걸리지 않아 UA 별 규칙이 필요했어요.
+  숫자는 운영 nginx 로그의 IP당 5분 최대 599 · GPTBot UA 별 5분 중앙값 501). 56 은 2026-11-29 에 Block 으로 바꿨어요.
+  45 는 2026-11-30 전까지 경로 값이 깨져 있어 한 번도 걸리지 않았어요(CLI 로 규칙 JSON 을 다시 넣으며 값이 한 번 더 풀림, 4.1).
+- 규칙 1개당 월 $1(요청료 100만 건당 $0.60 은 별도)이고 용량 단위(WCU)는 1,240 / 1,500 이에요(넘으면 요청료가 붙어요).
 
 ### 4.1 Count 로 남긴 관리형 세부 규칙 — Block 으로 바꾸지 말아요
 
 관리형 규칙 안에서 **세부 규칙만** Count 로 둔 것이 있어요(`RuleActionOverrides`): Common 의 `SizeRestrictions_BODY` ·
-`CrossSiteScripting_BODY`, SQLi 의 `SQLi_QUERYARGUMENTS` · `SQLiExtendedPatterns_QUERYARGUMENTS` · `SQLi_BODY`.
-기록상 사진 업로드 본문과 Next.js `_rsc` 쿼리 토큰이 오탐에 걸려서예요. **Block 으로 되돌리면 사진 업로드가 깨지거나 화면 이동
-(`_rsc` 요청)이 막혀요.** WAF 규칙을 손볼 때는 변경 전에 현재 상태를 저장해 두고(`get-web-acl`), 변경 전후의 이름·순서·한도·예외를
-`diff` 로 맞대요.
+`CrossSiteScripting_BODY`, SQLi 의 `SQLi_QUERYARGUMENTS` · `SQLi_BODY`. 기록상 사진 업로드 본문과 Next.js `_rsc` 쿼리 토큰이 오탐에
+걸려서예요. **Block 으로 되돌리면 사진 업로드가 깨지거나 화면 이동(`_rsc` 요청)이 막혀요.** 본문 세부 규칙 셋은 35 가 업로드 · 운영
+콘솔 밖 요청만 따로 세요 — 막을 때는 이 예외를 풀지 말고 35 를 Block 으로 올려요.
+
+- `SQLiExtendedPatterns_QUERYARGUMENTS` 는 2026-11-30 에 Count 예외에서 빼서 **그룹 기본 Block** 이에요(운영 · alpha `_rsc` 요청이
+  막히지 않는 것을 확인했어요). 로그인한 사람이나 `_rsc` 요청이 막히면 이 세부 규칙만 Count 로 되돌려요.
+- WAF 규칙을 손볼 때는 변경 전에 현재 상태를 저장해 두고(`get-web-acl`), 변경 전후의 이름 · 순서 · 한도 · 예외를 `diff` 로 맞대요.
+- **규칙 JSON 은 SDK(boto3 등)로 읽고 써요.** `aws wafv2 get-web-acl` 이 돌려준 JSON 을 그대로 `update-web-acl` 에 넣으면
+  `SearchString` 같은 바이트 칸이 base64 로 한 번 더 풀려 값이 깨져요(45 가 이렇게 망가져 있었어요). 넣은 뒤에는 다시 읽어 바이트 값을 대조해요.
 
 ### 4.2 55 를 Block 으로 바꾸는 기준
 
-- **운영 트래픽 3~7일** 관찰한 값으로만 정해요.
+- **운영 트래픽 3~7일** 관찰한 값으로만 정해요. 55 는 2026-11-30 부터 `/api/v1/` 만 세서, 그 전 지표(모든 경로)와 비교하지 않아요.
 - **같은 ACL 을 alpha 가 써요.** Block 으로 바꿀 때 규칙에 호스트 범위 한정(`Host` 가 운영 도메인일 때만)을 붙여 alpha QA(반복 요청·캡처)가
   막히지 않게 해요.
 - 합격 기준: Count 에 걸린 요청 중 사람 UA(브라우저 · 로그인 쿠키) 0건, 검색 로봇 0건, 링크 미리보기(카카오톡 Scrap · Facebook ·
   Slack · Twitter) 0건, 통신사 NAT 로 한 IP 에 사람이 몰리는 경우 없음, 우리가 쓰는 점검·모니터링 도구와 UA 겹침 없음.
 - 응답은 WAF 기본 차단(403) 대신 규칙의 `Block` 동작에 사용자 지정 응답(`CustomResponse`: 429 + `Retry-After`)을 붙여 줘요
-  (56 은 사용자 지정 응답이 없어 기본 403 이에요). 바꾼 뒤 30분은 차단 건수·5xx·사람 요청을 보고, 사람이 막히면 즉시 Count 로 되돌려요.
+  (56 · 57 은 사용자 지정 응답이 없어 기본 403 이에요). 바꾼 뒤 30분은 차단 건수·5xx·사람 요청을 보고, 사람이 막히면 즉시 Count 로 되돌려요.
   `update-web-acl` 은 `LockToken` 이 매번 바뀌므로 직전에 `get-web-acl` 로 새로 받고, **기존 규칙이 그대로 남는지** 변경 전후를
   `diff` 해요.
 
-### 4.3 로그와 지표
+### 4.3 로그 · 지표 · 경보
 
-- WAF 로그(us-east-1 로그 그룹)는 필터를 거쳐 남아요: 맨 앞 「라벨 `teameet:ai-crawler` 가 있으면 버림」, 그다음 BLOCK · COUNT ·
-  EXCLUDED_AS_COUNT 는 남기고 나머지는 버려요. 그래서 **56 에 막힌 AI 수집기 요청은 로그에 낱건이 없어요.**
-- 56 차단 건수는 CloudWatch `AWS/WAFV2` `BlockedRequests`(규칙 이름 그대로), 55 는 `CountedRequests` 로 봐요. 낱건은 그 밖의
-  규칙만 Logs Insights · `get-sampled-requests` 로 봐요.
+- WAF 로그(us-east-1 로그 그룹 `aws-waf-logs-teameet-edge`, **보존 30일** — 2026-11-30 에 14일에서 늘렸어요)는 필터를 거쳐 남아요:
+  맨 앞 「라벨 `teameet:ai-crawler` 가 있으면 버림」, 그다음 BLOCK · COUNT · EXCLUDED_AS_COUNT 는 남기고 나머지는 버려요.
+  그래서 **56 에 막힌 AI 수집기 요청은 로그에 낱건이 없어요.** 다른 규칙의 Count · Block 은 낱건이 남아요.
+- 건수는 CloudWatch `AWS/WAFV2` 의 `BlockedRequests` · `CountedRequests` 로 봐요. 차원은 `WebACL=teameet-edge-waf` 와 `Rule=<규칙의 지표 이름>`
+  이에요 — 처음부터 있던 규칙은 `edge-` 가 붙고(`edge-RateLimitPerIp` · `edge-RateLimitAuthEndpoints` 등), 2026-11-21 이후 규칙은
+  규칙 이름 그대로예요. 낱건은 Logs Insights · `get-sampled-requests` 로 봐요.
+- 경보 두 개(us-east-1)가 Slack 으로 알려요: `teameet-edge-waf-ip3000-blocked`(50 이 막은 요청 5분 합 > 0),
+  `teameet-edge-waf-auth-rate-matched`(45 의 막힘 + 셈 5분 합 > 0 — 45 가 Count 인 동안에도 울려요). 둘 다 데이터 없음 = 정상이에요.
+  정의는 `infra/monitoring/lib/thresholds.mjs` 의 `EDGE_WAF_ALARMS` 이고 `infra/monitoring/install.mjs` 가 만들어요. 받았을 때 볼 것은
+  [`ops-alerts.md`](ops-alerts.md) 「엣지 WAF」예요. 규칙 이름이나 지표 이름을 바꾸면 이 정의도 같은 변경에서 고쳐요.
 
 ---
 

@@ -1,3 +1,4 @@
+import { PUBLIC_COMPETITION_WHERE, publicCompetitionTeamMatchSql } from '../../common/competition/competition-visibility';
 import type { PrismaService } from '../../prisma/prisma.service';
 import { PublicTeamRecordsService } from './public-team-records.service';
 
@@ -152,8 +153,7 @@ describe('PublicTeamRecordsService', () => {
     expect(pageQuery.strings?.join(' ')).toContain('trf.played_at >=');
     for (const callIndex of [0, 1, 2]) {
       const sql = (queryRaw.mock.calls[callIndex]?.[0] as { strings?: readonly string[] }).strings?.join(' ');
-      expect(sql).toContain('LEFT JOIN v1_tournaments league ON league.id = COALESCE(tm.league_id, tm.tournament_id)');
-      expect(sql).toContain('(league.id IS NULL OR league.is_public IS TRUE)');
+      expect(sql).toContain(publicCompetitionTeamMatchSql('tm').sql);
     }
     expect(result.items[0]).toEqual(
       expect.objectContaining({
@@ -248,7 +248,7 @@ describe('PublicTeamRecordsService', () => {
     // BE-5: 리그도 통합 축에서 읽으므로 `kind` 조건이 함께 붙는다 — 그게 빠지면 리그가
     // 아닌 대회가 리그 제목으로 붙을 수 있으니 조건도 함께 단언한다.
     expect(leagueFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: { in: ['league-1'] }, kind: 'regular_league' } }),
+      expect.objectContaining({ where: { id: { in: ['league-1'] }, kind: 'regular_league', ...PUBLIC_COMPETITION_WHERE } }),
     );
     expect(result.items[0]).toEqual(
       expect.objectContaining({

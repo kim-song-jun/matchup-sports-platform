@@ -77,6 +77,7 @@ describe('compactFixtureName', () => {
     ['단계 머리가 붙은 결선 조', { groupName: '2-1 · 본선 · 본선 토너먼트 · 4강', round: 'semi' }, '본선 토너먼트 · 4강'],
     ['결선 2차전은 차수가 붙는다', { groupName: '2-1 · 본선 · 본선 토너먼트 · 4강', round: 'semi', legNumber: 2 }, '본선 토너먼트 · 4강 2차'],
     ['운영자가 입력한 라운드는 그대로 둔다', { groupName: '1-1 · 예선 · A조', round: '조별 3라운드' }, 'A조 · 조별 3라운드'],
+    ['단계 이름에 가운뎃점이 든 조', { groupName: '2-2 · 3·4위전 · B조', round: 'league_r1' }, 'B조 1라운드'],
   ])('%s', (_case, input, label) => {
     expect(compactFixtureName(input)).toBe(label);
   });

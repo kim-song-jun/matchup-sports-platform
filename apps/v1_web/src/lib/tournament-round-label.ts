@@ -61,8 +61,11 @@ export function competitionFixtureName(input: CompetitionMatchLabelInput & { dis
   return custom ? custom : competitionMatchLabel(input);
 }
 
-/** 조 이름 앞에 단계 생성기가 붙이는 "1-1 · 예선 · " 머리(stage-plan.ts) — 저장된 조 이름이 이 모양이다. */
-const STAGE_NAME_PREFIX = /^\d+-\d+ · [^·]+ · /;
+/**
+ * 조 이름 앞에 단계 생성기(apps/v1_api/src/tournaments/stages/stage-plan.ts)가 붙이는 "1-1 · 예선 · " 머리.
+ * 단계 이름은 운영자 입력이라 "3·4위전" 처럼 가운뎃점을 품을 수 있어, 첫 " · " 구분자까지만 단계 이름으로 본다.
+ */
+const STAGE_NAME_PREFIX = /^\d+-\d+ · .+? · /;
 
 /**
  * 목록 줄에 쓰는 짧은 경기 이름 — "A조 1라운드". `competitionFixtureName` 에서 조 이름 앞의 단계 번호·이름을 떼고,

@@ -115,6 +115,16 @@ describe('편성 참가팀 확정의 같은 배정 재확정', () => {
     expect(row.stagePlanRevision).toBe(before.revision + 1);
     expect(assignAudits()).toBe(1);
   });
+  it('재전송이 될 수 없는 옛 revision 요청(초안·정정 확인·확정이 없는 편성)은 경기 잠금 전에 409 다', async () => {
+    const { tx, service } = harness();
+    const before = await service.get(user, 't');
+    const stale = { expectedRevision: before.revision - 1, poolKey: 'a', sourceVersion: before.pools[0].sourceVersion, registrationIds: ['r1', 'r2'] };
+    tx.$queryRaw.mockClear();
+    for (const extra of [{ draft: true }, { reason: '정정', acknowledgeStartedCorrection: true }, {}]) {
+      await expect(service.assign(user, 't', { ...stale, ...extra })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+    }
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
   it('초안과 같은 팀이어도 확정은 새로 쓴다', async () => {
     const { confirm, assignAudits } = harness();
     const draft = await confirm(['r1', 'r2'], { draft: true });

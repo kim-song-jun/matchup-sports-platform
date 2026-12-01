@@ -38,18 +38,20 @@ export const SCOREBOARD_TIMING = {
 } as const;
 
 export const SCOREBOARD_LAYOUT = {
-  /** 순위표 한 쪽의 최대 행 수 — 모든 행이 경기 중이어도(칩이 이름 아래 줄을 쓴다) 가장 촘촘한 단계에서 판 안에 드는 값. 넘으면 쪽마다 고르게 나눈다 */
-  standingsRowsPerPage: 6,
-  /** 경기 중인 행은 이름 아래 칩 줄만큼 높다 — 단계를 정할 때 행 하나를 이 수만큼 더 센다 */
+  /** 경기 중인 행은 이름 아래 칩 줄만큼 높다 — 행의 무게를 경기 중이 아니면 1, 경기 중이면 1 + 이 값으로 센다 */
   standingsLiveRowWeight: 0.65,
   matchdayRowsPerPage: 8,
   otherFieldsMax: 3,
   bracketColumnsPerPage: 4,
   /** 결선 한 칸에 그리는 경기 수. 넘으면 오른쪽 판에 쪽을 더 만든다 */
   bracketMatchesPerColumn: 8,
-  /** 행 수(경기 중인 행은 가중치만큼 더 센 값)가 이 수까지는 순위표 글자를 가장 크게, 그다음 단계까지는 중간으로, 넘으면 촘촘하게. 촘촘한 단계는 `standingsDenseRows` 까지 판 안에 든다 */
+  /**
+   * 무게(행 수 + 경기 중인 행 × `standingsLiveRowWeight`)가 이 값까지는 순위표 글자를 가장 크게, 그다음 값까지는 중간으로, 넘으면 촘촘하게.
+   * 한 쪽의 무게 합은 `standingsDenseRows` 를 넘지 않는다 — 넘으면 쪽을 고르게 나눈다
+   */
   standingsRoomyRows: 6,
   standingsNormalRows: 8,
+  /** 촘촘한 단계가 판 안에 담는 최대 무게 — 한 쪽의 상한 */
   standingsDenseRows: 10,
   /** 한 칸에 이 수를 넘는 경기가 있으면 대진 카드를 촘촘하게 */
   bracketRoomyMatches: 4,

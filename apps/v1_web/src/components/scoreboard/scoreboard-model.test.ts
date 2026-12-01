@@ -24,6 +24,7 @@ import {
   isFieldPageTarget,
   isScoreVisible,
   latestPastMatchday,
+  liveTeamKeysOf,
   nextMatch,
   outcomeLabel,
   resolveField,
@@ -394,7 +395,7 @@ describe('오른쪽 판 — 대회', () => {
     expect(page).toMatchObject({ cutAfter: null, cutLabel: null });
   });
 
-  it('순위 행이 없는 조는 쪽이 없고, 한 쪽은 6행까지 — 넘으면 고르게 나눠 둘째 쪽부터 제목 끝에 2, 선은 선이 있는 쪽에만', () => {
+  it('순위 행이 없는 조는 쪽이 없고, 한 쪽의 무게가 10 을 넘으면 고르게 나눠 둘째 쪽부터 제목 끝에 2, 선은 선이 있는 쪽에만', () => {
     const detail = makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: 2 }), makeGroup({ id: 'group-b', name: 'B조', sortOrder: 2, advanceCount: 2 }), makeGroup({ id: 'g-qf', phase: 'quarter', sortOrder: 5 })] });
     const pages = rightPanelPages(detail, input({ standings: standingsFor('group-a', 'A조', 12) }));
     expect(pages.map((p) => p.title)).toEqual(['A조 순위', 'A조 순위 2']);
@@ -404,16 +405,57 @@ describe('오른쪽 판 — 대회', () => {
     expect(pages[1].kind === 'standings' && pages[1].rows.map((r) => r.position)).toEqual([7, 8, 9, 10, 11, 12]);
   });
 
-  it('한 쪽 상한을 넘으면 쪽마다 행 수를 고르게 나눈다 — 한 줄만 남은 쪽이 생기지 않는다', () => {
-    const sizes = (count: number) =>
-      rightPanelPages(makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: null })] }), input({ standings: standingsFor('group-a', 'A조', count) })).map(
-        (page) => (page.kind === 'standings' ? page.rows.length : -1),
+  describe('순위 쪽 나눔 — 행의 무게(경기 중 아님 1 · 경기 중 1.65)가 쪽마다 10 이하', () => {
+    const oneGroup = makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: null })] });
+    /** 앞에서부터 `liveTeams` 팀이 경기 중이도록 두 팀씩 한 경기로 묶는다(홀수면 마지막 경기의 상대는 순위표 밖 팀). */
+    const liveEntries = (liveTeams: number) =>
+      Array.from({ length: Math.ceil(liveTeams / 2) }, (_, i) =>
+        makeEntry({
+          fixtureId: `live-${i}`,
+          status: 'live',
+          home: { registrationId: `group-a-r${2 * i + 1}`, teamId: `group-a-t${2 * i + 1}`, teamName: `A조 ${2 * i + 1}팀` },
+          away:
+            2 * i + 2 <= liveTeams
+              ? { registrationId: `group-a-r${2 * i + 2}`, teamId: `group-a-t${2 * i + 2}`, teamName: `A조 ${2 * i + 2}팀` }
+              : { registrationId: 'outside-r', teamId: 'outside-t', teamName: '밖의 팀' },
+        }),
+      );
+    const sizes = (count: number, liveTeams = 0) =>
+      rightPanelPages(oneGroup, input({ standings: standingsFor('group-a', 'A조', count), entries: liveEntries(liveTeams) })).map((page) =>
+        page.kind === 'standings' ? page.rows.length : -1,
       );
 
-    expect(sizes(6)).toEqual([6]);
-    expect(sizes(7)).toEqual([4, 3]);
-    expect(sizes(10)).toEqual([5, 5]);
-    expect(sizes(13)).toEqual([5, 5, 3]);
+    it('경기가 없으면 10행까지 한 쪽 — 7~10팀 조도 예전처럼 한 쪽에 남는다', () => {
+      expect(sizes(6)).toEqual([6]);
+      expect(sizes(7)).toEqual([7]);
+      expect(sizes(10)).toEqual([10]);
+    });
+
+    it('경기 중인 행이 무게를 더해 10 을 넘으면 쪽을 고르게 나눈다 — 10팀 중 6팀 경기 중(13.9) 은 5+5', () => {
+      expect(sizes(10, 6)).toEqual([5, 5]);
+    });
+
+    it('6팀이 모두 경기 중이어도(9.9) 한 쪽이다', () => {
+      expect(sizes(6, 6)).toEqual([6]);
+    });
+
+    it('7팀은 4팀이 경기 중일 때(9.6) 한 쪽이고, 6팀이 경기 중일 때(10.9) 4+3', () => {
+      expect(sizes(7, 4)).toEqual([7]);
+      expect(sizes(7, 6)).toEqual([4, 3]);
+    });
+
+    it('상한을 넘는 행 수는 쪽 수를 먼저 정해 고르게 나눈다 — 한 줄만 남은 쪽이 생기지 않는다', () => {
+      expect(sizes(11)).toEqual([6, 5]);
+      expect(sizes(13)).toEqual([7, 6]);
+      expect(sizes(21)).toEqual([7, 7, 7]);
+    });
+
+    it('경기 중 팀은 지금 live 인 경기의 두 팀뿐이다 — 끝났거나 예정인 경기의 팀은 세지 않는다', () => {
+      const notLive = liveEntries(10).map((entry) => ({ ...entry, status: 'ended' as const }));
+      const pages = rightPanelPages(oneGroup, input({ standings: standingsFor('group-a', 'A조', 10), entries: notLive }));
+
+      expect(pages.map((page) => page.kind === 'standings' && page.rows.length)).toEqual([10]);
+    });
   });
 
   it('진출선이 쪽 경계에 닿으면 — 마지막 줄 아래(6위까지)이거나 다음 쪽 첫 줄 아래(7위까지), 한 번만 그린다', () => {
@@ -426,8 +468,8 @@ describe('오른쪽 판 — 대회', () => {
     expect(cutAt(6)).toEqual([6, null]);
     expect(cutAt(7)).toEqual([null, 1]);
     expect(cutAt(12)).toEqual([null, null]);
-    // 쪽 크기가 5 로 고르게 나뉜 세 쪽에서도 선은 실제 쪽 크기를 기준으로 제 쪽에 선다
-    expect(cutAt(7, 13)).toEqual([null, 2, null]);
+    // 쪽이 셋이면(9행씩) 선은 실제 쪽 크기를 기준으로 제 쪽에 선다
+    expect(cutAt(11, 25)).toEqual([null, 2, null]);
   });
 
   describe('대진 쪽', () => {

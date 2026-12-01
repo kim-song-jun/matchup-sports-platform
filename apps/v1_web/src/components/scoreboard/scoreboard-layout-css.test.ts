@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SCOREBOARD_LAYOUT } from './scoreboard-constants';
 import { GLOBALS, styleOf } from './scoreboard-css-source';
-import { standingsDensity } from './scoreboard-model';
+import { standingsDensity, standingsLoad } from './scoreboard-model';
 
 // jsdom 은 레이아웃을 계산하지 않는다. 판 안에 들어가는지는 스타일시트의 u 값으로 셈하고,
 // 실제 글자 줄 높이와 맞는지는 실제 브라우저에서만 확인된다(1920×1080·1280×720).
@@ -93,12 +93,13 @@ describe('전광판 순위표 — 한 쪽 최대 행이 안내 줄과 함께 판
     }
   });
 
-  it('한 쪽의 어떤 행 수·경기 중 행 수 조합도 그 조합이 고르는 단계의 높이로 판 안에 든다 — 경기 중 칩이 이름 아래 줄을 써도 행이 잘리지 않는다', () => {
+  it('무게(행 수 + 경기 중 행 × 가중치)가 10 이하인 어떤 행 수·경기 중 행 수 조합도 그 조합이 고르는 단계의 높이로 판 안에 든다 — 쪽 나눔이 만드는 모든 쪽', () => {
     const budget = rowsBudgetU();
-    const cap = SCOREBOARD_LAYOUT.standingsRowsPerPage;
+    const maxLoad = SCOREBOARD_LAYOUT.standingsDenseRows;
 
-    for (let rows = 1; rows <= cap; rows += 1) {
+    for (let rows = 1; rows <= maxLoad; rows += 1) {
       for (let live = 0; live <= rows; live += 1) {
+        if (standingsLoad(rows, live) > maxLoad) continue;
         const tier = standingsDensity(rows, live);
         const height = (rows - live) * rowU(tier) + live * liveRowU(tier);
         expect(height + BORDER_U + SLACK_U, `${rows}행 중 ${live}행 경기 중(${tier})`).toBeLessThanOrEqual(budget);

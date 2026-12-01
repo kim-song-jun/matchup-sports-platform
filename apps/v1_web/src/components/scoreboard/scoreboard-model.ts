@@ -266,15 +266,30 @@ export function teamNameWidthEm(name: string): number {
 
 export type StandingsDensity = 'roomy' | 'normal' | 'dense';
 
-/** 순위표 글자·행 높이 단계. 경기 중인 행은 이름 아래 칩 줄만큼 높으므로 가중치를 얹어 센다. */
+/** 순위표 행들의 무게 — 경기 중이 아닌 행은 1, 경기 중인 행은 이름 아래 칩 줄만큼 높아 1 + 가중치. */
+export function standingsLoad(rows: number, liveRows: number): number {
+  return rows + liveRows * SCOREBOARD_LAYOUT.standingsLiveRowWeight;
+}
+
+/** 순위표 글자·행 높이 단계. */
 export function standingsDensity(rows: number, liveRows: number): StandingsDensity {
-  const load = rows + liveRows * SCOREBOARD_LAYOUT.standingsLiveRowWeight;
+  const load = standingsLoad(rows, liveRows);
   if (load <= SCOREBOARD_LAYOUT.standingsRoomyRows) return 'roomy';
   return load <= SCOREBOARD_LAYOUT.standingsNormalRows ? 'normal' : 'dense';
 }
 
 export function sideTeamKey(side: PublicSideSummary): string {
   return side.teamId ?? side.registrationId;
+}
+
+/** 지금 경기 중인 팀의 순위 행 맞춤 키 모음 — 행과 경기의 팀은 `teamId ?? registrationId` 로 맞춘다. */
+export function liveTeamKeysOf(entries: readonly PublicScheduleEntry[]): Set<string> {
+  return new Set(
+    entries
+      .filter((entry) => entry.status === 'live')
+      .flatMap((entry) => [entry.home, entry.away])
+      .flatMap((side) => (side === null ? [] : [sideTeamKey(side)])),
+  );
 }
 
 // ── 구장 격자(B) ──
@@ -339,9 +354,18 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   return pages;
 }
 
-/** 한 쪽 상한을 넘으면 쪽 수를 먼저 정하고 쪽마다 고르게 나눈다 — 한 줄만 남은 쪽을 만들지 않는다. */
-function evenPageSize(count: number, max: number): number {
-  return Math.ceil(count / Math.max(1, Math.ceil(count / max)));
+/**
+ * 쪽 수를 1, 2, … 로 늘려 가며 `ceil(행 수 / 쪽 수)` 줄씩 자른 모든 쪽의 무게가 쪽 상한 이하가 되는 첫 쪽 수로 나눈다 —
+ * 쪽마다 고르게 나뉘어 한 줄만 남은 쪽이 생기지 않는다.
+ */
+function evenPages(rows: readonly PublicStandingRow[], liveKeys: ReadonlySet<string>): PublicStandingRow[][] {
+  const fits = (page: readonly PublicStandingRow[]) =>
+    standingsLoad(page.length, page.filter((row) => liveKeys.has(standingTeamKey(row))).length) <= SCOREBOARD_LAYOUT.standingsDenseRows;
+  for (let count = 1; count < rows.length; count += 1) {
+    const pages = chunk(rows, Math.ceil(rows.length / count));
+    if (pages.every(fits)) return pages;
+  }
+  return chunk(rows, 1);
 }
 
 /** 둘째 쪽부터 제목 끝에 쪽 번호. */
@@ -392,9 +416,11 @@ function standingsPages(
   baseTitle: string,
   rows: readonly PublicStandingRow[],
   cut: { after: number; label: string } | null,
+  liveKeys: ReadonlySet<string>,
 ): RightPanelPage[] {
-  const pageSize = evenPageSize(rows.length, SCOREBOARD_LAYOUT.standingsRowsPerPage);
-  return chunk(sortedByPosition(rows), pageSize).map((pageRows, pageIndex) => {
+  const pages = evenPages(sortedByPosition(rows), liveKeys);
+  const pageSize = pages[0]?.length ?? 0;
+  return pages.map((pageRows, pageIndex) => {
     const cutAfter = cut === null ? 0 : cut.after - pageIndex * pageSize;
     const hasCut = cut !== null && cutAfter > 0 && cutAfter <= pageRows.length;
     return {
@@ -412,7 +438,7 @@ function bySortOrder(a: { sortOrder: number; name: string }, b: { sortOrder: num
   return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'ko', { numeric: true });
 }
 
-function tournamentPages(detail: RightPanelDetail, input: RightPanelInput): RightPanelPage[] {
+function tournamentPages(detail: RightPanelDetail, input: RightPanelInput, liveKeys: ReadonlySet<string>): RightPanelPage[] {
   const groups = [...detail.groups].sort(bySortOrder);
   const knockoutGroups = groups.filter((group) => isKnockoutPhase(group.phase));
   const advanceTarget = knockoutGroups[0] ? tournamentRoundLabel(knockoutGroups[0].phase) : '진출';
@@ -424,7 +450,7 @@ function tournamentPages(detail: RightPanelDetail, input: RightPanelInput): Righ
     const advance = group.advanceCount;
     // 전원이 진출하면 가를 선이 없다
     const cut = advance !== null && advance > 0 && advance < rows.length ? { after: advance, label: `${advance}위까지 ${advanceTarget}` } : null;
-    pages.push(...standingsPages(group.id, `${group.name} 순위`, rows, cut));
+    pages.push(...standingsPages(group.id, `${group.name} 순위`, rows, cut, liveKeys));
   }
 
   const columns = knockoutGroups
@@ -459,7 +485,7 @@ function bracketColumnPages(columns: readonly BracketColumn[]): BracketColumn[][
 
 const LEAGUE_STANDINGS_NAME = '리그 순위';
 
-function leaguePages(detail: RightPanelDetail, input: RightPanelInput): RightPanelPage[] {
+function leaguePages(detail: RightPanelDetail, input: RightPanelInput, liveKeys: ReadonlySet<string>): RightPanelPage[] {
   const pages: RightPanelPage[] = [];
 
   // 리그 상세에는 `groups` 가 없어 순위는 일정 응답의 `groupId` 로 묶는다
@@ -468,7 +494,7 @@ function leaguePages(detail: RightPanelDetail, input: RightPanelInput): RightPan
   for (const [groupId, rows] of rowsByGroup) {
     const groupName = rows[0].groupName;
     const baseTitle = detail.status === 'completed' ? '최종 순위' : groupName === LEAGUE_STANDINGS_NAME ? groupName : `${groupName} 순위`;
-    pages.push(...standingsPages(groupId, baseTitle, rows, null));
+    pages.push(...standingsPages(groupId, baseTitle, rows, null, liveKeys));
   }
 
   const today = todayEntries(input.entries, input.todayKst);
@@ -486,5 +512,6 @@ function leaguePages(detail: RightPanelDetail, input: RightPanelInput): RightPan
 
 /** C 오른쪽 판의 쪽들. 대회는 조 순위 → 결선 대진, 리그는 순위 → 그날 경기. */
 export function rightPanelPages(detail: RightPanelDetail, input: RightPanelInput): RightPanelPage[] {
-  return scoreboardKindOf(detail) === 'league' ? leaguePages(detail, input) : tournamentPages(detail, input);
+  const liveKeys = liveTeamKeysOf(input.entries);
+  return scoreboardKindOf(detail) === 'league' ? leaguePages(detail, input, liveKeys) : tournamentPages(detail, input, liveKeys);
 }

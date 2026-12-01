@@ -85,6 +85,10 @@ export class StagePlanService {
       if (!dto.draft && pool.stageIndex > 0 && pool.candidates.some(c => c.length > 1) && !dto.reason?.trim()) return stageInvalid('동률 순위의 결정 사유를 입력해 주세요.');
       const duplicate = view.pools.some(p => p.stageKey === pool.stageKey && p.key !== pool.key && p.registrationIds.some(r => r !== null && dto.registrationIds.includes(r)));
       if (duplicate) return stageInvalid('같은 단계의 다른 편성에 이미 배정된 팀이 있어요.');
+      // Re-confirming a valid confirmation (same slots, reason and override flag) is already done: write nothing.
+      const confirmation = config.assignments?.[pool.key];
+      if (!dto.draft && !acknowledge && confirmation && !confirmation.draft && pool.assigned && !pool.stale && pool.registrationIds.every((r, i) => r === dto.registrationIds[i])
+        && confirmation.reason === (dto.reason?.trim() ?? '') && (confirmation.overrideCandidates === true) === (dto.overrideCandidates === true)) return { revision: t.stagePlanRevision, ...view };
       if (!acknowledge) await assignSlotsBatchInTx(tx, { admin, adminContext: this.admins, games: this.games }, pool.slots.map((slot, i) => ({ slotId: slot.id, registrationId: dto.registrationIds[i] })));
       const previous = config.assignments?.[pool.key];
       config.assignments = { ...config.assignments, [pool.key]: { sourceVersion: pool.sourceVersion, registrationIds: dto.registrationIds, reason: dto.reason?.trim() ?? '', at: new Date().toISOString(), ...(dto.draft ? { draft: true } : {}), ...(dto.overrideCandidates ? { overrideCandidates: true } : {}) } };

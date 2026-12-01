@@ -1074,7 +1074,7 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
 |---|---|
 | GET /admin/tournaments/:id/stages | 대회별 admin/director 조회 권한. config, revision, pools, 확정 참가팀 목록 반환 |
 | POST /admin/tournaments/:id/stages/generate | 대회 mutation 권한. `{expectedRevision}`. 미정 대진 전체 생성; 이미 대진이 있으면 거부 |
-| PUT /admin/tournaments/:id/stages/assignment | 대회 mutation 권한. `{expectedRevision,poolKey,registrationIds,sourceVersion,reason?}`. 해당 편성 전체 참가팀만 원자적 확정 |
+| PUT /admin/tournaments/:id/stages/assignment | 대회 mutation 권한. `{expectedRevision,poolKey,registrationIds,sourceVersion,reason?}`. 해당 편성 전체 참가팀만 원자적 확정. 이미 확정해 낡지 않은 배정(자리 순서·reason·`overrideCandidates` 모두 같음)을 다시 보내면 아무것도 바꾸지 않고 200으로 현재 상태를 돌려준다(revision·감사 기록·진출 알림 그대로). 초안·낡은 확정은 같은 팀이어도 새로 확정한다 |
 
 - 조회 pool: stageKey/stageName/stageIndex, generated/assigned/complete/started/stale, slots,
   registrationIds, candidates(자리별 가능한 팀), sourceVersion, standings, fixtureIds를 제공한다.

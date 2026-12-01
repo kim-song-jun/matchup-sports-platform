@@ -22,4 +22,35 @@ describe('SmsDailyCapService refusal', () => {
     });
     expect(smsEventLog.record).toHaveBeenCalledTimes(1);
   });
+
+  /** `$queryRaw` answers one row per key while it is under its limit; an empty answer means that key is full. */
+  function capWithAnswers(answers: Array<Array<{ send_count: number }>>) {
+    const queryRaw = jest.fn();
+    for (const answer of answers) queryRaw.mockResolvedValueOnce(answer);
+    const prisma = {
+      $transaction: async (run: (tx: unknown) => Promise<unknown>) => run({ $queryRaw: queryRaw }),
+    } as unknown as PrismaService;
+    const smsEventLog = { record: jest.fn().mockResolvedValue(undefined) } as unknown as SmsEventLogService;
+    return { cap: new SmsDailyCapService(prisma, smsEventLog), smsEventLog };
+  }
+
+  it('writes the operator-table detail in Korean for the receiving-number scope', async () => {
+    const { cap, smsEventLog } = capWithAnswers([[]]);
+
+    await cap.reserve('01012345678', '203.0.113.7').catch(() => undefined);
+
+    expect(smsEventLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: '휴대폰 · 하루 상한 10통 도달' }),
+    );
+  });
+
+  it('writes the operator-table detail in Korean for the access-IP scope', async () => {
+    const { cap, smsEventLog } = capWithAnswers([[{ send_count: 1 }], []]);
+
+    await cap.reserve('01012345678', '203.0.113.7').catch(() => undefined);
+
+    expect(smsEventLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: 'IP · 하루 상한 50통 도달' }),
+    );
+  });
 });

@@ -111,19 +111,43 @@ export async function findPublicTournamentOnSurface<Args extends Prisma.V1Tourna
   return result as Prisma.V1TournamentGetPayload<Args> | null;
 }
 
+/** 공개 대회 상세·통합 순위가 대회·리그를 여는 조건 — 종류, 공개 범위, 공개 상태, 호출부 조건을 이 순서로 AND 한다. */
+function publicCompetitionDetailWhere(where?: Prisma.V1TournamentWhereInput): Prisma.V1TournamentWhereInput {
+  return {
+    AND: [
+      tournamentKindCondition(ALL_COMPETITION_KINDS),
+      PUBLIC_COMPETITION_WHERE,
+      PUBLIC_COMPETITION_STATUS_WHERE,
+      where ?? {},
+    ],
+  };
+}
+
 /**
- * 공개 대회 상세(`GET /tournaments/:id`)와 그 통합 순위가 대회·리그를 여는 조건 — 맞지 않으면 둘 다 404 다.
- * 이 함수 하나가 그 조건을 갖는다. 운영자 화면에 「참가자 화면이 열리는가」를 알리는 쪽
- * (`GET /me/tournament-staff` 의 `tournamentPublic`)도 같은 함수로 묻는다.
+ * 공개 대회 상세(`GET /tournaments/:id`)와 그 통합 순위가 대회·리그를 여는 단건 조회 — 조건에 맞지 않으면
+ * 둘 다 404 다. 조건은 `publicCompetitionDetailWhere` 하나가 갖고, 운영자 화면에 「참가자 화면이 열리는가」를
+ * 알리는 `findPublicCompetitionDetailIds` 도 같은 함수로 만든다.
  */
-export function findPublicCompetitionDetail<Args extends Prisma.V1TournamentFindFirstArgs>(
+export async function findPublicCompetitionDetail<Args extends Prisma.V1TournamentFindFirstArgs>(
   db: TournamentSurfaceClient,
   args: Args,
-) {
-  return findPublicTournamentOnSurface(db, ALL_COMPETITION_KINDS, {
-    ...args,
-    where: { AND: [PUBLIC_COMPETITION_STATUS_WHERE, args.where ?? {}] },
+): Promise<Prisma.V1TournamentGetPayload<Args> | null> {
+  const { where, ...rest } = args;
+  const result = await db.v1Tournament.findFirst({ ...rest, where: publicCompetitionDetailWhere(where) });
+  return result as Prisma.V1TournamentGetPayload<Args> | null;
+}
+
+/** 위 단건 조회가 찾을 수 있는 대회의 id 들. 쿼리 한 번으로 묻고, 빈 목록이면 묻지 않는다. */
+export async function findPublicCompetitionDetailIds(
+  db: { v1Tournament: { findMany: (args: Prisma.V1TournamentFindManyArgs) => Prisma.PrismaPromise<unknown> } },
+  ids: readonly string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.v1Tournament.findMany({
+    where: publicCompetitionDetailWhere({ id: { in: [...ids] } }),
+    select: { id: true },
   });
+  return new Set((rows as Array<{ id: string }>).map((row) => row.id));
 }
 
 /**

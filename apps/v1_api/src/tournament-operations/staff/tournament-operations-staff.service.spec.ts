@@ -257,10 +257,8 @@ function buildMyAssignmentsHarness(
     v1AdminUser: { findUnique: jest.fn().mockResolvedValue(admin) },
     v1TournamentStaffAssignment: { findMany, count: jest.fn() },
     v1Tournament: {
-      findFirst: jest.fn(async ({ where }: { where: unknown }) => {
-        const asked = askedTournamentId(where);
-        return hiddenTournamentIds.includes(asked) ? null : { id: asked };
-      }),
+      findMany: jest.fn(async ({ where }: { where: unknown }) =>
+        askedTournamentIds(where).filter((id) => !hiddenTournamentIds.includes(id)).map((id) => ({ id }))),
     },
     v1TeamMembership: {
       findMany: jest.fn(async ({ where }: { where: { teamId: { in: string[] } } }) =>
@@ -317,16 +315,13 @@ function buildMyAssignmentsHarness(
   };
 }
 
-/** 공개 상세 조회의 중첩 `where` 에서 묻는 대회 id 를 꺼낸다. */
-function askedTournamentId(where: unknown): string {
-  if (typeof where !== 'object' || where === null) return '';
+/** 공개 상세 조회의 중첩 `where` 에서 묻는 대회 id 목록(`id: { in }`)을 꺼낸다. */
+function askedTournamentIds(where: unknown): string[] {
+  if (typeof where !== 'object' || where === null) return [];
   const record = where as Record<string, unknown>;
-  if (typeof record.id === 'string') return record.id;
-  for (const value of Object.values(record)) {
-    const found = Array.isArray(value) ? value.map(askedTournamentId).find((id) => id !== '') ?? '' : askedTournamentId(value);
-    if (found !== '') return found;
-  }
-  return '';
+  const id = record.id as { in?: string[] } | undefined;
+  if (id?.in !== undefined) return id.in;
+  return Object.values(record).flatMap((value) => (Array.isArray(value) ? value.flatMap(askedTournamentIds) : askedTournamentIds(value)));
 }
 
 function assignmentRow(overrides: Partial<FakeAssignmentRow> = {}): FakeAssignmentRow {
@@ -377,8 +372,16 @@ describe('TournamentOperationsStaffService.myAssignments', () => {
       ['tournament-private', false],
       ['tournament-public', true],
     ]);
-    // 같은 대회의 배정이 여럿이어도 대회마다 한 번만 묻는다.
-    expect(prisma.v1Tournament.findFirst).toHaveBeenCalledTimes(2);
+    // 대회가 여럿이고 같은 대회의 배정이 여럿이어도 공개 상세 조회는 쿼리 한 번이다.
+    expect(prisma.v1Tournament.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('담당 대회가 없으면 공개 상세를 묻지 않는다', async () => {
+    const { service, prisma } = buildMyAssignmentsHarness([]);
+
+    await expect(service.myAssignments(targetUserId)).resolves.toMatchObject({ items: [] });
+
+    expect(prisma.v1Tournament.findMany).not.toHaveBeenCalled();
   });
 
   it('리그 경기장 배정은 Details가 없어도 담당 경기에 표시하고 다른 리그·삭제 경기·잘못된 종류는 제외한다', async () => {

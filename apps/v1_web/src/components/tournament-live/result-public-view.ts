@@ -37,7 +37,9 @@ export function useOperationsTournamentDetail(tournamentId: string, access?: Pub
   const effective = access ?? inherited;
   const detail = useV1Tournament(tournamentId, { enabled: effective === 'open', expectedErrorCodes: [TOURNAMENT_NOT_FOUND_CODE] });
   const notPublic = effective === 'closed';
-  return { ...detail, isPending: detail.isPending && !notPublic, notPublic };
+  // `refetch()` 는 `enabled: false` 여도 요청을 보낸다 — 묻지 않기로 한 대회는 새로 고침도 막는다.
+  const refetch: typeof detail.refetch = effective === 'open' ? detail.refetch : () => Promise.resolve(detail);
+  return { ...detail, refetch, isPending: detail.isPending && !notPublic, notPublic };
 }
 
 /** 공개 상세를 못 받은 이유의 도메인 코드. 묻지 않은 `notPublic` 대회는 404 와 같은 코드로 본다. */

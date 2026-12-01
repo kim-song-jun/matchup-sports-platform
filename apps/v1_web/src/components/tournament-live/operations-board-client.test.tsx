@@ -735,12 +735,31 @@ describe('OperationsBoardClient — 공개 상세가 닫힌 대회는 공개 상
     expect(detailRequests).toBe(1);
   });
 
-  it('배정 응답을 기다리는 동안(unknown)에도 묻지 않는다', async () => {
+  it('배정 응답을 기다리는 동안(unknown)에는 묻지 않고, 그때 새로고침을 눌러도 묻지 않는다', async () => {
+    tournamentHidden = true;
+    const user = userEvent.setup();
     renderBoard('TOURNAMENT_DIRECTOR', 'unknown');
 
     await screen.findByRole('button', { name: '새로고침' });
+    await waitFor(() => expect(operationRequests.length).toBeGreaterThan(0));
+    const boardRequests = operationRequests.length;
+    await user.click(screen.getByRole('button', { name: '새로고침' }));
+    await waitFor(() => expect(operationRequests.length).toBeGreaterThan(boardRequests));
     await settle();
+
     expect(detailRequests).toBe(0);
+  });
+
+  it('대조군: 열린 대회의 새로고침은 공개 상세를 한 번 더 묻는다', async () => {
+    const user = userEvent.setup();
+    renderBoard('TOURNAMENT_DIRECTOR', 'open');
+
+    await screen.findByRole('link', { name: /참가자 화면 보기/ });
+    await settle();
+    const before = detailRequests;
+    await user.click(screen.getByRole('button', { name: '새로고침' }));
+
+    await waitFor(() => expect(detailRequests).toBe(before + 1));
   });
 });
 

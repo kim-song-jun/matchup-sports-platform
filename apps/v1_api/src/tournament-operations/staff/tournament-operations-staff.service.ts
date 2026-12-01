@@ -11,7 +11,7 @@ import {
   type TournamentStaffAuditContext,
 } from '../../tournaments/staff/tournament-staff.service';
 import { findOwnTeamFixtureIds } from '../../tournaments/staff/own-team-fixture';
-import { findPublicCompetitionDetail } from '../../tournaments/tournament-surface-lookup';
+import { findPublicCompetitionDetailIds } from '../../tournaments/tournament-surface-lookup';
 import type { GrantTournamentStaffDto } from './dto/grant-tournament-staff.dto';
 import type { RevokeTournamentStaffDto } from './dto/revoke-tournament-staff.dto';
 import type { SearchStaffCandidatesDto } from './dto/search-staff-candidates.dto';
@@ -213,15 +213,9 @@ export class TournamentOperationsStaffService {
       orderBy: [{ tournamentId: 'asc' }, { createdAt: 'asc' }],
     });
 
-    const publicTournamentIds = new Set(
-      (
-        await Promise.all(
-          [...new Set(assignments.map((assignment) => assignment.tournamentId))].map(async (id) =>
-            (await findPublicCompetitionDetail(this.prisma, { where: { id }, select: { id: true } })) === null ? null : id,
-          ),
-        )
-      ).filter((id): id is string => id !== null),
-    );
+    const publicTournamentIds = await findPublicCompetitionDetailIds(this.prisma, [
+      ...new Set(assignments.map((assignment) => assignment.tournamentId)),
+    ]);
 
     // 한 사용자가 같은 대회에 여러 배정을 가질 수 있다(예: 필드 담당자로 두 구장) -- 대회
     // 단위로 묶어 진입 경로가 대회당 하나만 노출되게 한다(중복 카드 방지).

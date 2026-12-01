@@ -35,6 +35,7 @@ import { LEAGUE_TIE_BREAK_ORDER } from './league-tie-break';
 import type { LeagueState } from './league-state';
 import { findPublicTournamentOnSurface } from '../tournaments/tournament-surface-lookup';
 import { isRegistrationWindowOpen } from '../tournaments/registration-window';
+import { shouldHideParticipantIdentity } from '../tournaments/tournament-detail.presenter';
 import { TOURNAMENT_VENUE_SELECT, tournamentVenueSnapshot } from '../places/tournament-venue';
 import { CAPACITY_HOLD_STATUSES, countPendingCapacityReservations, isCapacityFull } from '../tournaments/registration-capacity';
 import { findConvertedSeasonTiers } from './league-season-link';
@@ -587,7 +588,7 @@ export class LeagueMatchPublicService {
       // 독립 리그가 이어 가는 지난 시즌. 공개되지 않은 리그면 null 이다.
       previousRound: previousRound === undefined ? null : { leagueId: previousRound.id, title: previousRound.title },
       nextSeasonTiers,
-      teamIds: league.teams.map((entry) => entry.teamId),
+      teamIds: league.participantsHidden ? [] : league.teams.map((entry) => entry.teamId),
       // 미확정 대진의 점수를 null 로 두는 것, 몰수를 boolean 하나로만 내보내는 것(사유
       // 원문 비공개)은 `league-fixture-list-source.ts` 가 지킨다 — 대회 표면의 리그
       // 경로도 같은 함수를 쓴다.
@@ -598,13 +599,14 @@ export class LeagueMatchPublicService {
         }),
         factByGameId,
         publicLiveEnabled,
-      ),
+      ).map((fixture) => (league.participantsHidden ? { ...fixture, homeTeamId: null, awayTeamId: null } : fixture)),
     };
   }
 
   async standings(leagueId: string) {
     const league = await this.loadLeague(leagueId);
-    const teamIds = league.teams.map((entry) => entry.teamId);
+    // 접수 중이면 참가팀을 비워 순위 줄·팀 이름이 하나도 나가지 않게 한다.
+    const teamIds = league.participantsHidden ? [] : league.teams.map((entry) => entry.teamId);
     const teamMatches = await this.prisma.v1TeamMatch.findMany({
       where: publicLeagueFixtureListWhere(leagueId),
       select: {
@@ -732,7 +734,7 @@ export class LeagueMatchPublicService {
       tierLabel: league.tier === null ? null : `${league.tier}부`,
       tieBreakOrder,
       standings: standingsWithTeamName,
-      pendingFixtures,
+      pendingFixtures: league.participantsHidden ? [] : pendingFixtures,
       // 그룹 B — 종료된 리그의 우승팀(공동 우승 가능). 위 champions 계산 참고.
       champions,
       // 이슈 3 — 팀마다 치른 경기 수가 다른 이유(취소된 대진은 집계에서 빠진다)를
@@ -914,6 +916,8 @@ export class LeagueMatchPublicService {
       // 내부 모집 창 판정이다. 공개 상세는 확정·결제 대기 점유를 더해 정원도 함께 검사한다.
       // 접수 중·마감 전 조건은 등록 서비스와 같은 함수(registration-window.ts)를 쓴다.
       registrationOpen: isRegistrationWindowOpen(status, registrationDeadlineAt),
+      // 접수 중에는 공개 응답에서 참가팀을 감춘다(대회·통합 순위와 같은 판정 함수). 접수를 마감하면 보인다.
+      participantsHidden: shouldHideParticipantIdentity(status, false),
     };
   }
 }

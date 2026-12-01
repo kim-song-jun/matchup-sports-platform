@@ -213,12 +213,13 @@ describe('통합 순위 — 정규 리그 거울 행 (real DB)', () => {
     expect(res.progress.played + res.progress.remaining).toBe(res.progress.total);
   });
 
-  it('접수 중(open)에는 일반 방문자에게 통합 순위·리그 순위·리그 상세 어디에도 참가팀이 나오지 않고(운영자는 예외), 접수를 마감하면 나온다', async () => {
+  it('접수 전(draft)·접수 중(open)에는 일반 방문자에게 통합 순위·리그 순위·리그 상세 어디에도 참가팀이 나오지 않고(운영자는 예외), 접수를 마감하면 나온다', async () => {
     const publicLeague = new LeagueMatchPublicService(prisma);
     const admin = { id: ids.adminUserId, email: `${ids.adminUserId}@integration.test`, accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
     const before = await prisma.v1Tournament.findUniqueOrThrow({ where: { id: ids.league }, select: { status: true } });
     try {
-      await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: 'open' } });
+      for (const hidden of ['draft', 'open'] as const) {
+      await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: hidden } });
       expect((await read.getOverallStandings(ids.league)).standings).toEqual([]); // 비로그인
       expect((await read.getOverallStandings(ids.league, admin)).standings).toHaveLength(3); // 운영자는 예외로 본다
       const standings = await publicLeague.standings(ids.league);
@@ -228,6 +229,7 @@ describe('통합 순위 — 정규 리그 거울 행 (real DB)', () => {
       expect(detail.teamIds).toEqual([]);
       expect(detail.fixtures.every((fixture) => fixture.homeTeamId === null && fixture.awayTeamId === null)).toBe(true);
       expect(detail.confirmedCount).toBe(3); // 팀 수(숫자)는 그대로 — 이름·ID 만 가린다
+      }
 
       await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: 'closed' } });
       expect((await read.getOverallStandings(ids.league)).standings).toHaveLength(3);

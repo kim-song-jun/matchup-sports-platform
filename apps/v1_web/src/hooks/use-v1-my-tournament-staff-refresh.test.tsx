@@ -25,7 +25,7 @@ describe('담당 대회 권한 갱신', () => {
       await waitFor(() => expect(hook.result.current.data?.items).toEqual([]));
       response = {
         platformRole: null,
-        items: [{ tournamentId: 'assigned', tournamentTitle: '담당 대회', tournamentStatus: 'draft', assignments: [], fixtures: [] }],
+        items: [{ tournamentId: 'assigned', tournamentTitle: '담당 대회', tournamentStatus: 'draft', tournamentPublic: true, assignments: [], fixtures: [] }],
       };
       act(() => { window.dispatchEvent(new Event('focus')); });
       await waitFor(() => expect(hook.result.current.data?.items[0]?.tournamentId).toBe('assigned'));

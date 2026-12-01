@@ -5863,6 +5863,8 @@ export type V1MyTournamentStaffGroup = {
   tournamentTitle: string;
   tournamentStatus: V1TournamentStatus | 'on_hold';
   tournamentKind?: string | null;
+  /** 공개 대회 상세(`GET /tournaments/:id`)가 이 대회를 보여 주는가. `false` 면 그 요청은 404 다. */
+  tournamentPublic: boolean;
   assignments: V1MyTournamentStaffAssignment[];
   fixtures: V1MyTournamentStaffFixture[];
 };

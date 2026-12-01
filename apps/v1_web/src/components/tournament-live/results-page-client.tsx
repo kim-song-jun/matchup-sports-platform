@@ -14,12 +14,11 @@ import { describeResultReviewError } from '@/components/tournament-result-review
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useTournamentEndedFixtures } from '@/hooks/use-tournament-result-review';
-import { extractErrorCode } from '@/lib/error-message';
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { ResultFixtureList, type ResultListItem } from './result-fixture-list';
 import { ResultPanel } from './result-panel';
-import { publicResultViewBlockedReason, useOperationsTournamentDetail } from './result-public-view';
+import { publicResultViewBlockedReason, tournamentDetailErrorCode, useOperationsTournamentDetail } from './result-public-view';
 
 /** 끝난 경기의 결과를 확정하거나 고치는 한 화면. */
 export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
@@ -82,7 +81,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   // 정규 리그가 대회 라우트로 링크돼 404 가 된다.
   const hasPublicResult = selected !== null && !pending.some((item) => item.fixtureId === selected.fixtureId);
   const tournamentKind = tournament.data?.kind;
-  const publicViewBlockedReason = publicResultViewBlockedReason(tournament.data, tournament.isError ? extractErrorCode(tournament.error) : null);
+  const publicViewBlockedReason = publicResultViewBlockedReason(tournament.data, tournamentDetailErrorCode(tournament));
   const publicHref =
     hasPublicResult && publicViewBlockedReason === null && tournamentKind !== undefined
       ? fixtureDetailHref({

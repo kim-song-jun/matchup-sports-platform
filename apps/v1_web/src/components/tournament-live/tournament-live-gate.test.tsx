@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react';
+import { useContext } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { V1ApiError } from '@/lib/api-client';
 import { TournamentLiveGate } from './tournament-live-gate';
+import { PublicDetailAccessContext } from './result-public-view';
 
 const mocks = vi.hoisted(() => ({
   useV1AuthMe: vi.fn(),
@@ -107,6 +109,7 @@ describe('TournamentLiveGate', () => {
           tournamentId: 't-1',
           tournamentTitle: '가을 풋살 대회',
           tournamentStatus: 'open',
+          tournamentPublic: true,
           assignments: [{
             id: 'support-1',
             role: 'SUPPORT_READONLY',
@@ -282,6 +285,7 @@ describe('TournamentLiveGate 필드 담당자 딥링크', () => {
       tournamentId,
       tournamentTitle: '가을 풋살 대회',
       tournamentStatus: 'in_progress',
+      tournamentPublic: true,
       assignments: [
         {
           id: 'a-1',
@@ -437,6 +441,7 @@ describe('TournamentLiveGate 필드 담당자 딥링크', () => {
           tournamentId: 't-1',
           tournamentTitle: '가을 풋살 대회',
           tournamentStatus: 'open',
+          tournamentPublic: true,
           assignments: [{
             id: 'director-1',
             role: 'TOURNAMENT_DIRECTOR',
@@ -571,17 +576,74 @@ describe('private assigned tournament metadata', () => {
     mocks.usePathname.mockReturnValue('/tournament-ops/tournaments/t-1/operations');
     mocks.useSearchParams.mockReturnValue(new URLSearchParams());
     mocks.useV1MyStaffAssignments.mockReturnValue({ isPending: false, isError: false, data: { platformRole: null, items: [{
-      tournamentId: 't-1', tournamentTitle: '비공개 담당 대회', tournamentKind: kind,
+      tournamentId: 't-1', tournamentTitle: '비공개 담당 대회', tournamentKind: kind, tournamentPublic: false,
       assignments: [{ role: 'TOURNAMENT_DIRECTOR', expiresAt: null }],
     }] } });
     mocks.useV1TournamentStaffAssignments.mockReturnValue({ isPending: false, isError: false, data: { items: [
       { userId: 'user-me', role: 'TOURNAMENT_DIRECTOR', revokedAt: null, expiresAt: null },
     ] } });
-    mocks.useV1Tournament.mockReturnValue({ isPending: false, isError: true, error: apiError(404, 'TOURNAMENT_NOT_FOUND') });
+    mocks.useV1Tournament.mockReturnValue({ isPending: true, isError: false, data: undefined });
     render(<TournamentLiveGate tournamentId="t-1"><div>비공개 보드</div></TournamentLiveGate>);
     expect(screen.getByTestId('shell')).toHaveAttribute('data-title', '비공개 담당 대회');
     expect(screen.getByTestId('shell')).toHaveAttribute('data-kind', kind);
-    // 비공개 대회의 404 는 화면이 배정 응답으로 메우므로 오류 로그로 보내지 않게 묻는다.
-    expect(mocks.useV1Tournament).toHaveBeenLastCalledWith('t-1', { expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] });
+    // 배정 응답이 공개 상세가 닫힌 대회라고 알려 주므로 공개 상세는 묻지 않는다.
+    expect(mocks.useV1Tournament).toHaveBeenLastCalledWith('t-1', { enabled: false, expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] });
+  });
+});
+
+describe('공개 상세를 물어도 되는지', () => {
+  function AccessProbe() {
+    return <span data-testid="access">{useContext(PublicDetailAccessContext)}</span>;
+  }
+
+  function group(tournamentPublic: boolean | undefined) {
+    return {
+      tournamentId: 't-1', tournamentTitle: '담당 대회', tournamentKind: 'regular_tournament', tournamentPublic,
+      assignments: [{ role: 'TOURNAMENT_DIRECTOR', expiresAt: null }],
+    };
+  }
+
+  beforeEach(() => {
+    mocks.useV1AuthMe.mockReturnValue({ isPending: false, isError: false, data: AUTH_ME });
+    mocks.usePathname.mockReturnValue('/tournament-ops/tournaments/t-1/operations');
+    mocks.useSearchParams.mockReturnValue(new URLSearchParams());
+    mocks.useV1TournamentStaffAssignments.mockReturnValue({ isPending: false, isError: false, data: { items: [
+      { userId: 'user-me', role: 'TOURNAMENT_DIRECTOR', revokedAt: null, expiresAt: null },
+    ] } });
+    mocks.useV1Tournament.mockReturnValue({ isPending: true, isError: false, data: undefined });
+  });
+
+  it.each([
+    ['공개', true, 'open', true],
+    ['비공개', false, 'closed', false],
+  ] as const)('%s 대회: 하위 화면에 %s 를 내려보내고 공개 상세 조회를 그에 맞춘다', (_label, tournamentPublic, access, enabled) => {
+    mocks.useV1MyStaffAssignments.mockReturnValue({ isPending: false, isError: false, data: { platformRole: null, items: [group(tournamentPublic)] } });
+    render(<TournamentLiveGate tournamentId="t-1"><AccessProbe /></TournamentLiveGate>);
+
+    expect(screen.getByTestId('access')).toHaveTextContent(access);
+    expect(mocks.useV1Tournament).toHaveBeenLastCalledWith('t-1', { enabled, expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] });
+  });
+
+  it('내 배정에 이 대회가 없으면(플랫폼 운영자 등) 알 수 없으니 묻는다', () => {
+    mocks.useV1MyStaffAssignments.mockReturnValue({ isPending: false, isError: false, data: { platformRole: 'PLATFORM_OPS', items: [] } });
+    render(<TournamentLiveGate tournamentId="t-1"><AccessProbe /></TournamentLiveGate>);
+
+    expect(screen.getByTestId('access')).toHaveTextContent('open');
+    expect(mocks.useV1Tournament).toHaveBeenLastCalledWith('t-1', { enabled: true, expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] });
+  });
+
+  it('배정 응답을 기다리는 동안에는 묻지 않는다 — 비공개 대회가 먼저 404 를 맞지 않게', () => {
+    mocks.useV1MyStaffAssignments.mockReturnValue({ isPending: true, isError: false, data: undefined });
+    render(<TournamentLiveGate tournamentId="t-1"><AccessProbe /></TournamentLiveGate>);
+
+    expect(screen.queryByTestId('access')).not.toBeInTheDocument();
+    expect(mocks.useV1Tournament).toHaveBeenLastCalledWith('t-1', { enabled: false, expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] });
+  });
+
+  it('배정 응답이 실패하면 알 수 없으니 묻는다', () => {
+    mocks.useV1MyStaffAssignments.mockReturnValue({ isPending: false, isError: true, data: undefined });
+    render(<TournamentLiveGate tournamentId="t-1"><AccessProbe /></TournamentLiveGate>);
+
+    expect(mocks.useV1Tournament).toHaveBeenLastCalledWith('t-1', { enabled: true, expectedErrorCodes: ['TOURNAMENT_NOT_FOUND'] });
   });
 });

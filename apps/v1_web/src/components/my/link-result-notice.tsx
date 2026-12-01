@@ -112,7 +112,7 @@ function NoticeView({ notice, onDismiss, onRelogin, relogin }: NoticeActions & {
     <Card pad={16}>
       <div role={notice.role}>
         <div className="tm-text-body-lg">{notice.title}</div>
-        <p className="tm-text-label" style={{ margin: '4px 0 0', color: 'var(--text-muted)', wordBreak: 'keep-all' }}>
+        <p className="tm-text-label" style={{ margin: '4px 0 0', color: 'var(--text-muted)' }}>
           {notice.body}
         </p>
       </div>

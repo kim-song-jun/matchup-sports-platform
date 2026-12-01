@@ -3,23 +3,22 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { canManageTournamentResults, useTournamentOpsRole } from '@/components/tournament-ops/role-context';
-import { extractErrorCode } from '@/lib/error-message';
 import { findNextFixture } from '@/lib/next-fixture';
 import { resolveTournamentLiveBase, resultsHref } from '@/lib/tournament-live-routes';
-import { participantPageBlockedReason, useOperationsTournamentDetail } from '../result-public-view';
+import { participantLinkOf, useOperationsTournamentDetail } from '../result-public-view';
 
 /**
  * 결과를 확정한 뒤 콘솔에서 이어 갈 곳 — 순위표, 이 경기의 결과 고치기, 다음 경기. 확정 뒤 "갈 곳이 없던" 막다른
  * 화면을 없애는 자리라, 결과 확정 카드가 확정 상태일 때만 그 옆에 붙는다.
  *
  * 대회/리그 종류와 대진 목록은 셸이 이미 받아 둔 공개 대회 상세를 재사용한다. 비공개 대회는 그 상세가 404 라
- * 공개 화면 링크 대신 이유를 보인다.
+ * 공개 화면 링크 대신 이유를 보이고, 상세를 읽기 전에는 링크도 이유도 두지 않는다.
  */
 export function ConsoleNextSteps({ tournamentId, fixtureId }: { tournamentId: string; fixtureId: string }) {
   const pathname = usePathname();
   const tournament = useOperationsTournamentDetail(tournamentId);
-  const notPublicReason = participantPageBlockedReason(tournament.isError ? extractErrorCode(tournament.error) : null);
-  const isLeague = tournament.data?.kind === 'regular_league';
+  const participant = participantLinkOf(tournament);
+  const isLeague = participant.state === 'open' && participant.isLeague;
   const standingsHref = isLeague
     ? `/tournaments/${encodeURIComponent(tournamentId)}`
     : `/tournaments/${encodeURIComponent(tournamentId)}/results`;
@@ -29,13 +28,13 @@ export function ConsoleNextSteps({ tournamentId, fixtureId }: { tournamentId: st
 
   return (
     <>
-      {notPublicReason === null ? (
+      {participant.state === 'open' ? (
         <Link href={standingsHref} className="tm-btn tm-btn-sm tm-btn-outline whitespace-nowrap">
           {isLeague ? '순위표 보기' : '대회 결과 보기'}
         </Link>
-      ) : (
-        <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{notPublicReason}</p>
-      )}
+      ) : participant.state === 'blocked' ? (
+        <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{participant.reason}</p>
+      ) : null}
       {canCorrect ? (
         <Link
           href={resultsHref(base, fixtureId)}

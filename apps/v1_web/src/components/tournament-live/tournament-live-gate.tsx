@@ -18,7 +18,7 @@ import { TournamentOpsShell } from '@/components/tournament-ops/tournament-ops-s
 import { FieldOperatorConsoleFrame } from '@/components/tournament-ops/field-operator-console-frame';
 import { TournamentOpsRoleProvider } from '@/components/tournament-ops/role-context';
 import { fixtureIdFromConsolePath, isAdminLiveConsolePath } from '@/lib/tournament-live-routes';
-import { useOperationsTournamentDetail } from './result-public-view';
+import { PublicDetailAccessContext, publicDetailAccessOf, useOperationsTournamentDetail } from './result-public-view';
 
 // ── 역할 도출 ────────────────────────────────────────────────────────────
 /**
@@ -198,7 +198,12 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
   const ownGroup = findMyTournamentGroup(myAssignments.data, tournamentId);
   // 비공개 대회도 자기 배정 응답에는 제목·종류가 있다. 공개 상세의 404로
   // 운영 셸이 대회 이름을 잃거나 리그를 대회 관리로 안내하지 않게 한다.
-  const tournament = useOperationsTournamentDetail(tournamentId);
+  // 공개 상세가 열리는지도 그 응답이 알려 주므로, 닫힌 대회는 공개 상세를 아예 묻지 않는다.
+  const detailAccess = publicDetailAccessOf(myAssignments, tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId, detailAccess);
+  const withDetailAccess = (node: ReactNode) => (
+    <PublicDetailAccessContext.Provider value={detailAccess}>{node}</PublicDetailAccessContext.Provider>
+  );
   const tournamentTitle = ownGroup?.tournamentTitle ?? tournament.data?.title;
   const ownAssignmentRole = deriveMyRole(myAssignments.data, tournamentId);
   const ownConsoleAccess =
@@ -262,7 +267,7 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
 
   if (fixtureId !== null && ownConsoleAccess && ownAssignmentRole !== null) {
     if (ownAssignmentRole === 'FIELD_OPERATOR') {
-      return (
+      return withDetailAccess(
         <TournamentOpsRoleProvider role="FIELD_OPERATOR">
           <FieldOperatorConsoleFrame
             tournamentTitle={tournamentTitle}
@@ -270,10 +275,10 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
           >
             {children}
           </FieldOperatorConsoleFrame>
-        </TournamentOpsRoleProvider>
+        </TournamentOpsRoleProvider>,
       );
     }
-    return (
+    return withDetailAccess(
       <TournamentOpsRoleProvider role={ownAssignmentRole}>
         <TournamentOpsShell
           tournamentId={tournamentId}
@@ -285,7 +290,7 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
         >
           {children}
         </TournamentOpsShell>
-      </TournamentOpsRoleProvider>
+      </TournamentOpsRoleProvider>,
     );
   }
 
@@ -309,7 +314,7 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
     return <AccessDenied scopeNotYetSupported={false} />;
   }
 
-  return (
+  return withDetailAccess(
     <TournamentOpsRoleProvider role={role}>
       <TournamentOpsShell
         tournamentId={tournamentId}
@@ -321,6 +326,6 @@ export function TournamentLiveGate({ children, tournamentId }: TournamentLiveGat
       >
         {children}
       </TournamentOpsShell>
-    </TournamentOpsRoleProvider>
+    </TournamentOpsRoleProvider>,
   );
 }

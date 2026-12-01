@@ -16,17 +16,13 @@ import {
 import { TournamentListQueryDto } from './dto/tournament-read.dto';
 import { leagueProgressOf, magicNumberOf } from './league-progress';
 import {
+  findPublicCompetitionDetail,
   findPublicTournamentOnSurface,
-  ALL_COMPETITION_KINDS,
 } from './tournament-surface-lookup';
 import type { GroupStandingSummary } from './slots/group-rank-preview';
 import { loadGroupStandingSummaries } from './slots/load-group-rank-preview';
 import { hasTournamentFixtureOfficialResult } from './tournament-fixture-official-result';
-import {
-  PUBLIC_COMPETITION_STATUS_WHERE,
-  TOURNAMENT_DETAIL_INCLUDE,
-  TOURNAMENT_LIST_INCLUDE,
-} from './tournaments-read.query';
+import { TOURNAMENT_DETAIL_INCLUDE, TOURNAMENT_LIST_INCLUDE } from './tournaments-read.query';
 import { bucketLeagueFixtures, leagueFixtureProgressInput } from '../league-matches/league-standings-source';
 import {
   LEAGUE_FIXTURE_FACT_SELECT,
@@ -180,17 +176,10 @@ export class TournamentsReadService {
     // 대진표 공개 게이트를 리그에서 빼고(③), 화면이 그것을 그리게(④⑤⑥) 만든 뒤에야
     // 열어야 한다. 순서를 뒤집으면 사용자는 404 대신 **빈 껍데기**를 본다 — 사용자가 계속
     // 말하는 "덜 된 것 같다" 가 정확히 그 인상이고, 그러면 우리가 그걸 직접 만드는 것이다.
-    const row = await findPublicTournamentOnSurface(this.prisma, ALL_COMPETITION_KINDS, {
-      where: {
-        // 목록만 막으면 **id 를 아는 사람은 그대로 열 수 있다** — 대회 id 는 대진·순위
-        // 응답에 실려 나가므로 상세·순위에도 같은 조건을 건다(종류 조건은 헬퍼가 건다).
-        id: tournamentId,
-        deletedAt: null,
-        // 목록과 **같은 조건**이어야 한다. 목록에만 올리면 카드는 보이는데 누르면
-        // "찾을 수 없어요" 가 뜬다 — 안 보이는 것보다 나쁘다(2026-09-01 실측:
-        // draft 리그가 목록 밖인데 `/schedule` 은 200 이라 경로마다 답이 달랐다).
-        AND: [PUBLIC_COMPETITION_STATUS_WHERE],
-      },
+    // 목록과 **같은 조건**이어야 한다. 목록에만 올리면 카드는 보이는데 누르면 "찾을 수 없어요" 가
+    // 뜬다 — 안 보이는 것보다 나쁘다(2026-09-01 실측: draft 리그가 목록 밖인데 `/schedule` 은 200).
+    const row = await findPublicCompetitionDetail(this.prisma, {
+      where: { id: tournamentId },
       include: TOURNAMENT_DETAIL_INCLUDE,
     });
 
@@ -320,18 +309,10 @@ export class TournamentsReadService {
    * - 팀별 잔여 경기 수를 세어 `magicNumberOf`에 넘긴다
    */
   async getOverallStandings(tournamentId: string, user?: V1AuthUser) {
-    const tournament = await findPublicTournamentOnSurface(this.prisma, ALL_COMPETITION_KINDS, {
-      where: {
-        // 목록만 막으면 **id 를 아는 사람은 그대로 열 수 있다** — 대회 id 는 대진·순위
-        // 응답에 실려 나가므로 상세·순위에도 같은 조건을 건다(종류 조건은 헬퍼가 건다).
-        id: tournamentId,
-        deletedAt: null,
-        // **상세와 같은 조건이어야 한다.** 상세 화면은 이 순위를 **항상 함께** 부른다 —
-        // 상세만 열고 여기를 닫으면 화면이 열리자마자 순위 섹션이 에러가 된다.
-        // 실측(2026-09-01, #932 배포 전): 진행 리그는 상세·일정·통합순위가 다 200 인데
-        // 예정 리그만 상세·통합순위가 404 였다. 한 화면이 부르는 경로는 하나가 아니다.
-        AND: [PUBLIC_COMPETITION_STATUS_WHERE],
-      },
+    // **상세와 같은 조건이어야 한다.** 상세 화면은 이 순위를 **항상 함께** 부른다 — 상세만 열고 여기를
+    // 닫으면 화면이 열리자마자 순위 섹션이 에러가 된다(2026-09-01 실측: 예정 리그만 상세·통합순위가 404).
+    const tournament = await findPublicCompetitionDetail(this.prisma, {
+      where: { id: tournamentId },
       select: {
         id: true,
         kind: true,

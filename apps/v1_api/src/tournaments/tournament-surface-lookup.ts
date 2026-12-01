@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma, V1CompetitionKind } from '@prisma/client';
 import { PUBLIC_COMPETITION_WHERE } from '../common/competition/competition-visibility';
+import { PUBLIC_COMPETITION_STATUS_WHERE } from './tournaments-read.query';
 
 /**
  * **대회 단건 조회의 단 하나의 입구.**
@@ -108,6 +109,21 @@ export async function findPublicTournamentOnSurface<Args extends Prisma.V1Tourna
     },
   });
   return result as Prisma.V1TournamentGetPayload<Args> | null;
+}
+
+/**
+ * 공개 대회 상세(`GET /tournaments/:id`)와 그 통합 순위가 대회·리그를 여는 조건 — 맞지 않으면 둘 다 404 다.
+ * 이 함수 하나가 그 조건을 갖는다. 운영자 화면에 「참가자 화면이 열리는가」를 알리는 쪽
+ * (`GET /me/tournament-staff` 의 `tournamentPublic`)도 같은 함수로 묻는다.
+ */
+export function findPublicCompetitionDetail<Args extends Prisma.V1TournamentFindFirstArgs>(
+  db: TournamentSurfaceClient,
+  args: Args,
+) {
+  return findPublicTournamentOnSurface(db, ALL_COMPETITION_KINDS, {
+    ...args,
+    where: { AND: [PUBLIC_COMPETITION_STATUS_WHERE, args.where ?? {}] },
+  });
 }
 
 /**

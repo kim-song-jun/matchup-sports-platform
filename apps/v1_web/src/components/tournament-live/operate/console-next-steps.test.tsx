@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PublicDetailAccessContext } from '../result-public-view';
 import { ConsoleNextSteps } from './console-next-steps';
 
 const mocks = vi.hoisted(() => ({
@@ -86,6 +87,20 @@ describe('ConsoleNextSteps', () => {
     expect(screen.queryByRole('link', { name: /다음 경기/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /대회 결과 보기|순위표 보기/ })).toBeNull();
     expect(screen.queryByText('대회를 공개하면 참가자 화면에서 볼 수 있어요.')).toBeNull();
+  });
+
+  it('공개 상세가 닫힌 대회(배정 응답이 알려 줌): 공개 상세를 묻지 않고 이유 한 줄을 둔다', () => {
+    mocks.usePathname.mockReturnValue('/tournament-ops/tournaments/t-1/fixtures/f1/operate');
+    mocks.useV1Tournament.mockReturnValue({ data: undefined, isSuccess: false, isError: false, isPending: true });
+    render(
+      <PublicDetailAccessContext.Provider value="closed">
+        <ConsoleNextSteps tournamentId="t-1" fixtureId="f1" />
+      </PublicDetailAccessContext.Provider>,
+    );
+
+    expect(screen.getByText('대회를 공개하면 참가자 화면에서 볼 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /대회 결과 보기|순위표 보기/ })).toBeNull();
+    expect(mocks.useV1Tournament).toHaveBeenCalledWith('t-1', expect.objectContaining({ enabled: false }));
   });
 
   it('결과 고치기: 이 경기를 고른 채 고치는 화면으로 간다 — 어드민 표면', () => {

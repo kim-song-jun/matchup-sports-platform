@@ -220,6 +220,8 @@ function buildMyAssignmentsHarness(
   teamMatchRows: FakeTeamMatchRow[] = [],
   /** 조회하는 사용자가 활성 멤버인 팀(자기 팀 경기 제외 판정, MD-QA #193). */
   memberTeamIds: string[] = [],
+  /** 공개 상세 조회가 못 찾는(404) 대회. 공개 조건 자체는 `tournament-surface-kind` 통합 스펙이 실제 DB 로 대조한다. */
+  hiddenTournamentIds: string[] = [],
 ) {
   const findMany = jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
     const now = new Date();
@@ -254,6 +256,12 @@ function buildMyAssignmentsHarness(
   const prisma = {
     v1AdminUser: { findUnique: jest.fn().mockResolvedValue(admin) },
     v1TournamentStaffAssignment: { findMany, count: jest.fn() },
+    v1Tournament: {
+      findFirst: jest.fn(async ({ where }: { where: unknown }) => {
+        const asked = askedTournamentId(where);
+        return hiddenTournamentIds.includes(asked) ? null : { id: asked };
+      }),
+    },
     v1TeamMembership: {
       findMany: jest.fn(async ({ where }: { where: { teamId: { in: string[] } } }) =>
         where.teamId.in.filter((teamId) => memberTeamIds.includes(teamId)).map((teamId) => ({ teamId }))),
@@ -309,6 +317,18 @@ function buildMyAssignmentsHarness(
   };
 }
 
+/** 공개 상세 조회의 중첩 `where` 에서 묻는 대회 id 를 꺼낸다. */
+function askedTournamentId(where: unknown): string {
+  if (typeof where !== 'object' || where === null) return '';
+  const record = where as Record<string, unknown>;
+  if (typeof record.id === 'string') return record.id;
+  for (const value of Object.values(record)) {
+    const found = Array.isArray(value) ? value.map(askedTournamentId).find((id) => id !== '') ?? '' : askedTournamentId(value);
+    if (found !== '') return found;
+  }
+  return '';
+}
+
 function assignmentRow(overrides: Partial<FakeAssignmentRow> = {}): FakeAssignmentRow {
   return {
     id: 'assignment-1',
@@ -337,6 +357,28 @@ describe('TournamentOperationsStaffService.myAssignments', () => {
       select: expect.objectContaining({ tournament: { select: { title: true, status: true, kind: true } } }),
     }));
     expect(result.items[0]).toMatchObject({ tournamentStatus: 'closed', tournamentKind: 'regular_league' });
+  });
+
+  it('공개 대회 상세가 못 찾는 대회는 tournamentPublic false, 찾는 대회는 true 로 싣는다', async () => {
+    const { service, prisma } = buildMyAssignmentsHarness(
+      [
+        assignmentRow({ id: 'a-public', tournamentId: 'tournament-public' }),
+        assignmentRow({ id: 'a-private', tournamentId: 'tournament-private' }),
+        assignmentRow({ id: 'a-private-2', tournamentId: 'tournament-private', role: V1TournamentStaffRole.SUPPORT_READONLY }),
+      ],
+      null,
+      [],
+      [],
+      ['tournament-private'],
+    );
+    const result = await service.myAssignments(targetUserId);
+
+    expect(result.items.map((item) => [item.tournamentId, item.tournamentPublic]).sort()).toEqual([
+      ['tournament-private', false],
+      ['tournament-public', true],
+    ]);
+    // 같은 대회의 배정이 여럿이어도 대회마다 한 번만 묻는다.
+    expect(prisma.v1Tournament.findFirst).toHaveBeenCalledTimes(2);
   });
 
   it('리그 경기장 배정은 Details가 없어도 담당 경기에 표시하고 다른 리그·삭제 경기·잘못된 종류는 제외한다', async () => {

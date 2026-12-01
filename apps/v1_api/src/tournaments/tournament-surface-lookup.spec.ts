@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma, V1CompetitionKind } from '@prisma/client';
 import {
+  findPublicCompetitionDetail,
   findTournamentOnSurface,
   findTournamentOnSurfaceOrThrow,
   findPublicTournamentOnSurface,
@@ -10,6 +11,7 @@ import {
   type TournamentSurfaceClient,
 } from './tournament-surface-lookup';
 import { PUBLIC_COMPETITION_WHERE } from '../common/competition/competition-visibility';
+import { PUBLIC_COMPETITION_STATUS_WHERE } from './tournaments-read.query';
 
 /**
  * **이 스펙이 잡아야 하는 버그 세 가지** — 전부 조용히 통과하는 종류다:
@@ -155,5 +157,23 @@ describe('findPublicTournamentOnSurface', () => {
     expect(calls[0].where).toEqual({
       AND: [{ OR: [{ kind: V1CompetitionKind.regular_league }] }, { id: 'private-league' }],
     });
+  });
+});
+
+describe('findPublicCompetitionDetail', () => {
+  it('대회·리그 둘 다 허용하고 공개 범위·공개 상태 조건 뒤에 호출부 where 를 AND 로 건다', async () => {
+    const { client, calls } = captureClient(null);
+
+    await expect(findPublicCompetitionDetail(client, { where: { id: 'any' }, select: { id: true } })).resolves.toBeNull();
+
+    // 순서까지 단언한다 — 호출부 where 를 펴 넣으면 공개 조건이 덮여 비공개 대회가 열린다.
+    expect(calls[0].where).toEqual({
+      AND: [
+        tournamentKindCondition([V1CompetitionKind.regular_tournament, V1CompetitionKind.regular_league]),
+        PUBLIC_COMPETITION_WHERE,
+        { AND: [PUBLIC_COMPETITION_STATUS_WHERE, { id: 'any' }] },
+      ],
+    });
+    expect(calls[0].select).toEqual({ id: true });
   });
 });

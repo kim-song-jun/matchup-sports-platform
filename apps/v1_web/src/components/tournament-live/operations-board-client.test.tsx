@@ -8,6 +8,7 @@ import { TournamentOpsRoleProvider } from '@/components/tournament-ops/role-cont
 import { installViewport, resizeViewport } from '@/test/viewport';
 import type { V1TournamentOperationsBoardItem, V1TournamentStaffRole } from '@/types/api';
 import { OperationsBoardClient } from './operations-board-client';
+import { PublicDetailAccessContext, type PublicDetailAccess } from './result-public-view';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/live/t-1/operations',
@@ -83,6 +84,7 @@ let tournamentHidden = false;
 let hiddenMessage = '대회를 찾을 수 없어요.';
 // 열어 두는 동안 공개 상세 응답을 붙들어 「아직 모르는」 순간을 만든다.
 let detailGate: Promise<void> | null = null;
+let detailRequests = 0;
 const clientErrors: Array<{ context?: { path?: string } }> = [];
 // 단계 구성은 대회 운영자·플랫폼 운영자만 읽는다. 기본은 단계형이 아닌 대회(서버가 422 로 답한다).
 let stageView: unknown = null;
@@ -130,6 +132,7 @@ const server = setupServer(
   ),
   http.get('*/api/v1/tournament-ops/tournaments/:id/staff', () => ok({ items: scenario.staff })),
   http.get('*/api/v1/tournaments/:id', async () => {
+    detailRequests += 1;
     if (detailGate) await detailGate;
     return tournamentHidden
       ? HttpResponse.json({ status: 'error', statusCode: 404, code: 'TOURNAMENT_NOT_FOUND', message: hiddenMessage }, { status: 404 })
@@ -153,6 +156,7 @@ beforeEach(() => {
   tournamentHidden = false;
   hiddenMessage = '대회를 찾을 수 없어요.';
   detailGate = null;
+  detailRequests = 0;
   clientErrors.length = 0;
   stageView = null;
   stageRequests.length = 0;
@@ -162,13 +166,15 @@ beforeEach(() => {
   vi.setSystemTime(new Date(kst(D20, '10:15')));
 });
 
-function renderBoard(role: V1TournamentStaffRole = 'PLATFORM_OPS') {
+function renderBoard(role: V1TournamentStaffRole = 'PLATFORM_OPS', access: PublicDetailAccess = 'open') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <TournamentOpsRoleProvider role={role}>
-        <OperationsBoardClient tournamentId="t-1" />
-      </TournamentOpsRoleProvider>
+      <PublicDetailAccessContext.Provider value={access}>
+        <TournamentOpsRoleProvider role={role}>
+          <OperationsBoardClient tournamentId="t-1" />
+        </TournamentOpsRoleProvider>
+      </PublicDetailAccessContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -694,6 +700,47 @@ describe('OperationsBoardClient — 비공개 대회', () => {
 
     expect(screen.getByRole('link', { name: /참가자 화면 보기/ })).toHaveAttribute('href', '/tournaments/t-1');
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
+  });
+});
+
+describe('OperationsBoardClient — 공개 상세가 닫힌 대회는 공개 상세를 묻지 않는다', () => {
+  const REASON = '대회를 공개하면 참가자 화면에서 볼 수 있어요.';
+
+  // 내 배정 응답이 `tournamentPublic: false` 로 알려 준 대회다. 서버는 묻기만 하면 404 로 답한다.
+  it.each([
+    ['데스크톱', 1280],
+    ['폰', 390],
+  ])('%s: 보드는 이유 한 줄과 함께 그려지고, 공개 상세 요청은 새로고침 뒤에도 0 번이다', async (_label, width) => {
+    restoreViewport();
+    restoreViewport = installViewport(width);
+    tournamentHidden = true;
+    const user = userEvent.setup();
+    renderBoard('TOURNAMENT_DIRECTOR', 'closed');
+
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+    expect((await screen.findAllByRole('article')).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: '새로고침' }));
+    await waitFor(() => expect(operationRequests.length).toBeGreaterThan(1));
+    await settle();
+
+    expect(detailRequests).toBe(0);
+    expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
+  });
+
+  it('대조군: 열린 대회는 공개 상세를 한 번 묻고 링크를 보인다', async () => {
+    renderBoard('TOURNAMENT_DIRECTOR', 'open');
+
+    expect(await screen.findByRole('link', { name: /참가자 화면 보기/ })).toHaveAttribute('href', '/tournaments/t-1');
+    await settle();
+    expect(detailRequests).toBe(1);
+  });
+
+  it('배정 응답을 기다리는 동안(unknown)에도 묻지 않는다', async () => {
+    renderBoard('TOURNAMENT_DIRECTOR', 'unknown');
+
+    await screen.findByRole('button', { name: '새로고침' });
+    await settle();
+    expect(detailRequests).toBe(0);
   });
 });
 

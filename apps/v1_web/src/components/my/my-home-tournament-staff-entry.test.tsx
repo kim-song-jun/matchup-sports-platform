@@ -89,6 +89,7 @@ describe('MyHomePageClient — 대회 운영 진입점 노출 조건', () => {
             tournamentId: 't-1',
             tournamentTitle: '성수 5인제 컵',
             tournamentStatus: 'in_progress',
+            tournamentPublic: true,
             assignments: [{ id: 'a-1', role: 'FIELD_OPERATOR', fieldId: 'f-1', fieldName: 'A구장', version: 0, expiresAt: null }],
           },
         ],

@@ -191,7 +191,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
     void board.refetch();
     void fields.refetch();
     void staff.refetch();
-    void tournament.refetch();
+    if (!tournament.notPublic) void tournament.refetch();
     if (canDecideTies && stageView.isSuccess) void stageView.refetch();
   };
 

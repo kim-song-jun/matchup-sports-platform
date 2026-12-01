@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SCOREBOARD_LAYOUT } from './scoreboard-constants';
 import { GLOBALS, styleOf } from './scoreboard-css-source';
+import { standingsDensity } from './scoreboard-model';
 
 // jsdom 은 레이아웃을 계산하지 않는다. 판 안에 들어가는지는 스타일시트의 u 값으로 셈하고,
 // 실제 글자 줄 높이와 맞는지는 실제 브라우저에서만 확인된다(1920×1080·1280×720).
@@ -63,11 +64,24 @@ function rowU(density: 'roomy' | 'normal' | 'dense'): number {
   return font * lineHeightOf('.cTable') + 2 * inU(styleOf(`${table} td`)['padding-block']) + BORDER_U;
 }
 
+/** 경기 중 칩이 이름 아래 줄을 쓰는 행의 높이(u). 이름 줄은 단계의 글자 크기(이름 칸이 글자를 줄이는 경우의 윗한계)로 잡는다. */
+function liveRowU(density: 'roomy' | 'normal' | 'dense'): number {
+  const table = `.cTable[data-density="${density}"]`;
+  const lineHeight = lineHeightOf('.cTable');
+  const font = inU(styleOf(table)['font-size']);
+  const stack =
+    font * lineHeight +
+    inU(styleOf('.cTeamCell').gap) +
+    inU(styleOf('.cRowChip')['font-size']) * lineHeight +
+    2 * inU(styleOf('.cTeamCell .cRowChip')['padding-block']);
+  return Math.max(font * lineHeight, stack) + 2 * inU(styleOf(`${table} td`)['padding-block']) + BORDER_U;
+}
+
 describe('전광판 순위표 — 한 쪽 최대 행이 안내 줄과 함께 판 안에 들어간다', () => {
   const TIERS = [
     ['roomy', SCOREBOARD_LAYOUT.standingsRoomyRows],
     ['normal', SCOREBOARD_LAYOUT.standingsNormalRows],
-    ['dense', SCOREBOARD_LAYOUT.standingsRowsPerPage],
+    ['dense', SCOREBOARD_LAYOUT.standingsDenseRows],
   ] as const;
 
   it('단계마다 그 단계의 최대 행 수가 쓸 수 있는 높이 안에 든다(진출선 행의 2px 테두리·여유 포함)', () => {
@@ -76,6 +90,19 @@ describe('전광판 순위표 — 한 쪽 최대 행이 안내 줄과 함께 판
     expect(budget).toBeGreaterThan(0);
     for (const [density, maxRows] of TIERS) {
       expect(maxRows * rowU(density) + BORDER_U + SLACK_U, `${density} ${maxRows}행`).toBeLessThanOrEqual(budget);
+    }
+  });
+
+  it('한 쪽의 어떤 행 수·경기 중 행 수 조합도 그 조합이 고르는 단계의 높이로 판 안에 든다 — 경기 중 칩이 이름 아래 줄을 써도 행이 잘리지 않는다', () => {
+    const budget = rowsBudgetU();
+    const cap = SCOREBOARD_LAYOUT.standingsRowsPerPage;
+
+    for (let rows = 1; rows <= cap; rows += 1) {
+      for (let live = 0; live <= rows; live += 1) {
+        const tier = standingsDensity(rows, live);
+        const height = (rows - live) * rowU(tier) + live * liveRowU(tier);
+        expect(height + BORDER_U + SLACK_U, `${rows}행 중 ${live}행 경기 중(${tier})`).toBeLessThanOrEqual(budget);
+      }
     }
   });
 

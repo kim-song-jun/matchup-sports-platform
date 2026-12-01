@@ -32,6 +32,8 @@ import {
   sideName,
   sideTeamKey,
   standingTeamKey,
+  standingsDensity,
+  teamNameWidthEm,
   todayEntries,
   upcomingEntries,
   visibleScore,
@@ -306,6 +308,23 @@ describe('표시 값', () => {
     expect(sideTeamKey({ registrationId: 'reg-1', teamId: 'team-1', teamName: '합정 FS' })).toBe('team-1');
   });
 
+  it('팀 이름 폭 어림: 한글은 글자당 1, 영문·숫자 0.65, 공백 0.3 — 이름 칸에 글자 크기를 맞추는 근거', () => {
+    expect(teamNameWidthEm('가나다라마바사아자차')).toBe(10);
+    expect(teamNameWidthEm('수용 테스트팀1')).toBeCloseTo(6.95);
+    expect(teamNameWidthEm('FC')).toBeCloseTo(1.3);
+    expect(teamNameWidthEm('')).toBe(0);
+  });
+
+  it('순위표 단계: 경기 중인 행은 이름 아래 칩 줄만큼 높아 가중치를 얹어 센다 — 한 줄도 판 밖으로 나가지 않게 단계가 내려간다', () => {
+    expect(standingsDensity(6, 0)).toBe('roomy');
+    expect(standingsDensity(5, 1)).toBe('roomy');
+    expect(standingsDensity(6, 1)).toBe('normal');
+    expect(standingsDensity(5, 4)).toBe('normal');
+    expect(standingsDensity(6, 3)).toBe('normal');
+    expect(standingsDensity(6, 4)).toBe('dense');
+    expect(standingsDensity(6, 6)).toBe('dense');
+  });
+
   it('머리 장소: 대회는 detail.venue, 리그는 오늘 경기장 하나면 이름·여럿이면 n곳·없으면 null', () => {
     expect(headerPlace('tournament', { venue: '망원 시민체육공원' }, [])).toBe('망원 시민체육공원');
     expect(headerPlace('tournament', { venue: null }, [lg()])).toBeNull();
@@ -375,26 +394,40 @@ describe('오른쪽 판 — 대회', () => {
     expect(page).toMatchObject({ cutAfter: null, cutLabel: null });
   });
 
-  it('순위 행이 없는 조는 쪽이 없고, 한 쪽은 10행까지 — 둘째 쪽 제목 끝에 2, 선은 선이 있는 쪽에만', () => {
+  it('순위 행이 없는 조는 쪽이 없고, 한 쪽은 6행까지 — 넘으면 고르게 나눠 둘째 쪽부터 제목 끝에 2, 선은 선이 있는 쪽에만', () => {
     const detail = makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: 2 }), makeGroup({ id: 'group-b', name: 'B조', sortOrder: 2, advanceCount: 2 }), makeGroup({ id: 'g-qf', phase: 'quarter', sortOrder: 5 })] });
     const pages = rightPanelPages(detail, input({ standings: standingsFor('group-a', 'A조', 12) }));
     expect(pages.map((p) => p.title)).toEqual(['A조 순위', 'A조 순위 2']);
     expect(pages[0]).toMatchObject({ cutAfter: 2, cutLabel: '2위까지 8강' });
     expect(pages[1]).toMatchObject({ cutAfter: null, cutLabel: null });
-    expect(pages[0].kind === 'standings' && pages[0].rows).toHaveLength(10);
-    expect(pages[1].kind === 'standings' && pages[1].rows.map((r) => r.position)).toEqual([11, 12]);
+    expect(pages[0].kind === 'standings' && pages[0].rows).toHaveLength(6);
+    expect(pages[1].kind === 'standings' && pages[1].rows.map((r) => r.position)).toEqual([7, 8, 9, 10, 11, 12]);
   });
 
-  it('진출선이 쪽 경계에 닿으면 — 마지막 줄 아래(10위까지)이거나 다음 쪽 첫 줄 아래(11위까지), 한 번만 그린다', () => {
-    const cutAt = (advanceCount: number) =>
+  it('한 쪽 상한을 넘으면 쪽마다 행 수를 고르게 나눈다 — 한 줄만 남은 쪽이 생기지 않는다', () => {
+    const sizes = (count: number) =>
+      rightPanelPages(makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: null })] }), input({ standings: standingsFor('group-a', 'A조', count) })).map(
+        (page) => (page.kind === 'standings' ? page.rows.length : -1),
+      );
+
+    expect(sizes(6)).toEqual([6]);
+    expect(sizes(7)).toEqual([4, 3]);
+    expect(sizes(10)).toEqual([5, 5]);
+    expect(sizes(13)).toEqual([5, 5, 3]);
+  });
+
+  it('진출선이 쪽 경계에 닿으면 — 마지막 줄 아래(6위까지)이거나 다음 쪽 첫 줄 아래(7위까지), 한 번만 그린다', () => {
+    const cutAt = (advanceCount: number, count = 12) =>
       rightPanelPages(
         makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount }), makeGroup({ id: 'g-qf', phase: 'quarter', sortOrder: 5 })] }),
-        input({ standings: standingsFor('group-a', 'A조', 12) }),
+        input({ standings: standingsFor('group-a', 'A조', count) }),
       ).map((page) => (page.kind === 'standings' ? page.cutAfter : 'x'));
 
-    expect(cutAt(10)).toEqual([10, null]);
-    expect(cutAt(11)).toEqual([null, 1]);
+    expect(cutAt(6)).toEqual([6, null]);
+    expect(cutAt(7)).toEqual([null, 1]);
     expect(cutAt(12)).toEqual([null, null]);
+    // 쪽 크기가 5 로 고르게 나뉜 세 쪽에서도 선은 실제 쪽 크기를 기준으로 제 쪽에 선다
+    expect(cutAt(7, 13)).toEqual([null, 2, null]);
   });
 
   describe('대진 쪽', () => {
@@ -554,7 +587,7 @@ describe('오른쪽 판 — 리그', () => {
     expect(pages.map((p) => p.title)).toEqual(['1부 순위', '1부 순위 2', '3주차 경기']);
     expect(pages.some((p) => p.kind === 'bracket')).toBe(false);
     expect(pages[0]).toMatchObject({ cutAfter: null, cutLabel: null });
-    expect(pages[0].kind === 'standings' && pages[0].rows).toHaveLength(10);
+    expect(pages[0].kind === 'standings' && pages[0].rows).toHaveLength(6);
     expect(pages[2].kind === 'matchday' && pages[2].entries.map((x) => x.fixtureId)).toEqual(['m1', 'm2']);
   });
 

@@ -534,6 +534,54 @@ describe('오른쪽 판 — 대회', () => {
     expect(chipRows[1]).toContain('A조3팀');
   });
 
+  describe('경기 중 칩이 붙은 행', () => {
+    const NAMES = ['수용 테스트팀1', '수용 테스트팀2', '수용 테스트팀3', '가나다라마바사아자차', '수용 테스트팀5', '수용 테스트팀6'];
+    const oneGroup = makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: null })] });
+    const rowsOf = (count: number) =>
+      NAMES.slice(0, count).map((teamName, i) =>
+        makeStanding({ groupId: 'group-a', groupName: 'A조', registrationId: `group-a-r${i + 1}`, teamId: `group-a-t${i + 1}`, teamName, position: i + 1 }),
+      );
+    const teamOf = (i: number) => ({ registrationId: `group-a-r${i}`, teamId: `group-a-t${i}`, teamName: NAMES[i - 1] });
+    /** 앞에서부터 `liveTeams` 팀이 경기 중이도록 두 팀씩 한 경기로 묶는다. */
+    const liveFor = (liveTeams: number) =>
+      Array.from({ length: Math.ceil(liveTeams / 2) }, (_, i) =>
+        liveAt(FIELD_NAMES[i], { home: teamOf(2 * i + 1), away: 2 * i + 2 <= liveTeams ? teamOf(2 * i + 2) : side('x', '밖의팀') }),
+      );
+    const table = () => within(right()).getByRole('table');
+    const bodyRows = () => within(table()).getAllByRole('row').slice(1);
+
+    it('경기 중인 행도 팀 이름이 처음부터 끝까지 그대로 있고 칩 글자가 같은 행에 있다 — 이름을 JS 로 자르지 않는다', () => {
+      renderBoard({ entries: liveFor(4), detail: oneGroup, standings: rowsOf(6) });
+
+      const rows = bodyRows();
+      for (const [index, name] of NAMES.slice(0, 4).entries()) {
+        expect(within(rows[index]).getByText(name)).toBeInTheDocument();
+        expect(within(rows[index]).getByText('경기 중')).toBeInTheDocument();
+        expect(rows[index].textContent).not.toContain('…');
+      }
+      expect(within(rows[4]).queryByText('경기 중')).toBeNull();
+    });
+
+    it('표에는 가장 긴 팀 이름의 폭 어림이 실린다 — 이름 칸이 그 길이에 맞춰 글자를 줄이는 근거', () => {
+      renderBoard({ entries: liveFor(2), detail: oneGroup, standings: rowsOf(6) });
+
+      expect(table().style.getPropertyValue('--sb-name-em')).toBe('10');
+    });
+
+    it('경기 중인 행이 없으면 6행도 가장 큰 단계, 경기 중인 행이 늘면 행 높이가 모자라지 않게 한 단계씩 내려간다', () => {
+      const density = (liveTeams: number) => {
+        const view = renderBoard({ entries: liveFor(liveTeams), detail: oneGroup, standings: rowsOf(6) });
+        const value = table().getAttribute('data-density');
+        view.unmount();
+        return value;
+      };
+
+      expect(density(0)).toBe('roomy');
+      expect(density(2)).toBe('normal');
+      expect(density(6)).toBe('dense');
+    });
+  });
+
   it('안내 문구는 이 쪽 팀이 경기 중일 때와 쪽이 여럿일 때만 그 부분을 붙인다', () => {
     const { rerender } = render(<BoardC {...boardProps({ entries: [liveSeongsu], detail: tournamentDetail, standings: twoGroups })} />);
     expect(within(right()).getByText('진행 중인 경기는 결과가 확정되면 순위에 들어가요 · 15초마다 다음 화면')).toBeInTheDocument();

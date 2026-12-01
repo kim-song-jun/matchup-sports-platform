@@ -1034,7 +1034,7 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
 |---|---|
 | GET /admin/tournaments/:id/stages | 대회별 admin/director 조회 권한. config, revision, pools, 확정 참가팀 목록 반환 |
 | POST /admin/tournaments/:id/stages/generate | 대회 mutation 권한. `{expectedRevision}`. 미정 대진 전체 생성; 이미 대진이 있으면 거부 |
-| PUT /admin/tournaments/:id/stages/assignment | 대회 mutation 권한. `{expectedRevision,poolKey,registrationIds,sourceVersion,reason?}`. 해당 편성 전체 참가팀만 원자적 확정 |
+| PUT /admin/tournaments/:id/stages/assignment | 대회 mutation 권한. `{expectedRevision,poolKey,registrationIds,sourceVersion,reason?}`. 해당 편성 전체 참가팀만 원자적 확정. 이미 확정해 낡지 않은 배정(자리 순서·reason·`overrideCandidates`·`sourceVersion` 모두 같음)을 다시 보내면 `expectedRevision`이 옛 값이어도(재시도·두 번 누르기) 아무것도 바꾸지 않고 200으로 현재 상태를 돌려준다(revision·감사 기록·진출 알림 그대로). 값이 하나라도 다르면 옛 revision은 `STAGE_PLAN_STALE` 409다. 초안·낡은 확정은 같은 팀이어도 새로 확정한다 |
 
 - 조회 pool: stageKey/stageName/stageIndex, generated/assigned/complete/started/stale, slots,
   registrationIds, candidates(자리별 가능한 팀), sourceVersion, standings, fixtureIds를 제공한다.
@@ -1043,8 +1043,10 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
   순위 출처 밖 배정은 아래 명시적 `overrideCandidates` 계약으로만 허용한다.
 - expectedRevision/sourceVersion으로 409 STAGE_PLAN_STALE, 잘못된 구성/출처/팀은 422 STAGE_PLAN_INVALID,
   시작/기록 있는 편성은 409 BRACKET_LOCKED, 단계 전용 API를 거치지 않는 팀·구조 변경은 409 STAGE_MANAGEMENT_REQUIRED.
-- mutation은 competition advisory lock과 Game 행 순서 잠금으로 직렬화한다. 중복 클릭/구버전 재시도는409이며
-  클라이언트는 GET으로 현재 확정 결과를 확인한다. 성공한 쓰기 결과의 조회도 같은 tx에서 수행한다.
+- mutation은 competition advisory lock과 Game 행 순서 잠금으로 직렬화한다. 배정 확정(`stages/assignment`)을 같은 값으로
+  다시 보내면(중복 클릭·구버전 재시도) 200으로 현재 상태를 돌려주고, 값이 다른 구버전 요청은 409이며 클라이언트는 GET으로
+  현재 확정 결과를 확인한다. 재전송이 될 수 없는 구버전 요청(초안·정정 확인·확정이 없거나 초안만 저장된 편성)은 Game 행 잠금 전에 409다.
+  성공한 쓰기 결과의 조회도 같은 tx에서 수행한다.
 - 예선 결과 정정은 저장한 참가팀을 자동 교체하지 않는다. sourceVersion이 달라지면 stale로 표시하고
   시작 전 편성은 최신 후보로 재확정한다. 시작한 편성의 배정은 유지하고 운영자가 정정 영향을 확인한다.
 - 경기 시작은 해당 편성 배정 확정·유효성을 검증하며, 미확정/철회 팀/정정 stale은409 STAGE_ASSIGNMENT_REQUIRED.

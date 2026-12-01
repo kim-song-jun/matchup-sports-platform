@@ -35,7 +35,7 @@ import { LEAGUE_TIE_BREAK_ORDER } from './league-tie-break';
 import type { LeagueState } from './league-state';
 import { findPublicTournamentOnSurface } from '../tournaments/tournament-surface-lookup';
 import { isRegistrationWindowOpen } from '../tournaments/registration-window';
-import { shouldHideParticipantIdentity } from '../tournaments/tournament-detail.presenter';
+import { shouldHideLeagueParticipants } from '../tournaments/tournament-detail.presenter';
 import { TOURNAMENT_VENUE_SELECT, tournamentVenueSnapshot } from '../places/tournament-venue';
 import { CAPACITY_HOLD_STATUSES, countPendingCapacityReservations, isCapacityFull } from '../tournaments/registration-capacity';
 import { findConvertedSeasonTiers } from './league-season-link';
@@ -916,8 +916,8 @@ export class LeagueMatchPublicService {
       // 내부 모집 창 판정이다. 공개 상세는 확정·결제 대기 점유를 더해 정원도 함께 검사한다.
       // 접수 중·마감 전 조건은 등록 서비스와 같은 함수(registration-window.ts)를 쓴다.
       registrationOpen: isRegistrationWindowOpen(status, registrationDeadlineAt),
-      // 접수 중에는 공개 응답에서 참가팀을 감춘다(대회·통합 순위와 같은 판정 함수). 접수를 마감하면 보인다.
-      participantsHidden: shouldHideParticipantIdentity(status, false),
+      // 접수 전(초안)·접수 중에는 공개 응답에서 참가팀을 감춘다(통합 순위와 같은 판정 함수). 접수를 마감하면 보인다.
+      participantsHidden: shouldHideLeagueParticipants(status, false),
     };
   }
 }

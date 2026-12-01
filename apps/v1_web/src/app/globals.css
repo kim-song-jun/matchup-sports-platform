@@ -5707,6 +5707,8 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 700;
   line-height: 1.25;
   color: var(--text-strong);
+  /* 넘치면 띄어쓰기에서 먼저 나눈다('수용 테스트팀1' → '수용 / 테스트팀1'). 띄어쓰기 없이 긴 이름만 글자 사이에서 끊는다. */
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 

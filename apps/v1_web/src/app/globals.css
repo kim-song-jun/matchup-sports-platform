@@ -5722,10 +5722,12 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   position: absolute;
   top: var(--spacing-3);
   right: var(--spacing-3);
-  z-index: 1;
+  /* z-index 를 주지 않는다 — 주면 쌓임 맥락이 생겨 이 안에 그려지는 ⋯ 메뉴 바텀시트(스크림 z 38·시트 z 40)가 그 층에
+   * 갇히고, 탭 막대(z 10)·팀 채팅 버튼(z 30)이 시트 위로 올라온다(2026-12-01 alpha). 문서 순서만으로 배너 위에 그려진다. */
 }
 
-.tm-team-profile-corner .tm-btn {
+/* 배너 위 버튼에만 — 자손 선택자면 이 안에 그려지는 바텀시트의 닫기(X) 버튼까지 동그라미·그림자가 붙는다. */
+.tm-team-profile-corner > .tm-btn {
   border-radius: var(--radius-pill);
   background: var(--card-surface);
   color: var(--text-strong);

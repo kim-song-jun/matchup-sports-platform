@@ -811,16 +811,22 @@
   border-block-end: 2px solid var(--blue500);
 }
 
+/* 경기 중 칩은 이름 아래 줄에 둔다 — 이름이 칩 폭만큼 잘리지 않는다. 이 칸의 폭이 이름 글자 크기의 기준(container). */
 .cTeamCell {
   display: flex;
-  align-items: center;
-  gap: calc(0.6 * var(--sb-u));
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(0.1 * var(--sb-u));
   min-inline-size: 0;
+  container-type: inline-size;
 }
 
+/* 쪽에서 가장 긴 이름이 한 줄에 들도록 단계 글자를 줄인다(바닥은 sm). 그래도 넘으면 말줄임. */
 .cTeamCellName {
+  max-inline-size: 100%;
   min-inline-size: 0;
   overflow: hidden;
+  font-size: min(1em, max(var(--sb-text-sm), calc(100cqw / var(--sb-name-em, 1))));
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -828,6 +834,10 @@
 .cRowChip {
   flex: 0 0 auto;
   font-size: var(--sb-text-xs);
+}
+
+.cTeamCell .cRowChip {
+  padding-block: calc(0.1 * var(--sb-u));
 }
 
 .cNote {

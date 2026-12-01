@@ -2843,10 +2843,11 @@ label.tm-btn:focus-within {
   outline-offset: 2px;
 }
 
-/* [P1 disabled] 브라우저 기본 스타일 대신 명시적 비활성 토큰 적용 */
+/* [P1 disabled] 브라우저 기본 스타일 대신 명시적 비활성 토큰 적용.
+ * background 단축 속성은 .tm-input-select 의 화살표 그림·반복·위치까지 초기화하므로 색만 바꾼다. */
 .tm-input:disabled,
 .tm-input[disabled] {
-  background: var(--grey100);
+  background-color: var(--grey100);
   color: var(--text-caption);
   cursor: not-allowed;
   opacity: 1; /* 브라우저 기본 opacity 오버라이드 */

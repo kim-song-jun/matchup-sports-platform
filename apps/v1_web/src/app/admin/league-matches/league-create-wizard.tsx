@@ -68,7 +68,7 @@ export interface LeagueCreatePrefill {
   plannedFixtureCount: string;
   /** 지난 리그의 팀 파울 기준(개). 빈 문자열·생략 = 기본값(5개). */
   teamFoulThreshold?: string;
-  /** 지난 리그의 관전 화면 팀 파울 표시 여부. 생략 = 켜짐. */
+  /** 지난 리그의 관전 화면 팀 파울 표시 여부. 생략 = 꺼짐. */
   showTeamFouls?: boolean;
   /** 지난 리그의 피리어드(분). 있으면 만든 직후 새 리그에 저장한다. */
   periodMinutes: string[] | null;
@@ -104,8 +104,8 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
   const [maxTeams, setMaxTeams] = useState(prefill?.maxTeams ?? '');
   // 비워 두면 기본값(5개)이다 — 비워 두는 것이 정상 상태라 기본값을 채워 두지 않는다.
   const [teamFoulThreshold, setTeamFoulThreshold] = useState(prefill?.teamFoulThreshold ?? '');
-  // 관전 화면에 진행 중 팀 파울을 보여줄지 — 기본 켜짐. 리그를 연 뒤에도 규정 탭에서 바꿀 수 있다.
-  const [showTeamFouls, setShowTeamFouls] = useState(prefill?.showTeamFouls ?? true);
+  // 관전 화면에 진행 중 팀 파울을 보여줄지 — 기본 꺼짐. 리그를 연 뒤에도 규정 탭에서 바꿀 수 있다.
+  const [showTeamFouls, setShowTeamFouls] = useState(prefill?.showTeamFouls ?? false);
   // Covers create + period lookup/save so the button stays locked until the whole flow settles.
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);

@@ -102,7 +102,7 @@ function buildFakePrisma(options: {
   events: (FakeGoalEvent | FakeFoulEvent)[];
   /** 대회에 저장된 팀 파울 기준(`V1Tournament.teamFoulThreshold`). 기본값 undefined = 비어 있음(기본 5개). */
   teamFoulThreshold?: number | null;
-  /** 대회의 관전 화면 팀 파울 표시 여부(`V1Tournament.showTeamFouls`). 기본값 undefined = 켜짐. */
+  /** 대회의 관전 화면 팀 파울 표시 여부(`V1Tournament.showTeamFouls`). 테스트 헬퍼의 기본값 undefined = 켜짐(저장소의 새 대회 기본값 꺼짐과는 별개). */
   showTeamFouls?: boolean;
   /** Issue #377 -- this fixture's assigned field, for the staff-bypass scope tests below. */
   fieldId?: string | null;

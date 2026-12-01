@@ -71,7 +71,7 @@ const toDraft = (tournament: V1Tournament): RulesDraft => ({
   yellowLimit: numberText(tournament.yellowAccumulationLimit),
   redSuspension: numberText(tournament.redCardSuspensionMatches),
   teamFoulThreshold: numberText(tournament.teamFoulThreshold),
-  showTeamFouls: tournament.showTeamFouls ?? true,
+  showTeamFouls: tournament.showTeamFouls ?? false,
 });
 
 const noteCls = 'text-[length:var(--font-size-caption)] text-[var(--text-muted)]';
@@ -146,7 +146,7 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
       if (redSuspension !== (base.redCardSuspensionMatches ?? null)) changes.redCardSuspensionMatches = redSuspension;
       if (teamFoulThreshold !== (base.teamFoulThreshold ?? null)) changes.teamFoulThreshold = teamFoulThreshold;
       // 관전 화면 팀 파울 표시 — 바뀐 때만 보낸다. 팀 파울 기준처럼 대회가 시작된 뒤에도 바꿀 수 있다.
-      if (draft.showTeamFouls !== (base.showTeamFouls ?? true)) changes.showTeamFouls = draft.showTeamFouls;
+      if (draft.showTeamFouls !== (base.showTeamFouls ?? false)) changes.showTeamFouls = draft.showTeamFouls;
 
       const steps = periods.buildSteps(ctx.patchPeriods);
       if (Object.keys(changes).length > 0) {

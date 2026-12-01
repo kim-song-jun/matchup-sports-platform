@@ -354,6 +354,8 @@ export class TournamentsReadService {
     // 404 대신 빈 표를 주는 것이 더 나쁘다 — 에러가 아니라 "아직 순위가 없다" 로 읽힌다.
     // 그래서 종류로 갈라 리그 축에서 같은 모양을 만든다.
     if (tournament.kind === V1CompetitionKind.regular_league) {
+      // 리그는 접수 중에 일반 방문자에게 참가팀을 이름 없는 줄까지 통째로 감춘다(운영자·스태프는 예외 — `hideIdentity`).
+      // 접수를 마감하면(상태가 `open` 을 벗어나면) 보인다. 대회와 달리 이름만 가리지 않고 줄 자체를 내려주지 않는다.
       return this.leagueOverallStandings(tournamentId, hideIdentity, tournament.status === 'completed');
     }
 
@@ -546,7 +548,7 @@ export class TournamentsReadService {
           );
 
     return {
-      standings: leagueStandings.map((row) => ({
+      standings: hideIdentity ? [] : leagueStandings.map((row) => ({
         // `registrationId` 는 **싣지 않는다.** 리그엔 참가 등록 개념이 없다 — teamId 를 그
         // 이름으로 담으면 값을 함께 실어도 **이름이 팀 id 를 담는 상태**가 그대로 남고,
         // 나중에 그 값으로 등록을 조회하는 코드가 생기는 순간 터진다.

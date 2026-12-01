@@ -99,6 +99,8 @@ describe('GET /league-matches/:leagueId/standings', () => {
       .set('x-v1-user-id', ownerUserId)
       .send({ weeksCount: 1 });
     const teamMatchId = fixturesRes.body.data.teamMatchIds[0];
+    // 참가팀은 접수를 마감(초안·접수 중이 아님)해야 공개된다 — 순위표를 보려면 시즌이 시작된 상태여야 한다.
+    await prisma.v1Tournament.update({ where: { id: leagueId }, data: { status: 'in_progress' } });
 
     // 1단계: 아직 공식 결과 없음 — 순위표는 비고 pendingFixtures에 1건.
     // calculateLeagueStandings(Task 2)는 미확정 팀도 played=0 행으로 항상 채워 반환하도록
@@ -181,6 +183,8 @@ describe('GET /league-matches/:leagueId/standings', () => {
       .set('x-v1-user-id', ownerUserId)
       .send({ weeksCount: 1 });
     const teamMatchId = fixturesRes.body.data.teamMatchIds[0];
+    // 참가팀은 접수를 마감(초안·접수 중이 아님)해야 공개된다 — 순위표를 보려면 시즌이 시작된 상태여야 한다.
+    await prisma.v1Tournament.update({ where: { id: leagueId }, data: { status: 'in_progress' } });
     const game = await prisma.v1Game.findUniqueOrThrow({ where: { teamMatchId } });
 
     // **SUBMITTED 리비전만** 만든다 — 공식 포인터도, official fact 도 만들지 않는다.

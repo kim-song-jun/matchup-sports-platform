@@ -229,12 +229,15 @@ describe('통합 순위 — 정규 리그 거울 행 (real DB)', () => {
       expect(detail.teamIds).toEqual([]);
       expect(detail.fixtures.every((fixture) => fixture.homeTeamId === null && fixture.awayTeamId === null)).toBe(true);
       expect(detail.confirmedCount).toBe(3); // 팀 수(숫자)는 그대로 — 이름·ID 만 가린다
+      // 팀으로 거르는 목록으로도 이 리그에 팀이 들어 있는지 알 수 없다.
+      expect((await publicLeague.list({ teamId: ids.teamA } as never)).items.map((item) => item.leagueId)).not.toContain(ids.league);
       }
 
       await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: 'closed' } });
       expect((await read.getOverallStandings(ids.league)).standings).toHaveLength(3);
       expect((await publicLeague.standings(ids.league)).standings.map((row) => row.teamName).sort()).toEqual(['A팀', 'B팀', 'C팀']);
       expect((await publicLeague.detail(ids.league)).teamIds).toHaveLength(3);
+      expect((await publicLeague.list({ teamId: ids.teamA } as never)).items.map((item) => item.leagueId)).toContain(ids.league);
     } finally {
       await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: before.status } });
     }

@@ -35,6 +35,7 @@ import { LEAGUE_TIE_BREAK_ORDER } from './league-tie-break';
 import type { LeagueState } from './league-state';
 import { findPublicTournamentOnSurface } from '../tournaments/tournament-surface-lookup';
 import { isRegistrationWindowOpen } from '../tournaments/registration-window';
+import type { V1AuthUser } from '../auth/v1-auth-user';
 import { shouldHideLeagueParticipants } from '../tournaments/tournament-detail.presenter';
 import { TOURNAMENT_VENUE_SELECT, tournamentVenueSnapshot } from '../places/tournament-venue';
 import { CAPACITY_HOLD_STATUSES, countPendingCapacityReservations, isCapacityFull } from '../tournaments/registration-capacity';
@@ -105,7 +106,9 @@ export class LeagueMatchPublicService {
       isPublic: true,
       ...(query.sportId ? { sportId: query.sportId } : {}),
       ...(query.regionId ? { regionId: query.regionId } : {}),
-      ...(query.teamId ? { registrations: { some: { teamId: query.teamId, status: 'confirmed' } } } : {}),
+      // 팀으로 거르면 "이 팀이 어느 리그에 들어 있나"를 묻는 셈이라, 참가팀을 감추는 상태(초안·접수 중)의 리그는 뺀다.
+      // 팀원은 `listMine`·팀 참가 목록으로 본다.
+      ...(query.teamId ? { registrations: { some: { teamId: query.teamId, status: 'confirmed' } }, AND: [{ status: { notIn: ['draft', 'open'] as const } }] } : {}),
     };
 
     // query.state 필터가 있으면 애초에 상태 하나만 보므로 그룹핑이 필요 없다 -- 그
@@ -440,7 +443,7 @@ export class LeagueMatchPublicService {
     };
   }
 
-  async detail(leagueId: string) {
+  async detail(leagueId: string, user?: V1AuthUser) {
     const league = await this.loadLeague(leagueId);
     const pendingPaymentCount = await countPendingCapacityReservations(this.prisma, leagueId);
     const fixtures = await this.prisma.v1TeamMatch.findMany({
@@ -512,6 +515,7 @@ export class LeagueMatchPublicService {
               state: LEAGUE_STATE_BY_STATUS[status],
               registrationOpen: isRegistrationWindowOpen(status, rest.registrationDeadlineAt)
                 && !isCapacityFull({ kind, teamCount, maxTeams }, _count.registrations),
+              participantsHidden: shouldHideLeagueParticipants(status, false),
             })),
           );
     // 신청이 마감된 리그가 "다음 회차로 신청하기"를 걸 대상 — 같은 티어의 바로 다음 시즌.
@@ -530,6 +534,13 @@ export class LeagueMatchPublicService {
     const nextSeasonTiers = league.seriesId === null && nextRound === undefined && league.state === 'completed'
       ? await findConvertedSeasonTiers(this.prisma, league.id)
       : [];
+    // 다음 시즌·전환 티어가 참가팀을 감추는 상태(초안·접수 중)면 로그인한 사람의 **자기 팀**만 알려 준다 —
+    // 화면이 "우리 팀은 이미 다음 시즌에 참가 확정" 을 가르는 데 쓰고, 남의 팀은 나가지 않는다(MD-QA #208).
+    const hiddenLinked = [nextRound, ...nextSeasonTiers].some((linked) => linked?.participantsHidden === true);
+    const myTeamIds = hiddenLinked && user !== undefined
+      ? new Set((await this.prisma.v1TeamMembership.findMany({ where: { userId: user.id, status: 'active' }, select: { teamId: true } })).map((row) => row.teamId))
+      : new Set<string>();
+    const visibleTeamIds = (hidden: boolean, teamIds: string[]) => (hidden ? teamIds.filter((teamId) => myTeamIds.has(teamId)) : teamIds);
 
     return {
       leagueId: league.id,
@@ -583,11 +594,11 @@ export class LeagueMatchPublicService {
             registrationOpen: nextRound.registrationOpen,
             registrationDeadlineAt: nextRound.registrationDeadlineAt?.toISOString() ?? null,
             // 다음 시즌에 이미 확정된 팀 — 화면이 그 팀에게 재참가 신청 대신 '다음 시즌 보기'를 건다(MD-QA #208).
-            teamIds: nextRound.registrations.map((entry) => entry.teamId),
+            teamIds: visibleTeamIds(nextRound.participantsHidden, nextRound.registrations.map((entry) => entry.teamId)),
           },
       // 독립 리그가 이어 가는 지난 시즌. 공개되지 않은 리그면 null 이다.
       previousRound: previousRound === undefined ? null : { leagueId: previousRound.id, title: previousRound.title },
-      nextSeasonTiers,
+      nextSeasonTiers: nextSeasonTiers.map(({ participantsHidden, teamIds, ...tier }) => ({ ...tier, teamIds: visibleTeamIds(participantsHidden, teamIds) })),
       teamIds: league.participantsHidden ? [] : league.teams.map((entry) => entry.teamId),
       // 미확정 대진의 점수를 null 로 두는 것, 몰수를 boolean 하나로만 내보내는 것(사유
       // 원문 비공개)은 `league-fixture-list-source.ts` 가 지킨다 — 대회 표면의 리그
@@ -852,6 +863,7 @@ export class LeagueMatchPublicService {
       ...rest,
       registrationOpen: isRegistrationWindowOpen(status, rest.registrationDeadlineAt)
         && !isCapacityFull({ kind, teamCount, maxTeams }, _count.registrations),
+      participantsHidden: shouldHideLeagueParticipants(status, false),
     };
   }
 

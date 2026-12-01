@@ -81,6 +81,8 @@ let boardFails = false;
 // 비공개 대회는 공개 대회 상세가 404 로 답한다.
 let tournamentHidden = false;
 let hiddenMessage = '대회를 찾을 수 없어요.';
+// 열어 두는 동안 공개 상세 응답을 붙들어 「아직 모르는」 순간을 만든다.
+let detailGate: Promise<void> | null = null;
 const clientErrors: Array<{ context?: { path?: string } }> = [];
 // 단계 구성은 대회 운영자·플랫폼 운영자만 읽는다. 기본은 단계형이 아닌 대회(서버가 422 로 답한다).
 let stageView: unknown = null;
@@ -127,11 +129,12 @@ const server = setupServer(
     ok({ items: scenario.fields.map((f) => ({ ...f, tournamentId: 't-1', scopeKey: f.id, active: true, version: 1 })) }),
   ),
   http.get('*/api/v1/tournament-ops/tournaments/:id/staff', () => ok({ items: scenario.staff })),
-  http.get('*/api/v1/tournaments/:id', () =>
-    tournamentHidden
+  http.get('*/api/v1/tournaments/:id', async () => {
+    if (detailGate) await detailGate;
+    return tournamentHidden
       ? HttpResponse.json({ status: 'error', statusCode: 404, code: 'TOURNAMENT_NOT_FOUND', message: hiddenMessage }, { status: 404 })
-      : ok({ id: 't-1', title: '겨울 풋살컵', kind: scenario.kind, status: 'in_progress', fixtures: scenario.fixtures, leagueFixtures: scenario.leagueFixtures }),
-  ),
+      : ok({ id: 't-1', title: '겨울 풋살컵', kind: scenario.kind, status: 'in_progress', fixtures: scenario.fixtures, leagueFixtures: scenario.leagueFixtures });
+  }),
 );
 
 let restoreViewport: () => void;
@@ -149,6 +152,7 @@ beforeEach(() => {
   boardFails = false;
   tournamentHidden = false;
   hiddenMessage = '대회를 찾을 수 없어요.';
+  detailGate = null;
   clientErrors.length = 0;
   stageView = null;
   stageRequests.length = 0;
@@ -690,6 +694,49 @@ describe('OperationsBoardClient — 비공개 대회', () => {
 
     expect(screen.getByRole('link', { name: /참가자 화면 보기/ })).toHaveAttribute('href', '/tournaments/t-1');
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
+  });
+});
+
+describe('OperationsBoardClient — 공개 상세를 읽기 전에는 참가자 화면 링크를 두지 않는다', () => {
+  const REASON = '대회를 공개하면 참가자 화면에서 볼 수 있어요.';
+
+  // 링크가 화면에 있으면 Next 가 그 주소를 미리 받는다. 공개 여부는 공개 상세가 와야 알 수 있어서,
+  // 그 전에 링크를 두면 비공개 대회가 참가자 화면 404 를 맞는다.
+  it.each([
+    ['데스크톱', 1280],
+    ['태블릿', 768],
+    ['폰', 390],
+  ])('%s: 비공개 대회는 응답을 기다리는 동안에도, 404 를 받은 뒤에도 링크가 한 번도 없다', async (_label, width) => {
+    restoreViewport();
+    restoreViewport = installViewport(width);
+    tournamentHidden = true;
+    let release!: () => void;
+    detailGate = new Promise<void>((resolve) => { release = resolve; });
+    const { container } = renderBoard();
+
+    await screen.findByRole('button', { name: '새로고침' });
+    expect(container.querySelector('a[href="/tournaments/t-1"]')).toBeNull();
+    expect(screen.queryByText(REASON)).not.toBeInTheDocument();
+
+    release();
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+    expect(container.querySelector('a[href="/tournaments/t-1"]')).toBeNull();
+  });
+
+  it('대조군: 공개 대회는 응답이 오면 링크가 생긴다 — 대회는 대회 주소로, 리그는 리그 주소로', async () => {
+    let release!: () => void;
+    detailGate = new Promise<void>((resolve) => { release = resolve; });
+    scenario.kind = 'regular_league';
+    scenario.fixtures = [];
+    scenario.leagueFixtures = [{ teamMatchId: 'f1', title: '1주차 1경기' }];
+    const { container } = renderBoard();
+
+    await screen.findByRole('button', { name: '새로고침' });
+    expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
+    expect(container.querySelector('a[href^="/tournaments/"]')).toBeNull();
+
+    release();
+    expect(await screen.findByRole('link', { name: /참가자 화면 보기/ })).toHaveAttribute('href', '/league-matches/t-1');
   });
 });
 

@@ -19,7 +19,8 @@ export function OperationsBoardPhoneHeader({
   readonly title: string;
   readonly stats: string;
   readonly caption: string;
-  readonly publicView: ParticipantView;
+  /** `null` = 공개 상세를 읽는 중. 링크가 생길 때 아래가 밀리지 않게 자리만 잡는다. */
+  readonly publicView: ParticipantView | null;
   readonly isRefreshing: boolean;
   readonly onRefresh: () => void;
 }) {
@@ -31,7 +32,9 @@ export function OperationsBoardPhoneHeader({
         </h1>
         <p className="mt-0.5 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">{stats}</p>
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-body)]">{caption}</p>
-        {'href' in publicView ? (
+        {publicView === null ? (
+          <div aria-hidden="true" className="min-h-11" />
+        ) : 'href' in publicView ? (
           <Link
             href={publicView.href}
             target="_blank"

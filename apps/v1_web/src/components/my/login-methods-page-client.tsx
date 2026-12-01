@@ -96,7 +96,7 @@ function ProviderRow({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>{label}</div>
           {/* caption 에는 계정 이메일이 들어온다 — 공백이 없어 keep-all 만으로는 좁은 폭에서 배지 쪽으로 넘친다. */}
-          {caption ? <div className="tm-text-caption" style={{ wordBreak: 'keep-all', overflowWrap: 'anywhere' }}>{caption}</div> : null}
+          {caption ? <div className="tm-text-caption" style={{ overflowWrap: 'anywhere' }}>{caption}</div> : null}
           {detail}
         </div>
         {badge}
@@ -380,8 +380,9 @@ export function LoginMethodsPageClient() {
           </AppBackLink>
           <h1 className="tm-text-heading">로그인 방법</h1>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 }}>
-          <p className="tm-text-body" style={{ margin: 0, color: 'var(--text-muted)', wordBreak: 'keep-all' }}>
+        {/* 한글 안내문이 낱말 가운데나 마지막 한 글자에서 끊기지 않게 이 화면 전체에 상속시킨다. */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16, wordBreak: 'keep-all', textWrap: 'pretty' }}>
+          <p className="tm-text-body" style={{ margin: 0, color: 'var(--text-muted)' }}>
             어느 방법으로든 같은 계정에 들어와요.
           </p>
           {needsSignup ? (

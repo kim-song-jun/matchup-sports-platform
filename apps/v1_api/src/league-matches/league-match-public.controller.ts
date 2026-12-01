@@ -40,8 +40,8 @@ export class LeagueMatchPublicController {
 
   @Get(':leagueId')
   @UseGuards(OptionalV1AuthGuard)
-  detail(@Param('leagueId', leagueIdPipe) leagueId: string) {
-    return this.service.detail(leagueId);
+  detail(@Param('leagueId', leagueIdPipe) leagueId: string, @CurrentUser() user?: V1AuthUser) {
+    return this.service.detail(leagueId, user);
   }
 
   @Get(':leagueId/standings')

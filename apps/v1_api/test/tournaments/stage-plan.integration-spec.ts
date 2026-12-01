@@ -160,6 +160,10 @@ describe('단계별 리그·토너먼트 actual DB contract', () => {
     expect(again.pools[0]).toMatchObject({ registrationIds, assigned: true, stale: false });
     expect((await prisma.v1Tournament.findUniqueOrThrow({ where: { id }, select: { stagePlanRevision: true } })).stagePlanRevision).toBe(confirmed.revision);
     expect(await assignAudits()).toBe(1);
+    const retried = await stages.assign(user, id, { expectedRevision: generated.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds });
+    expect(retried.revision).toBe(confirmed.revision);
+    await expect(stages.assign(user, id, { expectedRevision: generated.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds: [registrationIds[0], seed.registrationIds[2]] })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+    expect(await assignAudits()).toBe(1);
     const changed = await stages.assign(user, id, { expectedRevision: again.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds: [registrationIds[0], seed.registrationIds[2]] });
     expect(changed.revision).toBe(confirmed.revision + 1);
     expect(await assignAudits()).toBe(2);

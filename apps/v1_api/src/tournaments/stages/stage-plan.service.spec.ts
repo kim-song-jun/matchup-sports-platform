@@ -92,6 +92,29 @@ describe('편성 참가팀 확정의 같은 배정 재확정', () => {
     expect((await confirm(['r1', 'r2'])).revision).toBe(4);
     expect(assignAudits()).toBe(1);
   });
+  it('옛 revision 으로 같은 확정을 다시 보내도(재시도) 아무것도 쓰지 않고 지금 상태를 200으로 돌려준다', async () => {
+    const { tx, service, assignAudits } = harness();
+    const before = await service.get(user, 't');
+    const request = { expectedRevision: before.revision, poolKey: 'a', sourceVersion: before.pools[0].sourceVersion, registrationIds: ['r1', 'r2'] };
+    expect((await service.assign(user, 't', request)).revision).toBe(before.revision + 1);
+    const retried = await service.assign(user, 't', request);
+    expect(retried.revision).toBe(before.revision + 1);
+    expect(retried.pools[0]).toMatchObject({ registrationIds: ['r1', 'r2'], assigned: true, stale: false });
+    expect(tx.v1Tournament.update).toHaveBeenCalledTimes(1);
+    expect(assignSlotsBatchInTx).toHaveBeenCalledTimes(1);
+    expect(assignAudits()).toBe(1);
+  });
+  it('옛 revision 으로 다른 값을 보내면 지금처럼 STAGE_PLAN_STALE 409 다', async () => {
+    const { row, service, assignAudits } = harness();
+    const before = await service.get(user, 't');
+    const request = { expectedRevision: before.revision, poolKey: 'a', sourceVersion: before.pools[0].sourceVersion, registrationIds: ['r1', 'r2'] };
+    await service.assign(user, 't', { ...request, reason: '추첨' });
+    for (const different of [{ registrationIds: ['r1', 'r3'] }, { registrationIds: ['r2', 'r1'] }, { reason: '재추첨' }, { reason: '추첨', overrideCandidates: true }, { reason: '추첨', draft: true }]) {
+      await expect(service.assign(user, 't', { ...request, reason: '추첨', ...different })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+    }
+    expect(row.stagePlanRevision).toBe(before.revision + 1);
+    expect(assignAudits()).toBe(1);
+  });
   it('초안과 같은 팀이어도 확정은 새로 쓴다', async () => {
     const { confirm, assignAudits } = harness();
     const draft = await confirm(['r1', 'r2'], { draft: true });

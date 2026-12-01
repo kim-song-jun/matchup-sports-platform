@@ -68,7 +68,8 @@ export class StagePlanService {
       const t = await this.tournament(tx, id); this.mutable(t.status);
       const config = t.stagePlan as unknown as StoredStagePlan;
       // A stale request that can never be a confirmation re-send fails before taking the game row locks.
-      if (t.stagePlanRevision !== dto.expectedRevision && (dto.draft || dto.acknowledgeStartedCorrection === true || !config.assignments?.[dto.poolKey])) throw stale();
+      const stored = config.assignments?.[dto.poolKey];
+      if (t.stagePlanRevision !== dto.expectedRevision && (dto.draft || dto.acknowledgeStartedCorrection === true || !stored || stored.draft === true)) throw stale();
       // Source results and target state must remain stable through the roster write.
       await tx.$queryRaw`SELECT g.id FROM v1_games g JOIN v1_tournament_match_details d ON d.team_match_id = g.team_match_id JOIN v1_team_matches m ON m.id = d.team_match_id WHERE d.tournament_id = ${id} AND m.deleted_at IS NULL ORDER BY g.id FOR UPDATE OF g`;
       const view = await loadStageView(tx, id, config);

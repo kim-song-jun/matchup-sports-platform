@@ -125,6 +125,14 @@ describe('편성 참가팀 확정의 같은 배정 재확정', () => {
     }
     expect(tx.$queryRaw).not.toHaveBeenCalled();
   });
+  it('초안만 저장된 편성에 옛 revision 확정을 보내면 경기 잠금 전에 409 다', async () => {
+    const { tx, service, confirm } = harness();
+    const draft = await confirm(['r1', 'r2'], { draft: true });
+    tx.$queryRaw.mockClear();
+    await expect(service.assign(user, 't', { expectedRevision: draft.revision - 1, poolKey: 'a', sourceVersion: draft.pools[0].sourceVersion, registrationIds: ['r1', 'r2'] }))
+      .rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  });
   it('초안과 같은 팀이어도 확정은 새로 쓴다', async () => {
     const { confirm, assignAudits } = harness();
     const draft = await confirm(['r1', 'r2'], { draft: true });

@@ -273,7 +273,7 @@ final class MatchActivityCoordinator {
             }
         } catch {
             // 앱 그룹 저장소를 못 여는 기기 설정 문제는 응답 문제와 문구를 나눠, 실기기에서 원인을 바로 알 수 있게 한다.
-            if !Task.isCancelled { report((error as? WidgetFailure) == .storage ? WidgetFailure.storage.localizedDescription : "실시간 카드 정보를 불러오지 못했어요") }
+            if !Task.isCancelled { if case .storage = (error as? WidgetFailure) { report((error as? WidgetFailure)!.localizedDescription) } else { report("실시간 카드 정보를 불러오지 못했어요") } }
         }
     }
 }

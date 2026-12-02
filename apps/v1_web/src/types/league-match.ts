@@ -133,6 +133,9 @@ export interface V1LeagueFixture {
   title: string;
   homeTeamId: string | null;
   awayTeamId: string | null;
+  /** 팀이 배정됐는지 — 공개 응답이 접수 전·접수 중 리그의 팀 id 를 비워도 참이다. */
+  homeAssigned?: boolean;
+  awayAssigned?: boolean;
   startAt: string;
   placeName: string;
   /** 어드민 상세(V1AdminLeagueDetail)에서만 채워진다 — 공개 상세(V1PublicLeagueDetail)는 미포함. */

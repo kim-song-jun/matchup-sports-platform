@@ -37,6 +37,7 @@ import { findPublicTournamentOnSurface } from '../tournaments/tournament-surface
 import { isRegistrationWindowOpen } from '../tournaments/registration-window';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { shouldHideLeagueParticipants } from '../tournaments/tournament-detail.presenter';
+import { PARTICIPANT_HIDDEN_LEAGUE_STATUSES } from '../common/competition/competition-visibility';
 import { TOURNAMENT_VENUE_SELECT, tournamentVenueSnapshot } from '../places/tournament-venue';
 import { CAPACITY_HOLD_STATUSES, countPendingCapacityReservations, isCapacityFull } from '../tournaments/registration-capacity';
 import { findConvertedSeasonTiers } from './league-season-link';
@@ -108,7 +109,7 @@ export class LeagueMatchPublicService {
       ...(query.regionId ? { regionId: query.regionId } : {}),
       // 팀으로 거르면 "이 팀이 어느 리그에 들어 있나"를 묻는 셈이라, 참가팀을 감추는 상태(초안·접수 중)의 리그는 뺀다.
       // 팀원은 `listMine`·팀 참가 목록으로 본다.
-      ...(query.teamId ? { registrations: { some: { teamId: query.teamId, status: 'confirmed' } }, AND: [{ status: { notIn: ['draft', 'open'] as const } }] } : {}),
+      ...(query.teamId ? { registrations: { some: { teamId: query.teamId, status: 'confirmed' } }, AND: [{ status: { notIn: [...PARTICIPANT_HIDDEN_LEAGUE_STATUSES] } }] } : {}),
     };
 
     // query.state 필터가 있으면 애초에 상태 하나만 보므로 그룹핑이 필요 없다 -- 그

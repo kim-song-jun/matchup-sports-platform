@@ -6,7 +6,7 @@ import type { GameScore } from '../games.types';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { compareRosterOrder } from '../../common/roster-order';
-import { isBracketPublished, shouldHideParticipantIdentity } from '../../tournaments/tournament-detail.presenter';
+import { isBracketPublished, shouldHideLeagueParticipants, shouldHideParticipantIdentity } from '../../tournaments/tournament-detail.presenter';
 import type { GroupStandingSummary } from '../../tournaments/slots/group-rank-preview';
 import { loadGroupStandingSummaries } from '../../tournaments/slots/load-group-rank-preview';
 import {
@@ -717,7 +717,9 @@ export class PublicTournamentRecordsService {
     }
 
     const staffBypass = await this.resolveTournamentStaffBypass(user, tournamentId);
-    const hideIdentity = shouldHideParticipantIdentity(tournament.status, staffBypass);
+    const hideIdentity = tournament.kind === 'regular_league'
+      ? shouldHideLeagueParticipants(tournament.status, staffBypass)
+      : shouldHideParticipantIdentity(tournament.status, staffBypass);
 
     // 거울 행(정규 리그 시즌)은 대회 축 대진(`V1TournamentFixture`)이 **하나도 없다** -- 그
     // 행을 만드는 코드가 전부 `TOURNAMENT_KINDS` 게이트 뒤에 있기 때문이다. 그래서 예전엔
@@ -1095,7 +1097,17 @@ export class PublicTournamentRecordsService {
           'league',
         ),
       )
-      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      // 리그 대진의 `registrationId` 자리는 실제로 팀 id 다(`toLeagueScheduleRow`) — 감출 때는 불투명 키로 바꾸고 득점·카드도 뺀다.
+      .map((entry) => (hideIdentity
+        ? {
+            ...entry,
+            home: entry.home && { ...entry.home, registrationId: `${entry.fixtureId}:home` },
+            away: entry.away && { ...entry.away, registrationId: `${entry.fixtureId}:away` },
+            scorers: [],
+            cards: [],
+          }
+        : entry));
 
     // ── 순위 ────────────────────────────────────────────────────────────────
     // 대진 분류(취소·무효·미확정)는 `bucketLeagueFixtures` 가 한다 -- 리그 자기 순위표와
@@ -1116,7 +1128,6 @@ export class PublicTournamentRecordsService {
     );
     const tieBreakOrder = LEAGUE_TIE_BREAK_ORDER;
     const teamNameById = new Map(league.teams.map((entry) => [entry.teamId, entry.team.name]));
-    const registrationIdByTeamId = new Map(league.teams.map((entry) => [entry.teamId, entry.id]));
     const teamLogoById = new Map(
       league.teams.map((entry) => [entry.teamId, entry.team.profile?.logoUrl ?? null]),
     );
@@ -1131,17 +1142,18 @@ export class PublicTournamentRecordsService {
       bracketPublished: true,
       items,
       unscheduled: [],
-      standings: calculateLeagueStandings({
+      // 참가팀을 감추는 리그는 이름 없는 줄도 내려주지 않는다(통합 순위와 같은 규칙).
+      standings: hideIdentity ? [] : calculateLeagueStandings({
         teamIds: league.teams.map((entry) => entry.teamId),
         fixtures: confirmed,
         tieBreakOrder,
       }).map((standing) => ({
         groupId: leagueId,
         groupName: standingsGroupName,
-        registrationId: hideIdentity ? registrationIdByTeamId.get(standing.teamId) ?? null : undefined,
-        teamId: hideIdentity ? null : standing.teamId,
-        teamName: hideIdentity ? null : teamNameById.get(standing.teamId) ?? null,
-        teamLogoUrl: hideIdentity ? null : teamLogoById.get(standing.teamId) ?? null,
+        registrationId: undefined,
+        teamId: standing.teamId,
+        teamName: teamNameById.get(standing.teamId) ?? null,
+        teamLogoUrl: teamLogoById.get(standing.teamId) ?? null,
         position: standing.position,
         sharedRank: null,
         points: standing.points,
@@ -1918,9 +1930,10 @@ export class PublicTournamentRecordsService {
   async getLeagueFixtureRecord(leagueId: string, teamMatchId: string) {
     const league = await findPublicTournamentOnSurface(this.prisma, ['regular_league'], {
       where: { id: leagueId, deletedAt: null },
-      select: { id: true, title: true },
+      select: { id: true, title: true, status: true },
     });
-    if (league === null) {
+    // 참가팀을 감추는 리그(초안·접수 중)의 경기 기록은 팀·라인업이 본문이라 통째로 내보내지 않는다.
+    if (league === null || shouldHideLeagueParticipants(league.status, false)) {
       throw new NotFoundException(LEAGUE_FIXTURE_NOT_FOUND);
     }
 

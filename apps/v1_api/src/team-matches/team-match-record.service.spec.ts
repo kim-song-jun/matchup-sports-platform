@@ -113,6 +113,8 @@ function createFake(options: {
   }
   const tx = {
     $queryRaw: async () => [],
+    // 리그 참가팀 공개 판정 — 이 스펙의 리그는 공개 상태다(감춤 판정은 통합 스펙이 실제 DB 로 본다).
+    v1TeamMatch: { count: async () => 1 },
     v1Game: {
       findUnique: async () => game,
       update: async (args: { data: { currentOfficialRevisionId?: string } }) => {

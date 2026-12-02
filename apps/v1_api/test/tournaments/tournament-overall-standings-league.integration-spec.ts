@@ -3,6 +3,7 @@ import { TournamentsReadService } from '../../src/tournaments/tournaments-read.s
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 import { seedCompetitionConfigVersions } from '../../src/tournaments/competition-config/competition-config-backfill';
 import { leagueMirrorCreateData } from '../../src/tournaments/league-competition-mirror';
+import { LeagueMatchPublicService } from '../../src/league-matches/league-match-public.service';
 
 /**
  * **거울 행의 공개 조회 — 순위와 상세 둘 다 리그 축에서 만든다.**
@@ -210,6 +211,36 @@ describe('통합 순위 — 정규 리그 거울 행 (real DB)', () => {
     // 되어 이 단언이 red 가 된다 — 그게 이 테스트의 목적이다.
     expect(res.progress).toEqual({ total: 2, played: 1, remaining: 1, percent: 50 });
     expect(res.progress.played + res.progress.remaining).toBe(res.progress.total);
+  });
+
+  it('접수 전(draft)·접수 중(open)에는 일반 방문자에게 통합 순위·리그 순위·리그 상세 어디에도 참가팀이 나오지 않고(운영자는 예외), 접수를 마감하면 나온다', async () => {
+    const publicLeague = new LeagueMatchPublicService(prisma);
+    const admin = { id: ids.adminUserId, email: `${ids.adminUserId}@integration.test`, accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
+    const before = await prisma.v1Tournament.findUniqueOrThrow({ where: { id: ids.league }, select: { status: true } });
+    try {
+      for (const hidden of ['draft', 'open'] as const) {
+      await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: hidden } });
+      expect((await read.getOverallStandings(ids.league)).standings).toEqual([]); // 비로그인
+      expect((await read.getOverallStandings(ids.league, admin)).standings).toHaveLength(3); // 운영자는 예외로 본다
+      const standings = await publicLeague.standings(ids.league);
+      expect(standings.standings).toEqual([]);
+      expect(standings.pendingFixtures).toEqual([]);
+      const detail = await publicLeague.detail(ids.league);
+      expect(detail.teamIds).toEqual([]);
+      expect(detail.fixtures.every((fixture) => fixture.homeTeamId === null && fixture.awayTeamId === null)).toBe(true);
+      expect(detail.confirmedCount).toBe(3); // 팀 수(숫자)는 그대로 — 이름·ID 만 가린다
+      // 팀으로 거르는 목록으로도 이 리그에 팀이 들어 있는지 알 수 없다.
+      expect((await publicLeague.list({ teamId: ids.teamA } as never)).items.map((item) => item.leagueId)).not.toContain(ids.league);
+      }
+
+      await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: 'closed' } });
+      expect((await read.getOverallStandings(ids.league)).standings).toHaveLength(3);
+      expect((await publicLeague.standings(ids.league)).standings.map((row) => row.teamName).sort()).toEqual(['A팀', 'B팀', 'C팀']);
+      expect((await publicLeague.detail(ids.league)).teamIds).toHaveLength(3);
+      expect((await publicLeague.list({ teamId: ids.teamA } as never)).items.map((item) => item.leagueId)).toContain(ids.league);
+    } finally {
+      await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: before.status } });
+    }
   });
 });
 

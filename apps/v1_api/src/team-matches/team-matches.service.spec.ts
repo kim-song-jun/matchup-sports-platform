@@ -6,6 +6,7 @@
  * eligibility rules, idempotent no-ops, approveApplication side-effects.
  * No mock-verifying-mock (assertions never just mirror what we told the mock to return).
  */
+import { leagueTeamsVisibleMatchWhere } from '../common/competition/competition-visibility';
 import {
   ConflictException,
   ForbiddenException,
@@ -990,6 +991,8 @@ describe('TeamMatchesService', () => {
           { endAt: null, OR: [{ startAt: null }, { startAt: { gte: expect.any(Date) } }] },
         ],
       },
+      // 비로그인은 접수 전·접수 중 리그의 대진을 목록에서 보지 않는다.
+      leagueTeamsVisibleMatchWhere(),
     ]);
   });
 

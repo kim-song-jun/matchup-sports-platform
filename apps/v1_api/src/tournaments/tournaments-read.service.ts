@@ -11,6 +11,7 @@ import {
   isBracketPublished,
   isPubliclyListedRegistration,
   presentTournamentDetail,
+  shouldHideLeagueParticipants,
   shouldHideParticipantIdentity,
 } from './tournament-detail.presenter';
 import { TournamentListQueryDto } from './dto/tournament-read.dto';
@@ -219,7 +220,9 @@ export class TournamentsReadService {
     // **감추는 상태면 아예 묻지 않는다.** 예전엔 기본 조회의 include 가 무조건 명단 행과
     // 닉네임 조인을 읽고 presenter 가 통째로 버렸다 — 숨김 상태에서 안 쓰는 PII 인접 필드를
     // 응답 경로에 싣는 것이라 include 에서 뺐다. 쿼리 수는 그대로다: 숨김 1개, 공개 2개.
-    const hideIdentity = shouldHideParticipantIdentity(row.status, staffBypass);
+    const hideIdentity = row.kind === V1CompetitionKind.regular_league
+      ? shouldHideLeagueParticipants(row.status, staffBypass)
+      : shouldHideParticipantIdentity(row.status, staffBypass);
     const rosterByRegistrationId = hideIdentity
       ? new Map<string, PublicRosterPlayer[]>()
       : await readPublicRostersForRegistrations(
@@ -354,7 +357,9 @@ export class TournamentsReadService {
     // 404 대신 빈 표를 주는 것이 더 나쁘다 — 에러가 아니라 "아직 순위가 없다" 로 읽힌다.
     // 그래서 종류로 갈라 리그 축에서 같은 모양을 만든다.
     if (tournament.kind === V1CompetitionKind.regular_league) {
-      return this.leagueOverallStandings(tournamentId, hideIdentity, tournament.status === 'completed');
+      // 리그는 접수 전(초안)·접수 중에 일반 방문자에게 참가팀을 이름 없는 줄까지 통째로 감춘다(운영자·스태프는 예외).
+      // 접수를 마감하면(상태가 `closed` 이후) 보인다. 대회와 달리 이름만 가리지 않고 줄 자체를 내려주지 않는다.
+      return this.leagueOverallStandings(tournamentId, shouldHideLeagueParticipants(tournament.status, staffBypass), tournament.status === 'completed');
     }
 
     const [standingRows, fixtures]: [OverallStandingRow[], OverallStandingsFixtureRow[]] = await Promise.all([
@@ -546,7 +551,7 @@ export class TournamentsReadService {
           );
 
     return {
-      standings: leagueStandings.map((row) => ({
+      standings: hideIdentity ? [] : leagueStandings.map((row) => ({
         // `registrationId` 는 **싣지 않는다.** 리그엔 참가 등록 개념이 없다 — teamId 를 그
         // 이름으로 담으면 값을 함께 실어도 **이름이 팀 id 를 담는 상태**가 그대로 남고,
         // 나중에 그 값으로 등록을 조회하는 코드가 생기는 순간 터진다.

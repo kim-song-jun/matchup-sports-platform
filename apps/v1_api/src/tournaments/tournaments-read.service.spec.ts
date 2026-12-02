@@ -1357,7 +1357,7 @@ describe('TournamentsReadService', () => {
   describe('getOverallStandings', () => {
     const tournamentId = 'tournament-1';
 
-    it.each(['in_progress', 'open'])('정규 리그 %s 순위 로고가 참가팀 신원 공개 게이트를 따른다', async (status) => {
+    it.each(['in_progress', 'closed', 'draft', 'open'])('정규 리그 %s 순위 로고가 참가팀 신원 공개 게이트를 따른다', async (status) => {
       prisma.v1Tournament.findFirst
         .mockResolvedValueOnce({ id: tournamentId, kind: 'regular_league', status })
         .mockResolvedValueOnce({ id: tournamentId, title: '리그', registrations: [
@@ -1365,13 +1365,11 @@ describe('TournamentsReadService', () => {
           { id: 'reg-2', teamId: 'team-2', team: { name: 'FC 부산', profile: null } },
         ] });
       const result = await service.getOverallStandings(tournamentId);
-      expect(result.standings).toHaveLength(2);
-      if (status === 'open') {
-        expect(result.standings).toEqual(expect.arrayContaining([
-          expect.objectContaining({ registrationId: 'reg-1', teamId: null, teamName: null, teamLogoUrl: null }),
-          expect.objectContaining({ registrationId: 'reg-2', teamId: null, teamName: null, teamLogoUrl: null }),
-        ]));
+      if (status === 'open' || status === 'draft') {
+        // 접수 전(초안)·접수 중에는 이름 없는 줄도 내려주지 않는다 — 참가팀 수·구성이 공개 화면에 드러나지 않는다.
+        expect(result.standings).toEqual([]);
       } else {
+        expect(result.standings).toHaveLength(2);
         expect(result.standings).toEqual(expect.arrayContaining([
           expect.objectContaining({ teamId: 'team-1', teamName: 'FC 서울', teamLogoUrl: '/uploads/teams/seoul.webp' }),
           expect.objectContaining({ teamId: 'team-2', teamName: 'FC 부산', teamLogoUrl: null }),

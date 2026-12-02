@@ -23,6 +23,7 @@ function makeService(row: Record<string, unknown>, pendingPaymentCount = 0) {
     v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]) },
     v1GameOfficialFact: { findMany: jest.fn().mockResolvedValue([]) },
     v1GameOperationFlag: { findUnique: jest.fn().mockResolvedValue(null) },
+    v1TeamMembership: { findMany: jest.fn().mockResolvedValue([]) },
   };
   return { service: new LeagueMatchPublicService(prisma as never), findFirst, prisma };
 }
@@ -46,10 +47,45 @@ describe('MD-QA #145 review follow-up public capacity', () => {
       expect(Object.keys(result.nextRound as NonNullable<typeof result.nextRound>).sort()).toEqual([
         'endsOn', 'leagueId', 'registrationDeadlineAt', 'registrationOpen', 'seasonNo', 'startsOn', 'teamIds', 'title',
       ]);
-      expect(result.nextRound?.teamIds).toEqual(['team-confirmed']);
+      // 다음 회차가 접수 중이라 비로그인에게는 확정 팀을 감춘다(아래 별도 케이스).
+      expect(result.nextRound?.teamIds).toEqual([]);
       expect(Object.keys(result.seriesSiblings[0]).sort()).toEqual(['leagueId', 'seasonNo', 'state', 'tier', 'tierLabel']);
     },
   );
+
+  it.each([
+    ['open', undefined, []],
+    ['draft', undefined, []],
+    ['open', 'user-1', ['team-mine']],
+    ['closed', undefined, ['team-mine', 'team-other']],
+  ] as const)('nextRound(%s) 확정 팀은 viewer=%s 일 때 %j 만 내려간다', async (nextStatus, viewer, expected) => {
+    const { service, prisma } = makeService({ seriesId: 'series-1', tier: 1, seasonNo: 1, series: { title: '연속 리그' } });
+    prisma.v1Tournament.findMany.mockResolvedValue([{
+      id: 'next-league-1', title: '다음 회차', tier: 1, seasonNo: 2, status: nextStatus,
+      registrationDeadlineAt: null, scheduledAt: new Date('2098-02-01T00:00:00.000Z'), scheduledEndAt: new Date('2098-12-01T00:00:00.000Z'),
+      kind: 'regular_league', teamCount: 8, maxTeams: null, _count: { registrations: 2 },
+      registrations: [{ teamId: 'team-mine' }, { teamId: 'team-other' }],
+    }]);
+    prisma.v1TeamMembership.findMany.mockResolvedValue([{ teamId: 'team-mine' }]);
+    const result = await service.detail('league-1', viewer === undefined ? undefined : ({ id: viewer } as never));
+    expect(result.nextRound?.teamIds).toEqual(expected);
+    // 감추는 상태가 아니거나 비로그인이면 팀 소속을 아예 묻지 않는다.
+    expect(prisma.v1TeamMembership.findMany).toHaveBeenCalledTimes(nextStatus === 'open' && viewer !== undefined ? 1 : 0);
+  });
+
+  it('목록을 팀으로 거르면 초안·접수 중 리그는 뺀다 — 비공개 리그에 팀이 들어 있는지 물을 수 없다', async () => {
+    const { service, prisma } = makeService({});
+    await service.list({ teamId: 'team-1' } as never);
+    expect(prisma.v1Tournament.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        registrations: { some: { teamId: 'team-1', status: 'confirmed' } },
+        AND: [{ status: { notIn: ['draft', 'open'] } }],
+      }),
+    }));
+    prisma.v1Tournament.findMany.mockClear();
+    await service.list({} as never);
+    expect(prisma.v1Tournament.findMany.mock.calls.every(([arg]) => arg.where.AND === undefined)).toBe(true);
+  });
 
   it('nextRound actually reads its configured team limit and all-source holding count in the sibling query', async () => {
     const { service, prisma } = makeService({

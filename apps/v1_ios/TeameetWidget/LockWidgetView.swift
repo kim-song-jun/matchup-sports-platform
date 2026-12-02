@@ -34,10 +34,11 @@ struct LockWidgetView: View {
                     if let penalties = game.penalties { Text("승부차기 \(WidgetFormat.score(penalties))") }
                     // 갱신이 지연된 값으로 흐르는 시계는 틀릴 수 있어 숨긴다.
                     else if let period = game.period, !entry.snapshot.stale { clock(period, game: game) }
+                    else if game.period == nil, let note = WidgetPresentation.startNote(game) { Text(note) }
                 }.font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.8)
                 Text("\(game.teamName) \(WidgetFormat.score(game.score)) \(game.opponentName ?? "상대팀")")
                     .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.8)
-                let venueLine = [game.competitionName, game.venueName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                let venueLine = [WidgetPresentation.competitionLabel(game), game.venueName ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
                 Text(venueLine.isEmpty ? (game.state == "ENDED" ? "경기 종료" : "경기 중") : venueLine).font(.caption2).lineLimit(1)
             } else if let schedule = plan.schedule {
                 Text(plan.kind == .pending ? "응답 대기" : WidgetFormat.dayWord(schedule.startAt, now: now)).font(.caption2.bold())

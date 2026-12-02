@@ -88,7 +88,9 @@ struct HomeWidgetView: View {
     private func currentPlan(_ model: WidgetModel) -> WidgetPlan {
         WidgetPresentation.plan(model, updatedAt: entry.snapshot.updatedAt, now: now)
     }
-    private var background: some View { LinearGradient(colors: [Color(red: 0.21, green: 0.30, blue: 0.49), Color(red: 0.13, green: 0.18, blue: 0.31)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+    /// 안드로이드 위젯과 같은 단색 파랑(blue700) — 흰 글자 대비 5.4:1.
+    static let backgroundColor = Color(red: 27 / 255, green: 100 / 255, blue: 218 / 255)
+    private var background: some View { Self.backgroundColor }
     private func logo(_ name: String, path: String?) -> some View {
         Group {
             if let image = WidgetLogos.image(path, store: try? WidgetStore()) { Image(uiImage: image).resizable().scaledToFit() }
@@ -99,7 +101,8 @@ struct HomeWidgetView: View {
         HStack(spacing: 4) {
             Text(g.state == "ENDED" ? "방금 끝남" : g.period?.phase == "HALFTIME" ? "● 하프타임" : g.state == "PAUSED" ? "● 일시정지" : "● LIVE")
                 .foregroundStyle(g.state == "PAUSED" || g.period?.phase == "HALFTIME" ? .orange : .white)
-            if !small { Text(g.competitionName ?? "").lineLimit(1) }
+            if !small { Text(WidgetPresentation.competitionLabel(g)).lineLimit(1) }
+            if let note = WidgetPresentation.startNote(g) { Text("· " + note) }
             if let p = g.period {
                 if p.phase == "HALFTIME" { Text(WidgetFormat.restFor(p.restStartedAt, now: now)) }
                 else if p.startedAt >= 0 {
@@ -109,6 +112,7 @@ struct HomeWidgetView: View {
                 }
             }
         }.font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.7)
+        if let venue = g.venueName, !venue.isEmpty { Text("📍 " + venue).font(.caption2).opacity(0.8).lineLimit(1) }
         Spacer(minLength: 0)
         if small {
             teamRow(g.teamName, path: g.teamLogoUrl, score: g.score?.mine)
@@ -121,10 +125,13 @@ struct HomeWidgetView: View {
             }
         }
         if let penalties = g.penalties { Text("승부차기 \(WidgetFormat.score(penalties))").font(.caption2) }
-        Spacer(minLength: 0)
-        HStack {
-            scorer(g.scorers.last { $0.side == "MINE" })
-            if !small { scorer(g.scorers.last { $0.side == "OPPONENT" }) }
+        // 작은 위젯은 득점 띠를 두지 않는다(안드로이드와 같다) — 점수 숫자로 확인한다.
+        if !small {
+            Spacer(minLength: 0)
+            HStack {
+                scorer(g.scorers.last { $0.side == "MINE" })
+                scorer(g.scorers.last { $0.side == "OPPONENT" })
+            }
         }
     }
     private func teamRow(_ name: String, path: String?, score: Int?) -> some View {

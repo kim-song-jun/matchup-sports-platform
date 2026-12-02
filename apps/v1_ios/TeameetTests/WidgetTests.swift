@@ -129,4 +129,8 @@ final class WidgetFollowupTests: XCTestCase {
         ended.live[0].state = "LIVE"
         XCTAssertEqual(WidgetPresentation.liveStatus(ended.live[0]), "하프타임")
     }
+    func testStorageFailureIsDistinguishedFromBadResponse() {
+        XCTAssertNotEqual(WidgetFailure.storage.localizedDescription, WidgetFailure.invalidResponse.localizedDescription)
+        XCTAssertTrue(WidgetFailure.storage.localizedDescription.contains("앱 그룹"))
+    }
 }

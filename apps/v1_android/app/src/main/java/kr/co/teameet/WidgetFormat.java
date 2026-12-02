@@ -13,6 +13,13 @@ final class WidgetFormat {
 
     private WidgetFormat() {}
 
+    /** 빈 상태 윗줄. 「지난 경기」를 빼면 지금 점수로 읽힌다. compact(2×2)는 잘려도 결과가 남게 앞에 둔다. */
+    static String lastResultLine(WidgetModel.LastResult r, boolean compact) {
+        String word = "WIN".equals(r.result) ? "승" : "LOSE".equals(r.result) ? "패" : "무";
+        String result = "지난 경기 " + r.mine + ":" + r.opponent + " " + word;
+        return compact ? result + " · " + r.teamName : r.teamName + " · " + result;
+    }
+
     /** 「3시간 남았어요」 — 한 시간 아래는 분, 하루 이상은 일. */
     static String remaining(long deadlineMs, long nowMs) {
         long left = deadlineMs - nowMs;

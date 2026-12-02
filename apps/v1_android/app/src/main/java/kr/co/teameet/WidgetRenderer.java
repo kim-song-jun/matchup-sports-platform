@@ -236,7 +236,7 @@ final class WidgetRenderer {
 
     private static RemoteViews mediumEmpty(Context context, WidgetPlan plan) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_medium_empty);
-        emptyHead(rv, R.id.e_head, R.id.e_symbol, plan.lastResult, "지난 경기 ");
+        emptyHead(rv, R.id.e_head, R.id.e_symbol, plan.lastResult, false);
         rv.setOnClickPendingIntent(R.id.e_find, openApp(context, "/matches", 41));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 40));
         return rv;
@@ -244,21 +244,20 @@ final class WidgetRenderer {
 
     private static RemoteViews squareEmpty(Context context, WidgetPlan plan) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_square_empty);
-        emptyHead(rv, R.id.se_head, R.id.se_symbol, plan.lastResult, "");
+        emptyHead(rv, R.id.se_head, R.id.se_symbol, plan.lastResult, true);
         rv.setOnClickPendingIntent(R.id.se_find, openApp(context, "/matches", 43));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 42));
         return rv;
     }
 
     /** 지난 경기가 있으면 윗줄에 「팀 · 결과」, 없으면 가운데 심볼. 둘 중 하나만 보인다. */
-    private static void emptyHead(RemoteViews rv, int headId, int symbolId, WidgetModel.LastResult r, String label) {
+    private static void emptyHead(RemoteViews rv, int headId, int symbolId, WidgetModel.LastResult r, boolean compact) {
         if (r == null) {
             rv.setViewVisibility(headId, View.GONE);
             rv.setViewVisibility(symbolId, View.VISIBLE);
             return;
         }
-        String word = "WIN".equals(r.result) ? "승" : "LOSE".equals(r.result) ? "패" : "무";
-        rv.setTextViewText(headId, r.teamName + " · " + label + r.mine + ":" + r.opponent + " " + word);
+        rv.setTextViewText(headId, WidgetFormat.lastResultLine(r, compact));
         rv.setViewVisibility(headId, View.VISIBLE);
         rv.setViewVisibility(symbolId, View.GONE);
     }

@@ -1,3 +1,5 @@
+대회 대진 상단 초기화는 preview snapshot 확인 후 같은 상태만 초기화한다. 참가 신청·설정·등록 시간/구장은 보존하며 진행·기록·결과가 있는 경기는 차단한다. [초기화 계약](./domains/tournaments.md#대진-상단-초기화-2026-11-27).
+
 대회 취소는 공백이 아닌 사유(최대 500자)를 필수로 받고 양쪽 감사 이력에 저장한다. [상태 변경 계약](./domains/tournaments.md).
 
 회원 조회 중 채팅 API 전체는 `403 MEMBER_ACCESS_CHAT_DENIED`이며 알림 설정 GET은 저장 없이 읽는다. [관리자 계약](./domains/admin-and-ops.md#회원-화면-대리-조회-2026-11-19), [알림 설정](./domains/notifications.md#getpatch-notification-preferences).
@@ -64,6 +66,8 @@ N개 토너먼트 대회의 독립 대진 초기화와 예선 수정도 활성 �
 Personal-match online place classification: public detail includes `isOnline`; the authenticated, audited `PATCH /admin/matches/:matchId/online` sets that factual value without changing publication or search visibility. See [matches](./domains/matches.md) and [admin/ops](./domains/admin-and-ops.md).
 
 12강 부전승 홈·어웨이 교환은 [Tournaments 계약](./domains/tournaments.md)의 `PUT /admin/tournament-slots/:slotId/bye-side`를 따른다. 저장 배치와 승자 연결을 함께 변경한다.
+
+다른 경기로 옮길 때는 `PUT /api/v1/admin/tournament-slots/:slotId/bye-position`에 `sourceFixtureId`, `expectedSide`, `targetFixtureId`, `side`, `expectedOrigin`을 보낸다. 목적지의 기존 슬롯 ID, 승자 원천 경기 ID, 직접 배정한 팀의 참가 ID 또는 빈 자리의 목적지 경기 ID를 검증한다. 수동 부전승 저장 API는 `targetFixtureId`와 `targetSide`를 함께 받아 직행 경기를 연결한다.
 
 Ordinary team-match period rules (MD-QA #141): host-authorized defaults, separate single/two-period selection, immutable pins and pre-play edit gates are documented in [team matches](./domains/team-matches.md#ordinary-team-match-period-rules-md-qa-141).
 
@@ -203,3 +207,6 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 회원·팀별 운영 조회 context와 상태 이력·문의·참가/공식 출전 기록은 active admin 전용이며 private/no-store다. 팀 목록은 종목·지역·팀장 검색을 지원한다. [관리자·운영 계약](./domains/admin-and-ops.md#회원팀-운영-정보-2026-11-19)을 따른다.
 
 회원 화면 대리 조회는 최근 로그인한 owner/ops가 별도 감사 grant로 시작하는 10분 조회 전용 세션이다. 일반 로그인 쿠키는 유지하며 모든 쓰기·운영 경로·소켓은 차단하고, 종료 시 감사 기록 후 관리자 화면으로 복귀한다. [관리자·운영 계약](./domains/admin-and-ops.md#회원-화면-대리-조회-2026-11-19)을 따른다.
+
+
+대진 초기화 POST는 정확한 confirmationText(초기화한다)를 요구하며, 변경 전 전체 대진 상태와 처리 결과 감사가 같은 트랜잭션에 저장된다. 상세는 tournaments 도메인 계약을 따른다.

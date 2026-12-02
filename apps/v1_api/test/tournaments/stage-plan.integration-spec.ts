@@ -147,6 +147,27 @@ describe('단계별 리그·토너먼트 actual DB contract', () => {
     expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: { response: { code: 'STAGE_PLAN_STALE' } } });
     expect((await stages.get(user, id)).pools.flatMap(pool => pool.fixtureIds)).toEqual(view.pools.flatMap(pool => pool.fixtureIds));
   });
+  it('이미 확정한 배정을 같은 값으로 다시 확정하면 새 판과 감사 기록을 만들지 않는다', async () => {
+    const config: StagePlanDto = { version: 1, stages: [{ key: 'main', name: '본선', pools: ['a', 'b'].map(key => ({ key, name: key, format: 'league', capacity: 2, legs: 1, sources: [] })) }] };
+    const seed = await seeded('stage-assign-idempotent', config, 4), id = seed.tournamentId;
+    const generated = await stages.generate(user, id, { expectedRevision: 1 });
+    const pool = generated.pools[0], registrationIds = seed.registrationIds.slice(0, 2);
+    const assignAudits = () => prisma.v1AdminActionLog.count({ where: { targetType: 'tournament', targetId: id, action: 'tournament.stages.assign' } });
+    const confirmed = await stages.assign(user, id, { expectedRevision: generated.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds });
+    expect(await assignAudits()).toBe(1);
+    const again = await stages.assign(user, id, { expectedRevision: confirmed.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds });
+    expect(again.revision).toBe(confirmed.revision);
+    expect(again.pools[0]).toMatchObject({ registrationIds, assigned: true, stale: false });
+    expect((await prisma.v1Tournament.findUniqueOrThrow({ where: { id }, select: { stagePlanRevision: true } })).stagePlanRevision).toBe(confirmed.revision);
+    expect(await assignAudits()).toBe(1);
+    const retried = await stages.assign(user, id, { expectedRevision: generated.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds });
+    expect(retried.revision).toBe(confirmed.revision);
+    await expect(stages.assign(user, id, { expectedRevision: generated.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds: [registrationIds[0], seed.registrationIds[2]] })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+    expect(await assignAudits()).toBe(1);
+    const changed = await stages.assign(user, id, { expectedRevision: again.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds: [registrationIds[0], seed.registrationIds[2]] });
+    expect(changed.revision).toBe(confirmed.revision + 1);
+    expect(await assignAudits()).toBe(2);
+  });
   it('독립된 시작 전 편성만 교체하고 진행 중인 다른 편성의 경기·일정을 보존한다', async () => {
     const config: StagePlanDto = { version: 1, stages: [{ key: 'main', name: '본선', pools: ['a', 'b'].map(key => ({ key, name: key, format: 'league', capacity: 3, legs: 1, sources: [] })) }] };
     const seed = await seeded('stage-scoped-replace', config, 6), id = seed.tournamentId;

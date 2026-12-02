@@ -32,6 +32,8 @@ N개 결선 대회의 초기화와 예선 수정은 owner/ops 또는 해당 대�
 
 # Global v1 API contract
 
+대진 전체 초기화는 `GET /admin/tournaments/:id/bracket/reset-preview`의 snapshot을 확인한 뒤 `POST .../bracket/reset`에 `{ expectedSnapshot, confirmed: true, confirmationText: "초기화한다" }`를 전송한다. 쓰기는 담당 총괄/플랫폼 운영 권한과 잠금 후 상태를 재검증한다. 확인 후 변경은 `409 BRACKET_RESET_STALE`, 진행/기록/결과·종료/빈 대진은 `409 BRACKET_RESET_BLOCKED`이며 부분 초기화하지 않는다. [도메인 계약](./domains/tournaments.md#대진-상단-초기화-2026-11-27).
+
 결선 배정 preview의 target은 `opponentWinnerFixtureId: string | null`을 제공한다. 직접 배정 자리의 상대가 단일 WINNER edge로 정해지면 그 원천 경기 ID, 그 외에는 null이다. 읽기 전용 메타데이터이며 기존 저장 payload/권한/경기 연결은 변경하지 않는다. [대회 계약](./domains/tournaments.md).
 
 대회 관리 API의 권한은 플랫폼 관리자 또는 해당 대회의 활성 `TOURNAMENT_DIRECTOR` 배정이다. 전역 관리자 게이트는 유지한다. 하위 리소스 ID의 실제 소속 대회를 서버에서 확인하고 범위 밖 요청은 `403 PERMISSION_DENIED`다. 자세한 범위와 예외는 [대회 계약](./domains/tournaments.md#scoped-director-management)을 따른다.
@@ -45,6 +47,8 @@ N개 결선 대회의 초기화와 예선 수정은 owner/ops 또는 해당 대�
 Personal-match detail exposes the stored `isOnline` boolean (default `false`). `PATCH /api/v1/admin/matches/:matchId/online` accepts a strict boolean and requires mutation-admin authority; it atomically updates classification and its before/after audit, returning `{matchId,isOnline,changed}`. Repeating the same classification returns `changed:false`. This metadata mutation does not acquire the versioned game-command contract below and does not alter public-list access, canonical URLs or indexability. See [matches](./domains/matches.md) and [admin/ops](./domains/admin-and-ops.md).
 
 부전승 위치 교환(`PUT /admin/tournament-slots/:slotId/bye-side`)은 mutation admin만 가능하며 팀·슬롯·승자 연결·표시 위치를 원자적으로 저장한다. 대상 및 후속 경기의 시작/기록/결과를 보호하고 부분 성공을 반환하지 않는다. [Tournaments 계약](./domains/tournaments.md)을 따른다.
+
+다른 경기로 옮길 때는 `PUT /api/v1/admin/tournament-slots/:slotId/bye-position`에 `sourceFixtureId`, `expectedSide`, `targetFixtureId`, `side`, `expectedOrigin`을 보낸다. 목적지의 기존 슬롯 ID, 승자 원천 경기 ID, 직접 배정한 팀의 참가 ID 또는 빈 자리의 목적지 경기 ID를 검증한다. 수동 부전승 저장 API는 `targetFixtureId`와 `targetSide`를 함께 받아 직행 경기를 연결한다.
 
 Ordinary team matches accept optional `periods` on existing create/update routes. `GET /api/v1/teams/:teamId/team-match-rule-options` requires an active host owner/manager; actual current `periods` and nullable authoritative `twoPeriodDefaults` are distinct. Omitted create retains the global default; omitted edit retains the stored pin. Explicit rule edits retain the existing `version`, authorization and date gates and additionally protect gameplay/lineup history. See [the domain contract](./domains/team-matches.md#ordinary-team-match-period-rules-md-qa-141); these routes do not acquire the game-command idempotency contract below.
 
@@ -304,3 +308,5 @@ owner/ops authorization for sending is unchanged. Inbox creation, web acceptance
 acceptance are distinct measurements; missing historical payload/channel results remain unknown.
 A successful send with `historyRecorded:false` means the send completed but its audit write failed,
 and must not trigger an automatic resend. See [admin/ops](domains/admin-and-ops.md#수동-푸시-발송과-이력).
+
+공통 결선 수동 배정에서 템플릿의 조·순위는 기본 추천값이며 다른 조의 확정 참가팀도 경기 자리에 지정할 수 있다.

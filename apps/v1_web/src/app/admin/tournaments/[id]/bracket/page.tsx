@@ -1,5 +1,6 @@
 'use client';
 import { FixtureAssignmentWorkspace } from '@/components/admin/bracket-canvas/fixture-assignment-workspace';
+import { BracketResetButton } from '@/components/admin/bracket-canvas/bracket-reset-button';
 import { StagePlanToolbar } from '@/components/admin/stages/stage-plan-toolbar';
 import { MultiFinalsWizard } from '@/components/admin/bracket-canvas/multi-finals-wizard';
 import { useState } from 'react';
@@ -124,6 +125,6 @@ function BracketPageBody() {
       )}
     </div>
   );
-  return tournament?.format === 'league_knockouts' ? <FixtureAssignmentWorkspace tournamentId={tournamentId} canWrite={canWrite}
-    canManageFields={role === 'PLATFORM_OPS'} showToast={showToast} toolbar={assignmentToolbar}>{content}</FixtureAssignmentWorkspace> : content;
+  return tournament ? <FixtureAssignmentWorkspace tournamentId={tournamentId} canWrite={canWrite}
+    canManageFields={role === 'PLATFORM_OPS'} showToast={showToast} toolbar={<>{assignmentToolbar}<BracketResetButton tournamentId={tournamentId} canWrite={canWrite} showToast={showToast} /></>}>{content}</FixtureAssignmentWorkspace> : content;
 }

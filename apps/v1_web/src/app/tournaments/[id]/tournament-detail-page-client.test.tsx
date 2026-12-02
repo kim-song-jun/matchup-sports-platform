@@ -152,30 +152,28 @@ describe('TournamentDetailPageClient GA events', () => {
     });
   });
 
-  it.each([null, 'winner-a'] as const)('6강 상세에서 부전승 선정 상태(%s)와 5개 실제 경기만 표시한다', async bye => {
+  // 인라인 대진표는 상세에서 빠졌다(#2655) — 6강 대진 그리기는 /bracket 화면과 six-team-bracket.test 가 맡는다.
+  it('6강 상세는 인라인 대진표를 그리지 않고 대진표 화면으로 안내한다', async () => {
     const rounds: [string, string, string, string, string] = ['six-a', 'six-b', 'six-c', 'semi', 'final'];
     const fixtures: V1TournamentDetail['fixtures'] = rounds.map((id, index) => ({
       id, groupId: null, round: index < 3 ? '6강' : index === 3 ? '준결승' : '결승',
       fixtureNumber: index + 1, legNumber: 1, scheduledAt: null, venue: null,
       status: 'scheduled', liveStatus: 'scheduled',
-      homeRegistrationId: index === 0 ? 'winner-a' : null, awayRegistrationId: null,
-      homeTeamId: null, awayTeamId: null, homeTeamName: index === 0 ? '가팀' : 'TBD', awayTeamName: 'TBD',
+      homeRegistrationId: null, awayRegistrationId: null,
+      homeTeamId: null, awayTeamId: null, homeTeamName: 'TBD', awayTeamName: 'TBD',
       homeTeamLogoUrl: null, awayTeamLogoUrl: null, homeSlotLabel: null, awaySlotLabel: null, result: null, videos: [],
     }));
     tournamentApiMocks.useV1Tournament.mockReturnValue({
       data: makeTournament({ format: 'knockout', status: 'in_progress', bracketPublishedAt: '2026-10-28T00:00:00Z',
-        teamCount: 6, sixTeamMode: true, sixTeamBracket: { rounds, bye, winners: {}, manual: false, needsReview: false }, fixtures }),
+        teamCount: 6, sixTeamMode: true, sixTeamBracket: { rounds, bye: null, winners: {}, manual: false, needsReview: false }, fixtures }),
       isPending: false, isError: false, error: null, refetch: vi.fn(),
     });
     const { container } = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
-    await screen.findByRole('heading', { name: `결승 직행 · ${bye ? '가팀' : '선정 대기'}` });
-    expect(screen.getByText('준결승 부전승 1팀 · 6강 승리팀 중 선정')).toBeInTheDocument();
-    expect(screen.getByText(/다득점 → 득실차 → 최소 실점 → 운영자 선택 순이에요/)).toBeInTheDocument();
-    const bracket = screen.getByRole('region', { name: '6강부터 결승까지 대진' });
-    expect(within(bracket).getAllByRole('group', { name: / 대 / })).toHaveLength(5);
-    expect(within(bracket).queryByRole('link', { name: '경기 상세' })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { level: 1, name: '테스트 대회' });
+    expect(screen.queryByRole('region', { name: '6강부터 결승까지 대진' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /결승 직행/ })).not.toBeInTheDocument();
     expect(container.querySelector('[data-connected-bracket-wide="true"]')).toBeNull();
-    expect(screen.getByRole('region', { name: '결승 직행 선정' })).toBeInTheDocument();
+    expect(container.querySelector('a[href="/tournaments/tournament-1/bracket"]')).not.toBeNull();
   });
 
   it.each(['in_progress', 'completed'] as const)('리그 %s 상세에서 저장된 대표 이미지를 본문에 표시한다', async (status) => {

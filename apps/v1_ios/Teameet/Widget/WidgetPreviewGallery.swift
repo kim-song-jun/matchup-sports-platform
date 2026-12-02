@@ -10,10 +10,11 @@ struct WidgetPreviewGallery: View {
         let state = args.last ?? "live"
         let now = WidgetFormat.now
         let schedule = WidgetModel.Schedule(scheduleId: "sample", teamName: "한강 로버스", title: "팀 훈련", type: "TRAINING", startAt: now + 7 * 3600000, rsvpDeadlineAt: now + 3 * 3600000, placeName: "한강 구장", goingCount: 8, capacity: 12, canRespond: true)
-        var game = WidgetModel.Live(teamName: "한강 로버스", opponentName: "마포 레인저스", competitionName: "서울 나이트 풋살 리그", state: state == "ended" ? "ENDED" : state == "paused" ? "PAUSED" : "LIVE", score: .init(mine: 2, opponent: 1), period: .init(number: 2, phase: "RUNNING", startedAt: now - 12 * 60000), scorers: [.init(side: "MINE", name: "김OO", minute: 5), .init(side: "OPPONENT", name: nil, minute: 17)])
+        var game = WidgetModel.Live(teamName: "한강 로버스", opponentName: "마포 레인저스", competitionName: state == "teammatch" ? nil : "서울 나이트 풋살 리그", venueName: "한강 풋살장", state: state == "ended" ? "ENDED" : state == "paused" ? "PAUSED" : "LIVE", score: .init(mine: 2, opponent: 1), period: .init(number: 2, phase: "RUNNING", startedAt: now - 12 * 60000), scorers: [.init(side: "MINE", name: "김OO", minute: 5), .init(side: "OPPONENT", name: nil, minute: 17)])
         if state == "halftime" { game.period?.phase = "HALFTIME"; game.period?.restStartedAt = now - 8 * 60000 }
         if state == "paused" { game.period?.pausedAt = now }
-        if state == "ended" { game.period = nil }
+        if state == "ended" || state == "teammatch" { game.period = nil }
+        if state == "teammatch" { game.startedAt = now - 20 * 60000 }
         let model: WidgetModel = switch state {
         case "pending": .init(pending: [schedule])
         case "schedule": .init(schedules: [schedule])
@@ -27,8 +28,8 @@ struct WidgetPreviewGallery: View {
         let entry = sample()
         VStack(alignment: .leading, spacing: 24) {
             Text("샘플 시각 검증 · \(state)").font(.headline).foregroundStyle(.white)
-            HomeWidgetView(entry: entry, previewFamily: .systemMedium).padding(16).frame(width: 354, height: 170).background(Color(red: 0.21, green: 0.30, blue: 0.49)).clipShape(RoundedRectangle(cornerRadius: 24))
-            HomeWidgetView(entry: entry, previewFamily: .systemSmall).padding(16).frame(width: 170, height: 170).background(Color(red: 0.21, green: 0.30, blue: 0.49)).clipShape(RoundedRectangle(cornerRadius: 24))
+            HomeWidgetView(entry: entry, previewFamily: .systemMedium).padding(16).frame(width: 354, height: 170).background(HomeWidgetView.backgroundColor).clipShape(RoundedRectangle(cornerRadius: 24))
+            HomeWidgetView(entry: entry, previewFamily: .systemSmall).padding(16).frame(width: 170, height: 170).background(HomeWidgetView.backgroundColor).clipShape(RoundedRectangle(cornerRadius: 24))
             LockWidgetView(entry: entry, previewFamily: .accessoryRectangular)
                 .frame(width: 170, height: 76).foregroundStyle(.white)
             LockWidgetView(entry: entry, previewFamily: .accessoryInline)

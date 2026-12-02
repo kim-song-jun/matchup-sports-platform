@@ -204,6 +204,24 @@ describe('TeamRecordsContent — 행 캡션의 대회·리그 이름', () => {
       expect(screen.getAllByText('몰수 확정 점수')).toHaveLength(2);
     });
 
+    // 2026-12-02: 몰수 점수만 얇게(400) 쓰자 목록에서 굵기가 들쭉날쭉해 깨진 표시처럼 보였다.
+    it('몰수 점수도 다른 경기와 같은 굵기로 쓰고, 몰수 확정 점수는 회색 알약으로 밝힌다', () => {
+      render(
+        <TeamRecordsContent
+          data={makeTeamRecords([
+            makeItem({ gameId: 'g-forfeit', result: 'WON', isForfeit: true, goalsFor: 3, goalsAgainst: 0 }),
+            makeItem({ gameId: 'g-normal', result: 'WON', isForfeit: false, goalsFor: 2, goalsAgainst: 1 }),
+          ])}
+        />,
+      );
+
+      expect(screen.getByText('3 : 0').style.fontWeight).toBe('800');
+      expect(screen.getByText('2 : 1').style.fontWeight).toBe('800');
+      const note = screen.getByText('몰수 확정 점수');
+      expect(note.style.background).toBe('var(--surface-soft)');
+      expect(note.style.borderRadius).toBe('var(--radius-pill)');
+    });
+
     it('결과를 가린 행은 몰수 표시 없이 결과 비공개로 남는다', () => {
       render(
         <TeamRecordsContent
@@ -271,5 +289,43 @@ describe('TeamRecordsContent — 경고 누적 퇴장은 한 줄로 합쳐 보�
     expect(screen.queryByText('경고 누적 퇴장 (옐로카드 2장, 레드카드)')).not.toBeInTheDocument();
     expect(screen.getByText('옐로카드')).toBeInTheDocument();
     expect(screen.getByText('레드카드')).toBeInTheDocument();
+  });
+});
+
+describe('TeamRecordsContent — 미리보기(팀 상세 기록 탭)', () => {
+  const items = Array.from({ length: 7 }, (_, i) =>
+    makeItem({ gameId: `g-${i}`, opponentTeamName: `상대 ${i + 1}`, tournamentId: null, tournamentTitle: null }),
+  );
+
+  it('previewLimit 만큼만 그리고 나머지는 전체 보기 버튼으로 넘긴다(더 보기 없음)', () => {
+    render(
+      <TeamRecordsContent data={makeTeamRecords(items)} hasNextPage previewLimit={5} viewAllHref="/teams/team-1/records?type=league" />,
+    );
+
+    expect(screen.getByText('상대 5')).toBeInTheDocument();
+    expect(screen.queryByText('상대 6')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '팀 경기 기록 전체 보기' })).toHaveAttribute('href', '/teams/team-1/records?type=league');
+    expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
+  });
+
+  it('경기가 5개 이하이고 다음 쪽도 없으면 전체 보기 버튼을 두지 않는다', () => {
+    render(<TeamRecordsContent data={makeTeamRecords(items.slice(0, 5))} previewLimit={5} viewAllHref="/teams/team-1/records" />);
+
+    expect(screen.getByText('상대 5')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '팀 경기 기록 전체 보기' })).not.toBeInTheDocument();
+  });
+
+  it('5개뿐이어도 서버에 다음 쪽이 있으면 전체 보기 버튼을 둔다', () => {
+    render(<TeamRecordsContent data={makeTeamRecords(items.slice(0, 5))} hasNextPage previewLimit={5} viewAllHref="/teams/team-1/records" />);
+
+    expect(screen.getByRole('link', { name: '팀 경기 기록 전체 보기' })).toBeInTheDocument();
+  });
+
+  it('미리보기가 아니면(팀 전적 화면) 전부 그리고 더 보기를 그대로 둔다', () => {
+    render(<TeamRecordsContent data={makeTeamRecords(items)} hasNextPage onLoadMore={() => {}} />);
+
+    expect(screen.getByText('상대 7')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '더 보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '팀 경기 기록 전체 보기' })).not.toBeInTheDocument();
   });
 });

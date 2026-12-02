@@ -111,8 +111,9 @@ final class WidgetRenderer {
 
     private static Header header(WidgetModel.Live live, long now) {
         Header h = new Header();
-        // 리그·대회 경기가 아니면(친선 경기) 이름이 없어서 "친선 경기"로 채운다.
-        String league = " " + (live.competitionName == null || live.competitionName.isEmpty() ? "친선 경기" : live.competitionName);
+        // 리그·대회 경기가 아니면(팀 매치) 이름이 없어서 "팀 매치"로 채운다.
+        boolean teamMatch = live.competitionName == null || live.competitionName.isEmpty();
+        String league = " " + (teamMatch ? "팀 매치" : live.competitionName);
         WidgetModel.Period p = live.period;
         if ("ENDED".equals(live.state)) {
             String penalties = live.hasPenalties ? "승부차기 " + live.penaltyMine + ":" + live.penaltyOpponent : null;
@@ -131,8 +132,10 @@ final class WidgetRenderer {
             h.shortText = "일시정지";
         } else {
             long elapsed = WidgetFormat.elapsedMs(p, now);
-            h.text = "LIVE" + league + (p == null ? "" : " · " + WidgetFormat.periodName(p.number));
-            h.shortText = "LIVE" + (p == null ? "" : " · " + WidgetFormat.periodName(p.number));
+            // 팀 매치는 경기 시계가 없어서 구간·시간 대신 시작 시각을 보여 준다.
+            String start = p == null && teamMatch && live.startedAtMs >= 0 ? WidgetFormat.clock(live.startedAtMs) + " 시작" : null;
+            h.text = "LIVE" + league + (p != null ? " · " + WidgetFormat.periodName(p.number) : start != null ? " · " + start : "");
+            h.shortText = "LIVE" + (p != null ? " · " + WidgetFormat.periodName(p.number) : start != null ? " · " + start : "");
             if (elapsed >= 0) h.clockBase = SystemClock.elapsedRealtime() - elapsed;
         }
         return h;

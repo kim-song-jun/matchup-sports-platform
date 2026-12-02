@@ -56,6 +56,8 @@ final class WidgetRenderer {
         rv.setImageViewResource(R.id.m_dot, dot(header, live));
         rv.setTextViewText(R.id.m_head, header.text);
         clock(rv, R.id.m_clock, header);
+        rv.setViewVisibility(R.id.m_place, live.venueName == null ? View.GONE : View.VISIBLE);
+        if (live.venueName != null) rv.setTextViewText(R.id.m_place, "📍 " + live.venueName);
         rv.setTextViewText(R.id.m_score, live.scoreVisible() ? live.mine + ":" + live.opponent : "vs");
         logo(rv, R.id.m_logo1, logos.get(live.teamLogoUrl));
         logo(rv, R.id.m_logo2, logos.get(live.opponentLogoUrl));
@@ -109,7 +111,8 @@ final class WidgetRenderer {
 
     private static Header header(WidgetModel.Live live, long now) {
         Header h = new Header();
-        String league = live.competitionName == null ? "" : " " + live.competitionName;
+        // 리그·대회 경기가 아니면(친선 경기) 이름이 없어서 "친선 경기"로 채운다.
+        String league = " " + (live.competitionName == null || live.competitionName.isEmpty() ? "친선 경기" : live.competitionName);
         WidgetModel.Period p = live.period;
         if ("ENDED".equals(live.state)) {
             String penalties = live.hasPenalties ? "승부차기 " + live.penaltyMine + ":" + live.penaltyOpponent : null;

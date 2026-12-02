@@ -69,17 +69,19 @@ final class WidgetModel {
         final List<Scorer> scorers;
         /** 끝난 경기(ENDED)의 공식 결과 확정 시각(ms), 모르면 -1. 알림 카드를 거두는 기준이다. */
         final long endedAtMs;
+        /** 경기 시작(예정) 시각(ms), 모르면 -1. 경기 시계가 없는 팀 매치에서 시작 시각을 보여 주는 데 쓴다. */
+        final long startedAtMs;
 
         Live(String gameId, String teamName, String teamLogoUrl, String opponentName, String opponentLogoUrl, String competitionName,
              String venueName, String state, int mine, int opponent, boolean hasPenalties, int penaltyMine, int penaltyOpponent,
              Period period, List<Scorer> scorers) {
             this(gameId, teamName, teamLogoUrl, opponentName, opponentLogoUrl, competitionName, venueName, state, mine, opponent,
-                hasPenalties, penaltyMine, penaltyOpponent, period, scorers, -1);
+                hasPenalties, penaltyMine, penaltyOpponent, period, scorers, -1, -1);
         }
 
         Live(String gameId, String teamName, String teamLogoUrl, String opponentName, String opponentLogoUrl, String competitionName,
              String venueName, String state, int mine, int opponent, boolean hasPenalties, int penaltyMine, int penaltyOpponent,
-             Period period, List<Scorer> scorers, long endedAtMs) {
+             Period period, List<Scorer> scorers, long endedAtMs, long startedAtMs) {
             this.gameId = gameId;
             this.teamName = teamName;
             this.teamLogoUrl = teamLogoUrl;
@@ -96,6 +98,7 @@ final class WidgetModel {
             this.period = period;
             this.scorers = scorers;
             this.endedAtMs = endedAtMs;
+            this.startedAtMs = startedAtMs;
         }
 
         boolean scoreVisible() {
@@ -222,7 +225,8 @@ final class WidgetModel {
             penalties == null ? 0 : penalties.optInt("opponent", 0),
             readPeriod(o.optJSONObject("period")),
             scorers,
-            millis(o, "endedAt", -1));
+            millis(o, "endedAt", -1),
+            millis(o, "startedAt", -1));
     }
 
     private static Period readPeriod(JSONObject p) {

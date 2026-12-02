@@ -20,6 +20,13 @@ public final class WidgetModelTest {
         + "\"placeName\":\"한강 구장\",\"goingCount\":8,\"capacity\":12,\"canRespond\":true}],"
         + "\"schedules\":[]}}";
 
+    @Test public void readsStartedAtForTeamMatchHeader() throws Exception {
+        WidgetModel model = WidgetModel.parse("{\"data\":{\"live\":[{\"gameId\":\"g\",\"teamName\":\"a\",\"state\":\"LIVE\",\"startedAt\":\"2026-12-02T10:12:55.748Z\",\"competitionName\":null,\"period\":null,\"scorers\":[]}]}}");
+        assertEquals(java.time.Instant.parse("2026-12-02T10:12:55.748Z").toEpochMilli(), model.live.get(0).startedAtMs);
+        assertEquals("19:12", WidgetFormat.clock(model.live.get(0).startedAtMs));
+        assertEquals(-1, WidgetModel.parse("{\"data\":{\"live\":[{\"gameId\":\"g\",\"teamName\":\"a\",\"scorers\":[]}]}}").live.get(0).startedAtMs);
+    }
+
     @Test public void readsLiveGameWithScorersAndPeriod() throws Exception {
         WidgetModel model = WidgetModel.parse(HOME);
         assertEquals(1, model.live.size());

@@ -1,3 +1,15 @@
+## 2026-11-29 — 모든 조별 경기 팀 변경·교환 (PR 준비)
+
+[시나리오](./all-group-team-controls.md) · [작업](../../.github/tasks/20261144-all-group-team-controls.md). 사용자 A안: 상단 교환 유지 + 데스크톱 상세·모바일 시트·목록 수정창 공통 교환. 모든 group phase 및 단계형/순위별 결선 포함, 상대 부족·시작/기록 상태의 이유와 단계 관리 안내를 제공한다. 실제 확인·취소·409·재조회 및 소비부 회귀를 검증한다. Alpha after 0/30이며 dev 머지 후 ego-browser로 측정한다.
+
+## 2026-11-27 — 초기화 직접 입력 확인·감사 상세 (후속 검증 중)
+
+[시나리오](./bracket-reset-button.md) · [작업](../../.github/tasks/20261111-preliminary-edit-reset.md). `초기화한다` 정확 입력 후 실행, 서버 동일 검증, 변경 전 전체 대진/편성/순위와 처리 결과 감사의 원자적 저장. API22/Web23 및 타입/정책 PASS. 최종 감사 실패 rollback 실DB·새 PR/Alpha3폭은 진행 중이다.
+
+## 2026-11-27 — 대진 상단 초기화 버튼 (PR #2553 검증 중)
+
+[시나리오](./bracket-reset-button.md) · [작업](../../.github/tasks/20261111-preliminary-edit-reset.md) · [PR #2553](https://github.com/kim-song-jun/matchup-sports-platform/pull/2553). 사용자 A안 상단 독립 버튼. 네 대회 형식·단계형 preview snapshot 검증, 실제 soft-delete·일정 취소·공개 해제·설정 보존을 하나의 tx로 처리한다. API36/Web31·양쪽 타입/정책 PASS, 실제 PostgreSQL11건은 CI 대상. Alpha 0/15(인증 자료 미확인·미배포), 사용자 대회 초기화는 실행하지 않았다.
+
 ## 2026-11-19 — 회원·팀 운영 정보와 회원 화면 조회 (PR 검증 중)
 
 [시나리오](./admin-member-team-operations.md) · [작업](../../.github/tasks/20261136-admin-member-team-operations.md) · [PR #2447](https://github.com/kim-song-jun/matchup-sports-platform/pull/2447). 목록/상세 4/4 구현, 조회 전용 10분 회원 접속과 시작·종료 감사 및 복귀 기능 추가. 리뷰에서 발견한 쿠키 헤더 처리·모달 선택값·복귀 이동 충돌 3건을 RED→GREEN 회귀로 수정했다. 로컬 UI/HTTP/인증·소켓 회귀를 검증했으며 실제 DB 통합 3건은 별도 실행 증거가 필요하다. Alpha 브라우저 0/4·viewport 0/3은 ego-lite 미노출로 미실행이며 배포·시각 합격으로 표시하지 않는다.
@@ -12,6 +24,8 @@
 [시나리오](./fixture-display-title.md). 경기 제목을 개별 저장하고 목록·그림에 함께 표시한다. 최신 dev 기준 PR 검증 및 alpha 배포 진행 중.
 
 ## 2026-11-12 — 시간·구장 독립 배정 (PR 준비)
+
+2026-11-27 [PR #2546](https://github.com/kim-song-jun/matchup-sports-platform/pull/2546) 후속: 대회 네 형식과 별도 정규 리그로 확대. 최신 dev 단계 툴바 보존·중복 mock 정리, 팀 미정 저장/재조회·충돌 확인/취소·구장 실패 보존 검증 추가. 상세는 [전체 유형 시나리오](./fixture-time-court-assignment.md). Alpha 신규 0/15(로그인 필요), PostgreSQL 네 형식 회귀는 CI 대상이며 이전 Alpha 합격과 구분한다.
 
 [시나리오](./fixture-time-court-assignment.md) · [작업](../../.github/tasks/20261132-fixture-time-court-assignment.md). 기존 배정의 핵심 Alpha QA와 3폭 근거는 [#2356 기록](https://github.com/kim-song-jun/matchup-sports-platform/pull/2356#issuecomment-6845422443)을 따른다(세부 권한 예외는 당시 후보 한정). 2026-11-13 후속은 사용자 A안인 항목 내부 시간·등록 구장 이름 수정이며, 새 inline 기능은 #2364 dev/Alpha 7c288bd0985b에서 실제 저장·취소·중복/stale/401/404와 2패널×3폭 before/after 6/6 PASS. 실제 팀 일정·핀·rollback 등은 PostgreSQL CI로 구분해 검증했다. [현행 근거](../ops/release-readiness-1.20.0-2026-11-13.md), 테스트 cancelled/private·브라우저 종료.
 

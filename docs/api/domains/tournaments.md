@@ -1,5 +1,28 @@
 ## 6강 결승 직행 방식 (2026-10-28)
 
+## 대진 상단 초기화 (2026-11-27)
+
+대회 어드민 `/admin/tournaments/:id/bracket`의 그림·목록 상단 독립 버튼으로 초기화한다. `league`, `knockout`, `group_knockout`, `league_knockouts`와 단계형 대회를 지원한다. 별도 정규 리그 surface는 대상이 아니다.
+
+| Method | Path | 계약 |
+|---|---|---|
+| GET | `/api/v1/admin/tournaments/:id/bracket/reset-preview` | `{ snapshot, fixtureCount, groupCount, canReset, blockedReason, stageBased, preservesPreliminaryGroups }` |
+| POST | `/api/v1/admin/tournaments/:id/bracket/reset` | 입력 `{ expectedSnapshot: SHA256 hex 64자, confirmed: true, confirmationText: "초기화한다" }`, 응답 `{ deletedFixtureCount }` |
+
+- 확인창에 `초기화한다`를 공백까지 정확히 입력해야 실행 버튼이 활성화된다. 취소/닫기 뒤 재진입하면 입력은 비운다. 서버 DTO와 service 모두 같은 문구를 검증하며 누락·다른 문구·문자열 boolean은 400이다. 구버전 클라이언트의 문구 없는 요청도 거절한다.
+- 복수 결선 설정창의 기존 `POST /admin/tournaments/:id/bracket/multi-finals/reset`도 `{ expectedRevision, confirmationText: "초기화한다" }`를 요구한다. 같은 직접 입력 모달과 서버 검증을 적용해 설정창으로 우회할 수 없다. `tournament.multi_finals.reset`은 기존 config 필드를 유지하면서 `beforeJson.bracketState`에 공통 전체 상태와 대회 정보를 저장하고, 결과에 처리자·확인 문구·보관 경기 ID를 남긴다. 상단 초기화와 같은 상태 캡처 함수를 사용하며 모두 같은 tx에서 기록한다.
+- 공통 감사 상태는 원본 TeamMatch(홈/원정 자리 연결 포함)와 Game/공개 정책, 초기화가 함께 취소하는 예정 팀 일정 및 게스트 모집 원본도 보존한다. 결과에는 취소 일정 ID도 남긴다. 실제 PostgreSQL 검증은 초기화 후 일정 CANCELLED·모집 CLOSED·공개 정책 STATUS_ONLY/lineupAt 해제와 해당 이전 값의 감사 보존을 함께 확인한다.
+- 성공 감사는 기존 `tournament.bracket.reset` 로그에 처리자(admin FK 또는 총괄 actor/배정 권한), DB 처리 시각, 대상 대회, 확인 문구, 초기화 전 tournament/config·fixtures/Game 상태·groups·slots·groupTeams·edges·조별/통합 standings·byes 전체와 처리 결과·보관 경기/삭제 그룹/해제 slot·edge ID를 남긴다. 기존 경기별 보관/일정 취소 로그도 유지한다. 감사 저장과 초기화는 같은 트랜잭션이므로 최종 감사 실패도 전체 rollback한다. 입력 취소/DTO 거절을 초기화 성공으로 기록하지 않는다.
+
+- 기존 success/error envelope 적용. UUID path 및 DTO whitelist/forbidNonWhitelisted 적용. offset/시각 입력은 없으며 잘못된 hash·확인 누락/false·추가 필드는 400. 비인증 401, support 쓰기·철회/만료/타 대회 총괄은 403. 조회는 기존 대회 관리 읽기 권한. 없는/삭제된 대회·다른 surface는 404 `TOURNAMENT_NOT_FOUND`.
+- preview는 RepeatableRead로 조회하며 쓰기하지 않는다. 대회/설정 revision·활성 경기/일정/버전·조·자리/팀 선택·진출 연결을 hash로 묶는다. POST는 대회 advisory/행 → Game → TeamMatch 순서로 잠그고 snapshot과 권한·상태를 다시 검증한다. 확인 이후 변경은 409 `BRACKET_RESET_STALE`. 이전 hash 재시도는 멱등 성공으로 가장하지 않고 현재 보호/stale 오류를 반환한다.
+- 진행/이벤트/어떤 상태의 결과 revision/시작된 피리어드가 있거나 정본 Game이 없으면 409 `BRACKET_RESET_BLOCKED`. 종료·취소·보관 대회와 초기화할 내용이 없는 대진도 같은 코드로 사유를 제공한다. 출전 명단만 있는 예정 경기는 기존 삭제 계약대로 처리한다.
+- 경기는 canonical soft-delete 경로로 보관한다. Game/감사는 삭제하지 않고 Game은 CANCELLED, TeamMatch는 archived/deletedAt, 노출은 STATUS_ONLY로 바꾸며 관련 팀 일정을 취소한다. 하위/후속 경기를 먼저 처리하고 자리·진출 연결·순위·공개/예약 공개·6강 런타임 상태를 함께 정리한다. 실패 시 전체 tx rollback.
+- 참가 신청·대회/경기 규칙·저장된 생성 초안·등록 시간/구장은 보존한다. 리그/조별리그+토너먼트는 예선 조와 팀 선택을 보존하고 결선 그룹/선택을 정리한다. 단독 토너먼트와 아직 설정되지 않은 복수 결선은 생성 그룹도 비운다. 설정된 복수 결선은 기존 reset InTx를 재사용해 예선 설정·팀 선택·결선 규칙을 보존한다. 단계형은 단계 정의·period/autoAdvance 설정을 보존하고 생성 그룹/자리 및 assignments/removedFixtures/sixTeamSelections를 비워 재생성 가능하게 한다. 관련 revision을 증가시킨다.
+- `tournament.bracket.reset` 감사에 수행자·이전 snapshot·형식·보관 경기 ID·공개 해제·설정 보존을 남긴다. 기존 개별 삭제·복수 결선 감사도 유지한다.
+- UI는 매 클릭 최신 preview를 읽고 실제 경기 수와 보존/삭제 범위·되돌릴 수 없음을 기존 danger 확인 모달로 안내한다. 취소는 POST 없음, 다른 mutation/진행 중 중복 실행 차단. 저장 후 조회 실패는 ‘초기화됐지만 최신 화면 조회 실패’로 분리하며 성공 toast로 숨기지 않는다.
+- 공유 MSW에는 정본 게임·일정·tx가 없으므로 두 endpoint를 503 `BRACKET_RESET_REQUIRES_REAL_API`로 명시한다. 버튼 HTTP 회귀는 별도의 stateful handler로 저장·재조회/실패 보존을 확인한다.
+
 ## 생성·접수 상태 보호 (2026-11-18)
 
 - 신청 제출은 대회 행 잠금 후 신청을 다시 읽고 `draft`만 처리한다. 실제 쓰기는 `status=draft`와 현재 `updatedAt`을 함께 검증한다. 중복 제출·제출 전 취소 경합은 `409 REGISTRATION_NOT_DRAFT`이며 결제 upsert·약관 기록·알림을 다시 수행하지 않는다. 일반 대회·단계형 대회·정규 리그의 공유 신청 경로에 적용한다.
@@ -84,6 +107,7 @@ League compatibility (2026-10-19): public `status=draft` with `kind=league` or `
 ## 부전승 홈·어웨이 (2026-10-27 확장)
 
 - `PUT /api/v1/admin/tournament-slots/:slotId/bye-side`: `{ side: 'HOME' | 'AWAY', expectedSide: 'HOME' | 'AWAY' }`.
+- 다른 경기로 옮길 때는 `PUT /api/v1/admin/tournament-slots/:slotId/bye-position`에 `sourceFixtureId`, `expectedSide`, `targetFixtureId`, `side`, `expectedOrigin`을 보낸다. 목적지의 기존 슬롯 ID, 승자 원천 경기 ID, 직접 배정한 팀의 참가 ID 또는 빈 자리의 목적지 경기 ID를 검증한다. 수동 부전승 저장 API는 `targetFixtureId`와 `targetSide`를 함께 받아 직행 경기를 연결한다.
   V1AuthGuard + mutation admin(owner/ops), support/비관리자 403. `side`는 원하는 최종 자리이며 같은 요청을 재전송해도 다시 뒤집지 않는다.
 - 부전승 슬롯과 바로 이전 라운드 WINNER 연결 하나를 가진 경기에서 허용한다. GROUP_RANK 부전승도 포함한다. 다른 경기로 이동하거나 상대를 바꾸지 않는다.
   슬롯 FK, 실제 경기/게임의 홈·어웨이 팀, 승자 edge의 targetSide, 부전승 sortOrder를 대회 잠금+게임 행 잠금 안의 단일 트랜잭션으로 교환한다.
@@ -892,7 +916,7 @@ are not rewritten. UI uses per-player edit/save/cancel; errors preserve the draf
   - `groups[]`: `{ id, name, advanceCount, complete, teams, ranks }`. `teams[]`는 `{ registrationId, teamName, position, points, goalsFor, goalsAgainst }`, `ranks[]`는 `{ rank, state, registrationId? , tiedRegistrationIds? }`. 공식 순위를 읽기만 하며, 동률은 기존 조 순위 판정과 동일하다. 확정 등록이 아닌 팀은 후보가 아니다.
   - `targets[]`: `{ fixtureId, side: HOME|AWAY, label, groupId, slotId, currentRegistrationId }`. 첫 결선의 직접 배정 자리 및 후속 경기의 직행 자리만 반환하고, 기존 승자/패자 연결이 있는 자리는 제외한다. 후속 결선·3위전의 진출 연결이 빠졌으면 저장을 막는다. 조별 ENTRY를 공유하거나 자리와 경기의 등록이 어긋나면 `409 FINALIST_NOT_READY`.
   - 모든 조의 공식 결과/순위 반영이 끝나기 전에는 순위 정보와 차단 사유를 보여준다. 결선 시작·결과·기록 존재, 종료/취소/보관 대회도 차단한다.
-- `POST /admin/tournaments/:tournamentId/bracket/finalist-assignments`: mutation admin만 허용. `{ version: SHA256(64), reason: string(1..500, 공백만 불가), assignments: [{ fixtureId: uuid, side: HOME|AWAY, registrationId: uuid }] }`(1..128자리).
+- `POST /admin/tournaments/:tournamentId/bracket/finalist-assignments`: mutation admin만 허용. `{ version: SHA256(64), reason: string(1..500, 공백만 불가), assignments: [{ fixtureId: uuid, side: HOME|AWAY, registrationId: uuid }] }`(1..128자리). 공통 결선 수동 배정에서 템플릿의 조·순위는 기본 추천값이며 다른 조의 확정 참가팀도 경기 자리에 지정할 수 있다.
   - 전체 대상 자리 각각에 조별 참가 확정팀 한 팀씩 지정한다. 모든 자리 채움, 자리/팀 중복, 다른 대회·미확정·조별 외 팀, 승자 연결 자리 침범을 서버에서 검증한다. 운영자 배정안은 공식 순위와 다르게 선택할 수 있으며 원본 순위는 변경하지 않는다.
   - 공식 결과와 같은 대회→게임→팀매치 잠금 아래 미리보기를 다시 계산하고 버전을 비교한다. `409 FINALIST_PREVIEW_STALE`이면 다시 불러와 확인한다. 미리보기 `version`/`sourceVersion`은 조별 원천의 DB 반환 순서에 영향받지 않으며 같은 내용은 같은 fingerprint를 유지한다. 실제 공식 결과·순위·대진·시작 상태 변경은 계속 검출한다. 미완료/시작/구조 오류는 `409 FINALIST_NOT_READY`, 후보/중복 오류는 `422 FINALIST_ASSIGNMENT_INVALID`, DTO 형식/추가 필드는 공통 400 계약.
   - 자리가 없는 수동 대진에는 결선 GROUP_RANK 자리를 만들고 기존 결선 ENTRY는 sourceGroupId 없는 GROUP_RANK로 전환한다. BYE는 기존 동기화 경로를 유지한다. 공유 자리는 거부한다. 기존 조별 ENTRY, 경기 시간·장소, 승자/패자 연결은 보존한다. 팀 교환은 기존 batch assign 경로로 슬롯·경기·게임 사이드·일정·명단 재동기화를 처리한다.
@@ -1035,7 +1059,7 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
 |---|---|
 | GET /admin/tournaments/:id/stages | 대회별 admin/director 조회 권한. config, revision, pools, 확정 참가팀 목록 반환 |
 | POST /admin/tournaments/:id/stages/generate | 대회 mutation 권한. `{expectedRevision}`. 미정 대진 전체 생성; 이미 대진이 있으면 거부 |
-| PUT /admin/tournaments/:id/stages/assignment | 대회 mutation 권한. `{expectedRevision,poolKey,registrationIds,sourceVersion,reason?}`. 해당 편성 전체 참가팀만 원자적 확정 |
+| PUT /admin/tournaments/:id/stages/assignment | 대회 mutation 권한. `{expectedRevision,poolKey,registrationIds,sourceVersion,reason?}`. 해당 편성 전체 참가팀만 원자적 확정. 이미 확정해 낡지 않은 배정(자리 순서·reason·`overrideCandidates`·`sourceVersion` 모두 같음)을 다시 보내면 `expectedRevision`이 옛 값이어도(재시도·두 번 누르기) 아무것도 바꾸지 않고 200으로 현재 상태를 돌려준다(revision·감사 기록·진출 알림 그대로). 값이 하나라도 다르면 옛 revision은 `STAGE_PLAN_STALE` 409다. 초안·낡은 확정은 같은 팀이어도 새로 확정한다 |
 
 - 조회 pool: stageKey/stageName/stageIndex, generated/assigned/complete/started/stale, slots,
   registrationIds, candidates(자리별 가능한 팀), sourceVersion, standings, fixtureIds를 제공한다.
@@ -1044,8 +1068,10 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
   순위 출처 밖 배정은 아래 명시적 `overrideCandidates` 계약으로만 허용한다.
 - expectedRevision/sourceVersion으로 409 STAGE_PLAN_STALE, 잘못된 구성/출처/팀은 422 STAGE_PLAN_INVALID,
   시작/기록 있는 편성은 409 BRACKET_LOCKED, 단계 전용 API를 거치지 않는 팀·구조 변경은 409 STAGE_MANAGEMENT_REQUIRED.
-- mutation은 competition advisory lock과 Game 행 순서 잠금으로 직렬화한다. 중복 클릭/구버전 재시도는409이며
-  클라이언트는 GET으로 현재 확정 결과를 확인한다. 성공한 쓰기 결과의 조회도 같은 tx에서 수행한다.
+- mutation은 competition advisory lock과 Game 행 순서 잠금으로 직렬화한다. 배정 확정(`stages/assignment`)을 같은 값으로
+  다시 보내면(중복 클릭·구버전 재시도) 200으로 현재 상태를 돌려주고, 값이 다른 구버전 요청은 409이며 클라이언트는 GET으로
+  현재 확정 결과를 확인한다. 재전송이 될 수 없는 구버전 요청(초안·정정 확인·확정이 없거나 초안만 저장된 편성)은 Game 행 잠금 전에 409다.
+  성공한 쓰기 결과의 조회도 같은 tx에서 수행한다.
 - 예선 결과 정정은 저장한 참가팀을 자동 교체하지 않는다. sourceVersion이 달라지면 stale로 표시하고
   시작 전 편성은 최신 후보로 재확정한다. 시작한 편성의 배정은 유지하고 운영자가 정정 영향을 확인한다.
 - 경기 시작은 해당 편성 배정 확정·유효성을 검증하며, 미확정/철회 팀/정정 stale은409 STAGE_ASSIGNMENT_REQUIRED.
@@ -1077,7 +1103,7 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
 
 ## 대진 시간·구장 독립 배정 (2026-11-12)
 
-`league_knockouts`의 어드민 대진에서 시간/구장을 독립 배정한다. 실제 일정·장소·필드는 기존 `V1TeamMatch.startAt`, `fieldId`, 장소 스냅샷이 정본이다. 목록·그림·수동 편집·배정 패널은 기존 `GET /admin/tournaments/:id/bracket`을 읽으며 배정도 기존 `PATCH /admin/fixtures/:fixtureId`를 사용한다.
+모든 대회 형식의 어드민 대진에서 시간/구장을 독립 배정한다. 실제 일정·장소·필드는 기존 `V1TeamMatch.startAt`, `fieldId`, 장소 스냅샷이 정본이다. 목록·그림·수동 편집·배정 패널은 기존 `GET /admin/tournaments/:id/bracket`을 읽으며 배정도 기존 `PATCH /admin/fixtures/:fixtureId`를 사용한다.
 
 | Method | Path | 계약 |
 |---|---|---|
@@ -1098,7 +1124,7 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
 - 공유 MSW는 정본 경기·팀 일정 저장소가 없는 시간 일괄 수정을 가짜 성공으로 만들지 않고 `503 SCHEDULE_TIME_EDIT_REQUIRES_REAL_API`로 명시한다. 컴포넌트 계약 테스트는 별도 stateful HTTP 핸들러로 실제 훅의 요청과 화면 반영·실패 보존을 검증한다. 구장 mock은 목록·연결된 fixture 장소·운영 보드 이름을 함께 갱신한다.
 
 - `V1AuthGuard` 인증 + 서비스 `getTournamentAdmin`(조회)/`getTournamentMutationAdmin`(등록). 활성 owner/ops는 쓰기, support는 조회, 배정된 활성 대회 총괄은 담당 대회만 허용한다. 철회/만료/타 대회는 `403 PERMISSION_DENIED`.
-- 대회 종류·미삭제·`format === league_knockouts` 확인. 대회 없음/다른 종류는 404 `NOT_FOUND`, 다른 format은 409 `SCHEDULE_TIMES_FORMAT_UNSUPPORTED`. UUID 경로와 DTO whitelist/forbidNonWhitelisted 적용. offset 없는 날짜/시각·실재하지 않는 날짜·미지정/추가 필드는 400.
+- 대회 종류·미삭제 확인. 대회 없음/다른 종류는 404 `NOT_FOUND`. UUID 경로와 DTO whitelist/forbidNonWhitelisted 적용. offset 없는 날짜/시각·실재하지 않는 날짜·미지정/추가 필드는 400.
 - 신규 `V1TournamentScheduleTime`은 재사용 선택지만 저장한다. `(tournamentId, scheduledAt)` unique 및 createMany skipDuplicates로 동시 등록/응답 유실 재시도에도 중복을 만들지 않는다. 실제 새 행만 `tournament.schedule_time.create` 관리자/대회 감사에 기록한다. 시간 목록 등록은 기존 경기 시간을 바꾸지 않는다.
 - 시간 배정/해제는 `{ scheduledAt: ISO | null }`만 보내 fieldId/장소를 보존한다. 구장 배정은 `{ fieldId }`, 기존 직접 입력 장소는 `{ fieldId: null, venue, ...snapshot }`, 구장 해제는 `{ fieldId: null, venue: '' }`로 시간을 보존한다. 기존 경기 수정의 권한·필드 범위·단계/경기 상태 검사와 오류를 그대로 적용한다.
 - 구장 목록/등록은 기존 `/tournament-ops/tournaments/:id/fields`를 재사용한다. 필드 생성은 기존대로 플랫폼 운영자만, 배정은 owner/ops 및 담당 총괄이다. support/담당자에게 새로운 필드 등록 권한을 주지 않는다.
@@ -1150,3 +1176,9 @@ assignment 확장: registrationIds는 자리 수만큼의 (UUID|null) 목록이�
 - 결과 생성 도중은in_progress이며 모든 결과/배정 후에만completed를 저장한다. seed 중에는CAS 기반 순차 배정, 완료 후autoAdvance를 켠다. 실패를 완료로 숨기지 않는다. 네트워크 타임아웃 때는 자동 중복 재시도하지 말고 관리자 목록의 생성 상태부터 확인한다.
 - availability 응답에 `rankedLeagueUsableTeamCount`, `rankedLeagueMaxTeamCount`를 추가해7명 팀 기준의 실제 상한을 표시한다. enabled=false/종목·config 부재는 두 필드를 생략할 수 있고UI는0으로 닫는다.
 - 응답 format은요청카테고리 ranked_leagues, teamCount/fixtureCount/gamesCreated/lineupsSubmitted/route와 테스트계정 목록을 제공한다. 비밀번호는 응답에 포함하지 않는다. 이 목업은 정식 UI 신청 통과 증거가 아니다.
+
+부전승 팀을 다른 팀과 맞바꾸는 경우 자리 배정 API에 상대 자리의 `swapSlotId`와 현재 부전승 팀의 `expectedRegistrationId`를 함께 보낸다. 두 자리는 같은 결선 조에 속해야 하며 서버가 양쪽 팀을 확인한 뒤 한 트랜잭션에서 교환한다.
+
+### 조별 경기 팀 조합 교환
+
+`POST /admin/tournaments/:tournamentId/group-fixture-team-swap`은 대회 쓰기 권한을 확인하고 같은 조의 예정 경기 두 개의 홈·원정 등록과 슬롯 연결을 한 트랜잭션에서 교환한다. 본문은 `firstFixtureId`, `secondFixtureId`, `firstAssignment`, `secondAssignment`이다. 배정 문자열은 확인 시점의 홈 등록 ID, 원정 등록 ID, 홈 슬롯 ID, 원정 슬롯 ID를 순서대로 파이프로 연결하며 null은 빈 칸이다. 다른 조 또는 동일 경기 선택은 400, 변경된 배정이나 시작·기록된 경기는 409다. 성공 응답 data는 `{ fixtureIds: string[] }`이다.

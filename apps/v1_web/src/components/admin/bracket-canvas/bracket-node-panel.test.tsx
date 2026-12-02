@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { V1ApiError } from '@/lib/api-client';
 import { makeFixture, makeGame, makeGroup, makeRegistration, makeSlot } from '@/test/bracket-canvas-fixtures';
@@ -79,7 +80,7 @@ function renderPanel(fixture = fixtureOf(), overrides: Partial<React.ComponentPr
     onClose: vi.fn(),
     ...overrides,
   };
-  render(<BracketNodePanel {...props} />);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BracketNodePanel {...props} /></QueryClientProvider>);
   return props;
 }
 
@@ -88,6 +89,16 @@ beforeEach(() => {
 });
 
 describe('BracketNodePanel — 자리 배정', () => {
+  it('단계형 조별 경기 상세에서 같은 조의 다른 경기와 교환을 시작할 수 있다', () => {
+    const stage = makeGroup({ id: 'stage-g', name: '예선 A조', phase: 'group', bracketTrack: 'stage:pre' });
+    const first = fixtureOf({ groupId: stage.id });
+    const second = fixtureOf({ id: 'f2', fixtureNumber: 2, groupId: stage.id });
+    renderPanel(first, { groups: [stage], fixtures: [first, second] });
+    const controls = screen.getByRole('region', { name: '조별 팀 변경·교환' });
+    fireEvent.click(within(controls).getByRole('button', { name: '팀 조합 교환' }));
+    expect(within(controls).getByRole('button', { name: /2번 경기/ })).toBeEnabled();
+    expect(within(controls).getByText(/팀 채우기 → 단계·진출팀 관리/)).toBeInTheDocument();
+  });
   it('등록 필드를 선택한 대회 일정은 장소 문자열과 나눠 보내지 않는다', () => {
     renderPanel();
     fireEvent.change(screen.getByRole('combobox', { name: '등록된 경기장(필드)' }), { target: { value: 'field-a' } });

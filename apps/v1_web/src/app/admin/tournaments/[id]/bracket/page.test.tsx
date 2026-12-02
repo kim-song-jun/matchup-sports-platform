@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installViewport } from '@/test/viewport';
@@ -9,6 +10,10 @@ const mocks = vi.hoisted(() => ({
   tournament: { data: undefined as unknown },
   registrations: { data: undefined as unknown, isError: false, error: null as unknown, refetch: vi.fn() },
   admin: { tournamentId: 't-1', canWrite: true, showToast: vi.fn() },
+}));
+
+vi.mock('@/components/admin/bracket-canvas/bracket-reset-button', () => ({
+  BracketResetButton: ({ tournamentId, canWrite }: { tournamentId: string; canWrite: boolean }) => canWrite ? <button data-tournament-id={tournamentId}>대진 초기화</button> : null,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -31,6 +36,15 @@ vi.mock('@/components/admin/bracket-canvas/bracket-canvas-workspace', () => ({
 }));
 vi.mock('@/components/admin/bracket-canvas/bracket-canvas-mobile-screen', () => ({
   BracketCanvasMobileScreen: () => null,
+}));
+vi.mock('@/components/admin/stages/stage-plan-toolbar', () => ({
+  StagePlanToolbar: () => <button>단계·진출팀 관리</button>,
+}));
+vi.mock('@/components/admin/bracket-canvas/multi-finals-wizard', () => ({
+  MultiFinalsWizard: () => null,
+}));
+vi.mock('@/components/admin/bracket-canvas/fixture-assignment-workspace', () => ({
+  FixtureAssignmentWorkspace: ({ toolbar, children }: { toolbar: ReactNode; children: ReactNode }) => <div data-testid="assignment-workspace">{toolbar}<button>시간 배정</button><button>구장 배정</button>{children}</div>,
 }));
 vi.mock('../bracket-tab', () => ({
   BracketTab: (props: { tournamentId: string; canWrite: boolean; bracketPublishedAt: string | null | undefined; confirmedTeamCount: number; confirmedTeamCountStatus: string }) => (
@@ -56,6 +70,11 @@ afterEach(() => {
 });
 
 describe('AdminTournamentBracketPage — [그림 | 목록]', () => {
+  it.each(['league', 'knockout', 'group_knockout', 'league_knockouts'])('%s 대진을 배정 패널에 연결한다', format => {
+    mocks.tournament.data = { format };
+    render(<AdminTournamentBracketPage />);
+    expect(screen.getByTestId('assignment-workspace')).toContainElement(screen.getByTestId('workspace'));
+  });
   it('기본은 그림이다: 작업 영역에 대회 방식·쓰기 권한·참가팀을 넘기고 목록은 그리지 않는다', () => {
     render(<AdminTournamentBracketPage />);
     expect(screen.getByRole('tab', { name: '그림' })).toHaveAttribute('aria-selected', 'true');
@@ -161,5 +180,17 @@ describe('AdminTournamentBracketPage — 신청 목록 조회 상태를 그림 �
     render(<AdminTournamentBracketPage />);
     expect(screen.getByTestId('list')).toHaveAttribute('data-confirmed-count', '0');
     expect(screen.getByTestId('list')).toHaveAttribute('data-registrations-status', 'pending');
+  });
+});
+
+describe('AdminTournamentBracketPage — 상단 초기화', () => {
+  it.each(['league', 'knockout', 'group_knockout', 'league_knockouts'])('%s 대진의 그림과 목록에서 상단 초기화 버튼을 유지한다', format => {
+    mocks.tournament.data = { format };
+    const rendered = render(<AdminTournamentBracketPage />);
+    expect(screen.getByRole('button', { name: '대진 초기화' })).toHaveAttribute('data-tournament-id', 't-1');
+    mocks.searchParams = new URLSearchParams('view=list');
+    rendered.rerender(<AdminTournamentBracketPage />);
+    expect(screen.getByRole('button', { name: '대진 초기화' })).toBeInTheDocument();
+    expect(screen.getByTestId('list')).toBeInTheDocument();
   });
 });

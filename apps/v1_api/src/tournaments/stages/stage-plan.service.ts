@@ -66,12 +66,19 @@ export class StagePlanService {
     const result = await this.prisma.$transaction(async tx => {
       const first = await this.tournament(tx, id); await lockCompetitionForBracketMutationInTx(tx, first);
       const t = await this.tournament(tx, id); this.mutable(t.status);
-      if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
+      const config = t.stagePlan as unknown as StoredStagePlan;
+      // A stale request that can never be a confirmation re-send fails before taking the game row locks.
+      const stored = config.assignments?.[dto.poolKey];
+      if (t.stagePlanRevision !== dto.expectedRevision && (dto.draft || dto.acknowledgeStartedCorrection === true || !stored || stored.draft === true)) throw stale();
       // Source results and target state must remain stable through the roster write.
       await tx.$queryRaw`SELECT g.id FROM v1_games g JOIN v1_tournament_match_details d ON d.team_match_id = g.team_match_id JOIN v1_team_matches m ON m.id = d.team_match_id WHERE d.tournament_id = ${id} AND m.deleted_at IS NULL ORDER BY g.id FOR UPDATE OF g`;
-      const config = t.stagePlan as unknown as StoredStagePlan;
       const view = await loadStageView(tx, id, config);
       const pool = view.pools.find(p => p.key === dto.poolKey);
+      // Re-sending the valid confirmation (a retry, even with an outdated revision) asks for what already holds: write nothing. Any other value still needs the current revision.
+      const confirmation = pool && config.assignments?.[pool.key];
+      if (pool && confirmation && !dto.draft && dto.acknowledgeStartedCorrection !== true && !pool.started && pool.assigned && !pool.stale && dto.sourceVersion === pool.sourceVersion && dto.registrationIds.length === pool.capacity
+        && pool.registrationIds.every((r, i) => r === dto.registrationIds[i]) && confirmation.reason === (dto.reason?.trim() ?? '') && (confirmation.overrideCandidates === true) === (dto.overrideCandidates === true)) return { revision: t.stagePlanRevision, ...view };
+      if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
       if (!pool || !pool.generated || pool.slots.length !== pool.capacity) return stageInvalid('대진을 먼저 생성하고 배정할 편성을 선택해 주세요.');
       const acknowledge = dto.acknowledgeStartedCorrection === true;
       if (acknowledge && (!pool.started || !pool.stale || !pool.assigned || pool.stageIndex === 0 || pool.candidates.some(c => !c.length) || !dto.reason?.trim() || dto.registrationIds.some((r, i) => r !== pool.registrationIds[i]) || dto.registrationIds.length !== pool.capacity)) return stageInvalid('이미 시작한 편성의 참가팀을 그대로 유지할 때만 정정 영향과 사유를 확인할 수 있어요. 이전 단계 결과부터 확정해 주세요.');

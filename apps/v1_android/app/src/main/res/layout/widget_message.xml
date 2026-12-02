@@ -5,5 +5,5 @@
     <TextView android:id="@+id/msg_title" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:maxLines="2" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
     <TextView android:id="@+id/msg_sub" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="4dp" android:maxLines="2" android:textColor="#CCFFFFFF" android:textSize="11sp" />
+        android:layout_marginTop="4dp" android:maxLines="2" android:textColor="#E6FFFFFF" android:textSize="11sp" />
 </LinearLayout>

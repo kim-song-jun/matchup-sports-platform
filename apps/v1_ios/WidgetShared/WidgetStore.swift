@@ -19,7 +19,7 @@ struct WidgetStore: Sendable {
     let directory: URL
     init(environment: WidgetEnvironment = .current) throws {
         guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: environment.group) else {
-            throw WidgetFailure.storage
+            throw WidgetFailure.storage("앱 그룹 폴더")
         }
         self.init(group: environment.group, directory: directory)
     }
@@ -27,17 +27,17 @@ struct WidgetStore: Sendable {
     private func transaction<T>(_ change: (inout State) throws -> T) throws -> T {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let fd = open(directory.appendingPathComponent("widget.lock").path, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
-        guard fd >= 0 else { throw WidgetFailure.storage }
+        guard fd >= 0 else { throw WidgetFailure.storage("잠금 파일") }
         defer { close(fd) }
-        guard flock(fd, LOCK_EX) == 0 else { throw WidgetFailure.storage }
+        guard flock(fd, LOCK_EX) == 0 else { throw WidgetFailure.storage("잠금") }
         defer { flock(fd, LOCK_UN) }
-        guard let defaults = UserDefaults(suiteName: group) else { throw WidgetFailure.storage }
+        guard let defaults = UserDefaults(suiteName: group) else { throw WidgetFailure.storage("앱 그룹 설정") }
         defaults.synchronize()
         var state = State()
         if let data = defaults.data(forKey: "widget.state.v1") { state = try JSONDecoder().decode(State.self, from: data) }
         let result = try change(&state)
         defaults.set(try JSONEncoder().encode(state), forKey: "widget.state.v1")
-        guard defaults.synchronize() else { throw WidgetFailure.storage }
+        guard defaults.synchronize() else { throw WidgetFailure.storage("저장 확인") }
         return result
     }
     func read() throws -> State { try transaction { $0 } }
@@ -108,7 +108,7 @@ struct WidgetService: Sendable {
                 return WidgetSnapshot(model: WidgetStore.usable(current, now: WidgetFormat.now) ? current.model : nil,
                                       notice: current.notice ?? message, updatedAt: current.updatedAt, stale: true, revision: current.revision)
             }
-        } catch { return WidgetSnapshot(notice: ((error as? WidgetFailure) ?? .invalidResponse).localizedDescription) }
+        } catch { return WidgetSnapshot(notice: ((error as? WidgetFailure) ?? .storage("읽기 \(type(of: error))")).localizedDescription) }
     }
     func respond(id: String, going: Bool, revision: String) async throws {
         let state = try store.read()

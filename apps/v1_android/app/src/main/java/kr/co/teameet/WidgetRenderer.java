@@ -236,9 +236,7 @@ final class WidgetRenderer {
 
     private static RemoteViews mediumEmpty(Context context, WidgetPlan plan) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_medium_empty);
-        rv.setTextViewText(R.id.e_team, plan.lastResult == null ? "팀밋" : plan.lastResult.teamName);
-        rv.setTextViewText(R.id.e_last, plan.lastResult == null ? "" : lastResultText(plan.lastResult));
-        rv.setViewVisibility(R.id.e_last, plan.lastResult == null ? View.INVISIBLE : View.VISIBLE);
+        emptyHead(rv, R.id.e_head, R.id.e_symbol, plan.lastResult, "지난 경기 ");
         rv.setOnClickPendingIntent(R.id.e_find, openApp(context, "/matches", 41));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 40));
         return rv;
@@ -246,15 +244,23 @@ final class WidgetRenderer {
 
     private static RemoteViews squareEmpty(Context context, WidgetPlan plan) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_square_empty);
-        rv.setTextViewText(R.id.se_team, plan.lastResult == null ? "팀밋" : plan.lastResult.teamName);
-        rv.setTextViewText(R.id.se_last, plan.lastResult == null ? "" : lastResultText(plan.lastResult));
+        emptyHead(rv, R.id.se_head, R.id.se_symbol, plan.lastResult, "");
+        rv.setOnClickPendingIntent(R.id.se_find, openApp(context, "/matches", 43));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 42));
         return rv;
     }
 
-    private static String lastResultText(WidgetModel.LastResult r) {
+    /** 지난 경기가 있으면 윗줄에 「팀 · 결과」, 없으면 가운데 심볼. 둘 중 하나만 보인다. */
+    private static void emptyHead(RemoteViews rv, int headId, int symbolId, WidgetModel.LastResult r, String label) {
+        if (r == null) {
+            rv.setViewVisibility(headId, View.GONE);
+            rv.setViewVisibility(symbolId, View.VISIBLE);
+            return;
+        }
         String word = "WIN".equals(r.result) ? "승" : "LOSE".equals(r.result) ? "패" : "무";
-        return "지난 경기 " + r.mine + ":" + r.opponent + " (" + word + ")";
+        rv.setTextViewText(headId, r.teamName + " · " + label + r.mine + ":" + r.opponent + " " + word);
+        rv.setViewVisibility(headId, View.VISIBLE);
+        rv.setViewVisibility(symbolId, View.GONE);
     }
 
     // ── 알림 카드(잠금화면·알림창) ──────────────────────────────────────────────

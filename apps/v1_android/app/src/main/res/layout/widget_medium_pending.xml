@@ -8,7 +8,7 @@
         <LinearLayout android:id="@+id/p_place_box" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
             <ImageView android:layout_width="14dp" android:layout_height="14dp" android:src="@drawable/ic_widget_pin" />
             <TextView android:id="@+id/p_place" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp"
-                android:maxWidth="110dp" android:singleLine="true" android:ellipsize="end" android:textColor="#D9FFFFFF" android:textSize="11sp" />
+                android:maxWidth="110dp" android:singleLine="true" android:ellipsize="end" android:textColor="#E6FFFFFF" android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">

@@ -1,4 +1,5 @@
 import { stagePlanDefinition, type StoredStagePlan } from './stages/stage-view';
+import { PARTICIPANT_HIDDEN_LEAGUE_STATUSES } from '../common/competition/competition-visibility';
 import { parseSixTeamState } from './six-team/six-team-state';
 import { V1CompetitionKind, V1TeamMatchStatus } from '@prisma/client';
 import { effectivePublicVisibilityMode, publicFixtureStatus } from '../games/public-records/public-visibility';
@@ -108,7 +109,7 @@ export function shouldHideLeagueParticipants(
   status: TournamentDetailRow['status'],
   staffBypass: boolean,
 ): boolean {
-  return (status === 'draft' || status === 'open') && !staffBypass;
+  return (PARTICIPANT_HIDDEN_LEAGUE_STATUSES as readonly string[]).includes(status) && !staffBypass;
 }
 
 /**

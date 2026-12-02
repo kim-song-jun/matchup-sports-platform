@@ -229,11 +229,12 @@ export default function LeagueFixtureDetailClient({
   const round = roundLabel(series.fixtures, fixture);
   const homeRow = fixture.homeTeamId !== null ? rowByTeam.get(fixture.homeTeamId) : undefined;
   const awayRow = fixture.awayTeamId !== null ? rowByTeam.get(fixture.awayTeamId) : undefined;
+  // 접수 전·접수 중 리그는 배정된 팀도 id 가 비어 온다 — '미정'이 아니다. 팀원은 팀매치 응답에 이름이 있다.
   const homeName = fixture.homeTeamId === null
-    ? '홈팀 미정'
+    ? fixture.homeAssigned ? teamMatchQuery.data?.hostTeam?.name ?? '비공개 팀' : '홈팀 미정'
     : homeRow?.teamName ?? teamMatchNameForFixture(teamMatchQuery.data, fixture.homeTeamId) ?? '홈팀 정보 없음';
   const awayName = fixture.awayTeamId === null
-    ? '상대팀 미정'
+    ? fixture.awayAssigned ? teamMatchQuery.data?.approvedOpponentTeam?.name ?? '비공개 팀' : '상대팀 미정'
     : awayRow?.teamName ?? teamMatchNameForFixture(teamMatchQuery.data, fixture.awayTeamId) ?? '상대팀 정보 없음';
 
   const viewerState = getViewerState(teamMatchQuery.data);

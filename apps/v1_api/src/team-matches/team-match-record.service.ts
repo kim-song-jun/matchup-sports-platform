@@ -2,6 +2,7 @@ import { TIME_CORRECTION_ROW_FILTER, foldEventTimeCorrectionsInMatchOrder } from
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
+import { leagueTeamsVisibleMatchWhere } from '../common/competition/competition-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { completeTeamMatchAtResultBoundary } from '../games/team-match-result-boundary';
@@ -69,7 +70,11 @@ export class TeamMatchRecordService {
   }
 
   private async assertVisible(tx: Tx, game: Loaded, user: V1AuthUser | null) {
-    if (!['cancelled', 'archived'].includes(game.teamMatch!.status)) return;
+    const match = game.teamMatch!;
+    // 참가팀을 감추는 리그의 경기는 취소 경기처럼 운영자와 대진 팀 멤버에게만 보인다.
+    const teamsVisible = match.leagueId === null ||
+      (await tx.v1TeamMatch.count({ where: { id: match.id, AND: [leagueTeamsVisibleMatchWhere(user?.id)] } })) > 0;
+    if (teamsVisible && !['cancelled', 'archived'].includes(match.status)) return;
     const admin = user?.accountStatus === 'active'
       ? await tx.v1AdminUser.findFirst({ where: { userId: user.id, status: 'active', user: { accountStatus: 'active' } }, select: { id: true } })
       : null;

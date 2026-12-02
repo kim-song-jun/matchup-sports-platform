@@ -245,7 +245,7 @@ export function BracketCanvasWorkspace({
           AWAY: fixtureSideLabel(selectedFixture, 'AWAY', labelContext),
         };
 
-  const manualGroup = visible.groups.find(group => group.groupTeams.some(row => row.id === manualId));
+  const manualGroup = bracket.groups.find(group => group.groupTeams.some(row => row.id === manualId));
   const manualBye = manualGroup?.groupTeams.find(row => row.id === manualId);
   const selectedBye = bracket.slots.find(slot => slot.id === selectedByeSlotId && (slot.kind === 'BYE' || slot.byeSortOrder != null));
   const selectFixture = (id: string) => { if (swapPending) return; setSelectedByeSlotId(null); setSelectedFixtureId(id); };
@@ -440,9 +440,7 @@ export function BracketCanvasWorkspace({
           )}
           {rightColumn ? (
             panel !== null ? (
-              <div className="sticky top-4 max-h-[calc(100dvh-2rem)] self-start overflow-y-auto">
-                {panel}
-              </div>
+              panel
             ) : (
               <aside aria-label="조별 순위" className="sticky top-4 self-start">
                 <BracketLeagueStandings groups={standingsGroups} />
@@ -454,7 +452,7 @@ export function BracketCanvasWorkspace({
 
       {manualGroup && manualBye && <BottomSheet open title="부전승 자리 편집" onClose={() => setManualId(null)}>
         <ManualByeEditor tournamentId={tournamentId} group={manualGroup} bye={manualBye} teams={confirmedTeams}
-          fixtures={visible.fixtures} groups={visible.groups} canWrite={canWrite && !staged && registrationsState.status === 'success'} onSaved={() => setManualId(null)} />
+          fixtures={bracket.fixtures} groups={bracket.groups} canWrite={canWrite && !staged && registrationsState.status === 'success'} onSaved={() => setManualId(null)} />
       </BottomSheet>}
       {panel !== null && selectedFixture !== null && !sidePanel ? (
         <BottomSheet open pending={swapPending} onClose={() => { setSelectedByeSlotId(null); setSelectedFixtureId(null); }} ariaLabel={selectedBye ? "부전승 자리 편집" : fixtureTitle(selectedFixture, bracket.groups)}>

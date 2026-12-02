@@ -373,6 +373,7 @@ function MobileFieldSetting({ node, competitionId, showToast }: MobileNodeSheetB
 export function MobileNodeSheetBody(props: MobileNodeSheetBodyProps) {
   const { node, scope, canWrite, view, onViewChange } = props;
   const groups = props.groups ?? [];
+  const fixture = props.fixtures?.find((candidate) => candidate.id === node.fixtureId);
   const managedFinal = groups.some(group => group.id === node.groupId && group.bracketTrack && !['overall', 'upper', 'lower'].includes(group.bracketTrack));
   const editable = canWrite && !managedFinal && !isNodeLocked(node);
   const slotById = (id: string | null) => props.slots.find((candidate) => candidate.id === id) ?? null;
@@ -385,7 +386,6 @@ export function MobileNodeSheetBody(props: MobileNodeSheetBodyProps) {
 
   if (node.byeSlotId && scope === 'tournament') {
     const slot = props.slots.find(slot => slot.id === node.byeSlotId);
-    const fixture = props.fixtures?.find(f => f.id === node.fixtureId);
     if (slot && fixture) return <ByeSlotEditor fixtures={props.fixtures} tournamentId={props.competitionId} slot={slot} fixture={fixture} groups={groups} slots={props.slots} candidates={props.candidates} canWrite={canWrite && !groups.find(group => group.id === slot.groupId)?.bracketTrack?.startsWith('stage:')} registrationsLoaded={props.registrationsState.status === 'success'} />;
   }
   if (view.kind === 'pick') {

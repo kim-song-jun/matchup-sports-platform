@@ -3,6 +3,7 @@
     android:description="@string/widget_square_description"
     android:initialLayout="@layout/widget_message"
     android:previewLayout="@layout/widget_square_preview"
+    android:previewImage="@drawable/widget_preview_square"
     android:minWidth="110dp" android:minHeight="110dp"
     android:targetCellWidth="2" android:targetCellHeight="2"
     android:resizeMode="none"

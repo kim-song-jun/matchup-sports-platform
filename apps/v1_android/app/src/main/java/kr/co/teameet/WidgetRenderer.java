@@ -68,12 +68,12 @@ final class WidgetRenderer {
         List<String> theirs = new ArrayList<>();
         for (WidgetModel.Scorer s : live.scorers) (s.mine ? mine : theirs).add(WidgetFormat.scorerLine(s));
         if (mine.isEmpty() && theirs.isEmpty()) {
-            fillBelt(context, rv, R.id.m_flip1, java.util.Collections.singletonList("아직 득점이 없어요"), false);
+            fillBelt(context, rv, R.id.m_flip1, R.id.m_text1, java.util.Collections.singletonList("아직 득점이 없어요"), false);
             rv.setViewVisibility(R.id.m_belt2, View.GONE);
         } else {
             rv.setViewVisibility(R.id.m_belt2, View.VISIBLE);
-            fillBelt(context, rv, R.id.m_flip1, mine, true);
-            fillBelt(context, rv, R.id.m_flip2, theirs, true);
+            fillBelt(context, rv, R.id.m_flip1, R.id.m_text1, mine, true);
+            fillBelt(context, rv, R.id.m_flip2, R.id.m_text2, theirs, true);
             rv.setViewVisibility(R.id.m_belt1, mine.isEmpty() ? View.INVISIBLE : View.VISIBLE);
             rv.setViewVisibility(R.id.m_belt2, theirs.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         }
@@ -95,7 +95,7 @@ final class WidgetRenderer {
         rv.setTextViewText(R.id.s_score2, live.scoreVisible() ? String.valueOf(live.opponent) : "–");
         List<String> all = new ArrayList<>();
         for (WidgetModel.Scorer s : live.scorers) all.add(WidgetFormat.scorerLine(s));
-        fillBelt(context, rv, R.id.s_flip, all.isEmpty() ? java.util.Collections.singletonList("아직 득점이 없어요") : all, !all.isEmpty());
+        fillBelt(context, rv, R.id.s_flip, R.id.s_text, all.isEmpty() ? java.util.Collections.singletonList("아직 득점이 없어요") : all, !all.isEmpty());
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 11));
         return rv;
     }
@@ -153,12 +153,21 @@ final class WidgetRenderer {
         rv.setChronometer(id, h.clockBase, "%s", true);
     }
 
-    /** 득점 띠에 한 줄씩 채운다 — 두 줄 이상이면 ViewFlipper 가 알아서 넘긴다. */
-    private static void fillBelt(Context context, RemoteViews rv, int flipperId, List<String> lines, boolean withBall) {
+    /**
+     * 득점 띠에 채운다. 두 줄 이상일 때만 ViewFlipper 로 넘기고, 한 줄이면 가만히 고정된 글자로 보여 준다
+     * (ViewFlipper 는 자식이 하나여도 주기마다 같은 칸을 다시 밀어 넣어서 혼자 움직이는 것처럼 보였다).
+     */
+    private static void fillBelt(Context context, RemoteViews rv, int flipperId, int textId, List<String> lines, boolean withBall) {
         rv.removeAllViews(flipperId);
         int from = Math.max(0, lines.size() - MAX_BELT_ITEMS);
-        for (String line : lines.subList(from, lines.size())) {
-            rv.addView(flipperId, beltItem(context, withBall ? "⚽ " + line : line));
+        List<String> shown = lines.subList(from, lines.size());
+        boolean scroll = shown.size() >= 2;
+        rv.setViewVisibility(flipperId, scroll ? View.VISIBLE : View.GONE);
+        rv.setViewVisibility(textId, scroll || shown.isEmpty() ? View.GONE : View.VISIBLE);
+        if (scroll) {
+            for (String line : shown) rv.addView(flipperId, beltItem(context, withBall ? "⚽ " + line : line));
+        } else if (!shown.isEmpty()) {
+            rv.setTextViewText(textId, withBall ? "⚽ " + shown.get(0) : shown.get(0));
         }
     }
 

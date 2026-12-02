@@ -836,7 +836,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     expect(screen.getByText('대진이 확정되면 경기 일정이 여기에 나타나요.')).toBeInTheDocument();
   });
 
-  it('shows a pre-created pending knockout bracket before the group stage finishes', () => {
+  it('links to the bracket without rendering the pending knockout bracket inline', () => {
     const group = makeGroup({ id: 'group-a', phase: 'group' });
     const tournament = makeTournament({
       id: 't1',
@@ -851,8 +851,8 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
 
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
-    expect(screen.getByText('결선 대진표')).toBeInTheDocument();
-    expect(screen.getAllByText('미정').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('결선 대진표')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: '진행 중인 대회 보기' })[0]).toHaveAttribute('href', '/tournaments/t1/bracket');
   });
 
   it('explains the current team application, payment, and roster flow', () => {

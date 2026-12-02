@@ -23,6 +23,7 @@ import type {
   UpdateTournamentFieldDto,
 } from './dto/tournament-operations-field.dto';
 import { ALL_COMPETITION_KINDS, findTournamentOnSurface } from '../../tournaments/tournament-surface-lookup';
+import { assertFixtureScheduleHasNoConflict, lockTournamentFixtureSchedule } from '../../tournaments/tournament-schedule-conflict';
 import { fieldPlaceForMatch, lockCompetitionFieldMatches, normalizedFieldName, tournamentFieldPlace } from '../../places/competition-field-place';
 import { PLACE_SELECT } from '../../places/place-select';
 import { toPlaceColumns, toPlaceView, type PlaceView } from '../../places/place-snapshot';
@@ -503,7 +504,7 @@ export class TournamentOperationsFieldsService {
       const canonical = await tx.v1TeamMatch.findUnique({
         where: { id: fixtureId },
         select: {
-          id: true, tournamentId: true, leagueId: true, fieldId: true, deletedAt: true, ...PLACE_SELECT,
+          id: true, tournamentId: true, leagueId: true, fieldId: true, deletedAt: true, startAt: true, endAt: true, ...PLACE_SELECT,
           tournament: { select: { kind: true } },
           tournamentDetails: { select: { tournamentId: true, teamMatchId: true } },
           game: { select: { id: true, sourceType: true } },
@@ -521,6 +522,8 @@ export class TournamentOperationsFieldsService {
             && canonical.leagueId === tournamentId
             && canonical.tournament?.kind === 'regular_league'));
       if (canonicalOwned) {
+        // 구장 배정은 일정 줄을 경기 잠금보다 먼저 잡는다(`lockTournamentFixtureSchedule` 설명). 대회 경기만 해당.
+        if (canonical.tournamentDetails !== null) await lockTournamentFixtureSchedule(tx, tournamentId);
         await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ${fixtureId} FOR UPDATE`;
         const locked = await tx.$queryRaw<Array<{ fieldId: string | null; deletedAt: Date | null }>>`SELECT field_id AS "fieldId", deleted_at AS "deletedAt" FROM v1_team_matches WHERE id = ${fixtureId} FOR UPDATE`;
         if (locked.length !== 1 || locked[0].deletedAt !== null) {
@@ -546,6 +549,12 @@ export class TournamentOperationsFieldsService {
           const response: TournamentFixtureFieldResult = { fixtureId, tournamentId, fieldId: before };
           await this.recordIdempotency(tx, actorUserId, action, resourceType, fixtureId, audit.requestId, payloadHash, 200, response);
           return response;
+        }
+        // 대회 경기만(리그 경기는 이 검사의 대상이 아니다). 구장만 바꾸므로 팀 겹침은 보지 않는다.
+        if (canonical.tournamentDetails !== null && canonical.startAt !== null && before !== dto.fieldId) {
+          await assertFixtureScheduleHasNoConflict(tx, {
+            tournamentId, teamMatchId: fixtureId, startAt: canonical.startAt, endAt: canonical.endAt, fieldId: dto.fieldId, registrationIds: [],
+          });
         }
         const cas = await tx.v1TeamMatch.updateMany({ where: { id: fixtureId, tournamentId, deletedAt: null, fieldId: before }, data: { fieldId: dto.fieldId, ...toPlaceColumns(place) } });
         if (cas.count !== 1) throw new ConflictException({ code: 'FIXTURE_FIELD_ASSIGNMENT_CONFLICT', message: '다른 요청이 먼저 경기장을 변경했어요. 새로고침 후 다시 시도해주세요.' });

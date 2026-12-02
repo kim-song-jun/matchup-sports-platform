@@ -1,18 +1,25 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { isValidElement } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SCOREBOARD_TIMING } from '@/components/scoreboard/scoreboard-constants';
+import { reportClientError } from '@/lib/client-error-reporter';
 import { resolveRouteChrome } from '@/lib/route-chrome';
 import { fetchPublicV1 } from '@/lib/seo';
 import { makeDetail } from '@/test/msw/scoreboard-fixtures';
+import ScoreboardError from './error';
 import ScoreboardLoading from './loading';
 import ScoreboardNotFound, { metadata as notFoundMetadata } from './not-found';
 import ScoreboardPage, { generateMetadata } from './page';
 
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({
   notFound: vi.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),
+  useRouter: () => router,
 }));
+
+vi.mock('@/lib/client-error-reporter', () => ({ reportClientError: vi.fn() }));
 
 vi.mock('@/lib/seo', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/seo')>();
@@ -110,5 +117,40 @@ describe('전광판 로딩 · 404 화면', () => {
 
     render(<ScoreboardNotFound />);
     expect(theme.useForcedTheme).toHaveBeenLastCalledWith(expected);
+  });
+});
+
+describe('전광판 첫 열기 실패 — TV 가 스스로 다시 받는다', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    router.refresh.mockClear();
+    vi.mocked(reportClientError).mockClear();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('404 화면은 글자는 그대로 두고 느린 받기 주기마다 서버 화면을 다시 받는다', () => {
+    const { unmount } = render(<ScoreboardNotFound />);
+    expect(screen.getByRole('heading', { name: '공개된 대회·리그만 볼 수 있어요' })).toBeInTheDocument();
+
+    act(() => void vi.advanceTimersByTime(SCOREBOARD_TIMING.slowPollMs));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+
+    unmount();
+    act(() => void vi.advanceTimersByTime(3 * SCOREBOARD_TIMING.slowPollMs));
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('서버 받기가 실패해 오류 경계에 닿아도 「불러오는 중」으로 두고 다시 받으며 경계를 되돌린다 — 오류는 보고한다', () => {
+    const failure = new Error('SEO metadata request failed: /tournaments/x (503)');
+    const reset = vi.fn();
+    render(<ScoreboardError error={failure} reset={reset} />);
+
+    expect(screen.getByRole('heading', { name: '불러오는 중' })).toBeInTheDocument();
+    expect(reportClientError).toHaveBeenCalledWith(expect.objectContaining({ message: failure.message }));
+
+    act(() => void vi.advanceTimersByTime(SCOREBOARD_TIMING.slowPollMs));
+
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(reset).toHaveBeenCalledTimes(1);
   });
 });

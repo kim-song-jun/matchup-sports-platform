@@ -1,12 +1,13 @@
 import Foundation
 
 enum WidgetFailure: Error, LocalizedError, Equatable {
-    case signedOut, changedSession, invalidResponse, http(Int), transport
+    case signedOut, changedSession, invalidResponse, storage(String), http(Int), transport
     var errorDescription: String? {
         switch self {
         case .signedOut: "팀밋에 로그인해 주세요"
         case .changedSession: "로그인 정보가 바뀌었어요. 앱에서 확인해 주세요"
         case .invalidResponse: "위젯 응답을 읽지 못했어요"
+        case .storage(let step): "위젯 저장소를 열지 못했어요 (\(step))"
         case .http(let code): "요청을 처리하지 못했어요 (\(code)). 앱에서 다시 확인해 주세요"
         case .transport: "연결하지 못했어요. 잠시 후 다시 시도해 주세요"
         }

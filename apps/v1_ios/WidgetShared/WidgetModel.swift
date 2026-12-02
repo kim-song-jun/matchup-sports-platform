@@ -31,6 +31,8 @@ struct WidgetModel: Codable, Sendable, Equatable {
         var period: Period?
         var scorers: [Scorer] = []
         var endedAt: Int64? = nil
+        /// 경기 시작(예정) 시각(ms). 경기 시계가 없는 팀 매치에서 시작 시각을 보여 주는 데 쓴다.
+        var startedAt: Int64? = nil
     }
     struct Schedule: Codable, Sendable, Equatable {
         var scheduleId = ""
@@ -123,7 +125,8 @@ struct WidgetModel: Codable, Sendable, Equatable {
                         opponentLogoUrl: string(o, "opponentLogoUrl"), competitionName: string(o, "competitionName"),
                         venueName: string(o, "venueName"), state: string(o, "state") ?? "LIVE", score: score(o["score"]),
                         penalties: score(o["penalties"]), period: period, scorers: scorers,
-                        endedAt: (o["endedAt"] as? NSNumber).flatMap { String(cString: $0.objCType) == "c" ? nil : WidgetMilliseconds.valid($0.int64Value) })
+                        endedAt: (o["endedAt"] as? NSNumber).flatMap { String(cString: $0.objCType) == "c" ? nil : WidgetMilliseconds.valid($0.int64Value) },
+                        startedAt: WidgetMilliseconds.valid(millis(o, "startedAt")))
         }
         let last = (body["lastResult"] as? [String: Any]).map {
             LastResult(teamName: string($0, "teamName") ?? "", opponentName: string($0, "opponentName"),

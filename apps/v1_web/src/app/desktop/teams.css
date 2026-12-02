@@ -227,9 +227,10 @@
     padding-top: 0;
   }
 
-  /* LEFT: main content column */
+  /* LEFT: main content column. 팀 정보 카드의 한 줄 배치가 본문 폭을 보고 정해지도록 컨테이너로 둔다(아래 @container). */
   .tm-team-detail-desktop-main {
     min-width: 0;
+    container: team-detail-main / inline-size;
   }
 
   /* 회원 탭 막대 — 데스크톱 본문은 좌우 여백이 없어 모바일처럼 바깥으로 넓히지 않는다. */
@@ -280,8 +281,10 @@
   }
 }
 
-/* 넓은 화면에서는 팀 정보 카드를 한 줄로 — 왼쪽 정체성(로고·팀명·칩), 오른쪽 숫자 3칸. */
-@media (min-width: 1280px) {
+/* 본문이 넓으면 팀 정보 카드를 한 줄로 — 왼쪽 정체성(로고·팀명·칩), 오른쪽 숫자 3칸(300px).
+ * 화면 폭이 아니라 본문 폭으로 정한다: 1440 이상은 오른쪽 가입 카드가 400px로 넓어져 본문이 680→600px로 줄고,
+ * 그대로 한 줄이면 팀명 칸이 134px만 남아 7글자 이름도 두 줄로 끊겼다(2026-11-30 alpha 실측). 680px 이상일 때만 한 줄이다. */
+@container team-detail-main (min-width: 680px) {
   .tm-team-detail-desktop-main .tm-team-profile {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;

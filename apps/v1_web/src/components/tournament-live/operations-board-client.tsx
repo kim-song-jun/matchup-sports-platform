@@ -17,7 +17,7 @@ import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/st
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
 import { pendingStageTieDecisions } from '@/lib/stage-ties';
 import { DESKTOP_LIST_MEDIA_QUERY, MD_UP_MEDIA_QUERY, WIDE_TABLE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage } from '@/lib/error-message';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
 import type { V1TournamentOperationsBoardItem } from '@/types/api';
@@ -41,7 +41,7 @@ import {
   usesFieldStaff,
   type BoardCard,
 } from './ops-board-model';
-import { participantPageBlockedReason, useOperationsTournamentDetail } from './result-public-view';
+import { participantLinkOf, useOperationsTournamentDetail } from './result-public-view';
 import { useOperationsBoardAll } from './use-operations-board-all';
 
 const TEAM_TBD = '팀 미정';
@@ -196,9 +196,13 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   };
 
   const loading = board.isPending || tournament.isPending || fields.isPending || staff.isPending;
-  const publicHref = tournament.data?.kind === 'regular_league' ? `/league-matches/${tournamentId}` : `/tournaments/${tournamentId}`;
-  const publicBlockedReason = participantPageBlockedReason(tournament.isError ? extractErrorCode(tournament.error) : null);
-  const publicView: ParticipantView = publicBlockedReason === null ? { href: publicHref } : { blockedReason: publicBlockedReason };
+  const participantLink = participantLinkOf(tournament);
+  const publicView: ParticipantView | null =
+    participantLink.state === 'pending'
+      ? null
+      : participantLink.state === 'blocked'
+        ? { blockedReason: participantLink.reason }
+        : { href: participantLink.isLeague ? `/league-matches/${tournamentId}` : `/tournaments/${tournamentId}` };
   const showStaffHint = staff.isSuccess && !usesFieldStaff(staffItems) && canAssignOperations(role) && cards.length > 0;
   const phoneColumn = !isDesktop && selectedKeys.length === 1 ? columnsAll.find((column) => column.key === selectedKeys[0]) : undefined;
   const nowTimeLabel = activeDay !== null && activeDay === todayKey ? nowLabel : null;
@@ -220,7 +224,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                 <RefreshCw size={16} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />
                 새로고침
               </button>
-              {'href' in publicView ? (
+              {publicView === null ? null : 'href' in publicView ? (
                 <Link href={publicView.href} target="_blank" rel="noopener noreferrer" className={CONTROL_BUTTON}>
                   참가자 화면 보기
                   <ExternalLink size={14} aria-hidden="true" />

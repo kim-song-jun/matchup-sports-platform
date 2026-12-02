@@ -77,7 +77,7 @@ describe('SMS daily send cap on PostgreSQL', () => {
 
     const refusals = await prisma.v1SmsEventLog.findMany({ where: { eventType: 'SMS_DAILY_LIMIT_EXCEEDED', phoneMasked: '0101' } });
     expect(refusals).toHaveLength(1);
-    expect(refusals[0].detail).toContain('scope=phone');
+    expect(refusals[0].detail).toBe(`휴대폰 · 하루 상한 ${SMS_DAILY_CAP.perPhone}통 도달`);
   });
 
   it('refuses an IP at its cap without counting the new number, and leaves other IPs alone', async () => {

@@ -2843,10 +2843,11 @@ label.tm-btn:focus-within {
   outline-offset: 2px;
 }
 
-/* [P1 disabled] 브라우저 기본 스타일 대신 명시적 비활성 토큰 적용 */
+/* [P1 disabled] 브라우저 기본 스타일 대신 명시적 비활성 토큰 적용.
+ * background 단축 속성은 .tm-input-select 의 화살표 그림·반복·위치까지 초기화하므로 색만 바꾼다. */
 .tm-input:disabled,
 .tm-input[disabled] {
-  background: var(--grey100);
+  background-color: var(--grey100);
   color: var(--text-caption);
   cursor: not-allowed;
   opacity: 1; /* 브라우저 기본 opacity 오버라이드 */
@@ -5656,6 +5657,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
  * 데스크톱은 가입 조건이 오른쪽 고정 카드로 간다(desktop/teams.css). */
 .tm-team-profile {
   /* 공용 카드(.tm-card)와 같은 지면·테두리·모서리 — 상세 요약도 다른 카드와 같은 틀(DESIGN.md §10). */
+  position: relative;
   border: 1px solid var(--card-border);
   border-radius: var(--radius-container);
   background: var(--card-surface);
@@ -5707,6 +5709,8 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 700;
   line-height: 1.25;
   color: var(--text-strong);
+  /* 넘치면 띄어쓰기에서 먼저 나눈다('수용 테스트팀1' → '수용 / 테스트팀1'). 띄어쓰기 없이 긴 이름만 글자 사이에서 끊는다. */
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
@@ -5714,9 +5718,21 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-top: var(--spacing-1);
 }
 
-.tm-team-profile-share {
-  align-self: flex-start;
-  flex: none;
+/* 배너 오른쪽 위 버튼(공유·⋯). 배너 색·사진 위에서도 보이게 카드 지면색 동그라미를 깐다 — 다크에서도 지면색을 따른다. */
+.tm-team-profile-corner {
+  position: absolute;
+  top: var(--spacing-3);
+  right: var(--spacing-3);
+  /* z-index 를 주지 않는다 — 주면 쌓임 맥락이 생겨 이 안에 그려지는 ⋯ 메뉴 바텀시트(스크림 z 38·시트 z 40)가 그 층에
+   * 갇히고, 탭 막대(z 10)·팀 채팅 버튼(z 30)이 시트 위로 올라온다(2026-12-01 alpha). 문서 순서만으로 배너 위에 그려진다. */
+}
+
+/* 배너 위 버튼에만 — 자손 선택자면 이 안에 그려지는 바텀시트의 닫기(X) 버튼까지 동그라미·그림자가 붙는다. */
+.tm-team-profile-corner > .tm-btn {
+  border-radius: var(--radius-pill);
+  background: var(--card-surface);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-card);
 }
 
 .tm-team-profile-chips {
@@ -6053,12 +6069,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-size: var(--font-size-label);
   font-weight: 600;
   text-decoration: none;
-}
-
-/* 헤더의 ⋯ 팀 관리 메뉴 — 운영진에게는 공유 버튼 자리에 둔다. */
-.tm-team-profile-more {
-  align-self: flex-start;
-  flex: none;
 }
 
 /* 목록 행(.tm-list-row)의 배경·테두리는 그대로 두고 버튼 기본 글꼴만 맞춘다 — 링크 행과 같은 모양. */

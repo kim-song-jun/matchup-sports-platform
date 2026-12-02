@@ -18,6 +18,9 @@ export const SMS_DAILY_CAP = {
 const PHONE_KEY_PURPOSE = 'teameet:sms-daily-cap:phone-key:v1';
 const IP_KEY_PURPOSE = 'teameet:sms-daily-cap:ip-key:v1';
 
+/** Head of the operator table's detail cell (SMS·인증 실패), one per counted key. */
+const SCOPE_LABEL: Record<V1SmsSendCapScope, string> = { phone: '휴대폰', ip: 'IP' };
+
 interface SmsSendCapKey {
   scope: V1SmsSendCapScope;
   keyHash: string;
@@ -95,7 +98,7 @@ export class SmsDailyCapService {
     await this.smsEventLog.record({
       eventType: SMS_EVENT_TYPE.DAILY_LIMIT_EXCEEDED,
       phone,
-      detail: `scope=${key.scope} 하루 상한 ${key.limit}통 도달`,
+      detail: `${SCOPE_LABEL[key.scope]} · 하루 상한 ${key.limit}통 도달`,
     });
     throw new HttpException(
       {

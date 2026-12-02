@@ -18,7 +18,7 @@ import { TeamParticipationSkeleton } from './team-detail-profile';
 
 /**
  * 소속 회원이 보는 팀 상세의 탭 네 개(2026-11-27 사용자 확정 A안) — 지금 헤더 카드 아래에 밑줄 탭을 붙인다.
- * 처음엔 회원이 가장 자주 보는 일정 탭을 연다. 고른 탭은 `?tab=` 으로 주소에 남겨, 경기 상세에 다녀와도
+ * 처음엔 탭 순서대로 정보 탭을 연다(2026-11-30 사용자 확정 — 일정 탭에서 바꿈). 고른 탭은 `?tab=` 으로 주소에 남겨, 경기 상세에 다녀와도
  * 같은 탭으로 돌아온다. 가입 전인 사람에게는 탭 없이 한 장짜리 화면을 그대로 보인다.
  */
 export const TEAM_DETAIL_TABS = [
@@ -30,7 +30,7 @@ export const TEAM_DETAIL_TABS = [
 
 export type TeamDetailTabKey = (typeof TEAM_DETAIL_TABS)[number]['key'];
 
-const DEFAULT_TAB: TeamDetailTabKey = 'schedule';
+const DEFAULT_TAB: TeamDetailTabKey = 'info';
 
 function tabFromQuery(value: string | null): TeamDetailTabKey {
   return TEAM_DETAIL_TABS.some((tab) => tab.key === value) ? (value as TeamDetailTabKey) : DEFAULT_TAB;

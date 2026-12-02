@@ -8,7 +8,6 @@ import { BracketPanel } from './bracket-panel';
 import {
   entryName,
   leftPanelState,
-  liveTeamKeysOf,
   otherFieldLines,
   periodProgress,
   type LeftMode,
@@ -24,6 +23,7 @@ import { ScoreboardEmpty } from './scoreboard-empty';
 import {
   activeEntries,
   fieldOf,
+  liveTeamKeysOf,
   nextMatch,
   rightPanelPages,
   scoreboardKindOf,

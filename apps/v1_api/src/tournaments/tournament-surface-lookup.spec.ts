@@ -1,6 +1,8 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma, V1CompetitionKind } from '@prisma/client';
 import {
+  findPublicCompetitionDetail,
+  findPublicCompetitionDetailIds,
   findTournamentOnSurface,
   findTournamentOnSurfaceOrThrow,
   findPublicTournamentOnSurface,
@@ -10,6 +12,7 @@ import {
   type TournamentSurfaceClient,
 } from './tournament-surface-lookup';
 import { PUBLIC_COMPETITION_WHERE } from '../common/competition/competition-visibility';
+import { PUBLIC_COMPETITION_STATUS_WHERE } from './tournaments-read.query';
 
 /**
  * **이 스펙이 잡아야 하는 버그 세 가지** — 전부 조용히 통과하는 종류다:
@@ -155,5 +158,44 @@ describe('findPublicTournamentOnSurface', () => {
     expect(calls[0].where).toEqual({
       AND: [{ OR: [{ kind: V1CompetitionKind.regular_league }] }, { id: 'private-league' }],
     });
+  });
+});
+
+describe('findPublicCompetitionDetail', () => {
+  const ALL_KINDS = tournamentKindCondition([V1CompetitionKind.regular_tournament, V1CompetitionKind.regular_league]);
+
+  it('대회·리그 둘 다 허용하고 공개 범위·공개 상태 조건 뒤에 호출부 where 를 AND 로 건다', async () => {
+    const { client, calls } = captureClient(null);
+
+    await expect(findPublicCompetitionDetail(client, { where: { id: 'any' }, select: { id: true } })).resolves.toBeNull();
+
+    // 순서까지 단언한다 — 호출부 where 를 펴 넣으면 공개 조건이 덮여 비공개 대회가 열린다.
+    expect(calls[0].where).toEqual({
+      AND: [ALL_KINDS, PUBLIC_COMPETITION_WHERE, PUBLIC_COMPETITION_STATUS_WHERE, { id: 'any' }],
+    });
+    expect(calls[0].select).toEqual({ id: true });
+  });
+
+  it('id 목록 조회도 같은 조건을 쿼리 한 번으로 묻고, 찾은 id 만 돌려준다', async () => {
+    const findMany = jest.fn((_args: Prisma.V1TournamentFindManyArgs) => Promise.resolve([{ id: 't1' }, { id: 't3' }]));
+
+    await expect(findPublicCompetitionDetailIds({ v1Tournament: { findMany } } as never, ['t1', 't2', 't3'])).resolves.toEqual(
+      new Set(['t1', 't3']),
+    );
+
+    expect(findMany).toHaveBeenCalledTimes(1);
+    // 단건 조회와 같은 조건 배열이고, 마지막 칸만 id 목록이다.
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      AND: [ALL_KINDS, PUBLIC_COMPETITION_WHERE, PUBLIC_COMPETITION_STATUS_WHERE, { id: { in: ['t1', 't2', 't3'] } }],
+    });
+    expect(findMany.mock.calls[0][0].select).toEqual({ id: true });
+  });
+
+  it('빈 목록이면 묻지 않는다', async () => {
+    const findMany = jest.fn();
+
+    await expect(findPublicCompetitionDetailIds({ v1Tournament: { findMany } } as never, [])).resolves.toEqual(new Set());
+
+    expect(findMany).not.toHaveBeenCalled();
   });
 });

@@ -80,7 +80,7 @@ describe('리그 팀 파울 기준', () => {
     expect(toast).toHaveBeenCalledWith('관전 화면에서 팀 파울을 숨겼어요.', 'success');
   });
 
-  it('필드가 없던 구버전 응답은 스위치를 켜짐으로 읽지만 저장은 막고, 읽기 전용 권한은 스위치를 보여 주지 않는다', () => {
+  it('필드가 없던 구버전 응답은 스위치를 꺼짐으로 읽지만 저장은 막고, 읽기 전용 권한은 스위치를 보여 주지 않는다', () => {
     const { unmount } = render(<LeagueTeamFoulThresholdSettings league={league({ teamFoulThreshold: undefined })} canWrite showToast={vi.fn()} />);
     expect(screen.queryByRole('switch')).toBeNull();
     unmount();

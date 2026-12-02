@@ -9,7 +9,6 @@ import {
   buildFieldList,
   byTime,
   fieldNow,
-  sideTeamKey,
   todayEntries,
   upcomingEntries,
   type ScoreboardField,
@@ -131,14 +130,4 @@ export function periodProgress(
     label: `${name} ${total}분 중 ${Math.floor(elapsedMs / 60_000)}분`,
     ratio: Math.min(1, elapsedMs / (total * 60_000)),
   };
-}
-
-/** 지금 경기 중인 팀의 순위 행 맞춤 키 모음 — 행과 경기의 팀은 `teamId ?? registrationId` 로 맞춘다. */
-export function liveTeamKeysOf(entries: readonly PublicScheduleEntry[]): Set<string> {
-  return new Set(
-    entries
-      .filter((entry) => entry.status === 'live')
-      .flatMap((entry) => [entry.home, entry.away])
-      .flatMap((side) => (side === null ? [] : [sideTeamKey(side)])),
-  );
 }

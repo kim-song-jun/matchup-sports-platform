@@ -93,9 +93,9 @@ final class WidgetRenderer {
         rv.setTextViewText(R.id.s_name2, live.opponentName == null ? "상대팀" : live.opponentName);
         rv.setTextViewText(R.id.s_score1, live.scoreVisible() ? String.valueOf(live.mine) : "–");
         rv.setTextViewText(R.id.s_score2, live.scoreVisible() ? String.valueOf(live.opponent) : "–");
-        List<String> all = new ArrayList<>();
-        for (WidgetModel.Scorer s : live.scorers) all.add(WidgetFormat.scorerLine(s));
-        fillBelt(context, rv, R.id.s_flip, R.id.s_text, all.isEmpty() ? java.util.Collections.singletonList("아직 득점이 없어요") : all, !all.isEmpty());
+        // 작은 위젯은 득점 띠를 두지 않는다(두 팀 득점이 한 줄에 섞여 어느 팀인지 알 수 없다) — 그 자리에 장소를 보여 준다.
+        rv.setViewVisibility(R.id.s_place, live.venueName == null ? View.GONE : View.VISIBLE);
+        if (live.venueName != null) rv.setTextViewText(R.id.s_place, "📍 " + live.venueName);
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 11));
         return rv;
     }
@@ -154,7 +154,7 @@ final class WidgetRenderer {
     }
 
     /**
-     * 득점 띠에 채운다. 두 줄 이상일 때만 ViewFlipper 로 넘기고, 한 줄이면 가만히 고정된 글자로 보여 준다
+     * 득점 띠(중간 위젯)에 채운다. 두 줄 이상일 때만 ViewFlipper 로 넘기고, 한 줄이면 가만히 고정된 글자로 보여 준다
      * (ViewFlipper 는 자식이 하나여도 주기마다 같은 칸을 다시 밀어 넣어서 혼자 움직이는 것처럼 보였다).
      */
     private static void fillBelt(Context context, RemoteViews rv, int flipperId, int textId, List<String> lines, boolean withBall) {

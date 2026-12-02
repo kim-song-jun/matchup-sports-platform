@@ -23,11 +23,6 @@
             <TextView android:id="@+id/s_score2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#CCFFFFFF" android:textSize="26sp" android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
-    <FrameLayout android:id="@+id/s_belt" android:layout_width="match_parent" android:layout_height="22dp" android:background="@drawable/widget_belt_bg">
-        <ViewFlipper android:id="@+id/s_flip" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:autoStart="true" android:flipInterval="2600" android:inAnimation="@anim/widget_belt_in" android:outAnimation="@anim/widget_belt_out" />
-        <TextView android:id="@+id/s_text" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:gravity="center" android:singleLine="true" android:ellipsize="end" android:visibility="gone"
-            android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
-    </FrameLayout>
+    <TextView android:id="@+id/s_place" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:ellipsize="end" android:singleLine="true" android:textColor="#CCFFFFFF" android:textSize="10sp" android:visibility="gone" />
 </LinearLayout>

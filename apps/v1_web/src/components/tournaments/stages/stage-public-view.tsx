@@ -107,7 +107,7 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
     <SectionTitle title={title} />
     <div className="grid min-w-0 gap-3 lg:grid-cols-2">{entries.map(f => renderCard(f, poolNameByGroup.get(f.groupId ?? '') ?? ''))}</div>
   </section>;
-  return <div className="min-w-0 space-y-6">
+  return <div className="tm-stage-public-view min-w-0 space-y-6">
     <BracketFilterRow padded={false} label="진행 단계 선택" items={plan.stages.map(stage => ({ id: stage.key, label: stage.name }))} activeId={selected.key} onSelect={value => { setKey(value); select('stage', value); }} />
     <BracketFilterRow padded={false} label="편성 선택" items={[{ id: '', label: '전체 편성' }, ...orderedPools.map(pool => ({ id: pool.key, label: pool.name, colorIndex: colorsByPool.get(pool.key) }))]} activeId={activePool} onSelect={value => { setPoolKey(value); select('pool', value); }} />
     {mode === 'bracket' && <SegmentedTabs ariaLabel="보기 방식" role="tablist" items={[{ id: 'schedule', label: '경기 일정' }, { id: 'standings', label: '순위 · 대진표' }]} activeId={tab} onSelect={value => { setTab(value); select('tab', value); }} />}

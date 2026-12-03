@@ -47,14 +47,15 @@ export function TeamFixturesDetail({ teamId, fixtures }: { teamId: string | null
         return (
           <li
             key={f.id}
+            className="tm-on-tint"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 8,
               padding: '8px 12px',
-              borderRadius: 10,
+              borderRadius: 'var(--radius-field)',
               background: outcome === '승' ? 'var(--blue50)' : outcome === '패' ? 'var(--red50)' : 'var(--surface-soft)',
-              fontSize: 12,
+              fontSize: 'var(--font-size-caption)',
             }}
           >
             <span style={{ color: 'var(--text-caption)', minWidth: 26 }}>{isHome ? '홈' : '원정'}</span>

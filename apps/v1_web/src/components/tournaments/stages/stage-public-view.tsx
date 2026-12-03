@@ -67,14 +67,26 @@ export function StagePublicView({ tournament, mode = 'results' }: { tournament: 
       const rows: TournamentStandingsRow[] = group?.standings.map(s => ({ key: s.registrationId, teamId: s.teamId, teamName: s.teamName, teamLogoUrl: s.teamLogoUrl, position: s.position ?? 0, sharedRank: s.sharedRank ?? null, points: s.points, wins: s.wins, draws: s.draws, losses: s.losses, goalsFor: s.goalsFor, goalsAgainst: s.goalsAgainst })) ?? [];
       const known = new Set(rows.map(r => r.key));
       group?.groupTeams.forEach(t => { if (t.registrationId && !known.has(t.registrationId)) rows.push({ key: t.registrationId, teamId: t.teamId, teamName: t.teamName, teamLogoUrl: t.teamLogoUrl, position: rows.length + 1, sharedRank: null, points: 0, wins: 0, draws: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 }); });
-      const advancingRanks = new Set(plan.stages.flatMap(s => s.pools.flatMap(p => p.sources.filter(source => (source.comparisonPoolKeys ?? [source.poolKey]).includes(pool.key)).map(source => source.rank))));
-      const advancingKeys = new Set(rows.filter(r => advancingRanks.has(r.position) && !r.sharedRank).map(r => r.key));
       const progress = tournament.stageProgress?.find(item => item.poolKey === pool.key);
+      const destinations = plan.stages.flatMap(stage => stage.pools).filter(destination =>
+        destination.sources.some(source => (source.comparisonPoolKeys ?? [source.poolKey]).includes(pool.key)));
+      const confirmedPools = new Set(destinations.filter(destination =>
+        tournament.stageProgress?.some(item => item.poolKey === destination.key && item.assigned && !item.stale)
+      ).map(destination => destination.key));
+      const advancingKeys = new Set<string>();
+      if (progress?.complete && !progress.stale) {
+        for (const destination of tournament.groups) {
+          if (!destination.poolKey || !confirmedPools.has(destination.poolKey)) continue;
+          for (const member of destination.groupTeams) {
+            if (member.registrationId) advancingKeys.add(member.registrationId);
+          }
+        }
+      }
       return <section key={pool.key} className="space-y-4">
         <SectionTitle title={`${pool.name} · ${pool.format === 'league' ? '풀리그' : '토너먼트'}`} />
         {progress && <p className="tm-text-label" role="status">{progress.stale ? '이전 단계 정정 확인 중 · 참가팀 배정 검토 필요' : progress.complete ? '공식 결과 완료' : progress.assigned ? '참가팀 확정' : '참가팀 배정 대기'}</p>}
         <p className="tm-text-caption">{pool.capacity}팀{pool.format === 'league' ? ` · ${pool.legs}회전` : ''}{pool.sources.length ? ` · 진출 출처: ${pool.sources.map(source => `${plan.stages.flatMap(s => s.pools).find(p => p.key === source.poolKey)?.name ?? '이전 편성'} ${source.rank}위`).join(', ')}` : ''}</p>
-        {advancingRanks.size > 0 && <p className="tm-text-caption">강조한 순위는 다음 단계 진출 대상이에요. 공식 결과와 참가팀 배정이 확정되면 다음 편성에 반영돼요.</p>}
+        {destinations.length > 0 && <p className="tm-text-caption">이 편성의 공식 결과와 다음 편성의 참가팀 배정이 확정되면 진출 팀을 표시해요.</p>}
         {(mode === 'results' || tab === 'standings') && <div className="min-w-0 overflow-x-auto">
           {pool.format === 'league' && group && <TournamentStandingsTable advancingKeys={advancingKeys.size ? advancingKeys : null} rows={rows} ariaLabel={`${selected.name} ${pool.name} 순위표`} />}
           {pool.sixTeamFinalBye && progress?.sixTeamBracket ? <SixTeamBracket tournamentId={tournament.id} state={progress.sixTeamBracket} fixtures={fixtures} directFinalOrder={pool.sixTeamDirectFinalOrder} /> : pool.format === 'knockout' && !pool.sixTeamFinalBye && fixtures.length > 0 ? <TournamentBracket fixtures={fixtures} groups={groups} /> : null}

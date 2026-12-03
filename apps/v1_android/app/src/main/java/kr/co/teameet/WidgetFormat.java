@@ -39,6 +39,13 @@ final class WidgetFormat {
         return day.getMonthValue() + "/" + day.getDayOfMonth() + "(" + WEEKDAYS[day.getDayOfWeek().getValue() - 1] + ")";
     }
 
+    /** 「D-DAY」「D-1」. 서울 날짜 기준. */
+    static String dDay(long startMs, long nowMs) {
+        long days = ChronoUnit.DAYS.between(ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs), SEOUL).toLocalDate(),
+            ZonedDateTime.ofInstant(Instant.ofEpochMilli(startMs), SEOUL).toLocalDate());
+        return days <= 0 ? "D-DAY" : "D-" + days;
+    }
+
     /** 「19:00」 */
     static String clock(long startMs) {
         ZonedDateTime t = ZonedDateTime.ofInstant(Instant.ofEpochMilli(startMs), SEOUL);

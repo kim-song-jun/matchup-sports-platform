@@ -193,8 +193,9 @@ export function GrantStaffModal({
 
   const trimmedQuery = query.trim();
   const activeFields = fields.filter((field) => field.active !== false);
+  const activeFieldId = activeFields.some((field) => field.id === fieldId) ? fieldId : '';
   const requiresField = role === 'FIELD_OPERATOR';
-  const validationError = validationMessage(selected, role, fieldId, activeFields.length, canCreateField);
+  const validationError = validationMessage(selected, role, activeFieldId, activeFields.length, canCreateField);
   const limitNotice = tournamentStaffGrantLimitNotice(role, tournamentKind);
   const candidates = search.data?.items ?? [];
   // 디바운스가 끝나기 전에는 직전 검색어의 결과가 남아 있다 — 그 사이 "결과 없음"을
@@ -218,7 +219,7 @@ export function GrantStaffModal({
     onSubmit({
       userId: selected.id,
       role,
-      ...(requiresField ? { fieldId } : {}),
+      ...(requiresField ? { fieldId: activeFieldId } : {}),
       ...(isoExpiresAt ? { expiresAt: isoExpiresAt } : {}),
     });
   };
@@ -404,7 +405,7 @@ export function GrantStaffModal({
                 <select
                   id="grant-staff-field"
                   ref={fieldSelectRef}
-                  value={fieldId}
+                  value={activeFieldId}
                   onChange={(e) => setFieldId(e.target.value)}
                   disabled={pending || activeFields.length === 0}
                   aria-describedby="grant-staff-field-help"

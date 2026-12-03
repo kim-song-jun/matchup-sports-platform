@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
@@ -10,6 +11,7 @@ import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/
 import { useTeamInternalMatches } from '@/hooks/use-team-internal-matches';
 import { useV1SetMyScheduleAttendance, useV1TeamSchedules, useV1TeamUpcomingGames } from '@/hooks/use-v1-api';
 import { rosterPermissionHint } from '@/lib/competition-status';
+import { v1Keys } from '@/lib/query-keys';
 import { formatKstTime } from '@/lib/date-utils';
 import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
 import { UPCOMING_GAME_TIME_TBD } from '@/lib/upcoming-game-time';
@@ -17,6 +19,7 @@ import type { V1ClientSettableAttendanceStatus, V1TeamScheduleListItem } from '@
 import {
   attendanceStatusLabel,
   attendanceSummaryText,
+  isScheduleStaleConflict,
   mapScheduleErrorMessageUnlessGated,
 } from '@/components/team-schedules/team-schedules.view-model';
 import { internalMatchScoreText } from '@/components/team-internal-matches/internal-match-score';
@@ -39,6 +42,7 @@ import {
   monthKeyOf,
   monthLabel,
   myAnswer,
+  rsvpClosedWithoutAnswer,
   todayKey,
   weekDays,
   weekRangeLabel,
@@ -415,6 +419,7 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
   showDate?: boolean;
 }) {
   const answerable = answerableSchedule(entry, now);
+  const closed = rsvpClosedWithoutAnswer(entry, now);
   const answer = myAnswer(entry);
   const friendly = entry.kind === 'FRIENDLY';
 
@@ -460,6 +465,7 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
           {answer ? <span className="tm-text-caption">{`내 응답 · ${friendly ? friendlyRsvpLabel(answer) : attendanceStatusLabel(answer)}`}</span> : null}
         </div>
         {answerable ? <AnswerButtons teamId={teamId} schedule={answerable} friendly={friendly} title={entry.title} /> : null}
+        {closed ? <RsvpClosedNote /> : null}
         <div className="tm-team-cal-actions">
           {actions.map((link) => (
             <Link key={link.label} className="tm-btn tm-btn-sm tm-btn-outline" href={link.href} aria-label={`${entry.title} ${link.label}`}>
@@ -496,7 +502,18 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
         </div>
       ) : null}
       {answerable ? <AnswerButtons teamId={teamId} schedule={answerable} friendly={friendly} title={entry.title} /> : null}
+      {closed ? <RsvpClosedNote /> : null}
     </>
+  );
+}
+
+/** 응답하지 않았는데 참석 신청 마감이 지난 일정 — 버튼 없이 사유만. 바꿀 일이 있으면 상세에서 운영진에게 묻는다. */
+function RsvpClosedNote() {
+  return (
+    <div className="tm-team-cal-row-status">
+      <span className="tm-text-caption" style={{ fontWeight: 700 }}>응답 마감</span>
+      <span className="tm-text-caption">참석 신청 마감이 지났어요</span>
+    </div>
   );
 }
 
@@ -508,12 +525,20 @@ function AnswerButtons({ teamId, schedule, friendly, title }: {
   title: string;
 }) {
   const mutation = useV1SetMyScheduleAttendance(teamId, schedule.id);
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const answer = (status: V1ClientSettableAttendanceStatus) => {
     setError(null);
     mutation.mutate(
       { status, expectedVersion: 0 },
-      { onError: (err) => setError(mapScheduleErrorMessageUnlessGated(err, '응답을 보내지 못했어요. 다시 시도해 주세요.')) },
+      {
+        onError: (err) => {
+          setError(mapScheduleErrorMessageUnlessGated(err, '응답을 보내지 못했어요. 다시 시도해 주세요.'));
+          // 다른 기기에서 먼저 응답해 목록이 낡았으면(버전 충돌 등) 목록을 다시 읽어 줄을 "내 응답"으로 바꾼다 —
+          // 그대로 두면 버전 0 으로 같은 실패를 되풀이한다.
+          if (isScheduleStaleConflict(err)) void queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
+        },
+      },
     );
   };
   const label = (status: 'GOING' | 'NOT_GOING') => (friendly ? friendlyRsvpLabel(status) : attendanceStatusLabel(status));

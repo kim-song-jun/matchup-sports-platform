@@ -168,17 +168,39 @@ export function groupByDate(entries: readonly TeamCalendarEntry[]): Map<string, 
   return map;
 }
 
-/**
- * 응답을 받을 일정이면 그 일정. 응답하지 않았고(`myAttendanceStatus` null) 아직 끝나지 않은 예정 일정만 —
- * 응답이 없으면 출석 행도 없어 `expectedVersion: 0` 으로 바로 보낼 수 있다. 이미 응답했으면 바꾸기는 상세에서 한다.
- */
-export function answerableSchedule(entry: TeamCalendarEntry, now: Date): V1TeamScheduleListItem | null {
+/** 아직 응답하지 않은 앞으로의 예정 일정. 옛 서버(필드 없음)에서는 응답 여부를 모르니 null. */
+function unansweredUpcomingSchedule(entry: TeamCalendarEntry, now: Date): V1TeamScheduleListItem | null {
   const schedule = entry.source === 'schedule' || entry.source === 'game' ? entry.schedule : null;
   if (!schedule || schedule.state !== 'SCHEDULED') return null;
   if (Date.parse(schedule.endAt) <= now.getTime()) return null;
-  // 옛 서버(필드 없음)에서는 응답 여부를 모르니 버튼을 두지 않는다.
   if (schedule.myAttendanceStatus === undefined || schedule.myAttendanceStatus !== null) return null;
   return schedule;
+}
+
+/** 참석 신청 마감이 지났는지 — 서버는 `rsvpDeadlineAt < 지금`이면 409 RSVP_DEADLINE_PASSED 로 응답을 거절한다. */
+function rsvpDeadlinePassed(schedule: Pick<V1TeamScheduleListItem, 'rsvpDeadlineAt'>, now: Date): boolean {
+  if (!schedule.rsvpDeadlineAt) return false;
+  const deadline = Date.parse(schedule.rsvpDeadlineAt);
+  return !Number.isNaN(deadline) && deadline < now.getTime();
+}
+
+/**
+ * 줄에서 바로 응답을 받을 일정이면 그 일정. 응답하지 않았고(`myAttendanceStatus` null) 아직 끝나지 않았으며 참석 신청
+ * 마감도 지나지 않은 예정 일정만 — 응답이 없으면 출석 행도 없어 `expectedVersion: 0` 으로 바로 보낼 수 있다.
+ * 이미 응답했으면 바꾸기는 상세에서 한다.
+ */
+export function answerableSchedule(entry: TeamCalendarEntry, now: Date): V1TeamScheduleListItem | null {
+  const schedule = unansweredUpcomingSchedule(entry, now);
+  return schedule && !rsvpDeadlinePassed(schedule, now) ? schedule : null;
+}
+
+/**
+ * 응답하지 않았는데 참석 신청 마감이 지난 일정 — 버튼 대신 "응답 마감"만 보인다(#2666 리뷰: 눌러도 서버가 늘 거절했다).
+ * "응답 안 한 일정" 개수에도 넣지 않는다.
+ */
+export function rsvpClosedWithoutAnswer(entry: TeamCalendarEntry, now: Date): boolean {
+  const schedule = unansweredUpcomingSchedule(entry, now);
+  return schedule !== null && rsvpDeadlinePassed(schedule, now);
 }
 
 /** 이미 한 내 응답. 없거나 모르면 null. */

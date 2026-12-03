@@ -10,6 +10,7 @@ import {
   mergeTeamCalendarEntries,
   monthGrid,
   monthGridRange,
+  rsvpClosedWithoutAnswer,
   scheduleCalendarKind,
   todayKey,
   weekDays,
@@ -104,6 +105,21 @@ describe('팀 일정 달력 — 응답 버튼과 달력 점', () => {
     expect(answerableSchedule(one({ startAt: '2026-12-01T10:00:00.000Z', endAt: '2026-12-01T12:00:00.000Z' }), NOW)).toBeNull();
     // 옛 서버(필드 없음)에서는 응답 여부를 모르니 버튼을 두지 않는다.
     expect(answerableSchedule(one({ myAttendanceStatus: undefined }), NOW)).toBeNull();
+  });
+
+  // #2666 리뷰 P3: 서버는 마감이 지나면 409 RSVP_DEADLINE_PASSED 로 늘 거절한다 — 버튼 대신 "응답 마감"만.
+  it('참석 신청 마감이 지난 일정은 응답을 받지 않고 "마감"으로 가른다', () => {
+    const closed = one({ rsvpDeadlineAt: '2026-12-03T02:00:00.000Z' }); // 지금(03:00Z)보다 앞
+    expect(answerableSchedule(closed, NOW)).toBeNull();
+    expect(rsvpClosedWithoutAnswer(closed, NOW)).toBe(true);
+
+    const open = one({ rsvpDeadlineAt: '2026-12-04T15:00:00.000Z' });
+    expect(answerableSchedule(open, NOW)?.id).toBe('sc-1');
+    expect(rsvpClosedWithoutAnswer(open, NOW)).toBe(false);
+
+    // 이미 답했거나 일정이 끝났으면 마감 안내도 없다.
+    expect(rsvpClosedWithoutAnswer(one({ rsvpDeadlineAt: '2026-12-03T02:00:00.000Z', myAttendanceStatus: 'GOING' }), NOW)).toBe(false);
+    expect(rsvpClosedWithoutAnswer(one({ rsvpDeadlineAt: '2026-12-01T02:00:00.000Z', startAt: '2026-12-01T10:00:00.000Z', endAt: '2026-12-01T12:00:00.000Z' }), NOW)).toBe(false);
   });
 
   it('취소된 일정은 줄로는 남지만 달력 점은 찍지 않는다', () => {

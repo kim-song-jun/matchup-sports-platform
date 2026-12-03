@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,15 +47,20 @@ function data({
 }
 
 function renderCalendar(props: Partial<{ canManageSchedules: boolean; canManageRosters: boolean; canManageInternalMatches: boolean }> = {}) {
-  return render(
-    <TeamScheduleCalendar
-      teamId={TEAM_ID}
-      canManageSchedules={props.canManageSchedules ?? false}
-      canManageRosters={props.canManageRosters ?? false}
-      canManageInternalMatches={props.canManageInternalMatches ?? false}
-      now={NOW}
-    />,
+  const client = new QueryClient();
+  const invalidate = vi.spyOn(client, 'invalidateQueries');
+  const view = render(
+    <QueryClientProvider client={client}>
+      <TeamScheduleCalendar
+        teamId={TEAM_ID}
+        canManageSchedules={props.canManageSchedules ?? false}
+        canManageRosters={props.canManageRosters ?? false}
+        canManageInternalMatches={props.canManageInternalMatches ?? false}
+        now={NOW}
+      />
+    </QueryClientProvider>,
   );
+  return { ...view, invalidate };
 }
 
 const day = (name: RegExp) => screen.getByRole('button', { name });
@@ -166,6 +172,46 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
     await user.click(day(/^12월 1일 \(화\)/));
     expect(within(rowOf('지난 훈련')).getByText('완료')).toBeInTheDocument();
     expect(within(rowOf('지난 훈련')).queryByRole('button')).toBeNull();
+  });
+
+  // #2666 리뷰 P3: 마감이 지난 일정은 눌러도 서버가 늘 거절했다.
+  it('참석 신청 마감이 지났으면 버튼 대신 "응답 마감"을 보이고, 응답 안 한 일정 개수에도 넣지 않는다', async () => {
+    data({ schedules: [schedule({ id: 'closed', title: '마감 지난 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z', rsvpDeadlineAt: '2026-12-03T01:00:00.000Z' })] });
+    renderCalendar();
+
+    const row = within(rowOf('마감 지난 훈련'));
+    expect(row.getByText('응답 마감')).toBeInTheDocument();
+    expect(row.getByText('참석 신청 마감이 지났어요')).toBeInTheDocument();
+    expect(row.queryByRole('button')).toBeNull();
+    expect(row.queryByText('응답 전')).toBeNull();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '달력 펼치기' }));
+    expect(screen.getByText('12월 일정 1개')).toBeInTheDocument();
+    expect(screen.queryByText(/응답 안 한 일정/)).toBeNull();
+  });
+
+  it('다른 기기에서 먼저 응답해 버전이 어긋나면 팀 일정 목록을 다시 읽는다', async () => {
+    data({ schedules: [schedule({ id: 'sc-1', title: '정기 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' })] });
+    mocks.mutate.mockImplementation((_id: string, _body: unknown, options: { onError: (err: unknown) => void }) =>
+      options.onError({ code: 'VERSION_CONFLICT', message: '다른 곳에서 먼저 바뀌었어요.' }),
+    );
+    const { invalidate } = renderCalendar();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '정기 훈련 참석' }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['v1', 'teams', TEAM_ID, 'schedules'] });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('충돌이 아닌 실패(마감 등)는 문구만 보이고 목록을 다시 읽지 않는다', async () => {
+    data({ schedules: [schedule({ id: 'sc-1', title: '정기 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' })] });
+    mocks.mutate.mockImplementation((_id: string, _body: unknown, options: { onError: (err: unknown) => void }) =>
+      options.onError({ code: 'RSVP_DEADLINE_PASSED', message: '마감' }),
+    );
+    const { invalidate } = renderCalendar();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '정기 훈련 참석' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('참석 신청 마감 시간이 지났어요');
+    expect(invalidate).not.toHaveBeenCalled();
   });
 
   it('친선 매치는 경기 줄 하나로 보이고, 이어진 일정으로 "올 수 있어요?"를 묻는다', async () => {

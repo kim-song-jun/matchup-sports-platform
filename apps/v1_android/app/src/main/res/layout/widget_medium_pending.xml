@@ -13,15 +13,15 @@
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
         <TextView android:id="@+id/p_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:ellipsize="end" android:singleLine="true" android:textColor="#FFFFFFFF" android:textSize="21sp" android:textStyle="bold" />
-        <FrameLayout android:id="@+id/p_ring_box" android:layout_width="46dp" android:layout_height="46dp">
-            <ProgressBar android:id="@+id/p_ring" style="?android:attr/progressBarStyleHorizontal" android:layout_width="46dp" android:layout_height="46dp"
+            android:ellipsize="end" android:singleLine="true" android:textColor="#FFFFFFFF" android:textSize="23sp" android:textStyle="bold" />
+        <FrameLayout android:id="@+id/p_ring_box" android:layout_width="50dp" android:layout_height="50dp">
+            <ProgressBar android:id="@+id/p_ring" style="?android:attr/progressBarStyleHorizontal" android:layout_width="50dp" android:layout_height="50dp"
                 android:indeterminate="false" android:max="100" android:progressDrawable="@drawable/widget_ring_progress" />
             <TextView android:id="@+id/p_count" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center"
-                android:textColor="#FFFFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
         </FrameLayout>
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal">
         <Button android:id="@+id/p_yes" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/widget_btn_primary"
             android:text="참석" android:textColor="#FF17265A" android:textSize="14sp" android:textStyle="bold" />
         <Button android:id="@+id/p_no" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@drawable/widget_btn_secondary"

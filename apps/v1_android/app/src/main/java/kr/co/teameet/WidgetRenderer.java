@@ -4,8 +4,13 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.util.ArrayList;
@@ -57,7 +62,7 @@ final class WidgetRenderer {
         rv.setTextViewText(R.id.m_head, header.text);
         clock(rv, R.id.m_clock, header);
         rv.setViewVisibility(R.id.m_place, live.venueName == null ? View.GONE : View.VISIBLE);
-        if (live.venueName != null) rv.setTextViewText(R.id.m_place, "📍 " + live.venueName);
+        if (live.venueName != null) rv.setTextViewText(R.id.m_place, live.venueName);
         rv.setTextViewText(R.id.m_score, live.scoreVisible() ? live.mine + ":" + live.opponent : "vs");
         logo(rv, R.id.m_logo1, logos.get(live.teamLogoUrl));
         logo(rv, R.id.m_logo2, logos.get(live.opponentLogoUrl));
@@ -95,7 +100,7 @@ final class WidgetRenderer {
         rv.setTextViewText(R.id.s_score2, live.scoreVisible() ? String.valueOf(live.opponent) : "–");
         // 작은 위젯은 득점 띠를 두지 않는다(두 팀 득점이 한 줄에 섞여 어느 팀인지 알 수 없다) — 그 자리에 장소를 보여 준다.
         rv.setViewVisibility(R.id.s_place, live.venueName == null ? View.GONE : View.VISIBLE);
-        if (live.venueName != null) rv.setTextViewText(R.id.s_place, "📍 " + live.venueName);
+        if (live.venueName != null) rv.setTextViewText(R.id.s_place, live.venueName);
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 11));
         return rv;
     }
@@ -190,7 +195,9 @@ final class WidgetRenderer {
         // 정원(팀원 수)을 모르면 원을 숨긴다 — 0/0 을 보이지 않게.
         rv.setViewVisibility(R.id.p_ring_box, s.capacity > 0 ? View.VISIBLE : View.GONE);
         rv.setProgressBar(R.id.p_ring, 100, s.capacity > 0 ? Math.min(100, s.goingCount * 100 / s.capacity) : 0, false);
-        rv.setTextViewText(R.id.p_count, s.goingCount + "/" + s.capacity);
+        SpannableString count = new SpannableString(s.goingCount + "/" + s.capacity);
+        count.setSpan(new RelativeSizeSpan(0.65f), String.valueOf(s.goingCount).length(), count.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        rv.setTextViewText(R.id.p_count, count);
         rv.setOnClickPendingIntent(R.id.p_yes, respond(context, s.scheduleId, "GOING"));
         rv.setOnClickPendingIntent(R.id.p_no, respond(context, s.scheduleId, "NOT_GOING"));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 20));
@@ -223,7 +230,10 @@ final class WidgetRenderer {
         rv.setViewVisibility(R.id.c_divider, next == null ? View.GONE : View.VISIBLE);
         rv.setViewVisibility(R.id.c_next, next == null ? View.GONE : View.VISIBLE);
         if (next != null) {
-            rv.setTextViewText(R.id.c_next, WidgetFormat.dayWord(next.startAtMs, now) + " " + WidgetFormat.clock(next.startAtMs) + " " + (next.opponentName != null ? "vs " + next.opponentName : next.title));
+            String day = WidgetFormat.dayWord(next.startAtMs, now);
+            SpannableString line = new SpannableString(day + " " + WidgetFormat.clock(next.startAtMs) + " " + (next.opponentName != null ? "vs " + next.opponentName : next.title));
+            line.setSpan(new StyleSpan(Typeface.BOLD), 0, day.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            rv.setTextViewText(R.id.c_next, line);
         }
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 30));
         return rv;
@@ -251,7 +261,13 @@ final class WidgetRenderer {
 
     private static RemoteViews mediumEmpty(Context context, WidgetPlan plan) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_medium_empty);
-        emptyHead(rv, R.id.e_head, R.id.e_symbol, plan.lastResult, false);
+        WidgetModel.LastResult r = plan.lastResult;
+        rv.setTextViewText(R.id.e_head, r == null ? "팀밋" : r.teamName);
+        rv.setViewVisibility(R.id.e_last_box, r == null ? View.GONE : View.VISIBLE);
+        if (r != null) {
+            rv.setTextViewText(R.id.e_last, r.teamName + " " + r.mine + ":" + r.opponent);
+            rv.setTextViewText(R.id.e_word, WidgetFormat.resultWord(r.result));
+        }
         rv.setOnClickPendingIntent(R.id.e_find, openApp(context, "/matches", 41));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 40));
         return rv;
@@ -259,22 +275,15 @@ final class WidgetRenderer {
 
     private static RemoteViews squareEmpty(Context context, WidgetPlan plan) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_square_empty);
-        emptyHead(rv, R.id.se_head, R.id.se_symbol, plan.lastResult, true);
-        rv.setOnClickPendingIntent(R.id.se_find, openApp(context, "/matches", 43));
+        WidgetModel.LastResult r = plan.lastResult;
+        rv.setTextViewText(R.id.se_head, r == null ? "팀밋" : r.teamName);
+        rv.setViewVisibility(R.id.se_last_box, r == null ? View.GONE : View.VISIBLE);
+        if (r != null) {
+            rv.setTextViewText(R.id.se_last, "지난 경기 " + r.mine + ":" + r.opponent);
+            rv.setTextViewText(R.id.se_word, WidgetFormat.resultWord(r.result));
+        }
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 42));
         return rv;
-    }
-
-    /** 지난 경기가 있으면 윗줄에 「팀 · 결과」, 없으면 가운데 심볼. 둘 중 하나만 보인다. */
-    private static void emptyHead(RemoteViews rv, int headId, int symbolId, WidgetModel.LastResult r, boolean compact) {
-        if (r == null) {
-            rv.setViewVisibility(headId, View.GONE);
-            rv.setViewVisibility(symbolId, View.VISIBLE);
-            return;
-        }
-        rv.setTextViewText(headId, WidgetFormat.lastResultLine(r, compact));
-        rv.setViewVisibility(headId, View.VISIBLE);
-        rv.setViewVisibility(symbolId, View.GONE);
     }
 
     // ── 알림 카드(잠금화면·알림창) ──────────────────────────────────────────────

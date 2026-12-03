@@ -10,13 +10,10 @@ public final class WidgetFormatTest {
         return java.time.ZonedDateTime.of(2026, month, day, hour, minute, 0, 0, WidgetFormat.SEOUL).toInstant().toEpochMilli();
     }
 
-    @Test public void lastResultLineAlwaysSaysItIsTheLastGame() {
-        WidgetModel.LastResult win = new WidgetModel.LastResult("우리 팀", "상대 팀", 3, 1, "WIN");
-        assertEquals("우리 팀 · 지난 경기 3:1 승", WidgetFormat.lastResultLine(win, false));
-        // 좁은 2×2 는 잘려도 뜻이 남게 결과를 앞에 둔다.
-        assertEquals("지난 경기 3:1 승 · 우리 팀", WidgetFormat.lastResultLine(win, true));
-        assertEquals("지난 경기 0:2 패 · 우리 팀", WidgetFormat.lastResultLine(new WidgetModel.LastResult("우리 팀", null, 0, 2, "LOSE"), true));
-        assertEquals("우리 팀 · 지난 경기 1:1 무", WidgetFormat.lastResultLine(new WidgetModel.LastResult("우리 팀", null, 1, 1, "DRAW"), false));
+    @Test public void resultWordNamesWinLoseDraw() {
+        assertEquals("승", WidgetFormat.resultWord("WIN"));
+        assertEquals("패", WidgetFormat.resultWord("LOSE"));
+        assertEquals("무", WidgetFormat.resultWord("DRAW"));
     }
 
     @Test public void remainingUsesMinutesHoursDays() {

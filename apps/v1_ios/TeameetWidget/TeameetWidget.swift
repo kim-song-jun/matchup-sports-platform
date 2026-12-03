@@ -56,6 +56,8 @@ struct HomeWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: HomeEntry
     var previewFamily: WidgetFamily? = nil
+    /// 미리보기 전용: 앱 그룹 대신 임시 저장소의 로고를 읽는다.
+    var previewStore: WidgetStore? = nil
     private var small: Bool { (previewFamily ?? family) == .systemSmall }
     private var now: Int64 { Int64(entry.date.timeIntervalSince1970 * 1000) }
     private var expired: Bool { entry.snapshot.updatedAt >= 0 && now - entry.snapshot.updatedAt >= WidgetStore.cacheLifetime }
@@ -68,12 +70,7 @@ struct HomeWidgetView: View {
                 case .live: if let game = plan.live { live(game) }
                 case .pending: if let schedule = plan.schedule { pending(schedule) }
                 case .schedule: if let schedule = plan.schedule { agenda(schedule, next: plan.tomorrow) }
-                case .empty:
-                    Text(plan.lastResult?.teamName ?? "팀밋").font(.caption.bold())
-                    Spacer(minLength: 0)
-                    Text("예정된 일정이 없어요").font(.headline)
-                    Spacer(minLength: 0)
-                    if let result = plan.lastResult { Text("지난 경기 \(WidgetFormat.score(result.score)) · \(result.result == "WIN" ? "승" : result.result == "LOSE" ? "패" : "무")").font(.caption) }
+                case .empty: empty(plan.lastResult)
                 }
             } else {
                 Text("팀밋").font(.headline)
@@ -81,47 +78,57 @@ struct HomeWidgetView: View {
                 Text(expired ? "정보가 오래됐어요. 앱에서 새로고침해 주세요" : entry.snapshot.notice ?? "앱에서 로그인해 주세요").font(.subheadline)
                 Spacer()
             }
-        }.foregroundStyle(.white).widgetURL(WidgetEnvironment.current.origin.appendingPathComponent("my/schedule"))
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .foregroundStyle(.white).widgetURL(WidgetEnvironment.current.origin.appendingPathComponent("my/schedule"))
         if #available(iOS 17.0, *) { content.containerBackground(for: .widget) { background } }
         else { content.padding().background(background) }
     }
     private func currentPlan(_ model: WidgetModel) -> WidgetPlan {
         WidgetPresentation.plan(model, updatedAt: entry.snapshot.updatedAt, now: now)
     }
-    /// 안드로이드 위젯과 같은 단색 파랑(blue700) — 흰 글자 대비 5.4:1.
-    static let backgroundColor = Color(red: 27 / 255, green: 100 / 255, blue: 218 / 255)
-    private var background: some View { Self.backgroundColor }
+    /// 시안의 유리를 어두운 배경화면 위에서 본 남회색. 아이폰 위젯은 배경화면이 비치지 않아서 불투명하게 두고
+    /// 안드로이드와 같은 흰 테두리를 두른다(흰 글자 대비 8:1 이상).
+    static let backgroundColor = LinearGradient(colors: [Color(red: 59 / 255, green: 72 / 255, blue: 112 / 255),
+                                                         Color(red: 34 / 255, green: 43 / 255, blue: 74 / 255)],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing)
+    private var background: some View {
+        Self.backgroundColor.overlay(ContainerRelativeShape().strokeBorder(.white.opacity(0.28), lineWidth: 1))
+    }
+    /// 시안의 글씨 크기를 그대로 쓴다(Dynamic Type 은 위젯 칸이 고정이라 따르지 않는다).
+    private func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
     private func logo(_ name: String, path: String?) -> some View {
         Group {
-            if let image = WidgetLogos.image(path, store: try? WidgetStore()) { Image(uiImage: image).resizable().scaledToFit() }
+            if let image = WidgetLogos.image(path, store: previewStore ?? (try? WidgetStore())) { Image(uiImage: image).resizable().scaledToFit() }
             else { Text(String(name.prefix(1))).font(.caption.bold()).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.15)) }
-        }.frame(width: small ? 24 : 32, height: small ? 24 : 32).clipShape(Circle()).accessibilityHidden(true)
+        }.frame(width: small ? 26 : 34, height: small ? 26 : 34).clipShape(Circle()).accessibilityHidden(true)
     }
     @ViewBuilder private func live(_ g: WidgetModel.Live) -> some View {
         HStack(spacing: 4) {
             Text(g.state == "ENDED" ? "방금 끝남" : g.period?.phase == "HALFTIME" ? "● 하프타임" : g.state == "PAUSED" ? "● 일시정지" : "● LIVE")
-                .foregroundStyle(g.state == "PAUSED" || g.period?.phase == "HALFTIME" ? .orange : .white)
+                .foregroundStyle(g.state == "PAUSED" || g.period?.phase == "HALFTIME" ? .orange : .white).fixedSize()
+            // 자리가 모자라면 글씨를 줄이지 않고 리그 이름만 말줄임한다.
             if !small { Text(WidgetPresentation.competitionLabel(g)).lineLimit(1) }
-            if let note = WidgetPresentation.startNote(g) { Text("· " + note) }
+            if let note = WidgetPresentation.startNote(g) { Text("· " + note).fixedSize() }
             if let p = g.period {
-                if p.phase == "HALFTIME" { Text(WidgetFormat.restFor(p.restStartedAt, now: now)) }
+                if p.phase == "HALFTIME" { Text("· " + WidgetFormat.restFor(p.restStartedAt, now: now)).fixedSize() }
                 else if p.startedAt >= 0 {
-                    Text(WidgetFormat.periodName(p.number))
-                    if p.pausedAt >= 0 || g.state == "PAUSED" { Text(WidgetFormat.minuteMark(WidgetFormat.elapsedMs(p, now: now))) }
-                    else { Text(WidgetFormat.date(now - WidgetFormat.elapsedMs(p, now: now)), style: .timer).monospacedDigit() }
+                    Text("· " + WidgetFormat.periodName(p.number)).fixedSize()
+                    if p.pausedAt >= 0 || g.state == "PAUSED" { Text(WidgetFormat.minuteMark(WidgetFormat.elapsedMs(p, now: now))).fixedSize() }
+                    else { Text(WidgetFormat.date(now - WidgetFormat.elapsedMs(p, now: now)), style: .timer).monospacedDigit().frame(width: 38, alignment: .leading) }
                 }
             }
-        }.font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.7)
-        if let venue = g.venueName, !venue.isEmpty { Text("📍 " + venue).font(.caption2).opacity(0.8).lineLimit(1) }
+            Spacer(minLength: 0)
+        }.font(font(11, .semibold)).lineLimit(1)
+        if let venue = g.venueName, !venue.isEmpty { place(venue) }
         Spacer(minLength: 0)
         if small {
             teamRow(g.teamName, path: g.teamLogoUrl, score: g.score?.mine)
             teamRow(g.opponentName ?? "상대팀", path: g.opponentLogoUrl, score: g.score?.opponent)
         } else {
             HStack {
-                VStack { logo(g.teamName, path: g.teamLogoUrl); Text(g.teamName).font(.caption.bold()).lineLimit(2) }.frame(maxWidth: .infinity)
-                Text(WidgetFormat.score(g.score)).font(.system(.largeTitle, design: .rounded).bold()).minimumScaleFactor(0.7)
-                VStack { logo(g.opponentName ?? "상대팀", path: g.opponentLogoUrl); Text(g.opponentName ?? "상대팀").font(.caption.bold()).lineLimit(2) }.frame(maxWidth: .infinity)
+                VStack(spacing: 4) { logo(g.teamName, path: g.teamLogoUrl); Text(g.teamName).font(font(12, .bold)).lineLimit(2) }.frame(maxWidth: .infinity)
+                Text(WidgetFormat.score(g.score)).font(font(36, .heavy)).monospacedDigit().minimumScaleFactor(0.7)
+                VStack(spacing: 4) { logo(g.opponentName ?? "상대팀", path: g.opponentLogoUrl); Text(g.opponentName ?? "상대팀").font(font(12, .bold)).lineLimit(2) }.frame(maxWidth: .infinity)
             }
         }
         if let penalties = g.penalties { Text("승부차기 \(WidgetFormat.score(penalties))").font(.caption2) }
@@ -135,24 +142,40 @@ struct HomeWidgetView: View {
         }
     }
     private func teamRow(_ name: String, path: String?, score: Int?) -> some View {
-        HStack { logo(name, path: path); Text(name).font(.caption.bold()).lineLimit(2); Spacer(minLength: 0); Text(score.map(String.init) ?? "—").font(.title.bold()) }
+        HStack(spacing: 6) { logo(name, path: path); Text(name).font(font(12.5, .bold)).lineLimit(2).minimumScaleFactor(0.85); Spacer(minLength: 0); Text(score.map(String.init) ?? "—").font(font(32, .heavy)).monospacedDigit() }
     }
     private func scorer(_ scorer: WidgetModel.Scorer?) -> some View {
-        Text(scorer.map { "⚽ " + WidgetFormat.scorerLine($0) } ?? " ").font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.75)
-            .frame(maxWidth: .infinity).padding(5).background(.white.opacity(scorer == nil ? 0 : 0.13), in: Capsule())
+        Text(scorer.map { "⚽ " + WidgetFormat.scorerLine($0) } ?? " ").font(font(12, .bold)).lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: 28).background(.white.opacity(scorer == nil ? 0 : 0.14), in: RoundedRectangle(cornerRadius: 12))
     }
+    private func place(_ name: String) -> some View {
+        HStack(spacing: 4) {
+            PinShape().stroke(style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)).frame(width: 11, height: 12).accessibilityHidden(true)
+            Text(name).lineLimit(1)
+        }
+            .font(font(11)).opacity(0.9)
+    }
+    /// 윗줄: 왼쪽 상태·날짜, 중간 위젯은 오른쪽 끝에 장소.
+    private func header(_ title: String, place name: String?) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(font(11, .bold)).lineLimit(1).layoutPriority(1)
+            Spacer(minLength: 0)
+            if !small, let name { place(name) }
+        }
+    }
+    private var divider: some View { Rectangle().fill(.white.opacity(0.25)).frame(height: 1) }
     private func pending(_ s: WidgetModel.Schedule) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("응답 대기" + (!small && s.rsvpDeadlineAt >= 0 ? " · " + WidgetFormat.remaining(s.rsvpDeadlineAt, now: now) : "")).font(.caption.bold()).lineLimit(1)
+            header("응답 대기" + (!small && s.rsvpDeadlineAt >= 0 ? " · " + WidgetFormat.remaining(s.rsvpDeadlineAt, now: now) : ""), place: s.placeName)
             Spacer(minLength: 0)
             HStack {
-                Text("\(WidgetFormat.clock(s.startAt)) \(s.title)").font(.headline).lineLimit(2)
+                Text("\(WidgetFormat.clock(s.startAt)) \(s.title)").font(font(small ? 16 : 23, .heavy)).lineLimit(2).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
                 if !small && s.capacity > 0 {
-                    ZStack { Circle().stroke(.white.opacity(0.3), lineWidth: 3); Circle().trim(from: 0, to: min(1, CGFloat(s.goingCount) / CGFloat(s.capacity))).stroke(.white, lineWidth: 3).rotationEffect(.degrees(-90)); Text("\(s.goingCount)/\(s.capacity)").font(.caption2.bold()) }.frame(width: 40, height: 40)
+                    ZStack { Circle().stroke(.white.opacity(0.3), lineWidth: 5); Circle().trim(from: 0, to: min(1, CGFloat(s.goingCount) / CGFloat(s.capacity))).stroke(.white, lineWidth: 5).rotationEffect(.degrees(-90)); (Text("\(s.goingCount)").font(font(15, .heavy)) + Text("/\(s.capacity)").font(font(10, .bold))) }.frame(width: 46, height: 46).padding(.trailing, 2)
                 }
             }
-            if small && s.rsvpDeadlineAt >= 0 { Text(WidgetFormat.remaining(s.rsvpDeadlineAt, now: now)).font(.caption2) }
-            if !small, let place = s.placeName { Text("📍 " + place).font(.caption2).lineLimit(1) }
+            if small && s.rsvpDeadlineAt >= 0 { Text(WidgetFormat.remaining(s.rsvpDeadlineAt, now: now)).font(font(10.5)).opacity(0.85) }
             Spacer(minLength: 0)
             if #available(iOS 17.0, *), !entry.snapshot.stale {
                 HStack {
@@ -164,22 +187,86 @@ struct HomeWidgetView: View {
     }
     @available(iOS 17.0, *) private func action(_ s: WidgetModel.Schedule, going: Bool) -> some View {
         Button(intent: AttendanceIntent(id: s.scheduleId, revision: entry.snapshot.revision, going: going)) {
-            Text(going ? "참석" : "불참").font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 44)
+            Text(going ? "참석" : "불참").font(font(small ? 12 : 14, .bold)).frame(maxWidth: .infinity, minHeight: small ? 30 : 36)
                 .foregroundStyle(going ? Color(red: 0.1, green: 0.15, blue: 0.3) : .white)
-                .background(going ? .white : .white.opacity(0.18), in: Capsule())
+                .background(going ? .white : .white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(going ? 0 : 0.35), lineWidth: 1))
         }.buttonStyle(.plain)
     }
     private func agenda(_ s: WidgetModel.Schedule, next: WidgetModel.Schedule?) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(WidgetFormat.dayWord(s.startAt, now: now)).font(.caption.bold())
+        let title = s.opponentName.map { "vs " + $0 } ?? s.title
+        // 경기는 리그·대회 이름, 훈련·모임은 참석 인원(안드로이드와 같다).
+        let sub = s.competitionName ?? (s.capacity > 0 ? "\(s.goingCount)/\(s.capacity)명 참석" : nil)
+        return VStack(alignment: .leading, spacing: 4) {
+            header(WidgetFormat.dayWord(s.startAt, now: now), place: s.placeName)
             Spacer(minLength: 0)
-            Text(WidgetFormat.clock(s.startAt)).font(.largeTitle.bold())
-            Text(s.opponentName.map { "vs " + $0 } ?? s.title).font(.headline).lineLimit(2)
+            if small {
+                Text(WidgetFormat.clock(s.startAt)).font(font(34, .heavy))
+                Text(title).font(font(14, .bold)).lineLimit(2)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(WidgetFormat.clock(s.startAt)).font(font(32, .heavy)).fixedSize()
+                    Text(title).font(font(16, .bold)).lineLimit(1)
+                }
+            }
             if s.myResponse == "WAITLISTED" { Text("정원이 차서 대기 중이에요").font(.caption2.bold()).lineLimit(1) }
-            if let competition = s.competitionName { Text(competition).font(.caption2).lineLimit(1) }
-            if let place = s.placeName { Text("📍 " + place).font(.caption2).lineLimit(1) }
-            Spacer(minLength: 0)
-            if !small, let next { Divider().overlay(.white.opacity(0.3)); Text("\(WidgetFormat.dayWord(next.startAt, now: now)) \(WidgetFormat.clock(next.startAt)) \(next.title)").font(.caption2).lineLimit(1) }
+            if small { Spacer(minLength: 0) }
+            if let sub { Text(sub).font(font(10.5)).opacity(0.85).lineLimit(1) }
+            if small, let name = s.placeName { place(name) }
+            if !small {
+                Spacer(minLength: 0)
+                if let next {
+                    divider
+                    (Text(WidgetFormat.dayWord(next.startAt, now: now)).bold() + Text(" \(WidgetFormat.clock(next.startAt)) \(next.opponentName.map { "vs " + $0 } ?? next.title)"))
+                        .font(font(10.5)).lineLimit(1).padding(.top, 3)
+                }
+            }
         }
+    }
+    private func empty(_ last: WidgetModel.LastResult?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(last?.teamName ?? "팀밋").font(font(11, .bold)).lineLimit(1)
+            Spacer(minLength: 0)
+            Text(small ? "예정된 일정이\n없어요" : "예정된 일정이 없어요").font(font(small ? 15 : 19, .bold))
+            if !small { Text("응답할 일정도 없어요").font(font(11.5)).opacity(0.85) }
+            Spacer(minLength: 0)
+            if small {
+                if let last { HStack(spacing: 6) { Text("지난 경기 " + WidgetFormat.score(last.score)).font(font(10.5)); badge(last.result) } }
+            } else {
+                divider
+                HStack(spacing: 8) {
+                    if let last {
+                        Text("지난 경기").font(font(10.5)).opacity(0.85)
+                        Text("\(last.teamName) \(WidgetFormat.score(last.score))").font(font(12.5, .bold)).lineLimit(1)
+                        badge(last.result)
+                    }
+                    Spacer(minLength: 0)
+                    Link(destination: WidgetEnvironment.current.origin.appendingPathComponent("matches")) {
+                        Text("매치 찾기").font(font(12, .bold)).padding(.horizontal, 14).padding(.vertical, 6)
+                            .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14))
+                            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.35), lineWidth: 1))
+                    }.fixedSize()
+                }.padding(.top, 4)
+            }
+        }
+    }
+    private func badge(_ result: String) -> some View {
+        Text(result == "WIN" ? "승" : result == "LOSE" ? "패" : "무").font(font(10, .heavy)).fixedSize()
+            .foregroundStyle(Color(red: 0.09, green: 0.15, blue: 0.35))
+            .padding(.horizontal, 7).padding(.vertical, 1).background(.white.opacity(0.9), in: Capsule())
+    }
+}
+
+/// 안드로이드 `ic_widget_pin` 과 같은 선 핀(24×24 좌표). SF Symbols 에는 같은 모양이 없다.
+private struct PinShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 12, y: 22))
+        p.addCurve(to: CGPoint(x: 4, y: 10), control1: CGPoint(x: 12, y: 22), control2: CGPoint(x: 4, y: 16))
+        p.addCurve(to: CGPoint(x: 12, y: 2), control1: CGPoint(x: 4, y: 5.6), control2: CGPoint(x: 7.6, y: 2))
+        p.addCurve(to: CGPoint(x: 20, y: 10), control1: CGPoint(x: 16.4, y: 2), control2: CGPoint(x: 20, y: 5.6))
+        p.addCurve(to: CGPoint(x: 12, y: 22), control1: CGPoint(x: 20, y: 16), control2: CGPoint(x: 12, y: 22))
+        p.addEllipse(in: CGRect(x: 9, y: 7, width: 6, height: 6))
+        return p.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
     }
 }

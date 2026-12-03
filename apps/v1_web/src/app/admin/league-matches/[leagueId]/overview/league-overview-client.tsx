@@ -33,11 +33,14 @@ export function LeagueOverviewClient({ leagueId }: { leagueId: string }) {
     return <AdminKpiGridSkeleton count={3} />;
   }
 
-  if (league.isError || !league.data) {
+  if (league.isError || !league.data || settings.isError || !settings.data) {
     return (
       <ErrorState
-        message={extractErrorMessage(league.error, '리그 정보를 불러오지 못했어요.')}
-        onRetry={() => void league.refetch()}
+        message={extractErrorMessage(league.error ?? settings.error, '리그 정보를 불러오지 못했어요.')}
+        onRetry={() => {
+          if (league.isError || !league.data) void league.refetch();
+          if (settings.isError || !settings.data) void settings.refetch();
+        }}
       />
     );
   }

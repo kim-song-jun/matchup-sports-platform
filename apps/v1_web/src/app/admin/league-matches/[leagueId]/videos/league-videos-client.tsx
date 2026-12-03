@@ -243,7 +243,7 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
                 placeholder="팀·주차·영상 제목 검색"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                className="tm-input w-full pl-9"
+                className="h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] pl-9 pr-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               />
             </div>
             {roundOptions.length > 1 ? (
@@ -252,7 +252,7 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
                 aria-label="주차 필터"
                 value={roundFilter}
                 onChange={(event) => setRoundFilter(event.target.value)}
-                className="tm-input w-auto min-w-[110px]"
+                className="h-[44px] w-auto shrink-0 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               >
                 <option value="ALL">전체 주차</option>
                 {roundOptions.map((round) => (

@@ -148,7 +148,7 @@ export function LeagueFixturePanel({
         <div className="flex flex-col items-start gap-2">
           <p className="tm-text-caption" style={MUTED}>양쪽 팀이 정해지면 점수를 넣을 수 있어요.</p>
           {game.state === 'SCHEDULED' ? (
-            <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start" style={{ minHeight: 44 }}>
+            <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
               콘솔 열기
             </Link>
           ) : null}
@@ -157,7 +157,7 @@ export function LeagueFixturePanel({
     }
     if (!canWrite) {
       return game.state === 'SCHEDULED' ? (
-        <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start" style={{ minHeight: 44 }}>
+        <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
           콘솔 열기
         </Link>
       ) : null;
@@ -187,7 +187,7 @@ export function LeagueFixturePanel({
           }}
         />
         {game.state === 'SCHEDULED' ? (
-          <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start" style={{ minHeight: 44 }}>
+          <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
             콘솔 열기
           </Link>
         ) : null}

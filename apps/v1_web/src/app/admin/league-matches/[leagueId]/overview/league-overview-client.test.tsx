@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   teams: [] as Array<{ teamId: string; name: string }>,
   refetchLeague: vi.fn(),
+  refetchSettings: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
@@ -62,6 +63,9 @@ function setupLoaded() {
   };
   mocks.settings = {
     isPending: false,
+    isError: false,
+    error: null,
+    refetch: mocks.refetchSettings,
     data: {
       leagueId: 'league-1',
       endsOn: '2026-05-31T14:59:59.999Z',
@@ -96,6 +100,9 @@ describe('LeagueOverviewClient', () => {
   it('명단 상한이 null이면 제한 없음으로 표시한다', () => {
     mocks.settings = {
       isPending: false,
+      isError: false,
+      error: null,
+      refetch: mocks.refetchSettings,
       data: {
         leagueId: 'league-1',
         endsOn: '2026-05-31T14:59:59.999Z',
@@ -106,5 +113,20 @@ describe('LeagueOverviewClient', () => {
     };
     render(<LeagueOverviewClient leagueId="league-1" />);
     expect(screen.getByRole('region', { name: '리그 운영 요약' })).toHaveTextContent('정원 8팀 · 제한 없음');
+  });
+
+  it('리그 설정 조회가 실패하면 오류 상태와 다시 시도 버튼을 보여 준다', () => {
+    mocks.settings = {
+      isPending: false,
+      isError: true,
+      error: new Error('설정을 불러오지 못했어요.'),
+      refetch: mocks.refetchSettings,
+      data: undefined,
+    };
+    render(<LeagueOverviewClient leagueId="league-1" />);
+    expect(screen.getByText('설정을 불러오지 못했어요.')).toBeInTheDocument();
+    screen.getByRole('button', { name: '다시 시도하기' }).click();
+    expect(mocks.refetchSettings).toHaveBeenCalledTimes(1);
+    expect(mocks.refetchLeague).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StagePublicView } from './stage-public-view';
+import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { rankedLeagueStagePlan } from '@/lib/stage-plan';
 import type { V1TournamentDetail } from '@/types/api';
 afterEach(() => { cleanup(); window.history.replaceState(null, '', '/'); });
@@ -18,11 +19,19 @@ describe('공개 단계별 순위 범위', () => {
     const tournament = { id: 't', stagePlan: rankedLeagueStagePlan(), groups: [group('other', 0), group('mine', 1)],
       fixtures: [fixture('live-game', 'mine', 'live', at), fixture('upcoming-game', 'mine', 'scheduled', at),
         fixture('undated-game', 'mine', 'scheduled', null), fixture('ended-game', 'other', 'ended', at)] } as unknown as V1TournamentDetail;
-    render(<StagePublicView tournament={tournament} mode="bracket" liveEntries={new Map([['live-game', {
+    const entries = new Map(tournament.fixtures.map(f => [f.id, {
+      fixtureId: f.id, displayTitle: f.displayTitle, round: f.round, fixtureNumber: 1, legNumber: 1,
+      groupId: f.groupId, groupName: null, scheduledAt: f.scheduledAt, venue: null, fieldId: null, fieldName: null,
+      home: f.homeRegistrationId ? { registrationId: f.homeRegistrationId, teamId: f.homeTeamId, teamName: f.homeTeamName } : null,
+      away: null, homeSlotLabel: null, awaySlotLabel: null, visibilityMode: 'live', status: f.liveStatus,
+      resultState: 'pending', scoreStatus: 'live', score: { home: 2, away: 1, penalties: null },
       clock: { periodNumber: 1, elapsedMs: 138890, isPaused: false }, periodCount: 2, periodBreak: null,
-    }]])} myTeamIds={new Set(['mine'])} />);
+      scorers: [], cards: [], outcome: null, hasVideo: true,
+    } satisfies PublicScheduleEntry]));
+    render(<StagePublicView tournament={tournament} mode="bracket" scheduleEntries={entries} myTeamIds={new Set(['mine'])} />);
     expect(within(screen.getByRole('navigation', { name: '편성 선택' })).getAllByRole('button')[1]).toHaveTextContent('B조');
     expect(screen.getByRole('status', { name: /진행 중.*2:18/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: '진행 중인 경기' })).getByText('2 : 1')).toBeInTheDocument();
     expect(screen.getAllByText('live-game')).toHaveLength(1);
     expect(screen.getByRole('region', { name: '진행 중인 경기' })).toHaveTextContent('live-game');
     expect(screen.getByRole('region', { name: '시간 미정 경기' })).toHaveTextContent('undated-game');
@@ -34,8 +43,13 @@ describe('공개 단계별 순위 범위', () => {
     fireEvent.change(screen.getByLabelText('참가팀'), { target: { value: 'other' } });
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByText('live-game')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '전체 보기' }));
+    expect(screen.getByText('ended-game')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '순위 · 대진표' }));
-    expect(screen.getByRole('table', { name: '예선 B조 순위표' })).toHaveTextContent('우리 팀');
+    const table = screen.getByRole('table', { name: '예선 B조 순위표' });
+    expect(table).toHaveTextContent('우리 팀');
+    fireEvent.click(within(table).getByRole('button', { name: /mine/ }));
+    expect(within(table).getAllByText('상대팀')).toHaveLength(3);
   });
   it('경기 전 임시 순번에는 진출을 표시하지 않고 본선 확정 명단에 있는 팀만 표시한다', () => {
     const registration = { registrationId: 'a', teamName: '참가팀' };

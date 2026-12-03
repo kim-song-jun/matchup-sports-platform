@@ -1,5 +1,6 @@
 import {
   classifyFixtureSide,
+  collectLockedSlotIds,
   isFixtureLocked,
   isSlotAssignable,
   type SideKey,
@@ -30,8 +31,8 @@ export function teamFillTargets(input: {
 }): TeamFillTarget[] {
   const { fixtures, slots, groups, registrationId } = input;
   const slotsById = new Map(slots.map((slot) => [slot.id, slot]));
-  // 같은 자리를 쓰는 경기 중 하나라도 시작됐으면 그 자리는 잠긴다(서버 SLOT_LOCKED 와 같은 기준).
-  const lockedSlotIds = new Set(fixtures.filter(isFixtureLocked).flatMap((fixture) => [fixture.homeSlotId, fixture.awaySlotId].filter((id): id is string => id !== null)));
+  // 같은 자리를 쓰는 경기 중 하나라도 시작됐거나 연결 게임이 없으면 그 자리는 잠긴다(서버 SLOT_LOCKED / TOURNAMENT_MATCH_GAME_MISSING 과 같은 기준).
+  const lockedSlotIds = collectLockedSlotIds(fixtures);
   const referencedSlotIds = new Set(fixtures.flatMap((fixture) => [fixture.homeSlotId, fixture.awaySlotId].filter((id): id is string => id !== null)));
   const managedGroupIds = new Set(groups.filter((group) => group.bracketTrack && !['overall', 'upper', 'lower'].includes(group.bracketTrack)).map((group) => group.id));
   const groupPhaseIds = new Set(groups.filter((group) => group.phase === 'group').map((group) => group.id));

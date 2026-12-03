@@ -6,7 +6,7 @@ import { StagePlanDialog } from '@/components/admin/stages/stage-plan-dialog';
 import { useV1AdminBracket } from '@/hooks/use-v1-api';
 import { useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
-import { isFixtureLocked } from '@/lib/bracket-canvas-layout';
+import { collectLockedSlotIds } from '@/lib/bracket-canvas-layout';
 import { describeStandingsFill } from '@/lib/bracket-standings-fill-message';
 import type { V1AdminTournamentRegistration, V1Tournament } from '@/types/api';
 import { BracketFixtureToolsDialog } from './bracket-fixture-tools-dialog';
@@ -94,7 +94,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
   const unscheduledCount = fixtures.filter((fixture) => fixture.scheduledAt === null).length;
 
   // 무작위 채우기는 자리만 채우므로 경기에 직접 들어간 팀은 미배정으로 센다.
-  const lockedSlotIds = new Set(fixtures.filter(isFixtureLocked).flatMap((fixture) => [fixture.homeSlotId, fixture.awaySlotId].filter((id): id is string => id !== null)));
+  const lockedSlotIds = collectLockedSlotIds(fixtures);
   const groupPhaseIds = new Set(groups.filter((group) => group.phase === 'group').map((group) => group.id));
   const useGroupScope = (format === 'group_knockout' || format === 'league_knockouts') && groupPhaseIds.size > 0;
   const placedIds = new Set(slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId !== null).map((slot) => slot.registrationId));

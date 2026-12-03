@@ -43,6 +43,18 @@ describe('teamFillTargets', () => {
     expect(slotIds(targetsFor('r3', started))).toEqual(['sb', 'ss']);
     const cancelled = makeBracket({ ...bracket, fixtures: [{ ...bracket.fixtures[0], status: 'cancelled' }, ...bracket.fixtures.slice(1)] });
     expect(slotIds(targetsFor('r3', cancelled))).toEqual(['sb', 'ss']);
+
+    // cancelled 경기가 공유하던 자리를 살아 있는 다른 경기가 쓰면 잠기지 않고, game === null 인 활성 경기는 잠근다.
+    const cancelledPlusActive = makeBracket({
+      ...bracket,
+      fixtures: [
+        { ...bracket.fixtures[0], status: 'cancelled', game: makeGame({ state: 'ENDED' }) },
+        makeFixture({ id: 'fa-live', groupId: 'gA', fixtureNumber: 4, homeSlotId: 'sa', awaySlotId: null, game: makeGame() }),
+        bracket.fixtures[1],
+        { ...bracket.fixtures[2], game: null },
+      ],
+    });
+    expect(slotIds(targetsFor('r3', cancelledPlusActive))).toEqual(['sb', 'sa']);
   });
 
   it('단계 관리 경기(bracketTrack stage:)와 이름 있는 결선은 빠진다(대조군: 같은 경기가 일반 단계면 나온다)', () => {

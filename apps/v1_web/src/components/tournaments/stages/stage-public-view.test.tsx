@@ -5,6 +5,25 @@ import { rankedLeagueStagePlan } from '@/lib/stage-plan';
 import type { V1TournamentDetail } from '@/types/api';
 afterEach(() => { cleanup(); window.history.replaceState(null, '', '/'); });
 describe('공개 단계별 순위 범위', () => {
+  it('경기 전 임시 순번에는 진출을 표시하지 않고 본선 확정 명단에 있는 팀만 표시한다', () => {
+    const registration = { registrationId: 'a', teamName: '참가팀' };
+    const groups = [
+      { id: 'a', poolKey: 'pre-0', stageKey: 'preliminary', phase: 'group', groupTeams: [registration], standings: [] },
+      { id: 'b', poolKey: 'main-0', stageKey: 'main', phase: 'group', groupTeams: [registration], standings: [] },
+    ];
+    const view = (complete: boolean, assigned: boolean, stale = false) => <StagePublicView tournament={{
+      stagePlan: rankedLeagueStagePlan(), groups, fixtures: [],
+      stageProgress: [{ poolKey: 'pre-0', complete }, { poolKey: 'main-0', assigned, stale }],
+    } as unknown as V1TournamentDetail} />;
+    const { rerender } = render(view(false, false));
+    expect(screen.queryByText('진출')).not.toBeInTheDocument();
+    rerender(view(true, false));
+    expect(screen.queryByText('진출')).not.toBeInTheDocument();
+    rerender(view(true, true));
+    expect(screen.getByText('진출')).toBeInTheDocument();
+    rerender(view(true, true, true));
+    expect(screen.queryByText('진출')).not.toBeInTheDocument();
+  });
   it('완료 대회의 결과는 마지막 본선을 먼저 표시한다', () => {
     const plan = rankedLeagueStagePlan();
     const group = (id: string, poolKey: string, stageKey: string, points: number) => ({ id, poolKey, stageKey, name: id, phase: 'group', groupTeams: [], standings: [{ registrationId: id, teamId: null, teamName: id, position: 1, points, wins: points / 3, draws: 0, losses: 0, goalsFor: 1, goalsAgainst: 0 }] });

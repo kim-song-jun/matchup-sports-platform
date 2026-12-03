@@ -20,6 +20,7 @@ struct WidgetPreviewGallery: View {
         if state == "paused" { game.period?.pausedAt = now }
         if state == "ended" || state == "teammatch" { game.period = nil }
         if state == "teammatch" { game.startedAt = now - 20 * 60000 }
+        if state == "nogoal" { game.scorers = []; game.score = .init(mine: 0, opponent: 0) }
         let model: WidgetModel = switch state {
         case "pending": .init(pending: [schedule])
         case "schedule": .init(schedules: [

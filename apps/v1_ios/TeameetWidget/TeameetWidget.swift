@@ -104,8 +104,12 @@ struct HomeWidgetView: View {
     }
     @ViewBuilder private func live(_ g: WidgetModel.Live) -> some View {
         HStack(spacing: 4) {
-            Text(g.state == "ENDED" ? "방금 끝남" : g.period?.phase == "HALFTIME" ? "● 하프타임" : g.state == "PAUSED" ? "● 일시정지" : "● LIVE")
-                .foregroundStyle(g.state == "PAUSED" || g.period?.phase == "HALFTIME" ? .orange : .white).fixedSize()
+            if g.state != "ENDED" {
+                // 시안: 점만 색을 쓰고(경기 중 빨강, 하프타임·일시정지 노랑) 글씨는 흰색.
+                Circle().fill(g.state == "PAUSED" || g.period?.phase == "HALFTIME" ? Color(red: 1, green: 194 / 255, blue: 102 / 255) : Color(red: 1, green: 107 / 255, blue: 96 / 255))
+                    .frame(width: 7, height: 7).accessibilityHidden(true)
+            }
+            Text(g.state == "ENDED" ? "방금 끝남" : g.period?.phase == "HALFTIME" ? "하프타임" : g.state == "PAUSED" ? "일시정지" : "LIVE").fixedSize()
             // 자리가 모자라면 글씨를 줄이지 않고 리그 이름만 말줄임한다.
             if !small { Text(WidgetPresentation.competitionLabel(g)).lineLimit(1) }
             if let note = WidgetPresentation.startNote(g) { Text("· " + note).fixedSize() }
@@ -123,11 +127,11 @@ struct HomeWidgetView: View {
         Spacer(minLength: 0)
         if small {
             teamRow(g.teamName, path: g.teamLogoUrl, score: g.score?.mine)
-            teamRow(g.opponentName ?? "상대팀", path: g.opponentLogoUrl, score: g.score?.opponent)
+            teamRow(g.opponentName ?? "상대팀", path: g.opponentLogoUrl, score: g.score?.opponent, scoreOpacity: 0.8)
         } else {
             HStack {
                 VStack(spacing: 4) { logo(g.teamName, path: g.teamLogoUrl); Text(g.teamName).font(font(12, .bold)).lineLimit(2) }.frame(maxWidth: .infinity)
-                Text(WidgetFormat.score(g.score)).font(font(36, .heavy)).monospacedDigit().minimumScaleFactor(0.7)
+                fadedColon(g.score).font(font(36, .heavy)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 VStack(spacing: 4) { logo(g.opponentName ?? "상대팀", path: g.opponentLogoUrl); Text(g.opponentName ?? "상대팀").font(font(12, .bold)).lineLimit(2) }.frame(maxWidth: .infinity)
             }
         }
@@ -135,18 +139,30 @@ struct HomeWidgetView: View {
         // 작은 위젯은 득점 띠를 두지 않는다(안드로이드와 같다) — 점수 숫자로 확인한다.
         if !small {
             Spacer(minLength: 0)
-            HStack {
-                scorer(g.scorers.last { $0.side == "MINE" })
-                scorer(g.scorers.last { $0.side == "OPPONENT" })
+            if g.scorers.isEmpty {
+                belt("아직 득점이 없어요").opacity(0.8)
+            } else {
+                HStack {
+                    scorer(g.scorers.last { $0.side == "MINE" })
+                    scorer(g.scorers.last { $0.side == "OPPONENT" })
+                }
             }
         }
     }
-    private func teamRow(_ name: String, path: String?, score: Int?) -> some View {
-        HStack(spacing: 6) { logo(name, path: path); Text(name).font(font(12.5, .bold)).lineLimit(2).minimumScaleFactor(0.85); Spacer(minLength: 0); Text(score.map(String.init) ?? "—").font(font(32, .heavy)).monospacedDigit() }
+    private func teamRow(_ name: String, path: String?, score: Int?, scoreOpacity: Double = 1) -> some View {
+        HStack(spacing: 6) { logo(name, path: path); Text(name).font(font(12.5, .bold)).lineLimit(2).minimumScaleFactor(0.85); Spacer(minLength: 0); Text(score.map(String.init) ?? "—").font(font(32, .heavy)).monospacedDigit().opacity(scoreOpacity) }
+    }
+    /// 시안처럼 점수 사이의 ':' 만 흐리게(55%).
+    private func fadedColon(_ score: WidgetModel.Score?) -> Text {
+        guard let score else { return Text(WidgetFormat.score(nil)) }
+        return Text("\(score.mine)") + Text(":").foregroundColor(.white.opacity(0.55)) + Text("\(score.opponent)")
     }
     private func scorer(_ scorer: WidgetModel.Scorer?) -> some View {
-        Text(scorer.map { "⚽ " + WidgetFormat.scorerLine($0) } ?? " ").font(font(12, .bold)).lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, minHeight: 28).background(.white.opacity(scorer == nil ? 0 : 0.14), in: RoundedRectangle(cornerRadius: 12))
+        belt(scorer.map { "⚽ " + WidgetFormat.scorerLine($0) })
+    }
+    private func belt(_ text: String?) -> some View {
+        Text(text ?? " ").font(font(12, .bold)).lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: 28).background(.white.opacity(text == nil ? 0 : 0.14), in: RoundedRectangle(cornerRadius: 12))
     }
     private func place(_ name: String) -> some View {
         HStack(spacing: 4) {

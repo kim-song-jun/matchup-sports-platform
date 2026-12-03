@@ -6,6 +6,8 @@ import SwiftUI
 struct MatchActivityPreview: View {
     @State private var activityID: String?
     @State private var outcome = "실제 API와 별도인 고정 샘플"
+    @State private var logoDirectory: URL?
+    private static let logos = ("/images/team-logos/team-logo-06.jpg", "/images/team-logos/team-logo-09.jpg")
     private var state: MatchActivityState {
         let kind = ProcessInfo.processInfo.arguments.last ?? "live"
         let now = WidgetFormat.now
@@ -17,7 +19,10 @@ struct MatchActivityPreview: View {
         if kind == "ended" || kind == "penalties" { game.state = "ENDED"; game.period = nil }
         if kind == "penalties" { game.score = .init(mine: 1, opponent: 1); game.penalties = .init(mine: 4, opponent: 3) }
         if kind == "hidden" { game.score = nil }
-        return MatchActivityState(game: game, now: now)
+        var result = MatchActivityState(game: game, now: now)
+        result.teamLogoKey = WidgetLogoKey.make(Self.logos.0)
+        result.opponentLogoKey = WidgetLogoKey.make(Self.logos.1)
+        return result
     }
     nonisolated private static func updateSample(id: String?, state: MatchActivityState, end: Bool) async -> Bool {
         guard let id else { return false }
@@ -29,14 +34,11 @@ struct MatchActivityPreview: View {
         ScrollView {
             VStack(spacing: 20) {
                 Text("Live Activity 샘플").font(.headline)
-                MatchActivityCard(state: state, stale: stale).background(.black, in: RoundedRectangle(cornerRadius: 24))
+                MatchActivityCard(state: state, stale: stale).background(Color(red: 20 / 255, green: 24 / 255, blue: 40 / 255), in: RoundedRectangle(cornerRadius: 26))
                 Text("펼친 아일랜드 구성 · 고정 레이아웃 미리보기").font(.caption)
-                HStack {
-                    MatchActivityTeam(name: state.teamName, logoKey: nil, size: 28)
-                    VStack { Text(WidgetFormat.score(state.score)).font(.title.bold()); MatchActivityClock(state: state, stale: stale) }
-                    MatchActivityTeam(name: state.opponentName, logoKey: nil, size: 28)
-                }.padding().frame(maxWidth: .infinity).background(.black, in: RoundedRectangle(cornerRadius: 24))
-                HStack { Text(stale ? "갱신 지연" : state.status); Spacer(); Text(WidgetFormat.score(state.score)); MatchActivityClock(state: state, stale: stale, compact: true) }
+                MatchActivityBoard(state: state, stale: stale, island: true).padding(.horizontal, 18).padding(.vertical, 14)
+                    .background(.black, in: RoundedRectangle(cornerRadius: 34))
+                HStack { MatchActivityStatus(state: state, stale: stale); Spacer(); Text(WidgetFormat.score(state.score)); MatchActivityClock(state: state, stale: stale, compact: true) }
                     .font(.caption).padding().background(.black, in: Capsule())
                 Text(WidgetFormat.score(state.score)).font(.caption.bold()).padding().background(.black, in: Circle())
                 Button("시스템 샘플 카드 시작") {
@@ -65,6 +67,23 @@ struct MatchActivityPreview: View {
                 Text("위 구성은 고정 샘플이며 실제 아일랜드 배치는 시스템이 결정해요. API 검증과 별도예요.").font(.caption)
             }.buttonStyle(.bordered).controlSize(.large).foregroundStyle(.white).padding()
         }.background(Color(red: 0.05, green: 0.08, blue: 0.18))
+            .environment(\.matchLogoDirectory, logoDirectory)
+            .task {
+                // 실기기와 같은 받기 경로로 알파의 팀 로고를 임시 저장소에 받는다.
+                let store = WidgetStore(group: "preview.teameet", directory: FileManager.default.temporaryDirectory.appendingPathComponent("widget-preview"))
+                var game = WidgetModel.Live(teamName: "", opponentName: "", score: nil)
+                game.teamLogoUrl = Self.logos.0
+                game.opponentLogoUrl = Self.logos.1
+                if let revision = try? store.read().revision {
+                    await WidgetLogos.prefetch(model: WidgetModel(generatedAt: WidgetFormat.now, live: [game]), store: store, revision: revision, environment: .current)
+                    logoDirectory = store.directory
+                }
+                // 시뮬레이터에서 실제 다이내믹 아일랜드를 보려고 자동으로 시작한다.
+                if ProcessInfo.processInfo.arguments.contains("--activity-autostart") {
+                    _ = try? Activity<MatchActivityAttributes>.request(attributes: .init(gameID: "debug-activity-sample", revision: "debug-sample"),
+                        content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(600)), pushType: nil)
+                }
+            }
     }
 }
 #endif

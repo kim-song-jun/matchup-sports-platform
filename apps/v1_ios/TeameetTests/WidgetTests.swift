@@ -120,7 +120,10 @@ final class WidgetFollowupTests: XCTestCase {
         let model = WidgetModel(generatedAt: now, live: [game], pending: [.init(title: "팀 훈련", canRespond: true)])
         let plan = WidgetPresentation.plan(model, updatedAt: now, now: now)
         XCTAssertEqual(plan.kind, .live)
-        XCTAssertEqual(WidgetPresentation.inline(plan, now: now), "● LIVE 한강 —:— 마포")
+        XCTAssertEqual(WidgetPresentation.inline(plan, now: now), "● 한강 —:— 마포")
+        var waiting = model
+        waiting.live = []
+        XCTAssertEqual(WidgetPresentation.inline(WidgetPresentation.plan(waiting, updatedAt: now, now: now), now: now), "응답 대기 1건 · 팀 훈련")
         var ended = model
         ended.live[0].state = "ENDED"
         XCTAssertEqual(WidgetPresentation.liveStatus(ended.live[0]), "종료")

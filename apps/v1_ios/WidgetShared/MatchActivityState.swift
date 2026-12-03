@@ -31,7 +31,7 @@ struct MatchActivityState: Codable, Hashable, Sendable {
         if state == "ENDED" { return "종료" }
         if period?.phase == "HALFTIME" { return "하프타임" }
         if state == "PAUSED" || period?.phase == "PAUSED" { return "일시정지" }
-        return "● LIVE"
+        return "LIVE"
     }
     var shortPeriod: String {
         guard let p = period else { return "" }

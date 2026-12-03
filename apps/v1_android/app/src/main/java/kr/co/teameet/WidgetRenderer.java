@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.SystemClock;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.view.View;
@@ -63,7 +64,7 @@ final class WidgetRenderer {
         clock(rv, R.id.m_clock, header);
         rv.setViewVisibility(R.id.m_place, live.venueName == null ? View.GONE : View.VISIBLE);
         if (live.venueName != null) rv.setTextViewText(R.id.m_place, live.venueName);
-        rv.setTextViewText(R.id.m_score, live.scoreVisible() ? live.mine + ":" + live.opponent : "vs");
+        rv.setTextViewText(R.id.m_score, live.scoreVisible() ? fadedColon(live.mine, live.opponent) : "vs");
         logo(rv, R.id.m_logo1, logos.get(live.teamLogoUrl));
         logo(rv, R.id.m_logo2, logos.get(live.opponentLogoUrl));
         rv.setTextViewText(R.id.m_name1, live.teamName);
@@ -84,6 +85,14 @@ final class WidgetRenderer {
         }
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 10));
         return rv;
+    }
+
+    /** 시안처럼 점수 사이의 ':' 만 흐리게(55%). */
+    private static CharSequence fadedColon(int mine, int opponent) {
+        SpannableString score = new SpannableString(mine + ":" + opponent);
+        int at = String.valueOf(mine).length();
+        score.setSpan(new ForegroundColorSpan(0x8CFFFFFF), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return score;
     }
 
     private static RemoteViews squareLive(Context context, WidgetModel.Live live, long now, Map<String, Bitmap> logos) {
@@ -293,22 +302,39 @@ final class WidgetRenderer {
         RemoteViews rv = new RemoteViews(context.getPackageName(), expanded ? R.layout.notification_live_big : R.layout.notification_live_small);
         Header header = header(live, now);
         rv.setImageViewResource(R.id.n_dot, dot(header, live));
-        rv.setTextViewText(R.id.n_head, header.text);
         clock(rv, R.id.n_clock, header);
         String opponent = live.opponentName == null ? "상대팀" : live.opponentName;
-        String score = live.scoreVisible() ? live.mine + " : " + live.opponent : "vs";
         if (!expanded) {
+            rv.setTextViewText(R.id.n_head, header.text);
+            String score = live.scoreVisible() ? live.mine + " : " + live.opponent : "vs";
             rv.setTextViewText(R.id.n_line, live.teamName + "  " + score + "  " + opponent);
             return rv;
         }
-        rv.setTextViewText(R.id.n_score, live.scoreVisible() ? live.mine + ":" + live.opponent : "vs");
+        // 펼친 카드(시안): 상태만 색을 입히고, 리그·장소는 오른쪽, 구간·시간은 아랫줄.
+        boolean ended = "ENDED".equals(live.state);
+        rv.setViewVisibility(R.id.n_dot, header.amber || ended ? View.GONE : View.VISIBLE);
+        rv.setTextViewText(R.id.n_head, ended ? "종료" : header.amber ? header.shortText : "LIVE");
+        rv.setTextColor(R.id.n_head, ended ? 0xFFFFFFFF : header.amber ? 0xFFFFC266 : 0xFFFF8A82);
+        String league = live.competitionName == null || live.competitionName.isEmpty() ? "팀 매치" : live.competitionName;
+        rv.setTextViewText(R.id.n_meta, live.venueName == null ? league : league + " · " + live.venueName);
+        rv.setTextViewText(R.id.n_foot, cardFoot(live, now));
+        rv.setTextViewText(R.id.n_score, live.scoreVisible() ? fadedColon(live.mine, live.opponent) : "vs");
         logo(rv, R.id.n_logo1, logos.get(live.teamLogoUrl));
         logo(rv, R.id.n_logo2, logos.get(live.opponentLogoUrl));
         rv.setTextViewText(R.id.n_name1, live.teamName);
         rv.setTextViewText(R.id.n_name2, opponent);
-        rv.setViewVisibility(R.id.n_place, live.venueName == null ? View.GONE : View.VISIBLE);
-        if (live.venueName != null) rv.setTextViewText(R.id.n_place, "📍 " + live.venueName);
         return rv;
+    }
+
+    /** 실시간 카드 아랫줄 글자. 흐르는 시계는 옆의 Chronometer 가 맡고, 멈춘 시간은 여기 붙인다. */
+    private static String cardFoot(WidgetModel.Live live, long now) {
+        WidgetModel.Period p = live.period;
+        if ("ENDED".equals(live.state)) return live.hasPenalties ? "승부차기 " + live.penaltyMine + " : " + live.penaltyOpponent : "경기 종료";
+        if (p != null && "HALFTIME".equals(p.phase)) return "휴식";
+        if (p == null) return live.startedAtMs >= 0 ? WidgetFormat.clock(live.startedAtMs) + " 시작" : "경기 중";
+        long elapsed = WidgetFormat.elapsedMs(p, now);
+        boolean paused = "PAUSED".equals(live.state) || "PAUSED".equals(p.phase);
+        return WidgetFormat.periodName(p.number) + (paused && elapsed >= 0 ? " " + WidgetFormat.minuteMark(elapsed) : "");
     }
 
     // ── 공통 ───────────────────────────────────────────────────────────────────

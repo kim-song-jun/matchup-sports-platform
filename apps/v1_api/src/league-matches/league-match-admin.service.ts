@@ -1,4 +1,4 @@
-import { getLeagueSettings, updateLeagueSettings } from './league-settings';
+import { assertLeagueRosterRange, getLeagueSettings, updateLeagueSettings } from './league-settings';
 import { linkNextSeason, listNextSeasonCandidates, unlinkNextSeason } from './league-season-link-admin';
 import { UpdateLeagueSettingsDto } from './dto/league-settings.dto';
 import { countPendingCapacityReservations } from '../tournaments/registration-capacity';
@@ -137,8 +137,6 @@ function toKstScheduleLog(startAts: readonly Date[]): { dates: string[]; time: s
       .split(' ');
   return { dates: startAts.map((at) => parts(at)[0]), time: parts(startAts[0])[1] };
 }
-
-import { assertLeagueRosterRange } from './league-settings';
 
 /**
  * 날짜를 고르지 않은 리그의 **기본 매치데이 리듬**: 시작일부터 매주 한 매치데이.

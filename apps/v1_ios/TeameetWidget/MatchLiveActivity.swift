@@ -18,8 +18,9 @@ struct MatchLiveActivity: Widget {
             } compactLeading: {
                 MatchActivityStatus(state: context.state, stale: context.isStale)
             } compactTrailing: {
-                HStack(spacing: 5) {
-                    fadedColon(context.state.score, gap: "").font(.system(size: 16, weight: .heavy))
+                // 오른쪽 칸은 좁다 — 넘치면 점수 앞자리가 카메라 자리에 가려진다.
+                HStack(spacing: 4) {
+                    fadedColon(context.state.score, gap: "").font(.system(size: 15, weight: .heavy)).fixedSize()
                     if !context.isStale && context.state.state != "ENDED" {
                         MatchActivityClock(state: context.state, stale: false, compact: true).opacity(0.85)
                     } else if context.state.penalties != nil { Text("PK").font(.system(size: 11)).opacity(0.7) }
@@ -149,16 +150,16 @@ struct MatchActivityClock: View {
             else if state.state == "ENDED" { Text("경기 종료") }
             else if let period = state.period {
                 if period.phase == "HALFTIME" {
-                    Text("휴식")
-                    if period.restStartedAt >= 0 { Text(WidgetFormat.date(period.restStartedAt), style: .timer).monospacedDigit().frame(width: compact ? 36 : 56, alignment: .leading) }
+                    if !compact { Text("휴식") }
+                    if period.restStartedAt >= 0 { Text(WidgetFormat.date(period.restStartedAt), style: .timer).monospacedDigit().frame(width: compact ? 34 : 56, alignment: .leading) }
                 } else {
-                    Text(compact ? state.shortPeriod : WidgetFormat.periodName(period.number))
-                        .fixedSize(horizontal: true, vertical: false)
+                    // 접힌 아일랜드에는 시간만 둔다(구간 글자까지 넣으면 점수가 가려진다).
+                    if !compact { Text(WidgetFormat.periodName(period.number)).fixedSize(horizontal: true, vertical: false) }
                     let elapsed = WidgetFormat.elapsedMs(period, now: state.updatedAt)
                     if elapsed >= 0 {
                         if period.pausedAt >= 0 || state.state == "PAUSED" || period.phase == "PAUSED" {
                             Text(WidgetFormat.minuteMark(elapsed))
-                        } else { Text(WidgetFormat.date(state.updatedAt - elapsed), style: .timer).monospacedDigit().frame(width: compact ? 36 : 56, alignment: .leading) }
+                        } else { Text(WidgetFormat.date(state.updatedAt - elapsed), style: .timer).monospacedDigit().frame(width: compact ? 34 : 56, alignment: .leading) }
                     }
                 }
             } else if !compact { Text("경기 중") }

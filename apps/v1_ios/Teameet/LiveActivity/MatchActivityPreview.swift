@@ -19,6 +19,7 @@ struct MatchActivityPreview: View {
         if kind == "ended" || kind == "penalties" { game.state = "ENDED"; game.period = nil }
         if kind == "penalties" { game.score = .init(mine: 1, opponent: 1); game.penalties = .init(mine: 4, opponent: 3) }
         if kind == "hidden" { game.score = nil }
+        if kind == "many" { game.score = .init(mine: 12, opponent: 10); game.period?.startedAt = now - 4_500_000 }
         var result = MatchActivityState(game: game, now: now)
         result.teamLogoKey = WidgetLogoKey.make(Self.logos.0)
         result.opponentLogoKey = WidgetLogoKey.make(Self.logos.1)

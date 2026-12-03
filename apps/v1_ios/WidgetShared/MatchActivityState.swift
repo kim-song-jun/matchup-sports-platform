@@ -33,11 +33,6 @@ struct MatchActivityState: Codable, Hashable, Sendable {
         if state == "PAUSED" || period?.phase == "PAUSED" { return "일시정지" }
         return "LIVE"
     }
-    var shortPeriod: String {
-        guard let p = period else { return "" }
-        if p.phase == "HALFTIME" { return "휴식" }
-        return p.number == 1 ? "전" : p.number == 2 ? "후" : "\(p.number)구간"
-    }
 }
 
 /// Persisted independently of login. Swiping a card never becomes consent to recreate it.

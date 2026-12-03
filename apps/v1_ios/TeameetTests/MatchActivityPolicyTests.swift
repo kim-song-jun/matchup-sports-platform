@@ -55,6 +55,5 @@ final class MatchActivityPolicyTests: XCTestCase {
         XCTAssertEqual(state.status, "일시정지")
         XCTAssertEqual(WidgetFormat.elapsedMs(state.period, now: state.updatedAt), 840_000)
         XCTAssertEqual(state.teamName.count, 80)
-        XCTAssertEqual(state.shortPeriod, "후")
     }
 }

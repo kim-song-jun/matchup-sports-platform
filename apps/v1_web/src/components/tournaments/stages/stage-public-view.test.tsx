@@ -1,10 +1,39 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StagePublicView } from './stage-public-view';
 import { rankedLeagueStagePlan } from '@/lib/stage-plan';
 import type { V1TournamentDetail } from '@/types/api';
 afterEach(() => { cleanup(); window.history.replaceState(null, '', '/'); });
 describe('공개 단계별 순위 범위', () => {
+  it('내 조를 먼저 보여주고 내 팀과 경기 상태 필터를 편성 안에서 조합한다', () => {
+    const group = (id: string, n: number) => ({
+      id, poolKey: `pre-${n}`, stageKey: 'preliminary', phase: 'group', standings: [],
+      groupTeams: [{ teamId: id, registrationId: id, teamName: id }],
+    });
+    const fixture = (id: string, groupId: string, liveStatus: string, scheduledAt: string | null) => ({
+      id, displayTitle: id, groupId, round: 'group', fixtureNumber: 1, liveStatus, scheduledAt,
+      homeTeamId: groupId, homeRegistrationId: groupId, homeTeamName: groupId, awayTeamName: '상대팀',
+    });
+    const at = '2026-12-04T09:00:00Z';
+    const tournament = { id: 't', stagePlan: rankedLeagueStagePlan(), groups: [group('other', 0), group('mine', 1)],
+      fixtures: [fixture('live-game', 'mine', 'live', at), fixture('upcoming-game', 'mine', 'scheduled', at),
+        fixture('undated-game', 'mine', 'scheduled', null), fixture('ended-game', 'other', 'ended', at)] } as unknown as V1TournamentDetail;
+    render(<StagePublicView tournament={tournament} mode="bracket" myTeamIds={new Set(['mine'])} />);
+    expect(within(screen.getByRole('navigation', { name: '편성 선택' })).getAllByRole('button')[1]).toHaveTextContent('B조');
+    expect(screen.getAllByText('live-game')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: '진행 중인 경기' })).toHaveTextContent('live-game');
+    expect(screen.getByRole('region', { name: '시간 미정 경기' })).toHaveTextContent('undated-game');
+    expect(screen.getByText('다음 경기').closest('a')).toHaveTextContent('upcoming-game');
+    fireEvent.click(screen.getByRole('button', { name: '예정만' }));
+    expect(screen.queryByText('ended-game')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: '내 팀만' }));
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.change(screen.getByLabelText('참가팀'), { target: { value: 'other' } });
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByText('live-game')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '순위 · 대진표' }));
+    expect(screen.getByRole('table', { name: '예선 B조 순위표' })).toHaveTextContent('우리 팀');
+  });
   it('경기 전 임시 순번에는 진출을 표시하지 않고 본선 확정 명단에 있는 팀만 표시한다', () => {
     const registration = { registrationId: 'a', teamName: '참가팀' };
     const groups = [

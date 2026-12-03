@@ -533,6 +533,19 @@ export function BracketScheduleTab({
   );
 }
 
+function MemberStageView({ tournament }: { tournament: V1TournamentDetail }) {
+  const preview = useMemberBracketIdentity();
+  const [session, setSession] = useState(false);
+  useEffect(() => setSession(hasStoredV1Session()), []);
+  const enabled = session && !preview;
+  const teams = useV1MyTeams(undefined, { enabled });
+  const fixtures = useV1MyTournamentFixtures(tournament.id, { enabled });
+  const teamIds = preview?.teamIds ?? (session ? normalizeMyTeamsResponse(teams.data).map(team => team.teamId) : []);
+  const ownFixtures = preview?.myFixtures ?? (session ? fixtures.data : undefined);
+  return <StagePublicView tournament={tournament} mode="bracket" myTeamIds={new Set(teamIds)}
+    myFixtureIds={new Set(ownFixtures?.teams.flatMap(team => team.fixtures.map(f => f.fixtureId)))} />;
+}
+
 /* ── 메인 콘텐츠 ── */
 export function BracketPageContent({ tournament, scheduleSeed }: { tournament: V1TournamentDetail; scheduleSeed?: PublicTournamentScheduleSeed }) {
   return tournament.stagePlan ? <div className="tm-tourn-sub-page flex min-h-full min-w-0 flex-col pb-4">
@@ -541,7 +554,7 @@ export function BracketPageContent({ tournament, scheduleSeed }: { tournament: V
       <p>단계를 선택해 경기 일정과 편성별 순위를 확인해요.</p>
     </div><span className="tm-bracket-page-format">{tournament.stagePlan.stages.length}단계 대회</span></header>
     <div className="tm-tourn-sub-header"><TournamentProgressStepper stages={buildTournamentStages(tournament)} /></div>
-    <div className="min-w-0 flex-1 px-5 py-4"><StagePublicView tournament={tournament} mode="bracket" /></div>
+    <div className="min-w-0 flex-1 px-5 py-4"><MemberStageView tournament={tournament} /></div>
     <TournamentFlowNav prev={{ href: `/tournaments/${tournament.id}`, label: '대회 상세' }} next={{ href: `/tournaments/${tournament.id}/results`, label: '최종 결과', enabled: tournament.status === 'completed', disabledHint: '대회 종료 후 공개' }} />
   </div> : <LegacyBracketPageContent tournament={tournament} scheduleSeed={scheduleSeed} />;
 }

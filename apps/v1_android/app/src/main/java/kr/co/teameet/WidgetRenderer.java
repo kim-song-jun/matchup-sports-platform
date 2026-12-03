@@ -60,7 +60,7 @@ final class WidgetRenderer {
     private static RemoteViews mediumLive(Context context, WidgetModel.Live live, long now, Map<String, Bitmap> logos) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_medium_live);
         Header header = header(live, now);
-        rv.setImageViewResource(R.id.m_dot, dot(header, live));
+        rv.setImageViewResource(R.id.m_dot, dot(header));
         rv.setTextViewText(R.id.m_head, header.text);
         clock(rv, R.id.m_clock, header);
         rv.setViewVisibility(R.id.m_place, live.venueName == null ? View.GONE : View.VISIBLE);
@@ -99,7 +99,7 @@ final class WidgetRenderer {
     private static RemoteViews squareLive(Context context, WidgetModel.Live live, long now, Map<String, Bitmap> logos) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_square_live);
         Header header = header(live, now);
-        rv.setImageViewResource(R.id.s_dot, dot(header, live));
+        rv.setImageViewResource(R.id.s_dot, dot(header));
         rv.setTextViewText(R.id.s_head, header.shortText);
         clock(rv, R.id.s_clock, header);
         logo(rv, R.id.s_logo1, logos.get(live.teamLogoUrl));
@@ -133,7 +133,7 @@ final class WidgetRenderer {
         if ("ENDED".equals(live.state)) {
             String penalties = live.hasPenalties ? "승부차기 " + live.penaltyMine + ":" + live.penaltyOpponent : null;
             h.text = "종료" + league + (penalties == null ? "" : " · " + penalties);
-            h.shortText = penalties == null ? "종료" : "종료 · PK " + live.penaltyMine + ":" + live.penaltyOpponent;
+            h.shortText = penalties == null ? "종료 · 경기 종료" : "종료 · PK " + live.penaltyMine + ":" + live.penaltyOpponent;
         } else if (p != null && "HALFTIME".equals(p.phase)) {
             h.amber = true;
             h.text = "하프타임" + league + " · 휴식";
@@ -156,9 +156,8 @@ final class WidgetRenderer {
         return h;
     }
 
-    /** 진행 중은 빨강, 하프타임·일시정지는 주황, 끝난 경기는 흰색 점. */
-    private static int dot(Header h, WidgetModel.Live live) {
-        if ("ENDED".equals(live.state)) return R.drawable.widget_dot_white;
+    /** 진행 중과 끝난 경기는 빨강, 하프타임·일시정지는 주황 점(시안). */
+    private static int dot(Header h) {
         return h.amber ? R.drawable.widget_dot_amber : R.drawable.widget_dot_live;
     }
 
@@ -302,10 +301,12 @@ final class WidgetRenderer {
     static RemoteViews card(Context context, WidgetModel.Live live, long now, Map<String, Bitmap> logos, boolean expanded) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), expanded ? R.layout.notification_live_big : R.layout.notification_live_small);
         Header header = header(live, now);
-        rv.setImageViewResource(R.id.n_dot, dot(header, live));
+        rv.setImageViewResource(R.id.n_dot, dot(header));
         clock(rv, R.id.n_clock, header);
         String opponent = live.opponentName == null ? "상대팀" : live.opponentName;
         if (!expanded) {
+            // 시안의 실시간 카드는 끝난 경기에 점을 두지 않는다.
+            rv.setViewVisibility(R.id.n_dot, "ENDED".equals(live.state) ? View.GONE : View.VISIBLE);
             rv.setTextViewText(R.id.n_head, header.text);
             String score = live.scoreVisible() ? live.mine + " : " + live.opponent : "vs";
             rv.setTextViewText(R.id.n_line, live.teamName + "  " + score + "  " + opponent);
@@ -318,6 +319,7 @@ final class WidgetRenderer {
         rv.setTextColor(R.id.n_head, ended ? 0xFFFFFFFF : header.amber ? 0xFFFFC266 : 0xFFFF8A82);
         String league = live.competitionName == null || live.competitionName.isEmpty() ? "팀 매치" : live.competitionName;
         rv.setTextViewText(R.id.n_meta, live.venueName == null ? league : league + " · " + live.venueName);
+        rv.setViewVisibility(R.id.n_bar, ended ? View.VISIBLE : View.GONE);
         rv.setTextViewText(R.id.n_foot, cardFoot(live, now));
         rv.setTextViewText(R.id.n_score, live.scoreVisible() ? fadedColon(live.mine, live.opponent) : "vs");
         logo(rv, R.id.n_logo1, logos.get(live.teamLogoUrl));

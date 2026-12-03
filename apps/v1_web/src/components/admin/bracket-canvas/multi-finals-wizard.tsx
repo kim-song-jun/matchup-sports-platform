@@ -12,7 +12,14 @@ import { randomIndex } from '@/lib/random-index';
 import { byeSeedCount, orderRulesByRank } from '@/lib/multi-final-seed-order';
 import { MultiFinalAssignmentDialog } from './multi-final-assignment-dialog';
 
-type DraftGroup = MultiFinalGroup & { registrationIds?: string[] };
+type DraftGroup = MultiFinalGroup & { registrationIds?: Array<string | null> };
+function trimTrailingNulls(values?: ReadonlyArray<string | null>): Array<string | null> | undefined {
+  if (!values) return undefined;
+  const mapped = values.map((id) => (id ? id : null));
+  let last = mapped.length - 1;
+  while (last >= 0 && mapped[last] === null) last--;
+  return last >= 0 ? mapped.slice(0, last + 1) : undefined;
+}
 const control = 'h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 tm-text-label';
 
 type WizardProps = { tournamentId: string; open: boolean; onClose: () => void; onApplied: () => void; mode?: 'create' | 'rules' | 'assign' };
@@ -91,7 +98,7 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
         if (rulesOnly && finals.some(f => f.rules.length !== (f.capacity ?? f.registrationIds?.length ?? f.rules.length))) throw new Error('각 토너먼트 자리 수에 맞게 순위별 목적지를 설정해 주세요.');
         if (!finals.length || finals.some(f => !f.name.trim()) || new Set(finals.map(f => f.name.trim())).size !== finals.length) throw new Error('토너먼트 이름을 중복 없이 입력해 주세요.');
         if (server?.generated && !await confirm({ title: rulesOnly ? '진출 규칙 변경' : '결선 설정 변경', message: rulesOnly ? '순위별 목적지만 저장해요. 이미 확정한 팀과 대진·일정은 유지해요. 새 추천은 진출팀 배정에서 다시 확정해 주세요.' : '저장하면 아직 시작하지 않은 기존 결선 대진을 비우고 새 명단으로 다시 만들어요. 예선 경기와 결과는 유지돼요.', confirmLabel: rulesOnly ? '규칙 저장' : '설정 저장' })) return;
-        const setupInput = { expectedRevision: server!.revision, groups: groups.map(({ id: _id, ...g }) => ({ ...g, registrationIds: g.registrationIds?.filter(Boolean) })), finals: finals.map(f => ({ ...f, registrationIds: null, rules: f.rules.map(rule => ({ ...rule, groupId: String(groups.findIndex(g => g.id === rule.groupId)) })) })) };
+        const setupInput = { expectedRevision: server!.revision, groups: groups.map(({ id: _id, ...g }) => ({ ...g, registrationIds: trimTrailingNulls(g.registrationIds) })), finals: finals.map(f => ({ ...f, registrationIds: null, rules: f.rules.map(rule => ({ ...rule, groupId: String(groups.findIndex(g => g.id === rule.groupId)) })) })) };
         const result = configured && !editable
           ? await api.select.mutateAsync({ expectedRevision: server!.revision, finals })
           : configured ? await api.updatePreliminary.mutateAsync(setupInput) : await api.setup.mutateAsync(setupInput);

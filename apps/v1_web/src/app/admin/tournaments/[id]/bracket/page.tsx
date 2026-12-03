@@ -144,6 +144,7 @@ function BracketPageBody() {
       ) : (
         <BracketTab
           tournamentFormat={tournament?.format}
+          hasStagePlan={Boolean(tournament?.stagePlan)}
           tournamentId={tournamentId}
           showToast={showToast}
           registrations={registrations}

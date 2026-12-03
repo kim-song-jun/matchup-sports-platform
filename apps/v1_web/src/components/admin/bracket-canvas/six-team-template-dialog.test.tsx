@@ -26,4 +26,30 @@ describe('6강 템플릿 연결 대진 미리보기', () => {
     unmount();
     client.clear();
   });
+
+  it('6팀 미만이 확정돼도 빈 자리(null)를 포함해 6강 대진을 미리 보고 생성할 수 있다', async () => {
+    mocks.post.mockReset();
+    mocks.apply.mockReset();
+    mocks.post.mockResolvedValue({ counts: { fixtures: 5 }, previewHash: 'partial-hash' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const { unmount } = render(<QueryClientProvider client={client}><SixTeamTemplateDialog open tournamentId="t1" format="knockout" hasExistingBracket={false} onClose={vi.fn()} showToast={vi.fn()} onStandard={vi.fn()} /></QueryClientProvider>);
+    const selects = screen.getAllByRole('combobox');
+    fireEvent.change(selects[0], { target: { value: 'r0' } });
+    fireEvent.change(selects[2], { target: { value: 'r1' } });
+    fireEvent.click(screen.getByRole('button', { name: '6강 방식 미리보기' }));
+    const canvas = await screen.findByRole('region', { name: '6강부터 결승까지 대진' });
+    expect(within(canvas).getByRole('region', { name: '6강' })).toHaveTextContent('1경기 · 원정 미정');
+    fireEvent.click(screen.getByRole('button', { name: '6강 대진 만들기' }));
+    expect(mocks.post).toHaveBeenCalledWith('/admin/tournaments/t1/bracket/template/preview', expect.objectContaining({
+      sixTeamMode: true,
+      registrationIds: ['r0', null, 'r1', null, null, null],
+    }));
+    expect(mocks.apply).toHaveBeenCalledWith(expect.objectContaining({
+      sixTeamMode: true,
+      previewHash: 'partial-hash',
+      registrationIds: ['r0', null, 'r1', null, null, null],
+    }), expect.any(Object));
+    unmount();
+    client.clear();
+  });
 });

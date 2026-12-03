@@ -140,3 +140,60 @@ describe('BracketTemplateService split-bracket lifecycle', () => {
     expect(teardown).not.toHaveBeenCalled();
   });
 });
+
+describe('부분 배정 미리보기와 6강 부분 허용', () => {
+  const previousFlag = process.env.V1_FLEXIBLE_BRACKETS_ENABLED;
+  beforeEach(() => { process.env.V1_FLEXIBLE_BRACKETS_ENABLED = 'true'; });
+  afterAll(() => { if (previousFlag === undefined) delete process.env.V1_FLEXIBLE_BRACKETS_ENABLED; else process.env.V1_FLEXIBLE_BRACKETS_ENABLED = previousFlag; });
+  const user = { id: 'user' } as V1AuthUser;
+
+  function setupPartial(overrides: { teamCount?: number; confirmedIds?: string[] } = {}) {
+    const teamCount = overrides.teamCount ?? 4;
+    const confirmedIds = overrides.confirmedIds ?? ['r1', 'r2'];
+    const tournament = { id: 't', kind: 'regular_tournament', format: 'knockout', teamCount, competitionConfigVersionId: 'config' };
+    const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      v1Tournament: { findFirst: jest.fn().mockResolvedValue(tournament), update: jest.fn().mockResolvedValue({}) },
+      v1TournamentGroup: { findMany: jest.fn().mockResolvedValue([]), create: jest.fn().mockResolvedValue({ id: 'g-1' }) },
+      v1TournamentSlot: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn().mockResolvedValue({ count: 0 }), count: jest.fn().mockResolvedValue(0) },
+      v1TournamentByeSlot: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1TournamentMatchDetails: { findMany: jest.fn().mockResolvedValue([]), aggregate: jest.fn().mockResolvedValue({ _max: { fixtureNumber: 0 } }) },
+      v1TournamentRegistration: { findMany: jest.fn().mockResolvedValue(confirmedIds.map((id) => ({ id, status: 'confirmed' }))) },
+      v1TournamentMatchAdvancementEdge: { findMany: jest.fn().mockResolvedValue([]) },
+      v1AdminActionLog: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const prisma = { ...tx, $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) };
+    const admin = { getTournamentMutationAdmin: jest.fn().mockResolvedValue({ id: 'admin' }), logAdminAction: jest.fn() };
+    const service = new BracketTemplateService(prisma as unknown as PrismaService, admin as unknown as AdminContextService, {} as GamesService);
+    return { service, tx };
+  }
+
+  it('null 자리를 포함한 부분 registrationIds 미리보기를 허용하고 중복·미확정 팀은 거절한다', async () => {
+    const { service } = setupPartial({ teamCount: 4, confirmedIds: ['r1', 'r2'] });
+    const dto: ApplyBracketTemplateDto = {
+      schemaVersion: 2, kind: 'knockout', size: 4, participantCount: 4, drawSeed: 1,
+      registrationIds: ['r1', null, 'r2', null],
+    };
+    const preview = await service.preview(user, 't', dto);
+    expect(preview.confirmedTeamCount).toBe(2);
+
+    await expect(service.preview(user, 't', { ...dto, registrationIds: ['r1', 'r1', null, null] }))
+      .rejects.toMatchObject({ response: { code: 'BRACKET_ASSIGNMENT_INVALID' } });
+    await expect(service.preview(user, 't', { ...dto, registrationIds: ['r-missing', null, null, null] }))
+      .rejects.toMatchObject({ response: { code: 'BRACKET_ASSIGNMENT_INVALID' } });
+  });
+
+  it('6강 방식도 확정팀이 6팀 미만일 때 부분 배정·미정 상태로 미리보기를 허용한다', async () => {
+    const { service } = setupPartial({ teamCount: 6, confirmedIds: ['r1', 'r2', 'r3'] });
+    const dto: ApplyBracketTemplateDto = {
+      schemaVersion: 2, sixTeamMode: true, kind: 'knockout', size: 6, participantCount: 6, drawSeed: 0,
+      registrationIds: ['r1', null, 'r2', null, 'r3', null],
+    };
+    const preview = await service.preview(user, 't', dto);
+    expect(preview.fixtures).toHaveLength(5);
+    expect(preview.confirmedTeamCount).toBe(3);
+
+    await expect(service.preview(user, 't', { ...dto, registrationIds: ['r1', 'r1', null, null, null, null] }))
+      .rejects.toMatchObject({ response: { code: 'SIX_TEAM_REGISTRATIONS_REQUIRED' } });
+  });
+});

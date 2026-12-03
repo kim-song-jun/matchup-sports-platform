@@ -57,9 +57,9 @@ describe('buildBracketToolMenus — 형식별 항목', () => {
     expect(keys(result.timeVenue)).toEqual(['time-assign', 'court-assign', 'unscheduled-only']);
   });
 
-  it('옛 league_knockouts(단계 없음): 토너먼트별 진출팀 배정·배정 규칙 / 예선·토너먼트 대진 생성', () => {
+  it('옛 league_knockouts(단계 없음): 무작위 채우기·진출팀 배정·배정 규칙·참가팀 목록 / 예선·토너먼트 대진 생성', () => {
     const result = menus({ format: 'league_knockouts' });
-    expect(keys(result.teamFill)).toEqual(['multi-finals-assign', 'multi-finals-rules']);
+    expect(keys(result.teamFill)).toEqual(['random-fill', 'multi-finals-assign', 'multi-finals-rules', 'team-tray']);
     expect(keys(result.match)).toEqual(['multi-finals-create', 'reset']);
   });
 

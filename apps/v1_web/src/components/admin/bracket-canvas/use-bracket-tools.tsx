@@ -6,6 +6,7 @@ import { StagePlanDialog } from '@/components/admin/stages/stage-plan-dialog';
 import { useV1AdminBracket } from '@/hooks/use-v1-api';
 import { useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
+import { isFixtureLocked } from '@/lib/bracket-canvas-layout';
 import { describeStandingsFill } from '@/lib/bracket-standings-fill-message';
 import type { V1AdminTournamentRegistration, V1Tournament } from '@/types/api';
 import { BracketFixtureToolsDialog } from './bracket-fixture-tools-dialog';
@@ -45,6 +46,7 @@ export interface BracketTools {
   loading: boolean;
   isEmpty: boolean;
   hasGroups: boolean;
+  emptySlotCount: number;
   summary: string;
   unscheduledCount: number;
   menus: { teamFill: ActionSheetAction[]; match: ActionSheetAction[]; timeVenue: ActionSheetAction[] };
@@ -92,8 +94,11 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
   const unscheduledCount = fixtures.filter((fixture) => fixture.scheduledAt === null).length;
 
   // 무작위 채우기는 자리만 채우므로 경기에 직접 들어간 팀은 미배정으로 센다.
+  const lockedSlotIds = new Set(fixtures.filter(isFixtureLocked).flatMap((fixture) => [fixture.homeSlotId, fixture.awaySlotId].filter((id): id is string => id !== null)));
+  const groupPhaseIds = new Set(groups.filter((group) => group.phase === 'group').map((group) => group.id));
+  const useGroupScope = (format === 'group_knockout' || format === 'league_knockouts') && groupPhaseIds.size > 0;
   const placedIds = new Set(slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId !== null).map((slot) => slot.registrationId));
-  const emptySlotCount = slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId === null).length;
+  const emptySlotCount = slots.filter((slot) => (useGroupScope ? slot.kind === 'ENTRY' && slot.groupId !== null && groupPhaseIds.has(slot.groupId) : slot.kind !== 'GROUP_RANK') && !lockedSlotIds.has(slot.id) && slot.registrationId === null).length;
   const slotUnplacedCount = confirmedTeams.filter((registration) => !placedIds.has(registration.id)).length;
   const randomFillBlockedReason =
     registrationsState.status === 'pending' ? '참가팀을 불러오는 중이에요.'
@@ -172,6 +177,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
           tournamentId={tournamentId}
           format={templateFormat}
           allowSplitBracket={tournament?.kind === 'regular_tournament'}
+          plannedTeamCount={tournament?.teamCount}
           confirmedTeamCount={confirmedTeams.length}
           confirmedTeamCountStatus={registrationsState.status}
           hasExistingBracket={!isEmpty}
@@ -216,6 +222,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
     loading: isPending,
     isEmpty,
     hasGroups: groups.length > 0,
+    emptySlotCount,
     summary: summarizeBracket(groups, fixtures),
     unscheduledCount,
     menus,

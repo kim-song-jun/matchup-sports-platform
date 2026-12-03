@@ -28,7 +28,7 @@ export function StagePlanDialog({ open, onClose, tournamentId, canWrite, canOver
             <Button variant="ghost" disabled={pending} onClick={() => void close()} aria-label="단계 관리 닫기">닫기</Button>
           </div>
           <div className="min-h-0 overflow-y-auto overscroll-contain p-4" onChangeCapture={() => setEdited(true)}>
-            <StagePlanManager tournamentId={tournamentId} tournamentStatus={tournamentStatus} canWrite={canWrite} canOverride={canOverride} compactNavigation initialPoolKey={initialPoolKey} />
+            <StagePlanManager tournamentId={tournamentId} tournamentStatus={tournamentStatus} canWrite={canWrite} canOverride={canOverride} compactNavigation initialPoolKey={initialPoolKey} onSaved={() => setEdited(false)} />
           </div>
         </div>
       </div>, document.body)}{ConfirmModal}

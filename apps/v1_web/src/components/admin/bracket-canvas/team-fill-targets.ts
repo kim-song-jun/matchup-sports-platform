@@ -32,7 +32,9 @@ export function teamFillTargets(input: {
   const slotsById = new Map(slots.map((slot) => [slot.id, slot]));
   // 같은 자리를 쓰는 경기 중 하나라도 시작됐으면 그 자리는 잠긴다(서버 SLOT_LOCKED 와 같은 기준).
   const lockedSlotIds = new Set(fixtures.filter(isFixtureLocked).flatMap((fixture) => [fixture.homeSlotId, fixture.awaySlotId].filter((id): id is string => id !== null)));
+  const referencedSlotIds = new Set(fixtures.flatMap((fixture) => [fixture.homeSlotId, fixture.awaySlotId].filter((id): id is string => id !== null)));
   const managedGroupIds = new Set(groups.filter((group) => group.bracketTrack && !['overall', 'upper', 'lower'].includes(group.bracketTrack)).map((group) => group.id));
+  const groupPhaseIds = new Set(groups.filter((group) => group.phase === 'group').map((group) => group.id));
   const seenSlotIds = new Set<string>();
   const targets: TeamFillTarget[] = [];
 
@@ -46,7 +48,8 @@ export function teamFillTargets(input: {
         if (slot === undefined || !isSlotAssignable(slot) || slot.registrationId !== null || lockedSlotIds.has(slot.id) || seenSlotIds.has(slot.id)) continue;
         if (registrationIdsBlockedForGroup(groups, slot.groupId).has(registrationId) || placedRegistrationIdsForSlot(slots, slot, groups).has(registrationId)) continue;
         seenSlotIds.add(slot.id);
-        targets.push({ key: `slot:${slot.id}`, label, fixtureId: fixture.id, side, slotId: slot.id });
+        const slotLabel = slot.kind === 'ENTRY' && slot.groupId !== null && groupPhaseIds.has(slot.groupId) ? slot.label : label;
+        targets.push({ key: `slot:${slot.id}`, label: slotLabel, fixtureId: fixture.id, side, slotId: slot.id });
       } else if (kind === 'direct') {
         const current = side === 'HOME' ? fixture.homeRegistrationId : fixture.awayRegistrationId;
         if (current !== null || fixture.homeRegistrationId === registrationId || fixture.awayRegistrationId === registrationId) continue;
@@ -55,6 +58,13 @@ export function teamFillTargets(input: {
         targets.push({ key: `direct:${fixture.id}:${side}`, label, fixtureId: fixture.id, side, slotId: null });
       }
     }
+  }
+  for (const slot of [...slots].sort((a, b) => a.position - b.position)) {
+    if (slot.kind !== 'ENTRY' || slot.groupId === null || !groupPhaseIds.has(slot.groupId) || managedGroupIds.has(slot.groupId)) continue;
+    if (!isSlotAssignable(slot) || slot.registrationId !== null || lockedSlotIds.has(slot.id) || referencedSlotIds.has(slot.id) || seenSlotIds.has(slot.id)) continue;
+    if (registrationIdsBlockedForGroup(groups, slot.groupId).has(registrationId) || placedRegistrationIdsForSlot(slots, slot, groups).has(registrationId)) continue;
+    seenSlotIds.add(slot.id);
+    targets.push({ key: `slot:${slot.id}`, label: slot.label, fixtureId: '', side: 'HOME', slotId: slot.id });
   }
   return targets;
 }

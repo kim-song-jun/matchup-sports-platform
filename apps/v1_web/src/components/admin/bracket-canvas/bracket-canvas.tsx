@@ -7,9 +7,11 @@ import {
   buildSideLabelContext,
   fixtureSideLabel,
   isFixtureLocked,
+  isSlotAssignable,
   type CanvasEdgeKind,
   type SideKey,
 } from '@/lib/bracket-canvas-layout';
+import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
 import { competitionMatchLabel } from '@/lib/tournament-round-label';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketSlot, V1AdminTournamentRegistration, V1SixTeamBracket } from '@/types/api';
 import { SixTeamAdminBracket } from './six-team-admin-bracket';
@@ -150,7 +152,20 @@ function SingleBracketCanvas({
         {layout.byeNodes.map(position => {
           const slot = slotsById.get(position.slotId);
           if (!slot) return null;
-          return <button key={slot.id} type="button" aria-label={`부전승 ${slot.teamName ?? slot.label} 편집`} onClick={() => onSelectBye ? onSelectBye(slot.id) : onSelectFixture(position.fixtureId)} className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500" style={{ left: position.x, top: position.y, width: position.width, height: position.height, background: slot.registrationId !== null ? 'var(--blue50)' : undefined }}>
+          const assignable = canWrite && !lockedSlotIds.has(slot.id) && isSlotAssignable(slot);
+          return <button key={slot.id} type="button" aria-label={`부전승 ${slot.teamName ?? slot.label} 편집`}
+            onClick={() => {
+              if (assignable && pendingRegistrationId !== null) { onAssignSlot(slot.id, pendingRegistrationId); return; }
+              if (onSelectBye) onSelectBye(slot.id); else onSelectFixture(position.fixtureId);
+            }}
+            onDragOver={assignable ? (event) => event.preventDefault() : undefined}
+            onDrop={assignable ? (event) => {
+              event.preventDefault();
+              const registrationId = event.dataTransfer.getData(REGISTRATION_DRAG_MIME);
+              if (registrationId !== '') onAssignSlot(slot.id, registrationId);
+            } : undefined}
+            className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500"
+            style={{ left: position.x, top: position.y, width: position.width, height: position.height, background: slot.registrationId !== null ? 'var(--blue50)' : undefined }}>
             <span className="tm-text-caption text-[var(--text-muted)]">부전승</span><span className="tm-text-label truncate font-semibold">{slot.teamName ?? slot.label}</span>
           </button>;
         })}

@@ -97,8 +97,19 @@ describe('teamFillTargets', () => {
     expect(teamFillTargets({ ...direct, registrationId: 'r4' }).map((target) => target.fixtureId)).toContain('ft');
   });
 
-  it('라벨에 경기 이름과 홈·원정이 들어간다', () => {
-    const [first] = targetsFor('r1');
-    expect(first.label).toMatch(/1번 경기 · 홈$/);
+  it('예선 조 자리는 자리 이름, 결선 자리는 경기 이름과 홈·원정이 들어간다', () => {
+    const [groupTarget] = targetsFor('r1');
+    expect(groupTarget.label).toBe('A조 1번');
+    const semiTarget = targetsFor('r1').find((target) => target.slotId === 'ss');
+    expect(semiTarget?.label).toMatch(/3번 경기 · 홈$/);
+  });
+
+  it('경기가 연결되지 않은 예선 조 빈 자리도 팀 배정 대상에 포함한다', () => {
+    const orphanBracket = makeBracket({
+      groups: [groupA],
+      slots: [makeSlot({ id: 'sa-orphan', groupId: 'gA', label: 'A조 2번' })],
+      fixtures: [],
+    });
+    expect(slotIds(targetsFor('r3', orphanBracket))).toEqual(['sa-orphan']);
   });
 });

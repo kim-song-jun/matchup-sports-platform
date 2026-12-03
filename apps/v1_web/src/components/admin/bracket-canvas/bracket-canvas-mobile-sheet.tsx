@@ -464,7 +464,7 @@ export function MobileNodeSheetBody(props: MobileNodeSheetBodyProps) {
       {hasRankSlot ? <Note>조 순위가 정해지면 「팀 채우기」 메뉴에서 순위대로 채워요.</Note> : null}
       {scope === 'tournament' && props.fixtures?.find((fixture) => fixture.id === node.fixtureId) ? (
         <ByeSideControl tournamentId={props.competitionId} fixture={props.fixtures.find((fixture) => fixture.id === node.fixtureId)!}
-          slots={props.slots} canWrite={canWrite} showToast={props.showToast} onSaved={props.onDone} />
+          slots={props.slots} canWrite={canWrite && !managedFinal} showToast={props.showToast} onSaved={props.onDone} />
       ) : null}
       {scope === 'tournament' && props.fixtures?.find(f => f.id === node.fixtureId) ? <FixtureMetadataEditor key={node.fixtureId} tournamentId={props.competitionId} fixture={props.fixtures.find(f => f.id === node.fixtureId)!} groups={groups} fixtures={props.fixtures} slots={props.slots} canWrite={canWrite} showToast={props.showToast} /> : canWrite && node.state !== 'cancelled' ? <MobileFieldSetting key={node.fixtureId} {...props} /> : null}
       <ResultSection {...props} />

@@ -288,11 +288,14 @@ describe('BracketToolsBar — 데스크톱', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('읽기 전용: 보기 전환·공개 상태만', () => {
+  it('읽기 전용: 보기 전환·시간 미정 필터·공개 상태만(쓰기 메뉴 없음)', () => {
     renderBar({ canWrite: false, tournament: tournament({ bracketPublishedAt: '2026-10-01T00:00:00.000Z' }) });
     expect(screen.getByRole('tablist')).toBeInTheDocument();
     expect(screen.getByText('공개 중')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(팀 채우기|경기|시간·구장|대진 공개|공개 설정)$/ })).not.toBeInTheDocument();
+    const filter = screen.getByRole('button', { name: /시간 미정 경기만 보기/ });
+    fireEvent.click(filter);
+    expect(latest.unscheduledOnly).toBe(true);
     expect(screen.queryByText(/바꾸는 즉시/)).not.toBeInTheDocument();
   });
 
@@ -371,9 +374,10 @@ describe('BracketToolsBar — 폰(390)', () => {
     for (const name of [/경기 연결/, /템플릿으로 다시 만들기/, /대진 초기화/]) expect(within(sheet).getByRole('button', { name })).toBeInTheDocument();
   });
 
-  it('읽기 전용 폰: 메뉴 없이 공개 상태만 본다', () => {
+  it('읽기 전용 폰: 쓰기 메뉴 없이 시간 미정 필터와 공개 상태만 본다', () => {
     renderBar({ canWrite: false });
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(팀 채우기|경기|시간·구장|대진 공개|공개 설정)$/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /시간 미정 경기만 보기/ })).toBeInTheDocument();
     expect(screen.getByText('비공개')).toBeInTheDocument();
   });
 

@@ -67,9 +67,14 @@ export function buildBracketToolMenus(ctx: BracketToolContext): BracketToolMenus
     teamFill.push({ key: 'stage-teams', label: '단계·진출팀 관리', description: '단계별 참가팀과 진출 방식을 정해요' });
   } else if (legacyFinals) {
     teamFill.push(
+      { key: 'random-fill', label: '빈 자리 무작위 채우기', description: '확정 팀을 비어 있는 예선 자리에 골고루 넣어요',
+        disabledReason: ctx.randomFillBlockedReason ?? (ctx.randomFillPending ? '채우는 중이에요.' : null) },
       { key: 'multi-finals-assign', label: '토너먼트별 진출팀 배정', description: '예선 결과로 토너먼트마다 진출팀을 넣어요' },
       { key: 'multi-finals-rules', label: '토너먼트 배정 규칙', description: '순위별로 어느 토너먼트에 가는지 정해요' },
     );
+    if (ctx.canvasView) {
+      teamFill.push({ key: 'team-tray', label: '참가팀 목록 열기', description: `팀을 골라 자리에 넣어요 · 자리 없는 팀 ${ctx.unplacedTeamCount}` });
+    }
   } else {
     teamFill.push({ key: 'random-fill', label: '빈 자리 무작위 채우기', description: '확정 팀을 비어 있는 자리에 골고루 넣어요',
       disabledReason: ctx.randomFillBlockedReason ?? (ctx.randomFillPending ? '채우는 중이에요.' : null) });

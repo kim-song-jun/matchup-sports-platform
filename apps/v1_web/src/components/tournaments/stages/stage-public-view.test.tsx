@@ -16,13 +16,17 @@ describe('공개 단계별 순위 범위', () => {
       stageProgress: [{ poolKey: 'pre-0', complete }, { poolKey: 'main-0', assigned, stale }],
     } as unknown as V1TournamentDetail} />;
     const { rerender } = render(view(false, false));
-    expect(screen.queryByText('진출')).not.toBeInTheDocument();
+    expect(screen.queryByText(/진출$/)).not.toBeInTheDocument();
     rerender(view(true, false));
-    expect(screen.queryByText('진출')).not.toBeInTheDocument();
+    expect(screen.queryByText(/진출$/)).not.toBeInTheDocument();
     rerender(view(true, true));
-    expect(screen.getByText('진출')).toBeInTheDocument();
+    expect(screen.getByText('1위 리그 진출')).toHaveClass('tm-final-color-0');
+    fireEvent.click(screen.getByRole('button', { name: '본선' }));
+    expect(screen.getByRole('button', { name: '1위 리그' }).firstElementChild).toHaveClass('tm-final-color-0');
+    expect(screen.getByRole('button', { name: '2위 리그' }).firstElementChild).toHaveClass('tm-final-color-1');
+    fireEvent.click(screen.getByRole('button', { name: '예선' }));
     rerender(view(true, true, true));
-    expect(screen.queryByText('진출')).not.toBeInTheDocument();
+    expect(screen.queryByText(/진출$/)).not.toBeInTheDocument();
   });
   it('완료 대회의 결과는 마지막 본선을 먼저 표시한다', () => {
     const plan = rankedLeagueStagePlan();

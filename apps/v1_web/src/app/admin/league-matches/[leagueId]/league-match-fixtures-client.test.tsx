@@ -2814,8 +2814,8 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(screen.getByRole('button', { name: '경기 추가' })).toBeInTheDocument();
   });
 
-  it('템플릿을 만들면 새 경기만 보내고(replaceExisting 없음) 개수를 알린다 — 참가팀 2팀이어도 팀 수 기본값은 최소 3', async () => {
-    canvasMocks.applyTemplate.mockResolvedValue({ slots: 3, fixtures: 3 });
+  it('템플릿을 만들면 새 경기만 보내고(replaceExisting 없음) 개수를 알린다 — 참가팀 2팀이면 팀 수 기본값도 2팀', async () => {
+    canvasMocks.applyTemplate.mockResolvedValue({ slots: 2, fixtures: 1 });
     renderClient({ fixtures: [], slots: [] });
 
     fireEvent.click(screen.getByRole('button', { name: '템플릿으로 시작' }));
@@ -2826,16 +2826,16 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     await waitFor(() => expect(canvasMocks.applyTemplate).toHaveBeenCalledTimes(1));
     const payload = canvasMocks.applyTemplate.mock.calls[0][0];
     expect(payload).toEqual({
-      teamCount: 3,
+      teamCount: 2,
       legs: 1,
-      schedule: { dates: ['2030-01-07', '2030-01-14', '2030-01-21'], time: '19:00' },
+      schedule: { dates: ['2030-01-07'], time: '19:00' },
     });
     expect(Object.keys(payload)).not.toContain('replaceExisting');
-    expect(await screen.findByText(/빈 경기 3개를 만들었어요/)).toBeInTheDocument();
+    expect(await screen.findByText(/빈 경기 1개를 만들었어요/)).toBeInTheDocument();
   });
 
   it('경기가 이미 있으면 템플릿 대화상자가 다시 만들기 모드로 열려 replaceExisting 을 보낸다', async () => {
-    canvasMocks.applyTemplate.mockResolvedValue({ slots: 3, fixtures: 3 });
+    canvasMocks.applyTemplate.mockResolvedValue({ slots: 2, fixtures: 1 });
     renderClient();
 
     fireEvent.click(screen.getByRole('button', { name: '템플릿으로 다시 만들기' }));
@@ -2844,7 +2844,24 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     fireEvent.click(screen.getByRole('button', { name: '다시 만들기' }));
 
     await waitFor(() => expect(canvasMocks.applyTemplate).toHaveBeenCalledTimes(1));
-    expect(canvasMocks.applyTemplate.mock.calls[0][0]).toMatchObject({ teamCount: 3, legs: 1, replaceExisting: true });
+    expect(canvasMocks.applyTemplate.mock.calls[0][0]).toMatchObject({ teamCount: 2, legs: 1, replaceExisting: true });
+  });
+
+  it('대진 재생성 폼에서도 경기 날짜 달력이 열리고 읽기 전용 관리자는 참가팀 편집과 재생성이 잠긴다', () => {
+    renderClient({ initialView: 'list' });
+    openFixtureManage();
+    expect(screen.getByText('경기 날짜')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('요일'), { target: { value: '1' } });
+    expect(screen.getByRole('button', { name: '요일로 채우기' })).toBeInTheDocument();
+    cleanup();
+
+    adminCanWrite.value = false;
+    renderClient({ initialView: 'list' });
+    openFixtureManage();
+    expect(screen.getByText(/조회 권한으로 접속했어요/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /제외$/ })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: '팀 추가' })).toBeNull();
+    expect(screen.getByRole('button', { name: '대진 재생성' })).toBeDisabled();
   });
 
   it('보드 패널의 일정 수정·경기 취소·경기 삭제가 기존 모달로 이어진다', () => {

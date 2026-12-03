@@ -21,7 +21,7 @@ import {
 import { PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import { CompetitionTemplateCard } from '@/shared/ui/competition-template-card';
 
-const TEAM_COUNT_MIN = 3;
+const TEAM_COUNT_MIN = 2;
 const TEAM_COUNT_MAX = 20;
 const GAMES_PER_DAY_MAX = 50;
 

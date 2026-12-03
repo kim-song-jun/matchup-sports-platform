@@ -58,7 +58,8 @@ import { BracketCanvasResponsive } from '@/components/admin/bracket-canvas/brack
 import type { RegistrationsLoadState } from '@/components/admin/bracket-canvas/bracket-team-tray';
 import { LeagueScheduleBoard } from '@/components/admin/bracket-canvas/league-schedule-board';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
-import { useV1ApplyLeagueTemplate } from '@/hooks/use-v1-bracket-canvas';
+import { useV1ApplyLeagueTemplate, useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
+import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { LeagueTemplateDialog } from './league-template-dialog';
 import { buildLeagueMobileRounds, candidatesFromLeagueTeams } from '@/lib/bracket-canvas-mobile-model';
 import { buildLeagueBoard, type LeagueBoardColumn } from '@/lib/league-board-model';
@@ -144,6 +145,7 @@ export default function LeagueMatchFixturesClient({
   const { data: teamsData, isError: teamsIsError, error: teamsError, refetch: refetchTeams } = useV1AdminLeagueTeams(leagueId);
   const canWrite = useAdminCanWrite();
   const applyTemplate = useV1ApplyLeagueTemplate(leagueId);
+  const randomFill = useV1RandomFillSlots(leagueId, 'league');
   const [view, setView] = useState<LeagueFixturesView>(initialView);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [focusFixtureId, setFocusFixtureId] = useState<string | null>(null);
@@ -760,6 +762,102 @@ export default function LeagueMatchFixturesClient({
     setAddFixtureTarget({ date: toKstDateString(new Date(Date.parse(`${lastDay}T00:00:00+09:00`) + 7 * DAY_MS)), time: firstTimeThatDay, weekLabel: null });
   };
 
+  const onMobileRandomFill = async () => {
+    if (!canWrite) return;
+    try {
+      const result = await randomFill.mutateAsync();
+      showToast(
+        result.assignments.length === 0
+          ? '넣을 수 있는 팀이나 빈 자리가 없어요.'
+          : `${result.assignments.length}팀을 빈 자리에 넣었어요.`,
+        'success',
+      );
+    } catch (error) {
+      showToast(describeBracketCanvasError(error, '빈 자리를 채우지 못했어요.'), 'error');
+    }
+  };
+
+  const teamManagementCard = (
+    <div className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+      <p className="mb-1 tm-text-label font-semibold text-[var(--text-strong)]">참가팀 관리</p>
+      <p className="mb-3 tm-text-caption text-[var(--text-muted)]">
+        팀을 추가하거나 뺄 수 있어요. 대진이 이미 있으면 표 아래 "대진 관리"에서 재생성해야 새 구성이 반영돼요.
+      </p>
+      {!canWrite ? (
+        <p role="status" className="mb-3 tm-text-caption text-[var(--text-muted)]">
+          조회 권한으로 접속했어요. 참가팀을 추가하거나 제외하려면 쓰기 권한이 필요해요.
+        </p>
+      ) : null}
+      <ul className="mb-3 flex flex-wrap gap-2">
+        {(teamsData?.teams ?? []).map((team) => (
+          <li
+            key={team.teamId}
+            className="flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--blue50)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--blue700)]"
+          >
+            {team.name}
+            {canWrite ? (
+              <button
+                type="button"
+                aria-label={`${team.name} 제외`}
+                disabled={
+                  leagueEnded || removeTeam.isPending || (teamsData?.teams.length ?? 0) <= 2 || teamIdsWithGameInProgress.has(team.teamId)
+                }
+                title={
+                  leagueEnded
+                    ? '끝난 리그에서는 참가팀을 바꿀 수 없어요'
+                    : (teamsData?.teams.length ?? 0) <= 2
+                      ? '리그는 팀이 2개 이상이어야 해요'
+                      : teamIdsWithGameInProgress.has(team.teamId)
+                        ? '이 팀의 경기가 진행 중이에요'
+                        : undefined
+                }
+                onClick={() => setRemoveTarget({ teamId: team.teamId, teamName: team.name })}
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center disabled:opacity-40"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {inProgressFixtures.length > 0 ? (
+        <p className="mb-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+          경기가 진행 중인 팀은 콘솔의 ‘몰수·중단으로 끝내기’로 경기를 먼저 끝낸 뒤 제외할 수 있어요.
+        </p>
+      ) : null}
+      {canWrite && !leagueEnded ? (
+        <>
+          <label htmlFor="league-team-picker" className="mb-1 block tm-text-body-sm font-medium text-[var(--text-strong)]">
+            팀 추가
+          </label>
+          <EntityPicker
+            id="league-team-picker"
+            value={teamPickerValue}
+            onChange={onAddTeam}
+            items={addTeamCandidates}
+            onSearch={setTeamSearch}
+            showResultsWithoutQuery
+            loading={addTeamCandidatesQuery.isFetching || addTeam.isPending}
+            placeholder="팀 이름으로 검색"
+            emptyText="검색 결과가 없어요"
+          />
+        </>
+      ) : leagueEnded && canWrite ? (
+        <p className="mb-3 tm-text-caption text-[var(--text-muted)]">끝난 리그에서는 참가팀을 바꿀 수 없어요.</p>
+      ) : null}
+      {/* 독립 리그의 다음 시즌(2026-11-03) — 지난 시즌 팀을 골라 한 번에 넣는다. */}
+      {series.previousSeason ? (
+        <LeaguePreviousSeasonTeams
+          leagueId={leagueId}
+          previousSeason={series.previousSeason}
+          currentTeamIds={existingTeamIds}
+          disabled={!canWrite || leagueEnded}
+          showToast={showToast}
+        />
+      ) : null}
+    </div>
+  );
+
   // 대진이 있든 없든 같은 자리(보드·목록 공통)에 둔다 — 한 경기씩 운영하는 리그는 이게 주 입구라 접이식 안에 숨기면 매번 찾아 들어가야 한다.
   const manualFixtureEntry = (
     <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -784,6 +882,13 @@ export default function LeagueMatchFixturesClient({
     <LeagueTimeAssignment leagueId={leagueId} fixtures={series.fixtures} canWrite={canWrite && !leagueEnded}
         fixtureName={matchupLabelOf} onEditCourt={setScheduleFixture} refresh={refetch} showToast={showToast}>
     <div className="tm-content-enter">
+      {series.fixtures.length > 0 && nextAction ? (
+        <LeagueNextActionCard
+          action={nextAction}
+          leagueId={leagueId}
+          matchupLabel={matchupLabelOf(nextAction.fixture)}
+        />
+      ) : null}
       <div className="mb-4 md:max-w-xs">
         <SegmentedTabs
           ariaLabel="대진 보기 방식"
@@ -854,6 +959,8 @@ export default function LeagueMatchFixturesClient({
               weeks={boardWeeks}
               teamsKnown={teamsData !== undefined}
               onAddToWeek={canWrite && !leagueEnded && canAddManualFixture ? openAddFixtureForWeek : undefined}
+              onRandomFill={() => void onMobileRandomFill()}
+              randomFillPending={randomFill.isPending}
             />
           }
         />
@@ -861,11 +968,6 @@ export default function LeagueMatchFixturesClient({
 
 {series.fixtures.length === 0 ? (
 <>
-      {/* 참가 신청 관리 — 사용자 A안(FE-3). BE 는 진작에 `open-registration` 을 갖고
-          있었는데 **부르는 화면이 없어** 리그는 신청을 열 방법이 API 직접 호출뿐이었다.
-          목록은 대회 `RegistrationsTab` 을 그대로 재사용한다 — 어드민 신청 API 는 이미
-          리그를 받으므로(`ALL_COMPETITION_KINDS`) 리그 id 를 그대로 넘기면 된다.
-          A안 범위는 "신청 열기 + 목록" 이다. 그 밖의 화면을 새로 만들지 않는다. */}
       <LeagueRegistrationSummary
         leagueId={leagueId}
         status={series.lifecycleStatus}
@@ -873,72 +975,12 @@ export default function LeagueMatchFixturesClient({
         registrationDeadlineAt={series?.registrationDeadlineAt ?? null}
       />
 
-      {/* 그룹 B 감사 결함 1: 개설 후 참가팀 추가·제거. 대진이 이미 있어도 로스터 자체는
-          바꿀 수 있다 — 대진표에 반영하려면 아래 "대진 재생성"이 필요하다는 걸 추가 성공
-          토스트로 안내한다(onAddTeam). 최소 2팀 규칙은 서버가 최종 판정하지만, 남은 팀이
-          2개일 때 제거 버튼을 미리 비활성화해 뻔한 실패 요청을 걸러낸다. */}
-      <div className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
-        <p className="mb-1 text-sm font-semibold text-[var(--text-strong)]">참가팀 관리</p>
-        <p className="mb-3 text-xs text-[var(--text-muted)]">
-          팀을 추가하거나 뺄 수 있어요. 대진이 이미 있으면 표 아래 "대진 관리"에서 재생성해야 새 구성이 반영돼요.
-        </p>
-        <ul className="mb-3 flex flex-wrap gap-2">
-          {(teamsData?.teams ?? []).map((team) => (
-            <li
-              key={team.teamId}
-              className="flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--blue50)] px-3 text-sm text-[var(--blue700)]"
-            >
-              {team.name}
-              <button
-                type="button"
-                aria-label={`${team.name} 제외`}
-                disabled={removeTeam.isPending || (teamsData?.teams.length ?? 0) <= 2}
-                title={(teamsData?.teams.length ?? 0) <= 2 ? '리그는 팀이 2개 이상이어야 해요' : undefined}
-                onClick={() => setRemoveTarget({ teamId: team.teamId, teamName: team.name })}
-                className="flex min-h-[44px] min-w-[44px] items-center justify-center disabled:opacity-40"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-        <label htmlFor="league-team-picker" className="mb-1 block text-sm font-medium text-[var(--text-strong)]">
-          팀 추가
-        </label>
-        <EntityPicker
-          id="league-team-picker"
-          value={teamPickerValue}
-          onChange={onAddTeam}
-          items={addTeamCandidates}
-          onSearch={setTeamSearch}
-          showResultsWithoutQuery
-          loading={addTeamCandidatesQuery.isFetching || addTeam.isPending}
-          placeholder="팀 이름으로 검색"
-          emptyText="검색 결과가 없어요"
-        />
-        {/* 독립 리그의 다음 시즌(2026-11-03) — 지난 시즌 팀을 골라 한 번에 넣는다. */}
-        {series.previousSeason ? (
-          <LeaguePreviousSeasonTeams
-            leagueId={leagueId}
-            previousSeason={series.previousSeason}
-            currentTeamIds={existingTeamIds}
-            disabled={!canWrite || leagueEnded}
-            showToast={showToast}
-          />
-        ) : null}
-      </div>
+      {teamManagementCard}
 
       {manualFixtureEntry}
 </>
 ) : (
 <>
-{nextAction ? (
-<LeagueNextActionCard
-  action={nextAction}
-  leagueId={leagueId}
-  matchupLabel={matchupLabelOf(nextAction.fixture)}
-/>
-) : null}
 {manualFixtureEntry}
 </>
 )}
@@ -1250,73 +1292,7 @@ export default function LeagueMatchFixturesClient({
             registrationDeadlineAt={series?.registrationDeadlineAt ?? null}
           />
 
-          {/* 그룹 B 감사 결함 1: 개설 후 참가팀 추가·제거. 대진이 이미 있어도 로스터 자체는
-              바꿀 수 있다 — 대진표에 반영하려면 아래 "대진 재생성"이 필요하다는 걸 추가 성공
-              토스트로 안내한다(onAddTeam). 최소 2팀 규칙은 서버가 최종 판정하지만, 남은 팀이
-              2개일 때 제거 버튼을 미리 비활성화해 뻔한 실패 요청을 걸러낸다. */}
-          <div className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
-            <p className="mb-1 text-sm font-semibold text-[var(--text-strong)]">참가팀 관리</p>
-            <p className="mb-3 text-xs text-[var(--text-muted)]">
-              팀을 추가하거나 뺄 수 있어요. 대진이 이미 있으면 표 아래 "대진 관리"에서 재생성해야 새 구성이 반영돼요.
-            </p>
-            <ul className="mb-3 flex flex-wrap gap-2">
-              {(teamsData?.teams ?? []).map((team) => (
-                <li
-                  key={team.teamId}
-                  className="flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--blue50)] px-3 text-sm text-[var(--blue700)]"
-                >
-                  {team.name}
-                  <button
-                    type="button"
-                    aria-label={`${team.name} 제외`}
-                    disabled={
-                      removeTeam.isPending || (teamsData?.teams.length ?? 0) <= 2 || teamIdsWithGameInProgress.has(team.teamId)
-                    }
-                    title={
-                      (teamsData?.teams.length ?? 0) <= 2
-                        ? '리그는 팀이 2개 이상이어야 해요'
-                        : teamIdsWithGameInProgress.has(team.teamId)
-                          ? '이 팀의 경기가 진행 중이에요'
-                          : undefined
-                    }
-                    onClick={() => setRemoveTarget({ teamId: team.teamId, teamName: team.name })}
-                    className="flex min-h-[44px] min-w-[44px] items-center justify-center disabled:opacity-40"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {inProgressFixtures.length > 0 ? (
-              <p className="mb-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-                경기가 진행 중인 팀은 콘솔의 ‘몰수·중단으로 끝내기’로 경기를 먼저 끝낸 뒤 제외할 수 있어요.
-              </p>
-            ) : null}
-            <label htmlFor="league-team-picker" className="mb-1 block text-sm font-medium text-[var(--text-strong)]">
-              팀 추가
-            </label>
-            <EntityPicker
-              id="league-team-picker"
-              value={teamPickerValue}
-              onChange={onAddTeam}
-              items={addTeamCandidates}
-              onSearch={setTeamSearch}
-              showResultsWithoutQuery
-              loading={addTeamCandidatesQuery.isFetching || addTeam.isPending}
-              placeholder="팀 이름으로 검색"
-              emptyText="검색 결과가 없어요"
-            />
-            {/* 독립 리그의 다음 시즌(2026-11-03) — 지난 시즌 팀을 골라 한 번에 넣는다. */}
-            {series.previousSeason ? (
-              <LeaguePreviousSeasonTeams
-                leagueId={leagueId}
-                previousSeason={series.previousSeason}
-                currentTeamIds={existingTeamIds}
-                disabled={!canWrite || leagueEnded}
-                showToast={showToast}
-              />
-            ) : null}
-          </div>
+          {teamManagementCard}
 
           {/* 우천 순연 재편성·대체 경기는 대진이 **이미 있는** 리그에서 필요하므로 분기 밖에 둔다. */}
               {/* R13: 대진 재생성 — 기존 대진을 전부 취소하고 같은 팀 로스터로 새로 만드는
@@ -1352,19 +1328,19 @@ export default function LeagueMatchFixturesClient({
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="regen-time" className="mb-1 block text-sm font-medium text-[var(--text-strong)]">시작 시각</label>
+                    <label htmlFor="regen-time" className="mb-1 block tm-text-body-sm font-medium text-[var(--text-strong)]">시작 시각</label>
                     <input
                       id="regen-time"
                       type="time"
                       value={time}
                       onChange={(e) => setTime(e.target.value)}
-                      disabled={dayOfWeek === ''}
-                      aria-describedby={dayOfWeek === '' ? `${timeHintId}-regen` : undefined}
+                      disabled={dayOfWeek === '' && selectedDates.length === 0}
+                      aria-describedby={dayOfWeek === '' && selectedDates.length === 0 ? `${timeHintId}-regen` : undefined}
                       className={`${inputClass} w-full disabled:opacity-50`}
                     />
-                    {dayOfWeek === '' ? (
+                    {dayOfWeek === '' && selectedDates.length === 0 ? (
                       <p id={`${timeHintId}-regen`} className="mt-1 min-h-[2.8em] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-                        요일을 먼저 고르면 바꿀 수 있어요.
+                        요일이나 경기 날짜를 먼저 고르면 바꿀 수 있어요.
                       </p>
                     ) : null}
                   </div>
@@ -1382,6 +1358,34 @@ export default function LeagueMatchFixturesClient({
               gamesPerRound={gamesPerRound}
                     onGamesPerDayChange={setGamesPerDay}
                   />
+                  <div className="col-span-full">
+                    <p className="mb-1 block tm-text-body-sm font-medium text-[var(--text-strong)]">경기 날짜</p>
+                    <LeagueFixtureDatePicker
+                      selectedDates={selectedDates}
+                      onChange={setSelectedDates}
+                      requiredCount={fixturePlan.days}
+                      today={toKstDateString(new Date())}
+                      onFillByWeekday={
+                        hasLeagueStartsOn && dayOfWeek !== '' && time.trim() !== ''
+                          ? () =>
+                              setSelectedDates(
+                                expandWeeklyFixtureDates({
+                                  startsOn: series.startsOn,
+                                  dayOfWeek,
+                                  time,
+                                  weeksCount: fixturePlan.days,
+                                  now: new Date(),
+                                }),
+                              )
+                          : null
+                      }
+                      fillDisabledReason={
+                        !hasLeagueStartsOn
+                          ? '리그 시작일이 없어 요일로 채울 수 없어요.'
+                          : '요일과 시각을 고르면 한 번에 채울 수 있어요.'
+                      }
+                    />
+                  </div>
                   <LeagueFixturePlaceField
                     maxLength={PLACE_NAME_MAX_LENGTH.leagueFixture}
                     legend="장소"
@@ -1398,16 +1402,16 @@ export default function LeagueMatchFixturesClient({
                     <button
                       type="button"
                       onClick={onPreview}
-                      disabled={previewFixtures.isPending || !hasLeagueStartsOn || leagueEnded}
-                      className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-semibold text-[var(--text-strong)] disabled:opacity-50 md:flex-none"
+                      disabled={previewFixtures.isPending || !hasLeagueStartsOn || !canWrite || leagueEnded}
+                      className="min-h-[44px] flex-1 rounded-xl border border-[var(--border-strong)] px-4 tm-text-body-sm font-semibold text-[var(--text-strong)] disabled:opacity-50 md:flex-none"
                     >
                       미리보기
                     </button>
                     <button
                       type="button"
                       onClick={() => setRegenerateModalOpen(true)}
-                      disabled={!hasLeagueStartsOn || inProgressFixtures.length > 0 || hasSlotFixtures || leagueEnded || leagueHasOfficialResult}
-                      className="min-h-[44px] flex-[1.6] rounded-xl bg-[var(--button-fill-warning)] px-4 text-sm font-semibold text-white hover:bg-[var(--button-fill-warning-hover)] transition-colors disabled:opacity-50 md:flex-none"
+                      disabled={!hasLeagueStartsOn || !canWrite || inProgressFixtures.length > 0 || hasSlotFixtures || leagueEnded || leagueHasOfficialResult}
+                      className="min-h-[44px] flex-[1.6] rounded-xl bg-[var(--button-fill-warning)] px-4 tm-text-body-sm font-semibold text-white hover:bg-[var(--button-fill-warning-hover)] transition-colors disabled:opacity-50 md:flex-none"
                     >
                       대진 재생성
                     </button>
@@ -1506,7 +1510,7 @@ export default function LeagueMatchFixturesClient({
         <LeagueTemplateDialog
           leagueId={leagueId}
           leagueStartsOn={series.startsOn}
-          initialTeamCount={Math.min(20, Math.max(3, teamCount))}
+          initialTeamCount={Math.min(20, Math.max(2, teamCount))}
           defaultPlace={series.defaultPlace ?? null}
           recentVenues={series.recentVenues ?? []}
           defaultGameMinutes={periodDefaultMinutes}

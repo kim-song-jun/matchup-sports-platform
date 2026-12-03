@@ -2,6 +2,7 @@
 import { useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { AdminPageSkeleton } from '@/components/admin';
 import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
@@ -11,6 +12,7 @@ import {
   type LeagueConversionEntry,
 } from '@/hooks/use-league-series-conversion';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { ErrorState } from '@/components/v1-ui/primitives';
 import { extractErrorMessage } from '@/lib/error-message';
 import { leagueInputClass, leagueLabelClass } from '../../league-basic-fields';
 
@@ -137,26 +139,21 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
       lock.current = false;
     }
   };
-  if (league.isPending) return <p role="status">리그 정보를 불러오고 있어요.</p>;
+  if (league.isPending || status.isPending) return <AdminPageSkeleton />;
   if (!league.data)
     return (
-      <div>
-        <p role="alert">{extractErrorMessage(league.error, '리그 정보를 불러오지 못했어요.')}</p>
-        <button className="tm-btn tm-btn-md tm-btn-neutral" onClick={() => void league.refetch()}>
-          다시 시도
-        </button>
-      </div>
+      <ErrorState
+        message={extractErrorMessage(league.error, '리그 정보를 불러오지 못했어요.')}
+        onRetry={() => void league.refetch()}
+      />
     );
-  if (!canWrite) return <p>리그 체계를 만들 권한이 없어요.</p>;
-  if (status.isPending) return <p role="status">전환 이력을 확인하고 있어요.</p>;
+  if (!canWrite) return <p role="status" className="tm-text-label text-[var(--text-muted)]">리그 체계를 만들 권한이 없어요.</p>;
   if (status.isError)
     return (
-      <div>
-        <p role="alert">{extractErrorMessage(status.error, '전환 이력을 불러오지 못했어요.')}</p>
-        <button className="tm-btn tm-btn-md tm-btn-neutral" onClick={() => void status.refetch()}>
-          다시 시도
-        </button>
-      </div>
+      <ErrorState
+        message={extractErrorMessage(status.error, '전환 이력을 불러오지 못했어요.')}
+        onRetry={() => void status.refetch()}
+      />
     );
   if (status.data.seriesId)
     return (
@@ -175,6 +172,17 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
     return requiresReason && !reasons[entry.teamId]?.trim();
   });
   const badAssignment = hasWrongTierCounts || hasMissingReasons;
+  const commitBlockedHint = !title.trim()
+    ? '리그 체계 이름을 입력해 주세요.'
+    : !start || !end
+      ? '첫 시즌 시작일과 종료일을 입력해 주세요.'
+      : end < start
+        ? '종료일은 시작일보다 빠를 수 없어요.'
+        : hasWrongTierCounts
+          ? '티어별 배정 팀 수가 위에서 정한 인원과 맞아야 해요.'
+          : hasMissingReasons
+            ? '티어를 바꿨거나 동률 경계에 걸린 팀은 배정 사유를 입력해 주세요.'
+            : null;
   return (
     <section className="space-y-4">
       <h2 className="tm-text-body-lg font-bold">리그 체계로 전환</h2>
@@ -297,10 +305,15 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
                 .map((n, i) => `${i + 1}부 ${Object.values(assignments).filter((t) => t === i + 1).length}/${n}팀`)
                 .join(' · ')}
             </p>
+            {commitBlockedHint ? (
+              <p role="status" className="tm-text-caption text-[var(--text-muted)]">
+                {commitBlockedHint}
+              </p>
+            ) : null}
             <button
               type="button"
               className="tm-btn tm-btn-md tm-btn-primary"
-              disabled={!!badAssignment || !title.trim() || !start || !end || end < start}
+              disabled={Boolean(commitBlockedHint)}
               onClick={() => void submit()}
             >
               {commit.isPending ? '만드는 중…' : '확정하고 첫 시즌 만들기'}

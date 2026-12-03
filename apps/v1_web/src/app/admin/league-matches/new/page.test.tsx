@@ -162,8 +162,8 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
       title: '가을 풋살 리그',
       sportId: 'sport-futsal',
       regionId: 'region-1',
-      startsOn: new Date('2026-09-01T00:00:00').toISOString(),
-      endsOn: new Date('2026-10-20T23:59:59.999').toISOString(),
+      startsOn: '2026-08-31T15:00:00.000Z',
+      endsOn: '2026-10-20T14:59:59.999Z',
       teamIds: ['team-a', 'team-b'],
       genderCategory: 'male',
       // 리그는 팀 전원이 명단에 오르는 게 기본이라 팀 명단 인원은 '제한 없음'으로 시작한다.

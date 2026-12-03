@@ -40,6 +40,8 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
   const busy = saving || create.isPending;
   const choices = assignmentTimes(fixtures.map(f => ({ scheduledAt: f.startAt })), times.data?.items ?? []);
   const unavailable = times.isPending || times.isError;
+  const [onlyUnassignedCourt, setOnlyUnassignedCourt] = useState(false);
+  if (fixtures.length === 0) return <div className="min-w-0">{children}</div>;
   const close = () => { if (!busy) setOpen(false); };
   const confirmOverlap = (conflict: V1LeagueFixture) => confirm({ title: '시간·구장이 겹쳐요', confirmLabel: '그대로 배정',
     message: `${fixtureName(conflict)} 경기와 시간·구장이 겹쳐요. 그대로 배정할까요?` });
@@ -127,8 +129,20 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
       {onEditCourt && <Button variant={courtOpen ? 'primary' : 'outline'} disabled={busy} aria-expanded={courtOpen}
         onClick={() => { setCourtOpen(value => !value); setOpen(false); setError(null); }}>구장 배정</Button>}</div>
     {courtOpen && <section aria-label="구장 배정" className="flex flex-col gap-2">
-      <CompetitionFieldPicker tournamentId={leagueId} value={courtId} onChange={setCourtId} allowNew={false}
-        emptyLabel="구장 선택" disabled={busy} />
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-[200px] flex-1">
+          <CompetitionFieldPicker tournamentId={leagueId} value={courtId} onChange={setCourtId} allowNew={canWrite}
+            emptyLabel="구장 선택" disabled={busy} />
+        </div>
+        <button
+          type="button"
+          aria-pressed={onlyUnassignedCourt}
+          onClick={() => setOnlyUnassignedCourt((prev) => !prev)}
+          className="min-h-[44px] rounded-xl border border-[var(--border-strong)] px-3 tm-text-label font-medium text-[var(--text-strong)] transition-colors aria-pressed:border-blue-500 aria-pressed:bg-[var(--blue50)] aria-pressed:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+        >
+          구장 미정만
+        </button>
+      </div>
       {canWrite && courtId && <label className="tm-text-label">이 구장에 경기 배정
         <select className="tm-input" value="" disabled={busy} onChange={event => void assignCourt(event.target.value)}>
           <option value="">경기 선택</option>
@@ -137,7 +151,9 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
         </select></label>}
       {error && <p role="alert">{error}</p>}
       {fixtures.length === 0 && <p>배정할 경기가 없어요.</p>}
-      {fixtures.filter(f => !courtId || f.fieldId === courtId).map(f => <Button key={f.teamMatchId} variant="outline" disabled={!canWrite || busy || f.status === 'cancelled'}
+      {fixtures
+        .filter((f) => (!courtId || f.fieldId === courtId) && (!onlyUnassignedCourt || (!f.fieldId && (!f.placeName || f.placeName === '장소 미정'))))
+        .map(f => <Button key={f.teamMatchId} variant="outline" disabled={!canWrite || busy || f.status === 'cancelled'}
         onClick={() => onEditCourt?.(f)}>{fixtureName(f)} · {formatKstDateShort(f.startAt)} {formatKstTime(f.startAt)} · {f.placeName || '구장 미정'}</Button>)}
     </section>}
     <div className={open && wide ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_360px] items-start gap-4' : 'min-w-0'}>

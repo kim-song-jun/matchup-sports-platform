@@ -138,15 +138,7 @@ function toKstScheduleLog(startAts: readonly Date[]): { dates: string[]; time: s
   return { dates: startAts.map((at) => parts(at)[0]), time: parts(startAts[0])[1] };
 }
 
-/** 팀 명단 인원 범위. maxPlayers 가 null(제한 없음)이면 최소만 본다. */
-function assertLeagueRosterRange(minPlayers: number | undefined, maxPlayers: number | null | undefined): void {
-  if (minPlayers !== undefined && maxPlayers !== undefined && maxPlayers !== null && minPlayers > maxPlayers) {
-    throw new UnprocessableEntityException({
-      code: 'LEAGUE_ROSTER_RANGE_INVALID',
-      message: '최소 인원이 최대 인원보다 많아요.',
-    });
-  }
-}
+import { assertLeagueRosterRange } from './league-settings';
 
 /**
  * 날짜를 고르지 않은 리그의 **기본 매치데이 리듬**: 시작일부터 매주 한 매치데이.

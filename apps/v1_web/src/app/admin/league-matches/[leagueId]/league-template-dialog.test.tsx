@@ -196,7 +196,22 @@ describe('LeagueTemplateDialog', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('경기 날짜가 3일 필요해요. 0일 골랐어요.');
   });
 
-  it.each(['2', '21', 'abc', ''])('팀 수 %s 는 3~20 범위 밖이라 보내지 않는다', (value) => {
+  it('2팀 단일·홈·원정 리그도 템플릿으로 만들 수 있다', async () => {
+    const { onSubmit, onClose } = setup({ initialTeamCount: 2 });
+    expect(screen.getByText('1라운드 · 1경기를 만들어요')).toBeInTheDocument();
+
+    fillByWeekday();
+    fireEvent.click(screen.getByRole('button', { name: '빈 경기 만들기' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith({
+      teamCount: 2,
+      legs: 1,
+      schedule: { dates: ['2030-01-07'], time: '19:00' },
+    });
+  });
+
+  it.each(['1', '21', 'abc', ''])('팀 수 %s 는 2~20 범위 밖이라 보내지 않는다', (value) => {
     const { onSubmit } = setup();
     fillByWeekday();
 
@@ -204,7 +219,7 @@ describe('LeagueTemplateDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: '빈 경기 만들기' }));
 
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('팀 수는 3팀에서 20팀 사이로 입력해 주세요.');
+    expect(screen.getByRole('alert')).toHaveTextContent('팀 수는 2팀에서 20팀 사이로 입력해 주세요.');
   });
 
   it('서버가 거부하면 메시지를 보이고 입력과 창을 그대로 둔다', async () => {

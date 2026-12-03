@@ -15,7 +15,7 @@ async function setup(status: string) {
     id: 'league-1', kind: 'regular_league', title: base.title, rulesText: base.rulesText as string | null,
     regionId: base.regionId, scheduledAt: new Date(base.startsOn), scheduledEndAt: new Date(base.endsOn),
     registrationDeadlineAt: new Date(base.registrationDeadlineAt) as Date | null, plannedFixtureCount: 10 as number | null,
-    maxTeams: 8 as number | null, genderCategory: 'mixed' as string | null,
+    maxTeams: 8 as number | null, minPlayers: 1, maxPlayers: 20 as number | null, genderCategory: 'mixed' as string | null,
     updatedAt: new Date(base.expectedUpdatedAt), status, sport: { name: '풋살' },
   };
   const db = {
@@ -55,8 +55,8 @@ describe.each(['completed', 'cancelled'])('끝난 리그(%s)의 기본 정보 �
   it('바뀌지 않은 값을 그대로 보낸 저장은 잠긴 필드를 건드리지 않는다', async () => {
     const h = await setup(status);
     await updateLeagueSettings(h.prisma, h.admins, user, 'league-1',
-      { ...base, title: '이름만 변경', plannedFixtureCount: 10, maxTeams: 8, genderCategory: 'mixed' as const });
-    expect(h.readRow()).toMatchObject({ title: '이름만 변경', maxTeams: 8, plannedFixtureCount: 10, genderCategory: 'mixed' });
+      { ...base, title: '이름만 변경', plannedFixtureCount: 10, maxTeams: 8, minPlayers: 1, maxPlayers: 20, genderCategory: 'mixed' as const });
+    expect(h.readRow()).toMatchObject({ title: '이름만 변경', maxTeams: 8, minPlayers: 1, maxPlayers: 20, plannedFixtureCount: 10, genderCategory: 'mixed' });
   });
 
   it.each([
@@ -68,6 +68,9 @@ describe.each(['completed', 'cancelled'])('끝난 리그(%s)의 기본 정보 �
     ['plannedFixtureCount', { plannedFixtureCount: null }],
     ['maxTeams', { maxTeams: 16 }],
     ['maxTeams', { maxTeams: null }],
+    ['minPlayers', { minPlayers: 5 }],
+    ['maxPlayers', { maxPlayers: 15 }],
+    ['maxPlayers', { maxPlayers: null }],
     ['genderCategory', { genderCategory: 'female' as const }],
   ])('%s 를 바꾼 저장은 LEAGUE_ENDED_FIELD_LOCKED 로 거절하고 아무것도 남기지 않는다', async (field, changes) => {
     const h = await setup(status);

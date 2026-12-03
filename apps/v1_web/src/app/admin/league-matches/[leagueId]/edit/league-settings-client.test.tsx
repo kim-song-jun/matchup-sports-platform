@@ -10,7 +10,7 @@ vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => mocks.ca
 vi.mock('@/hooks/use-v1-api', () => ({ useV1MasterRegions: () => ({ data: [], isError: false }) }));
 const initial = { leagueId: 'league-test', title: '기존 리그', rulesText: '운영 안내', regionId: 'region-test',
   startsOn: '2097-12-31T15:00:00.123Z', endsOn: '2098-12-31T14:59:59.999Z',
-  registrationDeadlineAt: '2098-01-01T03:12:34.567Z', plannedFixtureCount: 12, maxTeams: null as number | null, genderCategory: null as string | null,
+  registrationDeadlineAt: '2098-01-01T03:12:34.567Z', plannedFixtureCount: 12, maxTeams: null as number | null, minPlayers: 1, maxPlayers: 20 as number | null, genderCategory: null as string | null,
   updatedAt: '2026-10-13T00:00:00.123Z', status: 'draft', sportName: '풋살' };
 const path = '*/api/v1/admin/league-matches/league-test/settings';
 let stored = { ...initial };
@@ -132,10 +132,11 @@ describe('실제 설정 hook/API를 통한 별도 리그 수정 화면', () => {
     expect(await screen.findByLabelText('리그 이름')).toBeEnabled();
     expect(screen.getByLabelText('지역')).toBeEnabled();
     expect(screen.getByLabelText('설명·운영 안내')).toBeEnabled();
-    for (const label of ['시작일', '종료일', '신청 마감 (한국 시간)', '총 경기 수 (선택)', '참가팀 정원 (선택)']) {
+    for (const label of ['시작일', '종료일', '신청 마감 (한국 시간)', '총 경기 수 (선택)', '참가팀 정원 (선택)', '최소 (명)', '최대 (명)', '제한 없음']) {
       expect(screen.getByLabelText(label)).toBeDisabled();
     }
     expect(screen.getByText(/이름·설명·지역만 수정할 수 있어요/)).toBeInTheDocument();
+    expect(screen.getByText(/명단 인원·성별은 순위와 정산 기록의 근거라서 잠겨 있어요/)).toBeInTheDocument();
     const gender = within(screen.getByRole('group', { name: '성별 카테고리' }));
     for (const name of ['혼성', '남성부', '여성부']) {
       expect(gender.getByRole('radio', { name })).toBeDisabled();
@@ -175,5 +176,26 @@ describe('실제 설정 hook/API를 통한 별도 리그 수정 화면', () => {
     expect(await screen.findByLabelText('리그 이름')).toBeDisabled();
     expect(screen.getByRole('button', { name: '변경사항 저장' })).toBeDisabled();
     expect(submitted).toBeUndefined();
+  });
+
+  it('팀 명단 인원을 수정하거나 제한 없음으로 풀 수 있고, 최소 > 최대는 막는다', async () => {
+    mount();
+    expect(await screen.findByLabelText('최소 (명)')).toHaveValue(1);
+    expect(screen.getByLabelText('최대 (명)')).toHaveValue(20);
+    expect(screen.getByText('비워 두면 마감 시각 없이 「접수 마감하기」를 누를 때까지 신청을 받아요.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('최소 (명)'), { target: { value: '15' } });
+    fireEvent.change(screen.getByLabelText('최대 (명)'), { target: { value: '10' } });
+    expect(screen.getByText('최소 인원이 최대 인원보다 많아요.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '변경사항 저장' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('최소 (명)'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('최대 (명)'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: '변경사항 저장' }));
+    await waitFor(() => expect(submitted).toMatchObject({ minPlayers: 5, maxPlayers: 12 }));
+
+    fireEvent.click(screen.getByLabelText('제한 없음'));
+    fireEvent.click(screen.getByRole('button', { name: '변경사항 저장' }));
+    await waitFor(() => expect(submitted).toMatchObject({ minPlayers: 1, maxPlayers: null }));
   });
 });

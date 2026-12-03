@@ -195,4 +195,18 @@ describe('league time assignment through the league API', () => {
     fireEvent.change(select, { target: { value: stamp } });
     expect(onChange).toHaveBeenCalledWith('2026-11-21T10:00');
   });
+
+  it('경기가 없으면 시간 배정과 구장 배정 버튼을 숨기고 본문만 보여 준다', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <LeagueTimeAssignment leagueId="l1" fixtures={[]} canWrite fixtureName={f => f.title} refresh={async () => ({ isError: false })} showToast={vi.fn()}>
+          <p>빈 보드 본문</p>
+        </LeagueTimeAssignment>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('빈 보드 본문')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '시간 배정' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '구장 배정' })).toBeNull();
+  });
 });

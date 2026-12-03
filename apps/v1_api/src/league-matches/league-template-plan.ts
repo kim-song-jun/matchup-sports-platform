@@ -1,6 +1,6 @@
 import { generateRoundRobinFixtures, matchdayCountOf, resolveFixtureTimeSlots } from './round-robin-schedule';
 
-export const LEAGUE_TEMPLATE_MIN_TEAMS = 3;
+export const LEAGUE_TEMPLATE_MIN_TEAMS = 2;
 export const LEAGUE_TEMPLATE_MAX_TEAMS = 20;
 
 export type LeagueTemplatePlan = {

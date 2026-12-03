@@ -142,18 +142,20 @@ describe('LeagueAdminShell', () => {
       expect(within(openMore()).getByRole('link', { name: '다음 시즌 관리' })).toHaveAttribute('href', '/admin/league-matches/league-1/next-season');
     });
 
-    it('앞 다섯 섹션은 탭이고 나머지는 더보기「사후」에 있으며, 각 섹션은 리그 아래 자기 주소를 가진다', () => {
+    it('앞 여섯 섹션은 탭이고 나머지는 더보기「사후」에 있으며, 각 섹션은 리그 아래 자기 주소를 가진다', () => {
       renderShell();
 
       const bar = screen.getByRole('navigation', { name: '리그 관리 섹션' });
       const tabHref = (name: string | RegExp) => within(bar).getByRole('link', { name }).getAttribute('href');
       expect(within(bar).getAllByRole('link').map((link) => link.textContent)).toEqual([
+        '개요',
         '일정2',
         '신청 관리',
         '징계 현황',
         '리그 정보',
         '경기 규칙',
       ]);
+      expect(tabHref('개요')).toBe('/admin/league-matches/league-1/overview');
       expect(tabHref(/^일정/)).toBe('/admin/league-matches/league-1/schedule');
       expect(tabHref(/^신청 관리/)).toBe('/admin/league-matches/league-1/registrations');
       // 리그 정보의 주소는 예전 "리그 수정" 그대로라 이미 걸려 있는 링크가 깨지지 않는다.

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   useV1AdminTournamentSponsors,
@@ -10,6 +10,7 @@ import {
   useV1UploadImages,
 } from '@/hooks/use-v1-api';
 import { AdminCardList, AdminEmpty } from '@/components/admin';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { extractErrorMessage } from '@/lib/error-message';
 import { TournamentSponsorForm } from './tournament-sponsors-form';
 import { TournamentSponsorsPreview } from './tournament-sponsors-preview';
@@ -38,6 +39,8 @@ export function TournamentSponsorsTab({
   const updateSponsor = useV1UpdateTournamentSponsor(tournamentId);
   const deactivateSponsor = useV1DeactivateTournamentSponsor(tournamentId);
   const uploadImages = useV1UploadImages();
+  const { confirm: confirmDialog, ConfirmModal } = useConfirm();
+  const formAnchorRef = useRef<HTMLDivElement>(null);
   const sponsors = data?.items ?? [];
   const formMode = editingSponsorId ? 'update' : 'create';
   const formPending = createSponsor.isPending || updateSponsor.isPending;
@@ -102,9 +105,22 @@ export function TournamentSponsorsTab({
   const startEdit = (sponsor: V1AdminTournamentSponsor) => {
     setForm(formFromSponsor(sponsor));
     setEditingSponsorId(sponsor.id);
+    setTimeout(() => {
+      const container = formAnchorRef.current;
+      container?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      const firstInput = container?.querySelector<HTMLInputElement>('input[type="text"]');
+      firstInput?.focus();
+    }, 0);
   };
 
-  const handleDeactivate = (sponsor: V1AdminTournamentSponsor) => {
+  const handleDeactivate = async (sponsor: V1AdminTournamentSponsor) => {
+    const ok = await confirmDialog({
+      title: '협찬 정보를 비공개로 전환할까요?',
+      message: `${sponsor.name} 협찬이 대회 공개 화면과 캠페인에서 숨겨져요.`,
+      confirmLabel: '비공개로 전환',
+      tone: 'danger',
+    });
+    if (!ok) return;
     deactivateSponsor.mutate(sponsor.id, {
       onSuccess: () => {
         if (editingSponsorId === sponsor.id) resetForm();
@@ -115,20 +131,33 @@ export function TournamentSponsorsTab({
     });
   };
 
+  const handleActivate = (sponsor: V1AdminTournamentSponsor) => {
+    updateSponsor.mutate(
+      { sponsorId: sponsor.id, body: { isActive: true } },
+      {
+        onSuccess: () => showToast('협찬 정보를 공개로 전환했어요.', 'success'),
+        onError: (err) =>
+          showToast(extractErrorMessage(err, '협찬 정보를 공개로 전환하지 못했어요.'), 'error'),
+      },
+    );
+  };
+
   return (
     <div className="tm-content-enter flex flex-col gap-6">
       {canWrite ? (
-        <TournamentSponsorForm
-          form={form}
-          mode={formMode}
-          pending={formPending}
-          uploadingLogo={uploadImages.isPending}
-          logoUploadError={logoUploadError}
-          onSelectLogo={(file) => void handleSelectLogo(file)}
-          setField={setField}
-          onSubmit={handleSubmit}
-          onCancel={editingSponsorId ? resetForm : undefined}
-        />
+        <div ref={formAnchorRef}>
+          <TournamentSponsorForm
+            form={form}
+            mode={formMode}
+            pending={formPending}
+            uploadingLogo={uploadImages.isPending}
+            logoUploadError={logoUploadError}
+            onSelectLogo={(file) => void handleSelectLogo(file)}
+            setField={setField}
+            onSubmit={handleSubmit}
+            onCancel={editingSponsorId ? resetForm : undefined}
+          />
+        </div>
       ) : (
         <p
           className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--text-muted)]"
@@ -168,20 +197,29 @@ export function TournamentSponsorsTab({
                   <button
                     type="button"
                     onClick={() => startEdit(sponsor)}
-                    className="min-h-[44px] rounded-lg bg-[var(--surface-soft)] px-3 text-xs font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--border)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                    className="tm-btn tm-btn-sm tm-btn-neutral"
                   >
                     수정
                   </button>
                   {sponsor.isActive ? (
                     <button
                       type="button"
-                      onClick={() => handleDeactivate(sponsor)}
+                      onClick={() => void handleDeactivate(sponsor)}
                       disabled={deactivateSponsor.isPending}
-                      className="min-h-[44px] rounded-lg bg-[var(--red50)] px-3 text-xs font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--tint-red)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      className="tm-btn tm-btn-sm tm-btn-danger"
                     >
                       비공개
                     </button>
-                  ) : null}
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleActivate(sponsor)}
+                      disabled={updateSponsor.isPending}
+                      className="tm-btn tm-btn-sm tm-btn-outline"
+                    >
+                      공개
+                    </button>
+                  )}
                 </>
               )
             : undefined
@@ -189,6 +227,7 @@ export function TournamentSponsorsTab({
       />
 
       {!isPending && !isError ? <TournamentSponsorsPreview sponsors={sponsors} /> : null}
+      {ConfirmModal}
     </div>
   );
 }

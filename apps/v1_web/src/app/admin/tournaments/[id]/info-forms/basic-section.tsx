@@ -19,6 +19,15 @@ const STAGED_FORMAT_HINT = '여러 단계는 새 대회를 만들 때 고를 수
 
 const FORMAT_LOCKED_BY_BRACKET = '대진이 있어서 진행 방식을 바꿀 수 없어요. 바꾸려면 「대진」에서 경기와 조를 모두 지워 주세요.';
 
+const SPORT_CHANGE_RESET_HINT = '종목을 바꾸면 출전 인원과 경기 시간 설정이 새 종목 기본값으로 초기화돼요.';
+
+function sportLockReason(tournament: V1Tournament): string | null {
+  if (tournament.status === 'in_progress' || tournament.status === 'completed') {
+    return '대회가 시작된 뒤에는 종목을 바꿀 수 없어요.';
+  }
+  return tournament.sportChangeBlockedReason ?? null;
+}
+
 /**
  * 진행 방식을 바꿀 수 없는 이유 — 바꿀 수 있으면 null.
  * 서버 사유는 시작된 뒤와 대진·조가 있을 때 둘뿐이라, 시작 여부를 먼저 걸러 내면 남은 서버 사유는 대진·조 때문이다.
@@ -60,6 +69,9 @@ function BasicForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
   const { draft, initial, set, fail, errorFor } = useSectionDraft(base, toDraft, onDirtyChange);
   const { data: sports } = useV1MasterSports();
   const lockReason = formatLockReason(base);
+  const sportLock = sportLockReason(base);
+  const hasExistingQuotas =
+    base.genderMinMale !== null || base.genderMaxMale !== null || base.genderMinFemale !== null || base.genderMaxFemale !== null;
   const formats = selectableFormats(base.format);
   const formatHint = lockReason ?? (canPickStagedFormat(base.format) ? FORMAT_FREE_HINT : `${FORMAT_FREE_HINT} ${STAGED_FORMAT_HINT}`);
   const titleId = infoFieldId('title');
@@ -82,13 +94,13 @@ function BasicForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
     <div>
       <FormGroup>
         <div className="flex flex-col gap-4">
-          <Field id={infoFieldId('sportId')} label="종목">
+          <Field id={infoFieldId('sportId')} label="종목" hint={sportLock ?? SPORT_CHANGE_RESET_HINT}>
             {(control) => (
               <select
                 {...control}
                 value={draft.sportId}
                 onChange={(event) => set('sportId', event.target.value)}
-                disabled={disabled || !sports}
+                disabled={disabled || !sports || sportLock !== null}
                 className={`${fieldInputCls} ${fieldBorderCls(false)}`}
               >
                 {(sports ?? []).map((sport) => (
@@ -131,6 +143,16 @@ function BasicForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
           defaultValue="none"
           disabled={disabled}
         />
+        {draft.gender === 'mixed' && initial.gender !== 'mixed' ? (
+          <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+            혼성 세부 인원 제한(쿼터)은 「참가」에서 설정할 수 있어요.
+          </p>
+        ) : null}
+        {draft.gender !== 'mixed' && initial.gender === 'mixed' && hasExistingQuotas ? (
+          <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--orange700)]">
+            혼성 외 성별로 바꾸면 기존 남녀 인원 쿼터 설정이 초기화돼요.
+          </p>
+        ) : null}
       </FormGroup>
     </div>
   );
@@ -140,8 +162,9 @@ export const basicSection: InfoSectionDefinition = {
   key: 'basic',
   rows({ tournament, sportName }) {
     const lockReason = formatLockReason(tournament);
+    const sportLock = sportLockReason(tournament);
     return [
-      { key: 'sport', label: '종목', value: sportName ?? '—' },
+      { key: 'sport', label: '종목', value: sportName ?? '—', ...(sportLock ? { note: sportLock } : {}) },
       { key: 'title', label: '대회명', value: tournament.title },
       {
         key: 'format',

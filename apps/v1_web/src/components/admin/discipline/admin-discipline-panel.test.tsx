@@ -65,11 +65,11 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function renderPanel() {
+function renderPanel(rulesHref?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <AdminDisciplinePanel competitionId="cup-1" />
+      <AdminDisciplinePanel competitionId="cup-1" rulesHref={rulesHref} />
     </QueryClientProvider>,
   );
 }
@@ -148,11 +148,12 @@ describe('AdminDisciplinePanel', () => {
     expect(suspended).not.toHaveClass('tm-chip-active');
   });
 
-  it('정지 규정이 없는 대회는 안내만 보인다', async () => {
+  it('정지 규정이 없는 대회는 안내와 규정 설정 링크를 보인다', async () => {
     respond = () => HttpResponse.json({ status: 'success', data: overview({ rules: null, summary: { suspended: 0, imminent: 0, withCards: 0 }, players: [] }), timestamp: NOW });
-    renderPanel();
+    renderPanel('/admin/tournaments/cup-1/info?edit=rules');
     expect(await screen.findByText('정지 규정이 없는 대회예요')).toBeInTheDocument();
     expect(screen.getByText('규정을 켜면 정지·경고 임박 선수가 여기 모여요.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '규정 설정하기' })).toHaveAttribute('href', '/admin/tournaments/cup-1/info?edit=rules');
     expect(screen.queryByRole('button', { name: /정지 중/ })).toBeNull();
   });
 

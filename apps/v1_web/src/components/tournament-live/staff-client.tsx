@@ -5,6 +5,7 @@ import { MapPin, UserPlus } from 'lucide-react';
 import {
   useV1CreateTournamentField,
   useV1ImportTournamentFieldPlaces,
+  useV1UpdateTournamentField,
   useV1GrantTournamentStaff,
   useV1RevokeTournamentStaff,
   useV1TournamentFields,
@@ -91,13 +92,70 @@ function TournamentFieldsSection({
   queryError?: string;
   onRetry: () => void;
 }) {
-  // 등록·가져오기는 canCreate(활성 플랫폼 운영자)만 누르고 이 사람은 게이트 면제라 오류를 그대로 그린다.
+  // 등록·수정은 canCreate(활성 플랫폼 운영자)만 누르고 이 사람은 게이트 면제라 오류를 그대로 그린다.
   const create = useV1CreateTournamentField(tournamentId);
+  const updateField = useV1UpdateTournamentField(tournamentId);
   const importPlaces = useV1ImportTournamentFieldPlaces(tournamentId);
   const [name, setName] = useState('');
+  const [editingFieldId, setEditingFieldId] = useState<string | null>(null);
+  const [editingName, setEditingName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const { confirm, ConfirmModal } = useConfirm();
+
+  const trimmedEditName = editingName.trim();
+  const isDuplicateEditName =
+    editingFieldId !== null &&
+    trimmedEditName.length > 0 &&
+    fields.some((f) => f.id !== editingFieldId && f.name.trim().toLowerCase() === trimmedEditName.toLowerCase());
+
+  function startEditField(field: V1TournamentField) {
+    setError(null);
+    setNotice(null);
+    setEditingFieldId(field.id);
+    setEditingName(field.name);
+  }
+
+  function handleRenameSubmit(e: React.FormEvent, field: V1TournamentField) {
+    e.preventDefault();
+    if (!trimmedEditName || isDuplicateEditName || updateField.isPending) return;
+    if (trimmedEditName === field.name.trim()) {
+      setEditingFieldId(null);
+      return;
+    }
+    setError(null);
+    setNotice(null);
+    updateField.mutate(
+      { fieldId: field.id, expectedVersion: field.version ?? 0, name: trimmedEditName, syncAssignedFixtures: true },
+      {
+        onSuccess: (updated) => {
+          setEditingFieldId(null);
+          setNotice(`${updated.name} 구장 이름을 바꿨어요.`);
+        },
+        onError: (mutationError) => {
+          setError(extractErrorMessage(mutationError, '구장 이름을 바꾸지 못했어요.'));
+        },
+      },
+    );
+  }
+
+  function handleToggleFieldActive(field: V1TournamentField) {
+    if (updateField.isPending) return;
+    const nextActive = field.active === false;
+    setError(null);
+    setNotice(null);
+    updateField.mutate(
+      { fieldId: field.id, expectedVersion: field.version ?? 0, active: nextActive },
+      {
+        onSuccess: (updated) => {
+          setNotice(nextActive ? `${updated.name} 구장을 다시 사용해요.` : `${updated.name} 구장을 사용 안 함으로 바꿨어요.`);
+        },
+        onError: (mutationError) => {
+          setError(extractErrorMessage(mutationError, '구장 상태를 바꾸지 못했어요.'));
+        },
+      },
+    );
+  }
 
   const trimmedName = name.trim();
   // Match the server's trimmed/case-insensitive name check before submitting.
@@ -166,17 +224,74 @@ function TournamentFieldsSection({
         </p>
       ) : (
         <ul className="flex flex-wrap gap-2" role="list">
-          {fields.map((field) => (
-            <li
-              key={field.id}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-soft)] px-3 py-1 text-[length:var(--font-size-label)] text-[var(--text-body)]"
-            >
-              {field.name}
-              {field.active === false ? (
-                <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">사용 안 함</span>
-              ) : null}
-            </li>
-          ))}
+          {fields.map((field) => {
+            const isEditing = canCreate && editingFieldId === field.id;
+            if (isEditing) {
+              return (
+                <li key={field.id} className="w-full">
+                  <form onSubmit={(e) => handleRenameSubmit(e, field)} noValidate className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-2">
+                    <input
+                      type="text"
+                      aria-label={`${field.name} 새 이름`}
+                      value={editingName}
+                      onChange={(e) => setEditingName(e.target.value)}
+                      maxLength={120}
+                      disabled={updateField.isPending}
+                      className="tm-text-input h-[44px] min-h-[44px] min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!trimmedEditName || isDuplicateEditName || updateField.isPending}
+                      className="tm-btn tm-btn-sm tm-btn-primary min-h-[44px] px-3"
+                    >
+                      {updateField.isPending ? '저장 중…' : '저장'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingFieldId(null)}
+                      disabled={updateField.isPending}
+                      className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px] px-3"
+                    >
+                      취소
+                    </button>
+                  </form>
+                </li>
+              );
+            }
+            return (
+              <li
+                key={field.id}
+                className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[var(--surface-soft)] px-3 py-1 text-[length:var(--font-size-label)] text-[var(--text-body)]"
+              >
+                <span className={field.active === false ? 'line-through text-[var(--text-muted)]' : ''}>{field.name}</span>
+                {field.active === false ? (
+                  <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">사용 안 함</span>
+                ) : null}
+                {canCreate ? (
+                  <span className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`${field.name} 이름 변경`}
+                      onClick={() => startEditField(field)}
+                      disabled={updateField.isPending}
+                      className="min-h-[44px] px-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--blue700)] hover:underline focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+                    >
+                      이름 변경
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={field.active === false ? `${field.name} 다시 사용` : `${field.name} 사용 안 함`}
+                      onClick={() => handleToggleFieldActive(field)}
+                      disabled={updateField.isPending}
+                      className="min-h-[44px] px-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+                    >
+                      {field.active === false ? '다시 사용' : '사용 안 함'}
+                    </button>
+                  </span>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -364,18 +479,7 @@ export function StaffClient({ tournamentId }: Props) {
           </div>
         </>
       ) : staff.isError ? (
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-          <p className="text-sm text-[var(--red700)] font-medium">
-            {extractErrorMessage(staff.error, '스태프 목록을 불러오지 못했어요.')}
-          </p>
-          <button
-            type="button"
-            onClick={() => void staff.refetch()}
-            className="text-sm text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
-            다시 시도하기
-          </button>
-        </div>
+        <ErrorState message={extractErrorMessage(staff.error, '스태프 목록을 불러오지 못했어요.')} onRetry={() => void staff.refetch()} />
       ) : items.length === 0 ? (
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
           <AdminEmpty title="배정된 스태프가 없어요" />
@@ -389,7 +493,7 @@ export function StaffClient({ tournamentId }: Props) {
                 <thead className="sticky top-0 bg-[var(--surface-soft)] border-b border-[var(--border)]">
                   <tr>
                     <th scope="col" className="px-4 py-3 text-left font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)]">
-                      역할
+                      스태프 · 역할
                     </th>
                     <th scope="col" className="px-4 py-3 text-left font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)]">
                       담당 범위
@@ -535,6 +639,7 @@ export function StaffClient({ tournamentId }: Props) {
           roleOptions={grantableRoles}
           tournamentKind={tournament.data?.kind}
           fields={fields.data?.items ?? []}
+          canCreateField={role === 'PLATFORM_OPS'}
           pending={grant.isPending}
           errorMessage={grantError}
         />

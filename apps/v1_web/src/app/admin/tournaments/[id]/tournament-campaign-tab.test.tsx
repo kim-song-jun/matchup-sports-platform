@@ -377,4 +377,18 @@ describe('TournamentCampaignTab', () => {
     expect(screen.queryByRole('button', { name: '공개하기' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '보관하기' })).not.toBeInTheDocument();
   });
+
+  it('renders a clickable public campaign link and copies campaign URL', async () => {
+    Object.assign(mocks.campaignQuery, { data: campaign });
+    const showToast = vi.fn();
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<TournamentCampaignTab tournamentId="tournament-1" canWrite showToast={showToast} />);
+
+    const link = screen.getByRole('link', { name: /공개 페이지 열기/ });
+    expect(link).toHaveAttribute('href', '/tournaments/campaigns/teameet-futsal-cup');
+    await user.click(screen.getByRole('button', { name: /링크 복사/ }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/tournaments/campaigns/teameet-futsal-cup'));
+  });
 });

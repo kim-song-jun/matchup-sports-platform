@@ -8,6 +8,7 @@ import { parseInfoEditParam, type TournamentInfoSectionKey } from './info-sectio
 /** 대회 정보 화면에서 열려 있는 수정 섹션 — 주소의 `?edit=` 가 출처다. */
 export function useInfoEditParam(): {
   section: TournamentInfoSectionKey | null;
+  field?: string;
   open: (key: TournamentInfoSectionKey) => void;
   close: () => void;
 } {
@@ -15,6 +16,7 @@ export function useInfoEditParam(): {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const raw = searchParams.get('edit');
+  const rawField = searchParams.get('field')?.trim() || undefined;
   // 닫을 때는 시트를 먼저 걷어 뒤로가기 표식을 회수하고 그 뒤에 주소를 바꾼다. 주소를 먼저 바꾸면
   // `?edit=` 가 남은 항목이 뒤에 깔려 뒤로가기가 시트를 다시 연다.
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -24,8 +26,13 @@ export function useInfoEditParam(): {
   const replaceEdit = useCallback(
     (key: TournamentInfoSectionKey | null) => {
       const params = new URLSearchParams(searchParams.toString());
-      if (key) params.set('edit', key);
-      else params.delete('edit');
+      if (key) {
+        params.set('edit', key);
+        params.delete('field');
+      } else {
+        params.delete('edit');
+        params.delete('field');
+      }
       const query = params.toString();
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     },
@@ -39,8 +46,10 @@ export function useInfoEditParam(): {
     );
   }, [raw, replaceEdit]);
 
+  const section = raw !== null && raw === dismissed ? null : parseInfoEditParam(raw);
   return {
-    section: raw !== null && raw === dismissed ? null : parseInfoEditParam(raw),
+    section,
+    field: section ? rawField : undefined,
     open: replaceEdit,
     close,
   };

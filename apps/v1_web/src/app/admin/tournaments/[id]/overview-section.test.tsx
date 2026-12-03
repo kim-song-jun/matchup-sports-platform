@@ -104,8 +104,8 @@ describe('TournamentOverviewSection — 채워야 할 설정', () => {
       operationCounts: { registrations: 5, fixtures: 0, announcements: 0 },
     });
 
-    expect(within(row('장소')).getByRole('link', { name: '장소 정하기' })).toHaveAttribute('href', `${BASE}/info?edit=schedule`);
-    expect(within(row('정산 계좌')).getByRole('link')).toHaveAttribute('href', `${BASE}/info?edit=entry`);
+    expect(within(row('장소')).getByRole('link', { name: '장소 정하기' })).toHaveAttribute('href', `${BASE}/info?edit=schedule&field=venue`);
+    expect(within(row('정산 계좌')).getByRole('link')).toHaveAttribute('href', `${BASE}/info?edit=entry&field=bankAccount`);
     expect(within(row('대진')).getByRole('link')).toHaveAttribute('href', `${BASE}/bracket`);
     expect(within(row('공지')).getByRole('link')).toHaveAttribute('href', `${BASE}/announcements`);
     expect(within(row('공지')).queryByText(/공지로 남겨요/)).toBeNull();
@@ -117,7 +117,7 @@ describe('TournamentOverviewSection — 채워야 할 설정', () => {
 
     expect(within(row('장소')).getByRole('link')).toHaveAttribute(
       'href',
-      '/tournament-management/tournaments/tournament-1/info?edit=schedule',
+      '/tournament-management/tournaments/tournament-1/info?edit=schedule&field=venue',
     );
     expect(within(row('공지')).getByRole('link')).toHaveAttribute(
       'href',

@@ -186,7 +186,7 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
 
   return (
     <TournamentAdminProvider
-      value={{ tournamentId: id, basePath, role, canWrite, showToast, overviewAdvance: advanceInHeader ? null : advance }}
+      value={{ tournamentId: id, basePath, liveBase: opsAccess.base, role, canWrite, showToast, overviewAdvance: advanceInHeader ? null : advance }}
     >
       <TournamentDetailHeader
         title={tournament.title}

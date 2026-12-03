@@ -260,7 +260,15 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         <ErrorState message={extractErrorMessage(board.error, '운영 보드를 불러오지 못했어요.')} onRetry={refresh} />
       ) : cards.length === 0 ? (
         <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
-          <AdminEmpty title="아직 대진이 없어요" description="대진을 만들면 여기에서 경기를 운영해요." />
+          <AdminEmpty
+            title="아직 대진이 없어요"
+            description="대진을 만들면 여기에서 경기를 운영해요."
+            action={
+              <Link href={`${managementBase}/bracket`} className="tm-btn tm-btn-md tm-btn-primary">
+                대진 만들기
+              </Link>
+            }
+          />
         </div>
       ) : (
         <>

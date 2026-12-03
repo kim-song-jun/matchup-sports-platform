@@ -69,4 +69,18 @@ describe('AnnouncementsTab category round-trip', () => {
     expect(screen.queryByRole('button', { name: `"${announcement.title}" 발행` })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('제목')).not.toBeInTheDocument();
   });
+
+  it('shows edit heading and confirms before publishing a draft announcement', async () => {
+    const user = userEvent.setup();
+    render(<AnnouncementsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: `"${announcement.title}" 수정` }));
+    expect(screen.getByRole('heading', { name: '공지 수정' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '취소' }));
+
+    await user.click(screen.getByRole('button', { name: `"${announcement.title}" 발행` }));
+    expect(publishMutate).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: '발행' }));
+    expect(publishMutate).toHaveBeenCalledWith('ann-1', expect.any(Object));
+  });
 });

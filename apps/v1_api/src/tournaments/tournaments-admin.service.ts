@@ -83,7 +83,7 @@ function nullableText(value: string | null | undefined): string | null | undefin
  * void 로는 구조적으로 0이 되지 않는다). 되돌릴 방법이 있는데 없다고 믿게 두면 안 된다.
  */
 const LINEUP_LOCK_ESCAPE_HINT =
-  '꼭 바꿔야 하면 대회 설정 변경에서 소급 영향을 확인한 뒤 진행할 수 있어요.';
+  '이미 경기가 시작되었거나 결과가 기록되어 이 화면에서는 바꿀 수 없어요.';
 
 /**
  * 출전 인원·교체 설정 잠금 메시지에 쓸 라벨. 두 필드군은 같은 competition config 버전에
@@ -222,10 +222,12 @@ export class TournamentsAdminService {
     // 안전하게 degrade하지, 여기서 크래시하지 않는다.
     const lineup = await this.loadLineupInfo(row.sport?.code, row.competitionConfigVersionId);
     const formatChangeBlockedReason = await this.getFormatChangeBlockedReason(this.prisma, tournamentId, row.status);
+    const sportChangeBlockedReason = await this.getSportChangeBlockedReason(this.prisma, tournamentId, row.status);
     const tieBreakOrderBlockedReason = await this.getTieBreakOrderBlockedReason(this.prisma, tournamentId);
     const sixTeamDirectFinalOrderBlockedReason = await this.getSixTeamOrderBlockedReason(this.prisma, tournamentId, row.sixTeamBracket);
     return {
       formatChangeBlockedReason,
+      sportChangeBlockedReason,
       tieBreakOrderBlockedReason,
       sixTeamDirectFinalOrderBlockedReason,
       ...(row.stagePlan ? { stageTieBreak: await loadStageTieBreakView(this.prisma, row) } : {}),
@@ -1313,23 +1315,32 @@ export class TournamentsAdminService {
     if (message) throw new ConflictException({ code: 'SIX_TEAM_ORDER_LOCKED', message });
   }
 
+  /** 대진이 만들어졌거나 대회가 시작된 뒤에는 종목을 바꿀 수 없는 이유를 돌려준다(변경 가능하면 null). */
+  private async getSportChangeBlockedReason(
+    client: Pick<Prisma.TransactionClient, 'v1TournamentMatchDetails'>,
+    tournamentId: string,
+    status: string,
+  ): Promise<string | null> {
+    if (status === 'in_progress' || status === 'completed') {
+      return '대회가 시작된 뒤에는 종목을 바꿀 수 없어요.';
+    }
+    const fixtureCount = await client.v1TournamentMatchDetails.count({
+      where: { tournamentId, teamMatch: { deletedAt: null } },
+    });
+    return fixtureCount > 0 ? '대진이 만들어진 뒤에는 종목을 바꿀 수 없어요.' : null;
+  }
+
   /** 대진이 만들어졌거나 대회가 시작된 뒤에는 종목을 바꿀 수 없다. */
   private async assertSportChangeAllowed(
     client: Pick<Prisma.TransactionClient, 'v1TournamentMatchDetails'>,
     tournamentId: string,
     status: string,
   ) {
-    if (status === 'in_progress' || status === 'completed') {
+    const message = await this.getSportChangeBlockedReason(client, tournamentId, status);
+    if (message) {
       throw new ConflictException({
         code: 'TOURNAMENT_SPORT_LOCKED',
-        message: '대회가 시작된 뒤에는 종목을 바꿀 수 없어요.',
-      });
-    }
-    const fixtureCount = await client.v1TournamentMatchDetails.count({ where: { tournamentId } });
-    if (fixtureCount > 0) {
-      throw new ConflictException({
-        code: 'TOURNAMENT_SPORT_LOCKED',
-        message: '대진이 만들어진 뒤에는 종목을 바꿀 수 없어요.',
+        message,
       });
     }
   }

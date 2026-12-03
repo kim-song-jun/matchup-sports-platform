@@ -33,7 +33,9 @@ function tournament(overrides: Partial<V1Tournament> = {}): V1Tournament {
     bracketPublishScheduledAt: null,
     coverImageUrl: '/uploads/2026/08/cover.webp',
     entryFee: 50000,
+    bankName: '국민은행',
     bankAccount: '123-456-7890',
+    bankHolder: '티밋',
     prizePool: 1000000,
     prizeSummary: null,
     prizeBreakdown: null,
@@ -138,10 +140,10 @@ describe('buildTournamentSetupItems', () => {
   it('info 항목은 ?edit= 딥링크로, 스태프 면 basePath 에서도 그 경로를 쓴다', () => {
     const [venue] = buildTournamentSetupItems(tournament({ venue: null }), NOW, BASE);
     expect(venue.key).toBe('venue');
-    expect(venue.href).toBe('/admin/tournaments/tournament-1/info?edit=schedule');
+    expect(venue.href).toBe('/admin/tournaments/tournament-1/info?edit=schedule&field=venue');
 
     const [staffVenue] = buildTournamentSetupItems(tournament({ venue: null }), NOW, STAFF_BASE);
-    expect(staffVenue.href).toBe('/tournament-management/tournaments/tournament-1/info?edit=schedule');
+    expect(staffVenue.href).toBe('/tournament-management/tournaments/tournament-1/info?edit=schedule&field=venue');
   });
 
   it('경기가 없으면 편성부터, 있으면 공개 여부를 지적하고 예약 공개 시각이 지난 대진표는 미공개로 보지 않는다', () => {

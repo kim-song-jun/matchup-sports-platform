@@ -9,6 +9,7 @@ import type { V1AdminTournamentReview } from '@/types/api';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { extractErrorMessage } from '@/lib/error-message';
 import { AdminEmpty, AdminListSkeleton } from '@/components/admin';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { PaginationBar } from '@/components/v1-ui/pagination-bar';
 import { formatDate } from './tournament-admin-shared';
 import {
@@ -20,6 +21,8 @@ import {
 // ── ReviewsTab (리뷰 모더레이션) ──────────────────────────────────────────
 
 const REVIEWS_PAGE_SIZE = 10;
+
+type VisibilityFilter = 'all' | 'visible' | 'hidden';
 
 export function ReviewsTab({
   tournamentId,
@@ -33,8 +36,10 @@ export function ReviewsTab({
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+  const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all');
   const [hideTarget, setHideTarget] = useState<V1AdminTournamentReview | null>(null);
   const [hideReason, setHideReason] = useState('');
+  const { confirm: confirmDialog, ConfirmModal } = useConfirm();
 
   const { data, isPending, isError, error, refetch, isFetching } = useV1AdminTournamentReviews(
     tournamentId,
@@ -44,6 +49,11 @@ export function ReviewsTab({
   const unhideReview = useV1UnhideReview(tournamentId);
 
   const reviews = data?.items ?? [];
+  const filteredReviews = reviews.filter((review) => {
+    if (visibilityFilter === 'visible') return !review.hiddenAt;
+    if (visibilityFilter === 'hidden') return Boolean(review.hiddenAt);
+    return true;
+  });
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / REVIEWS_PAGE_SIZE));
 
@@ -74,7 +84,13 @@ export function ReviewsTab({
     );
   };
 
-  const handleUnhide = (review: V1AdminTournamentReview) => {
+  const handleUnhide = async (review: V1AdminTournamentReview) => {
+    const ok = await confirmDialog({
+      title: '리뷰를 다시 공개할까요?',
+      message: `${review.authorNickname}님의 리뷰가 참가자에게 다시 보여요.`,
+      confirmLabel: '공개로 전환',
+    });
+    if (!ok) return;
     unhideReview.mutate(
       { reviewId: review.id },
       {
@@ -87,7 +103,7 @@ export function ReviewsTab({
   };
 
   return (
-    <div className="tm-content-enter p-4">
+    <div className="tm-content-enter">
       <div className="mb-4">
         <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">리뷰 관리</h3>
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">
@@ -124,11 +140,29 @@ export function ReviewsTab({
         </div>
         <button
           type="submit"
-          className="h-[44px] px-4 inline-flex items-center justify-center bg-[var(--surface-soft)] text-[var(--text-body)] text-[length:var(--font-size-label)] font-semibold rounded-xl hover:bg-[var(--grey300)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="tm-btn tm-btn-md tm-btn-neutral"
         >
           검색
         </button>
       </form>
+
+      <div role="group" aria-label="리뷰 공개 상태 필터" className="flex flex-wrap gap-2 mb-4">
+        {([
+          ['all', '전체'],
+          ['visible', '공개'],
+          ['hidden', '숨김'],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={visibilityFilter === key}
+            onClick={() => setVisibilityFilter(key)}
+            className={`tm-chip ${visibilityFilter === key ? 'tm-chip-active' : ''}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {/* 수제 스켈레톤·에러 블록이 공용 컴포넌트의 분기를 마크업까지 복제하고 있었다 —
           표준(AdminListSkeleton / AdminEmpty+재시도)으로 교체. 리뷰 카드 자체는 아바타·
@@ -142,21 +176,21 @@ export function ReviewsTab({
           <AdminEmpty
             title="리뷰를 불러오지 못했어요"
             description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
-            action={
+              action={
               <button
                 type="button"
                 onClick={() => void refetch()}
-                className="min-h-[44px] px-4 rounded-lg border border-[var(--border)] font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                className="tm-btn tm-btn-md tm-btn-outline"
               >
                 다시 시도
               </button>
             }
           />
         </div>
-      ) : reviews.length === 0 ? (
+      ) : filteredReviews.length === 0 ? (
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
           <AdminEmpty
-            title={search ? '검색 결과가 없어요' : '등록된 리뷰가 없어요'}
+            title={search || visibilityFilter !== 'all' ? '조건에 맞는 리뷰가 없어요' : '등록된 리뷰가 없어요'}
             description={search ? '다른 검색어로 다시 시도해보세요.' : undefined}
           />
         </div>
@@ -164,13 +198,13 @@ export function ReviewsTab({
         <>
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-2">총 {total}개</p>
           <div className="flex flex-col gap-3" style={{ opacity: isFetching ? 0.6 : 1 }}>
-            {reviews.map((review) => (
+            {filteredReviews.map((review) => (
               <ReviewModerationCard
                 key={review.id}
                 review={review}
                 canWrite={canWrite}
                 onHide={() => { setHideTarget(review); setHideReason(''); }}
-                onUnhide={() => handleUnhide(review)}
+                onUnhide={() => void handleUnhide(review)}
                 unhidePending={unhideReview.isPending}
               />
             ))}
@@ -229,13 +263,14 @@ export function ReviewsTab({
               type="button"
               onClick={handleHideConfirm}
               disabled={hideReview.isPending}
-              className="flex-1 h-[44px] rounded-xl text-[length:var(--font-size-label)] font-semibold text-white bg-red-500 hover:bg-red-600 transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="tm-btn tm-btn-md tm-btn-danger flex-1"
             >
-              {hideReview.isPending ? '처리 중...' : '숨기기'}
+              {hideReview.isPending ? '처리 중…' : '숨기기'}
             </button>
           </div>
         </div>
       </SimpleModal>
+      {ConfirmModal}
     </div>
   );
 }
@@ -338,15 +373,15 @@ function ReviewModerationCard({
               type="button"
               onClick={onUnhide}
               disabled={unhidePending}
-              className="w-full h-[44px] rounded-xl text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="tm-btn tm-btn-md tm-btn-outline w-full text-[var(--blue700)]"
             >
-              {unhidePending ? '처리 중...' : '공개로 전환'}
+              {unhidePending ? '처리 중…' : '공개로 전환'}
             </button>
           ) : (
             <button
               type="button"
               onClick={onHide}
-              className="w-full h-[44px] rounded-xl text-[length:var(--font-size-label)] font-semibold text-[var(--red700)] bg-[var(--red50)] hover:bg-[var(--red100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="tm-btn tm-btn-md tm-btn-danger w-full"
             >
               숨기기
             </button>

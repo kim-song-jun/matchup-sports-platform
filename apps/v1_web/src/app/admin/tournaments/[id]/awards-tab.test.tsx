@@ -169,17 +169,14 @@ describe('AwardsTab permissions', () => {
     render(<AwardsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
     expect(awardSetsQueryEnabled).toHaveBeenCalledWith(false);
     expect(screen.queryByRole('region', { name: '팀 시상 안내' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('수상 범위')).toHaveValue('overall');
-    expect(screen.queryByRole('option', { name: '상위 결선' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('수상 범위')).not.toBeInTheDocument();
   });
 
   it('preserves a loaded personal award scope when the editor has no split-scope permission', async () => {
     awardsHolder.current = [{ ...award, bracketTrack: 'upper' }];
     const user = userEvent.setup();
     render(<AwardsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
-    const scope = screen.getByLabelText('수상 범위');
-    expect(scope).toHaveValue('upper');
-    expect(scope).toBeDisabled();
+    expect(screen.queryByLabelText('수상 범위')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '어워드 저장' }));
     expect(setAwardsMutate).toHaveBeenCalledWith(
@@ -381,7 +378,8 @@ describe('AwardsTab 안내 문구', () => {
   it('다른 곳으로 가야 하는 경우와 보이는 곳만 말하고, 칸 제목·버튼이 하는 말은 되풀이하지 않는다', () => {
     const { container } = render(<AwardsTab tournamentId="tournament-1" canWrite allowSplitAwards showToast={vi.fn()} />);
 
-    expect(screen.getByText('대회 전체 시상은 「대회 정보」에서 정해요.')).toBeInTheDocument();
+    expect(container.textContent).toContain('대회 전체 시상은 「대회 정보」에서 정해요.');
+    expect(screen.getByRole('link', { name: '대회 정보' })).toHaveAttribute('href', '/admin/tournaments/tournament-1/info?edit=public');
     expect(screen.getByText('시상·리뷰 화면에 보여요.')).toBeInTheDocument();
     for (const gone of ['여기에서 저장해요', '개인 수상자를 입력하세요', '필요한 어워드만 항목 추가로']) {
       expect(container.textContent).not.toContain(gone);

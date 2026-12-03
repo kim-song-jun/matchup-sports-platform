@@ -20,7 +20,7 @@ export function ConsoleNextSteps({ tournamentId, fixtureId }: { tournamentId: st
   const participant = participantLinkOf(tournament);
   const isLeague = participant.state === 'open' && participant.isLeague;
   const standingsHref = isLeague
-    ? `/tournaments/${encodeURIComponent(tournamentId)}`
+    ? `/league-matches/${encodeURIComponent(tournamentId)}`
     : `/tournaments/${encodeURIComponent(tournamentId)}/results`;
   const next = tournament.data ? findNextFixture(tournament.data, fixtureId) : null;
   const base = resolveTournamentLiveBase(pathname, tournamentId);

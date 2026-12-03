@@ -17,6 +17,7 @@ import {
   tournamentStaffGrantLimitNotice,
 } from '@/lib/tournament-staff-entry-label';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
+import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 
 export interface GrantableRoleOption {
   value: Exclude<V1TournamentStaffRole, 'PLATFORM_OPS'>;
@@ -32,6 +33,8 @@ interface GrantStaffModalProps {
   tournamentKind?: string | null;
   roleOptions: GrantableRoleOption[];
   fields: V1TournamentField[];
+  /** 구장을 직접 추가·관리할 수 있는지(플랫폼 운영자 여부). */
+  canCreateField?: boolean;
   pending?: boolean;
   errorMessage?: string | null;
 }
@@ -55,14 +58,18 @@ function validationMessage(
   role: Exclude<V1TournamentStaffRole, 'PLATFORM_OPS'>,
   fieldId: string,
   fieldCount: number,
+  canCreateField: boolean,
 ): string | null {
   if (selected === null) {
     return '배정할 사람을 검색해서 골라 주세요.';
   }
   if (role === 'FIELD_OPERATOR' && fieldId === '') {
-    return fieldCount === 0
-      ? '등록된 구장이 없어 구장 담당자를 배정할 수 없어요. 위쪽 “구장”에서 먼저 등록해 주세요.'
-      : '구장 담당자는 담당 구장을 골라야 해요.';
+    if (fieldCount === 0) {
+      return canCreateField
+        ? '등록된 구장이 없어 구장 담당자를 배정할 수 없어요. 아래쪽 “구장”에서 먼저 등록해 주세요.'
+        : '등록된 구장이 없어요. 플랫폼 운영자에게 구장 등록을 요청해 주세요.';
+    }
+    return '구장 담당자는 담당 구장을 골라야 해요.';
   }
   return null;
 }
@@ -75,6 +82,7 @@ export function GrantStaffModal({
   tournamentKind,
   roleOptions,
   fields,
+  canCreateField = true,
   pending = false,
   errorMessage,
 }: GrantStaffModalProps) {
@@ -184,8 +192,9 @@ export function GrantStaffModal({
   if (!open) return null;
 
   const trimmedQuery = query.trim();
+  const activeFields = fields.filter((field) => field.active !== false);
   const requiresField = role === 'FIELD_OPERATOR';
-  const validationError = validationMessage(selected, role, fieldId, fields.length);
+  const validationError = validationMessage(selected, role, fieldId, activeFields.length, canCreateField);
   const limitNotice = tournamentStaffGrantLimitNotice(role, tournamentKind);
   const candidates = search.data?.items ?? [];
   // 디바운스가 끝나기 전에는 직전 검색어의 결과가 남아 있다 — 그 사이 "결과 없음"을
@@ -205,11 +214,12 @@ export function GrantStaffModal({
       target?.focus();
       return;
     }
+    const isoExpiresAt = expiresAt ? kstDatetimeLocalToIso(expiresAt) : null;
     onSubmit({
       userId: selected.id,
       role,
       ...(requiresField ? { fieldId } : {}),
-      ...(expiresAt ? { expiresAt: new Date(expiresAt).toISOString() } : {}),
+      ...(isoExpiresAt ? { expiresAt: isoExpiresAt } : {}),
     });
   };
 
@@ -396,12 +406,12 @@ export function GrantStaffModal({
                   ref={fieldSelectRef}
                   value={fieldId}
                   onChange={(e) => setFieldId(e.target.value)}
-                  disabled={pending || fields.length === 0}
+                  disabled={pending || activeFields.length === 0}
                   aria-describedby="grant-staff-field-help"
                   className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
                 >
-                  <option value="">{fields.length === 0 ? '등록된 구장이 없어요' : '구장을 선택해 주세요'}</option>
-                  {fields.map((field) => (
+                  <option value="">{activeFields.length === 0 ? '등록된 구장이 없어요' : '구장을 선택해 주세요'}</option>
+                  {activeFields.map((field) => (
                     <option key={field.id} value={field.id}>
                       {field.name}
                     </option>
@@ -409,8 +419,10 @@ export function GrantStaffModal({
                 </select>
                 {/* 등록된 구장이 없으면 select 가 비고 제출이 잠기므로 다음 행동을 같이 적는다. */}
                 <p id="grant-staff-field-help" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-                  {fields.length === 0
-                    ? '구장은 경기가 열리는 곳이에요. 스태프·구장 화면 위쪽 “구장”에서 먼저 등록해 주세요.'
+                  {activeFields.length === 0
+                    ? canCreateField
+                      ? '구장은 경기가 열리는 곳이에요. 이 화면 아래쪽 “구장”에서 먼저 등록해 주세요.'
+                      : '등록된 구장이 없어요. 플랫폼 운영자에게 구장 등록을 요청해 주세요.'
                     : '이 담당자가 맡을 구장이에요. 배정하면 그 구장의 경기만 담당해요.'}
                 </p>
               </div>

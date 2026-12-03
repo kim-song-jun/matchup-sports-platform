@@ -128,6 +128,11 @@ describe('validateCreateForm', () => {
     expect(validateCreateForm(filled({ teamCount })).teamCount).toBeUndefined();
   });
 
+  it('조별리그 + 복수 토너먼트(league_knockouts)는 64팀 초과도 허용한다', () => {
+    expect(validateCreateForm(filled({ format: 'league_knockouts', teamCount: '96' })).teamCount).toBeUndefined();
+    expect(validateCreateForm(filled({ format: 'league_knockouts', teamCount: '1' })).teamCount).toBe('참가 팀 수는 2개 이상이어야 해요.');
+  });
+
   describe('혼성 인원', () => {
     const mixed = (overrides: Partial<CreateFormState>) => filled({ genderCategory: 'mixed', ...overrides });
 

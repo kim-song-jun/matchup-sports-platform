@@ -471,7 +471,7 @@ On update, `null` clears nullable bank details when the resulting `entryFee` is 
 - 공개 상세(`GET /tournaments/:id`)는 단계형 대회에 `stageTieBreakOrders: { [stageKey]: string[] }`(풀리그 단계마다 실제로 쓰는 7칸 순서)를 싣는다.
 - 저장 순위 계산(결과 확정 자동 반영·어드민 재계산)·조별 순위 미리보기·공개 「공동 n위」·12강 교차 비교가 조의 `stageKey` 로 같은 순서를 쓴다.
 
-종목 변경: `PATCH /api/v1/admin/tournaments/:tournamentId`에 현재와 다른 `sportId`를 보내면 같은 CAS 트랜잭션에서 `competitionConfigVersionId`를 새 종목의 기본 규정 버전(생성과 같은 경로, 규정을 쓰지 않는 종목은 `null`)으로 다시 연결하고, 감사 로그(`tournament.update`)의 before/after에 `sportId`·`competitionConfigVersionId`를 남긴다. 직전에 고친 경기 시간·출전 인원은 새 종목 기본값으로 돌아간다. 대진이 하나라도 있거나 상태가 `in_progress`/`completed`이면 `409 TOURNAMENT_SPORT_LOCKED`(변경 없음). 같은 종목 재전송은 pin을 건드리지 않는다. 출전 인원·교체 필드와 함께 보내면 `400 TOURNAMENT_LINEUP_SIZE_SPORT_CHANGE_CONFLICT`이므로 종목을 먼저 저장한 뒤 설정한다.
+종목 변경: 관리자 상세 응답의 `sportChangeBlockedReason`은 변경 가능하면 `null`, 제한 중이면 한국어 사유다(시작/완료 상태 또는 삭제되지 않은 경기 존재 시 제한). `PATCH /api/v1/admin/tournaments/:tournamentId`에 현재와 다른 `sportId`를 보내면 같은 CAS 트랜잭션에서 `competitionConfigVersionId`를 새 종목의 기본 규정 버전(생성과 같은 경로, 규정을 쓰지 않는 종목은 `null`)으로 다시 연결하고, 감사 로그(`tournament.update`)의 before/after에 `sportId`·`competitionConfigVersionId`를 남긴다. 직전에 고친 경기 시간·출전 인원은 새 종목 기본값으로 돌아간다. 삭제되지 않은 대진이 하나라도 있거나 상태가 `in_progress`/`completed`이면 `409 TOURNAMENT_SPORT_LOCKED`(변경 없음). 같은 종목 재전송은 pin을 건드리지 않는다. 출전 인원·교체 필드와 함께 보내면 `400 TOURNAMENT_LINEUP_SIZE_SPORT_CHANGE_CONFLICT`이므로 종목을 먼저 저장한 뒤 설정한다.
 
 `PATCH`는 변경하지 않은 `sportId`가 함께 와도 받는다(웹의 대회 정보 섹션 시트는 바뀐 칸만 보낸다). 동일 종목의 초안 재저장은 정상 저장하며, 실제 종목 변경은 존재 여부 검증 후 처리한다. 종목 ID는 원자적 CAS `updateMany`에 scalar FK로 전달한다(중첩 relation `connect`는 이 연산에서 지원하지 않는다). 같은 종목 재저장도 사용자 지정 피리어드와 최신 버전·감사로그 계약을 유지한다.
 

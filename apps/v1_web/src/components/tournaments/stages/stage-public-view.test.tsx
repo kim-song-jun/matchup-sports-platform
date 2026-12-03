@@ -18,8 +18,11 @@ describe('공개 단계별 순위 범위', () => {
     const tournament = { id: 't', stagePlan: rankedLeagueStagePlan(), groups: [group('other', 0), group('mine', 1)],
       fixtures: [fixture('live-game', 'mine', 'live', at), fixture('upcoming-game', 'mine', 'scheduled', at),
         fixture('undated-game', 'mine', 'scheduled', null), fixture('ended-game', 'other', 'ended', at)] } as unknown as V1TournamentDetail;
-    render(<StagePublicView tournament={tournament} mode="bracket" myTeamIds={new Set(['mine'])} />);
+    render(<StagePublicView tournament={tournament} mode="bracket" liveEntries={new Map([['live-game', {
+      clock: { periodNumber: 1, elapsedMs: 138890, isPaused: false }, periodCount: 2, periodBreak: null,
+    }]])} myTeamIds={new Set(['mine'])} />);
     expect(within(screen.getByRole('navigation', { name: '편성 선택' })).getAllByRole('button')[1]).toHaveTextContent('B조');
+    expect(screen.getByRole('status', { name: /진행 중.*2:18/ })).toBeInTheDocument();
     expect(screen.getAllByText('live-game')).toHaveLength(1);
     expect(screen.getByRole('region', { name: '진행 중인 경기' })).toHaveTextContent('live-game');
     expect(screen.getByRole('region', { name: '시간 미정 경기' })).toHaveTextContent('undated-game');

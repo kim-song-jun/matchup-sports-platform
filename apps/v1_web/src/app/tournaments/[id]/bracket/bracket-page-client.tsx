@@ -406,6 +406,17 @@ function BracketEmpty({
  * 목적은 "다음 경기가 언제/어디서"이고, 순위·대진표는 결과가 쌓인 뒤에 보는
  * 정보라 첫 화면을 일정에 내줬다. 세그먼트 탭 나열 순서도 기본 탭과 같게 둔다.
  */
+function useBracketSchedule(tournamentId: string, seed?: PublicTournamentScheduleSeed) {
+  const query = usePublicTournamentSchedule(tournamentId, {}, { seed });
+  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
+  // A live game can be on any cursor page; load them sequentially before claiming all live games are shown.
+  useEffect(() => {
+    if (hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [hasNextPage, isFetching, isError, fetchNextPage]);
+
+  return query;
+}
+
 export function BracketScheduleTab({
   tournamentId,
   tournament,
@@ -429,8 +440,8 @@ export function BracketScheduleTab({
   // schedule-page-client.tsx와 동일한 데이터 배선(usePublicTournamentSchedule 페이지
   // 합치기 + 로딩/에러 분기) — AppChrome 래핑만 없는 얇은 버전이라 별도 훅으로
   // 추출하지 않았다(두 곳뿐이라 공용 추상화를 새로 만드는 게 오히려 과설계).
-  const { data, isPending, isError, error, refetch, hasNextPage, isFetching, isFetchingNextPage, fetchNextPage } =
-    usePublicTournamentSchedule(tournamentId, {}, { seed: scheduleSeed });
+  const { data, isPending, isError, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useBracketSchedule(tournamentId, scheduleSeed);
   // `/schedule`의 권한 기능도 통합 허브인 `/bracket`에서 동일하게 제공한다. 공개 일정
   // 조회와 분리된 인증 전용 요청이라 비로그인·비참가자는 빈 상태로 끝나고, 참가팀
   // owner/manager에게만 자기 팀 경기 강조가 열린다.
@@ -446,11 +457,6 @@ export function BracketScheduleTab({
   // 요청은 순위 탭·리그 래퍼와 같은 쿼리 키라 React Query 가 합친다.
   const myTeams = useV1MyTeams(undefined, { enabled: !previewIdentity && hasSessionHint && !isRegularLeague });
   const myTeamIds = new Set(previewIdentity?.teamIds ?? (hasSessionHint ? normalizeMyTeamsResponse(myTeams.data).map((team) => team.teamId) : []));
-  // A live game can be on any cursor page; load them sequentially before claiming all live games are shown.
-  useEffect(() => {
-    if (hasNextPage && !isFetching && !isError) void fetchNextPage();
-  }, [hasNextPage, isFetching, isError, fetchNextPage]);
-
   // isPending — 서버 렌더에서 isLoading 은 false 라 아래 오류 분기로 떨어진다(대회 상세와 같다).
   if (isPending) {
     return (
@@ -533,7 +539,12 @@ export function BracketScheduleTab({
   );
 }
 
-function MemberStageView({ tournament }: { tournament: V1TournamentDetail }) {
+function MemberStageView({ tournament, scheduleSeed }: { tournament: V1TournamentDetail; scheduleSeed?: PublicTournamentScheduleSeed }) {
+  const schedule = useBracketSchedule(tournament.id, scheduleSeed);
+  const liveEntries = new Map((schedule.isError ? [] : schedule.data?.pages ?? [])
+    .flatMap(page => [...page.items, ...page.unscheduled])
+    .filter(entry => entry.status === 'live')
+    .map(entry => [entry.fixtureId, entry]));
   const preview = useMemberBracketIdentity();
   const [session, setSession] = useState(false);
   useEffect(() => setSession(hasStoredV1Session()), []);
@@ -542,7 +553,7 @@ function MemberStageView({ tournament }: { tournament: V1TournamentDetail }) {
   const fixtures = useV1MyTournamentFixtures(tournament.id, { enabled });
   const teamIds = preview?.teamIds ?? (session ? normalizeMyTeamsResponse(teams.data).map(team => team.teamId) : []);
   const ownFixtures = preview?.myFixtures ?? (session ? fixtures.data : undefined);
-  return <StagePublicView tournament={tournament} mode="bracket" myTeamIds={new Set(teamIds)}
+  return <StagePublicView tournament={tournament} mode="bracket" liveEntries={liveEntries} myTeamIds={new Set(teamIds)}
     myFixtureIds={new Set(ownFixtures?.teams.flatMap(team => team.fixtures.map(f => f.fixtureId)))} />;
 }
 
@@ -554,7 +565,7 @@ export function BracketPageContent({ tournament, scheduleSeed }: { tournament: V
       <p>단계를 선택해 경기 일정과 편성별 순위를 확인해요.</p>
     </div><span className="tm-bracket-page-format">{tournament.stagePlan.stages.length}단계 대회</span></header>
     <div className="tm-tourn-sub-header"><TournamentProgressStepper stages={buildTournamentStages(tournament)} /></div>
-    <div className="min-w-0 flex-1 px-5 py-4"><MemberStageView tournament={tournament} /></div>
+    <div className="min-w-0 flex-1 px-5 py-4"><MemberStageView tournament={tournament} scheduleSeed={scheduleSeed} /></div>
     <TournamentFlowNav prev={{ href: `/tournaments/${tournament.id}`, label: '대회 상세' }} next={{ href: `/tournaments/${tournament.id}/results`, label: '최종 결과', enabled: tournament.status === 'completed', disabledHint: '대회 종료 후 공개' }} />
   </div> : <LegacyBracketPageContent tournament={tournament} scheduleSeed={scheduleSeed} />;
 }

@@ -17,8 +17,12 @@ import { fixtureStatusLabel } from '@/components/public-game-records/format';
 import { NEXT_MATCH_BADGE_LABEL, UPCOMING_FILTER_LABEL, UPCOMING_QUERY_KEY, UPCOMING_QUERY_VALUE } from '@/lib/upcoming-filter';
 import { isPastEntry } from '@/components/public-game-records/schedule-upcoming';
 
-export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFixtureIds }: {
+import { LiveBadge } from '@/components/public-game-records/live-badge';
+import type { PublicScheduleEntry } from '@/components/public-game-records/types';
+
+export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFixtureIds, liveEntries }: {
   tournament: V1TournamentDetail; mode?: 'bracket' | 'results';
+  liveEntries?: ReadonlyMap<string, Pick<PublicScheduleEntry, 'clock' | 'periodBreak' | 'periodCount'>>;
   myTeamIds?: ReadonlySet<string>; myFixtureIds?: ReadonlySet<string>;
 }) {
   const [key, setKey] = useState('');
@@ -81,15 +85,20 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
   const live = visible.filter(f => f.liveStatus === 'live').sort(byTime);
   const unscheduled = visible.filter(f => !f.scheduledAt && f.liveStatus !== 'live');
   const poolNameByGroup = new Map(selectedGroups.map(g => [g.id, selected.pools.find(p => p.key === g.poolKey)?.name]));
-  const renderCard = (f: Fixture, poolName: string) => <Link key={f.id} className="block min-w-0" href={`/tournaments/${encodeURIComponent(tournament.id)}/matches/${encodeURIComponent(f.id)}`}>
+  const renderCard = (f: Fixture, poolName: string) => {
+    const liveEntry = liveEntries?.get(f.id);
+    return <Link key={f.id} className="block min-w-0" href={`/tournaments/${encodeURIComponent(tournament.id)}/matches/${encodeURIComponent(f.id)}`}>
           {isMine(f) && <span className="tm-badge tm-badge-sm tm-badge-blue">우리 팀</span>}
           {schedule && f.id === next?.id && <span className="tm-badge tm-badge-sm tm-badge-blue">{NEXT_MATCH_BADGE_LABEL}</span>}
           <CompetitionFixtureCard header={{ label: competitionFixtureName({ displayTitle: f.displayTitle, groupName: poolName, round: f.round, legNumber: f.legNumber, withinGroup: true }), caption: formatTournamentDateTimeShort(f.scheduledAt) ?? '시간 미정' }}
-            badge={<span className={`tm-badge ${f.result ? 'tm-badge-grey' : 'tm-badge-blue'}`}>{fixtureStatusLabel(f.liveStatus)}</span>}
+            badge={schedule && f.liveStatus === 'live'
+              ? <LiveBadge clock={liveEntry?.clock ?? null} periodBreak={liveEntry?.periodBreak ?? null} periodCount={liveEntry?.periodCount} />
+              : <span className={`tm-badge ${f.result ? 'tm-badge-grey' : 'tm-badge-blue'}`}>{fixtureStatusLabel(f.liveStatus)}</span>}
             homeLabel={publicFixtureSideLabel(f.homeTeamName, f.homeSlotLabel)} awayLabel={publicFixtureSideLabel(f.awayTeamName, f.awaySlotLabel)}
             center={<span className="tm-text-body-lg font-bold">{f.result ? `${f.result.homeScore} : ${f.result.awayScore}` : 'vs'}</span>}
             caption={f.venue ? <CompetitionFixtureVenue venue={f.venue} /> : undefined} />
         </Link>;
+  };
   const renderSection = (title: string, entries: Fixture[]) => entries.length > 0 && <section aria-label={title}>
     <SectionTitle title={title} />
     <div className="grid min-w-0 gap-3 lg:grid-cols-2">{entries.map(f => renderCard(f, poolNameByGroup.get(f.groupId ?? '') ?? ''))}</div>

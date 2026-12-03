@@ -31,10 +31,9 @@ export default async function TournamentBracketPage({
   const tournament = await fetchPublicV1<V1TournamentDetail>(`/tournaments/${encodeURIComponent(id)}`, { cache: 'no-store' });
   if (!tournament) notFound();
   // 기본 탭인 경기 일정도 서버 HTML 에 실린다 — 경기 상세로 가는 링크가 크롤러가 받는 첫 HTML 에 들어간다.
-  // 일정 탭이 없는 화면(정규 리그·단계형 대회)과 대진 공개 전에는 요청하지 않는다.
-  const scheduleSeed = hasTournamentFixturePages(tournament.kind) && !tournament.stagePlan
+  const scheduleSeed = hasTournamentFixturePages(tournament.kind)
     && isBracketPublished(tournament.bracketPublishedAt, tournament.bracketPublishScheduledAt)
-    ? await fetchTournamentScheduleSeed(id)
+    ? await fetchTournamentScheduleSeed(id, tournament.stagePlan ? 1 : undefined)
     : null;
   // 404 판정에 받은 응답을 첫 화면으로 넘긴다 — 크롤러가 받는 서버 HTML 에 실제 내용이 들어간다.
   return (

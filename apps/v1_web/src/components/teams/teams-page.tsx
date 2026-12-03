@@ -24,8 +24,7 @@ import { isTeamOperatorRole } from '@/lib/team-role';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { TeamInternalMatchesSection } from '@/components/team-internal-matches/team-internal-matches-section';
-import { TeamUpcomingGamesCard } from './team-upcoming-games-card';
+import { TeamScheduleCalendar } from './team-schedule-calendar';
 import {
   TeamChatFab,
   TeamDetailTabBar,
@@ -33,7 +32,6 @@ import {
   TeamFeeTab,
   TeamManageMoreButton,
   TeamRecordsTab,
-  TeamUpcomingSchedulesSection,
   useTeamDetailTab,
   useTeamDetailTabIds,
   type TeamDetailTabKey,
@@ -595,9 +593,14 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     if (tab === 'schedule') {
       return (
         <>
-          <TeamUpcomingGamesCard teamId={team.id} canManageRosters={model.canManageGameRosters === true} />
-          <TeamUpcomingSchedulesSection teamId={team.id} />
-          <TeamInternalMatchesSection teamId={team.id} canManage={model.canManageInternalMatches === true} />
+          {/* 경기·훈련·이벤트·팀 내 경기를 한 달력·목록으로(E안, 2026-12-03). 참가 현황은 다음 PR 에서 정보 탭으로 옮긴다. */}
+          <TeamScheduleCalendar
+            teamId={team.id}
+            // 팀 일정을 만드는 사람 = 팀장·매니저(인증 확인 뒤). 운영진 바로가기와 같은 판정이다.
+            canManageSchedules={model.manageShortcuts !== undefined}
+            canManageRosters={model.canManageGameRosters === true}
+            canManageInternalMatches={model.canManageInternalMatches === true}
+          />
           <TeamParticipationSection tabs={participationTabs} />
         </>
       );

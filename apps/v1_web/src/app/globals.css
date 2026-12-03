@@ -2797,6 +2797,17 @@ label.tm-btn:focus-within {
   color: var(--orange700);
 }
 
+/* 팀 일정 달력의 훈련·이벤트 칩(2026-12-03). teal700 은 teal50 위 AA 를 넘고, yellow700 은 yellow50 위 4.5:1 에 못 미쳐 글자는 본문색을 쓴다. */
+.tm-badge-teal {
+  background: var(--teal50);
+  color: var(--teal700);
+}
+
+.tm-badge-yellow {
+  background: var(--yellow50);
+  color: var(--text-strong);
+}
+
 .tm-badge-green {
   background: var(--green50);
   color: var(--green700);
@@ -6096,6 +6107,271 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-chat-fab:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* ── 팀 상세 일정 탭 달력(E안, 2026-12-03) ─────────────────────────────────────
+ * 기본은 한 주 날짜 줄, 펼치면 한 달 달력. z-index 를 주지 않는다 — 안에 그리는 [일정 만들기] 바텀시트가
+ * 포털 없이 이 섹션 안에 그려져, 쌓임 맥락이 생기면 탭 막대·채팅 버튼 아래에 갇힌다(#2647 과 같은 이유). */
+.tm-team-cal {
+  display: grid;
+  gap: var(--spacing-3);
+}
+
+/* 섹션 제목의 아래 여백과 grid 간격이 겹쳐 제목 아래만 벌어지지 않게. */
+.tm-team-cal > .tm-section-title {
+  margin-bottom: 0;
+}
+
+.tm-team-cal-picker {
+  display: grid;
+  gap: var(--spacing-2);
+}
+
+.tm-team-cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+}
+
+.tm-team-cal-nav > .tm-text-label {
+  min-width: 0;
+  text-align: center;
+  font-weight: 700;
+}
+
+.tm-team-cal-today {
+  margin-left: auto;
+}
+
+.tm-team-cal-week,
+.tm-team-cal-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--spacing-1);
+}
+
+.tm-team-cal-weekday {
+  text-align: center;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-caption);
+}
+
+.tm-team-cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: var(--spacing-1) 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.tm-team-cal-day:hover {
+  background: var(--surface-soft);
+}
+
+.tm-team-cal-day:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-team-cal-day-week {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-caption);
+}
+
+.tm-team-cal-day-num {
+  font-size: var(--font-size-body);
+  font-weight: 700;
+}
+
+.tm-team-cal-day.is-today .tm-team-cal-day-num {
+  color: var(--blue700);
+}
+
+.tm-team-cal-day.is-outside .tm-team-cal-day-num {
+  color: var(--text-caption);
+  font-weight: 500;
+}
+
+.tm-team-cal-day.is-selected,
+.tm-team-cal-day.is-selected:hover {
+  background: var(--text-strong);
+}
+
+.tm-team-cal-day.is-selected .tm-team-cal-day-num,
+.tm-team-cal-day.is-selected .tm-team-cal-day-week {
+  color: var(--bg);
+}
+
+.tm-team-cal-dots {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+}
+
+.tm-team-cal-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+  flex-shrink: 0;
+}
+
+.tm-team-cal-dot-blue { background: var(--blue500); }
+.tm-team-cal-dot-green { background: var(--green500); }
+.tm-team-cal-dot-grey { background: var(--grey500); }
+.tm-team-cal-dot-orange { background: var(--orange500); }
+.tm-team-cal-dot-teal { background: var(--teal500); }
+.tm-team-cal-dot-yellow { background: var(--yellow500); }
+
+/* 고른 날 칸은 바탕이 진해 점 색이 묻힌다 — 테두리로 바탕과 떼어 놓는다. */
+.tm-team-cal-day.is-selected .tm-team-cal-dot {
+  box-shadow: 0 0 0 1px var(--bg);
+}
+
+.tm-team-cal-toggle {
+  display: flex;
+  justify-content: center;
+}
+
+.tm-team-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-body);
+}
+
+.tm-team-cal-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+.tm-team-cal-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  font-size: var(--font-size-label);
+  font-weight: 600;
+  color: var(--text-body);
+}
+
+.tm-team-cal-summary-warn {
+  color: var(--orange700);
+}
+
+.tm-team-cal-day-block {
+  display: grid;
+  gap: var(--spacing-2);
+}
+
+.tm-team-cal-day-heading {
+  margin: 0;
+  font-size: var(--font-size-label);
+  font-weight: 700;
+  color: var(--text-body);
+}
+
+.tm-team-cal-day-heading.is-today {
+  color: var(--blue700);
+}
+
+.tm-team-cal-list {
+  display: grid;
+  margin: 0;
+  padding: 0 var(--spacing-4);
+  list-style: none;
+}
+
+.tm-team-cal-row {
+  display: grid;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tm-team-cal-row:last-child {
+  border-bottom: 0;
+}
+
+.tm-team-cal-row.is-muted {
+  opacity: 0.6;
+}
+
+.tm-team-cal-row-link {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tm-team-cal-row-link > .tm-text-label {
+  overflow-wrap: anywhere;
+}
+
+.tm-team-cal-row-chips,
+.tm-team-cal-row-status,
+.tm-team-cal-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.tm-team-cal-strike {
+  text-decoration: line-through;
+}
+
+.tm-team-cal-answer-label {
+  font-weight: 700;
+  color: var(--orange700);
+}
+
+.tm-team-cal-answer-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--red700);
+}
+
+.tm-team-cal-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--spacing-2);
+}
+
+.tm-team-cal-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-5);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-team-cal-day {
+    transition: none;
+  }
 }
 
 .tm-team-fee-card {

@@ -2,15 +2,13 @@
 
 import Link from 'next/link';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { MessageCircle, MoreHorizontal } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
-import { ErrorState, ListItem } from '@/components/v1-ui/primitives';
+import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
-import { useV1TeamSchedules } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
-import { toScheduleListItemModel } from '@/components/team-schedules/team-schedules.view-model';
 import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
 import type { TeamRecordTypeFilter } from '@/components/public-game-records/types';
@@ -123,56 +121,6 @@ export function TeamDetailTabPanel({
     <div key={tab} id={ids.panel(tab)} role="tabpanel" aria-labelledby={ids.tab(tab)} className="tm-team-detail-tab-panel">
       {children}
     </div>
-  );
-}
-
-/** 일정 탭의 팀 일정 — 다가오는 세 개만 보이고 나머지는 일정 화면으로 보낸다. */
-export function TeamUpcomingSchedulesSection({ teamId }: { teamId: string }) {
-  // 오늘 0시 기준 — 지금 시각을 그대로 넣으면 렌더마다 쿼리 키가 바뀌어 계속 다시 부른다.
-  const filters = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return { state: 'SCHEDULED', from: today.toISOString(), limit: 3 };
-  }, []);
-  const query = useV1TeamSchedules(teamId, filters);
-  const listHref = `/teams/${teamId}/schedules`;
-  const items = (query.data?.items ?? []).map((item) => toScheduleListItemModel(item, teamId));
-  // 모바일·데스크톱 본문이 함께 그려지므로 고정 id 를 쓰지 않는다.
-  const titleId = useId();
-  return (
-    <section aria-labelledby={titleId}>
-      <div className="tm-section-title" style={{ alignItems: 'center' }}>
-        <h2 id={titleId} className="tm-text-body-lg" style={{ margin: 0 }}>팀 일정</h2>
-        <Link className="tm-team-detail-more-link" href={listHref} aria-label="팀 일정 전체 보기">
-          전체 보기
-          <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
-        </Link>
-      </div>
-      {query.isLoading ? (
-        <TeamParticipationSkeleton label="팀 일정 불러오는 중" />
-      ) : query.isError ? (
-        <ErrorState message="팀 일정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void query.refetch()} />
-      ) : items.length === 0 ? (
-        <div className="tm-card tm-on-tint tm-team-participation-empty">
-          <div className="tm-text-label">다가오는 팀 일정이 없어요</div>
-          <div className="tm-text-caption">훈련·이벤트 일정이 생기면 여기서 참석을 체크해요.</div>
-        </div>
-      ) : (
-        <div className="tm-team-open-match-list">
-          {items.map((item) => (
-            <ListItem
-              key={item.id}
-              href={item.href}
-              title={item.title}
-              sub={[item.typeLabel, item.dateTimeLabel, item.attendanceSummary].filter((part) => part !== null).join(' · ')}
-              trailing={<span className={`tm-badge ${item.stateTone === 'default' ? 'tm-badge-blue' : 'tm-badge-grey'}`}>{item.stateLabel}</span>}
-              chev
-              style={item.isTentative ? { opacity: 0.35 } : undefined}
-            />
-          ))}
-        </div>
-      )}
-    </section>
   );
 }
 

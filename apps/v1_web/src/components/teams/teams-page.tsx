@@ -421,6 +421,10 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     };
   }, []);
 
+  // 하단 고정 가입 버튼은 소속 회원이 아닐 때만 그려진다. 처음엔 일반 화면으로 그렸다가 회원으로 확인되면 버튼이
+  // 사라지므로, 그때마다 다시 재고 정리한다 — 한 번만 재면 사라진 버튼 높이(0)+16px 가 남아 회원 화면 끝이 팀 채팅
+  // 동그란 버튼에 가렸다(PR #2654 alpha 확인). 버튼이 없으면 인라인 값을 지워 CSS 기본 여백으로 돌아간다.
+  const hasMobileCta = mode !== 'mine';
   useEffect(() => {
     const body = mobileBodyRef.current;
     const cta = mobileCtaRef.current;
@@ -431,11 +435,13 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       body.style.paddingBottom = `${cta.getBoundingClientRect().height + 16}px`;
     };
     syncBottomSpace();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(syncBottomSpace);
-    observer.observe(cta, { box: 'border-box' });
-    return () => observer.disconnect();
-  }, []);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncBottomSpace);
+    observer?.observe(cta, { box: 'border-box' });
+    return () => {
+      observer?.disconnect();
+      body.style.paddingBottom = '';
+    };
+  }, [hasMobileCta]);
 
   /**
    * 팀 후기 요약. **공개 엔드포인트**(`GET /teams/:id/reviews`)라 내 팀이든 남의 팀이든

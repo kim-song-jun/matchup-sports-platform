@@ -58,9 +58,11 @@ struct WidgetPlan: Sendable {
     var schedule: WidgetModel.Schedule?
     var tomorrow: WidgetModel.Schedule?
     var lastResult: WidgetModel.LastResult?
+    var pendingCount = 0
     static func of(_ model: WidgetModel, now: Int64) -> Self {
         if let live = model.live.first { return Self(kind: .live, live: live) }
-        if let p = model.pending.first(where: { $0.isRespondable(at: now) }) { return Self(kind: .pending, schedule: p) }
+        let waiting = model.pending.filter { $0.isRespondable(at: now) }
+        if let p = waiting.first { return Self(kind: .pending, schedule: p, pendingCount: waiting.count) }
         if let first = model.schedules.first {
             let next = model.schedules.dropFirst().first { WidgetFormat.dayWord($0.startAt, now: now) != WidgetFormat.dayWord(first.startAt, now: now) }
             return Self(kind: .schedule, schedule: first, tomorrow: next)

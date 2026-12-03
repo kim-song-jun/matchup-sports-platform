@@ -149,11 +149,9 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
       return <section key={pool.key} className="space-y-4">
         <SectionTitle title={`${pool.name} · ${pool.format === 'league' ? '풀리그' : '토너먼트'}`} />
         {ownPools.has(pool.key) && <p className="tm-text-label">우리 팀이 속한 조예요</p>}
-        {progress && <p className="tm-text-label" role="status">{progress.stale ? '이전 단계 정정 확인 중 · 참가팀 배정 검토 필요' : progress.complete ? '공식 결과 완료' : progress.assigned ? '참가팀 확정' : '참가팀 배정 대기'}</p>}
         {schedule && pool.sources.length > 0 && <p className="tm-text-caption">
           진출 출처: {pool.sources.map(source => `${plan.stages.flatMap(s => s.pools).find(p => p.key === source.poolKey)?.name ?? '이전 편성'} ${source.rank}위`).join(', ')}
         </p>}
-        {!schedule && destinations.length > 0 && <p className="tm-text-caption">이 편성의 공식 결과와 다음 편성의 참가팀 배정이 확정되면 진출 팀을 표시해요.</p>}
         {(mode === 'results' || tab === 'standings') && <div className="min-w-0 overflow-x-auto">
           {pool.format === 'league' && group && <TournamentStandingsTable myTeamIds={myTeamIds} advancingKeys={new Set(advancingLabels.keys())} advancingLabels={advancingLabels} advancingColors={advancingColors} rows={rows} ariaLabel={`${selected.name} ${pool.name} 순위표`} />}
           {pool.sixTeamFinalBye && progress?.sixTeamBracket ? <SixTeamBracket tournamentId={tournament.id} state={progress.sixTeamBracket} fixtures={fixtures} directFinalOrder={pool.sixTeamDirectFinalOrder} /> : pool.format === 'knockout' && !pool.sixTeamFinalBye && fixtures.length > 0 ? <TournamentBracket fixtures={fixtures} groups={groups} /> : null}

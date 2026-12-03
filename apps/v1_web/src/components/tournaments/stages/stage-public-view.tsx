@@ -107,7 +107,6 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
       {(upcoming || scoped.some(past)) && <button type="button" aria-pressed={upcoming} className={upcoming ? "tm-chip tm-chip-active" : "tm-chip"} onClick={() => { setUpcoming(!upcoming); select(UPCOMING_QUERY_KEY, upcoming ? '' : UPCOMING_QUERY_VALUE); }}>{UPCOMING_FILTER_LABEL}</button>}
     </div>}
     {schedule && renderSection('진행 중인 경기', live)}
-    {!schedule && <p className="tm-text-caption text-[var(--text-muted)]">각 편성의 순위를 따로 계산해요. 서로 다른 단계·리그의 승점을 합쳐 전체 순위로 표시하지 않아요.</p>}
     {!tournament.groups.length && <p className="tm-text-label">대진 공개를 기다리고 있어요.</p>}
     {orderedPools.filter(p => !activePool || p.key === activePool).map(pool => {
       const groups = tournament.groups.filter(g => g.poolKey === pool.key), groupIds = new Set(groups.map(g => g.id));
@@ -142,9 +141,8 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
         <SectionTitle title={`${pool.name} · ${pool.format === 'league' ? '풀리그' : '토너먼트'}`} />
         {ownPools.has(pool.key) && <p className="tm-text-label">우리 팀이 속한 조예요</p>}
         {progress && <p className="tm-text-label" role="status">{progress.stale ? '이전 단계 정정 확인 중 · 참가팀 배정 검토 필요' : progress.complete ? '공식 결과 완료' : progress.assigned ? '참가팀 확정' : '참가팀 배정 대기'}</p>}
-        {(!schedule || pool.sources.length > 0) && <p className="tm-text-caption">
-          {!schedule && `${pool.capacity}팀${pool.format === 'league' ? ` · ${pool.legs}회전` : ''}`}
-          {pool.sources.length > 0 && `${schedule ? '' : ' · '}진출 출처: ${pool.sources.map(source => `${plan.stages.flatMap(s => s.pools).find(p => p.key === source.poolKey)?.name ?? '이전 편성'} ${source.rank}위`).join(', ')}`}
+        {schedule && pool.sources.length > 0 && <p className="tm-text-caption">
+          진출 출처: {pool.sources.map(source => `${plan.stages.flatMap(s => s.pools).find(p => p.key === source.poolKey)?.name ?? '이전 편성'} ${source.rank}위`).join(', ')}
         </p>}
         {!schedule && destinations.length > 0 && <p className="tm-text-caption">이 편성의 공식 결과와 다음 편성의 참가팀 배정이 확정되면 진출 팀을 표시해요.</p>}
         {(mode === 'results' || tab === 'standings') && <div className="min-w-0 overflow-x-auto">

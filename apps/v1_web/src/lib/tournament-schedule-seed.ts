@@ -9,7 +9,7 @@ const MAX_SEED_PAGES = 5;
  * 받는 쪽과 같은 요청(같은 쪽 크기·커서)이어야 하이드레이션 뒤 목록이 어긋나지 않는다.
  * 실패해도 던지지 않는다 — 못 받은 쪽부터는 기존처럼 브라우저가 불러온다.
  */
-export async function fetchTournamentScheduleSeed(tournamentId: string): Promise<PublicTournamentScheduleSeed | null> {
+export async function fetchTournamentScheduleSeed(tournamentId: string, maxPages = MAX_SEED_PAGES): Promise<PublicTournamentScheduleSeed | null> {
   const pages: PublicTournamentScheduleResponse[] = [];
   const pageParams: Array<string | null> = [];
   let cursor: string | null = null;
@@ -24,6 +24,6 @@ export async function fetchTournamentScheduleSeed(tournamentId: string): Promise
     pages.push(page);
     pageParams.push(cursor);
     cursor = page.nextCursor;
-  } while (cursor && pages.length < MAX_SEED_PAGES);
+  } while (cursor && pages.length < maxPages);
   return pages.length > 0 ? { pages, pageParams } : null;
 }

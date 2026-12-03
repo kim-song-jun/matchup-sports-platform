@@ -1,7 +1,8 @@
 'use client';
 import { useMemberBracketIdentity } from '@/components/tournaments/member-bracket-identity';
 import { TeamFixturesDetail } from '@/components/tournaments/team-fixtures-detail';
-import { StagePublicView } from '@/components/tournaments/stages/stage-public-view';
+import { ConnectedStageView } from '@/components/tournaments/stages/connected-stage-view';
+import { useBracketSchedule } from '@/components/tournaments/stages/use-bracket-schedule';
 import { SixTeamBracket } from '@/components/tournaments/six-team-bracket';
 
 import { useEffect, useState } from 'react';
@@ -334,17 +335,6 @@ function BracketEmpty({
  * 목적은 "다음 경기가 언제/어디서"이고, 순위·대진표는 결과가 쌓인 뒤에 보는
  * 정보라 첫 화면을 일정에 내줬다. 세그먼트 탭 나열 순서도 기본 탭과 같게 둔다.
  */
-function useBracketSchedule(tournamentId: string, seed?: PublicTournamentScheduleSeed) {
-  const query = usePublicTournamentSchedule(tournamentId, {}, { seed });
-  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
-  // A live game can be on any cursor page; load them sequentially before claiming all live games are shown.
-  useEffect(() => {
-    if (hasNextPage && !isFetching && !isError) void fetchNextPage();
-  }, [hasNextPage, isFetching, isError, fetchNextPage]);
-
-  return query;
-}
-
 export function BracketScheduleTab({
   tournamentId,
   tournament,
@@ -467,34 +457,6 @@ export function BracketScheduleTab({
   );
 }
 
-function MemberStageView({ tournament, scheduleSeed }: { tournament: V1TournamentDetail; scheduleSeed?: PublicTournamentScheduleSeed }) {
-  const schedule = useBracketSchedule(tournament.id, scheduleSeed);
-  const pages = schedule.data?.pages ?? [];
-  const firstPage = pages[0];
-  const entries = new Map([...pages.flatMap(page => page.items), ...(firstPage?.unscheduled ?? [])]
-    .map(entry => [entry.fixtureId, entry]));
-  let scheduleNotice;
-  if (schedule.isError) {
-    scheduleNotice = <ErrorState message={extractErrorMessage(schedule.error, '경기 일정을 불러오지 못했어요.')} onRetry={() => void schedule.refetch()} />;
-  } else if (!firstPage || schedule.hasNextPage) {
-    scheduleNotice = <p role="status">경기 일정을 불러오는 중이에요.</p>;
-  } else if (!firstPage.bracketPublished) {
-    scheduleNotice = <EmptyState title="대진표가 아직 공개되지 않았어요" sub="대회 운영진이 대진을 확정하면 일정이 공개돼요." />;
-  }
-  const hiddenTeams = firstPage?.standings.some(row => row.teamName === null) ||
-    [...entries.values()].some(entry => entry.home?.teamName === null || entry.away?.teamName === null);
-  const preview = useMemberBracketIdentity();
-  const [session, setSession] = useState(false);
-  useEffect(() => setSession(hasStoredV1Session()), []);
-  const enabled = session && !preview;
-  const teams = useV1MyTeams(undefined, { enabled });
-  const fixtures = useV1MyTournamentFixtures(tournament.id, { enabled });
-  const teamIds = preview?.teamIds ?? (session ? normalizeMyTeamsResponse(teams.data).map(team => team.teamId) : []);
-  const ownFixtures = preview?.myFixtures ?? (session ? fixtures.data : undefined);
-  return <StagePublicView tournament={tournament} mode="bracket" scheduleEntries={entries} scheduleNotice={scheduleNotice} hiddenTeams={hiddenTeams} myTeamIds={new Set(teamIds)}
-    myFixtureIds={new Set(ownFixtures?.teams.flatMap(team => team.fixtures.map(f => f.fixtureId)))} />;
-}
-
 /* ── 메인 콘텐츠 ── */
 export function BracketPageContent({ tournament, scheduleSeed }: { tournament: V1TournamentDetail; scheduleSeed?: PublicTournamentScheduleSeed }) {
   return tournament.stagePlan ? <div className="tm-tourn-sub-page flex min-h-full min-w-0 flex-col pb-4">
@@ -503,7 +465,7 @@ export function BracketPageContent({ tournament, scheduleSeed }: { tournament: V
       <p>단계를 선택해 경기 일정과 편성별 순위를 확인해요.</p>
     </div><span className="tm-bracket-page-format">{tournament.stagePlan.stages.length}단계 대회</span></header>
     <div className="tm-tourn-sub-header"><TournamentProgressStepper stages={buildTournamentStages(tournament)} /></div>
-    <div className="min-w-0 flex-1 px-5 py-4"><MemberStageView tournament={tournament} scheduleSeed={scheduleSeed} /></div>
+    <div className="min-w-0 flex-1 px-5 py-4"><ConnectedStageView mode="bracket" tournament={tournament} scheduleSeed={scheduleSeed} /></div>
     <TournamentFlowNav prev={{ href: `/tournaments/${tournament.id}`, label: '대회 상세' }} next={{ href: `/tournaments/${tournament.id}/results`, label: '최종 결과', enabled: tournament.status === 'completed', disabledHint: '대회 종료 후 공개' }} />
   </div> : <LegacyBracketPageContent tournament={tournament} scheduleSeed={scheduleSeed} />;
 }

@@ -176,14 +176,26 @@ export function TeamUpcomingSchedulesSection({ teamId }: { teamId: string }) {
   );
 }
 
+/** 기록 탭에서 바로 보이는 경기 수. 나머지는 '전체 보기'로 팀 전적 화면에서 본다. */
+export const TEAM_RECORDS_TAB_PREVIEW_LIMIT = 5;
+
+/** 팀 전적 화면 주소 — 기록 탭에서 고른 종류·시즌을 그대로 넘긴다(전적 화면의 `type`·`season` 쿼리와 같은 이름). */
+function teamRecordsHref(teamId: string, type: TeamRecordTypeFilter, season: string | undefined) {
+  const params = new URLSearchParams();
+  if (type !== 'all') params.set('type', type);
+  if (season) params.set('season', season);
+  const query = params.toString();
+  return `/teams/${encodeURIComponent(teamId)}/records${query ? `?${query}` : ''}`;
+}
+
 /**
- * 기록 탭 — 팀 전적 화면(/teams/:id/records)과 같은 내용이다. 종류·시즌 고르기는 이 탭 안에서만 바꾸고
- * 팀 상세 주소에는 남기지 않는다(주소에는 탭만 둔다).
+ * 기록 탭 — 팀 전적 화면(/teams/:id/records)과 같은 내용을 경기 5개까지만 미리 보여 준다. 종류·시즌 고르기는
+ * 이 탭 안에서만 바꾸고 팀 상세 주소에는 남기지 않는다(주소에는 탭만 둔다). 나머지는 '전체 보기'로 전적 화면에서 본다.
  */
 export function TeamRecordsTab({ teamId }: { teamId: string }) {
   const [type, setType] = useState<TeamRecordTypeFilter>('all');
   const [season, setSeason] = useState<string | undefined>(undefined);
-  const { data, isPending, isError, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
+  const { data, isPending, isError, error, refetch, hasNextPage } =
     usePublicTeamRecords(teamId, season, type === 'all' ? undefined : type);
   const firstPage = data?.pages[0];
   if (isPending) return <TeamParticipationSkeleton label="팀 기록 불러오는 중" />;
@@ -195,8 +207,8 @@ export function TeamRecordsTab({ teamId }: { teamId: string }) {
       <TeamRecordsContent
         data={{ ...firstPage, items: data.pages.flatMap((page) => page.items) }}
         hasNextPage={hasNextPage}
-        isFetchingNextPage={isFetchingNextPage}
-        onLoadMore={() => void fetchNextPage()}
+        previewLimit={TEAM_RECORDS_TAB_PREVIEW_LIMIT}
+        viewAllHref={teamRecordsHref(teamId, type, season)}
         activeType={type}
         onChangeType={setType}
         activeSeason={season}

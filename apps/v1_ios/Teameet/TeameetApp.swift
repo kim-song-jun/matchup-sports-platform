@@ -24,6 +24,8 @@ struct TeameetApp: App {
             #if DEBUG
             if #available(iOS 16.2, *), ProcessInfo.processInfo.arguments.contains("--live-activity-preview") {
                 MatchActivityPreview()
+            } else if #available(iOS 16.2, *), ProcessInfo.processInfo.arguments.contains("--schedule-activity-preview") {
+                ScheduleActivityPreview()
             } else if ProcessInfo.processInfo.arguments.contains("--widget-preview") {
                 WidgetPreviewGallery()
             } else {

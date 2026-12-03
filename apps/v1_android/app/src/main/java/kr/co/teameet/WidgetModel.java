@@ -122,6 +122,8 @@ final class WidgetModel {
         final int goingCount;
         final int capacity;
         final boolean canRespond;
+        /** 내 응답(GOING·NOT_GOING·MAYBE·WAITLISTED), 아직이면 null. */
+        String myResponse;
 
         Schedule(String scheduleId, String teamName, String teamLogoUrl, String title, String type, long startAtMs, long rsvpDeadlineAtMs,
                  String placeName, String opponentName, String opponentLogoUrl, String competitionName, int goingCount, int capacity,
@@ -238,13 +240,32 @@ final class WidgetModel {
         List<Schedule> list = new ArrayList<>();
         for (int i = 0; array != null && i < array.length(); i++) {
             JSONObject o = array.optJSONObject(i);
-            if (o == null) continue;
-            list.add(new Schedule(
-                o.optString("scheduleId"), o.optString("teamName"), str(o, "teamLogoUrl"), o.optString("title"), o.optString("type"),
-                millis(o, "startAt", -1), millis(o, "rsvpDeadlineAt", -1), str(o, "placeName"), str(o, "opponentName"), str(o, "opponentLogoUrl"),
-                str(o, "competitionName"), o.optInt("goingCount", 0), o.optInt("capacity", 0), o.optBoolean("canRespond", false)));
+            if (o != null) list.add(readSchedule(o));
         }
         return list;
+    }
+
+    static Schedule readSchedule(JSONObject o) {
+        Schedule schedule = new Schedule(
+            o.optString("scheduleId"), o.optString("teamName"), str(o, "teamLogoUrl"), o.optString("title"), o.optString("type"),
+            millis(o, "startAt", -1), millis(o, "rsvpDeadlineAt", -1), str(o, "placeName"), str(o, "opponentName"), str(o, "opponentLogoUrl"),
+            str(o, "competitionName"), o.optInt("goingCount", 0), o.optInt("capacity", 0), o.optBoolean("canRespond", false));
+        schedule.myResponse = str(o, "myResponse");
+        return schedule;
+    }
+
+    /** 응답 목록·일정 목록에서 그 일정의 원본 JSON. 없으면 null. */
+    static JSONObject findSchedule(String json, String scheduleId) throws JSONException {
+        JSONObject root = new JSONObject(json);
+        JSONObject data = root.has("data") && !root.isNull("data") ? root.getJSONObject("data") : root;
+        for (String list : new String[] {"pending", "schedules"}) {
+            JSONArray array = data.optJSONArray(list);
+            for (int i = 0; array != null && i < array.length(); i++) {
+                JSONObject o = array.optJSONObject(i);
+                if (o != null && scheduleId.equals(o.optString("scheduleId"))) return o;
+            }
+        }
+        return null;
     }
 
     private static LastResult readLastResult(JSONObject o) {

@@ -32,6 +32,12 @@ enum WidgetFormat {
         let p = c.dateComponents([.month, .day, .weekday], from: d)
         return "\(p.month!)/\(p.day!)(\(["일", "월", "화", "수", "목", "금", "토"][p.weekday! - 1]))"
     }
+    /// 「D-DAY」「D-1」. 서울 날짜 기준.
+    static func dDay(_ start: Int64, now: Int64) -> String {
+        let c = calendar
+        let days = c.dateComponents([.day], from: c.startOfDay(for: date(now)), to: c.startOfDay(for: date(start))).day ?? 0
+        return days <= 0 ? "D-DAY" : "D-\(days)"
+    }
     static func clock(_ start: Int64) -> String {
         guard start >= 0 else { return "시간 미정" }
         let c = calendar.dateComponents([.hour, .minute], from: date(start))

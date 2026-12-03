@@ -23,6 +23,7 @@ final class WidgetRenderer {
     static final String ACTION_RESPOND = "kr.co.teameet.widget.RESPOND";
     static final String EXTRA_SCHEDULE_ID = "scheduleId";
     static final String EXTRA_STATUS = "status";
+    static final String EXTRA_FROM_CARD = "fromCard";
     /** 한 띠에 넣는 최근 골 수 — 넘기면 오래된 골부터 빠진다(위젯은 가볍게). */
     private static final int MAX_BELT_ITEMS = 12;
 
@@ -335,6 +336,74 @@ final class WidgetRenderer {
         long elapsed = WidgetFormat.elapsedMs(p, now);
         boolean paused = "PAUSED".equals(live.state) || "PAUSED".equals(p.phase);
         return WidgetFormat.periodName(p.number) + (paused && elapsed >= 0 ? " " + WidgetFormat.minuteMark(elapsed) : "");
+    }
+
+    /** 응답 대기·응답 완료·다음 일정 카드. 접힌 모양은 경기 카드와 같은 두 줄. */
+    static RemoteViews scheduleCard(Context context, ScheduleCardPolicy.Card card, long now, boolean expanded) {
+        WidgetModel.Schedule s = card.schedule;
+        boolean pending = card.kind == ScheduleCardPolicy.Kind.PENDING;
+        boolean next = card.kind == ScheduleCardPolicy.Kind.NEXT;
+        String head = pending ? "응답 대기" : next ? "다음 일정" : "응답 완료";
+        String remaining = pending ? WidgetFormat.remaining(ScheduleCardPolicy.deadline(s), now) : "";
+        String title = whenAndTitle(s, now);
+        if (next && s.opponentName != null) title = WidgetFormat.clock(s.startAtMs) + " vs " + s.opponentName;
+        String saved = card.status == null ? "" : "✓ " + WidgetFormat.savedMessage(card.status);
+        if (!expanded) {
+            RemoteViews small = new RemoteViews(context.getPackageName(), R.layout.notification_live_small);
+            small.setViewVisibility(R.id.n_dot, View.GONE);
+            small.setViewVisibility(R.id.n_clock, View.GONE);
+            small.setTextViewText(R.id.n_head, pending ? head + " · " + remaining : next ? head + " · " + WidgetFormat.dayWord(s.startAtMs, now) : head);
+            small.setTextViewText(R.id.n_line, saved.isEmpty() ? title + (s.placeName == null ? "" : " · " + s.placeName) : saved);
+            return small;
+        }
+        RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.notification_schedule_big);
+        rv.setTextViewText(R.id.sn_head, head);
+        rv.setTextColor(R.id.sn_head, pending ? 0xFFFFC266 : next ? 0xFF9CC4FF : 0xFF6FE0A8);
+        rv.setTextViewText(R.id.sn_right, remaining);
+        rv.setTextViewText(R.id.sn_title, pending && s.placeName != null ? title + " · " + s.placeName : title);
+        show(rv, R.id.sn_ring_box, pending && s.capacity > 0);
+        if (pending && s.capacity > 0) {
+            rv.setProgressBar(R.id.sn_ring, 100, Math.min(100, s.goingCount * 100 / s.capacity), false);
+            SpannableString count = new SpannableString(s.goingCount + "/" + s.capacity);
+            count.setSpan(new RelativeSizeSpan(0.7f), String.valueOf(s.goingCount).length(), count.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            rv.setTextViewText(R.id.sn_count, count);
+        }
+        show(rv, R.id.sn_dday, next);
+        if (next) rv.setTextViewText(R.id.sn_dday, WidgetFormat.dDay(s.startAtMs, now));
+        StringBuilder foot = new StringBuilder();
+        if (next) {
+            if (s.competitionName != null) foot.append(s.competitionName);
+            if (s.placeName != null) foot.append(foot.length() > 0 ? " · " : "").append(s.placeName);
+        }
+        show(rv, R.id.sn_foot, foot.length() > 0);
+        rv.setTextViewText(R.id.sn_foot, foot);
+        show(rv, R.id.sn_buttons, pending);
+        if (pending) {
+            rv.setOnClickPendingIntent(R.id.sn_yes, cardRespond(context, s.scheduleId, "GOING"));
+            rv.setOnClickPendingIntent(R.id.sn_no, cardRespond(context, s.scheduleId, "NOT_GOING"));
+        }
+        boolean answered = card.kind == ScheduleCardPolicy.Kind.ANSWERED;
+        show(rv, R.id.sn_title, !answered);
+        show(rv, R.id.sn_saved, answered);
+        show(rv, R.id.sn_again, answered);
+        if (answered) {
+            rv.setTextViewText(R.id.sn_saved, saved);
+            Intent again = new Intent(context, WidgetActionReceiver.class).setAction(ScheduleCard.ACTION_REOPEN).putExtra(EXTRA_SCHEDULE_ID, s.scheduleId);
+            rv.setOnClickPendingIntent(R.id.sn_again, PendingIntent.getBroadcast(context, ("again" + s.scheduleId).hashCode(), again,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        }
+        return rv;
+    }
+
+    private static void show(RemoteViews rv, int id, boolean visible) {
+        rv.setViewVisibility(id, visible ? View.VISIBLE : View.GONE);
+    }
+
+    /** 위젯 버튼과 요청 번호를 나눠, 카드에서 누른 것만 「응답 완료」 카드로 이어지게 한다. */
+    private static PendingIntent cardRespond(Context context, String scheduleId, String status) {
+        Intent intent = new Intent(context, WidgetActionReceiver.class).setAction(ACTION_RESPOND).putExtra(EXTRA_SCHEDULE_ID, scheduleId)
+            .putExtra(EXTRA_STATUS, status).putExtra(EXTRA_FROM_CARD, true);
+        return PendingIntent.getBroadcast(context, ("card" + scheduleId + status).hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     // ── 공통 ───────────────────────────────────────────────────────────────────

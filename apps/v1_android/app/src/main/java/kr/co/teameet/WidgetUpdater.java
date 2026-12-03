@@ -68,6 +68,7 @@ final class WidgetUpdater {
                     renderMessage(app, app.getString(R.string.widget_login_title), app.getString(R.string.widget_login_sub));
                     cancelLiveAlarm(app);
                     LiveCard.cancel(app);
+                    ScheduleCard.cancel(app);
                 }
                 return;
             }
@@ -98,6 +99,7 @@ final class WidgetUpdater {
             renderMessage(context, context.getString(R.string.widget_login_title), context.getString(R.string.widget_login_sub));
             cancelLiveAlarm(context);
             LiveCard.cancel(context);
+            ScheduleCard.cancel(context);
             return;
         }
         try {
@@ -110,6 +112,7 @@ final class WidgetUpdater {
             renderMessage(context, context.getString(R.string.widget_login_title), context.getString(R.string.widget_login_sub));
             cancelLiveAlarm(context);
             LiveCard.cancel(context);
+            ScheduleCard.cancel(context);
         } catch (Exception e) {
             String cached = WidgetTokenStore.cachedJson(context);
             if (cached != null && now - WidgetTokenStore.cachedAt(context) < STALE_AFTER_MS) {
@@ -146,7 +149,9 @@ final class WidgetUpdater {
             }
             if (fetched) draw(context, plan, now, logos);
             LiveCard.sync(context, plan, now, logos);
-            if (plan.kind == WidgetPlan.Kind.LIVE && !"ENDED".equals(plan.live.state)) scheduleLiveAlarm(context, now);
+            long cardWake = ScheduleCard.sync(context, model, now);
+            if (plan.kind == WidgetPlan.Kind.LIVE && !"ENDED".equals(plan.live.state)) scheduleAlarm(context, now + LIVE_REFRESH_MS);
+            else if (cardWake > 0) scheduleAlarm(context, cardWake);
             else cancelLiveAlarm(context);
         } catch (Exception e) {
             renderMessage(context, context.getString(R.string.widget_error_title), context.getString(R.string.widget_error_sub));
@@ -179,10 +184,10 @@ final class WidgetUpdater {
         return PendingIntent.getBroadcast(context, 7, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** 경기 중에는 1분 뒤 한 번 더 — 정확한 시각이 아니어도 되는 `set` 이라 별도 권한이 필요 없다. */
-    private static void scheduleLiveAlarm(Context context, long now) {
+    /** 경기 중에는 1분 뒤, 그 밖에는 일정 카드를 띄우거나 바꿀 때 한 번 더 — 정확한 시각이 아니어도 되는 `set` 이라 별도 권한이 필요 없다. */
+    private static void scheduleAlarm(Context context, long atMs) {
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
-        if (alarms != null) alarms.set(AlarmManager.RTC, now + LIVE_REFRESH_MS, liveAlarm(context));
+        if (alarms != null) alarms.set(AlarmManager.RTC, atMs, liveAlarm(context));
     }
 
     private static void cancelLiveAlarm(Context context) {

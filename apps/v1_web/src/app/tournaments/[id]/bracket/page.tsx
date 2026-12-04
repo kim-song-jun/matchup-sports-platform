@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { BracketPageClient } from './bracket-page-client';
 import { JsonLd } from '@/components/seo/json-ld';
+import { isBracketPublished } from '@/lib/bracket-visibility';
 import { buildNoIndexMetadata, buildPublicMetadata, buildTournamentSubpageDescription, fetchPublicV1 } from '@/lib/seo';
 import { buildTournamentSubpageBreadcrumbLd } from '@/lib/structured-data';
+import { fetchTournamentScheduleSeed } from '@/lib/tournament-schedule-seed';
 import { resolveTournamentImage } from '@/lib/tournament-promo';
 import type { V1TournamentDetail } from '@/types/api';
 
@@ -27,11 +29,16 @@ export default async function TournamentBracketPage({
   const { id } = await params;
   const tournament = await fetchPublicV1<V1TournamentDetail>(`/tournaments/${encodeURIComponent(id)}`, { cache: 'no-store' });
   if (!tournament) notFound();
+  // 기본 탭인 경기 일정도 서버 HTML 에 실린다 — 경기 상세로 가는 링크가 크롤러가 받는 첫 HTML 에 들어간다.
+  const scheduleSeed = tournament.kind !== 'regular_league'
+    && isBracketPublished(tournament.bracketPublishedAt, tournament.bracketPublishScheduledAt)
+    ? await fetchTournamentScheduleSeed(id, tournament.stagePlan ? 1 : undefined)
+    : null;
   // 404 판정에 받은 응답을 첫 화면으로 넘긴다 — 크롤러가 받는 서버 HTML 에 실제 내용이 들어간다.
   return (
     <>
       <JsonLd data={buildTournamentSubpageBreadcrumbLd({ id, title: tournament.title }, { name: '대진표', segment: 'bracket' })} />
-      <BracketPageClient tournamentId={id} seed={tournament} />
+      <BracketPageClient tournamentId={id} seed={tournament} scheduleSeed={scheduleSeed ?? undefined} />
     </>
   );
 }

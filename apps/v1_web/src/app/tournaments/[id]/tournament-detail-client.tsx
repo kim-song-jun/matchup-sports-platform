@@ -31,8 +31,6 @@ import { compareTournamentGroupNames } from '@/lib/tournament-display-order';
 import { splitPrizeSegments, parsePrizeRows } from '@/lib/prize-breakdown';
 import { TournamentPrizeList } from '@/components/tournaments/tournament-prize-list';
 import { leagueSideLabel } from '@/lib/league-fixture-meta';
-import { TournamentBracket, groupFixturesByRound } from '@/components/tournaments/tournament-bracket';
-import { SixTeamBracket } from '@/components/tournaments/six-team-bracket';
 import { LeagueFixtureCard } from '@/components/tournaments/league-fixture-card';
 import {
   CompetitionFixtureCard,
@@ -1027,18 +1025,18 @@ export function TournamentDetailView({
             })()}
           </div>
           ) : null}
-          {/* 일정·참가비 (모바일 전용 — 데스크탑은 우측 레일) */}
           <div className="tm-hide-desktop">
             <InfoRow label="일정" value={scheduleLabel(tournament)} />
             <ScheduleNoticeCaption kind={tournament.kind} style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
-            {showsEntryFee ? <InfoRow label="참가비" value={formatEntryFee(tournament.entryFee)} /> : null}
           </div>
-          {/* 항상 표시 */}
+          {tournament.venue ? <InfoRow label="장소" value={tournament.venue} /> : null}
+          {showsEntryFee ? (
+            <div className="tm-hide-desktop">
+              <InfoRow label="참가비" value={formatEntryFee(tournament.entryFee)} />
+            </div>
+          ) : null}
           {tournament.registrationDeadlineAt ? (
             <InfoRow label="신청 마감" value={formatTournamentDateTimeLong(tournament.registrationDeadlineAt)} />
-          ) : null}
-          {tournament.venue ? (
-            <InfoRow label="장소" value={tournament.venue} />
           ) : null}
           <InfoRow
             label="선수단 규모"
@@ -1050,6 +1048,12 @@ export function TournamentDetailView({
           ) : null}
         </Card>
       </section>
+
+      {isOpen && !isLeagueCompetition(tournament) && tournament.fixtures.length > 0 ? (
+        <Link href={`/tournaments/${tournament.id}/bracket`} className="tm-text-label tm-pressable">
+          대진표 보기
+        </Link>
+      ) : null}
 
       {/* ── Prize card — shown HIGH in left column, right after metric strip ── */}
       {prizeCard}
@@ -1589,13 +1593,6 @@ export function TournamentDetailView({
           </div></div>
         ) : null}
 
-        {/* Bracket 진입 카드와 참가 전 확인 사항 — completed는 leftContent(액션 리스트·아코디언)로 이전.
-            예전엔 여기 그리드 맨 끝에 in_progress 전용 "대회가 진행 중이에요" 카드
-            (TournamentStatusEntryCard)가 하나 더 있었는데, leftContent 맨 끝의 새
-            통합 하단 CTA(§A-5)와 목적지·문구가 완전히 겹쳐(둘 다 /bracket) 제거했다 —
-            남겨두면 in_progress 페이지 하나에 같은 의미의 CTA가 3개(옛 topCTA는 이미
-            제거, 이 카드, 새 하단 CTA) 쌓이는 상황이었다. */}
-        {!isCompleted && <BracketSection tournament={tournament} />}
         {!isCompleted && (
           <TournamentPreParticipationNotice hasCustomRefundPolicy={Boolean(tournament.refundPolicyText)} isFreeEntry={tournament.entryFee === 0} />
         )}
@@ -2016,7 +2013,6 @@ function LeagueSections({ tournament }: { tournament: V1TournamentDetail }) {
  * Renders group fixtures but NOT the bracket and NOT standings (TARGET §A-1: 순위표는
  * /bracket으로 일원화되어 StandingsMovedNotice로 대체됐다 — GroupStandingsTable/
  * StandingRow/GoalDiff는 이 파일 어디에서도 더 쓰이지 않아 완전히 삭제했다).
- * The bracket is extracted to BracketSection (full-width bleed).
  */
 function FormatLeftSections({ tournament }: { tournament: V1TournamentDetail }) {
   const { format, fixtures, groups } = tournament;
@@ -2031,12 +2027,10 @@ function FormatLeftSections({ tournament }: { tournament: V1TournamentDetail }) 
   // 리그 시즌은 조도 대회 대진도 없다 — 자기 축의 데이터를 쓰는 전용 섹션으로 보낸다.
   if (isLeagueCompetition(tournament)) return <LeagueSections tournament={tournament} />;
 
-  /* knockout: bracket only — nothing in left sections, bracket goes to bleed */
   if (format === 'knockout') {
     return null;
   }
 
-  /* group_knockout: 순위표 안내 + 조별 일정만(대진표는 bleed) */
   return (
     <>
       {hasGroupStandings ? <StandingsMovedNotice tournamentId={tournament.id} /> : null}
@@ -2058,63 +2052,6 @@ function FormatLeftSections({ tournament }: { tournament: V1TournamentDetail }) 
         </section>
       ) : null}
     </>
-  );
-}
-
-/* ── BracketSection — desktop에서는 왼쪽 상세 열 안에서 자체 가로 스크롤 ── */
-function BracketSection({ tournament }: { tournament: V1TournamentDetail }) {
-  const { format, fixtures, groups } = tournament;
-  const { knockoutFixtures, hasKnockoutFixtures, hasAnyFixtures } =
-    partitionTournamentSections(format, fixtures, groups);
-
-  /* league: 브래킷 없음 — 거울 행은 format 이 group_knockout 이라 format 만 보면
-     여기서 안 걸리고 아래 group_knockout 경로로 떨어져 **없는 대진표를 그린다**. */
-  if (isLeagueCompetition(tournament)) return null;
-
-  const sixTeamState = tournament.sixTeamMode ? tournament.sixTeamBracket : null;
-  const bracketContent = sixTeamState ? (
-    <SixTeamBracket tournamentId={tournament.id} directFinalOrder={tournament.sixTeamDirectFinalOrder} state={sixTeamState} fixtures={knockoutFixtures}
-      stageLabels={Object.fromEntries(groupFixturesByRound(knockoutFixtures, groups).map(round => [round.key, round.label]))} />
-  ) : <TournamentBracket fixtures={knockoutFixtures} groups={groups} />;
-  const connectedBracketWide = !sixTeamState && knockoutFixtures.length > 1 ? 'true' : undefined;
-
-  /* knockout: 픽스처가 있을 때만 표시 (모집 중/마감 단계엔 미표시) */
-  if (format === 'knockout') {
-    if (!hasAnyFixtures) return null;
-    return (
-      <div className="tm-tournament-detail-bracket" data-connected-bracket-wide={connectedBracketWide}>
-        <div className="tm-match-detail-body">
-          <section aria-labelledby="bracket-heading" style={{ marginTop: 24 }}>
-            <div id="bracket-heading" className="tm-text-body-lg" style={{ marginBottom: 8 }}>
-              대진표
-            </div>
-            <div style={{ marginTop: 4 }}>
-              {bracketContent}
-            </div>
-          </section>
-        </div>
-      </div>
-    );
-  }
-
-  /* group_knockout도 결선 fixture가 생성된 순간부터 구조를 공개한다. 팀이 아직
-   * 배정되지 않은 슬롯은 TournamentBracket의 기존 `미정` 표현을 사용하고,
-   * 실제 진출 팀 확정·배정 규칙은 서버 계약에 그대로 맡긴다. */
-  if (!hasKnockoutFixtures) return null;
-
-  return (
-    <div className="tm-tournament-detail-bracket" data-connected-bracket-wide={connectedBracketWide}>
-      <div className="tm-match-detail-body">
-        <section aria-labelledby="bracket-heading" style={{ marginTop: 24 }}>
-          <div id="bracket-heading" className="tm-text-body-lg" style={{ marginBottom: 8 }}>
-            결선 대진표
-          </div>
-          <div style={{ marginTop: 4 }}>
-            {bracketContent}
-          </div>
-        </section>
-      </div>
-    </div>
   );
 }
 

@@ -223,7 +223,7 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
                   </p>
                 )}
                 <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-                  미정인 자리에 이전 경기의 {outcomeLabel}를 연결해요. 결과가 확정되면 기존 진출 처리로 팀이 들어가요.
+                  미정 자리에 이전 경기 {outcomeLabel}를 이어요. 결과가 확정되면 팀이 저절로 들어가요.
                 </p>
                 <div className="flex flex-col gap-1">
                   <label htmlFor={`${idPrefix}-target`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>연결할 경기</label>
@@ -240,7 +240,7 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
                   return (
                     <div key={side} className="flex flex-col gap-1">
                       <label htmlFor={`${idPrefix}-${side}`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>
-                        {side === 'HOME' ? '홈 자리' : '어웨이 자리'}
+                        {side === 'HOME' ? '홈 자리' : '원정 자리'}
                       </label>
                       <select
                         id={`${idPrefix}-${side}`}

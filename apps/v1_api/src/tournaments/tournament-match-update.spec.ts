@@ -88,7 +88,7 @@ function fakeTx(startAt: Date | null = null, gameOptions: FakeGame = {}) {
   const events: unknown[] = [];
   const gameEvents = GAME_EVENTS.map((event) => ({ ...event }));
   const tx = {
-    v1TournamentField: { findMany: jest.fn(async () => []), create: jest.fn(async ({ data }: { data: { name: string } }) => ({ id: 'registered-field', ...data })) },
+    v1TournamentField: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []), create: jest.fn(async ({ data }: { data: { name: string } }) => ({ id: 'registered-field', ...data })) },
     v1CompetitionConfigVersion: { findUnique: jest.fn().mockResolvedValue(null) },
     $executeRaw: jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const query = strings.join('?');
@@ -166,6 +166,8 @@ function fakeTx(startAt: Date | null = null, gameOptions: FakeGame = {}) {
       }),
     },
     v1TeamMatch: {
+      findUnique: jest.fn(async () => ({ tournamentId: 'tour-1' })),
+      findMany: jest.fn(async () => []),
       update: jest.fn(async () => {
         calls.push('write');
         return {

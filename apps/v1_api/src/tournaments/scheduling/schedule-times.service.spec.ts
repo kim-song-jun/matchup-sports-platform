@@ -65,6 +65,18 @@ describe('ScheduleTimesService', () => {
   const edit = { expectedScheduleTimeId: null as string | null, expectedScheduledAt: '2026-11-21T01:00:00Z', scheduledAt: '2026-11-21T02:00:00Z' };
   const fixture = (id: string, tournamentId = 't1'): ScheduledFixture => ({ id, tournamentId, startAt: new Date(edit.expectedScheduledAt), game: { state: 'SCHEDULED' }, fieldId: 'court-a', placeName: 'A구장' });
 
+  it('일괄 시간 수정은 일정 잠금을 경기 행 잠금보다 먼저 잡는다(단건 수정·구장 배정과 같은 순서)', async () => {
+    const { service, db, rows, fixtures } = setup();
+    await service.create(user, 't1', { scheduledAt: edit.expectedScheduledAt });
+    fixtures.push(fixture('first'));
+    db.$executeRaw.mockClear();
+    db.$queryRaw.mockClear();
+    await service.update(user, 't1', { ...edit, expectedScheduleTimeId: rows[0].id });
+    const scheduleLock = db.$executeRaw.mock.calls.findIndex(call => (call as unknown[]).includes('fixture-schedule:t1'));
+    expect(scheduleLock).toBeGreaterThanOrEqual(0);
+    expect(db.$executeRaw.mock.invocationCallOrder[scheduleLock]).toBeLessThan(db.$queryRaw.mock.invocationCallOrder[0]);
+  });
+
   it.each(['league', 'knockout', 'group_knockout', 'league_knockouts'])('%s lists, creates and moves times while preserving courts and competition isolation', async format => {
     const { service, db, rows, fixtures } = setup();
     db.v1Tournament.findFirst.mockResolvedValue({ id: 't1', format });

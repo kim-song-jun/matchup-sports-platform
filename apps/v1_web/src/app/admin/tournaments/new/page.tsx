@@ -730,13 +730,14 @@ function BasicStep({
             title="조별리그 + 토너먼트" description="조별 경기 순위에 따라 결선에 진출해요." meta="조별 예선 → 결선 대진" />
           <CompetitionTemplateCard mode="radio" name="format" value="league_knockouts" checked={state.format === 'league_knockouts'}
             onChange={(value) => setField('format', value as V1TournamentFormat)} graphic="groups"
-            title="정규리그 + N개 토너먼트" description="예선 조별리그 뒤 여러 토너먼트를 운영해요. 진출팀은 순위로 제안받고 직접 편집해요." meta="예선 → 진출팀 편집 → 복수 결선" />
+            title="조별리그 + 복수 토너먼트" description="예선 조별리그 뒤 여러 토너먼트를 운영해요. 진출팀은 순위로 제안받고 직접 편집해요." meta="예선 → 진출팀 편집 → 복수 결선" />
           <CompetitionTemplateCard mode="radio" name="format" value="knockout" checked={state.format === 'knockout'}
             onChange={(value) => setField('format', value as V1TournamentFormat)} graphic="knockout"
             title="토너먼트만" description="정해진 대진으로 경기하고, 패하면 탈락해요." meta="4·8·12·16팀 템플릿 지원" />
           <CompetitionTemplateCard mode="radio" name="format" value="league" checked={state.format === 'league'}
             onChange={(value) => setField('format', value as V1TournamentFormat)} graphic="league"
             title="대회 리그전" description="이 대회 참가팀이 리그 방식으로 순위를 겨뤄요." meta="대회 형식 · 정규 리그와 별도" />
+          <CompetitionTemplateCard mode="link" href="/admin/tournaments/new-staged" graphic="groups" title="여러 단계" description="단계마다 리그·토너먼트와 진출 규칙을 구성해요." meta="단계별 편성" linkLabel="단계별 대회 생성 화면으로 이동" />
           <CompetitionTemplateCard mode="link" href="/admin/league-matches/new" onClick={onRegularLeagueNavigation}
             graphic="league" title="정규 리그 만들기" description="대회와 별도인 시즌 리그를 만들어요. 팀·기간·장소를 설정하는 화면으로 이동해요."
             meta="별도 관리 화면" linkLabel="정규 리그 생성 화면으로 이동" />

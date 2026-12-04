@@ -7,9 +7,11 @@ import {
   buildSideLabelContext,
   fixtureSideLabel,
   isFixtureLocked,
+  isSlotAssignable,
   type CanvasEdgeKind,
   type SideKey,
 } from '@/lib/bracket-canvas-layout';
+import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
 import { competitionMatchLabel } from '@/lib/tournament-round-label';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketSlot, V1AdminTournamentRegistration, V1SixTeamBracket } from '@/types/api';
 import { SixTeamAdminBracket } from './six-team-admin-bracket';
@@ -20,6 +22,7 @@ import { BracketGroupBlock } from './bracket-group-block';
 export type BracketCanvasProps = {
   sixTeamState?: V1SixTeamBracket | null;
   /** Full context preserves source labels and shared-slot locks in isolated diagrams. */
+  scopedPool?: boolean;
   labelGroups?: V1AdminBracketGroup[];
   labelFixtures?: V1AdminBracketFixture[];
   registrations?: readonly V1AdminTournamentRegistration[];
@@ -27,6 +30,8 @@ export type BracketCanvasProps = {
   fixtures: V1AdminBracketFixture[];
   slots: V1AdminBracketSlot[];
   selectedFixtureId: string | null;
+  /** 필터(「시간 미정 경기만 보기」)가 켜졌을 때 해당하는 경기 id. 생략하면 필터가 없다. */
+  filterMatchIds?: ReadonlySet<string>;
   pendingRegistrationId: string | null;
   canWrite: boolean;
   onSelectFixture: (fixtureId: string) => void;
@@ -62,6 +67,7 @@ function SingleBracketCanvas({
   fixtures,
   slots,
   selectedFixtureId,
+  filterMatchIds,
   pendingRegistrationId,
   canWrite,
   onSelectFixture,
@@ -98,6 +104,7 @@ function SingleBracketCanvas({
     sideLabels={labels ?? { HOME: fixtureSideLabel(fixture, 'HOME', labelContext), AWAY: fixtureSideLabel(fixture, 'AWAY', labelContext) }}
     slots={{ HOME: fixture.homeSlotId ? slotsById.get(fixture.homeSlotId) ?? null : null, AWAY: fixture.awaySlotId ? slotsById.get(fixture.awaySlotId) ?? null : null }}
     selected={fixture.id === selectedFixtureId}
+    filterMatch={filterMatchIds?.has(fixture.id)}
     canWrite={canWrite}
     pendingRegistrationId={pendingRegistrationId}
     onSelect={onSelectFixture}
@@ -108,7 +115,7 @@ function SingleBracketCanvas({
     <div
       role="region"
       aria-label="대진 그림"
-      className="overflow-auto"
+      className="tm-on-tint overflow-auto"
       style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface-muted)' }}
     >
       <div style={{ position: 'relative', width: layout.width, height: layout.height }}>
@@ -145,7 +152,20 @@ function SingleBracketCanvas({
         {layout.byeNodes.map(position => {
           const slot = slotsById.get(position.slotId);
           if (!slot) return null;
-          return <button key={slot.id} type="button" aria-label={`부전승 ${slot.teamName ?? slot.label} 편집`} onClick={() => onSelectBye ? onSelectBye(slot.id) : onSelectFixture(position.fixtureId)} className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500" style={{ left: position.x, top: position.y, width: position.width, height: position.height, background: slot.registrationId !== null ? 'var(--blue50)' : undefined }}>
+          const assignable = canWrite && !lockedSlotIds.has(slot.id) && isSlotAssignable(slot);
+          return <button key={slot.id} type="button" aria-label={`부전승 ${slot.teamName ?? slot.label} 편집`}
+            onClick={() => {
+              if (assignable && pendingRegistrationId !== null) { onAssignSlot(slot.id, pendingRegistrationId); return; }
+              if (onSelectBye) onSelectBye(slot.id); else onSelectFixture(position.fixtureId);
+            }}
+            onDragOver={assignable ? (event) => event.preventDefault() : undefined}
+            onDrop={assignable ? (event) => {
+              event.preventDefault();
+              const registrationId = event.dataTransfer.getData(REGISTRATION_DRAG_MIME);
+              if (registrationId !== '') onAssignSlot(slot.id, registrationId);
+            } : undefined}
+            className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500"
+            style={{ left: position.x, top: position.y, width: position.width, height: position.height, background: slot.registrationId !== null ? 'var(--blue50)' : undefined }}>
             <span className="tm-text-caption text-[var(--text-muted)]">부전승</span><span className="tm-text-label truncate font-semibold">{slot.teamName ?? slot.label}</span>
           </button>;
         })}
@@ -164,6 +184,7 @@ function SingleBracketCanvas({
                 AWAY: fixture.awaySlotId === null ? null : (slotsById.get(fixture.awaySlotId) ?? null),
               }}
               selected={fixture.id === selectedFixtureId}
+              filterMatch={filterMatchIds?.has(fixture.id)}
               canWrite={canWrite && !groups.some(group => group.id === fixture.groupId && group.bracketTrack && !['overall', 'upper', 'lower'].includes(group.bracketTrack))}
               pendingRegistrationId={pendingRegistrationId}
               onSelect={onSelectFixture}
@@ -213,7 +234,7 @@ export function BracketCanvas(props: BracketCanvasProps) {
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .filter(group => group.phase !== 'group' && group.bracketTrack && !['overall', 'upper', 'lower'].includes(group.bracketTrack))
     .map(group => group.bracketTrack!))];
-  if (props.sixTeamState || tracks.length === 0) return <SingleBracketCanvas {...props} />;
+  if (props.scopedPool || props.sixTeamState || tracks.length === 0) return <SingleBracketCanvas {...props} />;
   const namedGroupIds = new Set(props.groups.filter(group => group.phase !== 'group' && tracks.includes(group.bracketTrack ?? '')).map(group => group.id));
   const sections = [
     { name: '예선·기타 대진', groups: props.groups.filter(group => !namedGroupIds.has(group.id)), fixtures: props.fixtures.filter(fixture => !fixture.groupId || !namedGroupIds.has(fixture.groupId)), preliminary: true },

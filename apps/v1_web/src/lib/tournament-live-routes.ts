@@ -81,3 +81,8 @@ export function tournamentIdFromAdminLivePath(pathname: string | null): string |
   const match = /^\/admin\/live\/([^/]+)(\/|$)/.exec(pathname);
   return match === null ? null : decodeSegment(match[1]);
 }
+
+/** 운영 결과 검토 화면에서 선택한 경기를 연다. */
+export function resultsHref(base: string, fixtureId: string): string {
+  return `${base}/records/corrections?fixtureId=${encodeURIComponent(fixtureId)}`;
+}

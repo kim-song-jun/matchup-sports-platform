@@ -364,7 +364,7 @@ function VideoBadge({ hasVideo }: { hasVideo: boolean }) {
   );
 }
 
-function ScheduleRow({
+export function ScheduleRow({
   tournamentId,
   entry,
   isMine,

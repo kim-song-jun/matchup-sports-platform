@@ -210,12 +210,21 @@ describe('BracketTemplateDialog — 리그 방식 대회', () => {
     renderDialog({ format: 'league' });
     typeTeams('6');
     expect(screen.getByRole('radio', { name: '단일 리그' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: '홈·어웨이 리그' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: '홈·어웨이 리그' }));
+    expect(screen.getByRole('radio', { name: '홈·원정 리그' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: '홈·원정 리그' }));
     expect(screen.getByText('경기 30개 · 자리 6개')).toBeInTheDocument();
-    expect(screen.getByText('진행 순서: 홈·어웨이 리그 · 10라운드 · 라운드마다 3경기')).toBeInTheDocument();
+    expect(screen.getByText('진행 순서: 홈·원정 리그 · 10라운드 · 라운드마다 3경기')).toBeInTheDocument();
     create();
     expect(mocks.apply).toHaveBeenCalledWith({ kind: 'league', teamCount: 6, legs: 2 }, expect.any(Object));
+  });
+
+  it('확정 참가팀이 3팀인 리그 대회는 3경기짜리 단일 리그를 끝까지 만든다', () => {
+    renderDialog({ format: 'league', confirmedTeamCount: 3 });
+    expect(screen.getByLabelText('팀 수')).toHaveValue('3');
+    expect(screen.getByText('경기 3개 · 자리 3개')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '대진 만들기' })).toBeEnabled();
+    create();
+    expect(mocks.apply).toHaveBeenCalledWith({ kind: 'league', teamCount: 3, legs: 1 }, expect.any(Object));
   });
 
   it.each([['2'], ['21'], [''], ['4.5']])('팀 수 %s 는 3~20 범위 밖이라 만들 수 없다', (value) => {
@@ -227,7 +236,7 @@ describe('BracketTemplateDialog — 리그 방식 대회', () => {
 
   it('경기가 240개를 넘으면 만들 수 없다(경계: 16팀 2회전 240개는 가능, 17팀은 불가)', () => {
     renderDialog({ format: 'league' });
-    fireEvent.click(screen.getByRole('radio', { name: '홈·어웨이 리그' }));
+    fireEvent.click(screen.getByRole('radio', { name: '홈·원정 리그' }));
     typeTeams('16');
     expect(screen.getByRole('button', { name: '대진 만들기' })).toBeEnabled();
     typeTeams('17');
@@ -339,7 +348,8 @@ describe('BracketTemplateDialog — 조별+결선', () => {
     renderDialog({ format: 'group_knockout' });
     change('참가 팀 수', '11');
     expect(screen.getByRole('button', { name: '대진 만들기' })).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('지원 범위');
+    expect(screen.getByRole('alert')).toHaveTextContent('맞는 조 편성이 없어요. 조 2~8개·조당 3~6팀·결선 2·4·8·16팀만 돼요. 팀 수를 바꾸거나 녹아웃을 골라 주세요.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('지원 범위');
     expect(screen.queryByText(/^경기 \d+개/)).not.toBeInTheDocument();
     change('참가 팀 수', '12');
     expect(screen.getByRole('button', { name: '대진 만들기' })).toBeEnabled();
@@ -421,5 +431,18 @@ describe('BracketTemplateDialog — 조별+결선', () => {
     fireEvent.click(special);
     expect(screen.getByText('경기 41개 · 자리 32개 · 연결 10개')).toBeInTheDocument();
     expect(screen.getByText(/진행 순서:/)).toHaveTextContent(/12강 4경기 → 부전승 4자리 → 8강 4경기/);
+  });
+});
+
+// `.tm-input` 은 층 밖에서 15px 을 지정해 Tailwind 유틸이 이길 수 없다. iOS 는 16px 미만 입력에 포커스하면 화면을 확대하므로
+// 글자 크기는 인라인으로 준다.
+describe('BracketTemplateDialog — 폰 입력 칸 글자 크기', () => {
+  it.each([
+    ['knockout', '참가 팀 수'],
+    ['group_knockout', '참가 팀 수'],
+    ['league', '팀 수'],
+  ] as const)('%s 의 「%s」 칸은 16px 토큰을 쓴다', (format, label) => {
+    renderDialog({ format });
+    expect((screen.getByLabelText(label) as HTMLInputElement).style.fontSize).toBe('var(--font-size-input)');
   });
 });

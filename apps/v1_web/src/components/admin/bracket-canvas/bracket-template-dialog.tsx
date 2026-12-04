@@ -30,6 +30,7 @@ export type BracketTemplateDialogProps = {
   tournamentId: string;
   format: 'knockout' | 'league' | 'group_knockout';
   allowSplitBracket?: boolean;
+  plannedTeamCount?: number;
   confirmedTeamCount?: number;
   confirmedTeamCountStatus?: 'pending' | 'success' | 'error';
   hasExistingBracket: boolean;
@@ -39,6 +40,8 @@ export type BracketTemplateDialogProps = {
 };
 
 const TEAM_COUNT_PATTERN = /^\d{1,2}$/;
+// `.tm-input` 은 층 밖에서 15px 을 지정해 Tailwind 유틸이 이길 수 없다. iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다.
+const PHONE_INPUT_STYLE = { minHeight: 44, fontSize: 'var(--font-size-input)' } as const;
 const KNOCKOUT_SIZES = [4, 8, 12, 16] as const;
 
 function applyGroupShape(current: GroupKnockoutTemplateValue, shape: GroupKnockoutTemplateValue): GroupKnockoutTemplateValue {
@@ -57,7 +60,7 @@ function templateStagePreview(input: BracketTemplateInput): string {
   }
   if (input.kind === 'league') {
     const rounds = (input.teamCount % 2 === 0 ? input.teamCount - 1 : input.teamCount) * input.legs;
-    const mode = input.legs === 2 ? '홈·어웨이 리그' : '단일 리그';
+    const mode = input.legs === 2 ? '홈·원정 리그' : '단일 리그';
     return `${mode} · ${rounds}라운드 · 라운드마다 ${Math.floor(input.teamCount / 2)}경기`;
   }
   if (input.qualificationMode === 'cross_group_round12') {
@@ -103,21 +106,24 @@ function TemplateAvailabilityDialog({ open, onClose, error, retry }: { open: boo
   </div>, document.body);
 }
 
-export function LegacyBracketTemplateDialog({ open, tournamentId, format, confirmedTeamCount = 0, confirmedTeamCountStatus = 'success', hasExistingBracket, allowSplitBracket = false, onClose, onApplied, showToast }: BracketTemplateDialogProps) {
+export function LegacyBracketTemplateDialog({ open, tournamentId, format, plannedTeamCount, confirmedTeamCount = 0, confirmedTeamCountStatus = 'success', hasExistingBracket, allowSplitBracket = false, onClose, onApplied, showToast }: BracketTemplateDialogProps) {
   const idPrefix = useId();
   const apply = useV1ApplyBracketTemplate(tournamentId);
   const { confirm, ConfirmModal } = useConfirm();
   const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending: apply.isPending });
   const defaultTeamCount = format === 'league' ? 6 : 8;
-  const initialTeamCount = confirmedTeamCountStatus !== 'success'
-    ? ''
-    : String(confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount);
+  const resolvedPlannedCount = plannedTeamCount !== undefined && plannedTeamCount > 0 ? plannedTeamCount : undefined;
+  const initialTeamCount = resolvedPlannedCount !== undefined
+    ? String(resolvedPlannedCount)
+    : confirmedTeamCountStatus !== 'success'
+      ? ''
+      : String(confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount);
   const initialTeamCountValue = initialTeamCount === '' ? defaultTeamCount : Number(initialTeamCount);
   const draftTouchedRef = useRef(false);
   const wasOpenRef = useRef(open);
   const previousConfirmedCountRef = useRef(confirmedTeamCount);
   const previousConfirmedStatusRef = useRef(confirmedTeamCountStatus);
-  const [size, setSize] = useState<4 | 8 | 12 | 16>(() => recommendedKnockoutSize(confirmedTeamCount) ?? 8);
+  const [size, setSize] = useState<4 | 8 | 12 | 16>(() => recommendedKnockoutSize(resolvedPlannedCount ?? confirmedTeamCount) ?? 8);
   const [thirdPlace, setThirdPlace] = useState(true);
   const [teamCountText, setTeamCountText] = useState(initialTeamCount);
   const [legs, setLegs] = useState<1 | 2>(1);
@@ -137,16 +143,16 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
     if (opening) draftTouchedRef.current = false;
     if (!opening && ((!confirmedCountChanged && !confirmedStatusChanged) || draftTouchedRef.current)) return;
 
-    const nextTeamCount = confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount;
-    setTeamCountText(confirmedTeamCountStatus === 'success' ? String(nextTeamCount) : '');
-    if (confirmedTeamCountStatus !== 'success') return;
+    const nextTeamCount = resolvedPlannedCount ?? (confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount);
+    setTeamCountText(resolvedPlannedCount !== undefined || confirmedTeamCountStatus === 'success' ? String(nextTeamCount) : '');
+    if (resolvedPlannedCount === undefined && confirmedTeamCountStatus !== 'success') return;
     const nextKnockoutSize = recommendedKnockoutSize(nextTeamCount);
     if (nextKnockoutSize !== null) setSize(nextKnockoutSize);
     if (format === 'group_knockout') {
       const nextGroupShape = groupKnockoutShapes(nextTeamCount)[0];
       if (nextGroupShape) setGroupKnockout((current) => applyGroupShape(current, { ...current, ...nextGroupShape }));
     }
-  }, [confirmedTeamCount, confirmedTeamCountStatus, defaultTeamCount, format, open]);
+  }, [confirmedTeamCount, confirmedTeamCountStatus, defaultTeamCount, format, open, resolvedPlannedCount]);
 
   const teamCount = TEAM_COUNT_PATTERN.test(teamCountText) ? Number(teamCountText) : null;
   const teamCountValid = teamCount !== null && teamCount >= 3 && teamCount <= 20;
@@ -185,7 +191,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
           : null;
   const counts = input === null ? null : planBracketTemplateCounts(input);
   const tooLarge = counts !== null && exceedsFixtureLimit(counts);
-  const canSubmit = confirmedTeamCountStatus === 'success' && input !== null && counts !== null && !tooLarge;
+  const canSubmit = (resolvedPlannedCount !== undefined || confirmedTeamCountStatus === 'success') && input !== null && counts !== null && !tooLarge;
 
   const handleSubmit = async () => {
     if (input === null || !canSubmit) return;
@@ -267,7 +273,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     const nextCount = /^\d{1,2}$/.test(event.target.value) ? Number(event.target.value) : null;
                     const recommendation = nextCount === null ? null : recommendedKnockoutSize(nextCount);
                     if (recommendation !== null) setSize(recommendation);
-                  }} className="tm-input" style={{ minHeight: 44 }} />
+                  }} className="tm-input" style={PHONE_INPUT_STYLE} />
                   {knockoutRecommendation === null ? (
                     <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>녹아웃 템플릿은 참가팀 수가 정확히 4·8·12·16팀일 때만 만들 수 있어요. 다른 인원은 대진을 직접 편성해 주세요.</p>
                   ) : confirmedTeamCount > 0 && teamCount !== confirmedTeamCount ? (
@@ -288,8 +294,8 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     };
                     return (
                       <CompetitionTemplateCard key={value} mode="radio" name={`${idPrefix}-size`} value={String(value)}
-                        checked={size === value && value === teamCount} disabled={value !== teamCount}
-                        onChange={() => { draftTouchedRef.current = true; setSize(value); }}
+                        checked={size === value && value === teamCount}
+                        onChange={() => { draftTouchedRef.current = true; setSize(value); setTeamCountText(String(value)); }}
                         graphic={`knockout-${value}` as const} title={`${value}팀 대진 틀`} description={descriptions[value]}
                         meta={plan ? `경기 ${plan.fixtures}개${value !== teamCount ? ' · 참가팀 수와 다름' : ''}` : '이 구성의 대진을 만들 수 없어요.'} />
                     );
@@ -326,13 +332,13 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                         ? { ...DEFAULT_GROUP_KNOCKOUT_VALUE }
                         : current);
                     }
-                  }} className="tm-input" style={{ minHeight: 44 }} />
+                  }} className="tm-input" style={PHONE_INPUT_STYLE} />
                   {confirmedTeamCount > 0 && teamCount !== confirmedTeamCount ? (
                     <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>확정 참가팀은 {confirmedTeamCount}팀이에요. 참가 인원과 구성을 확인해 주세요.</p>
                   ) : null}
                 </div>
                 {groupShapes.length === 0 && teamCount !== 20 ? (
-                  <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>현재 지원 범위(2~8개 조, 조당 3~6팀, 결선 2·4·8·16팀)에 맞는 조 편성이 없어요. 팀 수를 바꾸거나 녹아웃 템플릿을 선택해 주세요.</p>
+                  <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>맞는 조 편성이 없어요. 조 2~8개·조당 3~6팀·결선 2·4·8·16팀만 돼요. 팀 수를 바꾸거나 녹아웃을 골라 주세요.</p>
                 ) : null}
                 {groupShapes.length > 0 || teamCount === 20 ? (
                   <fieldset className="min-w-0">
@@ -395,7 +401,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     value={teamCountText}
                     onChange={(event) => { draftTouchedRef.current = true; setTeamCountText(event.target.value); }}
                     className="tm-input"
-                    style={{ minHeight: 44 }}
+                    style={PHONE_INPUT_STYLE}
                   />
                   {!teamCountValid ? (
                     <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>팀 수는 3팀부터 20팀까지 정할 수 있어요.</p>
@@ -410,8 +416,8 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                       return (
                         <CompetitionTemplateCard key={value} mode="radio" name={`${idPrefix}-legs`} value={String(value)} checked={legs === value}
                           onChange={() => { draftTouchedRef.current = true; setLegs(value); }}
-                          graphic={value === 1 ? 'league-single' : 'league-double'} title={value === 1 ? '단일 리그' : '홈·어웨이 리그'}
-                          description={value === 1 ? '모든 팀과 한 번씩 경기해요.' : '모든 팀과 홈·어웨이로 두 번 경기해요.'}
+                          graphic={value === 1 ? 'league-single' : 'league-double'} title={value === 1 ? '단일 리그' : '홈·원정 리그'}
+                          description={value === 1 ? '모든 팀과 한 번씩 경기해요.' : '모든 팀과 홈·원정으로 두 번 경기해요.'}
                           meta={plan && rounds !== null ? `${rounds}라운드 · 경기 ${plan.fixtures}개` : '팀 수를 입력하면 일정을 계산해요'} />
                       );
                     })}

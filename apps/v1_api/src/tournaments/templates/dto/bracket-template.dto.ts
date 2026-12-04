@@ -1,6 +1,6 @@
 import { UnprocessableEntityException } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateBy, ValidateNested } from 'class-validator';
 import type { BracketTemplateInput } from '../bracket-template-plan';
 
 export const BRACKET_TEMPLATE_KINDS = ['knockout', 'group_knockout', 'league'] as const;
@@ -19,8 +19,9 @@ export class ApplyBracketTemplateDto {
   @IsOptional() @IsInt() @Min(4) @Max(64) participantCount?: number;
   @IsOptional() @IsInt() @Min(0) @Max(4294967295) drawSeed?: number;
   @IsOptional() @IsIn(['random', 'seeded']) seedPolicy?: 'random' | 'seeded';
-  @IsOptional() @IsArray() @ArrayMinSize(4) @ArrayMaxSize(64) @IsString({ each: true })
-  registrationIds?: string[];
+  @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(64)
+  @ValidateBy({ name: 'bracketTemplateRegistration', validator: { validate: (value) => value === null || (typeof value === 'string' && value.trim().length > 0) } }, { each: true })
+  registrationIds?: Array<string | null>;
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(16)
   @ValidateNested({ each: true }) @Type(() => FlexibleGroupDto)
   groups?: FlexibleGroupDto[];

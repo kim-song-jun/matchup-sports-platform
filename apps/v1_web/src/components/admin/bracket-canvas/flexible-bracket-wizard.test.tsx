@@ -5,7 +5,11 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BracketTemplateDialog } from './bracket-template-dialog';
 
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminTournamentRegistrations: () => ({ data: { items: [] }, isPending: false }), useV1AdminTournament: () => ({ data: undefined }) }));
+const hookMocks = vi.hoisted(() => ({ items: [] as Array<{ id: string; teamName: string; status: string }> }));
+vi.mock('@/hooks/use-v1-api', () => ({
+  useV1AdminTournamentRegistrations: () => ({ data: { items: hookMocks.items }, isPending: false }),
+  useV1AdminTournament: () => ({ data: undefined }),
+}));
 const success = (data: unknown) => HttpResponse.json({ status: 'success', data });
 const base = '*/api/v1/admin/tournaments/t-1/bracket/template';
 const plan = { groups: [{ key: 'final', name: '결승', phase: 'final', advanceCount: null }],
@@ -19,7 +23,7 @@ const server = setupServer(
   http.post('*/api/v1/logs/client-error', () => success({})),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => { cleanup(); server.resetHandlers(); });
+afterEach(() => { cleanup(); server.resetHandlers(); hookMocks.items = []; });
 afterAll(() => server.close());
 function show(overrides: Partial<React.ComponentProps<typeof BracketTemplateDialog>> = {}) {
   const props = { open: true, tournamentId: 't-1', format: 'knockout' as const, confirmedTeamCount: 6,
@@ -222,5 +226,117 @@ describe('단계별 대진 설정', () => {
     fireEvent.click(screen.getByRole('button', { name: '이 설정으로 대진 만들기' }));
     await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
     expect(checked).toBe(true); expect(ids).toHaveLength(2); expect(ids[0]).toBe(ids[1]);
+  });
+
+  it.each([
+    [2, '결승만 — 2팀이 결승 1경기를 치러요.'],
+    [3, '3팀 토너먼트 — 1팀은 부전승으로 결승에 올라가요.'],
+  ] as const)('토너먼트 %i팀도 만들 수 있고 대진 모양을 설명하며 같은 크기로 미리보기·생성을 요청한다', async (count, shape) => {
+    const payloads: Record<string, unknown>[] = [];
+    const smallPlan = { ...plan, byeSlots: [], counts: { groups: 1, slots: count, fixtures: 1, edges: 0 }, previewHash: `preview-${count}` };
+    server.use(http.post(`${base}/preview`, async ({ request }) => { payloads.push(await request.json() as Record<string, unknown>); return success(smallPlan); }),
+      http.post(base, async ({ request }) => { payloads.push(await request.json() as Record<string, unknown>); return success(smallPlan.counts); }));
+    const props = show({ confirmedTeamCount: count });
+    expect(await screen.findByLabelText('참가 팀 수')).toHaveValue(count);
+    expect(screen.getByText(shape)).toBeInTheDocument();
+    expect(screen.getByText(/2~64팀으로 만들 수 있어요/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
+    next(); next(); next();
+    await screen.findByText(/총 1경기/);
+    fireEvent.click(screen.getByRole('button', { name: '이 설정으로 대진 만들기' }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
+    expect(payloads).toHaveLength(2);
+    for (const input of payloads) expect(input).toMatchObject({ kind: 'knockout', schemaVersion: 2, size: count, participantCount: count });
+  });
+
+  it('토너먼트는 1팀부터 막고, 2·3팀에서는 3·4위전을 고를 수 없다', async () => {
+    show({ confirmedTeamCount: 2 });
+    const count = await screen.findByLabelText('참가 팀 수');
+    fireEvent.change(count, { target: { value: '1' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('2~64 사이의 정수를 입력해 주세요.');
+    expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
+    fireEvent.change(count, { target: { value: '3' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    next();
+    expect(screen.getByRole('checkbox', { name: '3·4위전도 만들기' })).toBeDisabled();
+    expect(screen.getByText('결선 4팀 이상일 때 3·4위전을 만들 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('조별+토너먼트는 조 규칙 때문에 그대로 4팀부터다', async () => {
+    show({ format: 'group_knockout', confirmedTeamCount: 6 });
+    const count = await screen.findByLabelText('참가 팀 수');
+    expect(screen.getByText(/4~64팀으로 만들 수 있어요/)).toBeInTheDocument();
+    expect(screen.queryByText('결승만 — 2팀이 결승 1경기를 치러요.')).not.toBeInTheDocument();
+    for (const value of ['3', '2']) {
+      fireEvent.change(count, { target: { value } });
+      expect(screen.getByRole('alert')).toHaveTextContent('4~64 사이의 정수를 입력해 주세요.');
+      expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
+    }
+    fireEvent.change(count, { target: { value: '4' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
+  });
+});
+
+// `.tm-input` 은 층 밖에서 15px 을 지정해 Tailwind 유틸이 이길 수 없다. iOS 는 16px 미만 입력에 포커스하면 화면을 확대하므로
+// 글자 크기는 인라인으로 준다.
+describe('폰 입력 칸 글자 크기', () => {
+  const PHONE_INPUT_SIZE = 'var(--font-size-input)';
+  function textControls() {
+    const dialog = screen.getByRole('dialog');
+    return [...dialog.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input:not([type="checkbox"]), select')];
+  }
+  function expectAllPhoneSized() {
+    const controls = textControls();
+    expect(controls.length).toBeGreaterThan(0);
+    for (const control of controls) expect(control.style.fontSize).toBe(PHONE_INPUT_SIZE);
+  }
+
+  it('토너먼트: 참가 팀 수와 결선 시드 방식 칸이 16px 토큰을 쓴다', async () => {
+    show({ format: 'knockout' });
+    await screen.findByLabelText('참가 팀 수');
+    expectAllPhoneSized();
+    next(); next();
+    expect(screen.getByLabelText('결선 시드 방식')).toBeInTheDocument();
+    expectAllPhoneSized();
+  });
+
+  it('조별+결선: 참가 팀 수·조 수·조 이름·팀 수·진출 수·회전 칸이 모두 16px 토큰을 쓴다', async () => {
+    show({ format: 'group_knockout', confirmedTeamCount: 6 });
+    await screen.findByLabelText('참가 팀 수');
+    expectAllPhoneSized();
+    next();
+    expect(screen.getByLabelText('조 수')).toBeInTheDocument();
+    expect(textControls().length).toBeGreaterThanOrEqual(1 + 2 * 4);
+    expectAllPhoneSized();
+  });
+});
+
+describe('부분 참가팀 조 편성 및 계획 팀 수', () => {
+  it('확정 팀이 계획 정원보다 적어도 시드 분산·무작위 배정 후 빈 자리는 null로 미리보기·생성한다', async () => {
+    hookMocks.items = Array.from({ length: 5 }, (_, i) => ({ id: `p${i + 1}`, teamName: `부분팀 ${i + 1}`, status: 'confirmed' }));
+    const payloads: Record<string, unknown>[] = [];
+    server.use(
+      http.post(`${base}/preview`, async ({ request }) => { payloads.push(await request.json() as Record<string, unknown>); return success(plan); }),
+      http.post(base, async ({ request }) => { payloads.push(await request.json() as Record<string, unknown>); return success(plan.counts); }),
+    );
+    const props = show({ format: 'group_knockout', plannedTeamCount: 8, confirmedTeamCount: 5 });
+    expect(await screen.findByLabelText('참가 팀 수')).toHaveValue(8);
+    next(); // step 1: 8팀 -> A조 4팀, B조 4팀
+    next(); // step 2: 팀 배정
+    fireEvent.click(screen.getByRole('checkbox', { name: '확정 참가팀을 지금 배정하기' }));
+    expect(screen.getByText('확정 5팀 중 0팀 배정 · 8자리 미정 (나중에 대진에서 채울 수 있어요)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '참가팀 무작위 배정' }));
+    expect(screen.getByText('확정 5팀 중 5팀 배정 · 3자리 미정 (나중에 대진에서 채울 수 있어요)')).toBeInTheDocument();
+    next(); // step 3: 미리보기
+    await screen.findByText(/총 5경기/);
+    fireEvent.click(screen.getByRole('button', { name: '이 설정으로 대진 만들기' }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
+    expect(payloads).toHaveLength(2);
+    const ids = payloads[1].registrationIds as Array<string | null>;
+    expect(ids).toHaveLength(8);
+    expect(ids.filter((id) => id !== null)).toHaveLength(5);
+    expect(ids.filter((id) => id === null)).toHaveLength(3);
   });
 });

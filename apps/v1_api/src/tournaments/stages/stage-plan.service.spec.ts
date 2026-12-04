@@ -143,3 +143,52 @@ describe('편성 참가팀 확정의 같은 배정 재확정', () => {
     expect(assignAudits()).toBe(2);
   });
 });
+
+describe('첫 단계 무작위 배정 부분 허용', () => {
+  it('확정 참가팀이 정원보다 적어도 첫 단계 조에 균형 배정하고 빈 자리는 null 초안으로 남긴다', async () => {
+    const row = {
+      id: 't', kind: 'regular_tournament', format: 'league_knockouts', status: 'open', title: '시험 대회',
+      sportId: 'sport', regionId: null, teamCount: 6, stagePlanRevision: 2, tieBreakOrder: null, competitionConfigVersionId: 'cfg',
+      stagePlan: {
+        version: 1,
+        stages: [{
+          key: 'main', name: '예선',
+          pools: [
+            { key: 'a', name: 'A조', format: 'league', capacity: 3, legs: 1, sources: [] },
+            { key: 'b', name: 'B조', format: 'league', capacity: 3, legs: 1, sources: [] },
+          ],
+        }],
+      } as Record<string, unknown>,
+    };
+    const slots = [
+      ...[1, 2, 3].map((position) => ({ id: `sa${position}`, position, registrationId: null as string | null, group: { poolKey: 'a' } })),
+      ...[1, 2, 3].map((position) => ({ id: `sb${position}`, position, registrationId: null as string | null, group: { poolKey: 'b' } })),
+    ];
+    const tx = {
+      $executeRaw: jest.fn(), $queryRaw: jest.fn(),
+      v1Tournament: { findFirst: jest.fn(async () => structuredClone(row)), update: jest.fn(async ({ data }) => { row.stagePlan = data.stagePlan; row.stagePlanRevision++; }) },
+      v1TournamentGroup: { findMany: jest.fn(async () => [{ id: 'ga', poolKey: 'a', phase: 'group', stageKey: 'main', name: 'A조', sortOrder: 0 }, { id: 'gb', poolKey: 'b', phase: 'group', stageKey: 'main', name: 'B조', sortOrder: 1 }]) },
+      v1TournamentSlot: { findMany: jest.fn(async () => slots) },
+      v1TournamentMatchDetails: { findMany: jest.fn(async () => [{ groupId: 'ga', teamMatch: { status: 'matched', game: { state: 'SCHEDULED', currentOfficialRevisionId: null, _count: { events: 0 } } } }, { groupId: 'gb', teamMatch: { status: 'matched', game: { state: 'SCHEDULED', currentOfficialRevisionId: null, _count: { events: 0 } } } }]) },
+      v1TournamentRegistration: { findMany: jest.fn(async () => ['r1', 'r2', 'r3', 'r4'].map((id) => ({ id, team: { name: id } }))) },
+      v1TournamentGroupTeam: { findMany: jest.fn(async () => []) },
+      v1TournamentStanding: { findMany: jest.fn(async () => []) },
+    };
+    (assignSlotsBatchInTx as jest.Mock).mockImplementation(async (_tx: unknown, _ctx: unknown, changes: Array<{ slotId: string; registrationId: string | null }>) => {
+      for (const change of changes) slots.find((slot) => slot.id === change.slotId)!.registrationId = change.registrationId;
+    });
+    const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })), getMutationAdmin: jest.fn(async () => ({ id: 'admin' })), logAdminAction: jest.fn() };
+    const prisma = { $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) };
+    const service = new StagePlanService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+
+    const view = await service.randomize(user, 't', { expectedRevision: 2 });
+    const aAssigned = view.pools[0].registrationIds.filter(Boolean);
+    const bAssigned = view.pools[1].registrationIds.filter(Boolean);
+    expect(aAssigned).toHaveLength(2);
+    expect(bAssigned).toHaveLength(2);
+    expect(view.pools[0].registrationIds[2]).toBeNull();
+    expect(view.pools[1].registrationIds[2]).toBeNull();
+    expect(view.pools[0].assigned).toBe(false);
+    expect(view.pools[1].assigned).toBe(false);
+  });
+});

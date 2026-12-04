@@ -11,7 +11,7 @@ export type FlexibleBracketSettings = {
   groups?: FlexibleGroup[];
   drawSeed?: number;
   seedPolicy?: 'random' | 'seeded';
-  registrationIds?: string[];
+  registrationIds?: Array<string | null>;
 };
 type Input = Exclude<BracketTemplateInput, { kind: 'league' }>;
 type Source = { key: string; rank: number; groupKey: string | null; position: number };

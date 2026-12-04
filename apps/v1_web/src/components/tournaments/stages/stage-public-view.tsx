@@ -83,7 +83,8 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
   const next = visible.filter(f => statusOf(f) === 'scheduled').sort((a,b) =>
     Number(!a.scheduledAt) - Number(!b.scheduledAt) || byTime(a,b))[0];
   const live = visible.filter(f => statusOf(f) === 'live').sort(byTime);
-  const unscheduled = visible.filter(f => !f.scheduledAt && statusOf(f) !== 'live');
+  const scheduled = visible.filter(f => f.scheduledAt && statusOf(f) !== 'live').sort(byTime);
+  const unscheduled = visible.filter(f => !f.scheduledAt && statusOf(f) !== 'live').sort(byTime);
   const poolNameByGroup = new Map(selectedGroups.map(g => [g.id, selected.pools.find(p => p.key === g.poolKey)?.name]));
   const renderCard = (fixture: Fixture, poolName: string) => {
     const entry = scheduleEntries?.get(fixture.id);
@@ -118,12 +119,11 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
       {(upcoming || scoped.some(past)) && <button type="button" aria-pressed={upcoming} className={upcoming ? "tm-chip tm-chip-active" : "tm-chip"} onClick={() => { setUpcoming(!upcoming); select(UPCOMING_QUERY_KEY, upcoming ? '' : UPCOMING_QUERY_VALUE); }}>{UPCOMING_FILTER_LABEL}</button>}
     </div>}
     {schedule && renderSection('진행 중인 경기', live)}
+    {schedule && renderSection('시간이 정해진 경기', scheduled)}
     {!tournament.groups.length && <p className="tm-text-label">대진 공개를 기다리고 있어요.</p>}
-    {orderedPools.filter(p => !activePool || p.key === activePool).map(pool => {
+    {!schedule && orderedPools.filter(p => !activePool || p.key === activePool).map(pool => {
       const groups = tournament.groups.filter(g => g.poolKey === pool.key), groupIds = new Set(groups.map(g => g.id));
       const fixtures = (mode === 'bracket' && tab === 'standings' ? fixturesInScope : visible).filter(f => f.groupId && groupIds.has(f.groupId));
-      const poolSchedule = schedule ? fixtures.filter(f => f.scheduledAt && statusOf(f) !== 'live') : fixtures;
-      if (schedule && (mine || upcoming || activeTeam || activeRound) && !fixtures.length) return null;
       const group = groups.find(g => g.phase === 'group');
       const rows: TournamentStandingsRow[] = group?.standings.map(s => ({ key: s.registrationId, teamId: s.teamId, teamName: s.teamName, teamLogoUrl: s.teamLogoUrl, position: s.position ?? 0, sharedRank: s.sharedRank ?? null, points: s.points, wins: s.wins, draws: s.draws, losses: s.losses, goalsFor: s.goalsFor, goalsAgainst: s.goalsAgainst })) ?? [];
       const known = new Set(rows.map(r => r.key));
@@ -151,18 +151,15 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
       return <section key={pool.key} className="space-y-4">
         <SectionTitle title={`${pool.name} · ${pool.format === 'league' ? '풀리그' : '토너먼트'}`} />
         {ownPools.has(pool.key) && <p className="tm-text-label">우리 팀이 속한 조예요</p>}
-        {schedule && pool.sources.length > 0 && <p className="tm-text-caption">
-          진출 출처: {pool.sources.map(source => `${plan.stages.flatMap(s => s.pools).find(p => p.key === source.poolKey)?.name ?? '이전 편성'} ${source.rank}위`).join(', ')}
-        </p>}
         {(mode === 'results' || tab === 'standings') && <div className="min-w-0 overflow-x-auto">
           {pool.format === 'league' && group && <TournamentStandingsTable myTeamIds={myTeamIds} advancingKeys={new Set(advancingLabels.keys())} advancingLabels={advancingLabels} advancingColors={advancingColors} rows={rows} renderDetail={row => <TeamFixturesDetail teamId={row.teamId} fixtures={tournament.fixtures.filter(f => f.groupId === group.id)} />} ariaLabel={`${selected.name} ${pool.name} 순위표`} />}
           {pool.sixTeamFinalBye && progress?.sixTeamBracket ? <SixTeamBracket tournamentId={tournament.id} state={progress.sixTeamBracket} fixtures={fixtures} directFinalOrder={pool.sixTeamDirectFinalOrder} /> : pool.format === 'knockout' && !pool.sixTeamFinalBye && fixtures.length > 0 ? <TournamentBracket fixtures={fixtures} groups={groups} /> : null}
         </div>}
-        {(mode === 'results' || tab === 'schedule') && <div className="grid min-w-0 gap-3 lg:grid-cols-2">{!scheduleNotice && poolSchedule.map(f => renderCard(f, pool.name))}{!scheduleNotice && !loadingMore && fixtures.length === 0 && <EmptyState title="표시할 경기가 없어요." sub="선택한 편성과 필터를 확인해 주세요." />}</div>}
+        {mode === 'results' && <div className="grid min-w-0 gap-3 lg:grid-cols-2">{!scheduleNotice && fixtures.map(f => renderCard(f, pool.name))}{!scheduleNotice && !loadingMore && fixtures.length === 0 && <EmptyState title="표시할 경기가 없어요." sub="선택한 편성과 필터를 확인해 주세요." />}</div>}
       </section>;
     })}
     {schedule && renderSection('시간 미정 경기', unscheduled)}
-    {schedule && !loadingMore && !visible.length && (mine || upcoming || activeTeam || activeRound) && (upcoming && scoped.length > 0
+    {schedule && !loadingMore && !visible.length && (upcoming && scoped.length > 0
       ? <EmptyState {...UPCOMING_EMPTY_STATE} onCta={() => { setUpcoming(false); select(UPCOMING_QUERY_KEY, ''); }} />
       : <EmptyState title="해당하는 경기가 없어요" sub="다른 필터를 선택해 주세요." />)}
     </>}

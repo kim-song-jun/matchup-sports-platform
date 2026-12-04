@@ -65,7 +65,7 @@ export function buildBracketToolMenus(ctx: BracketToolContext): BracketToolMenus
   const teamFill: BracketToolItem[] = [];
   if (ctx.hasStagePlan) {
     teamFill.push({ key: 'stage-teams', label: '단계·진출팀 관리', description: '단계별 참가팀과 진출 방식을 정해요' });
-    teamFill.push({ key: 'stage-ranks', label: '팀 순위 확정', description: '단계별 순위표를 보고 동률 팀의 순위를 정해요' });
+    teamFill.push({ key: 'stage-ranks', label: '팀 순위 확정', description: '단계별 순위표를 보고 참가팀 순위를 정해요' });
   } else if (legacyFinals) {
     teamFill.push(
       { key: 'random-fill', label: '빈 자리 무작위 채우기', description: '확정 팀을 비어 있는 예선 자리에 골고루 넣어요',

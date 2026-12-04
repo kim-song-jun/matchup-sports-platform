@@ -297,7 +297,7 @@ Tournament qualification destinations may carry a server-owned colorIndex. Edito
 
 단계형 대회의 신규 쓰기는 별도 stages API의 expectedRevision/sourceVersion·대회 권한·잠금·감사 계약을 사용한다. 구조 변경·재경기는 변경 대상의 미시작/취소/VOID 상태를 검사하고 기존 경기 기록을 보관하며 무관한 경기 ID·일정은 보존한다. 기존 일반 대회에는 자동 적용하지 않는다. 상세는 [단계형 운영 확장](./domains/tournaments.md#단계형-대회-운영-동등성-보완--2026-11-16)과 [개인 기록 범위](./domains/public-records.md#단계편성별-대회-개인-기록--2026-11-16)를 따른다.
 
-동률 순위 확정은 `rankVersion`으로 공식 결과와 동률 후보의 변경을 확인한다. 운영자 결정은 대회 구성 revision과 함께 저장하고 감사 이력에 남긴다.
+팀 순위 확정은 `rankVersion`으로 공식 결과와 자동 순위의 변경을 확인한다. 운영자 결정은 대회 구성 revision과 함께 저장하고 감사 이력에 남긴다.
 
 회원·팀별 운영 조회 context와 상태 이력·문의·참가/공식 출전 기록은 active admin 전용이며 private/no-store다. 팀 목록은 종목·지역·팀장 검색을 지원한다. [관리자·운영 계약](./domains/admin-and-ops.md#회원팀-운영-정보-2026-11-19)을 따른다.
 

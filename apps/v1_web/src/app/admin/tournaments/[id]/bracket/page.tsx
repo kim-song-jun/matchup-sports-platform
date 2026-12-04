@@ -95,9 +95,9 @@ function BracketPageBody() {
         </div>
       )}
       {view === 'canvas' ? (
-        <BracketCanvasResponsive
+        <BracketCanvasResponsive key={pool?.key}
           wide={
-            <BracketCanvasWorkspace
+            <BracketCanvasWorkspace pool={pool}
               tournamentId={tournamentId}
               format={tournament?.format}
               sixTeamState={tournament?.sixTeamBracket}
@@ -109,7 +109,7 @@ function BracketPageBody() {
             />
           }
           narrow={
-            <BracketCanvasMobileScreen
+            <BracketCanvasMobileScreen pool={pool}
               tournamentId={tournamentId}
               registrations={registrations}
               registrationsState={registrationsState}

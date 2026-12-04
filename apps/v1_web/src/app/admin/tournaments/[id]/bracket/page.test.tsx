@@ -270,7 +270,7 @@ describe('AdminTournamentBracketPage — 빈 대진', () => {
     mocks.tournament.data = tournament;
     render(<AdminTournamentBracketPage />);
     const link = screen.queryByRole('link', { name: '6강 방식을 먼저 정해요' });
-    if (shown) expect(link).toHaveAttribute('href', '/admin/tournaments/t-1/info?edit=rules');
+    if (shown) expect(link).toHaveAttribute('href', '/admin/tournaments/t-1/info');
     else expect(link).not.toBeInTheDocument();
   });
 });

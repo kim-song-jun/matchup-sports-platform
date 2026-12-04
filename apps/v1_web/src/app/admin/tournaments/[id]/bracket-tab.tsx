@@ -124,10 +124,17 @@ export function describeLeagueReplace(details: unknown): { replaceable: boolean;
 // ── Tab: Bracket ──────────────────────────────────────────────────────────
 
 /** "경기 일정 전체보기" 는 모든 조를 한 표에 섞는다 — 조 이름까지 붙인 경기 이름으로 행을 가린다. */
-function bracketFixtureLabel(f: V1AdminBracketFixture, groups: readonly V1AdminBracketGroup[]): string {
+function scheduleFixtureTitle(f: V1AdminBracketFixture, groups: readonly V1AdminBracketGroup[]): string {
   if (f.displayTitle?.trim()) return f.displayTitle;
   const groupName = groups.find((group) => group.id === f.groupId)?.name ?? null;
-  return `${competitionMatchLabel({ groupName, round: f.round, legNumber: f.legNumber })} ${f.fixtureNumber}번 경기`;
+  if (/^(?:league_r\d+|조별(?:리그)?\s*\d+라운드)$/.test(f.round.trim())) {
+    return groupName?.replace(/^\d+-\d+ · /, '') || '풀리그';
+  }
+  return competitionMatchLabel({ groupName, round: f.round, legNumber: f.legNumber });
+}
+
+function bracketFixtureLabel(f: V1AdminBracketFixture, groups: readonly V1AdminBracketGroup[]): string {
+  return f.displayTitle?.trim() || `${scheduleFixtureTitle(f, groups)} ${f.fixtureNumber}번 경기`;
 }
 
 export function BracketTab({
@@ -621,7 +628,12 @@ export function BracketTab({
   const groups: V1AdminBracketGroup[] = bracket?.groups ?? [];
   const fixtures: V1AdminBracketFixture[] = bracket?.fixtures ?? [];
   const sideLabelContext = buildSideLabelContext(groups, fixtures, bracket?.slots ?? []);
-  const scheduleRows = unscheduledOnly ? fixtures.filter((fixture) => fixture.scheduledAt === null) : fixtures;
+  const scheduleRows = fixtures.filter((fixture) => !unscheduledOnly || fixture.scheduledAt === null).sort((a, b) => {
+    const timeA = a.scheduledAt ? Date.parse(a.scheduledAt) : Infinity;
+    const timeB = b.scheduledAt ? Date.parse(b.scheduledAt) : Infinity;
+    if (timeA !== timeB) return timeA - timeB;
+    return (a.venue ?? '').localeCompare(b.venue ?? '', 'ko', { numeric: true }) || a.fixtureNumber - b.fixtureNumber;
+  });
   const allStandings = bracket?.standings ?? [];
   const readyGroupCount = groups.filter((g) => isGroupReady(g, fixtures, bracket?.slots ?? [])).length;
   const qualifyingGroupCount = groups.filter((group) => group.phase === 'group').length;
@@ -725,11 +737,7 @@ export function BracketTab({
                 header: '경기 제목',
                 render: (f) => (
                   <span className="text-[var(--text-muted)] break-words">
-                    {f.displayTitle || competitionMatchLabel({
-                      groupName: groups.find((group) => group.id === f.groupId)?.name ?? null,
-                      round: f.round,
-                      legNumber: f.legNumber,
-                    })}
+                    {scheduleFixtureTitle(f, groups)}
                   </span>
                 ),
               },

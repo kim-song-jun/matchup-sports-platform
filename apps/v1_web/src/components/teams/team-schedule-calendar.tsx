@@ -196,7 +196,7 @@ export function TeamScheduleCalendar({
               <div className="tm-card tm-on-tint tm-team-cal-empty">
                 <div className="tm-text-label">이 날은 일정이 없어요</div>
                 {canManageSchedules ? (
-                  <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${teamId}/schedules/new`}>
+                  <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${teamId}/schedules/new?date=${selected}`}>
                     이 날 일정 만들기
                   </Link>
                 ) : null}

@@ -378,3 +378,16 @@ export function scheduleVisibilityOptions(): Array<{ value: 'TEAM' | 'MEMBERS' |
     { value: 'PUBLIC', label: '전체 공개' },
   ];
 }
+
+/**
+ * 새 일정 폼의 `?date=YYYY-MM-DD`(팀 상세 일정 탭 달력의 [이 날 일정 만들기]) — 그 날 19:00–21:00 KST 로 시작·종료를 채운다
+ * (2026-12-04 사용자 확정: 생활체육 훈련 시간대, 다르면 시각만 고친다). 값이 없거나 실제 달력 날짜가 아니면 null(빈 폼 그대로).
+ * 돌려주는 값은 `<input type="datetime-local">` 의 KST 벽시계 문자열이라 저장 때 `kstDatetimeLocalToIso` 를 그대로 거친다.
+ */
+export function scheduleDraftTimesFromDateParam(value: string | null | undefined): { startAt: string; endAt: string } | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  // 2026-02-30 같은 날은 Date 가 다음 달로 넘겨 버리니, 다시 문자열로 돌려 같은지로 거른다.
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) return null;
+  return { startAt: `${value}T19:00`, endAt: `${value}T21:00` };
+}

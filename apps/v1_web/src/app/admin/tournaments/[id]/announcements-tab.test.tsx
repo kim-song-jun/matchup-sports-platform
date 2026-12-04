@@ -44,7 +44,8 @@ describe('AnnouncementsTab category round-trip', () => {
     const user = userEvent.setup();
     render(<AnnouncementsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: `"${announcement.title}" 수정` }));
+    await user.click(screen.getByRole('button', { name: `"${announcement.title}" 더보기` }));
+    await user.click(screen.getByRole('button', { name: '수정' }));
 
     // 편집 진입 시 기존 분류가 폼에 로드되어야 한다 (과거: general로 리셋되던 버그)
     expect(screen.getByLabelText('분류')).toHaveValue('venue');
@@ -67,6 +68,7 @@ describe('AnnouncementsTab category round-trip', () => {
     expect(screen.queryByRole('button', { name: `"${announcement.title}" 수정` })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: `"${announcement.title}" 삭제` })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: `"${announcement.title}" 발행` })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: `"${announcement.title}" 더보기` })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('제목')).not.toBeInTheDocument();
   });
 
@@ -74,7 +76,8 @@ describe('AnnouncementsTab category round-trip', () => {
     const user = userEvent.setup();
     render(<AnnouncementsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: `"${announcement.title}" 수정` }));
+    await user.click(screen.getByRole('button', { name: `"${announcement.title}" 더보기` }));
+    await user.click(screen.getByRole('button', { name: '수정' }));
     expect(screen.getByRole('heading', { name: '공지 수정' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '취소' }));
 

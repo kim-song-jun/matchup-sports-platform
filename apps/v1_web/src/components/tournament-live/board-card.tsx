@@ -8,12 +8,12 @@ import { BoardCardMenu } from './board-card-menu';
 import type { BoardCard, CardAction, CardActionKind, CardState } from './ops-board-model';
 
 const CARD_SURFACE: Record<CardState, string> = {
-  live: 'bg-[var(--blue50)]',
-  'result-pending': 'bg-[var(--tint-orange)]',
-  'result-done': 'bg-[var(--surface-soft)]',
-  'result-void': 'bg-[var(--red50)]',
-  scheduled: 'bg-[var(--card-surface)]',
-  cancelled: 'bg-[var(--surface-soft)]',
+  live: 'border-[var(--blue500)] bg-[var(--blue50)]',
+  'result-pending': 'border-[var(--orange500)] bg-[var(--tint-orange)]',
+  'result-done': 'border-[var(--border)] bg-[var(--surface-soft)]',
+  'result-void': 'border-[var(--border)] bg-[var(--red50)]',
+  scheduled: 'border-[var(--border)] bg-[var(--card-surface)]',
+  cancelled: 'border-[var(--border)] bg-[var(--surface-soft)]',
 };
 
 const ACTION_ICON: Record<CardActionKind, ReactNode> = {
@@ -58,11 +58,15 @@ interface CardActionLinkProps {
 
 /** 카드·목록 행이 쓰는 할 일 버튼 하나. 이름에 경기 제목을 붙여 같은 문구끼리 구분한다. */
 export function CardActionLink({ card, action, liveBase, consoleQuery }: CardActionLinkProps) {
+  const isQuietCard = card.state === 'result-done' || card.state === 'cancelled';
+  const toneClass = isQuietCard
+    ? 'text-[var(--text-muted)] hover:bg-[var(--card-surface)] hover:text-[var(--text-strong)]'
+    : ACTION_TONE[action.emphasis];
   return (
     <Link
       href={actionHref(action, card, liveBase, consoleQuery)}
       aria-label={`${card.title} ${action.label}`}
-      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[length:var(--font-size-label)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${ACTION_TONE[action.emphasis]}`}
+      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[length:var(--font-size-label)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${toneClass}`}
     >
       {ACTION_ICON[action.kind]}
       {action.label}
@@ -98,7 +102,7 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
   return (
     <article
       aria-label={card.title}
-      className={`flex flex-col gap-2 rounded-xl border border-[var(--border)] px-3 py-3 ${CARD_SURFACE[card.state]}`}
+      className={`flex flex-col gap-2 rounded-xl border px-3 py-3 ${CARD_SURFACE[card.state]}`}
     >
       <div className="flex items-start justify-between gap-2">
         <button

@@ -94,7 +94,7 @@ export function AdminPlayerSettingsEditor({ registrationId, player, canWrite, sh
         <div className="flex items-center justify-between gap-2">
           <span className="tm-text-caption text-[var(--text-muted)]">{player.goalkeeper ? 'GK(골키퍼)' : '필드 선수'}</span>
           {canWrite ? <button type="button" onClick={begin}
-            className="tm-btn tm-btn-sm tm-btn-outline min-h-[44px]" aria-label={`${player.realName} 선수 설정 수정`}>수정</button> : null}
+            className="tm-btn tm-btn-sm tm-btn-ghost min-h-[44px]" aria-label={`${player.realName} 선수 설정 수정`}>수정</button> : null}
         </div>
       )}
     </div>

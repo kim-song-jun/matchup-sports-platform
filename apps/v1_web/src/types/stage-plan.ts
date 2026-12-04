@@ -5,9 +5,10 @@ export type StagePlan = { version: 1; stages: CompetitionStage[]; autoAdvance?: 
 export type StagePoolView = StagePool & {
   stageKey: string; stageName: string; stageIndex: number; generated: boolean; assigned: boolean; complete: boolean; stale: boolean; started: boolean;
   sourceVersion: string; candidates: string[][]; registrationIds: Array<string | null>; fixtureIds: string[];
+  rankCandidates?: string[][]; rankVersion?: string; confirmedRankRegistrationIds?: string[];
   slots: Array<{ id: string; position: number; registrationId: string | null }>;
   removedFixtures?: Array<{ id: string; round: string; fixtureNumber: number }>;
   sixTeam?: { sourceVersion: string; ready: boolean; candidates: string[]; automaticBye: string | null; bye: string | null; manual: boolean; needsReview: boolean; semifinalReady: boolean; finalReady: boolean };
-  standings: Array<{ registrationId: string; position: number | null; points: number; wins: number; draws: number; losses: number; goalsFor: number; goalsAgainst: number }>;
+  standings: Array<{ registrationId: string; position: number | null; points: number; wins: number; draws: number; losses: number; goalsFor: number; goalsAgainst: number; fairPlayPoints?: number }>;
 };
 export type StagePlanView = { revision: number; config: StagePlan; pools: StagePoolView[]; registrations: Array<{ id: string; team: { name: string } }> };

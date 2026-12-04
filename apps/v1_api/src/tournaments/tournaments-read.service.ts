@@ -242,20 +242,24 @@ export class TournamentsReadService {
       : null;
     const previousSeason = linkedPrevious ?? (isLeague ? await findConversionSourceLeague(this.prisma, row) : null);
 
-    const stageProgress = row.stagePlan && isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now)
-      ? (await loadStageView(this.prisma, tournamentId, row.stagePlan as unknown as StoredStagePlan)).pools.map(pool => ({ poolKey: pool.key, assigned: pool.assigned, stale: pool.stale, complete: pool.complete, ...(pool.sixTeam ? { sixTeamBracket: { rounds: pool.sixTeam.rounds, bye: hideIdentity ? null : pool.sixTeam.bye, winners: {}, manual: pool.sixTeam.manual, needsReview: pool.sixTeam.needsReview } } : {}) }))
+    const stagePools = row.stagePlan && isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now)
+      ? (await loadStageView(this.prisma, tournamentId, row.stagePlan as unknown as StoredStagePlan)).pools
       : undefined;
+    const stageProgress = stagePools?.map(pool => ({ poolKey: pool.key, assigned: pool.assigned, stale: pool.stale, complete: pool.complete, ...(pool.sixTeam ? { sixTeamBracket: { rounds: pool.sixTeam.rounds, bye: hideIdentity ? null : pool.sixTeam.bye, winners: {}, manual: pool.sixTeam.manual, needsReview: pool.sixTeam.needsReview } } : {}) }));
+    const detail = presentTournamentDetail(row, publicLiveEnabled, now, staffBypass, leagueFixtures, rosterByRegistrationId, groupStandingSummaries);
     return {
       ...(stageProgress ? { stageProgress } : {}),
-      ...presentTournamentDetail(
-        row,
-        publicLiveEnabled,
-        now,
-        staffBypass,
-        leagueFixtures,
-        rosterByRegistrationId,
-        groupStandingSummaries,
-      ),
+      ...detail,
+      groups: detail.groups.map(group => {
+        const order = !hideIdentity && stagePools?.find(pool => pool.key === group.poolKey)?.confirmedRankRegistrationIds;
+        if (!order) return group;
+        const positions = new Map(order.map((id, index) => [id, index + 1]));
+        const standings = group.standings.map(standing => {
+          const position = positions.get(standing.registrationId);
+          return position === undefined ? standing : { ...standing, position, sharedRank: null };
+        });
+        return { ...group, standings: standings.sort((a, b) => (a.position ?? 0) - (b.position ?? 0)) };
+      }),
       previousSeason: previousSeason === null ? null : { leagueId: previousSeason.id, title: previousSeason.title },
     };
   }

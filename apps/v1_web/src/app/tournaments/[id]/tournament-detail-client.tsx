@@ -1855,10 +1855,7 @@ function StandingsMovedNotice({ tournamentId }: { tournamentId: string }) {
           <Trophy size={18} color="var(--text-strong)" strokeWidth={2} />
         </span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>실시간 순위표는 대진표에서 확인하세요</div>
-          <div className="tm-text-caption" style={{ color: 'var(--text-caption)', marginTop: 2 }}>
-            조별 순위와 결선 진행 상황을 한 곳에서 볼 수 있어요.
-          </div>
+          <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>실시간 순위표 보기</div>
         </div>
         <ChevronRight size={16} strokeWidth={2.4} style={{ color: 'var(--text-caption)', flexShrink: 0 }} aria-hidden="true" />
       </Link>

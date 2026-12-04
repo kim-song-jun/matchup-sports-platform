@@ -827,7 +827,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     // 그 섹션은 서버 조회 완료 전에는 아무것도 렌더하지 않으므로(레이아웃 흔들림 방지),
     // 여기서는 옛 안내 문구가 더 이상 나오지 않는 것을 확인한다.
     // 다른 format(group_knockout 등)에서는 StandingsMovedNotice가 그대로 유지된다.
-    expect(screen.queryByText('실시간 순위표는 대진표에서 확인하세요')).not.toBeInTheDocument();
+    expect(screen.queryByText('실시간 순위표 보기')).not.toBeInTheDocument();
     // **대회용 문구를 쓰지 않는다.** "대회 시작 전에 대진표가 공개돼요" 는 진행 중인 리그
     // 시즌에 뜨면 틀린 말이다 — 리그에는 "대진표 공개" 라는 사건이 없고 "대진 확정" 이
     // 있다. 문구는 리그 일정 목록이 같은 상황에 쓰는 것을 그대로 가져왔다.

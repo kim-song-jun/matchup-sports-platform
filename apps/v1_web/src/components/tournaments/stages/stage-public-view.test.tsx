@@ -30,7 +30,7 @@ describe('공개 단계별 순위 범위', () => {
       fixtures: [fixture('live-game', 'mine', 'live', at), fixture('upcoming-game', 'mine', 'scheduled', at),
         fixture('undated-game', 'mine', 'scheduled', null),
         fixture('ended-game', 'other', 'ended', '2026-12-04T08:00:00Z'),
-        { ...fixture('same-time-game', 'other', 'scheduled', at), fixtureNumber: 2 }] } as unknown as V1TournamentDetail;
+        { ...fixture('same-time-game', 'other', 'ended', at), fixtureNumber: 2 }] } as unknown as V1TournamentDetail;
     const entries = new Map(tournament.fixtures.map(f => [f.id, {
       fixtureId: f.id, displayTitle: f.displayTitle, round: f.round, fixtureNumber: f.fixtureNumber, legNumber: 1,
       groupId: f.groupId, groupName: null, scheduledAt: f.scheduledAt, venue: null, fieldId: null, fieldName: null,

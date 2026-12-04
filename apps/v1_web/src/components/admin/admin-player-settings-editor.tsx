@@ -17,9 +17,11 @@ export function AdminPlayerSettingsEditor({ registrationId, player, canWrite, sh
   const [goalkeeper, setGoalkeeper] = useState(false);
   const [originalGoalkeeper, setOriginalGoalkeeper] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const originalNumber = player.jerseyNumber == null ? '' : String(player.jerseyNumber);
+  const editorDirty = editing && (number.trim() !== originalNumber || goalkeeper !== originalGoalkeeper);
 
   const begin = () => {
-    setNumber(player.jerseyNumber == null ? '' : String(player.jerseyNumber));
+    setNumber(originalNumber);
     setGoalkeeper(player.goalkeeper ?? false);
     setOriginalGoalkeeper(player.goalkeeper ?? false);
     setError(null);
@@ -53,6 +55,16 @@ export function AdminPlayerSettingsEditor({ registrationId, player, canWrite, sh
               aria-label={`${player.realName} 등번호`}
               type="text" inputMode="numeric" value={number}
               onChange={(event) => { setNumber(event.target.value); setError(null); }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void save();
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setEditing(false);
+                  setError(null);
+                }
+              }}
               disabled={update.isPending} placeholder="미지정" maxLength={3}
               className="mt-1 block h-[44px] w-24 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 tm-text-label text-[var(--text-strong)]"
             />
@@ -70,6 +82,11 @@ export function AdminPlayerSettingsEditor({ registrationId, player, canWrite, sh
             disabled={update.isPending} onClick={() => { setEditing(false); setError(null); }}>
             취소
           </button>
+          {editorDirty ? (
+            <span className="inline-flex items-center rounded-full bg-[var(--orange50)] px-2.5 py-1 tm-text-caption font-semibold text-[var(--orange700)]">
+              변경됨 · 저장되지 않음
+            </span>
+          ) : null}
           <p className="basis-full tm-text-caption text-[var(--text-muted)]">번호를 비우면 미지정으로 저장해요. 시작 전 경기 명단에도 반영돼요.</p>
           {error ? <p role="alert" className="basis-full tm-text-label text-[var(--red700)]">{error}</p> : null}
         </div>

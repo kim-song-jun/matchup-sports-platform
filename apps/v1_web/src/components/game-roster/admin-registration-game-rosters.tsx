@@ -149,7 +149,7 @@ export function AdminRegistrationGameRosters({
           <table className="w-full min-w-[640px] border-collapse text-[length:var(--font-size-label)] text-[var(--text-body)]">
             <thead>
               <tr className="border-b border-[var(--border)]">
-                <th scope="col" className="px-3 py-2 text-left text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+                <th scope="col" className="sticky left-0 z-[var(--z-raised)] border-r border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-left text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
                   선수
                 </th>
                 <th scope="col" className="px-3 py-2 text-left text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">GK</th>
@@ -166,7 +166,7 @@ export function AdminRegistrationGameRosters({
             <tbody className="divide-y divide-[var(--border)]">
               {data.players.map((player) => (
                 <tr key={player.userId}>
-                  <th scope="row" className="px-3 py-2 text-left font-semibold text-[var(--text-strong)]">
+                  <th scope="row" className="sticky left-0 z-[var(--z-raised)] border-r border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-left font-semibold text-[var(--text-strong)]">
                     {rosterPersonLabel(player)}
                   </th>
                   <td className="px-3 py-1 align-middle">

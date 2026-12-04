@@ -21,6 +21,7 @@ interface MatchInfoSheetProps {
   canAssignField: boolean;
   liveBase: string;
   consoleQuery: string;
+  onToast?: (message: string, variant?: 'success' | 'error') => void;
   onClose: () => void;
 }
 
@@ -33,7 +34,7 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, consoleQuery, onClose }: MatchInfoSheetProps & { card: BoardCard }) {
+function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, consoleQuery, onToast, onClose }: MatchInfoSheetProps & { card: BoardCard }) {
   const pathname = usePathname();
   const tournamentId = card.item.tournamentId;
   const assign = useV1AssignFixtureField(tournamentId);
@@ -83,8 +84,11 @@ function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, conso
       // 게이트 오류는 전역 안내 창이 설명하므로 시트 안에는 그리지 않는다.
       setError(extractErrorMessageUnlessGated(err, '구장을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'));
     };
-    if (next === '') clear.mutate({ fixtureId: card.fixtureId }, { onError });
-    else assign.mutate({ fixtureId: card.fixtureId, fieldId: next }, { onError });
+    if (next === '') {
+      clear.mutate({ fixtureId: card.fixtureId }, { onSuccess: () => onToast?.('구장 배정을 비웠어요.', 'success'), onError });
+    } else {
+      assign.mutate({ fixtureId: card.fixtureId, fieldId: next }, { onSuccess: () => onToast?.('구장을 바꿨어요.', 'success'), onError });
+    }
   }
 
   const consoleHref = `${liveBase}/fixtures/${encodeURIComponent(card.fixtureId)}/operate${consoleQuery}`;

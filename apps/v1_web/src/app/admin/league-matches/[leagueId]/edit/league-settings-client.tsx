@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from 'react';
 import { AdminEmpty, AdminPageSkeleton, AdminToasts, useAdminToast } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useLeagueSettings, useUpdateLeagueSettings } from '@/hooks/use-league-settings';
 import { GenderCategoryField } from '@/components/admin/gender-category-field';
@@ -71,6 +72,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
   const lock = useRef(false);
   const { confirm, ConfirmModal } = useConfirm();
   const dirty = JSON.stringify(draft) !== JSON.stringify(original);
+  const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
   const ended = snapshot.status === 'completed' || snapshot.status === 'cancelled';
   const busy = save.isPending || reloading;
   // 끝난 리그는 이름·설명·지역만 고칠 수 있다. 나머지는 순위·정산 기록의 근거라 잠근다.
@@ -157,7 +159,18 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
       </fieldset>
       {hint && <p role="status" className="tm-text-label text-[var(--text-muted)]">{hint}</p>}
       {error && <p role="alert" className="tm-text-label text-[var(--red700)]">{error}</p>}
-      <div className="flex flex-wrap gap-2">
+      <div
+        className={
+          dirty
+            ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-4 shadow-lg backdrop-blur-sm'
+            : 'flex flex-wrap gap-2'
+        }
+      >
+        {dirty ? (
+          <p role="status" className="basis-full text-[length:var(--font-size-caption)] font-medium text-[var(--blue700)]">
+            저장하지 않은 변경사항이 있어요.
+          </p>
+        ) : null}
         <button className="min-h-[44px] w-full rounded-xl bg-blue-500 text-[length:var(--font-size-body-sm)] font-semibold text-white disabled:opacity-50" type="submit" disabled={disabled || !dirty || !!hint}>{save.isPending ? '저장 중…' : '변경사항 저장'}</button>
         <button className={buttonClass} type="button" disabled={busy} onClick={async () => {
           if (!(await discard())) return;
@@ -168,5 +181,6 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
       </div>
     </form>
     {ConfirmModal}
+    {UnsavedChangesModal}
   </div>;
 }

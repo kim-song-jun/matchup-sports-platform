@@ -1,17 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 
 export interface EventToastAction {
   readonly label: string;
   readonly onClick: () => void;
 }
 
+export type EventToastTone = 'default' | 'success' | 'info' | 'warning' | 'danger';
+
 export interface EventToastItem {
   readonly id: number;
   readonly message: string;
   readonly description: string | null;
   readonly action: EventToastAction | null;
+  readonly tone?: EventToastTone;
   /** 퇴장 애니메이션이 재생되는 동안 true. 이 시간이 지나야 실제로 제거된다. */
   readonly exiting?: boolean;
 }
@@ -20,19 +24,33 @@ const AUTO_DISMISS_MS = 5000; // admin-toast.tsx보다 길게 — 액션 버튼�
 // CSS 의 퇴장 애니메이션 길이와 같아야 한다. 짧으면 잘리고, 길면 빈 자리가 남는다.
 const EXIT_MS = 150;
 
+const TONE_CLASS: Record<EventToastTone, string> = {
+  default: 'bg-[var(--static-ink)] text-[var(--static-white)]',
+  success: 'bg-[var(--green700)] text-[var(--static-white)]',
+  info: 'bg-[var(--static-blue)] text-[var(--static-white)]',
+  warning: 'bg-[var(--static-ink)] text-[var(--static-white)] ring-1 ring-[var(--orange500)]',
+  danger: 'bg-[var(--red700)] text-[var(--static-white)]',
+};
+
 /**
  * `components/admin/admin-toast.tsx`와 형제 컴포넌트지만, admin 전용이 아니고
- * 액션 버튼 슬롯이 있다(D-9: "골 기록했어요! 어시스트 추가" 토스트). admin-toast를
- * 넓히지 않고 별도로 둔 이유: 그쪽은 admin 페이지 전용으로 이름·경로가 확정돼 있다.
+ * 액션 버튼 슬롯이 있다(D-9: "골 기록했어요! 어시스트 추가" 토스트).
  */
 export function useEventToast() {
   const [toasts, setToasts] = useState<EventToastItem[]>([]);
   const counterRef = useRef(0);
   const timerRefs = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const activeTimingRef = useRef<{
+    id: number;
+    timer: ReturnType<typeof setTimeout> | null;
+    startedAt: number;
+    remainingMs: number;
+  } | null>(null);
 
   useEffect(() => {
     return () => {
       timerRefs.current.forEach(clearTimeout);
+      if (activeTimingRef.current?.timer) clearTimeout(activeTimingRef.current.timer);
     };
   }, []);
 
@@ -40,6 +58,10 @@ export function useEventToast() {
   // 뺀다. 바로 filter 하면 진입만 있고 사라질 땐 뚝 끊기는 비대칭이 된다.
   // 자동 닫힘·수동 닫힘 모두 이 한 곳을 지나므로 여기만 고치면 된다.
   const dismiss = useCallback((id: number) => {
+    if (activeTimingRef.current?.id === id) {
+      if (activeTimingRef.current.timer) clearTimeout(activeTimingRef.current.timer);
+      activeTimingRef.current = null;
+    }
     const reduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -57,50 +79,93 @@ export function useEventToast() {
     timerRefs.current.push(removeTimer);
   }, []);
 
+  const scheduleDismiss = useCallback(
+    (id: number, delayMs: number) => {
+      const startedAt = Date.now();
+      const timer = setTimeout(() => {
+        if (activeTimingRef.current?.id === id) {
+          activeTimingRef.current = null;
+        }
+        dismiss(id);
+      }, delayMs);
+      activeTimingRef.current = { id, timer, startedAt, remainingMs: delayMs };
+    },
+    [dismiss],
+  );
+
+  const pause = useCallback((id: number) => {
+    const active = activeTimingRef.current;
+    if (!active || active.id !== id || active.timer === null) return;
+    clearTimeout(active.timer);
+    const elapsed = Date.now() - active.startedAt;
+    activeTimingRef.current = {
+      id,
+      timer: null,
+      startedAt: active.startedAt,
+      remainingMs: Math.max(300, active.remainingMs - elapsed),
+    };
+  }, []);
+
+  const resume = useCallback(
+    (id: number) => {
+      const active = activeTimingRef.current;
+      if (!active || active.id !== id || active.timer !== null) return;
+      scheduleDismiss(id, active.remainingMs);
+    },
+    [scheduleDismiss],
+  );
+
   const showToast = useCallback(
-    (message: string, opts?: { action?: EventToastAction; description?: string }) => {
+    (message: string, opts?: { action?: EventToastAction; description?: string; tone?: EventToastTone }) => {
       const id = ++counterRef.current;
       // 한 번에 하나만 띄운다 — 쌓으면 아래로 늘어나 그 아래 버튼을 덮고, 그 자리에서 되돌리기가 눌린다.
       // 앞 토스트의 타이머도 함께 거둬 새 토스트를 일찍 닫지 못하게 한다.
       timerRefs.current.forEach(clearTimeout);
       timerRefs.current = [];
-      setToasts([{ id, message, description: opts?.description ?? null, action: opts?.action ?? null }]);
-      const timer = setTimeout(() => {
-        dismiss(id);
-        timerRefs.current = timerRefs.current.filter((t) => t !== timer);
-      }, AUTO_DISMISS_MS);
-      timerRefs.current.push(timer);
+      if (activeTimingRef.current?.timer) clearTimeout(activeTimingRef.current.timer);
+      activeTimingRef.current = null;
+      setToasts([{ id, message, description: opts?.description ?? null, action: opts?.action ?? null, tone: opts?.tone }]);
+      scheduleDismiss(id, AUTO_DISMISS_MS);
     },
-    [dismiss],
+    [scheduleDismiss],
   );
 
-  return { toasts, showToast, dismiss };
+  return { toasts, showToast, dismiss, pause, resume };
 }
 
 /**
- * 가장 가까운 기준 상자(콘솔에서는 화면 위에 붙는 점수 카드) 바로 아래에 겹쳐 뜬다. 화면 아래에 고정하면
- * 기록 격자·진행 바·바닥에서 올라오는 시트와 겹쳐 되돌리기가 다른 버튼 위에 얹힌다.
- * 폭은 부모 폭(`inset-x-0`)이고 가운데 정렬은 flex 가 맡는다. 컨테이너는 `pointer-events-none`, 토스트만 `pointer-events-auto`다.
+ * 데스크톱·태블릿(sm 이상)은 오른쪽 아래, 모바일(<sm)은 하단 액션 바 위 화면 고정 스택에 띄워
+ * 점수 카드 바로 아래의 기록 격자·페널티 배너를 가리지 않는다.
  */
 export function EventToasts({
   toasts,
   onDismiss,
+  onPause,
+  onResume,
 }: {
   toasts: readonly EventToastItem[];
   onDismiss?: (id: number) => void;
+  onPause?: (id: number) => void;
+  onResume?: (id: number) => void;
 }) {
   if (toasts.length === 0) return null;
   return (
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="pointer-events-none absolute inset-x-0 top-full flex flex-col items-center gap-2 px-4 pt-2"
+      className="pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+var(--v1-shell-safe-bottom,0px))] z-[var(--z-layer)] flex flex-col items-center gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:items-end"
     >
       {toasts.map((toast) => (
         <div
           key={toast.id}
           role="status"
-          className={`tm-native-toast-card pointer-events-auto flex min-w-[200px] max-w-full items-center gap-3 rounded-[var(--radius-container)] bg-[var(--static-ink)] px-5 py-3 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--static-white)] shadow-[var(--shadow-modal)] sm:max-w-[400px] ${
+          onMouseEnter={() => onPause?.(toast.id)}
+          onMouseLeave={() => onResume?.(toast.id)}
+          onFocus={() => onPause?.(toast.id)}
+          onBlur={() => onResume?.(toast.id)}
+          className={`tm-native-toast-card pointer-events-auto flex min-w-[200px] max-w-full items-center gap-3 rounded-[var(--radius-container)] px-4 py-3 text-[length:var(--font-size-body-sm)] font-semibold shadow-[var(--shadow-modal)] sm:max-w-[420px] ${
+            TONE_CLASS[toast.tone ?? 'default']
+          } ${
             toast.exiting
               ? 'motion-safe:animate-[fade-in_0.15s_ease-in_reverse_both]'
               : 'motion-safe:animate-[fade-in_0.15s_ease-out]'
@@ -122,6 +187,16 @@ export function EventToasts({
               className="min-h-[44px] min-w-[44px] shrink-0 rounded-lg bg-white/15 px-3 text-[length:var(--font-size-body-sm)] font-bold text-white transition-colors hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
             >
               {toast.action.label}
+            </button>
+          ) : null}
+          {onDismiss ? (
+            <button
+              type="button"
+              aria-label="알림 닫기"
+              onClick={() => onDismiss(toast.id)}
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <X size={16} aria-hidden="true" />
             </button>
           ) : null}
         </div>

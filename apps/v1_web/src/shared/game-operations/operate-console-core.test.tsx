@@ -3047,21 +3047,19 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  // 토스트를 화면 아래에 고정하면 기록 격자 셋째 줄(파울·더보기)이나 선수 시트 위에 얹혀, 다른 버튼을 누르려다 되돌리기가 눌린다.
-  it('토스트는 점수 카드 바로 아래에 겹쳐 떠서 기록 격자와 진행 바를 덮지 않는다', async () => {
+  it('토스트는 화면 모서리 고정 스택에 떠서 점수 카드 아래 기록 격자와 진행 바를 덮지 않는다', async () => {
     setup();
     render(<CoreHarness />);
     recordGoal();
     const undo = await screen.findByRole('button', { name: '되돌리기' });
 
     const card = document.querySelector('[data-console-guide="overview"]') as HTMLElement;
-    expect(card).toContainElement(undo);
+    expect(card).not.toContainElement(undo);
     expect(screen.getByRole('group', { name: '기록하기' })).not.toContainElement(undo);
     expect(screen.getByRole('group', { name: '경기 진행 조작' })).not.toContainElement(undo);
     const stack = undo.closest('[aria-live="polite"]') as HTMLElement;
-    expect(stack).toHaveClass('absolute', 'top-full');
-    // 화면에 고정하거나 시트(z-50)보다 높은 층에 두지 않는다 — 점수 카드의 층(z-10) 안에서만 뜬다.
-    expect(stack.className).not.toMatch(/(^|\s)(fixed|bottom-\S+|z-\S+)(\s|$)/);
+    expect(stack).toHaveClass('fixed', 'z-[var(--z-layer)]');
+    expect(stack).not.toHaveClass('absolute', 'top-full');
     expect(card).toHaveClass('z-10');
   });
 
@@ -3075,13 +3073,13 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     recordGoal();
     await waitFor(() => expect(state.submitEvent).toHaveBeenCalledTimes(2));
 
-    const card = document.querySelector('[data-console-guide="overview"]') as HTMLElement;
-    expect(within(card).getAllByRole('status')).toHaveLength(1);
-    expect(within(card).getAllByRole('button', { name: '되돌리기' })).toHaveLength(1);
+    const toastStack = screen.getByRole('button', { name: '되돌리기' }).closest('[aria-live="polite"]') as HTMLElement;
+    expect(within(toastStack).getAllByRole('status')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: '되돌리기' })).toHaveLength(1);
     advance(state, { liveEvents: [recorded('e9', 'c1'), recorded('e10', 'c2')] });
     rerender(<CoreHarness />);
 
-    fireEvent.click(within(card).getByRole('button', { name: '되돌리기' }));
+    fireEvent.click(screen.getByRole('button', { name: '되돌리기' }));
 
     await waitFor(() => expect(state.reverseEvent).toHaveBeenCalledWith({ eventId: 'e10', reason: '골 기록 되돌리기' }));
     expect(state.reverseEvent).toHaveBeenCalledTimes(1);

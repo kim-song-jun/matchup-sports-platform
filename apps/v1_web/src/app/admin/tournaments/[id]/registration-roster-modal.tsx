@@ -178,6 +178,7 @@ export function RosterModal({
   return (
     <SimpleModal
       open={open}
+      size="lg"
       title={`명단 보기 — ${registration?.teamName ?? registration?.teamId ?? ''}`}
       onClose={onClose}
     >

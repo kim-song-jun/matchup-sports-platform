@@ -10,6 +10,7 @@ import { useOptionalTournamentAdmin } from './tournament-admin-context';
 import { useV1AdminTournamentRegistrations, useV1AdminTournamentPlayers, useV1AdminTournamentAwards, useV1SetTournamentAwards, useV1AdminTournamentPlayerRecords, useV1AdminTournamentAwardSets, useV1SetTournamentAwardSets } from '@/hooks/use-v1-api';
 import { AdminEmpty, AdminTableSkeleton } from '@/components/admin';
 import { AwardRecommendationChips, type AwardRecommendation } from '@/components/admin/award-recommendation-chips';
+import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import type { V1TournamentAwardIconKey, V1TournamentAwardSetInput } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { legacyAwardIconKey, TOURNAMENT_AWARD_ICON_OPTIONS, TournamentAwardIcon } from '@/components/tournaments/tournament-award-icon';
@@ -80,6 +81,7 @@ export function AwardsTab({
     setLoaded(true);
   }, [loaded, savedAwards]);
   const dirty = loaded && JSON.stringify(rows) !== savedRowsSnapshot;
+  const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
 
   const emptyAwardSetDraft = (): AwardSetDraft => ({ prizePool: '', prizeSummary: '', prizeRows: [] });
   const [awardSetDrafts, setAwardSetDrafts] = useState<Record<string, AwardSetDraft>>({ upper: emptyAwardSetDraft(), lower: emptyAwardSetDraft() });
@@ -204,6 +206,7 @@ export function AwardsTab({
 
   return (
     <div className="tm-content-enter">
+      {UnsavedChangesModal}
       {allowSplitAwards ? <section aria-label="팀 시상 안내" className="mb-8 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
         <div className="mb-4">
           <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">팀 시상 안내</h3>
@@ -287,7 +290,13 @@ export function AwardsTab({
           : rows.map((row) => <AwardRowReadOnly key={row.awardType} row={row} stagePlan={stagePlan} />)}
       </div>
 
-      <div className="mt-4 pt-4 border-t border-[var(--border)]">
+      <div
+        className={
+          dirty
+            ? 'sticky bottom-4 z-[var(--z-raised)] mt-4 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-4 shadow-lg backdrop-blur-sm'
+            : 'mt-4 pt-4 border-t border-[var(--border)]'
+        }
+      >
         {canWrite ? (
           <div className="flex flex-col gap-2">
             {dirty ? (

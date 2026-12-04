@@ -109,7 +109,7 @@ describe('FcmPushService', () => {
     });
 
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
-      message: { token: 'widget-fcm-registration-token', data: { type: 'widget_refresh' }, android: { priority: 'normal' } },
+      message: { token: 'widget-fcm-registration-token', data: { type: 'widget_refresh' }, android: { priority: 'high' } },
     });
   });
 

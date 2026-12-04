@@ -2,8 +2,9 @@
 <!-- Widget picker preview (previewLayout): a fixed in-play sample of widget_medium_live. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_bg" android:orientation="vertical" android:padding="12dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+    android:background="@drawable/widget_bg" android:orientation="vertical"
+    android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="16dp" android:paddingBottom="16dp">
+    <LinearLayout android:paddingStart="6dp" android:paddingEnd="6dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
         <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot_live" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="5dp" android:singleLine="true"
             android:text="LIVE · 후반 12' · 주말 리그" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />

@@ -79,5 +79,5 @@
 - 위젯 토큰을 폐기(`DELETE /widget/token`, `DELETE /me/widget-token`)하면 그 토큰의 카드 등록도 함께 지운다. 폐기된 토큰 행은 30일 뒤, 계정 최종 삭제 때는 그 사용자의 토큰 행이 카드 등록과 함께 지워진다(`v1_widget_live_activities` 는 토큰 행 삭제에 cascade).
 - **`live[].endedAt`** (끝난 경기만, 아니면 `null`): 공식 결과가 확정된 시각(ISO). 「방금 끝남」 15분과 실시간 카드 정리 시각의 기준이다.
 - **아이폰 실시간 카드**: 등록된 카드에 APNs `liveactivity` 푸시를 보낸다. 내용(`content-state`)은 `live` 항목에서 득점자 목록을 뺀 것(`gameId, teamName, teamLogoUrl, opponentName, opponentLogoUrl, competitionName, venueName, state, score, penalties, period, updatedAt(ms), endedAt(ms|null)`)이다. 득점·구간·일시정지가 바뀌면 `event: update`, 경기가 끝나면 `event: end` + `dismissal-date`(= 종료 시각 + 15분, 초). 끝난 카드와 Apple이 거절한 토큰의 등록은 지운다.
-- **안드로이드 위젯**: 내 팀 경기가 바뀌면 위젯 토큰이 있는 사용자의 안드로이드 기기에 데이터 전용 FCM(`type=widget_refresh`)을 보내 위젯이 다시 불러오게 한다.
+- **안드로이드 위젯**: 내 팀 경기가 바뀌면 위젯 토큰이 있는 사용자의 안드로이드 기기에 **높은 우선순위** 데이터 전용 FCM(`type=widget_refresh`)을 보내 위젯이 다시 불러오게 한다.
 - **동작 방식**: 경기 기록·친선 공유 기록·시계 만료·관리자 정정 등 상태가 바뀌는 길이 여러 곳이라 각 길에 끼우지 않고, 위젯 홈이 보여 주는 값(`WidgetHomeService.liveFor`)을 10초마다 다시 계산해 지난번과 다르면 보낸다. **`V1_WIDGET_PUSH_ENABLED=true` 일 때만 돈다**(꺼져 있으면 아무것도 보내지 않는다). 마지막으로 보낸 값은 프로세스 메모리에만 있어 재시작하면 진행 중 경기에 한 번씩 더 나가고(무해), API 가 여러 대가 되면 같은 변화가 대수만큼 나간다.

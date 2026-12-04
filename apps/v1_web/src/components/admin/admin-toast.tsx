@@ -106,7 +106,7 @@ export function AdminToasts({ toasts, onDismiss }: { toasts: AdminToastItem[]; o
               type="button"
               aria-label="알림 닫기"
               onClick={() => onDismiss(t.id)}
-              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-white/80 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
             >
               <X size={16} aria-hidden="true" />
             </button>

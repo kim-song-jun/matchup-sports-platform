@@ -103,6 +103,10 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
       </div>;
     })}</div>
   </section>;
+  const scheduleFilters = schedule && <div className={showRoundFilter ? "flex flex-wrap gap-3" : "flex items-center gap-1 whitespace-nowrap"}>
+      {(upcoming || scoped.some(past)) && <button type="button" aria-pressed={upcoming} className={upcoming ? "tm-chip tm-chip-active" : "tm-chip"} onClick={() => { setUpcoming(!upcoming); select(UPCOMING_QUERY_KEY, upcoming ? '' : UPCOMING_QUERY_VALUE); }}>{UPCOMING_FILTER_LABEL}</button>}
+      {(mine || fixturesInScope.some(isMine)) && <button type="button" role="switch" aria-checked={mine} className={mine ? "tm-chip tm-chip-active" : "tm-chip"} onClick={() => { setMine(!mine); select('teamScope', mine ? '' : 'mine'); }}>내 팀만</button>}
+  </div>;
   return <div className="tm-stage-public-view min-w-0 space-y-6">
     <BracketFilterRow padded={false} label="진행 단계 선택" items={plan.stages.map(stage => ({ id: stage.key, label: stage.name }))} activeId={selected.key} onSelect={value => { setKey(value); select('stage', value); }} />
     <BracketFilterRow padded={false} label="편성 선택" items={[{ id: '', label: '전체 편성' }, ...orderedPools.map(pool => ({ id: pool.key, label: pool.name, colorIndex: colorsByPool.get(pool.key) }))]} activeId={activePool} onSelect={value => { setPoolKey(value); select('pool', value); }} />
@@ -112,14 +116,12 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
     {mode === 'results' && scheduleNotice}
     {(schedule || mode === 'results') && loadingMore && <p role="status">나머지 경기 일정을 불러오는 중이에요.</p>}
     {schedule && hiddenTeams && <p className="tm-text-caption">참가팀 명단은 모집이 마감된 후 공개돼요. 일정과 경기 수는 미리 확인할 수 있어요.</p>}
-    {(mode === 'results' || tab === 'schedule') && <div className={showRoundFilter ? "grid grid-cols-2 gap-3" : "grid gap-3"}>
-      <label className="block tm-text-label">참가팀<select className={control} value={activeTeam} onChange={e => { setTeam(e.target.value); select('team', e.target.value); }}><option value="">전체 팀</option>{teams.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+    {(mode === 'results' || tab === 'schedule') && <div className={showRoundFilter ? "grid grid-cols-2 gap-3" : "grid grid-cols-[minmax(0,1fr)_minmax(max-content,1fr)] items-end gap-2"}>
+      <label className="block min-w-0 tm-text-label">참가팀<select className={control + " truncate"} value={activeTeam} onChange={e => { setTeam(e.target.value); select('team', e.target.value); }}><option value="">전체 팀</option>{teams.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       {showRoundFilter && <label className="block tm-text-label">경기 라운드<select className={control} value={activeRound} onChange={e => { setRound(e.target.value); select('round', e.target.value); }}><option value="">전체 라운드</option>{rounds.map(r => <option key={r} value={r}>{tournamentRoundLabel(r)}</option>)}</select></label>}
+      {!showRoundFilter && scheduleFilters}
     </div>}
-    {schedule && <div className="flex flex-wrap gap-3">
-      {(mine || fixturesInScope.some(isMine)) && <button type="button" role="switch" aria-checked={mine} className={mine ? "tm-chip tm-chip-active" : "tm-chip"} onClick={() => { setMine(!mine); select('teamScope', mine ? '' : 'mine'); }}>내 팀만</button>}
-      {(upcoming || scoped.some(past)) && <button type="button" aria-pressed={upcoming} className={upcoming ? "tm-chip tm-chip-active" : "tm-chip"} onClick={() => { setUpcoming(!upcoming); select(UPCOMING_QUERY_KEY, upcoming ? '' : UPCOMING_QUERY_VALUE); }}>{UPCOMING_FILTER_LABEL}</button>}
-    </div>}
+    {showRoundFilter && scheduleFilters}
     {schedule && renderSection('진행 중인 경기', live)}
     {schedule && renderSection('시간이 정해진 경기', scheduled)}
     {!tournament.groups.length && <p className="tm-text-label">대진 공개를 기다리고 있어요.</p>}

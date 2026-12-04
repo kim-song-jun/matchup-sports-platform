@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Megaphone, Send, Pencil, Trash2 } from 'lucide-react';
 import { useV1AdminAnnouncements, useV1CreateAnnouncement, useV1DeleteAnnouncement, useV1PublishAnnouncement, useV1UpdateAnnouncement } from '@/hooks/use-v1-api';
 import type { V1AdminTournamentAnnouncement, V1AnnouncementAudience, V1AnnouncementCategory } from '@/types/api';
@@ -47,6 +47,7 @@ export function AnnouncementsTab({
   // 'public'이 가장 넓은 범위(공개 페이지 노출 + 신청팀 알림 모두 포함)이므로 안전한 기본값이다.
   const [annAudience, setAnnAudience] = useState<V1AnnouncementAudience>('public');
   const [annPublish, setAnnPublish] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const isSavingAnnouncement = createAnnouncement.isPending || updateAnnouncement.isPending;
 
   const resetAnnouncementForm = () => {
@@ -65,11 +66,24 @@ export function AnnouncementsTab({
     setAnnCategory(ann.category);
     setAnnAudience(ann.audience as V1AnnouncementAudience);
     setAnnPublish(Boolean(ann.publishedAt));
+    setTimeout(() => {
+      titleInputRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      titleInputRef.current?.focus();
+    }, 0);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!annTitle.trim() || !annBody.trim()) return;
+    const willPublishNow = annPublish && !editingAnnouncement?.publishedAt;
+    if (willPublishNow) {
+      const ok = await confirmModal({
+        title: '공지를 발행할까요?',
+        message: '저장 즉시 참가자와 공개 화면에 안내가 표시돼요.',
+        confirmLabel: '발행',
+      });
+      if (!ok) return;
+    }
     const payload = {
       title: annTitle.trim(),
       body: annBody.trim(),
@@ -113,8 +127,14 @@ export function AnnouncementsTab({
     );
   };
 
-  const handlePublish = (announcementId: string) => {
-    publishAnnouncement.mutate(announcementId, {
+  const handlePublish = async (ann: V1AdminTournamentAnnouncement) => {
+    const ok = await confirmModal({
+      title: '공지를 발행할까요?',
+      message: `"${ann.title}" 공지를 지금 발행해요.`,
+      confirmLabel: '발행',
+    });
+    if (!ok) return;
+    publishAnnouncement.mutate(ann.id, {
       onSuccess: (res) => {
         if (res.alreadyPublished) {
           showToast('이미 발행된 공지예요.', 'success');
@@ -158,7 +178,9 @@ export function AnnouncementsTab({
       )}
       {canWrite && (
       <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-5 py-5">
-        <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] mb-4">공지 작성</h3>
+        <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] mb-4">
+          {editingAnnouncement ? '공지 수정' : '공지 작성'}
+        </h3>
         {editingAnnouncement && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--blue50)] px-3 py-2 text-xs text-[var(--blue700)]">
             <span className="font-medium">선택한 공지를 수정 중이에요.</span>
@@ -166,19 +188,20 @@ export function AnnouncementsTab({
               type="button"
               onClick={resetAnnouncementForm}
               disabled={isSavingAnnouncement}
-              className="inline-flex items-center min-h-[36px] rounded-lg bg-[var(--card-surface)] px-3 font-medium text-[var(--blue700)] hover:bg-[var(--blue100)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="inline-flex items-center min-h-[44px] rounded-lg bg-[var(--card-surface)] px-3 font-medium text-[var(--blue700)] hover:bg-[var(--blue100)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               취소
             </button>
           </div>
         )}
-        <form onSubmit={handleSave} noValidate className="flex flex-col gap-4">
+        <form onSubmit={(e) => void handleSave(e)} noValidate className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <label htmlFor="ann-title" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
               제목 <span className="text-red-500" aria-hidden="true">*</span>
               <span className="sr-only">(필수)</span>
             </label>
             <input
+              ref={titleInputRef}
               id="ann-title"
               type="text"
               value={annTitle}
@@ -257,7 +280,7 @@ export function AnnouncementsTab({
                 disabled={isSavingAnnouncement}
                 className="w-4 h-4 rounded accent-blue-500"
               />
-              즉시 발행
+              {editingAnnouncement ? '발행 유지 (끄면 초안으로 내려가요)' : '즉시 발행'}
             </label>
           </div>
 
@@ -306,7 +329,7 @@ export function AnnouncementsTab({
                   {!ann.publishedAt && (
                     <button
                       type="button"
-                      onClick={() => handlePublish(ann.id)}
+                      onClick={() => void handlePublish(ann)}
                       disabled={publishAnnouncement.isPending}
                       aria-label={`"${ann.title}" 발행`}
                       className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"

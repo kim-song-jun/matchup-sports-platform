@@ -4128,6 +4128,8 @@ export type V1Tournament = {
   canRevertStart?: boolean;
   /** 관리자 상세 응답: null이면 형식 변경 가능. */
   formatChangeBlockedReason?: string | null;
+  /** 관리자 상세 응답: null이면 종목 변경 가능. */
+  sportChangeBlockedReason?: string | null;
   /** 지금 쓰는 동점 순서(항상 7칸). 안 고른 대회는 기본 순서다. */
   tieBreakOrder: V1TournamentTieBreakOrder;
   /** 관리자 상세 응답: null이면 동점 순서 변경 가능, 이 순서를 상속한 단계에 확정 결과가 있으면 한국어 사유. */

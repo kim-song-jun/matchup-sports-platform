@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SIDE_SHEET_DISCARD_CONFIRM } from '@/components/v1-ui/side-sheet';
 import { createTournamentInfoFixture } from '@/test/msw/tournament-info-handlers';
@@ -48,6 +48,33 @@ describe('기본 섹션 시트', () => {
 
     expect(view.patchKeys()).toEqual(['sportId']);
     expect(backend.state.patches[0]).toMatchObject({ sportId: 'sport-football' });
+  });
+
+  it('종목이 잠겨 있으면 선택이 비활성화되고 사유가 보이며, 잠기지 않았으면 초기화 안내가 보인다', async () => {
+    const unlocked = renderInfoSheet(basicSection, start());
+    await waitFor(() => expect(unlocked.inSheet().getByLabelText('종목')).toBeEnabled());
+    expect(unlocked.inSheet().getByLabelText('종목')).toHaveAccessibleDescription(
+      '종목을 바꾸면 출전 인원과 경기 시간 설정이 새 종목 기본값으로 초기화돼요.',
+    );
+
+    cleanup();
+    const locked = renderInfoSheet(
+      basicSection,
+      start({ sportChangeBlockedReason: '경기가 기록되어 종목을 바꿀 수 없어요.' }),
+    );
+    expect(locked.inSheet().getByLabelText('종목')).toBeDisabled();
+    expect(locked.inSheet().getByLabelText('종목')).toHaveAccessibleDescription('경기가 기록되어 종목을 바꿀 수 없어요.');
+  });
+
+  it('성별을 혼성으로 바꾸면 참가 탭 안내가 나오고, 기존 쿼터가 있는 혼성을 다른 성별로 바꾸면 초기화 경고가 나온다', () => {
+    const toMixed = renderInfoSheet(basicSection, start({ genderCategory: 'male' }));
+    fireEvent.click(toMixed.inSheet().getByRole('radio', { name: '혼성' }));
+    expect(toMixed.inSheet().getByText('혼성 세부 인원 제한(쿼터)은 「참가」에서 설정할 수 있어요.')).toBeInTheDocument();
+
+    cleanup();
+    const fromMixed = renderInfoSheet(basicSection, start({ genderCategory: 'mixed', genderMinMale: 2 }));
+    fireEvent.click(fromMixed.inSheet().getByRole('radio', { name: '남성부' }));
+    expect(fromMixed.inSheet().getByText('혼성 외 성별로 바꾸면 기존 남녀 인원 쿼터 설정이 초기화돼요.')).toBeInTheDocument();
   });
 
   it.each([
@@ -271,6 +298,19 @@ describe('기본 섹션 요약 카드', () => {
 
     expect(screen.getByText(BRACKET_LOCK_NOTE)).toBeInTheDocument();
     expect(screen.queryByText(SERVER_BRACKET_LOCK)).not.toBeInTheDocument();
+  });
+
+  it('잠긴 종목도 요약 줄에 사유가 붙는다', () => {
+    render(
+      <InfoSummaryCard
+        definition={basicSection}
+        context={context({ sportChangeBlockedReason: '경기가 기록되어 종목을 바꿀 수 없어요.' })}
+        canWrite
+        onEdit={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('경기가 기록되어 종목을 바꿀 수 없어요.')).toBeInTheDocument();
   });
 
   it('수정 버튼은 쓸 수 있는 역할에게만 있고, 누르면 그 섹션 키를 알린다', () => {

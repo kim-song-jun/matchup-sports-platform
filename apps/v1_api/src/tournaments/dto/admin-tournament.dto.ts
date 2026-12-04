@@ -316,7 +316,7 @@ export class CreateTournamentDto {
   teamFoulThreshold?: number | null;
 
   /**
-   * 진행 중인 경기의 팀 파울을 관전 화면(경기 상세)에 보여줄지. 생략 = 생성 시 켜짐, 수정 시 유지.
+   * 진행 중인 경기의 팀 파울을 관전 화면(경기 상세)에 보여줄지. 생략 = 생성 시 꺼짐(false), 수정 시 유지.
    * 운영 콘솔의 팀 파울·경고에는 영향이 없고 경기가 진행 중일 때도 바꿀 수 있다.
    */
   // `@IsOptional()` 은 null 도 통과시킨다 — 이 컬럼은 NOT NULL 이라 null 은 막고 생략(undefined)만 허용한다.
@@ -707,7 +707,7 @@ export class UpdateTournamentDto {
   teamFoulThreshold?: number | null;
 
   /**
-   * 진행 중인 경기의 팀 파울을 관전 화면(경기 상세)에 보여줄지. 생략 = 생성 시 켜짐, 수정 시 유지.
+   * 진행 중인 경기의 팀 파울을 관전 화면(경기 상세)에 보여줄지. 생략 = 생성 시 꺼짐(false), 수정 시 유지.
    * 운영 콘솔의 팀 파울·경고에는 영향이 없고 경기가 진행 중일 때도 바꿀 수 있다.
    */
   // `@IsOptional()` 은 null 도 통과시킨다 — 이 컬럼은 NOT NULL 이라 null 은 막고 생략(undefined)만 허용한다.

@@ -48,6 +48,7 @@ import {
 } from './tournament-detail-shared';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
+import { useOptionalTournamentAdmin } from './tournament-admin-context';
 import { Button } from '@/components/v1-ui/button';
 import { BracketListSlotTools } from '@/components/admin/bracket-canvas/bracket-list-slot-tools';
 import { CrossGroupRound12Dialog } from '@/components/admin/bracket-canvas/cross-group-round12-dialog';
@@ -133,6 +134,7 @@ function bracketFixtureLabel(f: V1AdminBracketFixture, groups: readonly V1AdminB
 
 export function BracketTab({
   tournamentId,
+  liveBase,
   showToast,
   registrations,
   canWrite,
@@ -141,6 +143,7 @@ export function BracketTab({
   unscheduledOnly,
 }: {
   tournamentId: string;
+  liveBase?: string;
   showToast: (msg: string, v?: 'success' | 'error') => void;
   registrations: V1AdminTournamentRegistration[];
   canWrite: boolean;
@@ -149,6 +152,8 @@ export function BracketTab({
   /** 도구 줄의 「시간 미정 경기만 보기」 — 경기 일정 전체보기 표에서 시간이 있는 경기를 뺀다. */
   unscheduledOnly: boolean;
 }) {
+  const adminCtx = useOptionalTournamentAdmin();
+  const resolvedLiveBase = liveBase ?? adminCtx?.liveBase ?? adminLiveBase(tournamentId);
   const { v1Post, v1Patch } = useV1DataSource();
   const { data: bracket, isPending, isError, error, refetch } = useV1AdminBracket(tournamentId);
   const [round12AutoOpen, setRound12AutoOpen] = useState(false);
@@ -781,12 +786,12 @@ export function BracketTab({
               // 항상 막혀 있다(tournament-bracket.service.ts). 결과 화면이 그 경기를 골라 연다.
               // `from=admin`은 붙이지 않는다: 그 파라미터는 세션에 출처를 박제해 같은 대회를
               // 스태프 표면에서 여는 사람에게까지 '대회 관리로 돌아가기'를 남긴다.
-              const resultConsoleHref = resultsHref(adminLiveBase(tournamentId), f.id);
+              const resultConsoleHref = resultsHref(resolvedLiveBase, f.id);
               const resultConsoleLabel = f.result ? '결과 고치기' : '결과 확정하러 가기';
               // 아직 뛰고 있거나 곧 시작할 경기는 결과보다 라이브 운영 콘솔이
               // 우선이다 — 같은 자리에 "운영 콘솔 열기"를 추가로 노출한다.
               const canOperate = f.status === 'scheduled' || f.status === 'in_progress';
-              const operateHref = `/admin/live/${encodeURIComponent(tournamentId)}/fixtures/${encodeURIComponent(f.id)}/operate`;
+              const operateHref = `${resolvedLiveBase}/fixtures/${encodeURIComponent(f.id)}/operate`;
               return (
                 <span className="inline-flex max-w-full flex-wrap items-center justify-end gap-2 lg:flex-nowrap">
                   <button

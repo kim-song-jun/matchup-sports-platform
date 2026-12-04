@@ -47,6 +47,7 @@ vi.mock('@/components/providers/navigation-scope', () => ({
 }));
 vi.mock('../tournament-admin-context', () => ({
   useTournamentAdmin: () => ({ tournamentId: 't-1', role: 'PLATFORM_OPS', canWrite: true, showToast: world.showToast, basePath: undefined }),
+  useOptionalTournamentAdmin: () => null,
 }));
 
 // 단계 구성(동률)은 page.test.tsx 가 본다 — 여기서는 단계형이 아니다.

@@ -24,6 +24,8 @@ export interface TournamentStatusAdvance {
 export interface TournamentAdminContextValue {
   tournamentId: string;
   basePath?: string;
+  /** 현장 운영·스태프·결과 화면의 기준 경로(`/admin/live/:id` 또는 `/tournament-ops/tournaments/:id`). */
+  liveBase?: string;
   /**
    * 지금 사용자의 대회 관리 역할. 플랫폼 관리자와 대회 스태프를 같은 어휘로 표현한다
    * (`lib/admin-tournament-role.ts` — 서버 `assertAccess` 와 같은 역할 집합).
@@ -58,4 +60,9 @@ export function useTournamentAdmin(): TournamentAdminContextValue {
     throw new Error('useTournamentAdmin 은 대회 상세 셸(layout) 안에서만 사용할 수 있어요.');
   }
   return ctx;
+}
+
+/** 공용 섹션 컴포넌트가 셸 밖(단독 테스트 등)에서도 안전하게 쓸 수 있는 선택적 컨텍스트 조회. */
+export function useOptionalTournamentAdmin(): TournamentAdminContextValue | null {
+  return useContext(TournamentAdminContext);
 }

@@ -90,4 +90,14 @@ describe('TournamentSponsorsTab permissions', () => {
     expect(screen.getByRole('button', { name: '수정' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '비공개' })).toBeEnabled();
   });
+
+  it('requires confirmation before deactivating a sponsor', async () => {
+    const user = userEvent.setup();
+    render(<TournamentSponsorsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: '비공개' }));
+    expect(deactivateMutate).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: '비공개로 전환' }));
+    expect(deactivateMutate).toHaveBeenCalledWith('sponsor-1', expect.any(Object));
+  });
 });

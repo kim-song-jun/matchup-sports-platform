@@ -2330,7 +2330,7 @@ describe('TournamentsAdminService', () => {
    * startedGameCount 는 결과뿐 아니라 라인업·이벤트·경기 상태까지 보므로 void 로는 0이
    * 되지 않는다). 되돌릴 방법이 있는데 없다고 믿게 두면 안 된다.
    */
-  it('update: 잠금 메시지가 되돌릴 경로를 함께 알려준다', async () => {
+  it('update: 잠금 메시지가 현재 화면에서 바꿀 수 없는 이유를 명확히 알린다', async () => {
     prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
     prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ status: 'in_progress' }));
 
@@ -2342,7 +2342,31 @@ describe('TournamentsAdminService', () => {
       );
 
     expect(message).toContain('교체 설정');
-    expect(message).toContain('대회 설정 변경');
+    expect(message).toContain('이 화면에서는 바꿀 수 없어요');
+  });
+
+  it('sportChangeBlockedReason 과 종목 변경 잠금은 삭제되지 않은 경기와 진행 상태만 본다', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+    const row = (overrides: Record<string, unknown> = {}) => ({
+      ...tournamentRow(overrides),
+      _count: { registrations: 0, announcements: 0 },
+    });
+    prisma.v1Tournament.findFirst.mockResolvedValue(row({ status: 'open' }));
+    prisma.v1TournamentMatchDetails.count.mockResolvedValue(0);
+
+    const openResult = await service.get(ownerAuthUser, 'tournament-1');
+    expect(openResult.sportChangeBlockedReason).toBeNull();
+    expect(prisma.v1TournamentMatchDetails.count).toHaveBeenCalledWith({
+      where: { tournamentId: 'tournament-1', teamMatch: { deletedAt: null } },
+    });
+
+    prisma.v1TournamentMatchDetails.count.mockResolvedValue(1);
+    const lockedResult = await service.get(ownerAuthUser, 'tournament-1');
+    expect(lockedResult.sportChangeBlockedReason).toBe('대진이 만들어진 뒤에는 종목을 바꿀 수 없어요.');
+
+    prisma.v1Tournament.findFirst.mockResolvedValue(row({ status: 'in_progress' }));
+    const startedResult = await service.get(ownerAuthUser, 'tournament-1');
+    expect(startedResult.sportChangeBlockedReason).toBe('대회가 시작된 뒤에는 종목을 바꿀 수 없어요.');
   });
 
   it('update: 둘 다 바꿨다면 둘 다 말한다', async () => {

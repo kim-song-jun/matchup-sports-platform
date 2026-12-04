@@ -102,6 +102,11 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   const showList = isDesktop || !phoneShowsPanel || pickMissing || selected === null;
   const showPanel = selected !== null && (isDesktop || (phoneShowsPanel && !pickMissing));
 
+  const nextPending =
+    officializedFixtureId !== null && selected !== null && officializedFixtureId === selected.fixtureId
+      ? pending.find((item) => item.fixtureId !== selected.fixtureId) ?? null
+      : null;
+
   return (
     <div className="tm-content-enter flex flex-col gap-4">
       <OpsPageHeader
@@ -117,9 +122,18 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
       )}
 
       {officializedFixtureId !== null && officializedFixtureId === selected?.fixtureId ? (
-        <p role="status" className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">
-          공식 결과로 확정했어요.
-        </p>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--text-body)]">
+          <span>공식 결과로 확정했어요.</span>
+          {nextPending !== null ? (
+            <button
+              type="button"
+              onClick={() => select(nextPending)}
+              className="tm-btn tm-btn-sm tm-btn-primary shrink-0"
+            >
+              다음 대기 경기 · {titleFor(nextPending)}
+            </button>
+          ) : null}
+        </div>
       ) : pickMissing ? (
         <p role="status" className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">
           전달받은 경기는 지금 목록에 없어요. 아직 끝나지 않았거나 이미 처리됐을 수 있어요.
@@ -179,6 +193,8 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
                 {publicHref !== null ? (
                   <Link
                     href={publicHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="inline-flex min-h-11 shrink-0 items-center font-semibold text-[length:var(--font-size-label)] text-[var(--blue700)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                   >
                     공개 화면에서 보기

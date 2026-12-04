@@ -155,8 +155,11 @@ export function validateCreateForm(state: CreateFormState): CreateFormErrors {
   }
   if (deadline !== null && deadline <= now) errors.registrationDeadlineAt = '신청 마감은 지금 이후여야 해요.';
 
-  if (!isValidTeamCount(state.teamCount)) {
-    errors.teamCount = `참가 팀 수는 ${TEAM_COUNT_MIN}~${TEAM_COUNT_MAX}개여야 해요.`;
+  if (!isValidTeamCount(state.teamCount, state.format)) {
+    errors.teamCount =
+      state.format === 'league_knockouts'
+        ? `참가 팀 수는 ${TEAM_COUNT_MIN}개 이상이어야 해요.`
+        : `참가 팀 수는 ${TEAM_COUNT_MIN}~${TEAM_COUNT_MAX}개여야 해요.`;
   }
 
   if (state.genderCategory === 'mixed') validateGenderQuota(state, errors);
@@ -360,7 +363,8 @@ function parseInteger(value: string): number | null {
   return parsed !== null && Number.isInteger(parsed) ? parsed : null;
 }
 
-function isValidTeamCount(value: string): boolean {
+function isValidTeamCount(value: string, format: CreateFormatChoice): boolean {
   const parsed = parseInteger(value);
-  return parsed !== null && parsed >= TEAM_COUNT_MIN && parsed <= TEAM_COUNT_MAX;
+  if (parsed === null || parsed < TEAM_COUNT_MIN) return false;
+  return format === 'league_knockouts' || parsed <= TEAM_COUNT_MAX;
 }

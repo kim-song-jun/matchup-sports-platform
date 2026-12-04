@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { Search } from 'lucide-react';
 import { AdminEmpty, AdminListSkeleton } from '@/components/admin';
 import {
@@ -55,7 +56,7 @@ function caption(player: V1AdminDisciplinePlayer): string {
  * 대회·리그 징계 현황(MD-QA #191) — 정지 중 / 경고 임박 / 카드 받은 선수를 팀과 상관없이 모아 본다.
  * 플랫폼 어드민 전용이고, 판정은 경기 명단과 같은 서버 계산이라 여기서 다시 계산하지 않는다.
  */
-export function AdminDisciplinePanel({ competitionId }: { competitionId: string }) {
+export function AdminDisciplinePanel({ competitionId, rulesHref }: { competitionId: string; rulesHref?: string }) {
   const { data, isPending, isError, error, refetch } = useV1AdminDiscipline(competitionId);
   const [filter, setFilter] = useState<Filter | null>(null);
   const [search, setSearch] = useState('');
@@ -63,45 +64,46 @@ export function AdminDisciplinePanel({ competitionId }: { competitionId: string 
 
   if (isPending) {
     return (
-      <div className="p-4">
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-          <AdminListSkeleton rows={4} />
-        </div>
+      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <AdminListSkeleton rows={4} />
       </div>
     );
   }
   if (isError) {
     return (
-      <div className="p-4">
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-          <AdminEmpty
-            role="alert"
-            title="징계 현황을 불러오지 못했어요"
-            description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
-            action={
-              <button
-                type="button"
-                onClick={() => void refetch()}
-                className="min-h-[44px] px-4 rounded-lg border border-[var(--border)] font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-              >
-                다시 시도
-              </button>
-            }
-          />
-        </div>
+      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <AdminEmpty
+          role="alert"
+          title="징계 현황을 불러오지 못했어요"
+          description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          action={
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              className="tm-btn tm-btn-md tm-btn-outline"
+            >
+              다시 시도
+            </button>
+          }
+        />
       </div>
     );
   }
   const { rules } = data;
   if (rules === null) {
     return (
-      <div className="p-4">
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-          <AdminEmpty
-            title="정지 규정이 없는 대회예요"
-            description="규정을 켜면 정지·경고 임박 선수가 여기 모여요."
-          />
-        </div>
+      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <AdminEmpty
+          title="정지 규정이 없는 대회예요"
+          description="규정을 켜면 정지·경고 임박 선수가 여기 모여요."
+          action={
+            rulesHref ? (
+              <Link href={rulesHref} className="tm-btn tm-btn-sm tm-btn-primary">
+                규정 설정하기
+              </Link>
+            ) : undefined
+          }
+        />
       </div>
     );
   }
@@ -122,7 +124,7 @@ export function AdminDisciplinePanel({ competitionId }: { competitionId: string 
   ];
 
   return (
-    <div className="tm-content-enter p-4">
+    <div className="tm-content-enter">
       <div className="mb-4">
         <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">징계 현황</h3>
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">{disciplineRulesSummary(rules)}</p>

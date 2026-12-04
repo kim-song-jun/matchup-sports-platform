@@ -540,7 +540,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
 
   return (
     <div
-      className={`tm-admin-shell min-h-screen bg-[var(--bg)] flex ${
+      className={`tm-admin-shell min-h-screen bg-[var(--admin-canvas)] flex ${
         sidebarCollapsed ? '[--admin-sidebar-width:64px]' : '[--admin-sidebar-width:240px]'
       }`}
     >
@@ -549,19 +549,16 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         className="hidden lg:flex w-[var(--admin-sidebar-width)] min-h-screen bg-[var(--card-surface)] border-r border-[var(--border)] flex-col fixed top-0 left-0 h-screen z-30 shrink-0 transition-[width] duration-150"
         aria-label="관리자 사이드바"
       >
-        {/* Brand + collapse toggle */}
-        <div className={`py-4 border-b border-[var(--border)] flex items-center min-h-[64px] shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
+        {/* Brand + collapse toggle (52px topbar와 하단 보더 높이 정렬) */}
+        <div className={`border-b border-[var(--border)] flex items-center h-[52px] shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
           <div className={`flex items-center gap-2 min-w-0 ${sidebarCollapsed ? 'hidden' : ''}`}>
             <LayoutDashboard size={18} className="text-blue-500 shrink-0" aria-hidden="true" />
-            <div className="flex flex-col min-w-0">
-              <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] leading-tight truncate">Teameet 운영</span>
-              {/* [알파 감사 C] ops shell 역할 배지 — 알파 실측 지적(10px → 12px). */}
-              {adminRoleLabel && (
-                <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] rounded-full px-2 py-0.5 w-fit mt-0.5">
-                  {adminRoleLabel}
-                </span>
-              )}
-            </div>
+            <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] leading-tight truncate">Teameet 운영</span>
+            {adminRoleLabel && (
+              <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] rounded-full px-2 py-0.5 shrink-0">
+                {adminRoleLabel}
+              </span>
+            )}
           </div>
           <button
             type="button"
@@ -575,27 +572,8 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
           </button>
         </div>
 
-        {/* 전역 검색 트리거 */}
-        <div className="px-3 pt-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            aria-label="전역 검색 열기 (Cmd+K)"
-            title={sidebarCollapsed ? '회원·팀·매치 검색 (⌘K)' : undefined}
-            className={`tm-on-tint flex w-full items-center min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'}`}
-          >
-            <Search size={14} aria-hidden="true" />
-            {!sidebarCollapsed && (
-              <>
-                <span className="flex-1 text-left">회원·팀·매치 검색</span>
-                <kbd className="rounded border border-[var(--border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)]">⌘K</kbd>
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Nav (내부만 스크롤해 브랜드·검색과 푸터는 고정 유지) */}
-        <nav className="tm-admin-sidebar-nav flex-1 overflow-y-auto py-2" aria-label="주 메뉴">
+        {/* Nav (순수 내비 집중 — 전역 검색은 상단 52px Topbar로 이동) */}
+        <nav className="tm-admin-sidebar-nav flex-1 overflow-y-auto py-2.5" aria-label="주 메뉴">
           {navGroups.map((group, index) => (
             <div
               key={group.label ?? `nav-group-${index}`}
@@ -647,37 +625,84 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         />
       </div>
 
-      {/* ── Right column: appbar + main ───────────────────────────────────── */}
-      {/* --admin-sticky-top 은 아래 모바일 앱바(h-[52px]) 높이 — lg+에서는 숨기므로 0px로 재설정한다. */}
-      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] [--admin-sticky-top:52px] lg:[--admin-sticky-top:0px] transition-[padding] duration-150">
-        {/* Mobile sticky appbar (<lg) */}
-        <header className="lg:hidden sticky top-0 z-20 bg-[var(--card-surface)] border-b border-[var(--border)] h-[52px] flex items-center px-2">
+      {/* ── Right column: 52px sticky topbar + main ───────────────────────── */}
+      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] [--admin-sticky-top:52px] transition-[padding] duration-150">
+        {/* Sticky Topbar (<lg & lg+ 단일 landmark) */}
+        <header className="sticky top-0 z-20 bg-[var(--card-surface)] border-b border-[var(--border)] h-[52px] flex items-center px-2 lg:px-6 gap-3">
+          {/* Mobile (<lg) left/center/right */}
           <button
             ref={hamburgerRef}
             onClick={openDrawer}
             aria-label="메뉴 열기"
             aria-expanded={drawerOpen}
             aria-controls="admin-drawer"
-            className="flex items-center justify-center w-[44px] h-[44px] rounded-lg text-[var(--text-muted)] hover:text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="lg:hidden flex items-center justify-center w-[44px] h-[44px] rounded-lg text-[var(--text-muted)] hover:text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             <Menu size={20} aria-hidden="true" />
           </button>
-          <span className="flex-1 text-center text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+          <span className="lg:hidden flex-1 text-center text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
             {sectionLabel}
           </span>
-          {/* Right slot: 전역 검색 (제목 중앙 정렬 유지 — 좌측 햄버거와 같은 44px) */}
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="전역 검색 열기"
-            className="flex items-center justify-center w-[44px] h-[44px] rounded-lg text-[var(--text-muted)] hover:text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="lg:hidden flex items-center justify-center w-[44px] h-[44px] rounded-lg text-[var(--text-muted)] hover:text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             <Search size={19} aria-hidden="true" />
           </button>
+
+          {/* Desktop (lg+) breadcrumb + centered ⌘K search + inquiries/identity */}
+          <div className="hidden lg:flex items-center gap-2 min-w-0 shrink-0 text-[length:var(--font-size-label)]">
+            <span className="text-[var(--text-muted)] font-medium">운영</span>
+            <span className="text-[var(--border-strong)]" aria-hidden="true">/</span>
+            <span className="font-semibold text-[var(--text-strong)] truncate">{sectionLabel}</span>
+          </div>
+
+          <div className="hidden lg:flex flex-1 justify-center min-w-0">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="전역 검색 열기 (Cmd+K)"
+              className="tm-on-tint flex w-full max-w-[420px] items-center gap-2 h-[36px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            >
+              <Search size={14} aria-hidden="true" />
+              <span className="flex-1 text-left truncate">회원·팀·대회·매치 빠른 검색...</span>
+              <kbd className="rounded border border-[var(--border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold">⌘K</kbd>
+            </button>
+          </div>
+
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <Link
+              href="/admin/inquiries"
+              aria-label={
+                badgeCounts.inquiries && badgeCounts.inquiries > 0
+                  ? `문의 인박스 (미답변 ${badgeCounts.inquiries}건)`
+                  : '문의 인박스'
+              }
+              title="문의 인박스"
+              className="relative inline-flex h-[36px] w-[36px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            >
+              <MessageSquareText size={16} aria-hidden="true" />
+              {typeof badgeCounts.inquiries === 'number' && badgeCounts.inquiries > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--red500)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold tabular-nums flex items-center justify-center">
+                  {badgeCounts.inquiries > 99 ? '99+' : badgeCounts.inquiries}
+                </span>
+              )}
+            </Link>
+            {(adminName || adminRoleLabel) && (
+              <div className="inline-flex items-center gap-2 h-[36px] rounded-full border border-[var(--border)] bg-[var(--card-surface)] pl-1.5 pr-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--grey900)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold">
+                  {(adminName || adminRoleLabel || 'A').slice(0, 1).toUpperCase()}
+                </span>
+                <span className="max-w-[140px] truncate">{adminName || adminRoleLabel}</span>
+              </div>
+            )}
+          </div>
         </header>
 
         {/* Page content */}
-        <main className="flex-1 px-4 md:px-6 lg:px-6 xl:px-8 py-5 md:py-6 lg:py-8 [--admin-gutter:1rem] md:[--admin-gutter:1.5rem] lg:[--admin-gutter:1.5rem] xl:[--admin-gutter:2rem]">
+        <main className="flex-1 px-4 md:px-6 lg:px-6 xl:px-8 py-5 md:py-6 [--admin-gutter:1rem] md:[--admin-gutter:1.5rem] lg:[--admin-gutter:1.5rem] xl:[--admin-gutter:2rem]">
           <div className={`${wide ? 'max-w-none' : 'max-w-[1200px] xl:max-w-[1320px]'} mx-auto w-full`}>{children}</div>
         </main>
       </div>

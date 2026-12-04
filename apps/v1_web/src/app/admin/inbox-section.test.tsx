@@ -40,6 +40,8 @@ describe('AdminHubPage — 할 일 인박스', () => {
     expect(screen.getByLabelText('결과 확정 대기: 2건')).toBeInTheDocument();
     expect(screen.getByLabelText('미답변 문의: 4건')).toBeInTheDocument();
     expect(screen.getByLabelText('진행중 대회: 1개')).toBeInTheDocument();
+    expect(screen.getByText('미승인 대회 신청 10건 검토')).toBeInTheDocument();
+    expect(screen.getByText('미답변 사용자 문의 4건 확인')).toBeInTheDocument();
 
     // 대회별 딥링크 — 신청 관리 탭 / 결과 화면
     expect(screen.getByRole('link', { name: /신청 관리/ })).toHaveAttribute(

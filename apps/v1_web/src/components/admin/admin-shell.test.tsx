@@ -259,12 +259,13 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
 
     const hosts = ancestorClasses(screen.getByRole('navigation', { name: '섹션' }));
     expect(hosts).toContain('[--admin-sticky-top:52px]');
-    expect(hosts).toContain('lg:[--admin-sticky-top:0px]');
+    expect(hosts).not.toContain('lg:[--admin-sticky-top:0px]');
     expect(hosts).toContain('[--admin-sidebar-width:240px]');
     expect(hosts).toContain('[--admin-gutter:1rem]');
     expect(hosts).toContain('md:[--admin-gutter:1.5rem]');
-    // 52px 는 같은 셸의 모바일 앱바 높이다.
+    // 52px 는 모바일·데스크톱 공통 상단 Topbar 높이다.
     expect(screen.getByRole('banner').className).toContain('h-[52px]');
+    expect(screen.getByRole('button', { name: '전역 검색 열기 (Cmd+K)' })).toBeInTheDocument();
   });
 
   it('사이드바 접기 버튼을 누르면 데스크톱 사이드바 폭 토큰이 64px 아이콘 레일로 줄어든다', () => {

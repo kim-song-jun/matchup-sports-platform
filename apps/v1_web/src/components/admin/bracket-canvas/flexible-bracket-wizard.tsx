@@ -60,6 +60,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   const [revision, setRevision] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
+  const [teamQuery, setTeamQuery] = useState('');
   const [acknowledgeRematches, setAcknowledgeRematches] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const touched = useRef(false);
@@ -88,7 +89,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   }
   const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose: () => void close(), pending: busy });
   useEffect(() => {
-    if (open && !wasOpen.current) { setStep(0); setSeed(draw()); setError(''); setDirty(false); touched.current = false; setRevision(null); preview.reset(); request.current = null; }
+    if (open && !wasOpen.current) { setStep(0); setSeed(draw()); setError(''); setDirty(false); setTeamQuery(''); touched.current = false; setRevision(null); preview.reset(); request.current = null; }
     wasOpen.current = open;
   }, [open]); // A new draw is explicit when starting a new wizard session.
   useEffect(() => {
@@ -176,19 +177,38 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
       setError(extractErrorMessage(e, '생성 결과를 확인하지 못했어요. 같은 설정으로 다시 시도해 주세요.'));
     }
   }
+  const normalizedTeamQuery = teamQuery.trim().toLowerCase();
+  const filteredTeams = normalizedTeamQuery
+    ? teams.filter((team) => (team.teamName ?? '이름 없는 팀').toLowerCase().includes(normalizedTeamQuery))
+    : teams;
   const assignmentSlots = format === 'knockout' ? Array.from({ length: validCount ? count : 0 }, (_, i) => `${i + 1}번 시드`)
     : groups.flatMap((group) => Array.from({ length: Number.isInteger(group.capacity) && group.capacity >= 2 && group.capacity <= 8 ? group.capacity : 0 }, (_, i) => `${group.name} ${i + 1}번`));
   if (!mounted || typeof document === 'undefined') return ConfirmModal;
   // 확인창 portal을 마지막에 두어 같은 modal 레이어에서 설정창 위로 올라오게 한다.
   return <>{createPortal(<div style={{ zIndex: 'var(--z-modal)' }} className={`fixed inset-0 flex items-center justify-center bg-[var(--scrim-dark-32)] p-4 tm-modal-scrim${closing ? ' is-closing' : ''}`} onClick={onBackdropClick}>
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${prefix}-title`} className="tm-modal-panel flex max-h-[calc(100dvh-32px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-[var(--card-surface)] text-[var(--text-strong)]">
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={`${prefix}-title`} className="tm-modal-panel flex max-h-[calc(100dvh-32px)] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-[var(--card-surface)] text-[var(--text-strong)]">
       <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] p-4">
         <h2 id={`${prefix}-title`} className="tm-text-body-lg font-bold">전체 대진 만들기</h2>
         <button aria-label="모달 닫기" className="flex size-11 items-center justify-center rounded-lg" disabled={busy} onClick={() => void close()}><X size={20} /></button>
       </div>
       <div key={step} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
       <fieldset disabled={busy} className="min-w-0 space-y-5 p-5">
-        <p className="tm-text-label text-[var(--text-muted)]">{step + 1}/4 · {['참가 팀 수', '조 편성과 진출', '팀 배정', '전체 미리보기'][step]}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="tm-text-label text-[var(--text-muted)]">{step + 1}/4 · {['참가 팀 수', '조 편성과 진출', '팀 배정', '전체 미리보기'][step]}</p>
+          <div className="flex flex-wrap gap-1" role="navigation" aria-label="대진 단계 이동">
+            {['참가 팀 수', '조 편성과 진출', '팀 배정', '전체 미리보기'].map((stepLabel, idx) => (
+              <button
+                key={stepLabel}
+                type="button"
+                disabled={idx >= step}
+                onClick={() => setStep(idx)}
+                className={`tm-chip min-h-[44px] ${idx === step ? 'border-[var(--blue500)] bg-[var(--blue50)] font-semibold text-[var(--blue700)]' : idx < step ? 'cursor-pointer' : 'opacity-50'}`}
+              >
+                {`${idx + 1}. ${stepLabel}`}
+              </button>
+            ))}
+          </div>
+        </div>
         {error && <p role="alert" className="tm-text-caption text-[var(--red700)]">{error}</p>}
         {recovering && <p role="status" className="tm-text-caption">서버에 저장된 생성 결과를 확인하고 있어요.</p>}
         {draft.isError && <p role="alert">저장된 초안을 불러오지 못했어요. <button className="min-h-11 underline" onClick={() => void draft.refetch()}>다시 불러오기</button></p>}
@@ -231,24 +251,48 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
             {registrations.isError && <p role="alert">참가팀을 불러오지 못했어요.</p>}
             {registrations.isPending && <p role="status">확정 참가팀을 불러오고 있어요.</p>}
             <p className="tm-text-caption text-[var(--text-muted)]">확정 {teams.length}팀 중 {assignedNonEmpty.length}팀 배정 · {Math.max(0, count - assignedNonEmpty.length)}자리 미정 (나중에 대진에서 채울 수 있어요)</p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" disabled={teams.length === 0} onClick={() => fillTeams(false)}>참가팀 무작위 배정</Button>
-              {hasAnyAssigned && <Button variant="neutral" onClick={() => { setAssignments([]); mark(); }}>배정 비우기</Button>}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" disabled={teams.length === 0} onClick={() => fillTeams(false)}>참가팀 무작위 배정</Button>
+                {hasAnyAssigned && <Button variant="neutral" onClick={() => { setAssignments([]); mark(); }}>배정 비우기</Button>}
+              </div>
+              <input
+                type="search"
+                aria-label="팀 이름 검색"
+                value={teamQuery}
+                onChange={(e) => setTeamQuery(e.target.value)}
+                placeholder="팀 이름 검색…"
+                className="tm-input min-h-[44px] w-full sm:w-56"
+                style={inputStyle}
+              />
             </div>
             {format === 'group_knockout' && <details className="space-y-3"><summary className="min-h-11 cursor-pointer tm-text-label">시드팀을 조별로 분산하기</summary>
               <p className="tm-text-caption">시드 순서대로 서로 다른 조에 배정하고, 남은 팀은 추첨해요. 배정 후 아래에서 직접 수정할 수 있어요.</p>
               <div className="grid gap-2 sm:grid-cols-2">{groups.map((_, i) => <label key={i} className="tm-text-label">{i + 1}번 시드팀<select className={inputClass} style={inputStyle} value={groupSeeds[i] ?? ''} onChange={(e) => setGroupSeeds(Array.from({ length: groups.length }, (_, j) => j === i ? e.target.value : groupSeeds[j] ?? ''))}><option value="">시드 없음</option>{teams.map(team => <option key={team.id} value={team.id} disabled={groupSeeds.some((id, j) => id === team.id && j !== i)}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
               <Button variant="outline" disabled={teams.length === 0 || !groupSeeds.some(Boolean)} onClick={() => fillTeams(true)}>시드 분산 적용</Button>
             </details>}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{assignmentSlots.map((label, i) => <label key={i} className="tm-text-label">{label}<select className={inputClass} style={inputStyle} value={assignments[i] ?? ''} onChange={(e) => { const ids = Array.from({ length: count }, (_, j) => assignments[j] ?? ''); ids[i] = e.target.value; setAssignments(ids); mark(); }}><option value="">팀 선택</option>{teams.map((team) => <option key={team.id} value={team.id} disabled={assignments.some((id, j) => id === team.id && j !== i)}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{assignmentSlots.map((label, i) => {
+              const pickedId = assignments[i] ?? '';
+              const options = pickedId && !filteredTeams.some((team) => team.id === pickedId)
+                ? [...filteredTeams, ...teams.filter((team) => team.id === pickedId)]
+                : filteredTeams;
+              return <label key={i} className="tm-text-label">{label}<select className={inputClass} style={inputStyle} value={pickedId} onChange={(e) => { const ids = Array.from({ length: count }, (_, j) => assignments[j] ?? ''); ids[i] = e.target.value; setAssignments(ids); mark(); }}><option value="">팀 선택</option>{options.map((team) => <option key={team.id} value={team.id} disabled={assignments.some((id, j) => id === team.id && j !== i)}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>;
+            })}</div>
             {!validAssignment && <p role="alert" className="tm-text-caption">각 자리에 서로 다른 확정 참가팀을 선택해 주세요.</p>}
           </>}
         </div>}
-        {step === 3 && currentPreview && <><BracketPlanReview plan={currentPreview} input={input} teams={teams} />
-          {Boolean(currentPreview.warnings?.length) && <div className="space-y-2"><ul className="tm-text-caption text-[var(--orange700)]">{currentPreview.warnings!.map((warning) => <li key={warning}>{warning}</li>)}</ul>
-            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={acknowledgeRematches} onChange={(e) => setAcknowledgeRematches(e.target.checked)} />같은 조 재대결 가능성을 확인했어요.</label>
-          </div>}
-        </>}
+        {step === 3 && currentPreview && <div className="lg:grid lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] lg:items-start lg:gap-6">
+          <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-4">
+            <p className="tm-text-body font-bold">총 {currentPreview.counts.fixtures}경기 · 참가 {input.participantCount}팀 · 부전승 {currentPreview.byeSlots.length}팀</p>
+            <p className="tm-text-caption text-[var(--text-muted)]">일정과 장소는 생성 후 경기별로 설정해요. 조별 순위 출처는 결과가 확정된 뒤 실제 팀으로 배정해요.</p>
+            {Boolean(currentPreview.warnings?.length) && <div className="space-y-2 border-t border-[var(--border)] pt-3"><ul className="tm-text-caption text-[var(--orange700)]">{currentPreview.warnings!.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+              <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={acknowledgeRematches} onChange={(e) => setAcknowledgeRematches(e.target.checked)} />같은 조 재대결 가능성을 확인했어요.</label>
+            </div>}
+          </div>
+          <div className="mt-4 min-w-0 lg:mt-0">
+            <BracketPlanReview plan={currentPreview} input={input} teams={teams} />
+          </div>
+        </div>}
       </fieldset>
       </div>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] p-4">
@@ -273,9 +317,7 @@ function BracketPlanReview({ plan, input, teams }: { plan: FlexibleBracketPrevie
     const fallback = slot.sourceGroupKey ? `${group?.name} ${slot.position}위` : `${group?.phase === 'group' ? `${group.name} ` : ''}${slot.position}번 자리${unassignedSuffix}`;
     return `${team ?? fallback}${slot.byeSortOrder != null ? ' · 부전승' : ''}`;
   };
-  return <div className="space-y-4">
-    <p className="tm-text-body font-bold">총 {plan.counts.fixtures}경기 · 참가 {input.participantCount}팀 · 부전승 {plan.byeSlots.length}팀</p>
-    <p className="tm-text-caption text-[var(--text-muted)]">일정과 장소는 생성 후 경기별로 설정해요. 조별 순위 출처는 결과가 확정된 뒤 실제 팀으로 배정해요.</p>
+  return <div className="grid gap-3 md:grid-cols-2">
     {plan.groups.map((group) => <details key={group.key} open className="rounded-xl border border-[var(--border)] p-3">
       <summary className="min-h-11 cursor-pointer tm-text-label font-semibold">{group.name}{group.advanceCount ? ` · 상위 ${group.advanceCount}팀 진출` : ''}</summary>
       <ul className="space-y-2">{plan.fixtures.filter((fixture) => fixture.groupKey === group.key).map((fixture) => <li key={fixture.key} className="tm-text-caption">

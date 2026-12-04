@@ -463,23 +463,28 @@ describe('LeagueScheduleBoard — 태블릿(768~1023)', () => {
     expect(opener).toHaveFocus();
   });
 
-  it('1024: 시트 없이 옆(본문) 패널로 열린다(대조군)', () => {
-    resizeViewport(1024);
-    renderBoard();
-    fireEvent.click(within(cardOf('1번 자리 대 2번 자리 경기')).getByRole('button', { name: openerName }));
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(screen.getByRole('dialog', { name: '경기 패널' })).toBeInTheDocument();
-  });
-
-  it('1024: 패널이 보드와 같은 그리드의 세 번째 열이고, 선택 전에는 두 열이다', () => {
+  it('1024~1439: 경기 패널이 오른쪽 드로어 시트로 열리고 그리드 세 번째 열을 좁히지 않는다', () => {
     resizeViewport(1024);
     renderBoard();
     const grid = screen.getByTestId('league-board-grid');
     expect(grid.className).toContain('lg:grid-cols-[16rem_minmax(0,1fr)]');
-    expect(grid.className).not.toContain('320px');
+    expect(grid.className).not.toContain('340px');
     fireEvent.click(within(cardOf('1번 자리 대 2번 자리 경기')).getByRole('button', { name: openerName }));
-    expect(grid.className).toContain('lg:grid-cols-[16rem_minmax(0,1fr)_320px]');
-    expect(grid.lastElementChild).toBe(screen.getByRole('dialog', { name: '경기 패널' }));
+    const sheet = screen.getByRole('dialog', { name: '1번 자리 vs 2번 자리' });
+    expect(within(sheet).getByRole('dialog', { name: '경기 패널' })).toBeInTheDocument();
+    expect(grid.className).not.toContain('340px');
+    expect(grid).not.toContainElement(screen.getByRole('dialog', { name: '경기 패널' }));
+  });
+
+  it('1440: 패널이 보드와 같은 그리드의 세 번째 열이고, 선택 전에는 두 열이다', () => {
+    resizeViewport(1440);
+    renderBoard();
+    const grid = screen.getByTestId('league-board-grid');
+    expect(grid.className).toContain('lg:grid-cols-[16rem_minmax(0,1fr)]');
+    expect(grid.className).not.toContain('340px');
+    fireEvent.click(within(cardOf('1번 자리 대 2번 자리 경기')).getByRole('button', { name: openerName }));
+    expect(grid.className).toContain('min-[1440px]:grid-cols-[16rem_minmax(0,1fr)_340px]');
+    expect(grid.lastElementChild).toContainElement(screen.getByRole('dialog', { name: '경기 패널' }));
   });
 
   it('1023: 패널은 그리드 밖 시트에 있고 그리드는 두 열을 유지한다(대조군)', () => {
@@ -487,7 +492,7 @@ describe('LeagueScheduleBoard — 태블릿(768~1023)', () => {
     renderBoard();
     fireEvent.click(within(cardOf('1번 자리 대 2번 자리 경기')).getByRole('button', { name: openerName }));
     const grid = screen.getByTestId('league-board-grid');
-    expect(grid.className).not.toContain('320px');
+    expect(grid.className).not.toContain('340px');
     expect(grid).not.toContainElement(screen.getByRole('dialog', { name: '경기 패널' }));
   });
 

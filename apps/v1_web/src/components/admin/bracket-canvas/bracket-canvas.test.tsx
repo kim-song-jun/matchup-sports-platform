@@ -308,3 +308,24 @@ describe('named finals are stacked in independent diagrams', () => {
     expect(within(sections[0]).getAllByText('A조').length).toBeGreaterThan(0);
   });
 });
+
+describe('BracketCanvas — 배율·전체화면 HUD', () => {
+  it('배율 프리셋(50%/75%/100%), 맞춤, 전체화면 및 ESC 닫기가 동작한다', () => {
+    renderCanvas();
+    const toolbar = screen.getByRole('toolbar', { name: '대진 보기 배율' });
+    const stage = screen.getByTestId('bracket-canvas-stage');
+    expect(stage.style.transform).toBe('');
+
+    fireEvent.click(within(toolbar).getByRole('button', { name: '75%' }));
+    expect(stage.style.transform).toBe('scale(0.75)');
+
+    fireEvent.click(within(toolbar).getByRole('button', { name: '100%' }));
+    expect(stage.style.transform).toBe('');
+
+    const fsBtn = within(toolbar).getByRole('button', { name: '대진 전체화면' });
+    fireEvent.click(fsBtn);
+    expect(screen.getByRole('button', { name: '전체화면 닫기' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: '대진 전체화면' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});

@@ -3,8 +3,8 @@
 import { useId, useState, type ReactNode, type FormEvent } from 'react';
 import { CompetitionFieldPicker } from '@/components/admin/competition-field-picker';
 import { Clock3 } from 'lucide-react';
+import { BracketInspectorDrawer } from '@/components/admin/bracket-canvas/bracket-inspector-drawer';
 import { Button } from '@/components/v1-ui/button';
-import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -34,6 +34,7 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [selections, setSelections] = useState<Record<string, string[]>>({});
   const times = useFixtureScheduleTimes(leagueId, 'league-matches');
   const create = useCreateFixtureScheduleTime(leagueId, 'league-matches');
   const update = useV1UpdateLeagueFixture(leagueId);
@@ -55,21 +56,50 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     try { await create.mutateAsync(value); setDraft(''); showToast('시간을 등록했어요.', 'success'); }
     catch (err) { setError(extractErrorMessage(err, '시간을 등록하지 못했어요.')); }
   }
-  async function assign(teamMatchId: string, startsAt: string) {
-    if (!canWrite || busy || unavailable) return;
-    const fixture = fixtures.find(row => row.teamMatchId === teamMatchId);
-    const conflict = fixture && fixtures.find(row => row.teamMatchId !== teamMatchId && row.status !== 'cancelled' &&
-      instant(row.startAt) === instant(startsAt) && (fixture.fieldId ? row.fieldId === fixture.fieldId :
-        !row.fieldId && fixture.placeName && fixture.placeName !== '장소 미정' && fixture.placeName === row.placeName && fixture.placeAddress === row.placeAddress));
-    if (conflict && !await confirmOverlap(conflict)) return;
+  async function assignBatch(startsAt: string, selected: V1LeagueFixture[]) {
+    if (!canWrite || busy || unavailable || selected.length === 0) return;
+    const selectedIds = new Set(selected.map(row => row.teamMatchId));
+    const others = fixtures.filter(row => !selectedIds.has(row.teamMatchId));
+    for (const fixture of selected) {
+      if (fixture.status === 'cancelled') continue;
+      const conflict = others.find(row => row.status !== 'cancelled' &&
+        instant(row.startAt) === instant(startsAt) && (fixture.fieldId ? row.fieldId === fixture.fieldId :
+          !row.fieldId && fixture.placeName && fixture.placeName !== '장소 미정' && fixture.placeName === row.placeName && fixture.placeAddress === row.placeAddress));
+      if (conflict && !await confirmOverlap(conflict)) return;
+      if (conflict) break;
+    }
     setError(null); setSaving(true);
+    const saved = new Set<string>();
+    const failures: string[] = [];
     try {
-      await update.mutateAsync({ teamMatchId, body: { startsAt } });
-      const result = await refresh();
-      if (result.isError) { setError('배정은 저장됐지만 최신 대진을 불러오지 못했어요. 다시 불러와 확인해 주세요.'); return; }
-      showToast('시간 배정을 저장했어요.', 'success');
-    } catch (err) { setError(extractErrorMessage(err, '시간 배정을 저장하지 못했어요.')); }
-    finally { setSaving(false); }
+      for (const fixture of selected) {
+        try {
+          await update.mutateAsync({ teamMatchId: fixture.teamMatchId, body: { startsAt } });
+          saved.add(fixture.teamMatchId);
+        } catch (err) {
+          failures.push(extractErrorMessage(err, '시간 배정을 저장하지 못했어요.'));
+        }
+      }
+      setSelections(prev => ({
+        ...prev,
+        [startsAt]: (prev[startsAt] ?? []).filter(selectedId => !saved.has(selectedId)),
+      }));
+      if (saved.size > 0) {
+        const result = await refresh();
+        if (failures.length || result.isError) {
+          setError([
+            ...failures,
+            ...(result.isError ? ['배정은 저장됐지만 최신 대진을 불러오지 못했어요. 다시 불러와 확인해 주세요.'] : []),
+          ].join(' '));
+          return;
+        }
+        showToast(saved.size === 1 ? '시간 배정을 저장했어요.' : `${saved.size}경기의 시간 배정을 저장했어요.`, 'success');
+      } else if (failures.length) {
+        setError(failures.join(' '));
+      }
+    } finally {
+      setSaving(false);
+    }
   }
   async function assignCourt(teamMatchId: string) {
     const target = fixtures.find(f => f.teamMatchId === teamMatchId);
@@ -102,10 +132,13 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     {times.isPending ? <p role="status" className="tm-text-caption">불러오는 중이에요.</p> : null}
     {!unavailable ? <div className="flex flex-col divide-y divide-[var(--border)]">
       {choices.length === 0 ? <p className="tm-text-caption py-4 text-[var(--text-muted)]">등록된 시간이 없어요.</p> : null}
-      {choices.map((time, index) => {
+      {choices.map((time) => {
         const assigned = fixtures.filter(f => instant(f.startAt) === time);
         const candidates = fixtures.filter(f => instant(f.startAt) !== time && f.status !== 'cancelled');
         const label = formatKstDateShort(time) + ' ' + formatKstTime(time);
+        const selectedIds = selections[time] ?? [];
+        const selectedCandidates = candidates.filter(c => selectedIds.includes(c.teamMatchId));
+        const allSelected = candidates.length > 0 && selectedCandidates.length === candidates.length;
         const courtKeys = assigned.filter(f => f.status !== 'cancelled' && (f.fieldId || !isUnsetPlace(f.place ?? { name: f.placeName, address: f.placeAddress ?? null, latitude: null, longitude: null }))).flatMap(f => f.fieldId ? ['field:' + f.fieldId] : f.placeName ? [JSON.stringify(f.place ?? { name: f.placeName, address: f.placeAddress ?? null })] : []);
         return <details key={time} className="py-3" open={!collapsed.has(time)}>
           <summary className="min-h-11 cursor-pointer tm-text-label" onClick={event => {
@@ -114,11 +147,57 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
           {!collapsed.has(time) ? <div className="flex flex-col gap-2 pt-2">
             {new Set(courtKeys).size < courtKeys.length ? <p className="tm-text-caption text-[var(--orange700)]">같은 시간·구장에 여러 경기가 있어요. 일정을 확인해 주세요.</p> : null}
             {assigned.map(f => <p key={f.teamMatchId} className="rounded-xl bg-[var(--surface-soft)] p-3 tm-text-label">{fixtureName(f)} · {f.placeName || '구장 미정'}</p>)}
-            {canWrite ? <><label className="sr-only" htmlFor={id + '-assign-' + index}>{label}에 경기 배정</label>
-              <select id={id + '-assign-' + index} className="tm-input" value="" disabled={busy} onChange={event => { if (event.target.value) void assign(event.target.value, time); }}>
-                <option value="">＋ 경기 선택해서 배정</option>
-                {candidates.map(f => <option key={f.teamMatchId} value={f.teamMatchId}>{fixtureName(f)}</option>)}
-              </select></> : null}
+            {canWrite ? (
+              <fieldset aria-label={`${label}에 경기 배정`} disabled={busy} className="flex min-w-0 flex-col gap-2">
+                <legend className="tm-text-label font-semibold">{label}에 경기 배정</legend>
+                {candidates.length === 0 ? (
+                  <p className="tm-text-caption text-[var(--text-muted)]">배정할 경기가 없어요.</p>
+                ) : (
+                  <>
+                    <label className="flex min-h-11 items-center gap-2 tm-text-label">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={() => setSelections(prev => ({
+                          ...prev,
+                          [time]: allSelected ? [] : candidates.map(c => c.teamMatchId),
+                        }))}
+                      />
+                      전체 선택
+                    </label>
+                    <div className="max-h-48 overflow-y-auto overscroll-contain">
+                      {candidates.map(f => (
+                        <label key={f.teamMatchId} className="flex min-h-11 items-center gap-2 py-1 tm-text-label">
+                          <input
+                            type="checkbox"
+                            value={f.teamMatchId}
+                            checked={selectedIds.includes(f.teamMatchId)}
+                            onChange={(event) => {
+                              const checked = event.currentTarget.checked;
+                              setSelections(prev => ({
+                                ...prev,
+                                [time]: checked
+                                  ? [...(prev[time] ?? []), f.teamMatchId]
+                                  : (prev[time] ?? []).filter(idItem => idItem !== f.teamMatchId),
+                              }));
+                            }}
+                          />
+                          <span className="min-w-0 break-words">{fixtureName(f)}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy || selectedCandidates.length === 0}
+                      onClick={() => void assignBatch(time, selectedCandidates)}
+                    >
+                      {`선택한 ${selectedCandidates.length}경기 배정`}
+                    </Button>
+                  </>
+                )}
+              </fieldset>
+            ) : null}
           </div> : null}
         </details>;
       })}
@@ -160,7 +239,11 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
       <div className="min-w-0">{children}</div>
       {wide && open ? <aside id={id + '-panel'} className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">{panel}</aside> : null}
     </div>
-    {!wide && open ? <BottomSheet open={open} onClose={close} ariaLabel="시간 배정"><div className="tm-filter-sheet-handle" aria-hidden="true" /><div id={id + '-panel'}>{panel}</div></BottomSheet> : null}
+    {!wide && open ? (
+      <BracketInspectorDrawer open={open} onClose={close} ariaLabel="시간 배정">
+        <div id={id + '-panel'}>{panel}</div>
+      </BracketInspectorDrawer>
+    ) : null}
     {ConfirmModal}
   </div>;
 }

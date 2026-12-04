@@ -63,7 +63,15 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        role="toolbar"
+        aria-label="대진 작업 도구"
+        className={
+          wide
+            ? 'flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2'
+            : 'flex flex-wrap items-center gap-2'
+        }
+      >
         <SegmentedTabs ariaLabel="대진 보기 방식" role="tablist" items={VIEW_ITEMS} activeId={view} className="w-36 shrink-0" onSelect={(id) => onViewChange(id === 'list' ? 'list' : 'canvas')} />
         {showReadOnlyFilter ? (
           <button
@@ -76,14 +84,14 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
           </button>
         ) : null}
         {showMenus ? (
-          <div className={wide ? 'flex flex-wrap items-center gap-2' : 'grid w-full grid-cols-3 gap-2'}>
+          <div className={wide ? 'flex flex-wrap items-center gap-1' : 'grid w-full grid-cols-3 gap-2'}>
             {menus.map((menu) => (
               <div key={menu.label} className="flex min-w-0 [&>span]:w-full md:[&>span]:w-auto">
                 <ActionMenu
                   label={menu.label}
                   actions={menu.actions}
                   trigger={(trigger) => (
-                    <Button variant="outline" size="md" className={wide ? undefined : 'w-full'} onClick={trigger.onToggle}
+                    <Button variant={wide ? 'ghost' : 'outline'} size="md" className={wide ? undefined : 'w-full'} onClick={trigger.onToggle}
                       aria-expanded={trigger['aria-expanded']} aria-haspopup={trigger['aria-haspopup']}>
                       {menu.label}
                       <ChevronDown size={16} aria-hidden="true" />

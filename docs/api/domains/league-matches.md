@@ -571,7 +571,7 @@ A league can be drawn first and filled with teams later. A **slot** (`V1Tourname
 `awaySlotId`.
 
 - `POST /api/v1/admin/league-matches/:leagueId/fixtures/template`
-  (`{ teamCount: 3..20, legs: 1|2, schedule: { dates: string[], time: string }, gamesPerDay?: 1..50, gameDurationMinutes?: 5..240, breakMinutes?: 0..120, placeName?, replaceExisting? }`)
+  (`{ teamCount: 2..20, legs: 1|2, schedule: { dates: string[], time: string }, gamesPerDay?: 1..50, gameDurationMinutes?: 5..240, breakMinutes?: 0..120, placeName?, replaceExisting? }`)
   creates `teamCount` slots and the round-robin fixtures between them in one transaction (response
   `{ slots, fixtures }`). `schedule` is required: one date per round (`LEAGUE_SCHEDULE_SLOTS_INSUFFICIENT`
   / `LEAGUE_SCHEDULE_DATE_PAST` / `LEAGUE_SCHEDULE_DATE_INVALID` as in bulk generation). Without
@@ -594,7 +594,7 @@ A league can be drawn first and filled with teams later. A **slot** (`V1Tourname
     `409 BRACKET_LOCKED` and nothing changes.
   - Support admins get `403`.
 - `POST /api/v1/admin/league-matches/:leagueId/fixtures/template/preview`
-  (`{ teamCount: 3..20, legs: 1|2, time: 'HH:mm', gamesPerDay?, gameDurationMinutes?, breakMinutes? }` — the apply
+  (`{ teamCount: 2..20, legs: 1|2, time: 'HH:mm', gamesPerDay?, gameDurationMinutes?, breakMinutes? }` — the apply
   numbers without dates, place or `replaceExisting`) writes nothing and answers `200` with the timetable creation
   would write: `{ teamCount, legs, totalRounds, fixtureCount, gamesPerDay, days[], checks }`. `days[]` is
   `{ day, startTime, endTime, games[] }` with `games[]` = `{ round, order, startTime, endTime, homePosition, awayPosition, backToBack[] }`
@@ -682,15 +682,15 @@ uses exact `updatedAt` (`expectedUpdatedAt`) rather than `expectedVersion`.
 A tournament row lock, version check, write and `league_match.update_settings` before/after audit
 share one transaction. Stale snapshots return `409 LEAGUE_SETTINGS_STALE`. Completed/cancelled
 leagues accept only `title`, `rulesText` and `regionId` changes; a changed `startsOn`, `endsOn`,
-`registrationDeadlineAt`, `plannedFixtureCount`, `maxTeams` or `genderCategory` returns
+`registrationDeadlineAt`, `plannedFixtureCount`, `maxTeams`, `minPlayers`, `maxPlayers` or `genderCategory` returns
 `409 LEAGUE_ENDED_FIELD_LOCKED` with the changed names in `details.fields` (unchanged values pass). End before start returns `422 LEAGUE_PERIOD_INVALID`.
 Changed periods cannot exclude the start/end of a non-cancelled, non-deleted existing fixture
 (`409 LEAGUE_FIXTURES_OUTSIDE_PERIOD`). No fixtures are moved automatically.
 Changed inactive/non-district regions return `422 LEAGUE_REGION_INVALID`.
 A changed, non-null deadline must be future (`422 LEAGUE_REGISTRATION_DEADLINE_PAST`);
-null closes new applications. Unchanged historical deadlines are preserved. Lifecycle,
-publication, existing applications, fees, sports, teams and fixtures stay unchanged.
-`maxPlayers`와 `teamCount`는 이 기본 정보 수정 계약에 포함되지 않는다.
+`null` removes the deadline and keeps registration open until explicitly closed via `접수 마감하기`. Unchanged historical deadlines are preserved. `minPlayers > maxPlayers`
+returns `422 LEAGUE_ROSTER_RANGE_INVALID`. Lifecycle, publication, existing applications, fees, sports, teams and fixtures stay unchanged.
+`teamCount`는 이 기본 정보 수정 계약에 포함되지 않는다.
 
 The admin detail links to `/admin/league-matches/:leagueId/edit` for writers on unfinished leagues.
 The form hydrates that exact league, preserves failed drafts, and confirms explicit discard/reload.

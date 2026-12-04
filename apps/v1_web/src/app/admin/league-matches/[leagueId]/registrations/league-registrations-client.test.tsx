@@ -32,7 +32,8 @@ const leagueData: {
   confirmedRegistrationCount: 0,
 };
 
-vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => true }));
+const canWriteMock = vi.hoisted(() => ({ value: true }));
+vi.mock('@/hooks/use-admin-can-write', () => ({ useAdminCanWrite: () => canWriteMock.value }));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminLeagueMatch: () => ({ data: leagueData }),
   useV1UpdateLeagueEntryFee: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
@@ -40,8 +41,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
 
 // 목록은 이 화면의 관심사가 아니다 — 훅을 여덟 개 넘게 쓰므로 여기서는 자리만 확인한다.
 vi.mock('@/app/admin/tournaments/[id]/registrations-tab', () => ({
-  RegistrationsTab: ({ tournamentId }: { tournamentId: string }) => (
-    <div data-testid="registrations-tab">{tournamentId}</div>
+  RegistrationsTab: ({ tournamentId, canWrite }: { tournamentId: string; canWrite: boolean }) => (
+    <div data-testid="registrations-tab" data-can-write={String(canWrite)}>{tournamentId}</div>
   ),
 }));
 
@@ -51,6 +52,7 @@ vi.mock('@/app/admin/tournaments/[id]/registrations-tab', () => ({
  */
 describe('리그 참가 신청 관리', () => {
   beforeEach(() => {
+    canWriteMock.value = true;
     leagueData.state = 'draft';
     leagueData.lifecycleStatus = 'draft';
     leagueData.registrationOpen = false;
@@ -97,5 +99,11 @@ describe('리그 참가 신청 관리', () => {
     leagueData.entryFeeConfiguredAt = null;
     render(<LeagueRegistrationsClient leagueId="league-1" />);
     expect(within(screen.getByRole('list', { name: '신청 준비 순서' })).getByText('① 참가비 설정 필요')).toBeInTheDocument();
+  });
+
+  it('읽기 전용 계정이면 신청 목록에도 canWrite=false 를 전달한다', () => {
+    canWriteMock.value = false;
+    render(<LeagueRegistrationsClient leagueId="league-1" />);
+    expect(screen.getByTestId('registrations-tab')).toHaveAttribute('data-can-write', 'false');
   });
 });

@@ -21,6 +21,9 @@ interface LeagueMobileScheduleBoardProps extends Omit<BracketCanvasMobileProps, 
   teamsKnown: boolean;
   /** 주차의 '이 주에 경기 추가'. 없으면 버튼을 그리지 않는다. */
   onAddToWeek?: (week: LeagueBoardColumn) => void;
+  /** 모바일에서도 빈 자리에 무작위 배정할 수 있도록 콜백을 받는다. */
+  onRandomFill?: () => void;
+  randomFillPending?: boolean;
 }
 
 export function LeagueMobileScheduleBoard({
@@ -35,9 +38,15 @@ export function LeagueMobileScheduleBoard({
   weeks,
   teamsKnown,
   onAddToWeek,
+  onRandomFill,
+  randomFillPending = false,
   ...canvasProps
 }: LeagueMobileScheduleBoardProps) {
   const canApplyTemplate = canvasProps.canWrite && templateBlockedReason === null;
+  const nonGroupSlots = canvasProps.slots.filter((slot) => slot.kind !== 'GROUP_RANK');
+  const emptySlotCount = nonGroupSlots.filter((slot) => slot.registrationId === null).length;
+  const placedIds = new Set(nonGroupSlots.map((slot) => slot.registrationId).filter((id): id is string => id !== null));
+  const unplacedCount = canvasProps.candidates.filter((candidate) => !placedIds.has(candidate.registrationId)).length;
 
   if (canvasProps.rounds.length === 0) {
     return (
@@ -54,6 +63,22 @@ export function LeagueMobileScheduleBoard({
 
   return (
     <section aria-label="리그 일정 관리" className="flex flex-col gap-3">
+      {canvasProps.canWrite && onRandomFill && emptySlotCount > 0 ? (
+        <div className="flex flex-col gap-2">
+          <p className="tm-text-caption text-[var(--text-muted)]">
+            {`빈 자리 ${emptySlotCount}개 · 미배정 ${unplacedCount}팀`}
+          </p>
+          <button
+            type="button"
+            className="tm-btn tm-btn-md tm-btn-outline w-full"
+            style={{ minHeight: 'var(--size-touch-min)' }}
+            disabled={randomFillPending || canvasProps.registrationsState.status !== 'success'}
+            onClick={onRandomFill}
+          >
+            빈 자리 무작위 채우기
+          </button>
+        </div>
+      ) : null}
       {canApplyTemplate ? (
         <button
           type="button"

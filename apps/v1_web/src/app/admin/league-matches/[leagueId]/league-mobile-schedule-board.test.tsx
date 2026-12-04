@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { buildLeagueBoard } from '@/lib/league-board-model';
+import { makeSlot } from '@/test/bracket-canvas-fixtures';
 import type { V1LeagueFixture } from '@/types/league-match';
 import { LeagueMobileScheduleBoard } from './league-mobile-schedule-board';
 
@@ -60,5 +61,36 @@ describe('LeagueMobileScheduleBoard 주차 머리 (2026-11-03)', () => {
   it('추가 콜백이 없으면 버튼을 그리지 않는다', () => {
     renderBoard();
     expect(screen.queryByRole('button', { name: '1주차에 경기 추가' })).toBeNull();
+  });
+
+  it('빈 자리가 있고 쓰기 권한이 있으면 미배정 요약과 무작위 채우기 버튼을 보인다', () => {
+    const onRandomFill = vi.fn();
+    render(
+      <LeagueMobileScheduleBoard
+        leagueId="league-1"
+        replaceExisting
+        templateBlockedReason={null}
+        canEditFixture
+        onOpenTemplate={vi.fn()}
+        onEditFixture={vi.fn()}
+        onCancelFixture={vi.fn()}
+        onDeleteFixture={vi.fn()}
+        onRandomFill={onRandomFill}
+        weeks={columns}
+        teamsKnown
+        rounds={[{ key: columns[0].key, label: '1주차', sections: [] }]}
+        slots={[
+          makeSlot({ id: 's1', kind: 'ENTRY', label: '1번 자리', position: 1, registrationId: 'r1', teamName: '독수리FC' }),
+          makeSlot({ id: 's2', kind: 'ENTRY', label: '2번 자리', position: 2, registrationId: null, teamName: null }),
+        ]}
+        candidates={[{ registrationId: 'r1', teamName: '독수리FC' }, { registrationId: 'r2', teamName: '호랑이FC' }]}
+        canWrite
+        registrationsState={{ status: 'success', truncated: false, refetchFailed: false, error: null, onRetry: vi.fn() }}
+        showToast={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('빈 자리 1개 · 미배정 1팀')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '빈 자리 무작위 채우기' }));
+    expect(onRandomFill).toHaveBeenCalledTimes(1);
   });
 });

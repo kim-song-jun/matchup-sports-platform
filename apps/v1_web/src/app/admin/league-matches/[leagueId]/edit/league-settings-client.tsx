@@ -13,14 +13,27 @@ import { toDistrictRegionOptions } from '@/lib/v1-regions';
 import type { LeagueSettings } from '@/types/league-settings';
 import type { V1TournamentGenderCategory } from '@/types/api';
 import { LeagueBasicFields, leagueInputClass, leagueLabelClass } from '../../league-basic-fields';
-import { LeaguePlannedFixtureField, LeagueTeamCapacityField, leagueTeamCapacityError } from '../../league-settings-fields';
+import {
+  LeaguePlannedFixtureField,
+  LeagueRosterLimitField,
+  LeagueTeamCapacityField,
+  leagueTeamCapacityError,
+  rosterLimitError,
+  type RosterLimitValue,
+} from '../../league-settings-fields';
 
 function draftOf(data: LeagueSettings) {
+  const rosterLimit: RosterLimitValue = {
+    unlimited: data.maxPlayers === null,
+    minPlayers: String(data.minPlayers ?? 1),
+    maxPlayers: data.maxPlayers === null ? '20' : String(data.maxPlayers),
+  };
   return { title: data.title, rulesText: data.rulesText, regionId: data.regionId ?? '',
     startsOn: data.startsOn ? toKstDateString(new Date(data.startsOn)) : '',
     endsOn: data.endsOn ? toKstDateString(new Date(data.endsOn)) : '',
     deadline: isoToKstDatetimeLocal(data.registrationDeadlineAt),
     plannedFixtureCount: data.plannedFixtureCount?.toString() ?? '', maxTeams: data.maxTeams?.toString() ?? '',
+    rosterLimit,
     // 성별을 받기 전에 만든 리그는 null 이다 — 비워 둔 채 다른 칸도 저장할 수 있어야 한다.
     genderCategory: (data.genderCategory ?? '') as V1TournamentGenderCategory | '' };
 }
@@ -65,6 +78,8 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
   const lockedDisabled = disabled || ended;
   const change = (key: keyof typeof draft, value: string) => setDraft(current => ({ ...current, [key]: value }));
   const teamCapacityInvalid = leagueTeamCapacityError(draft.maxTeams);
+  const rosterLimitInvalid = rosterLimitError(draft.rosterLimit);
+  const rosterLimitChanged = JSON.stringify(draft.rosterLimit) !== JSON.stringify(original.rosterLimit);
   const plannedFixtureCountInvalid = draft.plannedFixtureCount.trim() !== ''
     && !(/^\d+$/.test(draft.plannedFixtureCount.trim())
       && Number(draft.plannedFixtureCount) >= 1
@@ -74,6 +89,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
     : !draft.startsOn || !draft.endsOn ? '시작일과 종료일을 입력해 주세요.'
     : draft.endsOn < draft.startsOn ? '종료일은 시작일보다 빠를 수 없어요.'
     : teamCapacityInvalid ? teamCapacityInvalid
+    : rosterLimitInvalid ? rosterLimitInvalid
     : plannedFixtureCountInvalid ? '총 경기 수는 1~500 사이로 입력해 주세요.'
     : null;
   const discard = async () => !dirty || await confirm({ title: '수정 내용을 버릴까요?', message: '저장하지 않은 입력이 사라져요.', confirmLabel: '수정 내용 버리기' });
@@ -90,6 +106,10 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
         registrationDeadlineAt: draft.deadline === original.deadline ? snapshot.registrationDeadlineAt : kstDatetimeLocalToIso(draft.deadline),
         plannedFixtureCount: draft.plannedFixtureCount.trim() === '' ? null : Number(draft.plannedFixtureCount),
         maxTeams: draft.maxTeams.trim() === '' ? null : Number(draft.maxTeams),
+        ...(rosterLimitChanged ? {
+          minPlayers: draft.rosterLimit.unlimited ? 1 : Number(draft.rosterLimit.minPlayers),
+          maxPlayers: draft.rosterLimit.unlimited ? null : Number(draft.rosterLimit.maxPlayers),
+        } : {}),
         ...(draft.genderCategory !== '' && draft.genderCategory !== original.genderCategory ? { genderCategory: draft.genderCategory } : {}),
       });
       // 저장 응답이 캐시에 들어가 있어 다시 그리면 새 updatedAt 으로 이어서 고칠 수 있다.
@@ -99,7 +119,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
   };
   return <div className="tm-content-enter max-w-2xl">
     {!canWrite && <p role="status">조회 권한으로 접속했어요. 기본 정보를 수정하려면 쓰기 권한이 필요해요.</p>}
-    {ended && <p role="status" className="mb-4 tm-text-label text-[var(--text-muted)]">끝났거나 취소된 리그는 이름·설명·지역만 수정할 수 있어요. 기간·신청 마감·총 경기 수·참가팀 정원·성별은 순위와 정산 기록의 근거라서 잠겨 있어요.</p>}
+    {ended && <p role="status" className="mb-4 tm-text-label text-[var(--text-muted)]">끝났거나 취소된 리그는 이름·설명·지역만 수정할 수 있어요. 기간·신청 마감·총 경기 수·참가팀 정원·명단 인원·성별은 순위와 정산 기록의 근거라서 잠겨 있어요.</p>}
     <form onSubmit={submit} className="space-y-5" aria-busy={busy}>
       <LeagueBasicFields
         value={{ ...draft, sportId: snapshot.sportName }}
@@ -117,6 +137,11 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
       <LeaguePlannedFixtureField value={draft.plannedFixtureCount} onChange={value => change('plannedFixtureCount', value)} disabled={lockedDisabled} />
       <p className="tm-text-caption text-[var(--text-muted)]">총 경기 수나 기간을 바꿔도 기존 경기의 수와 일정은 바뀌지 않아요.</p>
       <LeagueTeamCapacityField value={draft.maxTeams} onChange={value => change('maxTeams', value)} disabled={lockedDisabled} />
+      <LeagueRosterLimitField
+        value={draft.rosterLimit}
+        onChange={patch => setDraft(current => ({ ...current, rosterLimit: { ...current.rosterLimit, ...patch } }))}
+        disabled={lockedDisabled}
+      />
       <fieldset disabled={disabled} className="min-w-0 space-y-5" aria-label="운영 안내">
         <div>
           <label className={leagueLabelClass} htmlFor={id + '-rules'}>설명·운영 안내</label>
@@ -127,7 +152,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
         <div>
           <label className={leagueLabelClass} htmlFor={id + '-deadline'}>신청 마감 (한국 시간)</label>
           <input id={id + '-deadline'} className={leagueInputClass} type="datetime-local" max="9999-12-31T23:59" value={draft.deadline} onChange={e => change('deadline', e.target.value)} />
-          <p className="mt-1 tm-text-caption text-[var(--text-muted)]">신청 마감을 비우면 신규 신청이 닫혀요.</p>
+          <p className="mt-1 tm-text-caption text-[var(--text-muted)]">비워 두면 마감 시각 없이 「접수 마감하기」를 누를 때까지 신청을 받아요.</p>
         </div>
       </fieldset>
       {hint && <p role="status" className="tm-text-label text-[var(--text-muted)]">{hint}</p>}

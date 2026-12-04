@@ -17,13 +17,15 @@ import { useAdminListReturnHref } from '@/app/admin/use-admin-url-list-query';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
+import { LeagueAdminProvider } from './league-admin-context';
 import { LeagueRegistrationActions } from './league-registration-actions';
 import { LeagueStateModal } from './league-state-modal';
 import { Button } from '@/components/v1-ui/button';
+import { ErrorState } from '@/components/v1-ui/primitives';
 import { LeagueVisibilityControl } from './league-visibility-control';
 
 /** 탭 줄에 두는 섹션 수 — 나머지는 더보기로 간다. */
-const LEAGUE_TAB_LIMIT = 5;
+const LEAGUE_TAB_LIMIT = 6;
 
 /**
  * 리그 상세 섹션 구획 — 대회 상세(`TournamentAdminShell`)와 같은 틀이다.
@@ -57,18 +59,10 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
 
   if (isError || !series) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-        <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">
-          {extractErrorMessage(error, '리그 정보를 불러오지 못했어요.')}
-        </p>
-        <button
-          type="button"
-          onClick={() => void refetch()}
-          className="text-[length:var(--font-size-body-sm)] text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-        >
-          다시 시도하기
-        </button>
-      </div>
+      <ErrorState
+        message={extractErrorMessage(error, '리그 정보를 불러오지 못했어요.')}
+        onRetry={() => void refetch()}
+      />
     );
   }
 
@@ -76,6 +70,7 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
     {
       label: '운영',
       items: [
+        { slug: 'overview', label: '개요' },
         { slug: 'schedule', label: '일정', count: series.fixtures.length },
         { slug: 'registrations', label: '신청 관리' },
         { slug: 'discipline', label: '징계 현황' },
@@ -113,7 +108,8 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
   const nav = splitTabGroups(navGroups, LEAGUE_TAB_LIMIT);
 
   return (
-    <div className="tm-content-enter">
+    <LeagueAdminProvider value={{ leagueId, basePath, canWrite, showToast }}>
+      <div className="tm-content-enter">
       {/* 대회 관리 상세의 "대회 목록으로"와 같은 자리·같은 모양 */}
       <div className="mb-4">
         <Link
@@ -172,5 +168,6 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
 
       <AdminToasts toasts={toasts} />
     </div>
+    </LeagueAdminProvider>
   );
 }

@@ -69,6 +69,7 @@ export function TournamentPostEventHubSection({
   tournamentId,
   status,
   fixtures,
+  showFixtureResults = true,
   hasAnnouncements,
   sponsorCount,
   announcements,
@@ -76,6 +77,7 @@ export function TournamentPostEventHubSection({
   tournamentId: string;
   status: V1TournamentStatus;
   fixtures: V1TournamentFixture[];
+  showFixtureResults?: boolean;
   hasAnnouncements: boolean;
   sponsorCount?: number;
   announcements: TournamentAnnouncementSummary[];
@@ -95,7 +97,7 @@ export function TournamentPostEventHubSection({
     return null;
   }
 
-  const hasCompletedFixture = fixtures.some(
+  const hasCompletedFixture = showFixtureResults && fixtures.some(
     (fixture) => fixture.status === 'completed' && fixture.result !== null,
   );
   const cards = getTournamentPostEventCards({

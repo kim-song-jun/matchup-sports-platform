@@ -8,6 +8,7 @@ import {
   AdminCardList,
   AdminEmpty,
   AdminFilterBar,
+  AdminRowMenu,
   AdminStatusPill,
   AdminTableSkeleton,
   AdminToasts,
@@ -348,17 +349,31 @@ function AdminPopupsPageContent() {
             pagination={buildPagination(pageInfo, listQuery.isFetching)}
             minCardWidth="100%"
             renderActions={(row) => (
-              <>
+              <div className="flex items-center gap-1">
                 <button type="button" onClick={() => openView(row)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm font-semibold text-[var(--text-body)] hover:border-blue-300 hover:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2">
                   <Eye size={15} aria-hidden="true" /> 조회
                 </button>
-                <button type="button" onClick={() => openEdit(row)} disabled={!canWrite || isMutating} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm font-semibold text-[var(--text-body)] hover:border-blue-300 hover:text-[var(--blue700)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2">
-                  <Pencil size={15} aria-hidden="true" /> 수정
-                </button>
-                <button type="button" onClick={() => void removePopup(row)} disabled={!canWrite || isMutating} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--tint-red-border)] bg-[var(--card-surface)] px-3 text-sm font-semibold text-[var(--red700)] hover:bg-[var(--tint-red)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-red-500 focus-visible:outline-offset-2">
-                  <Trash2 size={15} aria-hidden="true" /> 삭제
-                </button>
-              </>
+                {canWrite ? (
+                  <AdminRowMenu
+                    label={row.title}
+                    actions={[
+                      {
+                        key: 'edit',
+                        label: '수정',
+                        disabled: isMutating,
+                        onSelect: () => openEdit(row),
+                      },
+                      {
+                        key: 'delete',
+                        label: '삭제',
+                        destructive: true,
+                        disabled: isMutating,
+                        onSelect: () => void removePopup(row),
+                      },
+                    ]}
+                  />
+                ) : null}
+              </div>
             )}
             card={(row) => ({
               title: row.title,

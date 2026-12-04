@@ -15,6 +15,7 @@ const hooks = vi.hoisted(() => ({
 
 vi.mock('@/components/admin/admin-entity-operations', () => ({ AdminEntityOperations: () => null }));
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/teams',
   useRouter: () => ({ push: hooks.push }),
   useParams: () => ({ id: 'team-1' }),
   useSearchParams: () => new URLSearchParams(hooks.querySnapshot ?? window.location.search),
@@ -164,7 +165,8 @@ describe('AdminTeamsPage — 보관(archived)이 막히면', () => {
   function submitArchive() {
     render(<AdminTeamsPage />);
     // 표는 넓은 화면용 행과 좁은 화면용 카드를 함께 그린다 — 같은 버튼이 둘이다.
-    fireEvent.click(screen.getAllByRole('button', { name: '마포 FC 상태 변경' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: '마포 FC 더보기' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: '상태 변경' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('변경할 상태'), { target: { value: 'archived' } });
     fireEvent.change(within(dialog).getByLabelText(/사유/), { target: { value: '정책 위반' } });
@@ -203,7 +205,8 @@ describe('AdminTeamsPage — 보관(archived)이 막히면', () => {
       options.onError(serverError('TEAM_RESTORE_NAME_TAKEN', '같은 종목·지역에 같은 이름의 팀이 있어 복구할 수 없어요.', null)),
     );
     render(<AdminTeamsPage />);
-    fireEvent.click(screen.getAllByRole('button', { name: '마포 FC 상태 변경' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: '마포 FC 더보기' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: '상태 변경' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('변경할 상태'), { target: { value: 'active' } });
     fireEvent.change(within(dialog).getByLabelText(/사유/), { target: { value: '복구 요청' } });

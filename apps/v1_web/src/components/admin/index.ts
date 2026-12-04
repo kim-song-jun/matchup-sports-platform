@@ -9,6 +9,7 @@ export { AdminDetailRow, AdminSummaryItem } from './admin-detail-row';
 // ── Data display ──────────────────────────────────────────────────────────
 export { AdminDataTable } from './admin-data-table';
 export type { AdminTableColumn, AdminTablePagination } from './admin-data-table';
+export { AdminRowMenu } from './admin-row-menu';
 export { AdminCardList } from './admin-card-list';
 export type { AdminCardModel, AdminCardMeta } from './admin-card-list';
 export { AdminLeagueStatePill, AdminMatchPhasePill, AdminStatusPill, STATUS_META } from './admin-status-pill';

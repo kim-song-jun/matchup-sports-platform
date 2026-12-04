@@ -18,6 +18,7 @@ import {
   AdminPageHeader,
   AdminFilterBar,
   AdminDataTable,
+  AdminRowMenu,
   AdminReasonModal,
   AdminEmpty,
   AdminTableSkeleton,
@@ -514,7 +515,7 @@ export default function AdminAdminsPage() {
             if (row.adminUserId === myAdminUserId) return null;
 
             return (
-              <div className="flex items-center gap-2 w-full">
+              <div className="flex items-center gap-1 w-full">
                 {row.status === 'active' && (
                   <>
                     <button
@@ -529,18 +530,17 @@ export default function AdminAdminsPage() {
                     >
                       역할 변경
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setActionModal({ row, action: 'revoke' })}
-                      className={[
-                        'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                        'text-[var(--red700)] bg-[var(--red50)] hover:bg-[var(--red100)] transition-colors whitespace-nowrap',
-                        'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                      ].join(' ')}
-                      aria-label={`${row.nickname ?? '운영자'} 권한 회수`}
-                    >
-                      회수
-                    </button>
+                    <AdminRowMenu
+                      label={row.nickname ?? '운영자'}
+                      actions={[
+                        {
+                          key: 'revoke',
+                          label: '권한 회수',
+                          destructive: true,
+                          onSelect: () => setActionModal({ row, action: 'revoke' }),
+                        },
+                      ]}
+                    />
                   </>
                 )}
                 {row.status !== 'active' && (

@@ -51,7 +51,8 @@ describe('AdminOverviewPage — ops summary 실패 무신호 금지', () => {
     expect(opsRefetch).toHaveBeenCalled();
   });
 
-  it('renders ops warning cards without the alert when the summary loads', () => {
+  it('renders non-zero ops warnings right away and expands zero-count indicators on demand', async () => {
+    const user = userEvent.setup();
     opsSummaryMock.mockReturnValue({
       data: { pushFailures5m: 4, smsFailures5m: 0 },
       isPending: false,
@@ -63,6 +64,9 @@ describe('AdminOverviewPage — ops summary 실패 무신호 금지', () => {
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText('웹 푸시 실패')).toBeInTheDocument();
+    expect(screen.queryByText('SMS · 인증 실패')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '정상 항목 5건 보기' }));
     expect(screen.getByText('SMS · 인증 실패')).toBeInTheDocument();
   });
 });

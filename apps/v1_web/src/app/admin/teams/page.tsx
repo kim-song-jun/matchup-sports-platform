@@ -22,6 +22,7 @@ import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import {
   AdminPageHeader,
   AdminDataTable,
+  AdminRowMenu,
   AdminStatusPill,
   AdminFilterBar,
   AdminReasonModal,
@@ -278,7 +279,7 @@ function AdminTeamsPageContent() {
             },
           ]}
           renderActions={(row) => (
-            <>
+            <div className="flex items-center gap-1">
               <Link
                 href={`/admin/teams/${row.teamId}`}
                 aria-label={`${row.name} 상세 보기`}
@@ -291,20 +292,18 @@ function AdminTeamsPageContent() {
                 상세 보기
               </Link>
               {canWrite ? (
-                  <button
-                    type="button"
-                    onClick={() => setModalTarget(row)}
-                    aria-label={`${row.name} 상태 변경`}
-                    className={[
-                      'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                      'tm-on-tint text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--border)] transition-colors whitespace-nowrap',
-                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                    ].join(' ')}
-                  >
-                    상태 변경
-                  </button>
+                <AdminRowMenu
+                  label={row.name}
+                  actions={[
+                    {
+                      key: 'change-status',
+                      label: '상태 변경',
+                      onSelect: () => setModalTarget(row),
+                    },
+                  ]}
+                />
               ) : null}
-            </>
+            </div>
           )}
           loading={isInitialLoad}
           empty={

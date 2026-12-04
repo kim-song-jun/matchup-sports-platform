@@ -3,17 +3,25 @@
  * 서버는 목록 응답에 이미 `league` 를 실어 보내는데 프론트 타입에 선언이 없어 화면이 통째로
  * 버리고 있었다 — 운영자는 단발 경기와 리그전을 목록에서 구분할 수 없었다.
  */
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import type { V1AdminTeamMatchRow } from '@/types/api';
 import AdminTeamMatchesPage from './page';
+
+afterEach(() => {
+  __resetOverlayHistoryForTests();
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
 
 const { hooks } = vi.hoisted(() => ({ hooks: { rows: [] as V1AdminTeamMatchRow[], filters: {} as Record<string, unknown> } }));
 
 const { routerPush } = vi.hoisted(() => ({ routerPush: vi.fn() }));
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/team-matches',
   useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: routerPush }),
 }));
@@ -143,10 +151,13 @@ describe('competition moderation boundary', () => {
     expect(screen.queryByRole('link', { name: '대회 관리' })).not.toBeInTheDocument();
     expect(screen.queryAllByRole('button', { name: /상태 변경/ })).toHaveLength(0);
   });
-  it('친선 경기에서는 일반 상태 변경을 유지한다', () => {
+  it('친선 경기에서는 더보기 메뉴 안에 상태 변경을 유지한다', async () => {
     hooks.rows = [{ ...BASE, league: null, tournament: null }];
+    const user = userEvent.setup();
     render(<AdminTeamMatchesPage />);
-    expect(screen.getAllByRole('button', { name: /상태 변경/ }).length).toBeGreaterThan(0);
+    await user.click(screen.getAllByRole('button', { name: /더보기$/ })[0]);
+    expect(screen.getByRole('button', { name: '상태 변경' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '닫기' }));
   });
 });
 
@@ -202,7 +213,8 @@ it('완료 경기의 일반 상태 모달도 실제로 선택 가능한 상태�
   hooks.rows = [{ ...BASE, league: null, tournament: null, status: 'completed' }];
   const user = userEvent.setup();
   render(<AdminTeamMatchesPage />);
-  await user.click(screen.getAllByRole('button', { name: /상태 변경/ })[0]);
+  await user.click(screen.getAllByRole('button', { name: /더보기$/ })[0]);
+  await user.click(screen.getByRole('button', { name: '상태 변경' }));
   const select = await screen.findByRole('combobox', { name: '변경할 상태' });
   expect(select).toHaveValue('recruiting');
   expect(screen.queryByRole('option', { name: '완료' })).not.toBeInTheDocument();

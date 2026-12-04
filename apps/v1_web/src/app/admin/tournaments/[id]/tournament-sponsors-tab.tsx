@@ -9,7 +9,7 @@ import {
   useV1UpdateTournamentSponsor,
   useV1UploadImages,
 } from '@/hooks/use-v1-api';
-import { AdminCardList, AdminEmpty } from '@/components/admin';
+import { AdminCardList, AdminEmpty, AdminRowMenu } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { extractErrorMessage } from '@/lib/error-message';
 import { TournamentSponsorForm } from './tournament-sponsors-form';
@@ -193,7 +193,7 @@ export function TournamentSponsorsTab({
         renderActions={
           canWrite
             ? (sponsor) => (
-                <>
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => startEdit(sponsor)}
@@ -201,26 +201,26 @@ export function TournamentSponsorsTab({
                   >
                     수정
                   </button>
-                  {sponsor.isActive ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleDeactivate(sponsor)}
-                      disabled={deactivateSponsor.isPending}
-                      className="tm-btn tm-btn-sm tm-btn-danger"
-                    >
-                      비공개
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleActivate(sponsor)}
-                      disabled={updateSponsor.isPending}
-                      className="tm-btn tm-btn-sm tm-btn-outline"
-                    >
-                      공개
-                    </button>
-                  )}
-                </>
+                  <AdminRowMenu
+                    label={sponsor.name}
+                    actions={[
+                      sponsor.isActive
+                        ? {
+                            key: 'deactivate',
+                            label: '비공개',
+                            destructive: true,
+                            disabled: deactivateSponsor.isPending,
+                            onSelect: () => void handleDeactivate(sponsor),
+                          }
+                        : {
+                            key: 'activate',
+                            label: '공개',
+                            disabled: updateSponsor.isPending,
+                            onSelect: () => handleActivate(sponsor),
+                          },
+                    ]}
+                  />
+                </div>
               )
             : undefined
         }

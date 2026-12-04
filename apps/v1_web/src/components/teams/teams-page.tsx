@@ -591,6 +591,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           {/* 데스크톱은 가입 조건이 오른쪽 고정 카드에 있다. */}
           {layout === 'mobile' ? <TeamJoinConditions rows={conditionRows} /> : null}
           <TeamActivitySection rows={activityRows} />
+          {/* 참가 중인 경기(매치·리그·대회)는 "우리 팀이 어디에 나가나"라 정보 탭에 둔다(2026-12-03 결정 6) — 가입 전 화면과 같은 자리. */}
+          <TeamParticipationSection tabs={participationTabs} />
           <TeamOperationsSection operations={model.operations} />
           <TeamDetailMembersCard team={team} />
         </>
@@ -599,7 +601,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     if (tab === 'schedule') {
       return (
         <>
-          {/* 경기·훈련·이벤트·팀 내 경기를 한 달력·목록으로(E안, 2026-12-03). 참가 현황은 다음 PR 에서 정보 탭으로 옮긴다. */}
+          {/* 경기·훈련·이벤트·팀 내 경기를 한 달력·목록으로(E안, 2026-12-03). */}
           <TeamScheduleCalendar
             teamId={team.id}
             // 팀 일정을 만드는 사람 = 팀장·매니저(인증 확인 뒤). 운영진 바로가기와 같은 판정이다.
@@ -607,7 +609,6 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
             canManageRosters={model.canManageGameRosters === true}
             canManageInternalMatches={model.canManageInternalMatches === true}
           />
-          <TeamParticipationSection tabs={participationTabs} />
         </>
       );
     }

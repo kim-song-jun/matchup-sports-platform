@@ -89,7 +89,7 @@ export function AdminTabNav({ ariaLabel, tabs, more, basePath, pathname }: Admin
   return (
     <nav
       aria-label={ariaLabel}
-      className="sticky top-[var(--admin-sticky-top,0px)] z-10 -mx-[var(--admin-gutter,0px)] border-b border-[var(--border)] bg-[var(--bg)] px-[var(--admin-gutter,0px)] lg:static lg:mx-0 lg:px-0"
+      className="sticky top-[var(--admin-sticky-top,0px)] z-10 -mx-[var(--admin-gutter,0px)] border-b border-[var(--border)] bg-[var(--bg)] px-[var(--admin-gutter,0px)] lg:mx-0 lg:px-0"
     >
       <div className="flex items-stretch">
         <div className="flex min-w-0 flex-1 overflow-x-auto">

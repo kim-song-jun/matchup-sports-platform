@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { AdminEmpty, AdminListSkeleton } from '@/components/admin';
+import { ErrorState } from '@/components/v1-ui/primitives';
 import { useV1AdminTournamentRegistrations, useV1ConfirmPayment, useV1ConfirmRegistration, useV1CancelRegistrationAdmin, useV1RejectCancelRequest } from '@/hooks/use-v1-api';
 import type { V1AdminTournamentRegistration } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -83,9 +84,18 @@ export function RegistrationsTab({
   // 일괄 입금 확인 선택
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBatchProcessing, setIsBatchProcessing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const registrations = data?.items ?? [];
-  const groups = groupRegistrations(registrations);
+  const trimmedSearch = searchQuery.trim().toLowerCase();
+  const filteredRegistrations = trimmedSearch
+    ? registrations.filter((reg) =>
+        [reg.teamName, reg.depositorName, reg.teamId]
+          .filter((v): v is string => Boolean(v))
+          .some((v) => v.toLowerCase().includes(trimmedSearch)),
+      )
+    : registrations;
+  const groups = groupRegistrations(filteredRegistrations);
   const rosterRegistration = registrations.find((r) => r.id === rosterRegistrationId) ?? null;
   // 무료 대회에는 확인할 입금이 없다 — 같은 awaiting_payment 처리를 「신청 확인」으로 부른다.
   const confirmNoun = isFreeEntry ? '신청 확인' : '입금 확인';
@@ -318,16 +328,7 @@ export function RegistrationsTab({
       )}
 
       {isError ? (
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-          <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">{extractErrorMessage(error, '신청 목록을 불러오지 못했어요.')}</p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="text-[length:var(--font-size-body-sm)] text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
-            다시 시도하기
-          </button>
-        </div>
+        <ErrorState message={extractErrorMessage(error, '신청 목록을 불러오지 못했어요.')} onRetry={() => void refetch()} />
       ) : isPending ? (
         <div aria-busy="true" aria-live="polite" className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
           <AdminListSkeleton rows={4} />
@@ -338,27 +339,52 @@ export function RegistrationsTab({
         </div>
       ) : (
         <div className="tm-content-enter flex flex-col gap-7">
-          <RegistrationsTodoSection
-            rows={groups.todo}
-            ctx={ctx}
-            handlers={handlers}
-            selectedIds={selectedIds}
-            onToggleSelected={toggleSelected}
-            onClearSelected={() => setSelectedIds(new Set())}
-            onBatchConfirm={() => void handleBatchConfirmPayment()}
-          />
-          <RegistrationsConfirmedSection
-            rows={groups.confirmed}
-            teamCapacity={tournamentTeamCount}
-            minPlayers={minPlayers}
-            tournamentId={tournamentId}
-            ctx={ctx}
-            handlers={handlers}
-            expandedGameRostersId={gameRostersRegistrationId}
-            onGameRostersDirtyChange={setGameRostersDirty}
-          />
-          <RegistrationsWaitlistCancelledSection rows={[...groups.waitlisted, ...groups.cancelled]} ctx={ctx} handlers={handlers} />
-          <RegistrationsDraftSection rows={groups.drafts} ctx={ctx} handlers={handlers} />
+          {registrations.length >= 6 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                type="search"
+                aria-label="신청 팀 검색"
+                placeholder="팀명·입금자명으로 검색"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="tm-text-input h-[44px] w-full sm:w-72 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+              {trimmedSearch ? (
+                <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]" role="status">
+                  검색 결과 {filteredRegistrations.length} / {registrations.length}팀
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {filteredRegistrations.length === 0 ? (
+            <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+              <AdminEmpty title="검색 결과가 없어요" description="다른 팀명이나 입금자명으로 검색해 보세요." />
+            </div>
+          ) : (
+            <>
+              <RegistrationsTodoSection
+                rows={groups.todo}
+                ctx={ctx}
+                handlers={handlers}
+                selectedIds={selectedIds}
+                onToggleSelected={toggleSelected}
+                onClearSelected={() => setSelectedIds(new Set())}
+                onBatchConfirm={() => void handleBatchConfirmPayment()}
+              />
+              <RegistrationsConfirmedSection
+                rows={groups.confirmed}
+                teamCapacity={tournamentTeamCount}
+                minPlayers={minPlayers}
+                tournamentId={tournamentId}
+                ctx={ctx}
+                handlers={handlers}
+                expandedGameRostersId={gameRostersRegistrationId}
+                onGameRostersDirtyChange={setGameRostersDirty}
+              />
+              <RegistrationsWaitlistCancelledSection rows={[...groups.waitlisted, ...groups.cancelled]} ctx={ctx} handlers={handlers} />
+              <RegistrationsDraftSection rows={groups.drafts} ctx={ctx} handlers={handlers} />
+            </>
+          )}
         </div>
       )}
 

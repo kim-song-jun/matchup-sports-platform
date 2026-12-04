@@ -18,7 +18,7 @@ import { setByeSideInTx } from './bye-side';
 import { lockCompetitionForBracketMutationInTx, lockCompetitionForSlotReleaseInTx } from './competition-bracket-lock';
 import { fillSlotsFromStandings, previewGroupRankStandings, type FillOverride } from './group-rank-fill';
 import { assertBracketTrackRegistrationEligible } from './bracket-track-eligibility';
-import { pickRandomAssignments } from './random-assignment';
+import { pickBalancedGroupAssignments } from './random-assignment';
 import { previewFinalistAssignment, applyFinalistAssignment } from './finalist-assignment';
 import type { FinalistAssignmentDto } from './dto/finalist-assignment.dto';
 import { applyCrossGroupRound12, previewCrossGroupRound12 } from './cross-group-round12';
@@ -359,23 +359,29 @@ export class TournamentSlotService {
     return this.prisma.$transaction(async (tx) => {
       await lockCompetitionForBracketMutationInTx(tx, competition);
       // 잠금 안에서 다시 읽는다 — 화면이 본 빈 자리가 아니라 지금의 빈 자리·미배치 팀이 기준이다.
+      const groupScoped = competition.kind !== 'regular_league' && (competition.format === 'group_knockout' || competition.format === 'league_knockouts');
       const slotRows = await tx.v1TournamentSlot.findMany({
-        where: { tournamentId: competition.id, kind: { in: ['ENTRY', 'BYE'] },
-          ...(competition.kind !== 'regular_league' && competition.format === 'group_knockout'
-            ? { kind: 'ENTRY' as const, group: { is: { phase: 'group' as const } } }
-            : {}),
+        where: {
+          tournamentId: competition.id,
+          kind: { in: ['ENTRY', 'BYE'] },
+          ...(groupScoped ? { kind: 'ENTRY' as const, group: { is: { phase: 'group' as const } } } : {}),
         },
-        select: { id: true, registrationId: true },
+        select: { id: true, groupId: true, registrationId: true },
         orderBy: { id: 'asc' },
       });
       const placed = slotRows.flatMap((row) => (row.registrationId === null ? [] : [row.registrationId]));
+      const emptyIds = slotRows.filter((row) => row.registrationId === null).map((row) => row.id);
+      const emptyFixtures = emptyIds.length === 0 ? [] : await loadSlotUsingFixtures(tx, emptyIds);
+      const lockedEmptyIds = new Set(
+        emptyIds.filter((slotId) => emptyFixtures.some((fixture) => (fixture.homeSlotId === slotId || fixture.awaySlotId === slotId) && isSlotFixtureStarted(fixture))),
+      );
       const candidates = await tx.v1TournamentRegistration.findMany({
         where: { tournamentId: competition.id, status: 'confirmed', id: { notIn: placed } },
         select: { id: true },
         orderBy: { id: 'asc' },
       });
-      const assignments = pickRandomAssignments(
-        slotRows.filter((row) => row.registrationId === null).map((row) => row.id),
+      const assignments = pickBalancedGroupAssignments(
+        slotRows.map((row) => ({ ...row, assignable: row.registrationId === null && !lockedEmptyIds.has(row.id) })),
         candidates.map((candidate) => candidate.id),
         randomInt,
       );

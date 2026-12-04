@@ -11,7 +11,7 @@ import { AdminTabNav } from '@/components/admin/admin-tab-nav';
 import { GateConfirmModal } from '@/components/admin/operation-flag-gate-confirm-modal';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
+import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
   useV1AdminMe,
   useV1AdminTournament,
@@ -53,8 +53,8 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
   const opsAccess = useTournamentOpsAccess({ tournamentId: id, staffSurface, basePath: navigation?.operationsBasePath });
   const [revertOpen, setRevertOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  // 데스크톱 셸 폭에서는 다음 단계 주 버튼이 머리에, 그보다 좁으면 개요 카드에 있다 — 한 곳에만 둔다.
-  const advanceInHeader = useMediaQuery(LG_UP_MEDIA_QUERY);
+  // 태블릿·데스크톱(768+)에서는 다음 단계 주 버튼이 머리에, 폰에서는 개요 카드에 있다 — 한 곳에만 둔다.
+  const advanceInHeader = useMediaQuery(MD_UP_MEDIA_QUERY);
   const { toasts, showToast } = useAdminToast();
   const { confirm: confirmStatusChange, ConfirmModal: StatusConfirmModal } = useConfirm();
   const pathname = usePathname();
@@ -186,7 +186,7 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
 
   return (
     <TournamentAdminProvider
-      value={{ tournamentId: id, basePath, role, canWrite, showToast, overviewAdvance: advanceInHeader ? null : advance }}
+      value={{ tournamentId: id, basePath, liveBase: opsAccess.base, role, canWrite, showToast, overviewAdvance: advanceInHeader ? null : advance }}
     >
       <TournamentDetailHeader
         title={tournament.title}

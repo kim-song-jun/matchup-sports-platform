@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TriangleAlert } fro
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AdminEmpty } from '@/components/admin/admin-empty';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
+import { AdminToasts, useAdminToast } from '@/components/admin/admin-toast';
 import { buildLeagueFixtureTitles } from '@/components/tournament-result-review/fixture-label';
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { canAssignOperations, useTournamentOpsRole } from '@/components/tournament-ops/role-context';
@@ -96,6 +97,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const [onlyChecks, setOnlyChecks] = useState(false);
   const [infoFixtureId, setInfoFixtureId] = useState<string | null>(null);
   const [timeFixtureId, setTimeFixtureId] = useState<string | null>(null);
+  const { toasts, showToast, dismiss } = useAdminToast();
 
   const fixturesById = useMemo(() => new Map((tournament.data?.fixtures ?? []).map((f) => [f.id, f] as const)), [tournament.data?.fixtures]);
   const leagueTitles = useMemo(() => buildLeagueFixtureTitles(tournament.data?.leagueFixtures), [tournament.data?.leagueFixtures]);
@@ -260,7 +262,15 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         <ErrorState message={extractErrorMessage(board.error, '운영 보드를 불러오지 못했어요.')} onRetry={refresh} />
       ) : cards.length === 0 ? (
         <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
-          <AdminEmpty title="아직 대진이 없어요" description="대진을 만들면 여기에서 경기를 운영해요." />
+          <AdminEmpty
+            title="아직 대진이 없어요"
+            description="대진을 만들면 여기에서 경기를 운영해요."
+            action={
+              <Link href={`${managementBase}/bracket`} className="tm-btn tm-btn-md tm-btn-primary">
+                대진 만들기
+              </Link>
+            }
+          />
         </div>
       ) : (
         <>
@@ -398,9 +408,11 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         canAssignField={canAssignOperations(role)}
         liveBase={liveBase}
         consoleQuery={consoleQuery}
+        onToast={showToast}
         onClose={() => setInfoFixtureId(null)}
       />
       <OpsFixtureTimeSheet card={timeCard} tournamentId={tournamentId} onClose={() => setTimeFixtureId(null)} />
+      <AdminToasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );
 }

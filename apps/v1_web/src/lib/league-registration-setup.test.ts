@@ -29,4 +29,14 @@ describe('deriveRegistrationSetupSteps', () => {
     expect(a[2]).toEqual(b[2]);
     expect(a[0]).not.toEqual(b[0]);
   });
+
+  it.each(['closed', 'in_progress', 'completed', 'cancelled'])('접수가 끝난 상태(%s)는 접수 시작으로 되돌리지 않고 접수 마감으로 보인다', (lifecycleStatus) => {
+    const steps = deriveRegistrationSetupSteps({
+      entryFeeConfigured: true,
+      registrationOpen: false,
+      activeRegistrationCount: 4,
+      lifecycleStatus,
+    });
+    expect(steps[1]).toEqual({ label: '② 접수 마감', tone: 'green' });
+  });
 });

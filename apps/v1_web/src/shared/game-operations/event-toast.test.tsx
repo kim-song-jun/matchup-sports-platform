@@ -18,7 +18,7 @@ describe('EventToasts — 액션 버튼 지원', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it('action이 없으면 기존처럼 메시지만 렌더한다(회귀 방지)', () => {
+  it('action이 없으면 기존처럼 메시지만 렌더하고 화면 고정 스택에 뜬다(회귀 방지)', () => {
     const { result } = renderHook(() => useEventToast());
     act(() => {
       result.current.showToast('경기가 시작됐어요');
@@ -26,11 +26,43 @@ describe('EventToasts — 액션 버튼 지원', () => {
     render(<EventToasts toasts={result.current.toasts} />);
     const status = screen.getByRole('status');
     expect(status).toHaveClass('tm-native-toast-card');
-    // 화면에 고정하지 않고 가장 가까운 기준 상자(콘솔에서는 점수 카드) 바로 아래에 겹쳐 뜬다.
-    expect(status.parentElement).toHaveClass('absolute', 'top-full');
-    expect(status.parentElement).not.toHaveClass('fixed', 'tm-native-toast-stack');
+    expect(status.parentElement).toHaveClass('fixed', 'z-[var(--z-layer)]');
+    expect(status.parentElement).not.toHaveClass('absolute', 'top-full');
     expect(screen.getByText('경기가 시작됐어요')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('onDismiss 가 있으면 닫기(✕) 버튼이 보이고 마우스를 올리면 자동 닫힘이 일시 정지된다', () => {
+    vi.useFakeTimers();
+    function Harness() {
+      const { toasts, showToast, dismiss, pause, resume } = useEventToast();
+      return (
+        <>
+          <button type="button" onClick={() => showToast('골 기록했어요', { tone: 'success' })}>
+            띄우기
+          </button>
+          <EventToasts toasts={toasts} onDismiss={dismiss} onPause={pause} onResume={resume} />
+        </>
+      );
+    }
+    render(<Harness />);
+    act(() => screen.getByRole('button', { name: '띄우기' }).click());
+    const status = screen.getByRole('status');
+    expect(status).toHaveClass('bg-[var(--green700)]');
+    act(() => {
+      vi.advanceTimersByTime(3000);
+      status.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    act(() => screen.getByRole('button', { name: '알림 닫기' }).click());
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+    vi.useRealTimers();
   });
 
   it('액션 버튼은 44px 이상 터치 영역이다', () => {

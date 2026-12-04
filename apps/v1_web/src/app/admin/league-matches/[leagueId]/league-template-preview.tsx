@@ -2,18 +2,22 @@
 
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useV1LeagueTemplatePreview } from '@/hooks/use-v1-bracket-canvas';
+import { formatKstDateShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
+import { kstMidnightMs } from '@/lib/kst-calendar';
 import type { V1PreviewLeagueTemplatePayload } from '@/types/league-match';
 
 interface LeagueTemplatePreviewProps {
   leagueId: string;
   /** null while the inputs are not valid yet — nothing is requested or shown. */
   request: V1PreviewLeagueTemplatePayload | null;
+  /** Dates picked in the form, bound in order to each preview day heading when provided. */
+  selectedDates?: readonly string[];
 }
 
 const seat = (position: number) => `${position}번 자리`;
 
-export function LeagueTemplatePreview({ leagueId, request }: LeagueTemplatePreviewProps) {
+export function LeagueTemplatePreview({ leagueId, request, selectedDates }: LeagueTemplatePreviewProps) {
   const { data, error, isFetching, isSettling } = useV1LeagueTemplatePreview(leagueId, request);
   if (request === null) return null;
 
@@ -23,7 +27,7 @@ export function LeagueTemplatePreview({ leagueId, request }: LeagueTemplatePrevi
   const hasGaps = checks !== null && (checks.duplicateMeetings > 0 || checks.missingMeetings > 0);
 
   return (
-    <section aria-labelledby="league-template-preview-title" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 md:max-w-2xl">
+    <section aria-labelledby="league-template-preview-title" className="w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4">
       <h3 id="league-template-preview-title" className="mb-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
         생성 미리보기
       </h3>
@@ -67,15 +71,23 @@ export function LeagueTemplatePreview({ leagueId, request }: LeagueTemplatePrevi
             role="region"
             aria-label="날짜별 시간표"
             tabIndex={0}
-            className="mt-3 max-h-80 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card-surface)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="mt-3 max-h-[min(56dvh,480px)] overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card-surface)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             <ol>
-              {data.days.map((day) => (
-                <li key={day.day} className="border-t border-[var(--border)] first:border-t-0">
-                  <p className="bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
-                    {`${day.day}일째 · ${day.startTime}${day.endTime === null ? '' : `~${day.endTime}`} · ${day.games.length}경기`}
-                  </p>
-                  <ul>
+              {data.days.map((day) => {
+                const pickedDate = selectedDates?.[day.day - 1];
+                const pickedLabel =
+                  pickedDate && /^\d{4}-\d{2}-\d{2}$/.test(pickedDate)
+                    ? formatKstDateShort(new Date(kstMidnightMs(pickedDate)).toISOString())
+                    : null;
+                return (
+                  <li key={day.day} className="border-t border-[var(--border)] first:border-t-0">
+                    <p className="bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
+                      {pickedLabel
+                        ? `${day.day}일째 (${pickedLabel}) · ${day.startTime}${day.endTime === null ? '' : `~${day.endTime}`} · ${day.games.length}경기`
+                        : `${day.day}일째 · ${day.startTime}${day.endTime === null ? '' : `~${day.endTime}`} · ${day.games.length}경기`}
+                    </p>
+                    <ul>
                     {day.games.map((game) => (
                       <li key={game.order} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border)] px-3 py-2 text-[length:var(--font-size-caption)]">
                         <span className="w-[84px] shrink-0 tabular-nums text-[var(--text-muted)]">
@@ -89,9 +101,10 @@ export function LeagueTemplatePreview({ leagueId, request }: LeagueTemplatePrevi
                         ))}
                       </li>
                     ))}
-                  </ul>
-                </li>
-              ))}
+                    </ul>
+                  </li>
+                );
+              })}
             </ol>
           </div>
           <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">

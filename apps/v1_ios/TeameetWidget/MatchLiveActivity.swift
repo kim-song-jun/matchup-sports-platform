@@ -81,6 +81,8 @@ struct MatchActivityBoard: View {
                 MatchActivityTeam(name: state.opponentName, logoKey: state.opponentLogoKey, size: island ? 24 : 28, fontSize: island ? 12.5 : 14, trailing: true)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            // 시안: 끝난 경기의 잠금화면 카드는 가득 찬 흰 막대를 둔다(진행 중 막대는 표시할 데이터가 없다).
+            if !island && !stale && state.state == "ENDED" { Capsule().fill(.white.opacity(0.55)).frame(height: 4).accessibilityHidden(true) }
             HStack(spacing: 0) {
                 if island { Spacer(minLength: 0) }
                 if let penalties = state.penalties, !stale { Text("승부차기 \(penalties.mine) : \(penalties.opponent)").font(.caption) }

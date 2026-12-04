@@ -706,12 +706,14 @@ describe('경기 규칙 섹션 요약 카드', () => {
     expect(rowOf(card, '징계').getByText('팀 파울 5개')).toBeInTheDocument();
     expect(rowOf(card, '징계').getByText('기본값')).toBeInTheDocument();
     expect(rowOf(card, '징계').getByText('경고 누적·퇴장 출전정지는 정하지 않았어요.')).toBeInTheDocument();
+    expect(rowOf(card, '관전 화면 팀 파울').getByText('숨김')).toBeInTheDocument();
+    expect(rowOf(card, '관전 화면 팀 파울').getByText('기본값')).toBeInTheDocument();
   });
 
   it('대조군: 기본값과 다른 값에는 배지가 없다', () => {
     const period = (durationMinutes: number) => ({ code: 'P', label: '', durationMinutes, extraTime: false });
     const card = rows(context(
-      { lineupMaxPlayers: 5, substitutionMode: 'limited', maxSubstitutions: 3, tieBreakOrder: GOALS_FIRST, teamFoulThreshold: 6, yellowAccumulationLimit: 3, redCardSuspensionMatches: 1 },
+      { lineupMaxPlayers: 5, substitutionMode: 'limited', maxSubstitutions: 3, tieBreakOrder: GOALS_FIRST, teamFoulThreshold: 6, yellowAccumulationLimit: 3, redCardSuspensionMatches: 1, showTeamFouls: true },
       { periods: { ...settings.periods, periods: [period(15), period(15)], stageOverrides: [{ phase: 'group', competitionConfigVersionId: 'c', periods: [period(10)], legacyPeriodCount: null }] } },
     ));
 
@@ -724,6 +726,7 @@ describe('경기 규칙 섹션 요약 카드', () => {
     expect(rowOf(card, '순위 정하는 순서').getByText('득실차 우선')).toBeInTheDocument();
     expect(rowOf(card, '징계').getByText('팀 파울 6개')).toBeInTheDocument();
     expect(rowOf(card, '징계').getByText('경고 누적 3장 · 퇴장 1경기 출전정지')).toBeInTheDocument();
+    expect(rowOf(card, '관전 화면 팀 파울').getByText('보여줌')).toBeInTheDocument();
   });
 
   it('순위 줄은 토너먼트만 대회에 없고, 6강 방식 줄은 6팀 토너먼트에만 있다', () => {

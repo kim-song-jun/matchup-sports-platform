@@ -35,7 +35,7 @@ export function LeagueBasicFields({ value, onChange, sports, regions, sportLocke
       <label htmlFor={`${id}-title`} className={leagueLabelClass}>리그 이름</label>
       <input id={`${id}-title`} value={value.title} onChange={e => onChange('title', e.target.value)} maxLength={100} required className={leagueInputClass} />
     </div>
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
         <label htmlFor={`${id}-sport`} className={leagueLabelClass}>종목</label>
         <select id={`${id}-sport`} value={value.sportId} onChange={e => onChange('sportId', e.target.value)} disabled={sportLocked} className={leagueInputClass}>
@@ -53,7 +53,7 @@ export function LeagueBasicFields({ value, onChange, sports, regions, sportLocke
         </select>
       </div>
     </div>
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
         <label htmlFor={`${id}-start`} className={leagueLabelClass}>시작일</label>
         <input id={`${id}-start`} type="date" max={DATE_INPUT_MAX} required value={value.startsOn} onChange={e => onChange('startsOn', e.target.value)} disabled={periodDisabled} className={leagueInputClass} />

@@ -1,0 +1,346 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { InternalMatchListItem } from '@/hooks/use-team-internal-matches';
+import type { V1TeamUpcomingGame } from '@/hooks/use-v1-api';
+import type { V1TeamScheduleListItem } from '@/types/api';
+import { game, schedule } from './team-schedule-calendar.fixtures';
+import { TeamScheduleCalendar } from './team-schedule-calendar';
+
+/**
+ * 팀 상세 [일정] 탭 E안(2026-12-03 확정). 기본 한 주 → 펼치면 한 달, 고른 날 목록, 줄에서 바로 응답,
+ * 운영진 [일정 만들기] 시트. 예전 "다가오는 경기" 카드의 명단·전술 입구 규칙(Task 179 팀 A, G13 F57)도 여기서 지킨다.
+ */
+
+const mocks = vi.hoisted(() => ({
+  schedules: vi.fn(),
+  games: vi.fn(),
+  internal: vi.fn(),
+  mutate: vi.fn(),
+  attendanceHookArgs: [] as Array<[string, string]>,
+}));
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }) }));
+vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+  useV1TeamSchedules: (...args: unknown[]) => mocks.schedules(...args),
+  useV1TeamUpcomingGames: () => mocks.games(),
+  useV1SetMyScheduleAttendance: (teamId: string, scheduleId: string) => {
+    mocks.attendanceHookArgs.push([teamId, scheduleId]);
+    return { mutate: (body: unknown, options: unknown) => mocks.mutate(scheduleId, body, options), isPending: false };
+  },
+}));
+vi.mock('@/hooks/use-team-internal-matches', () => ({ useTeamInternalMatches: () => mocks.internal() }));
+
+const TEAM_ID = 'team-1';
+const NOW = new Date('2026-12-03T03:00:00.000Z'); // 12월 3일(목) 12:00 KST
+
+function data({
+  schedules = [],
+  games = [],
+  internal = [],
+}: { schedules?: V1TeamScheduleListItem[]; games?: V1TeamUpcomingGame[]; internal?: InternalMatchListItem[] } = {}) {
+  mocks.schedules.mockReturnValue({ isLoading: false, isError: false, data: { items: schedules, nextCursor: null }, refetch: vi.fn() });
+  mocks.games.mockReturnValue({ isLoading: false, isError: false, data: { items: games } });
+  mocks.internal.mockReturnValue({ isLoading: false, isError: false, data: { items: internal, hasMore: false } });
+}
+
+function renderCalendar(props: Partial<{ canManageSchedules: boolean; canManageRosters: boolean; canManageInternalMatches: boolean }> = {}) {
+  const client = new QueryClient();
+  const invalidate = vi.spyOn(client, 'invalidateQueries');
+  const view = render(
+    <QueryClientProvider client={client}>
+      <TeamScheduleCalendar
+        teamId={TEAM_ID}
+        canManageSchedules={props.canManageSchedules ?? false}
+        canManageRosters={props.canManageRosters ?? false}
+        canManageInternalMatches={props.canManageInternalMatches ?? false}
+        now={NOW}
+      />
+    </QueryClientProvider>,
+  );
+  return { ...view, invalidate };
+}
+
+const day = (name: RegExp) => screen.getByRole('button', { name });
+const rowOf = (text: string) => screen.getByText(text).closest('li') as HTMLElement;
+
+beforeEach(() => {
+  mocks.mutate.mockReset();
+  mocks.attendanceHookArgs.length = 0;
+  try {
+    window.localStorage.clear();
+  } catch {
+    // 저장소가 없는 환경이면 지울 것도 없다.
+  }
+});
+
+describe('팀 일정 달력 — 주·달 보기', () => {
+  it('처음엔 오늘이 든 주를 보이고 오늘 목록과 이번 주 남은 일정을 보인다', () => {
+    data({ schedules: [schedule({ id: 'today', title: '오늘 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' }), schedule({ id: 'sat', title: '토요 훈련' })] });
+    renderCalendar();
+
+    expect(screen.getByText('11월 30일 – 12월 6일')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: '날짜 고르기' })).getAllByRole('button')).toHaveLength(7);
+    expect(day(/^12월 3일 \(목\), 오늘, 일정 1개/)).toHaveAttribute('aria-pressed', 'true');
+    expect(day(/^12월 5일 \(토\), 일정 1개/)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('heading', { name: '오늘 · 12월 3일 (목)' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '이번 주 남은 일정' })).toBeInTheDocument();
+    expect(screen.getByText('토요 훈련')).toBeInTheDocument();
+    // 이번 주 기간으로 묻는 게 아니라, 그 주가 든 달 달력 전체 기간으로 묻는다.
+    expect(mocks.schedules).toHaveBeenLastCalledWith(TEAM_ID, { from: '2026-11-29T15:00:00.000Z', to: '2027-01-03T14:59:59.999Z', limit: 100 });
+  });
+
+  it('날을 고르면 그날 목록으로 바뀌고, 일정이 없으면 비었다고 말한다', async () => {
+    data({ schedules: [schedule({ id: 'sat', title: '토요 훈련' })] });
+    renderCalendar();
+    const user = userEvent.setup();
+
+    await user.click(day(/^12월 5일 \(토\)/));
+    expect(screen.getByRole('heading', { name: '12월 5일 (토)' })).toBeInTheDocument();
+    expect(screen.getByText('토요 훈련')).toBeInTheDocument();
+
+    await user.click(day(/^12월 4일 \(금\)/));
+    expect(screen.getByText('이 날은 일정이 없어요')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '이 날 일정 만들기' })).toBeNull();
+  });
+
+  it('[달력 펼치기]는 한 달 달력·색 설명·요약을 보이고, 펼친 상태를 이 기기에 기억한다', async () => {
+    data({ schedules: [schedule({ id: 'sat' }), schedule({ id: 'answered', startAt: '2026-12-09T10:00:00.000Z', endAt: '2026-12-09T12:00:00.000Z', myAttendanceStatus: 'GOING' })] });
+    const { unmount } = renderCalendar();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: '달력 펼치기' }));
+    expect(screen.getByText('2026년 12월')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: '날짜 고르기' })).getAllByRole('button')).toHaveLength(35);
+    expect(screen.getByRole('list', { name: '일정 종류 색' })).toHaveTextContent('리그대회친선자체전훈련이벤트');
+    expect(screen.getByText('12월 일정 2개')).toBeInTheDocument();
+    expect(screen.getByText('응답 안 한 일정 1개')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '달력 접기' })).toHaveAttribute('aria-expanded', 'true');
+    unmount();
+
+    renderCalendar();
+    expect(await screen.findByText('2026년 12월')).toBeInTheDocument();
+  });
+
+  it('펼친 달력에서 고른 날은 접어도 그 날이 든 주로 이어진다', async () => {
+    data();
+    renderCalendar();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '달력 펼치기' }));
+    await user.click(screen.getByRole('button', { name: '다음 달' }));
+    expect(screen.getByText('2027년 1월')).toBeInTheDocument();
+    await user.click(day(/^1월 14일 \(목\)/));
+    await user.click(screen.getByRole('button', { name: '달력 접기' }));
+    expect(screen.getByText('1월 11일 – 1월 17일')).toBeInTheDocument();
+    expect(day(/^1월 14일 \(목\)/)).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('팀 일정 달력 — 줄 상태와 응답', () => {
+  it('응답하지 않은 일정은 줄에서 [참석]·[불참]을 고르고, 출석 행이 없으니 버전 0 으로 보낸다', async () => {
+    data({ schedules: [schedule({ id: 'sc-1', title: '정기 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' })] });
+    renderCalendar();
+
+    const row = within(rowOf('정기 훈련'));
+    expect(row.getByText('응답 전')).toBeInTheDocument();
+    await userEvent.setup().click(row.getByRole('button', { name: '정기 훈련 참석' }));
+    expect(mocks.mutate).toHaveBeenCalledWith('sc-1', { status: 'GOING', expectedVersion: 0 }, expect.anything());
+    expect(row.getByRole('button', { name: '정기 훈련 불참' })).toBeInTheDocument();
+  });
+
+  it('이미 응답했으면 내 응답만, 취소된 일정은 흐린 줄에 "취소됨", 지난 일정은 "완료" — 둘 다 버튼 없이', async () => {
+    data({
+      schedules: [
+        schedule({ id: 'answered', title: '답한 훈련', myAttendanceStatus: 'NOT_GOING' }),
+        schedule({ id: 'cancelled', title: '취소된 훈련', state: 'CANCELLED', startAt: '2026-12-05T13:00:00.000Z', endAt: '2026-12-05T14:00:00.000Z' }),
+        schedule({ id: 'past', title: '지난 훈련', startAt: '2026-12-01T10:00:00.000Z', endAt: '2026-12-01T12:00:00.000Z' }),
+      ],
+    });
+    renderCalendar();
+    const user = userEvent.setup();
+
+    await user.click(day(/^12월 5일 \(토\), 일정 1개/)); // 취소된 일정은 달력 개수에 들지 않는다.
+    expect(within(rowOf('답한 훈련')).getByText('내 응답 · 불참')).toBeInTheDocument();
+    expect(within(rowOf('답한 훈련')).queryByRole('button')).toBeNull();
+    const cancelled = rowOf('취소된 훈련');
+    expect(cancelled).toHaveClass('is-muted');
+    expect(within(cancelled).getByText('취소됨')).toBeInTheDocument();
+    expect(within(cancelled).queryByRole('button')).toBeNull();
+
+    await user.click(day(/^12월 1일 \(화\)/));
+    expect(within(rowOf('지난 훈련')).getByText('완료')).toBeInTheDocument();
+    expect(within(rowOf('지난 훈련')).queryByRole('button')).toBeNull();
+  });
+
+  // #2666 리뷰 P3: 마감이 지난 일정은 눌러도 서버가 늘 거절했다.
+  it('참석 신청 마감이 지났으면 버튼 대신 "응답 마감"을 보이고, 응답 안 한 일정 개수에도 넣지 않는다', async () => {
+    data({ schedules: [schedule({ id: 'closed', title: '마감 지난 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z', rsvpDeadlineAt: '2026-12-03T01:00:00.000Z' })] });
+    renderCalendar();
+
+    const row = within(rowOf('마감 지난 훈련'));
+    expect(row.getByText('응답 마감')).toBeInTheDocument();
+    expect(row.getByText('참석 신청 마감이 지났어요')).toBeInTheDocument();
+    expect(row.queryByRole('button')).toBeNull();
+    expect(row.queryByText('응답 전')).toBeNull();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '달력 펼치기' }));
+    expect(screen.getByText('12월 일정 1개')).toBeInTheDocument();
+    expect(screen.queryByText(/응답 안 한 일정/)).toBeNull();
+  });
+
+  it('다른 기기에서 먼저 응답해 버전이 어긋나면 팀 일정 목록을 다시 읽는다', async () => {
+    data({ schedules: [schedule({ id: 'sc-1', title: '정기 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' })] });
+    mocks.mutate.mockImplementation((_id: string, _body: unknown, options: { onError: (err: unknown) => void }) =>
+      options.onError({ code: 'VERSION_CONFLICT', message: '다른 곳에서 먼저 바뀌었어요.' }),
+    );
+    const { invalidate } = renderCalendar();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '정기 훈련 참석' }));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['v1', 'teams', TEAM_ID, 'schedules'] });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('충돌이 아닌 실패(마감 등)는 문구만 보이고 목록을 다시 읽지 않는다', async () => {
+    data({ schedules: [schedule({ id: 'sc-1', title: '정기 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' })] });
+    mocks.mutate.mockImplementation((_id: string, _body: unknown, options: { onError: (err: unknown) => void }) =>
+      options.onError({ code: 'RSVP_DEADLINE_PASSED', message: '마감' }),
+    );
+    const { invalidate } = renderCalendar();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '정기 훈련 참석' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('참석 신청 마감 시간이 지났어요');
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('친선 매치는 경기 줄 하나로 보이고, 이어진 일정으로 "올 수 있어요?"를 묻는다', async () => {
+    data({
+      games: [game({ gameId: 'g-f', competitionKind: 'FRIENDLY', opponentName: '성수FS', teamMatchId: 'tm-f', sideId: null, rosterSummary: null, scheduledAt: '2026-12-03T10:00:00.000Z' })],
+      schedules: [schedule({ id: 'sc-f', type: 'MATCH', title: '성수FS 친선', teamMatchId: 'tm-f', linkedMatch: { teamMatchId: 'tm-f', tournamentId: null, leagueId: null }, startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' })],
+    });
+    renderCalendar();
+
+    expect(screen.queryByText('성수FS 친선')).toBeNull();
+    const row = within(rowOf('vs 성수FS'));
+    expect(row.getByText('친선')).toBeInTheDocument();
+    await userEvent.setup().click(row.getByRole('button', { name: 'vs 성수FS 올 수 있어요' }));
+    expect(mocks.mutate).toHaveBeenCalledWith('sc-f', { status: 'GOING', expectedVersion: 0 }, expect.anything());
+  });
+
+  it('팀 내 경기는 점수·내 팀과 함께 상세로 이어진다', () => {
+    data({ internal: [{ id: 'im-1', playedAt: '2026-12-03T01:00:00.000Z', resultRecorded: true, viewerSideNumber: 1, sides: [{ sideNumber: 1, name: '1팀', score: 3, playerCount: 5 }, { sideNumber: 2, name: '2팀', score: 2, playerCount: 5 }] }] });
+    renderCalendar();
+    const link = screen.getByRole('link', { name: /팀 내 경기/ });
+    expect(link).toHaveAttribute('href', `/teams/${TEAM_ID}/internal-matches/im-1`);
+    expect(link).toHaveTextContent('내 팀 1팀');
+    expect(link).toHaveTextContent('1팀 3 : 2팀 2');
+    expect(within(link).getByText('자체전')).toBeInTheDocument();
+  });
+
+  it('팀 일정을 못 불러오면 다시 시도할 수 있다', () => {
+    data();
+    const refetch = vi.fn();
+    mocks.schedules.mockReturnValue({ isLoading: false, isError: true, data: undefined, refetch });
+    renderCalendar();
+    expect(screen.getByText('팀 일정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')).toBeInTheDocument();
+  });
+});
+
+describe('팀 일정 달력 — 운영진', () => {
+  it('운영진은 [일정 만들기]로 종류를 고르고, 빈 날에는 [이 날 일정 만들기]가 있다', async () => {
+    data();
+    renderCalendar({ canManageSchedules: true, canManageInternalMatches: true });
+    const user = userEvent.setup();
+
+    expect(screen.getByRole('link', { name: '이 날 일정 만들기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new`);
+    await user.click(screen.getByRole('button', { name: '일정 만들기' }));
+    const sheet = screen.getByRole('dialog');
+    expect(within(sheet).getByRole('link', { name: /훈련·이벤트/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new`);
+    expect(within(sheet).getByRole('link', { name: /팀 내 경기\(자체전\)/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/internal-matches/new`);
+  });
+
+  it('팀원에게는 만들기 버튼이 없고, 팀 일정 전체 보기는 누구에게나 있다', () => {
+    data();
+    renderCalendar();
+    expect(screen.queryByRole('button', { name: '일정 만들기' })).toBeNull();
+    expect(screen.getByRole('link', { name: '팀 일정 전체 보기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules`);
+  });
+});
+
+/** 예전 "다가오는 경기" 카드에서 옮겨 온 규칙(Task 179 팀 A, Task 180 G7, G13 F57). */
+describe('팀 일정 달력 — 경기 줄의 명단·전술 입구', () => {
+  const thisWeek = '2026-12-03T10:00:00.000Z';
+  const items = [
+    game({ gameId: 'g-t', competitionKind: 'TOURNAMENT', opponentName: '번개FC', scheduledAt: thisWeek, rosterSummary: { participating: 10, excluded: 1, unavailable: 0, suspended: 0 } }),
+    game({ gameId: 'g-l', competitionKind: 'LEAGUE', opponentName: '한강유나이티드', scheduledAt: thisWeek, rosterSummary: { participating: 9, excluded: 0, unavailable: 1, suspended: 1 } }),
+    game({ gameId: 'g-f', competitionKind: 'FRIENDLY', opponentName: '성수FS', scheduledAt: thisWeek, teamMatchId: 'tm-f', sideId: null, rosterSummary: null, lineupState: 'MISSING' }),
+  ];
+
+  it('팀장·매니저는 대회·리그는 경기 명단, 친선은 참석명단으로 간다', () => {
+    data({ games: items });
+    renderCalendar({ canManageRosters: true });
+
+    const tournament = within(rowOf('vs 번개FC'));
+    expect(tournament.getByText('대회')).toBeInTheDocument();
+    expect(tournament.getByText('10명 출전 · 1명 빠짐')).toBeInTheDocument();
+    expect(tournament.getByRole('link', { name: 'vs 번개FC 명단' })).toHaveAttribute('href', `/teams/${TEAM_ID}/games/g-t/roster`);
+    expect(tournament.getByRole('link', { name: 'vs 번개FC 전술' })).toHaveAttribute('href', `/teams/${TEAM_ID}/tactics/g-t`);
+
+    const league = within(rowOf('vs 한강유나이티드'));
+    expect(league.getByText('리그')).toBeInTheDocument();
+    expect(league.getByText('9명 출전 · 결장 1명 · 출전정지 1명')).toBeInTheDocument();
+    expect(league.getByRole('link', { name: 'vs 한강유나이티드 명단' })).toHaveAttribute('href', `/teams/${TEAM_ID}/games/g-l/roster`);
+
+    const friendly = within(rowOf('vs 성수FS'));
+    expect(friendly.getByText('참석명단 제출 전')).toBeInTheDocument();
+    expect(friendly.getByRole('link', { name: 'vs 성수FS 참석명단' })).toHaveAttribute('href', '/team-matches/tm-f/lineup');
+    expect(friendly.getByRole('link', { name: 'vs 성수FS 참석명단' })).toHaveClass('tm-btn-outline');
+    expect(friendly.queryByRole('link', { name: 'vs 성수FS 명단' })).toBeNull();
+  });
+
+  it('팀원도 경기 상세·명단 보기로 들어간다 — 팀장 전용인 친선 참석명단만 없고, 누가 바꾸는지 알린다', () => {
+    data({ games: items });
+    renderCalendar({ canManageRosters: false });
+
+    expect(within(rowOf('vs 번개FC')).getByRole('link', { name: 'vs 번개FC 경기 상세' })).toHaveAttribute('href', '/tournaments/league-1/matches/tm-1');
+    expect(within(rowOf('vs 번개FC')).getByRole('link', { name: 'vs 번개FC 명단 보기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/games/g-t/roster`);
+    expect(within(rowOf('vs 한강유나이티드')).getByRole('link', { name: 'vs 한강유나이티드 경기 상세' })).toHaveAttribute('href', '/league-matches/league-1/fixtures/tm-1');
+    const friendly = within(rowOf('vs 성수FS'));
+    expect(friendly.getByRole('link', { name: 'vs 성수FS 경기 상세' })).toHaveAttribute('href', '/team-matches/tm-f');
+    expect(friendly.queryByRole('link', { name: /참석명단|명단 보기/ })).toBeNull();
+    expect(screen.getAllByRole('link', { name: /전술$/ })).toHaveLength(3);
+    expect(screen.getByText('팀장·매니저만 명단을 바꿀 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('팀장·매니저에게는 명단 권한 안내가 없다', () => {
+    data({ games: items });
+    renderCalendar({ canManageRosters: true });
+    expect(screen.queryByText('팀장·매니저만 명단을 바꿀 수 있어요.')).toBeNull();
+  });
+
+  it('"내 출전" 칩은 출전하는 경기에만, 제출한 친선은 "참석명단 제출 완료", 확정 전 대회는 명단 버튼 없이', () => {
+    data({
+      games: [
+        game({ gameId: 'g-in', opponentName: '번개FC', scheduledAt: thisWeek, viewerParticipating: true }),
+        game({ gameId: 'g-f', competitionKind: 'FRIENDLY', opponentName: '성수FS', scheduledAt: thisWeek, rosterSummary: null, lineupState: 'DONE', teamMatchId: 'tm-f' }),
+        game({ gameId: 'g-t', competitionKind: 'TOURNAMENT', opponentName: '합정FC', scheduledAt: thisWeek, rosterSummary: null }),
+      ],
+    });
+    renderCalendar({ canManageRosters: true });
+
+    expect(within(rowOf('vs 번개FC')).getByText('내 출전')).toBeInTheDocument();
+    expect(within(rowOf('vs 성수FS')).queryByText('내 출전')).toBeNull();
+    expect(within(rowOf('vs 성수FS')).getByText('참석명단 제출 완료')).toBeInTheDocument();
+    expect(within(rowOf('vs 합정FC')).getByText('참가 명단 확정 전')).toBeInTheDocument();
+    expect(within(rowOf('vs 합정FC')).queryByRole('link', { name: 'vs 합정FC 명단' })).toBeNull();
+  });
+
+  it('시각이 아직 없는 경기는 "날짜 미정 경기"에 "일정 미정"으로, 상대가 없으면 경기 제목으로 보인다', () => {
+    data({ games: [game({ gameId: 'g-x', opponentName: null, scheduledAt: null })] });
+    renderCalendar();
+    expect(screen.getByRole('heading', { name: '날짜 미정 경기' })).toBeInTheDocument();
+    expect(screen.getByText('(테스트) 겨울 리그 2R')).toBeInTheDocument();
+    expect(screen.getByText('일정 미정')).toBeInTheDocument();
+  });
+});

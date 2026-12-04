@@ -111,7 +111,9 @@ describe('league time assignment through the league API', () => {
     const native = vi.spyOn(window, 'confirm');
     try {
       show(true, false, [{ ...fixture, teamMatchId: 'f2', startAt: stamp, title: '겹치는 경기' }]);
-      fireEvent.change(await screen.findByLabelText(`${formatKstDateShort(stamp)} ${formatKstTime(stamp)}에 경기 배정`), { target: { value: 'f1' } });
+      const group = within(await screen.findByRole('group', { name: `${formatKstDateShort(stamp)} ${formatKstTime(stamp)}에 경기 배정` }));
+      fireEvent.click(group.getByRole('checkbox', { name: fixture.title }));
+      fireEvent.click(group.getByRole('button', { name: '선택한 1경기 배정' }));
       const dialog = await screen.findByRole('dialog', { name: '시간·구장이 겹쳐요' });
       expect(native).not.toHaveBeenCalled();
       expect(dialog).toHaveTextContent('겹치는 경기');
@@ -130,28 +132,30 @@ describe('league time assignment through the league API', () => {
     fireEvent.click(screen.getByRole('button', { name: '추가' }));
     await waitFor(() => expect(items).toHaveLength(2));
     expect(items[1].scheduledAt).toBe('2026-11-22T01:00:00.000Z');
-    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(3));
-    fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'f1' } });
+    const group = within(await screen.findByRole('group', { name: `${formatKstDateShort(stamp)} ${formatKstTime(stamp)}에 경기 배정` }));
+    fireEvent.click(group.getByRole('checkbox', { name: fixture.title }));
+    fireEvent.click(group.getByRole('button', { name: '선택한 1경기 배정' }));
     await waitFor(() => expect(patches).toEqual([{ startsAt: stamp }]));
     expect(fixture).toMatchObject({ startAt: stamp, fieldId: 'court1', placeName: 'A구장', homeTeamId: 'home', awayTeamId: 'away' });
     await waitFor(() => expect(screen.getByText('개막전 · A구장')).toBeInTheDocument());
   });
   it('keeps the original schedule and displays a server failure', async () => {
     fail = true; show();
-    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(2));
-    fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'f1' } });
+    const group = within(await screen.findByRole('group', { name: `${formatKstDateShort(stamp)} ${formatKstTime(stamp)}에 경기 배정` }));
+    fireEvent.click(group.getByRole('checkbox', { name: fixture.title }));
+    fireEvent.click(group.getByRole('button', { name: '선택한 1경기 배정' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('일정을 다시 확인해 주세요.');
     expect(fixture.startAt).toBe('2026-11-20T01:00:00.000Z');
   });
   it('exposes only read access for support', async () => {
     show(false);
     expect(await screen.findByText('개막전 · A구장')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('시간 추가 (한국 시간)')).not.toBeInTheDocument();
   });
   it('hides the selection controls when a time is collapsed and retains the count', async () => {
     show();
-    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(2));
+    await screen.findByRole('group', { name: `${formatKstDateShort(stamp)} ${formatKstTime(stamp)}에 경기 배정` });
     const summary = screen.getByText(/1경기/, { selector: 'summary' });
     fireEvent.click(summary);
     expect(summary.closest('details')).not.toHaveAttribute('open');
@@ -162,8 +166,9 @@ describe('league time assignment through the league API', () => {
   });
   it('reports saved-but-refresh-failed separately from a rejected save', async () => {
     show(true, true);
-    await waitFor(() => expect(screen.getAllByRole('combobox')).toHaveLength(2));
-    fireEvent.change(screen.getAllByRole('combobox')[1], { target: { value: 'f1' } });
+    const group = within(await screen.findByRole('group', { name: `${formatKstDateShort(stamp)} ${formatKstTime(stamp)}에 경기 배정` }));
+    fireEvent.click(group.getByRole('checkbox', { name: fixture.title }));
+    fireEvent.click(group.getByRole('button', { name: '선택한 1경기 배정' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('배정은 저장됐지만 최신 대진을 불러오지 못했어요.');
     expect(fixture.startAt).toBe(stamp);
   });
@@ -194,5 +199,19 @@ describe('league time assignment through the league API', () => {
     expect(screen.getByRole('option', { name: '등록된 시간을 선택해 주세요' })).toBeDisabled();
     fireEvent.change(select, { target: { value: stamp } });
     expect(onChange).toHaveBeenCalledWith('2026-11-21T10:00');
+  });
+
+  it('경기가 없으면 시간 배정과 구장 배정 버튼을 숨기고 본문만 보여 준다', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <LeagueTimeAssignment leagueId="l1" fixtures={[]} canWrite fixtureName={f => f.title} refresh={async () => ({ isError: false })} showToast={vi.fn()}>
+          <p>빈 보드 본문</p>
+        </LeagueTimeAssignment>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('빈 보드 본문')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '시간 배정' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '구장 배정' })).toBeNull();
   });
 });

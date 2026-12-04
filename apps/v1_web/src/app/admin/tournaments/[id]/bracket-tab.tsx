@@ -22,7 +22,7 @@ import { knockoutSeedPairs, round12Pairs } from '@/lib/tournament-bracket-gen';
 import { bracketSourceCandidates, bracketSourceSideOptions } from '@/lib/bracket-fixture-tools';
 import { BRACKET_SOURCE_PHASES } from '@/lib/tournament-bracket-rounds';
 import { competitionMatchLabel, tournamentRoundLabel } from '@/lib/tournament-round-label';
-import { AdminDataTable, AdminEmpty } from '@/components/admin';
+import { AdminDataTable, AdminEmpty, AdminRowMenu } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useStartedTeamChangeReason } from '@/components/admin/bracket-canvas/use-started-team-change-reason';
 import { useV1AssignTournamentSlot } from '@/hooks/use-v1-bracket-canvas';
@@ -48,6 +48,7 @@ import {
 } from './tournament-detail-shared';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
+import { useOptionalTournamentAdmin } from './tournament-admin-context';
 import { Button } from '@/components/v1-ui/button';
 import { BracketListSlotTools } from '@/components/admin/bracket-canvas/bracket-list-slot-tools';
 import { CrossGroupRound12Dialog } from '@/components/admin/bracket-canvas/cross-group-round12-dialog';
@@ -133,20 +134,26 @@ function bracketFixtureLabel(f: V1AdminBracketFixture, groups: readonly V1AdminB
 
 export function BracketTab({
   tournamentId,
+  liveBase,
   showToast,
   registrations,
   canWrite,
   tournamentFormat,
+  hasStagePlan = false,
   unscheduledOnly,
 }: {
   tournamentId: string;
+  liveBase?: string;
   showToast: (msg: string, v?: 'success' | 'error') => void;
   registrations: V1AdminTournamentRegistration[];
   canWrite: boolean;
   tournamentFormat?: 'knockout' | 'league' | 'group_knockout' | 'league_knockouts';
+  hasStagePlan?: boolean;
   /** 도구 줄의 「시간 미정 경기만 보기」 — 경기 일정 전체보기 표에서 시간이 있는 경기를 뺀다. */
   unscheduledOnly: boolean;
 }) {
+  const adminCtx = useOptionalTournamentAdmin();
+  const resolvedLiveBase = liveBase ?? adminCtx?.liveBase ?? adminLiveBase(tournamentId);
   const { v1Post, v1Patch } = useV1DataSource();
   const { data: bracket, isPending, isError, error, refetch } = useV1AdminBracket(tournamentId);
   const [round12AutoOpen, setRound12AutoOpen] = useState(false);
@@ -633,7 +640,7 @@ export function BracketTab({
 
     <div className="flex flex-col gap-6">
 
-      {canWrite && tournamentFormat && tournamentFormat !== 'league_knockouts' ? <BracketListSlotTools tournamentId={tournamentId}
+      {canWrite && !hasStagePlan && tournamentFormat && tournamentFormat !== 'league_knockouts' ? <BracketListSlotTools tournamentId={tournamentId}
         groups={groups} slots={bracket?.slots ?? []} registrations={registrations} canWrite={canWrite} showToast={showToast} /> : null}
       {round12AutoOpen ? <CrossGroupRound12Dialog tournamentId={tournamentId} onClose={() => setRound12AutoOpen(false)} showToast={showToast} /> : null}
 
@@ -655,7 +662,7 @@ export function BracketTab({
         )}
       </div>
 
-      {tournamentFormat !== 'league_knockouts' && canWrite ? <BracketGroupQuickAdd
+      {!hasStagePlan && tournamentFormat !== 'league_knockouts' && canWrite ? <BracketGroupQuickAdd
         existingGroups={groups}
         createGroup={createGroup}
         showToast={showToast}
@@ -673,7 +680,7 @@ export function BracketTab({
                 ? <div className="flex justify-end"><Button variant="outline" size="md" onClick={() => setRound12AutoOpen(true)}>12강 진출팀 자동 배정</Button></div> : null}
               <BracketGroupCard
                 tournamentId={tournamentId}
-                structureEditable={canWrite && tournamentFormat !== 'league_knockouts'}
+                structureEditable={canWrite && !hasStagePlan && tournamentFormat !== 'league_knockouts'}
                 nameEditable={canWrite}
                 slots={bracket?.slots ?? []}
                 group={group}
@@ -777,70 +784,88 @@ export function BracketTab({
               // 결과 기록은 Game result-revision 플로우로만 이뤄진다 — 레거시
               // POST/DELETE .../result 는 서버에서 409 TOURNAMENT_RESULT_DERIVED_ONLY로
               // 항상 막혀 있다(tournament-bracket.service.ts). 결과 화면이 그 경기를 골라 연다.
-              // `from=admin`은 붙이지 않는다: 그 파라미터는 세션에 출처를 박제해 같은 대회를
-              // 스태프 표면에서 여는 사람에게까지 '대회 관리로 돌아가기'를 남긴다.
-              const resultConsoleHref = resultsHref(adminLiveBase(tournamentId), f.id);
+              const fixtureLabel = bracketFixtureLabel(f, groups);
+              const resultConsoleHref = resultsHref(resolvedLiveBase, f.id);
               const resultConsoleLabel = f.result ? '결과 고치기' : '결과 확정하러 가기';
-              // 아직 뛰고 있거나 곧 시작할 경기는 결과보다 라이브 운영 콘솔이
-              // 우선이다 — 같은 자리에 "운영 콘솔 열기"를 추가로 노출한다.
               const canOperate = f.status === 'scheduled' || f.status === 'in_progress';
-              const operateHref = `/admin/live/${encodeURIComponent(tournamentId)}/fixtures/${encodeURIComponent(f.id)}/operate`;
+              // 이미 기록된 결과가 있으면 '결과 고치기'를 주 버튼으로, 그 외 예정/진행 중 경기는 '운영 콘솔 열기'를 주 버튼으로 둔다.
+              const primaryIsOperate = canOperate && !f.result;
+              const operateHref = `${resolvedLiveBase}/fixtures/${encodeURIComponent(f.id)}/operate`;
+              const canLinkSources = Object.keys(BRACKET_SOURCE_PHASES).includes(groups.find((group) => group.id === f.groupId)?.phase ?? '');
+              const canDelete = !f.result && !groups.some((group) => group.id === f.groupId && group.bracketTrack?.startsWith('stage:'));
+
               return (
-                <span className="inline-flex max-w-full flex-wrap items-center justify-end gap-2 lg:flex-nowrap">
-                  <button
-                    type="button"
-                      onClick={() => openFixtureEditor(f)}
-                    aria-label={`${bracketFixtureLabel(f, groups)} 수정`}
-                    className="tm-btn tm-btn-sm tm-btn-neutral whitespace-nowrap"
-                  >
-                    <Pencil size={12} aria-hidden="true" /> 수정
-                  </button>
-                  {Object.keys(BRACKET_SOURCE_PHASES).includes(groups.find((group) => group.id === f.groupId)?.phase ?? '') && (
-                    <button type="button" className="tm-chip" onClick={() => {
-                      setSourceFixture(f);
-                      setHomeSource(f.bracketSources?.find((source) => source.side === 'HOME')?.fixtureId ?? '');
-                      setAwaySource(f.bracketSources?.find((source) => source.side === 'AWAY')?.fixtureId ?? '');
-                    }}>진출 연결</button>
-                  )}
-                  {canOperate && (
+                <div className="inline-flex max-w-full items-center justify-end gap-1">
+                  {primaryIsOperate ? (
                     <Link
                       href={operateHref}
-                      aria-label={`${bracketFixtureLabel(f, groups)} 운영 콘솔 열기`}
+                      aria-label={`${fixtureLabel} 운영 콘솔 열기`}
                       className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-[var(--green700)] bg-[var(--green50)] hover:bg-[var(--green100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
                       운영 콘솔 열기
                       <ChevronRight size={12} aria-hidden="true" />
                     </Link>
-                  )}
-                  {/* 결과 입력·수정·삭제 세 버튼이 하나로 합쳐진 자리라, 폭을 좁은 아이콘
-                      버튼이 아니라 라벨이 있는 CTA로 채워 행의 시각적 무게를 유지한다.
-                      aria-label은 시각 텍스트와 동일한 문구를 담는다(WCAG 2.5.3 Label in
-                      Name) — 예전엔 "…콘솔로 이동"으로 시각 텍스트와 달라 스크린리더
-                      사용자가 음성 명령으로 못 찾는 문제가 있었다. */}
-                  <Link
-                    href={resultConsoleHref}
-                    aria-label={`${bracketFixtureLabel(f, groups)} ${resultConsoleLabel}`}
-                    className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-                  >
-                    {resultConsoleLabel}
-                    <ChevronRight size={12} aria-hidden="true" />
-                  </Link>
-                  {/* 경기 기록·운영 감사 기록이 붙은 대진은 스키마상 지울 수 없다. 여기서는
-                      그 사실을 미리 알 수 없으므로(대진 목록 응답에 게임 유무가 없다) 버튼은
-                      그대로 두고, 서버가 409 FIXTURE_NOT_DELETABLE 로 **무엇이 막는지** 알려
-                      주면 그 문구를 아래 onError 가 토스트로 그대로 보여 준다. 예전에는 같은
-                      클릭이 매핑 없는 500("서버 오류")으로 끝났다. */}
-                  {!f.result && !groups.some(group => group.id === f.groupId && group.bracketTrack?.startsWith('stage:')) && (
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteFixture(f)}
-                      aria-label={`${bracketFixtureLabel(f, groups)} 삭제`}
-                      className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium text-[var(--text-muted)] hover:text-red-500 hover:bg-[var(--red50)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  ) : (
+                    <Link
+                      href={resultConsoleHref}
+                      aria-label={`${fixtureLabel} ${resultConsoleLabel}`}
+                      className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
-                      <Trash2 size={13} aria-hidden="true" />
-                    </button>
+                      {resultConsoleLabel}
+                      <ChevronRight size={12} aria-hidden="true" />
+                    </Link>
                   )}
-                </span>
+                  <AdminRowMenu
+                    label={fixtureLabel}
+                    actions={[
+                      {
+                        key: 'edit',
+                        label: '경기 수정',
+                        onSelect: () => openFixtureEditor(f),
+                      },
+                      ...(canLinkSources
+                        ? [
+                            {
+                              key: 'link-sources',
+                              label: '진출 연결',
+                              onSelect: () => {
+                                setSourceFixture(f);
+                                setHomeSource(f.bracketSources?.find((source) => source.side === 'HOME')?.fixtureId ?? '');
+                                setAwaySource(f.bracketSources?.find((source) => source.side === 'AWAY')?.fixtureId ?? '');
+                              },
+                            },
+                          ]
+                        : []),
+                      ...(primaryIsOperate
+                        ? [
+                            {
+                              key: 'result-console',
+                              label: resultConsoleLabel,
+                              href: resultConsoleHref,
+                            },
+                          ]
+                        : canOperate
+                          ? [
+                              {
+                                key: 'operate-console',
+                                label: '운영 콘솔 열기',
+                                href: operateHref,
+                              },
+                            ]
+                          : []),
+                      ...(canDelete
+                        ? [
+                            {
+                              key: 'delete',
+                              label: '경기 삭제',
+                              destructive: true,
+                              onSelect: () => void handleDeleteFixture(f),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                </div>
               );
             }}
           />

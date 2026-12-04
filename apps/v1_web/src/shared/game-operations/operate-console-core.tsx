@@ -1156,7 +1156,7 @@ export function OperateConsoleCore({
     [commandBlocked, ops.clockOffsetMs, currentPeriod, breakEndCapture],
   );
 
-  const { toasts, showToast, dismiss } = useEventToast();
+  const { toasts, showToast, dismiss, pause, resume } = useEventToast();
 
   // 쉬는 시간은 하프타임이 되면 스스로 시작한다. 범위는 `gameDetailBehind` 로 가리지 않은 원본 상세에서 읽는다 —
   // 하프타임에 늦은 기록을 넣으면 상세가 잠깐 뒤처지는데, 그때 범위가 사라지면 타이머가 처음부터 다시 돈다.
@@ -2445,7 +2445,6 @@ export function OperateConsoleCore({
             ) : null
           }
           stickyClass={headerTopClass}
-          overlay={<EventToasts toasts={toasts} onDismiss={dismiss} />}
         />
 
         {penaltyAnchor !== null ? (
@@ -2677,6 +2676,7 @@ export function OperateConsoleCore({
         finishing: commandBlocked,
       })}
       {confirmModal}
+      <EventToasts toasts={toasts} onDismiss={dismiss} onPause={pause} onResume={resume} />
     </div>
   );
 }

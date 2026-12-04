@@ -30,6 +30,7 @@ export type BracketTemplateDialogProps = {
   tournamentId: string;
   format: 'knockout' | 'league' | 'group_knockout';
   allowSplitBracket?: boolean;
+  plannedTeamCount?: number;
   confirmedTeamCount?: number;
   confirmedTeamCountStatus?: 'pending' | 'success' | 'error';
   hasExistingBracket: boolean;
@@ -105,21 +106,24 @@ function TemplateAvailabilityDialog({ open, onClose, error, retry }: { open: boo
   </div>, document.body);
 }
 
-export function LegacyBracketTemplateDialog({ open, tournamentId, format, confirmedTeamCount = 0, confirmedTeamCountStatus = 'success', hasExistingBracket, allowSplitBracket = false, onClose, onApplied, showToast }: BracketTemplateDialogProps) {
+export function LegacyBracketTemplateDialog({ open, tournamentId, format, plannedTeamCount, confirmedTeamCount = 0, confirmedTeamCountStatus = 'success', hasExistingBracket, allowSplitBracket = false, onClose, onApplied, showToast }: BracketTemplateDialogProps) {
   const idPrefix = useId();
   const apply = useV1ApplyBracketTemplate(tournamentId);
   const { confirm, ConfirmModal } = useConfirm();
   const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending: apply.isPending });
   const defaultTeamCount = format === 'league' ? 6 : 8;
-  const initialTeamCount = confirmedTeamCountStatus !== 'success'
-    ? ''
-    : String(confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount);
+  const resolvedPlannedCount = plannedTeamCount !== undefined && plannedTeamCount > 0 ? plannedTeamCount : undefined;
+  const initialTeamCount = resolvedPlannedCount !== undefined
+    ? String(resolvedPlannedCount)
+    : confirmedTeamCountStatus !== 'success'
+      ? ''
+      : String(confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount);
   const initialTeamCountValue = initialTeamCount === '' ? defaultTeamCount : Number(initialTeamCount);
   const draftTouchedRef = useRef(false);
   const wasOpenRef = useRef(open);
   const previousConfirmedCountRef = useRef(confirmedTeamCount);
   const previousConfirmedStatusRef = useRef(confirmedTeamCountStatus);
-  const [size, setSize] = useState<4 | 8 | 12 | 16>(() => recommendedKnockoutSize(confirmedTeamCount) ?? 8);
+  const [size, setSize] = useState<4 | 8 | 12 | 16>(() => recommendedKnockoutSize(resolvedPlannedCount ?? confirmedTeamCount) ?? 8);
   const [thirdPlace, setThirdPlace] = useState(true);
   const [teamCountText, setTeamCountText] = useState(initialTeamCount);
   const [legs, setLegs] = useState<1 | 2>(1);
@@ -139,16 +143,16 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
     if (opening) draftTouchedRef.current = false;
     if (!opening && ((!confirmedCountChanged && !confirmedStatusChanged) || draftTouchedRef.current)) return;
 
-    const nextTeamCount = confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount;
-    setTeamCountText(confirmedTeamCountStatus === 'success' ? String(nextTeamCount) : '');
-    if (confirmedTeamCountStatus !== 'success') return;
+    const nextTeamCount = resolvedPlannedCount ?? (confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount);
+    setTeamCountText(resolvedPlannedCount !== undefined || confirmedTeamCountStatus === 'success' ? String(nextTeamCount) : '');
+    if (resolvedPlannedCount === undefined && confirmedTeamCountStatus !== 'success') return;
     const nextKnockoutSize = recommendedKnockoutSize(nextTeamCount);
     if (nextKnockoutSize !== null) setSize(nextKnockoutSize);
     if (format === 'group_knockout') {
       const nextGroupShape = groupKnockoutShapes(nextTeamCount)[0];
       if (nextGroupShape) setGroupKnockout((current) => applyGroupShape(current, { ...current, ...nextGroupShape }));
     }
-  }, [confirmedTeamCount, confirmedTeamCountStatus, defaultTeamCount, format, open]);
+  }, [confirmedTeamCount, confirmedTeamCountStatus, defaultTeamCount, format, open, resolvedPlannedCount]);
 
   const teamCount = TEAM_COUNT_PATTERN.test(teamCountText) ? Number(teamCountText) : null;
   const teamCountValid = teamCount !== null && teamCount >= 3 && teamCount <= 20;
@@ -187,7 +191,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
           : null;
   const counts = input === null ? null : planBracketTemplateCounts(input);
   const tooLarge = counts !== null && exceedsFixtureLimit(counts);
-  const canSubmit = confirmedTeamCountStatus === 'success' && input !== null && counts !== null && !tooLarge;
+  const canSubmit = (resolvedPlannedCount !== undefined || confirmedTeamCountStatus === 'success') && input !== null && counts !== null && !tooLarge;
 
   const handleSubmit = async () => {
     if (input === null || !canSubmit) return;
@@ -290,8 +294,8 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     };
                     return (
                       <CompetitionTemplateCard key={value} mode="radio" name={`${idPrefix}-size`} value={String(value)}
-                        checked={size === value && value === teamCount} disabled={value !== teamCount}
-                        onChange={() => { draftTouchedRef.current = true; setSize(value); }}
+                        checked={size === value && value === teamCount}
+                        onChange={() => { draftTouchedRef.current = true; setSize(value); setTeamCountText(String(value)); }}
                         graphic={`knockout-${value}` as const} title={`${value}팀 대진 틀`} description={descriptions[value]}
                         meta={plan ? `경기 ${plan.fixtures}개${value !== teamCount ? ' · 참가팀 수와 다름' : ''}` : '이 구성의 대진을 만들 수 없어요.'} />
                     );

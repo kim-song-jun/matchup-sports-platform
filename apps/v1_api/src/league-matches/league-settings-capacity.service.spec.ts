@@ -17,7 +17,7 @@ describe('MD-QA #145 — 실제 리그 설정 함수의 참가팀 정원', () =>
       id: 'league-1', kind: 'regular_league', title: payload.title, rulesText: null as string | null,
       regionId: payload.regionId, scheduledAt: new Date(payload.startsOn), scheduledEndAt: new Date(payload.endsOn),
       registrationDeadlineAt: null as Date | null, plannedFixtureCount: null as number | null,
-      maxTeams: 4 as number | null, minPlayers: 1, maxPlayers: 20,
+      maxTeams: 4 as number | null, minPlayers: 1, maxPlayers: 20 as number | null,
       updatedAt: new Date(payload.expectedUpdatedAt), status: 'draft', sport: { name: '풋살' },
     };
     const transaction = jest.fn();
@@ -98,5 +98,32 @@ describe('MD-QA #145 — 실제 리그 설정 함수의 참가팀 정원', () =>
     await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...payload, title: '이름만 변경' });
     // Then: omission never removes the configured cap.
     expect(h.readRow()).toMatchObject({ title: '이름만 변경', maxTeams: 4, maxPlayers: 20 });
+  });
+
+  it('PATCH는 명단 최소·최대 인원을 저장하고 감사 before/after를 남긴다', async () => {
+    const h = await setup();
+    const result = await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...payload, minPlayers: 5, maxPlayers: 15 });
+    expect(h.readRow()).toMatchObject({ minPlayers: 5, maxPlayers: 15 });
+    expect(result).toMatchObject({ minPlayers: 5, maxPlayers: 15 });
+    expect(h.db.v1AdminActionLog.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      beforeJson: expect.objectContaining({ minPlayers: 1, maxPlayers: 20 }),
+      afterJson: expect.objectContaining({ minPlayers: 5, maxPlayers: 15 }),
+    }) }));
+  });
+
+  it('PATCH에서 maxPlayers를 null로 보내면 명단 상한을 제한 없음으로 저장한다', async () => {
+    const h = await setup();
+    const result = await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...payload, minPlayers: 1, maxPlayers: null });
+    expect(h.readRow()).toMatchObject({ minPlayers: 1, maxPlayers: null });
+    expect(result).toMatchObject({ minPlayers: 1, maxPlayers: null });
+  });
+
+  it('최소 인원이 최대 인원보다 많으면 422 LEAGUE_ROSTER_RANGE_INVALID 로 거절하고 저장하지 않는다', async () => {
+    const h = await setup();
+    await expect(updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...payload, minPlayers: 25 }))
+      .rejects.toMatchObject({ status: 422, response: { code: 'LEAGUE_ROSTER_RANGE_INVALID' } });
+    expect(h.readRow()).toMatchObject({ minPlayers: 1, maxPlayers: 20 });
+    expect(h.db.v1Tournament.update).not.toHaveBeenCalled();
+    expect(h.db.v1AdminActionLog.create).not.toHaveBeenCalled();
   });
 });

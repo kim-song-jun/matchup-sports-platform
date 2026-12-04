@@ -81,15 +81,28 @@ export function BracketCanvasNode({
     const assignable = canWrite && !locked && (direct || (slot !== null && isSlotAssignable(slot)));
     const placing = assignable && pendingRegistrationId !== null;
     const filled = (side === 'HOME' ? fixture.homeRegistrationId : fixture.awayRegistrationId) !== null;
+    const dragRegId =
+      assignable && filled
+        ? (slot?.registrationId ?? (side === 'HOME' ? fixture.homeRegistrationId : fixture.awayRegistrationId))
+        : null;
     const place = (registrationId: string) => (direct ? onAssignDirect(fixture.id, side, registrationId) : slot !== null && onAssign(slot.id, registrationId));
     const sideScore = score === null ? null : side === 'HOME' ? score.home : score.away;
     return (
       <div
         key={side}
         data-side={side}
+        draggable={dragRegId !== null}
         // The divider is drawn over the row instead of being a border, so the team button fills the full 44px row.
-        className="tm-on-tint relative before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[var(--border)]"
+        className={`tm-on-tint relative before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[var(--border)]${dragRegId !== null ? ' cursor-grab' : ''}`}
         style={{ height: CANVAS_ROW_HEIGHT, background: filled && slot?.kind === 'BYE' ? 'var(--blue50)' : undefined }}
+        onDragStart={
+          dragRegId !== null
+            ? (event: DragEvent) => {
+                event.dataTransfer.setData(REGISTRATION_DRAG_MIME, dragRegId);
+                event.dataTransfer.effectAllowed = 'move';
+              }
+            : undefined
+        }
         onDragOver={assignable ? (event: DragEvent) => event.preventDefault() : undefined}
         onDrop={
           assignable

@@ -9,6 +9,7 @@ const search = vi.hoisted(() => ({ query: 'status=active' }));
 const listItems = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>> }));
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/users',
   useSearchParams: () => new URLSearchParams(search.query),
   useRouter: () => ({ push: vi.fn() }),
 }));
@@ -147,10 +148,11 @@ describe('AdminUsersPage — 소개·필터 설명 정리', () => {
     search.query = 'status=active';
   });
 
-  it('제목 아래 소개 문장이 없고, 필터 설명은 한 줄 + ⓘ 로 접혀 있다가 누르면 세 문단이 펼쳐진다', () => {
+  it('제목 아래 소개 문장이 없고, 필터 설명은 상세 필터 안에 한 줄 + ⓘ 로 접혀 있다가 누르면 세 문단이 펼쳐진다', () => {
     render(<AdminUsersPage />);
 
     expect(screen.queryByText('플랫폼 전체 회원의 상태를 검색하고 관리해요.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /상세 필터/ }));
     expect(screen.getByText('여러 개 고를 수 있어요 · 숫자는 겹쳐서 더해도 전체와 달라요')).toBeTruthy();
     expect(screen.queryByText(/필수정보 완료는 가입 시 약관/)).toBeNull();
 

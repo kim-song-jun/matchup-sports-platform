@@ -22,6 +22,10 @@
   .tm-filter-layer {
     width: min(100%, 600px);
   }
+
+  .tm-filter-sheet-handle {
+    display: none;
+  }
 }
 
 /* ─── Desktop (≥1024): full desktop shell ──────────────────────────────────── */

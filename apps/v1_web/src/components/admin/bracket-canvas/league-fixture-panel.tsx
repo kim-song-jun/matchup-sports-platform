@@ -143,8 +143,25 @@ export function LeagueFixturePanel({
         </div>
       );
     }
-    if (!bothTeamsSet) return <p className="tm-text-caption" style={MUTED}>양쪽 팀이 정해지면 점수를 넣을 수 있어요.</p>;
-    if (!canWrite) return null;
+    if (!bothTeamsSet) {
+      return (
+        <div className="flex flex-col items-start gap-2">
+          <p className="tm-text-caption" style={MUTED}>양쪽 팀이 정해지면 점수를 넣을 수 있어요.</p>
+          {game.state === 'SCHEDULED' ? (
+            <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+              콘솔 열기
+            </Link>
+          ) : null}
+        </div>
+      );
+    }
+    if (!canWrite) {
+      return game.state === 'SCHEDULED' ? (
+        <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+          콘솔 열기
+        </Link>
+      ) : null;
+    }
     return (
       <div className="flex flex-col gap-2">
         {revision !== null ? (
@@ -169,6 +186,11 @@ export function LeagueFixturePanel({
             );
           }}
         />
+        {game.state === 'SCHEDULED' ? (
+          <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+            콘솔 열기
+          </Link>
+        ) : null}
       </div>
     );
   };

@@ -22,8 +22,9 @@ export function parseInfoEditParam(raw: string | null): TournamentInfoSectionKey
 const adminBasePath = (tournamentId: string) => `/admin/tournaments/${tournamentId}`;
 
 /** 스태프 면·샘플처럼 `/admin` 이 아닌 곳에서 쓰면 그 대회 경로를 `basePath` 로 넘긴다. */
-export function tournamentInfoHref(tournamentId: string, section: TournamentInfoSectionKey, basePath?: string): string {
-  return `${basePath ?? adminBasePath(tournamentId)}/info?edit=${section}`;
+export function tournamentInfoHref(tournamentId: string, section: TournamentInfoSectionKey, basePath?: string, field?: string): string {
+  const base = `${basePath ?? adminBasePath(tournamentId)}/info?edit=${section}`;
+  return field ? `${base}&field=${encodeURIComponent(field)}` : base;
 }
 
 export type InfoNeedTier = 'required' | 'review' | 'optional';
@@ -55,9 +56,17 @@ export interface InfoNeed {
   readonly href?: string;
 }
 
+const NEED_FOCUS_FIELD: Partial<Record<InfoNeedKey, string>> = {
+  venue: 'venue',
+  'roster-deadline': 'rosterDeadlineAt',
+  'bank-account': 'bankAccount',
+  'registration-deadline': 'registrationDeadlineAt',
+  'scheduled-at': 'scheduledAt',
+};
+
 /** 소비처는 `href` 를 직접 읽지 않고 이 함수로 이동 경로를 얻는다. */
 export function infoNeedHref(need: InfoNeed, tournamentId: string, basePath?: string): string {
-  return need.href ?? tournamentInfoHref(tournamentId, need.section, basePath);
+  return need.href ?? tournamentInfoHref(tournamentId, need.section, basePath, NEED_FOCUS_FIELD[need.key]);
 }
 
 function hasPrizeInfo(t: V1Tournament): boolean {
@@ -117,7 +126,7 @@ export function tournamentInfoNeeds(t: V1Tournament, basePath?: string): InfoNee
       detail: '마감이 없으면 경기 직전까지 선수단이 바뀌어요.',
     });
   }
-  if (t.entryFee > 0 && !t.bankAccount?.trim()) {
+  if (t.entryFee > 0 && (!t.bankName?.trim() || !t.bankAccount?.trim() || !t.bankHolder?.trim())) {
     required.push({
       key: 'bank-account',
       section: 'entry',

@@ -71,8 +71,9 @@ type EditorScope =
 export function FixtureMetadataEditor(props: {
   tournamentId: string; fixture: V1AdminBracketFixture; groups: readonly V1AdminBracketGroup[];
   fixtures: readonly V1AdminBracketFixture[]; slots: readonly V1AdminBracketSlot[]; canWrite: boolean;
+  showWinnerTargetDirect?: boolean;
 } & EditorScope) {
-  const { tournamentId, fixture, groups, fixtures, slots, canWrite } = props;
+  const { tournamentId, fixture, groups, fixtures, slots, canWrite, showWinnerTargetDirect = false } = props;
   const showToast = props.scope === 'time-venue' ? null : props.showToast;
   const id = useId();
   const mutation = useV1UpdateFixture(tournamentId);
@@ -174,10 +175,15 @@ export function FixtureMetadataEditor(props: {
     {venueInBasic ? venuePicker : <CompetitionFieldPicker tournamentId={tournamentId} value={fieldId} onChange={value => editPlace(() => { setFieldId(value); setClearPlace(!value); if (!value) setVenue(null); })}
       disabled={disabled} allowNew={false} allowEmpty emptyLabel="구장 미정" />}
     {showToast === null ? venueExtras : <>
+    {showWinnerTargetDirect ? (
+      <WinnerTargetField tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} canWrite={canWrite} showToast={showToast} />
+    ) : null}
     <div className="flex flex-col gap-1">
       <button type="button" className="tm-btn tm-btn-sm tm-btn-outline self-start min-h-[44px]" aria-expanded={moreOpen} aria-controls={moreOpen ? moreId : undefined}
         onClick={() => setMoreOpen(open => !open)}>{moreOpen ? '접기' : '더 보기'}</button>
-      <p className="tm-text-caption text-[var(--text-muted)]">표시 문구 · 경기 방식 · 번호 · 이긴 팀이 갈 경기</p>
+      <p className="tm-text-caption text-[var(--text-muted)]">
+        {showWinnerTargetDirect ? '표시 문구 · 경기 방식 · 번호' : '표시 문구 · 경기 방식 · 번호 · 이긴 팀이 갈 경기'}
+      </p>
     </div>
     {moreOpen ? <div id={moreId} className="flex flex-col gap-3">
       <FixtureLabelFields fixture={fixture} groups={groups} fixtures={fixtures} slots={slots} value={labels} onChange={value => edit(() => setLabels(value))} disabled={disabled} />
@@ -195,7 +201,9 @@ export function FixtureMetadataEditor(props: {
         <input id={`${id}-number`} className="tm-input" type="number" min={1} max={2147483647} step={1} value={number} disabled={disabled} onChange={event => edit(() => setNumber(event.target.value))} />
       </label>
       {venueExtras}
-      <WinnerTargetField tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} canWrite={canWrite} showToast={showToast} />
+      {!showWinnerTargetDirect ? (
+        <WinnerTargetField tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} canWrite={canWrite} showToast={showToast} />
+      ) : null}
     </div> : null}
     </>}
     {error ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{error}</p> : null}

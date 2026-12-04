@@ -174,6 +174,11 @@ describe('LeagueFixturePanel — 결과', () => {
     expect(mocks.formProps[mocks.formProps.length - 1]).toMatchObject({ errorMessage: '명단을 맞추는 중이에요. 잠시 뒤 다시 눌러 주세요.' });
   });
 
+  it('시작 전 경기에서도 라이브 콘솔 열기 링크를 제공한다', () => {
+    renderPanel(nodeOf({ ...TEAMS_FILLED, game: READY_GAME }));
+    expect(screen.getByRole('link', { name: '콘솔 열기' })).toHaveAttribute('href', '/admin/live/league-1/fixtures/fx-1/operate');
+  });
+
   it('팀이 비어 있으면 점수 폼 대신 안내만 보인다', () => {
     renderPanel(nodeOf({ game: READY_GAME }));
     expect(screen.getByText('양쪽 팀이 정해지면 점수를 넣을 수 있어요.')).toBeInTheDocument();

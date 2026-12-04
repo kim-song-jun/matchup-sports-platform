@@ -70,7 +70,7 @@ describe('TournamentSponsorsTab permissions', () => {
     expect(screen.getByRole('status')).toHaveTextContent('조회 전용 권한');
     expect(screen.queryByRole('button', { name: '협찬 추가' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '수정' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '비공개' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /더보기$/ })).not.toBeInTheDocument();
   });
 
   it('keeps create, edit, and deactivate affordances for mutation-capable admins', async () => {
@@ -88,6 +88,17 @@ describe('TournamentSponsorsTab permissions', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '협찬 추가' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '수정' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '비공개' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '서울 스포츠랩 더보기' })).toBeEnabled();
+  });
+
+  it('requires confirmation before deactivating a sponsor', async () => {
+    const user = userEvent.setup();
+    render(<TournamentSponsorsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: '서울 스포츠랩 더보기' }));
+    await user.click(screen.getByRole('button', { name: '비공개' }));
+    expect(deactivateMutate).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: '비공개로 전환' }));
+    expect(deactivateMutate).toHaveBeenCalledWith('sponsor-1', expect.any(Object));
   });
 });

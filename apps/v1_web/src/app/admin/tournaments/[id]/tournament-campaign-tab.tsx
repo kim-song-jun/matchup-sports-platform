@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, FilePenLine, Globe2 } from 'lucide-react';
+import Link from 'next/link';
+import { Copy, ExternalLink, Eye, FilePenLine, Globe2 } from 'lucide-react';
 import { AdminEmpty } from '@/components/admin';
 import { TournamentCampaignTemplate } from '@/components/tournaments/tournament-campaign-template';
 import {
@@ -116,6 +117,16 @@ export function TournamentCampaignTab({
 
   const slugLocked = campaign.publishedAt !== null;
   const transitions = allowedTournamentCampaignTransitions(campaign.status);
+  const publicCampaignPath = `/tournaments/campaigns/${encodeURIComponent(campaign.slug)}`;
+
+  const handleCopyUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${publicCampaignPath}`);
+      showToast('캠페인 주소를 복사했어요.', 'success');
+    } catch {
+      showToast('주소를 복사하지 못했어요.', 'error');
+    }
+  };
 
   return (
     <div className="tm-content-enter grid gap-6">
@@ -126,7 +137,26 @@ export function TournamentCampaignTab({
               <h2 id="campaign-admin-heading" className="text-base font-bold tracking-tight text-[var(--text-strong)]">캠페인 운영</h2>
               <span className={tournamentCampaignStatusBadgeClass(campaign.status)}>{TOURNAMENT_CAMPAIGN_STATUS_LABEL[campaign.status]}</span>
             </div>
-            <p className="mt-2 break-all text-sm font-medium text-[var(--text-body)]">{campaign.slug}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <p className="break-all text-sm font-medium text-[var(--text-body)]">{campaign.slug}</p>
+              <Link
+                href={publicCampaignPath}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tm-text-caption inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 font-semibold text-[var(--blue700)] underline underline-offset-2"
+              >
+                <ExternalLink size={13} aria-hidden="true" />
+                공개 페이지 열기
+              </Link>
+              <button
+                type="button"
+                onClick={() => void handleCopyUrl()}
+                className="tm-btn tm-btn-sm tm-btn-outline"
+              >
+                <Copy size={13} aria-hidden="true" />
+                링크 복사
+              </button>
+            </div>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               {campaign.status === 'archived'
                 ? '보관되어도 캠페인 행과 주소는 유지돼요.'

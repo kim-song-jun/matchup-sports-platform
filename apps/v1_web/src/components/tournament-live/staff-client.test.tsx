@@ -9,9 +9,10 @@ const mocks = vi.hoisted(() => ({
   grantMutate: vi.fn(),
   revokeMutate: vi.fn(),
   createFieldMutate: vi.fn(),
+  updateFieldMutate: vi.fn(),
   importFieldPlacesMutate: vi.fn(),
   // 테스트마다 필드 목록을 바꿀 수 있게 한다(빈 목록 케이스가 이 이슈의 핵심).
-  fieldsResult: vi.fn(() => ({ data: { items: [{ id: 'field-1', name: '1번 코트' }] } })),
+  fieldsResult: vi.fn(() => ({ data: { items: [{ id: 'field-1', name: '1번 코트', version: 1, active: true }] } })),
   // 배정 현황 목록. 빈 목록 상태를 보려고 테스트마다 바꾼다.
   staffRows: [] as unknown[],
   // Kind of the tournament the grant dialog is open for; undefined means unknown (treated as a tournament).
@@ -70,6 +71,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1GrantTournamentStaff: () => ({ mutate: mocks.grantMutate, isPending: false }),
   useV1RevokeTournamentStaff: () => ({ mutate: mocks.revokeMutate, isPending: false }),
   useV1CreateTournamentField: () => ({ mutate: mocks.createFieldMutate, isPending: false }),
+  useV1UpdateTournamentField: () => ({ mutate: mocks.updateFieldMutate, isPending: false }),
   useV1TournamentStaffCandidateSearch: () => mocks.candidateSearchResult(),
 }));
 
@@ -97,8 +99,9 @@ describe('StaffClient', () => {
     mocks.grantMutate.mockReset();
     mocks.revokeMutate.mockReset();
     mocks.createFieldMutate.mockReset();
+    mocks.updateFieldMutate.mockReset();
     mocks.importFieldPlacesMutate.mockReset();
-    mocks.fieldsResult.mockReturnValue({ data: { items: [{ id: 'field-1', name: '1번 코트' }] } });
+    mocks.fieldsResult.mockReturnValue({ data: { items: [{ id: 'field-1', name: '1번 코트', version: 1, active: true }] } });
     mocks.tournamentKind = undefined;
     mocks.staffRows = [DIRECTOR_ROW, FIELD_OPERATOR_ROW];
     mocks.candidateSearchResult.mockReturnValue({
@@ -439,7 +442,7 @@ describe('StaffClient', () => {
    */
   it('이미 있는 이름(대소문자·공백만 다름)으로는 구장을 등록할 수 없다', async () => {
     setRole('PLATFORM_OPS');
-    mocks.fieldsResult.mockReturnValue({ data: { items: [{ id: 'field-1', name: 'A구장' }] } });
+    mocks.fieldsResult.mockReturnValue({ data: { items: [{ id: 'field-1', name: 'A구장', version: 1, active: true }] } });
     const user = userEvent.setup();
     render(<StaffClient tournamentId="t-1" />);
 
@@ -477,5 +480,78 @@ describe('StaffClient', () => {
     await user.click(within(modal).getByRole('button', { name: '배정하기' }));
     expect(within(modal).getByRole('alert')).toHaveTextContent('등록된 구장이 없어');
     expect(mocks.grantMutate).not.toHaveBeenCalled();
+  });
+
+  it('배정 모달에서 고른 구장이 비활성화되면 선택이 해제되고 제출을 막는다', async () => {
+    setRole('PLATFORM_OPS');
+    mocks.fieldsResult.mockReturnValue({
+      data: {
+        items: [
+          { id: 'field-1', name: 'A구장', version: 1, active: true },
+          { id: 'field-2', name: 'B구장', version: 1, active: true },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    const { rerender } = render(<StaffClient tournamentId="t-1" />);
+
+    await user.click(screen.getByRole('button', { name: '스태프 배정' }));
+    await user.selectOptions(screen.getByLabelText('역할'), 'FIELD_OPERATOR');
+    await pickCandidate(user, '이승민');
+    await user.selectOptions(screen.getByLabelText(/담당 구장/), 'field-1');
+
+    mocks.fieldsResult.mockReturnValue({
+      data: {
+        items: [
+          { id: 'field-1', name: 'A구장', version: 2, active: false },
+          { id: 'field-2', name: 'B구장', version: 1, active: true },
+        ],
+      },
+    });
+    rerender(<StaffClient tournamentId="t-1" />);
+
+    const modal = screen.getByRole('dialog');
+    expect(within(modal).getByLabelText(/담당 구장/)).toHaveValue('');
+    await user.click(within(modal).getByRole('button', { name: '배정하기' }));
+    expect(within(modal).getByRole('alert')).toHaveTextContent('구장 담당자는 담당 구장을 골라야 해요.');
+    expect(mocks.grantMutate).not.toHaveBeenCalled();
+  });
+
+  it('플랫폼 운영자가 구장 이름 변경과 사용 상태 토글을 실행하면 updateField 뮤테이션이 나간다', async () => {
+    setRole('PLATFORM_OPS');
+    mocks.fieldsResult.mockReturnValue({ data: { items: [{ id: 'field-1', name: '1번 코트', version: 3, active: true }] } });
+    const user = userEvent.setup();
+    render(<StaffClient tournamentId="t-1" />);
+
+    await user.click(screen.getByRole('button', { name: '1번 코트 이름 변경' }));
+    const input = screen.getByLabelText('1번 코트 새 이름');
+    await user.clear(input);
+    await user.type(input, '메인 코트');
+    await user.click(screen.getByRole('button', { name: '저장' }));
+
+    expect(mocks.updateFieldMutate).toHaveBeenCalledWith(
+      { fieldId: 'field-1', expectedVersion: 3, name: '메인 코트', syncAssignedFixtures: true },
+      expect.any(Object),
+    );
+
+    await user.click(screen.getByRole('button', { name: '취소' }));
+    await user.click(screen.getByRole('button', { name: '1번 코트 사용 안 함' }));
+    expect(mocks.updateFieldMutate).toHaveBeenCalledWith(
+      { fieldId: 'field-1', expectedVersion: 3, active: false },
+      expect.any(Object),
+    );
+  });
+
+  it('대회 운영자는 구장이 없을 때 플랫폼 운영자 요청 안내를 본다', async () => {
+    setRole('TOURNAMENT_DIRECTOR');
+    mocks.fieldsResult.mockReturnValue({ data: { items: [] } });
+    const user = userEvent.setup();
+    render(<StaffClient tournamentId="t-1" />);
+
+    await user.click(screen.getByRole('button', { name: '스태프 배정' }));
+    await user.selectOptions(screen.getByLabelText('역할'), 'FIELD_OPERATOR');
+    const modal = screen.getByRole('dialog');
+    const helpId = within(modal).getByLabelText(/담당 구장/).getAttribute('aria-describedby');
+    expect(document.getElementById(helpId!)?.textContent).toContain('플랫폼 운영자에게 구장 등록을 요청해 주세요.');
   });
 });

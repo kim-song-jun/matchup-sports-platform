@@ -231,11 +231,9 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
     title,
     sportId,
     regionId,
-    // `type="date"` 값(YYYY-MM-DD)에 시각을 붙이지 않고 new Date()에 바로
-    // 넘기면 UTC 자정으로 파싱돼 KST 기준 날짜가 하루 앞으로 밀린다.
-    // 시각을 명시해 로컬 타임존으로 파싱한다.
-    startsOn: new Date(`${startsOn}T00:00:00`).toISOString(),
-    endsOn: new Date(`${endsOn}T23:59:59.999`).toISOString(),
+    // `type="date"` 값(YYYY-MM-DD)은 브라우저/테스트 타임존과 무관하게 항상 KST(+09:00) 기준으로 변환한다.
+    startsOn: new Date(`${startsOn}T00:00:00.000+09:00`).toISOString(),
+    endsOn: new Date(`${endsOn}T23:59:59.999+09:00`).toISOString(),
     teamIds: selectedTeams.map((t) => t.id),
     ...(genderCategory !== '' ? { genderCategory } : {}),
     ...(prefill !== undefined ? { previousLeagueId: prefill.previousLeagueId } : {}),

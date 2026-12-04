@@ -1,4 +1,4 @@
-import { getLeagueSettings, updateLeagueSettings } from './league-settings';
+import { assertLeagueRosterRange, getLeagueSettings, updateLeagueSettings } from './league-settings';
 import { linkNextSeason, listNextSeasonCandidates, unlinkNextSeason } from './league-season-link-admin';
 import { UpdateLeagueSettingsDto } from './dto/league-settings.dto';
 import { countPendingCapacityReservations } from '../tournaments/registration-capacity';
@@ -136,16 +136,6 @@ function toKstScheduleLog(startAts: readonly Date[]): { dates: string[]; time: s
       .format(at)
       .split(' ');
   return { dates: startAts.map((at) => parts(at)[0]), time: parts(startAts[0])[1] };
-}
-
-/** 팀 명단 인원 범위. maxPlayers 가 null(제한 없음)이면 최소만 본다. */
-function assertLeagueRosterRange(minPlayers: number | undefined, maxPlayers: number | null | undefined): void {
-  if (minPlayers !== undefined && maxPlayers !== undefined && maxPlayers !== null && minPlayers > maxPlayers) {
-    throw new UnprocessableEntityException({
-      code: 'LEAGUE_ROSTER_RANGE_INVALID',
-      message: '최소 인원이 최대 인원보다 많아요.',
-    });
-  }
 }
 
 /**

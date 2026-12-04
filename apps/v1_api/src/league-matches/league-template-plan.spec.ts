@@ -4,6 +4,8 @@ const pairKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 describe('planLeagueTemplate', () => {
   it.each([
+    { teamCount: 2, legs: 1 as const, fixtures: 1, rounds: 1 },
+    { teamCount: 2, legs: 2 as const, fixtures: 2, rounds: 2 },
     { teamCount: 3, legs: 1 as const, fixtures: 3, rounds: 3 },
     { teamCount: 4, legs: 1 as const, fixtures: 6, rounds: 3 },
     { teamCount: 4, legs: 2 as const, fixtures: 12, rounds: 6 },
@@ -33,7 +35,7 @@ describe('planLeagueTemplate', () => {
   });
 
   it('한 라운드에 같은 자리가 두 번 나오지 않고 자리 번호는 1..teamCount 안이다', () => {
-    for (const teamCount of [3, 4, 7, 12, 20]) {
+    for (const teamCount of [2, 3, 4, 7, 12, 20]) {
       const plan = planLeagueTemplate({ teamCount, legs: 2 });
       const seen = new Set<string>();
       for (const fixture of plan.fixtures) {

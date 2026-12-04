@@ -47,6 +47,22 @@ export class UpdateLeagueSettingsDto {
   @Max(2147483647)
   maxTeams?: number | null;
 
+  /** 팀 명단 최소 인원. 생략하면 기존 값을 유지한다. */
+  @Transform(({ obj }) => obj.minPlayers, { toClassOnly: true })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  minPlayers?: number;
+
+  /** 팀 명단 최대 인원. 생략은 기존 유지, null은 제한 없음으로 변경한다. */
+  @Transform(({ obj }) => obj.maxPlayers, { toClassOnly: true })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  maxPlayers?: number | null;
+
   /** 생략은 기존 성별 유지. 이 화면에는 미지정으로 되돌리는 길을 두지 않는다. */
   @IsOptional()
   @IsIn(TOURNAMENT_GENDER_CATEGORIES, { message: '성별 카테고리가 올바르지 않아요.' })

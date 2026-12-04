@@ -16,10 +16,14 @@ export default function LeagueRulesSection({ leagueId }: { leagueId: string }) {
   if (!series) return null;
 
   return (
-    <div className="tm-content-enter">
-      <TournamentPeriodSettingsEditor tournamentId={leagueId} canWrite={canWrite} showToast={showToast} />
-      <LeagueDisciplineSettings league={series} canWrite={canWrite} showToast={showToast} />
-      <LeagueTeamFoulThresholdSettings league={series} canWrite={canWrite} showToast={showToast} />
+    <div className="tm-content-enter flex flex-col gap-6">
+      <div className="[&>section]:mb-0">
+        <TournamentPeriodSettingsEditor tournamentId={leagueId} canWrite={canWrite} showToast={showToast} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 items-start [&>section]:mb-0">
+        <LeagueDisciplineSettings league={series} canWrite={canWrite} showToast={showToast} />
+        <LeagueTeamFoulThresholdSettings league={series} canWrite={canWrite} showToast={showToast} />
+      </div>
       <AdminToasts toasts={toasts} />
     </div>
   );

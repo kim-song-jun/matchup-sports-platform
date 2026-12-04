@@ -2,6 +2,7 @@
 
 import { AdminToasts, useAdminToast } from '@/components/admin';
 import { RegistrationsTab } from '@/app/admin/tournaments/[id]/registrations-tab';
+import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
 import { describeLeagueRegistrationWindow } from '@/lib/league-registration-copy';
 import { deriveRegistrationSetupSteps } from '@/lib/league-registration-setup';
@@ -20,6 +21,7 @@ import { LeagueFeeCard } from './league-fee-card';
  */
 export default function LeagueRegistrationsClient({ leagueId }: { leagueId: string }) {
   const { toasts, showToast } = useAdminToast();
+  const canWrite = useAdminCanWrite();
   const { data: league } = useV1AdminLeagueMatch(leagueId);
   const registrationOpen = league?.registrationOpen ?? false;
 
@@ -28,6 +30,7 @@ export default function LeagueRegistrationsClient({ leagueId }: { leagueId: stri
         entryFeeConfigured: league.entryFeeConfiguredAt !== null,
         registrationOpen,
         activeRegistrationCount: league.activeRegistrationCount,
+        lifecycleStatus: league.lifecycleStatus,
       })
     : null;
 
@@ -48,12 +51,12 @@ export default function LeagueRegistrationsClient({ leagueId }: { leagueId: stri
       {league ? (
         <section aria-label="접수 상태" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
           <div className="mb-1 flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-[var(--text-strong)]">접수 상태</p>
+            <p className="tm-text-label font-semibold text-[var(--text-strong)]">접수 상태</p>
             <span className={`tm-badge ${registrationOpen ? 'tm-badge-blue' : 'tm-badge-grey'}`}>
               {registrationOpen ? '신청 받는 중' : leagueLifecycleLabel(league.lifecycleStatus ?? '')}
             </span>
           </div>
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="tm-text-caption text-[var(--text-muted)]">
             {describeLeagueRegistrationWindow({
               status: league.lifecycleStatus,
               registrationOpen,
@@ -67,7 +70,7 @@ export default function LeagueRegistrationsClient({ leagueId }: { leagueId: stri
           `LEAGUE_CANCEL_REASON_REQUIRED` 로 막는데 화면이 사유를 안 받아서, 그동안
           **어드민이 리그 신청을 거부할 방법이 아예 없었다.** 대회 화면은 이 값을 안 넘겨
           기존 계약(선택)이 그대로 유지된다. */}
-      <RegistrationsTab tournamentId={leagueId} showToast={showToast} canWrite requireCancelReason admissionsBlockedReason={!league ? '리그 상태를 불러온 뒤 참가 확정·대기 처리를 할 수 있어요.' : league.lifecycleStatus === 'completed' || league.lifecycleStatus === 'cancelled' ? '종료·취소된 리그에서는 참가 확정·대기 처리를 할 수 없어요.' : null} isFreeEntry={league?.entryFee === 0} />
+      <RegistrationsTab tournamentId={leagueId} showToast={showToast} canWrite={canWrite} requireCancelReason admissionsBlockedReason={!league ? '리그 상태를 불러온 뒤 참가 확정·대기 처리를 할 수 있어요.' : league.lifecycleStatus === 'completed' || league.lifecycleStatus === 'cancelled' ? '종료·취소된 리그에서는 참가 확정·대기 처리를 할 수 없어요.' : null} isFreeEntry={league?.entryFee === 0} />
       <AdminToasts toasts={toasts} />
     </div>
   );

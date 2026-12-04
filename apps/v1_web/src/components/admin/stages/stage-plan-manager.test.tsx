@@ -346,7 +346,7 @@ describe('단계별 참가팀 확정', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(onClose).toHaveBeenCalledTimes(1);
   });
-  it('미정 자리를 null로 저장한 초안을 확정 성공으로 표시하지 않는다', async () => {
+  it('미정 자리를 null로 저장한 초안을 확정 성공으로 표시하지 않고 초안 저장 상태를 알린다', async () => {
     let view = data(), payload: unknown;
     server.use(http.get(base, () => success(view)), http.put(`${base}/assignment`, async ({ request }) => {
       payload = await request.json(); view = { ...view, revision: 2, pools: view.pools.map(pool => ({ ...pool, assigned: false, registrationIds: ['r1', null] })) }; return success(view);
@@ -356,6 +356,7 @@ describe('단계별 참가팀 확정', () => {
     await waitFor(() => expect(payload).toMatchObject({ draft: true, registrationIds: ['r1', null], expectedRevision: 1 }));
     await waitFor(() => expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue('r1'));
     expect(screen.getByRole('combobox', { name: '2번 자리' })).toHaveValue('');
+    expect(screen.getByText('배정 초안을 저장했어요.')).toBeInTheDocument();
     expect(screen.queryByText('참가팀을 확정했어요.')).not.toBeInTheDocument();
   });
   it('실제 선택·확정 payload를 보내고 서버의 확정 배정으로 갱신한다', async () => {

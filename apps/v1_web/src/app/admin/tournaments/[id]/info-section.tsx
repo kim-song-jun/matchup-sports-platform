@@ -8,7 +8,7 @@ import { InfoBadge } from './info-forms/form-kit';
 import { INFO_SECTIONS } from './info-forms/registry';
 import type { InfoSummaryContext } from './info-forms/types';
 import { InfoSectionSheet } from './info-section-sheet';
-import { tournamentInfoNeeds, type InfoNeed, type InfoNeedKey, type TournamentInfoSectionKey } from './info-sections';
+import { TOURNAMENT_INFO_SECTION_META, tournamentInfoNeeds, type InfoNeed, type InfoNeedKey, type TournamentInfoSectionKey } from './info-sections';
 import { InfoSummaryCard } from './info-summary-card';
 import { useTournamentAdmin } from './tournament-admin-context';
 import { useInfoEditParam } from './use-info-edit-param';
@@ -34,7 +34,7 @@ export function TournamentInfoSection() {
   const { data: sports } = useV1MasterSports();
   const { data: lineupOptions } = useV1LineupSizeOptions(tournament?.sportId ?? null);
   const { data: periods } = useTournamentPeriodSettings(id);
-  const { section, open, close } = useInfoEditParam();
+  const { section, field, open, close } = useInfoEditParam();
 
   // 불러오는 중·실패는 셸(layout)이 보여 준다.
   if (!tournament) return null;
@@ -62,7 +62,7 @@ export function TournamentInfoSection() {
           {canWrite
             ? needSections.map((key: TournamentInfoSectionKey) => (
                 <Button key={key} type="button" variant="ghost" size="sm" className="text-[var(--orange700)]" onClick={() => open(key)}>
-                  {joinLabels(needs.filter((need) => need.section === key))} 입력하기
+                  {TOURNAMENT_INFO_SECTION_META[key].title} 입력하기
                 </Button>
               ))
             : null}
@@ -80,7 +80,7 @@ export function TournamentInfoSection() {
           key={editing.key}
           definition={editing}
           initialTournament={tournament}
-          focusField={focusNeed ? NEED_FIELD[focusNeed.key] : undefined}
+          focusField={field ?? (focusNeed ? NEED_FIELD[focusNeed.key] : undefined)}
           onClose={close}
           onSaved={(message) => showToast(message, 'success')}
         />

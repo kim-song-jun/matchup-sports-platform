@@ -61,7 +61,7 @@ export function TournamentSponsorForm({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-full p-2 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)]"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)]"
             aria-label="수정 취소"
           >
             <X size={16} aria-hidden="true" />

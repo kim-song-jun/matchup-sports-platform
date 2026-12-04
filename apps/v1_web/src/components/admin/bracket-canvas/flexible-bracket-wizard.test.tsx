@@ -5,7 +5,11 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BracketTemplateDialog } from './bracket-template-dialog';
 
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminTournamentRegistrations: () => ({ data: { items: [] }, isPending: false }), useV1AdminTournament: () => ({ data: undefined }) }));
+const hookMocks = vi.hoisted(() => ({ items: [] as Array<{ id: string; teamName: string; status: string }> }));
+vi.mock('@/hooks/use-v1-api', () => ({
+  useV1AdminTournamentRegistrations: () => ({ data: { items: hookMocks.items }, isPending: false }),
+  useV1AdminTournament: () => ({ data: undefined }),
+}));
 const success = (data: unknown) => HttpResponse.json({ status: 'success', data });
 const base = '*/api/v1/admin/tournaments/t-1/bracket/template';
 const plan = { groups: [{ key: 'final', name: '결승', phase: 'final', advanceCount: null }],
@@ -19,7 +23,7 @@ const server = setupServer(
   http.post('*/api/v1/logs/client-error', () => success({})),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => { cleanup(); server.resetHandlers(); });
+afterEach(() => { cleanup(); server.resetHandlers(); hookMocks.items = []; });
 afterAll(() => server.close());
 function show(overrides: Partial<React.ComponentProps<typeof BracketTemplateDialog>> = {}) {
   const props = { open: true, tournamentId: 't-1', format: 'knockout' as const, confirmedTeamCount: 6,
@@ -306,5 +310,33 @@ describe('폰 입력 칸 글자 크기', () => {
     expect(screen.getByLabelText('조 수')).toBeInTheDocument();
     expect(textControls().length).toBeGreaterThanOrEqual(1 + 2 * 4);
     expectAllPhoneSized();
+  });
+});
+
+describe('부분 참가팀 조 편성 및 계획 팀 수', () => {
+  it('확정 팀이 계획 정원보다 적어도 시드 분산·무작위 배정 후 빈 자리는 null로 미리보기·생성한다', async () => {
+    hookMocks.items = Array.from({ length: 5 }, (_, i) => ({ id: `p${i + 1}`, teamName: `부분팀 ${i + 1}`, status: 'confirmed' }));
+    const payloads: Record<string, unknown>[] = [];
+    server.use(
+      http.post(`${base}/preview`, async ({ request }) => { payloads.push(await request.json() as Record<string, unknown>); return success(plan); }),
+      http.post(base, async ({ request }) => { payloads.push(await request.json() as Record<string, unknown>); return success(plan.counts); }),
+    );
+    const props = show({ format: 'group_knockout', plannedTeamCount: 8, confirmedTeamCount: 5 });
+    expect(await screen.findByLabelText('참가 팀 수')).toHaveValue(8);
+    next(); // step 1: 8팀 -> A조 4팀, B조 4팀
+    next(); // step 2: 팀 배정
+    fireEvent.click(screen.getByRole('checkbox', { name: '확정 참가팀을 지금 배정하기' }));
+    expect(screen.getByText('확정 5팀 중 0팀 배정 · 8자리 미정 (나중에 대진에서 채울 수 있어요)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '참가팀 무작위 배정' }));
+    expect(screen.getByText('확정 5팀 중 5팀 배정 · 3자리 미정 (나중에 대진에서 채울 수 있어요)')).toBeInTheDocument();
+    next(); // step 3: 미리보기
+    await screen.findByText(/총 5경기/);
+    fireEvent.click(screen.getByRole('button', { name: '이 설정으로 대진 만들기' }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
+    expect(payloads).toHaveLength(2);
+    const ids = payloads[1].registrationIds as Array<string | null>;
+    expect(ids).toHaveLength(8);
+    expect(ids.filter((id) => id !== null)).toHaveLength(5);
+    expect(ids.filter((id) => id === null)).toHaveLength(3);
   });
 });

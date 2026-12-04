@@ -28,9 +28,9 @@ const QUOTA_FIELDS = [
 ] as const;
 type QuotaKey = (typeof QUOTA_FIELDS)[number][0];
 const BANK_FIELDS = [
-  ['bankName', '은행명', 20],
-  ['bankAccount', '계좌번호', 30],
-  ['bankHolder', '예금주', 20],
+  ['bankName', '은행명', 60],
+  ['bankAccount', '계좌번호', 60],
+  ['bankHolder', '예금주', 60],
 ] as const;
 
 interface EntryDraft {
@@ -74,12 +74,13 @@ const toDraft = (tournament: V1Tournament): EntryDraft => ({
 function EntryForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps) {
   const { draft, set, fail, errorFor } = useSectionDraft(base, toDraft, onDirtyChange);
   const staged = Boolean(base.stagePlan);
+  const sixTeamLocked = base.sixTeamBracket != null;
   const isLeague = base.format === 'league';
   const isMixed = base.genderCategory === 'mixed';
   const paid = Number(draft.entryFee) > 0;
   const id = (field: keyof EntryDraft) => infoFieldId(field);
   const setDigits = (field: Exclude<keyof EntryDraft, 'quotaOn'>) => (value: string) => set(field, onlyDigits(value));
-  const recentTournaments = useV1AdminTournaments({ limit: 50 });
+  const recentTournaments = useV1AdminTournaments({ limit: 50 }, { enabled: paid });
   const [bankNotice, setBankNotice] = useState<string | null>(null);
 
   /** 계좌를 적어 둔 가장 최근의 다른 대회에서 세 칸을 채운다. 저장은 시트의 「저장」 이 한다. */
@@ -105,7 +106,7 @@ function EntryForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
     buildSteps(ctx) {
       const changes: Omit<V1UpdateTournamentPayload, 'expectedVersion'> = {};
 
-      if (!staged) {
+      if (!staged && !sixTeamLocked) {
         const teamCount = numberOrNull(draft.teamCount);
         const noUpperLimit = base.format === 'league_knockouts';
         if (!inRange(teamCount, 2, noUpperLimit ? Number.MAX_SAFE_INTEGER : 64)) {
@@ -139,6 +140,11 @@ function EntryForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
 
       // 무료면 계좌는 건드리지 않는다 — 적어 둔 계좌가 무료 전환 한 번으로 지워지지 않게.
       if (entryFee > 0) {
+        const filledBankKeys = BANK_FIELDS.filter(([key]) => Boolean(textOrNull(draft[key])));
+        if (filledBankKeys.length > 0 && filledBankKeys.length < BANK_FIELDS.length) {
+          const firstMissing = BANK_FIELDS.find(([key]) => !textOrNull(draft[key]))![0];
+          return fail(id(firstMissing), '정산 계좌는 은행명·계좌번호·예금주를 모두 입력해 주세요.');
+        }
         for (const [key] of BANK_FIELDS) {
           const value = textOrNull(draft[key]);
           if (value !== (base[key] ?? null)) changes[key] = value;
@@ -179,8 +185,16 @@ function EntryForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
             inputMode="numeric"
             value={draft.teamCount}
             onChange={setDigits('teamCount')}
-            disabled={disabled || staged}
-            hint={staged ? '단계 편성의 정원 합계라 여기서는 바꿀 수 없어요.' : undefined}
+            disabled={disabled || staged || sixTeamLocked}
+            hint={
+              staged
+                ? '단계 편성의 정원 합계라 여기서는 바꿀 수 없어요.'
+                : sixTeamLocked
+                  ? '6강 전용 대진이 만들어져 있어 팀 수를 바꿀 수 없어요.'
+                  : base.sixTeamMode && Number(draft.teamCount) !== 6
+                    ? '6강 직행 방식은 6팀일 때만 유지돼요. 팀 수를 바꾸면 일반 토너먼트로 전환돼요.'
+                    : undefined
+            }
             error={errorFor(id('teamCount'))}
           />
           {isLeague ? (
@@ -253,6 +267,7 @@ function EntryForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
                   onChange={(value) => set(key, value)}
                   disabled={disabled || !paid}
                   maxLength={maxLength}
+                  error={errorFor(id(key))}
                 />
               ))}
             </div>
@@ -341,9 +356,17 @@ export const entrySection: InfoSectionDefinition = {
     );
     if (tournament.entryFee === 0) {
       rows.push({ key: 'bank', label: '정산 계좌', value: '무료 대회라 필요 없어요' });
-    } else if (tournament.bankAccount?.trim()) {
+    } else if (tournament.bankName?.trim() && tournament.bankAccount?.trim() && tournament.bankHolder?.trim()) {
       const holder = tournament.bankHolder?.trim() ? ` (${tournament.bankHolder.trim()})` : '';
       rows.push({ key: 'bank', label: '정산 계좌', value: `${[tournament.bankName, tournament.bankAccount].filter(Boolean).join(' ')}${holder}` });
+    } else if (tournament.bankAccount?.trim()) {
+      const holder = tournament.bankHolder?.trim() ? ` (${tournament.bankHolder.trim()})` : '';
+      rows.push({
+        key: 'bank',
+        label: '정산 계좌',
+        value: `${[tournament.bankName, tournament.bankAccount].filter(Boolean).join(' ')}${holder}`,
+        badge: NEEDED_BADGE,
+      });
     } else {
       rows.push({
         key: 'bank',

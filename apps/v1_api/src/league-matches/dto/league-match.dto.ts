@@ -5,6 +5,7 @@ import { BANK_FIELD_PATTERN, rawValue, trimmedString } from './league-entry-fee.
 import { IsPlaceLatitude, IsPlaceLongitude, IsPlaceProvider, IsPlaceProviderId } from '../../places/place-snapshot';
 import { TOURNAMENT_GENDER_CATEGORIES, type TournamentGenderCategory } from '../../tournaments/dto/admin-tournament.dto';
 import { MAX_TEAM_FOUL_THRESHOLD, MIN_TEAM_FOUL_THRESHOLD } from '../../tournaments/team-foul-threshold';
+import { LEAGUE_TEMPLATE_MAX_TEAMS, LEAGUE_TEMPLATE_MIN_TEAMS } from '../league-template-plan';
 
 /** 경기 장소 스냅샷 입력(이름은 각 DTO 의 `placeName`). 규칙은 `places/place-snapshot.ts` 가 소유한다. */
 export abstract class LeaguePlaceSnapshotDto {
@@ -533,8 +534,8 @@ export class UpdateLeagueDisciplineDto {
 // 쓰므로(팀당 하루 1경기) 필요한 날짜 수는 총 라운드 수이고, 모자라면 422 LEAGUE_SCHEDULE_SLOTS_INSUFFICIENT.
 export class ApplyLeagueTemplateDto extends LeaguePlaceSnapshotDto {
   @IsInt()
-  @Min(3)
-  @Max(20)
+  @Min(LEAGUE_TEMPLATE_MIN_TEAMS)
+  @Max(LEAGUE_TEMPLATE_MAX_TEAMS)
   teamCount!: number;
 
   @IsInt()

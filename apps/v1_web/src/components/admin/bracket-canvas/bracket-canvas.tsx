@@ -1,15 +1,17 @@
 'use client';
 
-import { useId, useMemo } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
 import {
   CANVAS_PADDING,
   buildCanvasLayout,
   buildSideLabelContext,
   fixtureSideLabel,
   isFixtureLocked,
+  isSlotAssignable,
   type CanvasEdgeKind,
   type SideKey,
 } from '@/lib/bracket-canvas-layout';
+import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
 import { competitionMatchLabel } from '@/lib/tournament-round-label';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketSlot, V1AdminTournamentRegistration, V1SixTeamBracket } from '@/types/api';
 import { SixTeamAdminBracket } from './six-team-admin-bracket';
@@ -56,6 +58,15 @@ const EDGE_STYLE: Record<CanvasEdgeKind, { dash: string | undefined }> = {
   GROUP_RANK: { dash: '10 4 2 4' },
 };
 
+const ZOOM_MIN = 0.4;
+const ZOOM_MAX = 1.5;
+const ZOOM_STEP = 0.15;
+const ZOOM_PRESETS = [0.5, 0.75, 1] as const;
+
+function clampZoom(value: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100));
+}
+
 function SingleBracketCanvas({
   labelGroups,
   labelFixtures,
@@ -74,6 +85,21 @@ function SingleBracketCanvas({
   onAssignSlot,
   onAssignDirect,
 }: BracketCanvasProps) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const panState = useRef<{ x: number; y: number; scrollLeft: number; scrollTop: number } | null>(null);
+  const [scale, setScale] = useState(1);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [panning, setPanning] = useState(false);
+
+  useEffect(() => {
+    if (!fullscreen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen]);
+
   const layout = useMemo(() => buildCanvasLayout({ groups, fixtures, slots }), [groups, fixtures, slots]);
   const labelContext = useMemo(() => buildSideLabelContext(labelGroups ?? groups, labelFixtures ?? fixtures, slots), [labelGroups, labelFixtures, groups, fixtures, slots]);
   const fixturesById = useMemo(() => new Map(fixtures.map((fixture) => [fixture.id, fixture])), [fixtures]);
@@ -109,14 +135,161 @@ function SingleBracketCanvas({
     onAssign={onAssignSlot}
     onAssignDirect={onAssignDirect}
   />} />;
+
+  const fitToViewport = () => {
+    const el = viewportRef.current;
+    if (!el || layout.width <= 0) {
+      setScale(1);
+      return;
+    }
+    const available = el.clientWidth > 0 ? el.clientWidth - 24 : 960;
+    setScale(clampZoom(Math.min(1, available / layout.width)));
+    el.scrollTo({ left: 0, top: 0 });
+  };
+
+  const jumpToColumn = (x: number) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const left = Math.max(0, (x - CANVAS_PADDING) * scale);
+    el.scrollTo({ left, behavior: 'smooth' });
+  };
+
+  const onViewportWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+    setScale((current) => clampZoom(current + delta));
+  };
+
+  const onViewportPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea, label, [role="button"], summary')) return;
+    const el = viewportRef.current;
+    if (!el) return;
+    panState.current = { x: event.clientX, y: event.clientY, scrollLeft: el.scrollLeft, scrollTop: el.scrollTop };
+    setPanning(true);
+  };
+
+  const onViewportPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = panState.current;
+    const el = viewportRef.current;
+    if (!drag || !el) return;
+    el.scrollLeft = drag.scrollLeft - (event.clientX - drag.x);
+    el.scrollTop = drag.scrollTop - (event.clientY - drag.y);
+  };
+
+  const stopPan = () => {
+    panState.current = null;
+    setPanning(false);
+  };
+
+  const scaledWidth = Math.round(layout.width * scale);
+  const scaledHeight = Math.round(layout.height * scale);
+
   return (
     <div
       role="region"
       aria-label="대진 그림"
-      className="tm-on-tint overflow-auto"
-      style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface-muted)' }}
+      className={
+        fullscreen
+          ? 'tm-on-tint fixed inset-0 z-[var(--z-modal)] flex flex-col gap-2 bg-[var(--card-surface)] p-4'
+          : 'tm-on-tint flex flex-col overflow-hidden'
+      }
+      style={fullscreen ? undefined : { border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface-muted)' }}
     >
-      <div style={{ position: 'relative', width: layout.width, height: layout.height }}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--card-surface)] px-3 py-2">
+        {layout.columns.length > 1 ? (
+          <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" aria-label="라운드 바로가기">
+            {layout.columns.map((column) => (
+              <button
+                key={column.key}
+                type="button"
+                onClick={() => jumpToColumn(column.x)}
+                className="tm-chip min-h-[44px] shrink-0 cursor-pointer"
+              >
+                {column.label}
+              </button>
+            ))}
+          </nav>
+        ) : (
+          <span className="tm-text-caption text-[var(--text-muted)]">빈 곳을 끌어 이동하거나 Ctrl+휠로 확대·축소할 수 있어요</span>
+        )}
+        <div className="flex shrink-0 items-center gap-1" role="toolbar" aria-label="대진 보기 배율">
+          <button
+            type="button"
+            className="tm-btn tm-btn-sm tm-btn-ghost min-h-[44px] min-w-[44px] px-2"
+            aria-label="대진 축소"
+            onClick={() => setScale((current) => clampZoom(current - ZOOM_STEP))}
+          >
+            −
+          </button>
+          {ZOOM_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => setScale(preset)}
+              aria-pressed={Math.abs(scale - preset) < 0.02}
+              className={`tm-btn tm-btn-sm min-h-[44px] px-2 tabular-nums ${
+                Math.abs(scale - preset) < 0.02 ? 'tm-btn-outline font-semibold text-[var(--blue600)]' : 'tm-btn-ghost'
+              }`}
+            >
+              {Math.round(preset * 100)}%
+            </button>
+          ))}
+          <button
+            type="button"
+            className="tm-btn tm-btn-sm tm-btn-ghost min-h-[44px] min-w-[44px] px-2"
+            aria-label="대진 확대"
+            onClick={() => setScale((current) => clampZoom(current + ZOOM_STEP))}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="tm-btn tm-btn-sm tm-btn-outline min-h-[44px] px-3"
+            onClick={fitToViewport}
+            aria-label="화면에 맞추기"
+          >
+            <span>맞춤</span>
+          </button>
+          <button
+            type="button"
+            className="tm-btn tm-btn-sm tm-btn-outline min-h-[44px] px-3"
+            onClick={() => setFullscreen((current) => !current)}
+            aria-pressed={fullscreen}
+            aria-label={fullscreen ? '전체화면 닫기' : '대진 전체화면'}
+          >
+            <span>{fullscreen ? '닫기' : '전체화면'}</span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={viewportRef}
+        data-testid="bracket-canvas-viewport"
+        onWheel={onViewportWheel}
+        onPointerDown={onViewportPointerDown}
+        onPointerMove={onViewportPointerMove}
+        onPointerUp={stopPan}
+        onPointerCancel={stopPan}
+        onPointerLeave={stopPan}
+        className={`overflow-auto overscroll-contain ${
+          fullscreen ? 'min-h-0 flex-1' : 'max-h-[min(76dvh,780px)]'
+        } ${panning ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
+        style={fullscreen ? undefined : { minHeight: Math.min(520, layout.height + 24) }}
+      >
+        <div style={{ position: 'relative', width: scaledWidth, height: scaledHeight }}>
+          <div
+            data-testid="bracket-canvas-stage"
+            style={{
+              position: 'relative',
+              width: layout.width,
+              height: layout.height,
+              transform: scale === 1 ? undefined : `scale(${scale})`,
+              transformOrigin: 'top left',
+            }}
+          >
         {layout.columns.map((column) => (
           <h3
             key={column.key}
@@ -150,7 +323,20 @@ function SingleBracketCanvas({
         {layout.byeNodes.map(position => {
           const slot = slotsById.get(position.slotId);
           if (!slot) return null;
-          return <button key={slot.id} type="button" aria-label={`부전승 ${slot.teamName ?? slot.label} 편집`} onClick={() => onSelectBye ? onSelectBye(slot.id) : onSelectFixture(position.fixtureId)} className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500" style={{ left: position.x, top: position.y, width: position.width, height: position.height, background: slot.registrationId !== null ? 'var(--blue50)' : undefined }}>
+          const assignable = canWrite && !lockedSlotIds.has(slot.id) && isSlotAssignable(slot);
+          return <button key={slot.id} type="button" aria-label={`부전승 ${slot.teamName ?? slot.label} 편집`}
+            onClick={() => {
+              if (assignable && pendingRegistrationId !== null) { onAssignSlot(slot.id, pendingRegistrationId); return; }
+              if (onSelectBye) onSelectBye(slot.id); else onSelectFixture(position.fixtureId);
+            }}
+            onDragOver={assignable ? (event) => event.preventDefault() : undefined}
+            onDrop={assignable ? (event) => {
+              event.preventDefault();
+              const registrationId = event.dataTransfer.getData(REGISTRATION_DRAG_MIME);
+              if (registrationId !== '') onAssignSlot(slot.id, registrationId);
+            } : undefined}
+            className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500"
+            style={{ left: position.x, top: position.y, width: position.width, height: position.height, background: slot.registrationId !== null ? 'var(--blue50)' : undefined }}>
             <span className="tm-text-caption text-[var(--text-muted)]">부전승</span><span className="tm-text-label truncate font-semibold">{slot.teamName ?? slot.label}</span>
           </button>;
         })}
@@ -197,16 +383,22 @@ function SingleBracketCanvas({
             }}
           />
         ))}
+        </div>
+        </div>
       </div>
-      {hasBracketEdges ? (
-        <p className="tm-text-caption px-4 pb-3" style={{ color: 'var(--text-muted)' }}>
-          실선은 승자, 점선은 패자가 가는 곳이에요.
-        </p>
-      ) : null}
-      {hasRankEdges ? (
-        <p className="tm-text-caption px-4 pb-3" style={{ color: 'var(--text-muted)' }}>
-          선과 점이 번갈아 나오는 점선은 조 순위로 올라오는 곳이에요.
-        </p>
+      {hasBracketEdges || hasRankEdges ? (
+        <div className="flex flex-wrap gap-3 border-t border-[var(--border)] bg-[var(--card-surface)] px-4 py-2">
+          {hasBracketEdges ? (
+            <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+              실선은 승자, 점선은 패자가 가는 곳이에요.
+            </p>
+          ) : null}
+          {hasRankEdges ? (
+            <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+              선과 점이 번갈아 나오는 점선은 조 순위로 올라오는 곳이에요.
+            </p>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

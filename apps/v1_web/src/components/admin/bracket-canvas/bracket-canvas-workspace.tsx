@@ -18,6 +18,7 @@ import { buildLeagueStandings } from '@/lib/bracket-league-standings-model';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminTournamentRegistration, V1TournamentFormat, V1SixTeamBracket } from '@/types/api';
 import { BracketCanvas, fixtureTitle } from './bracket-canvas';
+import { BracketInspectorDrawer } from './bracket-inspector-drawer';
 import { BracketLeagueGrid } from './bracket-league-grid';
 import { BracketLeagueStandings } from './bracket-league-standings';
 import { ManualByeEditor } from './manual-bye-editor';
@@ -210,7 +211,9 @@ export function BracketCanvasWorkspace({
         </div>
       ) : null}
       <div className="flex min-w-0 items-start gap-4">
-        {!trayCollapsible && trayColumnOpen ? <div className="w-[240px] shrink-0">{tray(false)}</div> : null}
+        {!trayCollapsible && trayColumnOpen && !(showPanelColumn && controls.trayOpen === null) ? (
+          <div className="w-[240px] shrink-0">{tray(false)}</div>
+        ) : null}
         <div data-testid="bracket-canvas-area" className="min-w-0 flex-1">
           {leagueGrid ? (
             <BracketLeagueGrid groups={visible.groups} fixtures={visible.fixtures} slots={visible.slots} {...sharedViewProps} />
@@ -241,9 +244,17 @@ export function BracketCanvasWorkspace({
           fixtures={visible.fixtures} groups={visible.groups} canWrite={canWrite && !staged && registrationsState.status === 'success'} onSaved={() => setManualId(null)} />
       </BottomSheet>}
       {panel !== null && selectedFixture !== null && !sidePanel ? (
-        <BottomSheet open pending={swapPending} onClose={() => { setSelectedByeSlotId(null); setSelectedFixtureId(null); }} ariaLabel={selectedBye ? "부전승 자리 편집" : fixtureTitle(selectedFixture, bracket.groups)}>
+        <BracketInspectorDrawer
+          open
+          pending={swapPending}
+          onClose={() => {
+            setSelectedByeSlotId(null);
+            setSelectedFixtureId(null);
+          }}
+          ariaLabel={selectedBye ? '부전승 자리 편집' : fixtureTitle(selectedFixture, bracket.groups)}
+        >
           {panel}
-        </BottomSheet>
+        </BracketInspectorDrawer>
       ) : null}
 
       {showStandings && !sidePanel && standingsSheetOpen ? (

@@ -41,6 +41,10 @@ function videoTitle(video: TournamentFixtureVideo, index: number): string {
   return video.title?.trim() || `경기 영상 ${index + 1}`;
 }
 
+function isSafeHttpUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url.trim());
+}
+
 // 등록 폼(AddVideoForm)은 components/fixture-videos/fixture-video-add-form.tsx 로
 // 이동했다 — 리그 어드민 영상 화면과 공유하기 위해서다. 데이터 레이어(mutation 훅)는
 // 이 파일의 FixtureVideoCard 가 만들어 주입한다.
@@ -106,7 +110,19 @@ function FixtureVideoCard({
                 </span>
                 {/* 출처는 아이콘만으로 구분하지 않는다 — 텍스트를 함께 둔다. */}
                 <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)] truncate">
-                  {video.source === 'upload' ? '업로드한 파일' : '외부 링크'} · {video.url}
+                  {video.source === 'upload' ? '업로드한 파일' : '외부 링크'} ·{' '}
+                  {isSafeHttpUrl(video.url) ? (
+                    <a
+                      href={video.url.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--blue700)] underline underline-offset-2 hover:text-[var(--blue800)]"
+                    >
+                      {video.url}
+                    </a>
+                  ) : (
+                    video.url
+                  )}
                 </span>
               </span>
               {canManage && (
@@ -162,9 +178,20 @@ export function VideosPageClient({ tournamentId }: Props) {
   const { toasts, showToast } = useAdminToast();
   const { confirm, ConfirmModal } = useConfirm();
 
+  const [query, setQuery] = useState('');
+  const [onlyWithVideos, setOnlyWithVideos] = useState(false);
+
   const canManage = role === 'PLATFORM_OPS' || role === 'TOURNAMENT_DIRECTOR';
 
   const fixtures = useMemo(() => videos.data?.items ?? [], [videos.data]);
+  const filteredFixtures = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return fixtures.filter((fixture) => {
+      if (onlyWithVideos && fixture.videos.length === 0) return false;
+      if (!q) return true;
+      return fixtureLabel(fixture).toLowerCase().includes(q);
+    });
+  }, [fixtures, query, onlyWithVideos]);
   const totalVideos = useMemo(
     () => fixtures.reduce((sum, fixture) => sum + fixture.videos.length, 0),
     [fixtures],
@@ -236,21 +263,45 @@ export function VideosPageClient({ tournamentId }: Props) {
         />
       ) : (
         <>
-          <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">
-            경기 {fixtures.length}개 · 등록된 영상 {totalVideos}개
-          </p>
-          <ul className="flex flex-col gap-2" role="list">
-            {fixtures.map((fixture) => (
-              <FixtureVideoCard
-                key={fixture.fixtureId}
-                tournamentId={tournamentId}
-                fixture={fixture}
-                canManage={canManage}
-                onToast={showToast}
-                onDelete={handleDelete}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">
+              경기 {fixtures.length}개 · 등록된 영상 {totalVideos}개
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                aria-label="경기 검색"
+                placeholder="팀명·경기 검색"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="tm-text-input h-[44px] min-w-[180px] flex-1 sm:flex-none rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               />
-            ))}
-          </ul>
+              <button
+                type="button"
+                aria-pressed={onlyWithVideos}
+                onClick={() => setOnlyWithVideos((prev) => !prev)}
+                className={`tm-chip min-h-[44px] ${onlyWithVideos ? 'tm-chip-active' : ''}`}
+              >
+                영상 있는 경기만
+              </button>
+            </div>
+          </div>
+          {filteredFixtures.length === 0 ? (
+            <AdminEmpty title="조건에 맞는 경기가 없어요" description="검색어나 필터를 조정해 보세요." />
+          ) : (
+            <ul className="flex flex-col gap-2" role="list">
+              {filteredFixtures.map((fixture) => (
+                <FixtureVideoCard
+                  key={fixture.fixtureId}
+                  tournamentId={tournamentId}
+                  fixture={fixture}
+                  canManage={canManage}
+                  onToast={showToast}
+                  onDelete={handleDelete}
+                />
+              ))}
+            </ul>
+          )}
         </>
       )}
 

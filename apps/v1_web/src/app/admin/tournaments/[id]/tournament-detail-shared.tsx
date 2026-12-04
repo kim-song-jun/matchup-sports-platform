@@ -153,10 +153,11 @@ interface SimpleModalProps {
   title: string;
   onClose: () => void;
   pending?: boolean;
+  size?: 'md' | 'lg';
   children: React.ReactNode;
 }
 
-export function SimpleModal({ open, title, onClose, pending = false, children }: SimpleModalProps) {
+export function SimpleModal({ open, title, onClose, pending = false, size = 'md', children }: SimpleModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<Element | null>(null);
@@ -223,7 +224,7 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
         tabIndex={-1}
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[var(--card-surface)] rounded-2xl overflow-hidden shadow-[var(--shadow-dropdown)] w-full max-w-[480px] flex flex-col max-h-[calc(var(--teameet-visual-viewport-height,100dvh)-2rem)]"
+        className={`bg-[var(--card-surface)] rounded-2xl overflow-hidden shadow-[var(--shadow-dropdown)] w-full ${size === 'lg' ? 'max-w-3xl' : 'max-w-[480px]'} flex flex-col max-h-[calc(var(--teameet-visual-viewport-height,100dvh)-2rem)]`}
       >
         <div
           className="flex shrink-0 items-center justify-between px-5 py-4 border-b"

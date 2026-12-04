@@ -8,6 +8,7 @@ import { ExportAllCsvButton } from './registration-csv';
 import { registrationMetaText } from './registration-row-parts';
 import { RegistrationRowMenu } from './registration-row-menu';
 import type { RegistrationHandlers, RegistrationViewContext } from './registrations-model';
+import { useOptionalTournamentAdmin } from './tournament-admin-context';
 
 const CONFIRMED_META = ['roster', 'autoConfirmed', 'payment'] as const;
 
@@ -23,6 +24,7 @@ export function RegistrationsConfirmedSection({
   teamCapacity,
   minPlayers,
   tournamentId,
+  liveBase,
   ctx,
   handlers,
   expandedGameRostersId,
@@ -34,11 +36,14 @@ export function RegistrationsConfirmedSection({
   /** 팀당 최소 선수 수. 모르면(리그) undefined 이고 명단 부족을 말하지 않는다. */
   minPlayers?: number;
   tournamentId: string;
+  liveBase?: string;
   ctx: RegistrationViewContext;
   handlers: RegistrationHandlers;
   expandedGameRostersId: string | null;
   onGameRostersDirtyChange: (dirty: boolean) => void;
 }) {
+  const adminCtx = useOptionalTournamentAdmin();
+  const resolvedLiveBase = liveBase ?? adminCtx?.liveBase ?? adminLiveBase(tournamentId);
   const count = rows.length;
   const capacity = teamCapacity !== undefined && teamCapacity > 0 ? teamCapacity : null;
   const full = capacity !== null && count >= capacity;
@@ -75,7 +80,7 @@ export function RegistrationsConfirmedSection({
           아직 확정된 팀이 없어요
         </p>
       ) : (
-        <ul className="m-0 grid list-none grid-cols-1 overflow-hidden rounded-[var(--radius-container)] border border-[var(--border)] bg-[var(--card-surface)] p-0 lg:grid-cols-2">
+        <ul className="m-0 grid list-none grid-cols-1 overflow-hidden rounded-[var(--radius-container)] border border-[var(--border)] bg-[var(--card-surface)] p-0 xl:grid-cols-2">
           {rows.map((row) => {
             const expanded = expandedGameRostersId === row.id;
             const teamName = row.teamName ?? row.teamId;
@@ -106,7 +111,7 @@ export function RegistrationsConfirmedSection({
                       tournamentId={tournamentId}
                       registrationId={row.id}
                       teamName={teamName}
-                      correctionHref={resultsHref(adminLiveBase(tournamentId))}
+                      correctionHref={resultsHref(resolvedLiveBase)}
                       onDirtyChange={onGameRostersDirtyChange}
                     />
                   </div>

@@ -43,7 +43,7 @@ export function InfoSectionSheet({
 }) {
   const { title, description } = TOURNAMENT_INFO_SECTION_META[definition.key];
   const [base] = useState(() => initialTournament);
-  const saveContext = useTournamentSaveContext(base.id);
+  const saveContext = useTournamentSaveContext(base.id, base.updatedAt);
   const formRef = useRef<InfoSectionFormHandle>(null);
   const savedStepsRef = useRef<SavedSteps>(new Map());
   const [dirty, setDirty] = useState(false);
@@ -103,6 +103,7 @@ export function InfoSectionSheet({
     <>
       <SideSheet
         open
+        size="lg"
         title={title}
         onClose={onClose}
         dirty={unsaved}

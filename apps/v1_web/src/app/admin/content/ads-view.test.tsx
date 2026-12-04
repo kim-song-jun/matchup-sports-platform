@@ -125,20 +125,24 @@ afterEach(async () => {
 describe('AdsView list', () => {
   it('shows each campaign with its window, channels, status and cumulative counters', async () => {
     useBackend([published, draft]);
-    renderAds();
+    const user = renderAds();
 
     const live = await cardOf('가을 할인');
     expect(within(live).getByText(/가을 할인 \(에버데이\)/)).toBeInTheDocument();
     expect(within(live).getByText('11. 12 ~ 11. 20 · 배너 노출 중')).toBeInTheDocument();
     expect(within(live).getByText('게시 중')).toBeInTheDocument();
     expect(within(live).getByText('누적 · 배너 노출 150 · 클릭 5')).toBeInTheDocument();
-    expect(within(live).getByRole('button', { name: /중단/ })).toBeInTheDocument();
-    expect(within(live).queryByRole('button', { name: /^게시/ })).toBeNull();
+    await user.click(within(live).getByRole('button', { name: '가을 할인 더보기' }));
+    const liveMenu = screen.getByRole('dialog', { name: '가을 할인 작업' });
+    expect(within(liveMenu).getByRole('button', { name: '중단' })).toBeInTheDocument();
+    expect(within(liveMenu).queryByRole('button', { name: '게시' })).toBeNull();
+    await user.click(within(liveMenu).getByRole('button', { name: '닫기' }));
 
     const waiting = await cardOf('겨울 신상품');
     expect(within(waiting).getByText('초안')).toBeInTheDocument();
     expect(within(waiting).getByText('게시 전이라 집계가 없어요')).toBeInTheDocument();
-    expect(within(waiting).getByRole('button', { name: /게시/ })).toBeInTheDocument();
+    await user.click(within(waiting).getByRole('button', { name: '겨울 신상품 더보기' }));
+    expect(within(screen.getByRole('dialog', { name: '겨울 신상품 작업' })).getByRole('button', { name: '게시' })).toBeInTheDocument();
   });
 
   it('counts campaigns per status on the filter chips and filters by status', async () => {
@@ -227,7 +231,8 @@ describe('AdsView create and edit', () => {
     const card = await cardOf('겨울 신상품');
     await waitForWriteAccess();
 
-    await user.click(within(card).getByRole('button', { name: /수정/ }));
+    await user.click(within(card).getByRole('button', { name: '겨울 신상품 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^수정$/ }));
     const aside = screen.getByRole('complementary', { name: '광고 수정' });
     const title = within(aside).getByLabelText('캠페인 이름 (내부용)');
     await user.clear(title);
@@ -250,7 +255,8 @@ describe('AdsView create and edit', () => {
     const bodies = captureBodies('put', '/admin/ad-campaigns/ad-draft');
     const user = renderAds();
     await waitForWriteAccess();
-    await user.click(within(await cardOf('겨울 신상품')).getByRole('button', { name: /수정/ }));
+    await user.click(within(await cardOf('겨울 신상품')).getByRole('button', { name: '겨울 신상품 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^수정$/ }));
 
     for (const [index, name] of ['첫 번째 수정', '두 번째 수정'].entries()) {
       const aside = screen.getByRole('complementary', { name: '광고 수정' });
@@ -434,7 +440,8 @@ describe('AdsView create and edit', () => {
     const user = renderAds();
     const card = await cardOf('겨울 신상품');
     await waitForWriteAccess();
-    await user.click(within(card).getByRole('button', { name: /수정/ }));
+    await user.click(within(card).getByRole('button', { name: '겨울 신상품 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^수정$/ }));
     const aside = screen.getByRole('complementary', { name: '광고 수정' });
 
     await user.click(within(aside).getByRole('button', { name: '수정 저장' }));
@@ -453,7 +460,8 @@ describe('AdsView publish and stop', () => {
     const card = await cardOf('겨울 신상품');
     await waitForWriteAccess();
 
-    await user.click(within(card).getByRole('button', { name: /게시/ }));
+    await user.click(within(card).getByRole('button', { name: '겨울 신상품 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^게시$/ }));
 
     const dialog = screen.getByRole('dialog', { name: '광고를 게시할까요?' });
     expect(within(dialog).getByText(/서버가 대상이 실제로 있는지 확인하지 않아요/)).toBeInTheDocument();
@@ -480,7 +488,8 @@ describe('AdsView publish and stop', () => {
     const user = renderAds();
     const card = await cardOf('겨울 신상품');
     await waitForWriteAccess();
-    await user.click(within(card).getByRole('button', { name: /게시/ }));
+    await user.click(within(card).getByRole('button', { name: '겨울 신상품 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^게시$/ }));
 
     const dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: '게시' }));
@@ -500,7 +509,8 @@ describe('AdsView publish and stop', () => {
     const user = renderAds();
     const card = await cardOf('겨울 신상품');
     await waitForWriteAccess();
-    await user.click(within(card).getByRole('button', { name: /게시/ }));
+    await user.click(within(card).getByRole('button', { name: '겨울 신상품 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^게시$/ }));
 
     const dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: '게시' }));
@@ -516,7 +526,8 @@ describe('AdsView publish and stop', () => {
     const user = renderAds();
     const card = await cardOf('겨울 신상품');
     await waitForWriteAccess();
-    await user.click(within(card).getByRole('button', { name: /게시/ }));
+    await user.click(within(card).getByRole('button', { name: '겨울 신상품 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^게시$/ }));
 
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '게시' }));
 
@@ -531,7 +542,8 @@ describe('AdsView publish and stop', () => {
     const card = await cardOf('가을 할인');
     await waitForWriteAccess();
 
-    await user.click(within(card).getByRole('button', { name: /중단/ }));
+    await user.click(within(card).getByRole('button', { name: '가을 할인 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^중단$/ }));
 
     const dialog = screen.getByRole('dialog', { name: '광고를 중단할까요?' });
     expect(dialog).toHaveTextContent('새로 여는 화면에서는 최대 1분 안에 사라져요.');
@@ -547,16 +559,20 @@ describe('AdsView publish and stop', () => {
     const card = await cardOf('가을 할인');
     await waitForWriteAccess();
 
-    await user.click(within(card).getByRole('button', { name: /중단/ }));
+    await user.click(within(card).getByRole('button', { name: '가을 할인 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^중단$/ }));
     await user.click(within(screen.getByRole('dialog', { name: '광고를 중단할까요?' })).getByRole('button', { name: '취소' }));
     expect(stopCalls).toBe(0);
 
-    await user.click(within(card).getByRole('button', { name: /중단/ }));
+    await user.click(within(card).getByRole('button', { name: '가을 할인 더보기' }));
+    await user.click(screen.getByRole('button', { name: /^중단$/ }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '중단' }));
 
     expect(await screen.findByText('광고를 중단했어요.')).toBeInTheDocument();
     expect(stopCalls).toBe(1);
-    await waitFor(() => expect(within(screen.getByRole('list')).getByRole('button', { name: /게시/ })).toBeInTheDocument());
+    await waitFor(() => expect(within(screen.getByRole('list')).getByRole('button', { name: '가을 할인 더보기' })).toBeInTheDocument());
+    await user.click(within(screen.getByRole('list')).getByRole('button', { name: '가을 할인 더보기' }));
+    expect(within(screen.getByRole('dialog', { name: '가을 할인 작업' })).getByRole('button', { name: '게시' })).toBeInTheDocument();
   });
 });
 

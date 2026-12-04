@@ -4942,11 +4942,12 @@ type AdminTournamentListFilters = {
   limit?: number;
 };
 
-export function useV1AdminTournaments(params?: AdminTournamentListFilters) {
+export function useV1AdminTournaments(params?: AdminTournamentListFilters, options?: { enabled?: boolean }) {
   const { v1Get } = useV1DataSource();
   return useQuery({
     queryKey: v1Keys.adminTournaments(params as Record<string, unknown>),
     queryFn: () => v1Get<V1AdminTournamentListPage>('/admin/tournaments', params),
+    enabled: options?.enabled ?? true,
     // 페이지를 넘기는 동안 직전 페이지를 그대로 보여준다 — 표가 빈 화면으로 깜빡이면
     // 운영자가 위치를 잃는다. isFetching 이 하단 페이지 버튼의 잠금 상태를 담당한다.
     placeholderData: keepPreviousData,
@@ -6115,6 +6116,38 @@ export function useV1RenameTournamentField(tournamentId: string) {
     mutationFn: ({ fieldId, expectedVersion, name }: { fieldId: string; expectedVersion: number; name: string }) =>
       v1Patch<V1TournamentField>(`/tournament-ops/tournaments/${tournamentId}/fields/${fieldId}`,
         { expectedVersion, name, syncAssignedFixtures: true }, idempotencyInit()),
+    onSuccess: () => { invalidateCompetitionFieldViews(queryClient, tournamentId); },
+  });
+}
+
+/** Update a registered court's name or active status. */
+export function useV1UpdateTournamentField(tournamentId: string) {
+  const { v1Patch } = useV1DataSource();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      fieldId,
+      expectedVersion,
+      name,
+      active,
+      syncAssignedFixtures,
+    }: {
+      fieldId: string;
+      expectedVersion: number;
+      name?: string;
+      active?: boolean;
+      syncAssignedFixtures?: boolean;
+    }) =>
+      v1Patch<V1TournamentField>(
+        `/tournament-ops/tournaments/${tournamentId}/fields/${fieldId}`,
+        {
+          expectedVersion,
+          ...(name !== undefined ? { name } : {}),
+          ...(active !== undefined ? { active } : {}),
+          ...(syncAssignedFixtures !== undefined ? { syncAssignedFixtures } : {}),
+        },
+        idempotencyInit(),
+      ),
     onSuccess: () => { invalidateCompetitionFieldViews(queryClient, tournamentId); },
   });
 }

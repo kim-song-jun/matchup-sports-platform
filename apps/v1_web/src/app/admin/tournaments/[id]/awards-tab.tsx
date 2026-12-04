@@ -3,10 +3,14 @@ import type { StagePlan } from '@/types/stage-plan';
 import { bracketTrackLabel } from '@/lib/bracket-track';
 
 import { useState, useEffect } from 'react';
+import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { X } from 'lucide-react';
+import { tournamentInfoHref } from './info-sections';
+import { useOptionalTournamentAdmin } from './tournament-admin-context';
 import { useV1AdminTournamentRegistrations, useV1AdminTournamentPlayers, useV1AdminTournamentAwards, useV1SetTournamentAwards, useV1AdminTournamentPlayerRecords, useV1AdminTournamentAwardSets, useV1SetTournamentAwardSets } from '@/hooks/use-v1-api';
 import { AdminEmpty, AdminTableSkeleton } from '@/components/admin';
 import { AwardRecommendationChips, type AwardRecommendation } from '@/components/admin/award-recommendation-chips';
+import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import type { V1TournamentAwardIconKey, V1TournamentAwardSetInput } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { legacyAwardIconKey, TOURNAMENT_AWARD_ICON_OPTIONS, TournamentAwardIcon } from '@/components/tournaments/tournament-award-icon';
@@ -53,14 +57,16 @@ export function AwardsTab({
     .map((r) => ({ id: r.id, label: r.teamName ?? r.teamId }));
 
   // 저장되지 않은 기본 어워드를 강제로 만들지 않는다. 관리자가 추가한 항목만 저장·표시한다.
+  const adminCtx = useOptionalTournamentAdmin();
   const [rows, setRows] = useState<AwardForm[]>([]);
+  const [savedRowsSnapshot, setSavedRowsSnapshot] = useState('[]');
 
   // 기존 저장된 어워드 로드 — 어드민 대회 상세 응답에는 awards가 없어
   // GET /admin/tournaments/:id/awards 로 별도 하이드레이션한다
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (!savedAwards || loaded) return;
-    setRows(savedAwards.map((award) => ({
+    const mapped = savedAwards.map((award) => ({
       awardType: award.awardType,
       awardLabel: award.awardLabel,
       iconKey: award.iconKey ?? legacyAwardIconKey(award.awardType),
@@ -69,9 +75,13 @@ export function AwardsTab({
       teamName: award.teamName ?? '',
       note: award.note ?? '',
       bracketTrack: award.bracketTrack ?? 'overall',
-    })));
+    }));
+    setRows(mapped);
+    setSavedRowsSnapshot(JSON.stringify(mapped));
     setLoaded(true);
   }, [loaded, savedAwards]);
+  const dirty = loaded && JSON.stringify(rows) !== savedRowsSnapshot;
+  const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
 
   const emptyAwardSetDraft = (): AwardSetDraft => ({ prizePool: '', prizeSummary: '', prizeRows: [] });
   const [awardSetDrafts, setAwardSetDrafts] = useState<Record<string, AwardSetDraft>>({ upper: emptyAwardSetDraft(), lower: emptyAwardSetDraft() });
@@ -139,7 +149,10 @@ export function AwardsTab({
     const awards = rows
       .map((r, i) => ({ ...r, awardLabel: r.awardLabel.trim(), recipientName: r.recipientName.trim(), teamName: r.teamName.trim() || undefined, note: r.note.trim() || undefined, sortOrder: i }));
     setAwards.mutate(awards, {
-      onSuccess: () => showToast('개인 어워드가 저장됐어요.', 'success'),
+      onSuccess: () => {
+        setSavedRowsSnapshot(JSON.stringify(rows));
+        showToast('개인 어워드가 저장됐어요.', 'success');
+      },
       onError: (err) => showToast(extractErrorMessage(err, '개인 어워드를 저장하지 못했어요.'), 'error'),
     });
   };
@@ -172,40 +185,44 @@ export function AwardsTab({
   // 형제 탭(통계)과 같은 로딩·에러 가드 — 이 가드가 없어 조회 실패 시
   // 스켈레톤도 에러도 없는 무설명 빈 화면이 영구히 남았다.
   if (awardsPending) {
-    return (
-      <div className="p-4">
-        <AdminTableSkeleton rows={4} cols={3} />
-      </div>
-    );
+    return <AdminTableSkeleton rows={4} cols={3} />;
   }
   if (awardsError) {
     return (
-      <div className="p-4">
-        <AdminEmpty
-          title="개인 어워드를 불러오지 못했어요."
-          action={
-            <button
-              type="button"
-              onClick={() => void refetchAwards()}
-              className="min-h-[44px] px-4 rounded-lg border border-[var(--border)] font-semibold"
-            >
-              다시 시도
-            </button>
-          }
-        />
-      </div>
+      <AdminEmpty
+        title="개인 어워드를 불러오지 못했어요."
+        action={
+          <button
+            type="button"
+            onClick={() => void refetchAwards()}
+            className="tm-btn tm-btn-md tm-btn-outline"
+          >
+            다시 시도
+          </button>
+        }
+      />
     );
   }
 
   return (
-    <div className="tm-content-enter p-4">
+    <div className="tm-content-enter">
+      {UnsavedChangesModal}
       {allowSplitAwards ? <section aria-label="팀 시상 안내" className="mb-8 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
         <div className="mb-4">
           <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">팀 시상 안내</h3>
-          <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">대회 전체 시상은 「대회 정보」에서 정해요.</p>
+          <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+            대회 전체 시상은 「
+            <Link
+              href={tournamentInfoHref(tournamentId, 'public', adminCtx?.basePath)}
+              className="font-semibold text-[var(--blue700)] underline underline-offset-2"
+            >
+              대회 정보
+            </Link>
+            」에서 정해요.
+          </p>
         </div>
         {awardSetsPending ? <AdminTableSkeleton rows={3} cols={2} /> : awardSetsError ? (
-          <AdminEmpty title="결선 시상 안내를 불러오지 못했어요." action={<button type="button" onClick={() => void refetchAwardSets()} className="min-h-[44px] px-4 rounded-lg border border-[var(--border)] font-semibold">다시 시도</button>} />
+          <AdminEmpty title="결선 시상 안내를 불러오지 못했어요." action={<button type="button" onClick={() => void refetchAwardSets()} className="tm-btn tm-btn-md tm-btn-outline">다시 시도</button>} />
         ) : (
           <>
             <label htmlFor="award-set-track" className="mb-2 block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">편집할 결선</label>
@@ -221,7 +238,7 @@ export function AwardsTab({
             />
             <label htmlFor="award-set-summary" className="mt-4 mb-1 block text-[length:var(--font-size-caption)] text-[var(--text-body)]">시상 안내</label>
             <textarea id="award-set-summary" rows={2} maxLength={500} value={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeSummary} onChange={(event) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeSummary: event.target.value } }))} disabled={!canWrite || setAwardSets.isPending} className="w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]" />
-            {canWrite ? <button type="button" onClick={saveAwardSets} disabled={setAwardSets.isPending || !awardSetsLoaded} className="mt-4 min-h-[44px] w-full rounded-xl bg-blue-600 px-4 text-[length:var(--font-size-body-sm)] font-semibold text-white disabled:opacity-50">{setAwardSets.isPending ? '저장 중…' : finalTracks.every(track => track === 'upper' || track === 'lower') ? '상·하위 시상 저장' : '토너먼트 시상 저장'}</button> : null}
+            {canWrite ? <button type="button" onClick={saveAwardSets} disabled={setAwardSets.isPending || !awardSetsLoaded} className="tm-btn tm-btn-md tm-btn-primary mt-4 w-full">{setAwardSets.isPending ? '저장 중…' : finalTracks.every(track => track === 'upper' || track === 'lower') ? '상·하위 시상 저장' : '토너먼트 시상 저장'}</button> : null}
           </>
         )}
       </section> : null}
@@ -231,7 +248,7 @@ export function AwardsTab({
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">시상·리뷰 화면에 보여요.</p>
         </div>
         {canWrite && (
-          <button type="button" onClick={addRow} className="inline-flex shrink-0 items-center whitespace-nowrap text-xs text-[var(--blue700)] font-semibold px-3 min-h-[44px] rounded-lg border border-[var(--tint-blue-border)] hover:bg-[var(--blue50)]">+ 항목 추가</button>
+          <button type="button" onClick={addRow} className="tm-btn tm-btn-sm tm-btn-outline shrink-0 whitespace-nowrap">+ 항목 추가</button>
         )}
       </div>
 
@@ -258,7 +275,7 @@ export function AwardsTab({
         {canWrite
           ? rows.map((row, idx) => (
               <AwardRow
-                key={idx}
+                key={row.awardType}
                 idx={idx}
                 row={row}
                 update={update}
@@ -270,19 +287,32 @@ export function AwardsTab({
                 stagePlan={stagePlan}
               />
             ))
-          : rows.map((row, idx) => <AwardRowReadOnly key={idx} row={row} stagePlan={stagePlan} />)}
+          : rows.map((row) => <AwardRowReadOnly key={row.awardType} row={row} stagePlan={stagePlan} />)}
       </div>
 
-      <div className="mt-4 pt-4 border-t border-[var(--border)]">
+      <div
+        className={
+          dirty
+            ? 'sticky bottom-4 z-[var(--z-raised)] mt-4 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-4 shadow-lg backdrop-blur-sm'
+            : 'mt-4 pt-4 border-t border-[var(--border)]'
+        }
+      >
         {canWrite ? (
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={setAwards.isPending}
-            className="w-full h-[44px] inline-flex items-center justify-center bg-blue-600 text-white font-semibold rounded-xl text-[length:var(--font-size-body-sm)] disabled:opacity-50 hover:bg-blue-700 transition-colors"
-          >
-            {setAwards.isPending ? '저장 중...' : '어워드 저장'}
-          </button>
+          <div className="flex flex-col gap-2">
+            {dirty ? (
+              <p role="status" className="text-[length:var(--font-size-caption)] text-[var(--orange700)]">
+                저장하지 않은 변경사항이 있어요.
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={setAwards.isPending}
+              className="tm-btn tm-btn-md tm-btn-primary w-full"
+            >
+              {setAwards.isPending ? '저장 중…' : '어워드 저장'}
+            </button>
+          </div>
         ) : (
           <p
             className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--text-muted)]"
@@ -395,14 +425,30 @@ function AwardRow({
           </select>
         </div>
       </div>
-      <div className="mb-2">
-        <label htmlFor={`award-track-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">수상 범위</label>
-        <select id={`award-track-${idx}`} value={row.bracketTrack} disabled={!allowSplitAwards} onChange={(event) => update(idx, 'bracketTrack', event.target.value)} className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] disabled:opacity-70">
-          {allowSplitAwards || row.bracketTrack === 'overall' ? <option value="overall">대회 전체</option> : null}
-          {[...new Set([...finalTracks, ...(row.bracketTrack !== 'overall' ? [row.bracketTrack] : [])])].filter(track => allowSplitAwards || track === row.bracketTrack).map(track => <option key={track} value={track}>{bracketTrackLabel(track, stagePlan)}</option>)}
-        </select>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
+      {allowSplitAwards ? (
+        <div className="mb-2">
+          <label htmlFor={`award-track-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">수상 범위</label>
+          <select id={`award-track-${idx}`} value={row.bracketTrack} onChange={(event) => update(idx, 'bracketTrack', event.target.value)} className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]">
+            <option value="overall">대회 전체</option>
+            {[...new Set([...finalTracks, ...(row.bracketTrack !== 'overall' ? [row.bracketTrack] : [])])].map(track => <option key={track} value={track}>{bracketTrackLabel(track, stagePlan)}</option>)}
+          </select>
+        </div>
+      ) : null}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`award-team-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">소속 팀 *</label>
+          <EntityPicker
+            id={`award-team-${idx}`}
+            value={selectedTeamItem}
+            onChange={(item) => {
+              update(idx, 'teamName', item?.label ?? '');
+              update(idx, 'recipientName', '');
+              update(idx, 'recipientUserId', '');
+            }}
+            items={teamItems}
+            placeholder="참가 팀에서 선택"
+          />
+        </div>
         <div>
           <label htmlFor={`award-recipient-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">수상자 이름 *</label>
           <EntityPicker
@@ -421,20 +467,6 @@ function AwardRow({
           {!teamNameTrimmed && (
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-1">소속 팀을 먼저 선택하면 명단에서 고를 수 있어요</p>
           )}
-        </div>
-        <div>
-          <label htmlFor={`award-team-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">소속 팀 *</label>
-          <EntityPicker
-            id={`award-team-${idx}`}
-            value={selectedTeamItem}
-            onChange={(item) => {
-              update(idx, 'teamName', item?.label ?? '');
-              update(idx, 'recipientName', '');
-              update(idx, 'recipientUserId', '');
-            }}
-            items={teamItems}
-            placeholder="참가 팀에서 선택"
-          />
         </div>
       </div>
       {row.note !== undefined && (

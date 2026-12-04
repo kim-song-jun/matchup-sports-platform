@@ -1,11 +1,13 @@
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, Equals, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, Equals, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateBy, ValidateNested, isUUID } from 'class-validator';
 
 export class PreliminaryGroupDto {
   @IsString() @MaxLength(80) name!: string;
   @IsInt() @Min(2) capacity!: number;
   @IsIn([1, 2]) legs!: 1 | 2;
-  @IsOptional() @IsArray() @IsUUID('4', { each: true }) registrationIds?: string[];
+  @IsOptional() @IsArray()
+  @ValidateBy({ name: 'preliminaryRegistration', validator: { validate: value => value === null || (typeof value === 'string' && isUUID(value, '4')) } }, { each: true })
+  registrationIds?: Array<string | null>;
 }
 export class FinalRankRuleDto {
   @IsString() @MaxLength(100) groupId!: string;

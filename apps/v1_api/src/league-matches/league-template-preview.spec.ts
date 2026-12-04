@@ -112,8 +112,12 @@ describe('PreviewLeagueTemplateDto', () => {
     expect(await check({ teamCount: 6, legs: 2, gamesPerDay: 4, gameDurationMinutes: 25, breakMinutes: 5, time: '19:00' })).toEqual([]);
   });
 
+  it('accepts the 2-team minimum apply range', async () => {
+    expect(await check({ teamCount: 2, legs: 1, gamesPerDay: 1, time: '19:00' })).toEqual([]);
+  });
+
   it('keeps the apply ranges and rejects a malformed time', async () => {
-    const errors = await check({ teamCount: 2, legs: 3, gamesPerDay: 51, gameDurationMinutes: 4, breakMinutes: 121, time: '7pm' });
+    const errors = await check({ teamCount: 1, legs: 3, gamesPerDay: 51, gameDurationMinutes: 4, breakMinutes: 121, time: '7pm' });
     expect(errors.map((error) => error.property).sort()).toEqual(['breakMinutes', 'gameDurationMinutes', 'gamesPerDay', 'legs', 'teamCount', 'time']);
   });
 

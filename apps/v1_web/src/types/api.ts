@@ -1386,8 +1386,16 @@ export type V1TeamScheduleSummary = {
   waitlistedCount: number;
 };
 
+/**
+ * `GET /teams/:teamId/schedules` 의 한 줄 — 요약에 **내 참석 응답**을 더한다(`/me/schedules` 와 같은 뜻).
+ * 응답하지 않았거나 로그아웃·비회원이면 null. 옛 서버(배포 중간)는 필드를 안 보내므로 optional 로 둔다.
+ */
+export type V1TeamScheduleListItem = V1TeamScheduleSummary & {
+  myAttendanceStatus?: V1AttendanceStatus | null;
+};
+
 export type V1TeamSchedulesPage = {
-  items: V1TeamScheduleSummary[];
+  items: V1TeamScheduleListItem[];
   nextCursor: string | null;
 };
 
@@ -4128,6 +4136,8 @@ export type V1Tournament = {
   canRevertStart?: boolean;
   /** 관리자 상세 응답: null이면 형식 변경 가능. */
   formatChangeBlockedReason?: string | null;
+  /** 관리자 상세 응답: null이면 종목 변경 가능. */
+  sportChangeBlockedReason?: string | null;
   /** 지금 쓰는 동점 순서(항상 7칸). 안 고른 대회는 기본 순서다. */
   tieBreakOrder: V1TournamentTieBreakOrder;
   /** 관리자 상세 응답: null이면 동점 순서 변경 가능, 이 순서를 상속한 단계에 확정 결과가 있으면 한국어 사유. */
@@ -4994,7 +5004,7 @@ export type FlexibleBracketInput = {
   sixTeamMode?: boolean;
   schemaVersion: 2; kind: 'knockout' | 'group_knockout'; size?: number; participantCount: number;
   groups?: { name: string; capacity: number; advanceCount: number; legs?: 1 | 2 }[];
-  legs?: 1 | 2; thirdPlace: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: string[];
+  legs?: 1 | 2; thirdPlace: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: Array<string | null>;
 };
 export type FlexibleBracketPreview = {
   warnings?: string[];

@@ -50,6 +50,8 @@ describe('공개 단계별 순위 범위', () => {
     expect(screen.getAllByText('live-game')).toHaveLength(1);
     expect(screen.getByRole('region', { name: '진행 중인 경기' })).toHaveTextContent('live-game');
     expect(screen.getByRole('region', { name: '시간 미정 경기' })).toHaveTextContent('undated-game');
+    expect(screen.queryByText('시간이 정해진 경기')).not.toBeInTheDocument();
+    expect(screen.queryByText('시간 미정 경기')).not.toBeInTheDocument();
     expect(screen.getByText('다음 경기').closest('a')).toHaveTextContent('upcoming-game');
     expect(within(screen.getByRole('region', { name: '시간이 정해진 경기' })).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
       '/tournaments/t/matches/ended-game',

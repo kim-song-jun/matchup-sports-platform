@@ -56,7 +56,8 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
   const [ids, setIds] = useState(() => confirmed ?? candidates.map(list => list.length === 1 ? list[0] : ''));
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
-  const hasTie = candidates.some(list => list.length > 1);
+  const canSelectRanks = pool.complete && !pool.stale && candidates.length === pool.capacity && candidates.every(list => list.length > 0);
+  const eligibleTeams = pool.registrationIds.filter((id): id is string => id !== null);
   const confirmedPositions = new Map(confirmed?.map((id, index) => [id, index + 1]));
   const standings = [...pool.standings].sort((a, b) =>
     (confirmedPositions.get(a.registrationId) ?? a.position ?? 0) - (confirmedPositions.get(b.registrationId) ?? b.position ?? 0));
@@ -86,17 +87,20 @@ function RankEditor({ pool, teamNames, canWrite, saving, onConfirm }: {
       </table>
     </div> : <p>표시할 순위가 없어요.</p>}
     {!pool.complete || pool.stale ? <p>이 편성의 공식 결과가 모두 확정되면 순위를 정할 수 있어요.</p> : null}
-    {pool.complete && !hasTie ? <p>확정할 동률 순위가 없어요.</p> : null}
-    {confirmed && <p role="status">동률 팀의 순위가 확정됐어요.</p>}
-    {pool.complete && !pool.stale && hasTie && canWrite && <div className="space-y-3">
-      {candidates.map((teams, index) => teams.length > 1 && <label key={index} className="grid gap-1 tm-text-label">
+    {pool.complete && !canSelectRanks ? <p>이 편성의 순위표가 준비되면 순위를 정할 수 있어요.</p> : null}
+    {confirmed && <p role="status">팀 순위가 확정됐어요.</p>}
+    {canSelectRanks && canWrite && <div className="space-y-3">
+      {candidates.map((_, index) => <label key={index} className="grid gap-1 tm-text-label">
         {index + 1}위{pool.overallRankStart !== undefined ? ` · 전체 ${pool.overallRankStart + index}위` : ''}
         <select className="tm-input" disabled={saving} value={ids[index]} onChange={event => {
           const value = event.target.value;
-          setIds(previous => previous.map((id, position) => position === index ? value : id));
+          setIds(previous => {
+            const from = value ? previous.indexOf(value) : -1;
+            return previous.map((id, position) => position === index ? value : position === from ? previous[index] : id);
+          });
         }}>
           <option value="">팀 선택</option>
-          {teams.map(id => <option value={id} key={id} disabled={ids[index] !== id && ids.includes(id)}>{teamNames.get(id) ?? '참가팀'}</option>)}
+          {eligibleTeams.map(id => <option value={id} key={id}>{teamNames.get(id) ?? '참가팀'}</option>)}
         </select>
       </label>)}
       <label className="grid gap-1 tm-text-label">

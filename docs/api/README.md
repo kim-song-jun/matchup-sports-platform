@@ -217,4 +217,4 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 대진 초기화 POST는 정확한 confirmationText(초기화한다)를 요구하며, 변경 전 전체 대진 상태와 처리 결과 감사가 같은 트랜잭션에 저장된다. 상세는 tournaments 도메인 계약을 따른다.
 
 
-단계형 대회는 공식 결과가 모두 확정된 풀리그에서 동률 팀의 순서를 운영자가 확정할 수 있다. [대회 API 계약](./domains/tournaments.md)
+단계형 대회는 공식 결과가 모두 확정된 풀리그에서 편성 팀의 순서를 운영자가 확정할 수 있다. [대회 API 계약](./domains/tournaments.md)

@@ -122,14 +122,15 @@ export class StagePlanService {
       const config = t.stagePlan as unknown as StoredStagePlan;
       const view = await loadStageView(tx, id, config);
       const pool = view.pools.find(p => p.key === dto.poolKey);
-      if (!pool?.complete || pool.format !== 'league' || !pool.rankCandidates.some(ids => ids.length > 1)) {
-        return stageInvalid('공식 결과가 모두 확정된 풀리그의 동률 순위만 정할 수 있어요.');
+      if (!pool?.complete || pool.format !== 'league' || pool.rankCandidates.some(ids => ids.length === 0)) {
+        return stageInvalid('공식 결과와 순위가 모두 계산된 풀리그 편성만 확정할 수 있어요.');
       }
       if (pool.rankVersion !== dto.rankVersion) throw stale();
-      if (!dto.reason.trim() || dto.registrationIds.length !== pool.rankCandidates.length ||
+      const poolTeams = new Set(pool.registrationIds);
+      if (!dto.reason.trim() || dto.registrationIds.length !== pool.capacity ||
         new Set(dto.registrationIds).size !== dto.registrationIds.length ||
-        dto.registrationIds.some((registrationId, index) => !pool.rankCandidates[index]?.includes(registrationId))) {
-        return stageInvalid('동률 후보에서 순위별로 서로 다른 팀을 선택하고 사유를 입력해 주세요.');
+        dto.registrationIds.some(registrationId => !poolTeams.has(registrationId))) {
+        return stageInvalid('이 편성의 모든 팀을 순위별로 한 번씩 선택하고 사유를 입력해 주세요.');
       }
       const previous = config.rankDecisions?.[pool.key];
       if (pool.confirmedRankRegistrationIds?.every((registrationId, index) => registrationId === dto.registrationIds[index])) {

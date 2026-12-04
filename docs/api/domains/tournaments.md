@@ -1141,6 +1141,7 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
 | 경로 | 본문과 결과 |
 |---|---|
 | PUT /admin/tournaments/:id/stages/names | expectedRevision, poolKey, name, stageName?, overallRankStart?(null=해제). 경기 ID·결과를 바꾸지 않는다. 개별 KO 라운드의 사용자 지정 이름은 보존한다. |
+| PUT /admin/tournaments/:id/stages/ranks | 대회 변경 권한. `{expectedRevision,poolKey,rankVersion,registrationIds,reason}`. 공식 결과가 모두 확정된 풀리그에서 편성 참가팀 전원을 한 번씩 선택해 순위를 지정한다. 확정 순서는 공개 및 전체 순위에 반영되며 점수와 경기 기록은 보존한다. 결과나 자동 순위가 바뀌면 이전 확정은 적용하지 않는다. 시작한 후속 편성의 배정을 무효로 만드는 선택은 거절한다. |
 | PUT /admin/tournaments/:id/stages/structure | expectedRevision, plan, reason. 모집 정원 유지. 방식·정원·회전·3위전·6강 방식이 바뀐 미시작 편성만 보관 후 생성한다. 변경하지 않은 편성의 경기 ID·일정·기록은 보존한다. 연결된 후속 편성이 시작했으면409. 변경한 편성의 배정·일정·경기별 설정은 다시 입력한다. |
 | POST /admin/tournaments/:id/stages/randomize | expectedRevision. 첫 단계 모든 편성이 생성·미시작이고 확정 참가팀이 1팀 이상일 때 암호학적 셔플 후 첫 단계 각 편성에 균형 일괄 배정(정원 미만이면 빈 자리는 `null` 초안으로 저장). 자리·경기 ID 보존. |
 | PUT /admin/tournaments/:id/stages/automation | expectedRevision, enabled. 자동 진출 설정 운영자도 저장하며 기존 초안·배정을 덮어쓰지 않는다. |

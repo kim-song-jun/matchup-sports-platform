@@ -58,7 +58,7 @@ export interface BracketTools {
   dialogs: ReactNode;
 }
 
-type OpenDialog = 'template' | 'stage' | 'standings' | 'finalists' | 'add' | 'link' | null;
+type OpenDialog = 'template' | 'stage' | 'stage-ranks' | 'standings' | 'finalists' | 'add' | 'link' | null;
 type MultiFinalsMode = 'create' | 'rules' | 'assign';
 
 const MULTI_TOAST = { create: '토너먼트 대진을 생성했어요.', rules: '토너먼트 배정 규칙을 저장했어요.', assign: '진출팀을 대진에 배정했어요.' } as const;
@@ -129,6 +129,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
     finalists: () => setDialog('finalists'),
     'team-tray': () => controls.setTrayOpen(true),
     'stage-teams': () => { setStagePoolKey(undefined); setDialog('stage'); },
+    'stage-ranks': () => setDialog('stage-ranks'),
     'multi-finals-assign': () => setMultiFinals({ mode: 'assign', open: true }),
     'multi-finals-rules': () => setMultiFinals({ mode: 'rules', open: true }),
     'add-fixture': () => setDialog('add'),
@@ -205,6 +206,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
       {tournament !== undefined && hasStagePlan ? (
         <StagePlanDialog open={dialog === 'stage'} onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={role === 'PLATFORM_OPS'} tournamentStatus={tournament.status} initialPoolKey={stagePoolKey} />
       ) : null}
+      {dialog === 'stage-ranks' ? <StagePlanDialog open onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={false} tournamentStatus={tournament?.status} mode="ranks" /> : null}
       {format === 'league_knockouts' && !hasStagePlan ? (
         <MultiFinalsWizard
           tournamentId={tournamentId}

@@ -12,7 +12,7 @@ import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
 import { recalculateStandingsInTx, softDeleteTournamentFixtureInTx, deleteTournamentGroupInTx } from '../tournament-bracket-tx';
 import { planCompetitionStages, stageInvalid, validateStagePlan } from './stage-plan';
 import { loadStageView, type StoredStagePlan } from './stage-view';
-import type { StageAssignDto, StageAutomationDto, StageFixtureRepairDto, StagePoolRenameDto, StageSixTeamDto, StageStructureDto, StageTieBreakOrderDto, StageVersionDto } from './stage-plan.dto';
+import type { StageAssignDto, StageAutomationDto, StageConfirmRankDto, StageFixtureRepairDto, StagePoolRenameDto, StageSixTeamDto, StageStructureDto, StageTieBreakOrderDto, StageVersionDto } from './stage-plan.dto';
 import { STAGE_KEY_PATTERN } from './stage-plan.dto';
 import { loadStageTieBreakView, STAGE_TIE_BREAK_LOCKED_MESSAGE } from './stage-tie-break';
 import { assertValidTieBreakOrder, resolveStageTieBreakOrder, sameTieBreakOrder } from '../competition-config/tournament-tie-break-order';
@@ -108,6 +108,46 @@ export class StagePlanService {
       return [...new Set(members.map(m => m.userId))];
     }, 'tournament_finals_advanced', id, `${entry.poolName} · ${entry.seed}번 자리로 진출했어요. 대진표에서 다음 경기를 확인해 주세요.`, { businessKey: `tournament-stage-advanced:${id}:${dto.poolKey}:${entry.registrationId}` });
     return result;
+  }
+
+  async confirmRanks(user: V1AuthUser, id: string, dto: StageConfirmRankDto) {
+    const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
+    return this.prisma.$transaction(async tx => {
+      const initial = await this.tournament(tx, id);
+      await lockCompetitionForBracketMutationInTx(tx, initial);
+      const t = await this.tournament(tx, id);
+      this.mutable(t.status);
+      if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
+      await tx.$queryRaw`SELECT g.id FROM v1_games g JOIN v1_tournament_match_details d ON d.team_match_id = g.team_match_id JOIN v1_team_matches m ON m.id = d.team_match_id WHERE d.tournament_id = ${id} AND m.deleted_at IS NULL ORDER BY g.id FOR UPDATE OF g`;
+      const config = t.stagePlan as unknown as StoredStagePlan;
+      const view = await loadStageView(tx, id, config);
+      const pool = view.pools.find(p => p.key === dto.poolKey);
+      if (!pool?.complete || pool.format !== 'league' || pool.rankCandidates.some(ids => ids.length === 0)) {
+        return stageInvalid('공식 결과와 순위가 모두 계산된 풀리그 편성만 확정할 수 있어요.');
+      }
+      if (pool.rankVersion !== dto.rankVersion) throw stale();
+      const poolTeams = new Set(pool.registrationIds);
+      if (!dto.reason.trim() || dto.registrationIds.length !== pool.capacity ||
+        new Set(dto.registrationIds).size !== dto.registrationIds.length ||
+        dto.registrationIds.some(registrationId => !poolTeams.has(registrationId))) {
+        return stageInvalid('이 편성의 모든 팀을 순위별로 한 번씩 선택하고 사유를 입력해 주세요.');
+      }
+      const previous = config.rankDecisions?.[pool.key];
+      if (pool.confirmedRankRegistrationIds?.every((registrationId, index) => registrationId === dto.registrationIds[index])) {
+        return { revision: t.stagePlanRevision, ...view };
+      }
+      const decision = { rankVersion: pool.rankVersion, registrationIds: dto.registrationIds, reason: dto.reason.trim() };
+      config.rankDecisions = { ...config.rankDecisions, [pool.key]: decision };
+      const updated = await loadStageView(tx, id, config);
+      if (updated.pools.some(p => p.started && p.stale && !view.pools.find(old => old.key === p.key)?.stale)) {
+        return stageInvalid('이 순위로 참가팀이 정해진 이후 편성이 이미 시작됐어요.');
+      }
+      await tx.v1Tournament.update({ where: { id }, data: { stagePlan: JSON.parse(JSON.stringify(config)), stagePlanRevision: { increment: 1 } } });
+      await recalculateStandingsInTx(tx, id);
+      await this.admins.logAdminAction(admin, { action: 'tournament.stages.confirm_ranks', targetType: 'tournament', targetId: id, beforeJson: previous, afterJson: { poolKey: pool.key, ...decision } }, tx);
+      if (config.autoAdvance) await tx.v1OutboxEvent.create({ data: { businessKey: `stage-auto-ranks:${id}:${t.stagePlanRevision + 1}`, aggregateType: 'TOURNAMENT', aggregateId: id, type: 'STAGE_AUTO_ADVANCE', payload: { tournamentId: id } } });
+      return { revision: t.stagePlanRevision + 1, ...updated };
+    }, options);
   }
 
   async rename(user: V1AuthUser, id: string, dto: StagePoolRenameDto) {

@@ -1,6 +1,6 @@
 {
   "name": "v1_api",
-  "version": "1.24.2",
+  "version": "1.24.3",
   "private": true,
   "type": "commonjs",
   "engines": {

@@ -38,7 +38,7 @@ describe('N개 토너먼트 단계형 설정과 실제 API payload', () => {
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(await screen.findByRole('button', { name: '대진 미리보기' }));
     await screen.findByText('결선 대진 미리보기');
-    expect(submitted?.groups.map(g => g.registrationIds)).toEqual([['reg-0'], ['reg-1']]);
+    expect(submitted?.groups.map(g => g.registrationIds)).toEqual([['reg-0'], [null, 'reg-1']]);
   });
   it('자동 배정은 확정 팀을 중복 없이 채우며 남은 자리는 미정으로 둔다', async () => {
     server.use(http.get(base, () => success({ revision: 0, groups: [], finals: [], registrations, generated: false })));

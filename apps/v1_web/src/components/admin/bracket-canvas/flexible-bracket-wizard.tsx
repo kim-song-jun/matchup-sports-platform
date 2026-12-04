@@ -43,8 +43,14 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   const prefix = useId();
   const base = `/admin/tournaments/${encodeURIComponent(tournamentId)}/bracket/template`;
   const [step, setStep] = useState(0);
-  const [count, setCount] = useState(props.confirmedTeamCount || 8);
-  const [groups, setGroups] = useState<Group[]>(() => distribute(props.confirmedTeamCount || 8, 2));
+  const minCount = format === 'group_knockout' ? 4 : 2;
+  const clampCount = (value?: number) => {
+    if (!value || !Number.isInteger(value)) return 8;
+    return Math.min(MAX_TEAM_COUNT, Math.max(minCount, value));
+  };
+  const initialTotal = clampCount(props.plannedTeamCount || props.confirmedTeamCount || 8);
+  const [count, setCount] = useState(initialTotal);
+  const [groups, setGroups] = useState<Group[]>(() => distribute(initialTotal, Math.max(2, Math.ceil(initialTotal / 4))));
   const [thirdPlace, setThirdPlace] = useState(false);
   const [seed, setSeed] = useState(0);
   const [seedPolicy, setSeedPolicy] = useState<'random' | 'seeded'>('random');
@@ -64,9 +70,11 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   const registrations = useV1AdminTournamentRegistrations(open ? tournamentId : '');
   const teams = (registrations.data?.items ?? []).filter((team) => team.status === 'confirmed');
   const draft = useQuery({ queryKey: ['bracket-draft', tournamentId], queryFn: () => v1Get<Draft>(`${base}/draft`), enabled: open });
+  const normalizedAssignments = Array.from({ length: Number.isInteger(count) && count > 0 ? count : 0 }, (_, i) => assignments[i] || null);
+  const hasAnyAssigned = normalizedAssignments.some(Boolean);
   const input: FlexibleBracketInput = { schemaVersion: 2, kind: format === 'group_knockout' ? 'group_knockout' : 'knockout',
     participantCount: count, ...(format === 'knockout' ? { size: count } : { groups }), thirdPlace,
-    drawSeed: seed, seedPolicy, ...(assignNow ? { registrationIds: assignments } : {}) };
+    drawSeed: seed, seedPolicy, ...(assignNow && hasAnyAssigned ? { registrationIds: normalizedAssignments } : {}) };
   const serialized = JSON.stringify(input);
   const preview = useMutation({ mutationFn: (payload: FlexibleBracketInput) => v1Post<FlexibleBracketPreview>(`${base}/preview`, payload) });
   const save = useMutation({ mutationFn: () => v1Put<Draft>(`${base}/draft`, { ...input, expectedRevision: revision }),
@@ -84,25 +92,25 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
     wasOpen.current = open;
   }, [open]); // A new draw is explicit when starting a new wizard session.
   useEffect(() => {
-    if (open && !touched.current && props.confirmedTeamCountStatus !== 'pending' && props.confirmedTeamCountStatus !== 'error') {
-      const total = props.confirmedTeamCount || 8;
+    if (open && !touched.current && (props.plannedTeamCount || (props.confirmedTeamCountStatus !== 'pending' && props.confirmedTeamCountStatus !== 'error'))) {
+      const total = clampCount(props.plannedTeamCount || props.confirmedTeamCount || 8);
       setCount(total); setGroups(distribute(total, Math.max(2, Math.ceil(total / 4))));
       setAssignments([]); setGroupSeeds([]); setAssignNow(false); setThirdPlace(false);
     }
-  }, [open, props.confirmedTeamCount, props.confirmedTeamCountStatus]);
+  }, [open, props.plannedTeamCount, props.confirmedTeamCount, props.confirmedTeamCountStatus]);
   useEffect(() => { if (draft.data && revision === null) setRevision(draft.data.revision); }, [draft.data, revision]);
   const total = groups.reduce((sum, group) => sum + group.capacity, 0);
   const finalists = format === 'knockout' ? count : groups.reduce((sum, group) => sum + group.advanceCount, 0);
   useEffect(() => { if (finalists < 4) setThirdPlace(false); }, [finalists]);
   // 조별은 조 2개 이상·조당 2팀 이상이라 합계가 4팀 미만일 수 없다.
-  const minCount = format === 'knockout' ? 2 : 4;
   const validCount = Number.isInteger(count) && count >= minCount && count <= MAX_TEAM_COUNT;
   const validGroups = format === 'knockout' || (total === count && groups.length >= 2 && groups.length <= 16
     && new Set(groups.map((group) => group.name.trim())).size === groups.length
     && groups.every((group) => group.name.trim() && Number.isInteger(group.capacity) && group.capacity >= 2 && group.capacity <= 8
       && Number.isInteger(group.advanceCount) && group.advanceCount >= 1 && group.advanceCount < group.capacity && [1, 2].includes(group.legs)));
-  const validAssignment = !assignNow || (assignments.length === count && new Set(assignments).size === count
-    && assignments.every((id) => teams.some((team) => team.id === id)));
+  const assignedNonEmpty = normalizedAssignments.filter((id): id is string => id !== null);
+  const validAssignment = !assignNow || (new Set(assignedNonEmpty).size === assignedNonEmpty.length
+    && assignedNonEmpty.every((id) => teams.some((team) => team.id === id)));
   const valid = validCount && validGroups && validAssignment && (!thirdPlace || finalists >= 4);
   const currentPreview = preview.data && preview.variables && JSON.stringify(preview.variables) === serialized ? preview.data : null;
   const candidates = Array.from({ length: 15 }, (_, i) => i + 2).filter((n) => Math.floor(count / n) >= 2 && Math.ceil(count / n) <= 8);
@@ -115,7 +123,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
     setCount(saved.participantCount);
     setGroups(saved.groups?.map(group => ({ ...group, legs: group.legs ?? saved.legs ?? 1 })) ?? distribute(saved.participantCount, 2));
     setThirdPlace(saved.thirdPlace); setSeed(saved.drawSeed); setSeedPolicy(saved.seedPolicy);
-    setAssignNow(Boolean(saved.registrationIds)); setAssignments(saved.registrationIds ?? []); setGroupSeeds([]); setRevision(fresh.data!.revision); setDirty(false);
+    setAssignNow(Boolean(saved.registrationIds)); setAssignments(saved.registrationIds?.map(id => id ?? '') ?? []); setGroupSeeds([]); setRevision(fresh.data!.revision); setDirty(false);
   };
   async function changeGroupCount(groupCount: number) {
     if (assignments.some(Boolean) && !await confirm({ title: '조 편성 변경', message: '조 수를 바꾸면 현재 팀 배정이 초기화돼요. 다시 편성할까요?', confirmLabel: '다시 편성' })) return;
@@ -123,12 +131,22 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
     setAssignments([]); setGroupSeeds([]); mark();
   }
   function fillTeams(seeded: boolean) {
+    const activeSeeds = groupSeeds.filter(Boolean);
     if (seeded && groupSeeds.slice(0, groupSeeds.findLastIndex(Boolean) + 1).some(id => !id)) {
       setError('시드는 1번부터 빈 순서 없이 선택해 주세요.'); return;
     }
-    const ids = teams.map((team) => team.id);
-    for (let i = ids.length - 1; i > 0; i--) { const j = randomIndex(i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-    try { setAssignments(seeded ? distributeGroupSeeds(groups.map(group => group.capacity), groupSeeds.filter(Boolean), ids) : ids); mark(); }
+    const seedSet = new Set(activeSeeds);
+    const others = teams.map((team) => team.id).filter((id) => !seedSet.has(id));
+    for (let i = others.length - 1; i > 0; i--) { const j = randomIndex(i + 1); [others[i], others[j]] = [others[j], others[i]]; }
+    const pool = [...activeSeeds, ...others].slice(0, count);
+    if (format !== 'group_knockout') {
+      const shuffled = [...pool];
+      for (let i = shuffled.length - 1; i > 0; i--) { const j = randomIndex(i + 1); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; }
+      setAssignments(Array.from({ length: count }, (_, i) => shuffled[i] ?? ''));
+      mark();
+      return;
+    }
+    try { setAssignments(distributeGroupSeeds(groups.map(group => group.capacity), seeded ? activeSeeds : [], pool)); mark(); }
     catch (e) { setError(extractErrorMessage(e, '시드 배정을 확인해 주세요.')); }
   }
   async function next() {
@@ -212,14 +230,18 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
           {assignNow && <>
             {registrations.isError && <p role="alert">참가팀을 불러오지 못했어요.</p>}
             {registrations.isPending && <p role="status">확정 참가팀을 불러오고 있어요.</p>}
-            <Button variant="outline" disabled={teams.length !== count} onClick={() => fillTeams(false)}>참가팀 무작위 배정</Button>
+            <p className="tm-text-caption text-[var(--text-muted)]">확정 {teams.length}팀 중 {assignedNonEmpty.length}팀 배정 · {Math.max(0, count - assignedNonEmpty.length)}자리 미정 (나중에 대진에서 채울 수 있어요)</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={teams.length === 0} onClick={() => fillTeams(false)}>참가팀 무작위 배정</Button>
+              {hasAnyAssigned && <Button variant="neutral" onClick={() => { setAssignments([]); mark(); }}>배정 비우기</Button>}
+            </div>
             {format === 'group_knockout' && <details className="space-y-3"><summary className="min-h-11 cursor-pointer tm-text-label">시드팀을 조별로 분산하기</summary>
               <p className="tm-text-caption">시드 순서대로 서로 다른 조에 배정하고, 남은 팀은 추첨해요. 배정 후 아래에서 직접 수정할 수 있어요.</p>
-              <div className="grid gap-2 sm:grid-cols-2">{groups.map((_, i) => <label key={i} className="tm-text-label">{i + 1}번 시드팀<select className={inputClass} style={inputStyle} value={groupSeeds[i] ?? ''} onChange={(e) => setGroupSeeds(Array.from({ length: groups.length }, (_, j) => j === i ? e.target.value : groupSeeds[j] ?? ''))}><option value="">시드 없음</option>{teams.map(team => <option key={team.id} value={team.id}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
-              <Button variant="outline" disabled={teams.length !== count || !groupSeeds.some(Boolean)} onClick={() => fillTeams(true)}>시드 분산 적용</Button>
+              <div className="grid gap-2 sm:grid-cols-2">{groups.map((_, i) => <label key={i} className="tm-text-label">{i + 1}번 시드팀<select className={inputClass} style={inputStyle} value={groupSeeds[i] ?? ''} onChange={(e) => setGroupSeeds(Array.from({ length: groups.length }, (_, j) => j === i ? e.target.value : groupSeeds[j] ?? ''))}><option value="">시드 없음</option>{teams.map(team => <option key={team.id} value={team.id} disabled={groupSeeds.some((id, j) => id === team.id && j !== i)}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
+              <Button variant="outline" disabled={teams.length === 0 || !groupSeeds.some(Boolean)} onClick={() => fillTeams(true)}>시드 분산 적용</Button>
             </details>}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{assignmentSlots.map((label, i) => <label key={i} className="tm-text-label">{label}<select className={inputClass} style={inputStyle} value={assignments[i] ?? ''} onChange={(e) => { const ids = Array.from({ length: count }, (_, j) => assignments[j] ?? ''); ids[i] = e.target.value; setAssignments(ids); mark(); }}><option value="">팀 선택</option>{teams.map((team) => <option key={team.id} value={team.id}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
-            {!validAssignment && <p role="alert" className="tm-text-caption">모든 자리에 서로 다른 확정 참가팀을 선택해 주세요.</p>}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{assignmentSlots.map((label, i) => <label key={i} className="tm-text-label">{label}<select className={inputClass} style={inputStyle} value={assignments[i] ?? ''} onChange={(e) => { const ids = Array.from({ length: count }, (_, j) => assignments[j] ?? ''); ids[i] = e.target.value; setAssignments(ids); mark(); }}><option value="">팀 선택</option>{teams.map((team) => <option key={team.id} value={team.id} disabled={assignments.some((id, j) => id === team.id && j !== i)}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>)}</div>
+            {!validAssignment && <p role="alert" className="tm-text-caption">각 자리에 서로 다른 확정 참가팀을 선택해 주세요.</p>}
           </>}
         </div>}
         {step === 3 && currentPreview && <><BracketPlanReview plan={currentPreview} input={input} teams={teams} />
@@ -244,10 +266,12 @@ function BracketPlanReview({ plan, input, teams }: { plan: FlexibleBracketPrevie
   const entrySlots = input.kind === 'knockout' ? [...plan.slots].sort((a, b) => a.position - b.position) : plan.slots.filter((slot) => slot.kind === 'ENTRY');
   const slotLabel = (key: string) => {
     const slot = plan.slots.find((row) => row.key === key)!;
-    const registration = input.registrationIds?.[entrySlots.indexOf(slot)];
-    const team = teams.find((row) => row.id === registration)?.teamName;
+    const registration = input.registrationIds?.[entrySlots.indexOf(slot)] ?? null;
+    const team = registration ? teams.find((row) => row.id === registration)?.teamName : undefined;
     const group = plan.groups.find((row) => row.key === (slot.sourceGroupKey ?? slot.groupKey));
-    return `${team ?? (slot.sourceGroupKey ? `${group?.name} ${slot.position}위` : `${group?.phase === 'group' ? group.name + ' ' : ''}${slot.position}번 자리`)}${slot.byeSortOrder != null ? ' · 부전승' : ''}`;
+    const unassignedSuffix = input.registrationIds && !slot.sourceGroupKey && registration === null ? ' · 미정' : '';
+    const fallback = slot.sourceGroupKey ? `${group?.name} ${slot.position}위` : `${group?.phase === 'group' ? `${group.name} ` : ''}${slot.position}번 자리${unassignedSuffix}`;
+    return `${team ?? fallback}${slot.byeSortOrder != null ? ' · 부전승' : ''}`;
   };
   return <div className="space-y-4">
     <p className="tm-text-body font-bold">총 {plan.counts.fixtures}경기 · 참가 {input.participantCount}팀 · 부전승 {plan.byeSlots.length}팀</p>

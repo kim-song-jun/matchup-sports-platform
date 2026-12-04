@@ -4994,7 +4994,7 @@ export type FlexibleBracketInput = {
   sixTeamMode?: boolean;
   schemaVersion: 2; kind: 'knockout' | 'group_knockout'; size?: number; participantCount: number;
   groups?: { name: string; capacity: number; advanceCount: number; legs?: 1 | 2 }[];
-  legs?: 1 | 2; thirdPlace: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: string[];
+  legs?: 1 | 2; thirdPlace: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: Array<string | null>;
 };
 export type FlexibleBracketPreview = {
   warnings?: string[];

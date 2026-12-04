@@ -833,7 +833,8 @@ All team roster mutations lock the registration row and re-read `rosterLockedAt`
 
 모두 `V1AuthGuard` + `getMutationAdmin`(support 어드민 403). 대회 레인은 `league-fixture-generation:{tournamentId}` advisory lock, 정규 리그 레인은 `v1_tournaments` 행 `FOR UPDATE` + 보류 판정 — 이번 범위에서 정규 리그 자리는 만들어지지 않는다.
 
-- `POST /admin/tournaments/:tournamentId/bracket/template` — 본문 `{ kind: 'knockout' | 'group_knockout' | 'league', … , replaceExisting?: boolean }`. `knockout`: `size` 4·8·12·16, `thirdPlace`. `league`(리그 방식 대회): `teamCount` 3~20, `legs` 1·2. 한 트랜잭션(45초)에서 조·자리·빈 경기(팀 미정)·승자/패자 연결을 만든다. 응답 `{ groups, slots, fixtures, edges }`.
+- `POST /admin/tournaments/:tournamentId/bracket/template` — 본문 `{ kind: 'knockout' | 'group_knockout' | 'league', … , registrationIds?: Array<string | null>, replaceExisting?: boolean }`. `knockout`: `size` 4·8·12·16(유연 대진 `schemaVersion: 2` 는 2~64), `thirdPlace`. `league`(리그 방식 대회): `teamCount` 3~20, `legs` 1·2. 한 트랜잭션(45초)에서 조·자리·빈 경기(팀 미정)·승자/패자 연결을 만든다. 응답 `{ groups, slots, fixtures, edges }`.
+  - `schemaVersion: 2`(6강 직행 포함) 에서 `registrationIds` 를 실으면 자리 수와 같은 길이의 `(string | null)[]` 를 받으며 `null` 은 미정 자리로 남긴다(중복·미확정 팀은 422 `BRACKET_ASSIGNMENT_INVALID`). 6강 직행(`sixTeamMode: true`) 도 정원 6팀이면 확정 참가팀이 6팀 미만일 때 부분 배정·빈 대진으로 생성할 수 있다.
   - 12강은 ENTRY 자리 8 + BYE 자리 4(position 1~4 ↔ `V1TournamentByeSlot.sortOrder` 0·3·4·7), 8강 i번 홈 = BYE 자리 i · 어웨이 = 12강 i번 WINNER 연결.
   - 16강은 ENTRY 자리 16(16강 8경기, 2i-1·2i 번 승자 → 8강 i 번 홈·어웨이), BYE 자리·ByeSlot 없음. 조 이름·round 는 '16강'(phase round16).
   - `GET /admin/tournaments/:id/bracket`·공개 상세의 `groups[]` 는 `phase` enum 순서(조별 → 16강 → 12강 → 8강 → 4강 → 결승 → 3·4위전)로 나온다.
@@ -842,7 +843,7 @@ All team roster mutations lock the registration row and re-read `rosterLockedAt`
 - `PUT /admin/tournament-slots/:slotId/assignment` — 본문 `{ registrationId: uuid | null }`(null = 비우기). 응답 `{ slot: { id, kind, groupId, sourceGroupId, position, label, registrationId, teamName }, affectedTeamMatchIds }`.
   - 그 자리를 쓰는 경기(`deletedAt IS NULL AND status <> 'cancelled'`) 전부에 사이드를 반영한다. `phase = group` 조에서는 조 편성(`V1TournamentGroupTeam`)을 만들고, 교체·비우기 때 그 조의 다른 경기에 더 이상 없는 이전 팀의 편성·순위 행을 지운 뒤 순위를 다시 계산한다. 새로 만든 편성이 같은 대회의 다른 `phase = group` 조 편성과 겹치면 `409 TEAM_IN_OTHER_GROUP` — 위 한 팀 한 조 문단. BYE 자리는 `ByeSlot` ↔ `GroupTeam(isBye)` 를 전환한다(`createBye` 와 같은 의미).
   - 오류: 404 `SLOT_NOT_FOUND`, 422 `SLOT_REGISTRATION_INVALID`(다른 대회·미확정 등록), 409 `SLOT_TEAM_ALREADY_PLACED`(ENTRY·BYE 교차 포함)·`SLOT_LOCKED`(자리를 쓰는 경기 중 시작·결과 있음).
-- `POST /admin/tournaments/:tournamentId/slots/random-fill` — 본문 없음. 잠금 안에서 다시 읽은 빈 ENTRY·BYE 자리에, 아직 어느 자리에도 없는 확정 등록을 서버가 무작위로 배정한다(남는 쪽은 그대로). 응답 `{ assignments: [{ slotId, registrationId }] }`.
+- `POST /admin/tournaments/:tournamentId/slots/random-fill` — 본문 없음. 잠금 안에서 다시 읽은 미시작 빈 ENTRY·BYE 자리(`group_knockout`·`league_knockouts` 는 조별 ENTRY 자리만)에, 아직 어느 자리에도 없는 확정 등록을 서버가 무작위로 배정한다(조가 여러 개면 조마다 채워진 팀 수 차이를 최소화해 균형 배정하고, 시작·결과가 있는 경기에 물린 빈 자리는 건너뛰며 남는 쪽은 그대로 둔다). 응답 `{ assignments: [{ slotId, registrationId }] }`.
 - `PATCH /admin/fixtures/:id` 로 자리에 연결된 사이드의 팀을 바꾸면 409 `SLOT_LINKED`(일정·장소·번호 수정은 그대로).
 - `POST /admin/tournaments/:tournamentId/league/fixtures/generate` 의 `replaceExisting` 가 자리에 연결된 경기를 덮어쓰려 하면 409 `LEAGUE_SLOT_FIXTURES_USE_TEMPLATE` — 템플릿 교체를 쓴다.
 - `PATCH /admin/registrations/:registrationId/cancel`(참가 취소 요청 승인 포함)은 확정이었던 팀의 자리를 비운다. 자리를 쓰는 경기 중 시작된 것이 있으면 자리를 그대로 두고 등록만 취소한다. 팀이 보낸 취소 요청(`cancel_requested`)은 자리를 비우지 않는다 — 운영자가 승인할 때 비운다.
@@ -1156,7 +1157,7 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
 |---|---|
 | PUT /admin/tournaments/:id/stages/names | expectedRevision, poolKey, name, stageName?, overallRankStart?(null=해제). 경기 ID·결과를 바꾸지 않는다. 개별 KO 라운드의 사용자 지정 이름은 보존한다. |
 | PUT /admin/tournaments/:id/stages/structure | expectedRevision, plan, reason. 모집 정원 유지. 방식·정원·회전·3위전·6강 방식이 바뀐 미시작 편성만 보관 후 생성한다. 변경하지 않은 편성의 경기 ID·일정·기록은 보존한다. 연결된 후속 편성이 시작했으면409. 변경한 편성의 배정·일정·경기별 설정은 다시 입력한다. |
-| POST /admin/tournaments/:id/stages/randomize | expectedRevision. 전체 확정 참가팀이 정원과 같고 첫 단계 모든 편성이 미시작일 때 암호학적 셔플 후 일괄 배정. 자리·경기 ID 보존. |
+| POST /admin/tournaments/:id/stages/randomize | expectedRevision. 첫 단계 모든 편성이 생성·미시작이고 확정 참가팀이 1팀 이상일 때 암호학적 셔플 후 첫 단계 각 편성에 균형 일괄 배정(정원 미만이면 빈 자리는 `null` 초안으로 저장). 자리·경기 ID 보존. |
 | PUT /admin/tournaments/:id/stages/automation | expectedRevision, enabled. 자동 진출 설정 운영자도 저장하며 기존 초안·배정을 덮어쓰지 않는다. |
 | POST /admin/tournaments/:id/stages/fixtures/repair | expectedRevision, fixtureId, action(remove/restore/replay), reason. 미시작 경기 삭제·삭제 경기 복원·취소/VOID 재경기. 복원/재경기는 replacementId를 추가 반환한다. 옛 Game·이벤트·리비전은 보존하고 새 경기 ID를 사용한다. 다른 경기 ID·일정은 보존한다. 누락 경기가 있으면 편성 완료/자동 진출을 막는다. 진행된 후속 경기와 유효한 공식 결과는 보호한다. |
 | PUT /admin/tournaments/:id/stages/six-team | expectedRevision, poolKey, sourceVersion, byeRegistrationId?(null=자동), reason. 6강 공식 승자 3팀 중 결승 직행 결정. 결과 변경 후 수동 결정은 needsReview이며 새 사유로 확인한다. 시작한 후속 경기의 팀을 바꾸는 요청은409. |

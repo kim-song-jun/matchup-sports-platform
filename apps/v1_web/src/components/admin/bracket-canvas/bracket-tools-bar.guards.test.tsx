@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeBracket, makeFixture, makeGroup, makeRegistration, makeSlot } from '@/test/bracket-canvas-fixtures';
+import { makeBracket, makeFixture, makeGame, makeGroup, makeRegistration, makeSlot } from '@/test/bracket-canvas-fixtures';
 import { installViewport } from '@/test/viewport';
 import type { V1Tournament } from '@/types/api';
 import { BracketToolsBar } from './bracket-tools-bar';
@@ -21,7 +21,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
 const bracketData = makeBracket({
   groups: [makeGroup({ id: 'g-qf', name: '8강', phase: 'quarter', sortOrder: 0 })],
   slots: [makeSlot({ id: 's1', label: '1번 자리' }), makeSlot({ id: 's2', label: '2번 자리' })],
-  fixtures: [makeFixture({ id: 'q1', groupId: 'g-qf', fixtureNumber: 1, homeSlotId: 's1', awaySlotId: 's2' })],
+  fixtures: [makeFixture({ id: 'q1', groupId: 'g-qf', fixtureNumber: 1, homeSlotId: 's1', awaySlotId: 's2', game: makeGame() })],
 });
 const registrations = [makeRegistration({ id: 'r1', teamName: '서울FC' }), makeRegistration({ id: 'r2', teamName: '부산FC' })];
 const registrationsState = { status: 'success', truncated: false, refetchFailed: false, error: null, onRetry: vi.fn() } as const;

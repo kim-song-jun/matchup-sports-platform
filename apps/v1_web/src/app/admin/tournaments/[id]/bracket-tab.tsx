@@ -137,6 +137,7 @@ export function BracketTab({
   registrations,
   canWrite,
   tournamentFormat,
+  hasStagePlan = false,
   unscheduledOnly,
 }: {
   tournamentId: string;
@@ -144,6 +145,7 @@ export function BracketTab({
   registrations: V1AdminTournamentRegistration[];
   canWrite: boolean;
   tournamentFormat?: 'knockout' | 'league' | 'group_knockout' | 'league_knockouts';
+  hasStagePlan?: boolean;
   /** 도구 줄의 「시간 미정 경기만 보기」 — 경기 일정 전체보기 표에서 시간이 있는 경기를 뺀다. */
   unscheduledOnly: boolean;
 }) {
@@ -633,7 +635,7 @@ export function BracketTab({
 
     <div className="flex flex-col gap-6">
 
-      {canWrite && tournamentFormat && tournamentFormat !== 'league_knockouts' ? <BracketListSlotTools tournamentId={tournamentId}
+      {canWrite && !hasStagePlan && tournamentFormat && tournamentFormat !== 'league_knockouts' ? <BracketListSlotTools tournamentId={tournamentId}
         groups={groups} slots={bracket?.slots ?? []} registrations={registrations} canWrite={canWrite} showToast={showToast} /> : null}
       {round12AutoOpen ? <CrossGroupRound12Dialog tournamentId={tournamentId} onClose={() => setRound12AutoOpen(false)} showToast={showToast} /> : null}
 
@@ -655,7 +657,7 @@ export function BracketTab({
         )}
       </div>
 
-      {tournamentFormat !== 'league_knockouts' && canWrite ? <BracketGroupQuickAdd
+      {!hasStagePlan && tournamentFormat !== 'league_knockouts' && canWrite ? <BracketGroupQuickAdd
         existingGroups={groups}
         createGroup={createGroup}
         showToast={showToast}
@@ -673,7 +675,7 @@ export function BracketTab({
                 ? <div className="flex justify-end"><Button variant="outline" size="md" onClick={() => setRound12AutoOpen(true)}>12강 진출팀 자동 배정</Button></div> : null}
               <BracketGroupCard
                 tournamentId={tournamentId}
-                structureEditable={canWrite && tournamentFormat !== 'league_knockouts'}
+                structureEditable={canWrite && !hasStagePlan && tournamentFormat !== 'league_knockouts'}
                 nameEditable={canWrite}
                 slots={bracket?.slots ?? []}
                 group={group}

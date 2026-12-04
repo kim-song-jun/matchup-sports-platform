@@ -53,15 +53,28 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
     registrationDeadlineAt: tournament?.registrationDeadlineAt,
     tournamentStatus: tournament?.status,
     hasGroups: tools.hasGroups,
+    emptySlotCount: tools.emptySlotCount,
+    unscheduledCount: tools.unscheduledCount,
     summary: tools.summary,
     showToast,
   };
   const published = isBracketPublished(tournament?.bracketPublishedAt, tournament?.bracketPublishScheduledAt);
+  const showReadOnlyFilter = !canWrite && !tools.isEmpty && (tools.unscheduledCount > 0 || controls.unscheduledOnly);
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedTabs ariaLabel="대진 보기 방식" role="tablist" items={VIEW_ITEMS} activeId={view} className="w-36 shrink-0" onSelect={(id) => onViewChange(id === 'list' ? 'list' : 'canvas')} />
+        {showReadOnlyFilter ? (
+          <button
+            type="button"
+            aria-pressed={controls.unscheduledOnly}
+            className="tm-btn tm-btn-sm tm-btn-outline min-h-11"
+            onClick={() => controls.setUnscheduledOnly(!controls.unscheduledOnly)}
+          >
+            {controls.unscheduledOnly ? '모든 경기 보기' : `시간 미정 경기만 보기 (${tools.unscheduledCount})`}
+          </button>
+        ) : null}
         {showMenus ? (
           <div className={wide ? 'flex flex-wrap items-center gap-2' : 'grid w-full grid-cols-3 gap-2'}>
             {menus.map((menu) => (

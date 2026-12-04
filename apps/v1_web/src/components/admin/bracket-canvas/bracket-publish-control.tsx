@@ -38,6 +38,8 @@ export interface BracketPublishControlProps {
   registrationDeadlineAt: string | null | undefined;
   tournamentStatus?: V1TournamentStatus;
   hasGroups: boolean;
+  emptySlotCount?: number;
+  unscheduledCount?: number;
   summary: string;
   showToast: (message: string, variant?: 'success' | 'error') => void;
 }
@@ -45,7 +47,7 @@ export interface BracketPublishControlProps {
 type PublishMode = 'now' | 'scheduled';
 
 export function BracketPublishControl({
-  tournamentId, canWrite, layout, bracketPublishedAt, bracketPublishScheduledAt, registrationDeadlineAt, tournamentStatus, hasGroups, summary, showToast,
+  tournamentId, canWrite, layout, bracketPublishedAt, bracketPublishScheduledAt, registrationDeadlineAt, tournamentStatus, hasGroups, emptySlotCount = 0, unscheduledCount = 0, summary, showToast,
 }: BracketPublishControlProps) {
   const publish = useV1PublishTournamentBracket(tournamentId);
   const unpublish = useV1UnpublishTournamentBracket(tournamentId);
@@ -149,6 +151,12 @@ export function BracketPublishControl({
     <div className="flex flex-col gap-4">
       <p className="tm-text-label text-[var(--text-muted)]">{summary}</p>
       {!closedRegistration ? <AlertBanner tone="warning" message="신청 마감 전이에요. 그래도 공개할까요?" /> : null}
+      {emptySlotCount > 0 || unscheduledCount > 0 ? (
+        <AlertBanner
+          tone="warning"
+          message={`아직 ${[emptySlotCount > 0 ? `미정 자리 ${emptySlotCount}개` : null, unscheduledCount > 0 ? `시간 미정 경기 ${unscheduledCount}개` : null].filter(Boolean).join(' · ')}가 남아 있어요. 공개 뒤에도 계속 채울 수 있어요.`}
+        />
+      ) : null}
       <fieldset className="flex flex-col gap-2">
         <legend className="sr-only">공개 방법</legend>
         {([

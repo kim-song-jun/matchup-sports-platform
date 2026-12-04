@@ -308,16 +308,43 @@ export class StagePlanService {
       const config = t.stagePlan as unknown as StoredStagePlan, view = await loadStageView(tx, id, config);
       const pools = view.pools.filter(p => p.stageIndex === 0);
       if (pools.some(p => p.started)) throw new ConflictException({ code: 'BRACKET_LOCKED', message: '첫 단계에 시작했거나 기록이 있는 경기가 있어 무작위 배정할 수 없어요.' });
-      if (pools.some(p => !p.generated) || view.registrations.length !== t.teamCount) return stageInvalid('첫 단계 대진을 만들고 전체 참가팀이 확정된 시작 전 상태에서 배정해 주세요.');
+      if (pools.some(p => !p.generated) || view.registrations.length < 1 || view.registrations.length > t.teamCount) return stageInvalid('첫 단계 대진을 만들고 확정 참가팀이 1팀 이상일 때 시작 전 상태에서 배정해 주세요.');
       const ids = view.registrations.map(r => r.id);
       for (let i = ids.length - 1; i > 0; i--) { const j = randomInt(i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-      let offset = 0;
+      const totalCapacity = pools.reduce((sum, p) => sum + p.capacity, 0);
+      const selectedIds = ids.slice(0, totalCapacity);
+      const buckets: Array<Array<string | null>> = pools.map(() => []);
+      let cursor = 0;
+      while (cursor < selectedIds.length) {
+        let placedAny = false;
+        for (let i = 0; i < pools.length && cursor < selectedIds.length; i++) {
+          if (buckets[i].length < pools[i].capacity) {
+            buckets[i].push(selectedIds[cursor++]);
+            placedAny = true;
+          }
+        }
+        if (!placedAny) break;
+      }
       // Release the whole stage before moving teams between its pools.
       await assignSlotsBatchInTx(tx, { admin, adminContext: this.admins, games: this.games }, pools.flatMap(p => p.slots.map(s => ({ slotId: s.id, registrationId: null }))));
-      for (const pool of pools) {
-        const selected = ids.slice(offset, offset + pool.capacity); offset += pool.capacity;
-        await assignSlotsBatchInTx(tx, { admin, adminContext: this.admins, games: this.games }, pool.slots.map((s, i) => ({ slotId: s.id, registrationId: selected[i] })));
-        config.assignments = { ...config.assignments, [pool.key]: { registrationIds: selected, sourceVersion: pool.sourceVersion, reason: '첫 단계 무작위 배정', at: new Date().toISOString() } };
+      for (let poolIndex = 0; poolIndex < pools.length; poolIndex++) {
+        const pool = pools[poolIndex];
+        const selected = Array.from({ length: pool.capacity }, (_, slotIndex) => buckets[poolIndex][slotIndex] ?? null);
+        const nonNullChanges = pool.slots.flatMap((s, i) => (selected[i] === null ? [] : [{ slotId: s.id, registrationId: selected[i] }]));
+        if (nonNullChanges.length > 0) {
+          await assignSlotsBatchInTx(tx, { admin, adminContext: this.admins, games: this.games }, nonNullChanges);
+        }
+        const hasNull = selected.some(v => v === null);
+        config.assignments = {
+          ...config.assignments,
+          [pool.key]: {
+            registrationIds: selected,
+            sourceVersion: pool.sourceVersion,
+            reason: hasNull ? '첫 단계 부분 무작위 배정' : '첫 단계 무작위 배정',
+            at: new Date().toISOString(),
+            ...(hasNull ? { draft: true } : {}),
+          },
+        };
       }
       await tx.v1Tournament.update({ where: { id }, data: { stagePlan: JSON.parse(JSON.stringify(config)), stagePlanRevision: { increment: 1 } } });
       await recalculateStandingsInTx(tx, id);

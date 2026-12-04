@@ -28,9 +28,11 @@ describe('공개 단계별 순위 범위', () => {
     const at = '2026-12-04T09:00:00Z';
     const tournament = { id: 't', stagePlan: rankedLeagueStagePlan(), groups: [group('other', 0), group('mine', 1)],
       fixtures: [fixture('live-game', 'mine', 'live', at), fixture('upcoming-game', 'mine', 'scheduled', at),
-        fixture('undated-game', 'mine', 'scheduled', null), fixture('ended-game', 'other', 'ended', at)] } as unknown as V1TournamentDetail;
+        fixture('undated-game', 'mine', 'scheduled', null),
+        fixture('ended-game', 'other', 'ended', '2026-12-04T08:00:00Z'),
+        { ...fixture('same-time-game', 'other', 'ended', at), fixtureNumber: 2 }] } as unknown as V1TournamentDetail;
     const entries = new Map(tournament.fixtures.map(f => [f.id, {
-      fixtureId: f.id, displayTitle: f.displayTitle, round: f.round, fixtureNumber: 1, legNumber: 1,
+      fixtureId: f.id, displayTitle: f.displayTitle, round: f.round, fixtureNumber: f.fixtureNumber, legNumber: 1,
       groupId: f.groupId, groupName: null, scheduledAt: f.scheduledAt, venue: null, fieldId: null, fieldName: null,
       home: f.homeRegistrationId ? { registrationId: f.homeRegistrationId, teamId: f.homeTeamId, teamName: f.homeTeamName } : null,
       away: null, homeSlotLabel: null, awaySlotLabel: null, visibilityMode: 'live', status: f.liveStatus,
@@ -49,6 +51,11 @@ describe('공개 단계별 순위 범위', () => {
     expect(screen.getByRole('region', { name: '진행 중인 경기' })).toHaveTextContent('live-game');
     expect(screen.getByRole('region', { name: '시간 미정 경기' })).toHaveTextContent('undated-game');
     expect(screen.getByText('다음 경기').closest('a')).toHaveTextContent('upcoming-game');
+    expect(within(screen.getByRole('region', { name: '시간이 정해진 경기' })).getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+      '/tournaments/t/matches/ended-game',
+      '/tournaments/t/matches/upcoming-game',
+      '/tournaments/t/matches/same-time-game',
+    ]);
     fireEvent.click(screen.getByRole('button', { name: '예정만' }));
     expect(screen.queryByText('ended-game')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: '내 팀만' }));

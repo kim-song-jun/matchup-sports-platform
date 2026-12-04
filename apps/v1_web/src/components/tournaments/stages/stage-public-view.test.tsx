@@ -16,13 +16,24 @@ describe('공개 단계별 순위 범위', () => {
     expect(within(root).getByRole('button', { name: '본선' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(root).getByRole('tab', { name: '순위 · 대진표' })).toHaveAttribute('aria-selected', 'true');
   });
+  it('혼합 단계에서는 토너먼트 편성을 선택할 때만 일정 라운드를 고를 수 있다', () => {
+    const plan = rankedLeagueStagePlan();
+    plan.stages[0].pools[0].format = 'knockout';
+    const tournament = { stagePlan: plan, groups: [], fixtures: [] } as unknown as V1TournamentDetail;
+    render(<StagePublicView tournament={tournament} mode="bracket" />);
+    expect(screen.queryByLabelText('경기 라운드')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'A조' }));
+    expect(screen.getByLabelText('경기 라운드')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'B조' }));
+    expect(screen.queryByLabelText('경기 라운드')).not.toBeInTheDocument();
+  });
   it('내 조를 먼저 보여주고 내 팀과 경기 상태 필터를 편성 안에서 조합한다', () => {
     const group = (id: string, n: number) => ({
       id, poolKey: `pre-${n}`, stageKey: 'preliminary', phase: 'group', standings: [],
       groupTeams: [{ teamId: id, registrationId: id, teamName: id }],
     });
     const fixture = (id: string, groupId: string, liveStatus: string, scheduledAt: string | null) => ({
-      id, displayTitle: id, groupId, round: 'group', fixtureNumber: 1, liveStatus, scheduledAt,
+      id, displayTitle: id, groupId, round: liveStatus === 'ended' ? 'league_r3' : 'league_r1', fixtureNumber: 1, liveStatus, scheduledAt,
       homeTeamId: groupId, homeRegistrationId: groupId, homeTeamName: groupId, awayTeamName: '상대팀',
     });
     const at = '2026-12-04T09:00:00Z';
@@ -40,7 +51,9 @@ describe('공개 단계별 순위 범위', () => {
       clock: { periodNumber: 1, elapsedMs: 138890, isPaused: false }, periodCount: 2, periodBreak: null,
       scorers: [], cards: [], outcome: null, hasVideo: true,
     } satisfies PublicScheduleEntry]));
+    window.history.replaceState(null, '', '/?round=league_r1');
     const { rerender } = render(<StagePublicView tournament={tournament} loadingMore mode="bracket" scheduleEntries={entries} myTeamIds={new Set(['mine'])} />);
+    expect(screen.queryByLabelText('경기 라운드')).not.toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: '편성 선택' })).getAllByRole('button')[1]).toHaveTextContent('B조');
     expect(screen.getByText('나머지 경기 일정을 불러오는 중이에요.')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '시간 미정 경기' })).toHaveTextContent('B조');

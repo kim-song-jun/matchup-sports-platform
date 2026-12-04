@@ -496,6 +496,26 @@ describe('TeamDetailPageView', () => {
     expect(screen.queryByText('승인 대기 중')).not.toBeInTheDocument();
   });
 
+  // PR #2654 alpha 확인: 일반 화면으로 그렸다가 소속 회원으로 바뀌면 가입 버튼 높이로 정한 인라인 여백(0+16px)이
+  // 남아, 회원 화면 끝(기록 탭 [전체 보기])이 팀 채팅 동그란 버튼에 가렸다.
+  it('일반 화면에서 소속 회원 화면으로 바뀌면 가입 버튼용 아래 여백을 지워 CSS 기본 여백으로 돌아간다', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const visitor = getTeamDetailViewModel('default');
+    const { container, rerender } = rtlRender(
+      <QueryClientProvider client={queryClient}><TeamDetailPageView model={visitor} /></QueryClientProvider>,
+    );
+    const body = container.querySelector<HTMLElement>('article.tm-team-detail-body.tm-hide-desktop');
+    expect(body?.style.paddingBottom).toBe('16px');
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TeamDetailPageView model={{ ...visitor, mode: 'mine', ctaLabel: '팀 채팅', onCta: () => undefined }} />
+      </QueryClientProvider>,
+    );
+    expect(container.querySelector('.tm-fixed-cta')).toBeNull();
+    expect(body?.style.paddingBottom).toBe('');
+  });
+
   it('팀 전적 링크가 데스크톱 전용이 아니라 모바일 레이아웃에도 렌더된다', () => {
     const model = getTeamDetailViewModel('default');
     render(<TeamDetailPageView model={model} />);

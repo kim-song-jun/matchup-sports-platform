@@ -1,5 +1,11 @@
 # v1_api
 
+## 1.24.2
+
+### Patch Changes
+
+- 1d4b856: 웹과 고정 버전을 맞춥니다.
+
 ## 1.24.1
 
 ### Patch Changes

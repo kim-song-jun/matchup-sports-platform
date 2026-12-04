@@ -77,6 +77,7 @@ export function BracketNodePanel({
   const { confirm, ConfirmModal } = useConfirm();
   const { requestReason, dialog: teamChangeDialog } = useStartedTeamChangeReason();
   const [quickError, setQuickError] = useState<string | null>(null);
+  const [sectionFilter, setSectionFilter] = useState<'all' | 'team' | 'schedule' | 'result'>('all');
   const deleteReasonId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -355,29 +356,70 @@ export function BracketNodePanel({
       </div>
 
       <div
+        role="tablist"
+        aria-label="상세 구역 선택"
+        className={`flex shrink-0 flex-wrap gap-1 border-b border-[var(--border)] px-4 py-2`}
+      >
+        {(
+          [
+            { id: 'all', label: '전체' },
+            { id: 'team', label: '팀·진출' },
+            { id: 'schedule', label: '일정·정보' },
+            { id: 'result', label: '점수·결과' },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={sectionFilter === tab.id}
+            onClick={() => setSectionFilter(tab.id)}
+            className={`tm-chip cursor-pointer ${sectionFilter === tab.id ? 'border-[var(--blue500)] bg-[var(--blue50)] font-semibold text-[var(--blue700)]' : ''}`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div
         role={sideColumn ? 'region' : undefined}
         aria-label={sideColumn ? '경기 상세 내용' : undefined}
         tabIndex={sideColumn ? 0 : undefined}
-        className={`flex min-h-0 flex-col gap-5 p-4 ${sideColumn ? 'overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500' : 'pt-5'}`}
+        className={`flex min-h-0 flex-col gap-5 p-4 ${sideColumn ? 'overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500' : 'pt-4'}`}
       >
-        <section aria-label="팀 자리" className="flex flex-col gap-3">
-          <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>팀 자리</h3>
-          {renderSide('HOME')}
-          {renderSide('AWAY')}
-          <GroupFixtureTeamControls tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots}
-            canWrite={canWrite} showToast={showToast} onSwapped={onClose} onPendingChange={onSwapPendingChange} disabled={updateFixture.isPending || assignSlot.isPending} />
-          <ByeSideControl tournamentId={tournamentId} fixture={fixture} slots={slots} canWrite={canWrite && !stageManaged} showToast={showToast} onSaved={onClose} />
-          {hidesOtherGroupTeams ? (
-            <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{TEAM_IN_OTHER_GROUP_HIDDEN_NOTE}</p>
-          ) : null}
-        </section>
+        {sectionFilter === 'all' || sectionFilter === 'team' ? (
+          <section aria-label="팀 자리" className="flex flex-col gap-3">
+            <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>팀 자리</h3>
+            {renderSide('HOME')}
+            {renderSide('AWAY')}
+            <GroupFixtureTeamControls tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots}
+              canWrite={canWrite} showToast={showToast} onSwapped={onClose} onPendingChange={onSwapPendingChange} disabled={updateFixture.isPending || assignSlot.isPending} />
+            <ByeSideControl tournamentId={tournamentId} fixture={fixture} slots={slots} canWrite={canWrite && !stageManaged} showToast={showToast} onSaved={onClose} />
+            {hidesOtherGroupTeams ? (
+              <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{TEAM_IN_OTHER_GROUP_HIDDEN_NOTE}</p>
+            ) : null}
+          </section>
+        ) : null}
 
-        <FixtureMetadataEditor tournamentId={tournamentId} fixture={fixture} groups={groups} fixtures={fixtures} slots={slots} canWrite={canWrite} showToast={showToast} />
+        {sectionFilter === 'all' || sectionFilter === 'schedule' ? (
+          <FixtureMetadataEditor
+            tournamentId={tournamentId}
+            fixture={fixture}
+            groups={groups}
+            fixtures={fixtures}
+            slots={slots}
+            canWrite={canWrite}
+            showToast={showToast}
+            showWinnerTargetDirect
+          />
+        ) : null}
 
-        <section aria-label="결과" className="flex flex-col gap-3">
-          <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>결과</h3>
-          {renderResult()}
-        </section>
+        {sectionFilter === 'all' || sectionFilter === 'result' ? (
+          <section aria-label="결과" className="flex flex-col gap-3">
+            <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>결과</h3>
+            {renderResult()}
+          </section>
+        ) : null}
         {children}
       </div>
 

@@ -2,9 +2,12 @@
 
 import { useEffect, useId, useMemo, useState, type DragEvent } from 'react';
 import { AlertTriangle, EyeOff } from 'lucide-react';
-import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { EmptyState } from '@/components/v1-ui/primitives';
-import { BRACKET_CANVAS_SIDE_PANEL_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
+import {
+  BRACKET_CANVAS_SIDE_PANEL_MEDIA_QUERY,
+  BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY,
+  useMediaQuery,
+} from '@/hooks/use-media-query';
 import { useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
 import { useV1AssignTournamentSlot, useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
@@ -24,6 +27,7 @@ import type { V1AdminLeagueTeam, V1LeagueFixture } from '@/types/league-match';
 import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
 import { BracketTeamTray, type RegistrationsLoadState } from './bracket-team-tray';
 import { fixtureOpenerProps, focusFixtureOpener } from './fixture-opener-focus';
+import { BracketInspectorDrawer } from './bracket-inspector-drawer';
 import { LeagueFixturePanel } from './league-fixture-panel';
 
 export interface LeagueScheduleBoardProps {
@@ -86,8 +90,9 @@ function scoreText(node: LeagueBoardNode): string | null {
 
 export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite, showToast, onOpenTemplate, focusFixtureId = null, onEditSchedule, onCancelFixture, onDeleteFixture, onShowList, onAddToWeek }: LeagueScheduleBoardProps) {
   const headingId = useId();
-  // 서버 기본값 true — 하이드레이션 전엔 지금 배치를 유지하고 좁은 태블릿만 클라이언트에서 바뀐다.
-  const sidePanel = useMediaQuery(BRACKET_CANVAS_SIDE_PANEL_MEDIA_QUERY, true);
+  // 서버 기본값 true — 하이드레이션 전엔 지금 배치를 유지하고 좁은 태블릿·노트북만 클라이언트에서 바뀐다.
+  const wideTray = useMediaQuery(BRACKET_CANVAS_SIDE_PANEL_MEDIA_QUERY, true);
+  const sidePanel = useMediaQuery(BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY, true);
   const teamNameById = useMemo(() => new Map((teams ?? []).map((team) => [team.teamId, team.name])), [teams]);
   const { columns, summary } = useMemo(
     () => buildLeagueBoard({ fixtures, slots, teamNameById }),
@@ -277,7 +282,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
 
       <div
         data-testid="league-board-grid"
-        className={`grid gap-3 ${openNode === null || !sidePanel ? 'lg:grid-cols-[16rem_minmax(0,1fr)]' : 'lg:grid-cols-[16rem_minmax(0,1fr)_320px]'}`}
+        className={`grid gap-3 ${openNode === null || !sidePanel ? 'lg:grid-cols-[16rem_minmax(0,1fr)]' : 'lg:grid-cols-[16rem_minmax(0,1fr)] min-[1440px]:grid-cols-[16rem_minmax(0,1fr)_340px]'}`}
       >
         <aside aria-label="참가팀 영역">
           <BracketTeamTray
@@ -287,7 +292,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
             registrationsState={registrationsState}
             pendingRegistrationId={selectedRegistrationId}
             canWrite={canWrite}
-            collapsible={!sidePanel}
+            collapsible={!wideTray}
             onPick={setSelectedRegistrationId}
           />
         </aside>
@@ -376,13 +381,24 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
           ))}
         </ol>
         </div>
-        {panel !== null && sidePanel ? panel : null}
+        {panel !== null && sidePanel ? (
+          <div className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain">
+            {panel}
+          </div>
+        ) : null}
       </div>
 
       {openNode !== null && !sidePanel ? (
-        <BottomSheet open onClose={() => setOpenFixtureId(null)} ariaLabel={`${openNode.home.label} vs ${openNode.away.label}`}>
+        <BracketInspectorDrawer
+          open
+          onClose={() => {
+            if (wideTray) focusFixtureOpener(openNode.fixtureId);
+            setOpenFixtureId(null);
+          }}
+          ariaLabel={`${openNode.home.label} vs ${openNode.away.label}`}
+        >
           {panel}
-        </BottomSheet>
+        </BracketInspectorDrawer>
       ) : null}
     </section>
   );

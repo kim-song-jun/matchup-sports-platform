@@ -3,7 +3,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { Button } from '@/components/v1-ui/button';
-import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -18,8 +17,8 @@ import { assignmentCourts, assignmentPatch, assignmentTimes, fixtureCourtKey, fi
 import type { V1AdminBracketFixture } from '@/types/api';
 import { buildSideLabelContext, fixtureSideLabel } from '@/lib/bracket-canvas-layout';
 import { fixtureTitle } from './bracket-canvas';
+import { BracketInspectorDrawer } from './bracket-inspector-drawer';
 import { FixtureAssignmentContext } from './fixture-assignment-context';
-import { GroupFixtureTeamSwap } from './group-fixture-team-swap';
 
 /** 시간·구장 일괄 배정 패널. 어느 패널을 열지는 도구 메뉴가 쥐고(`mode`), 이 컴포넌트는 그 값을 그린다. */
 export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFields, showToast, mode, onModeChange, children }: {
@@ -37,6 +36,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
   const [editing, setEditing] = useState<{ key: string; value: string; initialValue: string; fixtureIds: string[]; scheduleTimeId?: string | null; fieldId?: string; expectedVersion?: number } | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [selections, setSelections] = useState<Record<string, string[]>>({});
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false);
   const assigning = useRef(false);
   const editTrigger = useRef<HTMLButtonElement | null>(null);
   const editInput = useRef<HTMLInputElement | null>(null);
@@ -66,7 +66,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
   } };
   const close = () => { if (!busy) onModeChange(null); };
   // 다른 패널로 바뀌거나 닫히면 쓰던 입력·오류는 버린다.
-  useEffect(() => { setError(null); setEditing(null); setEditError(null); setSelections({}); }, [mode]);
+  useEffect(() => { setError(null); setEditing(null); setEditError(null); setSelections({}); setOnlyUnassigned(false); }, [mode]);
 
   async function saveEntry(event: FormEvent) {
     event.preventDefault();
@@ -145,18 +145,34 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
   }
   function selectionControls(key: string, title: string, rows: V1AdminBracketFixture[], value: string | CourtChoice | null, enabled = true) {
     if (!canWrite || (!value && !rows.length)) return null;
+    const filteredRows =
+      value !== null && onlyUnassigned
+        ? rows.filter((row) => (mode === 'court' ? !fixtureCourtKey(row) : !row.scheduledAt))
+        : rows;
     const ids = selections[key] ?? [];
-    const selected = rows.filter(row => ids.includes(row.id));
-    const all = selected.length === rows.length;
+    const selected = filteredRows.filter(row => ids.includes(row.id));
+    const all = filteredRows.length > 0 && selected.length === filteredRows.length;
     const action = value ? '배정' : '해제';
     return <fieldset aria-label={title} disabled={busy || !enabled} className="flex min-w-0 flex-col gap-2">
-      <legend className="tm-text-label font-semibold">{title}</legend>
-      {rows.length === 0 ? <p className="tm-text-caption">배정할 경기가 없어요.</p> : <label className="flex min-h-11 items-center gap-2 tm-text-label">
-        <input type="checkbox" checked={all} onChange={() => setSelections(previous => ({ ...previous, [key]: all ? [] : rows.map(row => row.id) }))} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <legend className="tm-text-label font-semibold">{title}</legend>
+        {value !== null && rows.length > 0 ? (
+          <button
+            type="button"
+            aria-pressed={onlyUnassigned}
+            onClick={() => setOnlyUnassigned((current) => !current)}
+            className="tm-chip min-h-[44px] cursor-pointer"
+          >
+            {`미배정 ${label}만`}
+          </button>
+        ) : null}
+      </div>
+      {filteredRows.length === 0 ? <p className="tm-text-caption">배정할 경기가 없어요.</p> : <label className="flex min-h-11 items-center gap-2 tm-text-label">
+        <input type="checkbox" checked={all} onChange={() => setSelections(previous => ({ ...previous, [key]: all ? [] : filteredRows.map(row => row.id) }))} />
         전체 선택
       </label>}
       <div className="max-h-48 overflow-y-auto overscroll-contain" style={{ touchAction: 'pan-y' }}>
-        {rows.map(row => <label key={row.id} className="flex min-h-11 items-center gap-2 py-2 tm-text-label">
+        {filteredRows.map(row => <label key={row.id} className="flex min-h-11 items-center gap-2 py-2 tm-text-label">
           <input type="checkbox" value={row.id} checked={ids.includes(row.id)} onChange={event => {
             const checked = event.currentTarget.checked;
             setSelections(previous => ({ ...previous, [key]: checked ? [...(previous[key] ?? []), row.id] : (previous[key] ?? []).filter(id => id !== row.id) }));
@@ -275,12 +291,15 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
     </div>
   </section>;
   return <FixtureAssignmentContext.Provider value><div className="flex min-w-0 flex-col gap-4">
-    {canWrite && groups.some(group => group.phase === "group") && <GroupFixtureTeamSwap tournamentId={tournamentId} groups={groups} fixtures={fixtures} teamNames={fixtureName} showToast={showToast} />}
     <div className={mode && wide ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_360px] items-start gap-4' : 'min-w-0'}>
       <div className="min-w-0">{children}</div>
       {mode && wide ? <aside id={`${id}-panel`} className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">{panel}</aside> : null}
     </div>
-    {!wide ? <BottomSheet open={mode !== null} onClose={close} ariaLabel={`${label} 배정`}><div className="tm-filter-sheet-handle" aria-hidden="true" /><div id={`${id}-panel`}>{panel}</div></BottomSheet> : null}
+    {!wide ? (
+      <BracketInspectorDrawer open={mode !== null} onClose={close} ariaLabel={`${label} 배정`}>
+        <div id={`${id}-panel`}>{panel}</div>
+      </BracketInspectorDrawer>
+    ) : null}
     {ConfirmModal}
   </div></FixtureAssignmentContext.Provider>;
 }

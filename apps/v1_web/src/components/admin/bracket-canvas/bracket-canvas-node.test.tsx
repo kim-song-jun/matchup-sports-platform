@@ -309,3 +309,15 @@ it('그림 카드에 시간·구장을 표시하고 눌러 경기를 열며 배�
   expect(props.onSelect).toHaveBeenCalledWith('f1');
   expect(document.querySelector('[data-side=HOME]')).toHaveStyle({ background: 'var(--blue50)' });
 });
+
+it('배정된 슬롯 줄을 끌어(dragStart) 다른 자리로 옮길 때 팀 등록 ID 를 실어 보낸다', () => {
+  renderNode(makeFixture({ ...base, homeRegistrationId: 'r1', homeTeamName: '서울FC' }), {
+    sideLabels: { HOME: '서울FC', AWAY: '2번 자리' },
+    slots: { HOME: makeSlot({ id: 's-home', kind: 'ENTRY', label: '1번 자리', registrationId: 'r1', teamName: '서울FC' }), AWAY: entry('s-away') },
+  });
+  const homeRow = document.querySelector('[data-side=HOME]') as HTMLElement;
+  expect(homeRow).toHaveAttribute('draggable', 'true');
+  const setData = vi.fn();
+  fireEvent.dragStart(homeRow, { dataTransfer: { setData, effectAllowed: 'none' } });
+  expect(setData).toHaveBeenCalledWith(REGISTRATION_DRAG_MIME, 'r1');
+});

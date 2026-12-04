@@ -101,10 +101,20 @@ const open = (name: string) => fireEvent.click(screen.getByRole('button', { name
 const item = (name: RegExp | string) => screen.getByRole('menuitem', { name });
 
 describe('BracketToolsBar — 데스크톱', () => {
-  it('1440·내용 있음: 보이는 조작은 보기 전환 · 팀 채우기 · 경기 · 시간·구장 · 공개, 합쳐 5개', () => {
+  it('1440·내용 있음: 상단 메뉴 3개+대진 공개와 데스크톱 빠른 실행 툴바를 함께 보이고, 768 태블릿에서는 빠른 툴바를 숨긴다', () => {
     renderBar();
     expect(screen.getByRole('tablist', { name: '대진 보기 방식' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['팀 채우기', '경기', '시간·구장', '대진 공개']);
+    for (const label of ['팀 채우기', '경기', '시간·구장', '대진 공개']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+    const quickBar = screen.getByRole('toolbar', { name: '빠른 대진 작업' });
+    fireEvent.click(within(quickBar).getByRole('button', { name: '+ 경기 추가' }));
+    expect(screen.getByTestId('tools-dialog')).toHaveAttribute('data-mode', 'add');
+
+    cleanup();
+    at(768);
+    renderBar();
+    expect(screen.queryByRole('toolbar', { name: '빠른 대진 작업' })).not.toBeInTheDocument();
   });
 
   it('「경기」를 열면 경기 추가 · 경기 연결 · 템플릿으로 다시 만들기 · 대진 초기화(빨강)가 설명과 함께 보이고, 경기 추가는 add 로, 경기 연결은 link 로 대화상자를 연다', () => {

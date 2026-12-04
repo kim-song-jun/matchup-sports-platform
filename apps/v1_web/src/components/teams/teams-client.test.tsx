@@ -1059,7 +1059,7 @@ describe('TeamDetailPageClient — 내 리그', () => {
 
   // R-1 B — 신청 상태·신청 id 는 팀 내부 정보라 팀원에게만 "참가 중인 대회·리그"를 보이고, 비회원은 공개 리그 목록 그대로.
   it('팀원(팀장)에게는 "참가 중인 대회·리그"를 보이고 공개 리그 목록은 부르지 않는다', () => {
-    navigationMocks.searchParams = new URLSearchParams('tab=schedule'); // 회원의 참가 중인 경기는 일정 탭에 있다.
+    navigationMocks.searchParams = new URLSearchParams(''); // 회원의 참가 중인 경기는 처음 열리는 정보 탭에 있다(2026-12-03 결정 6).
     teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
     teamApiMocks.useV1TeamDetail.mockReturnValue({
       data: baseTeamDetail({ viewer: { role: 'owner', membershipId: 'mem-owner', joinState: 'member', canRequestJoin: false, disabledReason: null, manageRoute: null } }),
@@ -1080,6 +1080,26 @@ describe('TeamDetailPageClient — 내 리그', () => {
     screen.getAllByRole('link', { name: '가을 정규 리그 참가 선수 관리' }).forEach((link) =>
       expect(link).toHaveAttribute('href', '/tournaments/league-1/registrations/registration-league-1/roster'),
     );
+  });
+
+  it('회원의 "참가 중인 경기"는 정보 탭에만 있고 일정 탭에는 없다', () => {
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
+    teamApiMocks.useV1TeamDetail.mockReturnValue({
+      data: baseTeamDetail({ viewer: { role: 'owner', membershipId: 'mem-owner', joinState: 'member', canRequestJoin: false, disabledReason: null, manageRoute: null } }),
+      isError: false,
+    });
+    teamApiMocks.useV1TeamMatches.mockReturnValue({ data: { items: [] }, isLoading: false });
+    teamApiMocks.useV1LeagueMatches.mockReturnValue({ data: undefined, isLoading: false });
+    teamApiMocks.useV1TeamCompetitionEntries.mockReturnValue({ data: v1TeamCompetitionEntriesFixture, isLoading: false, isError: false, refetch: vi.fn() } as never);
+
+    navigationMocks.searchParams = new URLSearchParams('tab=info');
+    const { unmount } = render(<TeamDetailPageClient teamId="team-1" />);
+    expect(screen.getAllByRole('tablist', { name: '참가 중인 경기 종류' })).toHaveLength(2);
+    unmount();
+
+    navigationMocks.searchParams = new URLSearchParams('tab=schedule');
+    render(<TeamDetailPageClient teamId="team-1" />);
+    expect(screen.queryByRole('tablist', { name: '참가 중인 경기 종류' })).toBeNull();
   });
 
   it('비회원에게는 참가 내역을 조회하지 않고 공개 리그 목록("내 리그")을 그대로 보인다', () => {

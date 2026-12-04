@@ -253,7 +253,8 @@ describe('팀 일정 달력 — 운영진', () => {
     renderCalendar({ canManageSchedules: true, canManageInternalMatches: true });
     const user = userEvent.setup();
 
-    expect(screen.getByRole('link', { name: '이 날 일정 만들기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new`);
+    // 고른 날을 넘겨 만들기 화면이 그 날 19:00–21:00 으로 채운다.
+    expect(screen.getByRole('link', { name: '이 날 일정 만들기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new?date=2026-12-03`);
     await user.click(screen.getByRole('button', { name: '일정 만들기' }));
     const sheet = screen.getByRole('dialog');
     expect(within(sheet).getByRole('link', { name: /훈련·이벤트/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new`);

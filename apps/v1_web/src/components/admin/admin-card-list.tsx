@@ -63,7 +63,7 @@ export function AdminCardList<T>({
   error,
   onRetry,
   skeletonCards = 6,
-  minCardWidth = '280px',
+  minCardWidth = '320px',
   pagination,
   renderExpanded,
 }: AdminCardListProps<T>) {
@@ -194,7 +194,7 @@ export function AdminCardList<T>({
               <div
                 className={[
                   'mt-3 flex flex-wrap items-center gap-2',
-                  actionLayout === 'stretch' ? '[&>*]:min-w-[88px] [&>*]:flex-1' : '',
+                  actionLayout === 'stretch' ? 'max-sm:[&>*]:flex-1 [&>*]:min-w-[88px]' : '',
                 ].join(' ').trim()}
               >
                 {renderActions!(row)}

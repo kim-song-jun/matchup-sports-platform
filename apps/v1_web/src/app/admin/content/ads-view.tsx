@@ -6,6 +6,7 @@ import {
   AdminCardList,
   AdminEmpty,
   AdminFilterBar,
+  AdminRowMenu,
   AdminStatusPill,
   AdminToasts,
   useAdminToast,
@@ -229,23 +230,38 @@ export function AdsView() {
             pagination={buildPagination(listQuery.data?.pageInfo, listQuery.isFetching)}
             minCardWidth="100%"
             renderActions={(row) => (
-              <>
+              <div className="flex items-center gap-1">
                 <button type="button" onClick={() => openView(row)} className={CARD_BUTTON}>
                   <Eye size={15} aria-hidden="true" /> 조회
                 </button>
-                <button type="button" onClick={() => openEdit(row)} disabled={!canWrite || acting} className={CARD_BUTTON}>
-                  <Pencil size={15} aria-hidden="true" /> 수정
-                </button>
-                {row.status === 'published' ? (
-                  <button type="button" onClick={() => ask('stop', row)} disabled={!canWrite || acting} className={CARD_BUTTON}>
-                    <Power size={15} aria-hidden="true" /> 중단
-                  </button>
-                ) : (
-                  <button type="button" onClick={() => ask('publish', row)} disabled={!canWrite || acting} className={CARD_BUTTON}>
-                    <Rocket size={15} aria-hidden="true" /> 게시
-                  </button>
-                )}
-              </>
+                {canWrite ? (
+                  <AdminRowMenu
+                    label={row.title}
+                    actions={[
+                      {
+                        key: 'edit',
+                        label: '수정',
+                        disabled: acting,
+                        onSelect: () => openEdit(row),
+                      },
+                      row.status === 'published'
+                        ? {
+                            key: 'stop',
+                            label: '중단',
+                            destructive: true,
+                            disabled: acting,
+                            onSelect: () => ask('stop', row),
+                          }
+                        : {
+                            key: 'publish',
+                            label: '게시',
+                            disabled: acting,
+                            onSelect: () => ask('publish', row),
+                          },
+                    ]}
+                  />
+                ) : null}
+              </div>
             )}
             card={(row) => ({
               title: `${row.title} (${row.advertiserName})`,

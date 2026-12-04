@@ -115,7 +115,7 @@ export function AdminDataTable<T>({
   tableMaxWidth,
   fitContainer = false,
   dense = false,
-  stickyActions = false,
+  stickyActions = true,
   rowTone,
   onRowClick,
   rowClickLabel,
@@ -279,21 +279,16 @@ export function AdminDataTable<T>({
 
   return (
     <>
-      {/* ── Desktop table (lg+) ─────────────────────────────────────────── */}
-      {/* max-w-[900px]: tableMaxWidth 미전달 시 과폭 방지 기본 캡 (1920+ 대응) */}
-      <div className={['hidden lg:block bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden', tableMaxWidth ?? 'max-w-[900px]'].join(' ')}>
+      {/* ── Tablet / Desktop table (md+) ────────────────────────────────── */}
+      <div className={['hidden md:block bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden', tableMaxWidth ?? 'max-w-none'].join(' ')}>
         <div className="overflow-x-auto">
           {renderTable(false)}
         </div>
       </div>
 
-      {/* ── Mobile (<lg) ─────────────────────────────────────────────────── */}
+      {/* ── Mobile (<md) ─────────────────────────────────────────────────── */}
       {scrollOnMobile ? (
-        // Compact real <table>, not a card stack — stat-heavy tables (e.g.
-        // leaderboards) keep their column structure instead of reflowing
-        // into tall vertical stacks. Wrapper breaks out of the page's -mx-4
-        // padding so the scroll area reaches the viewport edge.
-        <div className="lg:hidden overflow-x-auto -mx-4 px-4">
+        <div className="md:hidden overflow-x-auto -mx-[var(--admin-gutter,1rem)] px-[var(--admin-gutter,1rem)]">
           {/* w-max min-w-full: 카드가 테이블 콘텐츠 폭만큼 자라야 바깥 래퍼가 스크롤된다 —
               카드 폭이 뷰포트에 갇히면 overflow-hidden이 넘친 컬럼을 잘라낸다 */}
           <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden w-max min-w-full">
@@ -301,7 +296,7 @@ export function AdminDataTable<T>({
           </div>
         </div>
       ) : (
-        <ul className="lg:hidden flex flex-col gap-2" role="list">
+        <ul className="md:hidden flex flex-col gap-2" role="list">
           {rows.map((row) => {
             const tone = rowTone?.(row);
             return (

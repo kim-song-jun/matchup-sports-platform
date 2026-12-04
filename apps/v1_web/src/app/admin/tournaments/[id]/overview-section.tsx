@@ -169,7 +169,7 @@ export function TournamentOverviewSection() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="flex min-w-0 flex-col gap-3">
           <StageTieNotice ties={ties} decideHref={(poolKey) => stageTieDecideHref(basePath, poolKey)} />
           <SetupCard items={items} isDraft={tournament.status === 'draft'} />

@@ -259,10 +259,24 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
 
     const hosts = ancestorClasses(screen.getByRole('navigation', { name: '섹션' }));
     expect(hosts).toContain('[--admin-sticky-top:52px]');
+    expect(hosts).toContain('lg:[--admin-sticky-top:0px]');
     expect(hosts).toContain('[--admin-sidebar-width:240px]');
     expect(hosts).toContain('[--admin-gutter:1rem]');
     expect(hosts).toContain('md:[--admin-gutter:1.5rem]');
     // 52px 는 같은 셸의 모바일 앱바 높이다.
     expect(screen.getByRole('banner').className).toContain('h-[52px]');
+  });
+
+  it('사이드바 접기 버튼을 누르면 데스크톱 사이드바 폭 토큰이 64px 아이콘 레일로 줄어든다', () => {
+    window.localStorage.removeItem('teameet.admin.sidebarCollapsed');
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    const collapseBtn = screen.getByRole('button', { name: '사이드바 접기' });
+    fireEvent.click(collapseBtn);
+
+    const expandBtn = screen.getByRole('button', { name: '사이드바 펼치기' });
+    expect(expandBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(ancestorClasses(expandBtn)).toContain('[--admin-sidebar-width:64px]');
+    expect(window.localStorage.getItem('teameet.admin.sidebarCollapsed')).toBe('1');
   });
 });

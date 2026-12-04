@@ -1,31 +1,33 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import {
   AdminLeagueStatePill,
-  AdminPageHeader,
   AdminTableSkeleton,
   AdminToasts,
   useAdminToast,
 } from '@/components/admin';
 import { AdminTabNav, splitTabGroups, type AdminTabNavGroup } from '@/components/admin/admin-tab-nav';
-import { TournamentOpsQuickLinks } from '@/app/admin/tournaments/[id]/tournament-ops-quick-links';
+import { TournamentDetailHeader } from '@/app/admin/tournaments/[id]/tournament-detail-header';
+import { useTournamentOpsAccess } from '@/app/admin/tournaments/[id]/tournament-ops-quick-links';
 import { useAdminListReturnHref } from '@/app/admin/use-admin-url-list-query';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { useV1AdminLeagueMatch, useV1UpdateLeagueVisibility } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { LeagueAdminProvider } from './league-admin-context';
 import { LeagueRegistrationActions } from './league-registration-actions';
 import { LeagueStateModal } from './league-state-modal';
-import { Button } from '@/components/v1-ui/button';
+import { ActionMenu } from '@/components/v1-ui/action-menu';
+import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { LeagueVisibilityControl } from './league-visibility-control';
 
-/** 탭 줄에 두는 섹션 수 — 나머지는 더보기로 간다. */
+/** 탭 줄에 두는 섹션 수 — 넓은 데스크톱(1280+)에서는 사후 섹션까지 바로 펼친다. */
 const LEAGUE_TAB_LIMIT = 6;
+const LEAGUE_WIDE_TAB_LIMIT = 8;
+const DESKTOP_WIDE_MEDIA_QUERY = '(min-width: 1280px)';
 
 /**
  * 리그 상세 섹션 구획 — 대회 상세(`TournamentAdminShell`)와 같은 틀이다.
@@ -37,7 +39,10 @@ const LEAGUE_TAB_LIMIT = 6;
 export function LeagueAdminShell({ leagueId, children }: { leagueId: string; children: ReactNode }) {
   const { data: series, isPending, isError, error, refetch } = useV1AdminLeagueMatch(leagueId);
   const canWrite = useAdminCanWrite();
+  const wideTabs = useMediaQuery(DESKTOP_WIDE_MEDIA_QUERY);
   const { toasts, showToast } = useAdminToast();
+  const updateVisibility = useV1UpdateLeagueVisibility(leagueId);
+  const opsAccess = useTournamentOpsAccess({ tournamentId: leagueId });
   // 상태 변경 모달 — 상태 버튼이 상황마다 흩어져 있던 것(보류 카드·되돌리기·종료)을 하나로 모았다.
   const [stateModalOpen, setStateModalOpen] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -105,69 +110,130 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
     },
   ];
 
-  const nav = splitTabGroups(navGroups, LEAGUE_TAB_LIMIT);
+  const nav = splitTabGroups(navGroups, wideTabs ? LEAGUE_WIDE_TAB_LIMIT : LEAGUE_TAB_LIMIT);
+  const isOnHold = series.state === 'on_hold';
+
+  const statusMenuActions: ActionSheetAction[] = [
+    ...(!isOnHold
+      ? [
+          {
+            key: 'visibility',
+            label: '참가자에게 공개',
+            description: series.isPublic
+              ? '목록·검색·홈에 보여요.'
+              : '일반 사용자에게 숨겨져요. 관리자 운영과 대진 정보는 유지돼요.',
+            groupLabel: '공개 설정',
+            checked: series.isPublic,
+            disabled: !canWrite || updateVisibility.isPending,
+            disabledReason: !canWrite
+              ? '현재 계정은 공개 상태를 변경할 권한이 없어요.'
+              : updateVisibility.isPending
+                ? '저장 중이에요.'
+                : null,
+            onSelect: () => {
+              const nextPublic = !series.isPublic;
+              updateVisibility.mutate(
+                { isPublic: nextPublic },
+                {
+                  onSuccess: () => showToast(nextPublic ? '리그를 공개했어요.' : '리그를 비공개로 바꿨어요.', 'success'),
+                  onError: (err) => showToast(extractErrorMessage(err, '공개 설정을 변경하지 못했어요.'), 'error'),
+                },
+              );
+            },
+          },
+        ]
+      : []),
+    ...(canWrite
+      ? [
+          {
+            key: 'change-state',
+            label: '상태 변경',
+            description: '진행 중 · 보류 · 종료 등 리그 상태를 바꿔요.',
+            groupLabel: '상태 관리',
+            onSelect: () => {
+              setStarting(false);
+              setStateModalOpen(true);
+            },
+          },
+        ]
+      : []),
+  ];
+
+  const moreActions: ActionSheetAction[] = [
+    opsAccess.reasonLabel
+      ? { key: 'staff', label: '스태프 배정 콘솔', disabled: true, disabledReason: opsAccess.reasonLabel, onSelect: () => {} }
+      : { key: 'staff', label: '스태프 배정 콘솔', href: `${opsAccess.base}/staff` },
+  ];
 
   return (
     <LeagueAdminProvider value={{ leagueId, basePath, canWrite, showToast }}>
       <div className="tm-content-enter">
-      {/* 대회 관리 상세의 "대회 목록으로"와 같은 자리·같은 모양 */}
-      <div className="mb-4">
-        <Link
-          href={returnHref}
-          className="inline-flex items-center gap-1 min-h-[44px] text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:text-[var(--text-strong)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-        >
-          <ChevronLeft size={14} aria-hidden="true" />
-          리그 목록으로
-        </Link>
+        {/* 대회 상세(TournamentAdminShell)와 같은 1줄 통합 헤더 -> 탭 -> 본문 3계층 구조 */}
+        <TournamentDetailHeader
+          title={series.title}
+          meta={`${series.teamIds.length}팀 참가 · 대진 ${series.fixtures.length}경기`}
+          listHref={returnHref}
+          listLabel="리그 목록으로"
+          moreLabel="리그 더 보기"
+          statusMenu={
+            <ActionMenu
+              label="리그 상태 · 공개 설정"
+              align="start"
+              actions={statusMenuActions}
+              trigger={({ onToggle, 'aria-expanded': expanded, 'aria-haspopup': haspopup }) => (
+                <button
+                  type="button"
+                  aria-label="리그 상태 · 공개 설정"
+                  aria-expanded={expanded}
+                  aria-haspopup={haspopup}
+                  onClick={onToggle}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                >
+                  <AdminLeagueStatePill state={series.state} status={series.lifecycleStatus} />
+                  {!isOnHold && (
+                    <span className="text-[length:var(--font-size-micro)] font-medium text-[var(--text-muted)]">
+                      · {series.isPublic ? '공개' : '비공개'}
+                    </span>
+                  )}
+                  <ChevronDown size={14} className="text-[var(--text-muted)]" aria-hidden="true" />
+                </button>
+              )}
+            />
+          }
+          inlineActions={canWrite ? <LeagueRegistrationActions leagueId={leagueId} league={series} showToast={showToast} /> : undefined}
+          primaryAction={
+            canWrite && series.state === 'draft'
+              ? {
+                  label: '리그 시작하기',
+                  busy: false,
+                  emphasis: 'primary',
+                  onClick: () => {
+                    setStarting(true);
+                    setStateModalOpen(true);
+                  },
+                }
+              : undefined
+          }
+          liveOps={{ href: `${opsAccess.base}/operations`, label: '운영 보드', reasonLabel: opsAccess.reasonLabel }}
+          moreActions={moreActions}
+        />
+
+        {stateModalOpen && (
+          <LeagueStateModal leagueId={leagueId} startOnly={starting} series={series} onClose={() => setStateModalOpen(false)} showToast={showToast} />
+        )}
+
+        <AdminTabNav
+          ariaLabel="리그 관리 섹션"
+          tabs={nav.tabs}
+          more={{ label: '더보기', groups: nav.more }}
+          basePath={basePath}
+          pathname={pathname}
+        />
+
+        <div className="mt-6 min-w-0">{children}</div>
+
+        <AdminToasts toasts={toasts} />
       </div>
-      <AdminPageHeader
-        eyebrow="플랫폼 · 리그"
-        title={series.title}
-        description={`${series.teamIds.length}팀 참가 · 대진 ${series.fixtures.length}경기`}
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <AdminLeagueStatePill state={series.state} status={series.lifecycleStatus} />
-            {canWrite && <LeagueRegistrationActions leagueId={leagueId} league={series} showToast={showToast} />}
-            {canWrite && series.state === 'draft' && (
-              <Button variant="primary" onClick={() => { setStarting(true); setStateModalOpen(true); }}>
-                리그 시작하기
-              </Button>
-            )}
-            {canWrite && (
-              <button
-                type="button"
-                onClick={() => { setStarting(false); setStateModalOpen(true); }}
-                className="inline-flex min-h-[var(--size-touch-min)] items-center rounded-xl border border-[var(--border-strong)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-              >
-                상태 변경
-              </button>
-            )}
-          </div>
-        }
-      />
-
-      {stateModalOpen && (
-        <LeagueStateModal leagueId={leagueId} startOnly={starting} series={series} onClose={() => setStateModalOpen(false)} showToast={showToast} />
-      )}
-      {/* 보류 중에는 공개 설정을 따로 바꾸지 않는다 — 보류 해제가 공개 여부까지 되돌린다(서버도 409). */}
-      {series.state === 'on_hold' ? null : <LeagueVisibilityControl leagueId={leagueId} isPublic={series.isPublic} />}
-
-      {/* 스태프 배정 콘솔·운영 보드 — 리그 상세에는 이 입구가 없어 사이드바의 현장 운영을 거쳐야 했다.
-          리그도 대회와 같은 id 로 같은 화면이 열린다. */}
-      <TournamentOpsQuickLinks tournamentId={leagueId} />
-
-      <AdminTabNav
-        ariaLabel="리그 관리 섹션"
-        tabs={nav.tabs}
-        more={{ label: '더보기', groups: nav.more }}
-        basePath={basePath}
-        pathname={pathname}
-      />
-
-      <div className="mt-6 min-w-0">{children}</div>
-
-      <AdminToasts toasts={toasts} />
-    </div>
     </LeagueAdminProvider>
   );
 }

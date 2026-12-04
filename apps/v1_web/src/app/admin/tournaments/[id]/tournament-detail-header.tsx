@@ -12,38 +12,45 @@ export interface TournamentDetailHeaderProps {
   /** 대회명 아래 한 줄(장소 · 일정 · 팀 수). */
   meta: string;
   listHref: string;
+  listLabel?: string;
+  moreLabel?: string;
   statusMenu: ReactNode;
+  inlineActions?: ReactNode;
   /** 데스크톱 셸 폭에서만 넘긴다 — 폰·태블릿에서는 개요 카드가 이 버튼을 가진다. */
   primaryAction?: Omit<TournamentStatusAdvance, 'hint'>;
   /** 머리에 둘 때만 넘긴다. `reasonLabel` 이 있으면 비활성 버튼과 사유를 보인다. */
-  liveOps?: { href: string; reasonLabel?: string };
+  liveOps?: { href: string; label?: string; reasonLabel?: string };
   moreActions: readonly ActionSheetAction[];
 }
 
 const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /**
- * 대회 상세 머리 한 줄 — 뒤로 · 대회명 · 상태 칩 · 현장 운영 · 다음 단계 주 버튼 · ⋯.
+ * 대회·리그 상세 머리 한 줄 — 뒤로 · 제목 · 상태 칩 · 추가 액션 · 현장 운영 · 다음 단계 주 버튼 · ⋯.
  * 칩과 현장 운영은 DOM 에 한 번만 두고, 폰·태블릿에서는 둘째 줄로 내려가는 위치만 CSS `order` 로 바꾼다.
  */
 export function TournamentDetailHeader({
   title,
   meta,
   listHref,
+  listLabel = '대회 목록으로',
+  moreLabel = '대회 더 보기',
   statusMenu,
+  inlineActions,
   primaryAction,
   liveOps,
   moreActions,
 }: TournamentDetailHeaderProps) {
   // 데스크톱에서 오른쪽 묶음을 끝으로 미는 자동 여백은 그 묶음의 첫 컨트롤 하나에만 둔다(둘이면 여백이 갈라진다).
-  const pushRight = (control: 'liveOps' | 'primary' | 'more') =>
-    (liveOps ? 'liveOps' : primaryAction ? 'primary' : 'more') === control ? 'lg:ml-auto' : '';
+  const firstRightControl = inlineActions ? 'inline' : liveOps ? 'liveOps' : primaryAction ? 'primary' : 'more';
+  const pushRight = (control: 'inline' | 'liveOps' | 'primary' | 'more') =>
+    firstRightControl === control ? 'lg:ml-auto' : '';
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2 lg:flex-nowrap">
+    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2 xl:flex-nowrap">
       <Link
         href={listHref}
-        aria-label="대회 목록으로"
+        aria-label={listLabel}
         className={`order-1 -ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] ${FOCUS_RING}`}
       >
         <ChevronLeft size={24} aria-hidden="true" />
@@ -59,13 +66,13 @@ export function TournamentDetailHeader({
       {moreActions.length > 0 ? (
         <div className={`order-3 shrink-0 lg:order-5 ${pushRight('more')}`}>
           <ActionMenu
-            label="대회 더 보기"
+            label={moreLabel}
             align="end"
             actions={moreActions}
             trigger={({ onToggle, 'aria-expanded': expanded, 'aria-haspopup': haspopup }) => (
               <button
                 type="button"
-                aria-label="대회 더 보기"
+                aria-label={moreLabel}
                 aria-expanded={expanded}
                 aria-haspopup={haspopup}
                 onClick={onToggle}
@@ -78,8 +85,13 @@ export function TournamentDetailHeader({
         </div>
       ) : null}
 
-      <div className="order-4 flex w-full items-center gap-2 lg:contents">
+      <div className="order-4 flex w-full flex-wrap items-center gap-2 lg:contents">
         <div className="shrink-0 lg:order-3">{statusMenu}</div>
+        {inlineActions ? (
+          <div className={`flex shrink-0 items-center gap-2 lg:order-4 ${pushRight('inline')}`}>
+            {inlineActions}
+          </div>
+        ) : null}
         {liveOps ? (
           <div className={`shrink-0 lg:order-4 ${pushRight('liveOps')}`}>
             <LiveOpsButton {...liveOps} />
@@ -102,7 +114,7 @@ export function TournamentDetailHeader({
   );
 }
 
-function LiveOpsButton({ href, reasonLabel }: { href: string; reasonLabel?: string }) {
+function LiveOpsButton({ href, label = '현장 운영', reasonLabel }: { href: string; label?: string; reasonLabel?: string }) {
   if (reasonLabel) {
     return (
       <button
@@ -110,7 +122,7 @@ function LiveOpsButton({ href, reasonLabel }: { href: string; reasonLabel?: stri
         disabled
         className="inline-flex min-h-[44px] flex-col items-start justify-center rounded-xl bg-[var(--surface-soft)] px-3 text-left text-[length:var(--font-size-label)] font-medium text-[var(--text-muted)]"
       >
-        <span>현장 운영</span>
+        <span>{label}</span>
         <span className="text-[length:var(--font-size-micro)] font-normal">{reasonLabel}</span>
       </button>
     );
@@ -118,7 +130,7 @@ function LiveOpsButton({ href, reasonLabel }: { href: string; reasonLabel?: stri
   return (
     <Link href={href} className="tm-btn tm-btn-md tm-btn-outline whitespace-nowrap gap-1.5">
       <Activity size={16} aria-hidden="true" className="hidden md:block" />
-      현장 운영
+      {label}
     </Link>
   );
 }

@@ -239,24 +239,29 @@ describe('LeagueAdminShell', () => {
       expect(screen.queryByRole('button', { name: '리그 시작하기' })).not.toBeInTheDocument();
     });
 
-    it('조회 전용 관리자에게는 버튼이 없다', () => {
+    it('조회 전용 관리자에게는 상태 변경과 공개 전환이 모두 비활성·숨김이다', () => {
       adminCanWrite.value = false;
       renderShell();
 
-      expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '리그 상태 · 공개 설정' }));
+      const sheet = screen.getByRole('dialog', { name: '리그 상태 · 공개 설정' });
+      expect(within(sheet).queryByRole('button', { name: /상태 변경/ })).not.toBeInTheDocument();
+      expect(within(sheet).getByRole('switch', { name: /참가자에게 공개/ })).toBeDisabled();
     });
 
     // MD-QA #93 이후 흩어져 있던 보류 카드·되돌리기·종료 버튼을 '상태 변경' 하나로 모았다.
     it('결과가 남은 경기가 있으면 종료를 고를 수 없고, 없으면 사유를 받아 종료한다', async () => {
       const pending = renderShell();
-      fireEvent.click(screen.getByRole('button', { name: '상태 변경' }));
+      fireEvent.click(screen.getByRole('button', { name: '리그 상태 · 공개 설정' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: '리그 상태 · 공개 설정' })).getByRole('button', { name: /상태 변경/ }));
       expect(screen.getByRole('radio', { name: /종료/ })).toBeDisabled();
       expect(screen.getByText('결과가 확정되지 않은 경기가 1개 있어요. 확정하거나 취소·삭제한 뒤 종료해 주세요.')).toBeInTheDocument();
       pending.unmount();
 
       query.value = loaded({ fixtures: [fixture('tm-1', 'completed', 'official'), fixture('tm-2', 'cancelled', 'not_entered')] });
       renderShell();
-      fireEvent.click(screen.getByRole('button', { name: '상태 변경' }));
+      fireEvent.click(screen.getByRole('button', { name: '리그 상태 · 공개 설정' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: '리그 상태 · 공개 설정' })).getByRole('button', { name: /상태 변경/ }));
       fireEvent.click(screen.getByRole('radio', { name: /종료/ }));
       fireEvent.change(screen.getByLabelText(/^사유/), { target: { value: '추가 경기 없음' } });
       fireEvent.click(screen.getByRole('button', { name: '바꾸기' }));
@@ -265,27 +270,31 @@ describe('LeagueAdminShell', () => {
   });
 
   describe('공개 설정', () => {
-    it('모든 섹션 위에서 한 번 그린다', () => {
+    it('상태 · 공개 설정 메뉴 안에 참가자에게 공개 스위치를 둔다', () => {
       renderShell();
 
-      const region = screen.getByRole('region', { name: '공개 설정' });
-      expect(region).toHaveTextContent('목록·검색·홈에 보여요.');
-      expect(region).not.toHaveTextContent('현재 상태');
+      fireEvent.click(screen.getByRole('button', { name: '리그 상태 · 공개 설정' }));
+      const sheet = screen.getByRole('dialog', { name: '리그 상태 · 공개 설정' });
+      expect(sheet).toHaveTextContent('참가자에게 공개');
+      expect(sheet).toHaveTextContent('목록·검색·홈에 보여요.');
     });
 
-    it('보류 중에는 그리지 않는다 — 보류 해제가 공개 여부까지 되돌린다', () => {
+    it('보류 중에는 공개 스위치를 그리지 않는다 — 보류 해제가 공개 여부까지 되돌린다', () => {
       query.value = loaded({ state: 'on_hold', heldFromState: 'active' });
       renderShell();
 
-      expect(screen.queryByRole('region', { name: '공개 설정' })).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '리그 상태 · 공개 설정' }));
+      const sheet = screen.getByRole('dialog', { name: '리그 상태 · 공개 설정' });
+      expect(within(sheet).queryByText('참가자에게 공개')).not.toBeInTheDocument();
     });
   });
 
-  it('스태프 배정 콘솔과 운영 보드로 바로 간다 — 대회 상세에는 있고 리그 상세에는 없던 입구', () => {
+  it('헤더에서 운영 보드로 바로 이동하고 ⋯ 메뉴에서 스태프 배정 콘솔로 간다', () => {
     renderShell();
 
-    expect(screen.getByRole('link', { name: /스태프 배정 콘솔/ })).toHaveAttribute('href', '/admin/live/league-1/staff');
     expect(screen.getByRole('link', { name: /운영 보드/ })).toHaveAttribute('href', '/admin/live/league-1/operations');
+    fireEvent.click(screen.getByRole('button', { name: '리그 더 보기' }));
+    expect(within(screen.getByRole('dialog', { name: '리그 더 보기' })).getByRole('link', { name: /스태프 배정 콘솔/ })).toHaveAttribute('href', '/admin/live/league-1/staff');
   });
 
   describe('불러오는 중·실패', () => {

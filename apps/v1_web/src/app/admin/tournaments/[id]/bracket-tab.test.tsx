@@ -115,7 +115,7 @@ describe('BracketTab — 경기 방식(이 경기·이 조만)', () => {
   });
   afterEach(() => { periodMocks.match = null; periodMocks.settings = null; });
   const openFixture = () => {
-    fireEvent.click(screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' })[0]);
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
     return screen.findByRole('dialog', { name: '경기 수정' });
   };
 
@@ -197,7 +197,7 @@ describe('BracketTab — 대진 번호 수정', () => {
     updateFixtureMutate.mockReset();
   });
   async function openNumberEdit() {
-    fireEvent.click(screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' })[0]);
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
     return screen.findByRole('dialog', { name: '경기 수정' });
   }
   it('현재 번호를 채우고 새 번호를 실제 수정 payload로 보내며 성공 후 목록을 갱신한다', async () => {
@@ -215,7 +215,7 @@ describe('BracketTab — 대진 번호 수정', () => {
     expect(updateFixtureMutate.mock.calls[0][0]).not.toHaveProperty('homeRegistrationId');
     expect(updateFixtureMutate.mock.calls[0][0]).not.toHaveProperty('awayRegistrationId');
     expect(screen.queryByRole('dialog', { name: '경기 수정' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 7번 경기 수정' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 7번 경기 더보기' }).length).toBeGreaterThan(0);
     expect(toast).toHaveBeenCalledWith('경기 정보를 수정했어요.', 'success');
   });
   it.each(['', '0', '1.5', '2147483648'])('잘못된 입력 %s는 요청 없이 수정 창을 유지한다', async (value) => {
@@ -328,10 +328,15 @@ function renderTab(showToast = vi.fn(), registrations: V1AdminTournamentRegistra
   return showToast;
 }
 
+function clickFixtureMenu(moreName: string | RegExp, itemName: string | RegExp) {
+  fireEvent.click(screen.getAllByRole('button', { name: moreName })[0]);
+  fireEvent.click(screen.getByRole('button', { name: itemName }));
+}
+
 it('조별 목록 수정창에서도 현재 경기를 기준으로 교환 상대를 고를 수 있다', () => {
   bracketFixtures = [fixtureRow({ id: 'f1', game: makeGame() }), fixtureRow({ id: 'f2', fixtureNumber: 2, game: makeGame({ id: 'g2' }) })];
   renderTab();
-  fireEvent.click(screen.getAllByRole('button', { name: /1번 경기 수정/ })[0]);
+  clickFixtureMenu(/1번 경기 더보기$/, '경기 수정');
   const controls = within(screen.getByRole('dialog', { name: '경기 수정' })).getByRole('region', { name: '조별 팀 변경·교환' });
   fireEvent.click(within(controls).getByRole('button', { name: '팀 조합 교환' }));
   expect(within(controls).getByRole('button', { name: /2번 경기/ })).toBeEnabled();
@@ -391,7 +396,7 @@ describe('BracketTab — 진출 연결 출처 선택', () => {
     bracketSlots = [];
     renderTab();
 
-    fireEvent.click(screen.getAllByRole('button', { name: '진출 연결' })[0]);
+    clickFixtureMenu('4강 3번 경기 더보기', '진출 연결');
     const dialog = await screen.findByRole('dialog', { name: '진출 경기 연결' });
     expect(dialog).toHaveTextContent('미정 자리에 이전 경기 승자를 이어요. 결과가 확정되면 팀이 저절로 들어가요.');
     expect(dialog).not.toHaveTextContent('기존 진출 처리');
@@ -562,10 +567,13 @@ describe('BracketTab — 대진 삭제 거절 안내', () => {
 
     // AdminDataTable 은 데스크톱 <table> 과 모바일 카드 스택을 둘 다 렌더하므로 같은 버튼이
     // 여러 번 나온다 — 첫 번째만 누른다.
-    const buttons = screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 삭제' });
-    expect(buttons.length).toBeGreaterThan(0);
+    const moreButtons = screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 더보기' });
+    expect(moreButtons.length).toBeGreaterThan(0);
     await act(async () => {
-      fireEvent.click(buttons[0]);
+      fireEvent.click(moreButtons[0]);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '경기 삭제' }));
     });
     const dialog = await screen.findByRole('dialog', { name: '경기 삭제' });
     await act(async () => {
@@ -604,7 +612,8 @@ describe('BracketTab — 대진 삭제 거절 안내', () => {
     ];
     renderTab();
 
-    expect(screen.queryAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 삭제' })).toHaveLength(0);
+    fireEvent.click(screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 더보기' })[0]);
+    expect(screen.queryByRole('button', { name: '경기 삭제' })).not.toBeInTheDocument();
   });
 });
 
@@ -628,7 +637,7 @@ describe('BracketTab — 경기 일정 전체보기의 경기 이름', () => {
 
     expect(screen.getAllByText('A조 · 조별리그 1라운드').length).toBeGreaterThan(0);
     expect(screen.getAllByText('4강 2차').length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: '4강 2차 2번 경기 수정' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: '4강 2차 2번 경기 더보기' }).length).toBeGreaterThan(0);
     expect(screen.queryByText(/league_r/)).not.toBeInTheDocument();
   });
 
@@ -640,17 +649,19 @@ describe('BracketTab — 경기 일정 전체보기의 경기 이름', () => {
     const section = screen.getByRole('heading', { name: '경기 일정 전체보기' }).parentElement;
     if (!section) throw new Error('경기 일정 섹션을 찾지 못했어요.');
     const cardList = within(section).getByRole('list');
-    expect(cardList).toHaveClass('lg:hidden');
+    expect(cardList).toHaveClass('md:hidden');
     const card = within(cardList).getByRole('listitem');
     expect(within(card).getByText('강남FC')).toBeInTheDocument();
     expect(within(card).getByText('서초유나이티드')).toBeInTheDocument();
     expect(within(card).getByText(/A구장/)).toBeInTheDocument();
-    expect(within(card).getByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' })).toBeInTheDocument();
-    expect(within(card).getByRole('link', { name: 'A조 · 조별리그 1라운드 1번 경기 운영 콘솔 열기' }))
-      .toHaveAttribute('href', '/admin/live/t-1/fixtures/mobile-fx/operate');
-    const review = within(card).getByRole('link', { name: 'A조 · 조별리그 1라운드 1번 경기 결과 확정하러 가기' });
-    expect(review).toHaveAttribute('href', '/admin/live/t-1/results?fixtureId=mobile-fx');
-    expect(review.parentElement).toHaveClass('flex-wrap');
+    const moreTrigger = within(card).getByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 더보기' });
+    expect(moreTrigger).toBeInTheDocument();
+    const operate = within(card).getByRole('link', { name: 'A조 · 조별리그 1라운드 1번 경기 운영 콘솔 열기' });
+    expect(operate).toHaveAttribute('href', '/admin/live/t-1/fixtures/mobile-fx/operate');
+    fireEvent.click(moreTrigger);
+    expect(screen.getByRole('button', { name: '경기 수정' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '결과 확정하러 가기' }))
+      .toHaveAttribute('href', '/admin/live/t-1/results?fixtureId=mobile-fx');
   });
 
   it('결과가 있는 모바일 경기 카드에는 점수와 해당 경기 결과 고치기 링크를 표시한다', () => {
@@ -748,8 +759,7 @@ describe('BracketTab — 경기 수정: 팀 해제(TBD) 전송', () => {
 
     // AdminDataTable 은 데스크톱 <table> 과 모바일 카드 스택을 둘 다 렌더하므로 같은 버튼이
     // 여러 번 나온다(다른 describe 블록의 선례와 동일) — 첫 번째만 누른다.
-    const editButtons = screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' });
-    fireEvent.click(editButtons[0]);
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
     const dialog = await screen.findByRole('dialog', { name: '경기 수정' });
 
     // 두 팀 다 이미 배정돼 있어 EntityPicker는 칩+'선택 해제' 버튼을 보여준다.
@@ -775,8 +785,7 @@ describe('BracketTab — 경기 수정: 팀 해제(TBD) 전송', () => {
     ];
     renderTab(vi.fn(), registrations);
 
-    const editButtons = screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' });
-    fireEvent.click(editButtons[0]);
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
     const dialog = await screen.findByRole('dialog', { name: '경기 수정' });
 
     await act(async () => {
@@ -797,7 +806,7 @@ describe('BracketTab — 경기 수정: 한 팀 한 조', () => {
   }) as unknown as typeof bracket.groups[number];
   const registrations = () => ['r1', 'r2', 'r3'].map((id, index) => confirmedRegistration({ id, teamName: ['강남FC', '마포FC', '송파FC'][index] }));
   const openEdit = async () => {
-    fireEvent.click(screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' })[0]);
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
     return screen.findByRole('dialog', { name: '경기 수정' });
   };
   const homeOptions = (dialog: HTMLElement) => {
@@ -855,7 +864,7 @@ describe('BracketTab — 경기 수정: 한 팀 한 조', () => {
     bracketSlots = [makeSlot({ id: 'bye-home', kind: 'BYE', groupId: 'r12' }), makeSlot({ id: 'stage-r3', kind: 'ENTRY', groupId: 'group-a', registrationId: 'r3' })];
     bracketFixtures = [fixtureRow({ id: 'fx-1', groupId: 'quarter', round: '8강', fixtureNumber: 1, homeRegistrationId: null, homeSlotId: 'bye-home', awayRegistrationId: null })];
     renderTab(vi.fn(), registrations());
-    fireEvent.click(screen.getAllByRole('button', { name: '8강 1번 경기 수정' })[0]);
+    clickFixtureMenu('8강 1번 경기 더보기', '경기 수정');
     const dialog = await screen.findByRole('dialog', { name: '경기 수정' });
     fireEvent.change(within(dialog).getByPlaceholderText('홈 팀 검색'), { target: { value: '송파' } });
     expect(screen.getByRole('option', { name: '송파FC' })).toBeInTheDocument();
@@ -892,7 +901,7 @@ describe('BracketTab — 경기 수정: 시작된 경기의 팀 교체', () => {
     confirmedRegistration({ id: 'r2', teamName: '서초유나이티드' }),
   ];
   const openEdit = async () => {
-    fireEvent.click(screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' })[0]);
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
     return screen.findByRole('dialog', { name: '경기 수정' });
   };
   const gameOf = (state: V1AdminBracketFixtureGame['state'], revisionState: 'SUBMITTED' | 'OFFICIAL' | null) =>
@@ -1020,8 +1029,7 @@ describe('BracketTab — 경기 수정: 킥오프 시각 KST 왕복', () => {
     ];
     renderTab(vi.fn(), registrations);
 
-    const editButtons = screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' });
-    fireEvent.click(editButtons[0]);
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
     const dialog = await screen.findByRole('dialog', { name: '경기 수정' });
 
     const scheduledInput = within(dialog).getByLabelText('경기 일시');
@@ -1106,7 +1114,7 @@ describe('BracketTab — 12강·8강 토너먼트 자동 생성', () => {
     expect([...participants].sort()).toEqual(bracketGroups[0].groupTeams.filter((team) => !team.isBye).map((team) => team.registrationId).sort());
     expect(bracketGroups[0].groupTeams.filter((team) => team.isBye)).toHaveLength(meta.byes);
     expect(screen.getByText(new RegExp(`대진 ${meta.fixtures}경기`))).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: `${meta.label} ${meta.fixtures}번 경기 수정` }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: `${meta.label} ${meta.fixtures}번 경기 더보기` }).length).toBeGreaterThan(0);
     expect(v1Post).not.toHaveBeenCalled();
   });
 
@@ -1191,7 +1199,7 @@ describe('BracketTab — 공통 경기 정보', () => {
   beforeEach(() => { bracketGroups = bracket.groups; bracketSlots = []; bracketFixtures = [fixtureRow({ scheduledAt: '2026-10-25T05:00:00.000Z', fieldId: 'field-a', venue: 'A구장', homeDisplayLabel: '준결승 A 승자' })]; updateFixtureMutate.mockReset(); });
   it('기존 시각·구장·문구를 채우고 시각과 문구를 명시적으로 비운다', async () => {
     renderTab();
-    fireEvent.click(screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' })[0]);
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
     const dialog = await screen.findByRole('dialog', { name: '경기 수정' });
     expect(within(dialog).getByLabelText('경기 일시')).toHaveValue('2026-10-25T14:00');
     expect(within(dialog).getByLabelText('등록된 구장')).toHaveValue('field-a');
@@ -1290,11 +1298,11 @@ describe('BracketTab — 도구 줄로 옮겨 간 일', () => {
     renderTab(vi.fn(), [], true);
     const section = screen.getByRole('heading', { name: '경기 일정 전체보기' }).parentElement!;
     expect(within(section).getByText('시간 미정 1경기만 보고 있어요.')).toBeInTheDocument();
-    expect(within(section).getAllByRole('button', { name: /2번 경기 수정$/ }).length).toBeGreaterThan(0);
-    expect(within(section).queryAllByRole('button', { name: /1번 경기 수정$/ })).toHaveLength(0);
+    expect(within(section).getAllByRole('button', { name: /2번 경기 더보기$/ }).length).toBeGreaterThan(0);
+    expect(within(section).queryAllByRole('button', { name: /1번 경기 더보기$/ })).toHaveLength(0);
     cleanup();
     renderTab(vi.fn(), [], false);
-    expect(screen.getAllByRole('button', { name: /1번 경기 수정$/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /1번 경기 더보기$/ }).length).toBeGreaterThan(0);
   });
 
   it('unscheduledOnly 이고 시간 미정 경기가 없으면 그렇다고 알린다', () => {
@@ -1310,7 +1318,7 @@ describe('BracketTab — 도구 줄로 옮겨 간 일', () => {
     renderTab();
     expect(screen.getAllByText('원정').length).toBeGreaterThan(0);
     expect(screen.getAllByText('시각 · 구장').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getAllByRole('button', { name: 'A조 · 조별리그 1라운드 1번 경기 수정' })[0]);
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
     const dialog = await screen.findByRole('dialog', { name: '경기 수정' });
     expect(within(dialog).getByLabelText('원정 팀')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('원정 표시 문구')).toBeInTheDocument();

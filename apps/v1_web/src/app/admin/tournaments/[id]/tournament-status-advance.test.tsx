@@ -1,9 +1,9 @@
 /**
  * tournament-status-advance.test.tsx
  *
- * 다음 단계 주 버튼의 자리는 폭이 정한다: 데스크톱 셸(사이드바가 나오는 폭)에서는 머리에,
- * 폰·태블릿에서는 개요 첫 카드 아래에 둔다. 두 자리는 같은 동작·같은 확인 창·같은 권한 판정을 쓰고
- * 어느 폭에서도 한 곳에만 있다. 다른 탭에서는 상태 칩 메뉴가 다음 단계를 맡는다.
+ * 다음 단계 주 버튼의 자리는 폭이 정한다: 태블릿·데스크톱 셸(사이드바가 나오는 768+ 폭)에서는 머리에,
+ * 폰(768 미만)에서는 개요 첫 카드 아래에 둔다. 두 자리는 같은 동작·같은 확인 창·같은 권한 판정을 쓰고
+ * 어느 폭에서도 한 곳에만 있다. 다른 탭의 폰 폭에서는 상태 칩 메뉴가 다음 단계를 맡는다.
  */
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,8 +101,8 @@ const FORWARD: [string, string, string, string, string][] = [
   ['in_progress', '대회 완료하기', '대회를 완료할까요?', 'completed', '완료하면 시상과 후기가 열리고 참가팀에 후기 요청 알림이 가요.'],
 ];
 
-describe('폰·태블릿 — 다음 단계 버튼은 개요 카드에 있다', () => {
-  it.each([390, 768])('%i 폭에서는 머리가 아니라 요약 카드 안에 한 번만 있고 한 줄 안내가 붙는다', (width) => {
+describe('폰(768 미만) — 다음 단계 버튼은 개요 카드에 있다', () => {
+  it.each([390, 767])('%i 폭에서는 머리가 아니라 요약 카드 안에 한 번만 있고 한 줄 안내가 붙는다', (width) => {
     media.setWidth(width);
     renderOverview();
 
@@ -170,9 +170,9 @@ describe('폰·태블릿 — 다음 단계 버튼은 개요 카드에 있다', (
   });
 });
 
-describe('데스크톱 셸 폭 — 다음 단계 버튼은 머리에 있다', () => {
-  it('머리에 한 번만 있고 개요 카드에는 없다(중복 금지)', () => {
-    media.setWidth(1440);
+describe('태블릿·데스크톱 셸(768+) — 다음 단계 버튼은 머리에 있다', () => {
+  it.each([768, 1440])('%i 폭에서는 머리에 한 번만 있고 개요 카드에는 없다(중복 금지)', (width) => {
+    media.setWidth(width);
     renderOverview();
 
     expect(screen.getAllByRole('button', { name: '접수 마감하기' })).toHaveLength(1);
@@ -185,11 +185,11 @@ describe('데스크톱 셸 폭 — 다음 단계 버튼은 머리에 있다', ()
     renderOverview();
     expect(within(summaryCard()).queryByRole('button', { name: '접수 마감하기' })).not.toBeInTheDocument();
 
-    media.setWidth(768);
+    media.setWidth(390);
     expect(screen.getAllByRole('button', { name: '접수 마감하기' })).toHaveLength(1);
     expect(within(summaryCard()).getByRole('button', { name: '접수 마감하기' })).toBeInTheDocument();
 
-    media.setWidth(1440);
+    media.setWidth(768);
     expect(screen.getAllByRole('button', { name: '접수 마감하기' })).toHaveLength(1);
     expect(within(summaryCard()).queryByRole('button', { name: '접수 마감하기' })).not.toBeInTheDocument();
   });
@@ -204,8 +204,8 @@ describe('데스크톱 셸 폭 — 다음 단계 버튼은 머리에 있다', ()
   });
 });
 
-describe('다른 탭 — 폰·태블릿은 상태 칩 메뉴로 다음 단계를 바꾼다', () => {
-  it.each([390, 768])('%i 폭: 머리에 주 버튼이 없고 칩 메뉴의 항목이 같은 확인 창을 거친다', async (width) => {
+describe('다른 탭 — 폰(768 미만)은 상태 칩 메뉴로 다음 단계를 바꾼다', () => {
+  it.each([390, 767])('%i 폭: 머리에 주 버튼이 없고 칩 메뉴의 항목이 같은 확인 창을 거친다', async (width) => {
     media.setWidth(width);
     renderOtherTab();
 

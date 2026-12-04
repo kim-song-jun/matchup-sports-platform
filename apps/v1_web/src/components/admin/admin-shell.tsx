@@ -24,6 +24,7 @@ import {
   Settings,
   Send,
   ChevronLeft,
+  ChevronRight,
   Menu,
   X,
   Radio,
@@ -229,9 +230,10 @@ function NavBadge({ count }: { count: number }) {
 }
 
 /** 데스크톱 사이드바와 모바일 서랍이 같이 쓴다. 선택은 한쪽 색 띠가 아니라 옅은 배경으로 표시한다. */
-function sidebarLinkClass(active: boolean): string {
+function sidebarLinkClass(active: boolean, collapsed = false): string {
   return [
-    'tm-admin-sidebar-link mx-2 flex min-h-[44px] items-center gap-3 rounded-lg px-2 py-3 text-sm transition-colors',
+    'tm-admin-sidebar-link mx-2 flex min-h-[44px] items-center rounded-lg py-2 text-sm transition-colors',
+    collapsed ? 'justify-center px-2' : 'gap-3 px-2',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
     active
       ? 'bg-[var(--blue50)] text-[var(--blue700)] font-semibold'
@@ -240,23 +242,33 @@ function sidebarLinkClass(active: boolean): string {
 }
 
 // ── Sidebar nav link (desktop) ────────────────────────────────────────────
-function SidebarLink({ item, active }: { item: NavItem; active: boolean }) {
+function SidebarLink({ item, active, collapsed = false }: { item: NavItem; active: boolean; collapsed?: boolean }) {
   const hasBadge = typeof item.badgeCount === 'number' && item.badgeCount > 0;
   return (
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
-      aria-label={hasBadge && item.badgeAriaLabel ? `${item.label} (${item.badgeAriaLabel})` : undefined}
-      className={sidebarLinkClass(active)}
+      aria-label={
+        hasBadge && item.badgeAriaLabel
+          ? `${item.label} (${item.badgeAriaLabel})`
+          : collapsed
+            ? item.label
+            : undefined
+      }
+      title={collapsed ? item.label : undefined}
+      className={sidebarLinkClass(active, collapsed)}
     >
       <span
-        className={active ? 'text-blue-500' : item.tone === 'control' ? 'text-[var(--orange700)]' : 'text-[var(--text-muted)]'}
+        className={`relative shrink-0 ${active ? 'text-blue-500' : item.tone === 'control' ? 'text-[var(--orange700)]' : 'text-[var(--text-muted)]'}`}
         aria-hidden="true"
       >
         {item.icon}
+        {collapsed && hasBadge && (
+          <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-[var(--static-blue)]" />
+        )}
       </span>
-      <span>{item.label}</span>
-      {hasBadge && <NavBadge count={item.badgeCount!} />}
+      {!collapsed && <span>{item.label}</span>}
+      {!collapsed && hasBadge && <NavBadge count={item.badgeCount!} />}
     </Link>
   );
 }
@@ -464,6 +476,8 @@ function Drawer({
   );
 }
 
+const SIDEBAR_COLLAPSED_STORAGE_KEY = 'teameet.admin.sidebarCollapsed';
+
 // ── Shell ─────────────────────────────────────────────────────────────────
 export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmins = false, wide = false }: AdminShellProps) {
   const pathname = usePathname();
@@ -478,8 +492,31 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
   const sectionLabel = useSectionLabel(pathname, canManageAdmins);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   /** Ref for the hamburger button so focus can be restored when the drawer closes (WCAG 2.4.3) */
   const hamburgerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '1') {
+        setSidebarCollapsed(true);
+      }
+    } catch (err) {
+      console.warn('[admin-shell] sidebar state storage failed:', err);
+    }
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, next ? '1' : '0');
+      } catch (err) {
+        console.warn('[admin-shell] sidebar state storage failed:', err);
+      }
+      return next;
+    });
+  }, []);
 
   // ⌘K / Ctrl+K — 어드민 어디서든 전역 검색 팔레트를 연다
   useEffect(() => {
@@ -502,55 +539,77 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
   }, [pathname]);
 
   return (
-    <div className="tm-admin-shell min-h-screen bg-[var(--bg)] flex [--admin-sidebar-width:240px]">
+    <div
+      className={`tm-admin-shell min-h-screen bg-[var(--bg)] flex ${
+        sidebarCollapsed ? '[--admin-sidebar-width:64px]' : '[--admin-sidebar-width:240px]'
+      }`}
+    >
       {/* ── Desktop sidebar (lg+) ─────────────────────────────────────────── */}
       <aside
-        className="hidden lg:flex w-[var(--admin-sidebar-width)] min-h-screen bg-[var(--card-surface)] border-r border-[var(--border)] flex-col fixed top-0 left-0 h-screen overflow-y-auto z-30 shrink-0"
+        className="hidden lg:flex w-[var(--admin-sidebar-width)] min-h-screen bg-[var(--card-surface)] border-r border-[var(--border)] flex-col fixed top-0 left-0 h-screen z-30 shrink-0 transition-[width] duration-150"
         aria-label="관리자 사이드바"
       >
-        {/* Brand */}
-        <div className="px-5 py-4 border-b border-[var(--border)] flex items-center gap-2 min-h-[64px]">
-          <LayoutDashboard size={18} className="text-blue-500 shrink-0" aria-hidden="true" />
-          <div className="flex flex-col min-w-0">
-            <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] leading-tight">Teameet 운영</span>
-            {/* [알파 감사 C] ops shell 역할 배지 — 알파 실측 지적(10px → 12px). */}
-            {adminRoleLabel && (
-              <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] rounded-full px-2 py-0.5 w-fit mt-0.5">
-                {adminRoleLabel}
-              </span>
-            )}
+        {/* Brand + collapse toggle */}
+        <div className={`py-4 border-b border-[var(--border)] flex items-center min-h-[64px] shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
+          <div className={`flex items-center gap-2 min-w-0 ${sidebarCollapsed ? 'hidden' : ''}`}>
+            <LayoutDashboard size={18} className="text-blue-500 shrink-0" aria-hidden="true" />
+            <div className="flex flex-col min-w-0">
+              <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] leading-tight truncate">Teameet 운영</span>
+              {/* [알파 감사 C] ops shell 역할 배지 — 알파 실측 지적(10px → 12px). */}
+              {adminRoleLabel && (
+                <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] rounded-full px-2 py-0.5 w-fit mt-0.5">
+                  {adminRoleLabel}
+                </span>
+              )}
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
+            aria-pressed={sidebarCollapsed}
+            title={sidebarCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          >
+            {sidebarCollapsed ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronLeft size={16} aria-hidden="true" />}
+          </button>
         </div>
 
         {/* 전역 검색 트리거 */}
-        <div className="px-3 pt-3">
+        <div className="px-3 pt-3 shrink-0">
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-label="전역 검색 열기 (Cmd+K)"
-            className="tm-on-tint flex w-full items-center gap-2 min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            title={sidebarCollapsed ? '회원·팀·매치 검색 (⌘K)' : undefined}
+            className={`tm-on-tint flex w-full items-center min-h-[40px] rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'}`}
           >
             <Search size={14} aria-hidden="true" />
-            <span className="flex-1 text-left">회원·팀·매치 검색</span>
-            <kbd className="rounded border border-[var(--border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)]">⌘K</kbd>
+            {!sidebarCollapsed && (
+              <>
+                <span className="flex-1 text-left">회원·팀·매치 검색</span>
+                <kbd className="rounded border border-[var(--border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)]">⌘K</kbd>
+              </>
+            )}
           </button>
         </div>
 
-        {/* Nav */}
-        <nav className="tm-admin-sidebar-nav flex-1 py-2" aria-label="주 메뉴">
+        {/* Nav (내부만 스크롤해 브랜드·검색과 푸터는 고정 유지) */}
+        <nav className="tm-admin-sidebar-nav flex-1 overflow-y-auto py-2" aria-label="주 메뉴">
           {navGroups.map((group, index) => (
             <div
               key={group.label ?? `nav-group-${index}`}
               role={group.label ? 'group' : undefined}
               aria-label={group.label}
             >
-              {group.label && <NavGroupLabel label={group.label} />}
+              {!sidebarCollapsed && group.label && <NavGroupLabel label={group.label} />}
+              {sidebarCollapsed && index > 0 && <div className="mx-3 my-2 border-t border-[var(--border)]" aria-hidden="true" />}
               {group.items.map((item, itemIndex) => (
                 <Fragment key={item.href}>
-                  {item.subgroup && item.subgroup !== group.items[itemIndex - 1]?.subgroup && (
+                  {!sidebarCollapsed && item.subgroup && item.subgroup !== group.items[itemIndex - 1]?.subgroup && (
                     <NavSubgroupLabel label={item.subgroup} />
                   )}
-                  <SidebarLink item={item} active={isActive(item)} />
+                  <SidebarLink item={item} active={isActive(item)} collapsed={sidebarCollapsed} />
                 </Fragment>
               ))}
             </div>
@@ -558,16 +617,18 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         </nav>
 
         {/* Footer identity + back link */}
-        <div className="px-4 py-4 border-t border-[var(--border)] shrink-0">
-          {adminName && (
-            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-2 truncate">{adminName}</p>
+        <div className="px-4 py-3 border-t border-[var(--border)] shrink-0">
+          {!sidebarCollapsed && adminName && (
+            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1.5 truncate">{adminName}</p>
           )}
           <Link
             href="/home"
-            className="flex items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:text-[var(--text-muted)] transition-colors min-h-[44px] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+            aria-label={sidebarCollapsed ? '서비스로 돌아가기' : undefined}
+            title={sidebarCollapsed ? '서비스로 돌아가기' : undefined}
+            className={`flex items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:text-[var(--text-strong)] transition-colors min-h-[40px] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded ${sidebarCollapsed ? 'justify-center' : ''}`}
           >
             <ChevronLeft size={14} aria-hidden="true" />
-            서비스로 돌아가기
+            {!sidebarCollapsed && '서비스로 돌아가기'}
           </Link>
         </div>
       </aside>
@@ -587,8 +648,8 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
       </div>
 
       {/* ── Right column: appbar + main ───────────────────────────────────── */}
-      {/* --admin-sticky-top 은 아래 모바일 앱바(h-[52px]) 높이, --admin-gutter 는 main 의 좌우 패딩이다. */}
-      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] [--admin-sticky-top:52px]">
+      {/* --admin-sticky-top 은 아래 모바일 앱바(h-[52px]) 높이 — lg+에서는 숨기므로 0px로 재설정한다. */}
+      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] [--admin-sticky-top:52px] lg:[--admin-sticky-top:0px] transition-[padding] duration-150">
         {/* Mobile sticky appbar (<lg) */}
         <header className="lg:hidden sticky top-0 z-20 bg-[var(--card-surface)] border-b border-[var(--border)] h-[52px] flex items-center px-2">
           <button
@@ -616,7 +677,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         </header>
 
         {/* Page content */}
-        <main className="flex-1 px-4 md:px-6 lg:px-8 py-5 md:py-6 lg:py-8 [--admin-gutter:1rem] md:[--admin-gutter:1.5rem]">
+        <main className="flex-1 px-4 md:px-6 lg:px-6 xl:px-8 py-5 md:py-6 lg:py-8 [--admin-gutter:1rem] md:[--admin-gutter:1.5rem] lg:[--admin-gutter:1.5rem] xl:[--admin-gutter:2rem]">
           <div className={`${wide ? 'max-w-none' : 'max-w-[1200px] xl:max-w-[1320px]'} mx-auto w-full`}>{children}</div>
         </main>
       </div>

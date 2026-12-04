@@ -80,7 +80,7 @@ export function RegistrationsConfirmedSection({
           아직 확정된 팀이 없어요
         </p>
       ) : (
-        <ul className="m-0 grid list-none grid-cols-1 overflow-hidden rounded-[var(--radius-container)] border border-[var(--border)] bg-[var(--card-surface)] p-0 lg:grid-cols-2">
+        <ul className="m-0 grid list-none grid-cols-1 overflow-hidden rounded-[var(--radius-container)] border border-[var(--border)] bg-[var(--card-surface)] p-0 xl:grid-cols-2">
           {rows.map((row) => {
             const expanded = expandedGameRostersId === row.id;
             const teamName = row.teamName ?? row.teamId;

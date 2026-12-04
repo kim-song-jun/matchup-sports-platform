@@ -66,9 +66,11 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
   const schedule = mode === 'bracket' && tab === 'schedule';
   const fixturesInScope = tournament.fixtures.filter(f => f.groupId && ids.has(f.groupId) && (!schedule || scheduleEntries?.has(f.id)));
   const statusOf = (f: V1TournamentDetail['fixtures'][number]) => schedule ? scheduleEntries?.get(f.id)?.status : f.liveStatus;
+  const showRoundFilter = !schedule || !selected.pools.some(pool =>
+    pool.format === 'league' && (!activePool || pool.key === activePool));
   const rounds = [...new Set(fixturesInScope.map(f => f.round))];
   const teams = [...new Map(selectedGroups.flatMap(g => g.groupTeams.filter(t => t.registrationId).map(t => [t.registrationId!, t.teamName] as const))).entries()];
-  const activeTeam = teams.some(([id]) => id === team) ? team : '', activeRound = rounds.includes(round) ? round : '';
+  const activeTeam = teams.some(([id]) => id === team) ? team : '', activeRound = showRoundFilter && rounds.includes(round) ? round : '';
   type Fixture = V1TournamentDetail['fixtures'][number];
   const isMine = (f: Fixture) => myFixtureIds?.has(f.id) ||
     (f.homeTeamId && myTeamIds?.has(f.homeTeamId)) || (f.awayTeamId && myTeamIds?.has(f.awayTeamId));
@@ -110,9 +112,9 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
     {mode === 'results' && scheduleNotice}
     {(schedule || mode === 'results') && loadingMore && <p role="status">나머지 경기 일정을 불러오는 중이에요.</p>}
     {schedule && hiddenTeams && <p className="tm-text-caption">참가팀 명단은 모집이 마감된 후 공개돼요. 일정과 경기 수는 미리 확인할 수 있어요.</p>}
-    {(mode === 'results' || tab === 'schedule') && <div className="grid grid-cols-2 gap-3">
+    {(mode === 'results' || tab === 'schedule') && <div className={showRoundFilter ? "grid grid-cols-2 gap-3" : "grid gap-3"}>
       <label className="block tm-text-label">참가팀<select className={control} value={activeTeam} onChange={e => { setTeam(e.target.value); select('team', e.target.value); }}><option value="">전체 팀</option>{teams.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-      <label className="block tm-text-label">경기 라운드<select className={control} value={activeRound} onChange={e => { setRound(e.target.value); select('round', e.target.value); }}><option value="">전체 라운드</option>{rounds.map(r => <option key={r} value={r}>{tournamentRoundLabel(r)}</option>)}</select></label>
+      {showRoundFilter && <label className="block tm-text-label">경기 라운드<select className={control} value={activeRound} onChange={e => { setRound(e.target.value); select('round', e.target.value); }}><option value="">전체 라운드</option>{rounds.map(r => <option key={r} value={r}>{tournamentRoundLabel(r)}</option>)}</select></label>}
     </div>}
     {schedule && <div className="flex flex-wrap gap-3">
       {(mine || fixturesInScope.some(isMine)) && <button type="button" role="switch" aria-checked={mine} className={mine ? "tm-chip tm-chip-active" : "tm-chip"} onClick={() => { setMine(!mine); select('teamScope', mine ? '' : 'mine'); }}>내 팀만</button>}

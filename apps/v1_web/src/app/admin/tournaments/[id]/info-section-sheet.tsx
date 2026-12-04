@@ -103,6 +103,7 @@ export function InfoSectionSheet({
     <>
       <SideSheet
         open
+        size="lg"
         title={title}
         onClose={onClose}
         dirty={unsaved}

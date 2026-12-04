@@ -29,13 +29,14 @@ export interface SideSheetProps {
   readonly dirty?: boolean;
   /** 저장 중처럼 닫으면 안 되는 동안 true — ✕·ESC·바깥·뒤로가기가 모두 막히고 확인 창도 뜨지 않는다. */
   readonly pending?: boolean;
+  /** 태블릿·데스크톱 오른쪽 패널 너비 — 기본 md(480px), 넓은 폼은 lg(640px). */
+  readonly size?: 'md' | 'lg';
 }
 
 /**
- * 오른쪽 수정 시트 — 1024px 이상은 오른쪽에 붙은 480px 패널, 미만은 아래에서 올라오는 90% 높이 시트.
- * 폭별 모양은 클래스(`lg:`)만으로 가른다.
+ * 오른쪽 수정 시트 — 768px 이상(md:)은 오른쪽에 붙은 480px/640px 패널, 미만은 아래에서 올라오는 90% 높이 시트.
  */
-export function SideSheet({ open, title, onClose, children, footer, dirty = false, pending = false }: SideSheetProps) {
+export function SideSheet({ open, title, onClose, children, footer, dirty = false, pending = false, size = 'md' }: SideSheetProps) {
   const titleId = useId();
   const { confirm, ConfirmModal } = useConfirm();
   // 뒤로가기(SideSheetHistory)로 닫으려다 거절하면 이미 걷힌 표식을 다시 쌓아야 한다 — 그 훅만 새로 마운트하려고 key 를 바꾼다.
@@ -64,7 +65,7 @@ export function SideSheet({ open, title, onClose, children, footer, dirty = fals
 
   const panel = (
     <div
-      className="fixed inset-0 flex items-end justify-center lg:items-stretch lg:justify-end"
+      className="fixed inset-0 flex items-end justify-center md:items-stretch md:justify-end"
       style={{ zIndex: 'var(--z-modal)', background: 'color-mix(in srgb, var(--static-ink) 45%, transparent)' }}
       onClick={onBackdropClick}
     >
@@ -73,11 +74,11 @@ export function SideSheet({ open, title, onClose, children, footer, dirty = fals
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="flex h-[90dvh] w-full flex-col rounded-t-2xl bg-[var(--card-surface)] lg:h-full lg:w-[480px] lg:rounded-none lg:rounded-l-2xl"
+        className={`flex h-[90dvh] w-full flex-col rounded-t-2xl bg-[var(--card-surface)] md:h-full ${size === 'lg' ? 'md:w-[640px]' : 'md:w-[480px]'} md:max-w-[92vw] md:rounded-none md:rounded-l-2xl`}
       >
         <div
           aria-hidden="true"
-          className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-[var(--radius-pill)] bg-[var(--border-strong)] lg:hidden"
+          className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-[var(--radius-pill)] bg-[var(--border-strong)] md:hidden"
         />
         <div
           className="flex shrink-0 items-center justify-between gap-2 border-b px-5 py-3"

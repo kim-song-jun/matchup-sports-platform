@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { CoverImageUploader } from '@/components/admin/tournaments/cover-image-uploader';
+import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { useV1UploadImages } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import type {
@@ -40,6 +41,8 @@ export function TournamentCampaignEditor({
   const [uploadingSlot, setUploadingSlot] = useState<'hero' | `highlight-${number}` | null>(null);
   const [uploadError, setUploadError] = useState('');
   const uploadImages = useV1UploadImages();
+  const dirty = JSON.stringify(form) !== JSON.stringify(initialForm);
+  const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
 
   const setField = (field: TextField, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -82,6 +85,7 @@ export function TournamentCampaignEditor({
   };
 
   return (
+    <>
     <form aria-label={mode === 'create' ? '캠페인 생성 폼' : '캠페인 편집 폼'} onSubmit={submit} noValidate className="grid gap-6 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
       <div>
         <h2 className="text-base font-bold tracking-tight text-[var(--text-strong)]">
@@ -149,13 +153,26 @@ export function TournamentCampaignEditor({
         }}
       />
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--border)] pt-5">
+      <div
+        className={
+          dirty
+            ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-4 shadow-lg backdrop-blur-sm'
+            : 'flex flex-wrap justify-end gap-2 border-t border-[var(--border)] pt-5'
+        }
+      >
+        {dirty ? (
+          <p role="status" className="mr-auto text-[length:var(--font-size-caption)] font-medium text-[var(--blue700)]">
+            저장하지 않은 변경사항이 있어요.
+          </p>
+        ) : null}
         <button type="button" onClick={onCancel} disabled={pending || uploadingSlot !== null} className="min-h-[44px] rounded-xl bg-[var(--surface-soft)] px-4 text-sm font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--border)] disabled:opacity-50">취소</button>
         <button type="submit" disabled={pending || uploadingSlot !== null} className="min-h-[44px] rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-600 disabled:opacity-50">
           {uploadingSlot ? '이미지 업로드 중…' : pending ? '저장 중…' : mode === 'create' ? '캠페인 생성' : '변경 저장'}
         </button>
       </div>
     </form>
+    {UnsavedChangesModal}
+    </>
   );
 }
 

@@ -178,6 +178,7 @@ export function RosterModal({
   return (
     <SimpleModal
       open={open}
+      size="lg"
       title={`명단 보기 — ${registration?.teamName ?? registration?.teamId ?? ''}`}
       onClose={onClose}
     >
@@ -208,69 +209,67 @@ export function RosterModal({
       ) : visiblePlayers.length === 0 ? (
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이 조건에 맞는 선수가 없어요.</p>
       ) : (
-        <ul className="flex flex-col gap-2 max-h-[60vh] overflow-y-auto" role="list">
+        <ul className="max-h-[60vh] overflow-y-auto divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--card-surface)]" role="list">
           {visiblePlayers.map((p) => (
             <li
               key={`${registration?.id}-${p.id}-${open}`}
-              className="flex flex-wrap items-center gap-3 py-2 border-b border-[var(--border)] last:border-0"
+              className="flex flex-col gap-2 px-4 py-3"
             >
-              <div className="flex-1 min-w-[140px]">
-                <div className="flex min-w-0 items-center gap-2">
-                  {/* 정본 §3 "명단 공개 = 등번호·이름". 번호 없는 선수는 자리를 비우지 않고
-                      "—" 로 둔다 — 열이 들쭉날쭉하면 번호가 있는지 없는지가 안 읽힌다.
-                      `0` 은 유효한 번호라 falsy 검사로 거르면 0번이 "—" 로 사라진다. */}
-                  <span
-                    className="shrink-0 tab-num text-sm font-semibold text-[var(--text-muted)]"
-                    style={{ minWidth: 24, textAlign: 'right' }}
-                    aria-label={p.jerseyNumber === null ? '등번호 없음' : `등번호 ${p.jerseyNumber}번`}
-                  >
-                    {p.jerseyNumber === null ? '—' : p.jerseyNumber}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="break-words text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">{p.realName}</p>
-                    <p className="mt-0.5 break-words text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex-1 min-w-[200px]">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span
+                      className="inline-flex min-w-7 items-center justify-center rounded-md bg-[var(--surface-soft)] px-1.5 py-0.5 tab-num text-xs font-semibold text-[var(--text-strong)]"
+                      aria-label={p.jerseyNumber === null ? '등번호 없음' : `등번호 ${p.jerseyNumber}번`}
+                    >
+                      {p.jerseyNumber === null ? '—' : p.jerseyNumber}
+                    </span>
+                    <span className="break-words text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">{p.realName}</span>
+                    <span className="break-words text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                       닉네임 {p.nickname?.trim() || '미등록'}
+                    </span>
+                    {p.isTeamCaptain ? (
+                      <span className="shrink-0 rounded-md bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">팀장</span>
+                    ) : null}
+                    <span
+                      className={`tm-badge ${p.eligibilityStatus === 'pro' ? 'tm-badge-orange' : p.eligibilityStatus === 'non_pro' ? 'tm-badge-green' : 'tm-badge-grey'}`}
+                    >
+                      {ELIGIBILITY_LABEL[p.eligibilityStatus]}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--text-muted)]">
+                    <p>
+                      {p.birthDateSnapshot ? formatRosterBirthDate(p.birthDateSnapshot) : '생년월일 미등록'} ·{' '}
+                      {p.genderSnapshot ? GENDER_LABEL[p.genderSnapshot] : '성별 미등록'}
+                    </p>
+                    <p>
+                      {PHONE_LABEL} {formatPhoneNumber(p.phone)}
                     </p>
                   </div>
-                  {p.isTeamCaptain ? (
-                    <span className="shrink-0 rounded-md bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">팀장</span>
-                  ) : null}
+                  <EligibilityEvidence player={p} />
                 </div>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {p.birthDateSnapshot ? formatRosterBirthDate(p.birthDateSnapshot) : '생년월일 미등록'} ·{' '}
-                  {p.genderSnapshot ? GENDER_LABEL[p.genderSnapshot] : '성별 미등록'}
-                </p>
-                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  {PHONE_LABEL} {formatPhoneNumber(p.phone)}
-                </p>
-                <p className="mt-1 flex items-center gap-2">
-                  <span
-                    className={`tm-badge ${p.eligibilityStatus === 'pro' ? 'tm-badge-orange' : p.eligibilityStatus === 'non_pro' ? 'tm-badge-green' : 'tm-badge-grey'}`}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRulingPlayerId((current) => (current === p.id ? null : p.id))}
+                    disabled={!canWrite}
+                    aria-expanded={rulingPlayerId === p.id}
+                    aria-label={`${p.realName} 선출 판정`}
+                    className="h-[44px] shrink-0 rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
                   >
-                    {ELIGIBILITY_LABEL[p.eligibilityStatus]}
-                  </span>
-                </p>
-                <EligibilityEvidence player={p} />
+                    {isEligibilityReviewed(p) ? '다시 판정' : '판정하기'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemovePlayer(p.id, p.realName)}
+                    disabled={!canWrite || removePlayer.isPending}
+                    aria-label={`${p.realName} 선수를 명단에서 제외`}
+                    className="h-[44px] shrink-0 rounded-xl px-2.5 text-[length:var(--font-size-label)] font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--red50)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+                  >
+                    제외
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setRulingPlayerId((current) => (current === p.id ? null : p.id))}
-                disabled={!canWrite}
-                aria-expanded={rulingPlayerId === p.id}
-                aria-label={`${p.realName} 선출 판정`}
-                className="h-[44px] shrink-0 rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
-              >
-                {isEligibilityReviewed(p) ? '다시 판정' : '판정하기'}
-              </button>
-              <button
-                type="button"
-                onClick={() => handleRemovePlayer(p.id, p.realName)}
-                disabled={!canWrite || removePlayer.isPending}
-                aria-label={`${p.realName} 선수를 명단에서 제외`}
-                className="h-[44px] shrink-0 rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-label)] font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--red50)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 dark:border-gray-700 dark:hover:bg-red-950/30"
-              >
-                제외
-              </button>
               <AdminPlayerSettingsEditor
                 registrationId={registration?.id ?? ''}
                 player={p}

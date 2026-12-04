@@ -388,6 +388,7 @@ export function AddPlayerForm({
         </FormField>
 
         {/* Selected member profile fields are read-only snapshots for tournament roster registration. */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <FormField id={realNameFieldId} label="실명" required>
           <input
             id={realNameFieldId}
@@ -442,6 +443,7 @@ export function AddPlayerForm({
             readOnly
           />
         </FormField>
+        </div>
 
         {/* 정본 §3 "명단은 등번호와 이름". **선택 입력**이라 비워도 등록된다.
             팀 고정 등번호는 **자동으로 채우지 않고 힌트로만** 보여준다(마스터 확정 A3) —

@@ -415,8 +415,7 @@ describe('TournamentDetailView — 조별 순위 섹션이 상세에서 제거�
     // 예전엔 이 헤딩과 실제 순위표(팀명·승점)가 상세 본문에 그대로 렌더됐다.
     expect(screen.queryByText('조별 순위')).not.toBeInTheDocument();
     expect(screen.queryByText('성수 FC')).not.toBeInTheDocument();
-    // 대신 /bracket으로 안내하는 문구가 그 자리를 채운다(§A-1 시각적 무게 재조정).
-    expect(screen.getByRole('link', { name: '실시간 순위표 보기' })).toHaveAttribute('href', '/tournaments/t-group/bracket');
+    expect(screen.queryByRole('link', { name: '실시간 순위표 보기' })).not.toBeInTheDocument();
     expect(screen.queryByText('조별 순위와 결선 진행 상황을 한 곳에서 볼 수 있어요.')).not.toBeInTheDocument();
   });
 });

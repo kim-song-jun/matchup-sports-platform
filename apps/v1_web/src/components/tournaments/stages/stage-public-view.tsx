@@ -93,8 +93,8 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
     return entry && <ScheduleRow key={fixture.id} tournamentId={tournament.id} entry={entry}
       isRegularLeague={false} isMine={Boolean(isMine(fixture))} isNext={schedule && next?.id === fixture.id} groupHeading={poolName} />;
   };
-  const renderSection = (title: string, entries: Fixture[]) => entries.length > 0 && <section aria-label={title}>
-    <SectionTitle title={title} />
+  const renderSection = (title: string, entries: Fixture[], showHeading = false) => entries.length > 0 && <section aria-label={title}>
+    {showHeading && <SectionTitle title={title} />}
     <div className="grid min-w-0 gap-3 lg:grid-cols-2">{entries.map(f => {
       const poolName = poolNameByGroup.get(f.groupId ?? '') ?? '';
       return <div key={f.id} className="min-w-0">
@@ -122,7 +122,7 @@ export function StagePublicView({ tournament, mode = 'results', myTeamIds, myFix
       {!showRoundFilter && scheduleFilters}
     </div>}
     {showRoundFilter && scheduleFilters}
-    {schedule && renderSection('진행 중인 경기', live)}
+    {schedule && renderSection('진행 중인 경기', live, true)}
     {schedule && renderSection('시간이 정해진 경기', scheduled)}
     {!tournament.groups.length && <p className="tm-text-label">대진 공개를 기다리고 있어요.</p>}
     {!schedule && orderedPools.filter(p => !activePool || p.key === activePool).map(pool => {

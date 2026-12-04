@@ -8,6 +8,7 @@ import { findTournamentOnSurface, TOURNAMENT_KINDS, LEAGUE_KINDS } from '../tour
 import { CreateScheduleTimeDto, UpdateScheduleTimeDto } from './schedule-times.dto';
 import { lockCompetitionFieldMatches } from '../../places/competition-field-place';
 import { updateTournamentMatchInTx } from '../tournament-match-update';
+import { lockTournamentFixtureSchedule } from '../tournament-schedule-conflict';
 import { assertFixtureScheduleKeepsStageOrder } from '../tournament-schedule-order';
 
 @Injectable()
@@ -56,6 +57,8 @@ export class ScheduleTimesService {
         : await this.admins.getTournamentMutationAdmin(user.id, { tournamentId }, tx);
       await this.assertCompetition(tx, tournamentId, surface);
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`league-fixture-generation:${tournamentId}`}, 0))`;
+      // 일정 줄을 경기 행 잠금보다 먼저 잡는다 — 단건 수정·구장 배정이 "일정 → 경기" 순서라 반대로 잡으면 서로 기다리다 교착한다.
+      await lockTournamentFixtureSchedule(tx, tournamentId);
       // Same Game -> TeamMatch order as match writers; a game cannot start during a bulk move.
       await lockCompetitionFieldMatches(tx, tournamentId);
       const previous = new Date(dto.expectedScheduledAt);

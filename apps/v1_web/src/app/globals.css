@@ -5586,6 +5586,11 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-bottom: 12px;
 }
 
+/* 단계별 대회 본문이 좌우 여백을 제공하므로 제목과 경기 목록의 시작점을 맞춘다. */
+.tm-stage-public-view > section > .tm-section-title {
+  padding-inline: 0;
+}
+
 .tm-section-title-compact {
   margin: 0;
   padding: 0;

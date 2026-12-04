@@ -1,5 +1,5 @@
 'use client';
-import { StagePublicView } from '@/components/tournaments/stages/stage-public-view';
+import { ConnectedStageView } from '@/components/tournaments/stages/connected-stage-view';
 
 import { useState, useEffect, useId, useRef } from 'react';
 import Link from 'next/link';
@@ -1277,7 +1277,7 @@ function LegacyResultsPageContent({ tournament }: { tournament: V1TournamentDeta
         </div>
       )}
 
-      {isCompleted && activeTab === 'results' && (tournament.stagePlan ? <div className="min-w-0 px-5 pt-4"><StagePublicView tournament={tournament} /></div> : (
+      {isCompleted && activeTab === 'results' && (tournament.stagePlan ? <div className="min-w-0 px-5 pt-4"><ConnectedStageView mode="results" tournament={tournament} /></div> : (
         <div className={isSplitBracket ? "flex flex-col" : "tm-tourn-sub-grid tm-tourn-sub-grid-6040 tm-results-grid"}>
           <div className="tm-tourn-sub-col" style={{ padding: '16px 20px 0' }}>
             <h3 className="tm-hub-section-title" style={{ marginBottom: 12 }}>최종 순위</h3>

@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useIsFetching, useIsMutating } from '@tanstack/react-query';
+import { useState } from 'react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -81,26 +82,45 @@ beforeEach(() => {
 });
 function CurrentFixture() {
   const query = useV1AdminBracket('t-1');
-  return query.data ? <FixtureMetadataEditor tournamentId="t-1" fixture={query.data.fixtures[0]} groups={query.data.groups} fixtures={query.data.fixtures} slots={[]} canWrite /> : null;
+  return query.data ? <FixtureMetadataEditor tournamentId="t-1" fixture={query.data.fixtures[0]} groups={query.data.groups} fixtures={query.data.fixtures} slots={[]} canWrite showToast={vi.fn()} /> : null;
+}
+// 패널을 여닫는 건 도구 메뉴의 몫이다 — 여기서는 같은 이름의 두 버튼이 그 메뉴 항목 역할을 한다.
+// 저장·재조회(첫 조회 제외)가 끝나기 전에는 눌리지 않게 해, 요청 중에는 패널을 못 바꾸던 동기점을 둔다.
+function Host({ canWrite, canManageFields, editor }: { canWrite: boolean; canManageFields: boolean; editor: boolean }) {
+  const [mode, setMode] = useState<'time' | 'court' | null>(null);
+  const inFlight = useIsMutating() > 0 || useIsFetching({ predicate: query => query.state.dataUpdateCount > 0 }) > 0;
+  const toggle = (next: 'time' | 'court') => setMode(current => (current === next ? null : next));
+  return <>
+    <button type="button" disabled={inFlight} aria-expanded={mode === 'time'} onClick={() => toggle('time')}>시간 배정</button>
+    <button type="button" disabled={inFlight} aria-expanded={mode === 'court'} onClick={() => toggle('court')}>구장 배정</button>
+    <FixtureAssignmentWorkspace tournamentId="t-1" canWrite={canWrite} canManageFields={canManageFields} showToast={vi.fn()} mode={mode} onModeChange={setMode}>
+      {editor ? <CurrentFixture /> : <p>대진표</p>}
+    </FixtureAssignmentWorkspace>
+  </>;
 }
 function show(canWrite = true, canManageFields = true, editor = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={client}><FixtureAssignmentWorkspace tournamentId="t-1" canWrite={canWrite} canManageFields={canManageFields} showToast={vi.fn()}>
-    {editor ? <CurrentFixture /> : <p>대진표</p>}
-  </FixtureAssignmentWorkspace></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><Host canWrite={canWrite} canManageFields={canManageFields} editor={editor} /></QueryClientProvider>);
   return client;
 }
 const timeLabel = (stamp: string) => `${formatKstDateShort(stamp)} ${formatKstTime(stamp)}`;
+
+function selectAndApply(group: HTMLElement, fixtureId: string, action: '배정' | '해제') {
+  const checkbox = within(group).getAllByRole('checkbox').find(input => (input as HTMLInputElement).value === fixtureId);
+  if (!checkbox) throw new Error('Fixture checkbox missing: ' + fixtureId);
+  fireEvent.click(checkbox);
+  fireEvent.click(within(group).getByRole('button', {name: '선택한 1경기 ' + action}));
+}
 
 describe('registered assignment option editing', () => {
   it('assigns time and court before teams are known and reloads the saved values', async () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: '시간 배정' }));
-    fireEvent.change(await screen.findByLabelText(`${timeLabel(stamp)}에 경기 배정`), { target: { value: 'f2' } });
+    selectAndApply(await screen.findByLabelText(`${timeLabel(stamp)}에 경기 배정`), 'f2', '배정');
     await waitFor(() => expect(fixtures[1].scheduledAt).toBe(stamp));
     await waitFor(() => expect(screen.getByRole('button', { name: '구장 배정' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: '구장 배정' }));
-    fireEvent.change(await screen.findByLabelText('B구장에 경기 배정'), { target: { value: 'f2' } });
+    selectAndApply(await screen.findByLabelText('B구장에 경기 배정'), 'f2', '배정');
     await waitFor(() => expect(fixtures[1]).toMatchObject({ scheduledAt: stamp, fieldId: 'field-b', venue: 'B구장', homeRegistrationId: null, awayRegistrationId: null }));
     await waitFor(() => expect(screen.getByRole('button', { name: '시간 배정' })).toBeEnabled());
     cleanup();
@@ -111,18 +131,24 @@ describe('registered assignment option editing', () => {
     expect(summary).toHaveTextContent(timeLabel(stamp));
     expect(patches).toEqual([{ scheduledAt: stamp }, { fieldId: 'field-b' }]);
   });
-  it.each([false, true])('confirms the conflicting fixture before saving (accepted: %s)', async accepted => {
+  it.each([false, true])('시간·구장이 겹치면 window.confirm 이 아니라 앱 확인 창을 띄운다 (그대로 배정: %s)', async accepted => {
     fixtures[1] = { ...fixtures[1], scheduledAt: stamp, fieldId: 'field-b', venue: 'B구장' };
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(accepted);
+    const native = vi.spyOn(window, 'confirm');
     try {
       show();
       fireEvent.click(screen.getByRole('button', { name: '구장 배정' }));
-      fireEvent.change(await screen.findByLabelText('B구장에 경기 배정'), { target: { value: 'f1' } });
-      await waitFor(() => expect(confirm).toHaveBeenCalledWith(expect.stringContaining('2번 경기')));
+      selectAndApply(await screen.findByLabelText('B구장에 경기 배정'), 'f1', '배정');
+      const dialog = await screen.findByRole('dialog');
+      expect(native).not.toHaveBeenCalled();
+      expect(dialog).toHaveTextContent('시간·구장이 겹쳐요');
+      expect(dialog).toHaveTextContent('2번 경기');
+      expect(patches).toEqual([]);
+      fireEvent.click(within(dialog).getByRole('button', { name: accepted ? '그대로 배정' : '취소' }));
       if (accepted) await waitFor(() => expect(fixtures[0].fieldId).toBe('field-b'));
-      else expect(fixtures[0].fieldId).toBe('field-a');
+      else await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(fixtures[0].fieldId).toBe(accepted ? 'field-b' : 'field-a');
       expect(patches).toEqual(accepted ? [{ fieldId: 'field-b' }] : []);
-    } finally { confirm.mockRestore(); }
+    } finally { native.mockRestore(); }
   });
   it('keeps a local draft visible when a different operator replaces its time during a real refetch', async () => {
     const client = show(); fireEvent.click(screen.getByRole('button', { name: '시간 배정' }));
@@ -255,42 +281,62 @@ describe('real fixture assignment API and shared editor', () => {
   });
   it('changes time and court independently, rehydrates the existing manual editor, and keeps collapsed sections', async () => {
     show(true, true, true);
-    expect(await screen.findByLabelText('경기 시각')).toHaveValue('2026-11-21T10:00');
+    expect(await screen.findByLabelText('시각')).toHaveValue('10:00');
     fireEvent.click(screen.getByRole('button', { name: '시간 배정' }));
     const selection = await screen.findByLabelText(`${timeLabel(times[1].scheduledAt)}에 경기 배정`);
-    fireEvent.change(selection, { target: { value: 'f1' } });
-    await waitFor(() => expect(screen.getByLabelText('경기 시각')).toHaveValue('2026-11-21T10:30'));
+    selectAndApply(selection, 'f1', '배정');
+    await waitFor(() => expect(screen.getByLabelText('시각')).toHaveValue('10:30'));
     expect(patches[0]).toEqual({ scheduledAt: times[1].scheduledAt });
     expect(fixtures[0].fieldId).toBe('field-a');
     const summary = screen.getByText(timeLabel(stamp), { selector: 'summary > span' }).closest('summary')!;
     fireEvent.click(summary);
     expect(summary.parentElement).not.toHaveAttribute('open');
     fireEvent.click(screen.getByRole('button', { name: '구장 배정' }));
-    fireEvent.change(await screen.findByLabelText('B구장에 경기 배정'), { target: { value: 'f1' } });
-    await waitFor(() => expect(screen.getByLabelText('등록된 경기장(필드)')).toHaveValue('field-b'));
+    selectAndApply(await screen.findByLabelText('B구장에 경기 배정'), 'f1', '배정');
+    await waitFor(() => expect(screen.getByLabelText('등록된 구장')).toHaveValue('field-b'));
     expect(patches[1]).toEqual({ fieldId: 'field-b' });
     expect(fixtures[0].scheduledAt).toBe(times[1].scheduledAt);
     fireEvent.click(screen.getByRole('button', { name: '시간 배정' }));
     expect(screen.getByText(timeLabel(stamp), { selector: 'summary > span' }).closest('details')).not.toHaveAttribute('open');
-    fireEvent.change(screen.getByLabelText('경기 시각'), { target: { value: '2026-11-21T10:45' } });
-    fireEvent.click(screen.getByRole('button', { name: '경기 정보 저장' }));
+    fireEvent.change(screen.getByLabelText('시각'), { target: { value: '10:45' } });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
     await screen.findByLabelText(`${timeLabel('2026-11-21T01:45:00Z')}에 경기 배정`);
     expect(patches[2]).toEqual({ scheduledAt: '2026-11-21T01:45:00.000Z' });
   });
   it('clears only the selected field and preserves the counterpart', async () => {
     show(); fireEvent.click(screen.getByRole('button', { name: '시간 배정' }));
-    fireEvent.click(await screen.findByRole('button', { name: '서울 vs 부산 시간 해제' }));
+    selectAndApply(await screen.findByRole('group', { name: timeLabel(stamp) + ' 경기 해제' }), 'f1', '해제');
     await waitFor(() => expect(fixtures[0].scheduledAt).toBeNull());
     await waitFor(() => expect(screen.getByRole('button', { name: '구장 배정' })).toBeEnabled());
     expect(fixtures[0].fieldId).toBe('field-a');
     fireEvent.click(screen.getByRole('button', { name: '구장 배정' }));
-    fireEvent.click(await screen.findByRole('button', { name: '서울 vs 부산 구장 해제' }));
+    selectAndApply(await screen.findByRole('group', { name: 'A구장 경기 해제' }), 'f1', '해제');
     await waitFor(() => expect(fixtures[0].fieldId).toBeNull());
     expect(patches).toEqual([{ scheduledAt: null }, { fieldId: null, venue: '' }]);
   });
+  it.each(['시간', '구장'] as const)('uses select all to assign and clear multiple fixtures: %s', async label => {
+    const isTime = label === '시간';
+    const target = isTime ? timeLabel(times[1].scheduledAt) : 'B구장';
+    const patch = isTime ? { scheduledAt: times[1].scheduledAt } : { fieldId: 'field-b' };
+    const clear = isTime ? { scheduledAt: null } : { fieldId: null, venue: '' };
+    const counterparts = fixtures.map(fixture => isTime ? fixture.fieldId : fixture.scheduledAt);
+    show();
+    fireEvent.click(screen.getByRole('button', { name: label + ' 배정' }));
+    const assign = within(await screen.findByRole('group', { name: target + '에 경기 배정' }));
+    fireEvent.click(assign.getByRole('checkbox', { name: '전체 선택' }));
+    expect(patches).toEqual([]);
+    fireEvent.click(assign.getByRole('button', { name: '선택한 2경기 배정' }));
+    const remove = within(await screen.findByRole('group', { name: target + ' 경기 해제' }));
+    await waitFor(() => expect(remove.getAllByRole('checkbox')).toHaveLength(3));
+    await waitFor(() => expect(remove.getByRole('checkbox', { name: '전체 선택' })).toBeEnabled());
+    fireEvent.click(remove.getByRole('checkbox', { name: '전체 선택' }));
+    fireEvent.click(remove.getByRole('button', { name: '선택한 2경기 해제' }));
+    await waitFor(() => expect(patches).toEqual([patch, patch, clear, clear]));
+    expect(fixtures.map(fixture => isTime ? fixture.fieldId : fixture.scheduledAt)).toEqual(counterparts);
+  });
   it('surfaces a failed save and does not move the game', async () => {
     fail = true; show(); fireEvent.click(screen.getByRole('button', { name: '시간 배정' }));
-    fireEvent.change(await screen.findByLabelText(`${timeLabel(times[1].scheduledAt)}에 경기 배정`), { target: { value: 'f1' } });
+    selectAndApply(await screen.findByLabelText(`${timeLabel(times[1].scheduledAt)}에 경기 배정`), 'f1', '배정');
     expect(await screen.findByRole('alert')).toHaveTextContent('일정을 다시 확인해 주세요');
     expect(fixtures[0].scheduledAt).toBe(stamp);
   });
@@ -308,5 +354,47 @@ describe('real fixture assignment API and shared editor', () => {
     await screen.findByText(timeLabel(stamp));
     expect(screen.queryByRole('button', { name: '추가' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(`${timeLabel(stamp)}에 경기 배정`)).not.toBeInTheDocument();
+  });
+});
+
+describe('mode 를 부모가 쥔다', () => {
+  function Controlled({ mode, onModeChange }: { mode: 'time' | 'court' | null; onModeChange: (next: 'time' | 'court' | null) => void }) {
+    return <FixtureAssignmentWorkspace tournamentId="t-1" canWrite canManageFields showToast={vi.fn()} mode={mode} onModeChange={onModeChange}><p>대진표</p></FixtureAssignmentWorkspace>;
+  }
+  const mount = (mode: 'time' | 'court' | null, onModeChange = vi.fn()) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const view = render(<QueryClientProvider client={client}><Controlled mode={mode} onModeChange={onModeChange} /></QueryClientProvider>);
+    return { view, client, onModeChange, again: (next: 'time' | 'court' | null) => view.rerender(<QueryClientProvider client={client}><Controlled mode={next} onModeChange={onModeChange} /></QueryClientProvider>) };
+  };
+
+  it('mode="time" 이 시간 배정 패널을, mode="court" 가 구장 배정 패널을 열고, null 이면 닫힌다', async () => {
+    const { again } = mount('time');
+    expect(await screen.findByRole('region', { name: '시간 배정' })).toBeInTheDocument();
+    again('court');
+    expect(await screen.findByRole('region', { name: '구장 배정' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '시간 배정' })).not.toBeInTheDocument();
+    again(null);
+    expect(screen.queryByRole('region', { name: '구장 배정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '시간 배정' })).not.toBeInTheDocument();
+  });
+
+  it('패널의 「닫기」가 onModeChange(null) 을 부르고, 내부에 「시간 배정」「구장 배정」 버튼이 없다', async () => {
+    const { onModeChange } = mount('time');
+    await screen.findByRole('region', { name: '시간 배정' });
+    expect(screen.queryByRole('button', { name: '시간 배정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '구장 배정' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '시간 배정 닫기' }));
+    expect(onModeChange).toHaveBeenCalledWith(null);
+  });
+
+  it('다른 패널로 바뀌면 쓰던 수정 입력은 버린다', async () => {
+    const { again } = mount('time');
+    fireEvent.click(await screen.findByRole('button', { name: `${timeLabel(stamp)} 시간 수정` }));
+    expect(screen.getByLabelText('시간 수정 (한국 시간)')).toBeInTheDocument();
+    again('court');
+    await screen.findByRole('region', { name: '구장 배정' });
+    again('time');
+    await screen.findByRole('region', { name: '시간 배정' });
+    expect(screen.queryByLabelText('시간 수정 (한국 시간)')).not.toBeInTheDocument();
   });
 });

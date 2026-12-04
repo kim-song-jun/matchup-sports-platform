@@ -1,10 +1,96 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { StagePublicView } from './stage-public-view';
+import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { rankedLeagueStagePlan } from '@/lib/stage-plan';
 import type { V1TournamentDetail } from '@/types/api';
 afterEach(() => { cleanup(); window.history.replaceState(null, '', '/'); });
 describe('공개 단계별 순위 범위', () => {
+  it('본선 순위 링크는 첫 HTML부터 본선 순위 탭을 선택한다', () => {
+    const tournament = { stagePlan: rankedLeagueStagePlan(), groups: [], fixtures: [] } as unknown as V1TournamentDetail;
+    const html = renderToStaticMarkup(<StagePublicView tournament={tournament} mode="bracket"
+      initialSearch={new URLSearchParams('stage=main&tab=standings')} />);
+    const root = document.createElement('div');
+    root.innerHTML = html;
+    expect(within(root).getByRole('button', { name: '본선' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(root).getByRole('tab', { name: '순위 · 대진표' })).toHaveAttribute('aria-selected', 'true');
+  });
+  it('내 조를 먼저 보여주고 내 팀과 경기 상태 필터를 편성 안에서 조합한다', () => {
+    const group = (id: string, n: number) => ({
+      id, poolKey: `pre-${n}`, stageKey: 'preliminary', phase: 'group', standings: [],
+      groupTeams: [{ teamId: id, registrationId: id, teamName: id }],
+    });
+    const fixture = (id: string, groupId: string, liveStatus: string, scheduledAt: string | null) => ({
+      id, displayTitle: id, groupId, round: 'group', fixtureNumber: 1, liveStatus, scheduledAt,
+      homeTeamId: groupId, homeRegistrationId: groupId, homeTeamName: groupId, awayTeamName: '상대팀',
+    });
+    const at = '2026-12-04T09:00:00Z';
+    const tournament = { id: 't', stagePlan: rankedLeagueStagePlan(), groups: [group('other', 0), group('mine', 1)],
+      fixtures: [fixture('live-game', 'mine', 'live', at), fixture('upcoming-game', 'mine', 'scheduled', at),
+        fixture('undated-game', 'mine', 'scheduled', null), fixture('ended-game', 'other', 'ended', at)] } as unknown as V1TournamentDetail;
+    const entries = new Map(tournament.fixtures.map(f => [f.id, {
+      fixtureId: f.id, displayTitle: f.displayTitle, round: f.round, fixtureNumber: 1, legNumber: 1,
+      groupId: f.groupId, groupName: null, scheduledAt: f.scheduledAt, venue: null, fieldId: null, fieldName: null,
+      home: f.homeRegistrationId ? { registrationId: f.homeRegistrationId, teamId: f.homeTeamId, teamName: f.homeTeamName } : null,
+      away: null, homeSlotLabel: null, awaySlotLabel: null, visibilityMode: 'live', status: f.liveStatus,
+      resultState: 'pending', scoreStatus: 'live', score: { home: 2, away: 1, penalties: null },
+      clock: { periodNumber: 1, elapsedMs: 138890, isPaused: false }, periodCount: 2, periodBreak: null,
+      scorers: [], cards: [], outcome: null, hasVideo: true,
+    } satisfies PublicScheduleEntry]));
+    const { rerender } = render(<StagePublicView tournament={tournament} loadingMore mode="bracket" scheduleEntries={entries} myTeamIds={new Set(['mine'])} />);
+    expect(within(screen.getByRole('navigation', { name: '편성 선택' })).getAllByRole('button')[1]).toHaveTextContent('B조');
+    expect(screen.getByText('나머지 경기 일정을 불러오는 중이에요.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '시간 미정 경기' })).toHaveTextContent('B조');
+    rerender(<StagePublicView tournament={tournament} mode="bracket" scheduleEntries={entries} myTeamIds={new Set(['mine'])} />);
+    expect(screen.getByRole('status', { name: /진행 중.*2:18/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: '진행 중인 경기' })).getByText('2 : 1')).toBeInTheDocument();
+    expect(screen.getAllByText('live-game')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: '진행 중인 경기' })).toHaveTextContent('live-game');
+    expect(screen.getByRole('region', { name: '시간 미정 경기' })).toHaveTextContent('undated-game');
+    expect(screen.getByText('다음 경기').closest('a')).toHaveTextContent('upcoming-game');
+    fireEvent.click(screen.getByRole('button', { name: '예정만' }));
+    expect(screen.queryByText('ended-game')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: '내 팀만' }));
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true');
+    fireEvent.change(screen.getByLabelText('참가팀'), { target: { value: 'other' } });
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByText('live-game')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '전체 보기' }));
+    expect(screen.getByText('ended-game')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '순위 · 대진표' }));
+    const table = screen.getByRole('table', { name: '예선 B조 순위표' });
+    expect(table).toHaveTextContent('우리 팀');
+    fireEvent.click(within(table).getByRole('button', { name: /mine/ }));
+    expect(within(table).getAllByText('상대팀')).toHaveLength(3);
+    cleanup();
+    window.history.replaceState(null, '', '/');
+    render(<StagePublicView tournament={tournament} mode="results" scheduleEntries={entries} />);
+    expect(screen.getByText('ended-game').closest('a')).toHaveTextContent('2 : 1');
+  });
+  it('경기 전 임시 순번에는 진출을 표시하지 않고 본선 확정 명단에 있는 팀만 표시한다', () => {
+    const registration = { registrationId: 'a', teamName: '참가팀' };
+    const groups = [
+      { id: 'a', poolKey: 'pre-0', stageKey: 'preliminary', phase: 'group', groupTeams: [registration], standings: [] },
+      { id: 'b', poolKey: 'main-0', stageKey: 'main', phase: 'group', groupTeams: [registration], standings: [] },
+    ];
+    const view = (complete: boolean, assigned: boolean, stale = false) => <StagePublicView tournament={{
+      stagePlan: rankedLeagueStagePlan(), groups, fixtures: [],
+      stageProgress: [{ poolKey: 'pre-0', complete }, { poolKey: 'main-0', assigned, stale }],
+    } as unknown as V1TournamentDetail} />;
+    const { rerender } = render(view(false, false));
+    expect(screen.queryByText(/진출$/)).not.toBeInTheDocument();
+    rerender(view(true, false));
+    expect(screen.queryByText(/진출$/)).not.toBeInTheDocument();
+    rerender(view(true, true));
+    expect(screen.getByText('1위 리그 진출')).toHaveClass('tm-final-color-0');
+    fireEvent.click(screen.getByRole('button', { name: '본선' }));
+    expect(screen.getByRole('button', { name: '1위 리그' }).firstElementChild).toHaveClass('tm-final-color-0');
+    expect(screen.getByRole('button', { name: '2위 리그' }).firstElementChild).toHaveClass('tm-final-color-1');
+    fireEvent.click(screen.getByRole('button', { name: '예선' }));
+    rerender(view(true, true, true));
+    expect(screen.queryByText(/진출$/)).not.toBeInTheDocument();
+  });
   it('완료 대회의 결과는 마지막 본선을 먼저 표시한다', () => {
     const plan = rankedLeagueStagePlan();
     const group = (id: string, poolKey: string, stageKey: string, points: number) => ({ id, poolKey, stageKey, name: id, phase: 'group', groupTeams: [], standings: [{ registrationId: id, teamId: null, teamName: id, position: 1, points, wins: points / 3, draws: 0, losses: 0, goalsFor: 1, goalsAgainst: 0 }] });

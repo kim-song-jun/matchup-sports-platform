@@ -17,6 +17,7 @@ import { v1Get, v1Post, v1Put } from '@/lib/api-client';
 import { extractErrorMessage } from '@/lib/error-message';
 import { v1Keys } from '@/lib/query-keys';
 import { randomUuid } from '@/lib/uuid';
+import { randomIndex } from '@/lib/random-index';
 import type {
   FlexibleBracketInput,
   FlexibleBracketPreview,
@@ -41,6 +42,8 @@ export function SixTeamTemplateDialog(
   const { confirm, ConfirmModal } = useConfirm();
   const queryClient = useQueryClient();
   const requestId = useState(randomUuid)[0];
+  const assignedIds = assignments.map((id) => id || null);
+  const hasAssigned = assignedIds.some(Boolean);
   const input: FlexibleBracketInput = {
     schemaVersion: 2,
     sixTeamMode: true,
@@ -51,7 +54,7 @@ export function SixTeamTemplateDialog(
     thirdPlace: false,
     drawSeed: 0,
     seedPolicy: 'seeded',
-    registrationIds: assignments,
+    ...(hasAssigned ? { registrationIds: assignedIds } : {}),
   };
   const base = `/admin/tournaments/${encodeURIComponent(
     props.tournamentId
@@ -98,6 +101,39 @@ export function SixTeamTemplateDialog(
             <legend className="tm-text-label mb-3 font-semibold">
               6강 대진 배정 · 확정팀 {confirmed.length}/6
             </legend>
+            <p className="tm-text-caption text-[var(--text-muted)]">
+              미정 자리는 비워 두고 대진을 먼저 만든 뒤 나중에 채울 수 있어요.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                disabled={confirmed.length === 0}
+                onClick={() => {
+                  const ids = confirmed.map((row) => row.id);
+                  for (let i = ids.length - 1; i > 0; i--) {
+                    const j = randomIndex(i + 1);
+                    [ids[i], ids[j]] = [ids[j], ids[i]];
+                  }
+                  setAssignments(Array.from({ length: 6 }, (_, i) => ids[i] ?? ''));
+                  setPreview(null);
+                  setError('');
+                }}
+              >
+                참가팀 무작위 배정
+              </Button>
+              {hasAssigned && (
+                <Button
+                  variant="neutral"
+                  onClick={() => {
+                    setAssignments(Array(6).fill(''));
+                    setPreview(null);
+                    setError('');
+                  }}
+                >
+                  배정 비우기
+                </Button>
+              )}
+            </div>
             {teams.isError ? (
               <p role="alert">
                 참가팀을 불러오지 못했어요.{' '}
@@ -152,8 +188,8 @@ export function SixTeamTemplateDialog(
             <SixTeamBracketLayout
               first={<div className="space-y-4">{[0, 1, 2].map(index => <div key={index} className="space-y-2 rounded-xl border border-[var(--border)] p-4">
                 <p className="tm-text-caption">6강 {index + 1}경기</p>
-                <p className="tm-text-label">{confirmed.find(team => team.id === assignments[index * 2])?.teamName}</p>
-                <p className="tm-text-label">{confirmed.find(team => team.id === assignments[index * 2 + 1])?.teamName}</p>
+                <p className="tm-text-label">{confirmed.find(team => team.id === assignments[index * 2])?.teamName ?? `${index + 1}경기 · 홈 미정`}</p>
+                <p className="tm-text-label">{confirmed.find(team => team.id === assignments[index * 2 + 1])?.teamName ?? `${index + 1}경기 · 원정 미정`}</p>
               </div>)}</div>}
               semifinal={<div className="space-y-2 rounded-xl border border-[var(--border)] p-4"><p className="tm-text-label">6강 승리팀 중 선정</p><p className="tm-text-label">6강 승리팀 중 선정</p></div>}
               bye={<SixTeamBye name="선정 대기" pending />}
@@ -183,11 +219,7 @@ export function SixTeamTemplateDialog(
             {!preview ? (
               <Button
                 variant="primary"
-                disabled={
-                  busy ||
-                  confirmed.length !== 6 ||
-                  new Set(assignments.filter(Boolean)).size !== 6
-                }
+                disabled={busy || teams.isPending || teams.isError}
                 onClick={() => showPreview.mutate()}
               >
                 6강 방식 미리보기
@@ -362,7 +394,7 @@ export function SixTeamDecisionPanel({
         결정만 바뀌어요.
       </p>
       {data.state.needsReview && (
-        <p role="alert">근거 결과가 정정됐어요. 진출팀을 다시 확인해 주세요.</p>
+        <p role="alert">근거 결과가 고쳐졌어요. 진출팀을 다시 확인해 주세요.</p>
       )}
       <fieldset
         disabled={update.isPending}

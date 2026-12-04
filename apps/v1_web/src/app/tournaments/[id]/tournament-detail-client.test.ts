@@ -827,7 +827,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     // 그 섹션은 서버 조회 완료 전에는 아무것도 렌더하지 않으므로(레이아웃 흔들림 방지),
     // 여기서는 옛 안내 문구가 더 이상 나오지 않는 것을 확인한다.
     // 다른 format(group_knockout 등)에서는 StandingsMovedNotice가 그대로 유지된다.
-    expect(screen.queryByText('실시간 순위표는 대진표에서 확인하세요')).not.toBeInTheDocument();
+    expect(screen.queryByText('실시간 순위표 보기')).not.toBeInTheDocument();
     // **대회용 문구를 쓰지 않는다.** "대회 시작 전에 대진표가 공개돼요" 는 진행 중인 리그
     // 시즌에 뜨면 틀린 말이다 — 리그에는 "대진표 공개" 라는 사건이 없고 "대진 확정" 이
     // 있다. 문구는 리그 일정 목록이 같은 상황에 쓰는 것을 그대로 가져왔다.
@@ -836,7 +836,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     expect(screen.getByText('대진이 확정되면 경기 일정이 여기에 나타나요.')).toBeInTheDocument();
   });
 
-  it('shows a pre-created pending knockout bracket before the group stage finishes', () => {
+  it('links to the bracket without rendering the pending knockout bracket inline', () => {
     const group = makeGroup({ id: 'group-a', phase: 'group' });
     const tournament = makeTournament({
       id: 't1',
@@ -851,8 +851,8 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
 
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
-    expect(screen.getByText('결선 대진표')).toBeInTheDocument();
-    expect(screen.getAllByText('미정').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('결선 대진표')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: '진행 중인 대회 보기' })[0]).toHaveAttribute('href', '/tournaments/t1/bracket');
   });
 
   it('explains the current team application, payment, and roster flow', () => {

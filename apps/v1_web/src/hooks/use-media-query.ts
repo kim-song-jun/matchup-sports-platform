@@ -53,7 +53,16 @@ export const BRACKET_CANVAS_WIDE_MEDIA_QUERY = '(min-width: 768px)';
 export const BRACKET_CANVAS_SIDE_PANEL_MEDIA_QUERY = '(min-width: 1024px)';
 
 /**
- * 리그 방식 대진 그림에서 순위표·칸 패널이 옆 열로 붙는 최소 폭. 어드민은 좌측 열이 둘(사이드바+하위 메뉴)이라
- * 1440 미만에선 옆 열을 두면 조 두 열이 다 들어가지 않아(alpha 실측 1280 에서 82px 잘림), 시트(순위표 버튼·칸 패널)로 대신한다.
+ * 어드민 대회 대진에서 경기 상세와 순위표를 오른쪽 열에 표시하는 최소 폭.
+ * 이보다 좁으면 대진의 가로 공간을 확보하도록 상세와 순위표를 시트로 연다.
  */
-export const BRACKET_LEAGUE_SIDE_COLUMN_MEDIA_QUERY = '(min-width: 1440px)';
+export const BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY = '(min-width: 1440px)';
+
+/** Tailwind `md` 와 같은 값. 폰(미만)과 태블릿 이상에서 머리말 구성이 갈리는 화면이 쓴다. */
+export const MD_UP_MEDIA_QUERY = '(min-width: 768px)';
+
+/**
+ * Tailwind `lg` 와 같은 값. 어드민 셸이 사이드바를 보이는(= 데스크톱 셸) 폭 — `admin-shell.tsx` 의 `lg:`.
+ * 이보다 좁은 폰·태블릿에서 배치가 갈리는 어드민 화면이 쓴다.
+ */
+export const LG_UP_MEDIA_QUERY = '(min-width: 1024px)';

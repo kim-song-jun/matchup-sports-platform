@@ -4,9 +4,11 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { StagePlanManager } from './stage-plan-manager';
-import { StagePlanToolbar } from './stage-plan-toolbar';
-import type { StagePlanView } from '@/types/stage-plan';
-vi.mock('@/components/v1-ui/confirm-modal', () => ({ useConfirm: () => ({ confirm: async () => true, ConfirmModal: null }) }));
+import { useState } from 'react';
+import { StagePlanDialog } from './stage-plan-dialog';
+import type { StagePlanView, StagePoolView } from '@/types/stage-plan';
+const confirmMock = vi.hoisted(() => vi.fn(async (_options: { message: string }) => true));
+vi.mock('@/components/v1-ui/confirm-modal', () => ({ useConfirm: () => ({ confirm: confirmMock, ConfirmModal: null }) }));
 const base = '*/api/v1/admin/tournaments/staged/stages';
 const success = (data: unknown) => HttpResponse.json({ status: 'success', data });
 const server = setupServer(http.get('*/api/v1/admin/tournaments/staged/periods', () => success({ expectedVersion: '2026-11-16T00:00:00Z', periods: [{ code: 'P1', label: '단판', durationMinutes: 20, extraTime: false }], compositionOverrides: [], stageOverrides: [], groupOverrides: [] })), http.get('*/api/v1/admin/tournaments/staged/bracket', () => success({ groups: [], fixtures: [], standings: [], slots: [] })), http.post('*/api/v1/logs/client-error', () => success({})));
@@ -20,6 +22,14 @@ function data(): StagePlanView {
 }
 function show(canWrite = true) { const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); render(<QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite={canWrite} /></QueryClientProvider>); }
 const assignmentForm = () => within(screen.getByRole('button', { name: '표시 설정 저장' }).closest('section')!);
+/** A second-stage pool; by default both slots still have two tied candidates. */
+const tiedPool = (over: Partial<StagePoolView> = {}): StagePoolView => ({ ...data().pools[0], key: 'second', name: '2위 리그', stageIndex: 1, sources: [{ poolKey: 'league', rank: 1 }, { poolKey: 'league', rank: 2 }], candidates: [['r1', 'r2'], ['r1', 'r2']], ...over });
+// jsdom has no layout and does not implement scrolling — record which element would be scrolled.
+function recordScroll() {
+  const scrolled: Element[] = [], original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { scrolled.push(this); };
+  return { scrolled, restore: () => { Element.prototype.scrollIntoView = original; } };
+}
 describe('단계별 참가팀 확정', () => {
   it('다른 탭에서 이름을 저장해도 구성 초안과 사유를 보존하고 충돌 저장을 막는다', async () => {
     let view = data();
@@ -71,6 +81,18 @@ describe('단계별 참가팀 확정', () => {
     await waitFor(() => expect(payload).toMatchObject({ expectedRevision: 2, plan: { autoAdvance: true } }));
     await waitFor(() => expect(screen.getByLabelText('구성 변경 사유')).toHaveValue(''));
     expect(screen.queryByText(/작성 중인 구성과 사유는 보존/)).not.toBeInTheDocument();
+  });
+  it('구성 변경 확인 창은 대진을 새로 만든다는 것과 다시 넣을 것만 안내하고, 거절하면 저장하지 않는다', async () => {
+    server.use(http.get(base, () => success(data()))); show();
+    const reason = await screen.findByLabelText('구성 변경 사유');
+    fireEvent.click(screen.getByText('단계·편성 구성 수정'));
+    fireEvent.change(reason, { target: { value: '구성 확인' } });
+    confirmMock.mockClear(); confirmMock.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: '구성 변경 저장' }));
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledOnce());
+    const { message } = confirmMock.mock.calls[0][0];
+    expect(message).toBe('방식·정원을 바꾼 편성은 대진을 새로 만들어요. 그 편성의 팀·일정은 다시 넣어야 해요.');
+    expect(message).not.toMatch(/경기 ID|거절해요/);
   });
   it('구성 새로고침 실패는 실제 오류와 함께 미저장 입력을 유지한다', async () => {
     server.use(http.get(base, () => success(data()))); show();
@@ -131,6 +153,160 @@ describe('단계별 참가팀 확정', () => {
     await waitFor(() => expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue(''));
     expect(screen.getByRole('combobox', { name: '1번 자리' })).toBeEnabled();
   });
+  it('내가 한 무작위 배정 직후에는 경고 없이 새 배정을 보여 준다', async () => {
+    let view = data();
+    server.use(http.get(base, () => success(view)), http.post(`${base}/randomize`, () => {
+      view = { ...view, revision: 2, pools: view.pools.map(pool => ({ ...pool, assigned: true, registrationIds: ['r2', 'r1'], slots: pool.slots.map((slot, i) => ({ ...slot, registrationId: i === 0 ? 'r2' : 'r1' })) })) };
+      return success(view);
+    })); show();
+    await screen.findByRole('combobox', { name: '1번 자리' });
+    fireEvent.click(screen.getByRole('button', { name: '첫 단계 무작위 배정' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue('r2'));
+    expect(screen.getByRole('combobox', { name: '2번 자리' })).toHaveValue('r1');
+    expect(screen.queryByText(/입력은 보존했으며/)).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '1번 자리' })).toBeEnabled();
+  });
+  it('고르던 첫 단계 편성도 내 무작위 배정 결과로 바뀌고 경고하지 않는다', async () => {
+    let view = data();
+    server.use(http.get(base, () => success(view)), http.post(`${base}/randomize`, () => {
+      view = { ...view, revision: 2, pools: view.pools.map(pool => ({ ...pool, assigned: true, registrationIds: ['r1', 'r2'] })) };
+      return success(view);
+    })); show();
+    fireEvent.change(await screen.findByRole('combobox', { name: '1번 자리' }), { target: { value: 'r2' } });
+    fireEvent.click(screen.getByRole('button', { name: '첫 단계 무작위 배정' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue('r1'));
+    expect(screen.queryByText(/입력은 보존했으며/)).not.toBeInTheDocument();
+  });
+  it('다른 사람이 바꾼 배정은 고르던 것이 없어도 계속 경고한다', async () => {
+    let view = data();
+    server.use(http.get(base, () => success(view)));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite /></QueryClientProvider>);
+    await screen.findByRole('combobox', { name: '1번 자리' });
+    view = { ...view, revision: 2, pools: view.pools.map(pool => ({ ...pool, assigned: true, registrationIds: ['r1', 'r2'] })) };
+    act(() => { client.setQueryData(['stages', 'staged'], view); });
+    expect(await screen.findByText(/입력은 보존했으며/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '미정 자리 포함 초안 저장' })).toBeDisabled();
+  });
+  it('동률 「정하기」로 열면 그 편성을 고른 채 결정 칸을 화면 맨 위로 올린다', async () => {
+    const view = data(), tied = { ...view.pools[0], key: 'second', name: '2위 리그', stageIndex: 1, sources: [{ poolKey: 'league', rank: 1 }, { poolKey: 'league', rank: 2 }], candidates: [['r1', 'r2'], ['r1', 'r2']] };
+    view.pools.push(tied); view.config.stages.push({ key: 'next', name: '다음', pools: [tied] });
+    server.use(http.get(base, () => success(view)));
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    // jsdom 에는 레이아웃이 없어 스크롤을 구현하지 않는다 — 어느 요소를 올리는지만 기록한다.
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) { scrolled.push(this); };
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(<QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite compactNavigation initialPoolKey="second" /></QueryClientProvider>);
+      expect(await screen.findByLabelText('동률 결정 사유')).toBeInTheDocument();
+      expect(screen.getAllByRole('combobox', { name: '관리할 편성' })[0]).toHaveValue('second');
+      await waitFor(() => expect(scrolled).toHaveLength(1));
+      expect(scrolled[0]).toContainElement(screen.getByRole('combobox', { name: /1번 자리/ }));
+      expect(scrolled[0]).toContainElement(screen.getByLabelText('동률 결정 사유'));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+  it('관리할 편성을 직접 고를 때도 동률이 남은 편성만 결정 칸을 화면 맨 위로 올린다', async () => {
+    const view = data(), second = tiedPool(), quiet = tiedPool({ key: 'quiet', name: '조용한 리그', candidates: [['r1'], ['r2']] }), decided = tiedPool({ key: 'decided', name: '확정한 리그', assigned: true, registrationIds: ['r1', 'r2'] });
+    view.pools.push(second, quiet, decided); view.config.stages.push({ key: 'next', name: '다음', pools: [second, quiet, decided] });
+    server.use(http.get(base, () => success(view)));
+    const { scrolled, restore } = recordScroll();
+    try {
+      show();
+      const select = await screen.findByRole('combobox', { name: '관리할 편성' });
+      for (const key of ['quiet', 'decided', 'league']) {
+        fireEvent.change(select, { target: { value: key } });
+        await waitFor(() => expect(select).toHaveValue(key));
+      }
+      expect(scrolled).toHaveLength(0);
+      fireEvent.change(select, { target: { value: 'second' } });
+      await waitFor(() => expect(scrolled).toHaveLength(1));
+      expect(scrolled[0]).toContainElement(assignmentForm().getByRole('combobox', { name: /1번 자리/ }));
+      expect(scrolled[0]).toContainElement(assignmentForm().getByLabelText('동률 결정 사유'));
+      fireEvent.change(select, { target: { value: 'league' } });
+      fireEvent.change(select, { target: { value: 'second' } });
+      await waitFor(() => expect(scrolled).toHaveLength(2));
+    } finally {
+      restore();
+    }
+  });
+  it('동률 결정을 확정하면 같은 배정을 다시 보낼 수 없고, 자리나 사유가 바뀌면 다시 확정할 수 있다', async () => {
+    let view = data();
+    Object.assign(view.pools[0], { stageIndex: 1, candidates: [['r1', 'r2'], ['r1', 'r2']] });
+    const sent: Array<{ registrationIds: string[]; reason: string }> = [];
+    server.use(http.get(base, () => success(view)), http.put(`${base}/assignment`, async ({ request }) => {
+      const body = await request.json() as { registrationIds: string[]; reason: string };
+      sent.push(body);
+      view = { ...view, revision: view.revision + 1, pools: view.pools.map(pool => ({ ...pool, assigned: true, registrationIds: body.registrationIds })) };
+      return success(view);
+    })); show();
+    const confirmButton = () => screen.getByRole('button', { name: '이 편성 참가팀 확정' });
+    fireEvent.change(await screen.findByRole('combobox', { name: /1번 자리/ }), { target: { value: 'r1' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /2번 자리/ }), { target: { value: 'r2' } });
+    const reason = screen.getByLabelText('동률 결정 사유');
+    expect(confirmButton()).toBeDisabled();
+    fireEvent.change(reason, { target: { value: '추첨으로 정했어요' } });
+    expect(confirmButton()).toBeEnabled();
+    fireEvent.click(confirmButton());
+    await screen.findByText('참가팀을 확정했어요.');
+    expect(sent).toHaveLength(1);
+    expect(confirmButton()).toBeDisabled();
+    expect(screen.getByText(/이미 확정한 참가팀이에요/)).toBeInTheDocument();
+    fireEvent.click(confirmButton());
+    expect(sent).toHaveLength(1);
+    fireEvent.change(reason, { target: { value: '추첨 결과를 고쳐 적어요' } });
+    expect(confirmButton()).toBeEnabled();
+    fireEvent.change(reason, { target: { value: '추첨으로 정했어요' } });
+    expect(confirmButton()).toBeDisabled();
+    fireEvent.change(screen.getByRole('combobox', { name: /1번 자리/ }), { target: { value: 'r2' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /2번 자리/ }), { target: { value: 'r1' } });
+    expect(confirmButton()).toBeEnabled();
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({ registrationIds: ['r2', 'r1'], reason: '추첨으로 정했어요' });
+    await waitFor(() => expect(confirmButton()).toBeDisabled());
+  });
+  it('편성을 왕복해 돌아와도 이미 확정한 동률 결정은 다시 보낼 수 없다', async () => {
+    let view = data();
+    Object.assign(view.pools[0], { stageIndex: 1, candidates: [['r1', 'r2'], ['r1', 'r2']] });
+    const other = { ...data().pools[0], key: 'other', name: '다른 리그' };
+    view.pools.push(other); view.config.stages[0].pools.push(other);
+    server.use(http.get(base, () => success(view)), http.put(`${base}/assignment`, async ({ request }) => {
+      const body = await request.json() as { registrationIds: string[] };
+      view = { ...view, revision: view.revision + 1, pools: view.pools.map(pool => pool.key === 'league' ? { ...pool, assigned: true, registrationIds: body.registrationIds } : pool) };
+      return success(view);
+    })); show();
+    fireEvent.change(await screen.findByRole('combobox', { name: /1번 자리/ }), { target: { value: 'r1' } });
+    fireEvent.change(screen.getByRole('combobox', { name: /2번 자리/ }), { target: { value: 'r2' } });
+    fireEvent.change(screen.getByLabelText('동률 결정 사유'), { target: { value: '추첨' } });
+    fireEvent.click(screen.getByRole('button', { name: '이 편성 참가팀 확정' }));
+    await screen.findByText('참가팀을 확정했어요.');
+    fireEvent.change(screen.getByRole('combobox', { name: '관리할 편성' }), { target: { value: 'other' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '관리할 편성' }), { target: { value: 'league' } });
+    expect(screen.getByLabelText('동률 결정 사유')).toHaveValue('추첨');
+    expect(screen.getByRole('button', { name: '이 편성 참가팀 확정' })).toBeDisabled();
+  });
+  it('이미 확정된 편성은 처음부터 확정 버튼을 막고, 자리를 바꾸면 다시 연다', async () => {
+    const view = data();
+    Object.assign(view.pools[0], { assigned: true, registrationIds: ['r1', 'r2'] });
+    server.use(http.get(base, () => success(view))); show();
+    const confirmButton = await screen.findByRole('button', { name: '이 편성 참가팀 확정' });
+    expect(confirmButton).toBeDisabled();
+    expect(screen.getByText(/이미 확정한 참가팀이에요/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: '1번 자리' }), { target: { value: 'r2' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '2번 자리' }), { target: { value: 'r1' } });
+    expect(confirmButton).toBeEnabled();
+    expect(screen.queryByText(/이미 확정한 참가팀이에요/)).not.toBeInTheDocument();
+  });
+  it('이전 결과가 바뀌어 낡은 확정은 같은 팀이어도 다시 확정할 수 있다', async () => {
+    const view = data();
+    Object.assign(view.pools[0], { stageIndex: 1, assigned: true, stale: true, registrationIds: ['r1', 'r2'], candidates: [['r1'], ['r2']] });
+    server.use(http.get(base, () => success(view))); show();
+    expect(await screen.findByRole('button', { name: '이 편성 참가팀 확정' })).toBeEnabled();
+    expect(screen.queryByText(/이미 확정한 참가팀이에요/)).not.toBeInTheDocument();
+  });
   it('완료 대회는 구조·배정을 잠그고 이름·최종 순위 구간은 실제 표시 API로 저장한다', async () => {
     let view = data(), payload: unknown;
     server.use(http.get(base, () => success(view)), http.put(`${base}/names`, async ({ request }) => {
@@ -145,13 +321,19 @@ describe('단계별 참가팀 확정', () => {
     fireEvent.click(screen.getByRole('button', { name: '표시 설정 저장' }));
     await waitFor(() => expect(payload).toMatchObject({ poolKey: 'league', expectedRevision: 1, overallRankStart: 1 }));
   });
-  it('대진 위에는 도구 버튼만 두고 열린 패널에서 배정·경기 설정을 전환한다', async () => {
+  it('open 일 때만 대화상자가 있고, 열린 패널에서 배정·경기 설정을 전환하며 닫기가 onClose 를 부른다', async () => {
     server.use(http.get(base, () => success(data())));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={client}><StagePlanToolbar tournamentId="staged" canWrite canOverride={false} /></QueryClientProvider>);
+    const onClose = vi.fn();
+    function Host() {
+      const [open, setOpen] = useState(false);
+      return <><button type="button" onClick={() => setOpen(true)}>열기</button>
+        <StagePlanDialog open={open} onClose={() => { onClose(); setOpen(false); }} tournamentId="staged" canWrite canOverride={false} /></>;
+    }
+    render(<QueryClientProvider client={client}><Host /></QueryClientProvider>);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    const trigger = screen.getByRole('button', { name: '단계·진출팀 관리' });
-    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: '열기' }));
     expect(await screen.findByRole('dialog', { name: '단계·진출팀 관리' })).toBeVisible();
     expect(await screen.findByRole('combobox', { name: '1번 자리' })).toBeEnabled();
     fireEvent.change(screen.getByRole('combobox', { name: '1번 자리' }), { target: { value: 'r1' } });
@@ -162,8 +344,9 @@ describe('단계별 참가팀 확정', () => {
     expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue('r1');
     fireEvent.click(screen.getByRole('button', { name: '단계 관리 닫기' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
-  it('미정 자리를 null로 저장한 초안을 확정 성공으로 표시하지 않는다', async () => {
+  it('미정 자리를 null로 저장한 초안을 확정 성공으로 표시하지 않고 초안 저장 상태를 알린다', async () => {
     let view = data(), payload: unknown;
     server.use(http.get(base, () => success(view)), http.put(`${base}/assignment`, async ({ request }) => {
       payload = await request.json(); view = { ...view, revision: 2, pools: view.pools.map(pool => ({ ...pool, assigned: false, registrationIds: ['r1', null] })) }; return success(view);
@@ -173,6 +356,7 @@ describe('단계별 참가팀 확정', () => {
     await waitFor(() => expect(payload).toMatchObject({ draft: true, registrationIds: ['r1', null], expectedRevision: 1 }));
     await waitFor(() => expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue('r1'));
     expect(screen.getByRole('combobox', { name: '2번 자리' })).toHaveValue('');
+    expect(screen.getByText('배정 초안을 저장했어요.')).toBeInTheDocument();
     expect(screen.queryByText('참가팀을 확정했어요.')).not.toBeInTheDocument();
   });
   it('실제 선택·확정 payload를 보내고 서버의 확정 배정으로 갱신한다', async () => {
@@ -192,20 +376,20 @@ describe('단계별 참가팀 확정', () => {
     expect(await screen.findByRole('combobox', { name: '1번 자리' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '이 편성 참가팀 확정' })).toBeDisabled();
   });
-  it('시작 후 정정은 팀 선택을 잠근 채 사유와 유지 확인만 전송한다', async () => {
+  it('시작 후 결과가 바뀐 경우는 팀 선택을 잠근 채 사유와 유지 확인만 전송한다', async () => {
     let view = data(); let payload: unknown;
     const pool = view.pools[0];
     Object.assign(pool, { stageIndex: 1, started: true, stale: true, assigned: true, registrationIds: ['r1', 'r2'], candidates: [['r2'], ['r1']] });
     server.use(http.get(base, () => success(view)), http.put(`${base}/assignment`, async ({ request }) => {
       payload = await request.json(); view = { ...view, revision: 2, pools: [{ ...pool, stale: false }] }; return success(view);
     })); show();
-    const button = await screen.findByRole('button', { name: '현재 참가팀 유지 · 정정 확인' });
+    const button = await screen.findByRole('button', { name: '현재 참가팀 유지 · 영향 확인' });
     expect(button).toBeDisabled();
     expect(screen.getByRole('combobox', { name: '1번 자리' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('참가팀 유지 사유'), { target: { value: '본선 시작 이후 정정으로 현재 참가팀 유지' } });
+    fireEvent.change(screen.getByLabelText('참가팀 유지 사유'), { target: { value: '본선 시작 이후 결과가 바뀌어도 현재 참가팀 유지' } });
     fireEvent.click(button);
-    await waitFor(() => expect(payload).toMatchObject({ acknowledgeStartedCorrection: true, registrationIds: ['r1', 'r2'], reason: '본선 시작 이후 정정으로 현재 참가팀 유지', expectedRevision: 1, sourceVersion: 'source-v1' }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: '현재 참가팀 유지 · 정정 확인' })).not.toBeInTheDocument());
+    await waitFor(() => expect(payload).toMatchObject({ acknowledgeStartedCorrection: true, registrationIds: ['r1', 'r2'], reason: '본선 시작 이후 결과가 바뀌어도 현재 참가팀 유지', expectedRevision: 1, sourceVersion: 'source-v1' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '현재 참가팀 유지 · 영향 확인' })).not.toBeInTheDocument());
   });
   it('확정 실패의 실제 원인을 노출한다', async () => {
     server.use(http.get(base, () => success(data())), http.put(`${base}/assignment`, () => HttpResponse.json({ status: 'error', statusCode: 409, code: 'STAGE_PLAN_STALE', message: '공식 결과가 바뀌었어요.' }, { status: 409 }))); show();

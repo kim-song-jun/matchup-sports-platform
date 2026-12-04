@@ -87,8 +87,9 @@ export class BracketTemplateService {
       if (input.kind !== 'league' && input.registrationIds) {
         const entries = input.kind === 'knockout' ? plan.slots : plan.slots.filter((slot) => slot.kind === 'ENTRY');
         const confirmed = new Set(snapshot.registrations.filter((row) => row.status === 'confirmed').map((row) => row.id));
-        if (input.registrationIds.length !== entries.length || new Set(input.registrationIds).size !== entries.length || input.registrationIds.some((id) => !confirmed.has(id))) {
-          throw new UnprocessableEntityException({ code: 'BRACKET_ASSIGNMENT_INVALID', message: '모든 자리에 서로 다른 확정 참가팀을 배정해 주세요.' });
+        const nonNull = input.registrationIds.filter((id): id is string => id !== null);
+        if (input.registrationIds.length !== entries.length || new Set(nonNull).size !== nonNull.length || nonNull.some((id) => !confirmed.has(id))) {
+          throw new UnprocessableEntityException({ code: 'BRACKET_ASSIGNMENT_INVALID', message: '배정한 자리에는 서로 다른 확정 참가팀만 넣을 수 있어요.' });
         }
       }
       return { ...plan, counts: { groups: plan.groups.length, slots: plan.slots.length, fixtures: plan.fixtures.length, edges: plan.edges.length },
@@ -223,12 +224,17 @@ export class BracketTemplateService {
     if (input.kind !== 'league' && input.registrationIds) {
       const entries = input.kind === 'knockout' ? [...plan.slots].sort((a, b) => a.position - b.position)
         : plan.slots.filter((slot) => slot.kind === 'ENTRY');
-      if (entries.length !== input.registrationIds.length || new Set(input.registrationIds).size !== entries.length) {
-        throw new UnprocessableEntityException({ code: 'BRACKET_ASSIGNMENT_INVALID', message: '모든 참가 자리에 서로 다른 팀을 배정해 주세요.' });
+      const nonNull = input.registrationIds.filter((id): id is string => id !== null);
+      if (entries.length !== input.registrationIds.length || new Set(nonNull).size !== nonNull.length) {
+        throw new UnprocessableEntityException({ code: 'BRACKET_ASSIGNMENT_INVALID', message: '배정한 자리에는 서로 다른 확정 참가팀만 넣을 수 있어요.' });
       }
-      await assignSlotsBatchInTx(tx, { admin, adminContext: this.adminContext, games: this.games }, entries.map((slot, index) => ({
-        slotId: lookup(slotIds, slot.key, 'slot'), registrationId: input.registrationIds![index],
-      })));
+      const changes = entries.flatMap((slot, index) => {
+        const registrationId = input.registrationIds![index];
+        return registrationId === null ? [] : [{ slotId: lookup(slotIds, slot.key, 'slot'), registrationId }];
+      });
+      if (changes.length > 0) {
+        await assignSlotsBatchInTx(tx, { admin, adminContext: this.adminContext, games: this.games }, changes);
+      }
     }
 
     await tx.v1Tournament.update({ where: { id: tournament.id }, data: { sixTeamMode: input.kind !== 'league' && Boolean(input.sixTeamMode), sixTeamBracket: input.kind !== 'league' && input.sixTeamMode
@@ -245,8 +251,15 @@ export class BracketTemplateService {
 
   private assertSixTeamEligibility(input: BracketTemplateInput, snapshot: Awaited<ReturnType<BracketTemplateService['snapshot']>>) {
     if (input.kind === 'league' || !input.sixTeamMode) return;
-    if (snapshot.tournament.format !== 'knockout' || snapshot.tournament.teamCount !== 6 || snapshot.registrations.filter(row => row.status === 'confirmed').length !== 6 || input.registrationIds?.length !== 6) {
-      throw new UnprocessableEntityException({ code: 'SIX_TEAM_REGISTRATIONS_REQUIRED', message: '모집 정원이 6팀인 토너먼트에서 확정팀 6팀을 모두 배정해 주세요.' });
+    if (snapshot.tournament.format !== 'knockout' || snapshot.tournament.teamCount !== 6) {
+      throw new UnprocessableEntityException({ code: 'SIX_TEAM_REGISTRATIONS_REQUIRED', message: '모집 정원이 6팀인 토너먼트에서만 6강 방식을 쓸 수 있어요.' });
+    }
+    if (input.registrationIds) {
+      const confirmed = new Set(snapshot.registrations.filter((row) => row.status === 'confirmed').map((row) => row.id));
+      const nonNull = input.registrationIds.filter((id): id is string => id !== null);
+      if (input.registrationIds.length !== 6 || new Set(nonNull).size !== nonNull.length || nonNull.some((id) => !confirmed.has(id))) {
+        throw new UnprocessableEntityException({ code: 'SIX_TEAM_REGISTRATIONS_REQUIRED', message: '배정한 자리에는 서로 다른 확정 참가팀만 넣을 수 있어요.' });
+      }
     }
   }
 

@@ -415,7 +415,7 @@ describe('TournamentDetailView — 조별 순위 섹션이 상세에서 제거�
     expect(screen.queryByText('조별 순위')).not.toBeInTheDocument();
     expect(screen.queryByText('성수 FC')).not.toBeInTheDocument();
     // 대신 /bracket으로 안내하는 문구가 그 자리를 채운다(§A-1 시각적 무게 재조정).
-    expect(screen.getByText('실시간 순위표는 대진표에서 확인하세요')).toBeInTheDocument();
+    expect(screen.getByText('실시간 순위표 보기')).toBeInTheDocument();
   });
 });
 

@@ -208,6 +208,53 @@ describe('OperationsTimeline', () => {
     expect(screen.queryByRole('separator')).not.toBeInTheDocument();
   });
 
+  it('편집 가능 모드에서 빈 시간 칸 클릭·카드 드롭 시 30분 단위로 스냅해 콜백을 호출하고, 색 띠 클래스는 남기지 않는다', () => {
+    const onSlotClick = vi.fn();
+    const onRescheduleCard = vi.fn();
+    const cards = cardsFor(items);
+    const columns = buildFieldColumns(cards, '2026-12-20', fields, []);
+    const dayCards = cards.filter((c) => c.dayKey === '2026-12-20');
+
+    const { container } = render(
+      <OperationsTimeline
+        columns={columns}
+        cards={dayCards}
+        nowTimeLabel="10:15"
+        canQuickEdit
+        onSlotClick={onSlotClick}
+        onRescheduleCard={onRescheduleCard}
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+
+    const cell = screen.getByRole('cell', { name: '구장 1 시간표 (클릭하여 경기 배정)' });
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      right: 240,
+      bottom: 1232,
+      width: 240,
+      height: 1232,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // 88px/hr -> y=132px is 1.5h past 08:00 = 09:30
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 132 }));
+    expect(onSlotClick).toHaveBeenCalledWith({ fieldKey: 'f1', fieldName: '구장 1', timeLabel: '09:30' });
+
+    // y=220px is 2.5h past 08:00 = 10:30
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, 'clientY', { value: 220 });
+    Object.defineProperty(dropEvent, 'dataTransfer', { value: { getData: () => '9' } });
+    cell.dispatchEvent(dropEvent);
+    expect(onRescheduleCard).toHaveBeenCalledWith('9', { fieldKey: 'f1', timeLabel: '10:30' });
+
+    const offenders = [...container.querySelectorAll('*')].filter((el) => /border-l|border-r-[2-9]|inset|before:/.test(el.getAttribute('class') ?? ''));
+    expect(offenders).toHaveLength(0);
+  });
+
   it('한쪽 색 띠 클래스가 어디에도 없다', () => {
     const { container } = renderTimeline(cardsFor(items), { now: '10:15' });
     const offenders = [...container.querySelectorAll('*')].filter((el) => /border-l|border-r-[2-9]|inset|before:/.test(el.getAttribute('class') ?? ''));

@@ -293,8 +293,14 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
   const navButtonClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border)] px-5 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] disabled:opacity-50';
   const primaryButtonClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-500 px-6 text-[length:var(--font-size-body-sm)] font-semibold text-white transition-colors hover:bg-blue-600 disabled:opacity-50';
 
+  const parsedMaxTeams = /^\d+$/.test(maxTeams.trim()) ? Number(maxTeams) : 0;
+  const simTeamCount = Math.max(selectedTeams.length, parsedMaxTeams);
+  const simRoundsOneLeg = simTeamCount >= 2 ? (simTeamCount % 2 === 0 ? simTeamCount - 1 : simTeamCount) : 0;
+  const simMatchesOneLeg = simTeamCount >= 2 ? Math.round((simTeamCount * (simTeamCount - 1)) / 2) : 0;
+  const selectedRegionLabel = regionOptions.find((region) => region.id === regionId)?.name ?? null;
+
   return (
-    <div className="tm-content-enter mx-auto max-w-2xl pb-28">
+    <div className="tm-content-enter mx-auto w-full max-w-6xl pb-28">
       {prefill !== undefined ? (
         <>
           <AdminPageHeader
@@ -302,7 +308,7 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
             title="다음 시즌 만들기"
             description="지난 시즌 설정을 채워 뒀어요. 기간·신청 마감만 정해 주세요."
           />
-          <p role="note" className="tm-on-tint mb-5 rounded-xl border border-[var(--border)] bg-[var(--blue50)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--blue700)]">
+          <p role="note" className="tm-on-tint mb-5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
             {`"${prefill.previousTitle}"의 다음 시즌으로 이어져요. 지난 시즌 팀은 재참가 신청을 하거나, 만든 뒤 참가팀 관리에서 한 번에 넣을 수 있어요.`}
           </p>
         </>
@@ -330,16 +336,17 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
         isLocked={(index) => index > step && !canReach(index)}
       />
 
-      <div className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
-        <div className="border-b border-[var(--border)] px-5 py-5">
-          <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--blue700)]">STEP {step + 1} / {LEAGUE_CREATE_STEPS.length}</p>
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mt-1 text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)] focus:outline-none">
-            {LEAGUE_CREATE_STEPS[step].title}
-          </h2>
-          <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-caption)]">{LEAGUE_CREATE_STEPS[step].description}</p>
-        </div>
+      <div className="mt-5 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]">
+          <div className="border-b border-[var(--border)] px-5 py-5">
+            <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--blue700)]">STEP {step + 1} / {LEAGUE_CREATE_STEPS.length}</p>
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="mt-1 text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)] focus:outline-none">
+              {LEAGUE_CREATE_STEPS[step].title}
+            </h2>
+            <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-caption)]">{LEAGUE_CREATE_STEPS[step].description}</p>
+          </div>
 
-        <div className="space-y-5 px-5 py-6">
+          <div className="space-y-5 px-5 py-6">
           {step === 0 && (
             <LeagueBasicFields
               value={{ title, sportId, regionId, startsOn, endsOn }}
@@ -388,7 +395,7 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
                 </p>
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {selectedTeams.map((team) => (
-                    <li key={team.id} className="flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--blue50)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--blue700)]">
+                    <li key={team.id} className="flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
                       {team.label}
                       <button
                         type="button"
@@ -493,7 +500,7 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
                           setPeriodMinutes(switchPeriodCount(periodMinutes, count));
                           setPeriodsDirty(true);
                         }}
-                        className="min-h-[44px] rounded-xl border border-[var(--border-strong)] px-4 tm-text-body-sm font-medium text-[var(--text-strong)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--blue50)] aria-pressed:text-[var(--blue700)]"
+                        className="min-h-[44px] rounded-xl border border-[var(--border-strong)] px-4 tm-text-body-sm font-medium text-[var(--text-strong)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--tint-blue)] aria-pressed:text-[var(--blue700)]"
                       >
                         {count === 2 ? '전·후반' : '단판'}
                       </button>
@@ -575,11 +582,117 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
               </Link>
             </div>
           )}
+          </div>
         </div>
+
+        <aside
+          aria-label="실시간 리그 미리보기 및 일정 시뮬레이터"
+          className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5 shadow-[var(--shadow-card)] lg:sticky lg:top-6"
+        >
+          <div className="border-b border-[var(--border)] pb-3">
+            <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">
+              실시간 리그 미리보기
+            </p>
+            <h3 className="mt-0.5 break-words text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+              {title.trim() || '새 정규 리그 초안'}
+            </h3>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">
+                {selectedSport?.name ?? '종목 미선택'}
+              </span>
+              <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">
+                {selectedRegionLabel ?? '지역 미선택'}
+              </span>
+              {genderCategory !== '' ? (
+                <span className="inline-flex rounded-md bg-[var(--tint-emerald)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--emerald700)]">
+                  {genderCategoryLabel(genderCategory)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 space-y-2">
+            <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--text-strong)]">
+              예상 일정 시뮬레이터
+            </p>
+            <div className="flex items-center justify-between text-[length:var(--font-size-caption)]">
+              <span className="text-[var(--text-muted)]">기준 팀 수</span>
+              <span className="font-bold tabular-nums text-[var(--text-strong)]">
+                {simTeamCount > 0 ? `${simTeamCount}팀 규모` : '모집 정원 미입력'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[length:var(--font-size-caption)]">
+              <span className="text-[var(--text-muted)]">1회전 풀리그</span>
+              <span className="font-semibold tabular-nums text-[var(--text-strong)]">
+                {simTeamCount >= 2 ? `총 ${simMatchesOneLeg}경기 · ${simRoundsOneLeg}라운드` : '2팀 이상부터 산출'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[length:var(--font-size-caption)]">
+              <span className="text-[var(--text-muted)]">2회전 홈·어웨이</span>
+              <span className="font-semibold tabular-nums text-[var(--text-strong)]">
+                {simTeamCount >= 2 ? `총 ${simMatchesOneLeg * 2}경기 · ${simRoundsOneLeg * 2}라운드` : '2팀 이상부터 산출'}
+              </span>
+            </div>
+            {plannedFixtureCount.trim() !== '' ? (
+              <p className="border-t border-[var(--border)] pt-1.5 text-[length:var(--font-size-micro)] font-medium text-[var(--blue700)]">
+                종료 기준 지정: {plannedFixtureCount.trim()}경기 완료 시 종료
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-2 text-[length:var(--font-size-caption)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-muted)]">운영 기간</span>
+              <span className="font-medium tabular-nums text-[var(--text-body)]">
+                {startsOn && endsOn ? `${startsOn} ~ ${endsOn}` : '미입력'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-muted)]">사전 등록팀</span>
+              <span className="font-medium tabular-nums text-[var(--text-body)]">
+                {selectedTeams.length > 0 ? `직접 추가 ${selectedTeams.length}팀` : '모집으로만 진행'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-muted)]">팀별 파울·시간</span>
+              <span className="font-medium tabular-nums text-[var(--text-body)]">
+                {`${teamFoulThreshold.trim() || '5'}개 기준 · ${periodMinutes.length > 0 ? periodMinutes.map((v, i) => `${periodNames[i]} ${v}분`).join(' / ') : '종목 기본'}`}
+              </span>
+            </div>
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-3">
+            <p className="mb-2 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">개설 준비 점검</p>
+            <ul className="space-y-1.5 text-[length:var(--font-size-caption)]" role="list">
+              {LEAGUE_CREATE_STEPS.map((item, idx) => {
+                const ready = idx < CONFIRM_STEP ? stepHint(idx) === null : canReach(CONFIRM_STEP);
+                const current = step === idx;
+                return (
+                  <li key={item.title} className="flex items-center justify-between gap-2">
+                    <span className={current ? 'font-bold text-[var(--blue700)]' : 'text-[var(--text-body)]'}>
+                      {idx + 1}. {item.title}
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold ${
+                        ready
+                          ? 'bg-[var(--tint-emerald)] text-[var(--emerald700)]'
+                          : current
+                            ? 'bg-[var(--tint-blue)] text-[var(--blue700)]'
+                            : 'bg-[var(--surface-soft)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {ready ? '준비됨' : current ? '작성 중' : '대기'}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </aside>
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--card-surface)]/95 px-4 py-3 backdrop-blur lg:pl-[var(--admin-sidebar-width,0px)]">
-        <div className="mx-auto flex max-w-2xl flex-col gap-2">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2">
           {currentHint && (
             <p id="league-step-hint" className="text-center text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{currentHint}</p>
           )}

@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Clock3 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react';
+import { Clock3, Move } from 'lucide-react';
 import { type BoardCard, type FieldColumn } from './ops-board-model';
+import type { CalendarSlotTarget } from './ops-calendar-slot-sheet';
 
 interface OperationsTimelineProps {
   columns: readonly FieldColumn[];
@@ -12,6 +13,10 @@ interface OperationsTimelineProps {
   nowTimeLabel: string | null;
   /** 선택한 날짜 키 (스크롤 초기 위치 동기화용). */
   dayKey?: string | null;
+  /** 캘린더 위 카드 드래그 이동 및 빈 시간 칸 클릭 배정 허용 여부. */
+  canQuickEdit?: boolean;
+  onRescheduleCard?: (fixtureId: string, target: { fieldKey: string; timeLabel: string }) => void;
+  onSlotClick?: (target: CalendarSlotTarget) => void;
   renderCard: (card: BoardCard) => ReactNode;
 }
 
@@ -26,6 +31,7 @@ const DEFAULT_END_HOUR = 22;
 const HOUR_HEIGHT_PX = 88;
 const PX_PER_MIN = HOUR_HEIGHT_PX / 60;
 const MIN_SLOT_DURATION_MIN = 54; // ~79px visual card slot so 2 lines + action pill never clip
+const SNAP_STEP_MIN = 30;
 
 function parseMinutes(hhmm: string | null | undefined): number | null {
   if (!hhmm) return null;
@@ -36,6 +42,21 @@ function parseMinutes(hhmm: string | null | undefined): number | null {
 
 function formatHour(hour: number): string {
   return `${String(hour).padStart(2, '0')}:00`;
+}
+
+function formatMinutes(totalMin: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMin));
+  const hh = Math.floor(clamped / 60);
+  const mm = clamped % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function snapPointerMinutes(clientY: number, element: HTMLElement, startMin: number, endMin: number): number {
+  const rect = element.getBoundingClientRect();
+  const relY = Math.max(0, clientY - rect.top);
+  const rawMin = startMin + relY / PX_PER_MIN;
+  const snapped = Math.floor(rawMin / SNAP_STEP_MIN) * SNAP_STEP_MIN;
+  return Math.max(startMin, Math.min(endMin - SNAP_STEP_MIN, snapped));
 }
 
 interface PositionedEvent {
@@ -107,8 +128,18 @@ function layoutColumnEvents(columnCards: readonly BoardCard[], startMin: number,
 }
 
 /** 구장(가로 열) × 연속 하루 시간대(세로 축) 구글 캘린더형 운영 시간표. */
-export function OperationsTimeline({ columns, cards, nowTimeLabel, dayKey, renderCard }: OperationsTimelineProps) {
+export function OperationsTimeline({
+  columns,
+  cards,
+  nowTimeLabel,
+  dayKey,
+  canQuickEdit = false,
+  onRescheduleCard,
+  onSlotClick,
+  renderCard,
+}: OperationsTimelineProps) {
   const [showFullDay, setShowFullDay] = useState(false);
+  const [dropPreview, setDropPreview] = useState<{ fieldKey: string; snapMin: number } | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement>(null);
 
   const timedMinutes = useMemo(
@@ -163,22 +194,58 @@ export function OperationsTimeline({ columns, cards, nowTimeLabel, dayKey, rende
   const showNowLine = nowTimeLabel !== null && nowMinutes !== null && nowMinutes >= startMin && nowMinutes <= endMin;
   const nowTopPx = showNowLine && nowMinutes !== null ? Math.round((nowMinutes - startMin) * PX_PER_MIN) : 0;
 
+  const handleColumnDragOver = (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
+    if (!canQuickEdit || !onRescheduleCard) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin);
+    setDropPreview((prev) => (prev?.fieldKey === fieldKey && prev.snapMin === snapMin ? prev : { fieldKey, snapMin }));
+  };
+
+  const handleColumnDragLeave = (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDropPreview((prev) => (prev?.fieldKey === fieldKey ? null : prev));
+  };
+
+  const handleColumnDrop = (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
+    if (!canQuickEdit || !onRescheduleCard) return;
+    e.preventDefault();
+    const fixtureId = e.dataTransfer.getData('text/plain').trim();
+    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin);
+    setDropPreview(null);
+    if (!fixtureId) return;
+    onRescheduleCard(fixtureId, { fieldKey, timeLabel: formatMinutes(snapMin) });
+  };
+
+  const handleColumnClick = (e: MouseEvent<HTMLDivElement>, column: FieldColumn) => {
+    if (!canQuickEdit || !onSlotClick) return;
+    if ((e.target as HTMLElement).closest('[data-calendar-event="true"]')) return;
+    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin);
+    onSlotClick({ fieldKey: column.key, fieldName: column.name, timeLabel: formatMinutes(snapMin) });
+  };
+
   return (
     <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]">
       {/* ── Top calendar range bar ─────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-soft)] px-3.5 py-2">
-        <div className="flex items-center gap-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center gap-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
           <Clock3 size={14} aria-hidden="true" className="text-[var(--blue600)]" />
           <span className="font-semibold text-[var(--text-strong)]">
             {formatHour(startHour)} ~ {formatHour(endHour)} 타임라인
           </span>
           <span className="tabular-nums">· 경기 {timedMinutes.length}건</span>
+          {canQuickEdit ? (
+            <span className="hidden md:inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-medium text-[var(--text-body)]">
+              <Move size={11} aria-hidden="true" className="text-[var(--blue600)]" />
+              카드를 끌어 시간·구장을 옮기거나 빈 칸을 눌러 경기를 배정해요
+            </span>
+          ) : null}
         </div>
         <button
           type="button"
           aria-pressed={showFullDay}
           onClick={() => setShowFullDay((prev) => !prev)}
-          className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)] hover:bg-[var(--blue50)] hover:text-[var(--blue700)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)] hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           {showFullDay ? '운영 시간대(08~22시)만 보기' : '24시간 전체 보기 (00~24시)'}
         </button>
@@ -235,15 +302,23 @@ export function OperationsTimeline({ columns, cards, nowTimeLabel, dayKey, rende
               ))}
             </div>
 
-            {/* Court columns with hour background lines + positioned events */}
+            {/* Court columns with hour background lines + positioned events + drag/click targets */}
             {columns.map((column) => {
               const colCards = cards.filter((card) => card.fieldKey === column.key);
               const positioned = layoutColumnEvents(colCards, startMin, endMin);
+              const colPreview = dropPreview?.fieldKey === column.key ? dropPreview.snapMin : null;
               return (
                 <div
                   key={column.key}
                   role="cell"
-                  className="relative min-w-0 border-r border-[var(--border)]/60 pr-2 last:border-r-0 last:pr-0"
+                  aria-label={canQuickEdit ? `${column.name} 시간표 (클릭하여 경기 배정)` : undefined}
+                  onDragOver={(e) => handleColumnDragOver(e, column.key)}
+                  onDragLeave={(e) => handleColumnDragLeave(e, column.key)}
+                  onDrop={(e) => handleColumnDrop(e, column.key)}
+                  onClick={(e) => handleColumnClick(e, column)}
+                  className={`relative min-w-0 border-r border-[var(--border)]/60 pr-2 last:border-r-0 last:pr-0 ${
+                    canQuickEdit ? 'cursor-pointer' : ''
+                  }`}
                 >
                   {/* Hour & 30-min grid lines */}
                   {hours.map((h, i) => (
@@ -259,20 +334,45 @@ export function OperationsTimeline({ columns, cards, nowTimeLabel, dayKey, rende
                     </div>
                   ))}
 
+                  {/* Drag-over 30-minute drop preview */}
+                  {colPreview !== null ? (
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        top: `${Math.round((colPreview - startMin) * PX_PER_MIN) + 2}px`,
+                        height: `${Math.round(SNAP_STEP_MIN * PX_PER_MIN) - 4}px`,
+                        left: '0px',
+                        right: '4px',
+                      }}
+                      className="pointer-events-none absolute z-10 flex items-center justify-center rounded-xl border border-dashed border-[var(--blue500)] bg-[var(--tint-blue)] px-2 text-[length:var(--font-size-micro)] font-bold tabular-nums text-[var(--blue700)]"
+                    >
+                      {formatMinutes(colPreview)} · {column.name}(으)로 이동
+                    </div>
+                  ) : null}
+
                   {/* Event blocks */}
                   {positioned.map((ev) => {
                     const widthPct = 100 / ev.laneCount;
                     const leftPct = ev.lane * widthPct;
+                    const canDrag = Boolean(canQuickEdit && onRescheduleCard && ev.card.state !== 'cancelled');
                     return (
                       <div
                         key={ev.card.fixtureId}
+                        data-calendar-event="true"
+                        draggable={canDrag}
+                        onDragStart={(e) => {
+                          if (!canDrag) return;
+                          e.dataTransfer.setData('text/plain', ev.card.fixtureId);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragEnd={() => setDropPreview(null)}
                         style={{
                           top: `${ev.topPx}px`,
                           height: `${ev.heightPx}px`,
                           left: `${leftPct}%`,
                           width: `calc(${widthPct}% - 4px)`,
                         }}
-                        className="absolute z-10"
+                        className={`absolute z-10 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
                       >
                         {renderCard(ev.card)}
                       </div>

@@ -47,7 +47,7 @@ vi.mock('./multi-finals-wizard', () => ({
   MultiFinalsWizard: (props: { open: boolean; mode: string }) => (props.open ? <div data-testid="multi-dialog" data-mode={props.mode} /> : null),
 }));
 vi.mock('@/components/admin/stages/stage-plan-dialog', () => ({
-  StagePlanDialog: (props: { open: boolean; canOverride: boolean }) => (props.open ? <div data-testid="stage-dialog" data-override={String(props.canOverride)} /> : null),
+  StagePlanDialog: (props: { open: boolean; canOverride: boolean; mode?: string }) => (props.open ? <div data-testid="stage-dialog" data-override={String(props.canOverride)} data-mode={props.mode ?? 'assignment'} /> : null),
 }));
 
 const group = makeGroup({ id: 'g-qf', name: '8강', phase: 'quarter' });
@@ -250,12 +250,16 @@ describe('BracketToolsBar — 데스크톱', () => {
     expect(screen.getByTestId('finalist-dialog')).toHaveAttribute('data-round12', 'false');
   });
 
-  it('단계 관리 대회(stagePlan): 「단계·진출팀 관리」 하나가 단계 대화상자를 열고 PLATFORM_OPS 는 덮어쓰기를 허용한다', () => {
+  it('단계 관리 대회(stagePlan): 진출팀 관리와 순위 확정을 별도 메뉴로 제공한다', () => {
     renderBar({ tournament: tournament({ format: 'league_knockouts', stagePlan: { stages: [] } as never }) });
     open('팀 채우기');
-    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
     fireEvent.click(item(/단계·진출팀 관리/));
     expect(screen.getByTestId('stage-dialog')).toHaveAttribute('data-override', 'true');
+    expect(screen.getByTestId('stage-dialog')).toHaveAttribute('data-mode', 'assignment');
+    open('팀 채우기');
+    fireEvent.click(item(/팀 순위 확정/));
+    expect(screen.getByTestId('stage-dialog')).toHaveAttribute('data-mode', 'ranks');
     open('경기');
     expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual([expect.stringMatching(/^대진 초기화/)]);
   });

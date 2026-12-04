@@ -6,7 +6,7 @@ import { TournamentsListPageClient as TournamentsPage } from './tournaments-list
 
 /**
  * 대회 목록의 페이지 이동은 **화면 폭에 따라 서버에 다른 것을 묻는다** — 데스크톱은
- * `page`, 모바일은 `cursor`. 그 분기가 무너지면 화면은 멀쩡해 보이는데(둘 다 카드 20개)
+ * `page`, 모바일은 `cursor`. 그 분기가 무너지면 화면은 멀쩡해 보이는데(둘 다 카드 24개)
  * 데스크톱에서 3페이지를 눌러도 1페이지가 나오거나, 모바일에서 스크롤할 때마다 목록이
  * 통째로 갈아끼워진다. 여기서 잠그는 건 그 계약이다.
  */
@@ -106,7 +106,7 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     tournamentsMock.mockReturnValue(
       listResult({
         items: [card('t-1')],
-        pageInfo: { nextCursor: null, hasNext: true, page: 1, total: 45, totalPages: 3, hasPrev: false },
+        pageInfo: { nextCursor: null, hasNext: true, page: 1, total: 53, totalPages: 3, hasPrev: false },
       }),
     );
 
@@ -135,7 +135,7 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     tournamentsMock.mockReturnValue(
       listResult({
         items: [card('t-1')],
-        pageInfo: { nextCursor: null, hasNext: true, page: 1, total: 45, totalPages: 3, hasPrev: false },
+        pageInfo: { nextCursor: null, hasNext: true, page: 1, total: 53, totalPages: 3, hasPrev: false },
       }),
     );
 
@@ -151,13 +151,13 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     tournamentsMock.mockReturnValue(
       listResult({
         items: [card('t-1')],
-        pageInfo: { nextCursor: null, hasNext: true, page: 2, total: 45, totalPages: 3, hasPrev: true },
+        pageInfo: { nextCursor: null, hasNext: true, page: 2, total: 53, totalPages: 3, hasPrev: true },
       }),
     );
 
     renderPage();
 
-    expect(screen.getByText(/전체 45건 중 21–40/)).toBeInTheDocument();
+    expect(screen.getByText(/전체 53건 중 25–48/)).toBeInTheDocument();
   });
 
   it('데스크톱에는 "더 보기" 버튼을 두지 않는다', () => {
@@ -165,7 +165,7 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     tournamentsMock.mockReturnValue(
       listResult({
         items: [card('t-1')],
-        pageInfo: { nextCursor: 'c-1', hasNext: true, page: 1, total: 45, totalPages: 3, hasPrev: false },
+        pageInfo: { nextCursor: 'c-1', hasNext: true, page: 1, total: 53, totalPages: 3, hasPrev: false },
       }),
     );
 
@@ -202,7 +202,7 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     navigation.search = 'kind=league&status=in_progress';
     tournamentsMock.mockImplementation(({ page }: { page: number }) => listResult({
       items: [card(`page-${page}`)],
-      pageInfo: { page, total: 45, totalPages: 3, hasNext: page < 3, nextCursor: null },
+      pageInfo: { page, total: 53, totalPages: 3, hasNext: page < 3, nextCursor: null },
     }));
     renderPage();
     const user = userEvent.setup();
@@ -212,7 +212,7 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     await user.click(screen.getByRole('button', { name: '3페이지' }));
 
     // Then: 마지막 선택을 표시하고 필터를 포함한 같은 페이지 주소로 교체한다. 카드 링크에는 목록 쿼리를 싣지 않는다.
-    expect(screen.getByText(/전체 45건 중 41–45/)).toBeInTheDocument();
+    expect(screen.getByText(/전체 53건 중 49–53/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /대회 page-3/ })).toHaveAttribute('href', '/tournaments/page-3');
     expect(navigation.replace.mock.calls.at(-1)?.[0]).toBe('/tournaments?kind=league&status=in_progress&page=3');
   });
@@ -223,20 +223,20 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     navigation.search = 'kind=league&page=2';
     tournamentsMock.mockImplementation(({ page }: { page: number }) => listResult({
       items: [card(`page-${page}`)],
-      pageInfo: { page, total: 45, totalPages: 3, hasNext: page < 3, nextCursor: null },
+      pageInfo: { page, total: 53, totalPages: 3, hasNext: page < 3, nextCursor: null },
     }));
     const view = renderPage();
-    expect(screen.getByText(/전체 45건 중 21–40/)).toBeInTheDocument();
+    expect(screen.getByText(/전체 53건 중 25–48/)).toBeInTheDocument();
 
     // When: 외부 URL 이동이나 Back으로 새 조회 조건이 도착한다.
     navigation.search = 'kind=league&page=3';
     view.rerender(<TournamentsPage />);
-    expect(screen.getByText(/전체 45건 중 41–45/)).toBeInTheDocument();
+    expect(screen.getByText(/전체 53건 중 49–53/)).toBeInTheDocument();
     navigation.search = 'kind=tournament';
     view.rerender(<TournamentsPage />);
 
     // Then: 이전 페이지 draft가 새 필터의 첫 페이지를 덮지 않는다.
-    expect(screen.getByText(/전체 45건 중 1–20/)).toBeInTheDocument();
+    expect(screen.getByText(/전체 53건 중 1–24/)).toBeInTheDocument();
   });
 
   it.each(['0', '-2', '2.5', 'text', 'Infinity', '1e2', '9007199254740992'])('잘못된 page=%s는 첫 페이지를 표시한다', (page) => {
@@ -245,14 +245,14 @@ describe('대회 목록 — 데스크톱 페이지네이션 / 모바일 무한 �
     navigation.search = `kind=league&page=${page}`;
     tournamentsMock.mockImplementation(({ page: selectedPage }: { page: number }) => listResult({
       items: [card(`page-${selectedPage}`)],
-      pageInfo: { page: selectedPage, total: 45, totalPages: 3, hasNext: true, nextCursor: null },
+      pageInfo: { page: selectedPage, total: 53, totalPages: 3, hasNext: true, nextCursor: null },
     }));
 
     // When: 목록을 마운트한다.
     renderPage();
 
     // Then: 서버가 거절하는 page를 보내지 않고 안전한 첫 페이지를 표시한다.
-    expect(screen.getByText(/전체 45건 중 1–20/)).toBeInTheDocument();
+    expect(screen.getByText(/전체 53건 중 1–24/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /대회 page-1/ })).toHaveAttribute('href', '/tournaments/page-1');
   });
 

@@ -247,9 +247,9 @@ describe('MD-QA #22 — 공개 대회 상세 복귀', () => {
 describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
   const leagueList = '/tournaments?kind=league';
   const secondPage = `${leagueList}&page=2`;
-  const leagues = Array.from({ length: 22 }, (_, index) => ({
+  const leagues = Array.from({ length: 26 }, (_, index) => ({
     ...tournament,
-    id: index === 20 ? TOURNAMENT_ID : `league-${index + 1}`,
+    id: index === 24 ? TOURNAMENT_ID : `league-${index + 1}`,
     title: `정규 리그 ${index + 1}`,
     kind: 'regular_league',
   }));
@@ -264,7 +264,7 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
       http.get('*/api/v1/tournaments', ({ request }) => {
         const params = new URL(request.url).searchParams;
         const page = Number(params.get('page') ?? 1);
-        const limit = Number(params.get('limit') ?? 20);
+        const limit = Number(params.get('limit') ?? 24);
         const status = params.get('status') ?? (params.get('stage') === 'ongoing' ? 'in_progress' : params.get('stage') === 'completed' ? 'completed' : null);
         const filtered = leagues.filter((item) => !status || item.status === status);
         return ok({
@@ -272,7 +272,7 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
           pageInfo: { page, total: filtered.length, totalPages: Math.ceil(filtered.length / limit), hasNext: page * limit < filtered.length, nextCursor: null },
         });
       }),
-      http.get('*/api/v1/tournaments/:id', () => ok(leagues[20])),
+      http.get('*/api/v1/tournaments/:id', () => ok(leagues[24])),
       http.get('*/api/v1/tournaments/:id/standings/overall', () => ok({
         standings: [], progress: { total: 0, played: 0, remaining: 0, percent: 0 },
         magicNumber: null, recalculatedAt: null, champions: [], tieBreakGroups: [],
@@ -281,24 +281,24 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
   });
 
   async function expectSecondPage() {
-    await screen.findByText(/전체 22건 중 21–22/);
+    await screen.findByText(/전체 26건 중 25–26/);
     const list = within(screen.getByRole('list', { name: '대회 목록' }));
     expect(list.getAllByRole('listitem')).toHaveLength(2);
-    expect(list.getByRole('link', { name: /정규 리그 21/ })).toBeInTheDocument();
+    expect(list.getByRole('link', { name: /정규 리그 25/ })).toBeInTheDocument();
     expect(list.queryByText('정규 리그 1', { exact: true })).not.toBeInTheDocument();
   }
 
-  it.each(['상단 뒤로가기', '브라우저 Back'])('2페이지에서 상세를 보고 %s 하면 URL과 21–22/22 결과를 복원한다', async (backAction) => {
-    // Given: 실제 page API 응답으로 22개 리그의 두 번째 페이지를 선택한다.
+  it.each(['상단 뒤로가기', '브라우저 Back'])('2페이지에서 상세를 보고 %s 하면 URL과 25–26/26 결과를 복원한다', async (backAction) => {
+    // Given: 실제 page API 응답으로 26개 리그의 두 번째 페이지를 선택한다.
     navigation.path = leagueList;
     const user = userEvent.setup();
     renderRoute();
-    await screen.findByText(/전체 22건 중 1–20/);
+    await screen.findByText(/전체 26건 중 1–24/);
     await user.click(screen.getByRole('button', { name: '2페이지' }));
     await expectSecondPage();
     expect(navigation.path).toBe(secondPage);
-    await user.click(screen.getByRole('link', { name: /정규 리그 21/ }));
-    await screen.findByRole('heading', { level: 1, name: '정규 리그 21' });
+    await user.click(screen.getByRole('link', { name: /정규 리그 25/ }));
+    await screen.findByRole('heading', { level: 1, name: '정규 리그 25' });
     expect(navigation.path).toBe(`/tournaments/${TOURNAMENT_ID}`);
 
     // When: 상세의 앱 링크 또는 브라우저의 직전 history entry로 돌아간다.
@@ -317,23 +317,23 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
     // When: 실제 API 훅을 사용하는 목록을 마운트한다.
     renderRoute();
 
-    // Then: 첫 페이지가 아닌 21–22/22 결과를 보여준다.
+    // Then: 첫 페이지가 아닌 25–26/26 결과를 보여준다.
     await expectSecondPage();
   });
 
-  it.each([22, 1, 0])('범위를 벗어난 저장 URL은 실제 %i개 결과의 마지막 유효 페이지로 한 번 보정한다', async (count) => {
+  it.each([26, 1, 0])('범위를 벗어난 저장 URL은 실제 %i개 결과의 마지막 유효 페이지로 한 번 보정한다', async (count) => {
     // Given: 삭제 후 결과 범위를 벗어난 양수 페이지와 실제 서버의 더 작은 totalPages.
     navigation.path = `${leagueList}&page=9`;
     const requestedPages: number[] = [];
     const remaining = leagues.slice(0, count);
-    const lastPage = Math.max(1, Math.ceil(count / 20));
+    const lastPage = Math.max(1, Math.ceil(count / 24));
     server.use(http.get('*/api/v1/tournaments', ({ request }) => {
       const params = new URL(request.url).searchParams;
       const page = Number(params.get('page') ?? 1);
       if (params.has('page')) requestedPages.push(page);
       return ok({
-        items: remaining.slice((page - 1) * 20, page * 20),
-        pageInfo: { page, total: count, totalPages: Math.ceil(count / 20), hasNext: page * 20 < count, nextCursor: null },
+        items: remaining.slice((page - 1) * 24, page * 24),
+        pageInfo: { page, total: count, totalPages: Math.ceil(count / 24), hasNext: page * 24 < count, nextCursor: null },
       });
     }));
 
@@ -343,7 +343,7 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
     // Then: 유효한 주소를 다시 조회하며, 결과가 있는데 빈 목록으로 남지 않는다.
     await waitFor(() => expect(navigation.path).toBe(lastPage === 1 ? leagueList : `${leagueList}&page=${lastPage}`));
     if (count > 0) {
-      await waitFor(() => expect(within(screen.getByRole('list', { name: '대회 목록' })).getAllByRole('listitem')).toHaveLength(count === 22 ? 2 : 1));
+      await waitFor(() => expect(within(screen.getByRole('list', { name: '대회 목록' })).getAllByRole('listitem')).toHaveLength(count === 26 ? 2 : 1));
       expect(screen.queryByText('선택한 조건에 맞는 리그가 없어요')).not.toBeInTheDocument();
     } else {
       await screen.findByText('선택한 조건에 맞는 리그가 없어요');
@@ -368,8 +368,8 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
         await firstPageReady;
       }
       return ok({
-        items: leagues.slice((page - 1) * 20, page * 20),
-        pageInfo: { page, total: 22, totalPages: 2, hasNext: page < 2, nextCursor: null },
+        items: leagues.slice((page - 1) * 24, page * 24),
+        pageInfo: { page, total: 26, totalPages: 2, hasNext: page < 2, nextCursor: null },
       });
     }));
     try {
@@ -377,18 +377,18 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
       await waitFor(() => expect(waiting).toBe(true));
       const requestedFirstPage = navigation.path;
       expect(requestedFirstPage).not.toBe(secondPage);
-      const oldCard = screen.getByRole('link', { name: /정규 리그 21/ });
+      const oldCard = screen.getByRole('link', { name: /정규 리그 25/ });
       expect(oldCard).toHaveAttribute('href', `/tournaments/${TOURNAMENT_ID}`);
 
       // When: 로딩 동안 실제로 남아 있는 카드를 열고 상세의 뒤로가기를 누른다.
       await user.click(oldCard);
-      await screen.findByRole('heading', { level: 1, name: '정규 리그 21' });
+      await screen.findByRole('heading', { level: 1, name: '정규 리그 25' });
       releaseFirstPage();
       await user.click(screen.getByRole('link', { name: '뒤로가기' }));
 
       // Then: 카드를 누른 순간의 주소(요청한 첫 페이지)로 돌아온다.
       expect(navigation.path).toBe(requestedFirstPage);
-      await screen.findByText(/전체 22건 중 1–20/);
+      await screen.findByText(/전체 26건 중 1–24/);
     } finally {
       releaseFirstPage();
     }
@@ -451,7 +451,7 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
       // When: URL 전환의 실제 HTTP 응답은 아직 오지 않았고 직전 카드가 남아 있다.
       act(() => navigation.navigate(`${leagueList}&page=9`));
       await waitFor(() => expect(waiting).toBe(true));
-      expect(screen.getByRole('link', { name: /정규 리그 21/ })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /정규 리그 25/ })).toBeInTheDocument();
       expect(navigation.path).toBe(`${leagueList}&page=9`);
       release();
 
@@ -480,16 +480,16 @@ describe('MD-QA #42 — 대회 목록 페이지 복귀', () => {
     expect(new URL(navigation.path, 'https://teameet.example').searchParams.get('page')).toBe('2');
     await user.click(screen.getByRole('button', { name: '결과 보기' }));
 
-    // Then: URL의 페이지도 지우고 바뀐 필터의 1–20 결과를 조회한다.
+    // Then: URL의 페이지도 지우고 바뀐 필터의 1–24 결과를 조회한다.
     const params = new URL(navigation.path, 'https://teameet.example').searchParams;
     expect(params.get('stage')).toBe('ongoing');
     expect(params.has('page')).toBe(false);
-    await screen.findByText(/전체 22건 중 1–20/);
+    await screen.findByText(/전체 26건 중 1–24/);
   });
 });
 
 describe('MD-QA #55 — 모바일 대회 목록 더 보기 복귀', () => {
-  const mobileItems = Array.from({ length: 45 }, (_, index) => ({
+  const mobileItems = Array.from({ length: 53 }, (_, index) => ({
     ...tournament,
     id: index === 0 ? TOURNAMENT_ID : `mobile-${index + 1}`,
     title: `모바일 대회 ${index + 1}`,
@@ -507,7 +507,7 @@ describe('MD-QA #55 — 모바일 대회 목록 더 보기 복귀', () => {
         const params = new URL(request.url).searchParams;
         const cursor = params.get('cursor');
         const offset = cursor ? Number(cursor.split('-')[1]) : 0;
-        const limit = Number(params.get('limit') ?? 20);
+        const limit = Number(params.get('limit') ?? 24);
         const end = Math.min(offset + limit, mobileItems.length);
         return ok({
           items: mobileItems.slice(offset, end),
@@ -527,13 +527,13 @@ describe('MD-QA #55 — 모바일 대회 목록 더 보기 복귀', () => {
     });
   }
 
-  it.each(['상단 뒤로가기', '브라우저 Back'])('40개까지 더 본 뒤 상세에서 %s 하면 같은 40개 목록을 복원한다', async (backAction) => {
+  it.each(['상단 뒤로가기', '브라우저 Back'])('48개까지 더 본 뒤 상세에서 %s 하면 같은 48개 목록을 복원한다', async (backAction) => {
     // Given: 모바일 목록에서 두 번째 커서 페이지까지 실제 API 응답을 이어 붙였다.
     const user = userEvent.setup();
     renderRoute();
-    await expectMobileCards(20);
+    await expectMobileCards(24);
     await user.click(screen.getByRole('button', { name: '더 보기' }));
-    await expectMobileCards(40);
+    await expectMobileCards(48);
     await user.click(screen.getByRole('link', { name: '모바일 대회 1 — 풋살 — 대회 진행 중' }));
     await screen.findByRole('heading', { level: 1, name: '모바일 대회 1' });
 
@@ -541,11 +541,11 @@ describe('MD-QA #55 — 모바일 대회 목록 더 보기 복귀', () => {
     if (backAction === '상단 뒤로가기') await user.click(screen.getByRole('link', { name: '뒤로가기' }));
     else act(() => navigation.back());
 
-    // Then: 첫 20개로 초기화되지 않고 다음 커서와 누적 40개를 그대로 이어서 쓸 수 있다.
+    // Then: 첫 24개로 초기화되지 않고 다음 커서와 누적 48개를 그대로 이어서 쓸 수 있다.
     expect(navigation.path).toBe('/tournaments?kind=tournament');
-    await expectMobileCards(40);
+    await expectMobileCards(48);
     await user.click(await screen.findByRole('button', { name: '더 보기' }));
-    await expectMobileCards(45);
+    await expectMobileCards(53);
     expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument();
   });
 });

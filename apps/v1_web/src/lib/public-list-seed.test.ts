@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as publicListSeed from './public-list-seed';
 import {
   TEAM_LIST_PAGE_SIZE,
+  TOURNAMENT_LIST_PAGE_SIZE,
   TEAM_LIST_SEED_PATH,
   teamListSeedPath,
   tournamentListSeedPath,
@@ -138,13 +139,13 @@ describe('filtered public-list seed requests', () => {
       status: ['draft', 'completed'],
       sportId: 'sport-futsal',
       genderCategory: 'mixed',
-    }, sports)).toBe('/tournaments?limit=20&kind=league&status=draft&sportId=sport-futsal&genderCategory=mixed');
+    }, sports)).toBe(`/tournaments?limit=${TOURNAMENT_LIST_PAGE_SIZE}&kind=league&status=draft&sportId=sport-futsal&genderCategory=mixed`);
     expect(tournamentListSeedPath('tournament', {
       status: 'draft',
       sportId: 'not-a-master-sport',
       genderCategory: 'invalid',
       kind: 'unknown',
-    }, sports)).toBe('/tournaments?limit=20&kind=tournament');
+    }, sports)).toBe(`/tournaments?limit=${TOURNAMENT_LIST_PAGE_SIZE}&kind=tournament`);
   });
 
   it('does not treat a missing master-sport response as proof that a requested sport is invalid', () => {

@@ -104,16 +104,19 @@ struct HomeWidgetView: View {
     }
     @ViewBuilder private func live(_ g: WidgetModel.Live) -> some View {
         HStack(spacing: 4) {
-            if g.state != "ENDED" {
-                // 시안: 점만 색을 쓰고(경기 중 빨강, 하프타임·일시정지 노랑) 글씨는 흰색.
-                Circle().fill(g.state == "PAUSED" || g.period?.phase == "HALFTIME" ? Color(red: 1, green: 194 / 255, blue: 102 / 255) : Color(red: 1, green: 107 / 255, blue: 96 / 255))
-                    .frame(width: 7, height: 7).accessibilityHidden(true)
-            }
-            Text(g.state == "ENDED" ? "방금 끝남" : g.period?.phase == "HALFTIME" ? "하프타임" : g.state == "PAUSED" ? "일시정지" : "LIVE").fixedSize()
+            // 시안: 점만 색을 쓰고(경기 중·종료 빨강, 하프타임·일시정지 노랑) 글씨는 흰색.
+            Circle().fill(g.state == "PAUSED" || g.period?.phase == "HALFTIME" ? Color(red: 1, green: 194 / 255, blue: 102 / 255) : Color(red: 1, green: 107 / 255, blue: 96 / 255))
+                .frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(g.state == "ENDED" ? "종료" : g.period?.phase == "HALFTIME" ? "하프타임" : g.state == "PAUSED" ? "일시정지" : "LIVE").fixedSize()
             // 자리가 모자라면 글씨를 줄이지 않고 리그 이름만 말줄임한다.
             if !small { Text(WidgetPresentation.competitionLabel(g)).lineLimit(1) }
+            // 승부차기는 윗줄에 둔다 — 줄을 하나 더 만들면 위젯 칸을 넘친다.
+            if g.state == "ENDED" {
+                if let penalties = g.penalties { Text("· " + (small ? "PK " : "승부차기 ") + WidgetFormat.score(penalties)).fixedSize() }
+                else if small { Text("· 경기 종료").fixedSize() }
+            }
             if let note = WidgetPresentation.startNote(g) { Text("· " + note).fixedSize() }
-            if let p = g.period {
+            if g.state != "ENDED", let p = g.period {
                 if p.phase == "HALFTIME" { Text("· " + WidgetFormat.restFor(p.restStartedAt, now: now)).fixedSize() }
                 else if p.startedAt >= 0 {
                     Text("· " + WidgetFormat.periodName(p.number)).fixedSize()
@@ -135,7 +138,6 @@ struct HomeWidgetView: View {
                 VStack(spacing: 4) { logo(g.opponentName ?? "상대팀", path: g.opponentLogoUrl); Text(g.opponentName ?? "상대팀").font(font(12, .bold)).lineLimit(2) }.frame(maxWidth: .infinity)
             }
         }
-        if let penalties = g.penalties { Text("승부차기 \(WidgetFormat.score(penalties))").font(.caption2) }
         // 작은 위젯은 득점 띠를 두지 않는다(안드로이드와 같다) — 점수 숫자로 확인한다.
         if !small {
             Spacer(minLength: 0)

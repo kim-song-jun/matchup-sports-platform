@@ -14,9 +14,12 @@ import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks
 import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice } from '@/components/admin/stages/stage-tie-notice';
 import { pendingStageTieDecisions, unresolvedTiedTeamsByPool } from '@/lib/stage-ties';
+import { GitBranch } from 'lucide-react';
 import { BracketTab } from '../bracket-tab';
 import { tournamentInfoHref } from '../info-sections';
 import { useTournamentAdmin } from '../tournament-admin-context';
+import { TournamentFormatSwitchDialog } from '@/components/admin/tournaments/tournament-format-switch-dialog';
+import { tournamentStructureLabel } from '@/lib/tournament-format-labels';
 
 type BracketView = 'canvas' | 'list';
 
@@ -34,6 +37,7 @@ function BracketPageBody() {
   const [stageKey, setStageKey] = useState('');
   const [poolKey, setPoolKey] = useState('');
   const [assignmentMode, setAssignmentMode] = useState<'time' | 'court' | null>(null);
+  const [formatSwitchOpen, setFormatSwitchOpen] = useState(false);
   const controls = useBracketViewControls();
   const stages = tournament?.stagePlan?.stages ?? [];
   const stage = stages.find(item => item.key === stageKey) ?? stages[0];
@@ -69,6 +73,19 @@ function BracketPageBody() {
   const handledTie = useRef<string | null>(null);
   const { openStagePool } = tools;
   const staged = Boolean(tournament?.stagePlan);
+  const canSwitchFormat =
+    canWrite && tournament !== undefined && !['in_progress', 'completed', 'cancelled'].includes(tournament.status);
+  const switchParam = searchParams.get('switch') === '1';
+  const handledSwitch = useRef(false);
+  useEffect(() => {
+    if (!switchParam || !canSwitchFormat || handledSwitch.current) return;
+    handledSwitch.current = true;
+    setFormatSwitchOpen(true);
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('switch');
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [switchParam, canSwitchFormat, searchParams, router, pathname]);
   useEffect(() => {
     if (!tiePoolKey || !staged || handledTie.current === tiePoolKey) return;
     handledTie.current = tiePoolKey;
@@ -97,6 +114,10 @@ function BracketPageBody() {
       sixTeamNotice={tournament?.format === 'knockout' && tournament.teamCount === 6 && !tournament.sixTeamMode}
       infoHref={tournamentInfoHref(tournamentId, 'rules', basePath)}
       listHref={tournament?.format !== 'league_knockouts' ? viewHref('list') : undefined}
+      format={tournament?.format}
+      hasStagePlan={staged}
+      teamCount={tournament?.teamCount}
+      onOpenFormatSwitch={canSwitchFormat ? () => setFormatSwitchOpen(true) : undefined}
     />
   ) : (
     <div className="flex flex-col gap-4">
@@ -156,10 +177,62 @@ function BracketPageBody() {
   );
   const content = (
     <div className="flex min-w-0 flex-col gap-3">
+      {tournament && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-3.5 py-2.5 shadow-[var(--shadow-card)]">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+              대회 방식·구조
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--tint-blue)] px-2.5 py-0.5 text-[length:var(--font-size-caption)] font-bold text-[var(--blue700)]">
+              <GitBranch size={12} aria-hidden="true" />
+              {tournamentStructureLabel(tournament.format, staged)}
+            </span>
+            <span className="text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)]">
+              모집 {tournament.teamCount}팀
+            </span>
+            {!tools.isEmpty && tools.summary ? (
+              <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                · {tools.summary}
+              </span>
+            ) : null}
+          </div>
+          {canSwitchFormat && (
+            <div className="flex items-center gap-2 shrink-0">
+              {staged && (
+                <button
+                  type="button"
+                  onClick={() => openStagePool('')}
+                  className="inline-flex h-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors"
+                >
+                  단계·편성 편집
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFormatSwitchOpen(true)}
+                className="inline-flex h-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)] transition-colors"
+              >
+                방식·팀 수 변경
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <StageTieNotice ties={ties} onDecide={openStagePool} />
       <BracketToolsBar tools={tools} tournament={tournament} tournamentId={tournamentId} canWrite={canWrite} view={view} onViewChange={changeView} controls={controls} showToast={showToast}>
         {body}
       </BracketToolsBar>
+      {tournament && (
+        <TournamentFormatSwitchDialog
+          open={formatSwitchOpen}
+          onClose={() => setFormatSwitchOpen(false)}
+          tournament={tournament}
+          hasExistingBracket={tools.hasGroups}
+          onSwitched={(updated) => {
+            showToast(`${tournamentStructureLabel(updated.format, Boolean(updated.stagePlan))} (${updated.teamCount}팀) 구성으로 변경했어요.`, 'success');
+          }}
+        />
+      )}
     </div>
   );
   return tournament ? <FixtureAssignmentWorkspace tournamentId={tournamentId} canWrite={canWrite}

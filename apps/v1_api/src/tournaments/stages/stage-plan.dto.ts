@@ -40,7 +40,8 @@ export class StageAutomationDto extends StageVersionDto {
 }
 export class StageStructureDto extends StageVersionDto {
   @IsDefined() @ValidateNested() @Type(() => StagePlanDto) plan!: StagePlanDto;
-  @IsString() @MaxLength(500) reason!: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(2) @Max(128) teamCount?: number;
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
 }
 export class StageFixtureRepairDto extends StageVersionDto {
   @IsUUID() fixtureId!: string;

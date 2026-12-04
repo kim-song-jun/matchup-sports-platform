@@ -93,8 +93,15 @@ describe('OperationsTimeline', () => {
     expect(headers[2]).toHaveTextContent('구장 담당자 이서연');
     expect(headers[2]).toHaveTextContent('14:00까지');
 
-    const stacked = screen.getByRole('row', { name: /10:30/ });
-    expect(within(stacked).getAllByRole('article')).toHaveLength(2);
+    // Continuous calendar court cells: court 2 has matches at 09:30 and two overlapping matches at 10:30 rendered side-by-side in lanes.
+    const rowHeader = screen.getByRole('rowheader');
+    expect(rowHeader).toHaveTextContent('08:00');
+    expect(rowHeader).toHaveTextContent('21:00');
+    const cells = screen.getAllByRole('cell');
+    const court2Articles = within(cells[1]).getAllByRole('article');
+    expect(court2Articles).toHaveLength(3);
+    expect(court2Articles[1].parentElement?.style.width).toContain('50%');
+    expect(court2Articles[2].parentElement?.style.left).toBe('50%');
   });
 
   it('구장 열은 카드 제목이 읽히는 최소 폭을 지키고, 모자라면 판이 가로로 밀린다', () => {
@@ -178,15 +185,22 @@ describe('OperationsTimeline', () => {
     expect(onOpenInfo).toHaveBeenCalledWith(cards[0]);
   });
 
-  it('지금 선은 지난 줄과 남은 줄 사이에 놓인다', () => {
+  it('지금 선은 오늘 날짜의 현재 시각(분 단위 위치)에 놓인다', () => {
     renderTimeline(cardsFor(items), { now: '10:15' });
 
     const separator = screen.getByRole('separator', { name: '지금 10:15' });
-    const rows = screen.getAllByRole('row');
-    const at = rows.findIndex((row) => within(row).queryByRole('separator') !== null);
-    expect(rows[at - 1]).toHaveTextContent('10:00');
-    expect(rows[at + 1]).toHaveTextContent('10:30');
     expect(separator).toBeInTheDocument();
+    // 08:00 start -> 10:15 is 135 minutes = Math.round(135 * 88 / 60) = 198px
+    expect(separator.style.top).toBe('198px');
+  });
+
+  it('24시간 전체 보기 토글을 누르면 00:00부터 23:00까지 시간 축이 확장된다', async () => {
+    const user = userEvent.setup();
+    renderTimeline(cardsFor(items));
+    expect(screen.getByRole('rowheader')).not.toHaveTextContent('00:00');
+    await user.click(screen.getByRole('button', { name: /24시간 전체 보기/ }));
+    expect(screen.getByRole('rowheader')).toHaveTextContent('00:00');
+    expect(screen.getByRole('rowheader')).toHaveTextContent('23:00');
   });
 
   it('지금 선이 없으면(오늘이 아닌 날) 그리지 않는다', () => {

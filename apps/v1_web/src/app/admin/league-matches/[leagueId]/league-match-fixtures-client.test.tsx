@@ -2757,7 +2757,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
   it('기본은 일정 보드이고, 목록 탭으로 바꾸면 기존 표가 나오며 다시 보드로 돌아온다', () => {
     renderClient();
 
-    expect(screen.getByRole('tab', { name: '일정 보드', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '일정', selected: true })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '리그 일정 보드' })).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
 
@@ -2765,7 +2765,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '리그 일정 보드' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('tab', { name: '일정 보드' }));
+    fireEvent.click(screen.getByRole('tab', { name: '일정' }));
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByRole('region', { name: '리그 일정 보드' })).toBeInTheDocument();
   });
@@ -2809,7 +2809,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
   it('대진이 없으면 보드에서도 참가팀 관리·경기 추가가 닿는다', () => {
     renderClient({ fixtures: [], slots: [] });
 
-    expect(screen.getByRole('tab', { name: '일정 보드', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '일정', selected: true })).toBeInTheDocument();
     expect(screen.getByText('참가팀 관리')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '경기 추가' })).toBeInTheDocument();
   });
@@ -2929,11 +2929,11 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(screen.getByTestId('mobile-board')).toHaveAttribute('data-registrations-status', 'success');
   });
 
-  it('390 에서도 [일정 보드|목록] 탭은 보이고 목록 탭은 기존 표를 연다 — 구조 편집은 목록에서 계속 할 수 있다', () => {
+  it('390 에서도 [일정|목록] 탭은 보이고 목록 탭은 기존 표를 연다 — 구조 편집은 목록에서 계속 할 수 있다', () => {
     resizeViewport(390);
     renderClient();
 
-    expect(screen.getByRole('tab', { name: '일정 보드', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '일정', selected: true })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '목록' }));
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.queryByTestId('mobile-board')).toBeNull();

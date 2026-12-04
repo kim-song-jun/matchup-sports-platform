@@ -31,10 +31,18 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
   const [key, setKey] = useState(initialPoolKey ?? ''), [error, setError] = useState('');
   const [focusPoolKey, setFocusPoolKey] = useState(initialPoolKey);
   const [panel, setPanel] = useState('teams');
+  const initializedPanel = useRef(false);
   const drafts = useRef<Record<string, PoolDraft>>({});
   const [editorEpoch, setEditorEpoch] = useState(0);
   const editable = canWrite && tournamentStatus !== 'completed' && tournamentStatus !== 'cancelled';
   const view = api.view.data;
+  useEffect(() => {
+    if (!view || initializedPanel.current) return;
+    initializedPanel.current = true;
+    if (compactNavigation && editable && !initialPoolKey && !view.pools.some((p) => p.generated)) {
+      setPanel('structure');
+    }
+  }, [view, compactNavigation, editable, initialPoolKey]);
   if (!view) return api.view.isError ? <ErrorState message={extractErrorMessage(api.view.error, '단계 구성을 불러오지 못했어요.')} onRetry={() => void api.view.refetch()} /> : <p role="status">단계 구성을 불러오고 있어요.</p>;
   const pool = view.pools.find(p => p.key === key) ?? view.pools[0];
   const counts = stagePlanCounts(view.config);

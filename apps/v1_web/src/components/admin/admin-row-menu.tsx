@@ -30,7 +30,7 @@ export function AdminRowMenu({ label, subtitle, actions }: AdminRowMenuProps) {
           aria-expanded={expanded}
           aria-haspopup={haspopup}
           onClick={onToggle}
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="inline-flex h-10 w-10 md:h-8 md:w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           <Ellipsis size={18} aria-hidden="true" />
         </button>

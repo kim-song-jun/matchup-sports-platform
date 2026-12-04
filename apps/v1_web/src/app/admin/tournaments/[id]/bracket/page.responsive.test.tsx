@@ -35,6 +35,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
     error: null,
     refetch: vi.fn(),
   }),
+  useSwitchV1AdminTournamentFormat: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock('@/components/admin/bracket-canvas/bracket-canvas-workspace', () => ({
   BracketCanvasWorkspace: (props: { canWrite: boolean; registrations: unknown[] }) => (

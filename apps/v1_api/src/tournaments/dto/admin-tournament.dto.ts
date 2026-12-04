@@ -873,3 +873,27 @@ export class PublishBracketDto {
   @IsDateString()
   scheduledAt?: string;
 }
+
+export const TOURNAMENT_SWITCH_MODES = ['knockout', 'league', 'group_knockout', 'league_knockouts', 'staged'] as const;
+export type TournamentSwitchMode = (typeof TOURNAMENT_SWITCH_MODES)[number];
+
+export class SwitchTournamentFormatDto {
+  @IsIn(TOURNAMENT_SWITCH_MODES, { message: '지원하지 않는 대회 방식이에요.' })
+  mode!: TournamentSwitchMode;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: '참가 팀 수는 정수여야 해요.' })
+  @Min(2, { message: '참가 팀 수는 최소 2팀 이상이어야 해요.' })
+  @Max(128, { message: '참가 팀 수는 128팀 이하로 설정해 주세요.' })
+  teamCount?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  clearExistingBracket?: boolean;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StagePlanDto)
+  stagePlan?: StagePlanDto;
+}

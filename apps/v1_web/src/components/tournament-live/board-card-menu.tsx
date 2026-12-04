@@ -24,9 +24,9 @@ export function BoardCardMenu({ card, onEditFixtureTime }: BoardCardMenuProps) {
           aria-expanded={trigger['aria-expanded']}
           aria-haspopup={trigger['aria-haspopup']}
           onClick={trigger.onToggle}
-          className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="inline-flex h-9 w-9 md:h-7 md:w-7 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
-          <Ellipsis size={20} aria-hidden="true" />
+          <Ellipsis size={18} aria-hidden="true" />
         </button>
       )}
     />

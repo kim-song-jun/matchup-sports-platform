@@ -26,6 +26,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   // B안 통합으로 대시보드가 할 일 인박스도 렌더한다 — 이 파일의 관심사(무신호 금지)가
   // 아니므로 로딩 상태로 고정한다(인박스 계약은 inbox-section.test.tsx 가 커버).
   useV1AdminHubInbox: () => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() }),
+  useV1AdminTournaments: () => ({ data: { items: [], pageInfo: null, summary: { total: 0, byStatus: {} } }, isPending: false, isError: false }),
+  useV1AdminLeagueMatchList: () => ({ data: { items: [] }, isPending: false, isError: false }),
 }));
 
 describe('AdminOverviewPage — ops summary 실패 무신호 금지', () => {
@@ -100,6 +102,7 @@ describe('AdminOverviewPage 머리', () => {
 
     render(<AdminOverviewPage />);
 
+    expect(screen.getByRole('tabpanel', { name: '오늘의 운영' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '빠른 작업' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '대시보드 새로고침' }));
@@ -107,6 +110,7 @@ describe('AdminOverviewPage 머리', () => {
     expect(opsRefetch).toHaveBeenCalled();
 
     await user.click(screen.getByRole('tab', { name: '플랫폼 전체 현황' }));
+    expect(screen.getByRole('tabpanel', { name: '플랫폼 전체 현황' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '전체 상태 점검표' })).toBeInTheDocument();
     expect(screen.getByText('시스템 · 이상 지표 전체')).toBeInTheDocument();
   });

@@ -49,7 +49,7 @@ const REASON_MODAL_STATUS_OPTIONS = [
 
 const PAGE_SIZE = 20;
 const TEAM_SCALAR_FILTERS = ['sportId', 'regionId'] as const;
-const SELECT_CLASS = 'min-h-[44px] max-w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)]';
+const SELECT_CLASS = 'h-[40px] md:h-[36px] max-w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
 
 type ArchiveBlocked = { message: string; blockers: V1TeamDissolutionBlocker[] };
 type RestoreNameTaken = { message: string; teamId: string };
@@ -210,7 +210,7 @@ function AdminTeamsPageContent() {
               {selectedFilters.regionId && !regions.data?.some((region) => region.id === selectedFilters.regionId) ? <option value={selectedFilters.regionId}>선택한 지역</option> : null}
               {regions.data?.map((region) => <option key={region.id} value={region.id}>{region.parentId ? `${regions.data?.find((parent) => parent.id === region.parentId)?.name ?? ''} ${region.name}` : region.name}</option>)}
             </select>
-            <button type="button" className="min-h-[44px] px-3 text-[var(--text-muted)]" onClick={() => { setSearch(''); setActiveStatus(''); setSingleFilter('sportId', ''); setSingleFilter('regionId', ''); }}>필터 초기화</button>
+            <button type="button" className="min-h-[38px] md:min-h-[36px] px-2.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] hover:text-[var(--text-strong)]" onClick={() => { setSearch(''); setActiveStatus(''); setSingleFilter('sportId', ''); setSingleFilter('regionId', ''); }}>필터 초기화</button>
           </div>}
         />
         {sports.isError || regions.isError ? <div role="alert" className="text-[var(--red700)]">분류 정보를 불러오지 못했어요. <button type="button" className="min-h-[44px] px-3" onClick={() => { void sports.refetch(); void regions.refetch(); }}>다시 시도</button></div> : null}
@@ -224,9 +224,33 @@ function AdminTeamsPageContent() {
           onRowClick={(row) => router.push(`/admin/teams/${encodeURIComponent(row.teamId)}`)}
           rowClickLabel={(row) => `${row.name} 상세 보기`}
           tableMaxWidth="max-w-none"
+          fitContainer
+          dense
+          stickyActions={false}
           rowTone={(row) =>
             row.status === 'suspended' || row.status === 'archived' ? 'warning' : undefined
           }
+          renderMobileCard={(row) => (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AdminStatusPill status={row.status} />
+                  <span className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                    {row.sportName}{row.regionName ? ` · ${row.regionName}` : ''}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                  {formatAdminDate(row.createdAt)}
+                </span>
+              </div>
+              <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                {row.name}
+              </p>
+              <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                팀장 {row.ownerName ?? '미정'} · 멤버 {row.memberCount} / 매니저 {row.managerCount}
+              </p>
+            </div>
+          )}
           columns={[
             {
               key: 'name',
@@ -284,7 +308,7 @@ function AdminTeamsPageContent() {
                 href={`/admin/teams/${row.teamId}`}
                 aria-label={`${row.name} 상세 보기`}
                 className={[
-                  'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
+                  'inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-medium',
                   'text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap',
                   'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                 ].join(' ')}

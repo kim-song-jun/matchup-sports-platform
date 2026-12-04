@@ -274,7 +274,7 @@ export function LeagueManualFixtureModal({
             {rows.map((row, index) => {
               const nth = `${index + 1}번째 경기`;
               return (
-                <div key={row.key} className="grid grid-cols-[6.5rem_minmax(0,1fr)_44px_minmax(0,1fr)_44px] items-center gap-2">
+                <div key={row.key} className="grid grid-cols-1 sm:grid-cols-[6.5rem_minmax(0,1fr)_44px_minmax(0,1fr)_44px] items-center gap-2 rounded-xl border border-[var(--border)]/70 p-2 sm:border-0 sm:p-0">
                   <input
                     type="time"
                     aria-label={`${nth} 시작 시각`}

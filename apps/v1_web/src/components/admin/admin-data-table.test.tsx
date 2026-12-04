@@ -103,7 +103,7 @@ describe('AdminDataTable 데스크톱 표 폭', () => {
 
 describe('AdminDataTable rowTone', () => {
   // 한쪽만 두꺼운 색 띠(R-K3)는 상태를 색으로만 말한다 — 상태는 열의 글자가 맡고 행은 배경 틴트만 쓴다.
-  it.each(['danger', 'warning'] as const)('rowTone=%s 는 배경 틴트만 쓰고 한쪽 색 띠를 만들지 않는다 — 상태는 글자로 남는다', (tone) => {
+  it.each(['active', 'danger', 'warning'] as const)('rowTone=%s 는 배경 틴트만 쓰고 한쪽 색 띠를 만들지 않는다 — 상태는 글자로 남는다', (tone) => {
     const { container } = render(
       <AdminDataTable<{ id: string; name: string; status: string }>
         columns={[
@@ -117,7 +117,45 @@ describe('AdminDataTable rowTone', () => {
     );
     expect(screen.getAllByText('취소됨').length).toBeGreaterThan(0);
     for (const element of container.querySelectorAll('tr, td, li')) expect(element.className).not.toMatch(/border-l-/);
-    expect(container.querySelector('tbody tr')!.className).toContain(tone === 'danger' ? 'bg-[var(--red50)]/40' : 'bg-[var(--tint-orange)]');
-    expect(container.querySelector('li')!.className).toContain(tone === 'danger' ? 'bg-[var(--red50)]/40' : 'bg-[var(--tint-orange)]');
+    const expectedClass =
+      tone === 'active'
+        ? 'bg-[var(--blue50)]'
+        : tone === 'danger'
+          ? 'bg-[var(--red50)]/40'
+          : 'bg-[var(--tint-orange)]';
+    expect(container.querySelector('tbody tr')!.className).toContain(expectedClass);
+    expect(container.querySelector('li')!.className).toContain(expectedClass);
+  });
+
+  it('stickyActions=false 면 작업 셀이 sticky 나 세로 경계선으로 분리되지 않는다', () => {
+    const { container } = render(
+      <AdminDataTable<Row>
+        columns={columns}
+        rows={rows}
+        keyExtractor={(row) => row.id}
+        stickyActions={false}
+        renderActions={() => <button type="button">보기</button>}
+      />,
+    );
+    for (const cell of container.querySelectorAll('th, td')) {
+      expect(cell.className).not.toContain('sticky');
+      expect(cell.className).not.toContain('border-l');
+    }
+  });
+});
+
+describe('AdminDataTable renderMobileCard', () => {
+  it('renderMobileCard 가 주어지면 모바일 목록에서 기본 dl 스택 대신 커스텀 카드를 렌더한다', () => {
+    render(
+      <AdminDataTable<Row>
+        columns={columns}
+        rows={rows}
+        keyExtractor={(row) => row.id}
+        renderMobileCard={(row) => <div data-testid="custom-mobile-card">{row.title} 컴팩트</div>}
+      />,
+    );
+    const list = screen.getByRole('list');
+    expect(within(list).getByTestId('custom-mobile-card')).toHaveTextContent('첫 행 컴팩트');
+    expect(list.querySelector('dl')).toBeNull();
   });
 });

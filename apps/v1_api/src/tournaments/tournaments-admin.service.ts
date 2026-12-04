@@ -22,10 +22,16 @@ import {
   ChangeTournamentStatusDto,
   UpdateTournamentVisibilityDto,
   CreateTournamentDto,
+  SwitchTournamentFormatDto,
   TournamentGenderCategory,
   TournamentStatus,
   UpdateTournamentDto,
 } from './dto/admin-tournament.dto';
+import type { StagePlanDto, StagePoolDto } from './stages/stage-plan.dto';
+import { captureBracketResetState } from './bracket-reset/bracket-reset-state';
+import { orderFixturesForTeardown } from './templates/bracket-teardown-order';
+import { deleteTournamentGroupInTx, softDeleteTournamentFixtureInTx } from './tournament-bracket-tx';
+import { untouchedGameWhere } from './competition-config/tournament-competition-config';
 import { normalizeCompetitionSportCode, tryNormalizeCompetitionSportCode, validateCompetitionConfig } from './competition-config/competition-config';
 import { parseLineupLimits } from './competition-config/competition-config.parse';
 import { LineupSizeConfigResolver } from './competition-config/lineup-size-config-resolver';
@@ -1251,6 +1257,184 @@ export class TournamentsAdminService {
     return fixtures > 0 || groups > 0
       ? '조나 대진이 만들어져 있어 대회 형식을 변경할 수 없어요. 대진표에서 경기와 조를 모두 삭제한 뒤 변경해 주세요.'
       : null;
+  }
+
+  private defaultStagePlanForTeamCount(teamCount: number): StagePlanDto {
+    const poolCount = Math.ceil(teamCount / 8);
+    const baseSize = Math.floor(teamCount / poolCount);
+    const largerPools = teamCount % poolCount;
+    const pools: StagePoolDto[] = Array.from({ length: poolCount }, (_, index) => ({
+      key: `preliminary-${index + 1}`,
+      name: poolCount === 1 ? '예선 리그' : `${String.fromCharCode(65 + index)}조`,
+      format: 'league',
+      capacity: baseSize + (index < largerPools ? 1 : 0),
+      legs: 1,
+      sources: [],
+    }));
+    return { version: 1, stages: [{ key: 'preliminary', name: '예선', pools }] };
+  }
+
+  async switchFormat(user: V1AuthUser, tournamentId: string, dto: SwitchTournamentFormatDto) {
+    const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
+    await this.prisma.$transaction(
+      async (tx) => {
+        const existing = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, {
+          where: { id: tournamentId, deletedAt: null },
+        });
+        if (!existing) {
+          throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
+        }
+
+        await lockTournamentForConfigChange(tx, tournamentId);
+        await lockCompetitionFixtureRows(tx, existing.kind, tournamentId);
+
+        if (['in_progress', 'completed', 'cancelled'].includes(existing.status)) {
+          throw new ConflictException({
+            code: 'TOURNAMENT_FORMAT_LOCKED',
+            message: '진행 중이거나 종료·취소된 대회의 방식은 변경할 수 없어요.',
+          });
+        }
+
+        const unsafe = await tx.v1TeamMatch.findFirst({
+          where: {
+            tournamentId,
+            deletedAt: null,
+            tournamentDetails: { isNot: null },
+            OR: [
+              { status: { not: 'matched' } },
+              { game: { is: null } },
+              { game: { isNot: untouchedGameWhere(true) } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (unsafe) {
+          throw new ConflictException({
+            code: 'TOURNAMENT_FORMAT_LOCKED',
+            message: '이미 시작했거나 기록·결과가 있는 경기가 있어 대회 방식을 변경할 수 없어요.',
+          });
+        }
+
+        const nextTeamCount = dto.teamCount ?? existing.teamCount;
+        if (dto.mode !== 'league_knockouts' && dto.mode !== 'staged' && nextTeamCount > 64) {
+          throw new BadRequestException({
+            code: 'TOURNAMENT_TEAM_COUNT_INVALID',
+            message: '이 진행 방식은 최대 64팀까지 설정할 수 있어요.',
+          });
+        }
+
+        const approvedRegistrations = await tx.v1TournamentRegistration.count({
+          where: { tournamentId, status: { notIn: ['draft', 'cancelled'] } },
+        });
+        if (nextTeamCount < approvedRegistrations) {
+          throw new ConflictException({
+            code: 'TOURNAMENT_TEAM_COUNT_BELOW_REGISTRATIONS',
+            message: `이미 신청한 팀이 ${approvedRegistrations}팀 있어서 모집 팀 수를 그보다 줄일 수 없어요.`,
+          });
+        }
+
+        const nextFormat = dto.mode === 'staged' ? 'league_knockouts' : dto.mode;
+        const nextStagePlan =
+          dto.mode === 'staged' ? (dto.stagePlan ?? this.defaultStagePlanForTeamCount(nextTeamCount)) : null;
+        if (nextStagePlan) {
+          validateStagePlan(nextStagePlan, nextTeamCount);
+        }
+
+        const [groupCount, fixtureCount] = await Promise.all([
+          tx.v1TournamentGroup.count({ where: { tournamentId } }),
+          tx.v1TournamentMatchDetails.count({ where: { tournamentId, teamMatch: { deletedAt: null } } }),
+        ]);
+        if (groupCount + fixtureCount > 0 && !dto.clearExistingBracket) {
+          throw new ConflictException({
+            code: 'BRACKET_RESET_REQUIRED',
+            message: '만들어진 조나 대진이 있어요. 기존 대진을 지우고 방식을 변경할까요?',
+            details: { groupCount, fixtureCount },
+          });
+        }
+
+        let clearedFixtureCount = 0;
+        let clearedGroupCount = 0;
+        if (groupCount + fixtureCount > 0 && dto.clearExistingBracket) {
+          const snapshot = await captureBracketResetState(tx, tournamentId);
+          const dependencies = [
+            ...snapshot.edges,
+            ...snapshot.fixtures.flatMap((fixture) =>
+              fixture.parentTeamMatchId
+                ? [{ sourceTeamMatchId: fixture.parentTeamMatchId, targetTeamMatchId: fixture.teamMatchId }]
+                : [],
+            ),
+          ];
+          for (const fixtureId of orderFixturesForTeardown(
+            snapshot.fixtures.map((fixture) => fixture.teamMatchId),
+            dependencies,
+          )) {
+            await softDeleteTournamentFixtureInTx(tx, admin, fixtureId);
+          }
+          await tx.v1TournamentSlot.deleteMany({ where: { tournamentId } });
+          await tx.v1TournamentStanding.deleteMany({ where: { group: { tournamentId } } });
+          await tx.v1TournamentByeSlot.deleteMany({ where: { group: { tournamentId } } });
+          if (snapshot.groups.length > 0) {
+            await tx.v1TournamentGroupTeam.deleteMany({
+              where: { groupId: { in: snapshot.groups.map((group) => group.id) } },
+            });
+            for (const group of snapshot.groups) {
+              await deleteTournamentGroupInTx(tx, admin, group.id);
+            }
+          }
+          await tx.v1TournamentOverallStanding.deleteMany({ where: { tournamentId } });
+          clearedFixtureCount = snapshot.fixtures.length;
+          clearedGroupCount = snapshot.groups.length;
+        }
+
+        if (existing.stagePlan !== null && nextStagePlan === null) {
+          await tx.v1TournamentStageTieBreakSetting.deleteMany({ where: { tournamentId } });
+          await tx.v1TournamentStagePeriodSetting.deleteMany({ where: { tournamentId } });
+        }
+
+        await tx.v1Tournament.update({
+          where: { id: tournamentId },
+          data: {
+            format: nextFormat,
+            teamCount: nextTeamCount,
+            stagePlan: nextStagePlan ? JSON.parse(JSON.stringify(nextStagePlan)) : Prisma.DbNull,
+            stagePlanRevision: { increment: 1 },
+            multiFinals: Prisma.DbNull,
+            multiFinalsRevision: 0,
+            sixTeamBracket: Prisma.DbNull,
+            sixTeamMode: false,
+            bracketPublishedAt: null,
+            bracketPublishScheduledAt: null,
+            bracketDraftRevision: { increment: 1 },
+          },
+        });
+
+        await this.adminContext.logAdminAction(
+          admin,
+          {
+            action: 'tournament.format.switched',
+            targetType: 'tournament',
+            targetId: tournamentId,
+            beforeJson: {
+              format: existing.format,
+              staged: existing.stagePlan !== null,
+              teamCount: existing.teamCount,
+            },
+            afterJson: {
+              mode: dto.mode,
+              format: nextFormat,
+              staged: nextStagePlan !== null,
+              teamCount: nextTeamCount,
+              clearedFixtureCount,
+              clearedGroupCount,
+            },
+          },
+          tx,
+        );
+      },
+      { timeout: 45_000, maxWait: 5_000 },
+    );
+
+    return this.get(user, tournamentId);
   }
 
   private async assertFormatChangeAllowed(

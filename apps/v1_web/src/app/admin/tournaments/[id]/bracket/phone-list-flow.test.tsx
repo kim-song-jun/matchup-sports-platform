@@ -58,6 +58,7 @@ vi.mock('@/hooks/use-v1-api', async () => {
   const noop = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   return {
     useV1AdminTournament: () => ({ data: { format: 'knockout', teamCount: 2, bracketPublishedAt: null, bracketPublishScheduledAt: null } }),
+    useSwitchV1AdminTournamentFormat: () => noop(),
     useV1AdminTournamentRegistrations: () => ({ data: { items: world.registrations, truncated: false }, isError: false, error: null, refetch: vi.fn() }),
     useV1AdminBracket: () => {
       useWorld();

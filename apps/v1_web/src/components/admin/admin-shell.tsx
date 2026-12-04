@@ -553,12 +553,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         <div className={`border-b border-[var(--border)] flex items-center h-[52px] shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
           <div className={`flex items-center gap-2 min-w-0 ${sidebarCollapsed ? 'hidden' : ''}`}>
             <LayoutDashboard size={18} className="text-blue-500 shrink-0" aria-hidden="true" />
-            <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] leading-tight truncate">Teameet 운영</span>
-            {adminRoleLabel && (
-              <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] rounded-full px-2 py-0.5 shrink-0">
-                {adminRoleLabel}
-              </span>
-            )}
+            <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] leading-tight whitespace-nowrap">Teameet 운영</span>
           </div>
           <button
             type="button"
@@ -664,7 +659,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="전역 검색 열기 (Cmd+K)"
-              className="tm-on-tint flex w-full max-w-[420px] items-center gap-2 h-[36px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="tm-on-tint flex w-full max-w-[540px] items-center gap-2 h-[36px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               <Search size={14} aria-hidden="true" />
               <span className="flex-1 text-left truncate">회원·팀·대회·매치 빠른 검색...</span>

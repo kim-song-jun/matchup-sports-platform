@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { AdminInlineError, AdminKpiCard } from '@/components/admin';
+import { AdminInlineError } from '@/components/admin';
 import { PushFailureTable } from '@/components/admin/push-failure-table';
 import { SmsFailureTable } from '@/components/admin/sms-failure-table';
 import { useV1AdminMonitoringSummary } from '@/hooks/use-v1-api';
@@ -107,48 +107,92 @@ export function MonitoringClient() {
 
   return (
     <>
-      {/* ── 신호 스트립: 미확인 신호 4카드(클릭 = 해당 탭) + 로그인 이상 1카드(표시 전용). 개요 페이지 KPI 와
-          같은 AdminKpiCard 시각 언어를 쓰고, 활성 탭 표시는 아래 세그먼트가 담당한다. ── */}
-      <div className="tm-content-enter mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {/* ── 신호 스트립: R1 모노크롬 5열 통합 카드(클릭 = 해당 탭 + 5번째 로그인 이상 표시 전용) ── */}
+      <div className="tm-content-enter mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px bg-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] shadow-[var(--shadow-card)]">
         {SIGNAL_CARDS.map((card) => {
           const count = summary ? card.value(summary) : null;
           const alert = card.alerting && (count ?? 0) > 0;
+          const isCurrentTab = activeTab === card.tab;
           return (
-            <AdminKpiCard
+            <button
               key={card.tab}
-              label={card.label}
-              value={count ?? '—'}
-              sub={card.caption}
-              tone={alert ? 'danger' : 'neutral'}
+              type="button"
               onClick={() => handleTabChange(card.tab)}
-              ariaLabel={`${card.label}(${card.caption}): ${count ?? '집계 중'}건 — ${
+              aria-label={`${card.label}(${card.caption}): ${count ?? '집계 중'}건 — ${
                 TABS.find((tab) => tab.key === card.tab)?.label
               } 탭 열기`}
-            />
+              className={[
+                'relative flex flex-col justify-between gap-1 px-4 py-3 text-left transition-colors hover:bg-[var(--card-surface-muted)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
+                isCurrentTab ? 'bg-[var(--surface-soft)]' : 'bg-[var(--card-surface)]',
+              ].join(' ')}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+                  {card.label}
+                </span>
+                {alert ? (
+                  <span className="h-2 w-2 rounded-full bg-[var(--red500)] shrink-0" aria-hidden="true" />
+                ) : null}
+              </div>
+              <span
+                className={[
+                  'text-[length:var(--font-size-subhead)] font-bold tabular-nums leading-tight',
+                  alert ? 'text-[var(--red700)]' : 'text-[var(--text-strong)]',
+                ].join(' ')}
+              >
+                {count ?? '—'}
+              </span>
+              <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                {card.caption}
+              </span>
+            </button>
           );
         })}
-        <div className="col-span-2 lg:col-span-1">
-          <AdminKpiCard
-            label="로그인 이상"
-            value={loginAnomalies.count ?? '—'}
-            sub="최근 24시간"
-            details={loginAnomalies.details}
-            tone={loginAnomalies.alert ? 'danger' : 'neutral'}
-            ariaLabel={loginAnomalies.ariaLabel}
-          />
+        <div
+          role="group"
+          aria-label={loginAnomalies.ariaLabel}
+          className="col-span-2 sm:col-span-2 lg:col-span-1 flex flex-col justify-between gap-1 bg-[var(--card-surface)] px-4 py-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+              로그인 이상
+            </span>
+            {loginAnomalies.alert ? (
+              <span className="h-2 w-2 rounded-full bg-[var(--red500)] shrink-0" aria-hidden="true" />
+            ) : null}
+          </div>
+          <span
+            className={[
+              'text-[length:var(--font-size-subhead)] font-bold tabular-nums leading-tight',
+              loginAnomalies.alert ? 'text-[var(--red700)]' : 'text-[var(--text-strong)]',
+            ].join(' ')}
+          >
+            {loginAnomalies.count ?? '—'}
+          </span>
+          <div className="text-[length:var(--font-size-micro)] text-[var(--text-muted)] leading-snug">
+            {loginAnomalies.details.length > 0 ? (
+              loginAnomalies.details.map((line) => (
+                <p key={line} className="truncate" title={line}>
+                  {line}
+                </p>
+              ))
+            ) : (
+              <p>최근 24시간</p>
+            )}
+          </div>
         </div>
       </div>
       {isError && (
-        <div className="mb-5 -mt-2">
+        <div className="mb-4 -mt-1">
           <AdminInlineError message="신호 집계를 불러오지 못했어요." onRetry={() => void refetch()} />
         </div>
       )}
 
-      {/* ── Tab segmented control ─────────────────────────────────────── */}
+      {/* ── Underline Tab Bar (horizontal-scroll on mobile so all 4 tabs never clip) ── */}
       <div
         role="tablist"
         aria-label="모니터링 항목"
-        className="tm-on-tint mb-4 flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-[var(--surface-soft)] p-1"
+        className="mb-3.5 flex items-center gap-3.5 sm:gap-6 overflow-x-auto no-scrollbar border-b border-[var(--border)]"
       >
         {TABS.map((tab) => {
           const isActive = activeTab === tab.key;
@@ -164,11 +208,11 @@ export function MonitoringClient() {
               type="button"
               onClick={() => handleTabChange(tab.key)}
               className={[
-                'min-h-[44px] whitespace-nowrap rounded-lg px-4 text-[length:var(--font-size-label)] font-medium transition-colors',
+                'min-h-[40px] shrink-0 whitespace-nowrap border-b-2 -mb-px px-1 sm:px-1.5 text-[length:var(--font-size-caption)] sm:text-[length:var(--font-size-body-sm)] font-semibold transition-colors',
                 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                 isActive
-                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-body)]',
+                  ? 'border-[var(--blue500)] text-[var(--blue700)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-strong)]',
               ].join(' ')}
             >
               {tab.label}

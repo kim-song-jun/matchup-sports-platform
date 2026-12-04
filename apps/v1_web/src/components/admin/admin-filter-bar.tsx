@@ -32,6 +32,8 @@ interface AdminFilterBarProps {
   onStatusesChange?: (values: string[]) => void;
   /** Optional content injected to the right of the chips row */
   rightSlot?: ReactNode;
+  /** 'card'(기본): 2단 ERP 필터 바 카드, 'plain': 바깥 카드에 이미 감싸졌을 때 중첩 테두리 생략 */
+  variant?: 'card' | 'plain';
 }
 
 // ── Component ─────────────────────────────────────────────────────────────
@@ -48,6 +50,7 @@ export function AdminFilterBar({
   selectedStatuses,
   onStatusesChange,
   rightSlot,
+  variant = 'card',
 }: AdminFilterBarProps) {
   const inputId = useId();
   // 옵션 전체에 count 가 하나도 없으면(화면이 애초에 카운트를 제공하지 않으면) 카운트
@@ -55,41 +58,58 @@ export function AdminFilterBar({
   const hasAnyChipCount = statusOptions?.some((o) => typeof o.count === 'number') ?? false;
   const hasChips = Boolean(statusOptions && statusOptions.length > 0 && (onStatusChange || onStatusesChange));
 
+  const wrapperClass =
+    variant === 'card'
+      ? 'rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3 shadow-[var(--shadow-card)] flex flex-col gap-2.5'
+      : 'flex flex-col gap-2.5';
+
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
-      {/* Search row — hideSearch=true인 경우 렌더 생략. "백엔드 q 미지원"이라 적혀
-          있었으나 사실이 아니었다(대회 목록도 q 지원) — 숨김 여부는 화면이 결정한다. */}
-      {!hideSearch && (
-        <div className="relative order-1 w-full lg:w-[360px] lg:shrink-0">
-          {/* Visually-hidden label (linked via htmlFor) */}
-          <label htmlFor={inputId} className="sr-only">
-            {searchLabel}
-          </label>
-          <span
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
-            aria-hidden="true"
-          >
-            <Search size={16} />
-          </span>
-          <input
-            id={inputId}
-            type="search"
-            value={searchValue}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={searchPlaceholder}
-            className={[
-              'w-full h-[44px] pl-9 pr-4 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl',
-              'placeholder:text-[var(--text-muted)] text-[var(--text-strong)]',
-              'transition-colors focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
-            ].join(' ')}
-          />
+    <div className={wrapperClass}>
+      {(!hideSearch || rightSlot) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Search row — hideSearch=true인 경우 렌더 생략. */}
+          {!hideSearch && (
+            <div className="relative flex-1 min-w-[240px]">
+              {/* Visually-hidden label (linked via htmlFor) */}
+              <label htmlFor={inputId} className="sr-only">
+                {searchLabel}
+              </label>
+              <span
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
+                aria-hidden="true"
+              >
+                <Search size={15} />
+              </span>
+              <input
+                id={inputId}
+                type="search"
+                value={searchValue}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder={searchPlaceholder}
+                className={[
+                  'w-full h-[40px] md:h-[36px] pl-9 pr-3.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] bg-[var(--surface-soft)] border border-[var(--grey300)] rounded-xl',
+                  'placeholder:text-[var(--text-muted)] text-[var(--text-strong)]',
+                  'transition-colors focus:outline-none focus:bg-[var(--card-surface)] focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+                ].join(' ')}
+              />
+            </div>
+          )}
+
+          {rightSlot && (
+            <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
+              {rightSlot}
+            </div>
+          )}
         </div>
       )}
 
       {/* Status chip row */}
       {hasChips && (
         <div
-          className={`order-2 flex flex-wrap items-center gap-2 ${hideSearch ? '' : 'lg:order-3 lg:basis-full'}`}
+          className={[
+            'flex w-full flex-nowrap overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5 md:mx-0 md:px-0 md:pb-0 md:flex-wrap md:overflow-visible items-center gap-1.5',
+            (!hideSearch || rightSlot) ? 'pt-2.5 border-t border-[var(--border)]/70' : '',
+          ].filter(Boolean).join(' ')}
           role="group"
           aria-label={statusGroupLabel}
         >
@@ -111,7 +131,7 @@ export function AdminFilterBar({
                 aria-pressed={active}
                 aria-label={typeof opt.count === 'number' ? `${opt.label} ${opt.count}` : opt.label}
                 className={[
-                  'inline-flex items-center px-3 min-h-[44px] rounded-full text-[length:var(--font-size-label)] font-medium transition-colors',
+                  'inline-flex shrink-0 items-center px-2.5 min-h-[36px] md:min-h-[32px] rounded-full text-[length:var(--font-size-caption)] font-medium transition-colors whitespace-nowrap',
                   'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                   active
                     ? 'bg-blue-500 text-white'
@@ -122,7 +142,7 @@ export function AdminFilterBar({
                 {hasAnyChipCount && (
                   <span
                     className={[
-                      'ml-2 min-w-[1.25rem] text-center font-semibold tabular-nums',
+                      'ml-1.5 min-w-[1rem] text-center font-semibold tabular-nums',
                       // 활성 칩의 흰 글씨는 a11y-decisions.md 1번(solid-fill 버튼, 3.71:1)이
                       // 현행 유지하기로 한 자리다. 여기에 /90 을 더 걸면 3.32:1 로 **그
                       // 결정보다 나빠진다** — 결정은 3.71 기준으로 내려졌다. 옆 라벨과 같은
@@ -137,14 +157,6 @@ export function AdminFilterBar({
               </button>
             );
           })}
-        </div>
-      )}
-
-      {rightSlot && (
-        <div
-          className={`order-3 ml-auto flex max-w-full flex-wrap items-center gap-2 ${hideSearch ? '' : 'lg:order-2'}`}
-        >
-          {rightSlot}
         </div>
       )}
     </div>

@@ -11,6 +11,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   // 대시보드가 함께 렌더하는 개요·운영 지표 — 이 테스트의 관심사가 아니라 로딩 상태로 고정.
   useV1AdminOverview: () => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() }),
   useV1AdminOpsSummary: () => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() }),
+  useV1AdminTournaments: () => ({ data: { items: [], pageInfo: null, summary: { total: 0, byStatus: {} } }, isPending: false, isError: false }),
+  useV1AdminLeagueMatchList: () => ({ data: { items: [] }, isPending: false, isError: false }),
 }));
 
 describe('AdminHubPage — 할 일 인박스', () => {

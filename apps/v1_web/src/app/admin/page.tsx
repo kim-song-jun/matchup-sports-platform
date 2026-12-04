@@ -15,12 +15,21 @@ import {
   Plus,
   RefreshCw,
 } from 'lucide-react';
-import { useV1AdminHubInbox, useV1AdminOpsSummary, useV1AdminOverview } from '@/hooks/use-v1-api';
-import { AdminKpiGridSkeleton, AdminStatusPill } from '@/components/admin';
+import {
+  useV1AdminHubInbox,
+  useV1AdminLeagueMatchList,
+  useV1AdminOpsSummary,
+  useV1AdminOverview,
+  useV1AdminTournaments,
+} from '@/hooks/use-v1-api';
+import { AdminKpiGridSkeleton, AdminLeagueStatePill, AdminStatusPill } from '@/components/admin';
 import { adminActionLabel, adminTargetTypeLabel } from '@/lib/admin-labels';
+import { formatAdminKstDateTimeShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
-import type { V1AdminHubTournamentCount } from '@/types/api';
+import { tournamentStatusLabel } from '@/lib/v1-status-labels';
+import type { V1AdminHubTournamentCount, V1Tournament, V1TournamentStatus } from '@/types/api';
+import type { V1AdminLeagueListItem } from '@/types/league-match';
 
 // ── Date helpers ──────────────────────────────────────────────────────────
 function formatRelativeTime(dateStr: string): string {
@@ -119,23 +128,23 @@ function QuickActionsRow({
   ];
 
   return (
-    <section aria-label="빠른 작업" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+    <section aria-label="빠른 작업" className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
       {actions.map((action) => {
         const Icon = action.icon;
         return (
           <Link
             key={action.key}
             href={action.href}
-            className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-3.5 shadow-[var(--shadow-card)] hover:border-blue-300 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 min-h-[64px]"
+            className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2.5 sm:px-4 sm:py-3 shadow-[var(--shadow-card)] hover:border-blue-300 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 min-h-[56px] sm:min-h-[62px]"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--blue50)] text-[var(--blue700)]">
-              <Icon size={18} aria-hidden="true" />
+            <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--blue50)] text-[var(--blue700)]">
+              <Icon size={17} aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)] truncate">
+              <span className="block text-[length:var(--font-size-label)] sm:text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)] truncate">
                 {action.label}
               </span>
-              <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)] truncate mt-0.5">
+              <span className="block text-[length:var(--font-size-micro)] sm:text-[length:var(--font-size-caption)] text-[var(--text-muted)] truncate mt-0.5">
                 {action.desc}
               </span>
             </span>
@@ -400,6 +409,206 @@ function InboxSection({
   );
 }
 
+const TOURNAMENT_STATUS_PRIORITY: Record<V1TournamentStatus, number> = {
+  in_progress: 0,
+  closed: 1,
+  open: 2,
+  draft: 3,
+  completed: 4,
+  cancelled: 5,
+};
+
+function tournamentQuickAction(t: V1Tournament): { href: string; label: string } {
+  if (t.status === 'in_progress') {
+    return { href: `/admin/live/${encodeURIComponent(t.id)}/operations`, label: '운영 보드' };
+  }
+  if (t.status === 'closed' || t.status === 'open') {
+    return { href: `/admin/tournaments/${encodeURIComponent(t.id)}/bracket`, label: '대진표' };
+  }
+  return { href: `/admin/tournaments/${encodeURIComponent(t.id)}`, label: '관리' };
+}
+
+/**
+ * 대회 운영 현황 패널 — 데스크톱 왼쪽 워크스페이스의 핵심 ERP 운영 표.
+ * 진행 중·마감·모집 중 순서로 최대 6건을 보여 주고 현장 보드/대진표로 바로 연결한다.
+ */
+function ActiveTournamentsPanel({
+  items,
+  isPending,
+}: {
+  items: V1Tournament[];
+  isPending: boolean;
+}) {
+  const sorted = [...items]
+    .sort((a, b) => (TOURNAMENT_STATUS_PRIORITY[a.status] ?? 9) - (TOURNAMENT_STATUS_PRIORITY[b.status] ?? 9))
+    .slice(0, 6);
+
+  return (
+    <section
+      aria-label="대회 운영 현황"
+      className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]"
+    >
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-[var(--border)]">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+            대회 운영 현황
+          </h2>
+          {!isPending && items.length > 0 && (
+            <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-muted)]">
+              {items.length}
+            </span>
+          )}
+        </div>
+        <Link
+          href="/admin/tournaments"
+          className="inline-flex items-center gap-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+        >
+          전체 대회
+          <ArrowRight size={12} aria-hidden="true" />
+        </Link>
+      </div>
+
+      {isPending ? (
+        <div className="p-4">
+          <AdminKpiGridSkeleton count={3} />
+        </div>
+      ) : sorted.length === 0 ? (
+        <div className="px-5 py-6 text-center">
+          <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            등록된 대회가 아직 없어요.
+          </p>
+        </div>
+      ) : (
+        <ul role="list" className="divide-y divide-[var(--border)]/70">
+          {sorted.map((t) => {
+            const action = tournamentQuickAction(t);
+            const schedule = formatAdminKstDateTimeShort(t.scheduledAt);
+            return (
+              <li
+                key={t.id}
+                className="flex items-center gap-2.5 sm:gap-3 px-4 sm:px-5 py-2.5 hover:bg-[var(--card-surface-muted)] transition-colors"
+              >
+                <div className="shrink-0">
+                  <AdminStatusPill status={t.status} label={tournamentStatusLabel(t.status)} />
+                </div>
+                <Link
+                  href={`/admin/tournaments/${encodeURIComponent(t.id)}`}
+                  className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+                >
+                  <span className="block truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]" title={t.title}>
+                    {t.title}
+                  </span>
+                  <span className="block truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                    {t.venue ? `${t.venue} · ` : ''}{schedule !== '—' ? schedule : '일정 미정'} · {t.registrationCount}팀
+                  </span>
+                </Link>
+                <Link
+                  href={action.href}
+                  aria-label={`${t.title} ${action.label}`}
+                  className="shrink-0 inline-flex items-center gap-1 min-h-[36px] sm:min-h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                >
+                  {action.label}
+                  <ArrowRight size={12} aria-hidden="true" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * 정규 리그 현황 패널 — 진행/대기 중인 정규 리그와 일정 보드 바로가기.
+ */
+function ActiveLeaguesPanel({
+  items,
+  isPending,
+}: {
+  items: V1AdminLeagueListItem[];
+  isPending: boolean;
+}) {
+  const sorted = [...items]
+    .sort((a, b) => {
+      const rank = (x: V1AdminLeagueListItem) =>
+        x.state === 'active' ? 0 : x.lifecycleStatus === 'open' || x.lifecycleStatus === 'closed' ? 1 : 2;
+      return rank(a) - rank(b);
+    })
+    .slice(0, 4);
+
+  return (
+    <section
+      aria-label="정규 리그 현황"
+      className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]"
+    >
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-[var(--border)]">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+            정규 리그 현황
+          </h2>
+          {!isPending && items.length > 0 && (
+            <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-muted)]">
+              {items.length}
+            </span>
+          )}
+        </div>
+        <Link
+          href="/admin/league-matches"
+          className="inline-flex items-center gap-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+        >
+          전체 리그
+          <ArrowRight size={12} aria-hidden="true" />
+        </Link>
+      </div>
+
+      {isPending ? (
+        <div className="p-4">
+          <AdminKpiGridSkeleton count={2} />
+        </div>
+      ) : sorted.length === 0 ? (
+        <div className="px-5 py-6 text-center">
+          <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            등록된 정규 리그가 아직 없어요.
+          </p>
+        </div>
+      ) : (
+        <ul role="list" className="divide-y divide-[var(--border)]/70">
+          {sorted.map((league) => (
+            <li
+              key={league.leagueId}
+              className="flex items-center gap-2.5 sm:gap-3 px-4 sm:px-5 py-2.5 hover:bg-[var(--card-surface-muted)] transition-colors"
+            >
+              <div className="shrink-0">
+                <AdminLeagueStatePill state={league.state} status={league.lifecycleStatus} />
+              </div>
+              <Link
+                href={`/admin/league-matches/${encodeURIComponent(league.leagueId)}`}
+                className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+              >
+                <span className="block truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]" title={league.title}>
+                  {league.title}
+                </span>
+                <span className="block truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                  {league.seriesTitle ? `${league.seriesTitle}${league.tierLabel ? ` · ${league.tierLabel}` : ''}` : '독립 리그'} · {league.teamCount}팀 · {league.fixtureCount}경기
+                </span>
+              </Link>
+              <Link
+                href={`/admin/league-matches/${encodeURIComponent(league.leagueId)}/schedule`}
+                aria-label={`${league.title} 일정 관리`}
+                className="shrink-0 inline-flex items-center gap-1 min-h-[36px] sm:min-h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] bg-[var(--surface-soft)] hover:bg-[var(--border)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              >
+                일정 관리
+                <ArrowRight size={12} aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function AdminOverviewPage() {
   const { data: inboxData, isPending: inboxPending, isError: inboxError, error: inboxErr, refetch: inboxRefetch } =
@@ -411,6 +620,8 @@ export default function AdminOverviewPage() {
     isError: opsError,
     refetch: opsRefetch,
   } = useV1AdminOpsSummary();
+  const { data: tournamentsData, isPending: tournamentsPending } = useV1AdminTournaments({ limit: 8 });
+  const { data: leaguesData, isPending: leaguesPending } = useV1AdminLeagueMatchList();
 
   const [viewTab, setViewTab] = useState<DashboardViewTab>('today');
   const [showNormalAlerts, setShowNormalAlerts] = useState(false);
@@ -441,27 +652,27 @@ export default function AdminOverviewPage() {
   return (
     <div className="flex flex-col gap-4">
       {/* ── Hero header + Primary creation actions ────────────────────────── */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
         <div className="min-w-0">
-          <h1 className="text-[length:var(--font-size-heading)] font-bold text-[var(--text-strong)] leading-tight">
+          <h1 className="text-[length:var(--font-size-subhead)] md:text-[length:var(--font-size-heading)] font-bold text-[var(--text-strong)] leading-tight">
             대시보드
           </h1>
-          <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+          <p className="mt-0.5 text-[length:var(--font-size-caption)] sm:text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
             미승인 신청 · 결과 확정 · 현장 이상 항목을 우선순위로 모았어요.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             href="/admin/league-matches/new"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="inline-flex min-h-[38px] md:min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             새 정규 리그
           </Link>
           <Link
             href="/admin/tournaments/new"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--button-fill-primary)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--button-text-primary)] hover:bg-[var(--blue600)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="inline-flex min-h-[38px] md:min-h-[36px] items-center gap-1.5 rounded-xl bg-[var(--button-fill-primary)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--button-text-primary)] hover:bg-[var(--blue600)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
-            <Plus size={16} aria-hidden="true" />
+            <Plus size={15} aria-hidden="true" />
             새 대회 만들기
           </Link>
         </div>
@@ -530,9 +741,11 @@ export default function AdminOverviewPage() {
             return (
               <button
                 key={item.key}
+                id={`dashboard-tab-${item.key}`}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls={`dashboard-panel-${item.key}`}
                 onClick={() => setViewTab(item.key)}
                 className={[
                   'min-h-[44px] px-3.5 text-[length:var(--font-size-body-sm)] font-semibold border-b-2 -mb-px transition-colors',
@@ -549,6 +762,12 @@ export default function AdminOverviewPage() {
         </div>
       </div>
 
+      <div
+        role="tabpanel"
+        id={`dashboard-panel-${viewTab}`}
+        aria-labelledby={`dashboard-tab-${viewTab}`}
+        className="flex flex-col gap-5"
+      >
       {viewTab === 'today' ? (
         <>
           <QuickActionsRow
@@ -557,15 +776,23 @@ export default function AdminOverviewPage() {
             tournamentsInProgress={inboxData?.tournamentsInProgress}
           />
 
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)] lg:items-start">
-            {/* ── 왼쪽 1.7fr 주 작업 공간: 할 일 KPI + 대회별 통합 대기열 ─── */}
-            <div className="min-w-0">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)] lg:items-start">
+            {/* ── 왼쪽 1.7fr 주 작업 공간: 할 일 KPI + 통합 대기열 + 대회/리그 현황 ── */}
+            <div className="min-w-0 flex flex-col gap-4">
               <InboxSection
                 data={inboxData}
                 isPending={inboxPending}
                 isError={inboxError}
                 error={inboxErr}
                 refetch={inboxRefetch}
+              />
+              <ActiveTournamentsPanel
+                items={tournamentsData?.items ?? []}
+                isPending={tournamentsPending}
+              />
+              <ActiveLeaguesPanel
+                items={leaguesData?.items ?? []}
+                isPending={leaguesPending}
               />
             </div>
 
@@ -895,6 +1122,7 @@ export default function AdminOverviewPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

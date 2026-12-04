@@ -134,10 +134,10 @@ function LeagueHub() {
         action={
           <Link
             href={activeTab === 'series' ? '/admin/league-series/new' : '/admin/league-matches/new'}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white"
+            className="inline-flex h-[40px] md:h-[36px] items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 text-[length:var(--font-size-label)] font-semibold text-white hover:bg-blue-600 transition-colors"
             style={{ color: 'var(--static-white)' }}
           >
-            <Plus size={16} aria-hidden="true" />
+            <Plus size={15} aria-hidden="true" />
             {activeTab === 'series' ? '리그 체계 만들기' : '리그 만들기'}
           </Link>
         }
@@ -147,7 +147,7 @@ function LeagueHub() {
       <div
         role="tablist"
         aria-label="리그 관리 항목"
-        className="tm-on-tint tm-content-enter mb-4 flex w-fit items-center gap-1 rounded-xl bg-[var(--surface-soft)] p-1"
+        className="tm-on-tint tm-content-enter mb-3.5 flex w-fit items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--grey150)] p-1"
       >
         {TABS.map((tab) => {
           const isActive = activeTab === tab.key;
@@ -163,7 +163,7 @@ function LeagueHub() {
               type="button"
               onClick={() => handleFiltersChange({ activeTab: tab.key })}
               className={[
-                'min-h-[44px] rounded-lg px-4 text-[length:var(--font-size-label)] font-medium transition-colors',
+                'min-h-[36px] md:min-h-[32px] rounded-lg px-3.5 text-[length:var(--font-size-label)] font-medium transition-colors',
                 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                 isActive
                   ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
@@ -308,6 +308,8 @@ function LeagueListTable({
       tableMaxWidth="max-w-none"
       fitContainer
       dense
+      stickyActions={false}
+      rowTone={(row) => (row.state === 'active' ? 'active' : undefined)}
       columns={[
         {
           key: 'title',
@@ -319,11 +321,11 @@ function LeagueListTable({
           header: '소속 · 티어',
           render: (row) =>
             row.seriesTitle ? (
-              <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-2xs font-semibold text-[var(--blue700)]">
+              <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--blue700)]">
                 {row.tierLabel ? `${row.seriesTitle} · ${row.tierLabel}` : row.seriesTitle}
               </span>
             ) : (
-              <span className="inline-flex rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-2xs font-semibold text-[var(--text-muted)]">
+              <span className="inline-flex rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
                 독립 리그
               </span>
             ),
@@ -333,6 +335,25 @@ function LeagueListTable({
         { key: 'teamCount', header: '참가 팀', render: (row) => `${row.teamCount}팀` },
         { key: 'fixtureCount', header: '대진 수', render: (row) => `${row.fixtureCount}경기` },
       ]}
+      renderMobileCard={(row) => (
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <AdminLeagueStatePill state={row.state} status={row.lifecycleStatus} />
+              <AdminVisibilityBadge isPublic={row.isPublic} />
+            </div>
+            <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+              {row.teamCount}팀 · {row.fixtureCount}경기
+            </span>
+          </div>
+          <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+            {row.title}
+          </p>
+          <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+            {row.seriesTitle ? (row.tierLabel ? `${row.seriesTitle} · ${row.tierLabel}` : row.seriesTitle) : '독립 리그'}
+          </p>
+        </div>
+      )}
       renderActions={(row) => (
         <LeagueRowVisibilityAction
           leagueId={row.leagueId}

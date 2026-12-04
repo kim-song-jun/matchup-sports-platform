@@ -28,6 +28,7 @@ vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: (_id: string, optio
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminTournament: () => mocks.tournament,
   useV1AdminTournamentRegistrations: () => mocks.registrations,
+  useSwitchV1AdminTournamentFormat: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 // 도구 줄의 계산과 그림은 각자의 시험이 있다 — 여기서는 페이지가 무엇을 어디에 엮는지만 본다.
 vi.mock('@/components/admin/bracket-canvas/use-bracket-tools', () => ({

@@ -101,15 +101,14 @@ const open = (name: string) => fireEvent.click(screen.getByRole('button', { name
 const item = (name: RegExp | string) => screen.getByRole('menuitem', { name });
 
 describe('BracketToolsBar — 데스크톱', () => {
-  it('1440·내용 있음: 상단 메뉴 3개+대진 공개와 데스크톱 빠른 실행 툴바를 함께 보이고, 768 태블릿에서는 빠른 툴바를 숨긴다', () => {
+  it('1440·내용 있음: 단일 통합 도구 줄에 보기 전환·메뉴 3개·대진 공개를 두고 중복 빠른 실행 줄은 두지 않는다', () => {
     renderBar();
     expect(screen.getByRole('tablist', { name: '대진 보기 방식' })).toBeInTheDocument();
     for (const label of ['팀 채우기', '경기', '시간·구장', '대진 공개']) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
-    const quickBar = screen.getByRole('toolbar', { name: '빠른 대진 작업' });
-    fireEvent.click(within(quickBar).getByRole('button', { name: '+ 경기 추가' }));
-    expect(screen.getByTestId('tools-dialog')).toHaveAttribute('data-mode', 'add');
+    expect(screen.queryByRole('toolbar', { name: '빠른 대진 작업' })).not.toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: '대진 작업 도구' })).toBeInTheDocument();
 
     cleanup();
     at(768);

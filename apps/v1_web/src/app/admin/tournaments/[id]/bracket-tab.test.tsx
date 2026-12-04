@@ -640,7 +640,7 @@ describe('BracketTab — 경기 일정 전체보기의 경기 이름', () => {
     const section = screen.getByRole('heading', { name: '경기 일정 전체보기' }).parentElement;
     if (!section) throw new Error('경기 일정 섹션을 찾지 못했어요.');
     const cardList = within(section).getByRole('list');
-    expect(cardList).toHaveClass('lg:hidden');
+    expect(cardList).toHaveClass('md:hidden');
     const card = within(cardList).getByRole('listitem');
     expect(within(card).getByText('강남FC')).toBeInTheDocument();
     expect(within(card).getByText('서초유나이티드')).toBeInTheDocument();

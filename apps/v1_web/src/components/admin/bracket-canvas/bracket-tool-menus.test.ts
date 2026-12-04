@@ -52,7 +52,7 @@ describe('buildBracketToolMenus — 형식별 항목', () => {
 
   it('stagePlan(league_knockouts): 팀 채우기는 단계·진출팀 관리뿐, 경기는 초기화뿐', () => {
     const result = menus({ format: 'league_knockouts', hasStagePlan: true });
-    expect(keys(result.teamFill)).toEqual(['stage-teams']);
+    expect(keys(result.teamFill)).toEqual(['stage-teams', 'stage-ranks']);
     expect(keys(result.match)).toEqual(['reset']);
     expect(keys(result.timeVenue)).toEqual(['time-assign', 'court-assign', 'unscheduled-only']);
   });

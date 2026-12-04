@@ -215,3 +215,6 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 목업 생성의 `format=staged`는 예선·본선 기본 구성을 만든 뒤 기존 단계 편집기로 세부 설정해요. 상태·결과 제한과 응답 계약은 [단계별 목업](./domains/tournaments.md#단계별-기본-목업-staged-2026-11-26)을 따라요.
 
 대진 초기화 POST는 정확한 confirmationText(초기화한다)를 요구하며, 변경 전 전체 대진 상태와 처리 결과 감사가 같은 트랜잭션에 저장된다. 상세는 tournaments 도메인 계약을 따른다.
+
+
+단계형 대회는 공식 결과가 모두 확정된 풀리그에서 동률 팀의 순서를 운영자가 확정할 수 있다. [대회 API 계약](./domains/tournaments.md)

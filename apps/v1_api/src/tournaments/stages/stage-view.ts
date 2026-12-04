@@ -16,6 +16,7 @@ export type StoredStagePlan = StagePlanDto & {
   periodSettings?: { stages?: Record<string, StagePeriodOverride>; pools?: Record<string, StagePeriodOverride> };
   automation?: { configuredByUserId: string };
   assignments?: Record<string, { sourceVersion: string; registrationIds: Array<string | null>; reason: string; at: string; draft?: boolean; overrideCandidates?: boolean }>;
+  rankDecisions?: Record<string, { rankVersion: string; registrationIds: string[]; reason: string }>;
 };
 export const stageHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function stagePlanDefinition(plan: StoredStagePlan | null | undefined): StagePlanDto | null {
@@ -92,12 +93,20 @@ export async function loadStageView(tx: Prisma.TransactionClient, tournamentId: 
         }
       }
     }
-    const fingerprint = stageHash({ sourceVersion, members, fixtures: own.map(f => [f.teamMatchId, f.homeRegistrationId, f.awayRegistrationId, f.teamMatch.status, f.teamMatch.game?.currentOfficialRevisionId]) });
+    const resultsFingerprint = stageHash({ sourceVersion, members, fixtures: own.map(f => [f.teamMatchId, f.homeRegistrationId, f.awayRegistrationId, f.teamMatch.status, f.teamMatch.game?.currentOfficialRevisionId]) });
+    const rankCandidates = ranks;
+    const rankVersion = stageHash({ resultsFingerprint, rankCandidates });
+    const decision = config.rankDecisions?.[pool.key];
+    const confirmedRankRegistrationIds = pool.format === 'league' && complete && decision?.rankVersion === rankVersion
+      ? decision.registrationIds : undefined;
+    if (confirmedRankRegistrationIds) ranks = confirmedRankRegistrationIds.map(id => [id]);
+    const fingerprint = confirmedRankRegistrationIds ? stageHash({ resultsFingerprint, confirmedRankRegistrationIds }) : resultsFingerprint;
     result.set(pool.key, { fingerprint, complete, ranks, stale });
     return { ...pool, sixTeam, stageKey: stage.key, stageName: stage.name, stageIndex, generated: own.length > 0 || ownSlots.length > 0 || groups.some(group => group.poolKey === pool.key),
       removedFixtures: Object.entries(config.removedFixtures ?? {}).filter(([, fixture]) => fixture.poolKey === pool.key && !fixture.replacementId).map(([id, fixture]) => ({ id, round: fixture.round, fixtureNumber: fixture.fixtureNumber })),
       slots: ownSlots.map(s => ({ id: s.id, position: s.position, registrationId: s.registrationId })), registrationIds: members,
       candidates, sourceVersion, stale, assigned, complete, ranks: complete ? ranks : [],
+      rankCandidates, rankVersion, confirmedRankRegistrationIds,
       started: own.some(f => f.teamMatch.status !== 'matched' || f.teamMatch.game?.state !== 'SCHEDULED' || f.teamMatch.game.currentOfficialRevisionId !== null || (f.teamMatch.game?._count.events ?? 0) > 0),
       standings: standings.filter(s => groups.some(g => g.id === s.groupId && g.poolKey === pool.key)),
       fixtureIds: own.map(f => f.teamMatchId),

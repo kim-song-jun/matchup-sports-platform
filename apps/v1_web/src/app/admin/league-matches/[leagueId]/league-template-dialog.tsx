@@ -356,7 +356,7 @@ export function LeagueTemplateDialog({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border)] px-5 py-3">
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--border)] px-5 pt-3 pb-[calc(0.75rem+var(--v1-shell-safe-bottom,0px))] lg:pb-3">
         <button type="button" onClick={onClose} disabled={isSubmitting} className="tm-btn tm-btn-sm tm-btn-outline" style={{ minHeight: 44 }}>
           취소
         </button>

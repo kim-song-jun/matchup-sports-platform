@@ -43,7 +43,7 @@ export function BracketInspectorDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
-        className="flex max-h-[90dvh] w-full flex-col overflow-y-auto overscroll-contain rounded-t-2xl bg-[var(--card-surface)] p-4 shadow-xl md:h-full md:max-h-dvh md:w-[440px] md:max-w-[92vw] md:rounded-none md:rounded-l-2xl md:p-5"
+        className="flex max-h-[90dvh] w-full flex-col overflow-y-auto overscroll-contain rounded-t-2xl bg-[var(--card-surface)] px-4 pt-4 pb-[calc(1rem+var(--v1-shell-safe-bottom,0px))] shadow-xl md:h-full md:max-h-dvh md:w-[440px] md:max-w-[92vw] md:rounded-none md:rounded-l-2xl md:p-5"
       >
         <div className="tm-filter-sheet-handle mb-2 md:hidden" aria-hidden="true" />
         {children}

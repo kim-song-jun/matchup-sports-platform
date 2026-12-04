@@ -386,7 +386,7 @@ export function LeagueManualFixtureModal({
         </div>
       </div>
 
-      <div className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 py-4">
+      <div className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 pt-4 pb-[calc(1rem+var(--v1-shell-safe-bottom,0px))] lg:pb-4">
         <button
           type="button"
           onClick={onClose}

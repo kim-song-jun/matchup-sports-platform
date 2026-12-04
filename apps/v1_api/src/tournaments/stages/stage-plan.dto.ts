@@ -35,6 +35,12 @@ export class StagePlanDto {
 export class StageVersionDto {
   @IsInt() @Min(0) expectedRevision!: number;
 }
+export class StageConfirmRankDto extends StageVersionDto {
+  @Matches(STAGE_KEY_PATTERN) poolKey!: string;
+  @IsString() @MaxLength(64) rankVersion!: string;
+  @IsArray() @ArrayMinSize(2) @ArrayMaxSize(64) @ArrayUnique() @IsUUID(undefined, { each: true }) registrationIds!: string[];
+  @IsString() @MaxLength(500) reason!: string;
+}
 export class StageAutomationDto extends StageVersionDto {
   @IsBoolean() enabled!: boolean;
 }

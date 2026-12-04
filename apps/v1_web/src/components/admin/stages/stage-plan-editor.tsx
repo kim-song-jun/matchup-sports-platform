@@ -11,7 +11,7 @@ import { DEFAULT_SIX_TEAM_DIRECT_FINAL_ORDER } from '@/lib/tournament-tie-break'
 import { ChevronDown } from 'lucide-react';
 export const stageControl = 'tm-input min-h-11 min-w-0 w-full';
 function groupToKnockoutStagePlan(teamCount: number): StagePlan {
-  const safeTeams = Math.max(4, Math.min(64, teamCount));
+  const safeTeams = Math.max(4, Math.min(128, teamCount));
   const poolCount = safeTeams >= 12 ? 4 : 2;
   const baseSize = Math.floor(safeTeams / poolCount);
   const rem = safeTeams % poolCount;
@@ -54,7 +54,7 @@ function groupToKnockoutStagePlan(teamCount: number): StagePlan {
 }
 
 function topBottomFinalsStagePlan(teamCount: number): StagePlan {
-  const safeTeams = Math.max(4, Math.min(64, teamCount));
+  const safeTeams = Math.max(4, Math.min(128, teamCount));
   const poolCount = 2;
   const baseSize = Math.floor(safeTeams / poolCount);
   const rem = safeTeams % poolCount;

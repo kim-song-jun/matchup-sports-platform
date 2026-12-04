@@ -66,7 +66,7 @@ export function CardActionLink({ card, action, liveBase, consoleQuery, compact =
     <Link
       href={actionHref(action, card, liveBase, consoleQuery)}
       aria-label={`${card.title} ${action.label}`}
-      className={`inline-flex ${compact ? 'min-h-7 h-7 px-2' : 'min-h-9 md:min-h-8 md:h-8 px-2.5'} shrink-0 items-center gap-1 whitespace-nowrap rounded-lg text-[length:var(--font-size-caption)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${toneClass}`}
+      className={`tm-tap-44 inline-flex ${compact ? 'min-h-7 h-7 px-2' : 'min-h-9 md:min-h-8 md:h-8 px-2.5'} shrink-0 items-center gap-1 whitespace-nowrap rounded-lg text-[length:var(--font-size-caption)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${toneClass}`}
     >
       {ACTION_ICON[action.kind]}
       {action.label}

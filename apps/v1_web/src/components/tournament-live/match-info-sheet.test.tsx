@@ -114,13 +114,13 @@ function renderSheet(over: { canAssignField?: boolean; card?: string; liveBase?:
 }
 
 describe('MatchInfoSheet', () => {
-  it('시간·상태·구장·확인할 것과 경기 콘솔 입구를 보여 주고, 시간은 대진 관리에서 바꾼다고 알린다', () => {
+  it('시간·상태·구장·확인할 것과 경기 콘솔 입구를 보여 주고, 시간·구장은 카드 더보기 메뉴에서 바꾼다고 알린다', () => {
     renderSheet();
 
     const dialog = screen.getByRole('dialog', { name: '경기 f9 경기 정보' });
     expect(within(dialog).getByText('예정')).toBeInTheDocument();
     expect(within(dialog).getByText('득점자 미기재')).toBeInTheDocument();
-    expect(within(dialog).getByText(/시간은 대진 관리에서 바꿔요\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/시간·구장 바꾸기.*시간과 구장을 바로 바꿀 수 있어요\./)).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: '경기 콘솔 열기' })).toHaveAttribute('href', '/admin/live/t-1/fixtures/f9/operate');
     expect(within(dialog).getByRole('combobox', { name: '경기 f9 구장' })).toHaveValue('f1');
   });

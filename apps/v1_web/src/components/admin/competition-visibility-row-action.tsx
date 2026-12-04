@@ -81,7 +81,7 @@ function CompetitionVisibilityRowAction({
           disabled={!canWrite || mutation.isPending}
           aria-label={canWrite ? `${title} ${verb}` : `${title} ${verb} — ${readOnlyReason}`}
           onClick={() => setOpen(true)}
-          className="tm-on-tint inline-flex min-h-[38px] md:min-h-[32px] md:h-[32px] items-center justify-center whitespace-nowrap rounded-lg bg-[var(--surface-soft)] px-2.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--grey300)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="tm-on-tint tm-tap-44 inline-flex min-h-[38px] md:min-h-[32px] md:h-[32px] items-center justify-center whitespace-nowrap rounded-lg bg-[var(--surface-soft)] px-2.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--grey300)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {verb}
         </button>

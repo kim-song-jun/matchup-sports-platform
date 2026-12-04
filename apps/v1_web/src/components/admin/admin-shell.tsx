@@ -232,7 +232,7 @@ function NavBadge({ count }: { count: number }) {
 /** 데스크톱 사이드바와 모바일 서랍이 같이 쓴다. 선택은 한쪽 색 띠가 아니라 옅은 배경으로 표시한다. */
 function sidebarLinkClass(active: boolean, collapsed = false): string {
   return [
-    'tm-admin-sidebar-link mx-2 flex min-h-[44px] items-center rounded-lg py-3 text-sm transition-colors lg:min-h-[36px] lg:py-2',
+    'tm-admin-sidebar-link mx-2 flex min-h-[44px] items-center rounded-lg py-2 text-sm transition-colors',
     collapsed ? 'justify-center px-2' : 'gap-3 px-2',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
     active
@@ -501,7 +501,9 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
       if (window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '1') {
         setSidebarCollapsed(true);
       }
-    } catch { /* ignore storage restrictions */ }
+    } catch (err) {
+      console.warn('[admin-shell] sidebar state storage failed:', err);
+    }
   }, []);
 
   const toggleSidebar = useCallback(() => {
@@ -509,7 +511,9 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
       const next = !prev;
       try {
         window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, next ? '1' : '0');
-      } catch { /* ignore */ }
+      } catch (err) {
+        console.warn('[admin-shell] sidebar state storage failed:', err);
+      }
       return next;
     });
   }, []);

@@ -391,7 +391,7 @@ describe('BracketTab — 진출 연결 출처 선택', () => {
     bracketSlots = [];
     renderTab();
 
-    const semiRow = screen.getByRole('row', { name: /4강 3번 경기 수정/ });
+    const semiRow = screen.getByRole('row', { name: /^4강 3 / });
     fireEvent.click(within(semiRow).getByRole('button', { name: '진출 연결' }));
     const dialog = await screen.findByRole('dialog', { name: '진출 경기 연결' });
     fireEvent.change(within(dialog).getByLabelText('홈 자리'), { target: { value: 'q1' } });

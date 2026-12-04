@@ -11,8 +11,15 @@ import { buildLeagueFixtureTitles } from '@/components/tournament-result-review/
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { canAssignOperations, useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { ErrorState } from '@/components/v1-ui/primitives';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
-import { useV1TournamentFields, useV1TournamentStaffAssignments } from '@/hooks/use-v1-api';
+import {
+  useV1TournamentFields,
+  useV1TournamentStaffAssignments,
+  useV1UpdateFixture,
+  useV1UpdateLeagueFixture,
+} from '@/hooks/use-v1-api';
+import { kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/stage-tie-notice';
 import { OPERATIONS_BOARD_POLL_INTERVAL_MS } from '@/lib/operations-board-polling';
@@ -29,6 +36,7 @@ import { OperationsBoardPhoneHeader, type ParticipantView } from './operations-b
 import { OperationsListView } from './operations-list-view';
 import { OperationsPhoneList } from './operations-phone-list';
 import { OperationsTimeline } from './operations-timeline';
+import { OpsCalendarSlotSheet, type CalendarSlotTarget } from './ops-calendar-slot-sheet';
 import { OpsFixtureTimeSheet } from './ops-fixture-time-sheet';
 import {
   NO_FIELD_KEY,
@@ -106,7 +114,11 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const [onlyChecks, setOnlyChecks] = useState(false);
   const [infoFixtureId, setInfoFixtureId] = useState<string | null>(null);
   const [timeFixtureId, setTimeFixtureId] = useState<string | null>(null);
+  const [slotTarget, setSlotTarget] = useState<CalendarSlotTarget | null>(null);
   const { toasts, showToast, dismiss } = useAdminToast();
+  const { confirm, ConfirmModal } = useConfirm();
+  const updateTournamentFixture = useV1UpdateFixture(tournamentId);
+  const updateLeagueFixture = useV1UpdateLeagueFixture(tournamentId);
 
   const fixturesById = useMemo(() => new Map((tournament.data?.fixtures ?? []).map((f) => [f.id, f] as const)), [tournament.data?.fixtures]);
   const leagueTitles = useMemo(() => buildLeagueFixtureTitles(tournament.data?.leagueFixtures), [tournament.data?.leagueFixtures]);
@@ -187,10 +199,68 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const infoCard = infoFixtureId === null ? null : (cards.find((card) => card.fixtureId === infoFixtureId) ?? null);
   const openInfo = useCallback((card: BoardCard) => setInfoFixtureId(card.fixtureId), []);
   // 시간·구장 저장(`PATCH /admin/fixtures/:id`)은 구장 배정과 같은 두 역할만 통과한다. 정규 리그 경기는 리그 일정 화면에서 바꾼다.
-  const canEditFixtureTime = canAssignOperations(role) && tournament.data?.kind !== 'regular_league';
+  const isRegularLeague = tournament.data?.kind === 'regular_league';
+  const canEditFixtureTime = canAssignOperations(role) && !isRegularLeague;
+  const canQuickEditCalendar =
+    activeDay !== null && (isRegularLeague ? role === 'PLATFORM_OPS' : canAssignOperations(role));
   const timeCard = timeFixtureId === null ? null : (cards.find((card) => card.fixtureId === timeFixtureId) ?? null);
   const openFixtureTime = useCallback((card: BoardCard) => setTimeFixtureId(card.fixtureId), []);
   const onEditFixtureTime = canEditFixtureTime ? openFixtureTime : undefined;
+  const rescheduleBusy = updateTournamentFixture.isPending || updateLeagueFixture.isPending;
+
+  const handleQuickReschedule = useCallback(
+    async (fixtureId: string, target: { fieldKey: string; timeLabel: string }) => {
+      if (!activeDay || rescheduleBusy) return;
+      const targetCard = cards.find((c) => c.fixtureId === fixtureId);
+      if (!targetCard) return;
+      const scheduledAt = kstDatetimeLocalToIso(`${activeDay}T${target.timeLabel}`);
+      if (!scheduledAt) return;
+      const nextFieldId = target.fieldKey === NO_FIELD_KEY ? null : target.fieldKey;
+      const targetAtMs = Date.parse(scheduledAt);
+      const clash =
+        nextFieldId === null
+          ? null
+          : (cards.find(
+              (other) =>
+                other.fixtureId !== fixtureId &&
+                other.state !== 'cancelled' &&
+                other.item.fieldId === nextFieldId &&
+                other.item.scheduledAt !== null &&
+                Date.parse(other.item.scheduledAt) === targetAtMs,
+            ) ?? null);
+      if (clash !== null) {
+        const ok = await confirm({
+          title: '시간·구장이 겹쳐요',
+          message: `${clash.title} 경기와 같은 시간·구장에 배정해요. 그대로 옮길까요?`,
+          confirmLabel: '그대로 이동',
+        });
+        if (!ok) return;
+      }
+      const fieldName =
+        target.fieldKey === NO_FIELD_KEY
+          ? '구장 미정'
+          : (columnsAll.find((col) => col.key === target.fieldKey)?.name ?? '선택 구장');
+      try {
+        if (isRegularLeague) {
+          await updateLeagueFixture.mutateAsync({
+            teamMatchId: fixtureId,
+            body: { startsAt: scheduledAt, fieldId: nextFieldId },
+          });
+        } else {
+          await updateTournamentFixture.mutateAsync({
+            fixtureId,
+            scheduledAt,
+            fieldId: nextFieldId,
+          });
+        }
+        setSlotTarget(null);
+        showToast(`${targetCard.title} · ${target.timeLabel} (${fieldName})으로 옮겼어요.`, 'success');
+      } catch (err) {
+        showToast(extractErrorMessage(err, '경기 시간·구장을 옮기지 못했어요.'), 'error');
+      }
+    },
+    [activeDay, cards, columnsAll, confirm, isRegularLeague, rescheduleBusy, showToast, updateLeagueFixture, updateTournamentFixture],
+  );
   const renderCard = (card: BoardCard, showField = false, variant: 'calendar' | 'list' = 'list') => (
     <BoardCardView
       key={card.fixtureId}
@@ -458,6 +528,9 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                   cards={dayShown}
                   nowTimeLabel={nowTimeLabel}
                   dayKey={activeDay}
+                  canQuickEdit={canQuickEditCalendar}
+                  onRescheduleCard={(fixtureId, target) => void handleQuickReschedule(fixtureId, target)}
+                  onSlotClick={canQuickEditCalendar ? (target) => setSlotTarget(target) : undefined}
                   renderCard={(card) => renderCard(card, false, 'calendar')}
                 />
               ) : (
@@ -477,10 +550,35 @@ export function OperationsBoardClient({ tournamentId }: Props) {
               )}
               {unscheduledShown.length > 0 ? (
                 <section aria-labelledby={bundleHeadingId} className="flex flex-col gap-2">
-                  <h2 id={bundleHeadingId} className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
-                    시간 미정 {unscheduledShown.length}
-                  </h2>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{unscheduledShown.map((card) => renderCard(card, true))}</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id={bundleHeadingId} className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+                      시간 미정 {unscheduledShown.length}
+                    </h2>
+                    {canQuickEditCalendar && isDesktop ? (
+                      <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                        위 시간표 빈 칸을 누르거나 카드를 끌어다 시간·구장을 배정할 수 있어요
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {unscheduledShown.map((card) =>
+                      canQuickEditCalendar ? (
+                        <div
+                          key={card.fixtureId}
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData('text/plain', card.fixtureId);
+                            e.dataTransfer.effectAllowed = 'move';
+                          }}
+                          className="cursor-grab active:cursor-grabbing"
+                        >
+                          {renderCard(card, true)}
+                        </div>
+                      ) : (
+                        renderCard(card, true)
+                      ),
+                    )}
+                  </div>
                 </section>
               ) : null}
             </>
@@ -495,11 +593,24 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         canAssignField={canAssignOperations(role)}
         liveBase={liveBase}
         consoleQuery={consoleQuery}
-        isLeague={tournament.data?.kind === 'regular_league'}
+        isLeague={isRegularLeague}
+        onEditFixtureTime={onEditFixtureTime}
         onToast={showToast}
         onClose={() => setInfoFixtureId(null)}
       />
       <OpsFixtureTimeSheet card={timeCard} tournamentId={tournamentId} onClose={() => setTimeFixtureId(null)} />
+      <OpsCalendarSlotSheet
+        slot={slotTarget}
+        dayLabel={activeDay ? formatDayLabel(activeDay) : ''}
+        cards={cards}
+        busy={rescheduleBusy}
+        onAssignFixture={(fixtureId) => {
+          if (!slotTarget) return;
+          void handleQuickReschedule(fixtureId, { fieldKey: slotTarget.fieldKey, timeLabel: slotTarget.timeLabel });
+        }}
+        onClose={() => setSlotTarget(null)}
+      />
+      {ConfirmModal}
       <AdminToasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );

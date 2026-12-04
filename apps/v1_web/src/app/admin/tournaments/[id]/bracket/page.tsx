@@ -1,6 +1,7 @@
 'use client';
 import { FixtureAssignmentWorkspace } from '@/components/admin/bracket-canvas/fixture-assignment-workspace';
 import { BracketEmptyState } from '@/components/admin/bracket-canvas/bracket-empty-state';
+import { StagePlanVisualFlow } from '@/components/admin/stages/stage-plan-visual-flow';
 import { BracketToolsBar } from '@/components/admin/bracket-canvas/bracket-tools-bar';
 import { useBracketTools } from '@/components/admin/bracket-canvas/use-bracket-tools';
 import { useBracketViewControls } from '@/components/admin/bracket-canvas/use-bracket-view-controls';
@@ -107,32 +108,55 @@ function BracketPageBody() {
   const changeView = (next: BracketView) => router.replace(viewHref(next), { scroll: false });
 
   const body = view === 'canvas' && tools.isEmpty ? (
-    <BracketEmptyState
-      canWrite={canWrite}
-      create={tools.create}
-      onCreate={tools.openCreate}
-      sixTeamNotice={tournament?.format === 'knockout' && tournament.teamCount === 6 && !tournament.sixTeamMode}
-      infoHref={tournamentInfoHref(tournamentId, 'rules', basePath)}
-      listHref={tournament?.format !== 'league_knockouts' ? viewHref('list') : undefined}
-      format={tournament?.format}
-      hasStagePlan={staged}
-      teamCount={tournament?.teamCount}
-      onOpenFormatSwitch={canSwitchFormat ? () => setFormatSwitchOpen(true) : undefined}
-    />
+    <div className="flex flex-col gap-3">
+      {tournament?.stagePlan ? (
+        <StagePlanVisualFlow
+          plan={tournament.stagePlan}
+          mode="navigate"
+          selectedPoolKey={pool?.key}
+          onSelectPool={() => openStagePool('')}
+        />
+      ) : null}
+      <BracketEmptyState
+        canWrite={canWrite}
+        create={tools.create}
+        onCreate={tools.openCreate}
+        sixTeamNotice={tournament?.format === 'knockout' && tournament.teamCount === 6 && !tournament.sixTeamMode}
+        infoHref={tournamentInfoHref(tournamentId, 'rules', basePath)}
+        listHref={tournament?.format !== 'league_knockouts' ? viewHref('list') : undefined}
+        format={tournament?.format}
+        hasStagePlan={staged}
+        teamCount={tournament?.teamCount}
+        onOpenFormatSwitch={canSwitchFormat ? () => setFormatSwitchOpen(true) : undefined}
+      />
+    </div>
   ) : (
     <div className="flex flex-col gap-4">
       {view === 'canvas' && stage && pool && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 tm-text-label">단계
-            <select className="tm-input" value={stage.key} onChange={event => { setStageKey(event.target.value); setPoolKey(''); }}>
-              {stages.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
-            </select>
-          </label>
-          <label className="grid gap-1 tm-text-label">편성
-            <select className="tm-input" value={pool.key} onChange={event => setPoolKey(event.target.value)}>
-              {stage.pools.map(item => <option key={item.key} value={item.key}>{item.name} · {item.format === 'league' ? '풀리그' : '토너먼트'}</option>)}
-            </select>
-          </label>
+        <div className="flex flex-col gap-3">
+          {tournament?.stagePlan ? (
+            <StagePlanVisualFlow
+              plan={tournament.stagePlan}
+              mode="navigate"
+              selectedPoolKey={pool.key}
+              onSelectPool={(nextStageKey, nextPoolKey) => {
+                setStageKey(nextStageKey);
+                setPoolKey(nextPoolKey);
+              }}
+            />
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 tm-text-label">단계
+              <select className="tm-input" value={stage.key} onChange={event => { setStageKey(event.target.value); setPoolKey(''); }}>
+                {stages.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 tm-text-label">편성
+              <select className="tm-input" value={pool.key} onChange={event => setPoolKey(event.target.value)}>
+                {stage.pools.map(item => <option key={item.key} value={item.key}>{item.name} · {item.format === 'league' ? '풀리그' : '토너먼트'}</option>)}
+              </select>
+            </label>
+          </div>
         </div>
       )}
       {view === 'canvas' ? (

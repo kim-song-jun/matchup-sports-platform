@@ -94,7 +94,7 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
 });
 
-function renderSheet(over: { canAssignField?: boolean; card?: string; liveBase?: string; consoleQuery?: string } = {}) {
+function renderSheet(over: { canAssignField?: boolean; card?: string; liveBase?: string; consoleQuery?: string; onEditFixtureTime?: (c: ReturnType<typeof cards>[number]) => void; onClose?: () => void } = {}) {
   const all = cards();
   const card = all.find((c) => c.fixtureId === (over.card ?? 'f9')) ?? null;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -107,7 +107,8 @@ function renderSheet(over: { canAssignField?: boolean; card?: string; liveBase?:
         canAssignField={over.canAssignField ?? true}
         liveBase={over.liveBase ?? '/admin/live/t-1'}
         consoleQuery={over.consoleQuery ?? ''}
-        onClose={() => {}}
+        onEditFixtureTime={over.onEditFixtureTime}
+        onClose={over.onClose ?? (() => {})}
       />
     </QueryClientProvider>,
   );
@@ -123,6 +124,17 @@ describe('MatchInfoSheet', () => {
     expect(within(dialog).getByText(/시간·구장 바꾸기.*시간과 구장을 바로 바꿀 수 있어요\./)).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: '경기 콘솔 열기' })).toHaveAttribute('href', '/admin/live/t-1/fixtures/f9/operate');
     expect(within(dialog).getByRole('combobox', { name: '경기 f9 구장' })).toHaveValue('f1');
+  });
+
+  it('onEditFixtureTime이 주어지면 시트 안에서 시간·구장 바꾸기를 바로 열 수 있다', async () => {
+    const user = userEvent.setup();
+    const onEditFixtureTime = vi.fn();
+    const onClose = vi.fn();
+    renderSheet({ onEditFixtureTime, onClose });
+
+    await user.click(screen.getByRole('button', { name: '시간·구장 바꾸기' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onEditFixtureTime).toHaveBeenCalledWith(expect.objectContaining({ fixtureId: 'f9' }));
   });
 
   it('스태프 표면에서는 경기 콘솔 링크가 출처 쿼리를 싣는다', () => {

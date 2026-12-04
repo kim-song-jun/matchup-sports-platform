@@ -26,6 +26,11 @@
   .tm-filter-sheet-handle {
     display: none;
   }
+
+  .tm-filter-sheet:has(.tm-filter-sheet-handle) .tm-filter-sheet-head {
+    --tm-filter-sheet-head-cover: 12px;
+    top: 0;
+  }
 }
 
 /* ─── Desktop (≥1024): full desktop shell ──────────────────────────────────── */

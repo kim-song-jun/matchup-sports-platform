@@ -1,10 +1,12 @@
 'use client';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/v1-ui/button';
 import { AlertBanner, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { initialStagePlan, rankedLeagueStagePlan, stagePlanCounts, stagePlanError } from '@/lib/stage-plan';
 import { randomUuid } from '@/lib/uuid';
 import type { StagePlan, StagePool } from '@/types/stage-plan';
+import { StagePlanVisualFlow } from './stage-plan-visual-flow';
 import { StageSourceEditor } from './stage-source-editor';
 import { SixTeamOrderEditor } from '@/components/admin/tournaments/six-team-order-editor';
 import { DEFAULT_SIX_TEAM_DIRECT_FINAL_ORDER } from '@/lib/tournament-tie-break';
@@ -112,9 +114,45 @@ function topBottomFinalsStagePlan(teamCount: number): StagePlan {
 
 export function StagePlanEditor({ value, onChange, disabled = false }: { value: StagePlan; onChange: (plan: StagePlan) => void; disabled?: boolean }) {
   const { confirm, ConfirmModal } = useConfirm();
+  const [focusedPoolKey, setFocusedPoolKey] = useState<string | undefined>(value.stages[0]?.pools[0]?.key);
+  const poolRefs = useRef(new Map<string, HTMLDetailsElement>());
   const counts = stagePlanCounts(value), error = stagePlanError(value);
   const edit = (si: number, pi: number, patch: Partial<StagePool>) => onChange({ ...value, stages: value.stages.map((s, i) => i !== si ? s : { ...s, pools: s.pools.map((p, j) => j !== pi ? p : { ...p, ...patch }) }) });
   const makePool = (name: string, index: number): StagePool => ({ key: randomUuid(), name, format: 'league', capacity: 2, legs: 1, sources: index === 0 ? [] : [{ poolKey: '', rank: 1 }, { poolKey: '', rank: 1 }] });
+  const focusPool = (_stageKey: string, poolKey: string) => {
+    setFocusedPoolKey(poolKey);
+    const el = poolRefs.current.get(poolKey);
+    if (el) {
+      el.open = true;
+      el.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+  const togglePoolFormat = (si: number, pi: number) => {
+    const pool = value.stages[si]?.pools[pi];
+    if (!pool) return;
+    edit(si, pi, {
+      format: pool.format === 'league' ? 'knockout' : 'league',
+      legs: 1,
+      thirdPlace: false,
+      sixTeamFinalBye: false,
+      sixTeamDirectFinalOrder: undefined,
+      seeding: 'fixed',
+    });
+  };
+  const addPoolAtStage = (si: number) => {
+    onChange({
+      ...value,
+      stages: value.stages.map((s, i) =>
+        i === si ? { ...s, pools: [...s.pools, makePool(`편성 ${s.pools.length + 1}`, si)] } : s,
+      ),
+    });
+  };
+  const addStage = () => {
+    onChange({
+      ...value,
+      stages: [...value.stages, { key: randomUuid(), name: `${value.stages.length + 1}단계`, pools: [makePool('본선 편성', value.stages.length)] }],
+    });
+  };
   async function applyPreset(next: StagePlan) {
     if (await confirm({ title: '대회 구성을 바꿀까요?', message: '현재 단계와 편성을 선택한 템플릿으로 바꿔요.', confirmLabel: '구성 바꾸기' })) onChange(next);
   }
@@ -129,9 +167,27 @@ export function StagePlanEditor({ value, onChange, disabled = false }: { value: 
         <Button type="button" variant="neutral" onClick={() => void applyPreset(topBottomFinalsStagePlan(counts.teams))}>조별리그 → 상위·하위 결선</Button>
         <Button type="button" variant="neutral" onClick={() => void applyPreset(rankedLeagueStagePlan())}>20팀 순위별 리그 템플릿</Button>
       </div>
+      <StagePlanVisualFlow
+        plan={value}
+        mode="edit"
+        selectedPoolKey={focusedPoolKey}
+        disabled={disabled}
+        onSelectPool={focusPool}
+        onTogglePoolFormat={togglePoolFormat}
+        onAddPool={addPoolAtStage}
+        onAddStage={addStage}
+      />
       {value.stages.map((stage, si) => <section key={stage.key} className="min-w-0 space-y-4 border-t border-[var(--border)] pt-4">
         <label className="block tm-text-label">{si + 1}단계 이름<input className={stageControl} maxLength={60} value={stage.name} onChange={e => onChange({ ...value, stages: value.stages.map((s, i) => i === si ? { ...s, name: e.target.value } : s) })} /></label>
-        {stage.pools.map((pool, pi) => <details key={pool.key} open={stage.pools.length === 1} className="group min-w-0 space-y-3 rounded-xl bg-[var(--surface-soft)] p-4">
+        {stage.pools.map((pool, pi) => <details
+          key={pool.key}
+          ref={(node) => {
+            if (node) poolRefs.current.set(pool.key, node);
+            else poolRefs.current.delete(pool.key);
+          }}
+          open={stage.pools.length === 1}
+          className="group min-w-0 space-y-3 rounded-xl bg-[var(--surface-soft)] p-4"
+        >
           <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 tm-text-label"><span>{pool.name} · {pool.capacity}팀 · {pool.format === 'league' ? '풀리그' : '토너먼트'}</span><ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
           <div className="grid gap-3 sm:grid-cols-2"><label className="tm-text-label">편성 이름<input className={stageControl} maxLength={60} value={pool.name} onChange={e => edit(si, pi, { name: e.target.value })} /></label>
           <label className="tm-text-label">경기 방식<select className={stageControl} value={pool.format} onChange={e => edit(si, pi, { format: e.target.value as StagePool['format'], legs: 1, thirdPlace: false, sixTeamFinalBye: false, sixTeamDirectFinalOrder: undefined, seeding: 'fixed' })}><option value="league">풀리그</option><option value="knockout">토너먼트</option></select></label>

@@ -22,6 +22,7 @@ interface MatchInfoSheetProps {
   liveBase: string;
   consoleQuery: string;
   isLeague?: boolean;
+  onEditFixtureTime?: (card: BoardCard) => void;
   onToast?: (message: string, variant?: 'success' | 'error') => void;
   onClose: () => void;
 }
@@ -35,7 +36,7 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, consoleQuery, isLeague, onToast, onClose }: MatchInfoSheetProps & { card: BoardCard }) {
+function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, consoleQuery, isLeague, onEditFixtureTime, onToast, onClose }: MatchInfoSheetProps & { card: BoardCard }) {
   const pathname = usePathname();
   const tournamentId = card.item.tournamentId;
   const assign = useV1AssignFixtureField(tournamentId);
@@ -96,7 +97,7 @@ function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, conso
   const selectId = `info-field-${card.fixtureId}`;
 
   return (
-    <div className="flex flex-col gap-4 px-4 pb-6">
+    <div className="flex flex-col gap-4 px-4 pt-2 pb-6">
       <dl className="flex flex-col gap-2">
         <InfoRow label="시간">{card.item.scheduledAt ? formatAdminKstDateTime(card.item.scheduledAt) : '시간 미정'}</InfoRow>
         <InfoRow label="상태">
@@ -140,13 +141,27 @@ function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, conso
           {error}
         </p>
       ) : null}
-      <Link
-        href={consoleHref}
-        onClick={overlayLinkClick(consoleHref, pathname, onClose)}
-        className="inline-flex min-h-11 items-center justify-center rounded-xl bg-[var(--button-fill-primary)] px-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--button-text-primary)] transition-colors hover:bg-[var(--button-fill-primary-hover)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-      >
-        경기 콘솔 열기
-      </Link>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Link
+          href={consoleHref}
+          onClick={overlayLinkClick(consoleHref, pathname, onClose)}
+          className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-[var(--button-fill-primary)] px-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--button-text-primary)] transition-colors hover:bg-[var(--button-fill-primary-hover)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+        >
+          경기 콘솔 열기
+        </Link>
+        {onEditFixtureTime ? (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onEditFixtureTime(card);
+            }}
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          >
+            시간·구장 바꾸기
+          </button>
+        ) : null}
+      </div>
       <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         {isLeague
           ? '정규 리그 경기 시간은 리그 일정 화면에서 바꿔요.'

@@ -166,6 +166,18 @@ describe('TeamMatchOperateConsole — source binding and ordinary host actions',
     }));
   });
 
+  it('pins the score card to the viewport top because this page has no app header above it', async () => {
+    mountOrdinaryConsole();
+    await screen.findByRole('group', { name: '경기 진행 조작' });
+
+    // 이 화면에는 위에 앱 헤더가 없다 — 52px 아래에 붙이면 카드가 본래 자리(16px)에서 밀려 내려와
+    // 바로 아래의 연결 상태 줄을 처음부터 덮는다.
+    const scoreCard = document.querySelector('[data-console-guide="overview"]');
+    expect(scoreCard).not.toBeNull();
+    expect(scoreCard).toHaveClass('top-0');
+    expect(scoreCard?.className).not.toMatch(/top-\[52px\]/);
+  });
+
   it('does not expose live controls or roster data when the returned Game does not match the TeamMatch', () => {
     mountOrdinaryConsole(ordinaryGameDetail({ id: 'game-other' }));
 

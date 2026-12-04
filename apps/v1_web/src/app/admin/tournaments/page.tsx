@@ -99,15 +99,15 @@ function AdminTournamentsPageContent() {
             <div className="flex flex-wrap gap-2">
             <Link
               href="/admin/tournaments/new"
-              className="inline-flex items-center gap-2 h-[44px] px-4 rounded-xl text-[length:var(--font-size-label)] font-semibold text-white bg-blue-500 hover:bg-blue-600 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="inline-flex items-center gap-1.5 h-[40px] md:h-[36px] px-3.5 rounded-xl text-[length:var(--font-size-label)] font-semibold text-white bg-blue-500 hover:bg-blue-600 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               // 앵커에서는 Tailwind 글자색이 죽는다 — anchor-text-color.test.ts 참조
               style={{ color: 'var(--static-white)' }}
               aria-label="새 대회 만들기"
             >
-              <Plus size={16} aria-hidden="true" />
+              <Plus size={15} aria-hidden="true" />
               대회 만들기
             </Link>
-            <Link href="/admin/league-matches/new" className="tm-btn tm-btn-md tm-btn-neutral">정규 리그 만들기</Link>
+            <Link href="/admin/league-matches/new" className="inline-flex items-center justify-center h-[40px] md:h-[36px] px-3.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors whitespace-nowrap">정규 리그 만들기</Link>
             </div>
           ) : undefined
         }
@@ -138,8 +138,9 @@ function AdminTournamentsPageContent() {
             tableMaxWidth="max-w-none"
             fitContainer
             dense
+            stickyActions={false}
             rowTone={(row) =>
-              row.status === 'cancelled' ? 'danger' : row.status === 'closed' ? 'warning' : undefined
+              row.status === 'in_progress' ? 'active' : row.status === 'cancelled' ? 'danger' : undefined
             }
             columns={[
               {
@@ -180,9 +181,13 @@ function AdminTournamentsPageContent() {
                 header: '대회',
                 render: (row) => (
                   <div className="min-w-[160px]">
-                    <span className="block truncate font-medium text-[var(--text-strong)]" title={row.title}>
+                    <Link
+                      href={`/admin/tournaments/${encodeURIComponent(row.id)}`}
+                      className="block truncate font-semibold text-[var(--text-strong)] hover:text-[var(--blue700)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+                      title={row.title}
+                    >
                       {row.title}
-                    </span>
+                    </Link>
                     {row.venue ? (
                       <span className="block truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
                         {row.venue}
@@ -222,8 +227,45 @@ function AdminTournamentsPageContent() {
                 ),
               },
             ]}
+            renderMobileCard={(row) => {
+              const { start } = formatDateRange(row.scheduledAt, row.scheduledEndAt);
+              return (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />
+                      <AdminVisibilityBadge
+                        isPublic={row.isPublic ?? true}
+                        hiddenReason={tournamentVisibilityHiddenReason(row.status)}
+                      />
+                    </div>
+                    <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                      {start}
+                    </span>
+                  </div>
+                  <Link
+                    href={`/admin/tournaments/${encodeURIComponent(row.id)}`}
+                    className="block truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]"
+                  >
+                    {row.title}
+                  </Link>
+                  <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                    {row.venue ? `${row.venue} · ` : ''}마감 {formatAdminKstDateTimeShort(row.registrationDeadlineAt)} · {row.registrationCount}팀 · {formatEntryFee(row.entryFee)}
+                  </p>
+                </div>
+              );
+            }}
             renderActions={(row) => (
               <>
+                {row.status === 'in_progress' && (
+                  <Link
+                    href={`/admin/live/${encodeURIComponent(row.id)}/operations`}
+                    aria-label={`${row.title} 운영 보드`}
+                    className="inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  >
+                    운영 보드
+                  </Link>
+                )}
                 <TournamentRowVisibilityAction
                   tournamentId={row.id}
                   title={row.title}
@@ -235,8 +277,8 @@ function AdminTournamentsPageContent() {
                   href={`/admin/tournaments/${row.id}`}
                   aria-label={`${row.title} 상세 보기`}
                   className={[
-                    'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg',
-                    'tm-on-tint text-[length:var(--font-size-label)] font-medium text-[var(--text-muted)] bg-[var(--surface-soft)]',
+                    'inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg',
+                    'tm-on-tint text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] bg-[var(--surface-soft)]',
                     'hover:bg-[var(--grey300)] transition-colors whitespace-nowrap',
                     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                   ].join(' ')}

@@ -53,7 +53,7 @@ function TitleButton({ card, onOpenInfo }: { card: BoardCard; onOpenInfo: (card:
       type="button"
       aria-label={`${card.title} 경기 정보`}
       onClick={() => onOpenInfo(card)}
-      className="min-h-11 min-w-0 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+      className="tm-tap-44 min-h-10 md:min-h-8 min-w-0 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
     >
       <span className="block break-keep break-words font-medium text-[var(--text-strong)]">{card.title}</span>
       {card.subtitle ? <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{card.subtitle}</span> : null}

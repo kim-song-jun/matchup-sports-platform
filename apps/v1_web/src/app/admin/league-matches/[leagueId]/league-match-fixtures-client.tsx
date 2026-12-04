@@ -331,7 +331,7 @@ export default function LeagueMatchFixturesClient({
   // 정수가 아닌 입력이 하나라도 있으면 제안·계산 카드를 아예 숨긴다 — ?? 폴백(휴식 0·한 라운드)으로
   // 계산하면 사용자가 입력한 값과 다른 결과를 "정상 계산"처럼 보여주게 된다.
   const timingSuggestion =
-    !hasInvalidTimingInput && dayOfWeek !== '' && time.trim() !== '' && endTime.trim() !== '' && durationValue !== null
+    !hasInvalidTimingInput && (dayOfWeek !== '' || selectedDates.length > 0) && time.trim() !== '' && endTime.trim() !== '' && durationValue !== null
       ? suggestGamesPerDay({
           startTime: time,
           endTime,
@@ -344,7 +344,7 @@ export default function LeagueMatchFixturesClient({
   // 메시지('리그에 등록된 팀이 2개 미만이에요')가 정확한 원인을 알려준다.
   const showTimingNoFit =
     !hasInvalidTimingInput && teamCount >= 2 &&
-    dayOfWeek !== '' && time.trim() !== '' && endTime.trim() !== '' && durationValue !== null && timingSuggestion === null;
+    (dayOfWeek !== '' || selectedDates.length > 0) && time.trim() !== '' && endTime.trim() !== '' && durationValue !== null && timingSuggestion === null;
   // B안: 현재 폼 값 그대로의 "하루 운영 계산" — 하루 경기 수를 안 채웠으면 서버 기본값(한 라운드)으로 보여준다.
   const dailyPlan =
     !hasInvalidTimingInput && durationValue !== null
@@ -352,7 +352,7 @@ export default function LeagueMatchFixturesClient({
           gameDurationMinutes: durationValue,
           breakMinutes: breakValue ?? 0,
           gamesPerDay: gamesPerDayValue ?? gamesPerRound,
-          startTime: dayOfWeek !== '' && time.trim() !== '' ? time : undefined,
+          startTime: (dayOfWeek !== '' || selectedDates.length > 0) && time.trim() !== '' ? time : undefined,
         })
       : null;
 
@@ -889,17 +889,31 @@ export default function LeagueMatchFixturesClient({
           matchupLabel={matchupLabelOf(nextAction.fixture)}
         />
       ) : null}
-      <div className="mb-4 md:max-w-xs">
-        <SegmentedTabs
-          ariaLabel="대진 보기 방식"
-          role="tablist"
-          activeId={view}
-          onSelect={(id) => setView(id === 'list' ? 'list' : 'board')}
-          items={[
-            { id: 'board', label: '일정 보드' },
-            { id: 'list', label: '목록' },
-          ]}
-        />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 shadow-[var(--shadow-card)]">
+        <div className="min-w-[144px] sm:w-52 shrink-0">
+          <SegmentedTabs
+            ariaLabel="대진 보기 방식"
+            role="tablist"
+            activeId={view}
+            onSelect={(id) => setView(id === 'list' ? 'list' : 'board')}
+            items={[
+              { id: 'board', label: '일정' },
+              { id: 'list', label: '목록' },
+            ]}
+          />
+        </div>
+        {view === 'board' && series.fixtures.length > 0 && canWrite ? (
+          <button
+            type="button"
+            onClick={() => {
+              setView('list');
+              setManageOpen(true);
+            }}
+            className="inline-flex h-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors"
+          >
+            팀 편성·재생성 열기
+          </button>
+        ) : null}
       </div>
       {view === 'board' ? (
         <BracketCanvasResponsive
@@ -924,6 +938,7 @@ export default function LeagueMatchFixturesClient({
               }
               onShowList={() => setView('list')}
               onAddToWeek={canWrite && !leagueEnded && canAddManualFixture ? openAddFixtureForWeek : undefined}
+              onAddManualFixture={canWrite && !leagueEnded && canAddManualFixture ? openAddFixture : undefined}
             />
           }
           narrow={
@@ -1064,7 +1079,7 @@ export default function LeagueMatchFixturesClient({
             </div>
             <FixtureTimingFields
               idPrefix="fixture"
-              dayOfWeekUnset={dayOfWeek === ''}
+              dayOfWeekUnset={dayOfWeek === '' && selectedDates.length === 0}
               endTime={endTime}
               onEndTimeChange={setEndTime}
               gameDurationMinutes={gameDurationMinutes}
@@ -1346,7 +1361,7 @@ export default function LeagueMatchFixturesClient({
                   </div>
                   <FixtureTimingFields
                     idPrefix="regen"
-                    dayOfWeekUnset={dayOfWeek === ''}
+                    dayOfWeekUnset={dayOfWeek === '' && selectedDates.length === 0}
                     endTime={endTime}
                     onEndTimeChange={setEndTime}
                     gameDurationMinutes={gameDurationMinutes}
@@ -1865,7 +1880,7 @@ function FixtureTimingFields({
         />
         {dayOfWeekUnset ? (
           <p id={`${idPrefix}-end-time-hint`} className="mt-1 min-h-[2.8em] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-            요일을 먼저 고르면 바꿀 수 있어요.
+            요일이나 경기 날짜를 먼저 고르면 바꿀 수 있어요.
           </p>
         ) : null}
       </div>

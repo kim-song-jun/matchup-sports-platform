@@ -30,6 +30,7 @@ vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: () => ({ data: unde
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminTournament: () => ({ data: { format: 'knockout' } }),
   useV1AdminTournamentRegistrations: () => mocks.registrations,
+  useSwitchV1AdminTournamentFormat: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock('@/components/admin/bracket-canvas/bracket-canvas-mobile-screen', () => ({
   BracketCanvasMobileScreen: () => null,

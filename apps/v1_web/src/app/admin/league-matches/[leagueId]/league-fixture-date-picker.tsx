@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   buildMonthGrid,
   describeDateSelection,
@@ -45,6 +45,15 @@ export function LeagueFixtureDatePicker({
   fillDisabledReason: string | null;
 }) {
   const [month, setMonth] = useState(() => monthOf(selectedDates[0] ?? today));
+  const prevFirstDateRef = useRef<string | undefined>(selectedDates[0]);
+  useEffect(() => {
+    const prevFirst = prevFirstDateRef.current;
+    const nextFirst = selectedDates[0];
+    prevFirstDateRef.current = nextFirst;
+    if (!prevFirst && nextFirst) {
+      setMonth(monthOf(nextFirst));
+    }
+  }, [selectedDates]);
   const grid = buildMonthGrid(month, today);
   const selection = describeDateSelection(selectedDates.length, requiredCount);
 

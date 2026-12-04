@@ -212,38 +212,93 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
         {error && <p role="alert" className="tm-text-caption text-[var(--red700)]">{error}</p>}
         {recovering && <p role="status" className="tm-text-caption">서버에 저장된 생성 결과를 확인하고 있어요.</p>}
         {draft.isError && <p role="alert">저장된 초안을 불러오지 못했어요. <button className="min-h-11 underline" onClick={() => void draft.refetch()}>다시 불러오기</button></p>}
-        {step === 0 && <div className="space-y-4">
-          <label className="block tm-text-label">참가 팀 수<input aria-label="참가 팀 수" className={inputClass} style={inputStyle} type="number" min={minCount} max={MAX_TEAM_COUNT} step={1} value={count || ''} onChange={(e) => { setCount(Number(e.target.value)); mark(); }} /></label>
-          <p className="tm-text-caption">계획 {count || 0}팀 · 확정 참가 {props.confirmedTeamCount ?? 0}팀 · {minCount}~{MAX_TEAM_COUNT}팀으로 만들 수 있어요.</p>
-          {format === 'knockout' && validCount && KNOCKOUT_SHAPE_NOTE[count] && <p className="tm-text-caption">{KNOCKOUT_SHAPE_NOTE[count]}</p>}
-          {!validCount && <p role="alert" className="tm-text-caption text-[var(--red700)]">{minCount}~{MAX_TEAM_COUNT} 사이의 정수를 입력해 주세요.</p>}
-          {draft.data?.input?.schemaVersion === 2 && <Button variant="outline" disabled={draft.isFetching} onClick={() => void restore()}>저장한 설정 불러오기</Button>}
-          {format === 'group_knockout' && <button className="min-h-11 text-[var(--blue700)] underline" onClick={onLegacy}>기존 20팀 조 간 비교 12강 설정</button>}
+        {step === 0 && <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-5 space-y-4 lg:space-y-0">
+          <div className="space-y-4">
+            <label className="block tm-text-label">참가 팀 수<input aria-label="참가 팀 수" className={inputClass} style={inputStyle} type="number" min={minCount} max={MAX_TEAM_COUNT} step={1} value={count || ''} onChange={(e) => { setCount(Number(e.target.value)); mark(); }} /></label>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="빠른 팀 수 선택">
+              {[4, 6, 8, 12, 16, 20, 24, 32].filter((preset) => preset >= minCount && preset <= MAX_TEAM_COUNT).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => { setCount(preset); mark(); }}
+                  className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums transition-colors ${
+                    count === preset
+                      ? 'border-blue-500 bg-[var(--blue50)] text-[var(--blue700)]'
+                      : 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'
+                  }`}
+                >
+                  {preset}팀
+                </button>
+              ))}
+            </div>
+            <p className="tm-text-caption">계획 {count || 0}팀 · 확정 참가 {props.confirmedTeamCount ?? 0}팀 · {minCount}~{MAX_TEAM_COUNT}팀으로 만들 수 있어요.</p>
+            {format === 'knockout' && validCount && KNOCKOUT_SHAPE_NOTE[count] && <p className="tm-text-caption">{KNOCKOUT_SHAPE_NOTE[count]}</p>}
+            {!validCount && <p role="alert" className="tm-text-caption text-[var(--red700)]">{minCount}~{MAX_TEAM_COUNT} 사이의 정수를 입력해 주세요.</p>}
+            <div className="flex flex-wrap gap-3">
+              {draft.data?.input?.schemaVersion === 2 && <Button variant="outline" disabled={draft.isFetching} onClick={() => void restore()}>저장한 설정 불러오기</Button>}
+              {format === 'group_knockout' && <button type="button" className="min-h-11 text-[var(--blue700)] underline" onClick={onLegacy}>기존 20팀 조 간 비교 12강 설정</button>}
+            </div>
+          </div>
+          <aside className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 space-y-2.5">
+            <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--blue700)]">대진 구조 요약</p>
+            <dl className="space-y-1.5 text-[length:var(--font-size-caption)]">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">진행 방식</dt>
+                <dd className="font-semibold text-[var(--text-strong)]">{format === 'knockout' ? '단판 토너먼트' : '조별리그 → 결선'}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">예상 부전승</dt>
+                <dd className="font-semibold tabular-nums text-[var(--text-strong)]">
+                  {format === 'knockout' && validCount ? `${2 ** Math.ceil(Math.log2(count)) - count}자리` : format === 'group_knockout' ? '조 편성 단계에서 계산' : '-'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">팀 미확정 생성</dt>
+                <dd className="font-semibold text-[var(--blue700)]">가능 (빈 슬롯 선생성)</dd>
+              </div>
+            </dl>
+          </aside>
         </div>}
-        {step === 1 && <div className="space-y-4">
-          {format === 'group_knockout' && <>
-            <label className="block tm-text-label">조 수<select aria-label="조 수" className={inputClass} style={inputStyle} value={groups.length} onChange={(e) => void changeGroupCount(Number(e.target.value))}>
-              {candidates.map((n) => <option key={n} value={n}>{n}개 조</option>)}
-            </select></label>
-            <div className="flex flex-wrap gap-2" aria-label="조 편성 추천">{[...candidates].sort((a, b) => Math.abs(count / a - 4) - Math.abs(count / b - 4)).slice(0, 3).map((n) => <Button key={n} variant="outline" onClick={() => void changeGroupCount(n)}>{n}개 조 · {distribute(count, n).map((g) => g.capacity).join('·')}팀</Button>)}</div>
-            <div className="space-y-3">{groups.map((group, index) => <fieldset key={index} className="grid min-w-0 grid-cols-3 gap-2 rounded-xl border border-[var(--border)] p-3 sm:grid-cols-4">
-              <legend className="tm-text-label px-1">{group.name || `${index + 1}번째 조`}</legend>
-              {(['name', 'capacity', 'advanceCount'] as const).map((field, i) => <label key={field} className="tm-text-caption">{['조 이름', '팀 수', '진출 수'][i]}<input aria-label={`${index + 1}번째 조 ${['이름', '팀 수', '진출 수'][i]}`} className={inputClass} style={inputStyle} type={field === 'name' ? 'text' : 'number'} value={group[field]} min={field === 'capacity' ? 2 : 1} max={field === 'capacity' ? 8 : field === 'advanceCount' ? group.capacity - 1 : undefined} maxLength={80}
-                onChange={(e) => { setGroups(groups.map((g, j) => j !== index ? g : { ...g, [field]: field === 'name' ? e.target.value : Number(e.target.value) })); mark(); }} /></label>)}
-              <label className="col-span-3 tm-text-caption sm:col-span-1">회전<select aria-label={`${index + 1}번째 조 회전`} className={inputClass} style={inputStyle} value={group.legs}
-                onChange={(e) => { setGroups(groups.map((g, j) => j !== index ? g : { ...g, legs: Number(e.target.value) as 1 | 2 })); mark(); }}><option value={1}>1회전</option><option value={2}>2회전</option></select></label>
-              <p className="col-span-3 tm-text-caption text-[var(--text-muted)] sm:col-span-4">{group.capacity * (group.capacity - 1) / 2 * group.legs}경기 · 팀당 {(group.capacity - 1) * group.legs}경기 · {Math.round(group.advanceCount / group.capacity * 100)}% 진출</p>
-            </fieldset>)}</div>
-            <p className="tm-text-label">참가 {count}팀 중 {total}팀 편성 · 결선 {finalists}팀</p>
-            {!validGroups && <p role="alert" className="tm-text-caption text-[var(--red700)]">조별 팀 수 합계를 맞추고, 각 조 진출 수는 1팀 이상·조 팀 수보다 적게 설정해 주세요.</p>}
-          </>}
-          <p className="tm-text-body">결선 {finalists}팀 · 부전승 {finalists >= 2 ? 2 ** Math.ceil(Math.log2(finalists)) - finalists : 0}팀</p>
-          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={thirdPlace} disabled={finalists < 4} onChange={(e) => { setThirdPlace(e.target.checked); mark(); }} />3·4위전도 만들기</label>
-          {finalists < 4 && <p className="tm-text-caption">결선 4팀 이상일 때 3·4위전을 만들 수 있어요.</p>}
+        {step === 1 && <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-5 space-y-4 lg:space-y-0">
+          <div className="space-y-4">
+            {format === 'group_knockout' && <>
+              <label className="block tm-text-label">조 수<select aria-label="조 수" className={inputClass} style={inputStyle} value={groups.length} onChange={(e) => void changeGroupCount(Number(e.target.value))}>
+                {candidates.map((n) => <option key={n} value={n}>{n}개 조</option>)}
+              </select></label>
+              <div className="flex flex-wrap gap-2" aria-label="조 편성 추천">{[...candidates].sort((a, b) => Math.abs(count / a - 4) - Math.abs(count / b - 4)).slice(0, 3).map((n) => <Button key={n} variant="outline" onClick={() => void changeGroupCount(n)}>{n}개 조 · {distribute(count, n).map((g) => g.capacity).join('·')}팀</Button>)}</div>
+              <div className="grid gap-3 md:grid-cols-2">{groups.map((group, index) => <fieldset key={index} className="grid min-w-0 grid-cols-3 gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 sm:grid-cols-4">
+                <legend className="tm-text-label px-1 font-semibold">{group.name || `${index + 1}번째 조`}</legend>
+                {(['name', 'capacity', 'advanceCount'] as const).map((field, i) => <label key={field} className="tm-text-caption">{['조 이름', '팀 수', '진출 수'][i]}<input aria-label={`${index + 1}번째 조 ${['이름', '팀 수', '진출 수'][i]}`} className={inputClass} style={inputStyle} type={field === 'name' ? 'text' : 'number'} value={group[field]} min={field === 'capacity' ? 2 : 1} max={field === 'capacity' ? 8 : field === 'advanceCount' ? group.capacity - 1 : undefined} maxLength={80}
+                  onChange={(e) => { setGroups(groups.map((g, j) => j !== index ? g : { ...g, [field]: field === 'name' ? e.target.value : Number(e.target.value) })); mark(); }} /></label>)}
+                <label className="col-span-3 tm-text-caption sm:col-span-1">회전<select aria-label={`${index + 1}번째 조 회전`} className={inputClass} style={inputStyle} value={group.legs}
+                  onChange={(e) => { setGroups(groups.map((g, j) => j !== index ? g : { ...g, legs: Number(e.target.value) as 1 | 2 })); mark(); }}><option value={1}>1회전</option><option value={2}>2회전</option></select></label>
+                <p className="col-span-3 tm-text-caption text-[var(--text-muted)] sm:col-span-4">{group.capacity * (group.capacity - 1) / 2 * group.legs}경기 · 팀당 {(group.capacity - 1) * group.legs}경기 · {Math.round(group.advanceCount / group.capacity * 100)}% 진출</p>
+              </fieldset>)}</div>
+              {!validGroups && <p role="alert" className="tm-text-caption text-[var(--red700)]">조별 팀 수 합계를 맞추고, 각 조 진출 수는 1팀 이상·조 팀 수보다 적게 설정해 주세요.</p>}
+            </>}
+            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={thirdPlace} disabled={finalists < 4} onChange={(e) => { setThirdPlace(e.target.checked); mark(); }} />3·4위전도 만들기</label>
+            {finalists < 4 && <p className="tm-text-caption">결선 4팀 이상일 때 3·4위전을 만들 수 있어요.</p>}
+          </div>
+          <aside className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 space-y-2 lg:sticky lg:top-0">
+            <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--blue700)]">편성·진출 계산</p>
+            {format === 'group_knockout' && <p className="tm-text-label font-semibold text-[var(--text-strong)]">참가 {count}팀 중 {total}팀 편성 · 결선 {finalists}팀</p>}
+            <p className="tm-text-body">결선 {finalists}팀 · 부전승 {finalists >= 2 ? 2 ** Math.ceil(Math.log2(finalists)) - finalists : 0}팀</p>
+          </aside>
         </div>}
         {step === 2 && <div className="space-y-4">
-          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={assignNow} onChange={(e) => { setAssignNow(e.target.checked); mark(); }} />확정 참가팀을 지금 배정하기</label>
-          {!assignNow && <p className="tm-text-caption">빈 대진을 먼저 만들고 팀은 나중에 배정해요.</p>}
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className={`rounded-xl border p-3.5 ${!assignNow ? 'border-blue-500 bg-[var(--blue50)]/45' : 'border-[var(--border)] bg-[var(--surface-soft)]/50'}`}>
+              <p className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">빈 대진 먼저 만들기 (팀 미확정 가능)</p>
+              <p className="mt-1 tm-text-caption text-[var(--text-muted)]">빈 대진을 먼저 만들고 팀은 나중에 배정해요.</p>
+            </div>
+            <div className={`rounded-xl border p-3.5 ${assignNow ? 'border-blue-500 bg-[var(--blue50)]/45' : 'border-[var(--border)] bg-[var(--card-surface)]'}`}>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)]">
+                <input type="checkbox" checked={assignNow} onChange={(e) => { setAssignNow(e.target.checked); mark(); }} />
+                확정 참가팀을 지금 배정하기
+              </label>
+              <p className="mt-1 tm-text-caption text-[var(--text-muted)]">확정된 팀만 일부 넣고 나머지는 빈 자리로 남길 수 있어요.</p>
+            </div>
+          </div>
           {format === 'knockout' && <label className="block tm-text-label">결선 시드 방식<select className={inputClass} style={inputStyle} value={seedPolicy} onChange={(e) => { setSeedPolicy(e.target.value as 'random' | 'seeded'); mark(); }}><option value="random">무작위 추첨</option><option value="seeded">시드 우선</option></select></label>}
           {format === 'group_knockout' && <p className="tm-text-caption">조별 순위가 높은 팀부터 부전승을 배정하고, 같은 순위는 추첨해요. 같은 조 팀은 가능한 늦게 만나도록 편성해요.</p>}
           <Button variant="outline" onClick={() => { setSeed(draw()); mark(); }}>결선 추첨 다시 하기</Button>
@@ -318,9 +373,9 @@ function BracketPlanReview({ plan, input, teams }: { plan: FlexibleBracketPrevie
     return `${team ?? fallback}${slot.byeSortOrder != null ? ' · 부전승' : ''}`;
   };
   return <div className="grid gap-3 md:grid-cols-2">
-    {plan.groups.map((group) => <details key={group.key} open className="rounded-xl border border-[var(--border)] p-3">
-      <summary className="min-h-11 cursor-pointer tm-text-label font-semibold">{group.name}{group.advanceCount ? ` · 상위 ${group.advanceCount}팀 진출` : ''}</summary>
-      <ul className="space-y-2">{plan.fixtures.filter((fixture) => fixture.groupKey === group.key).map((fixture) => <li key={fixture.key} className="tm-text-caption">
+    {plan.groups.map((group) => <details key={group.key} open className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/50 p-3">
+      <summary className="min-h-11 cursor-pointer tm-text-label font-bold text-[var(--text-strong)]">{group.name}{group.advanceCount ? ` · 상위 ${group.advanceCount}팀 진출` : ''}</summary>
+      <ul className="mt-2 grid gap-1.5">{plan.fixtures.filter((fixture) => fixture.groupKey === group.key).map((fixture) => <li key={fixture.key} className="rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 py-1.5 tm-text-caption font-medium text-[var(--text-body)]">
         #{fixture.fixtureNumber} · {(['HOME', 'AWAY'] as const).map((side) => {
           const slot = side === 'HOME' ? fixture.homeSlotKey : fixture.awaySlotKey;
           if (slot) return slotLabel(slot);

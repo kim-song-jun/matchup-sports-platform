@@ -321,6 +321,8 @@ function AdminUsersPageContent() {
           onRowClick={(row) => router.push(`/admin/users/${encodeURIComponent(row.userId)}`)}
           rowClickLabel={(row) => `${formatUserTitleWithRealName(row)} 상세 보기`}
           tableMaxWidth="max-w-none"
+          fitContainer
+          dense
           rowTone={(row) =>
             row.accountStatus === 'blocked' || row.accountStatus === 'deleted'
               ? 'danger'
@@ -328,6 +330,37 @@ function AdminUsersPageContent() {
                 ? 'warning'
                 : undefined
           }
+          renderMobileCard={(row) => {
+            const teamRoles = getTeamRoleCounts(row);
+            return (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <AdminStatusPill status={row.accountStatus} label={row.accountStatus === 'deleted' ? (row.deletedAt ? '최종 삭제 완료' : '이용 중지(삭제 상태)') : undefined} />
+                    {row.adminRole ? (
+                      <span className="shrink-0 rounded bg-[var(--blue50)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--blue700)]">
+                        운영자
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                    가입 {formatAdminDate(row.createdAt)}
+                  </span>
+                </div>
+                <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                  {formatUserTitleWithRealName(row)}
+                  {row.email ? (
+                    <span className="ml-1.5 font-normal text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                      {row.email}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                  {adminUserSignupLabel(row.signupStage)} · {formatAuthProviders(row.authProviders)} · 소속 {row.membershipCount} ({teamRoles.owner}/{teamRoles.manager}/{teamRoles.member})
+                </p>
+              </div>
+            );
+          }}
           columns={[
             {
               key: 'user',
@@ -431,13 +464,13 @@ function AdminUsersPageContent() {
                 <Link
                   href={`/admin/users/${row.userId}`}
                   className={[
-                    'inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
+                    'inline-flex items-center justify-center gap-1 min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-medium',
                     'text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap',
                     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                   ].join(' ')}
                   aria-label={`${userLabel} 상세 보기`}
                 >
-                  <Eye size={15} aria-hidden="true" />
+                  <Eye size={14} aria-hidden="true" />
                   상세
                 </Link>
                 {canWrite ? (

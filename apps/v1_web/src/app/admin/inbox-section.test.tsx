@@ -11,6 +11,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   // 대시보드가 함께 렌더하는 개요·운영 지표 — 이 테스트의 관심사가 아니라 로딩 상태로 고정.
   useV1AdminOverview: () => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() }),
   useV1AdminOpsSummary: () => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() }),
+  useV1AdminTournaments: () => ({ data: { items: [], pageInfo: null, summary: { total: 0, byStatus: {} } }, isPending: false, isError: false }),
+  useV1AdminLeagueMatchList: () => ({ data: { items: [] }, isPending: false, isError: false }),
 }));
 
 describe('AdminHubPage — 할 일 인박스', () => {
@@ -40,6 +42,8 @@ describe('AdminHubPage — 할 일 인박스', () => {
     expect(screen.getByLabelText('결과 확정 대기: 2건')).toBeInTheDocument();
     expect(screen.getByLabelText('미답변 문의: 4건')).toBeInTheDocument();
     expect(screen.getByLabelText('진행중 대회: 1개')).toBeInTheDocument();
+    expect(screen.getByText('미승인 대회 신청 10건 검토')).toBeInTheDocument();
+    expect(screen.getByText('미답변 사용자 문의 4건 확인')).toBeInTheDocument();
 
     // 대회별 딥링크 — 신청 관리 탭 / 결과 화면
     expect(screen.getByRole('link', { name: /신청 관리/ })).toHaveAttribute(

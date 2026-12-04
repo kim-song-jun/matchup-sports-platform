@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useImperativeHandle } from 'react';
 import {
   GENDER_CHOICE_OPTIONS,
@@ -7,7 +8,7 @@ import {
   type GenderChoice,
 } from '@/components/admin/tournaments/tournament-gender-choice-field';
 import { useV1MasterSports } from '@/hooks/use-v1-api';
-import { TOURNAMENT_FORMAT_NAMES } from '@/lib/tournament-format-labels';
+import { TOURNAMENT_FORMAT_NAMES, tournamentStructureLabel } from '@/lib/tournament-format-labels';
 import { TOURNAMENT_TITLE_MAX_LENGTH } from '@/lib/tournament-limits';
 import { saveStep } from '@/lib/sequential-save';
 import type { V1Tournament, V1TournamentFormat, V1UpdateTournamentPayload } from '@/types/api';
@@ -134,6 +135,19 @@ function BasicForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
               </select>
             )}
           </Field>
+          {!['in_progress', 'completed', 'cancelled'].includes(base.status) ? (
+            <div className="-mt-2 flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/70 px-3 py-2">
+              <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                토너먼트·리그·여러 단계 간 자유 전환이나 대진 초기화 동시 전환
+              </span>
+              <Link
+                href={`/admin/tournaments/${encodeURIComponent(base.id)}/bracket?switch=1`}
+                className="shrink-0 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline underline-offset-2"
+              >
+                대진표에서 전환하기 →
+              </Link>
+            </div>
+          ) : null}
         </div>
       </FormGroup>
       <FormGroup>
@@ -169,7 +183,7 @@ export const basicSection: InfoSectionDefinition = {
       {
         key: 'format',
         label: '진행 방식',
-        value: TOURNAMENT_FORMAT_NAMES[tournament.format],
+        value: tournamentStructureLabel(tournament.format, Boolean(tournament.stagePlan)),
         ...(lockReason ? { note: lockReason } : {}),
       },
       { key: 'gender', label: '성별', value: genderLabel(tournament.genderCategory ?? 'none') },

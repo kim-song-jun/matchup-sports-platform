@@ -21,6 +21,7 @@ interface MatchInfoSheetProps {
   canAssignField: boolean;
   liveBase: string;
   consoleQuery: string;
+  isLeague?: boolean;
   onToast?: (message: string, variant?: 'success' | 'error') => void;
   onClose: () => void;
 }
@@ -34,7 +35,7 @@ function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, consoleQuery, onToast, onClose }: MatchInfoSheetProps & { card: BoardCard }) {
+function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, consoleQuery, isLeague, onToast, onClose }: MatchInfoSheetProps & { card: BoardCard }) {
   const pathname = usePathname();
   const tournamentId = card.item.tournamentId;
   const assign = useV1AssignFixtureField(tournamentId);
@@ -146,7 +147,11 @@ function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, conso
       >
         경기 콘솔 열기
       </Link>
-      <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">시간은 대진 관리에서 바꿔요.</p>
+      <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+        {isLeague
+          ? '정규 리그 경기 시간은 리그 일정 화면에서 바꿔요.'
+          : '카드 오른쪽 ··· 메뉴의 "시간·구장 바꾸기"에서 시간과 구장을 바로 바꿀 수 있어요.'}
+      </p>
       {ConfirmModal}
     </div>
   );

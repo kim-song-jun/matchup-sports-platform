@@ -49,6 +49,15 @@ const TEAM_TBD = '팀 미정';
 const MAX_FIELD_COLUMNS = 3;
 const CLOCK_INTERVAL_MS = 30_000;
 
+function shiftDayKey(dayKey: string, deltaDays: number): string {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  const yy = next.getUTCFullYear();
+  const mm = String(next.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(next.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
 /** 팀이 정해진 쪽은 팀 이름, 아니면 자리 이름(「A조 1위」)이다. */
 function sideName(registrationId: string | null | undefined, teamName: string | null | undefined, slotLabel: string | null | undefined): string {
   if (!registrationId) return slotLabel || TEAM_TBD;
@@ -56,7 +65,7 @@ function sideName(registrationId: string | null | undefined, teamName: string | 
 }
 
 const CONTROL_BUTTON =
-  'inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-10 md:min-h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
 interface Props {
   tournamentId: string;
@@ -130,12 +139,14 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   }, [board.data, labelFor, staffItems, role, now]);
 
   const todayKey = kstDayKey(now.toISOString());
+  const tomorrowKey = shiftDayKey(todayKey, 1);
   const nowLabel = kstTimeLabel(now.toISOString());
   // 「기준」은 보드 데이터를 마지막으로 받은 시각이다. 기기 시계를 쓰면 갱신이 멈춰도 계속 최신처럼 보인다.
   const updatedLabel = board.dataUpdatedAt > 0 ? kstTimeLabel(new Date(board.dataUpdatedAt).toISOString()) : nowLabel;
   const refreshStalled = board.data !== undefined && (board.isError || board.fetchStatus === 'paused');
   const days = useMemo(() => listMatchDays(cards), [cards]);
-  const activeDay = pickedDay !== null && days.includes(pickedDay) ? pickedDay : pickBoardDay(days, todayKey);
+  const defaultDay = pickBoardDay(days, todayKey) ?? todayKey;
+  const activeDay = pickedDay ?? defaultDay;
   const dayIndex = activeDay === null ? -1 : days.indexOf(activeDay);
 
   const columnsAll = useMemo(() => buildFieldColumns(cards, activeDay, registeredFields, staffItems), [cards, activeDay, registeredFields, staffItems]);
@@ -150,11 +161,15 @@ export function OperationsBoardClient({ tournamentId }: Props) {
       ? validPick
       : fieldColumns.slice(0, MAX_FIELD_COLUMNS).map((column) => column.key)
     : validPick.slice(0, 1);
-  const visibleColumns = multiPick
+  const visibleColumnsRaw = multiPick
     ? [...fieldColumns.filter((column) => selectedKeys.includes(column.key)), ...(noFieldColumn ? [noFieldColumn] : [])]
     : selectedKeys.length === 0
       ? columnsAll
       : columnsAll.filter((column) => selectedKeys.includes(column.key));
+  const visibleColumns =
+    visibleColumnsRaw.length > 0
+      ? visibleColumnsRaw
+      : [{ key: NO_FIELD_KEY, name: '구장 미정', staffLine: '구장을 정해 주세요', expiresLabel: null, count: 0 }];
   const passesFieldFilter = (card: BoardCard) =>
     selectedKeys.length === 0 || selectedKeys.includes(card.fieldKey) || (multiPick && card.fieldKey === NO_FIELD_KEY);
 
@@ -176,13 +191,14 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const timeCard = timeFixtureId === null ? null : (cards.find((card) => card.fixtureId === timeFixtureId) ?? null);
   const openFixtureTime = useCallback((card: BoardCard) => setTimeFixtureId(card.fixtureId), []);
   const onEditFixtureTime = canEditFixtureTime ? openFixtureTime : undefined;
-  const renderCard = (card: BoardCard, showField = false) => (
+  const renderCard = (card: BoardCard, showField = false, variant: 'calendar' | 'list' = 'list') => (
     <BoardCardView
       key={card.fixtureId}
       card={card}
       liveBase={liveBase}
       consoleQuery={consoleQuery}
       showField={showField}
+      variant={variant}
       onOpenInfo={openInfo}
       onEditFixtureTime={onEditFixtureTime}
     />
@@ -214,7 +230,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const caption = `${updatedLabel} 기준 · ${refreshStalled ? '새로 고치지 못했어요' : '15초마다 새로 고쳐요'}`;
 
   return (
-    <div className="tm-content-enter flex flex-col gap-5">
+    <div className="tm-content-enter flex flex-col gap-3">
       {isMdUp ? (
         <OpsPageHeader
           tournamentTitle={headerTitle}
@@ -287,7 +303,76 @@ export function OperationsBoardClient({ tournamentId }: Props) {
             </p>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 shadow-[var(--shadow-card)]">
+            {/* Google Calendar day navigation: works for today, tomorrow, and arbitrary dates */}
+            {activeDay !== null ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="전날 보기"
+                  onClick={() => setPickedDay(shiftDayKey(activeDay, -1))}
+                  className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
+                >
+                  <ChevronLeft size={16} aria-hidden="true" />
+                </button>
+                <input
+                  type="date"
+                  aria-label="날짜 이동"
+                  value={activeDay}
+                  onChange={(event) => {
+                    if (event.target.value) setPickedDay(event.target.value);
+                  }}
+                  className="h-9 md:h-8 rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-2 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)] focus:border-blue-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label="다음 날 보기"
+                  onClick={() => setPickedDay(shiftDayKey(activeDay, 1))}
+                  className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
+                >
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+                {activeDay !== tomorrowKey ? (
+                  <button
+                    type="button"
+                    onClick={() => setPickedDay(tomorrowKey)}
+                    className="inline-flex h-9 md:h-8 items-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors"
+                  >
+                    내일 보기
+                  </button>
+                ) : null}
+                {activeDay !== todayKey && !days.includes(todayKey) ? (
+                  <button
+                    type="button"
+                    onClick={() => setPickedDay(todayKey)}
+                    className="inline-flex h-9 md:h-8 items-center rounded-lg border border-blue-200 bg-[var(--blue50)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--tint-blue)] transition-colors"
+                  >
+                    오늘 일정
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {days.length > 1 && activeDay !== null ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span aria-hidden="true" className="hidden sm:inline-block h-4 w-px bg-[var(--border)] mx-0.5" />
+                <button type="button" disabled={dayIndex <= 0} onClick={() => setPickedDay(days[dayIndex - 1])} className={CONTROL_BUTTON}>
+                  <ChevronLeft size={16} aria-hidden="true" />
+                  이전 경기일
+                </button>
+                <span className="min-w-20 text-center text-[length:var(--font-size-label)] font-semibold tabular-nums text-[var(--text-strong)]">{formatDayLabel(activeDay)}</span>
+                <button type="button" disabled={dayIndex >= days.length - 1 || dayIndex === -1} onClick={() => setPickedDay(days[dayIndex + 1])} className={CONTROL_BUTTON}>
+                  다음 경기일
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+                {days.includes(todayKey) && activeDay !== todayKey ? (
+                  <button type="button" onClick={() => setPickedDay(todayKey)} className={CONTROL_BUTTON}>
+                    오늘
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             {chipColumns.length > 1 ? (
               <FieldChips
                 columns={chipColumns}
@@ -302,7 +387,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
               type="button"
               aria-pressed={onlyChecks}
               onClick={() => setOnlyChecks((on) => !on)}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 text-[length:var(--font-size-label)] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
+              className={`inline-flex min-h-10 md:min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[length:var(--font-size-caption)] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
                 onlyChecks
                   ? 'border-[var(--orange500)] bg-[var(--tint-orange)] text-[var(--orange700)]'
                   : 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'
@@ -325,26 +410,22 @@ export function OperationsBoardClient({ tournamentId }: Props) {
             </div>
           </div>
 
-          {days.length > 1 && activeDay !== null ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" disabled={dayIndex <= 0} onClick={() => setPickedDay(days[dayIndex - 1])} className={CONTROL_BUTTON}>
-                <ChevronLeft size={16} aria-hidden="true" />
-                이전 경기일
-              </button>
-              <span className="min-w-24 text-center font-semibold tabular-nums text-[var(--text-strong)]">{formatDayLabel(activeDay)}</span>
-              <button type="button" disabled={dayIndex >= days.length - 1} onClick={() => setPickedDay(days[dayIndex + 1])} className={CONTROL_BUTTON}>
-                다음 경기일
-                <ChevronRight size={16} aria-hidden="true" />
-              </button>
-              {days.includes(todayKey) && activeDay !== todayKey ? (
-                <button type="button" onClick={() => setPickedDay(todayKey)} className={CONTROL_BUTTON}>
-                  오늘
+          {!onlyChecks && selectedKeys.length === 0 && dayShown.length === 0 && cards.length > 0 && view === 'timeline' ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3.5 py-2 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
+              <span>{activeDay ? `${formatDayLabel(activeDay)}에는 배정된 경기가 없어요.` : '이 날짜에는 배정된 경기가 없어요.'}</span>
+              {days.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setPickedDay(days[0])}
+                  className="inline-flex h-7 items-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)] transition-colors"
+                >
+                  가까운 경기일({formatDayLabel(days[0])})로 돌아가기
                 </button>
               ) : null}
             </div>
           ) : null}
 
-          {shown.length === 0 ? (
+          {shown.length === 0 && (onlyChecks || selectedKeys.length > 0 || view === 'list') ? (
             <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
               {onlyChecks ? (
                 <AdminEmpty
@@ -372,7 +453,13 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           ) : (
             <>
               {isDesktop ? (
-                <OperationsTimeline columns={visibleColumns} cards={dayShown} nowTimeLabel={nowTimeLabel} renderCard={(card) => renderCard(card)} />
+                <OperationsTimeline
+                  columns={visibleColumns}
+                  cards={dayShown}
+                  nowTimeLabel={nowTimeLabel}
+                  dayKey={activeDay}
+                  renderCard={(card) => renderCard(card, false, 'calendar')}
+                />
               ) : (
                 <>
                   {phoneColumn ? (
@@ -408,6 +495,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         canAssignField={canAssignOperations(role)}
         liveBase={liveBase}
         consoleQuery={consoleQuery}
+        isLeague={tournament.data?.kind === 'regular_league'}
         onToast={showToast}
         onClose={() => setInfoFixtureId(null)}
       />

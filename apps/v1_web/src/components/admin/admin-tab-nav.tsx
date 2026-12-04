@@ -89,10 +89,10 @@ export function AdminTabNav({ ariaLabel, tabs, more, basePath, pathname }: Admin
   return (
     <nav
       aria-label={ariaLabel}
-      className="sticky top-[var(--admin-sticky-top,0px)] z-10 -mx-[var(--admin-gutter,0px)] border-b border-[var(--border)] bg-[var(--bg)] px-[var(--admin-gutter,0px)] lg:mx-0 lg:px-0"
+      className="sticky top-[var(--admin-sticky-top,0px)] z-10 -mx-[var(--admin-gutter,0px)] border-b border-[var(--border)] bg-[var(--admin-canvas,var(--bg))] px-[var(--admin-gutter,0px)] lg:mx-0 lg:px-0"
     >
       <div className="flex items-stretch">
-        <div className="flex min-w-0 flex-1 overflow-x-auto">
+        <div className="flex min-w-0 flex-1 overflow-x-auto no-scrollbar pr-3">
           {tabs.map((tab) => {
             const active = isActive(pathname, basePath, tab);
             const hasCount = typeof tab.count === 'number';
@@ -122,6 +122,7 @@ export function AdminTabNav({ ariaLabel, tabs, more, basePath, pathname }: Admin
           })}
         </div>
         {more && moreActions.length > 0 ? (
+          <div className="shrink-0 border-l border-[var(--border)] bg-[var(--admin-canvas,var(--bg))] pl-1 flex items-stretch">
           <ActionMenu
             label={more.label}
             align="end"
@@ -151,6 +152,7 @@ export function AdminTabNav({ ariaLabel, tabs, more, basePath, pathname }: Admin
               </button>
             )}
           />
+          </div>
         ) : null}
       </div>
     </nav>

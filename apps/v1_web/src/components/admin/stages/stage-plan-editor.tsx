@@ -10,20 +10,125 @@ import { SixTeamOrderEditor } from '@/components/admin/tournaments/six-team-orde
 import { DEFAULT_SIX_TEAM_DIRECT_FINAL_ORDER } from '@/lib/tournament-tie-break';
 import { ChevronDown } from 'lucide-react';
 export const stageControl = 'tm-input min-h-11 min-w-0 w-full';
+function groupToKnockoutStagePlan(teamCount: number): StagePlan {
+  const safeTeams = Math.max(4, Math.min(128, teamCount));
+  const poolCount = safeTeams >= 12 ? 4 : 2;
+  const baseSize = Math.floor(safeTeams / poolCount);
+  const rem = safeTeams % poolCount;
+  const prelimPools: StagePool[] = Array.from({ length: poolCount }, (_, i) => ({
+    key: `pre-${i}`,
+    name: `${String.fromCharCode(65 + i)}조`,
+    format: 'league',
+    capacity: baseSize + (i < rem ? 1 : 0),
+    legs: 1,
+    sources: [],
+  }));
+  const koCapacity = poolCount === 4 ? 8 : 4;
+  const ranksNeeded = koCapacity / poolCount;
+  const koSources = Array.from({ length: ranksNeeded }, (_, rankIndex) =>
+    prelimPools.map((pool) => ({ poolKey: pool.key, rank: rankIndex + 1 })),
+  ).flat();
+  return {
+    version: 1,
+    autoAdvance: true,
+    stages: [
+      { key: 'preliminary', name: '예선', pools: prelimPools },
+      {
+        key: 'finals',
+        name: '결선',
+        pools: [
+          {
+            key: 'final-ko',
+            name: koCapacity === 8 ? '8강 토너먼트' : '4강 토너먼트',
+            format: 'knockout',
+            capacity: koCapacity,
+            legs: 1,
+            thirdPlace: true,
+            overallRankStart: 1,
+            sources: koSources,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function topBottomFinalsStagePlan(teamCount: number): StagePlan {
+  const safeTeams = Math.max(4, Math.min(128, teamCount));
+  const poolCount = 2;
+  const baseSize = Math.floor(safeTeams / poolCount);
+  const rem = safeTeams % poolCount;
+  const prelimPools: StagePool[] = Array.from({ length: poolCount }, (_, i) => ({
+    key: `pre-${i}`,
+    name: `${String.fromCharCode(65 + i)}조`,
+    format: 'league',
+    capacity: baseSize + (i < rem ? 1 : 0),
+    legs: 1,
+    sources: [],
+  }));
+  return {
+    version: 1,
+    autoAdvance: true,
+    stages: [
+      { key: 'preliminary', name: '예선', pools: prelimPools },
+      {
+        key: 'finals',
+        name: '결선',
+        pools: [
+          {
+            key: 'upper-ko',
+            name: '상위 4강 결선',
+            format: 'knockout',
+            capacity: 4,
+            legs: 1,
+            thirdPlace: true,
+            overallRankStart: 1,
+            sources: [
+              { poolKey: prelimPools[0].key, rank: 1 },
+              { poolKey: prelimPools[1].key, rank: 2 },
+              { poolKey: prelimPools[1].key, rank: 1 },
+              { poolKey: prelimPools[0].key, rank: 2 },
+            ],
+          },
+          {
+            key: 'lower-league',
+            name: '하위 순위 결정전',
+            format: 'league',
+            capacity: Math.max(2, safeTeams - 4),
+            legs: 1,
+            overallRankStart: 5,
+            sources: prelimPools.flatMap((pool) =>
+              Array.from({ length: Math.max(0, pool.capacity - 2) }, (_, idx) => ({
+                poolKey: pool.key,
+                rank: idx + 3,
+              })),
+            ).slice(0, Math.max(2, safeTeams - 4)),
+          },
+        ],
+      },
+    ],
+  };
+}
+
 export function StagePlanEditor({ value, onChange, disabled = false }: { value: StagePlan; onChange: (plan: StagePlan) => void; disabled?: boolean }) {
   const { confirm, ConfirmModal } = useConfirm();
   const counts = stagePlanCounts(value), error = stagePlanError(value);
   const edit = (si: number, pi: number, patch: Partial<StagePool>) => onChange({ ...value, stages: value.stages.map((s, i) => i !== si ? s : { ...s, pools: s.pools.map((p, j) => j !== pi ? p : { ...p, ...patch }) }) });
   const makePool = (name: string, index: number): StagePool => ({ key: randomUuid(), name, format: 'league', capacity: 2, legs: 1, sources: index === 0 ? [] : [{ poolKey: '', rank: 1 }, { poolKey: '', rank: 1 }] });
-  async function preset(ranked: boolean) {
-    if (await confirm({ title: '대회 구성을 바꿀까요?', message: '현재 단계와 편성을 선택한 템플릿으로 바꿔요.', confirmLabel: '구성 바꾸기' })) onChange(ranked ? rankedLeagueStagePlan() : initialStagePlan());
+  async function applyPreset(next: StagePlan) {
+    if (await confirm({ title: '대회 구성을 바꿀까요?', message: '현재 단계와 편성을 선택한 템플릿으로 바꿔요.', confirmLabel: '구성 바꾸기' })) onChange(next);
   }
   return <section className="space-y-5" aria-label="단계형 대회 구성">
     <SectionTitle title="단계와 편성" />
     <p className="tm-text-label text-[var(--text-muted)]">한 단계만 만들어도 돼요. 단계마다 여러 풀리그·토너먼트를 두고, 다음 단계의 진출 출처를 연결해요. 승점은 편성마다 새로 시작해요.</p>
     <fieldset disabled={disabled} className="space-y-5 min-w-0">
       <label className="flex min-h-11 items-center gap-2 tm-text-label"><input type="checkbox" checked={value.autoAdvance === true} onChange={e => onChange({ ...value, autoAdvance: e.target.checked })} />공식 순위가 확정되면 다음 단계 참가팀 자동 확정 · 동률은 운영자가 결정</label>
-      <div className="flex flex-wrap gap-2"><Button type="button" variant="neutral" onClick={() => void preset(false)}>단일 리그로 시작</Button><Button type="button" variant="neutral" onClick={() => void preset(true)}>20팀 순위별 리그 템플릿</Button></div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="neutral" onClick={() => void applyPreset(initialStagePlan())}>단일 리그로 시작</Button>
+        <Button type="button" variant="neutral" onClick={() => void applyPreset(groupToKnockoutStagePlan(counts.teams))}>조별리그 → 결선 토너먼트</Button>
+        <Button type="button" variant="neutral" onClick={() => void applyPreset(topBottomFinalsStagePlan(counts.teams))}>조별리그 → 상위·하위 결선</Button>
+        <Button type="button" variant="neutral" onClick={() => void applyPreset(rankedLeagueStagePlan())}>20팀 순위별 리그 템플릿</Button>
+      </div>
       {value.stages.map((stage, si) => <section key={stage.key} className="min-w-0 space-y-4 border-t border-[var(--border)] pt-4">
         <label className="block tm-text-label">{si + 1}단계 이름<input className={stageControl} maxLength={60} value={stage.name} onChange={e => onChange({ ...value, stages: value.stages.map((s, i) => i === si ? { ...s, name: e.target.value } : s) })} /></label>
         {stage.pools.map((pool, pi) => <details key={pool.key} open={stage.pools.length === 1} className="group min-w-0 space-y-3 rounded-xl bg-[var(--surface-soft)] p-4">

@@ -61,7 +61,7 @@ const SORT_OPTIONS = [
 type TeamMatchSort = (typeof SORT_OPTIONS)[number]['value'];
 
 const SELECT_CLASS =
-  'min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+  'h-[40px] md:h-[36px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /** Keeps a list condition in the URL (same approach as 경기 유형) without adding a history entry. */
 function writeQueryParam(name: string, value: string) {
@@ -179,7 +179,7 @@ function AdminTeamMatchesPageContent() {
           canWrite ? (
             <Link
               href="/admin/team-matches/new"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-body-sm)] font-semibold text-white transition-colors hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="inline-flex h-[40px] md:h-[36px] items-center justify-center rounded-xl bg-blue-500 px-3.5 text-[length:var(--font-size-label)] font-semibold text-white transition-colors hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               모집 만들기
             </Link>
@@ -199,7 +199,7 @@ function AdminTeamMatchesPageContent() {
           onStatusChange={setActiveStatus}
           rightSlot={
             <>
-              <label className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap text-[length:var(--font-size-label)] text-[var(--text-body)]">
+              <label className="inline-flex h-[40px] md:h-[36px] items-center gap-1.5 whitespace-nowrap text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 경기 유형
                 <select
                   value={activeKind}
@@ -216,7 +216,7 @@ function AdminTeamMatchesPageContent() {
                   {KIND_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
-              <label className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap text-[length:var(--font-size-label)] text-[var(--text-body)]">
+              <label className="inline-flex h-[40px] md:h-[36px] items-center gap-1.5 whitespace-nowrap text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 지역
                 <select
                   value={activeRegionId}
@@ -233,7 +233,7 @@ function AdminTeamMatchesPageContent() {
                   {regionOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               </label>
-              <label className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap text-[length:var(--font-size-label)] text-[var(--text-body)]">
+              <label className="inline-flex h-[40px] md:h-[36px] items-center gap-1.5 whitespace-nowrap text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 정렬
                 <select
                   value={activeSort}
@@ -281,9 +281,55 @@ function AdminTeamMatchesPageContent() {
         onRowClick={(row) => router.push(`/admin/team-matches/${encodeURIComponent(row.teamMatchId)}`)}
         rowClickLabel={(row) => `${row.title} 상세 보기`}
         tableMaxWidth="max-w-none"
+        fitContainer
+        dense
+        stickyActions={false}
         rowTone={(row) =>
           row.status === 'cancelled' ? 'danger' : row.status === 'archived' ? 'warning' : undefined
         }
+        renderMobileCard={(row) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <AdminStatusPill status={row.status} />
+                {row.league ? (
+                  <Link
+                    href={`/admin/league-matches/${encodeURIComponent(row.league.leagueId)}`}
+                    onClick={(event) => event.stopPropagation()}
+                    aria-label={`정규 리그 ${row.league.title} 상세 보기`}
+                    className="rounded-full bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]"
+                  >
+                    정규 리그
+                  </Link>
+                ) : row.tournament ? (
+                  <Link
+                    href={`/admin/tournaments/${encodeURIComponent(row.tournament.tournamentId)}`}
+                    onClick={(event) => event.stopPropagation()}
+                    aria-label={`대회 ${row.tournament.title} 상세 보기`}
+                    className="rounded-full bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]"
+                  >
+                    대회
+                  </Link>
+                ) : null}
+              </div>
+              <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {formatAdminDateTimeShort(row.startAt)}
+              </span>
+            </div>
+            <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+              {row.title}
+            </p>
+            <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+              {row.sportName}
+              {row.region ? ` · ${row.region.name}` : ''}
+              {row.league ? ` · ${row.league.title}` : row.tournament ? ` · ${row.tournament.title}` : ''}
+              {' · '}
+              {row.hostTeamName && row.approvedApplicantTeamName
+                ? `${row.hostTeamName} vs ${row.approvedApplicantTeamName}`
+                : row.hostTeamName ?? row.approvedApplicantTeamName ?? '플랫폼 모집'}
+            </p>
+          </div>
+        )}
         columns={[
           {
             key: 'startAt',
@@ -314,7 +360,7 @@ function AdminTeamMatchesPageContent() {
                       onClick={(event) => event.stopPropagation()}
                       title={row.league.title}
                       aria-label={`정규 리그 ${row.league.title} 상세 보기`}
-                      className="group inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      className="group inline-flex shrink-0 items-center justify-center rounded-full text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
                       <span className="rounded-full bg-[var(--blue50)] px-2 py-0.5 group-hover:bg-[var(--tint-blue)]">정규 리그</span>
                     </Link>
@@ -325,7 +371,7 @@ function AdminTeamMatchesPageContent() {
                       onClick={(event) => event.stopPropagation()}
                       title={row.tournament.title}
                       aria-label={`대회 ${row.tournament.title} 상세 보기`}
-                      className="group inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      className="group inline-flex shrink-0 items-center justify-center rounded-full text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
                       <span className="rounded-full bg-[var(--blue50)] px-2 py-0.5 group-hover:bg-[var(--tint-blue)]">대회</span>
                     </Link>
@@ -365,7 +411,7 @@ function AdminTeamMatchesPageContent() {
               <Link
                 href={`/admin/team-matches/${encodeURIComponent(row.teamMatchId)}`}
                 aria-label={`${row.title} 대기 신청 ${row.pendingApplicationCount}건 관리`}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-blue-500 px-3 text-[length:var(--font-size-label)] font-semibold text-white transition-colors hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                className="inline-flex min-h-[38px] md:min-h-[32px] md:h-[32px] items-center justify-center rounded-lg bg-blue-500 px-2.5 text-[length:var(--font-size-caption)] font-semibold text-white transition-colors hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               >
                 신청 {row.pendingApplicationCount}건 관리
               </Link>
@@ -375,7 +421,7 @@ function AdminTeamMatchesPageContent() {
                 href={row.league
                   ? `/admin/league-matches/${encodeURIComponent(row.league.leagueId)}`
                   : `/admin/tournaments/${encodeURIComponent(row.tournament!.tournamentId)}`}
-                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--border)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                className="inline-flex min-h-[38px] md:min-h-[32px] md:h-[32px] items-center justify-center whitespace-nowrap rounded-lg bg-[var(--surface-soft)] px-2.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--border)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               >
                 {row.league ? '리그 관리' : '대회 관리'}
               </Link>

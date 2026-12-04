@@ -270,6 +270,25 @@ function ActionLogPanel({ targetType, gameStartReverts = false }: { targetType: 
         rows={rows}
         keyExtractor={(r) => r.actionLogId}
         tableMaxWidth="max-w-none"
+        fitContainer
+        dense
+        stickyActions={false}
+        renderMobileCard={(row) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <AdminStatusPill status={row.targetType} label={adminTargetTypeLabel(row.targetType)} />
+              <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {formatAdminDateTimeShort(row.createdAt)}
+              </span>
+            </div>
+            <p className="truncate text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+              {adminActionLabel(row.actionType)}
+            </p>
+            {row.reason ? (
+              <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{row.reason}</p>
+            ) : null}
+          </div>
+        )}
         columns={[
           {
             key: 'createdAt',
@@ -360,6 +379,27 @@ function StatusLogPanel({ targetType }: { targetType: TargetTypeFilter }) {
         rows={rows}
         keyExtractor={(r) => r.statusChangeLogId}
         tableMaxWidth="max-w-none"
+        fitContainer
+        dense
+        stickyActions={false}
+        renderMobileCard={(row) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <AdminStatusPill status={row.targetType} label={adminTargetTypeLabel(row.targetType)} />
+              <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {formatAdminDateTimeShort(row.createdAt)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <AdminStatusPill status={row.fromStatus} />
+              <span className="text-[var(--text-muted)] text-[length:var(--font-size-micro)]" aria-hidden="true">→</span>
+              <AdminStatusPill status={row.toStatus} />
+            </div>
+            {row.reason ? (
+              <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{row.reason}</p>
+            ) : null}
+          </div>
+        )}
         rowTone={(row) =>
           row.toStatus === 'cancelled' || row.toStatus === 'blocked' || row.toStatus === 'deleted'
             ? 'danger'
@@ -459,7 +499,7 @@ export function AuditLogView() {
       <div
         role="tablist"
         aria-label="감사 로그 종류"
-        className="tm-on-tint flex items-center gap-1 mb-4 bg-[var(--surface-soft)] p-1 rounded-xl w-fit"
+        className="tm-on-tint flex items-center gap-1 mb-3.5 overflow-x-auto no-scrollbar border border-[var(--border)] bg-[var(--grey150)] p-1 rounded-xl w-fit max-w-full"
       >
         {TABS.map((tab) => {
           const isActive = activeTab === tab.key;
@@ -473,7 +513,7 @@ export function AuditLogView() {
               type="button"
               onClick={() => handleTabChange(tab.key)}
               className={[
-                'px-4 min-h-[44px] rounded-lg text-[length:var(--font-size-label)] font-medium transition-colors',
+                'px-3 min-h-[36px] md:min-h-[32px] shrink-0 whitespace-nowrap rounded-lg text-[length:var(--font-size-label)] font-medium transition-colors',
                 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                 isActive
                   ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'

@@ -2,7 +2,7 @@
 
 import { BracketCanvasMobile, type BracketCanvasMobileProps } from '@/components/admin/bracket-canvas/bracket-canvas-mobile';
 import { LeagueWeekSummaryLines, leagueWeekHeading } from '@/components/admin/bracket-canvas/league-schedule-board';
-import { AlertBanner, EmptyState } from '@/components/v1-ui/primitives';
+import { EmptyState } from '@/components/v1-ui/primitives';
 import type { LeagueBoardColumn } from '@/lib/league-board-model';
 
 interface LeagueMobileScheduleBoardProps extends Omit<BracketCanvasMobileProps, 'competitionId' | 'scope' | 'onEditFixture' | 'fixtureActions' | 'renderRoundHeader'> {
@@ -89,7 +89,9 @@ export function LeagueMobileScheduleBoard({
           {replaceExisting ? '템플릿으로 다시 만들기' : '템플릿으로 시작'}
         </button>
       ) : canvasProps.canWrite && templateBlockedReason ? (
-        <AlertBanner tone="info" message={templateBlockedReason} />
+        <p role="status" className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+          {templateBlockedReason}
+        </p>
       ) : null}
       <BracketCanvasMobile
         {...canvasProps}

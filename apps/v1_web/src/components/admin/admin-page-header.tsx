@@ -13,7 +13,7 @@ interface AdminPageHeaderProps {
 
 export function AdminPageHeader({ eyebrow, title, description, action, back }: AdminPageHeaderProps) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 mb-5">
+    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5 mb-3.5 md:mb-4">
       {/* 제목 칸에 최소 폭을 주고 행을 wrap 가능하게 둔다. 그래야 좁은 화면에서 넓은
           action(상태 뱃지 + 버튼 등)이 제목을 눌러 뭉개는 대신 아래 줄로 내려간다 —
           390px alpha 실측: 리그 상세의 긴 리그 이름 칸이 110px 로 눌려 네 줄로 쪼개졌다.
@@ -22,7 +22,7 @@ export function AdminPageHeader({ eyebrow, title, description, action, back }: A
         {/* eyebrow 는 12px 라 큰 글씨 완화(3:1)를 못 받는다 — --blue500 은 흰 지면에서
             3.71:1 로 AA 미달이고 --blue700 이 5.41:1 이다(alpha 실측 2026-09-08). */}
         {eyebrow && (
-          <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] tracking-normal mb-1">
+          <p className="text-[length:var(--font-size-micro)] font-semibold text-[var(--blue700)] leading-none tracking-normal mb-1">
             {eyebrow}
           </p>
         )}

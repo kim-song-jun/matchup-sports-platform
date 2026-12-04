@@ -243,62 +243,70 @@ export function ErrorLogsClient() {
     isError && rows.length === 0 ? extractErrorMessage(error, '에러 로그를 불러오지 못했어요.') : undefined;
 
   return (
-    <div className="flex flex-col gap-4">
-      <AdminFilterBar
-        searchLabel="에러 검색"
-        searchPlaceholder="메시지·route 검색"
-        searchValue={searchInput}
-        onSearchChange={setSearchInput}
-      />
+    <div className="flex flex-col gap-3">
+      {/* ── Compact ERP Filter Toolbar Card ─────────────────────────── */}
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3 flex flex-col gap-2.5 shadow-[var(--shadow-card)]">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2">
+          <div className="min-w-0 flex-1 max-w-[460px]">
+            <AdminFilterBar
+              searchLabel="에러 검색"
+              searchPlaceholder="메시지·route 검색"
+              searchValue={searchInput}
+              onSearchChange={setSearchInput}
+              variant="plain"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="source 필터" className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              {SOURCE_OPTIONS.map((opt) => {
+                const active = source === opt.value;
+                return (
+                  <button
+                    key={opt.value || 'all'}
+                    type="button"
+                    onClick={() => setSource(opt.value)}
+                    aria-pressed={active}
+                    className={[
+                      'inline-flex shrink-0 items-center px-2.5 min-h-[34px] md:min-h-[30px] rounded-full text-[length:var(--font-size-caption)] font-medium transition-colors whitespace-nowrap',
+                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
+                      active
+                        ? 'bg-blue-500 text-white'
+                        : 'bg-[var(--surface-soft)] border border-[var(--border)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--blue700)]',
+                    ].join(' ')}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="hidden sm:inline-block h-4 w-px bg-[var(--border)]" aria-hidden="true" />
+            <div role="group" aria-label="level 필터" className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              {LEVEL_OPTIONS.map((opt) => {
+                const active = level === opt.value;
+                return (
+                  <button
+                    key={opt.value || 'all'}
+                    type="button"
+                    onClick={() => setLevel(opt.value)}
+                    aria-pressed={active}
+                    className={[
+                      'inline-flex shrink-0 items-center px-2.5 min-h-[34px] md:min-h-[30px] rounded-full text-[length:var(--font-size-caption)] font-medium transition-colors whitespace-nowrap',
+                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
+                      active
+                        ? 'bg-blue-500 text-white'
+                        : 'bg-[var(--surface-soft)] border border-[var(--border)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--blue700)]',
+                    ].join(' ')}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
 
-      {/* source / level chip filters */}
-      <div className="flex flex-col gap-2">
-        <div role="group" aria-label="source 필터" className="flex items-center gap-2 flex-wrap">
-          {SOURCE_OPTIONS.map((opt) => {
-            const active = source === opt.value;
-            return (
-              <button
-                key={opt.value || 'all'}
-                type="button"
-                onClick={() => setSource(opt.value)}
-                aria-pressed={active}
-                className={[
-                  'inline-flex items-center px-3 min-h-[44px] rounded-full text-[length:var(--font-size-label)] font-medium transition-colors',
-                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                  active
-                    ? 'bg-blue-500 text-white'
-                    : 'bg-[var(--card-surface)] border border-[var(--border)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--blue700)]',
-                ].join(' ')}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-        <div role="group" aria-label="level 필터" className="flex items-center gap-2 flex-wrap">
-          {LEVEL_OPTIONS.map((opt) => {
-            const active = level === opt.value;
-            return (
-              <button
-                key={opt.value || 'all'}
-                type="button"
-                onClick={() => setLevel(opt.value)}
-                aria-pressed={active}
-                className={[
-                  'inline-flex items-center px-3 min-h-[44px] rounded-full text-[length:var(--font-size-label)] font-medium transition-colors',
-                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                  active
-                    ? 'bg-blue-500 text-white'
-                    : 'bg-[var(--card-surface)] border border-[var(--border)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--blue700)]',
-                ].join(' ')}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <label className="flex items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--border)]/70 pt-2">
+          <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
             상태코드
             <input
               type="number"
@@ -306,27 +314,27 @@ export function ErrorLogsClient() {
               value={statusCode}
               onChange={(e) => setStatusCode(e.target.value)}
               placeholder="예: 500"
-              className="w-[88px] h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="w-[78px] h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--card-surface)] border border-[var(--border)] rounded-lg text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
             />
           </label>
-          <label className="flex items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
+          <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
             시작일
             <input
               type="date"
               max={DATE_INPUT_MAX}
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--card-surface)] border border-[var(--border)] rounded-lg text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
             />
           </label>
-          <label className="flex items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
+          <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
             종료일
             <input
               type="date"
               max={DATE_INPUT_MAX}
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--card-surface)] border border-[var(--border)] rounded-lg text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
             />
           </label>
         </div>
@@ -349,8 +357,37 @@ export function ErrorLogsClient() {
         }
         actionsHeader="상세"
         tableMaxWidth="max-w-none"
+        fitContainer
+        dense
+        stickyActions={false}
         onRowClick={(row) => setSelectedId(row.id)}
         rowClickLabel={(row) => `${row.message} 상세 보기`}
+        renderMobileCard={(row) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className={['inline-flex items-center rounded-full px-2 py-0.5 text-[length:var(--font-size-micro)] font-medium whitespace-nowrap', sourceTone(row.source)].join(' ')}>
+                  {row.source === 'server' ? '서버' : '클라이언트'}
+                </span>
+                <span className={['tm-on-tint inline-flex items-center rounded-full px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold tabular-nums whitespace-nowrap', statusTone(row.statusCode)].join(' ')}>
+                  {row.statusCode ?? '—'}
+                </span>
+                <span className="text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-muted)]">
+                  {row.occurrenceCount.toLocaleString('ko-KR')}회
+                </span>
+              </div>
+              <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {formatRelativeTime(row.lastSeenAt)}
+              </span>
+            </div>
+            <p className="truncate text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+              {row.message}
+            </p>
+            <p className="truncate font-mono text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+              {row.route ?? '—'}
+            </p>
+          </div>
+        )}
         pagination={
           pageInfo?.totalPages
             ? {
@@ -367,7 +404,7 @@ export function ErrorLogsClient() {
           <button
             type="button"
             onClick={() => setSelectedId(row.id)}
-            className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             aria-label={`${row.message} 상세 보기`}
           >
             보기

@@ -16,6 +16,7 @@ import { findInListCache } from '@/lib/list-cache-seed';
 import { randomUuid } from '@/lib/uuid';
 import type { GameLineup } from '@/types/game-operations';
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
+import type { TournamentSwitchMode } from '@/lib/tournament-format-labels';
 import type {
   V1ChatRoomTeamContact,
   V1AdminTournamentPlayerRecordsResponse,
@@ -5058,6 +5059,23 @@ export function useV1UpdateTournament(id: string) {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(id) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(id) });
+    },
+  });
+}
+
+export function useSwitchV1AdminTournamentFormat(id: string) {
+  const { v1Post } = useV1DataSource();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { mode: TournamentSwitchMode; teamCount?: number; clearExistingBracket?: boolean }) =>
+      v1Post<V1Tournament>(`/admin/tournaments/${encodeURIComponent(id)}/format-switch`, body),
+    onSuccess: (updated) => {
+      queryClient.setQueryData<V1Tournament>(v1Keys.adminTournament(id), updated);
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(id) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.tournament(id) });
+      queryClient.invalidateQueries({ queryKey: ['stages', id] });
+      queryClient.invalidateQueries({ predicate: (q) => q.queryKey.some((part) => part === id) });
     },
   });
 }

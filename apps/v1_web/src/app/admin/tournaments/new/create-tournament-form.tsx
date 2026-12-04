@@ -29,6 +29,13 @@ import {
 import { CreateTeamCountField } from './create-team-count-field';
 
 const LABEL_CLASS = 'text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]';
+const CREATE_FORMAT_FLOW: Record<string, string> = {
+  group_knockout: '예선 조 → 결선',
+  knockout: '단판 토너먼트',
+  league: '풀리그',
+  league_knockouts: '예선 → 복수 결선',
+  staged: '자유 단계 조합',
+};
 const CHIP_BASE =
   'relative flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-4 text-[length:var(--font-size-body-sm)] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500';
 const CHIP_SELECTED = 'border-blue-500 bg-[var(--blue50)] font-bold text-[var(--blue700)]';
@@ -206,7 +213,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
   };
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-6xl">
       <AdminPageHeader
         title="새 대회 만들기"
         back={{ fallbackHref: '/admin/tournaments', label: '대회 목록으로' }}
@@ -220,6 +227,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
         aria-label="대회 필수 정보"
         className="mt-5 pb-28 [&_button]:scroll-mb-28 [&_input]:scroll-mb-28"
       >
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
         <div className="tm-card grid gap-6 px-4 py-5 sm:px-7 sm:py-7">
           <div className="grid gap-2">
             <p id="create-sport-label" className={LABEL_CLASS}>
@@ -292,10 +300,11 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
               <RequiredMark />
             </p>
             <div role="radiogroup" aria-labelledby="create-format-label" className="grid gap-2 sm:grid-cols-2">
-              {CREATE_FORMAT_OPTIONS.map((option) => {
+              {CREATE_FORMAT_OPTIONS.map((option, index) => {
                 const checked = state.format === option.value;
                 const titleId = `create-format-${option.value}-title`;
                 const descriptionId = `create-format-${option.value}-description`;
+                const isLastOdd = CREATE_FORMAT_OPTIONS.length % 2 === 1 && index === CREATE_FORMAT_OPTIONS.length - 1;
                 return (
                   <label
                     key={option.value}
@@ -303,6 +312,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                       'relative flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500',
                       checked ? 'border-blue-500 bg-[var(--blue50)]' : 'border-[var(--border)]',
                       pending ? 'cursor-not-allowed opacity-60' : '',
+                      isLastOdd ? 'sm:col-span-2' : '',
                     ].join(' ')}
                   >
                     <input
@@ -325,8 +335,15 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                       {checked ? <span className="h-2.5 w-2.5 rounded-full bg-blue-500" /> : null}
                     </span>
                     <span className="min-w-0">
-                      <span id={titleId} className="block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
-                        {option.label}
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span id={titleId} className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+                          {option.label}
+                        </span>
+                        {CREATE_FORMAT_FLOW[option.value] ? (
+                          <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+                            {CREATE_FORMAT_FLOW[option.value]}
+                          </span>
+                        ) : null}
                       </span>
                       <span id={descriptionId} className="mt-0.5 block text-[length:var(--font-size-caption)] text-[var(--text-caption)]">
                         {option.description}
@@ -336,6 +353,9 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                 );
               })}
             </div>
+            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              생성 후 대진표 화면에서도 언제든 방식과 팀 수·단계를 자유롭게 바꿀 수 있어요.
+            </p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -395,6 +415,51 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
               <GenderQuotaGroup state={state} errors={errors} onChange={setQuota} />
             ) : null}
           </TournamentGenderChoiceField>
+        </div>
+
+          {/* Sticky Desktop Live Summary Rail */}
+          <aside className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 shadow-[var(--shadow-card)] lg:sticky lg:top-6 lg:mt-0 space-y-4">
+            <div className="border-b border-[var(--border)] pb-3">
+              <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">실시간 구성 미리보기</p>
+              <h2 className="mt-0.5 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+                {state.title.trim() || '새 대회 초안'}
+              </h2>
+            </div>
+
+            <dl className="space-y-2.5 text-[length:var(--font-size-caption)]">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">선택 방식</dt>
+                <dd className="rounded-md bg-[var(--tint-blue)] px-2 py-0.5 font-bold text-[var(--blue700)]">
+                  {CREATE_FORMAT_FLOW[state.format] ?? state.format}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">모집 정원</dt>
+                <dd className="font-bold tabular-nums text-[var(--text-strong)]">
+                  {state.teamCount ? `${state.teamCount}팀` : '미입력'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">대회 시작</dt>
+                <dd className="font-medium tabular-nums text-[var(--text-body)]">
+                  {state.scheduledAt ? state.scheduledAt.replace('T', ' ') : '미입력'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-[var(--text-muted)]">신청 마감</dt>
+                <dd className="font-medium tabular-nums text-[var(--text-body)]">
+                  {state.registrationDeadlineAt ? state.registrationDeadlineAt.replace('T', ' ') : '미입력'}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-micro)] text-[var(--text-muted)] leading-relaxed">
+              <p className="font-semibold text-[var(--text-strong)]">운영 팁</p>
+              <p className="mt-1">
+                대진표·조 편성·팀 배정은 초안 생성 직후 <strong>대진</strong> 탭에서 시각 보드로 바로 짤 수 있어요. 팀이 다 모이지 않아도 빈 슬롯으로 먼저 만들 수 있어요.
+              </p>
+            </div>
+          </aside>
         </div>
 
         {submitError ? (

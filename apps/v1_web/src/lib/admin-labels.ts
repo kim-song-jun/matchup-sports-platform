@@ -55,6 +55,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'tournament.create': '대회 생성',
   'tournament.update': '대회 수정',
   'tournament.status': '대회 상태 변경',
+  'tournament.format.switched': '대회 방식 변경',
   // 대회 — 참가 신청
   'player.eligibility': '선수 자격 변경',
   'player.export': '명단 CSV 내려받기',

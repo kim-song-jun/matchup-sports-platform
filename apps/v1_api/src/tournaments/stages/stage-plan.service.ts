@@ -233,14 +233,22 @@ export class StagePlanService {
   /** Replace only changed, untouched pools. Other fixture identities and schedules survive. */
   async updateStructure(user: V1AuthUser, id: string, dto: StageStructureDto) {
     const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
-    if (!dto.reason.trim()) return stageInvalid('구성 변경 사유를 입력해 주세요.');
     return this.prisma.$transaction(async tx => {
       const initial = await this.tournament(tx, id); await lockCompetitionForBracketMutationInTx(tx, initial);
       const t = await this.tournament(tx, id); this.mutable(t.status);
       if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
-      validateStagePlan(dto.plan, t.teamCount);
+      const nextTeamCount = dto.teamCount ?? t.teamCount;
+      validateStagePlan(dto.plan, nextTeamCount);
       await lockCompetitionFixtureRows(tx, t.kind, id);
       const previous = t.stagePlan as unknown as StoredStagePlan, view = await loadStageView(tx, id, previous);
+      const hasGenerated = view.pools.some(pool => pool.generated);
+      const effectiveReason = dto.reason?.trim() || (hasGenerated ? '' : '초안 단계 구성 저장');
+      if (!effectiveReason) return stageInvalid('구성 변경 사유를 입력해 주세요.');
+      if (dto.teamCount !== undefined && dto.teamCount !== t.teamCount) {
+        if (hasGenerated) throw new ConflictException({ code: 'BRACKET_LOCKED', message: '대진이 이미 생성돼 모집 팀 수를 바꿀 수 없어요. 대진 초기화 또는 방식·팀 수 변경을 이용해 주세요.' });
+        const approvedCount = await tx.v1TournamentRegistration.count({ where: { tournamentId: id, status: { notIn: ['draft', 'cancelled'] } } });
+        if (nextTeamCount < approvedCount) throw new ConflictException({ code: 'TOURNAMENT_TEAM_COUNT_BELOW_REGISTRATIONS', message: `이미 신청한 팀이 ${approvedCount}팀 있어서 모집 정원을 그보다 줄일 수 없어요.` });
+      }
       const allPools = (plan: StoredStagePlan) => plan.stages.flatMap(stage => stage.pools.map(pool => ({ ...pool, stageKey: stage.key })));
       const before = allPools(previous), after = allPools(dto.plan);
       const shape = (pool: (typeof before)[number]) => JSON.stringify({ stageKey: pool.stageKey, format: pool.format, capacity: pool.capacity, legs: pool.legs, thirdPlace: pool.thirdPlace === true, sixTeamFinalBye: pool.sixTeamFinalBye === true });
@@ -288,9 +296,9 @@ export class StagePlanService {
         if (label && label.name !== group.name && (group.phase === 'group' || changed.has(group.poolKey!) || group.name === oldLabel?.name)) await tx.v1TournamentGroup.update({ where: { id: group.id }, data: { name: label.name } });
       }
       await tx.v1TournamentStageTieBreakSetting.deleteMany({ where: { tournamentId: id, stageKey: { notIn: plan.stages.map(s => s.key) } } });
-      await tx.v1Tournament.update({ where: { id }, data: { stagePlan: JSON.parse(JSON.stringify(plan)), stagePlanRevision: { increment: 1 } } });
+      await tx.v1Tournament.update({ where: { id }, data: { stagePlan: JSON.parse(JSON.stringify(plan)), ...(dto.teamCount !== undefined ? { teamCount: nextTeamCount } : {}), stagePlanRevision: { increment: 1 } } });
       await recalculateStandingsInTx(tx, id);
-      await this.admins.logAdminAction(admin, { action: 'tournament.stages.structure', targetType: 'tournament', targetId: id, beforeJson: JSON.parse(JSON.stringify(previous)), afterJson: { plan: JSON.parse(JSON.stringify(plan)), reason: dto.reason.trim(), replacedPoolKeys: [...changed], archivedFixtureIds: removedFixtureIds } }, tx);
+      await this.admins.logAdminAction(admin, { action: 'tournament.stages.structure', targetType: 'tournament', targetId: id, beforeJson: JSON.parse(JSON.stringify(previous)), afterJson: { plan: JSON.parse(JSON.stringify(plan)), teamCount: nextTeamCount, reason: effectiveReason, replacedPoolKeys: [...changed], archivedFixtureIds: removedFixtureIds } }, tx);
       if (plan.autoAdvance) await tx.v1OutboxEvent.create({ data: { businessKey: `stage-auto-structure:${id}:${t.stagePlanRevision + 1}`, aggregateType: 'TOURNAMENT', aggregateId: id, type: 'STAGE_AUTO_ADVANCE', payload: { tournamentId: id } } });
       return { revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, plan) };
     }, options);

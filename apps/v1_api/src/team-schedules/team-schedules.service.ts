@@ -284,8 +284,15 @@ export class TeamSchedulesService {
     const matchProjectionByTeamMatchId = await this.loadMatchConfirmationMap(pageItems);
     const activeMemberUserIds = await this.activeMemberUserIds(teamId);
 
+    // 팀 상세 일정 탭이 줄에서 바로 참석/불참을 받으려면 각 일정에 "내 응답"이 필요하다. 출석 행은 위 include 로
+    // 이미 읽었으니 추가 조회 없이 본인 행만 고른다. `/me/schedules` 의 myAttendanceStatus 와 같은 정의이고,
+    // 활성 팀원이 아니면(로그아웃·비회원의 공개 일정 조회) 항상 null 이다.
+    const viewerId = isMember && user ? user.id : null;
     return {
-      items: pageItems.map((row) => this.toSummary(row, matchProjectionByTeamMatchId, activeMemberUserIds)),
+      items: pageItems.map((row) => ({
+        ...this.toSummary(row, matchProjectionByTeamMatchId, activeMemberUserIds),
+        myAttendanceStatus: viewerId ? (row.attendance.find((a) => a.userId === viewerId)?.status ?? null) : null,
+      })),
       nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null,
     };
   }

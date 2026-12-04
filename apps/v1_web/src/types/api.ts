@@ -1386,8 +1386,16 @@ export type V1TeamScheduleSummary = {
   waitlistedCount: number;
 };
 
+/**
+ * `GET /teams/:teamId/schedules` 의 한 줄 — 요약에 **내 참석 응답**을 더한다(`/me/schedules` 와 같은 뜻).
+ * 응답하지 않았거나 로그아웃·비회원이면 null. 옛 서버(배포 중간)는 필드를 안 보내므로 optional 로 둔다.
+ */
+export type V1TeamScheduleListItem = V1TeamScheduleSummary & {
+  myAttendanceStatus?: V1AttendanceStatus | null;
+};
+
 export type V1TeamSchedulesPage = {
-  items: V1TeamScheduleSummary[];
+  items: V1TeamScheduleListItem[];
   nextCursor: string | null;
 };
 

@@ -1464,7 +1464,8 @@ export const v1MswHandlers = [
 
   // ── Team schedules (Task 12/13) ───────────────────────────────────────────
   http.get(`${api}/teams/:teamId/schedules`, ({ params }) => {
-    const items = params.teamId === v1ScheduleFixture.teamId ? [scheduleSummary()] : [];
+    // 서버처럼 각 줄에 내 참석 응답을 싣는다(`/me/schedule` 과 같은 값).
+    const items = params.teamId === v1ScheduleFixture.teamId ? [{ ...scheduleSummary(), myAttendanceStatus: v1MyAttendance.status }] : [];
     return ok({ items, nextCursor: null });
   }),
   http.get(`${api}/teams/:teamId/schedules/:scheduleId`, () => ok(scheduleDetail())),

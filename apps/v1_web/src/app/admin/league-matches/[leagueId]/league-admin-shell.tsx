@@ -15,6 +15,7 @@ import { AdminTabNav, splitTabGroups, type AdminTabNavGroup } from '@/components
 import { TournamentOpsQuickLinks } from '@/app/admin/tournaments/[id]/tournament-ops-quick-links';
 import { useAdminListReturnHref } from '@/app/admin/use-admin-url-list-query';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { LeagueAdminProvider } from './league-admin-context';
@@ -24,8 +25,10 @@ import { Button } from '@/components/v1-ui/button';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { LeagueVisibilityControl } from './league-visibility-control';
 
-/** 탭 줄에 두는 섹션 수 — 나머지는 더보기로 간다. */
+/** 탭 줄에 두는 섹션 수 — 넓은 데스크톱(1280+)에서는 사후 섹션까지 바로 펼친다. */
 const LEAGUE_TAB_LIMIT = 6;
+const LEAGUE_WIDE_TAB_LIMIT = 8;
+const DESKTOP_WIDE_MEDIA_QUERY = '(min-width: 1280px)';
 
 /**
  * 리그 상세 섹션 구획 — 대회 상세(`TournamentAdminShell`)와 같은 틀이다.
@@ -37,6 +40,7 @@ const LEAGUE_TAB_LIMIT = 6;
 export function LeagueAdminShell({ leagueId, children }: { leagueId: string; children: ReactNode }) {
   const { data: series, isPending, isError, error, refetch } = useV1AdminLeagueMatch(leagueId);
   const canWrite = useAdminCanWrite();
+  const wideTabs = useMediaQuery(DESKTOP_WIDE_MEDIA_QUERY);
   const { toasts, showToast } = useAdminToast();
   // 상태 변경 모달 — 상태 버튼이 상황마다 흩어져 있던 것(보류 카드·되돌리기·종료)을 하나로 모았다.
   const [stateModalOpen, setStateModalOpen] = useState(false);
@@ -105,13 +109,13 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
     },
   ];
 
-  const nav = splitTabGroups(navGroups, LEAGUE_TAB_LIMIT);
+  const nav = splitTabGroups(navGroups, wideTabs ? LEAGUE_WIDE_TAB_LIMIT : LEAGUE_TAB_LIMIT);
 
   return (
     <LeagueAdminProvider value={{ leagueId, basePath, canWrite, showToast }}>
       <div className="tm-content-enter">
       {/* 대회 관리 상세의 "대회 목록으로"와 같은 자리·같은 모양 */}
-      <div className="mb-4">
+      <div className="mb-2">
         <Link
           href={returnHref}
           className="inline-flex items-center gap-1 min-h-[44px] text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:text-[var(--text-strong)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
@@ -149,12 +153,11 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
       {stateModalOpen && (
         <LeagueStateModal leagueId={leagueId} startOnly={starting} series={series} onClose={() => setStateModalOpen(false)} showToast={showToast} />
       )}
-      {/* 보류 중에는 공개 설정을 따로 바꾸지 않는다 — 보류 해제가 공개 여부까지 되돌린다(서버도 409). */}
-      {series.state === 'on_hold' ? null : <LeagueVisibilityControl leagueId={leagueId} isPublic={series.isPublic} />}
-
-      {/* 스태프 배정 콘솔·운영 보드 — 리그 상세에는 이 입구가 없어 사이드바의 현장 운영을 거쳐야 했다.
-          리그도 대회와 같은 id 로 같은 화면이 열린다. */}
-      <TournamentOpsQuickLinks tournamentId={leagueId} />
+      {/* 데스크톱에서는 공개 설정 카드와 현장 운영 링크를 한 행에 나란히 두어 탭 바가 첫 화면에 가깝게 올라오도록 한다. */}
+      <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center [&>section]:mb-0 [&>div]:mb-0">
+        {series.state === 'on_hold' ? <div /> : <LeagueVisibilityControl leagueId={leagueId} isPublic={series.isPublic} />}
+        <TournamentOpsQuickLinks tournamentId={leagueId} />
+      </div>
 
       <AdminTabNav
         ariaLabel="리그 관리 섹션"

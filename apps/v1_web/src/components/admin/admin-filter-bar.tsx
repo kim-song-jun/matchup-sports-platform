@@ -59,29 +59,34 @@ export function AdminFilterBar({
       {/* Search row — hideSearch=true인 경우 렌더 생략. "백엔드 q 미지원"이라 적혀
           있었으나 사실이 아니었다(대회 목록도 q 지원) — 숨김 여부는 화면이 결정한다. */}
       {!hideSearch && (
-        <div className="relative">
-          {/* Visually-hidden label (linked via htmlFor) */}
-          <label htmlFor={inputId} className="sr-only">
-            {searchLabel}
-          </label>
-          <span
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
-            aria-hidden="true"
-          >
-            <Search size={16} />
-          </span>
-          <input
-            id={inputId}
-            type="search"
-            value={searchValue}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={searchPlaceholder}
-            className={[
-              'w-full h-[44px] pl-9 pr-4 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl',
-              'placeholder:text-[var(--text-muted)] text-[var(--text-strong)]',
-              'transition-colors focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
-            ].join(' ')}
-          />
+        <div className="flex flex-wrap items-center gap-2 lg:justify-between">
+          <div className="relative w-full lg:max-w-[360px]">
+            {/* Visually-hidden label (linked via htmlFor) */}
+            <label htmlFor={inputId} className="sr-only">
+              {searchLabel}
+            </label>
+            <span
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
+              aria-hidden="true"
+            >
+              <Search size={16} />
+            </span>
+            <input
+              id={inputId}
+              type="search"
+              value={searchValue}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={searchPlaceholder}
+              className={[
+                'w-full h-[44px] pl-9 pr-4 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl',
+                'placeholder:text-[var(--text-muted)] text-[var(--text-strong)]',
+                'transition-colors focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+              ].join(' ')}
+            />
+          </div>
+          {rightSlot && (
+            <div className="hidden lg:flex max-w-full flex-wrap items-center gap-2">{rightSlot}</div>
+          )}
         </div>
       )}
 
@@ -108,7 +113,7 @@ export function AdminFilterBar({
                     aria-pressed={active}
                     aria-label={typeof opt.count === 'number' ? `${opt.label} ${opt.count}` : opt.label}
                     className={[
-                      'inline-flex items-center px-3 min-h-[44px] rounded-full text-[length:var(--font-size-label)] font-medium transition-colors',
+                      'inline-flex items-center px-3 min-h-[44px] lg:min-h-[36px] rounded-full text-[length:var(--font-size-label)] font-medium transition-colors',
                       'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                       active
                         ? 'bg-blue-500 text-white'
@@ -136,7 +141,11 @@ export function AdminFilterBar({
               })}
             </div>
           )}
-          {rightSlot && <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">{rightSlot}</div>}
+          {rightSlot && (
+            <div className={`ml-auto flex max-w-full flex-wrap items-center gap-2 ${hideSearch ? '' : 'lg:hidden'}`}>
+              {rightSlot}
+            </div>
+          )}
         </div>
       ) : null}
     </div>

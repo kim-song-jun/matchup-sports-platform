@@ -138,7 +138,7 @@ function InboxSection() {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <AdminKpiCard
               label="미승인 대회 신청"
               value={data.pendingRegistrations.total}
@@ -178,18 +178,20 @@ function InboxSection() {
             </div>
           )}
 
-          <TournamentBreakdownCard
-            title="대회별 미승인 신청"
-            rows={data.pendingRegistrations.tournaments}
-            hrefFor={(id) => `/admin/tournaments/${id}/registrations`}
-            linkLabel="신청 관리"
-          />
-          <TournamentBreakdownCard
-            title="대회별 결과 확정 대기"
-            rows={data.resultReviewPending.tournaments}
-            hrefFor={(id) => resultsHref(adminLiveBase(id))}
-            linkLabel="결과 확정"
-          />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <TournamentBreakdownCard
+              title="대회별 미승인 신청"
+              rows={data.pendingRegistrations.tournaments}
+              hrefFor={(id) => `/admin/tournaments/${id}/registrations`}
+              linkLabel="신청 관리"
+            />
+            <TournamentBreakdownCard
+              title="대회별 결과 확정 대기"
+              rows={data.resultReviewPending.tournaments}
+              hrefFor={(id) => resultsHref(adminLiveBase(id))}
+              linkLabel="결과 확정"
+            />
+          </div>
         </div>
       )}
     </section>
@@ -265,7 +267,7 @@ export default function AdminOverviewPage() {
               <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">지금은 조치가 필요한 항목이 없어요.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className={opsCountsReady ? 'grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3' : 'grid grid-cols-2 md:grid-cols-4 gap-3'}>
               {/* Split 정지/차단 into separate cards so each value matches its
                   status filter link (a combined card linked only to ?status=suspended
                   would undercount blocked users). */}
@@ -334,8 +336,8 @@ export default function AdminOverviewPage() {
           </button>
         </div>
       ) : (
-        /* lg:grid-cols-4: 어드민 사이드바가 1024+에서만 나타나므로 4열은 lg부터 (fix #16) */
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+        /* 태블릿(md+)부터 4열 그리드로 맞춰 스켈레톤·주의 필요 섹션과 열 배치를 통일한다. */
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
           <AdminKpiCard
             label="활성 회원"
             value={overview?.users.active ?? 0}
@@ -390,13 +392,13 @@ export default function AdminOverviewPage() {
               {overview.recentActions.map((action) => (
                 <li
                   key={action.actionLogId}
-                  className="flex items-center gap-3 px-5 py-4 border-b border-[var(--border)] last:border-0"
+                  className="flex items-center gap-3 px-5 py-3.5 border-b border-[var(--border)] last:border-0"
                 >
                   {/* Status pill for targetType */}
                   <AdminStatusPill status={action.targetType} label={adminTargetTypeLabel(action.targetType)} />
 
                   {/* Action description */}
-                  <span className="flex-1 text-[length:var(--font-size-label)] text-[var(--text-body)] truncate">
+                  <span className="flex-1 min-w-0 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] truncate">
                     {adminActionLabel(action.actionType)}
                   </span>
 

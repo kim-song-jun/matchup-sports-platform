@@ -40,7 +40,7 @@ export function TournamentDetailHeader({
     (liveOps ? 'liveOps' : primaryAction ? 'primary' : 'more') === control ? 'lg:ml-auto' : '';
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2 lg:flex-nowrap">
+    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2 xl:flex-nowrap">
       <Link
         href={listHref}
         aria-label="대회 목록으로"

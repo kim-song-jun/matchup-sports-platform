@@ -260,7 +260,7 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
   const thirdPlaceScorers = buildTournamentStageScorers(data.fixtures, data.groups, 'third_place');
   const minimumConceded = stats.leastConceded[0]?.goalsAgainst;
   return (
-    <div className="tm-content-enter p-4">
+    <div className="tm-content-enter">
       <div className="mb-4">
         <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">대회 통계</h2>
         <p className="mt-1 text-xs leading-relaxed text-[var(--text-muted)]">
@@ -273,7 +273,7 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
           )}
         </p>
       </div>
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-start">
         <RankingTable
           title="득점자 TOP 10"
           description="경기 결과에 이름이 기록된 득점만 합산해요."
@@ -296,7 +296,7 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
           value={(row) => `${row.value}골`}
         />
       </div>
-      <div className="mt-4 grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+      <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
         <RankingTable
           title="결승전 득점자"
           description="자책골·승부차기는 빼요."

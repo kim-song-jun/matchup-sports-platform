@@ -370,7 +370,7 @@ function InboxSection({
                   <span className="text-[length:var(--font-size-heading)] font-bold tabular-nums text-[var(--text-strong)] leading-none">
                     {kpi.value.toLocaleString()}
                   </span>
-                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">
+                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] whitespace-nowrap shrink-0">
                     {kpi.cta}
                   </span>
                 </div>

@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
+import { AwardPodium, type AwardPodiumPosition, type AwardPodiumSlot } from '@/components/v1-ui/award-podium';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useTeamPlayerRecords } from '@/components/public-game-records/use-public-game-records';
 import { TeamRecordFilters } from '@/components/public-game-records/team-records-content';
@@ -17,21 +18,137 @@ const SORT_OPTIONS: readonly { key: TeamPlayerSortKey; label: string }[] = [
   { key: 'appearances', label: '출전순' },
 ];
 
-/** 순위 기준 값 — 같은 값이면 같은 순위다. */
+/** 순위 기준 값 — 0 이면 순위·단상에 올리지 않는다. */
 function primaryValue(player: TeamPlayerRecordRow, sort: TeamPlayerSortKey): number {
   return player[sort];
 }
 
 /**
- * 정렬: 기준 값이 큰 순 → (출전 순위가 아니면) 출전이 적은 순 → 이름순. 출전이 적은데 같은 기록이면
- * 경기당 기록이 더 좋은 것이라 위에 둔다(서버 기본 정렬과 같은 규칙).
+ * 정렬마다 동점을 가르는 기준(2026-12-06 사용자 확정, 프로 리그 득점왕 규칙과 같은 방향). 앞에서부터
+ * 비교하고, 모두 같아야 같은 순위다 — 단상도 목록도 이 순위를 쓴다.
+ * - 득점: 골 → 출전 적은 순(경기당 골이 많은 쪽) → 도움
+ * - 도움: 도움 → 출전 적은 순 → 골
+ * - 출전: 출전 → 공격 포인트(골+도움). 출전 시간은 결과 입력에서 거의 비어 있어 기준으로 쓰지 않는다.
  */
+const RANK_KEYS: Record<TeamPlayerSortKey, (player: TeamPlayerRecordRow) => readonly number[]> = {
+  goals: (player) => [player.goals, -player.appearances, player.assists],
+  assists: (player) => [player.assists, -player.appearances, player.goals],
+  appearances: (player) => [player.appearances, player.goals + player.assists],
+};
+
+/** 순위 비교 — 음수면 a 가 위. 0 이면 같은 순위. */
+export function compareTeamPlayers(a: TeamPlayerRecordRow, b: TeamPlayerRecordRow, sort: TeamPlayerSortKey): number {
+  const left = RANK_KEYS[sort](a);
+  const right = RANK_KEYS[sort](b);
+  for (let index = 0; index < left.length; index += 1) {
+    const diff = (right[index] ?? 0) - (left[index] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+/** 정렬: 순위 기준 → (같은 순위끼리는 보기 순서만) 이름순. */
 export function sortTeamPlayers(players: readonly TeamPlayerRecordRow[], sort: TeamPlayerSortKey): TeamPlayerRecordRow[] {
   return [...players].sort(
-    (a, b) =>
-      primaryValue(b, sort) - primaryValue(a, sort) ||
-      (sort === 'appearances' ? 0 : a.appearances - b.appearances) ||
-      (a.nickname ?? '').localeCompare(b.nickname ?? '', 'ko'),
+    (a, b) => compareTeamPlayers(a, b, sort) || (a.nickname ?? '').localeCompare(b.nickname ?? '', 'ko'),
+  );
+}
+
+/** 정렬된 목록의 순위 — 기준을 모두 써도 같으면 같은 순위, 다음 순위는 그 수만큼 건너뛴다(1·1·3). */
+export function rankTeamPlayers(sorted: readonly TeamPlayerRecordRow[], sort: TeamPlayerSortKey): number[] {
+  const ranks: number[] = [];
+  sorted.forEach((player, index) => {
+    const previous = sorted[index - 1];
+    ranks.push(previous && compareTeamPlayers(previous, player, sort) === 0 ? ranks[index - 1] : index + 1);
+  });
+  return ranks;
+}
+
+const AWARD_COPY: Record<TeamPlayerSortKey, { award: string; unit: string; need: string }> = {
+  goals: { award: '득점왕', unit: '골', need: '1골이면 올라가요' },
+  assists: { award: '도움왕', unit: '도움', need: '1도움이면 올라가요' },
+  appearances: { award: '출전왕', unit: '경기', need: '1경기면 올라가요' },
+};
+
+function PlayerName({ player }: { player: TeamPlayerRecordRow }) {
+  const name = player.nickname ?? '이름 없는 선수';
+  return player.profileHref ? <Link href={player.profileHref}>{name}</Link> : <>{name}</>;
+}
+
+/** 한 단의 이름 — 기준을 다 써도 같은 선수가 여럿이면 첫 사람 + [외 N명] 을 눌러 나머지를 펼친다. */
+function PodiumNames({ players }: { players: readonly TeamPlayerRecordRow[] }) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const [first, ...rest] = players;
+  if (!first) return null;
+  if (rest.length === 0) return <PlayerName player={first} />;
+  return (
+    <>
+      <PlayerName player={first} />
+      <button
+        type="button"
+        className="tm-awards-podium-more"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {`외 ${rest.length}명`}
+      </button>
+      <span id={listId} className="tm-awards-podium-more-list" hidden={!open}>
+        {rest.map((player) => (
+          <PlayerName key={player.userId} player={player} />
+        ))}
+      </span>
+    </>
+  );
+}
+
+/**
+ * 고른 정렬의 1·2·3위를 대회 시상대와 같은 금·은·동 단상에 세운다(2026-12-06 사용자 확정). 기록이 0 인
+ * 사람은 올리지 않고, 비는 단에는 오르는 조건("1골이면 올라가요")을 적는다. 공동 순위 때문에 건너뛴
+ * 순위(1·1·3 의 2위)는 단을 그리지 않는다.
+ */
+function TeamPlayerPodium({ sorted, ranks, sort }: { sorted: readonly TeamPlayerRecordRow[]; ranks: readonly number[]; sort: TeamPlayerSortKey }) {
+  const copy = AWARD_COPY[sort];
+  const groups = new Map<AwardPodiumPosition, TeamPlayerRecordRow[]>();
+  let ranked = 0;
+  sorted.forEach((player, index) => {
+    if (primaryValue(player, sort) <= 0) return;
+    ranked += 1;
+    const rank = ranks[index];
+    if (rank === 1 || rank === 2 || rank === 3) groups.set(rank, [...(groups.get(rank) ?? []), player]);
+  });
+  const slots: AwardPodiumSlot[] = [];
+  for (const pos of [1, 2, 3] as const) {
+    const group = groups.get(pos);
+    if (group) {
+      slots.push({ pos, name: <PodiumNames players={group} />, sub: `${primaryValue(group[0], sort)}${copy.unit}` });
+    } else if (ranked < pos) {
+      // 기록이 있는 사람이 이 순위까지 모자라 비는 단. 공동 순위로 건너뛴 순위는 그리지 않는다.
+      slots.push({ pos, emptyLabel: copy.need });
+    }
+  }
+  const champions = groups.get(1) ?? [];
+  const champion = champions[0];
+  return (
+    <div className="tm-team-player-podium">
+      <p className="tm-awards-podium-caption">
+        {champion === undefined ? (
+          `아직 ${copy.award}이 없어요.`
+        ) : champions.length > 1 ? (
+          <>
+            <strong>{`${champion.nickname ?? '이름 없는 선수'} 외 ${champions.length - 1}명`}</strong>
+            {`, 공동 ${copy.award}이에요.`}
+          </>
+        ) : (
+          <>
+            <strong>{champion.nickname ?? '이름 없는 선수'}</strong>
+            {`, ${copy.award}이에요! 🎉`}
+          </>
+        )}
+      </p>
+      <AwardPodium key={sort} slots={slots} label={`${copy.award} 단상`} announceRank />
+    </div>
   );
 }
 
@@ -99,7 +216,7 @@ export function TeamPlayerRecordsSection({
     );
   } else {
     const sorted = sortTeamPlayers(data.players, sort);
-    let rank = 0;
+    const ranks = rankTeamPlayers(sorted, sort);
     body = (
       <>
         <div className="tm-team-player-sort">
@@ -116,11 +233,11 @@ export function TeamPlayerRecordsSection({
             ))}
           </select>
         </div>
+        <TeamPlayerPodium sorted={sorted} ranks={ranks} sort={sort} />
         <Card pad={0}>
           <ul className="tm-team-player-list" aria-label="선수 순위">
             {sorted.map((player, index) => {
-              const previous = sorted[index - 1];
-              if (!previous || primaryValue(previous, sort) !== primaryValue(player, sort)) rank = index + 1;
+              const rank = ranks[index];
               const name = player.nickname ?? '이름 없는 선수';
               // 기준 값이 0 인 선수끼리의 공동 순위는 뜻이 없어 순위 대신 '–' 를 보인다.
               const ranked = primaryValue(player, sort) > 0;

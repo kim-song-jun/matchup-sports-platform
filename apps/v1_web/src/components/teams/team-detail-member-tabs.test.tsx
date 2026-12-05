@@ -153,7 +153,7 @@ describe('기록 탭 — 선수 기록(A안, 2026-12-05)', () => {
     expect(rows[2]).toHaveTextContent('–수용1팀원6');
   });
 
-  it('정렬을 득점순·도움순·출전순으로 바꾸고 — 같은 값은 같은 순위, 카드는 이름 옆에 표시한다', async () => {
+  it('정렬을 득점순·도움순·출전순으로 바꾸고 — 동점은 기준으로 가르고, 카드는 이름 옆에 표시한다', async () => {
     setTeamRecords();
     setPlayers([
       player('u-1', '가람', { appearances: 9, goals: 7, assists: 3, yellowCards: 1 }),
@@ -178,8 +178,8 @@ describe('기록 탭 — 선수 기록(A안, 2026-12-05)', () => {
 
     await user.selectOptions(sort, 'assists');
     rows = screen.getAllByRole('listitem');
-    // 도움 6 동률 — 출전이 적은 다온이 먼저, 순위는 둘 다 1.
-    expect(rows.map((row) => row.textContent?.slice(0, 3))).toEqual(['1다온', '1나래', '3가람']);
+    // 도움 6 동률 — 출전이 적은 다온이 위(동점 기준, 2026-12-06). 기준이 갈리면 순위도 갈린다.
+    expect(rows.map((row) => row.textContent?.slice(0, 3))).toEqual(['1다온', '2나래', '3가람']);
 
     await user.selectOptions(sort, 'appearances');
     rows = screen.getAllByRole('listitem');
@@ -208,7 +208,7 @@ describe('기록 탭 — 선수 기록(A안, 2026-12-05)', () => {
     const { unmount } = render(<TeamRecordsTab teamId="team-1" />);
     expect(screen.getByRole('tablist', { name: '기록 보기' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: '선수 기록' }));
-    expect(screen.getByRole('link', { name: '가람' })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: '선수 순위' })).getByRole('link', { name: '가람' })).toBeInTheDocument();
     expect(screen.queryByText('팀 기록 불러오는 중')).toBeNull();
     unmount();
 
@@ -218,7 +218,7 @@ describe('기록 탭 — 선수 기록(A안, 2026-12-05)', () => {
     expect(screen.getByRole('button', { name: /다시/ })).toBeInTheDocument();
     expect(screen.getByRole('tablist', { name: '기록 보기' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: '선수 기록' }));
-    expect(screen.getByRole('link', { name: '가람' })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: '선수 순위' })).getByRole('link', { name: '가람' })).toBeInTheDocument();
   });
 
   it('선수 기록에서 필터를 바꿔 팀 기록이 다시 불러오는 동안에도 정렬과 시즌 선택지가 그대로다', async () => {
@@ -244,6 +244,71 @@ describe('기록 탭 — 선수 기록(A안, 2026-12-05)', () => {
       '2026시즌',
       '2025시즌',
     ]);
+  });
+
+  it('고른 정렬의 1·2·3위를 단상에 세운다 — 같은 골이면 출전이 적은 선수가 위, 빈 단엔 오르는 조건을 적는다', async () => {
+    setTeamRecords();
+    setPlayers([
+      player('u-1', '수용1팀원3', { appearances: 6, goals: 2 }),
+      player('u-2', '수용1팀원1', { appearances: 5, goals: 2 }),
+      player('u-3', '수용1팀장', { appearances: 5, goals: 1 }),
+      player('u-4', '수용1팀원2', { appearances: 6, assists: 1 }),
+    ]);
+    const user = userEvent.setup();
+    render(<TeamRecordsTab teamId="team-1" />);
+    await user.click(screen.getByRole('tab', { name: '선수 기록' }));
+
+    // 2골 동점 — 5경기의 팀원1이 1위, 6경기의 팀원3이 2위, 1골 팀장이 3위.
+    let podium = screen.getByLabelText('득점왕 단상');
+    expect(screen.getByText('수용1팀원1', { selector: '.tm-awards-podium-caption strong' })).toBeInTheDocument();
+    expect(screen.getByText(', 득점왕이에요! 🎉')).toBeInTheDocument();
+    const slot = (pos: 1 | 2 | 3) => podium.querySelector(`.tm-awards-podium-${pos}`) as HTMLElement;
+    expect(within(slot(1)).getByRole('link', { name: '수용1팀원1' })).toHaveAttribute('href', '/users/u-2');
+    expect(slot(1)).toHaveTextContent('1위수용1팀원12골');
+    expect(slot(2)).toHaveTextContent('2위수용1팀원32골');
+    expect(slot(3)).toHaveTextContent('3위수용1팀장1골');
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent(/^1수용1팀원1/);
+    expect(rows[1]).toHaveTextContent(/^2수용1팀원3/);
+    expect(rows[2]).toHaveTextContent(/^3수용1팀장/);
+    expect(rows[3]).toHaveTextContent(/^–수용1팀원2/);
+
+    // 도움이 있는 선수는 한 명 — 2·3위 단은 비우고 오르는 조건을 적는다.
+    await user.selectOptions(screen.getByRole('combobox', { name: '정렬' }), 'assists');
+    podium = screen.getByLabelText('도움왕 단상');
+    expect(slot(1)).toHaveTextContent('수용1팀원21도움');
+    expect(slot(2)).toHaveClass('tm-awards-podium-empty');
+    expect(slot(2)).toHaveTextContent('1도움이면 올라가요');
+    expect(slot(3)).toHaveTextContent('1도움이면 올라가요');
+  });
+
+  it('기준을 다 써도 같은 선수는 한 단에 첫 사람 + [외 N명] 으로 보이고, 건너뛴 순위의 단은 그리지 않는다', async () => {
+    setTeamRecords();
+    setPlayers([
+      player('u-1', '가람', { appearances: 6 }),
+      player('u-2', '나래', { appearances: 6 }),
+      player('u-3', '다온', { appearances: 3 }),
+    ]);
+    const user = userEvent.setup();
+    render(<TeamRecordsTab teamId="team-1" />);
+    await user.click(screen.getByRole('tab', { name: '선수 기록' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: '정렬' }), 'appearances');
+
+    const podium = screen.getByLabelText('출전왕 단상');
+    expect(screen.getByText('가람 외 1명', { selector: '.tm-awards-podium-caption strong' })).toBeInTheDocument();
+    expect(screen.getByText(', 공동 출전왕이에요.')).toBeInTheDocument();
+    const first = podium.querySelector('.tm-awards-podium-1') as HTMLElement;
+    const more = within(first).getByRole('button', { name: '외 1명' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(within(first).queryByRole('link', { name: '나래' })).toBeNull();
+    await user.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(within(first).getByRole('link', { name: '나래' })).toBeInTheDocument();
+    // 1·1·3 — 2위 단은 없고, 다온은 3위 단에 선다(빈 단 문구 없음).
+    expect(podium.querySelector('.tm-awards-podium-2')).toBeNull();
+    expect(podium.querySelector('.tm-awards-podium-3')).toHaveTextContent('다온3경기');
+    expect(within(podium).queryByText('1경기면 올라가요')).toBeNull();
+    expect(screen.getAllByRole('listitem').map((row) => row.textContent?.slice(0, 3))).toEqual(['1가람', '1나래', '3다온']);
   });
 
   it('선수 기록을 불러오지 못하면 다시 시도할 수 있다', async () => {

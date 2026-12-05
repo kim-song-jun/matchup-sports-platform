@@ -255,9 +255,9 @@ describe('MD-QA60 공개 멤버 검색의 실제 프로필 왕복', () => {
     await expectMembers('', 15);
     fireEvent.change(screen.getByRole('searchbox', { name: '멤버 검색' }), { target: { value: '정재원' } });
     await expectMembers('정재원', 1);
-    fireEvent.click(screen.getByRole('button', { name: /가입 신청/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /가입 신청/ }));
     expect(screen.queryByRole('searchbox', { name: '멤버 검색' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^멤버/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^멤버/ }));
     await expectMembers('정재원', 1);
     expect(screen.getByRole('button', { name: '정재원 관리' })).toBeEnabled();
     expect(new URLSearchParams(window.location.search).get('extra')).toBe('keep');
@@ -267,8 +267,8 @@ describe('MD-QA60 공개 멤버 검색의 실제 프로필 왕복', () => {
     role = 'owner';
     renderAt(`${membersPath}?tab=requests&extra=keep#member-list`);
     await screen.findByText('기다리는 가입 신청이 없어요');
-    expect(screen.getByRole('button', { name: /가입 신청/ })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: /^멤버/ }));
+    expect(screen.getByRole('tab', { name: /가입 신청/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: /^멤버/ }));
     await expectMembers('', 15);
     fireEvent.change(screen.getByRole('searchbox', { name: '멤버 검색' }), { target: { value: '정재원' } });
     await expectMembers('정재원', 1);

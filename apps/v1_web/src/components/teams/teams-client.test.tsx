@@ -309,7 +309,7 @@ describe('TeamMembersPageClient GA events', () => {
 
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^가입 신청/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^가입 신청/ }));
     // 개별 승인은 확인 창 없이 바로 반영된다(G12 F37).
     fireEvent.click(screen.getByRole('button', { name: '이서준 가입 신청 승인' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -330,7 +330,7 @@ describe('TeamMembersPageClient GA events', () => {
 
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^가입 신청/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^가입 신청/ }));
     fireEvent.click(screen.getByRole('button', { name: '이서준 가입 신청 거절' }));
     const rejectDialog = screen.getByRole('dialog', { name: '가입 신청 거절' });
     fireEvent.click(within(rejectDialog).getByRole('button', { name: '거절' }));
@@ -349,7 +349,7 @@ describe('TeamMembersPageClient GA events', () => {
     navigationMocks.searchParams = new URLSearchParams('tab=requests');
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    expect(screen.getByRole('button', { name: /^가입 신청/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('tab', { name: /^가입 신청/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: '이서준 가입 신청 승인' })).toBeInTheDocument();
   });
 
@@ -371,7 +371,7 @@ describe('TeamMembersPageClient GA events', () => {
       options?.onSettled?.();
     });
     const view = render(<TeamMembersPageClient teamId="team-1" />);
-    fireEvent.click(screen.getByRole('button', { name: /^가입 신청/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^가입 신청/ }));
     fireEvent.click(screen.getByRole('button', { name: '이서준 가입 신청 승인' }));
 
     teamApiMocks.useV1TeamJoinApplications.mockReturnValue({ data: { items: [] } });
@@ -475,14 +475,14 @@ describe('TeamMembersPageClient GA events', () => {
     });
 
     const rendered = render(<TeamMembersPageClient teamId="team-1" />);
-    fireEvent.click(await screen.findByRole('button', { name: /^가입 신청/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /^가입 신청/ }));
     expect(screen.getByText('이서준')).toBeInTheDocument();
 
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: memberDetail, isError: false });
     rendered.rerender(<TeamMembersPageClient teamId="team-1" />);
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /^가입 신청/ })).toBeNull();
+      expect(screen.queryByRole('tab', { name: /^가입 신청/ })).toBeNull();
       expect(screen.queryByText('이서준')).toBeNull();
       expect(screen.queryByText(/확인 창을 거쳐요/)).toBeNull();
       expect(screen.getByRole('heading', { name: '성수 풋살 크루 · 멤버 목록' })).toBeInTheDocument();
@@ -1778,7 +1778,7 @@ describe('TeamMembersPageClient 초대 폼', () => {
   function submitInvitation() {
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^초대/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^초대/ }));
     fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'owner@teameet.v1' } });
     fireEvent.click(screen.getByRole('button', { name: '초대 보내기' }));
   }
@@ -2024,7 +2024,8 @@ describe('TeamMembersPageClient — 매니저 5명 한도', () => {
 
     const badges = Array.from(document.querySelectorAll('.tm-member-row .tm-badge')).map((badge) => badge.textContent);
     expect(badges).toEqual(['팀장', '매니저', '매니저']);
-    expect(screen.getByText('팀장·매니저')).toBeInTheDocument();
+    // 숫자 카드 대신 팀 이름 아래 한 줄 요약(A안, 2026-12-05) — 팀장 1 + 매니저 2(옛 admin 포함).
+    expect(screen.getByText('멤버 4명 · 팀장·매니저 3명')).toBeInTheDocument();
   });
 
   it('4명이면 아직 지정할 수 있다', () => {

@@ -5558,13 +5558,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   gap: 12px;
 }
 
-.tm-team-stat-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 2px;
-}
-
 .tm-team-card-stack {
   display: grid;
   gap: 8px;
@@ -6607,12 +6600,18 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 /* 멤버 관리 권한 안내 한 줄 — 예전 "권한 규칙" 카드(G12·H2 A-1). */
-.tm-member-rule-line {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin: 12px 0 0;
-  color: var(--text-muted);
+/* 멤버 관리 — 팀 이름 아래 한 줄 요약과 탭(A안, 2026-12-05). 숫자 카드 3장을 대신한다. */
+.tm-team-members-summary {
+  margin: var(--spacing-1) 0 0;
+}
+
+.tm-team-members-tabs {
+  margin-top: var(--spacing-4);
+}
+
+/* 가입 신청을 기다릴 때만 뜨는 할 일 줄 — 모양은 가입 신청 탭의 "모두 승인" 줄(.tm-member-approve-all)과 같다. */
+.tm-member-pending-todo {
+  margin-top: var(--spacing-4);
 }
 
 /* 사람 이름 첫 글자 동그라미(가입 신청·초대·멤버 행). grey100 지면이라 글자는 grey700. */
@@ -7919,10 +7918,6 @@ textarea.tm-chat-input-placeholder::placeholder {
      좌측 정렬되도록 — text-align:left와 일치(값이 우측에 잔류하지 않게). */
   .tm-info-row > div:last-child > div {
     justify-content: flex-start;
-  }
-
-  .tm-team-stat-grid {
-    grid-template-columns: 1fr !important;
   }
 
   .tm-team-vs-row {

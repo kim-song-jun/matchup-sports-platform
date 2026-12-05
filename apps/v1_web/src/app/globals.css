@@ -6721,7 +6721,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-top: 20px;
 }
 
-/* 멤버 관리 권한 안내 한 줄 — 예전 "권한 규칙" 카드(G12·H2 A-1). */
 /* 멤버 관리 — 팀 이름 아래 한 줄 요약과 탭(A안, 2026-12-05). 숫자 카드 3장을 대신한다. */
 .tm-team-members-summary {
   margin: var(--spacing-1) 0 0;

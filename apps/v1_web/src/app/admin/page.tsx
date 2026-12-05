@@ -113,7 +113,7 @@ function QuickActionsRow({
       href: '/admin/league-matches',
       icon: ListOrdered,
       label: '정규 리그 관리',
-      desc: '일정 보드 · 템플릿 · 순위표 관리',
+      desc: '일정 · 템플릿 · 순위표 관리',
     },
     {
       key: 'inquiries',
@@ -520,7 +520,7 @@ function ActiveTournamentsPanel({
 }
 
 /**
- * 정규 리그 현황 패널 — 진행/대기 중인 정규 리그와 일정 보드 바로가기.
+ * 정규 리그 현황 패널 — 진행/대기 중인 정규 리그와 일정 바로가기.
  */
 function ActiveLeaguesPanel({
   items,

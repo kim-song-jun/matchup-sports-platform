@@ -114,7 +114,7 @@ function BracketPageBody() {
           plan={tournament.stagePlan}
           mode="navigate"
           selectedPoolKey={pool?.key}
-          onSelectPool={() => openStagePool('')}
+          onSelectPool={(_stageKey, nextPoolKey) => openStagePool(nextPoolKey)}
         />
       ) : null}
       <BracketEmptyState

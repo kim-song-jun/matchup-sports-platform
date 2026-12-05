@@ -116,7 +116,7 @@ describe('LeagueTemplateDialog', () => {
   it('창 설명은 팀 없이 만든다는 것과 팀을 넣는 곳만 말하고, 만든 뒤 경기 줄에서 보이는 것은 되풀이하지 않는다', () => {
     setup();
 
-    expect(screen.getByText(/팀 없이 경기 틀과 일정을 먼저 만들어요\. 팀은 일정 보드에서 넣어요\./)).toBeInTheDocument();
+    expect(screen.getByText(/팀 없이 경기 틀과 일정을 먼저 만들어요\. 팀은 일정에서 넣어요\./)).toBeInTheDocument();
     expect(screen.queryByText(/일정 수정/)).not.toBeInTheDocument();
     expect(screen.queryByText(/기본 장소가 없으면/)).not.toBeInTheDocument();
   });

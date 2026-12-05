@@ -97,7 +97,7 @@ export function LeagueNextSeasonLink({ league, showToast }: { league: V1AdminLea
   };
 
   return (
-    <div className="tm-content-enter mx-auto max-w-2xl pb-28">
+    <div className="tm-content-enter mx-auto max-w-5xl pb-28">
       <AdminPageHeader
         eyebrow="플랫폼 · 리그"
         title="다음 시즌 잇기"
@@ -214,7 +214,7 @@ export function LeagueNextSeasonLinked({
   };
 
   return (
-    <div className="tm-content-enter mx-auto flex max-w-2xl flex-col gap-3 pb-28">
+    <div className="tm-content-enter mx-auto flex max-w-5xl flex-col gap-3 pb-28">
       <AlertBanner tone="info" message={nextSeasonLinkedNotice(nextSeason.title)} />
       <div className="flex flex-wrap gap-2">
         <Link href={`/admin/league-matches/${encodeURIComponent(nextSeason.leagueId)}`} className="tm-btn tm-btn-md tm-btn-outline">

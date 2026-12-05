@@ -22,6 +22,7 @@ import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import {
   AdminPageHeader,
   AdminDataTable,
+  AdminLinkButton,
   AdminRowMenu,
   AdminStatusPill,
   AdminFilterBar,
@@ -304,17 +305,14 @@ function AdminTeamsPageContent() {
           ]}
           renderActions={(row) => (
             <div className="flex items-center gap-1">
-              <Link
+              <AdminLinkButton
                 href={`/admin/teams/${row.teamId}`}
+                variant="accent"
+                size="sm"
                 aria-label={`${row.name} 상세 보기`}
-                className={[
-                  'inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-medium',
-                  'text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap',
-                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                ].join(' ')}
               >
                 상세 보기
-              </Link>
+              </AdminLinkButton>
               {canWrite ? (
                 <AdminRowMenu
                   label={row.name}

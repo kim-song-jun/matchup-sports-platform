@@ -15,6 +15,7 @@ import {
   AdminPageHeader,
   AdminFilterBar,
   AdminDataTable,
+  AdminRowMenu,
   AdminStatusPill,
   AdminReasonModal,
   AdminEmpty,
@@ -236,31 +237,33 @@ function AdminMatchesPageContent() {
               ),
             },
           ]}
-          renderActions={
-            canWrite
-              ? (row) => (
-                  <button
-                    type="button"
-                    // 숨긴 매치는 서버가 상태 변경을 거절한다 — 상세의 '다시 공개하기'가 먼저다.
-                    disabled={Boolean(row.hiddenAt)}
-                    title={row.hiddenAt ? '숨긴 매치는 상태를 바꿀 수 없어요.' : undefined}
-                    onClick={() => {
-                      setSelectedRow(row);
-                      setModalOpen(true);
-                    }}
-                    className={[
-                      'tm-on-tint inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-medium',
-                      'text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--border)] transition-colors whitespace-nowrap',
-                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                      'disabled:cursor-not-allowed disabled:opacity-50',
-                    ].join(' ')}
-                    aria-label={row.hiddenAt ? `${row.title} 상태 변경 — 숨긴 매치는 바꿀 수 없어요` : `${row.title} 상태 변경`}
-                  >
-                    상태 변경
-                  </button>
-                )
-              : undefined
-          }
+          renderActions={(row) => (
+            <AdminRowMenu
+              label={row.title}
+              actions={[
+                {
+                  key: 'detail',
+                  label: '상세 보기',
+                  href: `/admin/matches/${encodeURIComponent(row.matchId)}`,
+                },
+                ...(canWrite
+                  ? [
+                      {
+                        key: 'change-status',
+                        label: '상태 변경',
+                        // 숨긴 매치는 서버가 상태 변경을 거절한다 — 상세의 '다시 공개하기'가 먼저다.
+                        disabled: Boolean(row.hiddenAt),
+                        disabledReason: row.hiddenAt ? '숨긴 매치는 상태를 바꿀 수 없어요.' : null,
+                        onSelect: () => {
+                          setSelectedRow(row);
+                          setModalOpen(true);
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          )}
           loading={isPending && rows.length === 0}
           empty={
             <AdminEmpty

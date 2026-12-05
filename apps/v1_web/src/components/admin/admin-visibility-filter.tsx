@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { AdminSelect } from './admin-select';
 
 export const ADMIN_VISIBILITY_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: '', label: '전체' },
@@ -16,24 +16,5 @@ export function AdminVisibilityFilter({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const id = useId();
-  return (
-    <div className="flex items-center gap-2">
-      <label htmlFor={id} className="whitespace-nowrap text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
-        공개 여부
-      </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-[40px] md:h-[36px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-      >
-        {ADMIN_VISIBILITY_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
+  return <AdminSelect label="공개 여부" value={value} onChange={onChange} options={ADMIN_VISIBILITY_OPTIONS} />;
 }

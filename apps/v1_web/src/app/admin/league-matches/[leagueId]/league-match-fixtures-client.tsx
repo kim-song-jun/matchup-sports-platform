@@ -1452,7 +1452,7 @@ export default function LeagueMatchFixturesClient({
                 ) : null}
                 {hasSlotFixtures ? (
                   <p className="mt-2 text-[length:var(--font-size-body-sm)] text-[var(--orange700)]">
-                    자리 방식으로 만든 리그는 여기서 다시 만들 수 없어요. 일정 보드의 ‘템플릿으로 다시 만들기’를 써 주세요.
+                    자리 방식으로 만든 리그는 여기서 다시 만들 수 없어요. 일정의 ‘템플릿으로 다시 만들기’를 써 주세요.
                   </p>
                 ) : null}
                 <div className="mt-3 flex flex-col gap-3">
@@ -1509,7 +1509,7 @@ export default function LeagueMatchFixturesClient({
           teams={teamsData?.teams ?? []}
           teamLockedReason={
             scheduleFixture.homeSlotId || scheduleFixture.awaySlotId
-              ? '자리 방식으로 만든 경기는 일정 보드의 자리에서 팀을 바꿔요.'
+              ? '자리 방식으로 만든 경기는 일정의 자리에서 팀을 바꿔요.'
               : fixtureHasStartedOrResult(scheduleFixture)
                 ? '시작했거나 결과가 있는 경기는 팀을 바꿀 수 없어요.'
                 : null

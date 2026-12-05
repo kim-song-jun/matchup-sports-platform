@@ -2,6 +2,8 @@
 export { AdminShell } from './admin-shell';
 
 // ── Page primitives ───────────────────────────────────────────────────────
+export { AdminButton, AdminLinkButton } from './admin-button';
+export type { AdminButtonProps, AdminLinkButtonProps, AdminButtonVariant, AdminButtonSize } from './admin-button';
 export { AdminPageHeader } from './admin-page-header';
 export { AdminKpiCard } from './admin-kpi-card';
 export { AdminDetailRow, AdminSummaryItem } from './admin-detail-row';
@@ -9,6 +11,8 @@ export { AdminDetailRow, AdminSummaryItem } from './admin-detail-row';
 // ── Data display ──────────────────────────────────────────────────────────
 export { AdminDataTable } from './admin-data-table';
 export type { AdminTableColumn, AdminTablePagination } from './admin-data-table';
+export { AdminRankingCard } from './admin-ranking-card';
+export type { AdminRankingRow, AdminRankingBarTone } from './admin-ranking-card';
 export { AdminRowMenu } from './admin-row-menu';
 export { AdminCardList } from './admin-card-list';
 export type { AdminCardModel, AdminCardMeta } from './admin-card-list';
@@ -18,6 +22,9 @@ export type { StatusMeta } from './admin-status-pill';
 // ── Filter / search ───────────────────────────────────────────────────────
 export { AdminFilterBar } from './admin-filter-bar';
 export type { StatusOption } from './admin-filter-bar';
+export { AdminSearchInput } from './admin-search-input';
+export { AdminSelect } from './admin-select';
+export type { AdminSelectOption } from './admin-select';
 
 // ── Modals ────────────────────────────────────────────────────────────────
 export { AdminReasonConfirmDialog } from './admin-reason-confirm-dialog';

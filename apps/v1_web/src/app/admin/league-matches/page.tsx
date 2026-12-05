@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -8,6 +7,7 @@ import {
   AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
+  AdminLinkButton,
   AdminPageHeader,
   AdminLeagueStatePill,
   useAdminToast,
@@ -132,14 +132,13 @@ function LeagueHub() {
         eyebrow="플랫폼"
         title="리그 관리"
         action={
-          <Link
+          <AdminLinkButton
             href={activeTab === 'series' ? '/admin/league-series/new' : '/admin/league-matches/new'}
-            className="inline-flex h-[40px] md:h-[36px] items-center gap-1.5 rounded-xl bg-blue-500 px-3.5 text-[length:var(--font-size-label)] font-semibold text-white hover:bg-blue-600 transition-colors"
-            style={{ color: 'var(--static-white)' }}
+            variant="primary"
+            icon={<Plus size={15} aria-hidden="true" />}
           >
-            <Plus size={15} aria-hidden="true" />
             {activeTab === 'series' ? '리그 체계 만들기' : '리그 만들기'}
-          </Link>
+          </AdminLinkButton>
         }
       />
 

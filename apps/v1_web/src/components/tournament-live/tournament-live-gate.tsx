@@ -114,7 +114,7 @@ function deriveMyRole(
 // ── 화면 ──────────────────────────────────────────────────────────────────
 function GateLoadingScreen() {
   return (
-    <div className="min-h-screen bg-[var(--surface-soft)] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-[var(--admin-canvas)] flex items-center justify-center px-4">
       <div className="animate-pulse flex flex-col items-center gap-3 w-full max-w-[320px]">
         <div className="h-8 w-8 rounded-full bg-gray-200 dark:bg-white/10" />
         <div className="h-4 w-40 rounded-lg bg-gray-200 dark:bg-white/10" />
@@ -125,7 +125,7 @@ function GateLoadingScreen() {
 
 function AccessDenied({ scopeNotYetSupported, fixtureScope = false }: { scopeNotYetSupported: boolean; fixtureScope?: boolean }) {
   return (
-    <div className="min-h-screen bg-[var(--surface-soft)] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-[var(--admin-canvas)] flex items-center justify-center px-4">
       <div className="flex flex-col items-center gap-3 text-center max-w-[340px]">
         <span className="text-gray-300 dark:text-gray-600" aria-hidden="true">
           <ShieldOff size={48} />
@@ -159,7 +159,7 @@ function AccessDenied({ scopeNotYetSupported, fixtureScope = false }: { scopeNot
 
 function GateErrorScreen({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="min-h-screen bg-[var(--surface-soft)] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-[var(--admin-canvas)] flex items-center justify-center px-4">
       <div className="flex flex-col items-center gap-3 text-center max-w-[320px]">
         <h1 className="text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">
           잠시 문제가 생겼어요

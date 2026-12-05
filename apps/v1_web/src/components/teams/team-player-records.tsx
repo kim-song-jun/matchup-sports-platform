@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useTeamPlayerRecords } from '@/components/public-game-records/use-public-game-records';
@@ -69,6 +69,8 @@ export function TeamPlayerRecordsSection({
   season,
   onChangeSeason,
   availableSeasons,
+  sort,
+  onChangeSort,
 }: {
   teamId: string;
   type: TeamRecordTypeFilter;
@@ -76,12 +78,14 @@ export function TeamPlayerRecordsSection({
   season: string | undefined;
   onChangeSeason: (season: string | undefined) => void;
   availableSeasons: readonly string[];
+  /** 정렬은 기록 탭이 들고 있는다 — 이 부분이 다시 그려져도 고른 순서가 남는다. */
+  sort: TeamPlayerSortKey;
+  onChangeSort: (sort: TeamPlayerSortKey) => void;
 }) {
-  const [sort, setSort] = useState<TeamPlayerSortKey>('goals');
   const sortSelectId = useId();
   const { data, isPending, isError, error, refetch } = useTeamPlayerRecords(teamId, season, type === 'all' ? undefined : type);
 
-  let body: React.ReactNode;
+  let body: ReactNode;
   if (isPending) {
     body = <TeamParticipationSkeleton label="선수 기록 불러오는 중" />;
   } else if (isError || !data) {
@@ -105,7 +109,7 @@ export function TeamPlayerRecordsSection({
             id={sortSelectId}
             className="tm-input tm-input-select tm-team-player-sort-select"
             value={sort}
-            onChange={(event) => setSort(event.target.value as TeamPlayerSortKey)}
+            onChange={(event) => onChangeSort(event.target.value as TeamPlayerSortKey)}
           >
             {SORT_OPTIONS.map((option) => (
               <option key={option.key} value={option.key}>{option.label}</option>
@@ -162,7 +166,8 @@ export function TeamPlayerRecordsSection({
   );
 }
 
+/** 계정이 없어 동의할 수 없는 선수(용병·비회원)도 함께 센 수라 '동의하지 않은'이 아니라 '공개하지 않은'이라고 쓴다. */
 function HiddenNote({ count }: { count: number }) {
   if (count <= 0) return null;
-  return <p className="tm-text-caption" style={{ margin: 0 }}>{`기록 공개에 동의하지 않은 선수 ${count}명은 순위에서 뺐어요.`}</p>;
+  return <p className="tm-text-caption" style={{ margin: 0 }}>{`기록을 공개하지 않은 선수 ${count}명은 순위에서 뺐어요.`}</p>;
 }

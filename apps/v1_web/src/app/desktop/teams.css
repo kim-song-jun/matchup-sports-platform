@@ -324,12 +324,6 @@
     padding: 0 0 48px;
   }
 
-  /* Stat grid: restore 3-up (overrides the narrow-screen 1-col from globals.css) */
-  .tm-team-members-list .tm-team-stat-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 12px;
-  }
-
   /* Desktop section wrapping tabs and member lists */
   .tm-team-members-desktop-layout {
     display: grid;

@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import type { CSSProperties, FocusEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChartNoAxesColumn, ChevronDown, Info, Lock, Users } from 'lucide-react';
+import { Check, ChartNoAxesColumn, ChevronDown, Lock, Users } from 'lucide-react';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { AlertBanner, Card, EmptyState, ErrorState, KPIStat, SectionTitle } from '@/components/v1-ui/primitives';
+import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { AlertBanner, Card, EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, PlusIcon, SearchIcon } from '@/components/v1-ui/icons';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
@@ -1664,6 +1665,11 @@ export function TeamMembersPageView({ model, backHref = '/teams', searchQuery, o
 }) {
   const canManageMembers = isTeamOperatorRole(model.viewerRole);
   const visibleTabs = model.tabs.filter((tab) => tab.key === 'members' || canManageMembers);
+  // 가입 신청이 기다릴 때만, 그 탭을 보고 있지 않을 때만 할 일 줄을 띄운다.
+  const requestsTab = canManageMembers && model.summary.pending > 0 && model.activeTab !== 'requests'
+    ? visibleTabs.find((tab) => tab.key === 'requests')
+    : undefined;
+  const pendingTodo = requestsTab ? { onSelect: requestsTab.onSelect } : null;
   return (
     <>
       {/* Desktop back header */}
@@ -1674,28 +1680,34 @@ export function TeamMembersPageView({ model, backHref = '/teams', searchQuery, o
         <h1 className="tm-text-heading">{model.teamName} · {canManageMembers ? '멤버 관리' : '멤버 목록'}</h1>
       </div>
       <div className="tm-team-list tm-team-members-list tm-content-enter">
+        {/* A안(2026-12-05 사용자 확정) — 목록 우선. 숫자 카드 3장은 360 에서 세로로 쌓여 첫 화면 절반을 차지했고 같은 숫자가
+            아래 탭에도 있었다. 팀 이름 아래 한 줄 요약으로 줄이고, 가입 신청은 기다릴 때만 할 일 줄로 띄운다. */}
         <h2 className="tm-text-heading tm-hide-desktop">{model.teamName}</h2>
-        <div className="tm-team-stat-grid" style={{ gridTemplateColumns: canManageMembers ? '1fr 1fr 1fr' : '1fr 1fr' }}>
-          <Card pad={12}><KPIStat label="전체" value={model.summary.total} unit="명" /></Card>
-          <Card pad={12}><KPIStat label="팀장·매니저" value={model.summary.managers} unit="명" /></Card>
-          {canManageMembers ? <Card pad={12}><KPIStat label="가입 신청 대기" value={model.summary.pending} unit="명" /></Card> : null}
-        </div>
+        <p className="tm-text-caption tm-team-members-summary">
+          {`멤버 ${model.summary.total}명 · 팀장·매니저 ${model.summary.managers}명`}
+        </p>
         {model.selfNotice ? <div style={{ marginTop: 16 }}>{model.selfNotice}</div> : null}
         <ActionErrorNotice message={model.actionError} />
-        {/* 가입 신청 승인은 바로 반영되므로 "모든 변경은 확인 창" 은 더 이상 맞지 않는다(G12 승인 즉시). */}
-        {canManageMembers ? (
-          <p className="tm-text-caption tm-member-rule-line">
-            <Info size={14} aria-hidden="true" style={{ flex: 'none' }} />
-            역할 변경·거절·내보내기는 확인 창을 거쳐요. 승인은 바로 반영돼요.
-          </p>
+        {pendingTodo ? (
+          <div className="tm-on-tint tm-member-approve-all tm-member-pending-todo">
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>{`가입 신청 ${model.summary.pending}명이 기다려요`}</div>
+              <div className="tm-text-caption" style={{ marginTop: 2 }}>승인하면 바로 팀 멤버가 돼요.</div>
+            </div>
+            <button className="tm-btn tm-btn-md tm-btn-primary" type="button" style={{ flex: 'none' }} onClick={pendingTodo.onSelect}>
+              보기
+            </button>
+          </div>
         ) : null}
         {visibleTabs.length > 1 ? (
-          <div className="tm-team-form-chip-row" role="group" aria-label="멤버 탭 선택" style={{ marginTop: 16 }}>
-            {visibleTabs.map((tab) => (
-              <button key={tab.key} className={`tm-chip ${model.activeTab === tab.key ? 'tm-chip-active' : ''}`} type="button" aria-pressed={model.activeTab === tab.key} onClick={tab.onSelect}>
-                {tab.label} <span className="tab-num">{tab.count}</span>
-              </button>
-            ))}
+          <div className="tm-team-members-tabs">
+            <SegmentedTabs
+              items={visibleTabs.map((tab) => ({ id: tab.key, label: <span>{tab.label} <span className="tab-num">{tab.count}</span></span> }))}
+              activeId={model.activeTab}
+              onSelect={(id) => visibleTabs.find((tab) => tab.key === id)?.onSelect()}
+              ariaLabel="멤버 탭 선택"
+              role="tablist"
+            />
           </div>
         ) : null}
         {!canManageMembers || model.activeTab === 'members' ? (

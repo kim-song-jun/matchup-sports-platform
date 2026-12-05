@@ -64,23 +64,23 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: '가입 신청 승인', viewer: 'owner', method: 'post', path: '*/api/v1/team-join-applications/app-1/approve',
-    act: async () => { fireEvent.click(screen.getByRole('button', { name: /^가입 신청/ })); fireEvent.click(await screen.findByRole('button', { name: '이서준 가입 신청 승인' })); },
+    act: async () => { fireEvent.click(screen.getByRole('tab', { name: /^가입 신청/ })); fireEvent.click(await screen.findByRole('button', { name: '이서준 가입 신청 승인' })); },
     serverError: '서버에서 문제가 생겼어요.', networkError: '가입 신청을 승인하지 못했어요. 잠시 후 다시 시도해 주세요.', retryButton: '이서준 가입 신청 승인',
   },
   {
     name: '가입 신청 모두 승인', viewer: 'owner', method: 'post', path: '*/api/v1/team-join-applications/:applicationId/approve',
-    act: async () => { fireEvent.click(screen.getByRole('button', { name: /^가입 신청/ })); fireEvent.click(await screen.findByRole('button', { name: '모두 승인' })); await confirmIn('2명을 모두 승인할까요?', '2명 승인'); },
+    act: async () => { fireEvent.click(screen.getByRole('tab', { name: /^가입 신청/ })); fireEvent.click(await screen.findByRole('button', { name: '모두 승인' })); await confirmIn('2명을 모두 승인할까요?', '2명 승인'); },
     serverError: '2명은 승인하지 못했어요. 서버에서 문제가 생겼어요.', networkError: '2명은 승인하지 못했어요. 잠시 후 다시 시도해 주세요.', retryButton: '모두 승인',
   },
   {
     name: '가입 신청 거절', viewer: 'owner', method: 'post', path: '*/api/v1/team-join-applications/app-1/reject',
-    act: async () => { fireEvent.click(screen.getByRole('button', { name: /^가입 신청/ })); fireEvent.click(await screen.findByRole('button', { name: '이서준 가입 신청 거절' })); await confirmIn('가입 신청 거절', '거절'); },
+    act: async () => { fireEvent.click(screen.getByRole('tab', { name: /^가입 신청/ })); fireEvent.click(await screen.findByRole('button', { name: '이서준 가입 신청 거절' })); await confirmIn('가입 신청 거절', '거절'); },
     serverError: '서버에서 문제가 생겼어요.', networkError: '가입 신청을 거절하지 못했어요. 잠시 후 다시 시도해 주세요.', retryButton: '이서준 가입 신청 거절',
   },
   {
     name: '초대 보내기', viewer: 'owner', method: 'post', path: '*/api/v1/teams/team-1/invitations',
     act: async () => {
-      fireEvent.click(screen.getByRole('button', { name: /^초대/ }));
+      fireEvent.click(screen.getByRole('tab', { name: /^초대/ }));
       fireEvent.change(await screen.findByLabelText('이메일'), { target: { value: 'friend@example.com' } });
       fireEvent.click(screen.getByRole('button', { name: '초대 보내기' }));
     },
@@ -88,7 +88,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: '초대 취소', viewer: 'owner', method: 'post', path: '*/api/v1/teams/team-1/invitations/inv-1/cancel',
-    act: async () => { fireEvent.click(screen.getByRole('button', { name: /^초대/ })); fireEvent.click(await screen.findByRole('button', { name: '김초대님 초대 취소' })); await confirmIn('초대 취소', '초대 취소'); },
+    act: async () => { fireEvent.click(screen.getByRole('tab', { name: /^초대/ })); fireEvent.click(await screen.findByRole('button', { name: '김초대님 초대 취소' })); await confirmIn('초대 취소', '초대 취소'); },
     serverError: '서버에서 문제가 생겼어요.', networkError: '초대를 취소하지 못했어요. 잠시 후 다시 시도해 주세요.', retryButton: '김초대님 초대 취소',
   },
   {

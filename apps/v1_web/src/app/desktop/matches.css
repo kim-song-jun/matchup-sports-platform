@@ -45,7 +45,7 @@
 
 /* ─── List /matches ──────────────────────────────────────────────────────────
  * Kill the stretched single-column. Convert .tm-match-card-stack to a 2-up
- * card grid at ≥1024 and 3-up at ≥1440. Sport-chip row stays full width.
+ * card grid at ≥1024 (stays 2-up at ≥1440). Sport-chip row stays full width.
  */
 
 @media (min-width: 1024px) {

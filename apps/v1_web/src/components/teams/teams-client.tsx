@@ -1460,14 +1460,23 @@ function buildTeamOperations(
   pendingInboundContacts = 0,
 ): TeamDetailViewModel['operations'] {
   if (!isTeamOperatorRole(team.viewer.role)) return undefined;
+  // 경기 둘(명단·팀매치) → 컨택 둘(받은·설정) 순서로 묶는다(운영 메뉴 A안, 2026-12-06).
   return [
     {
+      icon: 'gameRosters',
       label: '경기 명단 관리',
       sub: '다가오는 대회·리그 경기에서 빠질 선수와 결장 기간을 한 번에 관리해요.',
       href: `/teams/${team.teamId}/game-rosters`,
     },
     {
+      icon: 'teamMatch',
+      label: '팀매치 만들기',
+      sub: '이 팀 명의로 새 팀매치를 모집해요.',
+      href: '/team-matches/new/team',
+    },
+    {
       // 컨택은 채팅방으로 흡수됐다 — 팀컨택 필터가 걸린 채팅 목록으로 보낸다.
+      icon: 'contactInbox',
       label: '받은 컨택',
       sub: '다른 팀이 보낸 컨택을 확인하고 답해요.',
       href: '/chat?category=team_contact',
@@ -1475,14 +1484,10 @@ function buildTeamOperations(
       badgeLabel: pendingInboundContacts > 0 ? `답장을 기다리는 컨택 ${pendingInboundContacts}건` : undefined,
     },
     {
+      icon: 'contactSettings',
       label: '컨택 설정',
       sub: '다른 팀의 컨택을 받을 조건과 차단 목록을 관리해요.',
       href: `/teams/${team.teamId}/contact/settings`,
-    },
-    {
-      label: '팀매치 만들기',
-      sub: '이 팀 명의로 새 팀매치를 모집해요.',
-      href: '/team-matches/new/team',
     },
   ];
 }

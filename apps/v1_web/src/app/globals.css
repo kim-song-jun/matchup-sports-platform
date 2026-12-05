@@ -6625,6 +6625,57 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   text-decoration: none;
 }
 
+/* 운영진 운영 메뉴 — 한 카드 목록(A안, 2026-12-06). 줄마다 아이콘·이름·한 줄 설명·›, 줄 사이 hairline. */
+.tm-team-ops {
+  display: grid;
+  gap: var(--spacing-3);
+  margin-top: var(--spacing-4);
+}
+
+.tm-team-ops-list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tm-team-ops-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: 64px;
+  padding: var(--spacing-3) var(--spacing-4);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tm-team-ops-row + .tm-team-ops-row {
+  border-top: 1px solid var(--line);
+}
+
+.tm-team-ops-icon {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  background: var(--grey100);
+  color: var(--grey700);
+}
+
+.tm-team-ops-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 설명은 한 줄 — 넘치면 말줄임(전체 문장은 들어간 화면에서 다시 보인다). */
+.tm-team-ops-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 가입 승인 대기 안내 — 토스트가 사라진 뒤에도 상태를 알려주는 상시 카드.
    배경은 팀매치·매치 안내 카드와 같은 --tint-orange 톤을 쓴다(주황 안내 카드 관례). */
 .tm-team-join-pending {

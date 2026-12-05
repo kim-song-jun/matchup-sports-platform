@@ -23,7 +23,7 @@ type Registration = V1AdminTournamentRegistration;
 type Layout = 'wide' | 'narrow' | 'select';
 
 const CARD_CLASS =
-  'rounded-[var(--radius-container)] border shadow-[var(--shadow-card)]';
+  'rounded-[var(--radius-container)] border border-[var(--list-row-border)]';
 const CHECKBOX_CLASS =
   'mt-0.5 h-5 w-5 cursor-pointer rounded accent-[var(--blue500)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 const TODO_META = ['roster', 'autoConfirmed', 'depositor', 'applied', 'cancelRequested', 'payment'] as const;

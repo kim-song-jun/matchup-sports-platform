@@ -135,7 +135,7 @@ export function ReviewsTab({
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="작성자, 팀명, 후기 내용으로 검색"
-            className="w-full h-[44px] pl-9 pr-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+            className="w-full h-[40px] pl-9 pr-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] bg-[var(--surface-soft)] border border-transparent rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
           />
         </div>
         <button
@@ -297,7 +297,7 @@ function ReviewModerationCard({
     <div
       className={[
         'rounded-xl border p-4',
-        isHidden ? 'tm-on-tint bg-[var(--surface-soft)] border-[var(--border)]' : 'bg-[var(--card-surface)] border-[var(--border)]',
+        isHidden ? 'tm-on-tint bg-[var(--surface-soft)] border-[var(--list-row-border)]' : 'bg-[var(--card-surface)] border-[var(--list-row-border)]',
       ].join(' ')}
     >
       <div className="flex items-start gap-3">
@@ -367,13 +367,13 @@ function ReviewModerationCard({
       )}
 
       {canWrite && (
-        <div className="mt-3">
+        <div className="mt-3 flex justify-end">
           {isHidden ? (
             <button
               type="button"
               onClick={onUnhide}
               disabled={unhidePending}
-              className="tm-btn tm-btn-md tm-btn-outline w-full text-[var(--blue700)]"
+              className="tm-btn tm-btn-sm tm-btn-outline w-full sm:w-auto text-[var(--blue700)]"
             >
               {unhidePending ? '처리 중…' : '공개로 전환'}
             </button>
@@ -381,7 +381,7 @@ function ReviewModerationCard({
             <button
               type="button"
               onClick={onHide}
-              className="tm-btn tm-btn-md tm-btn-danger w-full"
+              className="tm-btn tm-btn-sm tm-btn-danger w-full sm:w-auto"
             >
               숨기기
             </button>

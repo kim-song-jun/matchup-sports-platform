@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useImperativeHandle } from 'react';
+import { AdminSelect } from '@/components/admin';
 import {
   GENDER_CHOICE_OPTIONS,
   TournamentGenderChoiceField,
@@ -97,17 +98,15 @@ function BasicForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
         <div className="flex flex-col gap-4">
           <Field id={infoFieldId('sportId')} label="종목" hint={sportLock ?? SPORT_CHANGE_RESET_HINT}>
             {(control) => (
-              <select
-                {...control}
+              <AdminSelect
+                id={control.id}
+                ariaDescribedBy={control['aria-describedby']}
+                fullWidth
                 value={draft.sportId}
-                onChange={(event) => set('sportId', event.target.value)}
+                onChange={(value) => set('sportId', value)}
                 disabled={disabled || !sports || sportLock !== null}
-                className={`${fieldInputCls} ${fieldBorderCls(false)}`}
-              >
-                {(sports ?? []).map((sport) => (
-                  <option key={sport.id} value={sport.id}>{sport.name}</option>
-                ))}
-              </select>
+                options={(sports ?? []).map((sport) => ({ value: sport.id, label: sport.name }))}
+              />
             )}
           </Field>
           <TextField
@@ -122,17 +121,15 @@ function BasicForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormProps)
           />
           <Field id={infoFieldId('format')} label="진행 방식" hint={formatHint}>
             {(control) => (
-              <select
-                {...control}
+              <AdminSelect
+                id={control.id}
+                ariaDescribedBy={control['aria-describedby']}
+                fullWidth
                 value={draft.format}
-                onChange={(event) => set('format', event.target.value as V1TournamentFormat)}
+                onChange={(value) => set('format', value as V1TournamentFormat)}
                 disabled={disabled || lockReason !== null}
-                className={`${fieldInputCls} ${fieldBorderCls(false)}`}
-              >
-                {formats.map((format) => (
-                  <option key={format} value={format}>{TOURNAMENT_FORMAT_NAMES[format]}</option>
-                ))}
-              </select>
+                options={formats.map((format) => ({ value: format, label: TOURNAMENT_FORMAT_NAMES[format] }))}
+              />
             )}
           </Field>
           {!['in_progress', 'completed', 'cancelled'].includes(base.status) ? (

@@ -3,7 +3,7 @@
 import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Check, Info } from 'lucide-react';
-import { AdminPageHeader } from '@/components/admin';
+import { AdminButton, AdminPageHeader } from '@/components/admin';
 import { TournamentDatetimeField } from '@/components/admin/tournaments/tournament-datetime-field';
 import { TournamentGenderChoiceField } from '@/components/admin/tournaments/tournament-gender-choice-field';
 import { AlertBanner } from '@/components/v1-ui/primitives';
@@ -38,8 +38,8 @@ const CREATE_FORMAT_FLOW: Record<string, string> = {
 };
 const CHIP_BASE =
   'relative flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-4 text-[length:var(--font-size-body-sm)] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500';
-const CHIP_SELECTED = 'border-blue-500 bg-[var(--blue50)] font-bold text-[var(--blue700)]';
-const CHIP_IDLE = 'border-[var(--border)] font-medium text-[var(--text-body)]';
+const CHIP_SELECTED = 'border-[var(--blue500)] bg-[var(--blue50)]/45 font-bold text-[var(--blue700)]';
+const CHIP_IDLE = 'border-[var(--list-row-border)] font-medium text-[var(--text-body)] hover:bg-[var(--surface-soft)]';
 
 const GENDER_QUOTA_ROWS = [
   { label: '남성', min: 'genderMinMale', max: 'genderMaxMale', minId: 'create-gender-min-male', maxId: 'create-gender-max-male' },
@@ -228,7 +228,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
         className="mt-5 pb-28 [&_button]:scroll-mb-28 [&_input]:scroll-mb-28"
       >
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
-        <div className="tm-card grid gap-6 px-4 py-5 sm:px-7 sm:py-7">
+        <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] grid gap-6 px-4 py-5 sm:px-7 sm:py-7">
           <div className="grid gap-2">
             <p id="create-sport-label" className={LABEL_CLASS}>
               종목
@@ -261,9 +261,9 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
             ) : sports.isError ? (
               <div role="alert" className="flex flex-wrap items-center gap-3 text-[length:var(--font-size-label)] text-[var(--red700)]">
                 종목을 불러오지 못했어요.
-                <button type="button" className="tm-btn tm-btn-sm tm-btn-outline" onClick={() => void sports.refetch()}>
+                <AdminButton size="sm" variant="secondary" onClick={() => void sports.refetch()}>
                   다시 불러오기
-                </button>
+                </AdminButton>
               </div>
             ) : (
               <p role="status" className="text-[length:var(--font-size-label)] text-[var(--text-caption)]">종목을 불러오고 있어요.</p>
@@ -310,7 +310,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                     key={option.value}
                     className={[
                       'relative flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500',
-                      checked ? 'border-blue-500 bg-[var(--blue50)]' : 'border-[var(--border)]',
+                      checked ? 'border-[var(--blue500)] bg-[var(--blue50)]/45' : 'border-[var(--list-row-border)] hover:bg-[var(--surface-soft)]',
                       pending ? 'cursor-not-allowed opacity-60' : '',
                       isLastOdd ? 'sm:col-span-2' : '',
                     ].join(' ')}
@@ -418,8 +418,8 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
         </div>
 
           {/* Sticky Desktop Live Summary Rail */}
-          <aside className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 shadow-[var(--shadow-card)] lg:sticky lg:top-6 lg:mt-0 space-y-4">
-            <div className="border-b border-[var(--border)] pb-3">
+          <aside className="mt-5 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 lg:sticky lg:top-6 lg:mt-0 space-y-4">
+            <div className="border-b border-[var(--list-row-border)] pb-3">
               <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">실시간 구성 미리보기</p>
               <h2 className="mt-0.5 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
                 {state.title.trim() || '새 대회 초안'}

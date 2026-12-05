@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, Eye, EyeOff } from 'lucide-react';
-import { AdminKpiCard, AdminKpiGridSkeleton } from '@/components/admin';
+import { AdminKpiCard, AdminKpiGridSkeleton, AdminLinkButton } from '@/components/admin';
 import { useV1AdminTournament } from '@/hooks/use-v1-api';
 import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/stage-tie-notice';
@@ -99,7 +99,7 @@ export function TournamentOverviewSection() {
           'rounded-2xl border p-4 md:p-5 flex flex-col gap-2',
           milestone.overdue
             ? 'bg-[var(--tint-orange)] border-[var(--tint-orange-border)] tm-on-tint'
-            : 'bg-[var(--card-surface)] border-[var(--border)]',
+            : 'bg-[var(--card-surface)] border-[var(--list-row-border)]',
         ].join(' ')}
       >
         {milestone.overdue && (
@@ -144,8 +144,9 @@ export function TournamentOverviewSection() {
 
       {/* 규모 — 각 숫자에서 그 섹션으로 바로 간다 */}
       {showKpi && (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--list-row-border)] overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
           <AdminKpiCard
+            flat
             label="신청 팀"
             value={registrations}
             sub={`정원 ${tournament.teamCount}팀`}
@@ -153,6 +154,7 @@ export function TournamentOverviewSection() {
             ariaLabel={`신청 팀 ${registrations}팀, 신청 관리로 이동`}
           />
           <AdminKpiCard
+            flat
             label="경기"
             value={fixtures}
             sub={fixtures === 0 ? '아직 없어요' : bracketPublished ? '대진표 공개' : '대진표 아직 비공개'}
@@ -160,6 +162,7 @@ export function TournamentOverviewSection() {
             ariaLabel={`경기 ${fixtures}개, 대진 관리로 이동`}
           />
           <AdminKpiCard
+            flat
             label="공지"
             value={announcements}
             sub={announcements === 0 ? '아직 없어요' : undefined}
@@ -213,9 +216,9 @@ function SetupCard({ items, isDraft }: { items: TournamentSetupItem[]; isDraft: 
   return (
     <section
       aria-label="채워야 할 설정"
-      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)]"
+      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)]"
     >
-      <div className="px-5 py-4 border-b border-[var(--border)]">
+      <div className="px-5 py-4 border-b border-[var(--list-row-border)]">
         <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
           채워야 할 설정 {items.length}건
         </h2>
@@ -229,7 +232,7 @@ function SetupCard({ items, isDraft }: { items: TournamentSetupItem[]; isDraft: 
         {items.map((item) => (
           <li
             key={item.key}
-            className="flex items-center gap-3 px-5 py-3 border-b border-[var(--border)] last:border-b-0"
+            className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-b-0"
           >
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -273,7 +276,7 @@ function ParticipantScreenCard({
   return (
     <section
       aria-label="참가자 화면"
-      className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5"
+      className="flex flex-col gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5"
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">참가자 화면</h2>
@@ -286,13 +289,15 @@ function ParticipantScreenCard({
       {view.unavailableReason ? (
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{view.unavailableReason}</p>
       ) : (
-        <Link
+        <AdminLinkButton
           href={`/tournaments/${tournamentId}`}
-          className={`inline-flex items-center gap-2 self-start min-h-[44px] px-3 rounded-xl text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--tint-blue)] transition-colors ${FOCUS_RING}`}
+          variant="secondary"
+          size="sm"
+          className="self-start"
         >
           참가자에게 보이는 화면 열기
           <ExternalLink size={13} aria-hidden="true" />
-        </Link>
+        </AdminLinkButton>
       )}
     </section>
   );

@@ -57,7 +57,7 @@ export function TournamentDetailHeader({
       </Link>
 
       <div className="order-2 min-w-0 flex-1 lg:flex-initial">
-        <h1 className="truncate text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)] md:text-[length:var(--font-size-heading)]">
+        <h1 className="truncate text-[length:var(--font-size-subhead)] font-bold tracking-[-0.025em] text-[var(--text-strong)] md:text-[length:var(--font-size-title-lg)]">
           {title}
         </h1>
         <p className="truncate text-[length:var(--font-size-label)] text-[var(--text-muted)]">{meta}</p>
@@ -76,7 +76,7 @@ export function TournamentDetailHeader({
                 aria-expanded={expanded}
                 aria-haspopup={haspopup}
                 onClick={onToggle}
-                className={`inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] lg:border lg:border-[var(--border-strong)] ${FOCUS_RING}`}
+                className={`inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] lg:border lg:border-[var(--list-row-border)] ${FOCUS_RING}`}
               >
                 <Ellipsis size={18} aria-hidden="true" />
               </button>
@@ -128,7 +128,10 @@ function LiveOpsButton({ href, label = '현장 운영', reasonLabel }: { href: s
     );
   }
   return (
-    <Link href={href} className="tm-btn tm-btn-md tm-btn-outline whitespace-nowrap gap-1.5">
+    <Link
+      href={href}
+      className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--surface-soft)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--grey200)] ${FOCUS_RING}`}
+    >
       <Activity size={16} aria-hidden="true" className="hidden md:block" />
       {label}
     </Link>

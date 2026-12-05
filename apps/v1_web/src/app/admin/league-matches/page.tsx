@@ -10,11 +10,13 @@ import {
   AdminLinkButton,
   AdminPageHeader,
   AdminLeagueStatePill,
+  AdminRowMenu,
   useAdminToast,
   AdminToasts,
+  type AdminToastVariant,
 } from '@/components/admin';
 import { ADMIN_VISIBILITY_OPTIONS, AdminVisibilityFilter } from '@/components/admin/admin-visibility-filter';
-import { AdminVisibilityBadge, LeagueRowVisibilityAction } from '@/components/admin/competition-visibility-row-action';
+import { AdminVisibilityBadge, useLeagueVisibilityMenuAction } from '@/components/admin/competition-visibility-row-action';
 import { pickAllowedParam } from '../pick-allowed-param';
 import { rememberListUrl } from '../use-admin-url-list-query';
 import { useV1AdminLeagueMatchList } from '@/hooks/use-v1-api';
@@ -146,7 +148,7 @@ function LeagueHub() {
       <div
         role="tablist"
         aria-label="리그 관리 항목"
-        className="tm-on-tint tm-content-enter mb-3.5 flex w-fit items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--grey150)] p-1"
+        className="tm-on-tint tm-content-enter mb-3.5 flex w-fit items-center gap-1 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-1"
       >
         {TABS.map((tab) => {
           const isActive = activeTab === tab.key;
@@ -165,8 +167,8 @@ function LeagueHub() {
                 'min-h-[36px] md:min-h-[32px] rounded-lg px-3.5 text-[length:var(--font-size-label)] font-medium transition-colors',
                 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                 isActive
-                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-body)]',
+                  ? 'border border-[var(--list-row-border)] bg-[var(--card-surface)] font-semibold text-[var(--text-strong)]'
+                  : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-body)]',
               ].join(' ')}
             >
               {tab.label}
@@ -353,16 +355,57 @@ function LeagueListTable({
           </p>
         </div>
       )}
-      renderActions={(row) => (
-        <LeagueRowVisibilityAction
-          leagueId={row.leagueId}
-          title={row.title}
-          isPublic={row.isPublic}
-          onToast={showToast}
-        />
-      )}
+      renderActions={(row) => <LeagueRowActions row={row} onToast={showToast} />}
     />
     <AdminToasts toasts={toasts} />
     </>
+  );
+}
+
+function LeagueRowActions({
+  row,
+  onToast,
+}: {
+  row: V1AdminLeagueListItem;
+  onToast: (message: string, variant?: AdminToastVariant) => void;
+}) {
+  const detailHref = `/admin/league-matches/${encodeURIComponent(row.leagueId)}`;
+  const isActive = row.state === 'active';
+  const visibility = useLeagueVisibilityMenuAction({
+    leagueId: row.leagueId,
+    title: row.title,
+    isPublic: row.isPublic,
+    onToast,
+  });
+
+  const menuActions = [
+    ...(isActive ? [{ key: 'detail', label: '상세 보기', href: detailHref }] : []),
+    ...(visibility.action ? [visibility.action] : []),
+  ];
+
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {isActive ? (
+        <AdminLinkButton
+          href={`/admin/live/${encodeURIComponent(row.leagueId)}/operations`}
+          variant="accent"
+          size="sm"
+          aria-label={`${row.title} 운영 보드`}
+        >
+          운영 보드
+        </AdminLinkButton>
+      ) : (
+        <AdminLinkButton
+          href={detailHref}
+          variant="subtle"
+          size="sm"
+          aria-label={`${row.title} 상세`}
+        >
+          상세
+        </AdminLinkButton>
+      )}
+      {menuActions.length > 0 && <AdminRowMenu label={row.title} actions={menuActions} />}
+      {visibility.modal}
+    </div>
   );
 }

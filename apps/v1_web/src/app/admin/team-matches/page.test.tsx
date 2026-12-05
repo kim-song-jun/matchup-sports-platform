@@ -136,20 +136,24 @@ describe('AdminTeamMatchesPage 리그 표시', () => {
 
 
 describe('competition moderation boundary', () => {
-  it('대회 소속과 관리 경로를 보여주고 일반 상태 변경은 숨긴다', () => {
+  it('대회 소속과 관리 경로를 보여주고 일반 상태 변경은 숨긴다', async () => {
+    const user = userEvent.setup();
     hooks.rows = [{ ...BASE, league: null, tournament: { tournamentId: 'cup-1', title: '가을 컵' } }];
     render(<AdminTeamMatchesPage />);
     expect(screen.getAllByRole('link', { name: '대회 가을 컵 상세 보기' })[0]).toHaveAttribute('href', '/admin/tournaments/cup-1');
-    expect(screen.getAllByRole('link', { name: '대회 관리' })[0]).toHaveAttribute('href', '/admin/tournaments/cup-1');
     expect(screen.getAllByText(/가을 컵 ·/)[0]).toBeInTheDocument();
-    expect(screen.queryAllByRole('button', { name: /상태 변경/ })).toHaveLength(0);
+    await user.click(screen.getAllByRole('button', { name: /더보기$/ })[0]);
+    expect(screen.getByRole('link', { name: '대회 관리' })).toHaveAttribute('href', '/admin/tournaments/cup-1');
+    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
   });
-  it('리그에 대회 관계도 있을 때 리그로 분류한다', () => {
+  it('리그에 대회 관계도 있을 때 리그로 분류한다', async () => {
+    const user = userEvent.setup();
     hooks.rows = [{ ...BASE, league: { leagueId: 'league-1', title: '가을 리그' }, tournament: { tournamentId: 'league-1', title: '가을 리그' } }];
     render(<AdminTeamMatchesPage />);
-    expect(screen.getAllByRole('link', { name: '리그 관리' })[0]).toHaveAttribute('href', '/admin/league-matches/league-1');
+    await user.click(screen.getAllByRole('button', { name: /더보기$/ })[0]);
+    expect(screen.getByRole('link', { name: '리그 관리' })).toHaveAttribute('href', '/admin/league-matches/league-1');
     expect(screen.queryByRole('link', { name: '대회 관리' })).not.toBeInTheDocument();
-    expect(screen.queryAllByRole('button', { name: /상태 변경/ })).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
   });
   it('친선 경기에서는 더보기 메뉴 안에 상태 변경을 유지한다', async () => {
     hooks.rows = [{ ...BASE, league: null, tournament: null }];

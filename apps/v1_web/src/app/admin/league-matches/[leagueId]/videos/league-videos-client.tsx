@@ -1,10 +1,11 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { Clapperboard, ExternalLink, Film, Search, Trash2 } from 'lucide-react';
+import { Clapperboard, ExternalLink, Film, Trash2 } from 'lucide-react';
+import { AdminButton, AdminSearchInput, AdminSelect } from '@/components/admin';
 import { AdminEmpty } from '@/components/admin/admin-empty';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
-import { AdminToasts, useAdminToast } from '@/components/admin/admin-toast';
+import { AdminToasts } from '@/components/admin/admin-toast';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { FixtureVideoAddForm } from '@/components/fixture-videos/fixture-video-add-form';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
@@ -20,6 +21,7 @@ import {
   type TournamentFixtureVideo,
   type TournamentVideoFixture,
 } from '@/hooks/use-v1-fixture-videos';
+import { useLeagueToast } from '../league-admin-context';
 
 /**
  * 리그 대진 경기 영상 관리 — 대회 운영 콘솔의 영상 화면(videos-page-client.tsx)의 리그
@@ -63,7 +65,7 @@ function LeagueFixtureVideoCard({
   const upload = useUploadLeagueFixtureVideo(leagueId);
 
   return (
-    <li className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-4 py-3 flex flex-col gap-2">
+    <li className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] px-4 py-3 flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] break-keep">
@@ -75,15 +77,16 @@ function LeagueFixtureVideoCard({
           </p>
         </div>
         {canWrite ? (
-          <button
+          <AdminButton
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => setFormOpen((open) => !open)}
             aria-expanded={formOpen}
-            className="shrink-0 inline-flex items-center gap-2 h-[44px] px-3 rounded-xl text-[length:var(--font-size-body-sm)] font-semibold bg-[var(--surface-soft)] text-[var(--text-body)] hover:bg-[var(--border)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            icon={<Film size={15} aria-hidden="true" />}
           >
-            <Film size={16} aria-hidden="true" />
             {formOpen ? '닫기' : '영상 추가'}
-          </button>
+          </AdminButton>
         ) : null}
       </div>
 
@@ -154,7 +157,7 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
   const canWrite = useAdminCanWrite();
   const videos = useLeagueFixtureVideos(leagueId);
   const remove = useDeleteLeagueFixtureVideo(leagueId);
-  const { toasts, showToast } = useAdminToast();
+  const { hasShellToast, toasts, showToast } = useLeagueToast();
   const { confirm, ConfirmModal } = useConfirm();
   const [query, setQuery] = useState('');
   const [onlyWithVideos, setOnlyWithVideos] = useState(false);
@@ -217,13 +220,9 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
           title="영상 정보를 불러오지 못했어요"
           description={extractErrorMessage(videos.error, '잠시 후 다시 시도해 주세요.')}
           action={
-            <button
-              type="button"
-              onClick={() => void videos.refetch()}
-              className="h-[44px] px-4 rounded-xl bg-blue-500 text-white text-[length:var(--font-size-body-sm)] font-semibold hover:bg-blue-600 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-            >
+            <AdminButton variant="primary" size="sm" onClick={() => void videos.refetch()}>
               다시 시도
-            </button>
+            </AdminButton>
           }
         />
       ) : fixtures.length === 0 ? (
@@ -235,38 +234,31 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1">
-              <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
-              <input
-                type="search"
-                aria-label="경기 또는 영상 검색"
+            <div className="min-w-[200px] flex-1">
+              <AdminSearchInput
+                label="경기 또는 영상 검색"
                 placeholder="팀·주차·영상 제목 검색"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                className="h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] pl-9 pr-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                onChange={setQuery}
               />
             </div>
             {roundOptions.length > 1 ? (
-              <select
+              <AdminSelect
                 id={`${filterId}-round`}
-                aria-label="주차 필터"
+                ariaLabel="주차 필터"
                 value={roundFilter}
-                onChange={(event) => setRoundFilter(event.target.value)}
-                className="h-[44px] w-auto shrink-0 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              >
-                <option value="ALL">전체 주차</option>
-                {roundOptions.map((round) => (
-                  <option key={round} value={round}>
-                    {round}
-                  </option>
-                ))}
-              </select>
+                onChange={setRoundFilter}
+                options={[
+                  { value: 'ALL', label: '전체 주차' },
+                  ...roundOptions.map((round) => ({ value: round, label: round })),
+                ]}
+              />
             ) : null}
             <button
               type="button"
               aria-pressed={onlyWithVideos}
               onClick={() => setOnlyWithVideos((prev) => !prev)}
-              className="min-h-[44px] rounded-xl border border-[var(--border-strong)] px-3 tm-text-label font-medium text-[var(--text-strong)] transition-colors aria-pressed:border-blue-500 aria-pressed:bg-[var(--blue50)] aria-pressed:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="min-h-[40px] rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 tm-text-label font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--blue50)]/60 aria-pressed:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               영상 있는 경기만
             </button>
@@ -294,7 +286,7 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
       )}
 
       {ConfirmModal}
-      <AdminToasts toasts={toasts} />
+      {!hasShellToast && <AdminToasts toasts={toasts} />}
     </div>
   );
 }

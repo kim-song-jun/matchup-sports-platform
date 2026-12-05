@@ -665,7 +665,8 @@ describe('LeagueMatchFixturesClient', () => {
     for (const label of ['경기일 수', '요일', '시작 시각', '종료 시각', '경기 시간(분)', '휴식(분)', '하루 경기 수']) {
       const input = screen.getByLabelText(label);
       expect(input.className).toContain('w-full');
-      expect(input.parentElement!.parentElement).toBe(grid);
+      const cell = input.tagName === 'SELECT' ? input.parentElement!.parentElement!.parentElement! : input.parentElement!;
+      expect(cell.parentElement).toBe(grid);
     }
     expect(screen.getByRole('group', { name: '장소' }).className).toContain('col-span-full');
     expect(screen.getByRole('button', { name: '미리보기' }).parentElement).toBe(

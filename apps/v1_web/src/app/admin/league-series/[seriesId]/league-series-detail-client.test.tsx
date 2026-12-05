@@ -11,6 +11,7 @@ import LeagueSeriesDetailClient from './league-series-detail-client';
 
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a> }));
 vi.mock('@/hooks/use-v1-api', () => ({
+  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
   useV1AdminLeagueSeries: vi.fn(),
   useV1CommitLeaguePromotions: vi.fn(),
   useV1PreviewLeaguePromotions: vi.fn(),

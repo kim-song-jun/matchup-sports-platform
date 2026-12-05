@@ -143,9 +143,9 @@ export function TournamentSponsorsTab({
   };
 
   return (
-    <div className="tm-content-enter flex flex-col gap-6">
+    <div className={canWrite ? 'tm-content-enter grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start' : 'tm-content-enter flex flex-col gap-6'}>
       {canWrite ? (
-        <div ref={formAnchorRef}>
+        <div ref={formAnchorRef} className="min-w-0">
           <TournamentSponsorForm
             form={form}
             mode={formMode}
@@ -169,6 +169,7 @@ export function TournamentSponsorsTab({
 
       {/* 로딩/에러만 AdminDataTable([],[]) 로 빌려 쓰고 데이터 카드는 손으로 그리던 것을
           정확히 이 용도의 AdminCardList 하나로 — 로딩·에러·빈 상태·카드가 전부 표준. */}
+      <div className="min-w-0 flex flex-col gap-6">
       <AdminCardList<V1AdminTournamentSponsor>
         rows={sponsors}
         keyExtractor={(sponsor) => sponsor.id}
@@ -227,6 +228,7 @@ export function TournamentSponsorsTab({
       />
 
       {!isPending && !isError ? <TournamentSponsorsPreview sponsors={sponsors} /> : null}
+      </div>
       {ConfirmModal}
     </div>
   );

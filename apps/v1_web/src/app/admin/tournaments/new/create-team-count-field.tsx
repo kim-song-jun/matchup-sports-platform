@@ -45,7 +45,7 @@ export function CreateTeamCountField({
           aria-label="한 팀 줄이기"
           disabled={disabled || (count !== null && count <= TEAM_COUNT_MIN)}
           onClick={() => onStep(-1)}
-          className="tm-btn tm-btn-outline tm-btn-icon"
+          className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           <Minus size={18} aria-hidden="true" />
         </button>
@@ -66,7 +66,7 @@ export function CreateTeamCountField({
           aria-label="한 팀 늘리기"
           disabled={disabled || (count !== null && count >= TEAM_COUNT_MAX)}
           onClick={() => onStep(1)}
-          className="tm-btn tm-btn-outline tm-btn-icon"
+          className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           <Plus size={18} aria-hidden="true" />
         </button>

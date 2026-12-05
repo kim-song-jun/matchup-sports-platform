@@ -156,8 +156,8 @@ export function TournamentCampaignEditor({
       <div
         className={
           dirty
-            ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-4 shadow-lg backdrop-blur-sm'
-            : 'flex flex-wrap justify-end gap-2 border-t border-[var(--border)] pt-5'
+            ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]/95 p-4 backdrop-blur-sm'
+            : 'flex flex-wrap justify-end gap-2 border-t border-[var(--list-row-border)] pt-5'
         }
       >
         {dirty ? (

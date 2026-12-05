@@ -1,8 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { Check } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton, AdminLinkButton } from '@/components/admin/admin-button';
 import type { CreateBarStatus } from './create-form-model';
 
 function StatusMark({ status }: { status: CreateBarStatus }) {
@@ -48,10 +47,10 @@ export function CreateBottomBar({
     <div
       role="region"
       aria-label="만들기"
-      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--border)] bg-[var(--card-surface)]/95 px-4 pt-3 backdrop-blur lg:left-[var(--admin-sidebar-width,0px)]"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--list-row-border)] bg-[var(--card-surface)]/95 px-4 pt-3 backdrop-blur lg:left-[var(--admin-sidebar-width,0px)]"
       style={{ paddingBottom: 'calc(12px + var(--v1-shell-safe-bottom, 0px))' }}
     >
-      <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
         <p
           role="status"
           className={[
@@ -63,15 +62,14 @@ export function CreateBottomBar({
           <span className="min-w-0">{status.text}</span>
         </p>
         <div className="flex shrink-0 items-center gap-2">
-          {/* .tm-btn 이 display 를 직접 정해 자기 클래스로는 숨길 수 없어 감싸서 숨긴다. */}
           <div className="hidden sm:block">
-            <Link href={cancelHref} className="tm-btn tm-btn-lg tm-btn-neutral">
+            <AdminLinkButton href={cancelHref} variant="secondary" size="md">
               취소
-            </Link>
+            </AdminLinkButton>
           </div>
-          <Button type="submit" variant="primary" size="lg" loading={pending}>
+          <AdminButton type="submit" variant="primary" size="md" disabled={pending} aria-busy={pending}>
             {pending ? '만드는 중…' : '초안 만들기'}
-          </Button>
+          </AdminButton>
         </div>
       </div>
     </div>

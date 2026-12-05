@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AdminEmpty, AdminListSkeleton } from '@/components/admin';
+import { AdminEmpty, AdminListSkeleton, AdminSearchInput } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useV1AdminTournamentRegistrations, useV1ConfirmPayment, useV1ConfirmRegistration, useV1CancelRegistrationAdmin, useV1RejectCancelRequest } from '@/hooks/use-v1-api';
 import type { V1AdminTournamentRegistration } from '@/types/api';
@@ -330,24 +330,23 @@ export function RegistrationsTab({
       {isError ? (
         <ErrorState message={extractErrorMessage(error, '신청 목록을 불러오지 못했어요.')} onRetry={() => void refetch()} />
       ) : isPending ? (
-        <div aria-busy="true" aria-live="polite" className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <div aria-busy="true" aria-live="polite" className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
           <AdminListSkeleton rows={4} />
         </div>
       ) : registrations.length === 0 ? (
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
           <AdminEmpty title="신청이 없어요" description="아직 신청한 팀이 없어요." />
         </div>
       ) : (
         <div className="tm-content-enter flex flex-col gap-7">
           {registrations.length >= 6 ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <input
-                type="search"
-                aria-label="신청 팀 검색"
+              <AdminSearchInput
+                label="신청 팀 검색"
                 placeholder="팀명·입금자명으로 검색"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="tm-text-input h-[44px] w-full sm:w-72 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                onChange={setSearchQuery}
+                className="w-full sm:w-72"
               />
               {trimmedSearch ? (
                 <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]" role="status">
@@ -357,7 +356,7 @@ export function RegistrationsTab({
             </div>
           ) : null}
           {filteredRegistrations.length === 0 ? (
-            <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+            <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
               <AdminEmpty title="검색 결과가 없어요" description="다른 팀명이나 입금자명으로 검색해 보세요." />
             </div>
           ) : (

@@ -6,7 +6,6 @@ import { Card, ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { DayBlock, Legend, MonthView } from '@/components/teams/team-schedule-calendar';
 import {
-  countsOnCalendar,
   dayLabel,
   groupByDate,
   mergeTeamCalendarEntries,
@@ -35,8 +34,10 @@ export function MyScheduleCalendarCard({ now: nowProp }: { /** 시험용 — 오
     [items, now],
   );
   const byDate = useMemo(() => groupByDate(entries), [entries]);
+  // 지난 날을 골라도 "다가오는"은 앞으로의 예정만 — 끝났거나 완료·취소된 일정은 뺀다.
   const upcoming = entries
-    .filter((entry) => entry.dateKey !== null && entry.dateKey > selected && countsOnCalendar(entry))
+    .filter((entry) => entry.dateKey !== null && entry.dateKey > selected
+      && entry.source === 'schedule' && entry.state === 'SCHEDULED' && !entry.ended)
     .slice(0, UPCOMING_COUNT);
   const teamOf = (entry: TeamCalendarEntry) => {
     const item = items?.find((row) => `schedule-${row.id}` === entry.key);

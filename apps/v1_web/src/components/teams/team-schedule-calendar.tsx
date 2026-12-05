@@ -600,7 +600,11 @@ function AnswerButtons({ teamId, schedule, friendly, title }: {
           setError(mapScheduleErrorMessageUnlessGated(err, '응답을 보내지 못했어요. 다시 시도해 주세요.'));
           // 다른 기기에서 먼저 응답해 목록이 낡았으면(버전 충돌 등) 목록을 다시 읽어 줄을 "내 응답"으로 바꾼다 —
           // 그대로 두면 버전 0 으로 같은 실패를 되풀이한다.
-          if (isScheduleStaleConflict(err)) void queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
+          if (isScheduleStaleConflict(err)) {
+            void queryClient.invalidateQueries({ queryKey: [...v1Keys.team(teamId), 'schedules'] });
+            // 마이페이지 달력은 내 일정(`/me/schedule`)을 읽는다.
+            void queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'me', 'schedule'] });
+          }
         },
       },
     );

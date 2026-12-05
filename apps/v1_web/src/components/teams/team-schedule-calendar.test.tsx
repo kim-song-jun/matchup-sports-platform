@@ -229,6 +229,7 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: '정기 훈련 참석' }));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['v1', 'teams', TEAM_ID, 'schedules'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['v1', 'me', 'schedule'] });
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 

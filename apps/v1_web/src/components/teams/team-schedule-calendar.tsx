@@ -63,6 +63,8 @@ import {
 const EXPANDED_STORAGE_KEY = 'tm-team-schedule-calendar-expanded';
 const INTERNAL_MATCH_LIMIT = 50;
 const SCHEDULE_LIMIT = 100;
+/** 날짜 미정 경기는 처음엔 이만큼만 — 나머지는 [N개 더 보기]로 제자리에서 펼친다(2026-12-06 사용자 결정). */
+const UNDATED_PREVIEW_LIMIT = 3;
 
 function readExpanded(): boolean {
   try {
@@ -153,6 +155,8 @@ export function TeamScheduleCalendar({
               </span>
             </button>
           ) : null}
+          {/* B안(2026-12-06): 두 버튼이 붙어 보이지 않게 간격과 얇은 세로선으로 가른다. */}
+          {canManageSchedules ? <span className="tm-team-cal-title-sep" aria-hidden="true" /> : null}
           <Link className="tm-team-detail-more-link" href={`/teams/${teamId}/schedules`} aria-label="팀 일정 전체 보기">
             전체
             <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
@@ -214,7 +218,15 @@ export function TeamScheduleCalendar({
             <DayBlock heading="이번 주 남은 일정" entries={restOfWeek} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
           ) : null}
           {!expanded && undatedGames.length > 0 ? (
-            <DayBlock heading="날짜 미정 경기" entries={undatedGames} teamId={teamId} canManageRosters={canManageRosters} now={now} />
+            <DayBlock
+              heading="날짜 미정 경기"
+              showCount
+              limit={UNDATED_PREVIEW_LIMIT}
+              entries={undatedGames}
+              teamId={teamId}
+              canManageRosters={canManageRosters}
+              now={now}
+            />
           ) : null}
           {hasGames && rosterPermissionHint(canManageRosters) ? (
             <p className="tm-text-caption" style={{ margin: 0 }}>{rosterPermissionHint(canManageRosters)}</p>
@@ -302,6 +314,9 @@ function WeekView({ selected, today, byDate, onSelect }: DayPickerProps) {
           {week.title} <span className="tm-team-cal-nav-range tab-num">{week.range}</span>
         </span>
         <div className="tm-team-cal-nav-buttons">
+          {selected !== today ? (
+            <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral tm-team-cal-today" onClick={() => onSelect(today)}>오늘</button>
+          ) : null}
           <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="이전 주" onClick={() => onSelect(addDays(selected, -7))}>
             <ChevronLeftIcon size={20} aria-hidden="true" />
           </button>
@@ -383,6 +398,7 @@ function DayBlock({
   now,
   empty,
   showDate,
+  limit,
 }: {
   heading: string;
   isToday?: boolean;
@@ -394,8 +410,14 @@ function DayBlock({
   now: Date;
   empty?: ReactNode;
   showDate?: boolean;
+  /** 처음엔 이만큼만 보이고 나머지는 [N개 더 보기]로 제자리에서 펼친다. */
+  limit?: number;
 }) {
   const headingId = useId();
+  const listId = useId();
+  const [showAll, setShowAll] = useState(false);
+  const hiddenCount = limit === undefined ? 0 : Math.max(0, entries.length - limit);
+  const visible = hiddenCount > 0 && !showAll ? entries.slice(0, limit) : entries;
   return (
     <section className="tm-team-cal-day-block" aria-labelledby={headingId}>
       <div className="tm-team-cal-day-head">
@@ -405,8 +427,8 @@ function DayBlock({
       {entries.length === 0 ? (
         empty ?? null
       ) : (
-        <ul className="tm-team-cal-list">
-          {entries.map((entry) => (
+        <ul id={listId} className="tm-team-cal-list">
+          {visible.map((entry) => (
             <li key={entry.key} className={`tm-team-cal-row${isMuted(entry) ? ' is-muted' : ''}`}>
               <span className={`tm-team-cal-row-bar tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[entry.kind]}`} aria-hidden="true" />
               <div className="tm-team-cal-row-body">
@@ -416,6 +438,18 @@ function DayBlock({
           ))}
         </ul>
       )}
+      {hiddenCount > 0 ? (
+        <button
+          type="button"
+          className="tm-btn tm-btn-sm tm-btn-ghost tm-team-cal-more"
+          aria-expanded={showAll}
+          aria-controls={listId}
+          onClick={() => setShowAll((value) => !value)}
+        >
+          {showAll ? '접기' : `${heading} ${hiddenCount}개 더 보기`}
+          {showAll ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+        </button>
+      ) : null}
     </section>
   );
 }

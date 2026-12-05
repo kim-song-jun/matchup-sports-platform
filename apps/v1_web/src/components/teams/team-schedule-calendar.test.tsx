@@ -165,6 +165,26 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     expect(screen.getByText('1.11 – 1.17').parentElement).toHaveTextContent('1월 2주 1.11 – 1.17');
     expect(day(/^1월 14일 \(목\)/)).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('한 주 보기도 오늘이 아닌 날을 보면 [오늘]이 생기고, 누르면 오늘이 든 주로 돌아온다', async () => {
+    data();
+    renderCalendar();
+    const user = userEvent.setup();
+    // 오늘을 보고 있으면 [오늘]은 없다.
+    expect(screen.queryByRole('button', { name: '오늘' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '다음 주' }));
+    await user.click(screen.getByRole('button', { name: '다음 주' }));
+    expect(screen.getByText('12.14 – 12.20').parentElement).toHaveTextContent('12월 3주 12.14 – 12.20');
+    await user.click(screen.getByRole('button', { name: '오늘' }));
+    expect(screen.getByText('11.30 – 12.6')).toBeInTheDocument();
+    expect(day(/^12월 3일 \(목\), 오늘/)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: '오늘' })).toBeNull();
+
+    // 같은 주의 다른 날만 골라도 [오늘]이 생긴다.
+    await user.click(day(/^12월 5일 \(토\)/));
+    expect(screen.getByRole('button', { name: '오늘' })).toBeInTheDocument();
+  });
 });
 
 describe('팀 일정 달력 — 줄 상태와 응답', () => {
@@ -302,6 +322,20 @@ describe('팀 일정 달력 — 운영진', () => {
     expect(screen.queryByRole('button', { name: '일정 만들기' })).toBeNull();
     expect(screen.getByRole('link', { name: '팀 일정 전체 보기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules`);
     expect(screen.getByRole('link', { name: '팀 일정 전체 보기' })).toHaveTextContent('전체');
+    // 세로선은 [만들기]가 있을 때만 둘을 가른다.
+    expect(document.querySelector('.tm-team-cal-title-sep')).toBeNull();
+  });
+
+  it('B안: 운영진 제목 줄은 [만들기]·세로선·[전체] 순서다', () => {
+    data();
+    renderCalendar({ canManageSchedules: true });
+    const actions = screen.getByRole('button', { name: '일정 만들기' }).parentElement as HTMLElement;
+    expect([...actions.children].map((el) => el.className)).toEqual([
+      'tm-team-cal-create',
+      'tm-team-cal-title-sep',
+      'tm-team-detail-more-link',
+    ]);
+    expect(actions.querySelector('.tm-team-cal-title-sep')).toHaveAttribute('aria-hidden', 'true');
   });
 });
 
@@ -379,5 +413,29 @@ describe('팀 일정 달력 — 경기 줄의 명단·전술 입구', () => {
     expect(screen.getByRole('heading', { name: '날짜 미정 경기' })).toBeInTheDocument();
     expect(screen.getByText('(테스트) 겨울 리그 2R')).toBeInTheDocument();
     expect(screen.getByText('일정 미정')).toBeInTheDocument();
+    // 3개 이하면 더 보기 버튼이 없다.
+    expect(screen.queryByRole('button', { name: /더 보기/ })).toBeNull();
+  });
+
+  it('날짜 미정 경기는 3개만 보이고 [N개 더 보기]로 제자리에서 펼치고 접는다', async () => {
+    data({ games: [1, 2, 3, 4, 5].map((n) => game({ gameId: `g-${n}`, sideId: `side-${n}`, opponentName: `상대${n}`, scheduledAt: null })) });
+    renderCalendar();
+    const user = userEvent.setup();
+    const block = screen.getByRole('heading', { name: '날짜 미정 경기' }).closest('section') as HTMLElement;
+
+    expect(block).toHaveTextContent('날짜 미정 경기5개');
+    expect(within(block).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(block).queryByText('vs 상대4')).toBeNull();
+    const more = within(block).getByRole('button', { name: '날짜 미정 경기 2개 더 보기' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveAttribute('aria-controls', within(block).getByRole('list').id);
+
+    await user.click(more);
+    expect(within(block).getAllByRole('listitem')).toHaveLength(5);
+    expect(within(block).getByText('vs 상대5')).toBeInTheDocument();
+    expect(within(block).getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
+
+    await user.click(within(block).getByRole('button', { name: '접기' }));
+    expect(within(block).getAllByRole('listitem')).toHaveLength(3);
   });
 });

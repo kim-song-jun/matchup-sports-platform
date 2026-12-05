@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Circle } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Circle } from 'lucide-react';
 import { AdminKpiCard, AdminKpiGridSkeleton } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useLeagueSettings } from '@/hooks/use-league-settings';
@@ -106,8 +106,9 @@ export function LeagueOverviewClient({ leagueId }: { leagueId: string }) {
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start">
         <div className="flex min-w-0 flex-col gap-6">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 divide-y divide-[var(--list-row-border)] overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
             <AdminKpiCard
+              flat
               label="참가 팀"
               value={data.teamIds.length}
               sub={data.maxTeams === null ? '정원 무제한' : `정원 ${data.maxTeams}팀`}
@@ -115,6 +116,7 @@ export function LeagueOverviewClient({ leagueId }: { leagueId: string }) {
               ariaLabel={`참가 팀 ${data.teamIds.length}팀, 일정으로 이동`}
             />
             <AdminKpiCard
+              flat
               label="경기"
               value={data.fixtures.length}
               sub={data.fixtures.length === 0 ? '아직 없어요' : `확정 ${officialCount}경기`}
@@ -122,6 +124,7 @@ export function LeagueOverviewClient({ leagueId }: { leagueId: string }) {
               ariaLabel={`경기 ${data.fixtures.length}개, 일정으로 이동`}
             />
             <AdminKpiCard
+              flat
               label="접수 상태"
               value={data.registrationOpen ? '접수 중' : leagueLifecycleLabel(data.lifecycleStatus ?? '')}
               sub={`직접 신청 ${data.activeRegistrationCount}팀`}
@@ -130,28 +133,31 @@ export function LeagueOverviewClient({ leagueId }: { leagueId: string }) {
             />
           </div>
 
-          <section aria-label="준비 항목" className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
-            <h2 className="mb-3 text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">준비 항목</h2>
-            <ul className="divide-y divide-[var(--border)]" role="list">
+          <section aria-label="준비 항목" className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+            <h2 className="mb-2 text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">준비 항목</h2>
+            <ul className="divide-y divide-[var(--list-row-border)]" role="list">
               {setupItems.map((item) => (
-                <li key={item.label} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                  <div className="flex min-w-0 items-start gap-2.5">
-                    {item.done ? (
-                      <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-[var(--green700)]" aria-hidden="true" />
-                    ) : (
-                      <Circle size={18} className="mt-0.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">{item.label}</p>
-                      <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{item.detail}</p>
-                    </div>
-                  </div>
+                <li key={item.label}>
                   <Link
                     href={item.href}
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl px-3 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                    className="group flex min-h-[52px] items-center justify-between gap-3 py-2.5 transition-colors hover:bg-[var(--surface-soft)]/60 rounded-xl px-2 -mx-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                   >
-                    이동
-                    <ArrowRight size={14} aria-hidden="true" />
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      {item.done ? (
+                        <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-[var(--green700)]" aria-hidden="true" />
+                      ) : (
+                        <Circle size={18} className="mt-0.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">{item.label}</p>
+                        <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{item.detail}</p>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      size={16}
+                      aria-hidden="true"
+                      className="shrink-0 text-[var(--text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--blue600)]"
+                    />
                   </Link>
                 </li>
               ))}
@@ -161,13 +167,13 @@ export function LeagueOverviewClient({ leagueId }: { leagueId: string }) {
 
         <section
           aria-label="리그 운영 요약"
-          className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5"
+          className="flex flex-col gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5"
         >
           <p className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
             {data.lifecycleStatus ? leagueLifecycleLabel(data.lifecycleStatus) : '리그 현황'}
             {data.seriesId ? ' · 리그 체계 소속' : ' · 독립 리그'}
           </p>
-          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 sm:grid-cols-3 sm:items-start xl:grid-cols-1">
+          <dl className="grid grid-cols-1 items-start gap-x-4 gap-y-2.5 sm:grid-cols-3 xl:grid-cols-1">
             <div>
               <dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">리그 기간</dt>
               <dd className="text-[length:var(--font-size-label)] font-medium text-[var(--text-strong)]">

@@ -63,5 +63,5 @@ export function LeagueNextSeasonCreate({ league }: { league: V1AdminLeagueDetail
       />
     );
   }
-  return <LeagueCreateWizard key={league.leagueId} prefill={nextSeasonPrefill(league, settings.data, periods.data.periods)} />;
+  return <LeagueCreateWizard key={league.leagueId} prefill={nextSeasonPrefill(league, settings.data, periods.data.periods)} embedded />;
 }

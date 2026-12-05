@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { AdminPageSkeleton, AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminPageSkeleton, AdminToasts } from '@/components/admin';
 import { AlertBanner, ErrorState } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminLeagueDetail } from '@/types/league-match';
+import { useLeagueToast } from '../league-admin-context';
 import { LeagueNextSeasonCreate } from './league-next-season-create';
 import { LeagueNextSeasonLink, LeagueNextSeasonLinked } from './league-next-season-link';
 
@@ -33,7 +34,7 @@ export function nextSeasonBlockedReason(league: V1AdminLeagueDetail, canWrite: b
 export function LeagueNextSeasonManage({ leagueId }: { leagueId: string }) {
   const canWrite = useAdminCanWrite();
   const league = useV1AdminLeagueMatch(leagueId);
-  const { toasts, showToast } = useAdminToast();
+  const { hasShellToast, toasts, showToast } = useLeagueToast();
   const [mode, setMode] = useState<Mode>('create');
 
   if (league.isPending) return <AdminPageSkeleton />;
@@ -51,7 +52,7 @@ export function LeagueNextSeasonManage({ leagueId }: { leagueId: string }) {
     return (
       <>
         <LeagueNextSeasonLinked league={data} canWrite={canWrite} showToast={showToast} />
-        <AdminToasts toasts={toasts} />
+        {!hasShellToast && <AdminToasts toasts={toasts} />}
       </>
     );
   }
@@ -60,14 +61,24 @@ export function LeagueNextSeasonManage({ leagueId }: { leagueId: string }) {
 
   return (
     <>
-      <div role="group" aria-label="다음 시즌 방식" className="mx-auto mb-4 flex max-w-5xl gap-2">
+      <div
+        role="group"
+        aria-label="다음 시즌 방식"
+        className="mb-5 flex w-fit items-center gap-1 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-1"
+      >
         {MODES.map((option) => (
           <button
             key={option.mode}
             type="button"
             aria-pressed={mode === option.mode}
             onClick={() => setMode(option.mode)}
-            className="min-h-[44px] rounded-xl border border-[var(--border-strong)] px-4 text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)] transition-colors aria-pressed:border-blue-500 aria-pressed:bg-[var(--blue50)] aria-pressed:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className={[
+              'min-h-[36px] md:min-h-[32px] rounded-lg px-3.5 text-[length:var(--font-size-label)] font-medium transition-colors',
+              'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
+              mode === option.mode
+                ? 'border border-[var(--list-row-border)] bg-[var(--card-surface)] font-semibold text-[var(--text-strong)]'
+                : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-body)]',
+            ].join(' ')}
           >
             {option.label}
           </button>
@@ -78,7 +89,7 @@ export function LeagueNextSeasonManage({ leagueId }: { leagueId: string }) {
       ) : (
         <LeagueNextSeasonLink key={leagueId} league={data} showToast={showToast} />
       )}
-      <AdminToasts toasts={toasts} />
+      {!hasShellToast && <AdminToasts toasts={toasts} />}
     </>
   );
 }

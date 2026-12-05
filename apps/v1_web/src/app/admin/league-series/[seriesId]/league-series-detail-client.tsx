@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { AdminEmpty, AdminPageHeader, AdminPageSkeleton, AdminLeagueStatePill, AdminStatusPill, AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminButton, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminPageSkeleton, AdminLeagueStatePill, AdminStatusPill, AdminToasts, useAdminToast } from '@/components/admin';
 import { PromotionCommitPanel } from '@/components/admin/promotion-commit-panel';
 import { SeasonSeedPanel } from '@/components/admin/season-seed-panel';
+import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useV1AdminLeagueSeries,
   useV1CommitLeaguePromotions,
@@ -15,6 +16,7 @@ import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import type { V1CommitPromotionEntry, V1PromotionPreviewResponse, V1SeedSeasonPayload } from '@/types/league-series';
 
 export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: string }) {
+  const canWrite = useAdminCanWrite();
   const { toasts, showToast } = useAdminToast();
   const { data: series, isPending, isError, refetch } = useV1AdminLeagueSeries(seriesId);
   const [preview, setPreview] = useState<V1PromotionPreviewResponse | null>(null);
@@ -96,13 +98,9 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
         title="리그 체계를 불러오지 못했어요"
         description="네트워크 상태를 확인하고 다시 시도해 주세요."
         action={
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-strong)] px-4 text-sm font-semibold text-[var(--text-strong)]"
-          >
+          <AdminButton variant="secondary" onClick={() => refetch()}>
             다시 시도
-          </button>
+          </AdminButton>
         }
       />
     );
@@ -129,26 +127,34 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
         action={
           <div className="flex flex-wrap items-center gap-2">
             <AdminStatusPill status={series.state} />
+            <AdminLinkButton href="/admin/league-matches?tab=series" variant="secondary" size="sm">
+              리그 체계 목록
+            </AdminLinkButton>
             {/* 수정 화면으로 가는 유일한 진입점이다 — 이 링크가 없으면 이름 오타나 승강 규칙을
                 고칠 방법이 아예 없다(PATCH API·훅은 완성돼 있는데 소비처가 0개였다, 감사 H-8). */}
-            <Link
-              href={`/admin/league-series/${series.id}/edit`}
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-strong)] px-4 text-sm font-semibold text-[var(--text-strong)]"
-            >
-              수정
-            </Link>
+            {canWrite ? (
+              <AdminLinkButton href={`/admin/league-series/${series.id}/edit`} variant="secondary" size="sm">
+                수정
+              </AdminLinkButton>
+            ) : null}
           </div>
         }
       />
 
       {series.seasons.length === 0 ? (
-        <SeasonSeedPanel
-          seriesTitle={series.title}
-          tierCount={series.tierCount}
-          sportId={series.sportId}
-          submitting={seedSeason.isPending}
-          onSeed={handleSeed}
-        />
+        canWrite ? (
+          <SeasonSeedPanel
+            seriesTitle={series.title}
+            tierCount={series.tierCount}
+            sportId={series.sportId}
+            submitting={seedSeason.isPending}
+            onSeed={handleSeed}
+          />
+        ) : (
+          <p role="status" className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            조회 권한으로 접속했어요. 첫 시즌을 만들려면 쓰기 권한이 필요해요.
+          </p>
+        )
       ) : (
         <div className="space-y-4">
           {series.seasons.map((season) => {
@@ -160,7 +166,7 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
             return (
             <section
               key={season.seasonNo}
-              className="rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-4"
+              className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5"
             >
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-2">
@@ -172,15 +178,16 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
                   // 예전에는 이 버튼이 열려 있고 아래 문구로만 경고해서, 문구는 "계산할 수
                   // 없어요"라고 하는데 눌리면 계산이 되는 모순이 있었다(그때는 서버 게이트도
                   // 대진 0건을 통과시켰다). 화면과 서버가 같은 조건을 쓰게 맞춘다.
-                  <button
+                  <AdminButton
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     onClick={() => handlePreview(season.seasonNo)}
-                    disabled={previewPromotions.isPending || !season.allCompleted}
+                    disabled={!canWrite || previewPromotions.isPending || !season.allCompleted}
                     aria-describedby={season.allCompleted ? undefined : `season-${season.seasonNo}-gate`}
-                    className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border-strong)] px-4 text-sm font-semibold text-[var(--text-strong)] disabled:opacity-50"
                   >
                     {previewPromotions.isPending ? '계산하는 중…' : series.tierCount === 1 ? '다음 시즌 준비' : '승강 후보 계산'}
-                  </button>
+                  </AdminButton>
                 )}
               </header>
 
@@ -200,10 +207,10 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
                 {season.tiers.map((tier) => (
                   <li
                     key={tier.leagueId}
-                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3"
+                    className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]/70 p-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-md bg-blue-100 px-2 py-0.5 text-2xs font-bold text-blue-800 dark:bg-blue-900/40 dark:text-blue-200">
+                      <span className="rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">
                         {tier.tierLabel ?? '단일'}
                       </span>
                       <AdminLeagueStatePill state={tier.state} />

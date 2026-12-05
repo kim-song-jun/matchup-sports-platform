@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { AdminPageHeader, AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminButton, AdminLinkButton, AdminPageHeader, AdminToasts } from '@/components/admin';
+import { useLeagueToast } from './[leagueId]/league-admin-context';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { WizardStepper } from '@/components/admin/wizard-stepper';
 import { GenderCategoryField, genderCategoryLabel } from '@/components/admin/gender-category-field';
@@ -74,9 +75,15 @@ export interface LeagueCreatePrefill {
   periodMinutes: string[] | null;
 }
 
-export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill } = {}) {
+export function LeagueCreateWizard({
+  prefill,
+  embedded = false,
+}: {
+  prefill?: LeagueCreatePrefill;
+  embedded?: boolean;
+} = {}) {
   const router = useRouter();
-  const { toasts, showToast } = useAdminToast();
+  const { hasShellToast, toasts, showToast } = useLeagueToast();
   const [step, setStep] = useState(0);
   const [title, setTitle] = useState(prefill?.title ?? '');
   const [sportId, setSportId] = useState(prefill?.sportId ?? '');
@@ -290,8 +297,6 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
   };
 
   const locked = submitting || !!periodSaveFailure;
-  const navButtonClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border)] px-5 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] disabled:opacity-50';
-  const primaryButtonClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-500 px-6 text-[length:var(--font-size-body-sm)] font-semibold text-white transition-colors hover:bg-blue-600 disabled:opacity-50';
 
   const parsedMaxTeams = /^\d+$/.test(maxTeams.trim()) ? Number(maxTeams) : 0;
   const simTeamCount = Math.max(selectedTeams.length, parsedMaxTeams);
@@ -300,15 +305,17 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
   const selectedRegionLabel = regionOptions.find((region) => region.id === regionId)?.name ?? null;
 
   return (
-    <div className="tm-content-enter mx-auto w-full max-w-6xl pb-28">
+    <div className={`tm-content-enter mx-auto w-full max-w-6xl ${embedded ? 'pb-12' : 'pb-28'}`}>
       {prefill !== undefined ? (
         <>
-          <AdminPageHeader
-            eyebrow="플랫폼 · 리그"
-            title="다음 시즌 만들기"
-            description="지난 시즌 설정을 채워 뒀어요. 기간·신청 마감만 정해 주세요."
-          />
-          <p role="note" className="tm-on-tint mb-5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
+          {!embedded ? (
+            <AdminPageHeader
+              eyebrow="플랫폼 · 리그"
+              title="다음 시즌 만들기"
+              description="지난 시즌 설정을 채워 뒀어요. 기간·신청 마감만 정해 주세요."
+            />
+          ) : null}
+          <p role="note" className="tm-on-tint mb-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
             {`"${prefill.previousTitle}"의 다음 시즌으로 이어져요. 지난 시즌 팀은 재참가 신청을 하거나, 만든 뒤 참가팀 관리에서 한 번에 넣을 수 있어요.`}
           </p>
         </>
@@ -317,7 +324,7 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
           <AdminPageHeader eyebrow="플랫폼 · 리그" title="리그 개설" description="만든 뒤 「접수 시작하기」로 신청을 받아요." />
 
           {/* 이 폼은 항상 단발 리그만 만든다 — 승격·강등이 있는 리그 체계는 리그 체계 경로로만 생긴다. */}
-          <div className="tm-on-tint mb-5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-body-sm)]">
+          <div className="tm-on-tint mb-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-body-sm)]">
             <Link
               href="/admin/league-series/new"
               className="flex min-h-[44px] items-center font-medium text-[var(--blue700)] underline underline-offset-2"
@@ -337,8 +344,8 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
       />
 
       <div className="mt-5 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]">
-          <div className="border-b border-[var(--border)] px-5 py-5">
+        <div className="min-w-0 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
+          <div className="border-b border-[var(--list-row-border)] px-5 py-5">
             <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--blue700)]">STEP {step + 1} / {LEAGUE_CREATE_STEPS.length}</p>
             <h2 ref={stepHeadingRef} tabIndex={-1} className="mt-1 text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)] focus:outline-none">
               {LEAGUE_CREATE_STEPS[step].title}
@@ -587,9 +594,9 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
 
         <aside
           aria-label="실시간 리그 미리보기 및 일정 시뮬레이터"
-          className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5 shadow-[var(--shadow-card)] lg:sticky lg:top-6"
+          className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 lg:sticky lg:top-6"
         >
-          <div className="border-b border-[var(--border)] pb-3">
+          <div className="border-b border-[var(--list-row-border)] pb-3">
             <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">
               실시간 리그 미리보기
             </p>
@@ -691,49 +698,55 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
         </aside>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--card-surface)]/95 px-4 py-3 backdrop-blur lg:pl-[var(--admin-sidebar-width,0px)]">
+      <div
+        className={
+          embedded
+            ? 'mt-6 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-5 py-4'
+            : 'fixed inset-x-0 bottom-0 z-30 border-t border-[var(--list-row-border)] bg-[var(--card-surface)]/95 px-4 py-3 backdrop-blur lg:pl-[var(--admin-sidebar-width,0px)]'
+        }
+      >
         <div className="mx-auto flex max-w-6xl flex-col gap-2">
           {currentHint && (
             <p id="league-step-hint" className="text-center text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{currentHint}</p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             {step === 0 ? (
-              <Link href="/admin/league-matches" className={navButtonClass}>취소</Link>
+              <AdminLinkButton href="/admin/league-matches" variant="secondary">취소</AdminLinkButton>
             ) : (
-              <button type="button" onClick={() => goToStep(step - 1)} disabled={locked} className={navButtonClass}>
+              <AdminButton type="button" variant="secondary" onClick={() => goToStep(step - 1)} disabled={locked}>
                 <ArrowLeft size={16} aria-hidden="true" />
                 이전
-              </button>
+              </AdminButton>
             )}
             {step < CONFIRM_STEP ? (
-              <button
+              <AdminButton
                 key="league-wizard-next"
                 type="button"
+                variant="primary"
                 onClick={() => goToStep(step + 1)}
                 disabled={locked || currentHint !== null}
                 aria-describedby={currentHint ? 'league-step-hint' : undefined}
-                className={primaryButtonClass}
               >
                 다음
                 <ArrowRight size={16} aria-hidden="true" />
-              </button>
+              </AdminButton>
             ) : (
-              <button
+              <AdminButton
                 key="league-wizard-submit"
                 type="button"
+                variant="primary"
                 onClick={submit}
                 disabled={locked || createLeague.isPending || !canReach(CONFIRM_STEP)}
-                className={primaryButtonClass}
               >
                 <Check size={16} aria-hidden="true" />
                 {submitting ? '만드는 중…' : '리그 만들기'}
-              </button>
+              </AdminButton>
             )}
           </div>
         </div>
       </div>
 
-      <AdminToasts toasts={toasts} />
+      {!hasShellToast && <AdminToasts toasts={toasts} />}
     </div>
   );
 }

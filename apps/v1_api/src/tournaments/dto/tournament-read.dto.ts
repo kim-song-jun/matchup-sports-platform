@@ -105,7 +105,7 @@ export class TournamentListQueryDto {
   /**
    * 이 팀이 **참가 확정(`confirmed`)** 된 대회·리그만. 팀 상세의 "참가 중인 경기 > 대회" 탭이 쓴다.
    * 공개 리그 목록의 `teamId`(`ListLeagueMatchesQueryDto`)와 같은 기준이라 공개 범위가 넓어지지 않는다 —
-   * 확정 참가팀은 공개 대회 상세의 참가팀 목록에 이미 보인다. 신청 중·대기·취소는 담지 않는다.
+   * 접수 전·접수 중 정규 리그는 참가팀을 감추므로 뺀다. 신청 중·대기·취소는 담지 않는다.
    */
   @IsOptional()
   @IsUUID()

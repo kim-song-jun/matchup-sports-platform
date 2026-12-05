@@ -1,4 +1,5 @@
 import { stagePlanDefinition, type StoredStagePlan } from './stages/stage-view';
+import { PARTICIPANT_HIDDEN_LEAGUE_STATUSES } from '../common/competition/competition-visibility';
 import { parseSixTeamState } from './six-team/six-team-state';
 import { V1CompetitionKind, V1TeamMatchStatus } from '@prisma/client';
 import { effectivePublicVisibilityMode, publicFixtureStatus } from '../games/public-records/public-visibility';
@@ -97,6 +98,18 @@ export function shouldHideParticipantIdentity(
   staffBypass: boolean,
 ): boolean {
   return status === 'open' && !staffBypass;
+}
+
+/**
+ * 정규 리그의 참가팀을 감출지 — 대회와 달리 **초안(`draft`)도 감춘다.** 초안 대회는 공개 목록에 아예 안 나오지만 초안 리그는
+ * 공개 목록에 나와서(`PUBLIC_COMPETITION_STATUS_WHERE`), 접수를 시작하기 전에 운영자가 넣어 둔 팀이 그대로 보였다.
+ * 리그는 접수를 마감(`closed` 이후)해야 참가팀이 공개된다.
+ */
+export function shouldHideLeagueParticipants(
+  status: TournamentDetailRow['status'],
+  staffBypass: boolean,
+): boolean {
+  return (PARTICIPANT_HIDDEN_LEAGUE_STATUSES as readonly string[]).includes(status) && !staffBypass;
 }
 
 /**
@@ -322,7 +335,9 @@ export function presentTournamentDetail(
   // 참가팀 공개 정책 통일(fix/v1-publish) — participantTeams와 groups/fixtures의 팀명이
   // 같은 조건으로 감춰진다. 대진표 공개 여부(bracketPublished)와는 독립 — 대진표는
   // 공개돼도(구조는 보여도) 모집 중이면 그 안의 팀 식별 정보만 별도로 가려진다.
-  const hideIdentity = shouldHideParticipantIdentity(row.status, staffBypass);
+  const hideIdentity = row.kind === 'regular_league'
+    ? shouldHideLeagueParticipants(row.status, staffBypass)
+    : shouldHideParticipantIdentity(row.status, staffBypass);
   const finalConfig = row.multiFinals as unknown as FinalColorConfig | null;
   const finalColors = new Map((finalConfig?.finals ? normalizeFinalColors(finalConfig).finals : []).map(final => [final.name, final.colorIndex]));
 

@@ -106,6 +106,8 @@ describe('리그 보류·보류 해제 HTTP/DB 계약', () => {
 
   it('삭제된 리그의 경기는 경기 알림 대상과 공개 팀 매치 목록·상세에서 빠지고, 되살리면 돌아온다', async () => {
     const fixtureIds = (await prisma.v1TeamMatch.findMany({ where: { leagueId }, select: { id: true } })).map((row) => row.id);
+    // 초안·접수 중 리그의 대진은 공개 목록에 나오지 않는다 — 삭제만 재려면 시즌이 시작된 상태여야 한다.
+    await prisma.v1Tournament.update({ where: { id: leagueId }, data: { status: 'in_progress' } });
     const league = await prisma.v1Tournament.findUniqueOrThrow({ where: { id: leagueId }, select: { regionId: true } });
     const reminded = async () =>
       (await loadReminderGameSides(prisma, { gte: new Date(0) })).filter((side) => fixtureIds.includes(side.teamMatchId)).length;

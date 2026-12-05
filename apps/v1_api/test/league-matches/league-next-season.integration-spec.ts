@@ -195,8 +195,11 @@ describe('독립 리그 다음 시즌 잇기', () => {
     })).toEqual({ status: 'confirmed', entrySource: 'seeded' });
     expect(await playersOf(season2, team.b)).toEqual([{ userId: players.b1, jerseyNumber: 13, eligibilityStatus: 'needs_review' }]);
     // MD-QA #208: 지난 시즌 화면이 이 팀에게 재참가 신청을 다시 걸지 않도록 확정 팀을 알려 준다.
+    // 다음 시즌이 접수 중이면 참가팀을 감추므로 비로그인에게는 팀을 알리지 않고, 팀원에게는 자기 팀만 알린다.
     const previousPublic = (await http().get(`/api/v1/league-matches/${season1}`).expect(200)).body.data;
-    expect(previousPublic.nextRound.teamIds).toContain(team.b);
+    expect(previousPublic.nextRound.teamIds).toEqual([]);
+    const previousAsMember = (await http().get(`/api/v1/league-matches/${season1}`).set('x-v1-user-id', owner.b).expect(200)).body.data;
+    expect(previousAsMember.nextRound.teamIds).toEqual([team.b]);
   });
 
   // 2026-11-04 알파 QA: 입금 대기 팀을 넣으면 결제가 '대기'인 채 참가 확정이 됐다.
@@ -258,9 +261,12 @@ describe('독립 리그 다음 시즌 잇기', () => {
 
     const publicSource = (await http().get(`/api/v1/league-matches/${source}`).expect(200)).body.data;
     expect(publicSource.nextRound).toBeNull();
+    // 첫 시즌 티어가 참가팀을 감추는 상태(초안·접수 중)면 비로그인에게는 팀을 알리지 않고, 팀원에게는 자기 팀만 알린다.
     expect(publicSource.nextSeasonTiers).toEqual([
-      { leagueId: tier1, title: `전환 체계 ${suiteId} 1시즌 1부`, tier: 1, teamIds: expect.arrayContaining([team.a, team.b, team.c]) },
+      { leagueId: tier1, title: `전환 체계 ${suiteId} 1시즌 1부`, tier: 1, teamIds: [] },
     ]);
+    const sourceAsMember = (await http().get(`/api/v1/league-matches/${source}`).set('x-v1-user-id', owner.a).expect(200)).body.data;
+    expect(sourceAsMember.nextSeasonTiers[0].teamIds).toEqual([team.a]);
     // 2026-11-06: 전환으로 만든 첫 시즌 티어의 '이전 시즌 보기'는 원본 리그로 간다.
     const tierDetail = (await http().get(`/api/v1/tournaments/${tier1}`).expect(200)).body.data;
     expect(tierDetail.previousSeason).toEqual({ leagueId: source, title: `전환 원본 ${suiteId}` });

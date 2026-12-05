@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { excludeUnfilledSlotFixturesWhere } from '../common/competition/unfilled-slot-gate';
-import { PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
+import { leagueTeamsVisibleMatchWhere, PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { formatKstMonthDayTime } from '../common/kst-datetime';
@@ -991,6 +991,8 @@ describe('TeamMatchesService', () => {
           { endAt: null, OR: [{ startAt: null }, { startAt: { gte: expect.any(Date) } }] },
         ],
       },
+      // 비로그인은 접수 전·접수 중 리그의 대진을 목록에서 보지 않는다.
+      leagueTeamsVisibleMatchWhere(),
     ]);
   });
 

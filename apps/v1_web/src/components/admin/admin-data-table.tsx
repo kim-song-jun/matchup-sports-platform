@@ -98,9 +98,9 @@ function alignClass(align: AdminTableColumn<unknown>['align']): string {
 
 // ── Component ─────────────────────────────────────────────────────────────
 const ROW_TONE_TR: Record<'active' | 'danger' | 'warning', string> = {
-  active: 'bg-[var(--blue50)]',
-  danger: 'bg-[var(--red50)]/40',
-  warning: 'bg-[var(--tint-orange)]',
+  active: 'bg-[var(--blue50)]/45',
+  danger: 'bg-[var(--red50)]/30',
+  warning: 'bg-[var(--tint-orange)]/45',
 };
 
 export function AdminDataTable<T>({
@@ -128,7 +128,7 @@ export function AdminDataTable<T>({
   // Error state
   if (error) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
+      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
         <p className="text-sm text-[var(--red700)] font-medium">{error}</p>
         {onRetry && (
           <button
@@ -146,7 +146,7 @@ export function AdminDataTable<T>({
   // Loading state
   if (loading) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden">
         <AdminListSkeleton rows={skeletonRows} />
       </div>
     );
@@ -155,7 +155,7 @@ export function AdminDataTable<T>({
   // Empty state
   if (rows.length === 0) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+      <div className="bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden">
         {empty ?? <AdminEmpty title="항목이 없어요" description="다른 조건으로 검색해 보세요." />}
       </div>
     );
@@ -168,8 +168,8 @@ export function AdminDataTable<T>({
   // smaller text, no forced tableMaxWidth (the table sizes to its content
   // inside a horizontally scrollable wrapper instead).
   function renderTable(compact: boolean) {
-    const headerPad = compact || dense ? 'px-3 py-2' : 'px-3.5 py-2';
-    const cellPad = compact || dense ? 'px-3 py-2' : 'px-3.5 py-2.5';
+    const headerPad = compact || dense ? 'px-3 py-2.5' : 'px-3.5 py-3';
+    const cellPad = compact || dense ? 'px-3 py-2.5' : 'px-3.5 py-3.5';
     // tableMaxWidth는 데스크톱 래퍼(아래 hidden lg:block div)에만 적용한다 —
     // 여기 <table> 자체에 같이 걸면 w-max로 콘텐츠 폭까지 자라야 할 테이블이
     // 그 cap에 눌려 overflow-x-auto 스크롤 대신 다시 컬럼 압축이 재발한다.
@@ -179,7 +179,7 @@ export function AdminDataTable<T>({
 
     return (
       <table className={tableClassName}>
-        <thead className="sticky top-0 bg-[var(--grey100)] border-b border-[var(--border)] z-10">
+        <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] z-10">
           <tr>
             {columns.map((col) => (
               <th
@@ -187,7 +187,7 @@ export function AdminDataTable<T>({
                 scope="col"
                 className={[
                   headerPad,
-                  'font-semibold text-[var(--text-body)] text-[length:var(--font-size-caption)] tracking-wide whitespace-nowrap select-none',
+                  'font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-normal whitespace-nowrap select-none',
                   alignClass(col.align),
                   col.width ?? '',
                   col.className ?? '',
@@ -201,8 +201,8 @@ export function AdminDataTable<T>({
                 scope="col"
                 className={[
                   headerPad,
-                  'font-semibold text-[var(--text-body)] text-[length:var(--font-size-caption)] tracking-wide text-right whitespace-nowrap',
-                  stickyActions ? 'sticky right-0 z-20 bg-[var(--grey100)] border-l border-[var(--border)]' : '',
+                  'font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)] tracking-normal text-right whitespace-nowrap',
+                  stickyActions ? 'sticky right-0 z-20 bg-[var(--card-surface)] border-l border-[var(--list-row-border)]' : '',
                 ].filter(Boolean).join(' ')}
               >
                 {actionsHeader ?? '작업'}
@@ -210,7 +210,7 @@ export function AdminDataTable<T>({
             )}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[var(--border)]/70">
+        <tbody className="divide-y divide-[var(--list-row-border)]">
           {rows.map((row) => {
             const tone = rowTone?.(row);
             return (
@@ -236,13 +236,10 @@ export function AdminDataTable<T>({
                 className={[
                   'group transition-colors',
                   onRowClick ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:-outline-offset-2' : '',
-                  // 틴트 지면(#feebec/orange tint) 위 grey600 캡션은 4.0~4.3:1 — grey700으로 올린다.
-                  tone ? 'tm-on-tint ' + ROW_TONE_TR[tone] : 'even:bg-[var(--surface-soft)]/50',
+                  tone ? 'tm-on-tint ' + ROW_TONE_TR[tone] : '',
                   tone === 'active'
-                    ? 'hover:bg-[var(--tint-blue)]'
-                    : tone
-                      ? 'hover:bg-[var(--blue50)]/25'
-                      : 'hover:bg-[var(--blue50)]/50',
+                    ? 'hover:bg-[var(--blue50)]/60'
+                    : 'hover:bg-[var(--card-surface-muted)]',
                 ].filter(Boolean).join(' ')}
               >
                 {columns.map((col) => (
@@ -265,7 +262,7 @@ export function AdminDataTable<T>({
                       cellPad,
                       'text-right align-middle',
                       stickyActions
-                        ? 'sticky right-0 z-[5] bg-[var(--card-surface)] border-l border-[var(--border)] group-hover:bg-[var(--surface-soft)]'
+                        ? 'sticky right-0 z-[5] bg-[var(--card-surface)] border-l border-[var(--list-row-border)] group-hover:bg-[var(--card-surface-muted)]'
                         : '',
                     ].filter(Boolean).join(' ')}
                   >
@@ -290,7 +287,7 @@ export function AdminDataTable<T>({
   return (
     <>
       {/* ── Tablet / Desktop table (md+) ────────────────────────────────── */}
-      <div className={['hidden md:block bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden', tableMaxWidth ?? 'max-w-none'].join(' ')}>
+      <div className={['hidden md:block bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden', tableMaxWidth ?? 'max-w-none'].join(' ')}>
         <div className="overflow-x-auto">
           {renderTable(false)}
         </div>

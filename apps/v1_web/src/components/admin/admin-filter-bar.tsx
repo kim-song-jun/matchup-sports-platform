@@ -58,15 +58,15 @@ export function AdminFilterBar({
 
   const wrapperClass =
     variant === 'card'
-      ? 'rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2.5 shadow-[var(--shadow-card)] flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between'
-      : 'flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between';
+      ? 'flex flex-col gap-3'
+      : 'flex flex-col gap-2.5';
 
   return (
     <div className={wrapperClass}>
-      {/* Status chip row — left side on wide viewports */}
+      {/* Status underline tabs row */}
       {hasChips && (
         <div
-          className="flex min-w-0 flex-1 flex-nowrap overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5 md:mx-0 md:px-0 md:pb-0 md:flex-wrap md:overflow-visible items-center gap-1.5"
+          className="flex min-w-0 flex-nowrap overflow-x-auto no-scrollbar -mx-1 px-1 md:mx-0 md:px-0 md:flex-wrap md:overflow-visible items-center gap-5 border-b border-[var(--list-row-border)]"
           role="group"
           aria-label={statusGroupLabel}
         >
@@ -88,21 +88,19 @@ export function AdminFilterBar({
                 aria-pressed={active}
                 aria-label={typeof opt.count === 'number' ? `${opt.label} ${opt.count}` : opt.label}
                 className={[
-                  'inline-flex shrink-0 items-center px-3 min-h-[36px] md:min-h-[32px] rounded-full text-[length:var(--font-size-caption)] font-medium transition-colors whitespace-nowrap',
-                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
+                  'inline-flex shrink-0 items-center gap-1.5 min-h-[40px] py-2 border-b-2 -mb-[1px] text-[length:var(--font-size-body-sm)] transition-colors whitespace-nowrap',
+                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
                   active
-                    ? 'bg-blue-500 text-white shadow-[var(--shadow-card)]'
-                    : 'bg-[var(--surface-soft)]/70 border border-transparent text-[var(--text-body)] hover:bg-[var(--surface-soft)] hover:border-[var(--border)] hover:text-[var(--blue700)]',
+                    ? 'border-[var(--text-strong)] font-bold text-[var(--text-strong)]'
+                    : 'border-transparent font-medium text-[var(--text-muted)] hover:text-[var(--text-strong)]',
                 ].join(' ')}
               >
                 <span>{opt.label}</span>
                 {hasAnyChipCount && (
                   <span
                     className={[
-                      'ml-1.5 min-w-[1rem] text-center text-[length:var(--font-size-micro)] font-semibold tabular-nums',
-                      // 활성 칩의 흰 글씨는 a11y-decisions.md 1번(solid-fill 버튼, 3.71:1)이
-                      // 현행 유지하기로 한 자리다. 옆 라벨과 같은 흰색으로 둔다.
-                      active ? 'text-white' : 'text-[var(--text-muted)]',
+                      'text-[length:var(--font-size-caption)] font-semibold tabular-nums',
+                      active ? 'text-[var(--blue600)]' : 'text-[var(--text-muted)]',
                     ].join(' ')}
                     aria-hidden="true"
                   >
@@ -116,24 +114,19 @@ export function AdminFilterBar({
       )}
 
       {(!hideSearch || rightSlot) && (
-        <div
-          className={[
-            'flex flex-wrap items-center gap-2',
-            hasChips ? 'xl:shrink-0 xl:justify-end' : 'w-full justify-between',
-          ].join(' ')}
-        >
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           {!hideSearch && (
             <AdminSearchInput
               label={searchLabel}
               placeholder={searchPlaceholder}
               value={searchValue}
               onChange={onSearchChange}
-              className={hasChips ? 'w-full sm:w-[240px] lg:w-[260px]' : 'w-full md:w-[320px]'}
+              className="w-full sm:w-[300px] lg:w-[360px]"
             />
           )}
 
           {rightSlot && (
-            <div className="ml-auto xl:ml-0 flex max-w-full flex-wrap items-center gap-2">
+            <div className="ml-auto flex max-w-full flex-wrap items-center gap-2">
               {rightSlot}
             </div>
           )}

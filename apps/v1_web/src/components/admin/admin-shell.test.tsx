@@ -258,13 +258,13 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
     );
 
     const hosts = ancestorClasses(screen.getByRole('navigation', { name: '섹션' }));
-    expect(hosts).toContain('[--admin-sticky-top:52px]');
+    expect(hosts).toContain('[--admin-sticky-top:56px]');
     expect(hosts).not.toContain('lg:[--admin-sticky-top:0px]');
-    expect(hosts).toContain('[--admin-sidebar-width:240px]');
-    expect(hosts).toContain('[--admin-gutter:1rem]');
-    expect(hosts).toContain('md:[--admin-gutter:1.5rem]');
-    // 52px 는 모바일·데스크톱 공통 상단 Topbar 높이다.
-    expect(screen.getByRole('banner').className).toContain('h-[52px]');
+    expect(hosts).toContain('[--admin-sidebar-width:236px]');
+    expect(hosts).toContain('[--admin-gutter:1.25rem]');
+    expect(hosts).toContain('md:[--admin-gutter:2rem]');
+    // 56px 는 모바일·데스크톱 공통 상단 Topbar 높이다.
+    expect(screen.getByRole('banner').className).toContain('h-[56px]');
     expect(screen.getByRole('button', { name: '전역 검색 열기 (Cmd+K)' })).toBeInTheDocument();
   });
 

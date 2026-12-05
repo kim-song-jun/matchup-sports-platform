@@ -135,9 +135,9 @@ function QuickActionsRow({
           <Link
             key={action.key}
             href={action.href}
-            className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2.5 sm:px-4 sm:py-3 shadow-[var(--shadow-card)] hover:border-blue-300 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 min-h-[56px] sm:min-h-[62px]"
+            className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-3 hover:border-[var(--border)] hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 min-h-[56px] sm:min-h-[62px]"
           >
-            <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--blue50)] text-[var(--blue700)]">
+            <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-soft)] text-[var(--blue600)]">
               <Icon size={17} aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
@@ -203,9 +203,9 @@ function UnifiedTournamentQueueCard({
   return (
     <section
       aria-label="대회별 대기 항목"
-      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] shadow-[var(--shadow-card)] overflow-hidden"
+      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--border)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--list-row-border)]">
         <div className="min-w-0">
           <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] flex items-center gap-2">
             <span>대회별 대기 항목</span>
@@ -329,8 +329,8 @@ function InboxSection({
         </div>
       ) : !data ? null : (
         <div className="flex flex-col gap-4">
-          {/* Monochrome 3-Column KPI Strip (R1: 대기 숫자는 무채색, 경고와 분리) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]">
+          {/* Option A Unified Hairline 3-Column KPI Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--list-row-border)] border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
             {[
               {
                 key: 'reg',
@@ -370,16 +370,16 @@ function InboxSection({
                 key={kpi.key}
                 href={kpi.href}
                 aria-label={kpi.ariaLabel}
-                className="flex flex-col justify-between gap-2 px-5 py-4 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
+                className="flex flex-col justify-between gap-2 px-5 py-5 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
               >
-                <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+                <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
                   {kpi.label}
                 </span>
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[length:var(--font-size-heading)] font-bold tabular-nums text-[var(--text-strong)] leading-none">
+                  <span className="text-[length:var(--font-size-heading)] md:text-[length:var(--font-size-kpi)] font-bold tracking-[-0.03em] tabular-nums text-[var(--text-strong)] leading-none">
                     {kpi.value.toLocaleString()}
                   </span>
-                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] whitespace-nowrap shrink-0">
+                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue600)] whitespace-nowrap shrink-0">
                     {kpi.cta}
                   </span>
                 </div>
@@ -391,7 +391,7 @@ function InboxSection({
           </div>
 
           {totalTodo === 0 && (
-            <div className="flex items-center gap-3 p-4 bg-[var(--green50)] border border-[var(--border)] rounded-2xl">
+            <div className="flex items-center gap-3 p-4 bg-[var(--green50)]/75 rounded-2xl">
               <CheckCircle2 size={18} className="text-green-500 shrink-0" aria-hidden="true" />
               <p className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 지금은 처리할 일이 없어요.
@@ -446,9 +446,9 @@ function ActiveTournamentsPanel({
   return (
     <section
       aria-label="대회 운영 현황"
-      className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]"
+      className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]"
     >
-      <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-[var(--border)]">
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-[var(--list-row-border)]">
         <div className="flex items-center gap-2 min-w-0">
           <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
             대회 운영 현황
@@ -540,9 +540,9 @@ function ActiveLeaguesPanel({
   return (
     <section
       aria-label="정규 리그 현황"
-      className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]"
+      className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]"
     >
-      <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-[var(--border)]">
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-[var(--list-row-border)]">
         <div className="flex items-center gap-2 min-w-0">
           <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
             정규 리그 현황
@@ -650,27 +650,27 @@ export default function AdminOverviewPage() {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {/* ── Hero header + Primary creation actions ────────────────────────── */}
       <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
         <div className="min-w-0">
-          <h1 className="text-[length:var(--font-size-subhead)] md:text-[length:var(--font-size-heading)] font-bold text-[var(--text-strong)] leading-tight">
+          <h1 className="text-[length:var(--font-size-subhead)] md:text-[length:var(--font-size-title-lg)] font-bold tracking-[-0.025em] text-[var(--text-strong)] leading-tight">
             대시보드
           </h1>
-          <p className="mt-0.5 text-[length:var(--font-size-caption)] sm:text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+          <p className="mt-1 text-[length:var(--font-size-caption)] sm:text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
             미승인 신청 · 결과 확정 · 현장 이상 항목을 우선순위로 모았어요.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             href="/admin/league-matches/new"
-            className="inline-flex min-h-[38px] md:min-h-[36px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--surface-soft)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--grey200)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             새 정규 리그
           </Link>
           <Link
             href="/admin/tournaments/new"
-            className="inline-flex min-h-[38px] md:min-h-[36px] items-center gap-1.5 rounded-xl bg-[var(--button-fill-primary)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--button-text-primary)] hover:bg-[var(--blue600)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--button-fill-primary)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--button-text-primary)] hover:bg-[var(--blue600)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             <Plus size={15} aria-hidden="true" />
             새 대회 만들기
@@ -678,10 +678,10 @@ export default function AdminOverviewPage() {
         </div>
       </div>
 
-      {/* ── 1-line Live Context Status Strip (LIMS Style) ─────────────────── */}
+      {/* ── 1-line Live Context Status Strip ──────────────────────────────── */}
       <div
         aria-label="실시간 운영 상태 요약"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-2 shadow-[var(--shadow-card)]"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--card-surface-muted)] px-4 py-2.5"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
           <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-strong)]">
@@ -729,8 +729,8 @@ export default function AdminOverviewPage() {
       </div>
 
       {/* ── View Switcher Tabs (오늘의 운영 | 플랫폼 전체 현황) ────────────── */}
-      <div className="flex items-center justify-between border-b border-[var(--border)]">
-        <div role="tablist" aria-label="대시보드 보기" className="flex items-center gap-1">
+      <div className="flex items-center justify-between border-b border-[var(--list-row-border)]">
+        <div role="tablist" aria-label="대시보드 보기" className="flex items-center gap-4">
           {(
             [
               { key: 'today', label: '오늘의 운영' },
@@ -748,11 +748,11 @@ export default function AdminOverviewPage() {
                 aria-controls={`dashboard-panel-${item.key}`}
                 onClick={() => setViewTab(item.key)}
                 className={[
-                  'min-h-[44px] px-3.5 text-[length:var(--font-size-body-sm)] font-semibold border-b-2 -mb-px transition-colors',
+                  'min-h-[44px] px-1 text-[length:var(--font-size-body-sm)] border-b-2 -mb-px transition-colors',
                   'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                   active
-                    ? 'border-[var(--blue500)] text-[var(--blue700)]'
-                    : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-strong)]',
+                    ? 'border-[var(--text-strong)] font-bold text-[var(--text-strong)]'
+                    : 'border-transparent font-medium text-[var(--text-muted)] hover:text-[var(--text-strong)]',
                 ].join(' ')}
               >
                 {item.label}
@@ -801,9 +801,9 @@ export default function AdminOverviewPage() {
               {!isPending && !isError && (
                 <section
                   aria-label="주의 필요 항목"
-                  className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]"
+                  className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]"
                 >
-                  <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--border)]">
+                  <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--list-row-border)]">
                     <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
                       이상 · 경보
                     </h2>
@@ -839,7 +839,7 @@ export default function AdminOverviewPage() {
                   )}
 
                   {activeWarnings.length === 0 ? (
-                    <div className="flex items-center gap-3 m-3 p-3.5 bg-[var(--green50)] border border-[var(--border)] rounded-xl">
+                    <div className="flex items-center gap-3 m-3 p-3.5 bg-[var(--green50)]/75 rounded-xl">
                       <CheckCircle2 size={17} className="text-green-500 shrink-0" aria-hidden="true" />
                       <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
                         지금은 조치가 필요한 항목이 없어요.
@@ -917,9 +917,9 @@ export default function AdminOverviewPage() {
               {/* ── 플랫폼 현황 통합 카드 ─────────────────────────────────── */}
               <section
                 aria-label="플랫폼 현황"
-                className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]"
+                className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]"
               >
-                <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--border)]">
+                <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--list-row-border)]">
                   <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">현황</h2>
                   <Link
                     href="/admin/monitoring"
@@ -976,9 +976,9 @@ export default function AdminOverviewPage() {
               {!isPending && !isError && (
                 <section
                   aria-label="최근 운영 활동"
-                  className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] shadow-[var(--shadow-card)] overflow-hidden"
+                  className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden"
                 >
-                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)]">
+                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--list-row-border)]">
                     <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">최근 운영 활동</h2>
                     <Link
                       href="/admin/monitoring?tab=audit"
@@ -1024,7 +1024,7 @@ export default function AdminOverviewPage() {
         <div className="flex flex-col gap-5">
           <section
             aria-label="플랫폼 핵심 지표"
-            className="grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)] overflow-hidden"
+            className="grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-[var(--list-row-border)] border-y border-[var(--list-row-border)] bg-[var(--card-surface)]"
           >
             {[
               { label: '활성 회원', value: overview?.users.active ?? 0, href: '/admin/users?status=active' },
@@ -1036,10 +1036,10 @@ export default function AdminOverviewPage() {
               <Link
                 key={item.label}
                 href={item.href}
-                className="flex flex-col gap-1 px-5 py-4 hover:bg-[var(--card-surface-muted)] transition-colors"
+                className="flex flex-col gap-1 px-5 py-5 hover:bg-[var(--card-surface-muted)] transition-colors"
               >
                 <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">{item.label}</span>
-                <span className="text-[length:var(--font-size-heading)] font-bold tabular-nums text-[var(--text-strong)]">
+                <span className="text-[length:var(--font-size-heading)] md:text-[length:var(--font-size-kpi)] font-bold tracking-[-0.03em] tabular-nums text-[var(--text-strong)]">
                   {item.value.toLocaleString()}
                 </span>
               </Link>
@@ -1049,9 +1049,9 @@ export default function AdminOverviewPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <section
               aria-label="전체 상태 점검표"
-              className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)] overflow-hidden"
+              className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] overflow-hidden"
             >
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)]">
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--list-row-border)]">
                 <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">시스템 · 이상 지표 전체</h2>
                 <Link href="/admin/monitoring" className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline">
                   모니터링 콘솔 →
@@ -1088,9 +1088,9 @@ export default function AdminOverviewPage() {
 
             <section
               aria-label="최근 감사 로그"
-              className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)] overflow-hidden"
+              className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] overflow-hidden"
             >
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)]">
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--list-row-border)]">
                 <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">최근 감사 로그</h2>
                 <Link href="/admin/monitoring?tab=audit" className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline">
                   전체 보기 →

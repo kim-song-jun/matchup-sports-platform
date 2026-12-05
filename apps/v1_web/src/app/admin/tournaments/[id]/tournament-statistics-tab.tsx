@@ -221,8 +221,13 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
   const topAttackTeam = stats.mostScored[0];
   const topDefenseTeam = stats.leastConceded[0];
 
+  const maxComparisonGoals = Math.max(
+    1,
+    ...stats.mostScored.slice(0, 6).map((row) => Math.max(row.goalsFor, row.goalsAgainst)),
+  );
+
   return (
-    <div className="tm-content-enter space-y-5">
+    <div className="tm-content-enter space-y-6">
       <div>
         <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">대회 통계</h2>
         <p className="mt-1 text-[length:var(--font-size-caption)] leading-relaxed text-[var(--text-muted)]">
@@ -236,9 +241,10 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
         </p>
       </div>
 
-      {/* KPI Summary Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Unified Option A Hairline KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--list-row-border)] border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
         <AdminKpiCard
+          flat
           label="집계 완료 경기"
           value={`${stats.completedFixtures.toLocaleString('ko-KR')}경기`}
           sub={
@@ -249,24 +255,89 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
           tone="neutral"
         />
         <AdminKpiCard
+          flat
           label="총 득점"
           value={`${totalGoals.toLocaleString('ko-KR')}골`}
           sub={stats.completedFixtures > 0 ? `경기당 평균 ${avgGoalsPerMatch}골` : '아직 기록 없음'}
           tone="neutral"
         />
         <AdminKpiCard
+          flat
           label="최다 득점 팀"
           value={topAttackTeam ? topAttackTeam.teamName : '—'}
           sub={topAttackTeam ? `${topAttackTeam.goalsFor}득점 · ${topAttackTeam.played}경기` : '집계 전'}
           tone="positive"
         />
         <AdminKpiCard
+          flat
           label="최소 실점 팀"
           value={topDefenseTeam ? topDefenseTeam.teamName : '—'}
           sub={topDefenseTeam ? `${topDefenseTeam.goalsAgainst}실점 · ${topDefenseTeam.played}경기` : '집계 전'}
           tone="positive"
         />
       </div>
+
+      {/* Team Attack vs Defense Comparative Horizontal Bar Chart */}
+      {stats.mostScored.length > 0 && (
+        <section
+          aria-label="팀별 공격 · 수비 비교"
+          className="border-b border-[var(--list-row-border)] pb-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">팀별 공격 · 수비 비교</h3>
+              <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                팀별 득점과 실점을 같은 축으로 나란히 비교해요.
+              </p>
+            </div>
+            <div className="flex items-center gap-4 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-[var(--blue500)]" />
+                득점
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-[var(--grey400)]" />
+                실점
+              </span>
+            </div>
+          </div>
+          <div className="space-y-3">
+            {stats.mostScored.slice(0, 6).map((team) => {
+              const gfPct = team.goalsFor > 0 ? Math.max(4, Math.round((team.goalsFor / maxComparisonGoals) * 100)) : 0;
+              const gaPct = team.goalsAgainst > 0 ? Math.max(4, Math.round((team.goalsAgainst / maxComparisonGoals) * 100)) : 0;
+              return (
+                <div
+                  key={team.key}
+                  className="grid grid-cols-[minmax(96px,152px)_1fr_auto] items-center gap-3 sm:gap-4"
+                >
+                  <span className="truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]" title={team.teamName}>
+                    {team.teamName}
+                  </span>
+                  <div className="flex flex-col gap-1.5">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-soft)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--blue500)] transition-all"
+                        style={{ width: `${gfPct}%` }}
+                      />
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-soft)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--grey400)] transition-all"
+                        style={{ width: `${gaPct}%` }}
+                      />
+                    </div>
+                  </div>
+                  <span className="whitespace-nowrap text-right text-[length:var(--font-size-caption)] tabular-nums text-[var(--text-muted)]">
+                    <strong className="font-bold text-[var(--text-strong)]">{team.goalsFor}득</strong>
+                    {' · '}
+                    {team.goalsAgainst}실
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Team Attack vs Defense Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">

@@ -6,11 +6,11 @@ export type AdminButtonSize = 'md' | 'sm';
 
 const VARIANT_CLASSES: Record<AdminButtonVariant, string> = {
   primary:
-    'bg-blue-500 text-white hover:bg-blue-600 shadow-[var(--shadow-card)]',
+    'bg-[var(--blue500)] text-white hover:bg-[var(--blue600)]',
   secondary:
-    'border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)]',
+    'bg-[var(--surface-soft)] text-[var(--text-strong)] hover:bg-[var(--grey200)]',
   subtle:
-    'tm-on-tint bg-[var(--surface-soft)] text-[var(--text-muted)] hover:bg-[var(--grey300)] hover:text-[var(--text-strong)]',
+    'tm-on-tint bg-[var(--surface-soft)]/70 text-[var(--text-body)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)]',
   accent:
     'bg-[var(--blue50)] text-[var(--blue700)] hover:bg-[var(--blue100)]',
   ghost:
@@ -18,8 +18,8 @@ const VARIANT_CLASSES: Record<AdminButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<AdminButtonSize, string> = {
-  md: 'h-[40px] md:h-[36px] px-3.5 rounded-xl text-[length:var(--font-size-label)]',
-  sm: 'min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)]',
+  md: 'h-[40px] px-4 rounded-xl text-[length:var(--font-size-label)]',
+  sm: 'min-h-[36px] md:min-h-[32px] md:h-[32px] px-3 rounded-lg text-[length:var(--font-size-caption)]',
 };
 
 function buildButtonClasses(variant: AdminButtonVariant, size: AdminButtonSize, className?: string): string {

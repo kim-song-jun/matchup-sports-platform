@@ -21,8 +21,7 @@ const BAR_FILL: Record<AdminRankingBarTone, string> = {
 };
 
 function rankBadgeClass(index: number): string {
-  if (index === 0) return 'bg-[var(--blue50)] text-[var(--blue700)] font-bold';
-  if (index <= 2) return 'bg-[var(--surface-soft)] text-[var(--text-strong)] font-semibold';
+  if (index <= 2) return 'text-[var(--blue600)] font-bold';
   return 'text-[var(--text-muted)] font-semibold';
 }
 
@@ -57,8 +56,8 @@ export function AdminRankingCard({
   compactEmpty = false,
 }: AdminRankingCardProps) {
   return (
-    <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)] overflow-hidden">
-      <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-start justify-between gap-3">
+    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] overflow-hidden">
+      <div className="px-4 py-3.5 border-b border-[var(--list-row-border)] flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {icon && (
@@ -95,34 +94,34 @@ export function AdminRankingCard({
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[340px] text-[length:var(--font-size-label)] text-[var(--text-body)]">
-            <thead className="sticky top-0 bg-[var(--grey100)] border-b border-[var(--border)] text-[length:var(--font-size-caption)] text-[var(--text-body)]">
+            <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               <tr>
-                <th scope="col" className="w-12 px-3 py-2 text-center font-semibold whitespace-nowrap">순위</th>
-                <th scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">이름</th>
+                <th scope="col" className="w-12 px-3 py-2.5 text-center font-semibold whitespace-nowrap">순위</th>
+                <th scope="col" className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">이름</th>
                 {showPlayed && (
-                  <th scope="col" className="w-16 px-3 py-2 text-center font-semibold whitespace-nowrap">경기</th>
+                  <th scope="col" className="w-16 px-3 py-2.5 text-center font-semibold whitespace-nowrap">경기</th>
                 )}
-                <th scope="col" className="w-36 px-3.5 py-2 text-right font-semibold whitespace-nowrap">{valueLabel}</th>
+                <th scope="col" className="w-36 px-3.5 py-2.5 text-right font-semibold whitespace-nowrap">{valueLabel}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--border)]">
+            <tbody className="divide-y divide-[var(--list-row-border)]">
               {rows.map((row, index) => (
-                <tr key={row.key} className="even:bg-[var(--surface-soft)]/45 hover:bg-[var(--blue50)]/50 transition-colors">
-                  <td className="px-3 py-2.5 text-center tabular-nums align-middle">
-                    <span className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-[length:var(--font-size-caption)] ${rankBadgeClass(index)}`}>
+                <tr key={row.key} className="hover:bg-[var(--card-surface-muted)] transition-colors">
+                  <td className="px-3 py-3 text-center tabular-nums align-middle">
+                    <span className={`inline-flex h-6 min-w-6 items-center justify-center text-[length:var(--font-size-label)] ${rankBadgeClass(index)}`}>
                       {index + 1}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 align-middle min-w-0">
+                  <td className="px-3 py-3 align-middle min-w-0">
                     <div className="font-semibold text-[var(--text-strong)]">{row.name}</div>
                     {row.sub ? (
                       <div className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{row.sub}</div>
                     ) : null}
                   </td>
                   {showPlayed && (
-                    <td className="px-3 py-2.5 text-center tabular-nums text-[var(--text-muted)] align-middle">{row.played ?? 0}</td>
+                    <td className="px-3 py-3 text-center tabular-nums text-[var(--text-muted)] align-middle">{row.played ?? 0}</td>
                   )}
-                  <td className="px-3.5 py-2.5 text-right tabular-nums align-middle">
+                  <td className="px-3.5 py-3 text-right tabular-nums align-middle">
                     <div className="inline-flex items-center justify-end gap-2">
                       {typeof row.barPercent === 'number' ? (
                         <span

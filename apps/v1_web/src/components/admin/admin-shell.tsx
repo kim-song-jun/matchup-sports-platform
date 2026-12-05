@@ -541,16 +541,16 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
   return (
     <div
       className={`tm-admin-shell min-h-screen bg-[var(--admin-canvas)] flex ${
-        sidebarCollapsed ? '[--admin-sidebar-width:64px]' : '[--admin-sidebar-width:240px]'
+        sidebarCollapsed ? '[--admin-sidebar-width:64px]' : '[--admin-sidebar-width:236px]'
       }`}
     >
       {/* ── Desktop sidebar (lg+) ─────────────────────────────────────────── */}
       <aside
-        className="hidden lg:flex w-[var(--admin-sidebar-width)] min-h-screen bg-[var(--card-surface)] border-r border-[var(--border)] flex-col fixed top-0 left-0 h-screen z-30 shrink-0 transition-[width] duration-150"
+        className="hidden lg:flex w-[var(--admin-sidebar-width)] min-h-screen bg-[var(--card-surface-muted)] border-r border-[var(--list-row-border)] flex-col fixed top-0 left-0 h-screen z-30 shrink-0 transition-[width] duration-150"
         aria-label="관리자 사이드바"
       >
-        {/* Brand + collapse toggle (52px topbar와 하단 보더 높이 정렬) */}
-        <div className={`border-b border-[var(--border)] flex items-center h-[52px] shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
+        {/* Brand + collapse toggle (56px topbar와 하단 보더 높이 정렬) */}
+        <div className={`border-b border-[var(--list-row-border)] flex items-center h-[56px] shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
           <div className={`flex items-center gap-2 min-w-0 ${sidebarCollapsed ? 'hidden' : ''}`}>
             <LayoutDashboard size={18} className="text-blue-500 shrink-0" aria-hidden="true" />
             <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] leading-tight whitespace-nowrap">Teameet 운영</span>
@@ -620,10 +620,10 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         />
       </div>
 
-      {/* ── Right column: 52px sticky topbar + main ───────────────────────── */}
-      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] [--admin-sticky-top:52px] transition-[padding] duration-150">
+      {/* ── Right column: 56px sticky topbar + main ───────────────────────── */}
+      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] [--admin-sticky-top:56px] transition-[padding] duration-150">
         {/* Sticky Topbar (<lg & lg+ 단일 landmark) */}
-        <header className="sticky top-0 z-20 bg-[var(--card-surface)] border-b border-[var(--border)] h-[52px] flex items-center px-2 lg:px-6 gap-3">
+        <header className="sticky top-0 z-20 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] h-[56px] flex items-center px-2 lg:px-8 gap-3">
           {/* Mobile (<lg) left/center/right */}
           <button
             ref={hamburgerRef}
@@ -659,11 +659,11 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="전역 검색 열기 (Cmd+K)"
-              className="group flex w-full max-w-[360px] items-center gap-2.5 h-[36px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/70 px-3 text-[length:var(--font-size-label)] text-[var(--text-muted)] shadow-[var(--shadow-card)] hover:bg-[var(--card-surface)] hover:border-[var(--border-strong)] hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="group flex w-full max-w-[360px] items-center gap-2.5 h-[36px] rounded-xl border border-transparent bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:bg-[var(--grey200)]/70 hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               <Search size={14} className="shrink-0 text-[var(--text-muted)] group-hover:text-[var(--blue600)] transition-colors" aria-hidden="true" />
               <span className="flex-1 text-left truncate">회원·팀·대회·매치 빠른 검색</span>
-              <kbd className="rounded-md border border-[var(--border)] bg-[var(--card-surface)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">⌘K</kbd>
+              <kbd className="rounded-md bg-[var(--card-surface)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">⌘K</kbd>
             </button>
           </div>
 
@@ -676,17 +676,17 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
                   : '문의 인박스'
               }
               title="문의 인박스"
-              className="relative inline-flex h-[36px] w-[36px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="relative inline-flex h-[36px] w-[36px] items-center justify-center rounded-xl text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               <MessageSquareText size={16} aria-hidden="true" />
               {typeof badgeCounts.inquiries === 'number' && badgeCounts.inquiries > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--red500)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold tabular-nums flex items-center justify-center">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--red500)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold tabular-nums flex items-center justify-center">
                   {badgeCounts.inquiries > 99 ? '99+' : badgeCounts.inquiries}
                 </span>
               )}
             </Link>
             {(adminName || adminRoleLabel) && (
-              <div className="inline-flex items-center gap-2 h-[36px] rounded-full border border-[var(--border)] bg-[var(--card-surface)] pl-1.5 pr-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
+              <div className="inline-flex items-center gap-2 h-[36px] rounded-full bg-[var(--surface-soft)]/70 pl-1.5 pr-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
                 <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--grey900)] text-[var(--static-white)] text-[length:var(--font-size-micro)] font-bold">
                   {(adminName || adminRoleLabel || 'A').slice(0, 1).toUpperCase()}
                 </span>
@@ -697,7 +697,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         </header>
 
         {/* Page content */}
-        <main className="flex-1 px-4 md:px-6 lg:px-6 xl:px-8 py-5 md:py-6 [--admin-gutter:1rem] md:[--admin-gutter:1.5rem] lg:[--admin-gutter:1.5rem] xl:[--admin-gutter:2rem]">
+        <main className="flex-1 px-5 md:px-8 lg:px-8 xl:px-10 py-6 md:py-8 [--admin-gutter:1.25rem] md:[--admin-gutter:2rem] lg:[--admin-gutter:2rem] xl:[--admin-gutter:2.5rem]">
           <div className={`${wide ? 'max-w-none' : 'max-w-[1200px] xl:max-w-[1320px]'} mx-auto w-full`}>{children}</div>
         </main>
       </div>

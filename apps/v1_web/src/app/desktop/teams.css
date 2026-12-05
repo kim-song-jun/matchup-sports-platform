@@ -233,8 +233,11 @@
     container: team-detail-main / inline-size;
   }
 
-  /* 회원 탭 막대 — 데스크톱 본문은 좌우 여백이 없어 모바일처럼 바깥으로 넓히지 않는다. */
+  /* 회원 탭 막대 — 데스크톱 본문은 좌우 여백이 없어 모바일처럼 바깥으로 넓히지 않는다.
+   * 데스크톱은 창이 스크롤하고 64px 머리줄(.tm-desktop-nav, fixed)이 맨 위를 덮으므로 그 바로 아래에 붙인다 —
+   * top 0 이면 내렸을 때 탭 막대가 머리줄 밑에 통째로 가렸다(2026-12-05 alpha, 1024·1440). */
   .tm-team-detail-desktop-main .tm-team-detail-tabs {
+    top: 64px;
     margin: var(--spacing-4) 0 0;
     padding: 0;
   }

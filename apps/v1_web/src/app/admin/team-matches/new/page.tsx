@@ -135,7 +135,7 @@ export default function AdminTeamMatchNewPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-5xl">
       <AdminPageHeader
         eyebrow="플랫폼 관리"
         title="팀매치 모집 만들기"
@@ -148,7 +148,9 @@ export default function AdminTeamMatchNewPage() {
         </div>
       ) : (
         <div className="space-y-6">
-          <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
+            <div className="space-y-5">
+              <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">모집 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
@@ -182,7 +184,8 @@ export default function AdminTeamMatchNewPage() {
               onChange={(field, value) => field === 'listImageUrl' ? setListImageUrl(value) : setImageUrl(value)}
               onUpload={uploadImage} onUploadingChange={setUploadingImage} disabled={createRecruitment.isPending} />
           </section>
-
+            </div>
+            <div className="space-y-5">
           <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
@@ -253,6 +256,8 @@ export default function AdminTeamMatchNewPage() {
             </label>
             {Object.entries(dateErrors).map(([field, message]) => <p key={field} role="alert" className="text-[length:var(--font-size-body-sm)] text-red-500">{message}</p>)}
           </section>
+            </div>
+          </div>
 
           <div className="rounded-xl bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
             두 번째 팀을 승인하면 매치가 자동으로 확정돼요.

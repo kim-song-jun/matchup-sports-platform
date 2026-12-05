@@ -105,7 +105,7 @@ export function BracketEmptyState({ canWrite, create, onCreate, sixTeamNotice, i
           ].join(' ')}
         >
           {/* Card 1: Primary Visual Builder / Template */}
-          <div className="flex flex-col justify-between gap-3 rounded-xl border border-blue-200 bg-[var(--blue50)]/45 p-4">
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--card-surface)] p-4">
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">

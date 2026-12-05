@@ -2896,7 +2896,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     renderClient({ initialView: 'list', fixtures: [{ ...EMPTY_FIXTURE, homeTeamId: 't1', awayTeamId: 't2' }] });
     openFixtureManage();
     expect(screen.getAllByRole('button', { name: '대진 재생성' })[0]).toBeDisabled();
-    expect(screen.getByText(/일정 보드의 ‘템플릿으로 다시 만들기’/)).toBeInTheDocument();
+    expect(screen.getByText(/일정의 ‘템플릿으로 다시 만들기’/)).toBeInTheDocument();
   });
 
   it('390 에서는 보드 대신 모바일 목록이 마운트되고, 경기일 라운드와 registrationId 가 있는 팀만 후보로 넘어간다', () => {

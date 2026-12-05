@@ -119,51 +119,55 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
     } catch (cause) { setError(extractErrorMessage(cause, '리그 정보를 저장하지 못했어요.')); }
     finally { lock.current = false; }
   };
-  return <div className="tm-content-enter max-w-2xl">
+  return <div className="tm-content-enter max-w-5xl">
     {!canWrite && <p role="status">조회 권한으로 접속했어요. 기본 정보를 수정하려면 쓰기 권한이 필요해요.</p>}
     {ended && <p role="status" className="mb-4 tm-text-label text-[var(--text-muted)]">끝났거나 취소된 리그는 이름·설명·지역만 수정할 수 있어요. 기간·신청 마감·총 경기 수·참가팀 정원·명단 인원·성별은 순위와 정산 기록의 근거라서 잠겨 있어요.</p>}
-    <form onSubmit={submit} className="space-y-5" aria-busy={busy}>
-      <LeagueBasicFields
-        value={{ ...draft, sportId: snapshot.sportName }}
-        onChange={(field, value) => { if (field !== 'sportId') change(field, value); }}
-        sports={[{ id: snapshot.sportName, name: snapshot.sportName }]}
-        regions={regionOptions}
-        sportLocked
-        sportHint="리그를 만든 뒤에는 종목을 바꿀 수 없어요."
-        disabled={disabled}
-        periodDisabled={lockedDisabled}
-      />
-      <GenderCategoryField value={draft.genderCategory} onChange={value => change('genderCategory', value)} disabled={lockedDisabled}
-        hint="바꿔도 이미 올린 명단은 그대로예요." />
-      {regions.isError && <p role="alert">지역 목록을 불러오지 못했어요. <button className={buttonClass} type="button" disabled={busy} onClick={() => regions.refetch()}>지역 다시 불러오기</button></p>}
-      <LeaguePlannedFixtureField value={draft.plannedFixtureCount} onChange={value => change('plannedFixtureCount', value)} disabled={lockedDisabled} />
-      <p className="tm-text-caption text-[var(--text-muted)]">총 경기 수나 기간을 바꿔도 기존 경기의 수와 일정은 바뀌지 않아요.</p>
-      <LeagueTeamCapacityField value={draft.maxTeams} onChange={value => change('maxTeams', value)} disabled={lockedDisabled} />
-      <LeagueRosterLimitField
-        value={draft.rosterLimit}
-        onChange={patch => setDraft(current => ({ ...current, rosterLimit: { ...current.rosterLimit, ...patch } }))}
-        disabled={lockedDisabled}
-      />
-      <fieldset disabled={disabled} className="min-w-0 space-y-5" aria-label="운영 안내">
-        <div>
-          <label className={leagueLabelClass} htmlFor={id + '-rules'}>설명·운영 안내</label>
-          <textarea id={id + '-rules'} className={leagueInputClass + ' tm-create-input-multiline'} rows={5} maxLength={10000} value={draft.rulesText} onChange={e => change('rulesText', e.target.value)} />
-        </div>
-      </fieldset>
-      <fieldset disabled={lockedDisabled} className="min-w-0 space-y-5" aria-label="모집 조건">
-        <div>
-          <label className={leagueLabelClass} htmlFor={id + '-deadline'}>신청 마감 (한국 시간)</label>
-          <input id={id + '-deadline'} className={leagueInputClass} type="datetime-local" max="9999-12-31T23:59" value={draft.deadline} onChange={e => change('deadline', e.target.value)} />
-          <p className="mt-1 tm-text-caption text-[var(--text-muted)]">비워 두면 마감 시각 없이 「접수 마감하기」를 누를 때까지 신청을 받아요.</p>
-        </div>
-      </fieldset>
-      {hint && <p role="status" className="tm-text-label text-[var(--text-muted)]">{hint}</p>}
-      {error && <p role="alert" className="tm-text-label text-[var(--red700)]">{error}</p>}
+    <form onSubmit={submit} className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start" aria-busy={busy}>
+      <div className="space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
+        <LeagueBasicFields
+          value={{ ...draft, sportId: snapshot.sportName }}
+          onChange={(field, value) => { if (field !== 'sportId') change(field, value); }}
+          sports={[{ id: snapshot.sportName, name: snapshot.sportName }]}
+          regions={regionOptions}
+          sportLocked
+          sportHint="리그를 만든 뒤에는 종목을 바꿀 수 없어요."
+          disabled={disabled}
+          periodDisabled={lockedDisabled}
+        />
+        <GenderCategoryField value={draft.genderCategory} onChange={value => change('genderCategory', value)} disabled={lockedDisabled}
+          hint="바꿔도 이미 올린 명단은 그대로예요." />
+        {regions.isError && <p role="alert">지역 목록을 불러오지 못했어요. <button className={buttonClass} type="button" disabled={busy} onClick={() => regions.refetch()}>지역 다시 불러오기</button></p>}
+        <fieldset disabled={disabled} className="min-w-0 space-y-5" aria-label="운영 안내">
+          <div>
+            <label className={leagueLabelClass} htmlFor={id + '-rules'}>설명·운영 안내</label>
+            <textarea id={id + '-rules'} className={leagueInputClass + ' tm-create-input-multiline'} rows={5} maxLength={10000} value={draft.rulesText} onChange={e => change('rulesText', e.target.value)} />
+          </div>
+        </fieldset>
+      </div>
+      <div className="space-y-5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
+        <LeaguePlannedFixtureField value={draft.plannedFixtureCount} onChange={value => change('plannedFixtureCount', value)} disabled={lockedDisabled} />
+        <p className="tm-text-caption text-[var(--text-muted)]">총 경기 수나 기간을 바꿔도 기존 경기의 수와 일정은 바뀌지 않아요.</p>
+        <LeagueTeamCapacityField value={draft.maxTeams} onChange={value => change('maxTeams', value)} disabled={lockedDisabled} />
+        <LeagueRosterLimitField
+          value={draft.rosterLimit}
+          onChange={patch => setDraft(current => ({ ...current, rosterLimit: { ...current.rosterLimit, ...patch } }))}
+          disabled={lockedDisabled}
+        />
+        <fieldset disabled={lockedDisabled} className="min-w-0 space-y-5" aria-label="모집 조건">
+          <div>
+            <label className={leagueLabelClass} htmlFor={id + '-deadline'}>신청 마감 (한국 시간)</label>
+            <input id={id + '-deadline'} className={leagueInputClass} type="datetime-local" max="9999-12-31T23:59" value={draft.deadline} onChange={e => change('deadline', e.target.value)} />
+            <p className="mt-1 tm-text-caption text-[var(--text-muted)]">비워 두면 마감 시각 없이 「접수 마감하기」를 누를 때까지 신청을 받아요.</p>
+          </div>
+        </fieldset>
+      </div>
+      {hint && <p role="status" className="lg:col-span-2 tm-text-label text-[var(--text-muted)]">{hint}</p>}
+      {error && <p role="alert" className="lg:col-span-2 tm-text-label text-[var(--red700)]">{error}</p>}
       <div
         className={
           dirty
-            ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-4 shadow-lg backdrop-blur-sm'
-            : 'flex flex-wrap gap-2'
+            ? 'lg:col-span-2 sticky bottom-4 z-[var(--z-raised)] flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-4 shadow-lg backdrop-blur-sm'
+            : 'lg:col-span-2 flex flex-wrap gap-2'
         }
       >
         {dirty ? (

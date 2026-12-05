@@ -194,7 +194,7 @@ export function LeagueTemplateDialog({
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-6">
           <div className="min-w-0">
         <p className="mb-4 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-          팀 없이 경기 틀과 일정을 먼저 만들어요. 팀은 일정 보드에서 넣어요.
+          팀 없이 경기 틀과 일정을 먼저 만들어요. 팀은 일정에서 넣어요.
           자리에 팀을 모두 넣기 전에는 공개 화면에 경기가 나오지 않아요.
         </p>
         {replaceExisting ? (

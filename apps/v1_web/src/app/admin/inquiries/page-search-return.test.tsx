@@ -97,7 +97,7 @@ describe('문의 검색 입력과 상세 왕복의 URL 계약', () => {
     act(() => vi.advanceTimersByTime(elapsed));
 
     // When: open the rendered detail link and traverse the actual history.
-    fireEvent.click(screen.getAllByRole('link', { name: '조회' })[0]);
+    fireEvent.click(screen.getAllByRole('link', { name: row.title })[0]);
     expect(window.location.pathname).toBe(detailPath);
     view.unmount();
     act(() => vi.advanceTimersByTime(300));

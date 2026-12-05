@@ -7,7 +7,10 @@ import {
   AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
+  AdminLinkButton,
   AdminPageHeader,
+  AdminRowMenu,
+  AdminSelect,
   AdminStatusPill,
   AdminToasts,
   useAdminToast,
@@ -149,12 +152,9 @@ function AdminInquiriesPageContent() {
           // /admin/reports/teams 는 이 링크가 유일한 진입점이다 — 사이드바·허브 어디에도
           // 없어 URL 직접 입력으로만 도달 가능한 고아 화면이었다(전수 감사 확인). 신고
           // 문의를 다루는 이 화면이 신고 랭킹의 자연스러운 부모다.
-          <Link
-            href="/admin/reports/teams"
-            className="inline-flex h-[44px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
+          <AdminLinkButton href="/admin/reports/teams" variant="secondary">
             신고 누적 팀 랭킹
-          </Link>
+          </AdminLinkButton>
         }
       />
 
@@ -191,31 +191,27 @@ function AdminInquiriesPageContent() {
           onStatusChange={setActiveStatus}
           rightSlot={
             <>
-              <select
+              <AdminSelect
+                hideLabel
+                ariaLabel="문의 분류 필터"
                 value={activeCategory}
-                onChange={(event) => setActiveCategory(event.target.value)}
-                aria-label="문의 분류 필터"
-                className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-body)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-              >
-                {categoryOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label} {typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}
-                  </option>
-                ))}
-              </select>
+                onChange={setActiveCategory}
+                options={categoryOptions.map((option) => ({
+                  value: option.value,
+                  label: `${option.label} ${typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}`,
+                }))}
+              />
               {activeCategory === 'report' ? (
-                <select
+                <AdminSelect
+                  hideLabel
+                  ariaLabel="신고 사유 필터"
                   value={activeReportReason}
-                  onChange={(event) => setActiveReportReason(event.target.value)}
-                  aria-label="신고 사유 필터"
-                  className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-body)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                >
-                  {reportReasonOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label} {typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setActiveReportReason}
+                  options={reportReasonOptions.map((option) => ({
+                    value: option.value,
+                    label: `${option.label} ${typeof option.count === 'number' ? option.count.toLocaleString('ko-KR') : '—'}`,
+                  }))}
+                />
               ) : null}
             </>
           }
@@ -244,6 +240,7 @@ function AdminInquiriesPageContent() {
               : undefined
           }
           tableMaxWidth="max-w-none"
+          stickyActions={false}
           rowTone={(row) => (row.status === 'received' ? 'warning' : undefined)}
           columns={[
             {
@@ -307,12 +304,16 @@ function AdminInquiriesPageContent() {
             },
           ]}
           renderActions={(row) => (
-            <Link
-              href={`/admin/inquiries/${row.inquiryId}`}
-              className="inline-flex h-[44px] items-center justify-center rounded-lg bg-[var(--surface-soft)] px-3 text-sm font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--border)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-            >
-              조회
-            </Link>
+            <AdminRowMenu
+              label={row.title}
+              actions={[
+                {
+                  key: 'detail',
+                  label: '조회',
+                  href: `/admin/inquiries/${row.inquiryId}`,
+                },
+              ]}
+            />
           )}
         />
       </div>

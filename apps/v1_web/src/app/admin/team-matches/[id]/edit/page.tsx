@@ -101,7 +101,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-5xl">
       <AdminPageHeader
         eyebrow="플랫폼 · 팀매치"
         title="팀매치 모집 수정"
@@ -111,7 +111,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
       {!canWrite && adminMe ? (
         <div role="alert" className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">모집을 수정할 권한이 없어요.</div>
       ) : (
-        <div className="space-y-5">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
           <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">기본 정보</h2>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">종목<input aria-label="종목" value={teamMatch.sportName} disabled className={inputClass} /></label>
@@ -123,6 +123,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
               onUpload={uploadImage} onUploadingChange={setUploading} disabled={mutation.isPending} />
           </section>
 
+          <div className="space-y-5">
           <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">장소와 시간</h2>
             <PlacePicker label="경기 장소" value={place} onChange={setPlace} maxLength={PLACE_NAME_MAX_LENGTH.match} />
@@ -147,8 +148,9 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">비용 안내<input aria-label="비용 안내" value={costNote} onChange={(event) => setCostNote(event.target.value)} maxLength={500} className={inputClass} /></label>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">경기 규칙<textarea aria-label="경기 규칙" value={rulesText} onChange={(event) => setRulesText(event.target.value)} maxLength={2000} rows={3} className={`${inputClass} py-3`} /></label>
           </section>
+          </div>
 
-          <button type="button" disabled={!canSubmit || mutation.isPending} onClick={() => void submit()} className="min-h-[48px] w-full rounded-xl bg-blue-500 px-5 text-[length:var(--font-size-body-sm)] font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50">{mutation.isPending ? '저장 중…' : '수정 내용 저장'}</button>
+          <button type="button" disabled={!canSubmit || mutation.isPending} onClick={() => void submit()} className="lg:col-span-2 min-h-[48px] w-full rounded-xl bg-blue-500 px-5 text-[length:var(--font-size-body-sm)] font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50">{mutation.isPending ? '저장 중…' : '수정 내용 저장'}</button>
         </div>
       )}
       <AdminToasts toasts={toasts} />

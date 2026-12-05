@@ -659,11 +659,11 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="전역 검색 열기 (Cmd+K)"
-              className="tm-on-tint flex w-full max-w-[540px] items-center gap-2 h-[36px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-label)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="group flex w-full max-w-[360px] items-center gap-2.5 h-[36px] rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/70 px-3 text-[length:var(--font-size-label)] text-[var(--text-muted)] shadow-[var(--shadow-card)] hover:bg-[var(--card-surface)] hover:border-[var(--border-strong)] hover:text-[var(--text-body)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
-              <Search size={14} aria-hidden="true" />
-              <span className="flex-1 text-left truncate">회원·팀·대회·매치 빠른 검색...</span>
-              <kbd className="rounded border border-[var(--border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold">⌘K</kbd>
+              <Search size={14} className="shrink-0 text-[var(--text-muted)] group-hover:text-[var(--blue600)] transition-colors" aria-hidden="true" />
+              <span className="flex-1 text-left truncate">회원·팀·대회·매치 빠른 검색</span>
+              <kbd className="rounded-md border border-[var(--border)] bg-[var(--card-surface)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">⌘K</kbd>
             </button>
           </div>
 

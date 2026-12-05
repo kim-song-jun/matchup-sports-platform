@@ -60,7 +60,7 @@ export function LeagueNextSeasonManage({ leagueId }: { leagueId: string }) {
 
   return (
     <>
-      <div role="group" aria-label="다음 시즌 방식" className="mx-auto mb-4 flex max-w-2xl gap-2">
+      <div role="group" aria-label="다음 시즌 방식" className="mx-auto mb-4 flex max-w-5xl gap-2">
         {MODES.map((option) => (
           <button
             key={option.mode}

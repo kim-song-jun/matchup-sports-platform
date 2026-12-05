@@ -14,6 +14,8 @@ import { useAdminVisibilityParam } from '../use-admin-visibility-param';
 import {
   AdminPageHeader,
   AdminDataTable,
+  AdminLinkButton,
+  AdminRowMenu,
   AdminStatusPill,
   AdminFilterBar,
   AdminEmpty,
@@ -21,8 +23,12 @@ import {
   AdminToasts,
   useAdminToast,
 } from '@/components/admin';
+import type { AdminToastVariant } from '@/components/admin/admin-toast';
 import { AdminVisibilityFilter } from '@/components/admin/admin-visibility-filter';
-import { AdminVisibilityBadge, TournamentRowVisibilityAction } from '@/components/admin/competition-visibility-row-action';
+import {
+  AdminVisibilityBadge,
+  useTournamentVisibilityMenuAction,
+} from '@/components/admin/competition-visibility-row-action';
 import { tournamentVisibilityHiddenReason } from '@/components/admin/tournaments/tournament-visibility-control';
 import { MockSeedPanel } from '@/components/admin/tournaments/mock-seed-panel';
 
@@ -97,17 +103,17 @@ function AdminTournamentsPageContent() {
         action={
           canWrite ? (
             <div className="flex flex-wrap gap-2">
-            <Link
-              href="/admin/tournaments/new"
-              className="inline-flex items-center gap-1.5 h-[40px] md:h-[36px] px-3.5 rounded-xl text-[length:var(--font-size-label)] font-semibold text-white bg-blue-500 hover:bg-blue-600 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-              // 앵커에서는 Tailwind 글자색이 죽는다 — anchor-text-color.test.ts 참조
-              style={{ color: 'var(--static-white)' }}
-              aria-label="새 대회 만들기"
-            >
-              <Plus size={15} aria-hidden="true" />
-              대회 만들기
-            </Link>
-            <Link href="/admin/league-matches/new" className="inline-flex items-center justify-center h-[40px] md:h-[36px] px-3.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors whitespace-nowrap">정규 리그 만들기</Link>
+              <AdminLinkButton
+                href="/admin/tournaments/new"
+                variant="primary"
+                icon={<Plus size={15} aria-hidden="true" />}
+                aria-label="새 대회 만들기"
+              >
+                대회 만들기
+              </AdminLinkButton>
+              <AdminLinkButton href="/admin/league-matches/new" variant="secondary">
+                정규 리그 만들기
+              </AdminLinkButton>
             </div>
           ) : undefined
         }
@@ -147,7 +153,7 @@ function AdminTournamentsPageContent() {
                 key: 'schedule',
                 header: '일정',
                 // Start and end stack on two lines so the column's min width is one timestamp, not the whole range.
-                width: 'w-[112px]',
+                width: 'w-[96px]',
                 render: (row) => {
                   const { start, end } = formatDateRange(row.scheduledAt, row.scheduledEndAt);
                   return (
@@ -162,13 +168,13 @@ function AdminTournamentsPageContent() {
               {
                 key: 'status',
                 header: '상태',
-                width: 'w-[104px]',
+                width: 'w-[92px]',
                 render: (row) => <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />,
               },
               {
                 key: 'visibility',
                 header: '공개',
-                width: 'w-[112px]',
+                width: 'w-[92px]',
                 render: (row) => (
                   <AdminVisibilityBadge
                     isPublic={row.isPublic ?? true}
@@ -180,7 +186,7 @@ function AdminTournamentsPageContent() {
                 key: 'title',
                 header: '대회',
                 render: (row) => (
-                  <div className="min-w-[160px]">
+                  <div className="min-w-[132px]">
                     <Link
                       href={`/admin/tournaments/${encodeURIComponent(row.id)}`}
                       className="block truncate font-semibold text-[var(--text-strong)] hover:text-[var(--blue700)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
@@ -199,7 +205,7 @@ function AdminTournamentsPageContent() {
               {
                 key: 'deadline',
                 header: '접수 마감',
-                width: 'w-[124px]',
+                width: 'w-[92px]',
                 render: (row) => (
                   <span className="whitespace-nowrap text-[var(--text-muted)]">
                     {formatAdminKstDateTimeShort(row.registrationDeadlineAt)}
@@ -210,7 +216,7 @@ function AdminTournamentsPageContent() {
                 key: 'registrationCount',
                 header: '참가팀',
                 align: 'center',
-                width: 'w-[80px]',
+                width: 'w-[60px]',
                 render: (row) => (
                   <span className="tabular-nums text-[var(--text-muted)]">{row.registrationCount}</span>
                 ),
@@ -219,7 +225,7 @@ function AdminTournamentsPageContent() {
                 key: 'entryFee',
                 header: '참가비',
                 align: 'right',
-                width: 'w-[112px]',
+                width: 'w-[84px]',
                 render: (row) => (
                   <span className="tabular-nums whitespace-nowrap text-[var(--text-muted)]">
                     {formatEntryFee(row.entryFee)}
@@ -255,38 +261,7 @@ function AdminTournamentsPageContent() {
                 </div>
               );
             }}
-            renderActions={(row) => (
-              <>
-                {row.status === 'in_progress' && (
-                  <Link
-                    href={`/admin/live/${encodeURIComponent(row.id)}/operations`}
-                    aria-label={`${row.title} 운영 보드`}
-                    className="inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-                  >
-                    운영 보드
-                  </Link>
-                )}
-                <TournamentRowVisibilityAction
-                  tournamentId={row.id}
-                  title={row.title}
-                  status={row.status}
-                  isPublic={row.isPublic ?? true}
-                  onToast={showToast}
-                />
-                <Link
-                  href={`/admin/tournaments/${row.id}`}
-                  aria-label={`${row.title} 상세 보기`}
-                  className={[
-                    'inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg',
-                    'tm-on-tint text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] bg-[var(--surface-soft)]',
-                    'hover:bg-[var(--grey300)] transition-colors whitespace-nowrap',
-                    'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                  ].join(' ')}
-                >
-                  상세 보기
-                </Link>
-              </>
-            )}
+            renderActions={(row) => <TournamentRowActions row={row} onToast={showToast} />}
             loading={isInitialLoad}
             empty={
               <AdminEmpty
@@ -327,5 +302,54 @@ function AdminTournamentsPageContent() {
 
       <AdminToasts toasts={toasts} />
     </>
+  );
+}
+
+function TournamentRowActions({
+  row,
+  onToast,
+}: {
+  row: V1Tournament;
+  onToast: (message: string, variant?: AdminToastVariant) => void;
+}) {
+  const detailHref = `/admin/tournaments/${encodeURIComponent(row.id)}`;
+  const isInProgress = row.status === 'in_progress';
+  const visibility = useTournamentVisibilityMenuAction({
+    tournamentId: row.id,
+    title: row.title,
+    status: row.status,
+    isPublic: row.isPublic ?? true,
+    onToast,
+  });
+
+  const menuActions = [
+    ...(isInProgress ? [{ key: 'detail', label: '상세 보기', href: detailHref }] : []),
+    ...(visibility.action ? [visibility.action] : []),
+  ];
+
+  return (
+    <div className="flex items-center gap-1">
+      {isInProgress ? (
+        <AdminLinkButton
+          href={`/admin/live/${encodeURIComponent(row.id)}/operations`}
+          variant="accent"
+          size="sm"
+          aria-label={`${row.title} 운영 보드`}
+        >
+          운영 보드
+        </AdminLinkButton>
+      ) : (
+        <AdminLinkButton
+          href={detailHref}
+          variant="subtle"
+          size="sm"
+          aria-label={`${row.title} 상세 보기`}
+        >
+          상세 보기
+        </AdminLinkButton>
+      )}
+      <AdminRowMenu label={row.title} actions={menuActions} />
+      {visibility.modal}
+    </div>
   );
 }

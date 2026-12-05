@@ -153,7 +153,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
           </p>
         </div>
         <div className="mt-4 grid gap-3 md:grid-cols-3">
-          <div className="flex flex-col justify-between gap-3 rounded-xl border border-blue-200 bg-[var(--blue50)]/45 p-4">
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--card-surface)] p-4">
             <div>
               <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">
                 팀 미정·선생성 추천

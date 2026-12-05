@@ -354,7 +354,13 @@ export function OperationsTimeline({
                   {positioned.map((ev) => {
                     const widthPct = 100 / ev.laneCount;
                     const leftPct = ev.lane * widthPct;
-                    const canDrag = Boolean(canQuickEdit && onRescheduleCard && ev.card.state !== 'cancelled');
+                    const canDrag = Boolean(
+                      canQuickEdit &&
+                        onRescheduleCard &&
+                        ev.card.state !== 'cancelled' &&
+                        ev.card.state !== 'result-done' &&
+                        ev.card.state !== 'result-void',
+                    );
                     return (
                       <div
                         key={ev.card.fixtureId}

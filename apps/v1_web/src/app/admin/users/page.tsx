@@ -1,7 +1,6 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Eye, SlidersHorizontal, X } from 'lucide-react';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
@@ -19,6 +18,7 @@ import {
   AdminPageHeader,
   AdminFilterBar,
   AdminDataTable,
+  AdminLinkButton,
   AdminRowMenu,
   AdminStatusPill,
   AdminReasonModal,
@@ -461,18 +461,15 @@ function AdminUsersPageContent() {
             const userLabel = row.nickname ?? row.displayName ?? '회원';
             return (
               <div className="flex items-center gap-1">
-                <Link
+                <AdminLinkButton
                   href={`/admin/users/${row.userId}`}
-                  className={[
-                    'inline-flex items-center justify-center gap-1 min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-medium',
-                    'text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap',
-                    'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                  ].join(' ')}
+                  variant="accent"
+                  size="sm"
+                  icon={<Eye size={14} aria-hidden="true" />}
                   aria-label={`${userLabel} 상세 보기`}
                 >
-                  <Eye size={14} aria-hidden="true" />
                   상세
-                </Link>
+                </AdminLinkButton>
                 {canWrite ? (
                   <AdminRowMenu
                     label={userLabel}

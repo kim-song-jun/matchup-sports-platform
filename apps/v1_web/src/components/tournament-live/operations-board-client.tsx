@@ -212,7 +212,14 @@ export function OperationsBoardClient({ tournamentId }: Props) {
     async (fixtureId: string, target: { fieldKey: string; timeLabel: string }) => {
       if (!activeDay || rescheduleBusy) return;
       const targetCard = cards.find((c) => c.fixtureId === fixtureId);
-      if (!targetCard) return;
+      if (
+        !targetCard ||
+        targetCard.state === 'cancelled' ||
+        targetCard.state === 'result-done' ||
+        targetCard.state === 'result-void'
+      ) {
+        return;
+      }
       const scheduledAt = kstDatetimeLocalToIso(`${activeDay}T${target.timeLabel}`);
       if (!scheduledAt) return;
       const nextFieldId = target.fieldKey === NO_FIELD_KEY ? null : target.fieldKey;
@@ -561,8 +568,13 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                     ) : null}
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {unscheduledShown.map((card) =>
-                      canQuickEditCalendar ? (
+                    {unscheduledShown.map((card) => {
+                      const canDrag =
+                        canQuickEditCalendar &&
+                        card.state !== 'cancelled' &&
+                        card.state !== 'result-done' &&
+                        card.state !== 'result-void';
+                      return canDrag ? (
                         <div
                           key={card.fixtureId}
                           draggable
@@ -576,8 +588,8 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                         </div>
                       ) : (
                         renderCard(card, true)
-                      ),
-                    )}
+                      );
+                    })}
                   </div>
                 </section>
               ) : null}

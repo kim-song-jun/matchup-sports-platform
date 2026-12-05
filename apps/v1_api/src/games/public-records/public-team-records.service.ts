@@ -26,7 +26,11 @@ import {
   resolveParticipantProfileHref,
 } from './participant-name-gating';
 import { classifyTeamRecordCategory, type TeamRecordCategory } from './team-record-category';
-import { PUBLIC_OFFICIAL_TEAM_FACT_FILTER, PUBLIC_OFFICIAL_TEAM_FACT_JOINS } from './team-record-public-sql';
+import {
+  PUBLIC_OFFICIAL_TEAM_FACT_FILTER,
+  PUBLIC_OFFICIAL_TEAM_FACT_JOINS,
+  teamRecordCategoryFilterSql,
+} from './team-record-public-sql';
 import { PUBLIC_COMPETITION_WHERE, publicCompetitionTeamMatchSql } from '../../common/competition/competition-visibility';
 
 type GameSideRow = { readonly id: string; readonly sideKey: 'HOME' | 'AWAY'; readonly teamId: string | null };
@@ -311,14 +315,7 @@ export class PublicTeamRecordsService {
     // `tm`(v1_team_matches) 은 leagueId 판정에만 쓴다 -- tournamentId 는 이미
     // trf 자체 컬럼이라 조인이 필요 없다. `classifyTeamRecordCategory` 와 동일한
     // 우선순위(tournamentId 우선)를 SQL에서도 그대로 지킨다.
-    const typeSql =
-      typeFilter === undefined
-        ? Prisma.empty
-        : typeFilter === 'tournament'
-          ? Prisma.sql`AND trf.tournament_id IS NOT NULL`
-          : typeFilter === 'league'
-            ? Prisma.sql`AND trf.tournament_id IS NULL AND tm.league_id IS NOT NULL`
-            : Prisma.sql`AND trf.tournament_id IS NULL AND tm.league_id IS NULL`;
+    const typeSql = teamRecordCategoryFilterSql(typeFilter);
     const pageKeys = await this.prisma.$queryRaw<PageKeyRow[]>(Prisma.sql`
       SELECT trf.id, trf.played_at AS "playedAt"
       FROM v1_team_record_facts trf
@@ -696,7 +693,7 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
  * 08:00 킥오프 -> 저장값 2026-12-31 23:00)을 갖게 되어 화면(브라우저 로컬=KST
  * 렌더)이 보여주는 연도와 시즌 필터가 어긋났다(`formatTournamentDateShort`).
  */
-function seasonBounds(season: string | undefined): { readonly gte: Date; readonly lt: Date } | null {
+export function seasonBounds(season: string | undefined): { readonly gte: Date; readonly lt: Date } | null {
   if (season === undefined) return null;
   const year = Number.parseInt(season, 10);
   return {

@@ -1,0 +1,230 @@
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import type { V1AuthUser } from '../../auth/v1-auth-user';
+import { PrismaService } from '../../prisma/prisma.service';
+import { TeamPlayerRecordsQueryDto } from './dto/public-records-query.dto';
+import {
+  isParticipantPubliclyEligible,
+  loadParticipantConsentEligibility,
+  type ParticipantConsentEligibility,
+} from './public-consent';
+import { resolveParticipantProfileHref } from './participant-name-gating';
+import { seasonBounds } from './public-team-records.service';
+import {
+  PUBLIC_OFFICIAL_TEAM_FACT_FILTER,
+  PUBLIC_OFFICIAL_TEAM_FACT_JOINS,
+  teamRecordCategoryFilterSql,
+} from './team-record-public-sql';
+
+export interface TeamPlayerRecordRow {
+  readonly userId: string;
+  readonly nickname: string | null;
+  readonly profileHref: string | null;
+  readonly appearances: number;
+  readonly goals: number;
+  readonly assists: number;
+  readonly yellowCards: number;
+  readonly redCards: number;
+}
+
+export interface TeamPlayerRecordsResponse {
+  readonly teamId: string;
+  readonly players: readonly TeamPlayerRecordRow[];
+  /** 기록은 있지만 공개 동의가 없어 목록에서 뺀 사람 수. 계정 없는 선수는 이름 하나를 한 사람으로 센다. */
+  readonly hiddenPlayerCount: number;
+}
+
+type Totals = { consent: ParticipantConsentEligibility; games: Set<string>; goals: number; assists: number; yellowCards: number; redCards: number };
+
+/**
+ * 팀 상세 기록 탭의 **선수 기록**(2026-12-05 사용자 확정 A안) — `GET /teams/:id/player-records`.
+ *
+ * 세는 경기는 팀 전적 요약(`PublicTeamRecordsService.fetchSummary`)과 같다: 이 팀의
+ * `v1_team_record_facts` 중 현재 공식 리비전이고, 숨김·결과 비공개가 아니며, 비공개 대회가 아닌 것
+ * (`team-record-public-sql.ts`). 구분·시즌 필터도 같은 SQL 을 쓴다 — 두 화면의 "14경기"가 갈리지 않게.
+ *
+ * 선수 숫자는 그 경기 공식 리비전의 결과 행(`V1GameResultParticipant`) 중 **이 팀 쪽**만 더한다.
+ * 몰수 경기도 센다(정본 2026-11-09 — 기권 전 실제 개인 기록은 남긴다).
+ *
+ * 공개 동의는 대회·리그 득점 순위와 같은 규칙(`isParticipantPubliclyEligible`)이다. 팀원만 보는
+ * 화면이지만 동의 규칙에 팀원 예외를 만들지 않았다(사용자 확정) — 동의하지 않은 사람은 목록에서
+ * 빼고 `hiddenPlayerCount` 로만 센다.
+ *
+ * 팀 상세의 기록 탭은 그 팀 활동 멤버에게만 보이므로 이 API 도 활동 멤버만 부를 수 있다.
+ */
+@Injectable()
+export class TeamPlayerRecordsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async getPlayerRecords(
+    user: V1AuthUser,
+    teamId: string,
+    query: TeamPlayerRecordsQueryDto,
+  ): Promise<TeamPlayerRecordsResponse> {
+    await this.assertActiveMember(user, teamId);
+    const empty: TeamPlayerRecordsResponse = { teamId, players: [], hiddenPlayerCount: 0 };
+
+    const facts = await this.fetchOfficialGames(teamId, query);
+    if (facts.length === 0) return empty;
+
+    const gameIds = facts.map((fact) => fact.gameId);
+    const ownSides = await this.prisma.v1GameSide.findMany({
+      where: { gameId: { in: gameIds }, teamId },
+      select: { id: true, gameId: true },
+    });
+    if (ownSides.length === 0) return empty;
+
+    const results = await this.prisma.v1GameResultParticipant.findMany({
+      where: {
+        resultRevisionId: { in: facts.map((fact) => fact.revisionId) },
+        sideId: { in: ownSides.map((side) => side.id) },
+      },
+      select: {
+        participantId: true,
+        goals: true,
+        assists: true,
+        cards: true,
+        resultRevision: { select: { officialAt: true, gameId: true } },
+      },
+    });
+    const officialResults = results.filter((row) => row.resultRevision.officialAt !== null);
+    if (officialResults.length === 0) return empty;
+
+    const eligibility = await loadParticipantConsentEligibility(
+      this.prisma,
+      officialResults.map((row) => row.participantId),
+    );
+
+    const totalsByUserId = new Map<string, Totals>();
+    const hiddenUserIds = new Set<string>();
+    const hiddenUnlinkedParticipantIds = new Set<string>();
+    for (const row of officialResults) {
+      const consent = eligibility.get(row.participantId);
+      if (consent === undefined || !isParticipantPubliclyEligible(consent)) {
+        if (consent?.linkedUserId) hiddenUserIds.add(consent.linkedUserId);
+        else hiddenUnlinkedParticipantIds.add(row.participantId);
+        continue;
+      }
+      const userId = consent.linkedUserId as string;
+      const totals = totalsByUserId.get(userId) ?? { consent, games: new Set<string>(), goals: 0, assists: 0, yellowCards: 0, redCards: 0 };
+      const cards = countCards(row.cards);
+      totals.games.add(row.resultRevision.gameId);
+      totals.goals += row.goals;
+      totals.assists += row.assists;
+      totals.yellowCards += cards.yellow;
+      totals.redCards += cards.red;
+      totalsByUserId.set(userId, totals);
+    }
+    // 한 경기는 공개하고 다른 경기는 숨긴 사람(경기 단위 숨김)은 목록에 남아 있으므로 숨긴 사람으로 다시 세지 않는다.
+    for (const userId of totalsByUserId.keys()) hiddenUserIds.delete(userId);
+
+    const [nicknameByUserId, hiddenGuestNames] = await Promise.all([
+      this.loadNicknames([...totalsByUserId.keys()]),
+      this.loadGuestNames([...hiddenUnlinkedParticipantIds]),
+    ]);
+
+    const players = [...totalsByUserId.entries()].map(([userId, totals]) => ({
+      userId,
+      nickname: nicknameByUserId.get(userId) ?? null,
+      profileHref: resolveParticipantProfileHref(userId, totals.consent),
+      appearances: totals.games.size,
+      goals: totals.goals,
+      assists: totals.assists,
+      yellowCards: totals.yellowCards,
+      redCards: totals.redCards,
+    }));
+    players.sort(
+      (a, b) =>
+        b.goals - a.goals ||
+        a.appearances - b.appearances ||
+        (a.nickname ?? '').localeCompare(b.nickname ?? '', 'ko'),
+    );
+
+    return { teamId, players, hiddenPlayerCount: hiddenUserIds.size + hiddenGuestNames.size };
+  }
+
+  private async assertActiveMember(user: V1AuthUser, teamId: string): Promise<void> {
+    const team = await this.prisma.v1Team.findFirst({
+      where: { id: teamId, status: 'active', deletedAt: null },
+      select: { id: true, memberships: { where: { userId: user.id, status: 'active' }, select: { id: true }, take: 1 } },
+    });
+    if (team === null) {
+      throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: 'Team was not found' });
+    }
+    if (team.memberships.length === 0) {
+      throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '팀원만 선수 기록을 볼 수 있어요.' });
+    }
+  }
+
+  private fetchOfficialGames(
+    teamId: string,
+    query: TeamPlayerRecordsQueryDto,
+  ): Promise<{ readonly gameId: string; readonly revisionId: string }[]> {
+    const seasonRange = seasonBounds(query.season);
+    const seasonSql = seasonRange
+      ? Prisma.sql`AND trf.played_at >= ${seasonRange.gte} AND trf.played_at < ${seasonRange.lt}`
+      : Prisma.empty;
+    return this.prisma.$queryRaw<{ readonly gameId: string; readonly revisionId: string }[]>(Prisma.sql`
+      SELECT trf.game_id AS "gameId", trf.revision_id AS "revisionId"
+      FROM v1_team_record_facts trf
+      ${PUBLIC_OFFICIAL_TEAM_FACT_JOINS}
+      WHERE trf.team_id = ${teamId}
+      AND ${PUBLIC_OFFICIAL_TEAM_FACT_FILTER}
+      ${seasonSql}
+      ${teamRecordCategoryFilterSql(query.type)}
+    `);
+  }
+
+  /** 대회 득점 순위와 같은 닉네임 규칙 — 탈퇴 회원은 `deleted_…` 식별자 대신 '탈퇴 회원'. */
+  private async loadNicknames(userIds: readonly string[]): Promise<ReadonlyMap<string, string | null>> {
+    if (userIds.length === 0) return new Map();
+    const users = await this.prisma.v1User.findMany({
+      where: { id: { in: [...userIds] } },
+      select: { id: true, profile: { select: { nickname: true, displayName: true, deletedAt: true } } },
+    });
+    return new Map(
+      users.map((user) => [
+        user.id,
+        user.profile === null
+          ? null
+          : user.profile.deletedAt !== null
+            ? (user.profile.displayName ?? user.profile.nickname ?? null)
+            : (user.profile.nickname ?? null),
+      ]),
+    );
+  }
+
+  /** 계정 없는 선수는 경기마다 참가 행이 새로 생기므로, 숨긴 사람 수는 이름으로 묶어 센다. */
+  private async loadGuestNames(participantIds: readonly string[]): Promise<ReadonlySet<string>> {
+    if (participantIds.length === 0) return new Set();
+    const participants = await this.prisma.v1GameParticipant.findMany({
+      where: { id: { in: [...participantIds] } },
+      select: { id: true, displayNameSnapshot: true },
+    });
+    const names = new Set(participants.map((participant) => participant.displayNameSnapshot.trim()));
+    // 이름을 못 찾은 행도 한 사람으로 센다 — 빼면 숨긴 기록이 없는 것처럼 보인다.
+    const found = new Set(participants.map((participant) => participant.id));
+    for (const id of participantIds) if (!found.has(id)) names.add(`#${id}`);
+    return names;
+  }
+}
+
+/** 결과 행의 카드 JSON — 새 형식은 `events` 배열, 옛 형식은 `yellow`/`red` 숫자(`resolveResultCardEvents` 와 같은 우선순위). */
+function countCards(raw: Prisma.JsonValue): { yellow: number; red: number } {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return { yellow: 0, red: 0 };
+  const cards = raw as { yellow?: unknown; red?: unknown; events?: unknown };
+  if (Array.isArray(cards.events)) {
+    let yellow = 0;
+    let red = 0;
+    for (const event of cards.events) {
+      const card = (event as { card?: unknown } | null)?.card;
+      if (card === 'YELLOW') yellow += 1;
+      else if (card === 'RED') red += 1;
+    }
+    return { yellow, red };
+  }
+  return {
+    yellow: typeof cards.yellow === 'number' && cards.yellow > 0 ? cards.yellow : 0,
+    red: typeof cards.red === 'number' && cards.red > 0 ? cards.red : 0,
+  };
+}

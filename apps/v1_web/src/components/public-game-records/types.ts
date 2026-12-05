@@ -515,6 +515,26 @@ export interface PublicTeamRecordsResponse {
   readonly nextCursor: string | null;
 }
 
+/** `GET /teams/:id/player-records` 한 줄 — 팀 기록 탭의 선수 기록(팀원 전용). */
+export interface TeamPlayerRecordRow {
+  readonly userId: string;
+  readonly nickname: string | null;
+  /** 공개 프로필 주소. 서버가 열어도 되는지까지 판단한 값이다. */
+  readonly profileHref: string | null;
+  readonly appearances: number;
+  readonly goals: number;
+  readonly assists: number;
+  readonly yellowCards: number;
+  readonly redCards: number;
+}
+
+/** `GET /teams/:id/player-records` response. 기록 공개에 동의하지 않은 선수는 `players` 에서 빠지고 수만 센다. */
+export interface TeamPlayerRecordsResponse {
+  readonly teamId: string;
+  readonly players: readonly TeamPlayerRecordRow[];
+  readonly hiddenPlayerCount: number;
+}
+
 export interface PublicUserRecordItem {
   readonly id: string;
   readonly gameId: string;

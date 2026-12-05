@@ -1,11 +1,16 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { TeamChatFab, TeamFeeTab, TeamRecordsTab } from './team-detail-member-tabs';
 
 const recordsQuery = vi.hoisted(() => ({ current: null as unknown }));
+const playerRecordsQuery = vi.hoisted(() => ({ current: null as unknown, calls: [] as unknown[][] }));
 vi.mock('@/components/public-game-records/use-public-game-records', () => ({
   usePublicTeamRecords: () => recordsQuery.current,
+  useTeamPlayerRecords: (...args: unknown[]) => {
+    playerRecordsQuery.calls.push(args);
+    return playerRecordsQuery.current;
+  },
 }));
 
 function recordItem(i: number) {
@@ -86,5 +91,124 @@ describe('기록 탭', () => {
 
     await userEvent.setup().click(screen.getByRole('tab', { name: '리그' }));
     expect(screen.getByRole('link', { name: '팀 경기 기록 전체 보기' })).toHaveAttribute('href', '/teams/team-1/records?type=league');
+  });
+});
+
+describe('기록 탭 — 선수 기록(A안, 2026-12-05)', () => {
+  const empty = { played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0 };
+  function setTeamRecords() {
+    recordsQuery.current = {
+      data: {
+        pages: [{
+          teamId: 'team-1', teamName: '수용 테스트팀1', teamLogoUrl: null, availableSeasons: ['2026', '2025'],
+          summary: { ...empty, played: 1, won: 1, byType: { league: empty, tournament: empty, friendly: empty } },
+          items: [recordItem(1)],
+          nextCursor: null,
+        }],
+      },
+      isPending: false, isError: false, error: null, refetch: vi.fn(), hasNextPage: false,
+    };
+  }
+  function player(userId: string, nickname: string, stats: Partial<Record<'appearances' | 'goals' | 'assists' | 'yellowCards' | 'redCards', number>>) {
+    return { userId, nickname, profileHref: `/users/${userId}`, appearances: 1, goals: 0, assists: 0, yellowCards: 0, redCards: 0, ...stats };
+  }
+  function setPlayers(players: unknown[], hiddenPlayerCount = 0) {
+    playerRecordsQuery.current = {
+      data: { teamId: 'team-1', players, hiddenPlayerCount },
+      isPending: false, isError: false, error: null, refetch: vi.fn(),
+    };
+  }
+
+  it('처음엔 팀 기록을 보이고, 선수 기록으로 바꾸면 골 순위가 나온다 — 구분·시즌은 두 화면이 함께 쓴다', async () => {
+    setTeamRecords();
+    playerRecordsQuery.calls = [];
+    setPlayers([
+      player('u-1', '수용1팀원3', { appearances: 9, goals: 7, assists: 3 }),
+      player('u-2', '수용1팀장', { appearances: 14, goals: 5, assists: 6 }),
+      player('u-3', '수용1팀원6', { appearances: 6 }),
+    ]);
+    const user = userEvent.setup();
+    render(<TeamRecordsTab teamId="team-1" />);
+
+    const viewTabs = screen.getByRole('tablist', { name: '기록 보기' });
+    expect(within(viewTabs).getByRole('tab', { name: '팀 기록' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('상대 1')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: '리그' }));
+    await user.selectOptions(screen.getByLabelText('시즌'), '2025');
+    await user.click(within(viewTabs).getByRole('tab', { name: '선수 기록' }));
+
+    expect(screen.queryByText('상대 1')).toBeNull();
+    // 팀 기록에서 고른 구분·시즌이 선수 기록에도 그대로다.
+    expect(screen.getByRole('tab', { name: '리그' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('시즌')).toHaveValue('2025');
+    expect(playerRecordsQuery.calls.at(-1)).toEqual(['team-1', '2025', 'league']);
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('1수용1팀원3');
+    expect(rows[0]).toHaveTextContent('9경기 출전');
+    expect(rows[1]).toHaveTextContent('2수용1팀장');
+    expect(within(rows[0]).getByRole('link', { name: '수용1팀원3' })).toHaveAttribute('href', '/users/u-1');
+    // 골이 0 인 선수는 순위 대신 '–'.
+    expect(rows[2]).toHaveTextContent('–수용1팀원6');
+  });
+
+  it('정렬을 득점순·도움순·출전순으로 바꾸고 — 같은 값은 같은 순위, 카드는 이름 옆에 표시한다', async () => {
+    setTeamRecords();
+    setPlayers([
+      player('u-1', '가람', { appearances: 9, goals: 7, assists: 3, yellowCards: 1 }),
+      player('u-2', '나래', { appearances: 14, goals: 5, assists: 6 }),
+      player('u-3', '다온', { appearances: 12, goals: 4, assists: 6, yellowCards: 2, redCards: 1 }),
+    ]);
+    const user = userEvent.setup();
+    render(<TeamRecordsTab teamId="team-1" />);
+    await user.click(screen.getByRole('tab', { name: '선수 기록' }));
+
+    // 칩 대신 정렬 고르기 하나 — 카드는 순위 기준이 아니다.
+    expect(screen.queryByRole('group', { name: '순위 기준' })).toBeNull();
+    const sort = screen.getByRole('combobox', { name: '정렬' });
+    expect(sort).toHaveValue('goals');
+    expect(within(sort).getAllByRole('option').map((option) => option.textContent)).toEqual(['득점순', '도움순', '출전순']);
+    expect(screen.getByText('선수 3명')).toBeInTheDocument();
+
+    let rows = screen.getAllByRole('listitem');
+    expect(within(rows[0]).getByText('경고 1장')).toBeInTheDocument();
+    expect(within(rows[1]).queryByText(/경고|퇴장/)).toBeNull();
+    expect(within(rows[2]).getByText('경고 2장, 퇴장 1장')).toBeInTheDocument();
+
+    await user.selectOptions(sort, 'assists');
+    rows = screen.getAllByRole('listitem');
+    // 도움 6 동률 — 출전이 적은 다온이 먼저, 순위는 둘 다 1.
+    expect(rows.map((row) => row.textContent?.slice(0, 3))).toEqual(['1다온', '1나래', '3가람']);
+
+    await user.selectOptions(sort, 'appearances');
+    rows = screen.getAllByRole('listitem');
+    expect(rows.map((row) => row.textContent?.slice(0, 3))).toEqual(['1나래', '2다온', '3가람']);
+  });
+
+  it('동의하지 않은 선수 수를 알려 주고, 기록이 없으면 빈 상태를 보인다', async () => {
+    setTeamRecords();
+    setPlayers([player('u-1', '가람', { goals: 1 })], 2);
+    const user = userEvent.setup();
+    const { unmount } = render(<TeamRecordsTab teamId="team-1" />);
+    await user.click(screen.getByRole('tab', { name: '선수 기록' }));
+    expect(screen.getByText('기록 공개에 동의하지 않은 선수 2명은 순위에서 뺐어요.')).toBeInTheDocument();
+    unmount();
+
+    setPlayers([]);
+    render(<TeamRecordsTab teamId="team-1" />);
+    await user.click(screen.getByRole('tab', { name: '선수 기록' }));
+    expect(screen.getByText('아직 선수 기록이 없어요')).toBeInTheDocument();
+  });
+
+  it('선수 기록을 불러오지 못하면 다시 시도할 수 있다', async () => {
+    setTeamRecords();
+    const refetch = vi.fn();
+    playerRecordsQuery.current = { data: undefined, isPending: false, isError: true, error: new Error('x'), refetch };
+    const user = userEvent.setup();
+    render(<TeamRecordsTab teamId="team-1" />);
+    await user.click(screen.getByRole('tab', { name: '선수 기록' }));
+    await user.click(screen.getByRole('button', { name: /다시/ }));
+    expect(refetch).toHaveBeenCalled();
   });
 });

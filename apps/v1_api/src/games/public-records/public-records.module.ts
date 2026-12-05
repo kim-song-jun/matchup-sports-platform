@@ -11,6 +11,8 @@ import { PublicTournamentRecordsController } from './public-tournament-records.c
 import { PublicTournamentRecordsService } from './public-tournament-records.service';
 import { PublicUserRecordsController } from './public-user-records.controller';
 import { PublicUserRecordsService } from './public-user-records.service';
+import { TeamPlayerRecordsController } from './team-player-records.controller';
+import { TeamPlayerRecordsService } from './team-player-records.service';
 
 /**
  * Task 24 -- public tournament schedule/match and team/player official
@@ -42,6 +44,8 @@ import { PublicUserRecordsService } from './public-user-records.service';
     PublicLeagueFixtureRecordsController,
     PublicTeamRecordsController,
     PublicUserRecordsController,
+    // 팀 상세 기록 탭의 선수 기록 — 팀원 전용(V1AuthGuard + 서비스의 멤버 판정).
+    TeamPlayerRecordsController,
     // 회고 STATS-3 — 수상 추천 근거용 어드민 랭킹(비게이팅). 같은 서비스의 다른 게이트.
     AdminTournamentPlayerRecordsController,
   ],
@@ -49,6 +53,7 @@ import { PublicUserRecordsService } from './public-user-records.service';
     PublicTournamentRecordsService,
     PublicTeamRecordsService,
     PublicUserRecordsService,
+    TeamPlayerRecordsService,
     OptionalV1AuthGuard,
     V1AuthGuard,
     TournamentStaffAccessService,

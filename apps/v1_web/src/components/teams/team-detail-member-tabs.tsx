@@ -12,7 +12,9 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
 import type { TeamRecordTypeFilter } from '@/components/public-game-records/types';
+import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { TeamParticipationSkeleton } from './team-detail-profile';
+import { TeamPlayerRecordsSection } from './team-player-records';
 
 /**
  * 소속 회원이 보는 팀 상세의 탭 네 개(2026-11-27 사용자 확정 A안) — 지금 헤더 카드 아래에 밑줄 탭을 붙인다.
@@ -137,10 +139,11 @@ function teamRecordsHref(teamId: string, type: TeamRecordTypeFilter, season: str
 }
 
 /**
- * 기록 탭 — 팀 전적 화면(/teams/:id/records)과 같은 내용을 경기 5개까지만 미리 보여 준다. 종류·시즌 고르기는
+ * 기록 탭 — [팀 기록 | 선수 기록] 전환(2026-12-05 A안). 팀 기록은 팀 전적 화면(/teams/:id/records)과 같은 내용을 경기 5개까지만 미리 보여 준다. 종류·시즌 고르기는
  * 이 탭 안에서만 바꾸고 팀 상세 주소에는 남기지 않는다(주소에는 탭만 둔다). 나머지는 '전체 보기'로 전적 화면에서 본다.
  */
 export function TeamRecordsTab({ teamId }: { teamId: string }) {
+  const [view, setView] = useState<'team' | 'players'>('team');
   const [type, setType] = useState<TeamRecordTypeFilter>('all');
   const [season, setSeason] = useState<string | undefined>(undefined);
   const { data, isPending, isError, error, refetch, hasNextPage } =
@@ -152,16 +155,37 @@ export function TeamRecordsTab({ teamId }: { teamId: string }) {
   }
   return (
     <div className="tm-team-detail-records">
-      <TeamRecordsContent
-        data={{ ...firstPage, items: data.pages.flatMap((page) => page.items) }}
-        hasNextPage={hasNextPage}
-        previewLimit={TEAM_RECORDS_TAB_PREVIEW_LIMIT}
-        viewAllHref={teamRecordsHref(teamId, type, season)}
-        activeType={type}
-        onChangeType={setType}
-        activeSeason={season}
-        onChangeSeason={setSeason}
-      />
+      {/* 팀 기록·선수 기록 전환(2026-12-05 A안). 구분·시즌은 두 화면이 함께 쓴다 — 오가도 고른 값이 그대로다. */}
+      <div className="tm-team-records-view">
+        <SegmentedTabs
+          items={[{ id: 'team', label: '팀 기록' }, { id: 'players', label: '선수 기록' }]}
+          activeId={view}
+          onSelect={(id) => setView(id === 'players' ? 'players' : 'team')}
+          ariaLabel="기록 보기"
+          role="tablist"
+        />
+      </div>
+      {view === 'players' ? (
+        <TeamPlayerRecordsSection
+          teamId={teamId}
+          type={type}
+          onChangeType={setType}
+          season={season}
+          onChangeSeason={setSeason}
+          availableSeasons={firstPage.availableSeasons}
+        />
+      ) : (
+        <TeamRecordsContent
+          data={{ ...firstPage, items: data.pages.flatMap((page) => page.items) }}
+          hasNextPage={hasNextPage}
+          previewLimit={TEAM_RECORDS_TAB_PREVIEW_LIMIT}
+          viewAllHref={teamRecordsHref(teamId, type, season)}
+          activeType={type}
+          onChangeType={setType}
+          activeSeason={season}
+          onChangeSeason={setSeason}
+        />
+      )}
     </div>
   );
 }

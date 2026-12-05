@@ -79,3 +79,17 @@ export class UserRecordsQueryDto extends PublicRecordsQueryDto {
   @IsIn(['league', 'tournament', 'friendly'])
   type?: TeamRecordCategory;
 }
+
+/**
+ * `GET /teams/:id/player-records` -- 팀 기록 탭의 선수 기록(2026-12-05 사용자 확정 A안).
+ * 팀 전적과 같은 구분·시즌을 쓰되 목록이 짧아(팀원 수만큼) 커서·페이지는 받지 않는다.
+ */
+export class TeamPlayerRecordsQueryDto {
+  @IsOptional()
+  @Matches(/^[0-9]{4}$/)
+  season?: string;
+
+  @IsOptional()
+  @IsIn(['league', 'tournament', 'friendly'])
+  type?: TeamRecordCategory;
+}

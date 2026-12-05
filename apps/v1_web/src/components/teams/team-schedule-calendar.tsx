@@ -319,7 +319,7 @@ function WeekView({ selected, today, byDate, onSelect }: DayPickerProps) {
   );
 }
 
-function MonthView({ selected, today, byDate, onSelect }: DayPickerProps) {
+export function MonthView({ selected, today, byDate, onSelect }: DayPickerProps) {
   const month = monthKeyOf(selected);
   return (
     <div className="tm-team-cal-picker">
@@ -358,7 +358,7 @@ function MonthView({ selected, today, byDate, onSelect }: DayPickerProps) {
   );
 }
 
-function Legend() {
+export function Legend() {
   return (
     <ul className="tm-team-cal-legend" aria-label="일정 종류 색">
       {TEAM_CALENDAR_KINDS.map((kind) => (
@@ -373,7 +373,7 @@ function Legend() {
 
 // ── 목록 ─────────────────────────────────────────────────────────────────────
 
-function DayBlock({
+export function DayBlock({
   heading,
   isToday,
   showCount,
@@ -383,6 +383,7 @@ function DayBlock({
   now,
   empty,
   showDate,
+  teamOf,
 }: {
   heading: string;
   isToday?: boolean;
@@ -394,6 +395,8 @@ function DayBlock({
   now: Date;
   empty?: ReactNode;
   showDate?: boolean;
+  /** 여러 팀의 일정을 섞어 보일 때(마이페이지) 줄마다 그 팀의 id 와 이름. */
+  teamOf?: (entry: TeamCalendarEntry) => { teamId: string; teamName: string | null };
 }) {
   const headingId = useId();
   return (
@@ -410,7 +413,7 @@ function DayBlock({
             <li key={entry.key} className={`tm-team-cal-row${isMuted(entry) ? ' is-muted' : ''}`}>
               <span className={`tm-team-cal-row-bar tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[entry.kind]}`} aria-hidden="true" />
               <div className="tm-team-cal-row-body">
-                <EntryRow entry={entry} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate={showDate} />
+                <EntryRow entry={entry} teamId={teamOf?.(entry).teamId ?? teamId} teamName={teamOf?.(entry).teamName} canManageRosters={canManageRosters} now={now} showDate={showDate} />
               </div>
             </li>
           ))}
@@ -472,9 +475,10 @@ function RowHead({ title, struck, trailing }: { title: string; struck?: boolean;
   );
 }
 
-function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
+function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate }: {
   entry: TeamCalendarEntry;
   teamId: string;
+  teamName?: string | null;
   canManageRosters: boolean;
   now: Date;
   showDate?: boolean;
@@ -553,6 +557,7 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
         <MetaLine
           parts={[
             timeText(entry, showDate),
+            teamName,
             kindLabel,
             cancelled ? <span className="tm-team-cal-row-cancelled">취소됨</span> : null,
             done ? '완료' : null,

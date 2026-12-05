@@ -280,12 +280,19 @@ export function monthLabel(dateKey: string): string {
   return `${y}년 ${m}월`;
 }
 
-/** "11월 30일 – 12월 6일" */
-export function weekRangeLabel(dateKey: string): string {
+/**
+ * 주 이름 "12월 1주"와 짧은 기간 "11.30 – 12.6".
+ * 달을 걸친 주는 목요일이 든 달의 주로 센다(ISO 주와 같은 기준) — 11.30(월)–12.6(일)은 목요일 12.3이라 "12월 1주".
+ */
+export function weekTitle(dateKey: string): { title: string; range: string } {
   const days = weekDays(dateKey);
-  const fmt = (key: string) => {
+  const [, thursdayMonth, thursdayDay] = days[3].split('-').map(Number);
+  const short = (key: string) => {
     const [, m, d] = key.split('-').map(Number);
-    return `${m}월 ${d}일`;
+    return `${m}.${d}`;
   };
-  return `${fmt(days[0])} – ${fmt(days[6])}`;
+  return {
+    title: `${thursdayMonth}월 ${Math.ceil(thursdayDay / 7)}주`,
+    range: `${short(days[0])} – ${short(days[6])}`,
+  };
 }

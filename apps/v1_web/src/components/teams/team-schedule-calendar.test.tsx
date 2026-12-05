@@ -81,7 +81,8 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     data({ schedules: [schedule({ id: 'today', title: '오늘 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z' }), schedule({ id: 'sat', title: '토요 훈련' })] });
     renderCalendar();
 
-    expect(screen.getByText('11월 30일 – 12월 6일')).toBeInTheDocument();
+    expect(screen.getByText('11.30 – 12.6')).toBeInTheDocument();
+    expect(screen.getByText('11.30 – 12.6').parentElement).toHaveTextContent('12월 1주 11.30 – 12.6');
     expect(within(screen.getByRole('group', { name: '날짜 고르기' })).getAllByRole('button')).toHaveLength(7);
     expect(day(/^12월 3일 \(목\), 오늘, 일정 1개/)).toHaveAttribute('aria-pressed', 'true');
     expect(day(/^12월 5일 \(토\), 일정 1개/)).toHaveAttribute('aria-pressed', 'false');
@@ -90,6 +91,34 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     expect(screen.getByText('토요 훈련')).toBeInTheDocument();
     // 이번 주 기간으로 묻는 게 아니라, 그 주가 든 달 달력 전체 기간으로 묻는다.
     expect(mocks.schedules).toHaveBeenLastCalledWith(TEAM_ID, { from: '2026-11-29T15:00:00.000Z', to: '2027-01-03T14:59:59.999Z', limit: 100 });
+  });
+
+  it('A안: 오늘은 테두리·고른 날은 채운 원·일요일 표시, 고른 날 제목 옆에 개수, 줄마다 종류 색 띠와 두 줄', async () => {
+    data({
+      schedules: [
+        schedule({ id: 'today', title: '오늘 훈련', startAt: '2026-12-03T10:00:00.000Z', endAt: '2026-12-03T12:00:00.000Z', myAttendanceStatus: 'GOING' }),
+        schedule({ id: 'today2', title: '오늘 저녁 훈련', startAt: '2026-12-03T11:00:00.000Z', endAt: '2026-12-03T13:00:00.000Z' }),
+      ],
+    });
+    renderCalendar();
+
+    const today = day(/^12월 3일 \(목\), 오늘/);
+    expect(today).toHaveClass('is-today', 'is-selected');
+    expect(day(/^12월 6일 \(일\)/)).toHaveClass('is-sunday');
+    expect(day(/^12월 5일 \(토\)/)).not.toHaveClass('is-sunday');
+    await userEvent.setup().click(day(/^12월 5일 \(토\)/));
+    expect(day(/^12월 3일 \(목\), 오늘/)).not.toHaveClass('is-selected');
+    expect(day(/^12월 5일 \(토\)/)).toHaveClass('is-selected');
+    await userEvent.setup().click(day(/^12월 3일 \(목\), 오늘/));
+
+    const heading = screen.getByRole('heading', { name: '오늘 · 12월 3일 (목)' });
+    expect(heading.parentElement).toHaveTextContent('오늘 · 12월 3일 (목)2개');
+    const row = rowOf('오늘 훈련');
+    expect(row.querySelector('.tm-team-cal-row-bar')).toHaveClass('tm-team-cal-dot-teal');
+    expect(within(row).getByText('참석')).toHaveClass('tm-badge-green');
+    expect(within(row).getByText('훈련')).toBeInTheDocument();
+    // 응답 안 한 일정은 배지 대신 바로 고르는 버튼.
+    expect(within(rowOf('오늘 저녁 훈련')).getByRole('button', { name: '오늘 저녁 훈련 참석' })).toBeInTheDocument();
   });
 
   it('날을 고르면 그날 목록으로 바뀌고, 일정이 없으면 비었다고 말한다', async () => {
@@ -133,7 +162,7 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     expect(screen.getByText('2027년 1월')).toBeInTheDocument();
     await user.click(day(/^1월 14일 \(목\)/));
     await user.click(screen.getByRole('button', { name: '달력 접기' }));
-    expect(screen.getByText('1월 11일 – 1월 17일')).toBeInTheDocument();
+    expect(screen.getByText('1.11 – 1.17').parentElement).toHaveTextContent('1월 2주 1.11 – 1.17');
     expect(day(/^1월 14일 \(목\)/)).toHaveAttribute('aria-pressed', 'true');
   });
 });
@@ -162,7 +191,8 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
     const user = userEvent.setup();
 
     await user.click(day(/^12월 5일 \(토\), 일정 1개/)); // 취소된 일정은 달력 개수에 들지 않는다.
-    expect(within(rowOf('답한 훈련')).getByText('내 응답 · 불참')).toBeInTheDocument();
+    expect(within(rowOf('답한 훈련')).getByText('불참')).toHaveClass('tm-badge-red');
+    expect(within(rowOf('답한 훈련')).getByText('불참')).toHaveTextContent('내 응답 · 불참');
     expect(within(rowOf('답한 훈련')).queryByRole('button')).toBeNull();
     const cancelled = rowOf('취소된 훈련');
     expect(cancelled).toHaveClass('is-muted');
@@ -255,7 +285,12 @@ describe('팀 일정 달력 — 운영진', () => {
 
     // 고른 날을 넘겨 만들기 화면이 그 날 19:00–21:00 으로 채운다.
     expect(screen.getByRole('link', { name: '이 날 일정 만들기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new?date=2026-12-03`);
-    await user.click(screen.getByRole('button', { name: '일정 만들기' }));
+    // [만들기]는 제목 줄 안의 작은 버튼이다(큰 파란 버튼 아님).
+    const create = screen.getByRole('button', { name: '일정 만들기' });
+    expect(create.closest('.tm-section-title')).not.toBeNull();
+    expect(create).toHaveTextContent('만들기');
+    expect(create).not.toHaveClass('tm-btn-block');
+    await user.click(create);
     const sheet = screen.getByRole('dialog');
     expect(within(sheet).getByRole('link', { name: /훈련·이벤트/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules/new`);
     expect(within(sheet).getByRole('link', { name: /팀 내 경기\(자체전\)/ })).toHaveAttribute('href', `/teams/${TEAM_ID}/internal-matches/new`);
@@ -266,6 +301,7 @@ describe('팀 일정 달력 — 운영진', () => {
     renderCalendar();
     expect(screen.queryByRole('button', { name: '일정 만들기' })).toBeNull();
     expect(screen.getByRole('link', { name: '팀 일정 전체 보기' })).toHaveAttribute('href', `/teams/${TEAM_ID}/schedules`);
+    expect(screen.getByRole('link', { name: '팀 일정 전체 보기' })).toHaveTextContent('전체');
   });
 });
 

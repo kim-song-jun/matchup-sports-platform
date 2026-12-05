@@ -15,7 +15,7 @@ import { v1Keys } from '@/lib/query-keys';
 import { formatKstTime } from '@/lib/date-utils';
 import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
 import { UPCOMING_GAME_TIME_TBD } from '@/lib/upcoming-game-time';
-import type { V1ClientSettableAttendanceStatus, V1TeamScheduleListItem } from '@/types/api';
+import type { V1AttendanceStatus, V1ClientSettableAttendanceStatus, V1TeamScheduleListItem } from '@/types/api';
 import {
   attendanceStatusLabel,
   attendanceSummaryText,
@@ -45,7 +45,7 @@ import {
   rsvpClosedWithoutAnswer,
   todayKey,
   weekDays,
-  weekRangeLabel,
+  weekTitle,
   weekdayIndex,
   WEEKDAY_LABELS,
   type TeamCalendarEntry,
@@ -143,18 +143,22 @@ export function TeamScheduleCalendar({
     <section className="tm-team-cal" aria-labelledby={titleId}>
       <div className="tm-section-title" style={{ alignItems: 'center' }}>
         <h2 id={titleId} className="tm-text-body-lg" style={{ margin: 0 }}>팀 일정</h2>
-        <Link className="tm-team-detail-more-link" href={`/teams/${teamId}/schedules`} aria-label="팀 일정 전체 보기">
-          전체 보기
-          <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
-        </Link>
+        <div className="tm-team-cal-title-actions">
+          {/* 운영진 [일정 만들기]는 제목 줄의 작은 버튼(A안, 2026-12-05) — 누르면 종류 고르는 시트. */}
+          {canManageSchedules ? (
+            <button type="button" className="tm-team-cal-create" aria-label="일정 만들기" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}>
+              <span className="tm-team-cal-create-pill tm-on-tint">
+                <PlusIcon size={14} strokeWidth={2.6} aria-hidden="true" />
+                만들기
+              </span>
+            </button>
+          ) : null}
+          <Link className="tm-team-detail-more-link" href={`/teams/${teamId}/schedules`} aria-label="팀 일정 전체 보기">
+            전체
+            <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
+          </Link>
+        </div>
       </div>
-
-      {canManageSchedules ? (
-        <button type="button" className="tm-btn tm-btn-md tm-btn-primary tm-btn-block" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}>
-          <PlusIcon size={18} strokeWidth={2.4} aria-hidden="true" />
-          일정 만들기
-        </button>
-      ) : null}
 
       {expanded ? (
         <MonthView selected={selected} today={today} byDate={byDate} onSelect={setSelected} />
@@ -179,6 +183,8 @@ export function TeamScheduleCalendar({
         </>
       ) : null}
 
+      <hr className="tm-team-cal-divider" />
+
       {schedulesQuery.isLoading ? (
         <TeamParticipationSkeleton label="팀 일정 불러오는 중" />
       ) : schedulesQuery.isError ? (
@@ -188,6 +194,7 @@ export function TeamScheduleCalendar({
           <DayBlock
             heading={selected === today ? `오늘 · ${dayLabel(selected)}` : dayLabel(selected)}
             isToday={selected === today}
+            showCount
             entries={selectedEntries}
             teamId={teamId}
             canManageRosters={canManageRosters}
@@ -271,6 +278,7 @@ function DayButton({ day, selected, today, entries, outside, onSelect, compact }
     selected ? 'is-selected' : '',
     today ? 'is-today' : '',
     outside ? 'is-outside' : '',
+    weekdayIndex(day) === 6 ? 'is-sunday' : '',
   ].filter(Boolean).join(' ');
   return (
     <button type="button" className={className} aria-pressed={selected} aria-label={label} onClick={() => onSelect(day)}>
@@ -286,16 +294,21 @@ function DayButton({ day, selected, today, entries, outside, onSelect, compact }
 }
 
 function WeekView({ selected, today, byDate, onSelect }: DayPickerProps) {
+  const week = weekTitle(selected);
   return (
     <div className="tm-team-cal-picker">
       <div className="tm-team-cal-nav">
-        <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="이전 주" onClick={() => onSelect(addDays(selected, -7))}>
-          <ChevronLeftIcon size={20} aria-hidden="true" />
-        </button>
-        <span className="tm-text-label" aria-live="polite">{weekRangeLabel(selected)}</span>
-        <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="다음 주" onClick={() => onSelect(addDays(selected, 7))}>
-          <ChevronRightIcon size={20} aria-hidden="true" />
-        </button>
+        <span className="tm-team-cal-nav-label" aria-live="polite">
+          {week.title} <span className="tm-team-cal-nav-range tab-num">{week.range}</span>
+        </span>
+        <div className="tm-team-cal-nav-buttons">
+          <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="이전 주" onClick={() => onSelect(addDays(selected, -7))}>
+            <ChevronLeftIcon size={20} aria-hidden="true" />
+          </button>
+          <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="다음 주" onClick={() => onSelect(addDays(selected, 7))}>
+            <ChevronRightIcon size={20} aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <div className="tm-team-cal-week" role="group" aria-label="날짜 고르기">
         {weekDays(selected).map((day) => (
@@ -311,16 +324,18 @@ function MonthView({ selected, today, byDate, onSelect }: DayPickerProps) {
   return (
     <div className="tm-team-cal-picker">
       <div className="tm-team-cal-nav">
-        <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="이전 달" onClick={() => onSelect(addMonths(selected, -1))}>
-          <ChevronLeftIcon size={20} aria-hidden="true" />
-        </button>
-        <span className="tm-text-label" aria-live="polite">{monthLabel(selected)}</span>
-        <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="다음 달" onClick={() => onSelect(addMonths(selected, 1))}>
-          <ChevronRightIcon size={20} aria-hidden="true" />
-        </button>
-        {selected !== today ? (
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral tm-team-cal-today" onClick={() => onSelect(today)}>오늘</button>
-        ) : null}
+        <span className="tm-team-cal-nav-label" aria-live="polite">{monthLabel(selected)}</span>
+        <div className="tm-team-cal-nav-buttons">
+          {selected !== today ? (
+            <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral tm-team-cal-today" onClick={() => onSelect(today)}>오늘</button>
+          ) : null}
+          <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="이전 달" onClick={() => onSelect(addMonths(selected, -1))}>
+            <ChevronLeftIcon size={20} aria-hidden="true" />
+          </button>
+          <button type="button" className="tm-btn tm-btn-icon tm-btn-ghost" aria-label="다음 달" onClick={() => onSelect(addMonths(selected, 1))}>
+            <ChevronRightIcon size={20} aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <div className="tm-team-cal-month" role="group" aria-label="날짜 고르기">
         {WEEKDAY_LABELS.map((label) => (
@@ -361,6 +376,7 @@ function Legend() {
 function DayBlock({
   heading,
   isToday,
+  showCount,
   entries,
   teamId,
   canManageRosters,
@@ -370,6 +386,8 @@ function DayBlock({
 }: {
   heading: string;
   isToday?: boolean;
+  /** 제목 오른쪽에 일정 개수("2개")를 둔다 — 고른 날 묶음에만. */
+  showCount?: boolean;
   entries: TeamCalendarEntry[];
   teamId: string;
   canManageRosters: boolean;
@@ -380,14 +398,20 @@ function DayBlock({
   const headingId = useId();
   return (
     <section className="tm-team-cal-day-block" aria-labelledby={headingId}>
-      <h3 id={headingId} className={`tm-team-cal-day-heading${isToday ? ' is-today' : ''}`}>{heading}</h3>
+      <div className="tm-team-cal-day-head">
+        <h3 id={headingId} className={`tm-team-cal-day-heading${isToday ? ' is-today' : ''}`}>{heading}</h3>
+        {showCount && entries.length > 0 ? <span className="tm-text-caption tab-num">{`${entries.length}개`}</span> : null}
+      </div>
       {entries.length === 0 ? (
         empty ?? null
       ) : (
-        <ul className="tm-card tm-team-cal-list">
+        <ul className="tm-team-cal-list">
           {entries.map((entry) => (
             <li key={entry.key} className={`tm-team-cal-row${isMuted(entry) ? ' is-muted' : ''}`}>
-              <EntryRow entry={entry} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate={showDate} />
+              <span className={`tm-team-cal-row-bar tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[entry.kind]}`} aria-hidden="true" />
+              <div className="tm-team-cal-row-body">
+                <EntryRow entry={entry} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate={showDate} />
+              </div>
             </li>
           ))}
         </ul>
@@ -407,8 +431,45 @@ function timeText(entry: TeamCalendarEntry, showDate?: boolean): string {
   return showDate && entry.dateKey ? `${dayLabel(entry.dateKey)} ${time}` : time;
 }
 
-function KindBadge({ kind }: { kind: TeamCalendarKind }) {
-  return <span className={`tm-badge tm-badge-sm tm-badge-${TEAM_CALENDAR_KIND_TONE[kind]}`}>{TEAM_CALENDAR_KIND_LABEL[kind]}</span>;
+/** 둘째 줄 — "17:00–19:00 · 친선 · 완료 · 참석 1명". 조각마다 따로 감싸 종류·상태 글자를 각각 찾을 수 있게 한다. */
+function MetaLine({ parts }: { parts: Array<ReactNode | null | false | undefined> }) {
+  const shown = parts.filter((part): part is ReactNode => part !== null && part !== false && part !== undefined && part !== '');
+  return (
+    <div className="tm-team-cal-row-meta">
+      {shown.map((part, index) => (
+        <span key={index}>
+          {index > 0 ? <span aria-hidden="true">{' · '}</span> : null}
+          {part}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const ANSWER_TONE: Record<V1AttendanceStatus, 'green' | 'red' | 'grey' | 'orange'> = {
+  GOING: 'green',
+  NOT_GOING: 'red',
+  MAYBE: 'grey',
+  WAITLISTED: 'orange',
+};
+
+/** 첫 줄 오른쪽 내 응답 배지 — 글자(참석·불참 등)와 색을 함께 쓴다. */
+function AnswerBadge({ answer, friendly }: { answer: V1AttendanceStatus; friendly: boolean }) {
+  return (
+    <span className={`tm-badge tm-badge-sm tm-badge-${ANSWER_TONE[answer]} tm-team-cal-row-answer`}>
+      <span className="sr-only">내 응답 · </span>
+      {friendly ? friendlyRsvpLabel(answer) : attendanceStatusLabel(answer)}
+    </span>
+  );
+}
+
+function RowHead({ title, struck, trailing }: { title: string; struck?: boolean; trailing?: ReactNode }) {
+  return (
+    <div className="tm-team-cal-row-head">
+      <span className={`tm-team-cal-row-title${struck ? ' tm-team-cal-strike' : ''}`}>{title}</span>
+      {trailing ?? null}
+    </div>
+  );
 }
 
 function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
@@ -422,17 +483,19 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
   const closed = rsvpClosedWithoutAnswer(entry, now);
   const answer = myAnswer(entry);
   const friendly = entry.kind === 'FRIENDLY';
+  const kindLabel = TEAM_CALENDAR_KIND_LABEL[entry.kind];
 
   if (entry.source === 'internal') {
     return (
       <Link className="tm-team-cal-row-link tm-pressable" href={`/teams/${teamId}/internal-matches/${entry.match.id}`}>
-        <div className="tm-team-cal-row-chips"><KindBadge kind={entry.kind} /></div>
-        <div className="tm-text-label">{entry.title}</div>
-        <div className="tm-text-caption">
-          {timeText(entry, showDate)}
-          {entry.match.viewerSideNumber ? ` · 내 팀 ${entry.match.viewerSideNumber}팀` : ''}
-        </div>
-        <div className="tm-text-body tab-num">{internalMatchScoreText(entry.match)}</div>
+        <RowHead title={entry.title} trailing={<span className="tm-team-cal-row-score tab-num">{internalMatchScoreText(entry.match)}</span>} />
+        <MetaLine
+          parts={[
+            timeText(entry, showDate),
+            kindLabel,
+            entry.match.viewerSideNumber ? `내 팀 ${entry.match.viewerSideNumber}팀` : null,
+          ]}
+        />
       </Link>
     );
   }
@@ -444,12 +507,8 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
     const actions = links.filter((link) => link !== detail);
     const body = (
       <>
-        <div className="tm-team-cal-row-chips"><KindBadge kind={entry.kind} /></div>
-        <div className="tm-text-label">{entry.title}</div>
-        <div className="tm-text-caption">
-          {timeText(entry, showDate)}
-          {entry.game.opponentName !== null ? ` · ${entry.game.title}` : ''}
-        </div>
+        <RowHead title={entry.title} trailing={answer ? <AnswerBadge answer={answer} friendly={friendly} /> : null} />
+        <MetaLine parts={[timeText(entry, showDate), kindLabel, entry.game.opponentName !== null ? entry.game.title : null]} />
       </>
     );
     return (
@@ -462,7 +521,6 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
         <div className="tm-team-cal-row-status">
           {entry.game.viewerParticipating ? <MyParticipationChip /> : null}
           <span className="tm-text-caption" style={{ fontWeight: 700, color: UPCOMING_GAME_STATUS_COLOR[status.tone] }}>{status.text}</span>
-          {answer ? <span className="tm-text-caption">{`내 응답 · ${friendly ? friendlyRsvpLabel(answer) : attendanceStatusLabel(answer)}`}</span> : null}
         </div>
         {answerable ? <AnswerButtons teamId={teamId} schedule={answerable} friendly={friendly} title={entry.title} /> : null}
         {closed ? <RsvpClosedNote /> : null}
@@ -482,25 +540,26 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
 
   const schedule = entry.schedule;
   const summary = attendanceSummaryText(schedule.goingCount, schedule.waitlistedCount, schedule.capacity);
+  const cancelled = entry.state === 'CANCELLED';
   const done = entry.state === 'COMPLETED' || (entry.state === 'SCHEDULED' && entry.ended);
   return (
     <>
       <Link className="tm-team-cal-row-link tm-pressable" href={`/teams/${teamId}/schedules/${schedule.id}`}>
-        <div className="tm-team-cal-row-chips">
-          <KindBadge kind={entry.kind} />
-          {entry.state === 'CANCELLED' ? <span className="tm-badge tm-badge-sm tm-badge-red">취소됨</span> : null}
-          {done ? <span className="tm-badge tm-badge-sm tm-badge-grey">완료</span> : null}
-        </div>
-        <div className={`tm-text-label${entry.state === 'CANCELLED' ? ' tm-team-cal-strike' : ''}`}>{entry.title}</div>
-        <div className="tm-text-caption">{[timeText(entry, showDate), summary].filter(Boolean).join(' · ')}</div>
+        <RowHead
+          title={entry.title}
+          struck={cancelled}
+          trailing={answer && !cancelled ? <AnswerBadge answer={answer} friendly={friendly} /> : null}
+        />
+        <MetaLine
+          parts={[
+            timeText(entry, showDate),
+            kindLabel,
+            cancelled ? <span className="tm-team-cal-row-cancelled">취소됨</span> : null,
+            done ? '완료' : null,
+            summary,
+          ]}
+        />
       </Link>
-      {answer && entry.state !== 'CANCELLED' ? (
-        <div className="tm-team-cal-row-status">
-          <span className="tm-text-caption" style={{ fontWeight: 700 }}>
-            {`내 응답 · ${friendly ? friendlyRsvpLabel(answer) : attendanceStatusLabel(answer)}`}
-          </span>
-        </div>
-      ) : null}
       {answerable ? <AnswerButtons teamId={teamId} schedule={answerable} friendly={friendly} title={entry.title} /> : null}
       {closed ? <RsvpClosedNote /> : null}
     </>

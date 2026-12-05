@@ -6115,9 +6115,54 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   gap: var(--spacing-3);
 }
 
-/* 섹션 제목의 아래 여백과 grid 간격이 겹쳐 제목 아래만 벌어지지 않게. */
+/* 탭 바로 아래부터 달력이 시작하게(A안) — 섹션 제목의 위 24px·아래 여백을 빼고 grid 간격만 둔다. */
 .tm-team-cal > .tm-section-title {
-  margin-bottom: 0;
+  margin: 0;
+  padding-bottom: 0;
+}
+
+.tm-team-cal-title-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+/* [＋ 만들기] — 보이는 알약은 작게, 누르는 자리는 44px. */
+.tm-team-cal-create {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tm-team-cal-create-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--spacing-1) var(--spacing-3);
+  border-radius: var(--radius-pill);
+  background: var(--blue50);
+  color: var(--blue700);
+  font-size: var(--font-size-label);
+  font-weight: 700;
+  transition: background-color 0.15s;
+}
+
+.tm-team-cal-create:hover .tm-team-cal-create-pill {
+  background: var(--blue100);
+}
+
+.tm-team-cal-create:focus-visible {
+  outline: none;
+}
+
+.tm-team-cal-create:focus-visible .tm-team-cal-create-pill {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
 }
 
 .tm-team-cal-picker {
@@ -6128,18 +6173,31 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-cal-nav {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: var(--spacing-2);
 }
 
-.tm-team-cal-nav > .tm-text-label {
+.tm-team-cal-nav-label {
   min-width: 0;
-  text-align: center;
+  font-size: var(--font-size-body);
   font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-cal-nav-range {
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  color: var(--text-caption);
+}
+
+.tm-team-cal-nav-buttons {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .tm-team-cal-today {
-  margin-left: auto;
+  margin-right: var(--spacing-1);
 }
 
 .tm-team-cal-week,
@@ -6160,7 +6218,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   min-height: 44px;
   padding: var(--spacing-1) 0;
   border: 0;
@@ -6169,11 +6227,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   color: var(--text-strong);
   font: inherit;
   cursor: pointer;
-  transition: background-color 0.15s, color 0.15s;
-}
-
-.tm-team-cal-day:hover {
-  background: var(--surface-soft);
 }
 
 .tm-team-cal-day:focus-visible {
@@ -6187,12 +6240,29 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   color: var(--text-caption);
 }
 
+/* 날짜 숫자는 34px 원 — 오늘은 파란 테두리, 고른 날은 파란 원(A안). 일요일은 빨간 글자. */
 .tm-team-cal-day-num {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-circle);
   font-size: var(--font-size-body);
   font-weight: 700;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.tm-team-cal-day:hover .tm-team-cal-day-num {
+  background: var(--surface-soft);
+}
+
+.tm-team-cal-day.is-sunday .tm-team-cal-day-num,
+.tm-team-cal-day.is-sunday .tm-team-cal-day-week {
+  color: var(--red700);
 }
 
 .tm-team-cal-day.is-today .tm-team-cal-day-num {
+  box-shadow: inset 0 0 0 1.5px var(--blue500);
   color: var(--blue700);
 }
 
@@ -6201,14 +6271,11 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 500;
 }
 
-.tm-team-cal-day.is-selected,
-.tm-team-cal-day.is-selected:hover {
-  background: var(--text-strong);
-}
-
 .tm-team-cal-day.is-selected .tm-team-cal-day-num,
-.tm-team-cal-day.is-selected .tm-team-cal-day-week {
-  color: var(--bg);
+.tm-team-cal-day.is-selected:hover .tm-team-cal-day-num {
+  background: var(--blue500);
+  box-shadow: none;
+  color: var(--static-white);
 }
 
 .tm-team-cal-dots {
@@ -6231,11 +6298,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-cal-dot-orange { background: var(--orange500); }
 .tm-team-cal-dot-teal { background: var(--teal500); }
 .tm-team-cal-dot-yellow { background: var(--yellow500); }
-
-/* 고른 날 칸은 바탕이 진해 점 색이 묻힌다 — 테두리로 바탕과 떼어 놓는다. */
-.tm-team-cal-day.is-selected .tm-team-cal-dot {
-  box-shadow: 0 0 0 1px var(--bg);
-}
 
 .tm-team-cal-toggle {
   display: flex;
@@ -6282,6 +6344,19 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   gap: var(--spacing-2);
 }
 
+.tm-team-cal-divider {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.tm-team-cal-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
 .tm-team-cal-day-heading {
   margin: 0;
   font-size: var(--font-size-label);
@@ -6296,19 +6371,70 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-cal-list {
   display: grid;
   margin: 0;
-  padding: 0 var(--spacing-4);
+  padding: 0;
   list-style: none;
 }
 
+/* 일정 한 줄 = 왼쪽 종류 색 띠 + 두 줄(제목·내 응답 / 시간·종류·상태·참석). */
 .tm-team-cal-row {
-  display: grid;
-  gap: var(--spacing-2);
+  display: flex;
+  gap: var(--spacing-3);
   padding: var(--spacing-3) 0;
   border-bottom: 1px solid var(--border);
 }
 
 .tm-team-cal-row:last-child {
   border-bottom: 0;
+}
+
+.tm-team-cal-row-bar {
+  width: 4px;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+}
+
+.tm-team-cal-row-body {
+  display: grid;
+  flex: 1;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+
+.tm-team-cal-row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.tm-team-cal-row-title {
+  min-width: 0;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.tm-team-cal-row-answer,
+.tm-team-cal-row-score {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.tm-team-cal-row-score {
+  font-size: var(--font-size-label);
+  font-weight: 700;
+  color: var(--text-body);
+}
+
+.tm-team-cal-row-meta {
+  font-size: var(--font-size-label);
+  color: var(--text-body);
+}
+
+.tm-team-cal-row-cancelled {
+  font-weight: 700;
+  color: var(--red700);
 }
 
 .tm-team-cal-row.is-muted {
@@ -6323,11 +6449,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   text-decoration: none;
 }
 
-.tm-team-cal-row-link > .tm-text-label {
-  overflow-wrap: anywhere;
-}
-
-.tm-team-cal-row-chips,
 .tm-team-cal-row-status,
 .tm-team-cal-answer {
   display: flex;
@@ -6367,7 +6488,8 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tm-team-cal-day {
+  .tm-team-cal-day-num,
+  .tm-team-cal-create-pill {
     transition: none;
   }
 }

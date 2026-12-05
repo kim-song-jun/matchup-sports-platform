@@ -14,7 +14,7 @@ import {
   scheduleCalendarKind,
   todayKey,
   weekDays,
-  weekRangeLabel,
+  weekTitle,
   weekdayIndex,
 } from './team-schedule-calendar.model';
 
@@ -25,7 +25,10 @@ describe('팀 일정 달력 — KST 날짜 계산', () => {
     expect(weekdayIndex('2026-12-03')).toBe(3);
     expect(weekdayIndex('2026-12-06')).toBe(6);
     expect(weekDays('2026-12-03')).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
-    expect(weekRangeLabel('2026-12-03')).toBe('11월 30일 – 12월 6일');
+    expect(weekTitle('2026-12-03')).toEqual({ title: '12월 1주', range: '11.30 – 12.6' });
+    expect(weekTitle('2026-12-31')).toEqual({ title: '12월 5주', range: '12.28 – 1.3' });
+    expect(weekTitle('2027-01-01')).toEqual({ title: '12월 5주', range: '12.28 – 1.3' });
+    expect(weekTitle('2027-01-04')).toEqual({ title: '1월 1주', range: '1.4 – 1.10' });
     expect(dayLabel('2026-12-03')).toBe('12월 3일 (목)');
   });
 

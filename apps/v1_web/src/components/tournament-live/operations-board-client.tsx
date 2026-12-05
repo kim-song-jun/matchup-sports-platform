@@ -151,7 +151,6 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   }, [board.data, labelFor, staffItems, role, now]);
 
   const todayKey = kstDayKey(now.toISOString());
-  const tomorrowKey = shiftDayKey(todayKey, 1);
   const nowLabel = kstTimeLabel(now.toISOString());
   // 「기준」은 보드 데이터를 마지막으로 받은 시각이다. 기기 시계를 쓰면 갱신이 멈춰도 계속 최신처럼 보인다.
   const updatedLabel = board.dataUpdatedAt > 0 ? kstTimeLabel(new Date(board.dataUpdatedAt).toISOString()) : nowLabel;
@@ -380,15 +379,14 @@ export function OperationsBoardClient({ tournamentId }: Props) {
             </p>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 shadow-[var(--shadow-card)]">
-            {/* Google Calendar day navigation: works for today, tomorrow, and arbitrary dates */}
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2">
             {activeDay !== null ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   aria-label="전날 보기"
                   onClick={() => setPickedDay(shiftDayKey(activeDay, -1))}
-                  className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
+                  className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
                 >
                   <ChevronLeft size={16} aria-hidden="true" />
                 </button>
@@ -399,52 +397,42 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                   onChange={(event) => {
                     if (event.target.value) setPickedDay(event.target.value);
                   }}
-                  className="h-9 md:h-8 rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-2 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)] focus:border-blue-500 focus:outline-none"
+                  className="h-9 md:h-8 rounded-lg border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-2 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)] focus:border-blue-500 focus:outline-none"
                 />
                 <button
                   type="button"
                   aria-label="다음 날 보기"
                   onClick={() => setPickedDay(shiftDayKey(activeDay, 1))}
-                  className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
+                  className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
                 >
                   <ChevronRight size={16} aria-hidden="true" />
                 </button>
-                {activeDay !== tomorrowKey ? (
-                  <button
-                    type="button"
-                    onClick={() => setPickedDay(tomorrowKey)}
-                    className="inline-flex h-9 md:h-8 items-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors"
-                  >
-                    내일 보기
-                  </button>
+                <span className="min-w-20 px-1 text-center text-[length:var(--font-size-label)] font-semibold tabular-nums text-[var(--text-strong)]">
+                  {formatDayLabel(activeDay)}
+                </span>
+                {days.length > 1 ? (
+                  <>
+                    <button type="button" disabled={dayIndex <= 0} onClick={() => setPickedDay(days[dayIndex - 1])} className={CONTROL_BUTTON}>
+                      <ChevronLeft size={16} aria-hidden="true" />
+                      이전 경기일
+                    </button>
+                    <button type="button" disabled={dayIndex >= days.length - 1 || dayIndex === -1} onClick={() => setPickedDay(days[dayIndex + 1])} className={CONTROL_BUTTON}>
+                      다음 경기일
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  </>
                 ) : null}
-                {activeDay !== todayKey && !days.includes(todayKey) ? (
+                {days.includes(todayKey) && activeDay !== todayKey ? (
+                  <button type="button" onClick={() => setPickedDay(todayKey)} className={CONTROL_BUTTON}>
+                    오늘
+                  </button>
+                ) : !days.includes(todayKey) && activeDay !== todayKey ? (
                   <button
                     type="button"
                     onClick={() => setPickedDay(todayKey)}
                     className="inline-flex h-9 md:h-8 items-center rounded-lg border border-blue-200 bg-[var(--blue50)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--tint-blue)] transition-colors"
                   >
                     오늘 일정
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-
-            {days.length > 1 && activeDay !== null ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span aria-hidden="true" className="hidden sm:inline-block h-4 w-px bg-[var(--border)] mx-0.5" />
-                <button type="button" disabled={dayIndex <= 0} onClick={() => setPickedDay(days[dayIndex - 1])} className={CONTROL_BUTTON}>
-                  <ChevronLeft size={16} aria-hidden="true" />
-                  이전 경기일
-                </button>
-                <span className="min-w-20 text-center text-[length:var(--font-size-label)] font-semibold tabular-nums text-[var(--text-strong)]">{formatDayLabel(activeDay)}</span>
-                <button type="button" disabled={dayIndex >= days.length - 1 || dayIndex === -1} onClick={() => setPickedDay(days[dayIndex + 1])} className={CONTROL_BUTTON}>
-                  다음 경기일
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
-                {days.includes(todayKey) && activeDay !== todayKey ? (
-                  <button type="button" onClick={() => setPickedDay(todayKey)} className={CONTROL_BUTTON}>
-                    오늘
                   </button>
                 ) : null}
               </div>

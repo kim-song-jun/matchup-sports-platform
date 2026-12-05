@@ -216,7 +216,7 @@ export function RestTimerCard({ api }: { api: RestTimerApi }) {
       <section
         role="alert"
         aria-live="assertive"
-        className="flex flex-col items-center gap-3 rounded-[var(--radius-container)] bg-[var(--card-surface)] p-4 text-center"
+        className="flex flex-col items-center gap-3 rounded-[var(--radius-container)] border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 text-center"
       >
         <p className="flex items-center gap-2 text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
           <Timer size={18} aria-hidden="true" />
@@ -233,7 +233,7 @@ export function RestTimerCard({ api }: { api: RestTimerApi }) {
   const progressPercent = state.totalMs > 0 ? Math.round((1 - remainingMs / state.totalMs) * 100) : 0;
   const totalMinutes = Math.round(state.totalMs / 60_000);
   return (
-    <section className="flex flex-col gap-3 rounded-[var(--radius-container)] bg-[var(--card-surface)] p-4">
+    <section className="flex flex-col gap-3 rounded-[var(--radius-container)] border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
       <button
         type="button"
         aria-expanded={lengthOpen}

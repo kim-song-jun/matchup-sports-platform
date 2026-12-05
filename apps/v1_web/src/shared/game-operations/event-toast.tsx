@@ -153,7 +153,7 @@ export function EventToasts({
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+var(--v1-shell-safe-bottom,0px))] z-[var(--z-layer)] flex flex-col items-center gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:items-end"
+      className="pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+var(--v1-shell-safe-bottom,0px))] z-[var(--z-layer)] flex flex-col items-center gap-2 sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:-translate-x-1/2 sm:items-center"
     >
       {toasts.map((toast) => (
         <div

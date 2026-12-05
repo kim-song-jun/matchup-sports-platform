@@ -37,6 +37,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   const [phoneShowsPanel, setPhoneShowsPanel] = useState(deepLinkFixtureId !== null);
   const [officializedFixtureId, setOfficializedFixtureId] = useState<string | null>(null);
   const [autoFixtureId, setAutoFixtureId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const panelHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // 같은 화면에서 뒤로·앞으로 이동하면 쿼리만 바뀐다 — 새 딥링크를 따른다.
@@ -72,10 +73,23 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   const autoAnchorId = all.some((item) => item.fixtureId === autoFixtureId)
     ? autoFixtureId
     : ((pending[0] ?? latestConfirmedOf(confirmed))?.fixtureId ?? null);
-  if (autoAnchorId !== autoFixtureId) setAutoFixtureId(autoAnchorId);
+  useEffect(() => {
+    if (autoAnchorId !== autoFixtureId) setAutoFixtureId(autoAnchorId);
+  }, [autoAnchorId, autoFixtureId]);
   const selected =
     all.find((item) => item.fixtureId === pickedFixtureId) ?? all.find((item) => item.fixtureId === autoAnchorId) ?? null;
   const pickMissing = ended.isSuccess && pickedFixtureId !== null && !all.some((item) => item.fixtureId === pickedFixtureId);
+  const keyword = searchQuery.trim().toLowerCase();
+  const matchesFilter = useCallback(
+    (item: ResultListItem) => {
+      if (!keyword) return true;
+      return `${titleFor(item)} ${item.fieldName ?? ''}`.toLowerCase().includes(keyword);
+    },
+    [keyword, titleFor],
+  );
+  const filteredPending = useMemo(() => pending.filter(matchesFilter), [pending, matchesFilter]);
+  const filteredConfirmed = useMemo(() => confirmed.filter(matchesFilter), [confirmed, matchesFilter]);
+  const filteredVoided = useMemo(() => voided.filter(matchesFilter), [voided, matchesFilter]);
 
   // 참가자에게 보이는 결과가 있는 경기(확정됨·결과 무효)만. 종류가 오기 전에는 만들지 않는다 —
   // 정규 리그가 대회 라우트로 링크돼 404 가 된다.
@@ -158,19 +172,31 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)] lg:items-start">
           {showList ? (
-            <ResultFixtureList
-              pending={pending}
-              confirmed={confirmed}
-              voided={voided}
-              selectedFixtureId={selected?.fixtureId ?? null}
-              onSelect={select}
-              titleFor={titleFor}
-              boardHref={`${liveBase}/operations`}
-              overdueFixtureIds={overdueFixtureIds}
-            />
+            <div className="flex flex-col gap-3">
+              {all.length >= 6 ? (
+                <input
+                  type="search"
+                  aria-label="경기 검색"
+                  placeholder="팀명·구장 검색"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-[40px] w-full rounded-[var(--radius-input)] border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none"
+                />
+              ) : null}
+              <ResultFixtureList
+                pending={filteredPending}
+                confirmed={filteredConfirmed}
+                voided={filteredVoided}
+                selectedFixtureId={selected?.fixtureId ?? null}
+                onSelect={select}
+                titleFor={titleFor}
+                boardHref={`${liveBase}/operations`}
+                overdueFixtureIds={overdueFixtureIds}
+              />
+            </div>
           ) : null}
           {isDesktop && selected === null ? (
-            <p className="rounded-2xl bg-[var(--card-surface)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            <p className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
               왼쪽에서 경기를 고르면 기록과 결과가 보여요.
             </p>
           ) : null}

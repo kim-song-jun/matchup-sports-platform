@@ -26,7 +26,9 @@ export function TournamentParticipationPanel({ gameId, sides, disabled, onError 
         <SectionTitle title="이번 경기 출전 명단" />
         <p className="mt-1 tm-text-caption">팀에서 설정한 경기 명단이에요. 변경하면 해당 경기 명단에 함께 반영돼요.</p>
       </div>
-      {sides.map((side) => <SideParticipation key={`${gameId}:${side.id}:${side.teamId}`} gameId={gameId} side={side} disabled={disabled} onError={onError} />)}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start">
+        {sides.map((side) => <SideParticipation key={`${gameId}:${side.id}:${side.teamId}`} gameId={gameId} side={side} disabled={disabled} onError={onError} />)}
+      </div>
     </section>
   );
 }
@@ -41,14 +43,21 @@ function SideParticipation({ gameId, side, disabled, onError }: {
   const mutation = useV1SetGameRosterParticipation(gameId, side.id, side.teamId);
   const [draft, setDraft] = useState<{ baseline: string; selected: ReadonlySet<string> } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const savingRef = useRef(false);
   const data = roster.data;
 
-  if (side.teamId === null) return <p className="tm-text-caption">{side.displayNameSnapshot} — 팀이 정해지지 않았어요.</p>;
+  if (side.teamId === null) {
+    return (
+      <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
+        <p className="tm-text-caption">{side.displayNameSnapshot} — 팀이 정해지지 않았어요.</p>
+      </div>
+    );
+  }
   if (!data || roster.isError) return (
-    <div>
+    <div className="flex flex-col gap-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
       <p role={roster.isError ? 'alert' : 'status'} className="tm-text-caption">{side.displayNameSnapshot} 명단을 {roster.isError ? '불러오지 못했어요.' : '불러오는 중이에요…'}</p>
-      {roster.isError ? <button type="button" className="tm-btn tm-btn-sm tm-btn-outline" onClick={() => void roster.refetch()}>다시 불러오기</button> : null}
+      {roster.isError ? <button type="button" className="tm-btn tm-btn-sm tm-btn-outline self-start" onClick={() => void roster.refetch()}>다시 불러오기</button> : null}
     </div>
   );
 
@@ -84,20 +93,48 @@ function SideParticipation({ gameId, side, disabled, onError }: {
     }
   };
 
+  const keyword = searchQuery.trim().toLowerCase();
+  const visiblePlayers = keyword
+    ? data.base.filter((player) => {
+        const label = `${jerseyText(player.jerseyNumber)} ${rosterPersonLabel(player)}`.toLowerCase();
+        return label.includes(keyword);
+      })
+    : data.base;
+
   return (
-    <div className="flex flex-col gap-2" aria-label={`${side.displayNameSnapshot} 경기 출전 명단`} role="group" aria-busy={saving}>
+    <div className="flex flex-col gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4" aria-label={`${side.displayNameSnapshot} 경기 출전 명단`} role="group" aria-busy={saving}>
       <div className="flex items-center justify-between gap-2">
-        <p className="min-w-0 flex-1 tm-text-caption font-medium">{side.displayNameSnapshot} · 출전 {draft ? draft.selected.size : data.counts.participating}/{data.counts.base}명</p>
+        <p className="flex min-w-0 flex-1 items-center gap-1.5 tm-text-caption font-medium text-[var(--text-strong)]">
+          <span
+            aria-hidden="true"
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+              side.sideKey === 'HOME' ? 'bg-[var(--blue500)]' : 'bg-[var(--orange500)]'
+            }`}
+          />
+          <span className="truncate">{side.displayNameSnapshot} · 출전 {draft ? draft.selected.size : data.counts.participating}/{data.counts.base}명</span>
+        </p>
         {draft ? <div className="flex shrink-0 gap-2">
           <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" disabled={saving} onClick={() => setDraft(null)}>취소</button>
           <button type="button" className="tm-btn tm-btn-sm tm-btn-outline" disabled={locked || stale} onClick={() => void save()}>{saving ? '저장 중…' : '저장'}</button>
-        </div> : <button type="button" className="tm-btn tm-btn-sm tm-btn-outline" aria-label={`${side.displayNameSnapshot} 명단 수정하기`} disabled={locked || data.base.length === 0} onClick={() => setDraft({ baseline: signature(data), selected: new Set(data.participants.map((p) => p.userId)) })}>수정하기</button>}
+        </div> : <button type="button" className="tm-btn tm-btn-sm tm-btn-outline shrink-0" aria-label={`${side.displayNameSnapshot} 명단 수정하기`} disabled={locked || data.base.length === 0} onClick={() => setDraft({ baseline: signature(data), selected: new Set(data.participants.map((p) => p.userId)) })}>수정하기</button>}
       </div>
       <GameRosterDisciplineBanners view={data} />
       {stale && !saving ? <p role="alert" className="tm-text-caption">팀에서 명단을 변경했어요. 취소한 뒤 최신 명단으로 다시 수정해 주세요.</p> : null}
       {!data.editable ? <p className="tm-text-caption">현재는 이 경기 명단을 수정할 수 없어요.</p> : null}
-      {data.base.length === 0 ? <p className="tm-text-caption">등록된 참가 선수가 없어요.</p> : <ul className="flex flex-col gap-2">
-        {data.base.map((player) => {
+      {data.base.length >= 6 ? (
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="선수 이름·등번호 검색"
+          aria-label={`${side.displayNameSnapshot} 선수 검색`}
+          className="h-[40px] w-full rounded-[var(--radius-input)] border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none"
+        />
+      ) : null}
+      {data.base.length === 0 ? <p className="tm-text-caption">등록된 참가 선수가 없어요.</p> : visiblePlayers.length === 0 ? (
+        <p className="py-3 text-center text-[length:var(--font-size-caption)] text-[var(--text-muted)]">검색 조건에 맞는 선수가 없어요.</p>
+      ) : <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {visiblePlayers.map((player) => {
           const checked = draft ? draft.selected.has(player.userId) : player.status === 'PARTICIPATING';
           const changeable = player.status === 'PARTICIPATING' || player.status === 'EXCLUDED';
           const name = rosterPersonLabel(player);

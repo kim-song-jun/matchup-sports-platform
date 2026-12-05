@@ -51,8 +51,7 @@ function assignmentStatusLabel(assignment: V1TournamentStaffAssignment): { label
 }
 
 const STATUS_TONE_CLASSES = {
-  // --green700 토큰 없음 — text-green-700는 원래 값 유지, 배경만 토큰화
-  green: 'bg-[var(--green50)] text-green-700 dark:text-green-300',
+  green: 'bg-[var(--green50)] text-[var(--green700)]',
   red: 'bg-[var(--red50)] text-[var(--red700)]',
   gray: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
 } as const;
@@ -201,7 +200,7 @@ function TournamentFieldsSection({
   return (
     <section
       aria-labelledby="tournament-fields-heading"
-      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-4 py-4 flex flex-col gap-3"
+      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] px-4 py-4 flex flex-col gap-3"
     >
       <div className="flex items-start gap-2">
         <span className="text-blue-500 mt-0.5 shrink-0" aria-hidden="true">
@@ -223,7 +222,7 @@ function TournamentFieldsSection({
           {canCreate ? '아래에서 먼저 등록해 주세요.' : '플랫폼 운영자에게 등록을 요청해 주세요.'}
         </p>
       ) : (
-        <ul className="flex flex-wrap gap-2" role="list">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="list">
           {fields.map((field) => {
             const isEditing = canCreate && editingFieldId === field.id;
             if (isEditing) {
@@ -261,9 +260,9 @@ function TournamentFieldsSection({
             return (
               <li
                 key={field.id}
-                className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[var(--surface-soft)] px-3 py-1 text-[length:var(--font-size-label)] text-[var(--text-body)]"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]/50 px-3 py-1.5 text-[length:var(--font-size-label)] text-[var(--text-body)]"
               >
-                <span className={field.active === false ? 'line-through text-[var(--text-muted)]' : ''}>{field.name}</span>
+                <span className={field.active === false ? 'line-through text-[var(--text-muted)]' : 'font-medium text-[var(--text-strong)]'}>{field.name}</span>
                 {field.active === false ? (
                   <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">사용 안 함</span>
                 ) : null}
@@ -370,7 +369,8 @@ export function StaffClient({ tournamentId }: Props) {
   const tournament = useOperationsTournamentDetail(tournamentId);
   const grant = useV1GrantTournamentStaff(tournamentId);
   const revoke = useV1RevokeTournamentStaff(tournamentId);
-  const { toasts, showToast } = useAdminToast();
+  const { toasts, showToast, dismiss } = useAdminToast();
+  const [onlyActiveStaff, setOnlyActiveStaff] = useState(false);
 
   const [grantOpen, setGrantOpen] = useState(false);
   const [grantError, setGrantError] = useState<string | null>(null);
@@ -403,6 +403,8 @@ export function StaffClient({ tournamentId }: Props) {
   }, [fields.data?.items]);
 
   const items = staff.data?.items ?? [];
+  const hasInactiveStaff = items.some((assignment) => !isActive(assignment));
+  const visibleItems = onlyActiveStaff ? items.filter(isActive) : items;
 
   function handleGrantSubmit(payload: V1GrantTournamentStaffPayload) {
     setGrantError(null);
@@ -486,11 +488,30 @@ export function StaffClient({ tournamentId }: Props) {
         </div>
       ) : (
         <>
+          {hasInactiveStaff ? (
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                표시 {visibleItems.length}명 / 전체 {items.length}명
+              </p>
+              <button
+                type="button"
+                aria-pressed={onlyActiveStaff}
+                onClick={() => setOnlyActiveStaff((prev) => !prev)}
+                className={`inline-flex min-h-[36px] items-center rounded-lg border px-2.5 text-[length:var(--font-size-caption)] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
+                  onlyActiveStaff
+                    ? 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]'
+                    : 'border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'
+                }`}
+              >
+                활성만 보기
+              </button>
+            </div>
+          ) : null}
           {/* ── 데스크톱 표 (lg+) ────────────────────────────────────── */}
-          <div className="hidden lg:block bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+          <div className="hidden lg:block bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-max min-w-full text-sm text-[var(--text-body)]">
-                <thead className="sticky top-0 bg-[var(--surface-soft)] border-b border-[var(--border)]">
+                <thead className="sticky top-0 bg-[var(--card-surface-muted)] border-b border-[var(--list-row-border)]">
                   <tr>
                     <th scope="col" className="px-4 py-3 text-left font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)]">
                       스태프 · 역할
@@ -509,8 +530,8 @@ export function StaffClient({ tournamentId }: Props) {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {items.map((assignment) => {
+                <tbody className="divide-y divide-[var(--list-row-border)]">
+                  {visibleItems.map((assignment) => {
                     const status = assignmentStatusLabel(assignment);
                     return (
                       <tr key={assignment.id}>
@@ -568,12 +589,12 @@ export function StaffClient({ tournamentId }: Props) {
 
           {/* ── 모바일/태블릿 카드 목록 (<lg) ───────────────────────────── */}
           <ul className="lg:hidden flex flex-col gap-2" role="list">
-            {items.map((assignment) => {
+            {visibleItems.map((assignment) => {
               const status = assignmentStatusLabel(assignment);
               return (
                 <li
                   key={assignment.id}
-                  className="bg-[var(--card-surface)] rounded-xl border border-[var(--border)] px-4 py-3"
+                  className="bg-[var(--card-surface)] rounded-xl border border-[var(--list-row-border)] px-4 py-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -658,7 +679,7 @@ export function StaffClient({ tournamentId }: Props) {
         errorMessage={revokeError}
       />
 
-      <AdminToasts toasts={toasts} />
+      <AdminToasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );
 }

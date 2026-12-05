@@ -93,7 +93,7 @@ export function ConsoleScoreCard({
   return (
     <header
       data-console-guide="overview"
-      className={['sticky z-10 rounded-[var(--radius-container)] bg-[var(--card-surface)] p-4', stickyClass].join(' ')}
+      className={['sticky z-10 rounded-[var(--radius-container)] border border-[var(--list-row-border)] bg-[var(--card-surface-muted)] p-5', stickyClass].join(' ')}
     >
       {left === undefined ? (
         <p className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">경기 콘솔</p>

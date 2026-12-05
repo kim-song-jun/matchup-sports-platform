@@ -18,16 +18,20 @@ import { leagueLifecycleLabel, leagueStateLabel, matchPhaseLabel, type LeagueSta
 // ── Tone → classes ────────────────────────────────────────────────────────
 type Tone = 'blue' | 'green' | 'amber' | 'red' | 'gray';
 
-const TONE_CLASSES: Record<Tone, string> = {
-  blue: 'bg-[var(--blue50)] text-[var(--blue700)]',
-  // --green700 토큰이 globals.css에 없어 중립 강조 토큰(--text-strong)으로 대체 — 배경만 토큰화
-  green: 'bg-[var(--green50)] text-[var(--text-strong)]',
-  amber: 'bg-[var(--tint-orange)] text-[var(--orange700)]',
-  red: 'bg-[var(--red50)] text-[var(--red700)]',
-  // --surface-soft 배경만으로는 흰색 카드/행(--card-surface)과 대비가 거의 없어(~1.10:1)
-  // border-strong 테두리를 더해 컨테이너와 무관하게 경계가 보이도록 함 (기존 P1 패턴 재사용)
-  // tm-on-tint: grey600-on-grey100 은 4.19:1 로 AA 미달 — 이 톤에서만 캡션색을 grey700 으로 올린다
-  gray: 'tm-on-tint bg-[var(--surface-soft)] text-[var(--text-muted)] border border-[var(--border-strong)]',
+const TONE_DOT: Record<Tone, string> = {
+  blue: 'bg-[var(--blue500)]',
+  green: 'bg-[var(--green500)]',
+  amber: 'bg-[var(--orange500)]',
+  red: 'bg-[var(--red500)]',
+  gray: 'bg-[var(--grey400)]',
+};
+
+const TONE_TEXT: Record<Tone, string> = {
+  blue: 'text-[var(--text-strong)]',
+  green: 'text-[var(--text-strong)]',
+  amber: 'text-[var(--orange700)]',
+  red: 'text-[var(--red700)]',
+  gray: 'text-[var(--text-muted)]',
 };
 
 // ── Status meta map ───────────────────────────────────────────────────────
@@ -254,16 +258,22 @@ export function AdminStatusPill({ status, label, hideIconOnPhone = false }: Admi
   const meta = STATUS_META[status];
   const displayLabel = label ?? meta?.label ?? status;
   const tone: Tone = meta?.tone ?? 'gray';
-  const icon = meta?.icon ?? <CircleDot size={12} aria-hidden="true" />;
 
   return (
     <span
       className={[
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[length:var(--font-size-caption)] font-medium whitespace-nowrap',
-        TONE_CLASSES[tone],
+        'inline-flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-semibold whitespace-nowrap',
+        TONE_TEXT[tone],
       ].join(' ')}
     >
-      {hideIconOnPhone ? <span className="hidden md:inline-flex">{icon}</span> : icon}
+      <span
+        aria-hidden="true"
+        className={[
+          'h-1.5 w-1.5 shrink-0 rounded-full',
+          hideIconOnPhone ? 'hidden md:inline-block' : 'inline-block',
+          TONE_DOT[tone],
+        ].join(' ')}
+      />
       {displayLabel}
     </span>
   );

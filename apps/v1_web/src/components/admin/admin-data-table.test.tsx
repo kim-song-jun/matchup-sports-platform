@@ -119,10 +119,10 @@ describe('AdminDataTable rowTone', () => {
     for (const element of container.querySelectorAll('tr, td, li')) expect(element.className).not.toMatch(/border-l-/);
     const expectedClass =
       tone === 'active'
-        ? 'bg-[var(--blue50)]'
+        ? 'bg-[var(--blue50)]/45'
         : tone === 'danger'
-          ? 'bg-[var(--red50)]/40'
-          : 'bg-[var(--tint-orange)]';
+          ? 'bg-[var(--red50)]/30'
+          : 'bg-[var(--tint-orange)]/45';
     expect(container.querySelector('tbody tr')!.className).toContain(expectedClass);
     expect(container.querySelector('li')!.className).toContain(expectedClass);
   });

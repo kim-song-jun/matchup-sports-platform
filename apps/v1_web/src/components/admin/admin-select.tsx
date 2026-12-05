@@ -54,10 +54,10 @@ export function AdminSelect({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={[
-            'appearance-none h-[40px] md:h-[36px] rounded-xl border border-[var(--border-strong)]/80 bg-[var(--card-surface)]',
-            'pl-3 pr-8 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] font-medium text-[var(--text-strong)] shadow-[var(--shadow-card)]',
-            'transition-colors hover:border-[var(--grey400)]',
-            'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15',
+            'appearance-none h-[40px] rounded-xl border border-transparent bg-[var(--surface-soft)]',
+            'pl-3.5 pr-8 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]',
+            'transition-colors hover:bg-[var(--grey200)]/70',
+            'focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15',
             className,
           ]
             .filter(Boolean)

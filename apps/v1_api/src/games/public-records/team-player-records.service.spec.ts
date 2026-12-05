@@ -1,0 +1,228 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { PrismaService } from '../../prisma/prisma.service';
+import type { V1AuthUser } from '../../auth/v1-auth-user';
+import { TeamPlayerRecordsService } from './team-player-records.service';
+
+const viewer = { id: 'viewer-1' } as V1AuthUser;
+const official = new Date('2026-11-01T10:00:00.000Z');
+
+type ResultRow = {
+  participantId: string;
+  goals: number;
+  assists: number;
+  cards: unknown;
+  officialAt?: Date | null;
+  gameId: string;
+};
+
+function buildPrisma(options: {
+  team?: { id: string; memberships: { id: string }[] } | null;
+  facts?: { gameId: string; revisionId: string }[];
+  sides?: { id: string; gameId: string }[];
+  results?: ResultRow[];
+  links?: { participantId: string; userId: string }[];
+  consents?: { userId: string; state: 'GRANTED' | 'REVOKED' }[];
+  snapshots?: { participantId: string; state: 'GRANTED' | 'REVOKED' }[];
+  participants?: { id: string; displayNameSnapshot: string }[];
+  users?: { id: string; profile: { nickname: string; displayName: string | null; deletedAt: Date | null } | null }[];
+}) {
+  const queryRaw = jest.fn().mockResolvedValue(options.facts ?? []);
+  const resultFindMany = jest.fn().mockResolvedValue(
+    (options.results ?? []).map((row) => ({
+      participantId: row.participantId,
+      goals: row.goals,
+      assists: row.assists,
+      cards: row.cards,
+      resultRevision: { officialAt: row.officialAt === undefined ? official : row.officialAt, gameId: row.gameId },
+    })),
+  );
+  const sideFindMany = jest.fn().mockResolvedValue(options.sides ?? []);
+  const prisma = {
+    v1Team: {
+      findFirst: jest.fn().mockResolvedValue(
+        options.team === undefined ? { id: 'team-1', memberships: [{ id: 'membership-1' }] } : options.team,
+      ),
+    },
+    $queryRaw: queryRaw,
+    v1GameSide: { findMany: sideFindMany },
+    v1GameResultParticipant: { findMany: resultFindMany },
+    v1ParticipantIdentityLinkCurrent: {
+      findMany: jest.fn().mockResolvedValue(
+        (options.links ?? []).map((link) => ({ ...link, linkId: `link-${link.participantId}` })),
+      ),
+    },
+    v1UserRecordConsent: { findMany: jest.fn().mockResolvedValue(options.consents ?? []) },
+    v1ParticipantConsentSnapshot: {
+      findMany: jest.fn().mockResolvedValue(
+        (options.snapshots ?? []).map((row) => ({ linkId: `link-${row.participantId}`, state: row.state })),
+      ),
+    },
+    v1GameParticipant: { findMany: jest.fn().mockResolvedValue(options.participants ?? []) },
+    v1User: { findMany: jest.fn().mockResolvedValue(options.users ?? []) },
+  };
+  return { prisma: prisma as unknown as PrismaService, queryRaw, resultFindMany, sideFindMany };
+}
+
+function sqlText(call: unknown[]): string {
+  const sql = call[0] as { strings?: readonly string[]; sql?: string };
+  return sql.sql ?? (sql.strings ?? []).join('?');
+}
+
+describe('TeamPlayerRecordsService', () => {
+  it('팀이 없으면 404 를 돌려준다', async () => {
+    const { prisma } = buildPrisma({ team: null });
+    await expect(new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {})).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('활동 중인 팀원이 아니면 403 을 돌려주고 기록을 읽지 않는다', async () => {
+    const { prisma, queryRaw } = buildPrisma({ team: { id: 'team-1', memberships: [] } });
+    await expect(new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {})).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('공식 경기가 없으면 빈 목록을 돌려준다', async () => {
+    const { prisma, resultFindMany } = buildPrisma({ facts: [] });
+    await expect(new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {})).resolves.toEqual({
+      teamId: 'team-1',
+      players: [],
+      hiddenPlayerCount: 0,
+    });
+    expect(resultFindMany).not.toHaveBeenCalled();
+  });
+
+  it('이 팀 쪽 선수의 출전·골·도움·카드를 경기마다 더하고, 골 많은 순 → 출전 적은 순 → 이름순으로 정렬한다', async () => {
+    const { prisma, resultFindMany, sideFindMany } = buildPrisma({
+      facts: [
+        { gameId: 'game-1', revisionId: 'rev-1' },
+        { gameId: 'game-2', revisionId: 'rev-2' },
+      ],
+      sides: [
+        { id: 'side-1', gameId: 'game-1' },
+        { id: 'side-2', gameId: 'game-2' },
+      ],
+      results: [
+        // 같은 선수가 두 경기에 나왔다 — 새 형식(cards.events)과 옛 형식(yellow/red 숫자)이 섞여 있다.
+        { participantId: 'p-a1', gameId: 'game-1', goals: 2, assists: 1, cards: { events: [{ id: 'c1', card: 'YELLOW' }] } },
+        { participantId: 'p-a2', gameId: 'game-2', goals: 1, assists: 0, cards: { yellow: 1, red: 1 } },
+        { participantId: 'p-b1', gameId: 'game-1', goals: 3, assists: 0, cards: {} },
+        { participantId: 'p-c1', gameId: 'game-1', goals: 3, assists: 2, cards: null },
+        { participantId: 'p-c2', gameId: 'game-2', goals: 0, assists: 0, cards: {} },
+        // 출전만 한 선수도 목록에 남는다.
+        { participantId: 'p-d1', gameId: 'game-2', goals: 0, assists: 0, cards: {} },
+      ],
+      links: [
+        { participantId: 'p-a1', userId: 'user-a' },
+        { participantId: 'p-a2', userId: 'user-a' },
+        { participantId: 'p-b1', userId: 'user-b' },
+        { participantId: 'p-c1', userId: 'user-c' },
+        { participantId: 'p-c2', userId: 'user-c' },
+        { participantId: 'p-d1', userId: 'user-d' },
+      ],
+      consents: ['user-a', 'user-b', 'user-c', 'user-d'].map((userId) => ({ userId, state: 'GRANTED' as const })),
+      users: [
+        { id: 'user-a', profile: { nickname: '가람', displayName: null, deletedAt: null } },
+        { id: 'user-b', profile: { nickname: '다온', displayName: null, deletedAt: null } },
+        { id: 'user-c', profile: { nickname: '나래', displayName: null, deletedAt: null } },
+        { id: 'user-d', profile: { nickname: 'deleted_ab12cd34', displayName: '탈퇴 회원', deletedAt: official } },
+      ],
+    });
+
+    const result = await new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {});
+
+    expect(sideFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { gameId: { in: ['game-1', 'game-2'] }, teamId: 'team-1' } }),
+    );
+    expect(resultFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { resultRevisionId: { in: ['rev-1', 'rev-2'] }, sideId: { in: ['side-1', 'side-2'] } } }),
+    );
+    expect(result.hiddenPlayerCount).toBe(0);
+    expect(result.players).toEqual([
+      // 3골 동률: 출전 1경기인 다온이 먼저, 출전도 같은 가람·나래는 이름순.
+      { userId: 'user-b', nickname: '다온', profileHref: '/users/user-b', appearances: 1, goals: 3, assists: 0, yellowCards: 0, redCards: 0 },
+      { userId: 'user-a', nickname: '가람', profileHref: '/users/user-a', appearances: 2, goals: 3, assists: 1, yellowCards: 2, redCards: 1 },
+      { userId: 'user-c', nickname: '나래', profileHref: '/users/user-c', appearances: 2, goals: 3, assists: 2, yellowCards: 0, redCards: 0 },
+      { userId: 'user-d', nickname: '탈퇴 회원', profileHref: '/users/user-d', appearances: 1, goals: 0, assists: 0, yellowCards: 0, redCards: 0 },
+    ]);
+  });
+
+  it('기록 공개에 동의하지 않은 선수는 목록에서 빼고 사람 수로만 센다 — 계정 없는 선수는 이름으로 한 번만 센다', async () => {
+    const { prisma } = buildPrisma({
+      facts: [
+        { gameId: 'game-1', revisionId: 'rev-1' },
+        { gameId: 'game-2', revisionId: 'rev-2' },
+      ],
+      sides: [
+        { id: 'side-1', gameId: 'game-1' },
+        { id: 'side-2', gameId: 'game-2' },
+      ],
+      results: [
+        { participantId: 'p-open', gameId: 'game-1', goals: 1, assists: 0, cards: {} },
+        { participantId: 'p-closed-1', gameId: 'game-1', goals: 2, assists: 0, cards: {} },
+        { participantId: 'p-closed-2', gameId: 'game-2', goals: 0, assists: 0, cards: {} },
+        { participantId: 'p-snapshot', gameId: 'game-1', goals: 0, assists: 1, cards: {} },
+        { participantId: 'p-guest-1', gameId: 'game-1', goals: 0, assists: 0, cards: {} },
+        { participantId: 'p-guest-2', gameId: 'game-2', goals: 0, assists: 0, cards: {} },
+      ],
+      links: [
+        { participantId: 'p-open', userId: 'user-open' },
+        { participantId: 'p-closed-1', userId: 'user-closed' },
+        { participantId: 'p-closed-2', userId: 'user-closed' },
+        { participantId: 'p-snapshot', userId: 'user-snapshot' },
+      ],
+      consents: [
+        { userId: 'user-open', state: 'GRANTED' },
+        { userId: 'user-snapshot', state: 'GRANTED' },
+      ],
+      // 이 경기 하나만 숨긴 선수 — 사용자 동의가 켜져 있어도 그 경기 기록은 공개하지 않는다.
+      snapshots: [{ participantId: 'p-snapshot', state: 'REVOKED' }],
+      participants: [
+        { id: 'p-guest-1', displayNameSnapshot: '용병 김' },
+        { id: 'p-guest-2', displayNameSnapshot: '용병 김' },
+      ],
+      users: [{ id: 'user-open', profile: { nickname: '공개', displayName: null, deletedAt: null } }],
+    });
+
+    const result = await new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {});
+
+    expect(result.players.map((player) => player.userId)).toEqual(['user-open']);
+    // user-closed 1명 + user-snapshot 1명 + 계정 없는 '용병 김' 1명.
+    expect(result.hiddenPlayerCount).toBe(3);
+  });
+
+  it('공식 확정 전 결과 행은 세지 않는다', async () => {
+    const { prisma } = buildPrisma({
+      facts: [{ gameId: 'game-1', revisionId: 'rev-1' }],
+      sides: [{ id: 'side-1', gameId: 'game-1' }],
+      results: [{ participantId: 'p-a', gameId: 'game-1', goals: 1, assists: 0, cards: {}, officialAt: null }],
+      links: [{ participantId: 'p-a', userId: 'user-a' }],
+      consents: [{ userId: 'user-a', state: 'GRANTED' }],
+    });
+    const result = await new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {});
+    expect(result.players).toEqual([]);
+    expect(result.hiddenPlayerCount).toBe(0);
+  });
+
+  it('구분·시즌 필터를 공식 경기 조회 조건에 싣는다', async () => {
+    const { prisma, queryRaw } = buildPrisma({ facts: [] });
+    const service = new TeamPlayerRecordsService(prisma);
+
+    await service.getPlayerRecords(viewer, 'team-1', { type: 'league', season: '2026' });
+    const leagueSql = sqlText(queryRaw.mock.calls[0]);
+    expect(leagueSql).toContain('trf.tournament_id IS NULL AND tm.league_id IS NOT NULL');
+    expect(leagueSql).toContain('trf.played_at >=');
+    // 숨김·결과 비공개 경기는 팀 전적 요약과 같은 기준으로 뺀다.
+    expect(leagueSql).toContain("vp.mode IN ('LIVE', 'OFFICIAL_ONLY')");
+    const values = (queryRaw.mock.calls[0][0] as { values: unknown[] }).values;
+    expect(values).toEqual(
+      expect.arrayContaining([new Date('2025-12-31T15:00:00.000Z'), new Date('2026-12-31T15:00:00.000Z')]),
+    );
+
+    await service.getPlayerRecords(viewer, 'team-1', { type: 'friendly' });
+    expect(sqlText(queryRaw.mock.calls[1])).toContain('trf.tournament_id IS NULL AND tm.league_id IS NULL');
+    expect(sqlText(queryRaw.mock.calls[1])).not.toContain('trf.played_at >=');
+  });
+});

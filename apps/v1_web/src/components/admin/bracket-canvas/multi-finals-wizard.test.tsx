@@ -85,11 +85,18 @@ describe('N개 토너먼트 단계형 설정과 실제 API payload', () => {
     expect(resetInput).toEqual({ expectedRevision: 1, confirmationText: '초기화한다' }); expect(updateInput).toBeUndefined(); expect(props.onApplied).not.toHaveBeenCalled();
     expect(screen.getByRole('combobox', { name: 'A조 1번 팀' })).toHaveValue('reg-0');
     fireEvent.change(capacity, { target: { value: '3' } });
+    expect(screen.getByRole('combobox', { name: 'A조 1번 팀' })).toHaveValue('reg-0');
     fireEvent.change(screen.getByRole('combobox', { name: 'A조 1번 팀' }), { target: { value: 'reg-2' } });
+    fireEvent.click(screen.getByRole('button', { name: '예선 조 추가' }));
+    expect(screen.getByRole('textbox', { name: '2번째 조 이름' })).toHaveValue('B조');
+    fireEvent.click(screen.getByRole('button', { name: '예선 조 추가' }));
+    expect(screen.getByRole('textbox', { name: '3번째 조 이름' })).toHaveValue('C조');
+    fireEvent.click(screen.getAllByRole('button', { name: '조 삭제' })[2]);
+    fireEvent.click(screen.getAllByRole('button', { name: '조 삭제' })[1]);
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(await screen.findByRole('button', { name: '대진 미리보기' }));
     await screen.findByText('결선 대진 미리보기');
-    expect(updateInput).toEqual(expect.objectContaining({ expectedRevision: 2, groups: [expect.objectContaining({ capacity: 3, registrationIds: ['reg-2'] })], finals: [expect.objectContaining({ rules: [{ groupId: '0', rank: 1 }, { groupId: '0', rank: 2 }] })] }));
+    expect(updateInput).toEqual(expect.objectContaining({ expectedRevision: 2, groups: [expect.objectContaining({ capacity: 3, registrationIds: ['reg-2', 'reg-1'] })], finals: [expect.objectContaining({ rules: [{ groupId: '0', rank: 1 }, { groupId: '0', rank: 2 }] })] }));
   });
   it('초기화 API가 거절하면 오류를 표시하고 저장된 편성을 잠근 채 유지한다', async () => {
     server.use(http.get(base, () => success({ ...savedView(), preliminaryFixtureCount: 6 })), http.post(`${base}/reset`, () => HttpResponse.json({ status: 'error', statusCode: 409, code: 'BRACKET_LOCKED', message: '결과가 있는 경기는 초기화할 수 없어요.' }, { status: 409 })));

@@ -45,20 +45,20 @@ export function RevisionTimeline({ revisions }: { revisions: readonly GameResult
   }
 
   return (
-    <ol style={{ display: 'flex', flexDirection: 'column', gap: 12, listStyle: 'none', padding: 0, margin: 0 }}>
+    <ol className="m-0 flex list-none flex-col gap-3 p-0">
       {revisions.map((revision) => {
         const previous = revision.supersedesId ? byId.get(revision.supersedesId) : undefined;
         const scoreChanged = previous && scoreText(previous.score) !== scoreText(revision.score);
         const tone = REVISION_STATE_BADGE_TONE[revision.state];
         const reason = displayRevisionReason(revision.reason);
         return (
-          <li key={revision.id} className="tm-card" style={{ padding: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <li key={revision.id} className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+            <div className="flex items-center justify-between gap-2">
               <span className={`tm-badge tm-badge-${tone}`}>{REVISION_STATE_LABELS[revision.state]}</span>
               {/* [알파 감사 C] tm-text-micro(11px)는 R-T2 하한(12px) 미달 — 처리
                   이력의 날짜가 알파 실측에서 지적됐다. 한 단계 위 캡션
                   토큰으로 교체. */}
-              <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>
+              <span className="tm-text-caption text-[var(--text-caption)]">
                 {/* **배지가 말하는 시각을 보여준다.** 예전엔 상태와 무관하게 `submittedAt`
                     만 썼다 — 그래서 "공식 확정" 배지 옆에 **제출 시각**이 뜨고 정작
                     **확정 시각은 화면 어디에도 없었다**(`officialAt` 참조가 이 파일에 0건).
@@ -66,25 +66,25 @@ export function RevisionTimeline({ revisions }: { revisions: readonly GameResult
                 {formatAdminDateTime(timestampFor(revision))}
               </span>
             </div>
-            <p className="tab-num" style={{ fontSize: 20, fontWeight: 700, marginTop: 8, color: 'var(--text-strong)' }}>
+            <p className="tab-num mt-2 text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">
               {scoreText(revision.score)}
             </p>
             {scoreChanged && previous ? (
-              <p className="tm-text-caption" style={{ color: 'var(--blue700)', marginTop: 2 }}>
+              <p className="tm-text-caption mt-0.5 text-[var(--blue700)]">
                 이전 {scoreText(previous.score)} → {scoreText(revision.score)}
               </p>
             ) : null}
             {revision.missingScorer ? (
-              <p className="tm-text-caption" style={{ color: 'var(--orange700)', marginTop: 4 }}>
+              <p className="tm-text-caption mt-1 text-[var(--orange700)]">
                 득점자 정보가 없는 골이 있어요
               </p>
             ) : null}
             {reason ? (
-              <p className="tm-text-label" style={{ color: 'var(--text-muted)', marginTop: 8, lineHeight: 1.5 }}>
+              <p className="tm-text-label mt-2 leading-normal text-[var(--text-muted)]">
                 사유: {reason}
               </p>
             ) : null}
-            <p className="tm-text-caption" style={{ color: 'var(--text-caption)', marginTop: 8 }}>
+            <p className="tm-text-caption mt-2 text-[var(--text-caption)]">
               {actorText(revision)}
               {' · '}{revision.revision}번째 결과
             </p>

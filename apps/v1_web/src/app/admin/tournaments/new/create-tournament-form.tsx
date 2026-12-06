@@ -5,19 +5,29 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle, Check, Info } from 'lucide-react';
 import { AdminButton, AdminPageHeader } from '@/components/admin';
 import { TournamentDatetimeField } from '@/components/admin/tournaments/tournament-datetime-field';
-import { TournamentGenderChoiceField } from '@/components/admin/tournaments/tournament-gender-choice-field';
+import {
+  GENDER_CHOICE_OPTIONS,
+  TournamentGenderChoiceField,
+} from '@/components/admin/tournaments/tournament-gender-choice-field';
 import { AlertBanner } from '@/components/v1-ui/primitives';
+import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1CreateTournament, useV1MasterSports } from '@/hooks/use-v1-api';
+import { formatAdminKstDateTimeShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { TOURNAMENT_TITLE_MAX_LENGTH } from '@/lib/tournament-limits';
 import { CreateBottomBar } from './create-bottom-bar';
 import {
   CREATE_FORMAT_OPTIONS,
   DEFAULT_GENDER_CATEGORY,
+  SERVER_DEFAULT_MAX_PLAYERS,
+  TEAM_COUNT_MIN,
   buildCreatePayload,
   createFormReducer,
+  describeFormatOutcome,
   initialCreateFormState,
+  maxTeamsForFormat,
   registrationDeadlineHint,
+  stagePlanForTeamCount,
   summarizeBarStatus,
   validateCreateForm,
   type CreateErrorField,
@@ -29,13 +39,6 @@ import {
 import { CreateTeamCountField } from './create-team-count-field';
 
 const LABEL_CLASS = 'text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]';
-const CREATE_FORMAT_FLOW: Record<string, string> = {
-  group_knockout: '예선 조 → 결선',
-  knockout: '단판 토너먼트',
-  league: '풀리그',
-  league_knockouts: '예선 → 복수 결선',
-  staged: '자유 단계 조합',
-};
 const CHIP_BASE =
   'relative flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-4 text-[length:var(--font-size-body-sm)] transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500';
 const CHIP_SELECTED = 'border-[var(--blue500)] bg-[var(--blue50)]/45 font-bold text-[var(--blue700)]';
@@ -125,7 +128,7 @@ function ProgressSteps() {
               aria-hidden="true"
               className={[
                 'grid h-5 w-5 shrink-0 place-items-center rounded-full text-[length:var(--font-size-micro)] font-bold',
-                current ? 'bg-blue-500 text-white' : 'bg-[var(--grey100)] text-[var(--text-caption)]',
+                current ? 'bg-[var(--blue500)] text-[var(--static-white)]' : 'bg-[var(--grey100)] text-[var(--text-caption)]',
               ].join(' ')}
             >
               {index + 1}
@@ -139,8 +142,30 @@ function ProgressSteps() {
   );
 }
 
+function formatGenderSummary(state: CreateFormState): string {
+  const baseLabel = GENDER_CHOICE_OPTIONS.find(([value]) => value === state.genderCategory)?.[1] ?? '구분 없음';
+  if (state.genderCategory !== 'mixed') return baseLabel;
+
+  const formatBound = (label: string, min: string, max: string): string | null => {
+    const trimmedMin = min.trim();
+    const trimmedMax = max.trim();
+    if (!trimmedMin && !trimmedMax) return null;
+    if (trimmedMin && trimmedMax) return `${label} ${trimmedMin}~${trimmedMax}명`;
+    if (trimmedMin) return `${label} ${trimmedMin}명+`;
+    return `${label} ~${trimmedMax}명`;
+  };
+
+  const parts = [
+    formatBound('남', state.genderMinMale, state.genderMaxMale),
+    formatBound('여', state.genderMinFemale, state.genderMaxFemale),
+  ].filter((part): part is string => part !== null);
+
+  return parts.length > 0 ? `${baseLabel} (${parts.join(', ')})` : `${baseLabel} (인원 제한 없음)`;
+}
+
 export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateFormatChoice }) {
   const router = useRouter();
+  const canWrite = useAdminCanWrite();
   const [state, dispatch] = useReducer(createFormReducer, initialFormat, initialCreateFormState);
   const [errors, setErrors] = useState<CreateFormErrors>({});
   // 요청을 보낸 뒤 오류가 나기 전까지, 성공해 이동하는 동안도 true — 같은 대회를 두 번 만들지 않는다.
@@ -155,6 +180,18 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
   const sports = useV1MasterSports();
   const createTournament = useV1CreateTournament();
   const deadlineHint = registrationDeadlineHint(state);
+  const locked = pending || !canWrite;
+  const hasUnsavedChanges = Boolean(state.title.trim() || state.scheduledAt || state.sportId);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges || pending) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges, pending]);
 
   useEffect(() => {
     if (!focusFirstErrorRef.current) return;
@@ -187,7 +224,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (pending) return;
+    if (pending || !canWrite) return;
     const found = validateCreateForm(state);
     if (Object.keys(found).length > 0) {
       focusFirstErrorRef.current = true;
@@ -212,6 +249,20 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
     clearErrors(field, 'genderQuota');
   };
 
+  const selectedSportName = sports.data?.find((sport) => sport.id === state.sportId)?.name;
+  const selectedFormat =
+    CREATE_FORMAT_OPTIONS.find((option) => option.value === state.format) ?? CREATE_FORMAT_OPTIONS[0];
+  const parsedTeamCount = state.teamCount === '' ? null : Number(state.teamCount);
+  const formatOutcome = parsedTeamCount !== null ? describeFormatOutcome(state.format, parsedTeamCount) : '';
+  const stagedPreviewPools =
+    state.format === 'staged' &&
+    parsedTeamCount !== null &&
+    Number.isInteger(parsedTeamCount) &&
+    parsedTeamCount >= TEAM_COUNT_MIN &&
+    parsedTeamCount <= maxTeamsForFormat('staged')
+      ? stagePlanForTeamCount(parsedTeamCount).stages[0].pools
+      : null;
+
   return (
     <div className="mx-auto max-w-6xl">
       <AdminPageHeader
@@ -220,6 +271,12 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
       />
       <ProgressSteps />
 
+      {!canWrite ? (
+        <div className="mt-4">
+          <AlertBanner tone="warning" message="조회 권한으로 접속했어요. 대회를 만들려면 쓰기 권한이 필요해요." />
+        </div>
+      ) : null}
+
       <form
         ref={formRef}
         onSubmit={handleSubmit}
@@ -227,7 +284,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
         aria-label="대회 필수 정보"
         className="mt-5 pb-28 [&_button]:scroll-mb-28 [&_input]:scroll-mb-28"
       >
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+        <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6">
         <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] grid gap-6 px-4 py-5 sm:px-7 sm:py-7">
           <div className="grid gap-2">
             <p id="create-sport-label" className={LABEL_CLASS}>
@@ -250,7 +307,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                     name={sportGroupName}
                     label={sport.name}
                     checked={state.sportId === sport.id}
-                    disabled={pending}
+                    disabled={locked}
                     onSelect={() => {
                       update({ type: 'set-field', field: 'sportId', value: sport.id });
                       clearErrors('sportId');
@@ -283,13 +340,13 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                 update({ type: 'set-field', field: 'title', value: event.target.value });
                 clearErrors('title');
               }}
-              disabled={pending}
+              disabled={locked}
               maxLength={TOURNAMENT_TITLE_MAX_LENGTH}
               autoComplete="off"
               placeholder="예: 2026 서울 풋살 오픈"
               aria-invalid={Boolean(errors.title)}
               aria-describedby={errors.title ? 'create-title-error' : undefined}
-              className="tm-input"
+              className="tm-input h-[44px] min-h-[44px]"
             />
             <FieldError id="create-title-error" focusId="create-title" message={errors.title} />
           </div>
@@ -311,7 +368,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                     className={[
                       'relative flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500',
                       checked ? 'border-[var(--blue500)] bg-[var(--blue50)]/45' : 'border-[var(--list-row-border)] hover:bg-[var(--surface-soft)]',
-                      pending ? 'cursor-not-allowed opacity-60' : '',
+                      locked ? 'cursor-not-allowed opacity-60' : '',
                       isLastOdd ? 'sm:col-span-2' : '',
                     ].join(' ')}
                   >
@@ -319,7 +376,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                       type="radio"
                       name={formatGroupName}
                       checked={checked}
-                      disabled={pending}
+                      disabled={locked}
                       onChange={() => update({ type: 'set-format', value: option.value })}
                       aria-labelledby={titleId}
                       aria-describedby={descriptionId}
@@ -329,21 +386,19 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                       aria-hidden="true"
                       className={[
                         'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border',
-                        checked ? 'border-blue-500' : 'border-[var(--border-strong)]',
+                        checked ? 'border-[var(--blue500)]' : 'border-[var(--border-strong)]',
                       ].join(' ')}
                     >
-                      {checked ? <span className="h-2.5 w-2.5 rounded-full bg-blue-500" /> : null}
+                      {checked ? <span className="h-2.5 w-2.5 rounded-full bg-[var(--blue500)]" /> : null}
                     </span>
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-1.5">
                         <span id={titleId} className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
                           {option.label}
                         </span>
-                        {CREATE_FORMAT_FLOW[option.value] ? (
-                          <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
-                            {CREATE_FORMAT_FLOW[option.value]}
-                          </span>
-                        ) : null}
+                        <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+                          {option.flow}
+                        </span>
                       </span>
                       <span id={descriptionId} className="mt-0.5 block text-[length:var(--font-size-caption)] text-[var(--text-caption)]">
                         {option.description}
@@ -368,7 +423,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                 clearErrors('scheduledAt', 'registrationDeadlineAt');
               }}
               required
-              disabled={pending}
+              disabled={locked}
               error={errors.scheduledAt}
             />
             <TournamentDatetimeField
@@ -380,7 +435,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                 clearErrors('registrationDeadlineAt');
               }}
               required
-              disabled={pending}
+              disabled={locked}
               hint={deadlineHint?.text}
               hintTone={deadlineHint?.tone === 'warning' ? 'warning' : 'default'}
               error={errors.registrationDeadlineAt}
@@ -391,7 +446,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
             value={state.teamCount}
             format={state.format}
             error={errors.teamCount}
-            disabled={pending}
+            disabled={locked}
             onStep={(delta) => {
               update({ type: 'step-team-count', delta });
               clearErrors('teamCount');
@@ -405,53 +460,86 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
           <TournamentGenderChoiceField
             value={state.genderCategory}
             defaultValue={DEFAULT_GENDER_CATEGORY}
-            disabled={pending}
+            disabled={locked}
             onChange={(value) => {
               update({ type: 'set-gender', value });
               clearErrors('genderMinMale', 'genderMaxMale', 'genderMinFemale', 'genderMaxFemale', 'genderQuota');
             }}
           >
             {state.genderCategory === 'mixed' ? (
-              <GenderQuotaGroup state={state} errors={errors} onChange={setQuota} />
+              <GenderQuotaGroup state={state} errors={errors} disabled={locked} onChange={setQuota} />
             ) : null}
           </TournamentGenderChoiceField>
         </div>
 
           {/* Sticky Desktop Live Summary Rail */}
-          <aside className="mt-5 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 lg:sticky lg:top-6 lg:mt-0 space-y-4">
+          <aside
+            aria-label="실시간 구성 미리보기"
+            className="hidden xl:block xl:sticky xl:top-[calc(var(--admin-sticky-top,56px)+16px)] rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 space-y-4"
+          >
             <div className="border-b border-[var(--list-row-border)] pb-3">
               <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">실시간 구성 미리보기</p>
-              <h2 className="mt-0.5 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+              <h2 className="mt-0.5 break-words line-clamp-2 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
                 {state.title.trim() || '새 대회 초안'}
               </h2>
             </div>
 
             <dl className="space-y-2.5 text-[length:var(--font-size-caption)]">
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--text-muted)]">선택 방식</dt>
-                <dd className="rounded-md bg-[var(--tint-blue)] px-2 py-0.5 font-bold text-[var(--blue700)]">
-                  {CREATE_FORMAT_FLOW[state.format] ?? state.format}
+                <dt className="shrink-0 text-[var(--text-muted)]">종목</dt>
+                <dd className="truncate font-semibold text-[var(--text-strong)]">
+                  {selectedSportName ?? '미선택'}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--text-muted)]">모집 정원</dt>
+                <dt className="shrink-0 text-[var(--text-muted)]">선택 방식</dt>
+                <dd className="rounded-md bg-[var(--tint-blue)] px-2 py-0.5 font-bold text-[var(--blue700)]">
+                  {selectedFormat.flow}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="shrink-0 text-[var(--text-muted)]">모집 정원</dt>
                 <dd className="font-bold tabular-nums text-[var(--text-strong)]">
                   {state.teamCount ? `${state.teamCount}팀` : '미입력'}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--text-muted)]">대회 시작</dt>
-                <dd className="font-medium tabular-nums text-[var(--text-body)]">
-                  {state.scheduledAt ? state.scheduledAt.replace('T', ' ') : '미입력'}
+                <dt className="shrink-0 text-[var(--text-muted)]">성별</dt>
+                <dd className="truncate font-medium text-[var(--text-body)]">
+                  {formatGenderSummary(state)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="text-[var(--text-muted)]">신청 마감</dt>
+                <dt className="shrink-0 text-[var(--text-muted)]">대회 시작</dt>
                 <dd className="font-medium tabular-nums text-[var(--text-body)]">
-                  {state.registrationDeadlineAt ? state.registrationDeadlineAt.replace('T', ' ') : '미입력'}
+                  {state.scheduledAt ? formatAdminKstDateTimeShort(state.scheduledAt) : '미입력'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="shrink-0 text-[var(--text-muted)]">신청 마감</dt>
+                <dd className="font-medium tabular-nums text-[var(--text-body)]">
+                  {state.registrationDeadlineAt ? formatAdminKstDateTimeShort(state.registrationDeadlineAt) : '미입력'}
                 </dd>
               </div>
             </dl>
+
+            {formatOutcome ? (
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-caption)] text-[var(--text-body)] leading-relaxed">
+                <p className="font-semibold text-[var(--text-strong)]">예상 대진</p>
+                <p className="mt-1">{formatOutcome}</p>
+              </div>
+            ) : null}
+
+            {state.format === 'staged' ? (
+              <div className="rounded-xl border border-[var(--tint-blue-border)] bg-[var(--tint-blue)] p-3 text-[length:var(--font-size-micro)] text-[var(--blue700)] leading-relaxed">
+                <p className="font-semibold">여러 단계 초기 구성</p>
+                <p className="mt-1">
+                  {stagedPreviewPools
+                    ? `${stagedPreviewPools.map((pool) => `${pool.name}(${pool.capacity}팀)`).join(' · ')}으로 예선을 먼저 만들고, 결선 단계는 대진 탭에서 이어서 추가해요.`
+                    : '초안 생성 시 입력한 팀 수에 맞춰 예선 단계를 먼저 만들고, 결선 단계는 대진 탭에서 자유롭게 추가해요.'}
+                </p>
+              </div>
+            ) : null}
 
             <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-micro)] text-[var(--text-muted)] leading-relaxed">
               <p className="font-semibold text-[var(--text-strong)]">운영 팁</p>
@@ -473,7 +561,12 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
           장소·참가비·규칙·이미지는 초안에서 채워요.
         </p>
 
-        <CreateBottomBar status={summarizeBarStatus(state, errors)} pending={pending} cancelHref="/admin/tournaments" />
+        <CreateBottomBar
+          status={summarizeBarStatus(state, errors)}
+          pending={pending}
+          disabled={!canWrite}
+          cancelHref="/admin/tournaments"
+        />
       </form>
     </div>
   );
@@ -482,10 +575,12 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
 function GenderQuotaGroup({
   state,
   errors,
+  disabled,
   onChange,
 }: {
   state: CreateFormState;
   errors: CreateFormErrors;
+  disabled?: boolean;
   onChange: (field: 'genderMinMale' | 'genderMaxMale' | 'genderMinFemale' | 'genderMaxFemale', value: string) => void;
 }) {
   return (
@@ -501,9 +596,12 @@ function GenderQuotaGroup({
         <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-caption)]">
           선택, 비워 두면 조건 없이 받아요
         </p>
+        <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+          {`초안 기본 최대 선수 수(${SERVER_DEFAULT_MAX_PLAYERS}명) 기준으로 검증해요. 더 큰 인원은 초안 생성 후 대회 정보에서 바꿀 수 있어요.`}
+        </p>
       </div>
       {GENDER_QUOTA_ROWS.map((row) => (
-        <QuotaRow key={row.label} row={row} state={state} errors={errors} onChange={onChange} />
+        <QuotaRow key={row.label} row={row} state={state} errors={errors} disabled={disabled} onChange={onChange} />
       ))}
       <FieldError id="create-gender-quota-error" focusId="create-gender-min-male" message={errors.genderQuota} />
     </div>
@@ -514,11 +612,13 @@ function QuotaRow({
   row,
   state,
   errors,
+  disabled,
   onChange,
 }: {
   row: (typeof GENDER_QUOTA_ROWS)[number];
   state: CreateFormState;
   errors: CreateFormErrors;
+  disabled?: boolean;
   onChange: (field: 'genderMinMale' | 'genderMaxMale' | 'genderMinFemale' | 'genderMaxFemale', value: string) => void;
 }) {
   const minError = errors[row.min];
@@ -532,14 +632,15 @@ function QuotaRow({
           type="number"
           inputMode="numeric"
           min={0}
-          max={50}
+          max={SERVER_DEFAULT_MAX_PLAYERS}
           placeholder="최소"
           aria-label={`${row.label} 최소`}
           value={state[row.min]}
+          disabled={disabled}
           onChange={(event) => onChange(row.min, event.target.value)}
           aria-invalid={Boolean(minError)}
           aria-describedby={minError ? `${row.minId}-error` : undefined}
-          className="tm-input max-w-[96px]"
+          className="tm-input h-[44px] min-h-[44px] max-w-[96px]"
         />
         <span aria-hidden="true" className="text-[var(--text-caption)]">~</span>
         <input
@@ -547,14 +648,15 @@ function QuotaRow({
           type="number"
           inputMode="numeric"
           min={0}
-          max={50}
+          max={SERVER_DEFAULT_MAX_PLAYERS}
           placeholder="최대"
           aria-label={`${row.label} 최대`}
           value={state[row.max]}
+          disabled={disabled}
           onChange={(event) => onChange(row.max, event.target.value)}
           aria-invalid={Boolean(maxError)}
           aria-describedby={maxError ? `${row.maxId}-error` : undefined}
-          className="tm-input max-w-[96px]"
+          className="tm-input h-[44px] min-h-[44px] max-w-[96px]"
         />
         <span className="text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">명</span>
       </div>

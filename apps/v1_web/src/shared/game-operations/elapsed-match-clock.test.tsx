@@ -162,4 +162,49 @@ describe('ElapsedMatchClock — 경과 시간 표시', () => {
     );
     expect(screen.getByLabelText('연장 전반 경과 시간 10:00')).toBeInTheDocument();
   });
+
+  it('설정 시간(periodDurationMinutes)이 주어지면 목표 시간을 "/ 15:00" 형태로 함께 보여준다', () => {
+    render(
+      <ElapsedMatchClock
+        periodNumber={1}
+        periodStartedAtMs={new Date('2026-08-08T00:00:00.000Z').getTime()}
+        offsetMs={0}
+        pausedTotalMs={0}
+        pausedAtMs={null}
+        periodDurationMinutes={15}
+      />,
+    );
+    expect(screen.getByText('10:00')).toBeInTheDocument();
+    expect(screen.getByText('/ 15:00')).toBeInTheDocument();
+    expect(screen.queryByText('시간 경과')).toBeNull();
+  });
+
+  it('경과 시간이 설정 시간을 넘기면(expired) "시간 경과" 배지와 강조 톤을 보여준다', () => {
+    const { rerender } = render(
+      <ElapsedMatchClock
+        periodNumber={1}
+        periodStartedAtMs={new Date('2026-08-08T00:00:00.000Z').getTime()}
+        offsetMs={0}
+        pausedTotalMs={0}
+        pausedAtMs={null}
+        periodDurationMinutes={10}
+      />,
+    );
+    expect(screen.getByText('시간 경과')).toBeInTheDocument();
+    expect(screen.getByText('10:00')).toHaveClass('text-[var(--orange700)]');
+
+    // 일시 중지 중에는 시간 경과 배지를 띄우지 않는다.
+    rerender(
+      <ElapsedMatchClock
+        periodNumber={1}
+        periodStartedAtMs={new Date('2026-08-08T00:00:00.000Z').getTime()}
+        offsetMs={0}
+        pausedTotalMs={0}
+        pausedAtMs={new Date('2026-08-08T00:10:00.000Z').getTime()}
+        periodDurationMinutes={10}
+      />,
+    );
+    expect(screen.queryByText('시간 경과')).toBeNull();
+    expect(screen.getByText('일시 중지')).toBeInTheDocument();
+  });
 });

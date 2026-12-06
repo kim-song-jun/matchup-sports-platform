@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Link2, Upload } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import {
   VIDEO_UPLOAD_ACCEPT,
@@ -130,7 +131,7 @@ export function FixtureVideoAddForm({
             maxLength={1000}
             disabled={isPending}
             placeholder="https://youtu.be/..."
-            className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+            className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20 transition-colors disabled:opacity-50"
           />
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             유튜브 등 http·https 로 시작하는 주소만 등록할 수 있어요.
@@ -150,7 +151,7 @@ export function FixtureVideoAddForm({
               setFile(event.target.files?.[0] ?? null);
               setLocalError(null);
             }}
-            className="min-h-[44px] text-sm text-[var(--text-body)] file:mr-3 file:h-[36px] file:rounded-lg file:border-0 file:bg-[var(--surface-soft)] file:px-3 file:text-sm file:font-semibold file:text-[var(--text-body)] disabled:opacity-50"
+            className="min-h-[44px] text-[length:var(--font-size-body-sm)] text-[var(--text-body)] file:mr-3 file:h-[36px] file:rounded-lg file:border-0 file:bg-[var(--surface-soft)] file:px-3 file:text-[length:var(--font-size-body-sm)] file:font-semibold file:text-[var(--text-body)] disabled:opacity-50"
           />
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             {VIDEO_UPLOAD_EXTENSION_LABEL} 파일을 {VIDEO_UPLOAD_MAX_LABEL}까지 올릴 수 있어요. 업로드에는
@@ -171,7 +172,7 @@ export function FixtureVideoAddForm({
           maxLength={80}
           disabled={isPending}
           placeholder="예: 전반 하이라이트"
-          className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+          className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20 transition-colors disabled:opacity-50"
         />
       </div>
 
@@ -181,19 +182,15 @@ export function FixtureVideoAddForm({
         </p>
       )}
 
-      <button
+      <AdminButton
         type="submit"
+        variant="primary"
+        size="md"
         disabled={!canSubmit}
-        className={[
-          'h-[44px] px-4 rounded-xl text-sm font-semibold transition-colors self-start',
-          'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-          canSubmit
-            ? 'bg-blue-500 text-white hover:bg-blue-600'
-            : 'bg-[var(--grey100)] text-[var(--text-caption)] cursor-not-allowed',
-        ].join(' ')}
+        className="self-start"
       >
         {isPending ? (mode === 'file' ? '업로드 중…' : '등록 중…') : '영상 등록'}
-      </button>
+      </AdminButton>
     </form>
   );
 }

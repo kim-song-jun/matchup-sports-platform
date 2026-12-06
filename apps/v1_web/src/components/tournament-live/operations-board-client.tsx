@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TriangleAlert } from 'lucide-react';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AdminEmpty } from '@/components/admin/admin-empty';
 import { AdminButton, AdminLinkButton } from '@/components/admin/admin-button';
@@ -160,7 +160,6 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const days = useMemo(() => listMatchDays(cards), [cards]);
   const defaultDay = pickBoardDay(days, todayKey) ?? todayKey;
   const activeDay = pickedDay ?? defaultDay;
-  const dayIndex = activeDay === null ? -1 : days.indexOf(activeDay);
 
   const columnsAll = useMemo(() => buildFieldColumns(cards, activeDay, registeredFields, staffItems), [cards, activeDay, registeredFields, staffItems]);
   // 구장 수는 실제 구장만 센다. 구장 미정 열은 골라서 거르는 대상이 아니라 늘 보이고 늘 센다.
@@ -187,7 +186,19 @@ export function OperationsBoardClient({ tournamentId }: Props) {
     selectedKeys.length === 0 || selectedKeys.includes(card.fieldKey) || (multiPick && card.fieldKey === NO_FIELD_KEY);
 
   const scopeCards = cards.filter((card) => (card.dayKey === activeDay || card.dayKey === null) && passesFieldFilter(card));
+  const allDayScopeCards = cards.filter((card) => card.dayKey === activeDay || card.dayKey === null);
   const checkCount = scopeCards.filter((card) => card.checks.length > 0).length;
+  const totalCheckCount = allDayScopeCards.filter((card) => card.checks.length > 0).length;
+  const hiddenCheckCount = Math.max(0, totalCheckCount - checkCount);
+  const warningFieldKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const card of cards) {
+      if (card.dayKey === activeDay && card.checks.length > 0) {
+        keys.add(card.fieldKey);
+      }
+    }
+    return keys;
+  }, [cards, activeDay]);
   const shown = onlyChecks ? scopeCards.filter((card) => card.checks.length > 0) : scopeCards;
   const dayShown = shown.filter((card) => card.dayKey !== null);
   const unscheduledShown = shown.filter((card) => card.dayKey === null);
@@ -223,6 +234,14 @@ export function OperationsBoardClient({ tournamentId }: Props) {
       }
       const scheduledAt = kstDatetimeLocalToIso(`${activeDay}T${target.timeLabel}`);
       if (!scheduledAt) return;
+      if (targetCard.state === 'live' || targetCard.state === 'result-pending') {
+        const ok = await confirm({
+          title: '경기 일정을 바꿀까요?',
+          message: '진행 중이거나 결과 확인 중인 경기예요. 시간/구장을 바꿀까요?',
+          confirmLabel: '시간·구장 바꾸기',
+        });
+        if (!ok) return;
+      }
       const nextFieldId = target.fieldKey === NO_FIELD_KEY ? null : target.fieldKey;
       const targetAtMs = Date.parse(scheduledAt);
       const clash =
@@ -301,6 +320,11 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         : { href: participantLink.isLeague ? `/league-matches/${tournamentId}` : `/tournaments/${tournamentId}` };
   const showStaffHint = staff.isSuccess && !usesFieldStaff(staffItems) && canAssignOperations(role) && cards.length > 0;
   const phoneColumn = !isDesktop && selectedKeys.length === 1 ? columnsAll.find((column) => column.key === selectedKeys[0]) : undefined;
+  const scoreboardDefaultField =
+    selectedKeys.length === 1 ? (columnsAll.find((column) => column.key === selectedKeys[0])?.name ?? null) : null;
+  const hasMultiMatchDays = days.length > 1;
+  const prevMatchDay = activeDay ? (days.filter((d) => d < activeDay).at(-1) ?? null) : null;
+  const nextMatchDay = activeDay ? (days.find((d) => d > activeDay) ?? null) : null;
   const nowTimeLabel = activeDay !== null && activeDay === todayKey ? nowLabel : null;
   const eyebrowDay = activeDay === null ? '' : ` · ${formatDayLabel(activeDay)}`;
   const headerTitle = `${tournament.data?.title ?? '대회 운영'}${eyebrowDay}`;
@@ -327,7 +351,11 @@ export function OperationsBoardClient({ tournamentId }: Props) {
               </AdminButton>
               {publicView === null ? null : 'href' in publicView ? (
                 <>
-                  <ScoreboardEntryButton tournamentId={tournamentId} className={CONTROL_BUTTON} />
+                  <ScoreboardEntryButton
+                    tournamentId={tournamentId}
+                    defaultField={scoreboardDefaultField}
+                    className={CONTROL_BUTTON}
+                  />
                   <AdminLinkButton
                     href={publicView.href}
                     target="_blank"
@@ -353,6 +381,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           caption={caption}
           publicView={publicView}
           scoreboardTournamentId={publicView !== null && 'href' in publicView ? tournamentId : null}
+          scoreboardDefaultField={scoreboardDefaultField}
           isRefreshing={isRefreshing}
           onRefresh={refresh}
         />
@@ -406,58 +435,43 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2">
             {activeDay !== null ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                <AdminButton
-                  variant="secondary"
-                  size="sm"
-                  aria-label="전날 보기"
-                  onClick={() => setPickedDay(shiftDayKey(activeDay, -1))}
-                  className="px-2"
-                >
-                  <ChevronLeft size={16} aria-hidden="true" />
-                </AdminButton>
-                <input
-                  type="date"
-                  aria-label="날짜 이동"
-                  value={activeDay}
-                  onChange={(event) => {
-                    if (event.target.value) setPickedDay(event.target.value);
-                  }}
-                  className="min-h-[36px] md:h-[32px] md:min-h-[32px] rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none"
-                />
-                <AdminButton
-                  variant="secondary"
-                  size="sm"
-                  aria-label="다음 날 보기"
-                  onClick={() => setPickedDay(shiftDayKey(activeDay, 1))}
-                  className="px-2"
-                >
-                  <ChevronRight size={16} aria-hidden="true" />
-                </AdminButton>
-                <span className="min-w-20 px-1 text-center text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)]">
-                  {formatDayLabel(activeDay)}
-                </span>
-                {days.length > 1 ? (
-                  <>
-                    <AdminButton
-                      variant="secondary"
-                      size="sm"
-                      disabled={dayIndex <= 0}
-                      onClick={() => setPickedDay(days[dayIndex - 1])}
-                      icon={<ChevronLeft size={16} aria-hidden="true" />}
-                    >
-                      이전 경기일
-                    </AdminButton>
-                    <AdminButton
-                      variant="secondary"
-                      size="sm"
-                      disabled={dayIndex >= days.length - 1 || dayIndex === -1}
-                      onClick={() => setPickedDay(days[dayIndex + 1])}
-                    >
-                      다음 경기일
-                      <ChevronRight size={16} aria-hidden="true" />
-                    </AdminButton>
-                  </>
-                ) : null}
+                <div className="inline-flex items-center overflow-hidden rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)]">
+                  <AdminButton
+                    variant="ghost"
+                    size="sm"
+                    aria-label={hasMultiMatchDays ? '이전 경기일' : '전날 보기'}
+                    disabled={hasMultiMatchDays ? prevMatchDay === null : false}
+                    onClick={() => setPickedDay(hasMultiMatchDays ? prevMatchDay! : shiftDayKey(activeDay, -1))}
+                    className="rounded-none px-2"
+                  >
+                    <ChevronLeft size={16} aria-hidden="true" />
+                  </AdminButton>
+                  <div className="relative flex min-h-[36px] md:min-h-[32px] md:h-[32px] items-center border-x border-[var(--list-row-border)] px-2.5 hover:bg-[var(--surface-soft)] transition-colors">
+                    <Calendar size={14} aria-hidden="true" className="mr-1.5 shrink-0 text-[var(--text-muted)]" />
+                    <span className="whitespace-nowrap text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)]">
+                      {formatDayLabel(activeDay)}
+                    </span>
+                    <input
+                      type="date"
+                      aria-label="날짜 이동"
+                      value={activeDay}
+                      onChange={(event) => {
+                        if (event.target.value) setPickedDay(event.target.value);
+                      }}
+                      className="absolute left-0 top-0 h-full w-full cursor-pointer opacity-0"
+                    />
+                  </div>
+                  <AdminButton
+                    variant="ghost"
+                    size="sm"
+                    aria-label={hasMultiMatchDays ? '다음 경기일' : '다음 날 보기'}
+                    disabled={hasMultiMatchDays ? nextMatchDay === null : false}
+                    onClick={() => setPickedDay(hasMultiMatchDays ? nextMatchDay! : shiftDayKey(activeDay, 1))}
+                    className="rounded-none px-2"
+                  >
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </AdminButton>
+                </div>
                 {days.includes(todayKey) && activeDay !== todayKey ? (
                   <AdminButton variant="secondary" size="sm" onClick={() => setPickedDay(todayKey)}>
                     오늘
@@ -476,24 +490,32 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                 mode={multiPick ? 'multi' : 'single'}
                 selected={selectedKeys}
                 maxSelected={multiPick ? MAX_FIELD_COLUMNS : undefined}
+                warningFieldKeys={warningFieldKeys}
                 onChange={setFieldPick}
                 ariaLabel="구장 고르기"
               />
             ) : null}
-            <AdminButton
-              variant="secondary"
-              size="sm"
-              aria-pressed={onlyChecks}
-              onClick={() => setOnlyChecks((on) => !on)}
-              icon={<TriangleAlert size={14} aria-hidden="true" />}
-              className={
-                onlyChecks
-                  ? 'border border-[var(--orange500)] bg-[var(--tint-orange)] text-[var(--orange700)] hover:bg-[var(--orange50)]'
-                  : 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)]'
-              }
-            >
-              확인할 것 {checkCount}
-            </AdminButton>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <AdminButton
+                variant="secondary"
+                size="sm"
+                aria-pressed={onlyChecks}
+                onClick={() => setOnlyChecks((on) => !on)}
+                icon={<TriangleAlert size={14} aria-hidden="true" />}
+                className={
+                  onlyChecks
+                    ? 'border border-[var(--orange500)] bg-[var(--tint-orange)] text-[var(--orange700)] hover:bg-[var(--orange50)]'
+                    : 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)]'
+                }
+              >
+                확인할 것 {checkCount}
+              </AdminButton>
+              {hiddenCheckCount > 0 ? (
+                <span className="inline-flex min-h-[36px] md:min-h-[32px] items-center rounded-lg bg-[var(--tint-orange)] px-2.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--orange700)]">
+                  전체 {totalCheckCount}건 (다른 구장 {hiddenCheckCount}건)
+                </span>
+              ) : null}
+            </div>
             <div className="ml-auto w-full sm:w-auto sm:min-w-44">
               <SegmentedTabs
                 role="tablist"
@@ -664,12 +686,16 @@ export function OperationsBoardClient({ tournamentId }: Props) {
       <OpsFixtureTimeSheet card={timeCard} tournamentId={tournamentId} onClose={() => setTimeFixtureId(null)} />
       <OpsCalendarSlotSheet
         slot={slotTarget}
+        activeDay={activeDay}
         dayLabel={activeDay ? formatDayLabel(activeDay) : ''}
         cards={cards}
         busy={rescheduleBusy}
-        onAssignFixture={(fixtureId) => {
+        onAssignFixture={(fixtureId, timeLabel) => {
           if (!slotTarget) return;
-          void handleQuickReschedule(fixtureId, { fieldKey: slotTarget.fieldKey, timeLabel: slotTarget.timeLabel });
+          void handleQuickReschedule(fixtureId, {
+            fieldKey: slotTarget.fieldKey,
+            timeLabel: timeLabel ?? slotTarget.timeLabel,
+          });
         }}
         onClose={() => setSlotTarget(null)}
       />

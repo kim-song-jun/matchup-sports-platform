@@ -1,6 +1,8 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { AdminButton } from '@/components/admin';
 import { CoverImageUploader } from '@/components/admin/tournaments/cover-image-uploader';
+import { randomUuid } from '@/lib/uuid';
 import type {
   CampaignFaqForm,
   CampaignHighlightForm,
@@ -10,7 +12,7 @@ import type {
 
 const INPUT_CLASS = [
   'min-h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
-  'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
 ].join(' ');
 
 type CollectionsProps = {
@@ -46,17 +48,27 @@ export function TournamentCampaignEditorCollections({
         addDisabled={form.highlights.length >= 8}
         onAdd={() => onHighlightsChange([
           ...form.highlights,
-          { title: '', body: '', imageUrl: '' },
+          { _key: randomUuid(), title: '', body: '', imageUrl: '' },
         ])}
       >
         {form.highlights.map((item, index) => (
-          <div key={`highlight-${index}`} className="tm-on-tint rounded-xl bg-[var(--surface-soft)] p-4">
+          <div key={item._key ?? `highlight-${index}`} className="tm-on-tint rounded-xl bg-[var(--surface-soft)] p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <p className="text-xs font-semibold text-[var(--text-muted)]">참가할 이유 {index + 1}</p>
-              <RemoveButton
-                label={`참가할 이유 ${index + 1} 삭제`}
-                onClick={() => onHighlightsChange(form.highlights.filter((_, itemIndex) => itemIndex !== index))}
-              />
+              <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">참가할 이유 {index + 1}</p>
+              <div className="flex items-center gap-1">
+                <ReorderButtons
+                  upLabel={`참가할 이유 ${index + 1} 위로`}
+                  downLabel={`참가할 이유 ${index + 1} 아래로`}
+                  disableUp={index === 0}
+                  disableDown={index === form.highlights.length - 1}
+                  onUp={() => onHighlightsChange(moveItem(form.highlights, index, index - 1))}
+                  onDown={() => onHighlightsChange(moveItem(form.highlights, index, index + 1))}
+                />
+                <RemoveButton
+                  label={`참가할 이유 ${index + 1} 삭제`}
+                  onClick={() => onHighlightsChange(form.highlights.filter((_, itemIndex) => itemIndex !== index))}
+                />
+              </div>
             </div>
             <div className="grid gap-3">
               <CollectionField
@@ -95,16 +107,26 @@ export function TournamentCampaignEditorCollections({
         error={errors.faq}
         addLabel="FAQ 추가"
         addDisabled={form.faq.length >= 12}
-        onAdd={() => onFaqChange([...form.faq, { question: '', answer: '' }])}
+        onAdd={() => onFaqChange([...form.faq, { _key: randomUuid(), question: '', answer: '' }])}
       >
         {form.faq.map((item, index) => (
-          <div key={`faq-${index}`} className="tm-on-tint rounded-xl bg-[var(--surface-soft)] p-4">
+          <div key={item._key ?? `faq-${index}`} className="tm-on-tint rounded-xl bg-[var(--surface-soft)] p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <p className="text-xs font-semibold text-[var(--text-muted)]">FAQ {index + 1}</p>
-              <RemoveButton
-                label={`FAQ ${index + 1} 삭제`}
-                onClick={() => onFaqChange(form.faq.filter((_, itemIndex) => itemIndex !== index))}
-              />
+              <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">FAQ {index + 1}</p>
+              <div className="flex items-center gap-1">
+                <ReorderButtons
+                  upLabel={`FAQ ${index + 1} 위로`}
+                  downLabel={`FAQ ${index + 1} 아래로`}
+                  disableUp={index === 0}
+                  disableDown={index === form.faq.length - 1}
+                  onUp={() => onFaqChange(moveItem(form.faq, index, index - 1))}
+                  onDown={() => onFaqChange(moveItem(form.faq, index, index + 1))}
+                />
+                <RemoveButton
+                  label={`FAQ ${index + 1} 삭제`}
+                  onClick={() => onFaqChange(form.faq.filter((_, itemIndex) => itemIndex !== index))}
+                />
+              </div>
             </div>
             <div className="grid gap-3">
               <CollectionField
@@ -149,20 +171,21 @@ function EditorCollectionSection({
     <section className="grid gap-3" aria-label={`${title} 편집`}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-bold text-[var(--text-strong)]">{title}</h3>
-          <span className="text-xs text-[var(--text-muted)] tabular-nums">{count}</span>
+          <h3 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{title}</h3>
+          <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] tabular-nums">{count}</span>
         </div>
-        <button
+        <AdminButton
           type="button"
+          variant="secondary"
+          size="sm"
           disabled={addDisabled}
           onClick={onAdd}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[var(--surface-soft)] px-3 text-xs font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--border)] disabled:opacity-40"
+          icon={<Plus size={14} aria-hidden="true" />}
         >
-          <Plus size={14} aria-hidden="true" />
           {addLabel}
-        </button>
+        </AdminButton>
       </div>
-      {error ? <p className="text-xs text-[var(--red700)]" role="alert">{error}</p> : null}
+      {error ? <p className="text-[length:var(--font-size-caption)] text-[var(--red700)]" role="alert">{error}</p> : null}
       {children}
     </section>
   );
@@ -182,7 +205,7 @@ function CollectionField({
   readonly onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid gap-2 text-xs font-semibold text-[var(--text-body)]">
+    <label className="grid gap-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
       {label}
       {multiline ? (
         <textarea className={INPUT_CLASS} rows={3} maxLength={maxLength} value={value} onChange={(event) => onChange(event.target.value)} />
@@ -191,6 +214,53 @@ function CollectionField({
       )}
     </label>
   );
+}
+
+function ReorderButtons({
+  upLabel,
+  downLabel,
+  disableUp,
+  disableDown,
+  onUp,
+  onDown,
+}: {
+  readonly upLabel: string;
+  readonly downLabel: string;
+  readonly disableUp: boolean;
+  readonly disableDown: boolean;
+  readonly onUp: () => void;
+  readonly onDown: () => void;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={upLabel}
+        disabled={disableUp}
+        onClick={onUp}
+        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--card-surface)] hover:text-[var(--text-strong)] disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        <ArrowUp size={15} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label={downLabel}
+        disabled={disableDown}
+        onClick={onDown}
+        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--card-surface)] hover:text-[var(--text-strong)] disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        <ArrowDown size={15} aria-hidden="true" />
+      </button>
+    </>
+  );
+}
+
+function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
+  if (to < 0 || to >= items.length) return [...items];
+  const next = [...items];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
 }
 
 function RemoveButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }) {

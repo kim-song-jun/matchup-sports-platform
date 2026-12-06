@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { ActionMenu } from '@/components/v1-ui/action-menu';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { BRACKET_CANVAS_WIDE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
@@ -74,14 +74,15 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
       >
         <SegmentedTabs ariaLabel="대진 보기 방식" role="tablist" items={VIEW_ITEMS} activeId={view} className="w-36 shrink-0" onSelect={(id) => onViewChange(id === 'list' ? 'list' : 'canvas')} />
         {showReadOnlyFilter ? (
-          <button
+          <AdminButton
             type="button"
+            variant="secondary"
+            size="sm"
             aria-pressed={controls.unscheduledOnly}
-            className="tm-btn tm-btn-sm tm-btn-outline min-h-11"
             onClick={() => controls.setUnscheduledOnly(!controls.unscheduledOnly)}
           >
             {controls.unscheduledOnly ? '모든 경기 보기' : `시간 미정 경기만 보기 (${tools.unscheduledCount})`}
-          </button>
+          </AdminButton>
         ) : null}
         {showMenus ? (
           <div className={wide ? 'flex flex-wrap items-center gap-1' : 'grid w-full grid-cols-3 gap-2'}>
@@ -91,11 +92,11 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
                   label={menu.label}
                   actions={menu.actions}
                   trigger={(trigger) => (
-                    <Button variant={wide ? 'ghost' : 'outline'} size="md" className={wide ? undefined : 'w-full'} onClick={trigger.onToggle}
+                    <AdminButton variant={wide ? 'ghost' : 'secondary'} size="md" className={wide ? undefined : 'w-full'} onClick={trigger.onToggle}
                       aria-expanded={trigger['aria-expanded']} aria-haspopup={trigger['aria-haspopup']}>
                       {menu.label}
                       <ChevronDown size={16} aria-hidden="true" />
-                    </Button>
+                    </AdminButton>
                   )}
                 />
               </div>
@@ -112,7 +113,7 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
       {controls.unscheduledOnly ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="tm-text-caption text-[var(--text-muted)]">시간 미정 {tools.unscheduledCount}경기만 보는 중 ·</span>
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost min-h-11" onClick={() => controls.setUnscheduledOnly(false)}>모두 보기</button>
+          <AdminButton type="button" variant="ghost" size="sm" onClick={() => controls.setUnscheduledOnly(false)}>모두 보기</AdminButton>
         </div>
       ) : null}
       {tools.resetError ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{tools.resetError}</p> : null}

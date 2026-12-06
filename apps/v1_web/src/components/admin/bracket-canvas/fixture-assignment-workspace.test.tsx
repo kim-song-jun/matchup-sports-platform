@@ -303,18 +303,18 @@ describe('real fixture assignment API and shared editor', () => {
     await screen.findByLabelText(`${timeLabel('2026-11-21T01:45:00Z')}에 경기 배정`);
     expect(patches[2]).toEqual({ scheduledAt: '2026-11-21T01:45:00.000Z' });
   });
-  it('clears only the selected field and preserves the counterpart', async () => {
+  it('clears only the selected field and preserves the counterpart via direct unassign chip', async () => {
     show(); fireEvent.click(screen.getByRole('button', { name: '시간 배정' }));
-    selectAndApply(await screen.findByRole('group', { name: timeLabel(stamp) + ' 경기 해제' }), 'f1', '해제');
+    fireEvent.click(await screen.findByRole('button', { name: `${timeLabel(stamp)}에서 A조 1번 경기 배정 해제` }));
     await waitFor(() => expect(fixtures[0].scheduledAt).toBeNull());
     await waitFor(() => expect(screen.getByRole('button', { name: '구장 배정' })).toBeEnabled());
     expect(fixtures[0].fieldId).toBe('field-a');
     fireEvent.click(screen.getByRole('button', { name: '구장 배정' }));
-    selectAndApply(await screen.findByRole('group', { name: 'A구장 경기 해제' }), 'f1', '해제');
+    fireEvent.click(await screen.findByRole('button', { name: 'A구장에서 A조 1번 경기 배정 해제' }));
     await waitFor(() => expect(fixtures[0].fieldId).toBeNull());
     expect(patches).toEqual([{ scheduledAt: null }, { fieldId: null, venue: '' }]);
   });
-  it.each(['시간', '구장'] as const)('uses select all to assign and clear multiple fixtures: %s', async label => {
+  it.each(['시간', '구장'] as const)('uses select all to assign and direct chips to clear fixtures, with single header unassigned filter: %s', async label => {
     const isTime = label === '시간';
     const target = isTime ? timeLabel(times[1].scheduledAt) : 'B구장';
     const patch = isTime ? { scheduledAt: times[1].scheduledAt } : { fieldId: 'field-b' };
@@ -323,14 +323,12 @@ describe('real fixture assignment API and shared editor', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: label + ' 배정' }));
     const assign = within(await screen.findByRole('group', { name: target + '에 경기 배정' }));
+    expect(screen.getAllByRole('checkbox', { name: '미배정 경기만 보기' })).toHaveLength(1);
     fireEvent.click(assign.getByRole('checkbox', { name: '전체 선택' }));
     expect(patches).toEqual([]);
     fireEvent.click(assign.getByRole('button', { name: '선택한 2경기 배정' }));
-    const remove = within(await screen.findByRole('group', { name: target + ' 경기 해제' }));
-    await waitFor(() => expect(remove.getAllByRole('checkbox')).toHaveLength(3));
-    await waitFor(() => expect(remove.getByRole('checkbox', { name: '전체 선택' })).toBeEnabled());
-    fireEvent.click(remove.getByRole('checkbox', { name: '전체 선택' }));
-    fireEvent.click(remove.getByRole('button', { name: '선택한 2경기 해제' }));
+    fireEvent.click(await screen.findByRole('button', { name: `${target}에서 A조 1번 경기 배정 해제` }));
+    fireEvent.click(await screen.findByRole('button', { name: `${target}에서 A조 2번 경기 배정 해제` }));
     await waitFor(() => expect(patches).toEqual([patch, patch, clear, clear]));
     expect(fixtures.map(fixture => isTime ? fixture.fieldId : fixture.scheduledAt)).toEqual(counterparts);
   });

@@ -3,6 +3,7 @@
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useV1DeleteFixture, useV1UpdateFixture } from '@/hooks/use-v1-api';
 import { useV1AssignTournamentSlot, useV1QuickResult } from '@/hooks/use-v1-bracket-canvas';
@@ -181,7 +182,7 @@ export function BracketNodePanel({
           <div className="flex flex-col items-start gap-2">
             <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{DIRECT_SIDE_BLOCKED[teamChangeAccess]}</p>
             {teamChangeAccess === 'official' && canWrite ? (
-              <Link href={resultHref} className="tm-btn tm-btn-sm tm-btn-outline">결과 고치기</Link>
+              <Link href={resultHref} className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)]">결과 고치기</Link>
             ) : null}
           </div>
         );
@@ -285,7 +286,7 @@ export function BracketNodePanel({
       return (
         <div className="flex flex-col items-start gap-2">
           <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>라이브로 득점이 기록된 경기예요. 결과 화면에서 처리해 주세요.</p>
-          <Link href={resultHref} className="tm-btn tm-btn-sm tm-btn-outline">결과 화면 열기</Link>
+          <Link href={resultHref} className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)]">결과 화면 열기</Link>
         </div>
       );
     }
@@ -333,7 +334,7 @@ export function BracketNodePanel({
       inert={swapPending}
       aria-busy={swapPending}
       className={`flex min-h-0 flex-col ${sideColumn ? 'overflow-hidden' : ''}`}
-      style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface)', boxShadow: 'var(--shadow-dropdown)' }}
+      style={sideColumn ? { border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface)', boxShadow: 'var(--shadow-dropdown)' } : { background: 'var(--card-surface)' }}
     >
       <div className={`flex shrink-0 items-center justify-between gap-2 p-4 ${sideColumn ? 'border-b border-[var(--border)]' : 'pb-0'}`}>
         <h2 ref={titleRef} tabIndex={-1} className="tm-text-body-lg min-w-0 truncate font-bold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500" style={{ color: 'var(--text-strong)' }}>{title}</h2>
@@ -355,30 +356,20 @@ export function BracketNodePanel({
         </div>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="상세 구역 선택"
-        className={`flex shrink-0 flex-wrap gap-1 border-b border-[var(--border)] px-4 py-2`}
-      >
-        {(
-          [
+      <div className="shrink-0 border-b border-[var(--border)] px-4 py-2">
+        <SegmentedTabs
+          ariaLabel="상세 구역 선택"
+          role="tablist"
+          size="sm"
+          items={[
             { id: 'all', label: '전체' },
             { id: 'team', label: '팀·진출' },
             { id: 'schedule', label: '일정·정보' },
             { id: 'result', label: '점수·결과' },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={sectionFilter === tab.id}
-            onClick={() => setSectionFilter(tab.id)}
-            className={`tm-chip cursor-pointer ${sectionFilter === tab.id ? 'border-[var(--blue500)] bg-[var(--blue50)] font-semibold text-[var(--blue700)]' : ''}`}
-          >
-            {tab.label}
-          </button>
-        ))}
+          ]}
+          activeId={sectionFilter}
+          onSelect={(id) => setSectionFilter(id as typeof sectionFilter)}
+        />
       </div>
 
       <div

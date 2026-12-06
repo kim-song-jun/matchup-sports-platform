@@ -78,7 +78,7 @@ export function StagePlanVisualFlow({
   return (
     <section
       aria-label="단계별 구조 흐름도"
-      className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3.5"
+      className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3.5"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">

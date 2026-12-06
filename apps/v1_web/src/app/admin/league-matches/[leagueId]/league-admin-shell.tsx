@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import {
   AdminLeagueStatePill,
+  AdminLinkButton,
   AdminTableSkeleton,
   AdminToasts,
   useAdminToast,
@@ -167,12 +168,22 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
   ];
 
   const showScoreboardButton = series.isPublic && series.fixtures.length > 0;
+  const hasSeriesBridge = Boolean(series.seriesId);
   const hasPrimaryAction = canWrite && series.state === 'draft';
   const headerSecondaryButton =
-    'inline-flex h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+    'inline-flex h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2';
   const inlineActions =
-    canWrite || showScoreboardButton ? (
+    canWrite || showScoreboardButton || hasSeriesBridge ? (
       <>
+        {hasSeriesBridge && series.seriesId ? (
+          <AdminLinkButton
+            href={`/admin/league-series/${encodeURIComponent(series.seriesId)}`}
+            variant={series.state === 'completed' ? 'primary' : 'accent'}
+            size="md"
+          >
+            리그 체계 · 승강 관리
+          </AdminLinkButton>
+        ) : null}
         {canWrite ? (
           <LeagueRegistrationActions
             leagueId={leagueId}
@@ -209,7 +220,7 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
                   aria-expanded={expanded}
                   aria-haspopup={haspopup}
                   onClick={onToggle}
-                  className="inline-flex h-[40px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  className="inline-flex h-[40px] items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2"
                 >
                   <AdminLeagueStatePill state={series.state} status={series.lifecycleStatus} />
                   {!isOnHold && (

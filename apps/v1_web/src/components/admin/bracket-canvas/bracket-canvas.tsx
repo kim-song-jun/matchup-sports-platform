@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
+import { AdminButton } from '@/components/admin';
 import {
   CANVAS_PADDING,
   buildCanvasLayout,
@@ -61,7 +62,6 @@ const EDGE_STYLE: Record<CanvasEdgeKind, { dash: string | undefined }> = {
 const ZOOM_MIN = 0.4;
 const ZOOM_MAX = 1.5;
 const ZOOM_STEP = 0.15;
-const ZOOM_PRESETS = [0.5, 0.75, 1] as const;
 
 function clampZoom(value: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100));
@@ -101,6 +101,16 @@ function SingleBracketCanvas({
   }, [fullscreen]);
 
   const layout = useMemo(() => buildCanvasLayout({ groups, fixtures, slots }), [groups, fixtures, slots]);
+  const autoFittedRef = useRef(false);
+  useEffect(() => {
+    if (autoFittedRef.current) return;
+    const el = viewportRef.current;
+    if (!el || el.clientWidth <= 0 || layout.width <= 0) return;
+    autoFittedRef.current = true;
+    if (layout.width > el.clientWidth) {
+      setScale(clampZoom(Math.min(1, (el.clientWidth - 24) / layout.width)));
+    }
+  }, [layout.width]);
   const labelContext = useMemo(() => buildSideLabelContext(labelGroups ?? groups, labelFixtures ?? fixtures, slots), [labelGroups, labelFixtures, groups, fixtures, slots]);
   const fixturesById = useMemo(() => new Map(fixtures.map((fixture) => [fixture.id, fixture])), [fixtures]);
   const slotsById = useMemo(() => new Map(slots.map((slot) => [slot.id, slot])), [slots]);
@@ -216,52 +226,57 @@ function SingleBracketCanvas({
           <span className="tm-text-caption text-[var(--text-muted)]">빈 곳을 끌어 이동하거나 Ctrl+휠로 확대·축소할 수 있어요</span>
         )}
         <div className="flex shrink-0 items-center gap-1" role="toolbar" aria-label="대진 보기 배율">
-          <button
+          <AdminButton
             type="button"
-            className="tm-btn tm-btn-sm tm-btn-ghost min-h-[44px] min-w-[44px] px-2"
+            variant="ghost"
+            size="sm"
             aria-label="대진 축소"
             onClick={() => setScale((current) => clampZoom(current - ZOOM_STEP))}
+            className="min-w-[44px] px-2"
           >
             −
-          </button>
-          {ZOOM_PRESETS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => setScale(preset)}
-              aria-pressed={Math.abs(scale - preset) < 0.02}
-              className={`tm-btn tm-btn-sm min-h-[44px] px-2 tabular-nums ${
-                Math.abs(scale - preset) < 0.02 ? 'tm-btn-outline font-semibold text-[var(--blue600)]' : 'tm-btn-ghost'
-              }`}
-            >
-              {Math.round(preset * 100)}%
-            </button>
-          ))}
-          <button
+          </AdminButton>
+          <AdminButton
             type="button"
-            className="tm-btn tm-btn-sm tm-btn-ghost min-h-[44px] min-w-[44px] px-2"
+            variant="ghost"
+            size="sm"
+            onClick={() => setScale(1)}
+            aria-label="배율 100%로 재설정"
+            className="px-2 tabular-nums"
+          >
+            {Math.round(scale * 100)}%
+          </AdminButton>
+          <AdminButton
+            type="button"
+            variant="ghost"
+            size="sm"
             aria-label="대진 확대"
             onClick={() => setScale((current) => clampZoom(current + ZOOM_STEP))}
+            className="min-w-[44px] px-2"
           >
             +
-          </button>
-          <button
+          </AdminButton>
+          <AdminButton
             type="button"
-            className="tm-btn tm-btn-sm tm-btn-outline min-h-[44px] px-3"
+            variant="secondary"
+            size="sm"
             onClick={fitToViewport}
             aria-label="화면에 맞추기"
+            className="px-3"
           >
-            <span>맞춤</span>
-          </button>
-          <button
+            맞춤
+          </AdminButton>
+          <AdminButton
             type="button"
-            className="tm-btn tm-btn-sm tm-btn-outline min-h-[44px] px-3"
+            variant="secondary"
+            size="sm"
             onClick={() => setFullscreen((current) => !current)}
             aria-pressed={fullscreen}
             aria-label={fullscreen ? '전체화면 닫기' : '대진 전체화면'}
+            className="px-3"
           >
-            <span>{fullscreen ? '닫기' : '전체화면'}</span>
-          </button>
+            {fullscreen ? '닫기' : '전체화면'}
+          </AdminButton>
         </div>
       </div>
 
@@ -315,9 +330,10 @@ function SingleBracketCanvas({
           const bye = groups.find(group => group.id === position.groupId)?.groupTeams.find(row => row.id === position.id);
           return <button key={position.id} type="button" disabled={!onSelectManualBye}
             onClick={() => onSelectManualBye?.(position.groupId, position.id)}
-            className="absolute rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-3 text-left"
-            style={{ left: position.x, top: position.y, width: 232, height: position.height }}>
-            부전승 · {bye?.teamName ?? '팀 미정'} · {Number(bye?.sortOrder) + 1}번
+            className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-[var(--blue500)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500"
+            style={{ left: position.x, top: position.y, width: 232, height: position.height, background: bye?.registrationId ? 'var(--blue50)' : undefined }}>
+            <span className="inline-flex w-fit items-center rounded-md bg-[var(--tint-blue)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">부전승</span>
+            <span className="tm-text-label truncate font-semibold">{bye?.teamName ?? '팀 미정'} · {Number(bye?.sortOrder) + 1}번</span>
           </button>;
         })}
         {layout.byeNodes.map(position => {
@@ -335,9 +351,9 @@ function SingleBracketCanvas({
               const registrationId = event.dataTransfer.getData(REGISTRATION_DRAG_MIME);
               if (registrationId !== '') onAssignSlot(slot.id, registrationId);
             } : undefined}
-            className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500"
+            className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-[var(--blue500)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500"
             style={{ left: position.x, top: position.y, width: position.width, height: position.height, background: slot.registrationId !== null ? 'var(--blue50)' : undefined }}>
-            <span className="tm-text-caption text-[var(--text-muted)]">부전승</span><span className="tm-text-label truncate font-semibold">{slot.teamName ?? slot.label}</span>
+            <span className="inline-flex w-fit items-center rounded-md bg-[var(--tint-blue)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">부전승</span><span className="tm-text-label truncate font-semibold">{slot.teamName ?? slot.label}</span>
           </button>;
         })}
         {layout.nodes.map((position) => {

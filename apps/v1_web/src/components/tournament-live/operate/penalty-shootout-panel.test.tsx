@@ -46,6 +46,7 @@ function renderPanel(
     onFinish?: (options: { readonly override: boolean }) => void;
     onRecordKick?: (sideId: string, result: 'SCORED' | 'MISSED') => void;
     onUndoLastKick?: () => void;
+    onCancel?: () => void;
     policy?: { readonly earlyStop: boolean };
   } = {},
 ) {
@@ -53,6 +54,7 @@ function renderPanel(
   const onFinish = overrides.onFinish ?? vi.fn();
   const onRecordKick = overrides.onRecordKick ?? vi.fn();
   const onUndoLastKick = overrides.onUndoLastKick ?? vi.fn();
+  const onCancel = overrides.onCancel ?? vi.fn();
   const { unmount } = render(
     <PenaltyShootoutPanel
       sides={overrides.sides ?? [HOME, AWAY]}
@@ -62,12 +64,12 @@ function renderPanel(
       onRecordKick={onRecordKick}
       onUndoLastKick={onUndoLastKick}
       onFinish={onFinish}
-      onCancel={vi.fn()}
+      onCancel={onCancel}
       policy={overrides.policy ?? { earlyStop: true }}
       finishing={false}
     />,
   );
-  return { onSelectFirstKicker, onFinish, onRecordKick, onUndoLastKick, unmount };
+  return { onSelectFirstKicker, onFinish, onRecordKick, onUndoLastKick, onCancel, unmount };
 }
 
 describe('PenaltyShootoutPanel — 키보드 접근성', () => {
@@ -287,5 +289,61 @@ describe('PenaltyShootoutPanel — 결판 뒤 킥 입력', () => {
     renderPanel({ policy: { earlyStop: false }, firstKickSideId: HOME.id, kicks: lead.slice(0, 5) });
     expect(screen.getByRole('button', { name: /성공/ })).toBeEnabled();
     expect(screen.queryByText(/결판이 났어요/)).toBeNull();
+  });
+});
+
+describe('PenaltyShootoutPanel — 데이터 유실 가드 및 대비 토큰', () => {
+  const kick = (sideId: string, result: 'SCORED' | 'MISSED'): PenaltyKick => ({ sideId, result });
+
+  it('성공/실패 버튼은 라이트·다크 공용 고대비 토큰(--static-green/--static-red)을 쓴다', () => {
+    renderPanel({ firstKickSideId: HOME.id });
+    expect(screen.getByRole('button', { name: /성공/ })).toHaveClass('bg-[var(--static-green)]', 'text-[var(--static-white)]');
+    expect(screen.getByRole('button', { name: /실패/ })).toHaveClass('bg-[var(--static-red)]', 'text-[var(--static-white)]');
+  });
+
+  it('킥이 하나도 없고 선축도 없으면 배경 클릭으로 바로 닫힌다', async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderPanel();
+    const scrim = screen.getByRole('dialog', { name: '승부차기' }).parentElement as HTMLElement;
+
+    await user.click(scrim);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('선축 선택 후 또는 킥 기록 후에는 배경 클릭으로 닫히지 않는다', async () => {
+    const user = userEvent.setup();
+    const { onCancel, unmount } = renderPanel({ firstKickSideId: HOME.id });
+    await user.click(screen.getByRole('dialog', { name: '승부차기' }).parentElement as HTMLElement);
+    expect(onCancel).not.toHaveBeenCalled();
+    unmount();
+
+    const { onCancel: onCancelWithKicks } = renderPanel({
+      firstKickSideId: HOME.id,
+      kicks: [kick(HOME.id, 'SCORED')],
+    });
+    await user.click(screen.getByRole('dialog', { name: '승부차기' }).parentElement as HTMLElement);
+    expect(onCancelWithKicks).not.toHaveBeenCalled();
+  });
+
+  it('킥이 기록된 상태에서 X 버튼 또는 ESC를 누르면 확인 모달을 거친다', async () => {
+    const user = userEvent.setup();
+    const { onCancel } = renderPanel({
+      firstKickSideId: HOME.id,
+      kicks: [kick(HOME.id, 'SCORED'), kick(AWAY.id, 'MISSED')],
+    });
+
+    await user.click(screen.getByRole('button', { name: '승부차기 입력 닫기' }));
+    const confirmDialog = await screen.findByRole('dialog', { name: '승부차기 입력을 닫을까요?' });
+    expect(within(confirmDialog).getByText(/지금까지 기록한 2개의 킥이 모두 사라져요/)).toBeInTheDocument();
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await user.click(within(confirmDialog).getByRole('button', { name: '계속 입력' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '승부차기 입력을 닫을까요?' })).toBeNull());
+    expect(onCancel).not.toHaveBeenCalled();
+
+    await user.keyboard('{Escape}');
+    const escConfirmDialog = await screen.findByRole('dialog', { name: '승부차기 입력을 닫을까요?' });
+    await user.click(within(escConfirmDialog).getByRole('button', { name: '입력 닫기' }));
+    await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
   });
 });

@@ -6,7 +6,12 @@ import type { V1AdminTournamentReview } from '@/types/api';
 
 const hideMutate = vi.fn();
 const unhideMutate = vi.fn();
-const listHolder = vi.hoisted(() => ({ empty: false, items: null as V1AdminTournamentReview[] | null }));
+const listHolder = vi.hoisted(() => ({
+  empty: false,
+  items: null as V1AdminTournamentReview[] | null,
+  total: null as number | null,
+  lastParams: undefined as { page?: number; pageSize?: number; search?: string } | undefined,
+}));
 
 const review: V1AdminTournamentReview = {
   id: 'review-1',
@@ -23,16 +28,20 @@ const review: V1AdminTournamentReview = {
 };
 
 vi.mock('@/hooks/use-v1-api', () => ({
-  useV1AdminTournamentReviews: () => ({
-    data: listHolder.empty
-      ? { items: [], total: 0, page: 1, pageSize: 10 }
-      : { items: listHolder.items ?? [review], total: (listHolder.items ?? [review]).length, page: 1, pageSize: 10 },
-    isPending: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-    isFetching: false,
-  }),
+  useV1AdminTournamentReviews: (_id: string, params?: { page?: number; pageSize?: number; search?: string }) => {
+    listHolder.lastParams = params;
+    const items = listHolder.items ?? [review];
+    return {
+      data: listHolder.empty
+        ? { items: [], total: 0, page: params?.page ?? 1, pageSize: 10 }
+        : { items, total: listHolder.total ?? items.length, page: params?.page ?? 1, pageSize: 10 },
+      isPending: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+      isFetching: false,
+    };
+  },
   useV1HideReview: () => ({ mutate: hideMutate, isPending: false }),
   useV1UnhideReview: () => ({ mutate: unhideMutate, isPending: false }),
 }));
@@ -42,6 +51,8 @@ describe('ReviewsTab permissions', () => {
     vi.clearAllMocks();
     listHolder.empty = false;
     listHolder.items = null;
+    listHolder.total = null;
+    listHolder.lastParams = undefined;
   });
 
   it('shows review data without mutation affordances when the admin has read-only access', () => {
@@ -92,5 +103,23 @@ describe('ReviewsTab permissions', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: '공개로 전환' }));
     expect(unhideMutate).toHaveBeenCalledWith({ reviewId: 'review-2' }, expect.any(Object));
+  });
+
+  it('현재 페이지가 필터 결과 0건이어도 다음 페이지가 있으면 페이지네이션을 유지하고 필터 변경 시 1페이지로 초기화한다', async () => {
+    listHolder.items = [review];
+    listHolder.total = 15;
+    const user = userEvent.setup();
+    render(<ReviewsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: '2페이지' }));
+    expect(listHolder.lastParams?.page).toBe(2);
+
+    const group = screen.getByRole('group', { name: '리뷰 공개 상태 필터' });
+    await user.click(within(group).getByRole('button', { name: '숨김' }));
+
+    expect(listHolder.lastParams?.page).toBe(1);
+    expect(screen.getByText('현재 페이지에서 조건에 맞는 리뷰가 없어요')).toBeInTheDocument();
+    expect(screen.getByText('다른 페이지를 확인해 보세요.')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '리뷰 목록 페이지' })).toBeInTheDocument();
   });
 });

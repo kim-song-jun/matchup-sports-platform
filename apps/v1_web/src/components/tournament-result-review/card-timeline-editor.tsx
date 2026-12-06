@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import type { EditableCardEvent } from '@/lib/result-card-events';
+import { randomUuid } from '@/lib/uuid';
 import { needsPeriodChoice, periodLabel } from '@/shared/game-operations';
 
 type Props = {
@@ -18,24 +19,24 @@ export function CardTimelineEditor({ events, participants, periods, periodCount,
     onChange(events.map((event, i) => i === index ? { ...event, ...patch } : event));
   }
   return (
-    <section aria-label="카드 기록과 시간" style={{ marginBottom: 20 }}>
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <p className="tm-text-label" style={{ fontWeight: 600 }}>카드 기록과 시간</p>
-        <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" style={{ minHeight: 44 }}
+    <section aria-label="카드 기록과 시간" className="mb-5">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <p className="tm-text-label font-semibold">카드 기록과 시간</p>
+        <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px]"
           disabled={participants.length === 0} onClick={() => {
             const participant = participants[0];
             if (!participant) return;
-            onChange([...events, { id: crypto.randomUUID(), card: 'YELLOW',
+            onChange([...events, { id: randomUuid(), card: 'YELLOW',
               participantId: participant.participantId, sideId: participant.sideId,
               ...(periods[0] ? { period: periods[0].number } : {}) }]);
           }}>카드 추가</button>
       </div>
-      <p className="tm-text-caption mb-3" style={{ color: 'var(--text-muted)' }}>
+      <p className="tm-text-caption mb-3 text-[var(--text-muted)]">
         카드 기록을 바꾸면 참가자별 경고·퇴장 합계도 함께 바뀌어요. 모르는 시간은 비워 두세요.
       </p>
       <div className="flex flex-col gap-3">
         {events.map((event, index) => (
-          <fieldset key={event.id} className="tm-card p-3" style={{ minWidth: 0 }}>
+          <fieldset key={event.id} className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3">
             <legend className="tm-text-caption">{index + 1}번째 카드</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="col-span-2 sm:col-span-1 min-w-0">
@@ -81,7 +82,7 @@ export function CardTimelineEditor({ events, participants, periods, periodCount,
             </div>
           </fieldset>
         ))}
-        {events.length === 0 ? <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>등록된 카드가 없어요.</p> : null}
+        {events.length === 0 ? <p className="tm-text-caption text-[var(--text-muted)]">등록된 카드가 없어요.</p> : null}
       </div>
     </section>
   );

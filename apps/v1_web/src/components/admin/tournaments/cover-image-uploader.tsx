@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { useId, useRef } from 'react';
+import { AdminButton } from '@/components/admin';
 import { isOptimizableImagePath, publicAssetPath } from '@/lib/assets';
 
 const COVER_EXAMPLE = '/mock/generated/futsal-rooftop.webp';
@@ -52,7 +53,7 @@ export function CoverImageUploader({
             대회 상세·목록 어디에도 와이드 히어로 사용처가 없음)를 그대로 반영해 1:1로 맞춘다.
             이전 16:9 미리보기는 관리자가 가로로 프레이밍한 사진을 업로드하게 유도했지만 실제
             화면에선 좌우가 크게 잘려 나가는 미리보기-실사용 불일치가 있었다. */}
-        <div className="relative aspect-square overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--grey50)]">
+        <div className="relative aspect-square overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card-surface-muted)]">
           {/* 커버 예시 사진과 "정사각형으로 표시" 오버레이는 커버(cover) 전용 안내다 —
               contain(로고) 모드의 빈 상태에서 그대로 노출되면 엉뚱한 예시·설명이 된다. */}
           {value || previewFit === 'cover' ? (
@@ -72,9 +73,17 @@ export function CoverImageUploader({
             </div>
           )}
           {!value && previewFit === 'cover' ? (
-            <div className="absolute inset-0 grid place-items-center bg-black/20 px-4 text-center text-xs font-semibold text-white">
+            <div className="pointer-events-none absolute inset-0 grid place-items-center bg-[var(--scrim-dark-32)] px-4 text-center text-[length:var(--font-size-caption)] font-semibold text-white">
               업로드 전 예시 · 목록·상세에 정사각형으로 표시돼요
             </div>
+          ) : null}
+          {!locked ? (
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              aria-label={`${label} 미리보기 눌러서 ${value ? '변경' : '선택'}`}
+              className="absolute inset-0 cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
+            />
           ) : null}
         </div>
         <div className="flex flex-col items-start gap-2">
@@ -92,27 +101,31 @@ export function CoverImageUploader({
               event.target.value = '';
             }}
           />
-          <button
+          <AdminButton
             type="button"
+            variant="accent"
+            size="md"
             onClick={() => inputRef.current?.click()}
             disabled={locked}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--card-surface)] px-4 text-sm font-semibold text-[var(--blue700)] transition-colors hover:bg-[var(--tint-blue)] disabled:opacity-50"
+            icon={<ImagePlus size={16} aria-hidden="true" />}
+            className="min-h-[44px]"
           >
-            <ImagePlus size={16} aria-hidden="true" />
             {uploading ? '업로드 중…' : value ? '이미지 변경' : '이미지 선택'}
-          </button>
+          </AdminButton>
           {value ? (
-            <button
+            <AdminButton
               type="button"
+              variant="ghost"
+              size="md"
               onClick={onClear}
               disabled={locked}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-[var(--text-caption)] transition-colors hover:bg-[var(--red50)] hover:text-[var(--red700)] disabled:opacity-50"
+              icon={<Trash2 size={16} aria-hidden="true" />}
+              className="min-h-[44px] text-[var(--text-caption)] hover:bg-[var(--red50)] hover:text-[var(--red700)]"
             >
-              <Trash2 size={16} aria-hidden="true" />
               이미지 제거
-            </button>
+            </AdminButton>
           ) : null}
-          <p className="text-xs leading-5 text-[var(--text-caption)]">
+          <p className="text-[length:var(--font-size-caption)] leading-5 text-[var(--text-caption)]">
             {helperText}
           </p>
         </div>

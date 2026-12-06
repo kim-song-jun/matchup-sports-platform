@@ -3,7 +3,7 @@
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { useId, useState, type ReactNode } from 'react';
 import { ChevronLeft, Trash2 } from 'lucide-react';
-import type { AdminToastVariant } from '@/components/admin';
+import { AdminButton, type AdminToastVariant } from '@/components/admin';
 import { StatusChip } from '@/components/v1-ui/status-chip';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useV1AssignFixtureField, useV1DeleteFixture, useV1UpdateFixture } from '@/hooks/use-v1-api';
@@ -71,7 +71,7 @@ function SideRow({ label, side, canPick, onPick }: { label: string; side: Mobile
   const note = side.source === 'feeder' ? SIDE_SOURCE_NOTE.feeder : !hasTeam(side) && side.source === 'direct' ? SIDE_SOURCE_NOTE.direct : null;
   const verb = hasTeam(side) ? '바꾸기' : '고르기';
   return (
-    <li className="flex min-h-[44px] flex-col justify-center gap-0.5 rounded-xl bg-[var(--grey50)] px-3 py-2">
+    <li className="flex min-h-[44px] flex-col justify-center gap-0.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2">
       <div className="flex items-center gap-3">
         <span className="shrink-0 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{label}</span>
         <span
@@ -80,9 +80,9 @@ function SideRow({ label, side, canPick, onPick }: { label: string; side: Mobile
           {sideDisplayName(side)}
         </span>
         {canPick ? (
-          <button type="button" onClick={onPick} aria-label={`${label} 팀 ${verb}`} className="tm-btn tm-btn-sm tm-btn-outline min-h-[44px] shrink-0">
+          <AdminButton type="button" variant="secondary" size="sm" onClick={onPick} aria-label={`${label} 팀 ${verb}`} className="shrink-0">
             {hasTeam(side) ? '바꾸기' : '팀 고르기'}
-          </button>
+          </AdminButton>
         ) : null}
       </div>
       {note ? <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{note}</span> : null}
@@ -141,7 +141,7 @@ function ResultSection({ node, competitionId, scope, canWrite, showToast, onDone
         <Note>득점 기록이 있는 경기는 결과 화면에서 고쳐요.</Note>
         <Link
           href={resultsHref(adminLiveBase(competitionId), node.fixtureId)}
-          className="tm-btn tm-btn-md tm-btn-outline min-h-[44px]"
+          className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)]"
         >
           결과 고치기
         </Link>
@@ -151,7 +151,7 @@ function ResultSection({ node, competitionId, scope, canWrite, showToast, onDone
 
   return (
     <div className="flex flex-col gap-3">
-      {node.quickEntered ? <Note>어드민 빠른 입력으로 확정한 결과예요. 득점자는 기록되지 않았어요.</Note> : null}
+      {node.quickEntered ? <Note>빠른 점수 입력으로 확정한 결과예요. 득점자는 기록되지 않았어요.</Note> : null}
       <BracketResultActions
         tournamentId={competitionId}
         fixtureId={node.fixtureId}
@@ -185,9 +185,9 @@ function TeamPickerView({ sideLabel, heading, currentRegistrationId, options, hi
       <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
         {extractErrorMessage(registrationsState.error, '참가팀을 불러오지 못했어요.')}
       </p>
-      <button type="button" onClick={registrationsState.onRetry} className="tm-btn tm-btn-sm tm-btn-outline min-h-[44px]">
+      <AdminButton type="button" variant="secondary" size="sm" onClick={registrationsState.onRetry}>
         다시 시도
-      </button>
+      </AdminButton>
     </div>
   );
   const shown = options.filter((option) => option.registrationId !== currentRegistrationId);
@@ -230,22 +230,22 @@ function TeamPickerView({ sideLabel, heading, currentRegistrationId, options, hi
 
   return (
     <div className="flex flex-col gap-3 pb-1">
-      <button type="button" onClick={onBack} className="tm-btn tm-btn-sm tm-btn-ghost min-h-[44px] self-start">
-        <ChevronLeft size={16} aria-hidden="true" />
+      <AdminButton type="button" variant="ghost" size="sm" onClick={onBack} className="self-start" icon={<ChevronLeft size={16} aria-hidden="true" />}>
         경기로 돌아가기
-      </button>
+      </AdminButton>
       <p className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
         {sideLabel} · {heading}
       </p>
       {currentRegistrationId !== null ? (
-        <button
+        <AdminButton
           type="button"
+          variant="secondary"
+          size="md"
           disabled={!ready || pending}
           onClick={() => onSubmit(null)}
-          className="tm-btn tm-btn-md tm-btn-outline min-h-[44px]"
         >
           현재 팀 비우기
-        </button>
+        </AdminButton>
       ) : null}
       {list}
       {hiddenNote ? <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{hiddenNote}</p> : null}
@@ -393,13 +393,13 @@ function MobileFieldSetting({ node, competitionId, showToast }: MobileNodeSheetB
     <CompetitionFieldPicker tournamentId={competitionId} value={fieldId} onChange={setFieldId} disabled={pending}
       allowNew={false} emptyLabel="등록된 구장을 선택해 주세요" />
     {error ? <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>{error}</p> : null}
-    <button type="button" className="tm-btn tm-btn-md tm-btn-outline" disabled={pending || !fieldId || fieldId === (node.fieldId ?? '')}
+    <AdminButton type="button" variant="secondary" size="md" disabled={pending || !fieldId || fieldId === (node.fieldId ?? '')}
       onClick={() => {
         setError(null);
         const options = { onSuccess: () => showToast('구장을 저장했어요.'),
           onError: (err: unknown) => setError(extractErrorMessage(err, '구장을 저장하지 못했어요.')) };
         if (fieldId) assign.mutate({ fixtureId: node.fixtureId, fieldId }, options);
-      }}>{pending ? '저장 중…' : '구장 저장'}</button>
+      }}>{pending ? '저장 중…' : '구장 저장'}</AdminButton>
   </section>;
 }
 

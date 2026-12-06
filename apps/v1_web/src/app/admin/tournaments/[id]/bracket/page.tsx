@@ -146,7 +146,7 @@ function BracketPageBody() {
               }}
             />
           ) : null}
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className={tournament?.stagePlan ? 'grid gap-3 sm:hidden' : 'grid gap-3 sm:grid-cols-2'}>
             <label className="grid gap-1 tm-text-label">단계
               <select className="tm-input" value={stage.key} onChange={event => { setStageKey(event.target.value); setPoolKey(''); }}>
                 {stages.map(item => <option key={item.key} value={item.key}>{item.name}</option>)}
@@ -221,16 +221,18 @@ function BracketPageBody() {
               </span>
             ) : null}
           </div>
-          {canSwitchFormat && (
+          {canSwitchFormat && (staged || !(view === 'canvas' && tools.isEmpty)) && (
             <div className="flex items-center gap-2 shrink-0">
               {staged && (
                 <AdminButton size="sm" variant="secondary" onClick={() => openStagePool('')}>
                   단계·편성 편집
                 </AdminButton>
               )}
-              <AdminButton size="sm" variant="accent" onClick={() => setFormatSwitchOpen(true)}>
-                방식·팀 수 변경
-              </AdminButton>
+              {!(view === 'canvas' && tools.isEmpty) && (
+                <AdminButton size="sm" variant="accent" onClick={() => setFormatSwitchOpen(true)}>
+                  방식·팀 수 변경
+                </AdminButton>
+              )}
             </div>
           )}
         </div>

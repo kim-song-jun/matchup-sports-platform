@@ -48,7 +48,7 @@ describe('EventToasts — 액션 버튼 지원', () => {
     render(<Harness />);
     act(() => screen.getByRole('button', { name: '띄우기' }).click());
     const status = screen.getByRole('status');
-    expect(status).toHaveClass('bg-[var(--green700)]');
+    expect(status).toHaveClass('bg-[var(--static-green)]', 'text-[var(--static-white)]');
     act(() => {
       vi.advanceTimersByTime(3000);
       status.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
@@ -84,6 +84,17 @@ describe('EventToasts — 액션 버튼 지원', () => {
     const description = screen.getByText('잘못 눌렀으면 5초 안에 되돌려요');
     expect(screen.getByRole('status')).toContainElement(description);
     expect(message.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('danger 톤은 --static-red 와 --static-white 를 쓰고, placement="overlay" 는 절대 위치 배치를 쓴다', () => {
+    const { result } = renderHook(() => useEventToast());
+    act(() => {
+      result.current.showToast('저장에 실패했어요', { tone: 'danger' });
+    });
+    render(<EventToasts placement="overlay" toasts={result.current.toasts} />);
+    const status = screen.getByRole('status');
+    expect(status).toHaveClass('bg-[var(--static-red)]', 'text-[var(--static-white)]');
+    expect(status.parentElement).toHaveClass('absolute', 'top-full');
   });
 });
 

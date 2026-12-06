@@ -27,7 +27,7 @@ export function LeagueTemplatePreview({ leagueId, request, selectedDates }: Leag
   const hasGaps = checks !== null && (checks.duplicateMeetings > 0 || checks.missingMeetings > 0);
 
   return (
-    <section aria-labelledby="league-template-preview-title" className="w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4">
+    <section aria-labelledby="league-template-preview-title" className="w-full rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
       <h3 id="league-template-preview-title" className="mb-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
         생성 미리보기
       </h3>

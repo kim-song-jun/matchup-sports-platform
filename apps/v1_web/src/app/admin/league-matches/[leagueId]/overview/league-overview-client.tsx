@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { CheckCircle2, ChevronRight, Circle } from 'lucide-react';
-import { AdminKpiCard, AdminKpiGridSkeleton } from '@/components/admin';
+import { AdminKpiCard, AdminKpiGridSkeleton, AdminLinkButton } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useLeagueSettings } from '@/hooks/use-league-settings';
 import { useV1AdminLeagueMatch, useV1AdminLeagueTeams } from '@/hooks/use-v1-api';
@@ -140,7 +140,7 @@ export function LeagueOverviewClient({ leagueId }: { leagueId: string }) {
                 <li key={item.label}>
                   <Link
                     href={item.href}
-                    className="group flex min-h-[52px] items-center justify-between gap-3 py-2.5 transition-colors hover:bg-[var(--surface-soft)]/60 rounded-xl px-2 -mx-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                    className="group flex min-h-[52px] items-center justify-between gap-3 py-2.5 transition-colors hover:bg-[var(--surface-soft)]/60 rounded-xl px-2 -mx-2 focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2"
                   >
                     <div className="flex min-w-0 items-start gap-2.5">
                       {item.done ? (
@@ -193,6 +193,16 @@ export function LeagueOverviewClient({ leagueId }: { leagueId: string }) {
               </dd>
             </div>
           </dl>
+          {data.seriesId ? (
+            <AdminLinkButton
+              href={`/admin/league-series/${encodeURIComponent(data.seriesId)}`}
+              variant={data.state === 'completed' ? 'primary' : 'accent'}
+              size="md"
+              className="mt-1 w-full justify-center"
+            >
+              리그 체계 · 승강 관리
+            </AdminLinkButton>
+          ) : null}
         </section>
       </div>
     </div>

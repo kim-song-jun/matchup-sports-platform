@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { AlertBanner, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { initialStagePlan, rankedLeagueStagePlan, stagePlanCounts, stagePlanError } from '@/lib/stage-plan';
@@ -147,6 +147,33 @@ export function StagePlanEditor({ value, onChange, disabled = false }: { value: 
       ),
     });
   };
+  const autoConnectSources = (si: number, pi: number, pool: StagePool) => {
+    const prevPools = value.stages[si - 1]?.pools ?? [];
+    const earlierPools = value.stages.slice(0, si).flatMap((stage) => stage.pools);
+    const usedBySiblings = new Set(
+      (value.stages[si]?.pools ?? [])
+        .filter((_, idx) => idx !== pi)
+        .flatMap((sibling) => sibling.sources.map((src) => `${src.poolKey}:${src.rank}`)),
+    );
+    const ordered: { poolKey: string; rank: number }[] = [];
+    const collectRoundRobin = (poolList: StagePool[]) => {
+      const maxCap = poolList.reduce((max, item) => Math.max(max, item.capacity), 0);
+      for (let rank = 1; rank <= maxCap; rank++) {
+        for (const origin of poolList) {
+          if (rank > origin.capacity) continue;
+          const id = `${origin.key}:${rank}`;
+          if (usedBySiblings.has(id)) continue;
+          if (!ordered.some((item) => item.poolKey === origin.key && item.rank === rank)) {
+            ordered.push({ poolKey: origin.key, rank });
+          }
+        }
+      }
+    };
+    collectRoundRobin(prevPools);
+    if (ordered.length < pool.capacity) collectRoundRobin(earlierPools);
+    const sources = Array.from({ length: pool.capacity }, (_, idx) => ordered[idx] ?? { poolKey: '', rank: 1 });
+    edit(si, pi, { sources });
+  };
   const addStage = () => {
     onChange({
       ...value,
@@ -162,10 +189,10 @@ export function StagePlanEditor({ value, onChange, disabled = false }: { value: 
     <fieldset disabled={disabled} className="space-y-5 min-w-0">
       <label className="flex min-h-11 items-center gap-2 tm-text-label"><input type="checkbox" checked={value.autoAdvance === true} onChange={e => onChange({ ...value, autoAdvance: e.target.checked })} />공식 순위가 확정되면 다음 단계 참가팀 자동 확정 · 동률은 운영자가 결정</label>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="neutral" onClick={() => void applyPreset(initialStagePlan())}>단일 리그로 시작</Button>
-        <Button type="button" variant="neutral" onClick={() => void applyPreset(groupToKnockoutStagePlan(counts.teams))}>조별리그 → 결선 토너먼트</Button>
-        <Button type="button" variant="neutral" onClick={() => void applyPreset(topBottomFinalsStagePlan(counts.teams))}>조별리그 → 상위·하위 결선</Button>
-        <Button type="button" variant="neutral" onClick={() => void applyPreset(rankedLeagueStagePlan())}>20팀 순위별 리그 템플릿</Button>
+        <AdminButton type="button" variant="secondary" onClick={() => void applyPreset(initialStagePlan())}>단일 리그로 시작</AdminButton>
+        <AdminButton type="button" variant="secondary" onClick={() => void applyPreset(groupToKnockoutStagePlan(counts.teams))}>조별리그 → 결선 토너먼트</AdminButton>
+        <AdminButton type="button" variant="secondary" onClick={() => void applyPreset(topBottomFinalsStagePlan(counts.teams))}>조별리그 → 상위·하위 결선</AdminButton>
+        <AdminButton type="button" variant="secondary" onClick={() => void applyPreset(rankedLeagueStagePlan())}>20팀 순위별 리그 템플릿</AdminButton>
       </div>
       <StagePlanVisualFlow
         plan={value}
@@ -186,7 +213,7 @@ export function StagePlanEditor({ value, onChange, disabled = false }: { value: 
             else poolRefs.current.delete(pool.key);
           }}
           open={stage.pools.length === 1}
-          className="group min-w-0 space-y-3 rounded-xl bg-[var(--surface-soft)] p-4"
+          className="group min-w-0 space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4"
         >
           <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 tm-text-label"><span>{pool.name} · {pool.capacity}팀 · {pool.format === 'league' ? '풀리그' : '토너먼트'}</span><ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
           <div className="grid gap-3 sm:grid-cols-2"><label className="tm-text-label">편성 이름<input className={stageControl} maxLength={60} value={pool.name} onChange={e => edit(si, pi, { name: e.target.value })} /></label>
@@ -197,14 +224,32 @@ export function StagePlanEditor({ value, onChange, disabled = false }: { value: 
           {pool.format === 'knockout' && pool.capacity === 6 && <label className="flex min-h-11 items-center gap-2 tm-text-label"><input type="checkbox" checked={pool.sixTeamFinalBye === true} onChange={e => edit(si, pi, { sixTeamFinalBye: e.target.checked, thirdPlace: false, sixTeamDirectFinalOrder: undefined })} />6강 결승 직행 · 첫 경기 승자 3팀 중 성적 비교 · 동률은 운영자 결정</label>}
           {pool.sixTeamFinalBye && <SixTeamOrderEditor order={pool.sixTeamDirectFinalOrder ?? [...DEFAULT_SIX_TEAM_DIRECT_FINAL_ORDER]} onChange={order => edit(si, pi, { sixTeamDirectFinalOrder: order })} />}
           {si === value.stages.length - 1 && <label className="block tm-text-label">전체 순위 시작 번호 · 비우면 편성 순위만 표시<input className={stageControl} type="number" min={1} max={counts.teams} value={pool.overallRankStart ?? ''} onChange={e => edit(si, pi, { overallRankStart: e.target.value === '' ? undefined : Number(e.target.value) })} /><span className="tm-text-caption">이 편성의 1위부터 {pool.format === 'league' ? pool.capacity : pool.thirdPlace ? 4 : 2}개 순위를 전체 순위 구간에 연결해요.</span></label>}
-          {si > 0 && <fieldset className="space-y-3"><legend className="tm-text-label">진출 출처 · 시드 순서</legend>{pool.sources.map((source, index) => <StageSourceEditor key={index} source={source} index={index} origins={value.stages.slice(0, si).flatMap(stage => stage.pools.map(pool => ({ ...pool, name: `${stage.name} · ${pool.name}` })))} onChange={next => edit(si, pi, { sources: pool.sources.map((old, i) => i === index ? next : old) })} />)}</fieldset>}
+          {si > 0 && (
+            <fieldset className="space-y-3">
+              <legend className="tm-text-label">진출 출처 · 시드 순서</legend>
+              <div>
+                <AdminButton type="button" variant="secondary" size="sm" onClick={() => autoConnectSources(si, pi, pool)}>
+                  이전 단계 순위로 자동 연결
+                </AdminButton>
+              </div>
+              {pool.sources.map((source, index) => (
+                <StageSourceEditor
+                  key={index}
+                  source={source}
+                  index={index}
+                  origins={value.stages.slice(0, si).flatMap(stage => stage.pools.map(pool => ({ ...pool, name: `${stage.name} · ${pool.name}` })))}
+                  onChange={next => edit(si, pi, { sources: pool.sources.map((old, i) => i === index ? next : old) })}
+                />
+              ))}
+            </fieldset>
+          )}
           {si > 0 && pool.format === 'knockout' && pool.capacity === 12 && <label className="flex min-h-11 items-center gap-2 tm-text-label"><input type="checkbox" checked={pool.seeding === 'cross_group_top_three'} onChange={event => edit(si, pi, { seeding: event.target.checked ? 'cross_group_top_three' : 'fixed' })} />4개 조 1~3위 교차 시드 · 조 1위 부전승 · 같은 조 재대결 회피</label>}
-          <Button type="button" variant="neutral" disabled={stage.pools.length === 1} onClick={() => onChange({ ...value, stages: value.stages.map((s, i) => i === si ? { ...s, pools: s.pools.filter(p => p.key !== pool.key) } : s) })}>편성 삭제</Button>
+          <AdminButton type="button" variant="secondary" disabled={stage.pools.length === 1} onClick={() => onChange({ ...value, stages: value.stages.map((s, i) => i === si ? { ...s, pools: s.pools.filter(p => p.key !== pool.key) } : s) })}>편성 삭제</AdminButton>
         </details>)}
-        <div className="flex flex-wrap gap-2"><Button type="button" variant="neutral" disabled={stage.pools.length >= 16} onClick={() => onChange({ ...value, stages: value.stages.map((s, i) => i === si ? { ...s, pools: [...s.pools, makePool(`편성 ${s.pools.length + 1}`, si)] } : s) })}>편성 추가</Button>
-        <Button type="button" variant="neutral" disabled={value.stages.length === 1} onClick={() => onChange({ ...value, stages: value.stages.filter(s => s.key !== stage.key) })}>단계 삭제</Button></div>
+        <div className="flex flex-wrap gap-2"><AdminButton type="button" variant="secondary" disabled={stage.pools.length >= 16} onClick={() => onChange({ ...value, stages: value.stages.map((s, i) => i === si ? { ...s, pools: [...s.pools, makePool(`편성 ${s.pools.length + 1}`, si)] } : s) })}>편성 추가</AdminButton>
+        <AdminButton type="button" variant="secondary" disabled={value.stages.length === 1} onClick={() => onChange({ ...value, stages: value.stages.filter(s => s.key !== stage.key) })}>단계 삭제</AdminButton></div>
       </section>)}
-      <Button type="button" variant="neutral" disabled={value.stages.length >= 8} onClick={() => onChange({ ...value, stages: [...value.stages, { key: randomUuid(), name: `${value.stages.length + 1}단계`, pools: [makePool('본선 편성', value.stages.length)] }] })}>다음 단계 추가</Button>
+      <AdminButton type="button" variant="secondary" disabled={value.stages.length >= 8} onClick={() => onChange({ ...value, stages: [...value.stages, { key: randomUuid(), name: `${value.stages.length + 1}단계`, pools: [makePool('본선 편성', value.stages.length)] }] })}>다음 단계 추가</AdminButton>
     </fieldset>
     <p className="tm-text-body font-semibold" role="status">모집 {counts.teams}팀 · {value.stages.length}단계 · 예상 {counts.fixtures}경기</p>
     {error && <AlertBanner tone="warning" message={error} />}{ConfirmModal}

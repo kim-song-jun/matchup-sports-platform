@@ -180,6 +180,20 @@ describe('TournamentOverviewSection — 채워야 할 설정', () => {
     expect(screen.getByText('비어 있는 설정이 없어요.')).toBeInTheDocument();
   });
 
+  it('종료된 대회는 비어 있는 설정 메시지 대신 대회 마무리 체크리스트 카드를 보여준다', () => {
+    renderWith({ status: 'completed' });
+
+    expect(screen.queryByText('비어 있는 설정이 없어요.')).not.toBeInTheDocument();
+    const wrapUp = screen.getByRole('region', { name: '대회 마무리 체크리스트' });
+    const hrefs = within(wrapUp).getAllByRole('link').map((el) => el.getAttribute('href'));
+    expect(hrefs).toEqual([
+      `${BASE}/statistics`,
+      `${BASE}/awards`,
+      `${BASE}/reviews`,
+      '/admin/live/tournament-1/videos',
+    ]);
+  });
+
   it('여러 단계 초안의 단계 구성 항목은 대진 탭 링크다', () => {
     renderWith({ status: 'draft', format: 'league_knockouts', stagePlan: { version: 1, stages: [] } as StagePlan });
 

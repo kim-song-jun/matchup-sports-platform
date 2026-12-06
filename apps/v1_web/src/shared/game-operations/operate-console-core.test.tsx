@@ -1621,15 +1621,15 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       );
     }
 
-    /** 일시 중지 상태에서 재개 확인 창을 연 뒤, 창이 떠 있는 동안 콘솔 상태를 바꾸고 확인을 누른다. */
-    async function confirmResumeAfter(change: Record<string, unknown>, actorRole?: string) {
-      secondHalf('PAUSED', {}, actorRole);
+    /** 후반 진행 중 ‘후반 종료’ 확인 창을 연 뒤, 창이 떠 있는 동안 콘솔 상태를 바꾸고 확인을 누른다. */
+    async function confirmEndPeriodAfter(change: Record<string, unknown>, actorRole?: string) {
+      secondHalf('LIVE', {}, actorRole);
       const view = render(<CoreHarness />);
-      fireEvent.click(screen.getByRole('button', { name: '재개' }));
+      fireEvent.click(screen.getByRole('button', { name: '후반 종료' }));
       const dialog = await screen.findByRole('dialog');
-      secondHalf('PAUSED', change, actorRole);
+      secondHalf('LIVE', change, actorRole);
       view.rerender(<CoreHarness />);
-      fireEvent.click(within(dialog).getByRole('button', { name: '재개' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: '후반 종료' }));
     }
 
     it('후반이 뛰는 중에도 더보기 시트로 일찍 끝내기와 몰수·중단으로 끝내기에 닿는다', () => {
@@ -1661,30 +1661,30 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       expect(screen.getByRole('button', { name: /^골/ })).toBeEnabled();
     });
 
-    it('확인 창이 떠 있는 사이 연결이 끊기면 재개를 보내지 않고, 보내지 않았다고 알린다', async () => {
-      await confirmResumeAfter({ connectionStatus: 'disconnected' });
+    it('확인 창이 떠 있는 사이 연결이 끊기면 후반 종료를 보내지 않고, 보내지 않았다고 알린다', async () => {
+      await confirmEndPeriodAfter({ connectionStatus: 'disconnected' });
 
       expect(
-        await findConsoleNotice('실시간 연결이 끊겨 있어 ‘재개’ 요청을 보내지 않았어요. 연결되면 다시 눌러 주세요.'),
+        await findConsoleNotice('실시간 연결이 끊겨 있어 ‘후반 종료’ 요청을 보내지 않았어요. 연결되면 다시 눌러 주세요.'),
       ).toBeInTheDocument();
       expect(testFixtures.sendCommand).not.toHaveBeenCalled();
     });
 
-    it('확인 창이 떠 있는 사이 기록 권한이 만료되면 재개를 보내지 않고, 그 이유를 알린다', async () => {
-      await confirmResumeAfter({ takeover: { status: 'expired' } });
+    it('확인 창이 떠 있는 사이 기록 권한이 만료되면 후반 종료를 보내지 않고, 그 이유를 알린다', async () => {
+      await confirmEndPeriodAfter({ takeover: { status: 'expired' } });
 
       expect(
-        await findConsoleNotice('기록 권한을 다시 확인하는 중이라 ‘재개’ 요청을 보내지 않았어요. 권한을 받으면 다시 눌러 주세요.'),
+        await findConsoleNotice('기록 권한을 다시 확인하는 중이라 ‘후반 종료’ 요청을 보내지 않았어요. 권한을 받으면 다시 눌러 주세요.'),
       ).toBeInTheDocument();
       expect(testFixtures.sendCommand).not.toHaveBeenCalled();
     });
 
     it('확인 창이 떠 있는 사이 기록 권한이 다시 발급되면 창을 열 때의 토큰이 아니라 새 토큰으로 보낸다', async () => {
       testFixtures.sendCommand.mockResolvedValue(gameMutationResult('LIVE'));
-      await confirmResumeAfter({ takeover: { ...HELD, token: 'tok-2' } });
+      await confirmEndPeriodAfter({ takeover: { ...HELD, token: 'tok-2' } });
 
       await waitFor(() => expect(testFixtures.sendCommand).toHaveBeenCalledTimes(1));
-      expect(testFixtures.sendCommand.mock.calls[0][1]).toBe('resume');
+      expect(testFixtures.sendCommand.mock.calls[0][1]).toBe('end-period');
       expect(testFixtures.sendCommand.mock.calls[0][2]).toEqual(expect.objectContaining({ takeoverToken: 'tok-2' }));
     });
 
@@ -1703,12 +1703,12 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
         expect(screen.queryByText(/진행 버튼은 잠겨요/)).toBeNull();
       });
 
-      it('확인 창이 떠 있는 사이 끊겨도 들고 있던 토큰으로 재개를 보낸다', async () => {
+      it('확인 창이 떠 있는 사이 끊겨도 들고 있던 토큰으로 후반 종료를 보낸다', async () => {
         testFixtures.sendCommand.mockResolvedValue(gameMutationResult('LIVE'));
-        await confirmResumeAfter({ connectionStatus: 'disconnected' }, 'platform_ops');
+        await confirmEndPeriodAfter({ connectionStatus: 'disconnected' }, 'platform_ops');
 
         await waitFor(() => expect(testFixtures.sendCommand).toHaveBeenCalledTimes(1));
-        expect(testFixtures.sendCommand.mock.calls[0][1]).toBe('resume');
+        expect(testFixtures.sendCommand.mock.calls[0][1]).toBe('end-period');
         expect(testFixtures.sendCommand.mock.calls[0][2]).toEqual(expect.objectContaining({ takeoverToken: 'tok' }));
       });
 
@@ -1724,10 +1724,10 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
       });
 
       it('확인 창이 떠 있는 사이 끊기고 권한까지 만료되면 보내지 않고 그 이유를 알린다', async () => {
-        await confirmResumeAfter({ connectionStatus: 'disconnected', takeover: { status: 'expired' } }, 'platform_ops');
+        await confirmEndPeriodAfter({ connectionStatus: 'disconnected', takeover: { status: 'expired' } }, 'platform_ops');
 
         expect(
-          await findConsoleNotice('연결이 끊긴 사이 기록 권한이 만료돼 ‘재개’ 요청을 보내지 않았어요. 다시 연결되면 권한을 새로 받아요.'),
+          await findConsoleNotice('연결이 끊긴 사이 기록 권한이 만료돼 ‘후반 종료’ 요청을 보내지 않았어요. 다시 연결되면 권한을 새로 받아요.'),
         ).toBeInTheDocument();
         expect(testFixtures.sendCommand).not.toHaveBeenCalled();
       });
@@ -1749,7 +1749,6 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
         render(<CoreHarness />);
 
         fireEvent.click(screen.getByRole('button', { name: '재개' }));
-        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '재개' }));
         await act(async () => {
           await vi.advanceTimersByTimeAsync(2_000);
         });
@@ -1791,9 +1790,7 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
         secondHalf('PAUSED');
         const view = render(<CoreHarness />);
         fireEvent.click(screen.getByRole('button', { name: '재개' }));
-        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '재개' }));
         await act(async () => {
-          // 확인 창이 닫히는 시간까지 넉넉히 더한다.
           await vi.advanceTimersByTimeAsync(COMMAND_RESPONSE_TIMEOUT_MS + 2_000 + waitMs);
         });
         secondHalf('PAUSED', change);
@@ -3047,20 +3044,39 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('토스트는 화면 모서리 고정 스택에 떠서 점수 카드 아래 기록 격자와 진행 바를 덮지 않는다', async () => {
-    setup();
-    render(<CoreHarness />);
-    recordGoal();
-    const undo = await screen.findByRole('button', { name: '되돌리기' });
+  it('모바일에서는 토스트가 점수 카드 overlay 에 떠서 하단 기록 격자·진행 바를 덮지 않고, 넓은 화면에서는 하단 고정 스택에 뜬다', async () => {
+    const restoreMobile = installViewport(390);
+    try {
+      setup();
+      const mobile = render(<CoreHarness />);
+      recordGoal();
+      const undo = await screen.findByRole('button', { name: '되돌리기' });
 
-    const card = document.querySelector('[data-console-guide="overview"]') as HTMLElement;
-    expect(card).not.toContainElement(undo);
-    expect(screen.getByRole('group', { name: '기록하기' })).not.toContainElement(undo);
-    expect(screen.getByRole('group', { name: '경기 진행 조작' })).not.toContainElement(undo);
-    const stack = undo.closest('[aria-live="polite"]') as HTMLElement;
-    expect(stack).toHaveClass('fixed', 'z-[var(--z-layer)]');
-    expect(stack).not.toHaveClass('absolute', 'top-full');
-    expect(card).toHaveClass('z-10');
+      const card = document.querySelector('[data-console-guide="overview"]') as HTMLElement;
+      expect(card).toContainElement(undo);
+      expect(screen.getByRole('group', { name: '기록하기' })).not.toContainElement(undo);
+      expect(screen.getByRole('group', { name: '경기 진행 조작' })).not.toContainElement(undo);
+      const stack = undo.closest('[aria-live="polite"]') as HTMLElement;
+      expect(stack).toHaveClass('absolute', 'top-full', 'z-[var(--z-layer)]');
+      expect(card).toHaveClass('z-10');
+      mobile.unmount();
+    } finally {
+      restoreMobile();
+    }
+
+    const restoreDesktop = installViewport(1280);
+    try {
+      setup();
+      render(<CoreHarness />);
+      recordGoal();
+      const undo = await screen.findByRole('button', { name: '되돌리기' });
+      const card = document.querySelector('[data-console-guide="overview"]') as HTMLElement;
+      expect(card).not.toContainElement(undo);
+      const stack = undo.closest('[aria-live="polite"]') as HTMLElement;
+      expect(stack).toHaveClass('fixed', 'z-[var(--z-layer)]');
+    } finally {
+      restoreDesktop();
+    }
   });
 
   // 토스트가 쌓이면 아래로 늘어나 「최근 기록」 머리와 진행 바를 덮고, 그 자리에서 확인 없는 되돌리기가 눌린다.
@@ -3349,7 +3365,6 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
     const { undo } = await recordedGoalWithUndo(state);
 
     fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: '일시 중지' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '일시 중지' }));
     await findConsoleNotice('명령을 처리하지 못했어요.');
     fireEvent.click(undo);
 
@@ -3848,7 +3863,6 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
       );
 
       fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: '일시 중지' }));
-      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '일시 중지' }));
       const gateDialog = await screen.findByRole('dialog', { name: modalTitle });
       fireEvent.click(within(gateDialog).getByRole('button', { name: dismiss }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -3876,7 +3890,6 @@ describe('OperateConsole — 기록은 확인 없이 저장하고 5초 되돌리
       );
 
       fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: '일시 중지' }));
-      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '일시 중지' }));
 
       expect(await findConsoleNotice('명령을 처리하지 못했어요.')).toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: '1가지가 더 필요해요' })).not.toBeInTheDocument();
@@ -3978,11 +3991,9 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
   const commandButton = (label: string) =>
     within(label === '일시 중지' ? screen.getByRole('banner') : commandBar()).getByRole('button', { name: label });
 
-  describe('진행 명령은 확인을 거친다', () => {
+  describe('단계 전환 명령은 확인을 거치고, 일시 중지·재개는 단일 탭으로 즉시 실행한다', () => {
     const CASES = [
       ['start', '경기 시작', { state: 'SCHEDULED', periods: PERIODS.scheduled }],
-      ['pause', '일시 중지', { state: 'LIVE', periods: PERIODS.firstHalf }],
-      ['resume', '재개', { state: 'PAUSED', periods: [{ ...PERIODS.firstHalf[0], pausedAt: '2026-08-07T00:05:00.000Z' }, PERIODS.firstHalf[1]] }],
       ['end-period', '전반 종료', { state: 'LIVE', periods: PERIODS.firstHalf }],
       ['start-period', '후반 시작', { state: 'LIVE', periods: PERIODS.halftime }],
       ['end', '경기 종료', { state: 'LIVE', periods: PERIODS.regulationEnded }],
@@ -4011,6 +4022,56 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
 
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(testFixtures.sendCommand).not.toHaveBeenCalled();
+    });
+
+    it('pause/resume 은 확인 창 없이 단일 탭으로 즉시 전송되고 토스트로 알리며, 처리 중 중복 탭을 막는다', async () => {
+      const deferred = Promise.withResolvers<GameMutationResult>();
+      testFixtures.sendCommand.mockImplementationOnce(() => deferred.promise);
+      setup({ state: 'LIVE', periods: PERIODS.firstHalf });
+      const liveView = render(<CoreHarness />);
+
+      const pauseBtn = commandButton('일시 중지');
+      fireEvent.click(pauseBtn);
+      fireEvent.click(pauseBtn);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(testFixtures.sendCommand).toHaveBeenCalledTimes(1);
+      expect(testFixtures.sendCommand).toHaveBeenCalledWith('game-1', 'pause', expect.anything(), COMMAND_OPTIONS);
+
+      await act(async () => {
+        deferred.resolve(gameMutationResult('PAUSED', 3));
+      });
+      expect(await screen.findByText('경기를 일시 중지했어요')).toBeInTheDocument();
+      liveView.unmount();
+
+      testFixtures.sendCommand.mockResolvedValueOnce(gameMutationResult('LIVE', 4));
+      setup({ state: 'PAUSED', periods: [{ ...PERIODS.firstHalf[0], pausedAt: '2026-08-07T00:05:00.000Z' }, PERIODS.firstHalf[1]] });
+      render(<CoreHarness />);
+      fireEvent.click(commandButton('재개'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(testFixtures.sendCommand).toHaveBeenCalledTimes(2));
+      expect(testFixtures.sendCommand).toHaveBeenLastCalledWith('game-1', 'resume', expect.anything(), COMMAND_OPTIONS);
+      expect(await screen.findByText('경기를 재개했어요')).toBeInTheDocument();
+    });
+
+    it('end-period 는 기간 만료 전에는 절제된 outline 톤이고, 기간 만료 후에만 tm-console-primary 가 된다', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date('2026-08-07T00:05:00.000Z'));
+        setup({ state: 'LIVE', periods: PERIODS.firstHalf, periodDurations: [{ durationMinutes: 15, extraTime: false }, { durationMinutes: 15, extraTime: false }] });
+        render(<CoreHarness />);
+
+        const endHalfBtn = screen.getByRole('button', { name: '전반 종료' });
+        expect(endHalfBtn).toHaveClass('tm-btn-outline');
+        expect(endHalfBtn).not.toHaveClass('tm-console-primary');
+
+        await act(async () => {
+          vi.setSystemTime(new Date('2026-08-07T00:16:00.000Z'));
+          await vi.advanceTimersByTimeAsync(1_000);
+        });
+        expect(screen.getByRole('button', { name: '전반 종료' })).toHaveClass('tm-console-primary');
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -4104,6 +4165,25 @@ describe('OperateConsole — 첫 화면 조립(점수 카드 · 상태 줄 · �
       expect(screen.queryByText(/쉬는 시간/)).toBeNull();
       for (const minutes of [1, 2, 5, 10, 15, 20]) {
         expect(screen.queryByRole('button', { name: `${minutes}분` })).toBeNull();
+      }
+    });
+
+    it('768px 태블릿에서는 긴 기록 목록이 있어도 기록 격자(RecordGrid)가 기록 목록 위에 놓인다', () => {
+      const restore = installViewport(768);
+      try {
+        const twentyEvents = Array.from({ length: 20 }, (_, i) => ({
+          ...goal(i + 1),
+          clockMs: (i + 1) * 30_000,
+        }));
+        setup({ ops: { liveEvents: twentyEvents } });
+        render(<CoreHarness />);
+
+        const grid = recordGrid();
+        const records = screen.getByRole('list', { name: '기록 목록' });
+        expect(grid.compareDocumentPosition(records) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(records.closest('section')).toHaveClass('md:max-h-[45vh]', 'md:overflow-y-auto');
+      } finally {
+        restore();
       }
     });
 

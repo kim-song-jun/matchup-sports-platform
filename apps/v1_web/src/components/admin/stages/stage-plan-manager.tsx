@@ -1,13 +1,15 @@
 'use client';
-import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { useStagePlan } from '@/hooks/use-stage-plan';
 import { useV1AdminBracket } from '@/hooks/use-v1-api';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton, AdminStatusPill } from '@/components/admin';
+import { ScopedLink } from '@/components/providers/navigation-scope';
 import { AlertBanner, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { stagePlanCounts } from '@/lib/stage-plan';
 import { poolNeedsTieDecision } from '@/lib/stage-ties';
+import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { StagePlanView, StagePoolView } from '@/types/stage-plan';
 import { stageControl } from './stage-plan-editor';
@@ -22,6 +24,13 @@ type PoolDraft = PoolLabels & { ids: string[]; reason: string; override: boolean
 const assignmentBasis = (pool: StagePoolView) => JSON.stringify([pool.sourceVersion, pool.registrationIds, pool.assigned, pool.stale]);
 const serverIds = (pool: StagePoolView) => Array.from({ length: pool.capacity }, (_, i) => pool.registrationIds[i] ?? '');
 const sameIds = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
+function poolReadiness(pool: StagePoolView): { status: string; label: string } {
+  if (pool.stale) return { status: 'result_change_requested', label: '변경 확인' };
+  if (poolNeedsTieDecision(pool)) return { status: 'result_not_entered', label: '동률' };
+  if (pool.assigned) return { status: 'confirmed', label: '확정' };
+  const unassignedCount = Math.max(0, pool.capacity - pool.registrationIds.filter(Boolean).length);
+  return { status: 'result_draft', label: `미배정 ${unassignedCount}` };
+}
 /** `initialPoolKey` opens that pool with its decision fields scrolled to the top (tie entry links). */
 export function StagePlanManager({ tournamentId, canWrite, canOverride = false, compactNavigation = false, tournamentStatus, initialPoolKey, onSaved }: { tournamentId: string; canWrite: boolean; canOverride?: boolean; compactNavigation?: boolean; tournamentStatus?: string; initialPoolKey?: string; onSaved?: () => void }) {
   // Written before the shared cache updates, so the render that shows the new server state already knows it is ours.
@@ -34,6 +43,8 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
   const initializedPanel = useRef(false);
   const drafts = useRef<Record<string, PoolDraft>>({});
   const [editorEpoch, setEditorEpoch] = useState(0);
+  const pathname = usePathname();
+  const operationsHref = `${resolveTournamentLiveBase(pathname, tournamentId)}/operations`;
   const editable = canWrite && tournamentStatus !== 'completed' && tournamentStatus !== 'cancelled';
   const view = api.view.data;
   useEffect(() => {
@@ -78,19 +89,49 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
     <p className="tm-text-label">{counts.teams}팀 · {view.config.stages.length}단계 · {counts.fixtures}경기. 풀리그 승점은 편성마다 새로 시작해요.</p>
     {compactNavigation && <SegmentedTabs ariaLabel="단계 관리 항목" role="tablist" items={[{ id: 'teams', label: '참가팀 배정' }, { id: 'settings', label: '경기 설정' }, ...(editable ? [{ id: 'structure', label: '구성 수정' }] : [])]} activeId={panel} onSelect={setPanel} />}
     <div hidden={compactNavigation && panel !== 'teams'} className="space-y-4">
-    {editable && <Button variant="neutral" disabled={api.automation?.isPending || api.view.isError} onClick={() => void setAutomation(!view.config.autoAdvance)}>공식 순위 자동 진출: {view.config.autoAdvance ? '켜짐' : '꺼짐'}</Button>}
+    {editable && <AdminButton variant="secondary" disabled={api.automation?.isPending || api.view.isError} onClick={() => void setAutomation(!view.config.autoAdvance)}>공식 순위 자동 진출: {view.config.autoAdvance ? '켜짐' : '꺼짐'}</AdminButton>}
     {error && <AlertBanner tone="error" message={error} />}
     {api.view.isError && <AlertBanner tone="warning" message="최신 정보를 불러오지 못했어요. 새로 불러온 뒤 진행해 주세요." />}
     <div className="flex flex-wrap gap-2">
-      {editable && !view.pools.some(p => p.generated) && <Button variant="primary" disabled={api.generate.isPending || api.view.isError} onClick={() => void generate()}>{api.generate.isPending ? '생성 중…' : '단계별 대진 생성'}</Button>}
-      {editable && view.pools.some(p => p.generated) && <Button variant="neutral" disabled={api.randomize?.isPending || view.pools.some(p => p.stageIndex === 0 && p.started) || view.registrations.length === 0 || view.registrations.length > counts.teams} onClick={() => void randomize()}>첫 단계 무작위 배정</Button>}
-      <Button variant="neutral" onClick={() => void reload()}>최신 구성 불러오기</Button>
-      <Link className="tm-btn tm-btn-md tm-btn-neutral" href={`/tournament-ops/tournaments/${encodeURIComponent(tournamentId)}/operations`}>경기 운영 보드</Link>
+      {editable && !view.pools.some(p => p.generated) && <AdminButton variant="primary" disabled={api.generate.isPending || api.view.isError} onClick={() => void generate()}>{api.generate.isPending ? '생성 중…' : '단계별 대진 생성'}</AdminButton>}
+      {editable && view.pools.some(p => p.generated) && <AdminButton variant="secondary" disabled={api.randomize?.isPending || view.pools.some(p => p.stageIndex === 0 && p.started) || view.registrations.length === 0 || view.registrations.length > counts.teams} onClick={() => void randomize()}>첫 단계 무작위 배정</AdminButton>}
+      <AdminButton variant="secondary" onClick={() => void reload()}>최신 구성 불러오기</AdminButton>
+      <ScopedLink
+        href={operationsHref}
+        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)]"
+      >
+        경기 운영 보드
+      </ScopedLink>
     </div>
-    <label className="block tm-text-label">관리할 편성<select className={stageControl} value={pool?.key ?? ''} onChange={e => selectPool(e.target.value)}>{view.config.stages.map(s => <optgroup key={s.key} label={s.name}>{s.pools.map(p => <option key={p.key} value={p.key}>{p.name} · {p.format === 'league' ? '풀리그' : '토너먼트'}</option>)}</optgroup>)}</select></label>
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="편성 준비 상태">
+        {view.pools.map((p) => {
+          const readiness = poolReadiness(p);
+          const selected = pool?.key === p.key;
+          return (
+            <button
+              key={p.key}
+              type="button"
+              data-stage-nav=""
+              aria-pressed={selected}
+              onClick={() => selectPool(p.key)}
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold transition-colors ${
+                selected
+                  ? 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]'
+                  : 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'
+              }`}
+            >
+              <span>{p.name}</span>
+              <AdminStatusPill status={readiness.status} label={readiness.label} />
+            </button>
+          );
+        })}
+      </div>
+      <label className="block tm-text-label">관리할 편성<select data-stage-nav="" className={stageControl} value={pool?.key ?? ''} onChange={e => selectPool(e.target.value)}>{view.config.stages.map(s => <optgroup key={s.key} label={s.name}>{s.pools.map(p => <option key={p.key} value={p.key}>{p.name} · {p.format === 'league' ? '풀리그' : '토너먼트'}</option>)}</optgroup>)}</select></label>
+    </div>
     {pool && <StagePoolAssignment key={`assignment:${tournamentId}:${pool.key}:${editorEpoch}`} pool={pool} view={view} ownPool={ownResult.current?.pools.find(p => p.key === pool.key)} focusDecision={focusPoolKey === pool.key} onDecisionFocused={() => setFocusPoolKey(undefined)} initialDraft={drafts.current[`${tournamentId}:${pool.key}`]} onDraftChange={draft => { drafts.current[`${tournamentId}:${pool.key}`] = draft; }} canWrite={canWrite && !api.view.isError} canAssign={editable && !api.view.isError} canOverride={canOverride} onSaved={onSaved} onRename={names => api.rename.mutateAsync({ ...names, poolKey: pool.key, expectedRevision: view.revision })} onSave={registrationIds => api.assign.mutateAsync({ ...registrationIds, poolKey: pool.key, expectedRevision: view.revision, sourceVersion: pool.sourceVersion })} />}
     </div>
-    {compactNavigation && panel === 'settings' && <label className="block tm-text-label">관리할 편성<select className={stageControl} value={pool?.key ?? ''} onChange={e => setKey(e.target.value)}>{view.config.stages.map(s => <optgroup key={s.key} label={s.name}>{s.pools.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</optgroup>)}</select></label>}
+    {compactNavigation && panel === 'settings' && <label className="block tm-text-label">관리할 편성<select data-stage-nav="" className={stageControl} value={pool?.key ?? ''} onChange={e => setKey(e.target.value)}>{view.config.stages.map(s => <optgroup key={s.key} label={s.name}>{s.pools.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</optgroup>)}</select></label>}
     <div hidden={compactNavigation && panel !== 'settings'} className="space-y-4">
     {editable && pool?.generated && bracket.data && <StageFixtureRepair key={`repair:${pool.key}:${view.revision}`} tournamentId={tournamentId} view={view} pool={pool} fixtures={bracket.data.fixtures} />}
     {pool?.sixTeamFinalBye && <StageSixTeamControl key={`six:${pool.key}:${view.revision}`} tournamentId={tournamentId} view={view} pool={pool} canWrite={editable} />}
@@ -164,17 +205,17 @@ function StagePoolAssignment({ pool, view, ownPool, focusDecision, onDecisionFoc
     <SectionTitle title={`${pool.stageName} · ${pool.name}`} />
     {canWrite && <div className="grid gap-3 sm:grid-cols-2"><label className="tm-text-label">단계 이름<input className={stageControl} value={stageName} maxLength={60} disabled={busy} onChange={e => setStageName(e.target.value)} /></label><label className="tm-text-label">편성 이름<input className={stageControl} value={name} maxLength={60} disabled={busy} onChange={e => setName(e.target.value)} /></label>
       {finalStage && <label className="tm-text-label">전체 순위 시작 번호<input className={stageControl} type="number" min={1} max={stagePlanCounts(view.config).teams} value={rankStart} disabled={busy} onChange={event => setRankStart(event.target.value)} /><span className="tm-text-caption text-[var(--text-muted)]">비워 두면 이 편성의 순위만 표시해요.</span></label>}
-      <Button variant="neutral" disabled={busy || !name.trim() || !stageName.trim() || rankInvalid || name === pool.name && stageName === pool.stageName && !rankChanged} onClick={() => void saveNames()}>표시 설정 저장</Button></div>}
+      <AdminButton variant="secondary" disabled={busy || !name.trim() || !stageName.trim() || rankInvalid || name === pool.name && stageName === pool.stageName && !rankChanged} onClick={() => void saveNames()}>표시 설정 저장</AdminButton></div>}
     {pool.stale && <AlertBanner tone="warning" message="배정 이후 이전 단계 결과나 참가팀이 바뀌었어요. 시작 전이라면 공식 순위로 추천하고 다시 확정해 주세요. 이미 시작했다면 현재 참가팀을 유지하는 사유를 남겨 바뀐 결과의 영향을 확인해 주세요." />}
     {!pool.generated && <p className="tm-text-label">단계별 대진을 생성한 뒤 참가팀을 배정해요.</p>}
     {pool.started && <p className="tm-text-label">시작했거나 기록이 있는 편성이에요. 참가팀 배정은 고정돼요.</p>}
     {pool.stageIndex > 0 && <p className="tm-text-label">이전 단계의 공식 결과가 모두 반영돼야 추천할 수 있어요. 동률 자리는 후보 중에서 결정하고 사유를 남겨요.</p>}
     {error && <AlertBanner tone="error" message={error} />}{saved && <p role="status">참가팀을 확정했어요.</p>}{draftSaved && <p role="status">배정 초안을 저장했어요.</p>}
     {assignmentChanged && <AlertBanner tone="warning" message="서버의 참가팀 배정이나 진출 출처가 바뀌었어요. 입력은 보존했으며 최신 구성을 다시 불러온 뒤 배정해 주세요." />}
-    {canAssign && pool.started && pool.stale && pool.assigned && pool.stageIndex > 0 && <div className="space-y-3"><label className="block tm-text-label">참가팀 유지 사유<textarea className={stageControl} maxLength={500} value={reason} disabled={busy} onChange={e => setReason(e.target.value)} /></label><Button variant="neutral" disabled={busy || !reason.trim() || pool.candidates.some(c => !c.length)} onClick={() => void acknowledgeCorrection()}>현재 참가팀 유지 · 영향 확인</Button></div>}
+    {canAssign && pool.started && pool.stale && pool.assigned && pool.stageIndex > 0 && <div className="space-y-3"><label className="block tm-text-label">참가팀 유지 사유<textarea className={stageControl} maxLength={500} value={reason} disabled={busy} onChange={e => setReason(e.target.value)} /></label><AdminButton variant="secondary" disabled={busy || !reason.trim() || pool.candidates.some(c => !c.length)} onClick={() => void acknowledgeCorrection()}>현재 참가팀 유지 · 영향 확인</AdminButton></div>}
     <fieldset ref={decisionRef} disabled={disabled} className="grid min-w-0 gap-3 sm:grid-cols-2 [&>button]:sm:col-span-2 [&>div]:sm:col-span-2">
       {canOverride && pool.stageIndex > 0 && <label className="flex min-h-11 items-center gap-2 tm-text-label"><input type="checkbox" checked={override} onChange={e => setOverride(e.target.checked)} />공식 후보 밖 예외 배정 · 사유 필수</label>}
-      {pool.stageIndex > 0 && <Button variant="neutral" disabled={pool.candidates.some(c => !c.length)} onClick={() => setIds(pool.candidates.map(c => c.length === 1 ? c[0] : ''))}>공식 순위로 추천 배정</Button>}
+      {pool.stageIndex > 0 && <AdminButton variant="secondary" disabled={pool.candidates.some(c => !c.length)} onClick={() => setIds(pool.candidates.map(c => c.length === 1 ? c[0] : ''))}>공식 순위로 추천 배정</AdminButton>}
       {ids.map((id, index) => {
         const allowed = pool.stageIndex === 0 || override ? view.registrations.map(r => r.id) : pool.candidates[index] ?? [];
         const origin = pool.sources[index], originPool = view.config.stages.flatMap(s => s.pools).find(p => p.key === origin?.poolKey);
@@ -184,7 +225,7 @@ function StagePoolAssignment({ pool, view, ownPool, focusDecision, onDecisionFoc
         </select></label>;
       })}
       {(override || pool.candidates.some(c => c.length > 1)) && <label className="block tm-text-label">{override ? '예외 배정 사유' : '동률 결정 사유'}<textarea className={stageControl} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>}
-      {canAssign && <div className="flex flex-wrap gap-2"><Button variant="neutral" disabled={!pool.generated || pool.started || busy || override && !reason.trim()} onClick={() => void saveDraft()}>미정 자리 포함 초안 저장</Button><Button variant="primary" disabled={!ready || !pool.generated || pool.started || busy || confirmedAlready || (override || pool.candidates.some(c => c.length > 1)) && !reason.trim()} onClick={() => void save()}>{busy ? '확정 중…' : '이 편성 참가팀 확정'}</Button></div>}
+      {canAssign && <div className="flex flex-wrap gap-2"><AdminButton variant="secondary" disabled={!pool.generated || pool.started || busy || override && !reason.trim()} onClick={() => void saveDraft()}>미정 자리 포함 초안 저장</AdminButton><AdminButton variant="primary" disabled={!ready || !pool.generated || pool.started || busy || confirmedAlready || (override || pool.candidates.some(c => c.length > 1)) && !reason.trim()} onClick={() => void save()}>{busy ? '확정 중…' : '이 편성 참가팀 확정'}</AdminButton></div>}
       {confirmedAlready && <p className="tm-text-label sm:col-span-2">이미 확정한 참가팀이에요. 자리나 사유를 바꾸면 다시 확정할 수 있어요.</p>}
     </fieldset>{ConfirmModal}
   </section>;

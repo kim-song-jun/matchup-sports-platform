@@ -1,6 +1,7 @@
 'use client';
 
 import { GitBranch, Grid3x3, ListPlus, Trophy } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import type { V1TournamentFormat } from '@/types/api';
 import type { BracketCreateKey } from './bracket-tool-menus';
@@ -119,21 +120,16 @@ export function BracketEmptyState({ canWrite, create, onCreate, sixTeamNotice, i
                 그래픽 대진과 조 편성을 미리보며 한 번에 생성하고, 팀 자리는 나중에 드래그나 무작위로 채울 수 있어요.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onCreate}
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-label)] font-semibold text-white hover:bg-blue-600 transition-colors"
-              style={{ color: 'var(--static-white)' }}
-            >
+            <AdminButton variant="primary" onClick={onCreate} className="w-full">
               {create.label}
-            </button>
+            </AdminButton>
           </div>
 
           {/* Card 2: Free Format / Team Count / Multi-Stage Switch */}
           {onOpenFormatSwitch ? (
-            <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-4">
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
               <div className="space-y-2">
-                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
                   <GitBranch size={12} aria-hidden="true" />
                   유연한 방식 변경
                 </span>
@@ -142,21 +138,17 @@ export function BracketEmptyState({ canWrite, create, onCreate, sixTeamNotice, i
                   토너먼트, 리그전, 조별+토너먼트, 여러 단계(자유 조합) 사이를 자유롭게 오가고 팀 수를 바로 조정해요.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onOpenFormatSwitch}
-                className="inline-flex h-10 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--blue50)] hover:text-[var(--blue700)] transition-colors"
-              >
+              <AdminButton variant="secondary" onClick={onOpenFormatSwitch} className="w-full">
                 방식·팀 수 바꾸기
-              </button>
+              </AdminButton>
             </div>
           ) : null}
 
           {/* Card 3: Manual List Builder */}
           {listHref ? (
-            <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/70 p-4">
+            <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
               <div className="space-y-2">
-                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1 rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
                   <Grid3x3 size={12} aria-hidden="true" />
                   수동 편성
                 </span>

@@ -1101,8 +1101,8 @@ export function BracketTab({
               disabled={isGeneratingLeague}
               className={inputCls}
             >
-              <option value="1">1회전 (싱글 라운드로빈)</option>
-              <option value="2">2회전 (홈/원정 더블 라운드로빈)</option>
+              <option value="1">1회전 (단일 풀리그)</option>
+              <option value="2">2회전 (홈·원정 더블 풀리그)</option>
             </select>
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               모든 팀이 서로 {legsPickerValue}회씩 맞붙는 대진을 자동으로 만들어요.

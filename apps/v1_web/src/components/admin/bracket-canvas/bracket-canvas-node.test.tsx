@@ -50,19 +50,19 @@ describe('BracketCanvasNode — 표시', () => {
     expect(screen.getByRole('group', { name: '8강 1번 경기, 예정' })).toBeInTheDocument();
     expect(screen.getByText('예정')).toBeInTheDocument();
     expect(screen.getByText('1번 자리')).toBeInTheDocument();
-    expect(screen.queryByLabelText('어드민 빠른 입력')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('빠른 점수 입력')).not.toBeInTheDocument();
   });
 
-  it('빠른 입력으로 확정된 칸만 "어드민 빠른 입력"과 점수를 보여 준다(대조: 콘솔 입력은 표시 없음)', () => {
+  it('빠른 입력으로 확정된 칸만 "빠른 점수 입력"과 점수를 보여 준다(대조: 콘솔 입력은 표시 없음)', () => {
     renderNode(officialQuick('quick'));
     expect(screen.getByText('확정')).toBeInTheDocument();
-    expect(screen.getByLabelText('어드민 빠른 입력')).toBeInTheDocument();
+    expect(screen.getByLabelText('빠른 점수 입력')).toBeInTheDocument();
   });
 
   it('라이브 콘솔로 확정된 칸에는 빠른 입력 표시가 없다', () => {
     renderNode(officialQuick('console'));
     expect(screen.getByText('확정')).toBeInTheDocument();
-    expect(screen.queryByLabelText('어드민 빠른 입력')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('빠른 점수 입력')).not.toBeInTheDocument();
   });
 
   it('승부차기 점수를 꼬리에 보여 준다', () => {
@@ -78,7 +78,7 @@ describe('BracketCanvasNode — 표시', () => {
       }),
     );
     expect(screen.getByText('무효 처리됨')).toBeInTheDocument();
-    expect(screen.queryByLabelText('어드민 빠른 입력')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('빠른 점수 입력')).not.toBeInTheDocument();
     expect(screen.queryByText('3')).not.toBeInTheDocument();
   });
 

@@ -166,7 +166,7 @@ describe('LeagueScheduleBoard — 렌더', () => {
     expect(within(full).getByRole('button', { name: '홈 사자FC' })).toBeInTheDocument();
     expect(within(full).getByText('확정')).toBeInTheDocument();
     expect(within(full).getByText('2 : 1')).toBeInTheDocument();
-    expect(within(full).getByText('어드민 빠른 입력')).toBeInTheDocument();
+    expect(within(full).getByText('빠른 점수 입력')).toBeInTheDocument();
   });
 
   // 2026-11-03 사용자 확정: 칸은 달력 주(월~일)이고 칸마다 경기 수·쉬는 팀·두 경기 팀을 요약한다.
@@ -225,7 +225,7 @@ describe('LeagueScheduleBoard — 렌더', () => {
     const { unmount } = renderBoard({ fixtures: [], slots: [] });
     fireEvent.click(screen.getByRole('button', { name: '템플릿으로 시작' }));
     expect(onOpenTemplate).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /목록으로/ }));
+    fireEvent.click(screen.getByRole('button', { name: '목록에서 자동 생성' }));
     expect(onShowList).toHaveBeenCalledTimes(1);
     unmount();
 
@@ -467,7 +467,7 @@ describe('LeagueScheduleBoard — 태블릿(768~1023)', () => {
     resizeViewport(1024);
     renderBoard();
     const grid = screen.getByTestId('league-board-grid');
-    expect(grid.className).toContain('lg:grid-cols-[16rem_minmax(0,1fr)]');
+    expect(grid.className).toContain('grid-cols-1');
     expect(grid.className).not.toContain('340px');
     fireEvent.click(within(cardOf('1번 자리 대 2번 자리 경기')).getByRole('button', { name: openerName }));
     const sheet = screen.getByRole('dialog', { name: '1번 자리 vs 2번 자리' });
@@ -480,7 +480,7 @@ describe('LeagueScheduleBoard — 태블릿(768~1023)', () => {
     resizeViewport(1440);
     renderBoard();
     const grid = screen.getByTestId('league-board-grid');
-    expect(grid.className).toContain('lg:grid-cols-[16rem_minmax(0,1fr)]');
+    expect(grid.className).toContain('xl:grid-cols-[16rem_minmax(0,1fr)]');
     expect(grid.className).not.toContain('340px');
     fireEvent.click(within(cardOf('1번 자리 대 2번 자리 경기')).getByRole('button', { name: openerName }));
     expect(grid.className).toContain('min-[1440px]:grid-cols-[16rem_minmax(0,1fr)_340px]');
@@ -496,12 +496,12 @@ describe('LeagueScheduleBoard — 태블릿(768~1023)', () => {
     expect(grid).not.toContainElement(screen.getByRole('dialog', { name: '경기 패널' }));
   });
 
-  it('트레이는 1023 에서만 접힌다', () => {
-    resizeViewport(1023);
+  it('트레이는 1280 미만에서 접히고 1280 이상에서 펼쳐진다', () => {
+    resizeViewport(1279);
     const { unmount } = renderBoard();
     expect(lastTray().collapsible).toBe(true);
     unmount();
-    resizeViewport(1024);
+    resizeViewport(1280);
     mocks.trayProps.length = 0;
     renderBoard();
     expect(lastTray().collapsible).toBe(false);

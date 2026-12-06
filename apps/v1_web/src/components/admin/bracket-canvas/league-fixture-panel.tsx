@@ -1,8 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { X } from 'lucide-react';
 import { useState } from 'react';
+import { AdminButton, AdminLinkButton } from '@/components/admin';
 import { useV1AssignTournamentSlot, useV1QuickResult } from '@/hooks/use-v1-bracket-canvas';
 import { formatKstDateShort, formatKstTime } from '@/lib/date-utils';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
@@ -116,7 +116,7 @@ export function LeagueFixturePanel({
       return (
         <div className="flex flex-col items-start gap-2">
           <p className="tm-text-caption" style={MUTED}>진행 중인 경기는 라이브 콘솔에서 입력해요.</p>
-          <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline">콘솔 열기</Link>
+          <AdminLinkButton href={consoleHref} variant="secondary" size="sm">콘솔 열기</AdminLinkButton>
         </div>
       );
     }
@@ -139,7 +139,7 @@ export function LeagueFixturePanel({
       return (
         <div className="flex flex-col items-start gap-2">
           <p className="tm-text-caption" style={MUTED}>라이브로 득점이 기록된 경기예요. 결과 화면에서 처리해 주세요.</p>
-          <Link href={resultHref} className="tm-btn tm-btn-sm tm-btn-outline">결과 화면 열기</Link>
+          <AdminLinkButton href={resultHref} variant="secondary" size="sm">결과 화면 열기</AdminLinkButton>
         </div>
       );
     }
@@ -148,18 +148,18 @@ export function LeagueFixturePanel({
         <div className="flex flex-col items-start gap-2">
           <p className="tm-text-caption" style={MUTED}>양쪽 팀이 정해지면 점수를 넣을 수 있어요.</p>
           {game.state === 'SCHEDULED' ? (
-            <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+            <AdminLinkButton href={consoleHref} variant="secondary" size="sm" className="self-start">
               콘솔 열기
-            </Link>
+            </AdminLinkButton>
           ) : null}
         </div>
       );
     }
     if (!canWrite) {
       return game.state === 'SCHEDULED' ? (
-        <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+        <AdminLinkButton href={consoleHref} variant="secondary" size="sm" className="self-start">
           콘솔 열기
-        </Link>
+        </AdminLinkButton>
       ) : null;
     }
     return (
@@ -187,9 +187,9 @@ export function LeagueFixturePanel({
           }}
         />
         {game.state === 'SCHEDULED' ? (
-          <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+          <AdminLinkButton href={consoleHref} variant="secondary" size="sm" className="self-start">
             콘솔 열기
-          </Link>
+          </AdminLinkButton>
         ) : null}
       </div>
     );
@@ -236,9 +236,9 @@ export function LeagueFixturePanel({
         {canWrite ? (
           <div className="flex flex-col gap-3">
             {!cancelled ? (
-              <button type="button" onClick={onEditSchedule} className="tm-btn tm-btn-sm tm-btn-outline self-start" style={{ minHeight: 44 }}>
+              <AdminButton type="button" variant="secondary" size="sm" onClick={onEditSchedule} className="self-start">
                 일정 수정
-              </button>
+              </AdminButton>
             ) : null}
             <LeagueFixtureDangerActions
               cancelled={cancelled}

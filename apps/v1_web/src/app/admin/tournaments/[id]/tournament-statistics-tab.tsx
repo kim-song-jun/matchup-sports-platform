@@ -1,18 +1,21 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { Award, ShieldCheck, Trophy } from 'lucide-react';
-import { useV1AdminBracket, useV1AdminTournamentPlayers } from '@/hooks/use-v1-api';
-import type { V1AdminBracketFixture, V1AdminBracketGroup } from '@/types/api';
+import { useState } from 'react';
+import { Award, Copy, Download, Handshake, ShieldCheck, Trophy } from 'lucide-react';
+import { useV1AdminBracket, useV1AdminTournamentPlayerRecords, useV1AdminTournamentPlayers } from '@/hooks/use-v1-api';
+import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminTournamentPlayerRecordRow } from '@/types/api';
 import {
   AdminButton,
   AdminEmpty,
   AdminKpiCard,
+  AdminLinkButton,
   AdminRankingCard,
   AdminTableSkeleton,
 } from '@/components/admin';
+import { competitionRanks } from '@/lib/competition-ranks';
 import { extractErrorMessage } from '@/lib/error-message';
 import { rosterPersonLabel } from '@/lib/roster-presentation';
+import { useOptionalTournamentAdmin } from './tournament-admin-context';
 
 export type TournamentScorerStat = {
   key: string;
@@ -194,8 +197,108 @@ function TeamGoalkeepers({ registrationId }: { registrationId: string }) {
     : '등록된 GK가 없어요.'}</span>;
 }
 
+export function formatCompetitionRankLabels(values: number[]): Array<{ rank: number; rankLabel: string }> {
+  const ranks = competitionRanks(values);
+  const counts = new Map<number, number>();
+  for (const rank of ranks) counts.set(rank, (counts.get(rank) ?? 0) + 1);
+  return ranks.map((rank) => ({
+    rank,
+    rankLabel: (counts.get(rank) ?? 0) > 1 ? `공동 ${rank}위` : `${rank}위`,
+  }));
+}
+
+function buildCleanSheetCounts(fixtures: V1AdminBracketFixture[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const fixture of fixtures) {
+    if (!fixture.result || fixture.result.outcomeReason !== 'NORMAL') continue;
+    if (fixture.homeRegistrationId && fixture.result.awayScore === 0) {
+      counts.set(fixture.homeRegistrationId, (counts.get(fixture.homeRegistrationId) ?? 0) + 1);
+    }
+    if (fixture.awayRegistrationId && fixture.result.homeScore === 0) {
+      counts.set(fixture.awayRegistrationId, (counts.get(fixture.awayRegistrationId) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+function csvCell(value: string | number): string {
+  const raw = String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+export function buildTournamentStatisticsCsv(
+  stats: TournamentStatistics,
+  assists: readonly V1AdminTournamentPlayerRecordRow[],
+  progress: { confirmed: number; total: number },
+): string {
+  const lines: string[] = [];
+  lines.push(['구분', '항목', '값'].map(csvCell).join(','));
+  lines.push(['진행률', '확정 경기', `${progress.confirmed} / ${progress.total}`].map(csvCell).join(','));
+  lines.push(['집계', '정상 완료 경기', stats.completedFixtures].map(csvCell).join(','));
+  lines.push(['집계', '몰수·중단 제외 경기', stats.excludedFixtures].map(csvCell).join(','));
+  lines.push('');
+  lines.push(['팀 기록', '순위', '팀명', '경기', '득점', '실점', '득실차'].map(csvCell).join(','));
+  const teamRanks = formatCompetitionRankLabels(stats.mostScored.map((r) => r.goalsFor));
+  stats.mostScored.forEach((row, index) => {
+    lines.push([
+      '최다 득점 팀',
+      teamRanks[index].rankLabel,
+      row.teamName,
+      row.played,
+      row.goalsFor,
+      row.goalsAgainst,
+      row.goalsFor - row.goalsAgainst,
+    ].map(csvCell).join(','));
+  });
+  lines.push('');
+  lines.push(['득점자 TOP 10', '순위', '선수명', '소속 팀', '득점'].map(csvCell).join(','));
+  const scorerRanks = formatCompetitionRankLabels(stats.scorers.map((r) => r.goals));
+  stats.scorers.forEach((row, index) => {
+    lines.push(['득점', scorerRanks[index].rankLabel, row.playerName, row.teamName, row.goals].map(csvCell).join(','));
+  });
+  if (assists.length > 0) {
+    lines.push('');
+    lines.push(['어시스트 TOP 10', '순위', '선수명', '소속 팀', '도움'].map(csvCell).join(','));
+    const assistRanks = formatCompetitionRankLabels(assists.map((r) => r.assists));
+    assists.forEach((row, index) => {
+      lines.push(['도움', assistRanks[index].rankLabel, row.name, row.teamName ?? '', row.assists].map(csvCell).join(','));
+    });
+  }
+  return `\uFEFF${lines.join('\n')}`;
+}
+
+export function buildTournamentStatisticsSummary(
+  stats: TournamentStatistics,
+  assists: readonly V1AdminTournamentPlayerRecordRow[],
+  progress: { confirmed: number; total: number },
+): string {
+  const totalGoals = stats.mostScored.reduce((sum, row) => sum + row.goalsFor, 0);
+  const avgGoals = stats.completedFixtures > 0 ? (totalGoals / stats.completedFixtures).toFixed(1) : '0.0';
+  const topAttack = stats.mostScored[0];
+  const topDefense = stats.leastConceded[0];
+  const topScorer = stats.scorers[0];
+  const topAssist = assists[0];
+  return [
+    `대회 통계 요약 (${progress.confirmed} / ${progress.total}경기 확정 · 집계 ${stats.completedFixtures}경기)`,
+    `총 득점: ${totalGoals}골 (경기당 ${avgGoals}골)`,
+    topAttack ? `최다 득점 팀: ${topAttack.teamName} (${topAttack.goalsFor}득점)` : null,
+    topDefense ? `최소 실점 팀: ${topDefense.teamName} (${topDefense.goalsAgainst}실점)` : null,
+    topScorer ? `득점 선두: ${topScorer.playerName} (${topScorer.teamName} · ${topScorer.goals}골)` : null,
+    topAssist ? `도움 선두: ${topAssist.name} (${topAssist.teamName ? `${topAssist.teamName} · ` : ''}${topAssist.assists}도움)` : null,
+  ]
+    .filter((line): line is string => line !== null)
+    .join('\n');
+}
+
 export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string }) {
+  const adminCtx = useOptionalTournamentAdmin();
+  const basePath = adminCtx?.basePath ?? `/admin/tournaments/${encodeURIComponent(tournamentId)}`;
+  const liveBase = adminCtx?.liveBase ?? `/admin/live/${encodeURIComponent(tournamentId)}`;
   const { data, isPending, isError, error, refetch } = useV1AdminBracket(tournamentId);
+  const playerRecords = useV1AdminTournamentPlayerRecords(tournamentId);
+  const [showAllComparisonTeams, setShowAllComparisonTeams] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   if (isPending) return <div className="p-4"><AdminTableSkeleton rows={6} cols={4} /></div>;
   if (isError || !data) {
@@ -211,12 +314,17 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
   }
 
   const stats = buildTournamentStatistics(data.fixtures);
+  const cleanSheetCounts = buildCleanSheetCounts(data.fixtures);
   const finalScorers = buildTournamentStageScorers(data.fixtures, data.groups, 'final');
   const thirdPlaceScorers = buildTournamentStageScorers(data.fixtures, data.groups, 'third_place');
+  const assistRows = (playerRecords.data?.assists ?? []).filter((row) => row.assists > 0).slice(0, 10);
+  const totalFixtures = data.fixtures.length;
+  const confirmedFixtures = data.fixtures.filter((fixture) => Boolean(fixture.result)).length;
   const minimumConceded = stats.leastConceded[0]?.goalsAgainst;
   const maxGoalsFor = stats.mostScored[0]?.goalsFor ?? 0;
   const maxGoalsAgainst = stats.leastConceded.reduce((max, row) => Math.max(max, row.goalsAgainst), 0);
   const maxScorerGoals = stats.scorers[0]?.goals ?? 0;
+  const maxAssistCount = assistRows[0]?.assists ?? 0;
   const maxFinalGoals = finalScorers[0]?.goals ?? 0;
   const maxThirdGoals = thirdPlaceScorers[0]?.goals ?? 0;
   const totalGoals = stats.mostScored.reduce((sum, row) => sum + row.goalsFor, 0);
@@ -224,232 +332,371 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
   const topAttackTeam = stats.mostScored[0];
   const topDefenseTeam = stats.leastConceded[0];
 
+  const mostScoredRanks = formatCompetitionRankLabels(stats.mostScored.map((row) => row.goalsFor));
+  const leastConcededRanks = formatCompetitionRankLabels(stats.leastConceded.map((row) => row.goalsAgainst));
+  const scorerRanks = formatCompetitionRankLabels(stats.scorers.map((row) => row.goals));
+  const assistRanks = formatCompetitionRankLabels(assistRows.map((row) => row.assists));
+  const finalRanks = formatCompetitionRankLabels(finalScorers.map((row) => row.goals));
+  const thirdRanks = formatCompetitionRankLabels(thirdPlaceScorers.map((row) => row.goals));
+
+  const comparisonTeams = showAllComparisonTeams ? stats.mostScored : stats.mostScored.slice(0, 6);
   const maxComparisonGoals = Math.max(
     1,
-    ...stats.mostScored.slice(0, 6).map((row) => Math.max(row.goalsFor, row.goalsAgainst)),
+    ...comparisonTeams.map((row) => Math.max(row.goalsFor, row.goalsAgainst)),
   );
+
+  const handleDownloadCsv = () => {
+    const csv = buildTournamentStatisticsCsv(stats, assistRows, { confirmed: confirmedFixtures, total: totalFixtures });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tournament-${tournamentId}-statistics.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    adminCtx?.showToast('통계 CSV를 내려받았어요.', 'success');
+  };
+
+  const handleCopySummary = async () => {
+    const text = buildTournamentStatisticsSummary(stats, assistRows, { confirmed: confirmedFixtures, total: totalFixtures });
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2000);
+      adminCtx?.showToast('결과 요약을 복사했어요.', 'success');
+    } catch {
+      adminCtx?.showToast('결과 요약을 복사하지 못했어요.', 'error');
+    }
+  };
 
   return (
     <div className="tm-content-enter space-y-6">
-      <div>
-        <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">대회 통계</h2>
-        <p className="mt-1 text-[length:var(--font-size-caption)] leading-relaxed text-[var(--text-muted)]">
-          결과가 확정된 {stats.completedFixtures.toLocaleString('ko-KR')}경기를 기준으로 자동 집계해요.
-          {stats.excludedFixtures > 0 && (
-            <>
-              {' '}
-              몰수·중단으로 끝난 {stats.excludedFixtures.toLocaleString('ko-KR')}경기는 제외했어요.
-            </>
-          )}
-        </p>
-      </div>
-
-      {/* Unified Option A Hairline KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--list-row-border)] border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
-        <AdminKpiCard
-          flat
-          label="집계 완료 경기"
-          value={`${stats.completedFixtures.toLocaleString('ko-KR')}경기`}
-          sub={
-            stats.excludedFixtures > 0
-              ? `몰수·중단 ${stats.excludedFixtures.toLocaleString('ko-KR')}경기 제외`
-              : '결과 확정 기준'
-          }
-          tone="neutral"
-        />
-        <AdminKpiCard
-          flat
-          label="총 득점"
-          value={`${totalGoals.toLocaleString('ko-KR')}골`}
-          sub={stats.completedFixtures > 0 ? `경기당 평균 ${avgGoalsPerMatch}골` : '아직 기록 없음'}
-          tone="neutral"
-        />
-        <AdminKpiCard
-          flat
-          label="최다 득점 팀"
-          value={topAttackTeam ? topAttackTeam.teamName : '—'}
-          sub={topAttackTeam ? `${topAttackTeam.goalsFor}득점 · ${topAttackTeam.played}경기` : '집계 전'}
-          tone="positive"
-        />
-        <AdminKpiCard
-          flat
-          label="최소 실점 팀"
-          value={topDefenseTeam ? topDefenseTeam.teamName : '—'}
-          sub={topDefenseTeam ? `${topDefenseTeam.goalsAgainst}실점 · ${topDefenseTeam.played}경기` : '집계 전'}
-          tone="positive"
-        />
-      </div>
-
-      {/* Team Attack vs Defense Comparative Horizontal Bar Chart */}
-      {stats.mostScored.length > 0 && (
-        <section
-          aria-label="팀별 공격 · 수비 비교"
-          className="border-b border-[var(--list-row-border)] pb-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
-              <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">팀별 공격 · 수비 비교</h3>
-              <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-                팀별 득점과 실점을 같은 축으로 나란히 비교해요.
-              </p>
-            </div>
-            <div className="flex items-center gap-4 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-[var(--blue500)]" />
-                득점
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-[var(--grey400)]" />
-                실점
-              </span>
-            </div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">대회 통계</h2>
+            <span className="rounded-full bg-[var(--surface-soft)] px-2.5 py-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] tabular-nums">
+              {confirmedFixtures.toLocaleString('ko-KR')} / {totalFixtures.toLocaleString('ko-KR')}경기 확정
+            </span>
           </div>
-          <div className="space-y-3">
-            {stats.mostScored.slice(0, 6).map((team) => {
-              const gfPct = team.goalsFor > 0 ? Math.max(4, Math.round((team.goalsFor / maxComparisonGoals) * 100)) : 0;
-              const gaPct = team.goalsAgainst > 0 ? Math.max(4, Math.round((team.goalsAgainst / maxComparisonGoals) * 100)) : 0;
-              return (
-                <div
-                  key={team.key}
-                  className="grid grid-cols-[minmax(112px,200px)_1fr_auto] items-center gap-3 sm:gap-4"
-                >
-                  <span className="truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]" title={team.teamName}>
-                    {team.teamName}
-                  </span>
-                  <div className="flex flex-col gap-1.5">
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-soft)]">
-                      <div
-                        className="h-full rounded-full bg-[var(--blue500)] transition-all"
-                        style={{ width: `${gfPct}%` }}
-                      />
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-soft)]">
-                      <div
-                        className="h-full rounded-full bg-[var(--grey400)] transition-all"
-                        style={{ width: `${gaPct}%` }}
-                      />
-                    </div>
-                  </div>
-                  <span className="whitespace-nowrap text-right text-[length:var(--font-size-caption)] tabular-nums text-[var(--text-muted)]">
-                    <strong className="font-bold text-[var(--text-strong)]">{team.goalsFor}득</strong>
-                    {' · '}
-                    {team.goalsAgainst}실
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Team Attack vs Defense Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <AdminRankingCard
-          title="최다 득점 팀"
-          icon={<Trophy size={14} />}
-          badge={stats.mostScored.length > 0 ? `${stats.mostScored.length}팀` : undefined}
-          rows={stats.mostScored.map((row) => {
-            const diff = row.goalsFor - row.goalsAgainst;
-            return {
-              key: row.key,
-              name: row.teamName,
-              sub: `${row.goalsAgainst}실점 · 득실 ${diff >= 0 ? `+${diff}` : diff}`,
-              played: row.played,
-              value: row.goalsFor,
-              displayValue: `${row.goalsFor}골`,
-              barPercent: maxGoalsFor > 0 ? Math.round((row.goalsFor / maxGoalsFor) * 100) : 0,
-            };
-          })}
-          valueLabel="득점"
-          barTone="blue"
-        />
-        <AdminRankingCard
-          title="최소 실점 팀"
-          description="실점이 적은 순, 같으면 경기 수가 많은 팀이 앞서요. 팀 기록이라 GK 개인 기록은 아니에요."
-          icon={<ShieldCheck size={14} />}
-          badge={stats.leastConceded.length > 0 ? `${stats.leastConceded.length}팀` : undefined}
-          rows={stats.leastConceded.map((row) => ({
-            key: row.key,
-            name: row.teamName,
-            sub: (
+          <p className="mt-1 text-[length:var(--font-size-caption)] leading-relaxed text-[var(--text-muted)]">
+            결과가 확정된 {stats.completedFixtures.toLocaleString('ko-KR')}경기를 기준으로 자동 집계해요.
+            {stats.excludedFixtures > 0 && (
               <>
-                {row.goalsFor}득점
-                {row.goalsAgainst === minimumConceded && <TeamGoalkeepers registrationId={row.key} />}
+                {' '}
+                몰수·중단으로 끝난 {stats.excludedFixtures.toLocaleString('ko-KR')}경기는 제외했어요.
               </>
-            ),
-            played: row.played,
-            value: row.goalsAgainst,
-            displayValue: `${row.goalsAgainst}골`,
-            barPercent: maxGoalsAgainst > 0
-              ? Math.round(((maxGoalsAgainst - row.goalsAgainst + 1) / (maxGoalsAgainst + 1)) * 100)
-              : 100,
-          }))}
-          valueLabel="실점"
-          barTone="green"
-        />
+            )}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminButton
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleCopySummary()}
+            disabled={stats.completedFixtures === 0}
+            icon={<Copy size={14} aria-hidden="true" />}
+          >
+            {copiedSummary ? '복사됨' : '결과 요약 복사'}
+          </AdminButton>
+          <AdminButton
+            variant="secondary"
+            size="sm"
+            onClick={handleDownloadCsv}
+            disabled={stats.completedFixtures === 0}
+            icon={<Download size={14} aria-hidden="true" />}
+          >
+            CSV 내보내기
+          </AdminButton>
+          <AdminLinkButton href={`${basePath}/awards`} variant="accent" size="sm">
+            시상 탭에서 어워드 등록
+          </AdminLinkButton>
+        </div>
       </div>
 
-      {/* Individual Scorer Leaderboards */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-6">
-          <AdminRankingCard
-            title="득점자 TOP 10"
-            description="경기 결과에 이름이 기록된 득점만 합산해요."
-            icon={<Award size={14} />}
-            badge={stats.scorers.length > 0 ? `${stats.scorers.length}명` : undefined}
-            rows={stats.scorers.map((row) => ({
-              key: row.key,
-              name: row.playerName,
-              sub: row.teamName,
-              value: row.goals,
-              displayValue: `${row.goals}골`,
-              barPercent: maxScorerGoals > 0 ? Math.round((row.goals / maxScorerGoals) * 100) : 0,
-            }))}
-            valueLabel="득점"
-            showPlayed={false}
-            barTone="amber"
-            compactEmpty
-            emptyTitle="개인 득점 기록이 아직 없어요."
-            emptyDescription="경기 운영 콘솔에서 득점 선수를 지정하면 자동으로 집계돼요."
+      {stats.completedFixtures === 0 ? (
+        <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
+          <AdminEmpty
+            title="아직 확정된 경기 결과가 없어요"
+            description="경기가 끝나고 결과를 확정하면 득점·실점·어시스트 통계가 자동으로 집계돼요."
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <AdminLinkButton href={`${basePath}/bracket`} variant="primary" size="md">
+                  대진 보기
+                </AdminLinkButton>
+                <AdminLinkButton href={`${liveBase}/operations`} variant="secondary" size="md">
+                  운영 보드
+                </AdminLinkButton>
+              </div>
+            }
           />
         </div>
-        <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
-          <AdminRankingCard
-            title="결승전 득점자"
-            description="자책골·승부차기는 빼요."
-            rows={finalScorers.map((row) => ({
-              key: row.key,
-              name: row.playerName,
-              sub: row.teamName,
-              value: row.goals,
-              displayValue: `${row.goals}골`,
-              barPercent: maxFinalGoals > 0 ? Math.round((row.goals / maxFinalGoals) * 100) : 0,
-            }))}
-            valueLabel="득점"
-            showPlayed={false}
-            barTone="amber"
-            compactEmpty
-            emptyTitle="결승전 득점 기록이 아직 없어요."
-          />
-          <AdminRankingCard
-            title="3·4위전 득점자"
-            description="자책골·승부차기는 빼요."
-            rows={thirdPlaceScorers.map((row) => ({
-              key: row.key,
-              name: row.playerName,
-              sub: row.teamName,
-              value: row.goals,
-              displayValue: `${row.goals}골`,
-              barPercent: maxThirdGoals > 0 ? Math.round((row.goals / maxThirdGoals) * 100) : 0,
-            }))}
-            valueLabel="득점"
-            showPlayed={false}
-            barTone="amber"
-            compactEmpty
-            emptyTitle="3·4위전 득점 기록이 아직 없어요."
-          />
-        </div>
-      </div>
+      ) : (
+        <>
+          {/* Unified Option A Hairline KPI Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--list-row-border)] border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
+            <AdminKpiCard
+              flat
+              label="집계 완료 경기"
+              value={`${stats.completedFixtures.toLocaleString('ko-KR')}경기`}
+              sub={
+                stats.excludedFixtures > 0
+                  ? `${confirmedFixtures.toLocaleString('ko-KR')} / ${totalFixtures.toLocaleString('ko-KR')}경기 확정 · 몰수·중단 ${stats.excludedFixtures.toLocaleString('ko-KR')}경기 제외`
+                  : `${confirmedFixtures.toLocaleString('ko-KR')} / ${totalFixtures.toLocaleString('ko-KR')}경기 확정`
+              }
+              tone="neutral"
+            />
+            <AdminKpiCard
+              flat
+              label="총 득점"
+              value={`${totalGoals.toLocaleString('ko-KR')}골`}
+              sub={stats.completedFixtures > 0 ? `경기당 평균 ${avgGoalsPerMatch}골` : '아직 기록 없음'}
+              tone="neutral"
+            />
+            <AdminKpiCard
+              flat
+              label="최다 득점 팀"
+              value={topAttackTeam ? topAttackTeam.teamName : '—'}
+              sub={topAttackTeam ? `${topAttackTeam.goalsFor}득점 · ${topAttackTeam.played}경기` : '집계 전'}
+              tone="positive"
+            />
+            <AdminKpiCard
+              flat
+              label="최소 실점 팀"
+              value={topDefenseTeam ? topDefenseTeam.teamName : '—'}
+              sub={topDefenseTeam ? `${topDefenseTeam.goalsAgainst}실점 · ${topDefenseTeam.played}경기` : '집계 전'}
+              tone="positive"
+            />
+          </div>
+
+          {/* Team Attack vs Defense Comparative Horizontal Bar Chart */}
+          {stats.mostScored.length > 0 && (
+            <section
+              aria-label="팀별 공격 · 수비 비교"
+              className="border-b border-[var(--list-row-border)] pb-6"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">팀별 공격 · 수비 비교</h3>
+                    <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+                      {showAllComparisonTeams ? `전체 ${stats.mostScored.length}팀` : '득점 상위 6팀'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                    팀별 득점과 실점을 같은 축으로 나란히 비교해요.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-4 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-[var(--blue500)]" />
+                    득점
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="h-2 w-2 rounded-xs bg-[var(--grey400)]" />
+                    실점
+                  </span>
+                  {stats.mostScored.length > 6 && (
+                    <AdminButton
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowAllComparisonTeams((prev) => !prev)}
+                    >
+                      {showAllComparisonTeams ? '상위 6팀 보기' : '전체 팀 보기'}
+                    </AdminButton>
+                  )}
+                </div>
+              </div>
+              <div className="space-y-3">
+                {comparisonTeams.map((team) => {
+                  const gfPct = team.goalsFor > 0 ? Math.max(4, Math.round((team.goalsFor / maxComparisonGoals) * 100)) : 0;
+                  const gaPct = team.goalsAgainst > 0 ? Math.max(4, Math.round((team.goalsAgainst / maxComparisonGoals) * 100)) : 0;
+                  return (
+                    <div
+                      key={team.key}
+                      className="grid grid-cols-[minmax(112px,200px)_1fr_auto] items-center gap-3 sm:gap-4"
+                    >
+                      <span className="truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]" title={team.teamName}>
+                        {team.teamName}
+                      </span>
+                      <div className="flex flex-col gap-1.5">
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-soft)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--blue500)] transition-all"
+                            style={{ width: `${gfPct}%` }}
+                          />
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-soft)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--grey400)] transition-all"
+                            style={{ width: `${gaPct}%` }}
+                          />
+                        </div>
+                      </div>
+                      <span className="whitespace-nowrap text-right text-[length:var(--font-size-caption)] tabular-nums text-[var(--text-muted)]">
+                        <strong className="font-bold text-[var(--text-strong)]">{team.goalsFor}득</strong>
+                        {' · '}
+                        {team.goalsAgainst}실
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Team Attack vs Defense Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <AdminRankingCard
+              title="최다 득점 팀"
+              icon={<Trophy size={14} />}
+              badge={stats.mostScored.length > 0 ? `${stats.mostScored.length}팀` : undefined}
+              rows={stats.mostScored.map((row, index) => {
+                const diff = row.goalsFor - row.goalsAgainst;
+                return {
+                  key: row.key,
+                  rank: mostScoredRanks[index].rank,
+                  rankLabel: mostScoredRanks[index].rankLabel,
+                  name: row.teamName,
+                  sub: `${row.goalsAgainst}실점 · 득실 ${diff >= 0 ? `+${diff}` : diff}`,
+                  played: row.played,
+                  value: row.goalsFor,
+                  displayValue: `${row.goalsFor}골`,
+                  barPercent: maxGoalsFor > 0 ? Math.round((row.goalsFor / maxGoalsFor) * 100) : 0,
+                };
+              })}
+              valueLabel="득점"
+              barTone="blue"
+            />
+            <AdminRankingCard
+              title="최소 실점 팀"
+              description="실점이 적은 순, 같으면 경기 수가 많은 팀이 앞서요. 팀 기록이라 GK 개인 기록은 아니에요."
+              icon={<ShieldCheck size={14} />}
+              badge={stats.leastConceded.length > 0 ? `${stats.leastConceded.length}팀` : undefined}
+              rows={stats.leastConceded.map((row, index) => {
+                const cleanSheets = cleanSheetCounts.get(row.key) ?? 0;
+                const perMatch = (row.goalsAgainst / Math.max(1, row.played)).toFixed(1);
+                return {
+                  key: row.key,
+                  rank: leastConcededRanks[index].rank,
+                  rankLabel: leastConcededRanks[index].rankLabel,
+                  name: row.teamName,
+                  sub: (
+                    <>
+                      {`경기당 ${perMatch}실점 · 무실점 ${cleanSheets}경기 · ${row.goalsFor}득점`}
+                      {row.goalsAgainst === minimumConceded && <TeamGoalkeepers registrationId={row.key} />}
+                    </>
+                  ),
+                  played: row.played,
+                  value: row.goalsAgainst,
+                  displayValue: `${row.goalsAgainst}골`,
+                  barPercent: maxGoalsAgainst > 0
+                    ? Math.round((row.goalsAgainst / maxGoalsAgainst) * 100)
+                    : 0,
+                };
+              })}
+              valueLabel="실점"
+              barTone="green"
+            />
+          </div>
+
+          {/* Individual Scorer & Assist Leaderboards */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-6">
+              <AdminRankingCard
+                title="득점자 TOP 10"
+                description="경기 결과에 이름이 기록된 득점만 합산해요."
+                icon={<Award size={14} />}
+                badge={stats.scorers.length > 0 ? `${stats.scorers.length}명` : undefined}
+                rows={stats.scorers.map((row, index) => ({
+                  key: row.key,
+                  rank: scorerRanks[index].rank,
+                  rankLabel: scorerRanks[index].rankLabel,
+                  name: row.playerName,
+                  sub: row.teamName,
+                  value: row.goals,
+                  displayValue: `${row.goals}골`,
+                  barPercent: maxScorerGoals > 0 ? Math.round((row.goals / maxScorerGoals) * 100) : 0,
+                }))}
+                valueLabel="득점"
+                showPlayed={false}
+                barTone="amber"
+                compactEmpty
+                emptyTitle="개인 득점 기록이 아직 없어요."
+                emptyDescription="경기 운영 콘솔에서 득점 선수를 지정하면 자동으로 집계돼요."
+              />
+            </div>
+            <div className="lg:col-span-6">
+              <AdminRankingCard
+                title="어시스트 TOP 10"
+                description="공식 경기 결과에 기록된 어시스트를 합산해요."
+                icon={<Handshake size={14} />}
+                badge={assistRows.length > 0 ? `${assistRows.length}명` : undefined}
+                rows={assistRows.map((row, index) => ({
+                  key: `${row.userId ?? row.name}-${row.teamName ?? ''}-${index}`,
+                  rank: assistRanks[index].rank,
+                  rankLabel: assistRanks[index].rankLabel,
+                  name: row.name,
+                  sub: row.teamName ?? undefined,
+                  value: row.assists,
+                  displayValue: `${row.assists}도움`,
+                  barPercent: maxAssistCount > 0 ? Math.round((row.assists / maxAssistCount) * 100) : 0,
+                }))}
+                valueLabel="도움"
+                showPlayed={false}
+                barTone="green"
+                compactEmpty
+                emptyTitle={playerRecords.isError ? '어시스트 기록을 불러오지 못했어요.' : '개인 어시스트 기록이 아직 없어요.'}
+                emptyDescription={playerRecords.isError ? '잠시 후 다시 시도해 주세요.' : '경기 운영 콘솔에서 도움 선수를 지정하면 자동으로 집계돼요.'}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <AdminRankingCard
+              title="결승전 득점자"
+              description="자책골·승부차기는 빼요."
+              rows={finalScorers.map((row, index) => ({
+                key: row.key,
+                rank: finalRanks[index].rank,
+                rankLabel: finalRanks[index].rankLabel,
+                name: row.playerName,
+                sub: row.teamName,
+                value: row.goals,
+                displayValue: `${row.goals}골`,
+                barPercent: maxFinalGoals > 0 ? Math.round((row.goals / maxFinalGoals) * 100) : 0,
+              }))}
+              valueLabel="득점"
+              showPlayed={false}
+              barTone="amber"
+              compactEmpty
+              emptyTitle="결승전 득점 기록이 아직 없어요."
+            />
+            <AdminRankingCard
+              title="3·4위전 득점자"
+              description="자책골·승부차기는 빼요."
+              rows={thirdPlaceScorers.map((row, index) => ({
+                key: row.key,
+                rank: thirdRanks[index].rank,
+                rankLabel: thirdRanks[index].rankLabel,
+                name: row.playerName,
+                sub: row.teamName,
+                value: row.goals,
+                displayValue: `${row.goals}골`,
+                barPercent: maxThirdGoals > 0 ? Math.round((row.goals / maxThirdGoals) * 100) : 0,
+              }))}
+              valueLabel="득점"
+              showPlayed={false}
+              barTone="amber"
+              compactEmpty
+              emptyTitle="3·4위전 득점 기록이 아직 없어요."
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }

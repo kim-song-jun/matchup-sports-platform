@@ -346,6 +346,24 @@ describe('단계별 참가팀 확정', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+  it('StagePlanDialog 안에서 편성 셀렉트나 상태 필로 전환해도 저장 확인창을 띄우지 않는다', async () => {
+    const view = data();
+    const other: StagePoolView = { ...view.pools[0], key: 'other', name: '하위 리그', assigned: true, registrationIds: ['r1', 'r2'] };
+    const twoPools: StagePlanView = { ...view, config: { ...view.config, stages: [{ ...view.config.stages[0], pools: [view.config.stages[0].pools[0], { key: 'other', name: '하위 리그', format: 'league', capacity: 2, legs: 1, sources: [] }] }] }, pools: [view.pools[0], other] };
+    server.use(http.get(base, () => success(twoPools)));
+    confirmMock.mockClear();
+    const onClose = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={client}><StagePlanDialog open onClose={onClose} tournamentId="staged" canWrite canOverride={false} /></QueryClientProvider>);
+    const select = await screen.findByRole('combobox', { name: '관리할 편성' });
+    expect(screen.getByRole('group', { name: '편성 준비 상태' })).toHaveTextContent('미배정 2');
+    expect(screen.getByRole('group', { name: '편성 준비 상태' })).toHaveTextContent('확정');
+    fireEvent.change(select, { target: { value: 'other' } });
+    await screen.findByText('본선 · 하위 리그');
+    fireEvent.click(screen.getByRole('button', { name: '단계 관리 닫기' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(confirmMock).not.toHaveBeenCalled();
+  });
   it('미정 자리를 null로 저장한 초안을 확정 성공으로 표시하지 않고 초안 저장 상태를 알린다', async () => {
     let view = data(), payload: unknown;
     server.use(http.get(base, () => success(view)), http.put(`${base}/assignment`, async ({ request }) => {

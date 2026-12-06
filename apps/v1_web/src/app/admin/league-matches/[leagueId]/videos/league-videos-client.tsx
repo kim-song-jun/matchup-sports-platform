@@ -125,7 +125,7 @@ function LeagueFixtureVideoCard({
                   type="button"
                   onClick={() => onDelete(fixture, video)}
                   aria-label={`${videoTitle(video, index)} 삭제`}
-                  className="shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl text-[var(--text-muted)] hover:text-[var(--red700)] hover:bg-[var(--red50)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  className="shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl text-[var(--text-muted)] hover:text-[var(--red700)] hover:bg-[var(--red50)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2"
                 >
                   <Trash2 size={16} aria-hidden="true" />
                 </button>
@@ -258,7 +258,7 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
               type="button"
               aria-pressed={onlyWithVideos}
               onClick={() => setOnlyWithVideos((prev) => !prev)}
-              className="min-h-[40px] rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 tm-text-label font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] aria-pressed:border-[var(--blue500)] aria-pressed:bg-[var(--blue50)]/60 aria-pressed:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="min-h-[40px] rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 tm-text-label font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] aria-pressed:border-[var(--blue500)] aria-pressed:bg-[var(--blue50)]/60 aria-pressed:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2"
             >
               영상 있는 경기만
             </button>

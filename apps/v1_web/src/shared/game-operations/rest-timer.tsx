@@ -253,7 +253,7 @@ export function RestTimerCard({ api }: { api: RestTimerApi }) {
         />
       ) : null}
       <p className="flex items-baseline justify-center gap-2 tabular-nums" aria-live="off">
-        <span className="text-4xl font-extrabold leading-none text-[var(--text-strong)]">{formatRestCountdown(remainingMs)}</span>{' '}
+        <span className="text-[length:var(--font-size-kpi)] font-extrabold leading-none text-[var(--text-strong)]">{formatRestCountdown(remainingMs)}</span>{' '}
         <span className="text-[length:var(--font-size-body-lg)] font-semibold text-[var(--text-body)]">남았어요</span>
       </p>
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--grey200)]">

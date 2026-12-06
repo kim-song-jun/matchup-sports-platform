@@ -2,6 +2,7 @@
 
 import { ImagePlus, RotateCcw } from 'lucide-react';
 import { useId, useRef } from 'react';
+import { AdminButton } from '@/components/admin';
 import {
   PromoHomePreview,
   PromoListPreview,
@@ -55,8 +56,10 @@ type PromoCardFieldsProps = {
   collapsible?: boolean;
 };
 
-const inputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+const inputBaseClass =
+  'h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+const inputClass = `${inputBaseClass} border-[var(--border)] focus:border-blue-500`;
+const inputErrorClass = `${inputBaseClass} border-[var(--red700)] focus:border-[var(--red700)]`;
 
 export function PromoCardFields({
   variant,
@@ -116,8 +119,8 @@ export function PromoCardFields({
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-bold text-[var(--text-strong)]">{cardTitle}</h3>
-          <p className="mt-0.5 text-xs text-[var(--text-caption)]">
+          <h3 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{cardTitle}</h3>
+          <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-caption)]">
             {folded
               ? `꺼짐${keptCount > 0 ? ` · 입력한 항목 ${keptCount}개 보관 중` : ''}`
               : '저장 전에 실제 카드 형태를 확인할 수 있어요.'}
@@ -125,20 +128,22 @@ export function PromoCardFields({
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {onResetFacts && !folded ? (
-            <button
+            <AdminButton
               type="button"
+              variant="secondary"
+              size="md"
               onClick={onResetFacts}
               disabled={disabled || !canResetFacts}
               title={canResetFacts ? '날짜·장소·상금 문구를 대회 정보로 다시 채워요.' : undefined}
               aria-label="날짜·장소·상금 문구를 대회 정보로 다시 채우기"
               aria-describedby={showResetHint ? resetHintId : undefined}
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-xs font-semibold text-[var(--text-body)] disabled:opacity-50"
+              icon={<RotateCcw size={14} aria-hidden="true" />}
+              className="min-h-[44px] shrink-0 px-3 text-[length:var(--font-size-caption)]"
             >
-              <RotateCcw size={14} aria-hidden="true" />
               {/* 좁은 화면에서 라벨 전체를 쓰면 두 줄로 접혀 카드 헤더가 무너진다. */}
               <span className="hidden sm:inline">날짜·장소·상금 다시 채우기</span>
               <span className="sm:hidden">다시 채우기</span>
-            </button>
+            </AdminButton>
           ) : null}
           {collapsible ? (
             <button
@@ -157,13 +162,17 @@ export function PromoCardFields({
               />
             </button>
           ) : (
-            <label className="flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--card-surface)] px-3 text-sm font-semibold text-[var(--text-body)]">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500">
               <input
                 type="checkbox"
                 checked={value.enabled}
                 onChange={(event) => update('enabled', event.target.checked)}
                 disabled={disabled}
-                className="h-4 w-4"
+                className="sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className={`tm-toggle ${value.enabled ? 'tm-toggle-on' : ''}`}
               />
               노출
             </label>
@@ -172,7 +181,7 @@ export function PromoCardFields({
       </div>
 
       {showResetHint && !folded ? (
-        <p id={resetHintId} className="mt-2 text-xs text-[var(--text-caption)] sm:text-right">
+        <p id={resetHintId} className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-caption)] sm:text-right">
           직접 고친 문구가 없어서 되돌릴 것이 없어요.
         </p>
       ) : null}
@@ -297,9 +306,13 @@ export function PromoCardFields({
                 value={value.priority}
                 onChange={(event) => update('priority', event.target.value)}
                 disabled={disabled}
-                aria-describedby={`${prefix}-priority-hint`}
+                aria-describedby={
+                  priorityError
+                    ? `${prefix}-priority-hint ${prefix}-priority-error`
+                    : `${prefix}-priority-hint`
+                }
                 aria-invalid={Boolean(priorityError)}
-                className={inputClass}
+                className={priorityError ? inputErrorClass : inputClass}
               />
             </Field>
             <div className="sm:col-span-2">
@@ -328,29 +341,33 @@ export function PromoCardFields({
                           event.target.value = '';
                         }}
                       />
-                      <button
+                      <AdminButton
                         type="button"
+                        variant="accent"
+                        size="md"
                         onClick={() => fileRef.current?.click()}
                         disabled={disabled || uploading}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--card-surface)] px-4 text-sm font-semibold text-[var(--blue700)] disabled:opacity-50"
+                        icon={<ImagePlus size={16} aria-hidden="true" />}
+                        className="min-h-[44px]"
                       >
-                        <ImagePlus size={16} aria-hidden="true" />
                         {uploading ? '업로드 중…' : '이미지 업로드'}
-                      </button>
+                      </AdminButton>
                     </>
                   ) : null}
                   {trimmedDefaultImageUrl && !usingDefaultImage ? (
-                    <button
+                    <AdminButton
                       type="button"
+                      variant="secondary"
+                      size="md"
                       onClick={() => update('imageUrl', '')}
                       disabled={disabled}
-                      className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 text-sm font-semibold text-[var(--text-body)] disabled:opacity-50"
+                      className="min-h-[44px]"
                     >
                       기본 이미지로
-                    </button>
+                    </AdminButton>
                   ) : null}
                 </div>
-                <p className="mt-2 text-xs text-[var(--text-caption)]">
+                <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-caption)]">
                   {trimmedDefaultImageUrl
                     ? usingDefaultImage
                       ? '기본 이미지를 쓰고 있어요. 이 카드만 다르게 하려면 업로드해 주세요.'
@@ -384,17 +401,17 @@ function Field({
 }) {
   return (
     <div className="grid gap-2">
-      <label htmlFor={id} className="text-xs font-semibold text-[var(--text-body)]">
+      <label htmlFor={id} className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
         {label}
       </label>
       {children}
       {hint ? (
-        <p id={`${id}-hint`} className="text-xs text-[var(--text-caption)]">
+        <p id={`${id}-hint`} className="text-[length:var(--font-size-caption)] text-[var(--text-caption)]">
           {hint}
         </p>
       ) : null}
       {error ? (
-        <p role="alert" data-error-focus={id} className="text-xs font-medium text-[var(--red500)]">
+        <p id={`${id}-error`} role="alert" data-error-focus={id} className="text-[length:var(--font-size-caption)] font-medium text-[var(--red700)]">
           {error}
         </p>
       ) : null}

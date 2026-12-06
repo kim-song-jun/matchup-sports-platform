@@ -282,6 +282,42 @@ export function matchTeamFitEm(homeName: string, awayName: string): number {
   return Math.max(teamNameFitEm(homeName), teamNameFitEm(awayName));
 }
 
+export function sideCardCounts(entry: PublicScheduleEntry, side: 'home' | 'away'): { yellow: number; red: number } {
+  if (!isScoreVisible(entry)) return { yellow: 0, red: 0 };
+  let yellow = 0;
+  let red = 0;
+  for (const card of entry.cards) {
+    if (card.side !== side) continue;
+    if (card.cardColor === 'RED') red += 1;
+    else if (card.cardColor === 'YELLOW') yellow += 1;
+  }
+  return { yellow, red };
+}
+
+/** 경기 한쪽 팀과 대응되는 순위표를 찾는다. 조 정보가 있으면 같은 조 행을 우선한다. */
+export function teamStandingForSide(
+  entry: PublicScheduleEntry,
+  side: 'home' | 'away',
+  standings: readonly PublicStandingRow[],
+): PublicStandingRow | null {
+  const sideSummary = side === 'home' ? entry.home : entry.away;
+  if (sideSummary === null) return null;
+  const key = sideTeamKey(sideSummary);
+  if (entry.groupId !== null) {
+    const exact = standings.find((row) => row.groupId === entry.groupId && standingTeamKey(row) === key);
+    if (exact !== undefined) return exact;
+  }
+  return standings.find((row) => standingTeamKey(row) === key) ?? null;
+}
+
+/** 전광판 팀 이름 아래에 띄울 순위 · 승점 · 골득실 요약 문자열. */
+export function formatStandingSummary(row: PublicStandingRow, compact = false): string {
+  const rank = `${row.sharedRank ?? row.position}위`;
+  const diff = row.goalsFor - row.goalsAgainst;
+  const diffText = diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : '0';
+  return compact ? `${rank} · 득실 ${diffText}` : `${rank} · 승점 ${row.points} · 득실 ${diffText}`;
+}
+
 export type StandingsDensity = 'roomy' | 'normal' | 'dense';
 
 /** 순위표 행들의 무게 — 경기 중이 아닌 행은 1, 경기 중인 행은 이름 아래 칩 줄만큼 높아 1 + 가중치. */

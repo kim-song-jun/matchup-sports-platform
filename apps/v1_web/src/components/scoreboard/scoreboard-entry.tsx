@@ -14,8 +14,16 @@ import { isBracketPublished } from '@/lib/bracket-visibility';
 import { isLeagueFixtureCancelled } from '@/lib/competition-status';
 import { extractErrorMessage } from '@/lib/error-message';
 import { toKstDateString } from '@/lib/kst-calendar';
-import { scoreboardHref, type ScoreboardMode, type ScoreboardTheme } from '@/lib/scoreboard-route';
+import {
+  DEFAULT_SCOREBOARD_OPTIONS,
+  scoreboardHref,
+  type ScoreboardDisplayOptions,
+  type ScoreboardMode,
+  type ScoreboardOptionKey,
+  type ScoreboardTheme,
+} from '@/lib/scoreboard-route';
 import type { V1TournamentDetail } from '@/types/api';
+import { SCOREBOARD_OPTION_META } from './scoreboard-constants';
 import styles from './scoreboard-entry.module.css';
 import {
   activeEntries,
@@ -95,9 +103,14 @@ function ScoreboardEntrySheet({
   const fieldId = useId();
   const [mode, setMode] = useState<ScoreboardMode>('c');
   const [theme, setTheme] = useState<ScoreboardTheme>('dark');
+  const [options, setOptions] = useState<ScoreboardDisplayOptions>(DEFAULT_SCOREBOARD_OPTIONS);
   const [pickedField, setPickedField] = useState<string | null>(defaultField);
   const [copy, setCopy] = useState<{ address: string; ok: boolean } | null>(null);
   const { v1Get } = useV1DataSource();
+
+  function toggleOption(key: ScoreboardOptionKey) {
+    setOptions((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
 
   // 창이 떠 있는 동안에만 받는다 — 열 때마다 그날 기준으로 다시 고른다.
   const fields = useQuery({
@@ -107,11 +120,11 @@ function ScoreboardEntrySheet({
     // 오프라인이면 기본 설정은 요청을 멈춰 두어 창이 불러오는 중에서 끝나지 않는다 — 실패로 끝나 안내가 뜨게 한다.
     networkMode: 'always',
   });
-  const options = fields.data;
-  const fieldsState = options === undefined ? (fields.isError ? 'failed' : 'loading') : options.length === 0 ? 'empty' : 'ready';
-  const field = options !== undefined && pickedField !== null && options.includes(pickedField) ? pickedField : (options?.[0] ?? null);
+  const optionsList = fields.data;
+  const fieldsState = optionsList === undefined ? (fields.isError ? 'failed' : 'loading') : optionsList.length === 0 ? 'empty' : 'ready';
+  const field = optionsList !== undefined && pickedField !== null && optionsList.includes(pickedField) ? pickedField : (optionsList?.[0] ?? null);
 
-  const href = scoreboardHref(tournamentId, { mode, field: mode === 'a' ? field : null, theme });
+  const href = scoreboardHref(tournamentId, { mode, field: mode === 'a' ? field : null, theme, options });
   const address = `${window.location.origin}${href}`;
   const queryStart = href.indexOf('?');
   const addressPath = `${window.location.origin}${queryStart === -1 ? href : href.slice(0, queryStart)}`;
@@ -169,8 +182,8 @@ function ScoreboardEntrySheet({
               disabled={mode !== 'a' || fieldsState !== 'ready'}
               onChange={(event) => setPickedField(event.target.value)}
             >
-              {fieldsState === 'ready' && options !== undefined ? (
-                options.map((name) => <option key={name} value={name}>{name}</option>)
+              {fieldsState === 'ready' && optionsList !== undefined ? (
+                optionsList.map((name) => <option key={name} value={name}>{name}</option>)
               ) : (
                 <option value="">
                   {fieldsState === 'loading' ? '불러오는 중이에요' : fieldsState === 'failed' ? '불러오지 못했어요' : '구장이 없어요'}
@@ -191,6 +204,28 @@ function ScoreboardEntrySheet({
             />
           </div>
         </div>
+
+        <fieldset className={styles.group}>
+          <legend className={styles.legend}>표시 항목</legend>
+          <div className={styles.optionChips}>
+            {SCOREBOARD_OPTION_META.map((item) => {
+              const checked = options[item.key];
+              return (
+                <label key={item.key} className={styles.optionChip} data-checked={checked ? 'true' : 'false'}>
+                  <input
+                    type="checkbox"
+                    className={styles.optionInput}
+                    checked={checked}
+                    onChange={() => toggleOption(item.key)}
+                  />
+                  {checked ? <Check size={14} strokeWidth={2.5} aria-hidden="true" /> : null}
+                  <span>{item.label}</span>
+                </label>
+              );
+            })}
+          </div>
+          <p className={`tm-text-caption ${styles.notice}`}>기록이 있는 경기에서만 보이고, 없으면 자동으로 숨겨져요.</p>
+        </fieldset>
 
         {fieldsState === 'loading' ? <p role="status" className={`tm-text-caption ${styles.notice}`}>구장을 불러오는 중이에요</p> : null}
         {fieldsState === 'failed' ? <AlertBanner tone="warning" message={extractErrorMessage(fields.error, FIELDS_FAILED)} /> : null}

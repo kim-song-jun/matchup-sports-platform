@@ -365,11 +365,13 @@
   --sb-banner-in-duration: 320ms;
   --sb-banner-out-duration: 240ms;
   --sb-time-a: calc(3.25 * var(--sb-u));
+  --sb-note-a: calc(3.25 * var(--sb-u));
+  --sb-note-c: calc(2.25 * var(--sb-u));
   --sb-field-b: calc(2.5 * var(--sb-u));
   --sb-clock-b: calc(2.75 * var(--sb-u));
-  --sb-note-b: calc(3.5 * var(--sb-u));
+  --sb-note-b: calc(2 * var(--sb-u));
   --sb-score-b3: calc(6.5 * var(--sb-u));
-  --sb-note-b3: calc(3 * var(--sb-u));
+  --sb-note-b3: calc(1.625 * var(--sb-u));
   --sb-text-xl: calc(2.25 * var(--sb-u));
   --sb-text-lg: calc(1.875 * var(--sb-u));
   --sb-text-md: calc(1.5 * var(--sb-u));

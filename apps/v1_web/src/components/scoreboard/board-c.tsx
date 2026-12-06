@@ -4,6 +4,8 @@ import { useMemo, type CSSProperties } from 'react';
 import type { PublicScheduleEntry, PublicStandingRow } from '@/components/public-game-records/types';
 import type { V1TournamentDetail } from '@/types/api';
 import { formatKstTime } from '@/lib/date-utils';
+import { DEFAULT_SCOREBOARD_OPTIONS, type ScoreboardDisplayOptions } from '@/lib/scoreboard-route';
+import { scorerLines } from './board-ab-model';
 import { BracketPanel } from './bracket-panel';
 import {
   entryName,
@@ -36,6 +38,7 @@ import { useFixtureMotion } from './scoreboard-motion';
 import { pageAt } from './scoreboard-rotation';
 import styles from './scoreboard.module.css';
 import { StandingsPanel } from './standings-panel';
+import { TeamMatchMeta } from './team-match-meta';
 
 const LEFT_TITLE: Record<LeftMode, string> = {
   live: '지금 경기',
@@ -60,6 +63,7 @@ export interface BoardCProps {
   nowMs: number;
   /** 쪽·경기 넘기기를 센 시작 시각 */
   startedAtMs: number;
+  options?: ScoreboardDisplayOptions;
 }
 
 function clockTextOf(
@@ -103,11 +107,18 @@ function OtherLine({
   );
 }
 
+function formatCompactScorer(line: ReturnType<typeof scorerLines>[number]): string {
+  const name = line.who === null ? line.minute : line.minute === '' ? line.who : `${line.who} ${line.minute}`;
+  return line.ownGoal ? `${name}(자책)` : name;
+}
+
 function LeftMatch({
   mode,
   entry,
   position,
   others,
+  standings,
+  options,
   clocks,
   nowMs,
   frozenAtMs,
@@ -116,14 +127,18 @@ function LeftMatch({
   entry: PublicScheduleEntry;
   position: { index: number; count: number } | null;
   others: { lines: PublicScheduleEntry[]; more: number };
+  standings: readonly PublicStandingRow[];
+  options: ScoreboardDisplayOptions;
   clocks: ReadonlyMap<string, ClockAnchor>;
   nowMs: number;
   frozenAtMs: number | null;
 }) {
-  const anchor = mode === 'live' ? (clocks.get(entry.fixtureId) ?? null) : null;
+  const anchor = mode === 'live' && options.clock ? (clocks.get(entry.fixtureId) ?? null) : null;
   const progress = anchor === null ? null : periodProgress(entry, anchor, nowMs, frozenAtMs);
   const score = visibleScore(entry);
   const fitEm = matchTeamFitEm(sideName(entry, 'home'), sideName(entry, 'away'));
+  const homeScorers = options.scorers ? scorerLines(entry, 'home') : [];
+  const awayScorers = options.scorers ? scorerLines(entry, 'away') : [];
   const motion = useFixtureMotion(entry.fixtureId);
   return (
     <div
@@ -149,6 +164,7 @@ function LeftMatch({
             <p className={styles.cTeam} data-side="home">
               {sideName(entry, 'home')}
             </p>
+            <TeamMatchMeta entry={entry} side="home" standings={standings} options={options} density="c" />
             <TeamEventChip chip={motion.chips.home} />
           </div>
           {score === null ? (
@@ -167,9 +183,21 @@ function LeftMatch({
             <p className={styles.cTeam} data-side="away">
               {sideName(entry, 'away')}
             </p>
+            <TeamMatchMeta entry={entry} side="away" standings={standings} options={options} density="c" />
             <TeamEventChip chip={motion.chips.away} />
           </div>
         </div>
+        {homeScorers.length > 0 || awayScorers.length > 0 ? (
+          <div className={styles.cScorers} aria-label="득점자">
+            <span className={styles.cScorersSide} data-side="home">
+              {homeScorers.map(formatCompactScorer).join(' · ')}
+            </span>
+            <span aria-hidden="true" />
+            <span className={styles.cScorersSide} data-side="away">
+              {awayScorers.map(formatCompactScorer).join(' · ')}
+            </span>
+          </div>
+        ) : null}
         {anchor === null ? null : <p className={styles.cClock}>{formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)}</p>}
         {progress === null ? null : (
           <div className={styles.cProgress}>
@@ -204,6 +232,7 @@ export function BoardC({
   focus = null,
   nowMs,
   startedAtMs,
+  options = DEFAULT_SCOREBOARD_OPTIONS,
 }: BoardCProps) {
   const active = useMemo(() => activeEntries(entries), [entries]);
   const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.fixtureId, entry])), [entries]);
@@ -238,6 +267,8 @@ export function BoardC({
             entry={left.entry}
             position={left.position}
             others={otherFieldLines({ entries: active, leftFieldId: left.entry.fieldId, nowMs, todayKst, endedSeenAtMs })}
+            standings={standings}
+            options={options}
             clocks={clocks}
             nowMs={nowMs}
             frozenAtMs={frozenAtMs}

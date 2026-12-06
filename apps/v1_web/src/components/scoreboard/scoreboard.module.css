@@ -211,6 +211,129 @@
   block-size: calc(1.5 * var(--sb-u));
 }
 
+/* ── 상단 표시 설정 버튼 및 팝오버 메뉴 ── */
+
+.optWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.optButton {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.5 * var(--sb-u));
+  min-inline-size: var(--size-touch-min);
+  min-block-size: var(--size-touch-min);
+  padding-inline: calc(1.5 * var(--sb-u));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-strong);
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity var(--duration-base) var(--ease-standard);
+}
+
+.optButton[data-visible="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.optButton:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.optMenu {
+  position: absolute;
+  inset-block-start: calc(100% + calc(0.75 * var(--sb-u)));
+  inset-inline-end: 0;
+  z-index: 30;
+  inline-size: calc(22 * var(--sb-u));
+  padding-block: calc(1.25 * var(--sb-u));
+  padding-inline: calc(1.5 * var(--sb-u));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-container);
+  background: var(--surface);
+  color: var(--text-strong);
+  box-shadow: 0 calc(1 * var(--sb-u)) calc(3 * var(--sb-u)) rgba(0, 0, 0, 0.25);
+}
+
+.optMenuTitle {
+  margin: 0 0 calc(0.75 * var(--sb-u));
+  color: var(--text-muted);
+  font-size: var(--sb-text-xs);
+  font-weight: 700;
+}
+
+.optList {
+  display: grid;
+  gap: calc(0.35 * var(--sb-u));
+}
+
+.optItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(1 * var(--sb-u));
+  inline-size: 100%;
+  padding-block: calc(0.6 * var(--sb-u));
+  padding-inline: calc(0.75 * var(--sb-u));
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-strong);
+  font-family: inherit;
+  font-size: var(--sb-text-sm);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.optItem:hover {
+  background: var(--surface-soft);
+}
+
+.optItem:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 1px;
+}
+
+.optSwitch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  inline-size: calc(1.65 * var(--sb-u));
+  block-size: calc(1.65 * var(--sb-u));
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-tight);
+  background: var(--bg);
+  color: var(--static-white);
+}
+
+.optSwitch[data-on="true"] {
+  border-color: var(--blue500);
+  background: var(--blue500);
+}
+
+.optCheckIcon {
+  inline-size: calc(1.15 * var(--sb-u));
+  block-size: calc(1.15 * var(--sb-u));
+}
+
+.optHint {
+  margin: calc(0.75 * var(--sb-u)) 0 0;
+  padding-block-start: calc(0.75 * var(--sb-u));
+  border-block-start: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--sb-text-xs);
+  line-height: 1.4;
+}
+
 /* ── 빈 상태 ── */
 
 .empty {
@@ -255,9 +378,9 @@
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: calc(0.5 * var(--sb-u));
-  padding-block: calc(0.25 * var(--sb-u));
-  padding-inline: calc(1 * var(--sb-u));
+  gap: calc(0.45 * var(--sb-u));
+  padding-block: calc(0.2 * var(--sb-u));
+  padding-inline: calc(0.85 * var(--sb-u));
   border-radius: var(--radius-pill);
   font-size: var(--sb-text-sm);
   font-weight: 700;
@@ -576,9 +699,32 @@
 
 .cScoreNote {
   color: var(--sb-muted-on-soft);
-  font-size: var(--sb-clock-c);
+  font-size: var(--sb-note-c);
   font-weight: 800;
   white-space: nowrap;
+}
+
+.cScorers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: calc(1.5 * var(--sb-u));
+  margin-block-start: calc(0.85 * var(--sb-u));
+  color: var(--text-body);
+  font-size: var(--sb-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cScorersSide {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cScorersSide[data-side="home"] {
+  text-align: end;
 }
 
 .cClock {
@@ -1198,7 +1344,7 @@
 .aScoreNote {
   display: block;
   color: var(--sb-muted-on-soft);
-  font-size: var(--sb-clock-a);
+  font-size: var(--sb-note-a);
   font-weight: 800;
 }
 
@@ -1206,12 +1352,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(2.25 * var(--sb-u));
+  gap: calc(1.5 * var(--sb-u));
   margin-block-start: calc(1.25 * var(--sb-u));
 }
 
 .aClock [data-sb-chip] {
-  font-size: var(--sb-text-xl);
+  font-size: var(--sb-text-md);
 }
 
 .aClock .chipReason {
@@ -1488,6 +1634,169 @@
 /* 3열 칸은 안쪽 폭이 33u 라 기본 크기로는 팀 이름이 두세 글자만 남는다 — 글자를 한 단계씩 줄인다 */
 .bGrid[data-cols="3"] .bTeam {
   font-size: min(var(--sb-text-xl), max(var(--sb-team-b3-min), calc(100cqw / var(--sb-fit-em, 1))));
+}
+
+.bGrid[data-cols="3"] .teamMeta {
+  display: none;
+}
+
+/* ── 팀 이름 아래 보조 지표(순위·골득실 · 라이브 팀 파울 · 경고·퇴장) ── */
+
+.teamMeta {
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.45 * var(--sb-u));
+  min-inline-size: 0;
+  margin-block-start: calc(0.65 * var(--sb-u));
+  color: var(--sb-muted-on-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.teamMeta[data-side="home"] {
+  align-items: flex-end;
+  text-align: end;
+}
+
+.teamMeta[data-side="away"] {
+  align-items: flex-start;
+  text-align: start;
+}
+
+.teamMeta[data-density="b"] {
+  gap: calc(0.3 * var(--sb-u));
+  margin-block-start: calc(0.4 * var(--sb-u));
+}
+
+.teamMetaStanding {
+  max-inline-size: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--sb-text-md);
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.teamMeta[data-density="c"] .teamMetaStanding {
+  font-size: var(--sb-text-sm);
+}
+
+.teamMeta[data-density="b"] .teamMetaStanding {
+  font-size: var(--sb-text-xs);
+}
+
+.teamMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.75 * var(--sb-u));
+  max-inline-size: 100%;
+}
+
+.teamMetaRow[data-side="home"] {
+  justify-content: flex-end;
+}
+
+.teamMetaRow[data-side="away"] {
+  justify-content: flex-start;
+}
+
+.foulGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.5 * var(--sb-u));
+}
+
+.foulBar {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.2 * var(--sb-u));
+  inline-size: calc(6.5 * var(--sb-u));
+}
+
+.foulSeg {
+  flex: 1 1 0;
+  block-size: calc(0.45 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
+.foulSeg[data-filled="true"] {
+  background: var(--orange500);
+}
+
+.foulGroup[data-reached="true"] .foulSeg[data-filled="true"] {
+  background: var(--red500);
+}
+
+.foulBarSingle {
+  inline-size: calc(6.5 * var(--sb-u));
+  block-size: calc(0.45 * var(--sb-u));
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
+.foulSegFill {
+  display: block;
+  block-size: 100%;
+  background: var(--orange500);
+}
+
+.foulGroup[data-reached="true"] .foulSegFill {
+  background: var(--red500);
+}
+
+.foulText {
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.teamMeta[data-density="c"] .foulText,
+.teamMeta[data-density="b"] .foulText {
+  font-size: var(--sb-text-xs);
+}
+
+.foulText[data-reached="true"] {
+  color: var(--red700);
+}
+
+.cardBadges {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.5 * var(--sb-u));
+  font-size: var(--sb-text-sm);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.teamMeta[data-density="c"] .cardBadges,
+.teamMeta[data-density="b"] .cardBadges {
+  font-size: var(--sb-text-xs);
+}
+
+.cardBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.25 * var(--sb-u));
+}
+
+.cardMini {
+  display: inline-block;
+  inline-size: calc(0.75 * var(--sb-u));
+  block-size: calc(1.05 * var(--sb-u));
+  border-radius: var(--radius-tight);
+}
+
+.cardMini[data-card="yellow"] {
+  background: var(--yellow500);
+}
+
+.cardMini[data-card="red"] {
+  background: var(--red500);
 }
 
 .bGrid[data-cols="3"] .bScore {
@@ -1808,6 +2117,7 @@
 @media (prefers-reduced-motion: reduce) {
   .body,
   .fsButton,
+  .optButton,
   .cTimerFill {
     transition: none;
   }

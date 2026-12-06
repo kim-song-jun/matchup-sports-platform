@@ -2,7 +2,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { GroupBlockLayout } from '@/lib/bracket-canvas-group-layout';
-import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
+import { REGISTRATION_DRAG_MIME, SOURCE_SLOT_DRAG_MIME } from './bracket-canvas-dnd';
 import { BracketGroupBlock } from './bracket-group-block';
 
 const block: GroupBlockLayout = {
@@ -111,5 +111,22 @@ describe('BracketGroupBlock', () => {
     const props = renderBlock();
     dropOn(screen.getByRole('button', { name: 'A조 2번, 빈 자리' }).closest('li')!, '');
     expect(props.onPlace).not.toHaveBeenCalled();
+  });
+
+  it('채워진 조 자리를 끌어 다른 자리에 놓으면 sourceSlotId 를 함께 넘긴다', () => {
+    const props = renderBlock();
+    const row1 = screen.getByRole('button', { name: 'A조 1번, 서울FC' }).closest('li')!;
+    const setData = vi.fn();
+    fireEvent.dragStart(row1, { dataTransfer: { setData, effectAllowed: '' } });
+    expect(setData).toHaveBeenCalledWith(REGISTRATION_DRAG_MIME, 'reg-1');
+    expect(setData).toHaveBeenCalledWith(SOURCE_SLOT_DRAG_MIME, 'a1');
+
+    const row2 = screen.getByRole('button', { name: 'A조 2번, 빈 자리' }).closest('li')!;
+    fireEvent.drop(row2, {
+      dataTransfer: {
+        getData: (type: string) => (type === REGISTRATION_DRAG_MIME ? 'reg-1' : type === SOURCE_SLOT_DRAG_MIME ? 'a1' : ''),
+      },
+    });
+    expect(props.onPlace).toHaveBeenCalledWith('a2', 'reg-1', 'a1');
   });
 });

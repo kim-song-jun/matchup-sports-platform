@@ -4,7 +4,7 @@
 import type { DragEvent } from 'react';
 import type { GroupBlockLayout } from '@/lib/bracket-canvas-group-layout';
 import { CANVAS_HEADER_HEIGHT, CANVAS_ROW_HEIGHT } from '@/lib/bracket-canvas-layout';
-import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
+import { REGISTRATION_DRAG_MIME, SOURCE_SLOT_DRAG_MIME } from './bracket-canvas-dnd';
 
 export type BracketGroupBlockProps = {
   block: GroupBlockLayout;
@@ -14,7 +14,7 @@ export type BracketGroupBlockProps = {
   /** 이 자리를 쓰는 경기 중 시작했거나 결과가 있는 경기가 있는 자리 — 서버 SLOT_LOCKED 와 같은 기준 */
   lockedSlotIds: ReadonlySet<string>;
   pendingRegistrationId: string | null;
-  onPlace: (slotId: string, registrationId: string) => void;
+  onPlace: (slotId: string, registrationId: string, sourceSlotId?: string) => void;
   /** 팀을 고르지 않고 자리를 눌렀을 때 — 그 자리를 쓰는 경기의 패널을 연다 */
   onOpenSlot: (slotId: string) => void;
 };
@@ -50,19 +50,34 @@ export function BracketGroupBlock({ block, hasSplitQualification, canWrite, lock
           const filled = slot.registrationId !== null;
           const teamText = filled ? (slot.teamName ?? '') : '빈 자리';
           const assignable = canWrite && !lockedSlotIds.has(slot.id);
-          const placing = assignable && pendingRegistrationId !== null;
+          const placing = assignable && pendingRegistrationId !== null && pendingRegistrationId !== slot.registrationId;
+          const draggable = assignable && filled && slot.registrationId !== null;
           return (
             <li
               key={slot.id}
-              className="border-t border-[var(--border)]"
+              draggable={draggable}
+              className={`border-t border-[var(--border)]${draggable ? ' cursor-grab' : ''}`}
               style={{ height: CANVAS_ROW_HEIGHT }}
+              onDragStart={
+                draggable
+                  ? (event: DragEvent) => {
+                      event.dataTransfer.setData(REGISTRATION_DRAG_MIME, slot.registrationId!);
+                      event.dataTransfer.setData(SOURCE_SLOT_DRAG_MIME, slot.id);
+                      event.dataTransfer.effectAllowed = 'move';
+                    }
+                  : undefined
+              }
               onDragOver={assignable ? (event: DragEvent) => event.preventDefault() : undefined}
               onDrop={
                 assignable
                   ? (event: DragEvent) => {
                       event.preventDefault();
                       const registrationId = event.dataTransfer.getData(REGISTRATION_DRAG_MIME);
-                      if (registrationId !== '') onPlace(slot.id, registrationId);
+                      const sourceSlotId = event.dataTransfer.getData(SOURCE_SLOT_DRAG_MIME);
+                      if (registrationId !== '') {
+                        if (sourceSlotId) onPlace(slot.id, registrationId, sourceSlotId);
+                        else onPlace(slot.id, registrationId);
+                      }
                     }
                   : undefined
               }
@@ -84,7 +99,7 @@ export function BracketGroupBlock({ block, hasSplitQualification, canWrite, lock
                 </span>
                 {placing ? (
                   <span className="tm-text-caption-strong shrink-0" style={{ color: 'var(--blue700)' }}>
-                    여기에 넣기
+                    {filled ? '자리 바꾸기' : '여기에 넣기'}
                   </span>
                 ) : null}
               </button>

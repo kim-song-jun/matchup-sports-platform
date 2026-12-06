@@ -4,6 +4,7 @@
  * round64 is the first knockout phase. third_place takes the semi losers.
  */
 export const BRACKET_SOURCE_PHASES: Readonly<Record<string, readonly string[]>> = {
+  round64: ['round128'],
   round32: ['round64'],
   round16: ['round32'],
   quarter: ['round16', 'round12'],

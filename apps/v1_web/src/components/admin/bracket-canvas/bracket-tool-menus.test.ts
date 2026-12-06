@@ -50,10 +50,10 @@ describe('buildBracketToolMenus — 형식별 항목', () => {
     expect(keys(menus({ format: undefined }).match)).toEqual(['add-fixture', 'link-fixtures', 'reset']);
   });
 
-  it('stagePlan(league_knockouts): 팀 채우기는 단계·진출팀 관리뿐, 경기는 초기화뿐', () => {
+  it('stagePlan(league_knockouts): 팀 채우기는 단계·진출팀 관리와 순위 확정, 경기는 경기 연결과 초기화', () => {
     const result = menus({ format: 'league_knockouts', hasStagePlan: true });
     expect(keys(result.teamFill)).toEqual(['stage-teams', 'stage-ranks']);
-    expect(keys(result.match)).toEqual(['reset']);
+    expect(keys(result.match)).toEqual(['link-fixtures', 'reset']);
     expect(keys(result.timeVenue)).toEqual(['time-assign', 'court-assign', 'unscheduled-only']);
   });
 

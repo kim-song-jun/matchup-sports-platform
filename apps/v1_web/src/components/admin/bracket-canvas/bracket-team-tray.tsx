@@ -28,6 +28,8 @@ export type BracketTeamTrayProps = {
   registrationsState: RegistrationsLoadState;
   pendingRegistrationId: string | null;
   canWrite: boolean;
+  staged?: boolean;
+  isStage1OrDirectSelected?: boolean;
   /** 좁은 태블릿용 — 목록을 한 줄 요약으로 접고 토글로 펼친다. 조회 실패 안내는 접혀도 보인다. */
   collapsible?: boolean;
   /** collapsible 모드의 펼침을 부모가 쥘 때 쓴다. 없으면 트레이가 자기 상태로 접고 편다. */
@@ -45,12 +47,15 @@ export function BracketTeamTray({
   registrationsState,
   pendingRegistrationId,
   canWrite,
+  staged = false,
+  isStage1OrDirectSelected = false,
   collapsible = false,
   expanded: controlledExpanded,
   onExpandedChange,
   onClose,
   onPick,
 }: BracketTeamTrayProps) {
+  const canPlace = canWrite && (!staged || isStage1OrDirectSelected);
   const listId = useId();
   const [ownExpanded, setOwnExpanded] = useState(false);
   const [query, setQuery] = useState('');
@@ -150,7 +155,11 @@ export function BracketTeamTray({
       ) : null}
       {listHidden ? null : (
         <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-          {canWrite ? '팀을 고른 뒤 비어 있는 자리를 누르거나, 팀을 끌어서 자리에 놓으세요.' : '읽기 전용이라 팀을 넣을 수 없어요.'}
+          {!canWrite
+            ? '읽기 전용이라 팀을 넣을 수 없어요.'
+            : staged && !isStage1OrDirectSelected
+              ? '첫 단계(직접 배정) 자리는 캔버스에서 바로 넣거나 「단계·진출팀 관리」에서 편성할 수 있어요.'
+              : '팀을 고른 뒤 자리를 누르거나, 끌어서 자리에 놓으세요.'}
         </p>
       )}
       {registrationsState.status === 'pending' ? (
@@ -200,8 +209,8 @@ export function BracketTeamTray({
               <li key={team.id}>
                 <button
                   type="button"
-                  draggable={canWrite && !placed}
-                  disabled={!canWrite || placed}
+                  draggable={canPlace}
+                  disabled={!canPlace}
                   aria-pressed={selected}
                   onClick={() => onPick(selected ? null : team.id)}
                   onDragStart={(event: DragEvent) => {
@@ -217,10 +226,15 @@ export function BracketTeamTray({
                   <span className="tm-text-label line-clamp-2 min-w-0 flex-1 break-keep" style={{ color: 'var(--text-strong)' }}>
                     {team.name}
                   </span>
-                  {placed ? (
-                    <span className="tm-text-caption-strong inline-flex shrink-0 items-center gap-1">
+                  {selected && placed ? (
+                    <span className="tm-text-caption-strong shrink-0" style={{ color: 'var(--blue700)' }}>
+                      놓으면 자리 바꿈
+                    </span>
+                  ) : placed ? (
+                    <span className="tm-text-caption-strong inline-flex shrink-0 items-center gap-1" style={{ color: 'var(--text-muted)' }}>
                       <CheckCircle2 size={12} aria-hidden="true" />
-                      배정됨
+                      <span>배정됨</span>
+                      {canPlace ? <span className="font-normal">· 놓으면 자리 바꿈</span> : null}
                     </span>
                   ) : directPlacedIds.has(team.id) && !selected ? (
                     <span className="tm-text-caption-strong shrink-0" style={{ color: 'var(--text-muted)' }}>

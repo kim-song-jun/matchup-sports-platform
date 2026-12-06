@@ -1,14 +1,17 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AdminButton, AdminDialog } from '@/components/admin';
 import { WizardStepper, type WizardStep } from '@/components/admin/wizard-stepper';
 import { AlertBanner, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useMultiFinals, type MultiFinalDefinition, type MultiFinalGroup, type MultiFinalView } from '@/hooks/use-multi-finals';
 import { extractErrorMessage } from '@/lib/error-message';
+import { v1Keys } from '@/lib/query-keys';
 import { randomUuid } from '@/lib/uuid';
 import { randomIndex } from '@/lib/random-index';
 import { byeSeedCount, orderRulesByRank } from '@/lib/multi-final-seed-order';
+import type { V1Tournament } from '@/types/api';
 import { MultiFinalAssignmentDialog } from './multi-final-assignment-dialog';
 
 type DraftGroup = MultiFinalGroup & { registrationIds?: Array<string | null> };
@@ -23,6 +26,21 @@ const control = 'h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--
 function nextGroupName(existingCount: number): string {
   return existingCount < 26 ? `${String.fromCharCode(65 + existingCount)}조` : `${existingCount + 1}조`;
 }
+function defaultPreliminaryGroups(teamCount?: number): DraftGroup[] {
+  const total = typeof teamCount === 'number' && Number.isInteger(teamCount) && teamCount >= 2 ? teamCount : 8;
+  if (total < 4) {
+    return [{ id: '0', name: 'A조', capacity: total, legs: 1 }];
+  }
+  const groupCount = Math.max(2, Math.ceil(total / 4));
+  const base = Math.floor(total / groupCount);
+  const rem = total % groupCount;
+  return Array.from({ length: groupCount }, (_, i) => ({
+    id: String(i),
+    name: nextGroupName(i),
+    capacity: base + (i < rem ? 1 : 0),
+    legs: 1,
+  }));
+}
 const SETUP_STEPS: readonly WizardStep[] = [
   { title: '예선 편성', description: '조와 팀 수 설정' },
   { title: '토너먼트 자리 수', description: '결선 토너먼트 구성' },
@@ -32,13 +50,15 @@ const RULES_STEPS: readonly WizardStep[] = [
   { title: '토너먼트 배정 규칙', description: '조 순위별 진출 연결' },
 ];
 
-type WizardProps = { tournamentId: string; open: boolean; onClose: () => void; onApplied: () => void; mode?: 'create' | 'rules' | 'assign' };
+type WizardProps = { tournamentId: string; open: boolean; onClose: () => void; onApplied: () => void; mode?: 'create' | 'rules' | 'assign'; teamCount?: number };
 export function MultiFinalsWizard(props: WizardProps) {
   return props.mode === 'assign' ? <MultiFinalAssignmentDialog {...props} /> : <MultiFinalsSetupWizard {...props} />;
 }
-function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode = 'create' }: WizardProps) {
+function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode = 'create', teamCount }: WizardProps) {
   const rulesOnly = mode === 'rules';
   const wizardSteps = rulesOnly ? RULES_STEPS : SETUP_STEPS;
+  const queryClient = useQueryClient();
+  const cachedTournament = queryClient.getQueryData<V1Tournament>(v1Keys.adminTournament(tournamentId));
   const api = useMultiFinals(tournamentId, open);
   const [step, setStep] = useState(0); const [groups, setGroups] = useState<DraftGroup[]>([]);
   const [finals, setFinals] = useState<MultiFinalDefinition[]>([]); const [server, setServer] = useState<MultiFinalView | null>(null);
@@ -61,10 +81,11 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
     if (!api.view.data || api.view.isFetching || api.view.isError || initialized.current) return;
     initialized.current = true; const view = api.view.data; hydrate(view); setDirty(false); setError(''); setNotice(''); api.preview.reset(); requestId.current = null;
     if (!view.groups.length && !rulesOnly) {
-      setGroups([{ id: '0', name: 'A조', capacity: 4, legs: 1 }, { id: '1', name: 'B조', capacity: 4, legs: 1 }]);
+      const resolvedTeamCount = teamCount ?? (view as { teamCount?: number }).teamCount ?? cachedTournament?.teamCount;
+      setGroups(defaultPreliminaryGroups(resolvedTeamCount));
       setFinals([{ name: '상위 토너먼트', capacity: 2, rules: [], thirdPlace: false, registrationIds: null }]); setStep(0);
     } else setStep(rulesOnly ? 1 : 0);
-  }, [open, rulesOnly, api.view.data, api.view.isFetching, api.view.isError]);
+  }, [open, rulesOnly, teamCount, cachedTournament?.teamCount, api.view.data, api.view.isFetching, api.view.isError]);
   const configured = Boolean(server?.groups.length);
   const remainingFixtures = server?.fixtureCount ?? server?.preliminaryFixtureCount;
   const editable = !configured || remainingFixtures === 0 && !server?.generated;
@@ -218,13 +239,19 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
                 }} /></label>
                 <label className="tm-text-label">회전 수<select className={control} value={g.legs} onChange={e => { setGroups(rows => rows.map((row, i) => i === index ? { ...row, legs: Number(e.target.value) as 1 | 2 } : row)); setDirty(true); }}><option value={1}>1회전</option><option value={2}>2회전</option></select></label></div>
                 <p className="tm-text-caption">예상 {Number.isSafeInteger(g.capacity) && g.capacity >= 2 ? g.capacity * (g.capacity - 1) / 2 * g.legs : 0}경기</p>
-                <div className="grid gap-3 sm:grid-cols-2">{Array.from({ length: Number.isSafeInteger(g.capacity) && g.capacity >= 2 ? g.capacity : 0 }, (_, position) => <label key={position} className="tm-text-label">{g.name} {position + 1}번 팀
-                  <select aria-label={`${g.name} ${position + 1}번 팀`} className={control} value={g.registrationIds?.[position] ?? ''} onChange={e => {
-                    const value = e.target.value;
-                    setGroups(rows => rows.map((row, i) => i !== index ? row : { ...row, registrationIds: Array.from({ length: row.capacity }, (_, j) => j === position ? value : row.registrationIds?.[j] ?? '') })); setDirty(true);
-                  }}><option value="">팀 미정</option>{g.registrationIds?.[position] && !registrations.some(reg => reg.id === g.registrationIds![position]) && <option value={g.registrationIds[position]}>확정 명단에서 제외된 팀 · 다시 선택해 주세요</option>}
-                    {registrations.map(reg => <option key={reg.id} value={reg.id} disabled={groups.some((row, i) => row.registrationIds?.some((id, j) => id === reg.id && (i !== index || j !== position)))}>{reg.team.name}</option>)}
-                  </select></label>)}</div>
+                {registrations.length === 0 && !g.registrationIds?.some(Boolean) ? (
+                  <p className="tm-text-caption text-[var(--text-muted)]">
+                    확정 참가팀이 없어 {g.name} {g.capacity}자리를 빈 자리(미정)로 만들어요. 팀이 확정되면 대진에서 바로 배정할 수 있어요.
+                  </p>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">{Array.from({ length: Number.isSafeInteger(g.capacity) && g.capacity >= 2 ? g.capacity : 0 }, (_, position) => <label key={position} className="tm-text-label">{g.name} {position + 1}번 팀
+                    <select aria-label={`${g.name} ${position + 1}번 팀`} className={control} value={g.registrationIds?.[position] ?? ''} onChange={e => {
+                      const value = e.target.value;
+                      setGroups(rows => rows.map((row, i) => i !== index ? row : { ...row, registrationIds: Array.from({ length: row.capacity }, (_, j) => j === position ? value : row.registrationIds?.[j] ?? '') })); setDirty(true);
+                    }}><option value="">팀 미정</option>{g.registrationIds?.[position] && !registrations.some(reg => reg.id === g.registrationIds![position]) && <option value={g.registrationIds[position]}>확정 명단에서 제외된 팀 · 다시 선택해 주세요</option>}
+                      {registrations.map(reg => <option key={reg.id} value={reg.id} disabled={groups.some((row, i) => row.registrationIds?.some((id, j) => id === reg.id && (i !== index || j !== position)))}>{reg.team.name}</option>)}
+                    </select></label>)}</div>
+                )}
                 <AdminButton variant="secondary" size="sm" onClick={() => { setGroups(rows => rows.filter((_, i) => i !== index)); setFinals(rows => rows.map(f => ({ ...f, rules: f.rules.filter(rule => rule.groupId !== g.id) }))); setDirty(true); }}>조 삭제</AdminButton>
               </fieldset>)}
               <AdminButton variant="secondary" onClick={() => { setGroups(rows => [...rows, { id: randomUuid(), name: nextGroupName(rows.length), capacity: 4, legs: 1 }]); setDirty(true); }}>예선 조 추가</AdminButton>

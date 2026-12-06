@@ -298,9 +298,12 @@ describe('stagePlanForTeamCount', () => {
 describe('describeFormatOutcome', () => {
   it.each([
     ['group_knockout', 8, 'A·B조 4팀씩 → 4강 → 결승, 경기 15개로 치러요.'],
-    ['group_knockout', 7, '조 편성은 신청이 끝난 뒤 대진을 만들 때 정해요.'],
+    ['group_knockout', 7, '예선 조별리그와 결선을 원하는 크기·단계로 자유롭게 구성해요.'],
+    ['knockout', 2, '결승, 경기 1개로 치러요.'],
     ['knockout', 8, '8강 → 4강 → 결승, 경기 7개로 치러요.'],
-    ['knockout', 10, '대진은 신청이 끝난 뒤 만들 때 정해요.'],
+    ['knockout', 10, '10강 토너먼트(자동 부전승 포함) 대진으로 진행할 수 있어요.'],
+    ['knockout', 32, '32강 토너먼트, 경기 31개로 치러요.'],
+    ['knockout', 64, '64강 토너먼트, 경기 63개로 치러요.'],
     ['league', 6, '모든 팀이 한 번씩 겨뤄 경기 15개로 치러요.'],
     ['league_knockouts', 24, '조별 예선과 여러 토너먼트를 진행해요. 조 편성과 결선별 진출팀은 대진에서 정해요.'],
     ['league_knockouts', 96, '조별 예선과 여러 토너먼트를 진행해요. 조 편성과 결선별 진출팀은 대진에서 정해요.'],
@@ -309,6 +312,7 @@ describe('describeFormatOutcome', () => {
     ['staged', 96, '예선 12개 조(경기 336개)로 시작해요. 결선은 대진에서 이어서 짜요.'],
   ] as const)('%s %i팀', (format, teamCount, expected) => {
     expect(describeFormatOutcome(format, teamCount)).toBe(expected);
+    expect(expected).not.toContain('신청이 끝난 뒤');
   });
 
   it('조가 셋 이상이면 A~C조 로 줄여 쓴다', () => {

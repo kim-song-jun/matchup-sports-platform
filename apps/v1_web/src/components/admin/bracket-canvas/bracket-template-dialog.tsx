@@ -8,6 +8,7 @@ import { v1Get } from '@/lib/api-client';
 import { FlexibleBracketWizard } from './flexible-bracket-wizard';
 import { useEffect, useId, useRef, useState } from 'react';
 import { AdminButton, AdminDialog } from '@/components/admin';
+import { ScopedLink } from '@/components/providers/navigation-scope';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useV1ApplyBracketTemplate } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
@@ -33,6 +34,7 @@ export type BracketTemplateDialogProps = {
   hasExistingBracket: boolean;
   onClose: () => void;
   onApplied?: () => void;
+  onSwitchToStaged?: () => void;
   showToast: (message: string, variant?: 'success' | 'error') => void;
 };
 
@@ -112,7 +114,7 @@ function TemplateAvailabilityDialog({ open, onClose, error, retry }: { open: boo
   );
 }
 
-export function LegacyBracketTemplateDialog({ open, tournamentId, format, plannedTeamCount, confirmedTeamCount = 0, confirmedTeamCountStatus = 'success', hasExistingBracket, allowSplitBracket = false, onClose, onApplied, showToast }: BracketTemplateDialogProps) {
+export function LegacyBracketTemplateDialog({ open, tournamentId, format, plannedTeamCount, confirmedTeamCount = 0, confirmedTeamCountStatus = 'success', hasExistingBracket, allowSplitBracket = false, onClose, onApplied, onSwitchToStaged, showToast }: BracketTemplateDialogProps) {
   const idPrefix = useId();
   const apply = useV1ApplyBracketTemplate(tournamentId);
   const { confirm, ConfirmModal } = useConfirm();
@@ -160,7 +162,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, planne
   }, [confirmedTeamCount, confirmedTeamCountStatus, defaultTeamCount, format, open, resolvedPlannedCount]);
 
   const teamCount = TEAM_COUNT_PATTERN.test(teamCountText) ? Number(teamCountText) : null;
-  const teamCountValid = teamCount !== null && teamCount >= 3 && teamCount <= 20;
+  const teamCountValid = teamCount !== null && teamCount >= 2 && teamCount <= 22;
   const groupTeamCountValid = teamCount !== null && teamCount >= 6 && teamCount <= 48;
   const knockoutRecommendation = teamCount === null ? null : recommendedKnockoutSize(teamCount);
   const knockoutTeamCountSupported = knockoutRecommendation !== null;
@@ -247,9 +249,9 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, planne
               </p>
             ) : null}
 
-            {confirmedTeamCountStatus === 'pending' ? (
+            {resolvedPlannedCount === undefined && confirmedTeamCountStatus === 'pending' ? (
               <p role="status" className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>확정 참가팀 수를 불러오는 중이에요. 잠시 후 다시 시도해 주세요.</p>
-            ) : confirmedTeamCountStatus === 'error' ? (
+            ) : resolvedPlannedCount === undefined && confirmedTeamCountStatus === 'error' ? (
               <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>확정 참가팀 수를 불러오지 못했어요. 참가팀 목록을 다시 불러온 뒤 대진을 만들어 주세요.</p>
             ) : null}
 
@@ -394,7 +396,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, planne
                     style={PHONE_INPUT_STYLE}
                   />
                   {!teamCountValid ? (
-                    <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>팀 수는 3팀부터 20팀까지 정할 수 있어요.</p>
+                    <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>팀 수는 2팀부터 22팀까지 정할 수 있어요.</p>
                   ) : null}
                 </div>
                 <fieldset className="min-w-0">
@@ -413,6 +415,33 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, planne
                     })}
                   </div>
                 </fieldset>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2.5">
+                  <p className="tm-text-caption text-[var(--text-body)]">
+                    여러 조·패자부활·128팀 대진은 &apos;여러 단계&apos; 방식으로 바꿀 수 있어요.
+                  </p>
+                  {onSwitchToStaged ? (
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={apply.isPending}
+                      onClick={() => {
+                        onClose();
+                        onSwitchToStaged();
+                      }}
+                    >
+                      여러 단계로 바꾸기
+                    </AdminButton>
+                  ) : (
+                    <ScopedLink
+                      href={`/admin/tournaments/${encodeURIComponent(tournamentId)}/bracket?switch=1`}
+                      onClick={onClose}
+                      className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--grey100)]"
+                    >
+                      여러 단계로 바꾸기
+                    </ScopedLink>
+                  )}
+                </div>
               </>
             )}
 

@@ -8,7 +8,7 @@ import { buildLeagueTemplatePreview, kstTimeOf } from './league-template-preview
 const dayStarts = (count: number, time = '19:00') =>
   Array.from({ length: count }, (_, index) => new Date(`2030-03-${String(index + 1).padStart(2, '0')}T${time}:00+09:00`));
 
-const previewOf = (teamCount: number, legs: 1 | 2, timing: { gamesPerDay: number; gameDurationMinutes: number; breakMinutes: number } | null) => {
+const previewOf = (teamCount: number, legs: number, timing: { gamesPerDay: number; gameDurationMinutes: number; breakMinutes: number } | null) => {
   const plan = planLeagueTemplate({ teamCount, legs });
   const slots = resolveTemplateSlots(plan, dayStarts(templateMatchdayCount(plan, timing?.gamesPerDay)), timing);
   return { plan, slots, preview: buildLeagueTemplatePreview({ teamCount, legs, gamesPerDay: timing?.gamesPerDay ?? null }, plan, slots) };
@@ -103,6 +103,28 @@ describe('buildLeagueTemplatePreview', () => {
       ['23:00', '23:30'], ['23:30', '00:00'], ['00:00', '00:30'],
     ]);
   });
+
+  it('일정(날짜/시간)을 비우면 모든 매치데이와 경기의 startTime/endTime을 null로 돌려준다', () => {
+    const plan = planLeagueTemplate({ teamCount: 4, legs: 1, fixtureCount: 5 });
+    const slots = resolveTemplateSlots(plan, null, { gamesPerDay: 3, gameDurationMinutes: 25, breakMinutes: 5 });
+    const preview = buildLeagueTemplatePreview({ teamCount: 4, legs: 1, gamesPerDay: 3 }, plan, slots);
+
+    expect(preview.fixtureCount).toBe(5);
+    expect(preview.totalRounds).toBe(3);
+    expect(preview.days.map((day) => [day.day, day.startTime, day.endTime, day.games.length])).toEqual([
+      [1, null, null, 3],
+      [2, null, null, 2],
+    ]);
+    expect(preview.days.flatMap((day) => day.games).every((game) => game.startTime === null && game.endTime === null)).toBe(true);
+    expect(preview.checks.missingMeetings).toBe(1);
+  });
+
+  it('3회전(legs: 3)도 모든 쌍이 정확히 3번씩 만나는지 검증한다', () => {
+    const { preview } = previewOf(4, 3, { gamesPerDay: 3, gameDurationMinutes: 20, breakMinutes: 0 });
+    expect(preview.fixtureCount).toBe(18);
+    expect(preview.checks.duplicateMeetings).toBe(0);
+    expect(preview.checks.missingMeetings).toBe(0);
+  });
 });
 
 describe('PreviewLeagueTemplateDto', () => {
@@ -116,8 +138,13 @@ describe('PreviewLeagueTemplateDto', () => {
     expect(await check({ teamCount: 2, legs: 1, gamesPerDay: 1, time: '19:00' })).toEqual([]);
   });
 
+  it('accepts omitted time/schedule for TBD preview, legs up to 4, and fixtureCount', async () => {
+    expect(await check({ teamCount: 4, legs: 3, fixtureCount: 10 })).toEqual([]);
+    expect(await check({ teamCount: 4, legs: 4, gamesPerDay: 4, time: null })).toEqual([]);
+  });
+
   it('keeps the apply ranges and rejects a malformed time', async () => {
-    const errors = await check({ teamCount: 1, legs: 3, gamesPerDay: 51, gameDurationMinutes: 4, breakMinutes: 121, time: '7pm' });
+    const errors = await check({ teamCount: 1, legs: 5, gamesPerDay: 51, gameDurationMinutes: 4, breakMinutes: 121, time: '7pm' });
     expect(errors.map((error) => error.property).sort()).toEqual(['breakMinutes', 'gameDurationMinutes', 'gamesPerDay', 'legs', 'teamCount', 'time']);
   });
 

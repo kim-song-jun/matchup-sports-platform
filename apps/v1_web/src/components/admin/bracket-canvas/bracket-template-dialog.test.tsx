@@ -72,7 +72,7 @@ describe('BracketTemplateDialog — 참가 수 동기화', () => {
     expect(screen.getByLabelText('12팀 대진 틀')).toBeChecked();
   });
 
-  it.each(['pending', 'error'] as const)('참가팀 목록이 %s이면 인원 수를 추측하지 않고 적용을 막는다', (status) => {
+  it.each(['pending', 'error'] as const)('plannedTeamCount가 없고 참가팀 목록이 %s이면 인원 수를 추측하지 않고 적용을 막는다', (status) => {
     renderDialog({ confirmedTeamCountStatus: status });
     expect(screen.getByLabelText('참가 팀 수')).toHaveValue('');
     if (status === 'pending') {
@@ -81,6 +81,14 @@ describe('BracketTemplateDialog — 참가 수 동기화', () => {
       expect(screen.getByText('확정 참가팀 수를 불러오지 못했어요. 참가팀 목록을 다시 불러온 뒤 대진을 만들어 주세요.')).toBeInTheDocument();
     }
     expect(screen.getByRole('button', { name: '대진 만들기' })).toBeDisabled();
+  });
+
+  it.each(['pending', 'error'] as const)('plannedTeamCount가 있으면 참가팀 목록이 %s여도 로딩·오류 배너를 숨기고 빈 대진을 만들 수 있다', (status) => {
+    renderDialog({ plannedTeamCount: 8, confirmedTeamCountStatus: status });
+    expect(screen.getByLabelText('참가 팀 수')).toHaveValue('8');
+    expect(screen.queryByText(/확정 참가팀 수를 불러오는 중/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/확정 참가팀 수를 불러오지 못했어요/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '대진 만들기' })).toBeEnabled();
   });
 });
 
@@ -227,11 +235,26 @@ describe('BracketTemplateDialog — 리그 방식 대회', () => {
     expect(mocks.apply).toHaveBeenCalledWith({ kind: 'league', teamCount: 3, legs: 1 }, expect.any(Object));
   });
 
-  it.each([['2'], ['21'], [''], ['4.5']])('팀 수 %s 는 3~20 범위 밖이라 만들 수 없다', (value) => {
+  it('2팀·22팀 경계 리그를 만들고, 여러 단계 안내와 전환 버튼을 보여 준다', () => {
+    const onSwitchToStaged = vi.fn();
+    const props = renderDialog({ format: 'league', confirmedTeamCount: 2, onSwitchToStaged });
+    expect(screen.getByLabelText('팀 수')).toHaveValue('2');
+    expect(screen.getByText('경기 1개 · 자리 2개')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '대진 만들기' })).toBeEnabled();
+    typeTeams('22');
+    expect(screen.getByText('경기 231개 · 자리 22개')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '대진 만들기' })).toBeEnabled();
+    expect(screen.getByText("여러 조·패자부활·128팀 대진은 '여러 단계' 방식으로 바꿀 수 있어요.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '여러 단계로 바꾸기' }));
+    expect(props.onClose).toHaveBeenCalledOnce();
+    expect(onSwitchToStaged).toHaveBeenCalledOnce();
+  });
+
+  it.each([['1'], ['23'], [''], ['4.5']])('팀 수 %s 는 2~22 범위 밖이라 만들 수 없다', (value) => {
     renderDialog({ format: 'league' });
     typeTeams(value);
     expect(screen.getByRole('button', { name: '대진 만들기' })).toBeDisabled();
-    expect(screen.getByText('팀 수는 3팀부터 20팀까지 정할 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByText('팀 수는 2팀부터 22팀까지 정할 수 있어요.')).toBeInTheDocument();
   });
 
   it('경기가 240개를 넘으면 만들 수 없다(경계: 16팀 2회전 240개는 가능, 17팀은 불가)', () => {

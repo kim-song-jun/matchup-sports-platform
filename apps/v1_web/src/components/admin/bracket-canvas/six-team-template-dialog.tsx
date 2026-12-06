@@ -88,7 +88,7 @@ export function SixTeamTemplateDialog(
             {!preview ? (
               <AdminButton
                 variant="primary"
-                disabled={busy || teams.isPending || teams.isError}
+                disabled={busy}
                 onClick={() => showPreview.mutate()}
               >
                 6강 방식 미리보기
@@ -202,14 +202,16 @@ export function SixTeamTemplateDialog(
             )}
           </div>
           {teams.isError ? (
-            <p role="alert">
-              참가팀을 불러오지 못했어요.{' '}
+            <p role="alert" className="tm-text-caption text-[var(--text-muted)]">
+              참가팀을 불러오지 못했어요. 다시 시도하거나 빈 자리로 6강 대진을 먼저 만들 수 있어요.{' '}
               <AdminButton variant="secondary" size="sm" onClick={() => void teams.refetch()}>
                 다시 시도
               </AdminButton>
             </p>
           ) : teams.isPending ? (
-            <p role="status">참가팀을 불러오고 있어요.</p>
+            <p role="status" className="tm-text-caption text-[var(--text-muted)]">
+              참가팀을 불러오고 있어요. 기다리지 않고 빈 자리로 6강 대진을 먼저 만들 수도 있어요.
+            </p>
           ) : (
             assignments.map((value, index) => (
               <label

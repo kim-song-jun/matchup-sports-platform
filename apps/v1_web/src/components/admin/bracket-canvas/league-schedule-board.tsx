@@ -3,12 +3,14 @@
 import { useEffect, useId, useMemo, useState, type DragEvent } from 'react';
 import { AlertTriangle, EyeOff } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { EmptyState } from '@/components/v1-ui/primitives';
 import {
   BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY,
   WIDE_TABLE_MEDIA_QUERY,
   useMediaQuery,
 } from '@/hooks/use-media-query';
+import { useV1ResetLeagueFixtures } from '@/hooks/use-league-fixture-mutations';
 import { useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
 import { useV1AssignTournamentSlot, useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
@@ -49,10 +51,13 @@ export interface LeagueScheduleBoardProps {
   onAddToWeek?: (column: LeagueBoardColumn) => void;
   /** 빈 일정 보드에서 날짜·팀을 직접 고르는 수동 경기 추가 모달을 연다. */
   onAddManualFixture?: () => void;
+  /** 일정 초기화 허용 여부(끝난 리그 등에서는 false). 기본 true. */
+  canReset?: boolean;
 }
 
 /** Week heading such as '2주차 · 11/21 (토)~11/22 (일)', covering only the days with games; shared by the desktop column and the mobile week header. */
 export function leagueWeekHeading(column: LeagueBoardColumn): string {
+  if (!column.firstGameDate || !column.lastGameDate) return '일정 미정';
   const range = formatTournamentDateRangeShort(
     new Date(kstMidnightMs(column.firstGameDate)).toISOString(),
     new Date(kstMidnightMs(column.lastGameDate)).toISOString(),
@@ -89,7 +94,7 @@ function scoreText(node: LeagueBoardNode): string | null {
   return `${score.home} : ${score.away}${penalties}`;
 }
 
-export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite, showToast, onOpenTemplate, focusFixtureId = null, onEditSchedule, onCancelFixture, onDeleteFixture, onShowList, onAddToWeek, onAddManualFixture }: LeagueScheduleBoardProps) {
+export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite, showToast, onOpenTemplate, focusFixtureId = null, onEditSchedule, onCancelFixture, onDeleteFixture, onShowList, onAddToWeek, onAddManualFixture, canReset = true }: LeagueScheduleBoardProps) {
   const headingId = useId();
   // 서버 기본값 true — 하이드레이션 전엔 지금 배치를 유지하고 1280px 미만 화면만 클라이언트에서 접는다.
   const wideTray = useMediaQuery(WIDE_TABLE_MEDIA_QUERY, true);
@@ -103,6 +108,8 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
 
   const randomFill = useV1RandomFillSlots(leagueId, 'league');
   const assign = useV1AssignTournamentSlot(leagueId, 'league');
+  const resetFixtures = useV1ResetLeagueFixtures(leagueId);
+  const { confirm, ConfirmModal } = useConfirm();
   const {
     data: registrationsData,
     isError: registrationsIsError,
@@ -207,13 +214,55 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
 
 
   const place = async (slotId: string, registrationId: string) => {
+    const targetSlot = slots.find((slot) => slot.id === slotId);
+    const peerSlot = slots.find(
+      (slot) => slot.id !== slotId && slot.kind !== 'GROUP_RANK' && slot.registrationId === registrationId,
+    );
     try {
-      await assign.mutateAsync({ slotId, registrationId });
+      await assign.mutateAsync({
+        slotId,
+        registrationId,
+        ...(peerSlot
+          ? { swapSlotId: peerSlot.id, expectedRegistrationId: targetSlot?.registrationId ?? null }
+          : {}),
+      });
       setSelectedRegistrationId(null);
-      showToast('자리에 팀을 넣었어요.', 'success');
+      showToast(peerSlot ? '자리를 바꿨어요.' : '자리에 팀을 넣었어요.', 'success');
     } catch (error) {
       // 선택을 유지한다 — 다른 자리로 바로 다시 시도할 수 있어야 한다.
       showToast(describeBracketCanvasError(error, '자리에 팀을 넣지 못했어요.'), 'error');
+    }
+  };
+
+  const allUnstarted =
+    fixtures.length > 0 &&
+    !fixtures.some(
+      (fixture) =>
+        fixture.status !== 'cancelled' &&
+        ((fixture.gameState != null && fixture.gameState !== 'SCHEDULED') ||
+          fixture.resultStage === 'official' ||
+          fixture.resultStage === 'voided' ||
+          fixture.game?.latestRevision != null ||
+          fixture.game?.hasOfficialResult === true ||
+          fixture.game?.hasLiveRecords === true),
+    );
+
+  const onResetFixtures = async () => {
+    if (resetFixtures.isPending) return;
+    const ok = await confirm({
+      title: '일정을 초기화할까요?',
+      message: '만들어진 모든 경기와 배정 자리가 지워져요. 아직 시작하지 않은 경기만 초기화할 수 있어요.',
+      confirmLabel: '초기화',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await resetFixtures.mutateAsync();
+      setOpenFixtureId(null);
+      setSelectedRegistrationId(null);
+      showToast('일정을 초기화했어요.', 'success');
+    } catch (error) {
+      showToast(describeBracketCanvasError(error, '일정을 초기화하지 못했어요.'), 'error');
     }
   };
 
@@ -317,6 +366,17 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
               <AdminButton type="button" variant="secondary" size="sm" onClick={onOpenTemplate}>
                 템플릿으로 다시 만들기
               </AdminButton>
+              {canReset && allUnstarted ? (
+                <AdminButton
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  disabled={resetFixtures.isPending}
+                  onClick={() => void onResetFixtures()}
+                >
+                  일정 초기화
+                </AdminButton>
+              ) : null}
             </>
           ) : null}
         </div>
@@ -386,7 +446,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
                       >
                         <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                           {/* 토·일에 나눠 치르는 주는 시각만으로 어느 날 경기인지 모른다 — 날짜를 같이 보인다. */}
-                          {`${column.multiDay ? formatTournamentDateTimeShort(node.startAt) : formatKstTime(node.startAt)} · ${node.placeName}`}
+                          {`${node.startAt ? (column.multiDay ? formatTournamentDateTimeShort(node.startAt) : formatKstTime(node.startAt)) : '시간 미정'} · ${node.placeName}`}
                         </span>
                         <StatusChip chip={bracketNodeStateChip(node.state)} />
                       </button>
@@ -398,9 +458,21 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
                           <button
                             key={sideKey}
                             type="button"
+                            draggable={
+                              canWrite &&
+                              side.slotId !== null &&
+                              side.filled &&
+                              side.registrationId !== null &&
+                              node.state !== 'cancelled'
+                            }
                             aria-label={`${sideName} ${side.label}${side.filled ? '' : ' 비어 있음'}`}
                             title={armed ? '선택한 팀을 이 자리에 넣어요' : undefined}
                             onClick={() => onSideClick(node, side)}
+                            onDragStart={(event) => {
+                              if (!canWrite || side.slotId === null || side.registrationId === null) return;
+                              event.dataTransfer.setData(REGISTRATION_DRAG_MIME, side.registrationId);
+                              event.dataTransfer.effectAllowed = 'move';
+                            }}
                             onDragOver={(event) => onSideDragOver(event, side)}
                             onDrop={(event) => onSideDrop(event, side)}
                             className={`flex min-h-[44px] w-full items-center gap-2 rounded-lg border px-2 text-left text-[length:var(--font-size-body-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
@@ -461,6 +533,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
           {panel}
         </BracketInspectorDrawer>
       ) : null}
+      {ConfirmModal}
     </section>
   );
 }

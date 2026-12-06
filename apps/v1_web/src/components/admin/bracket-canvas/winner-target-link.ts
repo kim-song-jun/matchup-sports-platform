@@ -1,4 +1,5 @@
-import { bracketExistingSource, isFixtureLinkable } from '@/lib/bracket-fixture-tools';
+import { bracketExistingSource, isFixtureLinkable, wouldCreateBracketCycle } from '@/lib/bracket-fixture-tools';
+import { BRACKET_SOURCE_PHASES } from '@/lib/tournament-bracket-rounds';
 import type { SideKey } from '@/lib/bracket-canvas-layout';
 import type { V1AdminBracketFixture, V1AdminBracketGroup } from '@/types/api';
 
@@ -46,11 +47,14 @@ export function winnerTargetOptions(input: {
   const options: WinnerTargetOption[] = [];
   for (const target of fixtures) {
     if (target.id === source.id) continue;
-    const targetOutcome: LinkOutcome = phaseOf.get(target.groupId ?? '') === 'third_place' ? 'LOSER' : 'WINNER';
-    if (targetOutcome !== outcome) continue;
+    const targetPhase = phaseOf.get(target.groupId ?? '') ?? '';
+    const standardTarget = BRACKET_SOURCE_PHASES[targetPhase] !== undefined;
+    const targetOutcome: LinkOutcome = targetPhase === 'third_place' ? 'LOSER' : 'WINNER';
+    if (standardTarget && targetOutcome !== outcome) continue;
     // 새로 고를 수 있는 건 옮길 수 있는 경기끼리뿐이고, 이미 이어진 자리는 그 경기가 시작된 뒤에도 보여 준다.
     const eligible = isFixtureLinkable(source) && isFixtureLinkable(target)
-      && bracketExistingSource({ target, sourceFixtureId: source.id, groups, fixtures }) !== null;
+      && !wouldCreateBracketCycle(target.id, source.id, fixtures)
+      && bracketExistingSource({ target, sourceFixtureId: source.id, groups, fixtures, arbitrary: !standardTarget && targetPhase !== 'group' }) !== null;
     for (const side of ['HOME', 'AWAY'] as const) {
       const value = `${target.id}:${side}`;
       const takenByOther = target.bracketSources?.some(link => link.side === side && link.fixtureId !== source.id) ?? false;
@@ -61,12 +65,20 @@ export function winnerTargetOptions(input: {
   return { options, current: currentValue };
 }
 
+export interface WinnerTargetPatch {
+  fixtureId: string;
+  homeSourceFixtureId: string | null;
+  awaySourceFixtureId: string | null;
+  homeSourceOutcome?: LinkOutcome;
+  awaySourceOutcome?: LinkOutcome;
+}
+
 export function planWinnerTargetLink(input: {
   source: V1AdminBracketFixture;
   outcome: LinkOutcome;
   fixtures: readonly V1AdminBracketFixture[];
   nextValue: string;
-}): Array<{ fixtureId: string; homeSourceFixtureId: string | null; awaySourceFixtureId: string | null }> {
+}): WinnerTargetPatch[] {
   const { source, outcome, fixtures, nextValue } = input;
   const current = currentLink(source, outcome, fixtures);
   const next = parseValue(nextValue);
@@ -75,17 +87,30 @@ export function planWinnerTargetLink(input: {
   if (current === null && next === null) return [];
   if (current !== null && next !== null && current.target.id === next.fixtureId && current.side === next.side) return [];
 
-  const sourcesOf = (target: V1AdminBracketFixture) => ({ HOME: sourceIdOf(target, 'HOME'), AWAY: sourceIdOf(target, 'AWAY') });
-  const patch = (target: V1AdminBracketFixture, edits: Partial<Record<SideKey, string | null>>) => {
-    const merged = { ...sourcesOf(target), ...edits };
-    return { fixtureId: target.id, homeSourceFixtureId: merged.HOME, awaySourceFixtureId: merged.AWAY };
+  const sideInfoOf = (target: V1AdminBracketFixture, side: SideKey) => {
+    const existing = target.bracketSources?.find(candidate => candidate.side === side);
+    return existing ? { fixtureId: existing.fixtureId, outcome: existing.outcome } : { fixtureId: null, outcome: undefined };
+  };
+  const patch = (
+    target: V1AdminBracketFixture,
+    edits: Partial<Record<SideKey, { fixtureId: string | null; outcome?: LinkOutcome }>>,
+  ): WinnerTargetPatch => {
+    const home = edits.HOME ?? sideInfoOf(target, 'HOME');
+    const away = edits.AWAY ?? sideInfoOf(target, 'AWAY');
+    return {
+      fixtureId: target.id,
+      homeSourceFixtureId: home.fixtureId,
+      awaySourceFixtureId: away.fixtureId,
+      ...(home.fixtureId !== null && home.outcome === 'LOSER' ? { homeSourceOutcome: 'LOSER' as const } : {}),
+      ...(away.fixtureId !== null && away.outcome === 'LOSER' ? { awaySourceOutcome: 'LOSER' as const } : {}),
+    };
   };
 
   if (current !== null && next !== null && nextTarget !== undefined && current.target.id === nextTarget.id) {
-    return [patch(nextTarget, { [current.side]: null, [next.side]: source.id })];
+    return [patch(nextTarget, { [current.side]: { fixtureId: null }, [next.side]: { fixtureId: source.id, outcome } })];
   }
   return [
-    ...(current === null ? [] : [patch(current.target, { [current.side]: null })]),
-    ...(next === null || nextTarget === undefined ? [] : [patch(nextTarget, { [next.side]: source.id })]),
+    ...(current === null ? [] : [patch(current.target, { [current.side]: { fixtureId: null } })]),
+    ...(next === null || nextTarget === undefined ? [] : [patch(nextTarget, { [next.side]: { fixtureId: source.id, outcome } })]),
   ];
 }

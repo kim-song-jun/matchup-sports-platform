@@ -88,8 +88,17 @@ export class BracketResetService {
       await tx.v1Tournament.update({ where: { id }, data: {
         bracketPublishedAt: null, bracketPublishScheduledAt: null, sixTeamBracket: Prisma.DbNull, sixTeamMode: false,
         bracketDraftRevision: { increment: 1 },
-        ...(plan ? { stagePlan: JSON.parse(JSON.stringify({ ...plan, assignments: {}, removedFixtures: {}, sixTeamSelections: {} })),
-          stagePlanRevision: { increment: 1 } } : {}),
+        ...(plan ? {
+          stagePlan: JSON.parse(JSON.stringify({
+            ...plan,
+            assignments: {},
+            removedFixtures: {},
+            sixTeamSelections: {},
+            ...(plan.extraFixtureIds !== undefined ? { extraFixtureIds: {} } : {}),
+            ...(plan.excludedStandingsFixtureIds !== undefined ? { excludedStandingsFixtureIds: [] } : {}),
+          })),
+          stagePlanRevision: { increment: 1 },
+        } : {}),
       } });
       const { hash, blockedReason: _blockedReason, preservesPreliminaryGroups, ...before } = snapshot;
       await this.admins.logAdminAction(admin, { action: 'tournament.bracket.reset', targetType: 'tournament', targetId: id,

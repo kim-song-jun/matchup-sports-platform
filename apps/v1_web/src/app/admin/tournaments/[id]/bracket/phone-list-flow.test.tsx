@@ -109,7 +109,10 @@ vi.mock('@/hooks/use-v1-api', async () => {
     useV1RemoveGroupTeam: noop,
   };
 });
-vi.mock('@/hooks/use-v1-bracket-canvas', () => ({ useV1AssignTournamentSlot: () => ({ mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false }) }));
+vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
+  useV1AssignTournamentSlot: () => ({ mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false }),
+  useV1SwapTournamentFixtureSides: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock('@/hooks/use-tournament-period-settings', () => ({
   useTournamentMatchPeriods: () => ({ data: undefined, isPending: true, isError: false }),
   useTournamentPeriodSettings: () => ({ data: undefined, isPending: true, isError: false }),

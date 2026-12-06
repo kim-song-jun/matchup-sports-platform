@@ -424,12 +424,15 @@ function HistorySection({
 export function MatchDetailContent({
   data,
   afterHeader,
+  headerAction,
   showInlineStatus = true,
   placeBadge,
 }: {
   data: PublicMatchDetail;
   /** 헤더(스코어 카드) 바로 아래 자리 — 참가팀 전용 카드(우리 팀 출전)가 쓴다. */
   afterHeader?: ReactNode;
+  /** 헤더 제목 우측 보조 액션(예: 전광판 「전체 화면 보기」). */
+  headerAction?: ReactNode;
   /** false 면 일시 줄의 " · 예정" 을 뺀다 — 화면 위에 경기 상태 칩이 이미 있을 때(리그 경기 상세). */
   showInlineStatus?: boolean;
   /** 장소 카드 안에 붙는 보조 표식(예: 리그 "이 경기만 장소가 달라요"). */
@@ -440,11 +443,14 @@ export function MatchDetailContent({
   return (
     <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 20 }}>
       <header>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-caption)' }}>
             {data.displayTitle || competitionMatchLabel({ groupName: data.groupName, round: data.round, legNumber: data.legNumber })}
           </span>
-          <ResultStateBadge state={data.resultState} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ResultStateBadge state={data.resultState} />
+            {headerAction}
+          </div>
         </div>
         <Card pad={16}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

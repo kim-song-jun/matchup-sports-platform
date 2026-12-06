@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { ScoreboardEntryButton, shouldShowScoreboardEntry } from '@/components/scoreboard/scoreboard-entry';
 import { useV1MyTeams, useV1MyTournamentFixtures, useV1Tournament } from '@/hooks/use-v1-api';
 import { normalizeMyTeamsResponse } from '@/lib/team-role';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -670,9 +671,14 @@ function LegacyBracketPageContent({ tournament, scheduleSeed }: { tournament: V1
           {/* 리그엔 조별리그도 결선도 없다 — format 으로만 쓰면 거울 행에 이 문장이 그대로 뜬다. 검색 설명과 같은 함수를 쓴다. */}
           <p>{bracketIntroLine(tournament)}</p>
         </div>
-        <span className="tm-bracket-page-format">
-          {competitionFormatLabel(tournament)}
-        </span>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {shouldShowScoreboardEntry(tournament) ? (
+            <ScoreboardEntryButton tournamentId={tournament.id} variant="compact" />
+          ) : null}
+          <span className="tm-bracket-page-format">
+            {competitionFormatLabel(tournament)}
+          </span>
+        </div>
       </header>
       {/* 진행 단계 */}
       <div className="tm-tourn-sub-header">

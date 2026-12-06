@@ -5,12 +5,14 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TriangleAlert } from 'lucide-react';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AdminEmpty } from '@/components/admin/admin-empty';
+import { AdminLinkButton } from '@/components/admin/admin-button';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { AdminToasts, useAdminToast } from '@/components/admin/admin-toast';
 import { buildLeagueFixtureTitles } from '@/components/tournament-result-review/fixture-label';
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { canAssignOperations, useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { ErrorState } from '@/components/v1-ui/primitives';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import {
@@ -73,7 +75,7 @@ function sideName(registrationId: string | null | undefined, teamName: string | 
 }
 
 const CONTROL_BUTTON =
-  'inline-flex min-h-10 md:min-h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
 interface Props {
   tournamentId: string;
@@ -267,7 +269,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
     },
     [activeDay, cards, columnsAll, confirm, isRegularLeague, rescheduleBusy, showToast, updateLeagueFixture, updateTournamentFixture],
   );
-  const renderCard = (card: BoardCard, showField = false, variant: 'calendar' | 'list' = 'list') => (
+  const renderCard = (card: BoardCard, showField = false, variant: 'calendar' | 'list' | 'dock' = 'list') => (
     <BoardCardView
       key={card.fixtureId}
       card={card}
@@ -319,11 +321,14 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                 새로고침
               </button>
               {publicView === null ? null : 'href' in publicView ? (
-                <Link href={publicView.href} target="_blank" rel="noopener noreferrer" className={CONTROL_BUTTON}>
-                  참가자 화면 보기
-                  <ExternalLink size={14} aria-hidden="true" />
-                  <span className="sr-only">(새 탭에서 열려요)</span>
-                </Link>
+                <>
+                  <ScoreboardEntryButton tournamentId={tournamentId} className={CONTROL_BUTTON} />
+                  <Link href={publicView.href} target="_blank" rel="noopener noreferrer" className={CONTROL_BUTTON}>
+                    참가자 화면 보기
+                    <ExternalLink size={14} aria-hidden="true" />
+                    <span className="sr-only">(새 탭에서 열려요)</span>
+                  </Link>
+                </>
               ) : (
                 <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{publicView.blockedReason}</p>
               )}
@@ -331,7 +336,15 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           }
         />
       ) : (
-        <OperationsBoardPhoneHeader title={headerTitle} stats={stats} caption={caption} publicView={publicView} isRefreshing={isRefreshing} onRefresh={refresh} />
+        <OperationsBoardPhoneHeader
+          title={headerTitle}
+          stats={stats}
+          caption={caption}
+          publicView={publicView}
+          scoreboardTournamentId={publicView !== null && 'href' in publicView ? tournamentId : null}
+          isRefreshing={isRefreshing}
+          onRefresh={refresh}
+        />
       )}
 
       {refreshStalled ? (
@@ -347,20 +360,20 @@ export function OperationsBoardClient({ tournamentId }: Props) {
       <StageTieNotice ties={ties} decideHref={(poolKey) => stageTieDecideHref(managementBase, poolKey)} />
 
       {loading ? (
-        <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
+        <div className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
           <AdminListSkeleton rows={6} />
         </div>
       ) : board.isError && !board.data ? (
         <ErrorState message={extractErrorMessage(board.error, '운영 보드를 불러오지 못했어요.')} onRetry={refresh} />
       ) : cards.length === 0 ? (
-        <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
+        <div className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
           <AdminEmpty
             title="아직 대진이 없어요"
             description="대진을 만들면 여기에서 경기를 운영해요."
             action={
-              <Link href={`${managementBase}/bracket`} className="tm-btn tm-btn-md tm-btn-primary">
+              <AdminLinkButton href={`${managementBase}/bracket`} variant="primary">
                 대진 만들기
-              </Link>
+              </AdminLinkButton>
             }
           />
         </div>
@@ -386,7 +399,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                   type="button"
                   aria-label="전날 보기"
                   onClick={() => setPickedDay(shiftDayKey(activeDay, -1))}
-                  className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
                 >
                   <ChevronLeft size={16} aria-hidden="true" />
                 </button>
@@ -397,17 +410,17 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                   onChange={(event) => {
                     if (event.target.value) setPickedDay(event.target.value);
                   }}
-                  className="h-9 md:h-8 rounded-lg border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-2 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)] focus:border-blue-500 focus:outline-none"
+                  className="h-9 rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)] focus:border-blue-500 focus:outline-none"
                 />
                 <button
                   type="button"
                   aria-label="다음 날 보기"
                   onClick={() => setPickedDay(shiftDayKey(activeDay, 1))}
-                  className="inline-flex h-9 w-9 md:h-8 md:w-8 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
                 >
                   <ChevronRight size={16} aria-hidden="true" />
                 </button>
-                <span className="min-w-20 px-1 text-center text-[length:var(--font-size-label)] font-semibold tabular-nums text-[var(--text-strong)]">
+                <span className="min-w-20 px-1 text-center text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)]">
                   {formatDayLabel(activeDay)}
                 </span>
                 {days.length > 1 ? (
@@ -430,7 +443,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                   <button
                     type="button"
                     onClick={() => setPickedDay(todayKey)}
-                    className="inline-flex h-9 md:h-8 items-center rounded-lg border border-blue-200 bg-[var(--blue50)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--tint-blue)] transition-colors"
+                    className="inline-flex h-9 items-center rounded-lg bg-[var(--blue50)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                   >
                     오늘 일정
                   </button>
@@ -452,10 +465,10 @@ export function OperationsBoardClient({ tournamentId }: Props) {
               type="button"
               aria-pressed={onlyChecks}
               onClick={() => setOnlyChecks((on) => !on)}
-              className={`inline-flex min-h-10 md:min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[length:var(--font-size-caption)] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[length:var(--font-size-caption)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
                 onlyChecks
                   ? 'border-[var(--orange500)] bg-[var(--tint-orange)] text-[var(--orange700)]'
-                  : 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'
+                  : 'border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'
               }`}
             >
               <TriangleAlert size={14} aria-hidden="true" />
@@ -465,6 +478,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
               <SegmentedTabs
                 role="tablist"
                 ariaLabel="보기 방식"
+                size="sm"
                 activeId={view}
                 onSelect={(id) => setView(id === 'list' ? 'list' : 'timeline')}
                 items={[
@@ -476,13 +490,13 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           </div>
 
           {!onlyChecks && selectedKeys.length === 0 && dayShown.length === 0 && cards.length > 0 && view === 'timeline' ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3.5 py-2 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-2 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
               <span>{activeDay ? `${formatDayLabel(activeDay)}에는 배정된 경기가 없어요.` : '이 날짜에는 배정된 경기가 없어요.'}</span>
               {days.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setPickedDay(days[0])}
-                  className="inline-flex h-7 items-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)] transition-colors"
+                  className="inline-flex h-7 items-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2.5 font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)] transition-colors"
                 >
                   가까운 경기일({formatDayLabel(days[0])})로 돌아가기
                 </button>
@@ -491,7 +505,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           ) : null}
 
           {shown.length === 0 && (onlyChecks || selectedKeys.length > 0 || view === 'list') ? (
-            <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
+            <div className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
               {onlyChecks ? (
                 <AdminEmpty
                   title="확인할 것이 없어요"
@@ -516,72 +530,101 @@ export function OperationsBoardClient({ tournamentId }: Props) {
               onEditFixtureTime={onEditFixtureTime}
             />
           ) : (
-            <>
-              {isDesktop ? (
-                <OperationsTimeline
-                  columns={visibleColumns}
-                  cards={dayShown}
-                  nowTimeLabel={nowTimeLabel}
-                  dayKey={activeDay}
-                  canQuickEdit={canQuickEditCalendar}
-                  onRescheduleCard={(fixtureId, target) => void handleQuickReschedule(fixtureId, target)}
-                  onSlotClick={canQuickEditCalendar ? (target) => setSlotTarget(target) : undefined}
-                  renderCard={(card) => renderCard(card, false, 'calendar')}
-                />
-              ) : (
-                <>
-                  {phoneColumn ? (
-                    <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">
-                      {`${phoneColumn.name} · ${phoneColumn.staffLine}${phoneColumn.expiresLabel === null ? '' : ` · ${phoneColumn.expiresLabel}`} · 경기 ${phoneColumn.count}`}
-                    </p>
-                  ) : null}
-                  <OperationsPhoneList
+            <div
+              className={
+                isDesktop && unscheduledShown.length > 0
+                  ? 'grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_300px] lg:items-start'
+                  : 'flex flex-col gap-3'
+              }
+            >
+              <div className="min-w-0">
+                {isDesktop ? (
+                  <OperationsTimeline
+                    columns={visibleColumns}
                     cards={dayShown}
-                    showField={selectedKeys.length === 0 && columnsAll.length > 1}
                     nowTimeLabel={nowTimeLabel}
-                    renderCard={renderCard}
+                    dayKey={activeDay}
+                    canQuickEdit={canQuickEditCalendar}
+                    onRescheduleCard={(fixtureId, target) => void handleQuickReschedule(fixtureId, target)}
+                    onSlotClick={canQuickEditCalendar ? (target) => setSlotTarget(target) : undefined}
+                    renderCard={(card) => renderCard(card, false, 'calendar')}
                   />
-                </>
-              )}
+                ) : (
+                  <>
+                    {phoneColumn ? (
+                      <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">
+                        {`${phoneColumn.name} · ${phoneColumn.staffLine}${phoneColumn.expiresLabel === null ? '' : ` · ${phoneColumn.expiresLabel}`} · 경기 ${phoneColumn.count}`}
+                      </p>
+                    ) : null}
+                    <OperationsPhoneList
+                      cards={dayShown}
+                      showField={selectedKeys.length === 0 && columnsAll.length > 1}
+                      nowTimeLabel={nowTimeLabel}
+                      renderCard={renderCard}
+                    />
+                  </>
+                )}
+              </div>
               {unscheduledShown.length > 0 ? (
-                <section aria-labelledby={bundleHeadingId} className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                isDesktop ? (
+                  <aside
+                    aria-labelledby={bundleHeadingId}
+                    className="flex flex-col overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] lg:sticky lg:top-4 lg:max-h-[710px]"
+                  >
+                    <div className="border-b border-[var(--list-row-border)] px-3.5 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 id={bundleHeadingId} className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                          시간 미정 {unscheduledShown.length}
+                        </h2>
+                        {canQuickEditCalendar ? (
+                          <span className="rounded-md bg-[var(--blue50)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--blue700)]">
+                            끌어서 배정
+                          </span>
+                        ) : null}
+                      </div>
+                      {canQuickEditCalendar ? (
+                        <p className="mt-0.5 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                          시간표 빈 칸에 놓거나 클릭해 배정해요
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-col gap-2 overflow-y-auto overscroll-contain p-2.5">
+                      {unscheduledShown.map((card) => {
+                        const canDrag =
+                          canQuickEditCalendar &&
+                          card.state !== 'cancelled' &&
+                          card.state !== 'result-done' &&
+                          card.state !== 'result-void';
+                        return canDrag ? (
+                          <div
+                            key={card.fixtureId}
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData('text/plain', card.fixtureId);
+                              e.dataTransfer.effectAllowed = 'move';
+                            }}
+                            className="cursor-grab active:cursor-grabbing"
+                          >
+                            {renderCard(card, true, 'dock')}
+                          </div>
+                        ) : (
+                          renderCard(card, true, 'dock')
+                        );
+                      })}
+                    </div>
+                  </aside>
+                ) : (
+                  <section aria-labelledby={bundleHeadingId} className="flex flex-col gap-2">
                     <h2 id={bundleHeadingId} className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
                       시간 미정 {unscheduledShown.length}
                     </h2>
-                    {canQuickEditCalendar && isDesktop ? (
-                      <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
-                        위 시간표 빈 칸을 누르거나 카드를 끌어다 시간·구장을 배정할 수 있어요
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {unscheduledShown.map((card) => {
-                      const canDrag =
-                        canQuickEditCalendar &&
-                        card.state !== 'cancelled' &&
-                        card.state !== 'result-done' &&
-                        card.state !== 'result-void';
-                      return canDrag ? (
-                        <div
-                          key={card.fixtureId}
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.setData('text/plain', card.fixtureId);
-                            e.dataTransfer.effectAllowed = 'move';
-                          }}
-                          className="cursor-grab active:cursor-grabbing"
-                        >
-                          {renderCard(card, true)}
-                        </div>
-                      ) : (
-                        renderCard(card, true)
-                      );
-                    })}
-                  </div>
-                </section>
+                    <div className="flex flex-col gap-2">
+                      {unscheduledShown.map((card) => renderCard(card, true, 'list'))}
+                    </div>
+                  </section>
+                )
               ) : null}
-            </>
+            </div>
           )}
         </>
       )}

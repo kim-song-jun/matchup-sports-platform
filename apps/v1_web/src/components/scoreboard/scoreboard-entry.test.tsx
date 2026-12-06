@@ -11,7 +11,7 @@ import { SB_NOW_MS } from '@/test/scoreboard-fake-clock';
 import type { V1TournamentDetail } from '@/types/api';
 import type { V1LeagueFixture } from '@/types/league-match';
 import { SCOREBOARD_TIMING } from './scoreboard-constants';
-import { ScoreboardEntry, entryFieldOptions, shouldShowScoreboardEntry } from './scoreboard-entry';
+import { ScoreboardEntry, ScoreboardEntryButton, entryFieldOptions, shouldShowScoreboardEntry } from './scoreboard-entry';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -428,5 +428,39 @@ describe('ScoreboardEntry — 고르기 창', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '주소 복사' }));
     await waitFor(() => expect(screen.getByText(/주소를 복사하지 못했어요/)).toBeInTheDocument());
+  });
+
+  it('ScoreboardEntryButton은 전광판 설정 시트를 열고 이동 링크를 만든다', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <V1DataSourceProvider source={liveV1DataSource}>
+          <ScoreboardEntryButton tournamentId="t1" />
+        </V1DataSourceProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
+    const dialog = screen.getByRole('dialog', { name: '전체 화면 보기' });
+    expect(dialog).toBeInTheDocument();
+    await screen.findByRole('option', { name: 'A구장' });
+    expect(within(dialog).getByRole('link', { name: /새 창으로 열기/ })).toHaveAttribute('href', '/tournaments/t1/scoreboard');
+  });
+
+  it('ScoreboardEntryButton defaultField를 주면 한 구장 크게 선택 시 해당 구장이 기본 선택된다', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 }), fieldEntry('B구장', { scheduledAt: TODAY_10 })]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <V1DataSourceProvider source={liveV1DataSource}>
+          <ScoreboardEntryButton tournamentId="t1" defaultField="B구장" />
+        </V1DataSourceProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
+    await screen.findByRole('option', { name: 'B구장' });
+    pickMode(/한 구장/);
+    expect(screen.getByRole('combobox', { name: '구장' })).toHaveValue('B구장');
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard?mode=a&field=B%EA%B5%AC%EC%9E%A5');
   });
 });

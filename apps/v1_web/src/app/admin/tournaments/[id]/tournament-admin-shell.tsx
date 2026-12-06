@@ -8,6 +8,7 @@ import {
   useAdminToast,
 } from '@/components/admin';
 import { AdminTabNav } from '@/components/admin/admin-tab-nav';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 import { GateConfirmModal } from '@/components/admin/operation-flag-gate-confirm-modal';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -184,6 +185,9 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
     `${tournament.teamCount}팀`,
   ].join(' · ');
 
+  const headerSecondaryButton =
+    'inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+
   return (
     <TournamentAdminProvider
       value={{ tournamentId: id, basePath, liveBase: opsAccess.base, role, canWrite, showToast, overviewAdvance: advanceInHeader ? null : advance }}
@@ -203,6 +207,11 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
             onStatusAction={(action) => void handleStatusAction(action)}
             onToggleVisibility={handleToggleVisibility}
           />
+        }
+        inlineActions={
+          showLiveOpsInHeader && isPublic ? (
+            <ScoreboardEntryButton tournamentId={id} iconSize={16} className={headerSecondaryButton} />
+          ) : undefined
         }
         primaryAction={advanceInHeader && advance ? advance : undefined}
         liveOps={showLiveOpsInHeader ? { href: `${opsAccess.base}/operations`, reasonLabel: opsAccess.reasonLabel } : undefined}

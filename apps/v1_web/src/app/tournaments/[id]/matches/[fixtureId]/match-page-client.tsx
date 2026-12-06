@@ -8,6 +8,7 @@ import { AttestRequestsSection } from '@/components/public-game-records/attest-r
 import { ClaimMyRecordSection } from '@/components/public-game-records/claim-my-record';
 import { TournamentInquirySection } from '@/components/tournaments/tournament-inquiry-section';
 import { MatchTeamRosterCard } from '@/components/game-roster/match-team-roster-card';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 import { useMyMatchRosterTeam } from '@/components/game-roster/use-my-match-roster-team';
 import type { PublicMatchDetail } from '@/components/public-game-records/types';
 
@@ -60,6 +61,11 @@ export function MatchPageClient({
     <>
       <MatchDetailContent
         data={data}
+        headerAction={
+          data.status !== 'cancelled' ? (
+            <ScoreboardEntryButton tournamentId={tournamentId} defaultField={data.fieldName ?? null} variant="compact" />
+          ) : undefined
+        }
         afterHeader={<MatchTeamRosterCard team={rosterTeam} showRegistrationRosterEntry={false} />}
       />
       <div style={{ padding: '0 16px' }}>

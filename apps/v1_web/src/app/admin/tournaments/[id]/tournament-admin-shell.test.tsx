@@ -659,4 +659,23 @@ describe('데스크톱 폭', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('대회를 시작할까요?')).toBeInTheDocument();
   });
+
+  it('공개 대회이고 대진이 있으면 머리에 전체 화면 보기 버튼이 보인다', () => {
+    media.setWidth(1440);
+    setTournament({ isPublic: true, operationCounts: { registrations: 3, fixtures: 4, announcements: 1 } });
+    renderPlatform();
+    expect(screen.getByRole('button', { name: '전체 화면 보기' })).toBeInTheDocument();
+  });
+
+  it('비공개이거나 대진이 없으면 전체 화면 보기 버튼을 숨긴다', () => {
+    media.setWidth(1440);
+    setTournament({ isPublic: false, operationCounts: { registrations: 3, fixtures: 4, announcements: 1 } });
+    const { unmount } = renderPlatform();
+    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+    unmount();
+
+    setTournament({ isPublic: true, operationCounts: { registrations: 3, fixtures: 0, announcements: 1 } });
+    renderPlatform();
+    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+  });
 });

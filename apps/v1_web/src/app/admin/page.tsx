@@ -5,9 +5,9 @@ import Link from 'next/link';
 import {
   Activity,
   AlertTriangle,
-  ArrowRight,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   ClipboardCheck,
   ListOrdered,
@@ -22,7 +22,14 @@ import {
   useV1AdminOverview,
   useV1AdminTournaments,
 } from '@/hooks/use-v1-api';
-import { AdminKpiGridSkeleton, AdminLeagueStatePill, AdminStatusPill } from '@/components/admin';
+import {
+  AdminButton,
+  AdminKpiGridSkeleton,
+  AdminLeagueStatePill,
+  AdminLinkButton,
+  AdminStatusPill,
+  AdminUnderlineTabs,
+} from '@/components/admin';
 import { adminActionLabel, adminTargetTypeLabel } from '@/lib/admin-labels';
 import { formatAdminKstDateTimeShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -72,6 +79,19 @@ interface UnifiedTodoRow {
   count: number;
   href: string;
   linkLabel: string;
+}
+
+/** 카드 우측 상단 보조 이동 링크("전체 대회 · 전체 리그 · 모니터링 · 전체 보기")를 한 규칙으로 통일한다. */
+function CardHeaderLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex h-8 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-lg px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+    >
+      <span>{label}</span>
+      <ChevronRight size={14} aria-hidden="true" />
+    </Link>
+  );
 }
 
 /**
@@ -231,8 +251,8 @@ function UnifiedTournamentQueueCard({
                   'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-[length:var(--font-size-caption)] font-semibold transition-colors',
                   'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
                   active
-                    ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-[var(--shadow-card)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-strong)]',
+                    ? 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-strong)]'
+                    : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-strong)]',
                 ].join(' ')}
               >
                 <span>{item.label}</span>
@@ -254,7 +274,7 @@ function UnifiedTournamentQueueCard({
           {visibleItems.map((row) => (
             <li
               key={row.key}
-              className="flex items-center gap-3 px-5 py-3 border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--card-surface-muted)] transition-colors"
+              className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-b-0 hover:bg-[var(--card-surface-muted)] transition-colors"
             >
               <span
                 className={[
@@ -272,14 +292,14 @@ function UnifiedTournamentQueueCard({
               <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2.5 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums text-[var(--text-strong)]">
                 {row.count}건
               </span>
-              <Link
+              <AdminLinkButton
                 href={row.href}
+                variant={row.kind === 'results' ? 'accent' : 'secondary'}
+                size="sm"
                 aria-label={`${row.title} ${row.linkLabel}`}
-                className="shrink-0 inline-flex items-center gap-0.5 min-h-[44px] px-2 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] hover:underline transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
               >
                 {row.linkLabel}
-                <ArrowRight size={13} aria-hidden="true" />
-              </Link>
+              </AdminLinkButton>
             </li>
           ))}
         </ul>
@@ -319,13 +339,9 @@ function InboxSection({
           <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] flex-1">
             {extractErrorMessage(error, '할 일 목록을 불러오지 못했어요.')}
           </p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-semibold underline underline-offset-2 min-h-[44px] px-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-          >
+          <AdminButton variant="secondary" size="sm" onClick={() => void refetch()}>
             다시 시도
-          </button>
+          </AdminButton>
         </div>
       ) : !data ? null : (
         <div className="flex flex-col gap-4">
@@ -341,7 +357,7 @@ function InboxSection({
                     ? `${data.pendingRegistrations.tournaments.length}개 대회 대기 중`
                     : '대기 중인 신청 없음',
                 href: '/admin/tournaments',
-                cta: '대회 목록 →',
+                cta: '대회 목록',
                 ariaLabel: `미승인 대회 신청: ${data.pendingRegistrations.total}건`,
               },
               {
@@ -353,7 +369,7 @@ function InboxSection({
                     ? `${data.resultReviewPending.tournaments.length}개 대회 확정 필요`
                     : '확정 대기 경기 없음',
                 href: '/admin/ops/tournaments',
-                cta: '현장 운영 →',
+                cta: '현장 운영',
                 ariaLabel: `결과 확정 대기: ${data.resultReviewPending.total}건`,
               },
               {
@@ -362,7 +378,7 @@ function InboxSection({
                 value: data.pendingInquiries,
                 hint: data.pendingInquiries > 0 ? '답변 대기 중' : '모두 답변 완료',
                 href: '/admin/inquiries',
-                cta: '문의 열기 →',
+                cta: '문의 열기',
                 ariaLabel: `미답변 문의: ${data.pendingInquiries}건`,
               },
             ].map((kpi) => (
@@ -370,7 +386,7 @@ function InboxSection({
                 key={kpi.key}
                 href={kpi.href}
                 aria-label={kpi.ariaLabel}
-                className="flex flex-col justify-between gap-2 px-5 py-5 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
+                className="group flex flex-col justify-between gap-2 px-5 py-5 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
               >
                 <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
                   {kpi.label}
@@ -379,8 +395,9 @@ function InboxSection({
                   <span className="text-[length:var(--font-size-heading)] md:text-[length:var(--font-size-kpi)] font-bold tracking-[-0.03em] tabular-nums text-[var(--text-strong)] leading-none">
                     {kpi.value.toLocaleString()}
                   </span>
-                  <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue600)] whitespace-nowrap shrink-0">
+                  <span className="inline-flex items-center gap-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)] group-hover:text-[var(--blue600)] transition-colors whitespace-nowrap shrink-0">
                     {kpi.cta}
+                    <ChevronRight size={14} aria-hidden="true" />
                   </span>
                 </div>
                 <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
@@ -459,13 +476,7 @@ function ActiveTournamentsPanel({
             </span>
           )}
         </div>
-        <Link
-          href="/admin/tournaments"
-          className="inline-flex items-center gap-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-        >
-          전체 대회
-          <ArrowRight size={12} aria-hidden="true" />
-        </Link>
+        <CardHeaderLink href="/admin/tournaments" label="전체 대회" />
       </div>
 
       {isPending ? (
@@ -479,7 +490,7 @@ function ActiveTournamentsPanel({
           </p>
         </div>
       ) : (
-        <ul role="list" className="divide-y divide-[var(--border)]/70">
+        <ul role="list" className="divide-y divide-[var(--list-row-border)]">
           {sorted.map((t) => {
             const action = tournamentQuickAction(t);
             const schedule = formatAdminKstDateTimeShort(t.scheduledAt);
@@ -502,14 +513,14 @@ function ActiveTournamentsPanel({
                     {t.venue ? `${t.venue} · ` : ''}{schedule !== '—' ? schedule : '일정 미정'} · {t.registrationCount}팀
                   </span>
                 </Link>
-                <Link
+                <AdminLinkButton
                   href={action.href}
+                  variant={t.status === 'in_progress' ? 'accent' : 'secondary'}
+                  size="sm"
                   aria-label={`${t.title} ${action.label}`}
-                  className="shrink-0 inline-flex items-center gap-1 min-h-[36px] sm:min-h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                 >
                   {action.label}
-                  <ArrowRight size={12} aria-hidden="true" />
-                </Link>
+                </AdminLinkButton>
               </li>
             );
           })}
@@ -553,13 +564,7 @@ function ActiveLeaguesPanel({
             </span>
           )}
         </div>
-        <Link
-          href="/admin/league-matches"
-          className="inline-flex items-center gap-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-        >
-          전체 리그
-          <ArrowRight size={12} aria-hidden="true" />
-        </Link>
+        <CardHeaderLink href="/admin/league-matches" label="전체 리그" />
       </div>
 
       {isPending ? (
@@ -573,7 +578,7 @@ function ActiveLeaguesPanel({
           </p>
         </div>
       ) : (
-        <ul role="list" className="divide-y divide-[var(--border)]/70">
+        <ul role="list" className="divide-y divide-[var(--list-row-border)]">
           {sorted.map((league) => (
             <li
               key={league.leagueId}
@@ -593,14 +598,14 @@ function ActiveLeaguesPanel({
                   {league.seriesTitle ? `${league.seriesTitle}${league.tierLabel ? ` · ${league.tierLabel}` : ''}` : '독립 리그'} · {league.teamCount}팀 · {league.fixtureCount}경기
                 </span>
               </Link>
-              <Link
+              <AdminLinkButton
                 href={`/admin/league-matches/${encodeURIComponent(league.leagueId)}/schedule`}
+                variant={league.state === 'active' ? 'accent' : 'secondary'}
+                size="sm"
                 aria-label={`${league.title} 일정 관리`}
-                className="shrink-0 inline-flex items-center gap-1 min-h-[36px] sm:min-h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] bg-[var(--surface-soft)] hover:bg-[var(--border)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               >
                 일정 관리
-                <ArrowRight size={12} aria-hidden="true" />
-              </Link>
+              </AdminLinkButton>
             </li>
           ))}
         </ul>
@@ -662,19 +667,16 @@ export default function AdminOverviewPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Link
-            href="/admin/league-matches/new"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--surface-soft)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--grey200)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
+          <AdminLinkButton href="/admin/league-matches/new" variant="secondary">
             새 정규 리그
-          </Link>
-          <Link
+          </AdminLinkButton>
+          <AdminLinkButton
             href="/admin/tournaments/new"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--button-fill-primary)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--button-text-primary)] hover:bg-[var(--blue600)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            variant="primary"
+            icon={<Plus size={15} aria-hidden="true" />}
           >
-            <Plus size={15} aria-hidden="true" />
             새 대회 만들기
-          </Link>
+          </AdminLinkButton>
         </div>
       </div>
 
@@ -717,50 +719,28 @@ export default function AdminOverviewPage() {
             </>
           )}
         </div>
-        <button
-          type="button"
+        <AdminButton
+          variant="ghost"
+          size="sm"
           onClick={handleRefreshAll}
           aria-label="대시보드 새로고침"
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          icon={<RefreshCw size={13} aria-hidden="true" />}
         >
-          <RefreshCw size={13} aria-hidden="true" />
-          <span>새로고침</span>
-        </button>
+          새로고침
+        </AdminButton>
       </div>
 
       {/* ── View Switcher Tabs (오늘의 운영 | 플랫폼 전체 현황) ────────────── */}
-      <div className="flex items-center justify-between border-b border-[var(--list-row-border)]">
-        <div role="tablist" aria-label="대시보드 보기" className="flex items-center gap-4">
-          {(
-            [
-              { key: 'today', label: '오늘의 운영' },
-              { key: 'overview', label: '플랫폼 전체 현황' },
-            ] as const
-          ).map((item) => {
-            const active = viewTab === item.key;
-            return (
-              <button
-                key={item.key}
-                id={`dashboard-tab-${item.key}`}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-controls={`dashboard-panel-${item.key}`}
-                onClick={() => setViewTab(item.key)}
-                className={[
-                  'min-h-[44px] px-1 text-[length:var(--font-size-body-sm)] border-b-2 -mb-px transition-colors',
-                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                  active
-                    ? 'border-[var(--text-strong)] font-bold text-[var(--text-strong)]'
-                    : 'border-transparent font-medium text-[var(--text-muted)] hover:text-[var(--text-strong)]',
-                ].join(' ')}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <AdminUnderlineTabs
+        ariaLabel="대시보드 보기"
+        idPrefix="dashboard"
+        activeKey={viewTab}
+        onChange={setViewTab}
+        items={[
+          { key: 'today', label: '오늘의 운영' },
+          { key: 'overview', label: '플랫폼 전체 현황' },
+        ]}
+      />
 
       <div
         role="tabpanel"
@@ -828,13 +808,9 @@ export default function AdminOverviewPage() {
                       <p className="flex-1 min-w-[180px] text-[length:var(--font-size-caption)] text-[var(--red700)]">
                         운영 실패 지표(웹 푸시 · SMS)를 불러오지 못했어요. 아래 상태에는 반영되지 않았어요.
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => void opsRefetch()}
-                        className="text-[length:var(--font-size-caption)] text-[var(--red700)] font-semibold underline underline-offset-2 min-h-[44px] px-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-                      >
+                      <AdminButton variant="secondary" size="sm" onClick={() => void opsRefetch()}>
                         다시 시도
-                      </button>
+                      </AdminButton>
                     </div>
                   )}
 
@@ -848,7 +824,7 @@ export default function AdminOverviewPage() {
                   ) : (
                     <ul>
                       {activeWarnings.map((item) => (
-                        <li key={item.key} className="border-b border-[var(--border)] last:border-b-0">
+                        <li key={item.key} className="border-b border-[var(--list-row-border)] last:border-b-0">
                           <Link
                             href={item.href}
                             aria-label={item.sub ? `${item.label}(${item.sub}): ${item.value}건` : `${item.label}: ${item.value}건`}
@@ -871,7 +847,7 @@ export default function AdminOverviewPage() {
                               >
                                 {item.value}건
                               </span>
-                              <ArrowRight size={13} className="text-[var(--text-muted)]" aria-hidden="true" />
+                              <ChevronRight size={14} className="text-[var(--text-muted)]" aria-hidden="true" />
                             </div>
                           </Link>
                         </li>
@@ -881,7 +857,7 @@ export default function AdminOverviewPage() {
 
                   {/* FoldedEmpty — 0건 정상 지표는 1줄로 접어 두고 필요 시 펼쳐 본다 */}
                   {zeroWarnings.length > 0 && (
-                    <div className="border-t border-[var(--border)]">
+                    <div className="border-t border-[var(--list-row-border)]">
                       <button
                         type="button"
                         aria-expanded={showNormalAlerts}
@@ -894,7 +870,7 @@ export default function AdminOverviewPage() {
                       {showNormalAlerts && (
                         <ul
                           aria-label="정상 상태 지표"
-                          className="grid grid-cols-2 gap-2 border-t border-[var(--border)] bg-[var(--surface-soft)] p-3"
+                          className="grid grid-cols-2 gap-2 border-t border-[var(--list-row-border)] bg-[var(--surface-soft)] p-3"
                         >
                           {zeroWarnings.map((item) => (
                             <li key={item.key}>
@@ -921,13 +897,7 @@ export default function AdminOverviewPage() {
               >
                 <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--list-row-border)]">
                   <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">현황</h2>
-                  <Link
-                    href="/admin/monitoring"
-                    className="inline-flex items-center gap-0.5 text-[length:var(--font-size-caption)] text-[var(--blue700)] font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-                  >
-                    모니터링
-                    <ArrowRight size={12} aria-hidden="true" />
-                  </Link>
+                  <CardHeaderLink href="/admin/monitoring" label="모니터링" />
                 </div>
                 {isPending ? (
                   <div className="p-4">
@@ -936,13 +906,9 @@ export default function AdminOverviewPage() {
                 ) : isError ? (
                   <div className="m-3 p-4 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-xl flex items-center gap-3">
                     <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] flex-1">현황 데이터를 불러오지 못했어요.</p>
-                    <button
-                      type="button"
-                      onClick={() => refetch()}
-                      className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-semibold underline underline-offset-2 min-h-[44px] px-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-                    >
+                    <AdminButton variant="secondary" size="sm" onClick={() => refetch()}>
                       다시 시도
-                    </button>
+                    </AdminButton>
                   </div>
                 ) : (
                   <div className="grid grid-cols-2">
@@ -958,8 +924,8 @@ export default function AdminOverviewPage() {
                         aria-label={`${stat.label}: ${stat.value}${stat.unit}`}
                         className={[
                           'flex flex-col justify-between gap-1 px-5 py-4 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
-                          idx % 2 === 0 ? 'border-r border-[var(--border)]' : '',
-                          idx < 2 ? 'border-b border-[var(--border)]' : '',
+                          idx % 2 === 0 ? 'border-r border-[var(--list-row-border)]' : '',
+                          idx < 2 ? 'border-b border-[var(--list-row-border)]' : '',
                         ].join(' ')}
                       >
                         <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">{stat.label}</span>
@@ -980,13 +946,7 @@ export default function AdminOverviewPage() {
                 >
                   <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--list-row-border)]">
                     <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">최근 운영 활동</h2>
-                    <Link
-                      href="/admin/monitoring?tab=audit"
-                      className="flex items-center gap-0.5 text-[length:var(--font-size-caption)] text-[var(--blue700)] font-semibold hover:underline transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded min-h-[44px] px-1"
-                    >
-                      전체 보기
-                      <ArrowRight size={12} aria-hidden="true" />
-                    </Link>
+                    <CardHeaderLink href="/admin/monitoring?tab=audit" label="전체 보기" />
                   </div>
 
                   {!overview?.recentActions?.length ? (
@@ -998,7 +958,7 @@ export default function AdminOverviewPage() {
                       {overview.recentActions.map((action) => (
                         <li
                           key={action.actionLogId}
-                          className="flex items-center gap-3 px-5 py-3 border-b border-[var(--border)] last:border-0"
+                          className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-0"
                         >
                           <AdminStatusPill status={action.targetType} label={adminTargetTypeLabel(action.targetType)} />
                           <span className="flex-1 min-w-0 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] truncate">
@@ -1053,13 +1013,11 @@ export default function AdminOverviewPage() {
             >
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--list-row-border)]">
                 <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">시스템 · 이상 지표 전체</h2>
-                <Link href="/admin/monitoring" className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline">
-                  모니터링 콘솔 →
-                </Link>
+                <CardHeaderLink href="/admin/monitoring" label="모니터링 콘솔" />
               </div>
               <ul>
                 {warningItems.map((item) => (
-                  <li key={item.key} className="border-b border-[var(--border)] last:border-b-0">
+                  <li key={item.key} className="border-b border-[var(--list-row-border)] last:border-b-0">
                     <Link
                       href={item.href}
                       className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-[var(--card-surface-muted)] transition-colors"
@@ -1092,9 +1050,7 @@ export default function AdminOverviewPage() {
             >
               <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--list-row-border)]">
                 <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">최근 감사 로그</h2>
-                <Link href="/admin/monitoring?tab=audit" className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:underline">
-                  전체 보기 →
-                </Link>
+                <CardHeaderLink href="/admin/monitoring?tab=audit" label="전체 보기" />
               </div>
               {!overview?.recentActions?.length ? (
                 <div className="py-10 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
@@ -1105,7 +1061,7 @@ export default function AdminOverviewPage() {
                   {overview.recentActions.map((action) => (
                     <li
                       key={action.actionLogId}
-                      className="flex items-center gap-3 px-5 py-3 border-b border-[var(--border)] last:border-0"
+                      className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-0"
                     >
                       <AdminStatusPill status={action.targetType} label={adminTargetTypeLabel(action.targetType)} />
                       <span className="flex-1 min-w-0 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] truncate">

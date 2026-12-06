@@ -30,6 +30,7 @@ import {
   withPublicRecordGameState,
 } from '@/lib/competition-status';
 import { StatusChip } from '@/components/v1-ui/status-chip';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 import type { V1TeamMatch, V1TeamMatchViewerState } from '@/types/api';
 import type { V1LeagueFixture, V1LeagueStandingsResponse, V1PublicLeagueDetail, V1LeagueStandingRow } from '@/types/league-match';
 
@@ -299,6 +300,11 @@ export default function LeagueFixtureDetailClient({
         </Link>
         {/* 기록 본문(MatchDetailContent)이 뜨면 그 헤더가 주차를 이미 보여준다 — 중복 표기 방지. */}
         {round && !recordQuery.data ? <span className="text-sm text-[var(--text-muted)]">{round}</span> : null}
+        {!recordQuery.data && fixture.status !== 'cancelled' ? (
+          <div className="ml-auto shrink-0">
+            <ScoreboardEntryButton tournamentId={leagueId} variant="compact" />
+          </div>
+        ) : null}
       </div>
 
       {recordQuery.data ? (
@@ -309,7 +315,17 @@ export default function LeagueFixtureDetailClient({
               MatchDetailContent 는 자체 좌우 패딩(20px)을 가진다 — 이 컨테이너의 px-4 와
               겹쳐 본문만 안으로 밀리지 않게 음수 마진으로 상쇄한다. */}
           <div className="-mx-4">
-            <MatchDetailContent data={recordQuery.data} afterHeader={rosterCard} showInlineStatus={false} placeBadge={placeBadge} />
+            <MatchDetailContent
+              data={recordQuery.data}
+              headerAction={
+                recordQuery.data.status !== 'cancelled' ? (
+                  <ScoreboardEntryButton tournamentId={leagueId} defaultField={recordQuery.data.fieldName ?? null} variant="compact" />
+                ) : undefined
+              }
+              afterHeader={rosterCard}
+              showInlineStatus={false}
+              placeBadge={placeBadge}
+            />
           </div>
           {/* 기록 연결 승인함 (attest UI C안): 다른 참가자의 연결 신청을 확인·승인하는
               반대쪽 절반. 신청 알림의 착지 화면이기도 하다 — 요청이 있을 때만 보인다. */}

@@ -1,5 +1,6 @@
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 
 /** 참가자 화면이 열리면 링크, 404 가 되는 대회(비공개 등)면 그 이유. */
 export type ParticipantView = { readonly href: string } | { readonly blockedReason: string };
@@ -13,6 +14,7 @@ export function OperationsBoardPhoneHeader({
   stats,
   caption,
   publicView,
+  scoreboardTournamentId,
   isRefreshing,
   onRefresh,
 }: {
@@ -21,6 +23,7 @@ export function OperationsBoardPhoneHeader({
   readonly caption: string;
   /** `null` = 공개 상세를 읽는 중. 링크가 생길 때 아래가 밀리지 않게 자리만 잡는다. */
   readonly publicView: ParticipantView | null;
+  readonly scoreboardTournamentId?: string | null;
   readonly isRefreshing: boolean;
   readonly onRefresh: () => void;
 }) {
@@ -35,16 +38,25 @@ export function OperationsBoardPhoneHeader({
         {publicView === null ? (
           <div aria-hidden="true" className="min-h-11" />
         ) : 'href' in publicView ? (
-          <Link
-            href={publicView.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-1 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
-            참가자 화면 보기
-            <ExternalLink size={14} aria-hidden="true" />
-            <span className="sr-only">(새 탭에서 열려요)</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link
+              href={publicView.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center gap-1 text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            >
+              참가자 화면 보기
+              <ExternalLink size={14} aria-hidden="true" />
+              <span className="sr-only">(새 탭에서 열려요)</span>
+            </Link>
+            {scoreboardTournamentId ? (
+              <ScoreboardEntryButton
+                tournamentId={scoreboardTournamentId}
+                iconSize={14}
+                className="inline-flex min-h-11 items-center gap-1 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              />
+            ) : null}
+          </div>
         ) : (
           <p className="mt-1 text-[length:var(--font-size-label)] text-[var(--text-body)]">{publicView.blockedReason}</p>
         )}
@@ -54,7 +66,7 @@ export function OperationsBoardPhoneHeader({
         onClick={onRefresh}
         disabled={isRefreshing}
         aria-label="새로고침"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <RefreshCw size={18} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />
       </button>

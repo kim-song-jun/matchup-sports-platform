@@ -10,6 +10,7 @@ import {
   useAdminToast,
 } from '@/components/admin';
 import { AdminTabNav, splitTabGroups, type AdminTabNavGroup } from '@/components/admin/admin-tab-nav';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 import { TournamentDetailHeader } from '@/app/admin/tournaments/[id]/tournament-detail-header';
 import { useTournamentOpsAccess } from '@/app/admin/tournaments/[id]/tournament-ops-quick-links';
 import { useAdminListReturnHref } from '@/app/admin/use-admin-url-list-query';
@@ -165,6 +166,19 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
       : { key: 'staff', label: '스태프 배정 콘솔', href: `${opsAccess.base}/staff` },
   ];
 
+  const showScoreboardButton = series.isPublic && series.fixtures.length > 0;
+  const headerSecondaryButton =
+    'inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+  const inlineActions =
+    canWrite || showScoreboardButton ? (
+      <>
+        {canWrite ? <LeagueRegistrationActions leagueId={leagueId} league={series} showToast={showToast} /> : null}
+        {showScoreboardButton ? (
+          <ScoreboardEntryButton tournamentId={leagueId} iconSize={16} className={headerSecondaryButton} />
+        ) : null}
+      </>
+    ) : undefined;
+
   return (
     <LeagueAdminProvider value={{ leagueId, basePath, canWrite, showToast }}>
       <div className="tm-content-enter">
@@ -200,7 +214,7 @@ export function LeagueAdminShell({ leagueId, children }: { leagueId: string; chi
               )}
             />
           }
-          inlineActions={canWrite ? <LeagueRegistrationActions leagueId={leagueId} league={series} showToast={showToast} /> : undefined}
+          inlineActions={inlineActions}
           primaryAction={
             canWrite && series.state === 'draft'
               ? {

@@ -237,7 +237,7 @@ function TournamentFieldsSection({
                         onChange={(e) => setEditingName(e.target.value)}
                         maxLength={120}
                         disabled={updateField.isPending}
-                        className="tm-text-input h-[40px] min-h-[40px] min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
+                        className="tm-text-input min-h-[44px] min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
                       />
                       <AdminButton
                         type="submit"
@@ -328,7 +328,7 @@ function TournamentFieldsSection({
             placeholder="예: 구장 1, A구장"
             aria-invalid={isDuplicateName}
             aria-describedby={isDuplicateName ? 'tournament-field-name-duplicate' : undefined}
-            className="h-[40px] min-h-[40px] flex-none sm:flex-1 sm:min-w-0 px-3 text-base sm:text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20 transition-colors disabled:opacity-50"
+            className="min-h-[44px] flex-none sm:flex-1 sm:min-w-0 px-3 text-base sm:text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20 transition-colors disabled:opacity-50"
           />
           <AdminButton
             type="submit"

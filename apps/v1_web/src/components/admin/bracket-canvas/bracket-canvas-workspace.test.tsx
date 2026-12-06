@@ -440,8 +440,14 @@ describe('BracketCanvasWorkspace — 태블릿(768~1023) 칸 패널 시트·트�
     expect(screen.getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('1024: 트레이에 접기·펼치기 토글이 없고 목록이 바로 보인다', () => {
+  it('1024: 1280 미만 화면에서는 트레이에 접기·펼치기 토글이 보인다', () => {
     resizeViewport(1024);
+    renderWorkspace();
+    expect(screen.getByRole('button', { name: '펼치기' })).toBeInTheDocument();
+  });
+
+  it('1280: 트레이에 접기·펼치기 토글이 없고 목록이 바로 보인다', () => {
+    resizeViewport(1280);
     renderWorkspace();
     expect(screen.queryByRole('button', { name: '펼치기' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '접기' })).not.toBeInTheDocument();

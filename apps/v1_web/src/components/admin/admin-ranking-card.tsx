@@ -8,6 +8,10 @@ export interface AdminRankingRow {
   played?: number;
   value: number;
   displayValue: string;
+  /** 표준 경쟁 순위(1-based). 전달 시 동점자 전원에게 상위 강조를 적용한다. */
+  rank?: number;
+  /** 순위 표시 라벨(예: '공동 1위', '1위'). 미전달 시 index+1 을 쓴다. */
+  rankLabel?: string;
   /** 0~100 비례 막대 너비(%). 미전달 시 숫자만 표시한다. */
   barPercent?: number;
 }
@@ -15,13 +19,13 @@ export interface AdminRankingRow {
 export type AdminRankingBarTone = 'blue' | 'green' | 'amber';
 
 const BAR_FILL: Record<AdminRankingBarTone, string> = {
-  blue: 'bg-blue-500',
-  green: 'bg-emerald-500',
-  amber: 'bg-amber-500',
+  blue: 'bg-[var(--blue500)]',
+  green: 'bg-[var(--green500)]',
+  amber: 'bg-[var(--orange500)]',
 };
 
-function rankBadgeClass(index: number): string {
-  if (index <= 2) return 'text-[var(--blue600)] font-bold';
+function rankBadgeClass(rankZeroBased: number): string {
+  if (rankZeroBased <= 2) return 'text-[var(--blue600)] font-bold';
   return 'text-[var(--text-muted)] font-semibold';
 }
 
@@ -96,7 +100,7 @@ export function AdminRankingCard({
           <table className="w-full min-w-[340px] text-[length:var(--font-size-label)] text-[var(--text-body)]">
             <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               <tr>
-                <th scope="col" className="w-12 px-3 py-2.5 text-center font-semibold whitespace-nowrap">순위</th>
+                <th scope="col" className="w-16 px-3 py-2.5 text-center font-semibold whitespace-nowrap">순위</th>
                 <th scope="col" className="px-3 py-2.5 text-left font-semibold whitespace-nowrap">이름</th>
                 {showPlayed && (
                   <th scope="col" className="w-16 px-3 py-2.5 text-center font-semibold whitespace-nowrap">경기</th>
@@ -107,9 +111,9 @@ export function AdminRankingCard({
             <tbody className="divide-y divide-[var(--list-row-border)]">
               {rows.map((row, index) => (
                 <tr key={row.key} className="hover:bg-[var(--card-surface-muted)] transition-colors">
-                  <td className="px-3 py-3 text-center tabular-nums align-middle">
-                    <span className={`inline-flex h-6 min-w-6 items-center justify-center text-[length:var(--font-size-label)] ${rankBadgeClass(index)}`}>
-                      {index + 1}
+                  <td className="px-3 py-3 text-center tabular-nums align-middle whitespace-nowrap">
+                    <span className={`inline-flex h-6 min-w-6 items-center justify-center text-[length:var(--font-size-label)] ${rankBadgeClass((row.rank ?? index + 1) - 1)}`}>
+                      {row.rankLabel ?? index + 1}
                     </span>
                   </td>
                   <td className="px-3 py-3 align-middle min-w-0">
@@ -130,7 +134,7 @@ export function AdminRankingCard({
                         >
                           <span
                             className={`block h-full rounded-full ${BAR_FILL[barTone]}`}
-                            style={{ width: `${Math.max(8, Math.min(100, row.barPercent))}%` }}
+                            style={{ width: `${row.barPercent <= 0 ? 0 : Math.max(8, Math.min(100, row.barPercent))}%` }}
                           />
                         </span>
                       ) : null}

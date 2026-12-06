@@ -4,19 +4,26 @@ import { delay, http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GENDER_CHOICE_OPTIONS } from '@/components/admin/tournaments/tournament-gender-choice-field';
 import { stagePlanCounts } from '@/lib/stage-plan';
-import { TOURNAMENT_FORMAT_NAMES } from '@/lib/tournament-format-labels';
+import { TOURNAMENT_SWITCH_MODE_OPTIONS } from '@/lib/tournament-format-labels';
 import { server } from '@/test/msw/server';
 import type { V1CreateTournamentPayload } from '@/types/api';
 import { CREATE_FORMAT_OPTIONS, DEFAULT_GENDER_CATEGORY } from './create-form-model';
 import AdminTournamentsNewPage from './page';
 
+const formatLabel = (mode: string) =>
+  TOURNAMENT_SWITCH_MODE_OPTIONS.find((item) => item.mode === mode)!.label;
+
 const routerPush = vi.fn();
 const routerReplace = vi.fn();
 let searchParamsValue = new URLSearchParams();
+let canWriteValue = true;
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: routerPush, replace: routerReplace, back: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/admin/tournaments/new',
   useSearchParams: () => searchParamsValue,
+}));
+vi.mock('@/hooks/use-admin-can-write', () => ({
+  useAdminCanWrite: () => canWriteValue,
 }));
 
 // jsdom 은 scrollIntoView 를 구현하지 않는다 — 불가피한 브라우저 API 스텁.
@@ -52,6 +59,7 @@ beforeEach(() => {
   vi.setSystemTime('2026-11-27T00:00:00+09:00');
   posted = [];
   searchParamsValue = new URLSearchParams();
+  canWriteValue = true;
   routerPush.mockReset();
   routerReplace.mockReset();
   scrollIntoView.mockReset();
@@ -153,11 +161,11 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     await sportGroup();
     const count = field(/팀 수/);
     expect(count).toHaveValue('8');
-    expect(screen.getByText('A·B조 4팀씩 → 4강 → 결승, 경기 15개로 치러요.')).toBeInTheDocument();
+    expect(count).toHaveAccessibleDescription('A·B조 4팀씩 → 4강 → 결승, 경기 15개로 치러요.');
 
     fireEvent.click(screen.getByRole('button', { name: '한 팀 늘리기' }));
     expect(count).toHaveValue('9');
-    expect(screen.getByText('조 편성은 신청이 끝난 뒤 대진을 만들 때 정해요.')).toBeInTheDocument();
+    expect(count).toHaveAccessibleDescription('조 편성은 신청이 끝난 뒤 대진을 만들 때 정해요.');
 
     fireEvent.change(count, { target: { value: '1a2' } });
     expect(count).toHaveValue('12');
@@ -169,8 +177,24 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     expect(screen.getByRole('button', { name: '한 팀 줄이기' })).toBeEnabled();
 
     fireEvent.change(count, { target: { value: '6' } });
-    fireEvent.click(screen.getByRole('radio', { name: TOURNAMENT_FORMAT_NAMES.league }));
-    expect(screen.getByText('모든 팀이 한 번씩 겨뤄 경기 15개로 치러요.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: formatLabel('league') }));
+    expect(count).toHaveAccessibleDescription('모든 팀이 한 번씩 겨뤄 경기 15개로 치러요.');
+  });
+
+  it('여러 단계와 복수 토너먼트에서는 64팀을 넘어 128팀까지 스텝하고 65~128팀 결과를 보여 준다', async () => {
+    renderPage();
+    await sportGroup();
+    fireEvent.click(screen.getByRole('radio', { name: formatLabel('staged') }));
+    const count = field(/팀 수/);
+    fireEvent.change(count, { target: { value: '64' } });
+    const plus = screen.getByRole('button', { name: '한 팀 늘리기' });
+    expect(plus).toBeEnabled();
+    fireEvent.click(plus);
+    expect(count).toHaveValue('65');
+    expect(screen.getAllByText(/예선 9개 조\(경기 \d+개\)로 시작해요/).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.change(count, { target: { value: '128' } });
+    expect(plus).toBeDisabled();
   });
 
   it('빈 팀 수에서 스텝을 누르면 2로 시작한다', async () => {
@@ -231,7 +255,7 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     useCreateHandler();
     renderPage();
     await fillRequired();
-    fireEvent.click(screen.getByRole('radio', { name: '여러 단계' }));
+    fireEvent.click(screen.getByRole('radio', { name: formatLabel('staged') }));
     fireEvent.change(field(/팀 수/), { target: { value: '24' } });
     fireEvent.click(submitButton());
     await waitFor(() => expect(posted).toHaveLength(1));
@@ -241,9 +265,9 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
 
     renderPage();
     await fillRequired();
-    fireEvent.click(screen.getByRole('radio', { name: '여러 단계' }));
+    fireEvent.click(screen.getByRole('radio', { name: formatLabel('staged') }));
     fireEvent.change(field(/팀 수/), { target: { value: '8' } });
-    fireEvent.click(screen.getByRole('radio', { name: TOURNAMENT_FORMAT_NAMES.knockout }));
+    fireEvent.click(screen.getByRole('radio', { name: formatLabel('knockout') }));
     expect(field(/팀 수/)).toHaveValue('8');
     fireEvent.click(submitButton());
     await waitFor(() => expect(posted).toHaveLength(2));
@@ -256,8 +280,8 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     renderPage();
     await fillRequired();
     expect(within(screen.getByRole('radiogroup', { name: /진행 방식/ })).getAllByRole('radio')).toHaveLength(5);
-    fireEvent.click(screen.getByRole('radio', { name: '여러 단계' }));
-    fireEvent.click(screen.getByRole('radio', { name: '조별리그 + 복수 토너먼트' }));
+    fireEvent.click(screen.getByRole('radio', { name: formatLabel('staged') }));
+    fireEvent.click(screen.getByRole('radio', { name: formatLabel('league_knockouts') }));
     fireEvent.click(submitButton());
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0].format).toBe('league_knockouts');
@@ -265,12 +289,14 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/admin/tournaments/t-1/overview?created=1'));
   });
 
-  it('주소에 format=staged 가 있으면 처음부터 여러 단계가 골라져 있다', async () => {
+  it('주소에 format=staged 가 있으면 처음부터 여러 단계가 골라져 있고 초기 단계 안내가 보인다', async () => {
     searchParamsValue = new URLSearchParams('format=staged');
     renderPage();
     await sportGroup();
-    expect(screen.getByRole('radio', { name: '여러 단계' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: TOURNAMENT_FORMAT_NAMES.group_knockout })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: formatLabel('staged') })).toBeChecked();
+    expect(screen.getByRole('radio', { name: formatLabel('group_knockout') })).not.toBeChecked();
+    const rail = screen.getByRole('complementary', { name: '실시간 구성 미리보기' });
+    expect(within(rail).getByText('여러 단계 초기 구성')).toBeInTheDocument();
   });
 
   describe('성별', () => {
@@ -293,7 +319,13 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
       expect(screen.queryByRole('spinbutton', { name: '남성 최소' })).toBeNull();
 
       fireEvent.click(screen.getByRole('radio', { name: '혼성' }));
-      for (const label of ['남성 최소', '남성 최대', '여성 최소', '여성 최대']) expect(quota(label)).toBeInTheDocument();
+      expect(
+        screen.getByText('초안 기본 최대 선수 수(10명) 기준으로 검증해요. 더 큰 인원은 초안 생성 후 대회 정보에서 바꿀 수 있어요.'),
+      ).toBeInTheDocument();
+      for (const label of ['남성 최소', '남성 최대', '여성 최소', '여성 최대']) {
+        expect(quota(label)).toBeInTheDocument();
+        expect(quota(label)).toHaveAttribute('max', '10');
+      }
       fireEvent.change(quota('남성 최소'), { target: { value: '2' } });
 
       fireEvent.click(screen.getByRole('radio', { name: '남성부' }));
@@ -349,7 +381,7 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: '여성 최소' }), { target: { value: '5' } });
     fireEvent.click(submitButton());
 
-    const alert = await screen.findByText('성별 최소 인원 합이 최대 선수 수를 넘을 수 없어요.');
+    const alert = await screen.findByText('성별 최소 인원 합이 최대 선수 수(현재 기본 10명)를 넘을 수 없어요.');
     expect(alert).toHaveAttribute('role', 'alert');
     expect(document.getElementById(alert.getAttribute('data-error-focus')!)).toBe(screen.getByRole('spinbutton', { name: '남성 최소' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('spinbutton', { name: '남성 최소' })));
@@ -505,5 +537,32 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     await sportGroup();
     expect(screen.getByRole('link', { name: '대회 목록으로' })).toHaveAttribute('href', '/admin/tournaments');
     expect(screen.getByRole('link', { name: '취소' })).toHaveAttribute('href', '/admin/tournaments');
+  });
+
+  it('쓰기 권한이 없으면 읽기 전용 안내를 보이고 입력과 제출을 잠근다', async () => {
+    canWriteValue = false;
+    useCreateHandler();
+    renderPage();
+    await sportGroup();
+
+    expect(screen.getByText('조회 권한으로 접속했어요. 대회를 만들려면 쓰기 권한이 필요해요.')).toBeInTheDocument();
+    expect(field(/대회명/)).toBeDisabled();
+    expect(field(/팀 수/)).toBeDisabled();
+    expect(submitButton()).toBeDisabled();
+    fireEvent.click(submitButton());
+    expect(posted).toHaveLength(0);
+  });
+
+  it('실시간 구성 미리보기 레일에 종목·성별·포맷 요약·KST 일시를 표시한다', async () => {
+    renderPage();
+    await fillRequired();
+    fireEvent.click(screen.getByRole('radio', { name: '남성부' }));
+
+    const rail = screen.getByRole('complementary', { name: '실시간 구성 미리보기' });
+    expect(within(rail).getByText('풋살')).toBeInTheDocument();
+    expect(within(rail).getByText('남성부')).toBeInTheDocument();
+    expect(within(rail).getByText('12.20 09:00')).toBeInTheDocument();
+    expect(within(rail).getByText('12.17 23:59')).toBeInTheDocument();
+    expect(within(rail).getByText('A·B조 4팀씩 → 4강 → 결승, 경기 15개로 치러요.')).toBeInTheDocument();
   });
 });

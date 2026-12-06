@@ -71,7 +71,7 @@ export function BracketCanvasNode({
   const quick = !voided && revision?.entryMethod === 'quick';
   const penalty = score?.penalties ? `PK ${score.penalties.home}:${score.penalties.away}` : null;
   const when = `${fixture.scheduledAt ? `${formatKstDateShort(fixture.scheduledAt)} ${formatKstTime(fixture.scheduledAt)}` : '시간 미정'}`;
-  const footer = [voided ? '무효 처리됨' : quick ? '어드민 빠른 입력' : null, penalty].filter((part): part is string => part !== null);
+  const footer = [voided ? '무효 처리됨' : quick ? '빠른 점수 입력' : null, penalty].filter((part): part is string => part !== null);
 
   const resolvedSlots = new Map([slots.HOME, slots.AWAY].filter((slot): slot is V1AdminBracketSlot => slot !== null).map((slot) => [slot.id, slot]));
 
@@ -179,7 +179,7 @@ export function BracketCanvasNode({
         <button type="button" className={`h-full min-w-0 flex-1 truncate text-left${filterMatch === true ? ' font-semibold' : ''}`}
           style={filterMatch === true ? { color: 'var(--text-strong)' } : undefined} onClick={() => onSelect(fixture.id)}
           title={`${when} · ${fixture.venue || '구장 미정'}`}>{when} · {fixture.venue || '구장 미정'}</button>
-        {footer.length ? <span className="flex min-w-0 items-center gap-1" title={footer.join(' · ')}>{quick ? <Zap size={12} aria-label="어드민 빠른 입력" className="shrink-0" /> : null}<span className="shrink-0">{voided ? '무효 처리됨' : penalty}</span></span> : null}
+        {footer.length ? <span className="flex min-w-0 items-center gap-1" title={footer.join(' · ')}>{quick ? <Zap size={12} aria-label="빠른 점수 입력" className="shrink-0" /> : null}<span className="shrink-0">{voided ? '무효 처리됨' : penalty}</span></span> : null}
       </div>
     </div>
   );

@@ -39,8 +39,8 @@ describe('BracketPublishControl', () => {
     const dialog = sheet();
     expect(within(dialog).getByRole('status')).toHaveTextContent('신청 마감 전이에요. 그래도 공개할까요?');
     const confirm = within(dialog).getByRole('button', { name: '지금 공개' });
-    expect(confirm.className).toContain('tm-btn-primary');
-    expect(confirm.className).not.toContain('tm-btn-danger');
+    expect(confirm.className).toContain('bg-[var(--blue500)]');
+    expect(confirm.className).not.toContain('bg-[var(--red600)]');
   });
 
   it.each([

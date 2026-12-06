@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { Globe } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { SideSheet } from '@/components/v1-ui/side-sheet';
@@ -119,9 +119,9 @@ export function BracketPublishControl({
   };
 
   const trigger = canWrite ? (
-    <Button variant={settings ? 'outline' : 'primary'} size="md" disabled={!settings && blockedReason !== null} onClick={openSheet}>
+    <AdminButton variant={settings ? 'secondary' : 'primary'} size="md" disabled={!settings && blockedReason !== null} onClick={openSheet}>
       {settings ? '공개 설정' : '대진 공개'}
-    </Button>
+    </AdminButton>
   ) : null;
   const badge = (
     <span className={`tm-badge tm-badge-sm ${published ? 'tm-badge-green' : scheduled ? 'tm-badge-blue' : 'tm-badge-grey'}`} style={{ gap: 4 }}>
@@ -182,19 +182,19 @@ export function BracketPublishControl({
   );
   const sheetFooter = settings ? (
     <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="outline" onClick={close} disabled={pending}>닫기</Button>
+      <AdminButton variant="secondary" onClick={close} disabled={pending}>닫기</AdminButton>
       {scheduled ? (
         <>
-          <Button variant="outline" onClick={publishNow} loading={publish.isPending} disabled={pending}>지금 공개</Button>
-          <Button variant="primary" onClick={schedule} loading={publish.isPending} disabled={pending}>시각 바꾸기</Button>
+          <AdminButton variant="secondary" onClick={publishNow} disabled={pending}>지금 공개</AdminButton>
+          <AdminButton variant="primary" onClick={schedule} disabled={pending}>시각 바꾸기</AdminButton>
         </>
       ) : null}
-      <Button variant="danger" onClick={() => void revert()} loading={unpublish.isPending} disabled={pending}>{published ? '비공개로 되돌리기' : '예약 취소'}</Button>
+      <AdminButton variant="danger" onClick={() => void revert()} disabled={pending}>{published ? '비공개로 되돌리기' : '예약 취소'}</AdminButton>
     </div>
   ) : (
     <div className="flex justify-end gap-2">
-      <Button variant="outline" onClick={close} disabled={pending}>닫기</Button>
-      <Button variant="primary" onClick={submit} loading={publish.isPending} disabled={pending}>{mode === 'now' ? '지금 공개' : '예약하기'}</Button>
+      <AdminButton variant="secondary" onClick={close} disabled={pending}>닫기</AdminButton>
+      <AdminButton variant="primary" onClick={submit} disabled={pending}>{mode === 'now' ? '지금 공개' : '예약하기'}</AdminButton>
     </div>
   );
 

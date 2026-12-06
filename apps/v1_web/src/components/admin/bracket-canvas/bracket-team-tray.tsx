@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState, type DragEvent } from 'react';
 import { CheckCircle2, GripVertical } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import type { V1AdminBracketSlot, V1AdminTournamentRegistration } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
@@ -52,24 +53,41 @@ export function BracketTeamTray({
 }: BracketTeamTrayProps) {
   const listId = useId();
   const [ownExpanded, setOwnExpanded] = useState(false);
+  const [query, setQuery] = useState('');
+  const [unplacedOnly, setUnplacedOnly] = useState(false);
   const expanded = controlledExpanded ?? ownExpanded;
   const setExpanded = (next: boolean) => {
     if (controlledExpanded === undefined) setOwnExpanded(next);
     onExpandedChange?.(next);
   };
   const listHidden = collapsible && !expanded;
+  // 서버의 SLOT_TEAM_ALREADY_PLACED 는 ENTRY·BYE 사이에서 판정한다. 순위 자리는 결과로 채워지는 칸이라 세지 않는다.
+  const placedIds = useMemo(
+    () => new Set(slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId !== null).map((slot) => slot.registrationId)),
+    [slots],
+  );
   const teams = useMemo(
     () =>
       registrations
         .filter((registration) => registration.status === 'confirmed')
         .map((registration) => ({ id: registration.id, name: registration.teamName ?? registration.teamId }))
-        .sort((a, b) => a.name.localeCompare(b.name, 'ko')),
-    [registrations],
+        .sort((a, b) => {
+          const aPlaced = placedIds.has(a.id) ? 1 : 0;
+          const bPlaced = placedIds.has(b.id) ? 1 : 0;
+          if (aPlaced !== bPlaced) return aPlaced - bPlaced;
+          return a.name.localeCompare(b.name, 'ko');
+        }),
+    [registrations, placedIds],
   );
-  // 서버의 SLOT_TEAM_ALREADY_PLACED 는 ENTRY·BYE 사이에서 판정한다. 순위 자리는 결과로 채워지는 칸이라 세지 않는다.
-  const placedIds = useMemo(
-    () => new Set(slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId !== null).map((slot) => slot.registrationId)),
-    [slots],
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleTeams = useMemo(
+    () =>
+      teams.filter((team) => {
+        if (unplacedOnly && (placedIds.has(team.id) || directPlacedIds.has(team.id))) return false;
+        if (normalizedQuery && !team.name.toLowerCase().includes(normalizedQuery)) return false;
+        return true;
+      }),
+    [teams, unplacedOnly, placedIds, directPlacedIds, normalizedQuery],
   );
   const listRendered = registrationsState.status === 'success' && teams.length > 0;
   const pendingTeam = teams.find((team) => team.id === pendingRegistrationId) ?? null;
@@ -80,9 +98,9 @@ export function BracketTeamTray({
       <p className="tm-text-label" style={{ color: 'var(--text-muted)' }}>
         {extractErrorMessage(registrationsState.error, '참가팀을 불러오지 못했어요.')}
       </p>
-      <button type="button" onClick={registrationsState.onRetry} className="tm-btn tm-btn-sm tm-btn-outline" style={{ minHeight: 44 }}>
+      <AdminButton type="button" variant="secondary" size="sm" onClick={registrationsState.onRetry}>
         다시 시도
-      </button>
+      </AdminButton>
     </div>
   );
 
@@ -93,16 +111,17 @@ export function BracketTeamTray({
           <h3 className="tm-text-label min-w-0 font-semibold" style={{ color: 'var(--text-strong)' }}>
             {registrationsState.status === 'success' ? `참가팀 ${teams.length} · 미배정 ${unplacedCount}` : '참가팀'}
           </h3>
-          <button
+          <AdminButton
             type="button"
+            variant="secondary"
+            size="sm"
             aria-expanded={expanded}
             aria-controls={expanded && listRendered ? listId : undefined}
             onClick={() => setExpanded(!expanded)}
-            className="tm-btn tm-btn-sm tm-btn-outline shrink-0"
-            style={{ minHeight: 44 }}
+            className="shrink-0"
           >
             {expanded ? '접기' : '펼치기'}
-          </button>
+          </AdminButton>
         </div>
       ) : (
         <div className="flex items-baseline justify-between gap-2">
@@ -113,9 +132,9 @@ export function BracketTeamTray({
             {registrationsState.status === 'success' ? `미배정 ${unplacedCount} / 전체 ${teams.length}` : null}
           </span>
           {onClose ? (
-            <button type="button" onClick={onClose} aria-label="참가팀 목록 닫기" className="tm-btn tm-btn-sm tm-btn-ghost shrink-0" style={{ minHeight: 44 }}>
+            <AdminButton type="button" variant="ghost" size="sm" onClick={onClose} aria-label="참가팀 목록 닫기" className="shrink-0">
               닫기
-            </button>
+            </AdminButton>
           ) : null}
         </div>
       )}
@@ -124,9 +143,9 @@ export function BracketTeamTray({
           <p className="tm-text-label min-w-0 break-keep font-semibold" style={{ color: 'var(--blue700)' }}>
             {`선택됨: ${pendingTeam.name}`}
           </p>
-          <button type="button" onClick={() => onPick(null)} className="tm-btn tm-btn-sm tm-btn-outline shrink-0" style={{ minHeight: 44 }}>
+          <AdminButton type="button" variant="secondary" size="sm" onClick={() => onPick(null)} className="shrink-0">
             선택 해제
-          </button>
+          </AdminButton>
         </div>
       ) : null}
       {listHidden ? null : (
@@ -149,8 +168,32 @@ export function BracketTeamTray({
           </p>
         )
       ) : listHidden ? null : (
-        <ul id={listId} className="flex flex-col gap-1">
-          {teams.map((team) => {
+        <>
+          <div className="flex flex-col gap-1.5">
+            <input
+              type="search"
+              aria-label="참가팀 검색"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="팀 검색…"
+              className="h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none"
+            />
+            <label className="flex min-h-[32px] cursor-pointer items-center gap-1.5 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
+              <input
+                type="checkbox"
+                checked={unplacedOnly}
+                onChange={(event) => setUnplacedOnly(event.target.checked)}
+              />
+              미배정만
+            </label>
+          </div>
+          {visibleTeams.length === 0 ? (
+            <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+              조건에 맞는 팀이 없어요.
+            </p>
+          ) : (
+            <ul id={listId} className="flex flex-col gap-1">
+              {visibleTeams.map((team) => {
             const placed = placedIds.has(team.id);
             const selected = pendingRegistrationId === team.id;
             return (
@@ -192,7 +235,9 @@ export function BracketTeamTray({
               </li>
             );
           })}
-        </ul>
+            </ul>
+          )}
+        </>
       )}
       {registrationsState.refetchFailed && teams.length > 0 ? (
         <>

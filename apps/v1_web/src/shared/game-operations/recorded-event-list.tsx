@@ -85,7 +85,7 @@ function participantSuffix(
 }
 
 function NoRecordsNote({ plain }: { readonly plain: boolean }) {
-  return <p className={`py-3 text-xs text-[var(--text-muted)] ${plain ? '' : 'px-1'}`}>아직 기록이 없어요.</p>;
+  return <p className={`py-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)] ${plain ? '' : 'px-1'}`}>아직 기록이 없어요.</p>;
 }
 
 /** 「경기 시작 취소」 뒤의 기록만 목록에 오른다 — 그 앞은 취소된 경기의 것이다. */
@@ -279,7 +279,7 @@ export function RecordedEventList({
     ) : (
       <>
         {icon}
-        {label}
+        <span className="text-[length:var(--font-size-caption)] font-semibold">{label}</span>
       </>
     );
 
@@ -336,7 +336,7 @@ export function RecordedEventList({
         className={
           plain
             ? PLAIN_ROW_BUTTON_CLASS
-            : 'flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-xs font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500'
+            : 'flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-[var(--blue700)] hover:bg-[var(--blue50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500'
         }
       >
         {buttonContent(<Handshake size={12} aria-hidden="true" />, '어시스트')}
@@ -362,7 +362,7 @@ export function RecordedEventList({
         className={
           plain
             ? PLAIN_ROW_BUTTON_CLASS
-            : 'flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--border)] px-2 text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500'
+            : 'flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--border)] px-2 text-[var(--text-muted)] hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500'
         }
       >
         {buttonContent(<Undo2 size={12} aria-hidden="true" />, reverseLabel)}
@@ -538,7 +538,7 @@ export function RecordedEventList({
                     가장 약하게 표현돼 있었다(11px·regular·muted, 우측 끝 — 알파 390px
                     실측). 색을 더 쓰지 않고(R-C1) 굵기로만 대비를 올린다 — 색으로
                     팀을 구분하면 색만으로 의미를 전달하게 돼 R-C3 에 걸린다. */}
-                <span className="flex min-w-0 basis-full items-center gap-1 break-words text-xs font-medium text-[var(--text-muted)] @md:basis-auto">
+                <span className="flex min-w-0 basis-full items-center gap-1 break-words text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] @md:basis-auto">
                   {teamAccent(event.sideId) === 'unknown' ? null : (
                     <span
                       aria-hidden="true"

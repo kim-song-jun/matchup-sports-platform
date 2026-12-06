@@ -1,9 +1,7 @@
 'use client';
 
-import { X } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
-import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import { AdminButton, AdminDialog } from '@/components/admin';
 import { useV1AddBracketFixture, useV1SetBracketSources } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { bracketExistingSource, bracketSourceCandidates, bracketSourceSideOptions, isFixtureLinkable, knockoutRoundLabel } from '@/lib/bracket-fixture-tools';
@@ -29,7 +27,6 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
   const createFixture = useV1AddBracketFixture(tournamentId);
   const setSources = useV1SetBracketSources(tournamentId);
   const pending = createFixture.isPending || setSources.isPending;
-  const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending });
 
   const addableGroups = useMemo(
     () => [...bracket.groups].filter((group) => knockoutRoundLabel(group.phase) !== null).sort((a, b) => a.sortOrder - b.sortOrder),
@@ -150,123 +147,101 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
     );
   };
 
-  if (!mounted) return null;
-  const titleId = `${idPrefix}-title`;
-
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
-      onClick={onBackdropClick}
+    <AdminDialog
+      open={open}
+      title={mode === 'add' ? '경기 추가' : '진출 경기 연결'}
+      size="sm"
+      className="max-w-[440px]"
+      bodyClassName="p-0"
+      pending={pending}
+      closeLabel="모달 닫기"
+      onClose={onClose}
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={`tm-modal-panel w-full max-w-[440px] overflow-hidden bg-[var(--card-surface)] shadow-[var(--shadow-dropdown)]${closing ? ' is-closing' : ''}`}
-        style={{ borderRadius: 'var(--radius-hero)' }}
-      >
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
-          <h2 id={titleId} className="tm-text-body-lg font-bold" style={{ color: 'var(--text-strong)' }}>
-            {mode === 'add' ? '경기 추가' : '진출 경기 연결'}
-          </h2>
-          <button
-            type="button"
-            aria-label="모달 닫기"
-            onClick={() => !pending && onClose()}
-            disabled={pending}
-            className="flex size-11 items-center justify-center transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-40"
-            style={{ borderRadius: 'var(--radius-control)', color: 'var(--text-muted)' }}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-
-        {mode === 'add' ? (
-          format === 'league' ? (
-            <BracketLeagueAddFixtureForm bracket={bracket} pending={createFixture.isPending} onSubmit={handleAddLeague} />
-          ) : (
-            <div className="flex flex-col gap-4 px-5 py-5">
-              {addableGroups.length === 0 ? (
-                <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-                  경기를 추가할 수 있는 단계가 없어요. 템플릿으로 대진을 먼저 만들어 주세요.
-                </p>
-              ) : (
-                <>
-                  <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-                    고른 단계에 대진 미정 경기를 하나 만들어요. 팀은 만든 뒤 칸에서 넣어요.
-                  </p>
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor={`${idPrefix}-group`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>추가할 단계</label>
-                    <select id={`${idPrefix}-group`} className={SELECT_CLASS} style={{ minHeight: 44 }} value={groupId} onChange={(event) => setGroupId(event.target.value)}>
-                      {addableGroups.map((candidate) => (
-                        <option key={candidate.id} value={candidate.id}>{candidate.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                </>
-              )}
-              <Button variant="primary" size="md" disabled={addDisabled} loading={createFixture.isPending} onClick={handleAdd}>
-                경기 추가
-              </Button>
-            </div>
-          )
+      {mode === 'add' ? (
+        format === 'league' ? (
+          <BracketLeagueAddFixtureForm bracket={bracket} pending={createFixture.isPending} onSubmit={handleAddLeague} />
         ) : (
           <div className="flex flex-col gap-4 px-5 py-5">
-            {linkable.length === 0 ? (
-              <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>이전 단계 경기를 이어 줄 수 있는 경기가 없어요.</p>
+            {addableGroups.length === 0 ? (
+              <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+                경기를 추가할 수 있는 단계가 없어요. 템플릿으로 대진을 먼저 만들어 주세요.
+              </p>
             ) : (
               <>
-                {hasLockedMatch && (
-                  <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-                    시작된 경기가 있어 연결을 저장할 수 없어요. 기존 연결은 확인용으로 표시돼요.
-                  </p>
-                )}
                 <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-                  미정 자리에 이전 경기 {outcomeLabel}를 이어요. 결과가 확정되면 팀이 저절로 들어가요.
+                  고른 단계에 대진 미정 경기를 하나 만들어요. 팀은 만든 뒤 칸에서 넣어요.
                 </p>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor={`${idPrefix}-target`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>연결할 경기</label>
-                  <select id={`${idPrefix}-target`} className={SELECT_CLASS} style={{ minHeight: 44 }} value={targetId} onChange={(event) => selectTarget(event.target.value)}>
-                    {linkable.map((fixture) => (
-                      <option key={fixture.id} value={fixture.id}>{fixtureTitle(fixture)}</option>
+                  <label htmlFor={`${idPrefix}-group`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>추가할 단계</label>
+                  <select id={`${idPrefix}-group`} className={SELECT_CLASS} style={{ minHeight: 44 }} value={groupId} onChange={(event) => setGroupId(event.target.value)}>
+                    {addableGroups.map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>{candidate.name}</option>
                     ))}
                   </select>
                 </div>
-                {(['HOME', 'AWAY'] as const).map((side) => {
-                  const current = side === 'HOME' ? homeSource : awaySource;
-                  const options = sourceOptions(side);
-                  const isPreserved = (fixture: V1AdminBracketFixture) => !candidates.some((candidate) => candidate.id === fixture.id);
-                  return (
-                    <div key={side} className="flex flex-col gap-1">
-                      <label htmlFor={`${idPrefix}-${side}`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>
-                        {side === 'HOME' ? '홈 자리' : '원정 자리'}
-                      </label>
-                      <select
-                        id={`${idPrefix}-${side}`}
-                        className={SELECT_CLASS}
-                        style={{ minHeight: 44 }}
-                        value={options.some((fixture) => fixture.id === current) ? current : ''}
-                        onChange={(event) => (side === 'HOME' ? setHomeSource(event.target.value) : setAwaySource(event.target.value))}
-                      >
-                        <option value="">연결 없음 · 직접 배정</option>
-                        {options.map((fixture) => (
-                          <option key={fixture.id} value={fixture.id} disabled={isPreserved(fixture)}>
-                            {`${fixtureTitle(fixture)} ${outcomeLabel}${isPreserved(fixture) ? ' · 현재 연결' : ''}`}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })}
               </>
             )}
-            <Button variant="primary" size="md" disabled={linkDisabled || duplicateSourceSelected} loading={setSources.isPending} onClick={handleLink}>
-              연결 저장
-            </Button>
+            <AdminButton variant="primary" size="md" disabled={addDisabled} onClick={handleAdd}>
+              {createFixture.isPending ? '추가 중…' : '경기 추가'}
+            </AdminButton>
           </div>
-        )}
-      </div>
-    </div>
+        )
+      ) : (
+        <div className="flex flex-col gap-4 px-5 py-5">
+          {linkable.length === 0 ? (
+            <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>이전 단계 경기를 이어 줄 수 있는 경기가 없어요.</p>
+          ) : (
+            <>
+              {hasLockedMatch && (
+                <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+                  시작된 경기가 있어 연결을 저장할 수 없어요. 기존 연결은 확인용으로 표시돼요.
+                </p>
+              )}
+              <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+                미정 자리에 이전 경기 {outcomeLabel}를 이어요. 결과가 확정되면 팀이 저절로 들어가요.
+              </p>
+              <div className="flex flex-col gap-1">
+                <label htmlFor={`${idPrefix}-target`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>연결할 경기</label>
+                <select id={`${idPrefix}-target`} className={SELECT_CLASS} style={{ minHeight: 44 }} value={targetId} onChange={(event) => selectTarget(event.target.value)}>
+                  {linkable.map((fixture) => (
+                    <option key={fixture.id} value={fixture.id}>{fixtureTitle(fixture)}</option>
+                  ))}
+                </select>
+              </div>
+              {(['HOME', 'AWAY'] as const).map((side) => {
+                const current = side === 'HOME' ? homeSource : awaySource;
+                const options = sourceOptions(side);
+                const isPreserved = (fixture: V1AdminBracketFixture) => !candidates.some((candidate) => candidate.id === fixture.id);
+                return (
+                  <div key={side} className="flex flex-col gap-1">
+                    <label htmlFor={`${idPrefix}-${side}`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>
+                      {side === 'HOME' ? '홈 자리' : '원정 자리'}
+                    </label>
+                    <select
+                      id={`${idPrefix}-${side}`}
+                      className={SELECT_CLASS}
+                      style={{ minHeight: 44 }}
+                      value={options.some((fixture) => fixture.id === current) ? current : ''}
+                      onChange={(event) => (side === 'HOME' ? setHomeSource(event.target.value) : setAwaySource(event.target.value))}
+                    >
+                      <option value="">연결 없음 · 직접 배정</option>
+                      {options.map((fixture) => (
+                        <option key={fixture.id} value={fixture.id} disabled={isPreserved(fixture)}>
+                          {`${fixtureTitle(fixture)} ${outcomeLabel}${isPreserved(fixture) ? ' · 현재 연결' : ''}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })}
+            </>
+          )}
+          <AdminButton variant="primary" size="md" disabled={linkDisabled || duplicateSourceSelected} onClick={handleLink}>
+            {setSources.isPending ? '저장 중…' : '연결 저장'}
+          </AdminButton>
+        </div>
+      )}
+    </AdminDialog>
   );
 }

@@ -9,7 +9,7 @@ import {
   useV1UpdateTournamentSponsor,
   useV1UploadImages,
 } from '@/hooks/use-v1-api';
-import { AdminCardList, AdminEmpty, AdminRowMenu } from '@/components/admin';
+import { AdminButton, AdminCardList, AdminEmpty, AdminRowMenu } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { extractErrorMessage } from '@/lib/error-message';
 import { TournamentSponsorForm } from './tournament-sponsors-form';
@@ -44,6 +44,9 @@ export function TournamentSponsorsTab({
   const sponsors = data?.items ?? [];
   const formMode = editingSponsorId ? 'update' : 'create';
   const formPending = createSponsor.isPending || updateSponsor.isPending;
+  const editingTarget = editingSponsorId ? sponsors.find((item) => item.id === editingSponsorId) : undefined;
+  const baselineForm = editingTarget ? formFromSponsor(editingTarget) : emptySponsorForm;
+  const formDirty = JSON.stringify(form) !== JSON.stringify(baselineForm);
 
   const setField = (field: keyof SponsorForm, value: string | boolean) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -102,7 +105,16 @@ export function TournamentSponsorsTab({
     );
   };
 
-  const startEdit = (sponsor: V1AdminTournamentSponsor) => {
+  const startEdit = async (sponsor: V1AdminTournamentSponsor) => {
+    if (editingSponsorId !== sponsor.id && formDirty) {
+      const ok = await confirmDialog({
+        title: '작성 중인 내용을 버릴까요?',
+        message: `저장하지 않은 변경사항이 있어요. ${sponsor.name} 수정으로 전환할까요?`,
+        confirmLabel: '전환하기',
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
     setForm(formFromSponsor(sponsor));
     setEditingSponsorId(sponsor.id);
     setTimeout(() => {
@@ -111,6 +123,19 @@ export function TournamentSponsorsTab({
       const firstInput = container?.querySelector<HTMLInputElement>('input[type="text"]');
       firstInput?.focus();
     }, 0);
+  };
+
+  const handleCancelEdit = async () => {
+    if (formDirty) {
+      const ok = await confirmDialog({
+        title: '수정을 취소할까요?',
+        message: '저장하지 않은 변경사항이 사라져요.',
+        confirmLabel: '수정 취소',
+        tone: 'danger',
+      });
+      if (!ok) return;
+    }
+    resetForm();
   };
 
   const handleDeactivate = async (sponsor: V1AdminTournamentSponsor) => {
@@ -155,12 +180,12 @@ export function TournamentSponsorsTab({
             onSelectLogo={(file) => void handleSelectLogo(file)}
             setField={setField}
             onSubmit={handleSubmit}
-            onCancel={editingSponsorId ? resetForm : undefined}
+            onCancel={editingSponsorId ? () => void handleCancelEdit() : undefined}
           />
         </div>
       ) : (
         <p
-          className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--text-muted)]"
+          className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]"
           role="status"
         >
           조회 전용 권한으로 접속했어요. 협찬 정보를 추가하거나 변경하려면 운영 권한이 필요해요.
@@ -183,7 +208,7 @@ export function TournamentSponsorsTab({
           title: sponsor.name,
           subtitle: `${sponsor.isActive ? '공개' : '비공개'} · 정렬 ${sponsor.sortOrder}`,
           statusNode: sponsor.eventTitle ? (
-            <span className="shrink-0 rounded-full bg-[var(--blue50)] px-2 py-1 text-xs font-medium text-[var(--blue700)]">
+            <span className="shrink-0 rounded-full bg-[var(--blue50)] px-2 py-1 text-[length:var(--font-size-caption)] font-medium text-[var(--blue700)]">
               {sponsor.eventTitle}
             </span>
           ) : undefined,
@@ -195,13 +220,14 @@ export function TournamentSponsorsTab({
           canWrite
             ? (sponsor) => (
                 <div className="flex items-center gap-1">
-                  <button
+                  <AdminButton
                     type="button"
-                    onClick={() => startEdit(sponsor)}
-                    className="tm-btn tm-btn-sm tm-btn-neutral"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void startEdit(sponsor)}
                   >
                     수정
-                  </button>
+                  </AdminButton>
                   <AdminRowMenu
                     label={sponsor.name}
                     actions={[

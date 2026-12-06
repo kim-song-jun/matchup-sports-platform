@@ -4,13 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { stageBracketView } from '@/lib/stage-bracket-view';
 import type { StagePool } from '@/types/stage-plan';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
+import { AdminButton } from '@/components/admin';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
-import { Button } from '@/components/v1-ui/button';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useV1AdminBracket } from '@/hooks/use-v1-api';
 import {
-  BRACKET_CANVAS_SIDE_PANEL_MEDIA_QUERY,
   BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY,
+  WIDE_TABLE_MEDIA_QUERY,
   useMediaQuery,
 } from '@/hooks/use-media-query';
 import { buildSideLabelContext, directPlacedRegistrationIds, fixtureSideLabel } from '@/lib/bracket-canvas-layout';
@@ -66,7 +66,7 @@ export function BracketCanvasWorkspace({
   // 열림 기본값은 참가팀이 처음 불러와졌을 때 한 번만 정한다 — 팀을 다 넣어도 저절로 접히지 않게.
   const [initialTrayOpen, setInitialTrayOpen] = useState<boolean | null>(null);
   const handledFocusNonce = useRef(0);
-  const wideTray = useMediaQuery(BRACKET_CANVAS_SIDE_PANEL_MEDIA_QUERY, true);
+  const wideTray = useMediaQuery(WIDE_TABLE_MEDIA_QUERY, true);
   const sidePanel = useMediaQuery(BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY, true);
   const visible = useMemo(() => bracket && stageBracketView(bracket, pool), [bracket, pool]);
   const leagueGrid = pool ? pool.format === 'league' : format === 'league';
@@ -205,9 +205,9 @@ export function BracketCanvasWorkspace({
       {trayCollapsible ? tray(true) : null}
       {leagueGrid && showStandings && !sidePanel ? (
         <div className="flex justify-end">
-          <Button variant="outline" size="md" onClick={() => setStandingsSheetOpen(true)}>
+          <AdminButton variant="secondary" size="md" onClick={() => setStandingsSheetOpen(true)}>
             순위표
-          </Button>
+          </AdminButton>
         </div>
       ) : null}
       <div className="flex min-w-0 items-start gap-4">

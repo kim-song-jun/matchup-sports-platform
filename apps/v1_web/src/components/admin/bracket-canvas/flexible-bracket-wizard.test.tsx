@@ -325,7 +325,7 @@ describe('부분 참가팀 조 편성 및 계획 팀 수', () => {
     expect(await screen.findByLabelText('참가 팀 수')).toHaveValue(8);
     next(); // step 1: 8팀 -> A조 4팀, B조 4팀
     next(); // step 2: 팀 배정
-    fireEvent.click(screen.getByRole('checkbox', { name: '확정 참가팀을 지금 배정하기' }));
+    fireEvent.click(screen.getByRole('radio', { name: /확정 참가팀을 지금 배정하기/ }));
     expect(screen.getByText('확정 5팀 중 0팀 배정 · 8자리 미정 (나중에 대진에서 채울 수 있어요)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '참가팀 무작위 배정' }));
     expect(screen.getByText('확정 5팀 중 5팀 배정 · 3자리 미정 (나중에 대진에서 채울 수 있어요)')).toBeInTheDocument();
@@ -338,5 +338,39 @@ describe('부분 참가팀 조 편성 및 계획 팀 수', () => {
     expect(ids).toHaveLength(8);
     expect(ids.filter((id) => id !== null)).toHaveLength(5);
     expect(ids.filter((id) => id === null)).toHaveLength(3);
+  });
+
+  it('0단계 팀 수 변경 시 1단계 조 편성을 자동 재분배하고, 2단계 카드 라디오 및 3단계 재추첨이 동작한다', async () => {
+    hookMocks.items = Array.from({ length: 12 }, (_, i) => ({ id: `t${i + 1}`, teamName: `팀 ${i + 1}`, status: 'confirmed' }));
+    const previewPayloads: Array<Record<string, unknown>> = [];
+    server.use(
+      http.post(`${base}/preview`, async ({ request }) => {
+        previewPayloads.push(await request.json() as Record<string, unknown>);
+        return success(plan);
+      }),
+    );
+    show({ format: 'group_knockout', plannedTeamCount: 8, confirmedTeamCount: 12 });
+    const countInput = await screen.findByLabelText('참가 팀 수');
+    expect(countInput).toHaveValue(8);
+    fireEvent.change(countInput, { target: { value: '12' } });
+    next(); // step 1: auto-distributed 12 teams into 3 groups of 4
+    expect(screen.getByLabelText('조 수')).toHaveValue('3');
+    expect(screen.getByLabelText('3번째 조 팀 수')).toHaveValue(4);
+    next(); // step 2
+    const group = screen.getByRole('radiogroup', { name: '팀 배정 방식' });
+    const emptyCard = within(group).getByRole('radio', { name: /빈 대진 먼저 만들기/ });
+    const assignCard = within(group).getByRole('radio', { name: /확정 참가팀을 지금 배정하기/ });
+    expect(emptyCard).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(assignCard);
+    expect(assignCard).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(emptyCard);
+    expect(emptyCard).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '결선 추첨 다시 하기' }));
+    expect(screen.getByText('추첨 시드 #1 · 대진이 다시 섞였어요')).toBeInTheDocument();
+    next(); // step 3
+    await screen.findByText(/총 5경기/);
+    fireEvent.click(screen.getByRole('button', { name: '결선 추첨 다시 하기' }));
+    await waitFor(() => expect(previewPayloads).toHaveLength(2));
+    expect(screen.getByText('추첨 시드 #2 · 대진이 다시 섞였어요')).toBeInTheDocument();
   });
 });

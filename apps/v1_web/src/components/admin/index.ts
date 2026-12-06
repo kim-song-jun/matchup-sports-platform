@@ -29,6 +29,8 @@ export { AdminSelect } from './admin-select';
 export type { AdminSelectOption } from './admin-select';
 
 // ── Modals ────────────────────────────────────────────────────────────────
+export { AdminDialog } from './admin-dialog';
+export type { AdminDialogProps, AdminDialogSize } from './admin-dialog';
 export { AdminReasonConfirmDialog } from './admin-reason-confirm-dialog';
 export { AdminReasonModal } from './admin-reason-modal';
 export type { ReasonStatusOption } from './admin-reason-modal';

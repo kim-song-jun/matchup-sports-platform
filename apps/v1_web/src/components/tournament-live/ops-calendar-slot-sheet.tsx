@@ -14,16 +14,18 @@ export interface CalendarSlotTarget {
 
 interface OpsCalendarSlotSheetProps {
   slot: CalendarSlotTarget | null;
+  activeDay?: string | null;
   dayLabel: string;
   cards: readonly BoardCard[];
   busy?: boolean;
-  onAssignFixture: (fixtureId: string) => void;
+  onAssignFixture: (fixtureId: string, timeLabel?: string) => void;
   onClose: () => void;
 }
 
 /** 캘린더의 빈 시간×구장 칸을 눌렀을 때 미배정·다른 시간 경기를 즉시 끌어다 배정하는 시트. */
 export function OpsCalendarSlotSheet({
   slot,
+  activeDay,
   dayLabel,
   cards,
   busy = false,
@@ -31,6 +33,10 @@ export function OpsCalendarSlotSheet({
   onClose,
 }: OpsCalendarSlotSheetProps) {
   const [query, setQuery] = useState('');
+  const slotKey = slot ? `${slot.fieldKey}:${slot.timeLabel}` : null;
+  const [timeDraft, setTimeDraft] = useState<{ key: string | null; value: string }>({ key: null, value: '' });
+  const editedTime = slot && timeDraft.key === slotKey ? timeDraft.value : (slot?.timeLabel ?? '');
+  const effectiveTime = /^\d{2}:\d{2}$/.test(editedTime) ? editedTime : (slot?.timeLabel ?? '09:00');
 
   const { unscheduled, scheduledOthers } = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -47,22 +53,41 @@ export function OpsCalendarSlotSheet({
     const otherScheduledCards = editable.filter(
       (card) =>
         card.dayKey !== null &&
-        !(slot !== null && card.timeLabel === slot.timeLabel && card.fieldKey === slot.fieldKey),
+        !(
+          slot !== null &&
+          (activeDay === undefined || activeDay === null || card.dayKey === activeDay) &&
+          card.timeLabel === effectiveTime &&
+          card.fieldKey === slot.fieldKey
+        ),
     );
     return { unscheduled: unscheduledCards, scheduledOthers: otherScheduledCards };
-  }, [cards, query, slot]);
+  }, [activeDay, cards, effectiveTime, query, slot]);
 
-  const title = slot ? `${dayLabel ? `${dayLabel} · ` : ''}${slot.timeLabel} · ${slot.fieldName}` : '시간·구장 배정';
+  const title = slot ? `${dayLabel ? `${dayLabel} · ` : ''}${effectiveTime} · ${slot.fieldName}` : '시간·구장 배정';
 
   return (
     <BottomSheet open={slot !== null} onClose={onClose} title={title}>
       <div className="flex flex-col gap-4 px-4 pt-2 pb-6">
-        <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
-          <CalendarClock size={15} aria-hidden="true" className="shrink-0 text-[var(--blue600)]" />
-          <span>선택한 시간과 구장에 넣을 경기를 골라 바로 배정하거나 옮길 수 있어요.</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <CalendarClock size={15} aria-hidden="true" className="shrink-0 text-[var(--blue600)]" />
+            <span>선택한 시간과 구장에 넣을 경기를 골라 바로 배정하거나 옮길 수 있어요.</span>
+          </div>
+          {slot ? (
+            <label className="flex shrink-0 items-center gap-1.5">
+              <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">시각</span>
+              <input
+                type="time"
+                aria-label="배정 시각"
+                value={effectiveTime}
+                onChange={(e) => setTimeDraft({ key: slotKey, value: e.target.value })}
+                className="min-h-[44px] rounded-lg border border-[var(--border-strong)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-body-sm)] font-semibold tabular-nums text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
+              />
+            </label>
+          ) : null}
         </div>
 
-        <label className="flex h-10 items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20">
+        <label className="flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20">
           <span className="sr-only">경기 검색</span>
           <Search size={15} aria-hidden="true" className="shrink-0 text-[var(--text-muted)]" />
           <input
@@ -70,7 +95,7 @@ export function OpsCalendarSlotSheet({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="팀명 · 조 · 라운드 검색"
-            className="min-w-0 flex-1 bg-transparent text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[length:var(--font-size-input)] md:text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
         </label>
 
@@ -96,7 +121,7 @@ export function OpsCalendarSlotSheet({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => onAssignFixture(card.fixtureId)}
+                    onClick={() => onAssignFixture(card.fixtureId, effectiveTime)}
                     className="tm-tap-44 inline-flex h-8 shrink-0 items-center rounded-lg bg-[var(--button-fill-primary)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--button-text-primary)] hover:bg-[var(--button-fill-primary-hover)] disabled:opacity-50"
                   >
                     이 시간에 배정
@@ -136,7 +161,7 @@ export function OpsCalendarSlotSheet({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => onAssignFixture(card.fixtureId)}
+                    onClick={() => onAssignFixture(card.fixtureId, effectiveTime)}
                     className="tm-tap-44 inline-flex h-8 shrink-0 items-center rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] disabled:opacity-50"
                   >
                     여기로 이동

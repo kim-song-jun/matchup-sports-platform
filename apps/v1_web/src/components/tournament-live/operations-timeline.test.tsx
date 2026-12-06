@@ -260,4 +260,86 @@ describe('OperationsTimeline', () => {
     const offenders = [...container.querySelectorAll('*')].filter((el) => /border-l|border-r-[2-9]|inset|before:/.test(el.getAttribute('class') ?? ''));
     expect(offenders).toHaveLength(0);
   });
+
+  it('20분 간격 풋살 연속 경기(09:00, 09:20, 09:40)는 겹침 레인으로 쪼개지지 않고 단일 열에 배치된다', () => {
+    const futsalItems = [
+      fx('101', 'f1', '2026-12-20T00:00:00Z'),
+      fx('102', 'f1', '2026-12-20T00:20:00Z'),
+      fx('103', 'f1', '2026-12-20T00:40:00Z'),
+    ];
+    renderTimeline(cardsFor(futsalItems));
+
+    const cells = screen.getAllByRole('cell');
+    const court1Articles = within(cells[0]).getAllByRole('article');
+    expect(court1Articles).toHaveLength(3);
+    for (const article of court1Articles) {
+      const wrapper = article.parentElement!;
+      expect(wrapper.style.left).toBe('0%');
+      expect(wrapper.style.width).toBe('calc(100% - 4px)');
+      expect(Number.parseInt(wrapper.style.height, 10)).toBeGreaterThanOrEqual(100);
+    }
+    const tops = court1Articles.map((article) => Number.parseInt(article.parentElement!.style.top, 10));
+    expect(tops[1] - tops[0]).toBeGreaterThanOrEqual(106);
+    expect(tops[2] - tops[1]).toBeGreaterThanOrEqual(106);
+  });
+
+  it('빈 칸 클릭과 드롭은 :15, :20, :45 등 5분 단위 시각도 겨냥할 수 있다', () => {
+    const onSlotClick = vi.fn();
+    const onRescheduleCard = vi.fn();
+    const cards = cardsFor(items);
+    const columns = buildFieldColumns(cards, '2026-12-20', fields, []);
+    const dayCards = cards.filter((c) => c.dayKey === '2026-12-20');
+
+    render(
+      <OperationsTimeline
+        columns={columns}
+        cards={dayCards}
+        nowTimeLabel="10:15"
+        canQuickEdit
+        onSlotClick={onSlotClick}
+        onRescheduleCard={onRescheduleCard}
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+
+    const cell = screen.getByRole('cell', { name: '구장 1 시간표 (클릭하여 경기 배정)' });
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      right: 240,
+      bottom: 1232,
+      width: 240,
+      height: 1232,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // 112px/hr -> 75 min past 08:00 = 09:15 (y=140px), 80 min past 08:00 = 09:20 (y=150px), 105 min = 09:45 (y=196px)
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 140 }));
+    expect(onSlotClick).toHaveBeenLastCalledWith({ fieldKey: 'f1', fieldName: '구장 1', timeLabel: '09:15' });
+
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 150 }));
+    expect(onSlotClick).toHaveBeenLastCalledWith({ fieldKey: 'f1', fieldName: '구장 1', timeLabel: '09:20' });
+
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, 'clientY', { value: 196 });
+    Object.defineProperty(dropEvent, 'dataTransfer', { value: { getData: () => '9' } });
+    cell.dispatchEvent(dropEvent);
+    expect(onRescheduleCard).toHaveBeenCalledWith('9', { fieldKey: 'f1', timeLabel: '09:45' });
+  });
+
+  it('오늘 날짜에서는 지금 시각 버튼이 보이고 누르면 현재 시각 부근으로 스크롤한다', async () => {
+    const user = userEvent.setup();
+    const { container } = renderTimeline(cardsFor(items), { now: '15:00' });
+
+    const scroller = container.querySelector('.overflow-y-auto') as HTMLDivElement;
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+
+    scroller.scrollTop = 0;
+    const btn = screen.getByRole('button', { name: '지금 시각' });
+    await user.click(btn);
+    // 15:00 - 30m = 14:30 -> 6.5h past 08:00 -> Math.round(6.5 * 112) = 728px
+    expect(scroller.scrollTop).toBe(728);
+  });
 });

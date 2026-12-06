@@ -5,8 +5,8 @@ import { AdminSelect } from '@/components/admin';
 import type { V1PromotionRule } from '@/types/league-series';
 
 const inputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
-const labelClass = 'mb-2 block text-sm font-semibold text-[var(--text-strong)]';
+  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20 disabled:opacity-50';
+const labelClass = 'mb-2 block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]';
 
 /** 미리보기에 쓰는 팀 수 표본. 실제 리그 팀 수가 아니라 규칙 감각을 잡기 위한 예시다. */
 const PREVIEW_TEAM_COUNTS = [5, 8, 12] as const;
@@ -108,8 +108,8 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
 
   return (
     <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
-      <h3 className="text-sm font-bold text-[var(--text-strong)]">승강 규칙</h3>
-      <p className="mt-1 text-xs text-[var(--text-muted)]">
+      <h3 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">승강 규칙</h3>
+      <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         계산 결과는 확정 전에 고칠 수 있어요.
       </p>
 
@@ -159,7 +159,7 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
                 })
               }
             />
-            <p className="mt-1 text-xs text-[var(--text-muted)]">1~50%. 절반을 넘으면 리그가 성립하지 않아요.</p>
+            <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">1~50%. 절반을 넘으면 리그가 성립하지 않아요.</p>
           </div>
         ) : (
           <div>
@@ -225,10 +225,10 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
       </div>
 
       <div className="mt-4 rounded-xl bg-[var(--surface-muted)] p-3">
-        <p className="text-xs font-semibold text-[var(--text-strong)]">이 규칙이면 이렇게 움직여요</p>
+        <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">이 규칙이면 이렇게 움직여요</p>
         <ul className="mt-2 space-y-2">
           {previews.map((preview) => (
-            <li key={preview.teamCount} className="text-xs text-[var(--text-muted)]">
+            <li key={preview.teamCount} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               <span className="font-semibold text-[var(--text-strong)]">티어마다 {preview.teamCount}팀일 때</span>
               <ul className="mt-1 space-y-1 pl-3">
                 {preview.tiers.map((tier) => (

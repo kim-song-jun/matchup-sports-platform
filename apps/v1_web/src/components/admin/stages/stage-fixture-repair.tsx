@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useStagePlan } from '@/hooks/use-stage-plan';
 import type { StagePlanView, StagePoolView } from '@/types/stage-plan';
 import type { V1AdminBracketFixture } from '@/types/api';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -26,6 +26,6 @@ export function StageFixtureRepair({ tournamentId, view, pool, fixtures }: { tou
     <p className="tm-text-caption">진행·공식 결과가 있는 경기는 삭제할 수 없어요. 누락 경기는 복원한 뒤 진행해야 편성을 완료할 수 있어요.</p>
     <label className="block tm-text-label">변경할 경기<select className={stageControl} value={selection} onChange={event => setSelection(event.target.value)}><option value="">{choices.length ? '경기와 작업 선택' : '변경 가능한 경기가 없어요'}</option>{choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}</select></label>
     <label className="block tm-text-label">경기 변경 사유<textarea className={stageControl} value={reason} maxLength={500} onChange={event => setReason(event.target.value)} /></label>
-    {error && <AlertBanner tone="error" message={error} />}<Button variant="neutral" disabled={!selection || !reason.trim() || api.repair.isPending} onClick={() => void save()}>경기 변경 적용</Button>{ConfirmModal}
+    {error && <AlertBanner tone="error" message={error} />}<AdminButton variant="secondary" disabled={!selection || !reason.trim() || api.repair.isPending} onClick={() => void save()}>경기 변경 적용</AdminButton>{ConfirmModal}
   </details>;
 }

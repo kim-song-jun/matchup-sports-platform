@@ -186,16 +186,16 @@ export function LineupGrid({
               aria-selected={activeMobileSideId === side.id}
               onClick={() => setSelectedMobileSideId(side.id)}
               className={[
-                'flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-md px-2 text-sm font-semibold transition-colors',
+                'flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-md px-2 transition-colors',
                 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
                 activeMobileSideId === side.id
-                  ? 'bg-[var(--grey300)] text-[var(--text-strong)] shadow-sm'
+                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-[var(--shadow-card)]'
                   : 'text-[var(--text-muted)]',
               ].join(' ')}
             >
               {/* 한글 기본 줄바꿈은 글자 사이에서 끊어 좁은 탭에서 팀 이름이 쪼개진다 — 단어 단위로 두 줄까지, 넘치면 말줄임. */}
-              <span className="line-clamp-2 min-w-0 break-keep text-center">{side.displayNameSnapshot}</span>
-              <span className="ml-1 shrink-0 whitespace-nowrap text-xs font-normal opacity-70">
+              <span className="line-clamp-2 min-w-0 break-keep text-center text-[length:var(--font-size-body-sm)] font-semibold">{side.displayNameSnapshot}</span>
+              <span className="ml-1 shrink-0 whitespace-nowrap text-[length:var(--font-size-caption)] font-normal opacity-70">
                 {side.sideKey === 'HOME' ? '홈' : '원정'}
               </span>
             </button>
@@ -242,28 +242,38 @@ export function LineupGrid({
             <section
               key={side.id}
               aria-labelledby={`lineup-side-${side.id}-heading`}
-              className={`min-w-0 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] ${columns ? 'p-2' : 'p-3'} ${isActiveOnMobile ? '' : 'hidden sm:block'}`}
+              className={`min-w-0 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] ${
+                columns
+                  ? `border-t-2 p-2 ${side.sideKey === 'HOME' ? 'border-t-[var(--blue500)]' : 'border-t-[var(--orange500)]'}`
+                  : 'p-3'
+              } ${isActiveOnMobile ? '' : 'hidden sm:block'}`}
             >
               {columns ? (
                 <h3
                   id={`lineup-side-${side.id}-heading`}
-                  className="mb-1 break-keep px-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]"
+                  className="mb-1 flex items-center gap-1.5 break-keep px-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]"
                 >
-                  {sideWord} · {side.displayNameSnapshot}
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      side.sideKey === 'HOME' ? 'bg-[var(--blue500)]' : 'bg-[var(--orange500)]'
+                    }`}
+                  />
+                  <span>{sideWord} · {side.displayNameSnapshot}</span>
                 </h3>
               ) : (
                 <h3
                   id={`lineup-side-${side.id}-heading`}
-                  className="mb-2 break-keep text-sm font-semibold text-[var(--text-strong)]"
+                  className="mb-2 break-keep text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]"
                 >
                   {side.displayNameSnapshot}
-                  <span className="ml-2 whitespace-nowrap text-xs font-normal text-[var(--text-muted)]">{sideWord}</span>
+                  <span className="ml-2 whitespace-nowrap text-[length:var(--font-size-caption)] font-normal text-[var(--text-muted)]">{sideWord}</span>
                 </h3>
               )}
 
               {lineup === null || participants.length === 0 ? (
                 <div className={`flex flex-col items-center gap-2 text-center ${columns ? 'py-3' : 'py-6'}`}>
-                  <p className="text-sm text-[var(--text-muted)]">
+                  <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
                     {lineup === null
                       // [P1-c 후속] 예전엔 '제출된 선발 명단이 없어요' 였다. 이제 표시는
                       // 폴백을 쓰므로 여기까지 왔다는 건 **초안조차 없다**는 뜻이다 --
@@ -291,24 +301,24 @@ export function LineupGrid({
                             columns
                               ? 'flex min-h-12 w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors'
                               : 'flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors',
-                            'hover:bg-[var(--blue50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
+                            'hover:bg-[var(--blue50)] active:bg-[var(--blue100)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
                             disabled ? 'cursor-not-allowed opacity-50' : '',
                           ].join(' ')}
                         >
                           <span
                             aria-hidden="true"
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-soft)] text-xs font-bold tabular-nums text-[var(--text-body)]"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--surface-soft)] text-[length:var(--font-size-caption)] font-bold tabular-nums text-[var(--text-body)]"
                           >
                             {jerseyText(participant.jerseyNumber)}
                           </span>
                           <span className="min-w-0 flex-1">
                             <span
-                              className={`block text-sm font-medium ${columns ? 'truncate' : 'break-words'} ${arrivalPending || sentOff ? 'text-[var(--text-muted)]' : 'text-[var(--text-strong)]'}`}
+                              className={`block text-[length:var(--font-size-body-sm)] font-medium ${columns ? 'truncate' : 'break-words'} ${arrivalPending || sentOff ? 'text-[var(--text-muted)]' : 'text-[var(--text-strong)]'}`}
                             >
                               {name}
                             </span>
                             {participant.position && !columns ? (
-                              <span className="block text-xs text-[var(--text-muted)]">
+                              <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                                 {lineupPositionLabel(participant.position, lineupPositions)}
                               </span>
                             ) : null}

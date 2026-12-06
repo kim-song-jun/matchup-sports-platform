@@ -408,4 +408,12 @@ describe('LeagueAdminShell', () => {
       expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
     });
   });
+
+  it('리그 체계에 속하면 헤더에 리그 체계 · 승강 관리 링크를 두고 종료 상태에서는 강조한다', () => {
+    query.value = loaded({ seriesId: 'series-9', state: 'completed' });
+    renderShell();
+    const link = screen.getByRole('link', { name: '리그 체계 · 승강 관리' });
+    expect(link).toHaveAttribute('href', '/admin/league-series/series-9');
+    expect(link.className).toContain('bg-[var(--blue500)]');
+  });
 });

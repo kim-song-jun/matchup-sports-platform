@@ -807,6 +807,23 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
       expect(screen.queryByRole('link', { name: /^팀 정보 수정/ })).toBeNull();
     });
 
+    it('바로가기 두 칸은 파란 아이콘 타일(aria-hidden)과 ›를 가진 카드다 — 눌러 들어가는 곳임이 보이게', () => {
+      navigationMocks.searchParams = new URLSearchParams('tab=info');
+      viewAs('owner');
+      const { container } = render(<TeamDetailPageClient teamId="team-1" />);
+      const cards = Array.from(container.querySelectorAll('.tm-team-shortcut-card'));
+      expect(cards.length).toBeGreaterThanOrEqual(2);
+      for (const card of cards) {
+        expect(card).toHaveClass('tm-card');
+        expect(card.querySelector('.tm-team-shortcut-card-icon')).toHaveAttribute('aria-hidden', 'true');
+        expect(card.querySelector('.tm-team-shortcut-card-icon svg')).not.toBeNull();
+        // › 는 장식이라 링크 이름은 제목·설명 글자만 읽힌다.
+        expect(card.querySelector(':scope > .tm-team-shortcut-card-top > svg')).toHaveAttribute('aria-hidden', 'true');
+      }
+      expect(cards[0]).toHaveAccessibleName('멤버 관리 초대·가입 신청·역할');
+      expect(cards[1]).toHaveAccessibleName('팀 정보 수정 소개·로고·공개 범위');
+    });
+
     it('소속된 사람에게 "관리할 수 있어요" 안내를 붙이지 않는다', () => {
       viewAs('member');
       render(<TeamDetailPageClient teamId="team-1" />);

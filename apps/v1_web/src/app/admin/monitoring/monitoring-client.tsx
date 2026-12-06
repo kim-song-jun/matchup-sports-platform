@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { AdminInlineError } from '@/components/admin';
+import { AdminInlineError, AdminUnderlineTabs } from '@/components/admin';
 import { PushFailureTable } from '@/components/admin/push-failure-table';
 import { SmsFailureTable } from '@/components/admin/sms-failure-table';
 import { useV1AdminMonitoringSummary } from '@/hooks/use-v1-api';
@@ -107,8 +107,8 @@ export function MonitoringClient() {
 
   return (
     <>
-      {/* ── 신호 스트립: R1 모노크롬 5열 통합 카드(클릭 = 해당 탭 + 5번째 로그인 이상 표시 전용) ── */}
-      <div className="tm-content-enter mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px bg-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] shadow-[var(--shadow-card)]">
+      {/* ── 신호 스트립: Option A 모노크롬 5열 통합 카드(클릭 = 해당 탭 + 5번째 로그인 이상 표시 전용) ── */}
+      <div className="tm-content-enter mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px bg-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)]">
         {SIGNAL_CARDS.map((card) => {
           const count = summary ? card.value(summary) : null;
           const alert = card.alerting && (count ?? 0) > 0;
@@ -123,7 +123,9 @@ export function MonitoringClient() {
               } 탭 열기`}
               className={[
                 'relative flex flex-col justify-between gap-1 px-4 py-3 text-left transition-colors hover:bg-[var(--card-surface-muted)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
-                isCurrentTab ? 'bg-[var(--surface-soft)]' : 'bg-[var(--card-surface)]',
+                isCurrentTab
+                  ? 'bg-[var(--surface-soft)] border-t-2 border-t-[var(--blue500)]'
+                  : 'bg-[var(--card-surface)] border-t-2 border-t-transparent',
               ].join(' ')}
             >
               <div className="flex items-center justify-between gap-2">
@@ -188,38 +190,14 @@ export function MonitoringClient() {
         </div>
       )}
 
-      {/* ── Underline Tab Bar (horizontal-scroll on mobile so all 4 tabs never clip) ── */}
-      <div
-        role="tablist"
-        aria-label="모니터링 항목"
-        className="mb-3.5 flex items-center gap-3.5 sm:gap-6 overflow-x-auto no-scrollbar border-b border-[var(--border)]"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              id={`monitoring-tab-${tab.key}`}
-              role="tab"
-              aria-selected={isActive}
-              // 활성 패널만 마운트하므로 비활성 탭이 존재하지 않는 id 를 가리키지 않도록
-              // aria-controls 는 활성 탭에만 단다 (#771 Copilot 지적의 허브 공통 반영).
-              aria-controls={isActive ? `monitoring-panel-${tab.key}` : undefined}
-              type="button"
-              onClick={() => handleTabChange(tab.key)}
-              className={[
-                'min-h-[40px] shrink-0 whitespace-nowrap border-b-2 -mb-px px-1 sm:px-1.5 text-[length:var(--font-size-caption)] sm:text-[length:var(--font-size-body-sm)] font-semibold transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                isActive
-                  ? 'border-[var(--blue500)] text-[var(--blue700)]'
-                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-strong)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <AdminUnderlineTabs<TabKey>
+        idPrefix="monitoring"
+        ariaLabel="모니터링 항목"
+        items={TABS}
+        activeKey={activeTab}
+        onChange={handleTabChange}
+        className="mb-3.5"
+      />
 
       {/* ── Active tab panel (활성 탭만 마운트) ───────────────────────── */}
       <div

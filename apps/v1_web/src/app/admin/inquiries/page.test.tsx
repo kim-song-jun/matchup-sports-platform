@@ -9,6 +9,7 @@ const inquiriesMock = vi.fn<(filters?: AdminListFilters) => unknown>();
 let searchParamsValue = new URLSearchParams();
 
 vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
   usePathname: () => '/admin/inquiries',
   useSearchParams: () => searchParamsValue,
 }));

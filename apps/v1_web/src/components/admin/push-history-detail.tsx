@@ -59,7 +59,7 @@ export function PushHistoryDetail({ id, open, onClose }: { id: string | null; op
           </dl>
           {item.target === 'user' && item.recipientUserId && <Link href={`/admin/users/${item.recipientUserId}`} className="inline-flex min-h-[44px] items-center text-[length:var(--font-size-label)] font-semibold text-[var(--blue600)] underline">대상 회원 상세 보기</Link>}
           <section aria-label="전송 결과" className="space-y-2">
-            <SectionTitle title="전송 결과" />
+            <SectionTitle title="전송 결과" compact />
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">푸시 서비스의 접수 결과예요. 실제 기기 도착·읽음 수와는 달라요.</p>
             <div className="divide-y divide-[var(--border)]">
               <ChannelResult label="앱 푸시 · iPhone / Android" value={item.delivery.native} />
@@ -68,9 +68,9 @@ export function PushHistoryDetail({ id, open, onClose }: { id: string | null; op
           </section>
           {hasContent ? <>
             {item.content.source === 'notification' && <p role="note" className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">과거 발송 요청 원본은 미보관이에요. 같은 제목·발송 시간대의 회원 알림함에서 확인한 내용을 표시해요.</p>}
-            <PushNotificationPreview title={item.title ?? '제목 미보관'} body={item.content.body} />
+            <PushNotificationPreview title={item.title ?? '제목 미보관'} body={item.content.body} url={item.content.url} layout="grid" />
             <section className="space-y-2" aria-label="발송 내용 전문">
-              <SectionTitle title="내용 전문" />
+              <SectionTitle title="내용 전문" compact />
               <p className="whitespace-pre-wrap break-words text-[length:var(--font-size-body)] text-[var(--text-body)]">{item.content.body || '본문 없이 발송했어요.'}</p>
               <p className="break-all text-[length:var(--font-size-caption)] text-[var(--text-muted)]">이동 경로: {item.content.url ?? '/notifications (알림함 기본 경로)'}</p>
             </section>

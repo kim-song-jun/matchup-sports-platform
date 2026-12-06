@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { ToggleLeft, ToggleRight } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import { useV1OperationFlag, useV1SimplifiedToggleOperationFlag } from '@/hooks/use-v1-api';
 import { GateConfirmModal } from './operation-flag-gate-confirm-modal';
 import { friendlyGateErrorMessage } from './operation-flag-gate-errors';
@@ -104,19 +105,17 @@ function ToggleCard({ toggle, gateEnabled, showToast }: ToggleCardProps) {
         {flagQuery.isError ? (
           <span className="shrink-0 text-[length:var(--font-size-caption)] text-[var(--red700)]">불러오지 못함</span>
         ) : (
-          <button
+          <AdminButton
             type="button"
+            variant={isOn ? 'subtle' : 'primary'}
+            size="sm"
             onClick={() => setConfirmOpen(true)}
             disabled={disabled}
             aria-label={`${toggle.label} ${ctaLabel}`}
-            className={[
-              'shrink-0 inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-[length:var(--font-size-label)] font-semibold transition-colors',
-              'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed',
-              isOn ? 'bg-[var(--surface-soft)] text-[var(--text-body)] hover:bg-[var(--grey300)]' : 'bg-blue-500 text-white hover:bg-blue-600',
-            ].join(' ')}
+            className="shrink-0"
           >
             {ctaLabel}
-          </button>
+          </AdminButton>
         )}
       </div>
 

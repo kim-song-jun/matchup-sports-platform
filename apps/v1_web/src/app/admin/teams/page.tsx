@@ -20,10 +20,10 @@ import {
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import {
+  AdminButton,
   AdminPageHeader,
   AdminDataTable,
-  AdminLinkButton,
-  AdminRowMenu,
+  AdminSelect,
   AdminStatusPill,
   AdminFilterBar,
   AdminReasonModal,
@@ -50,7 +50,6 @@ const REASON_MODAL_STATUS_OPTIONS = [
 
 const PAGE_SIZE = 20;
 const TEAM_SCALAR_FILTERS = ['sportId', 'regionId'] as const;
-const SELECT_CLASS = 'h-[40px] md:h-[36px] max-w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] text-[var(--text-strong)]';
 
 type ArchiveBlocked = { message: string; blockers: V1TeamDissolutionBlocker[] };
 type RestoreNameTaken = { message: string; teamId: string };
@@ -198,23 +197,66 @@ function AdminTeamsPageContent() {
           statusOptions={statusOptions}
           activeStatus={activeStatus}
           onStatusChange={setActiveStatus}
-          rightSlot={<div className="flex min-w-0 flex-wrap gap-2">
-            <select aria-label="팀 종목 필터" className={SELECT_CLASS} value={selectedFilters.sportId ?? ''} disabled={sports.isPending}
-              onChange={(event) => setSingleFilter('sportId', event.target.value)}>
-              <option value="">전체 종목</option>
-              {selectedFilters.sportId && !sports.data?.some((sport) => sport.id === selectedFilters.sportId) ? <option value={selectedFilters.sportId}>선택한 종목</option> : null}
-              {sports.data?.map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
-            </select>
-            <select aria-label="팀 지역 필터" className={SELECT_CLASS} value={selectedFilters.regionId ?? ''} disabled={regions.isPending}
-              onChange={(event) => setSingleFilter('regionId', event.target.value)}>
-              <option value="">전체 지역</option>
-              {selectedFilters.regionId && !regions.data?.some((region) => region.id === selectedFilters.regionId) ? <option value={selectedFilters.regionId}>선택한 지역</option> : null}
-              {regions.data?.map((region) => <option key={region.id} value={region.id}>{region.parentId ? `${regions.data?.find((parent) => parent.id === region.parentId)?.name ?? ''} ${region.name}` : region.name}</option>)}
-            </select>
-            <button type="button" className="min-h-[38px] md:min-h-[36px] px-2.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] hover:text-[var(--text-strong)]" onClick={() => { setSearch(''); setActiveStatus(''); setSingleFilter('sportId', ''); setSingleFilter('regionId', ''); }}>필터 초기화</button>
-          </div>}
+          rightSlot={
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <AdminSelect
+                hideLabel
+                ariaLabel="팀 종목 필터"
+                value={selectedFilters.sportId ?? ''}
+                disabled={sports.isPending}
+                onChange={(val) => setSingleFilter('sportId', val)}
+                options={[
+                  { value: '', label: '전체 종목' },
+                  ...(selectedFilters.sportId && !sports.data?.some((sport) => sport.id === selectedFilters.sportId)
+                    ? [{ value: selectedFilters.sportId, label: '선택한 종목' }]
+                    : []),
+                  ...(sports.data?.map((sport) => ({ value: sport.id, label: sport.name })) ?? []),
+                ]}
+              />
+              <AdminSelect
+                hideLabel
+                ariaLabel="팀 지역 필터"
+                value={selectedFilters.regionId ?? ''}
+                disabled={regions.isPending}
+                onChange={(val) => setSingleFilter('regionId', val)}
+                options={[
+                  { value: '', label: '전체 지역' },
+                  ...(selectedFilters.regionId && !regions.data?.some((region) => region.id === selectedFilters.regionId)
+                    ? [{ value: selectedFilters.regionId, label: '선택한 지역' }]
+                    : []),
+                  ...(regions.data?.map((region) => ({
+                    value: region.id,
+                    label: region.parentId
+                      ? `${regions.data?.find((parent) => parent.id === region.parentId)?.name ?? ''} ${region.name}`
+                      : region.name,
+                  })) ?? []),
+                ]}
+              />
+              {Boolean(search || activeStatus || selectedFilters.sportId || selectedFilters.regionId) && (
+                <AdminButton
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setSearch('');
+                    setActiveStatus('');
+                    setSingleFilter('sportId', '');
+                    setSingleFilter('regionId', '');
+                  }}
+                >
+                  필터 초기화
+                </AdminButton>
+              )}
+            </div>
+          }
         />
-        {sports.isError || regions.isError ? <div role="alert" className="text-[var(--red700)]">분류 정보를 불러오지 못했어요. <button type="button" className="min-h-[44px] px-3" onClick={() => { void sports.refetch(); void regions.refetch(); }}>다시 시도</button></div> : null}
+        {sports.isError || regions.isError ? (
+          <div role="alert" className="flex items-center gap-2 text-[length:var(--font-size-body-sm)] text-[var(--red700)]">
+            <span>분류 정보를 불러오지 못했어요.</span>
+            <AdminButton variant="ghost" size="sm" onClick={() => { void sports.refetch(); void regions.refetch(); }}>
+              다시 시도
+            </AdminButton>
+          </div>
+        ) : null}
 
         {/* Card list */}
         <AdminDataTable<V1AdminTeamRow>
@@ -303,30 +345,15 @@ function AdminTeamsPageContent() {
               ),
             },
           ]}
-          renderActions={(row) => (
-            <div className="flex items-center gap-1">
-              <AdminLinkButton
-                href={`/admin/teams/${row.teamId}`}
-                variant="accent"
-                size="sm"
-                aria-label={`${row.name} 상세 보기`}
-              >
-                상세 보기
-              </AdminLinkButton>
-              {canWrite ? (
-                <AdminRowMenu
-                  label={row.name}
-                  actions={[
-                    {
-                      key: 'change-status',
-                      label: '상태 변경',
-                      onSelect: () => setModalTarget(row),
-                    },
-                  ]}
-                />
-              ) : null}
-            </div>
-          )}
+          renderActions={canWrite ? (row) => (
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={() => setModalTarget(row)}
+            >
+              상태 변경
+            </AdminButton>
+          ) : undefined}
           loading={isInitialLoad}
           empty={
             <AdminEmpty

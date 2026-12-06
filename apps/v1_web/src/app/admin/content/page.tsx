@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
-import { AdminPageHeader } from '@/components/admin';
+import { AdminPageHeader, AdminUnderlineTabs } from '@/components/admin';
 import { AdsView } from './ads-view';
 import { NoticesView } from './notices-view';
 import { PopupsView } from './popups-view';
@@ -73,37 +73,14 @@ function ContentHub() {
     <>
       <AdminPageHeader eyebrow="콘텐츠" title="콘텐츠 관리" description={DESCRIPTIONS[activeTab]} />
 
-      <div
-        role="tablist"
-        aria-label="콘텐츠 항목"
-        className="tm-on-tint tm-content-enter mb-4 flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--grey150)] p-1"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              id={`content-tab-${tab.key}`}
-              role="tab"
-              aria-selected={isActive}
-              // 활성 패널만 마운트하므로 비활성 탭이 존재하지 않는 id 를 가리키지 않도록
-              // aria-controls 는 활성 탭에만 단다.
-              aria-controls={isActive ? `content-panel-${tab.key}` : undefined}
-              type="button"
-              onClick={() => handleTabChange(tab.key)}
-              className={[
-                'min-h-[44px] whitespace-nowrap rounded-lg px-4 text-[length:var(--font-size-label)] font-medium transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                isActive
-                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-body)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <AdminUnderlineTabs
+        idPrefix="content"
+        ariaLabel="콘텐츠 항목"
+        items={TABS}
+        activeKey={activeTab}
+        onChange={handleTabChange}
+        className="mb-4"
+      />
 
       <div
         key={activeTab}

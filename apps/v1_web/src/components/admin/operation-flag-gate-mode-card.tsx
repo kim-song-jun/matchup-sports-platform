@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Lock, ToggleLeft, ToggleRight } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import { useV1SetSimplifiedOperationFlagGate } from '@/hooks/use-v1-api';
 import { GateConfirmModal } from './operation-flag-gate-confirm-modal';
 import { friendlyGateErrorMessage } from './operation-flag-gate-errors';
@@ -66,21 +67,19 @@ export function GateModeCard({ gateStatus, isPending, isError, showToast }: Gate
             켜면 아래 두 스위치를 서류 절차 없이 바로 바꿀 수 있어요. 감사 기록은 그대로 남아요.
           </p>
         </div>
-        <button
+        <AdminButton
           type="button"
+          variant={enabled ? 'subtle' : 'primary'}
+          size="sm"
           onClick={() => setConfirmOpen(true)}
           disabled={isPending || isError || !gateStatus}
           // 스테퍼 단계 버튼들도 라벨이 "켜기"라, 보이는 글자만으로는 스크린리더
           // 사용자가 이 버튼이 마스터 스위치인지 4단계 토글인지 구분할 수 없다.
           aria-label={`간소 전환 모드 ${enabled ? '끄기' : '켜기'}`}
-          className={[
-            'shrink-0 inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-[length:var(--font-size-label)] font-semibold transition-colors',
-            'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed',
-            enabled ? 'bg-[var(--surface-soft)] text-[var(--text-body)] hover:bg-[var(--grey300)]' : 'bg-blue-500 text-white hover:bg-blue-600',
-          ].join(' ')}
+          className="shrink-0"
         >
           {enabled ? '끄기' : '켜기'}
-        </button>
+        </AdminButton>
       </div>
 
       {isError && (

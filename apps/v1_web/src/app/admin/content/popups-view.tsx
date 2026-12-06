@@ -3,12 +3,14 @@
 import type { FormEvent } from 'react';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Clock, Eye, MonitorUp, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, X } from 'lucide-react';
 import {
-  AdminCardList,
+  AdminButton,
+  AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
   AdminRowMenu,
+  AdminSelect,
   AdminStatusPill,
   AdminTableSkeleton,
   AdminToasts,
@@ -309,20 +311,7 @@ function AdminPopupsPageContent() {
 
   return (
     <>
-      {/* '새 팝업'은 폼 상태(openCreate)와 묶여 있어 허브 헤더로 못 올라간다 — 본문 툴바로 유지. */}
-      <div className="mb-4 flex justify-end">
-        <button
-          type="button"
-          onClick={openCreate}
-          disabled={!canWrite || isMutating}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-gray-300 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-        >
-          <Plus size={17} aria-hidden="true" />
-          새 팝업
-        </button>
-      </div>
-
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_460px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="팝업 전체 목록">
           <AdminFilterBar
             searchLabel="팝업 검색"
@@ -332,71 +321,117 @@ function AdminPopupsPageContent() {
             statusOptions={statusOptions}
             activeStatus={activeStatus}
             onStatusChange={setActiveStatus}
+            rightSlot={
+              <AdminButton
+                variant="primary"
+                size="sm"
+                icon={<Plus size={15} aria-hidden="true" />}
+                onClick={openCreate}
+                disabled={!canWrite || isMutating}
+              >
+                새 팝업
+              </AdminButton>
+            }
           />
 
-          {/* 본문 전문을 카드에 넣어 한 항목이 세로로 길게 늘어나 있었다. 목록은 어떤 팝업이
-              어디에 언제 걸려 있는지 훑는 자리이고 본문은 우측 상세에서 본다 — 표로 옮기고
-              본문은 제목 아래 한 줄 요약만 남긴다. */}
-          <AdminCardList<V1AdminPopupRow>
+          <AdminDataTable<V1AdminPopupRow>
             rows={rows}
             keyExtractor={(row) => row.popupId}
             loading={listQuery.isPending && rows.length === 0}
             error={errorMessage}
             onRetry={() => void listQuery.refetch()}
             empty={<AdminEmpty title="팝업이 없어요" description="새 팝업을 만들어 필요한 화면에 안내해 보세요." />}
-            skeletonCards={6}
-            actionLayout="compact"
+            skeletonRows={6}
             pagination={buildPagination(pageInfo, listQuery.isFetching)}
-            minCardWidth="100%"
-            renderActions={(row) => (
-              <div className="flex items-center gap-1">
-                <button type="button" onClick={() => openView(row)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 text-sm font-semibold text-[var(--text-body)] hover:border-blue-300 hover:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2">
-                  <Eye size={15} aria-hidden="true" /> 조회
-                </button>
-                {canWrite ? (
-                  <AdminRowMenu
-                    label={row.title}
-                    actions={[
-                      {
-                        key: 'edit',
-                        label: '수정',
-                        disabled: isMutating,
-                        onSelect: () => openEdit(row),
-                      },
-                      {
-                        key: 'delete',
-                        label: '삭제',
-                        destructive: true,
-                        disabled: isMutating,
-                        onSelect: () => void removePopup(row),
-                      },
-                    ]}
-                  />
-                ) : null}
+            tableMaxWidth="max-w-none"
+            fitContainer
+            dense
+            stickyActions={false}
+            onRowClick={(row) => openView(row)}
+            rowClickLabel={(row) => `${row.title} 상세 보기`}
+            renderMobileCard={(row) => (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <AdminStatusPill status={row.status} label={STATUS_LABEL[row.status]} />
+                  <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                    {formatDateTime(row.updatedAt)}
+                  </span>
+                </div>
+                <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                  {row.title}
+                </p>
+                <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                  {formatDisplayWindow(row.displayStartAt, row.displayEndAt)} · {row.status === 'published' ? formatTargetScreens(row.targetScreens) : '미노출'}
+                </p>
               </div>
             )}
-            card={(row) => ({
-              title: row.title,
-              subtitle: formatDisplayWindow(row.displayStartAt, row.displayEndAt),
-              statusNode: <AdminStatusPill status={row.status} label={STATUS_LABEL[row.status]} />,
-              meta: [
-                {
-                  icon: <MonitorUp size={14} aria-hidden="true" />,
-                  label: row.status === 'published' ? formatTargetScreens(row.targetScreens) : '미노출',
-                  wrap: true,
-                },
-                { icon: <Clock size={14} aria-hidden="true" />, label: formatDateTime(row.updatedAt) },
-              ],
-              // 본문 미리보기는 목록에서 어떤 팝업인지 가려내는 데 쓰이므로 남긴다. 다만
-              // 전문이 그대로 흐르면 한 항목이 세로로 길게 늘어나 목록을 훑을 수 없다 —
-              // 두 줄로 잘라 카드 높이를 일정하게 유지한다.
-              description: <span className="line-clamp-2">{noticeSummary(row.body)}</span>,
-            })}
+            columns={[
+              {
+                key: 'status',
+                header: '상태',
+                width: 'w-[88px]',
+                render: (row) => <AdminStatusPill status={row.status} label={STATUS_LABEL[row.status]} />,
+              },
+              {
+                key: 'title',
+                header: '팝업',
+                render: (row) => (
+                  <div className="min-w-0">
+                    <span className="block truncate font-medium text-[var(--text-strong)]" title={row.title}>
+                      {row.title}
+                    </span>
+                    <span className="block truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                      {noticeSummary(row.body)}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                key: 'window',
+                header: '노출 기간',
+                width: 'w-[180px]',
+                render: (row) => (
+                  <span className="block truncate text-[var(--text-muted)]">
+                    {formatDisplayWindow(row.displayStartAt, row.displayEndAt)}
+                  </span>
+                ),
+              },
+              {
+                key: 'target',
+                header: '노출 화면',
+                width: 'w-[132px]',
+                render: (row) => (
+                  <span className="block truncate text-[var(--text-muted)]">
+                    {row.status === 'published' ? formatTargetScreens(row.targetScreens) : '미노출'}
+                  </span>
+                ),
+              },
+            ]}
+            renderActions={canWrite ? (row) => (
+              <AdminRowMenu
+                label={row.title}
+                actions={[
+                  {
+                    key: 'edit',
+                    label: '수정',
+                    disabled: isMutating,
+                    onSelect: () => openEdit(row),
+                  },
+                  {
+                    key: 'delete',
+                    label: '삭제',
+                    destructive: true,
+                    disabled: isMutating,
+                    onSelect: () => void removePopup(row),
+                  },
+                ]}
+              />
+            ) : undefined}
           />
 
         </section>
 
-        <aside className="h-fit rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 xl:sticky xl:top-6" aria-label={mode === 'view' ? '팝업 상세 조회' : mode === 'edit' ? '팝업 수정' : '팝업 생성'}>
+        <aside className="h-fit rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-5 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto" aria-label={mode === 'view' ? '팝업 상세 조회' : mode === 'edit' ? '팝업 수정' : '팝업 생성'}>
           {mode === 'view' ? (
             <PopupDetail
               popup={selectedPopup}
@@ -497,9 +532,14 @@ function PopupDetail({
         <RichContentRenderer content={popup.content} legacyBody={popup.body} />
       </div>
       {canWrite && onEdit ? (
-        <button type="button" onClick={onEdit} className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2">
-          <Pencil size={16} aria-hidden="true" /> 수정하기
-        </button>
+        <AdminButton
+          variant="primary"
+          icon={<Pencil size={15} aria-hidden="true" />}
+          onClick={onEdit}
+          className="mt-4 w-full"
+        >
+          수정하기
+        </AdminButton>
       ) : null}
     </div>
   );
@@ -567,8 +607,14 @@ function PopupForm({
         </button>
       </div>
       <form className="mt-4 flex flex-col gap-3" onSubmit={onSubmit}>
-        <label className="flex flex-col gap-2"><span className="text-sm font-semibold text-[var(--text-body)]">제목</span><input value={title} onChange={(event) => onTitleChange(event.target.value)} maxLength={120} disabled={!canWrite || saving} required className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]" placeholder="팝업 제목" /></label>
-        <label className="flex flex-col gap-2"><span className="text-sm font-semibold text-[var(--text-body)]">공개 상태</span><select value={status} onChange={(event) => onStatusChange(event.target.value as V1AdminPopupStatus)} disabled={!canWrite || saving} className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]">{EDITABLE_STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+        <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">제목</span><input value={title} onChange={(event) => onTitleChange(event.target.value)} maxLength={120} disabled={!canWrite || saving} required className="h-[44px] rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" placeholder="팝업 제목" /></label>
+        <AdminSelect
+          label="공개 상태"
+          value={status}
+          onChange={(val) => onStatusChange(val as V1AdminPopupStatus)}
+          disabled={!canWrite || saving}
+          options={EDITABLE_STATUS_OPTIONS}
+        />
         <fieldset className="min-w-0 rounded-xl border border-[var(--border)] p-3">
           <legend className="px-1 text-sm font-semibold text-[var(--text-body)]">노출 화면</legend>
           <p className="mb-3 text-xs leading-5 text-[var(--text-muted)]">팝업을 보여줄 화면을 하나 이상 선택해 주세요. 상세·등록 화면도 해당 영역에 포함돼요.</p>
@@ -598,37 +644,35 @@ function PopupForm({
         <fieldset className="min-w-0 rounded-xl border border-[var(--border)] p-3">
           <legend className="px-1 text-sm font-semibold text-[var(--text-body)]">정확한 화면 <span className="font-normal text-[var(--text-muted)]">(선택)</span></legend>
           <p className="mb-3 text-xs leading-5 text-[var(--text-muted)]">설정하면 해당 경로에서 화면 그룹 팝업보다 먼저 노출돼요. 대회를 선택하면 상세 경로가 자동으로 입력돼요.</p>
-          <label className="flex flex-col gap-2">
-            <span className="text-sm font-semibold text-[var(--text-body)]">특정 대회 상세</span>
-            <select
-              value={targetPath.startsWith('/tournaments/') ? targetPath.slice('/tournaments/'.length) : ''}
-              onChange={(event) => onTargetPathChange(event.target.value ? `/tournaments/${event.target.value}` : '')}
-              disabled={!canWrite || saving}
-              className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]"
-            >
-              <option value="">선택하지 않음</option>
-              {tournaments.map((tournament) => <option key={tournament.id} value={tournament.id}>{tournament.title}</option>)}
-            </select>
-          </label>
+          <AdminSelect
+            label="특정 대회 상세"
+            value={targetPath.startsWith('/tournaments/') ? targetPath.slice('/tournaments/'.length) : ''}
+            onChange={(val) => onTargetPathChange(val ? `/tournaments/${val}` : '')}
+            disabled={!canWrite || saving}
+            options={[
+              { value: '', label: '선택하지 않음' },
+              ...tournaments.map((tournament) => ({ value: tournament.id, label: tournament.title })),
+            ]}
+          />
           <label className="mt-3 flex flex-col gap-2">
-            <span className="text-sm font-semibold text-[var(--text-body)]">정확한 내부 경로</span>
+            <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">정확한 내부 경로</span>
             <input
               value={targetPath}
               onChange={(event) => onTargetPathChange(event.target.value)}
               maxLength={500}
               disabled={!canWrite || saving}
-              className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]"
+              className="h-[44px] rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
               placeholder="/tournaments/대회-id"
             />
           </label>
         </fieldset>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-2"><span className="text-sm font-semibold text-[var(--text-body)]">이동 링크 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkUrl} onChange={(event) => onLinkUrlChange(event.target.value)} maxLength={500} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]" placeholder="/matches 또는 https://..." /></label>
-          <label className="flex flex-col gap-2"><span className="text-sm font-semibold text-[var(--text-body)]">버튼 문구 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkLabel} onChange={(event) => onLinkLabelChange(event.target.value)} maxLength={40} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]" placeholder="자세히 보기" /></label>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+          <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">이동 링크 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkUrl} onChange={(event) => onLinkUrlChange(event.target.value)} maxLength={500} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" placeholder="/matches 또는 https://..." /></label>
+          <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">버튼 문구 <span className="font-normal text-[var(--text-muted)]">(선택)</span></span><input value={linkLabel} onChange={(event) => onLinkLabelChange(event.target.value)} maxLength={40} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" placeholder="자세히 보기" /></label>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-2"><span className="text-sm font-semibold text-[var(--text-body)]">노출 시작</span><input type="datetime-local" value={displayStartAt} onChange={(event) => onDisplayStartAtChange(event.target.value)} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]" /></label>
-          <label className="flex flex-col gap-2"><span className="text-sm font-semibold text-[var(--text-body)]">노출 종료</span><input type="datetime-local" value={displayEndAt} min={displayStartAt || undefined} onChange={(event) => onDisplayEndAtChange(event.target.value)} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-[var(--surface-soft)]" /></label>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">노출 시작</span><input type="datetime-local" value={displayStartAt} onChange={(event) => onDisplayStartAtChange(event.target.value)} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" /></label>
+          <label className="flex flex-col gap-2"><span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">노출 종료</span><input type="datetime-local" value={displayEndAt} min={displayStartAt || undefined} onChange={(event) => onDisplayEndAtChange(event.target.value)} disabled={!canWrite || saving} className="h-[44px] min-w-0 rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50" /></label>
         </div>
         <RichTextEditor
           value={content}
@@ -636,8 +680,10 @@ function PopupForm({
           onUploadImage={onUploadImage}
           disabled={!canWrite || saving}
         />
-        <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-xs leading-5 text-[var(--text-muted)]">각 화면에서는 공개 상태이고 노출 기간 안에 있는 팝업 중 가장 최근 항목 하나를 보여줘요. 내부 링크는 /로 시작하고 외부 링크는 https://만 사용할 수 있어요.</p>
-        <button type="submit" disabled={!canWrite || saving} className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-gray-300 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2">{saving ? '저장 중...' : mode === 'create' ? '팝업 생성' : '수정 저장'}</button>
+        <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">각 화면에서는 공개 상태이고 노출 기간 안에 있는 팝업 중 가장 최근 항목 하나를 보여줘요. 내부 링크는 /로 시작하고 외부 링크는 https://만 사용할 수 있어요.</p>
+        <AdminButton type="submit" variant="primary" disabled={!canWrite || saving} className="w-full">
+          {saving ? '저장 중...' : mode === 'create' ? '팝업 생성' : '수정 저장'}
+        </AdminButton>
       </form>
     </div>
   );

@@ -94,8 +94,10 @@ function renderAds() {
 }
 
 async function cardOf(title: string) {
-  const heading = await screen.findByText(new RegExp(title));
-  return heading.closest('li') as HTMLElement;
+  const matches = await screen.findAllByText(new RegExp(title));
+  const row = matches.map((el) => el.closest('li')).find(Boolean);
+  if (!row) throw new Error(`Row not found for ${title}`);
+  return row as HTMLElement;
 }
 
 async function waitForWriteAccess() {
@@ -154,7 +156,7 @@ describe('AdsView list', () => {
     await user.click(screen.getByRole('button', { name: /초안\s*1/ }));
 
     await waitFor(() => expect(screen.queryByText(/가을 할인/)).toBeNull());
-    expect(screen.getByText(/겨울 신상품/)).toBeInTheDocument();
+    expect(screen.getAllByText(/겨울 신상품/).length).toBeGreaterThan(0);
   });
 
   it('before a campaign is picked the detail pane states only its title, without repeating how to pick one', async () => {
@@ -593,7 +595,7 @@ describe('AdsView detail', () => {
     const user = renderAds();
     const card = await cardOf('가을 할인');
 
-    await user.click(within(card).getByRole('button', { name: /조회/ }));
+    await user.click(card);
 
     const aside = screen.getByRole('complementary', { name: '광고 상세 조회' });
     const banner = await within(aside).findByRole('region', { name: '배너 성과' });
@@ -613,7 +615,7 @@ describe('AdsView detail', () => {
   it('lists the daily rows only after the owner opens the table', async () => {
     useBackend([live]);
     const user = renderAds();
-    await user.click(within(await cardOf('가을 할인')).getByRole('button', { name: /조회/ }));
+    await user.click(await cardOf('가을 할인'));
     const aside = screen.getByRole('complementary', { name: '광고 상세 조회' });
     await within(aside).findByRole('region', { name: '배너 성과' });
     expect(within(aside).queryByRole('table')).toBeNull();
@@ -633,7 +635,7 @@ describe('AdsView detail', () => {
       stats: { ...detail.stats, banner: { impressions: 100, clicks: 120 } },
     })));
     const user = renderAds();
-    await user.click(within(await cardOf('가을 할인')).getByRole('button', { name: /조회/ }));
+    await user.click(await cardOf('가을 할인'));
 
     const banner = await screen.findByRole('region', { name: '배너 성과' });
     expect(within(banner).getByText(/CTR/).nextSibling).toHaveTextContent('120%');
@@ -647,7 +649,7 @@ describe('AdsView detail', () => {
     await adminMeServed;
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    await user.click(within(card).getByRole('button', { name: /조회/ }));
+    await user.click(card);
 
     const aside = screen.getByRole('complementary', { name: '광고 상세 조회' });
     await within(aside).findByRole('region', { name: '배너 성과' });

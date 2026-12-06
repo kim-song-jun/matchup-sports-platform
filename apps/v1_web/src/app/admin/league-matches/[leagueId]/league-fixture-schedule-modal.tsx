@@ -3,12 +3,17 @@ import { RegisteredFixtureTimePicker } from '@/components/admin/bracket-canvas/f
 import { CompetitionFieldPicker } from '@/components/admin/competition-field-picker';
 import { PeriodOverrideField, useMatchPeriodOverride } from '@/components/admin/period-override-field';
 
+import { ArrowLeftRight } from 'lucide-react';
 import { useId, useState } from 'react';
 import { AdminButton } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import {
+  useV1SwapLeagueFixtureSides,
+  type V1UpdateLeagueFixtureExtendedPayload,
+} from '@/hooks/use-league-fixture-mutations';
 import { extractErrorMessage } from '@/lib/error-message';
-import type { V1LeagueFixture, V1UpdateLeagueFixturePayload } from '@/types/league-match';
+import type { V1LeagueFixture } from '@/types/league-match';
 import type { V1PlaceView } from '@/types/api';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { isUnsetPlace, placeFromView, placeToView, toLeaguePlacePayload, PLACE_NAME_MAX_LENGTH } from '@/lib/place';
@@ -20,7 +25,7 @@ import {
 } from './league-fixture-place-field';
 
 /** 서버 PATCH 본문 — 바뀐 필드만 담는다. */
-export type LeagueFixtureSchedulePatch = V1UpdateLeagueFixturePayload;
+export type LeagueFixtureSchedulePatch = V1UpdateLeagueFixtureExtendedPayload;
 
 function fixtureCurrentPlace(fixture: V1LeagueFixture): V1PlaceView {
   return (
@@ -60,6 +65,7 @@ export function LeagueFixtureScheduleModal({
   teamLockedReason,
   isSubmitting,
   onSubmit,
+  onSwapped,
   onPeriodsSaved,
   onClose,
 }: {
@@ -75,6 +81,8 @@ export function LeagueFixtureScheduleModal({
   teamLockedReason: string | null;
   isSubmitting: boolean;
   onSubmit: (patch: LeagueFixtureSchedulePatch) => Promise<unknown>;
+  /** 홈·원정 맞바꾸기 성공 시 알린다. */
+  onSwapped?: () => void;
   /** 경기 방식만 저장했을 때 알린다 — 경기 정보도 저장했으면 onSubmit 쪽 알림 하나로 끝낸다. */
   onPeriodsSaved: () => void;
   onClose: () => void;
@@ -96,11 +104,21 @@ export function LeagueFixtureScheduleModal({
   const [placeChoice, setPlaceChoice] = useState<LeaguePlaceChoice>(initialChoice);
   const [fieldId, setFieldId] = useState(fixture.fieldId ?? '');
   const [title, setTitle] = useState(fixture.title);
+  const [baselineHome, setBaselineHome] = useState(fixture.homeTeamId ?? '');
+  const [baselineAway, setBaselineAway] = useState(fixture.awayTeamId ?? '');
   const [homeTeamId, setHomeTeamId] = useState(fixture.homeTeamId ?? '');
   const [awayTeamId, setAwayTeamId] = useState(fixture.awayTeamId ?? '');
+  const [swapStatus, setSwapStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const periods = useMatchPeriodOverride(leagueId, fixture.teamMatchId, '리그 기본값');
-  const saving = isSubmitting || periods.pending;
+  const swapSides = useV1SwapLeagueFixtureSides(leagueId);
+  const saving = isSubmitting || periods.pending || swapSides.isPending;
+  const startedOrHasResult =
+    (fixture.gameState !== null && fixture.gameState !== undefined && fixture.gameState !== 'SCHEDULED') ||
+    fixture.resultStage === 'official' ||
+    fixture.resultStage === 'voided' ||
+    fixture.game?.latestRevision != null;
+  const canSwapSides = fixture.status !== 'cancelled' && !startedOrHasResult;
   // 제출 중 ESC·배경 클릭으로 닫히면 요청은 날아가는데 화면은 사라져 저장 여부를 알 수 없다.
   const { dialogRef, onBackdropClick } = useModalA11y<HTMLElement, HTMLDivElement>({
     open: true,
@@ -113,11 +131,32 @@ export function LeagueFixtureScheduleModal({
     startAt: startsAtLocal !== initialStartsAt,
     place: placeChoiceKey(placeChoice) !== placeChoiceKey(initialChoice),
     title: title.trim() !== fixture.title,
-    home: homeTeamId !== (fixture.homeTeamId ?? ''),
-    away: awayTeamId !== (fixture.awayTeamId ?? ''),
+    home: homeTeamId !== baselineHome,
+    away: awayTeamId !== baselineAway,
   };
   const fixtureDirty = Object.values(changed).some(Boolean);
   const dirty = fixtureDirty || periods.payload !== null;
+
+  const handleSwapSides = async () => {
+    if (saving || !canSwapSides) return;
+    setError(null);
+    setSwapStatus(null);
+    try {
+      await swapSides.mutateAsync({ teamMatchId: fixture.teamMatchId });
+      const nextHome = awayTeamId;
+      const nextAway = homeTeamId;
+      const nextBaselineHome = baselineAway;
+      const nextBaselineAway = baselineHome;
+      setHomeTeamId(nextHome);
+      setAwayTeamId(nextAway);
+      setBaselineHome(nextBaselineHome);
+      setBaselineAway(nextBaselineAway);
+      onSwapped?.();
+      setSwapStatus('홈과 원정을 바꿨어요.');
+    } catch (err) {
+      setError(extractErrorMessage(err, '홈과 원정을 바꾸지 못했어요.'));
+    }
+  };
 
   const submit = async () => {
     if (saving || !dirty) return;
@@ -139,8 +178,8 @@ export function LeagueFixtureScheduleModal({
         setError('같은 팀끼리 경기를 만들 수 없어요.');
         return;
       }
-      if (changed.home && homeTeamId !== '') patch.homeTeamId = homeTeamId;
-      if (changed.away && awayTeamId !== '') patch.awayTeamId = awayTeamId;
+      if (changed.home) patch.homeTeamId = homeTeamId === '' ? null : homeTeamId;
+      if (changed.away) patch.awayTeamId = awayTeamId === '' ? null : awayTeamId;
     }
     if (changed.startAt) {
       const startsAt = kstDatetimeLocalToIso(startsAtLocal);
@@ -161,9 +200,10 @@ export function LeagueFixtureScheduleModal({
     }
     if (changed.field || changed.place || changed.startAt) {
       const place = placeChoice.mode === 'default' ? defaultPlace : placeChoice.place && placeToView(placeChoice.place);
-      const time = Date.parse(patch.startsAt ?? fixture.startAt);
-      const conflict = scheduleFixtures.find(other => other.teamMatchId !== fixture.teamMatchId && other.status !== 'cancelled' &&
-        Date.parse(other.startAt) === time && (fieldId ? other.fieldId === fieldId :
+      const nextStartRaw = patch.startsAt === undefined ? fixture.startAt : patch.startsAt;
+      const time = nextStartRaw ? Date.parse(nextStartRaw) : NaN;
+      const conflict = Number.isNaN(time) ? undefined : scheduleFixtures.find(other => other.teamMatchId !== fixture.teamMatchId && other.status !== 'cancelled' &&
+        Boolean(other.startAt) && Date.parse(other.startAt) === time && (fieldId ? other.fieldId === fieldId :
           !other.fieldId && place && !isUnsetPlace(place) && isSamePlace(place, fixtureCurrentPlace(other))));
       if (conflict && !await confirm({ title: '시간·구장이 겹쳐요', confirmLabel: '그대로 저장',
         message: `${conflict.title} 경기와 시간·구장이 겹쳐요. 그대로 저장할까요?` })) return;
@@ -214,17 +254,36 @@ export function LeagueFixtureScheduleModal({
               <select
                 id={field.id}
                 value={field.value}
-                disabled={teamLockedReason !== null || isSubmitting}
+                disabled={teamLockedReason !== null || saving}
                 onChange={(e) => field.set(e.target.value)}
                 className={`${fieldClass} disabled:opacity-60`}
               >
-                {field.value === '' ? <option value="">팀 미정</option> : null}
+                {teamLockedReason === null || field.value === '' ? <option value="">팀 미정</option> : null}
                 {teams.map((team) => (
                   <option key={team.teamId} value={team.teamId}>{team.name}</option>
                 ))}
               </select>
             </div>
           ))}
+          {canSwapSides ? (
+            <div className="col-span-2 flex flex-wrap items-center justify-between gap-2">
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={saving}
+                onClick={() => void handleSwapSides()}
+              >
+                <ArrowLeftRight size={14} aria-hidden="true" />
+                홈 ↔ 원정 바꾸기
+              </AdminButton>
+              {swapStatus ? (
+                <p role="status" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                  {swapStatus}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {teamLockedReason ? (
             <p className="col-span-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{teamLockedReason}</p>
           ) : null}

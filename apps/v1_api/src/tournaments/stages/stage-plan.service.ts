@@ -9,10 +9,10 @@ import { findTournamentOnSurface, TOURNAMENT_KINDS } from '../tournament-surface
 import { BracketTemplateService } from '../templates/bracket-template.service';
 import { lockCompetitionForBracketMutationInTx } from '../slots/competition-bracket-lock';
 import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
-import { recalculateStandingsInTx, softDeleteTournamentFixtureInTx, deleteTournamentGroupInTx } from '../tournament-bracket-tx';
+import { recalculateStandingsInTx, softDeleteTournamentFixtureInTx, deleteTournamentGroupInTx, createEmptyTournamentFixtureInTx, updateTournamentFixtureInTx } from '../tournament-bracket-tx';
 import { planCompetitionStages, stageInvalid, validateStagePlan } from './stage-plan';
 import { loadStageView, type StoredStagePlan } from './stage-view';
-import type { StageAssignDto, StageAutomationDto, StageConfirmRankDto, StageFixtureRepairDto, StagePoolRenameDto, StageSixTeamDto, StageStructureDto, StageTieBreakOrderDto, StageVersionDto } from './stage-plan.dto';
+import type { StageAddFixtureDto, StageAssignDto, StageAutomationDto, StageConfirmRankDto, StageFixtureRepairDto, StagePoolRenameDto, StageSixTeamDto, StageStructureDto, StageTieBreakOrderDto, StageVersionDto } from './stage-plan.dto';
 import { STAGE_KEY_PATTERN } from './stage-plan.dto';
 import { loadStageTieBreakView, STAGE_TIE_BREAK_LOCKED_MESSAGE } from './stage-tie-break';
 import { assertValidTieBreakOrder, resolveStageTieBreakOrder, sameTieBreakOrder } from '../competition-config/tournament-tie-break-order';
@@ -89,9 +89,12 @@ export class StagePlanService {
       const confirmed = new Set(view.registrations.map(r => r.id));
       if (selected.some(r => !confirmed.has(r))) return stageInvalid('이 대회의 확정 참가팀만 배정할 수 있어요.');
       if (!acknowledge && !dto.overrideCandidates && pool.stageIndex > 0 && dto.registrationIds.some((r, i) => r !== null && !pool.candidates[i]?.includes(r))) return stageInvalid('이전 단계의 공식 순위와 동률 후보에 맞는 팀을 선택해 주세요.');
-      if (!dto.draft && pool.stageIndex > 0 && pool.candidates.some(c => c.length > 1) && !dto.reason?.trim()) return stageInvalid('동률 순위의 결정 사유를 입력해 주세요.');
+      if (!dto.draft && pool.stageIndex > 0 && pool.candidates.some((c, i) => !pool.sources[i]?.directEntry && c.length > 1) && !dto.reason?.trim()) return stageInvalid('동률 순위의 결정 사유를 입력해 주세요.');
       const duplicate = view.pools.some(p => p.stageKey === pool.stageKey && p.key !== pool.key && p.registrationIds.some(r => r !== null && dto.registrationIds.includes(r)));
       if (duplicate) return stageInvalid('같은 단계의 다른 편성에 이미 배정된 팀이 있어요.');
+      if (pool.stageIndex === 0 && view.pools.some(p => p.stageIndex > 0 && p.sources.some((s, idx) => s.directEntry && p.registrationIds[idx] !== null && dto.registrationIds.includes(p.registrationIds[idx]!)))) {
+        return stageInvalid('다음 단계 시드 직행 자리에 이미 배정된 팀이 있어요.');
+      }
       if (!acknowledge) await assignSlotsBatchInTx(tx, { admin, adminContext: this.admins, games: this.games }, pool.slots.map((slot, i) => ({ slotId: slot.id, registrationId: dto.registrationIds[i] })));
       const previous = config.assignments?.[pool.key];
       config.assignments = { ...config.assignments, [pool.key]: { sourceVersion: pool.sourceVersion, registrationIds: dto.registrationIds, reason: dto.reason?.trim() ?? '', at: new Date().toISOString(), ...(dto.draft ? { draft: true } : {}), ...(dto.overrideCandidates ? { overrideCandidates: true } : {}) } };
@@ -251,7 +254,7 @@ export class StagePlanService {
       }
       const allPools = (plan: StoredStagePlan) => plan.stages.flatMap(stage => stage.pools.map(pool => ({ ...pool, stageKey: stage.key })));
       const before = allPools(previous), after = allPools(dto.plan);
-      const shape = (pool: (typeof before)[number]) => JSON.stringify({ stageKey: pool.stageKey, format: pool.format, capacity: pool.capacity, legs: pool.legs, thirdPlace: pool.thirdPlace === true, sixTeamFinalBye: pool.sixTeamFinalBye === true });
+      const shape = (pool: (typeof before)[number]) => JSON.stringify({ stageKey: pool.stageKey, format: pool.format, capacity: pool.capacity, legs: pool.legs, thirdPlace: pool.thirdPlace === true, sixTeamFinalBye: pool.sixTeamFinalBye === true, knockoutStopAt: pool.knockoutStopAt ?? null });
       const changed = new Set([...before.filter(pool => !after.some(next => next.key === pool.key && shape(next) === shape(pool))).map(pool => pool.key), ...after.filter(pool => !before.some(old => old.key === pool.key && shape(old) === shape(pool))).map(pool => pool.key)]);
       if (view.pools.some(pool => pool.started) && JSON.stringify(previous.stages.map(s => s.key)) !== JSON.stringify(dto.plan.stages.map(s => s.key))) return stageInvalid('경기가 시작된 뒤에는 단계 순서를 바꿀 수 없어요.');
       for (const pool of view.pools) {
@@ -271,7 +274,18 @@ export class StagePlanService {
       await tx.v1TournamentGroupTeam.deleteMany({ where: { groupId: { in: groupIds } } });
       await tx.v1TournamentByeSlot.deleteMany({ where: { groupId: { in: groupIds } } });
       for (const groupId of groupIds) await deleteTournamentGroupInTx(tx, admin, groupId);
-      const plan: StoredStagePlan = { ...dto.plan, removedFixtures: Object.fromEntries(Object.entries(previous.removedFixtures ?? {}).filter(([, fixture]) => !changed.has(fixture.poolKey) && after.some(pool => pool.key === fixture.poolKey))), assignments: Object.fromEntries(Object.entries(previous.assignments ?? {}).filter(([key]) => !changed.has(key) && after.some(pool => pool.key === key))), automation: { configuredByUserId: user.id }, periodSettings: previous.periodSettings };
+      const keptExtraEntries = Object.entries(previous.extraFixtureIds ?? {}).filter(([key]) => !changed.has(key) && after.some(pool => pool.key === key));
+      const droppedExtraSet = new Set(Object.entries(previous.extraFixtureIds ?? {}).filter(([key]) => changed.has(key) || !after.some(pool => pool.key === key)).flatMap(([, ids]) => ids));
+      const keptExcluded = (previous.excludedStandingsFixtureIds ?? []).filter(id => !droppedExtraSet.has(id) && !removedFixtureIds.includes(id));
+      const plan: StoredStagePlan = {
+        ...dto.plan,
+        removedFixtures: Object.fromEntries(Object.entries(previous.removedFixtures ?? {}).filter(([, fixture]) => !changed.has(fixture.poolKey) && after.some(pool => pool.key === fixture.poolKey))),
+        assignments: Object.fromEntries(Object.entries(previous.assignments ?? {}).filter(([key]) => !changed.has(key) && after.some(pool => pool.key === key))),
+        ...(keptExtraEntries.length ? { extraFixtureIds: Object.fromEntries(keptExtraEntries) } : {}),
+        ...(keptExcluded.length ? { excludedStandingsFixtureIds: keptExcluded } : {}),
+        automation: { configuredByUserId: user.id },
+        periodSettings: previous.periodSettings,
+      };
       plan.sixTeamSelections = Object.fromEntries(Object.entries(previous.sixTeamSelections ?? {}).filter(([key]) => !changed.has(key) && after.some(pool => pool.key === key && pool.sixTeamFinalBye)));
       if (plan.periodSettings) {
         plan.periodSettings.stages = Object.fromEntries(Object.entries(plan.periodSettings.stages ?? {}).filter(([key]) => plan.stages.some(s => s.key === key)));
@@ -357,7 +371,8 @@ export class StagePlanService {
       const pools = view.pools.filter(p => p.stageIndex === 0);
       if (pools.some(p => p.started)) throw new ConflictException({ code: 'BRACKET_LOCKED', message: '첫 단계에 시작했거나 기록이 있는 경기가 있어 무작위 배정할 수 없어요.' });
       if (pools.some(p => !p.generated) || view.registrations.length < 1 || view.registrations.length > t.teamCount) return stageInvalid('첫 단계 대진을 만들고 확정 참가팀이 1팀 이상일 때 시작 전 상태에서 배정해 주세요.');
-      const ids = view.registrations.map(r => r.id);
+      const directAssigned = new Set(view.pools.filter(p => p.stageIndex > 0).flatMap(p => p.sources.flatMap((s, idx) => s.directEntry && p.registrationIds[idx] ? [p.registrationIds[idx]!] : [])));
+      const ids = view.registrations.map(r => r.id).filter(r => !directAssigned.has(r));
       for (let i = ids.length - 1; i > 0; i--) { const j = randomInt(i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
       const totalCapacity = pools.reduce((sum, p) => sum + p.capacity, 0);
       const selectedIds = ids.slice(0, totalCapacity);
@@ -435,6 +450,73 @@ export class StagePlanService {
         afterJson: { stageKey, inherit: next === null, order: next, resolvedOrder: resolveStageTieBreakOrder(t.tieBreakOrder, next) },
       }, tx);
       return { revision: t.stagePlanRevision + 1, stageTieBreak: await loadStageTieBreakView(tx, t) };
+    }, options);
+  }
+
+  async addStagePoolFixture(user: V1AuthUser, id: string, poolKey: string, dto: StageAddFixtureDto) {
+    const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
+    if (!STAGE_KEY_PATTERN.test(poolKey) || !dto.round.trim()) return stageInvalid('추가할 편성과 라운드 이름을 확인해 주세요.');
+    return this.prisma.$transaction(async tx => {
+      const initial = await this.tournament(tx, id);
+      await lockCompetitionForBracketMutationInTx(tx, initial);
+      const t = await this.tournament(tx, id);
+      this.mutable(t.status);
+      if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
+      if (!t.competitionConfigVersionId) return stageInvalid('대회 경기 규칙을 먼저 저장해 주세요.');
+      await lockCompetitionFixtureRows(tx, t.kind, id);
+      const config = t.stagePlan as unknown as StoredStagePlan;
+      const view = await loadStageView(tx, id, config);
+      const pool = view.pools.find(p => p.key === poolKey);
+      if (!pool || !pool.generated) return stageInvalid('대진이 생성된 편성을 선택해 주세요.');
+      const groups = await tx.v1TournamentGroup.findMany({ where: { tournamentId: id, poolKey }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] });
+      const targetGroup = groups.find(g => g.phase === 'group') ?? groups[0];
+      if (!targetGroup) return stageInvalid('경기를 추가할 편성의 조를 찾을 수 없어요.');
+      const homeRegistrationId = dto.homeRegistrationId ?? null;
+      const awayRegistrationId = dto.awayRegistrationId ?? null;
+      if (homeRegistrationId && awayRegistrationId && homeRegistrationId === awayRegistrationId) {
+        return stageInvalid('홈·어웨이 팀은 서로 다른 팀으로 선택해 주세요.');
+      }
+      const confirmed = new Set(view.registrations.map(r => r.id));
+      if ((homeRegistrationId && !confirmed.has(homeRegistrationId)) || (awayRegistrationId && !confirmed.has(awayRegistrationId))) {
+        return stageInvalid('이 대회의 확정 참가팀만 배정할 수 있어요.');
+      }
+      const scheduledAt = dto.scheduledAt ? new Date(dto.scheduledAt) : undefined;
+      if (scheduledAt && Number.isNaN(scheduledAt.getTime())) return stageInvalid('경기 일시 형식을 확인해 주세요.');
+      const max = await tx.v1TournamentMatchDetails.aggregate({ where: { tournamentId: id, teamMatch: { deletedAt: null } }, _max: { fixtureNumber: true } });
+      const fixtureNumber = (max._max.fixtureNumber ?? 0) + 1;
+      const created = await createEmptyTournamentFixtureInTx(tx, { games: this.games }, admin, {
+        tournament: { ...t, competitionConfigVersionId: t.competitionConfigVersionId },
+        groupId: targetGroup.id,
+        round: dto.round.trim(),
+        fixtureNumber,
+        legNumber: 1,
+        homeSlotId: null,
+        awaySlotId: null,
+      });
+      if (homeRegistrationId || awayRegistrationId || scheduledAt) {
+        await updateTournamentFixtureInTx(tx, admin, {
+          fixtureId: created.id,
+          tournamentId: id,
+          groupId: targetGroup.id,
+          ...(homeRegistrationId ? { homeRegistrationId } : {}),
+          ...(awayRegistrationId ? { awayRegistrationId } : {}),
+          ...(scheduledAt ? { scheduledAt } : {}),
+        });
+      }
+      config.extraFixtureIds = { ...config.extraFixtureIds, [poolKey]: [...(config.extraFixtureIds?.[poolKey] ?? []), created.id] };
+      if (dto.excludeFromStandings) {
+        config.excludedStandingsFixtureIds = [...(config.excludedStandingsFixtureIds ?? []), created.id];
+      }
+      await tx.v1Tournament.update({ where: { id }, data: { stagePlan: JSON.parse(JSON.stringify(config)), stagePlanRevision: { increment: 1 } } });
+      await recalculateStandingsInTx(tx, id);
+      await this.admins.logAdminAction(admin, {
+        action: 'tournament.stages.fixture.add',
+        targetType: 'team_match',
+        targetId: created.id,
+        ...(dto.reason?.trim() ? { reason: dto.reason.trim() } : {}),
+        afterJson: { tournamentId: id, poolKey, round: dto.round.trim(), fixtureNumber, homeRegistrationId, awayRegistrationId, excludeFromStandings: dto.excludeFromStandings === true },
+      }, tx);
+      return { fixtureId: created.id, revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, config) };
     }, options);
   }
 }

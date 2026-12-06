@@ -27,6 +27,14 @@ export async function repairStageFixtureInTx(tx: Prisma.TransactionClient, deps:
     if (dto.action === 'remove') {
       if (await tx.v1TeamMatch.count({ where: { id: dto.fixtureId, status: 'matched', game: { is: untouchedGameWhere(true) } } }) !== 1) throw new ConflictException({ code: 'FIXTURE_ALREADY_STARTED', message: '시작·이벤트·결과가 없는 경기만 삭제할 수 있어요.' });
       await softDeleteTournamentFixtureInTx(tx, deps.admin, dto.fixtureId);
+      if (plan.extraFixtureIds?.[key]?.includes(dto.fixtureId)) {
+        plan.extraFixtureIds = { ...plan.extraFixtureIds, [key]: plan.extraFixtureIds[key].filter(id => id !== dto.fixtureId) };
+        if (plan.excludedStandingsFixtureIds) {
+          plan.excludedStandingsFixtureIds = plan.excludedStandingsFixtureIds.filter(id => id !== dto.fixtureId);
+        }
+        await deps.adminContext.logAdminAction(deps.admin, { action: 'tournament.stages.fixture.remove', targetType: 'team_match', targetId: dto.fixtureId, reason: dto.reason.trim(), afterJson: { tournamentId: id, replacementId: null, poolKey: key, extraFixture: true } }, tx);
+        return null;
+      }
     } else {
       const game = detail.teamMatch.game;
       if (game.currentOfficialRevision?.state === 'OFFICIAL' || game.state !== 'CANCELLED' && detail.teamMatch.status !== 'cancelled' && game.currentOfficialRevision?.state !== 'VOID') return stageInvalid('취소 또는 무효 경기만 재경기를 만들 수 있어요. 공식 결과를 먼저 적법하게 처리해 주세요.');

@@ -7,7 +7,7 @@ import { AdminButton, AdminStatusPill } from '@/components/admin';
 import { ScopedLink } from '@/components/providers/navigation-scope';
 import { AlertBanner, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { stagePlanCounts } from '@/lib/stage-plan';
+import { stageOriginRankLabel, stagePlanCounts } from '@/lib/stage-plan';
 import { poolNeedsTieDecision } from '@/lib/stage-ties';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -57,6 +57,7 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
   if (!view) return api.view.isError ? <ErrorState message={extractErrorMessage(api.view.error, '단계 구성을 불러오지 못했어요.')} onRetry={() => void api.view.refetch()} /> : <p role="status">단계 구성을 불러오고 있어요.</p>;
   const pool = view.pools.find(p => p.key === key) ?? view.pools[0];
   const counts = stagePlanCounts(view.config);
+  const hasGenerated = view.pools.some(p => p.generated);
   // A pool still waiting on a tie decision opens with its decision fields in view, the same as the tie entry links.
   function selectPool(next: string) {
     setKey(next);
@@ -87,14 +88,10 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
   return <div className="space-y-5">
     {!compactNavigation && <SectionTitle title="단계별 대진 관리" />}
     <p className="tm-text-label">{counts.teams}팀 · {view.config.stages.length}단계 · {counts.fixtures}경기. 풀리그 승점은 편성마다 새로 시작해요.</p>
-    {compactNavigation && <SegmentedTabs ariaLabel="단계 관리 항목" role="tablist" items={[{ id: 'teams', label: '참가팀 배정' }, { id: 'settings', label: '경기 설정' }, ...(editable ? [{ id: 'structure', label: '구성 수정' }] : [])]} activeId={panel} onSelect={setPanel} />}
-    <div hidden={compactNavigation && panel !== 'teams'} className="space-y-4">
-    {editable && <AdminButton variant="secondary" disabled={api.automation?.isPending || api.view.isError} onClick={() => void setAutomation(!view.config.autoAdvance)}>공식 순위 자동 진출: {view.config.autoAdvance ? '켜짐' : '꺼짐'}</AdminButton>}
     {error && <AlertBanner tone="error" message={error} />}
     {api.view.isError && <AlertBanner tone="warning" message="최신 정보를 불러오지 못했어요. 새로 불러온 뒤 진행해 주세요." />}
     <div className="flex flex-wrap gap-2">
-      {editable && !view.pools.some(p => p.generated) && <AdminButton variant="primary" disabled={api.generate.isPending || api.view.isError} onClick={() => void generate()}>{api.generate.isPending ? '생성 중…' : '단계별 대진 생성'}</AdminButton>}
-      {editable && view.pools.some(p => p.generated) && <AdminButton variant="secondary" disabled={api.randomize?.isPending || view.pools.some(p => p.stageIndex === 0 && p.started) || view.registrations.length === 0 || view.registrations.length > counts.teams} onClick={() => void randomize()}>첫 단계 무작위 배정</AdminButton>}
+      {editable && !hasGenerated && <AdminButton variant="primary" disabled={api.generate.isPending || api.view.isError} onClick={() => void generate()}>{api.generate.isPending ? '생성 중…' : '단계별 대진 생성'}</AdminButton>}
       <AdminButton variant="secondary" onClick={() => void reload()}>최신 구성 불러오기</AdminButton>
       <ScopedLink
         href={operationsHref}
@@ -102,6 +99,12 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
       >
         경기 운영 보드
       </ScopedLink>
+    </div>
+    {compactNavigation && <SegmentedTabs ariaLabel="단계 관리 항목" role="tablist" items={[{ id: 'teams', label: '참가팀 배정' }, { id: 'settings', label: '경기 설정' }, ...(editable ? [{ id: 'structure', label: '구성 수정' }] : [])]} activeId={panel} onSelect={setPanel} />}
+    <div hidden={compactNavigation && panel !== 'teams'} className="space-y-4">
+    <div className="flex flex-wrap gap-2">
+      {editable && <AdminButton variant="secondary" disabled={api.automation?.isPending || api.view.isError} onClick={() => void setAutomation(!view.config.autoAdvance)}>공식 순위 자동 진출: {view.config.autoAdvance ? '켜짐' : '꺼짐'}</AdminButton>}
+      {editable && hasGenerated && <AdminButton variant="secondary" disabled={api.randomize?.isPending || view.pools.some(p => p.stageIndex === 0 && p.started) || view.registrations.length === 0 || view.registrations.length > counts.teams} onClick={() => void randomize()}>첫 단계 무작위 배정</AdminButton>}
     </div>
     <div className="space-y-2.5">
       <div className="flex flex-wrap gap-2" role="group" aria-label="편성 준비 상태">
@@ -133,7 +136,7 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
     </div>
     {compactNavigation && panel === 'settings' && <label className="block tm-text-label">관리할 편성<select data-stage-nav="" className={stageControl} value={pool?.key ?? ''} onChange={e => setKey(e.target.value)}>{view.config.stages.map(s => <optgroup key={s.key} label={s.name}>{s.pools.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</optgroup>)}</select></label>}
     <div hidden={compactNavigation && panel !== 'settings'} className="space-y-4">
-    {editable && pool?.generated && bracket.data && <StageFixtureRepair key={`repair:${pool.key}:${view.revision}`} tournamentId={tournamentId} view={view} pool={pool} fixtures={bracket.data.fixtures} />}
+    {editable && pool?.generated && <StageFixtureRepair key={`repair:${pool.key}:${view.revision}`} tournamentId={tournamentId} view={view} pool={pool} fixtures={bracket.data?.fixtures ?? []} />}
     {pool?.sixTeamFinalBye && <StageSixTeamControl key={`six:${pool.key}:${view.revision}`} tournamentId={tournamentId} view={view} pool={pool} canWrite={editable} />}
     <StagePeriodSettings tournamentId={tournamentId} plan={view.config} canWrite={editable} />
     </div>
@@ -217,10 +220,20 @@ function StagePoolAssignment({ pool, view, ownPool, focusDecision, onDecisionFoc
       {canOverride && pool.stageIndex > 0 && <label className="flex min-h-11 items-center gap-2 tm-text-label"><input type="checkbox" checked={override} onChange={e => setOverride(e.target.checked)} />공식 후보 밖 예외 배정 · 사유 필수</label>}
       {pool.stageIndex > 0 && <AdminButton variant="secondary" disabled={pool.candidates.some(c => !c.length)} onClick={() => setIds(pool.candidates.map(c => c.length === 1 ? c[0] : ''))}>공식 순위로 추천 배정</AdminButton>}
       {ids.map((id, index) => {
-        const allowed = pool.stageIndex === 0 || override ? view.registrations.map(r => r.id) : pool.candidates[index] ?? [];
         const origin = pool.sources[index], originPool = view.config.stages.flatMap(s => s.pools).find(p => p.key === origin?.poolKey);
-        return <label key={index} className="block tm-text-label">{index + 1}번 자리{origin ? ` · ${originPool?.name ?? '이전 편성'} ${origin.rank}위` : ''}<select className={stageControl} value={id} onChange={e => setIds(ids.map((r, i) => i === index ? e.target.value : r))}>
-          <option value="">{pool.stageIndex > 0 && !allowed.length ? '공식 결과 확정 대기' : '팀 선택'}</option>
+        const isDirectEntry = origin?.directEntry === true;
+        const allowed = pool.stageIndex === 0 || override
+          ? view.registrations.map(r => r.id)
+          : isDirectEntry
+            ? (pool.candidates[index]?.length ? pool.candidates[index] : view.registrations.map(r => r.id))
+            : pool.candidates[index] ?? [];
+        const seatLabel = isDirectEntry
+          ? ' · 시드 직행 (이 단계부터 참가)'
+          : origin
+            ? ` · ${originPool ? stageOriginRankLabel(originPool, origin.rank) : `이전 편성 ${origin.rank}위`}`
+            : '';
+        return <label key={index} className="block tm-text-label">{index + 1}번 자리{seatLabel}<select className={stageControl} value={id} onChange={e => setIds(ids.map((r, i) => i === index ? e.target.value : r))}>
+          <option value="">{pool.stageIndex > 0 && !isDirectEntry && !allowed.length ? '공식 결과 확정 대기' : '팀 선택'}</option>
           {[...new Set([...allowed, ...(id ? [id] : [])])].map(r => <option key={r} value={r} disabled={!allowed.includes(r) || others.has(r) || ids.some((picked, i) => i !== index && picked === r)}>{teamName(r)}{!allowed.includes(r) ? ' · 최신 출처 확인 필요' : ''}</option>)}
         </select></label>;
       })}

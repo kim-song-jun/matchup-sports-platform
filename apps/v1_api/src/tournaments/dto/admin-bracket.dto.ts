@@ -20,7 +20,7 @@ import { IsPlaceLatitude, IsPlaceLongitude, IsPlaceProvider, IsPlaceProviderId }
 
 // ─── Group phase constants ─────────────────────────────────────────────────────
 
-export const TOURNAMENT_GROUP_PHASES = ['group', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place'] as const;
+export const TOURNAMENT_GROUP_PHASES = ['group', 'round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place'] as const;
 export type TournamentGroupPhase = (typeof TOURNAMENT_GROUP_PHASES)[number];
 export const TOURNAMENT_BRACKET_TRACKS = ['overall', 'upper', 'lower'] as const;
 export type TournamentBracketTrack = (typeof TOURNAMENT_BRACKET_TRACKS)[number];
@@ -114,7 +114,7 @@ export class CreateBracketByeDto {
   @Type(() => Number)
   @IsInt()
   @Min(0)
-  @Max(63)
+  @Max(127)
   sortOrder!: number;
 }
 
@@ -278,8 +278,16 @@ export class UpdateBracketSourcesDto {
   homeSourceFixtureId?: string | null;
 
   @IsOptional()
+  @IsIn(['WINNER', 'LOSER'])
+  homeSourceOutcome?: 'WINNER' | 'LOSER';
+
+  @IsOptional()
   @IsUUID()
   awaySourceFixtureId?: string | null;
+
+  @IsOptional()
+  @IsIn(['WINNER', 'LOSER'])
+  awaySourceOutcome?: 'WINNER' | 'LOSER';
 }
 
 // ─── Result DTOs ──────────────────────────────────────────────────────────────

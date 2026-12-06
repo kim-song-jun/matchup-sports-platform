@@ -165,7 +165,7 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
 
     fireEvent.click(screen.getByRole('button', { name: '한 팀 늘리기' }));
     expect(count).toHaveValue('9');
-    expect(count).toHaveAccessibleDescription('조 편성은 신청이 끝난 뒤 대진을 만들 때 정해요.');
+    expect(count).toHaveAccessibleDescription('예선 조별리그와 결선을 원하는 크기·단계로 자유롭게 구성해요.');
 
     fireEvent.change(count, { target: { value: '1a2' } });
     expect(count).toHaveValue('12');

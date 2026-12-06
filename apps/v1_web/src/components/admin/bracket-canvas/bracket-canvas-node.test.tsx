@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { makeFixture, makeGame, makeSlot } from '@/test/bracket-canvas-fixtures';
 import type { V1AdminBracketFixture, V1AdminBracketSlot } from '@/types/api';
 import { BracketCanvasNode } from './bracket-canvas-node';
-import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
+import { REGISTRATION_DRAG_MIME, SOURCE_SLOT_DRAG_MIME } from './bracket-canvas-dnd';
 
 const POSITION = { fixtureId: 'f1', columnKey: 'g', x: 24, y: 56, width: 232, height: 156 };
 const entry = (id: string) => makeSlot({ id, kind: 'ENTRY', label: `${id} 자리` });
@@ -310,7 +310,7 @@ it('그림 카드에 시간·구장을 표시하고 눌러 경기를 열며 배�
   expect(document.querySelector('[data-side=HOME]')).toHaveStyle({ background: 'var(--blue50)' });
 });
 
-it('배정된 슬롯 줄을 끌어(dragStart) 다른 자리로 옮길 때 팀 등록 ID 를 실어 보낸다', () => {
+it('배정된 슬롯 줄을 끌어(dragStart) 다른 자리로 옮길 때 팀 등록 ID 와 원래 자리 ID 를 함께 실어 보낸다', () => {
   renderNode(makeFixture({ ...base, homeRegistrationId: 'r1', homeTeamName: '서울FC' }), {
     sideLabels: { HOME: '서울FC', AWAY: '2번 자리' },
     slots: { HOME: makeSlot({ id: 's-home', kind: 'ENTRY', label: '1번 자리', registrationId: 'r1', teamName: '서울FC' }), AWAY: entry('s-away') },
@@ -320,4 +320,16 @@ it('배정된 슬롯 줄을 끌어(dragStart) 다른 자리로 옮길 때 팀 �
   const setData = vi.fn();
   fireEvent.dragStart(homeRow, { dataTransfer: { setData, effectAllowed: 'none' } });
   expect(setData).toHaveBeenCalledWith(REGISTRATION_DRAG_MIME, 'r1');
+  expect(setData).toHaveBeenCalledWith(SOURCE_SLOT_DRAG_MIME, 's-home');
+});
+
+it('다른 슬롯에서 끌어온 팀을 놓으면 sourceSlotId 를 onAssign 에 함께 넘긴다', () => {
+  const props = renderNode(base);
+  const awayRow = document.querySelector('[data-side=AWAY]') as HTMLElement;
+  fireEvent.drop(awayRow, {
+    dataTransfer: {
+      getData: (type: string) => (type === REGISTRATION_DRAG_MIME ? 'r1' : type === SOURCE_SLOT_DRAG_MIME ? 's-home' : ''),
+    },
+  });
+  expect(props.onAssign).toHaveBeenCalledWith('s-away', 'r1', 's-home');
 });

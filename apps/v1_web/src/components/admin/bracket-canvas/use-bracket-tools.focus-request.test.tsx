@@ -23,6 +23,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
 }));
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
   useV1AssignTournamentSlot: () => ({ mutate: vi.fn(), isPending: false }),
+  useV1AssignStageTeams: () => ({ mutate: vi.fn(), isPending: false }),
   useV1RandomFillSlots: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('@/hooks/use-bracket-reset', () => ({ useBracketReset: () => ({ preview: vi.fn(), reset: { mutateAsync: vi.fn() } }) }));

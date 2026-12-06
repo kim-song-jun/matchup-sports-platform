@@ -48,6 +48,7 @@ const REGISTRATIONS = [
 const mocks = vi.hoisted(() => ({
   assign: vi.fn(),
   randomFill: vi.fn(),
+  resetFixtures: vi.fn(),
   registrations: { data: undefined as unknown, isError: false, error: null as unknown, refetch: vi.fn() },
   trayProps: [] as Array<Record<string, unknown>>,
   panelProps: [] as Array<Record<string, unknown>>,
@@ -57,6 +58,9 @@ vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminTournamentRegistrations: () => 
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
   useV1AssignTournamentSlot: () => ({ mutateAsync: mocks.assign, isPending: false }),
   useV1RandomFillSlots: () => ({ mutateAsync: mocks.randomFill, isPending: false }),
+}));
+vi.mock('@/hooks/use-league-fixture-mutations', () => ({
+  useV1ResetLeagueFixtures: () => ({ mutateAsync: mocks.resetFixtures, isPending: false }),
 }));
 
 // 트레이·패널 내부는 PR-3 와 Task 6 의 자체 테스트가 지킨다 — 여기서는 보드가 넘기는 props 와 반응만 본다.
@@ -143,6 +147,7 @@ beforeEach(() => {
   mocks.registrations = { data: { items: REGISTRATIONS, truncated: false }, isError: false, error: null, refetch: vi.fn() };
   mocks.assign.mockResolvedValue({ slot: {}, affectedTeamMatchIds: [] });
   mocks.randomFill.mockResolvedValue({ assignments: [] });
+  mocks.resetFixtures.mockResolvedValue({});
 });
 
 describe('LeagueScheduleBoard — 렌더', () => {
@@ -505,5 +510,45 @@ describe('LeagueScheduleBoard — 태블릿(768~1023)', () => {
     mocks.trayProps.length = 0;
     renderBoard();
     expect(lastTray().collapsible).toBe(false);
+  });
+});
+
+describe('LeagueScheduleBoard — 자리 교환 및 일정 초기화', () => {
+  it('이미 다른 자리에 들어간 팀을 다른 자리에 드롭하면 swapSlotId 와 expectedRegistrationId 로 2-슬롯 교환한다', async () => {
+    renderBoard();
+    const target = within(cardOf('사자FC 대 호랑이FC 경기')).getByRole('button', { name: '원정 호랑이FC' });
+    // r3(사자FC)는 s3 에 있고 target 은 s4(r2) 다.
+    fireEvent.drop(target, {
+      dataTransfer: { getData: (type: string) => (type === REGISTRATION_DRAG_MIME ? 'r3' : '') },
+    });
+
+    await waitFor(() =>
+      expect(mocks.assign).toHaveBeenCalledWith({
+        slotId: 's4',
+        registrationId: 'r3',
+        swapSlotId: 's3',
+        expectedRegistrationId: 'r2',
+      }),
+    );
+    expect(showToast).toHaveBeenCalledWith('자리를 바꿨어요.', 'success');
+  });
+
+  it('모든 경기가 시작 전이면 일정 초기화 버튼을 보이고, 확인 후 초기화 API 를 부른다', async () => {
+    const unstartedFixtures: V1LeagueFixture[] = [
+      fixture({ teamMatchId: 'fx-empty', homeTeamId: null, awayTeamId: null, homeSlotId: 's1', awaySlotId: 's2' }),
+    ];
+    renderBoard({ fixtures: unstartedFixtures });
+
+    fireEvent.click(screen.getByRole('button', { name: '일정 초기화' }));
+    const dialog = await screen.findByRole('dialog', { name: '일정을 초기화할까요?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: '초기화' }));
+
+    await waitFor(() => expect(mocks.resetFixtures).toHaveBeenCalledTimes(1));
+    expect(showToast).toHaveBeenCalledWith('일정을 초기화했어요.', 'success');
+  });
+
+  it('시작했거나 결과가 있는 경기가 있으면 일정 초기화 버튼이 보이지 않는다', () => {
+    renderBoard(); // FIXTURES 에 OFFICIAL_QUICK 포함
+    expect(screen.queryByRole('button', { name: '일정 초기화' })).toBeNull();
   });
 });

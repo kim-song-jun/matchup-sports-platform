@@ -32,7 +32,7 @@ function setup() {
   );
   const change = (
     current: { hostTeamId: string | null; approvedApplicantTeamId: string | null; homeSlotId?: string | null; awaySlotId?: string | null },
-    dto: { homeTeamId?: string; awayTeamId?: string },
+    dto: { homeTeamId?: string | null; awayTeamId?: string | null },
   ) =>
     (service as unknown as {
       changeFixtureTeamsInTx: (tx: unknown, admin: V1ActiveAdmin, teamMatch: unknown, dto: unknown) => Promise<boolean>;
@@ -71,6 +71,22 @@ describe('LeagueMatchAdminService.changeFixtureTeamsInTx', () => {
       .rejects.toMatchObject({ response: { code: 'LEAGUE_TEAM_INVALID' } });
     await expect(change({ hostTeamId: 'team-a', approvedApplicantTeamId: 'team-b', homeSlotId: 'slot-1' }, { homeTeamId: 'team-c' }))
       .rejects.toMatchObject({ response: { code: 'SLOT_LINKED' } });
+    await expect(change({ hostTeamId: 'team-a', approvedApplicantTeamId: 'team-b', awaySlotId: 'slot-2' }, { awayTeamId: null }))
+      .rejects.toMatchObject({ response: { code: 'SLOT_LINKED' } });
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('null을 보내면 해당 사이드를 미정으로 비울 수 있다', async () => {
+    const { change } = setup();
+    await expect(change({ hostTeamId: 'team-a', approvedApplicantTeamId: 'team-b' }, { awayTeamId: null })).resolves.toBe(true);
+    expect(calls()).toEqual(['AWAY:null']);
+
+    assign.mockClear();
+    await expect(change({ hostTeamId: 'team-a', approvedApplicantTeamId: 'team-b' }, { homeTeamId: null, awayTeamId: null })).resolves.toBe(true);
+    expect(calls()).toEqual(['HOME:null', 'AWAY:null']);
+
+    assign.mockClear();
+    await expect(change({ hostTeamId: 'team-a', approvedApplicantTeamId: 'team-b' }, { homeTeamId: 'team-b', awayTeamId: null })).resolves.toBe(true);
+    expect(calls()).toEqual(['AWAY:null', 'HOME:reg-b']);
   });
 });

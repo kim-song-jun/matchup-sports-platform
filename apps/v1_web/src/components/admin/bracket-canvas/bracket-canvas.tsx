@@ -12,7 +12,7 @@ import {
   type CanvasEdgeKind,
   type SideKey,
 } from '@/lib/bracket-canvas-layout';
-import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
+import { REGISTRATION_DRAG_MIME, SOURCE_SLOT_DRAG_MIME } from './bracket-canvas-dnd';
 import { competitionMatchLabel } from '@/lib/tournament-round-label';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketSlot, V1AdminTournamentRegistration, V1SixTeamBracket } from '@/types/api';
 import { SixTeamAdminBracket } from './six-team-admin-bracket';
@@ -38,7 +38,7 @@ export type BracketCanvasProps = {
   onSelectFixture: (fixtureId: string) => void;
   onSelectManualBye?: (groupId: string, id: string) => void;
   onSelectBye?: (slotId: string) => void;
-  onAssignSlot: (slotId: string, registrationId: string) => void;
+  onAssignSlot: (slotId: string, registrationId: string, sourceSlotId?: string) => void;
   onAssignDirect: (fixtureId: string, side: SideKey, registrationId: string) => void;
 };
 
@@ -340,18 +340,29 @@ function SingleBracketCanvas({
           const slot = slotsById.get(position.slotId);
           if (!slot) return null;
           const assignable = canWrite && !lockedSlotIds.has(slot.id) && isSlotAssignable(slot);
+          const draggable = assignable && slot.registrationId !== null;
           return <button key={slot.id} type="button" aria-label={`부전승 ${slot.teamName ?? slot.label} 편집`}
+            draggable={draggable}
+            onDragStart={draggable ? (event) => {
+              event.dataTransfer.setData(REGISTRATION_DRAG_MIME, slot.registrationId!);
+              event.dataTransfer.setData(SOURCE_SLOT_DRAG_MIME, slot.id);
+              event.dataTransfer.effectAllowed = 'move';
+            } : undefined}
             onClick={() => {
-              if (assignable && pendingRegistrationId !== null) { onAssignSlot(slot.id, pendingRegistrationId); return; }
+              if (assignable && pendingRegistrationId !== null && pendingRegistrationId !== slot.registrationId) { onAssignSlot(slot.id, pendingRegistrationId); return; }
               if (onSelectBye) onSelectBye(slot.id); else onSelectFixture(position.fixtureId);
             }}
             onDragOver={assignable ? (event) => event.preventDefault() : undefined}
             onDrop={assignable ? (event) => {
               event.preventDefault();
               const registrationId = event.dataTransfer.getData(REGISTRATION_DRAG_MIME);
-              if (registrationId !== '') onAssignSlot(slot.id, registrationId);
+              const sourceSlotId = event.dataTransfer.getData(SOURCE_SLOT_DRAG_MIME);
+              if (registrationId !== '') {
+                if (sourceSlotId) onAssignSlot(slot.id, registrationId, sourceSlotId);
+                else onAssignSlot(slot.id, registrationId);
+              }
             } : undefined}
-            className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-[var(--blue500)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500"
+            className={`tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-[var(--blue500)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500${draggable ? ' cursor-grab' : ''}`}
             style={{ left: position.x, top: position.y, width: position.width, height: position.height, background: slot.registrationId !== null ? 'var(--blue50)' : undefined }}>
             <span className="inline-flex w-fit items-center rounded-md bg-[var(--tint-blue)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">부전승</span><span className="tm-text-label truncate font-semibold">{slot.teamName ?? slot.label}</span>
           </button>;
@@ -372,7 +383,7 @@ function SingleBracketCanvas({
               }}
               selected={fixture.id === selectedFixtureId}
               filterMatch={filterMatchIds?.has(fixture.id)}
-              canWrite={canWrite && !groups.some(group => group.id === fixture.groupId && group.bracketTrack && !['overall', 'upper', 'lower'].includes(group.bracketTrack))}
+              canWrite={canWrite && !groups.some(group => group.id === fixture.groupId && group.bracketTrack && !group.bracketTrack.startsWith('stage:') && !['overall', 'upper', 'lower'].includes(group.bracketTrack))}
               pendingRegistrationId={pendingRegistrationId}
               onSelect={onSelectFixture}
               onAssign={onAssignSlot}

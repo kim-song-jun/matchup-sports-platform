@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BRACKET_TEMPLATE_MAX_FIXTURES, exceedsFixtureLimit, groupKnockoutShapes, planBracketTemplateCounts, recommendedKnockoutSize } from './bracket-template-counts';
+import { BRACKET_TEMPLATE_MAX_FIXTURES, FLEXIBLE_KNOCKOUT_MAX_TEAMS, exceedsFixtureLimit, flexibleKnockoutCounts, groupKnockoutShapes, planBracketTemplateCounts, recommendedKnockoutSize } from './bracket-template-counts';
 
 describe('planBracketTemplateCounts', () => {
   it.each([
@@ -78,5 +78,17 @@ describe('exceedsFixtureLimit', () => {
     expect(BRACKET_TEMPLATE_MAX_FIXTURES).toBe(240);
     expect(exceedsFixtureLimit(planBracketTemplateCounts({ kind: 'league', teamCount: 16, legs: 2 })!)).toBe(false);
     expect(exceedsFixtureLimit(planBracketTemplateCounts({ kind: 'league', teamCount: 17, legs: 2 })!)).toBe(true);
+  });
+});
+
+describe('flexibleKnockoutCounts — 2..128팀 자유 토너먼트 계산', () => {
+  it('128강·100팀·2팀의 경기·부전승·그룹 수를 정확히 계산하고 범위 밖은 null 이다', () => {
+    expect(FLEXIBLE_KNOCKOUT_MAX_TEAMS).toBe(128);
+    expect(flexibleKnockoutCounts(128, false)).toEqual({ groups: 7, slots: 128, fixtures: 127, edges: 126, width: 128, byes: 0 });
+    expect(flexibleKnockoutCounts(128, true)).toEqual({ groups: 8, slots: 128, fixtures: 128, edges: 128, width: 128, byes: 0 });
+    expect(flexibleKnockoutCounts(100, false)).toEqual({ groups: 7, slots: 100, fixtures: 99, edges: 98, width: 128, byes: 28 });
+    expect(flexibleKnockoutCounts(2, true)).toEqual({ groups: 1, slots: 2, fixtures: 1, edges: 0, width: 2, byes: 0 });
+    expect(flexibleKnockoutCounts(1)).toBeNull();
+    expect(flexibleKnockoutCounts(129)).toBeNull();
   });
 });

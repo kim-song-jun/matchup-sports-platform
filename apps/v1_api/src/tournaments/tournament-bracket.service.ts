@@ -6,6 +6,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import {
   Prisma,
   V1CompetitionKind,
@@ -71,7 +72,6 @@ import { lockCompetitionForBracketMutationInTx } from './slots/competition-brack
 import { lockGameRows } from '../games/roster/game-row-lock';
 import { updateTournamentMatchInTx } from './tournament-match-update';
 import { acceptsBracketSource } from './tournament-bracket-phases';
-import { assertSameBracketTrack } from './bracket-track';
 import { assertBracketTrackRegistrationEligible } from './slots/bracket-track-eligibility';
 import { PLACE_SELECT } from '../places/place-select';
 import { rejectPartialPlaceUpdate, resolvePlaceSnapshot, toPlaceView, type PlaceView } from '../places/place-snapshot';
@@ -518,8 +518,8 @@ export class TournamentBracketService {
       if (!group) throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: '해당 대회의 조를 찾을 수 없어요.' });
       if (group.bracketTrack && !['overall', 'upper', 'lower'].includes(group.bracketTrack)) throw new ConflictException({ code: 'MULTI_FINAL_SELECTION_REQUIRED', message: '예선·토너먼트 설정에서 부전승을 포함한 대진을 생성해 주세요.' });
       const limits: Record<string, { teams: number; byes: number }> = {
-        round64: { teams: 64, byes: 32 }, round32: { teams: 32, byes: 16 }, round16: { teams: 16, byes: 8 },
-        round12: { teams: 12, byes: 4 }, quarter: { teams: 8, byes: 4 }, semi: { teams: 4, byes: 2 },
+        round128: { teams: 128, byes: 64 }, round64: { teams: 64, byes: 32 }, round32: { teams: 32, byes: 16 },
+        round16: { teams: 16, byes: 8 }, round12: { teams: 12, byes: 4 }, quarter: { teams: 8, byes: 4 }, semi: { teams: 4, byes: 2 },
       };
       const limit = limits[group.phase];
       if (!limit) throw new BadRequestException({ code: 'BYE_PHASE_INVALID', message: '부전승은 결승 이전의 토너먼트 단계에서 등록할 수 있어요.' });
@@ -794,7 +794,7 @@ export class TournamentBracketService {
           });
         }
       }
-      if (dto.groupId && group && ['round64', 'round32', 'round16', 'round12', 'quarter', 'semi'].includes(group.phase)) {
+      if (dto.groupId && group && ['round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi'].includes(group.phase)) {
         const byeTeam = await tx.v1TournamentGroupTeam.findFirst({ where: {
           groupId: dto.groupId, isBye: true,
           registrationId: { in: [dto.homeRegistrationId, dto.awayRegistrationId].filter((id): id is string => typeof id === 'string') },
@@ -1033,7 +1033,7 @@ export class TournamentBracketService {
     });
   }
 
-  /** Persist the next match's HOME/AWAY source. Existing result projection owns promotion. */
+  /** Persist the next match's HOME/AWAY source (WINNER or LOSER DAG). Existing result projection owns promotion. */
   async updateBracketSources(user: V1AuthUser, fixtureId: string, dto: UpdateBracketSourcesDto) {
     const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { fixtureId });
     const initial = await this.prisma.v1TournamentMatchDetails.findUnique({ where: { teamMatchId: fixtureId }, select: { tournamentId: true } });
@@ -1050,30 +1050,59 @@ export class TournamentBracketService {
         if (!pool || pool.format !== 'knockout' || !['draft', 'open', 'closed', 'in_progress'].includes(stagedTournament.status)) throw new ConflictException({ code: 'BRACKET_SOURCE_LOCKED', message: '종료 전 토너먼트 편성에서만 경기 연결을 수정할 수 있어요.' });
         if (pool.seeding === 'cross_group_top_three' || pool.sixTeamFinalBye) throw new ConflictException({ code: 'STAGE_SEEDING_LOCKED', message: '자동 진출 규칙의 연결을 유지해야 해요. 교차 시드 또는 6강 결승 직행 관리에서 변경해 주세요.' });
       }
-      const old = await tx.v1TournamentMatchAdvancementEdge.findMany({ where: { targetTeamMatchId: fixtureId } });
-      const desired = (['HOME', 'AWAY'] as const).map((side) => ({ side, id: (side === 'HOME' ? dto.homeSourceFixtureId : dto.awaySourceFixtureId) === undefined
-        ? old.find((edge) => edge.targetSide === side)?.sourceTeamMatchId ?? null
-        : (side === 'HOME' ? dto.homeSourceFixtureId : dto.awaySourceFixtureId) ?? null }));
-      const ids = [...new Set([fixtureId, ...old.map((edge) => edge.sourceTeamMatchId), ...desired.flatMap((source) => source.id ? [source.id] : [])])].sort();
-      // Result projection locks the source Game before downstream Games. Validate
-      // the phase graph before taking any locks, then use that same direction;
-      // UUID ordering across phases can deadlock with officialization.
+      const allEdges = await tx.v1TournamentMatchAdvancementEdge.findMany({ where: { tournamentId: initial.tournamentId } });
+      const old = allEdges.filter((edge) => edge.targetTeamMatchId === fixtureId);
+      const rawDesired = (['HOME', 'AWAY'] as const).map((side) => {
+        const dtoId = side === 'HOME' ? dto.homeSourceFixtureId : dto.awaySourceFixtureId;
+        const dtoOutcome = side === 'HOME' ? dto.homeSourceOutcome : dto.awaySourceOutcome;
+        const existingEdge = old.find((edge) => edge.targetSide === side);
+        if (dtoId === undefined) {
+          return {
+            side,
+            id: existingEdge?.sourceTeamMatchId ?? null,
+            outcome: dtoOutcome ?? existingEdge?.sourceOutcome ?? null,
+          };
+        }
+        return { side, id: dtoId ?? null, outcome: dtoOutcome ?? null };
+      });
+      const ids = [...new Set([fixtureId, ...old.map((edge) => edge.sourceTeamMatchId), ...rawDesired.flatMap((source) => source.id ? [source.id] : [])])].sort();
       const phases = await tx.v1TournamentMatchDetails.findMany({
         where: { tournamentId: initial.tournamentId, teamMatchId: { in: ids }, teamMatch: { deletedAt: null } },
         select: { teamMatchId: true, group: { select: { phase: true, bracketTrack: true } } },
       });
       if (phases.length !== ids.length) throw new BadRequestException({ code: 'BRACKET_SOURCE_INVALID', message: '같은 대회의 삭제되지 않은 경기만 연결할 수 있어요.' });
       const targetPhase = phases.find((match) => match.teamMatchId === fixtureId)?.group?.phase;
-      const targetTrack = phases.find((match) => match.teamMatchId === fixtureId)?.group?.bracketTrack ?? 'overall';
-      const upstreamIds = ids.filter((id) => id !== fixtureId);
-      for (const sourceId of desired.flatMap((source) => source.id === null ? [] : [source.id])) {
-        const sourceTrack = phases.find((match) => match.teamMatchId === sourceId)?.group?.bracketTrack ?? 'overall';
-        assertSameBracketTrack(sourceTrack, targetTrack);
+      const defaultOutcome: 'WINNER' | 'LOSER' = targetPhase === 'third_place' ? 'LOSER' : 'WINNER';
+      const desired = rawDesired.map((entry) => ({
+        side: entry.side,
+        id: entry.id,
+        outcome: entry.id === null ? null : (entry.outcome ?? defaultOutcome),
+      }));
+      // DAG cycle check before acquiring Game row locks.
+      const outgoing = new Map<string, string[]>();
+      for (const edge of allEdges) {
+        if (edge.targetTeamMatchId === fixtureId) continue;
+        const list = outgoing.get(edge.sourceTeamMatchId) ?? [];
+        list.push(edge.targetTeamMatchId);
+        outgoing.set(edge.sourceTeamMatchId, list);
       }
-      if (desired.some((source) => source.id === fixtureId) || upstreamIds.some((id) => {
-        const phase = phases.find((match) => match.teamMatchId === id)?.group?.phase;
-        return !acceptsBracketSource(targetPhase, phase);
-      })) throw new BadRequestException({ code: 'BRACKET_SOURCE_PHASE_INVALID', message: '바로 이전 단계의 경기만 연결할 수 있어요. 3·4위전은 4강 패자를 연결해요.' });
+      const reachableFromTarget = new Set<string>([fixtureId]);
+      const queue: string[] = [fixtureId];
+      while (queue.length > 0) {
+        const current = queue.shift()!;
+        for (const nextId of outgoing.get(current) ?? []) {
+          if (!reachableFromTarget.has(nextId)) {
+            reachableFromTarget.add(nextId);
+            queue.push(nextId);
+          }
+        }
+      }
+      const picked = desired.filter((source): source is { side: 'HOME' | 'AWAY'; id: string; outcome: 'WINNER' | 'LOSER' } => source.id !== null && source.outcome !== null);
+      if (picked.some((source) => reachableFromTarget.has(source.id))) {
+        throw new BadRequestException({ code: 'BRACKET_SOURCE_CYCLE', message: '순환 연결이 생기는 경기는 연결할 수 없어요.' });
+      }
+      if (picked.length === 2 && picked[0].id === picked[1].id) throw new BadRequestException({ code: 'BRACKET_SOURCE_INVALID', message: '양쪽 자리에 같은 경기를 연결할 수 없어요.' });
+      const upstreamIds = ids.filter((id) => id !== fixtureId);
       if (upstreamIds.length) await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id IN (${Prisma.join(upstreamIds)}) ORDER BY id FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ${fixtureId} FOR UPDATE`;
       await tx.$queryRaw`SELECT team_match_id FROM v1_tournament_match_details WHERE tournament_id = ${initial.tournamentId} AND team_match_id IN (${Prisma.join(ids)}) ORDER BY team_match_id FOR UPDATE`;
@@ -1087,23 +1116,220 @@ export class TournamentBracketService {
         throw new ConflictException({ code: 'BRACKET_SOURCE_LOCKED', message: '연결은 모든 대상 경기가 시작되기 전에 설정해 주세요. 홈·어웨이 2차전 연결은 지원하지 않아요.' });
       }
       const target = matches.find((match) => match.teamMatchId === fixtureId)!;
-      const outcome = target.group?.phase === 'third_place' ? 'LOSER' as const : 'WINNER' as const;
-      const picked = desired.filter((source): source is { side: 'HOME' | 'AWAY'; id: string } => source.id !== null);
-      if (picked.length === 2 && picked[0].id === picked[1].id) throw new BadRequestException({ code: 'BRACKET_SOURCE_INVALID', message: '양쪽 자리에 같은 경기를 연결할 수 없어요.' });
       for (const source of picked) {
-        const sourceMatch = matches.find((match) => match.teamMatchId === source.id)!;
-        if (!target.group || !acceptsBracketSource(target.group.phase, sourceMatch.group?.phase)) throw new BadRequestException({ code: 'BRACKET_SOURCE_PHASE_INVALID', message: '바로 이전 단계의 경기만 연결할 수 있어요. 3·4위전은 4강 패자를 연결해요.' });
         const registrationId = source.side === 'HOME' ? target.homeRegistrationId : target.awayRegistrationId;
         if (registrationId !== null) throw new ConflictException({ code: 'BRACKET_SOURCE_SLOT_ASSIGNED', message: '진출 경기를 연결할 자리는 팀을 미정으로 설정해 주세요.' });
-        const occupied = await tx.v1TournamentMatchAdvancementEdge.findFirst({ where: { sourceTeamMatchId: source.id, sourceOutcome: outcome, targetTeamMatchId: { not: fixtureId } } });
+        const occupied = await tx.v1TournamentMatchAdvancementEdge.findFirst({ where: { sourceTeamMatchId: source.id, sourceOutcome: source.outcome, targetTeamMatchId: { not: fixtureId } } });
         if (occupied) throw new ConflictException({ code: 'BRACKET_SOURCE_ALREADY_LINKED', message: '이미 다른 경기에 진출하도록 연결된 경기예요.' });
       }
       await tx.v1TournamentMatchAdvancementEdge.deleteMany({ where: { targetTeamMatchId: fixtureId } });
-      for (const source of picked) await tx.v1TournamentMatchAdvancementEdge.create({ data: { tournamentId: initial.tournamentId, sourceTeamMatchId: source.id, sourceOutcome: outcome, targetTeamMatchId: fixtureId, targetSide: source.side } });
-      const bracketSources = picked.map((source) => ({ fixtureId: source.id, side: source.side, outcome }));
+      for (const source of picked) await tx.v1TournamentMatchAdvancementEdge.create({ data: { tournamentId: initial.tournamentId, sourceTeamMatchId: source.id, sourceOutcome: source.outcome, targetTeamMatchId: fixtureId, targetSide: source.side } });
+      const bracketSources = picked.map((source) => ({ fixtureId: source.id, side: source.side, outcome: source.outcome }));
       await this.adminContext.logAdminAction(admin, { action: 'tournament.bracket.sources.update', targetType: 'team_match', targetId: fixtureId, beforeJson: old, afterJson: bracketSources }, tx);
       if (stagedTournament?.stagePlan) await tx.v1Tournament.update({ where: { id: initial.tournamentId }, data: { stagePlanRevision: { increment: 1 } } });
       return { fixtureId, bracketSources };
+    });
+  }
+
+  /** 시작 전 경기의 홈·원정 자리·팀·라벨·게임 사이드·진출 연결 방향을 원자적으로 맞바꾼다. */
+  async swapFixtureSides(user: V1AuthUser, fixtureId: string) {
+    const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { fixtureId });
+    const initial = await this.prisma.v1TournamentMatchDetails.findUnique({ where: { teamMatchId: fixtureId }, select: { tournamentId: true } });
+    if (!initial) throw new NotFoundException({ code: 'FIXTURE_NOT_FOUND', message: '경기를 찾을 수 없어요.' });
+    const tournament = await this.loadTournament(initial.tournamentId);
+    if (tournament.sixTeamBracket != null) {
+      throw new ConflictException({ code: 'FIXTURE_SIDE_SWAP_UNSUPPORTED', message: '6강 결승 직행 대진에서는 홈·원정 맞바꾸기를 지원하지 않아요.' });
+    }
+    return this.prisma.$transaction(async (tx) => {
+      await lockCompetitionForBracketMutationInTx(tx, tournament);
+      await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ${fixtureId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ${fixtureId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT team_match_id FROM v1_tournament_match_details WHERE tournament_id = ${initial.tournamentId} AND team_match_id = ${fixtureId} FOR UPDATE`;
+      const detail = await tx.v1TournamentMatchDetails.findFirst({
+        where: { tournamentId: initial.tournamentId, teamMatchId: fixtureId },
+        include: {
+          group: { select: { phase: true } },
+          teamMatch: {
+            include: {
+              homeSlot: { include: { group: { select: { phase: true } } } },
+              awaySlot: { include: { group: { select: { phase: true } } } },
+              game: { include: { _count: { select: { events: true } }, sides: true } },
+            },
+          },
+        },
+      });
+      if (!detail || detail.teamMatch.deletedAt !== null) {
+        throw new NotFoundException({ code: 'FIXTURE_NOT_FOUND', message: '경기를 찾을 수 없어요.' });
+      }
+      if (!['matched', 'scheduled'].includes(detail.teamMatch.status)) {
+        throw new ConflictException({ code: 'FIXTURE_NOT_SWAPPABLE', message: '취소됐거나 끝난 경기는 홈·원정을 바꿀 수 없어요.' });
+      }
+      const game = detail.teamMatch.game;
+      if (!game || game.sourceType !== V1GameSourceType.TEAM_MATCH) {
+        throw new ConflictException({ code: 'TOURNAMENT_MATCH_GAME_MISSING', message: '대회 경기의 정본 TeamMatch 게임을 찾을 수 없어요.' });
+      }
+      if (game.currentOfficialRevisionId !== null) {
+        throw new ConflictException({ code: 'FIXTURE_HAS_RESULT', message: '결과가 확정된 경기는 홈·원정을 바꿀 수 없어요.' });
+      }
+      if (game.state !== 'SCHEDULED' || (game._count?.events ?? 0) > 0) {
+        throw new ConflictException({ code: 'FIXTURE_ALREADY_STARTED', message: '진행 중이거나 기록이 있는 경기는 홈·원정을 바꿀 수 없어요.' });
+      }
+
+      const incoming = await tx.v1TournamentMatchAdvancementEdge.findMany({ where: { targetTeamMatchId: fixtureId } });
+      // Legacy round12 BYE slots encode target side in sortOrder parity.
+      for (const [slot, newSide] of [
+        [detail.teamMatch.homeSlot, 'AWAY'] as const,
+        [detail.teamMatch.awaySlot, 'HOME'] as const,
+      ]) {
+        if (!slot || slot.kind !== 'BYE' || slot.byeSortOrder == null || slot.groupId === null || slot.group?.phase !== 'round12') continue;
+        const nextSortOrder = Math.floor(slot.byeSortOrder / 2) * 2 + (newSide === 'AWAY' ? 1 : 0);
+        if (nextSortOrder === slot.byeSortOrder) continue;
+        const [occupied, occupiedEmpty] = await Promise.all([
+          tx.v1TournamentGroupTeam.findFirst({ where: { groupId: slot.groupId, isBye: true, sortOrder: nextSortOrder } }),
+          tx.v1TournamentByeSlot.findUnique({ where: { groupId_sortOrder: { groupId: slot.groupId, sortOrder: nextSortOrder } } }),
+        ]);
+        if (occupied || occupiedEmpty) {
+          throw new ConflictException({ code: 'BYE_POSITION_OCCUPIED', message: '이 위치에 다른 부전승이 있어요.' });
+        }
+        await tx.v1TournamentGroupTeam.updateMany({ where: { groupId: slot.groupId, isBye: true, sortOrder: slot.byeSortOrder }, data: { sortOrder: nextSortOrder } });
+        await tx.v1TournamentByeSlot.updateMany({ where: { groupId: slot.groupId, sortOrder: slot.byeSortOrder }, data: { sortOrder: nextSortOrder } });
+        await tx.v1TournamentSlot.update({ where: { id: slot.id }, data: { byeSortOrder: nextSortOrder } });
+      }
+
+      if (incoming.length > 0) {
+        await tx.v1TournamentMatchAdvancementEdge.deleteMany({ where: { targetTeamMatchId: fixtureId } });
+        for (const edge of incoming) {
+          await tx.v1TournamentMatchAdvancementEdge.create({
+            data: {
+              tournamentId: detail.tournamentId,
+              sourceTeamMatchId: edge.sourceTeamMatchId,
+              sourceOutcome: edge.sourceOutcome,
+              targetTeamMatchId: edge.targetTeamMatchId,
+              targetSide: edge.targetSide === 'HOME' ? 'AWAY' : 'HOME',
+            },
+          });
+        }
+      }
+
+      await tx.v1TournamentMatchDetails.update({
+        where: { teamMatchId: fixtureId },
+        data: {
+          homeRegistrationId: detail.awayRegistrationId,
+          awayRegistrationId: detail.homeRegistrationId,
+          homeDisplayLabel: detail.awayDisplayLabel,
+          awayDisplayLabel: detail.homeDisplayLabel,
+        },
+      });
+      await tx.v1TeamMatch.update({
+        where: { id: fixtureId },
+        data: {
+          hostTeamId: detail.teamMatch.approvedApplicantTeamId,
+          approvedApplicantTeamId: detail.teamMatch.hostTeamId,
+          homeSlotId: detail.teamMatch.awaySlotId,
+          awaySlotId: detail.teamMatch.homeSlotId,
+        },
+      });
+
+      const txAny = tx as unknown as {
+        v1GameSide?: { findMany?: Prisma.TransactionClient['v1GameSide']['findMany']; update: Prisma.TransactionClient['v1GameSide']['update'] };
+        v1GameLineup?: { updateMany?: Prisma.TransactionClient['v1GameLineup']['updateMany'] };
+        v1GameParticipant?: { updateMany?: Prisma.TransactionClient['v1GameParticipant']['updateMany'] };
+        v1GameRosterAdjustment?: { findMany?: Prisma.TransactionClient['v1GameRosterAdjustment']['findMany']; update?: Prisma.TransactionClient['v1GameRosterAdjustment']['update'] };
+        v1GameRosterRole?: { findMany?: Prisma.TransactionClient['v1GameRosterRole']['findMany']; update?: Prisma.TransactionClient['v1GameRosterRole']['update'] };
+        v1TeamTacticsBoard?: { findMany?: Prisma.TransactionClient['v1TeamTacticsBoard']['findMany']; update?: Prisma.TransactionClient['v1TeamTacticsBoard']['update'] };
+        v1TeamTacticsBoardEntry?: { findMany?: Prisma.TransactionClient['v1TeamTacticsBoardEntry']['findMany']; updateMany?: Prisma.TransactionClient['v1TeamTacticsBoardEntry']['updateMany'] };
+      };
+      const sides = txAny.v1GameSide?.findMany
+        ? await txAny.v1GameSide.findMany({ where: { gameId: game.id }, select: { id: true, sideKey: true, teamId: true, displayNameSnapshot: true } })
+        : game.sides;
+      const homeSide = sides.find((side) => side.sideKey === V1GameSideKey.HOME);
+      const awaySide = sides.find((side) => side.sideKey === V1GameSideKey.AWAY);
+      if (homeSide && awaySide && txAny.v1GameSide?.update) {
+        const prevHomeTeamId = homeSide.teamId;
+        const prevAwayTeamId = awaySide.teamId;
+        const homeSnapshot = (homeSide as { displayNameSnapshot?: string }).displayNameSnapshot;
+        const awaySnapshot = (awaySide as { displayNameSnapshot?: string }).displayNameSnapshot;
+        await txAny.v1GameSide.update({
+          where: { id: homeSide.id },
+          data: { teamId: prevAwayTeamId, displayNameSnapshot: prevAwayTeamId === null ? '홈 팀 미정' : (awaySnapshot ?? '어웨이 팀 미정') },
+        });
+        await txAny.v1GameSide.update({
+          where: { id: awaySide.id },
+          data: { teamId: prevHomeTeamId, displayNameSnapshot: prevHomeTeamId === null ? '어웨이 팀 미정' : (homeSnapshot ?? '홈 팀 미정') },
+        });
+        const tempSideId = `swap:${randomUUID()}`;
+        if (txAny.v1GameLineup?.updateMany) {
+          await txAny.v1GameLineup.updateMany({ where: { gameId: game.id, sideId: homeSide.id }, data: { sideId: tempSideId } });
+          await txAny.v1GameLineup.updateMany({ where: { gameId: game.id, sideId: awaySide.id }, data: { sideId: homeSide.id } });
+          await txAny.v1GameLineup.updateMany({ where: { gameId: game.id, sideId: tempSideId }, data: { sideId: awaySide.id } });
+        }
+        if (txAny.v1GameParticipant?.updateMany) {
+          await txAny.v1GameParticipant.updateMany({ where: { gameId: game.id, sideId: homeSide.id }, data: { sideId: tempSideId } });
+          await txAny.v1GameParticipant.updateMany({ where: { gameId: game.id, sideId: awaySide.id }, data: { sideId: homeSide.id } });
+          await txAny.v1GameParticipant.updateMany({ where: { gameId: game.id, sideId: tempSideId }, data: { sideId: awaySide.id } });
+        }
+        if (txAny.v1GameRosterAdjustment?.findMany && txAny.v1GameRosterAdjustment.update) {
+          const adjustments = await txAny.v1GameRosterAdjustment.findMany({ where: { gameId: game.id, sideId: { in: [homeSide.id, awaySide.id] } }, select: { id: true, sideId: true } });
+          for (const adj of adjustments) {
+            await txAny.v1GameRosterAdjustment.update({ where: { id: adj.id }, data: { sideId: adj.sideId === homeSide.id ? awaySide.id : homeSide.id } });
+          }
+        }
+        if (txAny.v1GameRosterRole?.findMany && txAny.v1GameRosterRole.update) {
+          const roles = await txAny.v1GameRosterRole.findMany({ where: { gameId: game.id, sideId: { in: [homeSide.id, awaySide.id] } }, select: { sideId: true, teamId: true, userId: true } });
+          for (const role of roles) {
+            await txAny.v1GameRosterRole.update({
+              where: { gameId_sideId_teamId_userId: { gameId: game.id, sideId: role.sideId, teamId: role.teamId, userId: role.userId } },
+              data: { sideId: role.sideId === homeSide.id ? awaySide.id : homeSide.id },
+            });
+          }
+        }
+        if (txAny.v1TeamTacticsBoard?.findMany && txAny.v1TeamTacticsBoard.update) {
+          const boards = await txAny.v1TeamTacticsBoard.findMany({
+            where: { gameId: game.id, sideId: { in: [homeSide.id, awaySide.id] } },
+            select: { id: true, sideId: true, teamId: true, formation: true, updatedByUserId: true },
+          });
+          if (boards.length === 1) {
+            await txAny.v1TeamTacticsBoard.update({ where: { id: boards[0].id }, data: { sideId: boards[0].sideId === homeSide.id ? awaySide.id : homeSide.id } });
+          } else if (boards.length === 2 && txAny.v1TeamTacticsBoardEntry?.findMany && txAny.v1TeamTacticsBoardEntry.updateMany) {
+            const [first, second] = boards;
+            const [firstEntries, secondEntries] = await Promise.all([
+              txAny.v1TeamTacticsBoardEntry.findMany({ where: { boardId: first.id }, select: { id: true } }),
+              txAny.v1TeamTacticsBoardEntry.findMany({ where: { boardId: second.id }, select: { id: true } }),
+            ]);
+            await txAny.v1TeamTacticsBoard.update({ where: { id: first.id }, data: { teamId: second.teamId, formation: second.formation, updatedByUserId: second.updatedByUserId, version: { increment: 1 } } });
+            await txAny.v1TeamTacticsBoard.update({ where: { id: second.id }, data: { teamId: first.teamId, formation: first.formation, updatedByUserId: first.updatedByUserId, version: { increment: 1 } } });
+            if (firstEntries.length > 0) await txAny.v1TeamTacticsBoardEntry.updateMany({ where: { id: { in: firstEntries.map((e) => e.id) } }, data: { boardId: second.id } });
+            if (secondEntries.length > 0) await txAny.v1TeamTacticsBoardEntry.updateMany({ where: { id: { in: secondEntries.map((e) => e.id) } }, data: { boardId: first.id } });
+          }
+        }
+      }
+      await tx.v1Game.update({ where: { id: game.id }, data: { version: { increment: 1 } } });
+      await this.adminContext.logAdminAction(admin, {
+        action: 'tournament.bracket.fixture.swap_sides',
+        targetType: 'team_match',
+        targetId: fixtureId,
+        beforeJson: {
+          homeRegistrationId: detail.homeRegistrationId,
+          awayRegistrationId: detail.awayRegistrationId,
+          homeSlotId: detail.teamMatch.homeSlotId,
+          awaySlotId: detail.teamMatch.awaySlotId,
+        },
+        afterJson: {
+          homeRegistrationId: detail.awayRegistrationId,
+          awayRegistrationId: detail.homeRegistrationId,
+          homeSlotId: detail.teamMatch.awaySlotId,
+          awaySlotId: detail.teamMatch.homeSlotId,
+        },
+      }, tx);
+      const updated = await tx.v1TournamentMatchDetails.findUniqueOrThrow({
+        where: { teamMatchId: fixtureId },
+        include: tournamentTeamMatchBracketInclude,
+      });
+      return {
+        ...serializeTournamentTeamMatchBracket(updated),
+        result: updated.teamMatch.game ? this.serializeOfficialResult(fixtureId, updated.teamMatch.game) : null,
+        videos: updated.teamMatch.videos,
+      };
     });
   }
 
@@ -1612,7 +1838,7 @@ export class TournamentBracketService {
       }
     }
 
-    const phaseOrder: Record<string, number> = { group: 0, round64: 0.25, round32: 0.5, round16: 1, round12: 2, quarter: 3, semi: 4, third_place: 5, final: 6 };
+    const phaseOrder: Record<string, number> = { group: 0, round128: 0.125, round64: 0.25, round32: 0.5, round16: 1, round12: 2, quarter: 3, semi: 4, third_place: 5, final: 6 };
     const orderedGroups = [...groups].sort((a, b) => (phaseOrder[a.phase] ?? 99) - (phaseOrder[b.phase] ?? 99) || a.sortOrder - b.sortOrder || a.id.localeCompare(b.id));
     const groupOrder = new Map(orderedGroups.map((group, index) => [group.id, index]));
     const finalConfig = tournament.multiFinals as unknown as FinalColorConfig | null;

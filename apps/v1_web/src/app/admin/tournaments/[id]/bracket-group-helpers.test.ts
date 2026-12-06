@@ -251,7 +251,7 @@ describe('computeQualifyingShortlist', () => {
 describe('GROUP_PHASE_TEMPLATES', () => {
   it('조별 다음 큰 결선 단계부터 표시한다', () => {
     expect(GROUP_PHASE_TEMPLATES.map((t) => [t.phase, t.label])).toEqual([
-      ['group', '조별'], ['round64', '64강'], ['round32', '32강'], ['round16', '16강'], ['round12', '12강'], ['quarter', '8강'],
+      ['group', '조별'], ['round128', '128강'], ['round64', '64강'], ['round32', '32강'], ['round16', '16강'], ['round12', '12강'], ['quarter', '8강'],
       ['semi', '준결승'], ['final', '결승'], ['third_place', '3위 결정전'],
     ]);
   });

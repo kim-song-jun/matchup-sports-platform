@@ -3,6 +3,9 @@ import type { BracketTemplateInput } from '@/types/api';
 /** 서버 `BRACKET_TEMPLATE_MAX_FIXTURES` 와 같은 값 — 넘으면 422 `BRACKET_TEMPLATE_TOO_LARGE`. */
 export const BRACKET_TEMPLATE_MAX_FIXTURES = 240;
 
+/** 유연 토너먼트(2~128팀, 128강 포함) 최대 정원. */
+export const FLEXIBLE_KNOCKOUT_MAX_TEAMS = 128;
+
 export type TemplatePlanCounts = { groups: number; slots: number; fixtures: number; edges: number };
 
 export type GroupKnockoutShape = {
@@ -84,4 +87,20 @@ export function planBracketTemplateCounts(input: BracketTemplateInput): Template
 
 export function exceedsFixtureLimit(counts: TemplatePlanCounts): boolean {
   return counts.fixtures > BRACKET_TEMPLATE_MAX_FIXTURES;
+}
+
+/** 2~128팀 자유 토너먼트의 그룹·자리·경기·연결 수를 계산한다. */
+export function flexibleKnockoutCounts(teamCount: number, thirdPlace = false): (TemplatePlanCounts & { width: number; byes: number }) | null {
+  if (!Number.isInteger(teamCount) || teamCount < 2 || teamCount > FLEXIBLE_KNOCKOUT_MAX_TEAMS) return null;
+  const width = 2 ** Math.ceil(Math.log2(teamCount));
+  const rounds = Math.log2(width);
+  const third = thirdPlace && teamCount >= 4 ? 1 : 0;
+  return {
+    groups: rounds + third,
+    slots: teamCount,
+    fixtures: teamCount - 1 + third,
+    edges: Math.max(0, teamCount - 2) + third * 2,
+    width,
+    byes: width - teamCount,
+  };
 }

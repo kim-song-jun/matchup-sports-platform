@@ -11,6 +11,7 @@ import { leagueViewKeys, v1Keys } from '@/lib/query-keys';
 import { randomUuid } from '@/lib/uuid';
 import type {
   V1AddBracketFixtureInput,
+  V1AdminBracketFixture,
   V1ApplyBracketTemplatePayload,
   V1ApplyBracketTemplateResult,
   V1CreateFixtureResponse,
@@ -19,6 +20,7 @@ import type {
   V1QuickResultScore,
   V1RandomFillResult,
 } from '@/types/api';
+import type { StagePlanView } from '@/types/stage-plan';
 import type {
   V1ApplyLeagueTemplatePayload,
   V1ApplyLeagueTemplateResult,
@@ -125,12 +127,69 @@ export function useV1SetBracketSources(tournamentId: string) {
       fixtureId,
       homeSourceFixtureId,
       awaySourceFixtureId,
+      homeSourceOutcome,
+      awaySourceOutcome,
     }: {
       fixtureId: string;
       homeSourceFixtureId: string | null;
       awaySourceFixtureId: string | null;
-    }) => v1Patch(`/admin/fixtures/${encodeURIComponent(fixtureId)}/bracket-sources`, { homeSourceFixtureId, awaySourceFixtureId }),
+      homeSourceOutcome?: 'WINNER' | 'LOSER';
+      awaySourceOutcome?: 'WINNER' | 'LOSER';
+    }) =>
+      v1Patch(`/admin/fixtures/${encodeURIComponent(fixtureId)}/bracket-sources`, {
+        homeSourceFixtureId,
+        awaySourceFixtureId,
+        ...(homeSourceOutcome !== undefined ? { homeSourceOutcome } : {}),
+        ...(awaySourceOutcome !== undefined ? { awaySourceOutcome } : {}),
+      }),
     onSuccess: () => invalidateCompetitionViews(queryClient, tournamentId, 'tournament'),
+  });
+}
+
+export const useV1UpdateBracketSources = useV1SetBracketSources;
+
+/** `POST /admin/fixtures/:fixtureId/swap-sides` — 시작 전 경기의 홈·원정 자리를 서로 바꾼다. */
+export function useV1SwapTournamentFixtureSides(tournamentId: string) {
+  const { v1Post } = useV1DataSource();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fixtureId: string) =>
+      v1Post<V1AdminBracketFixture>(`/admin/fixtures/${encodeURIComponent(fixtureId)}/swap-sides`),
+    onSuccess: async () => {
+      await Promise.all([
+        invalidateCompetitionViews(queryClient, tournamentId, 'tournament'),
+        queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) }),
+      ]);
+    },
+  });
+}
+
+export type AssignStageTeamsInput = {
+  expectedRevision: number;
+  poolKey: string;
+  registrationIds: Array<string | null>;
+  sourceVersion: string;
+  reason?: string;
+  acknowledgeStartedCorrection?: boolean;
+  draft?: boolean;
+  overrideCandidates?: boolean;
+};
+
+/** `PUT /admin/tournaments/:id/stages/assignment` — 캔버스에서 첫 단계·직접 배정 자리를 바로 저장한다. */
+export function useV1AssignStageTeams(tournamentId: string) {
+  const { v1Put } = useV1DataSource();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AssignStageTeamsInput) =>
+      v1Put<StagePlanView>(`/admin/tournaments/${encodeURIComponent(tournamentId)}/stages/assignment`, input),
+    onSuccess: async (data) => {
+      queryClient.setQueryData(['stages', tournamentId], data);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['stages', tournamentId] }),
+        invalidateCompetitionViews(queryClient, tournamentId, 'tournament'),
+        queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId) }),
+      ]);
+    },
   });
 }
 

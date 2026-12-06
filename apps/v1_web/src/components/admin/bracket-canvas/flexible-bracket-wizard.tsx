@@ -6,11 +6,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Shuffle } from 'lucide-react';
 import { AdminButton, AdminDialog } from '@/components/admin';
+import { ScopedLink } from '@/components/providers/navigation-scope';
 import { WizardStepper, type WizardStep } from '@/components/admin/wizard-stepper';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
 import { useV1ApplyBracketTemplate } from '@/hooks/use-v1-bracket-canvas';
 import { V1ApiError } from '@/lib/api-client';
+import { FLEXIBLE_KNOCKOUT_MAX_TEAMS, flexibleKnockoutCounts } from '@/lib/bracket-template-counts';
 import { extractErrorMessage } from '@/lib/error-message';
 import { randomUuid } from '@/lib/uuid';
 import { randomIndex } from '@/lib/random-index';
@@ -31,7 +33,6 @@ const inputClass = 'tm-input min-h-[44px] w-full';
 // `.tm-input` 은 층 밖에서 15px 을 지정해 Tailwind 유틸이 이길 수 없다. iOS 는 16px 미만 입력에 포커스하면 화면을 확대한다.
 const inputStyle = { fontSize: 'var(--font-size-input)' } as const;
 const draw = () => crypto.getRandomValues(new Uint32Array(1))[0];
-const MAX_TEAM_COUNT = 64;
 const KNOCKOUT_SHAPE_NOTE: Record<number, string> = {
   2: '결승만 — 2팀이 결승 1경기를 치러요.',
   3: '3팀 토너먼트 — 1팀은 부전승으로 결승에 올라가요.',
@@ -49,9 +50,10 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   const base = `/admin/tournaments/${encodeURIComponent(tournamentId)}/bracket/template`;
   const [step, setStep] = useState(0);
   const minCount = format === 'group_knockout' ? 4 : 2;
+  const maxCount = format === 'knockout' ? FLEXIBLE_KNOCKOUT_MAX_TEAMS : 64;
   const clampCount = (value?: number) => {
     if (!value || !Number.isInteger(value)) return 8;
-    return Math.min(MAX_TEAM_COUNT, Math.max(minCount, value));
+    return Math.min(maxCount, Math.max(minCount, value));
   };
   const initialTotal = clampCount(props.plannedTeamCount || props.confirmedTeamCount || 8);
   const [count, setCount] = useState(initialTotal);
@@ -124,7 +126,8 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
   const finalists = format === 'knockout' ? count : groups.reduce((sum, group) => sum + group.advanceCount, 0);
   useEffect(() => { if (finalists < 4) setThirdPlace(false); }, [finalists]);
   // 조별은 조 2개 이상·조당 2팀 이상이라 합계가 4팀 미만일 수 없다.
-  const validCount = Number.isInteger(count) && count >= minCount && count <= MAX_TEAM_COUNT;
+  const validCount = Number.isInteger(count) && count >= minCount && count <= maxCount;
+  const knockoutSummary = format === 'knockout' && validCount ? flexibleKnockoutCounts(count, thirdPlace) : null;
   const validGroups = format === 'knockout' || (total === count && groups.length >= 2 && groups.length <= 16
     && new Set(groups.map((group) => group.name.trim())).size === groups.length
     && groups.every((group) => group.name.trim() && Number.isInteger(group.capacity) && group.capacity >= 2 && group.capacity <= 8
@@ -144,7 +147,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
       !step1Edited &&
       Number.isInteger(nextCount) &&
       nextCount >= minCount &&
-      nextCount <= MAX_TEAM_COUNT
+      nextCount <= maxCount
     ) {
       setGroups((prev) =>
         distribute(nextCount, Math.max(2, Math.ceil(nextCount / 4))).map((group, idx) => ({
@@ -302,9 +305,9 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
             {draft.isError && <p role="alert">저장된 초안을 불러오지 못했어요. <button type="button" className="min-h-11 underline" onClick={() => void draft.refetch()}>다시 불러오기</button></p>}
             {step === 0 && <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-5 space-y-4 lg:space-y-0">
               <div className="space-y-4">
-                <label className="block tm-text-label">참가 팀 수<input aria-label="참가 팀 수" className={inputClass} style={inputStyle} type="number" min={minCount} max={MAX_TEAM_COUNT} step={1} value={count || ''} onChange={(e) => updateParticipantCount(Number(e.target.value))} /></label>
+                <label className="block tm-text-label">참가 팀 수<input aria-label="참가 팀 수" className={inputClass} style={inputStyle} type="number" min={minCount} max={maxCount} step={1} value={count || ''} onChange={(e) => updateParticipantCount(Number(e.target.value))} /></label>
                 <div className="flex flex-wrap gap-1.5" role="group" aria-label="빠른 팀 수 선택">
-                  {[4, 6, 8, 12, 16, 20, 24, 32].filter((preset) => preset >= minCount && preset <= MAX_TEAM_COUNT).map((preset) => (
+                  {[4, 6, 8, 12, 16, 20, 24, 32, 64, 128].filter((preset) => preset >= minCount && preset <= maxCount).map((preset) => (
                     <button
                       key={preset}
                       type="button"
@@ -319,14 +322,14 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
                     </button>
                   ))}
                 </div>
-                <p className="tm-text-caption">계획 {count || 0}팀 · 확정 참가 {props.confirmedTeamCount ?? 0}팀 · {minCount}~{MAX_TEAM_COUNT}팀으로 만들 수 있어요.</p>
+                <p className="tm-text-caption">계획 {count || 0}팀 · 확정 참가 {props.confirmedTeamCount ?? 0}팀 · {minCount}~{maxCount}팀으로 만들 수 있어요.</p>
                 {staleClearedNote && (
                   <p role="status" className="tm-text-caption text-[var(--blue700)]">
                     참가 팀 수가 바뀌어 조 편성을 다시 맞췄고, 이전 팀 배정은 비웠어요.
                   </p>
                 )}
                 {format === 'knockout' && validCount && KNOCKOUT_SHAPE_NOTE[count] && <p className="tm-text-caption">{KNOCKOUT_SHAPE_NOTE[count]}</p>}
-                {!validCount && <p role="alert" className="tm-text-caption text-[var(--red700)]">{minCount}~{MAX_TEAM_COUNT} 사이의 정수를 입력해 주세요.</p>}
+                {!validCount && <p role="alert" className="tm-text-caption text-[var(--red700)]">{minCount}~{maxCount} 사이의 정수를 입력해 주세요.</p>}
                 <div className="flex flex-wrap gap-3">
                   {draft.data?.input?.schemaVersion === 2 && (
                     <AdminButton variant="secondary" disabled={draft.isFetching} onClick={() => void restore()}>
@@ -334,6 +337,32 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
                     </AdminButton>
                   )}
                   {format === 'group_knockout' && <button type="button" className="min-h-11 text-[var(--blue700)] underline" onClick={onLegacy}>기존 20팀 조 간 비교 12강 설정</button>}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2.5">
+                  <p className="tm-text-caption text-[var(--text-body)]">
+                    여러 조·패자부활·128팀 대진은 &apos;여러 단계&apos; 방식으로 바꿀 수 있어요.
+                  </p>
+                  {props.onSwitchToStaged ? (
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        onClose();
+                        props.onSwitchToStaged!();
+                      }}
+                    >
+                      여러 단계로 바꾸기
+                    </AdminButton>
+                  ) : (
+                    <ScopedLink
+                      href={`/admin/tournaments/${encodeURIComponent(tournamentId)}/bracket?switch=1`}
+                      onClick={onClose}
+                      className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--grey100)]"
+                    >
+                      여러 단계로 바꾸기
+                    </ScopedLink>
+                  )}
                 </div>
               </div>
               <aside className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4 space-y-2.5">
@@ -343,10 +372,18 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
                     <dt className="text-[var(--text-muted)]">진행 방식</dt>
                     <dd className="font-semibold text-[var(--text-strong)]">{format === 'knockout' ? '단판 토너먼트' : '조별리그 → 결선'}</dd>
                   </div>
+                  {knockoutSummary ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-[var(--text-muted)]">시작 라운드 · 경기</dt>
+                      <dd className="font-semibold tabular-nums text-[var(--text-strong)]">
+                        {knockoutSummary.width === 2 ? '결승' : `${knockoutSummary.width}강`} · {knockoutSummary.fixtures}경기
+                      </dd>
+                    </div>
+                  ) : null}
                   <div className="flex items-center justify-between gap-2">
                     <dt className="text-[var(--text-muted)]">예상 부전승</dt>
                     <dd className="font-semibold tabular-nums text-[var(--text-strong)]">
-                      {format === 'knockout' && validCount ? `${2 ** Math.ceil(Math.log2(count)) - count}자리` : format === 'group_knockout' ? '조 편성 단계에서 계산' : '-'}
+                      {knockoutSummary ? `${knockoutSummary.byes}자리` : format === 'group_knockout' ? '조 편성 단계에서 계산' : '-'}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -455,13 +492,19 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
                     시드 분산 적용
                   </AdminButton>
                 </details>}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{assignmentSlots.map((label, i) => {
-                  const pickedId = assignments[i] ?? '';
-                  const options = pickedId && !filteredTeams.some((team) => team.id === pickedId)
-                    ? [...filteredTeams, ...teams.filter((team) => team.id === pickedId)]
-                    : filteredTeams;
-                  return <label key={i} className="tm-text-label">{label}<select className={inputClass} style={inputStyle} value={pickedId} onChange={(e) => { const ids = Array.from({ length: count }, (_, j) => assignments[j] ?? ''); ids[i] = e.target.value; setAssignments(ids); mark(); }}><option value="">팀 선택</option>{options.map((team) => <option key={team.id} value={team.id} disabled={assignments.some((id, j) => id === team.id && j !== i)}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>;
-                })}</div>
+                {teams.length === 0 && !hasAnyAssigned ? (
+                  <p className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2.5 tm-text-caption text-[var(--text-body)]">
+                    아직 확정된 참가팀이 없어요. 「빈 대진 먼저 만들기」를 선택하거나 이대로 다음으로 가면 모든 자리가 미정으로 생성돼요.
+                  </p>
+                ) : (
+                  <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3${assignmentSlots.length > 24 ? ' max-h-96 overflow-y-auto pr-1' : ''}`}>{assignmentSlots.map((label, i) => {
+                    const pickedId = assignments[i] ?? '';
+                    const options = pickedId && !filteredTeams.some((team) => team.id === pickedId)
+                      ? [...filteredTeams, ...teams.filter((team) => team.id === pickedId)]
+                      : filteredTeams;
+                    return <label key={i} className="tm-text-label">{label}<select className={inputClass} style={inputStyle} value={pickedId} onChange={(e) => { const ids = Array.from({ length: count }, (_, j) => assignments[j] ?? ''); ids[i] = e.target.value; setAssignments(ids); mark(); }}><option value="">팀 선택</option>{options.map((team) => <option key={team.id} value={team.id} disabled={assignments.some((id, j) => id === team.id && j !== i)}>{team.teamName ?? '이름 없는 팀'}</option>)}</select></label>;
+                  })}</div>
+                )}
                 {!validAssignment && <p role="alert" className="tm-text-caption">각 자리에 서로 다른 확정 참가팀을 선택해 주세요.</p>}
               </>}
             </div>}
@@ -507,7 +550,7 @@ function BracketPlanReview({ plan, input, teams }: { plan: FlexibleBracketPrevie
     return `${team ?? fallback}${slot.byeSortOrder != null ? ' · 부전승' : ''}`;
   };
   return <div className="grid gap-3 md:grid-cols-2">
-    {plan.groups.map((group) => <details key={group.key} open className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3">
+    {plan.groups.map((group, idx) => <details key={group.key} open={plan.fixtures.length <= 40 || idx === 0} className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3">
       <summary className="min-h-11 cursor-pointer tm-text-label font-bold text-[var(--text-strong)]">{group.name}{group.advanceCount ? ` · 상위 ${group.advanceCount}팀 진출` : ''}</summary>
       <ul className="mt-2 grid gap-1.5">{plan.fixtures.filter((fixture) => fixture.groupKey === group.key).map((fixture) => <li key={fixture.key} className="rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 py-1.5 tm-text-caption font-medium text-[var(--text-body)]">
         #{fixture.fixtureNumber} · {(['HOME', 'AWAY'] as const).map((side) => {

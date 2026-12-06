@@ -8,6 +8,8 @@ import { AdminButton } from '@/components/admin';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useV1AdminBracket } from '@/hooks/use-v1-api';
+import { useStagePlanView } from '@/hooks/use-stage-plan';
+import { useV1AssignStageTeams } from '@/hooks/use-v1-bracket-canvas';
 import {
   BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY,
   WIDE_TABLE_MEDIA_QUERY,
@@ -61,7 +63,7 @@ export function BracketCanvasWorkspace({
   const [selectedByeSlotId, setSelectedByeSlotId] = useState<string | null>(null);
   const [swapPending, setSwapPending] = useState(false);
   const [selectedFixtureId, setSelectedFixtureId] = useState<string | null>(null);
-  const [pendingRegistrationId, setPendingRegistrationId] = useState<string | null>(null);
+  const [pendingSelection, setPendingSelection] = useState<{ id: string; wasPlaced: boolean } | null>(null);
   const [standingsSheetOpen, setStandingsSheetOpen] = useState(false);
   // 열림 기본값은 참가팀이 처음 불러와졌을 때 한 번만 정한다 — 팀을 다 넣어도 저절로 접히지 않게.
   const [initialTrayOpen, setInitialTrayOpen] = useState<boolean | null>(null);
@@ -69,8 +71,22 @@ export function BracketCanvasWorkspace({
   const wideTray = useMediaQuery(WIDE_TABLE_MEDIA_QUERY, true);
   const sidePanel = useMediaQuery(BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY, true);
   const visible = useMemo(() => bracket && stageBracketView(bracket, pool), [bracket, pool]);
+  const staged = Boolean(bracket?.groups.some(group => group.bracketTrack?.startsWith('stage:')));
+  const stagePlanQuery = useStagePlanView(tournamentId, { enabled: staged, whenStaged: true });
+  const assignStageTeams = useV1AssignStageTeams(tournamentId);
+  const stageView = stagePlanQuery.data;
   const leagueGrid = pool ? pool.format === 'league' : format === 'league';
-  const placement = useTeamPlacement(tournamentId, bracket ?? { groups: [], fixtures: [], standings: [], slots: [] }, showToast, () => setPendingRegistrationId(null));
+  const placement = useTeamPlacement(
+    tournamentId,
+    bracket ?? { groups: [], fixtures: [], standings: [], slots: [] },
+    showToast,
+    () => setPendingSelection(null),
+    {
+      stageView,
+      assignStage: assignStageTeams.mutate,
+      stagePending: assignStageTeams.isPending,
+    },
+  );
   // 넓은 화면에선 순위표가 옆 열에 있으니 열어 둔 시트를 닫아, 다시 좁혀도 저절로 뜨지 않게 한다.
   useEffect(() => {
     if (sidePanel) setStandingsSheetOpen(false);
@@ -117,14 +133,33 @@ export function BracketCanvasWorkspace({
   }
 
   const showStandings = leagueGrid && standingsGroups.length > 0;
-  const staged = bracket.groups.some(group => group.bracketTrack?.startsWith('stage:'));
+  const isStage1OrDirectSelected = staged
+    ? pool
+      ? (() => {
+          const poolView = stageView?.pools.find((candidate) => candidate.key === pool.key);
+          if (poolView) {
+            return !poolView.started && (poolView.stageIndex === 0 || poolView.sources.some((source) => source.directEntry === true));
+          }
+          return pool.sources.length === 0 || pool.sources.some((source) => source.directEntry === true);
+        })()
+      : Boolean(stageView?.pools.some((candidate) => !candidate.started && (candidate.stageIndex === 0 || candidate.sources.some((source) => source.directEntry === true))))
+    : false;
+  const canPlaceOnCanvas = canWrite && (!staged || isStage1OrDirectSelected);
   const confirmedTeams = registrations.filter((registration) => registration.status === 'confirmed');
   if (initialTrayOpen === null && registrationsState.status !== 'pending') {
     setInitialTrayOpen(registrationsState.status === 'error' || unplacedTeamCount(registrations, bracket) > 0);
   }
-  // 고른 팀이 다른 경로(무작위 채우기 등)로 자리에 들어갔으면 선택을 푼다.
+  // 고른 팀이 다른 경로(무작위 채우기 등)로 배정 상태가 바뀌면 선택을 푼다.
   const placedIds = new Set(bracket.slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId !== null).map((slot) => slot.registrationId));
-  const activePendingId = pendingRegistrationId !== null && !placedIds.has(pendingRegistrationId) ? pendingRegistrationId : null;
+  const activePendingId =
+    pendingSelection === null
+      ? null
+      : pendingSelection.wasPlaced !== placedIds.has(pendingSelection.id)
+        ? null
+        : pendingSelection.id;
+  const pickRegistration = (registrationId: string | null) => {
+    setPendingSelection(registrationId === null ? null : { id: registrationId, wasPlaced: placedIds.has(registrationId) });
+  };
   const trayCollapsible = leagueGrid || !wideTray;
   const trayColumnOpen = controls.trayOpen ?? initialTrayOpen ?? true;
   const selectedFixture = bracket.fixtures.find((fixture) => fixture.id === selectedFixtureId) ?? null;
@@ -182,19 +217,21 @@ export function BracketCanvasWorkspace({
       slots={bracket.slots}
       directPlacedIds={directPlacedRegistrationIds(bracket.fixtures, bracket.slots)}
       pendingRegistrationId={activePendingId}
-      canWrite={canWrite && !staged}
+      canWrite={canWrite}
+      staged={staged}
+      isStage1OrDirectSelected={isStage1OrDirectSelected}
       collapsible={collapsible}
       expanded={collapsible ? controls.trayOpen === true : undefined}
       onExpandedChange={collapsible ? controls.setTrayOpen : undefined}
       onClose={collapsible ? undefined : () => controls.setTrayOpen(false)}
-      onPick={setPendingRegistrationId}
+      onPick={pickRegistration}
     />
   );
   const sharedViewProps = {
     selectedFixtureId: selectedFixture?.id ?? null,
     filterMatchIds,
-    pendingRegistrationId: canWrite && !staged && !swapPending ? activePendingId : null,
-    canWrite: canWrite && !staged && !swapPending,
+    pendingRegistrationId: canPlaceOnCanvas && !swapPending ? activePendingId : null,
+    canWrite: canPlaceOnCanvas && !swapPending,
     onSelectFixture: selectFixture,
     onAssignSlot: placement.placeIntoSlot,
     onAssignDirect: placement.placeDirect,

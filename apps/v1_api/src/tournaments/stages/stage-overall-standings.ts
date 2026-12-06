@@ -15,19 +15,22 @@ export async function recalculateStageOverallStandingsInTx(tx: Prisma.Transactio
     return [];
   }
   const view = await loadStageView(tx, tournamentId, plan);
+  const excluded = new Set(plan.excludedStandingsFixtureIds ?? []);
   const details = await tx.v1TournamentMatchDetails.findMany({ where: { tournamentId, group: { poolKey: { in: mapped.map(p => p.key) } }, teamMatch: { deletedAt: null } }, select: {
-    homeRegistrationId: true, awayRegistrationId: true, group: { select: { poolKey: true } },
+    teamMatchId: true, homeRegistrationId: true, awayRegistrationId: true, group: { select: { poolKey: true } },
     teamMatch: { select: { game: { select: { currentOfficialRevision: { select: { state: true, score: true, resultParticipants: { select: { sideId: true, cards: true } } } }, sides: { select: { id: true, sideKey: true } } } } } },
   } });
   const standings: CalculatedStanding[] = [];
   for (const mapping of mapped) {
     const pool = view.pools.find(p => p.key === mapping.key);
-    if (!pool?.complete || pool.stale || !pool.ranks.length || pool.ranks.some(r => r.length === 0)) continue;
+    const limit = mapping.format === 'league' ? mapping.capacity : mapping.knockoutStopAt !== undefined ? mapping.knockoutStopAt : mapping.thirdPlace ? 4 : 2;
+    const rankedSlice = pool?.ranks.slice(0, limit) ?? [];
+    if (!pool?.complete || pool.stale || !rankedSlice.length || rankedSlice.some(r => r.length === 0)) continue;
     const ids = pool.registrationIds.filter((id): id is string => id !== null);
-    const group: StandingsSourceGroup = { id: pool.key, groupTeams: ids.map(registrationId => ({ registrationId })), fixtures: details.filter(d => d.group?.poolKey === pool.key).map(d => ({ homeRegistrationId: d.homeRegistrationId, awayRegistrationId: d.awayRegistrationId, game: d.teamMatch.game })) };
+    const group: StandingsSourceGroup = { id: pool.key, groupTeams: ids.map(registrationId => ({ registrationId })), fixtures: details.filter(d => d.group?.poolKey === pool.key && !excluded.has(d.teamMatchId)).map(d => ({ homeRegistrationId: d.homeRegistrationId, awayRegistrationId: d.awayRegistrationId, game: d.teamMatch.game })) };
     const metrics = calculateCompetitionStandings({ tournamentId, configVersionId: '', config, registrationIds: ids, fixtures: standingsFixturesFromGroup(group), fairPlayByRegistration: fairPlayByRegistrationFromGroups([group]) });
     const positions = new Map<string, number>();
-    pool.ranks.forEach((ids, index) => ids.forEach(id => { if (!positions.has(id)) positions.set(id, mapping.overallRankStart! + index); }));
+    rankedSlice.forEach((ids, index) => ids.forEach(id => { if (!positions.has(id)) positions.set(id, mapping.overallRankStart! + index); }));
     for (const row of metrics) if (positions.has(row.registrationId)) standings.push({ ...row, position: positions.get(row.registrationId)! });
   }
   await tx.v1TournamentOverallStanding.deleteMany({ where: { tournamentId, ...(standings.length ? { registrationId: { notIn: standings.map(s => s.registrationId) } } : {}) } });

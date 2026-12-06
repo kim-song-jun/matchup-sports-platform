@@ -1,5 +1,5 @@
 import type { GenderChoice } from '@/components/admin/tournaments/tournament-gender-choice-field';
-import { groupKnockoutShapes, planBracketTemplateCounts, recommendedKnockoutSize } from '@/lib/bracket-template-counts';
+import { flexibleKnockoutCounts, groupKnockoutShapes, planBracketTemplateCounts, recommendedKnockoutSize } from '@/lib/bracket-template-counts';
 import { DAY_MS, kstDatetimeLocalToIso, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
 import { josa } from '@/lib/korean';
 import { stagePlanCounts } from '@/lib/stage-plan';
@@ -278,9 +278,9 @@ export function describeFormatOutcome(format: CreateFormatChoice, teamCount: num
 
   if (format === 'group_knockout') {
     const shape = groupKnockoutShapes(teamCount)[0];
-    if (!shape) return '조 편성은 신청이 끝난 뒤 대진을 만들 때 정해요.';
+    if (!shape) return '예선 조별리그와 결선을 원하는 크기·단계로 자유롭게 구성해요.';
     const counts = planBracketTemplateCounts({ kind: 'group_knockout', ...shape, legs: 1, thirdPlace: false });
-    if (!counts) return '조 편성은 신청이 끝난 뒤 대진을 만들 때 정해요.';
+    if (!counts) return '예선 조별리그와 결선을 원하는 크기·단계로 자유롭게 구성해요.';
     const lastGroup = String.fromCharCode(64 + shape.groupCount);
     const groups = shape.groupCount === 2 ? 'A·B조' : `A~${lastGroup}조`;
     const rounds = KNOCKOUT_ROUND_NAMES[shape.groupCount * shape.advancePerGroup];
@@ -290,8 +290,12 @@ export function describeFormatOutcome(format: CreateFormatChoice, teamCount: num
   if (format === 'knockout') {
     const size = recommendedKnockoutSize(teamCount);
     const counts = size ? planBracketTemplateCounts({ kind: 'knockout', size, thirdPlace: false }) : null;
-    if (!size || !counts) return '대진은 신청이 끝난 뒤 만들 때 정해요.';
-    return `${KNOCKOUT_ROUND_NAMES[size]}, 경기 ${counts.fixtures}개로 치러요.`;
+    if (size && counts) return `${KNOCKOUT_ROUND_NAMES[size]}, 경기 ${counts.fixtures}개로 치러요.`;
+    const flexible = flexibleKnockoutCounts(teamCount, false);
+    if (!flexible) return '';
+    if (teamCount === 2) return `결승, 경기 ${flexible.fixtures}개로 치러요.`;
+    if (flexible.byes === 0) return `${teamCount}강 토너먼트, 경기 ${flexible.fixtures}개로 치러요.`;
+    return `${teamCount}강 토너먼트(자동 부전승 포함) 대진으로 진행할 수 있어요.`;
   }
 
   if (format === 'league') {

@@ -9,6 +9,7 @@ import { BracketNodePanel } from './bracket-node-panel';
 const mocks = vi.hoisted(() => ({
   assign: vi.fn(),
   quick: vi.fn(),
+  swapSides: vi.fn(),
   updateFixture: vi.fn(),
   deleteFixture: vi.fn(),
   setSources: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('@/hooks/use-tournament-period-settings', () => ({
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
   useV1AssignTournamentSlot: () => ({ mutate: mocks.assign, isPending: false }),
   useV1QuickResult: () => ({ mutate: mocks.quick, isPending: false }),
+  useV1SwapTournamentFixtureSides: () => ({ mutate: mocks.swapSides, isPending: false }),
   useV1SetBracketSources: () => ({ mutateAsync: mocks.setSources, isPending: false }),
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
@@ -600,5 +602,42 @@ describe('BracketNodePanel — 결과 구역', () => {
     );
     expect(screen.getByTestId('result-actions')).toHaveTextContent('game-1');
     expect(screen.queryByRole('button', { name: '점수 확정' })).not.toBeInTheDocument();
+  });
+});
+
+describe('BracketNodePanel — 홈 ↔ 원정 바꾸기 및 1클릭 비우기', () => {
+  it('시작 전 경기(슬롯·직접·staged)에서는 헤더의 「홈 ↔ 원정 바꾸기」가 활성화되고 누르면 swapSides 를 부른다', () => {
+    const props = renderPanel();
+    const swapBtn = screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' });
+    expect(swapBtn).toBeEnabled();
+    fireEvent.click(swapBtn);
+    expect(mocks.swapSides).toHaveBeenCalledWith('f1', expect.any(Object));
+    mocks.swapSides.mock.calls[0][1].onSuccess();
+    expect(props.showToast).toHaveBeenCalledWith('홈과 원정을 바꿨어요.', 'success');
+
+    cleanup();
+    const stagedGroup = makeGroup({ id: 'g-stage', name: '1단계', phase: 'round16', bracketTrack: 'stage:p1' });
+    renderPanel(fixtureOf({ id: 'f-staged', groupId: 'g-stage' }), { groups: [stagedGroup] });
+    expect(screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeEnabled();
+  });
+
+  it('시작됐거나 공식 결과가 있는 경기에서는 비활성화되고, 읽기 전용에서는 숨겨진다', () => {
+    renderPanel(fixtureOf({ game: makeGame({ state: 'LIVE' }) }));
+    expect(screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeDisabled();
+    cleanup();
+
+    renderPanel(fixtureOf({ game: makeGame({ state: 'ENDED', hasOfficialResult: true }) }));
+    expect(screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeDisabled();
+    cleanup();
+
+    renderPanel(fixtureOf(), { canWrite: false });
+    expect(screen.queryByRole('button', { name: '홈 ↔ 원정 바꾸기' })).not.toBeInTheDocument();
+  });
+
+  it('팀이 들어간 자리 옆의 「비우기」 버튼으로 한 번에 자리를 비운다', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: '홈 팀 비우기' }));
+    expect(mocks.assign).toHaveBeenCalledWith({ slotId: 's-home', registrationId: null }, expect.any(Object));
+    expect(screen.queryByRole('button', { name: '원정 팀 비우기' })).not.toBeInTheDocument();
   });
 });

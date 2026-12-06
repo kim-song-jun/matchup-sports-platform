@@ -2,10 +2,12 @@
 
 import { useId, useMemo, useRef, useState } from 'react';
 import { AdminButton, AdminDialog } from '@/components/admin';
+import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { useV1AddBracketFixture, useV1SetBracketSources } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { bracketExistingSource, bracketSourceCandidates, bracketSourceSideOptions, isFixtureLinkable, knockoutRoundLabel } from '@/lib/bracket-fixture-tools';
 import { bracketGroupLabel } from '@/lib/bracket-track';
+import { BRACKET_SOURCE_PHASES } from '@/lib/tournament-bracket-rounds';
 import type { V1AdminBracketFixture, V1AdminTournamentBracket, V1TournamentFormat } from '@/types/api';
 import { BracketLeagueAddFixtureForm, type LeagueAddSubmit } from './bracket-league-add-fixture-form';
 
@@ -29,14 +31,18 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
   const pending = createFixture.isPending || setSources.isPending;
 
   const addableGroups = useMemo(
-    () => [...bracket.groups].filter((group) => knockoutRoundLabel(group.phase) !== null).sort((a, b) => a.sortOrder - b.sortOrder),
+    () => [...bracket.groups].sort((a, b) => a.sortOrder - b.sortOrder),
     [bracket.groups],
   );
+  const phaseByGroup = useMemo(() => new Map(bracket.groups.map((group) => [group.id, group.phase])), [bracket.groups]);
   const linkable = useMemo(
     () => bracket.fixtures
       .filter((fixture) => {
-        const input = { target: fixture, groups: bracket.groups, fixtures: bracket.fixtures };
-        const canChooseNewSources = isFixtureLinkable(fixture) && bracketSourceCandidates(input).length > 0;
+        const input = { target: fixture, groups: bracket.groups, fixtures: bracket.fixtures, arbitrary: true };
+        const canChooseNewSources = isFixtureLinkable(fixture) && (
+          bracketSourceCandidates({ ...input, outcome: 'WINNER' }).length > 0 ||
+          bracketSourceCandidates({ ...input, outcome: 'LOSER' }).length > 0
+        );
         const hasExistingSource = fixture.bracketSources?.some((source) =>
           bracketExistingSource({ ...input, sourceFixtureId: source.fixtureId }) !== null,
         ) ?? false;
@@ -45,6 +51,13 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
       .sort((a, b) => a.fixtureNumber - b.fixtureNumber),
     [bracket.fixtures, bracket.groups],
   );
+  const defaultTarget = useMemo(
+    () =>
+      linkable.find((fixture) => (fixture.bracketSources?.length ?? 0) > 0) ??
+      linkable.find((fixture) => BRACKET_SOURCE_PHASES[phaseByGroup.get(fixture.groupId ?? '') ?? ''] !== undefined) ??
+      linkable[0],
+    [linkable, phaseByGroup],
+  );
   const groupName = (fixture: V1AdminBracketFixture) => {
     const group = bracket.groups.find((candidate) => candidate.id === fixture.groupId);
     return group ? bracketGroupLabel(group.bracketTrack, group.name) : fixture.round;
@@ -52,20 +65,31 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
   const fixtureTitle = (fixture: V1AdminBracketFixture) => `${groupName(fixture)} ${fixture.fixtureNumber}번 경기`;
 
   const [groupId, setGroupId] = useState(addableGroups[0]?.id ?? '');
-  const [targetId, setTargetId] = useState(linkable[0]?.id ?? '');
+  const [customGroupRound, setCustomGroupRound] = useState('동점 재경기');
+  const [targetId, setTargetId] = useState(defaultTarget?.id ?? '');
   const sourceOf = (fixture: V1AdminBracketFixture | undefined, side: 'HOME' | 'AWAY') => {
     const sourceId = fixture?.bracketSources?.find((source) => source.side === side)?.fixtureId ?? '';
     if (fixture === undefined || sourceId === '') return '';
-    const input = { target: fixture, groups: bracket.groups, fixtures: bracket.fixtures };
+    const outcome = fixture.bracketSources?.find((source) => source.side === side)?.outcome;
+    const input = { target: fixture, groups: bracket.groups, fixtures: bracket.fixtures, outcome, arbitrary: true };
     return bracketSourceCandidates(input).some((candidate) => candidate.id === sourceId)
       ? sourceId
       : bracketExistingSource({ ...input, sourceFixtureId: sourceId })?.id ?? '';
   };
-  const [homeSource, setHomeSource] = useState(() => sourceOf(linkable[0], 'HOME'));
-  const [awaySource, setAwaySource] = useState(() => sourceOf(linkable[0], 'AWAY'));
+  const outcomeOf = (fixture: V1AdminBracketFixture | undefined, side: 'HOME' | 'AWAY'): 'WINNER' | 'LOSER' => {
+    const existing = fixture?.bracketSources?.find((source) => source.side === side)?.outcome;
+    if (existing) return existing;
+    const phase = fixture ? (phaseByGroup.get(fixture.groupId ?? '') ?? '') : '';
+    return phase === 'third_place' ? 'LOSER' : 'WINNER';
+  };
+  const [homeSource, setHomeSource] = useState(() => sourceOf(defaultTarget, 'HOME'));
+  const [awaySource, setAwaySource] = useState(() => sourceOf(defaultTarget, 'AWAY'));
+  const [homeOutcome, setHomeOutcome] = useState<'WINNER' | 'LOSER'>(() => outcomeOf(defaultTarget, 'HOME'));
+  const [awayOutcome, setAwayOutcome] = useState<'WINNER' | 'LOSER'>(() => outcomeOf(defaultTarget, 'AWAY'));
 
   const target = linkable.find((fixture) => fixture.id === targetId) ?? null;
-  const candidates = target === null ? [] : bracketSourceCandidates({ target, groups: bracket.groups, fixtures: bracket.fixtures });
+  const candidatesFor = (outcome: 'WINNER' | 'LOSER') =>
+    target === null ? [] : bracketSourceCandidates({ target, groups: bracket.groups, fixtures: bracket.fixtures, outcome, arbitrary: true });
   const lockedSources = target?.bracketSources?.map((source) => source.fixtureId) ?? [];
   const requestedSources = [homeSource, awaySource].filter((sourceId) => sourceId !== '');
   const hasLockedMatch = target !== null && [target.id, ...lockedSources, ...requestedSources]
@@ -76,26 +100,29 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
   const sourceOptions = (side: 'HOME' | 'AWAY') => {
     const currentFixtureId = side === 'HOME' ? homeSource : awaySource;
     const oppositeFixtureId = side === 'HOME' ? awaySource : homeSource;
-    const options = bracketSourceSideOptions({ candidates, fixtures: bracket.fixtures, currentFixtureId, oppositeFixtureId });
+    const sideOutcome = side === 'HOME' ? homeOutcome : awayOutcome;
+    const sideCandidates = candidatesFor(sideOutcome);
+    const options = bracketSourceSideOptions({ candidates: sideCandidates, fixtures: bracket.fixtures, currentFixtureId, oppositeFixtureId });
     if (target === null || currentFixtureId === '' || currentFixtureId === oppositeFixtureId) return options;
-    const existing = bracketExistingSource({ target, sourceFixtureId: currentFixtureId, groups: bracket.groups, fixtures: bracket.fixtures });
+    const existing = bracketExistingSource({ target, sourceFixtureId: currentFixtureId, groups: bracket.groups, fixtures: bracket.fixtures, arbitrary: true });
     return options.filter((fixture) =>
-      candidates.some((candidate) => candidate.id === fixture.id) || (existing !== null && fixture.id === existing.id),
+      sideCandidates.some((candidate) => candidate.id === fixture.id) || (existing !== null && fixture.id === existing.id),
     );
   };
   const duplicateSourceSelected = homeSource !== '' && homeSource === awaySource;
-  const targetPhase = target === null ? '' : (bracket.groups.find((group) => group.id === target.groupId)?.phase ?? '');
-  const outcomeLabel = targetPhase === 'third_place' ? '패자' : '승자';
 
   const selectTarget = (fixtureId: string) => {
     setTargetId(fixtureId);
     const next = linkable.find((fixture) => fixture.id === fixtureId);
     setHomeSource(sourceOf(next, 'HOME'));
     setAwaySource(sourceOf(next, 'AWAY'));
+    setHomeOutcome(outcomeOf(next, 'HOME'));
+    setAwayOutcome(outcomeOf(next, 'AWAY'));
   };
 
   const group = addableGroups.find((candidate) => candidate.id === groupId) ?? null;
-  const addDisabled = group === null || pending;
+  const isGroupPhaseSelected = group?.phase === 'group';
+  const addDisabled = group === null || pending || (isGroupPhaseSelected && !customGroupRound.trim());
   const linkDisabled = target === null || pending || hasLockedMatch;
 
   const submitting = useRef(false);
@@ -121,8 +148,13 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
 
   const handleAdd = () => {
     if (group === null) return;
-    const round = knockoutRoundLabel(group.phase);
-    if (round === null) return;
+    if (group.phase === 'group') {
+      const round = customGroupRound.trim();
+      if (!round) return;
+      createFixtureAt({ groupId: group.id, round, toastLabel: `${group.name} ${round}` });
+      return;
+    }
+    const round = knockoutRoundLabel(group.phase) ?? group.name;
     createFixtureAt({ groupId: group.id, round, toastLabel: round });
   };
 
@@ -136,7 +168,13 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
   const handleLink = () => {
     if (target === null) return;
     setSources.mutate(
-      { fixtureId: target.id, homeSourceFixtureId: homeSource === '' ? null : homeSource, awaySourceFixtureId: awaySource === '' ? null : awaySource },
+      {
+        fixtureId: target.id,
+        homeSourceFixtureId: homeSource === '' ? null : homeSource,
+        awaySourceFixtureId: awaySource === '' ? null : awaySource,
+        ...(homeSource !== '' ? { homeSourceOutcome: homeOutcome } : {}),
+        ...(awaySource !== '' ? { awaySourceOutcome: awayOutcome } : {}),
+      },
       {
         onSuccess: () => {
           showToast('진출 연결을 저장했어요.', 'success');
@@ -180,6 +218,29 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
                     ))}
                   </select>
                 </div>
+                {isGroupPhaseSelected ? (
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor={`${idPrefix}-group-round`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>조별 라운드 이름</label>
+                    <input
+                      id={`${idPrefix}-group-round`}
+                      type="text"
+                      list={`${idPrefix}-group-round-list`}
+                      maxLength={60}
+                      className={SELECT_CLASS}
+                      style={{ minHeight: 44 }}
+                      value={customGroupRound}
+                      placeholder="예: 동점 재경기, 조별 1라운드"
+                      onChange={(event) => setCustomGroupRound(event.target.value)}
+                    />
+                    <datalist id={`${idPrefix}-group-round-list`}>
+                      <option value="동점 재경기" />
+                      <option value="조별 1라운드" />
+                      <option value="조별 2라운드" />
+                      <option value="순위결정전" />
+                      <option value="추가 경기" />
+                    </datalist>
+                  </div>
+                ) : null}
               </>
             )}
             <AdminButton variant="primary" size="md" disabled={addDisabled} onClick={handleAdd}>
@@ -199,7 +260,7 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
                 </p>
               )}
               <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
-                미정 자리에 이전 경기 {outcomeLabel}를 이어요. 결과가 확정되면 팀이 저절로 들어가요.
+                미정 자리에 이전 경기 승자 또는 패자를 이어요. 결과가 확정되면 팀이 저절로 들어가요.
               </p>
               <div className="flex flex-col gap-1">
                 <label htmlFor={`${idPrefix}-target`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>연결할 경기</label>
@@ -211,13 +272,33 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
               </div>
               {(['HOME', 'AWAY'] as const).map((side) => {
                 const current = side === 'HOME' ? homeSource : awaySource;
+                const sideOutcome = side === 'HOME' ? homeOutcome : awayOutcome;
+                const sideCandidates = candidatesFor(sideOutcome);
                 const options = sourceOptions(side);
-                const isPreserved = (fixture: V1AdminBracketFixture) => !candidates.some((candidate) => candidate.id === fixture.id);
+                const isPreserved = (fixture: V1AdminBracketFixture) => !sideCandidates.some((candidate) => candidate.id === fixture.id);
+                const sideOutcomeLabel = sideOutcome === 'LOSER' ? '패자' : '승자';
                 return (
-                  <div key={side} className="flex flex-col gap-1">
-                    <label htmlFor={`${idPrefix}-${side}`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>
-                      {side === 'HOME' ? '홈 자리' : '원정 자리'}
-                    </label>
+                  <div key={side} className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor={`${idPrefix}-${side}`} className="tm-text-label font-semibold" style={{ color: 'var(--text-strong)' }}>
+                        {side === 'HOME' ? '홈 자리' : '원정 자리'}
+                      </label>
+                      <SegmentedTabs
+                        ariaLabel={side === 'HOME' ? '홈 자리 진출 결과' : '원정 자리 진출 결과'}
+                        role="radiogroup"
+                        size="sm"
+                        items={[
+                          { id: 'WINNER', label: '승자', disabled: pending },
+                          { id: 'LOSER', label: '패자', disabled: pending },
+                        ]}
+                        activeId={sideOutcome}
+                        onSelect={(next) => {
+                          const nextOutcome = next as 'WINNER' | 'LOSER';
+                          if (side === 'HOME') setHomeOutcome(nextOutcome);
+                          else setAwayOutcome(nextOutcome);
+                        }}
+                      />
+                    </div>
                     <select
                       id={`${idPrefix}-${side}`}
                       className={SELECT_CLASS}
@@ -228,7 +309,7 @@ export function BracketFixtureToolsDialog({ open, mode, format, tournamentId, br
                       <option value="">연결 없음 · 직접 배정</option>
                       {options.map((fixture) => (
                         <option key={fixture.id} value={fixture.id} disabled={isPreserved(fixture)}>
-                          {`${fixtureTitle(fixture)} ${outcomeLabel}${isPreserved(fixture) ? ' · 현재 연결' : ''}`}
+                          {`${fixtureTitle(fixture)} ${sideOutcomeLabel}${isPreserved(fixture) ? ' · 현재 연결' : ''}`}
                         </option>
                       ))}
                     </select>

@@ -3,9 +3,9 @@
 import { useId, useMemo, useState } from 'react';
 import { AdminButton } from '@/components/admin';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import type { V1CreateManualLeagueFixtureExtendedPayload } from '@/hooks/use-league-fixture-mutations';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
-import type { V1CreateManualLeagueFixturePayload } from '@/types/league-match';
 import { DATE_INPUT_MAX, kstDatetimeLocalToIso, kstMidnightMs } from '@/lib/kst-calendar';
 import { kstWeekKey } from '@/lib/league-fixture-week';
 import type { V1PlaceView } from '@/types/api';
@@ -48,12 +48,7 @@ export function nextKickoffTime(time: string, minutes: number): string {
  * 날짜·경기 시간·장소는 한 번만 정하고 홈·원정·시작 시각을 줄마다 넣는다. 한 경기만 넣으면 예전의
  * 한 경기 추가(우천 순연·대체 경기)와 같다. 저장은 서버 묶음 추가 한 번이라 하나라도 거부되면
  * 아무 경기도 생기지 않는다 — 한 주차의 절반만 남지 않는다.
- *
- * ## 검증을 화면에서 먼저 한다
- * 서버도 막지만, 저장 순간에야 알면 운영자는 무엇이 틀렸는지 폼을 다시 훑어야 한다. 여기서 막는 것:
- * 날짜 없음 · 팀 미선택 · 같은 팀끼리 · 시작 시각 없음. 같은 주에 두 경기인 팀은 막지 않고 알려만 준다
- * (재대결·순연 경기는 정상 운영이다). 종료 시각은 받지 않는다 — 시작보다 이른 종료를 만들 수 있는 입력을
- * 애초에 두지 않는다(서버 DTO 도 `durationMinutes` 만 받는다).
+ * 팀·시간을 미정으로 두어 플레이오프·동점 결정전 등도 미리 만들 수 있다.
  */
 export function LeagueManualFixtureModal({
   teams,
@@ -84,15 +79,13 @@ export function LeagueManualFixtureModal({
   /** 리그 피리어드 설정의 경기 시간 — 일괄 생성 폼과 같은 값으로 경기 시간 칸을 미리 채운다. */
   defaultDuration?: { minutes: number; label: string } | null;
   isSubmitting: boolean;
-  /**
-   * **계약 타입을 그대로 쓴다** — 인라인으로 다시 적으면 서버 DTO 가 바뀌었을 때
-   * 이 창만 옛 모양으로 남아도 타입이 잡아 주지 않는다.
-   */
-  onSubmit: (payloads: V1CreateManualLeagueFixturePayload[]) => Promise<unknown>;
+  onSubmit: (payloads: V1CreateManualLeagueFixtureExtendedPayload[]) => Promise<unknown>;
   onClose: () => void;
 }) {
   const id = useId();
   const [date, setDate] = useState(initialDate);
+  const [timeOptional, setTimeOptional] = useState(false);
+  const [title, setTitle] = useState('');
   // null = 아직 안 건드림 — 리그 설정 값을 보여 준다. 설정이 늦게 와도 그대로 따라온다.
   const [durationInput, setDuration] = useState<string | null>(null);
   const duration = durationInput ?? (defaultDuration === null ? '' : String(defaultDuration.minutes));
@@ -108,11 +101,11 @@ export function LeagueManualFixtureModal({
   const teamName = useMemo(() => new Map(teams.map((team) => [team.id, team.label])), [teams]);
   const nameOf = (teamId: string | null) => (teamId === null ? '미정' : teamName.get(teamId) ?? '팀');
 
-  const weekKey = /^\d{4}-\d{2}-\d{2}$/.test(date) ? kstWeekKey(new Date(kstMidnightMs(date))) : null;
+  const weekKey = !timeOptional && /^\d{4}-\d{2}-\d{2}$/.test(date) ? kstWeekKey(new Date(kstMidnightMs(date))) : null;
   const weekFixtures = weekKey === null
     ? []
     : fixtures
-        .filter((fixture) => !fixture.cancelled && kstWeekKey(new Date(fixture.startAt)) === weekKey)
+        .filter((fixture) => !fixture.cancelled && !Number.isNaN(Date.parse(fixture.startAt)) && kstWeekKey(new Date(fixture.startAt)) === weekKey)
         .sort((left, right) => left.startAt.localeCompare(right.startAt));
   const gamesByTeam = new Map<string, number>();
   for (const teamId of [
@@ -136,28 +129,28 @@ export function LeagueManualFixtureModal({
   const submit = async () => {
     if (isSubmitting) return;
     setError(null);
-    if (weekKey === null) {
+    if (!timeOptional && weekKey === null) {
       setError('날짜를 골라 주세요.');
       return;
     }
-    const startsAts: string[] = [];
+    const startsAts: Array<string | undefined> = [];
     for (const [index, row] of rows.entries()) {
       const nth = `${index + 1}번째 경기`;
-      if (!row.homeTeamId || !row.awayTeamId) {
-        setError(`${nth}의 홈 팀과 원정 팀을 모두 골라 주세요.`);
-        return;
-      }
-      if (row.homeTeamId === row.awayTeamId) {
+      if (row.homeTeamId !== '' && row.homeTeamId === row.awayTeamId) {
         // 서버도 막지만, 두 칸에 같은 팀이 들어간 것은 **화면에서 보이는 실수**라 여기서 잡는다.
         setError(`${nth}는 같은 팀끼리예요. 다른 팀을 골라 주세요.`);
         return;
       }
-      const startsAt = kstDatetimeLocalToIso(`${date}T${row.time}`);
-      if (startsAt === null) {
-        setError(`${nth}의 시작 시각을 입력해 주세요.`);
-        return;
+      if (timeOptional) {
+        startsAts.push(undefined);
+      } else {
+        const startsAt = kstDatetimeLocalToIso(`${date}T${row.time}`);
+        if (startsAt === null) {
+          setError(`${nth}의 시작 시각을 입력해 주세요.`);
+          return;
+        }
+        startsAts.push(startsAt);
       }
-      startsAts.push(startsAt);
     }
     const trimmedDuration = duration.trim();
     if (trimmedDuration !== '' && !/^\d{1,3}$/.test(trimmedDuration)) {
@@ -175,12 +168,14 @@ export function LeagueManualFixtureModal({
       setError('다른 장소를 골라 주세요.');
       return;
     }
+    const trimmedTitle = title.trim();
     try {
       await onSubmit(
         rows.map((row, index) => ({
-          homeTeamId: row.homeTeamId,
-          awayTeamId: row.awayTeamId,
-          startsAt: startsAts[index],
+          homeTeamId: row.homeTeamId === '' ? null : row.homeTeamId,
+          awayTeamId: row.awayTeamId === '' ? null : row.awayTeamId,
+          ...(startsAts[index] === undefined ? {} : { startsAt: startsAts[index] }),
+          ...(trimmedTitle === '' ? {} : { title: trimmedTitle }),
           ...(durationMinutes === undefined ? {} : { durationMinutes }),
           ...leaguePlacePayload(placeChoice),
         })),
@@ -235,17 +230,33 @@ export function LeagueManualFixtureModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor={`${id}-date`} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">
-                날짜
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label htmlFor={`${id}-date`} className="block text-sm font-medium text-[var(--text-strong)]">
+                  날짜
+                </label>
+                <label className="flex cursor-pointer items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-body)]">
+                  <input
+                    type="checkbox"
+                    checked={timeOptional}
+                    onChange={(event) => setTimeOptional(event.target.checked)}
+                  />
+                  시간 미정
+                </label>
+              </div>
               <input
                 id={`${id}-date`}
                 type="date"
                 max={DATE_INPUT_MAX}
                 value={date}
+                disabled={timeOptional || isSubmitting}
                 onChange={(event) => setDate(event.target.value)}
-                className="tm-input min-h-[44px] w-full"
+                className="tm-input min-h-[44px] w-full disabled:opacity-50"
               />
+              {timeOptional ? (
+                <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                  날짜와 시간은 나중에 경기 수정이나 시간표에서 정할 수 있어요.
+                </p>
+              ) : null}
             </div>
             <div>
               <label htmlFor={`${id}-duration`} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">
@@ -271,6 +282,21 @@ export function LeagueManualFixtureModal({
             </div>
           </div>
 
+          <div>
+            <label htmlFor={`${id}-title`} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
+              경기 제목
+            </label>
+            <input
+              id={`${id}-title`}
+              type="text"
+              maxLength={100}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="예: 동점 결정전, 플레이오프 (비우면 자동 이름)"
+              className="tm-input min-h-[44px] w-full"
+            />
+          </div>
+
           <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" disabled={isSubmitting}>
             <legend className="mb-1 text-sm font-medium text-[var(--text-strong)]">경기</legend>
             {rows.map((row, index) => {
@@ -281,8 +307,9 @@ export function LeagueManualFixtureModal({
                     type="time"
                     aria-label={`${nth} 시작 시각`}
                     value={row.time}
+                    disabled={timeOptional || isSubmitting}
                     onChange={(event) => updateRow(row.key, { time: event.target.value })}
-                    className="tm-input min-h-[44px] w-full"
+                    className="tm-input min-h-[44px] w-full disabled:opacity-50"
                   />
                   <select
                     aria-label={`${nth} 홈 팀`}
@@ -290,7 +317,7 @@ export function LeagueManualFixtureModal({
                     onChange={(event) => updateRow(row.key, { homeTeamId: event.target.value })}
                     className={selectClass}
                   >
-                    <option value="">홈 팀</option>
+                    <option value="">팀 미정</option>
                     {teams.map((team) => (
                       <option key={team.id} value={team.id} disabled={team.id === row.awayTeamId}>
                         {team.label}
@@ -314,7 +341,7 @@ export function LeagueManualFixtureModal({
                     onChange={(event) => updateRow(row.key, { awayTeamId: event.target.value })}
                     className={selectClass}
                   >
-                    <option value="">원정 팀</option>
+                    <option value="">팀 미정</option>
                     {teams.map((team) => (
                       <option key={team.id} value={team.id} disabled={team.id === row.homeTeamId}>
                         {team.label}

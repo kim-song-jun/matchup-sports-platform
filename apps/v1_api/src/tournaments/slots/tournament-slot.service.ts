@@ -327,13 +327,17 @@ export class TournamentSlotService {
       let affectedTeamMatchIds: string[];
       if (swapSlotId) {
         const rows = await tx.v1TournamentSlot.findMany({ where: { tournamentId: competition.id, id: { in: [slotId, swapSlotId] } } });
-        const bye = rows.find(row => row.id === slotId), other = rows.find(row => row.id === swapSlotId);
-        if (!bye || bye.byeSortOrder == null || !other || other.id === bye.id || other.groupId !== bye.groupId ||
-          !registrationId || other.registrationId !== registrationId || bye.registrationId !== expectedRegistrationId) {
+        const target = rows.find(row => row.id === slotId), other = rows.find(row => row.id === swapSlotId);
+        const isByeSwap = Boolean(target && (target.byeSortOrder != null || target.kind === 'BYE' || other?.kind === 'BYE' || other?.byeSortOrder != null));
+        if (!target || !other || other.id === target.id ||
+          (isByeSwap && (target.byeSortOrder == null || other.groupId !== target.groupId || !registrationId || target.registrationId !== expectedRegistrationId)) ||
+          (!isByeSwap && (target.kind !== 'ENTRY' || other.kind !== 'ENTRY' || target.entryScope !== other.entryScope ||
+            (expectedRegistrationId !== undefined && target.registrationId !== expectedRegistrationId))) ||
+          other.registrationId !== registrationId) {
           throw new ConflictException({ code: 'BYE_SIDE_STALE', message: '팀 배정이 바뀌었어요. 새로고침 후 확인해 주세요.' });
         }
         affectedTeamMatchIds = await assignSlotsBatchInTx(tx, this.context(admin), [
-          { slotId, registrationId }, { slotId: swapSlotId, registrationId: bye.registrationId },
+          { slotId, registrationId }, { slotId: swapSlotId, registrationId: target.registrationId },
         ]);
       } else affectedTeamMatchIds = await assignSlotInTx(tx, this.context(admin), slotId, registrationId);
       const row = await tx.v1TournamentSlot.findUniqueOrThrow({ where: { id: slotId }, include: adminBracketSlotInclude });

@@ -305,7 +305,7 @@ describe('TournamentBracketService', () => {
     v1TournamentStagePeriodSetting: { findUnique: jest.Mock };
     v1TournamentMatchDetails: { findUnique: jest.Mock; findUniqueOrThrow: jest.Mock; findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; aggregate: jest.Mock; create: jest.Mock; update: jest.Mock };
     v1TeamMatch: { findUnique: jest.Mock; findUniqueOrThrow: jest.Mock; findMany: jest.Mock; create: jest.Mock; update: jest.Mock };
-    v1TournamentMatchAdvancementEdge: { findMany: jest.Mock; deleteMany: jest.Mock };
+    v1TournamentMatchAdvancementEdge: { findMany: jest.Mock; deleteMany: jest.Mock; create: jest.Mock };
     v1TeamSchedule: { findMany: jest.Mock; findUnique: jest.Mock; update: jest.Mock; create: jest.Mock; updateMany: jest.Mock };
     v1TournamentRegistration: { findFirst: jest.Mock; findMany: jest.Mock; findUnique: jest.Mock };
     v1GameResultRevision: { findUnique: jest.Mock; findFirst: jest.Mock };
@@ -367,7 +367,7 @@ describe('TournamentBracketService', () => {
         create: jest.fn().mockResolvedValue({ id: 'fixture-1' }),
         update: jest.fn(),
       },
-      v1TournamentMatchAdvancementEdge: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1TournamentMatchAdvancementEdge: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn().mockResolvedValue({ count: 0 }), create: jest.fn().mockResolvedValue({ id: 'edge-1' }) },
       v1TeamSchedule: { findMany: jest.fn().mockResolvedValue([]), findUnique: jest.fn().mockResolvedValue(null), update: jest.fn(), create: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1TournamentRegistration: {
         findFirst: jest.fn(),
@@ -472,17 +472,151 @@ describe('TournamentBracketService', () => {
       .rejects.toMatchObject({ response: { code: 'PERMISSION_DENIED' } });
   });
 
-  it('updateBracketSources: rejects a source from another bracketTrack before locking or writing edges', async () => {
+  it('updateBracketSources: Wave 15 DAG 는 다른 bracketTrack·단계를 넘어 LOSER 5·6위전을 연결하고 순환 연결(BRACKET_SOURCE_CYCLE)은 막는다', async () => {
     prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
-    prisma.v1TournamentMatchDetails.findUnique.mockResolvedValue({ tournamentId: 'tournament-1' });
-    prisma.v1TournamentMatchDetails.findMany.mockResolvedValueOnce([
-      { teamMatchId: 'fixture-1', group: { phase: 'final', bracketTrack: 'upper' } },
-      { teamMatchId: 'source-1', group: { phase: 'semi', bracketTrack: 'lower' } },
+    prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ format: 'knockout', status: 'closed' }));
+
+    // 1. 8강(quarter) 패자 2명을 5·6위전(round12/other track)에 LOSER 로 연결 허용
+    prisma.v1TournamentMatchDetails.findUnique.mockResolvedValueOnce({ tournamentId: 'tournament-1' });
+    prisma.v1TournamentMatchAdvancementEdge.findMany
+      .mockResolvedValueOnce([{ id: 'e-semi', sourceTeamMatchId: 'qf-1', sourceOutcome: 'WINNER', targetTeamMatchId: 'sf-1', targetSide: 'HOME' }]);
+    prisma.v1TournamentMatchDetails.findMany
+      .mockResolvedValueOnce([
+        { teamMatchId: 'f56', group: { phase: 'quarter', bracketTrack: 'lower' } },
+        { teamMatchId: 'qf-1', group: { phase: 'quarter', bracketTrack: 'overall' } },
+        { teamMatchId: 'qf-2', group: { phase: 'quarter', bracketTrack: 'overall' } },
+      ])
+      .mockResolvedValueOnce([
+        { teamMatchId: 'f56', legNumber: 1, parentTeamMatchId: null, homeRegistrationId: null, awayRegistrationId: null, group: { phase: 'quarter' }, teamMatch: { status: 'matched', game: { state: 'SCHEDULED', currentOfficialRevisionId: null } } },
+        { teamMatchId: 'qf-1', legNumber: 1, parentTeamMatchId: null, homeRegistrationId: 'r1', awayRegistrationId: 'r2', group: { phase: 'quarter' }, teamMatch: { status: 'matched', game: { state: 'SCHEDULED', currentOfficialRevisionId: null } } },
+        { teamMatchId: 'qf-2', legNumber: 1, parentTeamMatchId: null, homeRegistrationId: 'r3', awayRegistrationId: 'r4', group: { phase: 'quarter' }, teamMatch: { status: 'matched', game: { state: 'SCHEDULED', currentOfficialRevisionId: null } } },
+      ]);
+    (prisma as unknown as { v1TournamentMatchAdvancementEdge: { findFirst?: jest.Mock } }).v1TournamentMatchAdvancementEdge = {
+      ...prisma.v1TournamentMatchAdvancementEdge,
+      findFirst: jest.fn().mockResolvedValue(null),
+    } as never;
+
+    const linked = await service.updateBracketSources(ownerUser, 'f56', {
+      homeSourceFixtureId: 'qf-1',
+      homeSourceOutcome: 'LOSER',
+      awaySourceFixtureId: 'qf-2',
+      awaySourceOutcome: 'LOSER',
+    });
+    expect(linked.bracketSources).toEqual([
+      { fixtureId: 'qf-1', side: 'HOME', outcome: 'LOSER' },
+      { fixtureId: 'qf-2', side: 'AWAY', outcome: 'LOSER' },
     ]);
 
-    await expect(service.updateBracketSources(ownerUser, 'fixture-1', { homeSourceFixtureId: 'source-1' }))
-      .rejects.toMatchObject({ response: { code: 'BRACKET_TRACK_MISMATCH' } });
-    expect(prisma.v1TournamentMatchAdvancementEdge.deleteMany).not.toHaveBeenCalled();
+    // 2. 순환 연결(qf-1 -> sf-1 -> final, 그런데 qf-1 원천으로 final 지정) -> BRACKET_SOURCE_CYCLE
+    prisma.v1TournamentMatchDetails.findUnique.mockResolvedValueOnce({ tournamentId: 'tournament-1' });
+    prisma.v1TournamentMatchAdvancementEdge.findMany.mockResolvedValueOnce([
+      { id: 'e1', sourceTeamMatchId: 'qf-1', sourceOutcome: 'WINNER', targetTeamMatchId: 'sf-1', targetSide: 'HOME' },
+      { id: 'e2', sourceTeamMatchId: 'sf-1', sourceOutcome: 'WINNER', targetTeamMatchId: 'final-1', targetSide: 'HOME' },
+    ]);
+    prisma.v1TournamentMatchDetails.findMany.mockResolvedValueOnce([
+      { teamMatchId: 'final-1', group: { phase: 'final', bracketTrack: 'overall' } },
+      { teamMatchId: 'qf-1', group: { phase: 'quarter', bracketTrack: 'overall' } },
+    ]);
+
+    await expect(service.updateBracketSources(ownerUser, 'qf-1', { homeSourceFixtureId: 'final-1', homeSourceOutcome: 'WINNER' }))
+      .rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_CYCLE' } });
+    expect(prisma.v1TournamentMatchAdvancementEdge.deleteMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('swapFixtureSides: 시작 전 경기의 홈·원정 팀·라벨·슬롯·진출선·게임 사이드를 원자적으로 맞바꾸고 시작된 경기는 409 로 막는다', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
+    prisma.v1TournamentMatchDetails.findUnique.mockResolvedValue({ tournamentId: 'tournament-1' });
+    prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ format: 'knockout', status: 'open', sixTeamBracket: null }));
+
+    const row = canonicalBracketRow({
+      homeRegistrationId: 'reg-home',
+      awayRegistrationId: 'reg-away',
+      homeDisplayLabel: '홈시드 1',
+      awayDisplayLabel: '원정시드 2',
+      group: { phase: 'quarter' },
+      teamMatch: {
+        ...canonicalBracketRow().teamMatch,
+        status: 'matched',
+        deletedAt: null,
+        hostTeamId: 'team-home',
+        approvedApplicantTeamId: 'team-away',
+        homeSlotId: 'slot-home',
+        awaySlotId: 'slot-away',
+        homeSlot: { kind: 'ENTRY', byeSortOrder: null, group: { phase: 'quarter' } },
+        awaySlot: { kind: 'ENTRY', byeSortOrder: null, group: { phase: 'quarter' } },
+        game: {
+          id: 'game-1',
+          sourceType: 'TEAM_MATCH',
+          teamMatchId: 'fixture-1',
+          state: 'SCHEDULED',
+          currentOfficialRevisionId: null,
+          _count: { events: 0 },
+          sides: [
+            { id: 'side-home', sideKey: 'HOME', teamId: 'team-home', displayNameSnapshot: '서울 FC' },
+            { id: 'side-away', sideKey: 'AWAY', teamId: 'team-away', displayNameSnapshot: '부산 SC' },
+          ],
+        },
+      },
+    });
+    const swappedRow = canonicalBracketRow({
+      homeRegistrationId: 'reg-away',
+      awayRegistrationId: 'reg-home',
+      homeDisplayLabel: '원정시드 2',
+      awayDisplayLabel: '홈시드 1',
+      homeRegistration: { team: { name: '부산 SC' } },
+      awayRegistration: { team: { name: '서울 FC' } },
+      advancementTargets: [{ sourceTeamMatchId: 'src-1', sourceOutcome: 'WINNER', targetSide: 'AWAY' }],
+      teamMatch: {
+        ...row.teamMatch,
+        homeSlotId: 'slot-away',
+        awaySlotId: 'slot-home',
+        homeSlot: { kind: 'ENTRY', byeSortOrder: null, displayLabel: null },
+        awaySlot: { kind: 'ENTRY', byeSortOrder: null, displayLabel: null },
+        videos: [],
+        game: {
+          ...row.teamMatch.game,
+          version: 4,
+          participants: [],
+          events: [],
+          resultRevisions: [],
+          currentOfficialRevision: null,
+        },
+      },
+    });
+    prisma.v1TournamentMatchDetails.findFirst.mockResolvedValueOnce(row);
+    prisma.v1TournamentMatchAdvancementEdge.findMany.mockResolvedValueOnce([
+      { id: 'edge-in', tournamentId: 'tournament-1', sourceTeamMatchId: 'src-1', sourceOutcome: 'WINNER', targetTeamMatchId: 'fixture-1', targetSide: 'HOME' },
+    ]);
+    prisma.v1TournamentMatchDetails.findUniqueOrThrow.mockResolvedValueOnce(swappedRow);
+
+    const res = await service.swapFixtureSides(ownerUser, 'fixture-1');
+    expect(prisma.v1TournamentMatchDetails.update).toHaveBeenCalledWith({
+      where: { teamMatchId: 'fixture-1' },
+      data: { homeRegistrationId: 'reg-away', awayRegistrationId: 'reg-home', homeDisplayLabel: '원정시드 2', awayDisplayLabel: '홈시드 1' },
+    });
+    expect(prisma.v1TeamMatch.update).toHaveBeenCalledWith({
+      where: { id: 'fixture-1' },
+      data: { hostTeamId: 'team-away', approvedApplicantTeamId: 'team-home', homeSlotId: 'slot-away', awaySlotId: 'slot-home' },
+    });
+    expect(prisma.v1TournamentMatchAdvancementEdge.create).toHaveBeenCalledWith({
+      data: { tournamentId: 'tournament-1', sourceTeamMatchId: 'src-1', sourceOutcome: 'WINNER', targetTeamMatchId: 'fixture-1', targetSide: 'AWAY' },
+    });
+    expect(prisma.v1GameSide.update).toHaveBeenCalledWith({
+      where: { id: 'side-home' },
+      data: { teamId: 'team-away', displayNameSnapshot: '부산 SC' },
+    });
+    expect(prisma.v1GameSide.update).toHaveBeenCalledWith({
+      where: { id: 'side-away' },
+      data: { teamId: 'team-home', displayNameSnapshot: '서울 FC' },
+    });
+    expect(res).toMatchObject({ homeRegistrationId: 'reg-away', awayRegistrationId: 'reg-home', homeSlotId: 'slot-away', awaySlotId: 'slot-home' });
+
+    // 진행 중(LIVE) 경기는 FIXTURE_ALREADY_STARTED 로 차단
+    prisma.v1TournamentMatchDetails.findFirst.mockResolvedValueOnce({
+      ...row,
+      teamMatch: { ...row.teamMatch, game: { ...row.teamMatch.game, state: 'LIVE' } },
+    });
+    await expect(service.swapFixtureSides(ownerUser, 'fixture-1')).rejects.toMatchObject({ response: { code: 'FIXTURE_ALREADY_STARTED' } });
   });
 
   // ─── createGroup ──────────────────────────────────────────────────────────

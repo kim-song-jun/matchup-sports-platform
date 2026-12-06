@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MultiFinalsWizard } from './multi-finals-wizard';
 import type { MultiFinalView } from '@/hooks/use-multi-finals';
+import { v1Keys } from '@/lib/query-keys';
 
 const base = '*/api/v1/admin/tournaments/t-1/bracket/multi-finals';
 const success = (data: unknown) => HttpResponse.json({ status: 'success', data });
@@ -142,6 +143,17 @@ describe('N개 토너먼트 단계형 설정과 실제 API payload', () => {
     expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
     fail = false; fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     await screen.findByText('예선 조 편성');
+  });
+
+  it('대회 정원(teamCount=16)에 맞춰 4개 조로 초기화하고 확정팀이 없으면 빈 자리 팀 선택 셀렉트를 접는다', async () => {
+    server.use(http.get(base, () => success({ revision: 0, groups: [], finals: [], registrations: [], generated: false })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    client.setQueryData(v1Keys.adminTournament('t-1'), { id: 't-1', teamCount: 16 });
+    render(<QueryClientProvider client={client}><MultiFinalsWizard tournamentId="t-1" mode="create" open onClose={vi.fn()} onApplied={vi.fn()} /></QueryClientProvider>);
+    expect(await screen.findByRole('textbox', { name: '4번째 조 이름' })).toHaveValue('D조');
+    expect(screen.getByRole('spinbutton', { name: '4번째 조 팀 수' })).toHaveValue(4);
+    expect(screen.queryByRole('combobox', { name: 'A조 1번 팀' })).not.toBeInTheDocument();
+    expect(screen.getByText(/확정 참가팀이 없어 A조 4자리를 빈 자리\(미정\)로 만들어요/)).toBeInTheDocument();
   });
 });
 

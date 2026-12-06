@@ -6124,7 +6124,14 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-cal-title-actions {
   display: flex;
   align-items: center;
-  gap: var(--spacing-1);
+  gap: var(--spacing-3);
+}
+
+/* [만들기]와 [전체] 사이 얇은 세로선(B안, 2026-12-06) — 둘이 한 덩어리로 붙어 보이지 않게. */
+.tm-team-cal-title-sep {
+  width: 1px;
+  height: var(--spacing-3);
+  background: var(--border);
 }
 
 /* [＋ 만들기] — 보이는 알약은 작게, 누르는 자리는 44px. */
@@ -6342,6 +6349,11 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-cal-day-block {
   display: grid;
   gap: var(--spacing-2);
+}
+
+/* 날짜 미정 경기 [N개 더 보기] — 목록 폭 그대로, 제자리에서 펼친다. */
+.tm-team-cal-more {
+  width: 100%;
 }
 
 .tm-team-cal-divider {

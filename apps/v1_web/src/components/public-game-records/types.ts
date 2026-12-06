@@ -86,7 +86,7 @@ export interface PublicEndedPeriod {
 export interface PublicTeamFouls {
   /** 이 개수가 어느 피리어드의 것인지(팀 파울은 피리어드마다 0부터 다시 센다). */
   readonly periodNumber: number;
-  /** 이 개수에 이르면 "10m 프리킥" — 대회·리그별 기준이고 지금 저장된 값이다. */
+  /** 이 개수에 이르면 "세컨 페널티킥" — 대회·리그별 기준이고 지금 저장된 값이다. */
   readonly threshold: number;
   readonly home: number;
   readonly away: number;

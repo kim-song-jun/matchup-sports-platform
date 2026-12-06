@@ -819,39 +819,39 @@ describe('OperateConsole — 피리어드 생명주기 (T1-0)', () => {
     it('대회·리그가 정한 기준(3개)에 이르면 기본값(5개)보다 일찍 경고한다', () => {
       mountWith(homeFouls(3), 3);
 
-      expect(screen.getAllByText('다음부터 10m 프리킥')).toHaveLength(1);
-      expect(teamColumn('강남 풋살 클럽')).toHaveTextContent('다음부터 10m 프리킥');
-      expect(teamColumn('성수 풋살 클럽')).not.toHaveTextContent('다음부터 10m 프리킥');
+      expect(screen.getAllByText('다음부터 세컨 페널티킥')).toHaveLength(1);
+      expect(teamColumn('강남 풋살 클럽')).toHaveTextContent('다음부터 세컨 페널티킥');
+      expect(teamColumn('성수 풋살 클럽')).not.toHaveTextContent('다음부터 세컨 페널티킥');
     });
 
-    it('기준을 넘는 파울부터는 10m 프리킥으로 알린다 — 기준 3개면 4번째부터', () => {
+    it('기준을 넘는 파울부터는 세컨 페널티킥으로 알린다 — 기준 3개면 4번째부터', () => {
       mountWith(homeFouls(4), 3);
 
-      expect(teamColumn('강남 풋살 클럽')).toHaveTextContent('10m 프리킥');
-      expect(teamColumn('성수 풋살 클럽')).not.toHaveTextContent('10m 프리킥');
-      expect(screen.queryByText('다음부터 10m 프리킥')).toBeNull();
+      expect(teamColumn('강남 풋살 클럽')).toHaveTextContent('세컨 페널티킥');
+      expect(teamColumn('성수 풋살 클럽')).not.toHaveTextContent('세컨 페널티킥');
+      expect(screen.queryByText('다음부터 세컨 페널티킥')).toBeNull();
     });
 
-    it('기본 기준(5개)이면 6번째 파울부터 10m 프리킥이다', () => {
+    it('기본 기준(5개)이면 6번째 파울부터 세컨 페널티킥이다', () => {
       mountWith(homeFouls(6));
 
-      expect(screen.getAllByText('10m 프리킥')).toHaveLength(1);
+      expect(screen.getAllByText('세컨 페널티킥')).toHaveLength(1);
     });
 
     it('같은 파울 수라도 기준이 7개면 아직 경고하지 않는다', () => {
       mountWith(homeFouls(5), 7);
 
-      expect(screen.queryByText('다음부터 10m 프리킥')).toBeNull();
+      expect(screen.queryByText('다음부터 세컨 페널티킥')).toBeNull();
     });
 
     it('서버 응답에 기준이 없으면(구버전·캐시) 기본값(5개)으로 경고한다', () => {
       mountWith(homeFouls(4));
-      expect(screen.queryByText('다음부터 10m 프리킥')).toBeNull();
+      expect(screen.queryByText('다음부터 세컨 페널티킥')).toBeNull();
     });
 
     it('기준이 없는 응답이어도 5개째에는 경고한다(기존 동작 유지)', () => {
       mountWith(homeFouls(5));
-      expect(screen.getAllByText('다음부터 10m 프리킥')).toHaveLength(1);
+      expect(screen.getAllByText('다음부터 세컨 페널티킥')).toHaveLength(1);
     });
   });
 

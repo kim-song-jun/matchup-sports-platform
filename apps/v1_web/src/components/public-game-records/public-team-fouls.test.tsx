@@ -25,15 +25,15 @@ describe('PublicTeamFoulsRow — 진행 중 경기의 팀 파울 바', () => {
     expect(bar.children).toHaveLength(5);
     // 채운 칸은 2개, 나머지는 빈 칸이다.
     expect([...bar.children].filter((segment) => segment.className.includes('bg-orange-500'))).toHaveLength(2);
-    expect(screen.queryByText('10m 프리킥')).toBeNull();
+    expect(screen.queryByText('세컨 페널티킥')).toBeNull();
   });
 
-  it('기준 개수에 이르면 바 전체가 빨강이고 개수 대신 "10m 프리킥" 문구가 나온다', () => {
+  it('기준 개수에 이르면 바 전체가 빨강이고 개수 대신 "세컨 페널티킥" 문구가 나온다', () => {
     renderRow(fouls({ home: 2, away: 5 }));
 
-    const bar = screen.getByRole('img', { name: '원정팀 팀 파울 기준 5개에 이르렀어요. 10m 프리킥' });
+    const bar = screen.getByRole('img', { name: '원정팀 팀 파울 기준 5개에 이르렀어요. 세컨 페널티킥' });
     expect([...bar.children].every((segment) => segment.className.includes('bg-red-500'))).toBe(true);
-    expect(screen.getByText('10m 프리킥')).toBeInTheDocument();
+    expect(screen.getByText('세컨 페널티킥')).toBeInTheDocument();
     expect(screen.queryByText('파울 5')).toBeNull();
   });
 
@@ -42,7 +42,7 @@ describe('PublicTeamFoulsRow — 진행 중 경기의 팀 파울 바', () => {
 
     const bar = screen.getByRole('img', { name: /원정팀 팀 파울 기준 5개에 이르렀어요/ });
     expect([...bar.children].every((segment) => segment.className.includes('bg-red-500'))).toBe(true);
-    expect(screen.getByText('10m 프리킥')).toBeInTheDocument();
+    expect(screen.getByText('세컨 페널티킥')).toBeInTheDocument();
     expect(screen.queryByText('파울 8')).toBeNull();
   });
 

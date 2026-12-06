@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node';
 import { renderToString } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
-import type { ScoreboardParams } from '@/lib/scoreboard-route';
+import { DEFAULT_SCOREBOARD_OPTIONS, type ScoreboardParams } from '@/lib/scoreboard-route';
 import {
   makeDetail,
   makeEntry,
@@ -49,7 +49,7 @@ afterAll(() => {
   restoreNotifyScheduler();
 });
 
-const PARAMS: ScoreboardParams = { mode: 'c', field: null, theme: 'dark' };
+const PARAMS: ScoreboardParams = { mode: 'c', field: null, theme: 'dark', options: DEFAULT_SCOREBOARD_OPTIONS };
 const TODAY_10 = '2026-12-06T01:00:00.000Z';
 const NEXT_WEEK_10 = '2026-12-12T01:00:00.000Z';
 
@@ -690,6 +690,29 @@ describe('ScoreboardPageClient', () => {
 
       act(() => button.blur());
       expect(button).toHaveAttribute('data-visible', 'false');
+    });
+
+    it('상단 표시 설정 팝오버에서 팀 파울 · 순위를 끄면 즉시 숨겨지고 주소의 hide 파라미터도 갱신된다', async () => {
+      window.history.replaceState(null, '', '/tournaments/t1/scoreboard');
+      mount(
+        tournamentBackend([
+          live({
+            teamFouls: { periodNumber: 2, threshold: 5, home: 3, away: 5 },
+          }),
+        ]),
+      );
+      await advance(0);
+
+      expect(screen.getByText('파울 3/5')).toBeInTheDocument();
+      expect(screen.getByText('10m 프리킥')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '표시 설정' }));
+      const foulsSwitch = screen.getByRole('switch', { name: '팀 파울' });
+      expect(foulsSwitch).toHaveAttribute('aria-checked', 'true');
+      fireEvent.click(foulsSwitch);
+
+      expect(screen.queryByText('파울 3/5')).not.toBeInTheDocument();
+      expect(window.location.search).toBe('?hide=fouls');
     });
   });
 

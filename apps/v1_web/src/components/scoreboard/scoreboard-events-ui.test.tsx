@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicScheduleEntry, PublicTournamentScheduleResponse } from '@/components/public-game-records/types';
-import type { ScoreboardParams } from '@/lib/scoreboard-route';
+import { DEFAULT_SCOREBOARD_OPTIONS, type ScoreboardParams } from '@/lib/scoreboard-route';
 import {
   makeCard,
   makeDetail,
@@ -56,7 +56,7 @@ afterEach(() => {
   window.matchMedia = originalMatchMedia;
 });
 
-const PARAMS: ScoreboardParams = { mode: 'c', field: null, theme: 'dark' };
+const PARAMS: ScoreboardParams = { mode: 'c', field: null, theme: 'dark', options: DEFAULT_SCOREBOARD_OPTIONS };
 const score = (home: number, away: number, penalties: { home: number; away: number } | null = null) => ({ home, away, penalties });
 const team = (key: string, teamName: string) => ({ registrationId: `reg-${key}`, teamId: `team-${key}`, teamName });
 

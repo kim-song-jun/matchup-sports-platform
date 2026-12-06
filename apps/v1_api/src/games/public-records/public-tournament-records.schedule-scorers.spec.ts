@@ -52,7 +52,7 @@ type FakeFixture = {
       outcomeNote: string | null;
     } | null;
     sides: { id: string; sideKey: 'HOME' | 'AWAY' }[];
-    periods: never[];
+    periods: { number: number; state: string; startedAt?: Date | null; endedAt?: Date | null; pausedTotalMs?: number; pausedAt?: Date | null }[];
     participants: { id: string; sideId: string; userId: string | null; displayNameSnapshot: string; jerseyNumber: number | null }[];
     /** 경기 설정 스냅샷 — `periodCount`/`periodMinutes` 산출용. 생략하면 설정 없음. */
     competitionConfig?: { periods: unknown } | null;
@@ -143,6 +143,8 @@ function buildFakePrisma(options: {
    */
   tournamentStatus?: string;
   tournamentId?: string;
+  showTeamFouls?: boolean;
+  teamFoulThreshold?: number | null;
 }): PrismaService {
   const database = {
     v1Tournament: {
@@ -153,6 +155,8 @@ function buildFakePrisma(options: {
           status: options.tournamentStatus ?? 'closed',
           bracketPublishedAt: new Date('2026-01-01T00:00:00.000Z'),
           bracketPublishScheduledAt: null,
+          showTeamFouls: options.showTeamFouls ?? false,
+          teamFoulThreshold: options.teamFoulThreshold ?? null,
         };
       },
     },
@@ -224,6 +228,12 @@ function buildFakePrisma(options: {
     },
     v1GameEvent: {
       async findMany(args: { where: Record<string, unknown> }) {
+        // loadLiveTeamFouls 경로
+        if ('OR' in args.where && JSON.stringify(args.where).includes('FOUL')) {
+          return options.goalEvents.filter(
+            (event) => event.type === 'FOUL' || event.type === 'CARD' || event.reversesEventId !== null,
+          );
+        }
         // loadLiveScores 경로 -- 이 스펙의 관심사가 아니다.
         if ('OR' in args.where) return [];
         // **where 절을 실제로 적용한다.** 예전 fake 는 where 를 무시하고 배열을
@@ -1174,5 +1184,75 @@ describe('PublicTournamentRecordsService.getSchedule -- periodMinutes (일정 �
     expect((await entryWith(null)).periodMinutes).toBeNull();
     expect((await entryWith({ periods: { count: 2 } })).periodMinutes).toBeNull();
     expect((await entryWith({ periods: [period('H1', 15), period('H2', 0)] })).periodMinutes).toBeNull();
+  });
+});
+
+describe('PublicTournamentRecordsService.getSchedule -- teamFouls (라이브 전용 팀 파울)', () => {
+  it('showTeamFouls 가 켜지고 LIVE 경기면 현재 피리어드의 팀 파울을 배치 집계해 싣는다', async () => {
+    const base = makeFixture({});
+    const liveFixture: FakeFixture = {
+      ...base,
+      status: 'in_progress',
+      game: {
+        ...base.game!,
+        state: 'LIVE',
+        visibilityPolicy: { mode: 'LIVE', lineupAt: null },
+        periods: [{ number: 2, state: 'LIVE', startedAt: new Date('2026-08-10T04:10:00.000Z') }],
+      },
+    };
+    const foul = (id: string, sideId: string, period: number, reversesEventId: string | null = null): FakeGoalEvent => ({
+      id,
+      gameId: liveFixture.game!.id,
+      type: reversesEventId ? 'CORRECTION' : 'FOUL',
+      sideId,
+      participantId: null,
+      period,
+      clockMs: 60_000,
+      reversesEventId,
+    });
+    const prisma = buildFakePrisma({
+      fixtures: [liveFixture],
+      consentLinks: [],
+      consentSnapshots: [],
+      goalEvents: [
+        foul('f-prev', 'side-home', 1),
+        foul('f1', 'side-home', 2),
+        foul('f2', 'side-home', 2),
+        foul('f3', 'side-away', 2),
+        foul('f-rev', 'side-away', 2),
+        foul('c-rev', 'side-away', 2, 'f-rev'),
+      ],
+      showTeamFouls: true,
+      teamFoulThreshold: 5,
+    });
+
+    const result = await new PublicTournamentRecordsService(prisma, UNUSED_ACCESS_SERVICE).getSchedule(TOURNAMENT_ID, {});
+    expect(result.items[0].teamFouls).toEqual({ periodNumber: 2, threshold: 5, home: 2, away: 1 });
+  });
+
+  it('showTeamFouls 가 꺼져 있으면 LIVE 경기여도 teamFouls 는 null 이다', async () => {
+    const base = makeFixture({});
+    const liveFixture: FakeFixture = {
+      ...base,
+      game: {
+        ...base.game!,
+        state: 'LIVE',
+        visibilityPolicy: { mode: 'LIVE', lineupAt: null },
+        periods: [{ number: 1, state: 'LIVE', startedAt: new Date('2026-08-10T04:00:00.000Z') }],
+      },
+    };
+    const prisma = buildFakePrisma({
+      fixtures: [liveFixture],
+      consentLinks: [],
+      consentSnapshots: [],
+      goalEvents: [
+        { id: 'f1', gameId: liveFixture.game!.id, type: 'FOUL', sideId: 'side-home', participantId: null, period: 1, clockMs: 60_000, reversesEventId: null },
+      ],
+      showTeamFouls: false,
+      teamFoulThreshold: 5,
+    });
+
+    const result = await new PublicTournamentRecordsService(prisma, UNUSED_ACCESS_SERVICE).getSchedule(TOURNAMENT_ID, {});
+    expect(result.items[0].teamFouls).toBeNull();
   });
 });

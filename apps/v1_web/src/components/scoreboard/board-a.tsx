@@ -1,8 +1,10 @@
 'use client';
 
-import type { PublicScheduleEntry } from '@/components/public-game-records/types';
+import type { CSSProperties } from 'react';
+import type { PublicScheduleEntry, PublicStandingRow } from '@/components/public-game-records/types';
 import { formatTournamentDateMedium } from '@/lib/date-utils';
 import { toKstDateString } from '@/lib/kst-calendar';
+import { DEFAULT_SCOREBOARD_OPTIONS, type ScoreboardDisplayOptions } from '@/lib/scoreboard-route';
 import { fieldView, scheduledTimeLabel, scorerLines, type FieldView } from './board-ab-model';
 import { FixtureRing, PenaltyLine, TeamEventChip } from './board-motion-parts';
 import { entryName, periodProgress } from './board-c-model';
@@ -13,6 +15,7 @@ import { SCOREBOARD_LAYOUT } from './scoreboard-constants';
 import { ScoreboardEmpty } from './scoreboard-empty';
 import {
   kstDateOf,
+  matchTeamFitEm,
   nextMatchLine,
   sideName,
   visibleScore,
@@ -20,6 +23,7 @@ import {
   type ScoreboardKind,
 } from './scoreboard-model';
 import { useFixtureMotion } from './scoreboard-motion';
+import { TeamMatchMeta, hasVisibleTeamMeta } from './team-match-meta';
 import styles from './scoreboard.module.css';
 
 export interface BoardAProps {
@@ -27,6 +31,8 @@ export interface BoardAProps {
   entries: readonly PublicScheduleEntry[];
   field: ScoreboardField;
   kind: ScoreboardKind;
+  standings?: readonly PublicStandingRow[];
+  options?: ScoreboardDisplayOptions;
   clocks: ReadonlyMap<string, ClockAnchor>;
   nowMs: number;
   frozenAtMs: number | null;
@@ -39,13 +45,24 @@ function scorerDensity(count: number): 'roomy' | 'compact' | 'dense' {
   return count <= SCOREBOARD_LAYOUT.aScorersCompactMax ? 'compact' : 'dense';
 }
 
-function Side({ entry, side }: { entry: PublicScheduleEntry; side: 'home' | 'away' }) {
-  const lines = scorerLines(entry, side);
+function Side({
+  entry,
+  side,
+  standings,
+  options,
+}: {
+  entry: PublicScheduleEntry;
+  side: 'home' | 'away';
+  standings: readonly PublicStandingRow[];
+  options: ScoreboardDisplayOptions;
+}) {
+  const lines = options.scorers ? scorerLines(entry, side) : [];
   const { chips } = useFixtureMotion(entry.fixtureId);
   return (
     <div className={styles.aSide} data-side={side}>
       <TeamEventChip chip={chips[side]} />
       <h2 className={styles.aTeam}>{sideName(entry, side)}</h2>
+      <TeamMatchMeta entry={entry} side={side} standings={standings} options={options} density="a" />
       {lines.length === 0 ? null : (
         <ul className={styles.aScorers} data-density={scorerDensity(lines.length)} aria-label="득점자">
           {lines.map((line) => (
@@ -73,6 +90,7 @@ function Status({
   nowMs,
   frozenAtMs,
   todayKst,
+  showClock,
 }: {
   view: FieldView;
   kind: ScoreboardKind;
@@ -80,6 +98,7 @@ function Status({
   nowMs: number;
   frozenAtMs: number | null;
   todayKst: string;
+  showClock: boolean;
 }) {
   const { mode, entry } = view;
   if (mode === 'next') {
@@ -90,7 +109,7 @@ function Status({
       <p className={styles.aWhenLong}>{line}</p>
     );
   }
-  const anchor = mode === 'live' ? (clocks.get(entry.fixtureId) ?? null) : null;
+  const anchor = mode === 'live' && showClock ? (clocks.get(entry.fixtureId) ?? null) : null;
   const progress = anchor === null ? null : periodProgress(entry, anchor, nowMs, frozenAtMs);
   return (
     <>
@@ -115,7 +134,18 @@ function Status({
 }
 
 /** A 한 구장 — 그 구장의 지금 경기를 크게. 진행 중이 없으면 방금 끝난 경기 → 곧 시작 → 오늘 마지막 경기. */
-export function BoardA({ entries, field, kind, clocks, nowMs, frozenAtMs, endedSeenAtMs, todayKst }: BoardAProps) {
+export function BoardA({
+  entries,
+  field,
+  kind,
+  standings = [],
+  options = DEFAULT_SCOREBOARD_OPTIONS,
+  clocks,
+  nowMs,
+  frozenAtMs,
+  endedSeenAtMs,
+  todayKst,
+}: BoardAProps) {
   const view = fieldView(entries, field, { nowMs, endedSeenAtMs, todayKst });
   const { ring } = useFixtureMotion(view?.entry.fixtureId ?? '');
   if (view === null) {
@@ -127,6 +157,10 @@ export function BoardA({ entries, field, kind, clocks, nowMs, frozenAtMs, endedS
   }
   const { entry } = view;
   const score = visibleScore(entry);
+  const fitEm = matchTeamFitEm(sideName(entry, 'home'), sideName(entry, 'away'));
+  const hasScorers =
+    (options.scorers && (scorerLines(entry, 'home').length > 0 || scorerLines(entry, 'away').length > 0)) ||
+    hasVisibleTeamMeta(entry, standings, options);
   return (
     <div
       className={`${styles.board} ${styles.aBoard}`}
@@ -137,8 +171,12 @@ export function BoardA({ entries, field, kind, clocks, nowMs, frozenAtMs, endedS
     >
       <FixtureRing ring={ring} />
       <p className={styles.aStage}>{entryName(entry)}</p>
-      <div className={styles.aVs}>
-        <Side entry={entry} side="home" />
+      <div
+        className={styles.aVs}
+        data-has-scorers={hasScorers ? 'true' : 'false'}
+        style={{ '--sb-fit-em': fitEm } as CSSProperties}
+      >
+        <Side entry={entry} side="home" standings={standings} options={options} />
         <div className={styles.aScore}>
           {score === null ? (
             <span className={styles.aScoreNote} data-sb-score-note>
@@ -151,9 +189,9 @@ export function BoardA({ entries, field, kind, clocks, nowMs, frozenAtMs, endedS
           )}
           <PenaltyLine entry={entry} />
         </div>
-        <Side entry={entry} side="away" />
+        <Side entry={entry} side="away" standings={standings} options={options} />
       </div>
-      <Status view={view} kind={kind} clocks={clocks} nowMs={nowMs} frozenAtMs={frozenAtMs} todayKst={todayKst} />
+      <Status view={view} kind={kind} clocks={clocks} nowMs={nowMs} frozenAtMs={frozenAtMs} todayKst={todayKst} showClock={options.clock} />
     </div>
   );
 }

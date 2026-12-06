@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SCOREBOARD_TIMING } from '@/components/scoreboard/scoreboard-constants';
 import { reportClientError } from '@/lib/client-error-reporter';
 import { resolveRouteChrome } from '@/lib/route-chrome';
+import { DEFAULT_SCOREBOARD_OPTIONS } from '@/lib/scoreboard-route';
 import { fetchPublicV1 } from '@/lib/seo';
 import { makeDetail } from '@/test/msw/scoreboard-fixtures';
 import ScoreboardError from './error';
@@ -78,10 +79,25 @@ describe('전광판 서버 페이지', () => {
     const parsed = async (query: Record<string, string | string[] | undefined>) =>
       ((await call(query)) as { props: { params: unknown } }).props.params;
 
-    expect(await parsed({ mode: 'b', field: 'A구장', theme: 'light' })).toEqual({ mode: 'b', field: 'A구장', theme: 'light' });
-    expect(await parsed({})).toEqual({ mode: 'c', field: null, theme: 'dark' });
-    expect(await parsed({ mode: 'zzz', theme: 'neon' })).toEqual({ mode: 'c', field: null, theme: 'dark' });
-    expect(await parsed({ mode: ['auto', 'a'], theme: ['light'] })).toEqual({ mode: 'auto', field: null, theme: 'light' });
+    expect(await parsed({ mode: 'b', field: 'A구장', theme: 'light' })).toEqual({
+      mode: 'b',
+      field: 'A구장',
+      theme: 'light',
+      options: DEFAULT_SCOREBOARD_OPTIONS,
+    });
+    expect(await parsed({})).toEqual({ mode: 'c', field: null, theme: 'dark', options: DEFAULT_SCOREBOARD_OPTIONS });
+    expect(await parsed({ mode: 'zzz', theme: 'neon' })).toEqual({
+      mode: 'c',
+      field: null,
+      theme: 'dark',
+      options: DEFAULT_SCOREBOARD_OPTIONS,
+    });
+    expect(await parsed({ mode: ['auto', 'a'], theme: ['light'], hide: 'fouls,cards' })).toEqual({
+      mode: 'auto',
+      field: null,
+      theme: 'light',
+      options: { ...DEFAULT_SCOREBOARD_OPTIONS, fouls: false, cards: false },
+    });
   });
 });
 

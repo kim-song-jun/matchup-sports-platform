@@ -463,4 +463,24 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(screen.getByRole('combobox', { name: '구장' })).toHaveValue('B구장');
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard?mode=a&field=B%EA%B5%AC%EC%9E%A5');
   });
+
+  it('표시 항목 체크를 끄면 hide 파라미터가 주소와 새 창 링크에 반영되고, 모두 켜면 기본 주소가 유지된다', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
+    renderEntry(tournament());
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+
+    const foulsToggle = screen.getByRole('checkbox', { name: '팀 파울' });
+    const cardsToggle = screen.getByRole('checkbox', { name: '경고 · 퇴장' });
+    expect(foulsToggle).toBeChecked();
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
+
+    fireEvent.click(foulsToggle);
+    fireEvent.click(cardsToggle);
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard?hide=fouls%2Ccards');
+
+    fireEvent.click(foulsToggle);
+    fireEvent.click(cardsToggle);
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
+  });
 });

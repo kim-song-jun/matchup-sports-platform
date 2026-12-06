@@ -19,22 +19,27 @@ import {
   boardFields,
   buildFieldList,
   fieldNow,
+  formatStandingSummary,
   hasPendingWork,
   headerPlace,
   isFieldPageTarget,
   isScoreVisible,
   latestPastMatchday,
   liveTeamKeysOf,
+  matchTeamFitEm,
   nextMatch,
   outcomeLabel,
   resolveField,
   rightPanelPages,
   scoreboardKindOf,
+  sideCardCounts,
   sideName,
   sideTeamKey,
   standingTeamKey,
   standingsDensity,
+  teamNameFitEm,
   teamNameWidthEm,
+  teamStandingForSide,
   todayEntries,
   upcomingEntries,
   visibleScore,
@@ -314,6 +319,34 @@ describe('표시 값', () => {
     expect(teamNameWidthEm('수용 테스트팀1')).toBeCloseTo(6.95);
     expect(teamNameWidthEm('FC')).toBeCloseTo(1.3);
     expect(teamNameWidthEm('')).toBe(0);
+  });
+
+  it('경기 팀 이름 맞춤 폭: 가장 긴 어절과 2줄 총 수용량 중 더 빡빡한 기준을 고르고 홈·원정 중 큰 값을 쓴다', () => {
+    expect(teamNameFitEm('FS풋술')).toBeCloseTo(3.3 * 1.06);
+    expect(teamNameFitEm('송파 유나이티드')).toBeCloseTo(5 * 1.06);
+    expect(teamNameFitEm('송파유나이티드FC')).toBeCloseTo(8.3 * 1.06);
+    expect(teamNameFitEm('서울대학교 공과대학 풋살부')).toBeCloseTo(12.6 / 1.75);
+    expect(teamNameFitEm('   ')).toBe(1);
+    expect(matchTeamFitEm('FS풋술', '송파유나이티드FC')).toBeCloseTo(teamNameFitEm('송파유나이티드FC'));
+  });
+
+  it('순위·골득실·카드 집계 헬퍼: 같은 조 행을 우선 찾고 득실 부호와 카드 수를 정확히 센다', () => {
+    const rowA = makeStanding({ groupId: 'group-a', teamId: 'team-home', position: 1, points: 6, goalsFor: 5, goalsAgainst: 1 });
+    const rowB = makeStanding({ groupId: 'group-b', registrationId: 'reg-away', teamId: 'team-away', position: 3, sharedRank: 2, points: 1, goalsFor: 1, goalsAgainst: 4 });
+    const entry = makeEntry({
+      groupId: 'group-a',
+      cards: [
+        { side: 'home', cardColor: 'YELLOW', participantName: '김민수', jerseyNumber: 10, period: 1, clockMs: 60_000 },
+        { side: 'home', cardColor: 'RED', participantName: '박준호', jerseyNumber: 7, period: 2, clockMs: 120_000 },
+        { side: 'away', cardColor: 'YELLOW', participantName: '이서준', jerseyNumber: 9, period: 1, clockMs: 180_000 },
+      ],
+    });
+    expect(teamStandingForSide(entry, 'home', [rowB, rowA])).toBe(rowA);
+    expect(teamStandingForSide(entry, 'away', [rowB, rowA])).toBe(rowB);
+    expect(formatStandingSummary(rowA)).toBe('1위 · 승점 6 · 득실 +4');
+    expect(formatStandingSummary(rowB, true)).toBe('2위 · 득실 −3');
+    expect(sideCardCounts(entry, 'home')).toEqual({ yellow: 1, red: 1 });
+    expect(sideCardCounts(entry, 'away')).toEqual({ yellow: 1, red: 0 });
   });
 
   it('순위표 단계: 경기 중인 행은 이름 아래 칩 줄만큼 높아 가중치를 얹어 센다 — 한 줄도 판 밖으로 나가지 않게 단계가 내려간다', () => {

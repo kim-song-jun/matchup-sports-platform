@@ -544,22 +544,6 @@
   gap: calc(2 * var(--sb-u));
 }
 
-.cVs .teamBox {
-  padding-block: calc(1.75 * var(--sb-u));
-  padding-inline: calc(2 * var(--sb-u));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-container);
-  background: var(--surface);
-}
-
-.cVs .teamBox[data-team-box="home"] {
-  border-inline-end: calc(0.45 * var(--sb-u)) solid var(--blue500);
-}
-
-.cVs .teamBox[data-team-box="away"] {
-  border-inline-start: calc(0.45 * var(--sb-u)) solid var(--orange500);
-}
-
 .cTeam {
   display: -webkit-box;
   min-inline-size: 0;
@@ -1102,42 +1086,19 @@
 .aVs {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: stretch;
+  align-items: start;
   gap: calc(3 * var(--sb-u));
   margin-block-start: calc(1 * var(--sb-u));
 }
 
 .aSide {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
   min-inline-size: 0;
-  padding-block: calc(2.5 * var(--sb-u));
-  padding-inline: calc(2.75 * var(--sb-u));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-container);
-  background: var(--surface-soft);
+  padding-block-start: calc(2 * var(--sb-u));
 }
 
 .aSide[data-side="home"] {
-  border-inline-end: calc(0.6 * var(--sb-u)) solid var(--blue500);
   text-align: end;
-}
-
-.aSide[data-side="away"] {
-  border-inline-start: calc(0.6 * var(--sb-u)) solid var(--orange500);
-  text-align: start;
-}
-
-.aSide[data-side="home"] > .teamChip {
-  inset-block-start: calc(0.6 * var(--sb-u));
-  inset-inline-end: calc(2.5 * var(--sb-u));
-}
-
-.aSide[data-side="away"] > .teamChip {
-  inset-block-start: calc(0.6 * var(--sb-u));
-  inset-inline-start: calc(2.5 * var(--sb-u));
 }
 
 .aTeam {
@@ -1420,22 +1381,6 @@
   min-block-size: 0;
 }
 
-.bVs .teamBox {
-  padding-block: calc(1.1 * var(--sb-u));
-  padding-inline: calc(1.5 * var(--sb-u));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
-  background: var(--surface);
-}
-
-.bVs .teamBox[data-team-box="home"] {
-  border-inline-end: calc(0.35 * var(--sb-u)) solid var(--blue500);
-}
-
-.bVs .teamBox[data-team-box="away"] {
-  border-inline-start: calc(0.35 * var(--sb-u)) solid var(--orange500);
-}
-
 .bTeam {
   display: -webkit-box;
   min-inline-size: 0;
@@ -1499,13 +1444,8 @@
 }
 
 /* 3열 칸은 안쪽 폭이 33u 라 기본 크기로는 팀 이름이 두세 글자만 남는다 — 글자를 한 단계씩 줄인다 */
-.bGrid[data-cols="3"] .bVs .teamBox {
-  padding-block: calc(0.75 * var(--sb-u));
-  padding-inline: calc(1 * var(--sb-u));
-}
-
 .bGrid[data-cols="3"] .bTeam {
-  font-size: var(--sb-text-lg);
+  font-size: var(--sb-text-xl);
 }
 
 .bGrid[data-cols="3"] .bScore {

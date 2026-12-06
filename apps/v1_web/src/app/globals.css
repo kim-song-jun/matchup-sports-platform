@@ -350,9 +350,9 @@
   --sb-score-b: calc(8 * var(--sb-u));
   --sb-clock-a: calc(6.5 * var(--sb-u));
   --sb-clock-c: calc(4 * var(--sb-u));
-  --sb-team-a: calc(6.75 * var(--sb-u));
-  --sb-team-c: calc(4.5 * var(--sb-u));
-  --sb-team-b: calc(3.25 * var(--sb-u));
+  --sb-team-a: calc(7.5 * var(--sb-u));
+  --sb-team-c: calc(5 * var(--sb-u));
+  --sb-team-b: calc(3.75 * var(--sb-u));
   --sb-banner-title: calc(3.5 * var(--sb-u));
   --sb-banner-score: calc(4.5 * var(--sb-u));
   --sb-banner-lead: calc(3 * var(--sb-u));

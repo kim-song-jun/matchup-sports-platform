@@ -115,6 +115,17 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     },
   },
   {
+    // 회비 관리 시작(팀장 전용 폼). 뒤로가면 회비 탭으로 돌아간다.
+    pattern: '/teams/:id/dues/start',
+    chrome: {
+      title: '회비 관리 시작',
+      activeTab: 'teams',
+      bottomNav: false,
+      backHref: (p) => `/teams/${p.id}?tab=fee`,
+      desktopHead: true,
+    },
+  },
+  {
     // Task 180 G12 — 멤버 모으기(초대 링크·여러 명 초대). "팀 홈으로" 가 하단 고정이라 탭바를 숨긴다.
     pattern: '/teams/:id/invite',
     chrome: {

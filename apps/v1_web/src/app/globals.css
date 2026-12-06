@@ -6643,6 +6643,46 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   text-decoration: none;
 }
 
+/* 바로가기 카드(B안, 2026-12-06) — 파란 아이콘 타일 + ›. 터치 높이는 내용으로 44px 를 훌쩍 넘는다. */
+.tm-team-shortcut-card {
+  display: grid;
+  gap: var(--spacing-3);
+  min-height: 44px;
+  padding: var(--spacing-3) var(--spacing-3) var(--spacing-3) var(--spacing-4);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tm-team-shortcut-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* 파란 틴트 위 --blue700: 라이트 4.9:1, 다크(밝은 파랑) 6.3:1 — 아이콘은 aria-hidden 이고 이름은 글자가 전한다. */
+.tm-team-shortcut-card-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  background: var(--tint-blue);
+  color: var(--blue700);
+}
+
+.tm-team-shortcut-card-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 설명은 한 줄 — 좁은 폭에서 넘치면 말줄임(전체 문장은 들어간 화면에서 다시 보인다). */
+.tm-team-shortcut-card-text .tm-text-caption {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 운영진 운영 메뉴 — 한 카드 목록(A안, 2026-12-06). 줄마다 아이콘·이름·한 줄 설명·›, 줄 사이 hairline. */
 .tm-team-ops {
   display: grid;

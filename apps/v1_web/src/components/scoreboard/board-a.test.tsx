@@ -111,11 +111,13 @@ describe('BoardA', () => {
 
       const home = board().querySelector('div[data-side="home"]') as HTMLElement;
       const away = board().querySelector('div[data-side="away"]') as HTMLElement;
+      const homeMeta = board().querySelector('[data-meta-side="home"]') as HTMLElement;
+      const awayMeta = board().querySelector('[data-meta-side="away"]') as HTMLElement;
       expect(within(home).getByRole('heading', { name: '합정 FS' })).toBeInTheDocument();
       expect(within(away).getByRole('heading', { name: '연남 SC' })).toBeInTheDocument();
-      const homeLines = within(home).getAllByRole('listitem');
+      const homeLines = within(homeMeta).getAllByRole('listitem');
       expect(homeLines.map((line) => line.textContent)).toEqual(['10번 김민수 12′', '9번 박도윤 후반 4′ (자책)']);
-      expect(within(away).getAllByRole('listitem')[0]).toHaveTextContent('7번 이서준 8′');
+      expect(within(awayMeta).getAllByRole('listitem')[0]).toHaveTextContent('7번 이서준 8′');
       expect(board()).not.toHaveTextContent('다른홈');
       expect(board()).not.toHaveTextContent('다른원정');
       expect(screen.getByRole('img', { name: '2 대 1' })).toBeInTheDocument();
@@ -138,7 +140,7 @@ describe('BoardA', () => {
       expect(strip.container).not.toHaveTextContent('다른홈');
     });
 
-    it('경기 이름·시계·구간 진행 막대 — 리그 경기 이름은 주차', () => {
+    it('경기 이름·시계(진행 막대 없음) — 리그 경기 이름은 주차', () => {
       const clocks = new Map<string, ClockAnchor>([
         ['lg-live', { periodNumber: 2, elapsedMs: 12 * 60_000 + 34_000, isPaused: false, anchoredAtMs: NOW }],
       ]);
@@ -151,7 +153,7 @@ describe('BoardA', () => {
 
       expect(board()).toHaveTextContent('3주차');
       expect(board()).toHaveTextContent('후반 12:34');
-      expect(board()).toHaveTextContent('후반 15분 중 12분');
+      expect(board().querySelector('[data-sb-progress]')).toBeNull();
     });
 
     it('하프타임에는 시계 대신 칩만 — 시계 글자가 없다', () => {
@@ -185,8 +187,8 @@ describe('BoardA', () => {
         entries: [live({ scorers: [makeScorer({ participantName: null, jerseyNumber: null, clockMs: 5 * 60_000 })] })],
       });
 
-      const home = board().querySelector('div[data-side="home"]') as HTMLElement;
-      expect(within(home).getByRole('listitem')).toHaveTextContent(/^5′$/);
+      const homeMeta = board().querySelector('[data-meta-side="home"]') as HTMLElement;
+      expect(within(homeMeta).getByRole('listitem')).toHaveTextContent(/^5′$/);
       expect(board()).not.toHaveTextContent('비공개');
     });
   });

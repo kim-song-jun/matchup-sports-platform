@@ -265,21 +265,17 @@ export function teamNameWidthEm(name: string): number {
 }
 
 /**
- * 2줄까지 허용하는 경기 팀 이름 칸에서 글자가 가로로 잘리거나 말줄임되지 않도록 필요한 폭(em).
- * 공백 없는 긴 어절은 keep-all 로 1줄에 들어가야 하므로 가장 긴 어절(×1.06)을 보장하고,
- * 여러 어절의 긴 이름은 2줄 총 수용량(÷1.75) 안에 들도록 맞춘다.
+ * 1줄로 고정된 경기 팀 이름 칸에서 글자가 가로로 잘리거나 말줄임되지 않도록 필요한 폭(em).
  */
 export function teamNameFitEm(name: string): number {
   const trimmed = name.trim();
   if (trimmed === '') return 1;
-  const totalEm = teamNameWidthEm(trimmed);
-  const longestTokenEm = Math.max(...trimmed.split(/\s+/).map(teamNameWidthEm));
-  return Math.max(1, longestTokenEm * 1.06, totalEm / 1.75);
+  return Math.max(1, teamNameWidthEm(trimmed) * 1.04);
 }
 
-/** 한 경기의 홈·원정 팀이 같은 글자 크기로 균형 있게 보이도록 두 팀 중 더 빡빡한 기준을 고른다. */
-export function matchTeamFitEm(homeName: string, awayName: string): number {
-  return Math.max(teamNameFitEm(homeName), teamNameFitEm(awayName));
+/** 한 경기에서 자기 팀 이름은 1줄에 맞추고, 상대 팀이 매우 길더라도 한쪽만 과도하게 크지 않도록 균형 하한(0.65×)을 둔다. */
+export function sideTeamFitEm(ownName: string, otherName: string): number {
+  return Math.max(teamNameFitEm(ownName), teamNameFitEm(otherName) * 0.65);
 }
 
 export function sideCardCounts(entry: PublicScheduleEntry, side: 'home' | 'away'): { yellow: number; red: number } {

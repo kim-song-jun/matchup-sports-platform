@@ -140,7 +140,7 @@ const tournamentDetail = makeDetail({
 const twoGroups = [...standingsFor('group-a', 'A조'), ...standingsFor('group-b', 'B조')];
 
 describe('왼쪽 「지금 경기」', () => {
-  it('팀·점수·시계·진행 막대 — 경기 이름은 운영자 제목이 있으면 그대로', () => {
+  it('팀·점수·시계(진행 막대 없음) — 경기 이름은 운영자 제목이 있으면 그대로', () => {
     const entry = liveAt('A', {
       displayTitle: 'A조 3경기',
       home: side('h', 'FC 성수'),
@@ -158,8 +158,7 @@ describe('왼쪽 「지금 경기」', () => {
     expect(panel.getByText('망원 유나이티드')).toBeInTheDocument();
     expect(panel.getByRole('img', { name: '2 대 1' })).toBeInTheDocument();
     expect(panel.getByText('후반 12:34')).toBeInTheDocument();
-    expect(panel.getByText('후반 15분 중 12분')).toBeInTheDocument();
-    expect(left().querySelector('[data-sb-progress]')).toHaveStyle({ width: '83.8%' });
+    expect(left().querySelector('[data-sb-progress]')).toBeNull();
     expect(left().querySelector('[data-fixture-id]')).toHaveAttribute('data-fixture-id', entry.fixtureId);
   });
 
@@ -171,29 +170,12 @@ describe('왼쪽 「지금 경기」', () => {
     expect(within(left()).getByText(`A구장 · ${name}`)).toBeInTheDocument();
   });
 
-  it('구간 길이를 모르면 진행 막대가 없고, 단판 시계는 접두어가 없다', () => {
-    const entry = liveAt('A', { periodCount: 1, periodMinutes: null, clock: { periodNumber: 1, elapsedMs: 754_000, isPaused: false } });
-    renderBoard({ entries: [entry], clocks: new Map([[entry.fixtureId, anchor(1, 754_000)]]) });
-
-    expect(within(left()).getByText('12:34')).toBeInTheDocument();
-    expect(left().querySelector('[data-sb-progress]')).toBeNull();
-  });
-
-  it('단판 경기의 막대 이름은 「단판 20분 중 12분」', () => {
+  it('단판 시계는 접두어가 없고 진행 막대를 그리지 않는다', () => {
     const entry = liveAt('A', { periodCount: 1, periodMinutes: [20], clock: { periodNumber: 1, elapsedMs: 754_000, isPaused: false } });
     renderBoard({ entries: [entry], clocks: new Map([[entry.fixtureId, anchor(1, 754_000)]]) });
 
     expect(within(left()).getByText('12:34')).toBeInTheDocument();
-    expect(within(left()).getByText('단판 20분 중 12분')).toBeInTheDocument();
-    expect(left().querySelector('[data-sb-progress]')).toHaveStyle({ width: '62.8%' });
-  });
-
-  it('추가시간으로 구간 길이를 넘기면 막대는 가득 차고 분은 실제 값 그대로', () => {
-    const entry = liveAt('A', { periodMinutes: [15, 15], clock: { periodNumber: 2, elapsedMs: 16 * 60_000, isPaused: false } });
-    renderBoard({ entries: [entry], clocks: new Map([[entry.fixtureId, anchor(2, 16 * 60_000)]]) });
-
-    expect(within(left()).getByText('후반 15분 중 16분')).toBeInTheDocument();
-    expect(left().querySelector('[data-sb-progress]')).toHaveStyle({ width: '100%' });
+    expect(left().querySelector('[data-sb-progress]')).toBeNull();
   });
 
   it('연결이 끊기면 시계가 멈춘 값에서 흐르지 않는다', () => {

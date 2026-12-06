@@ -15,8 +15,8 @@ import { ScoreboardEmpty } from './scoreboard-empty';
 import {
   bGridLayout,
   fieldOf,
-  matchTeamFitEm,
   sideName,
+  sideTeamFitEm,
   todayEntries,
   visibleScore,
   type ScoreboardField,
@@ -24,7 +24,7 @@ import {
 } from './scoreboard-model';
 import { useFixtureMotion } from './scoreboard-motion';
 import { pageAt } from './scoreboard-rotation';
-import { TeamMatchMeta } from './team-match-meta';
+import { TeamMatchMeta, hasVisibleTeamMeta } from './team-match-meta';
 import styles from './scoreboard.module.css';
 
 export interface BoardBProps {
@@ -75,7 +75,11 @@ function Cell({
   }
   const { mode, entry } = view;
   const score = visibleScore(entry);
-  const fitEm = matchTeamFitEm(sideName(entry, 'home'), sideName(entry, 'away'));
+  const homeName = sideName(entry, 'home');
+  const awayName = sideName(entry, 'away');
+  const homeFitEm = sideTeamFitEm(homeName, awayName);
+  const awayFitEm = sideTeamFitEm(awayName, homeName);
+  const hasMetaZone = hasVisibleTeamMeta(entry, standings, options);
   const anchor = mode === 'live' && options.clock ? (clocks.get(entry.fixtureId) ?? null) : null;
   const nextLine = view.upcoming[0] ?? null;
   return (
@@ -95,12 +99,11 @@ function Cell({
         </span>
         <MatchStatusChip entry={entry} clock={null} />
       </div>
-      <div className={styles.bVs} style={{ '--sb-fit-em': fitEm } as CSSProperties}>
-        <div className={styles.teamBox} data-team-box="home">
+      <div className={styles.bVs}>
+        <div className={styles.teamBox} data-team-box="home" style={{ '--sb-fit-em': homeFitEm } as CSSProperties}>
           <p className={styles.bTeam} data-side="home">
-            {sideName(entry, 'home')}
+            {homeName}
           </p>
-          <TeamMatchMeta entry={entry} side="home" standings={standings} options={options} density="b" />
           <TeamEventChip chip={motion.chips.home} />
         </div>
         {score === null ? (
@@ -115,11 +118,10 @@ function Cell({
             <PenaltyLine entry={entry} />
           </span>
         )}
-        <div className={styles.teamBox} data-team-box="away">
+        <div className={styles.teamBox} data-team-box="away" style={{ '--sb-fit-em': awayFitEm } as CSSProperties}>
           <p className={styles.bTeam} data-side="away">
-            {sideName(entry, 'away')}
+            {awayName}
           </p>
-          <TeamMatchMeta entry={entry} side="away" standings={standings} options={options} density="b" />
           <TeamEventChip chip={motion.chips.away} />
         </div>
       </div>
@@ -130,6 +132,17 @@ function Cell({
             ? `곧 시작 ${scheduledTimeLabel(entry)}`
             : null}
       </p>
+      {hasMetaZone ? (
+        <div className={styles.matchMetaZone} data-density="b">
+          <div className={styles.metaZoneCol} data-meta-side="home">
+            <TeamMatchMeta entry={entry} side="home" standings={standings} options={options} density="b" />
+          </div>
+          <span className={styles.metaZoneDivider} aria-hidden="true" />
+          <div className={styles.metaZoneCol} data-meta-side="away">
+            <TeamMatchMeta entry={entry} side="away" standings={standings} options={options} density="b" />
+          </div>
+        </div>
+      ) : null}
       <p className={styles.bNext} data-sb-next-line={nextLine === null ? undefined : true}>
         {nextLine === null ? null : (
           <>

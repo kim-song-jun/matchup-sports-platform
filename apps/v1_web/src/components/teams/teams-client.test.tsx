@@ -692,6 +692,35 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(screen.getAllByRole('link', { name: /경기 명단 관리/ })[0]).toHaveAttribute('href', '/teams/team-1/game-rosters');
   });
 
+  it('운영 메뉴는 한 카드 목록(A안) — 경기 둘·컨택 둘 순서로 줄마다 아이콘·이름·한 줄 설명·›', () => {
+    navigationMocks.searchParams = new URLSearchParams('tab=info');
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
+    teamApiMocks.useV1TeamDetail.mockReturnValue({
+      data: baseTeamDetail({ viewer: { role: 'owner', membershipId: 'mem-owner', joinState: 'member', canRequestJoin: false, disabledReason: null, manageRoute: null } }),
+      isError: false,
+    });
+
+    const { container } = render(<TeamDetailPageClient teamId="team-1" />);
+
+    const list = container.querySelector('.tm-team-ops-list') as HTMLElement;
+    expect(list).toHaveClass('tm-card');
+    const rows = within(list).getAllByRole('link');
+    expect(rows.map((row) => row.querySelector('.tm-text-label')?.textContent)).toEqual(['경기 명단 관리', '팀매치 만들기', '받은 컨택', '컨택 설정']);
+    expect(rows.map((row) => row.getAttribute('href'))).toEqual([
+      '/teams/team-1/game-rosters',
+      '/team-matches/new/team',
+      '/chat?category=team_contact',
+      '/teams/team-1/contact/settings',
+    ]);
+    for (const row of rows) {
+      expect(row.querySelector('.tm-team-ops-icon')).toHaveAttribute('aria-hidden', 'true');
+      expect(row.querySelector('.tm-team-ops-icon svg')).not.toBeNull();
+      expect(row.querySelector('.tm-team-ops-sub')?.textContent).toMatch(/요\.$/);
+    }
+    // 일반 문구였던 섹션 설명은 뺐다.
+    expect(screen.queryByText('팀 정보와 멤버 운영을 이 화면에서 이어서 관리해요.')).toBeNull();
+  });
+
   it('"팀매치 만들기" 는 꼬리 없는 생성 주소로 간다', () => {
     navigationMocks.searchParams = new URLSearchParams('tab=info');
     teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });

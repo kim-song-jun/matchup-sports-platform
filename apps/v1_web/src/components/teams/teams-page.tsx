@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import type { CSSProperties, FocusEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChartNoAxesColumn, ChevronDown, Lock, Users } from 'lucide-react';
+import { Check, ChartNoAxesColumn, ChevronDown, CirclePlus, ClipboardList, Inbox, Lock, SlidersHorizontal, Users } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
@@ -62,6 +63,7 @@ import type {
   TeamListViewModel,
   TeamMembersViewModel,
   TeamModel,
+  TeamOperationIcon,
   TeamStateViewModel,
 } from './teams.types';
 
@@ -285,46 +287,41 @@ export function TeamStatePageView({ model }: { model: TeamStateViewModel }) {
   );
 }
 
-function TeamOperationsSection({
-  operations,
-  compact = false,
-}: {
-  operations?: TeamDetailViewModel['operations'];
-  compact?: boolean;
-}) {
+const TEAM_OPERATION_ICONS: Record<TeamOperationIcon, LucideIcon> = {
+  gameRosters: ClipboardList,
+  teamMatch: CirclePlus,
+  contactInbox: Inbox,
+  contactSettings: SlidersHorizontal,
+};
+
+/**
+ * 운영진 운영 메뉴 — 설정 화면처럼 한 카드 안에 아이콘·이름·한 줄 설명·›(A안, 2026-12-06).
+ * 테두리 카드 4장이 세로로 쌓여 길고 눌러 들어가는 곳인지 흐리던 것을 줄 목록으로 묶는다.
+ */
+function TeamOperationsSection({ operations }: { operations?: TeamDetailViewModel['operations'] }) {
   if (!operations?.length) return null;
   return (
-    <section style={{ display: 'grid', gap: 12, marginTop: compact ? 0 : 14, marginBottom: compact ? 14 : 0 }}>
-      <div>
-        <div className="tm-text-body-lg">운영 메뉴</div>
-        <div className="tm-text-caption" style={{ marginTop: 3 }}>팀 정보와 멤버 운영을 이 화면에서 이어서 관리해요.</div>
-      </div>
-      <div style={{ display: 'grid', gap: 8 }}>
-        {operations.map((operation) => (
-          <Link
-            key={operation.href}
-            className="tm-pressable"
-            href={operation.href}
-            style={{
-              display: 'grid',
-              gap: 4,
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-control)',
-              padding: compact ? '12px 14px' : '14px 16px',
-              background: 'var(--bg)',
-              color: 'inherit',
-              textDecoration: 'none',
-            }}
-          >
-            <span className="tm-text-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {operation.label}
+    <section className="tm-team-ops">
+      <div className="tm-text-body-lg">운영 메뉴</div>
+      <div className="tm-card tm-team-ops-list">
+        {operations.map((operation) => {
+          const Icon = TEAM_OPERATION_ICONS[operation.icon];
+          return (
+            <Link key={operation.href} className="tm-team-ops-row tm-pressable" href={operation.href}>
+              <span className="tm-team-ops-icon" aria-hidden="true">
+                <Icon size={20} strokeWidth={2} />
+              </span>
+              <span className="tm-team-ops-text">
+                <span className="tm-text-label">{operation.label}</span>
+                <span className="tm-text-caption tm-team-ops-sub">{operation.sub}</span>
+              </span>
               {operation.badge ? (
                 <span className="tm-badge tm-badge-blue" aria-label={operation.badgeLabel ?? `${operation.badge}건`}>{operation.badge}</span>
               ) : null}
-            </span>
-            <span className="tm-text-caption">{operation.sub}</span>
-          </Link>
-        ))}
+              <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
+            </Link>
+          );
+        })}
       </div>
     </section>
   );

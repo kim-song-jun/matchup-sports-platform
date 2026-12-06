@@ -25,6 +25,7 @@ import {
   isScoreVisible,
   latestPastMatchday,
   liveTeamKeysOf,
+  matchTeamFitEm,
   nextMatch,
   outcomeLabel,
   resolveField,
@@ -34,6 +35,7 @@ import {
   sideTeamKey,
   standingTeamKey,
   standingsDensity,
+  teamNameFitEm,
   teamNameWidthEm,
   todayEntries,
   upcomingEntries,
@@ -314,6 +316,15 @@ describe('표시 값', () => {
     expect(teamNameWidthEm('수용 테스트팀1')).toBeCloseTo(6.95);
     expect(teamNameWidthEm('FC')).toBeCloseTo(1.3);
     expect(teamNameWidthEm('')).toBe(0);
+  });
+
+  it('경기 팀 이름 맞춤 폭: 가장 긴 어절과 2줄 총 수용량 중 더 빡빡한 기준을 고르고 홈·원정 중 큰 값을 쓴다', () => {
+    expect(teamNameFitEm('FS풋술')).toBeCloseTo(3.3 * 1.06);
+    expect(teamNameFitEm('송파 유나이티드')).toBeCloseTo(5 * 1.06);
+    expect(teamNameFitEm('송파유나이티드FC')).toBeCloseTo(8.3 * 1.06);
+    expect(teamNameFitEm('서울대학교 공과대학 풋살부')).toBeCloseTo(12.6 / 1.75);
+    expect(teamNameFitEm('   ')).toBe(1);
+    expect(matchTeamFitEm('FS풋술', '송파유나이티드FC')).toBeCloseTo(teamNameFitEm('송파유나이티드FC'));
   });
 
   it('순위표 단계: 경기 중인 행은 이름 아래 칩 줄만큼 높아 가중치를 얹어 센다 — 한 줄도 판 밖으로 나가지 않게 단계가 내려간다', () => {

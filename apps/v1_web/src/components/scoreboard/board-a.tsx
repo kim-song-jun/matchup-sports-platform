@@ -1,5 +1,6 @@
 'use client';
 
+import type { CSSProperties } from 'react';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { formatTournamentDateMedium } from '@/lib/date-utils';
 import { toKstDateString } from '@/lib/kst-calendar';
@@ -13,6 +14,7 @@ import { SCOREBOARD_LAYOUT } from './scoreboard-constants';
 import { ScoreboardEmpty } from './scoreboard-empty';
 import {
   kstDateOf,
+  matchTeamFitEm,
   nextMatchLine,
   sideName,
   visibleScore,
@@ -127,6 +129,8 @@ export function BoardA({ entries, field, kind, clocks, nowMs, frozenAtMs, endedS
   }
   const { entry } = view;
   const score = visibleScore(entry);
+  const fitEm = matchTeamFitEm(sideName(entry, 'home'), sideName(entry, 'away'));
+  const hasScorers = scorerLines(entry, 'home').length > 0 || scorerLines(entry, 'away').length > 0;
   return (
     <div
       className={`${styles.board} ${styles.aBoard}`}
@@ -137,7 +141,11 @@ export function BoardA({ entries, field, kind, clocks, nowMs, frozenAtMs, endedS
     >
       <FixtureRing ring={ring} />
       <p className={styles.aStage}>{entryName(entry)}</p>
-      <div className={styles.aVs}>
+      <div
+        className={styles.aVs}
+        data-has-scorers={hasScorers ? 'true' : 'false'}
+        style={{ '--sb-fit-em': fitEm } as CSSProperties}
+      >
         <Side entry={entry} side="home" />
         <div className={styles.aScore}>
           {score === null ? (

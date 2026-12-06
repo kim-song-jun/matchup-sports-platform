@@ -353,6 +353,10 @@
   --sb-team-a: calc(7.5 * var(--sb-u));
   --sb-team-c: calc(5 * var(--sb-u));
   --sb-team-b: calc(3.75 * var(--sb-u));
+  --sb-team-a-min: calc(3.5 * var(--sb-u));
+  --sb-team-c-min: calc(2.5 * var(--sb-u));
+  --sb-team-b-min: calc(1.875 * var(--sb-u));
+  --sb-team-b3-min: calc(1.5 * var(--sb-u));
   --sb-banner-title: calc(3.5 * var(--sb-u));
   --sb-banner-score: calc(4.5 * var(--sb-u));
   --sb-banner-lead: calc(3 * var(--sb-u));

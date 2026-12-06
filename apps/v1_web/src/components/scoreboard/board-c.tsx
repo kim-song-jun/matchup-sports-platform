@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import type { PublicScheduleEntry, PublicStandingRow } from '@/components/public-game-records/types';
 import type { V1TournamentDetail } from '@/types/api';
 import { formatKstTime } from '@/lib/date-utils';
@@ -24,6 +24,7 @@ import {
   activeEntries,
   fieldOf,
   liveTeamKeysOf,
+  matchTeamFitEm,
   nextMatch,
   rightPanelPages,
   scoreboardKindOf,
@@ -122,6 +123,7 @@ function LeftMatch({
   const anchor = mode === 'live' ? (clocks.get(entry.fixtureId) ?? null) : null;
   const progress = anchor === null ? null : periodProgress(entry, anchor, nowMs, frozenAtMs);
   const score = visibleScore(entry);
+  const fitEm = matchTeamFitEm(sideName(entry, 'home'), sideName(entry, 'away'));
   const motion = useFixtureMotion(entry.fixtureId);
   return (
     <div
@@ -142,7 +144,7 @@ function LeftMatch({
         </span>
       </div>
       <div className={styles.cMain}>
-        <div className={styles.cVs}>
+        <div className={styles.cVs} style={{ '--sb-fit-em': fitEm } as CSSProperties}>
           <div className={styles.teamBox} data-team-box="home">
             <p className={styles.cTeam} data-side="home">
               {sideName(entry, 'home')}
@@ -266,7 +268,7 @@ export function CNextStrip({ entries, nowMs, todayKst }: { entries: readonly Pub
       <span className={styles.cNextLabel}>다음 일정</span>
       {upcoming.map((entry) => (
         <div key={entry.fixtureId} className={styles.cNextItem} data-sb-next-item data-fixture-id={entry.fixtureId}>
-          <span>
+          <span className={styles.cNextMeta}>
             <b className={styles.cNextTime}>{entry.scheduledAt === null ? '시간 미정' : formatKstTime(entry.scheduledAt)}</b>
             <span className={styles.cNextField}>{fieldOf(entry).name}</span>
           </span>

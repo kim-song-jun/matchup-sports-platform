@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { fieldView, recentEnded, scheduledTimeLabel, type FieldView } from './board-ab-model';
@@ -14,6 +14,7 @@ import { ScoreboardEmpty } from './scoreboard-empty';
 import {
   bGridLayout,
   fieldOf,
+  matchTeamFitEm,
   sideName,
   todayEntries,
   visibleScore,
@@ -66,6 +67,7 @@ function Cell({
   }
   const { mode, entry } = view;
   const score = visibleScore(entry);
+  const fitEm = matchTeamFitEm(sideName(entry, 'home'), sideName(entry, 'away'));
   const anchor = mode === 'live' ? (clocks.get(entry.fixtureId) ?? null) : null;
   const nextLine = view.upcoming[0] ?? null;
   return (
@@ -85,7 +87,7 @@ function Cell({
         </span>
         <MatchStatusChip entry={entry} clock={null} />
       </div>
-      <div className={styles.bVs}>
+      <div className={styles.bVs} style={{ '--sb-fit-em': fitEm } as CSSProperties}>
         <div className={styles.teamBox} data-team-box="home">
           <p className={styles.bTeam} data-side="home">
             {sideName(entry, 'home')}
@@ -123,7 +125,7 @@ function Cell({
           <>
             <span className={styles.bNextLabel}>다음</span>{' '}
             <b className={styles.bNextTime}>{scheduledTimeLabel(nextLine)}</b>{' '}
-            {`${sideName(nextLine, 'home')} vs ${sideName(nextLine, 'away')}`}
+            <span className={styles.bNextTeams}>{`${sideName(nextLine, 'home')} vs ${sideName(nextLine, 'away')}`}</span>
           </>
         )}
       </p>

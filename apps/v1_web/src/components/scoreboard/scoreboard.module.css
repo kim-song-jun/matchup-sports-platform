@@ -324,7 +324,9 @@
   position: relative;
   display: inline-block;
   overflow: hidden;
+  padding-block: 0.04em;
   padding-inline: 0.05em;
+  margin-block: -0.04em;
   margin-inline: -0.05em;
   vertical-align: top;
 }
@@ -371,6 +373,7 @@
   align-content: center;
   align-self: stretch;
   min-inline-size: 0;
+  container-type: inline-size;
 }
 
 .teamChip {
@@ -541,7 +544,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: calc(2 * var(--sb-u));
+  gap: calc(1.5 * var(--sb-u));
 }
 
 .cTeam {
@@ -549,10 +552,12 @@
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
-  font-size: var(--sb-team-c);
+  font-size: min(var(--sb-team-c), max(var(--sb-team-c-min), calc(100cqw / var(--sb-fit-em, 1))));
   font-weight: 900;
   letter-spacing: -0.025em;
-  line-height: 1.15;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   word-break: keep-all;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -565,7 +570,7 @@
 .cScore {
   font-size: var(--sb-score-c);
   letter-spacing: -0.04em;
-  line-height: 0.95;
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -1044,15 +1049,28 @@
   font-weight: 700;
 }
 
+.cNextMeta {
+  display: flex;
+  align-items: baseline;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 .cNextTime {
+  flex: 0 0 auto;
   margin-inline-end: calc(0.75 * var(--sb-u));
   font-weight: 800;
 }
 
 .cNextField {
+  min-inline-size: 0;
+  overflow: hidden;
   color: var(--sb-muted-on-soft);
   font-size: var(--sb-text-md);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cNextTeams {
@@ -1091,10 +1109,19 @@
   margin-block-start: calc(1 * var(--sb-u));
 }
 
+.aVs[data-has-scorers="false"] {
+  align-items: center;
+}
+
 .aSide {
   position: relative;
   min-inline-size: 0;
   padding-block-start: calc(2 * var(--sb-u));
+  container-type: inline-size;
+}
+
+.aVs[data-has-scorers="false"] .aSide {
+  padding-block: calc(2 * var(--sb-u));
 }
 
 .aSide[data-side="home"] {
@@ -1106,10 +1133,12 @@
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
-  font-size: var(--sb-team-a);
+  font-size: min(var(--sb-team-a), max(var(--sb-team-a-min), calc(100cqw / var(--sb-fit-em, 1))));
   font-weight: 900;
   letter-spacing: -0.025em;
-  line-height: 1.12;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   word-break: keep-all;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1124,6 +1153,12 @@
   font-weight: 600;
   line-height: 1.6;
   list-style: none;
+}
+
+.aScorers li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .aScorers[data-density="compact"],
@@ -1156,7 +1191,7 @@
   display: block;
   font-size: var(--sb-score-a);
   letter-spacing: -0.04em;
-  line-height: 0.9;
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -1349,17 +1384,22 @@
 
 .bHeadName {
   display: flex;
+  flex: 1 1 auto;
   align-items: baseline;
   gap: calc(0.75 * var(--sb-u));
   min-inline-size: 0;
 }
 
 .bField {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-inline-size: 0;
   margin: 0;
+  overflow: hidden;
   font-size: var(--sb-field-b);
   font-weight: 800;
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bMatchName {
@@ -1386,10 +1426,12 @@
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
-  font-size: var(--sb-team-b);
+  font-size: min(var(--sb-team-b), max(var(--sb-team-b-min), calc(100cqw / var(--sb-fit-em, 1))));
   font-weight: 800;
   letter-spacing: -0.02em;
-  line-height: 1.2;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   word-break: keep-all;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1445,7 +1487,7 @@
 
 /* 3열 칸은 안쪽 폭이 33u 라 기본 크기로는 팀 이름이 두세 글자만 남는다 — 글자를 한 단계씩 줄인다 */
 .bGrid[data-cols="3"] .bTeam {
-  font-size: var(--sb-text-xl);
+  font-size: min(var(--sb-text-xl), max(var(--sb-team-b3-min), calc(100cqw / var(--sb-fit-em, 1))));
 }
 
 .bGrid[data-cols="3"] .bScore {
@@ -1466,13 +1508,22 @@
 }
 
 .bNextLabel {
+  flex: 0 0 auto;
   color: var(--sb-muted-on-soft);
 }
 
 .bNextTime {
+  flex: 0 0 auto;
   color: var(--text-strong);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
+}
+
+.bNextTeams {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 띠 칸: 방금 끝난 경기 최근 세 개 */

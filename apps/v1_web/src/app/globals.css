@@ -10258,6 +10258,73 @@ button:has(> .tm-toggle):focus-visible {
   font-size: 22px;
   line-height: 1;
 }
+/* 단 위 순위 숫자 — 공용 시상대(components/v1-ui/award-podium.tsx). 예전 인라인 스타일을 옮겼다. */
+.tm-awards-podium-rank {
+  position: relative;
+  z-index: 1;
+  color: #fff;
+  font-weight: 900;
+  font-size: 20px;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  background: var(--scrim-dark-72);
+  border-radius: var(--radius-pill);
+  padding: 3px 8px;
+}
+.tm-awards-podium-1 .tm-awards-podium-rank {
+  font-size: 28px;
+  padding: 4px 12px;
+}
+/* 이름 아래 기록 한 줄(선수 기록 단상의 "2골") */
+.tm-awards-podium-sub {
+  margin-top: -4px;
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.tm-awards-podium-1 .tm-awards-podium-sub {
+  color: var(--text-strong);
+}
+/* 올라설 사람이 없는 빈 단 — 금·은·동 대신 회색 낮은 단에 오르는 조건만 적는다. */
+.tm-awards-podium-empty .tm-awards-podium-name {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.tm-awards-podium-empty .tm-awards-podium-block {
+  height: 46px;
+  background: var(--grey100);
+  box-shadow: none;
+}
+.tm-awards-podium-empty .tm-awards-podium-block::after {
+  display: none;
+}
+/* 기준을 다 써도 같은 선수 — "외 N명" 펼치기 */
+.tm-awards-podium-more {
+  display: block;
+  margin: -12px auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--blue700);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.tm-awards-podium-more-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 2px;
+  font-size: var(--font-size-caption);
+}
+/* display:flex 가 hidden 속성을 덮지 않게 — 접힌 상태에서 나머지 이름이 보이던 문제 */
+.tm-awards-podium-more-list[hidden] {
+  display: none;
+}
 
 /* 리뷰 카드 */
 .tm-review-card {
@@ -12537,6 +12604,11 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
 .tm-team-player-sort-select {
   width: auto;
   min-height: 44px;
+}
+
+/* 정렬 아래 단상 — 정렬 줄의 음수 여백을 되돌려 정렬과 단상 사이를 띄운다. */
+.tm-team-player-podium {
+  margin-top: var(--spacing-3);
 }
 
 .tm-team-player-list {

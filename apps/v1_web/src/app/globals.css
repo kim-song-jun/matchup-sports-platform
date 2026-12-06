@@ -8272,7 +8272,9 @@ textarea.tm-chat-input-placeholder::placeholder {
 @media (max-width: 1023px) {
   .tm-my-home-shell .tm-player-card,
   .tm-my-home-shell .tm-my-card-slot { order: -2; }
-  .tm-my-home-shell [data-primary='true'] { order: -1; }
+  /* 카드와 같은 -2 — DOM 순서상 카드가 먼저다. 그 다음이 달력(-1). */
+  .tm-my-home-shell [data-primary='true'] { order: -2; }
+  .tm-my-home-shell .tm-my-cal { order: -1; }
   /* 화면 맨 위 안내 띠는 카드보다도 앞이다. */
   .tm-my-home-shell .tm-my-top-notice { order: -3; }
 }
@@ -8283,6 +8285,17 @@ textarea.tm-chat-input-placeholder::placeholder {
    (실측: 랜딩 카드가 8px 씩, 누적 24px 까지 밀렸다). 그쪽은 별도 파일이라 승패가 로드
    순서에 달려 있어 더욱 기댈 수 없다. */
 .tm-my-home-shell h2.tm-text-body-lg { margin: 0; }
+
+/* 마이페이지 월 달력 — 휴대폰은 달력 아래 고른 날, 넓은 화면은 달력 옆에 고른 날과 다가오는 일정. */
+.tm-my-cal { min-width: 0; }
+/* 카드 안 제목 — 페이지용 좌우 여백은 카드 여백과 겹친다. */
+.tm-my-cal .tm-team-cal > .tm-section-title { padding: 0; margin: 0; }
+.tm-my-cal-body { display: flex; flex-wrap: wrap; gap: 16px 24px; }
+.tm-my-cal-col { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.tm-my-cal-upcoming { display: none; }
+@media (min-width: 1024px) {
+  .tm-my-cal-upcoming { display: block; }
+}
 
 /* 카드가 도착하기 전의 빈 자리(스켈레톤이 아니라 높이만). 프레임 높이는 카드와 같은
    수를 쓰고, 그 아래 조작줄·캡션 묶음은 390 실측값(124px)이다 -- 도착 전후 높이가

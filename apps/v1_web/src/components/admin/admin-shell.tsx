@@ -180,8 +180,16 @@ function buildNavItems(canManageAdmins: boolean, counts?: NavBadgeCounts): NavIt
   return buildNavGroups(canManageAdmins, counts).flatMap((group) => group.items);
 }
 
+const SECTION_LABEL_OVERRIDES: ReadonlyArray<{ prefix: string; label: string }> = [
+  { prefix: '/admin/reports/teams', label: '신고 누적 팀' },
+];
+
 /** Current section label derived from pathname (for mobile appbar title) */
 function useSectionLabel(pathname: string, canManageAdmins: boolean): string {
+  const override = SECTION_LABEL_OVERRIDES.find(
+    ({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+  if (override) return override.label;
   const items = buildNavItems(canManageAdmins);
   const match = items.find((item) =>
     item.exact ? pathname === item.href : pathname.startsWith(item.href),

@@ -23,9 +23,9 @@ const TARGET_OPTIONS = [
 
 const columns: AdminTableColumn<AdminPushHistoryItem>[] = [
   { key: 'title', header: '제목', render: (row) => <span className="block max-w-sm whitespace-pre-wrap break-words font-semibold">{row.title ?? '제목 미보관'}</span> },
-  { key: 'createdAt', header: '발송 시각', render: (row) => formatAdminDateTime(row.createdAt) },
+  { key: 'createdAt', header: '발송 시각', width: 'w-[148px]', render: (row) => <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDateTime(row.createdAt)}</span> },
   {
-    key: 'target', header: '대상', render: (row) => (
+    key: 'target', header: '대상', width: 'w-[180px]', render: (row) => (
       <span className="block max-w-xs break-words">
         {adminPushTargetLabel(row.target)}
         {row.target === 'competition' && <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{row.competition?.title ?? '대회·리그 이름 미보관'}</span>}
@@ -33,8 +33,8 @@ const columns: AdminTableColumn<AdminPushHistoryItem>[] = [
       </span>
     ),
   },
-  { key: 'sender', header: '발송자', render: (row) => row.sender.name ?? '미보관' },
-  { key: 'sent', header: '알림함 생성', render: (row) => row.sent === null ? '미보관' : `${row.sent.toLocaleString()}건` },
+  { key: 'sender', header: '발송자', width: 'w-[120px]', render: (row) => <span className="whitespace-nowrap">{row.sender.name ?? '미보관'}</span> },
+  { key: 'sent', header: '알림함 생성', align: 'right', width: 'w-[112px]', render: (row) => <span className="whitespace-nowrap tabular-nums">{row.sent === null ? '미보관' : `${row.sent.toLocaleString()}건`}</span> },
 ];
 
 export function PushHistoryView() {

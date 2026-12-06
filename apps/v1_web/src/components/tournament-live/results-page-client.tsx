@@ -3,8 +3,9 @@
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { ScopedLink as Link } from '@/components/providers/navigation-scope';
+import { AdminButton, AdminLinkButton } from '@/components/admin/admin-button';
 import { AdminEmpty } from '@/components/admin/admin-empty';
+import { AdminSearchInput } from '@/components/admin/admin-search-input';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { canManageTournamentResults, useTournamentOpsRole } from '@/components/tournament-ops/role-context';
@@ -139,13 +140,13 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--text-body)]">
           <span>공식 결과로 확정했어요.</span>
           {nextPending !== null ? (
-            <button
-              type="button"
+            <AdminButton
+              variant="primary"
+              size="sm"
               onClick={() => select(nextPending)}
-              className="tm-btn tm-btn-sm tm-btn-primary shrink-0"
             >
               다음 대기 경기 · {titleFor(nextPending)}
-            </button>
+            </AdminButton>
           ) : null}
         </div>
       ) : pickMissing ? (
@@ -163,9 +164,9 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
           <AdminEmpty
             title="아직 끝난 경기가 없어요"
             action={
-              <Link href={`${liveBase}/operations`} className="inline-flex min-h-11 items-center font-semibold text-[var(--blue700)] underline underline-offset-2">
+              <AdminLinkButton href={`${liveBase}/operations`} variant="accent" size="sm">
                 운영 보드로 가기
-              </Link>
+              </AdminLinkButton>
             }
           />
         </div>
@@ -174,13 +175,12 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
           {showList ? (
             <div className="flex flex-col gap-3">
               {all.length >= 6 ? (
-                <input
-                  type="search"
-                  aria-label="경기 검색"
+                <AdminSearchInput
+                  label="경기 검색"
                   placeholder="팀명·구장 검색"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-[40px] w-full rounded-[var(--radius-input)] border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none"
+                  onChange={setSearchQuery}
+                  className="w-full"
                 />
               ) : null}
               <ResultFixtureList
@@ -203,28 +203,30 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
           {showPanel ? (
             <div className="flex min-w-0 flex-col gap-3">
               {!isDesktop ? (
-                <button
-                  type="button"
+                <AdminButton
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setPhoneShowsPanel(false)}
-                  className="inline-flex min-h-11 items-center gap-1 self-start rounded-lg text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  className="self-start text-[var(--blue700)]"
+                  icon={<ChevronLeft size={16} aria-hidden="true" />}
                 >
-                  <ChevronLeft size={16} aria-hidden="true" />
                   목록으로
-                </button>
+                </AdminButton>
               ) : null}
               <div className="flex flex-wrap items-center justify-between gap-x-3">
                 <h2 ref={panelHeadingRef} tabIndex={-1} className="min-w-0 text-[length:var(--font-size-body-lg)] font-semibold text-[var(--text-strong)] outline-none">
                   {titleFor(selected)}
                 </h2>
                 {publicHref !== null ? (
-                  <Link
+                  <AdminLinkButton
                     href={publicHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex min-h-11 shrink-0 items-center font-semibold text-[length:var(--font-size-label)] text-[var(--blue700)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                    variant="secondary"
+                    size="sm"
                   >
                     공개 화면에서 보기
-                  </Link>
+                  </AdminLinkButton>
                 ) : null}
               </div>
               {hasPublicResult && publicViewBlockedReason !== null ? (

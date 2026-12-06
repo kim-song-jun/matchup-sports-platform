@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { Search, Star } from 'lucide-react';
+import { Star } from 'lucide-react';
 import { isOptimizableImagePath, publicAssetPath } from '@/lib/assets';
 import { useV1AdminTournamentReviews, useV1HideReview, useV1UnhideReview } from '@/hooks/use-v1-api';
 import type { V1AdminTournamentReview } from '@/types/api';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { extractErrorMessage } from '@/lib/error-message';
-import { AdminEmpty, AdminListSkeleton } from '@/components/admin';
+import { AdminButton, AdminEmpty, AdminListSkeleton, AdminSearchInput, AdminStatusPill } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { PaginationBar } from '@/components/v1-ui/pagination-bar';
 import { formatDate } from './tournament-admin-shared';
@@ -113,7 +113,7 @@ export function ReviewsTab({
 
       {!canWrite && (
         <p
-          className="tm-on-tint mb-4 rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--text-muted)]"
+          className="mb-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3 text-xs text-[var(--text-muted)]"
           role="status"
         >
           조회 전용 권한으로 접속했어요. 리뷰를 숨기거나 다시 공개하려면 운영 권한이 필요해요.
@@ -121,29 +121,17 @@ export function ReviewsTab({
       )}
 
       <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 mb-4">
-        <div className="relative flex-1">
-          <label htmlFor="review-search" className="sr-only">리뷰 검색</label>
-          <span
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none"
-            aria-hidden="true"
-          >
-            <Search size={16} />
-          </span>
-          <input
-            id="review-search"
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="작성자, 팀명, 후기 내용으로 검색"
-            className="w-full h-[40px] pl-9 pr-3 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] bg-[var(--surface-soft)] border border-transparent rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
-          />
-        </div>
-        <button
-          type="submit"
-          className="tm-btn tm-btn-md tm-btn-neutral"
-        >
+        <AdminSearchInput
+          id="review-search"
+          label="리뷰 검색"
+          placeholder="작성자, 팀명, 후기 내용으로 검색"
+          value={searchInput}
+          onChange={setSearchInput}
+          className="flex-1"
+        />
+        <AdminButton type="submit" variant="secondary" size="md">
           검색
-        </button>
+        </AdminButton>
       </form>
 
       <div role="group" aria-label="리뷰 공개 상태 필터" className="flex flex-wrap gap-2 mb-4">
@@ -176,14 +164,10 @@ export function ReviewsTab({
           <AdminEmpty
             title="리뷰를 불러오지 못했어요"
             description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
-              action={
-              <button
-                type="button"
-                onClick={() => void refetch()}
-                className="tm-btn tm-btn-md tm-btn-outline"
-              >
+            action={
+              <AdminButton variant="secondary" size="md" onClick={() => void refetch()}>
                 다시 시도
-              </button>
+              </AdminButton>
             }
           />
         </div>
@@ -251,22 +235,24 @@ export function ReviewsTab({
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] text-right">{hideReason.length}/200</p>
           </div>
           <div className="flex gap-2 mt-1">
-            <button
-              type="button"
+            <AdminButton
+              variant="secondary"
+              size="md"
               onClick={closeHideModal}
               disabled={hideReview.isPending}
-              className="tm-on-tint flex-1 h-[44px] rounded-xl text-[length:var(--font-size-label)] text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="flex-1"
             >
               취소
-            </button>
-            <button
-              type="button"
+            </AdminButton>
+            <AdminButton
+              variant="danger"
+              size="md"
               onClick={handleHideConfirm}
               disabled={hideReview.isPending}
-              className="tm-btn tm-btn-md tm-btn-danger flex-1"
+              className="flex-1"
             >
               {hideReview.isPending ? '처리 중…' : '숨기기'}
-            </button>
+            </AdminButton>
           </div>
         </div>
       </SimpleModal>
@@ -294,12 +280,7 @@ function ReviewModerationCard({
   const photoUrls = review.photoUrls ?? [];
 
   return (
-    <div
-      className={[
-        'rounded-xl border p-4',
-        isHidden ? 'tm-on-tint bg-[var(--surface-soft)] border-[var(--list-row-border)]' : 'bg-[var(--card-surface)] border-[var(--list-row-border)]',
-      ].join(' ')}
-    >
+    <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
       <div className="flex items-start gap-3">
         <UserAvatar imageUrl={review.authorProfileImageUrl} size={36} />
         <div className="flex-1 min-w-0">
@@ -308,11 +289,7 @@ function ReviewModerationCard({
             {review.teamName && (
               <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] truncate">· {review.teamName}</span>
             )}
-            {isHidden && (
-              <span className="inline-flex items-center h-5 px-2 rounded-full bg-[var(--card-surface)] border border-[var(--border)] text-[var(--text-muted)] text-[length:var(--font-size-caption)] font-semibold">
-                숨김
-              </span>
-            )}
+            {isHidden && <AdminStatusPill status="archived" label="숨김" />}
           </div>
           <div className="flex items-center gap-2 mt-0.5">
             <span className="inline-flex items-center gap-0.5" aria-label={`별점 ${review.rating}점`}>
@@ -321,7 +298,7 @@ function ReviewModerationCard({
                   key={i}
                   size={13}
                   aria-hidden="true"
-                  className={i < review.rating ? 'fill-[var(--orange500)] stroke-[var(--orange500)]' : 'fill-none stroke-gray-300'}
+                  className={i < review.rating ? 'fill-[var(--orange500)] stroke-[var(--orange500)]' : 'fill-none stroke-[var(--grey300)]'}
                 />
               ))}
             </span>
@@ -369,22 +346,24 @@ function ReviewModerationCard({
       {canWrite && (
         <div className="mt-3 flex justify-end">
           {isHidden ? (
-            <button
-              type="button"
+            <AdminButton
+              variant="accent"
+              size="sm"
               onClick={onUnhide}
               disabled={unhidePending}
-              className="tm-btn tm-btn-sm tm-btn-outline w-full sm:w-auto text-[var(--blue700)]"
+              className="w-full sm:w-auto"
             >
               {unhidePending ? '처리 중…' : '공개로 전환'}
-            </button>
+            </AdminButton>
           ) : (
-            <button
-              type="button"
+            <AdminButton
+              variant="danger"
+              size="sm"
               onClick={onHide}
-              className="tm-btn tm-btn-sm tm-btn-danger w-full sm:w-auto"
+              className="w-full sm:w-auto"
             >
               숨기기
-            </button>
+            </AdminButton>
           )}
         </div>
       )}

@@ -1,7 +1,7 @@
 import Link, { type LinkProps } from 'next/link';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
 
-export type AdminButtonVariant = 'primary' | 'secondary' | 'subtle' | 'accent' | 'ghost';
+export type AdminButtonVariant = 'primary' | 'secondary' | 'subtle' | 'accent' | 'ghost' | 'danger';
 export type AdminButtonSize = 'md' | 'sm';
 
 const VARIANT_CLASSES: Record<AdminButtonVariant, string> = {
@@ -15,6 +15,8 @@ const VARIANT_CLASSES: Record<AdminButtonVariant, string> = {
     'bg-[var(--blue50)] text-[var(--blue700)] hover:bg-[var(--blue100)]',
   ghost:
     'text-[var(--text-body)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)]',
+  danger:
+    'bg-[var(--red600)] text-white hover:bg-[var(--red700)]',
 };
 
 const SIZE_CLASSES: Record<AdminButtonSize, string> = {
@@ -68,7 +70,7 @@ export interface AdminLinkButtonProps
   children: ReactNode;
 }
 
-/** 어드민 공용 링크 버튼 — primary 는 앵커 색 우선순위를 위해 var(--static-white) 를 유지한다. */
+/** 어드민 공용 링크 버튼 — primary·danger 는 앵커 색 우선순위를 위해 var(--static-white) 를 유지한다. */
 export function AdminLinkButton({
   variant = 'secondary',
   size = 'md',
@@ -81,7 +83,7 @@ export function AdminLinkButton({
   return (
     <Link
       className={buildButtonClasses(variant, size, className)}
-      style={variant === 'primary' ? { color: 'var(--static-white)', ...style } : style}
+      style={variant === 'primary' || variant === 'danger' ? { color: 'var(--static-white)', ...style } : style}
       {...props}
     >
       {icon}

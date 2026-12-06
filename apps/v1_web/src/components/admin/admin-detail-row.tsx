@@ -17,9 +17,9 @@ export function AdminDetailRow({
 }) {
   const isEmpty = value === null || value === undefined || value === '';
   return (
-    <div className="tm-on-tint min-w-0 rounded-xl bg-[var(--surface-soft)] px-4 py-3">
-      <dt className="text-xs font-semibold text-[var(--text-muted)]">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-semibold text-[var(--text-strong)]">
+    <div className="min-w-0 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3">
+      <dt className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{label}</dt>
+      <dd className="mt-1 break-words text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
         {isEmpty ? '-' : value}
       </dd>
     </div>
@@ -42,12 +42,12 @@ export function AdminSummaryItem({
 }) {
   const isEmpty = value === null || value === undefined || value === '';
   return (
-    <div className="tm-on-tint flex items-center justify-between gap-3 rounded-xl bg-[var(--surface-soft)] px-4 py-3">
-      <dt className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--text-muted)]">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3">
+      <dt className="flex min-w-0 items-center gap-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]">
         <span className="shrink-0 text-[var(--text-muted)]" aria-hidden="true">{icon}</span>
         <span className="truncate">{label}</span>
       </dt>
-      <dd className="shrink-0 text-sm font-bold tabular-nums text-[var(--text-strong)]">
+      <dd className="shrink-0 text-[length:var(--font-size-body-sm)] font-bold tabular-nums text-[var(--text-strong)]">
         {isEmpty ? '-' : value}
       </dd>
     </div>

@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { Copy, ExternalLink, Eye, FilePenLine, Globe2 } from 'lucide-react';
-import { AdminEmpty } from '@/components/admin';
+import { AdminButton, AdminEmpty, AdminLinkButton } from '@/components/admin';
 import { TournamentCampaignTemplate } from '@/components/tournaments/tournament-campaign-template';
 import {
   useV1AdminTournamentCampaign,
@@ -106,9 +105,9 @@ export function TournamentCampaignTab({
           title="캠페인이 아직 없어요"
           description={canWrite ? undefined : '아직 운영자가 캠페인을 만들지 않았어요.'}
           action={canWrite ? (
-            <button type="button" onClick={() => setEditorOpen(true)} className="min-h-[44px] rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-600">
+            <AdminButton variant="primary" size="md" onClick={() => setEditorOpen(true)}>
               캠페인 만들기
-            </button>
+            </AdminButton>
           ) : undefined}
         />
       </div>
@@ -139,23 +138,24 @@ export function TournamentCampaignTab({
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <p className="break-all text-sm font-medium text-[var(--text-body)]">{campaign.slug}</p>
-              <Link
+              <AdminLinkButton
                 href={publicCampaignPath}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="tm-text-caption inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 font-semibold text-[var(--blue700)] underline underline-offset-2"
+                variant="accent"
+                size="sm"
+                icon={<ExternalLink size={13} aria-hidden="true" />}
               >
-                <ExternalLink size={13} aria-hidden="true" />
                 공개 페이지 열기
-              </Link>
-              <button
-                type="button"
+              </AdminLinkButton>
+              <AdminButton
+                variant="secondary"
+                size="sm"
                 onClick={() => void handleCopyUrl()}
-                className="tm-btn tm-btn-sm tm-btn-outline"
+                icon={<Copy size={13} aria-hidden="true" />}
               >
-                <Copy size={13} aria-hidden="true" />
                 링크 복사
-              </button>
+              </AdminButton>
             </div>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               {campaign.status === 'archived'
@@ -166,21 +166,23 @@ export function TournamentCampaignTab({
 
           {canWrite ? (
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setEditorOpen((open) => !open)} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--surface-soft)] px-3 text-xs font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--border)]">
-                <FilePenLine size={15} aria-hidden="true" />
+              <AdminButton
+                variant="secondary"
+                size="md"
+                onClick={() => setEditorOpen((open) => !open)}
+                icon={<FilePenLine size={15} aria-hidden="true" />}
+              >
                 캠페인 편집
-              </button>
+              </AdminButton>
               {transitions.map((status) => (
-                <button
+                <AdminButton
                   key={status}
-                  type="button"
+                  variant={status === 'archived' ? 'danger' : 'primary'}
+                  size="md"
                   onClick={() => setStatusTarget(status)}
-                  className={status === 'archived'
-                    ? 'min-h-[44px] rounded-xl bg-[var(--red50)] px-3 text-xs font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--tint-red)]'
-                    : 'min-h-[44px] rounded-xl bg-blue-500 px-3 text-xs font-semibold text-white transition-colors hover:bg-blue-600'}
                 >
                   {tournamentCampaignStatusActionLabel(status)}
-                </button>
+                </AdminButton>
               ))}
             </div>
           ) : (
@@ -244,7 +246,7 @@ function CampaignPreview({ query }: { readonly query: ReturnType<typeof useV1Adm
   return (
     <section aria-label="캠페인 미리보기" className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
       <div className="flex items-center gap-2 border-b border-[var(--border)] px-5 py-4">
-        <Eye size={16} className="text-blue-500" aria-hidden="true" />
+        <Eye size={16} className="text-[var(--blue500)]" aria-hidden="true" />
         <h2 className="text-sm font-bold text-[var(--text-strong)]">실제 화면 미리보기</h2>
       </div>
       <TournamentCampaignTemplate campaign={query.data} preview />
@@ -256,7 +258,7 @@ function CampaignError({ message, onRetry }: { readonly message: string; readonl
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-10 text-center">
       <p className="text-sm font-medium text-[var(--red700)]">{message}</p>
-      <button type="button" onClick={onRetry} className="mt-3 min-h-[44px] rounded-lg px-3 text-sm font-semibold text-[var(--blue700)] transition-colors hover:bg-[var(--blue50)]">다시 시도하기</button>
+      <AdminButton variant="accent" size="sm" onClick={onRetry} className="mt-3">다시 시도하기</AdminButton>
     </div>
   );
 }

@@ -315,7 +315,7 @@ export function LeagueCreateWizard({
               description="지난 시즌 설정을 채워 뒀어요. 기간·신청 마감만 정해 주세요."
             />
           ) : null}
-          <p role="note" className="tm-on-tint mb-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
+          <p role="note" className="mb-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
             {`"${prefill.previousTitle}"의 다음 시즌으로 이어져요. 지난 시즌 팀은 재참가 신청을 하거나, 만든 뒤 참가팀 관리에서 한 번에 넣을 수 있어요.`}
           </p>
         </>
@@ -324,7 +324,7 @@ export function LeagueCreateWizard({
           <AdminPageHeader eyebrow="플랫폼 · 리그" title="리그 개설" description="만든 뒤 「접수 시작하기」로 신청을 받아요." />
 
           {/* 이 폼은 항상 단발 리그만 만든다 — 승격·강등이 있는 리그 체계는 리그 체계 경로로만 생긴다. */}
-          <div className="tm-on-tint mb-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-body-sm)]">
+          <div className="mb-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)]">
             <Link
               href="/admin/league-series/new"
               className="flex min-h-[44px] items-center font-medium text-[var(--blue700)] underline underline-offset-2"
@@ -402,7 +402,7 @@ export function LeagueCreateWizard({
                 </p>
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {selectedTeams.map((team) => (
-                    <li key={team.id} className="flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
+                    <li key={team.id} className="flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
                       {team.label}
                       <button
                         type="button"
@@ -544,7 +544,7 @@ export function LeagueCreateWizard({
               />
               <TeamFoulPublicSwitch checked={showTeamFouls} onChange={setShowTeamFouls} disabled={locked} />
 
-              <div className="tm-on-tint rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
                 순위 규칙: {formatTieBreakRule(LEAGUE_TIE_BREAK_ORDER)} (고정값 — 리그별 변경 미지원)
               </div>
             </>
@@ -604,10 +604,10 @@ export function LeagueCreateWizard({
               {title.trim() || '새 정규 리그 초안'}
             </h3>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">
+              <span className="inline-flex rounded-md border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">
                 {selectedSport?.name ?? '종목 미선택'}
               </span>
-              <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">
+              <span className="inline-flex rounded-md border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">
                 {selectedRegionLabel ?? '지역 미선택'}
               </span>
               {genderCategory !== '' ? (
@@ -618,7 +618,7 @@ export function LeagueCreateWizard({
             </div>
           </div>
 
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 space-y-2">
+          <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 space-y-2">
             <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--text-strong)]">
               예상 일정 시뮬레이터
             </p>
@@ -685,7 +685,7 @@ export function LeagueCreateWizard({
                           ? 'bg-[var(--tint-emerald)] text-[var(--emerald700)]'
                           : current
                             ? 'bg-[var(--tint-blue)] text-[var(--blue700)]'
-                            : 'bg-[var(--surface-soft)] text-[var(--text-muted)]'
+                            : 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-muted)]'
                       }`}
                     >
                       {ready ? '준비됨' : current ? '작성 중' : '대기'}

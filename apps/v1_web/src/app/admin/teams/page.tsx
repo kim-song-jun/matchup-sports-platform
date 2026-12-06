@@ -23,6 +23,8 @@ import {
   AdminButton,
   AdminPageHeader,
   AdminDataTable,
+  AdminInlineError,
+  AdminLinkButton,
   AdminSelect,
   AdminStatusPill,
   AdminFilterBar,
@@ -82,12 +84,14 @@ function RestoreNameTakenNotice({ message, teamId }: RestoreNameTaken) {
     <>
       <p className="font-semibold">{message}</p>
       <p className="mt-1">보관 팀의 이름을 바꾼 뒤 다시 보관을 풀어 주세요.</p>
-      <Link
+      <AdminLinkButton
         href={`/admin/teams/${encodeURIComponent(teamId)}`}
-        className="mt-1 inline-flex min-h-[44px] items-center font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+        variant="secondary"
+        size="sm"
+        className="mt-2"
       >
         팀 상세에서 이름 바꾸기
-      </Link>
+      </AdminLinkButton>
     </>
   );
 }
@@ -250,12 +254,10 @@ function AdminTeamsPageContent() {
           }
         />
         {sports.isError || regions.isError ? (
-          <div role="alert" className="flex items-center gap-2 text-[length:var(--font-size-body-sm)] text-[var(--red700)]">
-            <span>분류 정보를 불러오지 못했어요.</span>
-            <AdminButton variant="ghost" size="sm" onClick={() => { void sports.refetch(); void regions.refetch(); }}>
-              다시 시도
-            </AdminButton>
-          </div>
+          <AdminInlineError
+            message="분류 정보를 불러오지 못했어요."
+            onRetry={() => { void sports.refetch(); void regions.refetch(); }}
+          />
         ) : null}
 
         {/* Card list */}

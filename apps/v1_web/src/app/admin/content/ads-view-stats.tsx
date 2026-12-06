@@ -18,7 +18,7 @@ function ChannelStats({ channel, totals, today }: { channel: V1AdChannel; totals
   return (
     <section aria-label={`${name} 성과`} className="flex flex-col gap-2">
       <h3 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{name} 성과</h3>
-      <dl className="tm-on-tint grid grid-cols-2 gap-3 rounded-xl bg-[var(--surface-soft)] p-3">
+      <dl className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
         <Stat label="누적 노출" value={formatCount(totals.impressions)} />
         <Stat label="누적 클릭" value={formatCount(totals.clicks)} />
         <Stat label="오늘 노출" value={formatCount(today.impressions)} />

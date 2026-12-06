@@ -195,7 +195,7 @@ function AdminUsersPageContent() {
                 >
                   <span>상세 필터</span>
                   {activeDetailCount > 0 && (
-                    <span className="ml-1 rounded-full bg-blue-600 px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-bold tabular-nums text-white leading-none">
+                    <span className="ml-1 rounded-full bg-[var(--blue600)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-bold tabular-nums text-white leading-none">
                       {activeDetailCount}
                     </span>
                   )}
@@ -227,7 +227,7 @@ function AdminUsersPageContent() {
                     key={`tag-signup-${val}`}
                     type="button"
                     onClick={() => setMultiFilter('signup', selectedSignupValues.filter((item) => item !== val))}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-caption)] font-medium text-[var(--text-strong)] hover:bg-[var(--border)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[var(--blue50)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                   >
                     <span>가입 상태: {label}</span>
                     <X size={12} aria-hidden="true" />
@@ -241,7 +241,7 @@ function AdminUsersPageContent() {
                     key={`tag-provider-${val}`}
                     type="button"
                     onClick={() => setMultiFilter('providers', selectedProviderValues.filter((item) => item !== val))}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-caption)] font-medium text-[var(--text-strong)] hover:bg-[var(--border)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[var(--blue50)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                   >
                     <span>로그인: {label}</span>
                     <X size={12} aria-hidden="true" />
@@ -315,8 +315,8 @@ function AdminUsersPageContent() {
           onRowClick={(row) => router.push(`/admin/users/${encodeURIComponent(row.userId)}`)}
           rowClickLabel={(row) => `${formatUserTitleWithRealName(row)} 상세 보기`}
           tableMaxWidth="max-w-none"
-          fitContainer
           dense
+          stickyActions={false}
           rowTone={(row) =>
             row.accountStatus === 'blocked' || row.accountStatus === 'deleted'
               ? 'danger'
@@ -359,8 +359,9 @@ function AdminUsersPageContent() {
             {
               key: 'user',
               header: '회원',
+              width: 'min-w-[200px]',
               render: (row) => (
-                <div className="min-w-0">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="flex items-center gap-2">
                     <span className="truncate font-medium text-[var(--text-strong)]">{formatUserTitleWithRealName(row)}</span>
                     {row.adminRole ? (

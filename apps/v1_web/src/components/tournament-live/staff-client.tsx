@@ -19,6 +19,7 @@ import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { staffRoleLabel } from '@/components/tournament-ops/badges';
 import { GrantStaffModal, type GrantableRoleOption } from '@/components/tournament-ops/grant-staff-modal';
 import { RevokeStaffModal } from '@/components/tournament-ops/revoke-staff-modal';
+import { AdminButton } from '@/components/admin/admin-button';
 import { AdminEmpty } from '@/components/admin/admin-empty';
 import { AdminListSkeleton, AdminTableSkeleton } from '@/components/admin/admin-skeleton';
 import { useAdminToast, AdminToasts } from '@/components/admin/admin-toast';
@@ -203,7 +204,7 @@ function TournamentFieldsSection({
       className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] px-4 py-4 flex flex-col gap-3"
     >
       <div className="flex items-start gap-2">
-        <span className="text-blue-500 mt-0.5 shrink-0" aria-hidden="true">
+        <span className="text-[var(--blue500)] mt-0.5 shrink-0" aria-hidden="true">
           <MapPin size={18} />
         </span>
         <div className="min-w-0 flex-1">
@@ -225,84 +226,92 @@ function TournamentFieldsSection({
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="list">
           {fields.map((field) => {
             const isEditing = canCreate && editingFieldId === field.id;
-            if (isEditing) {
+              if (isEditing) {
+                return (
+                  <li key={field.id} className="w-full">
+                    <form onSubmit={(e) => handleRenameSubmit(e, field)} noValidate className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-2">
+                      <input
+                        type="text"
+                        aria-label={`${field.name} 새 이름`}
+                        value={editingName}
+                        onChange={(e) => setEditingName(e.target.value)}
+                        maxLength={120}
+                        disabled={updateField.isPending}
+                        className="tm-text-input h-[40px] min-h-[40px] min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20"
+                      />
+                      <AdminButton
+                        type="submit"
+                        variant="primary"
+                        size="sm"
+                        disabled={!trimmedEditName || isDuplicateEditName || updateField.isPending}
+                      >
+                        {updateField.isPending ? '저장 중…' : '저장'}
+                      </AdminButton>
+                      <AdminButton
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setEditingFieldId(null)}
+                        disabled={updateField.isPending}
+                      >
+                        취소
+                      </AdminButton>
+                    </form>
+                  </li>
+                );
+              }
               return (
-                <li key={field.id} className="w-full">
-                  <form onSubmit={(e) => handleRenameSubmit(e, field)} noValidate className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-2">
-                    <input
-                      type="text"
-                      aria-label={`${field.name} 새 이름`}
-                      value={editingName}
-                      onChange={(e) => setEditingName(e.target.value)}
-                      maxLength={120}
-                      disabled={updateField.isPending}
-                      className="tm-text-input h-[44px] min-h-[44px] min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!trimmedEditName || isDuplicateEditName || updateField.isPending}
-                      className="tm-btn tm-btn-sm tm-btn-primary min-h-[44px] px-3"
-                    >
-                      {updateField.isPending ? '저장 중…' : '저장'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingFieldId(null)}
-                      disabled={updateField.isPending}
-                      className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px] px-3"
-                    >
-                      취소
-                    </button>
-                  </form>
+                <li
+                  key={field.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--text-body)]"
+                >
+                  <span className={field.active === false ? 'line-through text-[var(--text-muted)]' : 'font-medium text-[var(--text-strong)]'}>{field.name}</span>
+                  {field.active === false ? (
+                    <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">사용 안 함</span>
+                  ) : null}
+                  {canCreate ? (
+                    <span className="inline-flex items-center gap-1">
+                      <AdminButton
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`${field.name} 이름 변경`}
+                        onClick={() => startEditField(field)}
+                        disabled={updateField.isPending}
+                        className="text-[var(--blue700)]"
+                      >
+                        이름 변경
+                      </AdminButton>
+                      <AdminButton
+                        variant="ghost"
+                        size="sm"
+                        aria-label={field.active === false ? `${field.name} 다시 사용` : `${field.name} 사용 안 함`}
+                        onClick={() => handleToggleFieldActive(field)}
+                        disabled={updateField.isPending}
+                      >
+                        {field.active === false ? '다시 사용' : '사용 안 함'}
+                      </AdminButton>
+                    </span>
+                  ) : null}
                 </li>
               );
-            }
-            return (
-              <li
-                key={field.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]/50 px-3 py-1.5 text-[length:var(--font-size-label)] text-[var(--text-body)]"
-              >
-                <span className={field.active === false ? 'line-through text-[var(--text-muted)]' : 'font-medium text-[var(--text-strong)]'}>{field.name}</span>
-                {field.active === false ? (
-                  <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">사용 안 함</span>
-                ) : null}
-                {canCreate ? (
-                  <span className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={`${field.name} 이름 변경`}
-                      onClick={() => startEditField(field)}
-                      disabled={updateField.isPending}
-                      className="min-h-[44px] px-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--blue700)] hover:underline focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-                    >
-                      이름 변경
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={field.active === false ? `${field.name} 다시 사용` : `${field.name} 사용 안 함`}
-                      onClick={() => handleToggleFieldActive(field)}
-                      disabled={updateField.isPending}
-                      className="min-h-[44px] px-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] hover:text-[var(--text-strong)] hover:underline focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-                    >
-                      {field.active === false ? '다시 사용' : '사용 안 함'}
-                    </button>
-                  </span>
-                ) : null}
-              </li>
-            );
           })}
         </ul>
       )}
 
       {canCreate && !queryError && (
-        <button type="button" className="tm-btn tm-btn-md tm-btn-outline" disabled={isPending || importPlaces.isPending || create.isPending}
+        <AdminButton
+          variant="secondary"
+          size="md"
+          disabled={isPending || importPlaces.isPending || create.isPending}
           onClick={() => {
             setError(null); setNotice(null);
             importPlaces.mutate(undefined, {
               onSuccess: (result) => setNotice(`경기 장소 ${result.addedCount}개를 추가했어요. 이미 등록된 장소는 ${result.existingCount}개예요.${result.updatedCount > 0 ? ` 장소 정보 ${result.updatedCount}개를 갱신했어요.` : ''}`),
               onError: (err) => setError(extractErrorMessage(err, '기존 경기 장소를 가져오지 못했어요.')),
             });
-          }}>{importPlaces.isPending ? '경기 장소 가져오는 중…' : '기존 경기 장소 추가'}</button>
+          }}
+        >
+          {importPlaces.isPending ? '경기 장소 가져오는 중…' : '기존 경기 장소 추가'}
+        </AdminButton>
       )}
       {canCreate && !queryError && (
         <form onSubmit={handleSubmit} noValidate className="flex flex-col sm:flex-row gap-2">
@@ -319,21 +328,16 @@ function TournamentFieldsSection({
             placeholder="예: 구장 1, A구장"
             aria-invalid={isDuplicateName}
             aria-describedby={isDuplicateName ? 'tournament-field-name-duplicate' : undefined}
-            className="h-[44px] min-h-[44px] flex-none sm:flex-1 sm:min-w-0 px-3 text-base sm:text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+            className="h-[40px] min-h-[40px] flex-none sm:flex-1 sm:min-w-0 px-3 text-base sm:text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20 transition-colors disabled:opacity-50"
           />
-          <button
+          <AdminButton
             type="submit"
+            variant="primary"
+            size="md"
             disabled={!canSubmit}
-            className={[
-              'h-[44px] px-4 rounded-xl text-sm font-semibold transition-colors shrink-0',
-              'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-              canSubmit
-                ? 'bg-[var(--button-fill-primary)] text-[var(--button-text-primary)] hover:bg-[var(--button-fill-primary-hover)]'
-                : 'bg-[var(--grey100)] text-[var(--text-caption)] cursor-not-allowed',
-            ].join(' ')}
           >
             {create.isPending ? '등록 중…' : '구장 추가'}
-          </button>
+          </AdminButton>
         </form>
       )}
 
@@ -447,17 +451,17 @@ export function StaffClient({ tournamentId }: Props) {
         title="스태프·구장"
         action={
           canManage ? (
-            <button
-              type="button"
+            <AdminButton
+              variant="primary"
+              size="md"
               onClick={() => {
                 setGrantError(null);
                 setGrantOpen(true);
               }}
-              className="flex items-center gap-2 h-[44px] px-4 rounded-xl bg-[var(--button-fill-primary)] hover:bg-[var(--button-fill-primary-hover)] text-[var(--button-text-primary)] text-[length:var(--font-size-body-sm)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 shrink-0"
+              icon={<UserPlus size={16} aria-hidden="true" />}
             >
-              <UserPlus size={16} aria-hidden="true" />
               스태프 배정
-            </button>
+            </AdminButton>
           ) : null
         }
       />
@@ -493,25 +497,21 @@ export function StaffClient({ tournamentId }: Props) {
               <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 표시 {visibleItems.length}명 / 전체 {items.length}명
               </p>
-              <button
-                type="button"
+              <AdminButton
+                variant={onlyActiveStaff ? 'accent' : 'secondary'}
+                size="sm"
                 aria-pressed={onlyActiveStaff}
                 onClick={() => setOnlyActiveStaff((prev) => !prev)}
-                className={`inline-flex min-h-[36px] items-center rounded-lg border px-2.5 text-[length:var(--font-size-caption)] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
-                  onlyActiveStaff
-                    ? 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]'
-                    : 'border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'
-                }`}
               >
                 활성만 보기
-              </button>
+              </AdminButton>
             </div>
           ) : null}
           {/* ── 데스크톱 표 (lg+) ────────────────────────────────────── */}
           <div className="hidden lg:block bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-max min-w-full text-sm text-[var(--text-body)]">
-                <thead className="sticky top-0 bg-[var(--card-surface-muted)] border-b border-[var(--list-row-border)]">
+                <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)]">
                   <tr>
                     <th scope="col" className="px-4 py-3 text-left font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)]">
                       스태프 · 역할
@@ -567,16 +567,17 @@ export function StaffClient({ tournamentId }: Props) {
                         </td>
                         <td className="px-4 py-3 text-right align-middle">
                           {canRevoke(role, assignment) && (
-                            <button
-                              type="button"
+                            <AdminButton
+                              variant="ghost"
+                              size="sm"
                               onClick={() => {
                                 setRevokeError(null);
                                 setRevokeTarget(assignment);
                               }}
-                              className="inline-flex items-center justify-center min-h-[44px] px-3 text-sm text-[var(--red700)] font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+                              className="text-[var(--red700)] hover:bg-[var(--red50)]"
                             >
                               해제
-                            </button>
+                            </AdminButton>
                           )}
                         </td>
                       </tr>
@@ -624,16 +625,17 @@ export function StaffClient({ tournamentId }: Props) {
                     {assignment.expiresAt ? ` · ${formatAdminDateTime(assignment.expiresAt)}까지` : ''}
                   </p>
                   {canRevoke(role, assignment) && (
-                    <button
-                      type="button"
+                    <AdminButton
+                      variant="ghost"
+                      size="sm"
                       onClick={() => {
                         setRevokeError(null);
                         setRevokeTarget(assignment);
                       }}
-                      className="mt-2 min-h-[44px] px-3 text-sm text-[var(--red700)] font-semibold border-t border-[var(--border)] pt-2 w-full text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+                      className="mt-2 w-full justify-start border-t border-[var(--border)] pt-2 text-[var(--red700)] hover:bg-[var(--red50)]"
                     >
                       배정 해제
-                    </button>
+                    </AdminButton>
                   )}
                 </li>
               );

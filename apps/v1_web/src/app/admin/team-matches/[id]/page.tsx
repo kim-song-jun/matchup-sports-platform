@@ -117,7 +117,7 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
       {teamMatch.applications.length > 0 ? (
         <ol className="mt-4 flex flex-col gap-2">
           {teamMatch.applications.map((application) => (
-            <li key={application.applicationId} className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3">
+            <li key={application.applicationId} className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <Link
@@ -169,7 +169,7 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
                 </div>
               </div>
               {rejectingApplicationId === application.applicationId && (
-                <div className="mt-3 rounded-xl border border-red-100 bg-[var(--card-surface)] p-3">
+                <div className="mt-3 rounded-xl border border-[var(--tint-red-border)] bg-[var(--card-surface)] p-3">
                   <label className="block text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
                     거절 사유
                     <textarea
@@ -178,7 +178,7 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
                       onChange={(event) => setRejectReason(event.target.value)}
                       maxLength={500}
                       rows={3}
-                      className="mt-2 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-400/20"
+                      className="mt-2 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--red500)] focus:outline-none focus:ring-2 focus:ring-[var(--red-alpha-08)]"
                       placeholder="신청 팀에 안내할 사유를 입력하세요"
                     />
                   </label>
@@ -194,11 +194,10 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
                     </AdminButton>
                     <AdminButton
                       type="button"
-                      variant="primary"
+                      variant="danger"
                       size="sm"
                       disabled={!rejectReason.trim() || rejection.isPending}
                       onClick={() => void rejectApplication(application.applicationId)}
-                      className="!bg-[var(--red600)] hover:!bg-[var(--red700)]"
                     >
                       {pendingApplicationId === application.applicationId ? '거절 중…' : '거절 확정'}
                     </AdminButton>
@@ -209,13 +208,13 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
           ))}
         </ol>
       ) : (
-        <div className="tm-on-tint mt-4 rounded-xl bg-[var(--surface-soft)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">
+        <div className="mt-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
           아직 신청한 팀이 없어요.
         </div>
       )}
 
       {isPlatformRecruitment && teamMatch.status === 'recruiting' && canWrite && (
-        <div className="mt-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-4">
+        <div className="mt-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
           <h3 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">참가팀 승인</h3>
           <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             {approvedCount === 0
@@ -348,7 +347,7 @@ export default function AdminTeamMatchDetailPage() {
                   {teamMatch.description}
                 </p>
               ) : (
-                <div className="tm-on-tint mt-3 rounded-xl bg-[var(--surface-soft)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">
+                <div className="mt-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
                   주최 팀이 입력한 소개가 없어요.
                 </div>
               )}

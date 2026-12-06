@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, Eye, EyeOff } from 'lucide-react';
-import { AdminKpiCard, AdminKpiGridSkeleton, AdminLinkButton } from '@/components/admin';
+import { AdminButton, AdminKpiCard, AdminKpiGridSkeleton, AdminLinkButton } from '@/components/admin';
 import { useV1AdminTournament } from '@/hooks/use-v1-api';
 import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice, stageTieDecideHref } from '@/components/admin/stages/stage-tie-notice';
@@ -57,13 +57,13 @@ export function TournamentOverviewSection() {
         <p className="text-sm text-[var(--red700)] flex-1">
           {extractErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
         </p>
-        <button
-          type="button"
+        <AdminButton
+          variant="secondary"
+          size="sm"
           onClick={() => void refetch()}
-          className={`text-sm text-[var(--red700)] font-semibold underline underline-offset-2 min-h-[44px] px-2 rounded ${FOCUS_RING}`}
         >
           다시 시도
-        </button>
+        </AdminButton>
       </div>
     );
   }
@@ -128,16 +128,15 @@ export function TournamentOverviewSection() {
             ].join(' ')}
           >
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{overviewAdvance.hint}</p>
-            <button
-              type="button"
+            <AdminButton
+              variant={overviewAdvance.emphasis === 'primary' ? 'primary' : 'secondary'}
+              size="md"
               disabled={overviewAdvance.busy}
               onClick={overviewAdvance.onClick}
-              className={`tm-btn tm-btn-md w-full whitespace-nowrap sm:w-auto sm:shrink-0 ${
-                overviewAdvance.emphasis === 'primary' ? 'tm-btn-primary' : 'tm-btn-outline'
-              }`}
+              className="w-full sm:w-auto sm:shrink-0"
             >
               {overviewAdvance.label}
-            </button>
+            </AdminButton>
           </div>
         ) : null}
       </section>
@@ -202,8 +201,8 @@ function OverviewFact({ label, value }: { label: string; value: string | null })
 function SetupCard({ items, isDraft }: { items: TournamentSetupItem[]; isDraft: boolean }) {
   if (items.length === 0) {
     return (
-      <div className="flex items-center gap-3 p-4 bg-[var(--green50)] border border-green-100 rounded-xl">
-        <CheckCircle2 size={18} className="text-green-500 shrink-0" aria-hidden="true" />
+      <div className="flex items-center gap-3 p-4 bg-[var(--green50)] border border-[var(--green500)]/25 rounded-xl">
+        <CheckCircle2 size={18} className="text-[var(--green600)] shrink-0" aria-hidden="true" />
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
           비어 있는 설정이 없어요.
         </p>
@@ -244,17 +243,19 @@ function SetupCard({ items, isDraft }: { items: TournamentSetupItem[]; isDraft: 
               {item.detail ? <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] [text-wrap:pretty] [word-break:keep-all] [overflow-wrap:anywhere]">{item.detail}</p> : null}
             </div>
             {item.key === primaryKey ? (
-              <Link href={item.href} className={`tm-btn tm-btn-md tm-btn-primary shrink-0 ${FOCUS_RING}`}>
+              <AdminLinkButton href={item.href} variant="primary" size="md">
                 {item.actionLabel}
-              </Link>
+              </AdminLinkButton>
             ) : (
-              <Link
+              <AdminLinkButton
                 href={item.href}
-                className={`-mr-2 shrink-0 inline-flex items-center gap-0.5 min-h-[44px] px-2 text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] hover:underline transition-colors rounded ${FOCUS_RING}`}
+                variant="ghost"
+                size="sm"
+                className="-mr-2 text-[var(--blue700)]"
               >
                 {item.actionLabel}
                 <ArrowRight size={13} aria-hidden="true" />
-              </Link>
+              </AdminLinkButton>
             )}
           </li>
         ))}

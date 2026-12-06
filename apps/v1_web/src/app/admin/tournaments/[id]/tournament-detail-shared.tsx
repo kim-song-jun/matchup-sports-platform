@@ -117,32 +117,17 @@ export function formatGenderQuotaError(details: unknown) {
 
 // ── Shared input styles ───────────────────────────────────────────────────
 
-/** Non-background portion of the unified h-[44px] submit button. */
-const submitBtnBaseCls = [
-  'inline-flex items-center justify-center gap-2 h-[44px] px-4 rounded-xl',
-  'whitespace-nowrap',
-  'text-[length:var(--font-size-body-sm)] font-semibold text-white',
-  'transition-colors disabled:opacity-50',
-  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-].join(' ');
-
-/** h-[44px] unified submit button (f12) */
-export const submitBtnCls = [
-  submitBtnBaseCls,
-  'bg-blue-500 hover:bg-blue-600',
-].join(' ');
-
 export const inputCls = [
   'h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
   'placeholder:text-[var(--text-muted)]',
-  'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
   'transition-colors disabled:opacity-50 w-full',
 ].join(' ');
 
 export const textareaCls = [
   'px-3 py-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] resize-none',
   'placeholder:text-[var(--text-muted)]',
-  'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
   'transition-colors disabled:opacity-50 w-full',
 ].join(' ');
 
@@ -215,7 +200,7 @@ export function SimpleModal({ open, title, onClose, pending = false, size = 'md'
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px]"
       onClick={(e) => { if (e.target === e.currentTarget && !pending) onClose(); }}
     >
       <div

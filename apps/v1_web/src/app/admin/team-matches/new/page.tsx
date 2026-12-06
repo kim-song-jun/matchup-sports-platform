@@ -25,7 +25,7 @@ import { TeamMatchImagesField } from '@/components/team-matches/team-match-image
 import { TeamMatchLevelRangeField } from '@/components/team-matches/team-match-level-range-field';
 
 const inputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
 const MATCH_STYLE_OPTIONS = ['친선', '매너 중시', '교환매치', '실력 중심', '초보 환영', '기타'] as const;
 const UNIFORM_COLOR_OPTIONS = ['흰색', '검정', '빨강', '파랑', '노랑', '초록', '주황', '남색'] as const;
 
@@ -258,7 +258,7 @@ export default function AdminTeamMatchNewPage() {
               </label>
             </div>
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">상대팀 부담금이 0원이면 무료 초청으로 안내돼요.</p>
-            {costExceeded && <p role="alert" className="text-[length:var(--font-size-body-sm)] text-red-500">상대팀 부담금은 총비용보다 클 수 없어요.</p>}
+            {costExceeded && <p role="alert" className="text-[length:var(--font-size-body-sm)] text-[var(--red700)]">상대팀 부담금은 총비용보다 클 수 없어요.</p>}
           </section>
 
           <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
@@ -279,7 +279,7 @@ export default function AdminTeamMatchNewPage() {
               <input aria-label="신청 마감" type="datetime-local" value={deadlineAt} onChange={(event) => setDeadlineAt(event.target.value)} max={startsAt || undefined} className={"mt-1 " + inputClass} />
               <span className="mt-1 block text-[length:var(--font-size-caption)] font-normal text-[var(--text-muted)]">비워두면 경기 시작 전까지 신청을 받아요.</span>
             </label>
-            {Object.entries(dateErrors).map(([field, message]) => <p key={field} role="alert" className="text-[length:var(--font-size-body-sm)] text-red-500">{message}</p>)}
+            {Object.entries(dateErrors).map(([field, message]) => <p key={field} role="alert" className="text-[length:var(--font-size-body-sm)] text-[var(--red700)]">{message}</p>)}
           </section>
             </div>
           </div>

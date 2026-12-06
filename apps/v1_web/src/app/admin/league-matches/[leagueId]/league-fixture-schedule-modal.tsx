@@ -4,7 +4,7 @@ import { CompetitionFieldPicker } from '@/components/admin/competition-field-pic
 import { PeriodOverrideField, useMatchPeriodOverride } from '@/components/admin/period-override-field';
 
 import { useId, useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -40,7 +40,7 @@ function placeChoiceKey(choice: LeaguePlaceChoice): string {
 }
 
 const fieldClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
+  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-blue-500/20';
 
 /**
  * 한 경기 수정 — 홈·원정 팀, 경기 이름, 일시, 장소. 대진 표는 읽기만 하고, 고치는 일은 행의 ⋯ 에서
@@ -186,7 +186,7 @@ export function LeagueFixtureScheduleModal({
   return (
     <>
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] sm:items-center sm:p-4"
       onClick={onBackdropClick}
     >
       <div
@@ -280,12 +280,12 @@ export function LeagueFixtureScheduleModal({
           </p>
         ) : null}
         <div className="flex gap-2">
-          <Button variant="outline" block onClick={onClose} disabled={saving}>
+          <AdminButton variant="secondary" size="md" className="flex-1" onClick={onClose} disabled={saving}>
             취소
-          </Button>
-          <Button variant="primary" block onClick={() => void submit()} disabled={!dirty} loading={saving}>
-            저장
-          </Button>
+          </AdminButton>
+          <AdminButton variant="primary" size="md" className="flex-1" onClick={() => void submit()} disabled={!dirty || saving}>
+            {saving ? '저장 중…' : '저장'}
+          </AdminButton>
         </div>
       </div>
     </div>

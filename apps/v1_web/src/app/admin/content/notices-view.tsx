@@ -220,7 +220,7 @@ export function NoticesView() {
 
   return (
     <>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_480px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_480px]">
         <section className="flex flex-col gap-4 min-w-0" aria-label="공지 목록">
           <AdminFilterBar
             searchLabel="공지 검색"
@@ -343,7 +343,7 @@ export function NoticesView() {
           />
         </section>
 
-        <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-5 h-fit lg:sticky lg:top-6" aria-label={editingNotice ? '공지 수정' : '공지 작성'}>
+        <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 h-fit xl:sticky xl:top-6" aria-label={editingNotice ? '공지 수정' : '공지 작성'}>
           <div className="mb-4">
             <div className="flex items-start justify-between gap-3">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{editingNotice ? '공지 수정' : '공지 작성'}</h2>
@@ -377,8 +377,9 @@ export function NoticesView() {
               />
             </label>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <AdminSelect
+                fullWidth
                 label="대상"
                 value={audience}
                 onChange={(val) => setAudience(val as V1AdminNoticeAudience)}
@@ -387,6 +388,7 @@ export function NoticesView() {
               />
 
               <AdminSelect
+                fullWidth
                 label="상태"
                 value={createStatus}
                 onChange={(val) => setCreateStatus(val as Extract<V1AdminNoticeStatus, 'draft' | 'published'>)}
@@ -395,6 +397,7 @@ export function NoticesView() {
               />
 
               <AdminSelect
+                fullWidth
                 label="분류"
                 value={category}
                 onChange={(val) => setCategory(val as V1AdminNoticeCategory)}
@@ -414,7 +417,7 @@ export function NoticesView() {
             />
 
             {!canWrite ? (
-              <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              <p className="rounded-xl border border-[var(--list-row-border)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 지원 역할은 공지를 조회할 수 있지만 작성할 수 없어요.
               </p>
             ) : null}

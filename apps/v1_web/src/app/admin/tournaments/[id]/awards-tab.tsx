@@ -192,13 +192,9 @@ export function AwardsTab({
       <AdminEmpty
         title="개인 어워드를 불러오지 못했어요."
         action={
-          <button
-            type="button"
-            onClick={() => void refetchAwards()}
-            className="tm-btn tm-btn-md tm-btn-outline"
-          >
+          <AdminButton variant="secondary" size="md" onClick={() => void refetchAwards()}>
             다시 시도
-          </button>
+          </AdminButton>
         }
       />
     );
@@ -222,7 +218,7 @@ export function AwardsTab({
           </p>
         </div>
         {awardSetsPending ? <AdminTableSkeleton rows={3} cols={2} /> : awardSetsError ? (
-          <AdminEmpty title="결선 시상 안내를 불러오지 못했어요." action={<button type="button" onClick={() => void refetchAwardSets()} className="tm-btn tm-btn-md tm-btn-outline">다시 시도</button>} />
+          <AdminEmpty title="결선 시상 안내를 불러오지 못했어요." action={<AdminButton variant="secondary" size="md" onClick={() => void refetchAwardSets()}>다시 시도</AdminButton>} />
         ) : (
           <>
             <label htmlFor="award-set-track" className="mb-2 block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">편집할 결선</label>
@@ -261,7 +257,7 @@ export function AwardsTab({
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">시상·리뷰 화면에 보여요.</p>
         </div>
         {canWrite && (
-          <button type="button" onClick={addRow} className="tm-btn tm-btn-sm tm-btn-outline shrink-0 whitespace-nowrap">+ 항목 추가</button>
+          <AdminButton variant="secondary" size="sm" onClick={addRow}>+ 항목 추가</AdminButton>
         )}
       </div>
 
@@ -280,7 +276,7 @@ export function AwardsTab({
 
       <div className="flex flex-col gap-3">
         {loaded && rows.length === 0 && (
-          <div className="tm-on-tint rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-5 text-center">
+          <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-5 text-center">
             <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">등록된 개인 어워드가 없어요.</p>
             {canWrite ? null : <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">아직 등록된 시상 내역이 없어요.</p>}
           </div>
@@ -329,7 +325,7 @@ export function AwardsTab({
           </div>
         ) : (
           <p
-            className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--text-muted)]"
+            className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3 text-xs text-[var(--text-muted)]"
             role="status"
           >
             조회 전용 권한으로 접속했어요. 시상 내역을 수정하려면 운영 권한이 필요해요.
@@ -416,10 +412,10 @@ function AwardRow({
           value={row.awardLabel}
           onChange={(e) => update(idx, 'awardLabel', e.target.value)}
           placeholder="어워드명 (예: MVP)"
-          className="min-w-0 flex-1 text-[length:var(--font-size-input)] font-semibold border-0 bg-[var(--surface-soft)] rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400"
+          className="min-w-0 flex-1 text-[length:var(--font-size-input)] font-semibold border border-[var(--list-row-border)] bg-[var(--card-surface)] rounded-xl px-3 py-2 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20"
         />
         {/* 파괴적 동작이므로 손가락으로 정확히 누를 수 있어야 한다 — 히트 영역 44px. */}
-        <button type="button" onClick={() => removeRow(idx)} className="text-[var(--text-muted)] hover:text-red-500 inline-flex items-center justify-center min-h-11 min-w-11 shrink-0" aria-label="항목 삭제"><X size={16} /></button>
+        <button type="button" onClick={() => removeRow(idx)} className="text-[var(--text-muted)] hover:text-[var(--red700)] inline-flex items-center justify-center min-h-11 min-w-11 shrink-0 rounded-lg hover:bg-[var(--red50)] transition-colors" aria-label="항목 삭제"><X size={16} /></button>
       </div>
       <div className="mb-2">
         <label htmlFor={`award-icon-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">아이콘</label>
@@ -496,7 +492,7 @@ function AwardRow({
             value={row.note}
             onChange={(e) => update(idx, 'note', e.target.value)}
             placeholder="비고 (선택, 예: 3골 1어시스트)"
-            className="w-full text-[length:var(--font-size-input)] border border-[var(--list-row-border)] rounded-xl px-3 py-2 bg-[var(--surface-soft)] focus:outline-none focus:ring-2 focus:ring-blue-300"
+            className="w-full text-[length:var(--font-size-input)] border border-[var(--list-row-border)] rounded-xl px-3 py-2 bg-[var(--card-surface)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20"
           />
         </div>
       )}

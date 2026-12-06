@@ -1,7 +1,7 @@
 'use client';
 
 import { AdminRegistrationGameRosters } from '@/components/game-roster/admin-registration-game-rosters';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
 import type { V1AdminTournamentRegistration } from '@/types/api';
 import { ExportAllCsvButton } from './registration-csv';
@@ -100,9 +100,9 @@ export function RegistrationsConfirmedSection({
                       )}
                     </p>
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => handlers.onViewRoster(row)}>
+                  <AdminButton size="sm" variant="secondary" onClick={() => handlers.onViewRoster(row)}>
                     명단 보기
-                  </Button>
+                  </AdminButton>
                   <RegistrationRowMenu registration={row} ctx={ctx} handlers={handlers} gameRostersOpen={expanded} />
                 </div>
                 {expanded ? (

@@ -3,7 +3,6 @@
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 
 import { useId, useState } from 'react';
-import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { Check, RefreshCw, Pencil, Trash2, ChevronRight } from 'lucide-react';
 import { FixtureTimePicker } from '@/components/admin/bracket-canvas/fixture-time-picker';
 import { onlyDigits } from '@/lib/number-format';
@@ -22,7 +21,7 @@ import { knockoutSeedPairs, round12Pairs } from '@/lib/tournament-bracket-gen';
 import { bracketSourceCandidates, bracketSourceSideOptions } from '@/lib/bracket-fixture-tools';
 import { BRACKET_SOURCE_PHASES } from '@/lib/tournament-bracket-rounds';
 import { competitionMatchLabel, tournamentRoundLabel } from '@/lib/tournament-round-label';
-import { AdminDataTable, AdminEmpty, AdminRowMenu } from '@/components/admin';
+import { AdminButton, AdminDataTable, AdminEmpty, AdminLinkButton, AdminRowMenu } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useStartedTeamChangeReason } from '@/components/admin/bracket-canvas/use-started-team-change-reason';
 import { useV1AssignTournamentSlot } from '@/hooks/use-v1-bracket-canvas';
@@ -44,12 +43,10 @@ import { fixtureVenuePatch, fixtureVenueValue } from '@/components/admin/bracket
 import {
   SimpleModal,
   inputCls,
-  submitBtnCls,
 } from './tournament-detail-shared';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
 import { useOptionalTournamentAdmin } from './tournament-admin-context';
-import { Button } from '@/components/v1-ui/button';
 import { BracketListSlotTools } from '@/components/admin/bracket-canvas/bracket-list-slot-tools';
 import { CrossGroupRound12Dialog } from '@/components/admin/bracket-canvas/cross-group-round12-dialog';
 import { GroupFixtureTeamControls } from '@/components/admin/bracket-canvas/group-fixture-team-controls';
@@ -650,15 +647,15 @@ export function BracketTab({
           총 {qualifyingGroupCount > 0 || knockoutStageCount === 0 ? `${qualifyingGroupCount}개 조` : ''}{qualifyingGroupCount > 0 && knockoutStageCount > 0 ? ' · ' : ''}{knockoutStageCount > 0 ? `${knockoutStageCount}개 결선 단계` : ''} · {readyGroupCount}개 준비 완료
         </p>
         {groups.length > 0 && (
-          <button
-            type="button"
+          <AdminButton
+            variant="secondary"
+            size="sm"
             onClick={handleRecalculate}
             disabled={recalculate.isPending}
-            className="tm-btn tm-btn-sm tm-btn-neutral"
+            icon={<RefreshCw size={13} aria-hidden="true" />}
           >
-            <RefreshCw size={13} aria-hidden="true" />
             순위 재계산
-          </button>
+          </AdminButton>
         )}
       </div>
 
@@ -677,7 +674,7 @@ export function BracketTab({
           {groups.map((group) => (
             <div key={group.id} className="flex flex-col gap-2">
               {canWrite && tournamentFormat === 'group_knockout' && group.phase === 'round12' && groups.filter((item) => item.phase === 'group').length === 5
-                ? <div className="flex justify-end"><Button variant="outline" size="md" onClick={() => setRound12AutoOpen(true)}>12강 진출팀 자동 배정</Button></div> : null}
+                ? <div className="flex justify-end"><AdminButton variant="secondary" size="md" onClick={() => setRound12AutoOpen(true)}>12강 진출팀 자동 배정</AdminButton></div> : null}
               <BracketGroupCard
                 tournamentId={tournamentId}
                 structureEditable={canWrite && !hasStagePlan && tournamentFormat !== 'league_knockouts'}
@@ -797,23 +794,25 @@ export function BracketTab({
               return (
                 <div className="inline-flex max-w-full items-center justify-end gap-1">
                   {primaryIsOperate ? (
-                    <Link
+                    <AdminLinkButton
                       href={operateHref}
+                      variant="accent"
+                      size="sm"
                       aria-label={`${fixtureLabel} 운영 콘솔 열기`}
-                      className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-[var(--green700)] bg-[var(--green50)] hover:bg-[var(--green100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
                       운영 콘솔 열기
                       <ChevronRight size={12} aria-hidden="true" />
-                    </Link>
+                    </AdminLinkButton>
                   ) : (
-                    <Link
+                    <AdminLinkButton
                       href={resultConsoleHref}
+                      variant="accent"
+                      size="sm"
                       aria-label={`${fixtureLabel} ${resultConsoleLabel}`}
-                      className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
                       {resultConsoleLabel}
                       <ChevronRight size={12} aria-hidden="true" />
-                    </Link>
+                    </AdminLinkButton>
                   )}
                   <AdminRowMenu
                     label={fixtureLabel}
@@ -904,7 +903,9 @@ export function BracketTab({
               </select>
             </label>;
           })}
-          <button type="submit" className={submitBtnCls} disabled={savingSources || (homeSource !== '' && homeSource === awaySource)}>{savingSources ? '저장 중…' : '연결 저장'}</button>
+          <AdminButton type="submit" variant="primary" size="md" disabled={savingSources || (homeSource !== '' && homeSource === awaySource)}>
+            {savingSources ? '저장 중…' : '연결 저장'}
+          </AdminButton>
         </form>
       </SimpleModal>
 
@@ -937,7 +938,9 @@ export function BracketTab({
               className={inputCls}
             />
           </div>
-          <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost self-start min-h-[44px]" disabled={savingFixtureEdit || updateFixture.isPending || !editFxScheduledAt} onClick={() => setEditFxScheduledAt('')}>시각 비우기</button>
+          <AdminButton variant="ghost" size="sm" className="self-start" disabled={savingFixtureEdit || updateFixture.isPending || !editFxScheduledAt} onClick={() => setEditFxScheduledAt('')}>
+            시각 비우기
+          </AdminButton>
           <PeriodOverrideField
             inheritedSummary={fixturePeriods.inheritedSummary}
             customLabel="이 경기만 따로"
@@ -1003,17 +1006,18 @@ export function BracketTab({
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] m-0">시작된 경기예요. 팀을 바꾸면 그 팀의 명단과 기록이 지워져요.</p>
           )}
           <div className="flex gap-2 pt-1">
-            <button
-              type="button"
+            <AdminButton
+              variant="secondary"
+              size="md"
               onClick={() => setEditFixture(null)}
               disabled={updateFixture.isPending}
-              className="tm-on-tint flex-1 h-[44px] rounded-xl text-[length:var(--font-size-label)] text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+              className="flex-1"
             >
               취소
-            </button>
-            <button type="submit" disabled={updateFixture.isPending} className={'flex-1 ' + submitBtnCls}>
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" size="md" disabled={updateFixture.isPending} className="flex-1">
               {updateFixture.isPending ? '저장 중…' : '저장'}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </SimpleModal>
@@ -1064,17 +1068,18 @@ export function BracketTab({
             />
           ) : null}
           <div className="flex gap-2 pt-1">
-            <button
-              type="button"
+            <AdminButton
+              variant="secondary"
+              size="md"
               onClick={() => setEditGroup(null)}
               disabled={updateGroup.isPending}
-              className="tm-on-tint flex-1 h-[44px] rounded-xl text-[length:var(--font-size-label)] text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+              className="flex-1"
             >
               취소
-            </button>
-            <button type="submit" disabled={updateGroup.isPending || groupPeriods.pending || !editGroupName.trim()} className={'flex-1 ' + submitBtnCls}>
+            </AdminButton>
+            <AdminButton type="submit" variant="primary" size="md" disabled={updateGroup.isPending || groupPeriods.pending || !editGroupName.trim()} className="flex-1">
               {updateGroup.isPending || groupPeriods.pending ? '저장 중…' : '저장'}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </SimpleModal>
@@ -1104,22 +1109,24 @@ export function BracketTab({
             </p>
           </div>
           <div className="flex gap-2 pt-1">
-            <button
-              type="button"
+            <AdminButton
+              variant="secondary"
+              size="md"
               onClick={() => setLegsPickerGroupId(null)}
               disabled={isGeneratingLeague}
-              className="tm-on-tint flex-1 h-[44px] rounded-xl text-[length:var(--font-size-label)] text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+              className="flex-1"
             >
               취소
-            </button>
-            <button
-              type="button"
+            </AdminButton>
+            <AdminButton
+              variant="primary"
+              size="md"
               onClick={() => void handleGenerateLeagueFixtures(false)}
               disabled={isGeneratingLeague}
-              className={'flex-1 ' + submitBtnCls}
+              className="flex-1"
             >
               {isGeneratingLeague ? '생성 중…' : '자동 생성'}
-            </button>
+            </AdminButton>
           </div>
         </div>
       </SimpleModal>

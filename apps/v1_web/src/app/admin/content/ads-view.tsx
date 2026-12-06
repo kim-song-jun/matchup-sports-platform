@@ -65,7 +65,7 @@ function PublishChecklist({ campaign }: { campaign: V1AdCampaign }) {
           if (!creative) return null;
           const link = resolveAdLink(creative.linkUrl);
           return (
-            <li key={name} className="tm-on-tint rounded-lg bg-[var(--surface-soft)] px-3 py-2">
+            <li key={name} className="rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2">
               <p className="font-semibold">{name}</p>
               <p className="text-[var(--text-muted)]">
                 {formatKstDateTime(creative.startAt)} ~ {formatKstDateTime(creative.endAt)}
@@ -188,7 +188,7 @@ export function AdsView() {
 
   return (
     <>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_440px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="광고 전체 목록">
           <AdminFilterBar
             searchLabel="광고 검색"
@@ -310,7 +310,7 @@ export function AdsView() {
 
         {/* 편집 칸은 두 채널 입력이라 화면보다 길다 — 고정된 채로 아래가 잘리지 않게 칸 안에서 스크롤한다. */}
         <aside
-          className="h-fit rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-5 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
+          className="h-fit rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:overflow-y-auto"
           aria-label={asideLabel}
         >
           {mode === 'view' ? (

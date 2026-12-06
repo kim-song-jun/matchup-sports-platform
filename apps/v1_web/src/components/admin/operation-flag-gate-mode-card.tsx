@@ -83,10 +83,7 @@ export function GateModeCard({ gateStatus, isPending, isError, showToast }: Gate
       </div>
 
       {isError && (
-        // 기존 코드(Copilot 리뷰로 고쳐진 버그)의 dark: 변형을 그대로 보존한다 — admin은
-        // 대체로 라이트 전용이지만 이 배너는 이미 다크 클래스가 있던 자리라 관례를 바꾸지
-        // 않고 유지한다(R-T2: text-sm → text-[length:var(--font-size-label)]로 이 화면의 4단계 타입 스케일에 맞춤).
-        <p className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[length:var(--font-size-label)] text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
+        <p className="tm-on-tint flex items-start gap-2 rounded-xl border border-[var(--tint-red-border)] bg-[var(--red50)] px-4 py-3 text-[length:var(--font-size-label)] text-[var(--red700)]">
           <Lock size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           간소 전환 모드 상태를 확인하지 못했어요. 권한이 없거나 일시적인 오류일 수 있어요 —
           새로고침해도 같으면 플랫폼 운영자에게 문의해 주세요.

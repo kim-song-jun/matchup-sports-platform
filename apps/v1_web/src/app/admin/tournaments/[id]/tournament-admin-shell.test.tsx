@@ -494,21 +494,21 @@ describe('상태 확인 창', () => {
     expect(dialog).not.toHaveTextContent('아직 채우지 않은 설정');
   });
 
-  it('초안에서 필요 항목이 남으면 접수 시작하기가 outline, 0 이면 primary 버튼이다', () => {
+  it('초안에서 필요 항목이 남으면 접수 시작하기가 secondary, 0 이면 primary 버튼이다', () => {
     setTournament({ status: 'draft', venue: null });
     const remaining = renderPlatform();
-    expect(screen.getByRole('button', { name: '접수 시작하기' }).className).toContain('tm-btn-outline');
+    expect(screen.getByRole('button', { name: '접수 시작하기' }).className).toContain('bg-[var(--surface-soft)]');
     remaining.unmount();
 
     setTournament({ status: 'draft' });
     renderPlatform();
-    expect(screen.getByRole('button', { name: '접수 시작하기' }).className).toContain('tm-btn-primary');
+    expect(screen.getByRole('button', { name: '접수 시작하기' }).className).toContain('bg-[var(--blue500)]');
   });
 
   it('초안이 아닌 상태의 주 버튼은 필요 항목이 남아도 항상 primary 다', () => {
     setTournament({ status: 'open', venue: null });
     renderPlatform();
-    expect(screen.getByRole('button', { name: '접수 마감하기' }).className).toContain('tm-btn-primary');
+    expect(screen.getByRole('button', { name: '접수 마감하기' }).className).toContain('bg-[var(--blue500)]');
   });
 
   it('접수 시작을 확인한 뒤 서버가 거절하면 서버 메시지를 토스트로 보이고 상태 표시는 그대로다', async () => {

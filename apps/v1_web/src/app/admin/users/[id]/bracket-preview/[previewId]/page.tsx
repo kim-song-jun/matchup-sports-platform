@@ -34,18 +34,22 @@ function PreviewContent({ userId, previewId }: { userId: string; previewId: stri
   const back = <AdminLinkButton variant="secondary" size="sm" href={`/admin/users/${userId}`}>회원 상세로 돌아가기</AdminLinkButton>;
   if (query.isPending) return <AdminTableSkeleton rows={5} />;
   if (expired || query.isError || !query.data) return <>
-    <AdminPageHeader title="회원 대진표 조회" action={back} />
+    <AdminPageHeader eyebrow="플랫폼 · 회원" title="회원 대진표 조회" action={back} />
     <AdminEmpty title={expired ? '조회 시간이 끝났어요' : '대진표를 확인할 수 없어요'}
       description={expired ? '회원 상세에서 다시 열어 주세요.' : extractErrorMessage(query.error, '회원 상세에서 다시 시도해 주세요.')} />
   </>;
   const data = query.data;
   return <>
-    <AdminPageHeader title="회원 대진표 조회" action={back} />
-    <div role="status" className="mb-4 rounded-xl bg-[var(--surface-soft)] p-4">
-      <p className="tm-text-label">{data.member.name ?? '선택한 회원'} 기준 · 조회 전용</p>
-      <p className="tm-text-caption">{formatAdminDateTime(data.expiresAt)}까지 확인할 수 있어요. 회원의 기기 상태는 재현하지 않아요. 다른 화면은 회원 상세로 돌아가서 열어 주세요.</p>
+    <AdminPageHeader eyebrow="플랫폼 · 회원" title="회원 대진표 조회" action={back} />
+    <div role="status" className="mb-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
+      <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">{data.member.name ?? '선택한 회원'} 기준 · 조회 전용</p>
+      <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{formatAdminDateTime(data.expiresAt)}까지 확인할 수 있어요. 회원의 기기 상태는 재현하지 않아요. 다른 화면은 회원 상세로 돌아가서 열어 주세요.</p>
     </div>
-    {navigationNotice ? <p role="alert" className="mb-4 tm-text-label">{navigationNotice}</p> : null}
+    {navigationNotice ? (
+      <p role="alert" className="mb-4 rounded-xl border border-[var(--tint-red-border)] bg-[var(--tint-red)] px-4 py-3 text-[length:var(--font-size-label)] font-medium text-[var(--red700)]">
+        {navigationNotice}
+      </p>
+    ) : null}
     <V1DataSourceProvider source={memberBracketPublicSource(data.tournamentId)}>
       <MemberBracketIdentityProvider value={data}>
         <div onClickCapture={event => { if ((event.target as Element).closest('a')) { event.preventDefault(); setNavigationNotice('대진표만 조회할 수 있어요. 다른 화면은 회원 상세로 돌아가서 열어 주세요.'); } }}>

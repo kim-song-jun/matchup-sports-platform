@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import { useV1CreateGroup } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminBracketGroup, V1TournamentGroupPhase } from '@/types/api';
 import { GROUP_PHASE_TEMPLATES, templateFor } from './bracket-group-helpers';
-import { inputCls, submitBtnCls } from './bracket-shared-styles';
+import { inputCls } from './bracket-shared-styles';
 
 interface BracketGroupQuickAddProps {
   existingGroups: V1AdminBracketGroup[];
@@ -64,26 +65,28 @@ export function BracketGroupQuickAdd({ existingGroups, createGroup, showToast, o
       </p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="조 유형 템플릿">
         {GROUP_PHASE_TEMPLATES.map(({ phase, label }) => (
-          <button
+          <AdminButton
             key={phase}
-            type="button"
+            variant="accent"
+            size="md"
             onClick={() => submitTemplate(phase)}
             disabled={createGroup.isPending}
-            className="inline-flex items-center justify-center h-[44px] px-4 rounded-xl text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] border border-[var(--tint-blue-border)] hover:bg-[var(--blue100)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            icon={<Plus size={14} aria-hidden="true" />}
+            className="border border-[var(--tint-blue-border)]"
           >
-            <Plus size={14} aria-hidden="true" />
             {label}
-          </button>
+          </AdminButton>
         ))}
       </div>
-      <button
-        type="button"
+      <AdminButton
+        variant="ghost"
+        size="sm"
         onClick={() => setCustomMode((v) => !v)}
-        className="mt-3 inline-flex items-center min-h-[44px] text-xs text-[var(--text-muted)] hover:text-[var(--blue700)] underline underline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+        className="mt-3"
         aria-expanded={customMode}
       >
         직접 입력 {customMode ? '닫기' : '›'}
-      </button>
+      </AdminButton>
       {customMode && (
         <form
           onSubmit={submitCustom}
@@ -137,10 +140,15 @@ export function BracketGroupQuickAdd({ existingGroups, createGroup, showToast, o
               className={inputCls + ' sm:w-[110px]'}
             />
           </div>
-          <button type="submit" disabled={!groupName.trim() || createGroup.isPending} className={submitBtnCls}>
-            <Plus size={14} aria-hidden="true" />
+          <AdminButton
+            type="submit"
+            variant="primary"
+            size="md"
+            disabled={!groupName.trim() || createGroup.isPending}
+            icon={<Plus size={14} aria-hidden="true" />}
+          >
             조 추가
-          </button>
+          </AdminButton>
         </form>
       )}
     </div>

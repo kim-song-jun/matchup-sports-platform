@@ -137,15 +137,15 @@ describe('폰(768 미만) — 다음 단계 버튼은 개요 카드에 있다', 
     expect(h.statusMutate).not.toHaveBeenCalled();
   });
 
-  it('초안에서 필요 항목이 남으면 접수 시작하기는 outline, 0 이면 primary 버튼이다 — 머리와 같은 판정', () => {
+  it('초안에서 필요 항목이 남으면 접수 시작하기는 secondary, 0 이면 primary 버튼이다 — 머리와 같은 판정', () => {
     setTournament({ status: 'draft', venue: null });
     const remaining = renderOverview();
-    expect(within(summaryCard()).getByRole('button', { name: '접수 시작하기' }).className).toContain('tm-btn-outline');
+    expect(within(summaryCard()).getByRole('button', { name: '접수 시작하기' }).className).toContain('bg-[var(--surface-soft)]');
     remaining.unmount();
 
     setTournament({ status: 'draft' });
     renderOverview();
-    expect(within(summaryCard()).getByRole('button', { name: '접수 시작하기' }).className).toContain('tm-btn-primary');
+    expect(within(summaryCard()).getByRole('button', { name: '접수 시작하기' }).className).toContain('bg-[var(--blue500)]');
   });
 
   it('상태를 바꾸는 중이면 카드 버튼이 잠긴다', () => {

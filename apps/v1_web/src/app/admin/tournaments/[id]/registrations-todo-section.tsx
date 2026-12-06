@@ -2,8 +2,8 @@
 
 import { ListChecks } from 'lucide-react';
 import { useId, useState } from 'react';
+import { AdminButton } from '@/components/admin/admin-button';
 import { AdminStatusPill } from '@/components/admin/admin-status-pill';
-import { Button } from '@/components/v1-ui/button';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { V1AdminTournamentRegistration } from '@/types/api';
 import { CancelReasonLines, registrationMetaText } from './registration-row-parts';
@@ -90,10 +90,14 @@ export function RegistrationsTodoSection({
         </h2>
         {wide && showBar ? bar : null}
         {!wide && canSelect ? (
-          <Button variant="ghost" size="sm" onClick={phoneSelecting ? stopSelecting : () => setSelecting(true)}>
-            {phoneSelecting ? null : <ListChecks size={16} aria-hidden="true" />}
+          <AdminButton
+            variant="ghost"
+            size="sm"
+            onClick={phoneSelecting ? stopSelecting : () => setSelecting(true)}
+            icon={phoneSelecting ? undefined : <ListChecks size={16} aria-hidden="true" />}
+          >
             {phoneSelecting ? '그만 고르기' : '골라서 처리'}
-          </Button>
+          </AdminButton>
         ) : null}
       </div>
       {phoneSelecting ? (
@@ -161,12 +165,12 @@ function SelectionBar({
       {fixed ? null : (
         <span className="mr-2 text-[length:var(--font-size-body-sm)] text-[var(--blue700)]">{count}팀 선택했어요</span>
       )}
-      <Button variant="ghost" size="sm" onClick={onClear}>
+      <AdminButton variant="ghost" size="sm" onClick={onClear}>
         선택 해제
-      </Button>
-      <Button variant="primary" size="sm" disabled={ctx.busy} onClick={onConfirm} className={fixed ? 'flex-1' : ''}>
+      </AdminButton>
+      <AdminButton variant="primary" size="sm" disabled={ctx.busy} onClick={onConfirm} className={fixed ? 'flex-1' : ''}>
         선택한 {count}팀 {ctx.confirmNoun}
-      </Button>
+      </AdminButton>
     </div>
   );
 }
@@ -342,13 +346,13 @@ function PrimaryButton({
   switch (action) {
     case 'confirm-payment':
       return (
-        <Button size="sm" variant="primary" className={className} disabled={ctx.busy} onClick={() => handlers.onConfirmPayment(registration)}>
+        <AdminButton size="sm" variant="primary" className={className} disabled={ctx.busy} onClick={() => handlers.onConfirmPayment(registration)}>
           {ctx.confirmNoun}
-        </Button>
+        </AdminButton>
       );
     case 'confirm':
       return (
-        <Button
+        <AdminButton
           size="sm"
           variant="primary"
           className={className}
@@ -356,13 +360,13 @@ function PrimaryButton({
           onClick={() => handlers.onConfirm(registration)}
         >
           확정
-        </Button>
+        </AdminButton>
       );
     case 'handle-cancel':
       return (
-        <Button
+        <AdminButton
           size="sm"
-          variant="outline"
+          variant="secondary"
           className={className}
           aria-expanded={wide ? choiceOpen : undefined}
           aria-controls={wide && choiceOpen ? choiceId : undefined}
@@ -370,13 +374,13 @@ function PrimaryButton({
           onClick={wide ? onToggleChoice : () => handlers.onOpenCancelSheet(registration)}
         >
           취소 처리
-        </Button>
+        </AdminButton>
       );
     default:
       return (
-        <Button size="sm" variant="outline" className={className} onClick={() => handlers.onViewRoster(registration)}>
+        <AdminButton size="sm" variant="secondary" className={className} onClick={() => handlers.onViewRoster(registration)}>
           명단 보기
-        </Button>
+        </AdminButton>
       );
   }
 }

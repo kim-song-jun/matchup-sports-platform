@@ -21,6 +21,7 @@ import {
   AdminDataTable,
   AdminRowMenu,
   AdminSelect,
+  AdminStatusPill,
   AdminReasonModal,
   AdminEmpty,
   AdminTableSkeleton,
@@ -446,9 +447,7 @@ export default function AdminAdminsPage() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <AdminRoleBadge role={row.adminRole} />
-                  <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
-                    {row.status === 'active' ? '활성' : row.status === 'revoked' ? '회수됨' : '정지'}
-                  </span>
+                  <AdminStatusPill status={row.status} />
                 </div>
                 <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
                   부여 {formatAdminDate(row.grantedAt)}
@@ -491,11 +490,7 @@ export default function AdminAdminsPage() {
               key: 'status',
               header: '상태',
               width: 'w-[88px]',
-              render: (row) => (
-                <span className="text-[var(--text-muted)]">
-                  {row.status === 'active' ? '활성' : row.status === 'revoked' ? '회수됨' : '정지'}
-                </span>
-              ),
+              render: (row) => <AdminStatusPill status={row.status} />,
             },
             {
               key: 'grantedAt',

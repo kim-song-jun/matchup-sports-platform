@@ -6,10 +6,11 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
 import {
-  AdminButton,
   AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
+  AdminInlineError,
+  AdminSelect,
 } from '@/components/admin';
 import type { AdminTableColumn } from '@/components/admin';
 import type {
@@ -91,7 +92,7 @@ function statusTone(statusCode: number | null): string {
 function sourceTone(source: V1AdminErrorLogSource): string {
   return source === 'server'
     ? 'bg-[var(--blue50)] text-[var(--blue700)]'
-    : 'bg-purple-50 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300';
+    : 'bg-[var(--teal50)] text-[var(--teal700)]';
 }
 
 // ── Component ─────────────────────────────────────────────────────────────
@@ -246,67 +247,28 @@ export function ErrorLogsClient() {
   return (
     <div className="flex flex-col gap-3">
       {/* ── Option A Filter Toolbar ────────────────────────────────── */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 flex flex-col gap-2.5">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-2">
-          <div className="min-w-0 flex-1 max-w-[460px]">
-            <AdminFilterBar
-              searchLabel="에러 검색"
-              searchPlaceholder="메시지·route 검색"
-              searchValue={searchInput}
-              onSearchChange={setSearchInput}
-              variant="plain"
+      <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 flex flex-col gap-3">
+        <AdminFilterBar
+          searchLabel="에러 검색"
+          searchPlaceholder="메시지·route 검색"
+          searchValue={searchInput}
+          onSearchChange={setSearchInput}
+          statusGroupLabel="source 필터"
+          statusOptions={SOURCE_OPTIONS}
+          activeStatus={source}
+          onStatusChange={(value) => setSource(value as SourceFilter)}
+          variant="plain"
+          rightSlot={
+            <AdminSelect
+              label="level"
+              value={level}
+              onChange={(value) => setLevel(value as LevelFilter)}
+              options={LEVEL_OPTIONS}
             />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div role="group" aria-label="source 필터" className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              {SOURCE_OPTIONS.map((opt) => {
-                const active = source === opt.value;
-                return (
-                  <button
-                    key={opt.value || 'all'}
-                    type="button"
-                    onClick={() => setSource(opt.value)}
-                    aria-pressed={active}
-                    className={[
-                      'inline-flex shrink-0 items-center px-2.5 min-h-[34px] md:min-h-[30px] rounded-full text-[length:var(--font-size-caption)] font-medium transition-colors whitespace-nowrap',
-                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                      active
-                        ? 'bg-blue-500 text-white'
-                        : 'bg-[var(--surface-soft)] border border-[var(--border)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--blue700)]',
-                    ].join(' ')}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-            <span className="hidden sm:inline-block h-4 w-px bg-[var(--border)]" aria-hidden="true" />
-            <div role="group" aria-label="level 필터" className="flex items-center gap-1 overflow-x-auto no-scrollbar">
-              {LEVEL_OPTIONS.map((opt) => {
-                const active = level === opt.value;
-                return (
-                  <button
-                    key={opt.value || 'all'}
-                    type="button"
-                    onClick={() => setLevel(opt.value)}
-                    aria-pressed={active}
-                    className={[
-                      'inline-flex shrink-0 items-center px-2.5 min-h-[34px] md:min-h-[30px] rounded-full text-[length:var(--font-size-caption)] font-medium transition-colors whitespace-nowrap',
-                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                      active
-                        ? 'bg-blue-500 text-white'
-                        : 'bg-[var(--surface-soft)] border border-[var(--border)] text-[var(--text-muted)] hover:border-blue-300 hover:text-[var(--blue700)]',
-                    ].join(' ')}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+          }
+        />
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--border)]/70 pt-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--list-row-border)] pt-2.5">
           <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
             상태코드
             <input
@@ -315,7 +277,7 @@ export function ErrorLogsClient() {
               value={statusCode}
               onChange={(e) => setStatusCode(e.target.value)}
               placeholder="예: 500"
-              className="w-[78px] h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="w-[78px] h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
             />
           </label>
           <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
@@ -325,7 +287,7 @@ export function ErrorLogsClient() {
               max={DATE_INPUT_MAX}
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
             />
           </label>
           <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
@@ -335,7 +297,7 @@ export function ErrorLogsClient() {
               max={DATE_INPUT_MAX}
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15 transition-colors"
             />
           </label>
         </div>
@@ -403,18 +365,10 @@ export function ErrorLogsClient() {
       />
 
       {pageChangeFailed && (
-        <div className="flex flex-col items-center gap-2">
-          <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]" role="alert">
-            {extractErrorMessage(error, '목록을 불러오지 못했어요.')}
-          </p>
-          <AdminButton
-            variant="secondary"
-            size="sm"
-            onClick={() => void refetch()}
-          >
-            다시 시도하기
-          </AdminButton>
-        </div>
+        <AdminInlineError
+          message={extractErrorMessage(error, '목록을 불러오지 못했어요.')}
+          onRetry={() => void refetch()}
+        />
       )}
 
       <ErrorLogDetailModal

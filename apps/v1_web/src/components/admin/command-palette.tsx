@@ -10,7 +10,7 @@ import { AdminStatusPill } from './admin-status-pill';
 
 /**
  * 어드민 전역 검색 팔레트 (⌘K / Ctrl+K) — 회원·팀·매치를 한 입력에서 찾아 바로 이동한다.
- * 회원·팀은 상세 페이지로 딥링크하고, 매치는 상세 페이지가 아직 없어(M7 예정) 목록으로 이동한다.
+ * 회원·팀·매치 모두 상세 페이지로 딥링크한다.
  */
 
 interface CommandPaletteProps {
@@ -93,7 +93,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         label: hit.label,
         sublabel: hit.sublabel,
         status: hit.status,
-        href: '/admin/matches',
+        href: `/admin/matches/${encodeURIComponent(hit.matchId)}`,
       })),
     ];
   }, [data]);
@@ -138,7 +138,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-gray-900/40 backdrop-blur-[2px] p-4 pt-[12vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-[var(--scrim-dark-32)] backdrop-blur-[2px] p-4 pt-[12vh]"
       onClick={onBackdropClick}
     >
       <div
@@ -199,9 +199,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                       <p className="flex items-center gap-2 px-4 pt-3 pb-1 text-[length:var(--font-size-micro)] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                         <GroupIcon size={11} aria-hidden="true" />
                         {item.group}
-                        {item.group === '매치' && (
-                          <span className="font-normal normal-case">— 목록으로 이동</span>
-                        )}
                       </p>
                     )}
                     <button

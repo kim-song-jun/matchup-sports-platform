@@ -95,7 +95,7 @@ function LeagueFixtureVideoCard({
       ) : (
         <ul className="flex flex-col gap-2" role="list">
           {fixture.videos.map((video, index) => (
-            <li key={video.id} className="tm-on-tint flex items-center gap-2 rounded-xl bg-[var(--surface-soft)] px-3 py-2">
+            <li key={video.id} className="flex items-center gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2">
               <span className="text-[var(--text-muted)] shrink-0" aria-hidden="true">
                 {video.source === 'upload' ? <Clapperboard size={16} /> : <ExternalLink size={16} />}
               </span>
@@ -258,7 +258,7 @@ export default function LeagueVideosClient({ leagueId }: { leagueId: string }) {
               type="button"
               aria-pressed={onlyWithVideos}
               onClick={() => setOnlyWithVideos((prev) => !prev)}
-              className="min-h-[40px] rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 tm-text-label font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--blue50)]/60 aria-pressed:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="min-h-[40px] rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 tm-text-label font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] aria-pressed:border-[var(--blue500)] aria-pressed:bg-[var(--blue50)]/60 aria-pressed:text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               영상 있는 경기만
             </button>

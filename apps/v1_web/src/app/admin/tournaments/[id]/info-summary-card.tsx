@@ -39,11 +39,11 @@ export function InfoSummaryCard({
           </AdminButton>
         ) : null}
       </div>
-      <dl className="mt-4 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-2.5 border-t border-[var(--list-row-border)] pt-3.5 sm:grid-cols-[112px_minmax(0,1fr)]">
+      <dl className="mt-4 grid grid-cols-[96px_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2.5 border-t border-[var(--list-row-border)] pt-3.5 sm:grid-cols-[128px_minmax(0,1fr)]">
         {definition.rows(context).map((row) => (
           <Fragment key={row.key}>
             <dt className="text-[length:var(--font-size-label)] leading-[22px] text-[var(--text-muted)]">{row.label}</dt>
-            <dd className="m-0 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[length:var(--font-size-body-sm)] leading-[22px] text-[var(--text-strong)]">
+            <dd className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[length:var(--font-size-body-sm)] leading-[22px] text-[var(--text-strong)]">
               <span className="min-w-0 break-words">{row.value}</span>
               {row.badge ? <InfoBadge tone={row.badge.tone}>{row.badge.text}</InfoBadge> : null}
               {row.note ? (

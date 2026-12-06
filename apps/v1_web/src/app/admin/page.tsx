@@ -225,7 +225,7 @@ function UnifiedTournamentQueueCard({
       aria-label="대회별 대기 항목"
       className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--list-row-border)]">
+      <div className="px-5 pt-3.5">
         <div className="min-w-0">
           <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] flex items-center gap-2">
             <span>대회별 대기 항목</span>
@@ -237,73 +237,67 @@ function UnifiedTournamentQueueCard({
             처리가 필요한 대회를 누르면 해당 운영 탭으로 바로 이동해요.
           </p>
         </div>
-        <div role="tablist" aria-label="대회별 대기 분류" className="flex items-center gap-1 rounded-xl bg-[var(--surface-soft)] p-1">
-          {tabs.map((item) => {
-            const active = tab === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(item.key)}
-                className={[
-                  'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-[length:var(--font-size-caption)] font-semibold transition-colors',
-                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                  active
-                    ? 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-strong)]'
-                    : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-strong)]',
-                ].join(' ')}
-              >
-                <span>{item.label}</span>
-                <span className="tabular-nums opacity-80">{item.count}</span>
-              </button>
-            );
-          })}
-        </div>
+        <AdminUnderlineTabs
+          ariaLabel="대회별 대기 분류"
+          idPrefix="queue"
+          activeKey={tab}
+          onChange={setTab}
+          className="mt-2 -mx-5 px-5 border-[var(--list-row-border)]"
+          items={tabs.map((item) => ({
+            key: item.key,
+            label: item.label,
+            badge: item.count,
+          }))}
+        />
       </div>
 
-      {visibleItems.length === 0 ? (
-        <div className="px-5 py-8 text-center">
-          <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
-            선택한 분류에 대기 중인 대회가 없어요.
-          </p>
-        </div>
-      ) : (
-        <ul>
-          {visibleItems.map((row) => (
-            <li
-              key={row.key}
-              className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-b-0 hover:bg-[var(--card-surface-muted)] transition-colors"
-            >
-              <span
-                className={[
-                  'shrink-0 rounded-md px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold',
-                  row.kind === 'registrations'
-                    ? 'bg-[var(--tint-orange)] text-[var(--orange700)]'
-                    : 'bg-[var(--tint-red)] text-[var(--red700)]',
-                ].join(' ')}
+      <div
+        role="tabpanel"
+        id={`queue-panel-${tab}`}
+        aria-labelledby={`queue-tab-${tab}`}
+      >
+        {visibleItems.length === 0 ? (
+          <div className="px-5 py-8 text-center">
+            <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              선택한 분류에 대기 중인 대회가 없어요.
+            </p>
+          </div>
+        ) : (
+          <ul>
+            {visibleItems.map((row) => (
+              <li
+                key={row.key}
+                className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-b-0 hover:bg-[var(--card-surface-muted)] transition-colors"
               >
-                {row.tagLabel}
-              </span>
-              <span className="flex-1 min-w-0 truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
-                {row.title}
-              </span>
-              <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2.5 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums text-[var(--text-strong)]">
-                {row.count}건
-              </span>
-              <AdminLinkButton
-                href={row.href}
-                variant={row.kind === 'results' ? 'accent' : 'secondary'}
-                size="sm"
-                aria-label={`${row.title} ${row.linkLabel}`}
-              >
-                {row.linkLabel}
-              </AdminLinkButton>
-            </li>
-          ))}
-        </ul>
-      )}
+                <span
+                  className={[
+                    'shrink-0 rounded-md px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold',
+                    row.kind === 'registrations'
+                      ? 'bg-[var(--tint-orange)] text-[var(--orange700)]'
+                      : 'bg-[var(--tint-red)] text-[var(--red700)]',
+                  ].join(' ')}
+                >
+                  {row.tagLabel}
+                </span>
+                <span className="flex-1 min-w-0 truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
+                  {row.title}
+                </span>
+                <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2.5 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums text-[var(--text-strong)]">
+                  {row.count}건
+                </span>
+                <AdminLinkButton
+                  href={row.href}
+                  variant={row.kind === 'results' ? 'accent' : 'secondary'}
+                  size="sm"
+                  aria-label={`${row.title} ${row.linkLabel}`}
+                >
+                  {row.linkLabel}
+                </AdminLinkButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -409,7 +403,7 @@ function InboxSection({
 
           {totalTodo === 0 && (
             <div className="flex items-center gap-3 p-4 bg-[var(--green50)]/75 rounded-2xl">
-              <CheckCircle2 size={18} className="text-green-500 shrink-0" aria-hidden="true" />
+              <CheckCircle2 size={18} className="text-[var(--green600)] shrink-0" aria-hidden="true" />
               <p className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 지금은 처리할 일이 없어요.
               </p>
@@ -683,9 +677,9 @@ export default function AdminOverviewPage() {
       {/* ── 1-line Live Context Status Strip ──────────────────────────────── */}
       <div
         aria-label="실시간 운영 상태 요약"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--card-surface-muted)] px-4 py-2.5"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-2.5"
       >
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
           <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-strong)]">
             <span
               className={`h-2 w-2 rounded-full ${isError || opsError ? 'bg-[var(--orange500)]' : 'bg-[var(--green600)]'}`}
@@ -694,14 +688,15 @@ export default function AdminOverviewPage() {
             {isError || opsError ? '일부 지표 확인 필요' : '실시간 운영 정상'}
           </span>
           {!inboxPending && !inboxError && inboxData && (
-            <Link
+            <AdminLinkButton
               href="/admin/tournaments?status=in_progress"
+              variant="accent"
+              size="sm"
               aria-label={`진행중 대회: ${inboxData.tournamentsInProgress}개`}
-              className="inline-flex items-center gap-1 font-semibold text-[var(--blue700)] hover:underline focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
             >
               <span>진행중 대회</span>
               <span className="tabular-nums font-bold">{inboxData.tournamentsInProgress}개</span>
-            </Link>
+            </AdminLinkButton>
           )}
           {!isPending && !isError && overview && (
             <>
@@ -709,12 +704,14 @@ export default function AdminOverviewPage() {
                 활성 매치 <strong className="font-semibold text-[var(--text-strong)]">{overview.matches.recruiting ?? 0}건</strong>
               </span>
               {overview.matches.cancelled > 0 && (
-                <Link
+                <AdminLinkButton
                   href="/admin/matches?status=cancelled"
-                  className="tabular-nums font-semibold text-[var(--orange700)] hover:underline"
+                  variant="secondary"
+                  size="sm"
+                  className="tabular-nums bg-[var(--tint-orange)] text-[var(--orange700)] hover:bg-[var(--orange50)]"
                 >
                   취소 매치 {overview.matches.cancelled}건
-                </Link>
+                </AdminLinkButton>
               )}
             </>
           )}
@@ -816,7 +813,7 @@ export default function AdminOverviewPage() {
 
                   {activeWarnings.length === 0 ? (
                     <div className="flex items-center gap-3 m-3 p-3.5 bg-[var(--green50)]/75 rounded-xl">
-                      <CheckCircle2 size={17} className="text-green-500 shrink-0" aria-hidden="true" />
+                      <CheckCircle2 size={17} className="text-[var(--green600)] shrink-0" aria-hidden="true" />
                       <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
                         지금은 조치가 필요한 항목이 없어요.
                       </p>

@@ -2,7 +2,6 @@
 
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import Link from 'next/link';
 import { useAdminPushHistoryDetail } from '@/hooks/use-admin-push-history';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { SectionTitle } from '@/components/v1-ui/primitives';
@@ -10,6 +9,7 @@ import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { adminPushGenderLabel, adminPushTargetLabel } from '@/lib/admin-labels';
 import type { AdminPushDeliveryChannel } from '@/types/admin-push-history';
+import { AdminLinkButton } from './admin-button';
 import { AdminDetailRow } from './admin-detail-row';
 import { AdminInlineError } from './admin-inline-error';
 import { PushNotificationPreview } from './push-notification-preview';
@@ -57,7 +57,11 @@ export function PushHistoryDetail({ id, open, onClose }: { id: string | null; op
             <AdminDetailRow label="수신 설정으로 제외" value={displayCount(item.skipped)} />
             <AdminDetailRow label="알림 처리 실패" value={displayCount(item.failed)} />
           </dl>
-          {item.target === 'user' && item.recipientUserId && <Link href={`/admin/users/${item.recipientUserId}`} className="inline-flex min-h-[44px] items-center text-[length:var(--font-size-label)] font-semibold text-[var(--blue600)] underline">대상 회원 상세 보기</Link>}
+          {item.target === 'user' && item.recipientUserId && (
+            <AdminLinkButton href={`/admin/users/${item.recipientUserId}`} variant="secondary" size="sm">
+              대상 회원 상세 보기
+            </AdminLinkButton>
+          )}
           <section aria-label="전송 결과" className="space-y-2">
             <SectionTitle title="전송 결과" compact />
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">푸시 서비스의 접수 결과예요. 실제 기기 도착·읽음 수와는 달라요.</p>

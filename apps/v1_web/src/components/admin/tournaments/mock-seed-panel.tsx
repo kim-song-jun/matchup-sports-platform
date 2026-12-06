@@ -11,6 +11,7 @@ import {
 } from '@/hooks/use-v1-api';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import { extractErrorMessage } from '@/lib/error-message';
+import { AdminButton } from '../admin-button';
 
 const FORMATS: Array<{ value: NonNullable<CreateMockTournamentInput['format']>; label: string }> = [
   { value: 'staged', label: '단계별 대회' },
@@ -54,7 +55,7 @@ export function mockSeedBlockReason(input: Pick<CreateMockTournamentInput, 'form
 }
 
 const FIELD_CLASS =
-  'h-[44px] px-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-[length:var(--font-size-input)] text-gray-900 dark:text-white focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+  'h-[44px] px-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] text-[length:var(--font-size-input)] text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /**
  * 검증용 목업 대회를 한 번에 만드는 패널 — alpha 전용.
@@ -100,21 +101,21 @@ export function MockSeedPanel() {
 
   return (
     <section
-      className="mb-4 rounded-2xl border border-dashed border-amber-300 dark:border-amber-700 bg-amber-50/60 dark:bg-amber-950/20 p-4"
+      className="tm-on-tint mb-4 rounded-2xl border border-dashed border-[var(--tint-orange-border)] bg-[var(--tint-orange)] p-4"
       aria-labelledby="mock-seed-heading"
     >
       <div className="flex items-center gap-2">
-        <FlaskConical size={16} className="text-amber-600 dark:text-amber-400" aria-hidden="true" />
-        <h2 id="mock-seed-heading" className="text-[length:var(--font-size-label)] font-semibold text-gray-900 dark:text-white">
+        <FlaskConical size={16} className="text-[var(--orange700)]" aria-hidden="true" />
+        <h2 id="mock-seed-heading" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
           목업 대회 생성 (alpha 전용)
         </h2>
       </div>
-      <p className="mt-1 text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">
+      <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         팀·명단·경기까지 갖춘 테스트 대회를 만들어요.{' '}
         {ranked || staged ? '단계형 대회는 참가팀을 배정하면서 경기 명단도 함께 반영해요.' : '라인업은 「라인업까지 제출」을 켤 때만 채워요.'}
       </p>
       {staged && <p className="mt-2 tm-text-caption text-[var(--text-muted)]">예선 조별리그 → 각 조 상위 2팀 본선 토너먼트로 만들어요. 세부 설정은 생성 후 대진의 ‘단계·진출팀 관리 → 구성 수정’에서 바꿀 수 있어요. 경기 결과는 비워 둬요.</p>}
-      <div className="mt-1 text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">
+      <div className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         <InfoDisclosure lead={<>쓸 수 있는 테스트 팀 <strong>{usableTeamCount}팀</strong> · 한 대회 최대 {maxTeamCount}팀</>}>
           실제 사용자가 섞인 팀은 쓰지 않아요.
           {ranked ? <> 등록 명단 7명을 채울 수 있도록 멤버가 7명 이상인 테스트 팀만 사용해요.</> : minPlayersPerTeam > 0 ? (
@@ -128,16 +129,16 @@ export function MockSeedPanel() {
 
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1">
-          <span className="text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">형식</span>
+          <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">형식</span>
           <select className={FIELD_CLASS} value={format} onChange={(e) => setFormat(e.target.value as typeof format)}>
             {FORMATS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">팀 수</span>
+          <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">팀 수</span>
           <input
-            className={`${FIELD_CLASS} w-[88px] ${teamCountTooHigh ? 'border-red-400 dark:border-red-600' : ''}`}
+            className={`${FIELD_CLASS} w-[88px] ${teamCountTooHigh ? 'border-[var(--red500)]' : ''}`}
             type="number"
             min={2}
             max={maxTeamCount}
@@ -147,14 +148,14 @@ export function MockSeedPanel() {
             aria-describedby={teamCountTooHigh ? 'mock-seed-team-count-hint' : undefined}
           />
           {teamCountTooHigh ? (
-            <span id="mock-seed-team-count-hint" className="text-[length:var(--font-size-caption)] text-red-600 dark:text-red-400">
+            <span id="mock-seed-team-count-hint" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">
               최대 {maxTeamCount}팀
             </span>
           ) : null}
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">상태</span>
+          <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">상태</span>
           <select className={FIELD_CLASS} value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
             {STATUSES.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
@@ -162,74 +163,74 @@ export function MockSeedPanel() {
 
         <label className="flex items-center gap-2 h-[44px]">
           <input type="checkbox" checked={withResults} onChange={(e) => setWithResults(e.target.checked)} className="w-4 h-4" />
-          <span className="text-[length:var(--font-size-label)] text-gray-900 dark:text-white">경기 결과까지</span>
+          <span className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">경기 결과까지</span>
         </label>
 
         <label className="flex items-center gap-2 h-[44px]">
           <input type="checkbox" checked={reviewReady} onChange={(e) => setReviewReady(e.target.checked)} className="w-4 h-4" />
-          <span className="text-[length:var(--font-size-label)] text-gray-900 dark:text-white">후기 작성 가능</span>
+          <span className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">후기 작성 가능</span>
         </label>
 
         <label className="flex items-center gap-2 h-[44px]">
           <input type="checkbox" checked={ranked || staged || withLineups} disabled={ranked || staged} onChange={(e) => setWithLineups(e.target.checked)} className="w-4 h-4" />
-          <span className="text-[length:var(--font-size-label)] text-gray-900 dark:text-white">라인업까지 제출</span>
+          <span className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">라인업까지 제출</span>
         </label>
 
-        <button
+        <AdminButton
           type="button"
+          variant="primary"
           onClick={submit}
           disabled={createMock.isPending || teamCountTooHigh || blockReason !== null}
           aria-describedby={blockReason ? 'mock-seed-block-reason' : undefined}
-          className="inline-flex items-center gap-2 h-[44px] px-4 rounded-xl text-[length:var(--font-size-label)] font-semibold text-white bg-amber-700 hover:bg-amber-800 disabled:opacity-60 transition-colors focus-visible:outline-2 focus-visible:outline-amber-500 focus-visible:outline-offset-2"
         >
           {createMock.isPending ? '만드는 중…' : '목업 대회 만들기'}
-        </button>
+        </AdminButton>
       </div>
 
-      {ranked ? <p className="mt-3 text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">4팀씩 예선을 한 번씩 치른 뒤 같은 순위끼리 결선 리그를 만들어요. 팀당 등록 7명·출전 설정 6명이며, 20팀은 예선 30경기 + 결선 40경기예요. 대진에 팀을 배정하면 경기 명단도 자동 반영돼요. <strong>경기 결과까지</strong>를 켜면 결선까지 공식 결과를 채워요.</p> : null}
+      {ranked ? <p className="mt-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">4팀씩 예선을 한 번씩 치른 뒤 같은 순위끼리 결선 리그를 만들어요. 팀당 등록 7명·출전 설정 6명이며, 20팀은 예선 30경기 + 결선 40경기예요. 대진에 팀을 배정하면 경기 명단도 자동 반영돼요. <strong>경기 결과까지</strong>를 켜면 결선까지 공식 결과를 채워요.</p> : null}
       {format === 'league_knockouts' ? (
-        <p className="mt-3 text-[length:var(--font-size-caption)] text-gray-600 dark:text-[var(--text-muted)]">
+        <p className="mt-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
           4팀 안팎으로 조를 나누고, 각 조 윗순위 절반은 상위 토너먼트·나머지는 하위 토너먼트로 보내요.
           <strong> 경기 결과까지</strong>를 켜면 예선 결과와 결선 대진까지 만들어요(결선 경기 결과는 비워 둬요).
         </p>
       ) : null}
 
       {blockReason ? (
-        <p id="mock-seed-block-reason" className="mt-3 text-[length:var(--font-size-caption)] text-amber-800 dark:text-amber-300">{blockReason}</p>
+        <p id="mock-seed-block-reason" className="mt-3 text-[length:var(--font-size-caption)] text-[var(--orange700)]">{blockReason}</p>
       ) : null}
 
       {error ? (
-        <p role="alert" className="mt-3 text-[length:var(--font-size-caption)] text-red-600 dark:text-red-400">{error}</p>
+        <p role="alert" className="mt-3 text-[length:var(--font-size-caption)] text-[var(--red700)]">{error}</p>
       ) : null}
 
       {created ? (
-        <div className="mt-3 text-[length:var(--font-size-caption)] text-gray-700 dark:text-gray-300">
+        <div className="mt-3 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
           <p>
             <strong>{created.title}</strong> 생성됨 · {created.teamCount}팀 · 경기 {created.fixtureCount}개
             {created.gamesCreated > 0 ? ` · 운영 콘솔 ${created.gamesCreated}경기 준비됨` : ''}
             {created.lineupsSubmitted > 0 ? ` · 라인업 ${created.lineupsSubmitted}건 제출됨` : ''}{' '}
-            <Link href={created.route} className="text-blue-600 dark:text-blue-400 underline">대회 보기</Link>
-            {created.format === 'staged' && <> · <Link href={`/admin/tournaments/${encodeURIComponent(created.tournamentId)}/bracket`} className="text-blue-600 dark:text-blue-400 underline">단계 설정하러 가기</Link></>}
+            <Link href={created.route} className="text-[var(--blue700)] underline">대회 보기</Link>
+            {created.format === 'staged' && <> · <Link href={`/admin/tournaments/${encodeURIComponent(created.tournamentId)}/bracket`} className="text-[var(--blue700)] underline">단계 설정하러 가기</Link></>}
           </p>
 
           {created.teams?.length ? (
-            <details className="mt-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-white/70 dark:bg-gray-900/40 p-3">
-              <summary className="cursor-pointer font-semibold text-gray-900 dark:text-white">
+            <details className="mt-2 rounded-xl border border-[var(--tint-orange-border)] bg-[var(--card-surface)] p-3">
+              <summary className="cursor-pointer font-semibold text-[var(--text-strong)]">
                 이 대회에 들어간 테스트 계정 ({created.teams.reduce((sum, team) => sum + team.accounts.length, 0)}명)
               </summary>
-              <p className="mt-2 text-gray-600 dark:text-[var(--text-muted)]">
+              <p className="mt-2 text-[var(--text-muted)]">
                 아래 계정으로 로그인하면 팀장·팀원 각 시점의 화면을 확인할 수 있어요.
                 비밀번호는 <strong>모든 테스트 계정이 같은 값</strong>을 쓰며, 이 저장소는 공개돼 있어 화면에 싣지 않아요 — 운영자에게 전달받은 공통 비밀번호를 사용하세요.
               </p>
               <ul className="mt-2 space-y-2">
                 {created.teams.map((team) => (
                   <li key={team.teamId}>
-                    <p className="font-medium text-gray-900 dark:text-white">{team.teamName}</p>
+                    <p className="font-medium text-[var(--text-strong)]">{team.teamName}</p>
                     <ul className="mt-0.5 space-y-0.5">
                       {team.accounts.map((account) => (
                         <li key={account.email} className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-gray-800 dark:text-gray-200">{account.email}</span>
-                          <span className="text-gray-500 dark:text-[var(--text-muted)]">
+                          <span className="font-mono text-[var(--text-body)]">{account.email}</span>
+                          <span className="text-[var(--text-muted)]">
                             {account.nickname}
                             {account.role === 'owner' ? ' · 팀장' : account.role === 'manager' ? ' · 운영진' : ''}
                           </span>

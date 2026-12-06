@@ -14,7 +14,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import {
-  AdminButton,
+  AdminInlineError,
   AdminLinkButton,
   AdminPageHeader,
   AdminFilterBar,
@@ -249,7 +249,7 @@ function AdminTeamMatchesPageContent() {
         />
         {activeRegionId && (
           <div className="mt-2 flex items-center gap-2">
-            <span className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[var(--blue50)] pl-3 pr-1 text-[length:var(--font-size-label)] font-medium text-[var(--blue700)]">
+            <span className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[var(--blue50)] pl-3 pr-1 text-[length:var(--font-size-caption)] font-medium text-[var(--blue700)]">
               지역 · {activeRegionLabel ?? '선택한 지역'}
               <button
                 type="button"
@@ -259,7 +259,7 @@ function AdminTeamMatchesPageContent() {
                   writeQueryParam('regionId', '');
                   resetToFirstPage();
                 }}
-                className="inline-flex size-[44px] items-center justify-center rounded-full text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                className="inline-flex size-[36px] items-center justify-center rounded-full text-[var(--blue700)] transition-colors hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               >
                 <span aria-hidden="true">×</span>
               </button>
@@ -329,7 +329,7 @@ function AdminTeamMatchesPageContent() {
           {
             key: 'startAt',
             header: '시작',
-            width: 'w-[132px]',
+            width: 'w-[144px]',
             render: (row) => (
               <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDateTimeShort(row.startAt)}</span>
             ),
@@ -337,12 +337,13 @@ function AdminTeamMatchesPageContent() {
           {
             key: 'status',
             header: '상태',
-            width: 'w-[104px]',
+            width: 'w-[112px]',
             render: (row) => <AdminStatusPill status={row.status} />,
           },
           {
             key: 'title',
             header: '팀매칭',
+            className: 'min-w-[220px]',
             render: (row) => (
               <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-2">
@@ -388,13 +389,13 @@ function AdminTeamMatchesPageContent() {
           {
             key: 'sportName',
             header: '종목',
-            width: 'w-[96px]',
-            render: (row) => <span className="text-[var(--text-muted)]">{row.sportName}</span>,
+            width: 'w-[112px]',
+            render: (row) => <span className="whitespace-nowrap text-[var(--text-muted)]">{row.sportName}</span>,
           },
           {
             key: 'createdAt',
             header: '생성',
-            width: 'w-[132px]',
+            width: 'w-[144px]',
             render: (row) => (
               <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDateTimeShort(row.createdAt)}</span>
             ),
@@ -446,19 +447,10 @@ function AdminTeamMatchesPageContent() {
 
       {/* 페이지 이동 실패는 목록이 비어 보이지 않으므로 따로 알린다. */}
       {isError && rows.length > 0 && (
-        <div className="mt-4 flex flex-col items-center gap-2">
-          <p className="text-[length:var(--font-size-label)] text-red-500" role="alert">
-            {extractErrorMessage(error, '목록을 불러오지 못했어요.')}
-          </p>
-          <AdminButton
-            type="button"
-            variant="secondary"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-          >
-            {isFetching ? '불러오는 중…' : '다시 시도'}
-          </AdminButton>
-        </div>
+        <AdminInlineError
+          message={extractErrorMessage(error, '목록을 불러오지 못했어요.')}
+          onRetry={() => void refetch()}
+        />
       )}
 
       {/* Moderation modal */}

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AdminPlayerSettingsEditor } from '@/components/admin/admin-player-settings-editor';
-import { AdminSelect } from '@/components/admin';
+import { AdminButton, AdminSelect } from '@/components/admin';
 import {
   useV1AdminAddPlayer,
   useV1AdminRemovePlayer,
@@ -197,13 +197,14 @@ export function RosterModal({
       ) : isError ? (
         <div role="alert" className="rounded-xl bg-[var(--red50)] p-4 text-sm text-[var(--red700)]">
           <p>{extractErrorMessage(error, '명단을 불러오지 못했어요.')}</p>
-          <button
-            type="button"
+          <AdminButton
+            variant="secondary"
+            size="sm"
             onClick={() => void refetch()}
-            className="mt-3 h-[44px] rounded-lg bg-[var(--card-surface)] px-4 font-semibold text-[var(--red700)]"
+            className="mt-3 bg-[var(--card-surface)] text-[var(--red700)]"
           >
             다시 시도
-          </button>
+          </AdminButton>
         </div>
       ) : players.length === 0 ? (
         <p className="text-sm text-[var(--text-muted)]">등록된 선수가 없어요.</p>
@@ -216,9 +217,9 @@ export function RosterModal({
               key={`${registration?.id}-${p.id}-${open}`}
               className="flex flex-col gap-2 px-4 py-3"
             >
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex-1 min-w-[200px]">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <span
                       className="inline-flex min-w-7 items-center justify-center rounded-md bg-[var(--surface-soft)] px-1.5 py-0.5 tab-num text-xs font-semibold text-[var(--text-strong)]"
                       aria-label={p.jerseyNumber === null ? '등번호 없음' : `등번호 ${p.jerseyNumber}번`}
@@ -229,6 +230,8 @@ export function RosterModal({
                     <span className="break-words text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                       닉네임 {p.nickname?.trim() || '미등록'}
                     </span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {p.isTeamCaptain ? (
                       <span className="shrink-0 rounded-md bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">팀장</span>
                     ) : null}
@@ -238,7 +241,7 @@ export function RosterModal({
                       {ELIGIBILITY_LABEL[p.eligibilityStatus]}
                     </span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--text-muted)]">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--text-muted)]">
                     <p>
                       {p.birthDateSnapshot ? formatRosterBirthDate(p.birthDateSnapshot) : '생년월일 미등록'} ·{' '}
                       {p.genderSnapshot ? GENDER_LABEL[p.genderSnapshot] : '성별 미등록'}
@@ -250,25 +253,27 @@ export function RosterModal({
                   <EligibilityEvidence player={p} />
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
+                  <AdminButton
+                    variant="secondary"
+                    size="sm"
                     onClick={() => setRulingPlayerId((current) => (current === p.id ? null : p.id))}
                     disabled={!canWrite}
                     aria-expanded={rulingPlayerId === p.id}
                     aria-label={`${p.realName} 선출 판정`}
-                    className="h-[44px] shrink-0 rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+                    className="border border-[var(--border)] bg-[var(--card-surface)]"
                   >
                     {isEligibilityReviewed(p) ? '다시 판정' : '판정하기'}
-                  </button>
-                  <button
-                    type="button"
+                  </AdminButton>
+                  <AdminButton
+                    variant="ghost"
+                    size="sm"
                     onClick={() => handleRemovePlayer(p.id, p.realName)}
                     disabled={!canWrite || removePlayer.isPending}
                     aria-label={`${p.realName} 선수를 명단에서 제외`}
-                    className="h-[44px] shrink-0 rounded-xl px-2.5 text-[length:var(--font-size-label)] font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--red50)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+                    className="text-[var(--red700)] hover:bg-[var(--red50)]"
                   >
                     제외
-                  </button>
+                  </AdminButton>
                 </div>
               </div>
               <AdminPlayerSettingsEditor
@@ -303,8 +308,8 @@ export function RosterModal({
         </ul>
       )}
       {canWrite ? (
-        <div className="mt-4 rounded-xl border border-[var(--border)] p-3 dark:border-gray-700">
-          <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] dark:text-white">선수 추가</p>
+        <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3">
+          <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">선수 추가</p>
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
             팀의 활성 멤버만 추가할 수 있어요. 명단이 잠기거나 제출 마감이 지나도 운영자는 추가할 수 있어요.
           </p>
@@ -342,8 +347,9 @@ export function RosterModal({
                 ]}
               />
             </div>
-            <button
-              type="button"
+            <AdminButton
+              variant="primary"
+              size="md"
               onClick={handleAddPlayer}
               // isError 도 막는다 — 재조회가 실패하면 React Query 는 직전 데이터를 그대로
               // 들고 있어서, 아래에 에러가 떠 있는데도 옛 판정으로 추가가 가능해진다.
@@ -353,10 +359,9 @@ export function RosterModal({
                 eligible.isError ||
                 !canAddSelectedMember
               }
-              className="h-[44px] shrink-0 rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-label)] font-semibold text-white transition-colors hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
             >
               {addPlayer.isPending ? '추가 중…' : '추가'}
-            </button>
+            </AdminButton>
           </div>
           {eligible.isError ? (
             <p role="alert" className="mt-2 text-xs text-[var(--red700)]">
@@ -376,13 +381,14 @@ export function RosterModal({
         <JoinKfaLink label="JoinKFA 열기" />
         <p className="m-0 w-full text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{JOINKFA_CERTIFICATE_GUIDE}</p>
       </div>
-      <button
-        type="button"
+      <AdminButton
+        variant="secondary"
+        size="md"
         onClick={onClose}
-        className="tm-btn tm-btn-md tm-btn-neutral mt-4 w-full"
+        className="mt-4 w-full"
       >
         닫기
-      </button>
+      </AdminButton>
     </SimpleModal>
   );
 }

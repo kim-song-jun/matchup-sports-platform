@@ -182,22 +182,21 @@ export function AdForm({
           onImageBusyChange={(popup) => setImagesBusy((current) => ({ ...current, popup }))}
         />
 
-        <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">
+        <p className="rounded-xl border border-[var(--list-row-border)] px-3 py-2 text-[length:var(--font-size-caption)] leading-5 text-[var(--text-muted)]">
           {campaign?.status === 'published'
             ? '게시 중인 광고라서 저장하면 바로 반영돼요. 비워 둔 채널은 내려가요.'
             : '저장해도 바로 게시되지 않아요. 게시는 저장한 뒤 목록이나 상세에서 눌러 주세요.'}
         </p>
 
         {error ? (
-          <div role="alert" className="flex flex-col items-start gap-1 rounded-xl border border-[var(--tint-red-border)] bg-[var(--tint-red)] px-3 py-2">
+          <div role="alert" className="flex flex-col items-start gap-2 rounded-xl border border-[var(--tint-red-border)] bg-[var(--tint-red)] px-3 py-2">
             <p className="text-[length:var(--font-size-label)] font-medium text-[var(--red700)]">{error}</p>
             {conflict ? (
               <AdminButton
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 onClick={() => void reload()}
                 disabled={reloading}
-                className="text-[var(--blue700)] underline underline-offset-2"
               >
                 {reloading ? '불러오는 중…' : '최신 내용 다시 불러오기'}
               </AdminButton>

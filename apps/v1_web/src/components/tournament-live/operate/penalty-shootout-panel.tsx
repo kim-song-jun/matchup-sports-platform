@@ -3,7 +3,7 @@
 import { useId } from 'react';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { Check, X } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin/admin-button';
 import type { GameSide } from '@/types/game-operations';
 import {
   nextPenaltyKicker,
@@ -142,7 +142,7 @@ export function PenaltyShootoutPanel({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] p-0 sm:items-center sm:p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) onCancel();
       }}
@@ -196,7 +196,7 @@ export function PenaltyShootoutPanel({
                     htmlFor={inputId}
                     className={`flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 transition-colors ${
                       firstKickSideId === side.id
-                        ? 'border-[var(--blue500)] bg-[var(--blue50)] dark:bg-blue-500/10'
+                        ? 'border-[var(--blue500)] bg-[var(--tint-blue)]'
                         : 'border-[var(--border)] hover:bg-[var(--surface-soft)]'
                     } ${firstKickLocked ? 'cursor-not-allowed opacity-60' : ''}`}
                   >
@@ -239,7 +239,7 @@ export function PenaltyShootoutPanel({
                 <div
                   key={side.id}
                   className={`rounded-2xl border p-3 ${
-                    isTurn ? 'border-[var(--blue500)] bg-[var(--blue50)] dark:bg-blue-500/10' : 'border-[var(--border)]'
+                    isTurn ? 'border-[var(--blue500)] bg-[var(--tint-blue)]' : 'border-[var(--border)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -281,44 +281,47 @@ export function PenaltyShootoutPanel({
 
           {/* 결판 뒤 킥을 더 받으면 킥 수가 어긋나 결판이 풀린다 — 잘못 눌렀다면 되돌리기로 고친다. */}
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <Button
-              size="lg"
-              variant="success"
+            <AdminButton
+              size="md"
+              variant="primary"
+              className="h-[44px] bg-[var(--green600)] hover:bg-[var(--green700)]"
+              style={{ color: 'var(--static-white)' }}
               disabled={nextSideId === null || decisive}
               onClick={() => nextSideId !== null && onRecordKick(nextSideId, 'SCORED')}
+              icon={<Check size={16} aria-hidden="true" />}
             >
-              <Check size={16} aria-hidden="true" />
               성공
-            </Button>
-            <Button
-              size="lg"
+            </AdminButton>
+            <AdminButton
+              size="md"
               variant="danger"
+              className="h-[44px]"
               disabled={nextSideId === null || decisive}
               onClick={() => nextSideId !== null && onRecordKick(nextSideId, 'MISSED')}
+              icon={<X size={16} aria-hidden="true" />}
             >
-              <X size={16} aria-hidden="true" />
               실패
-            </Button>
+            </AdminButton>
           </div>
 
           {/* 킥 되돌리기는 로컬 상태 되감기일 뿐 서버 호출이 없어 확인을 두지 않는다
               (승부차기 시작·종료만 확인을 거친다). */}
-          <Button size="md" variant="outline" block className="mt-2" disabled={kicks.length === 0} onClick={onUndoLastKick}>
+          <AdminButton size="md" variant="secondary" className="mt-2 w-full" disabled={kicks.length === 0} onClick={onUndoLastKick}>
             방금 킥 되돌리기
-          </Button>
+          </AdminButton>
         </div>
 
         <div className="border-t border-[var(--border)] px-5 py-4">
-          <Button
-            size="lg"
+          <AdminButton
+            size="md"
             variant="primary"
-            block
-            disabled={!decisive}
-            loading={finishing}
+            className="h-[44px] w-full"
+            disabled={!decisive || finishing}
+            aria-busy={finishing}
             onClick={() => onFinish({ override: false })}
           >
-            승부차기 종료
-          </Button>
+            {finishing ? '처리 중…' : '승부차기 종료'}
+          </AdminButton>
           <p className="mt-2 text-center tm-text-caption text-[var(--text-muted)]">
             {decisive
               ? '결판이 났어요. 잘못 기록했다면 방금 킥 되돌리기를 눌러주세요.'
@@ -326,19 +329,19 @@ export function PenaltyShootoutPanel({
           </p>
           {/* 우회 종료는 `OVERRIDABLE`일 때만 — `BLOCKED`(사이드 미정 · 선축 미선택 · 동점)에서
               열어 주면 눌러도 서버가 되돌리거나 애초에 보낼 값이 없다. 자동 종료와 시각적으로
-              분명히 갈라 두려고 primary가 아닌 outline이고, 위 사유 문구 바로 아래에 둬서
+              분명히 갈라 두려고 primary가 아닌 secondary이고, 위 사유 문구 바로 아래에 둬서
               "왜 막혔는지 → 그래도 닫는 길" 순서로 읽히게 한다. */}
           {availability === 'OVERRIDABLE' ? (
-            <Button
+            <AdminButton
               size="md"
-              variant="outline"
-              block
-              className="mt-3"
-              loading={finishing}
+              variant="secondary"
+              className="mt-3 w-full"
+              disabled={finishing}
+              aria-busy={finishing}
               onClick={() => onFinish({ override: true })}
             >
-              그래도 종료
-            </Button>
+              {finishing ? '처리 중…' : '그래도 종료'}
+            </AdminButton>
           ) : null}
         </div>
       </div>

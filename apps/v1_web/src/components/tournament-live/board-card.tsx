@@ -106,27 +106,27 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
     return (
       <article
         aria-label={card.title}
-        className={`flex flex-col gap-1.5 rounded-xl border transition-colors ${
+        className={`flex flex-col gap-1 rounded-xl border transition-colors ${
           isCalendar
-            ? 'h-full min-h-[94px] justify-between px-3 py-2 hover:border-[var(--border-strong)]'
+            ? 'h-full min-h-[102px] justify-between px-2 py-1.5 hover:border-[var(--border-strong)]'
             : 'px-2.5 py-2 hover:border-[var(--blue500)]/50'
         } ${CARD_SURFACE[card.state]}`}
       >
-        <div className={`flex min-w-0 items-start justify-between ${isCalendar ? 'gap-2' : 'gap-1.5'}`}>
+        <div className={`flex min-w-0 items-start justify-between ${isCalendar ? 'gap-1' : 'gap-1.5'}`}>
           <button
             type="button"
             aria-label={`${card.title} 경기 정보`}
             onClick={() => onOpenInfo(card)}
             className="min-w-0 flex-1 rounded-md text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-1"
           >
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="shrink-0">{badge}</span>
               <span className="truncate text-[length:var(--font-size-micro)] font-medium tabular-nums text-[var(--text-muted)]">
                 {topLine}
               </span>
             </span>
-            <span className="mt-1 flex min-w-0 items-center gap-2">
-              <span className="truncate text-[length:var(--font-size-label)] font-bold leading-snug text-[var(--text-strong)]">
+            <span className="mt-1 flex min-w-0 items-start gap-1.5">
+              <span className="min-w-0 flex-1 line-clamp-2 break-keep text-[length:var(--font-size-caption)] sm:text-[length:var(--font-size-label)] font-bold leading-snug text-[var(--text-strong)]">
                 {card.title}
               </span>
               {score ? (
@@ -144,7 +144,7 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
           {onEditFixtureTime ? <BoardCardMenu card={card} onEditFixtureTime={onEditFixtureTime} /> : null}
         </div>
         {(action !== null || text !== '') ? (
-          <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center justify-between gap-1.5">
             {text ? (
               <span
                 className={`min-w-0 truncate text-[length:var(--font-size-micro)] leading-snug ${

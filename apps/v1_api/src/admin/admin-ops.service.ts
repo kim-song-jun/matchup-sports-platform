@@ -177,13 +177,7 @@ export class AdminOpsService {
 
       // 감사 로그를 같은 트랜잭션에 묶어, 로그 기록 실패로 ack 자체가 부분 커밋된
       // 채로 500이 나는 상황(updateMany는 이미 커밋됐는데 응답만 실패)을 막는다.
-      for (const { id } of toAck) {
-        await this.adminContext.logAdminAction(
-          admin,
-          { action: 'web_push_failure_log.ack', targetType: 'web_push_failure_log', targetId: id },
-          tx,
-        );
-      }
+      await this.logBatchAckActions(tx, admin, 'web_push_failure_log.ack', 'web_push_failure_log', toAck);
     });
   }
 
@@ -288,13 +282,24 @@ export class AdminOpsService {
 
       // V1SmsEventLog 에는 acknowledgedBy 컬럼이 없다 — "누가 확인했는지"는 이 감사 로그가
       // 소유하며, 같은 트랜잭션에 묶어 ack 와 감사 기록이 어긋나지 않게 한다.
-      for (const { id } of toAck) {
-        await this.adminContext.logAdminAction(
-          admin,
-          { action: 'sms_event_log.ack', targetType: 'sms_event_log', targetId: id },
-          tx,
-        );
-      }
+      await this.logBatchAckActions(tx, admin, 'sms_event_log.ack', 'sms_event_log', toAck);
+    });
+  }
+
+  private async logBatchAckActions(
+    tx: Prisma.TransactionClient,
+    admin: V1ActiveAdmin,
+    action: string,
+    targetType: string,
+    rows: ReadonlyArray<{ id: string }>,
+  ): Promise<void> {
+    await tx.v1AdminActionLog.createMany({
+      data: rows.map(({ id }) => ({
+        adminUserId: admin.id,
+        action,
+        targetType,
+        targetId: id,
+      })),
     });
   }
 

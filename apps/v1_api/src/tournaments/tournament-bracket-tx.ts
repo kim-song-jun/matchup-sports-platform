@@ -191,7 +191,7 @@ export async function ensureGroupPhaseTeamsInTx(
   groupId: string,
   groupPhase: string,
   registrationIds: ReadonlyArray<string | null | undefined>,
-  options: { deferOtherGroupCheck?: boolean } = {},
+  options: { deferOtherGroupCheck?: boolean; deferStandings?: boolean; deferredStandingsGroupIds?: Set<string> } = {},
 ): Promise<GroupEnrollment[]> {
   if (groupPhase !== 'group') return [];
   const ids = [...new Set(registrationIds.filter((id): id is string => typeof id === 'string'))];
@@ -221,13 +221,17 @@ export async function ensureGroupPhaseTeamsInTx(
     createdTeamIds.push(created.id);
   }
   if (createdTeamIds.length > 0 && groupHasStandings) {
-    const recalculated = await recalculateStandingsInTx(tx, tournamentId);
-    await writeAdminActionLog(tx, admin, {
-      action: 'tournament.bracket.standings.recalculate_auto',
-      targetType: 'tournament',
-      targetId: tournamentId,
-      afterJson: { trigger: 'fixture_group_team_enroll', groupId, ...recalculated.audit },
-    });
+    if (options.deferStandings === true) {
+      options.deferredStandingsGroupIds?.add(groupId);
+    } else {
+      const recalculated = await recalculateStandingsInTx(tx, tournamentId);
+      await writeAdminActionLog(tx, admin, {
+        action: 'tournament.bracket.standings.recalculate_auto',
+        targetType: 'tournament',
+        targetId: tournamentId,
+        afterJson: { trigger: 'fixture_group_team_enroll', groupId, ...recalculated.audit },
+      });
+    }
   }
   return fresh.map((registrationId) => ({ groupId, registrationId }));
 }
@@ -250,6 +254,8 @@ export type TournamentFixtureUpdateInput = {
   teamChangeReason?: string | null;
   /** 주어지면 다른 조 검사를 미루고 새 편성을 여기에 쌓는다 — 자리 경로 전용(호출자가 끝 상태를 검사한다). */
   enrollmentSink?: GroupEnrollment[];
+  deferStandings?: boolean;
+  deferredStandingsGroupIds?: Set<string>;
 };
 
 /**
@@ -274,7 +280,11 @@ export async function updateTournamentFixtureInTx(tx: Tx, admin: V1TournamentMan
     });
     if (group && input.groupId) {
       const enrolled = await ensureGroupPhaseTeamsInTx(tx, admin, input.tournamentId, input.groupId, group.phase,
-        [input.homeRegistrationId, input.awayRegistrationId], { deferOtherGroupCheck: input.enrollmentSink !== undefined });
+        [input.homeRegistrationId, input.awayRegistrationId], {
+          deferOtherGroupCheck: input.enrollmentSink !== undefined,
+          deferStandings: input.deferStandings,
+          deferredStandingsGroupIds: input.deferredStandingsGroupIds,
+        });
       input.enrollmentSink?.push(...enrolled);
     }
   }
@@ -338,7 +348,14 @@ export async function assignTournamentFixtureSideInTx(
   tx: Tx,
   _deps: BracketTxDeps,
   admin: V1TournamentManager,
-  input: { fixtureId: string; side: 'HOME' | 'AWAY'; registrationId: string | null; enrollmentSink: GroupEnrollment[] },
+  input: {
+    fixtureId: string;
+    side: 'HOME' | 'AWAY';
+    registrationId: string | null;
+    enrollmentSink: GroupEnrollment[];
+    deferStandings?: boolean;
+    deferredStandingsGroupIds?: Set<string>;
+  },
 ): Promise<void> {
   const details = await tx.v1TournamentMatchDetails.findUnique({
     where: { teamMatchId: input.fixtureId },
@@ -351,6 +368,8 @@ export async function assignTournamentFixtureSideInTx(
     groupId: details.groupId,
     ...(input.side === 'HOME' ? { homeRegistrationId: input.registrationId } : { awayRegistrationId: input.registrationId }),
     enrollmentSink: input.enrollmentSink,
+    deferStandings: input.deferStandings,
+    deferredStandingsGroupIds: input.deferredStandingsGroupIds,
   });
 }
 
@@ -476,11 +495,18 @@ export async function createEmptyTournamentFixtureInTx(
     legNumber: number;
     homeSlotId: string | null;
     awaySlotId: string | null;
+    /** Optional hoisted metadata for batch template materialization. */
+    groupName?: string;
+    resolvedCompetitionConfigVersionId?: string;
   },
 ): Promise<{ id: string }> {
   const { tournament } = input;
-  const group = await tx.v1TournamentGroup.findFirst({ where: { id: input.groupId, tournamentId: tournament.id }, select: { name: true } });
-  if (!group) throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: '해당 대회의 조를 찾을 수 없어요.' });
+  let groupName = input.groupName;
+  if (groupName === undefined) {
+    const group = await tx.v1TournamentGroup.findFirst({ where: { id: input.groupId, tournamentId: tournament.id }, select: { name: true } });
+    if (!group) throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: '해당 대회의 조를 찾을 수 없어요.' });
+    groupName = group.name;
+  }
   const taken = await tx.v1TournamentMatchDetails.findFirst({
     where: { tournamentId: tournament.id, round: input.round, fixtureNumber: input.fixtureNumber, legNumber: input.legNumber },
     select: { teamMatchId: true },
@@ -514,11 +540,14 @@ export async function createEmptyTournamentFixtureInTx(
     awaySlotId: input.awaySlotId,
     sportId: tournament.sportId,
     regionId: tournament.regionId,
-    title: `${tournament.title} · ${competitionMatchLabel({ groupName: group.name, round: input.round, legNumber: input.legNumber })} ${input.fixtureNumber}`,
+    title: `${tournament.title} · ${competitionMatchLabel({ groupName, round: input.round, legNumber: input.legNumber })} ${input.fixtureNumber}`,
     place,
     startAt: null,
     createdByUserId: admin.userId,
     competitionConfigVersionId: tournament.competitionConfigVersionId,
+    ...(input.resolvedCompetitionConfigVersionId !== undefined
+      ? { resolvedCompetitionConfigVersionId: input.resolvedCompetitionConfigVersionId }
+      : {}),
     home: { id: null, name: '홈 팀 미정' },
     away: { id: null, name: '어웨이 팀 미정' },
     actor: { actorType: 'USER', actorUserId: admin.userId, role: admin.id === null ? 'tournament_director' : 'platform_ops', tournamentId: tournament.id },
@@ -545,7 +574,8 @@ export async function releaseUnusedGroupTeamsInTx(
   tournamentId: string,
   groupId: string,
   registrationIds: readonly string[],
-): Promise<void> {
+  options: { deferStandings?: boolean } = {},
+): Promise<{ standingsRecalculationNeeded: boolean }> {
   let recalculate = false;
   for (const registrationId of new Set(registrationIds)) {
     const stillPlaying = await tx.v1TournamentMatchDetails.count({
@@ -573,6 +603,9 @@ export async function releaseUnusedGroupTeamsInTx(
     if (hadStandings) recalculate = true;
   }
   if (recalculate) {
+    if (options.deferStandings === true) {
+      return { standingsRecalculationNeeded: true };
+    }
     const recalculated = await recalculateStandingsInTx(tx, tournamentId);
     await writeAdminActionLog(tx, admin, {
       action: 'tournament.bracket.standings.recalculate_auto',
@@ -581,4 +614,5 @@ export async function releaseUnusedGroupTeamsInTx(
       afterJson: { trigger: 'slot_group_team_release', groupId, ...recalculated.audit },
     });
   }
+  return { standingsRecalculationNeeded: false };
 }

@@ -886,6 +886,87 @@ describe('PublicTournamentRecordsService.getSchedule -- 참가팀 공개 정책 
     ]));
   });
 
+  it('필드 담당자 경기별 팀명 우회는 경기 수만큼 반복 조회하지 않고 요청당 한 번만 권한·소속을 판정한다', async () => {
+    const fieldAId = 'c3000000-0000-4000-8000-000000000010';
+    const ownFixture = makeFixture({
+      id: 'c3000000-0000-4000-8000-000000000002',
+      fixtureNumber: 1,
+      field: { id: fieldAId, name: 'A구장' },
+      homeRegistration: { team: { id: 'team-own', name: '내 팀' } },
+      awayRegistration: { team: { id: 'team-other', name: '상대 팀' } },
+    });
+    const allowedFixture = makeFixture({
+      id: 'c3000000-0000-4000-8000-000000000003',
+      fixtureNumber: 2,
+      field: { id: fieldAId, name: 'A구장' },
+      homeRegistration: { team: { id: 'team-a', name: 'A팀' } },
+      awayRegistration: { team: { id: 'team-b', name: 'B팀' } },
+    });
+    const thirdFixture = makeFixture({
+      id: 'c3000000-0000-4000-8000-000000000004',
+      fixtureNumber: 3,
+      field: { id: fieldAId, name: 'A구장' },
+      homeRegistration: { team: { id: 'team-c', name: 'C팀' } },
+      awayRegistration: { team: { id: 'team-d', name: 'D팀' } },
+    });
+    const prisma = buildFakePrisma({
+      fixtures: [ownFixture, allowedFixture, thirdFixture],
+      consentLinks: [],
+      consentSnapshots: [],
+      goalEvents: [],
+      tournamentStatus: 'open',
+      tournamentId: SCHEDULE_TOURNAMENT_UUID,
+    });
+    const adminFindUnique = jest.fn(async () => null);
+    const assignmentFindMany = jest.fn(async () => [{
+      id: 'assignment-0',
+      tournamentId: SCHEDULE_TOURNAMENT_UUID,
+      role: 'FIELD_OPERATOR',
+      fieldId: fieldAId,
+      version: 1,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      expiresAt: null,
+      revokedAt: null,
+      fixtureScopes: [],
+    }]);
+    const teamMatchFindMany = jest.fn(async () => [
+      { id: ownFixture.id, hostTeamId: 'team-own', approvedApplicantTeamId: null, tournamentDetails: null },
+      { id: allowedFixture.id, hostTeamId: 'team-a', approvedApplicantTeamId: null, tournamentDetails: null },
+      { id: thirdFixture.id, hostTeamId: 'team-c', approvedApplicantTeamId: null, tournamentDetails: null },
+    ]);
+    const membershipFindMany = jest.fn(async () => [{ teamId: 'team-own' }]);
+    const access = new TournamentStaffAccessService({
+      v1AdminUser: { findUnique: adminFindUnique },
+      v1TournamentStaffAssignment: { findMany: assignmentFindMany },
+      v1TeamMatch: { findMany: teamMatchFindMany },
+      v1TeamMembership: { findMany: membershipFindMany },
+    } as unknown as PrismaService);
+    const service = new PublicTournamentRecordsService(prisma, access);
+    const staffUser = { id: 'field-staff-1', email: null, accountStatus: 'active' as const, onboardingStatus: 'signup_done' as const };
+
+    const result = await service.getSchedule(SCHEDULE_TOURNAMENT_UUID, {}, staffUser);
+
+    // 1 call for tournament-wide bypass check + 1 call for fixture batch bypass (not 1 + 3)
+    expect(adminFindUnique).toHaveBeenCalledTimes(2);
+    expect(assignmentFindMany).toHaveBeenCalledTimes(2);
+    expect(teamMatchFindMany).toHaveBeenCalledTimes(1);
+    expect(membershipFindMany).toHaveBeenCalledTimes(1);
+    expect(result.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        fixtureId: ownFixture.id,
+        home: { registrationId: 'reg-home', teamId: null, teamName: null },
+      }),
+      expect.objectContaining({
+        fixtureId: allowedFixture.id,
+        home: { registrationId: 'reg-home', teamId: 'team-a', teamName: 'A팀' },
+      }),
+      expect.objectContaining({
+        fixtureId: thirdFixture.id,
+        home: { registrationId: 'reg-home', teamId: 'team-c', teamName: 'C팀' },
+      }),
+    ]));
+  });
+
   it('모집이 끝나면(closed) 관전자에게도 일정 카드의 팀명이 다시 공개된다', async () => {
     const prisma = buildFakePrisma({
       fixtures: [makeFixture({})],

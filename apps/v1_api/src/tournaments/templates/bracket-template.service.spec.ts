@@ -196,4 +196,87 @@ describe('부분 배정 미리보기와 6강 부분 허용', () => {
     await expect(service.preview(user, 't', { ...dto, registrationIds: ['r1', 'r1', null, null, null, null] }))
       .rejects.toMatchObject({ response: { code: 'SIX_TEAM_REGISTRATIONS_REQUIRED' } });
   });
+
+  it('materialize hoists invariant stage period config lookups outside the fixture loop', async () => {
+    const admin = { id: 'admin-1', userId: 'user-1', adminRole: 'owner' as const, status: 'active' as const };
+    const stageSettingFindMany = jest.fn().mockResolvedValue([
+      { phase: 'quarter', competitionConfigVersionId: 'cfg-quarter' },
+      { phase: 'semi', competitionConfigVersionId: 'cfg-semi' },
+      { phase: 'final', competitionConfigVersionId: 'cfg-final' },
+    ]);
+    const stageSettingFindUnique = jest.fn();
+    let groupSeq = 0;
+    let matchSeq = 0;
+    const detailsDb: Array<{ teamMatchId: string }> = [];
+    const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      v1Tournament: { findFirst: jest.fn().mockResolvedValue({ stagePlan: null }) },
+      v1TournamentGroup: {
+        create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
+          id: `grp-${++groupSeq}`,
+          stageKey: null,
+          poolKey: null,
+          competitionConfigVersionId: null,
+          ...data,
+        })),
+        findFirst: jest.fn(async ({ where: { id } }: { where: { id: string } }) => ({ id })),
+      },
+      v1TournamentSlot: { createMany: jest.fn().mockResolvedValue({ count: 4 }) },
+      v1TournamentByeSlot: { createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1TournamentStagePeriodSetting: { findMany: stageSettingFindMany, findUnique: stageSettingFindUnique },
+      v1TournamentMatchDetails: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn(async ({ where }: { where?: { teamMatchId?: { in?: string[] } } } = {}) => {
+          const ids = where?.teamMatchId?.in;
+          if (!ids) return [];
+          return detailsDb
+            .filter((row) => ids.includes(row.teamMatchId))
+            .map((row) => ({ teamMatchId: row.teamMatchId, group: { bracketTrack: 'overall' } }));
+        }),
+        create: jest.fn(async ({ data }: { data: { teamMatchId: string } }) => {
+          detailsDb.push({ teamMatchId: data.teamMatchId });
+          return { teamMatchId: data.teamMatchId };
+        }),
+      },
+      v1IdempotencyRecord: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      v1TeamMatch: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        create: jest.fn(async () => ({ id: `tm-${++matchSeq}` })),
+      },
+      v1TournamentMatchAdvancementEdge: { create: jest.fn().mockResolvedValue({ id: 'edge-1' }) },
+      v1AdminActionLog: { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) },
+    };
+    const games = { createFromSourceInTransaction: jest.fn().mockResolvedValue({ gameId: 'game-1' }) };
+    const service = new BracketTemplateService(tx as unknown as PrismaService, new AdminContextService(tx as unknown as PrismaService), games as unknown as GamesService);
+
+    const { planBracketTemplate } = await import('./bracket-template-plan');
+    const plan = planBracketTemplate({ kind: 'knockout', size: 4, thirdPlace: true }, { fixtureNumberOffset: 0 });
+    await service.materialize(
+      tx as never,
+      admin,
+      {
+        id: 't-1',
+        format: 'knockout',
+        sportId: 'sport-1',
+        regionId: null,
+        title: '대회',
+        competitionConfigVersionId: 'cfg-default',
+        stagePlan: null,
+        venue: null,
+        venueAddress: null,
+        latitude: null,
+        longitude: null,
+        venueProvider: null,
+        venueProviderId: null,
+      },
+      plan,
+    );
+
+    expect(stageSettingFindMany).toHaveBeenCalledTimes(1);
+    expect(stageSettingFindUnique).not.toHaveBeenCalled();
+    expect(games.createFromSourceInTransaction).toHaveBeenCalledTimes(plan.fixtures.length);
+  });
 });

@@ -25,17 +25,31 @@ export const stageHash = (value: unknown) => createHash('sha256').update(JSON.st
 export function stagePlanDefinition(plan: StoredStagePlan | null | undefined): StagePlanDto | null {
   return plan ? { version: plan.version, stages: plan.stages, ...(plan.autoAdvance !== undefined ? { autoAdvance: plan.autoAdvance } : {}) } : null;
 }
-export async function loadStageView(tx: Prisma.TransactionClient, tournamentId: string, config: StoredStagePlan) {
-  const groups = await tx.v1TournamentGroup.findMany({ where: { tournamentId, stageKey: { not: null } }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] });
-  const slots = await tx.v1TournamentSlot.findMany({ where: { tournamentId, entryScope: { startsWith: 'stage:' } }, orderBy: [{ position: 'asc' }, { id: 'asc' }], include: { group: { select: { poolKey: true } } } });
-  const fixtures = await tx.v1TournamentMatchDetails.findMany({ where: { tournamentId, group: { stageKey: { not: null } }, teamMatch: { deletedAt: null } }, orderBy: { teamMatchId: 'asc' }, include: {
-    group: { select: { poolKey: true, phase: true } }, teamMatch: { select: { status: true, game: { select: { state: true, currentOfficialRevisionId: true, currentOfficialRevision: { select: { state: true, score: true } }, _count: { select: { events: true } } } } } },
-  } });
-  const registrations = await tx.v1TournamentRegistration.findMany({ where: { tournamentId, status: 'confirmed' }, select: { id: true, team: { select: { name: true } } }, orderBy: { id: 'asc' } });
-  const confirmed = new Set(registrations.map(r => r.id));
+export async function loadStageViewSnapshot(tx: Prisma.TransactionClient, tournamentId: string, config: StoredStagePlan) {
+  const [groups, slots, fixtures, registrations] = await Promise.all([
+    tx.v1TournamentGroup.findMany({ where: { tournamentId, stageKey: { not: null } }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }),
+    tx.v1TournamentSlot.findMany({ where: { tournamentId, entryScope: { startsWith: 'stage:' } }, orderBy: [{ position: 'asc' }, { id: 'asc' }], include: { group: { select: { poolKey: true } } } }),
+    tx.v1TournamentMatchDetails.findMany({ where: { tournamentId, group: { stageKey: { not: null } }, teamMatch: { deletedAt: null } }, orderBy: { teamMatchId: 'asc' }, include: {
+      group: { select: { poolKey: true, phase: true } }, teamMatch: { select: { status: true, game: { select: { state: true, currentOfficialRevisionId: true, currentOfficialRevision: { select: { state: true, score: true } }, _count: { select: { events: true } } } } } },
+    } }),
+    tx.v1TournamentRegistration.findMany({ where: { tournamentId, status: 'confirmed' }, select: { id: true, team: { select: { name: true } } }, orderBy: { id: 'asc' } }),
+  ]);
   const excludedFixtureIds = new Set(config.excludedStandingsFixtureIds ?? []);
-  const sources = await loadGroupRankSources(tx, tournamentId, groups.filter(g => g.phase === 'group').map(g => g.id), { excludedFixtureIds });
-  const standings = await tx.v1TournamentStanding.findMany({ where: { groupId: { in: groups.map(g => g.id) } }, orderBy: [{ position: 'asc' }, { registrationId: 'asc' }] });
+  const groupIds = groups.map(g => g.id);
+  const [sources, standings] = await Promise.all([
+    loadGroupRankSources(tx, tournamentId, groups.filter(g => g.phase === 'group').map(g => g.id), { excludedFixtureIds }),
+    groupIds.length === 0
+      ? Promise.resolve([])
+      : tx.v1TournamentStanding.findMany({ where: { groupId: { in: groupIds } }, orderBy: [{ position: 'asc' }, { registrationId: 'asc' }] }),
+  ]);
+  return { groups, slots, fixtures, registrations, sources, standings };
+}
+
+export type StageViewSnapshot = Awaited<ReturnType<typeof loadStageViewSnapshot>>;
+
+export function computeStageView(snapshot: StageViewSnapshot, config: StoredStagePlan) {
+  const { groups, slots, fixtures, registrations, sources, standings } = snapshot;
+  const confirmed = new Set(registrations.map(r => r.id));
   const poolStageIndex = new Map(config.stages.flatMap((stage, idx) => stage.pools.map(pool => [pool.key, idx] as const)));
   const result = new Map<string, { fingerprint: string; complete: boolean; ranks: string[][]; stale: boolean }>();
   const pools = config.stages.flatMap((stage, stageIndex) => stage.pools.map(pool => {
@@ -169,4 +183,8 @@ export async function loadStageView(tx: Prisma.TransactionClient, tournamentId: 
     };
   }));
   return { config: stagePlanDefinition(config), pools, registrations };
+}
+
+export async function loadStageView(tx: Prisma.TransactionClient, tournamentId: string, config: StoredStagePlan) {
+  return computeStageView(await loadStageViewSnapshot(tx, tournamentId, config), config);
 }

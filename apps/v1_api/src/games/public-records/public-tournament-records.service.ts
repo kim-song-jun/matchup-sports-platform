@@ -681,26 +681,26 @@ export class PublicTournamentRecordsService {
   }
 
   private async assertCanonicalRecordsReady(tournamentId: string): Promise<void> {
-    const teamMatches = await this.prisma.v1TeamMatch.findMany({
-      where: { tournamentId, leagueId: null, deletedAt: null },
-      select: {
-        id: true,
-        game: { select: { sourceType: true } },
-        tournamentDetails: { select: { tournamentId: true } },
+    const unreadyTeamMatch = await this.prisma.v1TeamMatch.findFirst({
+      where: {
+        tournamentId,
+        leagueId: null,
+        deletedAt: null,
+        OR: [
+          { game: { is: null } },
+          { game: { is: { sourceType: { not: 'TEAM_MATCH' } } } },
+          { tournamentDetails: { is: null } },
+          { tournamentDetails: { is: { tournamentId: { not: tournamentId } } } },
+        ],
       },
+      select: { id: true },
+      orderBy: { id: 'asc' },
     });
-    const invalidTeamMatchIds = teamMatches
-      .filter((teamMatch) =>
-        teamMatch.game?.sourceType !== 'TEAM_MATCH' ||
-        (teamMatch.tournamentDetails === null || teamMatch.tournamentDetails.tournamentId !== tournamentId),
-      )
-      .map((teamMatch) => teamMatch.id)
-      .sort();
-    if (invalidTeamMatchIds.length > 0) {
+    if (unreadyTeamMatch !== null) {
       throw new ConflictException({
         code: 'TOURNAMENT_MATCH_GAME_MISSING',
         message: '이 대회의 정본 경기 상세 정보를 확인할 수 없어요.',
-        details: { teamMatchIds: invalidTeamMatchIds },
+        details: { teamMatchIds: [unreadyTeamMatch.id] },
       });
     }
   }
@@ -1497,26 +1497,11 @@ export class PublicTournamentRecordsService {
   ): Promise<ReadonlySet<string>> {
     if (!hideIdentity || user === undefined || rows.length === 0) return new Set();
 
-    const decisions = await Promise.all(
-      rows.map(async (row) => {
-        try {
-          await this.access.assertAccess({
-            userId: user.id,
-            action: 'read',
-            resource: {
-              tournamentId,
-              fixtureId: row.id,
-              ...(row.field?.id === undefined ? {} : { fieldId: row.field.id }),
-            },
-          });
-          return row.id;
-        } catch (error) {
-          if (error instanceof ForbiddenException) return null;
-          throw error;
-        }
-      }),
-    );
-    return new Set(decisions.filter((id): id is string => id !== null));
+    return this.access.resolveReadableFixtureIds({
+      userId: user.id,
+      tournamentId,
+      fixtures: rows.map((row) => ({ id: row.id, fieldId: row.field?.id ?? null })),
+    });
   }
 
   // 참가자 이름 프로필 배치 조회(`loadParticipantNameProfiles`)는 이제

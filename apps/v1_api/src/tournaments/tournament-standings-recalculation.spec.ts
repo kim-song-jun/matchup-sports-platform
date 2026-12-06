@@ -418,4 +418,41 @@ describe('runTournamentStandingsRecalculation', () => {
     });
     expect(result.quarantine).toEqual([]);
   });
+
+  it('locks games and team matches in bulk ordered ANY(...) queries instead of per-fixture loops', async () => {
+    const { prisma, tx } = makePrisma({
+      tournamentIds: ['t-1'],
+      tournamentsById: {
+        't-1': { id: 't-1', deletedAt: null, competitionConfigVersionId: 'cfg-1', competitionConfig: FOOTBALL_V1_CONFIG },
+      },
+      groupsByTournamentId: { 't-1': [groupRow()] },
+      canonicalDetails: [
+        canonicalDetail({
+          teamMatchId: 'tm-b',
+          teamMatch: { id: 'tm-b', tournamentId: 't-1', leagueId: null, deletedAt: null, status: 'completed', game: { id: 'game-b', sourceType: 'TEAM_MATCH', teamMatchId: 'tm-b', currentOfficialRevision: { state: 'OFFICIAL', score: { home: 1, away: 0 } }, sides: [{ id: 'home', sideKey: 'HOME' }, { id: 'away', sideKey: 'AWAY' }] } },
+        }),
+        canonicalDetail({
+          teamMatchId: 'tm-a',
+          teamMatch: { id: 'tm-a', tournamentId: 't-1', leagueId: null, deletedAt: null, status: 'completed', game: { id: 'game-a', sourceType: 'TEAM_MATCH', teamMatchId: 'tm-a', currentOfficialRevision: { state: 'OFFICIAL', score: { home: 0, away: 1 } }, sides: [{ id: 'home', sideKey: 'HOME' }, { id: 'away', sideKey: 'AWAY' }] } },
+        }),
+      ],
+    });
+
+    await runTournamentStandingsRecalculation(prisma);
+
+    const rawCalls = (tx.$queryRaw as jest.Mock).mock.calls.map(([strings, ...values]: [TemplateStringsArray, ...unknown[]]) => ({
+      sql: strings.join('?'),
+      values,
+    }));
+    expect(rawCalls).toEqual([
+      { sql: 'SELECT id FROM v1_tournaments WHERE id = ? FOR UPDATE', values: ['t-1'] },
+      { sql: 'SELECT id FROM v1_games WHERE id = ANY(?::text[]) ORDER BY id FOR UPDATE', values: [['game-a', 'game-b']] },
+      { sql: 'SELECT id FROM v1_team_matches WHERE id = ANY(?::text[]) ORDER BY id FOR UPDATE', values: [['tm-a', 'tm-b']] },
+    ]);
+    // Pre-lock discovery only fetches IDs; full details are fetched once after acquiring locks.
+    const findManyCalls = (tx.v1TournamentMatchDetails.findMany as jest.Mock).mock.calls;
+    expect(findManyCalls).toHaveLength(2);
+    expect(findManyCalls[0][0].select).toEqual({ teamMatch: { select: { id: true, game: { select: { id: true } } } } });
+    expect(findManyCalls[1][0].select).toHaveProperty('homeRegistrationId', true);
+  });
 });

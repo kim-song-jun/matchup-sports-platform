@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import {
@@ -43,10 +44,9 @@ import {
 } from '@/hooks/use-league-fixture-mutations';
 import { describeLeagueRegistrationWindow } from '@/lib/league-registration-copy';
 import { leagueFixtureMatchupLabel } from '@/lib/league-fixture-meta';
-import { LeagueManualFixtureModal, nextKickoffTime } from './league-manual-fixture-modal';
+import type { LeagueFixtureSchedulePatch } from './league-fixture-schedule-modal';
 import { LeaguePreviousSeasonTeams } from './league-previous-season-teams';
 import { LeagueTimeAssignment } from './league-time-assignment';
-import { LeagueFixtureScheduleModal, type LeagueFixtureSchedulePatch } from './league-fixture-schedule-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useTournamentPeriodSettings } from '@/hooks/use-tournament-period-settings';
 import { LeagueNextActionCard } from './league-next-action-card';
@@ -76,8 +76,28 @@ import { LeagueScheduleBoard } from '@/components/admin/bracket-canvas/league-sc
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
-import { LeagueTemplateDialog } from './league-template-dialog';
 import { buildLeagueMobileRounds, candidatesFromLeagueTeams } from '@/lib/bracket-canvas-mobile-model';
+
+const LeagueManualFixtureModal = dynamic(
+  () => import('./league-manual-fixture-modal').then((module) => module.LeagueManualFixtureModal),
+  { ssr: false },
+);
+const LeagueFixtureScheduleModal = dynamic(
+  () => import('./league-fixture-schedule-modal').then((module) => module.LeagueFixtureScheduleModal),
+  { ssr: false },
+);
+const LeagueTemplateDialog = dynamic(
+  () => import('./league-template-dialog').then((module) => module.LeagueTemplateDialog),
+  { ssr: false },
+);
+
+function nextKickoffTime(time: string, minutes: number): string {
+  const match = /^(\d{2}):(\d{2})$/.exec(time);
+  if (match === null) return time;
+  const total = Number(match[1]) * 60 + Number(match[2]) + minutes;
+  if (total >= 24 * 60) return time;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
 import { buildLeagueBoard, type LeagueBoardColumn } from '@/lib/league-board-model';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
 import {
@@ -209,6 +229,10 @@ export default function LeagueMatchFixturesClient({
   // 대진이 이미 있을 때의 "대진 관리"(재생성) 접이식. 거의 안 쓰는 파괴적 조작이라 기본은 접혀 있다.
   const [manageOpen, setManageOpen] = useState(false);
 
+  const teamNameById = useMemo(
+    () => new Map((teamsData?.teams ?? []).map((team) => [team.teamId, team.name])),
+    [teamsData],
+  );
   // 그룹 B 감사 결함 1: 개설 후 참가팀 추가·제거.
   const addTeam = useV1AddLeagueTeam(leagueId);
   const removeTeam = useV1RemoveLeagueTeam(leagueId);
@@ -217,12 +241,15 @@ export default function LeagueMatchFixturesClient({
   const trimmedTeamSearch = teamSearch.trim();
   // series?.sportId — 이 리그와 같은 종목 팀만 후보로 보여준다(생성 폼과 동일 규칙,
   // create()의 "리그 종목과 일치하는 활성 팀만" 규칙을 화면에서도 미리 좁힌다).
+  const isLeagueEnded = series?.state === 'completed';
+  const teamDirectoryEnabled = Boolean(series) && (manageOpen || series?.fixtures.length === 0) && canWrite && !isLeagueEnded;
   const addTeamCandidatesQuery = useV1Teams(
     trimmedTeamSearch
       ? { query: trimmedTeamSearch, limit: 20 }
       : series?.sportId
         ? { sportId: series.sportId, limit: 20 }
         : { limit: 20 },
+    { enabled: teamDirectoryEnabled },
   );
   const existingTeamIds = new Set((teamsData?.teams ?? []).map((team) => team.teamId));
   const addTeamCandidates: EntityPickerItem[] = (addTeamCandidatesQuery.data?.items ?? [])
@@ -235,11 +262,15 @@ export default function LeagueMatchFixturesClient({
   const previewFixtures = useV1PreviewLeagueFixtures(leagueId);
   const [previewResult, setPreviewResult] = useState<V1PreviewLeagueFixturesResult | null>(null);
 
-  // 몰수패 처리 모달(R11) — 어느 대진을 처리 중인지만 들고, 팀 이름은 모달이 열릴 때만
-  // useV1AdminTeam으로 조회한다(표 전체에 대해 팀마다 조회하지 않는다 — N+1 방지).
+  // 몰수패 처리 모달(R11) — 어느 대진을 처리 중인지만 들고, 팀 이름은 로스터(teamNameById)에서
+  // 먼저 찾고 없을 때만 모달이 열릴 때 useV1AdminTeam으로 조회한다(N+1 방지).
   const [forfeitFixture, setForfeitFixture] = useState<V1LeagueFixture | null>(null);
-  const forfeitHostTeam = useV1AdminTeam(forfeitFixture?.homeTeamId ?? '');
-  const forfeitAwayTeam = useV1AdminTeam(forfeitFixture?.awayTeamId ?? '');
+  const forfeitHomeId = forfeitFixture?.homeTeamId ?? '';
+  const forfeitAwayId = forfeitFixture?.awayTeamId ?? '';
+  const forfeitHomeTeamName = forfeitHomeId ? teamNameById.get(forfeitHomeId) : undefined;
+  const forfeitAwayTeamName = forfeitAwayId ? teamNameById.get(forfeitAwayId) : undefined;
+  const forfeitHostTeam = useV1AdminTeam(forfeitHomeTeamName ? '' : forfeitHomeId);
+  const forfeitAwayTeam = useV1AdminTeam(forfeitAwayTeamName ? '' : forfeitAwayId);
   // 기본은 리그를 만들 때 정한 총 경기 수, 없으면 팀 수로 계산한 단일 라운드로빈(F40) — 옛 고정값 7은
   // 2팀 리그에 같은 대진 7번을 만들었다.
   // 상세가 오기 전에도 훅 순서가 같아야 해서 고른 값만 상태로 들고, 기본값은 상세에서 파생한다.
@@ -282,11 +313,6 @@ export default function LeagueMatchFixturesClient({
   const [removeTarget, setRemoveTarget] = useState<{ teamId: string; teamName: string } | null>(null);
   // R13: 대진 재생성 확인 모달 열림 상태.
   const [regenerateModalOpen, setRegenerateModalOpen] = useState(false);
-  // 감사 결함 1: 대진 표의 title은 자동 생성이라 리그 전체가 "N주차"로 똑같이 보인다 —
-  // 어느 팀 경기인지는 표에 별도로 없는 teamId를 이름으로 바꿔야 알 수 있다. 행마다
-  // useV1AdminTeam을 부르면 훅 규칙 위반 + N+1이라, 리그 참가팀 목록(이미 재생성 카드에
-  // 쓰고 있는 teamsData)으로 id -> name 맵을 한 번만 만들어 표 렌더에서 조회한다.
-  const teamNameById = new Map((teamsData?.teams ?? []).map((team) => [team.teamId, team.name]));
   // 참가팀이 0~1팀이어도 '팀 미정'으로 플레이오프·동점 결정전 등을 추가할 수 있다. 로딩 중만 막는다.
   const canAddManualFixture = teamsData !== undefined;
   // 대진 표 행의 일정 수정 모달 대상. 표는 읽기 전용이다.
@@ -1364,9 +1390,9 @@ export default function LeagueMatchFixturesClient({
         statusOptions={
           forfeitFixture && forfeitFixture.homeTeamId !== null
             ? [
-                { value: forfeitFixture.homeTeamId, label: `${forfeitHostTeam.data?.name ?? '홈팀'} 불참` },
+                { value: forfeitFixture.homeTeamId, label: `${forfeitHomeTeamName ?? forfeitHostTeam.data?.name ?? '홈팀'} 불참` },
                 ...(forfeitFixture.awayTeamId
-                  ? [{ value: forfeitFixture.awayTeamId, label: `${forfeitAwayTeam.data?.name ?? '원정팀'} 불참` }]
+                  ? [{ value: forfeitFixture.awayTeamId, label: `${forfeitAwayTeamName ?? forfeitAwayTeam.data?.name ?? '원정팀'} 불참` }]
                   : []),
               ]
             : []

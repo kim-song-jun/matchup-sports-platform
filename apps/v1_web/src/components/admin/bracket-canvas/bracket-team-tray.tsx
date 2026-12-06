@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState, type DragEvent } from 'react';
+import { useDeferredValue, useId, useMemo, useState, type DragEvent } from 'react';
 import { CheckCircle2, GripVertical } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
 import type { V1AdminBracketSlot, V1AdminTournamentRegistration } from '@/types/api';
@@ -59,6 +59,7 @@ export function BracketTeamTray({
   const listId = useId();
   const [ownExpanded, setOwnExpanded] = useState(false);
   const [query, setQuery] = useState('');
+  const deferredQuery = useDeferredValue(query);
   const [unplacedOnly, setUnplacedOnly] = useState(false);
   const expanded = controlledExpanded ?? ownExpanded;
   const setExpanded = (next: boolean) => {
@@ -84,7 +85,7 @@ export function BracketTeamTray({
         }),
     [registrations, placedIds],
   );
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = deferredQuery.trim().toLowerCase();
   const visibleTeams = useMemo(
     () =>
       teams.filter((team) => {
@@ -95,8 +96,14 @@ export function BracketTeamTray({
     [teams, unplacedOnly, placedIds, directPlacedIds, normalizedQuery],
   );
   const listRendered = registrationsState.status === 'success' && teams.length > 0;
-  const pendingTeam = teams.find((team) => team.id === pendingRegistrationId) ?? null;
-  const unplacedCount = teams.filter((team) => !placedIds.has(team.id) && !directPlacedIds.has(team.id)).length;
+  const pendingTeam = useMemo(
+    () => teams.find((team) => team.id === pendingRegistrationId) ?? null,
+    [teams, pendingRegistrationId],
+  );
+  const unplacedCount = useMemo(
+    () => teams.filter((team) => !placedIds.has(team.id) && !directPlacedIds.has(team.id)).length,
+    [teams, placedIds, directPlacedIds],
+  );
 
   const retryAlert = (
     <div role="alert" className="flex flex-col items-start gap-2">

@@ -362,7 +362,10 @@ function createFake() {
       }),
     },
     v1GameLineup: {
-      create: track('v1GameLineup.create', async () => ({ id: next('lineup') })),
+      create: track('v1GameLineup.create', async (args: { data: { sideId: string } }) => ({
+        id: next('lineup'),
+        sideId: args.data.sideId,
+      })),
     },
     v1GameParticipant: {
       create: track(
@@ -902,8 +905,9 @@ describe('LeagueMatchAdminService.generateFixtures — 자동 로스터와 신�
       ]);
       expect(state.teamMatchCreates).toHaveLength(2);
       expect(result).toEqual({ leagueId: 'league-1', teamMatchIds: ['team-match-1', 'team-match-1'] });
-      // 리그 행 잠금은 한 번 — 경기마다 따로 잠그지 않는다.
+      // 리그 행 잠금 1회 + createLeagueFixture 설정 버전 조회 1회(배치당 호이스트) + 경기 생성(GamesService) 2회.
       expect(state.rawSql.filter((sql) => /v1_tournaments.*FOR UPDATE/s.test(sql))).toHaveLength(1);
+      expect(state.calls.filter((call) => call === 'v1CompetitionConfigVersion.findUnique')).toHaveLength(3);
     });
 
     it('createManualFixtures: 한 경기라도 같은 팀끼리면 아무 경기도 만들지 않는다', async () => {

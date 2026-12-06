@@ -226,4 +226,18 @@ describe('AdminTeamsPage — 보관(archived)이 막히면', () => {
     expect(within(dialog).queryByRole('link', { name: '팀 상세에서 이름 바꾸기' })).not.toBeInTheDocument();
     expect(screen.getByText('권한이 없어요.')).toBeInTheDocument();
   });
+
+  it('2페이지 이상에서 팀 상태를 바꿔도 1페이지로 되돌리지 않고 현재 페이지를 유지한다', () => {
+    window.history.replaceState(null, '', '/admin/teams?page=2');
+    hooks.teams.mockReturnValue({
+      data: { items: [row], pageInfo: { page: 2, totalPages: 3, total: 50, limit: 20 }, summary: { total: 50, byStatus: { active: 50 } } },
+      isPending: false, isFetching: false, isError: false, error: null, refetch: vi.fn(),
+    });
+    hooks.mutate.mockImplementation((_vars, options: { onSuccess: () => void }) => options.onSuccess());
+
+    submitArchive();
+
+    expect(hooks.teams).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+    window.history.replaceState(null, '', '/');
+  });
 });

@@ -1,5 +1,5 @@
 import { Check, Eye, Pencil, Play, UserPlus } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { BoardCardStateBadge } from '@/components/tournament-ops/badges';
 import { formatPenaltyShootout, readGameResultScore } from '@/lib/game-result-score';
@@ -88,7 +88,7 @@ interface BoardCardViewProps {
 }
 
 /** 경기 한 장 — 상태 배지와 할 일 하나. 나머지는 제목을 눌러 여는 경기 정보에서 한다. */
-export function BoardCardView({ card, liveBase, consoleQuery, showField = false, variant = 'list', onOpenInfo, onEditFixtureTime }: BoardCardViewProps) {
+export const BoardCardView = memo(function BoardCardView({ card, liveBase, consoleQuery, showField = false, variant = 'list', onOpenInfo, onEditFixtureTime }: BoardCardViewProps) {
   const { item, action } = card;
   const score = item.currentRevisionState === 'OFFICIAL' ? readGameResultScore(item.currentScore) : null;
   const topLine = [
@@ -228,4 +228,4 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
       </div>
     </article>
   );
-}
+});

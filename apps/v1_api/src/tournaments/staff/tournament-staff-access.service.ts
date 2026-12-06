@@ -225,6 +225,120 @@ export class TournamentStaffAccessService {
     this.deny(denialReason);
   }
 
+  /**
+   * Resolves which fixtures in a tournament a user can read in a single pass
+   * (1 admin check + at most 1 assignment query + at most 1 own-team lookup),
+   * avoiding per-fixture `assertAccess` N+1 queries on schedule listings.
+   */
+  async resolveReadableFixtureIds(input: {
+    readonly userId: string;
+    readonly tournamentId: string;
+    readonly fixtures: readonly { readonly id: string; readonly fieldId?: string | null }[];
+  }): Promise<ReadonlySet<string>> {
+    if (input.fixtures.length === 0) return new Set();
+    const now = this.now().toISOString();
+    const admin = await this.prisma.v1AdminUser.findUnique({
+      where: { userId: input.userId },
+      select: {
+        adminRole: true,
+        status: true,
+        revokedAt: true,
+        updatedAt: true,
+        user: { select: { accountStatus: true } },
+      },
+    });
+    if (
+      admin !== null &&
+      admin.status === 'active' &&
+      admin.revokedAt === null &&
+      admin.user.accountStatus === 'active' &&
+      (admin.adminRole === 'owner' || admin.adminRole === 'ops')
+    ) {
+      const allowedIds = new Set<string>();
+      for (const fixture of input.fixtures) {
+        const decision = decideTournamentStaffAccess({
+          role: 'platform_ops',
+          action: 'read',
+          now,
+          resource: {
+            tournamentId: input.tournamentId,
+            fixtureId: fixture.id,
+            ...(fixture.fieldId == null ? {} : { fieldId: fixture.fieldId }),
+          },
+        });
+        if (decision.allowed) allowedIds.add(fixture.id);
+      }
+      return allowedIds;
+    }
+
+    const assignments: readonly AssignmentRecord[] =
+      await this.prisma.v1TournamentStaffAssignment.findMany({
+        where: {
+          tournamentId: input.tournamentId,
+          userId: input.userId,
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          tournamentId: true,
+          role: true,
+          fieldId: true,
+          version: true,
+          createdAt: true,
+          expiresAt: true,
+          revokedAt: true,
+          fixtureScopes: { select: { teamMatchId: true } },
+        },
+      });
+
+    const allowedIds = new Set<string>();
+    const fieldOperatorCandidateIds = new Set<string>();
+    for (const assignment of assignments) {
+      // Preserve assertAccess short-circuiting on invalid PLATFORM_OPS assignment rows.
+      if (assignment.role === 'PLATFORM_OPS') break;
+      const role = this.role(assignment.role);
+      const assignmentInput = {
+        role,
+        tournamentId: assignment.tournamentId,
+        startsAt: assignment.createdAt.toISOString(),
+        expiresAt: assignment.expiresAt?.toISOString() ?? null,
+        revokedAt: assignment.revokedAt?.toISOString() ?? null,
+        fixtureIds: assignment.fixtureScopes.map(scopeIdentifier),
+        ...(assignment.fieldId === null ? {} : { fieldId: assignment.fieldId }),
+      };
+      for (const fixture of input.fixtures) {
+        if (allowedIds.has(fixture.id)) continue;
+        const decision = decideTournamentStaffAccess({
+          role,
+          action: 'read',
+          now,
+          resource: {
+            tournamentId: input.tournamentId,
+            fixtureId: fixture.id,
+            ...(fixture.fieldId == null ? {} : { fieldId: fixture.fieldId }),
+          },
+          assignment: assignmentInput,
+        });
+        if (!decision.allowed) continue;
+        if (role === 'field_operator') {
+          fieldOperatorCandidateIds.add(fixture.id);
+        } else {
+          allowedIds.add(fixture.id);
+        }
+      }
+    }
+
+    const uncheckedFieldOperatorIds = [...fieldOperatorCandidateIds].filter((id) => !allowedIds.has(id));
+    if (uncheckedFieldOperatorIds.length > 0) {
+      const ownTeamFixtureIds = await findOwnTeamFixtureIds(this.prisma, input.userId, uncheckedFieldOperatorIds);
+      for (const id of uncheckedFieldOperatorIds) {
+        if (!ownTeamFixtureIds.has(id)) allowedIds.add(id);
+      }
+    }
+
+    return allowedIds;
+  }
+
   private role(role: V1TournamentStaffRole): Extract<
     TournamentStaffRole,
     'field_operator' | 'support_readonly' | 'tournament_director'

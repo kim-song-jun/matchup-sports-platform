@@ -104,6 +104,35 @@ export function BracketCanvasWorkspace({
     [controls.unscheduledOnly, visible],
   );
 
+  const confirmedTeams = useMemo(
+    () => registrations.filter((registration) => registration.status === 'confirmed'),
+    [registrations],
+  );
+  // 고른 팀이 다른 경로(무작위 채우기 등)로 배정 상태가 바뀌면 선택을 푼다.
+  const placedIds = useMemo(
+    () =>
+      new Set(
+        (bracket?.slots ?? [])
+          .filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId !== null)
+          .map((slot) => slot.registrationId),
+      ),
+    [bracket],
+  );
+  const groupsById = useMemo(
+    () => new Map((bracket?.groups ?? []).map((group) => [group.id, group])),
+    [bracket],
+  );
+  const directPlacedIds = useMemo(
+    () => (bracket ? directPlacedRegistrationIds(bracket.fixtures, bracket.slots) : new Set<string>()),
+    [bracket],
+  );
+
+  useEffect(() => {
+    if (initialTrayOpen === null && bracket !== undefined && registrationsState.status !== 'pending') {
+      setInitialTrayOpen(registrationsState.status === 'error' || unplacedTeamCount(registrations, bracket) > 0);
+    }
+  }, [initialTrayOpen, bracket, registrations, registrationsState.status]);
+
   // 도구 메뉴가 요청한 경기를 연다. 아직 대진에 없으면 요청을 남겨 두었다가 불러온 뒤에 연다.
   useEffect(() => {
     const request = controls.focusRequest;
@@ -145,12 +174,6 @@ export function BracketCanvasWorkspace({
       : Boolean(stageView?.pools.some((candidate) => !candidate.started && (candidate.stageIndex === 0 || candidate.sources.some((source) => source.directEntry === true))))
     : false;
   const canPlaceOnCanvas = canWrite && (!staged || isStage1OrDirectSelected);
-  const confirmedTeams = registrations.filter((registration) => registration.status === 'confirmed');
-  if (initialTrayOpen === null && registrationsState.status !== 'pending') {
-    setInitialTrayOpen(registrationsState.status === 'error' || unplacedTeamCount(registrations, bracket) > 0);
-  }
-  // 고른 팀이 다른 경로(무작위 채우기 등)로 배정 상태가 바뀌면 선택을 푼다.
-  const placedIds = new Set(bracket.slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId !== null).map((slot) => slot.registrationId));
   const activePendingId =
     pendingSelection === null
       ? null
@@ -215,7 +238,7 @@ export function BracketCanvasWorkspace({
       registrations={registrations}
       registrationsState={registrationsState}
       slots={bracket.slots}
-      directPlacedIds={directPlacedRegistrationIds(bracket.fixtures, bracket.slots)}
+      directPlacedIds={directPlacedIds}
       pendingRegistrationId={activePendingId}
       canWrite={canWrite}
       staged={staged}
@@ -288,7 +311,7 @@ export function BracketCanvasWorkspace({
             setSelectedByeSlotId(null);
             setSelectedFixtureId(null);
           }}
-          ariaLabel={selectedBye ? '부전승 자리 편집' : fixtureTitle(selectedFixture, bracket.groups)}
+          ariaLabel={selectedBye ? '부전승 자리 편집' : fixtureTitle(selectedFixture, groupsById)}
         >
           {panel}
         </BracketInspectorDrawer>

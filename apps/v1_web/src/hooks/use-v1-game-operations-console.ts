@@ -1388,24 +1388,44 @@ export function useV1GameOperationsConsole(
     return true;
   }, [gameId]);
 
-  return {
-    canOperate,
-    connectionStatus,
-    sync,
-    takeover,
-    queue,
-    clockOffsetMs,
-    liveEvents,
-    gameSnapshot,
-    bannerMessage,
-    submitEvent,
-    retryFailedEvent,
-    requestTakeover,
-    reverseEvent,
-    correctEventTime,
-    assignAssist,
-    applyCommandResult,
-  };
+  return useMemo(
+    () => ({
+      canOperate,
+      connectionStatus,
+      sync,
+      takeover,
+      queue,
+      clockOffsetMs,
+      liveEvents,
+      gameSnapshot,
+      bannerMessage,
+      submitEvent,
+      retryFailedEvent,
+      requestTakeover,
+      reverseEvent,
+      correctEventTime,
+      assignAssist,
+      applyCommandResult,
+    }),
+    [
+      canOperate,
+      connectionStatus,
+      sync,
+      takeover,
+      queue,
+      clockOffsetMs,
+      liveEvents,
+      gameSnapshot,
+      bannerMessage,
+      submitEvent,
+      retryFailedEvent,
+      requestTakeover,
+      reverseEvent,
+      correctEventTime,
+      assignAssist,
+      applyCommandResult,
+    ],
+  );
 }
 
 export function gameOperationsErrorMessage(code: string): string {

@@ -295,7 +295,10 @@ describe('useV1RosterDeadlineOverrideGrant', () => {
 
     expect(v1PostMock).toHaveBeenCalledWith('/admin/registrations/reg-1/roster-deadline-override');
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ['v1', 'admin', 'tournaments'],
+      queryKey: ['v1', 'admin', 'tournaments', 'tournament-1', 'registrations', {}],
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['v1', 'admin', 'tournaments', 'tournament-1'],
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ['v1', 'tournaments', 'tournament-1'],
@@ -324,7 +327,10 @@ describe('useV1RosterDeadlineOverrideRevoke', () => {
       { method: 'DELETE' },
     );
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ['v1', 'admin', 'tournaments'],
+      queryKey: ['v1', 'admin', 'tournaments', 'tournament-1', 'registrations', {}],
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['v1', 'admin', 'tournaments', 'tournament-1'],
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: ['v1', 'tournaments', 'tournament-1'],

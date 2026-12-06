@@ -22,7 +22,7 @@ describe('AdminOpsService', () => {
     },
     v1SmsEventLog: { findMany: jest.fn(), updateMany: jest.fn(), count: jest.fn() },
     v1ErrorLog: { count: jest.fn() },
-    v1AdminActionLog: { count: jest.fn() },
+    v1AdminActionLog: { count: jest.fn(), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
     v1SecurityAnomaly: { count: jest.fn().mockResolvedValue(0), findFirst: jest.fn().mockResolvedValue(null) },
     v1User: { findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn() },
     // 대회·리그 대상 발송은 대상이 실제로 있는지 단건 조회(findTournamentOnSurface → findFirst)로 확인한다.
@@ -200,26 +200,28 @@ describe('AdminOpsService', () => {
     });
   });
 
-  it('ackSmsFailures updates only the still-unacknowledged ids and logs one audit entry each, in one transaction', async () => {
-    prisma.v1SmsEventLog.findMany.mockResolvedValue([{ id: 'sms-2' }]);
+  it('ackSmsFailures updates only the still-unacknowledged ids and writes a batched audit insert in one transaction', async () => {
+    prisma.v1SmsEventLog.findMany.mockResolvedValue([{ id: 'sms-2' }, { id: 'sms-3' }]);
 
-    await service.ackSmsFailures(['sms-1', 'sms-2'], admin);
+    await service.ackSmsFailures(['sms-1', 'sms-2', 'sms-3'], admin);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.v1SmsEventLog.findMany).toHaveBeenCalledWith({
-      where: { id: { in: ['sms-1', 'sms-2'] }, acknowledgedAt: null },
+      where: { id: { in: ['sms-1', 'sms-2', 'sms-3'] }, acknowledgedAt: null },
       select: { id: true },
     });
     expect(prisma.v1SmsEventLog.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['sms-2'] } },
+      where: { id: { in: ['sms-2', 'sms-3'] } },
       data: { acknowledgedAt: expect.any(Date) },
     });
-    expect(adminContext.logAdminAction).toHaveBeenCalledTimes(1);
-    expect(adminContext.logAdminAction).toHaveBeenCalledWith(
-      admin,
-      expect.objectContaining({ action: 'sms_event_log.ack', targetType: 'sms_event_log', targetId: 'sms-2' }),
-      prisma,
-    );
+    expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledTimes(1);
+    expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledWith({
+      data: [
+        { adminUserId: admin.id, action: 'sms_event_log.ack', targetType: 'sms_event_log', targetId: 'sms-2' },
+        { adminUserId: admin.id, action: 'sms_event_log.ack', targetType: 'sms_event_log', targetId: 'sms-3' },
+      ],
+    });
+    expect(adminContext.logAdminAction).not.toHaveBeenCalled();
   });
 
   it('ackSmsFailures does nothing when every id is already acknowledged', async () => {
@@ -228,10 +230,11 @@ describe('AdminOpsService', () => {
     await service.ackSmsFailures(['sms-1'], admin);
 
     expect(prisma.v1SmsEventLog.updateMany).not.toHaveBeenCalled();
+    expect(prisma.v1AdminActionLog.createMany).not.toHaveBeenCalled();
     expect(adminContext.logAdminAction).not.toHaveBeenCalled();
   });
 
-  it('ack records acknowledgedAt/acknowledgedBy in one bulk update and an audit log per id, inside one transaction', async () => {
+  it('ack records acknowledgedAt/acknowledgedBy in one bulk update and batches audit logs via createMany inside one transaction', async () => {
     prisma.v1WebPushFailureLog.findMany.mockResolvedValue([{ id: 'fail-1' }, { id: 'fail-2' }]);
 
     await service.acknowledgeFailures(['fail-1', 'fail-2'], admin);
@@ -245,16 +248,14 @@ describe('AdminOpsService', () => {
       where: { id: { in: ['fail-1', 'fail-2'] } },
       data: expect.objectContaining({ acknowledgedBy: 'admin-user-1' }),
     });
-    expect(adminContext.logAdminAction).toHaveBeenCalledWith(
-      admin,
-      expect.objectContaining({ action: 'web_push_failure_log.ack', targetType: 'web_push_failure_log', targetId: 'fail-1' }),
-      prisma,
-    );
-    expect(adminContext.logAdminAction).toHaveBeenCalledWith(
-      admin,
-      expect.objectContaining({ action: 'web_push_failure_log.ack', targetType: 'web_push_failure_log', targetId: 'fail-2' }),
-      prisma,
-    );
+    expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledTimes(1);
+    expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledWith({
+      data: [
+        { adminUserId: admin.id, action: 'web_push_failure_log.ack', targetType: 'web_push_failure_log', targetId: 'fail-1' },
+        { adminUserId: admin.id, action: 'web_push_failure_log.ack', targetType: 'web_push_failure_log', targetId: 'fail-2' },
+      ],
+    });
+    expect(adminContext.logAdminAction).not.toHaveBeenCalled();
   });
 
   it('only updates and logs the ids that were actually still unacknowledged, skipping the rest silently', async () => {
@@ -268,12 +269,12 @@ describe('AdminOpsService', () => {
       where: { id: { in: ['fail-2'] } },
       data: expect.objectContaining({ acknowledgedBy: 'admin-user-1' }),
     });
-    expect(adminContext.logAdminAction).toHaveBeenCalledTimes(1);
-    expect(adminContext.logAdminAction).toHaveBeenCalledWith(
-      admin,
-      expect.objectContaining({ targetId: 'fail-2' }),
-      prisma,
-    );
+    expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledTimes(1);
+    expect(prisma.v1AdminActionLog.createMany).toHaveBeenCalledWith({
+      data: [
+        { adminUserId: admin.id, action: 'web_push_failure_log.ack', targetType: 'web_push_failure_log', targetId: 'fail-2' },
+      ],
+    });
   });
 
   it('does nothing (no update, no audit log) when every id is already acknowledged', async () => {
@@ -282,6 +283,7 @@ describe('AdminOpsService', () => {
     await service.acknowledgeFailures(['fail-1'], admin);
 
     expect(prisma.v1WebPushFailureLog.updateMany).not.toHaveBeenCalled();
+    expect(prisma.v1AdminActionLog.createMany).not.toHaveBeenCalled();
     expect(adminContext.logAdminAction).not.toHaveBeenCalled();
   });
 
@@ -292,7 +294,7 @@ describe('AdminOpsService', () => {
     // responsibility and is covered by the real interactive-transaction contract, not
     // by this mock.
     prisma.v1WebPushFailureLog.findMany.mockResolvedValue([{ id: 'fail-1' }]);
-    adminContext.logAdminAction.mockRejectedValueOnce(new Error('audit log write failed'));
+    prisma.v1AdminActionLog.createMany.mockRejectedValueOnce(new Error('audit log write failed'));
     prisma.$transaction.mockImplementation(async (cb: (tx: typeof prisma) => Promise<unknown>) => {
       // Mirrors the shape of a real Prisma interactive transaction (a thrown error inside
       // the callback rejects the $transaction call), but this is still a mock: it does not

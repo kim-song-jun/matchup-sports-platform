@@ -122,7 +122,6 @@ function AdminTeamsPageContent() {
     activeStatus,
     setActiveStatus,
     filters,
-    resetToFirstPage,
     buildPagination,
     selectedFilters,
     setSingleFilter,
@@ -159,7 +158,6 @@ function AdminTeamsPageContent() {
         onSuccess: () => {
           setModalTarget(null);
           showToast('팀 상태를 변경했어요.', 'success');
-          resetToFirstPage();
         },
         onError: (err) => {
           const blockers = dissolutionBlockersFromError(err);

@@ -229,6 +229,13 @@ function createWave15Harness(options?: {
 
   let lastCreatedGameTeamMatchId: string | null = null;
 
+  const configVersionFindUnique = jest.fn(async () => ({
+    id: 'config-1',
+    status: 'ACTIVE',
+    periods: options?.configPeriods === undefined ? [{ durationMinutes: 20 }, { durationMinutes: 20 }] : options.configPeriods,
+    visibility: { mode: 'live' },
+    lineup: null,
+  }));
   const tx: Record<string, unknown> = {
     v1Tournament: {
       findFirst: jest.fn(async () => ({ ...state.league, registrations: confirmedTeams.map((c) => ({ teamId: c.teamId })) })),
@@ -250,13 +257,7 @@ function createWave15Harness(options?: {
     },
     v1CompetitionConfigVersion: {
       findFirst: jest.fn(async () => ({ id: 'config-1' })),
-      findUnique: jest.fn(async () => ({
-        id: 'config-1',
-        status: 'ACTIVE',
-        periods: options?.configPeriods === undefined ? [{ durationMinutes: 20 }, { durationMinutes: 20 }] : options.configPeriods,
-        visibility: { mode: 'live' },
-        lineup: null,
-      })),
+      findUnique: configVersionFindUnique,
     },
     v1TournamentRegistration: {
       findMany: jest.fn(async (args: { where: { id?: { in: string[] }; teamId?: { in: string[] }; players?: { none: object } } }) => {
@@ -763,7 +764,7 @@ function createWave15Harness(options?: {
     return module.get(LeagueMatchAdminService);
   };
 
-  return { state, createService };
+  return { state, configVersionFindUnique, createService };
 }
 
 describe('LeagueMatchAdminService Wave 15 behaviors', () => {
@@ -1184,5 +1185,28 @@ describe('LeagueMatchAdminService Wave 15 behaviors', () => {
 
     expect(service.resetFixtures).toHaveBeenCalledWith(adminUser, 'league-1');
     expect(service.swapFixtureSides).toHaveBeenCalledWith(adminUser, 'league-1', 'tm-1');
+  });
+
+  it('applyTemplate: 경기 수만큼 반복하지 않고 v1CompetitionConfigVersion 을 배치당 한 번만 조회한다', async () => {
+    const { configVersionFindUnique, createService } = createWave15Harness();
+    const service = await createService();
+
+    const result = await service.applyTemplate(adminUser, 'league-1', {
+      teamCount: 4,
+      legs: 1,
+      registrationIds: [REG_A, REG_B, null, null],
+      schedule: { dates: ['2030-08-01', '2030-08-08', '2030-08-15'], time: '19:00' },
+    });
+
+    expect(result.fixtures).toBe(6);
+    const configFindUniqueCalls = configVersionFindUnique.mock.calls as unknown as Array<
+      [{ select?: { lineup?: boolean; periods?: boolean } }]
+    >;
+    const hoistedConfigCalls = configFindUniqueCalls.filter(
+      ([args]) => args?.select?.lineup === true && args?.select?.periods === true,
+    );
+    expect(hoistedConfigCalls).toHaveLength(1);
+    // 호이스트된 1회 조회 + GamesService.createFromSourceInTransaction 내부 경기별 6회 = 총 7회
+    expect(configVersionFindUnique).toHaveBeenCalledTimes(7);
   });
 });

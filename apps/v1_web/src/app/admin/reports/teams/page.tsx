@@ -55,7 +55,7 @@ export default function AdminReportedTeamsPage() {
           {row.status ? (
             <AdminStatusPill status={row.status} label={teamStatusLabel(row.status)} />
           ) : (
-            <span className="text-2xs text-[var(--text-muted)]">상태 알 수 없음</span>
+            <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">상태 알 수 없음</span>
           )}
         </div>
       ),

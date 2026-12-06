@@ -48,9 +48,9 @@ function CreativeSection({ channel, creative }: { channel: V1AdChannel; creative
           className={channel === 'popup' ? 'max-w-[240px]' : ''}
         />
       ) : (
-        <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이미지가 아직 없어요.</p>
+        <p className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이미지가 아직 없어요.</p>
       )}
-      <dl className="tm-on-tint grid grid-cols-1 gap-3 rounded-xl bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)]">
+      <dl className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 text-[length:var(--font-size-body-sm)]">
         {popup ? (
           <div>
             <dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">팝업 문구</dt>
@@ -138,7 +138,7 @@ export function AdDetail({
       </div>
 
       {channels.length === 0 ? (
-        <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+        <p className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
           배너·팝업 소재가 아직 없어요. 수정에서 채워 주세요.
         </p>
       ) : (

@@ -15,6 +15,7 @@ import {
   AdminEmpty,
   AdminFilterBar,
   AdminStatusPill,
+  AdminUnderlineTabs,
 } from '@/components/admin';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 
@@ -130,7 +131,7 @@ function LogDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px]"
       onClick={onBackdropClick}
     >
       <div
@@ -495,36 +496,15 @@ export function AuditLogView() {
 
   return (
     <>
-      {/* ── Tab segmented control (Option A flat --surface-soft) ─────────── */}
-      <div
-        role="tablist"
-        aria-label="감사 로그 종류"
-        className="tm-on-tint flex items-center gap-1 mb-3.5 overflow-x-auto no-scrollbar bg-[var(--surface-soft)] p-1 rounded-xl w-fit max-w-full"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              id={`audit-tab-${tab.key}`}
-              role="tab"
-              aria-selected={isActive}
-              aria-controls={`audit-panel-${tab.key}`}
-              type="button"
-              onClick={() => handleTabChange(tab.key)}
-              className={[
-                'px-3 min-h-[36px] md:min-h-[32px] shrink-0 whitespace-nowrap rounded-lg text-[length:var(--font-size-label)] font-medium transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                isActive
-                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-body)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* ── Tab underline bar (Option A AdminUnderlineTabs) ─────────────── */}
+      <AdminUnderlineTabs<TabKey>
+        idPrefix="audit"
+        ariaLabel="감사 로그 종류"
+        items={TABS}
+        activeKey={activeTab}
+        onChange={handleTabChange}
+        className="mb-3.5"
+      />
 
       {/* ── Target type filter chips — 수제 칩을 공용 AdminFilterBar 로 교체.
           마크업이 AdminFilterBar 의 statusOptions 렌더와 구조적으로 동일했다. ── */}

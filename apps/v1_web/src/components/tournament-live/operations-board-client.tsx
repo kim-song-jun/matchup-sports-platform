@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TriangleAlert } from 'lucide-react';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AdminEmpty } from '@/components/admin/admin-empty';
-import { AdminLinkButton } from '@/components/admin/admin-button';
+import { AdminButton, AdminLinkButton } from '@/components/admin/admin-button';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { AdminToasts, useAdminToast } from '@/components/admin/admin-toast';
 import { buildLeagueFixtureTitles } from '@/components/tournament-result-review/fixture-label';
@@ -75,7 +75,7 @@ function sideName(registrationId: string | null | undefined, teamName: string | 
 }
 
 const CONTROL_BUTTON =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-[36px] md:min-h-[32px] md:h-[32px] items-center gap-1.5 rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
 interface Props {
   tournamentId: string;
@@ -316,18 +316,29 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           description={`${stats} · ${caption}`}
           action={
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-              <button type="button" onClick={refresh} disabled={isRefreshing} className={CONTROL_BUTTON}>
-                <RefreshCw size={16} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />
+              <AdminButton
+                variant="secondary"
+                size="sm"
+                onClick={refresh}
+                disabled={isRefreshing}
+                icon={<RefreshCw size={14} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />}
+              >
                 새로고침
-              </button>
+              </AdminButton>
               {publicView === null ? null : 'href' in publicView ? (
                 <>
                   <ScoreboardEntryButton tournamentId={tournamentId} className={CONTROL_BUTTON} />
-                  <Link href={publicView.href} target="_blank" rel="noopener noreferrer" className={CONTROL_BUTTON}>
+                  <AdminLinkButton
+                    href={publicView.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="secondary"
+                    size="sm"
+                  >
                     참가자 화면 보기
                     <ExternalLink size={14} aria-hidden="true" />
                     <span className="sr-only">(새 탭에서 열려요)</span>
-                  </Link>
+                  </AdminLinkButton>
                 </>
               ) : (
                 <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{publicView.blockedReason}</p>
@@ -351,9 +362,9 @@ export function OperationsBoardClient({ tournamentId }: Props) {
         <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--orange700)]">
           <TriangleAlert size={16} aria-hidden="true" className="shrink-0" />
           <span>새로 고치지 못했어요. {updatedLabel} 기준 화면이에요.</span>
-          <button type="button" onClick={refresh} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2">
+          <AdminButton variant="ghost" size="sm" onClick={refresh} className="text-[var(--orange700)] hover:bg-[var(--orange50)]">
             다시 시도
-          </button>
+          </AdminButton>
         </div>
       ) : null}
 
@@ -395,14 +406,15 @@ export function OperationsBoardClient({ tournamentId }: Props) {
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2">
             {activeDay !== null ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
+                <AdminButton
+                  variant="secondary"
+                  size="sm"
                   aria-label="전날 보기"
                   onClick={() => setPickedDay(shiftDayKey(activeDay, -1))}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
+                  className="px-2"
                 >
                   <ChevronLeft size={16} aria-hidden="true" />
-                </button>
+                </AdminButton>
                 <input
                   type="date"
                   aria-label="날짜 이동"
@@ -410,43 +422,50 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                   onChange={(event) => {
                     if (event.target.value) setPickedDay(event.target.value);
                   }}
-                  className="h-9 rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)] focus:border-blue-500 focus:outline-none"
+                  className="min-h-[36px] md:h-[32px] md:min-h-[32px] rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none"
                 />
-                <button
-                  type="button"
+                <AdminButton
+                  variant="secondary"
+                  size="sm"
                   aria-label="다음 날 보기"
                   onClick={() => setPickedDay(shiftDayKey(activeDay, 1))}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500"
+                  className="px-2"
                 >
                   <ChevronRight size={16} aria-hidden="true" />
-                </button>
+                </AdminButton>
                 <span className="min-w-20 px-1 text-center text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--text-strong)]">
                   {formatDayLabel(activeDay)}
                 </span>
                 {days.length > 1 ? (
                   <>
-                    <button type="button" disabled={dayIndex <= 0} onClick={() => setPickedDay(days[dayIndex - 1])} className={CONTROL_BUTTON}>
-                      <ChevronLeft size={16} aria-hidden="true" />
+                    <AdminButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={dayIndex <= 0}
+                      onClick={() => setPickedDay(days[dayIndex - 1])}
+                      icon={<ChevronLeft size={16} aria-hidden="true" />}
+                    >
                       이전 경기일
-                    </button>
-                    <button type="button" disabled={dayIndex >= days.length - 1 || dayIndex === -1} onClick={() => setPickedDay(days[dayIndex + 1])} className={CONTROL_BUTTON}>
+                    </AdminButton>
+                    <AdminButton
+                      variant="secondary"
+                      size="sm"
+                      disabled={dayIndex >= days.length - 1 || dayIndex === -1}
+                      onClick={() => setPickedDay(days[dayIndex + 1])}
+                    >
                       다음 경기일
                       <ChevronRight size={16} aria-hidden="true" />
-                    </button>
+                    </AdminButton>
                   </>
                 ) : null}
                 {days.includes(todayKey) && activeDay !== todayKey ? (
-                  <button type="button" onClick={() => setPickedDay(todayKey)} className={CONTROL_BUTTON}>
+                  <AdminButton variant="secondary" size="sm" onClick={() => setPickedDay(todayKey)}>
                     오늘
-                  </button>
+                  </AdminButton>
                 ) : !days.includes(todayKey) && activeDay !== todayKey ? (
-                  <button
-                    type="button"
-                    onClick={() => setPickedDay(todayKey)}
-                    className="inline-flex h-9 items-center rounded-lg bg-[var(--blue50)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-                  >
+                  <AdminButton variant="accent" size="sm" onClick={() => setPickedDay(todayKey)}>
                     오늘 일정
-                  </button>
+                  </AdminButton>
                 ) : null}
               </div>
             ) : null}
@@ -461,19 +480,20 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                 ariaLabel="구장 고르기"
               />
             ) : null}
-            <button
-              type="button"
+            <AdminButton
+              variant="secondary"
+              size="sm"
               aria-pressed={onlyChecks}
               onClick={() => setOnlyChecks((on) => !on)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[length:var(--font-size-caption)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
+              icon={<TriangleAlert size={14} aria-hidden="true" />}
+              className={
                 onlyChecks
-                  ? 'border-[var(--orange500)] bg-[var(--tint-orange)] text-[var(--orange700)]'
-                  : 'border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'
-              }`}
+                  ? 'border border-[var(--orange500)] bg-[var(--tint-orange)] text-[var(--orange700)] hover:bg-[var(--orange50)]'
+                  : 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)]'
+              }
             >
-              <TriangleAlert size={14} aria-hidden="true" />
               확인할 것 {checkCount}
-            </button>
+            </AdminButton>
             <div className="ml-auto w-full sm:w-auto sm:min-w-44">
               <SegmentedTabs
                 role="tablist"
@@ -493,13 +513,13 @@ export function OperationsBoardClient({ tournamentId }: Props) {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-2 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
               <span>{activeDay ? `${formatDayLabel(activeDay)}에는 배정된 경기가 없어요.` : '이 날짜에는 배정된 경기가 없어요.'}</span>
               {days.length > 0 ? (
-                <button
-                  type="button"
+                <AdminButton
+                  variant="accent"
+                  size="sm"
                   onClick={() => setPickedDay(days[0])}
-                  className="inline-flex h-7 items-center rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2.5 font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)] transition-colors"
                 >
                   가까운 경기일({formatDayLabel(days[0])})로 돌아가기
-                </button>
+                </AdminButton>
               ) : null}
             </div>
           ) : null}
@@ -511,9 +531,9 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                   title="확인할 것이 없어요"
                   description="이 날짜·구장에서는 따로 챙길 경기가 없어요."
                   action={
-                    <button type="button" onClick={() => setOnlyChecks(false)} className={CONTROL_BUTTON}>
+                    <AdminButton variant="secondary" size="sm" onClick={() => setOnlyChecks(false)}>
                       모든 경기 보기
-                    </button>
+                    </AdminButton>
                   }
                 />
               ) : (

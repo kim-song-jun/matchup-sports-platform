@@ -5,12 +5,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, Ban, Clock, Flag, Mail, MessageSquareText, Pencil, Send, ShieldOff, Tag, UserRound } from 'lucide-react';
 import {
   AdminButton,
+  AdminDetailSkeleton,
   AdminEmpty,
   AdminLinkButton,
   AdminPageHeader,
   AdminSelect,
   AdminStatusPill,
-  AdminTableSkeleton,
   AdminToasts,
   useAdminToast,
 } from '@/components/admin';
@@ -178,14 +178,14 @@ function ReportedTeamSection({
   const isSuspended = reportedTeam?.status === 'suspended' || suspendDone;
 
   return (
-    <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4" aria-label="신고 대상 팀">
+    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label="신고 대상 팀">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">신고 대상 팀</h2>
         {reportedTeam ? <AdminStatusPill status={reportedTeam.status} /> : null}
       </div>
 
       {!reportedTeam ? (
-        <p className="tm-on-tint mt-3 rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+        <p className="mt-3 border-t border-[var(--list-row-border)] pt-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
           신고 대상 팀을 알 수 없어요
         </p>
       ) : (
@@ -201,7 +201,7 @@ function ReportedTeamSection({
                   이 팀은 정지된 상태예요.
                 </p>
               ) : suspendConfirming ? (
-                <div role="group" aria-label="정지 확인" className="tm-on-tint flex flex-col gap-2 rounded-xl bg-[var(--surface-soft)] p-3">
+                <div role="group" aria-label="정지 확인" className="flex flex-col gap-2 rounded-xl border border-[var(--list-row-border)] p-3">
                   <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     정지하면 이 팀은 채팅·일정·컨택을 모두 할 수 없어요.
                   </p>
@@ -215,10 +215,10 @@ function ReportedTeamSection({
                       취소
                     </AdminButton>
                     <AdminButton
-                      variant="primary"
+                      variant="danger"
                       onClick={handleSuspend}
                       disabled={suspendMutation.isPending}
-                      className="flex-1 !bg-[var(--red600)] hover:!bg-[var(--red700)]"
+                      className="flex-1"
                     >
                       {suspendMutation.isPending ? '정지하는 중...' : '정지'}
                     </AdminButton>
@@ -246,7 +246,7 @@ function ReportedTeamSection({
                   {blockResult === 'already' ? '이미 차단된 팀이에요.' : '신고한 팀을 대신 차단했어요.'}
                 </p>
               ) : blockConfirming ? (
-                <div role="group" aria-label="차단 확인" className="tm-on-tint flex flex-col gap-2 rounded-xl bg-[var(--surface-soft)] p-3">
+                <div role="group" aria-label="차단 확인" className="flex flex-col gap-2 rounded-xl border border-[var(--list-row-border)] p-3">
                   <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     신고한 팀 명의로 이 팀을 차단해요. 신고한 팀은 더 이상 이 팀에게 컨택을 받지 않아요.
                   </p>
@@ -260,10 +260,10 @@ function ReportedTeamSection({
                       취소
                     </AdminButton>
                     <AdminButton
-                      variant="primary"
+                      variant="danger"
                       onClick={handleBlock}
                       disabled={blockMutation.isPending}
-                      className="flex-1 !bg-[var(--red600)] hover:!bg-[var(--red700)]"
+                      className="flex-1"
                     >
                       {blockMutation.isPending ? '차단하는 중...' : '차단'}
                     </AdminButton>
@@ -280,7 +280,7 @@ function ReportedTeamSection({
                 </AdminButton>
               )}
               {blockError ? (
-                <p role="alert" className="text-xs font-medium text-[var(--red700)]">
+                <p role="alert" className="text-[length:var(--font-size-caption)] font-medium text-[var(--red700)]">
                   {blockError}
                 </p>
               ) : null}
@@ -380,7 +380,7 @@ export default function AdminInquiryDetailPage() {
   }
 
   if (isPending) {
-    return <AdminTableSkeleton rows={6} />;
+    return <AdminDetailSkeleton />;
   }
 
   if (isError || !inquiry) {
@@ -438,9 +438,9 @@ export default function AdminInquiryDetailPage() {
         }
       />
 
-      <div className="tm-content-enter grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="문의 내용">
-          <article className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+          <article className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{inquiry.title}</h2>
@@ -478,12 +478,12 @@ export default function AdminInquiryDetailPage() {
               </p>
             ) : null}
 
-            <div className="mt-5 whitespace-pre-wrap break-words rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-sm leading-relaxed text-[var(--text-body)]">
+            <div className="mt-5 border-t border-[var(--list-row-border)] pt-4 whitespace-pre-wrap break-words text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-body)]">
               {inquiry.body}
             </div>
           </article>
 
-          <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-5" aria-label="답변 내역">
+          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label="답변 내역">
             <div className="mb-3 flex items-center justify-between gap-3 border-b border-[var(--list-row-border)] pb-3">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">답변</h2>
               <span className="inline-flex items-center gap-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]">
@@ -561,9 +561,9 @@ export default function AdminInquiryDetailPage() {
                 })}
               </ol>
             ) : (
-              <div className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              <p className="py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
                 등록된 답변이 없어요.
-              </div>
+              </p>
             )}
           </section>
         </section>
@@ -579,7 +579,7 @@ export default function AdminInquiryDetailPage() {
             />
           ) : null}
 
-          <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">답변 작성</h2>
             <form className="mt-3 flex flex-col gap-3" onSubmit={handleReplySubmit}>
               <label className="flex flex-col gap-1.5">
@@ -595,7 +595,7 @@ export default function AdminInquiryDetailPage() {
                 />
               </label>
               {!canEditInquiry ? (
-                <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                <p className="rounded-xl border border-[var(--list-row-border)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                   {purged ? '개인정보를 파기한 문의라 답변이나 상태를 바꿀 수 없어요.' : '지원 권한은 조회만 가능해요.'}
                 </p>
               ) : null}
@@ -611,10 +611,11 @@ export default function AdminInquiryDetailPage() {
             </form>
           </section>
 
-          <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">상태 변경</h2>
             <form className="mt-3 flex flex-col gap-3" onSubmit={handleStatusSubmit}>
               <AdminSelect
+                fullWidth
                 label="문의 처리 상태"
                 value={status}
                 onChange={(val) => setStatus(val as V1InquiryStatus)}

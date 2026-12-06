@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { useModalA11y } from '../v1-ui/use-modal-a11y';
+import { AdminButton } from './admin-button';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 export interface GateConfirmModalProps {
@@ -89,7 +90,7 @@ export function GateConfirmModal({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
       onClick={onBackdropClick}
     >
       <div
@@ -182,7 +183,7 @@ export function GateConfirmModal({
                     'placeholder:text-[var(--text-caption)]',
                     'focus:outline-none focus:ring-2 focus:ring-[var(--orange500)]/20',
                     'transition-colors disabled:opacity-50',
-                    typedInput.length > 0 && !typedOk ? 'border-red-300 focus:border-red-400' : 'border-[var(--border)] focus:border-[var(--orange500)]',
+                    typedInput.length > 0 && !typedOk ? 'border-[var(--red500)] focus:border-[var(--red500)]' : 'border-[var(--border)] focus:border-[var(--orange500)]',
                   ].join(' ')}
                   aria-required="true"
                   aria-invalid={typedInput.length > 0 && !typedOk}
@@ -192,30 +193,28 @@ export function GateConfirmModal({
           </div>
 
           <div className="flex items-center gap-2 px-5 pb-5">
-            <button
+            <AdminButton
               type="button"
+              variant="secondary"
               onClick={() => !pending && onClose()}
               disabled={pending}
-              className="tm-on-tint flex-1 h-[48px] rounded-xl text-[length:var(--font-size-label)] font-semibold text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--border)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+              className="flex-1"
             >
               {cancelLabel}
-            </button>
-            <button
+            </AdminButton>
+            <AdminButton
               type="submit"
+              variant={tone === 'amber' ? 'danger' : 'primary'}
               disabled={!canSubmit}
-              className={[
-                'flex-1 h-[48px] rounded-xl text-[length:var(--font-size-label)] font-semibold transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                canSubmit
-                  ? tone === 'amber'
-                    ? 'bg-[var(--button-fill-warning)] text-white hover:bg-[var(--button-fill-warning-hover)]'
-                    : 'bg-blue-500 text-white hover:bg-blue-600'
-                  : 'bg-[var(--grey100)] text-[var(--text-caption)] cursor-not-allowed',
-              ].join(' ')}
               aria-disabled={!canSubmit}
+              className={
+                tone === 'amber'
+                  ? 'flex-1 !bg-[var(--button-fill-warning)] hover:!bg-[var(--button-fill-warning-hover)]'
+                  : 'flex-1'
+              }
             >
               {pending ? '처리 중…' : confirmLabel}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>

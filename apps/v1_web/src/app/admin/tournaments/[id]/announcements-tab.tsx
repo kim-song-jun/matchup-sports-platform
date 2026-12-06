@@ -9,11 +9,10 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { getTournamentAnnouncementCategoryLabel } from '@/components/tournaments/tournament-announcement-category';
-import { AdminCardList, AdminEmpty, AdminSelect } from '@/components/admin';
+import { AdminButton, AdminCardList, AdminEmpty, AdminSelect } from '@/components/admin';
 import { formatDate } from './tournament-admin-shared';
 import {
   inputCls,
-  submitBtnCls,
   textareaCls,
 } from './tournament-detail-shared';
 
@@ -195,20 +194,20 @@ export function AnnouncementsTab({
         {editingAnnouncement && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--blue50)] px-3 py-2 text-xs text-[var(--blue700)]">
             <span className="font-medium">선택한 공지를 수정 중이에요.</span>
-            <button
-              type="button"
+            <AdminButton
+              variant="secondary"
+              size="sm"
               onClick={resetAnnouncementForm}
               disabled={isSavingAnnouncement}
-              className="inline-flex items-center min-h-[44px] rounded-lg bg-[var(--card-surface)] px-3 font-medium text-[var(--blue700)] hover:bg-[var(--blue100)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               취소
-            </button>
+            </AdminButton>
           </div>
         )}
         <form onSubmit={(e) => void handleSave(e)} noValidate className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <label htmlFor="ann-title" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
-              제목 <span className="text-red-500" aria-hidden="true">*</span>
+              제목 <span className="text-[var(--red700)]" aria-hidden="true">*</span>
               <span className="sr-only">(필수)</span>
             </label>
             <input
@@ -228,7 +227,7 @@ export function AnnouncementsTab({
 
           <div className="flex flex-col gap-2">
             <label htmlFor="ann-body" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
-              내용 <span className="text-red-500" aria-hidden="true">*</span>
+              내용 <span className="text-[var(--red700)]" aria-hidden="true">*</span>
               <span className="sr-only">(필수)</span>
             </label>
             <textarea
@@ -309,14 +308,16 @@ export function AnnouncementsTab({
                 작성 중인 변경사항이 있어요.
               </p>
             ) : null}
-            <button
+            <AdminButton
               type="submit"
+              variant="primary"
+              size="md"
               disabled={!annTitle.trim() || !annBody.trim() || isSavingAnnouncement}
-              className={`${submitBtnCls} sm:w-auto sm:self-end sm:px-5`}
+              icon={<Megaphone size={15} aria-hidden="true" />}
+              className="sm:w-auto sm:self-end sm:px-5"
             >
-              <Megaphone size={15} aria-hidden="true" />
               {isSavingAnnouncement ? '저장 중…' : editingAnnouncement ? '공지 수정' : '공지 작성'}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>
@@ -354,27 +355,27 @@ export function AnnouncementsTab({
             ? (ann) => (
                 <div className="flex items-center gap-1">
                   {!ann.publishedAt ? (
-                    <button
-                      type="button"
+                    <AdminButton
+                      variant="accent"
+                      size="sm"
                       onClick={() => void handlePublish(ann)}
                       disabled={publishAnnouncement.isPending}
                       aria-label={`"${ann.title}" 발행`}
-                      className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      icon={<Send size={12} aria-hidden="true" />}
                     >
-                      <Send size={12} aria-hidden="true" />
                       발행
-                    </button>
+                    </AdminButton>
                   ) : (
-                    <button
-                      type="button"
+                    <AdminButton
+                      variant="secondary"
+                      size="sm"
                       onClick={() => startEditAnnouncement(ann)}
                       disabled={isSavingAnnouncement || deleteAnnouncement.isPending}
                       aria-label={`"${ann.title}" 수정`}
-                      className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium text-[var(--text-body)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      icon={<Pencil size={12} aria-hidden="true" />}
                     >
-                      <Pencil size={12} aria-hidden="true" />
                       수정
-                    </button>
+                    </AdminButton>
                   )}
                   <ActionMenu
                     label={`"${ann.title}" 작업`}

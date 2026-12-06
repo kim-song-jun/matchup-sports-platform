@@ -69,6 +69,11 @@ export const STATUS_META: Record<string, StatusMeta> = {
     tone: 'red',
     icon: <Ban size={12} aria-hidden="true" />,
   },
+  revoked: {
+    label: '회수됨',
+    tone: 'gray',
+    icon: <Ban size={12} aria-hidden="true" />,
+  },
   withdrawal_pending: {
     label: '탈퇴 대기',
     tone: 'amber',

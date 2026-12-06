@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { AlertCircle, Clapperboard, ExternalLink, Film, Trash2 } from 'lucide-react';
+import { AdminButton } from '@/components/admin/admin-button';
 import { AdminEmpty } from '@/components/admin/admin-empty';
+import { AdminFilterBar } from '@/components/admin/admin-filter-bar';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { AdminToasts, useAdminToast } from '@/components/admin/admin-toast';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -80,15 +82,15 @@ function FixtureVideoCard({
           </p>
         </div>
         {canManage && (
-          <button
-            type="button"
+          <AdminButton
+            variant="secondary"
+            size="sm"
             onClick={() => setFormOpen((open) => !open)}
             aria-expanded={formOpen}
-            className="shrink-0 inline-flex items-center gap-2 h-[44px] px-3 rounded-xl text-sm font-semibold bg-[var(--surface-soft)] text-[var(--text-body)] hover:bg-[var(--border)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            icon={<Film size={15} aria-hidden="true" />}
           >
-            <Film size={16} aria-hidden="true" />
             {formOpen ? '닫기' : '영상 추가'}
-          </button>
+          </AdminButton>
         )}
       </div>
 
@@ -99,7 +101,7 @@ function FixtureVideoCard({
           {fixture.videos.map((video, index) => (
             <li
               key={video.id}
-              className="flex items-center gap-2 rounded-xl bg-[var(--surface-soft)] px-3 py-2"
+              className="flex items-center gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2"
             >
               <span className="text-[var(--text-muted)] shrink-0" aria-hidden="true">
                 {video.source === 'upload' ? <Clapperboard size={16} /> : <ExternalLink size={16} />}
@@ -126,14 +128,15 @@ function FixtureVideoCard({
                 </span>
               </span>
               {canManage && (
-                <button
-                  type="button"
+                <AdminButton
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onDelete(fixture, video)}
                   aria-label={`${videoTitle(video, index)} 삭제`}
-                  className="shrink-0 inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl text-[var(--text-muted)] hover:text-[var(--red700)] hover:bg-[var(--red50)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  className="text-[var(--text-muted)] hover:text-[var(--red700)] hover:bg-[var(--red50)]"
                 >
                   <Trash2 size={16} aria-hidden="true" />
-                </button>
+                </AdminButton>
               )}
             </li>
           ))}
@@ -246,13 +249,9 @@ export function VideosPageClient({ tournamentId }: Props) {
           title="영상 정보를 불러오지 못했어요"
           description={extractErrorMessage(videos.error, '잠시 후 다시 시도해 주세요.')}
           action={
-            <button
-              type="button"
-              onClick={() => void videos.refetch()}
-              className="h-[44px] px-4 rounded-xl bg-[var(--button-fill-primary)] text-[var(--button-text-primary)] text-sm font-semibold hover:bg-[var(--button-fill-primary-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-            >
+            <AdminButton variant="primary" size="md" onClick={() => void videos.refetch()}>
               다시 시도
-            </button>
+            </AdminButton>
           }
         />
       ) : fixtures.length === 0 ? (
@@ -263,29 +262,28 @@ export function VideosPageClient({ tournamentId }: Props) {
         />
       ) : (
         <>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">
-              경기 {fixtures.length}개 · 등록된 영상 {totalVideos}개
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="search"
-                aria-label="경기 검색"
-                placeholder="팀명·경기 검색"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="tm-text-input h-[44px] min-w-[180px] flex-1 sm:flex-none rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-              <button
-                type="button"
-                aria-pressed={onlyWithVideos}
-                onClick={() => setOnlyWithVideos((prev) => !prev)}
-                className={`tm-chip min-h-[44px] ${onlyWithVideos ? 'tm-chip-active' : ''}`}
-              >
-                영상 있는 경기만
-              </button>
-            </div>
-          </div>
+          <AdminFilterBar
+            variant="plain"
+            searchLabel="경기 검색"
+            searchPlaceholder="팀명·경기 검색"
+            searchValue={query}
+            onSearchChange={setQuery}
+            rightSlot={
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-[length:var(--font-size-label)] text-[var(--text-muted)]" role="status">
+                  경기 {fixtures.length}개 · 등록된 영상 {totalVideos}개
+                </p>
+                <AdminButton
+                  variant={onlyWithVideos ? 'accent' : 'secondary'}
+                  size="sm"
+                  aria-pressed={onlyWithVideos}
+                  onClick={() => setOnlyWithVideos((prev) => !prev)}
+                >
+                  영상 있는 경기만
+                </AdminButton>
+              </div>
+            }
+          />
           {filteredFixtures.length === 0 ? (
             <AdminEmpty title="조건에 맞는 경기가 없어요" description="검색어나 필터를 조정해 보세요." />
           ) : (

@@ -1,5 +1,6 @@
 'use client';
 
+import { AlertCircle } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -9,7 +10,6 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
 import { v1Keys } from '@/lib/query-keys';
 import { AdminButton, AdminDataTable, AdminLeagueStatePill, AdminLinkButton, AdminStatusPill, AdminFilterBar, AdminEmpty, AdminListSkeleton } from '@/components/admin';
-import { ErrorState } from '@/components/v1-ui/primitives';
 import { fetchOperationsBoardAll } from '@/components/tournament-live/use-operations-board-all';
 import { formatDayLabel, kstDayKey } from '@/components/tournament-live/ops-board-model';
 import type { v1Get } from '@/lib/api-client';
@@ -320,13 +320,26 @@ export function TournamentOpsPickerClient() {
   if (listFailed) {
     const failed = listFailedQuery !== undefined ? listFailedQuery.error : leagues.error;
     return (
-      <ErrorState
-        message={extractErrorMessage(failed, '대회·리그 목록을 불러오지 못했어요.')}
-        onRetry={() => {
-          for (const query of tournamentQueries) void query.refetch();
-          void leagues.refetch();
-        }}
-      />
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)]">
+        <AdminEmpty
+          role="alert"
+          icon={<AlertCircle size={40} className="text-[var(--red700)]" />}
+          title="오류가 발생했어요"
+          description={extractErrorMessage(failed, '대회·리그 목록을 불러오지 못했어요.')}
+          action={
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                for (const query of tournamentQueries) void query.refetch();
+                void leagues.refetch();
+              }}
+            >
+              다시 시도하기
+            </AdminButton>
+          }
+        />
+      </div>
     );
   }
 

@@ -130,18 +130,18 @@ describe('TournamentOverviewSection — 채워야 할 설정', () => {
 
     const primary = within(checklist())
       .getAllByRole('link')
-      .filter((link) => link.className.includes('tm-btn-primary'));
+      .filter((link) => link.className.includes('bg-[var(--blue500)]'));
     expect(primary).toHaveLength(1);
     expect(primary[0]).toHaveTextContent('장소 정하기');
-    // 두 번째 필요 항목은 글자 링크다.
-    expect(within(row('정산 계좌')).getByRole('link').className).not.toContain('tm-btn');
+    // 두 번째 필요 항목은 고스트 링크다.
+    expect(within(row('정산 계좌')).getByRole('link').className).not.toContain('bg-[var(--blue500)]');
     expect(within(row('정산 계좌')).getByRole('link')).toHaveTextContent('계좌 입력하기');
   });
 
   it('필요 항목이 없으면 주 버튼이 없다', () => {
     renderWith({ operationCounts: { registrations: 5, fixtures: 12, announcements: 0 } });
     expect(within(checklist()).queryByRole('link', { name: /정하기|입력하기/ })).not.toBeInTheDocument();
-    expect(within(checklist()).getAllByRole('link').every((link) => !link.className.includes('tm-btn-primary'))).toBe(true);
+    expect(within(checklist()).getAllByRole('link').every((link) => !link.className.includes('bg-[var(--blue500)]'))).toBe(true);
   });
 
   it('초안은 기본값 확인 항목과 안내 한 줄을 보이고 접수 중에는 기본값 확인이 없다', () => {

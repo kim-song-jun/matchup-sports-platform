@@ -860,17 +860,18 @@ export default function LeagueMatchFixturesClient({
   // 대진이 있든 없든 같은 자리(보드·목록 공통)에 둔다 — 한 경기씩 운영하는 리그는 이게 주 입구라 접이식 안에 숨기면 매번 찾아 들어가야 한다.
   const manualFixtureEntry = (
     <div className="mb-3 flex flex-wrap items-center gap-3">
-      <button
+      <AdminButton
         type="button"
+        variant="secondary"
+        size="md"
         onClick={openAddFixture}
         // **팀을 못 고르는 모달을 열지 않는다.** 홈·어웨이를 골라야 하는데 참가팀이
         // 아직 안 왔거나(로딩) 2팀 미만이면, 열어 봐야 빈 피커 두 개만 보이고 저장은
         // 항상 막힌다 — 빈 약속이다. 그 상태를 버튼 옆에서 먼저 말한다.
         disabled={!canAddManualFixture || leagueEnded}
-        className="min-h-[44px] rounded-xl border border-[var(--border)] px-4 text-sm font-semibold text-[var(--text-strong)] disabled:opacity-50"
       >
         경기 추가
-      </button>
+      </AdminButton>
       <span className="text-xs text-[var(--text-muted)]">
         {manualFixtureHint(canAddManualFixture, leagueEnded)}
       </span>
@@ -1178,9 +1179,8 @@ export default function LeagueMatchFixturesClient({
             ]}
           />
 
-          {/* 참가 신청 · 참가팀 · 대진 관리 — 리그를 만들 때와 팀 구성이 바뀔 때만 여는 것들을 표 아래
-              접이식 한 곳에 모았다. 예전엔 이것들이 대진 표 위에 펼쳐져(재생성은 주황 채움 상자로) 평소 할 일
-              (콘솔 열기·결과 확정)보다 눈에 띄었다. */}
+          {/* 참가팀 · 대진 관리 — 리그를 만들 때와 팀 구성이 바뀔 때만 여는 것들을 표 아래
+              접이식 한 곳에 모았다. 참가 신청은 상단 '신청 관리' 탭에서 바로 다룬다. */}
           <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
             <button
               type="button"
@@ -1190,7 +1190,7 @@ export default function LeagueMatchFixturesClient({
               className="flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-2 text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               <span className="min-w-0">
-                <span className="block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">참가 신청 · 참가팀 · 대진 관리</span>
+                <span className="block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">참가팀 · 대진 관리</span>
                 <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                   리그를 만들 때와 팀 구성이 바뀔 때만 열어요. 일정 수정·몰수패·취소는 각 행의 ⋯ 에 있어요.
                 </span>
@@ -1206,29 +1206,22 @@ export default function LeagueMatchFixturesClient({
             </button>
             {manageOpen ? (
               <div id="fixture-manage-panel" className="px-4 pb-4">
-          {/* 참가 신청 관리 — 사용자 A안(FE-3). BE 는 진작에 `open-registration` 을 갖고
-              있었는데 **부르는 화면이 없어** 리그는 신청을 열 방법이 API 직접 호출뿐이었다.
-              목록은 대회 `RegistrationsTab` 을 그대로 재사용한다 — 어드민 신청 API 는 이미
-              리그를 받으므로(`ALL_COMPETITION_KINDS`) 리그 id 를 그대로 넘기면 된다.
-              A안 범위는 "신청 열기 + 목록" 이다. 그 밖의 화면을 새로 만들지 않는다. */}
-          <LeagueRegistrationSummary
-            leagueId={leagueId}
-            status={series.lifecycleStatus}
-            registrationOpen={series?.registrationOpen ?? false}
-            registrationDeadlineAt={series?.registrationDeadlineAt ?? null}
-          />
+                {teamManagementCard}
 
-          {teamManagementCard}
-
-          {/* 우천 순연 재편성·대체 경기는 대진이 **이미 있는** 리그에서 필요하므로 분기 밖에 둔다. */}
-              {/* R13: 대진 재생성 — 기존 대진을 전부 취소하고 같은 팀 로스터로 새로 만드는
-                  파괴적 조작이라, 위 생성 폼과 시각 구분되게 amber 톤 카드에 담는다. */}
-              <div className="tm-on-tint rounded-2xl border border-[var(--tint-orange-border)] bg-[var(--tint-orange)]/75 p-4">
-                <p className="mb-2 text-sm font-semibold text-[var(--orange700)]">대진 재생성</p>
-                <p className="mb-3 text-xs text-[var(--text-muted)]">
-                  팀 구성이 바뀌었거나 주차·요일을 다시 정해야 하면, 아래 설정으로 기존 대진을 전부
-                  취소하고 새로 만들어요. 공식 결과가 확정된 대진이 하나라도 있으면 만들 수 없어요.
-                </p>
+                {/* R13: 대진 재생성 — 기존 대진을 전부 취소하고 같은 팀 로스터로 새로 만드는
+                    파괴적 조작이라, 순백 카드 위에 시맨틱 경고 배지로 위험성을 구분한다. */}
+                <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <p className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">대진 재생성</p>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--tint-orange-border)] bg-[var(--tint-orange)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--orange700)]">
+                      <AlertTriangle size={12} aria-hidden="true" />
+                      주의 · 기존 대진 취소
+                    </span>
+                  </div>
+                  <p className="mb-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                    팀 구성이 바뀌었거나 주차·요일을 다시 정해야 하면, 아래 설정으로 기존 대진을 전부
+                    취소하고 새로 만들어요. 공식 결과가 확정된 대진이 하나라도 있으면 만들 수 없어요.
+                  </p>
                 <RoundRobinConfigGrid
                   mode="regenerate"
                   teamCount={teamCount}
@@ -1471,11 +1464,11 @@ function RemoveTeamConfirmModal({
   onConfirm: () => void;
   onClose: () => void;
 }) {
-  const { dialogRef, initialFocusRef, onBackdropClick, mounted, closing } = useModalA11y<HTMLButtonElement>({ open, onClose, pending });
+  const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending });
   if (!mounted) return null;
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] tm-modal-scrim${closing ? ' is-closing' : ''}`}
       onClick={onBackdropClick}
     >
       <div
@@ -1514,23 +1507,12 @@ function RemoveTeamConfirmModal({
               : '리그 로스터에서 이 팀을 빼요.'}
           </p>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={pending}
-              className="min-h-[44px] rounded-xl border border-[var(--border-strong)] px-4 text-sm font-semibold text-[var(--text-strong)] disabled:opacity-50"
-            >
+            <AdminButton type="button" variant="secondary" size="md" onClick={onClose} disabled={pending}>
               취소
-            </button>
-            <button
-              ref={initialFocusRef}
-              type="button"
-              onClick={onConfirm}
-              disabled={pending}
-              className="min-h-[44px] rounded-xl bg-[var(--button-fill-warning)] px-4 text-sm font-semibold text-white hover:bg-[var(--button-fill-warning-hover)] transition-colors disabled:opacity-50"
-            >
+            </AdminButton>
+            <AdminButton type="button" variant="danger" size="md" onClick={onConfirm} disabled={pending}>
               {pending ? '제외하는 중…' : '제외'}
-            </button>
+            </AdminButton>
           </div>
         </div>
       </div>
@@ -1748,14 +1730,16 @@ function RoundRobinConfigGrid({
           미리보기
         </AdminButton>
         {isRegen ? (
-          <button
+          <AdminButton
             type="button"
+            variant="danger"
+            size="md"
             onClick={onPrimaryAction}
             disabled={primaryDisabled}
-            className="min-h-[44px] flex-[1.6] rounded-xl bg-[var(--button-fill-warning)] px-4 tm-text-body-sm font-semibold text-white hover:bg-[var(--button-fill-warning-hover)] transition-colors disabled:opacity-50 md:flex-none"
+            className="flex-[1.6] md:flex-none"
           >
             대진 재생성
-          </button>
+          </AdminButton>
         ) : (
           <AdminButton
             type="button"
@@ -1859,7 +1843,7 @@ function PreviewTimingRow({
       >
         {weekday !== null ? `${weekday} ${range}` : range}
       </span>
-      <span aria-hidden="true" className="h-5 w-[3px] shrink-0 rounded bg-blue-500/60" />
+      <span aria-hidden="true" className="h-5 w-[3px] shrink-0 rounded bg-[var(--blue500)]/60" />
       <span className="text-[var(--text-strong)]">
         {teamNameById.get(fixture.homeTeamId) ?? '홈팀'} vs {teamNameById.get(fixture.awayTeamId) ?? '원정팀'}
       </span>
@@ -1998,13 +1982,14 @@ function TimingSuggestionRow({
           <> — {dayOffsetLabel(suggestion.plan.daysLater)}{suggestion.plan.lastGameEndTime} 종료</>
         )}
       </span>
-      <button
+      <AdminButton
         type="button"
+        variant="secondary"
+        size="sm"
         onClick={() => onApply(suggestion.gamesPerDay)}
-        className="min-h-[36px] rounded-lg border border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--text-strong)] hover:border-blue-500 hover:text-[var(--blue700)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
       >
         이대로 적용
-      </button>
+      </AdminButton>
     </div>
   );
 }

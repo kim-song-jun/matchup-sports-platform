@@ -12,6 +12,7 @@ import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import { useAdminVisibilityParam } from '../use-admin-visibility-param';
 import {
+  AdminButton,
   AdminPageHeader,
   AdminDataTable,
   AdminLinkButton,
@@ -216,7 +217,7 @@ function AdminTournamentsPageContent() {
                 key: 'registrationCount',
                 header: '참가팀',
                 align: 'center',
-                width: 'w-[60px]',
+                width: 'min-w-[76px] w-[80px]',
                 render: (row) => (
                   <span className="tabular-nums text-[var(--text-muted)]">{row.registrationCount}</span>
                 ),
@@ -225,7 +226,7 @@ function AdminTournamentsPageContent() {
                 key: 'entryFee',
                 header: '참가비',
                 align: 'right',
-                width: 'w-[84px]',
+                width: 'min-w-[96px] w-[104px]',
                 render: (row) => (
                   <span className="tabular-nums whitespace-nowrap text-[var(--text-muted)]">
                     {formatEntryFee(row.entryFee)}
@@ -282,19 +283,14 @@ function AdminTournamentsPageContent() {
             <p className="text-[length:var(--font-size-label)] text-[var(--red700)]" role="alert">
               {extractErrorMessage(error, '목록을 불러오지 못했어요.')}
             </p>
-            <button
-              type="button"
+            <AdminButton
+              variant="secondary"
+              size="md"
               onClick={() => void refetch()}
               disabled={isFetching}
-              className={[
-                'h-[44px] px-6 rounded-xl text-[length:var(--font-size-label)] font-semibold transition-colors',
-                'border border-[var(--border)] text-[var(--text-body)] bg-[var(--card-surface)] hover:bg-[var(--surface-soft)]',
-                'disabled:opacity-50',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-              ].join(' ')}
             >
               {isFetching ? '불러오는 중…' : '다시 시도'}
-            </button>
+            </AdminButton>
           </div>
         )}
 

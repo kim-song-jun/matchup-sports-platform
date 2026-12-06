@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation';
 import { v1Post } from '@/lib/api-client';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
-import { SectionTitle } from '@/components/v1-ui/primitives';
 import { AdminButton } from './admin-button';
 
 export function MemberBracketPreviewButton({ userId, enabled }: { userId: string; enabled: boolean }) {
@@ -47,7 +46,7 @@ export function MemberBracketPreviewButton({ userId, enabled }: { userId: string
   }
   return (
     <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
-      <SectionTitle title="대진표 화면 조회" compact />
+      <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">대진표 화면 조회</h2>
       <p className="mt-2 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
         선택한 회원의 팀 정보로 대진표를 10분간 조회해요. 확인 사유와 열람 기록이 남아요.
       </p>

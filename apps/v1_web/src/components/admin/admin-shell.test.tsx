@@ -4,8 +4,10 @@ import { AdminShell } from './admin-shell';
 import { AdminTabNav } from '@/components/admin/admin-tab-nav';
 import { TAB_CONTAINER_SELECTOR, TAB_LINK_SELECTOR } from '@/components/v1-ui/navigation-tab-selectors';
 
+const pathnameState = vi.hoisted(() => ({ current: '/admin' }));
+
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/admin',
+  usePathname: () => pathnameState.current,
   // CommandPalette(전역 검색)가 셸에 포함되면서 useRouter도 필요해졌다
   useRouter: () => ({ push: vi.fn() }),
 }));
@@ -23,6 +25,7 @@ describe('AdminShell pending badges', () => {
   afterEach(() => {
     badgeCounts.inquiries = 0;
     badgeCounts.teamMatches = 0;
+    pathnameState.current = '/admin';
   });
 
   it('attaches each count to its own menu item', () => {
@@ -279,5 +282,13 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
     expect(expandBtn).toHaveAttribute('aria-pressed', 'true');
     expect(ancestorClasses(expandBtn)).toContain('[--admin-sidebar-width:64px]');
     expect(window.localStorage.getItem('teameet.admin.sidebarCollapsed')).toBe('1');
+  });
+
+  it('/admin/reports/teams 경로에서는 섹션 라벨이 "신고 누적 팀"으로 표시된다', () => {
+    pathnameState.current = '/admin/reports/teams';
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    expect(screen.getAllByText('신고 누적 팀').length).toBeGreaterThan(0);
+    expect(screen.queryByText('관리')).toBeNull();
   });
 });

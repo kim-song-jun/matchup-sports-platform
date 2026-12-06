@@ -193,14 +193,15 @@ function KeyFieldFooter({
         <span className="text-[length:var(--font-size-micro)] font-semibold text-[var(--red700)]">
           삭제 예정 — 저장하면 이 키가 삭제되고 환경변수 값(또는 미설정)으로 되돌아가요.
         </span>
-        <button
+        <AdminButton
           type="button"
+          variant="secondary"
+          size="sm"
           onClick={onCancelDelete}
           disabled={disabled}
-          className="shrink-0 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)] underline hover:text-[var(--text-body)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           취소
-        </button>
+        </AdminButton>
       </div>
     );
   }
@@ -209,14 +210,17 @@ function KeyFieldFooter({
     <div className="flex items-center justify-between gap-2">
       <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{sourceText}</span>
       {canWrite && canDelete ? (
-        <button
+        <AdminButton
           type="button"
+          variant="ghost"
+          size="sm"
+          icon={<X size={12} aria-hidden="true" />}
           onClick={onDelete}
           disabled={disabled}
-          className="inline-flex shrink-0 items-center gap-1 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)] hover:text-[var(--red700)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="text-[var(--text-muted)] hover:text-[var(--red700)]"
         >
-          <X size={12} aria-hidden="true" />이 키 삭제
-        </button>
+          이 키 삭제
+        </AdminButton>
       ) : null}
     </div>
   );

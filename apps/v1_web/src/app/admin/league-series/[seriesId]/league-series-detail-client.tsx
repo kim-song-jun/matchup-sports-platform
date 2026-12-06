@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { AdminButton, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminPageSkeleton, AdminLeagueStatePill, AdminStatusPill, AdminToasts, useAdminToast } from '@/components/admin';
 import { PromotionCommitPanel } from '@/components/admin/promotion-commit-panel';
 import { SeasonSeedPanel } from '@/components/admin/season-seed-panel';
@@ -127,13 +126,13 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
         action={
           <div className="flex flex-wrap items-center gap-2">
             <AdminStatusPill status={series.state} />
-            <AdminLinkButton href="/admin/league-matches?tab=series" variant="secondary" size="sm">
+            <AdminLinkButton href="/admin/league-matches?tab=series" variant="secondary" size="md">
               리그 체계 목록
             </AdminLinkButton>
             {/* 수정 화면으로 가는 유일한 진입점이다 — 이 링크가 없으면 이름 오타나 승강 규칙을
                 고칠 방법이 아예 없다(PATCH API·훅은 완성돼 있는데 소비처가 0개였다, 감사 H-8). */}
             {canWrite ? (
-              <AdminLinkButton href={`/admin/league-series/${series.id}/edit`} variant="secondary" size="sm">
+              <AdminLinkButton href={`/admin/league-series/${series.id}/edit`} variant="secondary" size="md">
                 수정
               </AdminLinkButton>
             ) : null}
@@ -207,7 +206,7 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
                 {season.tiers.map((tier) => (
                   <li
                     key={tier.leagueId}
-                    className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]/70 p-3"
+                    className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">
@@ -215,12 +214,14 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
                       </span>
                       <AdminLeagueStatePill state={tier.state} />
                     </div>
-                    <Link
+                    <AdminLinkButton
                       href={`/admin/league-matches/${tier.leagueId}`}
-                      className="mt-2 block min-h-[44px] truncate py-3 text-sm font-semibold text-[var(--blue700)]"
+                      variant="ghost"
+                      size="sm"
+                      className="mt-2 -mx-2 max-w-full justify-start px-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--blue700)]"
                     >
-                      {tier.title}
-                    </Link>
+                      <span className="truncate">{tier.title}</span>
+                    </AdminLinkButton>
                     <p className="mt-1 text-xs text-[var(--text-muted)]">{tier.teamCount}팀</p>
                   </li>
                 ))}

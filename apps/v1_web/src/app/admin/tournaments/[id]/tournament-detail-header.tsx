@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Activity, ChevronLeft, Ellipsis } from 'lucide-react';
+import { AdminButton, AdminLinkButton } from '@/components/admin';
 import { ActionMenu } from '@/components/v1-ui/action-menu';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import type { TournamentStatusAdvance } from './tournament-admin-context';
@@ -47,17 +48,17 @@ export function TournamentDetailHeader({
     firstRightControl === control ? 'lg:ml-auto' : '';
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2 xl:flex-nowrap">
+    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-2">
       <Link
         href={listHref}
         aria-label={listLabel}
-        className={`order-1 -ml-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] ${FOCUS_RING}`}
+        className={`order-1 -ml-2 inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] ${FOCUS_RING}`}
       >
         <ChevronLeft size={24} aria-hidden="true" />
       </Link>
 
-      <div className="order-2 min-w-0 flex-1 lg:flex-initial">
-        <h1 className="truncate text-[length:var(--font-size-subhead)] font-bold tracking-[-0.025em] text-[var(--text-strong)] md:text-[length:var(--font-size-title-lg)]">
+      <div className="order-2 min-w-0 flex-1 lg:flex-initial lg:max-w-full">
+        <h1 className="truncate lg:whitespace-normal lg:overflow-visible lg:text-clip lg:break-keep text-[length:var(--font-size-subhead)] font-bold tracking-[-0.025em] text-[var(--text-strong)] md:text-[length:var(--font-size-title-lg)]">
           {title}
         </h1>
         <p className="truncate text-[length:var(--font-size-label)] text-[var(--text-muted)]">{meta}</p>
@@ -76,7 +77,7 @@ export function TournamentDetailHeader({
                 aria-expanded={expanded}
                 aria-haspopup={haspopup}
                 onClick={onToggle}
-                className={`inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] lg:border lg:border-[var(--list-row-border)] ${FOCUS_RING}`}
+                className={`inline-flex h-[40px] w-[40px] items-center justify-center rounded-xl text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] lg:border lg:border-[var(--list-row-border)] ${FOCUS_RING}`}
               >
                 <Ellipsis size={18} aria-hidden="true" />
               </button>
@@ -98,16 +99,16 @@ export function TournamentDetailHeader({
           </div>
         ) : null}
         {primaryAction ? (
-          <button
+          <AdminButton
             type="button"
+            variant={primaryAction.emphasis === 'primary' ? 'primary' : 'secondary'}
+            size="md"
             disabled={primaryAction.busy}
             onClick={primaryAction.onClick}
-            className={`tm-btn tm-btn-md whitespace-nowrap lg:order-4 ${pushRight('primary')} ${
-              primaryAction.emphasis === 'primary' ? 'tm-btn-primary' : 'tm-btn-outline'
-            }`}
+            className={`lg:order-4 ${pushRight('primary')}`}
           >
             {primaryAction.label}
-          </button>
+          </AdminButton>
         ) : null}
       </div>
     </div>
@@ -120,7 +121,7 @@ function LiveOpsButton({ href, label = '현장 운영', reasonLabel }: { href: s
       <button
         type="button"
         disabled
-        className="inline-flex min-h-[44px] flex-col items-start justify-center rounded-xl bg-[var(--surface-soft)] px-3 text-left text-[length:var(--font-size-label)] font-medium text-[var(--text-muted)]"
+        className="inline-flex min-h-[40px] flex-col items-start justify-center rounded-xl bg-[var(--surface-soft)] px-3 py-1 text-left text-[length:var(--font-size-label)] font-medium text-[var(--text-muted)]"
       >
         <span>{label}</span>
         <span className="text-[length:var(--font-size-micro)] font-normal">{reasonLabel}</span>
@@ -128,12 +129,14 @@ function LiveOpsButton({ href, label = '현장 운영', reasonLabel }: { href: s
     );
   }
   return (
-    <Link
+    <AdminLinkButton
       href={href}
-      className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] ${FOCUS_RING}`}
+      variant="secondary"
+      size="md"
+      icon={<Activity size={16} aria-hidden="true" className="hidden md:block" />}
+      className="border border-[var(--list-row-border)] bg-[var(--card-surface)] hover:bg-[var(--surface-soft)]"
     >
-      <Activity size={16} aria-hidden="true" className="hidden md:block" />
       {label}
-    </Link>
+    </AdminLinkButton>
   );
 }

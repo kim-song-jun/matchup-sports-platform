@@ -81,7 +81,7 @@ export function ReviewPolicyView() {
     <>
       <div className="max-w-[840px]">
         <section
-          className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)]"
+          className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)]"
           aria-label="후기 작성 가능 기간 설정"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--list-row-border)] px-5 py-4">
@@ -90,7 +90,7 @@ export function ReviewPolicyView() {
             </h2>
             {settings ? (
               <p
-                className="rounded-lg bg-[var(--surface-soft)] px-3 py-1.5 text-[length:var(--font-size-caption)] text-[var(--text-body)]"
+                className="rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-1.5 text-[length:var(--font-size-caption)] text-[var(--text-body)]"
                 aria-live="polite"
               >
                 현재 설정: <strong className="font-bold">{settings.reviewWindowLabel}</strong>
@@ -151,7 +151,7 @@ export function ReviewPolicyView() {
                     disabled={!canWrite || busy}
                     placeholder={isPending ? '불러오는 중...' : '168'}
                     aria-describedby="review-window-help"
-                    className="h-[44px] w-full max-w-[240px] rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                    className="h-[44px] w-full max-w-[240px] rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
                   />
                   <span id="review-window-help" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     {hoursInput && !isValid

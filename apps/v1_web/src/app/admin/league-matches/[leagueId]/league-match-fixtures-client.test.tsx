@@ -197,9 +197,9 @@ async function generateAndConfirm() {
   fireEvent.click(within(dialog).getByRole('button', { name: '대진 만들기' }));
 }
 
-/** 대진이 이미 있는 리그의 "참가 신청 · 참가팀 · 대진 관리" 접이식을 연다(F51) — 기본은 접혀 있다. */
+/** 대진이 이미 있는 리그의 "참가팀 · 대진 관리" 접이식을 연다(F51) — 기본은 접혀 있다. */
 function openFixtureManage() {
-  const trigger = screen.getByRole('button', { name: /^참가 신청 · 참가팀 · 대진 관리/ });
+  const trigger = screen.getByRole('button', { name: /^참가팀 · 대진 관리/ });
   if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
 }
 
@@ -1389,7 +1389,7 @@ describe('LeagueMatchFixturesClient', () => {
 
   // Task 180 G6(F51) — 거의 안 쓰는 파괴적 조작(재생성)이 대진 목록 위에서 가장 눈에 띄던 것을
   // 표 아래 접이식으로 내렸다.
-  describe('참가 신청 · 참가팀 · 대진 관리 접이식', () => {
+  describe('참가팀 · 대진 관리 접이식', () => {
     function renderWithFixtures() {
       useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
       useV1AdminLeagueMatchMock.mockReturnValue({
@@ -1414,7 +1414,7 @@ describe('LeagueMatchFixturesClient', () => {
     it('기본은 접혀 있어 재생성 버튼이 화면에 없고, 열면 나타난다', () => {
       renderWithFixtures();
 
-      const trigger = screen.getByRole('button', { name: /^참가 신청 · 참가팀 · 대진 관리/ });
+      const trigger = screen.getByRole('button', { name: /^참가팀 · 대진 관리/ });
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
       // 접혀 있는 동안은 재생성·참가팀 관리가 화면에 없다. 경기 추가는 접이식 밖이라 늘 보인다.
       expect(screen.queryByRole('button', { name: '대진 재생성' })).toBeNull();
@@ -1435,7 +1435,7 @@ describe('LeagueMatchFixturesClient', () => {
       renderWithFixtures();
 
       const table = screen.getAllByRole('table')[0];
-      const trigger = screen.getByRole('button', { name: /^참가 신청 · 참가팀 · 대진 관리/ });
+      const trigger = screen.getByRole('button', { name: /^참가팀 · 대진 관리/ });
       expect(table.compareDocumentPosition(trigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
   });

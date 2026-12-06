@@ -30,7 +30,7 @@ const DEFAULT_START_HOUR = 8;
 const DEFAULT_END_HOUR = 22;
 const HOUR_HEIGHT_PX = 112;
 const PX_PER_MIN = HOUR_HEIGHT_PX / 60;
-const MIN_SLOT_DURATION_MIN = 56; // ~99px visual card slot so badge, title/score, and footer action never clip
+const MIN_SLOT_DURATION_MIN = 60; // 106px visual card slot without causing 60-min staggered matches to collide into extra lanes
 const SNAP_STEP_MIN = 30;
 
 function parseMinutes(hhmm: string | null | undefined): number | null {
@@ -376,7 +376,7 @@ export function OperationsTimeline({
                           top: `${ev.topPx}px`,
                           height: `${ev.heightPx}px`,
                           left: `${leftPct}%`,
-                          width: `calc(${widthPct}% - 4px)`,
+                          width: `calc(${widthPct}% - ${ev.laneCount > 1 ? 2 : 4}px)`,
                         }}
                         className={`absolute z-10 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
                       >

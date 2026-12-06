@@ -179,9 +179,11 @@ function TeamGoalkeepers({ registrationId }: { registrationId: string }) {
   const { data, isPending, isError, error, refetch } = useV1AdminTournamentPlayers(registrationId);
   if (isPending) return <span>등록 GK 조회 중…</span>;
   if (isError || !data) return (
-    <span className="block">
-      {extractErrorMessage(error, '등록 GK를 불러오지 못했어요.')}
-      <button type="button" onClick={() => void refetch()} className="min-h-[44px] px-2 text-[var(--blue500)] font-semibold">GK 다시 시도</button>
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span>{extractErrorMessage(error, '등록 GK를 불러오지 못했어요.')}</span>
+      <AdminButton variant="ghost" size="sm" onClick={() => void refetch()} className="text-[var(--blue700)]">
+        GK 다시 시도
+      </AdminButton>
     </span>
   );
   const goalkeepers = data.players.filter((player) => player.goalkeeper && !player.removedAt);
@@ -309,7 +311,7 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
               return (
                 <div
                   key={team.key}
-                  className="grid grid-cols-[minmax(96px,152px)_1fr_auto] items-center gap-3 sm:gap-4"
+                  className="grid grid-cols-[minmax(112px,200px)_1fr_auto] items-center gap-3 sm:gap-4"
                 >
                   <span className="truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]" title={team.teamName}>
                     {team.teamName}

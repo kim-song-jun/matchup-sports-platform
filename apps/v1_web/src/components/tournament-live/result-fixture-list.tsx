@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { ScopedLink as Link } from '@/components/providers/navigation-scope';
+import { AdminLinkButton } from '@/components/admin/admin-button';
 import { ResultListBadge, WarningBadge } from '@/components/tournament-ops/badges';
 import { formatGameResultScoreWithPenalties, readGameResultScore } from '@/lib/game-result-score';
 import { kstTimeLabel } from './ops-board-model';
@@ -88,11 +88,11 @@ export function ResultFixtureList({ pending, confirmed, voided, selectedFixtureI
           확정 대기 {pending.length}
         </h2>
         {pending.length === 0 ? (
-          <div className="flex flex-col items-start gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 py-3">
+          <div className="flex flex-col items-start gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-3">
             <p className="font-medium text-[var(--text-strong)]">지금 확정할 결과가 없어요</p>
-            <Link href={boardHref} className="inline-flex min-h-11 items-center text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] underline underline-offset-2">
+            <AdminLinkButton href={boardHref} variant="accent" size="sm">
               운영 보드로 가기
-            </Link>
+            </AdminLinkButton>
           </div>
         ) : (
           <ul className="flex flex-col gap-2" role="list">

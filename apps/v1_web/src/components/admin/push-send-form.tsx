@@ -25,7 +25,7 @@ function segmentButtonClass(active: boolean) {
     'inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-xl text-[length:var(--font-size-body-sm)] font-semibold whitespace-nowrap transition-colors',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
     active
-      ? 'bg-blue-500 text-white'
+      ? 'bg-[var(--blue500)] text-white'
       : 'tm-on-tint bg-[var(--surface-soft)] text-[var(--text-muted)] hover:bg-[var(--grey300)]',
   ].join(' ');
 }
@@ -55,6 +55,12 @@ function BulkConfirmModal({ open, pending, title, actionLabel, audienceLabel, ge
     closing,
   } = useModalA11y<HTMLButtonElement>({ open, onClose, pending });
 
+  useEffect(() => {
+    if (!open) return;
+    confirmButtonRef.current =
+      panelRef.current?.querySelector<HTMLButtonElement>('[data-confirm-button="true"]:not([disabled])') ?? null;
+  }, [open, confirmButtonRef, panelRef]);
+
   if (!mounted) return null;
 
   // 인원을 모르는 상태(조회 중·실패)로 되돌릴 수 없는 발송을 누르게 두지 않는다 — 실패하면 닫고 폼의 '다시 세기'로 센 뒤 다시 연다.
@@ -67,7 +73,7 @@ function BulkConfirmModal({ open, pending, title, actionLabel, audienceLabel, ge
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
       onClick={onBackdropClick}
     >
       <div
@@ -115,23 +121,25 @@ function BulkConfirmModal({ open, pending, title, actionLabel, audienceLabel, ge
         </div>
 
         <div className="flex items-center gap-2 px-5 pb-5">
-          <button
+          <AdminButton
             type="button"
+            variant="secondary"
             onClick={() => !pending && onClose()}
             disabled={pending}
-            className="tm-on-tint flex-1 h-[48px] rounded-xl text-[length:var(--font-size-body)] font-semibold text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+            className="flex-1"
           >
             취소
-          </button>
-          <button
-            ref={confirmButtonRef}
+          </AdminButton>
+          <AdminButton
             type="button"
+            variant="danger"
+            data-confirm-button="true"
             onClick={onConfirm}
             disabled={pending || !countKnown}
-            className="flex-1 h-[48px] rounded-xl text-[length:var(--font-size-body)] font-semibold bg-red-500 text-white hover:bg-red-600 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+            className="flex-1"
           >
             {pending ? '발송 중…' : actionLabel}
-          </button>
+          </AdminButton>
         </div>
       </div>
     </div>
@@ -374,7 +382,7 @@ export function PushSendForm() {
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start"
+        className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start"
       >
         <div className="flex flex-col gap-5 bg-[var(--card-surface)] border border-[var(--border)] rounded-xl p-5 md:p-6">
           {/* Target toggle */}
@@ -544,7 +552,7 @@ export function PushSendForm() {
           </AdminButton>
         </div>
 
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-6" aria-label="미리보기 및 예상 대상">
+        <aside className="flex flex-col gap-4 xl:sticky xl:top-6" aria-label="미리보기 및 예상 대상">
           <div className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
             <PushNotificationPreview
               title={trimmedTitle || '알림 제목을 입력해 주세요.'}
@@ -577,13 +585,15 @@ export function PushSendForm() {
                         (audienceQuery.data.noticeOff > 0 ? ` (공지 알림을 끈 ${audienceQuery.data.noticeOff.toLocaleString()}명 제외)` : '')
                       : '예상 인원을 세는 중이에요…'}
                 {audienceQuery.isError && (
-                  <button
+                  <AdminButton
                     type="button"
+                    variant="secondary"
+                    size="sm"
                     onClick={() => void audienceQuery.refetch()}
-                    className="ml-2 min-h-[44px] px-2 underline focus-visible:outline-2 focus-visible:outline-blue-500"
+                    className="ml-2"
                   >
                     다시 세기
-                  </button>
+                  </AdminButton>
                 )}
               </p>
             </div>

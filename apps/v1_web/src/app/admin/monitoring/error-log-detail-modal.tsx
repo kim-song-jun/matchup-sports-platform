@@ -187,7 +187,7 @@ export function ErrorLogDetailModal({ id, open, onClose }: ErrorLogDetailModalPr
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px]"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px]"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
@@ -358,7 +358,7 @@ function MetaRow({ label, value, mono }: { label: string; value: string; mono?: 
 
 function CodeBlock({ content }: { content: string }) {
   return (
-    <pre className="overflow-x-auto max-h-[280px] overflow-y-auto rounded-xl bg-[var(--grey100)] border border-[var(--border)] p-3 text-[length:var(--font-size-caption)] font-mono text-[var(--text-body)] whitespace-pre">
+    <pre className="overflow-x-auto max-h-[280px] overflow-y-auto rounded-xl bg-[var(--surface-soft)] border border-[var(--border)] p-3 text-[length:var(--font-size-caption)] font-mono text-[var(--text-body)] whitespace-pre">
       {content}
     </pre>
   );

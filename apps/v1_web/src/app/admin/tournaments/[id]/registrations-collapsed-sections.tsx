@@ -2,8 +2,8 @@
 
 import { ChevronDown } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
+import { AdminButton } from '@/components/admin/admin-button';
 import { AdminStatusPill } from '@/components/admin/admin-status-pill';
-import { Button } from '@/components/v1-ui/button';
 import type { V1AdminTournamentRegistration } from '@/types/api';
 import { CancelReasonLines, registrationMetaText } from './registration-row-parts';
 import { RegistrationRowMenu } from './registration-row-menu';
@@ -102,18 +102,18 @@ export function RegistrationsWaitlistCancelledSection({
                 {row.status === 'cancelled' ? <CancelReasonLines registration={row} /> : null}
               </div>
               {confirmable ? (
-                <Button
+                <AdminButton
                   size="sm"
                   variant="primary"
                   disabled={ctx.busy || ctx.admissionsBlockedReason !== null}
                   onClick={() => handlers.onConfirm(row)}
                 >
                   확정
-                </Button>
+                </AdminButton>
               ) : (
-                <Button size="sm" variant="outline" onClick={() => handlers.onViewRoster(row)}>
+                <AdminButton size="sm" variant="secondary" onClick={() => handlers.onViewRoster(row)}>
                   명단 보기
-                </Button>
+                </AdminButton>
               )}
               <RegistrationRowMenu registration={row} ctx={ctx} handlers={handlers} />
             </li>
@@ -147,9 +147,9 @@ export function RegistrationsDraftSection({
                 {registrationMetaText(row, ['applied'])}
               </p>
             </div>
-            <Button size="sm" variant="outline" onClick={() => handlers.onViewRoster(row)}>
+            <AdminButton size="sm" variant="secondary" onClick={() => handlers.onViewRoster(row)}>
               명단 보기
-            </Button>
+            </AdminButton>
             <RegistrationRowMenu registration={row} ctx={ctx} handlers={handlers} />
           </li>
         ))}

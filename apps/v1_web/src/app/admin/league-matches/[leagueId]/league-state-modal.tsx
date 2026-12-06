@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useV1ChangeLeagueState } from '@/hooks/use-v1-api';
 import { leagueStateLabel } from '@/lib/v1-status-labels';
@@ -106,7 +106,7 @@ export function LeagueStateModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 sm:items-center sm:p-4" onClick={onBackdropClick}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] sm:items-center sm:p-4" onClick={onBackdropClick}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -127,7 +127,7 @@ export function LeagueStateModal({
                 key={option.state}
                 className={[
                   'flex min-h-[var(--size-touch-min)] items-start gap-3 rounded-xl border px-3 py-3',
-                  target === option.state ? 'border-blue-500 bg-[var(--blue50)]' : 'border-[var(--border)]',
+                  target === option.state ? 'border-[var(--blue500)] bg-[var(--blue50)]' : 'border-[var(--border)]',
                   disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
                 ].join(' ')}
               >
@@ -138,7 +138,7 @@ export function LeagueStateModal({
                   checked={target === option.state}
                   disabled={disabled || changeState.isPending}
                   onChange={() => setTarget(option.state)}
-                  className="mt-1 h-4 w-4 accent-blue-600"
+                  className="mt-1 h-4 w-4 accent-[var(--blue600)]"
                 />
                 <span className="min-w-0">
                   <span className="block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
@@ -163,7 +163,7 @@ export function LeagueStateModal({
             rows={3}
             onChange={(event) => setReason(event.target.value)}
             disabled={changeState.isPending}
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>
         {error ? (
@@ -172,12 +172,12 @@ export function LeagueStateModal({
           </p>
         ) : null}
         <div className="flex gap-2">
-          <Button variant="outline" block onClick={onClose} disabled={changeState.isPending}>
+          <AdminButton variant="secondary" size="md" className="flex-1" onClick={onClose} disabled={changeState.isPending}>
             취소
-          </Button>
-          <Button variant="primary" block onClick={submit} disabled={!canSubmit} loading={changeState.isPending}>
-            {startOnly ? '리그 시작하기' : '바꾸기'}
-          </Button>
+          </AdminButton>
+          <AdminButton variant="primary" size="md" className="flex-1" onClick={submit} disabled={!canSubmit || changeState.isPending}>
+            {changeState.isPending ? '바꾸는 중…' : startOnly ? '리그 시작하기' : '바꾸기'}
+          </AdminButton>
         </div>
       </div>
     </div>

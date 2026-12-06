@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { useTournamentPeriodSettings } from '@/hooks/use-tournament-period-settings';
 import { useV1AdminTournament, useV1LineupSizeOptions, useV1MasterSports } from '@/hooks/use-v1-api';
 import { josa } from '@/lib/korean';
@@ -61,9 +61,9 @@ export function TournamentInfoSection() {
           <span className="min-w-0 flex-1 basis-48">{josa(joinLabels(needs), ['이', '가'])} 비어 있어요.</span>
           {canWrite
             ? needSections.map((key: TournamentInfoSectionKey) => (
-                <Button key={key} type="button" variant="ghost" size="sm" className="text-[var(--orange700)]" onClick={() => open(key)}>
+                <AdminButton key={key} variant="ghost" size="sm" className="text-[var(--orange700)]" onClick={() => open(key)}>
                   {TOURNAMENT_INFO_SECTION_META[key].title} 입력하기
-                </Button>
+                </AdminButton>
               ))
             : null}
         </div>

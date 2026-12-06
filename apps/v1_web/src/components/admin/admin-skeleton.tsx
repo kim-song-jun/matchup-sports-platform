@@ -92,3 +92,36 @@ export function AdminPageSkeleton() {
     </div>
   );
 }
+
+export function AdminDetailSkeleton() {
+  return (
+    <div className="animate-pulse">
+      <div className="mb-6">
+        <div className="h-3 bg-[var(--surface-soft)] rounded-lg w-24 mb-2" />
+        <div className="h-7 bg-[var(--surface-soft)] rounded-lg w-56" />
+      </div>
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-6 items-start">
+        <div className="space-y-4">
+          <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] p-5 space-y-3">
+            <div className="h-4 bg-[var(--surface-soft)] rounded-lg w-32" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="h-12 bg-[var(--surface-soft)] rounded-xl" />
+              <div className="h-12 bg-[var(--surface-soft)] rounded-xl" />
+              <div className="h-12 bg-[var(--surface-soft)] rounded-xl" />
+              <div className="h-12 bg-[var(--surface-soft)] rounded-xl" />
+            </div>
+          </div>
+          <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] p-5 space-y-3">
+            <div className="h-4 bg-[var(--surface-soft)] rounded-lg w-28" />
+            <div className="h-24 bg-[var(--surface-soft)] rounded-xl" />
+          </div>
+        </div>
+        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] p-5 space-y-3">
+          <div className="h-4 bg-[var(--surface-soft)] rounded-lg w-24" />
+          <div className="h-10 bg-[var(--surface-soft)] rounded-xl" />
+          <div className="h-10 bg-[var(--surface-soft)] rounded-xl" />
+        </div>
+      </div>
+    </div>
+  );
+}

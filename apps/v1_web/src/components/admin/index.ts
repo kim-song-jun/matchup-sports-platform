@@ -45,7 +45,9 @@ export {
   AdminKpiGridSkeleton,
   AdminListSkeleton,
   AdminTableSkeleton,
+  AdminBoardListSkeleton,
   AdminPageSkeleton,
+  AdminDetailSkeleton,
 } from './admin-skeleton';
 
 // ── Toast ─────────────────────────────────────────────────────────────────────

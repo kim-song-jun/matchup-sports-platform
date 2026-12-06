@@ -1,6 +1,7 @@
 'use client';
 
 import type { KeyboardEvent, ReactNode } from 'react';
+import { AdminButton } from './admin-button';
 import { AdminEmpty } from './admin-empty';
 import { PaginationBar, type PaginationBarProps } from '../v1-ui/pagination-bar';
 import { AdminListSkeleton } from './admin-skeleton';
@@ -118,7 +119,7 @@ export function AdminDataTable<T>({
   tableMaxWidth,
   fitContainer = false,
   dense = false,
-  stickyActions = true,
+  stickyActions = false,
   rowTone,
   onRowClick,
   rowClickLabel,
@@ -128,16 +129,12 @@ export function AdminDataTable<T>({
   // Error state
   if (error) {
     return (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-        <p className="text-sm text-[var(--red700)] font-medium">{error}</p>
+      <div className="bg-[var(--card-surface)] border-y border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
+        <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">{error}</p>
         {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="text-sm text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
+          <AdminButton size="sm" variant="secondary" onClick={onRetry}>
             다시 시도하기
-          </button>
+          </AdminButton>
         )}
       </div>
     );

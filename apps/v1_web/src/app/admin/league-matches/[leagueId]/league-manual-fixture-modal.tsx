@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import { AdminButton } from '@/components/admin';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
@@ -210,18 +211,19 @@ export function LeagueManualFixtureModal({
         <h2 id={`${id}-heading`} className="text-base font-semibold text-[var(--text-strong)]">
           {weekLabel ? `${weekLabel} 경기 추가` : '경기 추가'}
         </h2>
-        <button
+        <AdminButton
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={onClose}
           // 제출 중에는 취소 버튼과 **같이** 잠근다. 한쪽만 잠그면 운영자는 잠긴 버튼 옆의
           // 안 잠긴 버튼을 눌러 같은 이탈을 하게 된다.
           disabled={isSubmitting}
           aria-label="닫기"
-          className="tm-btn tm-btn-sm tm-btn-ghost"
-          style={{ minHeight: 44, minWidth: 44 }}
+          className="min-h-[44px] min-w-[44px] px-0"
         >
           ✕
-        </button>
+        </AdminButton>
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-4">
@@ -295,16 +297,17 @@ export function LeagueManualFixtureModal({
                       </option>
                     ))}
                   </select>
-                  <button
+                  <AdminButton
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     aria-label={`${nth} 홈·원정 바꾸기`}
                     title="홈·원정 바꾸기"
                     onClick={() => updateRow(row.key, { homeTeamId: row.awayTeamId, awayTeamId: row.homeTeamId })}
-                    className="tm-btn tm-btn-sm tm-btn-ghost"
-                    style={{ minHeight: 44, minWidth: 44 }}
+                    className="min-h-[44px] min-w-[44px] px-0"
                   >
                     ⇄
-                  </button>
+                  </AdminButton>
                   <select
                     aria-label={`${nth} 원정 팀`}
                     value={row.awayTeamId}
@@ -318,16 +321,17 @@ export function LeagueManualFixtureModal({
                       </option>
                     ))}
                   </select>
-                  <button
+                  <AdminButton
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     aria-label={`${nth} 지우기`}
                     onClick={() => setRows((current) => current.filter((candidate) => candidate.key !== row.key))}
                     disabled={rows.length === 1}
-                    className="tm-btn tm-btn-sm tm-btn-ghost disabled:opacity-40"
-                    style={{ minHeight: 44, minWidth: 44 }}
+                    className="min-h-[44px] min-w-[44px] px-0"
                   >
                     ✕
-                  </button>
+                  </AdminButton>
                 </div>
               );
             })}
@@ -387,24 +391,26 @@ export function LeagueManualFixtureModal({
       </div>
 
       <div className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 pt-4 pb-[calc(1rem+var(--v1-shell-safe-bottom,0px))] lg:pb-4">
-        <button
+        <AdminButton
           type="button"
+          variant="secondary"
+          size="md"
           onClick={onClose}
-          className="tm-btn tm-btn-md tm-btn-neutral flex-1"
-          style={{ minHeight: 44 }}
+          className="flex-1"
           disabled={isSubmitting}
         >
           취소
-        </button>
-        <button
+        </AdminButton>
+        <AdminButton
           type="button"
+          variant="primary"
+          size="md"
           onClick={() => void submit()}
-          className="tm-btn tm-btn-md tm-btn-primary flex-1 [--button-fill-primary:var(--static-blue)] [--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))]"
-          style={{ minHeight: 44 }}
+          className="flex-1"
           disabled={isSubmitting}
         >
           {isSubmitting ? '만드는 중…' : `경기 ${rows.length}개 만들기`}
-        </button>
+        </AdminButton>
       </div>
       </div>
     </div>

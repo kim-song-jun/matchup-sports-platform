@@ -209,20 +209,20 @@ describe('TournamentDetailHeader', () => {
     expect(disabled).toHaveTextContent('스태프 배정이 필요해요');
   });
 
-  it('주 버튼은 emphasis 에 따라 primary/outline 클래스를 가지고 없으면 그리지 않는다', () => {
+  it('주 버튼은 emphasis 에 따라 primary/secondary 클래스를 가지고 없으면 그리지 않는다', () => {
     const onClick = vi.fn();
     const { rerender } = render(<TournamentDetailHeader {...headerProps()} />);
     expect(screen.queryByRole('button', { name: '접수 시작하기' })).not.toBeInTheDocument();
 
     rerender(<TournamentDetailHeader {...headerProps({ primaryAction: { label: '접수 시작하기', emphasis: 'primary', busy: false, onClick } })} />);
     const primary = screen.getByRole('button', { name: '접수 시작하기' });
-    expect(primary.className).toContain('tm-btn-primary');
-    expect(primary.className).not.toContain('tm-btn-outline');
+    expect(primary.className).toContain('bg-[var(--blue500)]');
+    expect(primary.className).not.toContain('bg-[var(--surface-soft)]');
     fireEvent.click(primary);
     expect(onClick).toHaveBeenCalledTimes(1);
 
     rerender(<TournamentDetailHeader {...headerProps({ primaryAction: { label: '접수 시작하기', emphasis: 'secondary', busy: false, onClick } })} />);
-    expect(screen.getByRole('button', { name: '접수 시작하기' }).className).toContain('tm-btn-outline');
+    expect(screen.getByRole('button', { name: '접수 시작하기' }).className).toContain('bg-[var(--surface-soft)]');
 
     rerender(<TournamentDetailHeader {...headerProps({ primaryAction: { label: '접수 시작하기', emphasis: 'primary', busy: true, onClick } })} />);
     expect(screen.getByRole('button', { name: '접수 시작하기' })).toBeDisabled();

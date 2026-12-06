@@ -11,6 +11,7 @@ import {
   AdminPageHeader,
   AdminLeagueStatePill,
   AdminRowMenu,
+  AdminUnderlineTabs,
   useAdminToast,
   AdminToasts,
   type AdminToastVariant,
@@ -144,38 +145,15 @@ function LeagueHub() {
         }
       />
 
-      {/* ── Tab segmented control (모니터링 허브와 동일 문법) ─────────── */}
-      <div
-        role="tablist"
-        aria-label="리그 관리 항목"
-        className="tm-on-tint tm-content-enter mb-3.5 flex w-fit items-center gap-1 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-1"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              id={`league-tab-${tab.key}`}
-              role="tab"
-              aria-selected={isActive}
-              // 활성 패널만 마운트하므로 비활성 탭이 존재하지 않는 id 를 가리키지 않도록
-              // aria-controls 는 활성 탭에만 단다 (#771 Copilot 지적의 허브 공통 반영).
-              aria-controls={isActive ? `league-panel-${tab.key}` : undefined}
-              type="button"
-              onClick={() => handleFiltersChange({ activeTab: tab.key })}
-              className={[
-                'min-h-[36px] md:min-h-[32px] rounded-lg px-3.5 text-[length:var(--font-size-label)] font-medium transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                isActive
-                  ? 'border border-[var(--list-row-border)] bg-[var(--card-surface)] font-semibold text-[var(--text-strong)]'
-                  : 'border border-transparent text-[var(--text-muted)] hover:text-[var(--text-body)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* ── Tab underline bar (Option A 공통 밑줄 탭 바) ─────────── */}
+      <AdminUnderlineTabs<TabKey>
+        ariaLabel="리그 관리 항목"
+        idPrefix="league"
+        items={TABS}
+        activeKey={activeTab}
+        onChange={(key) => handleFiltersChange({ activeTab: key })}
+        className="mb-4"
+      />
 
       <div
         key={activeTab}

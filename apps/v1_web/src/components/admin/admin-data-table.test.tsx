@@ -127,13 +127,12 @@ describe('AdminDataTable rowTone', () => {
     expect(container.querySelector('li')!.className).toContain(expectedClass);
   });
 
-  it('stickyActions=false 면 작업 셀이 sticky 나 세로 경계선으로 분리되지 않는다', () => {
+  it('기본값은 stickyActions=false 라 작업 셀이 sticky 나 세로 경계선으로 분리되지 않는다', () => {
     const { container } = render(
       <AdminDataTable<Row>
         columns={columns}
         rows={rows}
         keyExtractor={(row) => row.id}
-        stickyActions={false}
         renderActions={() => <button type="button">보기</button>}
       />,
     );
@@ -141,6 +140,35 @@ describe('AdminDataTable rowTone', () => {
       expect(cell.className).not.toContain('sticky');
       expect(cell.className).not.toContain('border-l');
     }
+  });
+
+  it('stickyActions=true 면 작업 셀이 오른쪽에 sticky 로 고정된다', () => {
+    const { container } = render(
+      <AdminDataTable<Row>
+        columns={columns}
+        rows={rows}
+        keyExtractor={(row) => row.id}
+        stickyActions
+        renderActions={() => <button type="button">보기</button>}
+      />,
+    );
+    expect(container.querySelectorAll('th.sticky, td.sticky').length).toBeGreaterThan(0);
+  });
+
+  it('에러 상태에서는 다시 시도하기 버튼과 헤어라인 경계를 렌더한다', () => {
+    const onRetry = vi.fn();
+    const { container } = render(
+      <AdminDataTable<Row>
+        columns={columns}
+        rows={[]}
+        keyExtractor={(row) => row.id}
+        error="불러오지 못했어요."
+        onRetry={onRetry}
+      />,
+    );
+    expect(container.firstElementChild?.className).toContain('border-y');
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도하기' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });
 

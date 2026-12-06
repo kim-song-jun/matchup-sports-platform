@@ -70,22 +70,22 @@ describe('ConsoleScoreCard', () => {
     }
   });
 
-  it('파울이 기준에 이르면 아이콘+「다음부터 10m 프리킥」, 미만이면 없다', () => {
+  it('파울이 기준에 이르면 아이콘+「다음부터 세컨 페널티킥」, 미만이면 없다', () => {
     renderCard({ foulCounts: { 'side-home': 3, 'side-away': 2 }, foulThreshold: 3 });
     const [home, away] = screen.getAllByRole('group');
-    expect(within(home).getByText('다음부터 10m 프리킥')).toBeInTheDocument();
+    expect(within(home).getByText('다음부터 세컨 페널티킥')).toBeInTheDocument();
     expect(home.querySelector('svg')).not.toBeNull();
-    expect(within(away).queryByText('다음부터 10m 프리킥')).toBeNull();
+    expect(within(away).queryByText('다음부터 세컨 페널티킥')).toBeNull();
     expect(away.querySelector('svg')).toBeNull();
   });
 
-  it('기준을 넘는 파울부터는 10m 프리킥으로 알리고 예고와 문구·색이 다르다(기준 3개면 4번째부터)', () => {
+  it('기준을 넘는 파울부터는 세컨 페널티킥으로 알리고 예고와 문구·색이 다르다(기준 3개면 4번째부터)', () => {
     renderCard({ foulCounts: { 'side-home': 4, 'side-away': 3 }, foulThreshold: 3 });
     const [home, away] = screen.getAllByRole('group');
-    const second = within(home).getByText('10m 프리킥');
-    const notice = within(away).getByText('다음부터 10m 프리킥');
-    expect(within(home).queryByText('다음부터 10m 프리킥')).toBeNull();
-    expect(within(away).queryByText('10m 프리킥')).toBeNull();
+    const second = within(home).getByText('세컨 페널티킥');
+    const notice = within(away).getByText('다음부터 세컨 페널티킥');
+    expect(within(home).queryByText('다음부터 세컨 페널티킥')).toBeNull();
+    expect(within(away).queryByText('세컨 페널티킥')).toBeNull();
     expect(second).toHaveClass('text-[var(--red700)]');
     expect(notice).toHaveClass('text-[var(--orange700)]');
     expect(home.querySelector('svg')).not.toBeNull();
@@ -100,7 +100,7 @@ describe('ConsoleScoreCard', () => {
   it('foulLabel 이 null 이면(경기 중이 아님) 팀 파울을 그리지 않는다', () => {
     renderCard({ foulLabel: null });
     expect(screen.queryByText(/팀 파울/)).toBeNull();
-    expect(screen.queryByText('다음부터 10m 프리킥')).toBeNull();
+    expect(screen.queryByText('다음부터 세컨 페널티킥')).toBeNull();
   });
 
   it('stateLabel 이 null 이면 상태 배지는 없고 시계는 그대로 있다', () => {

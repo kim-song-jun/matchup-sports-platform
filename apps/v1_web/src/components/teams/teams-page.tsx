@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { CSSProperties, FocusEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChartNoAxesColumn, ChevronDown, CirclePlus, ClipboardList, Inbox, Lock, SlidersHorizontal, Users } from 'lucide-react';
+import { Check, ChartNoAxesColumn, ChevronDown, CirclePlus, ClipboardList, Inbox, Lock, SlidersHorizontal, SquarePen, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
@@ -834,18 +834,32 @@ function TeamCreatedNotice({ inviteHref }: { inviteHref: string }) {
   );
 }
 
-/** 팀장·매니저 바로가기 두 칸 — 두 화면 아래 운영 메뉴까지 내려가지 않게(G12 F26). */
+/**
+ * 팀장·매니저 바로가기 두 칸 — 두 화면 아래 운영 메뉴까지 내려가지 않게(G12 F26).
+ * 제목·설명만 있던 테두리 카드를 파란 아이콘 타일과 ›가 있는 카드로 바꿨다(B안, 2026-12-06 사용자 확정):
+ * 아이콘·화살표가 없어 평범한 정보 칸처럼 보이던 것을 "눌러 들어가는 곳"으로 드러낸다.
+ */
 function TeamManageShortcuts({ shortcuts }: { shortcuts: NonNullable<TeamDetailViewModel['manageShortcuts']> }) {
+  const items = [
+    { href: shortcuts.membersHref, Icon: Users, label: '멤버 관리', sub: '초대·가입 신청·역할' },
+    { href: shortcuts.editHref, Icon: SquarePen, label: '팀 정보 수정', sub: '소개·로고·공개 범위' },
+  ];
   return (
     <div className="tm-team-shortcut-grid">
-      <Link className="tm-card tm-pressable tm-team-shortcut" href={shortcuts.membersHref}>
-        <span className="tm-text-label">멤버 관리</span>
-        <span className="tm-text-caption">초대·가입 신청·역할</span>
-      </Link>
-      <Link className="tm-card tm-pressable tm-team-shortcut" href={shortcuts.editHref}>
-        <span className="tm-text-label">팀 정보 수정</span>
-        <span className="tm-text-caption">소개·로고·공개 범위</span>
-      </Link>
+      {items.map(({ href, Icon, label, sub }) => (
+        <Link key={href} className="tm-card tm-pressable tm-team-shortcut-card" href={href}>
+          <span className="tm-team-shortcut-card-top">
+            <span className="tm-team-shortcut-card-icon" aria-hidden="true">
+              <Icon size={20} strokeWidth={2} />
+            </span>
+            <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
+          </span>
+          <span className="tm-team-shortcut-card-text">
+            <span className="tm-text-card-title">{label}</span>
+            <span className="tm-text-caption">{sub}</span>
+          </span>
+        </Link>
+      ))}
     </div>
   );
 }

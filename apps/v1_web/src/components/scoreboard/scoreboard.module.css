@@ -1185,6 +1185,21 @@
   min-block-size: 0;
 }
 
+.aHead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(0.45 * var(--sb-u));
+}
+
+.aHead [data-sb-chip] {
+  font-size: var(--sb-text-md);
+}
+
+.aHead .chipReason {
+  font-size: var(--sb-text-lg);
+}
+
 .aStage {
   margin: 0;
   color: var(--text-muted);
@@ -1199,7 +1214,7 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: calc(3 * var(--sb-u));
-  margin-block-start: calc(0.75 * var(--sb-u));
+  margin-block-start: calc(0.5 * var(--sb-u));
 }
 
 .aSide {
@@ -1287,16 +1302,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(1.5 * var(--sb-u));
-  margin-block-start: calc(0.75 * var(--sb-u));
-}
-
-.aClock [data-sb-chip] {
-  font-size: var(--sb-text-md);
-}
-
-.aClock .chipReason {
-  font-size: var(--sb-text-lg);
+  margin-block-start: calc(0.65 * var(--sb-u));
 }
 
 .aClockText,
@@ -1557,8 +1563,8 @@
 
 .matchMetaZone[data-density="a"] {
   gap: calc(2 * var(--sb-u));
-  margin-block-start: calc(1.25 * var(--sb-u));
-  padding-block-start: calc(0.9 * var(--sb-u));
+  margin-block-start: calc(1 * var(--sb-u));
+  padding-block-start: calc(0.85 * var(--sb-u));
 }
 
 .matchMetaZone[data-density="c"] {

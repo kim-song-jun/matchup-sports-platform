@@ -110,14 +110,12 @@ function Status({
     );
   }
   const anchor = mode === 'live' && showClock ? (clocks.get(entry.fixtureId) ?? null) : null;
+  if (anchor === null) return null;
   return (
     <div className={styles.aClock}>
-      <MatchStatusChip entry={entry} clock={null} />
-      {anchor === null ? null : (
-        <b className={styles.aClockText} data-sb-clock>
-          {formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)}
-        </b>
-      )}
+      <b className={styles.aClockText} data-sb-clock>
+        {formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)}
+      </b>
     </div>
   );
 }
@@ -163,7 +161,10 @@ export function BoardA({
       data-ring={ring === null ? undefined : 'on'}
     >
       <FixtureRing ring={ring} />
-      <p className={styles.aStage}>{entryName(entry)}</p>
+      <div className={styles.aHead}>
+        {view.mode === 'next' ? null : <MatchStatusChip entry={entry} clock={null} />}
+        <p className={styles.aStage}>{entryName(entry)}</p>
+      </div>
       <div className={styles.aVs}>
         <NameSide entry={entry} side="home" fitEm={homeFitEm} />
         <div className={styles.aScore}>

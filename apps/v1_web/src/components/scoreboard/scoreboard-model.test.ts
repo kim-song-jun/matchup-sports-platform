@@ -26,7 +26,6 @@ import {
   isScoreVisible,
   latestPastMatchday,
   liveTeamKeysOf,
-  matchTeamFitEm,
   nextMatch,
   outcomeLabel,
   resolveField,
@@ -34,6 +33,7 @@ import {
   scoreboardKindOf,
   sideCardCounts,
   sideName,
+  sideTeamFitEm,
   sideTeamKey,
   standingTeamKey,
   standingsDensity,
@@ -321,13 +321,18 @@ describe('표시 값', () => {
     expect(teamNameWidthEm('')).toBe(0);
   });
 
-  it('경기 팀 이름 맞춤 폭: 가장 긴 어절과 2줄 총 수용량 중 더 빡빡한 기준을 고르고 홈·원정 중 큰 값을 쓴다', () => {
-    expect(teamNameFitEm('FS풋술')).toBeCloseTo(3.3 * 1.06);
-    expect(teamNameFitEm('송파 유나이티드')).toBeCloseTo(5 * 1.06);
-    expect(teamNameFitEm('송파유나이티드FC')).toBeCloseTo(8.3 * 1.06);
-    expect(teamNameFitEm('서울대학교 공과대학 풋살부')).toBeCloseTo(12.6 / 1.75);
+  it('경기 팀 이름 맞춤 폭: 1줄 기준으로 폭을 어림하고, 상대 팀과 균형 하한(0.65배)을 맞춘다', () => {
+    expect(teamNameFitEm('FS풋술')).toBeCloseTo(3.3 * 1.04);
+    expect(teamNameFitEm('송파 유나이티드')).toBeCloseTo(7.3 * 1.04);
+    expect(teamNameFitEm('송파유나이티드FC')).toBeCloseTo(8.3 * 1.04);
+    expect(teamNameFitEm('서울대학교 공과대학 풋살부')).toBeCloseTo(12.6 * 1.04);
     expect(teamNameFitEm('   ')).toBe(1);
-    expect(matchTeamFitEm('FS풋술', '송파유나이티드FC')).toBeCloseTo(teamNameFitEm('송파유나이티드FC'));
+    expect(sideTeamFitEm('FS풋술', '서울대학교 공과대학 풋살부')).toBeCloseTo(
+      teamNameFitEm('서울대학교 공과대학 풋살부') * 0.65,
+    );
+    expect(sideTeamFitEm('서울대학교 공과대학 풋살부', 'FS풋술')).toBeCloseTo(
+      teamNameFitEm('서울대학교 공과대학 풋살부'),
+    );
   });
 
   it('순위·골득실·카드 집계 헬퍼: 같은 조 행을 우선 찾고 득실 부호와 카드 수를 정확히 센다', () => {

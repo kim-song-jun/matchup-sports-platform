@@ -11,7 +11,6 @@ import {
   entryName,
   leftPanelState,
   otherFieldLines,
-  periodProgress,
   type LeftMode,
 } from './board-c-model';
 import { FixtureRing, PenaltyLine, TeamEventChip } from './board-motion-parts';
@@ -26,11 +25,11 @@ import {
   activeEntries,
   fieldOf,
   liveTeamKeysOf,
-  matchTeamFitEm,
   nextMatch,
   rightPanelPages,
   scoreboardKindOf,
   sideName,
+  sideTeamFitEm,
   upcomingEntries,
   visibleScore,
 } from './scoreboard-model';
@@ -38,7 +37,7 @@ import { useFixtureMotion } from './scoreboard-motion';
 import { pageAt } from './scoreboard-rotation';
 import styles from './scoreboard.module.css';
 import { StandingsPanel } from './standings-panel';
-import { TeamMatchMeta } from './team-match-meta';
+import { TeamMatchMeta, hasVisibleTeamMeta } from './team-match-meta';
 
 const LEFT_TITLE: Record<LeftMode, string> = {
   live: '지금 경기',
@@ -134,11 +133,15 @@ function LeftMatch({
   frozenAtMs: number | null;
 }) {
   const anchor = mode === 'live' && options.clock ? (clocks.get(entry.fixtureId) ?? null) : null;
-  const progress = anchor === null ? null : periodProgress(entry, anchor, nowMs, frozenAtMs);
   const score = visibleScore(entry);
-  const fitEm = matchTeamFitEm(sideName(entry, 'home'), sideName(entry, 'away'));
+  const homeName = sideName(entry, 'home');
+  const awayName = sideName(entry, 'away');
+  const homeFitEm = sideTeamFitEm(homeName, awayName);
+  const awayFitEm = sideTeamFitEm(awayName, homeName);
   const homeScorers = options.scorers ? scorerLines(entry, 'home') : [];
   const awayScorers = options.scorers ? scorerLines(entry, 'away') : [];
+  const hasMetaZone =
+    hasVisibleTeamMeta(entry, standings, options) || homeScorers.length > 0 || awayScorers.length > 0;
   const motion = useFixtureMotion(entry.fixtureId);
   return (
     <div
@@ -159,12 +162,11 @@ function LeftMatch({
         </span>
       </div>
       <div className={styles.cMain}>
-        <div className={styles.cVs} style={{ '--sb-fit-em': fitEm } as CSSProperties}>
-          <div className={styles.teamBox} data-team-box="home">
+        <div className={styles.cVs}>
+          <div className={styles.teamBox} data-team-box="home" style={{ '--sb-fit-em': homeFitEm } as CSSProperties}>
             <p className={styles.cTeam} data-side="home">
-              {sideName(entry, 'home')}
+              {homeName}
             </p>
-            <TeamMatchMeta entry={entry} side="home" standings={standings} options={options} density="c" />
             <TeamEventChip chip={motion.chips.home} />
           </div>
           {score === null ? (
@@ -179,34 +181,35 @@ function LeftMatch({
               <PenaltyLine entry={entry} />
             </span>
           )}
-          <div className={styles.teamBox} data-team-box="away">
+          <div className={styles.teamBox} data-team-box="away" style={{ '--sb-fit-em': awayFitEm } as CSSProperties}>
             <p className={styles.cTeam} data-side="away">
-              {sideName(entry, 'away')}
+              {awayName}
             </p>
-            <TeamMatchMeta entry={entry} side="away" standings={standings} options={options} density="c" />
             <TeamEventChip chip={motion.chips.away} />
           </div>
         </div>
-        {homeScorers.length > 0 || awayScorers.length > 0 ? (
-          <div className={styles.cScorers} aria-label="득점자">
-            <span className={styles.cScorersSide} data-side="home">
-              {homeScorers.map(formatCompactScorer).join(' · ')}
-            </span>
-            <span aria-hidden="true" />
-            <span className={styles.cScorersSide} data-side="away">
-              {awayScorers.map(formatCompactScorer).join(' · ')}
-            </span>
+        {anchor === null ? null : <p className={styles.cClock}>{formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)}</p>}
+        {hasMetaZone ? (
+          <div className={styles.matchMetaZone} data-density="c">
+            <div className={styles.metaZoneCol} data-meta-side="home">
+              <TeamMatchMeta entry={entry} side="home" standings={standings} options={options} density="c" />
+              {homeScorers.length > 0 ? (
+                <p className={styles.metaZoneScorers} aria-label="홈 득점자">
+                  {homeScorers.map(formatCompactScorer).join(' · ')}
+                </p>
+              ) : null}
+            </div>
+            <span className={styles.metaZoneDivider} aria-hidden="true" />
+            <div className={styles.metaZoneCol} data-meta-side="away">
+              <TeamMatchMeta entry={entry} side="away" standings={standings} options={options} density="c" />
+              {awayScorers.length > 0 ? (
+                <p className={styles.metaZoneScorers} aria-label="원정 득점자">
+                  {awayScorers.map(formatCompactScorer).join(' · ')}
+                </p>
+              ) : null}
+            </div>
           </div>
         ) : null}
-        {anchor === null ? null : <p className={styles.cClock}>{formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)}</p>}
-        {progress === null ? null : (
-          <div className={styles.cProgress}>
-            <span className={styles.cProgressBar} aria-hidden="true">
-              <span className={styles.cProgressFill} data-sb-progress style={{ width: `${Math.round(progress.ratio * 1000) / 10}%` }} />
-            </span>
-            <span>{progress.label}</span>
-          </div>
-        )}
       </div>
       {others.lines.length === 0 ? null : (
         <ul className={styles.cOthers} aria-label="다른 구장">

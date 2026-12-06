@@ -1,7 +1,5 @@
-import { isSinglePeriod, periodLabel } from '@/components/public-game-records/format';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
-import { shownElapsedMs, type ClockAnchor } from './scoreboard-clock';
 import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
 import { emptyStateFor, type EmptyKind } from './scoreboard-empty';
 import {
@@ -17,8 +15,6 @@ import {
 import { pageAt } from './scoreboard-rotation';
 
 // 이 파일의 목록 함수는 모두 `activeEntries`(취소 제외)를 거친 목록을 받는다.
-
-const SINGLE_PERIOD_NAME = '단판';
 
 export type LeftMode = 'live' | 'recent' | 'next' | 'last';
 
@@ -113,21 +109,4 @@ export function entryName(entry: PublicScheduleEntry): string {
     round: entry.round,
     legNumber: entry.legNumber,
   });
-}
-
-/** 지금 구간의 「후반 15분 중 12분」(단판은 「단판 20분 중 12분」)과 막대 비율(0~1). 구간 길이를 모르면 `null`. */
-export function periodProgress(
-  entry: PublicScheduleEntry,
-  anchor: ClockAnchor,
-  nowMs: number,
-  frozenAtMs: number | null,
-): { label: string; ratio: number } | null {
-  const total = entry.periodMinutes?.[anchor.periodNumber - 1];
-  if (total === undefined || total <= 0) return null;
-  const elapsedMs = shownElapsedMs(anchor, nowMs, frozenAtMs);
-  const name = isSinglePeriod(entry.periodCount) && anchor.periodNumber === 1 ? SINGLE_PERIOD_NAME : periodLabel(anchor.periodNumber, entry.periodCount);
-  return {
-    label: `${name} ${total}분 중 ${Math.floor(elapsedMs / 60_000)}분`,
-    ratio: Math.min(1, elapsedMs / (total * 60_000)),
-  };
 }

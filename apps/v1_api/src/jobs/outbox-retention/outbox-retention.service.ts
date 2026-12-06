@@ -18,6 +18,7 @@ import {
 import { LINEUP_REMINDER_SCAN_TYPE } from '../lineup-reminders/lineup-reminder.service';
 import { LOGIN_SECURITY_RETENTION_SCAN_TYPE } from '../login-security-retention/login-security-retention.service';
 import { TEAM_MATCH_NO_OPPONENT_SCAN_TYPE } from '../team-match-no-opponent/team-match-no-opponent-cancel.service';
+import { TEAM_RECRUITMENT_SCAN_TYPE } from '../team-recruitment/team-recruitment-scan.service';
 import { TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE } from '../team-schedule-auto-complete/team-schedule-auto-complete.service';
 import type { GameOperationHandler } from '../v1-game-operations-worker.service';
 
@@ -40,6 +41,7 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   LINEUP_REMINDER_SCAN_TYPE,
   TEAM_MATCH_NO_OPPONENT_SCAN_TYPE,
   TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE,
+  TEAM_RECRUITMENT_SCAN_TYPE,
   LOGIN_SECURITY_RETENTION_SCAN_TYPE,
   INDEXNOW_SUBMIT_SCAN_TYPE,
   EMAIL_DELIVERY_FAILED_TYPE,

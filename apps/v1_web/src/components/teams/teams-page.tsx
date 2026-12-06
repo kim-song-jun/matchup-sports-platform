@@ -27,11 +27,11 @@ import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { TeamScheduleCalendar } from './team-schedule-calendar';
+import { TeamDuesTab } from './team-dues-tab';
 import {
   TeamChatFab,
   TeamDetailTabBar,
   TeamDetailTabPanel,
-  TeamFeeTab,
   TeamManageMoreButton,
   TeamRecordsTab,
   useTeamDetailTab,
@@ -611,7 +611,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       );
     }
     if (tab === 'records') return <TeamRecordsTab teamId={team.id} />;
-    return <TeamFeeTab fee={team.membershipFee} editHref={model.manageShortcuts?.editHref} />;
+    return <TeamDuesTab teamId={team.id} />;
   };
 
   return (

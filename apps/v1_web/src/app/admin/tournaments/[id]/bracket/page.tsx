@@ -16,6 +16,7 @@ import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice } from '@/components/admin/stages/stage-tie-notice';
 import { pendingStageTieDecisions, unresolvedTiedTeamsByPool } from '@/lib/stage-ties';
 import { GitBranch } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import { BracketTab } from '../bracket-tab';
 import { tournamentInfoHref } from '../info-sections';
 import { useTournamentAdmin } from '../tournament-admin-context';
@@ -202,7 +203,7 @@ function BracketPageBody() {
   const content = (
     <div className="flex min-w-0 flex-col gap-3">
       {tournament && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-3.5 py-2.5 shadow-[var(--shadow-card)]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-2.5">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
               대회 방식·구조
@@ -223,21 +224,13 @@ function BracketPageBody() {
           {canSwitchFormat && (
             <div className="flex items-center gap-2 shrink-0">
               {staged && (
-                <button
-                  type="button"
-                  onClick={() => openStagePool('')}
-                  className="inline-flex h-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors"
-                >
+                <AdminButton size="sm" variant="secondary" onClick={() => openStagePool('')}>
                   단계·편성 편집
-                </button>
+                </AdminButton>
               )}
-              <button
-                type="button"
-                onClick={() => setFormatSwitchOpen(true)}
-                className="inline-flex h-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)] transition-colors"
-              >
+              <AdminButton size="sm" variant="accent" onClick={() => setFormatSwitchOpen(true)}>
                 방식·팀 수 변경
-              </button>
+              </AdminButton>
             </div>
           )}
         </div>

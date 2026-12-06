@@ -1,9 +1,10 @@
 'use client';
 
-import { AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminToasts } from '@/components/admin';
 import { TournamentPeriodSettingsEditor } from '@/components/admin/tournament-period-settings-editor';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
+import { useLeagueToast } from '../league-admin-context';
 import { LeagueDisciplineSettings } from '../league-discipline-settings';
 import { LeagueTeamFoulThresholdSettings } from '../league-team-foul-threshold-settings';
 
@@ -11,7 +12,7 @@ import { LeagueTeamFoulThresholdSettings } from '../league-team-foul-threshold-s
 export default function LeagueRulesSection({ leagueId }: { leagueId: string }) {
   const { data: series } = useV1AdminLeagueMatch(leagueId);
   const canWrite = useAdminCanWrite();
-  const { toasts, showToast } = useAdminToast();
+  const { hasShellToast, toasts, showToast } = useLeagueToast();
   // 로딩·오류는 셸이 이미 처리한다 — 여기서는 데이터가 올 때까지 비워 둔다.
   if (!series) return null;
 
@@ -24,7 +25,7 @@ export default function LeagueRulesSection({ leagueId }: { leagueId: string }) {
         <LeagueDisciplineSettings league={series} canWrite={canWrite} showToast={showToast} />
         <LeagueTeamFoulThresholdSettings league={series} canWrite={canWrite} showToast={showToast} />
       </div>
-      <AdminToasts toasts={toasts} />
+      {!hasShellToast && <AdminToasts toasts={toasts} />}
     </div>
   );
 }

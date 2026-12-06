@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, Minus, UserMinus } from 'lucide-react';
+import { AdminButton } from '@/components/admin/admin-button';
+import { AdminSelect } from '@/components/admin/admin-select';
 import type {
   V1CommitPromotionEntry,
   V1PromotionKind,
@@ -9,16 +11,13 @@ import type {
 } from '@/types/league-series';
 
 const KIND_META: Record<V1PromotionKind, { label: string; icon: typeof ArrowUp; className: string }> = {
-  promoted: { label: '승격', icon: ArrowUp, className: 'text-blue-700 dark:text-blue-300' },
-  relegated: { label: '강등', icon: ArrowDown, className: 'text-red-700 dark:text-red-300' },
+  promoted: { label: '승격', icon: ArrowUp, className: 'text-[var(--blue700)]' },
+  relegated: { label: '강등', icon: ArrowDown, className: 'text-[var(--red700)]' },
   stayed: { label: '잔류', icon: Minus, className: 'text-[var(--text-muted)]' },
-  withdrawn: { label: '불참', icon: UserMinus, className: 'text-amber-700 dark:text-amber-300' },
+  withdrawn: { label: '불참', icon: UserMinus, className: 'text-[var(--orange700)]' },
 };
 
 const KIND_ORDER: V1PromotionKind[] = ['promoted', 'stayed', 'relegated', 'withdrawn'];
-
-const selectClass =
-  'h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20';
 
 interface PromotionCommitPanelProps {
   preview: V1PromotionPreviewResponse;
@@ -111,14 +110,14 @@ export function PromotionCommitPanel({ preview, submitting, onCommit }: Promotio
   return (
     <div className="space-y-4">
       {preview.warnings.length > 0 && (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950/30">
-          <p className="flex items-center gap-2 text-sm font-bold text-amber-900 dark:text-amber-200">
+        <div className="tm-on-tint rounded-2xl border border-[var(--tint-orange-border)] bg-[var(--tint-orange)] p-4">
+          <p className="flex items-center gap-2 text-sm font-bold text-[var(--orange700)]">
             <AlertTriangle size={16} aria-hidden="true" />
             확인이 필요해요
           </p>
           <ul className="mt-2 space-y-1">
             {preview.warnings.map((warning) => (
-              <li key={`${warning.tier}-${warning.code}`} className="text-xs text-amber-900 dark:text-amber-200">
+              <li key={`${warning.tier}-${warning.code}`} className="text-xs text-[var(--orange700)]">
                 {warning.message}
               </li>
             ))}
@@ -127,7 +126,7 @@ export function PromotionCommitPanel({ preview, submitting, onCommit }: Promotio
       )}
 
       {preview.tiers.map((tier) => (
-        <section key={tier.tier} className="rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-4">
+        <section key={tier.tier} className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
           <header className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-sm font-bold text-[var(--text-strong)]">{tier.tierLabel}</h3>
             <p className="text-xs text-[var(--text-muted)]">
@@ -142,7 +141,7 @@ export function PromotionCommitPanel({ preview, submitting, onCommit }: Promotio
           {tier.entries.length === 0 ? (
             <p className="mt-3 text-xs text-[var(--text-muted)]">참가 팀이 없어요.</p>
           ) : (
-            <ul className="mt-3 divide-y divide-[var(--border)]">
+            <ul className="mt-3 divide-y divide-[var(--list-row-border)]">
               {tier.entries.map((entry) => {
                 const kind = kindOf(entry.teamId, entry.computedKind);
                 const meta = KIND_META[kind];
@@ -176,7 +175,7 @@ export function PromotionCommitPanel({ preview, submitting, onCommit }: Promotio
                       </span>
                     </span>
                     {tieBreakTeamIds.has(entry.teamId) && (
-                      <span className="flex w-full items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                      <span className="flex w-full items-center gap-1 text-xs font-semibold text-[var(--orange700)]">
                         <AlertTriangle size={12} aria-hidden="true" />
                         모든 기준이 같아 임의로 순위가 갈렸어요. 직접 확인해 주세요.
                       </span>
@@ -186,28 +185,25 @@ export function PromotionCommitPanel({ preview, submitting, onCommit }: Promotio
                       {meta.label}
                     </span>
                     {changed && (
-                      <span className="rounded-md bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800 dark:bg-blue-900/40 dark:text-blue-200">
+                      <span className="rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-xs font-semibold text-[var(--blue700)]">
                         규칙은 {KIND_META[entry.computedKind].label}
                       </span>
                     )}
                     <label className="sr-only" htmlFor={`kind-${entry.teamId}`}>
                       {entry.teamName} 승강 결정
                     </label>
-                    <select
+                    <AdminSelect
                       id={`kind-${entry.teamId}`}
-                      className={selectClass}
                       value={kind}
                       disabled={submitting}
-                      onChange={(e) =>
-                        setOverrides((prev) => ({ ...prev, [entry.teamId]: e.target.value as V1PromotionKind }))
+                      onChange={(nextValue) =>
+                        setOverrides((prev) => ({ ...prev, [entry.teamId]: nextValue as V1PromotionKind }))
                       }
-                    >
-                      {KIND_ORDER.map((option) => (
-                        <option key={option} value={option}>
-                          {KIND_META[option].label}
-                        </option>
-                      ))}
-                    </select>
+                      options={KIND_ORDER.map((option) => ({
+                        value: option,
+                        label: KIND_META[option].label,
+                      }))}
+                    />
                     {changed && (
                       <span className="flex w-full items-center gap-2">
                         <label className="sr-only" htmlFor={`note-${entry.teamId}`}>
@@ -221,7 +217,7 @@ export function PromotionCommitPanel({ preview, submitting, onCommit }: Promotio
                           value={notes[entry.teamId] ?? ''}
                           onChange={(e) => setNotes((prev) => ({ ...prev, [entry.teamId]: e.target.value }))}
                           placeholder="수정 사유 (예: 다음 시즌 불참 통보)"
-                          className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                          className="h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
                         />
                       </span>
                     )}
@@ -233,18 +229,18 @@ export function PromotionCommitPanel({ preview, submitting, onCommit }: Promotio
         </section>
       ))}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
         <p className="text-xs text-[var(--text-muted)]">
           총 {entries.length}팀
           {overriddenCount > 0 && ` · 규칙과 다르게 정한 팀 ${overriddenCount}개`}
           <br />
           {impossible.length > 0 ? (
-            <span className="font-semibold text-red-700 dark:text-red-300">
+            <span className="font-semibold text-[var(--red700)]">
               갈 곳이 없는 결정이 {impossible.length}개 있어요. 가장 위 티어는 승격할 수 없고 가장 아래
               티어는 강등할 수 없어요.
             </span>
           ) : undersizedTiers.length > 0 ? (
-            <span className="font-semibold text-red-700 dark:text-red-300">
+            <span className="font-semibold text-[var(--red700)]">
               {undersizedTiers.map((row) => row.tier.tierLabel).join(' · ')}가 다음 시즌에 1팀만 남아요.
               리그는 2팀 이상이어야 해요. 불참 처리한 팀이나 승강 결정을 조정해 주세요.
             </span>
@@ -252,14 +248,14 @@ export function PromotionCommitPanel({ preview, submitting, onCommit }: Promotio
             '최종 승인하면 다음 시즌 리그가 만들어지고 되돌릴 수 없어요.'
           )}
         </p>
-        <button
+        <AdminButton
           type="button"
+          variant="primary"
           onClick={handleCommit}
           disabled={submitting || entries.length === 0 || impossible.length > 0 || undersizedTiers.length > 0}
-          className="inline-flex min-h-[44px] items-center rounded-xl bg-[var(--static-blue)] px-5 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-50"
         >
           {submitting ? '확정하는 중…' : '승강 최종 승인'}
-        </button>
+        </AdminButton>
       </div>
     </div>
   );

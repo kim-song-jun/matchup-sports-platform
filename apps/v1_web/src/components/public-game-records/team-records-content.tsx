@@ -315,6 +315,67 @@ function TeamRecordRow({
   );
 }
 
+/**
+ * 전체·대회·리그·친선 구분과 시즌 고르기. 팀 전적 본문과 팀 상세 기록 탭의 선수 기록이 같은 필터를 쓴다
+ * (2026-12-05 A안 — 두 화면을 오가도 고른 값이 그대로다). 콜백을 넘기지 않은 쪽은 그리지 않는다.
+ */
+export function TeamRecordFilters({
+  activeType,
+  onChangeType,
+  activeSeason,
+  onChangeSeason,
+  availableSeasons,
+}: {
+  activeType: TeamRecordTypeFilter;
+  onChangeType?: (type: TeamRecordTypeFilter) => void;
+  activeSeason?: string;
+  onChangeSeason?: (season: string | undefined) => void;
+  availableSeasons: readonly string[];
+}) {
+  return (
+    <>
+      {onChangeType ? (
+        <SegmentedTabs
+          items={RECORD_TYPE_TABS.map((tab) => ({ id: tab.key, label: tab.label }))}
+          activeId={activeType}
+          onSelect={(id) => onChangeType(id as TeamRecordTypeFilter)}
+          ariaLabel="경기 종류"
+          role="tablist"
+        />
+      ) : null}
+
+      {onChangeSeason ? (
+        // 시즌 데이터가 1개뿐이어도 숨기지 않는다 -- 자기 위치를 학습하게 그대로
+        // 보여준다(과제 지시). 선택지는 서버 `availableSeasons`(하드코딩 연도 없음).
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <label
+            htmlFor="team-records-season"
+            className="tm-text-caption"
+            style={{ color: 'var(--text-muted)', flexShrink: 0 }}
+          >
+            시즌
+          </label>
+          <select
+            id="team-records-season"
+            className="tm-input tm-input-select"
+            style={{ flex: 1, minHeight: 44 }}
+            value={activeSeason ?? 'all'}
+            onChange={(event) => onChangeSeason(event.target.value === 'all' ? undefined : event.target.value)}
+          >
+            <option value="all">전체 시즌</option>
+            {availableSeasons.map((season) => (
+              <option key={season} value={season}>
+                {season}시즌
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+
+    </>
+  );
+}
+
 export function TeamRecordsContent({
   data,
   hasNextPage,
@@ -378,43 +439,13 @@ export function TeamRecordsContent({
 
   return (
     <div style={{ padding: '16px 20px 40px', display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {onChangeType ? (
-        <SegmentedTabs
-          items={RECORD_TYPE_TABS.map((tab) => ({ id: tab.key, label: tab.label }))}
-          activeId={resolvedActiveType}
-          onSelect={(id) => onChangeType(id as TeamRecordTypeFilter)}
-          ariaLabel="경기 종류"
-          role="tablist"
-        />
-      ) : null}
-
-      {onChangeSeason ? (
-        // 시즌 데이터가 1개뿐이어도 숨기지 않는다 -- 자기 위치를 학습하게 그대로
-        // 보여준다(과제 지시). 선택지는 서버 `availableSeasons`(하드코딩 연도 없음).
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <label
-            htmlFor="team-records-season"
-            className="tm-text-caption"
-            style={{ color: 'var(--text-muted)', flexShrink: 0 }}
-          >
-            시즌
-          </label>
-          <select
-            id="team-records-season"
-            className="tm-input tm-input-select"
-            style={{ flex: 1, minHeight: 44 }}
-            value={activeSeason ?? 'all'}
-            onChange={(event) => onChangeSeason(event.target.value === 'all' ? undefined : event.target.value)}
-          >
-            <option value="all">전체 시즌</option>
-            {data.availableSeasons.map((season) => (
-              <option key={season} value={season}>
-                {season}시즌
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
+      <TeamRecordFilters
+        activeType={resolvedActiveType}
+        onChangeType={onChangeType}
+        activeSeason={activeSeason}
+        onChangeSeason={onChangeSeason}
+        availableSeasons={data.availableSeasons}
+      />
 
       <Card>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>

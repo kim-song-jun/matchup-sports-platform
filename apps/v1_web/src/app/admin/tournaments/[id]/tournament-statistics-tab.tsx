@@ -5,6 +5,7 @@ import { Award, ShieldCheck, Trophy } from 'lucide-react';
 import { useV1AdminBracket, useV1AdminTournamentPlayers } from '@/hooks/use-v1-api';
 import type { V1AdminBracketFixture, V1AdminBracketGroup } from '@/types/api';
 import {
+  AdminButton,
   AdminEmpty,
   AdminKpiCard,
   AdminRankingCard,
@@ -201,7 +202,7 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
         <AdminEmpty
           title="통계를 불러오지 못했어요."
           description={extractErrorMessage(error, '') || undefined}
-          action={<button type="button" onClick={() => void refetch()} className="min-h-[44px] px-4 rounded-lg border border-[var(--border)] font-semibold">다시 시도</button>}
+          action={<AdminButton variant="secondary" size="sm" onClick={() => void refetch()}>다시 시도</AdminButton>}
         />
       </div>
     );

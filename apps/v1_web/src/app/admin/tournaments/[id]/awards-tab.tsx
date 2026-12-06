@@ -8,7 +8,7 @@ import { X } from 'lucide-react';
 import { tournamentInfoHref } from './info-sections';
 import { useOptionalTournamentAdmin } from './tournament-admin-context';
 import { useV1AdminTournamentRegistrations, useV1AdminTournamentPlayers, useV1AdminTournamentAwards, useV1SetTournamentAwards, useV1AdminTournamentPlayerRecords, useV1AdminTournamentAwardSets, useV1SetTournamentAwardSets } from '@/hooks/use-v1-api';
-import { AdminEmpty, AdminTableSkeleton } from '@/components/admin';
+import { AdminButton, AdminEmpty, AdminSelect, AdminTableSkeleton } from '@/components/admin';
 import { AwardRecommendationChips, type AwardRecommendation } from '@/components/admin/award-recommendation-chips';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import type { V1TournamentAwardIconKey, V1TournamentAwardSetInput } from '@/types/api';
@@ -207,7 +207,7 @@ export function AwardsTab({
   return (
     <div className="tm-content-enter">
       {UnsavedChangesModal}
-      {allowSplitAwards ? <section aria-label="팀 시상 안내" className="mb-8 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+      {allowSplitAwards ? <section aria-label="팀 시상 안내" className="mb-8 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
         <div className="mb-4">
           <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">팀 시상 안내</h3>
           <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
@@ -226,9 +226,16 @@ export function AwardsTab({
         ) : (
           <>
             <label htmlFor="award-set-track" className="mb-2 block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">편집할 결선</label>
-            <select id="award-set-track" value={activeAwardSet} onChange={(event) => setActiveAwardSet(event.target.value)} disabled={setAwardSets.isPending} className="mb-4 h-[44px] w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]">
-              {finalTracks.map(track => <option key={track} value={track}>{bracketTrackLabel(track, stagePlan)}</option>)}
-            </select>
+            <div className="mb-4">
+              <AdminSelect
+                id="award-set-track"
+                fullWidth
+                value={activeAwardSet}
+                onChange={setActiveAwardSet}
+                disabled={setAwardSets.isPending}
+                options={finalTracks.map((track) => ({ value: track, label: bracketTrackLabel(track, stagePlan) ?? '' }))}
+              />
+            </div>
             <PrizeBreakdownEditor
               rows={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeRows}
               onChange={(prizeRows) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeRows } }))}
@@ -237,8 +244,14 @@ export function AwardsTab({
               disabled={!canWrite || setAwardSets.isPending}
             />
             <label htmlFor="award-set-summary" className="mt-4 mb-1 block text-[length:var(--font-size-caption)] text-[var(--text-body)]">시상 안내</label>
-            <textarea id="award-set-summary" rows={2} maxLength={500} value={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeSummary} onChange={(event) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeSummary: event.target.value } }))} disabled={!canWrite || setAwardSets.isPending} className="w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]" />
-            {canWrite ? <button type="button" onClick={saveAwardSets} disabled={setAwardSets.isPending || !awardSetsLoaded} className="tm-btn tm-btn-md tm-btn-primary mt-4 w-full">{setAwardSets.isPending ? '저장 중…' : finalTracks.every(track => track === 'upper' || track === 'lower') ? '상·하위 시상 저장' : '토너먼트 시상 저장'}</button> : null}
+            <textarea id="award-set-summary" rows={2} maxLength={500} value={(awardSetDrafts[activeAwardSet] ?? emptyAwardSetDraft()).prizeSummary} onChange={(event) => setAwardSetDrafts((current) => ({ ...current, [activeAwardSet]: { ...(current[activeAwardSet] ?? emptyAwardSetDraft()), prizeSummary: event.target.value } }))} disabled={!canWrite || setAwardSets.isPending} className="w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]" />
+            {canWrite ? (
+              <div className="mt-4 flex justify-end">
+                <AdminButton variant="primary" size="md" onClick={saveAwardSets} disabled={setAwardSets.isPending || !awardSetsLoaded} className="w-full sm:w-auto">
+                  {setAwardSets.isPending ? '저장 중…' : finalTracks.every(track => track === 'upper' || track === 'lower') ? '상·하위 시상 저장' : '토너먼트 시상 저장'}
+                </AdminButton>
+              </div>
+            ) : null}
           </>
         )}
       </section> : null}
@@ -298,20 +311,21 @@ export function AwardsTab({
         }
       >
         {canWrite ? (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 sm:items-end">
             {dirty ? (
               <p role="status" className="text-[length:var(--font-size-caption)] text-[var(--orange700)]">
                 저장하지 않은 변경사항이 있어요.
               </p>
             ) : null}
-            <button
-              type="button"
+            <AdminButton
+              variant="primary"
+              size="md"
               onClick={handleSave}
               disabled={setAwards.isPending}
-              className="tm-btn tm-btn-md tm-btn-primary w-full"
+              className="w-full sm:w-auto sm:min-w-[140px]"
             >
               {setAwards.isPending ? '저장 중…' : '어워드 저장'}
-            </button>
+            </AdminButton>
           </div>
         ) : (
           <p
@@ -329,9 +343,9 @@ export function AwardsTab({
 // ── 조회 전용 어워드 행 ────────────────────────────────────────────────
 function AwardRowReadOnly({ row, stagePlan }: { readonly row: AwardForm; stagePlan?: StagePlan | null }) {
   return (
-    <div className="border border-[var(--border)] rounded-xl p-3 bg-[var(--card-surface)]">
+    <div className="border border-[var(--list-row-border)] rounded-xl p-3 bg-[var(--card-surface)]">
       <div className="flex items-center gap-2">
-        <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]" aria-hidden="true">
+        <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]" aria-hidden="true">
           <TournamentAwardIcon iconKey={row.iconKey} />
         </span>
         <div className="min-w-0">
@@ -395,7 +409,7 @@ function AwardRow({
     : null;
 
   return (
-    <div className="border border-[var(--border)] rounded-xl p-3 bg-[var(--card-surface)]">
+    <div className="border border-[var(--list-row-border)] rounded-xl p-3 bg-[var(--card-surface)]">
       <div className="flex items-center gap-2 mb-2">
         <input
           type="text"
@@ -410,28 +424,34 @@ function AwardRow({
       <div className="mb-2">
         <label htmlFor={`award-icon-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">아이콘</label>
         <div className="flex items-center gap-2">
-          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]" aria-hidden="true">
+          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]" aria-hidden="true">
             <TournamentAwardIcon iconKey={row.iconKey} />
           </span>
-          <select
+          <AdminSelect
             id={`award-icon-${idx}`}
+            fullWidth
             value={row.iconKey}
-            onChange={(event) => update(idx, 'iconKey', event.target.value)}
-            className="h-11 flex-1 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          >
-            {TOURNAMENT_AWARD_ICON_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
+            onChange={(val) => update(idx, 'iconKey', val)}
+            options={TOURNAMENT_AWARD_ICON_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+          />
         </div>
       </div>
       {allowSplitAwards ? (
         <div className="mb-2">
           <label htmlFor={`award-track-${idx}`} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-1 block">수상 범위</label>
-          <select id={`award-track-${idx}`} value={row.bracketTrack} onChange={(event) => update(idx, 'bracketTrack', event.target.value)} className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]">
-            <option value="overall">대회 전체</option>
-            {[...new Set([...finalTracks, ...(row.bracketTrack !== 'overall' ? [row.bracketTrack] : [])])].map(track => <option key={track} value={track}>{bracketTrackLabel(track, stagePlan)}</option>)}
-          </select>
+          <AdminSelect
+            id={`award-track-${idx}`}
+            fullWidth
+            value={row.bracketTrack}
+            onChange={(val) => update(idx, 'bracketTrack', val)}
+            options={[
+              { value: 'overall', label: '대회 전체' },
+              ...[...new Set([...finalTracks, ...(row.bracketTrack !== 'overall' ? [row.bracketTrack] : [])])].map((track) => ({
+                value: track,
+                label: bracketTrackLabel(track, stagePlan) ?? '',
+              })),
+            ]}
+          />
         </div>
       ) : null}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -476,7 +496,7 @@ function AwardRow({
             value={row.note}
             onChange={(e) => update(idx, 'note', e.target.value)}
             placeholder="비고 (선택, 예: 3골 1어시스트)"
-            className="w-full text-[length:var(--font-size-input)] border border-[var(--border)] rounded-xl px-3 py-2 bg-[var(--surface-soft)] focus:outline-none focus:ring-2 focus:ring-blue-300"
+            className="w-full text-[length:var(--font-size-input)] border border-[var(--list-row-border)] rounded-xl px-3 py-2 bg-[var(--surface-soft)] focus:outline-none focus:ring-2 focus:ring-blue-300"
           />
         </div>
       )}

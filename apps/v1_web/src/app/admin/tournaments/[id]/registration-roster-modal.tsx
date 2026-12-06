@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AdminPlayerSettingsEditor } from '@/components/admin/admin-player-settings-editor';
+import { AdminSelect } from '@/components/admin';
 import {
   useV1AdminAddPlayer,
   useV1AdminRemovePlayer,
@@ -307,44 +308,39 @@ export function RosterModal({
           <p className="mt-0.5 text-xs text-[var(--text-muted)]">
             팀의 활성 멤버만 추가할 수 있어요. 명단이 잠기거나 제출 마감이 지나도 운영자는 추가할 수 있어요.
           </p>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="flex-1">
-              <label htmlFor="admin-roster-member" className="sr-only">
-                추가할 팀원
-              </label>
-              <select
+              <AdminSelect
                 id="admin-roster-member"
+                label="추가할 팀원"
+                hideLabel
+                fullWidth
                 value={selectedUserId}
-                onChange={(e) => {
-                  setSelectedUserId(e.target.value);
+                onChange={(val) => {
+                  setSelectedUserId(val);
                   setAddError(null);
                 }}
                 disabled={eligible.isPending || members.length === 0}
-                className="h-[44px] w-full rounded-xl border border-[var(--border)] bg-white px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-              >
-                <option value="">
-                  {/* 조회 실패를 "멤버 없음" 으로 말하지 않는다 — 목록이 비어 있는 이유가
-                      다르면 운영자가 팀 구성을 의심하며 엉뚱한 데를 찾게 된다. */}
-                  {eligible.isPending
-                    ? '팀원 불러오는 중…'
-                    : eligible.isError
-                      ? '팀원 목록을 불러오지 못했어요'
-                      : members.length === 0
-                        ? '팀에 활성 멤버가 없어요'
-                        : hasEligibleMember
-                          ? '팀원 선택'
-                          : '추가할 수 있는 팀원이 없어요'}
-                </option>
-                {members.map((m) => (
-                  // 못 고르는 팀원도 이유와 함께 보여 준다 — 목록에서 지워 버리면 운영자가
-                  // "왜 이 사람이 없지?" 를 화면 밖에서 찾아야 한다.
-                  <option key={m.userId} value={m.userId} disabled={!m.eligible}>
-                    {(m.realName ?? m.nickname ?? m.userId.slice(0, 8))}
-                    {m.role === 'owner' ? ' (팀장)' : m.role === 'manager' ? ' (매니저)' : ''}
-                    {m.eligible ? '' : ` — ${m.ineligibleReason}`}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  {
+                    value: '',
+                    label: eligible.isPending
+                      ? '팀원 불러오는 중…'
+                      : eligible.isError
+                        ? '팀원 목록을 불러오지 못했어요'
+                        : members.length === 0
+                          ? '팀에 활성 멤버가 없어요'
+                          : hasEligibleMember
+                            ? '팀원 선택'
+                            : '추가할 수 있는 팀원이 없어요',
+                  },
+                  ...members.map((m) => ({
+                    value: m.userId,
+                    disabled: !m.eligible,
+                    label: `${m.realName ?? m.nickname ?? m.userId.slice(0, 8)}${m.role === 'owner' ? ' (팀장)' : m.role === 'manager' ? ' (매니저)' : ''}${m.eligible ? '' : ` — ${m.ineligibleReason}`}`,
+                  })),
+                ]}
+              />
             </div>
             <button
               type="button"

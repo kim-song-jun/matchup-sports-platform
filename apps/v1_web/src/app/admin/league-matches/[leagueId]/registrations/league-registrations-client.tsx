@@ -1,12 +1,13 @@
 'use client';
 
-import { AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminToasts } from '@/components/admin';
 import { RegistrationsTab } from '@/app/admin/tournaments/[id]/registrations-tab';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
 import { describeLeagueRegistrationWindow } from '@/lib/league-registration-copy';
 import { deriveRegistrationSetupSteps } from '@/lib/league-registration-setup';
 import { leagueLifecycleLabel } from '@/lib/v1-status-labels';
+import { useLeagueToast } from '../league-admin-context';
 import { LeagueFeeCard } from './league-fee-card';
 
 /**
@@ -20,7 +21,7 @@ import { LeagueFeeCard } from './league-fee-card';
  * 훅을 여덟 개 넘게 써서 인라인으로 넣으면 그 화면의 테스트가 전부 그 훅을 목킹해야 한다.
  */
 export default function LeagueRegistrationsClient({ leagueId }: { leagueId: string }) {
-  const { toasts, showToast } = useAdminToast();
+  const { hasShellToast, toasts, showToast } = useLeagueToast();
   const canWrite = useAdminCanWrite();
   const { data: league } = useV1AdminLeagueMatch(leagueId);
   const registrationOpen = league?.registrationOpen ?? false;
@@ -49,7 +50,7 @@ export default function LeagueRegistrationsClient({ leagueId }: { leagueId: stri
       {league ? <LeagueFeeCard league={league} leagueId={leagueId} /> : null}
 
       {league ? (
-        <section aria-label="접수 상태" className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+        <section aria-label="접수 상태" className="mb-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
           <div className="mb-1 flex flex-wrap items-center gap-2">
             <p className="tm-text-label font-semibold text-[var(--text-strong)]">접수 상태</p>
             <span className={`tm-badge ${registrationOpen ? 'tm-badge-blue' : 'tm-badge-grey'}`}>
@@ -71,7 +72,7 @@ export default function LeagueRegistrationsClient({ leagueId }: { leagueId: stri
           **어드민이 리그 신청을 거부할 방법이 아예 없었다.** 대회 화면은 이 값을 안 넘겨
           기존 계약(선택)이 그대로 유지된다. */}
       <RegistrationsTab tournamentId={leagueId} showToast={showToast} canWrite={canWrite} requireCancelReason admissionsBlockedReason={!league ? '리그 상태를 불러온 뒤 참가 확정·대기 처리를 할 수 있어요.' : league.lifecycleStatus === 'completed' || league.lifecycleStatus === 'cancelled' ? '종료·취소된 리그에서는 참가 확정·대기 처리를 할 수 없어요.' : null} isFreeEntry={league?.entryFee === 0} />
-      <AdminToasts toasts={toasts} />
+      {!hasShellToast && <AdminToasts toasts={toasts} />}
     </div>
   );
 }

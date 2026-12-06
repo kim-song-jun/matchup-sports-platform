@@ -503,6 +503,7 @@ export function OperateConsoleCore({
   const [allRecordsOpen, setAllRecordsOpen] = useState(false);
   const [restSheetOpen, setRestSheetOpen] = useState(false);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const isTabletOrDesktop = useMediaQuery('(min-width: 768px)');
   // 폰(640 미만)만 진행 버튼을 화면 아래에 고정한다. 그보다 넓으면 아래 바가 떠 보이므로 시계 줄로 올린다.
   const isWide = useMediaQuery(CONSOLE_WIDE_MEDIA_QUERY);
 
@@ -2387,12 +2388,13 @@ export function OperateConsoleCore({
       />
     );
   };
-  // 뛰는 동안 폰·태블릿 첫 화면에는 한 줄짜리 최근 기록만 둔다 — 넓은 화면(오른쪽 열)과 끝난 경기는 전부 보여 준다.
-  const recentOnly = matchInPlay && !isDesktop;
+  // 뛰는 동안 폰 첫 화면에는 한 줄짜리 최근 기록만 둔다 — 태블릿·넓은 화면(오른쪽 열)과 끝난 경기는 전부 보여 준다.
+  const recentOnly = matchInPlay && !isTabletOrDesktop;
   const showAllRecords = (recentOnly || hasCancelledRecords(ops.liveEvents)) && ops.liveEvents.length > 0;
+  const showScheduleSingleColumn = gameState === 'SCHEDULED' && ops.liveEvents.length === 0;
   // 흰 카드 한 장. 순서(최신이 위)는 목록이 보여 주므로 제목에 적지 않는다. 링크성 버튼은 회색 글자 + › 다(파랑은 지금 할 일에만).
   const recordsSection = (
-    <section data-console-guide="history" className="rounded-[var(--radius-container)] bg-[var(--card-surface)] px-4 pb-1 pt-2">
+    <section data-console-guide="history" className="rounded-[var(--radius-container)] border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 pb-1 pt-2 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto">
       <div className="flex min-h-11 items-center justify-between gap-2">
         <h3 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{recentOnly ? '최근 기록' : '기록'}</h3>
         {showAllRecords ? (
@@ -2415,7 +2417,9 @@ export function OperateConsoleCore({
     <div
       className={[
         // 카드 사이는 12px(--spacing-3) 하나로 맞춘다. 넓은 화면의 두 열 사이만 24px 다.
-        'tm-content-enter mx-auto flex max-w-3xl flex-col gap-3 lg:max-w-6xl lg:grid lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-6',
+        showScheduleSingleColumn
+          ? 'tm-content-enter mx-auto flex max-w-3xl flex-col gap-3 lg:max-w-5xl'
+          : 'tm-content-enter mx-auto flex max-w-3xl flex-col gap-3 lg:max-w-6xl lg:grid lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-6',
         // 폰에서는 고정 진행 바가 본문 끝을 가리지 않게 바 높이만큼 비운다.
         commandBar !== null ? 'pb-[calc(6rem+var(--v1-shell-safe-bottom))]' : 'pb-8',
         // 기록이 몇 줄 없을 때도 기록 격자가 진행 바 가까이에 머물게 한다(격자의 `mt-auto` 와 짝).
@@ -2484,7 +2488,7 @@ export function OperateConsoleCore({
         {restCardVisible ? <RestTimerCard api={rest} /> : null}
 
         {/* 폰·태블릿에서는 최근 기록이 기록 격자 바로 위에 온다. 넓은 화면에서는 오른쪽 열로 간다(아래). */}
-        {isDesktop ? null : recordsSection}
+        {isDesktop || showScheduleSingleColumn ? null : recordsSection}
 
         {matchInPlay ? (
           <div className="mt-auto">
@@ -2506,7 +2510,7 @@ export function OperateConsoleCore({
           : null}
       </div>
 
-      {isDesktop ? recordsSection : null}
+      {isDesktop && !showScheduleSingleColumn ? recordsSection : null}
 
       <ActionSheet
         open={moreOpen && moreActions.length > 0}

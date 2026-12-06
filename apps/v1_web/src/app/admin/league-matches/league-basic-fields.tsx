@@ -1,10 +1,11 @@
 'use client';
 
 import { useId } from 'react';
+import { AdminSelect } from '@/components/admin';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
 
 export const leagueInputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
 export const leagueLabelClass = 'mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]';
 
 export interface LeagueBasicValue {
@@ -30,6 +31,13 @@ export function LeagueBasicFields({ value, onChange, sports, regions, sportLocke
   const id = useId();
   const rangeError = value.startsOn && value.endsOn && value.endsOn < value.startsOn
     ? '종료일은 시작일보다 빠를 수 없어요.' : null;
+  const regionSelectOptions = [
+    { value: '', label: '지역 선택' },
+    ...(value.regionId && !regions.some((region) => region.id === value.regionId)
+      ? [{ value: value.regionId, label: '현재 저장된 지역' }]
+      : []),
+    ...regions.map((region) => ({ value: region.id, label: region.name })),
+  ];
   return <fieldset disabled={disabled} className="min-w-0 space-y-5" aria-label="기본 정보">
     <div>
       <label htmlFor={`${id}-title`} className={leagueLabelClass}>리그 이름</label>
@@ -38,19 +46,30 @@ export function LeagueBasicFields({ value, onChange, sports, regions, sportLocke
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div>
         <label htmlFor={`${id}-sport`} className={leagueLabelClass}>종목</label>
-        <select id={`${id}-sport`} value={value.sportId} onChange={e => onChange('sportId', e.target.value)} disabled={sportLocked} className={leagueInputClass}>
-          <option value="">종목 선택</option>
-          {sports.map(sport => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
-        </select>
+        <AdminSelect
+          id={`${id}-sport`}
+          value={value.sportId}
+          onChange={(nextValue) => onChange('sportId', nextValue)}
+          disabled={disabled || sportLocked}
+          fullWidth
+          options={[
+            { value: '', label: '종목 선택' },
+            ...sports.map((sport) => ({ value: sport.id, label: sport.name })),
+          ]}
+        />
         {sportHint && <p className="mt-1 tm-text-caption text-[var(--text-muted)]">{sportHint}</p>}
       </div>
       <div>
         <label htmlFor={`${id}-region`} className={leagueLabelClass}>지역</label>
-        <select id={`${id}-region`} value={value.regionId} onChange={e => onChange('regionId', e.target.value)} required className={leagueInputClass}>
-          <option value="">지역 선택</option>
-          {value.regionId && !regions.some(region => region.id === value.regionId) && <option value={value.regionId}>현재 저장된 지역</option>}
-          {regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}
-        </select>
+        <AdminSelect
+          id={`${id}-region`}
+          value={value.regionId}
+          onChange={(nextValue) => onChange('regionId', nextValue)}
+          disabled={disabled}
+          required
+          fullWidth
+          options={regionSelectOptions}
+        />
       </div>
     </div>
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useV1AdminLeagueMatchList } from '@/hooks/use-v1-api';
@@ -9,7 +8,7 @@ import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
 import { v1Keys } from '@/lib/query-keys';
-import { AdminDataTable, AdminLeagueStatePill, AdminStatusPill, AdminFilterBar, AdminEmpty, AdminListSkeleton } from '@/components/admin';
+import { AdminButton, AdminDataTable, AdminLeagueStatePill, AdminLinkButton, AdminStatusPill, AdminFilterBar, AdminEmpty, AdminListSkeleton } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { fetchOperationsBoardAll } from '@/components/tournament-live/use-operations-board-all';
 import { formatDayLabel, kstDayKey } from '@/components/tournament-live/ops-board-model';
@@ -92,6 +91,7 @@ export function coversToday(startIso: string | null, endIso: string | null, toda
 }
 
 function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
+  const router = useRouter();
   return (
     <AdminDataTable<OpsRow>
       rows={rows}
@@ -100,6 +100,8 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
       fitContainer
       dense
       stickyActions={false}
+      onRowClick={(row) => router.push(`/admin/live/${encodeURIComponent(row.id)}/operations`)}
+      rowClickLabel={(row) => `${row.title} 운영 보드 열기`}
       actionsHeader="다음 할 일"
       renderMobileCard={(row) => (
         <div className="flex flex-col gap-1">
@@ -119,13 +121,12 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
               {row.startsAt ? formatAdminKstDateTime(row.startsAt) : '미정'}
             </span>
           </div>
-          <Link
-            href={`/admin/live/${encodeURIComponent(row.id)}/operations`}
-            className="block truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)] hover:text-[var(--blue600)] hover:underline underline-offset-2"
+          <p
+            className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]"
             title={row.title}
           >
             {row.title}
-          </Link>
+          </p>
           {row.venue ? (
             <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
               {row.venue}
@@ -154,13 +155,12 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
                 >
                   {KIND_LABEL[row.kind]}
                 </span>
-                <Link
-                  href={`/admin/live/${encodeURIComponent(row.id)}/operations`}
-                  className="block truncate font-medium text-[var(--text-strong)] hover:text-[var(--blue600)] hover:underline underline-offset-2"
+                <span
+                  className="block truncate font-medium text-[var(--text-strong)]"
                   title={row.title}
                 >
                   {row.title}
-                </Link>
+                </span>
               </span>
               {row.venue ? <span className="block truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{row.venue}</span> : null}
             </div>
@@ -174,13 +174,14 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
         },
       ]}
       renderActions={(row) => (
-        <Link
+        <AdminLinkButton
           href={`/admin/live/${encodeURIComponent(row.id)}/operations`}
+          variant="accent"
+          size="sm"
           aria-label={`${row.title} 운영 보드 열기`}
-          className="inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           운영 보드 열기
-        </Link>
+        </AdminLinkButton>
       )}
       empty={<AdminEmpty title={empty} />}
       skeletonRows={3}
@@ -333,8 +334,8 @@ export function TournamentOpsPickerClient() {
 
   return (
     <div className="tm-content-enter flex flex-col gap-5">
-      {/* ── ERP Ops Summary Strip (monochrome R1) ────────────────────── */}
-      <div className="grid grid-cols-3 divide-x divide-[var(--border)] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]">
+      {/* ── Option A Ops Summary Strip (monochrome hairline) ────────────────── */}
+      <div className="grid grid-cols-3 divide-x divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card-surface)]">
         <div className="px-3.5 py-2.5 sm:px-4 sm:py-3">
           <p className="text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">오늘 경기</p>
           <p className="mt-0.5 text-[length:var(--font-size-subhead)] font-bold tabular-nums text-[var(--text-strong)]">
@@ -365,15 +366,16 @@ export function TournamentOpsPickerClient() {
         {failedBoard ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--orange700)]">
             <span>{extractErrorMessage(failedBoard.error, '일부 대회·리그의 오늘 경기를 확인하지 못했어요.')} 목록에서 직접 골라 주세요.</span>
-            <button
-              type="button"
+            <AdminButton
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 for (const query of boards) if (query.isError) void query.refetch();
               }}
-              className="min-h-10 rounded-lg px-3 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="underline underline-offset-2"
             >
               다시 확인하기
-            </button>
+            </AdminButton>
           </div>
         ) : null}
         {candidatesTruncated ? (
@@ -392,7 +394,7 @@ export function TournamentOpsPickerClient() {
             {shownToday.map((row) => (
               <div
                 key={row.key}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-3 shadow-[var(--shadow-card)]"
+                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-3"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -414,14 +416,15 @@ export function TournamentOpsPickerClient() {
                     {row.venue ? `${row.venue} · ` : ''}{row.startsAt ? formatAdminKstDateTime(row.startsAt) : '미정'}
                   </p>
                 </div>
-                <Link
+                <AdminLinkButton
                   href={`/admin/live/${encodeURIComponent(row.id)}/operations`}
+                  variant="primary"
+                  size="sm"
                   aria-label={`${row.title} 운영 보드 열기`}
-                  className="inline-flex shrink-0 items-center justify-center min-h-[38px] px-3 rounded-xl text-[length:var(--font-size-caption)] font-semibold text-white bg-[var(--button-fill-primary)] hover:bg-[var(--blue600)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-                  style={{ color: 'var(--static-white)' }}
+                  className="shrink-0"
                 >
                   운영 보드 열기
-                </Link>
+                </AdminLinkButton>
               </div>
             ))}
           </div>

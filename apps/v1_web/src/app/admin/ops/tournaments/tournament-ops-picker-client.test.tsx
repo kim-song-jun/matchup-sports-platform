@@ -363,7 +363,7 @@ describe('TournamentOpsPickerClient', () => {
     await screen.findByRole('region', { name: '오늘 경기 있는 대회·리그 1' });
 
     const table = within(allSection()).getAllByRole('table')[0];
-    const titles = within(table).getAllByRole('row').slice(1).map((row) => row.textContent ?? '');
+    const titles = Array.from(table.querySelectorAll('tbody tr')).map((row) => row.textContent ?? '');
     expect(titles[0]).toContain('봄 풋살컵');
     expect(titles[1]).toContain('겨울 풋살컵');
   });

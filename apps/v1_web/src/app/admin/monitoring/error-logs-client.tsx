@@ -6,6 +6,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
 import {
+  AdminButton,
   AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
@@ -244,8 +245,8 @@ export function ErrorLogsClient() {
 
   return (
     <div className="flex flex-col gap-3">
-      {/* ── Compact ERP Filter Toolbar Card ─────────────────────────── */}
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3 flex flex-col gap-2.5 shadow-[var(--shadow-card)]">
+      {/* ── Option A Filter Toolbar ────────────────────────────────── */}
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3 flex flex-col gap-2.5">
         <div className="flex flex-col lg:flex-row lg:items-center gap-2">
           <div className="min-w-0 flex-1 max-w-[460px]">
             <AdminFilterBar
@@ -314,7 +315,7 @@ export function ErrorLogsClient() {
               value={statusCode}
               onChange={(e) => setStatusCode(e.target.value)}
               placeholder="예: 500"
-              className="w-[78px] h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--card-surface)] border border-[var(--border)] rounded-lg text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="w-[78px] h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
             />
           </label>
           <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
@@ -324,7 +325,7 @@ export function ErrorLogsClient() {
               max={DATE_INPUT_MAX}
               value={from}
               onChange={(e) => setFrom(e.target.value)}
-              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--card-surface)] border border-[var(--border)] rounded-lg text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
             />
           </label>
           <label className="flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
@@ -334,7 +335,7 @@ export function ErrorLogsClient() {
               max={DATE_INPUT_MAX}
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--card-surface)] border border-[var(--border)] rounded-lg text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+              className="h-[34px] md:h-[32px] px-2.5 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-caption)] bg-[var(--surface-soft)] border border-transparent rounded-lg text-[var(--text-strong)] focus:outline-none focus:bg-[var(--card-surface)] focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
             />
           </label>
         </div>
@@ -355,7 +356,6 @@ export function ErrorLogsClient() {
             description="조건에 맞는 서버·클라이언트 에러가 없어요."
           />
         }
-        actionsHeader="상세"
         tableMaxWidth="max-w-none"
         fitContainer
         dense
@@ -400,16 +400,6 @@ export function ErrorLogsClient() {
               }
             : undefined
         }
-        renderActions={(row) => (
-          <button
-            type="button"
-            onClick={() => setSelectedId(row.id)}
-            className="inline-flex items-center justify-center min-h-[38px] md:min-h-[32px] md:h-[32px] px-2.5 rounded-lg text-[length:var(--font-size-caption)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-            aria-label={`${row.message} 상세 보기`}
-          >
-            보기
-          </button>
-        )}
       />
 
       {pageChangeFailed && (
@@ -417,13 +407,13 @@ export function ErrorLogsClient() {
           <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]" role="alert">
             {extractErrorMessage(error, '목록을 불러오지 못했어요.')}
           </p>
-          <button
-            type="button"
+          <AdminButton
+            variant="secondary"
+            size="sm"
             onClick={() => void refetch()}
-            className="inline-flex items-center justify-center h-[44px] px-6 bg-white dark:bg-gray-800 border border-[var(--border)] rounded-xl text-[length:var(--font-size-body-sm)] text-[var(--text-body)] font-medium hover:border-blue-300 hover:text-[var(--blue700)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             다시 시도하기
-          </button>
+          </AdminButton>
         </div>
       )}
 

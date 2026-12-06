@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, SlidersHorizontal, X } from 'lucide-react';
+import { SlidersHorizontal, X } from 'lucide-react';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import {
   useV1AdminUsers,
@@ -15,11 +15,10 @@ import { ADMIN_USER_MULTI_FILTERS, ADMIN_USER_PROVIDER_OPTIONS, ADMIN_USER_SIGNU
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import {
+  AdminButton,
   AdminPageHeader,
   AdminFilterBar,
   AdminDataTable,
-  AdminLinkButton,
-  AdminRowMenu,
   AdminStatusPill,
   AdminReasonModal,
   AdminEmpty,
@@ -185,31 +184,26 @@ function AdminUsersPageContent() {
             onStatusChange={(v) => setActiveStatus(v)}
             rightSlot={
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
+                <AdminButton
+                  variant={detailFilterOpen || activeDetailCount > 0 ? 'subtle' : 'secondary'}
+                  size="sm"
                   aria-expanded={detailFilterOpen}
                   aria-controls="admin-users-detail-filters"
                   onClick={() => setDetailFilterOpen((prev) => !prev)}
-                  className={[
-                    'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-[length:var(--font-size-label)] font-semibold transition-colors whitespace-nowrap',
-                    'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                    detailFilterOpen || activeDetailCount > 0
-                      ? 'border-blue-500 bg-[var(--blue50)] text-[var(--blue700)]'
-                      : 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-strong)] hover:bg-[var(--surface-soft)]',
-                  ].join(' ')}
+                  icon={<SlidersHorizontal size={14} aria-hidden="true" />}
+                  className={detailFilterOpen || activeDetailCount > 0 ? 'ring-1 ring-blue-500/40' : undefined}
                 >
-                  <SlidersHorizontal size={15} aria-hidden="true" />
                   <span>상세 필터</span>
                   {activeDetailCount > 0 && (
-                    <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-bold tabular-nums text-white leading-none">
+                    <span className="ml-1 rounded-full bg-blue-600 px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-bold tabular-nums text-white leading-none">
                       {activeDetailCount}
                     </span>
                   )}
-                </button>
+                </AdminButton>
                 {hasAnyFilter ? (
-                  <button
-                    type="button"
-                    className="inline-flex min-h-[44px] items-center rounded-xl px-2.5 text-[length:var(--font-size-label)] font-medium text-[var(--text-muted)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  <AdminButton
+                    variant="ghost"
+                    size="sm"
                     onClick={() => {
                       setSearch('');
                       setActiveStatus('');
@@ -218,7 +212,7 @@ function AdminUsersPageContent() {
                     }}
                   >
                     필터 초기화
-                  </button>
+                  </AdminButton>
                 ) : null}
               </div>
             }
@@ -262,7 +256,7 @@ function AdminUsersPageContent() {
               id="admin-users-detail-filters"
               role="region"
               aria-label="회원 상세 필터"
-              className="flex flex-col gap-3.5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 shadow-lg"
+              className="flex flex-col gap-3.5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4"
             >
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
                 <span className="shrink-0 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] sm:w-20 sm:pt-3">가입 상태</span>
@@ -298,13 +292,13 @@ function AdminUsersPageContent() {
                     </div>
                   </InfoDisclosure>
                 </div>
-                <button
-                  type="button"
+                <AdminButton
+                  variant="subtle"
+                  size="sm"
                   onClick={() => setDetailFilterOpen(false)}
-                  className="inline-flex min-h-[44px] items-center rounded-xl bg-[var(--surface-soft)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--border)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                 >
                   닫기
-                </button>
+                </AdminButton>
               </div>
             </div>
           )}
@@ -457,37 +451,18 @@ function AdminUsersPageContent() {
               ),
             },
           ]}
-          renderActions={(row) => {
-            const userLabel = row.nickname ?? row.displayName ?? '회원';
-            return (
-              <div className="flex items-center gap-1">
-                <AdminLinkButton
-                  href={`/admin/users/${row.userId}`}
-                  variant="accent"
-                  size="sm"
-                  icon={<Eye size={14} aria-hidden="true" />}
-                  aria-label={`${userLabel} 상세 보기`}
-                >
-                  상세
-                </AdminLinkButton>
-                {canWrite ? (
-                  <AdminRowMenu
-                    label={userLabel}
-                    actions={[
-                      {
-                        key: 'change-status',
-                        label: '상태 변경',
-                        onSelect: () => {
-                          setSelectedRow(row);
-                          setModalOpen(true);
-                        },
-                      },
-                    ]}
-                  />
-                ) : null}
-              </div>
-            );
-          }}
+          renderActions={canWrite ? (row) => (
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSelectedRow(row);
+                setModalOpen(true);
+              }}
+            >
+              상태 변경
+            </AdminButton>
+          ) : undefined}
           loading={isPending && rows.length === 0}
           empty={
             <AdminEmpty

@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
-import { AdminLeagueStatePill, AdminPageHeader } from '@/components/admin';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton, AdminLeagueStatePill, AdminLinkButton, AdminSelect } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { AlertBanner, ErrorState } from '@/components/v1-ui/primitives';
 import { useV1LinkNextSeason, useV1NextSeasonCandidates, useV1UnlinkNextSeason } from '@/hooks/use-v1-api';
@@ -12,7 +11,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
 import { leagueStateLabel } from '@/lib/v1-status-labels';
 import type { V1AdminLeagueDetail, V1NextSeasonCandidate } from '@/types/league-match';
-import { leagueInputClass, leagueLabelClass } from '../../league-basic-fields';
+import { leagueLabelClass } from '../../league-basic-fields';
 
 type ShowToast = (message: string, variant?: 'success' | 'error') => void;
 
@@ -97,76 +96,88 @@ export function LeagueNextSeasonLink({ league, showToast }: { league: V1AdminLea
   };
 
   return (
-    <div className="tm-content-enter mx-auto max-w-5xl pb-28">
-      <AdminPageHeader
-        eyebrow="플랫폼 · 리그"
-        title="다음 시즌 잇기"
-        description={`이미 만들어 둔 리그를 "${league.title}"의 다음 시즌으로 이어요. 이어도 이미 들어온 팀과 명단은 바뀌지 않아요.`}
-      />
-
-      {candidates.isPending ? (
-        <p role="status" className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이을 수 있는 리그를 불러오는 중이에요.</p>
-      ) : candidates.isError || !candidates.data ? (
-        <ErrorState
-          message={extractErrorMessage(candidates.error, '이을 수 있는 리그를 불러오지 못했어요.')}
-          onRetry={() => void candidates.refetch()}
-        />
-      ) : candidates.data.candidates.length === 0 ? (
-        <AlertBanner
-          tone="info"
-          message="같은 종목에서 지난 시즌이 없는 리그만 이을 수 있어요. 「새로 만들기」를 써 주세요."
-        />
-      ) : (
-        <div className="space-y-4">
-          <div>
-            <label htmlFor={selectId} className={leagueLabelClass}>다음 시즌으로 이을 리그</label>
-            <select
-              id={selectId}
-              value={pickedId}
-              onChange={(event) => setPickedId(event.target.value)}
-              className={leagueInputClass}
-            >
-              <option value="">리그를 골라 주세요</option>
-              {candidates.data.candidates.map((candidate) => (
-                <option key={candidate.leagueId} value={candidate.leagueId}>{candidateOptionLabel(candidate)}</option>
-              ))}
-            </select>
-            <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-              {candidates.data.hasMore
-                ? '최근 시작한 리그 100개만 보여요.'
-                : '같은 종목의 독립 리그 중 지난 시즌이 아직 없는 리그예요.'}
-            </p>
-          </div>
-
-          {picked ? (
-            <section aria-label="고른 리그" className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[length:var(--font-size-body)] font-semibold text-[var(--text-strong)]">{picked.title}</p>
-                <AdminLeagueStatePill state={picked.state} />
-              </div>
-              <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
-                {formatTournamentDateRangeMedium(picked.startsOn, picked.endsOn) ?? '기간 미정'} · 참가 확정 {picked.confirmedCount}팀
-              </p>
-              <Link
-                href={`/admin/league-matches/${encodeURIComponent(picked.leagueId)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 inline-flex min-h-[44px] items-center text-[length:var(--font-size-body-sm)] font-medium text-[var(--blue700)] underline underline-offset-2"
-              >
-                이 리그 새 창에서 보기
-              </Link>
-            </section>
-          ) : null}
-
-          {notices.map((notice) => (
-            <AlertBanner key={notice.message} tone={notice.tone} message={notice.message} />
-          ))}
-
-          <Button variant="primary" size="lg" disabled={!picked} onClick={() => { setError(null); setConfirming(true); }}>
-            다음 시즌으로 잇기
-          </Button>
+    <div className="tm-content-enter max-w-4xl space-y-5 pb-12">
+      <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 space-y-4">
+        <div>
+          <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">다음 시즌 잇기</h2>
+          <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+            {`이미 만들어 둔 리그를 "${league.title}"의 다음 시즌으로 이어요. 이어도 이미 들어온 팀과 명단은 바뀌지 않아요.`}
+          </p>
         </div>
-      )}
+
+        {candidates.isPending ? (
+          <p role="status" className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이을 수 있는 리그를 불러오는 중이에요.</p>
+        ) : candidates.isError || !candidates.data ? (
+          <ErrorState
+            message={extractErrorMessage(candidates.error, '이을 수 있는 리그를 불러오지 못했어요.')}
+            onRetry={() => void candidates.refetch()}
+          />
+        ) : candidates.data.candidates.length === 0 ? (
+          <AlertBanner
+            tone="info"
+            message="같은 종목에서 지난 시즌이 없는 리그만 이을 수 있어요. 「새로 만들기」를 써 주세요."
+          />
+        ) : (
+          <div className="space-y-4">
+            <div>
+              <label htmlFor={selectId} className={leagueLabelClass}>다음 시즌으로 이을 리그</label>
+              <AdminSelect
+                id={selectId}
+                value={pickedId}
+                onChange={setPickedId}
+                fullWidth
+                options={[
+                  { value: '', label: '리그를 골라 주세요' },
+                  ...candidates.data.candidates.map((candidate) => ({
+                    value: candidate.leagueId,
+                    label: candidateOptionLabel(candidate),
+                  })),
+                ]}
+              />
+              <p className="mt-1.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                {candidates.data.hasMore
+                  ? '최근 시작한 리그 100개만 보여요.'
+                  : '같은 종목의 독립 리그 중 지난 시즌이 아직 없는 리그예요.'}
+              </p>
+            </div>
+
+            {picked ? (
+              <section aria-label="고른 리그" className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]/50 p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[length:var(--font-size-body)] font-semibold text-[var(--text-strong)]">{picked.title}</p>
+                  <AdminLeagueStatePill state={picked.state} />
+                </div>
+                <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+                  {formatTournamentDateRangeMedium(picked.startsOn, picked.endsOn) ?? '기간 미정'} · 참가 확정 {picked.confirmedCount}팀
+                </p>
+                <Link
+                  href={`/admin/league-matches/${encodeURIComponent(picked.leagueId)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex min-h-[36px] items-center text-[length:var(--font-size-body-sm)] font-medium text-[var(--blue700)] underline underline-offset-2"
+                >
+                  이 리그 새 창에서 보기
+                </Link>
+              </section>
+            ) : null}
+
+            {notices.map((notice) => (
+              <AlertBanner key={notice.message} tone={notice.tone} message={notice.message} />
+            ))}
+
+            <div className="flex justify-end pt-1">
+              <AdminButton
+                variant="primary"
+                disabled={!picked}
+                className="w-full sm:w-auto"
+                onClick={() => { setError(null); setConfirming(true); }}
+              >
+                다음 시즌으로 잇기
+              </AdminButton>
+            </div>
+          </div>
+        )}
+      </div>
 
       <ConfirmModal
         open={confirming && picked !== null}
@@ -214,16 +225,16 @@ export function LeagueNextSeasonLinked({
   };
 
   return (
-    <div className="tm-content-enter mx-auto flex max-w-5xl flex-col gap-3 pb-28">
+    <div className="tm-content-enter flex max-w-4xl flex-col gap-3 pb-12">
       <AlertBanner tone="info" message={nextSeasonLinkedNotice(nextSeason.title)} />
       <div className="flex flex-wrap gap-2">
-        <Link href={`/admin/league-matches/${encodeURIComponent(nextSeason.leagueId)}`} className="tm-btn tm-btn-md tm-btn-outline">
+        <AdminLinkButton href={`/admin/league-matches/${encodeURIComponent(nextSeason.leagueId)}`} variant="secondary">
           다음 시즌 관리로 가기
-        </Link>
+        </AdminLinkButton>
         {canWrite ? (
-          <Button variant="outline" onClick={() => { setError(null); setConfirming(true); }}>
+          <AdminButton variant="secondary" className="text-[var(--red600)]" onClick={() => { setError(null); setConfirming(true); }}>
             연결 해제
-          </Button>
+          </AdminButton>
         ) : null}
       </div>
       <ConfirmModal

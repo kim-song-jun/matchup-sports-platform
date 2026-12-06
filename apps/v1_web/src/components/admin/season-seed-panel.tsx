@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { AdminButton } from '@/components/admin/admin-button';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { useV1Teams } from '@/hooks/use-v1-api';
 import { DATE_INPUT_MAX } from '@/lib/kst-calendar';
@@ -106,7 +107,7 @@ export function SeasonSeedPanel({
   };
 
   return (
-    <section className="rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-4">
+    <section className="max-w-4xl rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
       <h2 className="text-sm font-bold text-[var(--text-strong)]">1시즌 팀 배정</h2>
       <p className="mt-1 text-xs text-[var(--text-muted)]">
         첫 시즌은 승강 이력이 없어서 티어별로 팀을 직접 배정해요. 티어마다 2팀 이상이 필요하고,
@@ -124,7 +125,7 @@ export function SeasonSeedPanel({
             max={DATE_INPUT_MAX}
             value={startsOn}
             onChange={(event) => setStartsOn(event.target.value)}
-            className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>
         <div>
@@ -137,7 +138,7 @@ export function SeasonSeedPanel({
             max={DATE_INPUT_MAX}
             value={endsOn}
             onChange={(event) => setEndsOn(event.target.value)}
-            className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>
         <p className="text-xs text-[var(--text-muted)] sm:col-span-2">
@@ -149,12 +150,12 @@ export function SeasonSeedPanel({
         {tierNumbers.map((tier) => {
           const teams = picked[tier] ?? [];
           return (
-            <div key={tier} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-muted)] p-3">
+            <div key={tier} className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)]/50 p-3.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-md bg-blue-100 px-2 py-0.5 text-2xs font-bold text-blue-800 dark:bg-blue-900/40 dark:text-blue-200">
+                <span className="rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">
                   {tier}부
                 </span>
-                <span className={`text-xs ${teams.length < 2 ? 'text-red-700 dark:text-red-300' : 'text-[var(--text-muted)]'}`}>
+                <span className={`text-xs ${teams.length < 2 ? 'text-[var(--red700)]' : 'text-[var(--text-muted)]'}`}>
                   {teams.length}팀{teams.length < 2 ? ' · 2팀 이상 필요해요' : ''}
                 </span>
               </div>
@@ -167,7 +168,7 @@ export function SeasonSeedPanel({
                 value={titles[tier] ?? ''}
                 maxLength={100}
                 onChange={(event) => setTitles((prev) => ({ ...prev, [tier]: event.target.value }))}
-                className="h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                className="h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               />
 
               <label htmlFor={`seed-picker-${tier}`} className="mt-3 mb-1 block text-xs font-semibold text-[var(--text-strong)]">
@@ -225,14 +226,17 @@ export function SeasonSeedPanel({
                 : `총 ${takenTeamIds.size}팀 · 1시즌 리그 ${tierCount}개를 만들어요.`}
       </p>
 
-      <button
-        type="button"
-        onClick={submit}
-        disabled={!canSubmit}
-        className="mt-3 min-h-[44px] w-full rounded-xl bg-blue-500 text-sm font-semibold text-white disabled:opacity-50"
-      >
-        {submitting ? '만드는 중…' : '1시즌 만들기'}
-      </button>
+      <div className="mt-4 flex justify-end">
+        <AdminButton
+          type="button"
+          variant="primary"
+          onClick={submit}
+          disabled={!canSubmit}
+          className="w-full sm:w-auto"
+        >
+          {submitting ? '만드는 중…' : '1시즌 만들기'}
+        </AdminButton>
+      </div>
     </section>
   );
 }

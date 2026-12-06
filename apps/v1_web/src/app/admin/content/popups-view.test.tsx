@@ -81,7 +81,7 @@ describe('AdminPopupsPage', () => {
     expect(screen.getByRole('button', { name: /새 팝업/ })).toBeInTheDocument(); // 헤더는 허브 소유 — 뷰 자체 렌더 확인은 툴바 버튼으로
     expect(screen.getAllByText('서비스 점검 안내')[0]).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: '조회' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 상세 보기' })[0]);
     expect((await screen.findAllByText('7월 15일 새벽에 서비스 점검을 진행합니다.')).length).toBeGreaterThan(1);
 
     await user.click(within(screen.getByLabelText('팝업 상세 조회')).getByRole('button', { name: '수정하기' }));

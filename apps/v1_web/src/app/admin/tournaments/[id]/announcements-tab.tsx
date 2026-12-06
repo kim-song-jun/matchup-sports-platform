@@ -9,7 +9,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { getTournamentAnnouncementCategoryLabel } from '@/components/tournaments/tournament-announcement-category';
-import { AdminCardList, AdminEmpty } from '@/components/admin';
+import { AdminCardList, AdminEmpty, AdminSelect } from '@/components/admin';
 import { formatDate } from './tournament-admin-shared';
 import {
   inputCls,
@@ -176,7 +176,7 @@ export function AnnouncementsTab({
   };
 
   return (
-    <div className="tm-content-enter flex flex-col gap-6">
+    <div className={canWrite ? 'tm-content-enter grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:items-start' : 'tm-content-enter flex flex-col gap-6'}>
       {UnsavedChangesModal}
       {/* ── 공지 작성 폼 ─────────────────────────────────────────────── */}
       {!canWrite && (
@@ -188,7 +188,7 @@ export function AnnouncementsTab({
         </p>
       )}
       {canWrite && (
-      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-5 py-5">
+      <div className="min-w-0 bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] px-5 py-5">
         <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] mb-4">
           {editingAnnouncement ? '공지 수정' : '공지 작성'}
         </h3>
@@ -249,38 +249,40 @@ export function AnnouncementsTab({
               <label htmlFor="ann-category" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
                 분류
               </label>
-              <select
+              <AdminSelect
                 id="ann-category"
+                fullWidth
                 value={annCategory}
-                onChange={(e) => setAnnCategory(e.target.value as V1AnnouncementCategory)}
+                onChange={(val) => setAnnCategory(val as V1AnnouncementCategory)}
                 disabled={isSavingAnnouncement}
-                className={inputCls}
-              >
-                <option value="general">일반</option>
-                <option value="venue">장소·준비</option>
-                <option value="sponsor">협찬·이벤트</option>
-                <option value="media">미디어</option>
-                <option value="results">결과</option>
-                <option value="review">리뷰</option>
-              </select>
+                options={[
+                  { value: 'general', label: '일반' },
+                  { value: 'venue', label: '장소·준비' },
+                  { value: 'sponsor', label: '협찬·이벤트' },
+                  { value: 'media', label: '미디어' },
+                  { value: 'results', label: '결과' },
+                  { value: 'review', label: '리뷰' },
+                ]}
+              />
             </div>
 
             <div className="flex flex-col gap-2 flex-1">
               <label htmlFor="ann-audience" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
                 대상
               </label>
-              <select
+              <AdminSelect
                 id="ann-audience"
+                fullWidth
                 value={annAudience}
-                onChange={(e) => setAnnAudience(e.target.value as V1AnnouncementAudience)}
+                onChange={(val) => setAnnAudience(val as V1AnnouncementAudience)}
                 disabled={isSavingAnnouncement}
-                className={inputCls}
-              >
-                <option value="public">전체 공개</option>
-                <option value="all_registered">모든 신청팀</option>
-                <option value="confirmed_only">확정팀만</option>
-                <option value="waitlist">대기팀만</option>
-              </select>
+                options={[
+                  { value: 'public', label: '전체 공개' },
+                  { value: 'all_registered', label: '모든 신청팀' },
+                  { value: 'confirmed_only', label: '확정팀만' },
+                  { value: 'waitlist', label: '대기팀만' },
+                ]}
+              />
             </div>
 
             <label className="flex items-center gap-2 text-[length:var(--font-size-label)] text-[var(--text-strong)] cursor-pointer min-h-[44px] self-end sm:pb-0.5">
@@ -298,8 +300,8 @@ export function AnnouncementsTab({
           <div
             className={
               dirty
-                ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-col gap-2 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-3 shadow-lg backdrop-blur-sm'
-                : 'flex flex-col gap-2'
+                ? 'sticky bottom-4 z-[var(--z-raised)] flex flex-col gap-2 rounded-2xl border border-[var(--blue500)]/30 bg-[var(--card-surface)]/95 p-3 backdrop-blur-sm'
+                : 'flex flex-col gap-2 sm:items-end'
             }
           >
             {dirty ? (
@@ -310,7 +312,7 @@ export function AnnouncementsTab({
             <button
               type="submit"
               disabled={!annTitle.trim() || !annBody.trim() || isSavingAnnouncement}
-              className={submitBtnCls}
+              className={`${submitBtnCls} sm:w-auto sm:self-end sm:px-5`}
             >
               <Megaphone size={15} aria-hidden="true" />
               {isSavingAnnouncement ? '저장 중…' : editingAnnouncement ? '공지 수정' : '공지 작성'}
@@ -322,6 +324,7 @@ export function AnnouncementsTab({
 
       {/* ── 공지 목록 — 로딩/에러만 표를 빌려 쓰고 카드를 손으로 그리던 것을
           AdminCardList 하나로(로딩·에러·빈 상태·카드 전부 표준). ── */}
+      <div className="min-w-0">
       <AdminCardList<V1AdminTournamentAnnouncement>
         rows={announcements}
         keyExtractor={(ann) => ann.id}
@@ -413,6 +416,7 @@ export function AnnouncementsTab({
             : undefined
         }
       />
+      </div>
       {ConfirmModal}
     </div>
   );

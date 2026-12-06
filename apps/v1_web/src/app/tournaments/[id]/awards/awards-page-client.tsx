@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { createPortal } from 'react-dom';
-import { Star, ImagePlus, X, Trophy, Medal, ChevronRight } from 'lucide-react';
+import { Star, ImagePlus, X, Trophy, ChevronRight } from 'lucide-react';
+import { AwardPodium, type AwardPodiumSlot } from '@/components/v1-ui/award-podium';
 import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
@@ -186,15 +187,13 @@ function AwardsPodium({
   // 짜지 않고, 금메달 한 슬롯에 이름을 모아 담백하게 보여준다(결과 페이지 "B안"과 동일).
   const champions = top3.filter((t) => t.pos === 1);
   const isCoChampion = champions.length > 1;
-  // 2위(왼) / 1위(중) / 3위(오) 배치
-  const podiumOrder = [2, 1, 3];
-  const podiumSlots = podiumOrder.map((pos) =>
-    pos === 1
-      ? (champions.length > 0 ? { pos: 1, name: champions.map((c) => c.name).join(' · ') } : null)
-      : top3.find((t) => t.pos === pos) ?? null,
-  ).filter((slot) => slot !== null);
-  // 3위 → 2위 → 1위 순으로 차오르는 등장 딜레이(챔피언 공개에 살짝 뜸을 둠)
-  const REVEAL_DELAY_MS: Record<number, number> = { 3: 0, 2: 140, 1: 300 };
+  // 2위(왼) / 1위(중) / 3위(오) 배치·메달·등장 연출은 공용 시상대(AwardPodium)가 맡는다.
+  const podiumSlots: AwardPodiumSlot[] = [];
+  if (champions.length > 0) podiumSlots.push({ pos: 1, name: champions.map((c) => c.name).join(' · ') });
+  for (const pos of [2, 3] as const) {
+    const row = top3.find((t) => t.pos === pos);
+    if (row) podiumSlots.push({ pos, name: row.name });
+  }
 
   return (
     <div>
@@ -207,46 +206,7 @@ function AwardsPodium({
           <strong>{champions[0].name}</strong>, 우승을 축하드려요! 🎉
         </p>
       ) : null}
-      <div className="tm-awards-podium mx-auto w-full max-w-xl" aria-label="최종 시상대">
-        {podiumSlots.map((slot) => {
-          const pos = slot.pos;
-          const posClass = `tm-awards-podium-${pos}` as const;
-          return (
-            <div
-              key={pos}
-              className={`tm-awards-podium-slot ${posClass}`}
-              style={{ '--podium-delay': `${REVEAL_DELAY_MS[pos]}ms` } as React.CSSProperties}
-            >
-            {/* 팀명 (podium 위) */}
-            <span className="tm-awards-podium-name">
-              {slot.name}
-            </span>
-            <span className={`tm-awards-podium-pos tm-medal-${pos === 1 ? 'gold' : pos === 2 ? 'silver' : 'bronze'}`} aria-hidden="true">
-              <Medal size={pos === 1 ? 26 : 22} strokeWidth={2} />
-            </span>
-            {/* 단상 */}
-            <div className="tm-awards-podium-block" aria-hidden="true">
-              <span
-                style={{
-                  position: 'relative',
-                  zIndex: 1,
-                  color: '#fff',
-                  fontWeight: 900,
-                  fontSize: pos === 1 ? 28 : 20,
-                  lineHeight: 1,
-                  textShadow: '0 1px 3px rgba(0,0,0,0.2)',
-                  background: 'var(--scrim-dark-72)',
-                  borderRadius: 'var(--radius-pill)',
-                  padding: pos === 1 ? '4px 12px' : '3px 9px',
-                }}
-              >
-                {pos}
-              </span>
-            </div>
-          </div>
-          );
-        })}
-      </div>
+      <AwardPodium slots={podiumSlots} label="최종 시상대" />
     </div>
   );
 }

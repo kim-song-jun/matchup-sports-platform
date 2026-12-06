@@ -1,8 +1,7 @@
 'use client';
 import { useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { AdminPageSkeleton } from '@/components/admin';
+import { AdminButton, AdminLinkButton, AdminPageSkeleton, AdminSelect } from '@/components/admin';
 import { useV1AdminLeagueMatch } from '@/hooks/use-v1-api';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
@@ -40,22 +39,20 @@ function ConversionPreviewRow({
   onReasonChange: (reason: string) => void;
 }) {
   return (
-    <div className="grid gap-2 border-b border-[var(--border)] py-3 sm:grid-cols-3">
-      <p>
+    <div className="grid gap-2 border-b border-[var(--list-row-border)] py-3 sm:grid-cols-[minmax(0,1.2fr)_120px_minmax(0,1fr)] sm:items-center">
+      <p className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
         {entry.position}위 · {entry.teamName} · {entry.points}점{tied ? ' · 동률 확인 필요' : ''}
       </p>
-      <select
-        aria-label={`${entry.teamName} 배정 티어`}
-        className={leagueInputClass}
-        value={tier}
-        onChange={(event) => onTierChange(Number(event.target.value))}
-      >
-        {Array.from({ length: tierCount }, (_, i) => (
-          <option value={i + 1} key={i}>
-            {i + 1}부
-          </option>
-        ))}
-      </select>
+      <AdminSelect
+        ariaLabel={`${entry.teamName} 배정 티어`}
+        fullWidth
+        value={String(tier)}
+        onChange={(nextValue) => onTierChange(Number(nextValue))}
+        options={Array.from({ length: tierCount }, (_, i) => ({
+          value: String(i + 1),
+          label: `${i + 1}부`,
+        }))}
+      />
       <input
         className={leagueInputClass}
         aria-label={`${entry.teamName} 배정 사유`}
@@ -157,11 +154,11 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
     );
   if (status.data.seriesId)
     return (
-      <p>
-        이미 리그 체계에 연결돼 있어요.{' '}
-        <Link className="tm-btn tm-btn-md tm-btn-neutral" href={`/admin/league-series/${status.data.seriesId}`}>
+      <p className="flex flex-wrap items-center gap-2">
+        이미 리그 체계에 연결돼 있어요.
+        <AdminLinkButton variant="secondary" size="sm" href={`/admin/league-series/${status.data.seriesId}`}>
           리그 체계 보기
-        </Link>
+        </AdminLinkButton>
       </p>
     );
   if (league.data.state !== 'completed') return <p>종료된 독립 리그에서 사용할 수 있어요.</p>;
@@ -184,8 +181,8 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
             ? '티어를 바꿨거나 동률 경계에 걸린 팀은 배정 사유를 입력해 주세요.'
             : null;
   return (
-    <section className="space-y-4">
-      <h2 className="tm-text-body-lg font-bold">리그 체계로 전환</h2>
+    <section className="max-w-4xl space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 md:p-6">
+      <h2 className="tm-text-body-lg font-bold text-[var(--text-strong)]">리그 체계로 전환</h2>
       <p className="tm-text-caption text-[var(--text-muted)]">
         공식 최종 순위로 첫 시즌의 티어를 나눠요. 팀마다 이 리그의 참가 명단도 옮겨 와요. 기존 경기·순위·선수 기록은 그대로 남아요. 이후 시즌의 승강 규칙은
         생성된 체계의 수정 화면에서 정해요.
@@ -207,23 +204,18 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
           <label className={leagueLabelClass} htmlFor={`${id}-count`}>
             티어 수
           </label>
-          <select
+          <AdminSelect
             id={`${id}-count`}
-            className={leagueInputClass}
-            value={tierCount}
-            onChange={(e) => {
-              const n = Number(e.target.value);
+            fullWidth
+            value={String(tierCount)}
+            onChange={(nextValue) => {
+              const n = Number(nextValue);
               setTierCount(n);
               setSizes(balancedTierSizes(league.data!.teamIds.length, n));
               reset();
             }}
-          >
-            {[1, 2, 3].map((n) => (
-              <option value={n} key={n}>
-                {n}개
-              </option>
-            ))}
-          </select>
+            options={[1, 2, 3].map((n) => ({ value: String(n), label: `${n}개` }))}
+          />
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           {sizes.map((size, i) => (
@@ -275,16 +267,16 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
             />
           </div>
         </div>
-        <button
+        <AdminButton
           type="button"
-          className="tm-btn tm-btn-md tm-btn-neutral"
+          variant="secondary"
           disabled={invalid}
           onClick={() => void showPreview()}
         >
           {preview.isPending ? '계산 중…' : '배정 미리보기'}
-        </button>
+        </AdminButton>
         {preview.data && (
-          <div className="space-y-3">
+          <div className="space-y-3 border-t border-[var(--list-row-border)] pt-4">
             <p className="tm-text-caption">
               다른 티어로 바꾸면 사유를 적어 주세요. 완전 동률로 경계에 걸린 팀도 배정 사유가 필요해요.
             </p>
@@ -310,14 +302,17 @@ export function LeagueConversionForm({ leagueId }: { leagueId: string }) {
                 {commitBlockedHint}
               </p>
             ) : null}
-            <button
-              type="button"
-              className="tm-btn tm-btn-md tm-btn-primary"
-              disabled={Boolean(commitBlockedHint)}
-              onClick={() => void submit()}
-            >
-              {commit.isPending ? '만드는 중…' : '확정하고 첫 시즌 만들기'}
-            </button>
+            <div className="flex justify-end">
+              <AdminButton
+                type="button"
+                variant="primary"
+                className="w-full sm:w-auto"
+                disabled={Boolean(commitBlockedHint)}
+                onClick={() => void submit()}
+              >
+                {commit.isPending ? '만드는 중…' : '확정하고 첫 시즌 만들기'}
+              </AdminButton>
+            </div>
           </div>
         )}
       </fieldset>

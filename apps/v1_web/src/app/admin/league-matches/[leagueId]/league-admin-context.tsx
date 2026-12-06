@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
-import type { AdminToastVariant } from '@/components/admin';
+import { useAdminToast, type AdminToastVariant } from '@/components/admin';
 
 export interface LeagueAdminContextValue {
   leagueId: string;
@@ -33,4 +33,22 @@ export function useLeagueAdmin(): LeagueAdminContextValue {
 
 export function useOptionalLeagueAdmin(): LeagueAdminContextValue | null {
   return useContext(LeagueAdminContext);
+}
+
+/** 셸 안에서는 셸 토스트를 쓰고, 테스트 등 단독 렌더에서는 자체 토스트를 쓴다. */
+export function useLeagueToast() {
+  const ctx = useOptionalLeagueAdmin();
+  const local = useAdminToast();
+  if (ctx) {
+    return {
+      hasShellToast: true,
+      toasts: [] as typeof local.toasts,
+      showToast: ctx.showToast,
+    };
+  }
+  return {
+    hasShellToast: false,
+    toasts: local.toasts,
+    showToast: local.showToast,
+  };
 }

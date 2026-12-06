@@ -63,7 +63,15 @@ export function ConsoleScoreCard({
         aria-label={`${sideWord} ${side.displayNameSnapshot}`}
         className={`flex min-w-0 flex-col gap-1 ${align === 'end' ? 'items-end text-right' : 'items-start'}`}
       >
-        <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">{sideWord}</span>
+        <span className="inline-flex items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
+          <span
+            aria-hidden="true"
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+              side.sideKey === 'HOME' ? 'bg-[var(--blue500)]' : 'bg-[var(--orange500)]'
+            }`}
+          />
+          {sideWord}
+        </span>
         {/* 앞머리가 같은 긴 팀 이름도 구별되게 자르지 않고 줄바꿈한다. */}
         <span
           className="break-keep text-[length:var(--font-size-body)] font-bold leading-snug text-[var(--text-strong)]"
@@ -114,7 +122,7 @@ export function ConsoleScoreCard({
         <div className="mt-3 flex flex-col gap-3">
           {progress}
           {chipRowVisible ? (
-            <div className={`flex items-center justify-between gap-3 ${actions === null ? '' : 'min-h-11'}`}>
+            <div className={`flex flex-wrap items-center justify-between gap-3 ${actions === null ? '' : 'min-h-11'}`}>
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
                 {stateLabel !== null ? (
                   <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">

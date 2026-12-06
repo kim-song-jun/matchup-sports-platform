@@ -1,9 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { AdminEmpty, AdminPageHeader, AdminTableSkeleton, AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminButton, AdminEmpty, AdminLinkButton, AdminPageHeader, AdminSelect, AdminTableSkeleton, AdminToasts, useAdminToast } from '@/components/admin';
+import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useV1AdminMe,
   useV1AdminTeamMatch,
@@ -23,7 +23,7 @@ import type { V1AdminTeamMatchDetail } from '@/types/api';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from '@/lib/kst-calendar';
 import { TeamMatchImagesField } from '@/components/team-matches/team-match-images';
 
-const inputClass = 'mt-1 min-h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60';
+const inputClass = 'mt-1 min-h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60';
 
 function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
   const router = useRouter();
@@ -32,7 +32,7 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
   const { data: regions } = useV1MasterRegions();
   const mutation = useV1UpdateAdminTeamMatchRecruitment(teamMatch.teamMatchId);
   const uploadImages = useV1UploadImages();
-  const canWrite = adminMe?.capabilities.includes('status:write') ?? false;
+  const canWrite = useAdminCanWrite();
   const [title, setTitle] = useState(teamMatch.title);
   const [description, setDescription] = useState(teamMatch.description ?? '');
   const [imageUrl, setImageUrl] = useState(teamMatch.imageUrl ?? '');
@@ -106,25 +106,37 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
         eyebrow="플랫폼 · 팀매치"
         title="팀매치 모집 수정"
         description="신청 팀을 확정하기 전까지 모집 조건을 수정할 수 있어요. 종목은 변경할 수 없어요."
-        action={<Link href={`/admin/team-matches/${encodeURIComponent(teamMatch.teamMatchId)}`} className="inline-flex h-[44px] items-center rounded-xl border border-[var(--border)] px-4 text-[length:var(--font-size-body-sm)] font-semibold">상세로</Link>}
+        action={<AdminLinkButton href={`/admin/team-matches/${encodeURIComponent(teamMatch.teamMatchId)}`} variant="secondary" size="sm">상세로</AdminLinkButton>}
       />
       {!canWrite && adminMe ? (
-        <div role="alert" className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">모집을 수정할 권한이 없어요.</div>
+        <div role="alert" className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">모집을 수정할 권한이 없어요.</div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
-          <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">기본 정보</h2>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">종목<input aria-label="종목" value={teamMatch.sportName} disabled className={inputClass} /></label>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">제목<input aria-label="제목" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={100} className={inputClass} /></label>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">모집 안내<textarea aria-label="모집 안내" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={4} className={`${inputClass} py-3`} /></label>
-            <label className="block text-[length:var(--font-size-body-sm)] font-medium">지역<select aria-label="지역" value={regionId} onChange={(event) => setRegionId(event.target.value)} className={inputClass}><option value="">지역 선택</option>{toDistrictRegionOptions(regions ?? []).map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}</select></label>
+            <div className="block text-[length:var(--font-size-body-sm)] font-medium">
+              <span className="mb-1 block">지역</span>
+              <AdminSelect
+                ariaLabel="지역"
+                fullWidth
+                value={regionId}
+                onChange={setRegionId}
+                options={[
+                  { value: '', label: '지역 선택' },
+                  ...toDistrictRegionOptions(regions ?? []).map((region) => ({ value: region.id, label: region.name })),
+                ]}
+              />
+            </div>
             <TeamMatchImagesField images={{ imageUrl, listImageUrl }} sport={teamMatch.sportName}
               onChange={(field, value) => field === 'listImageUrl' ? setListImageUrl(value) : setImageUrl(value)}
               onUpload={uploadImage} onUploadingChange={setUploading} disabled={mutation.isPending} />
           </section>
 
           <div className="space-y-5">
-          <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">장소와 시간</h2>
             <PlacePicker label="경기 장소" value={place} onChange={setPlace} maxLength={PLACE_NAME_MAX_LENGTH.match} />
             <div className="grid gap-4 md:grid-cols-2">
@@ -135,14 +147,41 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
             {Object.entries(dateErrors).map(([field, message]) => <p key={field} role="alert" className="text-[length:var(--font-size-body-sm)] text-red-500">{message}</p>)}
           </section>
 
-          <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="text-[length:var(--font-size-body-sm)] font-medium">최소 등급<select aria-label="최소 등급" value={minLevelCode} onChange={(event) => setMinLevelCode(event.target.value)} className={inputClass}><option value="">미지정</option>{V1_LEVELS.map((level) => <option key={level.code} value={level.code}>{level.label}</option>)}</select></label>
-              <label className="text-[length:var(--font-size-body-sm)] font-medium">최대 등급<select aria-label="최대 등급" value={maxLevelCode} onChange={(event) => setMaxLevelCode(event.target.value)} className={inputClass}><option value="">미지정</option>{V1_LEVELS.map((level) => <option key={level.code} value={level.code}>{level.label}</option>)}</select></label>
+              <div className="text-[length:var(--font-size-body-sm)] font-medium">
+                <span className="mb-1 block">최소 등급</span>
+                <AdminSelect
+                  ariaLabel="최소 등급"
+                  fullWidth
+                  value={minLevelCode}
+                  onChange={setMinLevelCode}
+                  options={[{ value: '', label: '미지정' }, ...V1_LEVELS.map((level) => ({ value: level.code, label: level.label }))]}
+                />
+              </div>
+              <div className="text-[length:var(--font-size-body-sm)] font-medium">
+                <span className="mb-1 block">최대 등급</span>
+                <AdminSelect
+                  ariaLabel="최대 등급"
+                  fullWidth
+                  value={maxLevelCode}
+                  onChange={setMaxLevelCode}
+                  options={[{ value: '', label: '미지정' }, ...V1_LEVELS.map((level) => ({ value: level.code, label: level.label }))]}
+                />
+              </div>
               <label className="text-[length:var(--font-size-body-sm)] font-medium">경기 형식<input aria-label="경기 형식" value={matchFormat} onChange={(event) => setMatchFormat(event.target.value)} maxLength={20} className={inputClass} /></label>
               <label className="text-[length:var(--font-size-body-sm)] font-medium">유니폼 색<input aria-label="유니폼 색" value={uniformColor} onChange={(event) => setUniformColor(event.target.value)} maxLength={20} className={inputClass} /></label>
-              <label className="text-[length:var(--font-size-body-sm)] font-medium">성별 조건<select aria-label="성별 조건" value={genderRule} onChange={(event) => setGenderRule(event.target.value)} className={inputClass}><option value="">미지정</option>{GENDER_RULE_OPTIONS.map((gender) => <option key={gender} value={gender}>{matchGenderRuleLabel(gender)}</option>)}</select></label>
+              <div className="text-[length:var(--font-size-body-sm)] font-medium">
+                <span className="mb-1 block">성별 조건</span>
+                <AdminSelect
+                  ariaLabel="성별 조건"
+                  fullWidth
+                  value={genderRule}
+                  onChange={setGenderRule}
+                  options={[{ value: '', label: '미지정' }, ...GENDER_RULE_OPTIONS.map((gender) => ({ value: gender, label: matchGenderRuleLabel(gender) }))]}
+                />
+              </div>
               <label className="text-[length:var(--font-size-body-sm)] font-medium">경기 성격<input aria-label="경기 성격" value={matchStyle} onChange={(event) => setMatchStyle(event.target.value)} placeholder="쉼표로 최대 3개" className={inputClass} /></label>
             </div>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium">비용 안내<input aria-label="비용 안내" value={costNote} onChange={(event) => setCostNote(event.target.value)} maxLength={500} className={inputClass} /></label>
@@ -150,7 +189,11 @@ function EditForm({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
           </section>
           </div>
 
-          <button type="button" disabled={!canSubmit || mutation.isPending} onClick={() => void submit()} className="lg:col-span-2 min-h-[48px] w-full rounded-xl bg-blue-500 px-5 text-[length:var(--font-size-body-sm)] font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50">{mutation.isPending ? '저장 중…' : '수정 내용 저장'}</button>
+          <div className="lg:col-span-2 flex justify-end">
+            <AdminButton type="button" variant="primary" disabled={!canSubmit || mutation.isPending} onClick={() => void submit()} className="w-full sm:w-auto">
+              {mutation.isPending ? '저장 중…' : '수정 내용 저장'}
+            </AdminButton>
+          </div>
         </div>
       )}
       <AdminToasts toasts={toasts} />
@@ -162,7 +205,7 @@ export default function AdminTeamMatchEditPage() {
   const params = useParams<{ id: string }>();
   const { data, isPending, isError, error, refetch } = useV1AdminTeamMatch(params.id);
   if (isPending) return <AdminTableSkeleton rows={6} />;
-  if (isError || !data) return <AdminEmpty title="팀매치 정보를 불러오지 못했어요" description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')} action={<button type="button" onClick={() => void refetch()} className="min-h-[44px] rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-body-sm)] font-semibold text-white">다시 시도</button>} />;
-  if (!data.platformManaged || !['recruiting', 'closed'].includes(data.status) || data.league || data.tournament) return <AdminEmpty title="수정할 수 없는 팀매치예요" description="모집 중·마감된 팀매치만 고칠 수 있어요." action={<Link href={`/admin/team-matches/${encodeURIComponent(data.teamMatchId)}`} className="inline-flex min-h-[44px] items-center rounded-xl border border-[var(--border)] px-4 text-[length:var(--font-size-body-sm)] font-semibold">상세로</Link>} />;
+  if (isError || !data) return <AdminEmpty title="팀매치 정보를 불러오지 못했어요" description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')} action={<AdminButton type="button" variant="primary" onClick={() => void refetch()}>다시 시도</AdminButton>} />;
+  if (!data.platformManaged || !['recruiting', 'closed'].includes(data.status) || data.league || data.tournament) return <AdminEmpty title="수정할 수 없는 팀매치예요" description="모집 중·마감된 팀매치만 고칠 수 있어요." action={<AdminLinkButton href={`/admin/team-matches/${encodeURIComponent(data.teamMatchId)}`} variant="secondary">상세로</AdminLinkButton>} />;
   return <EditForm key={data.version} teamMatch={data} />;
 }

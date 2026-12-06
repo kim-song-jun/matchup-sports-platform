@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ExternalLink, Eye, Pencil, Plus, Power, Rocket } from 'lucide-react';
+import { ExternalLink, Plus } from 'lucide-react';
 import {
-  AdminCardList,
+  AdminButton,
+  AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
   AdminRowMenu,
@@ -38,9 +39,6 @@ const STATUS_CHIPS: Array<{ value: '' | V1AdCampaignStatus; label: string }> = [
   { value: 'draft', label: adCampaignStatusLabel('draft') },
   { value: 'stopped', label: adCampaignStatusLabel('stopped') },
 ];
-
-const CARD_BUTTON =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] hover:border-blue-300 hover:text-[var(--blue700)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /** The copy with the highest version: a list row, the detail response and the last write response can each be a refetch behind. */
 function newest(candidates: Array<V1AdCampaign | null | undefined>): V1AdCampaign | null {
@@ -190,19 +188,7 @@ export function AdsView() {
 
   return (
     <>
-      <div className="mb-4 flex justify-end">
-        <button
-          type="button"
-          onClick={openCreate}
-          disabled={!canWrite || acting}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-body-sm)] font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-gray-300 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-        >
-          <Plus size={17} aria-hidden="true" />
-          새 광고
-        </button>
-      </div>
-
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_440px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="광고 전체 목록">
           <AdminFilterBar
             searchLabel="광고 검색"
@@ -212,8 +198,19 @@ export function AdsView() {
             statusOptions={statusOptions}
             activeStatus={activeStatus}
             onStatusChange={setActiveStatus}
+            rightSlot={
+              <AdminButton
+                variant="primary"
+                size="sm"
+                icon={<Plus size={15} aria-hidden="true" />}
+                onClick={openCreate}
+                disabled={!canWrite || acting}
+              >
+                새 광고
+              </AdminButton>
+            }
           />
-          <AdminCardList<V1AdCampaignListItem>
+          <AdminDataTable<V1AdCampaignListItem>
             rows={rows}
             keyExtractor={(row) => row.id}
             loading={listQuery.isPending && rows.length === 0}
@@ -225,56 +222,95 @@ export function AdsView() {
                 description={hasFilter ? '검색어나 상태를 바꿔 보세요.' : '새 광고를 만들어 배너와 팝업에 걸어 보세요.'}
               />
             }
-            skeletonCards={4}
-            actionLayout="compact"
+            skeletonRows={4}
             pagination={buildPagination(listQuery.data?.pageInfo, listQuery.isFetching)}
-            minCardWidth="100%"
-            renderActions={(row) => (
-              <div className="flex items-center gap-1">
-                <button type="button" onClick={() => openView(row)} className={CARD_BUTTON}>
-                  <Eye size={15} aria-hidden="true" /> 조회
-                </button>
-                {canWrite ? (
-                  <AdminRowMenu
-                    label={row.title}
-                    actions={[
-                      {
-                        key: 'edit',
-                        label: '수정',
-                        disabled: acting,
-                        onSelect: () => openEdit(row),
-                      },
-                      row.status === 'published'
-                        ? {
-                            key: 'stop',
-                            label: '중단',
-                            destructive: true,
-                            disabled: acting,
-                            onSelect: () => ask('stop', row),
-                          }
-                        : {
-                            key: 'publish',
-                            label: '게시',
-                            disabled: acting,
-                            onSelect: () => ask('publish', row),
-                          },
-                    ]}
-                  />
-                ) : null}
+            tableMaxWidth="max-w-none"
+            fitContainer
+            dense
+            stickyActions={false}
+            onRowClick={(row) => openView(row)}
+            rowClickLabel={(row) => `${row.title} 상세 보기`}
+            renderMobileCard={(row) => (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <AdminStatusPill status={row.status} label={adCampaignStatusLabel(row.status)} />
+                  <span className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                    {formatWindowRange(row)} · {channelSummary(row)}
+                  </span>
+                </div>
+                <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                  {row.title} ({row.advertiserName})
+                </p>
+                <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                  {statsLine(row)}
+                </p>
               </div>
             )}
-            card={(row) => ({
-              title: `${row.title} (${row.advertiserName})`,
-              subtitle: `${formatWindowRange(row)} · ${channelSummary(row)}`,
-              statusNode: <AdminStatusPill status={row.status} label={adCampaignStatusLabel(row.status)} />,
-              description: <span className="tabular-nums">{statsLine(row)}</span>,
-            })}
+            columns={[
+              {
+                key: 'status',
+                header: '상태',
+                width: 'w-[88px]',
+                render: (row) => <AdminStatusPill status={row.status} label={adCampaignStatusLabel(row.status)} />,
+              },
+              {
+                key: 'title',
+                header: '캠페인',
+                render: (row) => (
+                  <div className="min-w-0">
+                    <span className="block truncate font-medium text-[var(--text-strong)]" title={`${row.title} (${row.advertiserName})`}>
+                      {row.title} ({row.advertiserName})
+                    </span>
+                    <span className="block truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                      {statsLine(row)}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                key: 'window',
+                header: '기간 · 채널',
+                width: 'w-[200px]',
+                render: (row) => (
+                  <span className="block truncate text-[var(--text-muted)]">
+                    {formatWindowRange(row)} · {channelSummary(row)}
+                  </span>
+                ),
+              },
+            ]}
+            renderActions={canWrite ? (row) => (
+              <AdminRowMenu
+                label={row.title}
+                actions={[
+                  {
+                    key: 'edit',
+                    label: '수정',
+                    disabled: acting,
+                    onSelect: () => openEdit(row),
+                  },
+                  row.status === 'published'
+                    ? {
+                        key: 'stop',
+                        label: '중단',
+                        destructive: true,
+                        disabled: acting,
+                        onSelect: () => ask('stop', row),
+                      }
+                    : {
+                        key: 'publish',
+                        label: '게시',
+                        disabled: acting,
+                        onSelect: () => ask('publish', row),
+                      },
+                ]}
+              />
+            ) : undefined}
           />
         </section>
 
         {/* 편집 칸은 두 채널 입력이라 화면보다 길다 — 고정된 채로 아래가 잘리지 않게 칸 안에서 스크롤한다. */}
         <aside
-          className="h-fit rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 xl:sticky xl:top-6 xl:max-h-[calc(100dvh-3rem)] xl:overflow-y-auto"
+          className="h-fit rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-5 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
           aria-label={asideLabel}
         >
           {mode === 'view' ? (

@@ -7,6 +7,7 @@ import { useV1AdminLeagueMatchList, useV1AdminPushAudience, useV1AdminSendPush, 
 import { extractErrorMessage } from '@/lib/error-message';
 import { EntityPicker, type EntityPickerItem } from './entity-picker';
 import { useAdminToast, AdminToasts } from './admin-toast';
+import { AdminButton } from './admin-button';
 import { adminPushGenderLabel } from '@/lib/admin-labels';
 import type { V1AdminPushAudience, V1AdminPushGender, V1AdminPushSendPayload, V1AdminPushSendResult, V1AdminPushSendTarget } from '@/types/api';
 import { PushNotificationPreview } from './push-notification-preview';
@@ -21,7 +22,7 @@ function formatUserLabel(user: { nickname: string | null; displayName: string | 
 
 function segmentButtonClass(active: boolean) {
   return [
-    'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl text-[length:var(--font-size-body-sm)] font-semibold transition-colors',
+    'inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-xl text-[length:var(--font-size-body-sm)] font-semibold whitespace-nowrap transition-colors',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
     active
       ? 'bg-blue-500 text-white'
@@ -373,14 +374,15 @@ export function PushSendForm() {
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="flex flex-col gap-5 bg-[var(--card-surface)] border border-[var(--border)] rounded-2xl p-5 md:p-6"
+        className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start"
       >
-        {/* Target toggle */}
+        <div className="flex flex-col gap-5 bg-[var(--card-surface)] border border-[var(--border)] rounded-xl p-5 md:p-6">
+          {/* Target toggle */}
         <div className="flex flex-col gap-2">
           <span id="push-send-target-label" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
             발송 대상
           </span>
-          <div role="radiogroup" aria-labelledby="push-send-target-label" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div role="radiogroup" aria-labelledby="push-send-target-label" className="flex flex-wrap gap-2 xl:grid xl:grid-cols-3">
             {([
               { value: 'user', label: '특정 유저', Icon: UserIcon },
               { value: 'broadcast', label: '전체 회원', Icon: Users },
@@ -435,167 +437,158 @@ export function PushSendForm() {
           </div>
         )}
 
-        {/* Gender filter — 단체 발송에만 */}
-        {bulk && (
-          <div className="flex flex-col gap-2">
-            <span id="push-send-gender-label" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
-              받는 성별
-            </span>
-            <div role="radiogroup" aria-labelledby="push-send-gender-label" className="grid grid-cols-3 gap-2">
-              {([
-                { value: undefined, label: '구분 없음' },
-                { value: 'male', label: '남성' },
-                { value: 'female', label: '여성' },
-              ] as const).map(({ value, label }) => (
-                <button
-                  key={label}
-                  type="button"
-                  role="radio"
-                  aria-checked={gender === value}
-                  onClick={() => setGender(value)}
-                  disabled={sendMutation.isPending}
-                  className={segmentButtonClass(gender === value)}
-                >
-                  {label}
-                </button>
-              ))}
+          {/* Gender filter — 단체 발송에만 */}
+          {bulk && (
+            <div className="flex flex-col gap-2">
+              <span id="push-send-gender-label" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
+                받는 성별
+              </span>
+              <div role="radiogroup" aria-labelledby="push-send-gender-label" className="grid grid-cols-3 gap-2">
+                {([
+                  { value: undefined, label: '구분 없음' },
+                  { value: 'male', label: '남성' },
+                  { value: 'female', label: '여성' },
+                ] as const).map(({ value, label }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={gender === value}
+                    onClick={() => setGender(value)}
+                    disabled={sendMutation.isPending}
+                    className={segmentButtonClass(gender === value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] leading-relaxed">
+                {gender
+                  ? '고른 성별과 성별을 입력하지 않은 회원이 함께 받아요. 같은 팀의 반대 성별 회원은 제외돼요.'
+                  : '성별 구분 없이 대상 전원이 받아요.'}
+              </p>
             </div>
-            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] leading-relaxed">
-              {gender
-                ? '고른 성별과 성별을 입력하지 않은 회원이 함께 받아요. 같은 팀의 반대 성별 회원은 제외돼요.'
-                : '성별 구분 없이 대상 전원이 받아요.'}
+          )}
+
+          {/* Title */}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="push-send-title" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
+              제목 <span className="text-[var(--red700)]" aria-hidden="true">*</span>
+              <span className="sr-only">(필수)</span>
+            </label>
+            <input
+              id="push-send-title"
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={TITLE_MAX}
+              disabled={sendMutation.isPending}
+              placeholder="알림 제목을 입력해 주세요."
+              aria-required="true"
+              className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--surface-soft)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--card-surface)] focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+            />
+            <p className="text-[length:var(--font-size-micro)] text-right text-[var(--text-muted)] tabular-nums">
+              {title.length} / {TITLE_MAX}
             </p>
           </div>
-        )}
 
-        {/* Bulk notice + 예상 인원 */}
-        {bulk && (
-          <div
-            role="note"
-            className="text-[length:var(--font-size-label)] text-[var(--orange700)] bg-[var(--tint-orange)] border border-[var(--tint-orange-border)] rounded-xl px-4 py-3 flex flex-col gap-2"
+          {/* Body */}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="push-send-body" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
+              내용
+            </label>
+            <textarea
+              id="push-send-body"
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              maxLength={BODY_MAX}
+              rows={3}
+              disabled={sendMutation.isPending}
+              placeholder="알림 내용을 입력해 주세요. (선택)"
+              className="px-3 py-3 text-[length:var(--font-size-input)] bg-[var(--surface-soft)] rounded-xl text-[var(--text-strong)] resize-none placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--card-surface)] focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+            />
+            <p className="text-[length:var(--font-size-micro)] text-right text-[var(--text-muted)] tabular-nums">
+              {body.length} / {BODY_MAX}
+            </p>
+          </div>
+
+          {/* URL */}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="push-send-url" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
+              이동 링크 <span className="text-[var(--text-muted)] font-normal">(선택)</span>
+            </label>
+            <input
+              id="push-send-url"
+              type="text"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              disabled={sendMutation.isPending}
+              placeholder="/notices/123"
+              className="h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--surface-soft)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:bg-[var(--card-surface)] focus:ring-2 focus:ring-blue-500/20 transition-colors disabled:opacity-50"
+            />
+          </div>
+
+          <AdminButton
+            type="submit"
+            variant="primary"
+            disabled={!canSubmit}
+            aria-disabled={!canSubmit}
+            icon={<Send size={16} aria-hidden="true" />}
+            className="w-full"
           >
-            <p className="flex items-start gap-2">
-              <AlertTriangle size={15} className="text-[var(--orange700)] shrink-0 mt-0.5" aria-hidden="true" />
-              {target === 'competition'
-                ? '확정 팀의 팀원에게 보내요. 확정 전 팀과 공지 알림을 끈 회원은 빠져요.'
-                : '모든 활성 회원의 알림함에 저장해요. 공지 알림을 꺼둔 회원은 제외하고, 앱·웹 푸시는 수신 기기를 등록한 회원에게 보내요.'}
-            </p>
-            <p data-testid="push-audience-estimate" className="font-semibold pl-6">
-              {target === 'competition' && !pickedCompetition
-                ? '대회·리그를 고르면 예상 인원을 보여 드려요.'
-                : audienceQuery.isError
-                  ? '예상 인원을 불러오지 못했어요.'
-                  : audienceQuery.data
-                    ? `예상 인원 ${audienceQuery.data.recipients.toLocaleString()}명` +
-                      (audienceQuery.data.noticeOff > 0 ? ` (공지 알림을 끈 ${audienceQuery.data.noticeOff.toLocaleString()}명 제외)` : '')
-                    : '예상 인원을 세는 중이에요…'}
-              {audienceQuery.isError && (
-                <button
-                  type="button"
-                  onClick={() => void audienceQuery.refetch()}
-                  className="ml-2 min-h-[44px] px-2 underline focus-visible:outline-2 focus-visible:outline-blue-500"
-                >
-                  다시 세기
-                </button>
-              )}
-            </p>
+            {sendMutation.isPending
+              ? '발송 중…'
+              : bulk
+                ? `${bulkActionLabel} 확인`
+                : '발송하기'}
+          </AdminButton>
+        </div>
+
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-6" aria-label="미리보기 및 예상 대상">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+            <PushNotificationPreview
+              title={trimmedTitle || '알림 제목을 입력해 주세요.'}
+              body={body.trim() || null}
+              url={url.trim() || null}
+              layout="stack"
+              isPlaceholder={!trimmedTitle}
+            />
           </div>
-        )}
 
-        {/* Title */}
-        <div className="flex flex-col gap-2">
-          <label htmlFor="push-send-title" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
-            제목 <span className="text-[var(--red700)]" aria-hidden="true">*</span>
-            <span className="sr-only">(필수)</span>
-          </label>
-          <input
-            id="push-send-title"
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            maxLength={TITLE_MAX}
-            disabled={sendMutation.isPending}
-            placeholder="알림 제목을 입력해 주세요."
-            aria-required="true"
-            className={[
-              'h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
-              'placeholder:text-[var(--text-muted)]',
-              'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
-              'transition-colors disabled:opacity-50',
-            ].join(' ')}
-          />
-          <p className="text-[length:var(--font-size-micro)] text-right text-[var(--text-muted)] tabular-nums">
-            {title.length} / {TITLE_MAX}
-          </p>
-        </div>
-
-        {/* Body */}
-        <div className="flex flex-col gap-2">
-          <label htmlFor="push-send-body" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
-            내용
-          </label>
-          <textarea
-            id="push-send-body"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            maxLength={BODY_MAX}
-            rows={3}
-            disabled={sendMutation.isPending}
-            placeholder="알림 내용을 입력해 주세요. (선택)"
-            className={[
-              'px-3 py-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] resize-none',
-              'placeholder:text-[var(--text-muted)]',
-              'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
-              'transition-colors disabled:opacity-50',
-            ].join(' ')}
-          />
-          <p className="text-[length:var(--font-size-micro)] text-right text-[var(--text-muted)] tabular-nums">
-            {body.length} / {BODY_MAX}
-          </p>
-        </div>
-
-        {/* URL */}
-        <div className="flex flex-col gap-2">
-          <label htmlFor="push-send-url" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
-            이동 링크 <span className="text-[var(--text-muted)] font-normal">(선택)</span>
-          </label>
-          <input
-            id="push-send-url"
-            type="text"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            disabled={sendMutation.isPending}
-            placeholder="/notices/123"
-            className={[
-              'h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
-              'placeholder:text-[var(--text-muted)]',
-              'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
-              'transition-colors disabled:opacity-50',
-            ].join(' ')}
-          />
-        </div>
-
-        <PushNotificationPreview title={trimmedTitle || '알림 제목을 입력해 주세요.'} body={body.trim() || null} />
-
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className={[
-            'inline-flex items-center justify-center gap-2 min-h-[48px] rounded-xl text-[length:var(--font-size-body)] font-semibold transition-colors',
-            'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-            canSubmit
-              ? 'bg-blue-500 text-white hover:bg-blue-600'
-              : 'bg-[var(--grey100)] text-[var(--text-caption)] cursor-not-allowed',
-          ].join(' ')}
-          aria-disabled={!canSubmit}
-        >
-          <Send size={16} aria-hidden="true" />
-          {sendMutation.isPending
-            ? '발송 중…'
-            : bulk
-              ? `${bulkActionLabel} 확인`
-              : '발송하기'}
-        </button>
+          {/* Bulk notice + 예상 인원 */}
+          {bulk && (
+            <div
+              role="note"
+              className="text-[length:var(--font-size-label)] text-[var(--orange700)] bg-[var(--tint-orange)] border border-[var(--tint-orange-border)] rounded-xl px-4 py-3 flex flex-col gap-2"
+            >
+              <p className="flex items-start gap-2">
+                <AlertTriangle size={15} className="text-[var(--orange700)] shrink-0 mt-0.5" aria-hidden="true" />
+                {target === 'competition'
+                  ? '확정 팀의 팀원에게 보내요. 확정 전 팀과 공지 알림을 끈 회원은 빠져요.'
+                  : '모든 활성 회원의 알림함에 저장해요. 공지 알림을 꺼둔 회원은 제외하고, 앱·웹 푸시는 수신 기기를 등록한 회원에게 보내요.'}
+              </p>
+              <p data-testid="push-audience-estimate" className="font-semibold pl-6">
+                {target === 'competition' && !pickedCompetition
+                  ? '대회·리그를 고르면 예상 인원을 보여 드려요.'
+                  : audienceQuery.isError
+                    ? '예상 인원을 불러오지 못했어요.'
+                    : audienceQuery.data
+                      ? `예상 인원 ${audienceQuery.data.recipients.toLocaleString()}명` +
+                        (audienceQuery.data.noticeOff > 0 ? ` (공지 알림을 끈 ${audienceQuery.data.noticeOff.toLocaleString()}명 제외)` : '')
+                      : '예상 인원을 세는 중이에요…'}
+                {audienceQuery.isError && (
+                  <button
+                    type="button"
+                    onClick={() => void audienceQuery.refetch()}
+                    className="ml-2 min-h-[44px] px-2 underline focus-visible:outline-2 focus-visible:outline-blue-500"
+                  >
+                    다시 세기
+                  </button>
+                )}
+              </p>
+            </div>
+          )}
+        </aside>
       </form>
 
       {/* Result summary */}

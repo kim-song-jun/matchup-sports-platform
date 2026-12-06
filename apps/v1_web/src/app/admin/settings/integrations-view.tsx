@@ -3,7 +3,7 @@
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminIntegrationSettings, useV1UpdateIntegrationSettings } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -72,76 +72,90 @@ export function IntegrationsView() {
 
   return (
     <>
-      <div className="max-w-[560px]">
-        <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5" aria-label="카카오맵 연동 설정">
-          <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">카카오맵 연동</h2>
+      <div className="max-w-[840px]">
+        <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)]" aria-label="카카오맵 연동 설정">
+          <div className="border-b border-[var(--list-row-border)] px-5 py-4">
+            <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">카카오맵 연동</h2>
+          </div>
           {isError && errorMessage ? (
-            <AdminInlineError message={errorMessage} onRetry={() => void refetch()} />
+            <div className="px-5 pt-4">
+              <AdminInlineError message={errorMessage} onRetry={() => void refetch()} />
+            </div>
           ) : null}
 
-          <form className="mt-4 flex flex-col gap-4" onSubmit={handleSubmit}>
-            <label className="flex flex-col gap-2">
-              <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">카카오 REST API 키</span>
-              <input
-                value={kakaoRestApiKey ?? ''}
-                onChange={(event) => setKakaoRestApiKey(event.target.value)}
-                maxLength={200}
+          <form onSubmit={handleSubmit}>
+            <div className="divide-y divide-[var(--list-row-border)] px-5">
+              <label className="grid grid-cols-1 gap-2 py-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start md:gap-6">
+                <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)] md:pt-2.5">카카오 REST API 키</span>
+                <div className="flex min-w-0 flex-col gap-2">
+                  <input
+                    value={kakaoRestApiKey ?? ''}
+                    onChange={(event) => setKakaoRestApiKey(event.target.value)}
+                    maxLength={200}
+                    disabled={!canWrite || isPending || updateSettings.isPending}
+                    placeholder={isPending ? '불러오는 중...' : settings?.kakaoRestApiKey ? `현재: ${settings.kakaoRestApiKey}` : '새 키 입력'}
+                    className="h-[44px] w-full rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                  />
+                  <KeyFieldFooter
+                    canWrite={canWrite}
+                    disabled={isPending || updateSettings.isPending}
+                    sourceText={settings ? sourceLabel(settings.kakaoRestApiKeySource) : ' '}
+                    canDelete={settings?.kakaoRestApiKeySource === 'admin'}
+                    pendingDelete={kakaoRestApiKey === ''}
+                    onDelete={() => setKakaoRestApiKey('')}
+                    onCancelDelete={() => setKakaoRestApiKey(undefined)}
+                  />
+                </div>
+              </label>
+
+              <label className="grid grid-cols-1 gap-2 py-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start md:gap-6">
+                <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)] md:pt-2.5">카카오맵 JS 키</span>
+                <div className="flex min-w-0 flex-col gap-2">
+                  <input
+                    value={kakaoMapsJsKey ?? ''}
+                    onChange={(event) => setKakaoMapsJsKey(event.target.value)}
+                    maxLength={200}
+                    disabled={!canWrite || isPending || updateSettings.isPending}
+                    placeholder={isPending ? '불러오는 중...' : settings?.kakaoMapsJsKey ? `현재: ${settings.kakaoMapsJsKey}` : '새 키 입력'}
+                    className="h-[44px] w-full rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50"
+                  />
+                  <KeyFieldFooter
+                    canWrite={canWrite}
+                    disabled={isPending || updateSettings.isPending}
+                    sourceText={settings ? sourceLabel(settings.kakaoMapsJsKeySource) : ' '}
+                    canDelete={settings?.kakaoMapsJsKeySource === 'admin'}
+                    pendingDelete={kakaoMapsJsKey === ''}
+                    onDelete={() => setKakaoMapsJsKey('')}
+                    onCancelDelete={() => setKakaoMapsJsKey(undefined)}
+                  />
+                  <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)] [text-wrap:pretty] [word-break:keep-all] [overflow-wrap:anywhere]">
+                    JS 키는 브라우저에 보여서,{' '}
+                    <a href="https://developers.kakao.com/console/app" target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--blue700)] underline">
+                      카카오 콘솔
+                    </a>
+                    에 사용 도메인을 꼭 등록해 주세요.
+                  </span>
+                </div>
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--list-row-border)] px-5 py-4">
+              {!canWrite ? (
+                <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                  지원 역할은 연동 설정을 조회할 수 있지만 저장할 수 없어요.
+                </p>
+              ) : (
+                <span />
+              )}
+
+              <AdminButton
+                type="submit"
+                variant="primary"
                 disabled={!canWrite || isPending || updateSettings.isPending}
-                placeholder={isPending ? '불러오는 중...' : settings?.kakaoRestApiKey ? `현재: ${settings.kakaoRestApiKey}` : '새 키 입력'}
-                className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
-              />
-              <KeyFieldFooter
-                canWrite={canWrite}
-                disabled={isPending || updateSettings.isPending}
-                sourceText={settings ? sourceLabel(settings.kakaoRestApiKeySource) : ' '}
-                canDelete={settings?.kakaoRestApiKeySource === 'admin'}
-                pendingDelete={kakaoRestApiKey === ''}
-                onDelete={() => setKakaoRestApiKey('')}
-                onCancelDelete={() => setKakaoRestApiKey(undefined)}
-              />
-            </label>
-
-            <label className="flex flex-col gap-2">
-              <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">카카오맵 JS 키</span>
-              <input
-                value={kakaoMapsJsKey ?? ''}
-                onChange={(event) => setKakaoMapsJsKey(event.target.value)}
-                maxLength={200}
-                disabled={!canWrite || isPending || updateSettings.isPending}
-                placeholder={isPending ? '불러오는 중...' : settings?.kakaoMapsJsKey ? `현재: ${settings.kakaoMapsJsKey}` : '새 키 입력'}
-                className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-gray-50 disabled:text-gray-400"
-              />
-              <KeyFieldFooter
-                canWrite={canWrite}
-                disabled={isPending || updateSettings.isPending}
-                sourceText={settings ? sourceLabel(settings.kakaoMapsJsKeySource) : ' '}
-                canDelete={settings?.kakaoMapsJsKeySource === 'admin'}
-                pendingDelete={kakaoMapsJsKey === ''}
-                onDelete={() => setKakaoMapsJsKey('')}
-                onCancelDelete={() => setKakaoMapsJsKey(undefined)}
-              />
-              <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)] [text-wrap:pretty] [word-break:keep-all] [overflow-wrap:anywhere]">
-                JS 키는 브라우저에 보여서,{' '}
-                <a href="https://developers.kakao.com/console/app" target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--blue700)] underline">
-                  카카오 콘솔
-                </a>
-                에 사용 도메인을 꼭 등록해 주세요.
-              </span>
-            </label>
-
-            {!canWrite ? (
-              <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-                지원 역할은 연동 설정을 조회할 수 있지만 저장할 수 없어요.
-              </p>
-            ) : null}
-
-            <button
-              type="submit"
-              disabled={!canWrite || isPending || updateSettings.isPending}
-              className="inline-flex h-[44px] items-center justify-center rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-gray-300 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-            >
-              {updateSettings.isPending ? '저장 중...' : '저장'}
-            </button>
+              >
+                {updateSettings.isPending ? '저장 중...' : '저장'}
+              </AdminButton>
+            </div>
           </form>
         </section>
       </div>

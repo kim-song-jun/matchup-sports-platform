@@ -68,7 +68,7 @@ function FixtureVideoCard({
   const upload = useUploadFixtureVideo(tournamentId);
 
   return (
-    <li className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-4 py-3 flex flex-col gap-2">
+    <li className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] px-4 py-3 flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] break-keep">
@@ -175,7 +175,7 @@ export function VideosPageClient({ tournamentId }: Props) {
   const tournament = useOperationsTournamentDetail(tournamentId);
   const videos = useTournamentFixtureVideos(tournamentId);
   const remove = useDeleteFixtureVideo(tournamentId);
-  const { toasts, showToast } = useAdminToast();
+  const { toasts, showToast, dismiss } = useAdminToast();
   const { confirm, ConfirmModal } = useConfirm();
 
   const [query, setQuery] = useState('');
@@ -249,7 +249,7 @@ export function VideosPageClient({ tournamentId }: Props) {
             <button
               type="button"
               onClick={() => void videos.refetch()}
-              className="h-[44px] px-4 rounded-xl bg-blue-500 text-white text-sm font-semibold hover:bg-blue-600 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="h-[44px] px-4 rounded-xl bg-[var(--button-fill-primary)] text-[var(--button-text-primary)] text-sm font-semibold hover:bg-[var(--button-fill-primary-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
               다시 시도
             </button>
@@ -289,7 +289,7 @@ export function VideosPageClient({ tournamentId }: Props) {
           {filteredFixtures.length === 0 ? (
             <AdminEmpty title="조건에 맞는 경기가 없어요" description="검색어나 필터를 조정해 보세요." />
           ) : (
-            <ul className="flex flex-col gap-2" role="list">
+            <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2" role="list">
               {filteredFixtures.map((fixture) => (
                 <FixtureVideoCard
                   key={fixture.fixtureId}
@@ -306,7 +306,7 @@ export function VideosPageClient({ tournamentId }: Props) {
       )}
 
       {ConfirmModal}
-      <AdminToasts toasts={toasts} />
+      <AdminToasts toasts={toasts} onDismiss={dismiss} />
     </div>
   );
 }

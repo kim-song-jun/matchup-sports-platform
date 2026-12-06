@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AdminPageHeader, AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminButton, AdminLinkButton, AdminPageHeader, AdminSelect, AdminToasts, useAdminToast } from '@/components/admin';
+import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
   useV1AdminMe,
   useV1CreateAdminTeamMatchRecruitment,
@@ -24,7 +25,7 @@ import { TeamMatchImagesField } from '@/components/team-matches/team-match-image
 import { TeamMatchLevelRangeField } from '@/components/team-matches/team-match-level-range-field';
 
 const inputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
 const MATCH_STYLE_OPTIONS = ['친선', '매너 중시', '교환매치', '실력 중심', '초보 환영', '기타'] as const;
 const UNIFORM_COLOR_OPTIONS = ['흰색', '검정', '빨강', '파랑', '노랑', '초록', '주황', '남색'] as const;
 
@@ -53,7 +54,7 @@ export default function AdminTeamMatchNewPage() {
   const router = useRouter();
   const { toasts, showToast } = useAdminToast();
   const { data: adminMe } = useV1AdminMe();
-  const canWrite = adminMe?.capabilities.includes('status:write') ?? false;
+  const canWrite = useAdminCanWrite();
   const [sportId, setSportId] = useState('');
   const [regionId, setRegionId] = useState('');
   const [title, setTitle] = useState('');
@@ -137,40 +138,57 @@ export default function AdminTeamMatchNewPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <AdminPageHeader
-        eyebrow="플랫폼 관리"
+        eyebrow="플랫폼 · 팀매치"
         title="팀매치 모집 만들기"
         description="모집을 연 뒤 신청한 팀 중 두 팀을 확정해요."
+        action={
+          <AdminLinkButton href="/admin/team-matches" variant="secondary" size="sm">
+            목록
+          </AdminLinkButton>
+        }
       />
 
       {!canWrite && adminMe ? (
-        <div role="alert" className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+        <div role="alert" className="rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
           지원 관리자에게는 팀매치 모집 생성 권한이 없어요.
         </div>
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
             <div className="space-y-5">
-              <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
+              <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">모집 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
-                종목
-                <select aria-label="종목" value={sportId} onChange={(event) => { setSportId(event.target.value); setMatchFormat(''); }} className={"mt-1 " + inputClass}>
-                  <option value="">종목 선택</option>
-                  {(sports ?? []).map((sport) => <option key={sport.id} value={sport.id}>{sport.name}</option>)}
-                </select>
-              </label>
-              <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
-                지역
-                <select aria-label="지역" value={regionId} onChange={(event) => setRegionId(event.target.value)} className={"mt-1 " + inputClass}>
-                  <option value="">시·군·구 선택</option>
-                  {regionOptions.map((region) => <option key={region.id} value={region.id}>{region.name}</option>)}
-                </select>
-              </label>
+              <div className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
+                <span className="mb-1 block">종목</span>
+                <AdminSelect
+                  ariaLabel="종목"
+                  fullWidth
+                  value={sportId}
+                  onChange={(value) => { setSportId(value); setMatchFormat(''); }}
+                  options={[
+                    { value: '', label: '종목 선택' },
+                    ...(sports ?? []).map((sport) => ({ value: sport.id, label: sport.name })),
+                  ]}
+                />
+              </div>
+              <div className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
+                <span className="mb-1 block">지역</span>
+                <AdminSelect
+                  ariaLabel="지역"
+                  fullWidth
+                  value={regionId}
+                  onChange={setRegionId}
+                  options={[
+                    { value: '', label: '시·군·구 선택' },
+                    ...regionOptions.map((region) => ({ value: region.id, label: region.name })),
+                  ]}
+                />
+              </div>
             </div>
           </section>
 
-          <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 정보</h2>
             <label className="block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
               매치 제목
@@ -186,7 +204,7 @@ export default function AdminTeamMatchNewPage() {
           </section>
             </div>
             <div className="space-y-5">
-          <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="md:col-span-2"><TeamMatchLevelRangeField value={grade} onChange={setGrade} /></div>
@@ -200,12 +218,19 @@ export default function AdminTeamMatchNewPage() {
                 <input aria-label="유니폼 색상" list="admin-team-match-uniforms" value={uniformColor} onChange={(event) => setUniformColor(event.target.value)} maxLength={20} placeholder="예: 파랑" className={"mt-1 " + inputClass} />
                 <datalist id="admin-team-match-uniforms">{UNIFORM_COLOR_OPTIONS.map((color) => <option key={color} value={color} />)}</datalist>
               </label>
-              <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
-                성별 조건
-                <select aria-label="성별 조건" value={genderRule} onChange={(event) => setGenderRule(event.target.value)} className={"mt-1 " + inputClass}>
-                  {GENDER_RULE_OPTIONS.map((gender) => <option key={gender} value={gender}>{matchGenderRuleLabel(gender)}</option>)}
-                </select>
-              </label>
+              <div className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
+                <span className="mb-1 block">성별 조건</span>
+                <AdminSelect
+                  ariaLabel="성별 조건"
+                  fullWidth
+                  value={genderRule}
+                  onChange={setGenderRule}
+                  options={GENDER_RULE_OPTIONS.map((gender) => ({
+                    value: gender,
+                    label: matchGenderRuleLabel(gender),
+                  }))}
+                />
+              </div>
             </div>
             <MultiPresetChipSelector
               label="경기 스타일"
@@ -236,7 +261,7 @@ export default function AdminTeamMatchNewPage() {
             {costExceeded && <p role="alert" className="text-[length:var(--font-size-body-sm)] text-red-500">상대팀 부담금은 총비용보다 클 수 없어요.</p>}
           </section>
 
-          <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 md:p-5">
+          <section className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">장소와 시간</h2>
             <PlacePicker label="경기 장소" value={place} onChange={setPlace} maxLength={PLACE_NAME_MAX_LENGTH.match} />
             <div className="grid gap-4 md:grid-cols-2">
@@ -263,14 +288,17 @@ export default function AdminTeamMatchNewPage() {
             두 번째 팀을 승인하면 매치가 자동으로 확정돼요.
           </div>
 
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={!canSubmit || createRecruitment.isPending}
-            className="min-h-[48px] w-full rounded-xl bg-blue-500 px-5 text-[length:var(--font-size-body-sm)] font-semibold text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
-            {createRecruitment.isPending ? '모집 만드는 중…' : '팀 신청 모집 시작하기'}
-          </button>
+          <div className="flex justify-end">
+            <AdminButton
+              type="button"
+              variant="primary"
+              onClick={() => void submit()}
+              disabled={!canSubmit || createRecruitment.isPending}
+              className="w-full sm:w-auto"
+            >
+              {createRecruitment.isPending ? '모집 만드는 중…' : '팀 신청 모집 시작하기'}
+            </AdminButton>
+          </div>
         </div>
       )}
 

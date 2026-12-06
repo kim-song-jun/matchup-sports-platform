@@ -1200,11 +1200,12 @@ describe('ResultEditModal — 닫기 가드 및 참가자별 기록 접기·팀 
     const confirmDialog = await screen.findByRole('dialog', { name: '수정을 그만둘까요?' });
     expect(props.onCancel).not.toHaveBeenCalled();
 
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: '계속 수정' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '수정을 그만둘까요?' })).toBeNull());
+    // Wait one tick after useConfirm's effect resolves waitForOverlayHistory so the dismiss guard unlocks cleanly.
     await act(async () => {
-      fireEvent.click(within(confirmDialog).getByRole('button', { name: '계속 수정' }));
       await waitForOverlayHistory();
     });
-    expect(screen.queryByRole('dialog', { name: '수정을 그만둘까요?' })).toBeNull();
     expect(props.onCancel).not.toHaveBeenCalled();
 
     // 배경 클릭도 동일하게 확인 모달을 거친다.

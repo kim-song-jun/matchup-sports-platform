@@ -28,9 +28,9 @@ const ROW_PADDING_PX = 24;
 
 const DEFAULT_START_HOUR = 8;
 const DEFAULT_END_HOUR = 22;
-const HOUR_HEIGHT_PX = 88;
+const HOUR_HEIGHT_PX = 112;
 const PX_PER_MIN = HOUR_HEIGHT_PX / 60;
-const MIN_SLOT_DURATION_MIN = 54; // ~79px visual card slot so 2 lines + action pill never clip
+const MIN_SLOT_DURATION_MIN = 56; // ~99px visual card slot so badge, title/score, and footer action never clip
 const SNAP_STEP_MIN = 30;
 
 function parseMinutes(hhmm: string | null | undefined): number | null {
@@ -117,8 +117,8 @@ function layoutColumnEvents(columnCards: readonly BoardCard[], startMin: number,
       const clampedStart = Math.max(startMin, Math.min(endMin - MIN_SLOT_DURATION_MIN, ev.start));
       result.push({
         card: ev.card,
-        topPx: Math.round((clampedStart - startMin) * PX_PER_MIN) + 2,
-        heightPx: Math.round(MIN_SLOT_DURATION_MIN * PX_PER_MIN) - 4,
+        topPx: Math.round((clampedStart - startMin) * PX_PER_MIN) + 3,
+        heightPx: Math.round(MIN_SLOT_DURATION_MIN * PX_PER_MIN) - 6,
         lane: ev.lane,
         laneCount,
       });
@@ -225,9 +225,9 @@ export function OperationsTimeline({
   };
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] shadow-[var(--shadow-card)]">
+    <div className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
       {/* ── Top calendar range bar ─────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-soft)] px-3.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
           <Clock3 size={14} aria-hidden="true" className="text-[var(--blue600)]" />
           <span className="font-semibold text-[var(--text-strong)]">
@@ -235,7 +235,7 @@ export function OperationsTimeline({
           </span>
           <span className="tabular-nums">· 경기 {timedMinutes.length}건</span>
           {canQuickEdit ? (
-            <span className="hidden md:inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-medium text-[var(--text-body)]">
+            <span className="hidden md:inline-flex items-center gap-1 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
               <Move size={11} aria-hidden="true" className="text-[var(--blue600)]" />
               카드를 끌어 시간·구장을 옮기거나 빈 칸을 눌러 경기를 배정해요
             </span>
@@ -245,7 +245,7 @@ export function OperationsTimeline({
           type="button"
           aria-pressed={showFullDay}
           onClick={() => setShowFullDay((prev) => !prev)}
-          className="inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)] hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           {showFullDay ? '운영 시간대(08~22시)만 보기' : '24시간 전체 보기 (00~24시)'}
         </button>
@@ -259,12 +259,12 @@ export function OperationsTimeline({
         className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
       >
         {/* Column Headers */}
-        <div role="row" style={rowStyle} className="grid gap-2 border-b border-[var(--border)] bg-[var(--grey100)] px-3 py-2">
-          <div role="columnheader" className="flex items-center justify-end border-r border-[var(--border)] pr-2">
+        <div role="row" style={rowStyle} className="grid gap-2 border-b border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-2">
+          <div role="columnheader" className="flex items-center justify-end border-r border-[var(--list-row-border)] pr-2">
             <span className="text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">시간</span>
           </div>
           {columns.map((column) => (
-            <div key={column.key} role="columnheader" className="min-w-0 border-r border-[var(--border)]/60 pr-2 last:border-r-0 last:pr-0">
+            <div key={column.key} role="columnheader" className="min-w-0 border-r border-[var(--list-row-border)] pr-2 last:border-r-0 last:pr-0">
               <p className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{column.name}</p>
               <p className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
                 {column.staffLine}
@@ -288,7 +288,7 @@ export function OperationsTimeline({
             className="relative grid gap-2 px-3"
           >
             {/* Left vertical hour axis */}
-            <div role="rowheader" className="relative border-r border-[var(--border)] pr-2 select-none">
+            <div role="rowheader" className="relative border-r border-[var(--list-row-border)] pr-2 select-none">
               {hours.map((h, i) => (
                 <div
                   key={h}
@@ -316,7 +316,7 @@ export function OperationsTimeline({
                   onDragLeave={(e) => handleColumnDragLeave(e, column.key)}
                   onDrop={(e) => handleColumnDrop(e, column.key)}
                   onClick={(e) => handleColumnClick(e, column)}
-                  className={`relative min-w-0 border-r border-[var(--border)]/60 pr-2 last:border-r-0 last:pr-0 ${
+                  className={`relative min-w-0 border-r border-[var(--list-row-border)] pr-2 last:border-r-0 last:pr-0 ${
                     canQuickEdit ? 'cursor-pointer' : ''
                   }`}
                 >
@@ -325,11 +325,11 @@ export function OperationsTimeline({
                     <div
                       key={h}
                       style={{ top: `${i * HOUR_HEIGHT_PX}px`, height: `${HOUR_HEIGHT_PX}px` }}
-                      className={`pointer-events-none absolute left-0 right-0 ${i > 0 ? 'border-t border-[var(--border)]/80' : ''}`}
+                      className={`pointer-events-none absolute left-0 right-0 ${i > 0 ? 'border-t border-[var(--list-row-border)]' : ''}`}
                     >
                       <div
                         style={{ top: `${Math.round(HOUR_HEIGHT_PX / 2)}px` }}
-                        className="absolute left-0 right-0 border-t border-dashed border-[var(--border)]/45"
+                        className="absolute left-0 right-0 border-t border-dashed border-[var(--list-row-border)]/70"
                       />
                     </div>
                   ))}

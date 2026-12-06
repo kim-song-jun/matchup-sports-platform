@@ -190,8 +190,8 @@ describe('OperationsTimeline', () => {
 
     const separator = screen.getByRole('separator', { name: '지금 10:15' });
     expect(separator).toBeInTheDocument();
-    // 08:00 start -> 10:15 is 135 minutes = Math.round(135 * 88 / 60) = 198px
-    expect(separator.style.top).toBe('198px');
+    // 112px/hr -> 10:15 is 135 minutes = Math.round(135 * 112 / 60) = 252px
+    expect(separator.style.top).toBe('252px');
   });
 
   it('24시간 전체 보기 토글을 누르면 00:00부터 23:00까지 시간 축이 확장된다', async () => {
@@ -240,13 +240,13 @@ describe('OperationsTimeline', () => {
       toJSON: () => ({}),
     });
 
-    // 88px/hr -> y=132px is 1.5h past 08:00 = 09:30
-    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 132 }));
+    // 112px/hr -> y=168px is 1.5h past 08:00 = 09:30
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 168 }));
     expect(onSlotClick).toHaveBeenCalledWith({ fieldKey: 'f1', fieldName: '구장 1', timeLabel: '09:30' });
 
-    // y=220px is 2.5h past 08:00 = 10:30
+    // y=280px is 2.5h past 08:00 = 10:30
     const dropEvent = new Event('drop', { bubbles: true, cancelable: true });
-    Object.defineProperty(dropEvent, 'clientY', { value: 220 });
+    Object.defineProperty(dropEvent, 'clientY', { value: 280 });
     Object.defineProperty(dropEvent, 'dataTransfer', { value: { getData: () => '9' } });
     cell.dispatchEvent(dropEvent);
     expect(onRescheduleCard).toHaveBeenCalledWith('9', { fieldKey: 'f1', timeLabel: '10:30' });

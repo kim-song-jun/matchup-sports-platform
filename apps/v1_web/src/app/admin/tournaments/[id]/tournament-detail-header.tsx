@@ -130,7 +130,7 @@ function LiveOpsButton({ href, label = '현장 운영', reasonLabel }: { href: s
   return (
     <Link
       href={href}
-      className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[var(--surface-soft)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--grey200)] ${FOCUS_RING}`}
+      className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] ${FOCUS_RING}`}
     >
       <Activity size={16} aria-hidden="true" className="hidden md:block" />
       {label}

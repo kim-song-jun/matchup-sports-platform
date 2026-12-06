@@ -390,4 +390,22 @@ describe('LeagueAdminShell', () => {
       expect(screen.queryByRole('button', { name: '접수 시작하기' })).not.toBeInTheDocument();
     });
   });
+
+  describe('전광판 전체 화면 보기', () => {
+    it('공개 리그에 대진이 있으면 머리에 전체 화면 보기 버튼이 보인다', () => {
+      renderShell();
+      expect(screen.getByRole('button', { name: '전체 화면 보기' })).toBeInTheDocument();
+    });
+
+    it('비공개 리그이거나 대진이 없으면 전체 화면 보기 버튼을 숨긴다', () => {
+      query.value = loaded({ isPublic: false });
+      const { unmount } = renderShell();
+      expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+      unmount();
+
+      query.value = loaded({ isPublic: true, fixtures: [] });
+      renderShell();
+      expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+    });
+  });
 });

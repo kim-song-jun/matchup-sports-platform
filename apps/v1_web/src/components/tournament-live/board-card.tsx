@@ -8,12 +8,12 @@ import { BoardCardMenu } from './board-card-menu';
 import type { BoardCard, CardAction, CardActionKind, CardState } from './ops-board-model';
 
 const CARD_SURFACE: Record<CardState, string> = {
-  live: 'border-[var(--blue500)] bg-[var(--blue50)]',
-  'result-pending': 'border-[var(--orange500)] bg-[var(--tint-orange)]',
-  'result-done': 'border-[var(--border)] bg-[var(--surface-soft)]',
-  'result-void': 'border-[var(--border)] bg-[var(--red50)]',
-  scheduled: 'border-[var(--border)] bg-[var(--card-surface)]',
-  cancelled: 'border-[var(--border)] bg-[var(--surface-soft)]',
+  live: 'border-[var(--blue500)] bg-[var(--card-surface)] ring-1 ring-[var(--blue500)]/15',
+  'result-pending': 'border-[var(--orange500)] bg-[var(--card-surface)]',
+  'result-done': 'border-[var(--list-row-border)] bg-[var(--card-surface)]',
+  'result-void': 'border-[var(--tint-red-border)] bg-[var(--card-surface)]',
+  scheduled: 'border-[var(--list-row-border)] bg-[var(--card-surface)]',
+  cancelled: 'border-[var(--list-row-border)] bg-[var(--card-surface)] opacity-75',
 };
 
 const ACTION_ICON: Record<CardActionKind, ReactNode> = {
@@ -60,13 +60,13 @@ interface CardActionLinkProps {
 export function CardActionLink({ card, action, liveBase, consoleQuery, compact = false }: CardActionLinkProps & { compact?: boolean }) {
   const isQuietCard = card.state === 'result-done' || card.state === 'cancelled';
   const toneClass = isQuietCard
-    ? 'text-[var(--text-muted)] hover:bg-[var(--card-surface)] hover:text-[var(--text-strong)]'
+    ? 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)]'
     : ACTION_TONE[action.emphasis];
   return (
     <Link
       href={actionHref(action, card, liveBase, consoleQuery)}
       aria-label={`${card.title} ${action.label}`}
-      className={`tm-tap-44 inline-flex ${compact ? 'min-h-7 h-7 px-2' : 'min-h-9 md:min-h-8 md:h-8 px-2.5'} shrink-0 items-center gap-1 whitespace-nowrap rounded-lg text-[length:var(--font-size-caption)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${toneClass}`}
+      className={`${compact ? 'h-7 px-2.5' : 'tm-tap-44 min-h-9 md:min-h-8 md:h-8 px-2.5'} inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg text-[length:var(--font-size-caption)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${toneClass}`}
     >
       {ACTION_ICON[action.kind]}
       {action.label}
@@ -80,8 +80,8 @@ interface BoardCardViewProps {
   consoleQuery: string;
   /** 구장 열이 없는 목록에서 카드가 구장 이름을 직접 알린다. */
   showField?: boolean;
-  /** 'calendar': 구글 캘린더형 시간 슬롯 내부 카드, 'list': 일반 목록/모바일 카드 */
-  variant?: 'calendar' | 'list';
+  /** 'calendar': 구글 캘린더형 시간 슬롯 내부 카드, 'dock': 우측 시간 미정 사이드 독 카드, 'list': 일반 목록/모바일 카드 */
+  variant?: 'calendar' | 'list' | 'dock';
   onOpenInfo: (card: BoardCard) => void;
   /** 있으면 카드에 「⋯」 메뉴를 둔다. 시간·구장을 저장할 수 있는 사람에게만 넘긴다. */
   onEditFixtureTime?: (card: BoardCard) => void;
@@ -101,13 +101,18 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
   const text = footerText(card);
   const badge = <BoardCardStateBadge state={card.state} />;
 
-  if (variant === 'calendar') {
+  if (variant === 'calendar' || variant === 'dock') {
+    const isCalendar = variant === 'calendar';
     return (
       <article
         aria-label={card.title}
-        className={`flex h-full min-h-[68px] flex-col justify-between gap-1 rounded-xl border px-2.5 py-1.5 shadow-xs transition-shadow hover:shadow-sm ${CARD_SURFACE[card.state]}`}
+        className={`flex flex-col gap-1.5 rounded-xl border transition-colors ${
+          isCalendar
+            ? 'h-full min-h-[94px] justify-between px-3 py-2 hover:border-[var(--border-strong)]'
+            : 'px-2.5 py-2 hover:border-[var(--blue500)]/50'
+        } ${CARD_SURFACE[card.state]}`}
       >
-        <div className="flex min-w-0 items-start justify-between gap-1.5">
+        <div className={`flex min-w-0 items-start justify-between ${isCalendar ? 'gap-2' : 'gap-1.5'}`}>
           <button
             type="button"
             aria-label={`${card.title} 경기 정보`}
@@ -120,12 +125,12 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
                 {topLine}
               </span>
             </span>
-            <span className="mt-0.5 flex min-w-0 items-baseline justify-between gap-1.5">
-              <span className="truncate text-[length:var(--font-size-caption)] font-bold text-[var(--text-strong)]">
+            <span className="mt-1 flex min-w-0 items-center gap-2">
+              <span className="truncate text-[length:var(--font-size-label)] font-bold leading-snug text-[var(--text-strong)]">
                 {card.title}
               </span>
               {score ? (
-                <span className="shrink-0 text-[length:var(--font-size-caption)] font-bold tabular-nums text-[var(--text-strong)]">
+                <span className="inline-flex shrink-0 items-center rounded-md border border-[var(--list-row-border)] bg-[var(--card-surface)] px-1.5 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums text-[var(--text-strong)]">
                   {score.home} : {score.away}
                   {score.penalties ? (
                     <span className="ml-1 text-[length:var(--font-size-micro)] font-normal text-[var(--text-muted)]">
@@ -139,13 +144,13 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
           {onEditFixtureTime ? <BoardCardMenu card={card} onEditFixtureTime={onEditFixtureTime} /> : null}
         </div>
         {(action !== null || text !== '') ? (
-          <div className="flex min-w-0 items-center justify-between gap-1.5">
+          <div className="flex min-w-0 items-center justify-between gap-2">
             {text ? (
               <span
-                className={`min-w-0 truncate rounded-md px-1.5 py-0.5 text-[length:var(--font-size-micro)] ${
+                className={`min-w-0 truncate text-[length:var(--font-size-micro)] leading-snug ${
                   card.staffMissing
-                    ? 'bg-[var(--tint-orange)] font-semibold text-[var(--orange700)]'
-                    : 'bg-[var(--card-surface)]/75 text-[var(--text-muted)]'
+                    ? 'rounded-md bg-[var(--tint-orange)] px-1.5 py-0.5 font-semibold text-[var(--orange700)]'
+                    : 'text-[var(--text-muted)]'
                 }`}
                 title={text}
               >
@@ -199,7 +204,7 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
                 className={`inline-flex w-fit max-w-full shrink-0 items-center truncate rounded-md px-1.5 py-0.5 text-[length:var(--font-size-micro)] @lg:ml-auto ${
                   card.staffMissing
                     ? 'bg-[var(--tint-orange)] font-semibold text-[var(--orange700)]'
-                    : 'bg-[var(--surface-soft)] text-[var(--text-muted)]'
+                    : 'text-[var(--text-muted)]'
                 }`}
                 title={text}
               >

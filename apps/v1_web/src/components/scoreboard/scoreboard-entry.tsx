@@ -82,12 +82,20 @@ function isTheme(id: string): id is ScoreboardTheme {
   return THEME_ITEMS.some((item) => item.id === id);
 }
 
-function ScoreboardEntrySheet({ tournamentId, onClose }: { tournamentId: string; onClose: () => void }) {
+function ScoreboardEntrySheet({
+  tournamentId,
+  defaultField = null,
+  onClose,
+}: {
+  tournamentId: string;
+  defaultField?: string | null;
+  onClose: () => void;
+}) {
   const groupName = useId();
   const fieldId = useId();
   const [mode, setMode] = useState<ScoreboardMode>('c');
   const [theme, setTheme] = useState<ScoreboardTheme>('dark');
-  const [pickedField, setPickedField] = useState<string | null>(null);
+  const [pickedField, setPickedField] = useState<string | null>(defaultField);
   const [copy, setCopy] = useState<{ address: string; ok: boolean } | null>(null);
   const { v1Get } = useV1DataSource();
 
@@ -232,6 +240,49 @@ export function ScoreboardEntry({ tournament }: { tournament: V1TournamentDetail
         <span className={styles.triggerHint}>TV 화면 고르기</span>
       </button>
       {open ? <ScoreboardEntrySheet tournamentId={tournament.id} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
+export interface ScoreboardEntryButtonProps {
+  tournamentId: string;
+  defaultField?: string | null;
+  label?: string;
+  variant?: 'default' | 'compact';
+  className?: string;
+  iconSize?: number;
+}
+
+const ENTRY_BUTTON_VARIANT = {
+  default:
+    'inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
+  compact:
+    'inline-flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
+} as const;
+
+/** 관리자·운영 보드·공개 경기 화면 머리말용 「전체 화면 보기」 버튼. 클릭 시 TV·전광판 설정 시트를 연다. */
+export function ScoreboardEntryButton({
+  tournamentId,
+  defaultField = null,
+  label = '전체 화면 보기',
+  variant = 'default',
+  className,
+  iconSize,
+}: ScoreboardEntryButtonProps) {
+  const [open, setOpen] = useState(false);
+  const resolvedIconSize = iconSize ?? (variant === 'compact' ? 14 : 15);
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className={className ?? ENTRY_BUTTON_VARIANT[variant]}
+      >
+        <Tv size={resolvedIconSize} aria-hidden="true" />
+        {label}
+      </button>
+      {open ? <ScoreboardEntrySheet tournamentId={tournamentId} defaultField={defaultField} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

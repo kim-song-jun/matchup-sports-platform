@@ -879,3 +879,29 @@ describe('OperationsBoardClient — 자동 진출 완전 동률', () => {
   });
 });
 
+describe('OperationsBoardClient — 전광판 전체 화면 보기 입구', () => {
+  it('공개 대회 보드 머리말에 전체 화면 보기 버튼이 있고 누르면 전광판 시트를 연다', async () => {
+    server.use(
+      http.get('*/api/v1/tournaments/:id/schedule', () =>
+        ok({ items: [], nextCursor: null }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    const btn = screen.getByRole('button', { name: '전체 화면 보기' });
+    expect(btn).toBeInTheDocument();
+    await user.click(btn);
+    const dialog = screen.getByRole('dialog', { name: '전체 화면 보기' });
+    expect(within(dialog).getByRole('link', { name: /새 창으로 열기/ })).toHaveAttribute('href', '/tournaments/t-1/scoreboard');
+  });
+
+  it('비공개 대회에서는 전체 화면 보기 버튼을 숨긴다', async () => {
+    tournamentHidden = true;
+    renderBoard();
+    expect(await screen.findByText('대회를 공개하면 참가자 화면에서 볼 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+  });
+});
+

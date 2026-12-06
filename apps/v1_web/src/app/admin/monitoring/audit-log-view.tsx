@@ -495,11 +495,11 @@ export function AuditLogView() {
 
   return (
     <>
-      {/* ── Tab segmented control ─────────────────────────────────── */}
+      {/* ── Tab segmented control (Option A flat --surface-soft) ─────────── */}
       <div
         role="tablist"
         aria-label="감사 로그 종류"
-        className="tm-on-tint flex items-center gap-1 mb-3.5 overflow-x-auto no-scrollbar border border-[var(--border)] bg-[var(--grey150)] p-1 rounded-xl w-fit max-w-full"
+        className="tm-on-tint flex items-center gap-1 mb-3.5 overflow-x-auto no-scrollbar bg-[var(--surface-soft)] p-1 rounded-xl w-fit max-w-full"
       >
         {TABS.map((tab) => {
           const isActive = activeTab === tab.key;

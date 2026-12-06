@@ -70,26 +70,26 @@ export function AdStatsPanel({
         {stats.daily.length === 0 ? (
           <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">아직 집계된 날이 없어요.</p>
         ) : (
-          <div className="max-h-[320px] overflow-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
+          <div className="max-h-[320px] overflow-auto border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
             <table className="w-full min-w-[320px] text-left text-[length:var(--font-size-label)] text-[var(--text-body)]">
               <caption className="sr-only">일별 노출·클릭 (한국 시간 기준, 최신 날짜 먼저)</caption>
-              <thead className="sticky top-0 z-10 bg-[var(--grey100)] border-b border-[var(--border)] text-[length:var(--font-size-caption)] text-[var(--text-body)]">
+              <thead className="sticky top-0 z-10 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 <tr>
-                  <th scope="col" className="px-3.5 py-2 font-semibold whitespace-nowrap">날짜</th>
-                  <th scope="col" className="px-3.5 py-2 font-semibold whitespace-nowrap">채널</th>
-                  <th scope="col" className="px-3.5 py-2 text-right font-semibold whitespace-nowrap">노출</th>
-                  <th scope="col" className="px-3.5 py-2 text-right font-semibold whitespace-nowrap">클릭</th>
-                  <th scope="col" className="px-3.5 py-2 text-right font-semibold whitespace-nowrap">CTR</th>
+                  <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap">날짜</th>
+                  <th scope="col" className="px-3 py-2 font-semibold whitespace-nowrap">채널</th>
+                  <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap">노출</th>
+                  <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap">클릭</th>
+                  <th scope="col" className="px-3 py-2 text-right font-semibold whitespace-nowrap">CTR</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border)]">
+              <tbody className="divide-y divide-[var(--list-row-border)]">
                 {stats.daily.map((row) => (
-                  <tr key={`${row.date}-${row.channel}`} className="even:bg-[var(--surface-soft)]/50 hover:bg-[var(--blue50)]/50 transition-colors text-[var(--text-body)]">
-                    <td className="px-3.5 py-2.5 tabular-nums align-middle">{row.date}</td>
-                    <td className="px-3.5 py-2.5 align-middle">{adChannelLabel(row.channel)}</td>
-                    <td className="px-3.5 py-2.5 text-right tabular-nums align-middle">{formatCount(row.impressions)}</td>
-                    <td className="px-3.5 py-2.5 text-right tabular-nums align-middle">{formatCount(row.clicks)}</td>
-                    <td className="px-3.5 py-2.5 text-right font-semibold tabular-nums align-middle">{formatCtr(row.impressions, row.clicks)}</td>
+                  <tr key={`${row.date}-${row.channel}`} className="hover:bg-[var(--card-surface-muted)] transition-colors text-[var(--text-body)]">
+                    <td className="px-3 py-2 tabular-nums align-middle">{row.date}</td>
+                    <td className="px-3 py-2 align-middle">{adChannelLabel(row.channel)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums align-middle">{formatCount(row.impressions)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums align-middle">{formatCount(row.clicks)}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums align-middle">{formatCtr(row.impressions, row.clicks)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -9,16 +9,24 @@ import { formatAdminDateTime } from '@/lib/date-utils';
 import { clearV1IdentityCache } from '@/lib/query-keys';
 import { disconnectV1Socket } from '@/lib/v1-socket';
 import { SectionTitle } from '@/components/v1-ui/primitives';
+import { AdminButton } from './admin-button';
 
 export function MemberAccessStartButton({ userId, enabled }: { userId: string; enabled: boolean }) {
   const [open, setOpen] = useState(false);
   const transition = useMemberAccessTransition(userId);
   return (
-    <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+    <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
       <SectionTitle title="회원으로 접속" compact />
       <p className="mt-2 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">10분 동안 이 회원 화면을 봐요. 채팅·쓰기는 막히고 접속 기록이 남아요.</p>
-      <button type="button" disabled={!enabled || transition.isPending} onClick={() => { transition.reset(); setOpen(true); }}
-        className="mt-4 min-h-[44px] w-full rounded-xl bg-[var(--blue50)] px-4 font-semibold text-[var(--blue700)] disabled:cursor-not-allowed disabled:opacity-50">회원 화면 조회</button>
+      <AdminButton
+        type="button"
+        variant="subtle"
+        disabled={!enabled || transition.isPending}
+        onClick={() => { transition.reset(); setOpen(true); }}
+        className="mt-4 w-full !bg-[var(--blue50)] !text-[var(--blue700)] hover:!bg-[var(--blue100)]"
+      >
+        회원 화면 조회
+      </AdminButton>
       <AdminReasonConfirmDialog open={open} title="회원 화면 조회" description={<><p>관리자 로그인은 유지돼요. 활성 일반 회원만 조회할 수 있으며 시작하려면 최근 30분 안에 로그인한 관리자 세션이 필요해요.</p>{transition.isError ? <p role="alert" className="mt-3 text-[var(--red700)]">{extractErrorMessage(transition.error, '회원 조회를 시작하지 못했어요.')}</p> : null}</>}
         reasonLabel="접속 사유" reasonPlaceholder="확인하려는 문제를 5자 이상 입력해 주세요." submitLabel="조회 시작" pendingLabel="조회 시작 중" tone="primary"
         pending={transition.isPending} onSubmit={(reason) => transition.mutate({ reason })} onClose={() => setOpen(false)} />

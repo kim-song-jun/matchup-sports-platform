@@ -57,18 +57,30 @@ export function PushHistoryView() {
       </div>
       <AdminDataTable columns={columns} rows={rows} keyExtractor={(row) => row.id} loading={query.isPending}
         error={query.isError && !query.data ? extractErrorMessage(query.error, '발송 이력을 불러오지 못했어요.') : undefined}
-        onRetry={() => void query.refetch()} fitContainer tableMaxWidth="max-w-none"
-        empty={<AdminEmpty title="발송 이력이 없어요" description="선택한 대상에 해당하는 수동 발송 기록이 없어요." />}
-        renderActions={(row) => (
-          <AdminButton
-            variant="ghost"
-            size="sm"
-            aria-label={`${row.title ?? '제목 미보관'} 발송 상세 보기`}
-            onClick={() => { setSelectedId(row.id); setOpen(true); }}
-          >
-            내용 보기
-          </AdminButton>
+        onRetry={() => void query.refetch()} fitContainer dense tableMaxWidth="max-w-none"
+        stickyActions={false}
+        onRowClick={(row) => { setSelectedId(row.id); setOpen(true); }}
+        rowClickLabel={(row) => `${row.title ?? '제목 미보관'} 발송 상세 보기`}
+        renderMobileCard={(row) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                {adminPushTargetLabel(row.target)}
+                {row.target === 'competition' && row.competition?.title ? ` · ${row.competition.title}` : ''}
+              </span>
+              <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {formatAdminDateTime(row.createdAt)}
+              </span>
+            </div>
+            <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+              {row.title ?? '제목 미보관'}
+            </p>
+            <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+              {row.sender.name ?? '미보관'} · {row.sent === null ? '미보관' : `알림함 ${row.sent.toLocaleString()}건`}
+            </p>
+          </div>
         )}
+        empty={<AdminEmpty title="발송 이력이 없어요" description="선택한 대상에 해당하는 수동 발송 기록이 없어요." />}
       />
       {query.isError && query.data && <AdminInlineError message="최신 이력을 불러오지 못했어요. 현재 보관된 목록을 표시하고 있어요." onRetry={() => void query.refetch()} />}
       {query.hasNextPage && (

@@ -1,15 +1,16 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Suspense } from 'react';
 import { X } from 'lucide-react';
 import {
+  AdminButton,
   AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
   AdminLinkButton,
   AdminPageHeader,
-  AdminRowMenu,
   AdminSelect,
   AdminStatusPill,
   AdminToasts,
@@ -99,6 +100,7 @@ export default function AdminInquiriesPage() {
 }
 
 function AdminInquiriesPageContent() {
+  const router = useRouter();
   const {
     search, setSearch, debouncedSearch, activeStatus, setActiveStatus,
     activeCategory, setActiveCategory, activeReportReason, setActiveReportReason,
@@ -169,15 +171,16 @@ function AdminInquiriesPageContent() {
               이 팀의 신고만 보는 중이에요{' '}
               <span className="font-mono text-2xs text-[var(--blue700)]">({activeReportedTeamId})</span>
             </p>
-            <button
-              type="button"
+            <AdminButton
+              variant="ghost"
+              size="sm"
               onClick={() => setActiveReportedTeamId('')}
               aria-label="팀 필터 해제"
-              className="inline-flex h-[44px] shrink-0 items-center gap-1 rounded-lg px-3 text-sm font-semibold text-[var(--blue700)] transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              icon={<X size={15} aria-hidden="true" />}
+              className="text-[var(--blue700)] hover:bg-white/60"
             >
-              <X size={16} aria-hidden="true" />
               필터 해제
-            </button>
+            </AdminButton>
           </div>
         ) : null}
 
@@ -240,8 +243,33 @@ function AdminInquiriesPageContent() {
               : undefined
           }
           tableMaxWidth="max-w-none"
+          dense
           stickyActions={false}
+          onRowClick={(row) => router.push(`/admin/inquiries/${encodeURIComponent(row.inquiryId)}`)}
+          rowClickLabel={(row) => `${row.title} 상세 보기`}
           rowTone={(row) => (row.status === 'received' ? 'warning' : undefined)}
+          renderMobileCard={(row) => (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AdminStatusPill status={row.status} label={STATUS_LABEL[row.status]} />
+                  <span className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                    {CATEGORY_LABEL[row.category]}
+                    {row.reportReason ? ` · ${inquiryReportReasonLabel(row.reportReason)}` : ''}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                  {formatAdminDateTimeShort(row.createdAt)}
+                </span>
+              </div>
+              <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                {row.title}
+              </p>
+              <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                {requesterLabel(row)} · 답변 {row.replyCount}건
+              </p>
+            </div>
+          )}
           columns={[
             {
               key: 'createdAt',
@@ -278,6 +306,7 @@ function AdminInquiriesPageContent() {
               render: (row) => (
                 <Link
                   href={`/admin/inquiries/${row.inquiryId}`}
+                  onClick={(event) => event.stopPropagation()}
                   className="block max-w-[420px] truncate font-medium text-[var(--text-strong)] hover:text-[var(--blue700)] hover:underline transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
                   title={row.title}
                 >
@@ -303,18 +332,6 @@ function AdminInquiriesPageContent() {
               render: (row) => <span className="tabular-nums text-[var(--text-muted)]">{row.replyCount}</span>,
             },
           ]}
-          renderActions={(row) => (
-            <AdminRowMenu
-              label={row.title}
-              actions={[
-                {
-                  key: 'detail',
-                  label: '조회',
-                  href: `/admin/inquiries/${row.inquiryId}`,
-                },
-              ]}
-            />
-          )}
         />
       </div>
 

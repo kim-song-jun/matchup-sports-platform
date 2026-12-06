@@ -1,9 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { AdminEmpty, AdminPageHeader, AdminTableSkeleton } from '@/components/admin';
+import { AdminEmpty, AdminLinkButton, AdminPageHeader, AdminTableSkeleton } from '@/components/admin';
 import { v1Get } from '@/lib/api-client';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminDateTime } from '@/lib/date-utils';
@@ -32,7 +31,7 @@ function PreviewContent({ userId, previewId }: { userId: string; previewId: stri
     const timer = window.setTimeout(() => setExpired(true), remaining);
     return () => window.clearTimeout(timer);
   }, [query.data]);
-  const back = <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/admin/users/${userId}`}>회원 상세로 돌아가기</Link>;
+  const back = <AdminLinkButton variant="secondary" size="sm" href={`/admin/users/${userId}`}>회원 상세로 돌아가기</AdminLinkButton>;
   if (query.isPending) return <AdminTableSkeleton rows={5} />;
   if (expired || query.isError || !query.data) return <>
     <AdminPageHeader title="회원 대진표 조회" action={back} />

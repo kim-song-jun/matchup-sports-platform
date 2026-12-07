@@ -243,10 +243,10 @@ describe('TeamMatchOperateConsole — source binding and ordinary host actions',
     const waitForDismissal = vi.spyOn(overlayHistory, 'waitForOverlayHistory').mockReturnValue(dismissal);
     const view = mountOrdinaryConsole();
 
-    fireEvent.click(screen.getByRole('button', { name: '일시 중지' }));
+    fireEvent.click(screen.getByRole('button', { name: '전반 종료' }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('일시 중지');
-    fireEvent.click(within(dialog).getByRole('button', { name: '일시 중지' }));
+    expect(dialog).toHaveTextContent('전반 종료');
+    fireEvent.click(within(dialog).getByRole('button', { name: '전반 종료' }));
     await waitFor(() => expect(waitForDismissal).toHaveBeenCalledTimes(1));
     view.unmount();
 

@@ -22,6 +22,7 @@ import { BracketTab, describeLeagueReplace } from './bracket-tab';
 
 const v1Post = vi.fn();
 const assignSlotAsync = vi.fn();
+const swapSidesMutate = vi.fn();
 
 vi.mock('@/lib/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api-client')>();
@@ -302,6 +303,7 @@ vi.mock('@/hooks/use-tournament-period-settings', () => ({
 
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
   useV1AssignTournamentSlot: () => ({ mutateAsync: assignSlotAsync, isPending: false }),
+  useV1SwapTournamentFixtureSides: () => ({ mutate: swapSidesMutate, isPending: false }),
 }));
 
 function alreadyExists(details: Record<string, unknown>) {
@@ -1323,5 +1325,43 @@ describe('BracketTab — 도구 줄로 옮겨 간 일', () => {
     expect(within(dialog).getByLabelText('원정 팀')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('원정 표시 문구')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/어웨이|경기장/);
+  });
+});
+
+describe('BracketTab — 홈 ↔ 원정 바꾸기', () => {
+  beforeEach(() => {
+    bracketGroups = bracket.groups;
+    bracketSlots = [];
+    swapSidesMutate.mockReset();
+  });
+
+  it('시작 전 경기의 수정 창에서 홈 ↔ 원정 바꾸기를 누르면 swap-sides 변이를 부른다', async () => {
+    bracketFixtures = [fixtureRow({ id: 'fx-swap', fixtureNumber: 1, game: makeGame({ state: 'SCHEDULED' }) })];
+    const toast = renderTab();
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
+    const dialog = await screen.findByRole('dialog', { name: '경기 수정' });
+    const swapBtn = within(dialog).getByRole('button', { name: '홈 ↔ 원정 바꾸기' });
+    expect(swapBtn).toBeEnabled();
+    fireEvent.click(swapBtn);
+    expect(swapSidesMutate).toHaveBeenCalledWith('fx-swap', expect.any(Object));
+    swapSidesMutate.mock.calls[0][1].onSuccess();
+    expect(toast).toHaveBeenCalledWith('홈과 원정을 바꿨어요.', 'success');
+  });
+
+  it('staged(단계 관리) 경기여도 시작 전이면 홈 ↔ 원정 바꾸기가 열려 있고, 시작·공식 확정 경기는 비활성이다', async () => {
+    bracketGroups = [{ ...bracket.groups[0], bracketTrack: 'stage:pool-1' }];
+    bracketFixtures = [
+      fixtureRow({ id: 'fx-staged', fixtureNumber: 1, game: makeGame({ state: 'SCHEDULED' }) }),
+      fixtureRow({ id: 'fx-live', fixtureNumber: 2, game: makeGame({ state: 'LIVE' }) }),
+    ];
+    renderTab();
+    clickFixtureMenu('A조 · 조별리그 1라운드 1번 경기 더보기', '경기 수정');
+    const stagedDialog = await screen.findByRole('dialog', { name: '경기 수정' });
+    expect(within(stagedDialog).getByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeEnabled();
+    fireEvent.click(within(stagedDialog).getByRole('button', { name: '취소' }));
+
+    clickFixtureMenu('A조 · 조별리그 1라운드 2번 경기 더보기', '경기 수정');
+    const liveDialog = await screen.findByRole('dialog', { name: '경기 수정' });
+    expect(within(liveDialog).getByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeDisabled();
   });
 });

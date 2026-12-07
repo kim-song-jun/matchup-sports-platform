@@ -128,7 +128,7 @@ function SideParticipation({ gameId, side, disabled, onError }: {
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="선수 이름·등번호 검색"
           aria-label={`${side.displayNameSnapshot} 선수 검색`}
-          className="h-[40px] w-full rounded-[var(--radius-input)] border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none"
+          className="min-h-[44px] w-full rounded-[var(--radius-input)] border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none"
         />
       ) : null}
       {data.base.length === 0 ? <p className="tm-text-caption">등록된 참가 선수가 없어요.</p> : visiblePlayers.length === 0 ? (

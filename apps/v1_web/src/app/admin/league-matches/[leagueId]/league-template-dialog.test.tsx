@@ -346,4 +346,60 @@ describe('LeagueTemplateDialog', () => {
       expect(await screen.findByText(/기본 경기 시간을 알 수 없어요/)).toBeInTheDocument();
     });
   });
+
+  it('날짜·시간 미정으로 먼저 만들기를 켜면 날짜 선택을 숨기고 안내 문구와 함께 schedule 없이 보낸다', async () => {
+    const { onSubmit, onClose } = setup();
+
+    fireEvent.click(screen.getByLabelText('날짜·시간 미정으로 먼저 만들기'));
+    expect(screen.queryByLabelText('요일')).toBeNull();
+    expect(screen.queryByLabelText('시작 시각')).toBeNull();
+    expect(screen.getAllByText('날짜·시간 미정 대진을 먼저 만들고 나중에 시간표에서 한 번에 배정해요').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: '빈 경기 만들기' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith({ teamCount: 4, legs: 1 });
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('schedule');
+  });
+
+  it('3회전·4회전 리그와 생성 경기 수(plannedFixtureCount 기본값 포함)를 지원한다', async () => {
+    const { onSubmit, onClose } = setup({ plannedFixtureCount: 14 });
+
+    expect(screen.getByLabelText('생성 경기 수 (선택)')).toHaveValue('14');
+    fireEvent.click(screen.getByRole('radio', { name: '3회전 리그' }));
+    expect(screen.getByText('9라운드 · 14경기를 만들어요')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('날짜·시간 미정으로 먼저 만들기'));
+    fireEvent.click(screen.getByRole('button', { name: '빈 경기 만들기' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith({
+      teamCount: 4,
+      legs: 3,
+      fixtureCount: 14,
+    });
+  });
+
+  it('참가팀이 있으면 일부 자리만 사전 배정하고 나머지는 빈 자리(null)로 보낸다', async () => {
+    const { onSubmit, onClose } = setup({
+      availableTeams: [
+        { registrationId: 'reg-1', name: '독수리FC' },
+        { registrationId: 'reg-2', name: '호랑이FC' },
+      ],
+    });
+
+    fireEvent.change(screen.getByLabelText('1번 자리 팀'), { target: { value: 'reg-1' } });
+    fireEvent.change(screen.getByLabelText('3번 자리 팀'), { target: { value: 'reg-2' } });
+    expect(screen.getByLabelText('2번 자리 팀')).toHaveValue('');
+
+    fireEvent.click(screen.getByLabelText('날짜·시간 미정으로 먼저 만들기'));
+    fireEvent.click(screen.getByRole('button', { name: '빈 경기 만들기' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith({
+      teamCount: 4,
+      legs: 1,
+      registrationIds: ['reg-1', null, 'reg-2', null],
+    });
+  });
 });

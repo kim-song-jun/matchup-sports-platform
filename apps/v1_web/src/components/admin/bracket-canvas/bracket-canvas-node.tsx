@@ -18,7 +18,7 @@ import {
   type SideKey,
 } from '@/lib/bracket-canvas-layout';
 import type { V1AdminBracketFixture, V1AdminBracketSlot } from '@/types/api';
-import { REGISTRATION_DRAG_MIME } from './bracket-canvas-dnd';
+import { REGISTRATION_DRAG_MIME, SOURCE_SLOT_DRAG_MIME } from './bracket-canvas-dnd';
 import { fixtureOpenerProps } from './fixture-opener-focus';
 
 const SIDE_NAME: Record<SideKey, string> = { HOME: '홈', AWAY: '원정' };
@@ -38,7 +38,7 @@ export type BracketCanvasNodeProps = {
   canWrite: boolean;
   pendingRegistrationId: string | null;
   onSelect: (fixtureId: string) => void;
-  onAssign: (slotId: string, registrationId: string) => void;
+  onAssign: (slotId: string, registrationId: string, sourceSlotId?: string) => void;
   onAssignDirect: (fixtureId: string, side: SideKey, registrationId: string) => void;
 };
 
@@ -71,7 +71,7 @@ export function BracketCanvasNode({
   const quick = !voided && revision?.entryMethod === 'quick';
   const penalty = score?.penalties ? `PK ${score.penalties.home}:${score.penalties.away}` : null;
   const when = `${fixture.scheduledAt ? `${formatKstDateShort(fixture.scheduledAt)} ${formatKstTime(fixture.scheduledAt)}` : '시간 미정'}`;
-  const footer = [voided ? '무효 처리됨' : quick ? '어드민 빠른 입력' : null, penalty].filter((part): part is string => part !== null);
+  const footer = [voided ? '무효 처리됨' : quick ? '빠른 점수 입력' : null, penalty].filter((part): part is string => part !== null);
 
   const resolvedSlots = new Map([slots.HOME, slots.AWAY].filter((slot): slot is V1AdminBracketSlot => slot !== null).map((slot) => [slot.id, slot]));
 
@@ -79,13 +79,14 @@ export function BracketCanvasNode({
     const slot = slots[side];
     const direct = classifyFixtureSide(fixture, side, resolvedSlots) === 'direct';
     const assignable = canWrite && !locked && (direct || (slot !== null && isSlotAssignable(slot)));
-    const placing = assignable && pendingRegistrationId !== null;
     const filled = (side === 'HOME' ? fixture.homeRegistrationId : fixture.awayRegistrationId) !== null;
-    const dragRegId =
-      assignable && filled
-        ? (slot?.registrationId ?? (side === 'HOME' ? fixture.homeRegistrationId : fixture.awayRegistrationId))
-        : null;
-    const place = (registrationId: string) => (direct ? onAssignDirect(fixture.id, side, registrationId) : slot !== null && onAssign(slot.id, registrationId));
+    const currentRegId = slot?.registrationId ?? (side === 'HOME' ? fixture.homeRegistrationId : fixture.awayRegistrationId);
+    const placing = assignable && pendingRegistrationId !== null && pendingRegistrationId !== currentRegId;
+    const dragRegId = assignable && filled ? currentRegId : null;
+    const place = (registrationId: string, sourceSlotId?: string) =>
+      direct
+        ? onAssignDirect(fixture.id, side, registrationId)
+        : slot !== null && (sourceSlotId ? onAssign(slot.id, registrationId, sourceSlotId) : onAssign(slot.id, registrationId));
     const sideScore = score === null ? null : side === 'HOME' ? score.home : score.away;
     return (
       <div
@@ -99,6 +100,7 @@ export function BracketCanvasNode({
           dragRegId !== null
             ? (event: DragEvent) => {
                 event.dataTransfer.setData(REGISTRATION_DRAG_MIME, dragRegId);
+                if (slot !== null) event.dataTransfer.setData(SOURCE_SLOT_DRAG_MIME, slot.id);
                 event.dataTransfer.effectAllowed = 'move';
               }
             : undefined
@@ -109,7 +111,8 @@ export function BracketCanvasNode({
             ? (event: DragEvent) => {
                 event.preventDefault();
                 const registrationId = event.dataTransfer.getData(REGISTRATION_DRAG_MIME);
-                if (registrationId !== '') place(registrationId);
+                const sourceSlotId = event.dataTransfer.getData(SOURCE_SLOT_DRAG_MIME);
+                if (registrationId !== '') place(registrationId, sourceSlotId || undefined);
               }
             : undefined
         }
@@ -128,7 +131,7 @@ export function BracketCanvasNode({
           </span>
           {placing ? (
             <span className="tm-text-caption-strong shrink-0" style={{ color: 'var(--blue700)' }}>
-              여기에 넣기
+              {filled ? '자리 바꾸기' : '여기에 넣기'}
             </span>
           ) : sideScore !== null ? (
             <span className="tab-num tm-text-body-lg shrink-0 font-bold" style={{ color: 'var(--text-strong)' }}>
@@ -179,7 +182,7 @@ export function BracketCanvasNode({
         <button type="button" className={`h-full min-w-0 flex-1 truncate text-left${filterMatch === true ? ' font-semibold' : ''}`}
           style={filterMatch === true ? { color: 'var(--text-strong)' } : undefined} onClick={() => onSelect(fixture.id)}
           title={`${when} · ${fixture.venue || '구장 미정'}`}>{when} · {fixture.venue || '구장 미정'}</button>
-        {footer.length ? <span className="flex min-w-0 items-center gap-1" title={footer.join(' · ')}>{quick ? <Zap size={12} aria-label="어드민 빠른 입력" className="shrink-0" /> : null}<span className="shrink-0">{voided ? '무효 처리됨' : penalty}</span></span> : null}
+        {footer.length ? <span className="flex min-w-0 items-center gap-1" title={footer.join(' · ')}>{quick ? <Zap size={12} aria-label="빠른 점수 입력" className="shrink-0" /> : null}<span className="shrink-0">{voided ? '무효 처리됨' : penalty}</span></span> : null}
       </div>
     </div>
   );

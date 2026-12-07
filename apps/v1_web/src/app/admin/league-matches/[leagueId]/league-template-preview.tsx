@@ -1,24 +1,33 @@
 'use client';
 
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { useV1LeagueTemplatePreview } from '@/hooks/use-v1-bracket-canvas';
+import {
+  useV1LeagueTemplatePreviewExtended,
+  type V1PreviewLeagueTemplateExtendedPayload,
+} from '@/hooks/use-league-fixture-mutations';
 import { formatKstDateShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { kstMidnightMs } from '@/lib/kst-calendar';
-import type { V1PreviewLeagueTemplatePayload } from '@/types/league-match';
 
 interface LeagueTemplatePreviewProps {
   leagueId: string;
   /** null while the inputs are not valid yet — nothing is requested or shown. */
-  request: V1PreviewLeagueTemplatePayload | null;
+  request: V1PreviewLeagueTemplateExtendedPayload | null;
   /** Dates picked in the form, bound in order to each preview day heading when provided. */
   selectedDates?: readonly string[];
+  /** 날짜·시간 미정으로 먼저 만들기 여부. */
+  scheduleOptional?: boolean;
 }
 
 const seat = (position: number) => `${position}번 자리`;
 
-export function LeagueTemplatePreview({ leagueId, request, selectedDates }: LeagueTemplatePreviewProps) {
-  const { data, error, isFetching, isSettling } = useV1LeagueTemplatePreview(leagueId, request);
+export function LeagueTemplatePreview({
+  leagueId,
+  request,
+  selectedDates,
+  scheduleOptional = false,
+}: LeagueTemplatePreviewProps) {
+  const { data, error, isFetching, isSettling } = useV1LeagueTemplatePreviewExtended(leagueId, request);
   if (request === null) return null;
 
   const busy = isSettling || (isFetching && data === undefined);
@@ -27,10 +36,15 @@ export function LeagueTemplatePreview({ leagueId, request, selectedDates }: Leag
   const hasGaps = checks !== null && (checks.duplicateMeetings > 0 || checks.missingMeetings > 0);
 
   return (
-    <section aria-labelledby="league-template-preview-title" className="w-full rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4">
+    <section aria-labelledby="league-template-preview-title" className="w-full rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
       <h3 id="league-template-preview-title" className="mb-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
         생성 미리보기
       </h3>
+      {scheduleOptional ? (
+        <p className="mb-2 rounded-lg bg-[var(--tint-blue)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--blue700)]">
+          날짜·시간 미정 대진을 먼저 만들고 나중에 시간표에서 한 번에 배정해요
+        </p>
+      ) : null}
       <div aria-live="polite">
         {busy ? <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">시간표를 계산하고 있어요.</p> : null}
         {!busy && error !== null && data === undefined ? (
@@ -83,15 +97,20 @@ export function LeagueTemplatePreview({ leagueId, request, selectedDates }: Leag
                 return (
                   <li key={day.day} className="border-t border-[var(--border)] first:border-t-0">
                     <p className="bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
-                      {pickedLabel
-                        ? `${day.day}일째 (${pickedLabel}) · ${day.startTime}${day.endTime === null ? '' : `~${day.endTime}`} · ${day.games.length}경기`
-                        : `${day.day}일째 · ${day.startTime}${day.endTime === null ? '' : `~${day.endTime}`} · ${day.games.length}경기`}
+                      {(() => {
+                        const timeRange = day.startTime === null
+                          ? '시간 미정'
+                          : `${day.startTime}${day.endTime === null ? '' : `~${day.endTime}`}`;
+                        return pickedLabel
+                          ? `${day.day}일째 (${pickedLabel}) · ${timeRange} · ${day.games.length}경기`
+                          : `${day.day}일째 · ${timeRange} · ${day.games.length}경기`;
+                      })()}
                     </p>
                     <ul>
                     {day.games.map((game) => (
                       <li key={game.order} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border)] px-3 py-2 text-[length:var(--font-size-caption)]">
                         <span className="w-[84px] shrink-0 tabular-nums text-[var(--text-muted)]">
-                          {game.endTime === null ? game.startTime : `${game.startTime}~${game.endTime}`}
+                          {game.startTime === null ? '시간 미정' : game.endTime === null ? game.startTime : `${game.startTime}~${game.endTime}`}
                         </span>
                         <span className="text-[var(--text-strong)]">{`${seat(game.homePosition)} 대 ${seat(game.awayPosition)}`}</span>
                         {game.backToBack.map((entry) => (

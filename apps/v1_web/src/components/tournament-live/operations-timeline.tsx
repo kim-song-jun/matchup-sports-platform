@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { Clock3, Move } from 'lucide-react';
+import { AdminButton } from '@/components/admin/admin-button';
 import { type BoardCard, type FieldColumn } from './ops-board-model';
 import type { CalendarSlotTarget } from './ops-calendar-slot-sheet';
 
@@ -13,6 +14,8 @@ interface OperationsTimelineProps {
   nowTimeLabel: string | null;
   /** 선택한 날짜 키 (스크롤 초기 위치 동기화용). */
   dayKey?: string | null;
+  /** 경기 슬롯 기본 길이(분). 미지정 시 같은 구장의 연속 경기 간격(15~60분)으로 자동 계산한다. */
+  slotDurationMinutes?: number;
   /** 캘린더 위 카드 드래그 이동 및 빈 시간 칸 클릭 배정 허용 여부. */
   canQuickEdit?: boolean;
   onRescheduleCard?: (fixtureId: string, target: { fieldKey: string; timeLabel: string }) => void;
@@ -28,10 +31,11 @@ const ROW_PADDING_PX = 24;
 
 const DEFAULT_START_HOUR = 8;
 const DEFAULT_END_HOUR = 22;
-const HOUR_HEIGHT_PX = 112;
-const PX_PER_MIN = HOUR_HEIGHT_PX / 60;
-const MIN_SLOT_DURATION_MIN = 60; // 106px visual card slot without causing 60-min staggered matches to collide into extra lanes
-const SNAP_STEP_MIN = 30;
+const DEFAULT_HOUR_HEIGHT_PX = 112;
+const DEFAULT_SLOT_DURATION_MIN = 60;
+const MIN_SLOT_DURATION_MIN = 15;
+const MAX_SLOT_DURATION_MIN = 60;
+const SNAP_STEP_MIN = 5;
 
 function parseMinutes(hhmm: string | null | undefined): number | null {
   if (!hhmm) return null;
@@ -51,10 +55,39 @@ function formatMinutes(totalMin: number): string {
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
-function snapPointerMinutes(clientY: number, element: HTMLElement, startMin: number, endMin: number): number {
+function deriveSlotDurationMin(cards: readonly BoardCard[], explicit?: number): number {
+  if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit > 0) {
+    return Math.max(MIN_SLOT_DURATION_MIN, Math.min(MAX_SLOT_DURATION_MIN, Math.round(explicit)));
+  }
+  const byField = new Map<string, number[]>();
+  for (const card of cards) {
+    const m = parseMinutes(card.timeLabel);
+    if (m === null) continue;
+    const list = byField.get(card.fieldKey);
+    if (list) list.push(m);
+    else byField.set(card.fieldKey, [m]);
+  }
+  let minGap = DEFAULT_SLOT_DURATION_MIN;
+  for (const mins of byField.values()) {
+    const sorted = [...new Set(mins)].sort((a, b) => a - b);
+    for (let i = 1; i < sorted.length; i += 1) {
+      const gap = sorted[i] - sorted[i - 1];
+      if (gap > 0 && gap < minGap) minGap = gap;
+    }
+  }
+  return Math.max(MIN_SLOT_DURATION_MIN, Math.min(MAX_SLOT_DURATION_MIN, minGap));
+}
+
+function snapPointerMinutes(
+  clientY: number,
+  element: HTMLElement,
+  startMin: number,
+  endMin: number,
+  pxPerMin: number,
+): number {
   const rect = element.getBoundingClientRect();
   const relY = Math.max(0, clientY - rect.top);
-  const rawMin = startMin + relY / PX_PER_MIN;
+  const rawMin = startMin + relY / pxPerMin;
   const snapped = Math.floor(rawMin / SNAP_STEP_MIN) * SNAP_STEP_MIN;
   return Math.max(startMin, Math.min(endMin - SNAP_STEP_MIN, snapped));
 }
@@ -70,12 +103,18 @@ interface PositionedEvent {
 /**
  * 구글 캘린더처럼 같은 구장 열에서 시각이 겹치는 경기들을 나란히(lane) 배치한다.
  */
-function layoutColumnEvents(columnCards: readonly BoardCard[], startMin: number, endMin: number): PositionedEvent[] {
+function layoutColumnEvents(
+  columnCards: readonly BoardCard[],
+  startMin: number,
+  endMin: number,
+  slotDurationMin: number,
+  pxPerMin: number,
+): PositionedEvent[] {
   const parsed = columnCards
     .map((card) => {
       const m = parseMinutes(card.timeLabel);
       if (m === null) return null;
-      return { card, start: m, end: m + MIN_SLOT_DURATION_MIN };
+      return { card, start: m, end: m + slotDurationMin };
     })
     .filter((entry): entry is { card: BoardCard; start: number; end: number } => entry !== null)
     .sort((a, b) => a.start - b.start || a.card.fixtureId.localeCompare(b.card.fixtureId));
@@ -114,11 +153,11 @@ function layoutColumnEvents(columnCards: readonly BoardCard[], startMin: number,
     }
     const laneCount = Math.max(1, laneEnds.length);
     for (const ev of cluster) {
-      const clampedStart = Math.max(startMin, Math.min(endMin - MIN_SLOT_DURATION_MIN, ev.start));
+      const clampedStart = Math.max(startMin, Math.min(endMin - slotDurationMin, ev.start));
       result.push({
         card: ev.card,
-        topPx: Math.round((clampedStart - startMin) * PX_PER_MIN) + 3,
-        heightPx: Math.round(MIN_SLOT_DURATION_MIN * PX_PER_MIN) - 6,
+        topPx: Math.round((clampedStart - startMin) * pxPerMin) + 3,
+        heightPx: Math.max(48, Math.round(slotDurationMin * pxPerMin) - 6),
         lane: ev.lane,
         laneCount,
       });
@@ -133,6 +172,7 @@ export function OperationsTimeline({
   cards,
   nowTimeLabel,
   dayKey,
+  slotDurationMinutes,
   canQuickEdit = false,
   onRescheduleCard,
   onSlotClick,
@@ -142,8 +182,26 @@ export function OperationsTimeline({
   const [dropPreview, setDropPreview] = useState<{ fieldKey: string; snapMin: number } | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement>(null);
 
+  const slotDurationMin = useMemo(
+    () => deriveSlotDurationMin(cards, slotDurationMinutes),
+    [cards, slotDurationMinutes],
+  );
+  const hourHeightPx = useMemo(
+    () => (slotDurationMin < 60 ? Math.round((DEFAULT_HOUR_HEIGHT_PX * 60) / slotDurationMin) : DEFAULT_HOUR_HEIGHT_PX),
+    [slotDurationMin],
+  );
+  const pxPerMin = hourHeightPx / 60;
+
   const timedMinutes = useMemo(
     () => cards.map((card) => parseMinutes(card.timeLabel)).filter((m): m is number => m !== null),
+    [cards],
+  );
+  const liveMinutes = useMemo(
+    () =>
+      cards
+        .filter((card) => card.state === 'live')
+        .map((card) => parseMinutes(card.timeLabel))
+        .filter((m): m is number => m !== null),
     [cards],
   );
   const nowMinutes = parseMinutes(nowTimeLabel);
@@ -154,7 +212,7 @@ export function OperationsTimeline({
     let maxH = DEFAULT_END_HOUR;
     for (const m of timedMinutes) {
       const h = Math.floor(m / 60);
-      const endH = Math.min(24, Math.ceil((m + MIN_SLOT_DURATION_MIN) / 60) + 1);
+      const endH = Math.min(24, Math.ceil((m + slotDurationMin) / 60) + 1);
       if (h < minH) minH = Math.max(0, h);
       if (endH > maxH) maxH = Math.min(24, endH);
     }
@@ -164,27 +222,41 @@ export function OperationsTimeline({
       if (nh + 1 > maxH) maxH = Math.min(24, nh + 1);
     }
     return { startHour: minH, endHour: maxH };
-  }, [showFullDay, timedMinutes, nowMinutes]);
+  }, [showFullDay, timedMinutes, nowMinutes, slotDurationMin]);
 
   const hours = useMemo(
     () => Array.from({ length: Math.max(1, endHour - startHour) }, (_, i) => startHour + i),
     [startHour, endHour],
   );
 
-  // Scroll the calendar viewport so the earliest scheduled match (or current hour) starts comfortably in view.
+  // Scroll the calendar viewport to current time (or live match) on today, or earliest scheduled match on other days.
   useEffect(() => {
     const scroller = bodyScrollRef.current;
     if (!scroller) return;
-    const focusMin = timedMinutes.length > 0 ? Math.min(...timedMinutes) : (nowMinutes ?? 9 * 60);
-    const offsetPx = Math.max(0, Math.round((focusMin / 60 - startHour) * HOUR_HEIGHT_PX - 32));
+    let focusMin: number;
+    if (nowMinutes !== null) {
+      const nowTarget = Math.max(startHour * 60, nowMinutes - 30);
+      focusMin = liveMinutes.length > 0 ? Math.min(Math.min(...liveMinutes), nowTarget) : nowTarget;
+    } else {
+      focusMin = timedMinutes.length > 0 ? Math.min(...timedMinutes) : 9 * 60;
+    }
+    const offsetPx = Math.max(0, Math.round((focusMin - startHour * 60) * pxPerMin - 32));
     scroller.scrollTop = offsetPx;
-  }, [dayKey, startHour, showFullDay]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dayKey, startHour, showFullDay, hourHeightPx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (columns.length === 0) return null;
 
   const startMin = startHour * 60;
   const endMin = endHour * 60;
-  const totalHeightPx = hours.length * HOUR_HEIGHT_PX;
+  const totalHeightPx = hours.length * hourHeightPx;
+
+  const scrollToNow = () => {
+    const scroller = bodyScrollRef.current;
+    if (!scroller || nowMinutes === null) return;
+    const targetMin = Math.max(startMin, nowMinutes - 30);
+    const offsetPx = Math.max(0, Math.round((targetMin - startMin) * pxPerMin));
+    scroller.scrollTop = offsetPx;
+  };
 
   const rowStyle: CSSProperties = {
     gridTemplateColumns: `${TIME_COLUMN_PX}px repeat(${columns.length}, minmax(${MIN_FIELD_COLUMN_PX}px, 1fr))`,
@@ -192,13 +264,20 @@ export function OperationsTimeline({
   };
 
   const showNowLine = nowTimeLabel !== null && nowMinutes !== null && nowMinutes >= startMin && nowMinutes <= endMin;
-  const nowTopPx = showNowLine && nowMinutes !== null ? Math.round((nowMinutes - startMin) * PX_PER_MIN) : 0;
+  const nowTopPx = showNowLine && nowMinutes !== null ? Math.round((nowMinutes - startMin) * pxPerMin) : 0;
+
+  const subHourFractions =
+    slotDurationMin === 15
+      ? [0.25, 0.5, 0.75]
+      : slotDurationMin <= 20
+        ? [1 / 3, 2 / 3]
+        : [0.5];
 
   const handleColumnDragOver = (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
     if (!canQuickEdit || !onRescheduleCard) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin);
+    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
     setDropPreview((prev) => (prev?.fieldKey === fieldKey && prev.snapMin === snapMin ? prev : { fieldKey, snapMin }));
   };
 
@@ -211,7 +290,7 @@ export function OperationsTimeline({
     if (!canQuickEdit || !onRescheduleCard) return;
     e.preventDefault();
     const fixtureId = e.dataTransfer.getData('text/plain').trim();
-    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin);
+    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
     setDropPreview(null);
     if (!fixtureId) return;
     onRescheduleCard(fixtureId, { fieldKey, timeLabel: formatMinutes(snapMin) });
@@ -220,7 +299,7 @@ export function OperationsTimeline({
   const handleColumnClick = (e: MouseEvent<HTMLDivElement>, column: FieldColumn) => {
     if (!canQuickEdit || !onSlotClick) return;
     if ((e.target as HTMLElement).closest('[data-calendar-event="true"]')) return;
-    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin);
+    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
     onSlotClick({ fieldKey: column.key, fieldName: column.name, timeLabel: formatMinutes(snapMin) });
   };
 
@@ -241,14 +320,26 @@ export function OperationsTimeline({
             </span>
           ) : null}
         </div>
-        <button
-          type="button"
-          aria-pressed={showFullDay}
-          onClick={() => setShowFullDay((prev) => !prev)}
-          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-        >
-          {showFullDay ? '운영 시간대(08~22시)만 보기' : '24시간 전체 보기 (00~24시)'}
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {nowMinutes !== null ? (
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={scrollToNow}
+              icon={<Clock3 size={13} aria-hidden="true" />}
+            >
+              지금 시각
+            </AdminButton>
+          ) : null}
+          <button
+            type="button"
+            aria-pressed={showFullDay}
+            onClick={() => setShowFullDay((prev) => !prev)}
+            className="inline-flex min-h-[36px] md:min-h-[32px] md:h-[32px] items-center gap-1 rounded-lg border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          >
+            {showFullDay ? '운영 시간대(08~22시)만 보기' : '24시간 전체 보기 (00~24시)'}
+          </button>
+        </div>
       </div>
 
       {/* ── Horizontal scroll table (Court columns × Hourly vertical axis) */}
@@ -292,7 +383,7 @@ export function OperationsTimeline({
               {hours.map((h, i) => (
                 <div
                   key={h}
-                  style={{ top: `${i * HOUR_HEIGHT_PX}px`, height: `${HOUR_HEIGHT_PX}px` }}
+                  style={{ top: `${i * hourHeightPx}px`, height: `${hourHeightPx}px` }}
                   className="absolute left-0 right-2 flex items-start justify-end pt-1"
                 >
                   <span className="text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-muted)]">
@@ -305,7 +396,7 @@ export function OperationsTimeline({
             {/* Court columns with hour background lines + positioned events + drag/click targets */}
             {columns.map((column) => {
               const colCards = cards.filter((card) => card.fieldKey === column.key);
-              const positioned = layoutColumnEvents(colCards, startMin, endMin);
+              const positioned = layoutColumnEvents(colCards, startMin, endMin, slotDurationMin, pxPerMin);
               const colPreview = dropPreview?.fieldKey === column.key ? dropPreview.snapMin : null;
               return (
                 <div
@@ -320,27 +411,30 @@ export function OperationsTimeline({
                     canQuickEdit ? 'cursor-pointer' : ''
                   }`}
                 >
-                  {/* Hour & 30-min grid lines */}
+                  {/* Hour & sub-hour grid lines */}
                   {hours.map((h, i) => (
                     <div
                       key={h}
-                      style={{ top: `${i * HOUR_HEIGHT_PX}px`, height: `${HOUR_HEIGHT_PX}px` }}
+                      style={{ top: `${i * hourHeightPx}px`, height: `${hourHeightPx}px` }}
                       className={`pointer-events-none absolute left-0 right-0 ${i > 0 ? 'border-t border-[var(--list-row-border)]' : ''}`}
                     >
-                      <div
-                        style={{ top: `${Math.round(HOUR_HEIGHT_PX / 2)}px` }}
-                        className="absolute left-0 right-0 border-t border-dashed border-[var(--list-row-border)]/70"
-                      />
+                      {subHourFractions.map((frac) => (
+                        <div
+                          key={frac}
+                          style={{ top: `${Math.round(hourHeightPx * frac)}px` }}
+                          className="absolute left-0 right-0 border-t border-dashed border-[var(--list-row-border)]/70"
+                        />
+                      ))}
                     </div>
                   ))}
 
-                  {/* Drag-over 30-minute drop preview */}
+                  {/* Drag-over drop preview */}
                   {colPreview !== null ? (
                     <div
                       aria-hidden="true"
                       style={{
-                        top: `${Math.round((colPreview - startMin) * PX_PER_MIN) + 2}px`,
-                        height: `${Math.round(SNAP_STEP_MIN * PX_PER_MIN) - 4}px`,
+                        top: `${Math.round((colPreview - startMin) * pxPerMin) + 2}px`,
+                        height: `${Math.max(24, Math.round(SNAP_STEP_MIN * pxPerMin) - 4)}px`,
                         left: '0px',
                         right: '4px',
                       }}

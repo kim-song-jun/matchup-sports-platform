@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CreateFixtureDto, FixtureGoalDto, CreateGroupDto, CreateGroupTeamDto, UpdateFixtureDto, TOURNAMENT_GROUP_PHASES } from './admin-bracket.dto';
+import { CreateFixtureDto, FixtureGoalDto, CreateGroupDto, CreateGroupTeamDto, UpdateBracketSourcesDto, UpdateFixtureDto, TOURNAMENT_GROUP_PHASES } from './admin-bracket.dto';
 
 describe('UpdateFixtureDto 번호 계약', () => {
   it('실제 whitelist 설정에서 새 번호를 받는다', async () => {
@@ -61,15 +61,26 @@ describe('FixtureGoalDto', () => {
 });
 
 describe('12강·16강·8강 입력 계약', () => {
-  it.each(['round64', 'round32', 'round12', 'round16', 'quarter'])('%s를 정식 단계로 받는다', async (phase) => {
+  it.each(['round128', 'round64', 'round32', 'round12', 'round16', 'quarter'])('%s를 정식 단계로 받는다', async (phase) => {
     expect(await validate(plainToInstance(CreateGroupDto, { name: '결선', phase }))).toHaveLength(0);
   });
   it('모르는 단계는 거절한다', async () => {
-    const errors = await validate(plainToInstance(CreateGroupDto, { name: '결선', phase: 'round128' }));
+    const errors = await validate(plainToInstance(CreateGroupDto, { name: '결선', phase: 'round256' }));
     expect(errors.some((error) => error.property === 'phase')).toBe(true);
   });
   it('단계 목록은 DB enum 순서와 같다', () => {
-    expect(TOURNAMENT_GROUP_PHASES).toEqual(['group', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place']);
+    expect(TOURNAMENT_GROUP_PHASES).toEqual(['group', 'round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place']);
+  });
+  it('UpdateBracketSourcesDto 는 WINNER/LOSER 결과를 선택적으로 받는다', async () => {
+    const valid = plainToInstance(UpdateBracketSourcesDto, {
+      homeSourceFixtureId: '00000000-0000-4000-8000-000000000001',
+      homeSourceOutcome: 'LOSER',
+      awaySourceFixtureId: null,
+      awaySourceOutcome: 'WINNER',
+    });
+    expect(await validate(valid)).toHaveLength(0);
+    const invalid = plainToInstance(UpdateBracketSourcesDto, { homeSourceOutcome: 'DRAW' });
+    expect((await validate(invalid)).some((e) => e.property === 'homeSourceOutcome')).toBe(true);
   });
   it('부전승은 boolean만 받는다', async () => {
     const errors = await validate(plainToInstance(CreateGroupTeamDto, { groupId: '00000000-0000-4000-8000-000000000001', registrationId: '00000000-0000-4000-8000-000000000002', isBye: 'true' }));

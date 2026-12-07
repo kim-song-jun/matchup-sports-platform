@@ -25,7 +25,6 @@ import {
   useV1AddLeagueTeam,
   useV1AdminLeagueMatch,
   useV1AdminLeagueTeams,
-  useV1CreateManualLeagueFixtures,
   useV1AdminTeam,
   useV1CancelLeagueFixture,
   useV1GenerateLeagueFixtures,
@@ -34,9 +33,14 @@ import {
   useV1RegenerateLeagueFixtures,
   useV1RemoveLeagueTeam,
   useV1Teams,
-  useV1UpdateLeagueFixture,
   useV1DeleteLeagueFixture,
 } from '@/hooks/use-v1-api';
+import {
+  useV1ApplyLeagueTemplateExtended,
+  useV1CreateManualLeagueFixturesExtended,
+  useV1ResetLeagueFixtures,
+  useV1UpdateLeagueFixtureExtended,
+} from '@/hooks/use-league-fixture-mutations';
 import { describeLeagueRegistrationWindow } from '@/lib/league-registration-copy';
 import { leagueFixtureMatchupLabel } from '@/lib/league-fixture-meta';
 import { LeagueManualFixtureModal, nextKickoffTime } from './league-manual-fixture-modal';
@@ -70,7 +74,7 @@ import { BracketCanvasResponsive } from '@/components/admin/bracket-canvas/brack
 import type { RegistrationsLoadState } from '@/components/admin/bracket-canvas/bracket-team-tray';
 import { LeagueScheduleBoard } from '@/components/admin/bracket-canvas/league-schedule-board';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
-import { useV1ApplyLeagueTemplate, useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
+import { useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { LeagueTemplateDialog } from './league-template-dialog';
 import { buildLeagueMobileRounds, candidatesFromLeagueTeams } from '@/lib/bracket-canvas-mobile-model';
@@ -131,7 +135,7 @@ function manualFixtureHint(canAdd: boolean, leagueEnded: boolean): string {
   if (leagueEnded) return '끝난 리그에는 경기를 추가할 수 없어요. 먼저 위 ‘상태 변경’에서 진행 중으로 바꿔 주세요.';
   return canAdd
     ? '우천 순연·대체 경기도 여기서 넣어요.'
-    : '참가팀이 2팀 이상이어야 경기를 추가할 수 있어요.';
+    : '참가팀 목록을 불러오는 중이에요.';
 }
 
 // 미리보기·생성(재생성) 버튼은 한 묶음 — 좁은 폭에선 한 줄을 나눠 쓰고, 넓은 폭에선 내용 폭으로 모인다.
@@ -151,12 +155,13 @@ export default function LeagueMatchFixturesClient({
 }) {
   const { data: series, isPending, isError, error, refetch } = useV1AdminLeagueMatch(leagueId);
   const generateFixtures = useV1GenerateLeagueFixtures(leagueId);
-  const updateFixture = useV1UpdateLeagueFixture(leagueId);
+  const updateFixture = useV1UpdateLeagueFixtureExtended(leagueId);
   const cancelFixture = useV1CancelLeagueFixture(leagueId);
   const regenerateFixtures = useV1RegenerateLeagueFixtures(leagueId);
   const { data: teamsData, isError: teamsIsError, error: teamsError, refetch: refetchTeams } = useV1AdminLeagueTeams(leagueId);
   const canWrite = useAdminCanWrite();
-  const applyTemplate = useV1ApplyLeagueTemplate(leagueId);
+  const applyTemplate = useV1ApplyLeagueTemplateExtended(leagueId);
+  const resetFixtures = useV1ResetLeagueFixtures(leagueId);
   const randomFill = useV1RandomFillSlots(leagueId, 'league');
   const [view, setView] = useState<LeagueFixturesView>(initialView);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -195,7 +200,7 @@ export default function LeagueMatchFixturesClient({
         : [],
     [series, teamsData],
   );
-  const createManualFixtures = useV1CreateManualLeagueFixtures(leagueId);
+  const createManualFixtures = useV1CreateManualLeagueFixturesExtended(leagueId);
   // 경기 추가 창을 어느 날짜·시각으로 열었는지. null 이면 닫혀 있다.
   const [addFixtureTarget, setAddFixtureTarget] = useState<{ date: string; time: string; weekLabel: string | null } | null>(null);
   const recordForfeit = useV1RecordLeagueForfeit(leagueId);
@@ -282,9 +287,8 @@ export default function LeagueMatchFixturesClient({
   // useV1AdminTeam을 부르면 훅 규칙 위반 + N+1이라, 리그 참가팀 목록(이미 재생성 카드에
   // 쓰고 있는 teamsData)으로 id -> name 맵을 한 번만 만들어 표 렌더에서 조회한다.
   const teamNameById = new Map((teamsData?.teams ?? []).map((team) => [team.teamId, team.name]));
-  // 수동 대진은 홈·어웨이 **둘 다** 골라야 만들 수 있다. 로딩 중(`teamsData === undefined`)도
-  // 같은 취급이다 — 그때 열면 피커가 비어 있어 운영자는 "팀이 없는 리그" 로 오해한다.
-  const canAddManualFixture = (teamsData?.teams.length ?? 0) >= 2;
+  // 참가팀이 0~1팀이어도 '팀 미정'으로 플레이오프·동점 결정전 등을 추가할 수 있다. 로딩 중만 막는다.
+  const canAddManualFixture = teamsData !== undefined;
   // 대진 표 행의 일정 수정 모달 대상. 표는 읽기 전용이다.
   const [scheduleFixture, setScheduleFixture] = useState<V1LeagueFixture | null>(null);
 
@@ -380,7 +384,7 @@ export default function LeagueMatchFixturesClient({
   const matchupLabelOf = (fixture: V1LeagueFixture) => leagueFixtureMatchupLabel(fixture, teamNameById);
   // 행 버튼의 접근 가능한 이름. 같은 주차·같은 두 팀이 두 번 붙으면 제목·매치업이 겹치므로 일시까지 넣는다.
   const fixtureNameOf = (fixture: V1LeagueFixture) =>
-    `${matchupLabelOf(fixture)} ${formatKstDateShort(fixture.startAt)} ${formatKstTime(fixture.startAt)}`;
+    `${matchupLabelOf(fixture)} ${fixture.startAt ? `${formatKstDateShort(fixture.startAt)} ${formatKstTime(fixture.startAt)}` : '시간 미정'}`;
   const nextAction = pickLeagueNextAction(series.fixtures);
   const inProgressFixtures = series.fixtures.filter(isFixtureGameInProgress);
   const teamIdsWithGameInProgress = new Set(
@@ -746,7 +750,16 @@ export default function LeagueMatchFixturesClient({
   const kickoffGapMinutes = periodDefaultMinutes ?? 60;
   // 주차 칸에서: 그 주의 마지막 경기일, 마지막 경기 다음 시각으로 연다 — 같은 날 경기를 이어 넣는 일이 가장 흔하다.
   const openAddFixtureForWeek = (column: LeagueBoardColumn) => {
-    const last = isoToKstDatetimeLocal(column.nodes[column.nodes.length - 1].startAt);
+    const lastStart = [...column.nodes].reverse().find((node) => node.startAt)?.startAt;
+    const last = isoToKstDatetimeLocal(lastStart);
+    if (!last) {
+      setAddFixtureTarget({
+        date: toKstDateString(leagueStartsOnAt !== null && hasLeagueStartsOn ? leagueStartsOnAt : new Date()),
+        time: '10:00',
+        weekLabel: column.firstGameDate ? `${column.weekNumber}주차` : '일정 미정',
+      });
+      return;
+    }
     setAddFixtureTarget({ date: last.slice(0, 10), time: nextKickoffTime(last.slice(11, 16), kickoffGapMinutes), weekLabel: `${column.weekNumber}주차` });
   };
   // 주차 밖에서: 마지막 경기일 1주 뒤 그날 첫 경기 시각(다음 주차), 경기가 없으면 리그 시작일 10시로 연다.
@@ -878,6 +891,39 @@ export default function LeagueMatchFixturesClient({
     </div>
   );
 
+  const activeScheduleFixture = scheduleFixture
+    ? (series.fixtures.find((fixture) => fixture.teamMatchId === scheduleFixture.teamMatchId) ?? scheduleFixture)
+    : null;
+  const allFixturesUnstarted =
+    series.fixtures.length > 0 &&
+    !series.fixtures.some(
+      (fixture) =>
+        fixture.status !== 'cancelled' &&
+        (fixtureHasStartedOrResult(fixture) ||
+          fixture.game?.latestRevision != null ||
+          fixture.game?.hasOfficialResult === true ||
+          fixture.game?.hasLiveRecords === true),
+    );
+  const onResetFixtures = async () => {
+    if (resetFixtures.isPending) return;
+    const ok = await confirm({
+      title: '일정을 초기화할까요?',
+      message: '만들어진 모든 경기와 배정 자리가 지워져요. 아직 시작하지 않은 경기만 초기화할 수 있어요.',
+      confirmLabel: '초기화',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await resetFixtures.mutateAsync();
+      setScheduleFixture(null);
+      setFocusFixtureId(null);
+      setMobileFocusFixtureId(null);
+      showToast('일정을 초기화했어요.', 'success');
+    } catch (error) {
+      showToast(describeBracketCanvasError(error, '일정을 초기화하지 못했어요.'), 'error');
+    }
+  };
+
   return (
     <LeagueTimeAssignment leagueId={leagueId} fixtures={series.fixtures} canWrite={canWrite && !leagueEnded}
         fixtureName={matchupLabelOf} onEditCourt={setScheduleFixture} refresh={refetch} showToast={showToast}>
@@ -914,6 +960,16 @@ export default function LeagueMatchFixturesClient({
           >
             팀 편성·재생성 열기
           </AdminButton>
+        ) : view === 'list' && canWrite && !leagueEnded && allFixturesUnstarted ? (
+          <AdminButton
+            type="button"
+            variant="danger"
+            size="sm"
+            disabled={resetFixtures.isPending}
+            onClick={() => void onResetFixtures()}
+          >
+            일정 초기화
+          </AdminButton>
         ) : null}
       </div>
       {view === 'board' ? (
@@ -925,6 +981,7 @@ export default function LeagueMatchFixturesClient({
               slots={series.slots ?? []}
               teams={teamsData?.teams}
               canWrite={canWrite}
+              canReset={!leagueEnded}
               showToast={showToast}
               onOpenTemplate={() => setTemplateOpen(true)}
               focusFixtureId={focusFixtureId}
@@ -977,6 +1034,8 @@ export default function LeagueMatchFixturesClient({
               onAddToWeek={canWrite && !leagueEnded && canAddManualFixture ? openAddFixtureForWeek : undefined}
               onRandomFill={() => void onMobileRandomFill()}
               randomFillPending={randomFill.isPending}
+              onShowList={() => setView('list')}
+              onAddManualFixture={canWrite && !leagueEnded && canAddManualFixture ? openAddFixture : undefined}
             />
           }
         />
@@ -1172,7 +1231,7 @@ export default function LeagueMatchFixturesClient({
                 header: '일시',
                 render: (row) => (
                   <span className="whitespace-nowrap text-[length:var(--font-size-body-sm)] tabular-nums">
-                    {formatKstDateShort(row.startAt)} {formatKstTime(row.startAt)}
+                    {row.startAt ? `${formatKstDateShort(row.startAt)} ${formatKstTime(row.startAt)}` : '시간 미정'}
                   </span>
                 ),
               },
@@ -1317,25 +1376,26 @@ export default function LeagueMatchFixturesClient({
         pending={recordForfeit.isPending}
       />
 
-      {scheduleFixture ? (
+      {activeScheduleFixture ? (
         <LeagueFixtureScheduleModal
           leagueId={leagueId}
-          key={scheduleFixture.teamMatchId}
-          fixture={scheduleFixture}
+          key={activeScheduleFixture.teamMatchId}
+          fixture={activeScheduleFixture}
           scheduleFixtures={series.fixtures}
           defaultPlace={series.defaultPlace ?? null}
           recentVenues={series.recentVenues}
-          matchupLabel={matchupLabelOf(scheduleFixture)}
+          matchupLabel={matchupLabelOf(activeScheduleFixture)}
           teams={teamsData?.teams ?? []}
           teamLockedReason={
-            scheduleFixture.homeSlotId || scheduleFixture.awaySlotId
+            activeScheduleFixture.homeSlotId || activeScheduleFixture.awaySlotId
               ? '자리 방식으로 만든 경기는 일정의 자리에서 팀을 바꿔요.'
-              : fixtureHasStartedOrResult(scheduleFixture)
+              : fixtureHasStartedOrResult(activeScheduleFixture)
                 ? '시작했거나 결과가 있는 경기는 팀을 바꿀 수 없어요.'
                 : null
           }
           isSubmitting={updateFixture.isPending}
-          onSubmit={onScheduleSubmit(scheduleFixture)}
+          onSubmit={onScheduleSubmit(activeScheduleFixture)}
+          onSwapped={() => showToast('홈과 원정을 바꿨어요.', 'success')}
           onPeriodsSaved={() => showToast('경기 방식을 저장했어요.', 'success')}
           onClose={() => setScheduleFixture(null)}
         />
@@ -1345,10 +1405,20 @@ export default function LeagueMatchFixturesClient({
         <LeagueTemplateDialog
           leagueId={leagueId}
           leagueStartsOn={series.startsOn}
-          initialTeamCount={Math.min(20, Math.max(2, teamCount))}
+          initialTeamCount={Math.min(
+            20,
+            Math.max(2, series.maxTeams ?? (series.teamIds.length >= 2 ? series.teamIds.length : 8)),
+          )}
           defaultPlace={series.defaultPlace ?? null}
           recentVenues={series.recentVenues ?? []}
           defaultGameMinutes={periodDefaultMinutes}
+          plannedFixtureCount={series.plannedFixtureCount ?? null}
+          availableTeams={(teamsData?.teams ?? [])
+            .filter(
+              (team): team is typeof team & { registrationId: string } =>
+                typeof team.registrationId === 'string' && team.registrationId.length > 0,
+            )
+            .map((team) => ({ registrationId: team.registrationId, name: team.name }))}
           replaceExisting={series.fixtures.length > 0}
           isSubmitting={applyTemplate.isPending}
           onSubmit={async (payload) => {

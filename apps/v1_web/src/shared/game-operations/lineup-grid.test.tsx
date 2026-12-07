@@ -470,4 +470,22 @@ describe('LineupGrid — columns 배치(두 팀 한 화면)', () => {
     // 명단이 없는 팀에도 바닥 버튼은 그린다 — 그 팀을 기록할 유일한 길이다.
     expect(within(screen.getByRole('region', { name: '원정 · 마포 FS' })).getByRole('button', { name: '마포 FS 바닥' })).toBeInTheDocument();
   });
+
+  it('columns 배치의 홈/원정 섹션 헤더는 상단 팀 컬러 테두리와 점 인디케이터를 가진다', () => {
+    render(
+      <LineupGrid
+        layout="columns"
+        sides={BOTH}
+        lineups={[lineup(squad('홈', 1)), awayLineup(squad('원정', 1))]}
+        onSelectPlayer={vi.fn()}
+      />,
+    );
+
+    const homeSection = screen.getByRole('region', { name: '홈 · 잠실 레전드' });
+    const awaySection = screen.getByRole('region', { name: '원정 · 마포 FS' });
+    expect(homeSection).toHaveClass('border-t-2', 'border-t-[var(--blue500)]');
+    expect(awaySection).toHaveClass('border-t-2', 'border-t-[var(--orange500)]');
+    expect(within(homeSection).getByRole('heading').querySelector('.bg-\\[var\\(--blue500\\)\\]')).not.toBeNull();
+    expect(within(awaySection).getByRole('heading').querySelector('.bg-\\[var\\(--orange500\\)\\]')).not.toBeNull();
+  });
 });

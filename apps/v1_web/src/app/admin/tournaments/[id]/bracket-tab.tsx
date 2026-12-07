@@ -3,7 +3,7 @@
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 
 import { useId, useState } from 'react';
-import { Check, RefreshCw, Pencil, Trash2, ChevronRight } from 'lucide-react';
+import { ArrowLeftRight, Check, RefreshCw, Pencil, Trash2, ChevronRight } from 'lucide-react';
 import { FixtureTimePicker } from '@/components/admin/bracket-canvas/fixture-time-picker';
 import { onlyDigits } from '@/lib/number-format';
 import { useV1AdminBracket, useV1CreateGroup, useV1AssignGroupTeam, useV1CreateBracketBye, useV1CreateFixture, useV1RecalculateStandings, useV1UpdateFixture, useV1DeleteFixture, useV1UpdateGroup, useV1DeleteGroup, useV1RemoveGroupTeam } from '@/hooks/use-v1-api';
@@ -22,9 +22,11 @@ import { bracketSourceCandidates, bracketSourceSideOptions } from '@/lib/bracket
 import { BRACKET_SOURCE_PHASES } from '@/lib/tournament-bracket-rounds';
 import { competitionMatchLabel, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import { AdminButton, AdminDataTable, AdminEmpty, AdminLinkButton, AdminRowMenu } from '@/components/admin';
+import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useStartedTeamChangeReason } from '@/components/admin/bracket-canvas/use-started-team-change-reason';
-import { useV1AssignTournamentSlot } from '@/hooks/use-v1-bracket-canvas';
+import { useV1AssignTournamentSlot, useV1SwapTournamentFixtureSides } from '@/hooks/use-v1-bracket-canvas';
+import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { fixtureTeamChangeAccess } from '@/lib/bracket-canvas-layout';
 import { registrationIdsBlockedForGroup, registrationIdsInOppositeFinalStage } from '@/lib/bracket-group-enrollment';
 import { BracketGroupQuickAdd } from './bracket-group-quick-add';
@@ -129,6 +131,18 @@ function bracketFixtureLabel(f: V1AdminBracketFixture, groups: readonly V1AdminB
   return `${competitionMatchLabel({ groupName, round: f.round, legNumber: f.legNumber })} ${f.fixtureNumber}번 경기`;
 }
 
+function isFixtureUnstarted(fixture: V1AdminBracketFixture): boolean {
+  if (fixture.result != null) return false;
+  if (['in_progress', 'completed', 'archived', 'cancelled'].includes(fixture.status)) return false;
+  if (!fixture.game) return true;
+  return (
+    fixture.game.state === 'SCHEDULED' &&
+    !fixture.game.hasLiveRecords &&
+    !fixture.game.hasOfficialResult &&
+    fixture.game.latestRevision == null
+  );
+}
+
 export function BracketTab({
   tournamentId,
   liveBase,
@@ -165,11 +179,14 @@ export function BracketTab({
   const deleteGroup = useV1DeleteGroup(tournamentId);
   const removeGroupTeam = useV1RemoveGroupTeam(tournamentId);
   const assignTournamentSlot = useV1AssignTournamentSlot(tournamentId, 'tournament');
+  const swapSides = useV1SwapTournamentFixtureSides(tournamentId);
 
   // ── 경기 수정 모달 상태 ─────────────────────────────────────────────
   const [sourceFixture, setSourceFixture] = useState<V1AdminBracketFixture | null>(null);
   const [homeSource, setHomeSource] = useState('');
   const [awaySource, setAwaySource] = useState('');
+  const [homeOutcome, setHomeOutcome] = useState<'WINNER' | 'LOSER'>('WINNER');
+  const [awayOutcome, setAwayOutcome] = useState<'WINNER' | 'LOSER'>('WINNER');
   const [savingSources, setSavingSources] = useState(false);
   const [swapPending, setSwapPending] = useState(false);
   const [editFixture, setEditFixture] = useState<V1AdminBracketFixture | null>(null);
@@ -380,6 +397,52 @@ export function BracketTab({
         'error',
       );
     }
+  };
+
+  const handleSwapRowSides = (target: V1AdminBracketFixture) => {
+    if (!isFixtureUnstarted(target) || swapSides.isPending) return;
+    swapSides.mutate(target.id, {
+      onSuccess: () => showToast('홈과 원정을 바꿨어요.', 'success'),
+      onError: (err) => showToast(describeBracketCanvasError(err, '홈과 원정을 바꾸지 못했어요.'), 'error'),
+    });
+  };
+
+  const handleSwapEditFixtureSides = () => {
+    if (!editFixture || !isFixtureUnstarted(editFixture) || swapSides.isPending) return;
+    const targetId = editFixture.id;
+    swapSides.mutate(targetId, {
+      onSuccess: (updated) => {
+        setEditFixture((current) => {
+          if (!current || current.id !== targetId) return current;
+          if (updated && typeof updated === 'object' && 'id' in updated) {
+            setEditFxHomeRegId(updated.homeRegistrationId ?? '');
+            setEditFxAwayRegId(updated.awayRegistrationId ?? '');
+            return updated;
+          }
+          const nextHome = editFxAwayRegId;
+          const nextAway = editFxHomeRegId;
+          setEditFxHomeRegId(nextHome);
+          setEditFxAwayRegId(nextAway);
+          return {
+            ...current,
+            homeRegistrationId: current.awayRegistrationId,
+            awayRegistrationId: current.homeRegistrationId,
+            homeTeamName: current.awayTeamName,
+            awayTeamName: current.homeTeamName,
+            homeSlotId: current.awaySlotId,
+            awaySlotId: current.homeSlotId,
+            homeDisplayLabel: current.awayDisplayLabel,
+            awayDisplayLabel: current.homeDisplayLabel,
+            bracketSources: current.bracketSources?.map((source) => ({
+              ...source,
+              side: source.side === 'HOME' ? 'AWAY' : 'HOME',
+            })),
+          };
+        });
+        showToast('홈과 원정을 바꿨어요.', 'success');
+      },
+      onError: (err) => showToast(describeBracketCanvasError(err, '홈과 원정을 바꾸지 못했어요.'), 'error'),
+    });
   };
 
   const handleDeleteFixture = async (f: V1AdminBracketFixture) => {
@@ -788,7 +851,11 @@ export function BracketTab({
               // 이미 기록된 결과가 있으면 '결과 고치기'를 주 버튼으로, 그 외 예정/진행 중 경기는 '운영 콘솔 열기'를 주 버튼으로 둔다.
               const primaryIsOperate = canOperate && !f.result;
               const operateHref = `${resolvedLiveBase}/fixtures/${encodeURIComponent(f.id)}/operate`;
-              const canLinkSources = Object.keys(BRACKET_SOURCE_PHASES).includes(groups.find((group) => group.id === f.groupId)?.phase ?? '');
+              const targetPhase = groups.find((group) => group.id === f.groupId)?.phase ?? '';
+              const canLinkSources =
+                f.legNumber === 1 &&
+                !f.parentFixtureId &&
+                (Object.keys(BRACKET_SOURCE_PHASES).includes(targetPhase) || targetPhase !== 'group' || (f.bracketSources?.length ?? 0) > 0);
               const canDelete = !f.result && !groups.some((group) => group.id === f.groupId && group.bracketTrack?.startsWith('stage:'));
 
               return (
@@ -822,15 +889,33 @@ export function BracketTab({
                         label: '경기 수정',
                         onSelect: () => openFixtureEditor(f),
                       },
+                      ...(canWrite
+                        ? [
+                            {
+                              key: 'swap-sides',
+                              label: '홈 ↔ 원정 바꾸기',
+                              disabled: !isFixtureUnstarted(f) || swapSides.isPending,
+                              disabledReason: !isFixtureUnstarted(f)
+                                ? '시작됐거나 결과·기록이 있는 경기는 홈·원정을 바꿀 수 없어요.'
+                                : undefined,
+                              onSelect: () => handleSwapRowSides(f),
+                            },
+                          ]
+                        : []),
                       ...(canLinkSources
                         ? [
                             {
                               key: 'link-sources',
                               label: '진출 연결',
                               onSelect: () => {
+                                const defaultOutcome = targetPhase === 'third_place' ? 'LOSER' : 'WINNER';
+                                const homeLink = f.bracketSources?.find((source) => source.side === 'HOME');
+                                const awayLink = f.bracketSources?.find((source) => source.side === 'AWAY');
                                 setSourceFixture(f);
-                                setHomeSource(f.bracketSources?.find((source) => source.side === 'HOME')?.fixtureId ?? '');
-                                setAwaySource(f.bracketSources?.find((source) => source.side === 'AWAY')?.fixtureId ?? '');
+                                setHomeSource(homeLink?.fixtureId ?? '');
+                                setAwaySource(awayLink?.fixtureId ?? '');
+                                setHomeOutcome(homeLink?.outcome ?? defaultOutcome);
+                                setAwayOutcome(awayLink?.outcome ?? defaultOutcome);
                               },
                             },
                           ]
@@ -878,7 +963,12 @@ export function BracketTab({
           if (!sourceFixture || savingSources) return;
           setSavingSources(true);
           try {
-            await v1Patch(`/admin/fixtures/${sourceFixture.id}/bracket-sources`, { homeSourceFixtureId: homeSource || null, awaySourceFixtureId: awaySource || null });
+            await v1Patch(`/admin/fixtures/${sourceFixture.id}/bracket-sources`, {
+              homeSourceFixtureId: homeSource || null,
+              awaySourceFixtureId: awaySource || null,
+              ...(homeSource ? { homeSourceOutcome: homeOutcome } : {}),
+              ...(awaySource ? { awaySourceOutcome: awayOutcome } : {}),
+            });
             await refetch();
             setSourceFixture(null);
             showToast('진출 연결을 저장했어요.', 'success');
@@ -887,21 +977,40 @@ export function BracketTab({
         }}>
           <p className="tm-text-caption">미정 자리에 이전 경기 승자를 이어요. 결과가 확정되면 팀이 저절로 들어가요.</p>
           {(['HOME', 'AWAY'] as const).map((side) => {
+            const currentOutcome = side === 'HOME' ? homeOutcome : awayOutcome;
             const candidates = sourceFixture && bracket
-              ? bracketSourceCandidates({ target: sourceFixture, groups, fixtures: bracket.fixtures })
+              ? bracketSourceCandidates({ target: sourceFixture, groups, fixtures: bracket.fixtures, outcome: currentOutcome })
               : [];
             const currentSource = side === 'HOME' ? homeSource : awaySource;
             const oppositeSource = side === 'HOME' ? awaySource : homeSource;
             const options = sourceFixture && bracket
               ? bracketSourceSideOptions({ candidates, fixtures: bracket.fixtures, currentFixtureId: currentSource, oppositeFixtureId: oppositeSource })
               : [];
-            const targetPhase = groups.find((group) => group.id === sourceFixture?.groupId)?.phase ?? '';
-            return <label key={side} className="block tm-text-label">{side === 'HOME' ? '홈 자리' : '원정 자리'}
-              <select className={inputCls} disabled={savingSources} value={options.some((fixture) => fixture.id === currentSource) ? currentSource : ''} onChange={(event) => side === 'HOME' ? setHomeSource(event.target.value) : setAwaySource(event.target.value)}>
+            const outcomeText = currentOutcome === 'LOSER' ? '패자' : '승자';
+            return <div key={side} className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor={`source-select-${side}`} className="tm-text-label">{side === 'HOME' ? '홈 자리' : '원정 자리'}</label>
+                <SegmentedTabs
+                  ariaLabel={side === 'HOME' ? '홈 자리 진출 결과' : '원정 자리 진출 결과'}
+                  role="radiogroup"
+                  size="sm"
+                  items={[
+                    { id: 'WINNER', label: '승자', disabled: savingSources },
+                    { id: 'LOSER', label: '패자', disabled: savingSources },
+                  ]}
+                  activeId={currentOutcome}
+                  onSelect={(next) => {
+                    const nextOutcome = next as 'WINNER' | 'LOSER';
+                    if (side === 'HOME') setHomeOutcome(nextOutcome);
+                    else setAwayOutcome(nextOutcome);
+                  }}
+                />
+              </div>
+              <select id={`source-select-${side}`} className={inputCls} disabled={savingSources} value={options.some((fixture) => fixture.id === currentSource) ? currentSource : ''} onChange={(event) => side === 'HOME' ? setHomeSource(event.target.value) : setAwaySource(event.target.value)}>
                 <option value="">연결 없음 · 직접 배정</option>
-                {options.map((fixture) => <option key={fixture.id} value={fixture.id}>{bracketFixtureLabel(fixture, groups)} {targetPhase === 'third_place' ? '패자' : '승자'}</option>)}
+                {options.map((fixture) => <option key={fixture.id} value={fixture.id}>{bracketFixtureLabel(fixture, groups)} {outcomeText}</option>)}
               </select>
-            </label>;
+            </div>;
           })}
           <AdminButton type="submit" variant="primary" size="md" disabled={savingSources || (homeSource !== '' && homeSource === awaySource)}>
             {savingSources ? '저장 중…' : '연결 저장'}
@@ -963,6 +1072,25 @@ export function BracketTab({
             placeholder="예: 성산 풋살파크 A구장"
           /> : null}
           {editFxError ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{editFxError}</p> : null}
+          {canWrite && editFixture ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                {isFixtureUnstarted(editFixture)
+                  ? '홈 팀과 원정 팀의 자리를 서로 바꿔요.'
+                  : '시작됐거나 결과·기록이 있는 경기는 홈·원정을 바꿀 수 없어요.'}
+              </span>
+              <AdminButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<ArrowLeftRight size={14} aria-hidden="true" />}
+                disabled={!isFixtureUnstarted(editFixture) || swapSides.isPending || swapPending || savingFixtureEdit || updateFixture.isPending || assignTournamentSlot.isPending}
+                onClick={handleSwapEditFixtureSides}
+              >
+                홈 ↔ 원정 바꾸기
+              </AdminButton>
+            </div>
+          ) : null}
           <div className="flex flex-col gap-3 sm:flex-row">
             <div className="flex min-w-0 flex-col gap-1 flex-1">
               <label htmlFor="edit-fx-home" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">홈 팀</label>
@@ -1101,8 +1229,8 @@ export function BracketTab({
               disabled={isGeneratingLeague}
               className={inputCls}
             >
-              <option value="1">1회전 (싱글 라운드로빈)</option>
-              <option value="2">2회전 (홈/원정 더블 라운드로빈)</option>
+              <option value="1">1회전 (단일 풀리그)</option>
+              <option value="2">2회전 (홈·원정 더블 풀리그)</option>
             </select>
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               모든 팀이 서로 {legsPickerValue}회씩 맞붙는 대진을 자동으로 만들어요.

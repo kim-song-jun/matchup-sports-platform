@@ -10,10 +10,10 @@ import { extractErrorMessage } from '@/lib/error-message';
 import type { V1PromotionRule } from '@/types/league-series';
 
 const inputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
+  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20 disabled:opacity-50';
 const readOnlyInputClass =
   'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-muted)]';
-const labelClass = 'mb-2 block text-sm font-semibold text-[var(--text-strong)]';
+const labelClass = 'mb-2 block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]';
 
 export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string }) {
   const router = useRouter();
@@ -142,11 +142,11 @@ export default function LeagueSeriesEditClient({ seriesId }: { seriesId: string 
                 ]}
               />
               {isShrinkingTiers ? (
-                <p className="mt-1 text-xs font-semibold text-[var(--orange700)]">
+                <p className="mt-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--orange700)]">
                   ! 이미 하위 티어에 리그가 만들어져 있으면 저장이 막혀요. 먼저 해당 리그를 정리해 주세요.
                 </p>
               ) : (
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                   티어가 많을수록 리그당 팀이 줄어요.
                 </p>
               )}

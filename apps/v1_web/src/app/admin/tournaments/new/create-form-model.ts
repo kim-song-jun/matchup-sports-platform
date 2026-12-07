@@ -1,21 +1,40 @@
 import type { GenderChoice } from '@/components/admin/tournaments/tournament-gender-choice-field';
-import { groupKnockoutShapes, planBracketTemplateCounts, recommendedKnockoutSize } from '@/lib/bracket-template-counts';
+import { flexibleKnockoutCounts, groupKnockoutShapes, planBracketTemplateCounts, recommendedKnockoutSize } from '@/lib/bracket-template-counts';
 import { DAY_MS, kstDatetimeLocalToIso, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
 import { josa } from '@/lib/korean';
 import { stagePlanCounts } from '@/lib/stage-plan';
-import { TOURNAMENT_FORMAT_NAMES } from '@/lib/tournament-format-labels';
+import { TOURNAMENT_SWITCH_MODE_OPTIONS, maxTeamsForFormat } from '@/lib/tournament-format-labels';
 import type { StagePlan, StagePool } from '@/types/stage-plan';
 import type { V1CreateTournamentPayload } from '@/types/api';
 
 export type CreateFormatChoice = 'group_knockout' | 'knockout' | 'league' | 'league_knockouts' | 'staged';
 
-export const CREATE_FORMAT_OPTIONS: ReadonlyArray<{ value: CreateFormatChoice; label: string; description: string }> = [
-  { value: 'group_knockout', label: TOURNAMENT_FORMAT_NAMES.group_knockout, description: '조별로 겨룬 뒤 상위 팀끼리 토너먼트를 해요' },
-  { value: 'knockout', label: TOURNAMENT_FORMAT_NAMES.knockout, description: '한 번 지면 탈락해요' },
-  { value: 'league', label: TOURNAMENT_FORMAT_NAMES.league, description: '모든 팀과 한 번씩 겨뤄 순위를 정해요' },
-  { value: 'league_knockouts', label: '조별리그 + 복수 토너먼트', description: '조별 예선 뒤 여러 토너먼트를 열고 진출팀을 직접 정해요' },
-  { value: 'staged', label: '여러 단계', description: '단계마다 리그·토너먼트와 진출 규칙을 구성해요' },
+const CREATE_FORMAT_ORDER: readonly CreateFormatChoice[] = [
+  'group_knockout',
+  'knockout',
+  'league',
+  'league_knockouts',
+  'staged',
 ];
+
+export const CREATE_FORMAT_OPTIONS: ReadonlyArray<{
+  value: CreateFormatChoice;
+  label: string;
+  flow: string;
+  description: string;
+  maxTeams: number;
+}> = CREATE_FORMAT_ORDER.map((mode) => {
+  const option = TOURNAMENT_SWITCH_MODE_OPTIONS.find((item) => item.mode === mode)!;
+  return {
+    value: option.mode,
+    label: option.label,
+    flow: option.flow,
+    description: option.description,
+    maxTeams: option.maxTeams,
+  };
+});
+
+export { maxTeamsForFormat };
 
 export const DEFAULT_GENDER_CATEGORY: GenderChoice = 'none';
 
@@ -90,11 +109,16 @@ export function createFormReducer(state: CreateFormState, action: CreateFormActi
     case 'set-registration-deadline':
       return { ...state, registrationDeadlineAt: action.value, registrationDeadlineDirty: true };
     case 'step-team-count': {
-      const current = parseInteger(state.teamCount);
-      const next = current === null ? TEAM_COUNT_MIN : current + action.delta;
-      return { ...state, teamCount: String(Math.min(TEAM_COUNT_MAX, Math.max(TEAM_COUNT_MIN, next))) };
+      return { ...state, teamCount: stepTeamCount(state.teamCount, state.format, action.delta) };
     }
   }
+}
+
+export function stepTeamCount(currentValue: string, format: CreateFormatChoice, delta: 1 | -1): string {
+  const maxTeams = maxTeamsForFormat(format);
+  const current = parseInteger(currentValue);
+  const next = current === null ? TEAM_COUNT_MIN : current + delta;
+  return String(Math.min(maxTeams, Math.max(TEAM_COUNT_MIN, next)));
 }
 
 export type CreateErrorField =
@@ -156,10 +180,8 @@ export function validateCreateForm(state: CreateFormState): CreateFormErrors {
   if (deadline !== null && deadline <= now) errors.registrationDeadlineAt = '신청 마감은 지금 이후여야 해요.';
 
   if (!isValidTeamCount(state.teamCount, state.format)) {
-    errors.teamCount =
-      state.format === 'league_knockouts'
-        ? `참가 팀 수는 ${TEAM_COUNT_MIN}개 이상이어야 해요.`
-        : `참가 팀 수는 ${TEAM_COUNT_MIN}~${TEAM_COUNT_MAX}개여야 해요.`;
+    const maxTeams = maxTeamsForFormat(state.format);
+    errors.teamCount = `참가 팀 수는 ${TEAM_COUNT_MIN}~${maxTeams}개여야 해요.`;
   }
 
   if (state.genderCategory === 'mixed') validateGenderQuota(state, errors);
@@ -189,10 +211,10 @@ function validateGenderQuota(state: CreateFormState, errors: CreateFormErrors) {
     errors.genderMaxFemale = '여성 최대 인원은 최소 인원보다 작을 수 없어요.';
   }
   if ((minMale ?? 0) + (minFemale ?? 0) > SERVER_DEFAULT_MAX_PLAYERS) {
-    errors.genderQuota = '성별 최소 인원 합이 최대 선수 수를 넘을 수 없어요.';
+    errors.genderQuota = `성별 최소 인원 합이 최대 선수 수(현재 기본 ${SERVER_DEFAULT_MAX_PLAYERS}명)를 넘을 수 없어요.`;
   }
   if ((maxMale ?? 0) > SERVER_DEFAULT_MAX_PLAYERS || (maxFemale ?? 0) > SERVER_DEFAULT_MAX_PLAYERS) {
-    errors.genderQuota = '성별 최대 인원은 대회 최대 선수 수를 넘을 수 없어요.';
+    errors.genderQuota = `성별 최대 인원은 대회 최대 선수 수(현재 기본 ${SERVER_DEFAULT_MAX_PLAYERS}명)를 넘을 수 없어요.`;
   }
 }
 
@@ -251,13 +273,14 @@ const KNOCKOUT_ROUND_NAMES: Readonly<Record<number, string>> = {
 };
 
 export function describeFormatOutcome(format: CreateFormatChoice, teamCount: number): string {
-  if (!Number.isInteger(teamCount) || teamCount < TEAM_COUNT_MIN || teamCount > TEAM_COUNT_MAX) return '';
+  const maxTeams = maxTeamsForFormat(format);
+  if (!Number.isInteger(teamCount) || teamCount < TEAM_COUNT_MIN || teamCount > maxTeams) return '';
 
   if (format === 'group_knockout') {
     const shape = groupKnockoutShapes(teamCount)[0];
-    if (!shape) return '조 편성은 신청이 끝난 뒤 대진을 만들 때 정해요.';
+    if (!shape) return '예선 조별리그와 결선을 원하는 크기·단계로 자유롭게 구성해요.';
     const counts = planBracketTemplateCounts({ kind: 'group_knockout', ...shape, legs: 1, thirdPlace: false });
-    if (!counts) return '조 편성은 신청이 끝난 뒤 대진을 만들 때 정해요.';
+    if (!counts) return '예선 조별리그와 결선을 원하는 크기·단계로 자유롭게 구성해요.';
     const lastGroup = String.fromCharCode(64 + shape.groupCount);
     const groups = shape.groupCount === 2 ? 'A·B조' : `A~${lastGroup}조`;
     const rounds = KNOCKOUT_ROUND_NAMES[shape.groupCount * shape.advancePerGroup];
@@ -267,8 +290,12 @@ export function describeFormatOutcome(format: CreateFormatChoice, teamCount: num
   if (format === 'knockout') {
     const size = recommendedKnockoutSize(teamCount);
     const counts = size ? planBracketTemplateCounts({ kind: 'knockout', size, thirdPlace: false }) : null;
-    if (!size || !counts) return '대진은 신청이 끝난 뒤 만들 때 정해요.';
-    return `${KNOCKOUT_ROUND_NAMES[size]}, 경기 ${counts.fixtures}개로 치러요.`;
+    if (size && counts) return `${KNOCKOUT_ROUND_NAMES[size]}, 경기 ${counts.fixtures}개로 치러요.`;
+    const flexible = flexibleKnockoutCounts(teamCount, false);
+    if (!flexible) return '';
+    if (teamCount === 2) return `결승, 경기 ${flexible.fixtures}개로 치러요.`;
+    if (flexible.byes === 0) return `${teamCount}강 토너먼트, 경기 ${flexible.fixtures}개로 치러요.`;
+    return `${teamCount}강 토너먼트(자동 부전승 포함) 대진으로 진행할 수 있어요.`;
   }
 
   if (format === 'league') {
@@ -363,8 +390,8 @@ function parseInteger(value: string): number | null {
   return parsed !== null && Number.isInteger(parsed) ? parsed : null;
 }
 
-function isValidTeamCount(value: string, format: CreateFormatChoice): boolean {
+export function isValidTeamCount(value: string, format: CreateFormatChoice): boolean {
   const parsed = parseInteger(value);
   if (parsed === null || parsed < TEAM_COUNT_MIN) return false;
-  return format === 'league_knockouts' || parsed <= TEAM_COUNT_MAX;
+  return parsed <= maxTeamsForFormat(format);
 }

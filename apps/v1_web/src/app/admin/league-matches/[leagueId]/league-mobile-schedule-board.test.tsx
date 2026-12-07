@@ -93,4 +93,43 @@ describe('LeagueMobileScheduleBoard 주차 머리 (2026-11-03)', () => {
     fireEvent.click(screen.getByRole('button', { name: '빈 자리 무작위 채우기' }));
     expect(onRandomFill).toHaveBeenCalledTimes(1);
   });
+
+  it('일정이 비어 있으면 모바일에서도 3가지 시작 카드(빈 자리 템플릿·자동 풀리그 생성·직접 경기 추가)를 보인다', () => {
+    const onOpenTemplate = vi.fn();
+    const onShowList = vi.fn();
+    const onAddManualFixture = vi.fn();
+    render(
+      <LeagueMobileScheduleBoard
+        leagueId="league-1"
+        replaceExisting={false}
+        templateBlockedReason={null}
+        canEditFixture
+        onOpenTemplate={onOpenTemplate}
+        onEditFixture={vi.fn()}
+        onCancelFixture={vi.fn()}
+        onDeleteFixture={vi.fn()}
+        onShowList={onShowList}
+        onAddManualFixture={onAddManualFixture}
+        weeks={[]}
+        teamsKnown
+        rounds={[]}
+        slots={[]}
+        candidates={[]}
+        canWrite
+        registrationsState={{ status: 'success', truncated: false, refetchFailed: false, error: null, onRetry: vi.fn() }}
+        showToast={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: '빈 자리 템플릿' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '자동 풀리그 생성' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '직접 경기 추가' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '템플릿으로 시작' }));
+    expect(onOpenTemplate).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '목록에서 자동 생성' }));
+    expect(onShowList).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '수동 경기 추가하기' }));
+    expect(onAddManualFixture).toHaveBeenCalledTimes(1);
+  });
 });

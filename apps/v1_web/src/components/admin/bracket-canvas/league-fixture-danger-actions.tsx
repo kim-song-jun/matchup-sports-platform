@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import { AdminButton } from '@/components/admin';
 import {
   LEAGUE_FIXTURE_CANCEL_HINT,
   LEAGUE_FIXTURE_DELETE_HINT,
@@ -28,23 +29,25 @@ export function LeagueFixtureDangerActions({ cancelled, live, gameState, hasResu
     <>
       {!cancelled && !live ? (
         <div className="flex flex-col gap-1">
-          <button type="button" onClick={onCancel} className="tm-btn tm-btn-sm tm-btn-outline self-start" style={DANGER_BUTTON}>
+          <AdminButton type="button" variant="secondary" size="sm" onClick={onCancel} className="self-start" style={DANGER_BUTTON}>
             경기 취소
-          </button>
+          </AdminButton>
           <p className="tm-text-caption" style={MUTED}>{LEAGUE_FIXTURE_CANCEL_HINT}</p>
         </div>
       ) : null}
       <div className="flex flex-col gap-1">
-        <button
+        <AdminButton
           type="button"
+          variant="secondary"
+          size="sm"
           onClick={onDelete}
           disabled={deleteBlockedReason !== null}
           aria-describedby={deleteReasonId}
-          className="tm-btn tm-btn-sm tm-btn-outline self-start"
+          className="self-start"
           style={DANGER_BUTTON}
         >
           경기 삭제
-        </button>
+        </AdminButton>
         <p id={deleteReasonId} className="tm-text-caption" style={MUTED}>
           {deleteBlockedReason ?? LEAGUE_FIXTURE_DELETE_HINT}
         </p>

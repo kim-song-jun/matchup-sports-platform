@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronRight, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronRight, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { AdminButton, AdminDataTable, AdminEmpty, type AdminTableColumn } from '@/components/admin';
 import { byeRound } from '@/lib/tournament-bracket-rounds';
@@ -266,9 +266,9 @@ export function BracketGroupCard({
     fixture.homeRegistrationId || fixture.awayRegistrationId || fixture.result || (fixture.game && fixture.game.state !== 'SCHEDULED'),
   ));
   const needsMoreTeams = !isKnockout && teamCount < 2;
-  const roundOptions: string[] = isKnockout
-    ? ['64강', '32강', '16강', '12강', '8강', '4강', '결승', '3·4위전']
-    : ['조별 1라운드', '조별 2라운드', '조별 3라운드', '조별 4라운드', '조별 5라운드'];
+  const roundSuggestions: string[] = isKnockout
+    ? ['64강', '32강', '16강', '12강', '8강', '4강', '결승', '3·4위전', '5·6위전', '순위결정전']
+    : ['조별 1라운드', '조별 2라운드', '동점 재경기', '5·6위전', '순위결정전', '조별 3라운드', '조별 4라운드', '조별 5라운드'];
 
   const byeGroup = allGroups.find((candidate) => candidate.id === group.id && byeRound(candidate.phase)?.label === fixtureRound)
     ?? allGroups.find((candidate) => byeRound(candidate.phase)?.label === fixtureRound);
@@ -490,18 +490,22 @@ export function BracketGroupCard({
               <form onSubmit={handleCreateFixture} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
                   <label htmlFor={`fixture-round-${group.id}`} className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">라운드</label>
-                  <select
+                  <input
                     id={`fixture-round-${group.id}`}
+                    type="text"
+                    list={`fixture-round-suggestions-${group.id}`}
+                    maxLength={60}
                     value={fixtureRound}
+                    placeholder="예: 조별 1라운드, 동점 재경기"
                     onChange={(e) => { setEditingByeId(undefined); setFixtureRound(e.target.value); }}
                     disabled={createFixture.isPending || byePending}
                     className={inputCls}
-                  >
-                    <option value="">라운드 선택</option>
-                    {roundOptions.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
+                  />
+                  <datalist id={`fixture-round-suggestions-${group.id}`}>
+                    {roundSuggestions.map((opt) => (
+                      <option key={opt} value={opt} />
                     ))}
-                  </select>
+                  </datalist>
                 </div>
                 <fieldset className="flex items-center gap-4">
                   <legend className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">등록 유형</legend>
@@ -511,7 +515,7 @@ export function BracketGroupCard({
                       onChange={() => { setEditingByeId(undefined); setEntryType(type); setFixtureAwayRegId(''); if (type === 'bye') setByePosition(suggestedByePosition(byeGroup)); }} />
                     {type === 'match' ? '일반 경기' : '부전승'}
                   </label>)}
-                  {!byeGroup && <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">부전승은 생성된 12강·8강·4강 조를 선택해 주세요.</span>}
+                  {!byeGroup && <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">결선(64강~4강) 조에서 부전승을 넣을 수 있어요.</span>}
                 </fieldset>
                 {entryType === 'bye' && <div className="flex flex-col gap-1">
                   <label htmlFor={'bye-position-' + group.id}>대진표 위치</label>
@@ -567,6 +571,22 @@ export function BracketGroupCard({
                     placeholder="원정 팀 검색"
                   />
                 </div>
+                <div className="flex items-center justify-end sm:col-span-2">
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    icon={<ArrowLeftRight size={14} aria-hidden="true" />}
+                    disabled={createFixture.isPending || byePending || (!fixtureHomeRegId && !fixtureAwayRegId)}
+                    onClick={() => {
+                      const prevHome = fixtureHomeRegId;
+                      setFixtureHomeRegId(fixtureAwayRegId);
+                      setFixtureAwayRegId(prevHome);
+                    }}
+                  >
+                    홈 ↔ 원정 바꾸기
+                  </AdminButton>
+                </div>
                 </>}
                 <div className="flex flex-col gap-1 items-start sm:col-span-2">
                   {entryType === 'match' && (sameTeam || hasBookingWarn) && (
@@ -578,7 +598,7 @@ export function BracketGroupCard({
                     type="submit"
                     variant="primary"
                     size="md"
-                    disabled={entryType === 'bye' ? !byeGroup || !validByePosition || byePending : !fixtureRound || !fixtureNumber || sameTeam || createFixture.isPending}
+                    disabled={entryType === 'bye' ? !byeGroup || !validByePosition || byePending : !fixtureRound.trim() || !fixtureNumber || sameTeam || createFixture.isPending}
                     className="w-full sm:w-auto"
                     icon={<Plus size={14} aria-hidden="true" />}
                   >

@@ -226,14 +226,14 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
         <select className="tm-input" value="" disabled={busy} onChange={event => void assignCourt(event.target.value)}>
           <option value="">경기 선택</option>
           {fixtures.filter(f => f.status !== 'cancelled' && f.fieldId !== courtId).map(f =>
-            <option key={f.teamMatchId} value={f.teamMatchId}>{fixtureName(f)} · {formatKstDateShort(f.startAt)} {formatKstTime(f.startAt)}</option>)}
+            <option key={f.teamMatchId} value={f.teamMatchId}>{fixtureName(f)} · {f.startAt ? `${formatKstDateShort(f.startAt)} ${formatKstTime(f.startAt)}` : '시간 미정'}</option>)}
         </select></label>}
       {error && <p role="alert">{error}</p>}
       {fixtures.length === 0 && <p>배정할 경기가 없어요.</p>}
       {fixtures
         .filter((f) => (!courtId || f.fieldId === courtId) && (!onlyUnassignedCourt || (!f.fieldId && (!f.placeName || f.placeName === '장소 미정'))))
         .map(f => <Button key={f.teamMatchId} variant="outline" disabled={!canWrite || busy || f.status === 'cancelled'}
-        onClick={() => onEditCourt?.(f)}>{fixtureName(f)} · {formatKstDateShort(f.startAt)} {formatKstTime(f.startAt)} · {f.placeName || '구장 미정'}</Button>)}
+        onClick={() => onEditCourt?.(f)}>{fixtureName(f)} · {f.startAt ? `${formatKstDateShort(f.startAt)} ${formatKstTime(f.startAt)}` : '시간 미정'} · {f.placeName || '구장 미정'}</Button>)}
     </section>}
     <div className={open && wide ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_360px] items-start gap-4' : 'min-w-0'}>
       <div className="min-w-0">{children}</div>

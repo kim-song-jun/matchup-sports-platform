@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useTournamentPeriodSettings, useUpdateTournamentPeriodSettings } from '@/hooks/use-tournament-period-settings';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { AlertBanner, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
@@ -61,12 +61,12 @@ function StagePeriodSettingsForm({ tournamentId, plan, canWrite }: Props) {
     <SectionTitle title="단계·편성별 경기 시간" />
     <p className="tm-text-caption">경기에 따로 정한 시간이 가장 먼저예요. 시작한 경기는 그대로예요.</p>
     {query.isError ? <ErrorState message="경기 시간을 불러오지 못했어요." onRetry={() => void query.refetch()} /> : <>
-      <label className="block tm-text-label">적용 범위<select className={stageControl} value={activeScope} disabled={mutation.isPending || query.isFetching} onChange={event => void changeScope(event.target.value)}>{plan.stages.map(stage => <optgroup key={stage.key} label={stage.name}><option value={`stage:${stage.key}`}>{stage.name} 전체</option>{stage.pools.map(pool => <option key={pool.key} value={`pool:${pool.key}`}>{pool.name}</option>)}</optgroup>)}</select></label>
+      <label className="block tm-text-label">적용 범위<select data-stage-nav="" className={stageControl} value={activeScope} disabled={mutation.isPending || query.isFetching} onChange={event => void changeScope(event.target.value)}>{plan.stages.map(stage => <optgroup key={stage.key} label={stage.name}><option value={`stage:${stage.key}`}>{stage.name} 전체</option>{stage.pools.map(pool => <option key={pool.key} value={`pool:${pool.key}`}>{pool.name}</option>)}</optgroup>)}</select></label>
       <p className="tm-text-label">{override ? '별도 설정' : '위 설정 따름'} · {periods?.map(period => `${period.durationMinutes}분`).join(' / ') ?? '기본 경기 시간 입력 필요'}</p>
-      {canWrite && <div className="flex flex-wrap items-end gap-2"><label className="flex-1 tm-text-label">경기 시간 · 분<input className={stageControl} value={draft} placeholder="예: 15 / 15" onChange={event => edit(event.target.value)} disabled={mutation.isPending || !settings || query.isFetching} /></label><Button variant="neutral" onClick={() => void save(false)} disabled={mutation.isPending || query.isFetching || conflicted || !draft || !settings}>경기 시간 저장</Button><Button variant="neutral" onClick={() => void save(true)} disabled={mutation.isPending || query.isFetching || conflicted || !override}>위 설정 따르기</Button></div>}
+      {canWrite && <div className="flex flex-wrap items-end gap-2"><label className="flex-1 tm-text-label">경기 시간 · 분<input className={stageControl} value={draft} placeholder="예: 15 / 15" onChange={event => edit(event.target.value)} disabled={mutation.isPending || !settings || query.isFetching} /></label><AdminButton variant="secondary" onClick={() => void save(false)} disabled={mutation.isPending || query.isFetching || conflicted || !draft || !settings}>경기 시간 저장</AdminButton><AdminButton variant="secondary" onClick={() => void save(true)} disabled={mutation.isPending || query.isFetching || conflicted || !override}>위 설정 따르기</AdminButton></div>}
     </>}
     {conflicted && <AlertBanner tone="warning" message="저장된 설정이 바뀌었어요. 작성 중인 경기 시간은 보존했으며, 최신 설정을 다시 불러오기 전에는 저장할 수 없어요." />}
-    {canWrite && <Button variant="neutral" disabled={mutation.isPending || query.isFetching} onClick={() => void reload()}>최신 경기 시간 다시 불러오기</Button>}
+    {canWrite && <AdminButton variant="secondary" disabled={mutation.isPending || query.isFetching} onClick={() => void reload()}>최신 경기 시간 다시 불러오기</AdminButton>}
     {error && <AlertBanner tone="error" message={error} />}
     {ConfirmModal}
   </section>;

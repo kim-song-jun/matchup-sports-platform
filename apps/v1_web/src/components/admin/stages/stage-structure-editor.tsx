@@ -4,7 +4,7 @@ import { StagePlanEditor, stageControl } from './stage-plan-editor';
 import { useStagePlan } from '@/hooks/use-stage-plan';
 import { stagePlanCounts, stagePlanError } from '@/lib/stage-plan';
 import type { StagePlanView } from '@/types/stage-plan';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -63,8 +63,8 @@ export function StageStructureEditor({ tournamentId, view }: { tournamentId: str
     {error && <AlertBanner tone="error" message={error} />}
     {conflicted && <AlertBanner tone="warning" message="다른 작업으로 저장된 구성이 바뀌었어요. 작성 중인 구성과 사유는 보존했으며, 최신 내용을 다시 불러오기 전에는 저장할 수 없어요." />}
     <div className="flex flex-wrap gap-2">
-      <Button variant="neutral" disabled={api.structure.isPending || api.view.isError || conflicted || reasonMissing || Boolean(stagePlanError(plan))} onClick={() => void save()}>구성 변경 저장</Button>
-      <Button variant="neutral" disabled={api.structure.isPending || api.view.isFetching} onClick={() => void reload()}>저장된 구성 다시 불러오기</Button>
+      <AdminButton variant="secondary" disabled={api.structure.isPending || api.view.isError || conflicted || reasonMissing || Boolean(stagePlanError(plan))} onClick={() => void save()}>구성 변경 저장</AdminButton>
+      <AdminButton variant="secondary" disabled={api.structure.isPending || api.view.isFetching} onClick={() => void reload()}>저장된 구성 다시 불러오기</AdminButton>
     </div>{ConfirmModal}
   </details>;
 }

@@ -70,4 +70,71 @@ describe('useTeamPlacement', () => {
     expect(showToast).toHaveBeenLastCalledWith('결승에 올라간 팀은 3·4위전에 넣을 수 없어요. 3·4위전에는 4강에서 진 팀을 넣어 주세요.', 'error');
     expect(mocks.update).not.toHaveBeenCalled();
   });
+
+  it('이미 다른 자리에 들어간 팀을 다른 빈·채워진 자리에 넣으면 swapSlotId 와 expectedRegistrationId 를 보낸다', () => {
+    const swapBracket = makeBracket({
+      groups: [final],
+      slots: [
+        makeSlot({ id: 's1', groupId: 'g-final', kind: 'ENTRY', registrationId: 'r1' }),
+        makeSlot({ id: 's2', groupId: 'g-final', kind: 'ENTRY', registrationId: 'r2' }),
+        makeSlot({ id: 's3', groupId: 'g-final', kind: 'ENTRY', registrationId: null }),
+      ],
+      fixtures: [makeFixture({ id: 'fx', groupId: 'g-final', fixtureNumber: 1, homeSlotId: 's1', awaySlotId: 's2' })],
+    });
+    const placement = renderHook(() => useTeamPlacement('t-1', swapBracket, showToast, onPlaced)).result.current;
+    placement.placeIntoSlot('s2', 'r1', 's1');
+    expect(mocks.assign).toHaveBeenCalledWith(
+      { slotId: 's2', registrationId: 'r1', swapSlotId: 's1', expectedRegistrationId: 'r2' },
+      expect.any(Object),
+    );
+    placement.placeIntoSlot('s3', 'r2');
+    expect(mocks.assign).toHaveBeenLastCalledWith(
+      { slotId: 's3', registrationId: 'r2', swapSlotId: 's2', expectedRegistrationId: null },
+      expect.any(Object),
+    );
+  });
+
+  it('시작된 경기의 자리에서 빼오려는 스왑은 요청 없이 막는다', () => {
+    const lockedBracket = makeBracket({
+      groups: [final],
+      slots: [
+        makeSlot({ id: 's1', groupId: 'g-final', kind: 'ENTRY', registrationId: 'r1' }),
+        makeSlot({ id: 's2', groupId: 'g-final', kind: 'ENTRY', registrationId: null }),
+      ],
+      fixtures: [
+        makeFixture({ id: 'fx-live', groupId: 'g-final', fixtureNumber: 1, homeSlotId: 's1', game: { id: 'g', state: 'LIVE', version: 1, hasLiveRecords: false, hasOfficialResult: false, latestRevision: null } }),
+        makeFixture({ id: 'fx-open', groupId: 'g-final', fixtureNumber: 2, homeSlotId: 's2' }),
+      ],
+    });
+    const placement = renderHook(() => useTeamPlacement('t-1', lockedBracket, showToast, onPlaced)).result.current;
+    placement.placeIntoSlot('s2', 'r1', 's1');
+    expect(mocks.assign).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith('이미 시작했거나 결과가 있는 경기의 자리는 바꿀 수 없어요.', 'error');
+  });
+
+  it('staged 첫 단계 자리에 넣기·스왑은 draft: true 와 reason 으로 assignStage 를 부른다', () => {
+    const assignStage = vi.fn();
+    const stagedBracket = makeBracket({
+      groups: [makeGroup({ id: 'g1', name: 'A조', phase: 'group', bracketTrack: 'stage:p1' })],
+      slots: [makeSlot({ id: 'st1', groupId: 'g1', registrationId: 'r1' }), makeSlot({ id: 'st2', groupId: 'g1', registrationId: 'r2' })],
+    });
+    const stageView = {
+      revision: 4,
+      config: { version: 1 as const, stages: [] },
+      registrations: [],
+      pools: [{
+        key: 'p1', name: 'A조', format: 'league' as const, capacity: 2, legs: 1 as const, sources: [],
+        stageKey: 's1', stageName: '1단계', stageIndex: 0, generated: true, assigned: false, complete: false, stale: false, started: false,
+        sourceVersion: 'sv-9', candidates: [], registrationIds: ['r1', 'r2'], fixtureIds: [],
+        slots: [{ id: 'st1', position: 1, registrationId: 'r1' }, { id: 'st2', position: 2, registrationId: 'r2' }],
+        standings: [],
+      }],
+    };
+    const placement = renderHook(() => useTeamPlacement('t-1', stagedBracket, showToast, onPlaced, { stageView, assignStage })).result.current;
+    placement.placeIntoSlot('st2', 'r1', 'st1');
+    expect(assignStage).toHaveBeenCalledWith(
+      { expectedRevision: 4, poolKey: 'p1', registrationIds: ['r2', 'r1'], sourceVersion: 'sv-9', draft: true, reason: '캔버스 팀 배정' },
+      expect.any(Object),
+    );
+  });
 });

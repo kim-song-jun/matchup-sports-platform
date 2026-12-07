@@ -169,7 +169,7 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
             >
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm font-bold text-[var(--text-strong)]">{season.seasonNo}시즌</h2>
+                  <h2 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{season.seasonNo}시즌</h2>
                   {decided && <AdminStatusPill status="confirmed" label="승강 확정됨" />}
                 </span>
                 {!decided && (
@@ -191,12 +191,12 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
               </header>
 
               {decided ? (
-                <p className="mt-2 text-xs text-[var(--text-muted)]">
+                <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                   다음 시즌은 {season.seasonNo + 1}시즌 카드에 있어요.
                 </p>
               ) : (
                 !season.allCompleted && (
-                  <p id={`season-${season.seasonNo}-gate`} className="mt-2 text-xs text-[var(--text-muted)]">
+                  <p id={`season-${season.seasonNo}-gate`} className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     모든 티어가 끝나야 승강을 계산해요.
                   </p>
                 )
@@ -222,7 +222,7 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
                     >
                       <span className="truncate">{tier.title}</span>
                     </AdminLinkButton>
-                    <p className="mt-1 text-xs text-[var(--text-muted)]">{tier.teamCount}팀</p>
+                    <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{tier.teamCount}팀</p>
                   </li>
                 ))}
               </ul>
@@ -234,10 +234,10 @@ export default function LeagueSeriesDetailClient({ seriesId }: { seriesId: strin
 
       {canRenderPreview && preview !== null && (
         <div className="mt-6">
-          <h2 className="mb-3 text-base font-bold text-[var(--text-strong)]">
+          <h2 className="mb-3 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
             {preview.seasonNo}시즌 승강 확정
           </h2>
-          <p className="mb-3 text-xs text-[var(--text-muted)]">
+          <p className="mb-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             규칙이 계산한 결과예요. 다음 시즌에 참가하지 않는 팀은 &lsquo;불참&rsquo;으로 바꿔 주세요.
           </p>
           <PromotionCommitPanel

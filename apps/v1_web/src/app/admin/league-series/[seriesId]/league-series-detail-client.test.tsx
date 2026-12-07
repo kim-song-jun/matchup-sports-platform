@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   useV1AdminLeagueSeries,
@@ -117,7 +117,7 @@ describe('LeagueSeriesDetailClient promotion state', () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it('clears a stale panel and refreshes after an already-decided commit conflict', () => {
+  it('clears a stale panel and refreshes after an already-decided commit conflict', async () => {
     const refetch = setup();
     const commitMutate = vi.fn((_payload, options) => options.onError({ code: 'PROMOTION_ALREADY_DECIDED' }));
     useCommit.mockReturnValue({ mutate: commitMutate, isPending: false } as never);
@@ -126,8 +126,9 @@ describe('LeagueSeriesDetailClient promotion state', () => {
     render(<LeagueSeriesDetailClient seriesId="series-1" />);
     fireEvent.click(screen.getByRole('button', { name: '승강 후보 계산' }));
     fireEvent.click(screen.getByRole('button', { name: '승강 최종 승인' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '최종 승인' }));
 
-    expect(commitMutate).toHaveBeenCalled();
+    await vi.waitFor(() => expect(commitMutate).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: '승강 최종 승인' })).not.toBeInTheDocument();
     expect(refetch).toHaveBeenCalled();
   });
@@ -148,7 +149,7 @@ describe('LeagueSeriesDetailClient promotion state', () => {
     expect(screen.queryByRole('button', { name: '승강 최종 승인' })).not.toBeInTheDocument();
   });
 
-  it('keeps the proposal visible for a transient commit error', () => {
+  it('keeps the proposal visible for a transient commit error', async () => {
     setup();
     const commitMutate = vi.fn((_payload, options) => options.onError({ code: 'NETWORK_ERROR', message: '잠시 후 다시 시도해 주세요.' }));
     useCommit.mockReturnValue({ mutate: commitMutate, isPending: false } as never);
@@ -157,8 +158,9 @@ describe('LeagueSeriesDetailClient promotion state', () => {
     render(<LeagueSeriesDetailClient seriesId="series-1" />);
     fireEvent.click(screen.getByRole('button', { name: '승강 후보 계산' }));
     fireEvent.click(screen.getByRole('button', { name: '승강 최종 승인' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '최종 승인' }));
 
-    expect(commitMutate).toHaveBeenCalled();
+    await vi.waitFor(() => expect(commitMutate).toHaveBeenCalled());
     expect(screen.getByRole('button', { name: '승강 최종 승인' })).toBeInTheDocument();
   });
 });

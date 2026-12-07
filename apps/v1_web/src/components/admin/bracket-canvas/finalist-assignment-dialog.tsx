@@ -1,10 +1,7 @@
 'use client';
-import { useId, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { useState } from 'react';
+import { AdminButton, AdminDialog } from '@/components/admin';
 import { ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
-import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useFinalistPreview, useApplyFinalists } from '@/hooks/use-finalist-assignment';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -19,27 +16,26 @@ export function FinalistAssignmentDialog(props: Props & { supportsRound12: boole
   if (mode === 'general') return <GeneralFinalistDialog {...props} />;
   return <FinalistFrame onClose={props.onClose} pending={false}>
     <p className="tm-text-body">결선 배정 방식을 선택해 주세요.</p>
-    <Button variant="primary" size="md" onClick={() => setMode('round12')}>12강 진출팀 자동 배정</Button>
+    <AdminButton variant="primary" size="md" onClick={() => setMode('round12')}>12강 진출팀 자동 배정</AdminButton>
     <p className="tm-text-caption text-[var(--text-muted)]">기존 규칙 그대로 조 1·2위와 3위 상위 2팀을 뽑고, 상위 조 1위 4팀을 8강에 직행시켜요.</p>
-    <Button variant="outline" size="md" onClick={() => setMode('general')}>일반 결선 · 자동·수동 배정</Button>
+    <AdminButton variant="secondary" size="md" onClick={() => setMode('general')}>일반 결선 · 자동·수동 배정</AdminButton>
   </FinalistFrame>;
 }
 function FinalistFrame({ onClose, pending, children, footer }: { onClose: () => void; pending: boolean; children: React.ReactNode; footer?: React.ReactNode }) {
-  const titleId = useId();
-  const { dialogRef, mounted, closing, onBackdropClick } = useModalA11y({ open: true, onClose, pending });
-  if (!mounted) return null;
-  return createPortal(<div style={{ zIndex: 'var(--z-modal)' }} onClick={onBackdropClick}
-    className={`fixed inset-0 flex items-center justify-center bg-[var(--scrim-dark-32)] p-0 md:p-4 tm-modal-scrim${closing ? ' is-closing' : ''}`}>
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
-      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[var(--card-surface)] text-[var(--text-strong)] md:h-auto md:max-h-[90dvh] md:max-w-4xl md:rounded-2xl">
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
-        <h2 id={titleId} className="tm-text-body-lg font-bold">결선 진출팀 배정</h2>
-        <Button variant="neutral" size="md" aria-label="닫기" disabled={pending} onClick={onClose}><X size={18} aria-hidden="true" /></Button>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">{children}</div>
-      {footer ? <div className="shrink-0 border-t border-[var(--border)] p-5">{footer}</div> : null}
-    </div>
-  </div>, document.body);
+  return (
+    <AdminDialog
+      open
+      title="결선 진출팀 배정"
+      size="xl"
+      className="max-w-4xl"
+      pending={pending}
+      closeLabel="닫기"
+      onClose={onClose}
+      footer={footer}
+    >
+      <div className="flex flex-col gap-4">{children}</div>
+    </AdminDialog>
+  );
 }
 function GeneralFinalistDialog(props: Props) {
   const preview = useFinalistPreview(props.tournamentId);
@@ -95,17 +91,17 @@ function FinalistEditor({ tournamentId, preview, onClose, showToast, onRefresh }
       showToast(`결선 ${changedCount}자리의 팀을 배정했어요.`, 'success'); onClose();
     } catch (err) { setError(extractErrorMessage(err, '결선 배정을 저장하지 못했어요.')); }
   }
-  return <FinalistFrame onClose={onClose} pending={apply.isPending} footer={<div className="flex flex-col gap-2">
+  return <FinalistFrame onClose={onClose} pending={apply.isPending} footer={<div className="flex w-full flex-col gap-2">
     {blocked ? <p role="status" className="tm-text-caption text-[var(--text-muted)]">{blocked}</p> : null}
     {error ? <p role="alert" className="tm-text-label text-[var(--red700)]">{error}</p> : null}
-    <div className="flex flex-wrap gap-2"><Button variant="neutral" size="md" disabled={apply.isPending} onClick={onClose}>취소</Button>
-      <Button variant="outline" size="md" disabled={apply.isPending} onClick={() => void refresh()}>순위 다시 불러오기</Button>
-      <Button variant="primary" size="md" className="flex-1" disabled={blocked !== null} loading={apply.isPending} onClick={() => void submit()}>배정 저장 · {changedCount}자리</Button></div>
+    <div className="flex flex-wrap gap-2"><AdminButton variant="secondary" size="md" disabled={apply.isPending} onClick={onClose}>취소</AdminButton>
+      <AdminButton variant="secondary" size="md" disabled={apply.isPending} onClick={() => void refresh()}>순위 다시 불러오기</AdminButton>
+      <AdminButton variant="primary" size="md" className="flex-1" disabled={blocked !== null || apply.isPending} onClick={() => void submit()}>{apply.isPending ? '저장 중…' : `배정 저장 · ${changedCount}자리`}</AdminButton></div>
   </div>}>
     <p className="tm-text-caption text-[var(--text-muted)]">바꿔도 공식 성적표는 그대로예요. 저장 뒤 결과가 고쳐져도 배정은 자동으로 안 바뀌어요.</p>
     {preview.standingsChanged ? <p role="status" className="tm-text-label text-[var(--orange700)]">마지막 배정 이후 조별 순위나 결과가 바뀌었어요. 현재 결선 배정과 최신 순위를 비교해 다시 확인해 주세요.</p> : null}
     <section className="flex flex-col gap-3"><SectionTitle title="조별 순위 · 진출팀 선정" compact />
-      <div className="grid gap-4 md:grid-cols-2">{preview.groups.map((group) => <div key={group.id} className="flex flex-col gap-3 rounded-xl bg-[var(--surface-soft)] p-4">
+      <div className="grid gap-4 md:grid-cols-2">{preview.groups.map((group) => <div key={group.id} className="flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
         <p className="tm-text-label font-semibold">{group.name} · {group.complete ? '공식 결과 반영 완료' : '경기 진행 중 · 순위 확인 필요'}</p>
         <label className="tm-text-label flex items-center gap-2">진출 팀 수
           <select aria-label={`${group.name} 진출 팀 수`} className="tm-input min-h-[44px]" value={counts[group.id]} disabled={!group.complete || apply.isPending}
@@ -116,17 +112,17 @@ function FinalistEditor({ tournamentId, preview, onClose, showToast, onRefresh }
           const team = byId.get(id)!;
           return <li key={id} className="tm-text-label flex flex-wrap items-center justify-between gap-2">
             <span>{index + 1}. {team.teamName}{index < counts[group.id] ? ' · 진출 후보' : ''}<br /><span className="tm-text-caption text-[var(--text-muted)]">공식 {team.position ?? '미정'}위 · 승점 {team.points} · 골득실 {team.goalsFor - team.goalsAgainst} · 득점 {team.goalsFor}{group.ranks.some((rank) => rank.state === 'tied' && rank.tiedRegistrationIds.includes(id)) ? ' · 동률 확인' : ''}</span></span>
-            <span className="flex gap-1">{[-1, 1].map((offset) => <Button key={offset} variant="neutral" size="md" aria-label={`${group.name} ${team.teamName} ${offset < 0 ? '올리기' : '내리기'}`}
+            <span className="flex gap-1">{[-1, 1].map((offset) => <AdminButton key={offset} variant="secondary" size="sm" aria-label={`${group.name} ${team.teamName} ${offset < 0 ? '올리기' : '내리기'}`}
               disabled={!group.complete || apply.isPending || index + offset < 0 || index + offset >= orders[group.id].length}
-              onClick={() => { const next = [...orders[group.id]]; [next[index], next[index + offset]] = [next[index + offset], next[index]]; setOrders({ ...orders, [group.id]: next }); setEdited(true); setConfirmed(false); setDirty(true); }}>{offset < 0 ? '위로' : '아래로'}</Button>)}</span>
+              onClick={() => { const next = [...orders[group.id]]; [next[index], next[index + offset]] = [next[index + offset], next[index]]; setOrders({ ...orders, [group.id]: next }); setEdited(true); setConfirmed(false); setDirty(true); }}>{offset < 0 ? '위로' : '아래로'}</AdminButton>)}</span>
           </li>;
         })}</ol>
       </div>)}</div>
     </section>
     <section className="flex flex-col gap-3"><SectionTitle title="기존 결선에 배정" compact />
       <p className="tm-text-caption text-[var(--text-muted)]">자동 배정 후보 {Object.values(counts).reduce((sum, count) => sum + count, 0)}팀 · 배정할 자리 {preview.targets.length}개. 자동 배정 뒤에도 각 자리를 직접 바꿀 수 있어요. 수동 배정에서는 후보 외 조별 참가팀도 선택할 수 있어요. 시드는 조별 배정 순위 → 조 표시 순서이며, 조 간 성적 비교는 하지 않아요. 직행 자리는 배정 미리보기에서 직접 확인해 주세요.</p>
-      <div className="flex flex-wrap gap-2"><Button variant="outline" size="md" disabled={preview.blockedReason !== null || apply.isPending} onClick={() => recommend('cross')}>조별 교차 자동 배정</Button>
-        <Button variant="outline" size="md" disabled={preview.blockedReason !== null || apply.isPending} onClick={() => recommend('seed')}>시드순 자동 배정</Button></div>
+      <div className="flex flex-wrap gap-2"><AdminButton variant="secondary" size="md" disabled={preview.blockedReason !== null || apply.isPending} onClick={() => recommend('cross')}>조별 교차 자동 배정</AdminButton>
+        <AdminButton variant="secondary" size="md" disabled={preview.blockedReason !== null || apply.isPending} onClick={() => recommend('seed')}>시드순 자동 배정</AdminButton></div>
       <div className="grid gap-3 md:grid-cols-2">{preview.targets.map((target) => <label key={finalistTargetKey(target)} className="tm-text-label flex flex-col gap-2 rounded-xl border border-[var(--border)] p-4">
         {target.label}<select aria-label={target.label} className="tm-input min-h-[44px]" value={assignments[finalistTargetKey(target)]} disabled={preview.blockedReason !== null || apply.isPending}
           onChange={(event) => { const key = finalistTargetKey(target); const value = event.target.value; const other = Object.keys(assignments).find((otherKey) => otherKey !== key && assignments[otherKey] === value && value !== '');

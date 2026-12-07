@@ -16,10 +16,10 @@ export class FlexibleGroupDto {
 export class ApplyBracketTemplateDto {
   @IsOptional() @IsBoolean() sixTeamMode?: boolean;
   @IsOptional() @IsIn([2]) schemaVersion?: 2;
-  @IsOptional() @IsInt() @Min(2) @Max(64) participantCount?: number;
+  @IsOptional() @IsInt() @Min(2) @Max(128) participantCount?: number;
   @IsOptional() @IsInt() @Min(0) @Max(4294967295) drawSeed?: number;
   @IsOptional() @IsIn(['random', 'seeded']) seedPolicy?: 'random' | 'seeded';
-  @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(64)
+  @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(128)
   @ValidateBy({ name: 'bracketTemplateRegistration', validator: { validate: (value) => value === null || (typeof value === 'string' && value.trim().length > 0) } }, { each: true })
   registrationIds?: Array<string | null>;
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(16)
@@ -76,6 +76,9 @@ export function toBracketTemplateInput(dto: ApplyBracketTemplateDto): BracketTem
   if (dto.schemaVersion === 2 && dto.groups && dto.groups.length < 2) {
     throw new UnprocessableEntityException({ code: 'BRACKET_TEMPLATE_UNSUPPORTED', message: '조를 2개 이상 설정해 주세요.' });
   }
+  if (dto.lowerBracket && dto.kind !== 'group_knockout') {
+    throw new UnprocessableEntityException({ code: 'BRACKET_TEMPLATE_UNSUPPORTED', message: '하위 결선은 조별리그+토너먼트에서만 만들 수 있어요.' });
+  }
   const flexible = dto.schemaVersion === 2 ? {
     sixTeamMode: dto.sixTeamMode, schemaVersion: 2 as const, participantCount: dto.participantCount, groups: dto.groups, drawSeed: dto.drawSeed,
     seedPolicy: dto.seedPolicy, registrationIds: dto.registrationIds,
@@ -84,7 +87,12 @@ export function toBracketTemplateInput(dto: ApplyBracketTemplateDto): BracketTem
     case 'knockout':
       return { kind: 'knockout', size: required(dto.size, 'size'), thirdPlace: dto.thirdPlace ?? false, ...flexible };
     case 'league':
-      return { kind: 'league', teamCount: required(dto.teamCount, 'teamCount'), legs: required(dto.legs, 'legs') as 1 | 2 };
+      return {
+        kind: 'league',
+        teamCount: required(dto.teamCount ?? (dto.schemaVersion === 2 ? dto.participantCount : undefined), 'teamCount'),
+        legs: required(dto.legs, 'legs') as 1 | 2,
+        ...flexible,
+      };
     case 'group_knockout':
       return {
         kind: 'group_knockout',

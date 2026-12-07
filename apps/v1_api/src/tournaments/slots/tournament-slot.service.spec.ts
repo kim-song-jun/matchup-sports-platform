@@ -121,4 +121,56 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
       expect(prisma.v1TournamentSlot.update).toHaveBeenCalledWith({ where: { id: 'slot-upper-1' }, data: { registrationId: 'reg-1' } });
     }
   });
+
+  it('ENTRY 슬롯 맞바꾸기(swapSlotId): 같은 entryScope 다른 조 맞바꾸기와 빈 자리 이동을 허용하고 scope 불일치는 거절한다', async () => {
+    const { prisma, service } = build(adminRow('ops'));
+    const entryA = { id: 'slot-a1', tournamentId: 'tournament-1', kind: 'ENTRY', entryScope: 'stage:pre', groupId: 'group-a', position: 1, byeSortOrder: null as number | null, registrationId: 'reg-a' as string | null, group: { phase: 'group', bracketTrack: 'overall' } };
+    const entryB = { id: 'slot-b1', tournamentId: 'tournament-1', kind: 'ENTRY', entryScope: 'stage:pre', groupId: 'group-b', position: 1, byeSortOrder: null as number | null, registrationId: 'reg-b' as string | null, group: { phase: 'group', bracketTrack: 'overall' } };
+    const entryEmpty = { id: 'slot-b2', tournamentId: 'tournament-1', kind: 'ENTRY', entryScope: 'stage:pre', groupId: 'group-b', position: 2, byeSortOrder: null as number | null, registrationId: null as string | null, group: { phase: 'group', bracketTrack: 'overall' } };
+    const entryOtherScope = { id: 'slot-main1', tournamentId: 'tournament-1', kind: 'ENTRY', entryScope: 'stage:main', groupId: 'group-c', position: 1, byeSortOrder: null as number | null, registrationId: 'reg-c' as string | null, group: { phase: 'group', bracketTrack: 'overall' } };
+    let slotsDb = [structuredClone(entryA), structuredClone(entryB), structuredClone(entryEmpty), structuredClone(entryOtherScope)];
+
+    prisma.v1Tournament.findFirst.mockResolvedValue({ id: 'tournament-1', kind: 'regular_tournament', format: 'league_knockouts', status: 'open', competitionConfigVersionId: 'cfg-1', competitionConfig: FOOTBALL_V1_CONFIG });
+    prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma));
+    prisma.v1TournamentRegistration.findFirst.mockResolvedValue({ status: 'confirmed' });
+    (prisma.v1TournamentSlot.findUnique as jest.Mock).mockImplementation(async ({ where: { id } }: { where: { id: string } }) => slotsDb.find(s => s.id === id) ?? null);
+    prisma.v1TournamentSlot.findUniqueOrThrow.mockImplementation(async ({ where: { id } }) => {
+      const s = slotsDb.find(row => row.id === id)!;
+      return { ...s, group: { name: '조', phase: 'group', bracketTrack: 'overall' }, sourceGroup: null, registration: s.registrationId ? { team: { name: s.registrationId } } : null };
+    });
+    prisma.v1TournamentSlot.findMany.mockImplementation(async ({ where: { id } }) => {
+      const ids: string[] = id?.in ?? [];
+      return slotsDb.filter(s => ids.includes(s.id));
+    });
+    prisma.v1TournamentSlot.findFirst.mockResolvedValue(null);
+    prisma.v1TournamentSlot.update.mockImplementation(async ({ where: { id }, data: { registrationId } }) => {
+      const s = slotsDb.find(row => row.id === id)!;
+      s.registrationId = registrationId;
+      return s;
+    });
+
+    // 1. 서로 다른 조의 두 ENTRY 자리 맞바꾸기
+    const swapped = await service.assignSlot(user, 'slot-a1', 'reg-b', 'slot-b1', 'reg-a');
+    expect(swapped.slot.registrationId).toBe('reg-b');
+    expect(slotsDb.find(s => s.id === 'slot-b1')!.registrationId).toBe('reg-a');
+
+    // 2. 점유 ENTRY 자리를 빈 ENTRY 자리로 이동
+    const moved = await service.assignSlot(user, 'slot-a1', null, 'slot-b2');
+    expect(moved.slot.registrationId).toBeNull();
+    expect(slotsDb.find(s => s.id === 'slot-b2')!.registrationId).toBe('reg-b');
+
+    // 3. 다른 entryScope 맞바꾸기는 거절
+    await expect(service.assignSlot(user, 'slot-b1', 'reg-c', 'slot-main1')).rejects.toMatchObject({
+      response: { code: 'BYE_SIDE_STALE' },
+    });
+
+    // 4. 기존 BYE 자리의 다른 조 맞바꾸기는 여전히 BYE_SIDE_STALE 로 거절
+    slotsDb = [
+      { ...entryA, id: 'bye-1', kind: 'BYE', byeSortOrder: 0, registrationId: 'reg-a' },
+      { ...entryB, id: 'other-group-entry', registrationId: 'reg-b' },
+    ];
+    await expect(service.assignSlot(user, 'bye-1', 'reg-b', 'other-group-entry', 'reg-a')).rejects.toMatchObject({
+      response: { code: 'BYE_SIDE_STALE' },
+    });
+  });
 });

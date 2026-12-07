@@ -15,6 +15,7 @@ export function OperationsBoardPhoneHeader({
   caption,
   publicView,
   scoreboardTournamentId,
+  scoreboardDefaultField = null,
   isRefreshing,
   onRefresh,
 }: {
@@ -24,6 +25,7 @@ export function OperationsBoardPhoneHeader({
   /** `null` = 공개 상세를 읽는 중. 링크가 생길 때 아래가 밀리지 않게 자리만 잡는다. */
   readonly publicView: ParticipantView | null;
   readonly scoreboardTournamentId?: string | null;
+  readonly scoreboardDefaultField?: string | null;
   readonly isRefreshing: boolean;
   readonly onRefresh: () => void;
 }) {
@@ -52,6 +54,7 @@ export function OperationsBoardPhoneHeader({
             {scoreboardTournamentId ? (
               <ScoreboardEntryButton
                 tournamentId={scoreboardTournamentId}
+                defaultField={scoreboardDefaultField}
                 iconSize={14}
                 className="inline-flex min-h-11 items-center gap-1 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               />

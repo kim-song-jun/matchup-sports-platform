@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminButton } from '@/components/admin';
 import { BracketCanvasMobile, type BracketCanvasMobileProps } from '@/components/admin/bracket-canvas/bracket-canvas-mobile';
 import { LeagueWeekSummaryLines, leagueWeekHeading } from '@/components/admin/bracket-canvas/league-schedule-board';
 import { EmptyState } from '@/components/v1-ui/primitives';
@@ -24,6 +25,10 @@ interface LeagueMobileScheduleBoardProps extends Omit<BracketCanvasMobileProps, 
   /** 모바일에서도 빈 자리에 무작위 배정할 수 있도록 콜백을 받는다. */
   onRandomFill?: () => void;
   randomFillPending?: boolean;
+  /** 목록(자동 풀리그 생성) 탭으로 이동한다. */
+  onShowList?: () => void;
+  /** 빈 일정 보드에서 수동 경기 추가 모달을 연다. */
+  onAddManualFixture?: () => void;
 }
 
 export function LeagueMobileScheduleBoard({
@@ -40,6 +45,8 @@ export function LeagueMobileScheduleBoard({
   onAddToWeek,
   onRandomFill,
   randomFillPending = false,
+  onShowList,
+  onAddManualFixture,
   ...canvasProps
 }: LeagueMobileScheduleBoardProps) {
   const canApplyTemplate = canvasProps.canWrite && templateBlockedReason === null;
@@ -49,15 +56,77 @@ export function LeagueMobileScheduleBoard({
   const unplacedCount = canvasProps.candidates.filter((candidate) => !placedIds.has(candidate.registrationId)).length;
 
   if (canvasProps.rounds.length === 0) {
+    if (!canApplyTemplate) {
+      return (
+        <EmptyState
+          title="아직 일정이 없어요"
+          sub={
+            canvasProps.canWrite
+              ? templateBlockedReason ?? '템플릿으로 빈 경기를 먼저 만들고, 경기에서 팀과 일정을 정할 수 있어요.'
+              : '아직 만들어진 일정이 없어요.'
+          }
+        />
+      );
+    }
     return (
-      <EmptyState
-        title="아직 일정이 없어요"
-        sub={canvasProps.canWrite
-          ? templateBlockedReason ?? '템플릿으로 빈 경기를 먼저 만들고, 경기에서 팀과 일정을 정할 수 있어요.'
-          : '아직 만들어진 일정이 없어요.'}
-        cta={canApplyTemplate ? '템플릿으로 시작' : undefined}
-        onCta={onOpenTemplate}
-      />
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4 shadow-[var(--shadow-card)]">
+        <div className="text-center">
+          <p className="text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">아직 일정이 없어요</p>
+          <p className="mt-1 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
+            {templateBlockedReason ?? '팀 확정 여부에 따라 아래 세 가지 방식 중 편한 방법으로 리그 일정을 시작해 보세요.'}
+          </p>
+        </div>
+        <div className="mt-4 grid gap-3">
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--card-surface)] p-4">
+            <div>
+              <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">
+                팀 미정·선생성 추천
+              </span>
+              <h3 className="mt-2 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">빈 자리 템플릿</h3>
+              <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                팀이 다 모이지 않았어도 먼저 날짜·시간대 자리를 만들고 나중에 팀을 배정해요.
+              </p>
+            </div>
+            <AdminButton variant="primary" size="sm" onClick={onOpenTemplate} disabled={!canApplyTemplate} className="w-full">
+              템플릿으로 시작
+            </AdminButton>
+          </div>
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+            <div>
+              <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+                팀 확정 완료 시
+              </span>
+              <h3 className="mt-2 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">자동 풀리그 생성</h3>
+              <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                등록된 팀을 기준으로 단일·홈원정 풀리그 일정을 한 번에 계산해 생성해요.
+              </p>
+            </div>
+            <AdminButton variant="secondary" size="sm" onClick={onShowList} disabled={!onShowList} className="w-full">
+              목록에서 자동 생성
+            </AdminButton>
+          </div>
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+            <div>
+              <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+                수동 편성
+              </span>
+              <h3 className="mt-2 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">직접 경기 추가</h3>
+              <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                원하는 날짜와 대진 팀을 직접 골라 1경기씩 또는 일괄로 추가해요.
+              </p>
+            </div>
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={() => (onAddManualFixture ? onAddManualFixture() : onShowList?.())}
+              disabled={!onAddManualFixture && !onShowList}
+              className="w-full"
+            >
+              수동 경기 추가하기
+            </AdminButton>
+          </div>
+        </div>
+      </div>
     );
   }
 

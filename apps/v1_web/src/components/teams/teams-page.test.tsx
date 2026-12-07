@@ -285,6 +285,28 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
   });
 });
 
+describe('TeamDetailPageView — 팀원 모집 중 카드', () => {
+  it('가입 전인 사람에게 모바일 본문·데스크톱 오른쪽 카드 두 곳에서 가입 조건 위에 보인다', () => {
+    const base = getTeamDetailViewModel('default');
+    render(<TeamDetailPageView model={{ ...base, recruitCard: { daysLeft: 23, endingSoon: false, message: '평일 저녁에 같이 뛸 아라 구해요', positions: [{ code: 'ala', label: '아라', mine: true }] } }} />);
+
+    const cards = screen.getAllByRole('region', { name: '팀원 모집 중' });
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card).toHaveTextContent('23일 남음');
+      expect(card).toHaveTextContent('내 포지션 · 아라');
+      // 가입 조건 표보다 앞에 온다.
+      const conditions = card.parentElement?.querySelector('.tm-team-kv');
+      expect(conditions && card.compareDocumentPosition(conditions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('모집 카드가 없으면 그리지 않는다', () => {
+    render(<TeamDetailPageView model={getTeamDetailViewModel('default')} />);
+    expect(screen.queryByRole('region', { name: '팀원 모집 중' })).toBeNull();
+  });
+});
+
 describe('TeamDetailPageView', () => {
   it('preserves line breaks in the team introduction', () => {
     const introduction = '첫 번째 소개\n두 번째 소개';

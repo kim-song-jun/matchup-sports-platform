@@ -222,6 +222,8 @@ export const v1Keys = {
   teamInvitations: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'invitations'] as const,
   teamInviteLink: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'invite-link'] as const,
   teamRecruitment: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'recruitment'] as const,
+  /** 모집 중 팀 목록. 'teams' 다음 칸을 객체로 둬서 v1Keys.teams() 무효화가 이 목록까지 닿는다. */
+  teamsRecruiting: (query?: Record<string, unknown>) => [...v1Keys.all, 'teams', { scope: 'recruiting', ...(query ?? {}) }] as const,
   teamInviteLinkPreview: (token: string) => [...v1Keys.all, 'team-invite-links', token] as const,
   receivedInvitations: () => [...v1Keys.all, 'me', 'invitations'] as const,
   myJoinApplications: () => [...v1Keys.all, 'me', 'join-applications'] as const,

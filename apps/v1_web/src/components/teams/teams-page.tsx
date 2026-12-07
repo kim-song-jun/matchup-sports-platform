@@ -28,6 +28,7 @@ import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { TeamScheduleCalendar } from './team-schedule-calendar';
 import { TeamDuesTab } from './team-dues-tab';
+import { TeamRecruitCard, TeamRecruitingStrip } from './team-recruiting';
 import {
   TeamChatFab,
   TeamDetailTabBar,
@@ -173,6 +174,7 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
             팀 만들기
           </Link>
         </div>
+        {model.recruitingStrip ? <TeamRecruitingStrip strip={model.recruitingStrip} /> : null}
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {model.listLoading ? (
           <TeamListSkeleton />
@@ -656,6 +658,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         </div>
 
         <aside className="tm-team-detail-desktop-sidebar" aria-label="가입">
+          {model.recruitCard ? <TeamRecruitCard card={model.recruitCard} bare /> : null}
           <TeamJoinConditions rows={conditionRows} bare />
           {/* 이미 소속된 사람에게는 안내를 쓰지 않는다 — 버튼이 이미 "팀 채팅"이라 다른 일을 말하게 된다(F24). */}
           {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
@@ -684,6 +687,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         ) : (
           <>
             <TeamIntroSection text={team.description} clamp />
+            {model.recruitCard ? <TeamRecruitCard card={model.recruitCard} /> : null}
             <TeamJoinConditions rows={conditionRows} />
             <TeamActivitySection rows={activityRows} />
             <TeamParticipationSection tabs={participationTabs} />
@@ -2109,6 +2113,13 @@ function TeamCard({ team }: { readonly team: TeamModel }) {
               <span className="tm-badge tm-badge-grey tm-team-card-status-badge" style={{ flexShrink: 0 }}>
                 <svg width="5" height="5" viewBox="0 0 5 5" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="2.5" cy="2.5" r="2.5" fill="currentColor" /></svg>
                 {team.statusLabel}
+              </span>
+            ) : null}
+            {/* 모집 중은 열린 팀에만 붙는다(정원·가입 마감 팀은 서버가 모집을 내린다). 색만으로 알리지 않게 글자를 함께 쓴다. */}
+            {team.status === 'open' && team.recruiting ? (
+              <span className="tm-badge tm-badge-blue tm-team-card-status-badge" style={{ flexShrink: 0 }}>
+                <svg width="5" height="5" viewBox="0 0 5 5" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="2.5" cy="2.5" r="2.5" fill="currentColor" /></svg>
+                모집 중
               </span>
             ) : null}
           </div>

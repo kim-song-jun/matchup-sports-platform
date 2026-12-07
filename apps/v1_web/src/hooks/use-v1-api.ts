@@ -313,6 +313,8 @@ import type {
   V1TeamInviteLink,
   V1TeamInviteLinkIssueResult,
   V1TeamRecruitmentManager,
+  V1RecruitingTeamsPage,
+  V1RecruitingTeamsQuery,
   V1SaveTeamRecruitmentPayload,
   V1TeamInviteLinkPreview,
   V1IntegrationSettings,
@@ -5922,6 +5924,22 @@ export function useV1JoinTeamByInviteLink(token: string) {
         refetchTeamJoinState(queryClient, result.teamId),
       ]);
     },
+  });
+}
+
+// ─── 팀원 모집 중 팀 목록 ─────────────────────────────────────────────────────
+
+/** GET /teams/recruiting — /teams 가로 줄과 /teams/recruiting 목록. 빈 값은 쿼리에서 뺀다. */
+export function useV1RecruitingTeams(query: V1RecruitingTeamsQuery, options?: QueryOptions) {
+  const params = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined && value !== '')) as V1RecruitingTeamsQuery;
+  return useInfiniteQuery({
+    queryKey: v1Keys.teamsRecruiting(params),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      v1Get<V1RecruitingTeamsPage>('/teams/recruiting', { ...params, ...(pageParam ? { cursor: pageParam } : {}) }),
+    getNextPageParam: (lastPage) => (lastPage.pageInfo.hasNext ? lastPage.pageInfo.nextCursor ?? undefined : undefined),
+    enabled: options?.enabled ?? true,
+    placeholderData: keepPreviousData,
   });
 }
 

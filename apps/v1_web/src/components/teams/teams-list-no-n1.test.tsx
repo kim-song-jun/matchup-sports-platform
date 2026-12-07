@@ -100,8 +100,8 @@ describe('팀 목록 N+1 방지', () => {
 
     const detailCalls = apiClientMocks.v1Get.mock.calls
       .map(([path]) => String(path))
-      // `/teams/:id` 만 잡는다 — `/teams` 목록이나 `/teams/:id/members` 같은 하위 경로는 대상이 아니다.
-      .filter((path) => /^\/teams\/[^/]+$/.test(path));
+      // `/teams/:id` 만 잡는다 — `/teams` 목록·`/teams/recruiting`(모집 줄 한 번)이나 `/teams/:id/members` 같은 하위 경로는 대상이 아니다.
+      .filter((path) => /^\/teams\/[^/]+$/.test(path) && path !== '/teams/recruiting');
 
     expect(detailCalls).toEqual([]);
   });
@@ -123,7 +123,7 @@ describe('팀 목록 N+1 방지', () => {
 
     const detailCalls = apiClientMocks.v1Get.mock.calls
       .map(([path]) => String(path))
-      .filter((path) => /^\/teams\/[^/]+$/.test(path));
+      .filter((path) => /^\/teams\/[^/]+$/.test(path) && path !== '/teams/recruiting');
 
     expect(detailCalls).toHaveLength(0);
   });

@@ -1,0 +1,258 @@
+/**
+ * 팀원 모집 중 — /teams 가로 줄·목록 배지, /teams/recruiting 목록·필터, 팀 상세(가입 전) 모집 카드(2026-12-07 시안 확정).
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import type { ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEAM_RECRUITMENT_MSW } from '@/test/msw/team-recruitment-handlers';
+import type { V1RecruitingTeam, V1Sport } from '@/types/api';
+import {
+  buildTeamRecruitCard,
+  recruitingPreferences,
+  recruitingSeekingText,
+  TeamRecruitCard,
+  TeamRecruitingStrip,
+  toRecruitingCard,
+} from './team-recruiting';
+import {
+  buildRecruitingHref,
+  countRecruitingFilters,
+  readRecruitingListState,
+  recruitingConditionSummary,
+  TeamRecruitingListPageClient,
+} from './team-recruiting-list-client';
+
+const navigation = vi.hoisted(() => ({ search: '', replace: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/teams/recruiting',
+  useSearchParams: () => new URLSearchParams(navigation.search),
+  useRouter: () => ({ push: vi.fn(), replace: navigation.replace, back: vi.fn(), prefetch: vi.fn() }),
+}));
+
+const NOW = new Date(TEAM_RECRUITMENT_MSW.now);
+const FUTSAL_ID = '7e5a0000-0000-4000-8000-00000000f00d';
+const SOCCER_ID = '7e5a0000-0000-4000-8000-00000000500c';
+const SPORTS: V1Sport[] = [
+  { id: SOCCER_ID, name: '축구', levels: [], positionOptions: [{ code: 'GK', label: '골키퍼', goalkeeper: true }, { code: 'FW', label: '공격수', goalkeeper: false }] },
+  { id: FUTSAL_ID, name: '풋살', levels: [], positionOptions: [...TEAM_RECRUITMENT_MSW.positionOptions] },
+];
+const SEOUL = { id: 'region-seoul', name: '서울', parentId: null };
+const GANGSEO = { id: 'region-gangseo', name: '강서구', parentId: 'region-seoul' };
+
+function recruitingTeam(overrides: Partial<V1RecruitingTeam> & { recruitment?: V1RecruitingTeam['recruitment'] } = {}): V1RecruitingTeam {
+  return {
+    id: 'team-a',
+    teamId: 'team-a',
+    name: '종점FS',
+    sportName: '풋살',
+    sport: { sportId: FUTSAL_ID, name: '풋살' },
+    regionName: '서울 강서구',
+    memberCount: 12,
+    trustState: 'none',
+    joinPolicy: 'approval_required',
+    introductionPreview: '강서구 평일 풋살 팀이에요',
+    recruitment: {
+      positions: ['ala', 'pivo'],
+      message: '평일 저녁에 같이 뛸 아라 구해요',
+      startedAt: '2026-12-01T03:00:00.000Z',
+      endsAt: '2026-12-30T03:00:00.000Z',
+      myPositionMatch: true,
+    },
+    ...overrides,
+  };
+}
+
+describe('모집 카드 모델', () => {
+  it('내 주 포지션 코드를 전부 보내고, 안내 이름은 고른 종목(없으면 주 종목) 것을 쓴다', () => {
+    const profileSports = [
+      { sportId: SOCCER_ID, sportName: '축구', levelId: null, levelName: null, primary: false, preferredPosition: 'FW' },
+      { sportId: FUTSAL_ID, sportName: '풋살', levelId: null, levelName: null, primary: true, preferredPosition: 'ala' },
+    ];
+    expect(recruitingPreferences({ profileSports, masterSports: SPORTS, provinceId: SEOUL.id })).toEqual({
+      preferPositions: 'FW,ala',
+      preferRegionId: SEOUL.id,
+      myPositionLabel: '아라',
+    });
+    expect(recruitingPreferences({ profileSports, masterSports: SPORTS, sportId: SOCCER_ID }).myPositionLabel).toBe('공격수');
+    expect(recruitingPreferences({ profileSports: undefined, masterSports: SPORTS })).toEqual({
+      preferPositions: undefined,
+      preferRegionId: undefined,
+      myPositionLabel: undefined,
+    });
+  });
+
+  it('구하는 포지션·남은 날·셋째 줄을 만든다 — 한 줄 소개가 없으면 팀 소개, 3일 이하면 마감 임박', () => {
+    expect(toRecruitingCard(recruitingTeam(), SPORTS, NOW)).toEqual({
+      id: 'team-a',
+      name: '종점FS',
+      logoUrl: null,
+      myPosition: true,
+      positionsLabel: '아라·피보',
+      daysLeft: 23,
+      endingSoon: false,
+      note: '평일 저녁에 같이 뛸 아라 구해요',
+    });
+    const soon = toRecruitingCard(recruitingTeam({
+      recruitment: { positions: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-10T03:00:00.000Z', myPositionMatch: false },
+    }), SPORTS, NOW);
+    expect(soon).toMatchObject({ positionsLabel: '포지션 무관', daysLeft: 3, endingSoon: true, note: '강서구 평일 풋살 팀이에요', myPosition: false });
+    expect(toRecruitingCard(recruitingTeam({ recruitment: null }), SPORTS, NOW)).toBeNull();
+    expect(recruitingSeekingText('아라·피보')).toBe('아라·피보 구해요');
+    expect(recruitingSeekingText('포지션 무관')).toBe('포지션 무관');
+  });
+
+  it('팀 상세 카드는 이 팀 종목에서 내가 고른 주 포지션만 내 포지션으로 표시한다', () => {
+    const card = buildTeamRecruitCard(
+      { sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: ['ala', 'pivo'], message: ' 같이 뛰어요 ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' } },
+      SPORTS,
+      [{ sportId: FUTSAL_ID, sportName: '풋살', levelId: null, levelName: null, primary: true, preferredPosition: 'pivo' }],
+      NOW,
+    );
+    expect(card).toEqual({
+      daysLeft: 23,
+      endingSoon: false,
+      message: '같이 뛰어요',
+      positions: [
+        { code: 'ala', label: '아라', mine: false },
+        { code: 'pivo', label: '피보', mine: true },
+      ],
+    });
+    expect(buildTeamRecruitCard({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: null }, SPORTS, undefined, NOW)).toBeUndefined();
+  });
+});
+
+describe('모집 카드 화면', () => {
+  it('가로 줄은 머리 줄 수·전체 보기·내 포지션 안내와 카드를 그린다', () => {
+    const card = toRecruitingCard(recruitingTeam(), SPORTS, NOW)!;
+    render(<TeamRecruitingStrip strip={{ total: 12, cards: [card], moreHref: '/teams/recruiting', myPositionLabel: '아라' }} />);
+    const section = screen.getByRole('region', { name: '팀원 모집 중 12' });
+    expect(within(section).getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/teams/recruiting');
+    expect(within(section).getByText('내 포지션(아라)을 구하는 팀부터 보여 줘요')).toBeInTheDocument();
+    const teamLink = within(section).getByRole('link', { name: /종점FS/ });
+    expect(teamLink).toHaveAttribute('href', '/teams/team-a');
+    expect(teamLink).toHaveTextContent('내 포지션아라·피보 구해요평일 저녁에 같이 뛸 아라 구해요');
+    // 가로 줄 카드에는 남은 날을 싣지 않는다(목록 카드에만).
+    expect(teamLink).not.toHaveTextContent('일 남음');
+  });
+
+  it('팀 상세 카드는 남은 날·포지션·한 줄 소개를 보여 준다', () => {
+    render(<TeamRecruitCard card={{ daysLeft: 2, endingSoon: true, message: '같이 뛰어요', positions: [{ code: 'ala', label: '아라', mine: true }] }} />);
+    const section = screen.getByRole('region', { name: '팀원 모집 중' });
+    expect(within(section).getByText('2일 남음')).toHaveClass('tm-recruit-card-days-soon');
+    expect(within(section).getByRole('list', { name: '구하는 포지션' })).toHaveTextContent('내 포지션 · 아라');
+    expect(within(section).getByText('같이 뛰어요')).toBeInTheDocument();
+  });
+
+  it('포지션 무관이면 그 한 칸만 보인다', () => {
+    render(<TeamRecruitCard card={{ daysLeft: 20, endingSoon: false, message: '', positions: [] }} />);
+    expect(screen.getByRole('list', { name: '구하는 포지션' })).toHaveTextContent('포지션 무관');
+  });
+});
+
+describe('모집 목록 주소·필터 상태', () => {
+  it('팀 목록에서 싣고 온 종목(via=teams)은 필터 수에 세지 않는다', () => {
+    expect(countRecruitingFilters(readRecruitingListState(new URLSearchParams(`sportId=${FUTSAL_ID}&via=teams`)))).toBe(0);
+    expect(countRecruitingFilters(readRecruitingListState(new URLSearchParams(`sportId=${FUTSAL_ID}&regionId=${SEOUL.id}&positions=ala,pivo&deadline=within_7_days&sort=recent`)))).toBe(4);
+  });
+
+  it('조건 한 줄은 종목 · 지역 · 포지션(· 마감)이다', () => {
+    const state = readRecruitingListState(new URLSearchParams(`sportId=${FUTSAL_ID}&regionId=${SEOUL.id}`));
+    expect(recruitingConditionSummary(state, SPORTS, [SEOUL, GANGSEO])).toBe('풋살 · 서울 전체 · 모든 포지션');
+    const narrowed = readRecruitingListState(new URLSearchParams(`sportId=${FUTSAL_ID}&regionId=${GANGSEO.id}&positions=ala,pivo&deadline=within_7_days`));
+    expect(recruitingConditionSummary(narrowed, SPORTS, [SEOUL, GANGSEO])).toBe('풋살 · 강서구 · 아라·피보 · 7일 안에 마감');
+    expect(recruitingConditionSummary(readRecruitingListState(new URLSearchParams()), SPORTS, [])).toBe('모든 종목 · 전 지역 · 모든 포지션');
+  });
+
+  it('알 수 없는 정렬은 내 포지션 먼저로 읽고, 빈 값은 주소에서 뺀다', () => {
+    expect(readRecruitingListState(new URLSearchParams('sort=oops')).sort).toBe('my_position');
+    expect(buildRecruitingHref(new URLSearchParams('sort=recent&filter=1'), { sort: null, filter: null })).toBe('/teams/recruiting');
+    expect(buildRecruitingHref(new URLSearchParams(''), { deadline: 'within_7_days' })).toBe('/teams/recruiting?deadline=within_7_days');
+  });
+});
+
+describe('/teams/recruiting 화면', () => {
+  let server: ReturnType<typeof setupServer>;
+  const requests: URL[] = [];
+
+  beforeEach(() => {
+    vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    navigation.search = '';
+    navigation.replace.mockReset();
+    requests.length = 0;
+  });
+  afterEach(() => {
+    server?.close();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  function start(items: V1RecruitingTeam[]) {
+    server = setupServer(
+      http.get('*/api/v1/auth/me', () => HttpResponse.json({ status: 'error', statusCode: 401, code: 'UNAUTHORIZED', message: '로그인이 필요해요' }, { status: 401 })),
+      http.get('*/api/v1/master/sports', () => HttpResponse.json({ status: 'success', data: SPORTS })),
+      http.get('*/api/v1/master/regions', () => HttpResponse.json({ status: 'success', data: [SEOUL] })),
+      http.get('*/api/v1/teams/recruiting', ({ request }) => {
+        requests.push(new URL(request.url));
+        return HttpResponse.json({ status: 'success', data: { items, pageInfo: { nextCursor: null, hasNext: false, totalCount: items.length } } });
+      }),
+      http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
+    );
+    server.listen({ onUnhandledRequest: 'error' });
+  }
+
+  it('조건 한 줄·팀 수·남은 날이 붙은 카드를 그리고, 정렬을 바꾸면 주소를 바꾼다', async () => {
+    start([recruitingTeam(), recruitingTeam({ id: 'team-b', teamId: 'team-b', name: 'FC 노을', recruitment: { positions: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-09T03:00:00.000Z', myPositionMatch: false } })]);
+    render(withQuery(<TeamRecruitingListPageClient />));
+
+    expect(await screen.findByText('2팀')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '지금 조건: 모든 종목 · 전 지역 · 모든 포지션. 눌러서 바꾸기' })).toHaveAttribute('href', '/teams/recruiting?filter=1');
+    expect(screen.getByRole('link', { name: /종점FS/ })).toHaveTextContent('23일 남음');
+    const soon = screen.getByRole('link', { name: /FC 노을/ });
+    expect(within(soon).getByText(/2일 남음/)).toHaveClass('tm-recruit-card-days-soon');
+    expect(within(soon).getByText('포지션 무관')).toBeInTheDocument();
+    expect(requests[0].searchParams.get('sort')).toBe('my_position');
+
+    await userEvent.setup().selectOptions(screen.getByLabelText('정렬'), 'ending_soon');
+    expect(navigation.replace).toHaveBeenCalledWith('/teams/recruiting?sort=ending_soon', { scroll: false });
+  });
+
+  it('필터 시트 — 종목 전체면 포지션 대신 안내, 결과 수 버튼, 싣고 온 종목은 필터 수에 안 센다', async () => {
+    navigation.search = `sportId=${FUTSAL_ID}&via=teams&filter=1`;
+    start([recruitingTeam()]);
+    render(withQuery(<TeamRecruitingListPageClient />));
+
+    const sheet = await screen.findByRole('dialog', { name: '모집 필터' });
+    expect(await within(sheet).findByRole('link', { name: '1팀 보기' })).toHaveAttribute('href', `/teams/recruiting?sportId=${FUTSAL_ID}&via=teams`);
+    expect(within(sheet).getByRole('link', { name: '아라' })).toHaveAttribute('href', `/teams/recruiting?sportId=${FUTSAL_ID}&via=teams&filter=1&positions=ala`);
+    // 종목을 바꾸면 포지션을 비우고 via 도 뗀다.
+    expect(within(sheet).getByRole('link', { name: '축구' })).toHaveAttribute('href', `/teams/recruiting?sportId=${SOCCER_ID}&filter=1`);
+    expect(screen.getByRole('link', { name: '필터' })).not.toHaveTextContent(/\d/);
+    expect(requests[0].searchParams.get('sportId')).toBe(FUTSAL_ID);
+  });
+
+  it('종목을 고르지 않으면 포지션 칸에 안내를 보인다', async () => {
+    navigation.search = 'filter=1';
+    start([recruitingTeam()]);
+    render(withQuery(<TeamRecruitingListPageClient />));
+    const sheet = await screen.findByRole('dialog', { name: '모집 필터' });
+    expect(within(sheet).getByText('종목을 고르면 포지션으로 거를 수 있어요')).toBeInTheDocument();
+  });
+
+  it('모집 중인 팀이 없으면 빈 상태에서 팀 목록으로 보낸다', async () => {
+    start([]);
+    render(withQuery(<TeamRecruitingListPageClient />));
+    expect(await screen.findByText('지금 팀원을 모집 중인 팀이 없어요')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '팀 둘러보기' })).toHaveAttribute('href', '/teams');
+  });
+});
+
+function withQuery(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return <QueryClientProvider client={client}>{ui}</QueryClientProvider>;
+}

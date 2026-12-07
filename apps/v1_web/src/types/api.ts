@@ -974,6 +974,32 @@ export type V1Team = {
   };
   viewerRole?: string;
   viewerJoinState?: string;
+  /** 팀원 모집 중이면 그 요약, 아니면 null. 값이 없는 옛 응답(undefined)도 '모집 안 함'으로 읽는다. */
+  recruitment?: V1TeamRecruitmentSummary | null;
+};
+
+/** GET /teams/recruiting 항목 — 팀 목록 항목에 '내 포지션을 구하는지'가 붙는다. */
+export type V1RecruitingTeam = V1Team & {
+  recruitment: (V1TeamRecruitmentSummary & { myPositionMatch: boolean }) | null;
+};
+
+export type V1RecruitingSort = 'my_position' | 'ending_soon' | 'recent';
+
+/** GET /teams/recruiting 쿼리. positions·preferPositions 는 쉼표로 잇는다. */
+export type V1RecruitingTeamsQuery = {
+  sportId?: string;
+  regionId?: string;
+  positions?: string;
+  deadline?: 'within_7_days';
+  sort?: V1RecruitingSort;
+  preferPositions?: string;
+  preferRegionId?: string;
+  limit?: number;
+};
+
+export type V1RecruitingTeamsPage = {
+  items: V1RecruitingTeam[];
+  pageInfo: { nextCursor: string | null; hasNext: boolean; totalCount: number };
 };
 
 export type V1MyTeam = {

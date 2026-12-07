@@ -30,7 +30,8 @@ const districtId = `${PREFIX}-district`;
 const otherCityId = `${PREFIX}-other-city`;
 const DAY = 24 * 60 * 60 * 1000;
 
-let sportId = `${PREFIX}-sport`;
+// 목록 조회의 sportId 는 UUID 로 검사한다 — 이 스위트가 종목을 만들 때도 UUID 를 쓴다(빈 DB 의 CI 에서 400 이 났다).
+let sportId = '7e5a0000-0000-4000-8000-00000000f00d';
 let sportOwnedByThisSuite = false;
 
 describe('팀원 모집 계약', () => {

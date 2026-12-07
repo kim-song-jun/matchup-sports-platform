@@ -92,8 +92,7 @@ struct HomeWidgetView: View {
                                                          Color(red: 34 / 255, green: 43 / 255, blue: 74 / 255)],
                                                 startPoint: .topLeading, endPoint: .bottomTrailing)
     private var background: some View {
-        // 작은 위젯만 흰 테두리를 둔다 — 중간 위젯은 테두리 없이.
-        Self.backgroundColor.overlay { if small { ContainerRelativeShape().strokeBorder(.white.opacity(0.28), lineWidth: 1) } }
+        Self.backgroundColor.overlay(ContainerRelativeShape().strokeBorder(.white.opacity(0.28), lineWidth: 1))
     }
     /// 시안의 글씨 크기를 그대로 쓴다(Dynamic Type 은 위젯 칸이 고정이라 따르지 않는다).
     private func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
@@ -145,9 +144,13 @@ struct HomeWidgetView: View {
         } else if let note = WidgetPresentation.startNote(g) { Text(note) }
         else { Text(" ") }
     }
+    /// 팀 아래 한 줄 — 「파울 3  ▮1  ▮0」(카드는 색 막대). 상자·테두리 없이 작은 글씨로.
     private func chip(_ fouls: Int, _ yellow: Int, _ red: Int) -> some View {
-        Text(WidgetFormat.statChip(fouls: fouls, yellow: yellow, red: red)).font(font(11, .bold)).lineLimit(1).minimumScaleFactor(0.75).padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, minHeight: 26).background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 9))
+        HStack(spacing: 8) {
+            Text("파울 \(fouls)")
+            HStack(spacing: 3) { RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 245 / 255, green: 197 / 255, blue: 24 / 255)).frame(width: 7, height: 10); Text("\(yellow)") }
+            HStack(spacing: 3) { RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 239 / 255, green: 68 / 255, blue: 68 / 255)).frame(width: 7, height: 10); Text("\(red)") }
+        }.font(font(10, .semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 22)
     }
     @ViewBuilder private func smallLive(_ g: WidgetModel.Live) -> some View {
         HStack(spacing: 4) {

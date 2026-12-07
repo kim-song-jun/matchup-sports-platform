@@ -50,8 +50,6 @@ enum WidgetFormat {
     }
     static func minuteMark(_ elapsed: Int64) -> String { "\(elapsed / 60_000)'" }
     static func restFor(_ start: Int64, now: Int64) -> String { start < 0 ? "휴식 중" : "\(max(0, (now - start) / 60_000))분째 휴식" }
-    /// 팀 아래 칩 — 「파울 2 · 노랑 1 · 빨강 0」.
-    static func statChip(fouls: Int, yellow: Int, red: Int) -> String { "파울 \(fouls) · 노랑 \(yellow) · 빨강 \(red)" }
     static func score(_ score: WidgetModel.Score?) -> String { score.map { "\($0.mine):\($0.opponent)" } ?? "—:—" }
 }
 

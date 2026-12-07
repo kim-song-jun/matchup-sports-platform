@@ -27,10 +27,6 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(WidgetFormat.minuteMark(12 * 60000 + 59000), "12'")
         XCTAssertEqual(WidgetFormat.restFor(now - 8 * 60000 - 5000, now: now), "8분째 휴식")
     }
-    func testStatChipAndroidValues() {
-        XCTAssertEqual(WidgetFormat.statChip(fouls: 2, yellow: 1, red: 0), "파울 2 · 노랑 1 · 빨강 0")
-        XCTAssertEqual(WidgetFormat.statChip(fouls: 0, yellow: 0, red: 0), "파울 0 · 노랑 0 · 빨강 0")
-    }
     func testPriorityAndroidValues() {
         let p = WidgetModel.Schedule(scheduleId: "p", startAt: now + 3 * 3600000, canRespond: true)
         let s = WidgetModel.Schedule(scheduleId: "s", startAt: now + 4 * 3600000)

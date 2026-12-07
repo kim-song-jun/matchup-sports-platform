@@ -2,13 +2,10 @@
 <!-- Widget picker preview (previewLayout): a fixed in-play sample of widget_medium_live. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_bg" android:orientation="vertical"
+    android:background="@drawable/widget_bg_flat" android:orientation="vertical"
     android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="16dp" android:paddingBottom="16dp">
-    <LinearLayout android:paddingStart="6dp" android:paddingEnd="6dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-        <ImageView android:layout_width="7dp" android:layout_height="7dp" android:src="@drawable/widget_dot_live" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="5dp" android:singleLine="true"
-            android:text="LIVE · 후반 12' · 주말 리그" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
-    </LinearLayout>
+    <TextView android:paddingStart="6dp" android:paddingEnd="6dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true"
+        android:text="주말 리그 · 한강 풋살장" android:textColor="#E6FFFFFF" android:textSize="11sp" android:textStyle="bold" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
             <TextView android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/widget_mark_bg" android:gravity="center"
@@ -16,8 +13,12 @@
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="우리 팀"
                 android:textColor="#FFFFFFFF" android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="6dp" android:paddingEnd="6dp"
-            android:text="2:1" android:textColor="#FFFFFFFF" android:textSize="32sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_horizontal" android:orientation="vertical">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="● LIVE" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingStart="6dp" android:paddingEnd="6dp"
+                android:text="2:1" android:textColor="#FFFFFFFF" android:textSize="32sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="후반 12'" android:textColor="#E6FFFFFF" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
             <TextView android:layout_width="34dp" android:layout_height="34dp" android:background="@drawable/widget_mark_bg" android:gravity="center"
                 android:text="상" android:textColor="#FFFFFFFF" android:textSize="13sp" android:textStyle="bold" />
@@ -26,9 +27,9 @@
         </LinearLayout>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="26dp" android:orientation="horizontal">
-        <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/widget_belt_bg" android:gravity="center"
-            android:singleLine="true" android:text="⚽ 김팀밋 23'" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
-        <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@drawable/widget_belt_bg" android:gravity="center"
-            android:singleLine="true" android:text="⚽ 이상대 31'" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+        <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/widget_chip_bg" android:gravity="center"
+            android:singleLine="true" android:text="파울 2 · 노랑 1 · 빨강 0" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+        <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@drawable/widget_chip_bg" android:gravity="center"
+            android:singleLine="true" android:text="파울 3 · 노랑 0 · 빨강 0" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

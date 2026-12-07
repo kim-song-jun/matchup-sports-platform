@@ -1,6 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import { parseOfficialScore } from '../game-operations/parse-official-score';
+import type { GamePeriodClockRow } from '../games/public-records/public-clock';
 import { tallyLiveScore } from '../games/public-records/public-live-score';
+import { parseCardColor } from '../games/public-records/participant-name-gating';
+import { resolveTeamFoulPeriod, tallyTeamFouls, type TeamFoulEventRow } from '../games/public-records/public-team-fouls';
 
 /** 진행 중인 경기는 시작한 지 이만큼까지만 보여준다 — 운영자가 종료를 깜빡한 경기가 위젯에 계속 남지 않게(대부분 30분 안에 끝난다). */
 export const WIDGET_LIVE_MAX_AGE_MS = 12 * 60 * 60 * 1_000;
@@ -59,6 +62,41 @@ export function tallyGameScore(
 ): { home: number; away: number } {
   const sideKeyById = new Map(game.sides.map((side) => [side.id, side.sideKey] as const));
   return game.sharedRecord !== null ? tallySharedRecordGoals(game.sharedRecord.goals, sideKeyById) : tallyLiveScore(events, sideKeyById);
+}
+
+/** 위젯 실시간 화면의 파울·카드 — 전광판과 같은 숫자(우리 팀 기준). */
+export interface WidgetStats {
+  /** 팀 파울 — 전광판처럼 지금(또는 가장 최근에 시작한) 피리어드의 개수. */
+  fouls: WidgetPerspectiveScore;
+  /** 경기 전체의 경고·퇴장 카드 장수(되돌린 카드는 뺀다). */
+  yellow: WidgetPerspectiveScore;
+  red: WidgetPerspectiveScore;
+}
+
+/**
+ * 한 경기의 파울·카드. 기록이 없으면 전부 0이다(친선 공유 기록은 파울·카드를 담지 않는다).
+ * 파울은 `tallyTeamFouls`(전광판·운영 콘솔과 같은 규칙), 카드는 공개 경기 화면과 같이 `parseCardColor` 로 센다.
+ */
+export function tallyGameStats(
+  sides: ReadonlyArray<{ id: string; sideKey: 'HOME' | 'AWAY' }>,
+  periods: readonly GamePeriodClockRow[],
+  events: readonly TeamFoulEventRow[],
+  mineSideKey: 'HOME' | 'AWAY',
+): WidgetStats {
+  const sideKeyById = new Map(sides.map((side) => [side.id, side.sideKey] as const));
+  const period = resolveTeamFoulPeriod(periods);
+  const fouls = period === null ? { home: 0, away: 0 } : tallyTeamFouls(events, sideKeyById, period);
+  const reversed = new Set(events.map((event) => event.reversesEventId).filter((id): id is string => id !== null));
+  const yellow = { home: 0, away: 0 };
+  const red = { home: 0, away: 0 };
+  for (const event of events) {
+    if (event.type !== 'CARD' || event.sideId === null || reversed.has(event.id)) continue;
+    const color = parseCardColor(event.payload);
+    const key = sideKeyById.get(event.sideId);
+    if (color === null || key === undefined) continue;
+    (color === 'RED' ? red : yellow)[key === 'HOME' ? 'home' : 'away'] += 1;
+  }
+  return { fouls: perspectiveScore(fouls, mineSideKey), yellow: perspectiveScore(yellow, mineSideKey), red: perspectiveScore(red, mineSideKey) };
 }
 
 /** 홈·원정 득점을 우리 팀 기준으로 뒤집는다. */

@@ -11,11 +11,11 @@ struct WidgetModel: Codable, Sendable, Equatable {
         var pausedAt: Int64 = -1
         var restStartedAt: Int64 = -1
     }
-    struct Scorer: Codable, Sendable, Equatable {
-        var side: String
-        var name: String?
-        var minute: Int?
-        var ownGoal = false
+    /// 팀 파울(지금 구간)과 카드 장수 — 우리 팀 기준. 기록이 없으면 0.
+    struct Stats: Codable, Sendable, Equatable {
+        var fouls = Score(mine: 0, opponent: 0)
+        var yellow = Score(mine: 0, opponent: 0)
+        var red = Score(mine: 0, opponent: 0)
     }
     struct Live: Codable, Sendable, Equatable {
         var gameId = ""
@@ -29,7 +29,7 @@ struct WidgetModel: Codable, Sendable, Equatable {
         var score: Score?
         var penalties: Score?
         var period: Period?
-        var scorers: [Scorer] = []
+        var stats: Stats? = nil
         var endedAt: Int64? = nil
         /// 경기 시작(예정) 시각(ms). 경기 시계가 없는 팀 매치에서 시작 시각을 보여 주는 데 쓴다.
         var startedAt: Int64? = nil
@@ -116,15 +116,12 @@ struct WidgetModel: Codable, Sendable, Equatable {
             let period = p.map { Period(number: $0["number"] as? Int ?? 1, phase: string($0, "phase") ?? "RUNNING",
                                        startedAt: millis($0, "startedAt"), pausedMs: $0["pausedMs"] as? Int64 ?? 0,
                                        pausedAt: millis($0, "pausedAt"), restStartedAt: millis($0, "restStartedAt")) }
-            let scorers = objects(o["scorers"]).map {
-                Scorer(side: string($0, "side") ?? "OPPONENT", name: string($0, "name"),
-                       minute: ($0["minute"] as? Int).flatMap { $0 < 0 ? nil : $0 }, ownGoal: $0["ownGoal"] as? Bool ?? false)
-            }
+            let stats = (o["stats"] as? [String: Any]).map { Stats(fouls: score($0["fouls"]) ?? .init(mine: 0, opponent: 0), yellow: score($0["yellow"]) ?? .init(mine: 0, opponent: 0), red: score($0["red"]) ?? .init(mine: 0, opponent: 0)) }
             return Live(gameId: string(o, "gameId") ?? "", teamName: string(o, "teamName") ?? "",
                         teamLogoUrl: string(o, "teamLogoUrl"), opponentName: string(o, "opponentName"),
                         opponentLogoUrl: string(o, "opponentLogoUrl"), competitionName: string(o, "competitionName"),
                         venueName: string(o, "venueName"), state: string(o, "state") ?? "LIVE", score: score(o["score"]),
-                        penalties: score(o["penalties"]), period: period, scorers: scorers,
+                        penalties: score(o["penalties"]), period: period, stats: stats,
                         endedAt: (o["endedAt"] as? NSNumber).flatMap { String(cString: $0.objCType) == "c" ? nil : WidgetMilliseconds.valid($0.int64Value) },
                         startedAt: WidgetMilliseconds.valid(millis(o, "startedAt")))
         }

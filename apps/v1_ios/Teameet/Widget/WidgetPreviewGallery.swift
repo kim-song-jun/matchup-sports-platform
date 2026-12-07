@@ -13,7 +13,7 @@ struct WidgetPreviewGallery: View {
         let state = args.last ?? "live"
         let now = WidgetFormat.now
         let schedule = WidgetModel.Schedule(scheduleId: "sample", teamName: "한강 로버스", title: "팀 훈련", type: "TRAINING", startAt: now + 7 * 3600000, rsvpDeadlineAt: now + 3 * 3600000, placeName: "한강 구장", goingCount: 8, capacity: 12, canRespond: true)
-        var game = WidgetModel.Live(teamName: "한강 로버스", opponentName: "마포 레인저스", competitionName: state == "teammatch" ? nil : "서울 나이트 풋살 리그", venueName: "한강 풋살장", state: state == "ended" || state == "penalties" ? "ENDED" : state == "paused" ? "PAUSED" : "LIVE", score: .init(mine: 2, opponent: 1), period: .init(number: 2, phase: "RUNNING", startedAt: now - 12 * 60000), scorers: [.init(side: "MINE", name: "김OO", minute: 5), .init(side: "OPPONENT", name: nil, minute: 17)])
+        var game = WidgetModel.Live(teamName: "한강 로버스", opponentName: "마포 레인저스", competitionName: state == "teammatch" ? nil : "서울 나이트 풋살 리그", venueName: "한강 풋살장", state: state == "ended" || state == "penalties" ? "ENDED" : state == "paused" ? "PAUSED" : "LIVE", score: .init(mine: 2, opponent: 1), period: .init(number: 2, phase: "RUNNING", startedAt: now - 12 * 60000), stats: .init(fouls: .init(mine: 3, opponent: 4), yellow: .init(mine: 1, opponent: 0), red: .init(mine: 0, opponent: 1)))
         game.teamLogoUrl = Self.logos.0
         game.opponentLogoUrl = Self.logos.1
         if state == "halftime" { game.period?.phase = "HALFTIME"; game.period?.restStartedAt = now - 8 * 60000 }
@@ -21,7 +21,7 @@ struct WidgetPreviewGallery: View {
         if state == "ended" || state == "penalties" || state == "teammatch" { game.period = nil }
         if state == "penalties" { game.score = .init(mine: 1, opponent: 1); game.penalties = .init(mine: 4, opponent: 3) }
         if state == "teammatch" { game.startedAt = now - 20 * 60000 }
-        if state == "nogoal" { game.scorers = []; game.score = .init(mine: 0, opponent: 0) }
+        if state == "nogoal" { game.stats = nil; game.score = .init(mine: 0, opponent: 0) }
         let model: WidgetModel = switch state {
         case "pending": .init(pending: [schedule])
         case "schedule": .init(schedules: [

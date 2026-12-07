@@ -1,4 +1,4 @@
-import { endedGameScore, matchResult, perspectiveScore, readEndedResult, readPeriod, tallyGameScore, tallySharedRecordGoals } from './widget-home';
+import { endedGameScore, matchResult, perspectiveScore, readEndedResult, readPeriod, tallyGameScore, tallyGameStats, tallySharedRecordGoals } from './widget-home';
 
 describe('readEndedResult', () => {
   it('홈이면 그대로, 원정이면 뒤집어서 우리 팀 기준으로 읽는다', () => {
@@ -112,5 +112,36 @@ describe('matchResult · 승무패', () => {
     expect(matchResult({ mine: 1, opponent: 1 }, { mine: 4, opponent: 3 })).toBe('WIN');
     expect(matchResult({ mine: 1, opponent: 1 }, { mine: 2, opponent: 5 })).toBe('LOSE');
     expect(matchResult({ mine: 1, opponent: 1 }, { mine: 3, opponent: 3 })).toBe('DRAW');
+  });
+});
+
+describe('tallyGameStats · 파울과 카드', () => {
+  const sides = [{ id: 'h', sideKey: 'HOME' as const }, { id: 'a', sideKey: 'AWAY' as const }];
+  const periods = [{ number: 2, state: 'LIVE' as const, startedAt: new Date(), pausedTotalMs: 0, pausedAt: null }];
+  const ev = (id: string, type: 'FOUL' | 'CARD' | 'CORRECTION', sideId: string, period: number, sequence: number, payload: object = {}, reversesEventId: string | null = null) =>
+    ({ id, type, sideId, period, sequence, participantId: null, payload, reversesEventId }) as never;
+
+  it('기록이 없으면 전부 0이다', () => {
+    expect(tallyGameStats(sides, [], [], 'HOME')).toEqual({ fouls: { mine: 0, opponent: 0 }, yellow: { mine: 0, opponent: 0 }, red: { mine: 0, opponent: 0 } });
+  });
+
+  it('파울은 지금 피리어드만, 카드는 경기 전체를 우리 팀 기준으로 센다(되돌린 카드는 뺀다)', () => {
+    const events = [
+      ev('f1', 'FOUL', 'h', 1, 1), // 전반 파울 — 후반 개수에 안 든다
+      ev('f2', 'FOUL', 'h', 2, 2),
+      ev('f3', 'FOUL', 'a', 2, 3),
+      ev('y1', 'CARD', 'a', 1, 4, { card: 'YELLOW' }), // 카드 1장 = 파울 1개(후반이 아니라 전반 것)
+      ev('y2', 'CARD', 'a', 2, 5, { card: 'YELLOW' }),
+      ev('r1', 'CARD', 'h', 2, 6, { card: 'RED' }),
+      ev('rv', 'CARD', 'a', 2, 7, { card: 'YELLOW' }),
+      ev('undo', 'CORRECTION', 'a', 2, 8, {}, 'rv'),
+    ];
+    // 우리가 원정이면 숫자가 뒤집힌다.
+    const away = tallyGameStats(sides, periods, events, 'AWAY');
+    expect(away.yellow).toEqual({ mine: 2, opponent: 0 });
+    expect(away.red).toEqual({ mine: 0, opponent: 1 });
+    // 후반 파울: 홈 = 파울 1 + 레드 1, 원정 = 파울 1 + 옐로 1(되돌린 옐로는 뺀다).
+    expect(tallyGameStats(sides, periods, events, 'HOME').fouls).toEqual({ mine: 2, opponent: 2 });
+    expect(tallyGameStats(sides, periods, events, 'HOME').yellow).toEqual({ mine: 0, opponent: 2 });
   });
 });

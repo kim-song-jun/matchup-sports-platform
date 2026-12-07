@@ -24,6 +24,8 @@ import {
   type WidgetMatchResult,
   type WidgetPeriod,
   type WidgetPerspectiveScore,
+  type WidgetStats,
+  tallyGameStats,
 } from './widget-home';
 
 export type WidgetResponseStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED';
@@ -53,6 +55,8 @@ export interface WidgetLiveGame {
   penalties: WidgetPerspectiveScore | null;
   /** 현재 구간(전반·후반 등)과 시간 계산에 필요한 값. 진행 중이 아니거나 구간 기록이 없는 경기는 null. */
   period: WidgetPeriod | null;
+  /** 팀 파울과 카드 장수(우리 팀 기준, 기록이 없으면 0). 점수를 가린 경기는 null — 카드 수가 점수를 흘리지 않게. */
+  stats: WidgetStats | null;
   /** 한 골씩 시간순(분을 모르는 골은 뒤). 점수를 가린 경기는 빈 배열. 이름 규칙은 `WidgetScorersService`. */
   scorers: WidgetScorer[];
 }
@@ -383,14 +387,10 @@ export class WidgetHomeService {
     const liveEnabled = await isPublicLiveEnabled(this.prisma);
     const opponentTeamIds = games.flatMap((game) => game.sides.flatMap((side) => (side.teamId !== null && !teamIdSet.has(side.teamId) ? [side.teamId] : [])));
     const logos = await this.opponentLogos([...new Set(opponentTeamIds)]);
-    const running = games.filter((game) => game.state !== 'ENDED');
-    const events =
-      running.length === 0
-        ? []
-        : await this.prisma.v1GameEvent.findMany({
-            where: { gameId: { in: running.map((game) => game.id) }, OR: [{ type: { in: ['GOAL', 'OWN_GOAL'] } }, { reversesEventId: { not: null } }] },
-            select: { id: true, gameId: true, type: true, sideId: true, reversesEventId: true },
-          });
+    const events = await this.prisma.v1GameEvent.findMany({
+      where: { gameId: { in: games.map((game) => game.id) }, OR: [{ type: { in: ['GOAL', 'OWN_GOAL', 'CARD', 'FOUL'] } }, { reversesEventId: { not: null } }] },
+      select: { id: true, gameId: true, type: true, sideId: true, reversesEventId: true, period: true, sequence: true, participantId: true, payload: true },
+    });
 
     const items: WidgetLiveGame[] = [];
     const scorerGames: WidgetScorerGame[] = [];
@@ -429,6 +429,7 @@ export class WidgetHomeService {
         score,
         penalties,
         period: state === 'ENDED' ? null : readPeriod(game.state, game.periods),
+        stats: score === null ? null : tallyGameStats(game.sides, game.periods, events.filter((event) => event.gameId === game.id), mine.sideKey),
         scorers: [],
       });
       // 점수를 보여 줄 수 있는 경기만 득점자도 — 점수를 가린 경기(`status_only` 등)는 골 요약도 가린다.

@@ -24,8 +24,6 @@ final class WidgetRenderer {
     static final String EXTRA_SCHEDULE_ID = "scheduleId";
     static final String EXTRA_STATUS = "status";
     static final String EXTRA_FROM_CARD = "fromCard";
-    /** 한 띠에 넣는 최근 골 수 — 넘기면 오래된 골부터 빠진다(위젯은 가볍게). */
-    private static final int MAX_BELT_ITEMS = 12;
 
     private WidgetRenderer() {}
 
@@ -60,30 +58,22 @@ final class WidgetRenderer {
     private static RemoteViews mediumLive(Context context, WidgetModel.Live live, long now, Map<String, Bitmap> logos) {
         RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_medium_live);
         Header header = header(live, now);
+        boolean teamMatch = live.competitionName == null || live.competitionName.isEmpty();
+        String top = (teamMatch ? "팀 매치" : live.competitionName) + (live.venueName == null ? "" : " · " + live.venueName);
+        rv.setTextViewText(R.id.m_head, top);
         rv.setImageViewResource(R.id.m_dot, dot(header));
-        rv.setTextViewText(R.id.m_head, header.text);
+        rv.setTextViewText(R.id.m_status, header.status);
+        rv.setTextViewText(R.id.m_period, header.below);
         clock(rv, R.id.m_clock, header);
-        rv.setViewVisibility(R.id.m_place, live.venueName == null ? View.GONE : View.VISIBLE);
-        if (live.venueName != null) rv.setTextViewText(R.id.m_place, live.venueName);
         rv.setTextViewText(R.id.m_score, live.scoreVisible() ? fadedColon(live.mine, live.opponent) : "vs");
         logo(rv, R.id.m_logo1, logos.get(live.teamLogoUrl));
         logo(rv, R.id.m_logo2, logos.get(live.opponentLogoUrl));
         rv.setTextViewText(R.id.m_name1, live.teamName);
         rv.setTextViewText(R.id.m_name2, live.opponentName == null ? "상대팀" : live.opponentName);
-
-        List<String> mine = new ArrayList<>();
-        List<String> theirs = new ArrayList<>();
-        for (WidgetModel.Scorer s : live.scorers) (s.mine ? mine : theirs).add(WidgetFormat.scorerLine(s));
-        if (mine.isEmpty() && theirs.isEmpty()) {
-            fillBelt(context, rv, R.id.m_flip1, R.id.m_text1, java.util.Collections.singletonList("아직 득점이 없어요"), false);
-            rv.setViewVisibility(R.id.m_belt2, View.GONE);
-        } else {
-            rv.setViewVisibility(R.id.m_belt2, View.VISIBLE);
-            fillBelt(context, rv, R.id.m_flip1, R.id.m_text1, mine, true);
-            fillBelt(context, rv, R.id.m_flip2, R.id.m_text2, theirs, true);
-            rv.setViewVisibility(R.id.m_belt1, mine.isEmpty() ? View.INVISIBLE : View.VISIBLE);
-            rv.setViewVisibility(R.id.m_belt2, theirs.isEmpty() ? View.INVISIBLE : View.VISIBLE);
-        }
+        WidgetModel.Stats st = live.stats;
+        // 기록이 없거나(옛 서버·점수를 가린 경기) 0이면 전부 0으로 보여 준다.
+        rv.setTextViewText(R.id.m_chip1, WidgetFormat.statChip(st == null ? 0 : st.foulsMine, st == null ? 0 : st.yellowMine, st == null ? 0 : st.redMine));
+        rv.setTextViewText(R.id.m_chip2, WidgetFormat.statChip(st == null ? 0 : st.foulsOpponent, st == null ? 0 : st.yellowOpponent, st == null ? 0 : st.redOpponent));
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 10));
         return rv;
     }
@@ -119,6 +109,9 @@ final class WidgetRenderer {
     private static final class Header {
         String text;
         String shortText;
+        /** 중간 위젯 점수 위 글자(LIVE·하프타임…)와 점수 아래 글자(구간·휴식…). */
+        String status;
+        String below;
         boolean amber;
         /** 시계를 켜면 그 기준 시각(SystemClock.elapsedRealtime 기준), 아니면 -1. */
         long clockBase = -1;
@@ -134,10 +127,14 @@ final class WidgetRenderer {
             String penalties = live.hasPenalties ? "승부차기 " + live.penaltyMine + ":" + live.penaltyOpponent : null;
             h.text = "종료" + league + (penalties == null ? "" : " · " + penalties);
             h.shortText = penalties == null ? "종료 · 경기 종료" : "종료 · PK " + live.penaltyMine + ":" + live.penaltyOpponent;
+            h.status = "종료";
+            h.below = penalties == null ? "경기 종료" : penalties;
         } else if (p != null && "HALFTIME".equals(p.phase)) {
             h.amber = true;
             h.text = "하프타임" + league + " · 휴식";
             h.shortText = "하프타임";
+            h.status = "하프타임";
+            h.below = "휴식";
             if (p.restStartedAtMs >= 0) h.clockBase = SystemClock.elapsedRealtime() - Math.max(0, now - p.restStartedAtMs);
         } else if ("PAUSED".equals(live.state) || (p != null && "PAUSED".equals(p.phase))) {
             h.amber = true;
@@ -145,11 +142,15 @@ final class WidgetRenderer {
             String when = p == null ? "" : " · " + WidgetFormat.periodName(p.number) + (elapsed >= 0 ? " " + WidgetFormat.minuteMark(elapsed) : "");
             h.text = "일시정지" + league + when;
             h.shortText = "일시정지";
+            h.status = "일시정지";
+            h.below = p == null ? "" : WidgetFormat.periodName(p.number) + (elapsed >= 0 ? " " + WidgetFormat.minuteMark(elapsed) : "");
         } else {
             long elapsed = WidgetFormat.elapsedMs(p, now);
             // 팀 매치는 경기 시계가 없어서 구간·시간 대신 시작 시각을 보여 준다.
             String start = p == null && teamMatch && live.startedAtMs >= 0 ? WidgetFormat.clock(live.startedAtMs) + " 시작" : null;
             h.text = "LIVE" + league + (p != null ? " · " + WidgetFormat.periodName(p.number) : start != null ? " · " + start : "");
+            h.status = "LIVE";
+            h.below = p != null ? WidgetFormat.periodName(p.number) : start != null ? start : "";
             h.shortText = "LIVE" + (p != null ? " · " + WidgetFormat.periodName(p.number) : start != null ? " · " + start : "");
             if (elapsed >= 0) h.clockBase = SystemClock.elapsedRealtime() - elapsed;
         }
@@ -168,30 +169,6 @@ final class WidgetRenderer {
         }
         rv.setViewVisibility(id, View.VISIBLE);
         rv.setChronometer(id, h.clockBase, "%s", true);
-    }
-
-    /**
-     * 득점 띠(중간 위젯)에 채운다. 두 줄 이상일 때만 ViewFlipper 로 넘기고, 한 줄이면 가만히 고정된 글자로 보여 준다
-     * (ViewFlipper 는 자식이 하나여도 주기마다 같은 칸을 다시 밀어 넣어서 혼자 움직이는 것처럼 보였다).
-     */
-    private static void fillBelt(Context context, RemoteViews rv, int flipperId, int textId, List<String> lines, boolean withBall) {
-        rv.removeAllViews(flipperId);
-        int from = Math.max(0, lines.size() - MAX_BELT_ITEMS);
-        List<String> shown = lines.subList(from, lines.size());
-        boolean scroll = shown.size() >= 2;
-        rv.setViewVisibility(flipperId, scroll ? View.VISIBLE : View.GONE);
-        rv.setViewVisibility(textId, scroll || shown.isEmpty() ? View.GONE : View.VISIBLE);
-        if (scroll) {
-            for (String line : shown) rv.addView(flipperId, beltItem(context, withBall ? "⚽ " + line : line));
-        } else if (!shown.isEmpty()) {
-            rv.setTextViewText(textId, withBall ? "⚽ " + shown.get(0) : shown.get(0));
-        }
-    }
-
-    private static RemoteViews beltItem(Context context, String text) {
-        RemoteViews item = new RemoteViews(context.getPackageName(), R.layout.widget_belt_item);
-        item.setTextViewText(R.id.belt_text, text);
-        return item;
     }
 
     // ── 응답 대기 ───────────────────────────────────────────────────────────────

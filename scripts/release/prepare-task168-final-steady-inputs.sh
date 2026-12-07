@@ -61,6 +61,7 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-07: additive V1TournamentGroupPhase.round128 (20261207090000_v1_tournament_group_phase_round128); M11 remains unchanged.
 # 2026-12-07: additive V1TeamRecruitment (20261207100000_v1_team_recruitments); M11 remains unchanged.
 [[ ( "$schema_sha" == 3e0c7a98a7bea0425e48437ca6fd98c309d978a40a8e05a4144d4e51ee07f90d \
+  || "$schema_sha" == f419153da99ef5650d472b280a319ecb910192519e238eabcc88ca04e8e74fbb \
   || "$schema_sha" == 78f9430c0ce27da3b8b24207987ad2128d40e5865bf695637440d018484935c6 \
   || "$schema_sha" == 8f61189abd93224f4416733179af656caa3d7bbb56d3a6a8486b13ffddf9caa8 \
   || "$schema_sha" == 393c75466c201902e71d400f9af76f4c0184add02a14543561c61371ceec847f \

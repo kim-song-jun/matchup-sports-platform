@@ -69,6 +69,8 @@
   --teal700: #096d72; /* teal500(#0eb8c0)은 자신의 teal50 배경 위 2.43:1로 AA(4.5:1) 미달 —
      blue700/green700과 동일하게 같은 색상(hue 183°)을 유지한 채 명도만 낮춘 짙은 버전을
      텍스트 전용 토큰으로 추가(teal50 배경 위 5.49:1, 흰 배경 위 6.10:1 통과). */
+  --purple500: #8b5cf6; /* 팀 일정 친선 종류 색(달력 점·줄 막대 전용, 글자에는 쓰지 않는다). 회색은 비활성처럼
+     읽힌다는 제보로 2026-12-07 추가 — 흰 배경 4.2:1, 다크 표면에서도 3:1 이상이라 그래픽 대비(1.4.11)를 넘는다. */
   --grey50: #f9fafb;
   --grey100: #f2f4f6;
   --grey150: #eaedf0;
@@ -6317,6 +6319,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-cal-dot-grey { background: var(--grey500); }
 .tm-team-cal-dot-orange { background: var(--orange500); }
 .tm-team-cal-dot-teal { background: var(--teal500); }
+.tm-team-cal-dot-purple { background: var(--purple500); }
 .tm-team-cal-dot-yellow { background: var(--yellow500); }
 
 .tm-team-cal-toggle {
@@ -6481,7 +6484,25 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   gap: var(--spacing-2);
 }
 
-/* [참석]·[불참] — 같은 폭 두 칸. "응답 전"은 첫 줄 오른쪽 배지(응답한 뒤의 내 응답 배지와 같은 자리)로 올렸다. */
+/* 응답 전 상자 — 「참석할 수 있어요?」 + 같은 무게의 [✓ 참석]·[✕ 불참]. 응답하면 상자는 사라지고 내 응답 배지가 첫 줄에 붙는다. */
+.tm-team-cal-ask {
+  display: grid;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  border-radius: var(--radius-control);
+  background: var(--grey50);
+}
+
+.tm-team-cal-ask-question {
+  margin: 0;
+  color: var(--text-body);
+}
+
+.tm-team-cal-ask .tm-btn {
+  gap: var(--spacing-1);
+}
+
+/* [참석]·[불참] — 같은 폭 두 칸. */
 .tm-team-cal-answer {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

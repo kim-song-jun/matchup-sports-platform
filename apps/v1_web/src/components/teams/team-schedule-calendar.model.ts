@@ -31,11 +31,14 @@ export const TEAM_CALENDAR_KIND_LABEL: Record<TeamCalendarKind, string> = {
   EVENT: '이벤트',
 };
 
-/** 종류 색(배지·달력 점이 같이 쓴다). 대회 파랑·리그 초록·친선 회색은 팀 경기 종류 배지와 같다. */
-export const TEAM_CALENDAR_KIND_TONE: Record<TeamCalendarKind, 'blue' | 'green' | 'grey' | 'orange' | 'teal' | 'yellow'> = {
+/**
+ * 종류 색(줄 막대·달력 점이 같이 쓴다). 대회 파랑·리그 초록은 팀 경기 종류 배지와 같다. 친선은 회색이면 비활성처럼 읽힌다는
+ * 제보로 보라다(2026-12-07 사용자 확정 시안).
+ */
+export const TEAM_CALENDAR_KIND_TONE: Record<TeamCalendarKind, 'blue' | 'green' | 'purple' | 'orange' | 'teal' | 'yellow'> = {
   TOURNAMENT: 'blue',
   LEAGUE: 'green',
-  FRIENDLY: 'grey',
+  FRIENDLY: 'purple',
   INTERNAL: 'orange',
   TRAINING: 'teal',
   EVENT: 'yellow',
@@ -62,7 +65,7 @@ export type TeamCalendarScheduleEntry = EntryBase & {
 export type TeamCalendarGameEntry = EntryBase & {
   source: 'game';
   game: V1TeamUpcomingGame;
-  /** 같은 매치에 이어진 팀 일정(MATCH). 친선은 이 일정으로 "올 수 있어요?" 응답을 받는다. */
+  /** 같은 매치에 이어진 팀 일정(MATCH). 친선도 이 일정으로 참석·불참 응답을 받는다. */
   schedule: V1TeamScheduleListItem | null;
 };
 

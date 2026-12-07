@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, X } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/icons';
@@ -13,7 +13,6 @@ import { useV1SetMyScheduleAttendance, useV1TeamSchedules, useV1TeamUpcomingGame
 import { rosterPermissionHint } from '@/lib/competition-status';
 import { v1Keys } from '@/lib/query-keys';
 import { formatKstTime } from '@/lib/date-utils';
-import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
 import { UPCOMING_GAME_TIME_TBD } from '@/lib/upcoming-game-time';
 import type { V1AttendanceStatus, V1ClientSettableAttendanceStatus, V1TeamScheduleListItem } from '@/types/api';
 import {
@@ -134,8 +133,9 @@ export function TeamScheduleCalendar({
 
   const titleId = useId();
   const selectedEntries = byDate.get(selected) ?? [];
-  const restOfWeek = weekDays(selected)
-    .filter((day) => day > selected)
+  // 이번 주 남은 일정은 고른 날과 상관없이 오늘이 든 주의 오늘 뒤 날짜다(2026-12-07 사용자 결정) — 고른 날은 위 묶음에 이미 있으니 뺀다.
+  const restOfWeek = weekDays(today)
+    .filter((day) => day > today && day !== selected)
     .flatMap((day) => byDate.get(day) ?? []);
   const monthKey = monthKeyOf(selected);
   const monthEntries = entries.filter((entry) => entry.dateKey !== null && monthKeyOf(entry.dateKey) === monthKey && countsOnCalendar(entry));
@@ -487,19 +487,14 @@ const ANSWER_TONE: Record<V1AttendanceStatus, 'green' | 'red' | 'grey' | 'orange
   WAITLISTED: 'orange',
 };
 
-/** 첫 줄 오른쪽 내 응답 배지 — 글자(참석·불참 등)와 색을 함께 쓴다. */
-function AnswerBadge({ answer, friendly }: { answer: V1AttendanceStatus; friendly: boolean }) {
+/** 첫 줄 오른쪽 내 응답 배지 — 글자(참석·불참 등)와 색을 함께 쓴다. 친선도 같은 말을 쓴다(2026-12-07 이름 통일). */
+function AnswerBadge({ answer }: { answer: V1AttendanceStatus }) {
   return (
     <span className={`tm-badge tm-badge-sm tm-badge-${ANSWER_TONE[answer]} tm-team-cal-row-answer`}>
       <span className="sr-only">내 응답 · </span>
-      {friendly ? friendlyRsvpLabel(answer) : attendanceStatusLabel(answer)}
+      {attendanceStatusLabel(answer)}
     </span>
   );
-}
-
-/** 아직 응답하지 않은 일정의 첫 줄 오른쪽 배지 — 응답한 뒤의 내 응답 배지와 같은 자리라 줄이 흔들리지 않는다. */
-function PendingAnswerBadge() {
-  return <span className="tm-badge tm-badge-sm tm-badge-orange tm-team-cal-row-answer">응답 전</span>;
 }
 
 function RowHead({ title, struck, trailing }: { title: string; struck?: boolean; trailing?: ReactNode }) {
@@ -521,7 +516,6 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
   const answerable = answerableSchedule(entry, now);
   const closed = rsvpClosedWithoutAnswer(entry, now);
   const answer = myAnswer(entry);
-  const friendly = entry.kind === 'FRIENDLY';
   const kindLabel = TEAM_CALENDAR_KIND_LABEL[entry.kind];
 
   if (entry.source === 'internal') {
@@ -546,10 +540,7 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
     const actions = links.filter((link) => link !== detail);
     const body = (
       <>
-        <RowHead
-          title={entry.title}
-          trailing={answer ? <AnswerBadge answer={answer} friendly={friendly} /> : answerable ? <PendingAnswerBadge /> : null}
-        />
+        <RowHead title={entry.title} trailing={answer ? <AnswerBadge answer={answer} /> : null} />
         <MetaLine parts={[timeText(entry, showDate), kindLabel, entry.game.opponentName !== null ? entry.game.title : null]} />
       </>
     );
@@ -560,22 +551,29 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
         ) : (
           <div className="tm-team-cal-row-link">{body}</div>
         )}
-        <div className="tm-team-cal-row-status">
-          {entry.game.viewerParticipating ? <MyParticipationChip /> : null}
-          <span className="tm-text-caption" style={{ fontWeight: 700, color: UPCOMING_GAME_STATUS_COLOR[status.tone] }}>{status.text}</span>
-        </div>
-        {answerable ? <AnswerButtons teamId={teamId} schedule={answerable} friendly={friendly} title={entry.title} /> : null}
-        {closed ? <RsvpClosedNote /> : null}
-        <div className="tm-team-cal-actions">
-          {actions.map((link) => (
-            <Link key={link.label} className="tm-btn tm-btn-sm tm-btn-outline" href={link.href} aria-label={`${entry.title} ${link.label}`}>
-              {link.label}
-            </Link>
-          ))}
-          <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${teamId}/tactics/${entry.game.gameId}`} aria-label={`${entry.title} 전술`}>
-            전술
-          </Link>
-        </div>
+        {/* 응답 전에는 응답만 보인다 — 참석·불참·명단·전술 버튼이 한꺼번에 나오면 무엇부터 할지 헷갈린다(2026-12-07 사용자 결정).
+            응답하면(또는 응답을 받지 않는 경기면) 내 출전·명단 상태와 명단·전술 입구가 나온다. */}
+        {answerable ? (
+          <AnswerButtons teamId={teamId} schedule={answerable} title={entry.title} />
+        ) : (
+          <>
+            <div className="tm-team-cal-row-status">
+              {entry.game.viewerParticipating ? <MyParticipationChip /> : null}
+              <span className="tm-text-caption" style={{ fontWeight: 700, color: UPCOMING_GAME_STATUS_COLOR[status.tone] }}>{status.text}</span>
+            </div>
+            {closed ? <RsvpClosedNote /> : null}
+            <div className="tm-team-cal-actions">
+              {actions.map((link) => (
+                <Link key={link.label} className="tm-btn tm-btn-sm tm-btn-neutral" href={link.href} aria-label={`${entry.title} ${link.label}`}>
+                  {link.label}
+                </Link>
+              ))}
+              <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${teamId}/tactics/${entry.game.gameId}`} aria-label={`${entry.title} 전술`}>
+                전술
+              </Link>
+            </div>
+          </>
+        )}
       </>
     );
   }
@@ -590,7 +588,7 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
         <RowHead
           title={entry.title}
           struck={cancelled}
-          trailing={answer && !cancelled ? <AnswerBadge answer={answer} friendly={friendly} /> : answerable ? <PendingAnswerBadge /> : null}
+          trailing={answer && !cancelled ? <AnswerBadge answer={answer} /> : null}
         />
         <MetaLine
           parts={[
@@ -602,7 +600,7 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
           ]}
         />
       </Link>
-      {answerable ? <AnswerButtons teamId={teamId} schedule={answerable} friendly={friendly} title={entry.title} /> : null}
+      {answerable ? <AnswerButtons teamId={teamId} schedule={answerable} title={entry.title} /> : null}
       {closed ? <RsvpClosedNote /> : null}
     </>
   );
@@ -618,16 +616,20 @@ function RsvpClosedNote() {
   );
 }
 
-/** 응답하지 않은 일정의 [참석]·[불참](친선은 [올 수 있어요]·[못 가요]). 응답이 없으니 출석 행 버전은 0 이다. */
-function AnswerButtons({ teamId, schedule, friendly, title }: {
+/**
+ * 응답하지 않은 일정의 응답 상자 — 「참석할 수 있어요?」와 같은 무게의 [✓ 참석]·[✕ 불참] 두 칸(2026-12-07 사용자 확정 시안).
+ * 어느 쪽도 먼저 칠하지 않아 고르기 전에 이미 고른 것처럼 보이지 않는다. 상자가 곧 "응답 전"이라 따로 배지를 두지 않는다.
+ * 친선도 같은 말(참석·불참)을 쓴다. 응답이 없으니 출석 행 버전은 0 이다.
+ */
+function AnswerButtons({ teamId, schedule, title }: {
   teamId: string;
   schedule: V1TeamScheduleListItem;
-  friendly: boolean;
   title: string;
 }) {
   const mutation = useV1SetMyScheduleAttendance(teamId, schedule.id);
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
+  const questionId = useId();
   const answer = (status: V1ClientSettableAttendanceStatus) => {
     setError(null);
     mutation.mutate(
@@ -642,28 +644,32 @@ function AnswerButtons({ teamId, schedule, friendly, title }: {
       },
     );
   };
-  const label = (status: 'GOING' | 'NOT_GOING') => (friendly ? friendlyRsvpLabel(status) : attendanceStatusLabel(status));
   return (
-    <div className="tm-team-cal-answer">
-      <button
-        type="button"
-        className="tm-btn tm-btn-sm tm-btn-primary"
-        disabled={mutation.isPending}
-        aria-label={`${title} ${label('GOING')}`}
-        onClick={() => answer('GOING')}
-      >
-        {label('GOING')}
-      </button>
-      <button
-        type="button"
-        className="tm-btn tm-btn-sm tm-btn-outline"
-        disabled={mutation.isPending}
-        aria-label={`${title} ${label('NOT_GOING')}`}
-        onClick={() => answer('NOT_GOING')}
-      >
-        {label('NOT_GOING')}
-      </button>
-      {error ? <p className="tm-text-caption tm-team-cal-answer-error" role="alert">{error}</p> : null}
+    <div className="tm-team-cal-ask" role="group" aria-labelledby={questionId}>
+      <p id={questionId} className="tm-text-label tm-team-cal-ask-question">참석할 수 있어요?</p>
+      <div className="tm-team-cal-answer">
+        <button
+          type="button"
+          className="tm-btn tm-btn-sm tm-btn-neutral"
+          disabled={mutation.isPending}
+          aria-label={`${title} ${attendanceStatusLabel('GOING')}`}
+          onClick={() => answer('GOING')}
+        >
+          <Check size={16} strokeWidth={2.4} aria-hidden="true" />
+          {attendanceStatusLabel('GOING')}
+        </button>
+        <button
+          type="button"
+          className="tm-btn tm-btn-sm tm-btn-neutral"
+          disabled={mutation.isPending}
+          aria-label={`${title} ${attendanceStatusLabel('NOT_GOING')}`}
+          onClick={() => answer('NOT_GOING')}
+        >
+          <X size={16} strokeWidth={2.4} aria-hidden="true" />
+          {attendanceStatusLabel('NOT_GOING')}
+        </button>
+        {error ? <p className="tm-text-caption tm-team-cal-answer-error" role="alert">{error}</p> : null}
+      </div>
     </div>
   );
 }

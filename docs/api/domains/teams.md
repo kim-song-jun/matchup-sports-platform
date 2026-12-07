@@ -223,6 +223,7 @@ CAUTION:
 - 권한: manager 이상
 - create 필드와 동일 계약(`PartialType` 기반), 미전달 필드는 유지
 - 이름·종목·지역을 바꿔 다른 팀과 겹치면 `409 TEAM_NAME_TAKEN`(자기 자신은 세지 않는다). 셋 다 그대로면 검사하지 않아 이미 있던 중복 팀도 다른 항목을 고칠 수 있다.
+- 회비 관리를 시작한 팀의 `membershipFee` 는 회비 설정과 함께 바뀐다(아래 「회비 관리」 절, 팀장만·null/0 불가).
 
 ## 가입 신청 / 멤버십
 
@@ -358,6 +359,9 @@ CAUTION:
 | `treasurerUserId` | 선택. UUID 또는 null. 팀장 본인이거나 활성 팀원이 아니면 400 |
 
 - 한 트랜잭션에서 설정을 만들고 팀 프로필 `membershipFee` 를 `monthlyAmount` 로 맞춘다.
+- 시작한 뒤 `PATCH /teams/:teamId` 로 다른 `membershipFee` 를 보내면 같은 트랜잭션에서 회비 설정 `monthlyAmount` 도 같은 값으로 바꾼다.
+  팀장만 바꿀 수 있고(매니저는 403 `PERMISSION_DENIED`), null·0 은 400 `VALIDATION_FAILED`(`details.field=membershipFee`).
+  같은 금액이거나 칸을 보내지 않으면 회비 설정은 그대로다.
 - `firstPeriod` 는 시작 시각의 KST 달.
 - 이미 시작했으면 409 `DUES_ALREADY_STARTED`.
 - 응답은 `GET /teams/:teamId/dues` 와 같은 요약.

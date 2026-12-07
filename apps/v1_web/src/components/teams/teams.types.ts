@@ -199,6 +199,8 @@ export type TeamFormViewModel = {
   mode: TeamFormMode;
   /** 수정 화면 맨 아래 "팀 관리" — 팀장에게만 채운다(Task 180 H3). */
   dissolveHref?: string;
+  /** 수정 화면 — 회비 관리를 시작한 팀이면 채운다. 월 회비는 회비 설정과 함께 바뀌고 팀장만 바꾼다. */
+  duesFee?: { canChange: boolean };
   team: {
     name: string;
     logoUrl: string | null;

@@ -2,6 +2,12 @@
 
 import { useImperativeHandle } from 'react';
 import {
+  ScoreboardDisplayOptionsField,
+  isDefaultScoreboardDisplayOptions,
+  summarizeScoreboardDisplayOptions,
+  toScoreboardDisplayOptionsDraft,
+} from '@/components/admin/scoreboard-display-options-field';
+import {
   PrizeBreakdownEditor,
   createPrizeRowId,
   serializeTournamentPrizeRows,
@@ -12,7 +18,7 @@ import { useV1MasterSports, useV1UploadImages } from '@/hooks/use-v1-api';
 import { formatAmountNumber } from '@/lib/date-utils';
 import { parsePrizeRows, prizeCategoryOf } from '@/lib/prize-breakdown';
 import { saveStep } from '@/lib/sequential-save';
-import type { V1Tournament, V1UpdateTournamentPayload } from '@/types/api';
+import type { V1ScoreboardDisplayOptions, V1Tournament, V1UpdateTournamentPayload } from '@/types/api';
 import { DEFAULT_BADGE, Field, FormGroup, OPTIONAL_BADGE, fieldBorderCls, fieldTextareaCls, infoFieldId, textOrNull, useSectionDraft } from './form-kit';
 import type { InfoSectionDefinition, InfoSectionFormProps, InfoSummaryRow } from './types';
 
@@ -29,6 +35,7 @@ interface PublicDraft {
   prizeRows: TournamentPrizeRow[];
   rulesText: string;
   refundPolicyText: string;
+  scoreboardDisplayOptions: V1ScoreboardDisplayOptions;
 }
 
 const toDraft = (tournament: V1Tournament): PublicDraft => ({
@@ -45,6 +52,7 @@ const toDraft = (tournament: V1Tournament): PublicDraft => ({
   })),
   rulesText: tournament.rulesText ?? '',
   refundPolicyText: tournament.refundPolicyText ?? '',
+  scoreboardDisplayOptions: toScoreboardDisplayOptionsDraft(tournament.scoreboardDisplayOptions),
 });
 
 /** 저장할 때의 꼴 — 처음 값도 같은 방식으로 정리해 견줘야 옛 글 꼴 상금을 열기만 한 것이 「바뀜」 이 되지 않는다. */
@@ -73,6 +81,9 @@ function PublicForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSe
       if (rulesText !== (base.rulesText ?? null)) changes.rulesText = rulesText;
       const refundPolicyText = textOrNull(draft.refundPolicyText);
       if (refundPolicyText !== (base.refundPolicyText ?? null)) changes.refundPolicyText = refundPolicyText;
+      if (JSON.stringify(draft.scoreboardDisplayOptions) !== JSON.stringify(initial.scoreboardDisplayOptions)) {
+        changes.scoreboardDisplayOptions = draft.scoreboardDisplayOptions;
+      }
 
       if (Object.keys(changes).length === 0) return { ok: true, steps: [] };
       return { ok: true, steps: [saveStep('public', '공개 화면', changes, () => ctx.patchTournament(changes))] };
@@ -155,6 +166,18 @@ function PublicForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSe
           </Field>
         </div>
       </FormGroup>
+
+      <FormGroup title="전광판 표시 항목" hint="대회 전광판에서 공개할 부가 정보 항목을 골라요.">
+        <ScoreboardDisplayOptionsField
+          value={draft.scoreboardDisplayOptions}
+          onChange={(next) => set('scoreboardDisplayOptions', next)}
+          disabled={disabled}
+          sportCode={sports?.find((sport) => sport.id === base.sportId)?.code}
+          isKnockoutOnly={base.format === 'knockout'}
+          showTeamFouls={base.showTeamFouls}
+          label={null}
+        />
+      </FormGroup>
     </div>
   );
 }
@@ -188,6 +211,12 @@ export const publicSection: InfoSectionDefinition = {
       tournament.refundPolicyText?.trim()
         ? { key: 'refundPolicyText', label: '환불 정책', value: firstLine(tournament.refundPolicyText) }
         : { key: 'refundPolicyText', label: '환불 정책', ...EMPTY_ROW },
+      {
+        key: 'scoreboardDisplayOptions',
+        label: '전광판 표시 항목',
+        value: summarizeScoreboardDisplayOptions(tournament.scoreboardDisplayOptions),
+        ...(isDefaultScoreboardDisplayOptions(tournament.scoreboardDisplayOptions) ? { badge: DEFAULT_BADGE } : {}),
+      },
     ];
   },
   Form: PublicForm,

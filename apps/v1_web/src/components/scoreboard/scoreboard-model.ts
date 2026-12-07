@@ -8,7 +8,7 @@ import { toKstDateString } from '@/lib/kst-calendar';
 import { josa } from '@/lib/korean';
 import { matchOutcomeReasonLabel, toDisplayableOutcomeReason } from '@/lib/match-outcome';
 import { isKnockoutPhase, tournamentRoundLabel } from '@/lib/tournament-round-label';
-import type { ScoreboardOptionKey } from '@/lib/scoreboard-route';
+import type { ScoreboardDisplayOptions, ScoreboardOptionKey } from '@/lib/scoreboard-route';
 import type { V1TournamentDetail, V1TournamentFixture } from '@/types/api';
 import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
 
@@ -573,6 +573,7 @@ export function rightPanelPages(detail: RightPanelDetail, input: RightPanelInput
 
 export type ScoreboardScopeDetail = Pick<V1TournamentDetail, 'kind' | 'groups' | 'sport'> & {
   showTeamFouls?: boolean;
+  scoreboardDisplayOptions?: Partial<Record<ScoreboardOptionKey, boolean>> | null;
 };
 
 /**
@@ -580,6 +581,7 @@ export type ScoreboardScopeDetail = Pick<V1TournamentDetail, 'kind' | 'groups' |
  * - 순위·골득실: 순위 행이 있거나 리그 또는 조별리그(비결선 조)가 있을 때(상세 미확보 시 기본 포함).
  * - 팀 파울: 풋살(또는 실제 경기 데이터에 `teamFouls` 가 있을 때), 단 대회 설정이 끄고 실제 데이터도 없으면 제외.
  * - 진행 중·종료 경기의 점수가 모두 비공개(`unavailable`)이거나 전 경기가 `status_only` 면 점수·시계 의존 항목(파울·경고/퇴장·득점자·시계) 제외.
+ * - 운영자 설정(`scoreboardDisplayOptions`)에서 `false` 로 끈 항목도 제외한다.
  */
 export function availableScoreboardOptions(input: {
   detail?: ScoreboardScopeDetail | null;
@@ -616,5 +618,23 @@ export function availableScoreboardOptions(input: {
   if (hasStandings) keys.push('standing');
   if (hasFouls) keys.push('fouls');
   if (!scoresWithheld) keys.push('cards', 'scorers', 'clock');
+  const adminConfig = detail?.scoreboardDisplayOptions ?? null;
+  if (adminConfig !== null) {
+    return keys.filter((key) => adminConfig[key] !== false);
+  }
   return keys;
+}
+
+/** 주소 `hide` 파라미터를 만들 때, 허용되지 않은 항목은 `true` 로 두어 불필요한 `?hide=` 가 붙지 않게 한다. */
+export function maskDisabledOptionsForHref(
+  options: ScoreboardDisplayOptions,
+  availableKeys: readonly ScoreboardOptionKey[],
+): ScoreboardDisplayOptions {
+  return {
+    standing: availableKeys.includes('standing') ? options.standing : true,
+    fouls: availableKeys.includes('fouls') ? options.fouls : true,
+    cards: availableKeys.includes('cards') ? options.cards : true,
+    scorers: availableKeys.includes('scorers') ? options.scorers : true,
+    clock: availableKeys.includes('clock') ? options.clock : true,
+  };
 }

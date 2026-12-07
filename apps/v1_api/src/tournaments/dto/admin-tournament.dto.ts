@@ -11,6 +11,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -20,6 +21,7 @@ import {
 } from 'class-validator';
 import { MAX_PAGE_NUMBER } from '../../common/pagination/page-args';
 import { MAX_TEAM_FOUL_THRESHOLD, MIN_TEAM_FOUL_THRESHOLD } from '../team-foul-threshold';
+import { ScoreboardDisplayOptionsDto } from '../scoreboard-display-options';
 import { IsPlaceLatitude, IsPlaceLongitude, IsPlaceProvider, IsPlaceProviderId } from '../../places/place-snapshot';
 
 export const TOURNAMENT_STATUSES = [
@@ -324,6 +326,17 @@ export class CreateTournamentDto {
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsBoolean({ message: '팀 파울 표시 여부는 켜짐/꺼짐으로 보내 주세요.' })
   showTeamFouls?: boolean;
+
+  /**
+   * 어드민이 허용한 전광판 표시 항목(standing/fouls/cards/scorers/clock).
+   * 생략·null = 제한 없음(대회 공개 범위 기본값).
+   */
+  @IsOptional()
+  @ValidateIf((_object, value: unknown) => value !== null)
+  @IsObject({ message: '전광판 표시 항목은 객체 형태여야 해요.' })
+  @ValidateNested()
+  @Type(() => ScoreboardDisplayOptionsDto)
+  scoreboardDisplayOptions?: ScoreboardDisplayOptionsDto | null;
 
   @IsOptional()
   @IsString()
@@ -716,6 +729,17 @@ export class UpdateTournamentDto {
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsBoolean({ message: '팀 파울 표시 여부는 켜짐/꺼짐으로 보내 주세요.' })
   showTeamFouls?: boolean;
+
+  /**
+   * 어드민이 허용한 전광판 표시 항목(standing/fouls/cards/scorers/clock).
+   * 생략·null = 제한 없음(대회 공개 범위 기본값).
+   */
+  @IsOptional()
+  @ValidateIf((_object, value: unknown) => value !== null)
+  @IsObject({ message: '전광판 표시 항목은 객체 형태여야 해요.' })
+  @ValidateNested()
+  @Type(() => ScoreboardDisplayOptionsDto)
+  scoreboardDisplayOptions?: ScoreboardDisplayOptionsDto | null;
 
   @IsOptional()
   @IsString()

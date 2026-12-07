@@ -3014,6 +3014,8 @@ model V1Tournament {
   /// 진행 중인 경기의 팀 파울을 관전 화면(경기 상세 스코어 카드)에 바로 보여줄지. 기본값 켜짐 — 운영 콘솔의
   /// 팀 파울·경고는 이 값과 무관하게 그대로다. 대회·리그를 만들 때 정하고 진행 중에도 바꿀 수 있다.
   showTeamFouls              Boolean                     @default(false) @map("show_team_fouls")
+  /// 어드민이 허용한 전광판 표시 항목(standing/fouls/cards/scorers/clock). null = 제한 없음(대회 공개 범위 기본값).
+  scoreboardDisplayOptions   Json?                       @map("scoreboard_display_options")
   rulesText                  String?                     @map("rules_text")
   refundPolicyText           String?                     @map("refund_policy_text")
   createdByAdminUserId       String?                     @map("created_by_admin_user_id")

@@ -4163,6 +4163,15 @@ export type V1StageTieBreakView = {
   stages: V1StageTieBreakItem[];
 };
 
+/** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. 생략된 키는 허용(`true`), null·미설정은 모두 허용이다. */
+export type V1ScoreboardDisplayOptions = {
+  standing?: boolean;
+  fouls?: boolean;
+  cards?: boolean;
+  scorers?: boolean;
+  clock?: boolean;
+};
+
 /** Serialized by TournamentsAdminService.serialize — admin view (includes bank / player range) */
 export type V1Tournament = {
   sixTeamMode?: boolean;
@@ -4286,6 +4295,8 @@ export type V1Tournament = {
   teamFoulThreshold?: number | null;
   /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 구버전 응답에는 없다(없으면 켜짐으로 본다). */
   showTeamFouls?: boolean;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. null·생략은 모두 허용(기본값)이다. */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   rulesText: string | null;
   refundPolicyText: string | null;
   registrationCount: number;
@@ -4612,6 +4623,8 @@ export type V1TournamentDetail = {
   teamFoulThreshold?: number | null;
   /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 구버전 응답에는 없다(없으면 켜짐으로 본다). */
   showTeamFouls?: boolean;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. null·생략은 모두 허용(기본값)이다. */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   rulesText: string | null;
   refundPolicyText: string | null;
   confirmedCount: number;
@@ -5330,6 +5343,8 @@ export type V1CreateTournamentPayload = {
   teamFoulThreshold?: number | null;
   /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 생략 = 생성 시 켜짐, 수정 시 유지. */
   showTeamFouls?: boolean;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. 생략·null = 모두 허용(기본값). */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   rulesText?: string | null;
   refundPolicyText?: string | null;
 };
@@ -5367,6 +5382,8 @@ export type V1UpdateTournamentPayload = Omit<
   bankHolder?: string | null;
   rulesText?: string | null;
   refundPolicyText?: string | null;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. 생략·null = 모두 허용(기본값). */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   /** 동시 편집 CAS — 폼을 불러온 시점 V1Tournament.updatedAt을 그대로 되돌려 보낸다. */
   expectedVersion: string;
 };

@@ -93,3 +93,39 @@ describe('UpdateLeagueSettingsDto roster limits through the HTTP validation pipe
     });
   });
 });
+
+describe('UpdateLeagueSettingsDto scoreboardDisplayOptions through the HTTP validation pipe', () => {
+  it('accepts omitted and explicit null scoreboardDisplayOptions', async () => {
+    const omitted = await parse(body);
+    expect(omitted.scoreboardDisplayOptions).toBeUndefined();
+    await expect(parse({ ...body, scoreboardDisplayOptions: null })).resolves.toMatchObject({
+      scoreboardDisplayOptions: null,
+    });
+  });
+
+  it('accepts valid partial and full boolean option objects', async () => {
+    await expect(
+      parse({ ...body, scoreboardDisplayOptions: { standing: false, clock: false } }),
+    ).resolves.toMatchObject({
+      scoreboardDisplayOptions: { standing: false, clock: false },
+    });
+  });
+
+  it('rejects unknown nested keys and non-boolean nested values without coercion', async () => {
+    await expect(
+      parse({ ...body, scoreboardDisplayOptions: { standing: true, unknownFlag: true } }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+
+    for (const badValue of ['false', 'true', 0, 1, null]) {
+      await expect(
+        parse({ ...body, scoreboardDisplayOptions: { fouls: badValue } }),
+      ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+    }
+  });
+
+  it.each([[], 'standing', 123, true])('rejects non-object scoreboardDisplayOptions %p', async (badRoot) => {
+    await expect(
+      parse({ ...body, scoreboardDisplayOptions: badRoot }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+  });
+});

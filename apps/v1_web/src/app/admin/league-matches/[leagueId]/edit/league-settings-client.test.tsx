@@ -11,6 +11,7 @@ vi.mock('@/hooks/use-v1-api', () => ({ useV1MasterRegions: () => ({ data: [], is
 const initial = { leagueId: 'league-test', title: '기존 리그', rulesText: '운영 안내', regionId: 'region-test',
   startsOn: '2097-12-31T15:00:00.123Z', endsOn: '2098-12-31T14:59:59.999Z',
   registrationDeadlineAt: '2098-01-01T03:12:34.567Z', plannedFixtureCount: 12, maxTeams: null as number | null, minPlayers: 1, maxPlayers: 20 as number | null, genderCategory: null as string | null,
+  scoreboardDisplayOptions: null as { standing: boolean; fouls: boolean; cards: boolean; scorers: boolean; clock: boolean } | null,
   updatedAt: '2026-10-13T00:00:00.123Z', status: 'draft', sportName: '풋살' };
 const path = '*/api/v1/admin/league-matches/league-test/settings';
 let stored = { ...initial };
@@ -197,5 +198,44 @@ describe('실제 설정 hook/API를 통한 별도 리그 수정 화면', () => {
     fireEvent.click(screen.getByLabelText('제한 없음'));
     fireEvent.click(screen.getByRole('button', { name: '변경사항 저장' }));
     await waitFor(() => expect(submitted).toMatchObject({ minPlayers: 1, maxPlayers: null }));
+  });
+
+  it('전광판 표시 항목을 읽고 수정·저장할 수 있으며, 종료된 리그에서도 언제든 바꿀 수 있다', async () => {
+    stored = {
+      ...initial,
+      status: 'completed',
+      scoreboardDisplayOptions: { standing: true, fouls: false, cards: true, scorers: true, clock: true },
+    };
+    mount();
+
+    const foulsToggle = await screen.findByRole('switch', { name: '팀 파울' });
+    const clockToggle = screen.getByRole('switch', { name: '경기 시계' });
+    expect(foulsToggle).not.toBeChecked();
+    expect(foulsToggle).toBeEnabled();
+    expect(clockToggle).toBeChecked();
+
+    fireEvent.click(foulsToggle);
+    fireEvent.click(clockToggle);
+    fireEvent.click(screen.getByRole('button', { name: '변경사항 저장' }));
+
+    expect(await screen.findByText('리그 정보를 저장했어요.')).toBeInTheDocument();
+    expect(submitted).toMatchObject({
+      scoreboardDisplayOptions: {
+        standing: true,
+        fouls: true,
+        cards: true,
+        scorers: true,
+        clock: false,
+      },
+    });
+  });
+
+  it('읽기 전용 계정이면 전광판 표시 항목 스위치도 비활성화된다', async () => {
+    mocks.canWrite = false;
+    mount();
+    const group = await screen.findByRole('group', { name: '전광판 표시 항목' });
+    for (const toggle of within(group).getAllByRole('switch')) {
+      expect(toggle).toBeDisabled();
+    }
   });
 });

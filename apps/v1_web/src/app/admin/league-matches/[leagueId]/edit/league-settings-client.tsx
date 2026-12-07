@@ -7,6 +7,7 @@ import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-g
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useLeagueSettings, useUpdateLeagueSettings } from '@/hooks/use-league-settings';
 import { GenderCategoryField } from '@/components/admin/gender-category-field';
+import { ScoreboardDisplayOptionsField, toScoreboardDisplayOptionsDraft } from '@/components/admin/scoreboard-display-options-field';
 import { useV1MasterRegions } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso, toKstDateString } from '@/lib/kst-calendar';
@@ -37,7 +38,9 @@ function draftOf(data: LeagueSettings) {
     plannedFixtureCount: data.plannedFixtureCount?.toString() ?? '', maxTeams: data.maxTeams?.toString() ?? '',
     rosterLimit,
     // 성별을 받기 전에 만든 리그는 null 이다 — 비워 둔 채 다른 칸도 저장할 수 있어야 한다.
-    genderCategory: (data.genderCategory ?? '') as V1TournamentGenderCategory | '' };
+    genderCategory: (data.genderCategory ?? '') as V1TournamentGenderCategory | '',
+    scoreboardDisplayOptions: toScoreboardDisplayOptionsDraft(data.scoreboardDisplayOptions),
+  };
 }
 export default function LeagueSettingsClient({ leagueId }: { leagueId: string }) {
   const query = useLeagueSettings(leagueId);
@@ -81,6 +84,8 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
   const teamCapacityInvalid = leagueTeamCapacityError(draft.maxTeams);
   const rosterLimitInvalid = rosterLimitError(draft.rosterLimit);
   const rosterLimitChanged = JSON.stringify(draft.rosterLimit) !== JSON.stringify(original.rosterLimit);
+  const scoreboardOptionsChanged =
+    JSON.stringify(draft.scoreboardDisplayOptions) !== JSON.stringify(original.scoreboardDisplayOptions);
   const plannedFixtureCountInvalid = draft.plannedFixtureCount.trim() !== ''
     && !(/^\d+$/.test(draft.plannedFixtureCount.trim())
       && Number(draft.plannedFixtureCount) >= 1
@@ -112,6 +117,7 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
           maxPlayers: draft.rosterLimit.unlimited ? null : Number(draft.rosterLimit.maxPlayers),
         } : {}),
         ...(draft.genderCategory !== '' && draft.genderCategory !== original.genderCategory ? { genderCategory: draft.genderCategory } : {}),
+        ...(scoreboardOptionsChanged ? { scoreboardDisplayOptions: draft.scoreboardDisplayOptions } : {}),
       });
       // 저장 응답이 캐시에 들어가 있어 다시 그리면 새 updatedAt 으로 이어서 고칠 수 있다.
       onSaved();
@@ -159,6 +165,14 @@ function SettingsForm({ leagueId, initial, reload, onSaved }: { leagueId: string
             <p className="mt-1 tm-text-caption text-[var(--text-muted)]">비워 두면 마감 시각 없이 「접수 마감하기」를 누를 때까지 신청을 받아요.</p>
           </div>
         </fieldset>
+      </div>
+      <div className="lg:col-span-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 md:p-5">
+        <ScoreboardDisplayOptionsField
+          value={draft.scoreboardDisplayOptions}
+          onChange={(next) => setDraft(current => ({ ...current, scoreboardDisplayOptions: next }))}
+          disabled={disabled}
+          hint="리그 진행 중이나 끝난 뒤에도 언제든 바꿀 수 있어요."
+        />
       </div>
       {hint && <p role="status" className="lg:col-span-2 tm-text-label text-[var(--text-muted)]">{hint}</p>}
       {error && <p role="alert" className="lg:col-span-2 tm-text-label text-[var(--red700)]">{error}</p>}

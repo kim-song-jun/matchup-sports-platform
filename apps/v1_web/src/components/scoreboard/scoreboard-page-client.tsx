@@ -24,10 +24,12 @@ import {
   fieldOf,
   headerPlace,
   isFieldPageTarget,
+  maskDisabledOptionsForHref,
   nextMatch,
   resolveField,
   scoreboardKindOf,
   todayEntries,
+  type ScoreboardScopeDetail,
 } from './scoreboard-model';
 import { ScoreboardMotionProvider } from './scoreboard-motion';
 import styles from './scoreboard.module.css';
@@ -61,7 +63,7 @@ export function ScoreboardPageClient({
   params,
 }: {
   tournamentId: string;
-  seed: V1TournamentDetail;
+  seed: V1TournamentDetail & Pick<ScoreboardScopeDetail, 'scoreboardDisplayOptions'>;
   params: ScoreboardParams;
 }) {
   // 테마는 주소의 값에서만 정한다 — 사용자의 저장된 테마(useTheme)를 읽지 않는다.
@@ -79,20 +81,47 @@ export function ScoreboardPageClient({
   useEffect(() => {
     setOptions(params.options);
   }, [params.options]);
-  const handleToggleOption = useCallback(
-    (key: ScoreboardOptionKey) => {
-      const next = { ...options, [key]: !options[key] };
-      setOptions(next);
-      window.history.replaceState(null, '', scoreboardHref(tournamentId, { ...params, options: next }));
-    },
-    [options, tournamentId, params],
-  );
 
   const kind = scoreboardKindOf(data.detail);
   const todayKst = nowMs > 0 ? toKstDateString(new Date(nowMs)) : '';
   const entries = useMemo(
     () => (data.schedule === null ? [] : activeEntries(data.schedule.entries)),
     [data.schedule],
+  );
+  const availableOptionKeys = useMemo(
+    () =>
+      availableScoreboardOptions({
+        detail: data.detail,
+        standings: data.schedule?.standings,
+        entries,
+      }),
+    [data.detail, data.schedule?.standings, entries],
+  );
+  const effectiveOptions = useMemo<ScoreboardDisplayOptions>(
+    () => ({
+      standing: options.standing && availableOptionKeys.includes('standing'),
+      fouls: options.fouls && availableOptionKeys.includes('fouls'),
+      cards: options.cards && availableOptionKeys.includes('cards'),
+      scorers: options.scorers && availableOptionKeys.includes('scorers'),
+      clock: options.clock && availableOptionKeys.includes('clock'),
+    }),
+    [options, availableOptionKeys],
+  );
+  const handleToggleOption = useCallback(
+    (key: ScoreboardOptionKey) => {
+      if (!availableOptionKeys.includes(key)) return;
+      const next = { ...options, [key]: !options[key] };
+      setOptions(next);
+      window.history.replaceState(
+        null,
+        '',
+        scoreboardHref(tournamentId, {
+          ...params,
+          options: maskDisabledOptionsForHref(next, availableOptionKeys),
+        }),
+      );
+    },
+    [availableOptionKeys, options, tournamentId, params],
   );
   const todayList = useMemo(() => todayEntries(entries, todayKst), [entries, todayKst]);
   const fieldList = useMemo(() => buildFieldList(entries), [entries]);
@@ -199,7 +228,7 @@ export function ScoreboardPageClient({
           focus={focus}
           nowMs={nowMs}
           startedAtMs={startedAtMs}
-          options={options}
+          options={effectiveOptions}
         />
       );
       zone = <CNextStrip entries={entries} nowMs={nowMs} todayKst={todayKst} />;
@@ -210,7 +239,7 @@ export function ScoreboardPageClient({
           field={boardField}
           kind={kind}
           standings={data.schedule.standings}
-          options={options}
+          options={effectiveOptions}
           clocks={data.clocks}
           nowMs={nowMs}
           frozenAtMs={data.frozenAtMs}
@@ -226,7 +255,7 @@ export function ScoreboardPageClient({
           kind={kind}
           fields={todayFields}
           standings={data.schedule.standings}
-          options={options}
+          options={effectiveOptions}
           clocks={data.clocks}
           nowMs={nowMs}
           frozenAtMs={data.frozenAtMs}
@@ -248,16 +277,6 @@ export function ScoreboardPageClient({
     data.status === 'ready' && liveScoresWithheld(entries) ? LIVE_SCORES_WITHHELD_NOTE : null,
   ].filter((note) => note !== null);
 
-  const availableOptionKeys = useMemo(
-    () =>
-      availableScoreboardOptions({
-        detail: data.detail,
-        standings: data.schedule?.standings,
-        entries: data.schedule?.entries,
-      }),
-    [data.detail, data.schedule],
-  );
-
   return (
     <div className={styles.page} data-sb-mode={params.mode} data-motion={reducedMotion ? 'reduced' : 'full'}>
       <ScoreboardMotionProvider batch={data.eventBatch} enabled={data.schedule !== null} reducedMotion={reducedMotion}>
@@ -276,7 +295,7 @@ export function ScoreboardPageClient({
           lastSuccessAtMs={data.status === 'not_found' ? null : data.lastSuccessAtMs}
           idle={idle}
           pollMs={data.schedule === null ? SCOREBOARD_TIMING.livePollMs : schedulePollMs(data.schedule.entries, nowMs, data.detail.status)}
-          options={options}
+          options={effectiveOptions}
           availableOptionKeys={availableOptionKeys}
           onToggleOption={handleToggleOption}
           zone={zone}

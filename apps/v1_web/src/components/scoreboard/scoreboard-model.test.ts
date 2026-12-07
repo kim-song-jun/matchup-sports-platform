@@ -18,6 +18,7 @@ import {
   availableScoreboardOptions,
   bGridLayout,
   boardFields,
+  bracketPageEdges,
   buildFieldList,
   fieldNow,
   formatStandingSummary,
@@ -785,5 +786,94 @@ describe('availableScoreboardOptions — 대회 공개 범위별 표시 항목',
     const partial = makeDetail();
     delete (partial as Partial<typeof partial>).groups;
     expect(availableScoreboardOptions({ detail: partial })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+  });
+});
+
+describe('결선 대진 연결선(bracketPageEdges)', () => {
+  it('명시적 bracketSources 를 우선해 12강 · 8강 · 4강 · 결승 연결과 확정 여부(decided)를 만든다', () => {
+    const detail = makeDetail({
+      groups: [
+        makeGroup({ id: 'g-r12', name: '12팀 첫 라운드', phase: 'round12', sortOrder: 1 }),
+        makeGroup({ id: 'g-qf', name: '8강', phase: 'quarter', sortOrder: 2 }),
+        makeGroup({ id: 'g-sf', name: '4강', phase: 'semi', sortOrder: 3 }),
+        makeGroup({ id: 'g-f', name: '결승', phase: 'final', sortOrder: 4 }),
+      ],
+      fixtures: [
+        makeDetailFixture({
+          id: 'r12-1',
+          groupId: 'g-r12',
+          fixtureNumber: 1,
+          liveStatus: 'ended',
+          homeTeamName: '곰빵은 가면가',
+          awayTeamName: 'VORTEX FS',
+          result: { homeScore: 1, awayScore: 0, hasPenalty: false, homePenaltyScore: null, awayPenaltyScore: null, note: null, recordedAt: TODAY_10, goals: [] },
+        }),
+        makeDetailFixture({ id: 'r12-2', groupId: 'g-r12', fixtureNumber: 2, liveStatus: 'live' }),
+        makeDetailFixture({ id: 'qf-1', groupId: 'g-qf', fixtureNumber: 5, bracketSources: [{ fixtureId: 'r12-1', outcome: 'WINNER', side: 'AWAY' }] }),
+        makeDetailFixture({ id: 'qf-2', groupId: 'g-qf', fixtureNumber: 6, bracketSources: [{ fixtureId: 'r12-2', outcome: 'WINNER', side: 'AWAY' }] }),
+        makeDetailFixture({
+          id: 'sf-1',
+          groupId: 'g-sf',
+          fixtureNumber: 9,
+          bracketSources: [
+            { fixtureId: 'qf-1', outcome: 'WINNER', side: 'HOME' },
+            { fixtureId: 'qf-2', outcome: 'WINNER', side: 'AWAY' },
+            // 인접 이전 칸이 아닌 소스(off-page/skip)는 무시된다
+            { fixtureId: 'r12-1', outcome: 'WINNER', side: 'HOME' },
+          ],
+        }),
+        makeDetailFixture({ id: 'f-1', groupId: 'g-f', fixtureNumber: 11, bracketSources: [{ fixtureId: 'sf-1', outcome: 'WINNER', side: 'HOME' }] }),
+      ],
+    });
+    const page = rightPanelPages(detail, { standings: [], entries: [], entriesById: new Map(), todayKst: TODAY_KST })[0];
+    expect(page.kind).toBe('bracket');
+    if (page.kind !== 'bracket') return;
+
+    const edges = bracketPageEdges(page.columns);
+    expect(edges).toEqual([
+      { id: 'r12-1:qf-1:away', sourceFixtureId: 'r12-1', targetFixtureId: 'qf-1', side: 'away', decided: true },
+      { id: 'r12-2:qf-2:away', sourceFixtureId: 'r12-2', targetFixtureId: 'qf-2', side: 'away', decided: false },
+      { id: 'qf-1:sf-1:home', sourceFixtureId: 'qf-1', targetFixtureId: 'sf-1', side: 'home', decided: false },
+      { id: 'qf-2:sf-1:away', sourceFixtureId: 'qf-2', targetFixtureId: 'sf-1', side: 'away', decided: false },
+      { id: 'sf-1:f-1:home', sourceFixtureId: 'sf-1', targetFixtureId: 'f-1', side: 'home', decided: false },
+    ]);
+  });
+
+  it('bracketSources 가 없는 기존 토너먼트는 2:1 표준 비율 및 12강→8강 1:1 비율로 추론한다', () => {
+    const edges = bracketPageEdges([
+      {
+        groupId: 'g-r12',
+        title: '12강 첫 라운드',
+        phase: 'round12',
+        matches: [
+          { fixtureId: 'r1', home: 'A', away: 'B', score: { home: 2, away: 0 }, penalties: null, state: 'ended', winner: 'home' },
+          { fixtureId: 'r2', home: 'C', away: 'D', score: null, penalties: null, state: 'scheduled', winner: null },
+        ],
+      },
+      {
+        groupId: 'g-qf',
+        title: '8강',
+        phase: 'quarter',
+        matches: [
+          { fixtureId: 'q1', home: '시드1', away: 'TBD', score: null, penalties: null, state: 'scheduled', winner: null },
+          { fixtureId: 'q2', home: '시드2', away: 'TBD', score: null, penalties: null, state: 'scheduled', winner: null },
+        ],
+      },
+      {
+        groupId: 'g-sf',
+        title: '4강',
+        phase: 'semi',
+        matches: [
+          { fixtureId: 's1', home: 'TBD', away: 'TBD', score: null, penalties: null, state: 'scheduled', winner: null },
+        ],
+      },
+    ]);
+
+    expect(edges).toEqual([
+      { id: 'r1:q1:away', sourceFixtureId: 'r1', targetFixtureId: 'q1', side: 'away', decided: true },
+      { id: 'r2:q2:away', sourceFixtureId: 'r2', targetFixtureId: 'q2', side: 'away', decided: false },
+      { id: 'q1:s1:home', sourceFixtureId: 'q1', targetFixtureId: 's1', side: 'home', decided: false },
+      { id: 'q2:s1:away', sourceFixtureId: 'q2', targetFixtureId: 's1', side: 'away', decided: false },
+    ]);
   });
 });

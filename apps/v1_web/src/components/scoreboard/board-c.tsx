@@ -153,8 +153,14 @@ function LeftMatch({
       <FixtureRing ring={motion.ring} />
       <div className={styles.cPanelHead}>
         <div className={styles.cPanelTitleGroup}>
-          <h2 className={styles.cPanelTitle}>{LEFT_TITLE[mode]}</h2>
-          <span className={styles.cPanelSub}>{`${fieldOf(entry).name} · ${entryName(entry)}`}</span>
+          {mode === 'live' ? (
+            <h2 className={styles.cPanelTitle}>{`${fieldOf(entry).name} · ${entryName(entry)}`}</h2>
+          ) : (
+            <>
+              <h2 className={styles.cPanelTitle}>{LEFT_TITLE[mode]}</h2>
+              <span className={styles.cPanelSub}>{`${fieldOf(entry).name} · ${entryName(entry)}`}</span>
+            </>
+          )}
         </div>
         <span className={styles.cHeadAside}>
           <MatchStatusChip entry={entry} clock={null} />
@@ -281,7 +287,7 @@ export function BoardC({
       {page === null ? null : (
         <PanelShell title={page.title} sub={page.kind === 'standings' ? page.cutLabel : null} pager={pager}>
           {page.kind === 'standings' ? (
-            <StandingsPanel page={page} liveTeamKeys={liveTeamKeys} rotating={pages.length > 1} />
+            <StandingsPanel page={page} liveTeamKeys={liveTeamKeys} />
           ) : page.kind === 'bracket' ? (
             <BracketPanel page={page} />
           ) : (

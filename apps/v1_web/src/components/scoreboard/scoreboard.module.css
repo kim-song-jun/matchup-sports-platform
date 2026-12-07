@@ -614,11 +614,15 @@
 }
 
 .cPanelTitle {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-inline-size: 0;
   margin: 0;
+  overflow: hidden;
   font-size: var(--sb-text-xl);
   font-weight: 800;
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cPanelSub {
@@ -930,16 +934,41 @@
 /* 결선 대진 */
 
 .cBracket {
+  position: relative;
   display: grid;
   flex: 1 1 0;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  gap: calc(1 * var(--sb-u));
+  gap: calc(1.75 * var(--sb-u));
   min-block-size: 0;
   margin-block-start: calc(1.25 * var(--sb-u));
 }
 
+.cBracketLines {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.cBracketLine {
+  fill: none;
+  stroke: color-mix(in srgb, var(--sb-muted-on-soft) 45%, transparent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cBracketLine[data-decided="true"] {
+  stroke: var(--blue500);
+}
+
 .cBracketCol {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: calc(0.75 * var(--sb-u));

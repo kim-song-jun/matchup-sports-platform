@@ -35,7 +35,7 @@ export function PanelShell({
       </div>
       {pager !== null && nextTitle !== null ? (
         <p className={styles.cHeadNext} data-testid="c-rot-next">
-          {`${pager.activeIndex + 1} / ${pager.titles.length} · 다음: ${nextTitle}`}
+          {`다음 · ${nextTitle}`}
         </p>
       ) : null}
       <div className={styles.cPanelBody}>{children}</div>

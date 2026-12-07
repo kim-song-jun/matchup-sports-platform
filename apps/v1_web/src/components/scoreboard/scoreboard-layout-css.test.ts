@@ -152,4 +152,15 @@ describe('전광판 결선 대진 카드와 오른쪽 머리 배지 — 넘침·
     expect(styleOf('.cRot')).toEqual({});
     expect(styleOf('.cTimer')).toEqual({});
   });
+
+  it('결선 대진 연결선 SVG 층은 .cBracket 상대 좌표 안에서 카드(.cBracketCol) 아래에 깔리고 포인터를 막지 않는다', () => {
+    expect(styleOf('.cBracket').position).toBe('relative');
+    expect(styleOf('.cBracketCol')).toMatchObject({ position: 'relative', 'z-index': '1' });
+    expect(styleOf('.cBracketLines')).toMatchObject({
+      position: 'absolute',
+      inset: '0',
+      'z-index': '0',
+      'pointer-events': 'none',
+    });
+  });
 });

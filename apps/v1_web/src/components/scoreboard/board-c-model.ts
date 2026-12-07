@@ -101,12 +101,23 @@ export function otherFieldLines(input: {
   return { lines, more: subjects.length - lines.length };
 }
 
-/** 경기 이름 — 운영자가 정한 제목이 있으면 그것, 없으면 대회·리그 공용 이름 규칙 그대로. */
+/** 경기 이름 — 운영자가 정한 제목이 있으면 그것, 없으면 대회·리그 공용 이름 규칙(조 이름과 라운드의 중복 접두어는 뺀다). */
 export function entryName(entry: PublicScheduleEntry): string {
-  return competitionFixtureName({
+  const full = competitionFixtureName({
     displayTitle: entry.displayTitle,
     groupName: entry.groupName,
     round: entry.round,
     legNumber: entry.legNumber,
   });
+  if (entry.displayTitle || !entry.groupName) return full;
+  const prefix = `${entry.groupName} · `;
+  if (!full.startsWith(prefix)) return full;
+  const tail = full.slice(prefix.length);
+  const firstSpace = tail.indexOf(' ');
+  if (firstSpace <= 0) return full;
+  const leadingToken = tail.slice(0, firstSpace);
+  const groupTokens = new Set(entry.groupName.split(/[·\s]+/).filter(Boolean));
+  if (!groupTokens.has(leadingToken)) return full;
+  const trimmedTail = tail.slice(firstSpace + 1).trim();
+  return trimmedTail ? `${prefix}${trimmedTail}` : entry.groupName;
 }

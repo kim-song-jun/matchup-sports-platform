@@ -342,4 +342,51 @@ describe('OperationsTimeline', () => {
     // 15:00 - 30m = 14:30 -> 6.5h past 08:00 -> Math.round(6.5 * 112) = 728px
     expect(scroller.scrollTop).toBe(728);
   });
+
+  it('같은 날짜에서 백그라운드 폴링으로 경기가 추가되어 startHour가 바뀌어도 운영자 스크롤 위치를 되돌리지 않는다', () => {
+    const baseCards = cardsFor(items);
+    const columns = buildFieldColumns(baseCards, '2026-12-20', fields, []);
+    const dayCards = baseCards.filter((c) => c.dayKey === '2026-12-20');
+
+    const { container, rerender } = render(
+      <OperationsTimeline
+        columns={columns}
+        cards={dayCards}
+        nowTimeLabel="15:00"
+        dayKey="2026-12-20"
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+
+    const scroller = container.querySelector('.overflow-y-auto') as HTMLDivElement;
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+
+    // Operator manually scrolls to a specific position.
+    scroller.scrollTop = 123;
+
+    // Poll adds an earlier 06:00 match (shifts startHour from 8 to 6) on the same day.
+    const earlierCards = cardsFor([...items, fx('99', 'f1', '2026-12-19T21:00:00Z')]).filter((c) => c.dayKey === '2026-12-20');
+    rerender(
+      <OperationsTimeline
+        columns={columns}
+        cards={earlierCards}
+        nowTimeLabel="15:00"
+        dayKey="2026-12-20"
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+    expect(scroller.scrollTop).toBe(123);
+
+    // Switching dayKey resets auto-scroll for the new day.
+    rerender(
+      <OperationsTimeline
+        columns={columns}
+        cards={earlierCards}
+        nowTimeLabel="15:00"
+        dayKey="2026-12-21"
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+    expect(scroller.scrollTop).not.toBe(123);
+  });
 });

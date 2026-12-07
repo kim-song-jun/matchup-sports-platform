@@ -285,7 +285,7 @@ export function AdminDataTable<T>({
     <>
       {/* ── Tablet / Desktop table (md+) ────────────────────────────────── */}
       <div className={['hidden md:block bg-[var(--card-surface)] border-y border-[var(--list-row-border)] overflow-hidden', tableMaxWidth ?? 'max-w-none'].join(' ')}>
-        <div className="overflow-x-auto">
+        <div className={rows.length > 8 ? 'overflow-x-auto max-h-[min(72dvh,720px)] overflow-y-auto' : 'overflow-x-auto'}>
           {renderTable(false)}
         </div>
       </div>

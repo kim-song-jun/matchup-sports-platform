@@ -42,6 +42,7 @@ export interface ScoreboardFrameProps {
   pollMs?: number;
   /** 화면 표시 항목 on/off 옵션 */
   options?: ScoreboardDisplayOptions;
+  availableOptionKeys?: readonly ScoreboardOptionKey[];
   onToggleOption?: (key: ScoreboardOptionKey) => void;
 }
 
@@ -59,6 +60,7 @@ export function ScoreboardFrame({
   banner,
   pollMs = SCOREBOARD_TIMING.livePollMs,
   options,
+  availableOptionKeys,
   onToggleOption,
 }: ScoreboardFrameProps) {
   const fullscreen = useFullscreen();
@@ -68,6 +70,18 @@ export function ScoreboardFrame({
   const optWrapRef = useRef<HTMLDivElement>(null);
   const optMenuId = useId();
   const hasBanner = banner !== null && banner !== undefined && banner !== false;
+  const availableMeta =
+    availableOptionKeys === undefined
+      ? SCOREBOARD_OPTION_META
+      : SCOREBOARD_OPTION_META.filter((item) => availableOptionKeys.includes(item.key));
+  const elapsedSec =
+    nowMs > 0 && lastSuccessAtMs !== null ? Math.max(0, Math.floor((nowMs - lastSuccessAtMs) / 1000)) : null;
+  const syncNotice =
+    lastSuccessAtMs === null
+      ? null
+      : elapsedSec === null
+        ? `${pollLabel(pollMs)}마다 새로 받아요 · ${KST_SECONDS.format(lastSuccessAtMs)}`
+        : `${pollLabel(pollMs)}마다 새로 받아요 · ${elapsedSec === 0 ? '방금 갱신' : `${elapsedSec}초 전 갱신`} (${KST_SECONDS.format(lastSuccessAtMs)})`;
   const offlineNotice =
     lastSuccessAtMs === null
       ? '연결이 잠깐 끊겼어요 · 다시 연결하는 중'
@@ -98,7 +112,7 @@ export function ScoreboardFrame({
           <h1 className={styles.title}>{title}</h1>
           {place === null ? null : <span className={styles.place}>{place}</span>}
           <div className={styles.headAside}>
-            {options !== undefined && onToggleOption !== undefined ? (
+            {options !== undefined && onToggleOption !== undefined && availableMeta.length > 0 ? (
               <div ref={optWrapRef} className={styles.optWrap}>
                 <button
                   type="button"
@@ -118,7 +132,7 @@ export function ScoreboardFrame({
                   <div id={optMenuId} className={styles.optMenu} role="dialog" aria-label="전광판 표시 설정">
                     <p className={styles.optMenuTitle}>표시 항목</p>
                     <div className={styles.optList}>
-                      {SCOREBOARD_OPTION_META.map((item) => {
+                      {availableMeta.map((item) => {
                         const checked = options[item.key];
                         return (
                           <button
@@ -137,7 +151,7 @@ export function ScoreboardFrame({
                         );
                       })}
                     </div>
-                    <p className={styles.optHint}>기록이 있는 경기에서만 보이고, 없으면 자동으로 숨겨져요.</p>
+                    <p className={styles.optHint}>이 대회에서 공개하는 항목만 고를 수 있어요</p>
                   </div>
                 ) : null}
               </div>
@@ -160,7 +174,7 @@ export function ScoreboardFrame({
                 {fullscreen.active ? '전체 화면 끝내기' : '전체 화면'}
               </button>
             ) : null}
-            {nowMs > 0 ? <span className={styles.now}>{`지금 ${kstTime(nowMs)}`}</span> : null}
+            {nowMs > 0 ? <span className={styles.now}>{`지금 ${KST_SECONDS.format(nowMs)}`}</span> : null}
           </div>
         </header>
         <div className={styles.body} data-sb-region="body" data-stale={offline ? 'true' : 'false'}>
@@ -178,10 +192,10 @@ export function ScoreboardFrame({
           {footerNote === null ? null : <p className={styles.footNote}>{footerNote}</p>}
           {offline ? (
             <p className={styles.offline}>{offlineNotice}</p>
-          ) : lastSuccessAtMs === null ? null : (
+          ) : syncNotice === null ? null : (
             <p className={styles.sync}>
               <span className={styles.syncDot} aria-hidden="true" />
-              {`${pollLabel(pollMs)}마다 새로 받아요 · ${KST_SECONDS.format(lastSuccessAtMs)}`}
+              {syncNotice}
             </p>
           )}
         </footer>

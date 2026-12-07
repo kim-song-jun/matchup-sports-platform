@@ -191,6 +191,8 @@ import type {
   V1TeamJoinEligibility,
   V1TeamNameAvailability,
   V1TeamMembersPage,
+  V1TeamDuesOverview,
+  V1StartTeamDuesPayload,
   V1TeamMembershipMutationResult,
   V1TeamMatch,
   V1MyTeamMatch,
@@ -1734,6 +1736,28 @@ export function useV1UpdateContactPolicy(teamId: string) {
       v1Patch<{ id: string; contactPolicy: V1ContactPolicy }>(`/teams/${teamId}/contact-policy`, body),
     onSuccess: () => {
       // 정책 변경도 컨택 CTA 노출 조건을 바꾼다 — 팀 상세 무효화.
+      queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId) });
+    },
+  });
+}
+
+// ── Team dues (회비 관리) ──────────────────────────────────────────────────
+
+export function useV1TeamDues(teamId: string, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: v1Keys.teamDues(teamId),
+    queryFn: () => v1Get<V1TeamDuesOverview>(`/teams/${teamId}/dues`),
+    enabled: Boolean(teamId) && (options?.enabled ?? true),
+  });
+}
+
+export function useV1StartTeamDues(teamId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: V1StartTeamDuesPayload) => v1Post<V1TeamDuesOverview>(`/teams/${teamId}/dues/start`, body),
+    onSuccess: (overview) => {
+      queryClient.setQueryData(v1Keys.teamDues(teamId), overview);
+      // 시작하면 팀 정보의 월 회비도 같은 금액으로 맞춰진다 — 팀 상세 전체를 무효화.
       queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId) });
     },
   });
@@ -3332,6 +3356,7 @@ export function useV1AdminOverview() {
     // 열어 둔 채 방치하면 숫자가 멈춘다 — 전역 staleTime 은 탭 재포커스에서만 다시 받는다.
     // 같은 파일의 인박스·에러로그 훅이 쓰는 것과 같은 주기다.
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -3354,6 +3379,7 @@ export function useV1AdminHubInbox() {
     queryKey: v1Keys.adminHubInbox(),
     queryFn: () => v1Get<V1AdminHubInbox>('/admin/hub/inbox'),
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -3566,6 +3592,7 @@ export function useV1AdminInquiriesPendingCount() {
     queryFn: () => v1Get<V1AdminInquiryPendingCount>('/admin/inquiries/pending-count'),
     staleTime: 15_000,
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
     retry: false, // refetchInterval과 겹쳐 일시 실패 시 중복 요청 방지 (Copilot 리뷰 지적, PR #63)
   });
 }
@@ -3578,6 +3605,7 @@ export function useV1AdminTeamMatchPendingApplicationCount() {
       v1Get<V1AdminTeamMatchPendingApplicationCount>('/admin/team-matches/pending-application-count'),
     staleTime: 15_000,
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
     retry: false,
   });
 }
@@ -4221,6 +4249,7 @@ export function useV1AdminOpsSummary() {
     // 열어 둔 채 방치하면 숫자가 멈춘다 — 전역 staleTime 은 탭 재포커스에서만 다시 받는다.
     // 같은 파일의 인박스·에러로그 훅이 쓰는 것과 같은 주기다.
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -4230,6 +4259,7 @@ export function useV1AdminMonitoringSummary() {
     queryKey: v1Keys.adminMonitoringSummary(),
     queryFn: () => v1Get<V1AdminMonitoringSummary>('/admin/monitoring/summary'),
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -5159,7 +5189,7 @@ export type V1AdminRegistrationsAll = {
 };
 
 /**
- * 신청 목록 — 커서를 서버 상한(limit=50)씩 자동 순회해 전량을 모은다.
+ * 신청 목록 — 커서를 서버 상한(limit=200)씩 자동 순회해 전량을 모은다.
  * 소비처 3곳(신청 관리 탭·어워드 탭·대진 스테이징)이 전부 클라이언트에서 집계·필터하므로
  * 부분 페이지는 곧 과소 집계다 — 커서 미처리 + 기본 limit 20으로 21번째 이후 신청이
  * 화면에서 통째로 누락되고 상태 칩 카운트·대기 배너도 실제보다 적게 잡혔었다.
@@ -5171,11 +5201,12 @@ export function useV1AdminTournamentRegistrations(tournamentId: string) {
     queryFn: async (): Promise<V1AdminRegistrationsAll> => {
       const items: V1AdminTournamentRegistration[] = [];
       let cursor: string | undefined;
-      const MAX_PAGES = 20; // 20 × 50 = 1,000건 — 대회 신청 규모(정원 기반)를 크게 웃도는 안전 상한
+      const MAX_PAGES = 5; // 5 × 200 = 1,000건 — 대회 신청 규모(정원 기반)를 크게 웃도는 안전 상한
+      // 커서 전용 API(nextCursor가 앞 페이지 응답에만 있음)라 커서 안전성을 위해 순차 조회를 유지한다.
       for (let page = 0; page < MAX_PAGES; page += 1) {
         const res = await v1Get<V1AdminRegistrationListPage>(
           `/admin/tournaments/${tournamentId}/registrations`,
-          cursor ? { limit: 50, cursor } : { limit: 50 },
+          cursor ? { limit: 200, cursor } : { limit: 200 },
         );
         items.push(...res.items);
         if (!res.pageInfo.hasNext || !res.pageInfo.nextCursor) {
@@ -5202,9 +5233,8 @@ export function useV1ConfirmPayment() {
         body,
       ),
     onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
     },
   });
@@ -5223,9 +5253,10 @@ export function useV1ConfirmRegistration() {
         body,
       ),
     onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
@@ -5246,9 +5277,10 @@ export function useV1CancelRegistrationAdmin() {
         body,
       ),
     onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournaments() });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });
@@ -5266,9 +5298,8 @@ export function useV1RejectCancelRequest() {
         `/admin/registrations/${registrationId}/reject-cancel`,
       ),
     onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
     },
   });
@@ -5287,9 +5318,8 @@ export function useV1RosterLock() {
         body,
       ),
     onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
     },
   });
@@ -5305,9 +5335,8 @@ export function useV1RosterUnlock() {
         { method: 'DELETE' },
       ),
     onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
     },
   });
@@ -5323,9 +5352,8 @@ export function useV1RosterDeadlineOverrideGrant() {
         `/admin/registrations/${registrationId}/roster-deadline-override`,
       ),
     onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
     },
   });
@@ -5342,9 +5370,8 @@ export function useV1RosterDeadlineOverrideRevoke() {
         { method: 'DELETE' },
       ),
     onSuccess: (_data) => {
-      queryClient.invalidateQueries({
-        queryKey: [...v1Keys.all, 'admin', 'tournaments'],
-      });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournamentRegistrations(_data.tournamentId) });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminTournament(_data.tournamentId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.tournament(_data.tournamentId) });
     },
   });
@@ -5397,7 +5424,13 @@ export function useV1CarryOverPlayerEligibility(registrationId?: string) {
       v1Post<V1TournamentPlayer>(`/admin/players/${playerId}/eligibility/carry-over`, { sourcePlayerId }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: [...v1Keys.all, 'admin', 'tournaments'] }),
+        queryClient.invalidateQueries({
+          predicate: (q) =>
+            q.queryKey[0] === v1Keys.all[0] &&
+            q.queryKey[1] === 'admin' &&
+            q.queryKey[2] === 'tournaments' &&
+            q.queryKey[4] === 'registrations',
+        }),
         ...(registrationId ? [invalidateRosterViews(queryClient, null, registrationId)] : []),
       ]);
     },
@@ -5417,7 +5450,11 @@ export function useV1UpdatePlayerEligibility(registrationId?: string) {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: [...v1Keys.all, 'admin', 'tournaments'],
+          predicate: (q) =>
+            q.queryKey[0] === v1Keys.all[0] &&
+            q.queryKey[1] === 'admin' &&
+            q.queryKey[2] === 'tournaments' &&
+            q.queryKey[4] === 'registrations',
         }),
         // 자격 상태도 명단·선택목록에 그대로 반영되는 값이라 add/remove 와 같은 헬퍼를 쓴다 —
         // 여기만 admin roster 키만 털면 eligible-players 와 소비자 명단 캐시가 낡는다.
@@ -6072,13 +6109,17 @@ export function useV1MyTournamentStaffAssignments(options?: QueryOptions) {
     staleTime: 0,
     refetchOnWindowFocus: 'always',
     refetchInterval: OPERATIONS_BOARD_POLL_INTERVAL_MS,
+    refetchIntervalInBackground: false,
   });
   useV1WindowFocusRefetch(query, enabled, 'always');
   return query;
 }
 
 /** GET /tournament-ops/tournaments/:tournamentId/fields — 필터 드롭다운용 필드/코트 목록. */
-export function useV1TournamentFields(tournamentId: string, options?: QueryOptions) {
+export function useV1TournamentFields(
+  tournamentId: string,
+  options?: QueryOptions & { refetchInterval?: number | false },
+) {
   const { v1Get } = useV1DataSource();
   const enabled = Boolean(tournamentId) && (options?.enabled ?? true);
   const query = useQuery({
@@ -6086,7 +6127,8 @@ export function useV1TournamentFields(tournamentId: string, options?: QueryOptio
     queryFn: () => v1Get<V1TournamentFieldListResponse>(`/tournament-ops/tournaments/${tournamentId}/fields`),
     enabled,
     // 다른 탭에서 추가한 필드도 운영 보드의 15초 갱신 및 화면 복귀 때 함께 읽는다.
-    refetchInterval: OPERATIONS_BOARD_POLL_INTERVAL_MS,
+    refetchInterval: options?.refetchInterval ?? OPERATIONS_BOARD_POLL_INTERVAL_MS,
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: 'always',
   });
   useV1WindowFocusRefetch(query, enabled, 'always');
@@ -6369,16 +6411,18 @@ export function useV1AdminLeagueMatchList(filters: {
   visibility?: 'public' | 'hidden';
   q?: string;
   status?: V1AdminLeagueStatusFilter;
+  limit?: number;
 } = {}) {
-  const { seriesId, visibility, q, status } = filters;
+  const { seriesId, visibility, q, status, limit } = filters;
   return useQuery({
-    queryKey: v1Keys.adminLeagueMatchList({ seriesId, visibility, q, status }),
+    queryKey: v1Keys.adminLeagueMatchList({ seriesId, visibility, q, status, limit }),
     queryFn: () =>
       v1Get<V1AdminLeagueListResponse>('/admin/league-matches', {
         ...(seriesId ? { seriesId } : {}),
         ...(visibility ? { visibility } : {}),
         ...(q ? { q } : {}),
         ...(status ? { status } : {}),
+        ...(limit !== undefined ? { limit } : {}),
       }),
   });
 }

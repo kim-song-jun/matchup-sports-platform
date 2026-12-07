@@ -1,8 +1,8 @@
 import { ConflictException } from '@nestjs/common';
-import { Prisma, V1GameLineupState, V1GameState, V1TournamentStatus, type V1GameLineup } from '@prisma/client';
+import { Prisma, V1ConsentState, V1GameLineupState, V1GameState, V1TournamentStatus, type V1GameLineup } from '@prisma/client';
 import { OperationAuditWriterService } from '../../common/audit/operation-audit-writer.service';
 import { fillEmptyLeagueRosters } from '../../league-matches/league-fixture-creation';
-import { carryRevokedConsent, loadRevokedConsentByUserId } from '../../team-matches/lineup-consent-carry';
+import { loadRevokedConsentByUserId } from '../../team-matches/lineup-consent-carry';
 import { suspensionRulesEnabled } from '../../tournaments/discipline/card-suspension';
 import { readSuspensionRules } from '../../tournaments/discipline/suspension-verdicts';
 import { loadTeamCompetitionGameOrder } from '../../tournaments/discipline/team-game-order';
@@ -171,9 +171,33 @@ export async function lockRosterWriteScope(
   for (const competitionId of [...competitionIds].sort()) {
     await tx.$queryRaw`SELECT id FROM v1_tournaments WHERE id = ${competitionId} FOR KEY SHARE`;
   }
-  for (const leagueId of [...leagueTeams.keys()].sort()) {
-    const teamIds = [...leagueTeams.get(leagueId)!].sort();
-    if (teamIds.length > 0) await fillEmptyLeagueRosters(tx, leagueId, teamIds);
+  const leagueEntries = [...leagueTeams.entries()]
+    .map(([leagueId, teams]) => [leagueId, [...teams].sort()] as const)
+    .filter(([, teamIds]) => teamIds.length > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (leagueEntries.length === 1) {
+    await fillEmptyLeagueRosters(tx, leagueEntries[0][0], leagueEntries[0][1]);
+  } else if (leagueEntries.length > 1) {
+    const emptyRegistrations = await tx.v1TournamentRegistration.findMany({
+      where: {
+        status: 'confirmed',
+        players: { none: {} },
+        OR: leagueEntries.map(([leagueId, teamIds]) => ({ tournamentId: leagueId, teamId: { in: teamIds } })),
+      },
+      select: { tournamentId: true, teamId: true },
+    });
+    const teamsWithEmptyByLeague = new Map<string, Set<string>>();
+    for (const registration of emptyRegistrations) {
+      const teams = teamsWithEmptyByLeague.get(registration.tournamentId) ?? new Set<string>();
+      teams.add(registration.teamId);
+      teamsWithEmptyByLeague.set(registration.tournamentId, teams);
+    }
+    for (const [leagueId] of leagueEntries) {
+      const emptyTeamIds = teamsWithEmptyByLeague.get(leagueId);
+      if (emptyTeamIds && emptyTeamIds.size > 0) {
+        await fillEmptyLeagueRosters(tx, leagueId, [...emptyTeamIds].sort());
+      }
+    }
   }
   // Result projection and bracket PATCH lock upstream Games first, unlike UUID order.
   // Abort on a busy Game so this transaction releases earlier locks; the worker retries.
@@ -200,13 +224,31 @@ async function findUpcomingTeamSides(
   targets: ReadonlyArray<{ competitionId: string; teamId: string }>,
   now: Date,
 ): Promise<Array<{ gameId: string; sideId: string }>> {
+  if (targets.length === 0) return [];
+  const competitionIds = [...new Set(targets.map((target) => target.competitionId))];
+  const teamIds = [...new Set(targets.map((target) => target.teamId))];
+  const targetKeys = new Set(targets.map((target) => `${target.competitionId}:${target.teamId}`));
+  const games = await tx.v1Game.findMany({
+    where: upcomingGameWhere(
+      { OR: [{ leagueId: { in: competitionIds } }, { tournamentId: { in: competitionIds }, leagueId: null }] },
+      { in: teamIds },
+      now,
+    ),
+    select: {
+      id: true,
+      teamMatch: { select: { leagueId: true, tournamentId: true } },
+      sides: { where: { teamId: { in: teamIds } }, select: { id: true, teamId: true } },
+    },
+  });
   const found: Array<{ gameId: string; sideId: string }> = [];
-  for (const target of targets) {
-    const games = await tx.v1Game.findMany({
-      where: upcomingCompetitionGameWhere(target.competitionId, target.teamId, now),
-      select: { id: true, sides: { where: { teamId: target.teamId }, select: { id: true } } },
-    });
-    for (const game of games) found.push(...game.sides.map((side) => ({ gameId: game.id, sideId: side.id })));
+  for (const game of games) {
+    const competitionId = game.teamMatch?.leagueId ?? game.teamMatch?.tournamentId ?? null;
+    if (competitionId === null) continue;
+    for (const side of game.sides) {
+      if (side.teamId !== null && targetKeys.has(`${competitionId}:${side.teamId}`)) {
+        found.push({ gameId: game.id, sideId: side.id });
+      }
+    }
   }
   return found;
 }
@@ -306,14 +348,17 @@ async function syncLockedGameSide(
     return false;
   }
 
-  const top = await tx.v1GameLineup.findFirst({
-    where: { gameId: context.gameId, sideId: context.sideId },
-    orderBy: { revision: 'desc' },
-    select: { revision: true },
-  });
+  const [top, carried, shownArrivals] = await Promise.all([
+    tx.v1GameLineup.findFirst({
+      where: { gameId: context.gameId, sideId: context.sideId },
+      orderBy: { revision: 'desc' },
+      select: { revision: true },
+    }),
+    loadRevokedConsentByUserId(tx, latest.id),
+    loadShownArrivals(tx, context.gameId, context.sideId),
+  ]);
   const kind = context.isLeague ? KIND.league : KIND.tournament;
-  const carried = await loadRevokedConsentByUserId(tx, latest.id);
-  const arrivals = carryArrivals(await loadShownArrivals(tx, context.gameId, context.sideId), desired);
+  const arrivals = carryArrivals(shownArrivals, desired);
   const now = new Date();
   const lineup = await tx.v1GameLineup.create({
     data: {
@@ -348,8 +393,34 @@ async function syncLockedGameSide(
     { actorType: 'SYSTEM', systemActor: kind.systemActor },
     kind.identityReason,
   );
-  for (const row of linked) {
-    await carryRevokedConsent(tx, row.participantId, carried.get(row.userId));
+  const revokedRows = linked.flatMap((row) => {
+    const sourceSnapshot = carried.get(row.userId);
+    return sourceSnapshot?.state === V1ConsentState.REVOKED
+      ? [{ participantId: row.participantId, sourceSnapshot }]
+      : [];
+  });
+  if (revokedRows.length > 0) {
+    const links = await tx.v1ParticipantIdentityLinkCurrent.findMany({
+      where: { participantId: { in: revokedRows.map((row) => row.participantId) } },
+      select: { participantId: true, linkId: true },
+    });
+    const linkIdByParticipantId = new Map(links.map((link) => [link.participantId, link.linkId]));
+    await tx.v1ParticipantConsentSnapshot.createMany({
+      data: revokedRows.map(({ participantId, sourceSnapshot }) => {
+        const linkId = linkIdByParticipantId.get(participantId);
+        if (linkId === undefined) {
+          throw new Error(`Missing participant identity link for ${participantId}`);
+        }
+        return {
+          participantId,
+          linkId,
+          consentVersion: 1,
+          state: V1ConsentState.REVOKED,
+          policyHash: sourceSnapshot.policyHash,
+          actorUserId: sourceSnapshot.actorUserId,
+        };
+      }),
+    });
   }
   await new OperationAuditWriterService().create(tx, {
     actor: { type: 'SYSTEM', id: kind.systemActor },
@@ -381,9 +452,9 @@ async function syncLockedGameSide(
  * 대회 제외). 리그는 결과 입력이 SCHEDULED 에서 바로 끝내 시각이 지난 경기는 이미 치렀을 수 있어 시각으로 끊는다.
  * `competitionId` 가 null 이면 그 팀의 모든 대회·리그 경기다.
  */
-export function upcomingCompetitionGameWhere(
-  competitionId: string | null,
-  teamId: string,
+function upcomingGameWhere(
+  competitionFilter: Prisma.V1TeamMatchWhereInput,
+  teamFilter: Prisma.StringNullableFilter<'V1GameSide'> | string,
   now: Date,
 ): Prisma.V1GameWhereInput {
   return {
@@ -392,9 +463,7 @@ export function upcomingCompetitionGameWhere(
       deletedAt: null,
       status: { not: 'cancelled' },
       AND: [
-        competitionId === null
-          ? { OR: [{ leagueId: { not: null } }, { tournamentId: { not: null } }] }
-          : { OR: [{ leagueId: competitionId }, { tournamentId: competitionId, leagueId: null }] },
+        competitionFilter,
         {
           OR: [
             { startAt: null },
@@ -404,8 +473,22 @@ export function upcomingCompetitionGameWhere(
         },
       ],
     },
-    sides: { some: { teamId } },
+    sides: { some: { teamId: teamFilter } },
   };
+}
+
+export function upcomingCompetitionGameWhere(
+  competitionId: string | null,
+  teamId: string,
+  now: Date,
+): Prisma.V1GameWhereInput {
+  return upcomingGameWhere(
+    competitionId === null
+      ? { OR: [{ leagueId: { not: null } }, { tournamentId: { not: null } }] }
+      : { OR: [{ leagueId: competitionId }, { tournamentId: competitionId, leagueId: null }] },
+    teamId,
+    now,
+  );
 }
 
 /**
@@ -492,31 +575,48 @@ export async function syncCompetitionTeamRosters(
  * (`tournaments/roster-cleanup.ts`)가 따로 이벤트를 남긴다.
  */
 export async function syncTeamMemberFallbackRosters(tx: Tx, teamIds: readonly string[]): Promise<number> {
+  const uniqueTeamIds = [...new Set(teamIds)];
+  if (uniqueTeamIds.length === 0) return 0;
   const now = new Date();
-  const targets: Array<{ competitionId: string; teamId: string }> = [];
-  for (const teamId of new Set(teamIds)) {
-    const games = await tx.v1Game.findMany({
-      where: upcomingCompetitionGameWhere(null, teamId, now),
-      select: { teamMatch: { select: { leagueId: true } } },
-    });
-    const leagueIds = new Set(
-      games.map((game) => game.teamMatch?.leagueId ?? null).filter((id): id is string => id !== null),
-    );
-    if (leagueIds.size === 0) continue;
-    const withRegistrationHistory = await tx.v1TournamentRegistration.findMany({
-      where: {
-        tournamentId: { in: [...leagueIds] },
-        teamId,
-        status: 'confirmed',
-        // A removed player still proves this registration was explicitly managed.
-        // Only teams that have never had a registration player row use member fallback.
-        players: { some: {} },
-      },
-      select: { tournamentId: true },
-    });
-    const registered = new Set(withRegistrationHistory.map((row) => row.tournamentId));
-    for (const leagueId of leagueIds) if (!registered.has(leagueId)) targets.push({ competitionId: leagueId, teamId });
+  const games = await tx.v1Game.findMany({
+    where: upcomingGameWhere(
+      { OR: [{ leagueId: { not: null } }, { tournamentId: { not: null } }] },
+      { in: uniqueTeamIds },
+      now,
+    ),
+    select: {
+      teamMatch: { select: { leagueId: true } },
+      sides: { where: { teamId: { in: uniqueTeamIds } }, select: { teamId: true } },
+    },
+  });
+  const seenPairs = new Set<string>();
+  const candidatePairs: Array<{ competitionId: string; teamId: string }> = [];
+  const allLeagueIds = new Set<string>();
+  for (const game of games) {
+    const leagueId = game.teamMatch?.leagueId ?? null;
+    if (leagueId === null) continue;
+    allLeagueIds.add(leagueId);
+    for (const side of game.sides) {
+      if (side.teamId === null) continue;
+      const key = `${leagueId}:${side.teamId}`;
+      if (!seenPairs.has(key)) {
+        seenPairs.add(key);
+        candidatePairs.push({ competitionId: leagueId, teamId: side.teamId });
+      }
+    }
   }
+  if (candidatePairs.length === 0) return 0;
+  const withRegistrationHistory = await tx.v1TournamentRegistration.findMany({
+    where: {
+      tournamentId: { in: [...allLeagueIds] },
+      teamId: { in: uniqueTeamIds },
+      status: 'confirmed',
+      players: { some: {} },
+    },
+    select: { tournamentId: true, teamId: true },
+  });
+  const registered = new Set(withRegistrationHistory.map((row) => `${row.tournamentId}:${row.teamId}`));
+  const targets = candidatePairs.filter((pair) => !registered.has(`${pair.competitionId}:${pair.teamId}`));
   return syncCompetitionTeams(tx, targets);
 }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TriangleAlert } from 'lucide-react';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AdminEmpty } from '@/components/admin/admin-empty';
@@ -57,7 +57,6 @@ import { useOperationsBoardAll } from './use-operations-board-all';
 
 const TEAM_TBD = '팀 미정';
 const MAX_FIELD_COLUMNS = 3;
-const CLOCK_INTERVAL_MS = 30_000;
 
 function shiftDayKey(dayKey: string, deltaDays: number): string {
   const [y, m, d] = dayKey.split('-').map(Number);
@@ -94,7 +93,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
 
   const board = useOperationsBoardAll(tournamentId);
   const tournament = useOperationsTournamentDetail(tournamentId);
-  const fields = useV1TournamentFields(tournamentId);
+  const fields = useV1TournamentFields(tournamentId, { refetchInterval: false });
   const staff = useV1TournamentStaffAssignments(tournamentId);
   // Only the roles that can decide a tie read the stage plan; the board does not know whether this competition is staged.
   const canDecideTies = canAssignOperations(role);
@@ -104,11 +103,11 @@ export function OperationsBoardClient({ tournamentId }: Props) {
     ? `/admin/tournaments/${encodeURIComponent(tournamentId)}`
     : `/tournament-management/tournaments/${encodeURIComponent(tournamentId)}`;
 
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), CLOCK_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, []);
+  const [mountNow] = useState(() => new Date());
+  const now = useMemo(
+    () => (board.dataUpdatedAt > 0 ? new Date(board.dataUpdatedAt) : mountNow),
+    [board.dataUpdatedAt, mountNow],
+  );
 
   const [view, setView] = useState<'timeline' | 'list'>('timeline');
   const [pickedDay, setPickedDay] = useState<string | null>(null);
@@ -288,17 +287,24 @@ export function OperationsBoardClient({ tournamentId }: Props) {
     },
     [activeDay, cards, columnsAll, confirm, isRegularLeague, rescheduleBusy, showToast, updateLeagueFixture, updateTournamentFixture],
   );
-  const renderCard = (card: BoardCard, showField = false, variant: 'calendar' | 'list' | 'dock' = 'list') => (
-    <BoardCardView
-      key={card.fixtureId}
-      card={card}
-      liveBase={liveBase}
-      consoleQuery={consoleQuery}
-      showField={showField}
-      variant={variant}
-      onOpenInfo={openInfo}
-      onEditFixtureTime={onEditFixtureTime}
-    />
+  const renderCard = useCallback(
+    (card: BoardCard, showField = false, variant: 'calendar' | 'list' | 'dock' = 'list') => (
+      <BoardCardView
+        key={card.fixtureId}
+        card={card}
+        liveBase={liveBase}
+        consoleQuery={consoleQuery}
+        showField={showField}
+        variant={variant}
+        onOpenInfo={openInfo}
+        onEditFixtureTime={onEditFixtureTime}
+      />
+    ),
+    [liveBase, consoleQuery, openInfo, onEditFixtureTime],
+  );
+  const renderCalendarCard = useCallback(
+    (card: BoardCard) => renderCard(card, false, 'calendar'),
+    [renderCard],
   );
 
   const isRefreshing = board.isFetching || fields.isFetching || staff.isFetching;
@@ -589,7 +595,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                     canQuickEdit={canQuickEditCalendar}
                     onRescheduleCard={(fixtureId, target) => void handleQuickReschedule(fixtureId, target)}
                     onSlotClick={canQuickEditCalendar ? (target) => setSlotTarget(target) : undefined}
-                    renderCard={(card) => renderCard(card, false, 'calendar')}
+                    renderCard={renderCalendarCard}
                   />
                 ) : (
                   <>

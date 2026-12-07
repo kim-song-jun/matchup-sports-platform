@@ -21,6 +21,7 @@ import { V1AuthUser } from '../auth/v1-auth-user';
 import { NotificationsService } from '../notifications/notifications.service';
 import { leagueCompetitionConfig } from './league-competition-config';
 import {
+  cascadeCancelTeamMatchSchedulesBatchInTx,
   cascadeCancelTeamMatchSchedulesInTx,
   syncTeamMatchScheduleInTx,
 } from '../team-schedules/team-schedules.service';
@@ -54,10 +55,12 @@ import {
   leagueFixtureTitles,
   leagueFixtureWeeks,
   leagueTemplateTbdTitles,
+  loadLeagueFixtureConfig,
   loadLeagueTeamRosters,
   nextOrderInCalendarWeek,
   syncLeagueFixtureWeekTitles,
   type LeagueFixtureTeam,
+  type PreloadedLeagueFixtureConfig,
 } from './league-fixture-creation';
 import { resolveLeagueFixtureDates } from './league-fixture-dates';
 import { resolveLeagueWeekNumbers } from './league-week-number';
@@ -343,7 +346,7 @@ export class LeagueMatchAdminService {
     user: V1AuthUser,
     seriesId?: string,
     visibility?: 'public' | 'hidden',
-    filters: { q?: string; status?: LeagueListStatusFilter } = {},
+    filters: { q?: string; status?: LeagueListStatusFilter; limit?: number } = {},
   ) {
     await this.adminContext.getActiveAdmin(user.id);
     const q = filters.q?.trim();
@@ -406,20 +409,23 @@ export class LeagueMatchAdminService {
     const visible = filters.status
       ? listable.filter((row) => leagueListStatusKey(row.status) === filters.status)
       : listable;
+    const limited = filters.limit !== undefined ? visible.slice(0, filters.limit) : visible;
     // 대진 수는 따로 센다. `V1TeamMatch.leagueId` 는 아직 레거시 테이블을 가리켜
     // (`V1Tournament` 쪽 relation 이 없다) `_count` 로 함께 셀 수 없다 — 그 FK 재타깃은
     // BE-5 ④ drop 의 몫이다. id 는 두 축이 같으므로 leagueId 로 그대로 묶인다.
-    const fixtureCounts = await this.prisma.v1TeamMatch.groupBy({
-      by: ['leagueId'],
-      where: { leagueId: { in: visible.map((row) => row.id) }, deletedAt: null },
-      _count: { _all: true },
-    });
+    const fixtureCounts = limited.length > 0
+      ? await this.prisma.v1TeamMatch.groupBy({
+          by: ['leagueId'],
+          where: { leagueId: { in: limited.map((row) => row.id) }, deletedAt: null },
+          _count: { _all: true },
+        })
+      : [];
     const fixtureCountByLeagueId = new Map(
       fixtureCounts.map((row) => [row.leagueId, row._count._all]),
     );
     return {
       summary: { total: listable.length, byStatus },
-      items: visible.map((row) => ({
+      items: limited.map((row) => ({
         leagueId: row.id,
         title: row.title,
         isPublic: row.isPublic,
@@ -461,88 +467,104 @@ export class LeagueMatchAdminService {
     await this.adminContext.getActiveAdmin(user.id);
     const league = await this.loadLeague(leagueId);
     const teamIds = league.teams.map((entry) => entry.teamId);
-    const fixtures = await this.prisma.v1TeamMatch.findMany({
-      where: { leagueId, deletedAt: null },
-      orderBy: { startAt: 'asc' },
-      select: {
-        id: true,
-        title: true,
-        hostTeamId: true,
-        approvedApplicantTeamId: true,
-        startAt: true,
-        ...PLACE_SELECT,
-        fieldId: true,
-        field: { select: { name: true } },
-        status: true,
-        homeSlotId: true,
-        awaySlotId: true,
-        // 결과 진행 단계(2026-08-24). 대진 표가 지금까지 팀매치 status(matched/cancelled)만
-        // 보여줘서, 운영자는 "어느 경기가 아직 결과가 없는지 / 상대팀 승인을 기다리는지"를
-        // 화면에서 알 방법이 없었다. 결과 단계는 팀매치가 아니라 경기(Game) 쪽에 있다:
-        // 확정본은 currentOfficialRevisionId, 진행 중인 것은 최신 리비전의 state 다.
-        // 최신 1건만 가져오면 되므로 take:1 로 N+1 없이 붙인다.
-        game: {
-          select: {
-            id: true,
-            // 진행 중 여부 — 어드민 "지금 할 일" 카드가 결과 단계(resultStage)와 별개로
-            // 경기가 뛰는 중인지를 알아야 한다. 결과 단계만으로는 진행 중과 시작 전이 같은 not_entered 다.
-            state: true,
-            version: true,
-            currentOfficialRevisionId: true,
-            _count: { select: { events: true } },
-            currentOfficialRevision: { select: { state: true } },
-            resultRevisions: {
-              select: { id: true, state: true, score: true, reason: true, supersedesId: true },
-              orderBy: { revision: 'desc' },
-              take: 1,
+    const [
+      fixtureBundle,
+      slotRows,
+      previousSeason,
+      nextSeason,
+      conversion,
+      pendingPaymentCount,
+      activeRegistrationCount,
+      confirmedRegistrationCount,
+    ] = await Promise.all([
+      this.prisma.v1TeamMatch.findMany({
+        where: { leagueId, deletedAt: null },
+        orderBy: { startAt: 'asc' },
+        select: {
+          id: true,
+          title: true,
+          hostTeamId: true,
+          approvedApplicantTeamId: true,
+          startAt: true,
+          ...PLACE_SELECT,
+          fieldId: true,
+          field: { select: { name: true } },
+          status: true,
+          homeSlotId: true,
+          awaySlotId: true,
+          // 결과 진행 단계(2026-08-24). 대진 표가 지금까지 팀매치 status(matched/cancelled)만
+          // 보여줘서, 운영자는 "어느 경기가 아직 결과가 없는지 / 상대팀 승인을 기다리는지"를
+          // 화면에서 알 방법이 없었다. 결과 단계는 팀매치가 아니라 경기(Game) 쪽에 있다:
+          // 확정본은 currentOfficialRevisionId, 진행 중인 것은 최신 리비전의 state 다.
+          // 최신 1건만 가져오면 되므로 take:1 로 N+1 없이 붙인다.
+          game: {
+            select: {
+              id: true,
+              // 진행 중 여부 — 어드민 "지금 할 일" 카드가 결과 단계(resultStage)와 별개로
+              // 경기가 뛰는 중인지를 알아야 한다. 결과 단계만으로는 진행 중과 시작 전이 같은 not_entered 다.
+              state: true,
+              version: true,
+              currentOfficialRevisionId: true,
+              _count: { select: { events: true } },
+              currentOfficialRevision: { select: { state: true } },
+              resultRevisions: {
+                select: { id: true, state: true, score: true, reason: true, supersedesId: true },
+                orderBy: { revision: 'desc' },
+                take: 1,
+              },
             },
           },
         },
-      },
-    });
-    // 확정 스코어는 public 쪽(league-match-public.service.ts detail)과 같은 패턴으로
-    // 확정 리비전 id 를 모아 단일 IN 조회로 가져온다 — 대진 수만큼 반복 조회하지 않는다.
-    const officialRevisionIds = fixtures
-      .map((fixture) => fixture.game?.currentOfficialRevisionId ?? null)
-      .filter((id): id is string => id !== null);
-    const facts =
-      officialRevisionIds.length === 0
-        ? []
-        : await this.prisma.v1GameOfficialFact.findMany({
-            where: { revisionId: { in: officialRevisionIds } },
-            // 감사 L-E finding 4(2단계) — 운영자 정정 모달이 "현재 이 대진이 몰수로
-            // 확정돼 있는지"를 알아야 몰수 의도를 표현하는 UI(기본값 승계)를 그릴 수
-            // 있다. reason/outcomeReason은 여기서만 boolean 으로 환산하고(resolveIsForfeit),
-            // 원문 reason은 응답에 절대 싣지 않는다(운영자가 쓴 자유 텍스트라도 다른
-            // 대진의 몰수 사유가 이 화면에 노출되는 건 별개 문제).
-            select: {
-              gameId: true,
-              homeScore: true,
-              awayScore: true,
-              resultRevision: { select: { reason: true, outcomeReason: true } },
-            },
-          });
-    const factByGameId = new Map(facts.map((fact) => [fact.gameId, fact]));
-    // 대진을 아직 안 만든 리그에서만 필요하다(일괄 생성 폼의 "기본 장소" 추천용) —
-    // 이미 대진이 있으면 관리자는 개별 행을 고치므로 이 쿼리를 건너뛴다.
-    const recentVenues = fixtures.length === 0 ? await this.loadRecentVenues(teamIds) : [];
-    const slotRows = await this.prisma.v1TournamentSlot.findMany({
-      where: { tournamentId: leagueId },
-      orderBy: [{ position: 'asc' }],
-      include: adminBracketSlotInclude,
-    });
-    // 독립 리그 이어가기(2026-11-03) — 사후 메뉴가 '다음 시즌 만들기'와 '리그 체계로 전환' 중 하나만 보이고,
-    // 참가팀 관리가 지난 시즌 팀을 불러온다.
-    const [previousSeason, nextSeason, conversion] = await Promise.all([
+      }).then(async (fixtures) => {
+        // 확정 스코어는 public 쪽(league-match-public.service.ts detail)과 같은 패턴으로
+        // 확정 리비전 id 를 모아 단일 IN 조회로 가져온다 — 대진 수만큼 반복 조회하지 않는다.
+        const officialRevisionIds = fixtures
+          .map((fixture) => fixture.game?.currentOfficialRevisionId ?? null)
+          .filter((id): id is string => id !== null);
+        // 대진을 아직 안 만든 리그에서만 필요하다(일괄 생성 폼의 "기본 장소" 추천용) —
+        // 이미 대진이 있으면 관리자는 개별 행을 고치므로 이 쿼리를 건너뛴다.
+        const [facts, recentVenues] = await Promise.all([
+          officialRevisionIds.length === 0
+            ? Promise.resolve([])
+            : this.prisma.v1GameOfficialFact.findMany({
+                where: { revisionId: { in: officialRevisionIds } },
+                // 감사 L-E finding 4(2단계) — 운영자 정정 모달이 "현재 이 대진이 몰수로
+                // 확정돼 있는지"를 알아야 몰수 의도를 표현하는 UI(기본값 승계)를 그릴 수
+                // 있다. reason/outcomeReason은 여기서만 boolean 으로 환산하고(resolveIsForfeit),
+                // 원문 reason은 응답에 절대 싣지 않는다(운영자가 쓴 자유 텍스트라도 다른
+                // 대진의 몰수 사유가 이 화면에 노출되는 건 별개 문제).
+                select: {
+                  gameId: true,
+                  homeScore: true,
+                  awayScore: true,
+                  resultRevision: { select: { reason: true, outcomeReason: true } },
+                },
+              }),
+          fixtures.length === 0 ? this.loadRecentVenues(teamIds) : Promise.resolve([]),
+        ]);
+        return { fixtures, facts, recentVenues };
+      }),
+      this.prisma.v1TournamentSlot.findMany({
+        where: { tournamentId: leagueId },
+        orderBy: [{ position: 'asc' }],
+        include: adminBracketSlotInclude,
+      }),
+      // 독립 리그 이어가기(2026-11-03) — 사후 메뉴가 '다음 시즌 만들기'와 '리그 체계로 전환' 중 하나만 보이고,
+      // 참가팀 관리가 지난 시즌 팀을 불러온다.
       league.previousLeagueId === null
-        ? null
+        ? Promise.resolve(null)
         : findTournamentOnSurface(this.prisma, ['regular_league'], {
             where: { id: league.previousLeagueId, deletedAt: null },
             select: { id: true, title: true },
           }),
       findNextSeasonLeague(this.prisma, leagueId),
       readLeagueConversion(this.prisma, leagueId),
+      countPendingCapacityReservations(this.prisma, leagueId),
+      countLeagueActiveRegistrations(this.prisma, leagueId),
+      countLeagueConfirmedApplications(this.prisma, leagueId),
     ]);
+    const { fixtures, facts, recentVenues } = fixtureBundle;
+    const factByGameId = new Map(facts.map((fact) => [fact.gameId, fact]));
     return {
       leagueId: league.id,
       title: league.title,
@@ -563,7 +585,7 @@ export class LeagueMatchAdminService {
       maxPlayers: league.maxPlayers,
       maxTeams: league.maxTeams,
       confirmedCount: league.teams.length,
-      pendingPaymentCount: await countPendingCapacityReservations(this.prisma, leagueId),
+      pendingPaymentCount,
       plannedFixtureCount: league.plannedFixtureCount,
       // 참가 신청 상태 — 어드민이 "지금 신청을 받는가 / 마감이 언제인가" 를 보고 신청을
       // 열 수 있어야 한다. 공개 상세와 **같은 판정 함수**를 쓴다(두 화면이 갈리면 어드민은
@@ -590,8 +612,8 @@ export class LeagueMatchAdminService {
       bankAccount: league.bankAccount,
       bankHolder: league.bankHolder,
       // 화면 힌트 — 사유 필수의 최종 판정은 참가비 저장 트랜잭션의 쓰기 후 카운트가 한다.
-      activeRegistrationCount: await countLeagueActiveRegistrations(this.prisma, leagueId),
-      confirmedRegistrationCount: await countLeagueConfirmedApplications(this.prisma, leagueId),
+      activeRegistrationCount,
+      confirmedRegistrationCount,
       teamIds,
       recentVenues,
       slots: slotRows.map(serializeAdminBracketSlot),
@@ -1555,6 +1577,7 @@ export class LeagueMatchAdminService {
       const titles = hasSchedule
         ? leagueFixtureTitles(league.title, scheduledStartAts)
         : leagueTemplateTbdTitles(league.title, plan.fixtures);
+      const preloadedConfig = plan.fixtures.length > 0 ? await loadLeagueFixtureConfig(tx, config.id) : undefined;
       for (const [index, fixture] of plan.fixtures.entries()) {
         const homeRegistrationId = slotRegistrationIds[fixture.homePosition - 1];
         const awayRegistrationId = slotRegistrationIds[fixture.awayPosition - 1];
@@ -1566,6 +1589,7 @@ export class LeagueMatchAdminService {
           sportId: league.sportId,
           regionId: league.regionId,
           competitionConfigId: config.id,
+          preloadedConfig,
           title: titles[index],
           place,
           startAt: timings[index].startAt,
@@ -1762,6 +1786,7 @@ export class LeagueMatchAdminService {
         teamsById = await loadLeagueTeamRosters(tx, leagueId, teamIds);
       }
       const created: string[] = [];
+      let preloadedConfig: PreloadedLeagueFixtureConfig | undefined;
       for (const dto of dtos) {
         const homeId = dto.homeTeamId ?? null;
         const awayId = dto.awayTeamId ?? null;
@@ -1775,6 +1800,7 @@ export class LeagueMatchAdminService {
             message: '비활성화되었거나 삭제된 팀이 포함돼 있어요.',
           });
         }
+        preloadedConfig ??= await loadLeagueFixtureConfig(tx, config.id);
         const startAt = dto.startsAt == null ? null : new Date(dto.startsAt);
         const trimmedTitle = dto.title?.trim();
         created.push(await createLeagueFixture(tx, this.games, {
@@ -1783,6 +1809,7 @@ export class LeagueMatchAdminService {
           sportId: league.sportId,
           regionId: league.regionId,
           competitionConfigId: config.id,
+          preloadedConfig,
           title: trimmedTitle ? trimmedTitle : await this.defaultManualFixtureTitle(tx, league.id, league.title, startAt),
           place: await resolveLeagueFixturePlace(tx, leagueId, dto),
           startAt,
@@ -2303,19 +2330,17 @@ export class LeagueMatchAdminService {
         }
       }
 
-      const notices: Array<{ id: string; title: string; hostTeamId: string | null; approvedApplicantTeamId: string | null }> = [];
-      for (const fixture of existing) {
-        if (fixture.status === 'cancelled') continue;
-        await this.cancelLeagueFixtureRowInTx(tx, fixture.id, RESET_FIXTURES_CANCEL_REASON);
-        if (!isUnfilledSlotFixture({ ...fixture, leagueId })) {
-          notices.push({
-            id: fixture.id,
-            title: fixture.title,
-            hostTeamId: fixture.hostTeamId,
-            approvedApplicantTeamId: fixture.approvedApplicantTeamId,
-          });
-        }
-      }
+      const uncancelled = existing.filter((fixture) => fixture.status !== 'cancelled');
+      const uncancelledIds = uncancelled.map((fixture) => fixture.id);
+      const notices = uncancelled
+        .filter((fixture) => !isUnfilledSlotFixture({ ...fixture, leagueId }))
+        .map((fixture) => ({
+          id: fixture.id,
+          title: fixture.title,
+          hostTeamId: fixture.hostTeamId,
+          approvedApplicantTeamId: fixture.approvedApplicantTeamId,
+        }));
+      await this.cancelLeagueFixtureRowsBatchInTx(tx, uncancelledIds, RESET_FIXTURES_CANCEL_REASON);
       if (existing.length > 0) {
         await tx.v1TeamMatch.updateMany({
           where: { id: { in: existing.map((fixture) => fixture.id) }, deletedAt: null },
@@ -3160,6 +3185,7 @@ export class LeagueMatchAdminService {
         : (input.matchdayStartAts?.[round - 1] ?? resolveFixtureStartAt(input.leagueStartsOn, round)),
     );
     const titles = leagueFixtureTitles(input.leagueTitle, startAts);
+    const preloadedConfig = pairings.length > 0 ? await loadLeagueFixtureConfig(tx, input.competitionConfigId) : undefined;
     const ids: string[] = [];
     for (const [index, { home, away }] of pairings.entries()) {
       const slot = slots?.[index];
@@ -3170,6 +3196,7 @@ export class LeagueMatchAdminService {
           sportId: input.sportId,
           regionId: input.regionId,
           competitionConfigId: input.competitionConfigId,
+          preloadedConfig,
           title: titles[index],
           place,
           startAt: startAts[index],
@@ -3279,6 +3306,33 @@ export class LeagueMatchAdminService {
       data: { status: 'cancelled', cancelledAt: new Date(), homeSlotId: null, awaySlotId: null },
     });
     return this.cascadeCancelFixtureInTx(tx, teamMatchId, reason);
+  }
+
+  /** resetFixtures 등 다건 대진 취소를 한 번의 updateMany 묶음으로 처리한다. */
+  private async cancelLeagueFixtureRowsBatchInTx(
+    tx: Prisma.TransactionClient,
+    teamMatchIds: readonly string[],
+    reason: string,
+  ): Promise<number> {
+    if (teamMatchIds.length === 0) return 0;
+    const ids = [...teamMatchIds];
+    const now = new Date();
+    // 원정 자리가 비어 있던 경기는 공개된 적이 없다 - 홈 팀도 비워야 공개 게이트의 취소 절이 계속 가린다.
+    // 아래 updateMany 가 awaySlotId 를 지우므로 반드시 먼저 실행한다.
+    await tx.v1TeamMatch.updateMany({
+      where: { id: { in: ids }, awaySlotId: { not: null }, approvedApplicantTeamId: null },
+      data: { hostTeamId: null },
+    });
+    await tx.v1TeamMatch.updateMany({
+      where: { id: { in: ids } },
+      data: { status: 'cancelled', cancelledAt: now, homeSlotId: null, awaySlotId: null },
+    });
+    const rejected = await tx.v1TeamMatchApplication.updateMany({
+      where: { teamMatchId: { in: ids }, status: 'requested' },
+      data: { status: 'rejected', reviewedAt: now },
+    });
+    await cascadeCancelTeamMatchSchedulesBatchInTx(tx, ids, reason);
+    return rejected.count;
   }
 
   // cancelFixture()·regenerateFixtures() 공용 취소 후처리. team-matches.service.ts의

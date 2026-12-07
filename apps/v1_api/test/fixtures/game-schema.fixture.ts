@@ -627,8 +627,9 @@ export const gameSchemaSourceManifest = {
   // 2026-11-30: additive V1SmsDailySendCount + V1SmsSendCapScope (20261130090000_v1_sms_daily_send_cap); historical game migration unchanged.
   // 2026-11-30: V1Tournament.showTeamFouls DB default TRUE -> FALSE (20261130100000_v1_team_foul_display_default_off); historical game migration unchanged.
   // 2026-12-07: additive V1TournamentGroupPhase.round128 (20261207090000_v1_tournament_group_phase_round128); historical game migration unchanged.
-  // 2026-12-07: additive V1TeamRecruitment (20261207100000_v1_team_recruitments); historical game migration unchanged.
-  schema: '3e0c7a98a7bea0425e48437ca6fd98c309d978a40a8e05a4144d4e51ee07f90d',
+  // 2026-12-07: additive V1TeamDuesSetting (20261207100000_v1_team_dues_settings); historical game migration unchanged.
+  // 2026-12-07: additive V1TeamRecruitment (20261207110000_v1_team_recruitments); historical game migration unchanged.
+  schema: 'f8e640c60f57b186df490a1470334ed66b4e7c72bade9eb2ae0da3f038887d76',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

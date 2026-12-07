@@ -43,7 +43,7 @@ import { ConsoleScoreCard } from './console-score-card';
 import { RecordGrid, type RecordCellKey } from './record-grid';
 import { RecordedEventList, eventTypeLabel, hasCancelledRecords } from './recorded-event-list';
 import { EventTimeCorrectionSheet } from './event-time-correction-sheet';
-import { collectEventTimeCorrections, eventClockUpperBoundMs, eventTimeCorrectionErrorMessage } from '@/lib/event-time-correction';
+import { collectEventTimeCorrections, eventClockUpperBoundMs, eventTimeCorrectionErrorMessage, isTimeCorrectionRow } from '@/lib/event-time-correction';
 import { SECOND_YELLOW_RED_LABEL } from '@/lib/second-yellow-red';
 import { AssistPickerSheet } from './assist-picker-sheet';
 import { MatchProgressStrip } from './match-progress-strip';
@@ -56,9 +56,10 @@ import {
   RestTimerPresets,
   formatRestCountdown,
   useRestTimer,
+  type RestTimerState,
 } from './rest-timer';
 import { RedCardPenaltyBanner, type PenaltyNowAnchor } from './red-card-penalty-banner';
-import { useEventToast, EventToasts } from './event-toast';
+import { useEventToast, EventToasts, type EventToastItem } from './event-toast';
 import { deriveFoulCounts, resolveTeamFoulThreshold } from '@/lib/team-foul-counter';
 import { deriveOnPitchParticipantIds, deriveSentOffRedCards, countActiveSubstitutions } from '@/lib/on-pitch-state';
 import { formatMatchClock } from '@/lib/game-operations-clock';
@@ -1184,13 +1185,6 @@ export function OperateConsoleCore({
     showToast('쉬는 시간이 끝났어요');
     endRest();
   }, [restKind, restHalftimeScope, restSheetOpen, showToast, endRest]);
-  // 더보기 시트가 남은 시간을 보여 주는 동안에만 초마다 다시 그린다.
-  const [, setRestTick] = useState(0);
-  useEffect(() => {
-    if (!moreOpen || restKind !== 'running') return;
-    const interval = setInterval(() => setRestTick((tick) => tick + 1), 1_000);
-    return () => clearInterval(interval);
-  }, [moreOpen, restKind]);
   const [assistTarget, setAssistTarget] = useState<{ event: GameEventRecord } | null>(null);
   // MD-QA #187: "수정" 시트의 대상. 시각 정정과 기록 취소를 한 시트에서 고른다.
   const [editTarget, setEditTarget] = useState<GameEventRecord | null>(null);
@@ -1581,6 +1575,109 @@ export function OperateConsoleCore({
     },
     [commandBlocked, confirm, ops],
   );
+
+  const hasOpenModal =
+    pendingAction !== null ||
+    abnormalEndOpen ||
+    moreOpen ||
+    allRecordsOpen ||
+    restSheetOpen ||
+    editTarget !== null ||
+    assistTarget !== null ||
+    penaltyKicks !== null;
+
+  const undoShortcutRef = useRef<{
+    hasOpenModal: boolean;
+    canOperate: boolean;
+    commandBlocked: boolean;
+    undoPhase: 'waiting' | 'sending' | null;
+    resultOfficialized: boolean;
+    connectionStatus: 'connecting' | 'connected' | 'disconnected';
+    toasts: readonly EventToastItem[];
+    liveEvents: readonly GameEventRecord[];
+    dismiss: (id: number) => void;
+    onReverseEvent: (event: GameEventRecord) => Promise<void>;
+  } | null>(null);
+  useLayoutEffect(() => {
+    undoShortcutRef.current = {
+      hasOpenModal,
+      canOperate,
+      commandBlocked,
+      undoPhase,
+      resultOfficialized,
+      connectionStatus: ops.connectionStatus,
+      toasts,
+      liveEvents: ops.liveEvents,
+      dismiss,
+      onReverseEvent: handleReverseEvent,
+    };
+  }, [
+    hasOpenModal,
+    canOperate,
+    commandBlocked,
+    undoPhase,
+    resultOfficialized,
+    ops.connectionStatus,
+    toasts,
+    ops.liveEvents,
+    dismiss,
+    handleReverseEvent,
+  ]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'z') return;
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const ctx = undoShortcutRef.current;
+      if (!ctx) return;
+      if (ctx.hasOpenModal || document.querySelector('[aria-modal="true"], [role="dialog"]') !== null) return;
+      if (!ctx.canOperate || ctx.commandBlocked || ctx.undoPhase !== null || ctx.resultOfficialized) return;
+
+      const undoToast = [...ctx.toasts].reverse().find((item) => !item.exiting && item.action?.label === '되돌리기');
+      if (undoToast?.action) {
+        event.preventDefault();
+        ctx.dismiss(undoToast.id);
+        undoToast.action.onClick();
+        return;
+      }
+
+      if (ctx.connectionStatus !== 'connected') return;
+      const lastReset = ctx.liveEvents.reduce(
+        (seq, ev) =>
+          ev.type === 'CORRECTION' && ev.payload?.reason === '경기 시작 취소' && typeof ev.payload.commandId === 'string'
+            ? Math.max(seq, ev.sequence)
+            : seq,
+        0,
+      );
+      const scopedEvents = lastReset > 0 ? ctx.liveEvents.filter((ev) => ev.sequence > lastReset) : ctx.liveEvents;
+      const reversedIds = new Set(
+        scopedEvents.flatMap((ev) => (typeof ev.reversesEventId === 'string' ? [ev.reversesEventId] : [])),
+      );
+      const latestReversible = [...scopedEvents]
+        .reverse()
+        .find((ev) => ev.type !== 'CORRECTION' && !isTimeCorrectionRow(ev) && !reversedIds.has(ev.id));
+      if (!latestReversible) return;
+
+      event.preventDefault();
+      void ctx.onReverseEvent(latestReversible);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Task 166 BE-3: 롤링 교체 종목은 교체를 기록하지 않는다(정본 §3) — 서버가 422
   // `SUBSTITUTION_NOT_TRACKED` 로 거부하므로 버튼을 남기면 **누를 수 있는데 항상 실패하는**
@@ -2021,11 +2118,9 @@ export function OperateConsoleCore({
       key: 'rest-timer',
       label: '쉬는 시간 재기',
       description:
-        restKind === 'running'
-          ? `${formatRestCountdown(rest.remainingMs)} 남았어요`
-          : restKind === 'finished'
-            ? '쉬는 시간이 끝났어요'
-            : '부상·작전 시간처럼 잠깐 멈출 때',
+        restKind === 'finished'
+          ? '쉬는 시간이 끝났어요'
+          : '부상·작전 시간처럼 잠깐 멈출 때',
       onSelect: () => {
         setMoreOpen(false);
         setRestSheetOpen(true);
@@ -2550,9 +2645,9 @@ export function OperateConsoleCore({
 
       {isDesktop && !showScheduleSingleColumn ? recordsSection : null}
 
-      <ActionSheet
+      <RestTimerCountdown
         open={moreOpen && moreActions.length > 0}
-        title="더보기"
+        restState={rest.state}
         actions={moreActions}
         onClose={() => setMoreOpen(false)}
       />
@@ -2746,6 +2841,38 @@ export function teammatesForSide(
   if (sideId === null) return [];
   // 선수 시트(`LineupGrid`)와 같은 명단을 봐야 한다 — 규칙이 갈리면 시트에 없는 선수가 어시스트 후보로 뜬다.
   return rosterForSide(lineups, sideId).filter((participant) => participant.id !== excludeParticipantId);
+}
+
+/** 더보기 시트가 열려 있고 쉬는 시간이 흐르는 동안만 1초마다 남은 시간을 갱신한다 — 콘솔 루트 재렌더를 막는다. */
+function RestTimerCountdown({
+  open,
+  restState,
+  actions,
+  onClose,
+}: {
+  readonly open: boolean;
+  readonly restState: RestTimerState;
+  readonly actions: readonly ActionSheetAction[];
+  readonly onClose: () => void;
+}) {
+  const [, setTick] = useState(0);
+  const isRunning = open && restState.kind === 'running';
+  useEffect(() => {
+    if (!isRunning) return;
+    const interval = setInterval(() => setTick((tick) => tick + 1), 1_000);
+    return () => clearInterval(interval);
+  }, [isRunning]);
+
+  const resolvedActions =
+    isRunning && restState.kind === 'running'
+      ? actions.map((action) =>
+          action.key === 'rest-timer'
+            ? { ...action, description: `${formatRestCountdown(Math.max(0, restState.endAtMs - Date.now()))} 남았어요` }
+            : action,
+        )
+      : actions;
+
+  return <ActionSheet open={open && resolvedActions.length > 0} title="더보기" actions={resolvedActions} onClose={onClose} />;
 }
 
 /** 다른 운영자(또는 내 다른 화면)가 쥐고 있어 보기 모드인 거부 코드. 자동 재요청하지 않는다. */

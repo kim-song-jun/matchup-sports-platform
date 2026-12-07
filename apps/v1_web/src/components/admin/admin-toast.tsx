@@ -87,7 +87,7 @@ export function AdminToasts({ toasts, onDismiss }: { toasts: AdminToastItem[]; o
           key={t.id}
           role="status"
           className={[
-            'tm-native-toast-card pointer-events-auto flex items-center gap-2 rounded-2xl px-4 py-3 text-sm font-semibold shadow-lg',
+            'tm-native-toast-card pointer-events-auto flex items-center gap-2 rounded-2xl px-4 py-3 text-[length:var(--font-size-body-sm)] font-semibold shadow-lg',
             'min-w-[200px] max-w-[90vw] sm:max-w-[420px]',
             t.exiting
               ? 'motion-safe:animate-[fade-in_0.15s_ease-in_reverse_both]'

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBracket, makeFixture, makeGame, makeGroup, makeRegistration, makeSlot } from '@/test/bracket-canvas-fixtures';
@@ -185,14 +185,14 @@ describe('useBracketTools — 항목을 고르면', () => {
     expect(on.setUnscheduledOnly).toHaveBeenCalledWith(false);
   });
 
-  it('경기 추가·연결 대화상자가 열리고, 새 경기가 만들어지면 그 경기를 열어 달라고 요청한다', () => {
+  it('경기 추가·연결 대화상자가 열리고, 새 경기가 만들어지면 그 경기를 열어 달라고 요청한다', async () => {
     const controls = controlsOf();
     const { result, rerender } = setup({ controls });
-    expect(mocks.tools).toMatchObject({ open: false });
+    expect(mocks.tools).toBeNull();
     act(() => action(result.current.menus.match, 'add-fixture').onSelect?.());
     rerender();
     render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
-    expect(mocks.tools).toMatchObject({ open: true, mode: 'add' });
+    await waitFor(() => expect(mocks.tools).toMatchObject({ open: true, mode: 'add' }));
     mocks.tools!.onFixtureCreated('new-fixture');
     expect(controls.requestFocus).toHaveBeenCalledWith('new-fixture');
   });
@@ -200,7 +200,11 @@ describe('useBracketTools — 항목을 고르면', () => {
   it('템플릿 적용이 끝나면 번호가 가장 앞선 경기를 열어 달라고 요청한다', async () => {
     const controls = controlsOf();
     mocks.bracket.refetch.mockResolvedValue({ data: populated });
-    setup({ controls });
+    const { result, rerender } = setup({ controls });
+    act(() => action(result.current.menus.match, 'template').onSelect?.());
+    rerender();
+    render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
+    await waitFor(() => expect(mocks.template).not.toBeNull());
     mocks.template!.onApplied();
     await vi.waitFor(() => expect(controls.requestFocus).toHaveBeenCalledWith('f1'));
   });
@@ -208,7 +212,11 @@ describe('useBracketTools — 항목을 고르면', () => {
   it('템플릿 적용 뒤 경기가 하나도 없으면 아무것도 요청하지 않는다', async () => {
     const controls = controlsOf();
     mocks.bracket.refetch.mockResolvedValue({ data: makeBracket() });
-    setup({ controls });
+    const { result, rerender } = setup({ controls });
+    act(() => result.current.openCreate());
+    rerender();
+    render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
+    await waitFor(() => expect(mocks.template).not.toBeNull());
     mocks.template!.onApplied();
     await Promise.resolve();
     expect(controls.requestFocus).not.toHaveBeenCalled();
@@ -217,23 +225,23 @@ describe('useBracketTools — 항목을 고르면', () => {
   it.each([
     ['multi-finals-assign', 'assign', '진출팀을 대진에 배정했어요.'],
     ['multi-finals-rules', 'rules', '토너먼트 배정 규칙을 저장했어요.'],
-  ] as const)('옛 league_knockouts 의 %s 는 마법사를 %s 방식으로 열고 끝나면 안내한다', (key, mode, message) => {
+  ] as const)('옛 league_knockouts 의 %s 는 마법사를 %s 방식으로 열고 끝나면 안내한다', async (key, mode, message) => {
     const { result, rerender } = setup({ tournament: tournament({ format: 'league_knockouts' }) });
     act(() => action(result.current.menus.teamFill, key).onSelect?.());
     rerender();
     render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
-    expect(mocks.multi).toMatchObject({ open: true, mode });
+    await waitFor(() => expect(mocks.multi).toMatchObject({ open: true, mode }));
     mocks.multi!.onApplied();
     expect(showToast).toHaveBeenCalledWith(message, 'success');
   });
 
-  it('openCreate 가 만들기 길의 대화상자를 연다(빈 대진의 템플릿)', () => {
+  it('openCreate 가 만들기 길의 대화상자를 연다(빈 대진의 템플릿)', async () => {
     setBracket(makeBracket());
     const { result, rerender } = setup();
-    expect(mocks.template).toMatchObject({ open: false });
+    expect(mocks.template).toBeNull();
     act(() => result.current.openCreate());
     rerender();
     render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
-    expect(mocks.template).toMatchObject({ open: true });
+    await waitFor(() => expect(mocks.template).toMatchObject({ open: true }));
   });
 });

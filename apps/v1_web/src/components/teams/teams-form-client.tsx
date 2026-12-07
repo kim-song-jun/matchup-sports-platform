@@ -7,7 +7,7 @@ import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useUnsavedChangesGuard } from '@/components/v1-ui/use-unsaved-changes-guard';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useV1CreateTeam, useV1MasterRegions, useV1MasterSports, useV1Profile, useV1TeamDetail, useV1TeamNameAvailability, useV1UpdateTeam, useV1UploadImages } from '@/hooks/use-v1-api';
+import { useV1CreateTeam, useV1MasterRegions, useV1MasterSports, useV1Profile, useV1TeamDetail, useV1TeamDues, useV1TeamNameAvailability, useV1UpdateTeam, useV1UploadImages } from '@/hooks/use-v1-api';
 import { trackEvent } from '@/lib/analytics';
 import { V1ApiError } from '@/lib/api-client';
 import { getCreatorProfilePrompt, profileEditHref } from '@/lib/creator-profile';
@@ -202,6 +202,8 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
   // 취소하면 들어온 곳(보통 팀 상세)으로 돌아간다 — 팀 목록으로 보내면 방금 보던 팀을 잃는다.
   const cancelHref = useBackOrigin() ?? `/teams/${teamId}`;
   const query = useV1TeamDetail(teamId);
+  // 회비 관리를 시작한 팀이면 월 회비 칸이 회비 설정과 묶인다(서버가 같이 바꾼다).
+  const dues = useV1TeamDues(teamId);
   const sports = useV1MasterSports();
   const regions = useV1MasterRegions();
   const updateTeam = useV1UpdateTeam(teamId);
@@ -359,6 +361,9 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
   // 해체는 팀장만 — 멤버가 있는 팀은 여기가 해체 화면으로 가는 입구다(혼자면 멤버 관리에도 있다).
   if (query.data.viewer?.role === 'owner') {
     model.dissolveHref = `/teams/${teamId}/dissolve`;
+  }
+  if (dues.data?.started) {
+    model.duesFee = { canChange: query.data.viewer?.role === 'owner' };
   }
 
   return (

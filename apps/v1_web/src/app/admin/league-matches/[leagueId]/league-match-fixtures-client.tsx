@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import {
@@ -43,10 +44,9 @@ import {
 } from '@/hooks/use-league-fixture-mutations';
 import { describeLeagueRegistrationWindow } from '@/lib/league-registration-copy';
 import { leagueFixtureMatchupLabel } from '@/lib/league-fixture-meta';
-import { LeagueManualFixtureModal, nextKickoffTime } from './league-manual-fixture-modal';
+import type { LeagueFixtureSchedulePatch } from './league-fixture-schedule-modal';
 import { LeaguePreviousSeasonTeams } from './league-previous-season-teams';
 import { LeagueTimeAssignment } from './league-time-assignment';
-import { LeagueFixtureScheduleModal, type LeagueFixtureSchedulePatch } from './league-fixture-schedule-modal';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useTournamentPeriodSettings } from '@/hooks/use-tournament-period-settings';
 import { LeagueNextActionCard } from './league-next-action-card';
@@ -76,8 +76,28 @@ import { LeagueScheduleBoard } from '@/components/admin/bracket-canvas/league-sc
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
-import { LeagueTemplateDialog } from './league-template-dialog';
 import { buildLeagueMobileRounds, candidatesFromLeagueTeams } from '@/lib/bracket-canvas-mobile-model';
+
+const LeagueManualFixtureModal = dynamic(
+  () => import('./league-manual-fixture-modal').then((module) => module.LeagueManualFixtureModal),
+  { ssr: false },
+);
+const LeagueFixtureScheduleModal = dynamic(
+  () => import('./league-fixture-schedule-modal').then((module) => module.LeagueFixtureScheduleModal),
+  { ssr: false },
+);
+const LeagueTemplateDialog = dynamic(
+  () => import('./league-template-dialog').then((module) => module.LeagueTemplateDialog),
+  { ssr: false },
+);
+
+function nextKickoffTime(time: string, minutes: number): string {
+  const match = /^(\d{2}):(\d{2})$/.exec(time);
+  if (match === null) return time;
+  const total = Number(match[1]) * 60 + Number(match[2]) + minutes;
+  if (total >= 24 * 60) return time;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
 import { buildLeagueBoard, type LeagueBoardColumn } from '@/lib/league-board-model';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
 import {
@@ -209,6 +229,10 @@ export default function LeagueMatchFixturesClient({
   // 대진이 이미 있을 때의 "대진 관리"(재생성) 접이식. 거의 안 쓰는 파괴적 조작이라 기본은 접혀 있다.
   const [manageOpen, setManageOpen] = useState(false);
 
+  const teamNameById = useMemo(
+    () => new Map((teamsData?.teams ?? []).map((team) => [team.teamId, team.name])),
+    [teamsData],
+  );
   // 그룹 B 감사 결함 1: 개설 후 참가팀 추가·제거.
   const addTeam = useV1AddLeagueTeam(leagueId);
   const removeTeam = useV1RemoveLeagueTeam(leagueId);
@@ -217,12 +241,15 @@ export default function LeagueMatchFixturesClient({
   const trimmedTeamSearch = teamSearch.trim();
   // series?.sportId — 이 리그와 같은 종목 팀만 후보로 보여준다(생성 폼과 동일 규칙,
   // create()의 "리그 종목과 일치하는 활성 팀만" 규칙을 화면에서도 미리 좁힌다).
+  const isLeagueEnded = series?.state === 'completed';
+  const teamDirectoryEnabled = Boolean(series) && (manageOpen || series?.fixtures.length === 0) && canWrite && !isLeagueEnded;
   const addTeamCandidatesQuery = useV1Teams(
     trimmedTeamSearch
       ? { query: trimmedTeamSearch, limit: 20 }
       : series?.sportId
         ? { sportId: series.sportId, limit: 20 }
         : { limit: 20 },
+    { enabled: teamDirectoryEnabled },
   );
   const existingTeamIds = new Set((teamsData?.teams ?? []).map((team) => team.teamId));
   const addTeamCandidates: EntityPickerItem[] = (addTeamCandidatesQuery.data?.items ?? [])
@@ -235,11 +262,15 @@ export default function LeagueMatchFixturesClient({
   const previewFixtures = useV1PreviewLeagueFixtures(leagueId);
   const [previewResult, setPreviewResult] = useState<V1PreviewLeagueFixturesResult | null>(null);
 
-  // 몰수패 처리 모달(R11) — 어느 대진을 처리 중인지만 들고, 팀 이름은 모달이 열릴 때만
-  // useV1AdminTeam으로 조회한다(표 전체에 대해 팀마다 조회하지 않는다 — N+1 방지).
+  // 몰수패 처리 모달(R11) — 어느 대진을 처리 중인지만 들고, 팀 이름은 로스터(teamNameById)에서
+  // 먼저 찾고 없을 때만 모달이 열릴 때 useV1AdminTeam으로 조회한다(N+1 방지).
   const [forfeitFixture, setForfeitFixture] = useState<V1LeagueFixture | null>(null);
-  const forfeitHostTeam = useV1AdminTeam(forfeitFixture?.homeTeamId ?? '');
-  const forfeitAwayTeam = useV1AdminTeam(forfeitFixture?.awayTeamId ?? '');
+  const forfeitHomeId = forfeitFixture?.homeTeamId ?? '';
+  const forfeitAwayId = forfeitFixture?.awayTeamId ?? '';
+  const forfeitHomeTeamName = forfeitHomeId ? teamNameById.get(forfeitHomeId) : undefined;
+  const forfeitAwayTeamName = forfeitAwayId ? teamNameById.get(forfeitAwayId) : undefined;
+  const forfeitHostTeam = useV1AdminTeam(forfeitHomeTeamName ? '' : forfeitHomeId);
+  const forfeitAwayTeam = useV1AdminTeam(forfeitAwayTeamName ? '' : forfeitAwayId);
   // 기본은 리그를 만들 때 정한 총 경기 수, 없으면 팀 수로 계산한 단일 라운드로빈(F40) — 옛 고정값 7은
   // 2팀 리그에 같은 대진 7번을 만들었다.
   // 상세가 오기 전에도 훅 순서가 같아야 해서 고른 값만 상태로 들고, 기본값은 상세에서 파생한다.
@@ -282,11 +313,6 @@ export default function LeagueMatchFixturesClient({
   const [removeTarget, setRemoveTarget] = useState<{ teamId: string; teamName: string } | null>(null);
   // R13: 대진 재생성 확인 모달 열림 상태.
   const [regenerateModalOpen, setRegenerateModalOpen] = useState(false);
-  // 감사 결함 1: 대진 표의 title은 자동 생성이라 리그 전체가 "N주차"로 똑같이 보인다 —
-  // 어느 팀 경기인지는 표에 별도로 없는 teamId를 이름으로 바꿔야 알 수 있다. 행마다
-  // useV1AdminTeam을 부르면 훅 규칙 위반 + N+1이라, 리그 참가팀 목록(이미 재생성 카드에
-  // 쓰고 있는 teamsData)으로 id -> name 맵을 한 번만 만들어 표 렌더에서 조회한다.
-  const teamNameById = new Map((teamsData?.teams ?? []).map((team) => [team.teamId, team.name]));
   // 참가팀이 0~1팀이어도 '팀 미정'으로 플레이오프·동점 결정전 등을 추가할 수 있다. 로딩 중만 막는다.
   const canAddManualFixture = teamsData !== undefined;
   // 대진 표 행의 일정 수정 모달 대상. 표는 읽기 전용이다.
@@ -306,13 +332,13 @@ export default function LeagueMatchFixturesClient({
   if (isError || !series) {
     return (
       <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-        <p className="text-sm text-[var(--red700)] font-medium">
+        <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">
           {extractErrorMessage(error, '리그 정보를 불러오지 못했어요.')}
         </p>
         <button
           type="button"
           onClick={() => void refetch()}
-          className="text-sm text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="text-[length:var(--font-size-body-sm)] text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           다시 시도하기
         </button>
@@ -885,7 +911,7 @@ export default function LeagueMatchFixturesClient({
       >
         경기 추가
       </AdminButton>
-      <span className="text-xs text-[var(--text-muted)]">
+      <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         {manualFixtureHint(canAddManualFixture, leagueEnded)}
       </span>
     </div>
@@ -1136,7 +1162,7 @@ export default function LeagueMatchFixturesClient({
           />
           {dailyPlan !== null && <DailyPlanCard plan={dailyPlan} />}
           <FixturePreviewPanel result={previewResult} teamNameById={teamNameById} />
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             요일·시각을 정하면 매주 그 요일 그 시각으로 채워요. 비워두면 시작일 그대로 매주 반복돼요.
             경기 시간(분)을 넣으면 그날 경기들이 휴식 간격으로 연달아 배치되고, 종료 시각까지 넣으면
             하루 경기 수를 계산해 제안해요. 생성 후 특정 주만 다르면 아래 표에서 개별 수정하면 돼요.
@@ -1196,7 +1222,7 @@ export default function LeagueMatchFixturesClient({
                   // 보조 텍스트로 남겨 어느 주차·어디인지도 알 수 있게 한다.
                   return (
                     <div className="flex flex-col gap-0.5">
-                      <span className="break-keep text-sm font-medium text-[var(--text-strong)]">{matchupLabelOf(row)}</span>
+                      <span className="break-keep text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">{matchupLabelOf(row)}</span>
                       <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]" title={row.placeAddress ?? undefined}>
                         {row.title} · {row.placeName}
                       </span>
@@ -1218,7 +1244,7 @@ export default function LeagueMatchFixturesClient({
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
                       <AdminStatusPill status={`result_${cell.stage}`} />
                       {hasScore ? (
-                        <span className="text-sm font-medium tabular-nums text-[var(--text-strong)]">
+                        <span className="text-[length:var(--font-size-body-sm)] font-medium tabular-nums text-[var(--text-strong)]">
                           {row.homeScore} : {row.awayScore}
                         </span>
                       ) : null}
@@ -1364,9 +1390,9 @@ export default function LeagueMatchFixturesClient({
         statusOptions={
           forfeitFixture && forfeitFixture.homeTeamId !== null
             ? [
-                { value: forfeitFixture.homeTeamId, label: `${forfeitHostTeam.data?.name ?? '홈팀'} 불참` },
+                { value: forfeitFixture.homeTeamId, label: `${forfeitHomeTeamName ?? forfeitHostTeam.data?.name ?? '홈팀'} 불참` },
                 ...(forfeitFixture.awayTeamId
-                  ? [{ value: forfeitFixture.awayTeamId, label: `${forfeitAwayTeam.data?.name ?? '원정팀'} 불참` }]
+                  ? [{ value: forfeitFixture.awayTeamId, label: `${forfeitAwayTeamName ?? forfeitAwayTeam.data?.name ?? '원정팀'} 불참` }]
                   : []),
               ]
             : []
@@ -1612,7 +1638,7 @@ function formatPreviewDateTime(value: string) {
  */
 function MissingStartsOnNotice() {
   return (
-    <p role="alert" className="mt-2 text-sm text-[var(--orange700)]">
+    <p role="alert" className="mt-2 text-[length:var(--font-size-body-sm)] text-[var(--orange700)]">
       리그 시작일 정보를 불러오지 못했어요. 새로고침해 주세요.
     </p>
   );
@@ -1709,7 +1735,7 @@ function RoundRobinConfigGrid({
         onPlanChange={onPlanChange}
       />
       <div>
-        <label htmlFor={dayId} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">요일</label>
+        <label htmlFor={dayId} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">요일</label>
         <AdminSelect
           id={dayId}
           fullWidth
@@ -1839,11 +1865,11 @@ function FixturePreviewPanel({
   const isTimingPreview = result.fixtures.some((fixture) => fixture.matchday !== undefined && fixture.endAt != null);
   return (
     <div className="tm-on-tint rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-4">
-      <p className="mb-1 text-sm font-semibold text-[var(--text-strong)]">
+      <p className="mb-1 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
         미리보기 — {previewWeekCount(result)}주 · {result.fixtureCount}경기 · 기본 장소 &quot;{result.placeName}&quot;
       </p>
       {result.warnings.length > 0 && (
-        <div className="mb-3 flex items-start gap-2 rounded-lg bg-[var(--tint-orange)] px-3 py-2 text-xs text-[var(--orange700)]">
+        <div className="mb-3 flex items-start gap-2 rounded-lg bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--orange700)]">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{result.warnings.map((w) => w.message).join(' ')}</span>
         </div>
@@ -1852,7 +1878,7 @@ function FixturePreviewPanel({
         <div className="max-h-80 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--card-surface)]">
           {previewTimingGroups(result.fixtures).map((group) => (
             <div key={group.key}>
-              <p className="border-t border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-xs font-semibold text-[var(--text-strong)] first:border-t-0">
+              <p className="border-t border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] first:border-t-0">
                 {group.heading}
               </p>
               {group.items.map((fixture, index) => (
@@ -1868,7 +1894,7 @@ function FixturePreviewPanel({
         </div>
       ) : (
         <div className="max-h-64 overflow-y-auto rounded-lg border border-[var(--border)]">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left text-[length:var(--font-size-caption)]">
             <thead className="sticky top-0 bg-[var(--card-surface)] text-[var(--text-muted)]">
               <tr>
                 <th className="px-3 py-2 font-medium">주차</th>
@@ -1907,7 +1933,7 @@ function PreviewTimingRow({
   const range = `${formatKstTime(fixture.startAt)}~${fixture.endAt != null ? formatKstTime(fixture.endAt) : ''}`;
   const weekday = showWeekday ? formatKstWeekday(fixture.startAt) : null;
   return (
-    <div className="flex items-center gap-3 border-t border-[var(--border)] px-3 py-2 text-xs">
+    <div className="flex items-center gap-3 border-t border-[var(--border)] px-3 py-2 text-[length:var(--font-size-caption)]">
       <span
         className={`${weekday !== null ? 'w-[120px]' : 'w-[96px]'} shrink-0 whitespace-nowrap tabular-nums text-[var(--text-muted)]`}
       >
@@ -1955,7 +1981,7 @@ function FixtureTimingFields({
   return (
     <>
       <div>
-        <label htmlFor={`${idPrefix}-end-time`} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">종료 시각</label>
+        <label htmlFor={`${idPrefix}-end-time`} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">종료 시각</label>
         <input
           id={`${idPrefix}-end-time`}
           type="time"
@@ -1972,7 +1998,7 @@ function FixtureTimingFields({
         ) : null}
       </div>
       <div>
-        <label htmlFor={`${idPrefix}-game-duration`} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">경기 시간(분)</label>
+        <label htmlFor={`${idPrefix}-game-duration`} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">경기 시간(분)</label>
         <input
           id={`${idPrefix}-game-duration`}
           type="number"
@@ -1991,7 +2017,7 @@ function FixtureTimingFields({
         </p>
       </div>
       <div>
-        <label htmlFor={`${idPrefix}-break-minutes`} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">휴식(분)</label>
+        <label htmlFor={`${idPrefix}-break-minutes`} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">휴식(분)</label>
         <input
           id={`${idPrefix}-break-minutes`}
           type="number"
@@ -2004,7 +2030,7 @@ function FixtureTimingFields({
         />
       </div>
       <div>
-        <label htmlFor={`${idPrefix}-games-per-day`} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">하루 경기 수</label>
+        <label htmlFor={`${idPrefix}-games-per-day`} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">하루 경기 수</label>
         <input
           id={`${idPrefix}-games-per-day`}
           type="number"
@@ -2038,14 +2064,14 @@ function TimingSuggestionRow({
   if (suggestion === null) {
     if (!showNoFit) return null;
     return (
-      <div className="flex items-start gap-2 rounded-lg bg-[var(--tint-orange)] px-3 py-2 text-xs text-[var(--orange700)]">
+      <div className="flex items-start gap-2 rounded-lg bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--orange700)]">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <span>이 시간창엔 한 경기도 못 치러요. 종료 시각을 늦추거나 경기 시간·휴식을 줄여주세요.</span>
       </div>
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[var(--tint-blue-border)] px-3 py-2 text-xs text-[var(--text-strong)]">
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[var(--tint-blue-border)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-strong)]">
       <span>
         이 시간창이면 <b>하루 {suggestion.gamesPerDay}경기</b> 가능해요
         {suggestion.plan.lastGameEndTime !== null && (
@@ -2075,23 +2101,23 @@ function formatMinutesLabel(totalMinutes: number) {
 function DailyPlanCard({ plan }: { plan: DailyPlan }) {
   return (
     <div className="tm-on-tint rounded-2xl border border-[var(--tint-blue-border)] bg-[var(--tint-blue)] p-4">
-      <p className="mb-2 text-sm font-semibold text-[var(--text-strong)]">하루 운영 계산</p>
+      <p className="mb-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">하루 운영 계산</p>
       <dl className="flex flex-wrap gap-x-6 gap-y-2">
         <div>
-          <dt className="text-xs text-[var(--text-muted)]">하루 총 경기</dt>
-          <dd className="m-0 text-lg font-bold tabular-nums text-[var(--blue700)]">{plan.totalGamesPerDay}경기</dd>
+          <dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">하루 총 경기</dt>
+          <dd className="m-0 text-[length:var(--font-size-body-lg)] font-bold tabular-nums text-[var(--blue700)]">{plan.totalGamesPerDay}경기</dd>
         </div>
         {plan.lastGameEndTime !== null && (
           <div>
-            <dt className="text-xs text-[var(--text-muted)]">마지막 경기 종료</dt>
-            <dd className="m-0 text-lg font-bold tabular-nums text-[var(--blue700)]">
+            <dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">마지막 경기 종료</dt>
+            <dd className="m-0 text-[length:var(--font-size-body-lg)] font-bold tabular-nums text-[var(--blue700)]">
               {dayOffsetLabel(plan.daysLater)}{plan.lastGameEndTime}
             </dd>
           </div>
         )}
         <div>
-          <dt className="text-xs text-[var(--text-muted)]">총 소요</dt>
-          <dd className="m-0 text-lg font-bold tabular-nums text-[var(--blue700)]">{formatMinutesLabel(plan.totalMinutes)}</dd>
+          <dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">총 소요</dt>
+          <dd className="m-0 text-[length:var(--font-size-body-lg)] font-bold tabular-nums text-[var(--blue700)]">{formatMinutesLabel(plan.totalMinutes)}</dd>
         </div>
       </dl>
     </div>
@@ -2124,7 +2150,7 @@ function LeagueRegistrationSummary({
   return (
     <div className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <p className="text-sm font-semibold text-[var(--text-strong)]">참가 신청</p>
+        <p className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">참가 신청</p>
         {registrationOpen ? (
           <span className="tm-badge tm-badge-blue">신청 받는 중</span>
         ) : (
@@ -2133,7 +2159,7 @@ function LeagueRegistrationSummary({
       </div>
       {/* 받는지는 `registrationOpen`, 닫혔다면 그 이유는 저장 상태가 가른다 — 문장 판정은
           `describeLeagueRegistrationWindow` 한 곳에 있다(신청 관리 화면과 같은 말). */}
-      <p className="mb-3 text-xs text-[var(--text-muted)]">
+      <p className="mb-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         {describeLeagueRegistrationWindow({ status, registrationOpen, registrationDeadlineAt })}
       </p>
       <Link

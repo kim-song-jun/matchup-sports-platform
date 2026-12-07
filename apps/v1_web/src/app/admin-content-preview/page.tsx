@@ -66,5 +66,5 @@ export default function AdminContentPreviewPage() {
 }
 
 function PreviewStatus({ label }: { label: string }) {
-  return <main className="grid min-h-screen place-items-center bg-[var(--surface-soft)] p-6 text-sm text-[var(--text-muted)]">{label}</main>;
+  return <main className="grid min-h-screen place-items-center bg-[var(--surface-soft)] p-6 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{label}</main>;
 }

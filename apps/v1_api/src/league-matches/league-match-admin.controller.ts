@@ -1,6 +1,7 @@
 import { UpdateLeagueSettingsDto } from './dto/league-settings.dto';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { V1AuthUser } from '../auth/v1-auth-user';
@@ -47,7 +48,7 @@ const teamIdPipe = new ParseUUIDPipe({
 });
 
 /** 리그 목록 필터 — 체계 id(uuid) 또는 'independent'(무소속만). 없으면 전체. */
-class AdminLeagueListQueryDto {
+export class AdminLeagueListQueryDto {
   @IsOptional()
   @Matches(/^(independent|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i, {
     message: '올바르지 않은 체계 필터예요.',
@@ -68,6 +69,13 @@ class AdminLeagueListQueryDto {
   @IsOptional()
   @IsIn(LEAGUE_LIST_STATUS_FILTERS)
   status?: LeagueListStatusFilter;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }
 
 @Controller('admin/league-matches')
@@ -77,7 +85,7 @@ export class LeagueMatchAdminController {
 
   @Get()
   list(@CurrentUser() user: V1AuthUser, @Query() query: AdminLeagueListQueryDto) {
-    return this.service.list(user, query.seriesId, query.visibility, { q: query.q, status: query.status });
+    return this.service.list(user, query.seriesId, query.visibility, { q: query.q, status: query.status, limit: query.limit });
   }
 
   @Get(':leagueId/settings')

@@ -60,7 +60,7 @@ export function BracketGroupQuickAdd({ existingGroups, createGroup, showToast, o
   return (
     <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-5 py-5">
       <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] mb-1">조 추가</h3>
-      <p className="text-xs text-[var(--text-muted)] mb-4">
+      <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mb-4">
         탭 한 번으로 조를 만들어요. 이름은 나중에 수정 아이콘으로 바꿀 수 있어요.
       </p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="조 유형 템플릿">
@@ -126,7 +126,7 @@ export function BracketGroupQuickAdd({ existingGroups, createGroup, showToast, o
           </div>
           <div className="flex flex-col gap-1">
             <label htmlFor="group-advance" className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
-              진출 팀 수 <span className="text-xs text-[var(--text-muted)]">(선택)</span>
+              진출 팀 수 <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">(선택)</span>
             </label>
             <input
               id="group-advance"

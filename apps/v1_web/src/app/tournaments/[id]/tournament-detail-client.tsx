@@ -52,7 +52,7 @@ import { getTournamentAnnouncementCategoryLabel } from '@/components/tournaments
 import { fixtureStatusLabel } from '@/components/public-game-records/format';
 import { competitionFormatLabel, competitionNounOf, isLeagueCompetition } from '@/lib/competition-kind';
 import { isLeagueFixtureCancelled } from '@/lib/competition-status';
-import { bracketTrackLabel, orderedBracketTracks } from '@/lib/bracket-track';
+import { bracketTrackLabel, orderedBracketTracks, sortByBracketTrackOrder } from '@/lib/bracket-track';
 import {
   formatTournamentDateShort,
   formatTournamentDateTimeShort,
@@ -60,6 +60,7 @@ import {
   formatTournamentDateRangeWithTime,
   formatTournamentDateTimeLong,
   formatMonthDay,
+  formatAmountNumber,
   formatEntryFee,
 } from '@/lib/date-utils';
 import {
@@ -247,6 +248,18 @@ function getCompletedTrackChampions(tournament: V1TournamentDetail) {
 export function getPrizeBreakdownChips(prizeBreakdown: string | null): string[] {
   if (!prizeBreakdown) return [];
   return splitPrizeSegments(prizeBreakdown);
+}
+
+function resolveAwardSetTitle(
+  bracketTrack: string,
+  stagePlan?: V1TournamentDetail['stagePlan'],
+): string {
+  const trackLabel = bracketTrackLabel(bracketTrack, stagePlan);
+  if (trackLabel) return `${trackLabel} 시상`;
+  if (bracketTrack && !bracketTrack.startsWith('stage:') && bracketTrack !== 'overall') {
+    return `${bracketTrack} 시상`;
+  }
+  return '결선 시상';
 }
 
 function CapacityProgressBar({
@@ -770,7 +783,35 @@ export function TournamentDetailView({
   const prizeText = tournament.prizeSummary?.trim() ?? '';
   const genderCategoryLabel = getGenderCategoryLabel(tournament.genderCategory);
   const genderQuotaLabel = getGenderQuotaLabel(tournament);
-  const hasPrize = prizeText.length > 0;
+  // 저장된 행은 공용 파서로 읽고, 화면에서만 같은 시상의 상품을 묶는다.
+  const prizeRows = parsePrizeRows(tournament.prizeBreakdown ?? '');
+  const prizePoolAmount =
+    typeof tournament.prizePool === 'number' && tournament.prizePool > 0 ? tournament.prizePool : null;
+  const hasPool = prizePoolAmount !== null;
+  const rawAwardSets = tournament.awardSets ?? [];
+  const fallbackTrackRank = (track: string) => (track === 'upper' ? 0 : track === 'lower' ? 1 : 2);
+  const orderedAwardSets =
+    orderedBracketTracks(tournament.groups).length > 0
+      ? sortByBracketTrackOrder(rawAwardSets, tournament.groups, (set) => set.bracketTrack)
+      : [...rawAwardSets].sort((a, b) => fallbackTrackRank(a.bracketTrack) - fallbackTrackRank(b.bracketTrack));
+  const awardSetEntries = orderedAwardSets
+    .map((set) => ({
+      bracketTrack: set.bracketTrack,
+      title: resolveAwardSetTitle(set.bracketTrack, tournament.stagePlan),
+      summary: set.prizeSummary?.trim() ?? '',
+      poolAmount: typeof set.prizePool === 'number' && set.prizePool > 0 ? set.prizePool : null,
+      rows: parsePrizeRows(set.prizeBreakdown ?? ''),
+    }))
+    .filter((entry) => entry.poolAmount !== null || entry.summary.length > 0 || entry.rows.length > 0);
+  const hasPrize =
+    prizeText.length > 0 || prizeRows.length > 0 || hasPool || awardSetEntries.length > 0;
+  const prizeHeadline = prizeText
+    ? prizeText
+    : prizePoolAmount !== null
+      ? `총 상금 ${formatAmountNumber(prizePoolAmount)}원`
+      : awardSetEntries.length > 0 && prizeRows.length === 0
+        ? '결선별 상금 · 시상'
+        : '상금 · 시상 안내';
   const hasActiveRegistration =
     myRegistration !== null && myRegistration.status !== 'cancelled';
   const entryInAside = isDesktop && !isCompleted && hasActiveRegistration;
@@ -831,8 +872,6 @@ export function TournamentDetailView({
   const bracketCtaLabel = getBracketEntryCtaLabel(tournament.status, isLeagueMirror, isEntryLive);
 
   /* ── Prize card — rendered in left column just after metric strip ── */
-  // 저장된 행은 공용 파서로 읽고, 화면에서만 같은 시상의 상품을 묶는다.
-  const prizeRows = parsePrizeRows(tournament.prizeBreakdown ?? '');
   const prizeCard = hasPrize ? (
     <section aria-label="상품 및 상금 안내" style={{ marginTop: 16 }}>
       <Card pad={20} style={{ background: 'var(--orange50)' }}>
@@ -846,13 +885,52 @@ export function TournamentDetailView({
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="tm-text-caption" style={{ color: 'var(--grey700)', fontWeight: 700 }}>상품 및 상금</div>
             <div className="tm-text-body-lg" style={{ marginTop: 4, color: 'var(--orange700)', fontWeight: 800, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>
-              {prizeText}
+              {prizeHeadline}
             </div>
           </div>
         </div>
         {prizeRows.length > 0 && (
           <div style={{ marginTop: 20 }}>
             <TournamentPrizeList rows={prizeRows} />
+          </div>
+        )}
+        {awardSetEntries.length > 0 && (
+          <div
+            className="tm-on-tint"
+            style={{
+              marginTop: 16,
+              paddingTop: 16,
+              borderTop: '1px solid var(--tint-orange-border)',
+              display: 'grid',
+              gap: 16,
+            }}
+          >
+            {awardSetEntries.map((entry, index) => (
+              <section
+                key={entry.bracketTrack}
+                aria-label={entry.title}
+                style={index > 0 ? { borderTop: '1px solid var(--tint-orange-border)', paddingTop: 16 } : undefined}
+              >
+                <h3 className="tm-text-label" style={{ margin: 0, color: 'var(--text-strong)', fontWeight: 700 }}>
+                  {entry.title}
+                </h3>
+                {entry.poolAmount !== null && (
+                  <div className="tm-text-body-sm" style={{ marginTop: 4, color: 'var(--orange700)', fontWeight: 700 }}>
+                    총 상금 {formatAmountNumber(entry.poolAmount)}원
+                  </div>
+                )}
+                {entry.summary && (
+                  <p className="tm-text-caption" style={{ margin: '4px 0 0', color: 'var(--grey700)', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                    {entry.summary}
+                  </p>
+                )}
+                {entry.rows.length > 0 && (
+                  <div style={{ marginTop: 12 }}>
+                    <TournamentPrizeList rows={entry.rows} />
+                  </div>
+                )}
+              </section>
+            ))}
           </div>
         )}
         {tournament.status === 'completed' && (

@@ -2359,6 +2359,10 @@ describe('TournamentsAdminService', () => {
     expect(prisma.v1TournamentMatchDetails.count).toHaveBeenCalledWith({
       where: { tournamentId: 'tournament-1', teamMatch: { deletedAt: null } },
     });
+    const activeStructureCounts = prisma.v1TournamentMatchDetails.count.mock.calls.filter(
+      ([args]) => args?.where?.teamMatch?.game === undefined,
+    );
+    expect(activeStructureCounts).toHaveLength(1);
 
     prisma.v1TournamentMatchDetails.count.mockResolvedValue(1);
     const lockedResult = await service.get(ownerAuthUser, 'tournament-1');

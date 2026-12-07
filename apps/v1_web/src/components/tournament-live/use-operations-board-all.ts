@@ -40,5 +40,6 @@ export function useOperationsBoardAll(tournamentId: string, options?: { enabled?
     enabled: Boolean(tournamentId) && (options?.enabled ?? true),
     placeholderData: keepPreviousData,
     refetchInterval: OPERATIONS_BOARD_POLL_INTERVAL_MS,
+    refetchIntervalInBackground: false,
   });
 }

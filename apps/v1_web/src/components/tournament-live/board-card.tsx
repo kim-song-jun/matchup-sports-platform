@@ -1,7 +1,11 @@
+'use client';
+
+import { QueryClientContext } from '@tanstack/react-query';
 import { Check, Eye, Pencil, Play, UserPlus } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { memo, useContext, type ReactNode } from 'react';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { BoardCardStateBadge } from '@/components/tournament-ops/badges';
+import { prefetchFixtureOperateConsole } from '@/hooks/use-v1-game-operations';
 import { formatPenaltyShootout, readGameResultScore } from '@/lib/game-result-score';
 import { resultsHref } from '@/lib/tournament-live-routes';
 import { BoardCardMenu } from './board-card-menu';
@@ -58,14 +62,27 @@ interface CardActionLinkProps {
 
 /** 카드·목록 행이 쓰는 할 일 버튼 하나. 이름에 경기 제목을 붙여 같은 문구끼리 구분한다. */
 export function CardActionLink({ card, action, liveBase, consoleQuery, compact = false }: CardActionLinkProps & { compact?: boolean }) {
+  const queryClient = useContext(QueryClientContext);
   const isQuietCard = card.state === 'result-done' || card.state === 'cancelled';
   const toneClass = isQuietCard
     ? 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)]'
     : ACTION_TONE[action.emphasis];
+  const prefetchConsole =
+    action.kind === 'console' && queryClient
+      ? () =>
+          prefetchFixtureOperateConsole(
+            queryClient,
+            card.item.tournamentId,
+            card.fixtureId,
+            card.item.gameId,
+          )
+      : undefined;
   return (
     <Link
       href={actionHref(action, card, liveBase, consoleQuery)}
       aria-label={`${card.title} ${action.label}`}
+      onMouseEnter={prefetchConsole}
+      onFocus={prefetchConsole}
       className={`${compact ? 'tm-tap-44 min-h-[36px] px-2.5' : 'tm-tap-44 min-h-9 md:min-h-8 md:h-8 px-2.5'} inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg text-[length:var(--font-size-caption)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${toneClass}`}
     >
       {ACTION_ICON[action.kind]}
@@ -88,7 +105,7 @@ interface BoardCardViewProps {
 }
 
 /** 경기 한 장 — 상태 배지와 할 일 하나. 나머지는 제목을 눌러 여는 경기 정보에서 한다. */
-export function BoardCardView({ card, liveBase, consoleQuery, showField = false, variant = 'list', onOpenInfo, onEditFixtureTime }: BoardCardViewProps) {
+export const BoardCardView = memo(function BoardCardView({ card, liveBase, consoleQuery, showField = false, variant = 'list', onOpenInfo, onEditFixtureTime }: BoardCardViewProps) {
   const { item, action } = card;
   const score = item.currentRevisionState === 'OFFICIAL' ? readGameResultScore(item.currentScore) : null;
   const topLine = [
@@ -228,4 +245,4 @@ export function BoardCardView({ card, liveBase, consoleQuery, showField = false,
       </div>
     </article>
   );
-}
+});

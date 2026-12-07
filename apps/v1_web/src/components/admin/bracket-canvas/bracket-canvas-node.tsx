@@ -1,8 +1,8 @@
 'use client';
 
+import { memo, type DragEvent } from 'react';
 import { formatKstDateShort, formatKstTime } from '@/lib/date-utils';
 import { Zap } from 'lucide-react';
-import type { DragEvent } from 'react';
 import { StatusChip } from '@/components/v1-ui/status-chip';
 import { bracketNodeStateChip } from '@/lib/competition-status';
 import {
@@ -42,7 +42,7 @@ export type BracketCanvasNodeProps = {
   onAssignDirect: (fixtureId: string, side: SideKey, registrationId: string) => void;
 };
 
-export function BracketCanvasNode({
+export const BracketCanvasNode = memo(function BracketCanvasNode({
   fixture,
   position,
   title,
@@ -186,4 +186,4 @@ export function BracketCanvasNode({
       </div>
     </div>
   );
-}
+});

@@ -1,10 +1,29 @@
 'use client';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
+import { v1Keys } from '@/lib/query-keys';
 import type { StagePlan, StagePlanView } from '@/types/stage-plan';
 const stagesPath = (id: string) => `/admin/tournaments/${encodeURIComponent(id)}/stages`;
 /** The API's answers for a competition that has no stage plan (not staged, or a league). */
 const NOT_STAGED_CODES = ['STAGE_PLAN_INVALID', 'TOURNAMENT_NOT_FOUND'] as const;
+
+/**
+ * 단계·대진 변경으로 영향받는 대진/대회 요약/운영 보드/내 경기 캐시만 무효화한다.
+ * `adminTournament`/`tournament`는 `exact: true`로 걸어 참가 신청·후원사·공지 등
+ * 하위 리소스가 불필요하게 다시 읽히지 않게 막는다.
+ */
+export async function invalidateStagePlanRelatedQueries(
+  client: QueryClient,
+  tournamentId: string,
+): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: v1Keys.adminTournamentBracket(tournamentId) }),
+    client.invalidateQueries({ queryKey: v1Keys.adminTournament(tournamentId), exact: true }),
+    client.invalidateQueries({ queryKey: v1Keys.tournament(tournamentId), exact: true }),
+    client.invalidateQueries({ queryKey: v1Keys.tournamentOperationsBoardAll(tournamentId) }),
+    client.invalidateQueries({ queryKey: v1Keys.myTournamentFixtures(tournamentId) }),
+  ]);
+}
 /**
  * The stage plan view alone (shared cache with the management dialog), for screens that only read it.
  * `whenStaged`: the screen does not know whether the competition is staged, so "not staged" answers are expected
@@ -29,7 +48,7 @@ export function useStagePlan(id: string, options: { onResult?: (data: StagePlanV
   const refresh = async (data: StagePlanView) => {
     options.onResult?.(data);
     client.setQueryData(['stages', id], data);
-    await client.invalidateQueries({ predicate: q => q.queryKey.some(k => k === id) });
+    await invalidateStagePlanRelatedQueries(client, id);
   };
   const view = useStagePlanView(id);
   const generate = useMutation({ mutationFn: (input: { expectedRevision: number }) => v1Post<StagePlanView>(`${path}/generate`, input), onSuccess: refresh });
@@ -63,7 +82,7 @@ export function useAddStagePoolFixture(tournamentId: string) {
       v1Post<StagePlanView>(`${path}/pools/${encodeURIComponent(poolKey)}/fixtures`, body),
     onSuccess: async (data) => {
       client.setQueryData(['stages', tournamentId], data);
-      await client.invalidateQueries({ predicate: (q) => q.queryKey.some((k) => k === tournamentId) });
+      await invalidateStagePlanRelatedQueries(client, tournamentId);
     },
   });
 }

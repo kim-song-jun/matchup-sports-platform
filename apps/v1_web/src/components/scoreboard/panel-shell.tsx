@@ -5,14 +5,10 @@ export interface PanelPager {
   titles: readonly string[];
   activeIndex: number;
   /** 지금 쪽에서 15초 중 얼마나 지났나, 0~1 */
-  progress: number;
+  progress?: number;
 }
 
-function scaleX(ratio: number): string {
-  return `scaleX(${Math.round(ratio * 1000) / 1000})`;
-}
-
-/** C 오른쪽 판의 겉틀 — 쪽 제목, 쪽이 여럿일 때만 알약 줄과 15초 막대. 순위·대진·그날 경기 쪽이 같은 머리를 쓴다. */
+/** C 오른쪽 판의 겉틀 — 쪽 제목, 쪽이 여럿일 때만 머리 오른쪽에 다음 화면 배지. 순위·대진·그날 경기 쪽이 같은 머리를 쓴다. */
 export function PanelShell({
   title,
   sub,
@@ -24,6 +20,11 @@ export function PanelShell({
   pager: PanelPager | null;
   children: ReactNode;
 }) {
+  const nextTitle =
+    pager !== null && pager.titles.length > 1
+      ? pager.titles[(pager.activeIndex + 1) % pager.titles.length]
+      : null;
+
   return (
     <section className={styles.cPanel} aria-label={title} data-sb-right>
       <div className={styles.cPanelHead}>
@@ -32,20 +33,11 @@ export function PanelShell({
           {sub === null ? null : <span className={styles.cPanelSub}>{sub}</span>}
         </div>
       </div>
-      {pager === null ? null : (
-        <>
-          <div className={styles.cRot} data-testid="c-rot" aria-hidden="true">
-            {pager.titles.map((name, index) => (
-              <span key={`${index}-${name}`} className={styles.cRotPill} data-active={index === pager.activeIndex}>
-                {name}
-              </span>
-            ))}
-          </div>
-          <div className={styles.cTimer} aria-hidden="true">
-            <span key={pager.activeIndex} className={styles.cTimerFill} data-sb-timer style={{ transform: scaleX(pager.progress) }} />
-          </div>
-        </>
-      )}
+      {pager !== null && nextTitle !== null ? (
+        <p className={styles.cHeadNext} data-testid="c-rot-next">
+          {`${pager.activeIndex + 1} / ${pager.titles.length} · 다음: ${nextTitle}`}
+        </p>
+      ) : null}
       <div className={styles.cPanelBody}>{children}</div>
     </section>
   );

@@ -53,7 +53,7 @@ function TeamStagingPicker({
     <div className="flex flex-col gap-3">
       {suggestedTeams.length > 0 && (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             예선 상위 진출팀이에요. 목록에 없으면 직접 검색해서 담아 보세요.
           </p>
           {availableSuggested.length > 0 && (
@@ -111,7 +111,7 @@ function TeamStagingPicker({
           {stagedIds.map((id) => (
             <span
               key={id}
-              className="inline-flex items-center gap-1 pl-3 pr-1 py-0.5 rounded-full bg-[var(--surface-soft)] text-xs text-[var(--text-body)]"
+              className="inline-flex items-center gap-1 pl-3 pr-1 py-0.5 rounded-full bg-[var(--surface-soft)] text-[length:var(--font-size-caption)] text-[var(--text-body)]"
             >
               {labelById.get(id) ?? id}
               <button
@@ -374,7 +374,7 @@ export function BracketGroupCard({
                 </span>
               )}
             </span>
-            <span className="block text-xs text-[var(--text-muted)] mt-0.5">
+            <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">
               {teamLabel} · {fixtureLabel}{group.groupTeams.some((team) => team.isBye) && ` · 부전승 ${group.groupTeams.filter((team) => team.isBye).length}자리`}
               {group.advanceCount != null && ` · 상위 ${group.advanceCount}팀 진출`}
               {group.phase === 'group' && group.advanceCount == null && structureEditable && ' · 진출 수 미설정 (조 수정에서 설정)'}
@@ -410,7 +410,7 @@ export function BracketGroupCard({
                 {group.groupTeams.map((gt) => (
                   <span
                     key={gt.id}
-                    className="inline-flex items-center gap-1 pl-3 pr-1 py-0.5 rounded-full bg-[var(--surface-soft)] text-xs text-[var(--text-body)]"
+                    className="inline-flex items-center gap-1 pl-3 pr-1 py-0.5 rounded-full bg-[var(--surface-soft)] text-[length:var(--font-size-caption)] text-[var(--text-body)]"
                   >
                     {gt.teamName ?? gt.registrationId ?? '팀 미정'}
                     {gt.isBye && <span> · {gt.sortOrder + 1}번 위치 · {byeRound(group.phase)?.label} 부전승 · {byeRound(group.phase)?.nextLabel} 직행</span>}
@@ -430,7 +430,7 @@ export function BracketGroupCard({
               </div>
             )}
             {knockoutEmpty ? (
-              <p className="px-1 text-xs text-[var(--text-muted)]">아직 배정된 팀이 없어요</p>
+              <p className="px-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">아직 배정된 팀이 없어요</p>
             ) : standings.length > 0 || (!isKnockout && teamCount > 0) ? (
               <AdminDataTable<V1AdminBracketStanding>
                 columns={standingColumns}
@@ -543,7 +543,7 @@ export function BracketGroupCard({
                 <div className="flex flex-col gap-1">
                   <label htmlFor={`fixture-home-${group.id}`} className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
                     {entryType === 'bye' ? '부전승 팀 (선택 · 미정 가능)' : '홈 팀 (선택)'}
-                    {homeBooked && <span className="ml-1 text-xs text-[var(--orange700)]" aria-live="polite">이미 해당 라운드에 배정됨</span>}
+                    {homeBooked && <span className="ml-1 text-[length:var(--font-size-caption)] text-[var(--orange700)]" aria-live="polite">이미 해당 라운드에 배정됨</span>}
                   </label>
                   <EntityPicker
                     id={`fixture-home-${group.id}`}
@@ -559,7 +559,7 @@ export function BracketGroupCard({
                 <div className="flex flex-col gap-1">
                   <label htmlFor={`fixture-away-${group.id}`} className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
                     원정 팀 (선택)
-                    {awayBooked && <span className="ml-1 text-xs text-[var(--orange700)]" aria-live="polite">이미 해당 라운드에 배정됨</span>}
+                    {awayBooked && <span className="ml-1 text-[length:var(--font-size-caption)] text-[var(--orange700)]" aria-live="polite">이미 해당 라운드에 배정됨</span>}
                   </label>
                   <EntityPicker
                     id={`fixture-away-${group.id}`}
@@ -590,7 +590,7 @@ export function BracketGroupCard({
                 </>}
                 <div className="flex flex-col gap-1 items-start sm:col-span-2">
                   {entryType === 'match' && (sameTeam || hasBookingWarn) && (
-                    <p className="text-xs text-[var(--orange700)]" role="alert">
+                    <p className="text-[length:var(--font-size-caption)] text-[var(--orange700)]" role="alert">
                       {sameTeam ? '홈과 원정에 같은 팀을 선택할 수 없어요.' : '해당 라운드에 이미 배정된 팀이 있어요. 확인 후 추가해 주세요.'}
                     </p>
                   )}

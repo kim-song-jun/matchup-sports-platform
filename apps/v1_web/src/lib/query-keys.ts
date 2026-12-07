@@ -46,6 +46,8 @@ export const v1Keys = {
    * 필요 없다. 이 키 자체가 prefix match 로 무효화된다.
    */
   teamContactBlocks: (teamId: string) => [...v1Keys.team(teamId), 'contact-blocks'] as const,
+  /** 회비 관리 요약(`GET /teams/:teamId/dues`) — 팀 상세 무효화에 함께 걸린다. */
+  teamDues: (teamId: string) => [...v1Keys.team(teamId), 'dues'] as const,
   teamSchedules: (teamId: string, filters?: Record<string, unknown>) => [...v1Keys.team(teamId), 'schedules', filters ?? {}] as const,
   teamSchedule: (teamId: string, scheduleId: string) => [...v1Keys.team(teamId), 'schedules', scheduleId] as const,
   mySchedule: (filters?: Record<string, unknown>) => [...v1Keys.all, 'me', 'schedule', filters ?? {}] as const,
@@ -185,13 +187,14 @@ export const v1Keys = {
   // 'list' 세그먼트가 필수다 — 없으면 seriesId 변형 키가 adminLeagueMatch(leagueId)
   // 상세 키와 같은 shape([..., 'league-matches', <uuid>])가 돼 캐시가 섞일 수 있다.
   // 무인자 호출은 [..., 'list'] 프리픽스라 모든 필터 변형을 함께 invalidate 한다.
-  adminLeagueMatchList: (filters?: { seriesId?: string; visibility?: string; q?: string; status?: string }) =>
-    filters && (filters.seriesId || filters.visibility || filters.q || filters.status)
+  adminLeagueMatchList: (filters?: { seriesId?: string; visibility?: string; q?: string; status?: string; limit?: number }) =>
+    filters && (filters.seriesId || filters.visibility || filters.q || filters.status || filters.limit !== undefined)
       ? ([...v1Keys.all, 'admin', 'league-matches', 'list', {
           seriesId: filters.seriesId ?? null,
           visibility: filters.visibility ?? null,
           q: filters.q ?? null,
           status: filters.status ?? null,
+          ...(filters.limit !== undefined ? { limit: filters.limit } : {}),
         }] as const)
       : ([...v1Keys.all, 'admin', 'league-matches', 'list'] as const),
   adminLeagueSeriesList: () => [...v1Keys.all, 'admin', 'league-series'] as const,

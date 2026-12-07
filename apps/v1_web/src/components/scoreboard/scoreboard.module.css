@@ -768,46 +768,25 @@
   font-weight: 600;
 }
 
-/* 오른쪽: 쪽 알약 줄 · 15초 막대 */
+/* 오른쪽: 머리 다음 화면 배지 */
 
-.cRot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(0.6 * var(--sb-u));
-  margin-block-start: calc(1.25 * var(--sb-u));
-}
-
-.cRotPill {
-  padding-block: calc(0.35 * var(--sb-u));
-  padding-inline: calc(0.9 * var(--sb-u));
+.cHeadNext {
+  align-self: flex-start;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  margin-block-start: calc(0.6 * var(--sb-u));
+  padding-block: calc(0.25 * var(--sb-u));
+  padding-inline: calc(0.8 * var(--sb-u));
+  overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--bg);
   color: var(--text-muted);
   font-size: var(--sb-text-sm);
+  font-variant-numeric: tabular-nums;
   font-weight: 700;
-}
-
-.cRotPill[data-active="true"] {
-  background: var(--blue50);
-  box-shadow: inset 0 0 0 1px var(--blue100);
-  color: var(--blue700);
-}
-
-.cTimer {
-  block-size: calc(0.45 * var(--sb-u));
-  margin-block-start: calc(1 * var(--sb-u));
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--bg);
-}
-
-.cTimerFill {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  background: var(--blue500);
-  transform-origin: left center;
-  transition: transform 1s linear;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 순위표 */
@@ -819,7 +798,7 @@
   overflow: hidden;
 }
 
-/* 줄 높이를 1.2 로 고정한다 — 아래 행 높이 단계는 10행까지 쪽 알약 줄·15초 막대·안내 줄과 함께 판 안에 들도록 이 값으로 잡았다. */
+/* 줄 높이를 1.2 로 고정한다 — 아래 행 높이 단계는 10행까지 안내 줄과 함께 판 안에 들도록 이 값으로 잡았다. */
 .cTable {
   inline-size: 100%;
   margin-block-start: calc(1.25 * var(--sb-u));
@@ -988,13 +967,31 @@
 }
 
 .cCard {
+  position: relative;
   display: grid;
   gap: calc(0.25 * var(--sb-u));
+  min-inline-size: 0;
   padding-block: calc(0.6 * var(--sb-u));
   padding-inline: calc(0.75 * var(--sb-u));
+  overflow: hidden;
   border-radius: var(--radius-control);
   background: var(--bg);
   font-size: var(--sb-text-sm);
+}
+
+.cCard[data-state="live"] {
+  padding-inline-end: calc(1.75 * var(--sb-u));
+}
+
+.cCardLiveDot {
+  position: absolute;
+  inset-block-start: calc(0.55 * var(--sb-u));
+  inset-inline-end: calc(0.55 * var(--sb-u));
+  inline-size: calc(0.7 * var(--sb-u));
+  block-size: calc(0.7 * var(--sb-u));
+  border-radius: var(--radius-circle);
+  background: var(--red500);
+  box-shadow: 0 0 0 calc(0.25 * var(--sb-u)) color-mix(in srgb, var(--red500) 24%, transparent);
 }
 
 .cBracket[data-cols="1"] .cCard,
@@ -1012,6 +1009,7 @@
   align-items: center;
   justify-content: space-between;
   gap: calc(0.5 * var(--sb-u));
+  min-inline-size: 0;
   color: var(--text-body);
   font-weight: 600;
 }
@@ -1028,7 +1026,13 @@
   white-space: nowrap;
 }
 
+.cCardName[data-tbd="true"] {
+  color: var(--sb-muted-on-soft);
+  font-weight: 500;
+}
+
 .cCardScore {
+  flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2104,8 +2108,7 @@
 @media (prefers-reduced-motion: reduce) {
   .body,
   .fsButton,
-  .optButton,
-  .cTimerFill {
+  .optButton {
     transition: none;
   }
 

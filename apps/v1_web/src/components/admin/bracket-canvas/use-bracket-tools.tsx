@@ -1,17 +1,14 @@
 'use client';
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
-import { StagePlanDialog } from '@/components/admin/stages/stage-plan-dialog';
 import { useV1AdminBracket } from '@/hooks/use-v1-api';
 import { useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import { collectLockedSlotIds } from '@/lib/bracket-canvas-layout';
 import { describeStandingsFill } from '@/lib/bracket-standings-fill-message';
 import type { V1AdminTournamentRegistration, V1Tournament } from '@/types/api';
-import { BracketFixtureToolsDialog } from './bracket-fixture-tools-dialog';
-import { BracketStandingsFillDialog } from './bracket-standings-fill-dialog';
-import { BracketTemplateDialog } from './bracket-template-dialog';
 import { summarizeBracket } from './bracket-publish-control';
 import {
   bracketCreateAction,
@@ -21,12 +18,35 @@ import {
   type BracketToolItem,
   type BracketToolKey,
 } from './bracket-tool-menus';
-import { FinalistAssignmentDialog } from './finalist-assignment-dialog';
-import { MultiFinalsWizard } from './multi-finals-wizard';
 import type { RegistrationsLoadState } from './bracket-team-tray';
 import { unplacedTeamCount } from './unplaced-team-count';
 import type { BracketViewControls } from './use-bracket-view-controls';
 import { useBracketResetFlow } from './use-bracket-reset-flow';
+
+const StagePlanDialog = dynamic(
+  () => import('@/components/admin/stages/stage-plan-dialog').then((module) => module.StagePlanDialog),
+  { ssr: false },
+);
+const BracketFixtureToolsDialog = dynamic(
+  () => import('./bracket-fixture-tools-dialog').then((module) => module.BracketFixtureToolsDialog),
+  { ssr: false },
+);
+const BracketStandingsFillDialog = dynamic(
+  () => import('./bracket-standings-fill-dialog').then((module) => module.BracketStandingsFillDialog),
+  { ssr: false },
+);
+const BracketTemplateDialog = dynamic(
+  () => import('./bracket-template-dialog').then((module) => module.BracketTemplateDialog),
+  { ssr: false },
+);
+const FinalistAssignmentDialog = dynamic(
+  () => import('./finalist-assignment-dialog').then((module) => module.FinalistAssignmentDialog),
+  { ssr: false },
+);
+const MultiFinalsWizard = dynamic(
+  () => import('./multi-finals-wizard').then((module) => module.MultiFinalsWizard),
+  { ssr: false },
+);
 
 export interface UseBracketToolsInput {
   tournamentId: string;
@@ -159,10 +179,10 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
   const close = () => setDialog(null);
   const dialogs = (
     <>
-      {bracket !== undefined && format !== undefined ? (
+      {bracket !== undefined && format !== undefined && (dialog === 'add' || dialog === 'link') ? (
         <BracketFixtureToolsDialog
-          key={dialog === 'add' || dialog === 'link' ? `tools-${dialog}` : 'tools-closed'}
-          open={dialog === 'add' || dialog === 'link'}
+          key={`tools-${dialog}`}
+          open
           mode={dialog === 'link' ? 'link' : 'add'}
           format={format}
           tournamentId={tournamentId}
@@ -172,9 +192,9 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
           showToast={showToast}
         />
       ) : null}
-      {templateFormat !== null ? (
+      {templateFormat !== null && dialog === 'template' ? (
         <BracketTemplateDialog
-          open={dialog === 'template'}
+          open
           tournamentId={tournamentId}
           format={templateFormat}
           allowSplitBracket={tournament?.kind === 'regular_tournament'}
@@ -203,15 +223,15 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
         />
       ) : null}
       {dialog === 'finalists' ? <FinalistAssignmentDialog tournamentId={tournamentId} supportsRound12={supportsRound12} onClose={close} showToast={showToast} /> : null}
-      {tournament !== undefined && hasStagePlan ? (
-        <StagePlanDialog open={dialog === 'stage'} onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={role === 'PLATFORM_OPS'} tournamentStatus={tournament.status} initialPoolKey={stagePoolKey} />
+      {tournament !== undefined && hasStagePlan && dialog === 'stage' ? (
+        <StagePlanDialog open onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={role === 'PLATFORM_OPS'} tournamentStatus={tournament.status} initialPoolKey={stagePoolKey} />
       ) : null}
       {dialog === 'stage-ranks' ? <StagePlanDialog open onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={false} tournamentStatus={tournament?.status} mode="ranks" /> : null}
-      {format === 'league_knockouts' && !hasStagePlan ? (
+      {format === 'league_knockouts' && !hasStagePlan && multiFinals.open ? (
         <MultiFinalsWizard
           tournamentId={tournamentId}
           mode={multiFinals.mode}
-          open={multiFinals.open}
+          open
           onClose={() => setMultiFinals((previous) => ({ ...previous, open: false }))}
           onApplied={() => showToast(MULTI_TOAST[multiFinals.mode], 'success')}
         />

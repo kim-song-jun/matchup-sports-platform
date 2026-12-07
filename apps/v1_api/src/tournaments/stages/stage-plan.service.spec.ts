@@ -443,4 +443,59 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
     const afterExtraDone = await service.get(user, 't');
     expect(afterExtraDone.pools[0].complete).toBe(true);
   });
+
+  it('confirmRanks는 stage view 스냅샷을 한 번만 읽고 메모리에서 확정 순위를 재평가한다', async () => {
+    const { stageHash } = await import('./stage-view');
+    const { FOOTBALL_V1_CONFIG } = await import('../competition-config/competition-config');
+    const row = {
+      id: 't', kind: 'regular_tournament', format: 'league_knockouts', status: 'in_progress', title: '순위 확정',
+      sportId: 's', regionId: null, teamCount: 2, stagePlanRevision: 4, tieBreakOrder: null, competitionConfigVersionId: 'cfg',
+      competitionConfig: FOOTBALL_V1_CONFIG,
+      stagePlan: {
+        version: 1,
+        stages: [{ key: 'main', name: '예선', pools: [{ key: 'a', name: 'A조', format: 'league', capacity: 2, legs: 1, sources: [] }] }],
+        assignments: { a: { sourceVersion: stageHash([]), registrationIds: ['r1', 'r2'], reason: '배정', at: '2026-12-07T00:00:00Z' } },
+      } as Record<string, unknown>,
+    };
+    const slots = [{ id: 's1', position: 1, registrationId: 'r1', group: { poolKey: 'a' } }, { id: 's2', position: 2, registrationId: 'r2', group: { poolKey: 'a' } }];
+    const tx = {
+      $executeRaw: jest.fn(), $queryRaw: jest.fn(),
+      v1Tournament: { findFirst: jest.fn(async () => structuredClone(row)), update: jest.fn(async ({ data }) => { row.stagePlan = data.stagePlan; row.stagePlanRevision++; }) },
+      v1TournamentGroup: { findMany: jest.fn(async () => [{ id: 'g', poolKey: 'a', phase: 'group', stageKey: 'main', name: 'A조', sortOrder: 0 }]) },
+      v1TournamentSlot: { findMany: jest.fn(async () => slots) },
+      v1TournamentMatchDetails: { findMany: jest.fn(async () => [{
+        teamMatchId: 'f1', groupId: 'g', fixtureNumber: 1, round: 'league_r1', homeRegistrationId: 'r1', awayRegistrationId: 'r2',
+        group: { poolKey: 'a', phase: 'group' },
+        teamMatch: { status: 'completed', game: { state: 'ENDED', currentOfficialRevisionId: 'rev-1', currentOfficialRevision: { state: 'OFFICIAL', score: { home: 2, away: 0 }, officialAt: new Date('2026-12-06T00:00:00Z') }, _count: { events: 0 } } },
+      }]) },
+      v1TournamentRegistration: { findMany: jest.fn(async () => [{ id: 'r1', team: { name: 'r1' } }, { id: 'r2', team: { name: 'r2' } }]) },
+      v1TournamentGroupTeam: { findMany: jest.fn(async () => [{ groupId: 'g', registrationId: 'r1', registration: { team: { name: 'r1' } }, group: { stageKey: 'main' } }, { groupId: 'g', registrationId: 'r2', registration: { team: { name: 'r2' } }, group: { stageKey: 'main' } }]) },
+      v1TournamentStageTieBreakSetting: { findMany: jest.fn(async () => []) },
+      v1TournamentStanding: { findMany: jest.fn(async () => [
+        { groupId: 'g', registrationId: 'r1', position: 1, wins: 1, draws: 0, losses: 0, fairPlayPoints: 0, recalculatedAt: new Date('2026-12-06T01:00:00Z') },
+        { groupId: 'g', registrationId: 'r2', position: 2, wins: 0, draws: 0, losses: 1, fairPlayPoints: 0, recalculatedAt: new Date('2026-12-06T01:00:00Z') },
+      ]) },
+    };
+    const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })), getMutationAdmin: jest.fn(), logAdminAction: jest.fn() };
+    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+
+    const view = await service.get(user, 't');
+    tx.v1TournamentGroup.findMany.mockClear();
+    tx.v1TournamentSlot.findMany.mockClear();
+    tx.v1TournamentRegistration.findMany.mockClear();
+
+    const confirmed = await service.confirmRanks(user, 't', {
+      expectedRevision: view.revision,
+      poolKey: 'a',
+      rankVersion: view.pools[0].rankVersion,
+      registrationIds: ['r1', 'r2'],
+      reason: '공식 순위 확정',
+    });
+
+    expect(confirmed.revision).toBe(5);
+    expect(confirmed.pools[0].confirmedRankRegistrationIds).toEqual(['r1', 'r2']);
+    expect(tx.v1TournamentGroup.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.v1TournamentSlot.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.v1TournamentRegistration.findMany).toHaveBeenCalledTimes(1);
+  });
 });

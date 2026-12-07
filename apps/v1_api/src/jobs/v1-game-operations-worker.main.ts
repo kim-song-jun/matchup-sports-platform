@@ -33,6 +33,11 @@ import {
   scheduleNextScan,
 } from './lineup-reminders/lineup-reminder.service';
 import {
+  scheduleNextRecruitmentScan,
+  TEAM_RECRUITMENT_SCAN_TYPE,
+  TeamRecruitmentScanService,
+} from './team-recruitment/team-recruitment-scan.service';
+import {
   LOGIN_SECURITY_RETENTION_SCAN_TYPE,
   LoginSecurityRetentionService,
   scheduleNextLoginSecurityRetentionScan,
@@ -147,6 +152,11 @@ async function bootstrap(): Promise<void> {
   const scheduleAutoComplete = new TeamScheduleAutoCompleteService(prisma);
   worker.registerHandler(TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE, scheduleAutoComplete.scanHandler);
   await prisma.$transaction((tx) => scheduleNextScheduleAutoCompleteScan(tx, new Date()));
+
+  // 팀원 모집 끝남 처리·끝나기 3일 전 연장 안내(2026-12-07). 같은 자기 예약 스캔이다.
+  const recruitmentScan = new TeamRecruitmentScanService(prisma, webPush);
+  worker.registerHandler(TEAM_RECRUITMENT_SCAN_TYPE, recruitmentScan.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextRecruitmentScan(tx, new Date()));
 
   // 로그인 시도 기록·만료 챌린지 보관 정리(30일/7일). 같은 자기 예약 스캔이다.
   const loginSecurityRetention = new LoginSecurityRetentionService(prisma);

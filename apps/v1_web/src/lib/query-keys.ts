@@ -46,6 +46,8 @@ export const v1Keys = {
    * 필요 없다. 이 키 자체가 prefix match 로 무효화된다.
    */
   teamContactBlocks: (teamId: string) => [...v1Keys.team(teamId), 'contact-blocks'] as const,
+  /** 회비 관리 요약(`GET /teams/:teamId/dues`) — 팀 상세 무효화에 함께 걸린다. */
+  teamDues: (teamId: string) => [...v1Keys.team(teamId), 'dues'] as const,
   teamSchedules: (teamId: string, filters?: Record<string, unknown>) => [...v1Keys.team(teamId), 'schedules', filters ?? {}] as const,
   teamSchedule: (teamId: string, scheduleId: string) => [...v1Keys.team(teamId), 'schedules', scheduleId] as const,
   mySchedule: (filters?: Record<string, unknown>) => [...v1Keys.all, 'me', 'schedule', filters ?? {}] as const,
@@ -219,6 +221,7 @@ export const v1Keys = {
   leagueMatchPlayerRecords: (leagueId: string) => [...v1Keys.leagueMatch(leagueId), 'player-records'] as const,
   teamInvitations: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'invitations'] as const,
   teamInviteLink: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'invite-link'] as const,
+  teamRecruitment: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'recruitment'] as const,
   teamInviteLinkPreview: (token: string) => [...v1Keys.all, 'team-invite-links', token] as const,
   receivedInvitations: () => [...v1Keys.all, 'me', 'invitations'] as const,
   myJoinApplications: () => [...v1Keys.all, 'me', 'join-applications'] as const,

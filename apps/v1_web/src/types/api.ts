@@ -1073,6 +1073,8 @@ export type V1TeamDetail = {
   recentMatchCount?: number;
   /** 팀을 만든 시각(ISO). 3개월 미만이면 화면이 '신생팀' 배지를 단다. 옛 응답에는 없을 수 있다. */
   createdAt?: string;
+  /** 지금 열린 팀원 모집. 꺼져 있거나 끝났으면 null 이다. 옛 응답에는 없을 수 있다. */
+  recruitment?: V1TeamRecruitmentSummary | null;
   trust: {
     trustState: TrustState;
     score: number | null;
@@ -1090,6 +1092,39 @@ export type V1TeamDetail = {
    * 누구에게나 비회원 형태라 운영 화면이 닫힌다. `canRestore` 는 팀장이 해체한 팀의 팀장에게 30일 안만 true.
    */
   dissolution?: V1TeamDissolutionInfo | null;
+};
+
+/** 팀 상세·목록에 실리는 열린 모집. positions 가 비어 있으면 '포지션 무관'이다. */
+export type V1TeamRecruitmentSummary = {
+  positions: string[];
+  message: string | null;
+  startedAt: string;
+  endsAt: string;
+};
+
+/** 모집을 켤 수 없는 이유 — 정원 마감·가입 닫힘·활동 중이 아닌 팀. */
+export type V1TeamRecruitmentLockReason = 'TEAM_FULL' | 'JOIN_CLOSED' | 'TEAM_NOT_ACTIVE';
+
+/** GET·POST·PATCH /teams/:teamId/recruitment(·/extend·/close) — 운영진의 모집 설정 시트가 읽는 값. */
+export type V1TeamRecruitmentManager = {
+  teamId: string;
+  status: 'open' | 'closed';
+  lockedReason: V1TeamRecruitmentLockReason | null;
+  /** 꺼져 있어도 지난번 포지션·문구가 남아 있다(다시 켤 때 채워 둔다). */
+  positions: string[];
+  message: string | null;
+  startedAt: string | null;
+  endsAt: string | null;
+  closedAt: string | null;
+  closedReason: string | null;
+  /** 이 종목의 포지션. 비어 있으면 포지션 칸을 그리지 않는다. */
+  positionOptions: Array<{ code: string; label: string; goalkeeper: boolean }>;
+  pendingJoinApplicationCount: number;
+};
+
+export type V1SaveTeamRecruitmentPayload = {
+  positions: string[];
+  message: string | null;
 };
 
 export type V1TeamDissolutionInfo = {
@@ -5988,4 +6023,44 @@ export interface V1CreateBracketByePayload {
   registrationId?: string | null;
   /** Zero-based insertion position among matches and byes. */
   sortOrder: number;
+}
+
+/** `GET /teams/:teamId/dues` — 회비 탭 요약. 시작 전이면 `setting` 이 null 이다. */
+export interface V1TeamDuesOverview {
+  teamId: string;
+  started: boolean;
+  /** 팀 정보에 적어 둔 월 회비(원). 시작 전 회원 화면의 「월 회비」 한 줄. */
+  membershipFee: number | null;
+  viewer: {
+    role: 'owner' | 'manager' | 'member';
+    isTreasurer: boolean;
+    /** 시작 전 팀장만 true. */
+    canStart: boolean;
+    /** 시작 뒤 팀장·총무만 true. 매니저는 보기만 한다. */
+    canManage: boolean;
+  };
+  setting: {
+    monthlyAmount: number;
+    /** 1~31. 31 은 「말일」이고 짧은 달은 그 달 마지막 날로 센다. */
+    dueDay: number;
+    bankName: string;
+    accountNumber: string;
+    accountHolder: string;
+    openingBalance: number;
+    treasurer: { userId: string; displayName: string } | null;
+    /** KST "YYYY-MM" — 회비를 걷기 시작한 달. */
+    firstPeriod: string;
+    startedAt: string;
+  } | null;
+}
+
+/** `POST /teams/:teamId/dues/start` 본문. */
+export interface V1StartTeamDuesPayload {
+  monthlyAmount: number;
+  dueDay: number;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  openingBalance: number;
+  treasurerUserId: string | null;
 }

@@ -65,6 +65,10 @@ export type NotificationEventType =
   | 'team_member_left'
   // 초대한 사람에게(H1-invite-declined). 이유·다시 초대 권유는 싣지 않는다.
   | 'team_invitation_declined'
+  // 팀원 모집(2026-12-07): 끝나기 3일 전 연장 안내, 기간·정원·가입 닫힘으로 끝났을 때 팀장·매니저에게.
+  // 워커(jobs/team-recruitment)가 직접 쓴다 — targetId 는 teamId, {reason} 은 끝난 이유 문장이다.
+  | 'team_recruitment_ending'
+  | 'team_recruitment_closed'
   // 팀 일정 생성·취소(H1-schedule-*). 워커(jobs/schedule-reminders)가 outbox 로 받아 쓴다 — targetId "${teamId}:${scheduleId}".
   | 'team_schedule_created'
   | 'team_schedule_cancelled'
@@ -192,7 +196,7 @@ type NotificationPrefField = keyof Pick<
  */
 const NIGHT_HELD_PREF_FIELDS: ReadonlySet<NotificationPrefField> = new Set(['teamEnabled', 'teamMatchEnabled']);
 
-/** 팀 멤버십이 바뀐 사건 알림(Task 180 H1). targetType 'team' · targetId teamId · 수신 설정 teamEnabled. */
+/** 팀 멤버십이 바뀐 사건 알림(Task 180 H1)과 팀원 모집 알림. targetType 'team' · targetId teamId · 수신 설정 teamEnabled. */
 const TEAM_MEMBERSHIP_EVENTS: ReadonlySet<NotificationEventType> = new Set([
   'team_manager_assigned',
   'team_manager_revoked',
@@ -201,6 +205,8 @@ const TEAM_MEMBERSHIP_EVENTS: ReadonlySet<NotificationEventType> = new Set([
   'team_membership_removed',
   'team_member_left',
   'team_invitation_declined',
+  'team_recruitment_ending',
+  'team_recruitment_closed',
 ]);
 
 /** targetId 가 "${teamId}:${scheduleId}" 인 일정 알림 — 야간 예외 판정에 일정 시작 시각을 읽는다. */
@@ -669,6 +675,8 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   team_membership_removed: '팀에서 제외됐어요',
   team_member_left: '{name}님이 팀을 나갔어요',
   team_invitation_declined: '{name}님이 초대를 거절했어요',
+  team_recruitment_ending: '팀원 모집이 3일 뒤 끝나요',
+  team_recruitment_closed: '팀원 모집이 끝났어요',
   team_schedule_created: '새 일정이 올라왔어요',
   team_schedule_cancelled: '일정이 취소됐어요',
   inquiry_answered: '문의에 답변이 등록됐어요',
@@ -764,6 +772,8 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   team_membership_removed: '"{team}" · 이 팀의 일정과 채팅은 더 볼 수 없어요.',
   team_member_left: '"{team}" · 지금 멤버는 {count}명이에요.',
   team_invitation_declined: '"{team}" 팀 초대가 거절됐어요.',
+  team_recruitment_ending: '"{team}" · 계속 모집하려면 운영 메뉴에서 30일 연장해 주세요.',
+  team_recruitment_closed: '"{team}" · {reason}',
   team_schedule_created: '"{team}" · {title} · {when}. 참석 여부를 알려 주세요.',
   // 취소 사유는 팀장·매니저가 적은 문장 그대로다.
   team_schedule_cancelled: '"{team}" · {title}({when}) · {reason}',

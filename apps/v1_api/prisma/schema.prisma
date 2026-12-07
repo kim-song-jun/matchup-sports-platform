@@ -637,6 +637,8 @@ model V1User {
   ownedTeams                     V1Team[]                      @relation("V1TeamOwner")
   teamMemberships                V1TeamMembership[]            @relation("V1TeamMember")
   removedTeamMemberships         V1TeamMembership[]            @relation("V1TeamMembershipRemover")
+  teamDuesTreasurerSettings      V1TeamDuesSetting[]           @relation("V1TeamDuesTreasurer")
+  teamDuesStartedSettings        V1TeamDuesSetting[]           @relation("V1TeamDuesStartedBy")
   teamJoinApplications           V1TeamJoinApplication[]       @relation("V1TeamJoinApplicant")
   reviewedTeamJoins              V1TeamJoinApplication[]       @relation("V1TeamJoinReviewer")
   teamInvitesReceived            V1TeamInvitation[]            @relation("V1TeamInvitee")
@@ -1524,12 +1526,46 @@ model V1Team {
   memberUnavailabilities       V1TeamMemberUnavailability[]
   gameRosterAdjustments        V1GameRosterAdjustment[]
   gameRosterRoles               V1GameRosterRole[]
+  recruitment                   V1TeamRecruitment?
+  duesSetting                   V1TeamDuesSetting?
 
   @@index([ownerUserId])
   @@index([sportId, regionId, status])
   @@index([status])
   @@index([createdAt])
   @@map("v1_teams")
+}
+
+/// 팀장·매니저가 켜는 '팀원 모집'(2026-12-07 기획). 팀당 한 행이고, 끄거나 끝나도 지우지 않는다 —
+/// 다시 켤 때 지난 포지션·문구를 채워 주고, 끈 지 24시간 안에 다시 켜면 처음 켠 날(startedAt)을 이어 쓴다.
+///
+/// 열림 = closedAt 이 없고 endsAt 이 지나지 않았고 팀이 가입을 받을 수 있는 상태(활성·가입 열림·정원 여유).
+/// 팀 상태는 저장 값이 아니라 읽을 때 판정한다(src/teams/team-recruitment.ts) — 정원이 차거나 가입을 닫으면 그 즉시
+/// 목록에서 빠지고, 워커 스캔(src/jobs/team-recruitment)이 뒤따라 closedAt·closedReason 을 남기고 팀장·매니저에게 알린다.
+model V1TeamRecruitment {
+  id             String    @id @default(uuid())
+  teamId         String    @unique @map("team_id")
+  /// 구하는 포지션 코드(종목 대회 프리셋 `lineup.positions[].code`). 비면 '포지션 무관'이다.
+  /// 포지션이 없는 종목(러닝·수영)은 늘 비어 있다.
+  positions      String[]  @default([])
+  /// 한 줄 소개(40자 안쪽). 없으면 화면이 팀 소개 첫 줄을 대신 쓴다.
+  message        String?
+  /// 처음 켠 시각 — 목록 정렬의 기준. 연장하거나 끈 지 24시간 안에 다시 켜면 그대로 둔다.
+  startedAt      DateTime  @map("started_at")
+  /// 끝나는 시각. 켜거나 연장한 시각 + 30일.
+  endsAt         DateTime  @map("ends_at")
+  /// 끝나기 3일 전 알림을 보낸 시각. 연장하면 비워 다음 끝에 다시 알린다.
+  reminderSentAt DateTime? @map("reminder_sent_at")
+  closedAt       DateTime? @map("closed_at")
+  /// manual · expired · team_full · join_closed · team_archived · sport_changed
+  closedReason   String?   @map("closed_reason")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  team V1Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([closedAt, endsAt])
+  @@map("v1_team_recruitments")
 }
 
 model V1TeamProfile {
@@ -1560,6 +1596,41 @@ model V1TeamProfile {
   @@index([minSportLevelId])
   @@index([maxSportLevelId])
   @@map("v1_team_profiles")
+}
+
+/// 팀 회비 관리 설정 — 팀장이 「회비 관리 시작하기」를 한 번 하면 생긴다(팀당 하나).
+/// 이 행이 없으면 회비 관리 전이다: 회원에게는 팀 정보의 월 회비(`V1TeamProfile.membershipFee`)만 보인다.
+/// 시작한 뒤의 월 회비 기준은 이 행이고, 금액을 바꾸면 팀 정보 칸도 같이 바뀐다.
+model V1TeamDuesSetting {
+  id              String   @id @default(uuid())
+  teamId          String   @unique @map("team_id")
+  /// 월 회비(원). 0원은 받지 않는다 — 회비를 걷지 않는 팀은 시작할 이유가 없다.
+  monthlyAmount   Int      @map("monthly_amount")
+  /// 매달 납부 기한 날짜(1~31). 그 달에 없는 날(29~31일)은 그 달 마지막 날로 본다 — 「말일」은 31.
+  dueDay          Int      @map("due_day")
+  bankName        String   @map("bank_name")
+  /// 소속 회원에게만 보인다(팀 밖 응답에는 싣지 않는다).
+  accountNumber   String   @map("account_number")
+  accountHolder   String   @map("account_holder")
+  /// 시작할 때 팀 통장에 있던 돈(원). 장부 잔액이 여기서 출발한다.
+  openingBalance  Int      @map("opening_balance")
+  /// 회비 확인·장부 쓰기를 맡은 총무(팀장 말고 한 명). 없으면 팀장 혼자 관리한다.
+  /// 총무가 팀을 떠나도 행은 남지만, 활성 멤버가 아니면 응답에서는 「총무 없음」으로 본다.
+  treasurerUserId String?  @map("treasurer_user_id")
+  /// 회비를 걷기 시작한 달(KST, "YYYY-MM"). 이 달부터 월 회비 청구가 생긴다.
+  firstPeriod     String   @map("first_period") @db.Char(7)
+  startedByUserId String?  @map("started_by_user_id")
+  startedAt       DateTime @default(now()) @map("started_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  team      V1Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  treasurer V1User? @relation("V1TeamDuesTreasurer", fields: [treasurerUserId], references: [id], onDelete: SetNull)
+  startedBy V1User? @relation("V1TeamDuesStartedBy", fields: [startedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([treasurerUserId])
+  @@index([startedByUserId])
+  @@map("v1_team_dues_settings")
 }
 
 model V1TeamMembership {

@@ -6519,26 +6519,198 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   }
 }
 
-.tm-team-fee-card {
+/* 회비 탭(시작 전·회비 정보)과 회비 관리 시작 폼 — 2026-12-07 사용자 확정 시안. */
+.tm-team-dues-card {
   display: grid;
-  gap: var(--spacing-1);
+  gap: var(--spacing-4);
   padding: var(--spacing-5);
 }
 
-.tm-team-fee-value {
+.tm-team-dues-card-title {
+  margin: 0;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-dues-rows {
+  display: grid;
+  margin: 0;
+}
+
+.tm-team-dues-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  min-height: var(--spacing-11);
+  padding: var(--spacing-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tm-team-dues-row dt {
+  flex: none;
+  font-size: var(--font-size-body);
+  color: var(--text-caption);
+}
+
+.tm-team-dues-row dd {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-size-input);
+  font-weight: 600;
+  color: var(--text-strong);
+  text-align: right;
+}
+
+.tm-team-dues-row-account {
+  align-items: flex-start;
+}
+
+.tm-team-dues-row-account dd {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.tm-team-dues-account {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* 계좌번호는 「-」에서 줄이 끊기면 잘못 읽힌다 — 한 줄로 둔다. */
+.tm-team-dues-account-number {
+  white-space: nowrap;
+}
+
+.tm-team-dues-row .tm-team-dues-muted {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.tm-team-dues-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-field);
+  background: var(--grey50);
+  font-size: var(--font-size-body-lg);
+}
+
+.tm-team-dues-note p {
+  margin: 0;
+}
+
+.tm-team-dues-soon {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.tm-team-dues-intro {
+  display: grid;
+  padding: var(--spacing-7) var(--spacing-2) var(--spacing-4);
+}
+
+.tm-team-dues-intro-title {
+  margin: 0;
   font-size: var(--font-size-heading);
+  line-height: 1.38;
   font-weight: 800;
   color: var(--text-strong);
 }
 
-.tm-team-fee-value-muted {
-  font-size: var(--font-size-body-lg);
-  font-weight: 700;
-  color: var(--text-muted);
+.tm-team-dues-intro-sub {
+  margin: var(--spacing-2) 0 0;
+  font-size: var(--font-size-body);
+  color: var(--text-caption);
 }
 
-.tm-team-fee-edit {
-  margin-top: var(--spacing-2);
+.tm-team-dues-benefits {
+  display: grid;
+  gap: var(--spacing-5);
+  margin: var(--spacing-9) 0 var(--spacing-10);
+  padding: 0;
+  list-style: none;
+}
+
+.tm-team-dues-benefits li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-4);
+}
+
+.tm-team-dues-benefits li > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+
+.tm-team-dues-benefits strong {
+  font-size: var(--font-size-input);
+  color: var(--text-strong);
+}
+
+.tm-team-dues-benefit-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--spacing-10);
+  height: var(--spacing-10);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-subhead);
+}
+
+.tm-team-dues-start {
+  display: grid;
+  gap: var(--spacing-6);
+  padding: var(--spacing-5) var(--v1-shell-page-x) var(--spacing-8);
+}
+
+.tm-team-dues-fieldset {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.tm-team-dues-fieldset legend {
+  margin-bottom: var(--spacing-1);
+  padding: 0;
+}
+
+.tm-team-dues-fieldset .tm-create-field {
+  margin: 0;
+}
+
+.tm-team-dues-money {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+.tm-team-dues-money .tm-input {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-subhead);
+  font-weight: 700;
+}
+
+.tm-team-dues-money > span {
+  font-size: var(--font-size-input);
+  color: var(--text-caption);
+}
+
+.tm-team-dues-permission {
+  display: flex;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-field);
+  background: var(--blue50);
+  font-size: var(--font-size-body-sm);
+  line-height: 1.5;
+  color: var(--grey800);
 }
 
 .tm-team-participation-list {
@@ -6739,6 +6911,172 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* 운영 메뉴 '팀원 모집' 줄 — 다른 줄(Link)과 같은 모양의 버튼(누르면 설정 시트가 열린다). */
+.tm-team-ops-row-button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-recruit-row-strong {
+  color: var(--blue700);
+  font-weight: 700;
+}
+
+/* 팀원 모집 설정 시트(2026-12-07 시안 확정) */
+.tm-recruit-sheet {
+  display: grid;
+  gap: var(--spacing-4);
+  padding-bottom: var(--spacing-2);
+}
+
+.tm-recruit-desc {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.tm-recruit-loading {
+  margin: var(--spacing-4) 0;
+}
+
+.tm-recruit-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-recruit-switch:disabled {
+  cursor: not-allowed;
+}
+
+.tm-recruit-switch:disabled .tm-toggle {
+  opacity: 0.5;
+}
+
+.tm-recruit-switch-label {
+  font-weight: 700;
+}
+
+.tm-recruit-status {
+  display: grid;
+  gap: 2px;
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-control);
+  background: var(--blue50);
+  color: var(--text-strong);
+  font-size: var(--font-size-label);
+  line-height: 1.55;
+}
+
+.tm-recruit-status p {
+  margin: 0;
+}
+
+.tm-recruit-strong {
+  color: var(--blue700);
+  font-weight: 700;
+}
+
+.tm-recruit-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-2);
+}
+
+.tm-recruit-warn,
+.tm-recruit-info {
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-control);
+  background: var(--grey50);
+  color: var(--text-body);
+  font-size: var(--font-size-label);
+  line-height: 1.55;
+}
+
+.tm-recruit-warn-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--blue700);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.tm-recruit-field {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tm-recruit-field:disabled .tm-chip,
+.tm-recruit-field input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tm-recruit-label {
+  color: var(--text-strong);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+}
+
+.tm-recruit-label small {
+  margin-left: 4px;
+  color: var(--text-caption);
+  font-size: var(--font-size-label);
+  font-weight: 500;
+}
+
+.tm-recruit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+.tm-recruit-input-wrap {
+  position: relative;
+}
+
+.tm-recruit-input-wrap .tm-input {
+  padding-right: 64px;
+}
+
+.tm-recruit-counter {
+  position: absolute;
+  top: 50%;
+  right: var(--spacing-4);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.tm-recruit-error {
+  margin: 0;
+  color: var(--red700);
+  font-size: var(--font-size-label);
+}
+
+.tm-recruit-end {
+  color: var(--red700);
 }
 
 /* 가입 승인 대기 안내 — 토스트가 사라진 뒤에도 상태를 알려주는 상시 카드.
@@ -8325,7 +8663,9 @@ textarea.tm-chat-input-placeholder::placeholder {
 @media (max-width: 1023px) {
   .tm-my-home-shell .tm-player-card,
   .tm-my-home-shell .tm-my-card-slot { order: -2; }
-  .tm-my-home-shell [data-primary='true'] { order: -1; }
+  /* 카드와 같은 -2 — DOM 순서상 카드가 먼저다. 그 다음이 달력(-1). */
+  .tm-my-home-shell [data-primary='true'] { order: -2; }
+  .tm-my-home-shell .tm-my-cal { order: -1; }
   /* 화면 맨 위 안내 띠는 카드보다도 앞이다. */
   .tm-my-home-shell .tm-my-top-notice { order: -3; }
 }
@@ -8336,6 +8676,17 @@ textarea.tm-chat-input-placeholder::placeholder {
    (실측: 랜딩 카드가 8px 씩, 누적 24px 까지 밀렸다). 그쪽은 별도 파일이라 승패가 로드
    순서에 달려 있어 더욱 기댈 수 없다. */
 .tm-my-home-shell h2.tm-text-body-lg { margin: 0; }
+
+/* 마이페이지 월 달력 — 휴대폰은 달력 아래 고른 날, 넓은 화면은 달력 옆에 고른 날과 다가오는 일정. */
+.tm-my-cal { min-width: 0; }
+/* 카드 안 제목 — 페이지용 좌우 여백은 카드 여백과 겹친다. */
+.tm-my-cal .tm-team-cal > .tm-section-title { padding: 0; margin: 0; }
+.tm-my-cal-body { display: flex; flex-wrap: wrap; gap: 16px 24px; }
+.tm-my-cal-col { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.tm-my-cal-upcoming { display: none; }
+@media (min-width: 1024px) {
+  .tm-my-cal-upcoming { display: block; }
+}
 
 /* 카드가 도착하기 전의 빈 자리(스켈레톤이 아니라 높이만). 프레임 높이는 카드와 같은
    수를 쓰고, 그 아래 조작줄·캡션 묶음은 390 실측값(124px)이다 -- 도착 전후 높이가

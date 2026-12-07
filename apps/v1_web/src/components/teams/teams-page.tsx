@@ -27,11 +27,11 @@ import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { TeamScheduleCalendar } from './team-schedule-calendar';
+import { TeamDuesTab } from './team-dues-tab';
 import {
   TeamChatFab,
   TeamDetailTabBar,
   TeamDetailTabPanel,
-  TeamFeeTab,
   TeamManageMoreButton,
   TeamRecordsTab,
   useTeamDetailTab,
@@ -57,6 +57,7 @@ import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatTeamCardMembers, teamCardGenderLabel } from './teams.card-model';
 import { TeamMembersSection } from './team-members-section';
 import { SoloOwnerCard, TeamManageDissolveEntry } from './team-dissolve-entry';
+import { TeamRecruitmentOperationRow } from './team-recruitment-sheet';
 import type {
   TeamDetailViewModel,
   TeamFormViewModel,
@@ -298,13 +299,20 @@ const TEAM_OPERATION_ICONS: Record<TeamOperationIcon, LucideIcon> = {
  * 운영진 운영 메뉴 — 설정 화면처럼 한 카드 안에 아이콘·이름·한 줄 설명·›(A안, 2026-12-06).
  * 테두리 카드 4장이 세로로 쌓여 길고 눌러 들어가는 곳인지 흐리던 것을 줄 목록으로 묶는다.
  */
-function TeamOperationsSection({ operations }: { operations?: TeamDetailViewModel['operations'] }) {
-  if (!operations?.length) return null;
+function TeamOperationsSection({
+  operations,
+  recruitment,
+}: {
+  operations?: TeamDetailViewModel['operations'];
+  recruitment?: TeamDetailViewModel['recruitmentOperation'];
+}) {
+  if (!operations?.length && !recruitment) return null;
   return (
     <section className="tm-team-ops">
       <div className="tm-text-body-lg">운영 메뉴</div>
       <div className="tm-card tm-team-ops-list">
-        {operations.map((operation) => {
+        {recruitment ? <TeamRecruitmentOperationRow operation={recruitment} /> : null}
+        {operations?.map((operation) => {
           const Icon = TEAM_OPERATION_ICONS[operation.icon];
           return (
             <Link key={operation.href} className="tm-team-ops-row tm-pressable" href={operation.href}>
@@ -591,7 +599,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           <TeamActivitySection rows={activityRows} />
           {/* 참가 중인 경기(매치·리그·대회)는 "우리 팀이 어디에 나가나"라 정보 탭에 둔다(2026-12-03 결정 6) — 가입 전 화면과 같은 자리. */}
           <TeamParticipationSection tabs={participationTabs} />
-          <TeamOperationsSection operations={model.operations} />
+          <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
           <TeamDetailMembersCard team={team} />
         </>
       );
@@ -611,7 +619,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       );
     }
     if (tab === 'records') return <TeamRecordsTab teamId={team.id} />;
-    return <TeamFeeTab fee={team.membershipFee} editHref={model.manageShortcuts?.editHref} />;
+    return <TeamDuesTab teamId={team.id} />;
   };
 
   return (
@@ -641,7 +649,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
               <TeamIntroSection text={team.description} />
               <TeamActivitySection rows={activityRows} />
               <TeamParticipationSection tabs={participationTabs} />
-              <TeamOperationsSection operations={model.operations} />
+              <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
               <TeamDetailMembersCard team={team} />
             </>
           )}
@@ -679,7 +687,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
             <TeamJoinConditions rows={conditionRows} />
             <TeamActivitySection rows={activityRows} />
             <TeamParticipationSection tabs={participationTabs} />
-            <TeamOperationsSection operations={model.operations} />
+            <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
             <TeamDetailMembersCard team={team} />
           </>
         )}
@@ -1072,7 +1080,7 @@ export function TeamFormPageView({
     <>
       <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing={edit} onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing={edit} min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
       <GenderRuleSelector value={team.genderRule} onChange={(value) => form?.onFieldChange('genderRule', value)} />
-      <TeamMembershipFeeField value={team.membershipFee} onChange={(value) => form?.onFieldChange('membershipFee', value)} />
+      <TeamMembershipFeeField value={team.membershipFee} dues={model.duesFee} onChange={(value) => form?.onFieldChange('membershipFee', value)} />
       <TeamActivityFields team={team} form={form} />
     </>
   );
@@ -2200,10 +2208,37 @@ function GenderRuleSelector({ value, onChange }: { value: string; onChange?: (va
   );
 }
 
-function TeamMembershipFeeField({ value, onChange }: { value?: number | null; onChange?: (value: number | null) => void }) {
+function TeamMembershipFeeField({ value, dues, onChange }: { value?: number | null; dues?: { canChange: boolean }; onChange?: (value: number | null) => void }) {
   // '있음'인데 금액을 아직 안 적은 상태(null)를 칩이 기억해야 해서 따로 든다. 수정 화면은 값이 늦게 오므로 값도 함께 본다.
   const [pickedPaid, setPaid] = useState(false);
   const paid = pickedPaid || (value ?? 0) > 0;
+  // 회비 관리를 시작한 팀 — 「없음」은 고를 수 없고, 바꾸면 회비 탭 금액도 같이 바뀐다. 매니저는 보기만 한다.
+  if (dues) {
+    return (
+      <div className="tm-create-field">
+        <div className="tm-text-label">회비</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="tm-text-body">월</span>
+          <input
+            className="tm-create-input"
+            inputMode="numeric"
+            aria-label="월 회비(원)"
+            aria-describedby="team-fee-dues-note"
+            placeholder="10,000"
+            disabled={!dues.canChange}
+            value={value ? value.toLocaleString('ko-KR') : ''}
+            onChange={(event) => onChange?.(Number(event.target.value.replace(/\D/g, '').slice(0, 7)) || null)}
+          />
+          <span className="tm-text-body">원</span>
+        </div>
+        <p id="team-fee-dues-note" className="tm-text-caption" style={{ color: 'var(--text-muted)', marginTop: 8 }}>
+          {dues.canChange
+            ? '회비 관리 중이라 바꾸면 회비 탭의 월 회비도 같이 바뀌어요.'
+            : '회비 관리 중이라 월 회비는 팀장만 바꿀 수 있어요.'}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="tm-create-field">
       <div className="tm-text-label">회비</div>

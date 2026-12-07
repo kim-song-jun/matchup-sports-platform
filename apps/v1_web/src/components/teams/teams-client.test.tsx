@@ -36,6 +36,12 @@ const teamApiMocks = vi.hoisted(() => ({
   // 값을 돌려줄 때 tsc가 undefined 할당으로 잡는다(다른 훅 목들과 같은 형태로 맞춘다).
   useV1LeagueMatches: vi.fn(),
   useV1TeamCompetitionEntries: vi.fn(() => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() })),
+  // 회비 탭 — 시작 전 팀장 화면(시작 안내).
+  useV1TeamDues: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    data: { teamId: 'team-1', started: false, membershipFee: 20000, setting: null, viewer: { role: 'owner', isTreasurer: false, canStart: true, canManage: false } },
+  })),
   // 비회원 "참가 중인 경기 > 대회" 탭(GET /tournaments?kind=tournament&teamId=).
   useV1Tournaments: vi.fn(() => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() })),
   useV1TeamMembers: vi.fn(),
@@ -622,7 +628,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(within(mobile).getByRole('tab', { name: '일정' })).toHaveAttribute('aria-selected', 'true');
     expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.stringContaining('tab=schedule'));
     await user.click(within(mobile).getByRole('tab', { name: '회비' }));
-    expect(within(mobile).getByText('월 회비')).toBeInTheDocument();
+    expect(within(mobile).getByRole('link', { name: '회비 관리 시작하기' })).toHaveAttribute('href', '/teams/team-1/dues/start');
     // 처음 탭(정보)으로 돌아오면 주소에서 탭을 지운다.
     await user.click(within(mobile).getByRole('tab', { name: '정보' }));
     expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.not.stringContaining('tab='));

@@ -97,11 +97,13 @@ export async function loadCanonicalStandingsSource(
   if (invalid.length > 0) {
     throw new ConflictException({ code: 'TOURNAMENT_MATCH_GAME_MISSING', message: '대회 경기의 정본 게임을 찾을 수 없어요.', details: { teamMatchIds: invalid.map((row) => row.teamMatch.id) } });
   }
+  const excluded = new Set(((tournament as { stagePlan?: { excludedStandingsFixtureIds?: string[] } | null }).stagePlan?.excludedStandingsFixtureIds) ?? []);
   const groupRows = await tx.v1TournamentGroup.findMany({ where: { tournamentId, phase: 'group' }, include: { groupTeams: { orderBy: { registrationId: 'asc' } } } });
   const byGroup = new Map<string, CanonicalDetails[]>();
   for (const row of details) {
     if (row.groupId === null) continue;
     if (row.teamMatch.status !== 'completed') continue;
+    if (excluded.has(row.teamMatch.id)) continue;
     const entries = byGroup.get(row.groupId) ?? [];
     entries.push(row);
     byGroup.set(row.groupId, entries);

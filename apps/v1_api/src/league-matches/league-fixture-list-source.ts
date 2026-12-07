@@ -193,7 +193,12 @@ export function leagueFixtureListWhere(leagueId: string): { leagueId: string; de
  * 운영 콘솔·징계 경기 순서는 빈 경기까지 봐야 하므로 게이트 없는 `leagueFixtureListWhere` 를 쓴다.
  */
 export function publicLeagueFixtureListWhere(leagueId: string): Prisma.V1TeamMatchWhereInput {
-  return { ...leagueFixtureListWhere(leagueId), ...excludeUnfilledSlotFixturesWhere() };
+  return {
+    ...leagueFixtureListWhere(leagueId),
+    ...excludeUnfilledSlotFixturesWhere(),
+    startAt: { not: null },
+    hostTeamId: { not: null },
+  };
 }
 
 /**

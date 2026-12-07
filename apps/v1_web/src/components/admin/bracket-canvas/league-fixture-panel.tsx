@@ -1,8 +1,9 @@
 'use client';
 
-import Link from 'next/link';
-import { X } from 'lucide-react';
+import { ArrowLeftRight, X } from 'lucide-react';
 import { useState } from 'react';
+import { AdminButton, AdminLinkButton } from '@/components/admin';
+import { useV1SwapLeagueFixtureSides } from '@/hooks/use-league-fixture-mutations';
 import { useV1AssignTournamentSlot, useV1QuickResult } from '@/hooks/use-v1-bracket-canvas';
 import { formatKstDateShort, formatKstTime } from '@/lib/date-utils';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
@@ -43,6 +44,7 @@ export function LeagueFixturePanel({
   onClose,
 }: LeagueFixturePanelProps) {
   const assignSlot = useV1AssignTournamentSlot(leagueId, 'league');
+  const swapSides = useV1SwapLeagueFixtureSides(leagueId);
   const quickResult = useV1QuickResult(leagueId, 'league');
   const [quickError, setQuickError] = useState<string | null>(null);
 
@@ -51,6 +53,7 @@ export function LeagueFixturePanel({
   const locked = game !== null && (game.state !== 'SCHEDULED' || game.latestRevision !== null);
   const cancelled = node.state === 'cancelled';
   const confirmed = registrations.filter((registration) => registration.status === 'confirmed');
+  const confirmedById = new Map(confirmed.map((registration) => [registration.id, registration]));
   const placedIds = new Set(
     slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId !== null).map((slot) => slot.registrationId),
   );
@@ -61,13 +64,46 @@ export function LeagueFixturePanel({
   // 고치기·무효·확정 훅은 결과 화면의 캐시만 비운다 — 리그 보드의 점수·상태는 여기서 다시 읽게 한다.
   const notifyResult = useLeagueResultToast(leagueId, showToast);
 
-  const handleAssign = (slotId: string, value: string) => {
+  const handleAssign = (slotId: string, value: string, currentRegistrationId: string | null) => {
     const registrationId = value === '' ? null : value;
+    const peerSlot =
+      registrationId === null
+        ? undefined
+        : slots.find(
+            (slot) =>
+              slot.id !== slotId &&
+              slot.kind !== 'GROUP_RANK' &&
+              slot.registrationId === registrationId,
+          );
     assignSlot.mutate(
-      { slotId, registrationId },
       {
-        onSuccess: () => showToast(registrationId === null ? '자리를 비웠어요.' : '팀을 넣었어요.', 'success'),
+        slotId,
+        registrationId,
+        ...(peerSlot
+          ? { swapSlotId: peerSlot.id, expectedRegistrationId: currentRegistrationId }
+          : {}),
+      },
+      {
+        onSuccess: () =>
+          showToast(
+            registrationId === null
+              ? '자리를 비웠어요.'
+              : peerSlot
+                ? '자리를 바꿨어요.'
+                : '팀을 넣었어요.',
+            'success',
+          ),
         onError: (error) => showToast(describeBracketCanvasError(error, '팀을 넣지 못했어요.'), 'error'),
+      },
+    );
+  };
+
+  const handleSwapSides = () => {
+    swapSides.mutate(
+      { teamMatchId: node.fixtureId },
+      {
+        onSuccess: () => showToast('홈과 원정을 바꿨어요.', 'success'),
+        onError: (error) => showToast(describeBracketCanvasError(error, '홈과 원정을 바꾸지 못했어요.'), 'error'),
       },
     );
   };
@@ -83,12 +119,20 @@ export function LeagueFixturePanel({
     } else {
       const slotId = side.slotId;
       const options = confirmed.filter((registration) => !placedIds.has(registration.id) || registration.id === side.registrationId);
+      const peerSlots = slots.filter(
+        (slot) =>
+          slot.id !== slotId &&
+          slot.kind !== 'GROUP_RANK' &&
+          slot.registrationId !== null &&
+          slot.registrationId !== side.registrationId &&
+          confirmedById.has(slot.registrationId),
+      );
       body = (
         <select
           aria-label={`${SIDE_NAME[sideKey]} 팀 선택`}
           value={side.registrationId ?? ''}
-          disabled={assignSlot.isPending}
-          onChange={(event) => handleAssign(slotId, event.target.value)}
+          disabled={assignSlot.isPending || swapSides.isPending}
+          onChange={(event) => handleAssign(slotId, event.target.value, side.registrationId)}
           className="tm-input"
           style={{ minHeight: 44 }}
         >
@@ -98,6 +142,15 @@ export function LeagueFixturePanel({
               {registration.teamName ?? registration.teamId}
             </option>
           ))}
+          {peerSlots.map((peer) => {
+            const registration = confirmedById.get(peer.registrationId!);
+            const label = peer.teamName ?? registration?.teamName ?? registration?.teamId ?? peer.label;
+            return (
+              <option key={peer.id} value={peer.registrationId!}>
+                {`${label} · 자리 교환`}
+              </option>
+            );
+          })}
         </select>
       );
     }
@@ -116,7 +169,7 @@ export function LeagueFixturePanel({
       return (
         <div className="flex flex-col items-start gap-2">
           <p className="tm-text-caption" style={MUTED}>진행 중인 경기는 라이브 콘솔에서 입력해요.</p>
-          <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline">콘솔 열기</Link>
+          <AdminLinkButton href={consoleHref} variant="secondary" size="sm">콘솔 열기</AdminLinkButton>
         </div>
       );
     }
@@ -139,7 +192,7 @@ export function LeagueFixturePanel({
       return (
         <div className="flex flex-col items-start gap-2">
           <p className="tm-text-caption" style={MUTED}>라이브로 득점이 기록된 경기예요. 결과 화면에서 처리해 주세요.</p>
-          <Link href={resultHref} className="tm-btn tm-btn-sm tm-btn-outline">결과 화면 열기</Link>
+          <AdminLinkButton href={resultHref} variant="secondary" size="sm">결과 화면 열기</AdminLinkButton>
         </div>
       );
     }
@@ -148,18 +201,18 @@ export function LeagueFixturePanel({
         <div className="flex flex-col items-start gap-2">
           <p className="tm-text-caption" style={MUTED}>양쪽 팀이 정해지면 점수를 넣을 수 있어요.</p>
           {game.state === 'SCHEDULED' ? (
-            <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+            <AdminLinkButton href={consoleHref} variant="secondary" size="sm" className="self-start">
               콘솔 열기
-            </Link>
+            </AdminLinkButton>
           ) : null}
         </div>
       );
     }
     if (!canWrite) {
       return game.state === 'SCHEDULED' ? (
-        <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+        <AdminLinkButton href={consoleHref} variant="secondary" size="sm" className="self-start">
           콘솔 열기
-        </Link>
+        </AdminLinkButton>
       ) : null;
     }
     return (
@@ -187,9 +240,9 @@ export function LeagueFixturePanel({
           }}
         />
         {game.state === 'SCHEDULED' ? (
-          <Link href={consoleHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+          <AdminLinkButton href={consoleHref} variant="secondary" size="sm" className="self-start">
             콘솔 열기
-          </Link>
+          </AdminLinkButton>
         ) : null}
       </div>
     );
@@ -218,7 +271,21 @@ export function LeagueFixturePanel({
       </div>
 
       <section aria-label="팀 자리" className="flex flex-col gap-3">
-        <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>팀 자리</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>팀 자리</h3>
+          {canWrite && !cancelled && !locked ? (
+            <AdminButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={swapSides.isPending || assignSlot.isPending}
+              onClick={handleSwapSides}
+            >
+              <ArrowLeftRight size={14} aria-hidden="true" />
+              홈 ↔ 원정 바꾸기
+            </AdminButton>
+          ) : null}
+        </div>
         {renderSide('home', node.home)}
         {renderSide('away', node.away)}
       </section>
@@ -231,14 +298,14 @@ export function LeagueFixturePanel({
       <section aria-label="일정과 장소" className="flex flex-col gap-3">
         <h3 className={sectionTitle} style={{ color: 'var(--text-strong)' }}>일정과 장소</h3>
         <p className="tm-text-label" style={{ color: 'var(--text-body)' }}>
-          {`${formatKstDateShort(node.startAt)} ${formatKstTime(node.startAt)} · ${node.placeName}`}
+          {`${node.startAt ? `${formatKstDateShort(node.startAt)} ${formatKstTime(node.startAt)}` : '일정 미정'} · ${node.placeName}`}
         </p>
         {canWrite ? (
           <div className="flex flex-col gap-3">
             {!cancelled ? (
-              <button type="button" onClick={onEditSchedule} className="tm-btn tm-btn-sm tm-btn-outline self-start" style={{ minHeight: 44 }}>
+              <AdminButton type="button" variant="secondary" size="sm" onClick={onEditSchedule} className="self-start">
                 일정 수정
-              </button>
+              </AdminButton>
             ) : null}
             <LeagueFixtureDangerActions
               cancelled={cancelled}

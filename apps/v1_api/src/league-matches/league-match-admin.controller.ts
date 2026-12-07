@@ -254,6 +254,16 @@ export class LeagueMatchAdminController {
     return this.service.regenerateFixtures(user, leagueId, dto);
   }
 
+  /** 시작 전 리그 대진·자리 초기화 — 시작했거나 결과가 있는 경기가 있으면 409 BRACKET_LOCKED. */
+  @Post(':leagueId/fixtures/reset')
+  @HttpCode(200)
+  resetFixtures(
+    @CurrentUser() user: V1AuthUser,
+    @Param('leagueId', leagueIdPipe) leagueId: string,
+  ) {
+    return this.service.resetFixtures(user, leagueId);
+  }
+
   @Patch(':leagueId/fixtures/:teamMatchId')
   updateFixture(
     @CurrentUser() user: V1AuthUser,
@@ -262,6 +272,17 @@ export class LeagueMatchAdminController {
     @Body() dto: UpdateLeagueFixtureDto,
   ) {
     return this.service.updateFixture(user, leagueId, teamMatchId, dto);
+  }
+
+  /** 홈 ↔ 원정(및 연결 슬롯·사이드) 맞바꾸기 — 시작 전·미확정 경기만 가능. */
+  @Post(':leagueId/fixtures/:teamMatchId/swap-sides')
+  @HttpCode(200)
+  swapFixtureSides(
+    @CurrentUser() user: V1AuthUser,
+    @Param('leagueId', leagueIdPipe) leagueId: string,
+    @Param('teamMatchId', teamMatchIdPipe) teamMatchId: string,
+  ) {
+    return this.service.swapFixtureSides(user, leagueId, teamMatchId);
   }
 
   // R12: 리그 대진 전용 취소. idempotent — 이미 cancelled면 alreadyProcessed: true.

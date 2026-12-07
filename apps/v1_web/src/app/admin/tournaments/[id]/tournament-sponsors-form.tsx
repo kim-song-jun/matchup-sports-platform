@@ -111,7 +111,7 @@ export function TournamentSponsorForm({
             previewFit="contain"
           />
           {logoUploadError ? (
-            <p role="alert" className="text-xs text-[var(--red700)]">{logoUploadError}</p>
+            <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">{logoUploadError}</p>
           ) : null}
         </div>
 

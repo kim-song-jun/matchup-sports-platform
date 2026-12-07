@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { useMediaQuery } from '@/hooks/use-media-query';
@@ -28,7 +28,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
 }) {
   const id = useId();
   const { confirm, ConfirmModal } = useConfirm();
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [entryOpenOverrides, setEntryOpenOverrides] = useState<Record<string, boolean>>({});
   const [timeDraft, setTimeDraft] = useState('');
   const [courtDraft, setCourtDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -154,19 +154,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
     const all = filteredRows.length > 0 && selected.length === filteredRows.length;
     const action = value ? '배정' : '해제';
     return <fieldset aria-label={title} disabled={busy || !enabled} className="flex min-w-0 flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <legend className="tm-text-label font-semibold">{title}</legend>
-        {value !== null && rows.length > 0 ? (
-          <button
-            type="button"
-            aria-pressed={onlyUnassigned}
-            onClick={() => setOnlyUnassigned((current) => !current)}
-            className="tm-chip min-h-[44px] cursor-pointer"
-          >
-            {`미배정 ${label}만`}
-          </button>
-        ) : null}
-      </div>
+      <legend className="tm-text-label font-semibold">{title}</legend>
       {filteredRows.length === 0 ? <p className="tm-text-caption">배정할 경기가 없어요.</p> : <label className="flex min-h-11 items-center gap-2 tm-text-label">
         <input type="checkbox" checked={all} onChange={() => setSelections(previous => ({ ...previous, [key]: all ? [] : filteredRows.map(row => row.id) }))} />
         전체 선택
@@ -180,8 +168,8 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
           <span className="min-w-0 break-words">{fixtureTitle(row, groups)} · {fixtureName(row)}</span>
         </label>)}
       </div>
-      <Button type="button" variant="outline" disabled={busy || !enabled || !selected.length}
-        onClick={() => void assign(key, selected, value)}>선택한 {selected.length}경기 {action}</Button>
+      <AdminButton type="button" variant="secondary" disabled={busy || !enabled || !selected.length}
+        onClick={() => void assign(key, selected, value)}>선택한 {selected.length}경기 {action}</AdminButton>
     </fieldset>;
   }
   async function add(event: FormEvent) {
@@ -210,22 +198,37 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
   const entries = mode === 'court' ? courts.map(court => ({ key: court.key, title: court.name, value: court, active: court.active }))
     : timeChoices.map(value => ({ key: value, title: `${formatKstDateShort(value)} ${formatKstTime(value)}`, value, active: true }));
   const editSourceMissing = Boolean(editing && !busy && (unavailable || !entries.some(entry => entry.key === editing.key)));
-  const editExpanded = editing ? !collapsed.has(`${mode}:${editing.key}`) : false;
+  const defaultEntryOpen = entries.length <= 3;
+  const editExpanded = editing ? (entryOpenOverrides[`${mode}:${editing.key}`] ?? defaultEntryOpen) : false;
   useEffect(() => { if (editExpanded) editInput.current?.focus(); }, [editing?.key, editSourceMissing, editExpanded]);
   const panel = <section ref={panelRef} tabIndex={-1} className="flex min-h-0 flex-col" aria-label={`${label} 배정`}>
     <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] p-4">
       <div><h2 className="tm-text-body-lg font-bold">{label} 배정</h2><p className="tm-text-caption text-[var(--text-muted)]">{label}을 등록하고 경기를 골라 넣어요.</p></div>
-      <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost min-h-11" aria-label={`${label} 배정 닫기`} onClick={close} disabled={busy}><X size={18} aria-hidden="true" /></button>
+      <AdminButton type="button" variant="ghost" size="sm" aria-label={`${label} 배정 닫기`} onClick={close} disabled={busy}><X size={18} aria-hidden="true" /></AdminButton>
     </div>
     <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
-      <p className="tm-text-caption text-[var(--text-muted)]" role="status">{label} 배정 {assignedCount}/{fixtures.length}경기 · 미배정 {fixtures.length - assignedCount}경기</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="tm-text-caption text-[var(--text-muted)]" role="status">{label} 배정 {assignedCount}/{fixtures.length}경기 · 미배정 {fixtures.length - assignedCount}경기</p>
+        {canWrite && entries.length > 0 ? (
+          <label className="flex min-h-[36px] cursor-pointer items-center gap-2 tm-text-caption font-semibold text-[var(--text-body)]">
+            <input
+              type="checkbox"
+              checked={onlyUnassigned}
+              onChange={(event) => setOnlyUnassigned(event.target.checked)}
+            />
+            미배정 경기만 보기
+          </label>
+        ) : null}
+      </div>
       {canWrite && (mode === 'time' || canManageFields) ? <form onSubmit={event => void add(event)} className="flex flex-col gap-2">
         <label htmlFor={`${id}-add-${mode}`} className="tm-text-label">{label} 추가{mode === 'time' ? ' (한국 시간)' : ''}</label>
         <div className="flex flex-wrap items-center gap-2">
           <input id={`${id}-add-${mode}`} className={`tm-input min-w-0 ${mode === 'time' ? 'flex-[1_1_15.5rem]' : 'flex-1'}`} type={mode === 'time' ? 'datetime-local' : 'text'}
             value={mode === 'time' ? timeDraft : courtDraft} maxLength={mode === 'court' ? 120 : undefined} required disabled={busy || unavailable}
             placeholder={mode === 'court' ? '예: A구장' : undefined} onChange={event => mode === 'time' ? setTimeDraft(event.target.value) : setCourtDraft(event.target.value)} />
-          <Button type="submit" variant="outline" className="ml-auto" disabled={busy || unavailable} loading={addTime.isPending || addField.isPending}>추가</Button>
+          <AdminButton type="submit" variant="secondary" className="ml-auto" disabled={busy || unavailable}>
+            {addTime.isPending || addField.isPending ? '추가 중…' : '추가'}
+          </AdminButton>
         </div>
       </form> : mode === 'court' && canWrite ? <p className="tm-text-caption text-[var(--text-muted)]">구장 등록은 플랫폼 운영자가 할 수 있어요. 등록된 구장은 배정할 수 있어요.</p> : null}
       <p className="tm-text-caption text-[var(--text-muted)]">{mode === 'court' ? '구장을 바꿔도 경기 시간은 유지돼요.' : '시간을 바꿔도 경기 구장은 유지돼요.'} 제목을 누르면 경기 목록을 접거나 펼칠 수 있어요.</p>
@@ -237,7 +240,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
         <p role="alert" className="tm-text-caption text-[var(--red700)]">수정 중이던 항목을 최신 목록에서 확인할 수 없어요. 입력값을 남겨 두었으니 확인 후 취소하고 항목을 다시 선택해 주세요.</p>
         <label htmlFor={`${id}-unavailable-edit`} className="tm-text-label">{mode === 'time' ? '시간 수정 (한국 시간)' : '구장 이름 수정'}</label>
         <input ref={editInput} id={`${id}-unavailable-edit`} className="tm-input w-full" type={mode === 'time' ? 'datetime-local' : 'text'} value={editing.value} readOnly />
-        <Button type="button" variant="outline" onClick={cancelEdit}>취소</Button>
+        <AdminButton type="button" variant="secondary" onClick={cancelEdit}>취소</AdminButton>
       </div> : null}
       {!unavailable ? <div className="flex flex-col divide-y divide-[var(--border)]">
         {entries.length === 0 ? <p className="py-4 tm-text-caption text-[var(--text-muted)]">등록된 {label}이 없어요.</p> : null}
@@ -245,13 +248,13 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
           const assigned = fixtures.filter(f => isAssigned(f, mode!, entry.key));
           const candidates = fixtures.filter(f => !isAssigned(f, mode!, entry.key));
           const stateKey = `${mode}:${entry.key}`;
-          const expanded = !collapsed.has(stateKey);
+          const expanded = entryOpenOverrides[stateKey] ?? defaultEntryOpen;
           const field = mode === 'court' ? fields.data?.items.find(item => `field:${item.id}` === entry.key) : undefined;
           const editable = canWrite && (mode === 'time' || canManageFields && field !== undefined);
           const editingEntry = editing?.key === entry.key;
           return <div key={stateKey} className="relative py-3"><details open={expanded}>
             <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-blue-500 ${editable ? 'pr-16' : ''}`}
-              onClick={event => { event.preventDefault(); if (busy) return; setCollapsed(previous => { const next = new Set(previous); if (expanded) next.add(stateKey); else next.delete(stateKey); return next; }); }}>
+              onClick={event => { event.preventDefault(); if (busy) return; setEntryOpenOverrides(previous => ({ ...previous, [stateKey]: !expanded })); }}>
               <span className="min-w-0 break-words tm-text-body font-bold">{entry.title}{!entry.active ? ' (사용 안 함)' : ''}</span>
               <span className="flex shrink-0 items-center gap-2"><span className="tm-text-caption text-[var(--text-muted)]">{assigned.length}경기</span><ChevronDown size={16} aria-hidden="true" className={expanded ? '' : '-rotate-90'} /></span>
             </summary>
@@ -263,29 +266,41 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
                 onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelEdit(); } }} />
               <p className="tm-text-caption text-[var(--text-muted)]">이 항목에 배정된 {assigned.length}경기의 {mode === 'time' ? '시간' : '구장 이름'}도 함께 바뀌어요.</p>
               {editError ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{editError}</p> : null}
-              <div className="flex gap-2"><Button type="submit" loading={saving} disabled={busy}>저장</Button>
-                <Button type="button" variant="outline" disabled={busy} onClick={cancelEdit}>취소</Button></div>
+              <div className="flex gap-2"><AdminButton type="submit" variant="primary" disabled={busy}>{saving ? '저장 중…' : '저장'}</AdminButton>
+                <AdminButton type="button" variant="secondary" disabled={busy} onClick={cancelEdit}>취소</AdminButton></div>
             </form> : null}
             {expanded ? <div className="flex flex-col gap-2 pt-2">
               {hasAssignmentCollision(assigned) ? <p className="tm-text-caption text-[var(--orange700)]">같은 시간·구장에 여러 경기가 있어요. 일정을 확인해 주세요.</p> : null}
-              {assigned.map(fixture => <div key={fixture.id} className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-soft)] p-3">
+              {assigned.map(fixture => <div key={fixture.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3">
                 <div className="min-w-0"><p className="tm-text-caption text-[var(--text-muted)]">{fixtureTitle(fixture, groups)}</p><p className="break-words tm-text-label font-semibold">{fixtureName(fixture)}</p>
                   <p className="tm-text-caption text-[var(--text-muted)]">{mode === 'time' ? courts.find(court => court.key === fixtureCourtKey(fixture))?.name ?? '구장 미정' : fixture.scheduledAt ? `${formatKstDateShort(fixture.scheduledAt)} ${formatKstTime(fixture.scheduledAt)}` : '시간 미정'}</p></div>
+                {canWrite ? (
+                  <AdminButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`${entry.title}에서 ${fixtureTitle(fixture, groups)} 배정 해제`}
+                    disabled={busy}
+                    onClick={() => void assign(`${stateKey}:clear`, [fixture], null)}
+                    className="min-w-[36px] shrink-0 px-2"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </AdminButton>
+                ) : null}
               </div>)}
-              {selectionControls(stateKey + ':clear', `${entry.title} 경기 해제`, assigned, null)}
               {selectionControls(stateKey + ':assign', `${entry.title}에 경기 배정`, candidates, entry.value, entry.active)}
             </div> : null}
-          </details>{editable ? <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost absolute right-0 top-3 min-h-11"
+          </details>{editable ? <AdminButton type="button" variant="ghost" size="sm" className="absolute right-0 top-3"
             aria-label={`${entry.title} ${mode === 'court' ? '이름' : '시간'} 수정`} aria-expanded={editingEntry} aria-controls={`${id}-edit-form-${index}`} disabled={busy}
             onClick={event => {
-              setCollapsed(previous => { const next = new Set(previous); next.delete(stateKey); return next; });
+              setEntryOpenOverrides(previous => ({ ...previous, [stateKey]: true }));
               if (editingEntry) { editInput.current?.focus(); return; }
               editTrigger.current = event.currentTarget; setEditError(null);
               const initialValue = mode === 'time' ? isoToKstDatetimeLocal(String(entry.value)) : entry.title;
               setEditing({ key: entry.key, value: initialValue, initialValue, fixtureIds: assigned.map(fixture => fixture.id),
                 ...(mode === 'time' ? { scheduleTimeId: times.data?.items.find(item => instant(item.scheduledAt) === entry.key)?.id ?? null } : {}),
                 ...(field ? { fieldId: field.id, expectedVersion: field.version } : {}) });
-            }}>수정</button> : null}</div>;
+            }}>수정</AdminButton> : null}</div>;
         })}
       </div> : null}
     </div>

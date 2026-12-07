@@ -4,12 +4,12 @@ import type { V1TournamentGroupPhase, V1TournamentSlotKind } from '@prisma/clien
 import { buildLeagueFixtureRows } from '../league-fixture-generator.service';
 import { FIXTURES_IN_PHASE, GROUP_NAME, ROUND_LABEL, type KnockoutPhase } from './knockout-phase-labels';
 import { planGroupKnockoutTemplate } from './group-knockout-plan';
-import { planFlexibleBracket, type FlexibleBracketSettings } from './flexible-bracket-plan';
+import { planFlexibleBracket, shuffle, type FlexibleBracketSettings } from './flexible-bracket-plan';
 
 export type BracketTemplateInput =
   | ({ kind: 'knockout'; size: number; thirdPlace: boolean } & FlexibleBracketSettings)
   | ({ kind: 'group_knockout'; groupCount: number; teamsPerGroup: number; advancePerGroup: number; legs: 1 | 2; thirdPlace: boolean; lowerBracket?: boolean; qualificationMode?: 'cross_group_round12' } & FlexibleBracketSettings)
-  | { kind: 'league'; teamCount: number; legs: 1 | 2 };
+  | ({ kind: 'league'; teamCount: number; legs: 1 | 2 } & FlexibleBracketSettings);
 export type PlanGroup = { stageKey?: string; poolKey?: string; key: string; name: string; phase: V1TournamentGroupPhase; sortOrder: number; advanceCount: number | null; bracketTrack?: string };
 export type PlanSlot = { entryScope?: string; key: string; kind: V1TournamentSlotKind; groupKey: string | null; position: number; sourceGroupKey: string | null; byeSortOrder?: number };
 export type PlanFixture = { key: string; groupKey: string; round: string; fixtureNumber: number; legNumber: number; homeSlotKey: string | null; awaySlotKey: string | null };
@@ -98,11 +98,22 @@ export function planKnockout(input: Extract<BracketTemplateInput, { kind: 'knock
 }
 
 function planLeague(input: Extract<BracketTemplateInput, { kind: 'league' }>, offset: number): BracketTemplatePlan {
+  if (!Number.isInteger(input.teamCount) || input.teamCount < 2 || input.teamCount > 22) unsupported('리그는 2~22팀으로 만들 수 있어요.');
+  if (input.legs !== 1 && input.legs !== 2) unsupported('회전 수는 1 또는 2예요.');
+  if (input.schemaVersion === 2) {
+    if (input.sixTeamMode || input.groups) unsupported('단일 리그에서는 조별 설정이나 6강 방식을 쓸 수 없어요.');
+    if (input.participantCount !== undefined && input.participantCount !== input.teamCount) unsupported('참가 팀 수와 리그 팀 수를 맞춰 주세요.');
+    const seed = input.drawSeed ?? 0;
+    if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) unsupported('추첨 값을 다시 만들어 주세요.');
+  }
   const groupKey = 'league';
   const slots = range(input.teamCount).map((position) => entrySlot(groupKey, position));
+  const pairingSlots = input.schemaVersion === 2 && input.seedPolicy !== 'seeded'
+    ? shuffle(slots, input.drawSeed ?? 0)
+    : slots;
   // 기존 생성기의 페어링·라운드 이름('league_r{n}')을 그대로 쓰되 등록 id 자리에 슬롯 키를 넣는다.
   const rows = buildLeagueFixtureRows({
-    groupId: groupKey, registrationIds: slots.map((slot) => slot.key), legs: input.legs,
+    groupId: groupKey, registrationIds: pairingSlots.map((slot) => slot.key), legs: input.legs,
     balanceHome: true, schedule: null, fixtureNumberOffset: offset,
   });
   return {
@@ -126,8 +137,6 @@ function build(input: BracketTemplateInput, offset: number): BracketTemplatePlan
       if (!([4, 8, 12, 16] as readonly number[]).includes(input.size)) unsupported('새 짝수 팀 대진은 schemaVersion 2로 만들어 주세요.');
       return planKnockout(input, offset);
     case 'league':
-      if (!Number.isInteger(input.teamCount) || input.teamCount < 3 || input.teamCount > 20) unsupported('리그는 3~20팀으로 만들 수 있어요.');
-      if (input.legs !== 1 && input.legs !== 2) unsupported('회전 수는 1 또는 2예요.');
       return planLeague(input, offset);
     case 'group_knockout':
       return planGroupKnockoutTemplate(input, { fixtureNumberOffset: offset });

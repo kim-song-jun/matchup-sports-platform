@@ -109,7 +109,7 @@ export function ConsoleScoreCard({
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
           {teamColumn(left, 'start')}
           <span
-            className="text-4xl font-extrabold leading-none tabular-nums text-[var(--text-strong)]"
+            className="text-[length:var(--font-size-kpi)] font-extrabold leading-none tabular-nums text-[var(--text-strong)]"
             aria-label={`스코어 ${sides.map((side) => `${side.displayNameSnapshot} ${scoreBySideId.get(side.id) ?? 0}점`).join(', ')}`}
           >
             {/* 점수는 한 텍스트 노드로 둔다 — 숫자 사이에 요소를 끼우면 읽는 쪽에서 하나의 값으로 잡히지 않는다. */}

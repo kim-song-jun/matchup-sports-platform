@@ -94,10 +94,14 @@ export function buildBracketToolMenus(ctx: BracketToolContext): BracketToolMenus
   if (regular) {
     match.push({ key: 'add-fixture', label: '경기 추가', description: '조나 라운드에 경기를 하나 더 만들어요', disabledReason: ctx.formatUnknownReason });
     if (!ctx.leagueGrid) {
-      match.push({ key: 'link-fixtures', label: '경기 연결', description: '이긴 팀이 다음 경기로 올라가게 이어요', disabledReason: ctx.formatUnknownReason });
+      match.push({ key: 'link-fixtures', label: '경기 연결', description: '이긴 팀이나 진 팀이 다음 경기로 가게 이어요', disabledReason: ctx.formatUnknownReason });
     }
     if (ctx.format !== undefined && TEMPLATE_FORMATS.includes(ctx.format)) {
       match.push({ key: 'template', label: '템플릿으로 다시 만들기', description: '조 수나 진출 방식을 바꿔 새로 짜요' });
+    }
+  } else if (ctx.hasStagePlan) {
+    if (!ctx.leagueGrid) {
+      match.push({ key: 'link-fixtures', label: '경기 연결', description: '이긴 팀이나 진 팀이 다음 경기로 가게 이어요', disabledReason: ctx.formatUnknownReason });
     }
   } else if (legacyFinals) {
     match.push({ key: 'multi-finals-create', label: '예선·토너먼트 대진 생성', description: '예선 조를 편성하고 토너먼트를 만들어요' });

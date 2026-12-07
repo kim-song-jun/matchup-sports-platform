@@ -165,4 +165,19 @@ describe('AdminDisciplinePanel', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
   });
+
+  it('활성 헤더에 규정 보기 링크를 노출하고 레드/누적 정지 배지와 다음 경기 콘솔 링크를 표시한다', async () => {
+    renderPanel('/admin/tournaments/cup-1/info?edit=rules');
+    expect(await screen.findByText('김도윤 (도윤)')).toBeInTheDocument();
+
+    expect(screen.getByRole('link', { name: '규정 보기' })).toHaveAttribute(
+      'href',
+      '/admin/tournaments/cup-1/info?edit=rules',
+    );
+    expect(screen.getByText('레드 정지')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '다음 경기 콘솔' })).toHaveAttribute(
+      'href',
+      '/admin/live/cup-1/fixtures/m2/operate',
+    );
+  });
 });

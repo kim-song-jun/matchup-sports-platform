@@ -261,7 +261,10 @@ describe('BracketToolsBar — 데스크톱', () => {
     fireEvent.click(item(/팀 순위 확정/));
     expect(screen.getByTestId('stage-dialog')).toHaveAttribute('data-mode', 'ranks');
     open('경기');
-    expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual([expect.stringMatching(/^대진 초기화/)]);
+    expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual([
+      expect.stringMatching(/^경기 연결/),
+      expect.stringMatching(/^대진 초기화/),
+    ]);
   });
 
   it('옛 league_knockouts: 토너먼트 항목 3개가 같은 마법사를 방식별로 연다', () => {

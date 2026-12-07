@@ -515,6 +515,7 @@ export function OperateConsoleCore({
   const gameVersionRef = useRef(gameVersion);
   const commandScopeGenerationRef = useRef(0);
   const commandAttemptRef = useRef(0);
+  const commandInFlightRef = useRef(false);
   const commandMountedRef = useRef(false);
   const commandCanOperateRef = useRef(canOperate);
   const realtimeAuthorization = gameDetail.data?.realtimeAuthorization;
@@ -575,6 +576,7 @@ export function OperateConsoleCore({
       commandScopeKeyRef.current = commandScopeKey;
       commandScopeGenerationRef.current += 1;
       commandAttemptRef.current += 1;
+      commandInFlightRef.current = false;
       setPendingCommandRetry(null);
       setCommandError(null);
       setRecordError(null);
@@ -1614,12 +1616,14 @@ export function OperateConsoleCore({
         return false;
       }
       if (pendingCommandRetry !== null && replayBody === undefined) return false;
+      if (commandInFlightRef.current) return false;
       const gate = commandGateRef.current;
       if (!gate.pathOpen || (leaseRequired && gate.token === null) || (!leaseRequired && command === 'end')) {
         // 확인까지 누른 명령이 조용히 끝나면 운영자는 나간 줄 안다(G6-V6) — 보내지 않았다고 남긴다.
         setCommandError(commandGateFailureMessage(command, label));
         return false;
       }
+      commandInFlightRef.current = true;
       setCommandPending(true);
       setCommandError(null);
       let commandBody: GameCommandRequest = replayBody ?? {
@@ -1721,6 +1725,11 @@ export function OperateConsoleCore({
         // retry now so a refetch failure cannot resend a committed command
         // with a new version and create a false VERSION_CONFLICT.
         setPendingCommandRetry(null);
+        if (command === 'pause') {
+          showToast('경기를 일시 중지했어요');
+        } else if (command === 'resume') {
+          showToast('경기를 재개했어요');
+        }
         if (command === 'revert-start' || (command === 'end' && Object.prototype.hasOwnProperty.call(commandBody.payload, 'penalties'))) {
           setPenaltyKicks(null);
           setFirstKickSideId(null);
@@ -1758,16 +1767,19 @@ export function OperateConsoleCore({
         }
         return true;
       } finally {
-        if (ownsAttemptForCleanup()) setCommandPending(false);
+        if (ownsAttemptForCleanup()) {
+          commandInFlightRef.current = false;
+          setCommandPending(false);
+        }
       }
     },
     [gameId, myUserId, ops, gameDetail, currentPeriod, halftimePeriod, hasNextPeriod, periodCount, pendingCommandRetry, showToast, leaseRequired, captureCommandScope, isCommandScopeCurrent, isCommandIdentityCurrent, commandGateFailureMessage, refreshLineupsAfterStart],
   );
 
-  // 진행 명령 버튼의 진입점 — 명령별 확인 문구를 보여 주고 확인해야만 실행한다.
-  // `revert-period` 는 타입에서부터 빠져 있다(확인 없이 `handleRunCommand` 를 직접 부른다).
+  // 진행 명령 버튼의 진입점 — 단계 전환 명령별 확인 문구를 보여 주고 확인해야만 실행한다.
+  // `revert-period`·`pause`·`resume` 은 즉시 실행한다(`handleRunCommand` 직접 호출).
   const confirmAndRunCommand = useCallback(
-    async (command: Exclude<GameCommandName, 'revert-period'>) => {
+    async (command: Exclude<GameCommandName, 'revert-period' | 'pause' | 'resume'>) => {
       if (commandBlocked) return;
       const confirmedScope = captureCommandScope();
       const label = commandLabel(command, currentPeriod?.number ?? null, halftimePeriod?.number ?? null, periodCount);
@@ -2213,7 +2225,7 @@ export function OperateConsoleCore({
         pausedTotalMs={currentPeriod.pausedTotalMs}
         pausedAtMs={currentPeriod.pausedAt === null ? null : new Date(currentPeriod.pausedAt).getTime()}
         periodCount={periodCount}
-        periodDurationMinutes={gameState === 'LIVE' ? currentPeriodDurationMinutes : null}
+        periodDurationMinutes={currentPeriodDurationMinutes}
         onExpiryChange={handlePeriodExpiryChange}
       />
     ) : regulationEnded || (halftime && progressStrip === null) ? (
@@ -2253,19 +2265,28 @@ export function OperateConsoleCore({
     </span>
   ) : null;
 
-  // 주 버튼은 파란 채움 하나(`tm-console-primary`), 일시 중지는 회색 채움이다.
-  const renderCommandButton = (command: GameCommandName, primary: boolean) => {
+  // 주 버튼은 파란 채움 하나(`tm-console-primary`), 일시 중지는 회색 채움, 시간 경과 전 구간 종료는 절제된 외곽선 버튼이다.
+  const renderCommandButton = (command: GameCommandName, primary: boolean, subdued = false) => {
     const Icon = COMMAND_ICON[command];
+    const isPrimary = primary && !subdued;
     return (
       <Button
         key={command}
         size="md"
-        variant={primary ? 'primary' : 'neutral'}
-        className={['whitespace-nowrap', primary ? 'tm-console-primary flex-1 max-sm:!min-h-12 sm:flex-none' : ''].join(' ')}
+        variant={isPrimary ? 'primary' : subdued ? 'outline' : 'neutral'}
+        className={[
+          'whitespace-nowrap',
+          primary ? 'flex-1 max-sm:!min-h-12 sm:flex-none' : '',
+          isPrimary ? 'tm-console-primary' : '',
+        ].filter(Boolean).join(' ')}
         // 빈 명단은 선수 모름으로 기록한다. 시작에는 양 팀 배정만 필요하다.
         disabled={commandUnavailable || (command === 'start' && startBlockedByTeams)}
         loading={commandPending}
-        onClick={() => void (command === 'revert-period' ? handleRunCommand('revert-period') : confirmAndRunCommand(command))}
+        onClick={() => void (
+          command === 'revert-period' || command === 'pause' || command === 'resume'
+            ? handleRunCommand(command)
+            : confirmAndRunCommand(command)
+        )}
       >
         {!commandPending ? <Icon size={14} aria-hidden="true" /> : null}
         {labelOf(command)}
@@ -2276,7 +2297,11 @@ export function OperateConsoleCore({
   const pauseButton = stepCommands.includes('pause') ? renderCommandButton('pause', false) : null;
   const nextStepButton =
     nextStepCommand !== null ? (
-      renderCommandButton(nextStepCommand, true)
+      renderCommandButton(
+        nextStepCommand,
+        true,
+        nextStepCommand === 'end-period' && matchInPlay && !periodExpired,
+      )
     ) : regulationEnded && penaltyShootoutEligible ? (
       <Button
         key="penalty-start"
@@ -2394,7 +2419,7 @@ export function OperateConsoleCore({
   const showScheduleSingleColumn = gameState === 'SCHEDULED' && ops.liveEvents.length === 0;
   // 흰 카드 한 장. 순서(최신이 위)는 목록이 보여 주므로 제목에 적지 않는다. 링크성 버튼은 회색 글자 + › 다(파랑은 지금 할 일에만).
   const recordsSection = (
-    <section data-console-guide="history" className="rounded-[var(--radius-container)] border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 pb-1 pt-2 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto">
+    <section data-console-guide="history" className="rounded-[var(--radius-container)] border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 pb-1 pt-2 md:max-h-[45vh] md:overflow-y-auto lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto">
       <div className="flex min-h-11 items-center justify-between gap-2">
         <h3 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{recentOnly ? '최근 기록' : '기록'}</h3>
         {showAllRecords ? (
@@ -2449,6 +2474,11 @@ export function OperateConsoleCore({
             ) : null
           }
           stickyClass={headerTopClass}
+          overlay={
+            !isWide ? (
+              <EventToasts placement="overlay" toasts={toasts} onDismiss={dismiss} onPause={pause} onResume={resume} />
+            ) : undefined
+          }
         />
 
         {penaltyAnchor !== null ? (
@@ -2487,14 +2517,22 @@ export function OperateConsoleCore({
 
         {restCardVisible ? <RestTimerCard api={rest} /> : null}
 
-        {/* 폰·태블릿에서는 최근 기록이 기록 격자 바로 위에 온다. 넓은 화면에서는 오른쪽 열로 간다(아래). */}
-        {isDesktop || showScheduleSingleColumn ? null : recordsSection}
-
-        {matchInPlay ? (
-          <div className="mt-auto">
-            <RecordGrid cells={gridCells} onSelect={handleGridSelect} />
-          </div>
-        ) : null}
+        {/* 모바일(<768px)에서는 최근 기록(2줄)이 기록 격자 바로 위에 온다. 태블릿(768~1023px)에서는 긴 기록 목록이 격자를 아래로 밀지 않도록 기록 격자를 먼저 둔다. 넓은 화면(1024px+)은 오른쪽 열에 기록을 둔다. */}
+        {!isDesktop && isTabletOrDesktop ? (
+          <>
+            {matchInPlay ? <RecordGrid cells={gridCells} onSelect={handleGridSelect} /> : null}
+            {showScheduleSingleColumn ? null : recordsSection}
+          </>
+        ) : (
+          <>
+            {isDesktop || showScheduleSingleColumn ? null : recordsSection}
+            {matchInPlay ? (
+              <div className="mt-auto">
+                <RecordGrid cells={gridCells} onSelect={handleGridSelect} />
+              </div>
+            ) : null}
+          </>
+        )}
 
         {/* 출전 명단 편집은 킥오프 전에만 띄운다 — 경기가 시작되면 이 자리는 기록이 차지한다. */}
         {leaseRequired && gameState === 'SCHEDULED' && renderKickoffChecklist?.({
@@ -2680,7 +2718,7 @@ export function OperateConsoleCore({
         finishing: commandBlocked,
       })}
       {confirmModal}
-      <EventToasts toasts={toasts} onDismiss={dismiss} onPause={pause} onResume={resume} />
+      {isWide ? <EventToasts toasts={toasts} onDismiss={dismiss} onPause={pause} onResume={resume} /> : null}
     </div>
   );
 }

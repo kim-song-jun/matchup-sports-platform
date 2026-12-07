@@ -4043,7 +4043,7 @@ export type V1PlayerEligibilityStatus = 'non_pro' | 'pro' | 'needs_review';
  */
 export type V1PlayerEligibilityMethod = 'joinkfa' | 'certificate' | 'self_presented' | 'self_declared' | 'other';
 
-export type V1TournamentGroupPhase = 'group' | 'round64' | 'round32' | 'round16' | 'round12' | 'quarter' | 'semi' | 'final' | 'third_place';
+export type V1TournamentGroupPhase = 'group' | 'round128' | 'round64' | 'round32' | 'round16' | 'round12' | 'quarter' | 'semi' | 'final' | 'third_place';
 
 export type V1AnnouncementAudience =
   | 'public'

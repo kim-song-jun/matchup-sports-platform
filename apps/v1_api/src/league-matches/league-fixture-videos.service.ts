@@ -72,25 +72,20 @@ export class LeagueFixtureVideosService {
       },
       orderBy: [{ startAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     });
-    const validFixtures = fixtures.map((fixture) => {
-      const startAt = fixture.startAt;
-      if (startAt === null) {
-        throw new ConflictException({ code: 'LEAGUE_FIXTURE_INCOMPLETE', message: '리그 대진의 일정 정보가 없어 영상을 표시할 수 없어요.' });
-      }
-      return { ...fixture, startAt };
-    });
-
     // 주차 라벨 — 공개 기록과 같은 단일 규칙(league-week-number.ts). 같은 경기가 화면마다 다른 주차로 불리면 안 된다.
-    const weekOf = leagueWeekCounter(validFixtures.map((fixture) => fixture.startAt));
+    // 날짜 미정(startAt === null) 경기는 '일정 미정'으로 안전하게 내보낸다.
+    const weekOf = leagueWeekCounter(
+      fixtures.flatMap((fixture) => (fixture.startAt === null ? [] : [fixture.startAt])),
+    );
 
     return {
-      items: validFixtures.map((fixture) => {
+      items: fixtures.map((fixture) => {
         return {
           fixtureId: fixture.id,
-          round: `${weekOf(fixture.startAt)}주차`,
+          round: fixture.startAt === null ? '일정 미정' : `${weekOf(fixture.startAt)}주차`,
           fixtureNumber: 1,
           legNumber: 1,
-          scheduledAt: fixture.startAt.toISOString(),
+          scheduledAt: fixture.startAt === null ? null : fixture.startAt.toISOString(),
           status: fixture.status,
           homeTeamName: fixture.hostTeam?.name ?? null,
           awayTeamName: fixture.approvedApplicantTeam?.name ?? null,

@@ -239,7 +239,7 @@ describe('단계별 대진 설정', () => {
     const props = show({ confirmedTeamCount: count });
     expect(await screen.findByLabelText('참가 팀 수')).toHaveValue(count);
     expect(screen.getByText(shape)).toBeInTheDocument();
-    expect(screen.getByText(/2~64팀으로 만들 수 있어요/)).toBeInTheDocument();
+    expect(screen.getByText(/2~128팀으로 만들 수 있어요/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
     next(); next(); next();
@@ -254,7 +254,7 @@ describe('단계별 대진 설정', () => {
     show({ confirmedTeamCount: 2 });
     const count = await screen.findByLabelText('참가 팀 수');
     fireEvent.change(count, { target: { value: '1' } });
-    expect(screen.getByRole('alert')).toHaveTextContent('2~64 사이의 정수를 입력해 주세요.');
+    expect(screen.getByRole('alert')).toHaveTextContent('2~128 사이의 정수를 입력해 주세요.');
     expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
     fireEvent.change(count, { target: { value: '3' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -325,7 +325,7 @@ describe('부분 참가팀 조 편성 및 계획 팀 수', () => {
     expect(await screen.findByLabelText('참가 팀 수')).toHaveValue(8);
     next(); // step 1: 8팀 -> A조 4팀, B조 4팀
     next(); // step 2: 팀 배정
-    fireEvent.click(screen.getByRole('checkbox', { name: '확정 참가팀을 지금 배정하기' }));
+    fireEvent.click(screen.getByRole('radio', { name: /확정 참가팀을 지금 배정하기/ }));
     expect(screen.getByText('확정 5팀 중 0팀 배정 · 8자리 미정 (나중에 대진에서 채울 수 있어요)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '참가팀 무작위 배정' }));
     expect(screen.getByText('확정 5팀 중 5팀 배정 · 3자리 미정 (나중에 대진에서 채울 수 있어요)')).toBeInTheDocument();
@@ -338,5 +338,77 @@ describe('부분 참가팀 조 편성 및 계획 팀 수', () => {
     expect(ids).toHaveLength(8);
     expect(ids.filter((id) => id !== null)).toHaveLength(5);
     expect(ids.filter((id) => id === null)).toHaveLength(3);
+  });
+
+  it('0단계 팀 수 변경 시 1단계 조 편성을 자동 재분배하고, 2단계 카드 라디오 및 3단계 재추첨이 동작한다', async () => {
+    hookMocks.items = Array.from({ length: 12 }, (_, i) => ({ id: `t${i + 1}`, teamName: `팀 ${i + 1}`, status: 'confirmed' }));
+    const previewPayloads: Array<Record<string, unknown>> = [];
+    server.use(
+      http.post(`${base}/preview`, async ({ request }) => {
+        previewPayloads.push(await request.json() as Record<string, unknown>);
+        return success(plan);
+      }),
+    );
+    show({ format: 'group_knockout', plannedTeamCount: 8, confirmedTeamCount: 12 });
+    const countInput = await screen.findByLabelText('참가 팀 수');
+    expect(countInput).toHaveValue(8);
+    fireEvent.change(countInput, { target: { value: '12' } });
+    next(); // step 1: auto-distributed 12 teams into 3 groups of 4
+    expect(screen.getByLabelText('조 수')).toHaveValue('3');
+    expect(screen.getByLabelText('3번째 조 팀 수')).toHaveValue(4);
+    next(); // step 2
+    const group = screen.getByRole('radiogroup', { name: '팀 배정 방식' });
+    const emptyCard = within(group).getByRole('radio', { name: /빈 대진 먼저 만들기/ });
+    const assignCard = within(group).getByRole('radio', { name: /확정 참가팀을 지금 배정하기/ });
+    expect(emptyCard).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(assignCard);
+    expect(assignCard).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(emptyCard);
+    expect(emptyCard).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '결선 추첨 다시 하기' }));
+    expect(screen.getByText('추첨 시드 #1 · 대진이 다시 섞였어요')).toBeInTheDocument();
+    next(); // step 3
+    await screen.findByText(/총 5경기/);
+    fireEvent.click(screen.getByRole('button', { name: '결선 추첨 다시 하기' }));
+    await waitFor(() => expect(previewPayloads).toHaveLength(2));
+    expect(screen.getByText('추첨 시드 #2 · 대진이 다시 섞였어요')).toBeInTheDocument();
+  });
+
+  it('확정 0팀 상태에서도 128강(128팀) 및 임의 인원(100팀) 빈 대진을 생성할 수 있다', async () => {
+    hookMocks.items = [];
+    const payloads: Array<Record<string, unknown>> = [];
+    const plan128 = {
+      ...plan,
+      groups: [{ key: 'ko:round128', name: '128강', phase: 'round128', advanceCount: null }],
+      slots: Array.from({ length: 128 }, (_, i) => ({ key: `e-${i + 1}`, position: i + 1, kind: 'ENTRY', groupKey: 'ko:round128', sourceGroupKey: null })),
+      fixtures: [{ key: 'f1', groupKey: 'ko:round128', fixtureNumber: 1, homeSlotKey: 'e-1', awaySlotKey: 'e-2' }],
+      counts: { groups: 7, slots: 128, fixtures: 127, edges: 126 },
+      previewHash: 'preview-128',
+    };
+    server.use(
+      http.post(`${base}/preview`, async ({ request }) => {
+        payloads.push(await request.json() as Record<string, unknown>);
+        return success(plan128);
+      }),
+      http.post(base, async ({ request }) => {
+        payloads.push(await request.json() as Record<string, unknown>);
+        return success(plan128.counts);
+      }),
+    );
+    const props = show({ format: 'knockout', plannedTeamCount: 128, confirmedTeamCount: 0, confirmedTeamCountStatus: 'pending' });
+    const countInput = await screen.findByLabelText('참가 팀 수');
+    expect(countInput).toHaveValue(128);
+    expect(screen.getByText('128강 · 127경기')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '128팀' })).toBeInTheDocument();
+    next(); // step 1
+    next(); // step 2 (assignNow = false default)
+    expect(screen.getByRole('radio', { name: /빈 대진 먼저 만들기/ })).toHaveAttribute('aria-checked', 'true');
+    next(); // step 3 preview
+    await screen.findByText(/총 127경기 · 참가 128팀/);
+    fireEvent.click(screen.getByRole('button', { name: '이 설정으로 대진 만들기' }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalledOnce());
+    expect(payloads).toHaveLength(2);
+    expect(payloads[1]).toMatchObject({ kind: 'knockout', size: 128, participantCount: 128, previewHash: 'preview-128' });
+    expect(payloads[1]).not.toHaveProperty('registrationIds');
   });
 });

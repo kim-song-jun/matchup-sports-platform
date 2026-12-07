@@ -19,7 +19,7 @@ export interface LeagueBoardNode {
   fieldId?: string | null;
   fixtureId: string;
   title: string;
-  startAt: string;
+  startAt: string | null;
   placeName: string;
   state: LeagueBoardNodeState;
   /** 서버 공개 게이트와 같은 술어 — 자리에 연결됐는데 팀이 빈 사이드가 있으면 공개 화면에 아직 안 나간다. */
@@ -107,10 +107,11 @@ export function buildLeagueBoard({ fixtures, slots, teamNameById }: BuildInput):
   for (const fixture of fixtures) {
     const cancelled = fixture.status === 'cancelled';
     const game = fixture.game ?? null;
+    const hasStartAt = Boolean(fixture.startAt) && !Number.isNaN(Date.parse(fixture.startAt));
     const node: LeagueBoardNode = {
       fixtureId: fixture.teamMatchId,
       title: fixture.title,
-      startAt: fixture.startAt,
+      startAt: hasStartAt ? fixture.startAt : null,
       placeName: fixture.placeName,
       ...(fixture.fieldId === undefined ? {} : { fieldId: fixture.fieldId }),
       state: cancelled ? 'cancelled' : fixture.resultStage === 'voided' || game?.latestRevision?.state === 'VOID' ? 'voided' : fixtureNodeState(game),
@@ -122,22 +123,31 @@ export function buildLeagueBoard({ fixtures, slots, teamNameById }: BuildInput):
       away: buildSide('away', fixture.awayTeamId, fixture.awaySlotId, slotById, teamNameById),
       game,
     };
-    const key = kstWeekKey(new Date(fixture.startAt));
+    const key = hasStartAt ? kstWeekKey(new Date(fixture.startAt)) : 'unscheduled';
     const column = columnsByKey.get(key);
     if (column === undefined) columnsByKey.set(key, [node]);
     else column.push(node);
   }
 
   const columns = [...columnsByKey.entries()]
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+    .sort(([left], [right]) => {
+      if (left === 'unscheduled') return right === 'unscheduled' ? 0 : 1;
+      if (right === 'unscheduled') return -1;
+      return left < right ? -1 : left > right ? 1 : 0;
+    })
     .map(([key, nodes], index): LeagueBoardColumn => {
-      const sorted = nodes.sort((left, right) => left.startAt.localeCompare(right.startAt) || left.title.localeCompare(right.title));
+      const sorted = nodes.sort((left, right) => (left.startAt ?? '\uffff').localeCompare(right.startAt ?? '\uffff') || left.title.localeCompare(right.title));
+      const dated = key !== 'unscheduled' && sorted.every((node) => node.startAt !== null);
+      const firstStart = sorted[0]?.startAt ?? null;
+      const lastStart = sorted[sorted.length - 1]?.startAt ?? null;
+      const firstDate = dated && firstStart ? toKstDateString(new Date(firstStart)) : '';
+      const lastDate = dated && lastStart ? toKstDateString(new Date(lastStart)) : '';
       return {
         key,
         weekNumber: index + 1,
-        firstGameDate: toKstDateString(new Date(sorted[0].startAt)),
-        lastGameDate: toKstDateString(new Date(sorted[sorted.length - 1].startAt)),
-        multiDay: new Set(sorted.map((node) => toKstDateString(new Date(node.startAt)))).size > 1,
+        firstGameDate: firstDate,
+        lastGameDate: lastDate,
+        multiDay: dated && new Set(sorted.map((node) => toKstDateString(new Date(node.startAt as string)))).size > 1,
         nodes: sorted,
         summary: summarizeWeek(sorted, teamNameById),
       };

@@ -129,4 +129,14 @@ describe('LeagueOverviewClient', () => {
     expect(mocks.refetchSettings).toHaveBeenCalledTimes(1);
     expect(mocks.refetchLeague).not.toHaveBeenCalled();
   });
+
+  it('리그 체계에 속한 리그는 리그 체계 · 승강 관리 바로가기를 보여 주고 종료 시 강조한다', () => {
+    (mocks.league as { data: Record<string, unknown> }).data.seriesId = 'series-1';
+    (mocks.league as { data: Record<string, unknown> }).data.state = 'completed';
+    render(<LeagueOverviewClient leagueId="league-1" />);
+
+    const link = screen.getByRole('link', { name: '리그 체계 · 승강 관리' });
+    expect(link).toHaveAttribute('href', '/admin/league-series/series-1');
+    expect(link.className).toContain('bg-[var(--blue500)]');
+  });
 });

@@ -310,17 +310,19 @@ describe('named finals are stacked in independent diagrams', () => {
 });
 
 describe('BracketCanvas — 배율·전체화면 HUD', () => {
-  it('배율 프리셋(50%/75%/100%), 맞춤, 전체화면 및 ESC 닫기가 동작한다', () => {
+  it('축소/확대, 100% 재설정, 맞춤, 전체화면 및 ESC 닫기가 동작한다', () => {
     renderCanvas();
     const toolbar = screen.getByRole('toolbar', { name: '대진 보기 배율' });
     const stage = screen.getByTestId('bracket-canvas-stage');
     expect(stage.style.transform).toBe('');
 
-    fireEvent.click(within(toolbar).getByRole('button', { name: '75%' }));
-    expect(stage.style.transform).toBe('scale(0.75)');
+    fireEvent.click(within(toolbar).getByRole('button', { name: '대진 축소' }));
+    expect(stage.style.transform).toBe('scale(0.85)');
+    expect(within(toolbar).getByRole('button', { name: '배율 100%로 재설정' })).toHaveTextContent('85%');
 
-    fireEvent.click(within(toolbar).getByRole('button', { name: '100%' }));
+    fireEvent.click(within(toolbar).getByRole('button', { name: '배율 100%로 재설정' }));
     expect(stage.style.transform).toBe('');
+    expect(within(toolbar).getByRole('button', { name: '배율 100%로 재설정' })).toHaveTextContent('100%');
 
     const fsBtn = within(toolbar).getByRole('button', { name: '대진 전체화면' });
     fireEvent.click(fsBtn);

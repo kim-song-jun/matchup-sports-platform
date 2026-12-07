@@ -1,20 +1,16 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState } from 'react';
-import { AlertTriangle, Check, Clock, X } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton, AdminDialog, AdminStatusPill } from '@/components/admin';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useV1FillSlotsFromStandings, useV1SlotStandingsPreview } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import type { V1FillSlotsFromStandingsResult, V1SlotStandingsPreviewRow } from '@/types/bracket-standings-fill';
 
-const BADGE = 'inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--surface-soft)] px-2 py-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]';
-
 function StateBadge({ state }: { state: V1SlotStandingsPreviewRow['state'] }) {
-  if (state === 'ready') return <span className={BADGE}><Check size={12} aria-hidden="true" />순위 확정</span>;
-  if (state === 'tied') return <span className={BADGE}><AlertTriangle size={12} aria-hidden="true" />동률</span>;
-  return <span className={BADGE}><Clock size={12} aria-hidden="true" />경기 진행 중</span>;
+  if (state === 'ready') return <AdminStatusPill status="confirmed" label="순위 확정" />;
+  if (state === 'tied') return <AdminStatusPill status="result_not_entered" label="동률" />;
+  return <AdminStatusPill status="result_draft" label="경기 진행 중" />;
 }
 
 export function BracketStandingsFillDialog({
@@ -38,7 +34,6 @@ export function BracketStandingsFillDialog({
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const pending = fill.isPending;
-  const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending });
 
   useEffect(() => {
     if (open) {
@@ -80,108 +75,89 @@ export function BracketStandingsFillDialog({
     }
   }
 
-  if (!mounted) return null;
-
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-4 tm-modal-scrim${closing ? ' is-closing' : ''}`}
-      onClick={onBackdropClick}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={`flex max-h-[90vh] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl bg-[var(--card-surface)] tm-modal-panel${closing ? ' is-closing' : ''}`}
-      >
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
-          <h2 id={titleId} className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">순위대로 채우기</h2>
-          <button
-            type="button"
-            aria-label="닫기"
-            disabled={pending}
-            onClick={onClose}
-            className="flex h-[44px] w-[44px] items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] disabled:opacity-40"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-5 py-4">
-          {preview.isPending ? (
-            <p role="status" className="text-[length:var(--font-size-body)] text-[var(--text-muted)]">순위를 불러오고 있어요…</p>
-          ) : preview.isError ? (
-            <ErrorState message="순위를 불러오지 못했어요." onRetry={() => void preview.refetch()} />
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {rows.map((r) => {
-                const selectId = `${titleId}-${r.slotId}`;
-                const currentName = r.currentRegistrationId ? nameOf(r.currentRegistrationId) : null;
-                return (
-                  <li key={r.slotId} className="flex flex-col gap-2 rounded-xl border border-[var(--border)] px-4 py-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">{r.label}</span>
-                      <StateBadge state={r.state} />
-                    </div>
-                    {r.state === 'ready' ? (
-                      <>
-                        <p className="text-[length:var(--font-size-body)] text-[var(--text-strong)]">{r.candidateTeamName ?? (r.candidateRegistrationId ? nameOf(r.candidateRegistrationId) : '')}</p>
-                        {r.currentRegistrationId === r.candidateRegistrationId ? (
-                          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">이미 들어 있어요</p>
-                        ) : currentName ? (
-                          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">지금은 {currentName}이(가) 들어 있어요. 채우면 바뀌어요.</p>
-                        ) : null}
-                      </>
-                    ) : null}
-                    {r.state === 'tied' ? (
-                      <div className="flex flex-col gap-2">
-                        <label htmlFor={selectId} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{r.label} 직접 고르기</label>
-                        <select
-                          id={selectId}
-                          value={picks[r.slotId] ?? ''}
-                          disabled={pending}
-                          onChange={(e) => setPicks((prev) => {
-                            const next = { ...prev };
-                            if (e.target.value === '') delete next[r.slotId];
-                            else next[r.slotId] = e.target.value;
-                            return next;
-                          })}
-                          className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-[var(--blue500)] focus:outline-none disabled:opacity-50"
-                        >
-                          <option value="">팀 선택</option>
-                          {r.tiedRegistrationIds.map((id) => (
-                            <option key={id} value={id} disabled={Object.entries(picks).some(([slotId, picked]) => slotId !== r.slotId && picked === id)}>
-                              {nameOf(id)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    ) : null}
-                    {r.state === 'group_incomplete' ? (
-                      <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">조별 경기가 아직 안 끝났어요. 모두 끝나면 채울 수 있어요.</p>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-2 border-t border-[var(--border)] px-5 py-4">
+    <AdminDialog
+      open={open}
+      title="순위대로 채우기"
+      size="md"
+      className="max-w-[520px]"
+      pending={pending}
+      closeLabel="닫기"
+      onClose={onClose}
+      footer={
+        <div className="flex w-full flex-col gap-2">
           {error ? (
             <p role="alert" className="rounded-xl bg-[var(--red50)] px-3 py-3 text-[length:var(--font-size-caption)] text-[var(--red700)]">{error}</p>
           ) : null}
           {blockedReason ? <p aria-live="polite" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{blockedReason}</p> : null}
           <div className="flex gap-2">
-            <Button type="button" variant="neutral" size="md" className="flex-1" onClick={onClose} disabled={pending}>
+            <AdminButton type="button" variant="secondary" size="md" className="flex-1" onClick={onClose} disabled={pending}>
               취소
-            </Button>
-            <Button type="button" variant="primary" size="md" className="flex-1" disabled={!canSubmit} loading={pending} onClick={() => void handleSubmit()}>
-              순위대로 채우기
-            </Button>
+            </AdminButton>
+            <AdminButton type="button" variant="primary" size="md" className="flex-1" disabled={!canSubmit} onClick={() => void handleSubmit()}>
+              {pending ? '채우는 중…' : '순위대로 채우기'}
+            </AdminButton>
           </div>
         </div>
-      </div>
-    </div>
+      }
+    >
+      {preview.isPending ? (
+        <p role="status" className="text-[length:var(--font-size-body)] text-[var(--text-muted)]">순위를 불러오고 있어요…</p>
+      ) : preview.isError ? (
+        <ErrorState message="순위를 불러오지 못했어요." onRetry={() => void preview.refetch()} />
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {rows.map((r) => {
+            const selectId = `${titleId}-${r.slotId}`;
+            const currentName = r.currentRegistrationId ? nameOf(r.currentRegistrationId) : null;
+            return (
+              <li key={r.slotId} className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">{r.label}</span>
+                  <StateBadge state={r.state} />
+                </div>
+                {r.state === 'ready' ? (
+                  <>
+                    <p className="text-[length:var(--font-size-body)] text-[var(--text-strong)]">{r.candidateTeamName ?? (r.candidateRegistrationId ? nameOf(r.candidateRegistrationId) : '')}</p>
+                    {r.currentRegistrationId === r.candidateRegistrationId ? (
+                      <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">이미 들어 있어요</p>
+                    ) : currentName ? (
+                      <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">지금은 {currentName}이(가) 들어 있어요. 채우면 바뀌어요.</p>
+                    ) : null}
+                  </>
+                ) : null}
+                {r.state === 'tied' ? (
+                  <div className="flex flex-col gap-2">
+                    <label htmlFor={selectId} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{r.label} 직접 고르기</label>
+                    <select
+                      id={selectId}
+                      value={picks[r.slotId] ?? ''}
+                      disabled={pending}
+                      onChange={(e) => setPicks((prev) => {
+                        const next = { ...prev };
+                        if (e.target.value === '') delete next[r.slotId];
+                        else next[r.slotId] = e.target.value;
+                        return next;
+                      })}
+                      className="h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] transition-colors focus:border-[var(--blue500)] focus:outline-none disabled:opacity-50"
+                    >
+                      <option value="">팀 선택</option>
+                      {r.tiedRegistrationIds.map((id) => (
+                        <option key={id} value={id} disabled={Object.entries(picks).some(([slotId, picked]) => slotId !== r.slotId && picked === id)}>
+                          {nameOf(id)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
+                {r.state === 'group_incomplete' ? (
+                  <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">조별 경기가 아직 안 끝났어요. 모두 끝나면 채울 수 있어요.</p>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </AdminDialog>
   );
 }

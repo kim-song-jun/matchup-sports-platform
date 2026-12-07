@@ -1,10 +1,7 @@
 'use client';
 import { useId, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton, AdminDialog } from '@/components/admin';
 import { ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
-import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useApplyCrossGroupRound12, useCrossGroupRound12Preview } from '@/hooks/use-cross-group-round12';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -26,20 +23,20 @@ export function CrossGroupRound12Dialog({ tournamentId, onClose, showToast }: {
 }
 
 function Round12Frame({ onClose, pending, children, footer }: { onClose: () => void; pending: boolean; children: React.ReactNode; footer?: React.ReactNode }) {
-  const titleId = useId();
-  const { dialogRef, mounted, closing, onBackdropClick } = useModalA11y({ open: true, onClose, pending });
-  if (!mounted) return null;
-  return createPortal(<div style={{ zIndex: 'var(--z-modal)' }} className={`fixed inset-0 flex items-center justify-center bg-[var(--scrim-dark-32)] p-0 md:p-4 tm-modal-scrim${closing ? ' is-closing' : ''}`} onClick={onBackdropClick}>
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
-      className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[var(--card-surface)] text-[var(--text-strong)] md:h-auto md:max-h-[90dvh] md:max-w-4xl md:rounded-2xl">
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
-        <h2 id={titleId} className="tm-text-body-lg font-bold">12강 진출팀 자동 배정</h2>
-        <Button variant="neutral" size="md" aria-label="닫기" disabled={pending} onClick={onClose}><X size={18} aria-hidden="true" /></Button>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">{children}</div>
-      {footer ? <div className="shrink-0 border-t border-[var(--border)] bg-[var(--card-surface)] px-5 py-4">{footer}</div> : null}
-    </div>
-  </div>, document.body);
+  return (
+    <AdminDialog
+      open
+      title="12강 진출팀 자동 배정"
+      size="xl"
+      className="max-w-4xl"
+      pending={pending}
+      closeLabel="닫기"
+      onClose={onClose}
+      footer={footer}
+    >
+      <div className="flex flex-col gap-4">{children}</div>
+    </AdminDialog>
+  );
 }
 
 function Round12Editor({ preview, tournamentId, onClose, showToast, onRefresh }: {
@@ -82,15 +79,15 @@ function Round12Editor({ preview, tournamentId, onClose, showToast, onRefresh }:
       showToast('진출 12팀과 부전승·8강 직행 자리를 저장했어요.', 'success'); onClose();
     } catch (err) { setError(extractErrorMessage(err, '배정 저장에 실패했어요.')); }
   };
-  const footer = <div className="flex flex-wrap gap-2">
-      <Button variant="neutral" size="md" disabled={apply.isPending} onClick={onClose}>취소</Button>
-      <Button variant="neutral" size="md" disabled={apply.isPending} onClick={() => { setEdited(null); setOrder(null); setTieConfirmed(false); }}>추천으로 되돌리기</Button>
-      <Button variant="outline" size="md" disabled={apply.isPending} onClick={async () => {
+  const footer = <div className="flex w-full flex-wrap gap-2">
+      <AdminButton variant="secondary" size="md" disabled={apply.isPending} onClick={onClose}>취소</AdminButton>
+      <AdminButton variant="secondary" size="md" disabled={apply.isPending} onClick={() => { setEdited(null); setOrder(null); setTieConfirmed(false); }}>추천으로 되돌리기</AdminButton>
+      <AdminButton variant="secondary" size="md" disabled={apply.isPending} onClick={async () => {
         if ((!edited && !order) || await confirm({ title: '순위 다시 계산', message: '수정한 배정 초안을 지우고 최신 순위를 불러올까요?', confirmLabel: '다시 계산' })) {
           setEdited(null); setOrder(null); setTieConfirmed(false); onRefresh();
         }
-      }}>다시 계산</Button>
-      <Button variant="primary" size="md" className="flex-1" disabled={!canSave} loading={apply.isPending} onClick={() => void submit()}>배정 저장 · {changedCount}자리</Button>
+      }}>다시 계산</AdminButton>
+      <AdminButton variant="primary" size="md" className="flex-1" disabled={!canSave} onClick={() => void submit()}>{apply.isPending ? '저장 중…' : `배정 저장 · ${changedCount}자리`}</AdminButton>
     </div>;
   return <Round12Frame onClose={onClose} pending={apply.isPending} footer={footer}>
     <p className="tm-text-body font-semibold">20팀 → 12팀 진출 · 4팀 8강 직행 · 8팀 12강 경기</p>
@@ -120,13 +117,13 @@ function Round12Editor({ preview, tournamentId, onClose, showToast, onRefresh }:
               const index = (rank - 1) * 5 + localIndex;
               const canMove = (offset: number) => localIndex + offset >= 0 && localIndex + offset < 5 &&
                 compareCrossGroupTeams(team, teams.get(ranked[index + offset])!, preview.tieBreakOrder) === 0;
-              return <li key={teamId} className="tm-text-label flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--surface-soft)] p-3">
+              return <li key={teamId} className="tm-text-label flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--card-surface)] p-3">
                 <span>{localIndex + 1}. {team.teamName} · {team.groupName}<br />
                   <span className="tm-text-caption text-[var(--text-muted)]">승점 {team.points} · 골득실 {team.goalsFor - team.goalsAgainst} · 득점 {team.goalsFor}{rank === 3 && localIndex > 1 ? ' · 탈락' : ' · 진출'}</span>
                 </span>
                 <span className="flex gap-1">
-                  {canMove(-1) ? <Button variant="neutral" size="md" disabled={apply.isPending} aria-label={`${team.teamName} 동률 순위 올리기`} onClick={() => move(index, -1)}>위로</Button> : null}
-                  {canMove(1) ? <Button variant="neutral" size="md" disabled={apply.isPending} aria-label={`${team.teamName} 동률 순위 내리기`} onClick={() => move(index, 1)}>아래로</Button> : null}
+                  {canMove(-1) ? <AdminButton variant="secondary" size="sm" disabled={apply.isPending} aria-label={`${team.teamName} 동률 순위 올리기`} onClick={() => move(index, -1)}>위로</AdminButton> : null}
+                  {canMove(1) ? <AdminButton variant="secondary" size="sm" disabled={apply.isPending} aria-label={`${team.teamName} 동률 순위 내리기`} onClick={() => move(index, 1)}>아래로</AdminButton> : null}
                 </span>
               </li>;
             })}

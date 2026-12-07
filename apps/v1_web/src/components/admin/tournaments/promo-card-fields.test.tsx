@@ -55,4 +55,22 @@ describe('PromoCardFields — 다시 채우기 버튼', () => {
     expect(button).not.toHaveAttribute('aria-describedby');
     expect(screen.queryByText(RESET_HINT)).toBeNull();
   });
+
+  it('노출 우선순위 오류가 있으면 입력 테두리와 aria-describedby 를 오류 문구와 잇는다', () => {
+    render(
+      <PromoCardFields
+        variant="home"
+        value={EMPTY_VALUE}
+        onChange={() => {}}
+        fallback={{ title: '테스트 대회', venue: null, sportName: null }}
+        priorityError="우선순위는 숫자로 입력해 주세요."
+      />,
+    );
+
+    const input = screen.getByLabelText('노출 우선순위');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveClass('border-[var(--red700)]');
+    expect(input).toHaveAccessibleDescription(/우선순위는 숫자로 입력해 주세요\./);
+    expect(screen.getByRole('alert')).toHaveClass('text-[var(--red700)]');
+  });
 });

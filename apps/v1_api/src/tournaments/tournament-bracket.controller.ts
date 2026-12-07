@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -181,6 +182,13 @@ export class TournamentBracketController {
   @Patch('admin/fixtures/:fixtureId/bracket-sources')
   updateBracketSources(@CurrentUser() user: V1AuthUser, @Param('fixtureId') fixtureId: string, @Body() dto: UpdateBracketSourcesDto) {
     return this.bracketService.updateBracketSources(user, fixtureId, dto);
+  }
+
+  /** POST /admin/fixtures/:fixtureId/swap-sides — 시작 전 경기의 홈·원정 자리를 서로 바꾼다. */
+  @Post('admin/fixtures/:fixtureId/swap-sides')
+  @HttpCode(200)
+  swapFixtureSides(@CurrentUser() user: V1AuthUser, @Param('fixtureId') fixtureId: string) {
+    return this.bracketService.swapFixtureSides(user, fixtureId);
   }
 
   /** DELETE /admin/fixtures/:fixtureId — 시작 전 경기 삭제 (Game·감사 보존, 시작/결과/진출 배정 있으면 409) */

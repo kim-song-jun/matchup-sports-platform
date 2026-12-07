@@ -1,11 +1,13 @@
 'use client';
 
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
-import { Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { AdminButton } from '@/components/admin';
+import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useV1DeleteFixture, useV1UpdateFixture } from '@/hooks/use-v1-api';
-import { useV1AssignTournamentSlot, useV1QuickResult } from '@/hooks/use-v1-bracket-canvas';
+import { useV1AssignTournamentSlot, useV1QuickResult, useV1SwapTournamentFixtureSides } from '@/hooks/use-v1-bracket-canvas';
 import { TEAM_IN_OTHER_GROUP_HIDDEN_NOTE, applyGroupRule, registrationIdsBlockedForGroup, registrationIdsInOppositeFinalStage } from '@/lib/bracket-group-enrollment';
 import { placedRegistrationIdsForSlot } from '@/lib/bracket-slot-candidates';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
@@ -53,6 +55,18 @@ const DIRECT_SIDE_BLOCKED = {
   cancelled: '취소된 경기는 팀을 바꿀 수 없어요.',
 } as const;
 
+function isFixtureUnstarted(fixture: V1AdminBracketFixture): boolean {
+  if (fixture.result != null) return false;
+  if (['in_progress', 'completed', 'archived', 'cancelled'].includes(fixture.status)) return false;
+  if (!fixture.game) return true;
+  return (
+    fixture.game.state === 'SCHEDULED' &&
+    !fixture.game.hasLiveRecords &&
+    !fixture.game.hasOfficialResult &&
+    fixture.game.latestRevision == null
+  );
+}
+
 export function BracketNodePanel({
   tournamentId,
   fixture,
@@ -72,6 +86,7 @@ export function BracketNodePanel({
 }: BracketNodePanelProps) {
   const assignSlot = useV1AssignTournamentSlot(tournamentId, 'tournament');
   const quickResult = useV1QuickResult(tournamentId, 'tournament');
+  const swapSides = useV1SwapTournamentFixtureSides(tournamentId);
   const updateFixture = useV1UpdateFixture(tournamentId);
   const deleteFixture = useV1DeleteFixture(tournamentId);
   const { confirm, ConfirmModal } = useConfirm();
@@ -87,6 +102,7 @@ export function BracketNodePanel({
   const title = fixtureTitle(fixture, groups);
   const deleteBlockedReason = fixtureDeleteBlockedReason(fixture);
   const locked = isFixtureLocked(fixture);
+  const unstarted = isFixtureUnstarted(fixture);
   const teamChangeAccess = fixtureTeamChangeAccess(fixture);
   const group = groups.find((candidate) => candidate.id === fixture.groupId);
   const isKnockout = group !== undefined && group.phase !== 'group';
@@ -181,7 +197,7 @@ export function BracketNodePanel({
           <div className="flex flex-col items-start gap-2">
             <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{DIRECT_SIDE_BLOCKED[teamChangeAccess]}</p>
             {teamChangeAccess === 'official' && canWrite ? (
-              <Link href={resultHref} className="tm-btn tm-btn-sm tm-btn-outline">결과 고치기</Link>
+              <Link href={resultHref} className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)]">결과 고치기</Link>
             ) : null}
           </div>
         );
@@ -190,21 +206,35 @@ export function BracketNodePanel({
       } else {
         const candidates = directCandidates(side).shown;
         body = (
-          <select
-            aria-label={`${SIDE_NAME[side]} 팀 선택`}
-            value={current ?? ''}
-            disabled={!registrationsLoaded || updateFixture.isPending}
-            onChange={(event) => void handleAssignDirect(side, event.target.value)}
-            className="tm-input"
-            style={{ minHeight: 44 }}
-          >
-            <option value="">비워 두기</option>
-            {candidates.map((registration) => (
-              <option key={registration.id} value={registration.id}>
-                {registration.teamName ?? registration.teamId}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label={`${SIDE_NAME[side]} 팀 선택`}
+              value={current ?? ''}
+              disabled={!registrationsLoaded || updateFixture.isPending}
+              onChange={(event) => void handleAssignDirect(side, event.target.value)}
+              className="tm-input min-w-0 flex-1"
+              style={{ minHeight: 44 }}
+            >
+              <option value="">비워 두기</option>
+              {candidates.map((registration) => (
+                <option key={registration.id} value={registration.id}>
+                  {registration.teamName ?? registration.teamId}
+                </option>
+              ))}
+            </select>
+            {current !== null ? (
+              <AdminButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`${SIDE_NAME[side]} 팀 비우기`}
+                disabled={!registrationsLoaded || updateFixture.isPending}
+                onClick={() => void handleAssignDirect(side, '')}
+              >
+                비우기
+              </AdminButton>
+            ) : null}
+          </div>
         );
       }
     } else if (slot === undefined) {
@@ -219,21 +249,35 @@ export function BracketNodePanel({
     } else {
       const options = slotCandidates(slot).shown;
       body = (
-        <select
-          aria-label={`${SIDE_NAME[side]} 팀 선택`}
-          value={slot.registrationId ?? ''}
-          disabled={!registrationsLoaded || assignSlot.isPending}
-          onChange={(event) => handleAssign(slot, event.target.value)}
-          className="tm-input"
-          style={{ minHeight: 44 }}
-        >
-          <option value="">비워 두기</option>
-          {options.map((registration) => (
-            <option key={registration.id} value={registration.id}>
-              {registration.teamName ?? registration.teamId}
-            </option>
-          ))}
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label={`${SIDE_NAME[side]} 팀 선택`}
+            value={slot.registrationId ?? ''}
+            disabled={!registrationsLoaded || assignSlot.isPending}
+            onChange={(event) => handleAssign(slot, event.target.value)}
+            className="tm-input min-w-0 flex-1"
+            style={{ minHeight: 44 }}
+          >
+            <option value="">비워 두기</option>
+            {options.map((registration) => (
+              <option key={registration.id} value={registration.id}>
+                {registration.teamName ?? registration.teamId}
+              </option>
+            ))}
+          </select>
+          {slot.registrationId !== null ? (
+            <AdminButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={`${SIDE_NAME[side]} 팀 비우기`}
+              disabled={!registrationsLoaded || assignSlot.isPending}
+              onClick={() => handleAssign(slot, '')}
+            >
+              비우기
+            </AdminButton>
+          ) : null}
+        </div>
       );
     }
     return (
@@ -242,6 +286,14 @@ export function BracketNodePanel({
         {body}
       </div>
     );
+  };
+
+  const handleSwapSides = () => {
+    if (!unstarted || swapSides.isPending || swapPending) return;
+    swapSides.mutate(fixture.id, {
+      onSuccess: () => showToast('홈과 원정을 바꿨어요.', 'success'),
+      onError: (error) => showToast(describeBracketCanvasError(error, '홈과 원정을 바꾸지 못했어요.'), 'error'),
+    });
   };
 
   const handleDelete = async () => {
@@ -285,7 +337,7 @@ export function BracketNodePanel({
       return (
         <div className="flex flex-col items-start gap-2">
           <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>라이브로 득점이 기록된 경기예요. 결과 화면에서 처리해 주세요.</p>
-          <Link href={resultHref} className="tm-btn tm-btn-sm tm-btn-outline">결과 화면 열기</Link>
+          <Link href={resultHref} className="inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)]">결과 화면 열기</Link>
         </div>
       );
     }
@@ -333,7 +385,7 @@ export function BracketNodePanel({
       inert={swapPending}
       aria-busy={swapPending}
       className={`flex min-h-0 flex-col ${sideColumn ? 'overflow-hidden' : ''}`}
-      style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface)', boxShadow: 'var(--shadow-dropdown)' }}
+      style={sideColumn ? { border: '1px solid var(--border)', borderRadius: 'var(--radius-container)', background: 'var(--card-surface)', boxShadow: 'var(--shadow-dropdown)' } : { background: 'var(--card-surface)' }}
     >
       <div className={`flex shrink-0 items-center justify-between gap-2 p-4 ${sideColumn ? 'border-b border-[var(--border)]' : 'pb-0'}`}>
         <h2 ref={titleRef} tabIndex={-1} className="tm-text-body-lg min-w-0 truncate font-bold focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500" style={{ color: 'var(--text-strong)' }}>{title}</h2>
@@ -355,30 +407,40 @@ export function BracketNodePanel({
         </div>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="상세 구역 선택"
-        className={`flex shrink-0 flex-wrap gap-1 border-b border-[var(--border)] px-4 py-2`}
-      >
-        {(
-          [
+      {canWrite ? (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pb-3">
+          <AdminButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            icon={<ArrowLeftRight size={14} aria-hidden="true" />}
+            disabled={!unstarted || swapSides.isPending || swapPending || updateFixture.isPending || assignSlot.isPending}
+            onClick={handleSwapSides}
+          >
+            홈 ↔ 원정 바꾸기
+          </AdminButton>
+          {!unstarted ? (
+            <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              시작·확정된 경기는 바꿀 수 없어요
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="shrink-0 border-b border-[var(--border)] px-4 py-2">
+        <SegmentedTabs
+          ariaLabel="상세 구역 선택"
+          role="tablist"
+          size="sm"
+          items={[
             { id: 'all', label: '전체' },
             { id: 'team', label: '팀·진출' },
             { id: 'schedule', label: '일정·정보' },
             { id: 'result', label: '점수·결과' },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={sectionFilter === tab.id}
-            onClick={() => setSectionFilter(tab.id)}
-            className={`tm-chip cursor-pointer ${sectionFilter === tab.id ? 'border-[var(--blue500)] bg-[var(--blue50)] font-semibold text-[var(--blue700)]' : ''}`}
-          >
-            {tab.label}
-          </button>
-        ))}
+          ]}
+          activeId={sectionFilter}
+          onSelect={(id) => setSectionFilter(id as typeof sectionFilter)}
+        />
       </div>
 
       <div

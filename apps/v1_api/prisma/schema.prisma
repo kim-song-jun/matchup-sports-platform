@@ -2829,6 +2829,7 @@ enum V1TournamentPlayerEligibilityMethod {
 
 enum V1TournamentGroupPhase {
   group
+  round128
   round64
   round32
   round16

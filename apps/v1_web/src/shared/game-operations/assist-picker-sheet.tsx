@@ -152,7 +152,7 @@ export function AssistPickerSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 sm:items-center sm:p-4"
+      className="tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] sm:items-center sm:p-4"
       onClick={onBackdropClick}
     >
       {/* max-h-[85vh] + flex 컬럼: 헤더와 "어시스트 없이 두기"는 고정하고 선수 목록만
@@ -163,7 +163,7 @@ export function AssistPickerSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="assist-picker-title"
-        className="flex max-h-[85vh] w-full max-w-[440px] flex-col rounded-t-2xl bg-[var(--card-surface)] p-5 pb-[calc(1.25rem+var(--v1-shell-safe-bottom,0px))] sm:max-w-[520px] sm:rounded-2xl"
+        className="tm-modal-panel flex max-h-[85vh] w-full max-w-[440px] flex-col rounded-t-2xl bg-[var(--card-surface)] p-5 pb-[calc(1.25rem+var(--v1-shell-safe-bottom,0px))] shadow-[var(--shadow-modal)] sm:max-w-[520px] sm:rounded-2xl"
       >
         <div className="mb-1 flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -171,7 +171,7 @@ export function AssistPickerSheet({
               {scorerName}의 골, 어시스트한 선수는?
             </h2>
             {teamName || whenLabel ? (
-              <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+              <p className="mt-0.5 truncate text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 {[teamName, whenLabel].filter(Boolean).join(' · ')}
               </p>
             ) : null}
@@ -187,7 +187,7 @@ export function AssistPickerSheet({
           </button>
         </div>
         {error ? (
-          <p role="alert" className="mb-2 text-xs font-medium text-[var(--red700)]">
+          <p role="alert" className="mb-2 text-[length:var(--font-size-caption)] font-medium text-[var(--red700)]">
             {error}
           </p>
         ) : null}
@@ -216,9 +216,9 @@ export function AssistPickerSheet({
               type="button"
               onClick={closeIfIdle}
               disabled={pending !== null}
-              className="mb-2 min-h-[44px] w-full shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 text-sm font-bold text-[var(--text-strong)] transition-colors hover:bg-[var(--card-surface)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="mb-2 min-h-[44px] w-full shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 text-[var(--text-strong)] transition-colors hover:bg-[var(--card-surface)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
-              어시스트 없이 두기
+              <span className="text-[length:var(--font-size-body-sm)] font-bold">어시스트 없이 두기</span>
             </button>
             {teammates.length >= 6 ? (
               <input
@@ -227,7 +227,7 @@ export function AssistPickerSheet({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="선수 이름·등번호 검색"
                 aria-label="선수 이름·등번호 검색"
-                className="mb-2 h-[40px] w-full shrink-0 rounded-[var(--radius-input)] border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none"
+                className="mb-2 min-h-[44px] w-full shrink-0 rounded-[var(--radius-input)] border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none"
               />
             ) : null}
             <div
@@ -260,7 +260,7 @@ export function AssistPickerSheet({
               )}
             </div>
             {listOverflows ? (
-              <p className="mt-1 shrink-0 text-center text-xs text-[var(--text-muted)]" aria-hidden="true">
+              <p className="mt-1 shrink-0 text-center text-[length:var(--font-size-caption)] text-[var(--text-muted)]" aria-hidden="true">
                 아래로 더 있어요
               </p>
             ) : null}

@@ -194,6 +194,7 @@ export function pickableCandidates(
 // 3·4위전은 결승과 같은 탭에 둔다 — 탭이 6개를 넘으면 390 폭에서 한 칸이 너무 좁아진다.
 const PHASE_BUCKET: Record<V1TournamentGroupPhase, { key: string; label: string }> = {
   group: { key: 'group', label: '조별' },
+  round128: { key: 'round128', label: '128강' },
   round64: { key: 'round64', label: '64강' },
   round32: { key: 'round32', label: '32강' },
   round16: { key: 'round16', label: '16강' },
@@ -205,6 +206,9 @@ const PHASE_BUCKET: Record<V1TournamentGroupPhase, { key: string; label: string 
 };
 const PHASE_ORDER: Record<string, number> = {
   group: 0,
+  round128: 0.125,
+  round64: 0.25,
+  round32: 0.5,
   round16: 1,
   round12: 2,
   quarter: 3,
@@ -222,7 +226,7 @@ export function buildBracketMobileRounds(input: {
 }): MobileRound[] {
   const labels = buildSideLabelContext(input.groups, input.fixtures, input.slots);
   const groupIds = new Set(input.groups.map((group) => group.id));
-  const order: Record<string, number> = { group: 0, round64: 0.25, round32: 0.5, round16: 1, round12: 2, quarter: 3, semi: 4, third_place: 5, final: 6 };
+  const order: Record<string, number> = { group: 0, round128: 0.125, round64: 0.25, round32: 0.5, round16: 1, round12: 2, quarter: 3, semi: 4, third_place: 5, final: 6 };
   const trackOrder = (track: string | undefined) => ({ overall: 0, upper: 1, lower: 2 }[track ?? 'overall'] ?? 3);
   const groups = [...input.groups].sort((a, b) => (order[a.phase] ?? 99) - (order[b.phase] ?? 99)
     || a.sortOrder - b.sortOrder

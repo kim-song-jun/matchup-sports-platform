@@ -22,14 +22,14 @@ import {
   type TournamentSetupItem,
 } from './tournament-overview-model';
 
-const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+const FOCUS_RING = 'focus-visible:outline-2 focus-visible:outline-[var(--blue500)] focus-visible:outline-offset-2';
 
 /**
  * 대회 상세의 기본 진입 화면(M4-3). 편집은 하지 않는다 — 지금 상태가 어떤지, 무엇이
  * 비어 있는지, 어디로 가야 고치는지만 보여준다. 편집 진입점은 각 섹션이 갖는다.
  */
 export function TournamentOverviewSection() {
-  const { tournamentId, basePath: managementBasePath, overviewAdvance } = useTournamentAdmin();
+  const { tournamentId, basePath: managementBasePath, liveBase, overviewAdvance } = useTournamentAdmin();
   const { data: tournament, isPending, isError, error, refetch } = useV1AdminTournament(tournamentId);
   const stageView = useStagePlanView(tournamentId, { enabled: Boolean(tournament?.stagePlan?.autoAdvance) });
   const ties = useMemo(() => (stageView.data ? pendingStageTieDecisions(stageView.data) : []), [stageView.data]);
@@ -54,7 +54,7 @@ export function TournamentOverviewSection() {
   if (isError || !tournament) {
     return (
       <div className="p-4 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-xl flex items-center gap-3">
-        <p className="text-sm text-[var(--red700)] flex-1">
+        <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] flex-1">
           {extractErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
         </p>
         <AdminButton
@@ -174,7 +174,13 @@ export function TournamentOverviewSection() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
         <div className="flex min-w-0 flex-col gap-3">
           <StageTieNotice ties={ties} decideHref={(poolKey) => stageTieDecideHref(basePath, poolKey)} />
-          <SetupCard items={items} isDraft={tournament.status === 'draft'} />
+          <SetupCard
+            items={items}
+            isDraft={tournament.status === 'draft'}
+            isCompleted={tournament.status === 'completed'}
+            basePath={basePath}
+            liveBase={liveBase ?? `/admin/live/${encodeURIComponent(tournamentId)}`}
+          />
         </div>
         <ParticipantScreenCard
           tournamentId={tournamentId}
@@ -198,8 +204,57 @@ function OverviewFact({ label, value }: { label: string; value: string | null })
   );
 }
 
-function SetupCard({ items, isDraft }: { items: TournamentSetupItem[]; isDraft: boolean }) {
+function SetupCard({
+  items,
+  isDraft,
+  isCompleted,
+  basePath,
+  liveBase,
+}: {
+  items: TournamentSetupItem[];
+  isDraft: boolean;
+  isCompleted: boolean;
+  basePath: string;
+  liveBase: string;
+}) {
   if (items.length === 0) {
+    if (isCompleted) {
+      const wrapUpLinks = [
+        { label: '통계', description: '득점·실점·어시스트 집계를 확인해요', href: `${basePath}/statistics` },
+        { label: '시상', description: '개인·팀 어워드를 등록해요', href: `${basePath}/awards` },
+        { label: '리뷰 관리', description: '참가자 후기와 공개 상태를 확인해요', href: `${basePath}/reviews` },
+        { label: '영상', description: '경기 하이라이트와 영상을 올릴 수 있어요', href: `${liveBase}/videos` },
+      ];
+      return (
+        <section
+          aria-label="대회 마무리 체크리스트"
+          className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden"
+        >
+          <div className="px-5 py-4 border-b border-[var(--list-row-border)]">
+            <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+              대회 마무리 체크리스트
+            </h2>
+            <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              대회가 종료됐어요. 사후 정리 항목으로 바로 이동할 수 있어요.
+            </p>
+          </div>
+          <ul className="divide-y divide-[var(--list-row-border)]">
+            {wrapUpLinks.map((entry) => (
+              <li key={entry.label} className="flex items-center justify-between gap-3 px-5 py-3">
+                <div className="min-w-0">
+                  <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">{entry.label}</p>
+                  <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{entry.description}</p>
+                </div>
+                <AdminLinkButton href={entry.href} variant="ghost" size="sm" className="-mr-2 text-[var(--blue700)]">
+                  이동
+                  <ArrowRight size={13} aria-hidden="true" />
+                </AdminLinkButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+      );
+    }
     return (
       <div className="flex items-center gap-3 p-4 bg-[var(--green50)] border border-[var(--green500)]/25 rounded-xl">
         <CheckCircle2 size={18} className="text-[var(--green600)] shrink-0" aria-hidden="true" />

@@ -12,10 +12,15 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 const mocks = vi.hoisted(() => ({
   bracket: { data: undefined as unknown, isPending: false, isError: false, error: null as unknown, refetch: vi.fn() },
+  stageView: { data: undefined as unknown, isPending: false },
   assign: vi.fn(),
+  assignStage: vi.fn(),
   updateFixture: vi.fn(),
 }));
 
+vi.mock('@/hooks/use-stage-plan', () => ({
+  useStagePlanView: () => mocks.stageView,
+}));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminBracket: () => mocks.bracket,
   useV1CreateBracketBye: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
@@ -23,6 +28,7 @@ vi.mock('@/hooks/use-v1-api', () => ({
 }));
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
   useV1AssignTournamentSlot: () => ({ mutate: mocks.assign, isPending: false }),
+  useV1AssignStageTeams: () => ({ mutate: mocks.assignStage, isPending: false }),
 }));
 // 패널은 자기 테스트가 있다 — 여기서는 열림/닫힘과 넘겨 받는 값만 본다.
 vi.mock('./bracket-node-panel', () => ({
@@ -80,6 +86,8 @@ const leagueProps = baseProps;
 let restoreViewport: (() => void) | null = null;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.stageView.data = undefined;
+  mocks.stageView.isPending = false;
   setBracket(populated);
   restoreViewport = installViewport(1440);
 });
@@ -440,8 +448,14 @@ describe('BracketCanvasWorkspace — 태블릿(768~1023) 칸 패널 시트·트�
     expect(screen.getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('1024: 트레이에 접기·펼치기 토글이 없고 목록이 바로 보인다', () => {
+  it('1024: 1280 미만 화면에서는 트레이에 접기·펼치기 토글이 보인다', () => {
     resizeViewport(1024);
+    renderWorkspace();
+    expect(screen.getByRole('button', { name: '펼치기' })).toBeInTheDocument();
+  });
+
+  it('1280: 트레이에 접기·펼치기 토글이 없고 목록이 바로 보인다', () => {
+    resizeViewport(1280);
     renderWorkspace();
     expect(screen.queryByRole('button', { name: '펼치기' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '접기' })).not.toBeInTheDocument();
@@ -589,5 +603,88 @@ describe('BracketCanvasWorkspace — 리그 순위표 배치', () => {
     expect(screen.queryByRole('complementary', { name: '조별 순위' })).not.toBeInTheDocument();
     resizeViewport(900);
     expect(screen.queryByRole('button', { name: '순위표' })).not.toBeInTheDocument();
+  });
+});
+
+describe('BracketCanvasWorkspace — staged 직접 배정 및 슬롯 간 스왑', () => {
+  it('이미 자리에 들어간 팀을 트레이에서 골라 다른 자리에 누르면 swapSlotId 와 expectedRegistrationId 로 바꾼다', () => {
+    setBracket(
+      makeBracket({
+        ...populated,
+        slots: [
+          makeSlot({ id: 's1', label: '1번 자리', position: 1, registrationId: 'r1', teamName: '서울FC' }),
+          makeSlot({ id: 's2', label: '2번 자리', position: 2, registrationId: 'r2', teamName: '부산FC' }),
+          makeSlot({ id: 's3', label: '3번 자리', position: 3 }),
+          makeSlot({ id: 's4', label: '4번 자리', position: 4 }),
+        ],
+        fixtures: [
+          makeFixture({ id: 'f1', groupId: 'g-qf', fixtureNumber: 1, homeSlotId: 's1', awaySlotId: 's2', homeRegistrationId: 'r1', awayRegistrationId: 'r2', homeTeamName: '서울FC', awayTeamName: '부산FC' }),
+          makeFixture({ id: 'f2', groupId: 'g-qf', fixtureNumber: 2, homeSlotId: 's3', awaySlotId: 's4' }),
+        ],
+      }),
+    );
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: /^서울FC/ }));
+    expect(screen.getByRole('button', { name: /^서울FC/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '원정 부산FC, 선택한 팀을 여기에 넣어요' }));
+    expect(mocks.assign).toHaveBeenCalledWith(
+      { slotId: 's2', registrationId: 'r1', swapSlotId: 's1', expectedRegistrationId: 'r2' },
+      expect.any(Object),
+    );
+  });
+
+  it('staged 대회에서 2단계(직접 배정 아님) 편성일 때는 읽기 전용 대신 단계 안내를 보인다', () => {
+    const stagedGroup = makeGroup({ id: 'g-s2', name: '4강', phase: 'semi', bracketTrack: 'stage:finals' });
+    setBracket(makeBracket({
+      groups: [stagedGroup],
+      slots: [makeSlot({ id: 'sf1', groupId: 'g-s2', label: '1번 자리', position: 1 })],
+      fixtures: [makeFixture({ id: 'fx-s2', groupId: 'g-s2', fixtureNumber: 1, homeSlotId: 'sf1' })],
+    }));
+    renderWorkspace({
+      pool: { key: 'finals', name: '4강', format: 'knockout', capacity: 4, legs: 1, sources: [{ poolKey: 'pre', rank: 1 }] },
+    });
+    expect(screen.queryByText('읽기 전용이라 팀을 넣을 수 없어요.')).not.toBeInTheDocument();
+    expect(screen.getByText('첫 단계(직접 배정) 자리는 캔버스에서 바로 넣거나 「단계·진출팀 관리」에서 편성할 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('staged 첫 단계(직접 배정) 풀에서는 캔버스에서 바로 클릭해 draft: true 로 저장한다', () => {
+    const stage1Group = makeGroup({ id: 'g-s1', name: 'A조', phase: 'semi', bracketTrack: 'stage:pool-1' });
+    const stage1Slots = [
+      makeSlot({ id: 'st1', groupId: 'g-s1', label: '1번 자리', position: 1 }),
+      makeSlot({ id: 'st2', groupId: 'g-s1', label: '2번 자리', position: 2 }),
+    ];
+    setBracket(makeBracket({
+      groups: [stage1Group],
+      slots: stage1Slots,
+      fixtures: [makeFixture({ id: 'fx-s1', groupId: 'g-s1', fixtureNumber: 1, homeSlotId: 'st1', awaySlotId: 'st2' })],
+    }));
+    mocks.stageView.data = {
+      revision: 3,
+      config: { version: 1, stages: [] },
+      registrations: [],
+      pools: [{
+        key: 'pool-1', name: 'A조', format: 'knockout', capacity: 2, legs: 1, sources: [],
+        stageKey: 's1', stageName: '1단계', stageIndex: 0, generated: true, assigned: false, complete: false, stale: false, started: false,
+        sourceVersion: 'sv-1', candidates: [], registrationIds: [null, null], fixtureIds: ['fx-s1'],
+        slots: [{ id: 'st1', position: 1, registrationId: null }, { id: 'st2', position: 2, registrationId: null }],
+        standings: [],
+      }],
+    };
+    renderWorkspace({
+      pool: { key: 'pool-1', name: 'A조', format: 'knockout', capacity: 2, legs: 1, sources: [] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /서울FC/ }));
+    fireEvent.click(screen.getByRole('button', { name: '홈 1번 자리, 선택한 팀을 여기에 넣어요' }));
+    expect(mocks.assignStage).toHaveBeenCalledWith(
+      {
+        expectedRevision: 3,
+        poolKey: 'pool-1',
+        registrationIds: ['r1', null],
+        sourceVersion: 'sv-1',
+        draft: true,
+        reason: '캔버스 팀 배정',
+      },
+      expect.any(Object),
+    );
   });
 });

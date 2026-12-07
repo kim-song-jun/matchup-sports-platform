@@ -2,14 +2,12 @@
 
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 
-import { useId, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { SixTeamBracketLayout, SixTeamBye } from '@/components/tournaments/six-team-bracket-layout';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton, AdminDialog } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
 import { formatSixTeamDirectFinalRule } from '@/lib/tournament-tie-break';
 import { useV1ApplyBracketTemplate } from '@/hooks/use-v1-bracket-canvas';
@@ -29,7 +27,6 @@ export function SixTeamTemplateDialog(
   props: BracketTemplateDialogProps & { onStandard: () => void }
 ) {
   const { v1Post } = useV1DataSource();
-  const id = useId();
   const teams = useV1AdminTournamentRegistrations(props.tournamentId);
   const tournament = useV1AdminTournament(props.tournamentId);
   const confirmed = (teams.data?.items ?? []).filter(
@@ -66,166 +63,38 @@ export function SixTeamTemplateDialog(
       setError(extractErrorMessage(e, '미리보기를 불러오지 못했어요.')),
   });
   const busy = apply.isPending || showPreview.isPending;
-  const { mounted, dialogRef, onBackdropClick } = useModalA11y({
-    open: props.open,
-    onClose: props.onClose,
-    pending: busy,
-  });
-  if (!mounted || typeof document === 'undefined') return null;
   return (
     <>
-      {createPortal(<div
-        style={{ zIndex: 'var(--z-modal)' }}
-        className="fixed inset-0 flex items-center justify-center bg-[var(--scrim-dark-32)] p-4 tm-modal-scrim"
-        onClick={onBackdropClick}
-      >
-        <div
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={id}
-          className="tm-modal-panel max-h-[calc(100dvh-32px)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[var(--card-surface)] p-5 text-[var(--text-strong)]"
-        >
-          <h2 id={id} className="tm-text-body-lg font-bold">
-            6팀 토너먼트 방식
-          </h2>
-          <p className="tm-text-body my-3">
-            6강에서 3경기를 치르고, 승리팀 중 성적이 가장 높은 팀이 결승으로
-            직행해요. 나머지 두 팀은 준결승에서 만나요.
-          </p>
-          <p className="tm-text-caption text-[var(--text-muted)]">
-            {formatSixTeamDirectFinalRule(tournament.data?.sixTeamDirectFinalOrder)} 순으로 가려요. 운영자가 모든 단계에서
-            진출팀을 지정할 수 있어요.
-          </p>
-          <fieldset disabled={busy} className="my-5 space-y-3">
-            <legend className="tm-text-label mb-3 font-semibold">
-              6강 대진 배정 · 확정팀 {confirmed.length}/6
-            </legend>
-            <p className="tm-text-caption text-[var(--text-muted)]">
-              미정 자리는 비워 두고 대진을 먼저 만든 뒤 나중에 채울 수 있어요.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={confirmed.length === 0}
-                onClick={() => {
-                  const ids = confirmed.map((row) => row.id);
-                  for (let i = ids.length - 1; i > 0; i--) {
-                    const j = randomIndex(i + 1);
-                    [ids[i], ids[j]] = [ids[j], ids[i]];
-                  }
-                  setAssignments(Array.from({ length: 6 }, (_, i) => ids[i] ?? ''));
-                  setPreview(null);
-                  setError('');
-                }}
-              >
-                참가팀 무작위 배정
-              </Button>
-              {hasAssigned && (
-                <Button
-                  variant="neutral"
-                  onClick={() => {
-                    setAssignments(Array(6).fill(''));
-                    setPreview(null);
-                    setError('');
-                  }}
-                >
-                  배정 비우기
-                </Button>
-              )}
-            </div>
-            {teams.isError ? (
-              <p role="alert">
-                참가팀을 불러오지 못했어요.{' '}
-                <Button variant="neutral" onClick={() => void teams.refetch()}>
-                  다시 시도
-                </Button>
-              </p>
-            ) : teams.isPending ? (
-              <p role="status">참가팀을 불러오고 있어요.</p>
-            ) : (
-              assignments.map((value, index) => (
-                <label
-                  key={index}
-                  className="flex flex-col gap-1 tm-text-label"
-                >
-                  {Math.floor(index / 2) + 1}경기 ·{' '}
-                  {index % 2 === 0 ? '홈' : '원정'}
-                  <select
-                    className="tm-input min-h-11"
-                    value={value}
-                    onChange={(e) => {
-                      const next = [...assignments];
-                      next[index] = e.target.value;
-                      setAssignments(next);
-                      setPreview(null);
-                      setError('');
-                    }}
-                  >
-                    <option value="">팀 선택</option>
-                    {confirmed.map((row) => (
-                      <option
-                        key={row.id}
-                        value={row.id}
-                        disabled={
-                          assignments.includes(row.id) && value !== row.id
-                        }
-                      >
-                        {row.teamName}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))
-            )}
-          </fieldset>
-          {preview && (
-            <div className="mb-4 space-y-4">
-            <p role="status" className="tm-text-body">
-              6강 3경기 → 결승 직행팀 선정 → 준결승 1경기 → 결승 1경기 · 총{' '}
-              {preview.counts.fixtures}경기
-            </p>
-            <SixTeamBracketLayout
-              first={<div className="space-y-4">{[0, 1, 2].map(index => <div key={index} className="space-y-2 rounded-xl border border-[var(--border)] p-4">
-                <p className="tm-text-caption">6강 {index + 1}경기</p>
-                <p className="tm-text-label">{confirmed.find(team => team.id === assignments[index * 2])?.teamName ?? `${index + 1}경기 · 홈 미정`}</p>
-                <p className="tm-text-label">{confirmed.find(team => team.id === assignments[index * 2 + 1])?.teamName ?? `${index + 1}경기 · 원정 미정`}</p>
-              </div>)}</div>}
-              semifinal={<div className="space-y-2 rounded-xl border border-[var(--border)] p-4"><p className="tm-text-label">6강 승리팀 중 선정</p><p className="tm-text-label">6강 승리팀 중 선정</p></div>}
-              bye={<SixTeamBye name="선정 대기" pending />}
-              final={<div className="space-y-2 rounded-xl border border-[var(--border)] p-4"><p className="tm-text-label">결승 직행팀</p><p className="tm-text-label">준결승 승리팀</p></div>}
-            />
-            </div>
-          )}
-          {error && (
-            <p
-              role="alert"
-              className="tm-text-caption text-[var(--red700)] mb-3"
-            >
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="neutral" disabled={busy} onClick={props.onClose}>
+      <AdminDialog
+        open={props.open}
+        title="6팀 토너먼트 방식"
+        size="lg"
+        className="max-w-2xl"
+        pending={busy}
+        closeLabel="모달 닫기"
+        onClose={props.onClose}
+        footer={
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            <AdminButton variant="secondary" disabled={busy} onClick={props.onClose}>
               닫기
-            </Button>
-            <Button
-              variant="outline"
+            </AdminButton>
+            <AdminButton
+              variant="secondary"
               disabled={busy}
               onClick={props.onStandard}
             >
               일반 토너먼트 설정
-            </Button>
+            </AdminButton>
             {!preview ? (
-              <Button
+              <AdminButton
                 variant="primary"
-                disabled={busy || teams.isPending || teams.isError}
+                disabled={busy}
                 onClick={() => showPreview.mutate()}
               >
                 6강 방식 미리보기
-              </Button>
+              </AdminButton>
             ) : (
-              <Button
+              <AdminButton
                 variant="primary"
                 disabled={busy}
                 onClick={async () => {
@@ -280,11 +149,132 @@ export function SixTeamTemplateDialog(
                 }}
               >
                 6강 대진 만들기
-              </Button>
+              </AdminButton>
             )}
           </div>
-        </div>
-      </div>, document.body)}
+        }
+      >
+        <p className="tm-text-body mb-3">
+          6강에서 3경기를 치르고, 승리팀 중 성적이 가장 높은 팀이 결승으로
+          직행해요. 나머지 두 팀은 준결승에서 만나요.
+        </p>
+        <p className="tm-text-caption text-[var(--text-muted)]">
+          {formatSixTeamDirectFinalRule(tournament.data?.sixTeamDirectFinalOrder)} 순으로 가려요. 운영자가 모든 단계에서
+          진출팀을 지정할 수 있어요.
+        </p>
+        <fieldset disabled={busy} className="my-5 space-y-3">
+          <legend className="tm-text-label mb-3 font-semibold">
+            6강 대진 배정 · 확정팀 {confirmed.length}/6
+          </legend>
+          <p className="tm-text-caption text-[var(--text-muted)]">
+            미정 자리는 비워 두고 대진을 먼저 만든 뒤 나중에 채울 수 있어요.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              disabled={confirmed.length === 0}
+              onClick={() => {
+                const ids = confirmed.map((row) => row.id);
+                for (let i = ids.length - 1; i > 0; i--) {
+                  const j = randomIndex(i + 1);
+                  [ids[i], ids[j]] = [ids[j], ids[i]];
+                }
+                setAssignments(Array.from({ length: 6 }, (_, i) => ids[i] ?? ''));
+                setPreview(null);
+                setError('');
+              }}
+            >
+              참가팀 무작위 배정
+            </AdminButton>
+            {hasAssigned && (
+              <AdminButton
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setAssignments(Array(6).fill(''));
+                  setPreview(null);
+                  setError('');
+                }}
+              >
+                배정 비우기
+              </AdminButton>
+            )}
+          </div>
+          {teams.isError ? (
+            <p role="alert" className="tm-text-caption text-[var(--text-muted)]">
+              참가팀을 불러오지 못했어요. 다시 시도하거나 빈 자리로 6강 대진을 먼저 만들 수 있어요.{' '}
+              <AdminButton variant="secondary" size="sm" onClick={() => void teams.refetch()}>
+                다시 시도
+              </AdminButton>
+            </p>
+          ) : teams.isPending ? (
+            <p role="status" className="tm-text-caption text-[var(--text-muted)]">
+              참가팀을 불러오고 있어요. 기다리지 않고 빈 자리로 6강 대진을 먼저 만들 수도 있어요.
+            </p>
+          ) : (
+            assignments.map((value, index) => (
+              <label
+                key={index}
+                className="flex flex-col gap-1 tm-text-label"
+              >
+                {Math.floor(index / 2) + 1}경기 ·{' '}
+                {index % 2 === 0 ? '홈' : '원정'}
+                <select
+                  className="tm-input min-h-11"
+                  value={value}
+                  onChange={(e) => {
+                    const next = [...assignments];
+                    next[index] = e.target.value;
+                    setAssignments(next);
+                    setPreview(null);
+                    setError('');
+                  }}
+                >
+                  <option value="">팀 선택</option>
+                  {confirmed.map((row) => (
+                    <option
+                      key={row.id}
+                      value={row.id}
+                      disabled={
+                        assignments.includes(row.id) && value !== row.id
+                      }
+                    >
+                      {row.teamName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))
+          )}
+        </fieldset>
+        {preview && (
+          <div className="mb-4 space-y-4">
+          <p role="status" className="tm-text-body">
+            6강 3경기 → 결승 직행팀 선정 → 준결승 1경기 → 결승 1경기 · 총{' '}
+            {preview.counts.fixtures}경기
+          </p>
+          <SixTeamBracketLayout
+            first={<div className="space-y-4">{[0, 1, 2].map(index => <div key={index} className="space-y-2 rounded-xl border border-[var(--border)] p-4">
+              <p className="tm-text-caption">6강 {index + 1}경기</p>
+              <p className="tm-text-label">{confirmed.find(team => team.id === assignments[index * 2])?.teamName ?? `${index + 1}경기 · 홈 미정`}</p>
+              <p className="tm-text-label">{confirmed.find(team => team.id === assignments[index * 2 + 1])?.teamName ?? `${index + 1}경기 · 원정 미정`}</p>
+            </div>)}</div>}
+            semifinal={<div className="space-y-2 rounded-xl border border-[var(--border)] p-4"><p className="tm-text-label">6강 승리팀 중 선정</p><p className="tm-text-label">6강 승리팀 중 선정</p></div>}
+            bye={<SixTeamBye name="선정 대기" pending />}
+            final={<div className="space-y-2 rounded-xl border border-[var(--border)] p-4"><p className="tm-text-label">결승 직행팀</p><p className="tm-text-label">준결승 승리팀</p></div>}
+          />
+          </div>
+        )}
+        {error && (
+          <p
+            role="alert"
+            className="tm-text-caption text-[var(--red700)] mb-3"
+          >
+            {error}
+          </p>
+        )}
+      </AdminDialog>
       {ConfirmModal}
     </>
   );
@@ -364,9 +354,9 @@ export function SixTeamDecisionPanel({
     return (
       <p role="alert">
         6강 설정을 불러오지 못했어요.{' '}
-        <Button variant="neutral" onClick={() => void tournament.refetch()}>
+        <AdminButton variant="secondary" size="sm" onClick={() => void tournament.refetch()}>
           다시 시도
-        </Button>
+        </AdminButton>
       </p>
     );
   if (!tournament.data?.sixTeamBracket) return null;
@@ -376,9 +366,9 @@ export function SixTeamDecisionPanel({
         {query.isError
           ? '진출팀을 불러오지 못했어요.'
           : '진출팀을 불러오고 있어요.'}
-        <Button variant="neutral" onClick={() => void query.refetch()}>
+        <AdminButton variant="secondary" size="sm" onClick={() => void query.refetch()}>
           다시 불러오기
-        </Button>
+        </AdminButton>
       </p>
     );
   const data = query.data;
@@ -477,7 +467,7 @@ export function SixTeamDecisionPanel({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button
+        <AdminButton
           variant="primary"
           disabled={
             update.isPending || !reason.trim() || !(bye ?? data.state.bye)
@@ -485,16 +475,16 @@ export function SixTeamDecisionPanel({
           onClick={() => update.mutate(true)}
         >
           직접 지정 저장
-        </Button>
-        <Button
-          variant="outline"
+        </AdminButton>
+        <AdminButton
+          variant="secondary"
           disabled={update.isPending || !reason.trim()}
           onClick={() => update.mutate(false)}
         >
           성적 기준으로 직행팀 선정
-        </Button>
-        <Button
-          variant="neutral"
+        </AdminButton>
+        <AdminButton
+          variant="secondary"
           disabled={update.isPending}
           onClick={() => {
             setWinners(null);
@@ -505,7 +495,7 @@ export function SixTeamDecisionPanel({
           }}
         >
           다시 불러오기
-        </Button>
+        </AdminButton>
       </div>
     </section>
   );

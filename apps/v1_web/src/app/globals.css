@@ -6544,20 +6544,23 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   gap: var(--spacing-1);
 }
 
-.tm-team-cal-summary {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--spacing-2);
+/* 펼친 달력 아래 목록 고르기 칩 [고른 날][응답 안 한 일정 N][날짜 미정 경기 N] (2026-12-07 C안). 좁으면 옆으로 민다. */
+.tm-team-cal-month-count {
   margin: 0;
-  padding: var(--spacing-2) var(--spacing-3);
-  border-radius: var(--radius-control);
-  background: var(--surface-soft);
-  font-size: var(--font-size-label);
-  font-weight: 600;
-  color: var(--text-body);
 }
 
-.tm-team-cal-summary-warn {
+.tm-team-cal-list-chips {
+  display: flex;
+  gap: var(--spacing-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tm-team-cal-list-chips .tm-chip {
+  flex-shrink: 0;
+}
+
+.tm-team-cal-chip-count.is-warn {
   color: var(--orange700);
 }
 

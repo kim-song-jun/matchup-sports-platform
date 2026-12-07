@@ -65,6 +65,12 @@ const SCHEDULE_LIMIT = 100;
 /** 날짜 미정 경기는 처음엔 이만큼만 — 나머지는 [N개 더 보기]로 제자리에서 펼친다(2026-12-06 사용자 결정). */
 const UNDATED_PREVIEW_LIMIT = 3;
 
+/**
+ * 달력을 펼쳤을 때 아래 목록에 무엇을 보일지 — 고른 날 · 이 달 응답 안 한 일정 · 날짜 미정 경기(2026-12-07 사용자 확정 C안).
+ * 펼친 달력에서 날짜 미정 경기가 안 보이고(제보 6), 「응답 안 한 일정」을 눌러도 그 일정으로 갈 수 없던(제보 7) 것을 칩으로 푼다.
+ */
+type ListMode = 'day' | 'unanswered' | 'undated';
+
 function readExpanded(): boolean {
   try {
     return window.localStorage.getItem(EXPANDED_STORAGE_KEY) === '1';
@@ -100,6 +106,12 @@ export function TeamScheduleCalendar({
   const [selected, setSelected] = useState(today);
   const [expanded, setExpanded] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [listMode, setListMode] = useState<ListMode>('day');
+  // 날짜를 고르면(달 넘기기·[오늘] 포함) 목록은 그 날로 돌아간다 — 달력에서 고른 날과 아래 목록이 어긋나지 않게.
+  const selectDay = (day: string) => {
+    setSelected(day);
+    setListMode('day');
+  };
   // 저장된 펼침 상태는 그린 뒤에 읽는다 — 서버 렌더는 늘 한 주라 처음부터 읽으면 수화가 어긋난다.
   useEffect(() => setExpanded(readExpanded()), []);
 
@@ -125,6 +137,7 @@ export function TeamScheduleCalendar({
   const hasGames = entries.some((entry) => entry.source === 'game');
 
   const toggleExpanded = () => {
+    setListMode('day');
     setExpanded((value) => {
       writeExpanded(!value);
       return !value;
@@ -139,7 +152,11 @@ export function TeamScheduleCalendar({
     .flatMap((day) => byDate.get(day) ?? []);
   const monthKey = monthKeyOf(selected);
   const monthEntries = entries.filter((entry) => entry.dateKey !== null && monthKeyOf(entry.dateKey) === monthKey && countsOnCalendar(entry));
-  const unanswered = monthEntries.filter((entry) => answerableSchedule(entry, now) !== null).length;
+  const unansweredEntries = monthEntries.filter((entry) => answerableSchedule(entry, now) !== null);
+  const unanswered = unansweredEntries.length;
+  // 고른 칩의 목록이 비면(마지막 하나에 응답했거나 달을 바꿨을 때) 칩이 사라지니 고른 날로 돌아간다.
+  const effectiveMode: ListMode =
+    !expanded || (listMode === 'unanswered' && unanswered === 0) || (listMode === 'undated' && undatedGames.length === 0) ? 'day' : listMode;
 
   return (
     <section className="tm-team-cal" aria-labelledby={titleId}>
@@ -165,9 +182,9 @@ export function TeamScheduleCalendar({
       </div>
 
       {expanded ? (
-        <MonthView selected={selected} today={today} byDate={byDate} onSelect={setSelected} />
+        <MonthView selected={selected} today={today} byDate={byDate} onSelect={selectDay} />
       ) : (
-        <WeekView selected={selected} today={today} byDate={byDate} onSelect={setSelected} />
+        <WeekView selected={selected} today={today} byDate={byDate} onSelect={selectDay} />
       )}
 
       <div className="tm-team-cal-toggle">
@@ -180,10 +197,16 @@ export function TeamScheduleCalendar({
       {expanded ? (
         <>
           <Legend />
-          <p className="tm-team-cal-summary">
-            <span>{`${Number(monthKey.slice(5))}월 일정 ${monthEntries.length}개`}</span>
-            {unanswered > 0 ? <span className="tm-team-cal-summary-warn">{`응답 안 한 일정 ${unanswered}개`}</span> : null}
-          </p>
+          <p className="tm-text-caption tm-team-cal-month-count">{`${Number(monthKey.slice(5))}월 일정 ${monthEntries.length}개`}</p>
+          <div className="tm-team-cal-list-chips" role="group" aria-label="아래 목록 고르기">
+            <ListChip label={selected === today ? '오늘' : dayLabel(selected)} active={effectiveMode === 'day'} onClick={() => setListMode('day')} />
+            {unanswered > 0 ? (
+              <ListChip label="응답 안 한 일정" active={effectiveMode === 'unanswered'} count={unanswered} warn onClick={() => setListMode('unanswered')} />
+            ) : null}
+            {undatedGames.length > 0 ? (
+              <ListChip label="날짜 미정 경기" active={effectiveMode === 'undated'} count={undatedGames.length} onClick={() => setListMode('undated')} />
+            ) : null}
+          </div>
         </>
       ) : null}
 
@@ -195,25 +218,33 @@ export function TeamScheduleCalendar({
         <ErrorState message="팀 일정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void schedulesQuery.refetch()} />
       ) : (
         <>
-          <DayBlock
-            heading={selected === today ? `오늘 · ${dayLabel(selected)}` : dayLabel(selected)}
-            isToday={selected === today}
-            showCount
-            entries={selectedEntries}
-            teamId={teamId}
-            canManageRosters={canManageRosters}
-            now={now}
-            empty={
-              <div className="tm-card tm-on-tint tm-team-cal-empty">
-                <div className="tm-text-label">이 날은 일정이 없어요</div>
-                {canManageSchedules ? (
-                  <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${teamId}/schedules/new?date=${selected}`}>
-                    이 날 일정 만들기
-                  </Link>
-                ) : null}
-              </div>
-            }
-          />
+          {effectiveMode === 'unanswered' ? (
+            <DayBlock heading="응답 안 한 일정" showCount entries={unansweredEntries} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
+          ) : null}
+          {effectiveMode === 'undated' ? (
+            <DayBlock heading="날짜 미정 경기" showCount entries={undatedGames} teamId={teamId} canManageRosters={canManageRosters} now={now} />
+          ) : null}
+          {effectiveMode === 'day' ? (
+            <DayBlock
+              heading={selected === today ? `오늘 · ${dayLabel(selected)}` : dayLabel(selected)}
+              isToday={selected === today}
+              showCount
+              entries={selectedEntries}
+              teamId={teamId}
+              canManageRosters={canManageRosters}
+              now={now}
+              empty={
+                <div className="tm-card tm-on-tint tm-team-cal-empty">
+                  <div className="tm-text-label">이 날은 일정이 없어요</div>
+                  {canManageSchedules ? (
+                    <Link className="tm-btn tm-btn-sm tm-btn-neutral" href={`/teams/${teamId}/schedules/new?date=${selected}`}>
+                      이 날 일정 만들기
+                    </Link>
+                  ) : null}
+                </div>
+              }
+            />
+          ) : null}
           {!expanded && restOfWeek.length > 0 ? (
             <DayBlock heading="이번 주 남은 일정" entries={restOfWeek} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
           ) : null}
@@ -370,6 +401,33 @@ export function MonthView({ selected, today, byDate, onSelect }: DayPickerProps)
         ))}
       </div>
     </div>
+  );
+}
+
+/** 펼친 달력 아래 목록을 고르는 칩. 개수는 글자로 함께 읽힌다("응답 안 한 일정 2개"). */
+function ListChip({ label, active, count, warn, onClick }: {
+  label: string;
+  active: boolean;
+  count?: number;
+  /** 응답 안 한 일정 — 고르지 않았을 때도 개수를 주황 글자로 눈에 띄게 한다. */
+  warn?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tm-chip${active ? ' tm-chip-active' : ''}`}
+      aria-pressed={active}
+      aria-label={count !== undefined ? `${label} ${count}개` : label}
+      onClick={onClick}
+    >
+      {label}
+      {count !== undefined ? (
+        <span className={`tab-num tm-team-cal-chip-count${warn && !active ? ' is-warn' : ''}`} aria-hidden="true">
+          {count}
+        </span>
+      ) : null}
+    </button>
   );
 }
 

@@ -166,6 +166,46 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     expect(screen.queryByRole('link', { name: '이 날 일정 만들기' })).toBeNull();
   });
 
+  it('펼친 달력의 칩으로 아래 목록을 고른 날·응답 안 한 일정·날짜 미정 경기로 바꾸고, 날짜를 누르면 고른 날로 돌아간다', async () => {
+    data({
+      schedules: [
+        schedule({ id: 'wed', title: '수요 훈련', startAt: '2026-12-09T10:00:00.000Z', endAt: '2026-12-09T12:00:00.000Z' }),
+        schedule({ id: 'sat', title: '토요 훈련' }),
+        schedule({ id: 'answered', title: '답한 훈련', startAt: '2026-12-10T10:00:00.000Z', endAt: '2026-12-10T12:00:00.000Z', myAttendanceStatus: 'GOING' }),
+      ],
+      games: [game({ gameId: 'g-x', opponentName: '번개FC', scheduledAt: null })],
+    });
+    renderCalendar();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '달력 펼치기' }));
+
+    const chips = within(screen.getByRole('group', { name: '아래 목록 고르기' }));
+    expect(chips.getByRole('button', { name: '오늘' })).toHaveAttribute('aria-pressed', 'true');
+    // 펼쳐도 날짜 미정 경기는 묶음 대신 칩으로 찾는다(제보 6번) — 고른 날 목록에는 섞이지 않는다.
+    expect(screen.queryByRole('heading', { name: '날짜 미정 경기' })).toBeNull();
+
+    // 제보 7번: 응답 안 한 일정 모음 — 날짜와 함께 보이고 그 자리에서 응답한다.
+    await user.click(chips.getByRole('button', { name: '응답 안 한 일정 2개' }));
+    expect(chips.getByRole('button', { name: '응답 안 한 일정 2개' })).toHaveAttribute('aria-pressed', 'true');
+    const block = screen.getByRole('heading', { name: '응답 안 한 일정' }).closest('section') as HTMLElement;
+    expect(within(block).getByText('토요 훈련')).toBeInTheDocument();
+    expect(within(block).getByText('수요 훈련')).toBeInTheDocument();
+    expect(within(block).queryByText('답한 훈련')).toBeNull();
+    expect(within(block).getByText(/12월 9일 \(수\)/)).toBeInTheDocument();
+    await user.click(within(block).getByRole('button', { name: '수요 훈련 참석' }));
+    expect(mocks.mutate).toHaveBeenCalledWith('wed', { status: 'GOING', expectedVersion: 0 }, expect.anything());
+
+    await user.click(chips.getByRole('button', { name: '날짜 미정 경기 1개' }));
+    expect(screen.getByRole('heading', { name: '날짜 미정 경기' })).toBeInTheDocument();
+    expect(screen.getByText('vs 번개FC')).toBeInTheDocument();
+
+    // 날짜를 누르면 목록은 그 날로 돌아간다 — 칩도 그 날 이름으로 바뀐다.
+    await user.click(day(/^12월 9일 \(수\)/));
+    expect(within(screen.getByRole('group', { name: '아래 목록 고르기' })).getByRole('button', { name: '12월 9일 (수)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: '12월 9일 (수)' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '날짜 미정 경기' })).toBeNull();
+  });
+
   it('[달력 펼치기]는 한 달 달력·색 설명·요약을 보이고, 펼친 상태를 이 기기에 기억한다', async () => {
     data({ schedules: [schedule({ id: 'sat' }), schedule({ id: 'answered', startAt: '2026-12-09T10:00:00.000Z', endAt: '2026-12-09T12:00:00.000Z', myAttendanceStatus: 'GOING' })] });
     const { unmount } = renderCalendar();
@@ -176,7 +216,7 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     expect(within(screen.getByRole('group', { name: '날짜 고르기' })).getAllByRole('button')).toHaveLength(35);
     expect(screen.getByRole('list', { name: '일정 종류 색' })).toHaveTextContent('리그대회친선자체전훈련이벤트');
     expect(screen.getByText('12월 일정 2개')).toBeInTheDocument();
-    expect(screen.getByText('응답 안 한 일정 1개')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '응답 안 한 일정 1개' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: '달력 접기' })).toHaveAttribute('aria-expanded', 'true');
     unmount();
 

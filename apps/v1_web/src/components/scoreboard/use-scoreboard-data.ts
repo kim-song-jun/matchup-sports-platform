@@ -19,6 +19,8 @@ import { activeEntries, hasPendingWork } from './scoreboard-model';
 export interface ScoreboardSchedule {
   tournamentTitle: string;
   bracketPublished: boolean;
+  serverNowMs?: number;
+  fetchedAtMs?: number;
   /** 취소된 경기까지 그대로 담는다. 판·목록·빈 상태가 쓸 때는 `activeEntries` 를 거친다. */
   entries: PublicScheduleEntry[];
   standings: PublicStandingRow[];
@@ -42,7 +44,12 @@ export async function fetchScheduleAllPages(
       ...(cursor === null ? {} : { cursor }),
     });
 
+  const startedAtMs = Date.now();
   const first = await fetchPage(null);
+  const firstFinishedAtMs = Date.now();
+  const rttMs = Math.min(SCOREBOARD_TIMING.maxRttCompensationMs, Math.max(0, firstFinishedAtMs - startedAtMs));
+  const fetchedAtMs = startedAtMs + Math.round(rttMs / 2);
+
   absorb(first);
   let last = first;
   for (let pages = 1; last.nextCursor !== null && pages < SCOREBOARD_TIMING.scheduleMaxPages; pages += 1) {
@@ -53,12 +60,14 @@ export async function fetchScheduleAllPages(
   return {
     tournamentTitle: first.tournamentTitle,
     bracketPublished: first.bracketPublished,
+    ...(first.serverNowMs !== undefined ? { serverNowMs: first.serverNowMs } : {}),
+    fetchedAtMs,
     entries: [...entries.values()],
     standings: [...first.standings],
   };
 }
 
-/** 지금 일정을 얼마나 자주 받아야 하는가 — 진행 중 경기 5초, 진행 중 대회·오늘 할 일 10초, 모두 끝났으면 30초. */
+/** 지금 일정을 얼마나 자주 받아야 하는가 — 진행 중 경기 2초, 진행 중 대회·오늘 할 일 10초, 모두 끝났으면 30초. */
 export function schedulePollMs(
   entries: readonly PublicScheduleEntry[],
   nowMs: number,
@@ -218,8 +227,9 @@ export function useScoreboardData(tournamentId: string, seed: V1TournamentDetail
     }
 
     const clocks = new Map<string, ClockAnchor>();
+    const clockAnchorAtMs = schedule.fetchedAtMs ?? dataUpdatedAt;
     for (const entry of active) {
-      const anchor = anchorClock(clocksRef.current.get(entry.fixtureId) ?? null, entry.clock, dataUpdatedAt);
+      const anchor = anchorClock(clocksRef.current.get(entry.fixtureId) ?? null, entry.clock, clockAnchorAtMs, schedule.serverNowMs);
       if (anchor !== null) clocks.set(entry.fixtureId, anchor);
     }
     clocksRef.current = clocks;

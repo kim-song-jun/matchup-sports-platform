@@ -312,6 +312,8 @@ import type {
   V1TeamInvitationBatchResult,
   V1TeamInviteLink,
   V1TeamInviteLinkIssueResult,
+  V1TeamRecruitmentManager,
+  V1SaveTeamRecruitmentPayload,
   V1TeamInviteLinkPreview,
   V1IntegrationSettings,
   V1UpdateIntegrationSettingsPayload,
@@ -5919,6 +5921,55 @@ export function useV1JoinTeamByInviteLink(token: string) {
         queryClient.invalidateQueries({ queryKey: v1Keys.teamInviteLinkPreview(token) }),
         refetchTeamJoinState(queryClient, result.teamId),
       ]);
+    },
+  });
+}
+
+// ─── 팀원 모집(운영진) ────────────────────────────────────────────────────────
+
+/** GET /teams/:teamId/recruitment — 운영 메뉴 줄과 모집 설정 시트가 읽는 값(팀장·매니저). */
+export function useV1TeamRecruitment(teamId: string, options?: QueryOptions) {
+  return useQuery({
+    queryKey: v1Keys.teamRecruitment(teamId),
+    queryFn: () => v1Get<V1TeamRecruitmentManager>(`/teams/${teamId}/recruitment`),
+    enabled: Boolean(teamId) && (options?.enabled ?? true),
+  });
+}
+
+export type V1TeamRecruitmentAction =
+  | { kind: 'start'; payload: V1SaveTeamRecruitmentPayload }
+  | { kind: 'save'; payload: V1SaveTeamRecruitmentPayload }
+  | { kind: 'extend' }
+  | { kind: 'close' };
+
+/**
+ * 모집 시작(POST)·저장(PATCH)·연장(/extend)·끝내기(/close). 네 가지 모두 설정 값을 그대로 돌려주므로 그 값으로
+ * 시트를 바로 바꾸고, 팀 상세(모집 중 표시)와 팀 목록은 다시 읽게 한다.
+ */
+export function useV1TeamRecruitmentAction(teamId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (action: V1TeamRecruitmentAction) => {
+      const path = `/teams/${teamId}/recruitment`;
+      switch (action.kind) {
+        case 'start':
+          return v1Post<V1TeamRecruitmentManager>(path, action.payload);
+        case 'save':
+          return v1Patch<V1TeamRecruitmentManager>(path, action.payload);
+        case 'extend':
+          return v1Post<V1TeamRecruitmentManager>(`${path}/extend`);
+        case 'close':
+          return v1Post<V1TeamRecruitmentManager>(`${path}/close`);
+      }
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(v1Keys.teamRecruitment(teamId), data);
+      void queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId), exact: true });
+      void queryClient.invalidateQueries({ queryKey: v1Keys.teams() });
+    },
+    // 다른 운영진이 먼저 켜거나 끝냈으면(409) 시트가 옛 상태다 — 지금 값을 다시 읽는다.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: v1Keys.teamRecruitment(teamId) });
     },
   });
 }

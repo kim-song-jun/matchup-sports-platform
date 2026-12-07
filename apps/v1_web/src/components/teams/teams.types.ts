@@ -144,6 +144,8 @@ export type TeamDetailViewModel = {
   joinRequest?: { requestedAtLabel?: string };
   /** 운영진 운영 메뉴 — 한 카드 목록의 줄(A안, 2026-12-06). icon 은 줄 왼쪽 아이콘 종류. */
   operations?: Array<{ icon: TeamOperationIcon; label: string; sub: string; href: string; badge?: number; badgeLabel?: string }>;
+  /** 운영 메뉴 맨 위 '팀원 모집' 줄 — 누르면 설정 시트가 열린다(팀장·매니저). 정원 문구에 인원·정원을 쓴다. */
+  recruitmentOperation?: { teamId: string; memberCount: number; memberGoalCount: number | null };
   /** 팀을 막 만든 팀장에게만 — 성공 안내와 다음 할 일(G12 F25). */
   justCreated?: boolean;
   /** 팀장·매니저 바로가기 — 운영 메뉴 맨 아래에 묻혀 있던 두 가지를 히어로 바로 아래로(G12 F26). */

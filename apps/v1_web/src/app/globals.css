@@ -6913,6 +6913,172 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   text-overflow: ellipsis;
 }
 
+/* 운영 메뉴 '팀원 모집' 줄 — 다른 줄(Link)과 같은 모양의 버튼(누르면 설정 시트가 열린다). */
+.tm-team-ops-row-button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-recruit-row-strong {
+  color: var(--blue700);
+  font-weight: 700;
+}
+
+/* 팀원 모집 설정 시트(2026-12-07 시안 확정) */
+.tm-recruit-sheet {
+  display: grid;
+  gap: var(--spacing-4);
+  padding-bottom: var(--spacing-2);
+}
+
+.tm-recruit-desc {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.tm-recruit-loading {
+  margin: var(--spacing-4) 0;
+}
+
+.tm-recruit-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-recruit-switch:disabled {
+  cursor: not-allowed;
+}
+
+.tm-recruit-switch:disabled .tm-toggle {
+  opacity: 0.5;
+}
+
+.tm-recruit-switch-label {
+  font-weight: 700;
+}
+
+.tm-recruit-status {
+  display: grid;
+  gap: 2px;
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-control);
+  background: var(--blue50);
+  color: var(--text-strong);
+  font-size: var(--font-size-label);
+  line-height: 1.55;
+}
+
+.tm-recruit-status p {
+  margin: 0;
+}
+
+.tm-recruit-strong {
+  color: var(--blue700);
+  font-weight: 700;
+}
+
+.tm-recruit-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-2);
+}
+
+.tm-recruit-warn,
+.tm-recruit-info {
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-control);
+  background: var(--grey50);
+  color: var(--text-body);
+  font-size: var(--font-size-label);
+  line-height: 1.55;
+}
+
+.tm-recruit-warn-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--blue700);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.tm-recruit-field {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tm-recruit-field:disabled .tm-chip,
+.tm-recruit-field input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tm-recruit-label {
+  color: var(--text-strong);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+}
+
+.tm-recruit-label small {
+  margin-left: 4px;
+  color: var(--text-caption);
+  font-size: var(--font-size-label);
+  font-weight: 500;
+}
+
+.tm-recruit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+.tm-recruit-input-wrap {
+  position: relative;
+}
+
+.tm-recruit-input-wrap .tm-input {
+  padding-right: 64px;
+}
+
+.tm-recruit-counter {
+  position: absolute;
+  top: 50%;
+  right: var(--spacing-4);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.tm-recruit-error {
+  margin: 0;
+  color: var(--red700);
+  font-size: var(--font-size-label);
+}
+
+.tm-recruit-end {
+  color: var(--red700);
+}
+
 /* 가입 승인 대기 안내 — 토스트가 사라진 뒤에도 상태를 알려주는 상시 카드.
    배경은 팀매치·매치 안내 카드와 같은 --tint-orange 톤을 쓴다(주황 안내 카드 관례). */
 .tm-team-join-pending {

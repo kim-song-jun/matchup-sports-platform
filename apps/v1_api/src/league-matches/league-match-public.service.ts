@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, type V1LeaguePromotionKind } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { kstDayStart } from '../common/kst-datetime';
 import { PUBLIC_COMPETITION_WHERE } from '../common/competition/competition-visibility';
 import { isParticipantPubliclyEligible, isRankedRecordHiddenByEligibility, loadParticipantConsentEligibility } from '../games/public-records/public-consent';
 import { isPublicLiveEnabled } from '../games/public-records/public-live-flag';
@@ -107,6 +108,9 @@ export class LeagueMatchPublicService {
       ...(query.sportId ? { sportId: query.sportId } : {}),
       ...(query.regionId ? { regionId: query.regionId } : {}),
       ...(query.teamId ? { registrations: { some: { teamId: query.teamId, status: 'confirmed' } } } : {}),
+      // 팀 상세 "참가 중인 경기": 끝난 리그(종료·취소, 또는 마지막 날이 오늘(KST) 이전)는 뺀다 — `isCompetitionOver` 와 같은 기준.
+      // `status` 는 아래 상태 묶음이 덮어쓰므로 AND 로 따로 건다.
+      ...(query.teamId ? { AND: [{ status: { notIn: ['completed', 'cancelled'] } }, notEndedBefore(kstDayStart(new Date()))] } : {}),
     };
 
     // query.state 필터가 있으면 애초에 상태 하나만 보므로 그룹핑이 필요 없다 -- 그
@@ -1031,4 +1035,15 @@ export class LeagueMatchPublicService {
       registrationOpen: isRegistrationWindowOpen(status, registrationDeadlineAt),
     };
   }
+}
+
+/** 마지막 날(끝 날짜가 없으면 시작일)이 `dayStart` 이후이거나 날짜가 아직 없다. */
+function notEndedBefore(dayStart: Date): Prisma.V1TournamentWhereInput {
+  return {
+    OR: [
+      { scheduledEndAt: { gte: dayStart } },
+      { scheduledEndAt: null, scheduledAt: { gte: dayStart } },
+      { scheduledEndAt: null, scheduledAt: null },
+    ],
+  };
 }

@@ -19,6 +19,7 @@ import {
   initialRecruitmentSelection,
   recruitmentDaysLeft,
   recruitmentRowSub,
+  selectionToPositions,
   RECRUITMENT_ROW_ERROR_COPY,
   RECRUITMENT_ROW_LOADING_COPY,
   RECRUITMENT_ROW_OFF_COPY,
@@ -78,6 +79,10 @@ describe('모집 규칙 도우미', () => {
     expect(toggleRecruitmentPosition(['ala'], 'any')).toBe('any');
     expect(toggleRecruitmentPosition('any', 'pivo')).toEqual(['pivo']);
     expect(toggleRecruitmentPosition(['ala'], 'ala')).toBeNull();
+    expect(selectionToPositions(['ala', 'pivo'], ['goleiro', 'fixo', 'ala', 'pivo'])).toEqual(['ala', 'pivo']);
+    expect(selectionToPositions(['pivo', 'ala', 'fixo', 'goleiro'], ['goleiro', 'fixo', 'ala', 'pivo'])).toEqual([]);
+    expect(selectionToPositions('any')).toEqual([]);
+    expect(selectionToPositions(null)).toBeNull();
   });
 
   it('한 줄 소개는 한 줄로 만들고 40자(이모지 한 글자)에서 자른다', () => {
@@ -167,6 +172,25 @@ describe('팀원 모집 설정 시트', () => {
     await user.click(within(sheet).getByRole('button', { name: '저장하기' }));
     expect(await screen.findByText('모집 내용을 저장했어요.')).toBeInTheDocument();
     expect(requests('PATCH')[0]?.body).toEqual({ positions: ['ala'], message: '평일 저녁에 같이 뛸 아라 구해요' });
+  });
+
+  it('포지션을 전부 골라 저장하면 포지션 무관으로 저장되고 [저장하기]가 다시 꺼진다', async () => {
+    const user = userEvent.setup();
+    start(OPEN);
+    renderRow();
+    await user.click(await screen.findByRole('button', { name: /팀원 모집/ }));
+    const sheet = await screen.findByRole('dialog', { name: '팀원 모집' });
+
+    await user.click(within(sheet).getByRole('button', { name: '골레이로' }));
+    await user.click(within(sheet).getByRole('button', { name: '픽소' }));
+    await user.click(within(sheet).getByRole('button', { name: '저장하기' }));
+
+    expect(await screen.findByText('모집 내용을 저장했어요.')).toBeInTheDocument();
+    expect(requests('PATCH')[0]?.body).toEqual({ positions: [], message: '평일 저녁에 같이 뛸 아라 구해요' });
+    expect(within(sheet).getByRole('button', { name: '저장하기' })).toBeDisabled();
+    expect(within(sheet).getByRole('button', { name: '포지션 무관' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(sheet).getByRole('button', { name: '아라' })).toHaveAttribute('aria-pressed', 'false');
+    expect(row()).toHaveTextContent('포지션 무관 모집 중');
   });
 
   it('모집 끝내기는 확인 창을 거치고, 끝내면 꺼진 상태로 돌아간다', async () => {

@@ -85,10 +85,17 @@ export function initialRecruitmentSelection(data: V1TeamRecruitmentManager): Rec
   return data.positions.length === 0 ? 'any' : [...data.positions];
 }
 
-export function selectionToPositions(selection: RecruitmentPositionSelection): string[] | null {
+/**
+ * 보낼 포지션 코드. 종목의 포지션을 전부 고르면 서버(normalizeRecruitmentPositions)처럼 '포지션 무관'(빈 배열)으로 바꾼다 —
+ * 그래야 저장한 값과 응답이 같아 [저장하기]가 다시 꺼진다.
+ */
+export function selectionToPositions(selection: RecruitmentPositionSelection, optionCodes: string[] = []): string[] | null {
   if (selection === null) return null;
   if (selection === 'any') return [];
-  return selection.length > 0 ? selection : null;
+  if (selection.length === 0) return null;
+  const chosen = new Set(selection);
+  if (optionCodes.length > 0 && optionCodes.every((code) => chosen.has(code))) return [];
+  return selection;
 }
 
 /** 칩 하나를 누른 결과. '포지션 무관'은 다른 포지션과 함께 고를 수 없다. */
@@ -214,7 +221,7 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
   const isOpen = data.status === 'open';
   const locked = !isOpen && data.lockedReason !== null;
   const hasPositionField = data.positionOptions.length > 0;
-  const positions = selectionToPositions(selection);
+  const positions = selectionToPositions(selection, data.positionOptions.map((option) => option.code));
   const trimmedMessage = message.trim();
   const payload = positions ? { positions, message: trimmedMessage === '' ? null : trimmedMessage } : null;
   const pending = mutation.isPending;
@@ -375,7 +382,15 @@ export function TeamRecruitmentSheetBody({ data, operation, confirm, onDone, onN
             type="button"
             className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block tm-recruit-submit"
             disabled={!changed || pending}
-            onClick={() => payload && run({ kind: 'save', payload }, () => onNotice('모집 내용을 저장했어요.'))}
+            onClick={() =>
+              payload &&
+              run({ kind: 'save', payload }, (result) => {
+                // 입력을 서버가 저장한 값으로 다시 채운다(전부 고른 포지션은 '포지션 무관' 칩으로 바뀐다).
+                setSelection(initialRecruitmentSelection(result));
+                setMessage(result.message ?? '');
+                onNotice('모집 내용을 저장했어요.');
+              })
+            }
           >
             {pending ? '저장하고 있어요' : '저장하기'}
           </button>

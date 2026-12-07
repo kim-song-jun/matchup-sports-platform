@@ -636,6 +636,10 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
     canManageGameRosters: authVerified && isTeamOperatorRole(query.data.viewer.role),
     canManageInternalMatches: authVerified && isTeamOperatorRole(query.data.viewer.role),
     operations: authVerified ? buildTeamOperations(query.data, pendingInboundContacts) : undefined,
+    recruitmentOperation:
+      authVerified && isTeamOperatorRole(query.data.viewer.role)
+        ? { teamId, memberCount: query.data.memberCount, memberGoalCount: query.data.profile.memberGoalCount }
+        : undefined,
     justCreated: authVerified && justCreatedParam && query.data.viewer.role === 'owner',
     manageShortcuts:
       authVerified && isTeamOperatorRole(query.data.viewer.role)

@@ -1073,6 +1073,8 @@ export type V1TeamDetail = {
   recentMatchCount?: number;
   /** 팀을 만든 시각(ISO). 3개월 미만이면 화면이 '신생팀' 배지를 단다. 옛 응답에는 없을 수 있다. */
   createdAt?: string;
+  /** 지금 열린 팀원 모집. 꺼져 있거나 끝났으면 null 이다. 옛 응답에는 없을 수 있다. */
+  recruitment?: V1TeamRecruitmentSummary | null;
   trust: {
     trustState: TrustState;
     score: number | null;
@@ -1090,6 +1092,39 @@ export type V1TeamDetail = {
    * 누구에게나 비회원 형태라 운영 화면이 닫힌다. `canRestore` 는 팀장이 해체한 팀의 팀장에게 30일 안만 true.
    */
   dissolution?: V1TeamDissolutionInfo | null;
+};
+
+/** 팀 상세·목록에 실리는 열린 모집. positions 가 비어 있으면 '포지션 무관'이다. */
+export type V1TeamRecruitmentSummary = {
+  positions: string[];
+  message: string | null;
+  startedAt: string;
+  endsAt: string;
+};
+
+/** 모집을 켤 수 없는 이유 — 정원 마감·가입 닫힘·활동 중이 아닌 팀. */
+export type V1TeamRecruitmentLockReason = 'TEAM_FULL' | 'JOIN_CLOSED' | 'TEAM_NOT_ACTIVE';
+
+/** GET·POST·PATCH /teams/:teamId/recruitment(·/extend·/close) — 운영진의 모집 설정 시트가 읽는 값. */
+export type V1TeamRecruitmentManager = {
+  teamId: string;
+  status: 'open' | 'closed';
+  lockedReason: V1TeamRecruitmentLockReason | null;
+  /** 꺼져 있어도 지난번 포지션·문구가 남아 있다(다시 켤 때 채워 둔다). */
+  positions: string[];
+  message: string | null;
+  startedAt: string | null;
+  endsAt: string | null;
+  closedAt: string | null;
+  closedReason: string | null;
+  /** 이 종목의 포지션. 비어 있으면 포지션 칸을 그리지 않는다. */
+  positionOptions: Array<{ code: string; label: string; goalkeeper: boolean }>;
+  pendingJoinApplicationCount: number;
+};
+
+export type V1SaveTeamRecruitmentPayload = {
+  positions: string[];
+  message: string | null;
 };
 
 export type V1TeamDissolutionInfo = {

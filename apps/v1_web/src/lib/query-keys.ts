@@ -218,6 +218,7 @@ export const v1Keys = {
   leagueMatchPlayerRecords: (leagueId: string) => [...v1Keys.leagueMatch(leagueId), 'player-records'] as const,
   teamInvitations: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'invitations'] as const,
   teamInviteLink: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'invite-link'] as const,
+  teamRecruitment: (teamId: string) => [...v1Keys.all, 'teams', teamId, 'recruitment'] as const,
   teamInviteLinkPreview: (token: string) => [...v1Keys.all, 'team-invite-links', token] as const,
   receivedInvitations: () => [...v1Keys.all, 'me', 'invitations'] as const,
   myJoinApplications: () => [...v1Keys.all, 'me', 'join-applications'] as const,

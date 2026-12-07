@@ -57,6 +57,7 @@ import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatTeamCardMembers, teamCardGenderLabel } from './teams.card-model';
 import { TeamMembersSection } from './team-members-section';
 import { SoloOwnerCard, TeamManageDissolveEntry } from './team-dissolve-entry';
+import { TeamRecruitmentOperationRow } from './team-recruitment-sheet';
 import type {
   TeamDetailViewModel,
   TeamFormViewModel,
@@ -298,13 +299,20 @@ const TEAM_OPERATION_ICONS: Record<TeamOperationIcon, LucideIcon> = {
  * 운영진 운영 메뉴 — 설정 화면처럼 한 카드 안에 아이콘·이름·한 줄 설명·›(A안, 2026-12-06).
  * 테두리 카드 4장이 세로로 쌓여 길고 눌러 들어가는 곳인지 흐리던 것을 줄 목록으로 묶는다.
  */
-function TeamOperationsSection({ operations }: { operations?: TeamDetailViewModel['operations'] }) {
-  if (!operations?.length) return null;
+function TeamOperationsSection({
+  operations,
+  recruitment,
+}: {
+  operations?: TeamDetailViewModel['operations'];
+  recruitment?: TeamDetailViewModel['recruitmentOperation'];
+}) {
+  if (!operations?.length && !recruitment) return null;
   return (
     <section className="tm-team-ops">
       <div className="tm-text-body-lg">운영 메뉴</div>
       <div className="tm-card tm-team-ops-list">
-        {operations.map((operation) => {
+        {recruitment ? <TeamRecruitmentOperationRow operation={recruitment} /> : null}
+        {operations?.map((operation) => {
           const Icon = TEAM_OPERATION_ICONS[operation.icon];
           return (
             <Link key={operation.href} className="tm-team-ops-row tm-pressable" href={operation.href}>
@@ -591,7 +599,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           <TeamActivitySection rows={activityRows} />
           {/* 참가 중인 경기(매치·리그·대회)는 "우리 팀이 어디에 나가나"라 정보 탭에 둔다(2026-12-03 결정 6) — 가입 전 화면과 같은 자리. */}
           <TeamParticipationSection tabs={participationTabs} />
-          <TeamOperationsSection operations={model.operations} />
+          <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
           <TeamDetailMembersCard team={team} />
         </>
       );
@@ -641,7 +649,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
               <TeamIntroSection text={team.description} />
               <TeamActivitySection rows={activityRows} />
               <TeamParticipationSection tabs={participationTabs} />
-              <TeamOperationsSection operations={model.operations} />
+              <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
               <TeamDetailMembersCard team={team} />
             </>
           )}
@@ -679,7 +687,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
             <TeamJoinConditions rows={conditionRows} />
             <TeamActivitySection rows={activityRows} />
             <TeamParticipationSection tabs={participationTabs} />
-            <TeamOperationsSection operations={model.operations} />
+            <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
             <TeamDetailMembersCard team={team} />
           </>
         )}

@@ -1,4 +1,4 @@
-import type { V1TournamentGenderCategory } from './api';
+import type { V1ScoreboardDisplayOptions, V1TournamentGenderCategory } from './api';
 
 export interface LeagueSettings {
   leagueId: string;
@@ -19,6 +19,8 @@ export interface LeagueSettings {
   updatedAt: string;
   status: string;
   sportName: string;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. null·생략은 모두 허용(기본값)이다. */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
 }
 export interface UpdateLeagueSettings {
   expectedUpdatedAt: string;
@@ -37,4 +39,6 @@ export interface UpdateLeagueSettings {
   maxPlayers?: number | null;
   /** 생략하면 기존 성별 유지. */
   genderCategory?: V1TournamentGenderCategory;
+  /** 생략하면 기존 전광판 표시 항목 유지. */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
 }

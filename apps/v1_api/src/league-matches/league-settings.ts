@@ -1,11 +1,12 @@
 import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { AdminContextService } from '../common/admin-context.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { findTournamentOnSurface, LEAGUE_KINDS } from '../tournaments/tournament-surface-lookup';
 import { UpdateLeagueSettingsDto } from './dto/league-settings.dto';
 import { countCapacityReservations } from '../tournaments/registration-capacity';
+import { normalizeScoreboardDisplayOptions } from '../tournaments/scoreboard-display-options';
 
 /** 팀 명단 인원 범위. maxPlayers 가 null(제한 없음)이면 최소만 본다. */
 export function assertLeagueRosterRange(minPlayers: number | undefined, maxPlayers: number | null | undefined): void {
@@ -19,7 +20,7 @@ export function assertLeagueRosterRange(minPlayers: number | undefined, maxPlaye
 
 const select = {
   id: true, title: true, rulesText: true, regionId: true, scheduledAt: true, scheduledEndAt: true,
-  registrationDeadlineAt: true, plannedFixtureCount: true, maxTeams: true, minPlayers: true, maxPlayers: true, genderCategory: true, updatedAt: true, status: true,
+  registrationDeadlineAt: true, plannedFixtureCount: true, maxTeams: true, minPlayers: true, maxPlayers: true, genderCategory: true, scoreboardDisplayOptions: true, updatedAt: true, status: true,
   sport: { select: { name: true } },
 } satisfies Prisma.V1TournamentSelect;
 
@@ -37,6 +38,7 @@ function view(row: Awaited<ReturnType<typeof load>>) {
     minPlayers: row.minPlayers,
     maxPlayers: row.maxPlayers,
     genderCategory: row.genderCategory,
+    scoreboardDisplayOptions: normalizeScoreboardDisplayOptions(row.scoreboardDisplayOptions),
     updatedAt: row.updatedAt.toISOString(), status: row.status, sportName: row.sport.name };
 }
 /** Fields frozen once a league is completed or cancelled; omitted optional fields mean "unchanged". */
@@ -101,6 +103,14 @@ export async function updateLeagueSettings(prisma: PrismaService, admins: AdminC
       ...(dto.minPlayers !== undefined ? { minPlayers: dto.minPlayers } : {}),
       ...(dto.maxPlayers !== undefined ? { maxPlayers: dto.maxPlayers } : {}),
       ...(dto.genderCategory !== undefined ? { genderCategory: dto.genderCategory } : {}),
+      ...(dto.scoreboardDisplayOptions !== undefined
+        ? {
+            scoreboardDisplayOptions:
+              dto.scoreboardDisplayOptions === null
+                ? Prisma.DbNull
+                : (normalizeScoreboardDisplayOptions(dto.scoreboardDisplayOptions) ?? Prisma.DbNull),
+          }
+        : {}),
     }, select });
     await admins.logAdminAction(admin, { action: 'league_match.update_settings', targetType: 'league_match', targetId: id,
       beforeJson: view(current), afterJson: view(updated) }, tx);

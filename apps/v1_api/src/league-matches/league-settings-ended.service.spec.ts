@@ -59,6 +59,23 @@ describe.each(['completed', 'cancelled'])('끝난 리그(%s)의 기본 정보 �
     expect(h.readRow()).toMatchObject({ title: '이름만 변경', maxTeams: 8, minPlayers: 1, maxPlayers: 20, plannedFixtureCount: 10, genderCategory: 'mixed' });
   });
 
+  it('전광판 표시 설정(scoreboardDisplayOptions)은 끝난/취소된 리그에서도 수정할 수 있다', async () => {
+    const h = await setup(status);
+    const nextOptions = { standing: false, fouls: true, cards: false, scorers: true, clock: true };
+    const result = await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', {
+      ...base,
+      scoreboardDisplayOptions: { standing: false, cards: false },
+    });
+    expect(result.scoreboardDisplayOptions).toEqual(nextOptions);
+    expect(h.readRow()).toMatchObject({ scoreboardDisplayOptions: nextOptions });
+    expect(h.db.v1AdminActionLog.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        beforeJson: expect.objectContaining({ scoreboardDisplayOptions: null }),
+        afterJson: expect.objectContaining({ scoreboardDisplayOptions: nextOptions }),
+      }),
+    }));
+  });
+
   it.each([
     ['startsOn', { startsOn: '2098-02-01T00:00:00.000Z' }],
     ['endsOn', { endsOn: '2099-01-31T00:00:00.000Z' }],

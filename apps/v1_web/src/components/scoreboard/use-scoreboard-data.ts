@@ -58,11 +58,18 @@ export async function fetchScheduleAllPages(
   };
 }
 
-/** 지금 일정을 얼마나 자주 받아야 하는가 — 할 일이 있으면 10초, 없으면 60초. */
-export function schedulePollMs(entries: readonly PublicScheduleEntry[], nowMs: number): number {
-  return hasPendingWork(activeEntries(entries), toKstDateString(new Date(nowMs)))
-    ? SCOREBOARD_TIMING.livePollMs
-    : SCOREBOARD_TIMING.slowPollMs;
+/** 지금 일정을 얼마나 자주 받아야 하는가 — 진행 중 경기 5초, 진행 중 대회·오늘 할 일 10초, 모두 끝났으면 30초. */
+export function schedulePollMs(
+  entries: readonly PublicScheduleEntry[],
+  nowMs: number,
+  tournamentStatus?: string,
+): number {
+  const active = activeEntries(entries);
+  if (active.some((entry) => entry.status === 'live')) return SCOREBOARD_TIMING.liveMatchPollMs;
+  if (hasPendingWork(active, toKstDateString(new Date(nowMs))) || tournamentStatus === 'in_progress') {
+    return SCOREBOARD_TIMING.livePollMs;
+  }
+  return SCOREBOARD_TIMING.slowPollMs;
 }
 
 function isNotFound(error: unknown): boolean {
@@ -101,11 +108,11 @@ const INITIAL_DERIVED: Derived = {
 
 const INITIAL_CONNECTION = { failures: 0, frozenAtMs: null as number | null };
 
-function scheduleRefetchInterval(query: Query<ScoreboardSchedule>): number {
+function scheduleRefetchInterval(query: Query<ScoreboardSchedule>, tournamentStatus?: string): number {
   const data = query.state.data;
   // 실패 중이거나 아직 받은 적이 없으면 천천히 묻지 않는다 — 끊김을 빨리 알고 빨리 돌아온다.
   if (data === undefined || query.state.status === 'error') return SCOREBOARD_TIMING.livePollMs;
-  return schedulePollMs(data.entries, Date.now());
+  return schedulePollMs(data.entries, Date.now(), tournamentStatus);
 }
 
 /**
@@ -115,16 +122,6 @@ function scheduleRefetchInterval(query: Query<ScoreboardSchedule>): number {
 export function useScoreboardData(tournamentId: string, seed: V1TournamentDetail): ScoreboardData {
   const { v1Get } = useV1DataSource();
 
-  const scheduleQuery = useQuery({
-    queryKey: ['scoreboard', 'schedule', tournamentId],
-    queryFn: () => fetchScheduleAllPages(v1Get, tournamentId),
-    // 오프라인이면 요청을 멈추는 기본값으로는 실패가 세어지지 않아 끊김 안내가 나오지 않는다
-    networkMode: 'always',
-    retry: false,
-    refetchInterval: scheduleRefetchInterval,
-    refetchIntervalInBackground: true,
-  });
-
   const detailQuery = useQuery({
     queryKey: ['scoreboard', 'detail', tournamentId],
     queryFn: () => v1Get<V1TournamentDetail>(`/tournaments/${encodeURIComponent(tournamentId)}`),
@@ -133,6 +130,22 @@ export function useScoreboardData(tournamentId: string, seed: V1TournamentDetail
     networkMode: 'always',
     retry: false,
     refetchInterval: SCOREBOARD_TIMING.detailPollMs,
+    refetchIntervalInBackground: true,
+  });
+
+  const detailStatus = detailQuery.data?.status;
+  const refetchInterval = useCallback(
+    (query: Query<ScoreboardSchedule>) => scheduleRefetchInterval(query, detailStatus),
+    [detailStatus],
+  );
+
+  const scheduleQuery = useQuery({
+    queryKey: ['scoreboard', 'schedule', tournamentId],
+    queryFn: () => fetchScheduleAllPages(v1Get, tournamentId),
+    // 오프라인이면 요청을 멈추는 기본값으로는 실패가 세어지지 않아 끊김 안내가 나오지 않는다
+    networkMode: 'always',
+    retry: false,
+    refetchInterval,
     refetchIntervalInBackground: true,
   });
 

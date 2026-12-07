@@ -610,17 +610,34 @@ function ActiveLeaguesPanel({
 
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function AdminOverviewPage() {
-  const { data: inboxData, isPending: inboxPending, isError: inboxError, error: inboxErr, refetch: inboxRefetch } =
-    useV1AdminHubInbox();
-  const { data: overview, isPending, isError, refetch } = useV1AdminOverview();
+  const {
+    data: inboxData,
+    isPending: inboxPending,
+    isFetching: inboxFetching,
+    isError: inboxError,
+    error: inboxErr,
+    refetch: inboxRefetch,
+  } = useV1AdminHubInbox();
+  const { data: overview, isPending, isFetching: overviewFetching, isError, refetch } = useV1AdminOverview();
   const {
     data: opsSummary,
     isPending: opsPending,
+    isFetching: opsFetching,
     isError: opsError,
     refetch: opsRefetch,
   } = useV1AdminOpsSummary();
-  const { data: tournamentsData, isPending: tournamentsPending } = useV1AdminTournaments({ limit: 8 });
-  const { data: leaguesData, isPending: leaguesPending } = useV1AdminLeagueMatchList();
+  const {
+    data: tournamentsData,
+    isPending: tournamentsPending,
+    isFetching: tournamentsFetching,
+    refetch: tournamentsRefetch,
+  } = useV1AdminTournaments({ limit: 8 });
+  const {
+    data: leaguesData,
+    isPending: leaguesPending,
+    isFetching: leaguesFetching,
+    refetch: leaguesRefetch,
+  } = useV1AdminLeagueMatchList({ limit: 12 });
 
   const [viewTab, setViewTab] = useState<DashboardViewTab>('today');
   const [showNormalAlerts, setShowNormalAlerts] = useState(false);
@@ -642,10 +659,16 @@ export default function AdminOverviewPage() {
   const activeWarnings = warningItems.filter((item) => item.value > 0);
   const zeroWarnings = warningItems.filter((item) => item.value === 0);
 
+  const isRefreshing = Boolean(
+    inboxFetching || overviewFetching || opsFetching || tournamentsFetching || leaguesFetching,
+  );
+
   const handleRefreshAll = () => {
     void inboxRefetch();
     void refetch();
     void opsRefetch();
+    void tournamentsRefetch?.();
+    void leaguesRefetch?.();
   };
 
   return (
@@ -720,8 +743,9 @@ export default function AdminOverviewPage() {
           variant="ghost"
           size="sm"
           onClick={handleRefreshAll}
+          disabled={isRefreshing}
           aria-label="대시보드 새로고침"
-          icon={<RefreshCw size={13} aria-hidden="true" />}
+          icon={<RefreshCw size={13} aria-hidden="true" className={isRefreshing ? 'animate-spin' : undefined} />}
         >
           새로고침
         </AdminButton>

@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { Clock3, Move } from 'lucide-react';
 import { AdminButton } from '@/components/admin/admin-button';
-import { type BoardCard, type FieldColumn } from './ops-board-model';
+import { kstTimeLabel, type BoardCard, type FieldColumn } from './ops-board-model';
 import type { CalendarSlotTarget } from './ops-calendar-slot-sheet';
 
 interface OperationsTimelineProps {
@@ -230,9 +230,19 @@ export function OperationsTimeline({
   );
 
   // Scroll the calendar viewport to current time (or live match) on today, or earliest scheduled match on other days.
+  // Guarded with didAutoScrollRef so background polls never yank the operator's scroll position.
+  const didAutoScrollRef = useRef(false);
+  const prevDayKeyRef = useRef(dayKey);
+  if (prevDayKeyRef.current !== dayKey) {
+    prevDayKeyRef.current = dayKey;
+    didAutoScrollRef.current = false;
+  }
+
   useEffect(() => {
+    if (didAutoScrollRef.current) return;
     const scroller = bodyScrollRef.current;
     if (!scroller) return;
+    didAutoScrollRef.current = true;
     let focusMin: number;
     if (nowMinutes !== null) {
       const nowTarget = Math.max(startHour * 60, nowMinutes - 30);
@@ -244,15 +254,83 @@ export function OperationsTimeline({
     scroller.scrollTop = offsetPx;
   }, [dayKey, startHour, showFullDay, hourHeightPx]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (columns.length === 0) return null;
-
   const startMin = startHour * 60;
   const endMin = endHour * 60;
+
+  const positionedByColumn = useMemo(() => {
+    const grouped = new Map<string, BoardCard[]>();
+    for (const card of cards) {
+      const list = grouped.get(card.fieldKey);
+      if (list) list.push(card);
+      else grouped.set(card.fieldKey, [card]);
+    }
+    const result = new Map<string, PositionedEvent[]>();
+    for (const column of columns) {
+      const colCards = grouped.get(column.key) ?? [];
+      result.set(column.key, layoutColumnEvents(colCards, startMin, endMin, slotDurationMin, pxPerMin));
+    }
+    return result;
+  }, [cards, columns, startMin, endMin, slotDurationMin, pxPerMin]);
+
+  const subHourFractions = useMemo(
+    () =>
+      slotDurationMin === 15
+        ? [0.25, 0.5, 0.75]
+        : slotDurationMin <= 20
+          ? [1 / 3, 2 / 3]
+          : [0.5],
+    [slotDurationMin],
+  );
+
+  const handleColumnDragOver = useCallback(
+    (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
+      if (!canQuickEdit || !onRescheduleCard) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
+      setDropPreview((prev) => (prev?.fieldKey === fieldKey && prev.snapMin === snapMin ? prev : { fieldKey, snapMin }));
+    },
+    [canQuickEdit, onRescheduleCard, startMin, endMin, pxPerMin],
+  );
+
+  const handleColumnDragLeave = useCallback((e: DragEvent<HTMLDivElement>, fieldKey: string) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDropPreview((prev) => (prev?.fieldKey === fieldKey ? null : prev));
+  }, []);
+
+  const handleColumnDrop = useCallback(
+    (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
+      if (!canQuickEdit || !onRescheduleCard) return;
+      e.preventDefault();
+      const fixtureId = e.dataTransfer.getData('text/plain').trim();
+      const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
+      setDropPreview(null);
+      if (!fixtureId) return;
+      onRescheduleCard(fixtureId, { fieldKey, timeLabel: formatMinutes(snapMin) });
+    },
+    [canQuickEdit, onRescheduleCard, startMin, endMin, pxPerMin],
+  );
+
+  const handleColumnClick = useCallback(
+    (e: MouseEvent<HTMLDivElement>, column: FieldColumn) => {
+      if (!canQuickEdit || !onSlotClick) return;
+      if ((e.target as HTMLElement).closest('[data-calendar-event="true"]')) return;
+      const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
+      onSlotClick({ fieldKey: column.key, fieldName: column.name, timeLabel: formatMinutes(snapMin) });
+    },
+    [canQuickEdit, onSlotClick, startMin, endMin, pxPerMin],
+  );
+
+  const handleClearDropPreview = useCallback(() => setDropPreview(null), []);
+
+  if (columns.length === 0) return null;
+
   const totalHeightPx = hours.length * hourHeightPx;
 
   const scrollToNow = () => {
     const scroller = bodyScrollRef.current;
     if (!scroller || nowMinutes === null) return;
+    didAutoScrollRef.current = true;
     const targetMin = Math.max(startMin, nowMinutes - 30);
     const offsetPx = Math.max(0, Math.round((targetMin - startMin) * pxPerMin));
     scroller.scrollTop = offsetPx;
@@ -261,46 +339,6 @@ export function OperationsTimeline({
   const rowStyle: CSSProperties = {
     gridTemplateColumns: `${TIME_COLUMN_PX}px repeat(${columns.length}, minmax(${MIN_FIELD_COLUMN_PX}px, 1fr))`,
     minWidth: `${TIME_COLUMN_PX + ROW_PADDING_PX + columns.length * (MIN_FIELD_COLUMN_PX + COLUMN_GAP_PX)}px`,
-  };
-
-  const showNowLine = nowTimeLabel !== null && nowMinutes !== null && nowMinutes >= startMin && nowMinutes <= endMin;
-  const nowTopPx = showNowLine && nowMinutes !== null ? Math.round((nowMinutes - startMin) * pxPerMin) : 0;
-
-  const subHourFractions =
-    slotDurationMin === 15
-      ? [0.25, 0.5, 0.75]
-      : slotDurationMin <= 20
-        ? [1 / 3, 2 / 3]
-        : [0.5];
-
-  const handleColumnDragOver = (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
-    if (!canQuickEdit || !onRescheduleCard) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
-    setDropPreview((prev) => (prev?.fieldKey === fieldKey && prev.snapMin === snapMin ? prev : { fieldKey, snapMin }));
-  };
-
-  const handleColumnDragLeave = (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
-    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-    setDropPreview((prev) => (prev?.fieldKey === fieldKey ? null : prev));
-  };
-
-  const handleColumnDrop = (e: DragEvent<HTMLDivElement>, fieldKey: string) => {
-    if (!canQuickEdit || !onRescheduleCard) return;
-    e.preventDefault();
-    const fixtureId = e.dataTransfer.getData('text/plain').trim();
-    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
-    setDropPreview(null);
-    if (!fixtureId) return;
-    onRescheduleCard(fixtureId, { fieldKey, timeLabel: formatMinutes(snapMin) });
-  };
-
-  const handleColumnClick = (e: MouseEvent<HTMLDivElement>, column: FieldColumn) => {
-    if (!canQuickEdit || !onSlotClick) return;
-    if ((e.target as HTMLElement).closest('[data-calendar-event="true"]')) return;
-    const snapMin = snapPointerMinutes(e.clientY, e.currentTarget, startMin, endMin, pxPerMin);
-    onSlotClick({ fieldKey: column.key, fieldName: column.name, timeLabel: formatMinutes(snapMin) });
   };
 
   return (
@@ -394,115 +432,211 @@ export function OperationsTimeline({
             </div>
 
             {/* Court columns with hour background lines + positioned events + drag/click targets */}
-            {columns.map((column) => {
-              const colCards = cards.filter((card) => card.fieldKey === column.key);
-              const positioned = layoutColumnEvents(colCards, startMin, endMin, slotDurationMin, pxPerMin);
-              const colPreview = dropPreview?.fieldKey === column.key ? dropPreview.snapMin : null;
-              return (
-                <div
-                  key={column.key}
-                  role="cell"
-                  aria-label={canQuickEdit ? `${column.name} 시간표 (클릭하여 경기 배정)` : undefined}
-                  onDragOver={(e) => handleColumnDragOver(e, column.key)}
-                  onDragLeave={(e) => handleColumnDragLeave(e, column.key)}
-                  onDrop={(e) => handleColumnDrop(e, column.key)}
-                  onClick={(e) => handleColumnClick(e, column)}
-                  className={`relative min-w-0 border-r border-[var(--list-row-border)] pr-2 last:border-r-0 last:pr-0 ${
-                    canQuickEdit ? 'cursor-pointer' : ''
-                  }`}
-                >
-                  {/* Hour & sub-hour grid lines */}
-                  {hours.map((h, i) => (
-                    <div
-                      key={h}
-                      style={{ top: `${i * hourHeightPx}px`, height: `${hourHeightPx}px` }}
-                      className={`pointer-events-none absolute left-0 right-0 ${i > 0 ? 'border-t border-[var(--list-row-border)]' : ''}`}
-                    >
-                      {subHourFractions.map((frac) => (
-                        <div
-                          key={frac}
-                          style={{ top: `${Math.round(hourHeightPx * frac)}px` }}
-                          className="absolute left-0 right-0 border-t border-dashed border-[var(--list-row-border)]/70"
-                        />
-                      ))}
-                    </div>
-                  ))}
-
-                  {/* Drag-over drop preview */}
-                  {colPreview !== null ? (
-                    <div
-                      aria-hidden="true"
-                      style={{
-                        top: `${Math.round((colPreview - startMin) * pxPerMin) + 2}px`,
-                        height: `${Math.max(24, Math.round(SNAP_STEP_MIN * pxPerMin) - 4)}px`,
-                        left: '0px',
-                        right: '4px',
-                      }}
-                      className="pointer-events-none absolute z-10 flex items-center justify-center rounded-xl border border-dashed border-[var(--blue500)] bg-[var(--tint-blue)] px-2 text-[length:var(--font-size-micro)] font-bold tabular-nums text-[var(--blue700)]"
-                    >
-                      {formatMinutes(colPreview)} · {column.name}(으)로 이동
-                    </div>
-                  ) : null}
-
-                  {/* Event blocks */}
-                  {positioned.map((ev) => {
-                    const widthPct = 100 / ev.laneCount;
-                    const leftPct = ev.lane * widthPct;
-                    const canDrag = Boolean(
-                      canQuickEdit &&
-                        onRescheduleCard &&
-                        ev.card.state !== 'cancelled' &&
-                        ev.card.state !== 'result-done' &&
-                        ev.card.state !== 'result-void',
-                    );
-                    return (
-                      <div
-                        key={ev.card.fixtureId}
-                        data-calendar-event="true"
-                        draggable={canDrag}
-                        onDragStart={(e) => {
-                          if (!canDrag) return;
-                          e.dataTransfer.setData('text/plain', ev.card.fixtureId);
-                          e.dataTransfer.effectAllowed = 'move';
-                        }}
-                        onDragEnd={() => setDropPreview(null)}
-                        style={{
-                          top: `${ev.topPx}px`,
-                          height: `${ev.heightPx}px`,
-                          left: `${leftPct}%`,
-                          width: `calc(${widthPct}% - ${ev.laneCount > 1 ? 2 : 4}px)`,
-                        }}
-                        className={`absolute z-10 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                      >
-                        {renderCard(ev.card)}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
+            {columns.map((column) => (
+              <TimelineColumn
+                key={column.key}
+                column={column}
+                positioned={positionedByColumn.get(column.key) ?? EMPTY_POSITIONED}
+                colPreview={dropPreview?.fieldKey === column.key ? dropPreview.snapMin : null}
+                hours={hours}
+                hourHeightPx={hourHeightPx}
+                subHourFractions={subHourFractions}
+                startMin={startMin}
+                pxPerMin={pxPerMin}
+                canQuickEdit={canQuickEdit}
+                hasRescheduleCard={Boolean(onRescheduleCard)}
+                renderCard={renderCard}
+                onColumnDragOver={handleColumnDragOver}
+                onColumnDragLeave={handleColumnDragLeave}
+                onColumnDrop={handleColumnDrop}
+                onColumnClick={handleColumnClick}
+                onDragEnd={handleClearDropPreview}
+              />
+            ))}
 
             {/* Google Calendar style Current Time indicator */}
-            {showNowLine ? (
-              <div
-                role="separator"
-                aria-label={`지금 ${nowTimeLabel}`}
-                style={{ top: `${nowTopPx}px` }}
-                className="pointer-events-none absolute left-0 right-0 z-20 flex items-center"
-              >
-                <span
-                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-[var(--blue500)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold tabular-nums text-white shadow-sm"
-                  style={{ color: 'var(--static-white)' }}
-                >
-                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-white" />
-                  지금 {nowTimeLabel}
-                </span>
-                <span aria-hidden="true" className="h-0.5 flex-1 bg-[var(--blue500)]" />
-              </div>
-            ) : null}
+            <TimelineNowLine
+              nowTimeLabel={nowTimeLabel}
+              startMin={startMin}
+              endMin={endMin}
+              pxPerMin={pxPerMin}
+            />
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+const EMPTY_POSITIONED: PositionedEvent[] = [];
+
+interface TimelineColumnProps {
+  column: FieldColumn;
+  positioned: readonly PositionedEvent[];
+  colPreview: number | null;
+  hours: readonly number[];
+  hourHeightPx: number;
+  subHourFractions: readonly number[];
+  startMin: number;
+  pxPerMin: number;
+  canQuickEdit: boolean;
+  hasRescheduleCard: boolean;
+  renderCard: (card: BoardCard) => ReactNode;
+  onColumnDragOver: (e: DragEvent<HTMLDivElement>, fieldKey: string) => void;
+  onColumnDragLeave: (e: DragEvent<HTMLDivElement>, fieldKey: string) => void;
+  onColumnDrop: (e: DragEvent<HTMLDivElement>, fieldKey: string) => void;
+  onColumnClick: (e: MouseEvent<HTMLDivElement>, column: FieldColumn) => void;
+  onDragEnd: () => void;
+}
+
+const TimelineColumn = memo(function TimelineColumn({
+  column,
+  positioned,
+  colPreview,
+  hours,
+  hourHeightPx,
+  subHourFractions,
+  startMin,
+  pxPerMin,
+  canQuickEdit,
+  hasRescheduleCard,
+  renderCard,
+  onColumnDragOver,
+  onColumnDragLeave,
+  onColumnDrop,
+  onColumnClick,
+  onDragEnd,
+}: TimelineColumnProps) {
+  return (
+    <div
+      role="cell"
+      aria-label={canQuickEdit ? `${column.name} 시간표 (클릭하여 경기 배정)` : undefined}
+      onDragOver={(e) => onColumnDragOver(e, column.key)}
+      onDragLeave={(e) => onColumnDragLeave(e, column.key)}
+      onDrop={(e) => onColumnDrop(e, column.key)}
+      onClick={(e) => onColumnClick(e, column)}
+      className={`relative min-w-0 border-r border-[var(--list-row-border)] pr-2 last:border-r-0 last:pr-0 ${
+        canQuickEdit ? 'cursor-pointer' : ''
+      }`}
+    >
+      {/* Hour & sub-hour grid lines */}
+      {hours.map((h, i) => (
+        <div
+          key={h}
+          style={{ top: `${i * hourHeightPx}px`, height: `${hourHeightPx}px` }}
+          className={`pointer-events-none absolute left-0 right-0 ${i > 0 ? 'border-t border-[var(--list-row-border)]' : ''}`}
+        >
+          {subHourFractions.map((frac) => (
+            <div
+              key={frac}
+              style={{ top: `${Math.round(hourHeightPx * frac)}px` }}
+              className="absolute left-0 right-0 border-t border-dashed border-[var(--list-row-border)]/70"
+            />
+          ))}
+        </div>
+      ))}
+
+      {/* Drag-over drop preview */}
+      {colPreview !== null ? (
+        <div
+          aria-hidden="true"
+          style={{
+            top: `${Math.round((colPreview - startMin) * pxPerMin) + 2}px`,
+            height: `${Math.max(24, Math.round(SNAP_STEP_MIN * pxPerMin) - 4)}px`,
+            left: '0px',
+            right: '4px',
+          }}
+          className="pointer-events-none absolute z-10 flex items-center justify-center rounded-xl border border-dashed border-[var(--blue500)] bg-[var(--tint-blue)] px-2 text-[length:var(--font-size-micro)] font-bold tabular-nums text-[var(--blue700)]"
+        >
+          {formatMinutes(colPreview)} · {column.name}(으)로 이동
+        </div>
+      ) : null}
+
+      {/* Event blocks */}
+      {positioned.map((ev) => {
+        const widthPct = 100 / ev.laneCount;
+        const leftPct = ev.lane * widthPct;
+        const canDrag = Boolean(
+          canQuickEdit &&
+            hasRescheduleCard &&
+            ev.card.state !== 'cancelled' &&
+            ev.card.state !== 'result-done' &&
+            ev.card.state !== 'result-void',
+        );
+        return (
+          <div
+            key={ev.card.fixtureId}
+            data-calendar-event="true"
+            draggable={canDrag}
+            onDragStart={(e) => {
+              if (!canDrag) return;
+              e.dataTransfer.setData('text/plain', ev.card.fixtureId);
+              e.dataTransfer.effectAllowed = 'move';
+            }}
+            onDragEnd={onDragEnd}
+            style={{
+              top: `${ev.topPx}px`,
+              height: `${ev.heightPx}px`,
+              left: `${leftPct}%`,
+              width: `calc(${widthPct}% - ${ev.laneCount > 1 ? 2 : 4}px)`,
+            }}
+            className={`absolute z-10 ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}
+          >
+            {renderCard(ev.card)}
+          </div>
+        );
+      })}
+    </div>
+  );
+});
+
+function TimelineNowLine({
+  nowTimeLabel,
+  startMin,
+  endMin,
+  pxPerMin,
+}: {
+  nowTimeLabel: string | null;
+  startMin: number;
+  endMin: number;
+  pxPerMin: number;
+}) {
+  const [liveState, setLiveState] = useState<{ base: string | null; label: string | null }>({
+    base: nowTimeLabel,
+    label: nowTimeLabel,
+  });
+
+  useEffect(() => {
+    setLiveState({ base: nowTimeLabel, label: nowTimeLabel });
+    if (nowTimeLabel === null) return;
+    const timer = setInterval(() => {
+      setLiveState({ base: nowTimeLabel, label: kstTimeLabel(new Date().toISOString()) });
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [nowTimeLabel]);
+
+  const activeLabel = liveState.base === nowTimeLabel ? liveState.label : nowTimeLabel;
+  const nowMinutes = parseMinutes(activeLabel);
+  if (activeLabel === null || nowMinutes === null || nowMinutes < startMin || nowMinutes > endMin) {
+    return null;
+  }
+  const nowTopPx = Math.round((nowMinutes - startMin) * pxPerMin);
+
+  return (
+    <div
+      role="separator"
+      aria-label={`지금 ${activeLabel}`}
+      style={{ top: `${nowTopPx}px` }}
+      className="pointer-events-none absolute left-0 right-0 z-20 flex items-center"
+    >
+      <span
+        className="ml-1 inline-flex items-center gap-1 rounded-full bg-[var(--blue500)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold tabular-nums text-white shadow-sm"
+        style={{ color: 'var(--static-white)' }}
+      >
+        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-white" />
+        지금 {activeLabel}
+      </span>
+      <span aria-hidden="true" className="h-0.5 flex-1 bg-[var(--blue500)]" />
     </div>
   );
 }

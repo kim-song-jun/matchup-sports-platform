@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installViewport } from '@/test/viewport';
 import { makeBracket, makeFixture, makeGame, makeGroup, makeRegistration, makeSlot } from '@/test/bracket-canvas-fixtures';
@@ -58,7 +58,11 @@ function Screen({ view }: { view: View }) {
     tournamentId: 't-1', tournament, registrations, registrationsState, canWrite: true, role: 'PLATFORM_OPS',
     showToast: vi.fn(), controls, view, onAssignmentModeChange: vi.fn(),
   });
+  const addFixtureAction = tools.menus.match.find((item) => item.key === 'add-fixture');
+  const templateAction = tools.menus.match.find((item) => item.key === 'template');
   return <>
+    <button type="button" onClick={() => addFixtureAction?.onSelect?.()}>open-tools</button>
+    <button type="button" onClick={() => templateAction?.onSelect?.()}>open-template</button>
     {tools.dialogs}
     {view === 'canvas'
       ? <BracketCanvasWorkspace tournamentId="t-1" format="knockout" registrations={registrations} registrationsState={registrationsState} canWrite showToast={vi.fn()} controls={controls} />
@@ -84,15 +88,19 @@ beforeEach(() => {
 afterEach(() => { cleanup(); restore?.(); });
 
 describe('경기 열기 요청은 그림 보기에서 낸 것만 그림이 연다', () => {
-  it('그림 보기에서 새 경기를 만들면 그 경기의 패널이 열린다', () => {
+  it('그림 보기에서 새 경기를 만들면 그 경기의 패널이 열린다', async () => {
     mount('canvas');
     expect(screen.queryByTestId('panel')).not.toBeInTheDocument();
+    act(() => screen.getByRole('button', { name: 'open-tools' }).click());
+    await waitFor(() => expect(mocks.tools).not.toBeNull());
     act(() => mocks.tools!.onFixtureCreated('f2'));
     expect(screen.getByTestId('panel')).toHaveTextContent('f2');
   });
 
-  it('목록 보기에서 만든 경기는 나중에 그림으로 돌아와도 패널을 열지 않는다', () => {
+  it('목록 보기에서 만든 경기는 나중에 그림으로 돌아와도 패널을 열지 않는다', async () => {
     const view = mount('list');
+    act(() => screen.getByRole('button', { name: 'open-tools' }).click());
+    await waitFor(() => expect(mocks.tools).not.toBeNull());
     act(() => mocks.tools!.onFixtureCreated('f2'));
     view.switchTo('canvas');
     expect(screen.getByTestId('bracket-canvas-area')).toBeInTheDocument();
@@ -101,12 +109,16 @@ describe('경기 열기 요청은 그림 보기에서 낸 것만 그림이 연�
 
   it('그림에서 템플릿을 적용하면 번호가 가장 앞선 경기가 열린다', async () => {
     mount('canvas');
+    act(() => screen.getByRole('button', { name: 'open-template' }).click());
+    await waitFor(() => expect(mocks.template).not.toBeNull());
     await act(async () => { mocks.template!.onApplied(); });
     expect(screen.getByTestId('panel')).toHaveTextContent('f1');
   });
 
   it('목록에서 템플릿을 적용하면 그림으로 돌아와도 패널이 열리지 않는다', async () => {
     const view = mount('list');
+    act(() => screen.getByRole('button', { name: 'open-template' }).click());
+    await waitFor(() => expect(mocks.template).not.toBeNull());
     await act(async () => { mocks.template!.onApplied(); });
     view.switchTo('canvas');
     expect(screen.queryByTestId('panel')).not.toBeInTheDocument();
@@ -116,6 +128,8 @@ describe('경기 열기 요청은 그림 보기에서 낸 것만 그림이 연�
     let finish: (value: { data: unknown }) => void = () => {};
     mocks.bracket.refetch.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     const view = mount('canvas');
+    act(() => screen.getByRole('button', { name: 'open-template' }).click());
+    await waitFor(() => expect(mocks.template).not.toBeNull());
     act(() => mocks.template!.onApplied());
     view.switchTo('list');
     await act(async () => { finish({ data: bracket }); });

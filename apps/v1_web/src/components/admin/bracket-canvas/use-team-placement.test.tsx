@@ -33,6 +33,7 @@ describe('useTeamPlacement', () => {
     expect(mocks.assign).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith('다른 조에 있는 팀은 이 조에 넣을 수 없어요. 그 조에서 먼저 빼 주세요.', 'error');
     placement.placeIntoSlot('sa', 'r1');
+    act(() => mocks.assign.mock.calls[0][1].onSuccess());
     placement.placeIntoSlot('sa', 'r3');
     expect(mocks.assign).toHaveBeenCalledTimes(2);
     expect(mocks.assign).toHaveBeenCalledWith({ slotId: 'sa', registrationId: 'r3' }, expect.any(Object));
@@ -87,6 +88,7 @@ describe('useTeamPlacement', () => {
       { slotId: 's2', registrationId: 'r1', swapSlotId: 's1', expectedRegistrationId: 'r2' },
       expect.any(Object),
     );
+    act(() => mocks.assign.mock.calls[0][1].onSuccess());
     placement.placeIntoSlot('s3', 'r2');
     expect(mocks.assign).toHaveBeenLastCalledWith(
       { slotId: 's3', registrationId: 'r2', swapSlotId: 's2', expectedRegistrationId: null },
@@ -136,5 +138,29 @@ describe('useTeamPlacement', () => {
       { expectedRevision: 4, poolKey: 'p1', registrationIds: ['r2', 'r1'], sourceVersion: 'sv-9', draft: true, reason: '캔버스 팀 배정' },
       expect.any(Object),
     );
+  });
+
+  it('진행 중인 자리·경기에 대한 중복 클릭·드롭은 무시하고, 다른 자리는 막지 않으며, 완료 후에는 다시 받는다', () => {
+    const placement = setup();
+    placement.placeIntoSlot('sa', 'r1');
+    placement.placeIntoSlot('sa', 'r3');
+    expect(mocks.assign).toHaveBeenCalledTimes(1);
+
+    // 다른 자리는 동시에 진행할 수 있다.
+    placement.placeIntoSlot('sf', 'r3');
+    expect(mocks.assign).toHaveBeenCalledTimes(2);
+
+    // 실패로 끝나도 잠금이 풀려 다시 시도할 수 있다.
+    act(() => mocks.assign.mock.calls[0][1].onError(new Error('network')));
+    placement.placeIntoSlot('sa', 'r3');
+    expect(mocks.assign).toHaveBeenCalledTimes(3);
+
+    // 직접 배정(같은 경기·사이드) 중복도 막고, 완료되면 다시 열린다.
+    placement.placeDirect('ft', 'HOME', 'r3');
+    placement.placeDirect('ft', 'HOME', 'r4');
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+    act(() => mocks.update.mock.calls[0][1].onSuccess());
+    placement.placeDirect('ft', 'HOME', 'r4');
+    expect(mocks.update).toHaveBeenCalledTimes(2);
   });
 });

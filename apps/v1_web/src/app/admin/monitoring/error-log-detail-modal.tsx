@@ -234,10 +234,10 @@ export function ErrorLogDetailModal({ id, open, onClose }: ErrorLogDetailModalPr
           {/* Body */}
           <div className="overflow-y-auto px-5 py-5 flex flex-col gap-6">
             {isLoading && (
-              <p className="text-sm text-[var(--text-muted)]">불러오는 중…</p>
+              <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">불러오는 중…</p>
             )}
             {isError && (
-              <p className="text-sm text-[var(--red700)]">
+              <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)]">
                 {extractErrorMessage(error, '에러 상세를 불러오지 못했어요.')}
               </p>
             )}

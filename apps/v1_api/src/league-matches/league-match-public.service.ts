@@ -4,8 +4,9 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type V1LeaguePromotionKind } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { PUBLIC_COMPETITION_WHERE } from '../common/competition/competition-visibility';
 import { isParticipantPubliclyEligible, isRankedRecordHiddenByEligibility, loadParticipantConsentEligibility } from '../games/public-records/public-consent';
 import { isPublicLiveEnabled } from '../games/public-records/public-live-flag';
 import { LEAGUE_STATE_PRIORITY_ORDER, paginateByStatePriority, sortMyLeaguesByState } from './league-lifecycle-rules';
@@ -24,6 +25,7 @@ import {
   leagueFixtureListOrder,
   LEAGUE_FIXTURE_LIST_SELECT,
   publicLeagueFixtureListWhere,
+  publicLeaguesFixtureListWhere,
   toLeagueFixtureList,
 } from './league-fixture-list-source';
 import {
@@ -33,7 +35,7 @@ import {
 } from '../tournaments/league-competition-mirror';
 import { LEAGUE_TIE_BREAK_ORDER } from './league-tie-break';
 import type { LeagueState } from './league-state';
-import { findPublicTournamentOnSurface } from '../tournaments/tournament-surface-lookup';
+import { findPublicTournamentOnSurface, tournamentKindCondition } from '../tournaments/tournament-surface-lookup';
 import { isRegistrationWindowOpen } from '../tournaments/registration-window';
 import { TOURNAMENT_VENUE_SELECT, tournamentVenueSnapshot } from '../places/tournament-venue';
 import { CAPACITY_HOLD_STATUSES, countPendingCapacityReservations, isCapacityFull } from '../tournaments/registration-capacity';
@@ -349,18 +351,11 @@ export class LeagueMatchPublicService {
     // 메모리 정렬로 충분하다. 규칙과 근거는 sortMyLeaguesByState 참고.
     const ordered = sortMyLeaguesByState(leagues);
 
-    // 감사 보통 — "우리 팀 몇 등?" / "다음 경기 언제?" 가 없어서 참가 중인 리그마다
-    // 상세로 들어가야 했다. draft 리그(대진이 아직 없는 상태 -- V1League.state 는
-    // "draft -> active 는 대진 생성 시"의 정확한 투영이다, league-lifecycle-rules.ts 참고)는
-    // 순위·다음 경기 자체가 존재할 수 없어 계산에서 아예 뺀다 -- N+1 을 줄이는 첫 단계.
-    // 남은 리그(active/completed)에 대해서만 standings() 를 병렬 호출한다: 이 목록은
-    // 사용자의 소속 팀 수가 상한이고 페이지네이션이 없어(위 listMine 문서 참고) 최악의
-    // 경우에도 "팀 수" 규모지 "전체 리그 수" 규모가 아니다. standings() 가 이미 계산해
-    // 둔 pendingFixtures 를 다음 경기 후보로 그대로 재사용한다 -- "다음 경기"만을 위한
-    // 별도 쿼리를 새로 만들면 리그당 왕복이 하나 더 늘어난다.
+    // draft 리그(대진이 아직 없는 상태 -- V1League.state 는 "draft -> active 는 대진 생성 시"의
+    // 정확한 투영이다, league-lifecycle-rules.ts 참고)는 순위·다음 경기 자체가 존재할 수 없어
+    // 계산에서 뺀다. 남은 리그(active/completed)는 standingsBatch() 로 IN 배치 조회해 N+1 을 없앤다.
     const computable = ordered.filter((league) => league.state !== 'draft');
-    const standingsResults = await Promise.all(computable.map((league) => this.standings(league.id)));
-    const standingsByLeagueId = new Map(computable.map((league, index) => [league.id, standingsResults[index]]));
+    const standingsByLeagueId = await this.standingsBatch(computable.map((league) => league.id));
     // 감사 L-E finding 6 — 아래 nextFixture 선택에서 "아직 시작 안 한 대진"만 후보로
     // 삼기 위한 기준 시각. map 클로저 밖에서 한 번만 고정해 항목마다 값이 흔들리지 않게 한다.
     const now = new Date();
@@ -604,7 +599,6 @@ export class LeagueMatchPublicService {
 
   async standings(leagueId: string) {
     const league = await this.loadLeague(leagueId);
-    const teamIds = league.teams.map((entry) => entry.teamId);
     const teamMatches = await this.prisma.v1TeamMatch.findMany({
       where: publicLeagueFixtureListWhere(leagueId),
       select: {
@@ -637,6 +631,131 @@ export class LeagueMatchPublicService {
         });
     const factByGameId = new Map(facts.map((fact) => [fact.gameId, fact]));
 
+    const promotions = await this.prisma.v1LeaguePromotion.findMany({
+      where: { fromLeagueId: league.id },
+      select: { teamId: true, kind: true, toTier: true },
+    });
+
+    return this.computeStandingsResult({ league, teamMatches, factByGameId, promotions });
+  }
+
+  async standingsBatch(leagueIds: readonly string[]) {
+    const uniqueIds = [...new Set(leagueIds)];
+    if (uniqueIds.length === 0) {
+      return new Map<string, ReturnType<LeagueMatchPublicService['computeStandingsResult']>>();
+    }
+
+    const [leagueRows, teamMatches, promotions] = await Promise.all([
+      this.prisma.v1Tournament.findMany({
+        where: {
+          AND: [
+            tournamentKindCondition(['regular_league']),
+            PUBLIC_COMPETITION_WHERE,
+            { id: { in: uniqueIds }, deletedAt: null },
+          ],
+        },
+        select: {
+          id: true,
+          status: true,
+          tier: true,
+          registrations: {
+            where: { status: 'confirmed' },
+            select: { teamId: true, team: { select: { name: true, profile: { select: { logoUrl: true } } } } },
+          },
+          series: { select: { id: true, title: true, tierCount: true, promotionRuleJson: true } },
+        },
+      }),
+      this.prisma.v1TeamMatch.findMany({
+        where: publicLeaguesFixtureListWhere(uniqueIds),
+        select: {
+          id: true,
+          leagueId: true,
+          hostTeamId: true,
+          approvedApplicantTeamId: true,
+          startAt: true,
+          status: true,
+          game: { select: { id: true, currentOfficialRevisionId: true, currentOfficialRevision: { select: { state: true } } } },
+        },
+      }),
+      this.prisma.v1LeaguePromotion.findMany({
+        where: { fromLeagueId: { in: uniqueIds } },
+        select: { fromLeagueId: true, teamId: true, kind: true, toTier: true },
+      }),
+    ]);
+
+    const currentRevisionIds = teamMatches
+      .map((tm) => tm.game?.currentOfficialRevisionId ?? null)
+      .filter((id): id is string => id !== null);
+    const facts = currentRevisionIds.length === 0
+      ? []
+      : await this.prisma.v1GameOfficialFact.findMany({
+          where: { revisionId: { in: currentRevisionIds } },
+          select: { gameId: true, homeScore: true, awayScore: true },
+        });
+    const factByGameId = new Map(facts.map((fact) => [fact.gameId, fact]));
+
+    const teamMatchesByLeagueId = new Map<string, typeof teamMatches>();
+    for (const tm of teamMatches) {
+      if (tm.leagueId === null) continue;
+      const list = teamMatchesByLeagueId.get(tm.leagueId) ?? [];
+      list.push(tm);
+      teamMatchesByLeagueId.set(tm.leagueId, list);
+    }
+
+    const promotionsByLeagueId = new Map<string, typeof promotions>();
+    for (const row of promotions) {
+      const list = promotionsByLeagueId.get(row.fromLeagueId) ?? [];
+      list.push(row);
+      promotionsByLeagueId.set(row.fromLeagueId, list);
+    }
+
+    const results = new Map<string, ReturnType<LeagueMatchPublicService['computeStandingsResult']>>();
+    for (const row of leagueRows) {
+      results.set(
+        row.id,
+        this.computeStandingsResult({
+          league: {
+            id: row.id,
+            tier: row.tier,
+            state: LEAGUE_STATE_BY_STATUS[row.status],
+            teams: row.registrations,
+            series: row.series,
+          },
+          teamMatches: teamMatchesByLeagueId.get(row.id) ?? [],
+          factByGameId,
+          promotions: promotionsByLeagueId.get(row.id) ?? [],
+        }),
+      );
+    }
+    return results;
+  }
+
+  private computeStandingsResult(input: {
+    league: {
+      id: string;
+      tier: number | null;
+      state: LeagueState;
+      teams: ReadonlyArray<{ teamId: string; team: { name: string; profile: { logoUrl: string | null } | null } }>;
+      series: { id: string; title: string; tierCount: number; promotionRuleJson: Prisma.JsonValue | null } | null;
+    };
+    teamMatches: ReadonlyArray<{
+      id: string;
+      hostTeamId: string | null;
+      approvedApplicantTeamId: string | null;
+      startAt: Date | null;
+      status: string;
+      game: {
+        id: string;
+        currentOfficialRevisionId: string | null;
+        currentOfficialRevision: { state: string } | null;
+      } | null;
+    }>;
+    factByGameId: ReadonlyMap<string, { gameId: string; homeScore: number; awayScore: number }>;
+    promotions: ReadonlyArray<{ teamId: string; kind: V1LeaguePromotionKind; toTier: number }>;
+  }) {
+    const { league, teamMatches, factByGameId, promotions } = input;
+    const teamIds = league.teams.map((entry) => entry.teamId);
+
     // 분류 규칙(취소·VOID·pending·confirmed)은 `league-standings-source.ts` 로 뽑았다 —
     // 통합 화면의 `getOverallStandings` 가 거울 행에서 **같은 계산**을 해야 하는데, 여기 두면
     // 두 벌이 되고 한쪽만 고쳐지는 날이 온다. 규칙의 근거(R8 · 감사 L-E)는 그 파일 주석에 있다.
@@ -666,10 +785,6 @@ export class LeagueMatchPublicService {
     // 에는 전부 null 이라 순위표 모양이 바뀌지 않는다.
     // 어드민 전용 필드(computedKind/overriddenByAdmin/overrideNote/결정자)는 노출하지 않는다 --
     // "왜 규칙과 다르게 조정했는지"는 운영 판단이라 공개 대상이 아니다(153 Security Notes).
-    const promotions = await this.prisma.v1LeaguePromotion.findMany({
-      where: { fromLeagueId: league.id },
-      select: { teamId: true, kind: true, toTier: true },
-    });
     const promotionByTeamId = new Map(promotions.map((row) => [row.teamId, row]));
     const promotionDecided = promotions.length > 0;
 

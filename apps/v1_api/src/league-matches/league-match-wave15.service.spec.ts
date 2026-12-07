@@ -229,6 +229,13 @@ function createWave15Harness(options?: {
 
   let lastCreatedGameTeamMatchId: string | null = null;
 
+  const configVersionFindUnique = jest.fn(async () => ({
+    id: 'config-1',
+    status: 'ACTIVE',
+    periods: options?.configPeriods === undefined ? [{ durationMinutes: 20 }, { durationMinutes: 20 }] : options.configPeriods,
+    visibility: { mode: 'live' },
+    lineup: null,
+  }));
   const tx: Record<string, unknown> = {
     v1Tournament: {
       findFirst: jest.fn(async () => ({ ...state.league, registrations: confirmedTeams.map((c) => ({ teamId: c.teamId })) })),
@@ -250,13 +257,7 @@ function createWave15Harness(options?: {
     },
     v1CompetitionConfigVersion: {
       findFirst: jest.fn(async () => ({ id: 'config-1' })),
-      findUnique: jest.fn(async () => ({
-        id: 'config-1',
-        status: 'ACTIVE',
-        periods: options?.configPeriods === undefined ? [{ durationMinutes: 20 }, { durationMinutes: 20 }] : options.configPeriods,
-        visibility: { mode: 'live' },
-        lineup: null,
-      })),
+      findUnique: configVersionFindUnique,
     },
     v1TournamentRegistration: {
       findMany: jest.fn(async (args: { where: { id?: { in: string[] }; teamId?: { in: string[] }; players?: { none: object } } }) => {
@@ -441,18 +442,27 @@ function createWave15Harness(options?: {
           (row) => row.teamId === where.teamId_teamMatchId.teamId && row.teamMatchId === where.teamId_teamMatchId.teamMatchId,
         ) ?? null,
       ),
-      findMany: jest.fn(async ({ where }: { where: { teamMatchId: string; state?: string } }) =>
-        state.schedules.filter((row) => row.teamMatchId === where.teamMatchId && (where.state === undefined || row.state === where.state)),
+      findMany: jest.fn(async ({ where }: { where: { teamMatchId: string | { in: string[] }; state?: string } }) =>
+        state.schedules.filter((row) => {
+          const matchOk = typeof where.teamMatchId === 'string'
+            ? row.teamMatchId === where.teamMatchId
+            : where.teamMatchId.in.includes(row.teamMatchId);
+          return matchOk && (where.state === undefined || row.state === where.state);
+        }),
       ),
       update: jest.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const row = state.schedules.find((item) => item.id === where.id)!;
         Object.assign(row, { ...data, version: row.version + 1 });
         return row;
       }),
-      updateMany: jest.fn(async ({ where, data }: { where: { teamMatchId: string; state?: string; teamId?: { notIn: string[] } }; data: Record<string, unknown> }) => {
+      updateMany: jest.fn(async ({ where, data }: { where: { id?: { in: string[] }; teamMatchId?: string | { in: string[] }; state?: string; teamId?: { notIn: string[] } }; data: Record<string, unknown> }) => {
         let count = 0;
         for (const row of state.schedules) {
-          if (row.teamMatchId !== where.teamMatchId) continue;
+          if (where.id?.in && !where.id.in.includes(row.id)) continue;
+          if (where.teamMatchId !== undefined) {
+            if (typeof where.teamMatchId === 'string' && row.teamMatchId !== where.teamMatchId) continue;
+            if (typeof where.teamMatchId === 'object' && !where.teamMatchId.in.includes(row.teamMatchId)) continue;
+          }
           if (where.state !== undefined && row.state !== where.state) continue;
           if (where.teamId?.notIn && where.teamId.notIn.includes(row.teamId)) continue;
           Object.assign(row, { ...data, version: row.version + 1 });
@@ -461,16 +471,23 @@ function createWave15Harness(options?: {
         return { count };
       }),
     },
+    v1ScheduleGuestRecruitment: {
+      updateMany: jest.fn(async () => ({ count: 0 })),
+    },
     v1TeamMatchApplication: {
       create: jest.fn(async ({ data }: { data: { teamMatchId: string; applicantTeamId: string; status: string } }) => {
         const row: FakeApplication = { teamMatchId: data.teamMatchId, applicantTeamId: data.applicantTeamId, status: data.status, withdrawnAt: null };
         state.applications.push(row);
         return row;
       }),
-      updateMany: jest.fn(async ({ where, data }: { where: { teamMatchId: string; applicantTeamId?: string; status?: string }; data: Partial<FakeApplication> }) => {
+      updateMany: jest.fn(async ({ where, data }: { where: { teamMatchId: string | { in: string[] }; applicantTeamId?: string; status?: string }; data: Partial<FakeApplication> }) => {
         let count = 0;
         for (const row of state.applications) {
-          if (row.teamMatchId !== where.teamMatchId) continue;
+          if (typeof where.teamMatchId === 'string') {
+            if (row.teamMatchId !== where.teamMatchId) continue;
+          } else if (!where.teamMatchId.in.includes(row.teamMatchId)) {
+            continue;
+          }
           if (where.applicantTeamId !== undefined && row.applicantTeamId !== where.applicantTeamId) continue;
           if (where.status !== undefined && row.status !== where.status) continue;
           Object.assign(row, data);
@@ -763,7 +780,7 @@ function createWave15Harness(options?: {
     return module.get(LeagueMatchAdminService);
   };
 
-  return { state, createService };
+  return { state, configVersionFindUnique, createService };
 }
 
 describe('LeagueMatchAdminService Wave 15 behaviors', () => {
@@ -1184,5 +1201,28 @@ describe('LeagueMatchAdminService Wave 15 behaviors', () => {
 
     expect(service.resetFixtures).toHaveBeenCalledWith(adminUser, 'league-1');
     expect(service.swapFixtureSides).toHaveBeenCalledWith(adminUser, 'league-1', 'tm-1');
+  });
+
+  it('applyTemplate: 경기 수만큼 반복하지 않고 v1CompetitionConfigVersion 을 배치당 한 번만 조회한다', async () => {
+    const { configVersionFindUnique, createService } = createWave15Harness();
+    const service = await createService();
+
+    const result = await service.applyTemplate(adminUser, 'league-1', {
+      teamCount: 4,
+      legs: 1,
+      registrationIds: [REG_A, REG_B, null, null],
+      schedule: { dates: ['2030-08-01', '2030-08-08', '2030-08-15'], time: '19:00' },
+    });
+
+    expect(result.fixtures).toBe(6);
+    const configFindUniqueCalls = configVersionFindUnique.mock.calls as unknown as Array<
+      [{ select?: { lineup?: boolean; periods?: boolean } }]
+    >;
+    const hoistedConfigCalls = configFindUniqueCalls.filter(
+      ([args]) => args?.select?.lineup === true && args?.select?.periods === true,
+    );
+    expect(hoistedConfigCalls).toHaveLength(1);
+    // 호이스트된 1회 조회 + GamesService.createFromSourceInTransaction 내부 경기별 6회 = 총 7회
+    expect(configVersionFindUnique).toHaveBeenCalledTimes(7);
   });
 });

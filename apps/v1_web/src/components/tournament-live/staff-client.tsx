@@ -328,7 +328,7 @@ function TournamentFieldsSection({
             placeholder="예: 구장 1, A구장"
             aria-invalid={isDuplicateName}
             aria-describedby={isDuplicateName ? 'tournament-field-name-duplicate' : undefined}
-            className="min-h-[44px] flex-none sm:flex-1 sm:min-w-0 px-3 text-base sm:text-sm bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20 transition-colors disabled:opacity-50"
+            className="min-h-[44px] flex-none sm:flex-1 sm:min-w-0 px-3 text-[length:var(--font-size-input)] sm:text-[length:var(--font-size-body-sm)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20 transition-colors disabled:opacity-50"
           />
           <AdminButton
             type="submit"
@@ -510,7 +510,7 @@ export function StaffClient({ tournamentId }: Props) {
           {/* ── 데스크톱 표 (lg+) ────────────────────────────────────── */}
           <div className="hidden lg:block bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-max min-w-full text-sm text-[var(--text-body)]">
+              <table className="w-max min-w-full text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
                 <thead className="sticky top-0 bg-[var(--card-surface)] border-b border-[var(--list-row-border)]">
                   <tr>
                     <th scope="col" className="px-4 py-3 text-left font-semibold text-[var(--text-muted)] text-[length:var(--font-size-caption)]">

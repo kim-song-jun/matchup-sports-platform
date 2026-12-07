@@ -619,6 +619,39 @@ describe('TeamMembersPageView — 보낸 초대 목록', () => {
 });
 
 describe('TeamFormPageView', () => {
+  function duesFeeModel(duesFee: TeamFormViewModel['duesFee']): TeamFormViewModel {
+    return {
+      mode: 'edit',
+      duesFee,
+      team: {
+        name: '성수 풋살 크루', logoUrl: null, coverImageUrl: null, sport: '풋살', region: '서울 성동구',
+        description: '', sports: ['풋살'], city: '서울', county: '성동구', level: '', genderRule: '성별 무관',
+        activityDays: [], activityFrequency: '', activityTimeSlots: [], activityTypes: [], activityMemo: '', capacity: 12,
+        membershipFee: 20000,
+      },
+      form: {
+        sportId: 'sport-1', regionId: 'region-1', regions: [{ id: 'region-1', name: '서울 성동구' }],
+        sports: [{ id: 'sport-1', name: '풋살' }], joinPolicy: 'approval_required', onFieldChange: vi.fn(),
+        onSportChange: vi.fn(), onRegionChange: vi.fn(), onJoinPolicyChange: vi.fn(), onSubmit: vi.fn(),
+      },
+    };
+  }
+
+  it('회비 관리를 시작한 팀의 팀장은 「없음」 없이 금액만 바꾸고, 회비 탭도 같이 바뀐다고 알린다', () => {
+    rtlRender(<TeamFormPageView model={duesFeeModel({ canChange: true })} teamId="team-1" />);
+    const input = screen.getByLabelText('월 회비(원)');
+    expect(input).toHaveValue('20,000');
+    expect(input).toBeEnabled();
+    expect(screen.queryByRole('group', { name: '회비 선택' })).toBeNull();
+    expect(screen.getByText('회비 관리 중이라 바꾸면 회비 탭의 월 회비도 같이 바뀌어요.')).toBeInTheDocument();
+  });
+
+  it('회비 관리를 시작한 팀의 매니저에게는 월 회비 칸이 잠긴다', () => {
+    rtlRender(<TeamFormPageView model={duesFeeModel({ canChange: false })} teamId="team-1" />);
+    expect(screen.getByLabelText('월 회비(원)')).toBeDisabled();
+    expect(screen.getByText('회비 관리 중이라 월 회비는 팀장만 바꿀 수 있어요.')).toBeInTheDocument();
+  });
+
   it('keeps an existing team with no saved logo visually consistent across picker and card preview', () => {
     const model: TeamFormViewModel = {
       mode: 'edit',

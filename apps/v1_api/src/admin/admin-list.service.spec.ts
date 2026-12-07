@@ -170,6 +170,7 @@ describe('AdminService — list/detail endpoints', () => {
   let prisma: {
     v1AdminUser: { findUnique: jest.Mock };
     v1User: { findMany: jest.Mock; findUnique: jest.Mock; groupBy: jest.Mock; count: jest.Mock };
+    v1AuthIdentity: { groupBy: jest.Mock };
     v1Match: { findMany: jest.Mock; findUnique: jest.Mock; groupBy: jest.Mock };
     v1MatchParticipant: { count: jest.Mock };
     v1MatchApplication: { count: jest.Mock };
@@ -179,7 +180,7 @@ describe('AdminService — list/detail endpoints', () => {
     v1Inquiry: { findMany: jest.Mock; findUnique: jest.Mock; groupBy: jest.Mock; count: jest.Mock };
     v1TeamContact: { findUnique: jest.Mock };
     v1TeamContactBlock: { create: jest.Mock };
-    v1AdminActionLog: { create: jest.Mock };
+    v1AdminActionLog: { create: jest.Mock; findMany: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock };
     v1Tournament: { count: jest.Mock; findMany: jest.Mock };
     v1TournamentRegistration: { groupBy: jest.Mock };
@@ -190,6 +191,7 @@ describe('AdminService — list/detail endpoints', () => {
     prisma = {
       v1AdminUser: { findUnique: jest.fn() },
       v1User: { findMany: jest.fn(), findUnique: jest.fn(), groupBy: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+      v1AuthIdentity: { groupBy: jest.fn().mockResolvedValue([]) },
       v1Match: { findMany: jest.fn(), findUnique: jest.fn(), groupBy: jest.fn().mockResolvedValue([]) },
       v1MatchParticipant: { count: jest.fn().mockResolvedValue(0) },
       v1MatchApplication: { count: jest.fn().mockResolvedValue(0) },
@@ -204,7 +206,7 @@ describe('AdminService — list/detail endpoints', () => {
       },
       v1TeamContact: { findUnique: jest.fn() },
       v1TeamContactBlock: { create: jest.fn() },
-      v1AdminActionLog: { create: jest.fn().mockResolvedValue({ id: 'action-log-1' }) },
+      v1AdminActionLog: { create: jest.fn().mockResolvedValue({ id: 'action-log-1' }), findMany: jest.fn().mockResolvedValue([]) },
       v1StatusChangeLog: { create: jest.fn().mockResolvedValue({ id: 'status-log-1' }) },
       v1Tournament: { count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]) },
       v1TournamentRegistration: { groupBy: jest.fn().mockResolvedValue([]) },
@@ -414,6 +416,103 @@ describe('AdminService — list/detail endpoints', () => {
 
       const call = prisma.v1User.findMany.mock.calls[0][0] as Record<string, unknown>;
       expect(call).toMatchObject({ cursor: { id: 'some-cursor-id' }, skip: 1 });
+    });
+
+    it('reuses total for signupTotal/providerTotal when filters are empty and groups providers once via v1AuthIdentity', async () => {
+      prisma.v1User.findMany.mockResolvedValue([]);
+      prisma.v1User.count.mockResolvedValue(42);
+      prisma.v1AuthIdentity.groupBy.mockResolvedValue([
+        { provider: 'email', _count: { _all: 15 } },
+        { provider: 'kakao', _count: { _all: 22 } },
+      ]);
+
+      const result = await service.listUsers(adminAuthUser, { status: 'active' });
+
+      expect(result.summary.signupTotal).toBe(42);
+      expect(result.summary.providerTotal).toBe(42);
+      expect(result.summary.byProvider).toEqual({ email: 15, kakao: 22, apple: 0 });
+      // 1 query for total + 6 signup facet counts (no redundant signupBase/providerBase/provider-relation counts)
+      expect(prisma.v1User.count).toHaveBeenCalledTimes(7);
+      expect(prisma.v1AuthIdentity.groupBy).toHaveBeenCalledTimes(1);
+      expect(prisma.v1AuthIdentity.groupBy).toHaveBeenCalledWith({
+        by: ['provider'],
+        where: {
+          status: 'active',
+          provider: { in: ['email', 'kakao', 'apple'] },
+          user: { AND: [{}, { accountStatus: 'active' }, {}] },
+        },
+        _count: { _all: true },
+      });
+    });
+
+    it('queries signupBase and providerBase totals separately when signup and providers filters are active', async () => {
+      prisma.v1User.findMany.mockResolvedValue([]);
+      prisma.v1User.count
+        .mockResolvedValueOnce(5) // total
+        .mockResolvedValueOnce(9) // signupTotal
+        .mockResolvedValueOnce(7); // providerTotal
+      prisma.v1AuthIdentity.groupBy.mockResolvedValue([{ provider: 'apple', _count: { _all: 4 } }]);
+
+      const result = await service.listUsers(adminAuthUser, {
+        signup: ['incomplete'],
+        providers: ['kakao'],
+      });
+
+      expect(result.pageInfo.total).toBe(5);
+      expect(result.summary.signupTotal).toBe(9);
+      expect(result.summary.providerTotal).toBe(7);
+      expect(result.summary.byProvider).toEqual({ email: 0, kakao: 0, apple: 4 });
+      expect(prisma.v1User.count).toHaveBeenCalledTimes(9);
+      expect(prisma.v1AuthIdentity.groupBy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ─── overview ────────────────────────────────────────────────────────────
+
+  describe('overview', () => {
+    it('throws 403 for non-admin', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(null);
+      await expect(service.overview(nonAdminAuthUser, {})).rejects.toThrow(ForbiddenException);
+    });
+
+    it('aggregates user, match, team, and teamMatch counts via 4 groupBy queries', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(activeAdminRecord);
+      prisma.v1User.groupBy.mockResolvedValue([
+        { accountStatus: 'active', _count: { _all: 10 } },
+        { accountStatus: 'blocked', _count: { _all: 2 } },
+      ]);
+      prisma.v1Match.groupBy.mockResolvedValue([
+        { status: 'recruiting', _count: { _all: 4 } },
+        { status: 'completed', _count: { _all: 7 } },
+      ]);
+      prisma.v1Team.groupBy.mockResolvedValue([
+        { status: 'active', _count: { _all: 6 } },
+        { status: 'archived', _count: { _all: 1 } },
+      ]);
+      prisma.v1TeamMatch.groupBy.mockResolvedValue([
+        { status: 'matched', _count: { _all: 3 } },
+      ]);
+      const createdAt = new Date('2026-07-01T00:00:00.000Z');
+      prisma.v1AdminActionLog.findMany.mockResolvedValue([
+        { id: 'log-1', action: 'user.suspend', targetType: 'user', createdAt },
+      ]);
+
+      const result = await service.overview(adminAuthUser, {});
+
+      expect(result).toEqual({
+        users: { active: 10, suspended: 0, blocked: 2, withdrawalPending: 0 },
+        matches: { recruiting: 4, cancelled: 0, completed: 7 },
+        teams: { active: 6, suspended: 0, archived: 1 },
+        teamMatches: { recruiting: 0, matched: 3, cancelled: 0 },
+        recentActions: [
+          { actionLogId: 'log-1', actionType: 'user.suspend', targetType: 'user', createdAt },
+        ],
+      });
+      expect(prisma.v1User.count).not.toHaveBeenCalled();
+      expect(prisma.v1User.groupBy).toHaveBeenCalledTimes(1);
+      expect(prisma.v1Match.groupBy).toHaveBeenCalledTimes(1);
+      expect(prisma.v1Team.groupBy).toHaveBeenCalledTimes(1);
+      expect(prisma.v1TeamMatch.groupBy).toHaveBeenCalledTimes(1);
     });
   });
 

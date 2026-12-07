@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { useV1UpdateFixture } from '@/hooks/use-v1-api';
 import { useV1AssignTournamentSlot, type AssignStageTeamsInput } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
@@ -27,15 +28,32 @@ export function useTeamPlacement(
 ) {
   const assignSlot = useV1AssignTournamentSlot(tournamentId, 'tournament');
   const updateFixture = useV1UpdateFixture(tournamentId);
-  const options = {
-    onSuccess: () => {
-      onPlaced?.();
-      showToast('팀을 넣었어요.', 'success');
-    },
-    onError: (err: unknown) => showToast(describeBracketCanvasError(err, '팀을 넣지 못했어요.'), 'error'),
+  const inFlightTargetIds = useRef(new Set<string>());
+
+  const runWithLocks = (
+    targetIds: string[],
+    execute: (callbacks: { onSuccess: () => void; onError: (err: unknown) => void }) => void,
+  ) => {
+    if (targetIds.some((id) => inFlightTargetIds.current.has(id))) return;
+    for (const id of targetIds) inFlightTargetIds.current.add(id);
+    const release = () => {
+      for (const id of targetIds) inFlightTargetIds.current.delete(id);
+    };
+    execute({
+      onSuccess: () => {
+        release();
+        onPlaced?.();
+        showToast('팀을 넣었어요.', 'success');
+      },
+      onError: (err: unknown) => {
+        release();
+        showToast(describeBracketCanvasError(err, '팀을 넣지 못했어요.'), 'error');
+      },
+    });
   };
 
   const placeIntoSlot = (slotId: string, registrationId: string, sourceSlotIdOverride?: string) => {
+    if (inFlightTargetIds.current.has(`slot:${slotId}`)) return;
     const targetSlot = bracket.slots.find((slot) => slot.id === slotId);
     const stageView = stageOptions?.stageView;
     const targetPoolView = stageView?.pools.find((pool) => pool.slots.some((slot) => slot.id === slotId));
@@ -64,6 +82,9 @@ export function useTeamPlacement(
         showToast('직접 배정 자리만 캔버스에서 바로 넣을 수 있어요.', 'error');
         return;
       }
+      const sourcePoolSlotId = sourceIdx !== -1 ? targetPoolView.slots[sourceIdx]?.id : undefined;
+      const stageLocks = sourcePoolSlotId ? [`slot:${slotId}`, `slot:${sourcePoolSlotId}`] : [`slot:${slotId}`];
+      if (stageLocks.some((id) => inFlightTargetIds.current.has(id))) return;
       if (sourceIdx === -1) {
         const duplicatePool = stageView.pools.find(
           (pool) => pool.stageKey === targetPoolView.stageKey && pool.key !== targetPoolView.key && pool.registrationIds.includes(registrationId),
@@ -78,29 +99,33 @@ export function useTeamPlacement(
         nextRegistrationIds[sourceIdx] = nextRegistrationIds[targetIdx] ?? null;
       }
       nextRegistrationIds[targetIdx] = registrationId;
-      stageOptions.assignStage(
-        {
-          expectedRevision: stageView.revision,
-          poolKey: targetPoolView.key,
-          registrationIds: nextRegistrationIds,
-          sourceVersion: targetPoolView.sourceVersion,
-          draft: true,
-          reason: '캔버스 팀 배정',
-        },
-        options,
+      const assignStage = stageOptions.assignStage;
+      runWithLocks(stageLocks, (callbacks) =>
+        assignStage(
+          {
+            expectedRevision: stageView.revision,
+            poolKey: targetPoolView.key,
+            registrationIds: nextRegistrationIds,
+            sourceVersion: targetPoolView.sourceVersion,
+            draft: true,
+            reason: '캔버스 팀 배정',
+          },
+          callbacks,
+        ),
       );
-      return;
-    }
-
-    const slotGroupId = targetSlot?.groupId ?? null;
-    if (registrationIdsBlockedForGroup(bracket.groups, slotGroupId).has(registrationId)) {
-      showToast(TEAM_IN_OTHER_GROUP_MESSAGE, 'error');
       return;
     }
 
     const sourceSlot = sourceSlotIdOverride
       ? bracket.slots.find((slot) => slot.id === sourceSlotIdOverride)
       : bracket.slots.find((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId === registrationId);
+    if (sourceSlot && inFlightTargetIds.current.has(`slot:${sourceSlot.id}`)) return;
+
+    const slotGroupId = targetSlot?.groupId ?? null;
+    if (registrationIdsBlockedForGroup(bracket.groups, slotGroupId).has(registrationId)) {
+      showToast(TEAM_IN_OTHER_GROUP_MESSAGE, 'error');
+      return;
+    }
 
     if (sourceSlot) {
       if (sourceSlot.id === slotId) return;
@@ -121,22 +146,28 @@ export function useTeamPlacement(
         showToast(TEAM_IN_OTHER_GROUP_MESSAGE, 'error');
         return;
       }
-      assignSlot.mutate(
-        {
-          slotId,
-          registrationId,
-          swapSlotId: sourceSlot.id,
-          expectedRegistrationId: targetSlot?.registrationId ?? null,
-        },
-        options,
+      runWithLocks([`slot:${slotId}`, `slot:${sourceSlot.id}`], (callbacks) =>
+        assignSlot.mutate(
+          {
+            slotId,
+            registrationId,
+            swapSlotId: sourceSlot.id,
+            expectedRegistrationId: targetSlot?.registrationId ?? null,
+          },
+          callbacks,
+        ),
       );
       return;
     }
 
-    assignSlot.mutate({ slotId, registrationId }, options);
+    runWithLocks([`slot:${slotId}`], (callbacks) =>
+      assignSlot.mutate({ slotId, registrationId }, callbacks),
+    );
   };
 
   const placeDirect = (fixtureId: string, side: SideKey, registrationId: string) => {
+    const lockId = `fixture:${fixtureId}:${side}`;
+    if (inFlightTargetIds.current.has(lockId)) return;
     const target = bracket.fixtures.find((fixture) => fixture.id === fixtureId);
     if (registrationIdsBlockedForGroup(bracket.groups, target?.groupId ?? null).has(registrationId)) {
       showToast(TEAM_IN_OTHER_GROUP_MESSAGE, 'error');
@@ -147,7 +178,9 @@ export function useTeamPlacement(
       showToast(finalStageConflict, 'error');
       return;
     }
-    updateFixture.mutate({ fixtureId, ...(side === 'HOME' ? { homeRegistrationId: registrationId } : { awayRegistrationId: registrationId }) }, options);
+    runWithLocks([lockId], (callbacks) =>
+      updateFixture.mutate({ fixtureId, ...(side === 'HOME' ? { homeRegistrationId: registrationId } : { awayRegistrationId: registrationId }) }, callbacks),
+    );
   };
 
   return { placeIntoSlot, placeDirect, pending: assignSlot.isPending || updateFixture.isPending || Boolean(stageOptions?.stagePending) };

@@ -12,6 +12,7 @@ import { TeamEditPageClient } from './teams-form-client';
 
 const hooks = vi.hoisted(() => ({
   useV1TeamDetail: vi.fn(),
+  useV1TeamDues: vi.fn(() => ({ data: undefined })),
   useV1TeamMembers: vi.fn(),
   useV1TeamJoinApplications: vi.fn(() => ({ data: { items: [] } })),
   useV1TeamInvitations: vi.fn(() => ({ data: { items: [] }, isLoading: false, isError: false })),

@@ -432,24 +432,21 @@ describe('오른쪽 판 — 대회', () => {
     expect(rightTitle()).toBe('A조 순위');
   });
 
-  it('알약 줄은 모든 쪽 이름을 늘어놓고 지금 쪽만 강조하며, 진행 막대는 15초를 채운다', () => {
+  it('오른쪽 머리 줄에 현재 쪽 번호와 다음 화면 배지를 보이고, 15초마다 넘어간다(알약 줄·진행 막대 없음)', () => {
     const { at } = renderBoard({ entries: [liveSeongsu], detail: tournamentDetail, standings: twoGroups });
 
-    const rot = screen.getByTestId('c-rot');
-    expect([...rot.children].map((pill) => pill.textContent)).toEqual(['A조 순위', 'B조 순위', '결선 대진']);
-    expect(rot.querySelector('[data-active="true"]')).toHaveTextContent('A조 순위');
-    expect(rot.querySelectorAll('[data-active="true"]')).toHaveLength(1);
-    expect(right().querySelector('[data-sb-timer]')).toHaveStyle({ transform: 'scaleX(0)' });
+    expect(screen.queryByTestId('c-rot')).toBeNull();
+    expect(right().querySelector('[data-sb-timer]')).toBeNull();
+    expect(screen.getByTestId('c-rot-next')).toHaveTextContent('1 / 3 · 다음: B조 순위');
 
-    at(NOW + 5_000);
-    expect(right().querySelector('[data-sb-timer]')).toHaveStyle({ transform: 'scaleX(0.333)' });
+    at(NOW + SCOREBOARD_TIMING.cRightPageMs);
+    expect(screen.getByTestId('c-rot-next')).toHaveTextContent('2 / 3 · 다음: 결선 대진');
 
-    at(NOW + SCOREBOARD_TIMING.cRightPageMs + 7_500);
-    expect(rot.querySelector('[data-active="true"]')).toHaveTextContent('B조 순위');
-    expect(right().querySelector('[data-sb-timer]')).toHaveStyle({ transform: 'scaleX(0.5)' });
+    at(NOW + 2 * SCOREBOARD_TIMING.cRightPageMs);
+    expect(screen.getByTestId('c-rot-next')).toHaveTextContent('3 / 3 · 다음: A조 순위');
   });
 
-  it('쪽이 하나면 알약 줄도 막대도 없고 넘기지 않는다', () => {
+  it('쪽이 하나면 다음 화면 배지도 없고 넘기지 않는다', () => {
     const { at } = renderBoard({
       entries: [liveAt('A')],
       detail: makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: null })] }),
@@ -457,8 +454,9 @@ describe('오른쪽 판 — 대회', () => {
     });
 
     expect(screen.queryByTestId('c-rot')).toBeNull();
+    expect(screen.queryByTestId('c-rot-next')).toBeNull();
     expect(right().querySelector('[data-sb-timer]')).toBeNull();
-    expect(within(right()).queryByText(/다음 화면/)).toBeNull();
+    expect(within(right()).queryByText(/다음:/)).toBeNull();
 
     at(NOW + 10 * SCOREBOARD_TIMING.cRightPageMs);
     expect(rightTitle()).toBe('A조 순위');
@@ -602,7 +600,7 @@ describe('오른쪽 판 — 결선 대진', () => {
     makeDetail({ groups: [makeGroup({ id: 'group-qf', name: '8강', phase: 'quarter', sortOrder: 1, advanceCount: null })], fixtures });
   const decided = { homeScore: 1, awayScore: 1, hasPenalty: true, homePenaltyScore: 4, awayPenaltyScore: 3, note: null, recordedAt: kst(12, 0), goals: [] };
 
-  it('칸 = 결선 조, 경기마다 두 줄 — 진행 중은 점수와 「진행 중」, 끝난 경기는 이긴 쪽 굵게·승부차기 「(4 : 3)」, 예정은 점수 없음', () => {
+  it('칸 = 결선 조, 경기마다 두 줄 — 진행 중은 점수와 빨간 점, 끝난 경기는 이긴 쪽 굵게·승부차기 「(4 : 3)」, 예정은 점수 없음', () => {
     const liveEntry = makeEntry({ fixtureId: 'q-live', status: 'live', score: { home: 1, away: 0, penalties: null }, home: side('l-h', '진행홈'), away: side('l-a', '진행원정') });
     const detail = bracketOnly([
       makeDetailFixture({ id: 'q-live', groupId: 'group-qf', fixtureNumber: 1, liveStatus: 'live' }),
@@ -615,7 +613,8 @@ describe('오른쪽 판 — 결선 대진', () => {
     expect(within(right()).getByRole('heading', { level: 3, name: '8강' })).toBeInTheDocument();
     const card = (id: string) => right().querySelector(`[data-fixture-id="${id}"]`) as HTMLElement;
 
-    expect(within(card('q-live')).getByText('진행 중')).toBeInTheDocument();
+    expect(within(card('q-live')).getByRole('img', { name: '진행 중' })).toBeInTheDocument();
+    expect(within(card('q-live')).queryByText('진행 중')).toBeNull();
     expect(card('q-live').querySelector('[data-side="home"] [data-sb-card-score]')).toHaveTextContent('1');
     expect(card('q-live').querySelector('[data-side="away"] [data-sb-card-score]')).toHaveTextContent('0');
 
@@ -625,7 +624,7 @@ describe('오른쪽 판 — 결선 대진', () => {
 
     expect(within(card('q-wait')).getByText('대기홈')).toBeInTheDocument();
     expect(card('q-wait').querySelector('[data-sb-card-score]')).toBeNull();
-    expect(within(card('q-wait')).queryByText('진행 중')).toBeNull();
+    expect(within(card('q-wait')).queryByRole('img', { name: '진행 중' })).toBeNull();
   });
 
   it('한 칸에 9경기 이상이면 쪽이 늘어 15초마다 이어서 보인다 — 어느 경기도 잘리지 않는다', () => {
@@ -635,7 +634,7 @@ describe('오른쪽 판 — 결선 대진', () => {
     expect(rightTitle()).toBe('결선 대진');
     expect(right().querySelectorAll('[data-fixture-id]')).toHaveLength(8);
     expect(right().querySelector('[data-fixture-id="q-9"]')).toBeNull();
-    expect(screen.getByTestId('c-rot').textContent).toBe('결선 대진결선 대진 2');
+    expect(screen.getByTestId('c-rot-next').textContent).toBe('1 / 2 · 다음: 결선 대진 2');
 
     at(NOW + SCOREBOARD_TIMING.cRightPageMs);
     expect(rightTitle()).toBe('결선 대진 2');
@@ -643,13 +642,46 @@ describe('오른쪽 판 — 결선 대진', () => {
     expect(within(right()).getByRole('heading', { level: 3, name: '8강 2' })).toBeInTheDocument();
   });
 
-  it('점수가 비공개인 진행 중 경기는 점수 없이 「진행 중」만', () => {
+  it('점수가 비공개인 진행 중 경기는 점수 없이 빨간 점만', () => {
     const hidden = makeEntry({ fixtureId: 'q-hid', status: 'live', scoreStatus: 'unavailable', score: null, clock: null });
     renderBoard({ entries: [hidden], detail: bracketOnly([makeDetailFixture({ id: 'q-hid', groupId: 'group-qf', fixtureNumber: 1, liveStatus: 'live' })]) });
 
     const card = right().querySelector('[data-fixture-id="q-hid"]') as HTMLElement;
-    expect(within(card).getByText('진행 중')).toBeInTheDocument();
+    expect(within(card).getByRole('img', { name: '진행 중' })).toBeInTheDocument();
+    expect(within(card).queryByText('진행 중')).toBeNull();
     expect(card.querySelector('[data-sb-card-score]')).toBeNull();
+  });
+
+  it('팀이 아직 정해지지 않은 결선 자리는 슬롯 설명 문구 대신 TBD 로 줄여 그린다', () => {
+    const detail = bracketOnly([
+      makeDetailFixture({
+        id: 'q-tbd',
+        groupId: 'group-qf',
+        fixtureNumber: 1,
+        homeTeamName: 'TBD',
+        homeSlotLabel: '12팀 첫 라운드 2경기 승자',
+        awayTeamName: null,
+        awaySlotLabel: '12팀 첫 라운드 3경기 승자',
+      }),
+      makeDetailFixture({
+        id: 'q-mix',
+        groupId: 'group-qf',
+        fixtureNumber: 2,
+        homeTeamName: '확정FC',
+        awayTeamName: 'TBD',
+        awaySlotLabel: 'A조 2위',
+      }),
+    ]);
+    renderBoard({ entries: [], detail });
+
+    const tbdCard = right().querySelector('[data-fixture-id="q-tbd"]') as HTMLElement;
+    const tbdSides = tbdCard.querySelectorAll('[data-tbd="true"]');
+    expect(tbdSides).toHaveLength(2);
+    expect(tbdCard).not.toHaveTextContent('승자');
+
+    const mixCard = right().querySelector('[data-fixture-id="q-mix"]') as HTMLElement;
+    expect(within(mixCard).getByText('확정FC')).not.toHaveAttribute('data-tbd');
+    expect(within(mixCard).getByText('TBD')).toHaveAttribute('data-tbd', 'true');
   });
 
   it('취소된 경기는 상세에는 예정으로 남아 있어도 대진에 넣지 않는다 — 취소 경기까지 담은 일정 원본으로 맞춘다', () => {
@@ -732,7 +764,7 @@ describe('정규 리그 C', () => {
     at(NOW + SCOREBOARD_TIMING.cRightPageMs);
     expect(rightTitle()).toBe('3주차 경기');
     expect(screen.queryByText('결선 대진')).toBeNull();
-    expect(screen.getByTestId('c-rot').textContent).toBe('1부 순위3주차 경기');
+    expect(screen.getByTestId('c-rot-next').textContent).toBe('2 / 2 · 다음: 1부 순위');
   });
 
   it('순위표 아래 안내 줄은 표를 가두는 칸 밖, 판 본문의 마지막 자리에 있다 — 표가 넘쳐도 안내 줄이 밀려나지 않는다', () => {

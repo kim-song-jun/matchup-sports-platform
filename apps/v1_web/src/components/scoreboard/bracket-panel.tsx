@@ -7,7 +7,9 @@ type BracketPage = Extract<RightPanelPage, { kind: 'bracket' }>;
 function BracketCard({ match }: { match: BracketMatch }) {
   const side = (which: 'home' | 'away') => (
     <div className={styles.cCardSide} data-side={which} data-winner={match.winner === which ? 'true' : undefined}>
-      <span className={styles.cCardName}>{match[which]}</span>
+      <span className={styles.cCardName} data-tbd={match[which] === 'TBD' ? 'true' : undefined}>
+        {match[which]}
+      </span>
       {match.score === null ? null : (
         <span className={styles.cCardScore} data-sb-card-score>
           {match.score[which]}
@@ -23,10 +25,7 @@ function BracketCard({ match }: { match: BracketMatch }) {
         <span className={styles.cCardPenalty}>{`(${match.penalties.home} : ${match.penalties.away})`}</span>
       )}
       {match.state === 'live' ? (
-        <span className={`${styles.chip} ${styles.cRowChip}`} data-sb-chip data-tone="live">
-          <span className={styles.chipDot} aria-hidden="true" />
-          진행 중
-        </span>
+        <span className={styles.cCardLiveDot} role="img" aria-label="진행 중" />
       ) : null}
     </li>
   );

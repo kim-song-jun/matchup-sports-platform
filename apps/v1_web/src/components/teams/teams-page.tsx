@@ -27,11 +27,11 @@ import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { TeamScheduleCalendar } from './team-schedule-calendar';
+import { TeamDuesTab } from './team-dues-tab';
 import {
   TeamChatFab,
   TeamDetailTabBar,
   TeamDetailTabPanel,
-  TeamFeeTab,
   TeamManageMoreButton,
   TeamRecordsTab,
   useTeamDetailTab,
@@ -619,7 +619,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       );
     }
     if (tab === 'records') return <TeamRecordsTab teamId={team.id} />;
-    return <TeamFeeTab fee={team.membershipFee} editHref={model.manageShortcuts?.editHref} />;
+    return <TeamDuesTab teamId={team.id} />;
   };
 
   return (
@@ -1080,7 +1080,7 @@ export function TeamFormPageView({
     <>
       <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing={edit} onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing={edit} min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
       <GenderRuleSelector value={team.genderRule} onChange={(value) => form?.onFieldChange('genderRule', value)} />
-      <TeamMembershipFeeField value={team.membershipFee} onChange={(value) => form?.onFieldChange('membershipFee', value)} />
+      <TeamMembershipFeeField value={team.membershipFee} dues={model.duesFee} onChange={(value) => form?.onFieldChange('membershipFee', value)} />
       <TeamActivityFields team={team} form={form} />
     </>
   );
@@ -2208,10 +2208,37 @@ function GenderRuleSelector({ value, onChange }: { value: string; onChange?: (va
   );
 }
 
-function TeamMembershipFeeField({ value, onChange }: { value?: number | null; onChange?: (value: number | null) => void }) {
+function TeamMembershipFeeField({ value, dues, onChange }: { value?: number | null; dues?: { canChange: boolean }; onChange?: (value: number | null) => void }) {
   // '있음'인데 금액을 아직 안 적은 상태(null)를 칩이 기억해야 해서 따로 든다. 수정 화면은 값이 늦게 오므로 값도 함께 본다.
   const [pickedPaid, setPaid] = useState(false);
   const paid = pickedPaid || (value ?? 0) > 0;
+  // 회비 관리를 시작한 팀 — 「없음」은 고를 수 없고, 바꾸면 회비 탭 금액도 같이 바뀐다. 매니저는 보기만 한다.
+  if (dues) {
+    return (
+      <div className="tm-create-field">
+        <div className="tm-text-label">회비</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="tm-text-body">월</span>
+          <input
+            className="tm-create-input"
+            inputMode="numeric"
+            aria-label="월 회비(원)"
+            aria-describedby="team-fee-dues-note"
+            placeholder="10,000"
+            disabled={!dues.canChange}
+            value={value ? value.toLocaleString('ko-KR') : ''}
+            onChange={(event) => onChange?.(Number(event.target.value.replace(/\D/g, '').slice(0, 7)) || null)}
+          />
+          <span className="tm-text-body">원</span>
+        </div>
+        <p id="team-fee-dues-note" className="tm-text-caption" style={{ color: 'var(--text-muted)', marginTop: 8 }}>
+          {dues.canChange
+            ? '회비 관리 중이라 바꾸면 회비 탭의 월 회비도 같이 바뀌어요.'
+            : '회비 관리 중이라 월 회비는 팀장만 바꿀 수 있어요.'}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="tm-create-field">
       <div className="tm-text-label">회비</div>

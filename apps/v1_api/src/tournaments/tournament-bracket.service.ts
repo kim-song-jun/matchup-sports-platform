@@ -66,6 +66,7 @@ import { findLinkedByeSlotInTx, slotLinkedBye } from './slots/bye-slot-sync';
 import { assignSlotInTx } from './slots/tournament-slot.service';
 import { adminBracketSlotInclude, serializeAdminBracketSlot } from './slots/admin-bracket-view';
 import { tournamentTeamMatchBracketInclude, serializeTournamentTeamMatchBracket } from './tournament-team-match-bracket.query';
+import { attachHydratedGameRecords, hydrateTournamentGameRecords } from './hydrate-tournament-game-records';
 import { competitionMatchLabel } from './tournament-round-label';
 import { updateFixtureDisplayLabelsInTx } from './fixture-display-label';
 import { lockCompetitionForBracketMutationInTx } from './slots/competition-bracket-lock';
@@ -1325,9 +1326,12 @@ export class TournamentBracketService {
         where: { teamMatchId: fixtureId },
         include: tournamentTeamMatchBracketInclude,
       });
+      const updatedGame = updated.teamMatch.game;
+      const hydratedByGameId = updatedGame ? await hydrateTournamentGameRecords(tx, [updatedGame]) : new Map();
+      const hydratedGame = updatedGame ? attachHydratedGameRecords(updatedGame, hydratedByGameId) : null;
       return {
         ...serializeTournamentTeamMatchBracket(updated),
-        result: updated.teamMatch.game ? this.serializeOfficialResult(fixtureId, updated.teamMatch.game) : null,
+        result: hydratedGame ? this.serializeOfficialResult(fixtureId, hydratedGame) : null,
         videos: updated.teamMatch.videos,
       };
     });
@@ -1349,16 +1353,18 @@ export class TournamentBracketService {
       const first = rows.find(row => row.teamMatchId === ids[0]);
       const second = rows.find(row => row.teamMatchId === ids[1]);
       if (rows.length !== 2 || !first || !second || first.groupId !== second.groupId) {
-        throw new BadRequestException('같은 조의 서로 다른 두 경기를 선택해 주세요.');
+        throw new BadRequestException({ code: 'GROUP_TEAM_SWAP_INVALID', message: '같은 조의 서로 다른 두 경기를 선택해 주세요.' });
       }
       for (const [row, expected] of [[first, dto.firstAssignment], [second, dto.secondAssignment]] as const) {
         const game = row.teamMatch.game;
         if (game?.state !== 'SCHEDULED' || game._count.events || game._count.resultRevisions ||
             ['completed', 'archived', 'cancelled'].includes(row.teamMatch.status)) {
-          throw new ConflictException('시작됐거나 기록이 있는 경기는 교환할 수 없어요.');
+          throw new ConflictException({ code: 'FIXTURE_ALREADY_STARTED', message: '시작됐거나 기록이 있는 경기는 교환할 수 없어요.' });
         }
         const assignment = [row.homeRegistrationId, row.awayRegistrationId, row.teamMatch.homeSlotId, row.teamMatch.awaySlotId].join('|');
-        if (assignment !== expected) throw new ConflictException('팀 배정이 변경됐어요. 최신 대진을 확인해 주세요.');
+        if (assignment !== expected) {
+          throw new ConflictException({ code: 'GROUP_TEAM_SWAP_STALE', message: '팀 배정이 변경됐어요. 최신 대진을 확인해 주세요.' });
+        }
       }
       for (const [target, source] of [[first, second], [second, first]]) {
         await updateTournamentMatchInTx(tx, { teamMatchId: target.teamMatchId, preserveSchedule: true,
@@ -1427,31 +1433,38 @@ export class TournamentBracketService {
           message: '공식 결과가 확정된 경기예요. 결과를 먼저 무효로 돌려 주세요.',
         });
       }
+      const requestedRegistrationIds = [...new Set([dto.homeRegistrationId, dto.awayRegistrationId].filter(
+        (registrationId): registrationId is string => registrationId !== undefined && registrationId !== null,
+      ))];
+      const needExistingHome = dto.homeRegistrationId === undefined && dto.awayRegistrationId !== undefined && dto.awayRegistrationId !== null && canonical.homeRegistrationId !== null;
+      const needExistingAway = dto.awayRegistrationId === undefined && dto.homeRegistrationId !== undefined && dto.homeRegistrationId !== null && canonical.awayRegistrationId !== null;
+      const [requestedRegistrations, existingHomeRegistration, existingAwayRegistration] = await Promise.all([
+        requestedRegistrationIds.length > 0
+          ? this.prisma.v1TournamentRegistration.findMany({
+              where: { id: { in: requestedRegistrationIds }, tournamentId: canonical.tournamentId, status: 'confirmed' },
+              select: { id: true, teamId: true },
+            })
+          : Promise.resolve([]),
+        needExistingHome
+          ? this.prisma.v1TournamentRegistration.findUnique({ where: { id: canonical.homeRegistrationId! }, select: { teamId: true } })
+          : Promise.resolve(null),
+        needExistingAway
+          ? this.prisma.v1TournamentRegistration.findUnique({ where: { id: canonical.awayRegistrationId! }, select: { teamId: true } })
+          : Promise.resolve(null),
+      ]);
+      const requestedTeamIds = new Map(requestedRegistrations.map((registration) => [registration.id, registration.teamId]));
       for (const [side, registrationId] of [['홈', dto.homeRegistrationId], ['어웨이', dto.awayRegistrationId]] as const) {
-        if (registrationId === undefined || registrationId === null) continue;
-        const registration = await this.prisma.v1TournamentRegistration.findFirst({
-          where: { id: registrationId, tournamentId: canonical.tournamentId, status: 'confirmed' },
-          select: { id: true },
-        });
-        if (registration === null) {
+        if (registrationId !== undefined && registrationId !== null && !requestedTeamIds.has(registrationId)) {
           throw new BadRequestException({
             code: side === '홈' ? 'HOME_REGISTRATION_INVALID' : 'AWAY_REGISTRATION_INVALID',
             message: `${side} 팀 신청이 해당 대회에 존재하지 않거나 확정되지 않았어요.`,
           });
         }
       }
-      const requestedRegistrationIds = [dto.homeRegistrationId, dto.awayRegistrationId].filter(
-        (registrationId): registrationId is string => registrationId !== undefined && registrationId !== null,
-      );
-      const requestedRegistrations = await this.prisma.v1TournamentRegistration.findMany({
-        where: { id: { in: requestedRegistrationIds }, tournamentId: canonical.tournamentId, status: 'confirmed' },
-        select: { id: true, teamId: true },
-      });
-      const requestedTeamIds = new Map(requestedRegistrations.map((registration) => [registration.id, registration.teamId]));
       const requestedHomeTeam = dto.homeRegistrationId === undefined || dto.homeRegistrationId === null ? null : requestedTeamIds.get(dto.homeRegistrationId);
       const requestedAwayTeam = dto.awayRegistrationId === undefined || dto.awayRegistrationId === null ? null : requestedTeamIds.get(dto.awayRegistrationId);
-      const existingHomeTeam = canonical.homeRegistrationId === null ? null : (await this.prisma.v1TournamentRegistration.findUnique({ where: { id: canonical.homeRegistrationId }, select: { teamId: true } }))?.teamId ?? null;
-      const existingAwayTeam = canonical.awayRegistrationId === null ? null : (await this.prisma.v1TournamentRegistration.findUnique({ where: { id: canonical.awayRegistrationId }, select: { teamId: true } }))?.teamId ?? null;
+      const existingHomeTeam = existingHomeRegistration?.teamId ?? null;
+      const existingAwayTeam = existingAwayRegistration?.teamId ?? null;
       if (
         (dto.homeRegistrationId !== undefined ? requestedHomeTeam : existingHomeTeam) !== null &&
         (dto.awayRegistrationId !== undefined ? requestedAwayTeam : existingAwayTeam) !== null &&
@@ -1808,6 +1821,14 @@ export class TournamentBracketService {
         details: { teamMatchIds: missingCanonicalDetailsIds },
       });
     }
+    const hydratedByGameId = await hydrateTournamentGameRecords(
+      this.prisma,
+      canonicalMatches.flatMap((match) => {
+        const game = match.teamMatch.game;
+        return game !== null && game.sourceType === V1GameSourceType.TEAM_MATCH ? [game] : [];
+      }),
+    );
+
     const fixtureRows = new Map<string, AdminBracketFixture>();
     for (const match of canonicalMatches) {
       const game = match.teamMatch.game;
@@ -1820,9 +1841,10 @@ export class TournamentBracketService {
           details: { teamMatchIds: [match.teamMatchId] },
         });
       }
+      const hydratedGame = attachHydratedGameRecords(game, hydratedByGameId);
       fixtureRows.set(match.teamMatchId, {
         ...serializeTournamentTeamMatchBracket(match),
-        result: this.serializeOfficialResult(match.teamMatchId, game),
+        result: this.serializeOfficialResult(match.teamMatchId, hydratedGame),
         videos: match.teamMatch.videos,
       });
     }

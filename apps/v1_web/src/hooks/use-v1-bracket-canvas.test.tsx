@@ -12,6 +12,8 @@ import { V1ApiError, v1Get, v1Patch, v1Post, v1Put } from '@/lib/api-client';
 import { clearFixtureRequestKey } from '@/lib/fixture-request-key-store';
 import { v1Keys } from '@/lib/query-keys';
 import { resultReviewKeys } from '@/hooks/use-tournament-result-review';
+import { makeBracket, makeFixture, makeGroup, makeRegistration, makeSlot } from '@/test/bracket-canvas-fixtures';
+import type { V1AdminTournamentBracket } from '@/types/api';
 import {
   useV1AddBracketFixture,
   useV1ApplyBracketTemplate,
@@ -110,6 +112,98 @@ describe('useV1AssignTournamentSlot', () => {
     expect(putMock).toHaveBeenNthCalledWith(1, '/admin/tournament-slots/s1/assignment', { registrationId: 'reg1' });
     expect(putMock).toHaveBeenNthCalledWith(2, '/admin/tournament-slots/s1/assignment', { registrationId: null });
     expect(invalidatedKeys(invalidate)).toContainEqual(v1Keys.adminTournamentBracket('t1'));
+  });
+
+  it('토너먼트 슬롯 배정 시 대진 캐시(slot + ENTRY 경기)를 즉시 낙관적으로 갱신하고 실패 시 스냅샷으로 롤백한다', async () => {
+    let rejectRequest: (err: unknown) => void = () => undefined;
+    putMock.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRequest = reject; }));
+
+    const { wrapper, client } = setup();
+    const initialBracket = makeBracket({
+      groups: [makeGroup({ id: 'g1', name: '4강', phase: 'semi' })],
+      slots: [
+        makeSlot({ id: 's1', kind: 'ENTRY', groupId: 'g1', position: 1, label: '1번 자리', registrationId: null, teamName: null }),
+        makeSlot({ id: 's2', kind: 'ENTRY', groupId: 'g1', position: 2, label: '2번 자리', registrationId: 'reg2', teamName: '부산FC' }),
+      ],
+      fixtures: [
+        makeFixture({ id: 'f1', groupId: 'g1', fixtureNumber: 1, homeSlotId: 's1', awaySlotId: 's2', awayRegistrationId: 'reg2', awayTeamName: '부산FC' }),
+      ],
+    });
+    client.setQueryData(v1Keys.adminTournamentBracket('t1'), initialBracket);
+    client.setQueryData(v1Keys.adminTournamentRegistrations('t1'), {
+      items: [makeRegistration({ id: 'reg1', teamName: '서울FC' })],
+      truncated: false,
+    });
+
+    const { result } = renderHook(() => useV1AssignTournamentSlot('t1', 'tournament'), { wrapper });
+    let pendingMutation: Promise<unknown> = Promise.resolve();
+    act(() => {
+      pendingMutation = result.current.mutateAsync({ slotId: 's1', registrationId: 'reg1' }).catch(() => undefined);
+    });
+
+    await waitFor(() => {
+      const optimistic = client.getQueryData<V1AdminTournamentBracket>(v1Keys.adminTournamentBracket('t1'));
+      expect(optimistic?.slots.find((s) => s.id === 's1')).toMatchObject({ registrationId: 'reg1', teamName: '서울FC' });
+      expect(optimistic?.fixtures[0]).toMatchObject({ homeRegistrationId: 'reg1', homeTeamName: '서울FC' });
+    });
+
+    await act(async () => {
+      rejectRequest(new Error('conflict'));
+      await pendingMutation;
+    });
+
+    const rolledBack = client.getQueryData<V1AdminTournamentBracket>(v1Keys.adminTournamentBracket('t1'));
+    expect(rolledBack).toEqual(initialBracket);
+  });
+
+  it('스왑(swapSlotId)도 양쪽 슬롯과 ENTRY 경기를 낙관적으로 맞바꾸고 실패 시 복원한다', async () => {
+    let rejectRequest: (err: unknown) => void = () => undefined;
+    putMock.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRequest = reject; }));
+
+    const { wrapper, client } = setup();
+    const initialBracket = makeBracket({
+      groups: [makeGroup({ id: 'g1', name: '4강', phase: 'semi' })],
+      slots: [
+        makeSlot({ id: 's1', kind: 'ENTRY', groupId: 'g1', position: 1, label: '1번 자리', registrationId: 'reg1', teamName: '서울FC' }),
+        makeSlot({ id: 's2', kind: 'ENTRY', groupId: 'g1', position: 2, label: '2번 자리', registrationId: 'reg2', teamName: '부산FC' }),
+      ],
+      fixtures: [
+        makeFixture({
+          id: 'f1', groupId: 'g1', fixtureNumber: 1,
+          homeSlotId: 's1', homeRegistrationId: 'reg1', homeTeamName: '서울FC',
+          awaySlotId: 's2', awayRegistrationId: 'reg2', awayTeamName: '부산FC',
+        }),
+      ],
+    });
+    client.setQueryData(v1Keys.adminTournamentBracket('t1'), initialBracket);
+
+    const { result } = renderHook(() => useV1AssignTournamentSlot('t1', 'tournament'), { wrapper });
+    let pendingMutation: Promise<unknown> = Promise.resolve();
+    act(() => {
+      pendingMutation = result.current.mutateAsync({
+        slotId: 's2',
+        registrationId: 'reg1',
+        swapSlotId: 's1',
+        expectedRegistrationId: 'reg2',
+      }).catch(() => undefined);
+    });
+
+    await waitFor(() => {
+      const optimistic = client.getQueryData<V1AdminTournamentBracket>(v1Keys.adminTournamentBracket('t1'));
+      expect(optimistic?.slots.find((s) => s.id === 's2')).toMatchObject({ registrationId: 'reg1', teamName: '서울FC' });
+      expect(optimistic?.slots.find((s) => s.id === 's1')).toMatchObject({ registrationId: 'reg2', teamName: '부산FC' });
+      expect(optimistic?.fixtures[0]).toMatchObject({
+        homeRegistrationId: 'reg2', homeTeamName: '부산FC',
+        awayRegistrationId: 'reg1', awayTeamName: '서울FC',
+      });
+    });
+
+    await act(async () => {
+      rejectRequest(new Error('fail'));
+      await pendingMutation;
+    });
+
+    expect(client.getQueryData(v1Keys.adminTournamentBracket('t1'))).toEqual(initialBracket);
   });
 });
 

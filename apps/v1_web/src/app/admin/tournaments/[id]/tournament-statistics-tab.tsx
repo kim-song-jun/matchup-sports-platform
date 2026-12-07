@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Award, Copy, Download, Handshake, ShieldCheck, Trophy } from 'lucide-react';
 import { useV1AdminBracket, useV1AdminTournamentPlayerRecords, useV1AdminTournamentPlayers } from '@/hooks/use-v1-api';
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminTournamentPlayerRecordRow } from '@/types/api';
@@ -178,7 +178,7 @@ export function buildTournamentStageScorers(
     : labels.includes(fixture.round.trim())), Number.POSITIVE_INFINITY).scorers;
 }
 
-function TeamGoalkeepers({ registrationId }: { registrationId: string }) {
+const TeamGoalkeepers = memo(function TeamGoalkeepers({ registrationId }: { registrationId: string }) {
   const { data, isPending, isError, error, refetch } = useV1AdminTournamentPlayers(registrationId);
   if (isPending) return <span>등록 GK 조회 중…</span>;
   if (isError || !data) return (
@@ -195,7 +195,7 @@ function TeamGoalkeepers({ registrationId }: { registrationId: string }) {
       ? rosterPersonLabel({ displayName: player.nickname, realName: player.realName })
       : player.realName).join(', ')
     : '등록된 GK가 없어요.'}</span>;
-}
+});
 
 export function formatCompetitionRankLabels(values: number[]): Array<{ rank: number; rankLabel: string }> {
   const ranks = competitionRanks(values);
@@ -299,6 +299,42 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
   const playerRecords = useV1AdminTournamentPlayerRecords(tournamentId);
   const [showAllComparisonTeams, setShowAllComparisonTeams] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [expandedGkIds, setExpandedGkIds] = useState<Set<string>>(() => new Set());
+
+  const fixtures = useMemo(() => data?.fixtures ?? [], [data?.fixtures]);
+  const groups = useMemo(() => data?.groups ?? [], [data?.groups]);
+
+  const stats = useMemo(() => buildTournamentStatistics(fixtures), [fixtures]);
+  const cleanSheetCounts = useMemo(() => buildCleanSheetCounts(fixtures), [fixtures]);
+  const finalScorers = useMemo(() => buildTournamentStageScorers(fixtures, groups, 'final'), [fixtures, groups]);
+  const thirdPlaceScorers = useMemo(() => buildTournamentStageScorers(fixtures, groups, 'third_place'), [fixtures, groups]);
+  const assistRows = useMemo(
+    () => (playerRecords.data?.assists ?? []).filter((row) => row.assists > 0).slice(0, 10),
+    [playerRecords.data?.assists],
+  );
+  const totalFixtures = fixtures.length;
+  const confirmedFixtures = useMemo(
+    () => fixtures.filter((fixture) => Boolean(fixture.result)).length,
+    [fixtures],
+  );
+  const {
+    mostScoredRanks,
+    leastConcededRanks,
+    scorerRanks,
+    assistRanks,
+    finalRanks,
+    thirdRanks,
+  } = useMemo(
+    () => ({
+      mostScoredRanks: formatCompetitionRankLabels(stats.mostScored.map((row) => row.goalsFor)),
+      leastConcededRanks: formatCompetitionRankLabels(stats.leastConceded.map((row) => row.goalsAgainst)),
+      scorerRanks: formatCompetitionRankLabels(stats.scorers.map((row) => row.goals)),
+      assistRanks: formatCompetitionRankLabels(assistRows.map((row) => row.assists)),
+      finalRanks: formatCompetitionRankLabels(finalScorers.map((row) => row.goals)),
+      thirdRanks: formatCompetitionRankLabels(thirdPlaceScorers.map((row) => row.goals)),
+    }),
+    [stats, assistRows, finalScorers, thirdPlaceScorers],
+  );
 
   if (isPending) return <div className="p-4"><AdminTableSkeleton rows={6} cols={4} /></div>;
   if (isError || !data) {
@@ -313,13 +349,6 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
     );
   }
 
-  const stats = buildTournamentStatistics(data.fixtures);
-  const cleanSheetCounts = buildCleanSheetCounts(data.fixtures);
-  const finalScorers = buildTournamentStageScorers(data.fixtures, data.groups, 'final');
-  const thirdPlaceScorers = buildTournamentStageScorers(data.fixtures, data.groups, 'third_place');
-  const assistRows = (playerRecords.data?.assists ?? []).filter((row) => row.assists > 0).slice(0, 10);
-  const totalFixtures = data.fixtures.length;
-  const confirmedFixtures = data.fixtures.filter((fixture) => Boolean(fixture.result)).length;
   const minimumConceded = stats.leastConceded[0]?.goalsAgainst;
   const maxGoalsFor = stats.mostScored[0]?.goalsFor ?? 0;
   const maxGoalsAgainst = stats.leastConceded.reduce((max, row) => Math.max(max, row.goalsAgainst), 0);
@@ -331,13 +360,6 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
   const avgGoalsPerMatch = stats.completedFixtures > 0 ? (totalGoals / stats.completedFixtures).toFixed(1) : '0.0';
   const topAttackTeam = stats.mostScored[0];
   const topDefenseTeam = stats.leastConceded[0];
-
-  const mostScoredRanks = formatCompetitionRankLabels(stats.mostScored.map((row) => row.goalsFor));
-  const leastConcededRanks = formatCompetitionRankLabels(stats.leastConceded.map((row) => row.goalsAgainst));
-  const scorerRanks = formatCompetitionRankLabels(stats.scorers.map((row) => row.goals));
-  const assistRanks = formatCompetitionRankLabels(assistRows.map((row) => row.assists));
-  const finalRanks = formatCompetitionRankLabels(finalScorers.map((row) => row.goals));
-  const thirdRanks = formatCompetitionRankLabels(thirdPlaceScorers.map((row) => row.goals));
 
   const comparisonTeams = showAllComparisonTeams ? stats.mostScored : stats.mostScored.slice(0, 6);
   const maxComparisonGoals = Math.max(
@@ -587,7 +609,22 @@ export function TournamentStatisticsTab({ tournamentId }: { tournamentId: string
                   sub: (
                     <>
                       {`경기당 ${perMatch}실점 · 무실점 ${cleanSheets}경기 · ${row.goalsFor}득점`}
-                      {row.goalsAgainst === minimumConceded && <TeamGoalkeepers registrationId={row.key} />}
+                      {row.goalsAgainst === minimumConceded && (
+                        index === 0 || expandedGkIds.has(row.key) ? (
+                          <TeamGoalkeepers registrationId={row.key} />
+                        ) : (
+                          <span className="block">
+                            <AdminButton
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setExpandedGkIds((prev) => new Set(prev).add(row.key))}
+                              className="h-auto min-h-0 px-0 py-0.5 text-[length:var(--font-size-caption)] text-[var(--blue700)]"
+                            >
+                              등록 GK 보기
+                            </AdminButton>
+                          </span>
+                        )
+                      )}
                     </>
                   ),
                   played: row.played,

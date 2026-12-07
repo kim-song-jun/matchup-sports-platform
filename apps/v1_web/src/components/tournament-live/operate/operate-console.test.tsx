@@ -1,0 +1,239 @@
+import { transferableAbortController } from 'node:util';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TournamentOpsRoleProvider } from '@/components/tournament-ops/role-context';
+import { findCachedGameIdForFixture } from '@/hooks/use-v1-game-operations';
+import { v1Keys } from '@/lib/query-keys';
+import type { V1AdminTournamentBracket, V1TournamentOperationsBoardItem } from '@/types/api';
+import type { GameDetail } from '@/types/game-operations';
+import { OperateConsole } from './operate-console';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  usePathname: () => '/admin/live/t-1/fixtures/f-1/operate',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const noopSocket = {
+  connected: false,
+  on: () => {},
+  off: () => {},
+  emit: () => {},
+};
+
+vi.mock('@/lib/v1-game-operations-socket', () => ({
+  getV1GameOperationsSocket: () => noopSocket,
+  setGameOperationsAuthorizationSubjectVersion: () => {},
+}));
+
+const API = 'http://localhost/api/v1';
+const server = setupServer();
+const ok = (data: unknown) => HttpResponse.json({ status: 'success', data, timestamp: '2026-12-07T00:00:00.000Z' });
+
+function makeGameDetail(id: string): GameDetail {
+  return {
+    id,
+    sourceType: 'TEAM_MATCH',
+    state: 'SCHEDULED',
+    version: 1,
+    lastSequence: 0,
+    competitionConfigVersionId: 'cfg-1',
+    currentOfficialRevisionId: null,
+    actorRole: 'tournament_director',
+    realtimeAuthorization: { kind: 'staff', subjectVersion: 1 },
+    sides: [
+      { id: 's-home', gameId: id, sideKey: 'HOME', teamId: 't-h', displayNameSnapshot: '홈 팀', createdAt: '', updatedAt: '' },
+      { id: 's-away', gameId: id, sideKey: 'AWAY', teamId: 't-a', displayNameSnapshot: '원정 팀', createdAt: '', updatedAt: '' },
+    ],
+    periods: [],
+    periodDurations: [{ durationMinutes: 15, extraTime: false }],
+    lineups: [],
+    substitutionPolicy: { mode: 'rolling', maxSubstitutions: null },
+    isKnockoutFixture: false,
+  };
+}
+
+function makeBoardItem(over: Partial<V1TournamentOperationsBoardItem> = {}): V1TournamentOperationsBoardItem {
+  return {
+    fixtureId: 'f-1',
+    tournamentId: 't-1',
+    round: '8강',
+    fixtureNumber: 1,
+    legNumber: null,
+    groupName: null,
+    gameId: 'g-board',
+    gameState: 'LIVE',
+    fieldId: 'fld-1',
+    fieldName: '구장 1',
+    homeRegistrationId: 'r-1',
+    awayRegistrationId: 'r-2',
+    scheduledAt: '2026-12-20T01:00:00.000Z',
+    currentScore: null,
+    currentRevisionState: null,
+    warnings: [],
+    version: 1,
+    revisionId: null,
+    stableRevision: 'sr-1',
+    ...over,
+  };
+}
+
+let queryClient: QueryClient;
+let lineupRequests: number;
+let gameRequests: string[];
+let lineupGate: PromiseWithResolvers<string | null>;
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterAll(() => server.close());
+
+beforeEach(() => {
+  vi.stubGlobal('AbortController', function NativeAbortController() {
+    return transferableAbortController();
+  });
+  vi.stubEnv('NEXT_PUBLIC_API_URL', API);
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  lineupRequests = 0;
+  gameRequests = [];
+  lineupGate = Promise.withResolvers<string | null>();
+
+  server.use(
+    http.get(`${API}/auth/me`, () => ok({ user: { id: 'operator-1' } })),
+    http.get(`${API}/me/tournament-staff`, () => ok({ platformRole: null, items: [] })),
+    http.get(`${API}/tournament-ops/tournaments/:tid/fixtures/:fid/lineup`, async () => {
+      lineupRequests += 1;
+      const gameId = await lineupGate.promise;
+      return ok({ gameId, lineups: [] });
+    }),
+    http.get(`${API}/games/:gameId`, ({ params }) => {
+      const id = String(params.gameId);
+      gameRequests.push(id);
+      return ok(makeGameDetail(id));
+    }),
+    http.get(`${API}/games/:gameId/events`, () => ok({ events: [], lastSequence: 0, gap: null })),
+    http.get(`${API}/games/:gameId/lineups`, () => ok([])),
+    http.get(`${API}/teams/:teamId/games/:gameId/roster`, () => ok({ entries: [] })),
+    http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  queryClient.clear();
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+function renderConsole(initialGameId?: string | null) {
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <TournamentOpsRoleProvider role="TOURNAMENT_DIRECTOR">
+        <OperateConsole tournamentId="t-1" fixtureId="f-1" initialGameId={initialGameId} />
+      </TournamentOpsRoleProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('findCachedGameIdForFixture', () => {
+  it('reads gameId from cached tournamentOperationsBoardAll pages or adminTournamentBracket', () => {
+    expect(findCachedGameIdForFixture(queryClient, 't-1', 'f-1')).toBeNull();
+
+    queryClient.setQueryData([...v1Keys.tournamentOperationsBoardAll('t-1'), 'all'], {
+      items: [makeBoardItem({ fixtureId: 'f-1', gameId: 'g-from-board' })],
+      liveWarnings: [],
+    });
+    expect(findCachedGameIdForFixture(queryClient, 't-1', 'f-1')).toBe('g-from-board');
+    expect(findCachedGameIdForFixture(queryClient, 't-1', 'f-missing')).toBeNull();
+
+    queryClient.clear();
+    queryClient.setQueryData<Partial<V1AdminTournamentBracket>>(v1Keys.adminTournamentBracket('t-1'), {
+      groups: [],
+      standings: [],
+      slots: [],
+      fixtures: [
+        {
+          id: 'f-1',
+          tournamentId: 't-1',
+          groupId: null,
+          round: '결승',
+          fixtureNumber: 1,
+          legNumber: 1,
+          parentFixtureId: null,
+          homeRegistrationId: null,
+          homeTeamName: '홈',
+          awayRegistrationId: null,
+          awayTeamName: '원정',
+          scheduledAt: null,
+          venue: null,
+          status: 'scheduled',
+          createdAt: '',
+          updatedAt: '',
+          result: null,
+          videos: [],
+          homeSlotId: null,
+          awaySlotId: null,
+          game: {
+            id: 'g-from-bracket',
+            state: 'SCHEDULED',
+            version: 1,
+            hasLiveRecords: false,
+            hasOfficialResult: false,
+            latestRevision: null,
+          },
+        },
+      ],
+    });
+    expect(findCachedGameIdForFixture(queryClient, 't-1', 'f-1')).toBe('g-from-bracket');
+  });
+});
+
+describe('OperateConsole parallel game fetch', () => {
+  it('starts useV1Game in parallel before fixtureLineup resolves when operationsBoardAll cache has gameId', async () => {
+    queryClient.setQueryData([...v1Keys.tournamentOperationsBoardAll('t-1'), 'all'], {
+      items: [makeBoardItem({ fixtureId: 'f-1', gameId: 'g-board-1' })],
+      liveWarnings: [],
+    });
+
+    renderConsole();
+
+    await waitFor(() => {
+      expect(lineupRequests).toBe(1);
+      expect(gameRequests).toEqual(['g-board-1']);
+    });
+
+    await act(async () => {
+      lineupGate.resolve('g-board-1');
+    });
+  });
+
+  it('starts useV1Game in parallel when initialGameId is passed', async () => {
+    renderConsole('g-param-1');
+
+    await waitFor(() => {
+      expect(lineupRequests).toBe(1);
+      expect(gameRequests).toEqual(['g-param-1']);
+    });
+
+    await act(async () => {
+      lineupGate.resolve('g-param-1');
+    });
+  });
+
+  it('falls back cleanly to sequential fetch when cache is cold', async () => {
+    renderConsole();
+
+    await waitFor(() => expect(lineupRequests).toBe(1));
+    expect(gameRequests).toEqual([]);
+
+    await act(async () => {
+      lineupGate.resolve('g-cold-1');
+    });
+
+    await waitFor(() => {
+      expect(gameRequests).toEqual(['g-cold-1']);
+    });
+  });
+});

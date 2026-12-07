@@ -106,13 +106,13 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
     <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label={isPlatformRecruitment ? '참가팀 신청' : '상대팀 신청'}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{isPlatformRecruitment ? '참가팀 신청' : '상대팀 신청'}</h2>
-        <span className="text-sm font-semibold tabular-nums text-[var(--text-muted)]">
+        <span className="text-[length:var(--font-size-body-sm)] font-semibold tabular-nums text-[var(--text-muted)]">
           {/* 서버가 최근 50건만 내려준다 — 총계만 적으면 목록이 전부인 것처럼 읽힌다. */}
           {truncated ? `${teamMatch.applications.length} / ${teamMatch.applicationCount}건` : `${teamMatch.applicationCount}건`}
         </span>
       </div>
       {truncated && (
-        <p className="mt-2 text-xs text-[var(--text-muted)]">최근 {teamMatch.applications.length}건만 표시해요.</p>
+        <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">최근 {teamMatch.applications.length}건만 표시해요.</p>
       )}
       {teamMatch.applications.length > 0 ? (
         <ol className="mt-4 flex flex-col gap-2">
@@ -122,17 +122,17 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
                 <div className="min-w-0">
                   <Link
                     href={`/admin/teams/${encodeURIComponent(application.applicantTeamId)}`}
-                    className="break-words text-sm font-bold text-[var(--text-strong)] hover:text-[var(--blue700)]"
+                    className="break-words text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)] hover:text-[var(--blue700)]"
                   >
                     {application.applicantTeamName}
                   </Link>
-                  <p className="mt-1 text-xs font-medium text-[var(--text-muted)]">{formatAdminDateTime(application.createdAt)}</p>
+                  <p className="mt-1 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">{formatAdminDateTime(application.createdAt)}</p>
                   {application.message && (
-                    <p className="mt-2 whitespace-pre-wrap break-words text-xs text-[var(--text-body)]">{application.message}</p>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-[length:var(--font-size-caption)] text-[var(--text-body)]">{application.message}</p>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="rounded-full border border-[var(--border)] bg-[var(--card-surface)] px-2 py-1 text-xs font-semibold text-[var(--text-muted)]">
+                  <span className="rounded-full border border-[var(--border)] bg-[var(--card-surface)] px-2 py-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
                     {APPLICATION_STATUS_LABEL[application.status] ?? application.status}
                   </span>
                   {isPlatformRecruitment && teamMatch.status === 'recruiting' && canWrite && application.status === 'requested' && (
@@ -279,12 +279,12 @@ export default function AdminTeamMatchDetailPage() {
           <article className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-muted)]">
+                <div className="flex items-center gap-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]">
                   <Trophy size={16} aria-hidden="true" />
                   팀매치
                 </div>
                 <h2 className="mt-2 break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{teamMatch.title}</h2>
-                <p className="mt-1 text-sm text-[var(--text-muted)]">{teamMatch.sportName} · {teamMatch.hostTeamName ?? '플랫폼 모집'}</p>
+                <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{teamMatch.sportName} · {teamMatch.hostTeamName ?? '플랫폼 모집'}</p>
               </div>
               <AdminStatusPill status={teamMatch.status} />
             </div>
@@ -343,7 +343,7 @@ export default function AdminTeamMatchDetailPage() {
             <section className="mt-6 border-t border-[var(--list-row-border)] pt-5" aria-label="팀매치 소개">
               <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">소개</h2>
               {teamMatch.description?.trim() ? (
-                <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-body)]">
+                <p className="mt-3 whitespace-pre-wrap break-words text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-body)]">
                   {teamMatch.description}
                 </p>
               ) : (

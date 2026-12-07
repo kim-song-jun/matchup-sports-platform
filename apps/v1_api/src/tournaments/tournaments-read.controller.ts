@@ -1,4 +1,6 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { applyConditionalEtag, computeWeakEtag } from '../common/http/conditional-etag';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { OptionalV1AuthGuard } from '../auth/optional-v1-auth.guard';
 import type { V1AuthUser } from '../auth/v1-auth-user';
@@ -16,8 +18,17 @@ export class TournamentsReadController {
   }
 
   @Get(':tournamentId')
-  get(@Param('tournamentId') tournamentId: string, @CurrentUser() user: V1AuthUser | undefined) {
-    return this.tournamentsReadService.get(tournamentId, user);
+  async get(
+    @Param('tournamentId') tournamentId: string,
+    @CurrentUser() user: V1AuthUser | undefined,
+    @Req() req?: Request,
+    @Res({ passthrough: true }) res?: Response,
+  ) {
+    const payload = await this.tournamentsReadService.get(tournamentId, user);
+    if (req && res && applyConditionalEtag(req, res, computeWeakEtag(payload))) {
+      return undefined;
+    }
+    return payload;
   }
 
   @Get(':tournamentId/standings/overall')

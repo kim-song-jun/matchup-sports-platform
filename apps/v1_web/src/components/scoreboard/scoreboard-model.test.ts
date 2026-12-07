@@ -15,6 +15,7 @@ import {
   UNASSIGNED_FIELD_NAME,
   type RightPanelInput,
   activeEntries,
+  availableScoreboardOptions,
   bGridLayout,
   boardFields,
   buildFieldList,
@@ -640,11 +641,22 @@ describe('오른쪽 판 — 대회', () => {
       expect(matches[0]).toMatchObject({ state: 'ended', score: { home: 3, away: 1 }, winner: 'home' });
     });
 
-    it('팀 이름 → 자리 이름 → 미정(TBD 포함)', () => {
-      const matches = bracketMatches([
-        makeDetailFixture({ id: 'f1', fixtureNumber: 1, homeTeamName: 'TBD', homeSlotLabel: 'A조 1위', awayTeamName: null, awaySlotLabel: null }),
-      ]);
-      expect(matches[0]).toMatchObject({ home: 'A조 1위', away: '미정' });
+    it('대진 카드의 확정되지 않은 팀은 자리 설명 대신 TBD 로 짧게 보이고, 확정된 팀 이름은 그대로 둔다', () => {
+      const entryTbd = makeEntry({
+        fixtureId: 'f2',
+        home: { registrationId: 'r1', teamId: null, teamName: null },
+        away: { registrationId: 'r2', teamId: 't2', teamName: '성수 FC' },
+        homeSlotLabel: '12팀 첫 라운드 2경기 승자',
+      });
+      const matches = bracketMatches(
+        [
+          makeDetailFixture({ id: 'f1', fixtureNumber: 1, homeTeamName: 'TBD', homeSlotLabel: 'A조 1위', awayTeamName: null, awaySlotLabel: '4강 2경기 승자' }),
+          makeDetailFixture({ id: 'f2', fixtureNumber: 2, homeTeamName: '합정 FS', awayTeamName: '성수 FC' }),
+        ],
+        [entryTbd],
+      );
+      expect(matches[0]).toMatchObject({ home: 'TBD', away: 'TBD' });
+      expect(matches[1]).toMatchObject({ home: 'TBD', away: '성수 FC' });
     });
   });
 });
@@ -715,5 +727,63 @@ describe('오른쪽 판 — 리그', () => {
   it('리그 방식 대회(kind=regular_tournament)는 대회 쪽으로 간다 — 그날 경기 쪽이 없다', () => {
     const pages = rightPanelPages(makeDetail({ format: 'league', groups: [makeGroup({ id: 'group-a', name: '리그' })] }), input({ standings: [makeStanding({ groupId: 'group-a', groupName: '리그' })] }));
     expect(pages.map((p) => p.title)).toEqual(['리그 순위']);
+  });
+});
+
+describe('availableScoreboardOptions — 대회 공개 범위별 표시 항목', () => {
+  it('풋살 조별리그 대회는 다섯 항목을 모두 고를 수 있다', () => {
+    const detail = makeDetail({ sport: { code: 'futsal', name: '풋살' }, groups: [makeGroup({ phase: 'group' })] });
+    expect(availableScoreboardOptions({ detail })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('축구 대회는 팀 파울이 빠지고, 실제 경기에 teamFouls 가 실렸을 때만 나온다', () => {
+    const soccer = makeDetail({ sport: { code: 'soccer', name: '축구' }, groups: [makeGroup({ phase: 'group' })] });
+    expect(availableScoreboardOptions({ detail: soccer })).toEqual(['standing', 'cards', 'scorers', 'clock']);
+    expect(
+      availableScoreboardOptions({
+        detail: soccer,
+        entries: [makeEntry({ teamFouls: { periodNumber: 1, threshold: 5, home: 2, away: 1 } })],
+      }),
+    ).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('풋살이어도 showTeamFouls 가 꺼져 있으면 팀 파울을 뺀다', () => {
+    const detail = makeDetail({
+      sport: { code: 'futsal', name: '풋살' },
+      groups: [makeGroup({ phase: 'group' })],
+      showTeamFouls: false,
+    });
+    expect(availableScoreboardOptions({ detail })).toEqual(['standing', 'cards', 'scorers', 'clock']);
+  });
+
+  it('결선 토너먼트만 있고 순위 행이 없으면 순위·골득실을 뺀다', () => {
+    const knockoutOnly = makeDetail({
+      groups: [makeGroup({ id: 'qf', name: '8강', phase: 'quarter' })],
+    });
+    expect(availableScoreboardOptions({ detail: knockoutOnly, standings: [] })).toEqual(['fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('정규 리그는 groups 가 비어 있어도 순위·골득실을 포함한다', () => {
+    expect(availableScoreboardOptions({ detail: makeLeagueDetail() })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('진행 중·끝난 경기의 점수가 모두 비공개(unavailable)면 점수·시계 의존 항목을 뺀다', () => {
+    const detail = makeDetail({ groups: [makeGroup({ phase: 'group' })] });
+    const withheld = makeEntry({ status: 'live', scoreStatus: 'unavailable', score: null, clock: null });
+    expect(availableScoreboardOptions({ detail, entries: [withheld] })).toEqual(['standing']);
+  });
+
+  it('예정 경기뿐이거나 전 경기가 status_only 면 그에 맞게 거른다', () => {
+    const detail = makeDetail({ groups: [makeGroup({ phase: 'group' })] });
+    const scheduledLive = makeEntry({ status: 'scheduled', scoreStatus: 'unavailable', visibilityMode: 'live' });
+    const statusOnly = makeEntry({ status: 'scheduled', scoreStatus: 'unavailable', visibilityMode: 'status_only' });
+    expect(availableScoreboardOptions({ detail, entries: [scheduledLive] })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+    expect(availableScoreboardOptions({ detail, entries: [statusOnly] })).toEqual(['standing']);
+  });
+
+  it('상세 응답에 groups 필드가 빠져 있어도 크래시하지 않고 안전하게 순위를 포함한다', () => {
+    const partial = makeDetail();
+    delete (partial as Partial<typeof partial>).groups;
+    expect(availableScoreboardOptions({ detail: partial })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
   });
 });

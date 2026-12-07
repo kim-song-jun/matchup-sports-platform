@@ -6007,3 +6007,43 @@ export interface V1CreateBracketByePayload {
   /** Zero-based insertion position among matches and byes. */
   sortOrder: number;
 }
+
+/** `GET /teams/:teamId/dues` — 회비 탭 요약. 시작 전이면 `setting` 이 null 이다. */
+export interface V1TeamDuesOverview {
+  teamId: string;
+  started: boolean;
+  /** 팀 정보에 적어 둔 월 회비(원). 시작 전 회원 화면의 「월 회비」 한 줄. */
+  membershipFee: number | null;
+  viewer: {
+    role: 'owner' | 'manager' | 'member';
+    isTreasurer: boolean;
+    /** 시작 전 팀장만 true. */
+    canStart: boolean;
+    /** 시작 뒤 팀장·총무만 true. 매니저는 보기만 한다. */
+    canManage: boolean;
+  };
+  setting: {
+    monthlyAmount: number;
+    /** 1~31. 31 은 「말일」이고 짧은 달은 그 달 마지막 날로 센다. */
+    dueDay: number;
+    bankName: string;
+    accountNumber: string;
+    accountHolder: string;
+    openingBalance: number;
+    treasurer: { userId: string; displayName: string } | null;
+    /** KST "YYYY-MM" — 회비를 걷기 시작한 달. */
+    firstPeriod: string;
+    startedAt: string;
+  } | null;
+}
+
+/** `POST /teams/:teamId/dues/start` 본문. */
+export interface V1StartTeamDuesPayload {
+  monthlyAmount: number;
+  dueDay: number;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  openingBalance: number;
+  treasurerUserId: string | null;
+}

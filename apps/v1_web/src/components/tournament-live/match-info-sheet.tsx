@@ -1,12 +1,14 @@
 'use client';
 
+import { QueryClientContext } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { BoardCardStateBadge, WarningBadge } from '@/components/tournament-ops/badges';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useV1AssignFixtureField, useV1ClearFixtureField } from '@/hooks/use-v1-api';
+import { prefetchFixtureOperateConsole } from '@/hooks/use-v1-game-operations';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
 import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { overlayLinkClick } from '@/lib/overlay-history';
@@ -95,6 +97,16 @@ function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, conso
 
   const consoleHref = `${liveBase}/fixtures/${encodeURIComponent(card.fixtureId)}/operate${consoleQuery}`;
   const selectId = `info-field-${card.fixtureId}`;
+  const queryClient = useContext(QueryClientContext);
+  const prefetchConsole = queryClient
+    ? () =>
+        prefetchFixtureOperateConsole(
+          queryClient,
+          card.item.tournamentId,
+          card.fixtureId,
+          card.item.gameId,
+        )
+    : undefined;
 
   return (
     <div className="flex flex-col gap-4 px-4 pt-2 pb-6">
@@ -145,6 +157,8 @@ function MatchInfoBody({ card, allCards, fields, canAssignField, liveBase, conso
         <Link
           href={consoleHref}
           onClick={overlayLinkClick(consoleHref, pathname, onClose)}
+          onMouseEnter={prefetchConsole}
+          onFocus={prefetchConsole}
           className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-[var(--button-fill-primary)] px-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--button-text-primary)] transition-colors hover:bg-[var(--button-fill-primary-hover)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           경기 콘솔 열기

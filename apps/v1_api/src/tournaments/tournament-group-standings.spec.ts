@@ -161,16 +161,28 @@ describe('fairPlayByRegistrationFromGroups (F5: 페어플레이 실제 연결)',
   });
 });
 
-describe('recalculateAndUpsertGroupStandings (F5: fairPlayPoints가 실제로 upsert된다)', () => {
+describe('recalculateAndUpsertGroupStandings (F5: fairPlayPoints가 deleteMany + createMany로 반영된다)', () => {
   function makeTx() {
     return {
-      v1TournamentStanding: { upsert: jest.fn().mockResolvedValue({}) },
+      v1TournamentStanding: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any;
   }
 
-  it('fairPlayByRegistration을 넘기면 create/update 양쪽 payload에 fairPlayPoints가 반영된다', async () => {
+  it('fairPlayByRegistration을 넘기면 deleteMany 후 createMany payload에 fairPlayPoints가 반영된다', async () => {
     const tx = makeTx();
+    const callOrder: string[] = [];
+    tx.v1TournamentStanding.deleteMany.mockImplementation(() => {
+      callOrder.push('deleteMany');
+      return Promise.resolve({ count: 0 });
+    });
+    tx.v1TournamentStanding.createMany.mockImplementation(() => {
+      callOrder.push('createMany');
+      return Promise.resolve({ count: 2 });
+    });
     const group: StandingsSourceGroup = {
       id: 'group-1',
       groupTeams: [{ registrationId: 'reg-home' }, { registrationId: 'reg-away' }],
@@ -198,12 +210,36 @@ describe('recalculateAndUpsertGroupStandings (F5: fairPlayPoints가 실제로 up
       new Date('2026-08-17T00:00:00Z'),
     );
 
-    const calls = (tx.v1TournamentStanding.upsert as jest.Mock).mock.calls;
-    const homeCall = calls.find((c) => c[0].create.registrationId === 'reg-home')?.[0];
-    const awayCall = calls.find((c) => c[0].create.registrationId === 'reg-away')?.[0];
-    expect(homeCall.create.fairPlayPoints).toBe(1);
-    expect(homeCall.update.fairPlayPoints).toBe(1);
-    expect(awayCall.create.fairPlayPoints).toBe(7);
-    expect(awayCall.update.fairPlayPoints).toBe(7);
+    expect(callOrder).toEqual(['deleteMany', 'createMany']);
+    expect(tx.v1TournamentStanding.deleteMany).toHaveBeenCalledWith({ where: { groupId: 'group-1' } });
+    expect(tx.v1TournamentStanding.createMany).toHaveBeenCalledTimes(1);
+    const rows = (tx.v1TournamentStanding.createMany as jest.Mock).mock.calls[0][0].data as Array<Record<string, unknown>>;
+    const homeRow = rows.find((r) => r.registrationId === 'reg-home');
+    const awayRow = rows.find((r) => r.registrationId === 'reg-away');
+    expect(homeRow?.fairPlayPoints).toBe(1);
+    expect(awayRow?.fairPlayPoints).toBe(7);
+  });
+
+  it('조 편성 팀이 없으면 deleteMany만 실행하고 createMany는 호출하지 않는다', async () => {
+    const tx = makeTx();
+    const group: StandingsSourceGroup = {
+      id: 'group-1',
+      groupTeams: [],
+      fixtures: [],
+    };
+
+    await recalculateAndUpsertGroupStandings(
+      tx,
+      {
+        tournamentId: 't-1',
+        configVersionId: 'cfg-1',
+        config: FOOTBALL_V1_CONFIG,
+        group,
+      },
+      new Date('2026-08-17T00:00:00Z'),
+    );
+
+    expect(tx.v1TournamentStanding.deleteMany).toHaveBeenCalledWith({ where: { groupId: 'group-1' } });
+    expect(tx.v1TournamentStanding.createMany).not.toHaveBeenCalled();
   });
 });

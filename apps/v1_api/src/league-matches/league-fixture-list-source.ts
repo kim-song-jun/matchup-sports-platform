@@ -201,6 +201,16 @@ export function publicLeagueFixtureListWhere(leagueId: string): Prisma.V1TeamMat
   };
 }
 
+export function publicLeaguesFixtureListWhere(leagueIds: readonly string[]): Prisma.V1TeamMatchWhereInput {
+  return {
+    leagueId: { in: [...leagueIds] },
+    deletedAt: null,
+    ...excludeUnfilledSlotFixturesWhere(),
+    startAt: { not: null },
+    hostTeamId: { not: null },
+  };
+}
+
 /**
  * 결정적 정렬. `startAt` 만으로는 같은 날 같은 시각 경기들의 순서가 흔들린다 —
  * `id` 가 최종 tie-break 이고, 커서도 같은 튜플을 쓴다.

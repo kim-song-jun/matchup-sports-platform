@@ -475,6 +475,21 @@ export class TeamsService {
         },
       });
 
+      // 회비 관리를 시작한 팀은 월 회비 기준이 회비 설정이다 — 팀 정보에서 바꾸면 설정도 같은 값으로 바꿔 둘이 갈라지지 않게 한다.
+      // 회비 금액은 팀장 권한이라(매니저는 회비를 보기만 한다) 매니저가 다른 값을 보내면 막고, 회비 관리 중엔 비우거나 0원으로 둘 수 없다.
+      if (dto.membershipFee !== undefined) {
+        const dues = await tx.v1TeamDuesSetting.findUnique({ where: { teamId: team.id }, select: { monthlyAmount: true } });
+        if (dues && dto.membershipFee !== dues.monthlyAmount) {
+          if (membership.role !== 'owner') {
+            throw new ForbiddenException({ code: 'PERMISSION_DENIED', message: '회비 관리를 시작한 팀은 팀장만 월 회비를 바꿀 수 있어요.' });
+          }
+          if (dto.membershipFee == null || dto.membershipFee < 1) {
+            throw validationError('회비 관리 중인 팀은 월 회비를 비우거나 0원으로 둘 수 없어요.', 'membershipFee');
+          }
+          await tx.v1TeamDuesSetting.update({ where: { teamId: team.id }, data: { monthlyAmount: dto.membershipFee } });
+        }
+      }
+
       await tx.v1TeamProfile.upsert({
         where: { teamId: team.id },
         update: {

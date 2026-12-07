@@ -17,6 +17,7 @@ import { eventsForField, type ScoreboardEvent } from './scoreboard-events';
 import { ScoreboardFrame } from './scoreboard-frame';
 import {
   activeEntries,
+  availableScoreboardOptions,
   bGridLayout,
   boardFields,
   buildFieldList,
@@ -247,6 +248,16 @@ export function ScoreboardPageClient({
     data.status === 'ready' && liveScoresWithheld(entries) ? LIVE_SCORES_WITHHELD_NOTE : null,
   ].filter((note) => note !== null);
 
+  const availableOptionKeys = useMemo(
+    () =>
+      availableScoreboardOptions({
+        detail: data.detail,
+        standings: data.schedule?.standings,
+        entries: data.schedule?.entries,
+      }),
+    [data.detail, data.schedule],
+  );
+
   return (
     <div className={styles.page} data-sb-mode={params.mode} data-motion={reducedMotion ? 'reduced' : 'full'}>
       <ScoreboardMotionProvider batch={data.eventBatch} enabled={data.schedule !== null} reducedMotion={reducedMotion}>
@@ -264,8 +275,9 @@ export function ScoreboardPageClient({
           offline={data.offline}
           lastSuccessAtMs={data.status === 'not_found' ? null : data.lastSuccessAtMs}
           idle={idle}
-          pollMs={schedulePollMs(entries, nowMs)}
+          pollMs={data.schedule === null ? SCOREBOARD_TIMING.livePollMs : schedulePollMs(data.schedule.entries, nowMs, data.detail.status)}
           options={options}
+          availableOptionKeys={availableOptionKeys}
           onToggleOption={handleToggleOption}
           zone={zone}
           banner={

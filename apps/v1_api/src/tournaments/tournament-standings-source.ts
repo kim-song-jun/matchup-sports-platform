@@ -81,13 +81,28 @@ export async function loadCanonicalStandingsSource(
   }
   const config = withTournamentTieBreakOrder(validateCompetitionConfig(tournament.competitionConfig), tournament.tieBreakOrder);
   const sourceWhere = { tournamentId, groupId: { not: null }, teamMatch: { is: { deletedAt: null } } } as const;
-  const initial = await tx.v1TournamentMatchDetails.findMany({ where: sourceWhere, select: detailsSelect });
+  const initial = await tx.v1TournamentMatchDetails.findMany({
+    where: sourceWhere,
+    select: {
+      teamMatch: {
+        select: {
+          id: true,
+          game: { select: { id: true } },
+        },
+      },
+    },
+  });
   const gameIds = initial.map((row) => row.teamMatch.game?.id).filter((id): id is string => id !== undefined).sort();
   const matchIds = initial.map((row) => row.teamMatch.id).sort();
-  for (const gameId of gameIds) await tx.$queryRaw`SELECT id FROM v1_games WHERE id = ${gameId} FOR UPDATE`;
-  for (const teamMatchId of matchIds) await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ${teamMatchId} FOR UPDATE`;
+  if (gameIds.length > 0) {
+    await tx.$queryRaw`SELECT id FROM v1_games WHERE id = ANY(${gameIds}::text[]) ORDER BY id FOR UPDATE`;
+  }
+  if (matchIds.length > 0) {
+    await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ANY(${matchIds}::text[]) ORDER BY id FOR UPDATE`;
+  }
   const details = await tx.v1TournamentMatchDetails.findMany({ where: sourceWhere, select: detailsSelect });
-  const fingerprint = (rows: readonly CanonicalDetails[]) => rows.map((row) => `${row.teamMatch.id}:${row.teamMatch.game?.id ?? 'missing'}`).sort().join('|');
+  const fingerprint = (rows: ReadonlyArray<{ teamMatch: { id: string; game: { id: string } | null } }>) =>
+    rows.map((row) => `${row.teamMatch.id}:${row.teamMatch.game?.id ?? 'missing'}`).sort().join('|');
   if (fingerprint(initial) !== fingerprint(details)) {
     throw new ConflictException({ code: 'COMMAND_CONCURRENCY_CONFLICT', message: '경기 결과가 변경되는 동안 순위를 계산할 수 없어요. 다시 시도해 주세요.', details: { teamMatchIds: matchIds } });
   }

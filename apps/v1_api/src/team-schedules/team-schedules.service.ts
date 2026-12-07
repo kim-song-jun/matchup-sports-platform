@@ -6,7 +6,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
+import { Prisma, V1GuestRecruitmentState, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { pullBackToDaytime } from '../common/quiet-hours';
@@ -165,6 +165,74 @@ export async function syncTeamMatchScheduleInTx(
 }
 
 /**
+ * syncLeagueFixtureWeekTitles 등 여러 경기의 팀 일정을 한 번에 맞춘다.
+ * SCHEDULED 상태 일정만 일괄 조회한 뒤 `{ title, startAt, endAt }` 가 실제로 바뀐 행만
+ * 동일 페이로드 묶음별로 updateMany 한다(N+1 조회·불필요한 version 증가 방지).
+ */
+export async function syncTeamMatchSchedulesBatchInTx(
+  tx: Tx,
+  entries: ReadonlyArray<{ teamMatchId: string; title: string; startAt: Date; endAt: Date | null }>,
+): Promise<void> {
+  if (entries.length === 0) return;
+  const resolvedByMatchId = new Map(
+    entries.map((entry) => [
+      entry.teamMatchId,
+      {
+        title: entry.title,
+        startAt: entry.startAt,
+        endAt: entry.endAt ?? new Date(entry.startAt.getTime() + MATCH_SCHEDULE_DEFAULT_DURATION_MS),
+      },
+    ]),
+  );
+  const schedules = await tx.v1TeamSchedule.findMany({
+    where: {
+      teamMatchId: { in: [...resolvedByMatchId.keys()] },
+      state: V1ScheduleState.SCHEDULED,
+    },
+    select: { id: true, teamMatchId: true, title: true, startAt: true, endAt: true },
+  });
+  if (schedules.length === 0) return;
+
+  const groups = new Map<string, { title: string; startAt: Date; endAt: Date; scheduleIds: string[] }>();
+  for (const schedule of schedules) {
+    if (schedule.teamMatchId === null) continue;
+    const target = resolvedByMatchId.get(schedule.teamMatchId);
+    if (!target) continue;
+    if (
+      schedule.title === target.title &&
+      schedule.startAt.getTime() === target.startAt.getTime() &&
+      schedule.endAt.getTime() === target.endAt.getTime()
+    ) {
+      continue;
+    }
+    const key = `${target.startAt.getTime()}:${target.endAt.getTime()}:${target.title}`;
+    const existingGroup = groups.get(key);
+    if (existingGroup) {
+      existingGroup.scheduleIds.push(schedule.id);
+    } else {
+      groups.set(key, {
+        title: target.title,
+        startAt: target.startAt,
+        endAt: target.endAt,
+        scheduleIds: [schedule.id],
+      });
+    }
+  }
+
+  for (const group of groups.values()) {
+    await tx.v1TeamSchedule.updateMany({
+      where: { id: { in: group.scheduleIds }, state: V1ScheduleState.SCHEDULED },
+      data: {
+        title: group.title,
+        startAt: group.startAt,
+        endAt: group.endAt,
+        version: { increment: 1 },
+      },
+    });
+  }
+}
+
+/**
  * TeamMatch 취소가 연결된 SCHEDULED 스케줄(호스트/상대 최대 2건)을 CANCELLED로 cascade한다.
  * TeamSchedulesService.cancel()이 하는 3단계(state+cancelReason+version 증가, 연결된 OPEN
  * guest-recruitment를 CLOSED로 닫기)를 그대로 복제한다 — row는 절대 삭제하지 않는다("never
@@ -195,6 +263,32 @@ export async function cascadeCancelTeamMatchSchedulesInTx(
       WHERE schedule_id = ${schedule.id} AND state = 'OPEN'::"V1GuestRecruitmentState"
     `;
   }
+}
+
+/**
+ * 여러 팀매치의 SCHEDULED 팀 일정과 연결된 OPEN 용병 모집을 Prisma 배치로 취소·마감한다.
+ * row 는 절대 삭제하지 않으며, raw SQL 없이 version 증가·updatedAt 갱신을 유지한다.
+ */
+export async function cascadeCancelTeamMatchSchedulesBatchInTx(
+  tx: Tx,
+  teamMatchIds: readonly string[],
+  cancelReason: string,
+): Promise<void> {
+  if (teamMatchIds.length === 0) return;
+  const schedules = await tx.v1TeamSchedule.findMany({
+    where: { teamMatchId: { in: [...teamMatchIds] }, state: V1ScheduleState.SCHEDULED },
+    select: { id: true },
+  });
+  if (schedules.length === 0) return;
+  const scheduleIds = schedules.map((schedule) => schedule.id);
+  await tx.v1TeamSchedule.updateMany({
+    where: { id: { in: scheduleIds }, state: V1ScheduleState.SCHEDULED },
+    data: { state: V1ScheduleState.CANCELLED, cancelReason, version: { increment: 1 } },
+  });
+  await tx.v1ScheduleGuestRecruitment.updateMany({
+    where: { scheduleId: { in: scheduleIds }, state: V1GuestRecruitmentState.OPEN },
+    data: { state: V1GuestRecruitmentState.CLOSED, version: { increment: 1 } },
+  });
 }
 
 /**

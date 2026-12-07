@@ -45,9 +45,10 @@ interface Options {
 const sideId = (gameId: string, teamId: string) => `side-${gameId}-${teamId}`;
 const LEAGUE_GAME: FakeGame = { id: 'g1', leagueId: 'league-1', tournamentId: 'league-1', teamIds: ['team-A', 'team-B'] };
 
+type StringFilter = string | { in?: string[]; not?: null };
 interface UpcomingWhere {
-  sides: { some: { teamId: string } };
-  teamMatch: { AND: [{ OR: Array<{ leagueId?: unknown; tournamentId?: unknown }> }] };
+  sides: { some: { teamId: StringFilter } };
+  teamMatch: { AND: [{ OR: Array<{ leagueId?: StringFilter; tournamentId?: StringFilter }> }] };
 }
 
 /**
@@ -59,22 +60,31 @@ function fakeTx(options: Options = {}) {
   const gameById = new Map(games.map((game) => [game.id, game]));
   const upcoming = [...(options.upcomingSequence ?? [])];
   const calls: string[] = [];
+  const upcomingQueries: string[] = [];
+  const fillBatchQueries: number[] = [];
   const locked = new Set<string>();
-  const row = (game: FakeGame, teamId?: string) => ({
+  const row = (game: FakeGame, teamFilter?: readonly string[]) => ({
     id: game.id,
     teamMatch: { tournamentId: game.tournamentId, leagueId: game.leagueId },
-    sides: game.teamIds.filter((id) => teamId === undefined || id === teamId).map((id) => ({ id: sideId(game.id, id), teamId: id })),
+    sides: game.teamIds
+      .filter((id) => teamFilter === undefined || teamFilter.includes(id))
+      .map((id) => ({ id: sideId(game.id, id), teamId: id })),
   });
   const upcomingRows = (where: UpcomingWhere) => {
-    const teamId = where.sides.some.teamId;
-    const competitionId = where.teamMatch.AND[0].OR[0].leagueId;
+    const teamFilter = where.sides.some.teamId;
+    const teamIds = typeof teamFilter === 'string' ? [teamFilter] : (teamFilter.in ?? []);
+    const leagueFilter = where.teamMatch.AND[0].OR[0].leagueId;
+    const competitionIds = typeof leagueFilter === 'string'
+      ? [leagueFilter]
+      : (Array.isArray(leagueFilter?.in) ? leagueFilter.in : null);
+    upcomingQueries.push(`${competitionIds ? competitionIds.join(',') : 'all'}:${teamIds.join(',')}`);
     const ids =
       upcoming.shift() ??
       games
-        .filter((game) => game.teamIds.includes(teamId))
-        .filter((game) => typeof competitionId !== 'string' || (game.leagueId ?? game.tournamentId) === competitionId)
+        .filter((game) => game.teamIds.some((id) => teamIds.includes(id)))
+        .filter((game) => competitionIds === null || competitionIds.includes(game.leagueId ?? game.tournamentId ?? ''))
         .map((game) => game.id);
-    return ids.map((id) => row(gameById.get(id) ?? { ...LEAGUE_GAME, id }, teamId));
+    return ids.map((id) => row(gameById.get(id) ?? { ...LEAGUE_GAME, id }, teamIds));
   };
   const tx = {
     // 같은 대상의 대기 이벤트 닫기(completeQueuedDuplicates).
@@ -129,19 +139,45 @@ function fakeTx(options: Options = {}) {
     },
     v1TournamentRegistration: {
       findMany: jest.fn(
-        async ({ where }: { where: { tournamentId: unknown; teamId?: { in: string[] }; players?: { none?: object; some?: object } } }) => {
+        async ({
+          where,
+        }: {
+          where: {
+            tournamentId?: unknown;
+            teamId?: string | { in: string[] };
+            OR?: Array<{ tournamentId: string; teamId: { in: string[] } }>;
+            players?: { none?: object; some?: object };
+          };
+        }) => {
           if (where.players?.some !== undefined) {
             const asked = (where.tournamentId as { in: string[] }).in;
+            const askedTeams = typeof where.teamId === 'string' ? [where.teamId] : (where.teamId?.in ?? []);
             const history = options.leaguesWithRegistrationHistory ?? options.leaguesWithRoster ?? [];
             const activeOnly = 'removedAt' in where.players.some && where.players.some.removedAt === null;
             const matched = history.filter((id) => asked.includes(id));
-            return (activeOnly ? matched.filter((id) => (options.leaguesWithRoster ?? []).includes(id)) : matched)
-              .map((id) => ({ tournamentId: id }));
+            const filtered = activeOnly ? matched.filter((id) => (options.leaguesWithRoster ?? []).includes(id)) : matched;
+            return filtered.flatMap((id) =>
+              (askedTeams.length > 0 ? askedTeams : ['team-A']).map((teamId) => ({ tournamentId: id, teamId })),
+            );
           }
           if (where.players?.none === undefined) return [];
+          if (where.OR !== undefined) {
+            fillBatchQueries.push(where.OR.length);
+            const found: Array<{ id: string; teamId: string; tournamentId: string }> = [];
+            for (const branch of where.OR) {
+              calls.push(`fill-query:${branch.tournamentId}:${branch.teamId.in.join(',')}`);
+              for (const reg of options.emptyRegistrations?.[branch.tournamentId] ?? []) {
+                if (branch.teamId.in.includes(reg.teamId)) {
+                  found.push({ ...reg, tournamentId: branch.tournamentId });
+                }
+              }
+            }
+            return found;
+          }
           const leagueId = where.tournamentId as string;
-          calls.push(`fill-query:${leagueId}:${where.teamId!.in.join(',')}`);
-          return (options.emptyRegistrations?.[leagueId] ?? []).filter((reg) => where.teamId!.in.includes(reg.teamId));
+          const teamFilter = where.teamId as { in: string[] };
+          calls.push(`fill-query:${leagueId}:${teamFilter.in.join(',')}`);
+          return (options.emptyRegistrations?.[leagueId] ?? []).filter((reg) => teamFilter.in.includes(reg.teamId));
         },
       ),
       findFirst: jest.fn(async () => null),
@@ -150,7 +186,7 @@ function fakeTx(options: Options = {}) {
     v1Team: { findMany: jest.fn(async () => []) },
     v1GameLineup: { findFirst: jest.fn(), create: jest.fn() },
   };
-  return { tx: tx as unknown as Prisma.TransactionClient, calls, raw: tx };
+  return { tx: tx as unknown as Prisma.TransactionClient, calls, upcomingQueries, fillBatchQueries, raw: tx };
 }
 
 const firstIndex = (calls: readonly string[], prefix: string) => calls.findIndex((call) => call.startsWith(prefix));
@@ -247,7 +283,7 @@ describe('후속 이벤트 워커 핸들러', () => {
 
 describe('여러 대회·리그 재계산', () => {
   it('결장 기간이 두 리그에 걸치면 대회 행 둘 → 리그별 채우기 → 경기 셋을 id 순으로, 그 뒤엔 새로 잡지 않는다', async () => {
-    const { tx, calls } = fakeTx({
+    const { tx, calls, upcomingQueries, fillBatchQueries } = fakeTx({
       games: [
         { id: 'g3', leagueId: 'league-1', tournamentId: 'league-1', teamIds: ['team-A'] },
         { id: 'g1', leagueId: 'league-2', tournamentId: 'league-2', teamIds: ['team-A'] },
@@ -267,6 +303,35 @@ describe('여러 대회·리그 재계산', () => {
       'lock:g1',
       'lock:g2',
       'lock:g3',
+    ]);
+    // findUpcomingTeamSides 는 두 리그를 한 번의 batched v1Game.findMany(IN) 로 읽는다.
+    expect(upcomingQueries).toContain('league-1,league-2:team-A');
+    // 두 리그 모두 빈 등록이 없으므로 사전 일괄 조회 1회만 실행하고 fillLeagueTeamRoster 는 부르지 않는다.
+    expect(fillBatchQueries).toEqual([2]);
+    expect(fillLeagueTeamRoster).not.toHaveBeenCalled();
+  });
+
+  it('빈 등록이 있는 리그만 fillEmptyLeagueRosters 를 호출하고 나머지 리그는 건너뛴다', async () => {
+    const { tx, calls, fillBatchQueries } = fakeTx({
+      games: [
+        { id: 'g1', leagueId: 'league-1', tournamentId: 'league-1', teamIds: ['team-A'] },
+        { id: 'g2', leagueId: 'league-2', tournamentId: 'league-2', teamIds: ['team-A'] },
+      ],
+      emptyRegistrations: { 'league-1': [{ id: 'reg-1', teamId: 'team-A' }] },
+    });
+    await syncTeamRostersWithinPeriod(tx, {
+      teamId: 'team-A',
+      startsAt: new Date('2099-01-01T00:00:00Z'),
+      endsAt: new Date('2099-02-01T00:00:00Z'),
+    });
+    expect(fillLeagueTeamRoster).toHaveBeenCalledTimes(1);
+    expect(fillLeagueTeamRoster).toHaveBeenCalledWith(tx, 'league-1', { id: 'reg-1', teamId: 'team-A' });
+    // 사전 일괄 조회 1회(OR 2개) + 빈 등록이 발견된 league-1 의 fillEmptyLeagueRosters 1회.
+    expect(fillBatchQueries).toEqual([2]);
+    expect(calls.filter((call) => call.startsWith('fill-query:'))).toEqual([
+      'fill-query:league-1:team-A',
+      'fill-query:league-2:team-A',
+      'fill-query:league-1:team-A',
     ]);
   });
 
@@ -334,5 +399,123 @@ describe('carryArrivals — 새 리비전이 화면에 보이던 검인을 잇�
       null,
       null,
     ]);
+  });
+});
+
+describe('syncGameSideRoster — REVOKED 동의 일괄 이월', () => {
+  it('REVOKED 동의가 여러 명이어도 link 조회와 snapshot 생성을 한 번의 배치로 처리한다', async () => {
+    const tx = {
+      $queryRaw: jest.fn(async () => []),
+      v1Game: {
+        findMany: jest.fn(async () => [
+          {
+            teamMatch: { tournamentId: 'cup-1', leagueId: null },
+            sides: [{ teamId: 'team-A' }],
+          },
+        ]),
+        findUnique: jest.fn(async () => ({
+          id: 'g1',
+          state: 'SCHEDULED',
+          competitionConfig: { lineup: { positions: [{ code: 'GK', goalkeeper: true }] } },
+          teamMatch: { id: 'tm-1', tournamentId: 'cup-1', leagueId: null, startAt: null },
+          sides: [{ id: 'side-1', teamId: 'team-A' }],
+        })),
+      },
+      v1TournamentRegistration: {
+        findFirst: jest.fn(async () => ({
+          id: 'reg-1',
+          players: [
+            { id: 'tp-1', userId: 'u-1', goalkeeper: false, user: { profile: { nickname: '선수1', displayName: '선수1' } } },
+            { id: 'tp-2', userId: 'u-2', goalkeeper: false, user: { profile: { nickname: '선수2', displayName: '선수2' } } },
+            { id: 'tp-3', userId: 'u-3', goalkeeper: false, user: { profile: { nickname: '선수3', displayName: '선수3' } } },
+          ],
+        })),
+      },
+      v1TournamentPlayer: { findMany: jest.fn(async () => []) },
+      v1GameRosterRole: { findMany: jest.fn(async () => []) },
+      v1GameRosterAdjustment: { findMany: jest.fn(async () => []) },
+      v1TeamMatch: { findMany: jest.fn(async () => []) },
+      v1Tournament: { findFirst: jest.fn(async () => ({ disciplineConfig: null })), findUnique: jest.fn(async () => ({ disciplineConfig: null })) },
+      v1GameLineup: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValueOnce({ id: 'lineup-1', revision: 1, state: 'SUBMITTED', formation: null, supersedesId: null })
+          .mockResolvedValueOnce({ revision: 1 }),
+        findMany: jest.fn(async () => [{ id: 'lineup-1', sideId: 'side-1', revision: 1, state: 'SUBMITTED' }]),
+        create: jest.fn(async () => ({ id: 'lineup-2', revision: 2 })),
+      },
+      v1GameParticipant: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { userId: 'u-1', displayNameSnapshot: '이전1', jerseyNumber: null, position: null },
+          ])
+          .mockResolvedValueOnce([{ id: 'old-p1' }, { id: 'old-p2' }])
+          .mockResolvedValueOnce([]),
+        createManyAndReturn: jest.fn(async () => [
+          { id: 'new-p1', userId: 'u-1' },
+          { id: 'new-p2', userId: 'u-2' },
+          { id: 'new-p3', userId: 'u-3' },
+        ]),
+      },
+      v1ParticipantIdentityLinkCurrent: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { userId: 'u-1', linkId: 'old-link-1' },
+            { userId: 'u-2', linkId: 'old-link-2' },
+          ])
+          .mockResolvedValueOnce([
+            { participantId: 'new-p1', linkId: 'new-link-1' },
+            { participantId: 'new-p2', linkId: 'new-link-2' },
+          ]),
+        createMany: jest.fn(async () => ({ count: 3 })),
+      },
+      v1ParticipantIdentityLinkEvent: {
+        createManyAndReturn: jest.fn(async ({ data }: { data: Array<{ participantId: string; linkId: string; userId: string }> }) =>
+          data.map((row) => ({ ...row, effectiveAt: new Date() })),
+        ),
+      },
+      v1ParticipantConsentSnapshot: {
+        findMany: jest.fn(async () => [
+          { linkId: 'old-link-1', state: 'REVOKED', policyHash: 'hash-1', actorUserId: 'u-1' },
+          { linkId: 'old-link-2', state: 'REVOKED', policyHash: 'hash-2', actorUserId: 'u-2' },
+        ]),
+        createMany: jest.fn(async () => ({ count: 2 })),
+        create: jest.fn(),
+      },
+      v1OperationAudit: {
+        create: jest.fn(async () => ({ id: 'audit-1' })),
+      },
+    };
+
+    const changed = await syncGameSideRoster(tx as unknown as Prisma.TransactionClient, {
+      gameId: 'g1',
+      sideId: 'side-1',
+    });
+
+    expect(changed).toBe(true);
+    expect(tx.v1ParticipantConsentSnapshot.create).not.toHaveBeenCalled();
+    expect(tx.v1ParticipantConsentSnapshot.createMany).toHaveBeenCalledTimes(1);
+    expect(tx.v1ParticipantConsentSnapshot.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          participantId: 'new-p1',
+          linkId: 'new-link-1',
+          consentVersion: 1,
+          state: 'REVOKED',
+          policyHash: 'hash-1',
+          actorUserId: 'u-1',
+        },
+        {
+          participantId: 'new-p2',
+          linkId: 'new-link-2',
+          consentVersion: 1,
+          state: 'REVOKED',
+          policyHash: 'hash-2',
+          actorUserId: 'u-2',
+        },
+      ],
+    });
   });
 });

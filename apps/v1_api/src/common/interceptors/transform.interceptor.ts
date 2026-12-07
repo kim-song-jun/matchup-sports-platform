@@ -15,18 +15,24 @@ export interface ApiResponse<T> {
 
 @Injectable()
 export class TransformInterceptor<T>
-  implements NestInterceptor<T, ApiResponse<T>>
+  implements NestInterceptor<T, ApiResponse<T> | undefined>
 {
   intercept(
     context: ExecutionContext,
     next: CallHandler,
-  ): Observable<ApiResponse<T>> {
+  ): Observable<ApiResponse<T> | undefined> {
     return next.handle().pipe(
-      map((data) => ({
-        status: 'success' as const,
-        data,
-        timestamp: new Date().toISOString(),
-      })),
+      map((data) => {
+        const res = context.switchToHttp().getResponse<{ statusCode?: number } | undefined>();
+        if (res?.statusCode === 304) {
+          return undefined;
+        }
+        return {
+          status: 'success' as const,
+          data,
+          timestamp: new Date().toISOString(),
+        };
+      }),
     );
   }
 }

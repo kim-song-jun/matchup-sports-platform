@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { TeamChatFab, TeamFeeTab, TeamRecordsTab } from './team-detail-member-tabs';
+import { TeamChatFab, TeamRecordsTab } from './team-detail-member-tabs';
 
 const recordsQuery = vi.hoisted(() => ({ current: null as unknown }));
 const playerRecordsQuery = vi.hoisted(() => ({ current: null as unknown, calls: [] as unknown[][] }));
@@ -48,22 +48,6 @@ describe('소속 회원 팀 상세 탭 부품', () => {
     const button = screen.getByRole('button', { name: '팀 채팅 여는 중' });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('aria-busy', 'true');
-  });
-
-  it.each([
-    [30000, '30,000원'],
-    [0, '회비가 없어요'],
-    [null, '정하지 않았어요'],
-  ])('회비 탭은 월 회비 %s 를 %s 로 보인다', (fee, label) => {
-    render(<TeamFeeTab fee={fee} />);
-    expect(screen.getByText('월 회비')).toBeInTheDocument();
-    expect(screen.getByText(label)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '회비 금액 바꾸기' })).toBeNull();
-  });
-
-  it('운영진에게만 회비 금액을 바꾸러 가는 링크가 붙는다', () => {
-    render(<TeamFeeTab fee={30000} editHref="/teams/team-1/edit" />);
-    expect(screen.getByRole('link', { name: '회비 금액 바꾸기' })).toHaveAttribute('href', '/teams/team-1/edit');
   });
 });
 

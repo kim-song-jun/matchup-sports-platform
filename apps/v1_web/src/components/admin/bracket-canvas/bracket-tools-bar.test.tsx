@@ -116,7 +116,7 @@ describe('BracketToolsBar — 데스크톱', () => {
     expect(screen.queryByRole('toolbar', { name: '빠른 대진 작업' })).not.toBeInTheDocument();
   });
 
-  it('「경기」를 열면 경기 추가 · 경기 연결 · 템플릿으로 다시 만들기 · 대진 초기화(빨강)가 설명과 함께 보이고, 경기 추가는 add 로, 경기 연결은 link 로 대화상자를 연다', () => {
+  it('「경기」를 열면 경기 추가 · 경기 연결 · 템플릿으로 다시 만들기 · 대진 초기화(빨강)가 설명과 함께 보이고, 경기 추가는 add 로, 경기 연결은 link 로 대화상자를 연다', async () => {
     renderBar();
     open('경기');
     expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual([
@@ -126,18 +126,19 @@ describe('BracketToolsBar — 데스크톱', () => {
     expect(item(/대진 초기화/)).toHaveTextContent('모든 경기와 팀 자리를 지워요');
     expect(screen.getByText('되돌릴 수 없는 작업')).toBeInTheDocument();
     fireEvent.click(item(/경기 추가/));
-    expect(screen.getByTestId('tools-dialog')).toHaveAttribute('data-mode', 'add');
+    expect(await screen.findByTestId('tools-dialog')).toHaveAttribute('data-mode', 'add');
     open('경기');
     fireEvent.click(item(/경기 연결/));
-    expect(screen.getByTestId('tools-dialog')).toHaveAttribute('data-mode', 'link');
+    expect(await screen.findByTestId('tools-dialog')).toHaveAttribute('data-mode', 'link');
   });
 
-  it('「템플릿으로 다시 만들기」가 교체 모드로 대화상자를 연다', () => {
+  it('「템플릿으로 다시 만들기」가 교체 모드로 대화상자를 연다', async () => {
     renderBar();
     open('경기');
     fireEvent.click(item(/템플릿으로 다시 만들기/));
-    expect(screen.getByTestId('template-dialog')).toHaveAttribute('data-existing', 'true');
-    expect(screen.getByTestId('template-dialog')).toHaveAttribute('data-split', 'true');
+    const dialog = await screen.findByTestId('template-dialog');
+    expect(dialog).toHaveAttribute('data-existing', 'true');
+    expect(dialog).toHaveAttribute('data-split', 'true');
   });
 
   it('「빈 자리 무작위 채우기」가 randomFill.mutate 를 부르고 채운 수를 토스트로 알린다', () => {
@@ -235,31 +236,32 @@ describe('BracketToolsBar — 데스크톱', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('group_knockout + 순위 자리: 「조 순위대로 채우기」·「결선 진출팀 직접 정하기」가 대화상자를 연다', () => {
+  it('group_knockout + 순위 자리: 「조 순위대로 채우기」·「결선 진출팀 직접 정하기」가 대화상자를 연다', async () => {
     const groupStage = makeGroup({ id: 'gA', name: 'A조', phase: 'group', groupTeams: [{ id: 'gt1', groupId: 'gA', registrationId: 'r1', teamName: '서울FC', sortOrder: 0, createdAt: '' }, { id: 'gt2', groupId: 'gA', registrationId: null, teamName: null, sortOrder: 1, createdAt: '', isBye: true }] });
     setBracket({ ...populated, groups: [groupStage, group], slots: [...slots, makeSlot({ id: 'rank1', kind: 'GROUP_RANK', label: 'A조 1위', sourceGroupId: 'gA' })] });
     renderBar({ tournament: tournament({ format: 'group_knockout' }) });
     open('팀 채우기');
     fireEvent.click(item(/조 순위대로 채우기/));
-    const standings = screen.getByTestId('standings-dialog');
+    const standings = await screen.findByTestId('standings-dialog');
     expect(JSON.parse(standings.getAttribute('data-team-names')!)).toEqual([['r1', '서울FC']]);
     fireEvent.click(screen.getByRole('button', { name: '채움 성공' }));
     expect(extras.showToast).toHaveBeenCalledWith('1개 자리를 순위대로 채웠어요.', 'success');
     open('팀 채우기');
     fireEvent.click(item(/결선 진출팀 직접 정하기/));
-    expect(screen.getByTestId('finalist-dialog')).toHaveAttribute('data-round12', 'false');
+    expect(await screen.findByTestId('finalist-dialog')).toHaveAttribute('data-round12', 'false');
   });
 
-  it('단계 관리 대회(stagePlan): 진출팀 관리와 순위 확정을 별도 메뉴로 제공한다', () => {
+  it('단계 관리 대회(stagePlan): 진출팀 관리와 순위 확정을 별도 메뉴로 제공한다', async () => {
     renderBar({ tournament: tournament({ format: 'league_knockouts', stagePlan: { stages: [] } as never }) });
     open('팀 채우기');
     expect(screen.getAllByRole('menuitem')).toHaveLength(2);
     fireEvent.click(item(/단계·진출팀 관리/));
-    expect(screen.getByTestId('stage-dialog')).toHaveAttribute('data-override', 'true');
-    expect(screen.getByTestId('stage-dialog')).toHaveAttribute('data-mode', 'assignment');
+    const stageDialog = await screen.findByTestId('stage-dialog');
+    expect(stageDialog).toHaveAttribute('data-override', 'true');
+    expect(stageDialog).toHaveAttribute('data-mode', 'assignment');
     open('팀 채우기');
     fireEvent.click(item(/팀 순위 확정/));
-    expect(screen.getByTestId('stage-dialog')).toHaveAttribute('data-mode', 'ranks');
+    expect(await screen.findByTestId('stage-dialog')).toHaveAttribute('data-mode', 'ranks');
     open('경기');
     expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual([
       expect.stringMatching(/^경기 연결/),
@@ -267,17 +269,17 @@ describe('BracketToolsBar — 데스크톱', () => {
     ]);
   });
 
-  it('옛 league_knockouts: 토너먼트 항목 3개가 같은 마법사를 방식별로 연다', () => {
+  it('옛 league_knockouts: 토너먼트 항목 3개가 같은 마법사를 방식별로 연다', async () => {
     renderBar({ tournament: tournament({ format: 'league_knockouts' }) });
     open('팀 채우기');
     fireEvent.click(item(/토너먼트별 진출팀 배정/));
-    expect(screen.getByTestId('multi-dialog')).toHaveAttribute('data-mode', 'assign');
+    expect(await screen.findByTestId('multi-dialog')).toHaveAttribute('data-mode', 'assign');
     open('팀 채우기');
     fireEvent.click(item(/토너먼트 배정 규칙/));
-    expect(screen.getByTestId('multi-dialog')).toHaveAttribute('data-mode', 'rules');
+    expect(await screen.findByTestId('multi-dialog')).toHaveAttribute('data-mode', 'rules');
     open('경기');
     fireEvent.click(item(/예선·토너먼트 대진 생성/));
-    expect(screen.getByTestId('multi-dialog')).toHaveAttribute('data-mode', 'create');
+    expect(await screen.findByTestId('multi-dialog')).toHaveAttribute('data-mode', 'create');
   });
 
   it('빈 대진이면 도구 줄이 통째로 없다(본문만 남는다)', () => {
@@ -375,12 +377,12 @@ describe('BracketToolsBar — 폰(390)', () => {
     expect(extras.onViewChange).toHaveBeenCalledWith('canvas');
   });
 
-  it('메뉴는 시트로 열리고 같은 항목을 고를 수 있다', () => {
+  it('메뉴는 시트로 열리고 같은 항목을 고를 수 있다', async () => {
     renderBar();
     open('경기');
     const sheet = screen.getByRole('dialog', { name: '경기' });
     fireEvent.click(within(sheet).getByRole('button', { name: /경기 추가/ }));
-    expect(screen.getByTestId('tools-dialog')).toHaveAttribute('data-mode', 'add');
+    expect(await screen.findByTestId('tools-dialog')).toHaveAttribute('data-mode', 'add');
   });
 
   it('폰에서도 경기 연결·템플릿으로 다시 만들기·대진 초기화가 같은 메뉴에 있다', () => {

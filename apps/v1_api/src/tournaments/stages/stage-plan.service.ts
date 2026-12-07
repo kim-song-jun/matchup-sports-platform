@@ -11,7 +11,7 @@ import { lockCompetitionForBracketMutationInTx } from '../slots/competition-brac
 import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
 import { recalculateStandingsInTx, softDeleteTournamentFixtureInTx, deleteTournamentGroupInTx, createEmptyTournamentFixtureInTx, updateTournamentFixtureInTx } from '../tournament-bracket-tx';
 import { planCompetitionStages, stageInvalid, validateStagePlan } from './stage-plan';
-import { loadStageView, type StoredStagePlan } from './stage-view';
+import { computeStageView, loadStageView, loadStageViewSnapshot, type StoredStagePlan } from './stage-view';
 import type { StageAddFixtureDto, StageAssignDto, StageAutomationDto, StageConfirmRankDto, StageFixtureRepairDto, StagePoolRenameDto, StageSixTeamDto, StageStructureDto, StageTieBreakOrderDto, StageVersionDto } from './stage-plan.dto';
 import { STAGE_KEY_PATTERN } from './stage-plan.dto';
 import { loadStageTieBreakView, STAGE_TIE_BREAK_LOCKED_MESSAGE } from './stage-tie-break';
@@ -123,7 +123,8 @@ export class StagePlanService {
       if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
       await tx.$queryRaw`SELECT g.id FROM v1_games g JOIN v1_tournament_match_details d ON d.team_match_id = g.team_match_id JOIN v1_team_matches m ON m.id = d.team_match_id WHERE d.tournament_id = ${id} AND m.deleted_at IS NULL ORDER BY g.id FOR UPDATE OF g`;
       const config = t.stagePlan as unknown as StoredStagePlan;
-      const view = await loadStageView(tx, id, config);
+      const snapshot = await loadStageViewSnapshot(tx, id, config);
+      const view = computeStageView(snapshot, config);
       const pool = view.pools.find(p => p.key === dto.poolKey);
       if (!pool?.complete || pool.format !== 'league' || pool.rankCandidates.some(ids => ids.length === 0)) {
         return stageInvalid('공식 결과와 순위가 모두 계산된 풀리그 편성만 확정할 수 있어요.');
@@ -141,7 +142,7 @@ export class StagePlanService {
       }
       const decision = { rankVersion: pool.rankVersion, registrationIds: dto.registrationIds, reason: dto.reason.trim() };
       config.rankDecisions = { ...config.rankDecisions, [pool.key]: decision };
-      const updated = await loadStageView(tx, id, config);
+      const updated = computeStageView(snapshot, config);
       if (updated.pools.some(p => p.started && p.stale && !view.pools.find(old => old.key === p.key)?.stale)) {
         return stageInvalid('이 순위로 참가팀이 정해진 이후 편성이 이미 시작됐어요.');
       }

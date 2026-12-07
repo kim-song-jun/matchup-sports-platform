@@ -1,9 +1,22 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useV1AdminBracket, useV1AdminTournamentPlayers } from '@/hooks/use-v1-api';
-import { TournamentStatisticsTab } from './tournament-statistics-tab';
+import {
+  useV1AdminBracket,
+  useV1AdminTournamentPlayerRecords,
+  useV1AdminTournamentPlayers,
+} from '@/hooks/use-v1-api';
+import {
+  TournamentStatisticsTab,
+  buildTournamentStatisticsCsv,
+  buildTournamentStatisticsSummary,
+  buildTournamentStatistics,
+} from './tournament-statistics-tab';
 
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminBracket: vi.fn(), useV1AdminTournamentPlayers: vi.fn() }));
+vi.mock('@/hooks/use-v1-api', () => ({
+  useV1AdminBracket: vi.fn(),
+  useV1AdminTournamentPlayers: vi.fn(),
+  useV1AdminTournamentPlayerRecords: vi.fn(),
+}));
 const retry = vi.fn();
 const bracket = {
   groups: [{ id: 'final', phase: 'final' }, { id: 'third', phase: 'third_place' }],
@@ -16,6 +29,9 @@ const section = (title: string) => within(screen.getByRole('heading', { name: ti
 function roster(state: object) {
   vi.mocked(useV1AdminTournamentPlayers).mockReturnValue(state as ReturnType<typeof useV1AdminTournamentPlayers>);
 }
+function records(state: object) {
+  vi.mocked(useV1AdminTournamentPlayerRecords).mockReturnValue(state as ReturnType<typeof useV1AdminTournamentPlayerRecords>);
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -26,6 +42,19 @@ beforeEach(() => {
     { goalkeeper: true, removedAt: '2026-10-01', realName: '제외 선수', nickname: '제외' },
     { goalkeeper: false, removedAt: null, realName: '필드 선수', nickname: '필드' },
   ] }, isPending: false, isError: false, refetch: retry });
+  records({
+    data: {
+      tournamentId: 't1',
+      goals: [],
+      assists: [
+        { userId: 'u10', name: '박도움', teamName: '마포 FC', goals: 0, assists: 3 },
+        { userId: 'u11', name: '최패스', teamName: '한강 FC', goals: 0, assists: 3 },
+      ],
+    },
+    isPending: false,
+    isError: false,
+    refetch: retry,
+  });
 });
 
 describe('어드민 대회 통계 추가 기록', () => {
@@ -70,5 +99,89 @@ describe('어드민 대회 통계 추가 기록', () => {
     roster({ data: { players: [] }, isPending: false, isError: false });
     render(<TournamentStatisticsTab tournamentId="t1" />);
     expect(screen.getAllByText('등록 GK: 등록된 GK가 없어요.')).toHaveLength(2);
+  });
+
+  it('동점 순위는 공동 1위로 표시하고 어시스트 TOP 10과 진행률·시상 이동 버튼을 노출한다', () => {
+    render(<TournamentStatisticsTab tournamentId="t1" />);
+
+    expect(screen.getAllByText('2 / 2경기 확정').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: '시상 탭에서 어워드 등록' })).toHaveAttribute(
+      'href',
+      '/admin/tournaments/t1/awards',
+    );
+
+    const scorers = section('득점자 TOP 10');
+    expect(scorers.getAllByText('공동 1위')).toHaveLength(2);
+
+    const assists = section('어시스트 TOP 10');
+    expect(assists.getByText('박도움')).toBeInTheDocument();
+    expect(assists.getByText('최패스')).toBeInTheDocument();
+    expect(assists.getAllByText('공동 1위')).toHaveLength(2);
+    expect(assists.getAllByText('3도움')).toHaveLength(2);
+  });
+
+  it('확정 경기가 0건이면 빈 카드 여러 개 대신 대진·운영 보드 CTA 가 있는 단일 빈 상태를 보여준다', () => {
+    vi.mocked(useV1AdminBracket).mockReturnValue({
+      data: { groups: [], fixtures: [{ ...bracket.fixtures[0], result: null }] },
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useV1AdminBracket>);
+
+    render(<TournamentStatisticsTab tournamentId="t1" />);
+
+    expect(screen.getByText('아직 확정된 경기 결과가 없어요')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '대진 보기' })).toHaveAttribute('href', '/admin/tournaments/t1/bracket');
+    expect(screen.getByRole('link', { name: '운영 보드' })).toHaveAttribute('href', '/admin/live/t1/operations');
+    expect(screen.queryByRole('heading', { name: '최다 득점 팀' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'CSV 내보내기' })).toBeDisabled();
+  });
+
+  it('7팀 이상이면 공격·수비 비교 차트에 득점 상위 6팀과 전체 팀 보기 토글을 제공한다', () => {
+    const manyFixtures = Array.from({ length: 4 }, (_, index) => ({
+      id: `fx-${index}`,
+      groupId: null,
+      round: 'group',
+      homeRegistrationId: `h-${index}`,
+      awayRegistrationId: `a-${index}`,
+      homeTeamName: `홈팀 ${index + 1}`,
+      awayTeamName: `원정팀 ${index + 1}`,
+      result: { homeScore: 5 - index, awayScore: 1, outcomeReason: 'NORMAL', goals: [] },
+    }));
+    vi.mocked(useV1AdminBracket).mockReturnValue({
+      data: { groups: [], fixtures: manyFixtures },
+      isPending: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useV1AdminBracket>);
+
+    render(<TournamentStatisticsTab tournamentId="t1" />);
+
+    const comparison = section('팀별 공격 · 수비 비교');
+    expect(comparison.getByText('득점 상위 6팀')).toBeInTheDocument();
+    const toggle = comparison.getByRole('button', { name: '전체 팀 보기' });
+    fireEvent.click(toggle);
+    expect(comparison.getByText('전체 8팀')).toBeInTheDocument();
+    expect(comparison.getByRole('button', { name: '상위 6팀 보기' })).toBeInTheDocument();
+  });
+
+  it('결과 요약 복사와 CSV 내보내기 생성기가 득점·어시스트·확정 진행률을 포함한다', () => {
+    const stats = buildTournamentStatistics(bracket.fixtures as never);
+    const assists = [{ userId: 'u10', name: '박도움', teamName: '마포 FC', goals: 0, assists: 3 }];
+    const summary = buildTournamentStatisticsSummary(stats, assists, { confirmed: 2, total: 2 });
+    expect(summary).toContain('2 / 2경기 확정');
+    expect(summary).toContain('박도움 (마포 FC · 3도움)');
+
+    const csv = buildTournamentStatisticsCsv(stats, assists, { confirmed: 2, total: 2 });
+    expect(csv).toContain('"어시스트 TOP 10"');
+    expect(csv).toContain('"박도움"');
+    expect(csv).toContain('"공동 1위"');
+  });
+
+  it('결과 요약 복사 버튼을 누르면 클립보드에 요약 텍스트를 복사한다', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<TournamentStatisticsTab tournamentId="t1" />);
+
+    fireEvent.click(screen.getByRole('button', { name: '결과 요약 복사' }));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('2 / 2경기 확정')));
   });
 });

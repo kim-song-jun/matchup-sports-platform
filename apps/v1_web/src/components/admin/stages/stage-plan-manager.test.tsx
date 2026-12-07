@@ -346,6 +346,24 @@ describe('단계별 참가팀 확정', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+  it('StagePlanDialog 안에서 편성 셀렉트나 상태 필로 전환해도 저장 확인창을 띄우지 않는다', async () => {
+    const view = data();
+    const other: StagePoolView = { ...view.pools[0], key: 'other', name: '하위 리그', assigned: true, registrationIds: ['r1', 'r2'] };
+    const twoPools: StagePlanView = { ...view, config: { ...view.config, stages: [{ ...view.config.stages[0], pools: [view.config.stages[0].pools[0], { key: 'other', name: '하위 리그', format: 'league', capacity: 2, legs: 1, sources: [] }] }] }, pools: [view.pools[0], other] };
+    server.use(http.get(base, () => success(twoPools)));
+    confirmMock.mockClear();
+    const onClose = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={client}><StagePlanDialog open onClose={onClose} tournamentId="staged" canWrite canOverride={false} /></QueryClientProvider>);
+    const select = await screen.findByRole('combobox', { name: '관리할 편성' });
+    expect(screen.getByRole('group', { name: '편성 준비 상태' })).toHaveTextContent('미배정 2');
+    expect(screen.getByRole('group', { name: '편성 준비 상태' })).toHaveTextContent('확정');
+    fireEvent.change(select, { target: { value: 'other' } });
+    await screen.findByText('본선 · 하위 리그');
+    fireEvent.click(screen.getByRole('button', { name: '단계 관리 닫기' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(confirmMock).not.toHaveBeenCalled();
+  });
   it('미정 자리를 null로 저장한 초안을 확정 성공으로 표시하지 않고 초안 저장 상태를 알린다', async () => {
     let view = data(), payload: unknown;
     server.use(http.get(base, () => success(view)), http.put(`${base}/assignment`, async ({ request }) => {
@@ -398,5 +416,62 @@ describe('단계별 참가팀 확정', () => {
     fireEvent.click(screen.getByRole('button', { name: '이 편성 참가팀 확정' }));
     expect(await screen.findByText('공식 결과가 바뀌었어요.')).toBeInTheDocument();
     expect(screen.queryByText('참가팀을 확정했어요.')).not.toBeInTheDocument();
+  });
+
+  it('대진 생성 전에는 구성 수정 탭이 열려 있어도 상단 액션 바에 단계별 대진 생성 버튼이 항상 보인다', async () => {
+    let view = data();
+    view.pools[0].generated = false;
+    let generatedCalled = false;
+    server.use(
+      http.get(base, () => success(view)),
+      http.post(`${base}/generate`, () => {
+        generatedCalled = true;
+        view = { ...view, revision: 2, pools: view.pools.map(p => ({ ...p, generated: true })) };
+        return success(view);
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(<QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite compactNavigation /></QueryClientProvider>);
+    const generateBtn = await screen.findByRole('button', { name: '단계별 대진 생성' });
+    expect(generateBtn).toBeVisible();
+    expect(screen.getByRole('tab', { name: '구성 수정' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(generateBtn);
+    await waitFor(() => expect(generatedCalled).toBe(true));
+  });
+
+  it('시드 직행 자리는 이전 단계 결과 대기가 아니라 확정 참가팀에서 바로 선택할 수 있고 추가 경기 API를 호출한다', async () => {
+    const view = data();
+    const directPool: StagePoolView = {
+      ...view.pools[0],
+      key: 'main-ko',
+      name: '본선 4강',
+      format: 'knockout',
+      capacity: 2,
+      stageIndex: 1,
+      sources: [{ poolKey: 'league', rank: 1 }, { poolKey: '', rank: 1, directEntry: true }],
+      candidates: [['r1'], []],
+      registrationIds: [null, null],
+      slots: [{ id: 'ms1', position: 1, registrationId: null }, { id: 'ms2', position: 2, registrationId: null }],
+    };
+    view.pools.push(directPool);
+    view.config.stages.push({ key: 'finals', name: '본선', pools: [{ key: 'main-ko', name: '본선 4강', format: 'knockout', capacity: 2, legs: 1, sources: directPool.sources }] });
+
+    let addedFixtureBody: unknown;
+    server.use(
+      http.get(base, () => success(view)),
+      http.post(`${base}/pools/main-ko/fixtures`, async ({ request }) => {
+        addedFixtureBody = await request.json();
+        return success({ ...view, revision: 2 });
+      }),
+    );
+    show();
+    fireEvent.change(await screen.findByRole('combobox', { name: '관리할 편성' }), { target: { value: 'main-ko' } });
+    const directSelect = await screen.findByRole('combobox', { name: /2번 자리 · 시드 직행/ });
+    expect(within(directSelect).getByRole('option', { name: '나팀' })).toBeEnabled();
+
+    fireEvent.click(screen.getByText('동점 결정전 · 추가 경기 만들기'));
+    fireEvent.change(screen.getByLabelText('추가 경기 라운드'), { target: { value: '순위 결정전' } });
+    fireEvent.click(screen.getByRole('button', { name: '추가 경기 만들기' }));
+    await waitFor(() => expect(addedFixtureBody).toMatchObject({ expectedRevision: 1, round: '순위 결정전', homeRegistrationId: null, awayRegistrationId: null, excludeFromStandings: false }));
   });
 });

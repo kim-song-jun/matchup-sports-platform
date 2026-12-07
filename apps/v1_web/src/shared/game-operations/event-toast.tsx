@@ -26,10 +26,10 @@ const EXIT_MS = 150;
 
 const TONE_CLASS: Record<EventToastTone, string> = {
   default: 'bg-[var(--static-ink)] text-[var(--static-white)]',
-  success: 'bg-[var(--green700)] text-[var(--static-white)]',
+  success: 'bg-[var(--static-green)] text-[var(--static-white)]',
   info: 'bg-[var(--static-blue)] text-[var(--static-white)]',
   warning: 'bg-[var(--static-ink)] text-[var(--static-white)] ring-1 ring-[var(--orange500)]',
-  danger: 'bg-[var(--red700)] text-[var(--static-white)]',
+  danger: 'bg-[var(--static-red)] text-[var(--static-white)]',
 };
 
 /**
@@ -133,27 +133,36 @@ export function useEventToast() {
   return { toasts, showToast, dismiss, pause, resume };
 }
 
+export type EventToastPlacement = 'fixed' | 'overlay';
+
 /**
- * 데스크톱·태블릿(sm 이상)은 오른쪽 아래, 모바일(<sm)은 하단 액션 바 위 화면 고정 스택에 띄워
- * 점수 카드 바로 아래의 기록 격자·페널티 배너를 가리지 않는다.
+ * 데스크톱·태블릿(sm 이상)은 아래 중앙 고정 스택에 띄우고, 모바일(<sm)에서는 점수 카드
+ * `overlay` 슬롯(`placement="overlay"`)으로 올려 하단 기록 격자(`파울`/`교체`)와 진행 바를
+ * 절대 덮지 않는다.
  */
 export function EventToasts({
   toasts,
   onDismiss,
   onPause,
   onResume,
+  placement = 'fixed',
 }: {
   toasts: readonly EventToastItem[];
   onDismiss?: (id: number) => void;
   onPause?: (id: number) => void;
   onResume?: (id: number) => void;
+  placement?: EventToastPlacement;
 }) {
   if (toasts.length === 0) return null;
+  const containerClass =
+    placement === 'overlay'
+      ? 'pointer-events-none absolute inset-x-0 top-full z-[var(--z-layer)] mt-2 flex flex-col items-center gap-2'
+      : 'pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+var(--v1-shell-safe-bottom,0px))] z-[var(--z-layer)] flex flex-col items-center gap-2 sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:-translate-x-1/2 sm:items-center';
   return (
     <div
       aria-live="polite"
       aria-atomic="false"
-      className="pointer-events-none fixed inset-x-3 bottom-[calc(5.25rem+var(--v1-shell-safe-bottom,0px))] z-[var(--z-layer)] flex flex-col items-center gap-2 sm:inset-x-auto sm:bottom-6 sm:left-1/2 sm:-translate-x-1/2 sm:items-center"
+      className={containerClass}
     >
       {toasts.map((toast) => (
         <div
@@ -184,9 +193,9 @@ export function EventToasts({
                 toast.action?.onClick();
                 onDismiss?.(toast.id);
               }}
-              className="min-h-[44px] min-w-[44px] shrink-0 rounded-lg bg-white/15 px-3 text-[length:var(--font-size-body-sm)] font-bold text-white transition-colors hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+              className="min-h-[44px] min-w-[44px] shrink-0 rounded-lg bg-white/15 px-3 text-[var(--static-white)] transition-colors hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
             >
-              {toast.action.label}
+              <span className="text-[length:var(--font-size-body-sm)] font-bold">{toast.action.label}</span>
             </button>
           ) : null}
           {onDismiss ? (

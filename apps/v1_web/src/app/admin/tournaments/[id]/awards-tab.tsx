@@ -2,9 +2,9 @@
 import type { StagePlan } from '@/types/stage-plan';
 import { bracketTrackLabel } from '@/lib/bracket-track';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
-import { X } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import { tournamentInfoHref } from './info-sections';
 import { useOptionalTournamentAdmin } from './tournament-admin-context';
 import { useV1AdminTournamentRegistrations, useV1AdminTournamentPlayers, useV1AdminTournamentAwards, useV1SetTournamentAwards, useV1AdminTournamentPlayerRecords, useV1AdminTournamentAwardSets, useV1SetTournamentAwardSets } from '@/hooks/use-v1-api';
@@ -25,6 +25,35 @@ import { parsePrizeRows } from '@/lib/prize-breakdown';
 
 type AwardForm = { awardType: string; awardLabel: string; iconKey: V1TournamentAwardIconKey; recipientName: string; recipientUserId: string; teamName: string; note: string; bracketTrack: string };
 type AwardSetDraft = { prizePool: string; prizeSummary: string; prizeRows: TournamentPrizeRow[] };
+
+function serializeAwardSetDrafts(drafts: Record<string, AwardSetDraft>, tracks: string[]): string {
+  const keys = [...new Set([...tracks, ...Object.keys(drafts)])].sort();
+  return JSON.stringify(
+    keys.map((key) => {
+      const draft = drafts[key];
+      return [
+        key,
+        draft?.prizePool ?? '',
+        draft?.prizeSummary ?? '',
+        (draft?.prizeRows ?? []).map((row) => [row.label, row.value]),
+      ];
+    }),
+  );
+}
+
+function isAwardRowIncomplete(row: AwardForm): boolean {
+  return !row.awardLabel.trim() || !row.teamName.trim() || !row.recipientName.trim() || !row.recipientUserId;
+}
+
+function isRecommendationPicked(rows: readonly AwardForm[], recommendation: AwardRecommendation): boolean {
+  const expectedLabel = recommendation.kind === 'goals' ? '득점왕' : '도움왕';
+  const { row } = recommendation;
+  return rows.some((existing) => {
+    if (existing.awardLabel.trim() !== expectedLabel) return false;
+    if (row.userId && existing.recipientUserId) return existing.recipientUserId === row.userId;
+    return existing.recipientName.trim() === row.name.trim() && existing.teamName.trim() === (row.teamName ?? '').trim();
+  });
+}
 
 export function AwardsTab({
   tournamentId,
@@ -60,6 +89,9 @@ export function AwardsTab({
   const adminCtx = useOptionalTournamentAdmin();
   const [rows, setRows] = useState<AwardForm[]>([]);
   const [savedRowsSnapshot, setSavedRowsSnapshot] = useState('[]');
+  const [showValidation, setShowValidation] = useState(false);
+  const pendingFocusAwardTypeRef = useRef<string | null>(null);
+  const rowTitleInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   // 기존 저장된 어워드 로드 — 어드민 대회 상세 응답에는 awards가 없어
   // GET /admin/tournaments/:id/awards 로 별도 하이드레이션한다
@@ -80,11 +112,10 @@ export function AwardsTab({
     setSavedRowsSnapshot(JSON.stringify(mapped));
     setLoaded(true);
   }, [loaded, savedAwards]);
-  const dirty = loaded && JSON.stringify(rows) !== savedRowsSnapshot;
-  const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
 
   const emptyAwardSetDraft = (): AwardSetDraft => ({ prizePool: '', prizeSummary: '', prizeRows: [] });
   const [awardSetDrafts, setAwardSetDrafts] = useState<Record<string, AwardSetDraft>>({ upper: emptyAwardSetDraft(), lower: emptyAwardSetDraft() });
+  const [savedAwardSetsSnapshot, setSavedAwardSetsSnapshot] = useState('');
   const [awardSetsLoaded, setAwardSetsLoaded] = useState(false);
   const [activeAwardSet, setActiveAwardSet] = useState<string>(finalTracks[0] ?? '');
   useEffect(() => {
@@ -98,8 +129,23 @@ export function AwardsTab({
       };
     }
     setAwardSetDrafts(drafts);
+    setSavedAwardSetsSnapshot(serializeAwardSetDrafts(drafts, finalTracks));
     setAwardSetsLoaded(true);
-  }, [awardSetsLoaded, savedAwardSets]);
+  }, [awardSetsLoaded, finalTracks, savedAwardSets]);
+
+  const awardSetsDirty = allowSplitAwards && awardSetsLoaded && serializeAwardSetDrafts(awardSetDrafts, finalTracks) !== savedAwardSetsSnapshot;
+  const dirty = (loaded && JSON.stringify(rows) !== savedRowsSnapshot) || awardSetsDirty;
+  const { UnsavedChangesModal } = useUnsavedChangesGuard(dirty);
+
+  useEffect(() => {
+    const targetType = pendingFocusAwardTypeRef.current;
+    if (!targetType) return;
+    const targetEl = rowTitleInputRefs.current[targetType];
+    if (!targetEl) return;
+    pendingFocusAwardTypeRef.current = null;
+    targetEl.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    targetEl.focus();
+  }, [rows]);
 
   const update = (idx: number, field: keyof AwardForm, value: string) => {
     setRows((prev) => prev.map((r, i) => i === idx ? { ...r, [field]: value } : r));
@@ -109,7 +155,9 @@ export function AwardsTab({
     // Date.now()만으로는 같은 ms의 연속 추가가 같은 awardType이 돼 DB unique
     // (@@unique([tournamentId, awardType])) 위반으로 저장이 실패한다(리뷰 지적).
     // randomUuid()는 crypto.randomUUID 부재 WebView(Capacitor 구형)까지 흡수하는 헬퍼다.
-    setRows((prev) => [...prev, { awardType: `custom_${randomUuid()}`, awardLabel: '', iconKey: 'trophy', recipientName: '', recipientUserId: '', teamName: '', note: '', bracketTrack: 'overall' }]);
+    const awardType = `custom_${randomUuid()}`;
+    pendingFocusAwardTypeRef.current = awardType;
+    setRows((prev) => [...prev, { awardType, awardLabel: '', iconKey: 'trophy', recipientName: '', recipientUserId: '', teamName: '', note: '', bracketTrack: 'overall' }]);
   };
 
   // 회고 STATS-3 — 추천 근거 chip. 비게이팅 어드민 랭킹이라 미동의 1위도 그대로
@@ -120,20 +168,26 @@ export function AwardsTab({
   const [recordScope, setRecordScope] = useState('');
   const [scopeKind, scopeKey] = recordScope.split(':');
   const playerRecords = useV1AdminTournamentPlayerRecords(canWrite ? tournamentId : '', scopeKind === 'stage' ? { stageKey: scopeKey } : scopeKind === 'pool' ? { poolKey: scopeKey } : {});
-  const addRecommendedRow = ({ kind, row }: AwardRecommendation) => {
-    setRows((prev) => [
-      ...prev,
-      {
-        awardType: `custom_${randomUuid()}`,
-        awardLabel: kind === 'goals' ? '득점왕' : '도움왕',
-        iconKey: kind === 'goals' ? 'goal' : 'handshake',
-        recipientName: row.name,
-        recipientUserId: row.userId ?? '',
-        teamName: row.teamName ?? '',
-        note: '',
-        bracketTrack: 'overall',
-      },
-    ]);
+  const addRecommendedRow = (recommendation: AwardRecommendation) => {
+    const { kind, row } = recommendation;
+    setRows((prev) => {
+      if (isRecommendationPicked(prev, recommendation)) return prev;
+      const awardType = `custom_${randomUuid()}`;
+      pendingFocusAwardTypeRef.current = awardType;
+      return [
+        ...prev,
+        {
+          awardType,
+          awardLabel: kind === 'goals' ? '득점왕' : '도움왕',
+          iconKey: kind === 'goals' ? 'goal' : 'handshake',
+          recipientName: row.name,
+          recipientUserId: row.userId ?? '',
+          teamName: row.teamName ?? '',
+          note: '',
+          bracketTrack: 'overall',
+        },
+      ];
+    });
   };
 
   const removeRow = (idx: number) => {
@@ -141,11 +195,13 @@ export function AwardsTab({
   };
 
   const handleSave = () => {
-    const incompleteRow = rows.find((row) => !row.awardLabel.trim() || !row.teamName.trim() || !row.recipientName.trim() || !row.recipientUserId);
+    const incompleteRow = rows.find(isAwardRowIncomplete);
     if (incompleteRow) {
+      setShowValidation(true);
       showToast('각 항목의 어워드명, 소속 팀, 수상자를 모두 선택해 주세요.', 'error');
       return;
     }
+    setShowValidation(false);
     const awards = rows
       .map((r, i) => ({ ...r, awardLabel: r.awardLabel.trim(), recipientName: r.recipientName.trim(), teamName: r.teamName.trim() || undefined, note: r.note.trim() || undefined, sortOrder: i }));
     setAwards.mutate(awards, {
@@ -177,7 +233,10 @@ export function AwardsTab({
       return;
     }
     setAwardSets.mutate(awardSets, {
-      onSuccess: () => showToast('토너먼트 시상을 저장했어요.', 'success'),
+      onSuccess: () => {
+        setSavedAwardSetsSnapshot(serializeAwardSetDrafts(awardSetDrafts, finalTracks));
+        showToast('토너먼트 시상을 저장했어요.', 'success');
+      },
       onError: (error) => showToast(extractErrorMessage(error, '결선 시상을 저장하지 못했어요.'), 'error'),
     });
   };
@@ -263,11 +322,31 @@ export function AwardsTab({
 
       {canWrite && (
         <div>
-        {stagePlan && <label className="block mb-3 tm-text-label">수상 추천 기록 범위<select className="tm-input min-h-11" value={recordScope} onChange={event => setRecordScope(event.target.value)}><option value="">대회 전체 · 누적 기록</option>{stagePlan.stages.map(stage => <optgroup key={stage.key} label={stage.name}><option value={`stage:${stage.key}`}>{stage.name} 전체</option>{stage.pools.map(pool => <option key={pool.key} value={`pool:${pool.key}`}>{stage.name} · {pool.name}</option>)}</optgroup>)}</select></label>}
+        {stagePlan && (
+          <div className="mb-3">
+            <AdminSelect
+              label="수상 추천 기록 범위"
+              value={recordScope}
+              onChange={setRecordScope}
+              options={[
+                { value: '', label: '대회 전체 · 누적 기록' },
+                ...stagePlan.stages.flatMap((stage) => [
+                  { value: `stage:${stage.key}`, label: `${stage.name} 전체` },
+                  ...stage.pools.map((pool) => ({
+                    value: `pool:${pool.key}`,
+                    label: `${stage.name} · ${pool.name}`,
+                  })),
+                ]),
+              ]}
+            />
+          </div>
+        )}
         <AwardRecommendationChips
           goals={playerRecords.data?.goals}
           assists={playerRecords.data?.assists}
+          isPending={playerRecords.isPending}
           isError={playerRecords.isError}
+          isPicked={(recommendation) => isRecommendationPicked(rows, recommendation)}
           onRetry={() => void playerRecords.refetch()}
           onPick={addRecommendedRow}
         />
@@ -287,6 +366,11 @@ export function AwardsTab({
                 key={row.awardType}
                 idx={idx}
                 row={row}
+                invalid={showValidation && isAwardRowIncomplete(row)}
+                titleInputRef={(el) => {
+                  if (el) rowTitleInputRefs.current[row.awardType] = el;
+                  else delete rowTitleInputRefs.current[row.awardType];
+                }}
                 update={update}
                 removeRow={removeRow}
                 tournamentId={tournamentId}
@@ -325,7 +409,7 @@ export function AwardsTab({
           </div>
         ) : (
           <p
-            className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3 text-xs text-[var(--text-muted)]"
+            className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]"
             role="status"
           >
             조회 전용 권한으로 접속했어요. 시상 내역을 수정하려면 운영 권한이 필요해요.
@@ -346,14 +430,14 @@ function AwardRowReadOnly({ row, stagePlan }: { readonly row: AwardForm; stagePl
         </span>
         <div className="min-w-0">
           <p className="text-[length:var(--font-size-label)] font-bold text-[var(--text-strong)] truncate">{row.awardLabel} · {bracketTrackLabel(row.bracketTrack, stagePlan) ?? '전체'}</p>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)] truncate">
+          <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)] truncate">
             {row.recipientName}
             {row.teamName ? ` · ${row.teamName}` : ''}
           </p>
         </div>
       </div>
       {row.note && (
-        <p className="mt-2 text-xs text-[var(--text-muted)] leading-relaxed whitespace-pre-wrap">{row.note}</p>
+        <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)] leading-relaxed whitespace-pre-wrap">{row.note}</p>
       )}
     </div>
   );
@@ -365,6 +449,8 @@ function AwardRowReadOnly({ row, stagePlan }: { readonly row: AwardForm; stagePl
 function AwardRow({
   idx,
   row,
+  invalid = false,
+  titleInputRef,
   update,
   removeRow,
   tournamentId,
@@ -375,6 +461,8 @@ function AwardRow({
 }: {
   idx: number;
   row: AwardForm;
+  invalid?: boolean;
+  titleInputRef?: (el: HTMLInputElement | null) => void;
   update: (idx: number, field: keyof AwardForm, value: string) => void;
   removeRow: (idx: number) => void;
   tournamentId: string;
@@ -392,8 +480,12 @@ function AwardRow({
   // 어드민 화면이므로 어드민 엔드포인트를 쓴다. 소비자 엔드포인트는 "그 팀의 멤버인가" 를
   // 검사하므로, 자기가 속하지 않은 참가팀을 고른 어드민에게는 403 이 떨어진다. 그런데 화면은
   // 그 에러를 따로 보여주지 않고 빈 목록으로 처리해서 "명단에 선수가 없다" 처럼 보였다.
-  const { data: roster, isFetching: rosterFetching } =
-    useV1AdminTournamentPlayers(selectedRegistrationId);
+  const {
+    data: roster,
+    isFetching: rosterFetching,
+    isError: rosterError,
+    refetch: refetchRoster,
+  } = useV1AdminTournamentPlayers(selectedRegistrationId);
   const players = roster?.players ?? [];
   // 다른 운영 화면과 같은 `실명 (닉네임)` 으로 고른다. 닉네임이 없으면 실명만.
   const playerItems: EntityPickerItem[] = players.map((p) => ({
@@ -403,15 +495,23 @@ function AwardRow({
   const recipientValue: EntityPickerItem | null = row.recipientName
     ? (playerItems.find((it) => it.id === row.recipientUserId) ?? { id: row.recipientUserId, label: row.recipientName })
     : null;
+  const unlinkedRecipient = Boolean(row.recipientName.trim() && !row.recipientUserId);
 
   return (
-    <div className="border border-[var(--list-row-border)] rounded-xl p-3 bg-[var(--card-surface)]">
+    <div
+      className={[
+        'rounded-xl border p-3 bg-[var(--card-surface)] transition-colors',
+        invalid ? 'border-[var(--red500)] bg-[var(--red50)]/20' : 'border-[var(--list-row-border)]',
+      ].join(' ')}
+    >
       <div className="flex items-center gap-2 mb-2">
         <input
+          ref={titleInputRef}
           type="text"
           value={row.awardLabel}
           onChange={(e) => update(idx, 'awardLabel', e.target.value)}
           placeholder="어워드명 (예: MVP)"
+          aria-invalid={invalid && !row.awardLabel.trim() ? true : undefined}
           className="min-w-0 flex-1 text-[length:var(--font-size-input)] font-semibold border border-[var(--list-row-border)] bg-[var(--card-surface)] rounded-xl px-3 py-2 text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20"
         />
         {/* 파괴적 동작이므로 손가락으로 정확히 누를 수 있어야 한다 — 히트 영역 44px. */}
@@ -483,8 +583,27 @@ function AwardRow({
           {!teamNameTrimmed && (
             <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-1">소속 팀을 먼저 선택하면 명단에서 고를 수 있어요</p>
           )}
+          {unlinkedRecipient ? (
+            <p className="mt-1.5 inline-flex items-start gap-1.5 rounded-lg bg-[var(--orange50)] px-2.5 py-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--orange700)]">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>계정이 연결되지 않은 기록이에요 — 명단에서 선수를 다시 선택해 주세요</span>
+            </p>
+          ) : null}
+          {selectedRegistrationId && rosterError ? (
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--red50)] px-2.5 py-1.5 text-[length:var(--font-size-caption)] text-[var(--red700)]">
+              <span>선수 명단을 불러오지 못했어요.</span>
+              <AdminButton variant="secondary" size="sm" onClick={() => void refetchRoster()}>
+                다시 시도
+              </AdminButton>
+            </div>
+          ) : null}
         </div>
       </div>
+      {invalid ? (
+        <p className="mt-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--red700)]">
+          어워드명 · 소속 팀 · 계정이 연결된 수상자를 모두 입력해 주세요.
+        </p>
+      ) : null}
       {row.note !== undefined && (
         <div className="mt-2">
           <input

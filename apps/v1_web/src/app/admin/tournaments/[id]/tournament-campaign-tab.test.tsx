@@ -391,4 +391,40 @@ describe('TournamentCampaignTab', () => {
     await user.click(screen.getByRole('button', { name: /링크 복사/ }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/tournaments/campaigns/teameet-futsal-cup'));
   });
+
+  it('편집 중 변경사항이 있을 때 헤더의 캠페인 편집 버튼으로 닫으려 하면 확인 창을 띄운다', async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole('button', { name: '캠페인 편집' }));
+
+    await user.type(screen.getByLabelText('대제목'), ' 수정');
+    await user.click(screen.getByRole('button', { name: '캠페인 편집' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('캠페인 편집을 닫을까요?');
+    await user.click(within(dialog).getByRole('button', { name: '취소' }));
+    expect(screen.getByLabelText('캠페인 편집 폼')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '캠페인 편집' }));
+    const confirmDialog = await screen.findByRole('dialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: '닫기' }));
+    expect(screen.queryByLabelText('캠페인 편집 폼')).not.toBeInTheDocument();
+  });
+
+  it('참가할 이유와 FAQ 순서를 위로/아래로 버튼으로 바꿀 수 있다', async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole('button', { name: '캠페인 편집' }));
+
+    await user.click(screen.getByRole('button', { name: 'FAQ 추가' }));
+    await user.type(screen.getByLabelText('FAQ 2 질문'), '두 번째 질문');
+    await user.type(screen.getByLabelText('FAQ 2 답변'), '두 번째 답변');
+
+    expect(screen.getByRole('button', { name: 'FAQ 1 위로' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'FAQ 2 아래로' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'FAQ 2 위로' }));
+    expect(screen.getByLabelText('FAQ 1 질문')).toHaveValue('두 번째 질문');
+    expect(screen.getByLabelText('FAQ 2 질문')).toHaveValue('참가 자격이 있나요?');
+  });
 });

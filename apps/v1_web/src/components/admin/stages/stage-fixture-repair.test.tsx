@@ -3,12 +3,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StagePlanView, StagePoolView } from '@/types/stage-plan';
 import { StageFixtureRepair } from './stage-fixture-repair';
 
-const state = vi.hoisted(() => ({ confirm: vi.fn(), repair: vi.fn() }));
-vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlan: () => ({ repair: { mutateAsync: state.repair, isPending: false } }) }));
+const state = vi.hoisted(() => ({ confirm: vi.fn(), repair: vi.fn(), addFixture: vi.fn() }));
+vi.mock('@/hooks/use-stage-plan', () => ({
+  useStagePlan: () => ({ repair: { mutateAsync: state.repair, isPending: false } }),
+  useAddStagePoolFixture: () => ({ mutateAsync: state.addFixture, isPending: false }),
+}));
 vi.mock('@/components/v1-ui/confirm-modal', () => ({ useConfirm: () => ({ confirm: state.confirm, ConfirmModal: null }) }));
 
-const view = { revision: 4 } as StagePlanView;
-const pool = { fixtureIds: [], removedFixtures: [{ id: 'fx-9', round: '1라운드', fixtureNumber: 9 }] } as unknown as StagePoolView;
+const view = {
+  revision: 4,
+  registrations: [
+    { id: 'r1', team: { name: '가팀' } },
+    { id: 'r2', team: { name: '나팀' } },
+  ],
+} as StagePlanView;
+const pool = { key: 'league-a', format: 'league', registrationIds: ['r1', 'r2'], fixtureIds: [], removedFixtures: [{ id: 'fx-9', round: '1라운드', fixtureNumber: 9 }] } as unknown as StagePoolView;
 
 function chooseRestore() {
   fireEvent.click(screen.getByText('미시작 경기 삭제·복원 / 취소·무효 재경기'));
@@ -17,7 +26,7 @@ function chooseRestore() {
   fireEvent.click(screen.getByRole('button', { name: '경기 변경 적용' }));
 }
 
-beforeEach(() => { vi.clearAllMocks(); state.repair.mockResolvedValue({}); });
+beforeEach(() => { vi.clearAllMocks(); state.repair.mockResolvedValue({}); state.addFixture.mockResolvedValue({}); });
 
 describe('StageFixtureRepair 확인 창', () => {
   it('보관되는 기록과 다시 확인할 것, 다음 단계로 못 가는 결과만 안내하고 거절하면 요청하지 않는다', async () => {
@@ -36,5 +45,26 @@ describe('StageFixtureRepair 확인 창', () => {
     render(<StageFixtureRepair tournamentId="t-1" view={view} pool={pool} fixtures={[]} />);
     chooseRestore();
     await waitFor(() => expect(state.repair).toHaveBeenCalledWith({ expectedRevision: 4, fixtureId: 'fx-9', action: 'restore', reason: '빠진 경기 복원' }));
+  });
+
+  it('동점 결정전 · 추가 경기 만들기 패널에서 팀·미정(TBD)과 순위표 제외 옵션으로 추가 경기를 만든다', async () => {
+    render(<StageFixtureRepair tournamentId="t-1" view={view} pool={pool} fixtures={[]} />);
+    fireEvent.click(screen.getByText('동점 결정전 · 추가 경기 만들기'));
+    fireEvent.change(screen.getByLabelText('홈 팀 (선택)'), { target: { value: 'r1' } });
+    fireEvent.change(screen.getByLabelText('원정 팀 (선택)'), { target: { value: 'r2' } });
+    fireEvent.change(screen.getByLabelText('추가 경기 사유 (선택)'), { target: { value: '2위 결정전' } });
+    fireEvent.click(screen.getByRole('button', { name: '추가 경기 만들기' }));
+    await waitFor(() =>
+      expect(state.addFixture).toHaveBeenCalledWith({
+        expectedRevision: 4,
+        poolKey: 'league-a',
+        round: '동점 결정전',
+        homeRegistrationId: 'r1',
+        awayRegistrationId: 'r2',
+        excludeFromStandings: true,
+        reason: '2위 결정전',
+      }),
+    );
+    expect(await screen.findByText('추가 경기를 만들었어요.')).toBeInTheDocument();
   });
 });

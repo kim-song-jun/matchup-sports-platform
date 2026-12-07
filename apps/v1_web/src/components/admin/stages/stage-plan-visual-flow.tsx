@@ -20,6 +20,9 @@ function poolMatchCount(pool: Partial<StagePool>): number | null {
     const legs = pool.legs === 2 ? 2 : 1;
     return Math.max(0, Math.round((pool.capacity * (pool.capacity - 1)) / 2) * legs);
   }
+  if (pool.knockoutStopAt !== undefined) {
+    return Math.max(0, pool.capacity - pool.knockoutStopAt);
+  }
   return Math.max(0, pool.capacity - 1 + (pool.thirdPlace ? 1 : 0));
 }
 
@@ -28,8 +31,13 @@ function summarizeSources(pool: Partial<StagePool>, originPools: Map<string, str
   if (sources.length === 0) return [];
   const byPool = new Map<string, Set<number>>();
   let missingCount = 0;
+  let directEntryCount = 0;
 
   for (const src of sources) {
+    if (src.directEntry) {
+      directEntryCount += 1;
+      continue;
+    }
     if (!src.poolKey) {
       missingCount += 1;
       continue;
@@ -44,6 +52,9 @@ function summarizeSources(pool: Partial<StagePool>, originPools: Map<string, str
   for (const [label, ranks] of byPool.entries()) {
     const sorted = [...ranks].sort((a, b) => a - b);
     chips.push(`${label} ${sorted.join('·')}위`);
+  }
+  if (directEntryCount > 0) {
+    chips.push(`시드 직행 ${directEntryCount}자리`);
   }
   if (missingCount > 0) {
     chips.push(`미연결 ${missingCount}자리`);
@@ -78,7 +89,7 @@ export function StagePlanVisualFlow({
   return (
     <section
       aria-label="단계별 구조 흐름도"
-      className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] p-3.5"
+      className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3.5"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -170,6 +181,11 @@ export function StagePlanVisualFlow({
                                 {typeof pool.capacity === 'number' ? (
                                   <span className="inline-flex items-center rounded-md bg-[var(--surface-soft)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-medium tabular-nums text-[var(--text-body)]">
                                     {pool.capacity}팀
+                                  </span>
+                                ) : null}
+                                {!isLeague && pool.knockoutStopAt !== undefined ? (
+                                  <span className="inline-flex items-center rounded-md bg-[var(--surface-soft)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-body)]">
+                                    상위 {pool.knockoutStopAt}팀 진출
                                   </span>
                                 ) : null}
                                 {matches !== null ? (

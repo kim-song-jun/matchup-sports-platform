@@ -43,7 +43,7 @@ describe('BracketTeamTray', () => {
     expect(screen.getByText('미배정 3 / 전체 3')).toBeInTheDocument();
   });
 
-  it('ENTRY·BYE 자리에 들어간 팀은 비활성이고 "배정됨"으로 표시한다(순위 자리는 배정으로 세지 않는다)', () => {
+  it('ENTRY·BYE 자리에 들어간 팀도 활성화되어 "놓으면 자리 바꿈" 안내와 함께 배정됨으로 표시한다(순위 자리는 배정으로 세지 않는다)', () => {
     renderTray({
       slots: [
         makeSlot({ id: 's1', kind: 'ENTRY', registrationId: 'r1' }),
@@ -51,10 +51,12 @@ describe('BracketTeamTray', () => {
         makeSlot({ id: 's3', kind: 'GROUP_RANK', registrationId: 'r3' }),
       ],
     });
-    expect(screen.getByRole('button', { name: /서울FC/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /부산FC/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /서울FC/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /서울FC/ })).toHaveAttribute('draggable', 'true');
+    expect(screen.getByRole('button', { name: /부산FC/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /대구FC/ })).toBeEnabled();
     expect(screen.getAllByText('배정됨')).toHaveLength(2);
+    expect(screen.getAllByText(/놓으면 자리 바꿈/)).toHaveLength(2);
     expect(screen.getByText('미배정 1 / 전체 3')).toBeInTheDocument();
   });
 
@@ -84,6 +86,19 @@ describe('BracketTeamTray', () => {
     renderTray({ canWrite: false });
     screen.getAllByRole('button').forEach((button) => expect(button).toBeDisabled());
     expect(screen.getByText('읽기 전용이라 팀을 넣을 수 없어요.')).toBeInTheDocument();
+  });
+
+  it('staged 이고 첫 단계·직접 배정이 아니면 읽기 전용이 아니라 단계 안내를 보이고 팀을 비활성화한다', () => {
+    renderTray({ canWrite: true, staged: true, isStage1OrDirectSelected: false });
+    screen.getAllByRole('button').forEach((button) => expect(button).toBeDisabled());
+    expect(screen.queryByText('읽기 전용이라 팀을 넣을 수 없어요.')).not.toBeInTheDocument();
+    expect(screen.getByText('첫 단계(직접 배정) 자리는 캔버스에서 바로 넣거나 「단계·진출팀 관리」에서 편성할 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('staged 이고 첫 단계·직접 배정이면 팀을 고르고 끌 수 있다', () => {
+    renderTray({ canWrite: true, staged: true, isStage1OrDirectSelected: true });
+    expect(screen.getByRole('button', { name: /서울FC/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /서울FC/ })).toHaveAttribute('draggable', 'true');
   });
 
   it('확정된 팀이 없으면 빈 안내를 보여 준다', () => {
@@ -164,10 +179,11 @@ describe('BracketTeamTray', () => {
       expect(screen.getByText('미배정 3 / 전체 3')).toBeInTheDocument();
     });
 
-    it('자리에 들어간 팀은 여전히 비활성 "배정됨"이다', () => {
+    it('자리에 들어간 팀은 스왑 가능하게 활성화되고 "배정됨"으로 표시한다', () => {
       renderTray({ fixtures: legacy, slots: [makeSlot({ id: 's1', kind: 'ENTRY', registrationId: 'r3' })] });
-      expect(screen.getByRole('button', { name: /대구FC/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /대구FC/ })).toBeEnabled();
       expect(screen.getByText('배정됨')).toBeInTheDocument();
+      expect(screen.getByText(/놓으면 자리 바꿈/)).toBeInTheDocument();
       expect(screen.getByText('미배정 0 / 전체 3')).toBeInTheDocument();
     });
   });

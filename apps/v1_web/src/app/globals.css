@@ -34,6 +34,9 @@
    * 값은 --blue700 의 라이트 값과 같고, --player-marker-blue 가 같은 이유로 이미
    * 고정해 둔 것과 동일한 패턴이다(:root.dark 오버라이드 없음). */
   --static-blue: #1b64da;
+  /* 라이트·다크 공통 흰 글자(--static-white) 위 WCAG AA(≥5.1:1) 채움 색. :root.dark 오버라이드 금지 */
+  --static-green: #037a4a;
+  --static-red: #b42332;
   --blue50: #e8f3ff;
   --blue100: #d6e7ff;
   /* red/green 의 100 단계 — blue100 과 같은 비율로 만들었다(500 색을 흰 배경에 20%).
@@ -2857,6 +2860,10 @@ label.tm-btn:focus-within {
 .tm-input:focus {
   border-color: var(--input-border-focus); /* --blue500 */
   box-shadow: 0 0 0 3px var(--blue50); /* [P1] focus ring — WCAG 1.4.11 3:1 확보 */
+}
+
+.tm-input[aria-invalid="true"] {
+  border-color: var(--red700);
 }
 
 /* [P1 focus-visible] 키보드 포커스에만 outline 표시, 마우스 클릭 시 숨김 */

@@ -60,7 +60,7 @@ export class BracketTemplateService {
 
   private flexibleEnabled(tournamentId: string) {
     const allowed = (process.env.V1_FLEXIBLE_BRACKET_TOURNAMENT_IDS ?? '').split(',').map(id => id.trim());
-    return process.env.V1_FLEXIBLE_BRACKETS_ENABLED === 'true' || allowed.includes(tournamentId);
+    return process.env.V1_FLEXIBLE_BRACKETS_ENABLED !== 'false' || allowed.includes(tournamentId);
   }
 
   async capabilities(user: V1AuthUser, tournamentId: string) {
@@ -84,8 +84,8 @@ export class BracketTemplateService {
       const snapshot = await this.snapshot(tx, tournamentId);
       if (snapshot.tournament.format !== input.kind) throw new UnprocessableEntityException({ code: 'BRACKET_TEMPLATE_FORMAT_MISMATCH', message: '대회 진행 방식과 맞지 않아요.' });
       this.assertSixTeamEligibility(input, snapshot);
-      if (input.kind !== 'league' && input.registrationIds) {
-        const entries = input.kind === 'knockout' ? plan.slots : plan.slots.filter((slot) => slot.kind === 'ENTRY');
+      if (input.registrationIds) {
+        const entries = input.kind === 'group_knockout' ? plan.slots.filter((slot) => slot.kind === 'ENTRY') : plan.slots;
         const confirmed = new Set(snapshot.registrations.filter((row) => row.status === 'confirmed').map((row) => row.id));
         const nonNull = input.registrationIds.filter((id): id is string => id !== null);
         if (input.registrationIds.length !== entries.length || new Set(nonNull).size !== nonNull.length || nonNull.some((id) => !confirmed.has(id))) {
@@ -173,7 +173,7 @@ export class BracketTemplateService {
   ) {
     await lockCompetitionForBracketMutationInTx(tx, tournament);
     const requestHash = this.hash({ input, replaceExisting });
-    if (input.kind !== 'league' && input.schemaVersion === 2 && (!dto.requestId || !dto.previewHash)) {
+    if (input.schemaVersion === 2 && (!dto.requestId || !dto.previewHash)) {
       throw new ConflictException({ code: 'BRACKET_PREVIEW_REQUIRED', message: '미리보기를 확인한 뒤 생성해 주세요.' });
     }
     if (dto.requestId) {
@@ -221,9 +221,10 @@ export class BracketTemplateService {
     if (plan.warnings?.length && !dto.acknowledgeRematches) throw new ConflictException({ code: 'BRACKET_REMATCH_CONFIRMATION_REQUIRED', message: '같은 조 재대결 안내를 확인해 주세요.' });
     if (input.kind !== 'league' && input.sixTeamMode) this.assertSixTeamEligibility(input, await this.snapshot(tx, tournament.id));
     const { slotIds, fixtureIds } = await this.materialize(tx, admin, pinned, plan);
-    if (input.kind !== 'league' && input.registrationIds) {
-      const entries = input.kind === 'knockout' ? [...plan.slots].sort((a, b) => a.position - b.position)
-        : plan.slots.filter((slot) => slot.kind === 'ENTRY');
+    if (input.registrationIds) {
+      const entries = input.kind === 'group_knockout'
+        ? plan.slots.filter((slot) => slot.kind === 'ENTRY')
+        : [...plan.slots].sort((a, b) => a.position - b.position);
       const nonNull = input.registrationIds.filter((id): id is string => id !== null);
       if (entries.length !== input.registrationIds.length || new Set(nonNull).size !== nonNull.length) {
         throw new UnprocessableEntityException({ code: 'BRACKET_ASSIGNMENT_INVALID', message: '배정한 자리에는 서로 다른 확정 참가팀만 넣을 수 있어요.' });

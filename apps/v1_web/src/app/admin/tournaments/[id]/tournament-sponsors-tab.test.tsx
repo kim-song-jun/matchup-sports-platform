@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TournamentSponsorsTab } from './tournament-sponsors-tab';
@@ -100,5 +100,25 @@ describe('TournamentSponsorsTab permissions', () => {
     expect(deactivateMutate).not.toHaveBeenCalled();
     await user.click(await screen.findByRole('button', { name: '비공개로 전환' }));
     expect(deactivateMutate).toHaveBeenCalledWith('sponsor-1', expect.any(Object));
+  });
+
+  it('작성 중인 변경사항이 있을 때 다른 협찬 수정으로 전환하려면 확인을 거친다', async () => {
+    const user = userEvent.setup();
+    render(<TournamentSponsorsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
+
+    await user.type(screen.getByPlaceholderText('예: 서울 스포츠랩'), '임시 협찬사');
+    await user.click(screen.getByRole('button', { name: '수정' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('작성 중인 내용을 버릴까요?');
+    await user.click(within(dialog).getByRole('button', { name: '취소' }));
+    expect(screen.getByPlaceholderText('예: 서울 스포츠랩')).toHaveValue('임시 협찬사');
+
+    await user.click(screen.getByRole('button', { name: '수정' }));
+    const dialog2 = await screen.findByRole('dialog');
+    await user.click(within(dialog2).getByRole('button', { name: '전환하기' }));
+    await vi.waitFor(() => {
+      expect(screen.getByPlaceholderText('예: 서울 스포츠랩')).toHaveValue('서울 스포츠랩');
+    });
   });
 });

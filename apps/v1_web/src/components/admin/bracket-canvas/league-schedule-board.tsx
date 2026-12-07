@@ -2,12 +2,15 @@
 
 import { useEffect, useId, useMemo, useState, type DragEvent } from 'react';
 import { AlertTriangle, EyeOff } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { EmptyState } from '@/components/v1-ui/primitives';
 import {
-  BRACKET_CANVAS_SIDE_PANEL_MEDIA_QUERY,
   BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY,
+  WIDE_TABLE_MEDIA_QUERY,
   useMediaQuery,
 } from '@/hooks/use-media-query';
+import { useV1ResetLeagueFixtures } from '@/hooks/use-league-fixture-mutations';
 import { useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
 import { useV1AssignTournamentSlot, useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
@@ -48,12 +51,13 @@ export interface LeagueScheduleBoardProps {
   onAddToWeek?: (column: LeagueBoardColumn) => void;
   /** 빈 일정 보드에서 날짜·팀을 직접 고르는 수동 경기 추가 모달을 연다. */
   onAddManualFixture?: () => void;
+  /** 일정 초기화 허용 여부(끝난 리그 등에서는 false). 기본 true. */
+  canReset?: boolean;
 }
-
-const TOOLBAR_BUTTON = 'tm-btn tm-btn-sm tm-btn-outline';
 
 /** Week heading such as '2주차 · 11/21 (토)~11/22 (일)', covering only the days with games; shared by the desktop column and the mobile week header. */
 export function leagueWeekHeading(column: LeagueBoardColumn): string {
+  if (!column.firstGameDate || !column.lastGameDate) return '일정 미정';
   const range = formatTournamentDateRangeShort(
     new Date(kstMidnightMs(column.firstGameDate)).toISOString(),
     new Date(kstMidnightMs(column.lastGameDate)).toISOString(),
@@ -90,11 +94,12 @@ function scoreText(node: LeagueBoardNode): string | null {
   return `${score.home} : ${score.away}${penalties}`;
 }
 
-export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite, showToast, onOpenTemplate, focusFixtureId = null, onEditSchedule, onCancelFixture, onDeleteFixture, onShowList, onAddToWeek, onAddManualFixture }: LeagueScheduleBoardProps) {
+export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite, showToast, onOpenTemplate, focusFixtureId = null, onEditSchedule, onCancelFixture, onDeleteFixture, onShowList, onAddToWeek, onAddManualFixture, canReset = true }: LeagueScheduleBoardProps) {
   const headingId = useId();
-  // 서버 기본값 true — 하이드레이션 전엔 지금 배치를 유지하고 좁은 태블릿·노트북만 클라이언트에서 바뀐다.
-  const wideTray = useMediaQuery(BRACKET_CANVAS_SIDE_PANEL_MEDIA_QUERY, true);
+  // 서버 기본값 true — 하이드레이션 전엔 지금 배치를 유지하고 1280px 미만 화면만 클라이언트에서 접는다.
+  const wideTray = useMediaQuery(WIDE_TABLE_MEDIA_QUERY, true);
   const sidePanel = useMediaQuery(BRACKET_WORKSPACE_SIDE_COLUMN_MEDIA_QUERY, true);
+  const [trayOpen, setTrayOpen] = useState(true);
   const teamNameById = useMemo(() => new Map((teams ?? []).map((team) => [team.teamId, team.name])), [teams]);
   const { columns, summary } = useMemo(
     () => buildLeagueBoard({ fixtures, slots, teamNameById }),
@@ -103,6 +108,8 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
 
   const randomFill = useV1RandomFillSlots(leagueId, 'league');
   const assign = useV1AssignTournamentSlot(leagueId, 'league');
+  const resetFixtures = useV1ResetLeagueFixtures(leagueId);
+  const { confirm, ConfirmModal } = useConfirm();
   const {
     data: registrationsData,
     isError: registrationsIsError,
@@ -158,41 +165,32 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
               <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">
                 팀 미정·선생성 추천
               </span>
-              <h3 className="mt-2 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">빈 슬롯 템플릿</h3>
+              <h3 className="mt-2 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">빈 자리 템플릿</h3>
               <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-                팀이 다 모이지 않았어도 먼저 날짜·시간대 슬롯을 만들고 나중에 팀을 배정해요.
+                팀이 다 모이지 않았어도 먼저 날짜·시간대 자리를 만들고 나중에 팀을 배정해요.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenTemplate}
-              className="inline-flex h-9 items-center justify-center rounded-xl bg-blue-500 px-3.5 text-[length:var(--font-size-label)] font-semibold text-white hover:bg-blue-600 transition-colors"
-              style={{ color: 'var(--static-white)' }}
-            >
+            <AdminButton variant="primary" size="sm" onClick={onOpenTemplate} className="w-full">
               템플릿으로 시작
-            </button>
+            </AdminButton>
           </div>
-          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/60 p-4">
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
             <div>
-              <span className="inline-flex rounded-md bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+              <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
                 팀 확정 완료 시
               </span>
-              <h3 className="mt-2 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">라운드로빈 자동 대진</h3>
+              <h3 className="mt-2 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">풀리그 자동 대진</h3>
               <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 등록된 팀을 기준으로 단일·홈원정 풀리그 일정을 한 번에 계산해 생성해요.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onShowList}
-              className="inline-flex h-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors"
-            >
-              팀을 직접 정해 만들려면 목록으로 가요
-            </button>
+            <AdminButton variant="secondary" size="sm" onClick={onShowList} className="w-full">
+              목록에서 자동 생성
+            </AdminButton>
           </div>
-          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]/60 p-4">
+          <div className="flex flex-col justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
             <div>
-              <span className="inline-flex rounded-md bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
+              <span className="inline-flex rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
                 수동 편성
               </span>
               <h3 className="mt-2 text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">경기 직접 추가</h3>
@@ -200,13 +198,14 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
                 원하는 날짜와 대진 팀을 직접 골라 1경기씩 또는 일괄로 추가해요.
               </p>
             </div>
-            <button
-              type="button"
+            <AdminButton
+              variant="secondary"
+              size="sm"
               onClick={() => (onAddManualFixture ? onAddManualFixture() : onShowList())}
-              className="inline-flex h-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] hover:bg-[var(--card-surface-muted)] transition-colors"
+              className="w-full"
             >
               수동 경기 추가하기
-            </button>
+            </AdminButton>
           </div>
         </div>
       </div>
@@ -215,13 +214,55 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
 
 
   const place = async (slotId: string, registrationId: string) => {
+    const targetSlot = slots.find((slot) => slot.id === slotId);
+    const peerSlot = slots.find(
+      (slot) => slot.id !== slotId && slot.kind !== 'GROUP_RANK' && slot.registrationId === registrationId,
+    );
     try {
-      await assign.mutateAsync({ slotId, registrationId });
+      await assign.mutateAsync({
+        slotId,
+        registrationId,
+        ...(peerSlot
+          ? { swapSlotId: peerSlot.id, expectedRegistrationId: targetSlot?.registrationId ?? null }
+          : {}),
+      });
       setSelectedRegistrationId(null);
-      showToast('자리에 팀을 넣었어요.', 'success');
+      showToast(peerSlot ? '자리를 바꿨어요.' : '자리에 팀을 넣었어요.', 'success');
     } catch (error) {
       // 선택을 유지한다 — 다른 자리로 바로 다시 시도할 수 있어야 한다.
       showToast(describeBracketCanvasError(error, '자리에 팀을 넣지 못했어요.'), 'error');
+    }
+  };
+
+  const allUnstarted =
+    fixtures.length > 0 &&
+    !fixtures.some(
+      (fixture) =>
+        fixture.status !== 'cancelled' &&
+        ((fixture.gameState != null && fixture.gameState !== 'SCHEDULED') ||
+          fixture.resultStage === 'official' ||
+          fixture.resultStage === 'voided' ||
+          fixture.game?.latestRevision != null ||
+          fixture.game?.hasOfficialResult === true ||
+          fixture.game?.hasLiveRecords === true),
+    );
+
+  const onResetFixtures = async () => {
+    if (resetFixtures.isPending) return;
+    const ok = await confirm({
+      title: '일정을 초기화할까요?',
+      message: '만들어진 모든 경기와 배정 자리가 지워져요. 아직 시작하지 않은 경기만 초기화할 수 있어요.',
+      confirmLabel: '초기화',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await resetFixtures.mutateAsync();
+      setOpenFixtureId(null);
+      setSelectedRegistrationId(null);
+      showToast('일정을 초기화했어요.', 'success');
+    } catch (error) {
+      showToast(describeBracketCanvasError(error, '일정을 초기화하지 못했어요.'), 'error');
     }
   };
 
@@ -291,7 +332,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <h2 id={headingId} className="sr-only">리그 일정 보드</h2>
       {!canWrite ? (
-        <p role="status" className="rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+        <p role="status" className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
           읽기 전용이에요. 팀을 넣거나 경기를 바꾸려면 쓰기 권한이 필요해요.
         </p>
       ) : null}
@@ -303,24 +344,42 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
             : '자리 없이 만든 대진이에요. 팀 넣기는 템플릿으로 다시 만든 뒤 쓸 수 있어요.'}
           {(teams?.length ?? 0) >= 2 ? ` · 아직 안 붙은 대진 ${summary.unplayedPairCount}개` : ''}
         </p>
-        {canWrite ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {summary.slotCount > 0 ? (
-              <button
-                type="button"
-                className={TOOLBAR_BUTTON}
-                style={{ minHeight: 44 }}
-                disabled={!summary.hasEmptySlot || randomFillBlockedReason !== null || randomFill.isPending}
-                onClick={() => void onRandomFill()}
-              >
-                빈 자리 무작위 채우기
-              </button>
-            ) : null}
-            <button type="button" className={TOOLBAR_BUTTON} style={{ minHeight: 44 }} onClick={onOpenTemplate}>
-              템플릿으로 다시 만들기
-            </button>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {wideTray && !trayOpen ? (
+            <AdminButton type="button" variant="secondary" size="sm" onClick={() => setTrayOpen(true)}>
+              참가팀 펼치기
+            </AdminButton>
+          ) : null}
+          {canWrite ? (
+            <>
+              {summary.slotCount > 0 ? (
+                <AdminButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!summary.hasEmptySlot || randomFillBlockedReason !== null || randomFill.isPending}
+                  onClick={() => void onRandomFill()}
+                >
+                  빈 자리 무작위 채우기
+                </AdminButton>
+              ) : null}
+              <AdminButton type="button" variant="secondary" size="sm" onClick={onOpenTemplate}>
+                템플릿으로 다시 만들기
+              </AdminButton>
+              {canReset && allUnstarted ? (
+                <AdminButton
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  disabled={resetFixtures.isPending}
+                  onClick={() => void onResetFixtures()}
+                >
+                  일정 초기화
+                </AdminButton>
+              ) : null}
+            </>
+          ) : null}
+        </div>
       </div>
       {canWrite && summary.slotCount > 0 && randomFillBlockedReason !== null ? (
         <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{randomFillBlockedReason}</p>
@@ -333,20 +392,31 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
 
       <div
         data-testid="league-board-grid"
-        className={`grid gap-3 ${openNode === null || !sidePanel ? 'lg:grid-cols-[16rem_minmax(0,1fr)]' : 'lg:grid-cols-[16rem_minmax(0,1fr)] min-[1440px]:grid-cols-[16rem_minmax(0,1fr)_340px]'}`}
+        className={`grid gap-3 ${
+          !wideTray || !trayOpen
+            ? openNode === null || !sidePanel
+              ? 'grid-cols-1'
+              : 'grid-cols-1 min-[1440px]:grid-cols-[minmax(0,1fr)_340px]'
+            : openNode === null || !sidePanel
+              ? 'xl:grid-cols-[16rem_minmax(0,1fr)]'
+              : 'xl:grid-cols-[16rem_minmax(0,1fr)] min-[1440px]:grid-cols-[16rem_minmax(0,1fr)_340px]'
+        }`}
       >
-        <aside aria-label="참가팀 영역">
-          <BracketTeamTray
-            registrations={registrations ?? []}
-            slots={slots}
-            directPlacedIds={directPlacedIds}
-            registrationsState={registrationsState}
-            pendingRegistrationId={selectedRegistrationId}
-            canWrite={canWrite}
-            collapsible={!wideTray}
-            onPick={setSelectedRegistrationId}
-          />
-        </aside>
+        {!wideTray || trayOpen ? (
+          <aside aria-label="참가팀 영역">
+            <BracketTeamTray
+              registrations={registrations ?? []}
+              slots={slots}
+              directPlacedIds={directPlacedIds}
+              registrationsState={registrationsState}
+              pendingRegistrationId={selectedRegistrationId}
+              canWrite={canWrite}
+              collapsible={!wideTray}
+              onClose={wideTray ? () => setTrayOpen(false) : undefined}
+              onPick={setSelectedRegistrationId}
+            />
+          </aside>
+        ) : null}
 
         <div className="overflow-x-auto">
         <ol className="flex min-w-max gap-3" aria-label="주차별 일정">
@@ -376,7 +446,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
                       >
                         <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                           {/* 토·일에 나눠 치르는 주는 시각만으로 어느 날 경기인지 모른다 — 날짜를 같이 보인다. */}
-                          {`${column.multiDay ? formatTournamentDateTimeShort(node.startAt) : formatKstTime(node.startAt)} · ${node.placeName}`}
+                          {`${node.startAt ? (column.multiDay ? formatTournamentDateTimeShort(node.startAt) : formatKstTime(node.startAt)) : '시간 미정'} · ${node.placeName}`}
                         </span>
                         <StatusChip chip={bracketNodeStateChip(node.state)} />
                       </button>
@@ -388,9 +458,21 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
                           <button
                             key={sideKey}
                             type="button"
+                            draggable={
+                              canWrite &&
+                              side.slotId !== null &&
+                              side.filled &&
+                              side.registrationId !== null &&
+                              node.state !== 'cancelled'
+                            }
                             aria-label={`${sideName} ${side.label}${side.filled ? '' : ' 비어 있음'}`}
                             title={armed ? '선택한 팀을 이 자리에 넣어요' : undefined}
                             onClick={() => onSideClick(node, side)}
+                            onDragStart={(event) => {
+                              if (!canWrite || side.slotId === null || side.registrationId === null) return;
+                              event.dataTransfer.setData(REGISTRATION_DRAG_MIME, side.registrationId);
+                              event.dataTransfer.effectAllowed = 'move';
+                            }}
                             onDragOver={(event) => onSideDragOver(event, side)}
                             onDrop={(event) => onSideDrop(event, side)}
                             className={`flex min-h-[44px] w-full items-center gap-2 rounded-lg border px-2 text-left text-[length:var(--font-size-body-sm)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
@@ -406,7 +488,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
                         <p className="px-1 text-[length:var(--font-size-body-sm)] font-semibold tabular-nums text-[var(--text-strong)]">{score}</p>
                       ) : null}
                       {node.game?.latestRevision?.entryMethod === 'quick' ? (
-                        <p className="px-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">어드민 빠른 입력</p>
+                        <p className="px-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">빠른 점수 입력</p>
                       ) : null}
                       {node.hiddenFromPublic ? (
                         <p className="inline-flex items-center gap-1 px-1 text-[length:var(--font-size-caption)] text-[var(--orange700)]">
@@ -451,6 +533,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
           {panel}
         </BracketInspectorDrawer>
       ) : null}
+      {ConfirmModal}
     </section>
   );
 }

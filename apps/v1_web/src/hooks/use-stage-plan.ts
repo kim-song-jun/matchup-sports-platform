@@ -43,3 +43,27 @@ export function useStagePlan(id: string, options: { onResult?: (data: StagePlanV
   const automation = useMutation({ mutationFn: (input: { expectedRevision: number; enabled: boolean }) => v1Put<StagePlanView>(`${path}/automation`, input), onSuccess: refresh });
   return { view, generate, assign, confirmRanks, rename, randomize, automation, structure, repair, sixTeam };
 }
+
+export type AddStagePoolFixtureInput = {
+  expectedRevision: number;
+  poolKey: string;
+  round: string;
+  homeRegistrationId?: string | null;
+  awayRegistrationId?: string | null;
+  excludeFromStandings?: boolean;
+  reason?: string;
+};
+
+export function useAddStagePoolFixture(tournamentId: string) {
+  const { v1Post } = useV1DataSource();
+  const client = useQueryClient();
+  const path = stagesPath(tournamentId);
+  return useMutation({
+    mutationFn: ({ poolKey, ...body }: AddStagePoolFixtureInput) =>
+      v1Post<StagePlanView>(`${path}/pools/${encodeURIComponent(poolKey)}/fixtures`, body),
+    onSuccess: async (data) => {
+      client.setQueryData(['stages', tournamentId], data);
+      await client.invalidateQueries({ predicate: (q) => q.queryKey.some((k) => k === tournamentId) });
+    },
+  });
+}

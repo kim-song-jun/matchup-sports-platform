@@ -905,3 +905,84 @@ describe('OperationsBoardClient — 전광판 전체 화면 보기 입구', () =
   });
 });
 
+describe('OperationsBoardClient — 다중 구장 경고 사각지대 & 진행 중 일정 변경 가드', () => {
+  it('4구장 이상에서 선택되지 않은 구장에 경고가 있으면 칩 경고 점과 전체 경고 개수를 함께 보여 준다', async () => {
+    const items = [
+      fx(1, 'fld1', kst(D20, '09:00')),
+      fx(2, 'fld2', kst(D20, '09:00')),
+      fx(3, 'fld3', kst(D20, '09:00')),
+      fx(4, 'fld4', kst(D20, '09:00'), { warnings: ['MISSING_SCORER'] }),
+    ];
+    scenario.pages = [{ items, nextCursor: null }];
+    scenario.fields = ['1', '2', '3', '4'].map((n, i) => ({ id: `fld${n}`, name: `구장 ${n}`, sortOrder: i }));
+    scenario.staff = [];
+    scenario.fixtures = items.map((item) => ({
+      id: item.fixtureId,
+      homeTeamName: `홈${item.fixtureNumber}`,
+      awayTeamName: `원정${item.fixtureNumber}`,
+      homeSlotLabel: null,
+      awaySlotLabel: null,
+    }));
+
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    expect(screen.getByTestId('field-warning-dot-fld4')).toBeInTheDocument();
+    expect(screen.getByText('최대 3구장')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '확인할 것 0' })).toBeInTheDocument();
+    expect(screen.getByText('전체 1건 (다른 구장 1건)')).toBeInTheDocument();
+  });
+
+  it('진행 중(live) 경기를 드래그해 시간·구장을 바꿀 때는 확인 모달을 거친다', async () => {
+    const patched: Array<{ id: string; body: Record<string, unknown> }> = [];
+    server.use(
+      http.patch('*/api/v1/admin/fixtures/:id', async ({ request, params }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        patched.push({ id: String(params.id), body });
+        return ok({ id: String(params.id), scheduledAt: body.scheduledAt, fieldId: body.fieldId });
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    const cell = screen.getByRole('cell', { name: '구장 2 시간표 (클릭하여 경기 배정)' });
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      right: 240,
+      bottom: 1232,
+      width: 240,
+      height: 1232,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const triggerDrop = () => {
+      const dropEvent = new Event('drop', { bubbles: true, cancelable: true });
+      // fld2 has 30-min gap (09:00, 09:30) -> 224px/hr, so y=672 is 3h past 08:00 = 11:00
+      Object.defineProperty(dropEvent, 'clientY', { value: 672 });
+      Object.defineProperty(dropEvent, 'dataTransfer', { value: { getData: () => 'f2' } });
+      cell.dispatchEvent(dropEvent);
+    };
+
+    triggerDrop();
+    const cancelDialog = await screen.findByRole('dialog');
+    expect(within(cancelDialog).getByText('진행 중이거나 결과 확인 중인 경기예요. 시간/구장을 바꿀까요?')).toBeInTheDocument();
+    await user.click(within(cancelDialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(patched).toHaveLength(0);
+
+    triggerDrop();
+    const confirmDialog = await screen.findByRole('dialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: '시간·구장 바꾸기' }));
+    await waitFor(() => expect(patched).toHaveLength(1));
+    expect(patched[0]).toEqual({
+      id: 'f2',
+      body: { scheduledAt: kst(D20, '11:00'), fieldId: 'fld2' },
+    });
+  });
+});
+

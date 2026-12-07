@@ -54,6 +54,10 @@ export const TOURNAMENT_SWITCH_MODE_OPTIONS: ReadonlyArray<{
   },
 ];
 
+export function maxTeamsForFormat(mode: TournamentSwitchMode): number {
+  return TOURNAMENT_SWITCH_MODE_OPTIONS.find((item) => item.mode === mode)?.maxTeams ?? 64;
+}
+
 export function resolveTournamentSwitchMode(
   format: V1TournamentFormat | undefined,
   hasStagePlan: boolean,

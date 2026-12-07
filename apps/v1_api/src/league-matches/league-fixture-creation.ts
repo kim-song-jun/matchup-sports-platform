@@ -50,7 +50,7 @@ export interface LeagueFixtureCreationInput {
   /** 이 경기의 제목. 자동·수동 모두 `leagueFixtureTitle()` 로 만든다. */
   title: string;
   place: PlaceSnapshot;
-  startAt: Date;
+  startAt: Date | null;
   /** 슬롯 계산이 있을 때만. 없으면 종료 시각을 저장하지 않는다. */
   endAt: Date | null;
   /** null = 아직 팀이 정해지지 않은 사이드(정규 리그 템플릿의 빈 경기). */
@@ -103,6 +103,19 @@ export function leagueFixtureTitles(leagueTitle: string, startAts: readonly Date
   return startAts.map((_, index) =>
     leagueFixtureTitle({ leagueTitle, week: weeks[index], orderInWeek: ordinals[index] }),
   );
+}
+
+/** 날짜가 아직 없는 템플릿 대진의 기본 제목 — 라운드 번호와 라운드 내 순번을 붙인다. */
+export function leagueTemplateTbdTitles(
+  leagueTitle: string,
+  fixtures: ReadonlyArray<{ round: number }>,
+): string[] {
+  const seenByRound = new Map<number, number>();
+  return fixtures.map((fixture) => {
+    const orderInRound = (seenByRound.get(fixture.round) ?? 0) + 1;
+    seenByRound.set(fixture.round, orderInRound);
+    return `${leagueTitle} ${fixture.round}라운드 ${orderInRound}경기`;
+  });
 }
 
 /**
@@ -359,10 +372,9 @@ export async function createLeagueFixture(
     },
   });
 
-  // ② 양 팀의 팀 일정. 두 팀이 **모두** 정해졌을 때만 만든다 — 반쪽 경기는 공개 게이트로 숨겨져
-  //    일정 링크가 404 가 되기 때문이다(자리 배정이 양 팀이 찬 순간 만든다: league-fixture-side-assignment.ts).
-  //    title/startAt/endAt 은 방금 create 에 넘긴 것과 **같은 로컬 변수**를 재사용한다.
-  if (home !== null && away !== null) {
+  // ② 양 팀의 팀 일정. 두 팀과 시작 시각이 **모두** 정해졌을 때만 만든다 — 반쪽 경기·날짜 미정 경기는
+  //    공개 게이트로 숨겨지며, V1TeamSchedule 은 유효한 시작/종료 시각이 필수다.
+  if (home !== null && away !== null && startAt !== null) {
     await createTeamMatchScheduleInTx(tx, home.id, teamMatch.id, title, startAt, endAt);
     await createTeamMatchScheduleInTx(tx, away.id, teamMatch.id, title, startAt, endAt);
   }
@@ -412,8 +424,10 @@ export async function createLeagueFixture(
   }
 
   // ⑤ 결과 입력 리마인더. 사용자 확정: 경기 시작 +24시간에도 결과 미입력이면 운영자
-  //    리마인더 1회. updateFixture() 가 시작 시각을 바꾸면 새 세대로 다시 스케줄한다.
-  await scheduleLeagueResultEntryReminder(tx, { teamMatchId: teamMatch.id, startAt });
+  //    리마인더 1회. 시작 시각이 있을 때만 예약하고, updateFixture() 가 시작 시각을 넣거나 바꾸면 새 세대로 스케줄한다.
+  if (startAt !== null) {
+    await scheduleLeagueResultEntryReminder(tx, { teamMatchId: teamMatch.id, startAt });
+  }
 
   return teamMatch.id;
 }

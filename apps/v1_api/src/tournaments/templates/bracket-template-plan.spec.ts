@@ -233,11 +233,22 @@ describe('planBracketTemplate — 거부', () => {
     [{ kind: 'knockout', size: 5, thirdPlace: false }],
     [{ kind: 'knockout', size: 66, thirdPlace: false }],
     [{ kind: 'knockout', size: 3, thirdPlace: true }],
-    [{ kind: 'league', teamCount: 2, legs: 1 }],
-    [{ kind: 'league', teamCount: 21, legs: 1 }],
+    [{ kind: 'league', teamCount: 1, legs: 1 }],
+    [{ kind: 'league', teamCount: 23, legs: 1 }],
     [{ kind: 'league', teamCount: 4, legs: 3 }],
   ] as unknown as Array<[BracketTemplateInput]>)('범위 밖·미지원 입력 %j → BRACKET_TEMPLATE_UNSUPPORTED', (input) => {
     expect(codeOf(() => plan(input))).toBe('BRACKET_TEMPLATE_UNSUPPORTED');
+  });
+
+  it('리그 2팀(1·2회전), 22팀 1회전(231경기)과 schemaVersion 2 추첨 시드를 지원한다', () => {
+    expect(plan({ kind: 'league', teamCount: 2, legs: 1 }).fixtures).toHaveLength(1);
+    expect(plan({ kind: 'league', teamCount: 2, legs: 2 }).fixtures).toHaveLength(2);
+    expect(plan({ kind: 'league', teamCount: 22, legs: 1 }).fixtures).toHaveLength(231);
+    const seedA = plan({ kind: 'league', schemaVersion: 2, teamCount: 6, legs: 1, drawSeed: 11, seedPolicy: 'random' });
+    const seedB = plan({ kind: 'league', schemaVersion: 2, teamCount: 6, legs: 1, drawSeed: 42, seedPolicy: 'random' });
+    expect(seedA.slots.map((s) => s.position)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(seedA.fixtures.map((f) => [f.homeSlotKey, f.awaySlotKey]))
+      .not.toEqual(seedB.fixtures.map((f) => [f.homeSlotKey, f.awaySlotKey]));
   });
 });
 

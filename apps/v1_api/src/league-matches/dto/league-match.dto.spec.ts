@@ -1,7 +1,15 @@
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { CreateLeagueMatchDto, UpdateLeagueDisciplineDto, UpdateLeagueVisibilityDto } from './league-match.dto';
+import {
+  ApplyLeagueTemplateDto,
+  CreateLeagueMatchDto,
+  CreateManualLeagueFixtureDto,
+  PreviewLeagueTemplateDto,
+  UpdateLeagueDisciplineDto,
+  UpdateLeagueFixtureDto,
+  UpdateLeagueVisibilityDto,
+} from './league-match.dto';
 import { createGlobalValidationPipe } from '../../common/global-validation-pipe';
 
 const valid = {
@@ -154,5 +162,98 @@ describe('showTeamFouls on league DTOs', () => {
     expect(dto.yellowAccumulationLimit).toBeUndefined();
     expect(dto.redCardSuspensionMatches).toBeUndefined();
     expect(dto.teamFoulThreshold).toBeUndefined();
+  });
+});
+
+describe('ApplyLeagueTemplateDto & PreviewLeagueTemplateDto (Wave 15)', () => {
+  const pipe = createGlobalValidationPipe();
+  const regA = 'd8168000-0000-4000-8000-000000000101';
+  const regB = 'd8168000-0000-4000-8000-000000000102';
+
+  it('accepts omitted or null schedule, legs 1..4, fixtureCount 1..300, and nullable UUID registrationIds', async () => {
+    await expect(
+      pipe.transform(
+        {
+          teamCount: 4,
+          legs: 3,
+          fixtureCount: 15,
+          registrationIds: [regA, null, regB, null],
+        },
+        { type: 'body', metatype: ApplyLeagueTemplateDto },
+      ),
+    ).resolves.toMatchObject({
+      teamCount: 4,
+      legs: 3,
+      fixtureCount: 15,
+      registrationIds: [regA, null, regB, null],
+    });
+
+    await expect(
+      pipe.transform(
+        { teamCount: 4, legs: 4, schedule: null },
+        { type: 'body', metatype: ApplyLeagueTemplateDto },
+      ),
+    ).resolves.toMatchObject({ teamCount: 4, legs: 4, schedule: null });
+  });
+
+  it('validates nested schedule when schedule IS provided and rejects out-of-range legs/fixtureCount/bad registrationIds', async () => {
+    await expect(
+      pipe.transform(
+        { teamCount: 4, legs: 1, schedule: { dates: [], time: '99:99' } },
+        { type: 'body', metatype: ApplyLeagueTemplateDto },
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+
+    await expect(
+      pipe.transform(
+        { teamCount: 4, legs: 5, fixtureCount: 301, registrationIds: ['not-a-uuid'] },
+        { type: 'body', metatype: ApplyLeagueTemplateDto },
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+  });
+
+  it('accepts omitted time/schedule on PreviewLeagueTemplateDto alongside fixtureCount', async () => {
+    await expect(
+      pipe.transform(
+        { teamCount: 4, legs: 3, fixtureCount: 10 },
+        { type: 'body', metatype: PreviewLeagueTemplateDto },
+      ),
+    ).resolves.toMatchObject({ teamCount: 4, legs: 3, fixtureCount: 10 });
+  });
+});
+
+describe('CreateManualLeagueFixtureDto & UpdateLeagueFixtureDto TBD fields (Wave 15)', () => {
+  const pipe = createGlobalValidationPipe();
+  const teamA = 'd8168000-0000-4000-8000-000000000101';
+
+  it('accepts empty object or partial null teams / null startsAt for manual TBD fixture creation', async () => {
+    await expect(
+      pipe.transform({}, { type: 'body', metatype: CreateManualLeagueFixtureDto }),
+    ).resolves.toEqual({});
+
+    await expect(
+      pipe.transform(
+        { homeTeamId: teamA, awayTeamId: null, startsAt: null },
+        { type: 'body', metatype: CreateManualLeagueFixtureDto },
+      ),
+    ).resolves.toMatchObject({ homeTeamId: teamA, awayTeamId: null, startsAt: null });
+  });
+
+  it('still rejects invalid UUID or bad date string on manual fixture creation', async () => {
+    await expect(
+      pipe.transform(
+        { homeTeamId: 'not-a-uuid', startsAt: 'not-a-date' },
+        { type: 'body', metatype: CreateManualLeagueFixtureDto },
+      ),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+  });
+
+  it('accepts explicit null on UpdateLeagueFixtureDto for homeTeamId, awayTeamId, and startsAt', async () => {
+    await expect(
+      pipe.transform(
+        { homeTeamId: null, awayTeamId: null, startsAt: null },
+        { type: 'body', metatype: UpdateLeagueFixtureDto },
+      ),
+    ).resolves.toMatchObject({ homeTeamId: null, awayTeamId: null, startsAt: null });
   });
 });

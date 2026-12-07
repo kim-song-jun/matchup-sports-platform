@@ -19,7 +19,7 @@ export class AssignSlotDto {
   @IsUUID()
   swapSlotId?: string;
 
-  @ValidateIf(o => o.swapSlotId !== undefined && o.expectedRegistrationId !== null)
+  @ValidateIf(o => o.swapSlotId !== undefined && o.expectedRegistrationId !== undefined && o.expectedRegistrationId !== null)
   @IsUUID()
   expectedRegistrationId?: string | null;
 

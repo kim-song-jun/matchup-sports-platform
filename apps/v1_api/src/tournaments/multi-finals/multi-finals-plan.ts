@@ -80,7 +80,7 @@ export function planNamedFinals(finals: readonly NamedFinalDto[], offset = 0): B
     plan.slots.push(...slots);
     let origins: Array<Origin | null> = seedOrder.map(seed => seed <= size ? { slot: slots[seed - 1] } : null);
     for (let roundWidth = width, roundIndex = 0; roundWidth >= 2; roundWidth /= 2, roundIndex++) {
-      const phase: V1TournamentGroupPhase = roundWidth >= 64 ? 'round64' : roundWidth === 32 ? 'round32' : roundWidth === 16 ? 'round16' : roundWidth === 8 ? 'quarter' : roundWidth === 4 ? 'semi' : 'final';
+      const phase: V1TournamentGroupPhase = roundWidth >= 128 ? 'round128' : roundWidth === 64 ? 'round64' : roundWidth === 32 ? 'round32' : roundWidth === 16 ? 'round16' : roundWidth === 8 ? 'quarter' : roundWidth === 4 ? 'semi' : 'final';
       const key = `final:${trackIndex}:${roundWidth}`; const label = roundWidth === 2 ? '결승' : size === 3 && roundIndex === 0 ? '준결승' : `${roundIndex === 0 ? firstRoundCount : roundWidth}강`;
       plan.groups.push({ key, name: `${final.name} · ${label}`, phase, sortOrder: trackIndex * 100 + roundIndex, advanceCount: null, bracketTrack: final.name.trim() });
       const next: Origin[] = [];

@@ -2272,15 +2272,13 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
     expect(await screen.findByRole('button', { name: '경기 추가' })).toBeInTheDocument();
   });
 
-  it('참가팀이 2팀 미만이면 누를 수 없고, 왜인지 말해 준다', async () => {
-    // 홈·어웨이를 **둘 다** 골라야 만들 수 있다. 1팀뿐인데 열면 피커 두 개가 같은 팀만
-    // 보여 주고 저장은 항상 막힌다 — 빈 약속이다.
+  it('참가팀이 2팀 미만이어도 팀 미정 경기를 추가할 수 있도록 경기 추가 버튼이 열려 있다', async () => {
     useV1AdminLeagueTeamsMock.mockReturnValue({
       data: { teams: [{ teamId: 't1', name: 'A팀' }] },
     } as never);
     renderWithFixtures([]);
-    expect(await screen.findByRole('button', { name: '경기 추가' })).toBeDisabled();
-    expect(screen.getByText('참가팀이 2팀 이상이어야 경기를 추가할 수 있어요.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '경기 추가' })).not.toBeDisabled();
+    expect(screen.getByText('우천 순연·대체 경기도 여기서 넣어요.')).toBeInTheDocument();
   });
 
   it('참가팀이 2팀이면 누를 수 있다 (회귀 방지 — 항상 비활성이면 아무것도 못 만든다)', async () => {
@@ -2833,6 +2831,29 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     });
     expect(Object.keys(payload)).not.toContain('replaceExisting');
     expect(await screen.findByText(/빈 경기 1개를 만들었어요/)).toBeInTheDocument();
+  });
+
+  it('참가팀이 0팀인 8팀 리그(maxTeams: 8)에서 템플릿을 열면 팀 수 기본값이 8팀으로 채워진다', () => {
+    useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
+    useV1AdminLeagueMatchMock.mockReturnValue({
+      data: {
+        leagueId: 'league-1', isPublic: true, title: '8팀 선생성 리그', state: 'active',
+        teamIds: [], maxTeams: 8, startsOn: '2030-01-07T00:00:00.000Z',
+        recentVenues: [], fixtures: [], slots: [],
+      },
+      isPending: false,
+    } as never);
+    useV1AdminLeagueTeamsMock.mockReturnValue({ data: { leagueId: 'league-1', teams: [] } } as never);
+    useV1GenerateLeagueFixturesMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
+    useV1UpdateLeagueFixtureMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    render(
+      <Providers>
+        <LeagueMatchFixturesClient leagueId="league-1" />
+      </Providers>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '템플릿으로 시작' }));
+    expect(screen.getByLabelText('팀 수')).toHaveValue('8');
   });
 
   it('경기가 이미 있으면 템플릿 대화상자가 다시 만들기 모드로 열려 replaceExisting 을 보낸다', async () => {

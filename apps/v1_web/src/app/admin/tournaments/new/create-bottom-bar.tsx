@@ -37,17 +37,19 @@ function StatusMark({ status }: { status: CreateBarStatus }) {
 export function CreateBottomBar({
   status,
   pending,
+  disabled = false,
   cancelHref,
 }: {
   status: CreateBarStatus;
   pending: boolean;
+  disabled?: boolean;
   cancelHref: string;
 }) {
   return (
     <div
       role="region"
       aria-label="만들기"
-      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--list-row-border)] bg-[var(--card-surface)]/95 px-4 pt-3 backdrop-blur lg:left-[var(--admin-sidebar-width,0px)]"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--list-row-border)] bg-[var(--card-surface)]/95 px-5 pt-3 backdrop-blur md:px-8 lg:left-[var(--admin-sidebar-width,0px)] lg:px-8 xl:px-10"
       style={{ paddingBottom: 'calc(12px + var(--v1-shell-safe-bottom, 0px))' }}
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
@@ -59,15 +61,13 @@ export function CreateBottomBar({
           ].join(' ')}
         >
           <StatusMark status={status} />
-          <span className="min-w-0">{status.text}</span>
+          <span className="min-w-0 truncate">{status.text}</span>
         </p>
         <div className="flex shrink-0 items-center gap-2">
-          <div className="hidden sm:block">
-            <AdminLinkButton href={cancelHref} variant="secondary" size="md">
-              취소
-            </AdminLinkButton>
-          </div>
-          <AdminButton type="submit" variant="primary" size="md" disabled={pending} aria-busy={pending}>
+          <AdminLinkButton href={cancelHref} variant="secondary" size="md" className="px-3 sm:px-4">
+            취소
+          </AdminLinkButton>
+          <AdminButton type="submit" variant="primary" size="md" disabled={pending || disabled} aria-busy={pending}>
             {pending ? '만드는 중…' : '초안 만들기'}
           </AdminButton>
         </div>

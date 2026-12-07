@@ -62,7 +62,9 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-07: additive V1TeamDuesSetting (20261207100000_v1_team_dues_settings); M11 remains unchanged.
 # 2026-12-07: additive V1TeamRecruitment (20261207110000_v1_team_recruitments); M11 remains unchanged.
 # 2026-12-07: additive V1Tournament.scoreboardDisplayOptions (20261207140000_v1_tournament_scoreboard_display_options); M11 remains unchanged.
-[[ ( "$schema_sha" == df8a6ccbc35ed1b90ee7fe10dab5f22ded1c6146a493baa3b2bd54fed2234cc2 \
+# 2026-12-07: additive V1TeamDuesCharge + V1TeamDuesBill (20261207150000_v1_team_dues_bills); M11 remains unchanged.
+[[ ( "$schema_sha" == 8b6ec2b732047fdc2d7a440e2f55c13e2ba41b6714987d6dc734c78b88bf41c6 \
+  || "$schema_sha" == df8a6ccbc35ed1b90ee7fe10dab5f22ded1c6146a493baa3b2bd54fed2234cc2 \
   || "$schema_sha" == f8e640c60f57b186df490a1470334ed66b4e7c72bade9eb2ae0da3f038887d76 \
   || "$schema_sha" == 001e834c2cf16c3e0106aeb6291b12cfe545e979a711fbaf6a157b6c1ae7cb6b \
   || "$schema_sha" == f419153da99ef5650d472b280a319ecb910192519e238eabcc88ca04e8e74fbb \

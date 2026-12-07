@@ -41,6 +41,8 @@ function overview(partial: Partial<V1TeamDuesOverview> = {}): V1TeamDuesOverview
     started: false,
     membershipFee: 20000,
     setting: null,
+    me: null,
+    board: null,
     viewer: { role: 'owner', isTreasurer: false, canStart: true, canManage: false },
     ...partial,
   };

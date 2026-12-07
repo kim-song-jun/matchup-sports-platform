@@ -639,6 +639,8 @@ model V1User {
   removedTeamMemberships         V1TeamMembership[]            @relation("V1TeamMembershipRemover")
   teamDuesTreasurerSettings      V1TeamDuesSetting[]           @relation("V1TeamDuesTreasurer")
   teamDuesStartedSettings        V1TeamDuesSetting[]           @relation("V1TeamDuesStartedBy")
+  teamDuesBills                         V1TeamDuesBill[]              @relation("V1TeamDuesBillPayer")
+  teamDuesConfirmedBills                V1TeamDuesBill[]              @relation("V1TeamDuesBillConfirmer")
   teamJoinApplications           V1TeamJoinApplication[]       @relation("V1TeamJoinApplicant")
   reviewedTeamJoins              V1TeamJoinApplication[]       @relation("V1TeamJoinReviewer")
   teamInvitesReceived            V1TeamInvitation[]            @relation("V1TeamInvitee")
@@ -1528,6 +1530,7 @@ model V1Team {
   gameRosterRoles               V1GameRosterRole[]
   recruitment                   V1TeamRecruitment?
   duesSetting                   V1TeamDuesSetting?
+  duesCharges                  V1TeamDuesCharge[]
 
   @@index([ownerUserId])
   @@index([sportId, regionId, status])
@@ -1631,6 +1634,65 @@ model V1TeamDuesSetting {
   @@index([treasurerUserId])
   @@index([startedByUserId])
   @@map("v1_team_dues_settings")
+}
+
+/// 회비 청구 항목 — 팀이 한 번에 걷는 돈 한 건(지금은 월 회비만). 그 달 첫 조회 때 회비 설정 금액으로 만든다.
+/// 금액은 만든 때의 값으로 굳는다: 나중에 월 회비를 바꿔도 이미 만든 달은 그때 금액이다.
+model V1TeamDuesCharge {
+  id        String @id @default(uuid())
+  teamId    String @map("team_id")
+  kind      V1TeamDuesChargeKind @default(monthly)
+  /// 걷는 달(KST, "YYYY-MM"). 월 회비는 팀·달마다 하나다.
+  period    String @db.Char(7)
+  /// 한 사람이 낼 돈(원).
+  amount    Int
+  /// 납부 기한(KST 날짜). 회비 설정 납부일이 그 달에 없으면(29~31일) 그 달 마지막 날이다.
+  dueDate   DateTime @map("due_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at")
+
+  team  V1Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  bills V1TeamDuesBill[]
+
+  @@unique([teamId, kind, period])
+  @@map("v1_team_dues_charges")
+}
+
+/// 청구 항목 하나에 대한 한 사람의 납부. 그 달에 팀에 있던 활성 멤버마다 한 행이다.
+/// 미납 → (회원 「이체했어요」) 입금 확인 대기 → (팀장·총무 「입금 확인」) 납부 완료. 팀장·총무는 미납에서 바로 확인할 수도 있다.
+/// 팀을 떠난 사람의 미납·확인 대기 행은 지우지 않지만 화면·합계에서 빠진다(납부 완료는 기록으로 남는다).
+model V1TeamDuesBill {
+  id                String @id @default(uuid())
+  chargeId          String @map("charge_id")
+  teamId            String @map("team_id")
+  userId            String @map("user_id")
+  status            V1TeamDuesBillStatus @default(unpaid)
+  /// 회원이 「이체했어요」를 누른 때. 취소하면 지운다.
+  reportedAt        DateTime? @map("reported_at")
+  /// 팀장·총무가 입금을 확인한 때. 되돌리면 지운다.
+  paidAt            DateTime? @map("paid_at")
+  confirmedByUserId String? @map("confirmed_by_user_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  charge      V1TeamDuesCharge @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  user        V1User @relation("V1TeamDuesBillPayer", fields: [userId], references: [id], onDelete: Restrict)
+  confirmedBy V1User? @relation("V1TeamDuesBillConfirmer", fields: [confirmedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([chargeId, userId])
+  @@index([teamId, userId])
+  @@index([userId])
+  @@index([confirmedByUserId])
+  @@map("v1_team_dues_bills")
+}
+
+enum V1TeamDuesChargeKind {
+  monthly
+}
+
+enum V1TeamDuesBillStatus {
+  unpaid
+  reported
+  paid
 }
 
 model V1TeamMembership {

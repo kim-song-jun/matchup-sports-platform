@@ -6750,12 +6750,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   padding: var(--spacing-5);
 }
 
-.tm-team-dues-card-title {
-  margin: 0;
-  font-weight: 700;
-  color: var(--text-strong);
-}
-
 .tm-team-dues-rows {
   display: grid;
   margin: 0;
@@ -6784,16 +6778,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 600;
   color: var(--text-strong);
   text-align: right;
-}
-
-.tm-team-dues-row-account {
-  align-items: flex-start;
-}
-
-.tm-team-dues-row-account dd {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
 }
 
 .tm-team-dues-account {
@@ -6826,10 +6810,341 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin: 0;
 }
 
-.tm-team-dues-soon {
-  margin: 0;
-  color: var(--text-muted);
+/* 회비 탭 · 월 회비 납부(회비 PR② A안, 2026-12-07 사용자 선택). 상태 색은 배지와 같은 700 계열(텍스트 AA). */
+.tm-team-dues-started {
+  display: grid;
+  gap: var(--spacing-6);
 }
+
+.tm-team-dues-block {
+  display: grid;
+  gap: var(--spacing-3);
+}
+
+.tm-team-dues-heading {
+  margin: 0;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-dues-group {
+  margin: 0;
+}
+
+.tm-team-dues-group-muted {
+  color: var(--text-caption);
+}
+
+.tm-team-dues-status-unpaid {
+  color: var(--red700);
+}
+
+.tm-team-dues-status-reported {
+  color: var(--orange700);
+}
+
+.tm-team-dues-status-paid {
+  color: var(--green700);
+}
+
+.tm-team-dues-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-field);
+  background: var(--grey50);
+}
+
+.tm-team-dues-strip-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tm-team-dues-history-card {
+  padding: 0;
+}
+
+.tm-team-dues-months {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--spacing-2);
+  margin: 0;
+  padding: var(--spacing-4);
+  list-style: none;
+}
+
+.tm-team-dues-month {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--font-size-caption);
+  color: var(--text-caption);
+}
+
+.tm-team-dues-dot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-circle);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+}
+
+.tm-team-dues-dot-paid {
+  background: var(--green50);
+  color: var(--green700);
+}
+
+.tm-team-dues-dot-reported {
+  background: var(--orange50);
+  color: var(--orange700);
+}
+
+.tm-team-dues-dot-unpaid {
+  background: var(--red50);
+  color: var(--red700);
+}
+
+.tm-team-dues-dot-none {
+  border: 1.5px dashed var(--grey300);
+}
+
+.tm-team-dues-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3);
+  padding: 0 var(--spacing-4) var(--spacing-4);
+  font-size: var(--font-size-caption);
+  color: var(--text-caption);
+}
+
+.tm-team-dues-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tm-team-dues-legend i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-circle);
+}
+
+.tm-team-dues-legend .tm-team-dues-dot-paid {
+  background: var(--green500);
+}
+
+.tm-team-dues-legend .tm-team-dues-dot-reported {
+  background: var(--orange500);
+}
+
+.tm-team-dues-legend .tm-team-dues-dot-unpaid {
+  background: var(--red500);
+}
+
+.tm-team-dues-due {
+  display: grid;
+  gap: var(--spacing-4);
+  padding: var(--spacing-5);
+}
+
+.tm-team-dues-due p,
+.tm-team-dues-done p,
+.tm-team-dues-summary p {
+  margin: 0;
+}
+
+.tm-team-dues-due-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+
+.tm-team-dues-due-text {
+  display: grid;
+  gap: 4px;
+}
+
+.tm-team-dues-due-amount {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  color: var(--text-strong);
+}
+
+.tm-team-dues-center {
+  text-align: center;
+}
+
+.tm-team-dues-account-box {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3) var(--spacing-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+}
+
+.tm-team-dues-account-box .tm-team-dues-account {
+  flex: 1;
+}
+
+.tm-team-dues-account-box .tm-team-dues-account-number {
+  font-size: var(--font-size-input);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.tm-team-dues-done {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4) var(--spacing-5);
+}
+
+.tm-team-dues-done-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-circle);
+  background: var(--green50);
+  color: var(--green700);
+  font-weight: 700;
+}
+
+.tm-team-dues-summary {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4);
+}
+
+.tm-team-dues-summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.tm-team-dues-progress {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--grey100);
+}
+
+.tm-team-dues-progress i {
+  display: block;
+  height: 100%;
+}
+
+.tm-team-dues-progress-paid {
+  background: var(--green500);
+}
+
+.tm-team-dues-progress-reported {
+  background: var(--orange500);
+}
+
+.tm-team-dues-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-2);
+  margin: 0;
+}
+
+.tm-team-dues-counts > div {
+  display: grid;
+  gap: 2px;
+  padding: var(--spacing-3);
+  border-radius: var(--radius-field);
+  background: var(--grey50);
+}
+
+.tm-team-dues-counts dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-dues-counts dd.tm-team-dues-status-reported {
+  color: var(--orange700);
+}
+
+.tm-team-dues-counts dd.tm-team-dues-status-unpaid {
+  color: var(--red700);
+}
+
+.tm-team-dues-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tm-team-dues-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.tm-team-dues-member {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: 60px;
+  padding: var(--spacing-3) var(--spacing-4);
+}
+
+.tm-team-dues-member-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+/* 이름은 한 줄(길면 말줄임), 아래 설명은 좁은 화면에서 줄바꿈해 다 보인다. */
+.tm-team-dues-member-text > .tm-text-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-team-dues-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--spacing-11);
+  padding: var(--spacing-3) var(--spacing-4);
+  border: 0;
+  background: transparent;
+  font-size: var(--font-size-caption);
+  color: var(--text-caption);
+  cursor: pointer;
+}
+
+.tm-team-dues-more:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: -2px;
+}
+
+.tm-team-dues-info {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-1) var(--spacing-5) var(--spacing-4);
+}
+
+.tm-team-dues-info .tm-team-dues-row:last-child {
+  border-bottom: 0;
+}
+
 
 .tm-team-dues-intro {
   display: grid;

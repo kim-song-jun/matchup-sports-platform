@@ -123,10 +123,10 @@ export function TeamRecruitingListPageClient() {
 
   const now = new Date();
   const cards = (query.data?.pages ?? [])
-    .flatMap((page) => page.items)
+    .flatMap((page) => page.items ?? [])
     .map((item) => toRecruitingCard(item, sports.data ?? [], now))
     .filter((card): card is RecruitingCardModel => card !== null);
-  const total = query.data?.pages[0]?.pageInfo.totalCount;
+  const total = query.data?.pages[0]?.pageInfo?.totalCount;
   const filterCount = countRecruitingFilters(state);
   const summary = recruitingConditionSummary(state, sports.data ?? [], regions.data ?? []);
   const filterHref = buildRecruitingHref(params, { filter: '1' });

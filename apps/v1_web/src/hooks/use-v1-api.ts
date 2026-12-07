@@ -5937,7 +5937,8 @@ export function useV1RecruitingTeams(query: V1RecruitingTeamsQuery, options?: Qu
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       v1Get<V1RecruitingTeamsPage>('/teams/recruiting', { ...params, ...(pageParam ? { cursor: pageParam } : {}) }),
-    getNextPageParam: (lastPage) => (lastPage.pageInfo.hasNext ? lastPage.pageInfo.nextCursor ?? undefined : undefined),
+    // 응답에 pageInfo 가 없으면(옛 응답·다른 목록 mock) 다음 페이지가 없는 것으로 읽는다.
+    getNextPageParam: (lastPage) => (lastPage.pageInfo?.hasNext ? lastPage.pageInfo.nextCursor ?? undefined : undefined),
     enabled: options?.enabled ?? true,
     placeholderData: keepPreviousData,
   });

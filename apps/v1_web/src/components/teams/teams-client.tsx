@@ -1672,17 +1672,17 @@ function formatDate(value: string) {
 }
 
 function buildRecruitingStrip(
-  page: { items: Parameters<typeof toRecruitingCard>[0][]; pageInfo: { totalCount: number } } | undefined,
+  page: { items?: Parameters<typeof toRecruitingCard>[0][]; pageInfo?: { totalCount: number } } | undefined,
   masterSports: Parameters<typeof toRecruitingCard>[1],
   sportId: string | undefined,
   myPositionLabel: string | undefined,
 ): TeamListViewModel['recruitingStrip'] {
   if (!page) return undefined;
   const now = new Date();
-  const cards = page.items.map((item) => toRecruitingCard(item, masterSports, now)).filter((card): card is RecruitingCardModel => card !== null);
+  const cards = (page.items ?? []).map((item) => toRecruitingCard(item, masterSports, now)).filter((card): card is RecruitingCardModel => card !== null);
   if (cards.length === 0) return undefined;
   return {
-    total: page.pageInfo.totalCount,
+    total: page.pageInfo?.totalCount ?? cards.length,
     cards,
     // 종목은 싣고 가되 via=teams 로 표시해 모집 목록의 필터 수에 세지 않는다.
     moreHref: sportId ? `${RECRUITING_LIST_HREF}?sportId=${encodeURIComponent(sportId)}&via=teams` : RECRUITING_LIST_HREF,

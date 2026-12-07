@@ -35,6 +35,7 @@ import { MyPlayerCardSection, useMyPlayerCardAbsent } from './my-player-card-sec
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { PendingReviewsCard } from '@/components/tournaments/pending-review-card';
+import { MyScheduleCalendarCard } from './my-schedule-calendar-card';
 import type {
   MyHomeViewModel,
   MyInvitationsViewModel,
@@ -168,6 +169,7 @@ export function MyHomePageView({ model }: { model: MyHomeViewModel }) {
             {/* 남은 후기(경기 후기 + 대회 후기)를 한 카드로 모아 안내한다. 남은 게 없으면 null.
                 (기존 주석은 스태프 배정 얘기였는데 이 컴포넌트와 무관한 잔재라 함께 정리했다.) */}
             <PendingReviewsCard />
+            {model.user.userId !== null ? <MyScheduleCalendarCard /> : null}
             <div className="tm-my-desktop-menu-grid">
               {model.sections.map((section) => <MenuSection key={section.title} section={section} />)}
             </div>

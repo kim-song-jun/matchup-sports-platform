@@ -1234,6 +1234,8 @@ describe('NotificationsService', () => {
       ['team_invitation_declined', { name: '선수17' }, '선수17님이 초대를 거절했어요', '"마포 FC" 팀 초대가 거절됐어요.', '/teams/team-1/members?tab=invitations'],
       ['team_recruitment_ending', {}, '팀원 모집이 3일 뒤 끝나요', '"마포 FC" · 계속 모집하려면 운영 메뉴에서 30일 연장해 주세요.', '/teams/team-1'],
       ['team_recruitment_closed', { reason: '정원이 다 차서 모집을 끝냈어요.' }, '팀원 모집이 끝났어요', '"마포 FC" · 정원이 다 차서 모집을 끝냈어요.', '/teams/team-1'],
+      ['team_dues_payment_reported', { name: '선수07', title: '12월 회비 20,000원' }, '선수07님이 회비를 이체했어요', '"마포 FC" · 12월 회비 20,000원 · 통장을 보고 입금을 확인해 주세요.', '/teams/team-1?tab=fee'],
+      ['team_dues_payment_confirmed', { title: '12월 회비 20,000원' }, '회비 입금이 확인됐어요', '"마포 FC" · 12월 회비 20,000원 납부가 끝났어요.', '/teams/team-1?tab=fee'],
     ] as const)('%s', async (type, extra, title, body, deepLink) => {
       const data = await rendered(type, 'team-1', { team: '마포 FC', ...extra });
       expect(data).toMatchObject({ targetType: 'team', targetId: 'team-1', title, body, deepLink });

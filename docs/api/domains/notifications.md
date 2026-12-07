@@ -222,6 +222,8 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
 | `team_invitation_declined` | 초대한 사람 | ○○님이 초대를 거절했어요 | `/teams/:id/members?tab=invitations` |
 | `team_recruitment_ending` | 팀장·매니저(워커) | 팀원 모집이 3일 뒤 끝나요 / `"팀명" · 계속 모집하려면 운영 메뉴에서 30일 연장해 주세요.` | 팀 상세 |
 | `team_recruitment_closed` | 팀장·매니저(워커) | 팀원 모집이 끝났어요 / `"팀명" · {끝난 이유}`(30일 지남·정원 마감·가입 닫힘) | 팀 상세 |
+| `team_dues_payment_reported` | 팀장 + 지금 팀에 있는 총무(이체한 본인 제외) — 「이체했어요」마다 | ○○님이 회비를 이체했어요 / `"팀명" · 12월 회비 20,000원 · 통장을 보고 입금을 확인해 주세요.` | `/teams/:id?tab=fee` |
+| `team_dues_payment_confirmed` | 낸 사람(확인한 사람이 본인이면 안 보냄) | 회비 입금이 확인됐어요 / `"팀명" · 12월 회비 20,000원 납부가 끝났어요.` | `/teams/:id?tab=fee` |
 | `team_join_application_received` | 팀장·매니저 — **팀별 한 줄** | ○○님이 가입을 신청했어요 → 두 건 이상 `가입 신청 N건이 기다려요` / `"팀명" · ○○님 외 N명 · 승인하거나 거절해 주세요.` | `/teams/:id/members?tab=requests` |
 | `team_invitation_accepted` | 초대한 사람 — **안 읽은 동안 한 줄** | ○○님이 초대를 수락했어요 → `○○님 외 N명이 초대를 수락했어요` / `"팀명" 멤버가 됐어요.` | 팀 상세 |
 | `team_schedule_created` | 활성 멤버(만든 사람 제외) | 새 일정이 올라왔어요 / `"팀명" · 제목 · 10/6 (화) 19:00. 참석 여부를 알려 주세요.` | 일정 상세 |

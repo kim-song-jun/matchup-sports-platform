@@ -191,6 +191,7 @@ import type {
   V1TeamJoinEligibility,
   V1TeamNameAvailability,
   V1TeamMembersPage,
+  V1TeamDuesBillAction,
   V1TeamDuesOverview,
   V1StartTeamDuesPayload,
   V1TeamMembershipMutationResult,
@@ -1761,6 +1762,27 @@ export function useV1StartTeamDues(teamId: string) {
       queryClient.setQueryData(v1Keys.teamDues(teamId), overview);
       // 시작하면 팀 정보의 월 회비도 같은 금액으로 맞춰진다 — 팀 상세 전체를 무효화.
       queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId) });
+    },
+  });
+}
+
+/**
+ * 회비 납부 상태 바꾸기(회비 PR②). 응답이 회비 탭 요약 전체라 캐시를 그대로 바꾼다 — 409(그 사이 바뀜)면
+ * 다시 불러와 지금 상태를 보여 준다.
+ */
+export function useV1TeamDuesBillAction(teamId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ billId, action }: { billId: string; action: V1TeamDuesBillAction }) => {
+      const path = action === 'report' || action === 'cancel-report' ? 'report' : 'confirm';
+      const url = `/teams/${teamId}/dues/bills/${billId}/${path}`;
+      return action === 'report' || action === 'confirm' ? v1Post<V1TeamDuesOverview>(url) : v1Delete<V1TeamDuesOverview>(url);
+    },
+    onSuccess: (overview) => {
+      queryClient.setQueryData(v1Keys.teamDues(teamId), overview);
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: v1Keys.teamDues(teamId) });
     },
   });
 }

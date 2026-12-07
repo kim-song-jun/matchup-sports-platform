@@ -6052,7 +6052,59 @@ export interface V1TeamDuesOverview {
     firstPeriod: string;
     startedAt: string;
   } | null;
+  /** 내 회비 — 시작 뒤 팀원 누구나. 시작 전이면 null. */
+  me: V1TeamDuesMine | null;
+  /** 이번 달 납부 현황 — 팀장·총무(canManage)만. 그 밖에는 null. */
+  board: V1TeamDuesBoard | null;
 }
+
+/** 회비 납부 상태 — 미납 · 입금 확인 대기(회원이 「이체했어요」) · 납부 완료(팀장·총무 확인). */
+export type V1TeamDuesBillStatus = 'unpaid' | 'reported' | 'paid';
+
+export interface V1TeamDuesMine {
+  /** 이번 달(KST) 내 청구. 이번 달에 팀에 없었으면 null. */
+  current: {
+    billId: string;
+    /** KST "YYYY-MM". */
+    period: string;
+    amount: number;
+    /** KST "YYYY-MM-DD". */
+    dueDate: string;
+    status: V1TeamDuesBillStatus;
+    reportedAt: string | null;
+    paidAt: string | null;
+  } | null;
+  /** 이번 달까지 최근 6달(오래된 달부터). `none` = 회비 관리 전이거나 팀에 들어오기 전. */
+  history: Array<{ period: string; status: V1TeamDuesBillStatus | 'none' }>;
+}
+
+export interface V1TeamDuesBoardBill {
+  billId: string;
+  userId: string;
+  displayName: string;
+  profileImageUrl: string | null;
+  status: V1TeamDuesBillStatus;
+  reportedAt: string | null;
+  paidAt: string | null;
+  confirmedByName: string | null;
+  isViewer: boolean;
+}
+
+export interface V1TeamDuesBoard {
+  period: string;
+  amount: number;
+  dueDate: string;
+  counts: Record<V1TeamDuesBillStatus, number>;
+  /** 납부 완료 합계(원). */
+  collected: number;
+  /** 이번 달에 걷을 돈 전체(원). 팀을 떠난 사람의 미납은 빠진다. */
+  expected: number;
+  /** 확인 대기(이체한 순) → 미납(이름순) → 납부 완료(최근 확인 순). */
+  bills: V1TeamDuesBoardBill[];
+}
+
+/** 회비 납부 상태 바꾸기 — report·cancel-report 는 본인 청구, confirm·undo-confirm 은 팀장·총무. */
+export type V1TeamDuesBillAction = 'report' | 'cancel-report' | 'confirm' | 'undo-confirm';
 
 /** `POST /teams/:teamId/dues/start` 본문. */
 export interface V1StartTeamDuesPayload {

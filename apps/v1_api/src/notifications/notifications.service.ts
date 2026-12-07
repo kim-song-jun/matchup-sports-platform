@@ -69,6 +69,10 @@ export type NotificationEventType =
   // 워커(jobs/team-recruitment)가 직접 쓴다 — targetId 는 teamId, {reason} 은 끝난 이유 문장이다.
   | 'team_recruitment_ending'
   | 'team_recruitment_closed'
+  // 팀 회비(회비 PR②): 회원 「이체했어요」 → 팀장·총무에게, 팀장·총무 「입금 확인」 → 낸 사람에게. targetId 는 teamId,
+  // {title} 은 「12월 회비 20,000원」 같은 청구 이름이다. 회비 탭(?tab=fee)으로 간다.
+  | 'team_dues_payment_reported'
+  | 'team_dues_payment_confirmed'
   // 팀 일정 생성·취소(H1-schedule-*). 워커(jobs/schedule-reminders)가 outbox 로 받아 쓴다 — targetId "${teamId}:${scheduleId}".
   | 'team_schedule_created'
   | 'team_schedule_cancelled'
@@ -207,6 +211,8 @@ const TEAM_MEMBERSHIP_EVENTS: ReadonlySet<NotificationEventType> = new Set([
   'team_invitation_declined',
   'team_recruitment_ending',
   'team_recruitment_closed',
+  'team_dues_payment_reported',
+  'team_dues_payment_confirmed',
 ]);
 
 /** targetId 가 "${teamId}:${scheduleId}" 인 일정 알림 — 야간 예외 판정에 일정 시작 시각을 읽는다. */
@@ -520,6 +526,10 @@ function deepLinkForEvent(
   if ((type === 'team_owner_received' || type === 'team_member_left') && targetId) {
     return `/teams/${targetId}/members`;
   }
+  // 회비 알림은 팀 상세의 회비 탭으로 — 받은 사람이 바로 입금 확인·납부 상태를 본다.
+  if ((type === 'team_dues_payment_reported' || type === 'team_dues_payment_confirmed') && targetId) {
+    return `/teams/${targetId}?tab=fee`;
+  }
   // 초대받은 사람이 수락·거절하는 곳은 팀 상세가 아니라 내 초대함이다. targetId 는 팀 id 그대로다.
   if (type === 'team_invitation_received') {
     return TEAM_INVITATION_INBOX_LINK;
@@ -677,6 +687,8 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   team_invitation_declined: '{name}님이 초대를 거절했어요',
   team_recruitment_ending: '팀원 모집이 3일 뒤 끝나요',
   team_recruitment_closed: '팀원 모집이 끝났어요',
+  team_dues_payment_reported: '{name}님이 회비를 이체했어요',
+  team_dues_payment_confirmed: '회비 입금이 확인됐어요',
   team_schedule_created: '새 일정이 올라왔어요',
   team_schedule_cancelled: '일정이 취소됐어요',
   inquiry_answered: '문의에 답변이 등록됐어요',
@@ -774,6 +786,8 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   team_invitation_declined: '"{team}" 팀 초대가 거절됐어요.',
   team_recruitment_ending: '"{team}" · 계속 모집하려면 운영 메뉴에서 30일 연장해 주세요.',
   team_recruitment_closed: '"{team}" · {reason}',
+  team_dues_payment_reported: '"{team}" · {title} · 통장을 보고 입금을 확인해 주세요.',
+  team_dues_payment_confirmed: '"{team}" · {title} 납부가 끝났어요.',
   team_schedule_created: '"{team}" · {title} · {when}. 참석 여부를 알려 주세요.',
   // 취소 사유는 팀장·매니저가 적은 문장 그대로다.
   team_schedule_cancelled: '"{team}" · {title}({when}) · {reason}',

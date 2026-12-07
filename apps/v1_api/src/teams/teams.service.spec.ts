@@ -124,6 +124,7 @@ describe('TeamsService', () => {
   let prisma: {
     v1Team: { findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; groupBy: jest.Mock; update: jest.Mock; create: jest.Mock; updateMany: jest.Mock; findUniqueOrThrow: jest.Mock };
     v1TeamProfile: { upsert: jest.Mock };
+    v1TeamDuesSetting: { findUnique: jest.Mock; update: jest.Mock };
     v1TeamContactBlock: { findMany: jest.Mock };
     v1TeamMatch: { findFirst: jest.Mock };
     v1TeamMembership: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock; upsert: jest.Mock; findUnique: jest.Mock; findUniqueOrThrow: jest.Mock; updateMany: jest.Mock; count: jest.Mock };
@@ -159,6 +160,7 @@ describe('TeamsService', () => {
     prisma = {
       v1Team: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(1), groupBy: jest.fn().mockResolvedValue([{ sportId: 'sport-1', _count: { _all: 1 } }]), update: jest.fn(), create: jest.fn(), updateMany: jest.fn(), findUniqueOrThrow: jest.fn() },
       v1TeamProfile: { upsert: jest.fn() },
+      v1TeamDuesSetting: { findUnique: jest.fn().mockResolvedValue(null), update: jest.fn() },
       v1TeamContactBlock: { findMany: jest.fn().mockResolvedValue([]) },
       v1TeamMatch: { findFirst: jest.fn().mockResolvedValue(null) },
       v1TeamMembership: {
@@ -492,6 +494,60 @@ describe('TeamsService', () => {
       await expect(service.nameAvailability(owner, { name: 'FC 방금 해체', sportId: 'sport-1', regionId: 'region-mapo' })).resolves.toEqual({ available: false });
       await expect(updateAs('team-x', { name: 'FC 새 이름', regionId: 'region-mapo' }, 'FC 방금 해체')).rejects.toMatchObject({ response: { code: 'TEAM_NAME_TAKEN' } });
       expect(prisma.v1Team.create).not.toHaveBeenCalled();
+    });
+
+    describe('회비 관리를 시작한 팀의 월 회비', () => {
+      function updateFee(actor: typeof owner, role: 'owner' | 'manager', membershipFee: number | null | undefined) {
+        const updatedAt = new Date('2026-06-01T00:00:00.000Z');
+        prisma.v1Team.findFirst.mockResolvedValueOnce({
+          ...teamRow({ id: 'team-1', name: 'FC 회비', sportId: 'sport-1', regionId: 'region-mapo', updatedAt }),
+          memberships: [membershipRow({ teamId: 'team-1', role, userId: actor.id })],
+        });
+        prisma.v1Team.update.mockResolvedValue(teamRow({ id: 'team-1', updatedAt: new Date('2026-06-02T00:00:00.000Z') }));
+        prisma.v1TeamProfile.upsert.mockResolvedValue({ teamId: 'team-1' });
+        return service.update(actor, 'team-1', {
+          version: updatedAt.toISOString(), sportId: 'sport-1', regionId: 'region-mapo', name: 'FC 회비',
+          logoUrl: null, coverImageUrl: null, introduction: null, activityAreaText: null, activityDays: [], activityFrequency: null,
+          activityTimeSlots: [], activityTypes: [], activityMemo: null, skillLevelText: null, minLevelCode: null, maxLevelCode: null,
+          genderRule: null, joinPolicy: 'approval_required', memberGoalCount: null, membersVisibilityEnabled: true,
+          ...(membershipFee === undefined ? {} : { membershipFee }),
+        });
+      }
+
+      it('팀장이 팀 정보에서 월 회비를 바꾸면 회비 설정도 같은 금액으로 바뀐다', async () => {
+        prisma.v1TeamDuesSetting.findUnique.mockResolvedValueOnce({ monthlyAmount: 20000 });
+        await expect(updateFee(owner, 'owner', 30000)).resolves.toMatchObject({ teamId: 'team-1' });
+        expect(prisma.v1TeamDuesSetting.update).toHaveBeenCalledWith({ where: { teamId: 'team-1' }, data: { monthlyAmount: 30000 } });
+        expect(prisma.v1TeamProfile.upsert).toHaveBeenCalledWith(expect.objectContaining({ update: expect.objectContaining({ membershipFee: 30000 }) }));
+      });
+
+      it('금액이 그대로면 매니저도 다른 칸을 고칠 수 있고 회비 설정은 건드리지 않는다', async () => {
+        prisma.v1TeamDuesSetting.findUnique.mockResolvedValueOnce({ monthlyAmount: 20000 });
+        await expect(updateFee(manager, 'manager', 20000)).resolves.toMatchObject({ teamId: 'team-1' });
+        expect(prisma.v1TeamDuesSetting.update).not.toHaveBeenCalled();
+      });
+
+      it('매니저가 다른 금액을 보내면 403 으로 막는다', async () => {
+        prisma.v1TeamDuesSetting.findUnique.mockResolvedValueOnce({ monthlyAmount: 20000 });
+        await expect(updateFee(manager, 'manager', 30000)).rejects.toMatchObject({ response: { code: 'PERMISSION_DENIED' } });
+        expect(prisma.v1TeamDuesSetting.update).not.toHaveBeenCalled();
+      });
+
+      it.each([null, 0])('회비 관리 중엔 월 회비를 %s 로 비울 수 없다', async (fee) => {
+        prisma.v1TeamDuesSetting.findUnique.mockResolvedValueOnce({ monthlyAmount: 20000 });
+        await expect(updateFee(owner, 'owner', fee)).rejects.toMatchObject({ response: { code: 'VALIDATION_FAILED', details: { field: 'membershipFee' } } });
+        expect(prisma.v1TeamDuesSetting.update).not.toHaveBeenCalled();
+      });
+
+      it('월 회비 칸을 보내지 않는 예전 클라이언트는 회비 설정을 보지도 않는다', async () => {
+        await expect(updateFee(owner, 'owner', undefined)).resolves.toMatchObject({ teamId: 'team-1' });
+        expect(prisma.v1TeamDuesSetting.findUnique).not.toHaveBeenCalled();
+      });
+
+      it('회비 관리를 시작하지 않은 팀은 예전처럼 비우거나 0원으로 둘 수 있다', async () => {
+        await expect(updateFee(manager, 'manager', 0)).resolves.toMatchObject({ teamId: 'team-1' });
+        expect(prisma.v1TeamDuesSetting.update).not.toHaveBeenCalled();
+      });
     });
 
     function updateAs(teamId: string, current: { name: string; regionId: string }, name: string) {

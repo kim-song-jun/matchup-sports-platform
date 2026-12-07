@@ -210,30 +210,6 @@ export function TeamRecordsTab({ teamId }: { teamId: string }) {
 }
 
 /**
- * 회비 탭 — 지금은 팀이 정한 월 회비만 보인다. 납부 현황과 장부는 서버에 기록할 자리가 생긴 뒤 이 탭에 붙인다.
- */
-export function TeamFeeTab({ fee, editHref }: { fee?: number | null; editHref?: string }) {
-  const value = fee == null ? '정하지 않았어요' : fee === 0 ? '회비가 없어요' : `${fee.toLocaleString('ko-KR')}원`;
-  return (
-    <section className="tm-team-section" aria-label="회비">
-      <div className="tm-card tm-team-fee-card">
-        <div className="tm-text-caption">월 회비</div>
-        <div className={fee == null || fee === 0 ? 'tm-team-fee-value tm-team-fee-value-muted' : 'tm-team-fee-value tab-num'}>{value}</div>
-        <p className="tm-text-caption" style={{ margin: 0 }}>
-          {fee == null ? '팀장·매니저가 회비를 정하면 여기에 보여요.' : '회비 금액은 팀장·매니저가 팀 정보에서 정해요.'}
-        </p>
-      </div>
-      {editHref ? (
-        <Link className="tm-list-row tm-pressable tm-team-fee-edit" href={editHref}>
-          <span className="tm-text-label" style={{ flex: 1 }}>회비 금액 바꾸기</span>
-          <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-        </Link>
-      ) : null}
-    </section>
-  );
-}
-
-/**
  * 운영진 메뉴 — 헤더에서 뺀 멤버 관리·팀 정보 수정을 ⋯ 버튼에서도 연다. 공유 버튼과 나란히 두면 390 폭에서
  * 팀 이름이 두 줄로 밀려, 운영진에게는 공유를 이 메뉴 첫 줄로 옮기고 ⋯ 하나만 둔다.
  */

@@ -62,6 +62,8 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1Profile: useV1ProfileMock,
   useV1UploadImages: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useV1TeamDetail: useV1TeamDetailMock,
+  // 회비 관리를 시작하지 않은 팀 — 월 회비 칸은 예전 그대로다.
+  useV1TeamDues: () => ({ data: undefined }),
   useV1TeamNameAvailability: useV1TeamNameAvailabilityMock,
   useV1UpdateTeam: () => ({ mutateAsync: updateTeamMutateAsync, isPending: false }),
 }));

@@ -191,6 +191,8 @@ import type {
   V1TeamJoinEligibility,
   V1TeamNameAvailability,
   V1TeamMembersPage,
+  V1TeamDuesOverview,
+  V1StartTeamDuesPayload,
   V1TeamMembershipMutationResult,
   V1TeamMatch,
   V1MyTeamMatch,
@@ -1734,6 +1736,28 @@ export function useV1UpdateContactPolicy(teamId: string) {
       v1Patch<{ id: string; contactPolicy: V1ContactPolicy }>(`/teams/${teamId}/contact-policy`, body),
     onSuccess: () => {
       // 정책 변경도 컨택 CTA 노출 조건을 바꾼다 — 팀 상세 무효화.
+      queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId) });
+    },
+  });
+}
+
+// ── Team dues (회비 관리) ──────────────────────────────────────────────────
+
+export function useV1TeamDues(teamId: string, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: v1Keys.teamDues(teamId),
+    queryFn: () => v1Get<V1TeamDuesOverview>(`/teams/${teamId}/dues`),
+    enabled: Boolean(teamId) && (options?.enabled ?? true),
+  });
+}
+
+export function useV1StartTeamDues(teamId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: V1StartTeamDuesPayload) => v1Post<V1TeamDuesOverview>(`/teams/${teamId}/dues/start`, body),
+    onSuccess: (overview) => {
+      queryClient.setQueryData(v1Keys.teamDues(teamId), overview);
+      // 시작하면 팀 정보의 월 회비도 같은 금액으로 맞춰진다 — 팀 상세 전체를 무효화.
       queryClient.invalidateQueries({ queryKey: v1Keys.team(teamId) });
     },
   });

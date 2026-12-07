@@ -223,6 +223,7 @@ CAUTION:
 - 권한: manager 이상
 - create 필드와 동일 계약(`PartialType` 기반), 미전달 필드는 유지
 - 이름·종목·지역을 바꿔 다른 팀과 겹치면 `409 TEAM_NAME_TAKEN`(자기 자신은 세지 않는다). 셋 다 그대로면 검사하지 않아 이미 있던 중복 팀도 다른 항목을 고칠 수 있다.
+- 회비 관리를 시작한 팀의 `membershipFee` 는 회비 설정과 함께 바뀐다(아래 「회비 관리」 절, 팀장만·null/0 불가).
 
 ## 가입 신청 / 멤버십
 
@@ -324,6 +325,47 @@ CAUTION:
   사람의 역할은 `viewerCanManageRoster` 로 따로 본다.
 - `playerCount` 는 빠지지 않은 참가 명단 선수 수.
 
+## 회비 관리 (2026-12, 회비 관리 PR①)
+
+팀 회비 납부 체크표·팀 장부의 시작 단계. 돈은 앱 밖 계좌이체로 오가고, 앱은 설정·확인·기록만 한다.
+테이블은 `v1_team_dues_settings`(팀당 1행) 하나이고, 납부·추가 항목·장부 테이블은 다음 단계에서 붙는다.
+두 엔드포인트 모두 `V1AuthGuard` 필수이고 **활성 팀원만** 쓴다 — 팀이 없으면 404 `TEAM_NOT_FOUND`,
+팀원이 아니면 403 `PERMISSION_DENIED`.
+
+### GET /teams/:teamId/dues
+
+회비 탭 요약 `{ teamId, started, membershipFee, viewer, setting }`.
+
+- `membershipFee` — 팀 정보의 월 회비(표시용). 시작 전 회원 화면이 이 값을 한 줄로 보인다.
+- `viewer` — `{ role, isTreasurer, canStart, canManage }`. `canStart` 는 시작 전 팀장만, `canManage`(입금 확인·장부 쓰기)는
+  시작 뒤 팀장과 활성 총무만 true 다. 매니저는 보기만 한다.
+- `setting` — 시작 전이면 null. 시작 뒤 `{ monthlyAmount, dueDay, bankName, accountNumber, accountHolder,
+  openingBalance, treasurer: { userId, displayName } | null, firstPeriod, startedAt }`.
+  `dueDay` 31 은 「말일」(짧은 달은 그 달 마지막 날). `firstPeriod` 는 KST `YYYY-MM`.
+  총무가 팀을 떠났으면 `treasurer` 는 null 로 내려간다(팀장이 관리).
+- 팀 계좌는 이 응답으로만 나가고, 비회원·공개 팀 상세에는 없다.
+
+### POST /teams/:teamId/dues/start
+
+팀장만(아니면 403 `PERMISSION_DENIED`). 본문 `StartTeamDuesDto`:
+
+| 필드 | 규칙 |
+|---|---|
+| `monthlyAmount` | 정수 1 ~ 10,000,000 |
+| `dueDay` | 정수 1 ~ 31 (31 = 말일) |
+| `bankName` · `accountHolder` | 문자열 30자 이하, 앞뒤 빈칸 제거 뒤 비면 400 `VALIDATION_FAILED` |
+| `accountNumber` | 숫자와 `-`, 6 ~ 30자, 숫자로 시작·끝 |
+| `openingBalance` | 정수 0 ~ 1,000,000,000 (시작 시점 통장 잔액) |
+| `treasurerUserId` | 선택. UUID 또는 null. 팀장 본인이거나 활성 팀원이 아니면 400 |
+
+- 한 트랜잭션에서 설정을 만들고 팀 프로필 `membershipFee` 를 `monthlyAmount` 로 맞춘다.
+- 시작한 뒤 `PATCH /teams/:teamId` 로 다른 `membershipFee` 를 보내면 같은 트랜잭션에서 회비 설정 `monthlyAmount` 도 같은 값으로 바꾼다.
+  팀장만 바꿀 수 있고(매니저는 403 `PERMISSION_DENIED`), null·0 은 400 `VALIDATION_FAILED`(`details.field=membershipFee`).
+  같은 금액이거나 칸을 보내지 않으면 회비 설정은 그대로다.
+- `firstPeriod` 는 시작 시각의 KST 달.
+- 이미 시작했으면 409 `DUES_ALREADY_STARTED`.
+- 응답은 `GET /teams/:teamId/dues` 와 같은 요약.
+
 ## Frontend Mapping Notes
 
 - `/me/teams` 원응답은 membership 배열이며, `useMyTeams`가 `MyTeam`으로 평탄화한다.
@@ -345,6 +387,7 @@ CAUTION:
 - `apps/v1_api/src/teams/team-invite-link*.ts`
 - `apps/v1_api/src/tournaments/team-competition-entries.*.ts`
 - `apps/v1_api/src/sports/level-range.ts`
+- `apps/v1_api/src/team-dues/*.ts`
 - `apps/v1_web/src/hooks/use-v1-api.ts`
 - `apps/v1_web/src/types/api.ts`
 

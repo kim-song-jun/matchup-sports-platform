@@ -215,7 +215,7 @@ export function SimpleModal({ open, title, onClose, pending = false, size = 'md'
           className="flex shrink-0 items-center justify-between px-5 py-4 border-b"
           style={{ borderBottomColor: scrolled ? 'var(--border)' : 'transparent' }}
         >
-          <h2 id={titleId} className="text-sm font-bold text-[var(--text-strong)]">
+          <h2 id={titleId} className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
             {title}
           </h2>
           <button

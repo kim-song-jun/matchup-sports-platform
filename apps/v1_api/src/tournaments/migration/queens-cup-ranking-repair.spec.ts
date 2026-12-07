@@ -39,8 +39,14 @@ function setup() {
       update: jest.fn().mockResolvedValue({}),
     },
     v1TournamentStageTieBreakSetting: { count: jest.fn().mockResolvedValue(0) },
-    v1TournamentStanding: { upsert: jest.fn<Promise<unknown>, [Prisma.V1TournamentStandingUpsertArgs]>().mockResolvedValue({}) },
-    v1TournamentOverallStanding: { deleteMany: jest.fn().mockResolvedValue({}), upsert: jest.fn().mockResolvedValue({}) },
+    v1TournamentStanding: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn<Promise<{ count: number }>, [Prisma.V1TournamentStandingCreateManyArgs]>().mockResolvedValue({ count: 0 }),
+    },
+    v1TournamentOverallStanding: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn<Promise<{ count: number }>, [Prisma.V1TournamentOverallStandingCreateManyArgs]>().mockResolvedValue({ count: 0 }),
+    },
     v1OperationAudit: { findFirst: jest.fn<Promise<{ id: string } | null>, unknown[]>().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) },
   };
   const transaction = jest.fn().mockImplementation(async (callback: (client: typeof tx) => unknown) => callback(tx));
@@ -68,14 +74,20 @@ describe('Queens Cup ranking repair', () => {
     const { tx, prisma } = setup();
     await expect(repairQueensCupRanking(prisma)).resolves.toEqual({ status: 'repaired', groups: 4 });
     expect(tx.v1Tournament.update).toHaveBeenCalledWith({ where: { id: QUEENS_CUP_ID }, data: { tieBreakOrder: QUEENS_CUP_ORDER } });
-    expect(tx.v1TournamentStanding.upsert).toHaveBeenCalledTimes(24);
-    expect(tx.v1TournamentOverallStanding.upsert).toHaveBeenCalledTimes(24);
-    for (const [call] of tx.v1TournamentStanding.upsert.mock.calls) {
-      if (call.create.registrationId?.startsWith('C')) continue;
-      const n = Number(call.create.registrationId?.slice(1));
-      expect(call.create).toMatchObject({ position: n + 1, wins: 5 - n, losses: n, points: (5 - n) * 3, goalsFor: 5 - n, goalsAgainst: n });
+    const groupRows = tx.v1TournamentStanding.createMany.mock.calls.flatMap(([call]) =>
+      Array.isArray(call.data) ? call.data : [call.data],
+    );
+    const overallRows = tx.v1TournamentOverallStanding.createMany.mock.calls.flatMap(([call]) =>
+      Array.isArray(call.data) ? call.data : [call.data],
+    );
+    expect(groupRows).toHaveLength(24);
+    expect(overallRows).toHaveLength(24);
+    for (const row of groupRows) {
+      if (row.registrationId?.startsWith('C')) continue;
+      const n = Number(row.registrationId?.slice(1));
+      expect(row).toMatchObject({ position: n + 1, wins: 5 - n, losses: n, points: (5 - n) * 3, goalsFor: 5 - n, goalsAgainst: n });
     }
-    const cRows = tx.v1TournamentStanding.upsert.mock.calls.map(([call]) => call.create).filter((row) => row.registrationId?.startsWith('C'));
+    const cRows = groupRows.filter((row) => row.registrationId?.startsWith('C'));
     expect(cRows.find((row) => row.registrationId === 'C1')).toMatchObject({ position: 2, points: 6, goalsFor: 4, goalsAgainst: 1 });
     expect(cRows.find((row) => row.registrationId === 'C0')).toMatchObject({ position: 3, points: 6, goalsFor: 1, goalsAgainst: 1 });
     expect(tx.v1OperationAudit.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ after: { tieBreakOrder: QUEENS_CUP_ORDER } }) }));
@@ -106,7 +118,7 @@ describe('Queens Cup ranking repair', () => {
 
   it('propagates write failure without a completion receipt', async () => {
     const { tx, prisma } = setup();
-    tx.v1TournamentStanding.upsert.mockRejectedValue(new Error('write failed'));
+    tx.v1TournamentStanding.createMany.mockRejectedValue(new Error('write failed'));
     await expect(repairQueensCupRanking(prisma)).rejects.toThrow('write failed');
     expect(tx.v1OperationAudit.create).not.toHaveBeenCalled();
   });

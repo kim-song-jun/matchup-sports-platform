@@ -279,4 +279,97 @@ describe('부분 배정 미리보기와 6강 부분 허용', () => {
     expect(stageSettingFindUnique).not.toHaveBeenCalled();
     expect(games.createFromSourceInTransaction).toHaveBeenCalledTimes(plan.fixtures.length);
   });
+
+  it('teardown batches fixture soft-deletes, schedule cascades, and group deletes while preserving teardown ordering', async () => {
+    const ops: string[] = [];
+    const admin = { id: 'admin-1', userId: 'user-1', adminRole: 'ops' as const, status: 'active' as const };
+    const details = [
+      {
+        teamMatchId: 'tm-semi',
+        tournamentId: 't-1',
+        groupId: 'grp-semi',
+        round: 'semi',
+        fixtureNumber: 1,
+        legNumber: 1,
+        tournament: { id: 't-1', status: 'open' },
+        teamMatch: { status: 'matched', deletedAt: null, game: { id: 'g-semi', sourceType: 'TEAM_MATCH', state: 'SCHEDULED', currentOfficialRevisionId: null } },
+      },
+      {
+        teamMatchId: 'tm-final',
+        tournamentId: 't-1',
+        groupId: 'grp-final',
+        round: 'final',
+        fixtureNumber: 2,
+        legNumber: 1,
+        tournament: { id: 't-1', status: 'open' },
+        teamMatch: { status: 'matched', deletedAt: null, game: { id: 'g-final', sourceType: 'TEAM_MATCH', state: 'SCHEDULED', currentOfficialRevisionId: null } },
+      },
+    ];
+    const groups = [
+      { id: 'grp-final', name: '결승', phase: 'final', bracketTrack: 'overall', _count: { groupTeams: 0, byeSlots: 0, tournamentMatchDetails: 0, slots: 0, rankSlots: 0 } },
+      { id: 'grp-semi', name: '4강', phase: 'semi', bracketTrack: 'overall', _count: { groupTeams: 0, byeSlots: 0, tournamentMatchDetails: 0, slots: 0, rankSlots: 0 } },
+    ];
+    const tx = {
+      $queryRaw: jest.fn(async () => { ops.push('lockRows'); return []; }),
+      v1TournamentMatchAdvancementEdge: {
+        findMany: jest.fn(async ({ where }: { where: { targetTeamMatchId?: { notIn: string[] } } }) =>
+          where.targetTeamMatchId ? [] : [{ sourceTeamMatchId: 'tm-semi', targetTeamMatchId: 'tm-final' }]),
+        deleteMany: jest.fn(async () => { ops.push('edge.deleteMany'); return { count: 1 }; }),
+      },
+      v1TournamentMatchDetails: {
+        findMany: jest.fn(async ({ where }: { where: { parentTeamMatchId?: unknown } }) => {
+          if (where.parentTeamMatchId) return [];
+          return details;
+        }),
+        updateMany: jest.fn(async ({ where, data }: { where: { teamMatchId: { in: string[] } }; data: { round: string } }) => {
+          ops.push(`details.updateMany:${where.teamMatchId.in.join(',')}:${data.round}`);
+          return { count: where.teamMatchId.in.length };
+        }),
+      },
+      v1TeamSchedule: {
+        findMany: jest.fn(async () => [{ id: 'sched-1' }]),
+        updateMany: jest.fn(async () => { ops.push('schedule.updateMany'); return { count: 1 }; }),
+      },
+      v1ScheduleGuestRecruitment: {
+        updateMany: jest.fn(async () => { ops.push('guest.updateMany'); return { count: 1 }; }),
+      },
+      v1Game: { updateMany: jest.fn(async () => { ops.push('game.updateMany'); return { count: 2 }; }) },
+      v1GameVisibilityPolicy: { updateMany: jest.fn(async () => { ops.push('visibility.updateMany'); return { count: 2 }; }) },
+      v1TeamMatch: { updateMany: jest.fn(async () => { ops.push('teamMatch.updateMany'); return { count: 2 }; }) },
+      v1StatusChangeLog: { createMany: jest.fn(async ({ data }: { data: Array<{ targetId: string }> }) => { ops.push(`statusLog.createMany:${data.map((d) => d.targetId).join(',')}`); return { count: data.length }; }) },
+      v1AdminActionLog: { createMany: jest.fn(async ({ data }: { data: Array<{ action: string; targetId: string }> }) => { ops.push(`audit.createMany:${data.map((d) => `${d.action}:${d.targetId}`).join(',')}`); return { count: data.length }; }) },
+      v1TournamentSlot: { deleteMany: jest.fn(async () => { ops.push('slot.deleteMany'); return { count: 4 }; }) },
+      v1TournamentStanding: { deleteMany: jest.fn(async () => { ops.push('standing.deleteMany'); return { count: 0 }; }) },
+      v1TournamentGroupTeam: { deleteMany: jest.fn(async () => { ops.push('groupTeam.deleteMany'); return { count: 0 }; }) },
+      v1TournamentByeSlot: { deleteMany: jest.fn(async () => { ops.push('byeSlot.deleteMany'); return { count: 0 }; }) },
+      v1TournamentGroup: {
+        findMany: jest.fn(async () => groups),
+        deleteMany: jest.fn(async () => { ops.push('group.deleteMany'); return { count: 2 }; }),
+      },
+    };
+    const service = new BracketTemplateService(tx as unknown as PrismaService, new AdminContextService(tx as unknown as PrismaService), {} as GamesService);
+
+    await (service as unknown as {
+      teardown: (c: unknown, a: unknown, id: string, e: unknown, k: unknown) => Promise<void>;
+    }).teardown(tx, admin, 't-1', {
+      fixtures: details.map((d) => ({ teamMatchId: d.teamMatchId, teamMatch: d.teamMatch })),
+      groups: groups.map((g) => ({ id: g.id, name: g.name, phase: g.phase, bracketTrack: g.bracketTrack })),
+      isEmpty: false,
+    }, 'regular_tournament');
+
+    // Downstream fixture (tm-final) comes before upstream (tm-semi) in status/audit logs;
+    // fixtures & slots & dependents are deleted before groups.
+    expect(ops).toContain('statusLog.createMany:tm-final,tm-semi');
+    expect(ops).toContain('audit.createMany:tournament.bracket.fixture.delete:tm-final,tournament.bracket.fixture.delete:tm-semi');
+    expect(ops).toContain('audit.createMany:tournament.bracket.group.delete:grp-final,tournament.bracket.group.delete:grp-semi');
+    expect(ops.indexOf('teamMatch.updateMany')).toBeLessThan(ops.indexOf('slot.deleteMany'));
+    expect(ops.indexOf('slot.deleteMany')).toBeLessThan(ops.indexOf('group.deleteMany'));
+    expect(tx.v1Game.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.v1TeamMatch.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.v1TournamentGroup.deleteMany).toHaveBeenCalledTimes(1);
+    expect(tx.v1TournamentMatchDetails.updateMany).toHaveBeenCalledWith({
+      where: { teamMatchId: { in: ['tm-final'] } },
+      data: { groupId: null, parentTeamMatchId: null, round: expect.stringMatching(/^final:deleted:/) },
+    });
+  });
 });

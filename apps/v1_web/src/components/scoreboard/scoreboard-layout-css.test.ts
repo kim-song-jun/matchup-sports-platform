@@ -43,19 +43,18 @@ function stageBodyU(): number {
   return inU(styleOf('.stage')['block-size']) - fixed.reduce((sum, value) => sum + value, 0);
 }
 
-/** 순위 쪽(쪽 알약 줄·15초 막대가 모두 있는 가장 빡빡한 경우)에서 순위표 행에 줄 수 있는 높이(u) */
+/** 순위 쪽(머리 다음 화면 배지·안내 줄이 있는 가장 빡빡한 경우)에서 순위표 행에 줄 수 있는 높이(u) */
 function rowsBudgetU(): number {
   const panelPadding = 2 * inU(styleOf('.cPanel')['padding-block']);
   const head = lineU('.cPanelTitle');
-  const pager =
-    inU(styleOf('.cRot')['margin-block-start']) +
-    2 * inU(styleOf('.cRotPill')['padding-block']) +
-    lineU('.cRotPill');
-  const timer = inU(styleOf('.cTimer')['margin-block-start']) + inU(styleOf('.cTimer')['block-size']);
+  const headNext =
+    inU(styleOf('.cHeadNext')['margin-block-start']) +
+    2 * inU(styleOf('.cHeadNext')['padding-block']) +
+    lineU('.cHeadNext');
   const tableTop = inU(styleOf('.cTable')['margin-block-start']);
   const thead = 2 * inU(styleOf('.cTable th')['padding-block']) + inU(styleOf('.cTable th')['font-size']) * lineHeightOf('.cTable') + BORDER_U;
   const note = inU(styleOf('.cNote')['padding-block-start']) + lineU('.cNote');
-  return stageBodyU() - panelPadding - head - pager - timer - tableTop - thead - note;
+  return stageBodyU() - panelPadding - head - headNext - tableTop - thead - note;
 }
 
 function rowU(density: 'roomy' | 'normal' | 'dense'): number {
@@ -132,5 +131,25 @@ describe('전광판 머리 줄 — 전체 화면 버튼은 시계와 겹치지 �
     expect(styleOf('.now')['margin-inline-start']).toBeUndefined();
     expect(styleOf('.title')).toMatchObject({ flex: '0 1 auto', 'min-inline-size': '0' });
     expect(styleOf('.place')).toMatchObject({ flex: '0 1 auto', 'min-inline-size': '0' });
+  });
+});
+
+describe('전광판 결선 대진 카드와 오른쪽 머리 배지 — 넘침·겹침 방지', () => {
+  it('결선 카드는 안쪽 줄이 넘치지 않고 진행 중 점 자리가 점수 오른쪽 여백을 비워 둔다', () => {
+    expect(styleOf('.cCard')).toMatchObject({ position: 'relative', 'min-inline-size': '0', overflow: 'hidden' });
+    expect(styleOf('.cCardSide')['min-inline-size']).toBe('0');
+    expect(styleOf('.cCard[data-state="live"]')['padding-inline-end']).toBe('calc(1.75 * var(--sb-u))');
+    expect(styleOf('.cCardLiveDot')).toMatchObject({ position: 'absolute', 'border-radius': 'var(--radius-circle)' });
+  });
+
+  it('오른쪽 머리 다음 화면 배지는 한 줄 말줄임으로 길어도 판 밖으로 넘치지 않는다', () => {
+    expect(styleOf('.cHeadNext')).toMatchObject({
+      'min-inline-size': '0',
+      overflow: 'hidden',
+      'text-overflow': 'ellipsis',
+      'white-space': 'nowrap',
+    });
+    expect(styleOf('.cRot')).toEqual({});
+    expect(styleOf('.cTimer')).toEqual({});
   });
 });

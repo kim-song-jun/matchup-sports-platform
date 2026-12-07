@@ -5,7 +5,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { V1DataSourceProvider, liveV1DataSource } from '@/components/providers/v1-data-source';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
-import { makeDetail, makeDetailFixture, makeEntry, makeLeagueDetail, makeLeagueEntry, makeSchedule } from '@/test/msw/scoreboard-fixtures';
+import { makeDetail, makeDetailFixture, makeEntry, makeGroup, makeLeagueDetail, makeLeagueEntry, makeSchedule } from '@/test/msw/scoreboard-fixtures';
 import { createScoreboardBackend } from '@/test/msw/scoreboard-handlers';
 import { SB_NOW_MS } from '@/test/scoreboard-fake-clock';
 import type { V1TournamentDetail } from '@/types/api';
@@ -482,5 +482,69 @@ describe('ScoreboardEntry — 고르기 창', () => {
     fireEvent.click(foulsToggle);
     fireEvent.click(cardsToggle);
     expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
+    expect(screen.getByText('이 대회에서 공개하는 항목만 고를 수 있어요')).toBeInTheDocument();
+  });
+
+  it('축구 조별리그 대회는 팀 파울을 빼고, 결선 토너먼트만 있으면 순위 · 골득실을 뺀다', async () => {
+    const soccerGroup = tournament({
+      sport: { code: 'soccer', name: '축구' },
+      groups: [makeGroup({ phase: 'group' })],
+    });
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], soccerGroup);
+    const view = renderEntry(soccerGroup);
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+
+    expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: '경고 · 퇴장' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '득점자' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '경기 시계' })).toBeInTheDocument();
+    view.unmount();
+
+    const knockoutOnly = tournament({
+      groups: [makeGroup({ id: 'qf', name: '8강', phase: 'quarter' })],
+    });
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], knockoutOnly);
+    renderEntry(knockoutOnly);
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+
+    expect(screen.queryByRole('checkbox', { name: '순위 · 골득실' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: '팀 파울' })).toBeInTheDocument();
+  });
+
+  it('ScoreboardEntryButton도 대회 상세를 받아 공개하는 표시 항목만 걸러 보여 준다', async () => {
+    const soccerDetail = tournament({
+      sport: { code: 'soccer', name: '축구' },
+      groups: [makeGroup({ phase: 'group' })],
+    });
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], soccerDetail);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <V1DataSourceProvider source={liveV1DataSource}>
+          <ScoreboardEntryButton tournamentId="t1" />
+        </V1DataSourceProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
+    await screen.findByRole('option', { name: 'A구장' });
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull());
+    expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
+  });
+
+  it('진행 중·끝난 경기의 점수가 모두 비공개면 점수·시계 의존 표시 항목을 숨긴다', async () => {
+    const groupDetail = tournament({ groups: [makeGroup({ phase: 'group' })] });
+    serve([fieldEntry('A구장', { status: 'live', scoreStatus: 'unavailable', score: null, clock: null })], groupDetail);
+    renderEntry(groupDetail);
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+
+    expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '경고 · 퇴장' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '득점자' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '경기 시계' })).toBeNull();
   });
 });

@@ -9,8 +9,12 @@ import {
   Patch,
   Post,
   Query,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { applyConditionalEtag, computeWeakEtag } from '../common/http/conditional-etag';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { V1AuthUser } from '../auth/v1-auth-user';
@@ -252,10 +256,16 @@ export class TournamentBracketController {
    * groups[]+fixtures[]+standings[] 반환.
    */
   @Get('admin/tournaments/:tournamentId/bracket')
-  getBracket(
+  async getBracket(
     @CurrentUser() user: V1AuthUser,
     @Param('tournamentId') tournamentId: string,
+    @Req() req?: Request,
+    @Res({ passthrough: true }) res?: Response,
   ) {
-    return this.bracketService.getBracket(user, tournamentId);
+    const payload = await this.bracketService.getBracket(user, tournamentId);
+    if (req && res && applyConditionalEtag(req, res, computeWeakEtag(payload))) {
+      return undefined;
+    }
+    return payload;
   }
 }

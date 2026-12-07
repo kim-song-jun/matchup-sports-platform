@@ -1,7 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { Prisma, V1GameSideKey, V1GameSourceType } from '@prisma/client';
 import { canonicalGameCommandPayloadHash, GamesService } from '../games/games.service';
-import { createTeamMatchScheduleInTx, syncTeamMatchScheduleInTx } from '../team-schedules/team-schedules.service';
+import { createTeamMatchScheduleInTx, syncTeamMatchSchedulesBatchInTx } from '../team-schedules/team-schedules.service';
 import { kstWeekKey, leagueWeekCounter, leagueWeekOrdinals } from './league-week-number';
 import { lockLeagueRowForFixtureTitlesInTx } from './league-fixture-generation-guard';
 import { scheduleLeagueResultEntryReminder } from '../jobs/league-reminders/league-result-entry-reminder.service';
@@ -194,10 +194,19 @@ export async function syncLeagueFixtureWeekTitles(tx: Prisma.TransactionClient, 
   if (changes.length === 0) return;
   // 다른 경기 행을 고치기 전에 리그 행을 기다리지 않고 잡는다 — 교착 대신 재시도 가능한 409(이유는 그 함수 주석).
   await lockLeagueRowForFixtureTitlesInTx(tx, leagueId);
+  const matchIdsByTitle = new Map<string, string[]>();
   for (const row of changes) {
-    await tx.v1TeamMatch.update({ where: { id: row.id }, data: { title: row.title } });
-    await syncTeamMatchScheduleInTx(tx, row.id, row.title, row.startAt, row.endAt);
+    const bucket = matchIdsByTitle.get(row.title);
+    if (bucket) bucket.push(row.id);
+    else matchIdsByTitle.set(row.title, [row.id]);
   }
+  for (const [title, ids] of matchIdsByTitle) {
+    await tx.v1TeamMatch.updateMany({ where: { id: { in: ids } }, data: { title } });
+  }
+  await syncTeamMatchSchedulesBatchInTx(
+    tx,
+    changes.map((row) => ({ teamMatchId: row.id, title: row.title, startAt: row.startAt, endAt: row.endAt })),
+  );
 }
 
 export interface LeagueRosterEntry {

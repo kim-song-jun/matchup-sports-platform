@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parsePrizeRows } from '@/lib/prize-breakdown';
 import { stagePlanCounts, stagePlanError } from '@/lib/stage-plan';
 import { TOURNAMENT_SWITCH_MODE_OPTIONS } from '@/lib/tournament-format-labels';
 import {
   CREATE_FORMAT_OPTIONS,
   DEFAULT_GENDER_CATEGORY,
+  PRIZE_POOL_MAX,
   buildCreatePayload,
   createFormReducer,
   describeFormatOutcome,
@@ -175,6 +177,18 @@ describe('validateCreateForm', () => {
       expect(validateCreateForm(filled({ genderCategory: 'none', ...leftover }))).toEqual({});
     });
   });
+
+  describe('상금 검증', () => {
+    it.each(['0', '-1000', '1.5', 'abc', String(PRIZE_POOL_MAX + 1)])('총상금 %j 는 범위 오류다', (prizePool) => {
+      expect(validateCreateForm(filled({ prizePool })).prizePool).toBe(
+        `총상금은 1~${PRIZE_POOL_MAX.toLocaleString('ko-KR')}원 사이의 정수로 입력해 주세요.`,
+      );
+    });
+
+    it.each(['', '1', '1000000', String(PRIZE_POOL_MAX)])('총상금 %j 는 통과한다', (prizePool) => {
+      expect(validateCreateForm(filled({ prizePool })).prizePool).toBeUndefined();
+    });
+  });
 });
 
 describe('팀 수 스텝', () => {
@@ -261,6 +275,41 @@ describe('buildCreatePayload', () => {
     expect(backPayload.format).toBe('knockout');
     expect(backPayload).not.toHaveProperty('stagePlan');
   });
+
+  it('상금·시상 입력이 비었거나 공백/빈 행뿐이면 payload 에서 키를 생략한다', () => {
+    const emptyPrize = buildCreatePayload(
+      filled({
+        prizePool: '   ',
+        prizeSummary: '   ',
+        prizeRows: [{ id: 'r1', category: '팀 시상', label: '  ', value: '500000' }],
+      }),
+    );
+    expect(emptyPrize).not.toHaveProperty('prizePool');
+    expect(emptyPrize).not.toHaveProperty('prizeSummary');
+    expect(emptyPrize).not.toHaveProperty('prizeBreakdown');
+  });
+
+  it('총상금·시상 요약·배분 행을 채우면 정리된 값으로 payload 에 포함한다', () => {
+    const state = apply(
+      filled(),
+      { type: 'set-field', field: 'prizePool', value: '1000000' },
+      { type: 'set-field', field: 'prizeSummary', value: '  우승팀 현금 + 트로피  ' },
+      {
+        type: 'set-prize-rows',
+        rows: [
+          { id: 'r1', category: '팀 시상', label: '우승', value: '600000' },
+          { id: 'r2', category: '개인 시상', label: 'MVP', value: '축구화' },
+        ],
+      },
+    );
+    const payload = buildCreatePayload(state);
+    expect(payload.prizePool).toBe(1000000);
+    expect(payload.prizeSummary).toBe('우승팀 현금 + 트로피');
+    expect(parsePrizeRows(payload.prizeBreakdown!)).toEqual([
+      { category: '팀 시상', label: '우승', amount: '600,000원' },
+      { category: '개인 시상', label: 'MVP', amount: '축구화' },
+    ]);
+  });
 });
 
 describe('stagePlanForTeamCount', () => {
@@ -346,6 +395,8 @@ describe('하단 바', () => {
     expect(summarizeBarStatus(full, {})).toEqual({ tone: 'ok', text: '필수 정보를 모두 채웠어요' });
     expect(summarizeBarStatus(full, { registrationDeadlineAt: '신청 마감은 대회 시작 전이어야 해요.' }))
       .toEqual({ tone: 'error', text: '신청 마감을 고쳐 주세요' });
+    expect(summarizeBarStatus(full, { prizePool: '총상금은 1~2,147,483,647원 사이의 정수로 입력해 주세요.' }))
+      .toEqual({ tone: 'error', text: '총상금을 고쳐 주세요' });
   });
 
   it('빈 칸에 붙은 오류만 있으면 남은 칸으로 말한다', () => {

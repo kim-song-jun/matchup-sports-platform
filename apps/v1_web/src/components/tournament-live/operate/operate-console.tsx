@@ -1,6 +1,11 @@
 'use client';
 
-import { useV1FixtureLineup, useV1Game, postV1GameCommand } from '@/hooks/use-v1-game-operations';
+import {
+  findCachedGameIdForFixture,
+  useV1FixtureLineup,
+  useV1Game,
+  postV1GameCommand,
+} from '@/hooks/use-v1-game-operations';
 import { useV1AuthMe, useV1GameResultRevisions } from '@/hooks/use-v1-api';
 import { useV1GameOperationsConsole, gameOperationsErrorMessage, isRetryableGameOperationsErrorCode } from '@/hooks/use-v1-game-operations-console';
 import { useQueryClient } from '@tanstack/react-query';
@@ -16,15 +21,18 @@ import { GameResultReviewPanel } from '@/components/tournament-result-review/gam
 export interface OperateConsoleProps {
   readonly tournamentId: string;
   readonly fixtureId: string;
+  readonly initialGameId?: string | null;
 }
 
-export function OperateConsole({ tournamentId, fixtureId }: OperateConsoleProps) {
+export function OperateConsole({ tournamentId, fixtureId, initialGameId = null }: OperateConsoleProps) {
   const tournamentOpsRole = useTournamentOpsRole();
+  const queryClient = useQueryClient();
   const fixtureLineup = useV1FixtureLineup(tournamentId, fixtureId);
-  const gameId = fixtureLineup.data?.gameId ?? null;
+  const cachedGameId = findCachedGameIdForFixture(queryClient, tournamentId, fixtureId);
+  const normalizedInitialGameId = initialGameId?.trim() || null;
+  const gameId = fixtureLineup.data?.gameId ?? normalizedInitialGameId ?? cachedGameId;
   const gameDetail = useV1Game(gameId);
   const authMe = useV1AuthMe();
-  const queryClient = useQueryClient();
   const { confirm, ConfirmModal } = useConfirm();
   const operations = useV1GameOperationsConsole({
     gameId,

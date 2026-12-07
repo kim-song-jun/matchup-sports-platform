@@ -27,12 +27,14 @@ import { SCOREBOARD_OPTION_META } from './scoreboard-constants';
 import styles from './scoreboard-entry.module.css';
 import {
   activeEntries,
+  availableScoreboardOptions,
   buildFieldList,
   isFieldPageTarget,
   kstDateOf,
   nextMatch,
   scoreboardKindOf,
   todayEntries,
+  type ScoreboardScopeDetail,
 } from './scoreboard-model';
 import { fetchScheduleAllPages } from './use-scoreboard-data';
 
@@ -92,10 +94,12 @@ function isTheme(id: string): id is ScoreboardTheme {
 
 function ScoreboardEntrySheet({
   tournamentId,
+  tournament,
   defaultField = null,
   onClose,
 }: {
   tournamentId: string;
+  tournament?: ScoreboardScopeDetail | null;
   defaultField?: string | null;
   onClose: () => void;
 }) {
@@ -113,15 +117,37 @@ function ScoreboardEntrySheet({
   }
 
   // 창이 떠 있는 동안에만 받는다 — 열 때마다 그날 기준으로 다시 고른다.
-  const fields = useQuery({
+  const scheduleQuery = useQuery({
     queryKey: ['scoreboard', 'entry-fields', tournamentId],
-    queryFn: async () => entryFieldOptions((await fetchScheduleAllPages(v1Get, tournamentId)).entries, Date.now()),
+    queryFn: async () => {
+      const schedule = await fetchScheduleAllPages(v1Get, tournamentId);
+      return {
+        fieldOptions: entryFieldOptions(schedule.entries, Date.now()),
+        standings: schedule.standings,
+        entries: schedule.entries,
+      };
+    },
     retry: false,
     // 오프라인이면 기본 설정은 요청을 멈춰 두어 창이 불러오는 중에서 끝나지 않는다 — 실패로 끝나 안내가 뜨게 한다.
     networkMode: 'always',
   });
-  const optionsList = fields.data;
-  const fieldsState = optionsList === undefined ? (fields.isError ? 'failed' : 'loading') : optionsList.length === 0 ? 'empty' : 'ready';
+  const detailQuery = useQuery({
+    queryKey: ['scoreboard', 'entry-detail', tournamentId],
+    queryFn: () => v1Get<V1TournamentDetail>(`/tournaments/${encodeURIComponent(tournamentId)}`),
+    enabled: tournament == null,
+    retry: false,
+    networkMode: 'always',
+  });
+  const resolvedDetail = tournament ?? detailQuery.data ?? null;
+  const availableOptionKeys = availableScoreboardOptions({
+    detail: resolvedDetail,
+    standings: scheduleQuery.data?.standings,
+    entries: scheduleQuery.data?.entries,
+  });
+  const availableOptionMeta = SCOREBOARD_OPTION_META.filter((item) => availableOptionKeys.includes(item.key));
+
+  const optionsList = scheduleQuery.data?.fieldOptions;
+  const fieldsState = optionsList === undefined ? (scheduleQuery.isError ? 'failed' : 'loading') : optionsList.length === 0 ? 'empty' : 'ready';
   const field = optionsList !== undefined && pickedField !== null && optionsList.includes(pickedField) ? pickedField : (optionsList?.[0] ?? null);
 
   const href = scoreboardHref(tournamentId, { mode, field: mode === 'a' ? field : null, theme, options });
@@ -205,30 +231,32 @@ function ScoreboardEntrySheet({
           </div>
         </div>
 
-        <fieldset className={styles.group}>
-          <legend className={styles.legend}>표시 항목</legend>
-          <div className={styles.optionChips}>
-            {SCOREBOARD_OPTION_META.map((item) => {
-              const checked = options[item.key];
-              return (
-                <label key={item.key} className={styles.optionChip} data-checked={checked ? 'true' : 'false'}>
-                  <input
-                    type="checkbox"
-                    className={styles.optionInput}
-                    checked={checked}
-                    onChange={() => toggleOption(item.key)}
-                  />
-                  {checked ? <Check size={14} strokeWidth={2.5} aria-hidden="true" /> : null}
-                  <span>{item.label}</span>
-                </label>
-              );
-            })}
-          </div>
-          <p className={`tm-text-caption ${styles.notice}`}>기록이 있는 경기에서만 보이고, 없으면 자동으로 숨겨져요.</p>
-        </fieldset>
+        {availableOptionMeta.length > 0 ? (
+          <fieldset className={styles.group}>
+            <legend className={styles.legend}>표시 항목</legend>
+            <div className={styles.optionChips}>
+              {availableOptionMeta.map((item) => {
+                const checked = options[item.key];
+                return (
+                  <label key={item.key} className={styles.optionChip} data-checked={checked ? 'true' : 'false'}>
+                    <input
+                      type="checkbox"
+                      className={styles.optionInput}
+                      checked={checked}
+                      onChange={() => toggleOption(item.key)}
+                    />
+                    {checked ? <Check size={14} strokeWidth={2.5} aria-hidden="true" /> : null}
+                    <span>{item.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <p className={`tm-text-caption ${styles.notice}`}>이 대회에서 공개하는 항목만 고를 수 있어요</p>
+          </fieldset>
+        ) : null}
 
         {fieldsState === 'loading' ? <p role="status" className={`tm-text-caption ${styles.notice}`}>구장을 불러오는 중이에요</p> : null}
-        {fieldsState === 'failed' ? <AlertBanner tone="warning" message={extractErrorMessage(fields.error, FIELDS_FAILED)} /> : null}
+        {fieldsState === 'failed' ? <AlertBanner tone="warning" message={extractErrorMessage(scheduleQuery.error, FIELDS_FAILED)} /> : null}
         {fieldsState === 'empty' ? (
           <p role="status" className={`tm-text-caption ${styles.notice}`}>오늘이나 다음 경기일에 쓰는 구장이 없어요. 경기에 구장이 정해지면 한 구장 화면을 고를 수 있어요</p>
         ) : null}
@@ -274,13 +302,14 @@ export function ScoreboardEntry({ tournament }: { tournament: V1TournamentDetail
         </span>
         <span className={styles.triggerHint}>TV 화면 고르기</span>
       </button>
-      {open ? <ScoreboardEntrySheet tournamentId={tournament.id} onClose={() => setOpen(false)} /> : null}
+      {open ? <ScoreboardEntrySheet tournamentId={tournament.id} tournament={tournament} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
 
 export interface ScoreboardEntryButtonProps {
   tournamentId: string;
+  tournament?: ScoreboardScopeDetail | null;
   defaultField?: string | null;
   label?: string;
   variant?: 'default' | 'compact';
@@ -298,6 +327,7 @@ const ENTRY_BUTTON_VARIANT = {
 /** 관리자·운영 보드·공개 경기 화면 머리말용 「전체 화면 보기」 버튼. 클릭 시 TV·전광판 설정 시트를 연다. */
 export function ScoreboardEntryButton({
   tournamentId,
+  tournament,
   defaultField = null,
   label = '전체 화면 보기',
   variant = 'default',
@@ -317,7 +347,14 @@ export function ScoreboardEntryButton({
         <Tv size={resolvedIconSize} aria-hidden="true" />
         {label}
       </button>
-      {open ? <ScoreboardEntrySheet tournamentId={tournamentId} defaultField={defaultField} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <ScoreboardEntrySheet
+          tournamentId={tournamentId}
+          tournament={tournament}
+          defaultField={defaultField}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

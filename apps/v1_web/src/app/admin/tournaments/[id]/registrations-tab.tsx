@@ -416,17 +416,17 @@ export function RegistrationsTab({
         pending={cancelRegistration.isPending}
       >
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
             {isCancelApproval
               ? `${cancelTarget?.teamName ?? cancelTarget?.teamId}의 참가 취소 요청을 승인할까요? 승인하면 신청이 취소되고 되돌릴 수 없어요.`
               : `${cancelTarget?.teamName ?? cancelTarget?.teamId}의 신청을 거부할까요? 되돌릴 수 없어요.`}
           </p>
           {isCancelApproval && cancelTarget?.cancelReason ? (
-            <p className="text-xs text-[var(--text-muted)]">
+            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               팀이 남긴 취소 사유: “{cancelTarget.cancelReason}”
             </p>
           ) : null}
-          <label className="text-sm font-medium text-[var(--text-strong)]" htmlFor="cancel-reason">
+          <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]" htmlFor="cancel-reason">
             {isCancelApproval ? '운영진 사유' : '사유'}{requireCancelReason && !isCancelApproval ? '' : ' (선택)'}
           </label>
           <textarea
@@ -445,7 +445,7 @@ export function RegistrationsTab({
             className={textareaCls}
           />
           {cancelError !== null ? (
-            <p role="alert" className="text-xs text-[var(--red700)]">
+            <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">
               {cancelError}
             </p>
           ) : null}

@@ -2,8 +2,9 @@
 
 import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, Check, Info } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, Info } from 'lucide-react';
 import { AdminButton, AdminPageHeader } from '@/components/admin';
+import { PrizeBreakdownEditor } from '@/components/admin/tournaments/prize-breakdown-editor';
 import { TournamentDatetimeField } from '@/components/admin/tournaments/tournament-datetime-field';
 import {
   GENDER_CHOICE_OPTIONS,
@@ -12,13 +13,14 @@ import {
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1CreateTournament, useV1MasterSports } from '@/hooks/use-v1-api';
-import { formatAdminKstDateTimeShort } from '@/lib/date-utils';
+import { formatAdminKstDateTimeShort, formatAmountNumber } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { TOURNAMENT_TITLE_MAX_LENGTH } from '@/lib/tournament-limits';
 import { CreateBottomBar } from './create-bottom-bar';
 import {
   CREATE_FORMAT_OPTIONS,
   DEFAULT_GENDER_CATEGORY,
+  PRIZE_SUMMARY_MAX_LENGTH,
   SERVER_DEFAULT_MAX_PLAYERS,
   TEAM_COUNT_MIN,
   buildCreatePayload,
@@ -172,16 +174,26 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
   const [pending, setPending] = useState(false);
   // 서버가 거절한 이유. 사라지는 알림이 아니라 다음 제출이나 입력 수정 전까지 폼 안에 남긴다.
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [prizeOpen, setPrizeOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const submitErrorRef = useRef<HTMLDivElement>(null);
   const focusFirstErrorRef = useRef(false);
   const sportGroupName = useId();
   const formatGroupName = useId();
+  const prizePanelId = useId();
   const sports = useV1MasterSports();
   const createTournament = useV1CreateTournament();
   const deadlineHint = registrationDeadlineHint(state);
   const locked = pending || !canWrite;
-  const hasUnsavedChanges = Boolean(state.title.trim() || state.scheduledAt || state.sportId);
+  const isPrizeOpen = prizeOpen || Boolean(errors.prizePool);
+  const hasUnsavedChanges = Boolean(
+    state.title.trim() ||
+      state.scheduledAt ||
+      state.sportId ||
+      state.prizePool.trim() ||
+      state.prizeSummary.trim() ||
+      state.prizeRows.some((row) => row.label.trim() || row.value.trim()),
+  );
 
   useEffect(() => {
     if (!hasUnsavedChanges || pending) return;
@@ -262,6 +274,28 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
     parsedTeamCount <= maxTeamsForFormat('staged')
       ? stagePlanForTeamCount(parsedTeamCount).stages[0].pools
       : null;
+  const filledPrizeRowCount = state.prizeRows.filter((row) => row.label.trim()).length;
+  const parsedPrizePool = state.prizePool.trim() ? Number(state.prizePool.trim()) : null;
+  const validPrizePool =
+    parsedPrizePool !== null && Number.isInteger(parsedPrizePool) && parsedPrizePool > 0
+      ? parsedPrizePool
+      : null;
+  const prizeFilledParts = [
+    validPrizePool !== null ? `총상금 ${formatAmountNumber(validPrizePool)}원` : null,
+    filledPrizeRowCount > 0 ? `시상 ${filledPrizeRowCount}개 항목` : null,
+    state.prizeSummary.trim() ? '요약 입력됨' : null,
+  ].filter((part): part is string => part !== null);
+  const prizeSectionHint =
+    prizeFilledParts.length > 0
+      ? prizeFilledParts.join(' · ')
+      : '모집 단계에서 상금을 바로 보여주고 싶을 때 채워요';
+  const prizeRailSummary = state.prizeSummary.trim()
+    ? state.prizeSummary.trim()
+    : validPrizePool !== null
+      ? `총상금 ${formatAmountNumber(validPrizePool)}원`
+      : filledPrizeRowCount > 0
+        ? `시상 ${filledPrizeRowCount}개 항목`
+        : null;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -282,7 +316,7 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
         onSubmit={handleSubmit}
         noValidate
         aria-label="대회 필수 정보"
-        className="mt-5 pb-28 [&_button]:scroll-mb-28 [&_input]:scroll-mb-28"
+        className="mt-5 pb-28 [&_button]:scroll-mb-28 [&_input]:scroll-mb-28 [&_textarea]:scroll-mb-28"
       >
         <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-6">
         <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] grid gap-6 px-4 py-5 sm:px-7 sm:py-7">
@@ -470,6 +504,62 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
               <GenderQuotaGroup state={state} errors={errors} disabled={locked} onChange={setQuota} />
             ) : null}
           </TournamentGenderChoiceField>
+
+          <div className="border-t border-[var(--list-row-border)] pt-5">
+            <button
+              type="button"
+              aria-expanded={isPrizeOpen}
+              aria-controls={prizePanelId}
+              onClick={() => setPrizeOpen((open) => !open)}
+              className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-4 py-3 text-left transition-colors hover:bg-[var(--grey100)] focus-visible:outline-2 focus-visible:outline-[var(--blue500)]"
+            >
+              <span className="min-w-0">
+                <span className="block text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
+                  상금 · 시상 안내 (선택)
+                </span>
+                <span className="mt-0.5 block text-[length:var(--font-size-caption)] text-[var(--grey700)]">
+                  {prizeSectionHint}
+                </span>
+              </span>
+              <ChevronDown
+                size={18}
+                aria-hidden="true"
+                className={`shrink-0 text-[var(--text-muted)] transition-transform ${isPrizeOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {isPrizeOpen ? (
+              <div id={prizePanelId} className="mt-4 grid gap-4">
+                <PrizeBreakdownEditor
+                  rows={state.prizeRows}
+                  onChange={(rows) => update({ type: 'set-prize-rows', rows })}
+                  prizePool={state.prizePool}
+                  onPrizePoolChange={(value) => {
+                    update({ type: 'set-field', field: 'prizePool', value });
+                    clearErrors('prizePool');
+                  }}
+                  disabled={locked}
+                />
+                <FieldError id="create-prize-pool-error" focusId="tournament-prize-pool" message={errors.prizePool} />
+
+                <div className="grid gap-2">
+                  <label htmlFor="create-prize-summary" className={LABEL_CLASS}>
+                    상금과 시상 요약
+                  </label>
+                  <textarea
+                    id="create-prize-summary"
+                    value={state.prizeSummary}
+                    onChange={(event) => update({ type: 'set-field', field: 'prizeSummary', value: event.target.value })}
+                    disabled={locked}
+                    rows={2}
+                    maxLength={PRIZE_SUMMARY_MAX_LENGTH}
+                    placeholder="예: 우승팀 현금 100만원 + 트로피"
+                    className="w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] leading-relaxed text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20 disabled:opacity-50"
+                  />
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
 
           {/* Sticky Desktop Live Summary Rail */}
@@ -521,6 +611,12 @@ export function CreateTournamentForm({ initialFormat }: { initialFormat: CreateF
                   {state.registrationDeadlineAt ? formatAdminKstDateTimeShort(state.registrationDeadlineAt) : '미입력'}
                 </dd>
               </div>
+              {prizeRailSummary ? (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="shrink-0 text-[var(--text-muted)]">상금</dt>
+                  <dd className="truncate font-medium text-[var(--text-body)]">{prizeRailSummary}</dd>
+                </div>
+              ) : null}
             </dl>
 
             {formatOutcome ? (

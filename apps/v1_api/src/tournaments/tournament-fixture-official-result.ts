@@ -244,8 +244,8 @@ export function deriveTournamentFixtureOfficialGoals(
 
 export type TournamentFixtureGameForResult = {
   sides: readonly { id: string; sideKey: 'HOME' | 'AWAY' }[];
-  participants: readonly { id: string; sideId?: string; userId?: string | null; displayNameSnapshot: string }[];
-  events: readonly TournamentFixtureGoalEventRow[];
+  participants?: readonly { id: string; sideId?: string; userId?: string | null; displayNameSnapshot: string }[];
+  events?: readonly TournamentFixtureGoalEventRow[];
   currentOfficialRevision: {
     id: string;
     state: string;
@@ -319,17 +319,17 @@ export function resolveTournamentFixtureOfficialResult(
     if (!score) return null;
     const sideKeyById = new Map(game.sides.map((side) => [side.id, side.sideKey] as const));
     const participantNameById = new Map(
-      game.participants.map((participant) => [participant.id, participant.displayNameSnapshot] as const),
+      (game.participants ?? []).map((participant) => [participant.id, participant.displayNameSnapshot] as const),
     );
     const participantUserIdById = new Map(
-      game.participants.map((participant) => [participant.id, participant.userId ?? null] as const),
+      (game.participants ?? []).map((participant) => [participant.id, participant.userId ?? null] as const),
     );
     const outcomeReason = (revision.outcomeReason ?? 'NORMAL') as 'NORMAL' | 'FORFEIT' | 'ABANDONED';
     const revisionGoals = parseTournamentFixtureRevisionGoals(revision.goalEvents);
     const goals =
       revisionGoals === null
         ? deriveTournamentFixtureOfficialGoals(
-            game.events,
+            game.events ?? [],
             sideKeyById,
             participantNameById,
             participantUserIdById,

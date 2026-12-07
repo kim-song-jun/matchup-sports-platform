@@ -272,7 +272,7 @@ export function GrantStaffModal({
               {selected !== null ? (
                 <div className="flex items-center gap-3 min-h-[44px] px-3 py-2 bg-[var(--surface-soft)] border border-[var(--border)] rounded-xl">
                   <div className="flex flex-col min-w-0 flex-1">
-                    <span className="text-sm font-semibold text-[var(--text-strong)] truncate">
+                    <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)] truncate">
                       {candidateLabel(selected)}
                     </span>
                     {selected.maskedEmail !== null && (
@@ -354,7 +354,7 @@ export function GrantStaffModal({
                                 disabled={pending}
                                 className="w-full min-h-[44px] px-3 py-2 flex flex-col items-start text-left hover:bg-[var(--surface-soft)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:-outline-offset-2 disabled:opacity-50"
                               >
-                                <span className="text-sm font-semibold text-[var(--text-strong)] truncate max-w-full">
+                                <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)] truncate max-w-full">
                                   {candidateLabel(candidate)}
                                 </span>
                                 {candidate.maskedEmail !== null && (

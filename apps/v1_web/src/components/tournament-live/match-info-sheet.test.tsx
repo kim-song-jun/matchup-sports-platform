@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { v1Keys } from '@/lib/query-keys';
 import type { V1TournamentField, V1TournamentOperationsBoardItem } from '@/types/api';
 import { MatchInfoSheet } from './match-info-sheet';
 import { buildBoardCards, type BoardCard } from './ops-board-model';
@@ -277,5 +278,47 @@ describe('MatchInfoSheet', () => {
   it('카드가 없으면 아무것도 그리지 않는다', () => {
     renderSheet({ card: 'nope' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('경기 콘솔 열기 링크 hover/focus 시 lineup과 game을 staleTime 10_000으로 prefetch한다', () => {
+    const all = cards();
+    const card = all.find((c) => c.fixtureId === 'f9')!;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const prefetchSpy = vi.spyOn(client, 'prefetchQuery').mockResolvedValue(undefined);
+
+    render(
+      <QueryClientProvider client={client}>
+        <MatchInfoSheet
+          card={card}
+          allCards={all}
+          fields={fields}
+          canAssignField
+          liveBase="/admin/live/t-1"
+          consoleQuery=""
+          onClose={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+
+    const link = screen.getByRole('link', { name: '경기 콘솔 열기' });
+    expect(link).toHaveAttribute('href', '/admin/live/t-1/fixtures/f9/operate');
+
+    fireEvent.mouseEnter(link);
+    expect(prefetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: v1Keys.fixtureLineup('t-1', 'f9'),
+        staleTime: 10_000,
+      }),
+    );
+    expect(prefetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: v1Keys.game('g-f9'),
+        staleTime: 10_000,
+      }),
+    );
+
+    prefetchSpy.mockClear();
+    fireEvent.focus(link);
+    expect(prefetchSpy).toHaveBeenCalledTimes(2);
   });
 });

@@ -630,7 +630,7 @@ export function TermsView() {
                   <span className="ml-2 font-medium text-[var(--text-muted)]">{form.version || '버전 미입력'}</span>
                 </p>
                 {/* "실제"라는 라벨에 걸맞게 사용자 화면(terms-client)과 같은 컴포넌트를 그대로
-                    그린다 — 예전엔 여기만의 타이포그래피(text-sm leading-7)로 근사치를 그려
+                    그린다 — 예전엔 여기만의 타이포그래피(14px leading-7)로 근사치를 그려
                     운영자가 실화면과 다른 모습을 보고 확신하는 결함이 있었다. */}
                 <div
                   tabIndex={0}

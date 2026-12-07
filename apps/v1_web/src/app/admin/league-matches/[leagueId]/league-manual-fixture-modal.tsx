@@ -203,7 +203,7 @@ export function LeagueManualFixtureModal({
         className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--surface)] sm:h-auto sm:max-h-[90dvh] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-[var(--border)] sm:shadow-xl"
       >
       <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
-        <h2 id={`${id}-heading`} className="text-base font-semibold text-[var(--text-strong)]">
+        <h2 id={`${id}-heading`} className="text-[length:var(--font-size-body)] font-semibold text-[var(--text-strong)]">
           {weekLabel ? `${weekLabel} 경기 추가` : '경기 추가'}
         </h2>
         <AdminButton
@@ -224,14 +224,14 @@ export function LeagueManualFixtureModal({
       <div className="flex-1 overflow-y-auto px-5 py-4">
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-col gap-4">
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             하나라도 문제가 있으면 아무 경기도 만들지 않아요.
           </p>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <div className="mb-1 flex items-center justify-between gap-2">
-                <label htmlFor={`${id}-date`} className="block text-sm font-medium text-[var(--text-strong)]">
+                <label htmlFor={`${id}-date`} className="block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                   날짜
                 </label>
                 <label className="flex cursor-pointer items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-body)]">
@@ -259,7 +259,7 @@ export function LeagueManualFixtureModal({
               ) : null}
             </div>
             <div>
-              <label htmlFor={`${id}-duration`} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">
+              <label htmlFor={`${id}-duration`} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 경기 시간(분)
               </label>
               {/* 종료 시각을 직접 받지 않는다 — 시작보다 이른 종료를 만들 수 있는 입력을 두지 않는다. */}
@@ -298,7 +298,7 @@ export function LeagueManualFixtureModal({
           </div>
 
           <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" disabled={isSubmitting}>
-            <legend className="mb-1 text-sm font-medium text-[var(--text-strong)]">경기</legend>
+            <legend className="mb-1 text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">경기</legend>
             {rows.map((row, index) => {
               const nth = `${index + 1}번째 경기`;
               return (
@@ -366,7 +366,7 @@ export function LeagueManualFixtureModal({
               type="button"
               onClick={addRow}
               disabled={rows.length >= MAX_ROWS}
-              className="min-h-[44px] rounded-xl border border-dashed border-[var(--border-strong)] px-4 text-sm font-semibold text-[var(--text-body)] disabled:opacity-50"
+              className="min-h-[44px] rounded-xl border border-dashed border-[var(--border-strong)] px-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] disabled:opacity-50"
             >
               + 경기 줄 추가
             </button>
@@ -388,7 +388,7 @@ export function LeagueManualFixtureModal({
           </div>
 
           {error !== null && (
-            <p role="alert" className="text-xs text-[var(--red700)]">
+            <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">
               {error}
             </p>
           )}

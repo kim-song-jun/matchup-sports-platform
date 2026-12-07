@@ -136,15 +136,13 @@ export async function recalculateAndUpsertGroupStandings(
     fairPlayByRegistration: params.group.stageKey ? fairPlayByRegistrationFromGroups([params.group]) : params.fairPlayByRegistration,
   });
 
-  for (const standing of standings) {
-    await tx.v1TournamentStanding.upsert({
-      where: {
-        groupId_registrationId: {
-          groupId: params.group.id,
-          registrationId: standing.registrationId,
-        },
-      },
-      create: {
+  await tx.v1TournamentStanding.deleteMany({
+    where: { groupId: params.group.id },
+  });
+
+  if (standings.length > 0) {
+    await tx.v1TournamentStanding.createMany({
+      data: standings.map((standing) => ({
         groupId: params.group.id,
         registrationId: standing.registrationId,
         points: standing.points,
@@ -156,18 +154,7 @@ export async function recalculateAndUpsertGroupStandings(
         fairPlayPoints: standing.fairPlayPoints,
         position: standing.position,
         recalculatedAt,
-      },
-      update: {
-        points: standing.points,
-        wins: standing.wins,
-        draws: standing.draws,
-        losses: standing.losses,
-        goalsFor: standing.goalsFor,
-        goalsAgainst: standing.goalsAgainst,
-        fairPlayPoints: standing.fairPlayPoints,
-        position: standing.position,
-        recalculatedAt,
-      },
+      })),
     });
   }
 

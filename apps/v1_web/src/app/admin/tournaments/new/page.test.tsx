@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { delay, http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GENDER_CHOICE_OPTIONS } from '@/components/admin/tournaments/tournament-gender-choice-field';
+import { parsePrizeRows } from '@/lib/prize-breakdown';
 import { stagePlanCounts } from '@/lib/stage-plan';
 import { TOURNAMENT_SWITCH_MODE_OPTIONS } from '@/lib/tournament-format-labels';
 import { server } from '@/test/msw/server';
@@ -564,5 +565,79 @@ describe('대회 만들기 한 화면 폼', { timeout: 20_000 }, () => {
     expect(within(rail).getByText('12.20 09:00')).toBeInTheDocument();
     expect(within(rail).getByText('12.17 23:59')).toBeInTheDocument();
     expect(within(rail).getByText('A·B조 4팀씩 → 4강 → 결승, 경기 15개로 치러요.')).toBeInTheDocument();
+  });
+
+  describe('상금 · 시상 안내 (선택)', () => {
+    const toggleButton = () => screen.getByRole('button', { name: /상금 · 시상 안내 \(선택\)/ });
+
+    it('기본은 접혀 있고, 펼치면 총상금·배분·요약을 입력해 함께 제출한다', async () => {
+      useCreateHandler();
+      renderPage();
+      await fillRequired();
+
+      expect(toggleButton()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByLabelText('총상금')).toBeNull();
+      expect(screen.queryByLabelText('상금과 시상 요약')).toBeNull();
+
+      fireEvent.click(toggleButton());
+      expect(toggleButton()).toHaveAttribute('aria-expanded', 'true');
+
+      fireEvent.change(field(/^총상금$/), { target: { value: '1000000' } });
+      fireEvent.click(screen.getByRole('button', { name: '시상 추가' }));
+      fireEvent.change(screen.getByRole('combobox', { name: '상금 항목 1 이름' }), { target: { value: '우승' } });
+      fireEvent.change(screen.getByRole('textbox', { name: '상금 항목 1 내용' }), { target: { value: '600000' } });
+      const summaryTextarea = field(/^상금과 시상 요약$/);
+      expect(summaryTextarea).toHaveAttribute('maxLength', '500');
+      fireEvent.change(summaryTextarea, { target: { value: '  우승팀 현금 + 트로피  ' } });
+
+      // 접었다 다시 펼쳐도 입력값이 유지된다.
+      fireEvent.click(toggleButton());
+      expect(toggleButton()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByText('총상금 1,000,000원 · 시상 1개 항목 · 요약 입력됨')).toBeInTheDocument();
+      fireEvent.click(toggleButton());
+      expect(field(/^총상금$/)).toHaveValue('1,000,000');
+      expect(field(/^상금과 시상 요약$/)).toHaveValue('  우승팀 현금 + 트로피  ');
+
+      const rail = screen.getByRole('complementary', { name: '실시간 구성 미리보기' });
+      expect(within(rail).getByText('우승팀 현금 + 트로피')).toBeInTheDocument();
+
+      fireEvent.click(submitButton());
+      await waitFor(() => expect(posted).toHaveLength(1));
+      expect(posted[0].prizePool).toBe(1000000);
+      expect(posted[0].prizeSummary).toBe('우승팀 현금 + 트로피');
+      expect(parsePrizeRows(posted[0].prizeBreakdown!)).toEqual([
+        { category: '팀 시상', label: '우승', amount: '600,000원' },
+      ]);
+    });
+
+    it('총상금에 0을 넣고 접은 채 제출하면 섹션을 열어 총상금 칸에 초점을 맞춘다', async () => {
+      useCreateHandler();
+      renderPage();
+      await fillRequired();
+
+      fireEvent.click(toggleButton());
+      fireEvent.change(field(/^총상금$/), { target: { value: '0' } });
+      fireEvent.click(toggleButton());
+      expect(toggleButton()).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(submitButton());
+      expect(posted).toHaveLength(0);
+      expect(barStatus()).toHaveTextContent('총상금을 고쳐 주세요');
+      const alert = await screen.findByText(/총상금은 1~/);
+      expect(alert).toHaveAttribute('role', 'alert');
+      expect(toggleButton()).toHaveAttribute('aria-expanded', 'true');
+      await waitFor(() => expect(document.activeElement).toBe(field(/^총상금$/)));
+    });
+
+    it('쓰기 권한이 없으면 상금 섹션 안의 입력도 모두 잠긴다', async () => {
+      canWriteValue = false;
+      renderPage();
+      await sportGroup();
+
+      fireEvent.click(toggleButton());
+      expect(field(/^총상금$/)).toBeDisabled();
+      expect(screen.getByRole('button', { name: '시상 추가' })).toBeDisabled();
+      expect(field(/^상금과 시상 요약$/)).toBeDisabled();
+    });
   });
 });

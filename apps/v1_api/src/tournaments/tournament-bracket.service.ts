@@ -66,6 +66,7 @@ import { findLinkedByeSlotInTx, slotLinkedBye } from './slots/bye-slot-sync';
 import { assignSlotInTx } from './slots/tournament-slot.service';
 import { adminBracketSlotInclude, serializeAdminBracketSlot } from './slots/admin-bracket-view';
 import { tournamentTeamMatchBracketInclude, serializeTournamentTeamMatchBracket } from './tournament-team-match-bracket.query';
+import { attachHydratedGameRecords, hydrateTournamentGameRecords } from './hydrate-tournament-game-records';
 import { competitionMatchLabel } from './tournament-round-label';
 import { updateFixtureDisplayLabelsInTx } from './fixture-display-label';
 import { lockCompetitionForBracketMutationInTx } from './slots/competition-bracket-lock';
@@ -1325,9 +1326,12 @@ export class TournamentBracketService {
         where: { teamMatchId: fixtureId },
         include: tournamentTeamMatchBracketInclude,
       });
+      const updatedGame = updated.teamMatch.game;
+      const hydratedByGameId = updatedGame ? await hydrateTournamentGameRecords(tx, [updatedGame]) : new Map();
+      const hydratedGame = updatedGame ? attachHydratedGameRecords(updatedGame, hydratedByGameId) : null;
       return {
         ...serializeTournamentTeamMatchBracket(updated),
-        result: updated.teamMatch.game ? this.serializeOfficialResult(fixtureId, updated.teamMatch.game) : null,
+        result: hydratedGame ? this.serializeOfficialResult(fixtureId, hydratedGame) : null,
         videos: updated.teamMatch.videos,
       };
     });
@@ -1817,6 +1821,14 @@ export class TournamentBracketService {
         details: { teamMatchIds: missingCanonicalDetailsIds },
       });
     }
+    const hydratedByGameId = await hydrateTournamentGameRecords(
+      this.prisma,
+      canonicalMatches.flatMap((match) => {
+        const game = match.teamMatch.game;
+        return game !== null && game.sourceType === V1GameSourceType.TEAM_MATCH ? [game] : [];
+      }),
+    );
+
     const fixtureRows = new Map<string, AdminBracketFixture>();
     for (const match of canonicalMatches) {
       const game = match.teamMatch.game;
@@ -1829,9 +1841,10 @@ export class TournamentBracketService {
           details: { teamMatchIds: [match.teamMatchId] },
         });
       }
+      const hydratedGame = attachHydratedGameRecords(game, hydratedByGameId);
       fixtureRows.set(match.teamMatchId, {
         ...serializeTournamentTeamMatchBracket(match),
-        result: this.serializeOfficialResult(match.teamMatchId, game),
+        result: this.serializeOfficialResult(match.teamMatchId, hydratedGame),
         videos: match.teamMatch.videos,
       });
     }

@@ -88,9 +88,12 @@ function makePrisma(options: {
   const tx = {
     v1Tournament: { findFirst: findTournament },
     v1TournamentGroup: { findMany: findGroups },
-    v1TournamentStanding: { upsert: jest.fn().mockResolvedValue({}) },
+    v1TournamentStanding: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     v1TournamentOverallStanding: {
-      upsert: jest.fn().mockResolvedValue({}),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     v1TournamentMatchDetails: {
@@ -150,7 +153,7 @@ describe('runTournamentStandingsRecalculation', () => {
       quarantined: 1,
     });
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(tx.v1TournamentStanding.upsert).not.toHaveBeenCalled();
+    expect(tx.v1TournamentStanding.createMany).not.toHaveBeenCalled();
   });
 
   it('tournament with a structurally invalid config → quarantined with the validator message, not thrown', async () => {
@@ -193,7 +196,7 @@ describe('runTournamentStandingsRecalculation', () => {
     expect(result.quarantine).toEqual([
       expect.objectContaining({ tournamentId: 't-1', reason: 'CANONICAL_SOURCE_INVALID' }),
     ]);
-    expect(tx.v1TournamentStanding.upsert).not.toHaveBeenCalled();
+    expect(tx.v1TournamentStanding.createMany).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -211,7 +214,7 @@ describe('runTournamentStandingsRecalculation', () => {
     tx.$queryRaw.mockRejectedValueOnce(error);
 
     await expect(runTournamentStandingsRecalculation(prisma)).rejects.toBe(error);
-    expect(tx.v1TournamentStanding.upsert).not.toHaveBeenCalled();
+    expect(tx.v1TournamentStanding.createMany).not.toHaveBeenCalled();
   });
 
   it('tournament with a valid config → real calculateCompetitionStandings() result is upserted, counts reflect the recalculation', async () => {
@@ -235,10 +238,10 @@ describe('runTournamentStandingsRecalculation', () => {
     const result = await runTournamentStandingsRecalculation(prisma);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    const calls = (tx.v1TournamentStanding.upsert as jest.Mock).mock.calls;
-    expect(calls).toHaveLength(2);
-    const winner = calls.find((c) => c[0].create.registrationId === 'reg-1')?.[0].create;
-    const loser = calls.find((c) => c[0].create.registrationId === 'reg-2')?.[0].create;
+    const rows = ((tx.v1TournamentStanding.createMany as jest.Mock).mock.calls[0]?.[0]?.data ?? []) as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(2);
+    const winner = rows.find((r) => r.registrationId === 'reg-1');
+    const loser = rows.find((r) => r.registrationId === 'reg-2');
     expect(winner).toMatchObject({ groupId: 'group-1', points: 3, wins: 1, losses: 0, position: 1 });
     expect(loser).toMatchObject({ groupId: 'group-1', points: 0, wins: 0, losses: 1, position: 2 });
     expect(result.counts).toEqual({
@@ -251,9 +254,9 @@ describe('runTournamentStandingsRecalculation', () => {
 
     // 불변식(§7.1): recalculateAndUpsertGroupStandings가 호출되는 경로는 같은 tx에서
     // recalculateAndUpsertOverallStandings도 호출해야 한다.
-    const overallCalls = (tx.v1TournamentOverallStanding.upsert as jest.Mock).mock.calls;
-    expect(overallCalls).toHaveLength(2);
-    const overallWinner = overallCalls.find((c) => c[0].create.registrationId === 'reg-1')?.[0].create;
+    const overallRows = ((tx.v1TournamentOverallStanding.createMany as jest.Mock).mock.calls[0]?.[0]?.data ?? []) as Array<Record<string, unknown>>;
+    expect(overallRows).toHaveLength(2);
+    const overallWinner = overallRows.find((r) => r.registrationId === 'reg-1');
     expect(overallWinner).toMatchObject({ tournamentId: 't-1', points: 3, wins: 1, position: 1 });
   });
 
@@ -275,8 +278,8 @@ describe('runTournamentStandingsRecalculation', () => {
         canonicalDetails: [detailOf('m1', 'A', 'B', 1, 0), detailOf('m2', 'D', 'A', 3, 0), detailOf('m3', 'B', 'E', 4, 0), detailOf('m4', 'D', 'E', 1, 0)],
       });
       await runTournamentStandingsRecalculation(prisma);
-      return (tx.v1TournamentStanding.upsert as jest.Mock).mock.calls
-        .map(([input]) => input.create).sort((left, right) => left.position - right.position).map((row) => row.registrationId);
+      return ((tx.v1TournamentStanding.createMany as jest.Mock).mock.calls[0]?.[0]?.data as Array<{ position: number; registrationId: string }>)
+        .slice().sort((left, right) => left.position - right.position).map((row) => row.registrationId);
     };
 
     expect(await positionsFor(null)).toEqual(['D', 'A', 'B', 'E']);
@@ -305,14 +308,14 @@ describe('runTournamentStandingsRecalculation', () => {
 
     await runTournamentStandingsRecalculation(prisma);
 
-    const calls = (tx.v1TournamentStanding.upsert as jest.Mock).mock.calls;
-    expect(calls.find((call) => call[0].create.registrationId === 'reg-1')?.[0].create).toMatchObject({
+    const rows = ((tx.v1TournamentStanding.createMany as jest.Mock).mock.calls[0]?.[0]?.data ?? []) as Array<Record<string, unknown>>;
+    expect(rows.find((row) => row.registrationId === 'reg-1')).toMatchObject({
       points: 3,
       wins: 1,
       goalsFor: 4,
       goalsAgainst: 2,
     });
-    expect(calls.find((call) => call[0].create.registrationId === 'reg-2')?.[0].create).toMatchObject({
+    expect(rows.find((row) => row.registrationId === 'reg-2')).toMatchObject({
       points: 0,
       losses: 1,
       goalsFor: 2,
@@ -359,7 +362,7 @@ describe('runTournamentStandingsRecalculation', () => {
 
     await runTournamentStandingsRecalculation(prisma);
 
-    const calls = (tx.v1TournamentStanding.upsert as jest.Mock).mock.calls.map((call) => call[0].create);
+    const calls = ((tx.v1TournamentStanding.createMany as jest.Mock).mock.calls as Array<[{ data: Array<Record<string, unknown>> }]>).flatMap((call) => call[0].data);
     expect(calls.find((standing) => standing.registrationId === 'reg-1')).toMatchObject({ points: 0, wins: 0, losses: 0 });
     expect(calls.find((standing) => standing.registrationId === 'reg-3')).toMatchObject({ points: 3, wins: 1, goalsFor: 4, goalsAgainst: 2 });
   });
@@ -396,7 +399,7 @@ describe('runTournamentStandingsRecalculation', () => {
 
     await runTournamentStandingsRecalculation(prisma);
 
-    const calls = (tx.v1TournamentStanding.upsert as jest.Mock).mock.calls.map((call) => call[0].create);
+    const calls = ((tx.v1TournamentStanding.createMany as jest.Mock).mock.calls as Array<[{ data: Array<Record<string, unknown>> }]>).flatMap((call) => call[0].data);
     expect(calls.find((standing) => standing.registrationId === 'reg-1')).toMatchObject({ points: 0, wins: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 });
     expect(calls.find((standing) => standing.registrationId === 'reg-2')).toMatchObject({ points: 0, wins: 0, losses: 0, goalsFor: 0, goalsAgainst: 0 });
   });

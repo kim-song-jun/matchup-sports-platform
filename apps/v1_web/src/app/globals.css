@@ -6474,11 +6474,17 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   text-decoration: none;
 }
 
-.tm-team-cal-row-status,
-.tm-team-cal-answer {
+.tm-team-cal-row-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--spacing-2);
+}
+
+/* [참석]·[불참] — 같은 폭 두 칸. "응답 전"은 첫 줄 오른쪽 배지(응답한 뒤의 내 응답 배지와 같은 자리)로 올렸다. */
+.tm-team-cal-answer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--spacing-2);
 }
 
@@ -6486,13 +6492,8 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   text-decoration: line-through;
 }
 
-.tm-team-cal-answer-label {
-  font-weight: 700;
-  color: var(--orange700);
-}
-
 .tm-team-cal-answer-error {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--red700);
 }

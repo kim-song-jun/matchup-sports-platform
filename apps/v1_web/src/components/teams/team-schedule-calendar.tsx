@@ -497,6 +497,11 @@ function AnswerBadge({ answer, friendly }: { answer: V1AttendanceStatus; friendl
   );
 }
 
+/** 아직 응답하지 않은 일정의 첫 줄 오른쪽 배지 — 응답한 뒤의 내 응답 배지와 같은 자리라 줄이 흔들리지 않는다. */
+function PendingAnswerBadge() {
+  return <span className="tm-badge tm-badge-sm tm-badge-orange tm-team-cal-row-answer">응답 전</span>;
+}
+
 function RowHead({ title, struck, trailing }: { title: string; struck?: boolean; trailing?: ReactNode }) {
   return (
     <div className="tm-team-cal-row-head">
@@ -541,7 +546,10 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
     const actions = links.filter((link) => link !== detail);
     const body = (
       <>
-        <RowHead title={entry.title} trailing={answer ? <AnswerBadge answer={answer} friendly={friendly} /> : null} />
+        <RowHead
+          title={entry.title}
+          trailing={answer ? <AnswerBadge answer={answer} friendly={friendly} /> : answerable ? <PendingAnswerBadge /> : null}
+        />
         <MetaLine parts={[timeText(entry, showDate), kindLabel, entry.game.opponentName !== null ? entry.game.title : null]} />
       </>
     );
@@ -582,7 +590,7 @@ function EntryRow({ entry, teamId, canManageRosters, now, showDate }: {
         <RowHead
           title={entry.title}
           struck={cancelled}
-          trailing={answer && !cancelled ? <AnswerBadge answer={answer} friendly={friendly} /> : null}
+          trailing={answer && !cancelled ? <AnswerBadge answer={answer} friendly={friendly} /> : answerable ? <PendingAnswerBadge /> : null}
         />
         <MetaLine
           parts={[
@@ -637,7 +645,6 @@ function AnswerButtons({ teamId, schedule, friendly, title }: {
   const label = (status: 'GOING' | 'NOT_GOING') => (friendly ? friendlyRsvpLabel(status) : attendanceStatusLabel(status));
   return (
     <div className="tm-team-cal-answer">
-      <span className="tm-text-caption tm-team-cal-answer-label">응답 전</span>
       <button
         type="button"
         className="tm-btn tm-btn-sm tm-btn-primary"
@@ -649,7 +656,7 @@ function AnswerButtons({ teamId, schedule, friendly, title }: {
       </button>
       <button
         type="button"
-        className="tm-btn tm-btn-sm tm-btn-neutral"
+        className="tm-btn tm-btn-sm tm-btn-outline"
         disabled={mutation.isPending}
         aria-label={`${title} ${label('NOT_GOING')}`}
         onClick={() => answer('NOT_GOING')}

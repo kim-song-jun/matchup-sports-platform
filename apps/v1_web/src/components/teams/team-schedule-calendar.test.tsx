@@ -193,7 +193,10 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
     renderCalendar();
 
     const row = within(rowOf('정기 훈련'));
-    expect(row.getByText('응답 전')).toBeInTheDocument();
+    // "응답 전"은 응답한 뒤의 내 응답 배지와 같은 자리(첫 줄 오른쪽)의 주황 배지다.
+    expect(row.getByText('응답 전')).toHaveClass('tm-badge-orange', 'tm-team-cal-row-answer');
+    expect(row.getByRole('button', { name: '정기 훈련 참석' })).toHaveClass('tm-btn-primary');
+    expect(row.getByRole('button', { name: '정기 훈련 불참' })).toHaveClass('tm-btn-outline');
     await userEvent.setup().click(row.getByRole('button', { name: '정기 훈련 참석' }));
     expect(mocks.mutate).toHaveBeenCalledWith('sc-1', { status: 'GOING', expectedVersion: 0 }, expect.anything());
     expect(row.getByRole('button', { name: '정기 훈련 불참' })).toBeInTheDocument();

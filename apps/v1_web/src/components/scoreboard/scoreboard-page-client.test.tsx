@@ -164,10 +164,11 @@ describe('ScoreboardFrame 칸 나누기', () => {
     expect(region(container, 'zone')).toHaveTextContent('다음 일정');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('테스트 대회');
     expect(region(container, 'head')).toHaveTextContent('망원 시민체육공원');
-    expect(region(container, 'head')).toHaveTextContent('지금 14:08:21');
+    expect(region(container, 'head')).toHaveTextContent('14:08:21');
+    expect(region(container, 'head')).not.toHaveTextContent('지금');
   });
 
-  it('초 단위 시계와 마지막 갱신 경과 초가 표시된다', () => {
+  it('초 단위 시계와 간결한 실시간 갱신 시각이 표시된다', () => {
     const lastSuccessAtMs = Date.parse('2026-12-06T05:08:17.000Z');
     const { container } = render(
       <ScoreboardFrame {...frameProps} lastSuccessAtMs={lastSuccessAtMs} pollMs={5_000} zone={null} banner={null}>
@@ -175,8 +176,9 @@ describe('ScoreboardFrame 칸 나누기', () => {
       </ScoreboardFrame>,
     );
 
-    expect(region(container, 'head')).toHaveTextContent('지금 14:08:21');
-    expect(region(container, 'foot')).toHaveTextContent('5초마다 새로 받아요 · 4초 전 갱신 (14:08:17)');
+    expect(region(container, 'head')).toHaveTextContent('14:08:21');
+    expect(region(container, 'foot')).toHaveTextContent('실시간 · 14:08:17');
+    expect(region(container, 'foot')).not.toHaveTextContent('새로 받아요');
   });
 
   it('띠가 있으면 아래 줄을 감싼 요소가 aria-hidden 이고, 띠는 띠 자리 안에 들어간다', () => {
@@ -198,14 +200,14 @@ describe('ScoreboardFrame 칸 나누기', () => {
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
   });
 
-  it('시각이 아직 없으면(서버 렌더) 「지금」 을 그리지 않는다', () => {
+  it('시각이 아직 없으면(서버 렌더) 시계 글자를 그리지 않는다', () => {
     const { container } = render(
       <ScoreboardFrame {...frameProps} nowMs={0} zone={null} banner={null}>
         <p>본문 판</p>
       </ScoreboardFrame>,
     );
 
-    expect(region(container, 'head')).not.toHaveTextContent('지금');
+    expect(region(container, 'head')).not.toHaveTextContent(':');
   });
 });
 
@@ -219,7 +221,7 @@ describe('ScoreboardPageClient', () => {
 
     expect(html).toContain('테스트 대회');
     expect(html).toContain('망원 시민체육공원');
-    expect(html).not.toContain('지금');
+    expect(html).not.toContain('실시간');
     expect(html).not.toContain('불러오는 중');
     expect(html).not.toContain('새로 받아요');
   });
@@ -247,19 +249,19 @@ describe('ScoreboardPageClient', () => {
     expect(screen.getByRole('heading', { name: '불러오는 중' })).toBeInTheDocument();
   });
 
-  it('머리 줄에 대회 이름·장소·한국 초 단위 시각을, 바닥 줄에 받는 주기와 갱신 경과 초를 보인다', async () => {
+  it('머리 줄에 대회 이름·장소·한국 초 단위 시각을, 바닥 줄에 간결한 실시간 갱신 시각을 보인다', async () => {
     const { container } = mount(tournamentBackend([live()]));
     await advance(0);
 
     expect(region(container, 'head')).toHaveTextContent('테스트 대회');
     expect(region(container, 'head')).toHaveTextContent('망원 시민체육공원');
-    expect(region(container, 'head')).toHaveTextContent('지금 14:08:21');
-    expect(screen.getByText('5초마다 새로 받아요 · 방금 갱신 (14:08:21)')).toBeInTheDocument();
+    expect(region(container, 'head')).toHaveTextContent('14:08:21');
+    expect(screen.getByText('실시간 · 14:08:21')).toBeInTheDocument();
     expect(container.querySelector('[data-sb-board]')).not.toBeNull();
 
     await advance(1_000);
-    expect(region(container, 'head')).toHaveTextContent('지금 14:08:22');
-    expect(screen.getByText('5초마다 새로 받아요 · 1초 전 갱신 (14:08:21)')).toBeInTheDocument();
+    expect(region(container, 'head')).toHaveTextContent('14:08:22');
+    expect(screen.getByText('실시간 · 14:08:21')).toBeInTheDocument();
   });
 
   describe('C 진행판 연결', () => {
@@ -530,15 +532,15 @@ describe('ScoreboardPageClient', () => {
     });
   });
 
-  it('할 일이 없고 대회도 끝났으면 받는 주기 안내가 30초로, 진행 중 대회는 10초로 바뀐다', async () => {
+  it('할 일이 없고 대회도 끝나도 바닥 동기화 문구는 간결한 「실시간 · HH:MM:SS」 를 유지한다', async () => {
     const completed = mount(tournamentBackend([ended()]), makeDetail({ status: 'completed' }));
     await advance(0);
-    expect(screen.getByText('30초마다 새로 받아요 · 방금 갱신 (14:08:21)')).toBeInTheDocument();
+    expect(screen.getByText('실시간 · 14:08:21')).toBeInTheDocument();
     completed.unmount();
 
     mount(tournamentBackend([ended()]), makeDetail({ status: 'in_progress' }));
     await advance(0);
-    expect(screen.getByText('10초마다 새로 받아요 · 방금 갱신 (14:08:21)')).toBeInTheDocument();
+    expect(screen.getByText('실시간 · 14:08:21')).toBeInTheDocument();
   });
 
   describe('연결 끊김', () => {
@@ -556,13 +558,13 @@ describe('ScoreboardPageClient', () => {
       expect(screen.getByText('연결이 잠깐 끊겼어요 · 다시 연결하는 중 · 마지막 점수 14:08')).toBeInTheDocument();
       expect(region(container, 'body')).toHaveAttribute('data-stale', 'true');
       expect(container.querySelector('[data-sb-board]')).not.toBeNull();
-      expect(screen.queryByText(/새로 받아요/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/실시간 ·/)).not.toBeInTheDocument();
 
       backend.failSchedule(null);
       await advance(10_000);
       expect(screen.queryByText(/연결이 잠깐 끊겼어요/)).not.toBeInTheDocument();
       expect(region(container, 'body')).toHaveAttribute('data-stale', 'false');
-      expect(screen.getByText('5초마다 새로 받아요 · 방금 갱신 (14:08:46)')).toBeInTheDocument();
+      expect(screen.getByText('실시간 · 14:08:46')).toBeInTheDocument();
     });
 
     it('기기의 네트워크가 끊겨도 점수만 멈추지 않고 주황 안내가 나온다', async () => {
@@ -598,7 +600,7 @@ describe('ScoreboardPageClient', () => {
       await advance(0);
 
       expect(screen.getByText('진행 중 점수는 경기가 끝나면 나와요')).toBeInTheDocument();
-      expect(screen.getByText('5초마다 새로 받아요 · 방금 갱신 (14:08:21)')).toBeInTheDocument();
+      expect(screen.getByText('실시간 · 14:08:21')).toBeInTheDocument();
     });
 
     it('공개되는 진행 중 경기가 하나라도 있으면 붙이지 않는다', async () => {
@@ -659,7 +661,7 @@ describe('ScoreboardPageClient', () => {
       await advance(0);
       const head = region(container, 'head');
       const button = screen.getByRole('button', { name: '전체 화면' });
-      const clock = within(head).getByText('지금 14:08:21');
+      const clock = within(head).getByText('14:08:21');
 
       expect(head).toContainElement(button);
       expect(button.nextElementSibling).toBe(clock);
@@ -979,7 +981,7 @@ describe('ScoreboardPageClient', () => {
       expect(screen.queryByRole('img', { name: '1 대 0' })).not.toBeInTheDocument();
       expect(region(container, 'zone')).not.toHaveTextContent('다음 일정');
       expect(screen.queryByText(/연결이 잠깐 끊겼어요/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/새로 받아요/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/실시간 ·/)).not.toBeInTheDocument();
     });
 
     it('받기를 계속해서 다시 공개되면 판이 저절로 돌아온다', async () => {

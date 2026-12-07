@@ -20,10 +20,6 @@ function kstTime(ms: number): string {
   return formatKstTime(new Date(ms).toISOString());
 }
 
-function pollLabel(pollMs: number): string {
-  return pollMs % 60_000 === 0 ? `${pollMs / 60_000}분` : `${pollMs / 1000}초`;
-}
-
 export interface ScoreboardFrameProps {
   title: string;
   place: string | null;
@@ -58,7 +54,7 @@ export function ScoreboardFrame({
   children,
   zone,
   banner,
-  pollMs = SCOREBOARD_TIMING.livePollMs,
+  pollMs: _pollMs = SCOREBOARD_TIMING.livePollMs,
   options,
   availableOptionKeys,
   onToggleOption,
@@ -74,14 +70,7 @@ export function ScoreboardFrame({
     availableOptionKeys === undefined
       ? SCOREBOARD_OPTION_META
       : SCOREBOARD_OPTION_META.filter((item) => availableOptionKeys.includes(item.key));
-  const elapsedSec =
-    nowMs > 0 && lastSuccessAtMs !== null ? Math.max(0, Math.floor((nowMs - lastSuccessAtMs) / 1000)) : null;
-  const syncNotice =
-    lastSuccessAtMs === null
-      ? null
-      : elapsedSec === null
-        ? `${pollLabel(pollMs)}마다 새로 받아요 · ${KST_SECONDS.format(lastSuccessAtMs)}`
-        : `${pollLabel(pollMs)}마다 새로 받아요 · ${elapsedSec === 0 ? '방금 갱신' : `${elapsedSec}초 전 갱신`} (${KST_SECONDS.format(lastSuccessAtMs)})`;
+  const syncNotice = lastSuccessAtMs === null ? null : `실시간 · ${KST_SECONDS.format(lastSuccessAtMs)}`;
   const offlineNotice =
     lastSuccessAtMs === null
       ? '연결이 잠깐 끊겼어요 · 다시 연결하는 중'
@@ -174,7 +163,7 @@ export function ScoreboardFrame({
                 {fullscreen.active ? '전체 화면 끝내기' : '전체 화면'}
               </button>
             ) : null}
-            {nowMs > 0 ? <span className={styles.now}>{`지금 ${KST_SECONDS.format(nowMs)}`}</span> : null}
+            {nowMs > 0 ? <span className={styles.now}>{KST_SECONDS.format(nowMs)}</span> : null}
           </div>
         </header>
         <div className={styles.body} data-sb-region="body" data-stale={offline ? 'true' : 'false'}>

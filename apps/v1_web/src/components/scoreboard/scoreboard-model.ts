@@ -9,7 +9,7 @@ import { josa } from '@/lib/korean';
 import { matchOutcomeReasonLabel, toDisplayableOutcomeReason } from '@/lib/match-outcome';
 import { isKnockoutPhase, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import type { ScoreboardDisplayOptions, ScoreboardOptionKey } from '@/lib/scoreboard-route';
-import type { V1TournamentDetail, V1TournamentFixture } from '@/types/api';
+import type { V1BracketSource, V1TournamentDetail, V1TournamentFixture } from '@/types/api';
 import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
 
 // 이 파일의 목록 함수는 모두 `activeEntries`(취소 제외)를 거친 목록을 받는다.
@@ -363,12 +363,22 @@ export interface BracketMatch {
   penalties: { home: number; away: number } | null;
   state: 'scheduled' | 'live' | 'ended';
   winner: 'home' | 'away' | null;
+  sources?: readonly V1BracketSource[];
 }
 
 export interface BracketColumn {
   groupId: string;
   title: string;
+  phase?: string;
   matches: BracketMatch[];
+}
+
+export interface BracketEdge {
+  id: string;
+  sourceFixtureId: string;
+  targetFixtureId: string;
+  side: 'home' | 'away';
+  decided: boolean;
 }
 
 export type RightPanelPage =
@@ -449,7 +459,11 @@ function bracketMatch(fixture: V1TournamentFixture, entry: PublicScheduleEntry |
   const names = entry
     ? { home: bracketSideName(entry.home?.teamName), away: bracketSideName(entry.away?.teamName) }
     : { home: bracketSideName(fixture.homeTeamName), away: bracketSideName(fixture.awayTeamName) };
-  const base = { fixtureId: fixture.id, ...names };
+  const base: Pick<BracketMatch, 'fixtureId' | 'home' | 'away' | 'sources'> = {
+    fixtureId: fixture.id,
+    ...names,
+    ...(fixture.bracketSources && fixture.bracketSources.length > 0 ? { sources: fixture.bracketSources } : {}),
+  };
   const published = entry === undefined ? null : visibleScore(entry);
   if (status === 'live') return { ...base, state: 'live', score: published, penalties: null, winner: null };
   const result = fixture.result;
@@ -512,6 +526,7 @@ function tournamentPages(detail: RightPanelDetail, input: RightPanelInput, liveK
     .map((group): BracketColumn => ({
       groupId: group.id,
       title: group.name,
+      phase: group.phase,
       matches: detail.fixtures
         .filter((fixture) => fixture.groupId === group.id)
         .sort((a, b) => a.fixtureNumber - b.fixtureNumber || a.legNumber - b.legNumber || a.id.localeCompare(b.id))
@@ -522,6 +537,79 @@ function tournamentPages(detail: RightPanelDetail, input: RightPanelInput, liveK
     pages.push({ kind: 'bracket', title: pageTitle('결선 대진', pageIndex), columns: pageColumns });
   });
   return pages;
+}
+
+/** 한 쪽 안에 나란히 놓인 결선 라운드 칸 사이의 진출선 목록. 명시적 `bracketSources` 를 우선하고 없으면 표준 대진 비율로 추론한다. */
+export function bracketPageEdges(columns: readonly BracketColumn[]): BracketEdge[] {
+  const edges: BracketEdge[] = [];
+  for (let colIdx = 1; colIdx < columns.length; colIdx += 1) {
+    const prev = columns[colIdx - 1];
+    const curr = columns[colIdx];
+    const prevById = new Map(prev.matches.map((match) => [match.fixtureId, match]));
+    const explicit: BracketEdge[] = [];
+    const seen = new Set<string>();
+
+    for (const target of curr.matches) {
+      for (const sourceRef of target.sources ?? []) {
+        const source = prevById.get(sourceRef.fixtureId);
+        if (source === undefined) continue;
+        const side = sourceRef.side === 'HOME' ? 'home' : 'away';
+        const id = `${source.fixtureId}:${target.fixtureId}:${side}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        explicit.push({
+          id,
+          sourceFixtureId: source.fixtureId,
+          targetFixtureId: target.fixtureId,
+          side,
+          decided: source.state === 'ended' && source.winner !== null,
+        });
+      }
+    }
+
+    if (explicit.length > 0) {
+      edges.push(...explicit);
+      continue;
+    }
+
+    if (curr.matches.length === 0) continue;
+    if (prev.matches.length === curr.matches.length * 2) {
+      for (let i = 0; i < curr.matches.length; i += 1) {
+        const homeSource = prev.matches[i * 2];
+        const awaySource = prev.matches[i * 2 + 1];
+        const target = curr.matches[i];
+        edges.push(
+          {
+            id: `${homeSource.fixtureId}:${target.fixtureId}:home`,
+            sourceFixtureId: homeSource.fixtureId,
+            targetFixtureId: target.fixtureId,
+            side: 'home',
+            decided: homeSource.state === 'ended' && homeSource.winner !== null,
+          },
+          {
+            id: `${awaySource.fixtureId}:${target.fixtureId}:away`,
+            sourceFixtureId: awaySource.fixtureId,
+            targetFixtureId: target.fixtureId,
+            side: 'away',
+            decided: awaySource.state === 'ended' && awaySource.winner !== null,
+          },
+        );
+      }
+    } else if (prev.matches.length === curr.matches.length && prev.phase === 'round12') {
+      for (let i = 0; i < curr.matches.length; i += 1) {
+        const source = prev.matches[i];
+        const target = curr.matches[i];
+        edges.push({
+          id: `${source.fixtureId}:${target.fixtureId}:away`,
+          sourceFixtureId: source.fixtureId,
+          targetFixtureId: target.fixtureId,
+          side: 'away',
+          decided: source.state === 'ended' && source.winner !== null,
+        });
+      }
+    }
+  }
+  return edges;
 }
 
 /** 칸을 쪽당 4칸씩 묶고, 한 칸의 경기가 8개를 넘으면 그 묶음에 쪽을 더해 이어서 보인다. 이어지는 칸 이름 끝에는 쪽 번호. */

@@ -260,6 +260,7 @@ const TARGET_TYPE_LABEL_MAP: Record<string, string> = {
   team: '팀',
   team_join_application: '팀 가입 신청',
   team_membership: '팀 멤버십',
+  team_recruitment: '팀원 모집',
   game: '경기',
   team_match: '팀매치',
   team_match_application: '팀매치 신청',

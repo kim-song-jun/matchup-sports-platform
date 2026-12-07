@@ -14,6 +14,7 @@ import {
   TeamRecruitmentScanService,
 } from '../../src/jobs/team-recruitment/team-recruitment-scan.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
+import { ManagedTermsRuntimeService } from '../../src/terms/managed-terms-runtime.service';
 import { createV1IntegrationApp } from '../integration/integration-app';
 
 const PREFIX = 'team-recruitment-it';
@@ -76,6 +77,7 @@ describe('팀원 모집 계약', () => {
     await prisma.v1TeamMembership.deleteMany({ where: { teamId: { in: [teamId, otherTeamId] } } });
     await prisma.v1TeamProfile.deleteMany({ where: { teamId: { in: [teamId, otherTeamId] } } });
     await prisma.v1Team.deleteMany({ where: { id: { in: [teamId, otherTeamId] } } });
+    await prisma.v1UserProfile.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.v1User.deleteMany({ where: { id: { in: userIds } } });
     await prisma.v1Region.deleteMany({ where: { id: districtId } });
     await prisma.v1Region.deleteMany({ where: { id: { in: [cityId, otherCityId] } } });
@@ -100,8 +102,22 @@ describe('팀원 모집 계약', () => {
     });
     await prisma.v1Region.create({ data: { id: districtId, parentId: cityId, code: `${PREFIX}-district-code`, name: '모집구', level: 2 } });
     await prisma.v1User.createMany({
-      data: userIds.map((id) => ({ id, email: `${id}@integration.test`, accountStatus: 'active' as const, onboardingStatus: 'completed' as const })),
+      // 휴대폰 인증 게이트가 쓰기 요청을 막는다 — 모든 사용자를 인증된 상태로 둔다.
+      data: userIds.map((id) => ({
+        id,
+        email: `${id}@integration.test`,
+        accountStatus: 'active' as const,
+        onboardingStatus: 'completed' as const,
+        phoneVerifiedAt: new Date('2026-01-01T00:00:00.000Z'),
+      })),
     });
+    await prisma.v1UserProfile.createMany({ data: userIds.map((id) => ({ userId: id, nickname: `${id}-nick` })) });
+    // 약관 재동의 게이트도 쓰기 요청을 막는다 — 지금 필수인 가입 약관에 모두 동의한 상태로 둔다.
+    const terms = app.get(ManagedTermsRuntimeService);
+    const requiredDocumentIds = (await terms.currentSignupTerms()).items
+      .filter((item) => item.requirement === 'required')
+      .map((item) => item.documentId);
+    await Promise.all(userIds.map((id) => terms.acceptSignupTerms(id, requiredDocumentIds)));
     await prisma.v1Team.createMany({
       data: [
         { id: teamId, name: '모집 테스트팀', sportId, regionId: districtId, ownerUserId: ownerId, status: 'active', memberCount: 3, managerCount: 1 },

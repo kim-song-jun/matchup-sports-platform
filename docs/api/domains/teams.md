@@ -40,7 +40,7 @@
 | POST | `/teams/:teamId/dissolve` | Yes(owner) | 팀 해체(보관) — body `{ confirmTeamName }` |
 | POST | `/teams/:teamId/restore` | Yes(owner) | 해체 30일 안 복구 |
 | GET | `/me/dissolved-teams` | Yes | 내가 팀장인 해체한 팀 목록 |
-| GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부 |
+| GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부. 취소된 신청과 끝난 대회·리그(종료·취소, 또는 마지막 날 `scheduledEndAt ?? scheduledAt` 이 오늘(KST) 이전 — 마지막 날 당일은 남는다)는 빼고 시작이 이른 순(날짜 없으면 끝) |
 | GET | `/teams/recruiting` | Optional | 팀원 모집 중인 팀 목록(필터·정렬) |
 | GET | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 설정 시트 값(꺼져 있어도 지난 포지션·문구) |
 | POST | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 시작 — body `{ positions, message? }` |

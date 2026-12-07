@@ -160,7 +160,14 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const defaultDay = pickBoardDay(days, todayKey) ?? todayKey;
   const activeDay = pickedDay ?? defaultDay;
 
-  const columnsAll = useMemo(() => buildFieldColumns(cards, activeDay, registeredFields, staffItems), [cards, activeDay, registeredFields, staffItems]);
+  const isRegularLeague = tournament.data?.kind === 'regular_league';
+  const canEditFixtureTime = canAssignOperations(role) && !isRegularLeague;
+  const canQuickEditCalendar =
+    activeDay !== null && (isRegularLeague ? role === 'PLATFORM_OPS' : canAssignOperations(role));
+  const columnsAll = useMemo(
+    () => buildFieldColumns(cards, activeDay, registeredFields, staffItems, { includeRegisteredFields: canQuickEditCalendar }),
+    [cards, activeDay, registeredFields, staffItems, canQuickEditCalendar],
+  );
   // 구장 수는 실제 구장만 센다. 구장 미정 열은 골라서 거르는 대상이 아니라 늘 보이고 늘 센다.
   const fieldColumns = columnsAll.filter((column) => column.key !== NO_FIELD_KEY);
   const noFieldColumn = columnsAll.find((column) => column.key === NO_FIELD_KEY);
@@ -210,10 +217,6 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const infoCard = infoFixtureId === null ? null : (cards.find((card) => card.fixtureId === infoFixtureId) ?? null);
   const openInfo = useCallback((card: BoardCard) => setInfoFixtureId(card.fixtureId), []);
   // 시간·구장 저장(`PATCH /admin/fixtures/:id`)은 구장 배정과 같은 두 역할만 통과한다. 정규 리그 경기는 리그 일정 화면에서 바꾼다.
-  const isRegularLeague = tournament.data?.kind === 'regular_league';
-  const canEditFixtureTime = canAssignOperations(role) && !isRegularLeague;
-  const canQuickEditCalendar =
-    activeDay !== null && (isRegularLeague ? role === 'PLATFORM_OPS' : canAssignOperations(role));
   const timeCard = timeFixtureId === null ? null : (cards.find((card) => card.fixtureId === timeFixtureId) ?? null);
   const openFixtureTime = useCallback((card: BoardCard) => setTimeFixtureId(card.fixtureId), []);
   const onEditFixtureTime = canEditFixtureTime ? openFixtureTime : undefined;
@@ -593,6 +596,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
                     nowTimeLabel={nowTimeLabel}
                     dayKey={activeDay}
                     canQuickEdit={canQuickEditCalendar}
+                    manageFieldsHref={canAssignOperations(role) ? `${liveBase}/staff` : undefined}
                     onRescheduleCard={(fixtureId, target) => void handleQuickReschedule(fixtureId, target)}
                     onSlotClick={canQuickEditCalendar ? (target) => setSlotTarget(target) : undefined}
                     renderCard={renderCalendarCard}

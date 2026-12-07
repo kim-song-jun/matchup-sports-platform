@@ -225,6 +225,7 @@ export function buildFieldColumns(
   dayKey: string | null,
   fields: readonly V1TournamentField[],
   staff: readonly V1TournamentStaffAssignment[],
+  options?: { includeRegisteredFields?: boolean },
 ): FieldColumn[] {
   if (dayKey === null) return [];
   const counts = new Map<string, number>();
@@ -238,7 +239,10 @@ export function buildFieldColumns(
   const registered = new Map(fields.map((f) => [f.id, f]));
   const orderOf = (key: string) => registered.get(key)?.sortOrder ?? Number.POSITIVE_INFINITY;
   const nameOf = (key: string) => registered.get(key)?.name ?? names.get(key) ?? '구장';
-  const fieldKeys = [...counts.keys()]
+  const registeredActiveKeys = options?.includeRegisteredFields
+    ? fields.filter((f) => f.active !== false).map((f) => f.id)
+    : [];
+  const fieldKeys = [...new Set([...counts.keys(), ...registeredActiveKeys])]
     .filter((key) => key !== NO_FIELD_KEY)
     .sort((a, b) => orderOf(a) - orderOf(b) || nameOf(a).localeCompare(nameOf(b), 'ko'));
 

@@ -1,7 +1,9 @@
 import type { GenderChoice } from '@/components/admin/tournaments/tournament-gender-choice-field';
+import type { TournamentPrizeRow } from '@/components/admin/tournaments/prize-breakdown-editor';
 import { flexibleKnockoutCounts, groupKnockoutShapes, planBracketTemplateCounts, recommendedKnockoutSize } from '@/lib/bracket-template-counts';
 import { DAY_MS, kstDatetimeLocalToIso, kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
 import { josa } from '@/lib/korean';
+import { formatPrizeRowValue, prizeCategoryOf, serializePrizeRows } from '@/lib/prize-breakdown';
 import { stagePlanCounts } from '@/lib/stage-plan';
 import { TOURNAMENT_SWITCH_MODE_OPTIONS, maxTeamsForFormat } from '@/lib/tournament-format-labels';
 import type { StagePlan, StagePool } from '@/types/stage-plan';
@@ -42,6 +44,8 @@ export const DEFAULT_GENDER_CATEGORY: GenderChoice = 'none';
 export const SERVER_DEFAULT_MAX_PLAYERS = 10;
 export const TEAM_COUNT_MIN = 2;
 export const TEAM_COUNT_MAX = 64;
+export const PRIZE_POOL_MAX = 2_147_483_647;
+export const PRIZE_SUMMARY_MAX_LENGTH = 500;
 const GENDER_QUOTA_MAX = 50;
 const DEADLINE_SUGGEST_DAYS = 3;
 const STAGED_POOL_MAX_TEAMS = 8;
@@ -59,6 +63,9 @@ export type CreateFormState = {
   genderMaxMale: string;
   genderMinFemale: string;
   genderMaxFemale: string;
+  prizePool: string;
+  prizeSummary: string;
+  prizeRows: TournamentPrizeRow[];
 };
 
 export function initialCreateFormState(format: CreateFormatChoice = 'group_knockout'): CreateFormState {
@@ -75,15 +82,28 @@ export function initialCreateFormState(format: CreateFormatChoice = 'group_knock
     genderMaxMale: '',
     genderMinFemale: '',
     genderMaxFemale: '',
+    prizePool: '',
+    prizeSummary: '',
+    prizeRows: [],
   };
 }
 
 export type CreateFormAction =
   | {
       type: 'set-field';
-      field: 'sportId' | 'title' | 'teamCount' | 'genderMinMale' | 'genderMaxMale' | 'genderMinFemale' | 'genderMaxFemale';
+      field:
+        | 'sportId'
+        | 'title'
+        | 'teamCount'
+        | 'genderMinMale'
+        | 'genderMaxMale'
+        | 'genderMinFemale'
+        | 'genderMaxFemale'
+        | 'prizePool'
+        | 'prizeSummary';
       value: string;
     }
+  | { type: 'set-prize-rows'; rows: TournamentPrizeRow[] }
   | { type: 'set-format'; value: CreateFormatChoice }
   | { type: 'set-gender'; value: GenderChoice }
   | { type: 'set-scheduled-at'; value: string }
@@ -94,6 +114,8 @@ export function createFormReducer(state: CreateFormState, action: CreateFormActi
   switch (action.type) {
     case 'set-field':
       return { ...state, [action.field]: action.value };
+    case 'set-prize-rows':
+      return { ...state, prizeRows: action.rows };
     case 'set-format':
       return { ...state, format: action.value };
     case 'set-gender':
@@ -131,7 +153,8 @@ export type CreateErrorField =
   | 'genderMaxMale'
   | 'genderMinFemale'
   | 'genderMaxFemale'
-  | 'genderQuota';
+  | 'genderQuota'
+  | 'prizePool';
 export type CreateFormErrors = Partial<Record<CreateErrorField, string>>;
 
 const ERROR_FIELD_ORDER: readonly CreateErrorField[] = [
@@ -145,6 +168,7 @@ const ERROR_FIELD_ORDER: readonly CreateErrorField[] = [
   'genderMinFemale',
   'genderMaxFemale',
   'genderQuota',
+  'prizePool',
 ];
 
 const ERROR_FIELD_LABELS: Record<CreateErrorField, string> = {
@@ -158,6 +182,7 @@ const ERROR_FIELD_LABELS: Record<CreateErrorField, string> = {
   genderMinFemale: '여성 최소 인원',
   genderMaxFemale: '여성 최대 인원',
   genderQuota: '남녀 인원',
+  prizePool: '총상금',
 };
 
 export function validateCreateForm(state: CreateFormState): CreateFormErrors {
@@ -185,6 +210,12 @@ export function validateCreateForm(state: CreateFormState): CreateFormErrors {
   }
 
   if (state.genderCategory === 'mixed') validateGenderQuota(state, errors);
+  if (state.prizePool.trim()) {
+    const pool = parseInteger(state.prizePool.trim());
+    if (pool === null || pool < 1 || pool > PRIZE_POOL_MAX) {
+      errors.prizePool = `총상금은 1~${PRIZE_POOL_MAX.toLocaleString('ko-KR')}원 사이의 정수로 입력해 주세요.`;
+    }
+  }
   return errors;
 }
 
@@ -245,6 +276,20 @@ export function buildCreatePayload(state: CreateFormState): V1CreateTournamentPa
       if (value !== null) payload[field] = value;
     }
   }
+
+  const prizePool = parseInteger(state.prizePool.trim());
+  if (prizePool !== null && prizePool > 0) payload.prizePool = prizePool;
+  const prizeSummary = state.prizeSummary.trim();
+  if (prizeSummary) payload.prizeSummary = prizeSummary;
+  const prizeBreakdown = serializePrizeRows(
+    state.prizeRows.map((row) => ({
+      label: row.label,
+      category: prizeCategoryOf(row),
+      amount: formatPrizeRowValue(row.value),
+    })),
+  );
+  if (prizeBreakdown) payload.prizeBreakdown = prizeBreakdown;
+
   return payload;
 }
 

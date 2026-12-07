@@ -13,7 +13,7 @@ import { V1_DEFAULT_PROMOTION_RULE, type V1PromotionRule } from '@/types/league-
 
 const inputClass =
   'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
-const labelClass = 'mb-2 block text-sm font-semibold text-[var(--text-strong)]';
+const labelClass = 'mb-2 block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]';
 
 export default function AdminLeagueSeriesNewPage() {
   const router = useRouter();
@@ -132,7 +132,7 @@ export default function AdminLeagueSeriesNewPage() {
                   { value: '3', label: '3개 (1부 · 2부 · 3부)' },
                 ]}
               />
-              <p className="mt-1 text-xs text-[var(--text-muted)]">
+              <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 티어가 많을수록 리그당 팀이 줄어요.
               </p>
             </div>

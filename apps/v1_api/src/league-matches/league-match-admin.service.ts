@@ -21,6 +21,7 @@ import { V1AuthUser } from '../auth/v1-auth-user';
 import { NotificationsService } from '../notifications/notifications.service';
 import { leagueCompetitionConfig } from './league-competition-config';
 import {
+  cascadeCancelTeamMatchSchedulesBatchInTx,
   cascadeCancelTeamMatchSchedulesInTx,
   syncTeamMatchScheduleInTx,
 } from '../team-schedules/team-schedules.service';
@@ -345,7 +346,7 @@ export class LeagueMatchAdminService {
     user: V1AuthUser,
     seriesId?: string,
     visibility?: 'public' | 'hidden',
-    filters: { q?: string; status?: LeagueListStatusFilter } = {},
+    filters: { q?: string; status?: LeagueListStatusFilter; limit?: number } = {},
   ) {
     await this.adminContext.getActiveAdmin(user.id);
     const q = filters.q?.trim();
@@ -408,20 +409,23 @@ export class LeagueMatchAdminService {
     const visible = filters.status
       ? listable.filter((row) => leagueListStatusKey(row.status) === filters.status)
       : listable;
+    const limited = filters.limit !== undefined ? visible.slice(0, filters.limit) : visible;
     // 대진 수는 따로 센다. `V1TeamMatch.leagueId` 는 아직 레거시 테이블을 가리켜
     // (`V1Tournament` 쪽 relation 이 없다) `_count` 로 함께 셀 수 없다 — 그 FK 재타깃은
     // BE-5 ④ drop 의 몫이다. id 는 두 축이 같으므로 leagueId 로 그대로 묶인다.
-    const fixtureCounts = await this.prisma.v1TeamMatch.groupBy({
-      by: ['leagueId'],
-      where: { leagueId: { in: visible.map((row) => row.id) }, deletedAt: null },
-      _count: { _all: true },
-    });
+    const fixtureCounts = limited.length > 0
+      ? await this.prisma.v1TeamMatch.groupBy({
+          by: ['leagueId'],
+          where: { leagueId: { in: limited.map((row) => row.id) }, deletedAt: null },
+          _count: { _all: true },
+        })
+      : [];
     const fixtureCountByLeagueId = new Map(
       fixtureCounts.map((row) => [row.leagueId, row._count._all]),
     );
     return {
       summary: { total: listable.length, byStatus },
-      items: visible.map((row) => ({
+      items: limited.map((row) => ({
         leagueId: row.id,
         title: row.title,
         isPublic: row.isPublic,
@@ -2326,19 +2330,17 @@ export class LeagueMatchAdminService {
         }
       }
 
-      const notices: Array<{ id: string; title: string; hostTeamId: string | null; approvedApplicantTeamId: string | null }> = [];
-      for (const fixture of existing) {
-        if (fixture.status === 'cancelled') continue;
-        await this.cancelLeagueFixtureRowInTx(tx, fixture.id, RESET_FIXTURES_CANCEL_REASON);
-        if (!isUnfilledSlotFixture({ ...fixture, leagueId })) {
-          notices.push({
-            id: fixture.id,
-            title: fixture.title,
-            hostTeamId: fixture.hostTeamId,
-            approvedApplicantTeamId: fixture.approvedApplicantTeamId,
-          });
-        }
-      }
+      const uncancelled = existing.filter((fixture) => fixture.status !== 'cancelled');
+      const uncancelledIds = uncancelled.map((fixture) => fixture.id);
+      const notices = uncancelled
+        .filter((fixture) => !isUnfilledSlotFixture({ ...fixture, leagueId }))
+        .map((fixture) => ({
+          id: fixture.id,
+          title: fixture.title,
+          hostTeamId: fixture.hostTeamId,
+          approvedApplicantTeamId: fixture.approvedApplicantTeamId,
+        }));
+      await this.cancelLeagueFixtureRowsBatchInTx(tx, uncancelledIds, RESET_FIXTURES_CANCEL_REASON);
       if (existing.length > 0) {
         await tx.v1TeamMatch.updateMany({
           where: { id: { in: existing.map((fixture) => fixture.id) }, deletedAt: null },
@@ -3304,6 +3306,33 @@ export class LeagueMatchAdminService {
       data: { status: 'cancelled', cancelledAt: new Date(), homeSlotId: null, awaySlotId: null },
     });
     return this.cascadeCancelFixtureInTx(tx, teamMatchId, reason);
+  }
+
+  /** resetFixtures 등 다건 대진 취소를 한 번의 updateMany 묶음으로 처리한다. */
+  private async cancelLeagueFixtureRowsBatchInTx(
+    tx: Prisma.TransactionClient,
+    teamMatchIds: readonly string[],
+    reason: string,
+  ): Promise<number> {
+    if (teamMatchIds.length === 0) return 0;
+    const ids = [...teamMatchIds];
+    const now = new Date();
+    // 원정 자리가 비어 있던 경기는 공개된 적이 없다 - 홈 팀도 비워야 공개 게이트의 취소 절이 계속 가린다.
+    // 아래 updateMany 가 awaySlotId 를 지우므로 반드시 먼저 실행한다.
+    await tx.v1TeamMatch.updateMany({
+      where: { id: { in: ids }, awaySlotId: { not: null }, approvedApplicantTeamId: null },
+      data: { hostTeamId: null },
+    });
+    await tx.v1TeamMatch.updateMany({
+      where: { id: { in: ids } },
+      data: { status: 'cancelled', cancelledAt: now, homeSlotId: null, awaySlotId: null },
+    });
+    const rejected = await tx.v1TeamMatchApplication.updateMany({
+      where: { teamMatchId: { in: ids }, status: 'requested' },
+      data: { status: 'rejected', reviewedAt: now },
+    });
+    await cascadeCancelTeamMatchSchedulesBatchInTx(tx, ids, reason);
+    return rejected.count;
   }
 
   // cancelFixture()·regenerateFixtures() 공용 취소 후처리. team-matches.service.ts의

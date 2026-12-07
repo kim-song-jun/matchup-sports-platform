@@ -12,6 +12,9 @@
  * 생겼다" 는 증명되지 않는다. 가짜 tx 는 호출된 statement 를 전부 기록해 참가자당 statement
  * 수도 같은 하네스에서 센다.
  */
+import 'reflect-metadata';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { Prisma, V1GameSideKey, V1GameSourceType } from '@prisma/client';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AdminContextService } from '../common/admin-context.service';
@@ -22,6 +25,8 @@ import type { OperationAuditWriterService } from '../common/audit/operation-audi
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { leagueActiveRegistrationWhere } from './league-active-registration';
+import { syncLeagueFixtureWeekTitles } from './league-fixture-creation';
+import { AdminLeagueListQueryDto, LeagueMatchAdminController } from './league-match-admin.controller';
 import { LeagueMatchAdminService } from './league-match-admin.service';
 import { TournamentStaffAccessService } from '../tournaments/staff/tournament-staff-access.service';
 import { teamMembershipCountFake, teamProfileGenderRuleFake, type FakeTeamMember } from '../../test/helpers/team-membership-gender-fake';
@@ -2175,5 +2180,185 @@ describe('LeagueMatchAdminService.list — 검색어·상태 칩', () => {
     const where = findMany.mock.calls[0][0].where;
     expect(where).not.toHaveProperty('OR');
     expect(where).not.toHaveProperty('status');
+  });
+
+  it('limit을 주면 items와 groupBy 대상 id를 자르면서도 summary.total과 byStatus는 전체 기준으로 유지한다', async () => {
+    const { service, groupBy } = createService();
+    const result = await service.list(adminUser, undefined, undefined, { limit: 3 });
+
+    expect(result.items.map((item) => item.leagueId)).toEqual(['l-draft', 'l-open', 'l-closed']);
+    expect(groupBy).toHaveBeenCalledTimes(1);
+    expect(groupBy.mock.calls[0][0].where.leagueId).toEqual({ in: ['l-draft', 'l-open', 'l-closed'] });
+    expect(result.summary).toEqual({
+      total: 8,
+      byStatus: { draft: 1, open: 1, closed: 1, in_progress: 2, completed: 2, on_hold: 1 },
+    });
+  });
+
+  it('limit과 status 필터를 함께 쓰면 status 필터 뒤 슬라이스만 groupBy로 센다', async () => {
+    const { service, groupBy } = createService();
+    const result = await service.list(adminUser, undefined, undefined, { status: 'in_progress', limit: 1 });
+
+    expect(result.items.map((item) => item.leagueId)).toEqual(['l-live-1']);
+    expect(groupBy).toHaveBeenCalledTimes(1);
+    expect(groupBy.mock.calls[0][0].where.leagueId).toEqual({ in: ['l-live-1'] });
+    expect(result.summary.byStatus.in_progress).toBe(2);
+  });
+
+  it('AdminLeagueListQueryDto: limit 1..200은 통과하고 0·201은 거절하며 컨트롤러가 서비스로 넘긴다', async () => {
+    const valid = plainToInstance(AdminLeagueListQueryDto, { limit: '200' });
+    await expect(validate(valid)).resolves.toHaveLength(0);
+    expect(valid.limit).toBe(200);
+
+    await expect(validate(plainToInstance(AdminLeagueListQueryDto, { limit: '0' }))).resolves.not.toHaveLength(0);
+    await expect(validate(plainToInstance(AdminLeagueListQueryDto, { limit: '201' }))).resolves.not.toHaveLength(0);
+
+    const mockService = { list: jest.fn().mockResolvedValue({ summary: { total: 0, byStatus: {} }, items: [] }) };
+    const controller = new LeagueMatchAdminController(mockService as unknown as LeagueMatchAdminService);
+    await controller.list(adminUser, { q: '가을', status: 'open', limit: 50 });
+    expect(mockService.list).toHaveBeenCalledWith(adminUser, undefined, undefined, { q: '가을', status: 'open', limit: 50 });
+  });
+});
+
+describe('syncLeagueFixtureWeekTitles — 배치 업데이트 및 N+1 일정 조회 제거', () => {
+  it('변경된 경기를 제목별로 묶어 updateMany하고, 팀 일정은 findMany 1회 + 페이로드 묶음별 updateMany로 동기화한다', async () => {
+    const d1 = new Date('2026-11-14T01:00:00.000Z');
+    const d1End = new Date('2026-11-14T02:00:00.000Z');
+    const d2 = new Date('2026-11-28T01:00:00.000Z');
+    const d2End = new Date('2026-11-28T02:00:00.000Z');
+    const tx = {
+      v1TeamMatch: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'm1', title: '가을리그 2주차', startAt: d1, endAt: d1End },
+          { id: 'm2', title: '가을리그 2주차', startAt: d1, endAt: d1End },
+          { id: 'm3', title: '가을리그 3주차', startAt: d2, endAt: d2End },
+        ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+        update: jest.fn(),
+      },
+      v1TeamSchedule: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 's1', teamMatchId: 'm1', title: '가을리그 2주차', startAt: d1, endAt: d1End },
+          { id: 's2', teamMatchId: 'm1', title: '가을리그 2주차', startAt: d1, endAt: d1End },
+          { id: 's3', teamMatchId: 'm2', title: '가을리그 2주차', startAt: d1, endAt: d1End },
+          // m3 has no SCHEDULED team schedules
+        ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 3 }),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'league-1' }]),
+    };
+
+    await syncLeagueFixtureWeekTitles(tx as never, 'league-1');
+
+    expect(tx.v1TeamMatch.update).not.toHaveBeenCalled();
+    expect(tx.v1TeamMatch.updateMany).toHaveBeenCalledTimes(2);
+    expect(tx.v1TeamMatch.updateMany).toHaveBeenNthCalledWith(1, { where: { id: { in: ['m1', 'm2'] } }, data: { title: '가을리그 1주차' } });
+    expect(tx.v1TeamMatch.updateMany).toHaveBeenNthCalledWith(2, { where: { id: { in: ['m3'] } }, data: { title: '가을리그 2주차' } });
+
+    expect(tx.v1TeamSchedule.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.v1TeamSchedule.findMany).toHaveBeenCalledWith({
+      where: { teamMatchId: { in: ['m1', 'm2', 'm3'] }, state: 'SCHEDULED' },
+      select: { id: true, teamMatchId: true, title: true, startAt: true, endAt: true },
+    });
+    expect(tx.v1TeamSchedule.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.v1TeamSchedule.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['s1', 's2', 's3'] }, state: 'SCHEDULED' },
+      data: { title: '가을리그 1주차', startAt: d1, endAt: d1End, version: { increment: 1 } },
+    });
+  });
+});
+
+describe('LeagueMatchAdminService.resetFixtures — 배치 취소 및 알림 필터', () => {
+  it('미취소 경기들만 배치 취소하고 빈 자리 경기는 hostTeamId를 비우며 알림은 채워진 미취소 경기에만 발송한다', async () => {
+    const existing = [
+      { id: 'tm-filled', status: 'matched', title: '1주차 1경기', hostTeamId: 'team-a', approvedApplicantTeamId: 'team-b', homeSlotId: 's1', awaySlotId: 's2' },
+      { id: 'tm-unfilled', status: 'matched', title: '1주차 2경기', hostTeamId: 'team-a', approvedApplicantTeamId: null, homeSlotId: 's3', awaySlotId: 's4' },
+      { id: 'tm-cancelled', status: 'cancelled', title: '1주차 3경기', hostTeamId: 'team-a', approvedApplicantTeamId: 'team-c', homeSlotId: 's5', awaySlotId: 's6' },
+    ];
+    const tx = {
+      $queryRaw: jest.fn().mockImplementation(async (strings: TemplateStringsArray) => {
+        const sql = strings.join('?');
+        if (sql.includes('FROM "v1_tournaments"')) return [{ id: 'league-1' }];
+        if (sql.includes('FROM v1_games')) return [{ state: 'SCHEDULED', currentOfficialRevisionId: null, revisionCount: 0 }];
+        return [];
+      }),
+      v1Tournament: { findFirst: jest.fn().mockResolvedValue({ id: 'league-1', status: 'open' }) },
+      v1TeamMatch: {
+        findMany: jest.fn().mockResolvedValue(existing),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        update: jest.fn(),
+      },
+      v1TeamMatchApplication: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      v1TeamSchedule: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'sched-1' }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      v1ScheduleGuestRecruitment: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      v1TournamentSlot: { deleteMany: jest.fn().mockResolvedValue({ count: 6 }) },
+      v1TournamentGroup: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn() },
+      v1Team: { findMany: jest.fn().mockResolvedValue([{ id: 'team-a', name: 'A팀' }, { id: 'team-b', name: 'B팀' }]) },
+      v1TeamMembership: { findMany: jest.fn().mockResolvedValue([{ userId: 'u-1' }]) },
+    };
+    const prisma = { ...tx, $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) };
+    const adminContext = {
+      getMutationAdmin: jest.fn().mockResolvedValue({ id: 'admin-1', userId: adminUser.id, adminRole: 'ops' }),
+      logAdminAction: jest.fn().mockResolvedValue(undefined),
+    };
+    const notifications = { emitToManyDeferred: jest.fn() };
+    const service = new LeagueMatchAdminService(prisma as never, adminContext as never, {} as never, notifications as never);
+
+    const res = await service.resetFixtures(adminUser, 'league-1');
+
+    expect(res).toEqual({
+      leagueId: 'league-1',
+      deletedCount: 3,
+      deletedFixtures: 3,
+      deletedSlots: 6,
+      deletedGroups: 0,
+    });
+    expect(tx.v1TeamMatch.update).not.toHaveBeenCalled();
+    // 1) hostTeamId clear on unfilled uncancelled ids, 2) status=cancelled on uncancelled ids, 3) deletedAt on all existing ids
+    expect(tx.v1TeamMatch.updateMany).toHaveBeenCalledTimes(3);
+    expect(tx.v1TeamMatch.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: { in: ['tm-filled', 'tm-unfilled'] }, awaySlotId: { not: null }, approvedApplicantTeamId: null },
+      data: { hostTeamId: null },
+    });
+    expect(tx.v1TeamMatch.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { id: { in: ['tm-filled', 'tm-unfilled'] } },
+      data: { status: 'cancelled', cancelledAt: expect.any(Date), homeSlotId: null, awaySlotId: null },
+    });
+    expect(tx.v1TeamMatch.updateMany).toHaveBeenNthCalledWith(3, {
+      where: { id: { in: ['tm-filled', 'tm-unfilled', 'tm-cancelled'] }, deletedAt: null },
+      data: { deletedAt: expect.any(Date), homeSlotId: null, awaySlotId: null },
+    });
+    expect(tx.v1TeamMatchApplication.updateMany).toHaveBeenCalledWith({
+      where: { teamMatchId: { in: ['tm-filled', 'tm-unfilled'] }, status: 'requested' },
+      data: { status: 'rejected', reviewedAt: expect.any(Date) },
+    });
+    expect(tx.v1TeamSchedule.findMany).toHaveBeenCalledWith({
+      where: { teamMatchId: { in: ['tm-filled', 'tm-unfilled'] }, state: 'SCHEDULED' },
+      select: { id: true },
+    });
+    expect(tx.v1TeamSchedule.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['sched-1'] }, state: 'SCHEDULED' },
+      data: { state: 'CANCELLED', cancelReason: '운영자가 리그 일정을 초기화하면서 취소했어요.', version: { increment: 1 } },
+    });
+    expect(tx.v1ScheduleGuestRecruitment.updateMany).toHaveBeenCalledWith({
+      where: { scheduleId: { in: ['sched-1'] }, state: 'OPEN' },
+      data: { state: 'CLOSED', version: { increment: 1 } },
+    });
+    // Only tm-filled (teams A and B) triggers cancellation notices, not tm-unfilled or tm-cancelled.
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(tx.v1Team.findMany).toHaveBeenCalledWith({
+      where: { id: { in: ['team-a', 'team-b'] } },
+      select: { id: true, name: true },
+    });
+    expect(notifications.emitToManyDeferred).toHaveBeenCalledTimes(2);
+    expect(notifications.emitToManyDeferred).toHaveBeenCalledWith(
+      expect.any(Function),
+      'league_fixture_cancelled',
+      'league-1',
+      '"1주차 1경기 · A팀 vs B팀" 대진이 취소됐어요. 사유: 운영자가 리그 일정을 초기화하면서 취소했어요.',
+    );
   });
 });

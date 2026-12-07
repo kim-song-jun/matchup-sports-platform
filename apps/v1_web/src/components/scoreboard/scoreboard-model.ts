@@ -8,6 +8,7 @@ import { toKstDateString } from '@/lib/kst-calendar';
 import { josa } from '@/lib/korean';
 import { matchOutcomeReasonLabel, toDisplayableOutcomeReason } from '@/lib/match-outcome';
 import { isKnockoutPhase, tournamentRoundLabel } from '@/lib/tournament-round-label';
+import type { ScoreboardOptionKey } from '@/lib/scoreboard-route';
 import type { V1TournamentDetail, V1TournamentFixture } from '@/types/api';
 import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
 
@@ -437,13 +438,17 @@ function winnerOf(
   return null;
 }
 
+function bracketSideName(teamName: string | null | undefined): string {
+  return !present(teamName) || teamName === 'TBD' ? 'TBD' : teamName;
+}
+
 /** 일정 응답이 더 자주 갱신되므로 상태·이름은 일정 쪽 경기를 먼저 보고, 끝난 경기의 점수는 상세의 결과를 먼저 본다. */
 function bracketMatch(fixture: V1TournamentFixture, entry: PublicScheduleEntry | undefined): BracketMatch | null {
   const status = entry?.status ?? fixture.liveStatus;
   if (status === 'cancelled') return null;
   const names = entry
-    ? { home: sideName(entry, 'home'), away: sideName(entry, 'away') }
-    : { home: teamLabel(fixture.homeTeamName, fixture.homeSlotLabel), away: teamLabel(fixture.awayTeamName, fixture.awaySlotLabel) };
+    ? { home: bracketSideName(entry.home?.teamName), away: bracketSideName(entry.away?.teamName) }
+    : { home: bracketSideName(fixture.homeTeamName), away: bracketSideName(fixture.awayTeamName) };
   const base = { fixtureId: fixture.id, ...names };
   const published = entry === undefined ? null : visibleScore(entry);
   if (status === 'live') return { ...base, state: 'live', score: published, penalties: null, winner: null };
@@ -564,4 +569,52 @@ function leaguePages(detail: RightPanelDetail, input: RightPanelInput, liveKeys:
 export function rightPanelPages(detail: RightPanelDetail, input: RightPanelInput): RightPanelPage[] {
   const liveKeys = liveTeamKeysOf(input.entries);
   return scoreboardKindOf(detail) === 'league' ? leaguePages(detail, input, liveKeys) : tournamentPages(detail, input, liveKeys);
+}
+
+export type ScoreboardScopeDetail = Pick<V1TournamentDetail, 'kind' | 'groups' | 'sport'> & {
+  showTeamFouls?: boolean;
+};
+
+/**
+ * 대회·리그가 실제로 공개·지원하는 전광판 표시 항목만 남긴다.
+ * - 순위·골득실: 순위 행이 있거나 리그 또는 조별리그(비결선 조)가 있을 때(상세 미확보 시 기본 포함).
+ * - 팀 파울: 풋살(또는 실제 경기 데이터에 `teamFouls` 가 있을 때), 단 대회 설정이 끄고 실제 데이터도 없으면 제외.
+ * - 진행 중·종료 경기의 점수가 모두 비공개(`unavailable`)이거나 전 경기가 `status_only` 면 점수·시계 의존 항목(파울·경고/퇴장·득점자·시계) 제외.
+ */
+export function availableScoreboardOptions(input: {
+  detail?: ScoreboardScopeDetail | null;
+  standings?: readonly PublicStandingRow[] | null;
+  entries?: readonly PublicScheduleEntry[] | null;
+}): ScoreboardOptionKey[] {
+  const detail = input.detail ?? null;
+  const standings = input.standings ?? null;
+  const entries = input.entries ?? null;
+
+  const active = entries ? activeEntries(entries) : [];
+  const started = active.filter((entry) => entry.status === 'live' || entry.status === 'ended');
+  const scoresWithheld =
+    (started.length > 0 && started.every((entry) => entry.scoreStatus === 'unavailable')) ||
+    (active.length > 0 && active.every((entry) => entry.visibilityMode === 'status_only'));
+
+  const hasStandings =
+    (standings?.length ?? 0) > 0 ||
+    (detail !== null
+      ? scoreboardKindOf(detail) === 'league' ||
+        (Array.isArray(detail.groups) ? detail.groups.some((group) => !isKnockoutPhase(group.phase)) : true)
+      : true);
+
+  const hasAnyTeamFouls = active.some((entry) => entry.teamFouls != null);
+  const hasLive = active.some((entry) => entry.status === 'live');
+  const sportCode = detail?.sport?.code;
+  const foulsAllowedBySetting = detail?.showTeamFouls !== false;
+  const hasFouls =
+    !scoresWithheld &&
+    (hasAnyTeamFouls ||
+      (foulsAllowedBySetting && (sportCode !== undefined ? sportCode === 'futsal' : !hasLive)));
+
+  const keys: ScoreboardOptionKey[] = [];
+  if (hasStandings) keys.push('standing');
+  if (hasFouls) keys.push('fouls');
+  if (!scoresWithheld) keys.push('cards', 'scorers', 'clock');
+  return keys;
 }

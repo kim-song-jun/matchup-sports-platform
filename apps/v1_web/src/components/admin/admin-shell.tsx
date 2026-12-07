@@ -240,7 +240,7 @@ function NavBadge({ count }: { count: number }) {
 /** 데스크톱 사이드바와 모바일 서랍이 같이 쓴다. 선택은 한쪽 색 띠가 아니라 옅은 배경으로 표시한다. */
 function sidebarLinkClass(active: boolean, collapsed = false): string {
   return [
-    'tm-admin-sidebar-link mx-2 flex min-h-[44px] items-center rounded-lg py-2 text-sm transition-colors',
+    'tm-admin-sidebar-link mx-2 flex min-h-[44px] items-center rounded-lg py-2 text-[length:var(--font-size-body-sm)] transition-colors',
     collapsed ? 'justify-center px-2' : 'gap-3 px-2',
     'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
     active

@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { Prisma, V1GameSourceType, type V1TournamentGroup, type V1TournamentGroupPhase } from '@prisma/client';
-import { writeAdminActionLog, type V1TournamentManager } from '../common/admin-context.service';
-import { cascadeCancelTeamMatchSchedulesInTx } from '../team-schedules/team-schedules.service';
+import { Prisma, V1GameSourceType, type V1CompetitionKind, type V1TournamentGroup, type V1TournamentGroupPhase } from '@prisma/client';
+import { writeAdminActionLog, writeAdminActionLogsBatch, type V1TournamentManager } from '../common/admin-context.service';
+import { cascadeCancelTeamMatchSchedulesBatchInTx, cascadeCancelTeamMatchSchedulesInTx } from '../team-schedules/team-schedules.service';
+import { lockCompetitionFixtureRows } from './competition-config/tournament-competition-config';
 import { canonicalGameCommandPayloadHash, type GamesService } from '../games/games.service';
 import {
   fairPlayByRegistrationFromGroups,
@@ -428,6 +430,140 @@ export async function softDeleteTournamentFixtureInTx(tx: Tx, admin: V1Tournamen
 }
 
 /**
+ * 시작 전 경기들을 배치로 소프트 삭제한다(Game·감사 이력 보존, 자리 연결 해제, round 키 해제).
+ * 호출자가 이미 `orderFixturesForTeardown` 으로 하류 → 상류 순서와 비순환을 검증한 뒤 넘긴다.
+ */
+export async function softDeleteTournamentFixturesBatchInTx(
+  tx: Tx,
+  admin: V1TournamentManager,
+  tournamentId: string,
+  tournamentKind: V1CompetitionKind | null,
+  orderedFixtureIds: readonly string[],
+): Promise<void> {
+  if (orderedFixtureIds.length === 0) return;
+  await lockCompetitionFixtureRows(tx, tournamentKind, tournamentId);
+  const canonicals = await tx.v1TournamentMatchDetails.findMany({
+    where: { teamMatchId: { in: [...orderedFixtureIds] } },
+    include: { tournament: true, teamMatch: { include: { game: true } } },
+  });
+  const byId = new Map(canonicals.map((row) => [row.teamMatchId, row]));
+  for (const fixtureId of orderedFixtureIds) {
+    const canonical = byId.get(fixtureId);
+    if (!canonical || canonical.teamMatch.deletedAt !== null) {
+      throw new NotFoundException({ code: 'FIXTURE_NOT_FOUND', message: '경기를 찾을 수 없어요.' });
+    }
+    const game = canonical.teamMatch.game;
+    if (!game || game.sourceType !== V1GameSourceType.TEAM_MATCH) {
+      throw new ConflictException({ code: 'TOURNAMENT_MATCH_GAME_MISSING', message: '대회 경기의 정본 TeamMatch 게임을 찾을 수 없어요.' });
+    }
+    if (game.currentOfficialRevisionId !== null) {
+      throw new ConflictException({ code: 'FIXTURE_HAS_RESULT', message: '결과가 기록된 경기는 삭제할 수 없어요.' });
+    }
+    if (
+      !['draft', 'open', 'closed', 'in_progress'].includes(canonical.tournament.status) ||
+      game.state !== 'SCHEDULED' ||
+      canonical.teamMatch.status !== 'matched'
+    ) {
+      throw new ConflictException({
+        code: 'FIXTURE_ALREADY_STARTED',
+        message: '종료·취소되지 않은 대회의 아직 시작하지 않은 경기만 삭제할 수 있어요.',
+      });
+    }
+  }
+  const externalLinked = await tx.v1TournamentMatchAdvancementEdge.findMany({
+    where: { sourceTeamMatchId: { in: [...orderedFixtureIds] }, targetTeamMatchId: { notIn: [...orderedFixtureIds] } },
+    include: { target: { include: { teamMatch: { include: { game: true } } } } },
+  });
+  if (
+    externalLinked.some(
+      (edge) =>
+        edge.target.homeRegistrationId !== null ||
+        edge.target.awayRegistrationId !== null ||
+        edge.target.teamMatch.game?.state !== 'SCHEDULED' ||
+        edge.target.teamMatch.game.currentOfficialRevisionId !== null,
+    )
+  ) {
+    throw new ConflictException({
+      code: 'FIXTURE_DOWNSTREAM_ASSIGNED',
+      message: '연결된 다음 경기의 팀 배정을 먼저 해제해 주세요. 시작된 다음 경기가 있으면 삭제할 수 없어요.',
+    });
+  }
+  const externalChildren = await tx.v1TournamentMatchDetails.findMany({
+    where: {
+      parentTeamMatchId: { in: [...orderedFixtureIds] },
+      teamMatchId: { notIn: [...orderedFixtureIds] },
+      teamMatch: { deletedAt: null },
+    },
+    select: { teamMatchId: true },
+  });
+  if (externalChildren.length > 0) {
+    throw new ConflictException({ code: 'FIXTURE_HAS_CHILDREN', message: '연결된 하위 경기를 먼저 삭제해 주세요.' });
+  }
+
+  const gameIds = orderedFixtureIds.map((fixtureId) => byId.get(fixtureId)!.teamMatch.game!.id);
+  const deletedAt = new Date();
+  const teardownToken = randomUUID();
+  await cascadeCancelTeamMatchSchedulesBatchInTx(tx, orderedFixtureIds, 'admin_bracket_deleted_before_start');
+  await tx.v1Game.updateMany({ where: { id: { in: gameIds } }, data: { state: 'CANCELLED', version: { increment: 1 } } });
+  await tx.v1GameVisibilityPolicy.updateMany({
+    where: { gameId: { in: gameIds } },
+    data: { mode: 'STATUS_ONLY', lineupAt: null, version: { increment: 1 } },
+  });
+  await tx.v1TeamMatch.updateMany({
+    where: { id: { in: [...orderedFixtureIds] } },
+    data: { status: 'archived', deletedAt, homeSlotId: null, awaySlotId: null },
+  });
+  await tx.v1TournamentMatchAdvancementEdge.deleteMany({
+    where: { OR: [{ sourceTeamMatchId: { in: [...orderedFixtureIds] } }, { targetTeamMatchId: { in: [...orderedFixtureIds] } }] },
+  });
+  // 라운드별로 묶어 round/number/leg 유니크 키를 해제한다(teardown 내 원래 조합은 서로 다르므로 같은 접미사를 써도 유일하다).
+  const idsByRound = new Map<string, string[]>();
+  for (const fixtureId of orderedFixtureIds) {
+    const round = byId.get(fixtureId)!.round;
+    const bucket = idsByRound.get(round);
+    if (bucket) bucket.push(fixtureId);
+    else idsByRound.set(round, [fixtureId]);
+  }
+  for (const [round, ids] of idsByRound) {
+    await tx.v1TournamentMatchDetails.updateMany({
+      where: { teamMatchId: { in: ids } },
+      data: { groupId: null, parentTeamMatchId: null, round: `${round}:deleted:${teardownToken}` },
+    });
+  }
+  await tx.v1StatusChangeLog.createMany({
+    data: orderedFixtureIds.map((fixtureId) => ({
+      targetType: 'team_match',
+      targetId: fixtureId,
+      fromStatus: byId.get(fixtureId)!.teamMatch.status,
+      toStatus: 'archived',
+      actorType: admin.id === null ? 'user' : 'admin',
+      actorUserId: admin.userId,
+      reason: 'admin_bracket_deleted_before_start',
+    })),
+  });
+  await writeAdminActionLogsBatch(
+    tx,
+    admin,
+    orderedFixtureIds.map((fixtureId) => {
+      const canonical = byId.get(fixtureId)!;
+      return {
+        action: 'tournament.bracket.fixture.delete',
+        targetType: 'team_match',
+        targetId: fixtureId,
+        beforeJson: {
+          tournamentId: canonical.tournamentId,
+          groupId: canonical.groupId,
+          round: canonical.round,
+          fixtureNumber: canonical.fixtureNumber,
+          legNumber: canonical.legNumber,
+        },
+        afterJson: { deleted: true, gameId: canonical.teamMatch.game!.id, state: 'CANCELLED' },
+      };
+    }),
+  );
+}
+
+/**
  * 조 삭제. 실제 팀 배정·경기·참조된 자리는 보호하고, 비어 있는 미사용 템플릿 자리와 고아 편성만 정리한다.
  * 호출자가 대회 advisory lock 을 잡는다.
  */
@@ -476,6 +612,49 @@ export async function deleteTournamentGroupInTx(tx: Tx, admin: V1TournamentManag
     beforeJson: { name: group.name, phase: group.phase },
     ...(unusedSlots ? { afterJson: { removedUnusedSlotIds: slots.map((slot) => slot.id), removedOrphanGroupTeamCount: orphanEnrollment ? group._count.groupTeams : 0 } } : {}),
   });
+}
+
+/**
+ * 이미 자리·경기·팀 편성·순위·부전승이 정리된 조들을 한 번에 삭제하고 그룹 삭제 감사 로그를 일괄 기록한다.
+ */
+export async function deleteTournamentGroupsBatchInTx(
+  tx: Tx,
+  admin: V1TournamentManager,
+  groupIds: readonly string[],
+): Promise<void> {
+  if (groupIds.length === 0) return;
+  const groups = await tx.v1TournamentGroup.findMany({
+    where: { id: { in: [...groupIds] } },
+    include: { _count: { select: { groupTeams: true, byeSlots: true, tournamentMatchDetails: true, slots: true, rankSlots: true } } },
+    orderBy: { id: 'asc' },
+  });
+  if (groups.length !== groupIds.length) {
+    throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: '조를 찾을 수 없어요.' });
+  }
+  for (const group of groups) {
+    if (group._count.groupTeams > 0 || group._count.byeSlots > 0) {
+      throw new ConflictException({ code: 'GROUP_HAS_TEAMS', message: '조에 배정된 팀이 있어요. 팀 배정을 먼저 해제해 주세요.' });
+    }
+    if (group._count.tournamentMatchDetails > 0) {
+      throw new ConflictException({ code: 'GROUP_HAS_FIXTURES', message: '조에 연결된 경기가 있어요. 경기를 먼저 삭제해 주세요.' });
+    }
+    if (group._count.slots > 0 || group._count.rankSlots > 0) {
+      throw new ConflictException({ code: 'GROUP_HAS_SLOTS', message: '조에 대진 자리가 남아 있어요. 대진 템플릿을 교체하거나 자리를 먼저 지워 주세요.' });
+    }
+  }
+  await tx.v1TournamentGroup.deleteMany({
+    where: { id: { in: groups.map((group) => group.id) } },
+  });
+  await writeAdminActionLogsBatch(
+    tx,
+    admin,
+    groups.map((group) => ({
+      action: 'tournament.bracket.group.delete',
+      targetType: 'tournament_group',
+      targetId: group.id,
+      beforeJson: { name: group.name, phase: group.phase },
+    })),
+  );
 }
 
 /**

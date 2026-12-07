@@ -5165,7 +5165,7 @@ export type V1AdminRegistrationsAll = {
 };
 
 /**
- * 신청 목록 — 커서를 서버 상한(limit=50)씩 자동 순회해 전량을 모은다.
+ * 신청 목록 — 커서를 서버 상한(limit=200)씩 자동 순회해 전량을 모은다.
  * 소비처 3곳(신청 관리 탭·어워드 탭·대진 스테이징)이 전부 클라이언트에서 집계·필터하므로
  * 부분 페이지는 곧 과소 집계다 — 커서 미처리 + 기본 limit 20으로 21번째 이후 신청이
  * 화면에서 통째로 누락되고 상태 칩 카운트·대기 배너도 실제보다 적게 잡혔었다.
@@ -5177,12 +5177,12 @@ export function useV1AdminTournamentRegistrations(tournamentId: string) {
     queryFn: async (): Promise<V1AdminRegistrationsAll> => {
       const items: V1AdminTournamentRegistration[] = [];
       let cursor: string | undefined;
-      const MAX_PAGES = 20; // 20 × 50 = 1,000건 — 대회 신청 규모(정원 기반)를 크게 웃도는 안전 상한
+      const MAX_PAGES = 5; // 5 × 200 = 1,000건 — 대회 신청 규모(정원 기반)를 크게 웃도는 안전 상한
       // 커서 전용 API(nextCursor가 앞 페이지 응답에만 있음)라 커서 안전성을 위해 순차 조회를 유지한다.
       for (let page = 0; page < MAX_PAGES; page += 1) {
         const res = await v1Get<V1AdminRegistrationListPage>(
           `/admin/tournaments/${tournamentId}/registrations`,
-          cursor ? { limit: 50, cursor } : { limit: 50 },
+          cursor ? { limit: 200, cursor } : { limit: 200 },
         );
         items.push(...res.items);
         if (!res.pageInfo.hasNext || !res.pageInfo.nextCursor) {
@@ -6387,16 +6387,18 @@ export function useV1AdminLeagueMatchList(filters: {
   visibility?: 'public' | 'hidden';
   q?: string;
   status?: V1AdminLeagueStatusFilter;
+  limit?: number;
 } = {}) {
-  const { seriesId, visibility, q, status } = filters;
+  const { seriesId, visibility, q, status, limit } = filters;
   return useQuery({
-    queryKey: v1Keys.adminLeagueMatchList({ seriesId, visibility, q, status }),
+    queryKey: v1Keys.adminLeagueMatchList({ seriesId, visibility, q, status, limit }),
     queryFn: () =>
       v1Get<V1AdminLeagueListResponse>('/admin/league-matches', {
         ...(seriesId ? { seriesId } : {}),
         ...(visibility ? { visibility } : {}),
         ...(q ? { q } : {}),
         ...(status ? { status } : {}),
+        ...(limit !== undefined ? { limit } : {}),
       }),
   });
 }

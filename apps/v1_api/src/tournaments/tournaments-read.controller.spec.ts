@@ -1,6 +1,9 @@
+import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
+import request = require('supertest');
 import { OptionalV1AuthGuard } from '../auth/optional-v1-auth.guard';
+import { TransformInterceptor } from '../common/interceptors/transform.interceptor';
 import { PrismaService } from '../prisma/prisma.service';
 import { TournamentsReadController } from './tournaments-read.controller';
 import { TournamentsReadService } from './tournaments-read.service';
@@ -76,5 +79,63 @@ describe('TournamentsReadController', () => {
     await controller.get('tournament-1', staffUser);
 
     expect(tournamentsReadService.get).toHaveBeenCalledWith('tournament-1', staffUser);
+  });
+
+  describe('HTTP conditional ETag contract', () => {
+    let app: INestApplication;
+
+    beforeEach(async () => {
+      const moduleRef = await Test.createTestingModule({
+        controllers: [TournamentsReadController],
+        providers: [
+          { provide: TournamentsReadService, useValue: tournamentsReadService },
+          { provide: PrismaService, useValue: {} },
+          { provide: OptionalV1AuthGuard, useValue: { canActivate: jest.fn(() => true) } },
+        ],
+      })
+        .overrideGuard(OptionalV1AuthGuard)
+        .useValue({ canActivate: () => true })
+        .compile();
+
+      app = moduleRef.createNestApplication();
+      app.useGlobalInterceptors(new TransformInterceptor());
+      await app.init();
+    });
+
+    afterEach(async () => {
+      await app.close();
+    });
+
+    it('returns 200 with ETag, 304 without JSON envelope on matching If-None-Match, and 200 on changed payload', async () => {
+      tournamentsReadService.get.mockResolvedValue({ id: 'tournament-1', title: '봄 풋살 대회', updatedAt: '2026-06-01T00:00:00.000Z' });
+
+      const first = await request(app.getHttpServer()).get('/tournaments/tournament-1').expect(200);
+      const etag = first.headers['etag'];
+      expect(etag).toMatch(/^W\/"[0-9a-f]{24}"$/);
+      expect(first.headers['cache-control']).toBe('private, no-cache');
+      expect(first.headers['vary']).toContain('Cookie');
+      expect(first.headers['vary']).toContain('Authorization');
+      expect(first.body).toEqual({
+        status: 'success',
+        data: { id: 'tournament-1', title: '봄 풋살 대회', updatedAt: '2026-06-01T00:00:00.000Z' },
+        timestamp: expect.any(String),
+      });
+
+      const notModified = await request(app.getHttpServer())
+        .get('/tournaments/tournament-1')
+        .set('If-None-Match', etag)
+        .expect(304);
+      expect(notModified.text).toBe('');
+      expect(notModified.headers['etag']).toBe(etag);
+
+      tournamentsReadService.get.mockResolvedValue({ id: 'tournament-1', title: '수정된 대회', updatedAt: '2026-06-02T00:00:00.000Z' });
+      const updated = await request(app.getHttpServer())
+        .get('/tournaments/tournament-1')
+        .set('If-None-Match', etag)
+        .expect(200);
+      expect(updated.headers['etag']).toMatch(/^W\/"[0-9a-f]{24}"$/);
+      expect(updated.headers['etag']).not.toBe(etag);
+      expect(updated.body.data.title).toBe('수정된 대회');
+    });
   });
 });

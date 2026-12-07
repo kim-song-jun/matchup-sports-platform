@@ -184,7 +184,7 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
       { id: 'gt-old-1', groupId: 'group-1', registrationId: 'reg-old-1', isBye: false, sortOrder: 0 },
       { id: 'gt-old-2', groupId: 'group-1', registrationId: 'reg-old-2', isBye: false, sortOrder: 1 },
     ];
-    const standingUpsert = jest.fn().mockResolvedValue({});
+    const standingCreateMany = jest.fn(async ({ data }: { data: unknown[] }) => ({ count: data.length }));
     const tx = {
       v1TournamentSlot: {
         findMany: jest.fn(async ({ where }: { where?: { id?: { in?: string[] } } }) => {
@@ -247,9 +247,12 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
       v1TournamentStanding: {
         count: jest.fn(async () => 2),
         deleteMany: jest.fn(async () => ({ count: 1 })),
-        upsert: standingUpsert,
+        createMany: standingCreateMany,
       },
-      v1TournamentOverallStanding: { upsert: jest.fn(async () => ({})), deleteMany: jest.fn(async () => ({ count: 0 })) },
+      v1TournamentOverallStanding: {
+        createMany: jest.fn(async ({ data }: { data: unknown[] }) => ({ count: data.length })),
+        deleteMany: jest.fn(async () => ({ count: 0 })),
+      },
       v1TournamentStageTieBreakSetting: { findMany: jest.fn(async () => []) },
       v1TournamentMatchDetails: { findMany: jest.fn(async () => []), count: jest.fn(async () => 0) },
       v1TeamMatch: { findMany: jest.fn(async () => []) },
@@ -268,7 +271,8 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
 
     // loadCanonicalStandingsSource executes 1 advisory lock per recalculation; batch must recalculate ONCE total (not per slot enroll/release).
     expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
-    expect(standingUpsert).toHaveBeenCalledTimes(2);
+    expect(standingCreateMany).toHaveBeenCalledTimes(1);
+    expect(standingCreateMany.mock.calls[0][0].data).toHaveLength(2);
     expect(groupTeamsDb.map((row) => row.registrationId).sort()).toEqual(['reg-new-1', 'reg-new-2']);
   });
 

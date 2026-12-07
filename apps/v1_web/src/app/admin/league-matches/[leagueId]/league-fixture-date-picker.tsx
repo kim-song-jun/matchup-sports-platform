@@ -89,7 +89,7 @@ export function LeagueFixtureDatePicker({
           </button>
         ) : (
           fillDisabledReason !== null && (
-            <span className="text-xs text-[var(--text-muted)]">{fillDisabledReason}</span>
+            <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{fillDisabledReason}</span>
           )
         )}
       </div>
@@ -100,7 +100,7 @@ export function LeagueFixtureDatePicker({
           (버튼 각각은 이미 `aria-pressed` + 날짜 라벨을 갖는다). */}
       <div className="grid grid-cols-7 gap-1" aria-label="대진 날짜 선택">
         {WEEKDAY_HEADERS.map((label) => (
-          <div key={label} className="py-1 text-center text-xs text-[var(--text-muted)]" aria-hidden="true">
+          <div key={label} className="py-1 text-center text-[length:var(--font-size-caption)] text-[var(--text-muted)]" aria-hidden="true">
             {label}
           </div>
         ))}
@@ -119,7 +119,7 @@ export function LeagueFixtureDatePicker({
               // 더 그렇다.
               aria-label={`${cell.date}${selected ? ' 선택됨' : ''}`}
               onClick={() => onChange(toggleFixtureDate(selectedDates, cell.date))}
-              className="rounded-lg text-sm disabled:opacity-30"
+              className="rounded-lg text-[length:var(--font-size-body-sm)] disabled:opacity-30"
               style={{
                 minHeight: 44,
                 background: selected ? 'var(--blue500)' : 'transparent',
@@ -134,7 +134,7 @@ export function LeagueFixtureDatePicker({
       </div>
 
       <p
-        className="mt-3 text-xs"
+        className="mt-3 text-[length:var(--font-size-caption)]"
         // 부족은 저장을 막는 오류이고 초과는 정보다 — 같은 톤으로 보여주면 운영자가
         // 멀쩡한 입력을 고치려 든다.
         style={{ color: selection.state === 'short' ? 'var(--orange700)' : 'var(--text-muted)' }}

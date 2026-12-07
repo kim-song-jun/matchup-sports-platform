@@ -167,7 +167,7 @@ function AdminInquiriesPageContent() {
             좁히면 "왜 결과가 없지?"가 된다. 걸려 있는 동안은 항상 표시하고 해제 수단을 준다. */}
         {activeReportedTeamId ? (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--tint-blue-border)] bg-[var(--tint-blue)] px-4 py-3">
-            <p className="text-sm text-[var(--blue700)]">
+            <p className="text-[length:var(--font-size-body-sm)] text-[var(--blue700)]">
               이 팀의 신고만 보는 중이에요{' '}
               <span className="font-mono text-2xs text-[var(--blue700)]">({activeReportedTeamId})</span>
             </p>

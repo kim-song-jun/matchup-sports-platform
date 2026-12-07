@@ -159,7 +159,19 @@ describe('ScoreboardFrame 칸 나누기', () => {
     expect(region(container, 'zone')).toHaveTextContent('다음 일정');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('테스트 대회');
     expect(region(container, 'head')).toHaveTextContent('망원 시민체육공원');
-    expect(region(container, 'head')).toHaveTextContent('지금 14:08');
+    expect(region(container, 'head')).toHaveTextContent('지금 14:08:21');
+  });
+
+  it('초 단위 시계와 마지막 갱신 경과 초가 표시된다', () => {
+    const lastSuccessAtMs = Date.parse('2026-12-06T05:08:17.000Z');
+    const { container } = render(
+      <ScoreboardFrame {...frameProps} lastSuccessAtMs={lastSuccessAtMs} pollMs={5_000} zone={null} banner={null}>
+        <p>본문 판</p>
+      </ScoreboardFrame>,
+    );
+
+    expect(region(container, 'head')).toHaveTextContent('지금 14:08:21');
+    expect(region(container, 'foot')).toHaveTextContent('5초마다 새로 받아요 · 4초 전 갱신 (14:08:17)');
   });
 
   it('띠가 있으면 아래 줄을 감싼 요소가 aria-hidden 이고, 띠는 띠 자리 안에 들어간다', () => {
@@ -230,15 +242,19 @@ describe('ScoreboardPageClient', () => {
     expect(screen.getByRole('heading', { name: '불러오는 중' })).toBeInTheDocument();
   });
 
-  it('머리 줄에 대회 이름·장소·한국 시각을, 바닥 줄에 받는 주기와 마지막 성공 시각을 보인다', async () => {
+  it('머리 줄에 대회 이름·장소·한국 초 단위 시각을, 바닥 줄에 받는 주기와 갱신 경과 초를 보인다', async () => {
     const { container } = mount(tournamentBackend([live()]));
     await advance(0);
 
     expect(region(container, 'head')).toHaveTextContent('테스트 대회');
     expect(region(container, 'head')).toHaveTextContent('망원 시민체육공원');
-    expect(region(container, 'head')).toHaveTextContent('지금 14:08');
-    expect(screen.getByText('10초마다 새로 받아요 · 14:08:21')).toBeInTheDocument();
+    expect(region(container, 'head')).toHaveTextContent('지금 14:08:21');
+    expect(screen.getByText('5초마다 새로 받아요 · 방금 갱신 (14:08:21)')).toBeInTheDocument();
     expect(container.querySelector('[data-sb-board]')).not.toBeNull();
+
+    await advance(1_000);
+    expect(region(container, 'head')).toHaveTextContent('지금 14:08:22');
+    expect(screen.getByText('5초마다 새로 받아요 · 1초 전 갱신 (14:08:21)')).toBeInTheDocument();
   });
 
   describe('C 진행판 연결', () => {
@@ -263,14 +279,14 @@ describe('ScoreboardPageClient', () => {
       expect(region(container, 'zone')).toHaveTextContent('B구장');
     });
 
-    it('10초마다 받은 새 점수가 왼쪽 점수에 곧바로 반영된다', async () => {
+    it('5초마다 받은 새 점수가 왼쪽 점수에 곧바로 반영된다', async () => {
       const backend = tournamentBackend([live()]);
       mount(backend);
       await advance(0);
       expect(screen.getByRole('img', { name: '1 대 0' })).toBeInTheDocument();
 
       backend.setSchedule(makeSchedule([live({ score: { home: 2, away: 0, penalties: null } })]));
-      await advance(10_000);
+      await advance(5_000);
 
       expect(screen.getByRole('img', { name: '2 대 0' })).toBeInTheDocument();
     });
@@ -316,7 +332,7 @@ describe('ScoreboardPageClient', () => {
       backend.setSchedule(
         makeSchedule([live({ status: 'ended', resultState: 'official', scoreStatus: 'official', clock: null }), liveB()]),
       );
-      await advance(10_000);
+      await advance(5_000);
 
       expect(region(container, 'zone')).toHaveTextContent('방금 끝난 경기');
       expect(region(container, 'body')).not.toHaveTextContent('방금 끝난 경기');
@@ -500,7 +516,7 @@ describe('ScoreboardPageClient', () => {
         expect(container.querySelector(`[data-sb-board="${mode}"]`)).not.toBeNull();
 
         backend.failSchedule(404);
-        await advance(10_000);
+        await advance(5_000);
 
         expect(container.querySelector('[data-sb-board]')).toBeNull();
         expect(region(container, 'zone').textContent).toBe('');
@@ -509,11 +525,15 @@ describe('ScoreboardPageClient', () => {
     });
   });
 
-  it('할 일이 없으면 받는 주기 안내가 1분으로 바뀐다', async () => {
-    mount(tournamentBackend([ended()]));
+  it('할 일이 없고 대회도 끝났으면 받는 주기 안내가 30초로, 진행 중 대회는 10초로 바뀐다', async () => {
+    const completed = mount(tournamentBackend([ended()]), makeDetail({ status: 'completed' }));
     await advance(0);
+    expect(screen.getByText('30초마다 새로 받아요 · 방금 갱신 (14:08:21)')).toBeInTheDocument();
+    completed.unmount();
 
-    expect(screen.getByText('1분마다 새로 받아요 · 14:08:21')).toBeInTheDocument();
+    mount(tournamentBackend([ended()]), makeDetail({ status: 'in_progress' }));
+    await advance(0);
+    expect(screen.getByText('10초마다 새로 받아요 · 방금 갱신 (14:08:21)')).toBeInTheDocument();
   });
 
   describe('연결 끊김', () => {
@@ -524,7 +544,7 @@ describe('ScoreboardPageClient', () => {
       expect(region(container, 'body')).toHaveAttribute('data-stale', 'false');
 
       backend.failSchedule(503);
-      await advance(10_000);
+      await advance(5_000);
       expect(screen.queryByText(/연결이 잠깐 끊겼어요/)).not.toBeInTheDocument();
 
       await advance(10_000);
@@ -537,7 +557,7 @@ describe('ScoreboardPageClient', () => {
       await advance(10_000);
       expect(screen.queryByText(/연결이 잠깐 끊겼어요/)).not.toBeInTheDocument();
       expect(region(container, 'body')).toHaveAttribute('data-stale', 'false');
-      expect(screen.getByText('10초마다 새로 받아요 · 14:08:51')).toBeInTheDocument();
+      expect(screen.getByText('5초마다 새로 받아요 · 방금 갱신 (14:08:46)')).toBeInTheDocument();
     });
 
     it('기기의 네트워크가 끊겨도 점수만 멈추지 않고 주황 안내가 나온다', async () => {
@@ -547,7 +567,8 @@ describe('ScoreboardPageClient', () => {
 
       onlineManager.setOnline(false);
       backend.failSchedule(NETWORK_FAILURE);
-      await advance(20_000);
+      await advance(5_000);
+      await advance(10_000);
 
       expect(screen.getByText('연결이 잠깐 끊겼어요 · 다시 연결하는 중 · 마지막 점수 14:08')).toBeInTheDocument();
       expect(region(container, 'body')).toHaveAttribute('data-stale', 'true');
@@ -572,7 +593,7 @@ describe('ScoreboardPageClient', () => {
       await advance(0);
 
       expect(screen.getByText('진행 중 점수는 경기가 끝나면 나와요')).toBeInTheDocument();
-      expect(screen.getByText('10초마다 새로 받아요 · 14:08:21')).toBeInTheDocument();
+      expect(screen.getByText('5초마다 새로 받아요 · 방금 갱신 (14:08:21)')).toBeInTheDocument();
     });
 
     it('공개되는 진행 중 경기가 하나라도 있으면 붙이지 않는다', async () => {
@@ -633,7 +654,7 @@ describe('ScoreboardPageClient', () => {
       await advance(0);
       const head = region(container, 'head');
       const button = screen.getByRole('button', { name: '전체 화면' });
-      const clock = within(head).getByText('지금 14:08');
+      const clock = within(head).getByText('지금 14:08:21');
 
       expect(head).toContainElement(button);
       expect(button.nextElementSibling).toBe(clock);
@@ -713,6 +734,37 @@ describe('ScoreboardPageClient', () => {
 
       expect(screen.queryByText('파울 3/5')).not.toBeInTheDocument();
       expect(window.location.search).toBe('?hide=fouls');
+    });
+
+    it('상단 표시 설정 팝오버는 축구 대회에서 팀 파울을 빼고, 공개하는 항목만 보여 준다', async () => {
+      const soccer = makeDetail({
+        sport: { code: 'soccer', name: '축구' },
+        groups: [makeGroup({ phase: 'group' })],
+      });
+      const backend = createScoreboardBackend({ detail: soccer, schedule: makeSchedule([live()]) });
+      mount(backend, soccer);
+      await advance(0);
+
+      fireEvent.click(screen.getByRole('button', { name: '표시 설정' }));
+      expect(screen.getByRole('switch', { name: '순위 · 골득실' })).toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: '팀 파울' })).toBeNull();
+      expect(screen.getByRole('switch', { name: '경고 · 퇴장' })).toBeInTheDocument();
+      expect(screen.getByText('이 대회에서 공개하는 항목만 고를 수 있어요')).toBeInTheDocument();
+    });
+
+    it('점수가 모두 비공개인 대회는 순위 외 점수·시계 의존 항목을 표시 설정에서 뺀다', async () => {
+      const detail = makeDetail({ groups: [makeGroup({ phase: 'group' })] });
+      const withheld = live({ scoreStatus: 'unavailable', score: null, clock: null, periodBreak: null });
+      const backend = createScoreboardBackend({ detail, schedule: makeSchedule([withheld]) });
+      mount(backend, detail);
+      await advance(0);
+
+      fireEvent.click(screen.getByRole('button', { name: '표시 설정' }));
+      expect(screen.getByRole('switch', { name: '순위 · 골득실' })).toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: '팀 파울' })).toBeNull();
+      expect(screen.queryByRole('switch', { name: '경고 · 퇴장' })).toBeNull();
+      expect(screen.queryByRole('switch', { name: '득점자' })).toBeNull();
+      expect(screen.queryByRole('switch', { name: '경기 시계' })).toBeNull();
     });
   });
 
@@ -824,7 +876,7 @@ describe('ScoreboardPageClient', () => {
       expect(screen.getByRole('img', { name: '1 대 0' })).toBeInTheDocument();
 
       backend.failSchedule(404);
-      await advance(10_000);
+      await advance(5_000);
 
       expect(screen.getByRole('heading', { name: '공개된 대회·리그만 볼 수 있어요' })).toBeInTheDocument();
       expect(container.querySelector('[data-sb-board]')).toBeNull();
@@ -839,7 +891,7 @@ describe('ScoreboardPageClient', () => {
       const { container } = mount(backend);
       await advance(0);
       backend.failSchedule(404);
-      await advance(10_000);
+      await advance(5_000);
 
       backend.failSchedule(null);
       await advance(10_000);
@@ -920,7 +972,7 @@ describe('ScoreboardPageClient', () => {
       expect(region(container, 'head')).toHaveTextContent('망원 풋살장');
 
       backend.failSchedule(404);
-      await advance(10_000);
+      await advance(5_000);
 
       expect(screen.getByRole('heading', { name: '공개된 대회·리그만 볼 수 있어요' })).toBeInTheDocument();
       expect(region(container, 'head')).not.toHaveTextContent('망원 풋살장');
@@ -1096,7 +1148,7 @@ describe('ScoreboardPageClient', () => {
       expect(foot(container)).toHaveTextContent('자동 · 다음: 구장 전체');
 
       backend.failSchedule(404);
-      await advance(10_000);
+      await advance(5_000);
       expect(screen.getByRole('heading', { name: '공개된 대회·리그만 볼 수 있어요' })).toBeInTheDocument();
       expect(container.querySelector('[data-sb-board]')).toBeNull();
       expect(foot(container)).not.toHaveTextContent('자동');

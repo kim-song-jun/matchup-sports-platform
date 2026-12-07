@@ -180,7 +180,7 @@ export function AnnouncementsTab({
       {/* ── 공지 작성 폼 ─────────────────────────────────────────────── */}
       {!canWrite && (
         <p
-          className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-xs text-[var(--text-muted)]"
+          className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]"
           role="status"
         >
           조회 전용 권한으로 접속했어요. 공지를 작성하거나 변경하려면 운영 권한이 필요해요.
@@ -192,7 +192,7 @@ export function AnnouncementsTab({
           {editingAnnouncement ? '공지 수정' : '공지 작성'}
         </h3>
         {editingAnnouncement && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--blue50)] px-3 py-2 text-xs text-[var(--blue700)]">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--blue50)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--blue700)]">
             <span className="font-medium">선택한 공지를 수정 중이에요.</span>
             <AdminButton
               variant="secondary"

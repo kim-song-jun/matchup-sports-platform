@@ -1,7 +1,8 @@
 import { useV1DataSource } from '@/components/providers/v1-data-source';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { retryTransientFailure, v1Get, v1Post } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
+import type { V1AdminTournamentBracket } from '@/types/api';
 import type {
   FixtureLineupResponse,
   GameCommandName,
@@ -23,15 +24,108 @@ import type {
  * the durable local queue when offline).
  */
 
-export function useV1FixtureLineup(tournamentId: string, fixtureId: string) {
-  return useQuery({
+export function fixtureLineupQueryOptions(tournamentId: string, fixtureId: string) {
+  return {
     queryKey: v1Keys.fixtureLineup(tournamentId, fixtureId),
     queryFn: () =>
       v1Get<FixtureLineupResponse>(
         `/tournament-ops/tournaments/${tournamentId}/fixtures/${fixtureId}/lineup`,
       ),
-    enabled: Boolean(tournamentId) && Boolean(fixtureId),
     retry: retryTransientFailure,
+  } as const;
+}
+
+export function gameDetailQueryOptions(gameId: string) {
+  return {
+    queryKey: v1Keys.game(gameId),
+    queryFn: () => v1Get<GameDetail>(`/games/${gameId}`),
+    retry: retryTransientFailure,
+  } as const;
+}
+
+const CONSOLE_PREFETCH_STALE_TIME_MS = 10_000;
+
+/**
+ * 운영 보드·경기 정보 시트의 콘솔 진입 링크 hover/focus 시 lineup과 game을 미리 받아
+ * 콘솔 진입 직후의 2단계 직렬 대기를 없앤다.
+ */
+export function prefetchFixtureOperateConsole(
+  queryClient: QueryClient | null | undefined,
+  tournamentId: string,
+  fixtureId: string,
+  gameId?: string | null,
+): void {
+  if (!queryClient || !tournamentId || !fixtureId) return;
+  void queryClient.prefetchQuery({
+    ...fixtureLineupQueryOptions(tournamentId, fixtureId),
+    staleTime: CONSOLE_PREFETCH_STALE_TIME_MS,
+  });
+  if (gameId) {
+    void queryClient.prefetchQuery({
+      ...gameDetailQueryOptions(gameId),
+      staleTime: CONSOLE_PREFETCH_STALE_TIME_MS,
+    });
+  }
+}
+
+function readGameIdFromBoardData(data: unknown, fixtureId: string): string | null {
+  if (!data || typeof data !== 'object') return null;
+  if ('items' in data && Array.isArray(data.items)) {
+    for (const item of data.items) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        'fixtureId' in item &&
+        item.fixtureId === fixtureId &&
+        'gameId' in item &&
+        typeof item.gameId === 'string' &&
+        item.gameId.length > 0
+      ) {
+        return item.gameId;
+      }
+    }
+  }
+  if ('pages' in data && Array.isArray(data.pages)) {
+    for (const page of data.pages) {
+      const found = readGameIdFromBoardData(page, fixtureId);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * 이미 받아 둔 운영 보드 또는 어드민 대진 캐시에서 fixtureId에 대응하는 gameId를 찾는다.
+ * 콘솔 첫 렌더에서 lineup 응답을 기다리지 않고 useV1Game을 병렬로 시작하는 데 쓴다.
+ */
+export function findCachedGameIdForFixture(
+  queryClient: QueryClient,
+  tournamentId: string,
+  fixtureId: string,
+): string | null {
+  if (!tournamentId || !fixtureId) return null;
+
+  const boardQueries = queryClient.getQueriesData<unknown>({
+    queryKey: v1Keys.tournamentOperationsBoardAll(tournamentId),
+  });
+  for (const [, data] of boardQueries) {
+    const found = readGameIdFromBoardData(data, fixtureId);
+    if (found) return found;
+  }
+
+  const bracket = queryClient.getQueryData<V1AdminTournamentBracket>(
+    v1Keys.adminTournamentBracket(tournamentId),
+  );
+  const bracketFixture = bracket?.fixtures?.find((fixture) => fixture.id === fixtureId);
+  if (bracketFixture?.game?.id) return bracketFixture.game.id;
+
+  return null;
+}
+
+export function useV1FixtureLineup(tournamentId: string, fixtureId: string) {
+  return useQuery({
+    ...fixtureLineupQueryOptions(tournamentId, fixtureId),
+    enabled: Boolean(tournamentId) && Boolean(fixtureId),
   });
 }
 

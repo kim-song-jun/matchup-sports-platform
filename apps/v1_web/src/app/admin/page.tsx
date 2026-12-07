@@ -637,7 +637,7 @@ export default function AdminOverviewPage() {
     isPending: leaguesPending,
     isFetching: leaguesFetching,
     refetch: leaguesRefetch,
-  } = useV1AdminLeagueMatchList();
+  } = useV1AdminLeagueMatchList({ limit: 12 });
 
   const [viewTab, setViewTab] = useState<DashboardViewTab>('today');
   const [showNormalAlerts, setShowNormalAlerts] = useState(false);

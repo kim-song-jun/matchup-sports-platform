@@ -10,7 +10,10 @@ import { resolveFixturePeriodSourceFromData } from '../competition-config/tourna
 import { lockCompetitionForBracketMutationInTx, type LockableCompetition } from '../slots/competition-bracket-lock';
 import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
 import {
-  createEmptyTournamentFixtureInTx, createGroupInTx, deleteTournamentGroupInTx, softDeleteTournamentFixtureInTx,
+  createEmptyTournamentFixtureInTx,
+  createGroupInTx,
+  deleteTournamentGroupsBatchInTx,
+  softDeleteTournamentFixturesBatchInTx,
 } from '../tournament-bracket-tx';
 import { createTournamentMatchAdvancementEdgeInTx } from '../tournament-match-creation';
 import { findTournamentOnSurface, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
@@ -219,7 +222,7 @@ export class BracketTemplateService {
         existing.groups.some((group) => group.bracketTrack === 'upper' || group.bracketTrack === 'lower'),
         !planBracketTemplate(input, { fixtureNumberOffset: 0 }).groups.some((group) => group.bracketTrack === 'upper' || group.bracketTrack === 'lower'),
       );
-      await this.teardown(tx, admin, tournament.id, existing);
+      await this.teardown(tx, admin, tournament.id, existing, tournament.kind);
       replaced = true;
     }
 
@@ -351,19 +354,26 @@ export class BracketTemplateService {
     admin: V1TournamentManager,
     tournamentId: string,
     existing: Awaited<ReturnType<BracketTemplateService['loadExisting']>>,
+    tournamentKind: LockableCompetition['kind'] = null,
   ) {
     const edges = await tx.v1TournamentMatchAdvancementEdge.findMany({
       where: { tournamentId },
       select: { sourceTeamMatchId: true, targetTeamMatchId: true },
     });
-    for (const fixtureId of orderFixturesForTeardown(existing.fixtures.map((fixture) => fixture.teamMatchId), edges)) {
-      await softDeleteTournamentFixtureInTx(tx, admin, fixtureId);
-    }
+    const orderedFixtureIds = orderFixturesForTeardown(
+      existing.fixtures.map((fixture) => fixture.teamMatchId),
+      edges,
+    );
+    await softDeleteTournamentFixturesBatchInTx(tx, admin, tournamentId, tournamentKind, orderedFixtureIds);
     await tx.v1TournamentSlot.deleteMany({ where: { tournamentId } });
     await tx.v1TournamentStanding.deleteMany({ where: { group: { tournamentId } } });
     await tx.v1TournamentGroupTeam.deleteMany({ where: { group: { tournamentId } } });
     await tx.v1TournamentByeSlot.deleteMany({ where: { group: { tournamentId } } });
-    for (const group of existing.groups) await deleteTournamentGroupInTx(tx, admin, group.id);
+    await deleteTournamentGroupsBatchInTx(
+      tx,
+      admin,
+      existing.groups.map((group) => group.id),
+    );
   }
 
   async materialize(tx: Tx, admin: V1TournamentManager, tournament: PinnedTournament, plan: BracketTemplatePlan) {

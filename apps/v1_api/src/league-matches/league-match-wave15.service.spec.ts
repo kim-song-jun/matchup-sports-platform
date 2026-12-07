@@ -442,18 +442,27 @@ function createWave15Harness(options?: {
           (row) => row.teamId === where.teamId_teamMatchId.teamId && row.teamMatchId === where.teamId_teamMatchId.teamMatchId,
         ) ?? null,
       ),
-      findMany: jest.fn(async ({ where }: { where: { teamMatchId: string; state?: string } }) =>
-        state.schedules.filter((row) => row.teamMatchId === where.teamMatchId && (where.state === undefined || row.state === where.state)),
+      findMany: jest.fn(async ({ where }: { where: { teamMatchId: string | { in: string[] }; state?: string } }) =>
+        state.schedules.filter((row) => {
+          const matchOk = typeof where.teamMatchId === 'string'
+            ? row.teamMatchId === where.teamMatchId
+            : where.teamMatchId.in.includes(row.teamMatchId);
+          return matchOk && (where.state === undefined || row.state === where.state);
+        }),
       ),
       update: jest.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const row = state.schedules.find((item) => item.id === where.id)!;
         Object.assign(row, { ...data, version: row.version + 1 });
         return row;
       }),
-      updateMany: jest.fn(async ({ where, data }: { where: { teamMatchId: string; state?: string; teamId?: { notIn: string[] } }; data: Record<string, unknown> }) => {
+      updateMany: jest.fn(async ({ where, data }: { where: { id?: { in: string[] }; teamMatchId?: string | { in: string[] }; state?: string; teamId?: { notIn: string[] } }; data: Record<string, unknown> }) => {
         let count = 0;
         for (const row of state.schedules) {
-          if (row.teamMatchId !== where.teamMatchId) continue;
+          if (where.id?.in && !where.id.in.includes(row.id)) continue;
+          if (where.teamMatchId !== undefined) {
+            if (typeof where.teamMatchId === 'string' && row.teamMatchId !== where.teamMatchId) continue;
+            if (typeof where.teamMatchId === 'object' && !where.teamMatchId.in.includes(row.teamMatchId)) continue;
+          }
           if (where.state !== undefined && row.state !== where.state) continue;
           if (where.teamId?.notIn && where.teamId.notIn.includes(row.teamId)) continue;
           Object.assign(row, { ...data, version: row.version + 1 });
@@ -462,16 +471,23 @@ function createWave15Harness(options?: {
         return { count };
       }),
     },
+    v1ScheduleGuestRecruitment: {
+      updateMany: jest.fn(async () => ({ count: 0 })),
+    },
     v1TeamMatchApplication: {
       create: jest.fn(async ({ data }: { data: { teamMatchId: string; applicantTeamId: string; status: string } }) => {
         const row: FakeApplication = { teamMatchId: data.teamMatchId, applicantTeamId: data.applicantTeamId, status: data.status, withdrawnAt: null };
         state.applications.push(row);
         return row;
       }),
-      updateMany: jest.fn(async ({ where, data }: { where: { teamMatchId: string; applicantTeamId?: string; status?: string }; data: Partial<FakeApplication> }) => {
+      updateMany: jest.fn(async ({ where, data }: { where: { teamMatchId: string | { in: string[] }; applicantTeamId?: string; status?: string }; data: Partial<FakeApplication> }) => {
         let count = 0;
         for (const row of state.applications) {
-          if (row.teamMatchId !== where.teamMatchId) continue;
+          if (typeof where.teamMatchId === 'string') {
+            if (row.teamMatchId !== where.teamMatchId) continue;
+          } else if (!where.teamMatchId.in.includes(row.teamMatchId)) {
+            continue;
+          }
           if (where.applicantTeamId !== undefined && row.applicantTeamId !== where.applicantTeamId) continue;
           if (where.status !== undefined && row.status !== where.status) continue;
           Object.assign(row, data);

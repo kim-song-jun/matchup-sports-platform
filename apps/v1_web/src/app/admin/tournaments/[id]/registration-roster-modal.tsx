@@ -185,7 +185,7 @@ export function RosterModal({
     >
       {!isPending && !isError && players.length > 0 ? (
         <>
-          <p className="mb-2 text-xs text-[var(--text-muted)]">
+          <p className="mb-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             {`현재 성별 구성 · 남 ${maleCount}명 · 여 ${femaleCount}명`}
             {unknownGenderCount > 0 ? ` · 성별 미등록 ${unknownGenderCount}명` : ''}
           </p>
@@ -193,9 +193,9 @@ export function RosterModal({
         </>
       ) : null}
       {isPending ? (
-        <p className="text-sm text-[var(--text-muted)]">불러오는 중…</p>
+        <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">불러오는 중…</p>
       ) : isError ? (
-        <div role="alert" className="rounded-xl bg-[var(--red50)] p-4 text-sm text-[var(--red700)]">
+        <div role="alert" className="rounded-xl bg-[var(--red50)] p-4 text-[length:var(--font-size-body-sm)] text-[var(--red700)]">
           <p>{extractErrorMessage(error, '명단을 불러오지 못했어요.')}</p>
           <AdminButton
             variant="secondary"
@@ -207,7 +207,7 @@ export function RosterModal({
           </AdminButton>
         </div>
       ) : players.length === 0 ? (
-        <p className="text-sm text-[var(--text-muted)]">등록된 선수가 없어요.</p>
+        <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">등록된 선수가 없어요.</p>
       ) : visiblePlayers.length === 0 ? (
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이 조건에 맞는 선수가 없어요.</p>
       ) : (
@@ -221,7 +221,7 @@ export function RosterModal({
                 <div className="flex-1 min-w-[200px]">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <span
-                      className="inline-flex min-w-7 items-center justify-center rounded-md bg-[var(--surface-soft)] px-1.5 py-0.5 tab-num text-xs font-semibold text-[var(--text-strong)]"
+                      className="inline-flex min-w-7 items-center justify-center rounded-md bg-[var(--surface-soft)] px-1.5 py-0.5 tab-num text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]"
                       aria-label={p.jerseyNumber === null ? '등번호 없음' : `등번호 ${p.jerseyNumber}번`}
                     >
                       {p.jerseyNumber === null ? '—' : p.jerseyNumber}
@@ -241,7 +241,7 @@ export function RosterModal({
                       {ELIGIBILITY_LABEL[p.eligibilityStatus]}
                     </span>
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[var(--text-muted)]">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                     <p>
                       {p.birthDateSnapshot ? formatRosterBirthDate(p.birthDateSnapshot) : '생년월일 미등록'} ·{' '}
                       {p.genderSnapshot ? GENDER_LABEL[p.genderSnapshot] : '성별 미등록'}
@@ -310,7 +310,7 @@ export function RosterModal({
       {canWrite ? (
         <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-3">
           <p className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">선수 추가</p>
-          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+          <p className="mt-0.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             팀의 활성 멤버만 추가할 수 있어요. 명단이 잠기거나 제출 마감이 지나도 운영자는 추가할 수 있어요.
           </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -364,12 +364,12 @@ export function RosterModal({
             </AdminButton>
           </div>
           {eligible.isError ? (
-            <p role="alert" className="mt-2 text-xs text-[var(--red700)]">
+            <p role="alert" className="mt-2 text-[length:var(--font-size-caption)] text-[var(--red700)]">
               {extractErrorMessage(eligible.error, '팀원 목록을 불러오지 못했어요.')}
             </p>
           ) : null}
           {addError ? (
-            <p role="alert" className="mt-2 text-xs text-[var(--red700)]">
+            <p role="alert" className="mt-2 text-[length:var(--font-size-caption)] text-[var(--red700)]">
               {addError}
             </p>
           ) : null}

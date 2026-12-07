@@ -11,9 +11,11 @@ import {
   makeLeagueStanding,
   makeStanding,
 } from '@/test/msw/scoreboard-fixtures';
+import { DEFAULT_SCOREBOARD_OPTIONS } from '@/lib/scoreboard-route';
 import {
   UNASSIGNED_FIELD_NAME,
   type RightPanelInput,
+  type ScoreboardScopeDetail,
   activeEntries,
   availableScoreboardOptions,
   bGridLayout,
@@ -28,6 +30,7 @@ import {
   isScoreVisible,
   latestPastMatchday,
   liveTeamKeysOf,
+  maskDisabledOptionsForHref,
   nextMatch,
   outcomeLabel,
   resolveField,
@@ -786,6 +789,62 @@ describe('availableScoreboardOptions — 대회 공개 범위별 표시 항목',
     const partial = makeDetail();
     delete (partial as Partial<typeof partial>).groups;
     expect(availableScoreboardOptions({ detail: partial })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('운영자 표시 설정(scoreboardDisplayOptions)에서 false 로 끈 항목은 대회·스포츠 지원과 무관하게 제외된다', () => {
+    const base: ScoreboardScopeDetail = {
+      ...makeDetail({ sport: { code: 'futsal', name: '풋살' }, groups: [makeGroup({ phase: 'group' })] }),
+    };
+
+    expect(
+      availableScoreboardOptions({
+        detail: { ...base, scoreboardDisplayOptions: { fouls: false, cards: false } },
+      }),
+    ).toEqual(['standing', 'scorers', 'clock']);
+
+    expect(
+      availableScoreboardOptions({
+        detail: {
+          ...base,
+          scoreboardDisplayOptions: { standing: false, fouls: false, cards: false, scorers: false, clock: false },
+        },
+      }),
+    ).toEqual([]);
+
+    expect(availableScoreboardOptions({ detail: { ...base, scoreboardDisplayOptions: null } })).toEqual([
+      'standing',
+      'fouls',
+      'cards',
+      'scorers',
+      'clock',
+    ]);
+    expect(availableScoreboardOptions({ detail: { ...base, scoreboardDisplayOptions: {} } })).toEqual([
+      'standing',
+      'fouls',
+      'cards',
+      'scorers',
+      'clock',
+    ]);
+
+    const soccer: ScoreboardScopeDetail = {
+      ...makeDetail({ sport: { code: 'soccer', name: '축구' }, groups: [makeGroup({ phase: 'group' })] }),
+      scoreboardDisplayOptions: { fouls: true, standing: false },
+    };
+    expect(availableScoreboardOptions({ detail: soccer })).toEqual(['cards', 'scorers', 'clock']);
+  });
+
+  it('maskDisabledOptionsForHref 는 허용되지 않은 항목을 true 로 유지해 불필요한 hide 파라미터를 막는다', () => {
+    const masked = maskDisabledOptionsForHref(
+      { ...DEFAULT_SCOREBOARD_OPTIONS, fouls: false, scorers: false },
+      ['standing', 'scorers', 'clock'],
+    );
+    expect(masked).toEqual({
+      standing: true,
+      fouls: true,
+      cards: true,
+      scorers: false,
+      clock: true,
+    });
   });
 });
 

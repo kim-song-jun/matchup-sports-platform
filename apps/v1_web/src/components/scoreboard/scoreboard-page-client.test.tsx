@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { DEFAULT_SCOREBOARD_OPTIONS, type ScoreboardParams } from '@/lib/scoreboard-route';
 import {
+  makeCard,
   makeDetail,
   makeEntry,
   makeGroup,
@@ -15,6 +16,7 @@ import {
   makeLeagueSchedule,
   makeLeagueStanding,
   makeSchedule,
+  makeScorer,
   makeStanding,
 } from '@/test/msw/scoreboard-fixtures';
 import { NETWORK_FAILURE, createScoreboardBackend } from '@/test/msw/scoreboard-handlers';
@@ -26,6 +28,7 @@ import {
   useFakeClock,
 } from '@/test/scoreboard-fake-clock';
 import { ScoreboardFrame } from './scoreboard-frame';
+import type { ScoreboardScopeDetail } from './scoreboard-model';
 import { ScoreboardPageClient } from './scoreboard-page-client';
 
 vi.mock('@/lib/client-error-reporter', () => ({ reportClientError: vi.fn() }));
@@ -117,7 +120,9 @@ afterEach(() => {
 
 type Backend = ReturnType<typeof createScoreboardBackend>;
 
-function mount(backend: Backend, seed = makeDetail(), params: ScoreboardParams = PARAMS) {
+type SeedDetail = ReturnType<typeof makeDetail> & Pick<ScoreboardScopeDetail, 'scoreboardDisplayOptions'>;
+
+function mount(backend: Backend, seed: SeedDetail = makeDetail(), params: ScoreboardParams = PARAMS) {
   server.use(...backend.handlers);
   return render(
     <QueryClientProvider client={newQueryClient()}>
@@ -767,6 +772,97 @@ describe('ScoreboardPageClient', () => {
       expect(screen.queryByRole('switch', { name: '경고 · 퇴장' })).toBeNull();
       expect(screen.queryByRole('switch', { name: '득점자' })).toBeNull();
       expect(screen.queryByRole('switch', { name: '경기 시계' })).toBeNull();
+    });
+
+    it('운영자 설정에서 일부 항목을 끄면 ?hide= 없이도 본문(BoardC·BoardA)과 설정 팝오버에서 강제로 숨겨진다', async () => {
+      window.history.replaceState(null, '', '/tournaments/tournament-1/scoreboard');
+      const detail: SeedDetail = {
+        ...makeDetail({ groups: [makeGroup({ phase: 'group' })] }),
+        scoreboardDisplayOptions: { fouls: false, cards: false },
+      };
+      const entry = live({
+        teamFouls: { periodNumber: 2, threshold: 5, home: 3, away: 5 },
+        cards: [makeCard({ side: 'home', cardColor: 'YELLOW' })],
+        scorers: [makeScorer({ side: 'home', participantName: '김민수', period: 1, clockMs: 12 * 60_000 })],
+        clock: { periodNumber: 1, elapsedMs: 60_000, isPaused: false },
+      });
+      const standings = [
+        makeStanding({ registrationId: 'reg-home', teamId: 'team-home', position: 1, points: 3, goalsFor: 2, goalsAgainst: 0 }),
+      ];
+
+      // BoardC
+      const backendC = createScoreboardBackend({
+        detail: detail as ReturnType<typeof makeDetail>,
+        schedule: makeSchedule([entry], { standings }),
+      });
+      const viewC = mount(backendC, detail);
+      await advance(0);
+
+      expect(screen.queryByText('파울 3/5')).not.toBeInTheDocument();
+      expect(screen.queryByText('10m 프리킥')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/경고/)).not.toBeInTheDocument();
+      expect(screen.getByText('1위 · 승점 3 · 득실 +2')).toBeInTheDocument();
+      expect(screen.getByText(/김민수/)).toBeInTheDocument();
+      expect(screen.getByText(/전반 1:00/)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '표시 설정' }));
+      expect(screen.getByRole('switch', { name: '순위 · 골득실' })).toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: '팀 파울' })).toBeNull();
+      expect(screen.queryByRole('switch', { name: '경고 · 퇴장' })).toBeNull();
+      expect(screen.getByRole('switch', { name: '득점자' })).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: '경기 시계' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('switch', { name: '득점자' }));
+      expect(screen.queryByText(/김민수/)).not.toBeInTheDocument();
+      expect(window.location.search).toBe('?hide=scorers');
+      viewC.unmount();
+
+      // BoardA (?hide= 없이 열어도 강제 숨김)
+      const backendA = createScoreboardBackend({
+        detail: detail as ReturnType<typeof makeDetail>,
+        schedule: makeSchedule([entry], { standings }),
+      });
+      const { container } = mount(backendA, detail, { ...PARAMS, mode: 'a' });
+      await advance(0);
+
+      expect(container.querySelector('[data-sb-board="a"]')).not.toBeNull();
+      expect(screen.queryByText('파울 3/5')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/경고/)).not.toBeInTheDocument();
+      expect(screen.getByText('1위 · 승점 3 · 득실 +2')).toBeInTheDocument();
+      expect(screen.getByText(/김민수/)).toBeInTheDocument();
+      expect(container.querySelector('[data-sb-clock]')).not.toBeNull();
+    });
+
+    it('운영자 설정에서 5개 항목을 모두 끄면 표시 설정 버튼 자체가 사라지고 본문 추가 항목도 모두 숨겨진다', async () => {
+      const detail: SeedDetail = {
+        ...makeDetail({ groups: [makeGroup({ phase: 'group' })] }),
+        scoreboardDisplayOptions: { standing: false, fouls: false, cards: false, scorers: false, clock: false },
+      };
+      const entry = live({
+        score: { home: 1, away: 0, penalties: null },
+        teamFouls: { periodNumber: 2, threshold: 5, home: 3, away: 5 },
+        cards: [makeCard({ side: 'home', cardColor: 'YELLOW' })],
+        scorers: [makeScorer({ side: 'home', participantName: '김민수', period: 1, clockMs: 12 * 60_000 })],
+        clock: { periodNumber: 1, elapsedMs: 60_000, isPaused: false },
+      });
+      const standings = [
+        makeStanding({ registrationId: 'reg-home', teamId: 'team-home', position: 1, points: 3, goalsFor: 2, goalsAgainst: 0 }),
+      ];
+
+      const backend = createScoreboardBackend({
+        detail: detail as ReturnType<typeof makeDetail>,
+        schedule: makeSchedule([entry], { standings }),
+      });
+      const { container } = mount(backend, detail);
+      await advance(0);
+
+      expect(screen.queryByRole('button', { name: '표시 설정' })).not.toBeInTheDocument();
+      expect(screen.queryByText('1위 · 승점 3 · 득실 +2')).not.toBeInTheDocument();
+      expect(screen.queryByText('파울 3/5')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/경고/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/김민수/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/전반 1:00/)).not.toBeInTheDocument();
+      expect(within(region(container, 'body')).getByRole('img', { name: '1 대 0' })).toBeInTheDocument();
     });
   });
 

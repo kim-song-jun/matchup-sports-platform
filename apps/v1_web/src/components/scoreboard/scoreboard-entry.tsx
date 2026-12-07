@@ -31,6 +31,7 @@ import {
   buildFieldList,
   isFieldPageTarget,
   kstDateOf,
+  maskDisabledOptionsForHref,
   nextMatch,
   scoreboardKindOf,
   todayEntries,
@@ -113,6 +114,7 @@ function ScoreboardEntrySheet({
   const { v1Get } = useV1DataSource();
 
   function toggleOption(key: ScoreboardOptionKey) {
+    if (!availableOptionKeys.includes(key)) return;
     setOptions((prev) => ({ ...prev, [key]: !prev[key] }));
   }
 
@@ -150,7 +152,12 @@ function ScoreboardEntrySheet({
   const fieldsState = optionsList === undefined ? (scheduleQuery.isError ? 'failed' : 'loading') : optionsList.length === 0 ? 'empty' : 'ready';
   const field = optionsList !== undefined && pickedField !== null && optionsList.includes(pickedField) ? pickedField : (optionsList?.[0] ?? null);
 
-  const href = scoreboardHref(tournamentId, { mode, field: mode === 'a' ? field : null, theme, options });
+  const href = scoreboardHref(tournamentId, {
+    mode,
+    field: mode === 'a' ? field : null,
+    theme,
+    options: maskDisabledOptionsForHref(options, availableOptionKeys),
+  });
   const address = `${window.location.origin}${href}`;
   const queryStart = href.indexOf('?');
   const addressPath = `${window.location.origin}${queryStart === -1 ? href : href.slice(0, queryStart)}`;
@@ -253,7 +260,11 @@ function ScoreboardEntrySheet({
             </div>
             <p className={`tm-text-caption ${styles.notice}`}>이 대회에서 공개하는 항목만 고를 수 있어요</p>
           </fieldset>
-        ) : null}
+        ) : (
+          <p role="status" className={`tm-text-caption ${styles.notice}`}>
+            운영자가 추가 표시 항목을 꺼 두었어요. 기본 점수판만 표시돼요.
+          </p>
+        )}
 
         {fieldsState === 'loading' ? <p role="status" className={`tm-text-caption ${styles.notice}`}>구장을 불러오는 중이에요</p> : null}
         {fieldsState === 'failed' ? <AlertBanner tone="warning" message={extractErrorMessage(scheduleQuery.error, FIELDS_FAILED)} /> : null}
@@ -288,7 +299,11 @@ function ScoreboardEntrySheet({
 }
 
 /** 공개 대회·리그 상세의 「전체 화면 보기」 줄. 누르면 화면·구장·화면색을 고르는 창이 열린다. */
-export function ScoreboardEntry({ tournament }: { tournament: V1TournamentDetail }) {
+export function ScoreboardEntry({
+  tournament,
+}: {
+  tournament: V1TournamentDetail & Pick<ScoreboardScopeDetail, 'scoreboardDisplayOptions'>;
+}) {
   const [open, setOpen] = useState(false);
   if (!shouldShowScoreboardEntry(tournament)) return null;
 

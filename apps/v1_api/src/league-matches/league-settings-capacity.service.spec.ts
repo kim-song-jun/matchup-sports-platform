@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import { AdminContextService } from '../common/admin-context.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { kindAwareFindFirst } from '../../test/helpers/kind-aware-find-first';
@@ -25,8 +26,13 @@ describe('MD-QA #145 — 실제 리그 설정 함수의 참가팀 정원', () =>
       v1AdminUser: { findUnique: jest.fn().mockResolvedValue({ id: 'admin-1', userId: user.id, status: 'active', adminRole: 'ops', user: { accountStatus: 'active' } }) },
       v1Tournament: {
         findFirst: jest.fn((args: { where?: Record<string, unknown> }) => kindAwareFindFirst(row)(args)),
-        update: jest.fn(async ({ data }: { data: Partial<typeof row> }) => {
-          row = { ...row, ...data, updatedAt: new Date('2026-10-15T00:01:00.000Z') };
+        update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+          row = {
+            ...row,
+            ...data,
+            ...(data.scoreboardDisplayOptions === Prisma.DbNull ? { scoreboardDisplayOptions: null } : {}),
+            updatedAt: new Date('2026-10-15T00:01:00.000Z'),
+          };
           return row;
         }),
       },
@@ -125,5 +131,52 @@ describe('MD-QA #145 — 실제 리그 설정 함수의 참가팀 정원', () =>
     expect(h.readRow()).toMatchObject({ minPlayers: 1, maxPlayers: 20 });
     expect(h.db.v1Tournament.update).not.toHaveBeenCalled();
     expect(h.db.v1AdminActionLog.create).not.toHaveBeenCalled();
+  });
+
+  it('GET은 scoreboardDisplayOptions 미설정 시 null, 설정 시 정규화 객체를 내려준다', async () => {
+    const h = await setup();
+    expect((await getLeagueSettings(h.prisma, h.admins, user, 'league-1')).scoreboardDisplayOptions).toBeNull();
+    await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', {
+      ...payload,
+      scoreboardDisplayOptions: { fouls: false, clock: false },
+    });
+    expect((await getLeagueSettings(h.prisma, h.admins, user, 'league-1')).scoreboardDisplayOptions).toEqual({
+      standing: true,
+      fouls: false,
+      cards: true,
+      scorers: true,
+      clock: false,
+    });
+  });
+
+  it('PATCH에서 scoreboardDisplayOptions 생략은 유지, null 은 Prisma.DbNull 로 초기화한다', async () => {
+    const h = await setup();
+    await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', {
+      ...payload,
+      scoreboardDisplayOptions: { standing: false },
+    });
+    const afterOmit = await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', {
+      ...payload,
+      expectedUpdatedAt: '2026-10-15T00:01:00.000Z',
+      title: '제목만 바꿈',
+    });
+    expect(afterOmit.scoreboardDisplayOptions).toEqual({
+      standing: false,
+      fouls: true,
+      cards: true,
+      scorers: true,
+      clock: true,
+    });
+    const afterReset = await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', {
+      ...payload,
+      expectedUpdatedAt: '2026-10-15T00:01:00.000Z',
+      scoreboardDisplayOptions: null,
+    });
+    expect(h.db.v1Tournament.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ scoreboardDisplayOptions: Prisma.DbNull }),
+      }),
+    );
+    expect(afterReset.scoreboardDisplayOptions).toBeNull();
   });
 });

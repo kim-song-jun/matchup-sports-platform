@@ -39,6 +39,7 @@ import { lockCompetitionFixtureRows, lockTournamentForConfigChange, TournamentCo
 import { normalizeSixTeamDirectFinalOrderForStorage, normalizeTieBreakOrderForStorage, resolveSixTeamDirectFinalOrder, resolveTieBreakOrder, sameTieBreakOrder } from './competition-config/tournament-tie-break-order';
 import { loadStageTieBreakView } from './stages/stage-tie-break';
 import { parseSixTeamState } from './six-team/six-team-state';
+import { normalizeScoreboardDisplayOptions } from './scoreboard-display-options';
 
 /**
  * 대회 status 전이 규칙. 운영 실수 회복을 위해 closed↔open 재오픈, completed→in_progress
@@ -421,6 +422,14 @@ export class TournamentsAdminService {
           teamFoulThreshold: dto.teamFoulThreshold ?? null,
           // 관전 화면 팀 파울 표시 — 생략하면 컬럼 기본값(켜짐)이 쓰인다.
           ...(dto.showTeamFouls !== undefined ? { showTeamFouls: dto.showTeamFouls } : {}),
+          ...(dto.scoreboardDisplayOptions !== undefined
+            ? {
+                scoreboardDisplayOptions:
+                  dto.scoreboardDisplayOptions === null
+                    ? Prisma.DbNull
+                    : (normalizeScoreboardDisplayOptions(dto.scoreboardDisplayOptions) ?? Prisma.DbNull),
+              }
+            : {}),
           rulesText: dto.rulesText ?? null,
           refundPolicyText: dto.refundPolicyText ?? null,
           prizePool: dto.prizePool ?? null,
@@ -689,6 +698,19 @@ export class TournamentsAdminService {
     if (dto.teamFoulThreshold !== undefined) data.teamFoulThreshold = dto.teamFoulThreshold;
     // 관전 화면 팀 파울 표시 — 마찬가지로 경기가 시작된 뒤에도 바꿀 수 있다(기록·판정과 무관).
     if (dto.showTeamFouls !== undefined) data.showTeamFouls = dto.showTeamFouls;
+    const currentScoreboardDisplayOptions = normalizeScoreboardDisplayOptions(existing.scoreboardDisplayOptions);
+    const nextScoreboardDisplayOptions =
+      dto.scoreboardDisplayOptions === undefined
+        ? undefined
+        : dto.scoreboardDisplayOptions === null
+          ? null
+          : normalizeScoreboardDisplayOptions(dto.scoreboardDisplayOptions);
+    const scoreboardDisplayOptionsChanged =
+      nextScoreboardDisplayOptions !== undefined &&
+      JSON.stringify(nextScoreboardDisplayOptions) !== JSON.stringify(currentScoreboardDisplayOptions);
+    if (nextScoreboardDisplayOptions !== undefined) {
+      data.scoreboardDisplayOptions = nextScoreboardDisplayOptions ?? Prisma.DbNull;
+    }
     if (dto.rulesText !== undefined) data.rulesText = dto.rulesText;
     if (dto.refundPolicyText !== undefined) data.refundPolicyText = dto.refundPolicyText;
     if (dto.prizePool !== undefined) data.prizePool = dto.prizePool;
@@ -811,6 +833,7 @@ export class TournamentsAdminService {
             ...(tieBreakOrderChanged && { tieBreakOrder: resolveTieBreakOrder(existing.tieBreakOrder) }),
             ...(sixTeamDirectFinalOrderChanged && { sixTeamDirectFinalOrder: resolveSixTeamDirectFinalOrder(existing.sixTeamDirectFinalOrder) }),
             ...(formatChanged && { format: existing.format }),
+            ...(scoreboardDisplayOptionsChanged && { scoreboardDisplayOptions: currentScoreboardDisplayOptions }),
             ...(sportChanged && {
               sportId: existing.sportId,
               competitionConfigVersionId: existing.competitionConfigVersionId,
@@ -821,6 +844,7 @@ export class TournamentsAdminService {
             ...(tieBreakOrderChanged && { tieBreakOrder: resolveTieBreakOrder(nextTieBreakOrder) }),
             ...(sixTeamDirectFinalOrderChanged && { sixTeamDirectFinalOrder: resolveSixTeamDirectFinalOrder(nextSixTeamDirectFinalOrder) }),
             ...(formatChanged && { format: dto.format }),
+            ...(scoreboardDisplayOptionsChanged && { scoreboardDisplayOptions: nextScoreboardDisplayOptions }),
             ...(sportChanged && {
               sportId: dto.sportId,
               competitionConfigVersionId: sportChangeConfigVersionId,
@@ -1818,6 +1842,7 @@ export class TournamentsAdminService {
       // null = 기본값(5개). 화면이 "기본 5개"와 직접 입력한 값을 구분해 보여 줄 수 있게 그대로 내린다.
       teamFoulThreshold: row.teamFoulThreshold,
       showTeamFouls: row.showTeamFouls,
+      scoreboardDisplayOptions: normalizeScoreboardDisplayOptions(row.scoreboardDisplayOptions),
       rulesText: row.rulesText,
       refundPolicyText: row.refundPolicyText,
       prizePool: row.prizePool,

@@ -1,6 +1,7 @@
-import { Transform } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsDateString, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { TOURNAMENT_GENDER_CATEGORIES, type TournamentGenderCategory } from '../../tournaments/dto/admin-tournament.dto';
+import { ScoreboardDisplayOptionsDto } from '../../tournaments/scoreboard-display-options';
 
 /** Full editable settings snapshot. UI-only state is never part of this contract. */
 export class UpdateLeagueSettingsDto {
@@ -67,4 +68,15 @@ export class UpdateLeagueSettingsDto {
   @IsOptional()
   @IsIn(TOURNAMENT_GENDER_CATEGORIES, { message: '성별 카테고리가 올바르지 않아요.' })
   genderCategory?: TournamentGenderCategory;
+
+  /**
+   * 어드민이 허용한 전광판 표시 항목(standing/fouls/cards/scorers/clock).
+   * 생략 = 기존 유지, null = 제한 없음(공개 범위 기본값).
+   */
+  @IsOptional()
+  @ValidateIf((_object, value: unknown) => value !== null)
+  @IsObject({ message: '전광판 표시 항목은 객체 형태여야 해요.' })
+  @ValidateNested()
+  @Type(() => ScoreboardDisplayOptionsDto)
+  scoreboardDisplayOptions?: ScoreboardDisplayOptionsDto | null;
 }

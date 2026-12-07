@@ -16,6 +16,7 @@ import type { PublicRosterPlayer } from './public-roster';
 import { publicFixtureSideLabel } from './slots/tournament-slot-label';
 import type { GroupStandingSummary } from './slots/group-rank-preview';
 import { toPlaceView, type PlaceView } from '../places/place-snapshot';
+import { normalizeScoreboardDisplayOptions } from './scoreboard-display-options';
 
 type PublicFixtureStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
 
@@ -394,6 +395,8 @@ export function presentTournamentDetail(
     entryFee: row.entryFee,
     // 미설정 리그만 false — 화면이 0원을 '무료'로 말하지 않게 한다. 대회는 항상 true. 입금 계좌는 이 응답에 없다.
     entryFeeConfigured: row.kind === 'regular_league' ? row.entryFeeConfiguredAt !== null : true,
+    showTeamFouls: row.showTeamFouls ?? false,
+    scoreboardDisplayOptions: normalizeScoreboardDisplayOptions(row.scoreboardDisplayOptions),
     rulesText: row.rulesText,
     refundPolicyText: row.refundPolicyText,
     prizePool: row.prizePool,

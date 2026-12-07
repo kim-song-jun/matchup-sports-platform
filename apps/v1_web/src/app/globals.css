@@ -5291,6 +5291,157 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   flex-basis: 100%;
 }
 
+/* 팀원 모집 중 — /teams 가로 줄(내 팀 칩과 같은 크기)과 /teams/recruiting 목록 카드. */
+.tm-recruit-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tm-recruit-strip-count {
+  color: var(--blue500);
+}
+
+.tm-recruit-strip-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.tm-recruit-strip-sub {
+  margin: -8px 0 0;
+}
+
+.tm-recruit-card {
+  align-items: center;
+}
+
+.tm-team-card.tm-recruit-card-list {
+  display: flex;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tm-recruit-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tm-recruit-card-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tm-recruit-card-seek {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-strong);
+}
+
+.tm-recruit-card-mine {
+  flex-shrink: 0;
+}
+
+.tm-recruit-card-seek-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-recruit-card-days {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.tm-recruit-card-days-soon {
+  color: var(--orange700);
+}
+
+.tm-recruit-card-note {
+  min-height: 1lh;
+}
+
+.tm-recruit-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.tm-recruit-filter-btn {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-field);
+  color: var(--text-strong);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tm-recruit-filter-btn .tm-recruit-filter-count {
+  position: static;
+  margin-left: 2px;
+}
+
+.tm-recruit-condition {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-height: 44px;
+  line-height: 44px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.tm-input-select.tm-recruit-sort {
+  flex-shrink: 0;
+  width: auto;
+  min-height: 44px;
+  /* 조건 한 줄이 덜 잘리게 화살표 자리만 남기고 좁힌다. */
+  padding: 0 32px 0 12px;
+  background-position: right 12px center;
+}
+
+.tm-recruit-count {
+  margin: 4px 0 8px;
+}
+
+.tm-recruit-filter-hint {
+  margin: 8px 0 0;
+}
+
+.tm-filter-actions.tm-recruit-filter-actions {
+  grid-template-columns: 1fr;
+}
+
+.tm-recruit-card-chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
 .tm-team-searchbar {
   gap: 1px;
 }
@@ -5943,6 +6094,54 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-activity .tm-team-kv-muted {
   color: var(--text-muted);
   font-weight: 500;
+}
+
+/* 팀 상세(가입 전) '팀원 모집 중' 카드 — 가입 조건 위. 파란 틴트는 다크에서도 같은 토큰으로 맞는다. */
+.tm-team-recruit-card {
+  margin-top: var(--spacing-4);
+  padding: var(--spacing-4);
+  border: 1px solid var(--tint-blue-border);
+  border-radius: var(--radius-container);
+  background: var(--tint-blue);
+}
+
+.tm-team-recruit-card-bare {
+  margin: 0 0 var(--spacing-4);
+}
+
+.tm-team-recruit-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tm-team-recruit-card-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.tm-team-recruit-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+  background: var(--blue500);
+}
+
+.tm-team-recruit-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: var(--spacing-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tm-team-recruit-message {
+  margin: var(--spacing-3) 0 0;
+  color: var(--text-strong);
 }
 
 .tm-team-side-title {

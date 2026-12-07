@@ -991,6 +991,8 @@ export const v1MswHandlers = [
     return ok(pageWithCounts(request, teams, teamsIgnoringSport));
   }),
   http.get(`${api}/teams/name-availability`, () => ok({ available: true })),
+  // 팀원 모집 중 팀 목록 — 기본은 비어 있다(모집 화면 테스트가 덮어쓴다). '/teams/:teamId' 보다 앞에 둔다.
+  http.get(`${api}/teams/recruiting`, () => ok({ items: [], pageInfo: { nextCursor: null, hasNext: false, totalCount: 0 } })),
   http.get(`${api}/teams/:teamId`, ({ params }) => ok(teamDetail(String(params.teamId)))),
   http.get(`${api}/teams/:teamId/competition-entries`, ({ params }) =>
     ok({ ...v1TeamCompetitionEntriesFixture, teamId: String(params.teamId) })),

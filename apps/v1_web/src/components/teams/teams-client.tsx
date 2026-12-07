@@ -14,6 +14,7 @@ import {
   useV1MasterRegions,
   useV1MasterSports,
   useV1MyTeams,
+  useV1RecruitingTeams,
   useV1Profile,
   useV1RecentSearches,
   useV1RecordSearch,
@@ -59,6 +60,7 @@ import { DissolvedTeamView } from './dissolved-team-view';
 import { toCompetitionEntryRows } from './team-competition-entries-section';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
+import { buildTeamRecruitCard, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
 import { INVITE_MESSAGE_MAX_LENGTH, TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
 import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel } from './teams.types';
@@ -131,6 +133,29 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     master: regions.data ?? [],
   });
   const preferRegionId = regionPreference.status === 'ready' ? regionPreference.regionId : undefined;
+  // '팀원 모집 중' 가로 줄 — 내 팀 줄과 같은 때(검색·필터·이어 보기가 아닐 때)만 싣는다. 고른 종목을 따르고,
+  // 내 포지션 → 내 지역 → 최근 시작 순서다. 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
+  const recruitingStripApplicable = activeFilterCount === 0 && !submittedQuery && !initialCursor;
+  const recruitingPrefs = recruitingPreferences({
+    profileSports: signedIn ? profile.data?.sports : undefined,
+    masterSports: sports.data ?? [],
+    provinceId: myRegion.status === 'ready' ? myRegion.provinceId : undefined,
+    sportId: selectedSportId,
+  });
+  const recruitingQuery = useV1RecruitingTeams({
+    sportId: selectedSportId,
+    sort: 'my_position',
+    preferPositions: recruitingPrefs.preferPositions,
+    preferRegionId: recruitingPrefs.preferRegionId,
+    limit: RECRUITING_STRIP_LIMIT,
+  }, {
+    enabled: recruitingStripApplicable && !recruitingPreferencesLoading({
+      authPending: authMe.isPending,
+      signedIn,
+      profilePending: profile.isPending,
+      regionsPending: regions.isPending,
+    }),
+  });
   const teamFilters = useMemo(() => {
     const filters = teamListQueryFilters({
       sportId: selectedSportId,
@@ -259,6 +284,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
         roleLabel: teamRoleLabel(team.role) ?? '멤버',
       }))
       : undefined,
+    recruitingStrip: recruitingStripApplicable ? buildRecruitingStrip(recruitingQuery.data?.pages[0], sports.data ?? [], selectedSportId, recruitingPrefs.myPositionLabel) : undefined,
     search: searchModel,
     filterHref: buildTeamHref(searchParams, { filter: '1' }),
     filterSheet: buildTeamFilterSheet(searchParams, selectedSort, selectedGenderRule, selectedLevels, selectedRegionId, regions.data ?? [], myRegion, filterOpen),
@@ -436,6 +462,9 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   }));
   // 공개 팀 정보와 달리 내 팀·컨택은 현재 세션 확인이 끝난 뒤에만 조회한다.
   const myTeamsQuery = useV1MyTeams(undefined, { enabled: authVerified });
+  // 방문자 모집 카드 — 포지션 이름은 마스터 종목에서, '내 포지션'은 내 프로필의 그 종목 주 포지션에서 읽는다.
+  const recruitSports = useV1MasterSports();
+  const recruitProfile = useV1Profile({ enabled: authVerified && Boolean(query.data?.recruitment) && query.data?.viewer.role === 'none' });
   const operatorTeamCount = authVerified
     ? normalizeMyTeamsResponse(myTeamsQuery.data).filter((team) => isTeamOperatorRole(team.role)).length
     : 0;
@@ -513,6 +542,9 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const detailMode = authVerified
     ? toDetailMode(query.data, eligibility.data)
     : query.data.profile.joinPolicy === 'closed' ? 'closed' : 'default';
+  const recruitCard = detailMode !== 'mine' && query.data.viewer.role === 'none'
+    ? buildTeamRecruitCard(query.data, recruitSports.data ?? [], authVerified ? recruitProfile.data?.sports : undefined, new Date())
+    : undefined;
   const canViewMembers = query.data.canViewMembers && (query.data.membersVisibilityEnabled || authVerified);
 
   // 컨택 진입점 자체가 보이는 조건 — 여기서 서버의 canSendContact 로 보낼 수 있는지가 갈린다.
@@ -640,6 +672,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
       authVerified && isTeamOperatorRole(query.data.viewer.role)
         ? { teamId, memberCount: query.data.memberCount, memberGoalCount: query.data.profile.memberGoalCount }
         : undefined,
+    recruitCard,
     justCreated: authVerified && justCreatedParam && query.data.viewer.role === 'owner',
     manageShortcuts:
       authVerified && isTeamOperatorRole(query.data.viewer.role)
@@ -1643,4 +1676,24 @@ function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '날짜 미정';
   return new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+function buildRecruitingStrip(
+  page: { items?: Parameters<typeof toRecruitingCard>[0][]; pageInfo?: { totalCount: number } } | undefined,
+  masterSports: Parameters<typeof toRecruitingCard>[1],
+  sportId: string | undefined,
+  myPositionLabel: string | undefined,
+): TeamListViewModel['recruitingStrip'] {
+  if (!page) return undefined;
+  const now = new Date();
+  const cards = (page.items ?? []).map((item) => toRecruitingCard(item, masterSports, now)).filter((card): card is RecruitingCardModel => card !== null);
+  if (cards.length === 0) return undefined;
+  return {
+    total: page.pageInfo?.totalCount ?? cards.length,
+    cards,
+    // 종목은 싣고 가되 via=teams 로 표시해 모집 목록의 필터 수에 세지 않는다.
+    moreHref: sportId ? `${RECRUITING_LIST_HREF}?sportId=${encodeURIComponent(sportId)}&via=teams` : RECRUITING_LIST_HREF,
+    // 내 포지션을 구하는 팀이 하나라도 앞에 있을 때만 안내한다.
+    myPositionLabel: myPositionLabel && cards.some((card) => card.myPosition) ? myPositionLabel : undefined,
+  };
 }

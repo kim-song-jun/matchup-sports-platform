@@ -3,6 +3,8 @@ import type { TeamCompetitionEntriesModel } from './team-competition-entries-sec
 
 export type TeamStatus = 'open' | 'reviewing' | 'closed' | 'mine';
 
+import type { RecruitingStripModel, TeamRecruitCardModel } from './team-recruiting';
+
 export type TeamModel = {
   id: string;
   name: string;
@@ -20,6 +22,8 @@ export type TeamModel = {
   level?: string;
   /** 최근 3개월 공개·공식 경기 수. 값이 없으면(undefined) 카드가 그 칸을 뺀다 — 0 은 '0경기'로 보여 준다. */
   recentMatchCount?: number;
+  /** 팀원 모집 중이면 카드 이름 옆에 '모집 중' 배지를 단다. */
+  recruiting?: boolean;
   genderRule: string;
   intro: string;
   next: string;
@@ -64,6 +68,8 @@ export type TeamListViewModel = {
   regionPriorityNotice?: { text: string; link?: { label: string; href: string } };
   /** 로그인한 내가 속한 팀. 검색·필터 중이거나 없으면 비워 둔다(목록 맨 위 "내 팀" 줄). */
   myTeams?: Array<{ id: string; name: string; logoUrl: string | null; sport: string; roleLabel: string }>;
+  /** '팀원 모집 중' 가로 줄. 검색·필터·이어 보기 중이거나 모집 중인 팀이 없으면 비워 둔다. */
+  recruitingStrip?: RecruitingStripModel;
   chips: Array<{ label: string; count?: number; active?: boolean; href?: string }>;
   summary: { scope: string; total?: number; totalState?: 'loading' | 'error'; totalRefreshError?: boolean; loaded?: number; recruiting: number; nearby?: number };
   listLoading?: boolean;
@@ -146,6 +152,8 @@ export type TeamDetailViewModel = {
   operations?: Array<{ icon: TeamOperationIcon; label: string; sub: string; href: string; badge?: number; badgeLabel?: string }>;
   /** 운영 메뉴 맨 위 '팀원 모집' 줄 — 누르면 설정 시트가 열린다(팀장·매니저). 정원 문구에 인원·정원을 쓴다. */
   recruitmentOperation?: { teamId: string; memberCount: number; memberGoalCount: number | null };
+  /** 가입 전인 사람에게 보이는 '팀원 모집 중' 카드. 모집 중이 아니거나 이미 소속이면 비워 둔다. */
+  recruitCard?: TeamRecruitCardModel;
   /** 팀을 막 만든 팀장에게만 — 성공 안내와 다음 할 일(G12 F25). */
   justCreated?: boolean;
   /** 팀장·매니저 바로가기 — 운영 메뉴 맨 아래에 묻혀 있던 두 가지를 히어로 바로 아래로(G12 F26). */

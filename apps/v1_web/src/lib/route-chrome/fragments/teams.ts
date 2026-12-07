@@ -12,6 +12,11 @@ export const TEAMS_ROUTES: RouteChromeEntry[] = [
     chrome: { title: '팀', activeTab: 'teams', topBar: false },
   },
   {
+    // 팀원 모집 중 팀 전체(/teams 가로 줄의 '전체 보기'). 리터럴 경로라 '/teams/:id' 보다 먼저 맞는다.
+    pattern: '/teams/recruiting',
+    chrome: { title: '팀원 모집 중', activeTab: 'teams', backHref: '/teams', desktopHead: true },
+  },
+  {
     // TeamCreatePageClient는 항상 cancelHref 기본값('/teams')을 그대로 쓴다(teams-form-client.tsx).
     pattern: '/teams/new',
     chrome: { title: '팀 만들기', activeTab: 'teams', bottomNav: false, backHref: '/teams' },

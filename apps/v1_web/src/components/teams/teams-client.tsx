@@ -60,7 +60,7 @@ import { DissolvedTeamView } from './dissolved-team-view';
 import { toCompetitionEntryRows } from './team-competition-entries-section';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
-import { buildTeamRecruitCard, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
+import { buildTeamRecruitCard, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
 import { INVITE_MESSAGE_MAX_LENGTH, TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
 import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel } from './teams.types';
@@ -134,7 +134,7 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
   });
   const preferRegionId = regionPreference.status === 'ready' ? regionPreference.regionId : undefined;
   // '팀원 모집 중' 가로 줄 — 내 팀 줄과 같은 때(검색·필터·이어 보기가 아닐 때)만 싣는다. 고른 종목을 따르고,
-  // 내 포지션 → 내 지역 → 최근 시작 순서다. 내 지역·포지션을 아직 모르면 기다린다(한 번만 읽게).
+  // 내 포지션 → 내 지역 → 최근 시작 순서다. 내 지역·포지션을 읽는 중이면 기다리고(한 번만 읽게), 못 읽었으면 그 기준 없이 읽는다.
   const recruitingStripApplicable = activeFilterCount === 0 && !submittedQuery && !initialCursor;
   const recruitingPrefs = recruitingPreferences({
     profileSports: signedIn ? profile.data?.sports : undefined,
@@ -148,7 +148,14 @@ export function TeamListPageClient({ seed }: { readonly seed?: TeamListSeed } = 
     preferPositions: recruitingPrefs.preferPositions,
     preferRegionId: recruitingPrefs.preferRegionId,
     limit: RECRUITING_STRIP_LIMIT,
-  }, { enabled: recruitingStripApplicable && myRegion.status !== 'unknown' });
+  }, {
+    enabled: recruitingStripApplicable && !recruitingPreferencesLoading({
+      authPending: authMe.isPending,
+      signedIn,
+      profilePending: profile.isPending,
+      regionsPending: regions.isPending,
+    }),
+  });
   const teamFilters = useMemo(() => {
     const filters = teamListQueryFilters({
       sportId: selectedSportId,

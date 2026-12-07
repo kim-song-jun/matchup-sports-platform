@@ -192,9 +192,12 @@ describe('/teams/recruiting 화면', () => {
     vi.unstubAllEnvs();
   });
 
-  function start(items: V1RecruitingTeam[]) {
+  function start(items: V1RecruitingTeam[], { profileFails = false }: { profileFails?: boolean } = {}) {
     server = setupServer(
-      http.get('*/api/v1/auth/me', () => HttpResponse.json({ status: 'error', statusCode: 401, code: 'UNAUTHORIZED', message: '로그인이 필요해요' }, { status: 401 })),
+      profileFails
+        ? http.get('*/api/v1/auth/me', () => HttpResponse.json({ status: 'success', data: { user: { id: 'user-1', email: 'user@example.com' } } }))
+        : http.get('*/api/v1/auth/me', () => HttpResponse.json({ status: 'error', statusCode: 401, code: 'UNAUTHORIZED', message: '로그인이 필요해요' }, { status: 401 })),
+      http.get('*/api/v1/me/profile', () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '잠시 후 다시 시도해 주세요' }, { status: 500 })),
       http.get('*/api/v1/master/sports', () => HttpResponse.json({ status: 'success', data: SPORTS })),
       http.get('*/api/v1/master/regions', () => HttpResponse.json({ status: 'success', data: [SEOUL] })),
       http.get('*/api/v1/teams/recruiting', ({ request }) => {
@@ -242,6 +245,17 @@ describe('/teams/recruiting 화면', () => {
     render(withQuery(<TeamRecruitingListPageClient />));
     const sheet = await screen.findByRole('dialog', { name: '모집 필터' });
     expect(within(sheet).getByText('종목을 고르면 포지션으로 거를 수 있어요')).toBeInTheDocument();
+  });
+
+  it('로그인했는데 프로필을 못 읽으면 내 포지션·내 지역 기준만 빼고 목록을 그대로 보여 준다', async () => {
+    start([recruitingTeam()], { profileFails: true });
+    render(withQuery(<TeamRecruitingListPageClient />));
+
+    expect(await screen.findByText('1팀')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /종점FS/ })).toBeInTheDocument();
+    expect(requests).toHaveLength(1);
+    expect(requests[0].searchParams.has('preferPositions')).toBe(false);
+    expect(requests[0].searchParams.has('preferRegionId')).toBe(false);
   });
 
   it('모집 중인 팀이 없으면 빈 상태에서 팀 목록으로 보낸다', async () => {

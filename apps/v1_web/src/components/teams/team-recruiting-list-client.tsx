@@ -10,7 +10,7 @@ import { useV1AuthMe, useV1MasterRegions, useV1MasterSports, useV1Profile, useV1
 import { retryTransientFailure } from '@/lib/api-client';
 import { resolveMyTeamRegion, type MyTeamRegion } from '@/lib/list-region-preference';
 import type { V1RecruitingSort, V1Sport } from '@/types/api';
-import { RECRUITING_LIST_HREF, RecruitingTeamCard, recruitingPreferences, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
+import { RECRUITING_LIST_HREF, RecruitingTeamCard, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 
 const LOCATION_SETTINGS_HREF = '/my/settings/location';
 /** /teams 가로 줄의 '전체 보기'가 종목을 싣고 왔다는 표시. 사용자가 고른 조건이 아니라 필터 수에 세지 않는다. */
@@ -111,6 +111,12 @@ export function TeamRecruitingListPageClient() {
     provinceId: myRegion.status === 'ready' ? myRegion.provinceId : undefined,
     sportId: state.sportId,
   });
+  const prefsLoading = recruitingPreferencesLoading({
+    authPending: authMe.isPending,
+    signedIn,
+    profilePending: profile.isPending,
+    regionsPending: regions.isPending,
+  });
   const query = useV1RecruitingTeams({
     sportId: state.sportId,
     regionId: state.regionId,
@@ -119,7 +125,7 @@ export function TeamRecruitingListPageClient() {
     sort: state.sort,
     preferPositions: prefs.preferPositions,
     preferRegionId: prefs.preferRegionId,
-  }, { enabled: myRegion.status !== 'unknown' });
+  }, { enabled: !prefsLoading });
 
   const now = new Date();
   const cards = (query.data?.pages ?? [])
@@ -131,7 +137,7 @@ export function TeamRecruitingListPageClient() {
   const summary = recruitingConditionSummary(state, sports.data ?? [], regions.data ?? []);
   const filterHref = buildRecruitingHref(params, { filter: '1' });
   const resetHref = buildRecruitingHref(params, { sportId: null, via: null, regionId: null, positions: null, deadline: null, filter: null });
-  const loading = myRegion.status === 'unknown' || query.isPending;
+  const loading = prefsLoading || query.isPending;
   const showMyPositionNote = state.sort === 'my_position' && prefs.myPositionLabel && cards.some((card) => card.myPosition);
 
   return (

@@ -47,6 +47,20 @@ export function recruitingPreferences({ profileSports, masterSports, provinceId,
   };
 }
 
+/**
+ * '내 포지션·내 지역 먼저' 기준을 아직 읽는 중인지. 읽는 동안만 기다려 모집 목록을 한 번만 부른다.
+ * 프로필 조회 실패·저장 지역을 마스터에서 못 찾음은 기다리지 않는다 — 그 기준만 빼고 기본 순서로 읽는다
+ * (공개 목록이 내 정보 때문에 막히면 안 된다).
+ */
+export function recruitingPreferencesLoading({ authPending, signedIn, profilePending, regionsPending }: {
+  authPending: boolean;
+  signedIn: boolean;
+  profilePending: boolean;
+  regionsPending: boolean;
+}) {
+  return authPending || (signedIn && profilePending) || regionsPending;
+}
+
 export type RecruitingCardModel = {
   id: string;
   name: string;

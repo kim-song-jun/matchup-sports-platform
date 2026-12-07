@@ -60,7 +60,9 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-11-30: v1_tournaments.show_team_fouls DB default TRUE -> FALSE (20261130100000_v1_team_foul_display_default_off); M11 remains unchanged.
 # 2026-12-07: additive V1TournamentGroupPhase.round128 (20261207090000_v1_tournament_group_phase_round128); M11 remains unchanged.
 # 2026-12-07: additive V1TeamDuesSetting (20261207100000_v1_team_dues_settings); M11 remains unchanged.
-[[ ( "$schema_sha" == 001e834c2cf16c3e0106aeb6291b12cfe545e979a711fbaf6a157b6c1ae7cb6b \
+# 2026-12-07: additive V1TeamRecruitment (20261207110000_v1_team_recruitments); M11 remains unchanged.
+[[ ( "$schema_sha" == f8e640c60f57b186df490a1470334ed66b4e7c72bade9eb2ae0da3f038887d76 \
+  || "$schema_sha" == 001e834c2cf16c3e0106aeb6291b12cfe545e979a711fbaf6a157b6c1ae7cb6b \
   || "$schema_sha" == f419153da99ef5650d472b280a319ecb910192519e238eabcc88ca04e8e74fbb \
   || "$schema_sha" == 78f9430c0ce27da3b8b24207987ad2128d40e5865bf695637440d018484935c6 \
   || "$schema_sha" == 8f61189abd93224f4416733179af656caa3d7bbb56d3a6a8486b13ffddf9caa8 \

@@ -124,6 +124,7 @@ describe('TeamsService', () => {
   let prisma: {
     v1Team: { findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; groupBy: jest.Mock; update: jest.Mock; create: jest.Mock; updateMany: jest.Mock; findUniqueOrThrow: jest.Mock };
     v1TeamProfile: { upsert: jest.Mock };
+    v1TeamRecruitment: { updateMany: jest.Mock };
     v1TeamDuesSetting: { findUnique: jest.Mock; update: jest.Mock };
     v1TeamContactBlock: { findMany: jest.Mock };
     v1TeamMatch: { findFirst: jest.Mock };
@@ -160,6 +161,7 @@ describe('TeamsService', () => {
     prisma = {
       v1Team: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(1), groupBy: jest.fn().mockResolvedValue([{ sportId: 'sport-1', _count: { _all: 1 } }]), update: jest.fn(), create: jest.fn(), updateMany: jest.fn(), findUniqueOrThrow: jest.fn() },
       v1TeamProfile: { upsert: jest.fn() },
+      v1TeamRecruitment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1TeamDuesSetting: { findUnique: jest.fn().mockResolvedValue(null), update: jest.fn() },
       v1TeamContactBlock: { findMany: jest.fn().mockResolvedValue([]) },
       v1TeamMatch: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -617,6 +619,82 @@ describe('TeamsService', () => {
         ['team-a', '2026-07-02T03:04:05.000Z'],
         ['team-b', '2026-09-10T11:12:13.000Z'],
       ]);
+    });
+  });
+
+  describe('팀원 모집 — 목록 항목·종목 변경', () => {
+    const recruitingRow = (overrides: Record<string, unknown>, recruitment: Record<string, unknown> | null) => ({
+      ...teamRow(overrides),
+      sport: { id: 'sport-1', name: 'Futsal' },
+      region: null,
+      profile: { memberGoalCount: 10 },
+      memberships: [],
+      joinApplications: [],
+      trustScore: null,
+      ownerUser: { id: owner.id, profile: { nickname: 'owner-nick', displayName: '오너', profileImageUrl: null } },
+      recruitment,
+    });
+    const openRecruitment = {
+      positions: ['ALA', 'PIVO'],
+      message: '주말 아침 풋살',
+      startedAt: new Date('2099-01-01T00:00:00.000Z'),
+      endsAt: new Date('2099-01-31T00:00:00.000Z'),
+      closedAt: null,
+    };
+
+    it('모집 중이면 포지션·문구·기간을 싣고, 정원이 찼거나 끈 모집은 null 이다', async () => {
+      prisma.v1Team.findMany.mockResolvedValueOnce([
+        recruitingRow({ id: 'open' }, openRecruitment),
+        recruitingRow({ id: 'full', memberCount: 10 }, openRecruitment),
+        recruitingRow({ id: 'off' }, { ...openRecruitment, closedAt: new Date('2026-06-01T00:00:00.000Z') }),
+        recruitingRow({ id: 'none' }, null),
+      ]);
+
+      const result = await service.list(null, {});
+
+      expect(result.items.map(({ id, recruitment }) => [id, recruitment])).toEqual([
+        ['open', { positions: ['ALA', 'PIVO'], message: '주말 아침 풋살', startedAt: '2099-01-01T00:00:00.000Z', endsAt: '2099-01-31T00:00:00.000Z' }],
+        ['full', null],
+        ['off', null],
+        ['none', null],
+      ]);
+    });
+
+    function updateDto(sportId: string) {
+      return {
+        version: '2026-06-01T00:00:00.000Z',
+        sportId,
+        regionId: 'region-seoul',
+        name: '테스트팀',
+        joinPolicy: 'approval_required' as const,
+        memberGoalCount: null,
+        membersVisibilityEnabled: true,
+      };
+    }
+
+    it.each([
+      ['종목을 바꾸면 켜 둔 모집을 끝낸다(구하던 포지션 코드가 새 종목에 없다)', 'sport-2', true],
+      ['종목이 그대로면 모집을 건드리지 않는다', 'sport-1', false],
+    ])('%s', async (_, nextSportId, closes) => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({
+        ...teamRow({ sportId: 'sport-1', regionId: 'region-seoul' }),
+        memberships: [membershipRow({ role: 'owner', userId: owner.id })],
+      });
+      prisma.v1Sport.findFirst.mockResolvedValueOnce({ id: nextSportId });
+      prisma.v1Region.findFirst.mockResolvedValueOnce({ id: 'region-seoul' });
+      prisma.v1Team.update.mockResolvedValueOnce(teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z') }));
+      prisma.v1TeamProfile.upsert.mockResolvedValueOnce({ teamId: 'team-1' });
+
+      await service.update(owner, 'team-1', updateDto(nextSportId));
+
+      if (closes) {
+        expect(prisma.v1TeamRecruitment.updateMany).toHaveBeenCalledWith({
+          where: { teamId: 'team-1', closedAt: null },
+          data: { closedAt: expect.any(Date), closedReason: 'sport_changed' },
+        });
+      } else {
+        expect(prisma.v1TeamRecruitment.updateMany).not.toHaveBeenCalled();
+      }
     });
   });
 

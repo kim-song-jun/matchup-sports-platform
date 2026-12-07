@@ -1526,6 +1526,7 @@ model V1Team {
   memberUnavailabilities       V1TeamMemberUnavailability[]
   gameRosterAdjustments        V1GameRosterAdjustment[]
   gameRosterRoles               V1GameRosterRole[]
+  recruitment                   V1TeamRecruitment?
   duesSetting                   V1TeamDuesSetting?
 
   @@index([ownerUserId])
@@ -1533,6 +1534,38 @@ model V1Team {
   @@index([status])
   @@index([createdAt])
   @@map("v1_teams")
+}
+
+/// 팀장·매니저가 켜는 '팀원 모집'(2026-12-07 기획). 팀당 한 행이고, 끄거나 끝나도 지우지 않는다 —
+/// 다시 켤 때 지난 포지션·문구를 채워 주고, 끈 지 24시간 안에 다시 켜면 처음 켠 날(startedAt)을 이어 쓴다.
+///
+/// 열림 = closedAt 이 없고 endsAt 이 지나지 않았고 팀이 가입을 받을 수 있는 상태(활성·가입 열림·정원 여유).
+/// 팀 상태는 저장 값이 아니라 읽을 때 판정한다(src/teams/team-recruitment.ts) — 정원이 차거나 가입을 닫으면 그 즉시
+/// 목록에서 빠지고, 워커 스캔(src/jobs/team-recruitment)이 뒤따라 closedAt·closedReason 을 남기고 팀장·매니저에게 알린다.
+model V1TeamRecruitment {
+  id             String    @id @default(uuid())
+  teamId         String    @unique @map("team_id")
+  /// 구하는 포지션 코드(종목 대회 프리셋 `lineup.positions[].code`). 비면 '포지션 무관'이다.
+  /// 포지션이 없는 종목(러닝·수영)은 늘 비어 있다.
+  positions      String[]  @default([])
+  /// 한 줄 소개(40자 안쪽). 없으면 화면이 팀 소개 첫 줄을 대신 쓴다.
+  message        String?
+  /// 처음 켠 시각 — 목록 정렬의 기준. 연장하거나 끈 지 24시간 안에 다시 켜면 그대로 둔다.
+  startedAt      DateTime  @map("started_at")
+  /// 끝나는 시각. 켜거나 연장한 시각 + 30일.
+  endsAt         DateTime  @map("ends_at")
+  /// 끝나기 3일 전 알림을 보낸 시각. 연장하면 비워 다음 끝에 다시 알린다.
+  reminderSentAt DateTime? @map("reminder_sent_at")
+  closedAt       DateTime? @map("closed_at")
+  /// manual · expired · team_full · join_closed · team_archived · sport_changed
+  closedReason   String?   @map("closed_reason")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  team V1Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([closedAt, endsAt])
+  @@map("v1_team_recruitments")
 }
 
 model V1TeamProfile {

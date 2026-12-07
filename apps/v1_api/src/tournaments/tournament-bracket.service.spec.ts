@@ -2726,6 +2726,110 @@ describe('TournamentBracketService', () => {
     expect(prisma.v1TeamTacticsBoard.deleteMany).not.toHaveBeenCalled();
   });
 
+  it('updateFixture: 단건 팀 변경 시 findFirst 중복 없이 findMany·Promise.all 로 검증한다', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
+    prisma.v1TournamentMatchDetails.findUnique.mockResolvedValue(canonicalDetailsRow());
+    prisma.v1TournamentMatchDetails.findUniqueOrThrow.mockResolvedValue(canonicalDetailsRow());
+    prisma.v1TournamentRegistration.findMany.mockResolvedValue([]);
+
+    await expect(
+      service.updateFixture(ownerUser, 'fixture-1', { homeRegistrationId: 'reg-missing' }),
+    ).rejects.toMatchObject({ response: { code: 'HOME_REGISTRATION_INVALID' } });
+
+    expect(prisma.v1TournamentRegistration.findFirst).not.toHaveBeenCalled();
+    expect(prisma.v1TournamentRegistration.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.v1TournamentRegistration.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('updateFixture: 팀을 바꾸지 않으면 등록 조회 없이 수정한다', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
+    const detail = canonicalDetailsRow({ group: { name: 'A조' } });
+    prisma.v1TournamentMatchDetails.findUnique.mockResolvedValue(detail);
+    prisma.v1TournamentMatchDetails.findUniqueOrThrow.mockResolvedValue(detail);
+    prisma.v1TournamentMatchDetails.findFirst.mockResolvedValue(null);
+    prisma.v1TournamentRegistration.findMany.mockResolvedValue([{ id: 'reg-1', teamId: 'team-old', team: { name: '홈' } }, { id: 'reg-2', teamId: 'team-away', team: { name: '어웨이' } }]);
+    queueFixtureUpdateRaw(prisma.$queryRaw, { id: 'game-1', state: 'SCHEDULED', sourceType: 'TEAM_MATCH', currentOfficialRevisionId: null }, { id: 'fixture-1', deletedAt: null });
+    prisma.v1TeamMatch.update.mockResolvedValue(detail.teamMatch);
+
+    await service.updateFixture(ownerUser, 'fixture-1', { fixtureNumber: 9 });
+
+    expect(prisma.v1TournamentRegistration.findFirst).not.toHaveBeenCalled();
+    expect(prisma.v1TournamentRegistration.findUnique).not.toHaveBeenCalled();
+    // Only the post-lock updateTournamentMatchInTx participant/registration lookup runs once (not pre-check).
+    expect(prisma.v1TournamentRegistration.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  describe('swapGroupFixtureTeams — 구조화된 에러 코드', () => {
+    const swapFixtureRow = (id: string, overrides: Record<string, unknown> = {}) => ({
+      teamMatchId: id,
+      groupId: 'group-1',
+      homeRegistrationId: `${id}-home`,
+      awayRegistrationId: `${id}-away`,
+      teamMatch: {
+        status: 'matched',
+        homeSlotId: null,
+        awaySlotId: null,
+        game: { state: 'SCHEDULED', _count: { events: 0, resultRevisions: 0 } },
+        ...((overrides.teamMatch as Record<string, unknown> | undefined) ?? {}),
+      },
+      ...overrides,
+    });
+
+    it('서로 다른 조이거나 경기가 2건이 아니면 400 GROUP_TEAM_SWAP_INVALID 를 반환한다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow());
+      prisma.v1Game.findMany.mockResolvedValue([{ id: 'g1' }, { id: 'g2' }]);
+      prisma.v1TournamentMatchDetails.findMany.mockResolvedValue([swapFixtureRow('f1')]);
+
+      await expect(
+        service.swapGroupFixtureTeams(ownerUser, 'tournament-1', {
+          firstFixtureId: 'f1',
+          secondFixtureId: 'f2',
+          firstAssignment: 'f1-home|f1-away||',
+          secondAssignment: 'f2-home|f2-away||',
+        }),
+      ).rejects.toMatchObject({ status: 400, response: { code: 'GROUP_TEAM_SWAP_INVALID' } });
+    });
+
+    it('시작했거나 기록이 있는 경기는 409 FIXTURE_ALREADY_STARTED 를 반환한다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow());
+      prisma.v1Game.findMany.mockResolvedValue([{ id: 'g1' }, { id: 'g2' }]);
+      prisma.v1TournamentMatchDetails.findMany.mockResolvedValue([
+        swapFixtureRow('f1', { teamMatch: { status: 'matched', homeSlotId: null, awaySlotId: null, game: { state: 'LIVE', _count: { events: 0, resultRevisions: 0 } } } }),
+        swapFixtureRow('f2'),
+      ]);
+
+      await expect(
+        service.swapGroupFixtureTeams(ownerUser, 'tournament-1', {
+          firstFixtureId: 'f1',
+          secondFixtureId: 'f2',
+          firstAssignment: 'f1-home|f1-away||',
+          secondAssignment: 'f2-home|f2-away||',
+        }),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'FIXTURE_ALREADY_STARTED' } });
+    });
+
+    it('팀 배정이 바뀐 상태면 409 GROUP_TEAM_SWAP_STALE 를 반환한다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow());
+      prisma.v1Game.findMany.mockResolvedValue([{ id: 'g1' }, { id: 'g2' }]);
+      prisma.v1TournamentMatchDetails.findMany.mockResolvedValue([
+        swapFixtureRow('f1'),
+        swapFixtureRow('f2'),
+      ]);
+
+      await expect(
+        service.swapGroupFixtureTeams(ownerUser, 'tournament-1', {
+          firstFixtureId: 'f1',
+          secondFixtureId: 'f2',
+          firstAssignment: 'stale|assignment||',
+          secondAssignment: 'f2-home|f2-away||',
+        }),
+      ).rejects.toMatchObject({ status: 409, response: { code: 'GROUP_TEAM_SWAP_STALE' } });
+    });
+  });
+
   it('deleteFixture: 신규 경로에 OFFICIAL 결과가 있으면 삭제가 409로 막힌다', async () => {
     prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
     prisma.v1TournamentMatchDetails.findUnique.mockResolvedValue(canonicalDetailsRow({

@@ -12,6 +12,9 @@ import { randomUuid } from '@/lib/uuid';
 import type {
   V1AddBracketFixtureInput,
   V1AdminBracketFixture,
+  V1AdminBracketSlot,
+  V1AdminTournamentBracket,
+  V1AdminTournamentRegistration,
   V1ApplyBracketTemplatePayload,
   V1ApplyBracketTemplateResult,
   V1CreateFixtureResponse,
@@ -71,13 +74,126 @@ export function useV1ApplyBracketTemplate(tournamentId: string) {
   });
 }
 
+function resolveOptimisticTeamName(
+  queryClient: QueryClient,
+  competitionId: string,
+  bracket: V1AdminTournamentBracket,
+  registrationId: string | null,
+): string | null {
+  if (registrationId === null) return null;
+  const fromSlot = bracket.slots.find((slot) => slot.registrationId === registrationId && slot.teamName !== null);
+  if (fromSlot?.teamName) return fromSlot.teamName;
+  for (const group of bracket.groups) {
+    const fromGroupTeam = group.groupTeams.find((row) => row.registrationId === registrationId && row.teamName !== null);
+    if (fromGroupTeam?.teamName) return fromGroupTeam.teamName;
+  }
+  for (const fixture of bracket.fixtures) {
+    if (fixture.homeRegistrationId === registrationId && fixture.homeTeamName) return fixture.homeTeamName;
+    if (fixture.awayRegistrationId === registrationId && fixture.awayTeamName) return fixture.awayTeamName;
+  }
+  const registrationQueries = queryClient.getQueriesData<{ items?: Array<Pick<V1AdminTournamentRegistration, 'id' | 'teamName'>> }>({
+    queryKey: [...v1Keys.all, 'admin', 'tournaments', competitionId, 'registrations'],
+  });
+  for (const [, data] of registrationQueries) {
+    const matched = data?.items?.find((item) => item.id === registrationId);
+    if (matched?.teamName) return matched.teamName;
+  }
+  return null;
+}
+
+type AssignSlotVariables = {
+  slotId: string;
+  registrationId: string | null;
+  swapSlotId?: string;
+  expectedRegistrationId?: string | null;
+};
+
+type AssignSlotContext = {
+  bracketKey: ReturnType<typeof v1Keys.adminTournamentBracket>;
+  previousBracket: V1AdminTournamentBracket | undefined;
+};
+
 /** `PUT /admin/tournament-slots/:slotId/assignment` — registrationId null 이면 자리를 비운다. */
 export function useV1AssignTournamentSlot(competitionId: string, scope: BracketCompetitionScope) {
   const { v1Put } = useV1DataSource();
   const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ slotId, ...body }: { slotId: string; registrationId: string | null; swapSlotId?: string; expectedRegistrationId?: string | null }) =>
+  return useMutation<V1AssignSlotResult, unknown, AssignSlotVariables, AssignSlotContext | undefined>({
+    mutationFn: ({ slotId, ...body }) =>
       v1Put<V1AssignSlotResult>(`/admin/tournament-slots/${encodeURIComponent(slotId)}/assignment`, body),
+    onMutate: async ({ slotId, registrationId, swapSlotId }) => {
+      if (scope !== 'tournament') return undefined;
+      const bracketKey = v1Keys.adminTournamentBracket(competitionId);
+      await queryClient.cancelQueries({ queryKey: bracketKey });
+      const previousBracket = queryClient.getQueryData<V1AdminTournamentBracket>(bracketKey);
+      if (previousBracket === undefined) return { bracketKey, previousBracket: undefined };
+
+      const targetSlot = previousBracket.slots.find((slot) => slot.id === slotId);
+      if (targetSlot === undefined) return { bracketKey, previousBracket };
+
+      const targetPreviousRegId = targetSlot.registrationId;
+      const targetPreviousTeamName = targetSlot.teamName;
+      const nextTargetTeamName = resolveOptimisticTeamName(queryClient, competitionId, previousBracket, registrationId);
+
+      const updatedSlotsById = new Map<string, V1AdminBracketSlot>();
+      const nextSlots = previousBracket.slots.map((slot) => {
+        if (slot.id === slotId) {
+          const updated: V1AdminBracketSlot = { ...slot, registrationId, teamName: nextTargetTeamName };
+          updatedSlotsById.set(slot.id, updated);
+          return updated;
+        }
+        if (swapSlotId !== undefined && slot.id === swapSlotId) {
+          const updated: V1AdminBracketSlot = {
+            ...slot,
+            registrationId: targetPreviousRegId,
+            teamName: targetPreviousTeamName,
+          };
+          updatedSlotsById.set(slot.id, updated);
+          return updated;
+        }
+        return slot;
+      });
+
+      const nextFixtures = previousBracket.fixtures.map((fixture) => {
+        const homeChanged = fixture.homeSlotId !== null ? updatedSlotsById.get(fixture.homeSlotId) : undefined;
+        const awayChanged = fixture.awaySlotId !== null ? updatedSlotsById.get(fixture.awaySlotId) : undefined;
+        const applyHome = homeChanged !== undefined && homeChanged.kind !== 'GROUP_RANK';
+        const applyAway = awayChanged !== undefined && awayChanged.kind !== 'GROUP_RANK';
+        if (!applyHome && !applyAway) return fixture;
+        return {
+          ...fixture,
+          ...(applyHome
+            ? {
+                homeRegistrationId: homeChanged.registrationId,
+                homeTeamName:
+                  homeChanged.registrationId === null
+                    ? '홈 팀 미정'
+                    : (homeChanged.teamName ?? homeChanged.label),
+              }
+            : {}),
+          ...(applyAway
+            ? {
+                awayRegistrationId: awayChanged.registrationId,
+                awayTeamName:
+                  awayChanged.registrationId === null
+                    ? '어웨이 팀 미정'
+                    : (awayChanged.teamName ?? awayChanged.label),
+              }
+            : {}),
+        };
+      });
+
+      queryClient.setQueryData<V1AdminTournamentBracket>(bracketKey, {
+        ...previousBracket,
+        slots: nextSlots,
+        fixtures: nextFixtures,
+      });
+      return { bracketKey, previousBracket };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previousBracket !== undefined) {
+        queryClient.setQueryData(context.bracketKey, context.previousBracket);
+      }
+    },
     onSuccess: () => invalidateCompetitionViews(queryClient, competitionId, scope),
   });
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { AdminButton } from '@/components/admin';
 import {
   CANVAS_PADDING,
@@ -42,9 +42,17 @@ export type BracketCanvasProps = {
   onAssignDirect: (fixtureId: string, side: SideKey, registrationId: string) => void;
 };
 
-export function fixtureTitle(fixture: V1AdminBracketFixture, groups: readonly V1AdminBracketGroup[]): string {
+export function fixtureTitle(
+  fixture: V1AdminBracketFixture,
+  groups: readonly V1AdminBracketGroup[] | ReadonlyMap<string, V1AdminBracketGroup>,
+): string {
   if (fixture.displayTitle?.trim()) return fixture.displayTitle;
-  const group = groups.find((candidate) => candidate.id === fixture.groupId);
+  const group =
+    fixture.groupId === null
+      ? undefined
+      : 'get' in groups
+        ? groups.get(fixture.groupId)
+        : groups.find((candidate) => candidate.id === fixture.groupId);
   const groupName = group?.name ?? null;
   const trackLabel = bracketTrackLabel(group?.bracketTrack);
   const title = `${competitionMatchLabel({ groupName, round: fixture.round, legNumber: fixture.legNumber })} ${fixture.fixtureNumber}번 경기`;
@@ -65,6 +73,17 @@ const ZOOM_STEP = 0.15;
 
 function clampZoom(value: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100));
+}
+
+function isEditableElement(node: EventTarget | null): boolean {
+  if (!(node instanceof Element)) return false;
+  if (node.closest('input, textarea, select')) return true;
+  const contentEditable = node.closest('[contenteditable]');
+  return contentEditable !== null && contentEditable.getAttribute('contenteditable') !== 'false';
+}
+
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  return isEditableElement(target) || isEditableElement(typeof document !== 'undefined' ? document.activeElement : null);
 }
 
 function SingleBracketCanvas({
@@ -92,13 +111,42 @@ function SingleBracketCanvas({
   const [panning, setPanning] = useState(false);
 
   useEffect(() => {
-    if (!fullscreen) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFullscreen(false);
+      if (event.key === 'Escape') {
+        if (fullscreen) setFullscreen(false);
+        return;
+      }
+      if (sixTeamState) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (isTextEntryTarget(event.target)) return;
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault();
+        setScale((current) => clampZoom(current + ZOOM_STEP));
+      } else if (event.key === '-') {
+        event.preventDefault();
+        setScale((current) => clampZoom(current - ZOOM_STEP));
+      } else if (event.key === '0') {
+        event.preventDefault();
+        setScale(1);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fullscreen]);
+  }, [fullscreen, sixTeamState]);
+
+  const hasViewport = !sixTeamState;
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return undefined;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
+      setScale((current) => clampZoom(current + delta));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [hasViewport]);
 
   const layout = useMemo(() => buildCanvasLayout({ groups, fixtures, slots }), [groups, fixtures, slots]);
   const autoFittedRef = useRef(false);
@@ -111,9 +159,65 @@ function SingleBracketCanvas({
       setScale(clampZoom(Math.min(1, (el.clientWidth - 24) / layout.width)));
     }
   }, [layout.width]);
-  const labelContext = useMemo(() => buildSideLabelContext(labelGroups ?? groups, labelFixtures ?? fixtures, slots), [labelGroups, labelFixtures, groups, fixtures, slots]);
+  const effectiveLabelGroups = labelGroups ?? groups;
+  const labelGroupsById = useMemo(
+    () => new Map(effectiveLabelGroups.map((group) => [group.id, group])),
+    [effectiveLabelGroups],
+  );
+  const groupsById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups]);
+  const lockedTrackGroupIds = useMemo(
+    () =>
+      new Set(
+        groups
+          .filter(
+            (group) =>
+              group.bracketTrack &&
+              !group.bracketTrack.startsWith('stage:') &&
+              !['overall', 'upper', 'lower'].includes(group.bracketTrack),
+          )
+          .map((group) => group.id),
+      ),
+    [groups],
+  );
+  const lowerGroupRankSourceIds = useMemo(
+    () =>
+      new Set(
+        slots
+          .filter((slot) => slot.kind === 'GROUP_RANK' && slot.bracketTrack === 'lower' && slot.sourceGroupId !== null)
+          .map((slot) => slot.sourceGroupId!),
+      ),
+    [slots],
+  );
+  const labelContext = useMemo(
+    () => buildSideLabelContext(effectiveLabelGroups, labelFixtures ?? fixtures, slots),
+    [effectiveLabelGroups, labelFixtures, fixtures, slots],
+  );
   const fixturesById = useMemo(() => new Map(fixtures.map((fixture) => [fixture.id, fixture])), [fixtures]);
   const slotsById = useMemo(() => new Map(slots.map((slot) => [slot.id, slot])), [slots]);
+  const nodeDecorationsByFixtureId = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        title: string;
+        sideLabels: Record<SideKey, string>;
+        slots: { HOME: V1AdminBracketSlot | null; AWAY: V1AdminBracketSlot | null };
+      }
+    >();
+    for (const fixture of fixtures) {
+      map.set(fixture.id, {
+        title: fixtureTitle(fixture, labelGroupsById),
+        sideLabels: {
+          HOME: fixtureSideLabel(fixture, 'HOME', labelContext),
+          AWAY: fixtureSideLabel(fixture, 'AWAY', labelContext),
+        },
+        slots: {
+          HOME: fixture.homeSlotId === null ? null : (slotsById.get(fixture.homeSlotId) ?? null),
+          AWAY: fixture.awaySlotId === null ? null : (slotsById.get(fixture.awaySlotId) ?? null),
+        },
+      });
+    }
+    return map;
+  }, [fixtures, labelGroupsById, labelContext, slotsById]);
   // A group-block slot is locked once any fixture using it has started (same rule as the server's SLOT_LOCKED);
   // pressing a slot without a picked team opens the lowest-numbered fixture that uses it.
   const { lockedSlotIds, firstFixtureBySlot } = useMemo(() => {
@@ -131,20 +235,25 @@ function SingleBracketCanvas({
   const hasBracketEdges = layout.edges.some((edge) => edge.kind !== 'GROUP_RANK');
   const hasRankEdges = layout.edges.some((edge) => edge.kind === 'GROUP_RANK');
 
-  if (sixTeamState) return <SixTeamAdminBracket canWrite={canWrite} state={sixTeamState} fixtures={fixtures} groups={groups} registrations={registrations} renderFixture={(fixture, labels) => <BracketCanvasNode
-    fixture={fixture}
-    title={`${fixture.fixtureNumber}번 경기`}
-    fullTitle={fixtureTitle(fixture, labelGroups ?? groups)}
-    sideLabels={labels ?? { HOME: fixtureSideLabel(fixture, 'HOME', labelContext), AWAY: fixtureSideLabel(fixture, 'AWAY', labelContext) }}
-    slots={{ HOME: fixture.homeSlotId ? slotsById.get(fixture.homeSlotId) ?? null : null, AWAY: fixture.awaySlotId ? slotsById.get(fixture.awaySlotId) ?? null : null }}
-    selected={fixture.id === selectedFixtureId}
-    filterMatch={filterMatchIds?.has(fixture.id)}
-    canWrite={canWrite}
-    pendingRegistrationId={pendingRegistrationId}
-    onSelect={onSelectFixture}
-    onAssign={onAssignSlot}
-    onAssignDirect={onAssignDirect}
-  />} />;
+  if (sixTeamState) return <SixTeamAdminBracket canWrite={canWrite} state={sixTeamState} fixtures={fixtures} groups={groups} registrations={registrations} renderFixture={(fixture, labels) => {
+    const decorations = nodeDecorationsByFixtureId.get(fixture.id);
+    return (
+      <BracketCanvasNode
+        fixture={fixture}
+        title={`${fixture.fixtureNumber}번 경기`}
+        fullTitle={decorations?.title ?? fixtureTitle(fixture, labelGroupsById)}
+        sideLabels={labels ?? decorations?.sideLabels ?? { HOME: fixtureSideLabel(fixture, 'HOME', labelContext), AWAY: fixtureSideLabel(fixture, 'AWAY', labelContext) }}
+        slots={decorations?.slots ?? { HOME: fixture.homeSlotId ? slotsById.get(fixture.homeSlotId) ?? null : null, AWAY: fixture.awaySlotId ? slotsById.get(fixture.awaySlotId) ?? null : null }}
+        selected={fixture.id === selectedFixtureId}
+        filterMatch={filterMatchIds?.has(fixture.id)}
+        canWrite={canWrite}
+        pendingRegistrationId={pendingRegistrationId}
+        onSelect={onSelectFixture}
+        onAssign={onAssignSlot}
+        onAssignDirect={onAssignDirect}
+      />
+    );
+  }} />;
 
   const fitToViewport = () => {
     const el = viewportRef.current;
@@ -162,13 +271,6 @@ function SingleBracketCanvas({
     if (!el) return;
     const left = Math.max(0, (x - CANVAS_PADDING) * scale);
     el.scrollTo({ left, behavior: 'smooth' });
-  };
-
-  const onViewportWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
-    if (!event.ctrlKey && !event.metaKey) return;
-    event.preventDefault();
-    const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
-    setScale((current) => clampZoom(current + delta));
   };
 
   const onViewportPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -283,7 +385,6 @@ function SingleBracketCanvas({
       <div
         ref={viewportRef}
         data-testid="bracket-canvas-viewport"
-        onWheel={onViewportWheel}
         onPointerDown={onViewportPointerDown}
         onPointerMove={onViewportPointerMove}
         onPointerUp={stopPan}
@@ -327,7 +428,7 @@ function SingleBracketCanvas({
           ))}
         </svg>
         {layout.manualByes.map(position => {
-          const bye = groups.find(group => group.id === position.groupId)?.groupTeams.find(row => row.id === position.id);
+          const bye = groupsById.get(position.groupId)?.groupTeams.find(row => row.id === position.id);
           return <button key={position.id} type="button" disabled={!onSelectManualBye}
             onClick={() => onSelectManualBye?.(position.groupId, position.id)}
             className="tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-[var(--blue500)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500"
@@ -370,20 +471,18 @@ function SingleBracketCanvas({
         {layout.nodes.map((position) => {
           const fixture = fixturesById.get(position.fixtureId);
           if (fixture === undefined) return null;
+          const decorations = nodeDecorationsByFixtureId.get(fixture.id)!;
           return (
             <BracketCanvasNode
               key={fixture.id}
               fixture={fixture}
               position={position}
-              title={fixtureTitle(fixture, labelGroups ?? groups)}
-              sideLabels={{ HOME: fixtureSideLabel(fixture, 'HOME', labelContext), AWAY: fixtureSideLabel(fixture, 'AWAY', labelContext) }}
-              slots={{
-                HOME: fixture.homeSlotId === null ? null : (slotsById.get(fixture.homeSlotId) ?? null),
-                AWAY: fixture.awaySlotId === null ? null : (slotsById.get(fixture.awaySlotId) ?? null),
-              }}
+              title={decorations.title}
+              sideLabels={decorations.sideLabels}
+              slots={decorations.slots}
               selected={fixture.id === selectedFixtureId}
               filterMatch={filterMatchIds?.has(fixture.id)}
-              canWrite={canWrite && !groups.some(group => group.id === fixture.groupId && group.bracketTrack && !group.bracketTrack.startsWith('stage:') && !['overall', 'upper', 'lower'].includes(group.bracketTrack))}
+              canWrite={canWrite && !(fixture.groupId !== null && lockedTrackGroupIds.has(fixture.groupId))}
               pendingRegistrationId={pendingRegistrationId}
               onSelect={onSelectFixture}
               onAssign={onAssignSlot}
@@ -395,11 +494,7 @@ function SingleBracketCanvas({
           <BracketGroupBlock
             key={block.groupId}
             block={block}
-            hasSplitQualification={slots.some((slot) => {
-              return slot.kind === 'GROUP_RANK'
-                && slot.sourceGroupId === block.groupId
-                && slot.bracketTrack === 'lower';
-            })}
+            hasSplitQualification={lowerGroupRankSourceIds.has(block.groupId)}
             canWrite={canWrite}
             lockedSlotIds={lockedSlotIds}
             pendingRegistrationId={pendingRegistrationId}

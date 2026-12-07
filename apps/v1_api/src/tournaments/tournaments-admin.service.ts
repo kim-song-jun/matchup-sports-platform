@@ -212,32 +212,52 @@ export class TournamentsAdminService {
     if (!row) {
       throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
     }
-    const fixtureCount = await this.prisma.v1TournamentMatchDetails.count({
-      where: {
-        tournamentId,
-        teamMatch: {
-          deletedAt: null,
+    const needsStructureCheck = row.status !== 'in_progress' && row.status !== 'completed';
+    const [
+      fixtureCount,
+      lineup,
+      activeFixtureCount,
+      groupCount,
+      tieBreakOrderBlockedReason,
+      sixTeamDirectFinalOrderBlockedReason,
+      stageTieBreak,
+      hasStartedFixture,
+    ] = await Promise.all([
+      this.prisma.v1TournamentMatchDetails.count({
+        where: {
           tournamentId,
-          game: { sourceType: V1GameSourceType.TEAM_MATCH },
+          teamMatch: {
+            deletedAt: null,
+            tournamentId,
+            game: { sourceType: V1GameSourceType.TEAM_MATCH },
+          },
         },
-      },
-    });
-    // row.sport는 스키마상 항상 존재해야 하는 필수 relation(V1Tournament.sportId가
-    // required)이지만, 옵셔널 체이닝으로 방어해 둔다 — 이 relation을 모르는(추가 전부터
-    // 있던) 다른 테스트의 얕은 목이 undefined를 줘도 loadLineupInfo가 "종목 정보 없음"으로
-    // 안전하게 degrade하지, 여기서 크래시하지 않는다.
-    const lineup = await this.loadLineupInfo(row.sport?.code, row.competitionConfigVersionId);
-    const formatChangeBlockedReason = await this.getFormatChangeBlockedReason(this.prisma, tournamentId, row.status);
-    const sportChangeBlockedReason = await this.getSportChangeBlockedReason(this.prisma, tournamentId, row.status);
-    const tieBreakOrderBlockedReason = await this.getTieBreakOrderBlockedReason(this.prisma, tournamentId);
-    const sixTeamDirectFinalOrderBlockedReason = await this.getSixTeamOrderBlockedReason(this.prisma, tournamentId, row.sixTeamBracket);
+      }),
+      // row.sport는 스키마상 항상 존재해야 하는 필수 relation(V1Tournament.sportId가
+      // required)이지만, 옵셔널 체이닝으로 방어해 둔다 — 이 relation을 모르는(추가 전부터
+      // 있던) 다른 테스트의 얕은 목이 undefined를 줘도 loadLineupInfo가 "종목 정보 없음"으로
+      // 안전하게 degrade하지, 여기서 크래시하지 않는다.
+      this.loadLineupInfo(row.sport?.code, row.competitionConfigVersionId),
+      needsStructureCheck
+        ? this.prisma.v1TournamentMatchDetails.count({ where: { tournamentId, teamMatch: { deletedAt: null } } })
+        : Promise.resolve(0),
+      needsStructureCheck
+        ? this.prisma.v1TournamentGroup.count({ where: { tournamentId } })
+        : Promise.resolve(0),
+      this.getTieBreakOrderBlockedReason(this.prisma, tournamentId),
+      this.getSixTeamOrderBlockedReason(this.prisma, tournamentId, row.sixTeamBracket),
+      row.stagePlan ? loadStageTieBreakView(this.prisma, row) : Promise.resolve(undefined),
+      row.status === 'in_progress' ? this.hasStartedTournamentFixture(this.prisma, tournamentId) : Promise.resolve(false),
+    ]);
+    const formatChangeBlockedReason = this.formatBlockedMessageFromCounts(row.status, activeFixtureCount, groupCount);
+    const sportChangeBlockedReason = this.sportBlockedMessageFromCount(row.status, activeFixtureCount);
     return {
       formatChangeBlockedReason,
       sportChangeBlockedReason,
       tieBreakOrderBlockedReason,
       sixTeamDirectFinalOrderBlockedReason,
-      ...(row.stagePlan ? { stageTieBreak: await loadStageTieBreakView(this.prisma, row) } : {}),
-      canRevertStart: row.status === 'in_progress' && !(await this.hasStartedTournamentFixture(this.prisma, tournamentId)),
+      ...(stageTieBreak !== undefined ? { stageTieBreak } : {}),
+      canRevertStart: row.status === 'in_progress' && !hasStartedFixture,
       ...this.serialize(
         row,
         row._count.registrations,
@@ -1241,6 +1261,15 @@ export class TournamentsAdminService {
     };
   }
 
+  private formatBlockedMessageFromCounts(status: string, fixtures: number, groups: number): string | null {
+    if (status === 'in_progress' || status === 'completed') {
+      return '대회가 시작된 뒤에는 대회 형식을 변경할 수 없어요.';
+    }
+    return fixtures > 0 || groups > 0
+      ? '조나 대진이 만들어져 있어 대회 형식을 변경할 수 없어요. 대진표에서 경기와 조를 모두 삭제한 뒤 변경해 주세요.'
+      : null;
+  }
+
   /** 화면 안내와 직접 API 변경 검증이 같은 잠금 정책을 사용한다. */
   private async getFormatChangeBlockedReason(
     client: Pick<Prisma.TransactionClient, 'v1TournamentMatchDetails' | 'v1TournamentGroup'>,
@@ -1250,13 +1279,11 @@ export class TournamentsAdminService {
     if (status === 'in_progress' || status === 'completed') {
       return '대회가 시작된 뒤에는 대회 형식을 변경할 수 없어요.';
     }
-    const fixtures = await client.v1TournamentMatchDetails.count({
-      where: { tournamentId, teamMatch: { deletedAt: null } },
-    });
-    const groups = await client.v1TournamentGroup.count({ where: { tournamentId } });
-    return fixtures > 0 || groups > 0
-      ? '조나 대진이 만들어져 있어 대회 형식을 변경할 수 없어요. 대진표에서 경기와 조를 모두 삭제한 뒤 변경해 주세요.'
-      : null;
+    const [fixtures, groups] = await Promise.all([
+      client.v1TournamentMatchDetails.count({ where: { tournamentId, teamMatch: { deletedAt: null } } }),
+      client.v1TournamentGroup.count({ where: { tournamentId } }),
+    ]);
+    return this.formatBlockedMessageFromCounts(status, fixtures, groups);
   }
 
   private defaultStagePlanForTeamCount(teamCount: number): StagePlanDto {
@@ -1499,6 +1526,13 @@ export class TournamentsAdminService {
     if (message) throw new ConflictException({ code: 'SIX_TEAM_ORDER_LOCKED', message });
   }
 
+  private sportBlockedMessageFromCount(status: string, fixtureCount: number): string | null {
+    if (status === 'in_progress' || status === 'completed') {
+      return '대회가 시작된 뒤에는 종목을 바꿀 수 없어요.';
+    }
+    return fixtureCount > 0 ? '대진이 만들어진 뒤에는 종목을 바꿀 수 없어요.' : null;
+  }
+
   /** 대진이 만들어졌거나 대회가 시작된 뒤에는 종목을 바꿀 수 없는 이유를 돌려준다(변경 가능하면 null). */
   private async getSportChangeBlockedReason(
     client: Pick<Prisma.TransactionClient, 'v1TournamentMatchDetails'>,
@@ -1511,7 +1545,7 @@ export class TournamentsAdminService {
     const fixtureCount = await client.v1TournamentMatchDetails.count({
       where: { tournamentId, teamMatch: { deletedAt: null } },
     });
-    return fixtureCount > 0 ? '대진이 만들어진 뒤에는 종목을 바꿀 수 없어요.' : null;
+    return this.sportBlockedMessageFromCount(status, fixtureCount);
   }
 
   /** 대진이 만들어졌거나 대회가 시작된 뒤에는 종목을 바꿀 수 없다. */

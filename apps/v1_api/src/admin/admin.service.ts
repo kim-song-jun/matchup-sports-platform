@@ -250,43 +250,57 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
 
   async overview(user: V1AuthUser, _query: AdminOverviewQueryDto) {
     await this.getActiveAdmin(user.id);
-    const [
-      activeUsers,
-      suspendedUsers,
-      blockedUsers,
-      withdrawalPendingUsers,
-      recruitingMatches,
-      cancelledMatches,
-      completedMatches,
-      activeTeams,
-      suspendedTeams,
-      archivedTeams,
-      recruitingTeamMatches,
-      matchedTeamMatches,
-      cancelledTeamMatches,
-      recentActions,
-    ] = await Promise.all([
-      this.prisma.v1User.count({ where: { accountStatus: 'active' } }),
-      this.prisma.v1User.count({ where: { accountStatus: 'suspended' } }),
-      this.prisma.v1User.count({ where: { accountStatus: 'blocked' } }),
-      this.prisma.v1User.count({ where: { accountStatus: 'withdrawal_pending' } }),
-      this.prisma.v1Match.count({ where: { status: 'recruiting', deletedAt: null } }),
-      this.prisma.v1Match.count({ where: { status: 'cancelled', deletedAt: null } }),
-      this.prisma.v1Match.count({ where: { status: 'completed', deletedAt: null } }),
-      this.prisma.v1Team.count({ where: { status: 'active' } }),
-      this.prisma.v1Team.count({ where: { status: 'suspended' } }),
-      this.prisma.v1Team.count({ where: { status: 'archived' } }),
-      this.prisma.v1TeamMatch.count({ where: { status: 'recruiting' } }),
-      this.prisma.v1TeamMatch.count({ where: { status: 'matched' } }),
-      this.prisma.v1TeamMatch.count({ where: { status: 'cancelled' } }),
+    const [userGroups, matchGroups, teamGroups, teamMatchGroups, recentActions] = await Promise.all([
+      this.prisma.v1User.groupBy({
+        by: ['accountStatus'],
+        where: { accountStatus: { in: ['active', 'suspended', 'blocked', 'withdrawal_pending'] } },
+        _count: { _all: true },
+      }),
+      this.prisma.v1Match.groupBy({
+        by: ['status'],
+        where: { deletedAt: null, status: { in: ['recruiting', 'cancelled', 'completed'] } },
+        _count: { _all: true },
+      }),
+      this.prisma.v1Team.groupBy({
+        by: ['status'],
+        where: { status: { in: ['active', 'suspended', 'archived'] } },
+        _count: { _all: true },
+      }),
+      this.prisma.v1TeamMatch.groupBy({
+        by: ['status'],
+        where: { status: { in: ['recruiting', 'matched', 'cancelled'] } },
+        _count: { _all: true },
+      }),
       this.prisma.v1AdminActionLog.findMany({ orderBy: { createdAt: 'desc' }, take: 10 }),
     ]);
 
+    const userCounts = buildCountMap(
+      ['active', 'suspended', 'blocked', 'withdrawal_pending'] as const,
+      userGroups.map((group) => ({ key: group.accountStatus, count: group._count._all })),
+    );
+    const matches = buildCountMap(
+      ['recruiting', 'cancelled', 'completed'] as const,
+      matchGroups.map((group) => ({ key: group.status, count: group._count._all })),
+    );
+    const teams = buildCountMap(
+      ['active', 'suspended', 'archived'] as const,
+      teamGroups.map((group) => ({ key: group.status, count: group._count._all })),
+    );
+    const teamMatches = buildCountMap(
+      ['recruiting', 'matched', 'cancelled'] as const,
+      teamMatchGroups.map((group) => ({ key: group.status, count: group._count._all })),
+    );
+
     return {
-      users: { active: activeUsers, suspended: suspendedUsers, blocked: blockedUsers, withdrawalPending: withdrawalPendingUsers },
-      matches: { recruiting: recruitingMatches, cancelled: cancelledMatches, completed: completedMatches },
-      teams: { active: activeTeams, suspended: suspendedTeams, archived: archivedTeams },
-      teamMatches: { recruiting: recruitingTeamMatches, matched: matchedTeamMatches, cancelled: cancelledTeamMatches },
+      users: {
+        active: userCounts.active,
+        suspended: userCounts.suspended,
+        blocked: userCounts.blocked,
+        withdrawalPending: userCounts.withdrawal_pending,
+      },
+      matches,
+      teams,
+      teamMatches,
       recentActions: recentActions.map((log) => ({
         actionLogId: log.id,
         actionType: log.action,
@@ -960,7 +974,9 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     // Each facet excludes only its own selection so operators can add another OR option.
     const signupBase: Prisma.V1UserWhereInput = { AND: [searchWhere, accountWhere, providerWhere] };
     const providerBase: Prisma.V1UserWhereInput = { AND: [searchWhere, accountWhere, signupWhere] };
-    const [rows, statusGroups, total, signupTotal, providerTotal, signupCounts, providerCounts] = await Promise.all([this.prisma.v1User.findMany({
+    const hasSignupFilter = Boolean(query.signup?.length);
+    const hasProviderFilter = Boolean(query.providers?.length);
+    const [rows, statusGroups, total, signupTotalMaybe, providerTotalMaybe, signupCounts, providerGroups] = await Promise.all([this.prisma.v1User.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
@@ -996,15 +1012,28 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       where: { AND: [searchWhere, signupWhere, providerWhere] },
       _count: { _all: true },
     }), this.prisma.v1User.count({ where }),
-    this.prisma.v1User.count({ where: signupBase }),
-    this.prisma.v1User.count({ where: providerBase }),
+    hasSignupFilter ? this.prisma.v1User.count({ where: signupBase }) : Promise.resolve<number | null>(null),
+    hasProviderFilter ? this.prisma.v1User.count({ where: providerBase }) : Promise.resolve<number | null>(null),
     Promise.all(USER_SIGNUP_FILTERS.map((key) => this.prisma.v1User.count({
       where: { AND: [signupBase, USER_SIGNUP_WHERE[key]] },
     }))),
-    Promise.all(USER_AUTH_PROVIDERS.map((key) => this.prisma.v1User.count({
-      where: { AND: [providerBase, authProviderWhere([key])] },
-    }))),
+    this.prisma.v1AuthIdentity.groupBy({
+      by: ['provider'],
+      where: {
+        status: 'active',
+        provider: { in: [...USER_AUTH_PROVIDERS] },
+        user: providerBase,
+      },
+      _count: { _all: true },
+    }),
     ]);
+
+    const signupTotal = signupTotalMaybe ?? total;
+    const providerTotal = providerTotalMaybe ?? total;
+    const byProvider = buildCountMap(
+      USER_AUTH_PROVIDERS,
+      providerGroups.map((group) => ({ key: group.provider, count: group._count._all })),
+    );
 
     const pageItems = rows.slice(0, limit);
     const hasNext = rows.length > limit;
@@ -1052,7 +1081,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
         signupTotal,
         providerTotal,
         bySignup: Object.fromEntries(USER_SIGNUP_FILTERS.map((key, index) => [key, signupCounts[index]])),
-        byProvider: Object.fromEntries(USER_AUTH_PROVIDERS.map((key, index) => [key, providerCounts[index]])),
+        byProvider,
       },
     };
   }

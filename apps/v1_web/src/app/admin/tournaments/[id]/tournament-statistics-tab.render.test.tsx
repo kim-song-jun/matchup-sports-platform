@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe('어드민 대회 통계 추가 기록', () => {
-  it('기존 세 표를 유지하고 경기별 득점자와 최소 실점 공동 1위 팀의 GK만 추가한다', () => {
+  it('기존 세 표를 유지하고 경기별 득점자와 최소 실점 1위 팀의 GK만 자동 조회하고 공동 1위는 눌러서 연다', () => {
     render(<TournamentStatisticsTab tournamentId="t1" />);
     expect(section('득점자 TOP 10').getByText('결승 선수')).toBeInTheDocument();
     expect(section('득점자 TOP 10').getByText('3위전 선수')).toBeInTheDocument();
@@ -67,12 +67,19 @@ describe('어드민 대회 통계 추가 기록', () => {
     expect(section('결승전 득점자').queryByText('3위전 선수')).not.toBeInTheDocument();
     expect(section('3·4위전 득점자').getByText('3위전 선수')).toBeInTheDocument();
     const rows = section('최소 실점 팀').getAllByRole('row');
-    for (const team of ['한강 FC', '마포 FC']) {
-      const row = rows.find((row) => within(row).queryByText(team))!;
-      expect(within(row).getByText('등록 GK: 김수문 (수문장), 이수문 (철벽)')).toBeInTheDocument();
-    }
+    const firstRow = rows.find((row) => within(row).queryByText('마포 FC'))!;
+    expect(within(firstRow).getByText('등록 GK: 김수문 (수문장), 이수문 (철벽)')).toBeInTheDocument();
+    const tiedRow = rows.find((row) => within(row).queryByText('한강 FC'))!;
+    expect(within(tiedRow).queryByText(/등록 GK:/)).not.toBeInTheDocument();
+    expect(vi.mocked(useV1AdminTournamentPlayers).mock.calls.map(([id]) => id)).toEqual(['c']);
+
+    fireEvent.click(within(tiedRow).getByRole('button', { name: '등록 GK 보기' }));
+    expect(within(tiedRow).getByText('등록 GK: 김수문 (수문장), 이수문 (철벽)')).toBeInTheDocument();
+    expect(new Set(vi.mocked(useV1AdminTournamentPlayers).mock.calls.map(([id]) => id))).toEqual(new Set(['c', 'a']));
+
     const loser = rows.find((row) => within(row).queryByText('성수 FC'))!;
     expect(within(loser).queryByText(/등록 GK:/)).not.toBeInTheDocument();
+    expect(within(loser).queryByRole('button', { name: '등록 GK 보기' })).not.toBeInTheDocument();
     expect(screen.queryByText(/제외 선수|필드 선수/)).not.toBeInTheDocument();
   });
 
@@ -88,7 +95,7 @@ describe('어드민 대회 통계 추가 기록', () => {
   it('GK 조회 실패는 오류와 재시도를 제공하고 득점자 표는 유지한다', () => {
     roster({ isPending: false, isError: true, error: new Error('명단 조회 실패'), refetch: retry });
     render(<TournamentStatisticsTab tournamentId="t1" />);
-    expect(screen.getAllByText('명단 조회 실패')).toHaveLength(2);
+    expect(screen.getAllByText('명단 조회 실패')).toHaveLength(1);
     expect(screen.queryByText(/등록된 GK가 없어요/)).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'GK 다시 시도' })[0]);
     expect(retry).toHaveBeenCalledOnce();
@@ -98,7 +105,7 @@ describe('어드민 대회 통계 추가 기록', () => {
   it('등록 GK가 없는 팀은 명확하게 표시한다', () => {
     roster({ data: { players: [] }, isPending: false, isError: false });
     render(<TournamentStatisticsTab tournamentId="t1" />);
-    expect(screen.getAllByText('등록 GK: 등록된 GK가 없어요.')).toHaveLength(2);
+    expect(screen.getAllByText('등록 GK: 등록된 GK가 없어요.')).toHaveLength(1);
   });
 
   it('동점 순위는 공동 1위로 표시하고 어시스트 TOP 10과 진행률·시상 이동 버튼을 노출한다', () => {

@@ -2,7 +2,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AdminContextService } from '../../common/admin-context.service';
 import type { GamesService } from '../../games/games.service';
 import { FOOTBALL_V1_CONFIG } from '../competition-config/competition-config';
-import { TournamentSlotService } from './tournament-slot.service';
+import { assignSlotsBatchInTx, TournamentSlotService } from './tournament-slot.service';
+import { ensureGroupPhaseTeamsInTx, releaseUnusedGroupTeamsInTx } from '../tournament-bracket-tx';
 
 const user = { id: 'u-1', email: 'u@test.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const adminRow = (adminRole: 'owner' | 'ops' | 'support') => ({
@@ -172,5 +173,134 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
     await expect(service.assignSlot(user, 'bye-1', 'reg-b', 'other-group-entry', 'reg-a')).rejects.toMatchObject({
       response: { code: 'BYE_SIDE_STALE' },
     });
+  });
+
+  it('assignSlotsBatchInTx defers standings recalculation until the end of the batch', async () => {
+    const slotsDb = [
+      { id: 'slot-1', tournamentId: 'tournament-1', kind: 'ENTRY', entryScope: 'legacy', groupId: 'group-1', position: 1, byeSortOrder: null, registrationId: 'reg-old-1' as string | null, group: { phase: 'group', bracketTrack: 'overall' } },
+      { id: 'slot-2', tournamentId: 'tournament-1', kind: 'ENTRY', entryScope: 'legacy', groupId: 'group-1', position: 2, byeSortOrder: null, registrationId: 'reg-old-2' as string | null, group: { phase: 'group', bracketTrack: 'overall' } },
+    ];
+    const groupTeamsDb = [
+      { id: 'gt-old-1', groupId: 'group-1', registrationId: 'reg-old-1', isBye: false, sortOrder: 0 },
+      { id: 'gt-old-2', groupId: 'group-1', registrationId: 'reg-old-2', isBye: false, sortOrder: 1 },
+    ];
+    const standingUpsert = jest.fn().mockResolvedValue({});
+    const tx = {
+      v1TournamentSlot: {
+        findMany: jest.fn(async ({ where }: { where?: { id?: { in?: string[] } } }) => {
+          if (where?.id?.in) return slotsDb.filter((slot) => where.id!.in!.includes(slot.id));
+          return [];
+        }),
+        findUnique: jest.fn(async ({ where: { id } }: { where: { id: string } }) => {
+          const found = slotsDb.find((slot) => slot.id === id);
+          return found ? { ...found, group: { ...found.group } } : null;
+        }),
+        findFirst: jest.fn(async ({ where }: { where?: { groupId?: string; kind?: string; registrationId?: string } }) => {
+          if (where?.groupId && where?.registrationId) {
+            return slotsDb.find((slot) => slot.groupId === where.groupId && slot.kind === where.kind && slot.registrationId === where.registrationId) ?? null;
+          }
+          return null;
+        }),
+        update: jest.fn(async ({ where: { id }, data: { registrationId } }: { where: { id: string }; data: { registrationId: string | null } }) => {
+          const slot = slotsDb.find((row) => row.id === id)!;
+          slot.registrationId = registrationId;
+          return slot;
+        }),
+      },
+      v1Tournament: {
+        findFirst: jest.fn(async () => ({
+          id: 'tournament-1',
+          kind: 'regular_tournament',
+          deletedAt: null,
+          competitionConfigVersionId: 'cfg-1',
+          competitionConfig: FOOTBALL_V1_CONFIG,
+          tieBreakOrder: null,
+        })),
+      },
+      v1TournamentRegistration: { findFirst: jest.fn(async () => ({ status: 'confirmed' })) },
+      v1TournamentGroup: {
+        findUnique: jest.fn(async () => ({ phase: 'group', stageKey: null })),
+        findMany: jest.fn(async () => [{
+          id: 'group-1', tournamentId: 'tournament-1', phase: 'group', stageKey: null,
+          groupTeams: groupTeamsDb.map((row) => ({ registrationId: row.registrationId })),
+        }]),
+      },
+      v1TournamentGroupTeam: {
+        findMany: jest.fn(async () => groupTeamsDb),
+        findFirst: jest.fn(async ({ where }: { where: { groupId?: string; registrationId?: string | { in: string[] }; isBye?: boolean } }) => {
+          if (typeof where.registrationId === 'string') {
+            return groupTeamsDb.find((row) => row.groupId === where.groupId && row.registrationId === where.registrationId) ?? null;
+          }
+          return null;
+        }),
+        create: jest.fn(async ({ data }: { data: { groupId: string; registrationId: string; isBye: boolean; sortOrder: number } }) => {
+          const row = { id: `gt-${data.registrationId}`, ...data };
+          groupTeamsDb.push(row);
+          return row;
+        }),
+        delete: jest.fn(async ({ where: { id } }: { where: { id: string } }) => {
+          const idx = groupTeamsDb.findIndex((row) => row.id === id);
+          if (idx >= 0) groupTeamsDb.splice(idx, 1);
+          return { id };
+        }),
+      },
+      v1TournamentStanding: {
+        count: jest.fn(async () => 2),
+        deleteMany: jest.fn(async () => ({ count: 1 })),
+        upsert: standingUpsert,
+      },
+      v1TournamentOverallStanding: { upsert: jest.fn(async () => ({})), deleteMany: jest.fn(async () => ({ count: 0 })) },
+      v1TournamentStageTieBreakSetting: { findMany: jest.fn(async () => []) },
+      v1TournamentMatchDetails: { findMany: jest.fn(async () => []), count: jest.fn(async () => 0) },
+      v1TeamMatch: { findMany: jest.fn(async () => []) },
+      v1AdminActionLog: { create: jest.fn(async () => ({ id: 'audit-1' })) },
+      $executeRaw: jest.fn(async () => 1),
+      $queryRaw: jest.fn(async () => []),
+    };
+
+    const adminContext = new AdminContextService(tx as never);
+    const ctx = { admin: { id: 'admin-1', userId: 'u-1', adminRole: 'ops' as const, status: 'active' as const }, adminContext, games: {} as GamesService };
+
+    await assignSlotsBatchInTx(tx as never, ctx, [
+      { slotId: 'slot-1', registrationId: 'reg-new-1' },
+      { slotId: 'slot-2', registrationId: 'reg-new-2' },
+    ]);
+
+    // loadCanonicalStandingsSource executes 1 advisory lock per recalculation; batch must recalculate ONCE total (not per slot enroll/release).
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(standingUpsert).toHaveBeenCalledTimes(2);
+    expect(groupTeamsDb.map((row) => row.registrationId).sort()).toEqual(['reg-new-1', 'reg-new-2']);
+  });
+
+  it('ensureGroupPhaseTeamsInTx and releaseUnusedGroupTeamsInTx respect deferStandings option', async () => {
+    const standingsGroupSink = new Set<string>();
+    const tx = {
+      v1TournamentGroup: { findUnique: jest.fn(async () => ({ stageKey: null })) },
+      v1TournamentGroupTeam: {
+        findMany: jest.fn(async () => []),
+        findFirst: jest.fn(async ({ where }: { where?: { groupId?: string | { not?: string } } } = {}) =>
+          typeof where?.groupId === 'object' && 'not' in where.groupId ? null : { id: 'gt-1' }),
+        create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'gt-new', ...data })),
+        delete: jest.fn(async () => ({ id: 'gt-1' })),
+      },
+      v1TournamentMatchDetails: { count: jest.fn(async () => 0) },
+      v1TournamentSlot: { findFirst: jest.fn(async () => null) },
+      v1TournamentStanding: { count: jest.fn(async () => 1), deleteMany: jest.fn(async () => ({ count: 1 })) },
+      v1AdminActionLog: { create: jest.fn(async () => ({ id: 'audit-1' })) },
+      $executeRaw: jest.fn(),
+    };
+    const admin = { id: 'admin-1', userId: 'u-1', adminRole: 'ops' as const, status: 'active' as const };
+
+    await ensureGroupPhaseTeamsInTx(tx as never, admin, 't-1', 'group-1', 'group', ['reg-1'], {
+      deferStandings: true,
+      deferredStandingsGroupIds: standingsGroupSink,
+    });
+    const released = await releaseUnusedGroupTeamsInTx(tx as never, admin, 't-1', 'group-1', ['reg-old'], {
+      deferStandings: true,
+    });
+
+    expect([...standingsGroupSink]).toEqual(['group-1']);
+    expect(released).toEqual({ standingsRecalculationNeeded: true });
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
   });
 });

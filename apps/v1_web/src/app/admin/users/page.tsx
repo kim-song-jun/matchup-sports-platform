@@ -81,7 +81,6 @@ function AdminUsersPageContent() {
     activeStatus,
     setActiveStatus,
     filters,
-    resetToFirstPage,
     buildPagination,
     selectedFilters,
     setMultiFilter,
@@ -144,8 +143,6 @@ function AdminUsersPageContent() {
         onSuccess: () => {
           setModalOpen(false);
           setSelectedRow(null);
-          // 방금 바꾼 행이 최신 상태로 다시 그려지도록 첫 페이지부터 받아온다.
-          resetToFirstPage();
           showToast('회원 상태를 변경했어요.', 'success');
         },
         onError: (err) => {

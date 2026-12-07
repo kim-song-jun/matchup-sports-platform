@@ -8,7 +8,7 @@ import { lockGameRows } from '../../games/roster/game-row-lock';
 import { assignLeagueFixtureSideInTx } from '../../league-matches/league-fixture-side-assignment';
 import { promoteLeagueWhenSlotsFilledInTx } from '../../league-matches/league-slot-status';
 import { PrismaService } from '../../prisma/prisma.service';
-import { assertNotInOtherGroupInTx, assignTournamentFixtureSideInTx, ensureGroupPhaseTeamsInTx, releaseUnusedGroupTeamsInTx, type GroupEnrollment } from '../tournament-bracket-tx';
+import { assertNotInOtherGroupInTx, assignTournamentFixtureSideInTx, ensureGroupPhaseTeamsInTx, recalculateStandingsInTx, releaseUnusedGroupTeamsInTx, type GroupEnrollment } from '../tournament-bracket-tx';
 import { adminBracketSlotInclude, serializeAdminBracketSlot } from './admin-bracket-view';
 import { ALL_COMPETITION_KINDS, findTournamentOnSurface } from '../tournament-surface-lookup';
 import { syncByeSlotInTx } from './bye-slot-sync';
@@ -35,22 +35,80 @@ export type SlotMutationContext = {
 
 export type GroupTeamRelease = { groupId: string; registrationId: string };
 
-/** 후보를 조별로 모아 조마다 한 번씩 해제한다 — 모든 자리 변경이 끝난 뒤에만 부른다. */
-async function releaseGroupTeams(tx: Tx, ctx: SlotMutationContext, tournamentId: string, releases: readonly GroupTeamRelease[]): Promise<void> {
+/** 후보를 조별로 모아 조마다 한 번씩 해제하고, 순위 재계산은 배치 끝에 한 번만 수행한다. */
+async function releaseGroupTeams(
+  tx: Tx,
+  ctx: SlotMutationContext,
+  tournamentId: string,
+  releases: readonly GroupTeamRelease[],
+  options: { deferStandings?: boolean } = {},
+): Promise<string[]> {
   const byGroup = new Map<string, string[]>();
   for (const { groupId, registrationId } of releases) byGroup.set(groupId, [...(byGroup.get(groupId) ?? []), registrationId]);
+  const pendingStandingsGroupIds: string[] = [];
   for (const [groupId, registrationIds] of byGroup) {
-    await releaseUnusedGroupTeamsInTx(tx, ctx.admin, tournamentId, groupId, registrationIds);
+    const { standingsRecalculationNeeded } = await releaseUnusedGroupTeamsInTx(
+      tx,
+      ctx.admin,
+      tournamentId,
+      groupId,
+      registrationIds,
+      { deferStandings: true },
+    );
+    if (standingsRecalculationNeeded) pendingStandingsGroupIds.push(groupId);
   }
+  if (options.deferStandings !== true && pendingStandingsGroupIds.length > 0) {
+    const recalculated = await recalculateStandingsInTx(tx, tournamentId);
+    await ctx.adminContext.logAdminAction(
+      ctx.admin,
+      {
+        action: 'tournament.bracket.standings.recalculate_auto',
+        targetType: 'tournament',
+        targetId: tournamentId,
+        afterJson: {
+          trigger: 'slot_group_team_release',
+          ...(pendingStandingsGroupIds.length === 1 ? { groupId: pendingStandingsGroupIds[0] } : {}),
+          groupIds: pendingStandingsGroupIds,
+          ...recalculated.audit,
+        },
+      },
+      tx,
+    );
+    return [];
+  }
+  return pendingStandingsGroupIds;
 }
 
-type GroupTeamLedger = { releases: GroupTeamRelease[]; enrollments: GroupEnrollment[] };
+type GroupTeamLedger = {
+  releases: GroupTeamRelease[];
+  enrollments: GroupEnrollment[];
+  deferredEnrollStandingsGroupIds: Set<string>;
+};
 
-/** 모든 자리 변경이 끝난 뒤에만 부른다: 이전 팀 편성을 풀고, 이번 요청이 새로 만든 편성이 다른 조별 조와 겹치면 409 (전체 롤백). */
+/** 모든 자리 변경이 끝난 뒤에만 부른다: 이전 팀 편성을 풀고, 새 편성의 조 중복 검사 뒤, 순위 재계산을 한 번만 실행한다. */
 async function settleGroupTeams(tx: Tx, ctx: SlotMutationContext, tournamentId: string, ledger: GroupTeamLedger): Promise<void> {
-  await releaseGroupTeams(tx, ctx, tournamentId, ledger.releases);
+  const releasedStandingsGroupIds = await releaseGroupTeams(tx, ctx, tournamentId, ledger.releases, { deferStandings: true });
   for (const { groupId, registrationId } of ledger.enrollments) {
     await assertNotInOtherGroupInTx(tx, { tournamentId, groupId, registrationIds: [registrationId] });
+  }
+  const affectedGroupIds = [...new Set([...releasedStandingsGroupIds, ...ledger.deferredEnrollStandingsGroupIds])];
+  if (affectedGroupIds.length > 0) {
+    const recalculated = await recalculateStandingsInTx(tx, tournamentId);
+    await ctx.adminContext.logAdminAction(
+      ctx.admin,
+      {
+        action: 'tournament.bracket.standings.recalculate_auto',
+        targetType: 'tournament',
+        targetId: tournamentId,
+        afterJson: {
+          trigger: releasedStandingsGroupIds.length > 0 ? 'slot_group_team_release' : 'fixture_group_team_enroll',
+          ...(affectedGroupIds.length === 1 ? { groupId: affectedGroupIds[0] } : {}),
+          groupIds: affectedGroupIds,
+          ...recalculated.audit,
+        },
+      },
+      tx,
+    );
   }
 }
 
@@ -156,7 +214,11 @@ async function assignSlotCore(
     if (group?.phase === 'group') {
       if (slot.registrationId !== null) ledger.releases.push({ groupId: slot.groupId, registrationId: slot.registrationId });
       ledger.enrollments.push(...await ensureGroupPhaseTeamsInTx(tx, ctx.admin, slot.tournamentId, slot.groupId, group.phase,
-        [registrationId], { deferOtherGroupCheck: true }));
+        [registrationId], {
+          deferOtherGroupCheck: true,
+          deferStandings: true,
+          deferredStandingsGroupIds: ledger.deferredEnrollStandingsGroupIds,
+        }));
     }
   }
   for (const fixture of fixtures) {
@@ -167,7 +229,14 @@ async function assignSlotCore(
       if (competition.kind === 'regular_league') {
         await assignLeagueFixtureSideInTx(tx, ctx, ctx.admin, { teamMatchId: fixture.id, side, registrationId });
       } else {
-        await assignTournamentFixtureSideInTx(tx, ctx, ctx.admin, { fixtureId: fixture.id, side, registrationId, enrollmentSink: ledger.enrollments });
+        await assignTournamentFixtureSideInTx(tx, ctx, ctx.admin, {
+          fixtureId: fixture.id,
+          side,
+          registrationId,
+          enrollmentSink: ledger.enrollments,
+          deferStandings: true,
+          deferredStandingsGroupIds: ledger.deferredEnrollStandingsGroupIds,
+        });
       }
     }
   }
@@ -198,7 +267,7 @@ export async function assignSlotInTx(
   slotId: string,
   registrationId: string | null,
 ): Promise<string[]> {
-  const ledger: GroupTeamLedger = { releases: [], enrollments: [] };
+  const ledger: GroupTeamLedger = { releases: [], enrollments: [], deferredEnrollStandingsGroupIds: new Set() };
   const { tournamentId, fixtureIds } = await assignSlotCore(tx, ctx, slotId, registrationId, ledger);
   await settleGroupTeams(tx, ctx, tournamentId, ledger);
   return fixtureIds;
@@ -238,7 +307,7 @@ export async function assignSlotsBatchInTx(
   const fixtures = await loadSlotUsingFixtures(tx, slotIds);
   await lockGameRows(tx, fixtures.flatMap((fixture) => (fixture.game === null ? [] : [fixture.game.id])));
 
-  const ledger: GroupTeamLedger = { releases: [], enrollments: [] };
+  const ledger: GroupTeamLedger = { releases: [], enrollments: [], deferredEnrollStandingsGroupIds: new Set() };
   const affected = new Set<string>();
   for (const change of ordered) {
     const before = current.get(change.slotId) ?? null;
@@ -279,7 +348,7 @@ export async function releaseSlotsForRegistrationInTx(
   });
   if (held.length === 0) return;
   const fixtures = await loadSlotUsingFixtures(tx, held.map((slot) => slot.id));
-  const ledger: GroupTeamLedger = { releases: [], enrollments: [] };
+  const ledger: GroupTeamLedger = { releases: [], enrollments: [], deferredEnrollStandingsGroupIds: new Set() };
   for (const slot of held) {
     const using = fixtures.filter((fixture) => fixture.homeSlotId === slot.id || fixture.awaySlotId === slot.id);
     if (using.some(isSlotFixtureStarted)) continue;

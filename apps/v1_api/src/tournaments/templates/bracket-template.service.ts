@@ -1,11 +1,12 @@
 import { findTournamentManagementAction } from '../../common/tournament-management-history';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type V1TournamentGroup, type V1TournamentGroupPhase } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { AdminContextService, type V1TournamentManager } from '../../common/admin-context.service';
 import { GamesService } from '../../games/games.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { resolveFixturePeriodSourceFromData } from '../competition-config/tournament-stage-period-config';
 import { lockCompetitionForBracketMutationInTx, type LockableCompetition } from '../slots/competition-bracket-lock';
 import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
 import {
@@ -13,6 +14,7 @@ import {
 } from '../tournament-bracket-tx';
 import { createTournamentMatchAdvancementEdgeInTx } from '../tournament-match-creation';
 import { findTournamentOnSurface, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
+import type { StoredStagePlan } from '../stages/stage-view';
 import { orderFixturesForTeardown } from './bracket-teardown-order';
 import { planBracketTemplate, type BracketTemplateInput, type BracketTemplatePlan } from './bracket-template-plan';
 import { ApplyBracketTemplateDto, toBracketTemplateInput } from './dto/bracket-template.dto';
@@ -25,7 +27,13 @@ import { TOURNAMENT_VENUE_SELECT, type TournamentVenueRow } from '../../places/t
 
 type Tx = Prisma.TransactionClient;
 type PinnedTournament = {
-  id: string; format: string; sportId: string; regionId: string | null; title: string; competitionConfigVersionId: string;
+  id: string;
+  format: string;
+  sportId: string;
+  regionId: string | null;
+  title: string;
+  competitionConfigVersionId: string;
+  stagePlan?: Prisma.JsonValue | null;
 } & TournamentVenueRow;
 
 function lookup(map: ReadonlyMap<string, string>, key: string, what: string): string {
@@ -47,12 +55,14 @@ export class BracketTemplateService {
       where: { id: tournamentId, deletedAt: null }, select: { id: true, format: true, teamCount: true, competitionConfigVersionId: true },
     });
     if (!tournament) throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
-    const groups = await tx.v1TournamentGroup.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } });
-    const slots = await tx.v1TournamentSlot.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } });
-    const fixtures = await tx.v1TournamentMatchDetails.findMany({ where: { tournamentId, teamMatch: { deletedAt: null } },
-      include: { teamMatch: { select: { status: true, homeSlotId: true, awaySlotId: true, game: { select: { state: true, currentOfficialRevisionId: true } } } } }, orderBy: { teamMatchId: 'asc' } });
-    const registrations = await tx.v1TournamentRegistration.findMany({ where: { tournamentId }, select: { id: true, status: true }, orderBy: { id: 'asc' } });
-    const edges = await tx.v1TournamentMatchAdvancementEdge.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } });
+    const [groups, slots, fixtures, registrations, edges] = await Promise.all([
+      tx.v1TournamentGroup.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } }),
+      tx.v1TournamentSlot.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } }),
+      tx.v1TournamentMatchDetails.findMany({ where: { tournamentId, teamMatch: { deletedAt: null } },
+        include: { teamMatch: { select: { status: true, homeSlotId: true, awaySlotId: true, game: { select: { state: true, currentOfficialRevisionId: true } } } } }, orderBy: { teamMatchId: 'asc' } }),
+      tx.v1TournamentRegistration.findMany({ where: { tournamentId }, select: { id: true, status: true }, orderBy: { id: 'asc' } }),
+      tx.v1TournamentMatchAdvancementEdge.findMany({ where: { tournamentId }, orderBy: { id: 'asc' } }),
+    ]);
     return { tournament, groups, slots, fixtures, registrations, edges };
   }
 
@@ -268,7 +278,7 @@ export class BracketTemplateService {
   private async loadPinnedTournament(tx: Tx, tournamentId: string): Promise<PinnedTournament> {
     const pinned = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, {
       where: { id: tournamentId, deletedAt: null },
-      select: { id: true, format: true, sportId: true, regionId: true, ...TOURNAMENT_VENUE_SELECT, title: true, competitionConfigVersionId: true },
+      select: { id: true, format: true, sportId: true, regionId: true, ...TOURNAMENT_VENUE_SELECT, title: true, competitionConfigVersionId: true, stagePlan: true },
     });
     if (pinned === null) {
       throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
@@ -280,16 +290,18 @@ export class BracketTemplateService {
   }
 
   private async loadExisting(tx: Tx, tournamentId: string) {
-    const fixtures = await tx.v1TournamentMatchDetails.findMany({
-      where: { tournamentId, teamMatch: { deletedAt: null } },
-      select: {
-        teamMatchId: true,
-        teamMatch: { select: { status: true, game: { select: { state: true, currentOfficialRevisionId: true } } } },
-      },
-      orderBy: { teamMatchId: 'asc' },
-    });
-    const groups = await tx.v1TournamentGroup.findMany({ where: { tournamentId }, select: { id: true, bracketTrack: true }, orderBy: { id: 'asc' } });
-    const slotCount = await tx.v1TournamentSlot.count({ where: { tournamentId } });
+    const [fixtures, groups, slotCount] = await Promise.all([
+      tx.v1TournamentMatchDetails.findMany({
+        where: { tournamentId, teamMatch: { deletedAt: null } },
+        select: {
+          teamMatchId: true,
+          teamMatch: { select: { status: true, game: { select: { state: true, currentOfficialRevisionId: true } } } },
+        },
+        orderBy: { teamMatchId: 'asc' },
+      }),
+      tx.v1TournamentGroup.findMany({ where: { tournamentId }, select: { id: true, bracketTrack: true }, orderBy: { id: 'asc' } }),
+      tx.v1TournamentSlot.count({ where: { tournamentId } }),
+    ]);
     return { fixtures, groups, isEmpty: fixtures.length === 0 && groups.length === 0 && slotCount === 0 };
   }
 
@@ -356,6 +368,7 @@ export class BracketTemplateService {
 
   async materialize(tx: Tx, admin: V1TournamentManager, tournament: PinnedTournament, plan: BracketTemplatePlan) {
     const groupIds = new Map<string, string>();
+    const createdGroupsByKey = new Map<string, V1TournamentGroup>();
     for (const group of plan.groups) {
       const created = await createGroupInTx(tx, admin, tournament.id, {
         name: group.name, phase: group.phase, sortOrder: group.sortOrder, advanceCount: group.advanceCount,
@@ -363,6 +376,7 @@ export class BracketTemplateService {
         ...(group.stageKey !== undefined ? { stageKey: group.stageKey, poolKey: group.poolKey } : {}),
       });
       groupIds.set(group.key, created.id);
+      createdGroupsByKey.set(group.key, created);
     }
 
     const slotIds = new Map<string, string>();
@@ -388,17 +402,48 @@ export class BracketTemplateService {
     });
 
     const fixtureIds = new Map<string, string>();
-    for (const fixture of [...plan.fixtures].sort((a, b) => a.fixtureNumber - b.fixtureNumber)) {
-      const created = await createEmptyTournamentFixtureInTx(tx, { games: this.games }, admin, {
-        tournament,
-        groupId: lookup(groupIds, fixture.groupKey, 'group'),
-        round: fixture.round,
-        fixtureNumber: fixture.fixtureNumber,
-        legNumber: fixture.legNumber,
-        homeSlotId: fixture.homeSlotKey === null ? null : lookup(slotIds, fixture.homeSlotKey, 'slot'),
-        awaySlotId: fixture.awaySlotKey === null ? null : lookup(slotIds, fixture.awaySlotKey, 'slot'),
-      });
-      fixtureIds.set(fixture.key, created.id);
+    if (plan.fixtures.length > 0) {
+      // Hoist invariant stage period settings and stage plan lookups outside the fixture loop.
+      const [stageSettings, stagePlanOwner] = await Promise.all([
+        tx.v1TournamentStagePeriodSetting.findMany({
+          where: { tournamentId: tournament.id },
+          select: { phase: true, competitionConfigVersionId: true },
+        }),
+        tournament.stagePlan !== undefined
+          ? Promise.resolve({ stagePlan: tournament.stagePlan })
+          : findTournamentOnSurface(tx, TOURNAMENT_KINDS, {
+              where: { id: tournament.id, deletedAt: null },
+              select: { stagePlan: true },
+            }),
+      ]);
+      const stageSettingVersionByPhase = new Map<V1TournamentGroupPhase, string>(
+        stageSettings.map((setting) => [setting.phase, setting.competitionConfigVersionId]),
+      );
+      const stagePlan = (stagePlanOwner?.stagePlan as unknown as StoredStagePlan | null) ?? null;
+
+      for (const fixture of [...plan.fixtures].sort((a, b) => a.fixtureNumber - b.fixtureNumber)) {
+        const group = createdGroupsByKey.get(fixture.groupKey);
+        const groupId = group?.id ?? lookup(groupIds, fixture.groupKey, 'group');
+        const resolvedCompetitionConfigVersionId = resolveFixturePeriodSourceFromData({
+          group: group ?? null,
+          stagePlan,
+          stageSettingVersionByPhase,
+          round: fixture.round,
+          defaultCompetitionConfigVersionId: tournament.competitionConfigVersionId,
+        }).competitionConfigVersionId;
+        const created = await createEmptyTournamentFixtureInTx(tx, { games: this.games }, admin, {
+          tournament,
+          groupId,
+          groupName: group?.name,
+          resolvedCompetitionConfigVersionId,
+          round: fixture.round,
+          fixtureNumber: fixture.fixtureNumber,
+          legNumber: fixture.legNumber,
+          homeSlotId: fixture.homeSlotKey === null ? null : lookup(slotIds, fixture.homeSlotKey, 'slot'),
+          awaySlotId: fixture.awaySlotKey === null ? null : lookup(slotIds, fixture.awaySlotKey, 'slot'),
+        });
+        fixtureIds.set(fixture.key, created.id);
+      }
     }
     for (const edge of plan.edges) {
       await createTournamentMatchAdvancementEdgeInTx(tx, {

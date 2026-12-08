@@ -6,7 +6,7 @@ const game = (patch: Partial<WidgetLiveGame> = {}): WidgetLiveGame => ({
   opponentName: '마포', opponentLogoUrl: null, competitionName: null, venueName: '한강 구장', competitionKind: 'FRIENDLY',
   state: 'LIVE', startedAt: new Date('2026-11-27T10:00:00Z'), endedAt: null, score: { mine: 1, opponent: 0 }, penalties: null,
   period: { number: 1, phase: 'RUNNING', startedAt: new Date('2026-11-27T10:00:00Z'), pausedMs: 0, pausedAt: null, restStartedAt: null },
-  scorers: [], ...patch,
+  stats: null, scorers: [], ...patch,
 });
 
 describe('위젯 푸시 계산', () => {
@@ -24,6 +24,9 @@ describe('위젯 푸시 계산', () => {
     expect(liveStateHash(game({ period: { number: 2, phase: 'RUNNING', startedAt: new Date('2026-11-27T10:30:00Z'), pausedMs: 0, pausedAt: null, restStartedAt: null } }))).not.toBe(base);
     expect(liveStateHash(game({ state: 'PAUSED' }))).not.toBe(base);
     expect(liveStateHash(game({ state: 'ENDED', endedAt: new Date('2026-11-27T11:00:00Z') }))).not.toBe(base);
+    // 파울·카드가 늘면 위젯을 다시 그려야 한다.
+    const stats = (fouls: number) => ({ fouls: { mine: fouls, opponent: 0 }, yellow: { mine: 0, opponent: 0 }, red: { mine: 0, opponent: 0 } });
+    expect(liveStateHash(game({ stats: stats(1) }))).not.toBe(liveStateHash(game({ stats: stats(2) })));
     expect(liveStateHash(game({ scorers: [{ side: 'MINE', name: '김', minute: 3, ownGoal: false }] }))).toBe(base);
   });
 

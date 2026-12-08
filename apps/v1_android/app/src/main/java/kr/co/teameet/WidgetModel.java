@@ -32,20 +32,17 @@ final class WidgetModel {
         }
     }
 
-    static final class Scorer {
-        /** true 면 우리 팀 골. */
-        final boolean mine;
-        /** 이름을 보여 줄 수 없으면 null. */
-        final String name;
-        /** 분을 모르면 -1. */
-        final int minute;
-        final boolean ownGoal;
+    /** 팀 파울(지금 구간)과 카드 장수. 우리 팀 기준, 점수를 가린 경기·옛 서버는 Live.stats 가 null. */
+    static final class Stats {
+        final int foulsMine, foulsOpponent, yellowMine, yellowOpponent, redMine, redOpponent;
 
-        Scorer(boolean mine, String name, int minute, boolean ownGoal) {
-            this.mine = mine;
-            this.name = name;
-            this.minute = minute;
-            this.ownGoal = ownGoal;
+        Stats(int foulsMine, int foulsOpponent, int yellowMine, int yellowOpponent, int redMine, int redOpponent) {
+            this.foulsMine = foulsMine;
+            this.foulsOpponent = foulsOpponent;
+            this.yellowMine = yellowMine;
+            this.yellowOpponent = yellowOpponent;
+            this.redMine = redMine;
+            this.redOpponent = redOpponent;
         }
     }
 
@@ -66,7 +63,7 @@ final class WidgetModel {
         final int penaltyMine;
         final int penaltyOpponent;
         final Period period;
-        final List<Scorer> scorers;
+        final Stats stats;
         /** 끝난 경기(ENDED)의 공식 결과 확정 시각(ms), 모르면 -1. 알림 카드를 거두는 기준이다. */
         final long endedAtMs;
         /** 경기 시작(예정) 시각(ms), 모르면 -1. 경기 시계가 없는 팀 매치에서 시작 시각을 보여 주는 데 쓴다. */
@@ -74,14 +71,14 @@ final class WidgetModel {
 
         Live(String gameId, String teamName, String teamLogoUrl, String opponentName, String opponentLogoUrl, String competitionName,
              String venueName, String state, int mine, int opponent, boolean hasPenalties, int penaltyMine, int penaltyOpponent,
-             Period period, List<Scorer> scorers) {
+             Period period, Stats stats) {
             this(gameId, teamName, teamLogoUrl, opponentName, opponentLogoUrl, competitionName, venueName, state, mine, opponent,
-                hasPenalties, penaltyMine, penaltyOpponent, period, scorers, -1, -1);
+                hasPenalties, penaltyMine, penaltyOpponent, period, stats, -1, -1);
         }
 
         Live(String gameId, String teamName, String teamLogoUrl, String opponentName, String opponentLogoUrl, String competitionName,
              String venueName, String state, int mine, int opponent, boolean hasPenalties, int penaltyMine, int penaltyOpponent,
-             Period period, List<Scorer> scorers, long endedAtMs, long startedAtMs) {
+             Period period, Stats stats, long endedAtMs, long startedAtMs) {
             this.gameId = gameId;
             this.teamName = teamName;
             this.teamLogoUrl = teamLogoUrl;
@@ -96,7 +93,7 @@ final class WidgetModel {
             this.penaltyMine = penaltyMine;
             this.penaltyOpponent = penaltyOpponent;
             this.period = period;
-            this.scorers = scorers;
+            this.stats = stats;
             this.endedAtMs = endedAtMs;
             this.startedAtMs = startedAtMs;
         }
@@ -204,13 +201,6 @@ final class WidgetModel {
     private static Live readLive(JSONObject o) {
         JSONObject score = o.optJSONObject("score");
         JSONObject penalties = o.optJSONObject("penalties");
-        List<Scorer> scorers = new ArrayList<>();
-        JSONArray scorerArray = o.optJSONArray("scorers");
-        for (int i = 0; scorerArray != null && i < scorerArray.length(); i++) {
-            JSONObject s = scorerArray.optJSONObject(i);
-            if (s == null) continue;
-            scorers.add(new Scorer("MINE".equals(s.optString("side")), str(s, "name"), s.isNull("minute") ? -1 : s.optInt("minute", -1), s.optBoolean("ownGoal", false)));
-        }
         return new Live(
             o.optString("gameId"),
             o.optString("teamName"),
@@ -226,9 +216,16 @@ final class WidgetModel {
             penalties == null ? 0 : penalties.optInt("mine", 0),
             penalties == null ? 0 : penalties.optInt("opponent", 0),
             readPeriod(o.optJSONObject("period")),
-            scorers,
+            readStats(o.optJSONObject("stats")),
             millis(o, "endedAt", -1),
             millis(o, "startedAt", -1));
+    }
+
+    private static Stats readStats(JSONObject o) {
+        if (o == null) return null;
+        JSONObject fouls = o.optJSONObject("fouls"), yellow = o.optJSONObject("yellow"), red = o.optJSONObject("red");
+        if (fouls == null || yellow == null || red == null) return null;
+        return new Stats(fouls.optInt("mine", 0), fouls.optInt("opponent", 0), yellow.optInt("mine", 0), yellow.optInt("opponent", 0), red.optInt("mine", 0), red.optInt("opponent", 0));
     }
 
     private static Period readPeriod(JSONObject p) {

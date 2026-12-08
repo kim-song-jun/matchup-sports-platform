@@ -13,7 +13,7 @@ public final class WidgetModelTest {
         + "\"live\":[{\"gameId\":\"g1\",\"teamName\":\"한강 로버스\",\"teamLogoUrl\":\"/images/team-logos/team-logo-07.jpg\",\"opponentName\":\"마포\",\"opponentLogoUrl\":null,"
         + "\"competitionName\":\"서울 나이트 풋살 리그\",\"venueName\":\"한강 풋살장\",\"state\":\"LIVE\",\"score\":{\"mine\":2,\"opponent\":1},\"penalties\":null,"
         + "\"period\":{\"number\":2,\"phase\":\"RUNNING\",\"startedAt\":\"2026-11-27T02:48:00.000Z\",\"pausedMs\":60000,\"pausedAt\":null,\"restStartedAt\":null},"
-        + "\"scorers\":[{\"side\":\"MINE\",\"name\":\"김OO\",\"minute\":5,\"ownGoal\":false},{\"side\":\"OPPONENT\",\"name\":null,\"minute\":null,\"ownGoal\":true}]}],"
+        + "\"stats\":{\"fouls\":{\"mine\":3,\"opponent\":4},\"yellow\":{\"mine\":1,\"opponent\":0},\"red\":{\"mine\":0,\"opponent\":2}}}],"
         + "\"lastResult\":{\"teamName\":\"한강 로버스\",\"opponentName\":\"마포\",\"score\":{\"mine\":2,\"opponent\":1},\"result\":\"WIN\"},"
         + "\"pendingCount\":1,"
         + "\"pending\":[{\"scheduleId\":\"s1\",\"teamName\":\"한강 로버스\",\"title\":\"팀 훈련\",\"type\":\"TRAINING\",\"startAt\":\"2026-11-27T10:00:00.000Z\",\"rsvpDeadlineAt\":\"2026-11-27T09:00:00.000Z\","
@@ -21,13 +21,13 @@ public final class WidgetModelTest {
         + "\"schedules\":[]}}";
 
     @Test public void readsStartedAtForTeamMatchHeader() throws Exception {
-        WidgetModel model = WidgetModel.parse("{\"data\":{\"live\":[{\"gameId\":\"g\",\"teamName\":\"a\",\"state\":\"LIVE\",\"startedAt\":\"2026-12-02T10:12:55.748Z\",\"competitionName\":null,\"period\":null,\"scorers\":[]}]}}");
+        WidgetModel model = WidgetModel.parse("{\"data\":{\"live\":[{\"gameId\":\"g\",\"teamName\":\"a\",\"state\":\"LIVE\",\"startedAt\":\"2026-12-02T10:12:55.748Z\",\"competitionName\":null,\"period\":null}]}}");
         assertEquals(java.time.Instant.parse("2026-12-02T10:12:55.748Z").toEpochMilli(), model.live.get(0).startedAtMs);
         assertEquals("19:12", WidgetFormat.clock(model.live.get(0).startedAtMs));
-        assertEquals(-1, WidgetModel.parse("{\"data\":{\"live\":[{\"gameId\":\"g\",\"teamName\":\"a\",\"scorers\":[]}]}}").live.get(0).startedAtMs);
+        assertEquals(-1, WidgetModel.parse("{\"data\":{\"live\":[{\"gameId\":\"g\",\"teamName\":\"a\"}]}}").live.get(0).startedAtMs);
     }
 
-    @Test public void readsLiveGameWithScorersAndPeriod() throws Exception {
+    @Test public void readsLiveGameWithStatsAndPeriod() throws Exception {
         WidgetModel model = WidgetModel.parse(HOME);
         assertEquals(1, model.live.size());
         WidgetModel.Live live = model.live.get(0);
@@ -42,16 +42,14 @@ public final class WidgetModelTest {
         assertEquals("RUNNING", live.period.phase);
         assertEquals(60_000, live.period.pausedMs);
         assertEquals(-1, live.period.pausedAtMs);
-        assertEquals(2, live.scorers.size());
-        assertTrue(live.scorers.get(0).mine);
-        assertEquals("김OO", live.scorers.get(0).name);
-        assertNull(live.scorers.get(1).name);
-        assertEquals(-1, live.scorers.get(1).minute);
-        assertTrue(live.scorers.get(1).ownGoal);
+        assertEquals(3, live.stats.foulsMine);
+        assertEquals(4, live.stats.foulsOpponent);
+        assertEquals(1, live.stats.yellowMine);
+        assertEquals(2, live.stats.redOpponent);
     }
 
     @Test public void hiddenScoreReadsAsInvisible() throws Exception {
-        WidgetModel model = WidgetModel.parse("{\"data\":{\"live\":[{\"gameId\":\"g\",\"teamName\":\"a\",\"state\":\"LIVE\",\"score\":null,\"scorers\":[]}]}}");
+        WidgetModel model = WidgetModel.parse("{\"data\":{\"live\":[{\"gameId\":\"g\",\"teamName\":\"a\",\"state\":\"LIVE\",\"score\":null}]}}");
         assertFalse(model.live.get(0).scoreVisible());
     }
 

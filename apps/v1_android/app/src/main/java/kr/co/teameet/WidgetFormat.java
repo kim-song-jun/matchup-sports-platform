@@ -80,12 +80,6 @@ final class WidgetFormat {
         return Math.max(0, (nowMs - restStartedAtMs) / 60_000) + "분째 휴식";
     }
 
-    /** 득점 한 줄 — 「김OO 5'」, 이름을 모르면 「득점 5'」, 자책은 「(자책)」. 분을 모르면 시간은 생략. */
-    static String scorerLine(WidgetModel.Scorer scorer) {
-        String who = scorer.name == null ? "득점" : scorer.name + (scorer.ownGoal ? " (자책)" : "");
-        return scorer.minute < 0 ? who : who + " " + scorer.minute + "'";
-    }
-
     /** 서버가 저장한 상태로 알린다 — 정원이 차면 참석이 아니라 대기로 저장된다. */
     static String savedMessage(String saved) {
         if ("GOING".equals(saved)) return "참석으로 저장했어요";

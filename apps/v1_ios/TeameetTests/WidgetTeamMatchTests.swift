@@ -2,7 +2,7 @@ import XCTest
 
 final class WidgetTeamMatchTests: XCTestCase {
     func testTeamMatchLabelAndStartNote() throws {
-        let data = Data(#"{"data":{"live":[{"gameId":"g","teamName":"a","state":"LIVE","startedAt":"2026-12-02T10:12:55.748Z","competitionName":null,"period":null,"scorers":[]}]}}"#.utf8)
+        let data = Data(#"{"data":{"live":[{"gameId":"g","teamName":"a","state":"LIVE","startedAt":"2026-12-02T10:12:55.748Z","competitionName":null,"period":null}]}}"#.utf8)
         let game = try XCTUnwrap(WidgetModel.parse(data).live.first)
         XCTAssertEqual(WidgetPresentation.competitionLabel(game), "팀 매치")
         XCTAssertEqual(WidgetPresentation.startNote(game), "19:12 시작")

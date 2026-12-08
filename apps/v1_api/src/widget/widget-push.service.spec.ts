@@ -4,7 +4,7 @@ import type { WidgetLiveGame } from './widget-home.service';
 const game = (gameId: string, patch: Partial<WidgetLiveGame> = {}): WidgetLiveGame =>
   ({
     gameId, teamId: 't1', teamName: 'A', teamLogoUrl: null, title: '경기', opponentName: 'B', opponentLogoUrl: null, competitionName: null, venueName: null,
-    competitionKind: 'FRIENDLY', state: 'LIVE', startedAt: null, endedAt: null, score: { mine: 0, opponent: 0 }, penalties: null, period: null, scorers: [], ...patch,
+    competitionKind: 'FRIENDLY', state: 'LIVE', startedAt: null, endedAt: null, score: { mine: 0, opponent: 0 }, penalties: null, period: null, stats: null, scorers: [], ...patch,
   }) as WidgetLiveGame;
 
 function build(live: () => WidgetLiveGame[]) {

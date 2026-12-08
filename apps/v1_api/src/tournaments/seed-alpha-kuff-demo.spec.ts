@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   ALPHA_KUFF_PLAYERS_PER_TEAM,
   ALPHA_KUFF_TEAM_COUNT,
@@ -27,5 +29,11 @@ describe('KUFF 시연용 시드 이름·ID', () => {
       for (let p = 1; p <= ALPHA_KUFF_PLAYERS_PER_TEAM; p += 1) ids.add(kuffUserId(team, p));
     }
     expect(ids.size).toBe(ALPHA_KUFF_TEAM_COUNT * (ALPHA_KUFF_PLAYERS_PER_TEAM + 1));
+  });
+
+  it('전화번호는 배정되지 않는 010-0 대역만 쓴다(실제 가입자와 유니크 충돌 방지)', () => {
+    const source = readFileSync(join(__dirname, '../../prisma/seed-alpha-kuff-demo.ts'), 'utf8');
+    expect(source).toContain('`01003${');
+    expect(source).not.toContain('`0103${');
   });
 });

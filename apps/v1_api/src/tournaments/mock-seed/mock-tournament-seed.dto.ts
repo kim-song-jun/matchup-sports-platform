@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Max, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { TOURNAMENT_FORMATS, type TournamentFormat } from '../dto/admin-tournament.dto';
 export const MOCK_SEED_FORMATS = [...TOURNAMENT_FORMATS, 'ranked_leagues', 'staged'] as const;
@@ -61,4 +61,33 @@ export class CreateMockTournamentDto {
   @IsString()
   @MaxLength(60)
   titleSuffix?: string;
+
+  /** 지정하면 이 팀들로만 대회를 만든다(시연용 가상 팀 등). 순서가 조 편성 순서이고 teamCount 는 이 길이로 정해진다. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(2)
+  @ArrayMaxSize(MOCK_SEED_MAX_TEAMS)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  teamIds?: string[];
+
+  /** 지정하면 `(목업) MMDD-HHMM` 꼬리표 없이 이 이름 그대로 쓴다(시연용). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  exactTitle?: string;
+
+  /** 대회·경기 장소 이름. 비우면 「목업 테스트 경기장」. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  venue?: string;
+
+  /** 정규리그+N개 토너먼트에서 결선 경기 몇 개를 「진행 중(LIVE)」으로 남길지(득점·파울·카드 기록 포함). 결과를 채울 때만 쓴다. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(4)
+  liveCount?: number;
 }

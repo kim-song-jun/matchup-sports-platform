@@ -11,6 +11,7 @@ import {
 // 건 이 이미지에 없는 `../src/...` import 다.
 import { seedAlphaRound12Manual } from './seed-alpha-round12-manual';
 import { seedAlphaQaSquads } from './seed-alpha-qa-squads';
+import { seedAlphaKuffDemo } from './seed-alpha-kuff-demo';
 import { refreshAlphaTeamMembershipCounts } from './seed-alpha-membership-counts';
 import { deterministicCanonicalMatchId, ensureCanonicalOfficialResult, ensureCanonicalTournamentMatch, findTournamentOnSurfaceOrThrow } from './canonical-tournament-seed';
 import { seedCompetitionMatchLabel } from './seed-tournament-round-label';
@@ -1171,12 +1172,15 @@ async function main() {
     // alpha 는 SMS 미설정 + 휴대폰 인증 강제라 API 로는 계정을 늘릴 수 없어(register →
     // PHONE_NOT_VERIFIED, phone/issue → SMS_NOT_CONFIGURED) 이 시드가 유일한 경로다.
     const squads = await seedAlphaQaSquads(prisma, sport.id, region.id, ALPHA_SEED_TRANSACTION_OPTIONS);
+    // 시연용 KUFF 가상 대학팀 16개 + 시연 관리자 계정 — 목업 대회를 `teamIds` 로 만들 때 쓴다.
+    const kuffDemo = await seedAlphaKuffDemo(prisma, sport.id, region.id, ALPHA_SEED_TRANSACTION_OPTIONS);
     const summary = {
       tournaments: ALPHA_TOURNAMENT_SCENARIOS.length,
       campaigns: ALPHA_TOURNAMENT_SCENARIOS.filter((scenario) => scenario.hasCampaign).length,
       statuses: ALPHA_TOURNAMENT_SCENARIOS.map((scenario) => scenario.status),
       completedIncludes: ['results', 'videos', 'reviews', 'awards'],
       qaSquads: squads,
+      kuffDemo,
     };
     if (!admin) throw new Error('An active admin is required for the manual round12 QA tournament.');
     const manualRound12 = await prisma.$transaction((tx) => seedAlphaRound12Manual(tx, {

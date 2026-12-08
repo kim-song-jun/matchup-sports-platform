@@ -102,7 +102,7 @@ export class MockTournamentSeedService {
     const admin = await this.adminContext.getMutationAdmin(user.id);
 
     const format = dto.format ?? 'group_knockout';
-    const teamCount = dto.teamCount ?? (format === 'league' ? 4 : 4);
+    const teamCount = dto.teamIds?.length ?? dto.teamCount ?? (format === 'league' ? 4 : 4);
     const status: MockSeedStatus = dto.status ?? 'in_progress';
     // 후기를 쓰려면 공식 결과가 있어야 한다 — reviewReady 는 종료+결과를 함께 요구한다.
     const reviewReady = dto.reviewReady ?? false;
@@ -158,7 +158,7 @@ export class MockTournamentSeedService {
     // 제출 자체가 막혀 라인업 테스트가 불가능하다(alpha 실측: 멤버 4명 팀이 뽑혀 제출 불가).
     const minPlayers = ranked ? 7 : readLineupMinPlayers(competitionConfig.lineup);
 
-    const teams = await this.pickTeams(teamCount, minPlayers);
+    const teams = await this.pickTeams(teamCount, minPlayers, dto.teamIds);
     if (ranked) {
       const config = await new LineupSizeConfigResolver(this.prisma, this.adminContext).resolveVersionForLineupConfig(user, sport.code, { maxPlayers: 6, substitutionMode: 'rolling' });
       competitionConfig = { ...competitionConfig, id: config.id };
@@ -166,7 +166,8 @@ export class MockTournamentSeedService {
     const competitionConfigId = competitionConfig.id;
     const now = new Date();
     const label = dto.titleSuffix?.trim() || this.autoLabel(format, teamCount, status, reviewReady);
-    const title = `(목업) ${this.stamp(now)} ${label}`;
+    const title = dto.exactTitle?.trim() || `(목업) ${this.stamp(now)} ${label}`;
+    const venue = dto.venue?.trim() || '목업 테스트 경기장';
 
     // 32팀 한 조 라운드로빈은 496경기다(로컬 10초). 앱 상한을 alpha 프록시 60초 아래(최악 55초)에 둬서
     // 화면이 타임아웃을 받으면 곧 롤백이 되게 한다(deploy/nginx.alpha.conf 의 대진 생성 설명과 같은 이유).
@@ -182,7 +183,7 @@ export class MockTournamentSeedService {
           // 라인업 제출이 막히는 상태가 만들어진다.
           minPlayers,
           maxPlayers: ranked ? 7 : Math.max(minPlayers + 5, 12),
-          venue: '목업 테스트 경기장',
+          venue,
           scheduledAt: now,
           scheduledEndAt: now,
           registrationDeadlineAt: now,
@@ -262,6 +263,7 @@ export class MockTournamentSeedService {
         competitionConfigId,
         sport.id,
         user.id,
+        venue,
       );
       return { tournament, registrationIds: registrations.map((registration) => registration.id), fixtures };
     }, { timeout: 50_000, maxWait: 5_000 });
@@ -282,7 +284,7 @@ export class MockTournamentSeedService {
       if (status === 'completed') await this.prisma.v1Tournament.update({ where: { id: created.tournament.id }, data: { status: 'completed' } });
     } else if (format === 'league_knockouts') {
       ({ fixtureCount, lineupsSubmitted, gamesCreated } = await this.seedLeagueKnockouts(
-        user, created.tournament.id, created.tournament.multiFinalsRevision, created.registrationIds, withResults,
+        user, created.tournament.id, created.tournament.multiFinalsRevision, created.registrationIds, withResults, dto.liveCount ?? 0, dto.venue?.trim() || undefined,
       ));
     } else {
       lineupsSubmitted = withLineups ? await this.submitLineups(created.tournament.id, minPlayers) : 0;
@@ -426,6 +428,8 @@ export class MockTournamentSeedService {
     revision: number,
     registrationIds: readonly string[],
     withResults: boolean,
+    liveCount = 0,
+    venue?: string,
   ) {
     const capacities = mockGroupCapacities(registrationIds.length);
     let offset = 0;
@@ -474,7 +478,9 @@ export class MockTournamentSeedService {
         });
       }
       await this.syncSeatedRosters(tournamentId);
+      if (liveCount > 0) await this.startLiveFinals(user, tournamentId, new Set(preliminaries.map((fixture) => fixture.fixtureNumber)), liveCount);
     }
+    if (venue !== undefined) await this.applyVenue(tournamentId, venue);
     const fixtureCount = await this.prisma.v1TournamentMatchDetails.count({ where: { tournamentId, teamMatch: { deletedAt: null } } });
     const lineupsSubmitted = (await this.prisma.v1GameLineup.findMany({
       where: { state: 'SUBMITTED', invalidatedAt: null, game: { teamMatch: { tournamentId, deletedAt: null } } },
@@ -553,6 +559,69 @@ export class MockTournamentSeedService {
    * 별도 seed 결과 행을 직접 심으면 운영 콘솔에서 만든 경기와 상태·감사·
    * idempotency 계약이 달라진다.
    */
+  /** 시연용 — 결선 경기 중 양 팀이 정해진 앞쪽 몇 개를 시작해 득점·파울·카드를 남기고 끝내지 않는다(전광판에 LIVE 로 보인다). */
+  private async startLiveFinals(user: V1AuthUser, tournamentId: string, preliminaryNumbers: ReadonlySet<number>, count: number): Promise<void> {
+    const finals = await this.prisma.v1TournamentMatchDetails.findMany({
+      where: { tournamentId, teamMatch: { deletedAt: null }, homeRegistrationId: { not: null }, awayRegistrationId: { not: null } },
+      select: { fixtureNumber: true, teamMatch: { select: { game: { select: { id: true } } } } },
+      orderBy: { fixtureNumber: 'asc' },
+    });
+    const targets = finals.filter((fixture) => !preliminaryNumbers.has(fixture.fixtureNumber) && fixture.teamMatch.game !== null).slice(0, count);
+    for (const [index, fixture] of targets.entries()) await this.leaveGameLive(user, fixture.teamMatch.game!.id, index);
+  }
+
+  private async leaveGameLive(user: V1AuthUser, gameId: string, seed: number): Promise<void> {
+    const snapshot = await this.prisma.v1Game.findUnique({
+      where: { id: gameId },
+      select: {
+        lastSequence: true,
+        sides: { select: { id: true, sideKey: true } },
+        participants: { select: { id: true, sideId: true }, orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (snapshot === null) throw new NotFoundException({ code: 'MOCK_GAME_NOT_FOUND', message: '목업 경기를 찾을 수 없어요.' });
+    const takeover = await this.games.requestTakeover(user, gameId, { clientInstanceId: `mock-seed-${gameId}`, lastSequence: snapshot.lastSequence });
+    let expectedVersion = takeover.version;
+    const startId = randomUUID();
+    expectedVersion = (await this.games.executeCommand(user, gameId, 'start', startId, {
+      expectedVersion, clientCommandId: startId, takeoverToken: takeover.takeoverToken, occurredAt: new Date().toISOString(), payload: {},
+    })).version;
+    const home = snapshot.sides.find((side) => side.sideKey === V1GameSideKey.HOME);
+    const away = snapshot.sides.find((side) => side.sideKey === V1GameSideKey.AWAY);
+    if (home === undefined || away === undefined) throw new ConflictException({ code: 'MOCK_GAME_SIDES_MISSING', message: '목업 경기 팀 정보를 찾을 수 없어요.' });
+    const homeParticipants = snapshot.participants.filter((row) => row.sideId === home.id);
+    const awayParticipants = snapshot.participants.filter((row) => row.sideId === away.id);
+    // 한쪽은 파울 3·옐로 1, 다른 쪽은 파울 2·레드 1 — 전광판에 숫자가 채워져 보이게. 득점은 홈 2 : 원정 1(경기마다 한 골씩 흔들어 둔다).
+    const plan: Array<{ side: typeof home; who: typeof homeParticipants; type: V1GameEventType; payload: Record<string, unknown> }> = [
+      { side: home, who: homeParticipants, type: V1GameEventType.GOAL, payload: {} },
+      { side: away, who: awayParticipants, type: V1GameEventType.GOAL, payload: {} },
+      { side: home, who: homeParticipants, type: V1GameEventType.FOUL, payload: {} },
+      { side: home, who: homeParticipants, type: V1GameEventType.FOUL, payload: {} },
+      { side: away, who: awayParticipants, type: V1GameEventType.FOUL, payload: {} },
+      { side: home, who: homeParticipants, type: V1GameEventType.CARD, payload: { card: 'YELLOW' } },
+      { side: away, who: awayParticipants, type: V1GameEventType.CARD, payload: { card: 'RED' } },
+      { side: home, who: homeParticipants, type: V1GameEventType.GOAL, payload: {} },
+    ];
+    for (const [step, entry] of plan.entries()) {
+      const participant = entry.who[(seed + step) % Math.max(1, entry.who.length)];
+      if (participant === undefined) continue;
+      const eventId = randomUUID();
+      try {
+        expectedVersion = (await this.games.appendEvent(user, gameId, eventId, {
+          expectedVersion, clientEventId: eventId, takeoverToken: takeover.takeoverToken, type: entry.type, sideId: entry.side.id,
+          participantId: participant.id, period: 1, clockMs: (step + 1) * 90_000, occurredAt: new Date().toISOString(), payload: entry.payload,
+        })).version;
+      } catch (error) {
+        // 득점은 반드시 들어가야 하지만, 파울·카드는 장식이라 대회 설정에 따라 거절돼도 시연 대회 자체는 살린다.
+        if (entry.type === V1GameEventType.GOAL) throw error;
+      }
+    }
+  }
+
+  private async applyVenue(tournamentId: string, venue: string): Promise<void> {
+    await this.prisma.v1TeamMatch.updateMany({ where: { tournamentId, deletedAt: null }, data: { placeName: venue } });
+  }
+
   private async materializeResults(user: V1AuthUser, fixtures: readonly SeedResult[]): Promise<number> {
     for (const fixture of fixtures) {
       const gameId = fixture.gameId;
@@ -659,8 +728,17 @@ export class MockTournamentSeedService {
    * 명단을 채울 수 있는 팀만 고른다 — active 멤버가 최소 3명 있어야 선수 후기 대상이 생긴다.
    * 팀이 모자라면 조용히 적게 만들지 않고 실패시킨다(반쪽짜리 대회는 검증에 쓸모가 없다).
    */
-  private async pickTeams(teamCount: number, minPlayers: number): Promise<SeedTeam[]> {
-    const usable = await this.findUsableTeams(minPlayers);
+  private async pickTeams(teamCount: number, minPlayers: number, teamIds?: readonly string[]): Promise<SeedTeam[]> {
+    const usable = await this.findUsableTeams(minPlayers, teamIds);
+    if (teamIds !== undefined) {
+      // 지정한 팀은 순서를 지키고, 하나라도 못 쓰면 조용히 다른 팀으로 채우지 않고 실패시킨다.
+      const byId = new Map(usable.map((team) => [team.teamId, team] as const));
+      const missing = teamIds.filter((id) => !byId.has(id));
+      if (missing.length > 0) {
+        throw new BadRequestException({ code: 'MOCK_TEAMS_UNUSABLE', message: `지정한 팀 ${missing.length}개를 쓸 수 없어요(없거나, 명단이 모자라거나, 테스트 계정이 아닌 멤버가 있어요).` });
+      }
+      return teamIds.map((id) => byId.get(id)!);
+    }
     if (usable.length < teamCount) {
       throw new BadRequestException({
         code: 'NOT_ENOUGH_TEAMS',
@@ -670,9 +748,10 @@ export class MockTournamentSeedService {
     return usable.slice(0, teamCount);
   }
 
-  private async findUsableTeams(minPlayers: number): Promise<SeedTeam[]> {
+  private async findUsableTeams(minPlayers: number, teamIds?: readonly string[]): Promise<SeedTeam[]> {
     const candidates = await this.prisma.v1Team.findMany({
       where: {
+        ...(teamIds === undefined ? {} : { id: { in: [...teamIds] } }),
         status: 'active',
         deletedAt: null,
         // 라인업을 제출하려면 선발 최소 인원을 채워야 한다 — 그 아래 팀은 애초에 후보가 아니다.
@@ -734,6 +813,7 @@ export class MockTournamentSeedService {
     competitionConfigVersionId: string,
     sportId: string,
     createdByUserId: string,
+    venue = '목업 테스트 경기장',
   ): Promise<SeedFixture[]> {
     const pairs: Array<{ home: string; away: string; round: string; groupId: string | null }> = [];
 
@@ -790,7 +870,7 @@ export class MockTournamentSeedService {
         sportId,
         regionId: null,
         title: `${home.teamName} vs ${away.teamName}`,
-        place: { name: '목업 테스트 경기장', address: null, latitude: null, longitude: null, provider: null, providerPlaceId: null },
+        place: { name: venue, address: null, latitude: null, longitude: null, provider: null, providerPlaceId: null },
         startAt: now,
         endAt: now,
         fieldId: null,

@@ -51,8 +51,6 @@ public final class WidgetFormatTest {
     @Test public void restAndScorerLines() {
         assertEquals("8분째 휴식", WidgetFormat.restFor(NOW - 8 * 60_000L - 5_000, NOW));
         assertEquals("휴식 중", WidgetFormat.restFor(-1, NOW));
-        assertEquals("파울 2  ▮ 1  ▮ 0", WidgetFormat.statChip(2, 1, 0));
-        assertEquals("파울 0  ▮ 0  ▮ 0", WidgetFormat.statChip(0, 0, 0));
     }
 
     @Test public void savedMessageFollowsWhatTheServerSaved() {

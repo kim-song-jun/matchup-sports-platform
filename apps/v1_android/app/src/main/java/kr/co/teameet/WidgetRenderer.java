@@ -72,20 +72,16 @@ final class WidgetRenderer {
         rv.setTextViewText(R.id.m_name2, live.opponentName == null ? "상대팀" : live.opponentName);
         WidgetModel.Stats st = live.stats;
         // 기록이 없거나(옛 서버·점수를 가린 경기) 0이면 전부 0으로 보여 준다.
-        rv.setTextViewText(R.id.m_chip1, cards(WidgetFormat.statChip(st == null ? 0 : st.foulsMine, st == null ? 0 : st.yellowMine, st == null ? 0 : st.redMine)));
-        rv.setTextViewText(R.id.m_chip2, cards(WidgetFormat.statChip(st == null ? 0 : st.foulsOpponent, st == null ? 0 : st.yellowOpponent, st == null ? 0 : st.redOpponent)));
+        chips(rv, new int[] {R.id.m_f1, R.id.m_y1, R.id.m_r1}, st == null ? 0 : st.foulsMine, st == null ? 0 : st.yellowMine, st == null ? 0 : st.redMine);
+        chips(rv, new int[] {R.id.m_f2, R.id.m_y2, R.id.m_r2}, st == null ? 0 : st.foulsOpponent, st == null ? 0 : st.yellowOpponent, st == null ? 0 : st.redOpponent);
         rv.setOnClickPendingIntent(R.id.w_root, openApp(context, null, 10));
         return rv;
     }
 
-    /** 「▮」 두 개를 차례로 노랑·빨강 카드 색으로 칠한다. */
-    private static CharSequence cards(String line) {
-        SpannableString s = new SpannableString(line);
-        int first = line.indexOf('▮');
-        int second = first < 0 ? -1 : line.indexOf('▮', first + 1);
-        if (first >= 0) s.setSpan(new ForegroundColorSpan(0xFFF5C518), first, first + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        if (second >= 0) s.setSpan(new ForegroundColorSpan(0xFFEF4444), second, second + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return s;
+    private static void chips(RemoteViews rv, int[] ids, int fouls, int yellow, int red) {
+        rv.setTextViewText(ids[0], "파울 " + fouls);
+        rv.setTextViewText(ids[1], String.valueOf(yellow));
+        rv.setTextViewText(ids[2], String.valueOf(red));
     }
 
     /** 시안처럼 점수 사이의 ':' 만 흐리게(55%). */

@@ -80,11 +80,6 @@ final class WidgetFormat {
         return Math.max(0, (nowMs - restStartedAtMs) / 60_000) + "분째 휴식";
     }
 
-    /** 팀 아래 한 줄 — 「파울 2  ▮ 1  ▮ 0」. 앞 ▮ 는 노랑, 뒤 ▮ 는 빨강 카드로 칠한다. */
-    static String statChip(int fouls, int yellow, int red) {
-        return "파울 " + fouls + "  ▮ " + yellow + "  ▮ " + red;
-    }
-
     /** 서버가 저장한 상태로 알린다 — 정원이 차면 참석이 아니라 대기로 저장된다. */
     static String savedMessage(String saved) {
         if ("GOING".equals(saved)) return "참석으로 저장했어요";

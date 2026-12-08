@@ -28,8 +28,8 @@
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="26dp" android:orientation="horizontal">
         <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center"
-            android:singleLine="true" android:text="파울 2  ▮ 1  ▮ 0" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+            android:singleLine="true" android:text="파울 2  1  0" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
         <TextView android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="8dp" android:layout_weight="1" android:gravity="center"
-            android:singleLine="true" android:text="파울 3  ▮ 0  ▮ 0" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+            android:singleLine="true" android:text="파울 3  0  0" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

@@ -759,6 +759,7 @@ export class PublicTournamentRecordsService {
         tournamentId: tournament.id,
         tournamentTitle: tournament.title,
         bracketPublished: false,
+        serverNowMs: Date.now(),
         items: [],
         unscheduled: [],
         standings: [],
@@ -977,6 +978,7 @@ export class PublicTournamentRecordsService {
       tournamentId: tournament.id,
       tournamentTitle: tournament.title,
       bracketPublished: true,
+      serverNowMs: now.getTime(),
       items,
       unscheduled,
       standings: [
@@ -1161,6 +1163,7 @@ export class PublicTournamentRecordsService {
       tournamentId: leagueId,
       tournamentTitle: leagueTitle,
       bracketPublished: true,
+      serverNowMs: now.getTime(),
       items,
       unscheduled: [],
       standings: calculateLeagueStandings({

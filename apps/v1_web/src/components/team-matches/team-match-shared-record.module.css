@@ -49,9 +49,20 @@
 .goalList { display: grid; }
 .goalRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 16px 0; border-bottom: 1px solid var(--border); }
 .goalRow:last-child { border-bottom: 0; }
-.detailSubMatches { display: grid; gap: 8px; margin: 16px 0; }
-.detailSubMatches > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }
-.detailSubMatches > div:last-child { border-bottom: 0; }
+.detailBoard { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-container); padding: 20px; margin: 16px 16px 0; }
+.detailBoardHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.detailPhasePill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--surface-soft); font-size: var(--font-size-caption); color: var(--text-strong); }
+.detailPhasePill[data-phase='live'] { background: var(--tint-red); color: var(--red700); }
+.detailPhaseDot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--red500); }
+.detailBoardCaption { font-size: var(--font-size-caption); color: var(--text-caption); font-weight: 600; }
+.detailScoreRow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 16px; border-radius: var(--radius-control); background: var(--surface-soft); }
+.detailScoreTeamHome { min-width: 0; font-size: var(--font-size-body); font-weight: 700; color: var(--text-strong); text-align: left; overflow-wrap: anywhere; }
+.detailScoreValue { font-size: var(--font-size-heading); font-weight: 800; color: var(--text-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.detailScoreTeamAway { min-width: 0; font-size: var(--font-size-body); font-weight: 700; color: var(--text-strong); text-align: right; overflow-wrap: anywhere; }
+.detailSubMatches { display: grid; gap: 8px; margin: 16px 0 4px; padding-top: 12px; border-top: 1px solid var(--border); }
+.detailSubMatches > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--surface-soft); font-size: var(--font-size-body-sm); }
+.detailSubMatches > div strong { font-variant-numeric: tabular-nums; color: var(--text-strong); }
+@media (min-width: 1024px) { .detailBoard { margin: 16px 0 0; } }
 .openLink { display: inline-flex; min-height: var(--size-touch-min); align-items: center; color: var(--blue700); font-weight: 700; }
 .goalAccordion { margin: 16px 0 4px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .goalAccordionToggle { width: 100%; min-height: var(--size-touch-min); padding: 12px 0; border: 0; background: transparent; color: var(--text-strong); display: flex; align-items: center; justify-content: space-between; gap: 12px; font: inherit; font-size: var(--font-size-body-sm); font-weight: 700; cursor: pointer; text-align: left; }

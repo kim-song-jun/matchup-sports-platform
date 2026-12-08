@@ -286,14 +286,14 @@ describe('ScoreboardPageClient', () => {
       expect(region(container, 'zone')).toHaveTextContent('B구장');
     });
 
-    it('5초마다 받은 새 점수가 왼쪽 점수에 곧바로 반영된다', async () => {
+    it('2초마다 받은 새 점수가 왼쪽 점수에 곧바로 반영된다', async () => {
       const backend = tournamentBackend([live()]);
       mount(backend);
       await advance(0);
       expect(screen.getByRole('img', { name: '1 대 0' })).toBeInTheDocument();
 
       backend.setSchedule(makeSchedule([live({ score: { home: 2, away: 0, penalties: null } })]));
-      await advance(5_000);
+      await advance(2_000);
 
       expect(screen.getByRole('img', { name: '2 대 0' })).toBeInTheDocument();
     });
@@ -551,7 +551,7 @@ describe('ScoreboardPageClient', () => {
       expect(region(container, 'body')).toHaveAttribute('data-stale', 'false');
 
       backend.failSchedule(503);
-      await advance(5_000);
+      await advance(2_000);
       expect(screen.queryByText(/연결이 잠깐 끊겼어요/)).not.toBeInTheDocument();
 
       await advance(10_000);
@@ -564,7 +564,7 @@ describe('ScoreboardPageClient', () => {
       await advance(10_000);
       expect(screen.queryByText(/연결이 잠깐 끊겼어요/)).not.toBeInTheDocument();
       expect(region(container, 'body')).toHaveAttribute('data-stale', 'false');
-      expect(screen.getByText('실시간 · 14:08:46')).toBeInTheDocument();
+      expect(screen.getByText('실시간 · 14:08:43')).toBeInTheDocument();
     });
 
     it('기기의 네트워크가 끊겨도 점수만 멈추지 않고 주황 안내가 나온다', async () => {
@@ -574,7 +574,7 @@ describe('ScoreboardPageClient', () => {
 
       onlineManager.setOnline(false);
       backend.failSchedule(NETWORK_FAILURE);
-      await advance(5_000);
+      await advance(2_000);
       await advance(10_000);
 
       expect(screen.getByText('연결이 잠깐 끊겼어요 · 다시 연결하는 중 · 마지막 점수 14:08')).toBeInTheDocument();

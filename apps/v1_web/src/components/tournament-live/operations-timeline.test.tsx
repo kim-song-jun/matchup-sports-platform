@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { V1TournamentField, V1TournamentOperationsBoardItem, V1TournamentStaffAssignment, V1TournamentStaffRole } from '@/types/api';
@@ -388,5 +388,73 @@ describe('OperationsTimeline', () => {
       />,
     );
     expect(scroller.scrollTop).not.toBe(123);
+  });
+
+  it('같은 시간에 이미 경기가 있어도 우측 + 버튼으로 동시간 추가 배정을 열 수 있다', () => {
+    const onSlotClick = vi.fn();
+    const cards = cardsFor(items);
+    const columns = buildFieldColumns(cards, '2026-12-20', fields, []);
+    const dayCards = cards.filter((c) => c.dayKey === '2026-12-20');
+
+    render(
+      <OperationsTimeline
+        columns={columns}
+        cards={dayCards}
+        nowTimeLabel="10:15"
+        canQuickEdit
+        onSlotClick={onSlotClick}
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+
+    const addBtn = screen.getByRole('button', { name: '구장 1 09:00 같은 시간에 경기 추가' });
+    fireEvent.click(addBtn);
+    expect(onSlotClick).toHaveBeenCalledWith({ fieldKey: 'f1', fieldName: '구장 1', timeLabel: '09:00' });
+  });
+
+  it('기존 경기 카드 위에 드롭하면 해당 경기의 시작 시각(동시 배치)으로 자석 스냅된다', () => {
+    const onRescheduleCard = vi.fn();
+    const cards = cardsFor(items);
+    const columns = buildFieldColumns(cards, '2026-12-20', fields, []);
+    const dayCards = cards.filter((c) => c.dayKey === '2026-12-20');
+
+    render(
+      <OperationsTimeline
+        columns={columns}
+        cards={dayCards}
+        nowTimeLabel="10:15"
+        canQuickEdit
+        onRescheduleCard={onRescheduleCard}
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+
+    const cell = screen.getByRole('cell', { name: '구장 1 시간표 (클릭하여 경기 배정)' });
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      right: 240,
+      bottom: 1232,
+      width: 240,
+      height: 1232,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const existingCard = cell.querySelector('[data-calendar-event="true"][data-event-time="09:00"]') as HTMLElement;
+    expect(existingCard).not.toBeNull();
+
+    fireEvent.dragOver(existingCard, {
+      clientY: 999,
+      dataTransfer: { dropEffect: 'move', types: ['application/x-fixture-id'] },
+    });
+    expect(screen.getByText(/09:00 · 구장 1 \(동시 배치\)/)).toBeInTheDocument();
+
+    fireEvent.drop(existingCard, {
+      clientY: 999,
+      dataTransfer: { getData: () => '9' },
+    });
+    expect(onRescheduleCard).toHaveBeenCalledWith('9', { fieldKey: 'f1', timeLabel: '09:00' });
   });
 });

@@ -58,8 +58,10 @@ export interface UseBracketToolsInput {
   showToast: (message: string, variant?: 'success' | 'error') => void;
   controls: BracketViewControls;
   /** 지금 보는 방식 — 그림 보기에만 있는 도구(참가팀 목록)를 목록 보기에서 빼는 데 쓴다. */
-  view: 'canvas' | 'list';
+  view: 'canvas' | 'list' | 'stages';
   onAssignmentModeChange: (mode: 'time' | 'court' | null) => void;
+  /** 인라인 단계·편성 화면으로 전환하는 콜백. 주면 모달 대신 페이지 안으로 연다. */
+  onOpenStagePool?: (poolKey: string) => void;
 }
 
 export interface BracketTools {
@@ -84,7 +86,7 @@ type MultiFinalsMode = 'create' | 'rules' | 'assign';
 const MULTI_TOAST = { create: '토너먼트 대진을 생성했어요.', rules: '토너먼트 배정 규칙을 저장했어요.', assign: '진출팀을 대진에 배정했어요.' } as const;
 
 export function useBracketTools(input: UseBracketToolsInput): BracketTools {
-  const { tournamentId, tournament, registrations, registrationsState, canWrite, role, showToast, controls, view, onAssignmentModeChange } = input;
+  const { tournamentId, tournament, registrations, registrationsState, canWrite, role, showToast, controls, view, onAssignmentModeChange, onOpenStagePool } = input;
   const { data: bracket, isPending, refetch } = useV1AdminBracket(tournamentId);
   const randomFill = useV1RandomFillSlots(tournamentId, 'tournament');
   const resetFlow = useBracketResetFlow(tournamentId, canWrite, showToast);
@@ -130,9 +132,17 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
   const formatUnknownReason = format === undefined ? '대회 방식을 아직 확인하지 못해 경기를 추가하거나 연결할 수 없어요.' : null;
 
   const create = bracketCreateAction({ format, hasStagePlan, canWrite });
+  const openStageOrDialog = (poolKey: string) => {
+    if (onOpenStagePool) {
+      onOpenStagePool(poolKey);
+      return;
+    }
+    setStagePoolKey(poolKey || undefined);
+    setDialog('stage');
+  };
   const openCreate = (key: BracketCreateKey) => {
     if (key === 'template') setDialog('template');
-    else if (key === 'stage') { setStagePoolKey(undefined); setDialog('stage'); }
+    else if (key === 'stage') openStageOrDialog('');
     else setMultiFinals({ mode: 'create', open: true });
   };
 
@@ -148,7 +158,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
     'standings-fill': () => setDialog('standings'),
     finalists: () => setDialog('finalists'),
     'team-tray': () => controls.setTrayOpen(true),
-    'stage-teams': () => { setStagePoolKey(undefined); setDialog('stage'); },
+    'stage-teams': () => openStageOrDialog(''),
     'stage-ranks': () => setDialog('stage-ranks'),
     'multi-finals-assign': () => setMultiFinals({ mode: 'assign', open: true }),
     'multi-finals-rules': () => setMultiFinals({ mode: 'rules', open: true }),
@@ -250,7 +260,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
     menus,
     create,
     openCreate: () => { if (create !== null) openCreate(create.key); },
-    openStagePool: (poolKey) => { setStagePoolKey(poolKey); setDialog('stage'); },
+    openStagePool: openStageOrDialog,
     resetError: resetFlow.error,
     dialogs,
   };

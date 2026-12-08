@@ -42,8 +42,7 @@ describe('단계별 참가팀 확정', () => {
     render(<QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite compactNavigation /></QueryClientProvider>);
     await screen.findByRole('combobox', { name: '1번 자리' });
     fireEvent.click(screen.getByRole('tab', { name: '구성 수정' }));
-    fireEvent.click(screen.getByText('단계·편성 구성 수정'));
-    const structure = () => within(screen.getByText('단계·편성 구성 수정').closest('details')!);
+    const structure = () => within(screen.getByText('단계·편성 구성 수정').closest('section')!);
     fireEvent.change(structure().getByLabelText('회전 수'), { target: { value: '2' } });
     fireEvent.change(structure().getByLabelText('구성 변경 사유'), { target: { value: '왕복 리그로 변경 중' } });
     fireEvent.click(screen.getByRole('tab', { name: '참가팀 배정' }));
@@ -52,7 +51,7 @@ describe('단계별 참가팀 확정', () => {
     fireEvent.click(screen.getByRole('button', { name: '표시 설정 저장' }));
     await screen.findByText('본선 · 서버에 저장한 이름');
     fireEvent.click(screen.getByRole('tab', { name: '구성 수정' }));
-    expect(screen.getByText('단계·편성 구성 수정').closest('details')).toHaveAttribute('open');
+    expect(screen.getByText('단계·편성 구성 수정')).toBeVisible();
     expect(structure().getByLabelText('회전 수')).toHaveValue('2');
     expect(structure().getByLabelText('구성 변경 사유')).toHaveValue('왕복 리그로 변경 중');
     expect(structure().getByRole('button', { name: '구성 변경 저장' })).toBeDisabled();

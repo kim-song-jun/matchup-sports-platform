@@ -463,4 +463,17 @@ describe('buildFieldColumns', () => {
     expect(f2.staffLine).toBe('구장 담당자 이서연, 박지훈');
     expect(f2.expiresLabel).toBe('14:00까지');
   });
+
+  it('includeRegisteredFields 옵션이 있으면 당일 경기가 없는 등록 구장도 0경기 세로 열로 포함된다', () => {
+    const cards = buildBoardCards({ ...base, items: [fx('a', 'f1', '2026-12-20T01:00:00Z')] });
+    const colsDefault = buildFieldColumns(cards, '2026-12-20', fields, []);
+    expect(colsDefault.map((c) => c.key)).toEqual(['f1']);
+
+    const colsWithRegistered = buildFieldColumns(cards, '2026-12-20', fields, [], { includeRegisteredFields: true });
+    expect(colsWithRegistered.map((c) => ({ key: c.key, name: c.name, count: c.count }))).toEqual([
+      { key: 'f1', name: '구장 1', count: 1 },
+      { key: 'f2', name: '구장 2', count: 0 },
+      { key: 'f3', name: '구장 3', count: 0 },
+    ]);
+  });
 });

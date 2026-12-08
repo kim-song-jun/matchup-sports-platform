@@ -127,7 +127,7 @@ describe('S1 골', () => {
   it('숫자 굴림·테두리·칩은 곧바로, 띠는 8초 — 320ms 들어오고 7760ms 에 나가기 시작해 8000ms 에 사라진다', async () => {
     const view = mount([S(game('f1', FIELD_A)), S(afterGoal('f1', FIELD_A))]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
 
     const panel = left(view);
     expect(panel).toHaveAttribute('data-fixture-id', 'f1');
@@ -168,7 +168,7 @@ describe('S1 골', () => {
       S(afterGoal('f1', FIELD_A), afterGoal('f2', FIELD_C)),
     ]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
 
     expect(status(view)).toHaveTextContent('A구장');
     const others = [...view.container.querySelectorAll('[data-sb-other]')];
@@ -181,7 +181,7 @@ describe('S6 골 취소', () => {
   it('띠 없이 「득점 취소」 칩 6초 — 숫자는 굴림 없이 바꿈(fix), 테두리 없음', async () => {
     const view = mount([S(afterGoal('f1', FIELD_A)), S(game('f1', FIELD_A))]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
 
     const panel = left(view);
     expect(status(view)).toBeEmptyDOMElement();
@@ -201,31 +201,34 @@ describe('S6 골 취소', () => {
   it('줄에서 기다리던 골이 취소되면 그 골 띠는 나오지 않고, 같은 골을 다시 기록하면 띠가 나온다', async () => {
     const goals = (...ids: string[]) => ids.map((id, index) => afterGoal(id, onField(`field-${index}`, `${'ABC'[index]}구장`)));
     const base = ['f1', 'f2', 'f3'].map((id, index) => game(id, onField(`field-${index}`, `${'ABC'[index]}구장`)));
+    const cancelledC = S(...goals('f1', 'f2'), base[2]);
     const view = mount([
       S(...base),
       S(...goals('f1', 'f2', 'f3')),
-      S(...goals('f1', 'f2'), base[2]),
-      S(...goals('f1', 'f2'), base[2]),
-      S(...goals('f1', 'f2'), base[2]),
+      cancelledC,
+      cancelledC,
+      cancelledC,
+      cancelledC,
+      cancelledC,
+      cancelledC,
+      cancelledC,
+      cancelledC,
       S(...goals('f1', 'f2', 'f3')),
     ]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
     expect(status(view)).toHaveTextContent('A구장');
 
-    // 10초: 셋째 골(C구장)은 아직 줄에서 기다리는 중 — 취소돼 줄에서 빠진다
-    await advance(5_000);
-    await advance(3_600);
+    // 10.6초: 셋째 골(C구장)은 아직 줄에서 기다리는 중 — 취소돼 줄에서 빠진다
+    await advance(8_600);
     expect(status(view)).toHaveTextContent('B구장');
 
-    // 15초·20초 폴에서도 취소 상태 유지, B구장 띠가 21.6초에 끝난 뒤 C구장 띠가 빠졌는지 본다
-    await advance(1_400);
-    await advance(5_000);
-    await advance(2_200);
+    // 18.6초: B구장 띠가 끝난 뒤 C구장 띠가 빠졌는지 본다
+    await advance(8_000);
     expect(status(view)).toBeEmptyDOMElement();
 
-    // 25초: 같은 골(같은 선수·같은 분)이 다시 기록됐다 — 한 번도 띠로 나가지 않았으니 지금 나와야 한다
-    await advance(2_800);
+    // 20초: 같은 골(같은 선수·같은 분)이 다시 기록됐다 — 한 번도 띠로 나가지 않았으니 지금 나와야 한다
+    await advance(1_400);
     expect(status(view)).toHaveTextContent('골!');
     expect(status(view)).toHaveTextContent('C구장 · 10번 김민수 · 후반 12′');
   });
@@ -238,30 +241,33 @@ describe('S6 골 취소', () => {
       S(game('f1', FIELD_A)),
     ]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
     expect(chips(left(view))).toEqual(['득점 취소']);
 
-    await advance(5_000);
+    await advance(2_000);
     expect(status(view)).toHaveTextContent('골!');
 
-    await advance(5_000);
+    await advance(2_000);
     expect(chips(left(view))).toEqual(['득점 취소']);
   });
 });
 
 describe('R30 떠 있는 골의 취소', () => {
   it('지금 화면에 떠 있는 골 띠의 골이 취소되면 띠는 곧바로 나가고(240ms) 판은 「득점 취소」 칩을 보인다', async () => {
+    const both = S(afterGoal('f1', FIELD_A), afterGoal('f2', FIELD_C));
     const view = mount([
       S(game('f1', FIELD_A), game('f2', FIELD_C)),
-      S(afterGoal('f1', FIELD_A), afterGoal('f2', FIELD_C)),
-      S(afterGoal('f1', FIELD_A), afterGoal('f2', FIELD_C)),
+      both,
+      both,
+      both,
+      both,
+      both,
       S(afterGoal('f1', FIELD_A), game('f2', FIELD_C)),
     ]);
     await advance(0);
-    await advance(5_000);
-    await advance(5_000);
-    // 5초: A구장 띠(5~13초). 13.6초에 C구장 띠가 떠서 15초에는 그 띠가 화면에 있다
-    await advance(3_600);
+    await advance(2_000);
+    // 2초: A구장 띠(2~10초). 10.6초에 C구장 띠가 뜬다
+    await advance(8_600);
     expect(status(view)).toHaveTextContent('C구장');
     expect(left(view)).toHaveAttribute('data-fixture-id', 'f2');
     await advance(500);
@@ -286,7 +292,7 @@ describe('S7 두 구장 동시 골 — 구장 격자(B)', () => {
       { ...PARAMS, mode: 'b' },
     );
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
 
     const cell = (id: string) => view.container.querySelector(`[data-sb-cell][data-fixture-id="${id}"]`);
     expect(cell('f1')).toHaveAttribute('data-ring', 'on');
@@ -317,12 +323,12 @@ describe('모드별 띠', () => {
       { ...PARAMS, mode: 'a', field: 'field-a' },
     );
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
 
     expect(status(view)).toBeEmptyDOMElement();
     expect(view.container.querySelector('[data-sb-board="a"]')).toHaveAttribute('data-field-id', 'field-a');
 
-    await advance(5_000);
+    await advance(2_000);
     expect(status(view)).toHaveTextContent('골!');
     expect(status(view)).toHaveTextContent('A구장');
     expect(view.container.querySelector('[data-sb-board="a"]')).toHaveAttribute('data-ring', 'on');
@@ -343,7 +349,7 @@ describe('모드별 띠', () => {
     const pager = () => view.container.querySelector('[data-sb-pager]')?.textContent;
     await advance(0);
     expect(pager()).toBe('1 / 2');
-    await advance(5_000);
+    await advance(2_000);
 
     expect(status(view)).toHaveTextContent('7구장');
     expect(pager()).toBe('2 / 2');
@@ -361,7 +367,7 @@ describe('모드별 띠', () => {
     expect(left(view)).toHaveAttribute('data-fixture-id', 'f1');
     expect(view.container.querySelector('[data-sb-left]')).toHaveTextContent('1 / 2');
 
-    await advance(5_000);
+    await advance(2_000);
     expect(left(view)).toHaveAttribute('data-fixture-id', 'f2');
     expect(view.container.querySelector('[data-sb-left]')).toHaveTextContent('2 / 2');
     expect(left(view)).toHaveAttribute('data-ring', 'on');
@@ -377,11 +383,11 @@ describe('모드별 띠', () => {
     await advance(0);
     expect(left(view)).toHaveAttribute('data-fixture-id', 'f1');
 
-    await advance(5_000);
+    await advance(2_000);
     expect(status(view)).toHaveTextContent('A구장');
     expect(left(view)).toHaveAttribute('data-fixture-id', 'f1');
 
-    await advance(14_999);
+    await advance(17_999);
     expect(left(view)).toHaveAttribute('data-fixture-id', 'f1');
     await advance(1);
     expect(left(view)).toHaveAttribute('data-fixture-id', 'f2');
@@ -394,7 +400,7 @@ describe('모드별 띠', () => {
     it('골이 나면 그 구장 A 로 갔다가 띠 길이 + 2초 뒤 끊긴 칸의 다음 칸으로 돌아온다', async () => {
       const view = mount([S(game('f1', FIELD_A), game('f2', FIELD_C)), S(game('f1', FIELD_A), afterGoal('f2', FIELD_C))], AUTO);
       await advance(0);
-      await advance(5_000);
+      await advance(2_000);
 
       expect(boardOf(view)).toHaveAttribute('data-sb-board', 'a');
       expect(boardOf(view)).toHaveAttribute('data-field-id', 'field-c');
@@ -413,7 +419,7 @@ describe('모드별 띠', () => {
         AUTO,
       );
       await advance(0);
-      await advance(5_000);
+      await advance(2_000);
 
       expect(status(view)).toHaveTextContent('경고');
       expect(boardOf(view)).toHaveAttribute('data-sb-board', 'c');
@@ -432,7 +438,7 @@ describe('움직임 줄이기', () => {
     })) as unknown as typeof window.matchMedia;
     const view = mount([S(game('f1', FIELD_A)), S(afterGoal('f1', FIELD_A))]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
 
     expect(view.container.querySelector('[data-sb-mode]')).toHaveAttribute('data-motion', 'reduced');
     expect(view.container.querySelector('[data-roll]')).toBeNull();
@@ -465,7 +471,7 @@ describe('S12 끊김 회복', () => {
       S(afterGoal('f1', FIELD_A)),
     ]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
     await advance(10_000);
     await advance(10_000);
     await advance(10_000);
@@ -511,7 +517,7 @@ describe('띠는 띠 칸 안', () => {
     const row = () => region(view, 'zone').firstElementChild as HTMLElement;
     expect(row()).not.toHaveAttribute('aria-hidden');
 
-    await advance(5_000);
+    await advance(2_000);
 
     const banners = view.container.querySelectorAll('[data-sb-banner]');
     expect(banners).toHaveLength(1);
@@ -533,19 +539,16 @@ describe('404 뒤에는 아무것도 그리지 않는다', () => {
     const after = ['f1', 'f2', 'f3'].map((id, index) => afterGoal(id, fields[index]));
     const view = mount([S(...before), S(...after), { failure: 404 }, S(...after)]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
     expect(status(view)).toHaveTextContent('골!');
 
-    await advance(5_000);
+    await advance(2_000);
     expect(view.container.querySelector('[data-sb-banner]')).toBeNull();
     expect(rings(view)).toEqual([]);
     expect(view.container.querySelector('[data-sb-team-chip]')).toBeNull();
 
-    await advance(5_000);
-    expect(view.container.querySelector('[data-sb-banner]')).toBeNull();
-
-    // 20초: 다시 200 이 오지만 점수가 5초 때와 같아 새 이벤트가 없다(404 는 기준을 지우지 않고, 마지막 성공과 15초 벌어졌을 뿐이다).
-    await advance(5_000);
+    // 404 뒤 오류 폴 간격은 10초(4초 + 10초 = 14초) — 200 이 돌아와도 점수가 2초 때와 같아 새 이벤트 없음
+    await advance(10_000);
     expect(view.container.querySelector('[data-sb-banner]')).toBeNull();
     expect(status(view)).toBeEmptyDOMElement();
     expect(rings(view)).toEqual([]);
@@ -643,7 +646,7 @@ describe('정규 리그', () => {
   it('리그 S1: 같은 띠 — 둘째 줄 구장은 경기장 이름, 그날 경기 쪽의 점수도 곧바로 굴리고 테두리는 왼쪽 한 곳뿐', async () => {
     const view = mountLeague([L(lg()), L(lgAfterGoal())], [lg()]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
 
     expect(status(view)).toHaveTextContent('골!');
     expect(status(view)).toHaveTextContent('FC 성수');
@@ -666,7 +669,7 @@ describe('정규 리그', () => {
     const red = makeCard({ side: 'away', cardColor: 'RED', participantName: '정우성', jerseyNumber: 3, period: 2, clockMs: 14 * 60_000 });
     const view = mountLeague([L(lg()), L(lg({ cards: [yellow] })), L(lg({ cards: [yellow, red] }))], [lg()]);
     await advance(0);
-    await advance(5_000);
+    await advance(2_000);
 
     expect(status(view)).toHaveTextContent('경고');
     expect(status(view)).toHaveTextContent('망원 풋살장 · 7번 박지훈 · 전반 9′');
@@ -675,7 +678,7 @@ describe('정규 리그', () => {
     await advance(1);
     expect(status(view)).toBeEmptyDOMElement();
 
-    await advance(1_000);
+    await advance(600);
     expect(status(view)).toHaveTextContent('퇴장');
     expect(status(view)).toHaveTextContent('망원 풋살장 · 3번 정우성 · 후반 14′');
     await advance(5_999);

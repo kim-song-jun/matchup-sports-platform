@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { V1TournamentDetail, V1TournamentFixtureResult, V1TournamentStanding } from '@/types/api';
-import { getTopThree } from '@/app/tournaments/[id]/awards/awards-page-client';
+import { getAwardRankings } from '@/app/tournaments/[id]/awards/awards-page-client';
 
 function standing(position: number, registrationId: string, teamName: string): V1TournamentStanding {
   return {
@@ -33,7 +33,7 @@ function result(homeScore: number, awayScore: number): V1TournamentFixtureResult
   };
 }
 
-describe('getTopThree', () => {
+describe('getAwardRankings', () => {
   it('prefers final and third-place results over group standings for group knockout tournaments', () => {
     const tournament = {
       format: 'group_knockout',
@@ -67,10 +67,11 @@ describe('getTopThree', () => {
       ],
     } as unknown as V1TournamentDetail;
 
-    expect(getTopThree(tournament)).toEqual([
+    expect(getAwardRankings(tournament)).toEqual([
       { pos: 1, name: 'Final Winner' },
       { pos: 2, name: 'Runner Up' },
       { pos: 3, name: 'Third Place' },
+      { pos: 4, name: 'Fourth Place' },
     ]);
   });
 
@@ -89,7 +90,7 @@ describe('getTopThree', () => {
       fixtures: [],
     } as unknown as V1TournamentDetail;
 
-    expect(getTopThree(tournament)).toEqual([
+    expect(getAwardRankings(tournament)).toEqual([
       { pos: 1, name: 'League Winner' },
       { pos: 2, name: 'League Runner Up' },
       { pos: 3, name: 'League Third' },
@@ -121,7 +122,7 @@ describe('getTopThree', () => {
       fixtures: [],
     } as unknown as V1TournamentDetail;
 
-    expect(getTopThree(tournament)).toEqual([]);
+    expect(getAwardRankings(tournament)).toEqual([]);
   });
 });
 
@@ -130,6 +131,6 @@ it('6강 결승의 운영자 지정 우승팀을 시상에도 반영하고 경�
   const value = { format: 'knockout', kind: 'regular_tournament', groups: [], fixtures: [{ id: 'final', round: '결승', result: score,
     homeRegistrationId: 'a', awayRegistrationId: 'b', homeTeamName: 'A팀', awayTeamName: 'B팀' }],
     sixTeamBracket: { rounds: ['r1', 'r2', 'r3', 'semi', 'final'], bye: 'a', manual: true, winners: { final: 'b' }, needsReview: false } } as unknown as V1TournamentDetail;
-  expect(getTopThree(value)).toEqual([{ pos: 1, name: 'B팀' }, { pos: 2, name: 'A팀' }]);
+  expect(getAwardRankings(value)).toEqual([{ pos: 1, name: 'B팀' }, { pos: 2, name: 'A팀' }]);
   expect(score).toMatchObject({ homeScore: 3, awayScore: 1 });
 });

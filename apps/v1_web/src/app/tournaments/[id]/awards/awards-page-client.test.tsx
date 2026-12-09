@@ -448,6 +448,26 @@ describe('AwardsPageClient — 정규 리그 거울 행(kind=regular_league)의 
     });
   });
 
+  it.each([null, 4])('팀 시상 기준 또는 직접 지정으로 공동 4위를 모두 표시한다 (%s)', async (manual) => {
+    const standings = Array.from({ length: 6 }, (_, i) => ({
+      ...overallStandingsWithChampion('team', '팀').standings[0],
+      teamId: String(i + 1), teamName: `순위팀${i + 1}`, position: i + 1,
+    }));
+    v1GetMock.mockResolvedValueOnce({
+      ...emptyOverallStandings, standings, tieBreakGroups: [{ teamIds: ['4', '5'], teamNames: ['순위팀4', '순위팀5'] }],
+    });
+    awardsApiMocks.useV1Tournament.mockReturnValue({
+      data: makeCompletedTournament({ kind: 'regular_league', finalRankingLimit: manual,
+        prizeBreakdown: serializePrizeRows([{ label: manual ? '1위' : '공동 4위', category: '팀 시상', amount: '트로피' }]) }),
+      isLoading: false, isError: false,
+    });
+    render(<AwardsPageClient tournamentId="tournament-1" />);
+    const extra = within(await screen.findByRole('list', { name: '4위 이하 최종 순위' }));
+    expect(extra.getByText('순위팀4')).toBeInTheDocument();
+    expect(extra.getByText('순위팀5')).toBeInTheDocument();
+    expect(extra.queryByText('순위팀6')).not.toBeInTheDocument();
+  });
+
   it('단일 시즌 거울 행은 groups가 비어 있어도 통합 순위 API로 시상대를 채운다(라우팅 수정)', async () => {
     const overall: V1LeagueOverallStandingsResponse = {
       standings: [

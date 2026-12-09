@@ -1207,3 +1207,5 @@ assignment 확장: registrationIds는 자리 수만큼의 (UUID|null) 목록이�
 ### 조별 경기 팀 조합 교환
 
 `POST /admin/tournaments/:tournamentId/group-fixture-team-swap`은 대회 쓰기 권한을 확인하고 같은 조의 예정 경기 두 개의 홈·원정 등록과 슬롯 연결을 한 트랜잭션에서 교환한다. 본문은 `firstFixtureId`, `secondFixtureId`, `firstAssignment`, `secondAssignment`이다. 배정 문자열은 확인 시점의 홈 등록 ID, 원정 등록 ID, 홈 슬롯 ID, 원정 슬롯 ID를 순서대로 파이프로 연결하며 null은 빈 칸이다. 다른 조 또는 동일 경기 선택은 400, 변경된 배정이나 시작·기록된 경기는 409다. 성공 응답 data는 `{ fixtureIds: string[] }`이다.
+
+대회 생성·수정 및 관리자·공개 상세의 `finalRankingLimit`은 최종 시상대 표시 상한이다. 양의 정수는 수동 상한, null은 결선별 또는 전체 팀 시상의 가장 큰 순위(순위 시상이 없으면 3위)를 사용한다. 수정에서 생략하면 기존 값을 유지한다. 경기 결과와 순위 산정은 그대로 유지한다.

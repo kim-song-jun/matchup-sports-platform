@@ -401,6 +401,7 @@ export function presentTournamentDetail(
     refundPolicyText: row.refundPolicyText,
     prizePool: row.prizePool,
     prizeSummary: row.prizeSummary,
+    finalRankingLimit: row.finalRankingLimit,
     prizeBreakdown: row.prizeBreakdown,
     promoHomeEnabled: row.promoHomeEnabled,
     promoHomeTitle: row.promoHomeTitle,

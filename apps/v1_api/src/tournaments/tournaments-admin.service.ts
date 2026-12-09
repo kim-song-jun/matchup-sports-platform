@@ -434,6 +434,7 @@ export class TournamentsAdminService {
           refundPolicyText: dto.refundPolicyText ?? null,
           prizePool: dto.prizePool ?? null,
           prizeSummary: dto.prizeSummary ?? null,
+          finalRankingLimit: dto.finalRankingLimit ?? null,
           prizeBreakdown: dto.prizeBreakdown ?? null,
           promoHomeEnabled: dto.promoHomeEnabled ?? false,
           promoHomeTitle: nullableText(dto.promoHomeTitle) ?? null,
@@ -715,6 +716,7 @@ export class TournamentsAdminService {
     if (dto.refundPolicyText !== undefined) data.refundPolicyText = dto.refundPolicyText;
     if (dto.prizePool !== undefined) data.prizePool = dto.prizePool;
     if (dto.prizeSummary !== undefined) data.prizeSummary = dto.prizeSummary;
+    if (dto.finalRankingLimit !== undefined) data.finalRankingLimit = dto.finalRankingLimit;
     if (dto.prizeBreakdown !== undefined) data.prizeBreakdown = dto.prizeBreakdown;
     if (dto.promoHomeEnabled !== undefined) data.promoHomeEnabled = dto.promoHomeEnabled;
     if (dto.promoHomeTitle !== undefined) data.promoHomeTitle = nullableText(dto.promoHomeTitle);
@@ -1847,6 +1849,7 @@ export class TournamentsAdminService {
       refundPolicyText: row.refundPolicyText,
       prizePool: row.prizePool,
       prizeSummary: row.prizeSummary,
+      finalRankingLimit: row.finalRankingLimit,
       prizeBreakdown: row.prizeBreakdown,
       promoHomeEnabled: row.promoHomeEnabled,
       promoHomeTitle: row.promoHomeTitle,

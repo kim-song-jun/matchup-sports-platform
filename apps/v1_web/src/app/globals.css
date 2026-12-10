@@ -6547,7 +6547,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-right: auto;
   margin-left: var(--spacing-2);
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: var(--radius-circle);
   background: transparent;
   color: var(--text-body);
   font-size: var(--font-size-caption);
@@ -6561,7 +6561,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   gap: var(--spacing-2);
   margin-bottom: var(--spacing-3);
   padding: var(--spacing-3);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: var(--surface-muted, rgba(127, 127, 127, 0.1));
 }
 

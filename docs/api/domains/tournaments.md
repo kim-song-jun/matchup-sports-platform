@@ -1207,3 +1207,18 @@ assignment 확장: registrationIds는 자리 수만큼의 (UUID|null) 목록이�
 ### 조별 경기 팀 조합 교환
 
 `POST /admin/tournaments/:tournamentId/group-fixture-team-swap`은 대회 쓰기 권한을 확인하고 같은 조의 예정 경기 두 개의 홈·원정 등록과 슬롯 연결을 한 트랜잭션에서 교환한다. 본문은 `firstFixtureId`, `secondFixtureId`, `firstAssignment`, `secondAssignment`이다. 배정 문자열은 확인 시점의 홈 등록 ID, 원정 등록 ID, 홈 슬롯 ID, 원정 슬롯 ID를 순서대로 파이프로 연결하며 null은 빈 칸이다. 다른 조 또는 동일 경기 선택은 400, 변경된 배정이나 시작·기록된 경기는 409다. 성공 응답 data는 `{ fixtureIds: string[] }`이다.
+
+## 대진표 엑셀
+
+경로는 모두 `/api/v1/admin/tournaments/:tournamentId` 기준이다. 브라우저가 XLSX를 읽고 검증한 JSON을 전송한다. 파일 업로드나 서버 파일 보관은 없다. 모든 쓰기는 담당 대회 변경 권한을 검사한다.
+
+| 메서드와 상대 경로 | 입력과 결과 |
+|---|---|
+| POST `bracket/workbook` | `{ requestId: UUID, fixtures: [{ key, phase, group, round, homeSource?, awaySource? }] }` → `{ fixtures: number }`. 일반 리그·토너먼트·조별 후 결선의 빈 대회에서 1~240경기 생성. 코드 참조는 앞선 행의 `경기코드:WINNER` 또는 `경기코드:LOSER`. |
+| POST `stages/workbook/preview` | `{ expectedRevision, plan }` → `{ fixtures, stages, pools }`. 단계형 규칙, 정원, 순위 출처 중복과 시작된 편성의 출처 변경을 검증한다. |
+| POST `stages/generate` | 기존 `expectedRevision`에 선택적 `plan`을 추가했다. plan을 보내면 빈 대회의 편성 저장과 경기 생성을 같은 트랜잭션에서 처리한다. 기존 호출은 저장된 편성을 사용한다. |
+| PUT `stages/structure` | 생성된 단계형 대회의 자리별 진출 변경은 기존 revision·변경 사유·시작 경기 검사를 사용한다. |
+
+일반 생성은 대회 잠금 후 기존 조·자리·경기를 검사한다. 동일한 요청 ID와 내용은 기존 결과를 반환한다. 같은 ID로 다른 내용을 보내면 409 `BRACKET_REQUEST_CONFLICT`, 이미 대진이 있으면 409 `BRACKET_NOT_EMPTY`, 잘못된 행·참조는 422 `WORKBOOK_FIXTURE_INVALID`다. DTO 형식 오류는 400이다. 단계형은 기존 409 `STAGE_PLAN_STALE` 및 422 `STAGE_PLAN_INVALID` 계약을 사용한다.
+
+조 간 비교는 같은 이전 단계의 풀리그만 지원한다. 경기당 승점 → 득실차 → 득점 → 적은 실점 → 낮은 페어플레이 벌점 순으로 비교한다. 경기 수가 0인 팀은 자동 선발하지 않고, 최종 동률은 기존 운영자 결정 흐름을 따른다.

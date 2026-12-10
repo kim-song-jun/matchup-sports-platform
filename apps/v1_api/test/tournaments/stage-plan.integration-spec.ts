@@ -35,6 +35,18 @@ async function seeded(label: string, config: StagePlanDto, count: number) {
 describe('단계별 리그·토너먼트 actual DB contract', () => {
   beforeAll(async () => { await prisma.$connect(); await seedCompetitionConfigFixture(prisma, user); });
   afterAll(async () => { await prisma.$disconnect(); });
+  it('엑셀 편성 미리보기는 읽기 전용이고, 생성 요청은 수정한 구성과 경기를 함께 저장한다', async () => {
+    const config: StagePlanDto = { version: 1, stages: [{ key: 'pre', name: '예선', pools: [{ key: 'a', name: 'A조', format: 'league', capacity: 4, legs: 1, sources: [] }] }] };
+    const { tournamentId } = await seeded('excel-stage', config, 4);
+    const next: StagePlanDto = { ...config, stages: [...config.stages, { key: 'final', name: '결선', pools: [{ key: 'f', name: '결승', capacity: 2, legs: 1, format: 'knockout', sources: [{ poolKey: 'a', rank: 1 }, { poolKey: 'a', rank: 2 }] }] }] };
+    await expect(stages.previewWorkbook(user, tournamentId, { expectedRevision: 1, plan: next })).resolves.toMatchObject({ fixtures: 7 });
+    expect((await stages.get(user, tournamentId)).pools.every(p => !p.generated)).toBe(true);
+    const result = await stages.generate(user, tournamentId, { expectedRevision: 1, plan: next });
+    expect(result.pools.flatMap(p => p.fixtureIds)).toHaveLength(7);
+    expect(result.config).toEqual(next);
+    await expect(stages.generate(user, tournamentId, { expectedRevision: 1, plan: next })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+  });
+
   it('새 생성으로 구조를 저장·복원하고 기존 대회의 자동 전환과 미완료 종료를 거부한다', async () => {
     const admin = new TournamentsAdminService(prisma, admins, {} as NotificationsService);
     const config: StagePlanDto = { version: 1, stages: [{ key: 'main', name: '본선', pools: [{ key: 'one', name: '본선 리그', format: 'league', capacity: 4, legs: 1, sources: [] }] }] };

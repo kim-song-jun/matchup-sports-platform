@@ -1,4 +1,5 @@
 'use client';
+import { BracketStructureWorkbook } from '@/components/admin/bracket-canvas/bracket-structure-workbook';
 import { FixtureAssignmentWorkspace } from '@/components/admin/bracket-canvas/fixture-assignment-workspace';
 import { BracketEmptyState } from '@/components/admin/bracket-canvas/bracket-empty-state';
 import { StagePlanVisualFlow } from '@/components/admin/stages/stage-plan-visual-flow';
@@ -255,5 +256,7 @@ function BracketPageBody() {
     </div>
   );
   return tournament ? <FixtureAssignmentWorkspace tournamentId={tournamentId} canWrite={canWrite}
-    canManageFields={role === 'PLATFORM_OPS'} showToast={showToast} mode={assignmentMode} onModeChange={setAssignmentMode}>{content}</FixtureAssignmentWorkspace> : content;
+    canManageFields={role === 'PLATFORM_OPS'} showToast={showToast} mode={assignmentMode} onModeChange={setAssignmentMode}>
+    {(staged ? Boolean(stageView.data) : tools.isEmpty && !tournament.sixTeamMode && ['league', 'group_knockout', 'knockout'].includes(tournament.format)) && <BracketStructureWorkbook key={tournamentId} id={tournamentId} stage={staged ? stageView.data : undefined} format={tournament.format} canWrite={canWrite} />}
+    {content}</FixtureAssignmentWorkspace> : content;
 }

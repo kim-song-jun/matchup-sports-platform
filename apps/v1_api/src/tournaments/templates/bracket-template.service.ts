@@ -16,10 +16,12 @@ import {
   softDeleteTournamentFixturesBatchInTx,
 } from '../tournament-bracket-tx';
 import { createTournamentMatchAdvancementEdgeInTx } from '../tournament-match-creation';
-import { findTournamentOnSurface, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
+import { findTournamentOnSurface, findTournamentOnSurfaceOrThrow, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
 import type { StoredStagePlan } from '../stages/stage-view';
 import { orderFixturesForTeardown } from './bracket-teardown-order';
 import { planBracketTemplate, type BracketTemplateInput, type BracketTemplatePlan } from './bracket-template-plan';
+import { workbookFixturePlan } from './workbook-fixture-plan';
+import type { WorkbookFixturesDto } from './dto/workbook-fixtures.dto';
 import { ApplyBracketTemplateDto, toBracketTemplateInput } from './dto/bracket-template.dto';
 
 // 경기 최대 240개를 한 트랜잭션에서 만든다. 앞단 CloudFront 오리진 응답 대기(60초)보다 낮게 둔다
@@ -52,6 +54,35 @@ export class BracketTemplateService {
     private readonly adminContext: AdminContextService,
     private readonly games: GamesService,
   ) {}
+
+  async createFromWorkbook(user: V1AuthUser, id: string, dto: WorkbookFixturesDto) {
+    const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId: id });
+    const action = 'tournament.bracket.workbook.create';
+    const hash = this.hash(dto.fixtures);
+    return this.prisma.$transaction(async tx => {
+      const t = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: { id: true, kind: true } });
+      if (!t) throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
+      await lockCompetitionForBracketMutationInTx(tx, t);
+      const previous = await findTournamentManagementAction(tx, { action, targetType: 'tournament', targetId: id, afterJson: { path: ['requestId'], equals: dto.requestId } });
+      if (previous) {
+        const saved = previous.afterJson as { hash: string; fixtures: number };
+        if (saved.hash !== hash) throw new ConflictException({ code: 'BRACKET_REQUEST_CONFLICT', message: '동일 요청의 대진 내용이 바뀌었어요.' });
+        return { fixtures: saved.fixtures };
+      }
+      const pinned = await this.loadPinnedTournament(tx, id);
+      if (pinned.stagePlan || !(await this.loadExisting(tx, id)).isEmpty) throw new ConflictException({ code: 'BRACKET_NOT_EMPTY', message: '단계형 대회 또는 이미 생성된 대진이에요. 현재 대진을 다시 확인해 주세요.' });
+      const state = await findTournamentOnSurfaceOrThrow(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: { status: true, sixTeamMode: true } });
+      if (state.sixTeamMode || !['league', 'group_knockout', 'knockout'].includes(pinned.format)) throw new ConflictException({ code: 'BRACKET_FORMAT_UNSUPPORTED', message: '전용 결선 구성에서 대진을 생성해 주세요.' });
+      if (['completed', 'cancelled'].includes(state.status)) throw new ConflictException({ code: 'BRACKET_LOCKED', message: '종료·취소한 대회예요.' });
+      const plan = workbookFixturePlan(dto.fixtures, pinned.format);
+      const existingNumbers = await tx.v1TournamentMatchDetails.aggregate({ where: { tournamentId: id }, _max: { fixtureNumber: true } });
+      for (const fixture of plan.fixtures) fixture.fixtureNumber += existingNumbers._max.fixtureNumber ?? 0;
+      await this.materialize(tx, admin, pinned, plan);
+      const count = plan.fixtures.length;
+      await this.adminContext.logAdminAction(admin, { action, targetType: 'tournament', targetId: id, afterJson: { requestId: dto.requestId, hash, fixtures: count } }, tx);
+      return { fixtures: count };
+    }, TRANSACTION_OPTIONS);
+  }
 
   private async snapshot(tx: Tx, tournamentId: string) {
     const tournament = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, {

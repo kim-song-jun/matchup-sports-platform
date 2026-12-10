@@ -494,6 +494,8 @@ export class CreateManualLeagueFixtureDto extends LeaguePlaceSnapshotDto {
  * 30경기는 주차 하나(20팀 리그 10경기)를 넉넉히 덮고, 트랜잭션 45초 안에 끝나는 크기다.
  */
 export class CreateManualLeagueFixturesBatchDto {
+  @IsOptional() @IsInt() @Min(0) expectedFixtureCount?: number;
+
   @IsArray()
   @ArrayNotEmpty()
   @ArrayMaxSize(30)

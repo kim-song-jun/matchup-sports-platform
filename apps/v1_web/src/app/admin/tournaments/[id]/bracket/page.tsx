@@ -255,7 +255,7 @@ function BracketPageBody() {
       )}
     </div>
   );
-  return tournament ? <FixtureAssignmentWorkspace tournamentId={tournamentId} canWrite={canWrite}
+  return tournament ? <FixtureAssignmentWorkspace classicRanks={!staged && tournament.format === 'group_knockout'} tournamentId={tournamentId} canWrite={canWrite}
     canManageFields={role === 'PLATFORM_OPS'} showToast={showToast} mode={assignmentMode} onModeChange={setAssignmentMode}>
     {(staged ? Boolean(stageView.data) : tools.isEmpty && !tournament.sixTeamMode && ['league', 'group_knockout', 'knockout'].includes(tournament.format)) && <BracketStructureWorkbook key={tournamentId} id={tournamentId} stage={staged ? stageView.data : undefined} format={tournament.format} canWrite={canWrite} />}
     {content}</FixtureAssignmentWorkspace> : content;

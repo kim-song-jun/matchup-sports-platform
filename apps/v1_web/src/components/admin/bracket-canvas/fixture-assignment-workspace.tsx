@@ -19,12 +19,13 @@ import { buildSideLabelContext, fixtureSideLabel } from '@/lib/bracket-canvas-la
 import { fixtureTitle } from './bracket-canvas';
 import { BracketInspectorDrawer } from './bracket-inspector-drawer';
 import { useV1SetBracketSources } from '@/hooks/use-v1-bracket-canvas';
+import { GroupRankWorkbookControl } from './group-rank-workbook-control';
 import { BracketWorkbookControl } from './bracket-workbook-control';
 import { FixtureAssignmentContext } from './fixture-assignment-context';
 
 /** 시간·구장 일괄 배정 패널. 어느 패널을 열지는 도구 메뉴가 쥐고(`mode`), 이 컴포넌트는 그 값을 그린다. */
-export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFields, showToast, mode, onModeChange, children }: {
-  tournamentId: string; canWrite: boolean; canManageFields: boolean;
+export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFields, showToast, mode, onModeChange, children, classicRanks }: {
+  classicRanks?: boolean; tournamentId: string; canWrite: boolean; canManageFields: boolean;
   showToast: (message: string, variant?: 'success' | 'error') => void;
   mode: AssignmentMode | null; onModeChange: (next: AssignmentMode | null) => void; children: ReactNode;
 }) {
@@ -309,6 +310,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
     </div>
   </section>;
   return <FixtureAssignmentContext.Provider value><div className="flex min-w-0 flex-col gap-4">
+    {classicRanks && bracket.data && <GroupRankWorkbookControl id={tournamentId} bracket={bracket.data} canWrite={canWrite} />}
     {bracket.data && fields.data && <BracketWorkbookControl tournamentId={tournamentId} bracket={bracket.data} courts={courts} canWrite={canWrite}
       refresh={async () => {
         const result = await bracket.refetch();

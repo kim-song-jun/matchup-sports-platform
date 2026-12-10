@@ -21,6 +21,7 @@ import type {
   FlexibleBracketPreview,
   V1SixTeamBracket,
 } from '@/types/api';
+import { WorkbookFileButtons } from './workbook-file-buttons';
 import type { BracketTemplateDialogProps } from './bracket-template-dialog';
 
 export function SixTeamTemplateDialog(
@@ -162,6 +163,12 @@ export function SixTeamTemplateDialog(
           {formatSixTeamDirectFinalRule(tournament.data?.sixTeamDirectFinalOrder)} 순으로 가려요. 운영자가 모든 단계에서
           진출팀을 지정할 수 있어요.
         </p>
+        <WorkbookFileButtons name="6강 시드" disabled={busy || !teams.data}
+          write={async () => (await import('@/lib/competition-workbook')).sixWorkbook(props.tournamentId, assignments, confirmed)}
+          read={async book => {
+            const seats = (await import('@/lib/competition-workbook')).sixSeats(book, props.tournamentId, confirmed.map(t => t.id));
+            setAssignments(seats); setPreview(null); setError('');
+          }} />
         <fieldset disabled={busy} className="my-5 space-y-3">
           <legend className="tm-text-label mb-3 font-semibold">
             6강 대진 배정 · 확정팀 {confirmed.length}/6

@@ -184,6 +184,17 @@ describe('대진 템플릿 실행기 (PostgreSQL)', () => {
       ['GROUP_RANK:B조1', 'GROUP_RANK:A조2'],
     ]);
 
+    const left = semis[0].teamMatch.homeSlot!, right = semis[1].teamMatch.homeSlot!;
+    const changes = [[left, right], [right, left]].map(([before, after]) => ({
+      slotId: before.id, expectedGroupId: before.sourceGroupId!, expectedRank: before.position,
+      groupId: after.sourceGroupId!, rank: after.position,
+    }));
+    await expect(templates.updateWorkbookRanks(user, tournamentId, { changes: changes.slice(0, 1) }))
+      .rejects.toMatchObject({ response: { code: 'BRACKET_RANK_INVALID' } });
+    await expect(templates.updateWorkbookRanks(user, tournamentId, { changes })).resolves.toEqual({ changed: 2 });
+    expect(await rankLabel(left.id)).toBe('GROUP_RANK:B조1');
+    await expect(templates.updateWorkbookRanks(user, tournamentId, { changes })).rejects.toMatchObject({ response: { code: 'BRACKET_RANK_STALE' } });
+
     // 조별 경기는 자기 조 ENTRY 자리만 쓰고, 팀이 들어오기 전에는 조 편성(GroupTeam)이 없다.
     const stage = fixtures.filter((f) => f.round.startsWith('league_r'));
     expect(stage).toHaveLength(12);

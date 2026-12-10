@@ -1,3 +1,4 @@
+import { lockCompetitionFixtureRows, untouchedGameWhere } from '../competition-config/tournament-competition-config';
 import { findTournamentManagementAction } from '../../common/tournament-management-history';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, type V1TournamentGroup, type V1TournamentGroupPhase } from '@prisma/client';
@@ -21,7 +22,7 @@ import type { StoredStagePlan } from '../stages/stage-view';
 import { orderFixturesForTeardown } from './bracket-teardown-order';
 import { planBracketTemplate, type BracketTemplateInput, type BracketTemplatePlan } from './bracket-template-plan';
 import { workbookFixturePlan } from './workbook-fixture-plan';
-import type { WorkbookFixturesDto } from './dto/workbook-fixtures.dto';
+import type { WorkbookFixturesDto, WorkbookRanksDto } from './dto/workbook-fixtures.dto';
 import { ApplyBracketTemplateDto, toBracketTemplateInput } from './dto/bracket-template.dto';
 
 // 경기 최대 240개를 한 트랜잭션에서 만든다. 앞단 CloudFront 오리진 응답 대기(60초)보다 낮게 둔다
@@ -54,6 +55,34 @@ export class BracketTemplateService {
     private readonly adminContext: AdminContextService,
     private readonly games: GamesService,
   ) {}
+
+  async updateWorkbookRanks(user: V1AuthUser, id: string, dto: WorkbookRanksDto) {
+    const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId: id });
+    return this.prisma.$transaction(async tx => {
+      const tournament = await findTournamentOnSurfaceOrThrow(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: { id: true, kind: true } });
+      await lockCompetitionForBracketMutationInTx(tx, tournament);
+      const state = await findTournamentOnSurfaceOrThrow(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: { format: true, status: true, stagePlan: true } });
+      if (state.stagePlan || state.format !== 'group_knockout' || ['completed','cancelled'].includes(state.status)) throw new ConflictException({ code: 'BRACKET_LOCKED', message: '현재 대회에서 일반 조 순위 연결을 바꿀 수 없어요.' });
+      await lockCompetitionFixtureRows(tx, tournament.kind, id);
+      const slotIds = dto.changes.map(c => c.slotId);
+      const slots = await tx.v1TournamentSlot.findMany({ where: { tournamentId: id, id: { in: slotIds }, kind: 'GROUP_RANK' } });
+      const before = dto.changes.map(c => c.expectedGroupId + ':' + c.expectedRank).sort();
+      const after = dto.changes.map(c => c.groupId + ':' + c.rank).sort();
+      if (slots.length !== slotIds.length || JSON.stringify(before) !== JSON.stringify(after)) throw new UnprocessableEntityException({ code: 'BRACKET_RANK_INVALID', message: '기존 조별 진출권을 중복 없이 다른 자리에 배정해 주세요.' });
+      for (const c of dto.changes) {
+        const slot = slots.find(s => s.id === c.slotId)!;
+        if (slot.registrationId || slot.sourceGroupId !== c.expectedGroupId || slot.position !== c.expectedRank) throw new ConflictException({ code: 'BRACKET_RANK_STALE', message: '진출팀이 배정됐거나 출처가 바뀌었어요. 최신 파일을 확인해 주세요.' });
+      }
+      const targets = await tx.v1TeamMatch.findMany({ where: { tournamentId: id, deletedAt: null, OR: [{ homeSlotId: { in: slotIds } }, { awaySlotId: { in: slotIds } }] },
+        select: { id: true, homeSlotId: true, awaySlotId: true } });
+      const attached = new Set(targets.flatMap(t => [t.homeSlotId, t.awaySlotId]));
+      const untouched = await tx.v1TeamMatch.count({ where: { id: { in: targets.map(t => t.id) }, game: { is: untouchedGameWhere(true) } } });
+      if (slotIds.some(key => !attached.has(key)) || untouched !== targets.length) throw new ConflictException({ code: 'BRACKET_LOCKED', message: '시작 전 경기의 미배정 자리만 변경할 수 있어요.' });
+      for (const c of dto.changes) await tx.v1TournamentSlot.update({ where: { id: c.slotId }, data: { sourceGroupId: c.groupId, position: c.rank } });
+      await this.adminContext.logAdminAction(admin, { action: 'tournament.bracket.workbook.ranks', targetType: 'tournament', targetId: id, afterJson: JSON.parse(JSON.stringify(dto.changes)) }, tx);
+      return { changed: slots.length };
+    }, TRANSACTION_OPTIONS);
+  }
 
   async createFromWorkbook(user: V1AuthUser, id: string, dto: WorkbookFixturesDto) {
     const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId: id });

@@ -220,3 +220,5 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 단계형 대회는 공식 결과가 모두 확정된 풀리그에서 편성 팀의 순서를 운영자가 확정할 수 있다. [대회 API 계약](./domains/tournaments.md)
 
 대진표 엑셀의 빈 대진 생성과 단계별 진출 미리보기 입력·오류 계약은 [대회 API](./domains/tournaments.md#대진표-엑셀)에 있다.
+
+일반 조별 예선의 Excel 진출권 교환 및 특수 결선 양식은 [대회 API](./domains/tournaments.md#대진표-엑셀), 독립 정규 리그 Excel 일정 추가는 [리그 API](./domains/league-matches.md)에 기록한다.

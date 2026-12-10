@@ -458,7 +458,7 @@ describe('AwardsPageClient — 정규 리그 거울 행(kind=regular_league)의 
     });
     awardsApiMocks.useV1Tournament.mockReturnValue({
       data: makeCompletedTournament({ kind: 'regular_tournament', format: 'league',
-        groups: [{ id: 'a', standings: [] }, { id: 'b', standings: [] }] as V1TournamentDetail['groups'] }),
+        groups: namedFinalGroups([]) }),
       isLoading: false, isError: false,
     });
     const { container } = render(<AwardsPageClient tournamentId="tournament-1" />);

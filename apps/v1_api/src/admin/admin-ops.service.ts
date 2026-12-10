@@ -237,7 +237,7 @@ export class AdminOpsService {
       Math.floor((now + KST_OFFSET_MS) / 86_400_000) * 86_400_000 - KST_OFFSET_MS,
     );
 
-    const [errorsLast24h, pushUnacked, smsUnacked, auditToday, loginAnomalies, serverFailures, server, client, traffic] = await Promise.all([
+    const [errorsLast24h, pushUnacked, smsUnacked, auditToday, loginAnomalies, serverFailures, [server, client], traffic] = await Promise.all([
       // 에러 로그는 (fingerprint, windowBucket) 으로 접힌 행이므로 이 수는
       // "최근 24시간에 활동한 에러 그룹 수"다 — 발생 총량(occurrenceCount 합)이 아니다.
       this.prisma.v1ErrorLog.count({
@@ -251,11 +251,11 @@ export class AdminOpsService {
         where: { source: 'server', statusCode: { gte: 500, lt: 600 }, windowBucket: { gte: kstMidnight } },
         _sum: { occurrenceCount: true },
       }),
-      ...(['server', 'client'] as const).map((source) =>
+      Promise.all((['server', 'client'] as const).map((source) =>
         this.prisma.v1ErrorLog.findFirst({
           where: { source }, orderBy: { lastSeenAt: 'desc' }, select: { lastSeenAt: true },
         }),
-      ),
+      )),
       this.failureTraffic(now),
     ]);
 

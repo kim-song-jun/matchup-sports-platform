@@ -45,6 +45,9 @@ const aws = (namespace, metricName, dimensionName, { stat = 'Average', period = 
  * group also waits for a quiet period before its recovery, since it can flip again within minutes.
  */
 export const RULES = [
+  { id: 'error-log-write', scope: 'both', severity: 'warning', title: '오류 로그 저장에 실패했어요',
+    anchor: '오류-로그-저장-실패', source: custom('ErrorLogWriteFailures'),
+    op: 'GreaterThanOrEqualToThreshold', threshold: 1, evaluationPeriods: 1, datapointsToAlarm: 1, missing: 'notBreaching' },
   // prod only: alpha recreates containers on every test deploy. Its restart-loop still catches a crash loop.
   { id: 'web-restart', scope: 'prod', severity: 'critical', event: true, group: 'process-exit', title: '컨테이너가 다시 시작됐어요',
     anchor: 'web-재시작', source: { kind: 'sum-containers', metricName: 'Restarts', containers: CONTAINERS, period: 60 },

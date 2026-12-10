@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Options as PinoHttpOptions } from 'pino-http';
 import { loggableRequestPath } from './mask-url-secrets';
 
@@ -13,6 +14,7 @@ import { loggableRequestPath } from './mask-url-secrets';
  */
 export function buildPinoHttpOptions(): PinoHttpOptions {
   return {
+    genReqId: () => randomUUID(),
     level: process.env.LOG_LEVEL || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
     transport:
       process.env.NODE_ENV === 'production'

@@ -39,7 +39,7 @@
 |---|---|---|---|---|
 | `GET` | `/api/v1/admin/me` | - | active admin | 내 운영자 역할·capability |
 | `GET` | `/api/v1/admin/hub/inbox` | - | active admin | 처리할 대회 신청·결과 검토·문의·진행 중 대회 집계 |
-| `GET` | `/api/v1/admin/monitoring/summary` | - | active admin | 모니터링 허브 신호 스트립 `{ errorsLast24h, pushUnacked, smsUnacked, auditToday, loginAnomalies }`. `loginAnomalies = { last24hCount, latest }` — 최근 24시간에 시작된 로그인 실패 급증(password spray) 감지 수와, 시점과 무관한 가장 최근 1건 `{ startedAt, lastDetectedAt, failedCount, accountCount, ipCount, active }`(없으면 `null`). `active` 는 마지막 감지 후 30분 안 = 지금 모든 이메일 로그인이 추가 인증을 요구하는 중. 상세는 [Auth](./auth.md#email-login-step-up) |
+| `GET` | `/api/v1/admin/monitoring/summary` | - | active admin | 모니터링 허브 신호 스트립 `{ errorsLast24h, server5xxToday, lastServerErrorAt, lastClientErrorAt, pushUnacked, smsUnacked, auditToday, loginAnomalies }`. `server5xxToday`는 KST 자정 이후 저장된 서버 5xx 발생 횟수 합계. 최근 서버·브라우저 수신 시각은 ISO 문자열 또는 null. `loginAnomalies = { last24hCount, latest }` — 최근 24시간에 시작된 로그인 실패 급증(password spray) 감지 수와, 시점과 무관한 가장 최근 1건 `{ startedAt, lastDetectedAt, failedCount, accountCount, ipCount, active }`(없으면 `null`). `active` 는 마지막 감지 후 30분 안 = 지금 모든 이메일 로그인이 추가 인증을 요구하는 중. 상세는 [Auth](./auth.md#email-login-step-up) |
 | `GET` | `/api/v1/admin/overview` | `AdminOverviewQueryDto` | active admin | 운영 현황 요약 |
 | `GET` | `/api/v1/admin/action-logs` | `AdminLogsQueryDto` | active admin | 관리자 액션 로그 |
 | `GET` | `/api/v1/admin/status-change-logs` | `AdminLogsQueryDto` | active admin | 상태 변경 로그 |
@@ -121,6 +121,12 @@ type AdminListSummary = {
 `byReportReason`과 `reportReasonTotal`은 `GET /api/v1/admin/inquiries`에만 오며, 현재 reportReason을 제외하고 status·category·reportedTeamId·검색어를 반영한다. `byReportReason`은 지정된 사유 5개만 센다. `reportReasonTotal`은 같은 조건의 총 건수로 사유 미지정(null) 신고를 포함하므로 '전체 사유' 숫자는 이 값을 쓴다. 따라서 사유별 건수의 합보다 클 수 있다(사유 없이 접수된 신고, 분류 필터가 없으면 신고가 아닌 문의까지).
 
 ## 요청/응답 핵심 계약
+
+### 모니터링 오류 조사
+
+- `GET /admin/monitoring/summary`의 `recentServer5xx`는 현재 구간 포함 12개 5분 구간, `server5xxTrend`는 현재 구간 포함 24개 시간 구간이다. `topServer5xxRoutes`는 같은 24개 시간 구간의 정규화된 경로 상위 5개다. 분 단위 집계는 마이그레이션 이후부터 기록한다.
+- `GET /admin/ops/errors?q=...`는 메시지·경로 부분 검색과 요청 ID 일치 검색을 지원한다. 그룹별 최신 요청 표본 16개와 최초 응답에 남은 ID를 검색할 수 있다. 이전 배포의 숫자 ID는 여러 요청에 해당할 수 있다.
+- 목록의 `releaseSha`는 해당 시간 그룹 최초 버전, `latestReleaseSha`는 가장 최근 기록 버전이다. `newInCurrentRelease`는 이 오류 지문이 보관 기록에서 현재 릴리스에 처음 등장했고 그룹의 최근 릴리스도 현재 버전일 때만 참이다. 상세의 `requestSamples`에는 요청 ID와 시각만 포함된다.
 
 ### 사용자 운영 (REST 엔드포인트 레벨)
 

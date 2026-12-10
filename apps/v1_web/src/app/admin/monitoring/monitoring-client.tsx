@@ -38,7 +38,8 @@ const TABS: Tab[] = [
 ];
 
 const SIGNAL_CARDS: SignalCard[] = [
-  { tab: 'errors', label: '에러', caption: '최근 24시간', value: (s) => s.errorsLast24h, alerting: true },
+  { tab: 'errors', label: '서버 5xx 발생', caption: '오늘', value: (s) => s.server5xxToday, alerting: true },
+  { tab: 'errors', label: '오류·경고 그룹', caption: '최근 24시간', value: (s) => s.errorsLast24h, alerting: true },
   { tab: 'push', label: '웹 푸시 실패', caption: '미확인 누적', value: (s) => s.pushUnacked, alerting: true },
   { tab: 'sms', label: 'SMS · 인증 실패', caption: '미확인 누적', value: (s) => s.smsUnacked, alerting: true },
   { tab: 'audit', label: '운영 활동', caption: '오늘', value: (s) => s.auditToday, alerting: false },
@@ -108,14 +109,14 @@ export function MonitoringClient() {
   return (
     <>
       {/* ── 신호 스트립: Option A 모노크롬 5열 통합 카드(클릭 = 해당 탭 + 5번째 로그인 이상 표시 전용) ── */}
-      <div className="tm-content-enter mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px bg-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)]">
+      <div className="tm-content-enter mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)]">
         {SIGNAL_CARDS.map((card) => {
           const count = summary ? card.value(summary) : null;
           const alert = card.alerting && (count ?? 0) > 0;
           const isCurrentTab = activeTab === card.tab;
           return (
             <button
-              key={card.tab}
+              key={card.label}
               type="button"
               onClick={() => handleTabChange(card.tab)}
               aria-label={`${card.label}(${card.caption}): ${count ?? '집계 중'}건 — ${
@@ -184,6 +185,37 @@ export function MonitoringClient() {
           </div>
         </div>
       </div>
+      {summary && (
+        <p className="mb-4 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+          마지막 오류 수신 (KST) · 서버 {summary.lastServerErrorAt ? formatAdminKstDateTimeShort(summary.lastServerErrorAt) : '기록 없음'}
+          {' · 브라우저 '}{summary.lastClientErrorAt ? formatAdminKstDateTimeShort(summary.lastClientErrorAt) : '기록 없음'}
+        </p>
+      )}
+      {activeTab === 'errors' && summary && summary.server5xxTrend?.length > 0 && (
+        <details className="mb-4 rounded-xl border border-[var(--border)] p-4 text-[length:var(--font-size-caption)]">
+          <summary className="cursor-pointer font-semibold">
+            서버 5xx 추이 · 이번 시간 {summary.server5xxTrend.at(-1)?.count}건
+          </summary>
+          <p className="my-2">최근 1시간 · 5분 단위 (KST, 분 단위 수집 배포 이후)</p>
+          <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {summary.recentServer5xx.map(({ start, count }) => (
+              <li key={start}>{formatAdminKstDateTimeShort(start)} · {count}건</li>
+            ))}
+          </ol>
+          <p className="my-2">최근 24개 시간대 (KST) · 마지막 시간대는 집계 중</p>
+          <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {summary.server5xxTrend.map(({ hour, count }) => (
+              <li key={hour}>{formatAdminKstDateTimeShort(hour)} · {count}건</li>
+            ))}
+          </ol>
+          <h3 className="mt-4 font-semibold">같은 기간 오류가 많은 API 경로</h3>
+          {summary.topServer5xxRoutes.length ? (
+            <ol>{summary.topServer5xxRoutes.map(({ route, count }) => (
+              <li key={route ?? ''} className="break-all">{route ?? '경로 미상'} · {count}건</li>
+            ))}</ol>
+          ) : <p>기록된 서버 5xx가 없어요.</p>}
+        </details>
+      )}
       {isError && (
         <div className="mb-4 -mt-1">
           <AdminInlineError message="신호 집계를 불러오지 못했어요." onRetry={() => void refetch()} />

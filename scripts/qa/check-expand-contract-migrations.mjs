@@ -44,6 +44,21 @@ class UnparsableSqlError extends Error {}
 // weakens the gate for exactly one (file, statement) pair and nothing else.
 const REVIEWED_NON_ADDITIVE = [
   {
+    file: "apps/v1_api/prisma/migrations/20261210130000_error_log_request_samples/migration.sql",
+    statement: "CREATE TRIGGER v1_error_request_samples BEFORE UPDATE OF request_samples ON v1_error_logs FOR EACH ROW EXECUTE FUNCTION v1_merge_error_request_samples()",
+    reason: "PR 2748: runs only when request_samples is explicitly updated; the previous API never writes the new column. Keeps at most 16 recent ID/time samples in that column under the existing row lock. No existing payloads or constraints change.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261210130000_error_log_request_samples/migration.sql",
+    statement: "CREATE TRIGGER v1_error_minute_count BEFORE INSERT OR UPDATE OF occurrence_count ON v1_error_logs FOR EACH ROW WHEN (NEW.source = 'server' AND NEW.status_code BETWEEN 500 AND 599) EXECUTE FUNCTION v1_count_error_minute()",
+    reason: "PR 2748: counts server 5xx writes in the new minute_counts column only. The default empty object also serves previous application versions on a rolling deployment. Reading the previous schema remains compatible and no existing rows are rewritten.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261210130000_error_log_request_samples/migration.sql",
+    statement: "CREATE TRIGGER v1_keep_latest_error_observation BEFORE UPDATE OF last_seen_at ON v1_error_logs FOR EACH ROW EXECUTE FUNCTION v1_keep_latest_error_observation()",
+    reason: "PR 2748: concurrent error writers can finish out of event-time order. Preserves the already stored later last_seen_at and its latest_release_sha only when a stale observation arrives. Existing counters still increment and old applications can continue updating the same row.",
+  },
+  {
     file: "apps/v1_api/prisma/migrations/20261130120000_v1_tournament_parking_info_clear_default_sentence/migration.sql",
     statement: "UPDATE \"v1_tournaments\" SET \"parking_info\" = NULL WHERE \"parking_info\" = '주차와 입장 동선은 지도에서 확인해요.'",
     reason: "Explicit user decision 2026-12-01 (direct approval of this alpha/production data change): clears only rows whose parking_info is exactly the former column default sentence, whose default 20261129090000 already dropped. Rows where an operator typed the same sentence on purpose are cleared too; the two cannot be told apart. No schema change, no row deleted, idempotent. Rollback-safe: the column is nullable and the previous web build already rendered that sentence as no parking notice, so NULL looks identical to older app instances. Approval applies only to this exact statement and file.",

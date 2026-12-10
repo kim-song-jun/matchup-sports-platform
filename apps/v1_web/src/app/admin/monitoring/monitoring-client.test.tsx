@@ -31,6 +31,12 @@ vi.mock('next/navigation', () => ({
 
 const SUMMARY: V1AdminMonitoringSummary = {
   errorsLast24h: 4,
+  server5xxToday: 17,
+  recentServer5xx: [{ start: '2026-10-21T05:00:00Z', count: 7 }],
+  server5xxTrend: [{ hour: '2026-10-21T05:00:00Z', count: 17 }],
+  topServer5xxRoutes: [],
+  lastServerErrorAt: null,
+  lastClientErrorAt: null,
   pushUnacked: 2,
   smsUnacked: 0,
   auditToday: 11,
@@ -58,10 +64,12 @@ describe('MonitoringClient', () => {
   it('renders the four signal counts and starts on the error tab', () => {
     render(<MonitoringClient />);
 
-    expect(screen.getByRole('button', { name: /에러\(최근 24시간\): 4건/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /오류·경고 그룹\(최근 24시간\): 4건/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /웹 푸시 실패\(미확인 누적\): 2건/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /SMS · 인증 실패\(미확인 누적\): 0건/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /운영 활동\(오늘\): 11건/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /서버 5xx 발생.*17건/ })).toBeInTheDocument();
+    expect(screen.getByText(/서버 기록 없음.*브라우저 기록 없음/)).toBeInTheDocument();
     expect(screen.getByText('stub-errors-body')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '에러 로그' })).toHaveAttribute('aria-selected', 'true');
   });

@@ -574,6 +574,11 @@ export class GrantAdminDto {
   reason!: string;
 }
 
+export class RemoveAdminFromRosterDto {
+  @IsIn(['영구 삭제'])
+  confirmation!: string;
+}
+
 export class UpdateAdminDto {
   @IsOptional()
   @IsIn(['ops', 'support', 'owner'])

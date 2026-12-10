@@ -2703,6 +2703,7 @@ model V1SearchHistory {
 }
 
 model V1AdminUser {
+  rosterRemovedAt      DateTime?     @map("roster_removed_at")
   id                   String        @id @default(uuid())
   userId               String        @unique @map("user_id")
   adminRole            V1AdminRole   @map("admin_role")

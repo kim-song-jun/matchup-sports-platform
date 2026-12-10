@@ -2951,6 +2951,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
 
     const [rows, statusGroups] = await Promise.all([this.prisma.v1AdminUser.findMany({
       where: {
+        rosterRemovedAt: null,
         ...(query.status ? { status: query.status } : {}),
       },
       orderBy: { grantedAt: 'desc' },
@@ -2966,6 +2967,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       },
     }), this.prisma.v1AdminUser.groupBy({
       by: ['status'],
+      where: { rosterRemovedAt: null },
       _count: { _all: true },
     })]);
 
@@ -3032,6 +3034,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
               adminRole: dto.adminRole,
               status: 'active',
               revokedAt: null,
+              rosterRemovedAt: null,
               grantedByAdminUserId: actor.userId,
               grantedAt: now,
             },
@@ -3083,6 +3086,32 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  async removeAdminFromRoster(user: V1AuthUser, targetUserId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockActiveOwnerRows(tx);
+      const actor = await this.getTransactionOwnerAdmin(tx, user.id);
+      await lockUserRow(tx, targetUserId);
+      const target = await tx.v1AdminUser.findUnique({ where: { userId: targetUserId } });
+      if (!target || target.rosterRemovedAt) {
+        throw new NotFoundException({ code: 'NOT_FOUND', message: '관리자 명단에서 찾을 수 없어요.' });
+      }
+      if (target.status !== 'revoked' || target.adminRole === 'owner') {
+        throw new ConflictException({ code: 'ADMIN_ROSTER_REMOVE_DENIED', message: '권한이 회수된 운영자나 지원 담당자만 삭제할 수 있어요.' });
+      }
+      const removedAt = new Date();
+      await tx.v1AdminUser.update({ where: { id: target.id }, data: { rosterRemovedAt: removedAt } });
+      await tx.v1AdminActionLog.create({ data: {
+        adminUserId: actor.id,
+        action: 'admin.roster.remove',
+        targetType: 'admin',
+        targetId: targetUserId,
+        beforeJson: { adminRole: target.adminRole, status: target.status },
+        afterJson: { rosterRemovedAt: removedAt.toISOString() },
+      } });
+      return { userId: targetUserId };
+    });
+  }
+
   async updateAdmin(user: V1AuthUser, targetUserId: string, dto: UpdateAdminDto) {
     const now = new Date();
 
@@ -3096,7 +3125,7 @@ export class AdminService implements OnModuleInit, OnModuleDestroy {
       }
 
       const existing = await tx.v1AdminUser.findUnique({ where: { userId: targetUserId } });
-      if (!existing) {
+      if (!existing || existing.rosterRemovedAt) {
         throw new NotFoundException({ code: 'NOT_FOUND', message: 'Admin was not found' });
       }
 

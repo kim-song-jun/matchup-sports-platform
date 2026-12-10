@@ -66,9 +66,6 @@ export const myHomeModel: MyHomeViewModel = {
         { label: '내 팀', href: '/my/teams', icon: 'Users' },
         // R4: 리그 참가는 운영자가 지정하므로(D-2) 팀이 참가 사실을 알 계기가 이 노출뿐이다.
         { label: '내 리그', href: '/my/leagues', icon: 'ListOrdered' },
-        // 2026-09-04 감사: /my/schedule 은 앱 안에서 들어갈 링크가 한 곳도 없어 URL 직접 입력으로만
-        // 닿는 고아 라우트였다. 소속 팀 일정을 한 번에 보는 화면이라 팀 항목 옆에 둔다.
-        { label: '내 일정', href: '/my/schedule', icon: 'CalendarDays' },
       ],
     },
     {

@@ -73,7 +73,6 @@ const DESTINATIONS = [
   '/users/user-1/records',
   '/my/teams',
   '/my/leagues',
-  '/my/schedule',
   '/my/settings/sports',
   '/my/settings',
   '/my/inquiries',
@@ -157,7 +156,7 @@ describe('마이 메뉴 행 — 이름을 되풀이하는 설명 줄이 없다',
 
     expect(rowTexts('받은 소식')).toEqual(['채팅', '받은 초대', '리뷰', '보낸 가입 신청']);
     expect(rowTexts('내 활동')).toEqual(['참여한 매치', '내가 만든 매치', '내 활동 기록']);
-    expect(rowTexts('내 팀')).toEqual(['내 팀', '내 리그', '내 일정']);
+    expect(rowTexts('내 팀')).toEqual(['내 팀', '내 리그']);
     expect(rowTexts('설정·문의')).toEqual(['프로필 수정', '운동 정보', '계정 설정본인인증 완료이메일 로그인', '문의하기']);
   });
 

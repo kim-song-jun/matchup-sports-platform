@@ -21,6 +21,19 @@ vi.mock('@/hooks/use-v1-api', async (original) => ({
 }));
 
 describe('MyScheduleCalendarCard', () => {
+  it('점 범례 줄은 없고, 내 일정 옆 ? 를 누르면 설명이 열린다', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MyScheduleCalendarCard now={new Date('2026-12-05T00:00:00Z')} />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByLabelText('일정 종류 색')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '내 일정 설명' }));
+    expect(screen.getByLabelText('일정 종류 색')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '내 일정 설명' }));
+    expect(screen.queryByLabelText('일정 종류 색')).not.toBeInTheDocument();
+  });
+
   it('오늘 일정을 그 팀 이름·링크와 함께 보이고, 날짜를 고르면 그 날 일정으로 바뀐다', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>

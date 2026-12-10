@@ -1,8 +1,9 @@
+import { addWorkbookExample } from './workbook-example';
 import { Workbook } from 'exceljs';
 const header = ['경기 코드', '단계 코드', '조 또는 단계명', '라운드', '홈 선행 경기', '원정 선행 경기'];
 const phases = ['group', 'round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final', 'third_place'];
 
-export function emptyBracketWorkbook(id: string) {
+export function emptyBracketWorkbook(id: string, format = 'knockout') {
   const book = new Workbook();
   const ws = book.addWorksheet('경기 생성');
   ws.columns = header.map(() => ({ width: 24 }));
@@ -13,9 +14,15 @@ export function emptyBracketWorkbook(id: string) {
   guide.addRow(['경기 생성 시트에 한 행씩 입력하세요. 경기 코드는 파일 안에서 고유한 영문·숫자·밑줄·하이픈이에요.']);
   guide.addRow(['단계 코드: ' + phases.join(', ')]);
   guide.addRow(['선행 경기에는 앞쪽 행의 경기 코드와 결과를 입력하세요. 예: SF1:WINNER 또는 SF2:LOSER']);
-  guide.addRow(['예시 · SF1 | semi | 준결승 | 4강']);
-  guide.addRow(['예시 · SF2 | semi | 준결승 | 4강']);
-  guide.addRow(['예시 · F | final | 결승 | 결승전 | SF1:WINNER | SF2:WINNER']);
+  guide.addRow(['경기 코드·단계 코드·조 또는 단계명·라운드는 필수예요. 선행 경기가 없는 자리는 비우세요.']);
+  guide.addRow(['리그는 group을, 단독 토너먼트는 결선 단계 코드를 사용하세요. 최대 240경기까지 한 번에 생성해요.']);
+  guide.addRow(['경기 생성 예시 시트에서 필요한 행을 경기 생성 시트로 복사하고 이 대회에 맞게 수정하세요.']);
+  const examples = format === 'league' ? [['G1', 'group', 'A조', '1라운드', '', '']] : [
+    ['SF1', 'semi', '준결승', '4강', '', ''], ['SF2', 'semi', '준결승', '4강', '', ''],
+    ['F', 'final', '결승', '결승전', 'SF1:WINNER', 'SF2:WINNER'],
+    ['P3', 'third_place', '3·4위전', '순위전', 'SF1:LOSER', 'SF2:LOSER'],
+  ];
+  addWorkbookExample(book, '경기 생성 예시', header, examples);
   return book;
 }
 export function readEmptyBracket(book: Workbook, id: string, format: string) {

@@ -37,3 +37,9 @@ it('선행 경기 승자를 배정하고 순환 연결을 차단한다', () => {
   rules.getCell('F2').value = '승자';
   expect(() => previewBracketWorkbook(book, 'cup', b, [])).toThrow('순환');
 });
+
+it('진출 규칙 열 순서가 바뀐 파일은 다른 경기 연결로 해석하기 전에 거부한다', () => {
+  const book = createBracketWorkbook('cup', bracket, []);
+  book.getWorksheet('진출 규칙')!.getCell('E1').value = '대상 경기 ID';
+  expect(() => previewBracketWorkbook(book, 'cup', bracket, [])).toThrow('첫 행');
+});

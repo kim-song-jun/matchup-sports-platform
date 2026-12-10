@@ -31,7 +31,7 @@ export function BracketStructureWorkbook({ id, stage, format, canWrite }: {
   }
   async function download() {
     const book = stage ? (await import('@/lib/stage-workbook')).writeStageWorkbook(id, stage) :
-      (await import('@/lib/empty-bracket-workbook')).emptyBracketWorkbook(id);
+      (await import('@/lib/empty-bracket-workbook')).emptyBracketWorkbook(id, format);
     const url = URL.createObjectURL(new Blob([await book.xlsx.writeBuffer()]));
     const a = document.createElement('a'); a.href = url; a.download = (stage ? '단계와-진출-' : '빈-대진-') + id + '.xlsx'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);

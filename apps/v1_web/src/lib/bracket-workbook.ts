@@ -1,3 +1,4 @@
+import { addWorkbookExample } from './workbook-example';
 import { Workbook, type Worksheet } from 'exceljs';
 import { assignmentPatch, fixtureCourtKey, type CourtChoice } from './fixture-assignment';
 import { isoToKstDatetimeLocal, kstDatetimeLocalToIso } from './kst-calendar';
@@ -6,6 +7,7 @@ import { buildSideLabelContext, fixtureSideLabel } from './bracket-canvas-layout
 import type { V1AdminTournamentRegistration, V1AdminTournamentBracket, V1UpdateFixturePayload } from '@/types/api';
 
 const headers = ['경기 ID', '갱신 시각', '경기', '홈', '원정', '시작 시각 (한국시간)', '구장'];
+const ruleHeaders = ['대상 경기 ID', '대상 경기', '자리', '조·자리 기준', '선행 경기 ID', '승자 또는 패자'];
 const format = 'teameet-bracket-v1';
 type Teams = readonly Pick<V1AdminTournamentRegistration, 'id' | 'teamName' | 'status'>[];
 export type FixtureEdit = { fixtureId: string; patch: V1UpdateFixturePayload;
@@ -28,7 +30,7 @@ export function createBracketWorkbook(id: string, bracket: V1AdminTournamentBrac
   const display = sheet(book, '대진표', ['경기', '홈', '원정', '시작 시각 (한국시간)', '구장'], [28, 24, 24, 26, 24]);
   display.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' };
   const schedule = sheet(book, '경기 입력', headers, [39, 28, 28, 24, 24, 26, 24]);
-  const rules = sheet(book, '진출 규칙', ['대상 경기 ID', '대상 경기', '자리', '조·자리 기준', '선행 경기 ID', '승자 또는 패자'], [39, 32, 12, 28, 39, 18]);
+  const rules = sheet(book, '진출 규칙', ruleHeaders, [39, 32, 12, 28, 39, 18]);
   const teamSheet = sheet(book, '참가팀', ['확정 팀명', '신청 ID'], [30, 39]);
   teams.filter(t => t.status === 'confirmed').forEach(t => teamSheet.addRow([t.teamName, t.id]));
   const fields = sheet(book, '구장 목록', ['선택 가능한 구장'], [32]);
@@ -51,7 +53,20 @@ export function createBracketWorkbook(id: string, bracket: V1AdminTournamentBrac
     }
   }
   const meta = book.addWorksheet('양식 정보');
+  meta.columns = [{ width: 100 }, { width: 40 }];
   meta.addRow([format, id]);
+  meta.addRow(['1. 대진표는 인쇄용이에요. 변경할 값은 경기 입력 또는 진출 규칙 시트에 입력하세요.']);
+  meta.addRow(['2. 경기 입력의 A~C열은 현재 값을 유지하세요. 동명 팀은 참가팀 시트의 신청 ID를 사용하세요.']);
+  meta.addRow(['3. 시작 시각은 한국시간 YYYY-MM-DD HH:mm, 구장은 구장 목록의 이름을 입력하세요.']);
+  meta.addRow(['4. 파일을 불러와 변경 전후를 확인하고 반영하세요. 일부 저장 후 실패하면 최신 파일을 다시 받으세요.']);
+  meta.addRow(['예시 시트는 작성법을 보여줘요. 실제 경기 ID·팀·구장 값은 이 대회의 시트에서 복사하세요.']);
+  addWorkbookExample(book, '경기 입력 예시', headers, [
+    ['현재 행 ID 유지', '현재 값 유지', '준결승 1', '블루', '레드', '2026-12-12 13:00', '1번 코트'],
+  ]);
+  addWorkbookExample(book, '진출 규칙 예시', ruleHeaders, [
+    ['결승 경기 ID', '결승', '홈', '', '준결승 1 경기 ID', '승자'],
+    ['결승 경기 ID', '결승', '원정', '', '준결승 2 경기 ID', '승자'],
+  ]);
   meta.addRow(['경기 입력 시트의 시작 시각·구장·직접 배정 팀을 수정하세요. 시간이나 구장을 비우면 배정이 해제돼요.']);
   meta.addRow(['진출 규칙 시트에서 선행 경기 ID와 승자 또는 패자를 함께 수정하세요. 조·자리 기준은 조회할 수 있어요.']);
   return book;
@@ -129,7 +144,7 @@ export function previewBracketWorkbook(book: Workbook, id: string, bracket: V1Ad
     })) throw new Error(edit.description + ' · 같은 시간과 구장에 다른 경기가 있어요.');
   }
   const rules = book.getWorksheet('진출 규칙');
-  if (!rules) throw new Error('진출 규칙 시트가 없어요.');
+  if (!rules || ruleHeaders.some((label, i) => rules.getCell(1, i + 1).value !== label)) throw new Error('진출 규칙 시트의 이름과 첫 행을 확인해 주세요.');
   const projectedFixtures = bracket.fixtures.map(f => ({ ...f, bracketSources: [...(f.bracketSources ?? [])] }));
   const destinations = new Set<string>();
   const changed = new Set<string>();

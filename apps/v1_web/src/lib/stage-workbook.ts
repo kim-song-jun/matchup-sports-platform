@@ -1,3 +1,4 @@
+import { addWorkbookExample } from './workbook-example';
 import { Workbook, type Worksheet } from 'exceljs';
 import type { CompetitionStage, StagePlan, StagePlanView, StagePool, StageSource } from '@/types/stage-plan';
 
@@ -28,6 +29,17 @@ export function writeStageWorkbook(id: string, view: StagePlanView) {
   info.addRow(['예: A,B / 2 / 1 → A조와 B조 2위 중 성적이 높은 첫 번째 팀']);
   info.addRow(['새 편성은 단계 편성 시트 끝에 추가하세요. 생성된 대회에서는 자리별 진출만 수정할 수 있어요.']);
   info.addRow(['자동 진출은 대회의 자동 배정 설정을 따라요. 동률은 운영자가 결정해요.']);
+  info.addRow(['자리 번호는 대상 편성에서 1부터 세요. 단일 조의 순위는 비교 순위를 비우고, 조 간 비교는 1부터 입력하세요.']);
+  info.addRow(['직행 자리는 출처에 직행을 쓰고 두 순위를 비우세요. 이미 만든 대진은 편성 구조를 유지하세요.']);
+  info.addRow(['예시 시트의 A와 B는 이전 단계 편성 코드예요. 운영 중인 대회의 코드로 바꿔 입력하세요.']);
+  addWorkbookExample(book, '단계 편성 예시', poolHeader, [
+    ['pre', '예선', 'A', 'A조', '풀리그', 4, 1], ['pre', '예선', 'B', 'B조', '풀리그', 4, 1],
+    ['main', '결선', 'K', '4강', '토너먼트', 4, 1],
+  ]);
+  addWorkbookExample(book, '자리별 진출 예시', sourceHeader, [
+    ['K', 1, 'A', 1, ''], ['K', 2, 'A,B', 2, 2],
+    ['K', 3, 'B', 1, ''], ['K', 4, 'A,B', 2, 1],
+  ]);
   return book;
 }
 

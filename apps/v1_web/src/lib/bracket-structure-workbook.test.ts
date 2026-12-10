@@ -40,3 +40,15 @@ describe('단계와 빈 대진 엑셀', () => {
     expect(() => readEmptyBracket(book, 'cup', 'knockout')).toThrow('3행');
   });
 });
+
+it.each(['league', 'knockout'])('%s 빈 양식의 예시 행은 복사했을 때만 생성 입력이 된다', async format => {
+  const exported = emptyBracketWorkbook('cup', format);
+  const book = new Workbook();
+  await book.xlsx.load(await exported.xlsx.writeBuffer());
+  expect(() => readEmptyBracket(book, 'cup', format)).toThrow('1~240');
+  const input = book.getWorksheet('경기 생성')!;
+  book.getWorksheet('경기 생성 예시')!.eachRow((row, n) => {
+    if (n > 1) input.addRow(row.values);
+  });
+  expect(readEmptyBracket(book, 'cup', format)).toHaveLength(format === 'league' ? 1 : 4);
+});

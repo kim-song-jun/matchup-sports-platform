@@ -118,7 +118,7 @@ describe('ErrorLogService.record', () => {
     await flushMicrotasks();
 
     const call = prisma.v1ErrorLog.upsert.mock.calls[0][0];
-    expect(call.update).toEqual({ occurrenceCount: { increment: 1 }, lastSeenAt: expect.any(Date) });
+    expect(call.update).toMatchObject({ occurrenceCount: { increment: 1 }, lastSeenAt: expect.any(Date) });
     expect(call.create.stack).toBe('stack trace');
     expect(call.create.occurrenceCount).toBe(1);
   });

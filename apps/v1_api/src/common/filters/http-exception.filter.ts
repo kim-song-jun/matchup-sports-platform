@@ -143,6 +143,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     try {
       this.errorLogService.record({
         source: 'server',
+        requestId: request.id,
         level: isServerError ? 'error' : 'warn',
         statusCode: status,
         errorCode: code ?? null,

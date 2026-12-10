@@ -32,6 +32,9 @@ vi.mock('next/navigation', () => ({
 const SUMMARY: V1AdminMonitoringSummary = {
   errorsLast24h: 4,
   server5xxToday: 17,
+  recentServer5xx: [{ start: '2026-10-21T05:00:00Z', count: 7 }],
+  server5xxTrend: [{ hour: '2026-10-21T05:00:00Z', count: 17 }],
+  topServer5xxRoutes: [],
   lastServerErrorAt: null,
   lastClientErrorAt: null,
   pushUnacked: 2,

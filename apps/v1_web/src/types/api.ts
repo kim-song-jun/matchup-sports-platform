@@ -3788,6 +3788,9 @@ export type V1AdminMonitoringSummary = {
   /** 최근 24시간에 활동한 에러 그룹 수(lastSeenAt 기준, 발생 총량 아님). */
   errorsLast24h: number;
   server5xxToday: number;
+  recentServer5xx: { start: string; count: number }[];
+  server5xxTrend: { hour: string; count: number }[];
+  topServer5xxRoutes: { route: string | null; count: number }[];
   lastServerErrorAt: string | null;
   lastClientErrorAt: string | null;
   /** 미확인(acknowledgedAt null) 웹 푸시 실패 누적. */
@@ -3841,11 +3844,14 @@ export type V1AdminErrorLogListItem = {
   message: string;
   occurrenceCount: number;
   releaseSha: string | null;
+  latestReleaseSha: string | null;
+  newInCurrentRelease: boolean;
   firstSeenAt: string;
   lastSeenAt: string;
 };
 
 export type V1AdminErrorLogDetail = V1AdminErrorLogListItem & {
+  requestSamples: { id: string; at: string }[];
   stack: string | null;
   requestBody: unknown;
   requestHeaders: unknown;

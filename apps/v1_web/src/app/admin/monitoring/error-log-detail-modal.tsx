@@ -52,6 +52,8 @@ function metaMarkdown(detail: V1AdminErrorLogDetail): string {
     `- userId: ${detail.userId ?? '없음'}`,
     `- userAgent: ${detail.userAgent ?? '없음'}`,
     `- 서버 버전: ${detail.releaseSha ?? '없음'}`,
+    `- 최근 서버 버전: ${detail.latestReleaseSha ?? '확인 불가'}`,
+    ...(detail.requestSamples ?? []).map(({ id, at }) => `- 요청 ID: ${id} · ${formatAdminDateTime(at)}`),
   ].join('\n');
 }
 
@@ -254,7 +256,9 @@ export function ErrorLogDetailModal({ id, open, onClose }: ErrorLogDetailModalPr
                     <MetaRow label="발생 횟수" value={detail.occurrenceCount.toLocaleString('ko-KR')} />
                     <MetaRow label="userId" value={detail.userId ?? '—'} mono />
                     <MetaRow label="userAgent" value={detail.userAgent ?? '—'} mono />
-                    <MetaRow label="서버 버전" value={detail.releaseSha ?? '—'} mono />
+                    <MetaRow label="그룹 최근 서버 버전" value={detail.latestReleaseSha ?? '확인 불가'} mono />
+                    <MetaRow label="최근 요청 (최대 16건)" value={(detail.requestSamples ?? []).map(({ id, at }) => id + ' · ' + formatAdminDateTime(at)).join(' / ') || '기록 없음'} mono />
+                    <MetaRow label="그룹 최초 서버 버전" value={detail.releaseSha ?? '—'} mono />
                   </dl>
                 </Section>
 

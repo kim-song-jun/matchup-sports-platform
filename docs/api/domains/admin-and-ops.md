@@ -122,6 +122,12 @@ type AdminListSummary = {
 
 ## 요청/응답 핵심 계약
 
+### 모니터링 오류 조사
+
+- `GET /admin/monitoring/summary`의 `recentServer5xx`는 현재 구간 포함 12개 5분 구간, `server5xxTrend`는 현재 구간 포함 24개 시간 구간이다. `topServer5xxRoutes`는 같은 24개 시간 구간의 정규화된 경로 상위 5개다. 분 단위 집계는 마이그레이션 이후부터 기록한다.
+- `GET /admin/ops/errors?q=...`는 메시지·경로 부분 검색과 요청 ID 일치 검색을 지원한다. 그룹별 최신 요청 표본 16개와 최초 응답에 남은 ID를 검색할 수 있다. 이전 배포의 숫자 ID는 여러 요청에 해당할 수 있다.
+- 목록의 `releaseSha`는 해당 시간 그룹 최초 버전, `latestReleaseSha`는 가장 최근 기록 버전이다. `newInCurrentRelease`는 이 오류 지문이 보관 기록에서 현재 릴리스에 처음 등장했고 그룹의 최근 릴리스도 현재 버전일 때만 참이다. 상세의 `requestSamples`에는 요청 ID와 시각만 포함된다.
+
 ### 사용자 운영 (REST 엔드포인트 레벨)
 
 - `POST /admin/users/:id/warn`

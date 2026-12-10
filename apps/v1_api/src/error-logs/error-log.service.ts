@@ -11,6 +11,7 @@ export type ErrorLogSource = 'server' | 'client';
 export type ErrorLogLevel = 'error' | 'warn';
 
 export interface RecordErrorLogInput {
+  requestId?: string;
   source: ErrorLogSource;
   level: ErrorLogLevel;
   statusCode?: number | null;
@@ -39,6 +40,8 @@ export interface ErrorLogListItem {
   message: string;
   occurrenceCount: number;
   releaseSha: string | null;
+  latestReleaseSha: string | null;
+  newInCurrentRelease: boolean;
   firstSeenAt: Date;
   lastSeenAt: Date;
 }
@@ -50,6 +53,7 @@ export interface ErrorLogListResult {
 
 /** 상세 — 목록 필드 + traceback/request/response/context/식별정보. */
 export interface ErrorLogDetail extends ErrorLogListItem {
+  requestSamples: unknown;
   stack: string | null;
   requestBody: unknown;
   requestHeaders: unknown;
@@ -194,12 +198,16 @@ export class ErrorLogService {
     const fingerprint = computeFingerprint(input.source, input.statusCode ?? null, maskedRoute, maskedMessage, input.stack);
     const windowBucket = computeWindowBucket(now, input.statusCode ?? null);
 
+    const release = readReleaseSha();
+    const requestSamples = input.requestId ? [{ id: input.requestId, at: now.toISOString() }] : [];
     await this.prisma.v1ErrorLog.upsert({
       where: { fingerprint_windowBucket: { fingerprint, windowBucket } },
       update: {
         // 같은 fingerprint+창이면 내용이 사실상 동일한 반복 발생이다 — body/stack을
         // 매번 덮어쓰지 않고 최초 표본을 유지한 채 횟수/최종 발생 시각만 갱신한다.
         occurrenceCount: { increment: 1 },
+        latestReleaseSha: release,
+        ...(requestSamples.length ? { requestSamples } : {}),
         lastSeenAt: now,
       },
       create: {
@@ -223,7 +231,9 @@ export class ErrorLogService {
         context: toStoredJson(input.context),
         userId: input.userId ?? null,
         userAgent: input.userAgent ?? null,
-        releaseSha: readReleaseSha(),
+        releaseSha: release,
+        latestReleaseSha: release,
+        requestSamples,
         firstSeenAt: now,
         lastSeenAt: now,
       },
@@ -249,6 +259,9 @@ export class ErrorLogService {
       ...(query.q
         ? {
             OR: [
+              { requestSamples: { array_contains: [{ id: query.q }] } },
+              { responseBody: { path: ['requestId'], equals: query.q } },
+              ...(/^\d{1,12}$/.test(query.q) ? [{ responseBody: { path: ['requestId'], equals: Number(query.q) } }] : []),
               { message: { contains: query.q, mode: 'insensitive' } },
               { route: { contains: query.q, mode: 'insensitive' } },
             ],
@@ -274,8 +287,9 @@ export class ErrorLogService {
     const hasNext = rows.length > limit;
     const pageItems = hasNext ? rows.slice(0, limit) : rows;
 
+    const firstReleases = await this.firstReleases(pageItems.map((row) => row.fingerprint));
     return {
-      items: pageItems.map((row) => this.toListItem(row)),
+      items: pageItems.map((row) => this.toListItem(row, firstReleases.get(row.fingerprint))),
       pageInfo: buildPageInfo({
         page: query.page,
         limit,
@@ -294,7 +308,8 @@ export class ErrorLogService {
     }
 
     return {
-      ...this.toListItem(row),
+      ...this.toListItem(row, (await this.firstReleases([row.fingerprint])).get(row.fingerprint)),
+      requestSamples: row.requestSamples,
       stack: row.stack,
       requestBody: row.requestBody,
       requestHeaders: row.requestHeaders,
@@ -305,7 +320,18 @@ export class ErrorLogService {
     };
   }
 
-  private toListItem(row: Prisma.V1ErrorLogGetPayload<Record<string, never>>): ErrorLogListItem {
+  private async firstReleases(fingerprints: string[]) {
+    const keys = [...new Set(fingerprints)];
+    if (!keys.length || !readReleaseSha()) return new Map<string, string | null>();
+    const rows = await this.prisma.$queryRaw<{ fingerprint: string; release: string | null }[]>`
+      SELECT DISTINCT ON (fingerprint) fingerprint, release_sha AS release
+      FROM v1_error_logs WHERE fingerprint IN (${Prisma.join(keys)})
+      ORDER BY fingerprint, window_bucket ASC
+    `;
+    return new Map(rows.map((row) => [row.fingerprint, row.release]));
+  }
+
+  private toListItem(row: Prisma.V1ErrorLogGetPayload<Record<string, never>>, firstRelease?: string | null): ErrorLogListItem {
     return {
       id: row.id,
       source: row.source,
@@ -317,6 +343,8 @@ export class ErrorLogService {
       message: row.message,
       occurrenceCount: row.occurrenceCount,
       releaseSha: row.releaseSha,
+      latestReleaseSha: row.latestReleaseSha,
+      newInCurrentRelease: !!firstRelease && firstRelease === readReleaseSha() && row.latestReleaseSha === firstRelease,
       firstSeenAt: row.firstSeenAt,
       lastSeenAt: row.lastSeenAt,
     };

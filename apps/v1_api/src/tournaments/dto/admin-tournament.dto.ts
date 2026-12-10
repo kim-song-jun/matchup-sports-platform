@@ -367,6 +367,12 @@ export class CreateTournamentDto {
   prizeBreakdown?: string | null;
 
   @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  finalRankingLimit?: number | null;
+
+  @IsOptional()
   @IsBoolean()
   promoHomeEnabled?: boolean;
 
@@ -768,6 +774,12 @@ export class UpdateTournamentDto {
   @IsString()
   @MaxLength(4000)
   prizeBreakdown?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  finalRankingLimit?: number | null;
 
   @IsOptional()
   @IsBoolean()

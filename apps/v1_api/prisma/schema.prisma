@@ -3029,6 +3029,7 @@ model V1Tournament {
   // 상금: prizeSummary=대표 상품/상금 문구, prizeBreakdown=순위별 안내 텍스트(예: "1위 100만원 · 2위 50만원"). prizePool은 하위 호환용 숫자 필드.
   prizePool                  Int?                        @map("prize_pool")
   prizeSummary               String?                     @map("prize_summary")
+  finalRankingLimit          Int?                        @map("final_ranking_limit")
   prizeBreakdown             String?                     @map("prize_breakdown")
   promoHomeEnabled           Boolean                     @default(false) @map("promo_home_enabled")
   promoHomeTitle             String?                     @map("promo_home_title")

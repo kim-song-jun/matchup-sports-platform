@@ -16,7 +16,7 @@ import {
 import { TournamentImagesField } from '@/components/admin/tournaments/tournament-images-field';
 import { useV1MasterSports, useV1UploadImages } from '@/hooks/use-v1-api';
 import { formatAmountNumber } from '@/lib/date-utils';
-import { parsePrizeRows, prizeCategoryOf } from '@/lib/prize-breakdown';
+import { finalRankingDisplayLimit, parsePrizeRows, prizeCategoryOf } from '@/lib/prize-breakdown';
 import { saveStep } from '@/lib/sequential-save';
 import type { V1ScoreboardDisplayOptions, V1Tournament, V1UpdateTournamentPayload } from '@/types/api';
 import { DEFAULT_BADGE, Field, FormGroup, OPTIONAL_BADGE, fieldBorderCls, fieldTextareaCls, infoFieldId, textOrNull, useSectionDraft } from './form-kit';
@@ -27,6 +27,7 @@ const REFUND_POLICY_MAX_LENGTH = 2_000;
 const PRIZE_SUMMARY_MAX_LENGTH = 500;
 
 interface PublicDraft {
+  rankingLimit: string | null;
   coverImageUrl: string | null;
   listImageUrl: string | null;
   showDetailImage: boolean;
@@ -39,6 +40,7 @@ interface PublicDraft {
 }
 
 const toDraft = (tournament: V1Tournament): PublicDraft => ({
+  rankingLimit: tournament.finalRankingLimit == null ? null : String(tournament.finalRankingLimit),
   coverImageUrl: tournament.coverImageUrl ?? null,
   listImageUrl: tournament.listImageUrl ?? null,
   showDetailImage: tournament.showDetailImage ?? true,
@@ -74,6 +76,13 @@ function PublicForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSe
       if (draft.listImageUrl !== initial.listImageUrl) changes.listImageUrl = draft.listImageUrl;
       if (draft.showDetailImage !== initial.showDetailImage) changes.showDetailImage = draft.showDetailImage;
 
+      if (draft.rankingLimit !== initial.rankingLimit) {
+        const limit = draft.rankingLimit === null ? null : Number(draft.rankingLimit);
+        if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 2147483647)) {
+          return { ok: false, fieldId: 'final-ranking-limit', message: '표시할 마지막 순위를 양의 정수로 입력해 주세요.' };
+        }
+        changes.finalRankingLimit = limit;
+      }
       const prize = prizePayload(draft);
       if (JSON.stringify(prize) !== JSON.stringify(prizePayload(initial))) Object.assign(changes, prize);
 
@@ -119,6 +128,19 @@ function PublicForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSe
             onPrizePoolChange={(value) => set('prizePool', value)}
             disabled={disabled}
           />
+          <label>최종 시상대 표시 범위
+            <select className={fieldBorderCls(false)} disabled={disabled} value={draft.rankingLimit === null ? 'awards' : 'manual'}
+              onChange={e => set('rankingLimit', e.target.value === 'awards' ? null : '3')}>
+              <option value="awards">팀 시상에 맞춰 표시</option>
+              <option value="manual">직접 지정</option>
+            </select>
+          </label>
+          {draft.rankingLimit !== null && <label>표시할 마지막 순위
+            <input id="final-ranking-limit" type="number" min={1} step={1} disabled={disabled} value={draft.rankingLimit}
+              onChange={e => set('rankingLimit', e.target.value)} className={fieldBorderCls(false)} />
+          </label>}
+          {draft.rankingLimit === null && <p className="tm-text-caption">팀 순위 시상이 없으면 3위까지 표시해요. 결선별 시상이 있으면 각 결선의 시상을 기준으로 해요.</p>}
+          <p className="tm-text-caption">전체 대회 기준 {draft.rankingLimit ?? finalRankingDisplayLimit(null, draft.prizeRows.map(row => ({ ...row, amount: row.value })))}위까지 확정된 팀을 표시해요.</p>
           <Field id={infoFieldId('prizeSummary')} label="상금과 시상 요약">
             {(control) => (
               <textarea

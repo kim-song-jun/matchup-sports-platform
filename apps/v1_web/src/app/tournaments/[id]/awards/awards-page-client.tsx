@@ -27,7 +27,7 @@ import { trackEvent } from '@/lib/analytics';
 import { isUnauthenticatedError, retryTransientFailure, V1ApiError, v1Get } from '@/lib/api-client';
 import { TournamentFlowNav } from '@/components/tournaments/tournament-flow-nav';
 import { formatEntryFee } from '@/lib/date-utils';
-import { parsePrizeRows } from '@/lib/prize-breakdown';
+import { finalRankingDisplayLimit, parsePrizeRows } from '@/lib/prize-breakdown';
 import { GroupedPrizes } from '@/components/tournaments/grouped-prizes';
 import { PendingReviewsCard } from '@/components/tournaments/pending-review-card';
 import { isOptimizableImagePath, publicAssetPath } from '@/lib/assets';
@@ -62,14 +62,14 @@ function getWinnerSide(result: V1TournamentFixtureResult): 'home' | 'away' | nul
   return null;
 }
 
-export function getTopThree(tournament: V1TournamentDetail): Array<{ pos: number; name: string }> {
+export function getAwardRankings(tournament: V1TournamentDetail): Array<{ pos: number; name: string }> {
   if (tournament.stagePlan) return [];
   const allStandings = tournament.groups
     .flatMap((g) => g.standings)
     .filter((s, i, arr) => arr.findIndex((x) => x.registrationId === s.registrationId) === i)
     .sort((a, b) => a.position - b.position);
 
-  if (allStandings.length >= 3 && isLeagueCompetition(tournament)) {
+  if (allStandings.length > 0 && isLeagueCompetition(tournament)) {
     // `standing.position`은 조 단위 순위다(각 조마다 1부터 다시 매겨짐,
     // `tournament-group-standings.ts`의 `recalculateAndUpsertGroupStandings`). 조가
     // 2개 이상인 리그에서 조 구분 없이 병합해 정렬하면 [A1,A2,…,B1,B2,…]가 아니라
@@ -82,10 +82,7 @@ export function getTopThree(tournament: V1TournamentDetail): Array<{ pos: number
     // (`AwardsPageContent`)가 `useMultiGroupLeagueTopThree`로 그 API를 별도 조회해
     // override한다. 조가 1개면 조 position이 곧 통합 순위이므로 그대로 정확하다.
     if (tournament.groups.length <= 1) {
-      return [1, 2, 3].map((pos) => {
-        const s = allStandings[pos - 1];
-        return { pos, name: s?.teamName ?? '미정' };
-      });
+      return allStandings.flatMap(s => s.teamName ? [{ pos: s.sharedRank ?? s.position, name: s.teamName }] : []);
     }
     return [];
   }
@@ -111,6 +108,8 @@ export function getTopThree(tournament: V1TournamentDetail): Array<{ pos: number
     const w = getWinnerSide(thirdFixture.result);
     const third = w === 'home' ? thirdFixture.homeTeamName : w === 'away' ? thirdFixture.awayTeamName : null;
     if (third) result.push({ pos: 3, name: third });
+    const fourth = w === 'home' ? thirdFixture.awayTeamName : w === 'away' ? thirdFixture.homeTeamName : null;
+    if (fourth) result.push({ pos: 4, name: fourth });
   }
 
   return result;
@@ -119,7 +118,7 @@ export function getTopThree(tournament: V1TournamentDetail): Array<{ pos: number
 /**
  * 다조(2개 이상) 리그 · 정규 리그 단일 시즌(거울 행) 전용 top3 override.
  *
- * `getTopThree`는 두 경우 다 답을 못 낸다 — 다조는 (조 구분 없이 병합하면 우승팀을
+ * `getAwardRankings`는 두 경우 다 답을 못 낸다 — 다조는 (조 구분 없이 병합하면 우승팀을
  * 잘못 확정하므로) fail-closed로 빈 배열, 거울 행(`kind==='regular_league'`)은
  * `tournament.groups`·`tournament.fixtures`가 항상 []라 팀 수와 무관하게 항상 빈
  * 배열이다(실사용자 발견, 2026-09-16 — 시상 페이지가 이 override를 안 태워 완결된
@@ -132,8 +131,8 @@ export function getTopThree(tournament: V1TournamentDetail): Array<{ pos: number
  * (react-query가 아니다 — 이 화면도 QueryClientProvider 없이 단독 렌더되는 테스트가
  * 있으므로 동일 제약을 따른다).
  *
- * `enabled=false`(단일 조 대회·미완료·knockout 등 `getTopThree`가 이미 정확한 답을 내는
- * 경우)면 요청하지 않고 `null`을 유지한다 — 호출부가 `null`이면 `getTopThree` 결과를
+ * `enabled=false`(단일 조 대회·미완료·knockout 등 `getAwardRankings`가 이미 정확한 답을 내는
+ * 경우)면 요청하지 않고 `null`을 유지한다 — 호출부가 `null`이면 `getAwardRankings` 결과를
  * 그대로 쓰고, `top3: []`(로딩 실패 포함)이면 시상대를 비워 보여준다(틀린 우승팀을
  * 보여주는 것보다 안전).
  *
@@ -156,11 +155,17 @@ function useMultiGroupLeagueTopThree(
     v1Get<V1LeagueOverallStandingsResponse>(`/tournaments/${tournamentId}/standings/overall`)
       .then((data) => {
         if (cancelled) return;
+        const positions = new Map(data.standings.map(row => [row.teamId, row.position]));
+        const shared = new Map<string, number>();
+        for (const group of data.tieBreakGroups ?? []) {
+          const ranks = group.teamIds.map(id => positions.get(id)).filter((rank): rank is number => rank != null);
+          if (ranks.length) for (const id of group.teamIds) shared.set(id, Math.min(...ranks));
+        }
         const ranked = data.standings
-          .filter((s): s is typeof s & { position: number } => s.position !== null && s.position <= 3)
+          .filter((s): s is typeof s & { position: number } => s.position !== null)
           .sort((a, b) => a.position - b.position)
-          .map((s) => ({ pos: s.position, name: s.teamName }));
-        setResult({ top3: ranked, championCount: Math.max(data.champions.length, 1) });
+          .map((s) => ({ pos: (s.teamId && shared.get(s.teamId)) || s.position, name: s.teamName }));
+        setResult({ top3: ranked, championCount: Math.max(data.champions?.length ?? 0, 1) });
       })
       .catch(() => {
         if (!cancelled) setResult({ top3: [], championCount: 1 });
@@ -191,8 +196,8 @@ function AwardsPodium({
   const podiumSlots: AwardPodiumSlot[] = [];
   if (champions.length > 0) podiumSlots.push({ pos: 1, name: champions.map((c) => c.name).join(' · ') });
   for (const pos of [2, 3] as const) {
-    const row = top3.find((t) => t.pos === pos);
-    if (row) podiumSlots.push({ pos, name: row.name });
+    const names = top3.filter(t => t.pos === pos).map(t => t.name);
+    if (names.length) podiumSlots.push({ pos, name: names.join(' · ') });
   }
 
   return (
@@ -207,6 +212,17 @@ function AwardsPodium({
         </p>
       ) : null}
       <AwardPodium slots={podiumSlots} label="최종 시상대" />
+      {top3.some(row => row.pos > 3) && (
+        <ol className="mx-auto mt-3 grid max-w-xl gap-2" aria-label="4위 이하 최종 순위">
+          {top3.filter(row => row.pos > 3).map(row => (
+            <li key={row.pos + ':' + row.name} className="relative isolate flex gap-3 px-4 py-2">
+              <span aria-hidden="true" className="absolute inset-y-0 left-0 -z-10 rounded-lg bg-[var(--surface-soft)]"
+                style={{ width: `${4 / row.pos * 100}%` }} />
+              <strong>{row.pos}위</strong> {row.name}
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }
@@ -219,7 +235,7 @@ function hasPrizeData(tournament: V1TournamentDetail): boolean {
 
 function getTrackTopThree(tournament: V1TournamentDetail, track: string): Array<{ pos: number; name: string }> {
   const groups = tournament.groups.filter((group) => group.bracketTrack === track);
-  if (tournament.stagePlan && groups.some(g => g.phase === 'group')) return getTopThree({ ...tournament, stagePlan: null, format: 'league', groups });
+  if (tournament.stagePlan && groups.some(g => g.phase === 'group')) return getAwardRankings({ ...tournament, stagePlan: null, format: 'league', groups });
   const fixtureByPhase = (phase: string) => {
     const groupIds = new Set(groups.filter((group) => group.phase === phase).map((group) => group.id));
     return tournament.fixtures.find((fixture) => groupIds.has(fixture.groupId ?? '') && fixture.result !== null);
@@ -1029,7 +1045,7 @@ function NotCompletedNotice({ status }: { status: string }) {
 function AwardsPageContent({ tournament }: { tournament: V1TournamentDetail }) {
   const isCompleted = tournament.status === 'completed';
   const isMultiGroupLeague = isLeagueCompetition(tournament) && tournament.groups.length > 1;
-  // 정규 리그 단일 시즌(거울 행)도 다조와 같은 이유로 getTopThree가 답을 못 낸다 —
+  // 정규 리그 단일 시즌(거울 행)도 다조와 같은 이유로 getAwardRankings가 답을 못 낸다 —
   // groups·fixtures가 항상 []이기 때문이다(위 useMultiGroupLeagueTopThree 주석 참조).
   const isLeagueMirror = tournament.kind === 'regular_league';
   const needsOverallStandings = isMultiGroupLeague || isLeagueMirror;
@@ -1039,12 +1055,17 @@ function AwardsPageContent({ tournament }: { tournament: V1TournamentDetail }) {
   // 2026-09-16)의 시상대판.
   const championCount = needsOverallStandings ? (overall?.championCount ?? 1) : 1;
   const isCoChampion = championCount > 1;
-  // 다조·거울 리그는 getTopThree가 fail-closed로 []을 낸다 — 통합 순위 override(overall)가
+  // 다조·거울 리그는 getAwardRankings가 fail-closed로 []을 낸다 — 통합 순위 override(overall)가
   // 도착하기 전(null)에도 틀린 우승팀 대신 빈 시상대를 보여준다(로딩 중 깜빡임보다 안전).
-  const rawTop3 = isCompleted ? (needsOverallStandings ? (overall?.top3 ?? []) : getTopThree(tournament)) : [];
+  const rawTop3 = isCompleted ? (needsOverallStandings ? (overall?.top3 ?? []) : getAwardRankings(tournament)) : [];
   const top3 = isCoChampion
     ? rawTop3.map((row) => (row.pos <= championCount ? { ...row, pos: 1 } : row))
     : rawTop3;
+  function visibleRanks(rows: typeof top3, track?: string) {
+    const prizes = tournament.awardSets?.find(set => set.bracketTrack === track)?.prizeBreakdown ?? tournament.prizeBreakdown;
+    const limit = finalRankingDisplayLimit(tournament.finalRankingLimit, parsePrizeRows(prizes ?? ''));
+    return rows.filter(row => row.pos <= limit);
+  }
   const hasTrackPrizeData = tournament.awardSets?.some((set) => set.prizeSummary?.trim() || (set.prizePool !== null && set.prizePool !== undefined) || set.prizeBreakdown?.trim()) ?? false;
   const showPrizeColumn = isCompleted && (hasPrizeData(tournament) || hasTrackPrizeData);
   const isSplitBracket = tournament.groups.some((group) => Boolean(group.bracketTrack && group.bracketTrack !== 'overall'));
@@ -1091,7 +1112,7 @@ function AwardsPageContent({ tournament }: { tournament: V1TournamentDetail }) {
             <section key={podium.track} aria-label={`${podium.label} 시상 결과`} style={{ marginBottom: 20 }}>
               <h3 className="tm-hub-section-title">{podium.label} 시상 결과</h3>
               <Card pad={16}>
-                <AwardsPodium top3={podium.rows} />
+                <AwardsPodium top3={visibleRanks(podium.rows, podium.track)} />
               </Card>
             </section>
           ))}
@@ -1103,7 +1124,7 @@ function AwardsPageContent({ tournament }: { tournament: V1TournamentDetail }) {
           <section style={{ marginBottom: 20 }}>
             <h3 className="tm-hub-section-title">시상 결과</h3>
             <Card pad={16}>
-              <AwardsPodium top3={top3} />
+              <AwardsPodium top3={visibleRanks(top3)} />
             </Card>
           </section>
         </div>

@@ -71,6 +71,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'tournament.bracket.result.record': '경기 결과 입력',
   'tournament.bracket.standings.recalculate': '순위 재계산',
   'tournament.stages.confirm_ranks': '단계 팀 순위 확정',
+  'tournament.bracket.workbook.create': '엑셀로 대진 생성',
   'tournament.bracket.template.apply': '대진 템플릿 적용',
   // 대회 — 공지
   'tournament_announcement.create': '공지 작성',

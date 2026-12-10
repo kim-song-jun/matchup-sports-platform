@@ -6538,6 +6538,33 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   color: var(--text-body);
 }
 
+.tm-my-cal-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: auto;
+  margin-left: var(--spacing-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-circle);
+  background: transparent;
+  color: var(--text-body);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tm-my-cal-help-panel {
+  display: grid;
+  gap: var(--spacing-2);
+  margin-bottom: var(--spacing-3);
+  padding: var(--spacing-3);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted, rgba(127, 127, 127, 0.1));
+}
+
 .tm-team-cal-legend li {
   display: inline-flex;
   align-items: center;

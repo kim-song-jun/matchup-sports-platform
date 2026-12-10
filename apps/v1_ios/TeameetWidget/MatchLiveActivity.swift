@@ -41,7 +41,7 @@ private func fadedColon(_ score: WidgetModel.Score?, gap: String = " ") -> Text 
     return Text("\(score.mine)") + Text("\(gap):\(gap)").foregroundColor(.white.opacity(0.4)) + Text("\(score.opponent)")
 }
 
-/// 윗줄 상태: 경기 중은 빨간 점과 분홍 LIVE, 하프타임·일시정지·지연은 노란 글씨, 종료는 흰 글씨.
+/// 윗줄 상태: 경기 중은 분홍 LIVE(점 없음), 하프타임·일시정지·지연은 노란 글씨, 종료는 흰 글씨.
 @available(iOS 16.2, *)
 struct MatchActivityStatus: View {
     let state: MatchActivityState
@@ -54,7 +54,6 @@ struct MatchActivityStatus: View {
     }
     var body: some View {
         HStack(spacing: 5) {
-            if live { Circle().fill(Color(red: 1, green: 107 / 255, blue: 96 / 255)).frame(width: 7, height: 7).accessibilityHidden(true) }
             Text(stale ? "갱신 지연" : state.status)
         }.font(.system(size: 12, weight: .bold)).foregroundStyle(color).lineLimit(1).fixedSize()
     }

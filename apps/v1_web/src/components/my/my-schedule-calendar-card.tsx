@@ -44,6 +44,8 @@ export function MyScheduleCalendarCard({ now: nowProp }: { /** 시험용 — 오
     return { teamId: item?.teamId ?? '', teamName: item?.teamName ?? null };
   };
   const titleId = useId();
+  const helpId = useId();
+  const [helpOpen, setHelpOpen] = useState(false);
   const listProps = { teamId: '', teamOf, canManageRosters: false, now };
 
   return (
@@ -52,15 +54,32 @@ export function MyScheduleCalendarCard({ now: nowProp }: { /** 시험용 — 오
         <section className="tm-team-cal" aria-labelledby={titleId}>
           <div className="tm-section-title" style={{ alignItems: 'center' }}>
             <h2 id={titleId} className="tm-text-body-lg">내 일정</h2>
+            <button
+              type="button"
+              className="tm-my-cal-help"
+              aria-label="내 일정 설명"
+              aria-expanded={helpOpen}
+              aria-controls={helpId}
+              onClick={() => setHelpOpen((open) => !open)}
+            >
+              ?
+            </button>
             <Link className="tm-team-detail-more-link" href="/my/schedule" aria-label="내 일정 전체 보기">
               전체
               <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
             </Link>
           </div>
+          {helpOpen ? (
+            <div id={helpId} className="tm-my-cal-help-panel" role="note">
+              <p className="tm-text-caption" style={{ margin: 0 }}>
+                내가 속한 모든 팀의 일정을 한 달 단위로 보여줘요. 날짜 아래 점은 일정 종류예요.
+              </p>
+              <Legend />
+            </div>
+          ) : null}
           <div className="tm-my-cal-body">
             <div className="tm-my-cal-col">
               <MonthView selected={selected} today={today} byDate={byDate} onSelect={setSelected} />
-              <Legend />
             </div>
             <div className="tm-my-cal-col">
               {query.isLoading ? (

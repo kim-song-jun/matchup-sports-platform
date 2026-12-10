@@ -2,7 +2,7 @@
  * 웨이브 6(2026-09-04 감사) 회귀 방지:
  * - 오류를 EmptyState(회색 인박스)로 그리던 두 화면이 ErrorState + 재시도를 쓴다.
  * - 목록 카드마다 primary 가 생기던 §14 위반(초대 수락 / 내 매치 세그먼트)이 없다.
- * - 앱 안에서 들어갈 링크가 없던 /my/schedule 이 마이 홈 메뉴에 있다.
+ * - /my/schedule 은 메뉴 행 없이 달력 카드 [전체]로만 간다.
  * - /my/leagues 크롬이 형제 화면과 같아졌다.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -101,9 +101,9 @@ describe('내 매치', () => {
 });
 
 describe('마이 홈 메뉴', () => {
-  it('내 일정 진입 링크가 있다 — 예전엔 URL 직접 입력으로만 닿는 고아 라우트였다', () => {
+  it('내 일정 메뉴 행은 없다 — 마이 홈 달력 카드의 [전체]가 /my/schedule 로 잇는다', () => {
     const hrefs = myHomeModel.sections.flatMap((group) => group.items.map((item) => item.href));
-    expect(hrefs).toContain('/my/schedule');
+    expect(hrefs).not.toContain('/my/schedule');
   });
 });
 

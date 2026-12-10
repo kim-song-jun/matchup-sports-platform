@@ -29,7 +29,7 @@ function fakeExec(over = {}) {
     const table = {
       'docker inspect': () => ({ stdout: over.inspect ?? inspectJson(over), stderr: '' }),
       'logs:teameet_v1_web': () => ({ stdout: '', stderr: over.webLogs ?? '' }),
-      'logs:teameet_v1_api': () => ({ stdout: '', stderr: '' }),
+      'logs:teameet_v1_api': () => ({ stdout: over.apiLogs ?? '', stderr: '' }),
       'logs:teameet_v1_game_operations_worker': () => ({ stdout: '', stderr: '' }),
       // nginx writes access lines to stdout and its error log (the `limiting requests` rejections) to stderr.
       'logs:teameet_nginx': () => ({ stdout: over.nginx ?? [fx.NGINX_OK, fx.NGINX_502].join('\n'), stderr: over.nginxErr ?? '' }),
@@ -64,6 +64,13 @@ test('first pass is a baseline: no restart is invented, every number is read', a
   assert.equal(sample.originCertDays, 42);
   assert.deepEqual(sample.failed, []);
   assert.equal(nextState.containers.web.id, 'WEB1');
+});
+
+test('a storage failure is counted once across overlapping API log reads', async () => {
+  const logs = { apiLogs: '2026-11-20T01:50:47.803569805Z {"event":"error_log_write_failed"}' };
+  const first = await run({}, logs);
+  assert.equal(first.sample.errorLogWriteFailures, 1);
+  assert.equal((await run(first.nextState, logs)).sample.errorLogWriteFailures, 0);
 });
 
 test('11-20 sequence: second pass sees the web restart plus the heap death in its log', async () => {
@@ -192,13 +199,13 @@ test('a clean pass publishes zero-valued counters and a heartbeat', async () => 
   assert.ok(data.every((d) => d.Timestamp === '2026-11-20T01:51:00.000Z'));
 });
 
-test('alpha publishes four metrics: restarts and heap deaths as one total each, no container dimension', async () => {
+test('alpha publishes five metrics: restarts and heap deaths as one total each, no container dimension', async () => {
   const first = await run({}, {}, 'alpha');
   const { sample } = await run(first.nextState, {
     inspect: inspectJson({ webStarted: '2026-11-20T01:53:36Z' }), webLogs: fx.HEAP_FATAL_1,
   }, 'alpha');
   const data = buildMetricData('alpha', sample);
-  assert.deepEqual(data.map((d) => d.MetricName).sort(), ['DiskUsedPct', 'HeapOom', 'Heartbeat', 'Restarts']);
+  assert.deepEqual(data.map((d) => d.MetricName).sort(), ['DiskUsedPct', 'ErrorLogWriteFailures', 'HeapOom', 'Heartbeat', 'Restarts']);
   assert.ok(data.every((d) => !d.Dimensions), 'one series per metric name');
   assert.equal(data.find((d) => d.MetricName === 'Restarts').Value, 1);
   assert.equal(data.find((d) => d.MetricName === 'HeapOom').Value, 1);

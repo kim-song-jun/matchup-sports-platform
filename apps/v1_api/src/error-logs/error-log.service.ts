@@ -107,11 +107,15 @@ export function computeFingerprint(
   statusCode: number | null | undefined,
   route: string,
   message: string,
+  stack?: string | null,
 ): string {
   const normalizedRoute = normalizeForFingerprint(route);
   const normalizedMessage = normalizeForFingerprint(message);
+  const frame = source === 'server' && statusCode != null && statusCode >= 500
+    ? stack?.split('\n').find((line) => /^\s+at\s/.test(line))?.trim()
+    : undefined;
   const raw = `${source}|${statusCode ?? 'null'}|${normalizedRoute}|${normalizedMessage}`;
-  return createHash('sha256').update(raw).digest('hex').slice(0, 32);
+  return createHash('sha256').update(frame ? raw + '|' + frame : raw).digest('hex').slice(0, 32);
 }
 
 function truncateString(value: string, max: number): string {
@@ -173,7 +177,7 @@ export class ErrorLogService {
   record(input: RecordErrorLogInput): void {
     this.persist(input).catch((err: unknown) => {
       this.logger.warn(
-        { err: err instanceof Error ? err.message : String(err) },
+        { event: 'error_log_write_failed', err: err instanceof Error ? err.message : String(err) },
         'V1ErrorLog 적재 실패 — 원본 요청/에러 처리와 무관하게 무시하고 계속 진행함',
       );
     });
@@ -187,7 +191,7 @@ export class ErrorLogService {
     // 지문은 저장되는 값과 같은 기준으로 계산한다 — 마스킹 전 원본으로 해시하면 시크릿이
     // 바뀔 때마다 지문이 갈라져, 정작 저장된 message는 똑같은데 행만 늘어난다.
     const maskedMessage = maskSensitiveText(input.message);
-    const fingerprint = computeFingerprint(input.source, input.statusCode ?? null, maskedRoute, maskedMessage);
+    const fingerprint = computeFingerprint(input.source, input.statusCode ?? null, maskedRoute, maskedMessage, input.stack);
     const windowBucket = computeWindowBucket(now, input.statusCode ?? null);
 
     await this.prisma.v1ErrorLog.upsert({

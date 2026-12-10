@@ -3787,6 +3787,9 @@ export type V1AdminOpsSummary = {
 export type V1AdminMonitoringSummary = {
   /** 최근 24시간에 활동한 에러 그룹 수(lastSeenAt 기준, 발생 총량 아님). */
   errorsLast24h: number;
+  server5xxToday: number;
+  lastServerErrorAt: string | null;
+  lastClientErrorAt: string | null;
   /** 미확인(acknowledgedAt null) 웹 푸시 실패 누적. */
   pushUnacked: number;
   /** 미확인 SMS·인증 실패 누적. */

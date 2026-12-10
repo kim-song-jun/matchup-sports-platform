@@ -38,7 +38,8 @@ const TABS: Tab[] = [
 ];
 
 const SIGNAL_CARDS: SignalCard[] = [
-  { tab: 'errors', label: '에러', caption: '최근 24시간', value: (s) => s.errorsLast24h, alerting: true },
+  { tab: 'errors', label: '서버 5xx 발생', caption: '오늘', value: (s) => s.server5xxToday, alerting: true },
+  { tab: 'errors', label: '오류·경고 그룹', caption: '최근 24시간', value: (s) => s.errorsLast24h, alerting: true },
   { tab: 'push', label: '웹 푸시 실패', caption: '미확인 누적', value: (s) => s.pushUnacked, alerting: true },
   { tab: 'sms', label: 'SMS · 인증 실패', caption: '미확인 누적', value: (s) => s.smsUnacked, alerting: true },
   { tab: 'audit', label: '운영 활동', caption: '오늘', value: (s) => s.auditToday, alerting: false },
@@ -108,14 +109,14 @@ export function MonitoringClient() {
   return (
     <>
       {/* ── 신호 스트립: Option A 모노크롬 5열 통합 카드(클릭 = 해당 탭 + 5번째 로그인 이상 표시 전용) ── */}
-      <div className="tm-content-enter mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px bg-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)]">
+      <div className="tm-content-enter mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)]">
         {SIGNAL_CARDS.map((card) => {
           const count = summary ? card.value(summary) : null;
           const alert = card.alerting && (count ?? 0) > 0;
           const isCurrentTab = activeTab === card.tab;
           return (
             <button
-              key={card.tab}
+              key={card.label}
               type="button"
               onClick={() => handleTabChange(card.tab)}
               aria-label={`${card.label}(${card.caption}): ${count ?? '집계 중'}건 — ${
@@ -184,6 +185,12 @@ export function MonitoringClient() {
           </div>
         </div>
       </div>
+      {summary && (
+        <p className="mb-4 text-sm text-[var(--text-muted)]">
+          마지막 오류 수신 (KST) · 서버 {summary.lastServerErrorAt ? formatAdminKstDateTimeShort(summary.lastServerErrorAt) : '기록 없음'}
+          {' · 브라우저 '}{summary.lastClientErrorAt ? formatAdminKstDateTimeShort(summary.lastClientErrorAt) : '기록 없음'}
+        </p>
+      )}
       {isError && (
         <div className="mb-4 -mt-1">
           <AdminInlineError message="신호 집계를 불러오지 못했어요." onRetry={() => void refetch()} />

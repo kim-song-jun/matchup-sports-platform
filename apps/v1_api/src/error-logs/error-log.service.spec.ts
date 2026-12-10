@@ -8,6 +8,12 @@ describe('normalizeForFingerprint / computeFingerprint', () => {
     expect(a).toBe(b);
   });
 
+  it('distinguishes server failures by stack frame while ignoring per-request exception text', () => {
+    const key = (stack: string) => computeFingerprint('server', 500, '/matches', 'Internal server error', stack);
+    expect(key('Error: a\n    at save (db.js:1:2)')).toBe(key('Error: b\n    at save (db.js:1:2)'));
+    expect(key('Error\n    at save (db.js:1:2)')).not.toBe(key('Error\n    at read (db.js:9:2)'));
+  });
+
   it('normalizes consecutive digits to :n', () => {
     expect(normalizeForFingerprint('/matches/42/join')).toBe('/matches/:n/join');
   });

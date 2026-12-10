@@ -142,6 +142,8 @@ export function useV1LeagueTemplatePreviewExtended(
 export function useV1CreateManualLeagueFixturesExtended(leagueId: string) {
   const base = useV1CreateManualLeagueFixtures(leagueId);
   return {
+    createFromWorkbook: (fixtures: V1CreateManualLeagueFixtureExtendedPayload[], expectedFixtureCount: number) =>
+      base.mutateAsync({ fixtures: fixtures as V1CreateManualLeagueFixturePayload[], expectedFixtureCount }),
     ...base,
     mutate: (
       variables: V1CreateManualLeagueFixtureExtendedPayload[],

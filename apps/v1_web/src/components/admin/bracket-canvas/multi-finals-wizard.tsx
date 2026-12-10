@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AdminButton, AdminDialog } from '@/components/admin';
+import { WorkbookFileButtons } from './workbook-file-buttons';
 import { WizardStepper, type WizardStep } from '@/components/admin/wizard-stepper';
 import { AlertBanner, SectionTitle } from '@/components/v1-ui/primitives';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -197,6 +198,13 @@ function MultiFinalsSetupWizard({ tournamentId, open, onClose, onApplied, mode =
         }
       >
         <div ref={contentRef} className="space-y-4">
+          {server && step !== 3 && <WorkbookFileButtons name="예선·복수 결선" disabled={busy}
+            write={async () => (await import('@/lib/competition-workbook')).finalsWorkbook(tournamentId, server.revision, groups, finals)}
+            read={async book => {
+              const next = (await import('@/lib/competition-workbook')).finalsDraft(book, tournamentId, server.revision, groups, finals, rulesOnly || !editable, rulesOnly);
+              setGroups(next.groups); setFinals(next.finals); setDirty(true); setError(''); api.preview.reset();
+              setStep(rulesOnly ? 1 : 0); setNotice('엑셀 내용을 불러왔어요. 편성과 진출 규칙을 확인하고 저장해 주세요.');
+            }} />}
           <WizardStepper
             steps={wizardSteps}
             currentStep={currentStepperIndex}

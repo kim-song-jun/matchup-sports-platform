@@ -756,3 +756,5 @@ now includes nullable `rulesText`, rendered as operating guidance only when popu
 - Start time remains required: no null/unset operation. Existing direct datetime entry remains available. Shared selector combines presets and actual game starts, uses KST input, and isolates league cache keys from tournament cache keys. Save failures remain visible; a failed post-save refresh is reported separately.
 
 공유 신청 제출·참가 확정에도 [대회 생성·접수 상태 보호](./tournaments.md#생성접수-상태-보호-2026-11-18)를 적용한다. 종료·취소 리그의 새 확정·대기 처리는409이며, 기존 목표 상태의 멱등 읽기는 유지한다.
+
+정규 리그 일정 엑셀은 기존 경기 수정 API와 `POST /api/v1/admin/league-matches/:leagueId/fixtures/manual/batch`를 사용한다. 후자는 선택 입력 `expectedFixtureCount`(0 이상 정수)를 지원한다. 리그 잠금을 획득한 후 삭제되지 않은 경기 수가 다르면 409 LEAGUE_FIXTURES_STALE을 반환한다. 생략한 기존 수동 추가 요청은 이전과 동일하다. 한 파일의 기존 경기 수정은 순차 처리하고 신규 경기 최대 30개는 단일 트랜잭션으로 저장한다.

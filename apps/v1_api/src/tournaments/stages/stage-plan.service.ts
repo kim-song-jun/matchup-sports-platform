@@ -12,7 +12,7 @@ import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
 import { recalculateStandingsInTx, softDeleteTournamentFixtureInTx, deleteTournamentGroupInTx, createEmptyTournamentFixtureInTx, updateTournamentFixtureInTx } from '../tournament-bracket-tx';
 import { planCompetitionStages, stageInvalid, validateStagePlan } from './stage-plan';
 import { computeStageView, loadStageView, loadStageViewSnapshot, type StoredStagePlan } from './stage-view';
-import type { StageAddFixtureDto, StageAssignDto, StageAutomationDto, StageConfirmRankDto, StageFixtureRepairDto, StagePoolRenameDto, StageSixTeamDto, StageStructureDto, StageTieBreakOrderDto, StageVersionDto } from './stage-plan.dto';
+import type { GenerateStageDto, StageAddFixtureDto, StageAssignDto, StageAutomationDto, StageConfirmRankDto, StageFixtureRepairDto, StagePoolRenameDto, StageSixTeamDto, StageStructureDto, StageTieBreakOrderDto, StageVersionDto } from './stage-plan.dto';
 import { STAGE_KEY_PATTERN } from './stage-plan.dto';
 import { loadStageTieBreakView, STAGE_TIE_BREAK_LOCKED_MESSAGE } from './stage-tie-break';
 import { assertValidTieBreakOrder, resolveStageTieBreakOrder, sameTieBreakOrder } from '../competition-config/tournament-tie-break-order';
@@ -39,13 +39,29 @@ export class StagePlanService {
     await this.admins.getTournamentAdmin(user.id, { tournamentId: id });
     return this.prisma.$transaction(async tx => { const t = await this.tournament(tx, id); return { revision: t.stagePlanRevision, ...await loadStageView(tx, id, t.stagePlan as unknown as StoredStagePlan) }; }, { ...options, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
-  async generate(user: V1AuthUser, id: string, dto: StageVersionDto) {
+  async previewWorkbook(user: V1AuthUser, id: string, dto: StageStructureDto) {
+    await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
+    return this.prisma.$transaction(async tx => {
+      const t = await this.tournament(tx, id);
+      this.mutable(t.status);
+      if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
+      const counts = validateStagePlan(dto.plan, t.teamCount);
+      const view = await loadStageView(tx, id, t.stagePlan as unknown as StoredStagePlan);
+      for (const p of view.pools.filter(pool => pool.started)) {
+        const next = dto.plan.stages.flatMap(s => s.pools).find(pool => pool.key === p.key);
+        if (!next || JSON.stringify(next.sources) !== JSON.stringify(p.sources)) return stageInvalid('시작한 편성의 진출 규칙을 변경할 수 없어요.');
+      }
+      return counts;
+    }, { ...options, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+  async generate(user: V1AuthUser, id: string, dto: GenerateStageDto) {
     const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
     return this.prisma.$transaction(async tx => {
       const first = await this.tournament(tx, id); await lockCompetitionForBracketMutationInTx(tx, first);
       const t = await this.tournament(tx, id); this.mutable(t.status);
       if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
-      const config = t.stagePlan as unknown as StoredStagePlan;
+      const previous = t.stagePlan as unknown as StoredStagePlan;
+      const config = dto.plan ? { ...previous, ...dto.plan } : previous;
       validateStagePlan(config, t.teamCount);
       if (await tx.v1TournamentGroup.count({ where: { tournamentId: id } }) || await tx.v1TournamentMatchDetails.count({ where: { tournamentId: id, teamMatch: { deletedAt: null } } })) throw new ConflictException({ code: 'BRACKET_NOT_EMPTY', message: '이미 생성된 대진이 있어요. 기존 경기와 일정은 유지해요.' });
       if (!t.competitionConfigVersionId) return stageInvalid('대회 경기 규칙을 먼저 저장해 주세요.');

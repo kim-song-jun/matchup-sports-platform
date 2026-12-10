@@ -157,7 +157,7 @@ function useMultiGroupLeagueTopThree(
         if (cancelled) return;
         const positions = new Map(data.standings.map(row => [row.teamId, row.position]));
         const shared = new Map<string, number>();
-        for (const group of data.tieBreakGroups) {
+        for (const group of data.tieBreakGroups ?? []) {
           const ranks = group.teamIds.map(id => positions.get(id)).filter((rank): rank is number => rank != null);
           if (ranks.length) for (const id of group.teamIds) shared.set(id, Math.min(...ranks));
         }
@@ -165,7 +165,7 @@ function useMultiGroupLeagueTopThree(
           .filter((s): s is typeof s & { position: number } => s.position !== null)
           .sort((a, b) => a.position - b.position)
           .map((s) => ({ pos: (s.teamId && shared.get(s.teamId)) || s.position, name: s.teamName }));
-        setResult({ top3: ranked, championCount: Math.max(data.champions.length, 1) });
+        setResult({ top3: ranked, championCount: Math.max(data.champions?.length ?? 0, 1) });
       })
       .catch(() => {
         if (!cancelled) setResult({ top3: [], championCount: 1 });

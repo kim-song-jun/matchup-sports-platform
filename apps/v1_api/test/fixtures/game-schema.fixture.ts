@@ -631,7 +631,7 @@ export const gameSchemaSourceManifest = {
   // 2026-12-07: additive V1TeamRecruitment (20261207110000_v1_team_recruitments); historical game migration unchanged.
   // 2026-12-07: additive V1Tournament.scoreboardDisplayOptions (20261207140000_v1_tournament_scoreboard_display_options); historical game migration unchanged.
   // 2026-12-07: additive V1TeamDuesCharge + V1TeamDuesBill (20261207150000_v1_team_dues_bills); historical game migration unchanged.
-  schema: '8b6ec2b732047fdc2d7a440e2f55c13e2ba41b6714987d6dc734c78b88bf41c6',
+  schema: '60c73a5f4f6347fffde39e3cecccaf8164e5576f603292f147b8fee57723f062',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

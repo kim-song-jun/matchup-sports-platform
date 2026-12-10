@@ -448,6 +448,23 @@ describe('AwardsPageClient — 정규 리그 거울 행(kind=regular_league)의 
     });
   });
 
+  it('renders a multi-group tournament podium from the tournament standings response', async () => {
+    v1GetMock.mockResolvedValueOnce({
+      standings: [{ ...overallStandingsWithChampion('team', 'Combined champion').standings[0],
+        teamId: undefined, registrationId: 'registration-1' }],
+      progress: emptyOverallStandings.progress,
+      magicNumber: null,
+      recalculatedAt: null,
+    });
+    awardsApiMocks.useV1Tournament.mockReturnValue({
+      data: makeCompletedTournament({ kind: 'tournament', format: 'league',
+        groups: [{ id: 'a', standings: [] }, { id: 'b', standings: [] }] as V1TournamentDetail['groups'] }),
+      isLoading: false, isError: false,
+    });
+    const { container } = render(<AwardsPageClient tournamentId="tournament-1" />);
+    await waitFor(() => expect(container).toHaveTextContent('Combined champion'));
+  });
+
   it.each([null, 4])('팀 시상 기준 또는 직접 지정으로 공동 4위를 모두 표시한다 (%s)', async (manual) => {
     const standings = Array.from({ length: 6 }, (_, i) => ({
       ...overallStandingsWithChampion('team', '팀').standings[0],

@@ -38,6 +38,7 @@ final class LiveActivityUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         attach(springboard.screenshot(), name: "activity-system-expanded")
         app.activate()
+        Thread.sleep(forTimeInterval: 2) // 펼친 아일랜드가 닫히기 전에 누르면 탭이 먹지 않는다.
         let update = app.buttons["update-activity-sample"]
         if !update.isHittable { app.scrollViews.firstMatch.swipeUp() }
         update.tap()

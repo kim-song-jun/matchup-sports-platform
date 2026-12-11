@@ -16,6 +16,7 @@ export function liveActivityContentState(game: WidgetLiveGame, now: Date): Recor
     score: game.score,
     penalties: game.penalties,
     period: game.period,
+    stats: game.stats,
     updatedAt: now.getTime(),
     endedAt: game.endedAt?.getTime() ?? null,
   };

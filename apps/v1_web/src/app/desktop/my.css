@@ -173,6 +173,7 @@
 
   /* 달 이동을 [‹ 2026년 12월 ›]로 가운데에 모은다. */
   .tm-my-month .tm-team-cal-nav {
+    position: relative;
     justify-content: center;
   }
 
@@ -184,8 +185,13 @@
     order: -1;
   }
 
+  /* [오늘]은 흐름에서 빼 오른쪽에 둔다 — 생겼다 사라져도 ‹ › 자리가 밀리지 않는다. */
   .tm-my-month .tm-team-cal-today {
-    order: 1;
+    position: absolute;
+    right: 0;
+    inset-block: 0;
+    margin-block: auto;
+    height: fit-content;
   }
 }
 

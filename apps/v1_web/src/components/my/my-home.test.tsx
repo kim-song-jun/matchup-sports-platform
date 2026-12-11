@@ -84,6 +84,17 @@ describe('마이 첫 화면', () => {
     expect(screen.queryByRole('heading', { name: /지금 처리할 것/ })).not.toBeInTheDocument();
   });
 
+  it('넓은 화면에서는 처리할 것이 없어도 그 자리에 없다고 알린다', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 1024px)', addEventListener: () => {}, removeEventListener: () => {},
+    }));
+
+    render(<MyHomePageClient />);
+
+    expect(screen.getByText('지금 처리할 것이 없어요')).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   it('「지금 처리할 것」은 급한 순으로 3개만 보이고, 더보기로 나머지를 펼친다', () => {
     apiMocks.useV1AuthMe.mockReturnValue({ data: { verification: { phoneVerified: false } } });
     apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: { items: [{ invitationId: 'i1', team: { name: '서초 유나이티드' } }] } });

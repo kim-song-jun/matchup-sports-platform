@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { CalendarDays, Award,
+  BarChart3,
   Bell,
   ClipboardList,
   Crown,
@@ -16,7 +17,6 @@ import { CalendarDays, Award,
   Plus,
   Send,
   Settings,
-  ShieldAlert,
   ShieldCheck,
   Smartphone,
   Star,
@@ -34,9 +34,11 @@ import { Card, EmptyState, ErrorState, KPIStat, ListItem } from '@/components/v1
 import { MyPlayerCardSection, useMyPlayerCardAbsent } from './my-player-card-section';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
-import { PendingReviewsCard } from '@/components/tournaments/pending-review-card';
+import { NotificationBellLink } from '@/components/v1-ui/notification-bell';
+import { MyTodoSection } from './my-todo-section';
 import { MyScheduleCalendarCard } from './my-schedule-calendar-card';
 import type {
+  MyActivityViewModel,
   MyHomeViewModel,
   MyInvitationsViewModel,
   MyJoinApplicationItem,
@@ -80,12 +82,25 @@ const MENU_ICON_MAP: Record<string, React.ComponentType<LucideProps>> = {
 };
 
 export function MyHomePageView({ model }: { model: MyHomeViewModel }) {
-
-  // 셸 승격(U36): title/activeTab/centerTitle은 route-chrome/fragments/my-home.ts의 정적
-  // 테이블로 옮겼다. hasNewNotification만 model(런타임 상태) 의존이라 여기서 override로
-  // 밀어넣는다(§0.4-3).
-  useShellOverride({ hasNewNotification: model.hasNewNotification });
-  const cardAbsent = useMyPlayerCardAbsent(model.user.userId, model.playerCardSlot);
+  // 셸 승격(U36): title/activeTab은 route-chrome/fragments/my-home.ts의 정적 테이블에 있다.
+  // 알림 점과 상단 버튼(알림·설정)만 여기서 override로 밀어넣는다(§0.4-3).
+  useShellOverride({
+    hasNewNotification: model.hasNewNotification,
+    topbarActions: (
+      <>
+        <NotificationBellLink className="tm-btn tm-btn-icon tm-btn-ghost" forceUnread={model.hasNewNotification} prefetch={false} />
+        <Link className="tm-btn tm-btn-icon tm-btn-ghost" href="/my/settings" aria-label="설정">
+          <Settings size={21} strokeWidth={2} aria-hidden="true" />
+        </Link>
+      </>
+    ),
+  });
+  const shortcuts = [
+    { label: '채팅', href: '/chat', Icon: MessageCircle, badge: model.chatBadge, badgeLabel: `답장을 기다리는 컨택 ${model.chatBadge}건` },
+    { label: '내 팀', href: '/my/teams', Icon: Users, badge: 0 },
+    { label: '내 활동', href: '/my/activity', Icon: BarChart3, badge: model.invitationBadge, badgeLabel: `받은 초대 ${model.invitationBadge}건` },
+    { label: '선수 카드', href: '/my/player-card', Icon: Award, badge: 0 },
+  ];
 
   return (
     <>
@@ -94,90 +109,95 @@ export function MyHomePageView({ model }: { model: MyHomeViewModel }) {
         {model.emailVerifyNudgeUserId ? (
           <EmailVerifyBanner userId={model.emailVerifyNudgeUserId} className="tm-my-top-notice" />
         ) : null}
-        {/* Mobile layout: flat stack (unchanged) */}
-        {/* Desktop layout: 2-column via tm-my-desktop-layout */}
         <div className="tm-my-desktop-layout">
-          {/* LEFT sticky: profile identity */}
           <div className="tm-my-desktop-sidebar">
-            {/* 내 선수 카드 (Task 155). 카드가 곧 프로필이라 카드 아래 프로필 박스를 두지 않는다
-                (2026-09-26 B안): 공개 프로필 보기는 카드 버튼 줄, 프로필 수정·로그인 방식·본인인증은
-                '설정·문의' 메뉴가 맡는다. */}
-            {model.user.userId !== null ? (
-              <MyPlayerCardSection
-                userId={model.user.userId}
-                displayName={model.user.name}
-                profileImageUrl={model.user.profileImageUrl ?? null}
-                slot={model.playerCardSlot}
-              />
+            {model.userId !== null ? (
+              <Link className="tm-my-profile-row tm-pressable" href={`/users/${encodeURIComponent(model.userId)}`}>
+                <UserAvatar imageUrl={model.profileImageUrl} size={48} />
+                <span className="tm-my-row-body">
+                  <span className="tm-text-body-lg">{model.name}</span>
+                  <span className="tm-text-caption">{model.meta}</span>
+                </span>
+                <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
+              </Link>
             ) : null}
-            {/* 활동 1카드. 카드가 없는 사용자(숨김·조회 실패)에게만 신원 블록을 앞에 둔다 --
-                그때는 이것이 유일한 신원 표시다. */}
-            <Card pad={16}>
-              {model.user.userId !== null && cardAbsent ? (
-                <>
-                <h2 className="tm-text-body-lg">프로필</h2>
-                <div className="tm-my-account-block">
-                  <UserAvatar imageUrl={model.user.profileImageUrl} size={52} className="tm-my-avatar tm-my-account-avatar" />
-                  <div className="tm-my-account-name">{model.user.name}</div>
-                  <div className="tm-my-account-meta">
-                    {model.user.handle} · {model.user.region} · {model.user.genderLabel}
-                  </div>
-                  {model.user.loginMethod || model.phoneVerified ? (
-                    <div className="tm-my-account-badges">
-                      {model.user.loginMethod ? (
-                        <span
-                          className="tm-badge tm-badge-grey"
-                          style={model.user.loginMethodProvider === 'kakao'
-                            ? { background: 'var(--kakao-yellow)', color: 'var(--static-black)' }
-                            : undefined}
-                        >
-                          {model.user.loginMethod}
-                        </span>
-                      ) : null}
-                      {model.phoneVerified ? (
-                        <span className="tm-badge tm-badge-grey" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <ShieldCheck size={12} strokeWidth={2.5} aria-hidden="true" />
-                          본인인증 완료
-                        </span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  <div className="tm-my-account-actions">
-                    <Link
-                      className="tm-btn tm-btn-sm tm-btn-neutral"
-                      href={`/users/${encodeURIComponent(model.user.userId)}`}
-                    >
-                      내 프로필
-                    </Link>
-                    <Link className="tm-btn tm-btn-sm tm-btn-neutral" href="/my/profile/edit">프로필 수정</Link>
-                  </div>
-                </div>
-                <div className="tm-my-activity-divider" />
-                </>
-              ) : null}
-              {/* 활동 -- 전체 활동과 이번 달을 한 묶음으로(사용자 확정 2026-08-26).
-                  둘 사이는 선 없이 간격으로만 가른다: 같은 "내 숫자"인데 선을 그으면
-                  위 계정 블록과의 경계(진짜 성격이 바뀌는 자리)와 무게가 같아진다. */}
-              <h2 className="tm-text-body-lg">활동</h2>
-              <div className="tm-my-profile-stats">{model.user.stats.map((stat) => <KPIStat key={stat.label} {...stat} />)}</div>
-              <div className="tm-my-monthly">{model.user.monthly.map((stat) => <KPIStat key={stat.label} {...stat} />)}</div>
-            </Card>
-            {model.phoneVerified === false ? <PhoneVerificationCallout /> : null}
-          </div>
-          {/* RIGHT: menu sections */}
-          <div className="tm-my-desktop-main">
-            {/* 남은 후기(경기 후기 + 대회 후기)를 한 카드로 모아 안내한다. 남은 게 없으면 null.
-                (기존 주석은 스태프 배정 얘기였는데 이 컴포넌트와 무관한 잔재라 함께 정리했다.) */}
-            <PendingReviewsCard />
-            {model.user.userId !== null ? <MyScheduleCalendarCard /> : null}
-            <div className="tm-my-desktop-menu-grid">
-              {model.sections.map((section) => <MenuSection key={section.title} section={section} />)}
+            <nav className="tm-my-shortcuts" aria-label="바로가기">
+              {shortcuts.map(({ label, href, Icon, badge, badgeLabel }) => (
+                <Link key={href} className="tm-my-shortcut tm-pressable" href={href}>
+                  <span className="tm-my-shortcut-icon" aria-hidden="true"><Icon size={20} strokeWidth={1.75} /></span>
+                  <span>{label}</span>
+                  {badge ? <span className="tm-my-shortcut-badge tab-num" aria-label={badgeLabel}>{badge}</span> : null}
+                </Link>
+              ))}
+            </nav>
+            {/* 데스크톱에는 모바일 상단 바가 없어 설정 버튼을 여기 둔다. */}
+            <div className="tm-show-desktop">
+              <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href="/my/settings">설정</Link>
             </div>
-            {/* 로그아웃은 계정 설정(/my/settings) 한 곳에만 둔다. */}
+          </div>
+          <div className="tm-my-desktop-main">
+            {model.userId !== null ? (
+              <>
+                <MyTodoSection phoneVerified={model.phoneVerified} />
+                <MyScheduleCalendarCard />
+              </>
+            ) : null}
           </div>
         </div>
       </div>
     </>
+  );
+}
+
+export function MyActivityPageView({ model }: { model: MyActivityViewModel }) {
+  const [inbox, ...rest] = model.sections;
+  return (
+    <div className="tm-my-shell tm-content-enter">
+      <div className="tm-my-settings-desktop">
+        <div className="tm-desktop-page-head tm-show-desktop">
+          <AppBackLink className="tm-desktop-back" fallbackHref="/my">
+            <ChevronLeftIcon size={22} strokeWidth={2.5} />
+          </AppBackLink>
+          <h1 className="tm-text-heading">내 활동</h1>
+        </div>
+        {inbox ? <MenuSection section={inbox} /> : null}
+        <Card pad={16}>
+          <div className="tm-my-activity-stats">{model.stats.map((stat) => <KPIStat key={stat.label} {...stat} />)}</div>
+        </Card>
+        {rest.map((section) => <MenuSection key={section.title} section={section} />)}
+      </div>
+    </div>
+  );
+}
+
+export function MyPlayerCardPageView({ userId, name, profileImageUrl, slot }: {
+  userId: string;
+  name: string;
+  profileImageUrl: string | null;
+  slot?: { hidden: boolean; shape: 'rect' | 'shield' };
+}) {
+  const absent = useMyPlayerCardAbsent(userId, slot);
+  return (
+    <div className="tm-my-shell tm-content-enter">
+      <div className="tm-my-settings-desktop">
+        <div className="tm-desktop-page-head tm-show-desktop">
+          <AppBackLink className="tm-desktop-back" fallbackHref="/my">
+            <ChevronLeftIcon size={22} strokeWidth={2.5} />
+          </AppBackLink>
+          <h1 className="tm-text-heading">선수 카드</h1>
+        </div>
+        {absent ? (
+          <EmptyState
+            title="선수 카드가 보이지 않아요"
+            sub="카드를 숨겼다면 설정에서 다시 켤 수 있어요."
+            cta="선수 카드 설정"
+            ctaHref="/my/settings/player-card"
+          />
+        ) : (
+          <MyPlayerCardSection userId={userId} displayName={name} profileImageUrl={profileImageUrl} slot={slot} />
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -508,10 +528,7 @@ export function LegalPageView({ model: _model }: { model: SettingsViewModel }) {
 
 function MenuSection({ section }: { section: MyMenuSection }) {
   return (
-    // data-primary 는 모바일에서 이 섹션을 카드 바로 아래로 끌어올리는 CSS 훅이다
-    // (globals.css, order). :nth-child 로 잡을 수 없다 -- 인증 안내·스태프 섹션·후기
-    // 배너가 조건부라 앞선 형제 수가 사용자마다 다르다.
-    <section data-primary={section.primary ? 'true' : undefined}>
+    <section>
       <h2 className="tm-my-section-label">{section.title}</h2>
       <Card pad={0}>
         {section.items.map((item) => {
@@ -534,7 +551,6 @@ function MenuSection({ section }: { section: MyMenuSection }) {
                   {item.badge ? (
                     <span className="tm-badge tm-badge-blue" aria-label={item.badgeLabel ?? `${item.badge}건`}>{item.badge}</span>
                   ) : null}
-                  {item.tag ? <MenuItemTag tag={item.tag} /> : null}
                 </span>
                 {item.sub ? <span className="tm-text-caption" style={{ marginTop: 2, display: 'block' }}>{item.sub}</span> : null}
               </span>
@@ -544,16 +560,6 @@ function MenuSection({ section }: { section: MyMenuSection }) {
         })}
       </Card>
     </section>
-  );
-}
-
-function MenuItemTag({ tag }: { tag: NonNullable<MyMenuItem['tag']> }) {
-  const Icon = MENU_ICON_MAP[tag.icon];
-  return (
-    <span className="tm-badge tm-badge-grey" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-      {Icon ? <Icon size={12} strokeWidth={2.5} aria-hidden="true" /> : null}
-      {tag.label}
-    </span>
   );
 }
 
@@ -607,45 +613,6 @@ function MyTeamCard({ team }: { team: MyTeam }) {
   );
 }
 
-
-/**
- * 마이페이지의 본인인증 진입점.
- * 홈 배너 말고도 여기서 항상 인증을 시작할 수 있어야 한다 — 인증 전에는 신청·등록이 전부
- * 막히는데, 진입점이 홈에만 있으면 사용자는 막힌 화면에서 되돌아갈 곳을 찾지 못한다.
- */
-function PhoneVerificationCallout() {
-  return (
-    <Card pad={16} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-      <span
-        aria-hidden="true"
-        style={{
-          flexShrink: 0,
-          width: 36,
-          height: 36,
-          borderRadius: 10,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--orange-soft)',
-          color: 'var(--orange700)',
-        }}
-      >
-        <ShieldAlert size={18} strokeWidth={2} />
-      </span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="tm-text-label">휴대폰 본인인증이 필요해요</div>
-        <div className="tm-text-caption" style={{ marginTop: 2 }}>인증해야 대회 신청·팀 활동을 할 수 있어요.</div>
-      </div>
-      <Link
-        className="tm-btn tm-btn-sm tm-btn-primary"
-        style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-        href={buildPhoneVerifyHref('/my')}
-      >
-        인증하기
-      </Link>
-    </Card>
-  );
-}
 
 /**
  * 계정 설정의 휴대폰 행. 번호만 보여주면 미인증 계정도 정상으로 보이는데, 실제로는 그 상태에서

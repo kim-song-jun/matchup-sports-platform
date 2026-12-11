@@ -18,8 +18,7 @@
  * Those modifiers only add scoped rules inside @media (min-width:1024px). */
 .tm-my-desktop-layout,
 .tm-my-desktop-sidebar,
-.tm-my-desktop-main,
-.tm-my-desktop-menu-grid {
+.tm-my-desktop-main {
   display: contents;
 }
 
@@ -102,54 +101,6 @@
     display: grid;
     gap: 20px;
     min-width: 0;
-  }
-
-  /* Profile head: reset negative margins that exist for the mobile "bleed"
-     effect — on desktop the section sits inside a card, not edge-to-edge. */
-  .tm-my-desktop-sidebar .tm-my-profile-head {
-    margin: 0;
-    border-radius: var(--radius-container);
-    /* 페이지 배경(--bg) 위 --grey50 한 단계 — main과 동일
-       (globals.css .tm-my-profile-head와 동일 근거). 경계는 모바일 변형과 같은
-       --border(grey200) — main의 grey100은 grey50 배경 위에서 ~1.03:1로 보이지 않는다. */
-    border: 1px solid var(--border);
-    background: var(--grey50);
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 20px;
-  }
-
-  .tm-my-desktop-sidebar .tm-my-home-profile-head::before {
-    display: none;
-  }
-
-  /* Avatar: slightly larger on desktop for visual weight. */
-  .tm-my-desktop-sidebar .tm-my-avatar {
-    width: 72px;
-    height: 72px;
-    font-size: var(--font-size-heading); /* 24px — R-T2 토큰, 구 28px */
-    border-radius: var(--radius-hero);
-  }
-
-  /* Stats strip: 이제 Card(border/radius/padding 내장) 안에 있으므로 독립 스타일 불필요.
-   * KPIStat 간격만 조정해 Card 내부 리듬을 유지함. */
-  .tm-my-desktop-sidebar .tm-my-profile-stats {
-    margin: 8px 0 0;
-  }
-
-  .tm-my-desktop-sidebar .tm-my-profile-stats > div {
-    padding: 4px 8px;
-  }
-
-  /* Monthly activity card: no extra overrides needed — .tm-card is fine. */
-
-  /* Menu sections on the right: 2-col grid when there are 2+ sections.
-     Override the mobile display:contents. */
-  .tm-my-desktop-menu-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px;
   }
 
   /* Desktop page heading: use the shared .tm-desktop-page-head + .tm-desktop-back

@@ -9,7 +9,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { queryImageBySrc } from '@/test/next-image';
 import { MyInvitationsPageView, MyMatchesPageView } from './my-page';
-import { myHomeModel } from './my.view-model';
 import { resolveRouteChrome } from '@/lib/route-chrome';
 
 vi.mock('next/navigation', async (importOriginal) => ({
@@ -97,13 +96,6 @@ describe('내 매치', () => {
     rerender(<MyMatchesPageView model={base} />);
     expect(queryImageBySrc(container, '/illustrations/matches-empty-640.webp')).not.toBeNull();
     expect(container.querySelector('a.tm-btn-primary[href="/matches"]')).not.toBeNull();
-  });
-});
-
-describe('마이 홈 메뉴', () => {
-  it('내 일정 메뉴 행은 없다 — 마이 홈 달력 카드의 [전체]가 /my/schedule 로 잇는다', () => {
-    const hrefs = myHomeModel.sections.flatMap((group) => group.items.map((item) => item.href));
-    expect(hrefs).not.toContain('/my/schedule');
   });
 });
 

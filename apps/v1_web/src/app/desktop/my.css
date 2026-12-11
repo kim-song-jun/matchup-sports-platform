@@ -105,6 +105,88 @@
 
   /* Desktop page heading: use the shared .tm-desktop-page-head + .tm-desktop-back
      primitives from _shell.css. JSX already uses those class names directly. */
+
+  /* 마이 첫 화면: 윗줄은 [프로필·바로가기·설정 | 지금 처리할 것], 아랫줄은 월 달력이 두 열을 다 쓴다. */
+  .tm-my-home-shell .tm-my-desktop-layout {
+    grid-template-columns: 380px minmax(0, 1fr);
+    gap: 28px 40px;
+  }
+
+  /* 높이는 「지금 처리할 것」 제목 32px + 세 줄(56px)과 구분선 — 설정 버튼 아래가 셋째 줄 아래와 맞는다. */
+  .tm-my-home-shell .tm-my-desktop-sidebar {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: static;
+    height: 202px;
+  }
+
+  .tm-my-home-shell .tm-my-desktop-main {
+    display: contents;
+  }
+
+  /* [N개 더보기]를 제목 오른쪽에 올려 세 줄 아래 높이를 늘리지 않는다. */
+  .tm-my-todo {
+    position: relative;
+  }
+
+  .tm-my-todo .tm-my-todo-more {
+    position: absolute;
+    top: -6px;
+    right: 0;
+    width: auto;
+    margin: 0;
+  }
+
+  .tm-my-month {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .tm-my-month .tm-team-detail-more-link {
+    margin-left: auto;
+  }
+
+  .tm-my-month-body {
+    display: grid;
+    grid-template-columns: minmax(0, 63fr) minmax(0, 37fr);
+    gap: 32px;
+    margin-top: 16px;
+  }
+
+  .tm-my-month-side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    padding-left: 32px;
+    border-left: 1px solid var(--grey100);
+  }
+
+  .tm-my-month-side h3 {
+    margin: 0;
+  }
+
+  .tm-my-month-side .tm-my-month-today {
+    color: var(--blue700);
+  }
+
+  /* 달 이동을 [‹ 2026년 12월 ›]로 가운데에 모은다. */
+  .tm-my-month .tm-team-cal-nav {
+    justify-content: center;
+  }
+
+  .tm-my-month .tm-team-cal-nav-buttons {
+    display: contents;
+  }
+
+  .tm-my-month .tm-team-cal-nav [aria-label='이전 달'] {
+    order: -1;
+  }
+
+  .tm-my-month .tm-team-cal-today {
+    order: 1;
+  }
 }
 
 /* ─── /my/profile/edit: form centered ~600px ────────────────────────────────

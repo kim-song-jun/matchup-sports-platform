@@ -22,6 +22,8 @@ import {
 } from '@/components/teams/team-schedule-calendar.model';
 import { attendanceStatusLabel } from '@/components/team-schedules/team-schedules.view-model';
 import { TeamParticipationSkeleton } from '@/components/teams/team-detail-profile';
+import { MyScheduleMonthCard } from './my-schedule-month-card';
+import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1MySchedule } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
 
@@ -32,8 +34,14 @@ const SWIPE_PX = 40;
 
 const monthDay = (dateKey: string) => `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8))}`;
 
-/** 마이페이지의 주간 일정 — 내가 속한 모든 팀의 일정(`/me/schedule`). 옆으로 밀거나 화살표로 주를 넘긴다. */
-export function MyScheduleCalendarCard({ now: nowProp }: { /** 시험용 — 오늘을 고정한다. */ now?: Date }) {
+/** 마이페이지의 일정 — 내가 속한 모든 팀의 일정(`/me/schedule`). 폰·앱은 한 주, 넓은 화면은 월 달력. */
+export function MyScheduleCalendarCard({ now }: { /** 시험용 — 오늘을 고정한다. */ now?: Date }) {
+  const wide = useMediaQuery(LG_UP_MEDIA_QUERY);
+  return wide ? <MyScheduleMonthCard now={now} /> : <MyScheduleWeek now={now} />;
+}
+
+/** 한 주 보기. 옆으로 밀거나 화살표로 주를 넘긴다. */
+function MyScheduleWeek({ now: nowProp }: { now?: Date }) {
   const now = useMemo(() => nowProp ?? new Date(), [nowProp]);
   const today = todayKey(now);
   const [anchor, setAnchor] = useState(today);

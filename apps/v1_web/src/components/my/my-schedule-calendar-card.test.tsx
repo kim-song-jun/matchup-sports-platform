@@ -28,6 +28,20 @@ const renderCard = () => render(
 );
 
 describe('MyScheduleCalendarCard', () => {
+  it('넓은 화면에서는 한 주 대신 월 달력을 보인다', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 1024px)', addEventListener: () => {}, removeEventListener: () => {},
+    }));
+    renderCard();
+    expect(screen.getByRole('heading', { name: '내 일정' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '날짜 고르기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '다음 주' })).not.toBeInTheDocument();
+    // 12/5(오늘)의 일정과 다가오는 12/12 일정이 상세로 이어지는 줄로 나온다.
+    expect(screen.getByRole('link', { name: /훈련 a/ })).toHaveAttribute('href', '/teams/team-a/schedules/a');
+    expect(screen.getByRole('link', { name: /훈련 b/ })).toHaveAttribute('href', '/teams/team-b/schedules/b');
+    vi.unstubAllGlobals();
+  });
+
   it('이번 주 일정만 보이고, 화살표로 주를 넘기고 「이번 주로」 없이 되돌아온다', () => {
     renderCard();
     expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();

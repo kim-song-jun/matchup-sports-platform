@@ -121,7 +121,7 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
   const hiddenCount = Math.max(0, todos.length - VISIBLE_ROWS);
 
   return (
-    <section className="tm-my-block" aria-labelledby={titleId}>
+    <section className="tm-my-block tm-my-todo" aria-labelledby={titleId}>
       <div className="tm-my-block-head">
         <h2 id={titleId} className="tm-text-body-lg">
           지금 처리할 것 <span className="tab-num" style={{ color: 'var(--blue700)' }}>{todos.length}</span>

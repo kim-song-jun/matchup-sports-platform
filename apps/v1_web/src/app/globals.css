@@ -9260,6 +9260,11 @@ textarea.tm-chat-input-placeholder::placeholder {
 .tm-my-todo-answer { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }
 .tm-my-answer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .tm-my-answer > p { flex-basis: 100%; margin: 0; text-align: right; }
+/* 할 일 줄의 버튼은 32px로 작게 그리고, 눌리는 영역만 위아래 6px씩 넓혀 44px를 지킨다. */
+.tm-my-answer .tm-btn,
+.tm-my-row > .tm-btn { position: relative; min-height: 32px; padding: 0 12px; }
+.tm-my-answer .tm-btn::after,
+.tm-my-row > .tm-btn::after { content: ''; position: absolute; inset: -6px 0; }
 .tm-my-todo-more { margin-top: 4px; }
 /* 넓은 화면은 오른쪽 열 안이라 좌우로 삐져나오지 않고, 맨 위 덩어리에는 띠를 두지 않는다. */
 @media (min-width: 1024px) {

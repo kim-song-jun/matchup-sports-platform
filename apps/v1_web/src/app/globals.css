@@ -9206,53 +9206,107 @@ textarea.tm-chat-input-placeholder::placeholder {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* ── 모바일 순서: 카드 다음이 곧 메뉴 ───────────────────────────────────────
-   모바일에서는 데스크톱 래퍼(.tm-my-desktop-*)가 display:contents 라(desktop/my.css)
-   카드·프로필·메뉴 섹션이 **레이아웃상** 이 그리드의 아이템이 된다. 그래서 DOM 을
-   바꾸지 않고 order 만으로 순서를 돌릴 수 있고, 1024px 이상에서는 래퍼가 진짜 컨테이너가
-   되어 이 규칙이 닿지 않는다(데스크톱 2열 배치는 그대로).
-
-   ⚠️ 자식 결합자(`.tm-my-shell > .tm-player-card`)로 쓰면 **안 된다.** display:contents 는
-   박스 생성·레이아웃에서만 요소를 자기 자식으로 치환하고, **선택자 매칭은 DOM 트리를
-   그대로 본다**. 카드는 DOM 상 shell 의 증손자(shell > layout > sidebar > card)라
-   자식 결합자에 걸리지 않는다 -- 규칙이 조용히 아무 일도 안 한다.
-   그래서 후손 결합자 + 음수 order 를 쓴다. 나머지 아이템은 기본값 0 이라 자동으로
-   뒤에 서므로 "나머지"를 선택할 필요가 없다(선택하려 해도 같은 이유로 못 잡는다).
-
-   스코프는 `.tm-my-home-shell` 이다. `.tm-my-shell` 은 공개 프로필·카드 공유 화면도 쓰는데
-   (public-profile-client, player-card-share-client) 거기에도 `.tm-player-card` 가 있다.
-   지금은 그 화면들에서 카드가 이미 첫 아이템이라 order 를 걸어도 움직이지 않지만(실측),
-   그 앞에 블록이 하나라도 생기면 카드가 조용히 맨 위로 튄다.
-
-   왜 필요한가: 실측(2026-09-20, 390) 에서 첫 메뉴 행이 1231px 아래에 있어 첫 화면에
-   누를 것이 하나도 없었다 -- 카드·프로필·활동이 한 열에 쌓인 결과다. */
-@media (max-width: 1023px) {
-  .tm-my-home-shell .tm-player-card,
-  .tm-my-home-shell .tm-my-card-slot { order: -2; }
-  /* 카드와 같은 -2 — DOM 순서상 카드가 먼저다. 그 다음이 달력(-1). */
-  .tm-my-home-shell [data-primary='true'] { order: -2; }
-  .tm-my-home-shell .tm-my-cal { order: -1; }
-  /* 화면 맨 위 안내 띠는 카드보다도 앞이다. */
-  .tm-my-home-shell .tm-my-top-notice { order: -3; }
+/* 마이 첫 화면(B안) — 흰 바탕에 프로필·바로가기·할 일·주간 일정. 덩어리 사이는 8px 띠로 가른다. */
+.tm-my-home-shell { background: var(--surface); align-content: start; }
+.tm-my-profile-row { display: flex; align-items: center; gap: 12px; min-height: 52px; color: inherit; }
+.tm-my-shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tm-my-shortcut {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-strong);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
 }
-
-/* 카드 제목을 h2 로 올리면서 붙는 브라우저 기본 여백만 끈다. `.tm-text-body-lg` 자체에
-   margin:0 을 걸면 안 된다 -- 그 클래스는 h1~h3·p 로 37곳에 쓰이고, 전용 클래스가 여백을
-   주는 곳(랜딩 feature/step 타이틀의 margin-bottom:8px 등)을 덮어 레이아웃이 어긋난다
-   (실측: 랜딩 카드가 8px 씩, 누적 24px 까지 밀렸다). 그쪽은 별도 파일이라 승패가 로드
-   순서에 달려 있어 더욱 기댈 수 없다. */
-.tm-my-home-shell h2.tm-text-body-lg { margin: 0; }
-
-/* 마이페이지 월 달력 — 휴대폰은 달력 아래 고른 날, 넓은 화면은 달력 옆에 고른 날과 다가오는 일정. */
-.tm-my-cal { min-width: 0; }
-/* 카드 안 제목 — 페이지용 좌우 여백은 카드 여백과 겹친다. */
-.tm-my-cal .tm-team-cal > .tm-section-title { padding: 0; margin: 0; }
-.tm-my-cal-body { display: flex; flex-wrap: wrap; gap: 16px 24px; }
-.tm-my-cal-col { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-.tm-my-cal-upcoming { display: none; }
+.tm-my-shortcut-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  background: var(--grey100);
+}
+.tm-my-shortcut-badge {
+  position: absolute;
+  top: -4px;
+  left: calc(50% + 10px);
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--radius-circle);
+  background: var(--blue600);
+  color: var(--static-white);
+  font-size: 11px;
+  font-weight: 700;
+}
+.tm-my-block {
+  min-width: 0;
+  margin: 0 calc(-1 * var(--v1-shell-page-x));
+  padding: 16px var(--v1-shell-page-x) 0;
+  border-top: 8px solid var(--grey100);
+}
+.tm-my-block-head { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.tm-my-block-head h2 { margin: 0; }
+.tm-my-block-head .tm-my-cal-help { margin: 0; }
+.tm-my-block-head .tm-team-detail-more-link { margin-left: auto; }
+.tm-my-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.tm-my-rows > li + li { border-top: 1px solid var(--grey100); }
+.tm-my-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; color: inherit; }
+.tm-my-row-body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; color: inherit; }
+.tm-my-todo-answer { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }
+.tm-my-answer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.tm-my-answer > p { flex-basis: 100%; margin: 0; text-align: right; }
+/* 할 일 줄의 버튼은 32px로 작게 그리고, 눌리는 영역만 위아래 6px씩 넓혀 44px를 지킨다. */
+.tm-my-answer .tm-btn,
+.tm-my-row > .tm-btn { position: relative; min-height: 32px; padding: 0 12px; }
+.tm-my-answer .tm-btn::after,
+.tm-my-row > .tm-btn::after { content: ''; position: absolute; inset: -6px 0; }
+.tm-my-todo-more { margin-top: 4px; }
+/* 넓은 화면은 오른쪽 열 안이라 좌우로 삐져나오지 않고, 맨 위 덩어리에는 띠를 두지 않는다. */
 @media (min-width: 1024px) {
-  .tm-my-cal-upcoming { display: block; }
+  .tm-my-block { margin: 0; padding: 16px 0 0; }
+  .tm-my-block:first-child { border-top: 0; padding-top: 0; }
 }
+.tm-my-week { display: flex; align-items: center; margin: 8px -8px 0; }
+.tm-my-week-arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-height: 62px;
+  border: 0;
+  background: transparent;
+  color: var(--text-caption);
+  cursor: pointer;
+}
+.tm-my-week-strip {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+.tm-my-week-strip li { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.tm-my-week-num {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-circle);
+  color: var(--text-strong);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+}
+.tm-my-week-num.is-today { background: var(--grey900); color: var(--surface); }
+.tm-my-week-empty { display: grid; justify-items: center; gap: 12px; padding: 20px 0; }
+.tm-my-activity-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; text-align: center; }
 
 /* 카드가 도착하기 전의 빈 자리(스켈레톤이 아니라 높이만). 프레임 높이는 카드와 같은
    수를 쓰고, 그 아래 조작줄·캡션 묶음은 390 실측값(124px)이다 -- 도착 전후 높이가
@@ -9393,22 +9447,8 @@ textarea.tm-chat-input-placeholder::placeholder {
   white-space: normal;
 }
 
-.tm-my-profile-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  margin-top: 16px;
-}
 
-.tm-my-profile-stats > div {
-  min-width: 0;
-  text-align: center;
-  border-right: 1px solid var(--border);
-}
 
-.tm-my-profile-stats > div:last-child {
-  border-right: 0;
-}
 
 .tm-my-stat-grid {
   display: grid;
@@ -9526,26 +9566,9 @@ textarea.tm-chat-input-placeholder::placeholder {
   color: var(--text-muted);
 }
 
-.tm-my-monthly {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0;
-  margin-top: 16px;
-}
 
-.tm-my-monthly > div {
-  min-width: 0;
-  text-align: center;
-  border-right: 1px solid var(--border);
-}
 
-.tm-my-monthly > div:nth-child(2n) {
-  border-right: 0;
-}
 
-.tm-my-monthly > div:last-child {
-  border-right: 0;
-}
 
 .tm-my-section-label {
   color: var(--text-muted);
@@ -13163,24 +13186,8 @@ h1.tm-pcard-identity-name { margin: 0; font-size: 16px; }
 
 /* ── 신원 블록 · 활동 병합 ──
    카드가 없는 사용자(숨김·조회 실패)에게만 활동 카드 머리에 선다(2026-09-26 B안). */
-.tm-my-account-block { margin-top: 12px; text-align: center; }
 /* 계정 아바타 -- 카드를 숨긴 사용자에게는 이것이 유일한 얼굴이다. */
-.tm-my-account-avatar {
-  width: 52px; height: 52px; border-radius: var(--radius-circle); margin: 0 auto 12px;
-  /* 원형 + 헤어라인: 밝은 배경 사진이 흰 카드 위에서 번지지 않게 경계를 만든다(2026-10-13). */
-  border: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 20px; font-weight: 800;
-}
-.tm-my-account-name { font-size: 16px; font-weight: 800; color: var(--text-strong); letter-spacing: -0.01em; }
-.tm-my-account-meta { margin-top: 3px; font-size: 12px; color: var(--text-muted); }
-.tm-my-account-badges {
-  margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
-}
-.tm-my-account-actions { margin-top: 12px; display: flex; gap: 8px; }
-.tm-my-account-actions .tm-btn { flex: 1; }
 /* 활동 요약과 이번 달 활동을 한 카드로 합칠 때 두 묶음을 가르는 선. */
-.tm-my-activity-divider { height: 1px; background: var(--border); margin: 12px 0; }
 
 /* ============================================================================
    페이지 전환 (Wave 2 U20 — docs/design/app-motion-system.md §2.4/§2.7/§2.8)

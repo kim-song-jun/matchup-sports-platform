@@ -1805,7 +1805,7 @@ export function evaluateRosterCandidate(input: {
     const fields = missing.join('·');
     return {
       code: 'PLAYER_REQUIRED_PROFILE_MISSING',
-      message: `이 팀원의 프로필에 ${fields}${endsWithFinalConsonant(fields) ? '이' : '가'} 없어 선수로 등록할 수 없어요. 팀원이 마이 > 프로필 수정에서 입력하면 등록할 수 있어요.`,
+      message: `이 팀원의 프로필에 ${fields}${endsWithFinalConsonant(fields) ? '이' : '가'} 없어 선수로 등록할 수 없어요. 팀원이 마이 > 설정 > 프로필 수정에서 입력하면 등록할 수 있어요.`,
       listReason: `${fields} 미입력`,
       conflict: false,
     };
@@ -1829,7 +1829,7 @@ export function evaluateRosterCandidate(input: {
   if (input.phoneEnforced && !phoneVerifiedAt) {
     return {
       code: 'PLAYER_PHONE_NOT_VERIFIED',
-      message: '휴대폰 본인인증을 마친 팀원만 선수로 등록할 수 있어요. 팀원이 마이 > 프로필 수정에서 휴대폰 인증을 마치면 등록할 수 있어요.',
+      message: '휴대폰 본인인증을 마친 팀원만 선수로 등록할 수 있어요. 팀원이 마이 > 설정 > 프로필 수정에서 휴대폰 인증을 마치면 등록할 수 있어요.',
       listReason: '휴대폰 본인인증이 필요해요',
       conflict: false,
     };

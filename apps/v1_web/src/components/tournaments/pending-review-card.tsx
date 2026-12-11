@@ -29,6 +29,7 @@ export function usePendingReviewsSummary() {
   return {
     total: eventRemaining + tournamentItems.length,
     eventRemaining,
+    eventItems: eventPending?.items ?? [],
     tournamentItems,
   };
 }

@@ -186,7 +186,7 @@ export class ProfileService {
 
     // Signup requires a name, so a profile save without one is refused, including for legacy accounts that never had one.
     if (!realName) {
-      throw validationError('이름을 입력해 주세요. 마이페이지의 프로필 수정에서 입력할 수 있어요.', 'realName');
+      throw validationError('이름을 입력해 주세요. 마이 > 설정 > 프로필 수정에서 입력할 수 있어요.', 'realName');
     }
 
     if (birthDate && !isValidBirthDateDigits(birthDate)) {

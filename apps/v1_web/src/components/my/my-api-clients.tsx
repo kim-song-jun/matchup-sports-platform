@@ -24,7 +24,6 @@ import { useTheme } from '@/components/providers/theme-provider';
 import { useV1PushRegistration } from '@/hooks/use-v1-push-registration';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { extractErrorMessage } from '@/lib/error-message';
-import { TOURNAMENT_STAFF_ENTRY_LABEL } from '@/lib/tournament-staff-entry-label';
 import { reportClientError } from '@/lib/client-error-reporter';
 import { clearAuthHandoffStorage } from '@/lib/auth-handoff-storage';
 import { clearStoredV1Session, sanitizeRedirectPath } from '@/lib/session-storage';
@@ -81,7 +80,9 @@ import { isV1NetworkError, v1Api, V1ApiError } from '@/lib/api-client';
 import { toDistrictRegionOptions } from '@/lib/v1-regions';
 import type { V1MyActivitySummary, V1MyJoinApplication, V1MyTeam, V1Profile, V1ReceivedInvitation, V1Region, V1Settings, V1Sport, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
 import {
+  MyActivityPageView,
   MyHomePageView,
+  MyPlayerCardPageView,
   MyInvitationsPageView,
   MyJoinApplicationsPageView,
   SettingsPageView,
@@ -90,7 +91,7 @@ import {
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import type { MyHomeViewModel, MyInvitationItem, MyJoinApplicationItem, MyJoinApplicationsViewModel, MyTeam, MyTeamsViewModel } from './my.types';
-import { myHomeModel, settingsModel } from './my.view-model';
+import { myActivitySections, myHomeModel, settingsModel } from './my.view-model';
 import { RECORD_CONSENT_POLICY_HASH } from '@/lib/record-consent';
 import { isNativePushAvailable, requestNativePush } from '@/lib/native-push';
 import { displayInitials } from '@/lib/display-initials';
@@ -156,71 +157,91 @@ function isConfirmedInactiveSession(error: unknown): boolean {
 
 export function MyHomePageClient() {
   const profile = useV1Profile();
-  const activitySummary = useV1MyActivitySummary();
   const teams = useV1MyTeams();
   const notifications = useV1Notifications({ status: 'unread', limit: 1 });
-  const pendingReviews = useV1Reviews({ tab: 'pending', limit: 1 }, { enabled: Boolean(profile.data) });
+  const invitations = useV1ReceivedInvitations();
   // 인증 여부는 /auth/me 가 단일 출처다(프로필 응답에는 없다). 이미 앱 전역에서 쓰는 쿼리라
   // 추가 요청이 발생하지 않는다.
   const authMe = useV1AuthMe();
-  const phoneVerified = authMe.data?.verification?.phoneVerified;
-  const emailVerifyNudgeUserId = emailVerifyNudgeTarget(authMe.data)?.userId;
-  // 대부분의 사용자는 스태프가 아니다 — "대회 운영" 메뉴는 유효한 배정이 있을 때만 노출해야
-  // 하므로(스코프 밖 사용자에게 안 보여야 함) 항상 조회는 하되, 프로필 로딩 후에만 호출한다.
-  const staffAssignments = useV1MyTournamentStaffAssignments({ enabled: Boolean(profile.data) });
-  // "채팅" 메뉴 배지 — 내가 운영하는 팀들이 아직 답하지 않은 컨택 수.
+  // "채팅" 바로가기 배지 — 내가 운영하는 팀들이 아직 답하지 않은 컨택 수.
   // 운영 팀이 하나도 없으면 대기 컨택이 있을 수 없다 — 요청 자체를 하지 않는다.
   const contactSummary = useV1TeamContactSummary({
     enabled: Boolean(profile.data) && (teams.data?.items ?? []).some((team) => team.role === 'owner' || team.role === 'manager'),
   });
 
-  const model = useMemo(() => {
-    if (!profile.data) {
-      // profile.data 부재(로딩 중) 시 mock 사용자 정보를 노출하지 않는다.
-      return {
-        ...myHomeModel,
-        user: {
-          ...myHomeModel.user,
-          userId: null,
-          name: '—',
-          handle: '—',
-          region: '—',
-          initials: '—',
-          profileImageUrl: null,
-          genderLabel: '성별 미등록',
-          intro: '',
-          sports: [],
-          stats: myHomeModel.user.stats.map((stat) => ({ label: stat.label, value: '—' })),
-          monthly: myHomeModel.user.monthly.map((stat) => ({ label: stat.label, value: '—' })),
-        },
-      };
-    }
-    return toMyHomeModel(
-      profile.data,
-      notificationUnreadCount(notifications.data) > 0,
-      activitySummary.data,
-      hasPendingReview(pendingReviews.data),
-      phoneVerified,
-      staffAssignments.data?.items.length ?? 0,
-      contactSummary.data?.pendingInbound ?? 0,
-      emailVerifyNudgeUserId,
-    );
-  }, [
-    profile.data,
-    notifications.data,
-    activitySummary.data,
-    pendingReviews.data,
-    phoneVerified,
-    staffAssignments.data,
-    contactSummary.data,
-    emailVerifyNudgeUserId,
-  ]);
+  if (profile.isError) {
+    return <ErrorState message="프로필 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void profile.refetch()} />;
+  }
+
+  // 프로필이 오기 전에는 빈 모델을 그대로 보인다.
+  const me = profile.data;
+  return (
+    <MyHomePageView
+      model={me ? {
+        userId: me.userId,
+        name: me.profile.nickname?.trim() || me.profile.displayName,
+        profileImageUrl: me.profile.profileImageUrl ?? null,
+        meta: [teams.data?.items[0]?.name, me.regionName ?? '지역 미정'].filter(Boolean).join(' · '),
+        chatBadge: contactSummary.data?.pendingInbound ?? 0,
+        invitationBadge: invitations.data?.items.length ?? 0,
+        hasNewNotification: notificationUnreadCount(notifications.data) > 0,
+        phoneVerified: authMe.data?.verification?.phoneVerified,
+        emailVerifyNudgeUserId: emailVerifyNudgeTarget(authMe.data)?.userId,
+      } : myHomeModel}
+    />
+  );
+}
+
+export function MyActivityPageClient() {
+  const profile = useV1Profile();
+  const summary = useV1MyActivitySummary();
+  const invitations = useV1ReceivedInvitations();
+  // 대부분의 사용자는 스태프가 아니다 — "대회 운영" 메뉴는 유효한 배정이 있을 때만 보인다.
+  const staffAssignments = useV1MyTournamentStaffAssignments({ enabled: Boolean(profile.data) });
 
   if (profile.isError) {
     return <ErrorState message="프로필 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void profile.refetch()} />;
   }
 
-  return <MyHomePageView model={model} />;
+  const data = summary.data;
+  const manner = data?.totals.mannerScore ?? profile.data?.reputation.mannerScore;
+  return (
+    <MyActivityPageView
+      model={{
+        stats: [
+          { label: '전체 활동', value: data?.totals.activityCount ?? '—', unit: data ? '회' : undefined },
+          { label: '이번 달 경기', value: data?.monthly.matchCount ?? '—', unit: data ? '경기' : undefined },
+          { label: '이번 달 승률', value: formatWinRate(data?.monthly.winRate) },
+          // 만점을 함께 적는다 -- 선수 카드의 MAN 은 같은 후기를 100점으로 환산해 보여주므로,
+          // 척도가 없으면 "94 인데 4.7" 두 숫자가 다른 사실처럼 읽힌다.
+          { label: '매너 점수', value: formatScore(manner), unit: typeof manner === 'number' ? '/5' : undefined },
+        ],
+        sections: myActivitySections({
+          userId: profile.data?.userId ?? null,
+          invitationCount: invitations.data?.items.length ?? 0,
+          staffTournamentCount: staffAssignments.data?.items.length ?? 0,
+        }),
+      }}
+    />
+  );
+}
+
+export function MyPlayerCardPageClient() {
+  const profile = useV1Profile();
+
+  if (profile.isError) {
+    return <ErrorState message="프로필 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void profile.refetch()} />;
+  }
+  if (!profile.data) return <PageSkeleton variant="list" />;
+
+  return (
+    <MyPlayerCardPageView
+      userId={profile.data.userId}
+      name={profile.data.profile.nickname?.trim() || profile.data.profile.displayName}
+      profileImageUrl={profile.data.profile.profileImageUrl ?? null}
+      slot={profile.data.playerCardSlot}
+    />
+  );
 }
 
 export function MyTeamsPageClient() {
@@ -2502,114 +2523,6 @@ export function WithdrawalPageClient() {
       </div>
     </>
   );
-}
-
-function toMyHomeModel(
-  profile: V1Profile,
-  hasNewNotification: boolean,
-  activitySummary?: V1MyActivitySummary,
-  hasPendingReviews?: boolean,
-  phoneVerified?: boolean,
-  staffTournamentCount = 0,
-  pendingContactCount = 0,
-  emailVerifyNudgeUserId?: string,
-): MyHomeViewModel {
-  const nickname = profile.profile.nickname?.trim() || profile.profile.displayName;
-  const totalMannerScore = activitySummary?.totals.mannerScore ?? profile.reputation.mannerScore;
-  const activityCount = activitySummary?.totals.activityCount ?? '—';
-  const monthlyMatchCount = activitySummary?.monthly.matchCount ?? '—';
-  // 항목 객체까지 복사한다 — 얕은 복사면 아래 badge 쓰기가 모듈 싱글턴(my.view-model)을 오염시켜
-  // 배지가 영영 안 지워지고 로딩 셸·다른 계정에도 새어 나간다(최종 리뷰 Critical 1).
-  const sections = myHomeModel.sections.map((section) => ({ ...section, items: section.items.map((item) => ({ ...item })) }));
-  // F3: 마이페이지에서 내 활동 기록(/users/:id/records)으로 가는 동선이 아예 없었다 —
-  // 정적 myHomeModel엔 내 userId를 미리 넣을 수 없어 여기서 프로필 응답으로 동적으로 붙인다.
-  const myActivitySection = sections.find((section) => section.title === '내 활동');
-  const activityRecordsHref = `/users/${profile.userId}/records`;
-  if (myActivitySection && !myActivitySection.items.some((item) => item.href === activityRecordsHref)) {
-    myActivitySection.items.push({
-      label: '내 활동 기록',
-      href: activityRecordsHref,
-      icon: 'Award',
-    });
-  }
-  // 카드 아래 프로필 박스를 없애며(2026-09-26 B안) 로그인 방식·본인인증은 계정 설정 행이 말한다.
-  const loginMethod = formatLoginProvider(profile.authProvider);
-  const accountItem = sections.find((section) => section.title === '설정·문의')?.items.find((item) => item.href === '/my/settings');
-  if (accountItem) {
-    if (loginMethod) accountItem.sub = loginMethod;
-    accountItem.tag = phoneVerified === true ? { label: '본인인증 완료', icon: 'ShieldCheck' } : undefined;
-  }
-  const inboxSection = sections.find((section) => section.title === '받은 소식');
-  const chatItem = inboxSection?.items.find((item) => item.href === '/chat');
-  if (chatItem) {
-    chatItem.badge = pendingContactCount > 0 ? pendingContactCount : undefined;
-    chatItem.badgeLabel = pendingContactCount > 0 ? `답장을 기다리는 컨택 ${pendingContactCount}건` : undefined;
-  }
-  if (inboxSection && !inboxSection.items.some((item) => item.href === '/my/reviews')) {
-    // '보낸 가입 신청'(결과 대기) 앞에 둔다 -- 배지가 붙을 수 있는 항목끼리 위로 모은다.
-    inboxSection.items.splice(2, 0, {
-      label: '리뷰',
-      sub: hasPendingReviews ? undefined : '작성한 리뷰와 받은 리뷰를 확인해요',
-      href: '/my/reviews',
-      icon: 'Star',
-    });
-  }
-  // 스태프가 아닌 대부분의 사용자에게는 이 섹션 자체가 없어야 한다 — 유효한(만료·해제되지
-  // 않은) 배정이 하나라도 있을 때만 추가한다. "받은 소식" 바로 다음(index 1)에 둬서, 지금
-  // 처리해야 하는 운영 업무가 있다는 신호가 눈에 잘 띄게 한다.
-  if (staffTournamentCount > 0 && !sections.some((section) => section.title === '대회 운영')) {
-    sections.splice(1, 0, {
-      title: '대회 운영',
-      items: [
-        {
-          label: TOURNAMENT_STAFF_ENTRY_LABEL,
-          sub: `담당 중인 대회 ${staffTournamentCount}개`,
-          href: '/my/tournament-staff',
-          icon: 'ShieldCheck',
-        },
-      ],
-    });
-  }
-  return {
-    ...myHomeModel,
-    hasNewNotification,
-    phoneVerified,
-    emailVerifyNudgeUserId,
-    playerCardSlot: profile.playerCardSlot,
-    sections,
-    user: {
-      ...myHomeModel.user,
-      userId: profile.userId,
-      name: nickname,
-      handle: `@${nickname}`,
-      region: profile.regionName ?? '지역 미정',
-      genderLabel: formatGender(profile.profile.gender),
-      initials: displayInitials(nickname, { fallback: 'T' }),
-      profileImageUrl: profile.profile.profileImageUrl ?? null,
-      loginMethod: loginMethod ?? undefined,
-      loginMethodProvider: profile.authProvider,
-      intro: '',
-      sports: (profile.sports ?? []).map((sport) =>
-        sport.levelName ? `${sport.sportName} ${sport.levelName}` : sport.sportName,
-      ),
-      stats: [
-        { label: '전체 활동', value: activityCount, unit: activitySummary ? '회' : undefined },
-        // teamCount 는 activitySummary 응답의 필수(non-optional) 필드라 activitySummary 가
-        // 로딩됐다면 항상 채워져 있다 — 이전엔 activitySummary 로딩 중일 때 아직 못 채운
-        // teams(초기값 [])의 length(=0)로 폴백해서, 실제로 팀이 여러 개인 사용자에게도
-        // 로딩 중 잠깐(또는 이 쿼리가 느릴 때 계속) "소속 팀: 0팀"으로 보이는 결함이 있었다.
-        { label: '소속 팀', value: activitySummary ? activitySummary.totals.teamCount : '—', unit: activitySummary ? '팀' : undefined },
-        // 만점을 함께 적는다 -- 선수 카드의 MAN 은 같은 후기를 100점으로 환산해 보여주므로,
-        // 척도가 없으면 "94 인데 4.7" 두 숫자가 다른 사실처럼 읽힌다.
-        { label: '매너 점수', value: formatScore(totalMannerScore), unit: typeof totalMannerScore === 'number' ? '/5' : undefined },
-      ],
-      // '매너 점수'는 상단 활동 요약(stats)에만 표시. monthly는 경기 수·승률만 — 이중 표기 해소.
-      monthly: [
-        { label: '이번 달 경기', value: monthlyMatchCount, unit: activitySummary ? '경기' : undefined },
-        { label: '이번 달 승률', value: formatWinRate(activitySummary?.monthly.winRate) },
-      ],
-    },
-  };
 }
 
 function toMyTeam(item: V1MyTeam): MyTeam {

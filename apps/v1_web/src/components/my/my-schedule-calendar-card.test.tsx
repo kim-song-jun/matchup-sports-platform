@@ -14,50 +14,61 @@ const item = (id: string, teamName: string, startAt: string): V1MyScheduleItem =
 vi.mock('@/hooks/use-v1-api', async (original) => ({
   ...(await original<typeof import('@/hooks/use-v1-api')>()),
   useV1MySchedule: () => ({
-    data: { items: [item('past', '지난 팀', '2026-12-03T10:00:00Z'), item('a', '한강 로버스', '2026-12-05T10:00:00Z'), item('b', '마포 레인저스', '2026-12-12T10:00:00Z')], nextCursor: null },
+    data: { items: [item('a', '한강 로버스', '2026-12-05T10:00:00Z'), item('b', '마포 레인저스', '2026-12-12T10:00:00Z')], nextCursor: null },
     isLoading: false,
     isError: false,
   }),
 }));
 
+// 2026-12-05 는 토요일 — 이번 주는 11/30(월)~12/6(일).
+const renderCard = () => render(
+  <QueryClientProvider client={new QueryClient()}>
+    <MyScheduleCalendarCard now={new Date('2026-12-05T00:00:00Z')} />
+  </QueryClientProvider>,
+);
+
 describe('MyScheduleCalendarCard', () => {
-  it('점 범례 줄은 없고, 내 일정 옆 ? 를 누르면 설명이 열린다', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MyScheduleCalendarCard now={new Date('2026-12-05T00:00:00Z')} />
-      </QueryClientProvider>,
-    );
+  it('이번 주 일정만 보이고, 화살표로 주를 넘기고 「이번 주로」 없이 되돌아온다', () => {
+    renderCard();
+    expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /훈련 a/ })).toHaveAttribute('href', '/teams/team-a/schedules/a');
+    expect(screen.queryByRole('link', { name: /훈련 b/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '다음 주' }));
+    expect(screen.getByRole('heading', { name: '12/7 ~ 12/13' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /훈련 b/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '이전 주' }));
+    expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+  });
+
+  it('왼쪽으로 밀면 다음 주, 오른쪽으로 밀면 이전 주이고 짧게 흔들리면 그대로다', () => {
+    const { container } = renderCard();
+    const strip = container.querySelector('.tm-my-week-strip') as HTMLElement;
+    // jsdom 에는 PointerEvent 가 없어 clientX 가 빠진다 — 같은 이름의 MouseEvent 로 보낸다.
+    const drag = (from: number, to: number) => {
+      fireEvent(strip, new MouseEvent('pointerdown', { bubbles: true, clientX: from }));
+      fireEvent(strip, new MouseEvent('pointerup', { bubbles: true, clientX: to }));
+    };
+
+    drag(200, 180);
+    expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+    drag(200, 100);
+    expect(screen.getByRole('heading', { name: '12/7 ~ 12/13' })).toBeInTheDocument();
+    drag(100, 200);
+    drag(100, 200);
+    expect(screen.getByRole('heading', { name: '11/23 ~ 11/29' })).toBeInTheDocument();
+
+    expect(screen.getByText('이 주는 일정이 없어요')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '이번 주로' }));
+    expect(screen.getByRole('heading', { name: '이번 주 일정' })).toBeInTheDocument();
+  });
+
+  it('? 를 누르면 점 색 설명이 열리고, 더보기는 전체 일정으로 간다', () => {
+    renderCard();
     expect(screen.queryByLabelText('일정 종류 색')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '내 일정 설명' }));
     expect(screen.getByLabelText('일정 종류 색')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '내 일정 설명' }));
-    expect(screen.queryByLabelText('일정 종류 색')).not.toBeInTheDocument();
-  });
-
-  it('오늘 일정을 그 팀 이름·링크와 함께 보이고, 날짜를 고르면 그 날 일정으로 바뀐다', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MyScheduleCalendarCard now={new Date('2026-12-05T00:00:00Z')} />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByRole('link', { name: /훈련 a/ })).toHaveAttribute('href', '/teams/team-a/schedules/a');
-    expect(screen.getByText('한강 로버스')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '훈련 a 참석' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '다가오는 일정' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: '12월 12일 (토), 일정 1개' }));
-    expect(screen.queryByRole('link', { name: /훈련 a/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /훈련 b/ })).toHaveAttribute('href', '/teams/team-b/schedules/b');
-  });
-
-  it('지난 날을 골라도 「다가오는 일정」에는 끝난 일정이 나오지 않는다', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MyScheduleCalendarCard now={new Date('2026-12-05T00:00:00Z')} />
-      </QueryClientProvider>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: '12월 2일 (수), 일정 없음' }));
-    expect(screen.queryByRole('link', { name: /훈련 past/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /훈련 a/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '내 일정 전체 보기' })).toHaveAttribute('href', '/my/schedule');
   });
 });

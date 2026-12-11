@@ -1,0 +1,206 @@
+import type { ReactElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MyActivityPageClient, MyHomePageClient, MyPlayerCardPageClient } from './my-api-clients';
+import { SettingsPageView } from './my-page';
+import { settingsModel } from './my.view-model';
+import type { V1Profile } from '@/types/api';
+
+const apiMocks = vi.hoisted(() => ({
+  useV1Profile: vi.fn(),
+  useV1MyActivitySummary: vi.fn(),
+  useV1MyTeams: vi.fn(),
+  useV1Notifications: vi.fn(),
+  useV1Reviews: vi.fn(),
+  useV1PendingTournamentReviews: vi.fn(),
+  useV1AuthMe: vi.fn(),
+  useV1MyTournamentStaffAssignments: vi.fn(),
+  useV1TeamContactSummary: vi.fn(),
+  useV1ReceivedInvitations: vi.fn(),
+  useV1MySchedule: vi.fn(),
+  useV1PublicProfile: vi.fn(),
+}));
+
+vi.mock('@/hooks/use-v1-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/use-v1-api')>()),
+  ...apiMocks,
+}));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/my',
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+function render(ui: ReactElement) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return rtlRender(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
+
+const profile: V1Profile = {
+  userId: 'user-1',
+  accountStatus: 'active',
+  email: 'user@example.com',
+  authProvider: 'email',
+  regionName: '서울 마포',
+  profile: { displayName: '김도윤', realName: null, nickname: '도윤', profileImageUrl: null, gender: null },
+  reputation: { trustState: 'estimated', mannerScore: null, activityCount: 0, reviewCount: 0 },
+};
+
+const hrefs = (container: HTMLElement) => Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+
+beforeEach(() => {
+  apiMocks.useV1Profile.mockReturnValue({ data: profile, isError: false });
+  apiMocks.useV1MyActivitySummary.mockReturnValue({ data: undefined });
+  apiMocks.useV1MyTeams.mockReturnValue({ data: { items: [{ teamId: 't1', name: 'FC 한강', role: 'member' }] } });
+  apiMocks.useV1Notifications.mockReturnValue({ data: undefined });
+  apiMocks.useV1Reviews.mockReturnValue({ data: undefined });
+  apiMocks.useV1PendingTournamentReviews.mockReturnValue({ data: [] });
+  apiMocks.useV1AuthMe.mockReturnValue({ data: { verification: { phoneVerified: true } } });
+  apiMocks.useV1MyTournamentStaffAssignments.mockReturnValue({ data: { items: [] } });
+  apiMocks.useV1TeamContactSummary.mockReturnValue({ data: undefined });
+  apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: { items: [] } });
+  apiMocks.useV1MySchedule.mockReturnValue({ data: { items: [], nextCursor: null }, isLoading: false, isError: false });
+  apiMocks.useV1PublicProfile.mockReturnValue({ data: { playerCard: null, teams: [] }, isPending: false });
+});
+
+describe('마이 첫 화면', () => {
+  it('프로필 줄과 바로가기 4개를 보이고, 메뉴 목록과 로그아웃은 두지 않는다', () => {
+    const { container } = render(<MyHomePageClient />);
+
+    expect(screen.getByRole('link', { name: /도윤/ })).toHaveAttribute('href', '/users/user-1');
+    expect(screen.getByText('FC 한강 · 서울 마포')).toBeInTheDocument();
+    for (const href of ['/chat', '/my/teams', '/my/activity', '/my/player-card']) {
+      expect(hrefs(container)).toContain(href);
+    }
+    expect(container.querySelector('a.tm-my-menu-row')).toBeNull();
+    expect(screen.queryByRole('button', { name: '로그아웃' })).not.toBeInTheDocument();
+  });
+
+  it('처리할 것이 없으면 「지금 처리할 것」을 그리지 않는다', () => {
+    render(<MyHomePageClient />);
+
+    expect(screen.queryByRole('heading', { name: /지금 처리할 것/ })).not.toBeInTheDocument();
+  });
+
+  it('「지금 처리할 것」은 급한 순으로 3개만 보이고, 더보기로 나머지를 펼친다', () => {
+    apiMocks.useV1AuthMe.mockReturnValue({ data: { verification: { phoneVerified: false } } });
+    apiMocks.useV1ReceivedInvitations.mockReturnValue({ data: { items: [{ invitationId: 'i1', team: { name: '서초 유나이티드' } }] } });
+    // 6일 전에 끝난 경기의 후기는 내일 마감이라, 3일 뒤 일정 응답보다 급하다.
+    apiMocks.useV1Reviews.mockReturnValue({ data: { items: [{ remainingCount: 2, completedAt: new Date(Date.now() - 6 * 86_400_000).toISOString() }] } });
+    const start = Date.now() + 3 * 86_400_000;
+    apiMocks.useV1MySchedule.mockReturnValue({
+      data: {
+        items: [{
+          id: 's1', teamId: 't1', teamName: 'FC 한강', myRole: 'member', myAttendanceStatus: null,
+          title: '팀 훈련', type: 'TRAINING', startAt: new Date(start).toISOString(), endAt: new Date(start + 3_600_000).toISOString(),
+          timezone: 'Asia/Seoul', capacity: null, rsvpDeadlineAt: null, visibility: 'TEAM', state: 'SCHEDULED', version: 1,
+          teamMatchId: null, linkedMatch: null, matchConfirmed: null, goingCount: 0, waitlistedCount: 0,
+        }],
+        nextCursor: null,
+      },
+      isLoading: false,
+      isError: false,
+    });
+    window.localStorage.setItem('teameet.v1.userId', 'user-1');
+
+    render(<MyHomePageClient />);
+
+    // 참석 응답은 2주 안의 일정만 묻는다.
+    const todoFilters = apiMocks.useV1MySchedule.mock.calls.map(([filters]) => filters).find((filters) => filters?.status === 'scheduled');
+    expect(Date.parse(todoFilters.to) - Date.now()).toBeLessThanOrEqual(14 * 86_400_000);
+    expect(Date.parse(todoFilters.to) - Date.now()).toBeGreaterThan(13 * 86_400_000);
+
+    const heading = screen.getByRole('heading', { name: /지금 처리할 것/ });
+    expect(heading).toHaveTextContent('4');
+    const rows = () => Array.from(heading.closest('section')!.querySelectorAll('li')).map((li) => li.textContent);
+    expect(rows()).toEqual([
+      expect.stringContaining('휴대폰 본인인증'),
+      expect.stringContaining('경기 후기'),
+      expect.stringContaining('팀 훈련'),
+    ]);
+    // 마감이 없는 초대는 맨 뒤라 접혀 있다.
+    expect(screen.queryByText('서초 유나이티드')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1개 더보기' }));
+    expect(rows()).toHaveLength(4);
+    expect(screen.getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: '팀 훈련 참석' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '팀 훈련 불참' })).toBeInTheDocument();
+    expect(screen.getByText('서초 유나이티드')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '팀 초대가 왔어요 확인' })).toHaveAttribute('href', '/my/invitations');
+    expect(screen.getByRole('link', { name: '경기 후기가 남아 있어요 작성' })).toHaveAttribute('href', '/my/reviews');
+    expect(screen.getByRole('link', { name: '휴대폰 본인인증이 필요해요 인증하기' })).toBeInTheDocument();
+    expect(screen.getByLabelText('받은 초대 1건')).toHaveTextContent('1');
+    window.localStorage.removeItem('teameet.v1.userId');
+  });
+
+  it('프로필을 아직 못 불러왔으면 /users/null 링크를 만들지 않는다', () => {
+    apiMocks.useV1Profile.mockReturnValue({ data: undefined, isError: false });
+
+    const { container } = render(<MyHomePageClient />);
+
+    expect(hrefs(container).some((href) => href?.startsWith('/users/'))).toBe(false);
+  });
+});
+
+describe('내 활동', () => {
+  it('받은 소식이 맨 위이고, 옛 마이 메뉴의 활동 목적지가 모두 있다', () => {
+    const { container } = render(<MyActivityPageClient />);
+
+    const headings = Array.from(container.querySelectorAll('.tm-my-section-label')).map((el) => el.textContent);
+    expect(headings).toEqual(['받은 소식', '경기', '기록']);
+    for (const href of [
+      '/my/invitations', '/my/join-applications', '/my/matches/joined', '/my/matches/created',
+      '/my/leagues', '/users/user-1/records', '/my/reviews',
+    ]) {
+      expect(hrefs(container), `${href} 로 가는 길이 사라졌다`).toContain(href);
+    }
+  });
+
+  it('스태프에게만 「대회 운영」이 받은 소식 다음에 선다', () => {
+    apiMocks.useV1MyTournamentStaffAssignments.mockReturnValue({ data: { items: [{ tournamentId: 't-1' }] } });
+
+    const { container } = render(<MyActivityPageClient />);
+
+    const headings = Array.from(container.querySelectorAll('.tm-my-section-label')).map((el) => el.textContent);
+    expect(headings.slice(0, 2)).toEqual(['받은 소식', '대회 운영']);
+    expect(screen.getByRole('link', { name: /담당 대회 운영/ })).toHaveAttribute('href', '/my/tournament-staff');
+  });
+
+  it('숫자가 아직 없으면 0 이 아니라 — 를 보인다', () => {
+    render(<MyActivityPageClient />);
+
+    expect(screen.getByText('전체 활동').parentElement).toHaveTextContent('—');
+    expect(screen.queryByText('/5')).not.toBeInTheDocument();
+  });
+});
+
+describe('설정 — 마이 첫 화면에서 옮겨 온 목적지', () => {
+  it('프로필 수정·운동 정보·문의하기가 설정에 있다', () => {
+    const { container } = render(<SettingsPageView model={settingsModel} />);
+
+    for (const href of ['/my/profile/edit', '/my/settings/sports', '/my/inquiries', '/my/settings/player-card']) {
+      expect(hrefs(container)).toContain(href);
+    }
+  });
+});
+
+describe('선수 카드 화면', () => {
+  it('조회에 실패하면 숨김 안내가 아니라 다시 시도를 보인다', () => {
+    const refetch = vi.fn();
+    apiMocks.useV1PublicProfile.mockReturnValue({ data: undefined, isError: true, isPending: false, refetch });
+
+    render(<MyPlayerCardPageClient />);
+
+    expect(screen.queryByRole('link', { name: '선수 카드 설정' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /다시/ }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it('카드를 숨겼으면 설정으로 가는 길을 보인다', () => {
+    render(<MyPlayerCardPageClient />);
+
+    expect(screen.getByRole('link', { name: '선수 카드 설정' })).toHaveAttribute('href', '/my/settings/player-card');
+  });
+});

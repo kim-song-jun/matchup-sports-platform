@@ -360,7 +360,7 @@ describe('설정의 비밀번호·약관 진입 경로', () => {
   });
   it('설정 메뉴 행은 이름을 되풀이하는 설명 줄 없이 한 줄 행으로 그린다', () => {
     const { container } = render(<SettingsPageView model={settingsModel} />);
-    const labels = ['로그인 방법', '로그인 기기', '위치 및 활동 지역', '알림 설정', '화면 테마', '경기 기록 공개', '대회 기록 실명 표시', '선수 카드'];
+    const labels = ['로그인 방법', '로그인 기기', '위치 및 활동 지역', '알림 설정', '화면 테마', '경기 기록 공개', '대회 기록 실명 표시', '선수 카드 설정'];
     for (const label of labels) {
       const row = screen.getByRole('link', { name: new RegExp(`^${label}$`) });
       expect(row.textContent).toBe(label);
@@ -374,7 +374,6 @@ describe('설정의 비밀번호·약관 진입 경로', () => {
 describe('MyHomePageView — 이메일 인증 배너 자리', () => {
   const homeModel = (overrides: Partial<MyHomeViewModel> = {}): MyHomeViewModel => ({
     ...myHomeModel,
-    user: { ...myHomeModel.user, userId: null },
     ...overrides,
   });
 

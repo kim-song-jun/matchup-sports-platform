@@ -110,7 +110,7 @@ export function getMemberIneligibility(
     const fields = missing.join('·');
     return {
       listReason: `${fields} 미입력`,
-      message: `이 팀원의 프로필에 ${josa(fields, ['이', '가'])} 없어 선수로 등록할 수 없어요. 팀원에게 마이 > 프로필 수정에서 입력해 달라고 요청해 주세요.`,
+      message: `이 팀원의 프로필에 ${josa(fields, ['이', '가'])} 없어 선수로 등록할 수 없어요. 팀원에게 마이 > 설정 > 프로필 수정에서 입력해 달라고 요청해 주세요.`,
     };
   }
   const requiredGender = genderRequiredByCategory(genderCategory);

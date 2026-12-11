@@ -17,6 +17,8 @@ import { formatKstTime } from '@/lib/date-utils';
 
 /** 처음엔 이만큼만 보이고 나머지는 [N개 더보기]로 제자리에서 펼친다. */
 const VISIBLE_ROWS = 3;
+/** 참석 응답은 앞으로 이 기간 안의 일정만 묻는다 — 몇 달 치를 미리 만든 팀의 일정이 할 일을 덮지 않게. */
+const RSVP_WINDOW_MS = 14 * 86_400_000;
 /** 후기는 경기 뒤 7일 안에 쓴다(서버 `review-deadline.ts` 기본값). 순서를 정할 때만 쓴다. */
 const REVIEW_WINDOW_MS = 7 * 86_400_000;
 const NO_DEADLINE = Number.MAX_SAFE_INTEGER;
@@ -32,6 +34,8 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
   const now = useMemo(() => nowProp ?? new Date(), [nowProp]);
   const schedule = useV1MySchedule({
     from: new Date(`${todayKey(now)}T00:00:00+09:00`).toISOString(),
+    // 렌더마다 값이 바뀌지 않게 `now`(고정)에서 계산한다.
+    to: new Date(now.getTime() + RSVP_WINDOW_MS).toISOString(),
     status: 'scheduled',
     limit: 100,
   });

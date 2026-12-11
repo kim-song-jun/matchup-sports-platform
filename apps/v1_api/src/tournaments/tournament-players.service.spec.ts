@@ -2130,7 +2130,7 @@ describe('TournamentPlayersService', () => {
     } as never);
     expect(block).toMatchObject({
       code: 'PLAYER_REQUIRED_PROFILE_MISSING',
-      message: '이 팀원의 프로필에 생년월일·휴대폰 번호가 없어 선수로 등록할 수 없어요. 팀원이 마이 > 프로필 수정에서 입력하면 등록할 수 있어요.',
+      message: '이 팀원의 프로필에 생년월일·휴대폰 번호가 없어 선수로 등록할 수 없어요. 팀원이 마이 > 설정 > 프로필 수정에서 입력하면 등록할 수 있어요.',
       listReason: '생년월일·휴대폰 번호 미입력',
     });
     const genderOnly = evaluateRosterCandidate({

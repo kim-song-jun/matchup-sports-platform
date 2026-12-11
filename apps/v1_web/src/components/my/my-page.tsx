@@ -36,6 +36,7 @@ import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { NotificationBellLink } from '@/components/v1-ui/notification-bell';
 import { MyTodoSection } from './my-todo-section';
+import { useV1PublicProfile } from '@/hooks/use-v1-api';
 import { MyScheduleCalendarCard } from './my-schedule-calendar-card';
 import type {
   MyActivityViewModel,
@@ -177,6 +178,9 @@ export function MyPlayerCardPageView({ userId, name, profileImageUrl, slot }: {
   slot?: { hidden: boolean; shape: 'rect' | 'shield' };
 }) {
   const absent = useMyPlayerCardAbsent(userId, slot);
+  // 조회 실패는 숨김과 다르다 — 같은 쿼리라 요청은 하나다.
+  const publicProfile = useV1PublicProfile(userId);
+  const failed = publicProfile.isError && !publicProfile.data;
   return (
     <div className="tm-my-shell tm-content-enter">
       <div className="tm-my-settings-desktop">
@@ -186,7 +190,9 @@ export function MyPlayerCardPageView({ userId, name, profileImageUrl, slot }: {
           </AppBackLink>
           <h1 className="tm-text-heading">선수 카드</h1>
         </div>
-        {absent ? (
+        {failed ? (
+          <ErrorState message="선수 카드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void publicProfile.refetch()} />
+        ) : absent ? (
           <EmptyState
             title="선수 카드가 보이지 않아요"
             sub="카드를 숨겼다면 설정에서 다시 켤 수 있어요."

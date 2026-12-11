@@ -107,6 +107,11 @@ describe('마이 첫 화면', () => {
 
     render(<MyHomePageClient />);
 
+    // 참석 응답은 2주 안의 일정만 묻는다.
+    const todoFilters = apiMocks.useV1MySchedule.mock.calls.map(([filters]) => filters).find((filters) => filters?.status === 'scheduled');
+    expect(Date.parse(todoFilters.to) - Date.now()).toBeLessThanOrEqual(14 * 86_400_000);
+    expect(Date.parse(todoFilters.to) - Date.now()).toBeGreaterThan(13 * 86_400_000);
+
     const heading = screen.getByRole('heading', { name: /지금 처리할 것/ });
     expect(heading).toHaveTextContent('4');
     const rows = () => Array.from(heading.closest('section')!.querySelectorAll('li')).map((li) => li.textContent);
@@ -182,7 +187,18 @@ describe('설정 — 마이 첫 화면에서 옮겨 온 목적지', () => {
 });
 
 describe('선수 카드 화면', () => {
-  it('카드가 없으면(숨김·조회 실패) 설정으로 가는 길을 보인다', () => {
+  it('조회에 실패하면 숨김 안내가 아니라 다시 시도를 보인다', () => {
+    const refetch = vi.fn();
+    apiMocks.useV1PublicProfile.mockReturnValue({ data: undefined, isError: true, isPending: false, refetch });
+
+    render(<MyPlayerCardPageClient />);
+
+    expect(screen.queryByRole('link', { name: '선수 카드 설정' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /다시/ }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it('카드를 숨겼으면 설정으로 가는 길을 보인다', () => {
     render(<MyPlayerCardPageClient />);
 
     expect(screen.getByRole('link', { name: '선수 카드 설정' })).toHaveAttribute('href', '/my/settings/player-card');

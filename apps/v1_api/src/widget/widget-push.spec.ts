@@ -17,6 +17,11 @@ describe('위젯 푸시 계산', () => {
     expect(state).toMatchObject({ gameId: 'g1', state: 'ENDED', endedAt: Date.parse('2026-11-27T11:00:00Z'), updatedAt: Date.parse('2026-11-27T11:01:00Z') });
   });
 
+  it('카드 상태에 팀별 파울·카드를 싣는다 — 펼친 아일랜드가 그린다', () => {
+    const stats = { fouls: { mine: 3, opponent: 4 }, yellow: { mine: 1, opponent: 0 }, red: { mine: 0, opponent: 1 } };
+    expect(liveActivityContentState(game({ stats }), new Date()).stats).toEqual(stats);
+  });
+
   it('지문은 득점·구간·종료가 바뀌면 달라지고 득점자 이름이 바뀌어서는 달라지지 않는다', () => {
     const base = liveStateHash(game());
     expect(liveStateHash(game())).toBe(base);

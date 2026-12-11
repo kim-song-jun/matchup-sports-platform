@@ -128,8 +128,8 @@ struct HomeWidgetView: View {
         Spacer(minLength: 0)
         let stats = g.stats ?? .init()
         HStack(spacing: 8) {
-            chip(stats.fouls.mine, stats.yellow.mine, stats.red.mine)
-            chip(stats.fouls.opponent, stats.yellow.opponent, stats.red.opponent)
+            TeamStatLine(fouls: stats.fouls.mine, yellow: stats.yellow.mine, red: stats.red.mine)
+            TeamStatLine(fouls: stats.fouls.opponent, yellow: stats.yellow.opponent, red: stats.red.opponent)
         }
     }
     @ViewBuilder private func belowScore(_ g: WidgetModel.Live) -> some View {
@@ -143,14 +143,6 @@ struct HomeWidgetView: View {
             }
         } else if let note = WidgetPresentation.startNote(g) { Text(note) }
         else { Text(" ") }
-    }
-    /// 팀 아래 한 줄 — 「파울 3  ▮1  ▮0」(카드는 색 막대). 상자·테두리 없이 작은 글씨로.
-    private func chip(_ fouls: Int, _ yellow: Int, _ red: Int) -> some View {
-        HStack(spacing: 8) {
-            Text("파울 \(fouls)")
-            HStack(spacing: 3) { RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 245 / 255, green: 197 / 255, blue: 24 / 255)).frame(width: 7, height: 10); Text("\(yellow)") }
-            HStack(spacing: 3) { RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 239 / 255, green: 68 / 255, blue: 68 / 255)).frame(width: 7, height: 10); Text("\(red)") }
-        }.font(font(10, .semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 22)
     }
     @ViewBuilder private func smallLive(_ g: WidgetModel.Live) -> some View {
         HStack(spacing: 4) {
@@ -299,6 +291,20 @@ struct HomeWidgetView: View {
 }
 
 /// 안드로이드 `ic_widget_pin` 과 같은 선 핀(24×24 좌표). SF Symbols 에는 같은 모양이 없다.
+/// 팀 아래 한 줄 — 「파울 3  ▮1  ▮0」(카드는 색 막대). 상자·테두리 없이 작은 글씨로. 홈 위젯과 펼친 아일랜드가 같이 쓴다.
+struct TeamStatLine: View {
+    let fouls: Int
+    let yellow: Int
+    let red: Int
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("파울 \(fouls)")
+            HStack(spacing: 3) { RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 245 / 255, green: 197 / 255, blue: 24 / 255)).frame(width: 7, height: 10); Text("\(yellow)") }
+            HStack(spacing: 3) { RoundedRectangle(cornerRadius: 1.5).fill(Color(red: 239 / 255, green: 68 / 255, blue: 68 / 255)).frame(width: 7, height: 10); Text("\(red)") }
+        }.font(.system(size: 10, weight: .semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 22)
+    }
+}
+
 private struct PinShape: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()

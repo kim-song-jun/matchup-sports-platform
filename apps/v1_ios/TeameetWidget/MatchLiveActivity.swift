@@ -13,7 +13,7 @@ struct MatchLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    MatchActivityBoard(state: context.state, stale: context.isStale, island: true)
+                    MatchActivityIslandBoard(state: context.state, stale: context.isStale)
                 }
             } compactLeading: {
                 MatchActivityStatus(state: context.state, stale: context.isStale)
@@ -59,12 +59,11 @@ struct MatchActivityStatus: View {
     }
 }
 
-/// 잠금화면 실시간 카드와 펼친 아일랜드가 같은 틀(윗줄 / 팀·점수 / 아랫줄)을 쓴다.
+/// 잠금화면 실시간 카드(윗줄 / 팀·점수 / 아랫줄).
 @available(iOS 16.2, *)
 struct MatchActivityBoard: View {
     let state: MatchActivityState
     var stale = false
-    var island = false
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
@@ -74,21 +73,60 @@ struct MatchActivityBoard: View {
                     .font(.system(size: 11, weight: .bold)).lineLimit(1).foregroundStyle(.white.opacity(0.7))
             }
             HStack(spacing: 10) {
-                MatchActivityTeam(name: state.teamName, logoKey: state.teamLogoKey, size: island ? 24 : 28, fontSize: island ? 12.5 : 14)
+                MatchActivityTeam(name: state.teamName, logoKey: state.teamLogoKey, size: 28, fontSize: 14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                fadedColon(state.score).font(.system(size: island ? 30 : 34, weight: .black)).monospacedDigit().fixedSize()
-                MatchActivityTeam(name: state.opponentName, logoKey: state.opponentLogoKey, size: island ? 24 : 28, fontSize: island ? 12.5 : 14, trailing: true)
+                fadedColon(state.score).font(.system(size: 34, weight: .black)).monospacedDigit().fixedSize()
+                MatchActivityTeam(name: state.opponentName, logoKey: state.opponentLogoKey, size: 28, fontSize: 14, trailing: true)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             // 시안: 끝난 경기의 잠금화면 카드는 가득 찬 흰 막대를 둔다(진행 중 막대는 표시할 데이터가 없다).
-            if !island && !stale && state.state == "ENDED" { Capsule().fill(.white.opacity(0.55)).frame(height: 4).accessibilityHidden(true) }
+            if !stale && state.state == "ENDED" { Capsule().fill(.white.opacity(0.55)).frame(height: 4).accessibilityHidden(true) }
             HStack(spacing: 0) {
-                if island { Spacer(minLength: 0) }
-                if let penalties = state.penalties, !stale { Text("승부차기 \(penalties.mine) : \(penalties.opponent)").font(.caption) }
-                else { MatchActivityClock(state: state, stale: stale) }
+                MatchActivityFoot(state: state, stale: stale)
                 Spacer(minLength: 0)
             }.foregroundStyle(.white.opacity(0.78))
         }.foregroundStyle(.white)
+    }
+}
+
+/// 펼친 아일랜드: 로고 위 팀명 / 가운데 상태·점수·시간 / 아래 팀별 파울·카드(투표 시안 6번).
+@available(iOS 16.2, *)
+struct MatchActivityIslandBoard: View {
+    let state: MatchActivityState
+    var stale = false
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                MatchActivityTeam(name: state.teamName, logoKey: state.teamLogoKey, size: 30, fontSize: 12, stacked: true)
+                    .frame(maxWidth: .infinity)
+                VStack(spacing: 0) {
+                    MatchActivityStatus(state: state, stale: stale)
+                    fadedColon(state.score).font(.system(size: 30, weight: .black)).monospacedDigit()
+                    // 지연 안내 문장은 가운데 칸에 안 들어가서 상태 글씨(「갱신 지연」)로 충분하다.
+                    if !stale { MatchActivityFoot(state: state, stale: false).foregroundStyle(.white.opacity(0.78)) }
+                }.fixedSize()
+                MatchActivityTeam(name: state.opponentName, logoKey: state.opponentLogoKey, size: 30, fontSize: 12, stacked: true)
+                    .frame(maxWidth: .infinity)
+            }
+            // 점수를 가린 경기나 예전 서버의 카드에는 값이 없다 — 0으로 채우지 않고 줄을 뺀다.
+            if !stale, let stats = state.stats {
+                HStack(spacing: 8) {
+                    TeamStatLine(fouls: stats.fouls.mine, yellow: stats.yellow.mine, red: stats.red.mine)
+                    TeamStatLine(fouls: stats.fouls.opponent, yellow: stats.yellow.opponent, red: stats.red.opponent)
+                }
+            }
+        }.foregroundStyle(.white)
+    }
+}
+
+/// 점수 아래 한 줄: 승부차기 점수 또는 경기 시계.
+@available(iOS 16.2, *)
+private struct MatchActivityFoot: View {
+    let state: MatchActivityState
+    let stale: Bool
+    var body: some View {
+        if let penalties = state.penalties, !stale { Text("승부차기 \(penalties.mine) : \(penalties.opponent)").font(.caption) }
+        else { MatchActivityClock(state: state, stale: stale) }
     }
 }
 
@@ -119,19 +157,25 @@ struct MatchActivityTeam: View {
     var fontSize: CGFloat = 13
     /// 오른쪽(상대) 팀은 이름 다음에 마크를 둔다.
     var trailing = false
+    /// 펼친 아일랜드: 마크 아래 팀명.
+    var stacked = false
     private var image: UIImage? {
         guard let logoKey, logoKey.count == 68, logoKey.hasSuffix(".png"),
               logoKey.dropLast(4).allSatisfy({ $0.isHexDigit }), let directory = previewDirectory ?? (try? WidgetStore())?.directory else { return nil }
         return UIImage(contentsOfFile: directory.appendingPathComponent("logos").appendingPathComponent(logoKey).path)
     }
     var body: some View {
-        HStack(spacing: 8) {
-            if !trailing { mark }
-            Text(name).font(.system(size: fontSize, weight: .bold)).multilineTextAlignment(trailing ? .trailing : .leading)
-                .lineLimit(2).minimumScaleFactor(0.8)
-            if trailing { mark }
+        if stacked {
+            VStack(spacing: 4) { mark; title.multilineTextAlignment(.center).lineLimit(1) }
+        } else {
+            HStack(spacing: 8) {
+                if !trailing { mark }
+                title.multilineTextAlignment(trailing ? .trailing : .leading).lineLimit(2)
+                if trailing { mark }
+            }
         }
     }
+    private var title: some View { Text(name).font(.system(size: fontSize, weight: .bold)).minimumScaleFactor(0.8) }
     private var mark: some View {
         Group {
             if let image { Image(uiImage: image).resizable().scaledToFit() }

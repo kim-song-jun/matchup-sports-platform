@@ -14,6 +14,8 @@ struct MatchActivityState: Codable, Hashable, Sendable {
     var opponentLogoKey: String?
     var updatedAt: Int64
     var endedAt: Int64? = nil
+    /// 팀별 파울·카드. 점수를 가린 경기나 예전 서버 푸시에는 없다.
+    var stats: WidgetModel.Stats? = nil
 
     init(game: WidgetModel.Live, now: Int64) {
         teamName = String(game.teamName.prefix(80))
@@ -26,6 +28,7 @@ struct MatchActivityState: Codable, Hashable, Sendable {
         period = game.period
         updatedAt = now
         endedAt = game.endedAt
+        stats = game.stats
     }
     var status: String {
         if state == "ENDED" { return "종료" }
@@ -64,7 +67,7 @@ struct MatchActivityLedger: Codable, Sendable {
 extension MatchActivityState {
     private enum CodingKeys: String, CodingKey {
         case teamName, opponentName, competitionName, venueName, state, score, penalties, period
-        case teamLogoKey, opponentLogoKey, updatedAt, endedAt
+        case teamLogoKey, opponentLogoKey, updatedAt, endedAt, stats
     }
     private enum LogoKeys: String, CodingKey { case teamLogoUrl, opponentLogoUrl }
     init(from decoder: Decoder) throws {
@@ -84,5 +87,6 @@ extension MatchActivityState {
             ?? logos.decodeIfPresent(String.self, forKey: .opponentLogoUrl).map(WidgetLogoKey.make)
         updatedAt = try WidgetMilliseconds.decode(c, .updatedAt) ?? WidgetFormat.now
         endedAt = try WidgetMilliseconds.decode(c, .endedAt)
+        stats = try c.decodeIfPresent(WidgetModel.Stats.self, forKey: .stats)
     }
 }

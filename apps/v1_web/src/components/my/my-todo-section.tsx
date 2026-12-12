@@ -12,6 +12,7 @@ import {
   todayKey,
 } from '@/components/teams/team-schedule-calendar.model';
 import { usePendingReviewsSummary } from '@/components/tournaments/pending-review-card';
+import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1MySchedule, useV1ReceivedInvitations } from '@/hooks/use-v1-api';
 import { formatKstTime } from '@/lib/date-utils';
 
@@ -39,7 +40,9 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
     status: 'scheduled',
     limit: 100,
   });
-  const invitations = useV1ReceivedInvitations().data?.items ?? [];
+  const invitationQuery = useV1ReceivedInvitations();
+  const invitations = invitationQuery.data?.items ?? [];
+  const wide = useMediaQuery(LG_UP_MEDIA_QUERY);
   const { eventRemaining, eventItems, tournamentItems } = usePendingReviewsSummary();
   const [showAll, setShowAll] = useState(false);
   const titleId = useId();
@@ -116,12 +119,23 @@ export function MyTodoSection({ phoneVerified, now: nowProp }: { phoneVerified?:
       ),
     });
   }
-  if (todos.length === 0) return null;
+  if (todos.length === 0) {
+    // 넓은 화면은 이 자리가 윗줄 오른쪽 열이라 비우면 화면이 휑하다. 아직 못 읽었거나 실패했으면 "없다"고 말하지 않는다.
+    if (!wide || !schedule.data || !invitationQuery.data) return null;
+    return (
+      <section className="tm-my-block tm-my-todo" aria-labelledby={titleId}>
+        <div className="tm-my-block-head">
+          <h2 id={titleId} className="tm-text-body-lg">지금 처리할 것</h2>
+        </div>
+        <p className="tm-text-caption">지금 처리할 것이 없어요</p>
+      </section>
+    );
+  }
   todos.sort((a, b) => a.due - b.due);
   const hiddenCount = Math.max(0, todos.length - VISIBLE_ROWS);
 
   return (
-    <section className="tm-my-block" aria-labelledby={titleId}>
+    <section className="tm-my-block tm-my-todo" aria-labelledby={titleId}>
       <div className="tm-my-block-head">
         <h2 id={titleId} className="tm-text-body-lg">
           지금 처리할 것 <span className="tab-num" style={{ color: 'var(--blue700)' }}>{todos.length}</span>

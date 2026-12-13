@@ -49,6 +49,7 @@ export function TeamMatchMeta({ entry, side, standings, options, density }: Team
 
   const cards = options.cards ? sideCardCounts(entry, side) : { yellow: 0, red: 0 };
   const hasCards = cards.yellow > 0 || cards.red > 0;
+  const reserveCardSlot = options.cards && density !== 'b';
 
   if (standingText === null && foulCount === null && !hasCards) return null;
 
@@ -88,8 +89,14 @@ export function TeamMatchMeta({ entry, side, standings, options, density }: Team
               </span>
             </span>
           ) : null}
-          {hasCards ? (
-            <span className={styles.cardBadges} aria-label={`경고 ${cards.yellow}장, 퇴장 ${cards.red}장`}>
+          {hasCards || reserveCardSlot ? (
+            <span
+              className={styles.cardBadges}
+              data-fixed-slot={reserveCardSlot ? 'true' : 'false'}
+              data-empty={hasCards ? 'false' : 'true'}
+              aria-hidden={hasCards ? undefined : 'true'}
+              aria-label={hasCards ? `경고 ${cards.yellow}장, 퇴장 ${cards.red}장` : undefined}
+            >
               {cards.yellow > 0 ? (
                 <span className={styles.cardBadge}>
                   <span className={styles.cardMini} data-card="yellow" aria-hidden="true" />

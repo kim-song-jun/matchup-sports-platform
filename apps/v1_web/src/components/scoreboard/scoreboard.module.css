@@ -10,6 +10,8 @@
   place-items: center;
   inline-size: 100%;
   min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   overflow: hidden;
   background: var(--bg);
   color: var(--text-strong);
@@ -1248,7 +1250,7 @@
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: calc(3 * var(--sb-u));
-  margin-block-start: calc(0.5 * var(--sb-u));
+  margin-block-start: calc(0.85 * var(--sb-u));
 }
 
 .aSide {
@@ -1336,7 +1338,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-block-start: calc(0.65 * var(--sb-u));
+  margin-block-start: calc(0.9 * var(--sb-u));
 }
 
 .aClockText,
@@ -1597,8 +1599,8 @@
 
 .matchMetaZone[data-density="a"] {
   gap: calc(2 * var(--sb-u));
-  margin-block-start: calc(1 * var(--sb-u));
-  padding-block-start: calc(0.85 * var(--sb-u));
+  margin-block-start: calc(1.35 * var(--sb-u));
+  padding-block-start: calc(1.1 * var(--sb-u));
 }
 
 .matchMetaZone[data-density="c"] {
@@ -1716,7 +1718,8 @@
 }
 
 .teamMetaRow[data-side="home"] {
-  justify-content: flex-end;
+  flex-direction: row-reverse;
+  justify-content: flex-start;
 }
 
 .teamMetaRow[data-side="away"] {
@@ -1793,6 +1796,22 @@
   font-size: var(--sb-text-sm);
   font-weight: 700;
   line-height: 1.2;
+}
+
+.cardBadges[data-fixed-slot="true"] {
+  min-inline-size: calc(5.2 * var(--sb-u));
+}
+
+.teamMetaRow[data-side="home"] .cardBadges[data-fixed-slot="true"] {
+  justify-content: flex-end;
+}
+
+.teamMetaRow[data-side="away"] .cardBadges[data-fixed-slot="true"] {
+  justify-content: flex-start;
+}
+
+.cardBadges[data-empty="true"] {
+  visibility: hidden;
 }
 
 .teamMeta[data-density="c"] .cardBadges,

@@ -54,11 +54,6 @@
   padding: 0 var(--spacing-1) var(--spacing-2);
 }
 
-.lead {
-  margin: 0;
-  color: var(--text-muted);
-}
-
 .group {
   display: grid;
   gap: var(--spacing-2);
@@ -170,28 +165,14 @@
   gap: var(--spacing-3);
 }
 
+.pair[data-single="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .field {
   display: grid;
   gap: var(--spacing-2);
   min-width: 0;
-}
-
-.address {
-  margin: 0;
-  padding: var(--spacing-3);
-  border-radius: var(--radius-field);
-  background: var(--surface-soft);
-  color: var(--text-muted);
-  font-size: var(--font-size-caption);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-  /* 복사가 막힌 환경에서도 한 번 눌러 전체를 고를 수 있게 한다 */
-  user-select: all;
-}
-
-.addressQuery {
-  color: var(--blue700);
-  font-weight: 700;
 }
 
 .notice {

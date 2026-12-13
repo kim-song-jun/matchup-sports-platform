@@ -86,3 +86,7 @@ v1 관리자 mutation은 마지막 active owner를 단순 `count -> update`로 �
 - main merge, production deploy, production DB mutation
 - 관리자 UI redesign
 - 운영자 역할/권한 모델 자체 변경
+
+## 관리자 명단 영구 삭제 (2026-12-09)
+
+최고운영자는 회수된 운영·지원 담당자를 명단에서 제외할 수 있다. 확인 문구는 정확히 `영구 삭제`다. 명단과 상태 집계에서 동시에 빠지고, 회원 및 과거 처리자 관계는 보존한다. 명단 변경과 감사 기록은 같은 트랜잭션에서 처리한다.

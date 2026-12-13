@@ -8,7 +8,9 @@ import {
   useV1AdminUsers,
   useV1GrantAdmin,
   useV1UpdateAdminRole,
+  useV1RemoveAdminFromRoster,
 } from '@/hooks/use-v1-api';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { v1Get } from '@/lib/api-client';
 import { formatAdminDate } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -301,6 +303,22 @@ export default function AdminAdminsPage() {
   const [actionModal, setActionModal] = useState<ActionModalState | null>(null);
 
   const { toasts, showToast } = useAdminToast();
+  const { confirm, ConfirmModal } = useConfirm();
+  const removeAdmin = useV1RemoveAdminFromRoster();
+  async function confirmRemoval(row: V1AdminRow) {
+    const confirmed = await confirm({
+      title: '관리자 명단에서 영구 삭제할까요?',
+      details: [row.nickname ?? row.displayName, row.email].filter(Boolean).join(' · ') || row.userId,
+      message: '명단에서 삭제하면 되돌릴 수 없어요. 회원 계정과 이전 운영 기록은 유지돼요.',
+      confirmationText: '영구 삭제',
+      confirmLabel: '영구 삭제',
+      tone: 'danger',
+    });
+    if (confirmed) removeAdmin.mutate(row.userId, {
+      onSuccess: () => showToast('관리자 명단에서 삭제했어요.', 'success'),
+      onError: (err) => showToast(resolveAdminErrorMessage(err, '삭제하지 못했어요.'), 'error'),
+    });
+  }
   const updateAdminRole = useV1UpdateAdminRole();
 
   const {
@@ -536,6 +554,11 @@ export default function AdminAdminsPage() {
                   },
                 ]}
               />
+            ) : row.status === 'revoked' ? (
+              <AdminRowMenu label={row.nickname ?? '운영자'} actions={[
+                { key: 'reactivate', label: '재부여', onSelect: () => setActionModal({ row, action: 'reactivate' }) },
+                { key: 'remove', label: '관리자 명단에서 영구 삭제', destructive: true, onSelect: () => void confirmRemoval(row) },
+              ]} />
             ) : (
               <AdminButton
                 variant="accent"
@@ -562,6 +585,7 @@ export default function AdminAdminsPage() {
         />
       </div>
 
+      {ConfirmModal}
       {/* Grant modal */}
       <GrantModal
         open={grantModalOpen}

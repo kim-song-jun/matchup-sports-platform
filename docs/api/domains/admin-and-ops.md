@@ -83,6 +83,7 @@
 | `PATCH` | `/api/v1/admin/inquiries/:inquiryId/replies/:replyId` | `ReplyInquiryDto` | owner/ops | 답변 수정 |
 | `POST` | `/api/v1/admin/inquiries/:inquiryId/status` | `ChangeInquiryStatusDto` | owner/ops | 문의 상태 변경 |
 | `GET` | `/api/v1/admin/admins` | `AdminListQueryDto` | owner | 운영자 목록 |
+| `POST` | `/api/v1/admin/admins/:userId/remove` | `{ confirmation: "영구 삭제" }` | owner | 회수된 운영·지원 권한을 명단과 집계에서 제외. 회원·작업 이력 보존. 삭제와 admin.roster.remove 감사 로그는 한 트랜잭션. 재부여는 새 grant 필요. |
 | `POST` | `/api/v1/admin/admins` | `GrantAdminDto` | owner | 운영자 권한 부여·재부여 |
 | `PATCH` | `/api/v1/admin/admins/:userId` | `UpdateAdminDto` | owner | 운영자 역할·상태 변경 |
 

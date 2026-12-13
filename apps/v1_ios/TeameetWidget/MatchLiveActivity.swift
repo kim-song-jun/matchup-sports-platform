@@ -16,15 +16,14 @@ struct MatchLiveActivity: Widget {
                     MatchActivityIslandBoard(state: context.state, stale: context.isStale)
                 }
             } compactLeading: {
-                MatchActivityStatus(state: context.state, stale: context.isStale)
+                MatchActivityCompactLeading(state: context.state, stale: context.isStale)
             } compactTrailing: {
-                // 오른쪽 칸은 좁다 — 넘치면 점수 앞자리가 카메라 자리에 가려진다.
-                HStack(spacing: 4) {
-                    fadedColon(context.state.score, gap: "").font(.system(size: 15, weight: .heavy)).fixedSize()
-                    if !context.isStale && context.state.state != "ENDED" {
-                        MatchActivityClock(state: context.state, stale: false, compact: true).opacity(0.85)
-                    } else if context.state.penalties != nil { Text("PK").font(.system(size: 11)).opacity(0.7) }
-                }.monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                // 오른쪽 칸은 좁다 — 마크 둘과 점수만 둔다(넘치면 점수 앞자리가 카메라 자리에 가려진다).
+                HStack(spacing: 3) {
+                    MatchActivityMark(name: context.state.teamName, logoKey: context.state.teamLogoKey, size: 15)
+                    fadedColon(context.state.score, gap: "").font(.system(size: 14, weight: .heavy)).monospacedDigit().fixedSize()
+                    MatchActivityMark(name: context.state.opponentName, logoKey: context.state.opponentLogoKey, size: 15)
+                }.lineLimit(1)
             } minimal: {
                 Text(context.isStale ? "—" : context.state.score.map { "\($0.mine)-\($0.opponent)" } ?? "—")
                     .font(.system(size: 11, weight: .black)).monospacedDigit().minimumScaleFactor(0.7)
@@ -39,6 +38,24 @@ struct MatchLiveActivity: Widget {
 private func fadedColon(_ score: WidgetModel.Score?, gap: String = " ") -> Text {
     guard let score else { return Text(WidgetFormat.score(nil)) }
     return Text("\(score.mine)") + Text("\(gap):\(gap)").foregroundColor(.white.opacity(0.4)) + Text("\(score.opponent)")
+}
+
+/// 접힌 아일랜드 왼쪽: 경기 중이면 「후반 12:03」, 그 밖에는 상태 글씨(하프타임·일시정지·종료·갱신 지연).
+@available(iOS 16.2, *)
+struct MatchActivityCompactLeading: View {
+    let state: MatchActivityState
+    var stale = false
+    var body: some View {
+        if !stale, state.status == "LIVE", let period = state.period, period.startedAt >= 0 {
+            // 칸이 좁아서(약 50pt) 글씨 10.5pt, 시계 폭 27pt로 맞춘다.
+            HStack(spacing: 2) {
+                Text(WidgetFormat.periodName(period.number))
+                let elapsed = WidgetFormat.elapsedMs(period, now: state.updatedAt)
+                if period.pausedAt >= 0 { Text(WidgetFormat.minuteMark(elapsed)) }
+                else { Text(WidgetFormat.date(state.updatedAt - elapsed), style: .timer).monospacedDigit().frame(width: 27, alignment: .leading) }
+            }.font(.system(size: 10.5, weight: .bold)).foregroundStyle(Color(red: 1, green: 138 / 255, blue: 130 / 255)).lineLimit(1).minimumScaleFactor(0.8)
+        } else { MatchActivityStatus(state: state, stale: stale) }
+    }
 }
 
 /// 윗줄 상태: 경기 중은 분홍 LIVE(점 없음), 하프타임·일시정지·지연은 노란 글씨, 종료는 흰 글씨.
@@ -150,7 +167,6 @@ extension EnvironmentValues {
 
 @available(iOS 16.2, *)
 struct MatchActivityTeam: View {
-    @Environment(\.matchLogoDirectory) private var previewDirectory
     let name: String
     let logoKey: String?
     let size: CGFloat
@@ -159,11 +175,6 @@ struct MatchActivityTeam: View {
     var trailing = false
     /// 펼친 아일랜드: 마크 아래 팀명.
     var stacked = false
-    private var image: UIImage? {
-        guard let logoKey, logoKey.count == 68, logoKey.hasSuffix(".png"),
-              logoKey.dropLast(4).allSatisfy({ $0.isHexDigit }), let directory = previewDirectory ?? (try? WidgetStore())?.directory else { return nil }
-        return UIImage(contentsOfFile: directory.appendingPathComponent("logos").appendingPathComponent(logoKey).path)
-    }
     var body: some View {
         if stacked {
             VStack(spacing: 4) { mark; title.multilineTextAlignment(.center).lineLimit(1) }
@@ -176,10 +187,25 @@ struct MatchActivityTeam: View {
         }
     }
     private var title: some View { Text(name).font(.system(size: fontSize, weight: .bold)).minimumScaleFactor(0.8) }
-    private var mark: some View {
+    private var mark: some View { MatchActivityMark(name: name, logoKey: logoKey, size: size) }
+}
+
+/// 팀 마크(동그라미). 마크가 없으면 팀 이름 첫 글자.
+@available(iOS 16.2, *)
+struct MatchActivityMark: View {
+    @Environment(\.matchLogoDirectory) private var previewDirectory
+    let name: String
+    let logoKey: String?
+    let size: CGFloat
+    private var image: UIImage? {
+        guard let logoKey, logoKey.count == 68, logoKey.hasSuffix(".png"),
+              logoKey.dropLast(4).allSatisfy({ $0.isHexDigit }), let directory = previewDirectory ?? (try? WidgetStore())?.directory else { return nil }
+        return UIImage(contentsOfFile: directory.appendingPathComponent("logos").appendingPathComponent(logoKey).path)
+    }
+    var body: some View {
         Group {
             if let image { Image(uiImage: image).resizable().scaledToFit() }
-            else { Text(String(name.prefix(1))).font(.caption.bold()).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.15)) }
+            else { Text(String(name.prefix(1))).font(.system(size: size * 0.5, weight: .bold)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.white.opacity(0.15)) }
         }.frame(width: size, height: size).clipShape(Circle()).accessibilityHidden(true)
     }
 }

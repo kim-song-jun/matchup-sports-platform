@@ -32,7 +32,7 @@ final class LiveActivityUITests: XCTestCase {
         attach(app.screenshot(), name: "activity-system-sample-started")
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        Thread.sleep(forTimeInterval: 1) // Let the home-transition animation finish before capturing the system island.
+        Thread.sleep(forTimeInterval: 3) // Let the home-transition animation finish before capturing the system island.
         attach(springboard.screenshot(), name: "activity-system-compact")
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).press(forDuration: 1)
         Thread.sleep(forTimeInterval: 1)

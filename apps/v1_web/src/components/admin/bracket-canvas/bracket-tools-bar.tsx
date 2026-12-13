@@ -14,19 +14,20 @@ import { BracketPublishControl } from './bracket-publish-control';
 import type { BracketTools } from './use-bracket-tools';
 import type { BracketViewControls } from './use-bracket-view-controls';
 
-type BracketView = 'canvas' | 'list';
+type BracketView = 'canvas' | 'list' | 'stages';
 
 const VIEW_ITEMS = [
   { id: 'canvas', label: '그림' },
   { id: 'list', label: '목록' },
 ];
 
-export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, view, onViewChange, controls, showToast, children }: {
+export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, view, staged = false, onViewChange, controls, showToast, children }: {
   tools: BracketTools;
   tournament: V1Tournament | undefined;
   tournamentId: string;
   canWrite: boolean;
   view: BracketView;
+  staged?: boolean;
   onViewChange: (view: BracketView) => void;
   controls: BracketViewControls;
   showToast: (message: string, variant?: 'success' | 'error') => void;
@@ -34,7 +35,7 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
   children?: ReactNode;
 }) {
   const wide = useMediaQuery(BRACKET_CANVAS_WIDE_MEDIA_QUERY);
-  // 대진이 없으면 도구 줄 대신 빈 상태가 길을 안내한다. 목록 보기에서는 그림으로 돌아가는 전환만 남긴다.
+  // 대진이 없으면 도구 줄 대신 빈 상태가 길을 안내한다. 목록·단계 보기에서는 전환 탭을 남긴다.
   if (tools.isEmpty && view === 'canvas') return <>{children}{tools.dialogs}</>;
 
   const { teamFill, match, timeVenue } = tools.menus;
@@ -43,8 +44,9 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
     { label: '경기', actions: match },
     { label: '시간·구장', actions: timeVenue },
   ];
-  const showMenus = !tools.isEmpty && menus.every((menu) => menu.actions.length > 0);
-  const showPublish = !tools.loading && !tools.isEmpty;
+  const isStageView = view === 'stages';
+  const showMenus = !isStageView && !tools.isEmpty && menus.every((menu) => menu.actions.length > 0);
+  const showPublish = !isStageView && !tools.loading && !tools.isEmpty;
   const publishProps = {
     tournamentId,
     canWrite,
@@ -59,7 +61,8 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
     showToast,
   };
   const published = isBracketPublished(tournament?.bracketPublishedAt, tournament?.bracketPublishScheduledAt);
-  const showReadOnlyFilter = !canWrite && !tools.isEmpty && (tools.unscheduledCount > 0 || controls.unscheduledOnly);
+  const showReadOnlyFilter = !isStageView && !canWrite && !tools.isEmpty && (tools.unscheduledCount > 0 || controls.unscheduledOnly);
+  const viewItems = staged ? [...VIEW_ITEMS, { id: 'stages', label: '단계·편성' }] : VIEW_ITEMS;
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -72,7 +75,14 @@ export function BracketToolsBar({ tools, tournament, tournamentId, canWrite, vie
             : 'flex flex-wrap items-center gap-2'
         }
       >
-        <SegmentedTabs ariaLabel="대진 보기 방식" role="tablist" items={VIEW_ITEMS} activeId={view} className="w-36 shrink-0" onSelect={(id) => onViewChange(id === 'list' ? 'list' : 'canvas')} />
+        <SegmentedTabs
+          ariaLabel="대진 보기 방식"
+          role="tablist"
+          items={viewItems}
+          activeId={view}
+          className={staged ? 'w-auto shrink-0' : 'w-36 shrink-0'}
+          onSelect={(id) => onViewChange(id === 'list' ? 'list' : id === 'stages' && staged ? 'stages' : 'canvas')}
+        />
         {showReadOnlyFilter ? (
           <AdminButton
             type="button"

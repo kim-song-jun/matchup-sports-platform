@@ -17,13 +17,14 @@ import { StageTieNotice } from '@/components/admin/stages/stage-tie-notice';
 import { pendingStageTieDecisions, unresolvedTiedTeamsByPool } from '@/lib/stage-ties';
 import { GitBranch } from 'lucide-react';
 import { AdminButton } from '@/components/admin';
+import { StagePlanManager } from '@/components/admin/stages/stage-plan-manager';
 import { BracketTab } from '../bracket-tab';
 import { tournamentInfoHref } from '../info-sections';
 import { useTournamentAdmin } from '../tournament-admin-context';
 import { TournamentFormatSwitchDialog } from '@/components/admin/tournaments/tournament-format-switch-dialog';
 import { tournamentStructureLabel } from '@/lib/tournament-format-labels';
 
-type BracketView = 'canvas' | 'list';
+type BracketView = 'canvas' | 'list' | 'stages';
 
 export default function AdminTournamentBracketPage() {
   return (
@@ -38,9 +39,11 @@ function BracketPageBody() {
   const { data: tournament } = useV1AdminTournament(tournamentId);
   const [stageKey, setStageKey] = useState('');
   const [poolKey, setPoolKey] = useState('');
+  const [stageInitialPoolKey, setStageInitialPoolKey] = useState<string | undefined>(undefined);
   const [assignmentMode, setAssignmentMode] = useState<'time' | 'court' | null>(null);
   const [formatSwitchOpen, setFormatSwitchOpen] = useState(false);
   const controls = useBracketViewControls();
+  const staged = Boolean(tournament?.stagePlan);
   const stages = tournament?.stagePlan?.stages ?? [];
   const stage = stages.find(item => item.key === stageKey) ?? stages[0];
   const pool = stage?.pools.find(item => item.key === poolKey) ?? stage?.pools[0];
@@ -49,10 +52,25 @@ function BracketPageBody() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const view: BracketView = searchParams.get('view') === 'list' ? 'list' : 'canvas';
+  const viewParam = searchParams.get('view');
+  const view: BracketView = viewParam === 'list' ? 'list' : viewParam === 'stages' && staged ? 'stages' : 'canvas';
   // 보기를 바꾸면 못 연 「경기 열기」 요청은 버린다 — 목록에서 만든 경기가 나중에 그림으로 돌아올 때 패널을 뜻밖에 열지 않게.
   const { clearFocusRequest } = controls;
   useEffect(() => { clearFocusRequest(); }, [view, clearFocusRequest]);
+  // 주소가 보기 방식의 정본이다 — 새로고침·뒤로가기에서도 유지되고, 다른 쿼리는 건드리지 않는다.
+  const viewHref = (next: BracketView) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === 'list') params.set('view', 'list');
+    else if (next === 'stages') params.set('view', 'stages');
+    else params.delete('view');
+    const query = params.toString();
+    return query ? `${pathname}?${query}` : pathname;
+  };
+  const changeView = (next: BracketView) => router.replace(viewHref(next), { scroll: false });
+  const openInlineStagePool = (nextPoolKey: string) => {
+    setStageInitialPoolKey(nextPoolKey || undefined);
+    changeView('stages');
+  };
   const registrations = regData?.items ?? [];
   // 캐시된 목록은 재조회가 실패해도 쓰되, 실패는 refetchFailed 로 드러낸다.
   const registrationsState: RegistrationsLoadState = {
@@ -63,9 +81,19 @@ function BracketPageBody() {
     onRetry: () => void refetchRegistrations(),
   };
   const tools = useBracketTools({
-    tournamentId, tournament, registrations, registrationsState, canWrite, role, showToast, controls, view, onAssignmentModeChange: setAssignmentMode,
+    tournamentId,
+    tournament,
+    registrations,
+    registrationsState,
+    canWrite,
+    role,
+    showToast,
+    controls,
+    view,
+    onAssignmentModeChange: setAssignmentMode,
+    onOpenStagePool: staged ? openInlineStagePool : undefined,
   });
-  const stageView = useStagePlanView(tournamentId, { enabled: Boolean(tournament?.stagePlan) });
+  const stageView = useStagePlanView(tournamentId, { enabled: staged });
   const ties = useMemo(() => (stageView.data ? pendingStageTieDecisions(stageView.data) : []), [stageView.data]);
   const tiedByPool = useMemo(() => (stageView.data ? unresolvedTiedTeamsByPool(stageView.data) : new Map<string, Set<string>>()), [stageView.data]);
   const tiedInPool = pool ? tiedByPool.get(pool.key) : undefined;
@@ -74,7 +102,6 @@ function BracketPageBody() {
   const tiePoolKey = searchParams.get('tie');
   const handledTie = useRef<string | null>(null);
   const { openStagePool } = tools;
-  const staged = Boolean(tournament?.stagePlan);
   const canSwitchFormat =
     canWrite && tournament !== undefined && !['in_progress', 'completed', 'cancelled'].includes(tournament.status);
   const switchParam = searchParams.get('switch') === '1';
@@ -98,17 +125,30 @@ function BracketPageBody() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [tiePoolKey, staged, openStagePool, searchParams, router, pathname]);
 
-  // 주소가 보기 방식의 정본이다 — 새로고침·뒤로가기에서도 유지되고, 다른 쿼리는 건드리지 않는다.
-  const viewHref = (next: BracketView) => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (next === 'list') params.set('view', 'list');
-    else params.delete('view');
-    const query = params.toString();
-    return query ? `${pathname}?${query}` : pathname;
-  };
-  const changeView = (next: BracketView) => router.replace(viewHref(next), { scroll: false });
-
-  const body = view === 'canvas' && tools.isEmpty ? (
+  const body = view === 'stages' && tournament?.stagePlan ? (
+    <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 md:p-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+        <div>
+          <h2 className="tm-text-subhead font-bold text-[var(--text-strong)]">단계·편성 관리</h2>
+          <p className="mt-0.5 tm-text-caption text-[var(--text-muted)]">
+            참가팀 배정, 경기 설정, 단계 구성을 모달 없이 한 화면에서 관리해요.
+          </p>
+        </div>
+        <AdminButton size="sm" variant="secondary" onClick={() => changeView('canvas')}>
+          대진표로 돌아가기
+        </AdminButton>
+      </div>
+      <StagePlanManager
+        tournamentId={tournamentId}
+        tournamentStatus={tournament.status}
+        canWrite={canWrite}
+        canOverride={role === 'PLATFORM_OPS'}
+        compactNavigation
+        initialPoolKey={stageInitialPoolKey}
+        onNotify={showToast}
+      />
+    </div>
+  ) : view === 'canvas' && tools.isEmpty ? (
     <div className="flex flex-col gap-3">
       {tournament?.stagePlan ? (
         <StagePlanVisualFlow
@@ -224,8 +264,12 @@ function BracketPageBody() {
           {canSwitchFormat && (staged || !(view === 'canvas' && tools.isEmpty)) && (
             <div className="flex items-center gap-2 shrink-0">
               {staged && (
-                <AdminButton size="sm" variant="secondary" onClick={() => openStagePool('')}>
-                  단계·편성 편집
+                <AdminButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => (view === 'stages' ? changeView('canvas') : openStagePool(''))}
+                >
+                  {view === 'stages' ? '대진표로 돌아가기' : '단계·편성 편집'}
                 </AdminButton>
               )}
               {!(view === 'canvas' && tools.isEmpty) && (
@@ -238,7 +282,7 @@ function BracketPageBody() {
         </div>
       )}
       <StageTieNotice ties={ties} onDecide={openStagePool} />
-      <BracketToolsBar tools={tools} tournament={tournament} tournamentId={tournamentId} canWrite={canWrite} view={view} onViewChange={changeView} controls={controls} showToast={showToast}>
+      <BracketToolsBar tools={tools} tournament={tournament} tournamentId={tournamentId} canWrite={canWrite} view={view} staged={staged} onViewChange={changeView} controls={controls} showToast={showToast}>
         {body}
       </BracketToolsBar>
       {tournament && (

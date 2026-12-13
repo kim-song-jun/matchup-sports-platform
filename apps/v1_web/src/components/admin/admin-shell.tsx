@@ -706,7 +706,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
 
         {/* Page content */}
         <main className="flex-1 px-5 md:px-8 lg:px-8 xl:px-10 py-6 md:py-8 [--admin-gutter:1.25rem] md:[--admin-gutter:2rem] lg:[--admin-gutter:2rem] xl:[--admin-gutter:2.5rem]">
-          <div className={`${wide ? 'max-w-none' : 'max-w-[1200px] xl:max-w-[1320px]'} mx-auto w-full`}>{children}</div>
+          <div className={`${wide ? 'max-w-[1440px]' : 'max-w-[1200px] xl:max-w-[1320px]'} mx-auto w-full`}>{children}</div>
         </main>
       </div>
 

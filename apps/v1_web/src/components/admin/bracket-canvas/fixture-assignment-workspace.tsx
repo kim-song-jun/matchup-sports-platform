@@ -18,11 +18,14 @@ import type { V1AdminBracketFixture } from '@/types/api';
 import { buildSideLabelContext, fixtureSideLabel } from '@/lib/bracket-canvas-layout';
 import { fixtureTitle } from './bracket-canvas';
 import { BracketInspectorDrawer } from './bracket-inspector-drawer';
+import { useV1SetBracketSources } from '@/hooks/use-v1-bracket-canvas';
+import { GroupRankWorkbookControl } from './group-rank-workbook-control';
+import { BracketWorkbookControl } from './bracket-workbook-control';
 import { FixtureAssignmentContext } from './fixture-assignment-context';
 
 /** 시간·구장 일괄 배정 패널. 어느 패널을 열지는 도구 메뉴가 쥐고(`mode`), 이 컴포넌트는 그 값을 그린다. */
-export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFields, showToast, mode, onModeChange, children }: {
-  tournamentId: string; canWrite: boolean; canManageFields: boolean;
+export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFields, showToast, mode, onModeChange, children, classicRanks }: {
+  classicRanks?: boolean; tournamentId: string; canWrite: boolean; canManageFields: boolean;
   showToast: (message: string, variant?: 'success' | 'error') => void;
   mode: AssignmentMode | null; onModeChange: (next: AssignmentMode | null) => void; children: ReactNode;
 }) {
@@ -50,6 +53,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
   const addField = useV1CreateTournamentField(tournamentId);
   const editTime = useUpdateFixtureScheduleTime(tournamentId);
   const editField = useV1RenameTournamentField(tournamentId);
+  const setSources = useV1SetBracketSources(tournamentId);
   const update = useV1UpdateFixture(tournamentId);
   const fixtures = bracket.data?.fixtures ?? [];
   const groups = bracket.data?.groups ?? [];
@@ -306,6 +310,13 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
     </div>
   </section>;
   return <FixtureAssignmentContext.Provider value><div className="flex min-w-0 flex-col gap-4">
+    {classicRanks && bracket.data && <GroupRankWorkbookControl id={tournamentId} bracket={bracket.data} canWrite={canWrite} />}
+    {bracket.data && fields.data && <BracketWorkbookControl tournamentId={tournamentId} bracket={bracket.data} courts={courts} canWrite={canWrite}
+      refresh={async () => {
+        const result = await bracket.refetch();
+        if (result.isError || !result.data) throw new Error('최신 대진표를 불러오지 못했어요.');
+        return result.data;
+      }} save={edit => edit.sources ? setSources.mutateAsync({ fixtureId: edit.fixtureId, ...edit.sources }) : update.mutateAsync({ fixtureId: edit.fixtureId, ...edit.patch })} />}
     <div className={mode && wide ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_360px] items-start gap-4' : 'min-w-0'}>
       <div className="min-w-0">{children}</div>
       {mode && wide ? <aside id={`${id}-panel`} className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">{panel}</aside> : null}

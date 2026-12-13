@@ -224,7 +224,7 @@ export class LeagueMatchAdminController {
     @Param('leagueId', leagueIdPipe) leagueId: string,
     @Body() dto: CreateManualLeagueFixturesBatchDto,
   ) {
-    return this.service.createManualFixtures(user, leagueId, dto.fixtures);
+    return this.service.createManualFixtures(user, leagueId, dto.fixtures, dto.expectedFixtureCount);
   }
 
   // 자리 기반 빈 대진 템플릿. 정적 세그먼트('template')라 `POST :leagueId/fixtures`·`/manual`·`/regenerate` 와 충돌하지 않는다.

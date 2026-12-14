@@ -60,8 +60,8 @@ describe('planLeagueTemplate', () => {
     expect([...new Set(rounds)]).toEqual(Array.from({ length: plan.totalRounds }, (_, index) => index + 1));
   });
 
-  it('3회전·4회전에서도 모든 쌍이 legs번 만나고 홀수/짝수 회전에 따라 홈·원정이 번갈아 선다', () => {
-    const plan = planLeagueTemplate({ teamCount: 4, legs: 3 });
+  it.each([3, 4, 5, 12])('%i회전에서도 모든 쌍이 legs번 만나고 홀수/짝수 회전에 따라 홈·원정이 번갈아 선다', (legs) => {
+    const plan = planLeagueTemplate({ teamCount: 4, legs });
     const byPair = new Map<string, Array<[number, number]>>();
     for (const fixture of plan.fixtures) {
       const key = pairKey(fixture.homePosition, fixture.awayPosition);
@@ -69,7 +69,7 @@ describe('planLeagueTemplate', () => {
     }
     expect(byPair.size).toBe(6);
     for (const meetings of byPair.values()) {
-      expect(meetings).toHaveLength(3);
+      expect(meetings).toHaveLength(legs);
       expect(meetings[0][0]).toBe(meetings[2][0]);
       expect(meetings[0][0]).toBe(meetings[1][1]);
     }
@@ -83,9 +83,9 @@ describe('planLeagueTemplate', () => {
     expect(plan.fixtures[6].round).toBe(4);
   });
 
-  it('legs가 1..4 범위 밖이면 오류를 던진다', () => {
+  it('legs가 1..300 범위 밖이면 오류를 던진다', () => {
     expect(() => planLeagueTemplate({ teamCount: 4, legs: 0 })).toThrow();
-    expect(() => planLeagueTemplate({ teamCount: 4, legs: 5 })).toThrow();
+    expect(() => planLeagueTemplate({ teamCount: 4, legs: 301 })).toThrow();
   });
 
   it('resolveTemplateSlots에 날짜를 null로 주면 startAt/endAt 모두 null인 슬롯을 반환한다', () => {

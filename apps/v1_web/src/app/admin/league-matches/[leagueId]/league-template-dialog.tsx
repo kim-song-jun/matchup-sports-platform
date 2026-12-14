@@ -88,7 +88,9 @@ export function LeagueTemplateDialog({
   onClose,
 }: LeagueTemplateDialogProps) {
   const [teamCountText, setTeamCountText] = useState(String(initialTeamCount));
-  const [legs, setLegs] = useState<LeagueTemplateLegs>(1);
+  const [legsText, setLegsText] = useState('1');
+  const legs = Number(legsText);
+  const legsValid = /^\d+$/.test(legsText) && legs >= 1 && legs <= 300;
   const [fixtureCountInput, setFixtureCountInput] = useState<string | null>(null);
   const [scheduleOptional, setScheduleOptional] = useState(false);
   const [seatAssignments, setSeatAssignments] = useState<string[]>([]);
@@ -105,7 +107,7 @@ export function LeagueTemplateDialog({
   const trimmedTeamCount = teamCountText.trim();
   const teamCount = /^\d{1,2}$/.test(trimmedTeamCount) ? Number(trimmedTeamCount) : null;
   const teamCountInRange = teamCount !== null && teamCount >= TEAM_COUNT_MIN && teamCount <= TEAM_COUNT_MAX;
-  const rounds = teamCountInRange ? calcRoundRobinRounds(teamCount, legs) : 0;
+  const rounds = teamCountInRange && legsValid ? calcRoundRobinRounds(teamCount, legs) : 0;
   const totalGames = teamCountInRange ? plannedGameCount(teamCount, rounds) : 0;
   const defaultFixtureCountText = plannedFixtureCount != null && plannedFixtureCount > 0 ? String(plannedFixtureCount) : '';
   const fixtureCountText = fixtureCountInput ?? defaultFixtureCountText;
@@ -128,7 +130,7 @@ export function LeagueTemplateDialog({
   const previewTime = scheduleOptional ? (time.trim() || '19:00') : time.trim();
   // The timetable only exists once a daily game count is given; until then a round is one start time.
   const previewRequest: V1PreviewLeagueTemplateExtendedPayload | null =
-    teamCountInRange && gamesPerDayValid && timingInRange && previewTime !== ''
+    teamCountInRange && legsValid && fixtureCountValid && effectiveTotalGames <= 300 && gamesPerDayValid && timingInRange && previewTime !== ''
       ? {
           teamCount,
           legs,
@@ -146,7 +148,7 @@ export function LeagueTemplateDialog({
   );
 
   const fillByWeekday =
-    hasStartsOn && dayOfWeek !== '' && time.trim() !== '' && rounds > 0
+    hasStartsOn && dayOfWeek !== '' && time.trim() !== '' && rounds > 0 && effectiveTotalGames <= 300
       ? () =>
           setSelectedDates(
             expandWeeklyFixtureDates({ startsOn: leagueStartsOn, dayOfWeek, time, weeksCount: requiredDays, now: new Date() }),
@@ -158,6 +160,14 @@ export function LeagueTemplateDialog({
     setError(null);
     if (teamCount === null || !teamCountInRange) {
       setError(`팀 수는 ${TEAM_COUNT_MIN}팀에서 ${TEAM_COUNT_MAX}팀 사이로 입력해 주세요.`);
+      return;
+    }
+    if (!legsValid) {
+      setError('회전 수는 1~300 사이의 정수로 입력해 주세요.');
+      return;
+    }
+    if (effectiveTotalGames > 300) {
+      setError('한 번에 최대 300경기를 만들 수 있어요. 회전 수를 줄이거나 생성 경기 수를 지정해 주세요.');
       return;
     }
     if (fixtureCountText.trim() !== '' && !fixtureCountValid) {
@@ -287,7 +297,7 @@ export function LeagueTemplateDialog({
                   name="league-template-legs"
                   value={String(option.legs)}
                   checked={legs === option.legs}
-                  onChange={() => setLegs(option.legs)}
+                  onChange={() => setLegsText(String(option.legs))}
                   graphic={option.graphic}
                   title={option.title}
                   description={option.description}
@@ -296,8 +306,11 @@ export function LeagueTemplateDialog({
               );
             })}
           </div>
+          <label htmlFor="league-template-legs-input" className="mt-3 block tm-text-body-sm">회전 수 직접 입력 (1~300)</label>
+          <input id="league-template-legs-input" type="text" inputMode="numeric" maxLength={3}
+            value={legsText} onChange={(event) => setLegsText(event.target.value)} className={inputClass} />
         </fieldset>
-        {teamCountInRange ? (
+        {teamCountInRange && legsValid ? (
           <p className="mb-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
             {`${rounds}라운드 · ${effectiveTotalGames}경기를 만들어요`}
             {gamesPerDayValid ? ` · 하루 ${gamesPerDay}경기씩 ${requiredDays}일` : ''}

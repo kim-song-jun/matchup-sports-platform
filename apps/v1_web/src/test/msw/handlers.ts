@@ -813,6 +813,12 @@ const v1CompetitionFixturePlaces: Array<{ fixtureId: string; tournamentId: strin
   place: { name: '서울 풋살파크', address: '서울' as string | null, latitude: null, longitude: null, provider: null, providerPlaceId: null } }];
 
 export const v1MswHandlers = [
+  http.put(`${api}/admin/tournaments/:tournamentId/bracket/workbook/group-ranks`, () => HttpResponse.json({
+    status: 'error', code: 'BRACKET_WORKBOOK_REQUIRES_REAL_API', message: '조별 진출권 저장은 실제 API 연결에서 사용할 수 있어요.',
+  }, { status: 503 })),
+  ...['bracket/workbook', 'stages/workbook/preview'].map(path => http.post(`${api}/admin/tournaments/:tournamentId/${path}`, () => HttpResponse.json({
+    status: 'error', code: 'BRACKET_WORKBOOK_REQUIRES_REAL_API', message: '대진 생성과 단계 검증은 실제 API 연결에서 사용할 수 있어요.',
+  }, { status: 503 }))),
   http.get(`${api}/admin/tournaments/:tournamentId/bracket/reset-preview`, () => HttpResponse.json({
     status: 'error', code: 'BRACKET_RESET_REQUIRES_REAL_API', message: '대진 초기화는 실제 API 연결에서만 사용할 수 있어요.',
   }, { status: 503 })),

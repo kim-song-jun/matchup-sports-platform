@@ -2,6 +2,14 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installViewport } from '@/test/viewport';
 import AdminTournamentBracketPage from './page';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+function renderPage() {
+  const client = new QueryClient();
+  return render(<AdminTournamentBracketPage />, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+}
 import type { ReactNode } from 'react';
 import type { UseBracketToolsInput } from '@/components/admin/bracket-canvas/use-bracket-tools';
 
@@ -95,14 +103,14 @@ afterEach(() => {
 describe('AdminTournamentBracketPage — 도구 줄과 [그림 | 목록]', () => {
   it.each(['league', 'knockout', 'group_knockout', 'league_knockouts'])('%s 대진: 배정 패널 안에 도구 줄이 한 번만 나오고 그 아래에 그림이 있다', format => {
     mocks.tournament.data = { format };
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getAllByTestId('tools-bar')).toHaveLength(1);
     expect(screen.getByTestId('assignment-workspace')).toContainElement(screen.getByTestId('tools-bar'));
     expect(screen.getByTestId('tools-bar')).toContainElement(screen.getByTestId('workspace'));
   });
 
   it('기본은 그림이다: 작업 영역에 대회 방식·쓰기 권한·참가팀·보기 컨트롤을 넘기고 목록은 그리지 않는다', () => {
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByRole('tab', { name: '그림' })).toHaveAttribute('aria-selected', 'true');
     const workspace = screen.getByTestId('workspace');
     expect(workspace).toHaveAttribute('data-format', 'knockout');
@@ -114,7 +122,7 @@ describe('AdminTournamentBracketPage — 도구 줄과 [그림 | 목록]', () =>
 
   it('?view=list 이면 목록 화면(BracketTab)을 그대로 보여 주고, 공개·확정 팀 수 props 는 넘기지 않는다', () => {
     mocks.searchParams = new URLSearchParams('view=list');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('tools-bar')).toHaveAttribute('data-view', 'list');
     expect(screen.getByRole('tab', { name: '목록' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('list')).toHaveTextContent('t-1');
@@ -124,32 +132,32 @@ describe('AdminTournamentBracketPage — 도구 줄과 [그림 | 목록]', () =>
 
   it('알 수 없는 view 값은 그림으로 본다', () => {
     mocks.searchParams = new URLSearchParams('view=foo');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('workspace')).toBeInTheDocument();
   });
 
   it('목록 탭을 누르면 주소에 view=list 를 남기고, 그림 탭은 view 만 지운다(다른 쿼리는 유지)', () => {
-    const first = render(<AdminTournamentBracketPage />);
+    const first = renderPage();
     fireEvent.click(screen.getByRole('tab', { name: '목록' }));
     expect(mocks.replace).toHaveBeenLastCalledWith('/admin/tournaments/t-1/bracket?view=list', { scroll: false });
     first.unmount();
 
     mocks.searchParams = new URLSearchParams('view=list&highlight=f1');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     fireEvent.click(screen.getByRole('tab', { name: '그림' }));
     expect(mocks.replace).toHaveBeenLastCalledWith('/admin/tournaments/t-1/bracket?highlight=f1', { scroll: false });
   });
 
   it('그림에서 쿼리가 비면 경로만 남긴다', () => {
     mocks.searchParams = new URLSearchParams('view=list');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     fireEvent.click(screen.getByRole('tab', { name: '그림' }));
     expect(mocks.replace).toHaveBeenLastCalledWith('/admin/tournaments/t-1/bracket', { scroll: false });
   });
 
   it('도구 줄의 시간 미정만 보기는 목록 화면에 그대로 전달된다', () => {
     mocks.searchParams = new URLSearchParams('view=list');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     act(() => mocks.toolsInput!.controls.setUnscheduledOnly(true));
     expect(screen.getByTestId('list')).toHaveAttribute('data-unscheduled', 'true');
   });
@@ -157,7 +165,7 @@ describe('AdminTournamentBracketPage — 도구 줄과 [그림 | 목록]', () =>
   it('대회 정보를 아직 못 받았으면 방식을 모른 채로 넘기고 참가팀은 빈 목록이며 배정 패널 없이 그린다', () => {
     mocks.tournament.data = undefined;
     mocks.registrations.data = undefined;
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-format', '');
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-registrations', '0');
     expect(screen.queryByTestId('assignment-workspace')).not.toBeInTheDocument();
@@ -165,7 +173,7 @@ describe('AdminTournamentBracketPage — 도구 줄과 [그림 | 목록]', () =>
 
   it('도구가 요청한 경기 열기는 보기를 바꾸면 비워진다 — 나중에 그림으로 돌아와도 패널이 뜻밖에 열리지 않는다', () => {
     mocks.searchParams = new URLSearchParams('view=list');
-    const view = render(<AdminTournamentBracketPage />);
+    const view = renderPage();
     act(() => mocks.toolsInput!.controls.requestFocus('fx-new'));
     expect(mocks.toolsInput!.controls.focusRequest).toEqual({ fixtureId: 'fx-new', nonce: 1 });
     // 같은 보기에서 다시 그려도 요청은 그대로다(대조군).
@@ -177,7 +185,7 @@ describe('AdminTournamentBracketPage — 도구 줄과 [그림 | 목록]', () =>
   });
 
   it('시간·구장 일괄 배정 패널은 도구 줄이 정하고(onAssignmentModeChange) 패널 닫기가 비운다', () => {
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('assignment-workspace')).toHaveAttribute('data-mode', '');
     act(() => mocks.toolsInput!.onAssignmentModeChange('court'));
     expect(screen.getByTestId('assignment-workspace')).toHaveAttribute('data-mode', 'court');
@@ -188,7 +196,7 @@ describe('AdminTournamentBracketPage — 도구 줄과 [그림 | 목록]', () =>
   });
 
   it('도구 줄에 대회·권한·역할과 같은 보기 컨트롤을 넘긴다', () => {
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(mocks.toolsInput).toMatchObject({ tournamentId: 't-1', canWrite: true, role: 'PLATFORM_OPS' });
     expect(mocks.toolsInput!.registrations).toHaveLength(2);
   });
@@ -201,7 +209,7 @@ describe('AdminTournamentBracketPage — 폰(390)', () => {
   });
 
   it('기본은 폰 그림 화면이다', () => {
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('mobile-screen')).toHaveAttribute('data-has-controls', 'true');
     expect(screen.getByTestId('tools-bar')).toHaveAttribute('data-view', 'canvas');
     expect(screen.queryByTestId('list')).not.toBeInTheDocument();
@@ -209,7 +217,7 @@ describe('AdminTournamentBracketPage — 폰(390)', () => {
 
   it('?view=list 이면 폰에서도 목록 화면을 열고 폰 그림은 그리지 않는다', () => {
     mocks.searchParams = new URLSearchParams('view=list');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('tools-bar')).toHaveAttribute('data-view', 'list');
     expect(screen.getByTestId('list')).toHaveTextContent('t-1');
     expect(screen.queryByTestId('mobile-screen')).not.toBeInTheDocument();
@@ -217,13 +225,13 @@ describe('AdminTournamentBracketPage — 폰(390)', () => {
   });
 
   it('폰에서 목록 탭을 누르면 주소에 view=list 를 남기고, 그림 탭은 view 만 지운다', () => {
-    const first = render(<AdminTournamentBracketPage />);
+    const first = renderPage();
     fireEvent.click(screen.getByRole('tab', { name: '목록' }));
     expect(mocks.replace).toHaveBeenLastCalledWith('/admin/tournaments/t-1/bracket?view=list', { scroll: false });
     first.unmount();
 
     mocks.searchParams = new URLSearchParams('view=list');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     fireEvent.click(screen.getByRole('tab', { name: '그림' }));
     expect(mocks.replace).toHaveBeenLastCalledWith('/admin/tournaments/t-1/bracket', { scroll: false });
   });
@@ -233,7 +241,7 @@ describe('AdminTournamentBracketPage — 빈 대진', () => {
   beforeEach(() => { mocks.tools.isEmpty = true; });
 
   it('그림 보기에서는 그림 대신 빈 상태와 「템플릿으로 대진 만들기」 하나가 나온다', () => {
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.queryByTestId('workspace')).not.toBeInTheDocument();
     expect(screen.getByText('아직 대진이 없어요')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '템플릿으로 대진 만들기' }));
@@ -242,38 +250,38 @@ describe('AdminTournamentBracketPage — 빈 대진', () => {
 
   it('?view=list 는 목록을 그대로 보여 준다(빈 상태로 가로채지 않는다)', () => {
     mocks.searchParams = new URLSearchParams('view=list');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('list')).toBeInTheDocument();
     expect(screen.queryByText('아직 대진이 없어요')).not.toBeInTheDocument();
   });
 
   it('「직접 조 만들기」는 ?view=list 로 가는 링크다(다른 쿼리는 유지, 조별 목록이 없는 league_knockouts 는 없다)', () => {
     mocks.searchParams = new URLSearchParams('highlight=f1');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByRole('link', { name: '직접 조 만들기' })).toHaveAttribute('href', '/admin/tournaments/t-1/bracket?highlight=f1&view=list');
     expect(screen.queryByRole('button', { name: '직접 조 만들기' })).not.toBeInTheDocument();
     cleanup();
     mocks.tournament.data = { format: 'league_knockouts' };
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.queryByRole('link', { name: '직접 조 만들기' })).not.toBeInTheDocument();
   });
 
   it('폰의 빈 상태에도 「직접 조 만들기」가 ?view=list 로 가는 링크로 있다(조별 목록이 없는 league_knockouts 는 없다)', () => {
     restoreViewport?.();
     restoreViewport = installViewport(390);
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByText('아직 대진이 없어요')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '직접 조 만들기' })).toHaveAttribute('href', '/admin/tournaments/t-1/bracket?view=list');
     cleanup();
     mocks.tournament.data = { format: 'league_knockouts' };
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.queryByRole('link', { name: '직접 조 만들기' })).not.toBeInTheDocument();
   });
 
   it('읽기 전용에는 만들기 버튼이 없다', () => {
     mocks.admin.canWrite = false;
     mocks.tools.create = null;
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByText('아직 만들어진 대진이 없어요.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /대진 만들기/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '직접 조 만들기' })).not.toBeInTheDocument();
@@ -286,7 +294,7 @@ describe('AdminTournamentBracketPage — 빈 대진', () => {
     ['6팀이어도 리그', { format: 'league', teamCount: 6 }, false],
   ] as const)('%s: 「6강 방식을 먼저 정해요」 링크 = %s', (_name, tournament, shown) => {
     mocks.tournament.data = tournament;
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     const link = screen.queryByRole('link', { name: '6강 방식을 먼저 정해요' });
     if (shown) expect(link).toHaveAttribute('href', '/admin/tournaments/t-1/info?edit=rules');
     else expect(link).not.toBeInTheDocument();
@@ -301,12 +309,12 @@ describe('AdminTournamentBracketPage — 빈 대진의 6강 안내는 같은 면
 
   it('대회 운영자 면(basePath 있음)에서는 /tournament-management 의 대회 정보로 간다', () => {
     mocks.admin.basePath = '/tournament-management/tournaments/t-1';
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByRole('link', { name: '6강 방식을 먼저 정해요' })).toHaveAttribute('href', '/tournament-management/tournaments/t-1/info?edit=rules');
   });
 
   it('플랫폼 어드민 면(basePath 없음)에서는 /admin 의 대회 정보로 간다', () => {
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByRole('link', { name: '6강 방식을 먼저 정해요' })).toHaveAttribute('href', '/admin/tournaments/t-1/info?edit=rules');
   });
 });
@@ -319,7 +327,7 @@ describe('AdminTournamentBracketPage — 신청 목록 조회 상태를 그림 �
         { key: 'upper', name: '상위', format: 'knockout' }, { key: 'lower', name: '하위', format: 'knockout' },
       ] },
     ] } };
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-pool', 'a');
     fireEvent.change(screen.getByRole('combobox', { name: '단계' }), { target: { value: 'finals' } });
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-pool', 'upper');
@@ -329,17 +337,17 @@ describe('AdminTournamentBracketPage — 신청 목록 조회 상태를 그림 �
 
   it('데이터가 없고 에러도 없으면 pending, 에러면 error(빈 목록으로 숨기지 않는다)', () => {
     mocks.registrations.data = undefined;
-    const { unmount } = render(<AdminTournamentBracketPage />);
+    const { unmount } = renderPage();
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-reg-status', 'pending');
     unmount();
     mocks.registrations.isError = true;
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-reg-status', 'error');
   });
 
   it('성공이면 success 이고 잘림 여부와 재시도(refetch)를 그대로 전달한다', () => {
     mocks.registrations.data = { items: [{ id: 'r1' }], truncated: true };
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     const workspace = screen.getByTestId('workspace');
     expect(workspace).toHaveAttribute('data-reg-status', 'success');
     expect(workspace).toHaveAttribute('data-reg-truncated', 'true');
@@ -351,7 +359,7 @@ describe('AdminTournamentBracketPage — 신청 목록 조회 상태를 그림 �
     mocks.searchParams = new URLSearchParams('view=list');
     mocks.registrations.data = { items: Array.from({ length: 12 }, (_, index) => ({ id: `r${index + 1}`, status: 'confirmed' })), truncated: false };
     mocks.registrations.isError = true;
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     expect(screen.getByTestId('list')).toHaveAttribute('data-registrations', '12');
   });
 });
@@ -373,7 +381,7 @@ describe('AdminTournamentBracketPage — 자동 진출 완전 동률', () => {
 
   it('대진 탭 위에 동률 한 줄을 두고 「정하기」가 그 편성으로 단계 관리를 연다', () => {
     mocks.stageView.data = tiedView();
-    render(<AdminTournamentBracketPage />);
+    renderPage();
 
     const notice = screen.getByRole('list', { name: '동률 결정' });
     expect(notice.compareDocumentPosition(screen.getByTestId('tools-bar')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -384,7 +392,7 @@ describe('AdminTournamentBracketPage — 자동 진출 완전 동률', () => {
   it('개요·운영 보드의 ?tie= 링크로 들어오면 그 편성으로 바로 열고 주소에서 tie 만 지운다', () => {
     mocks.stageView.data = tiedView();
     mocks.searchParams = new URLSearchParams('tie=main-2&view=list');
-    render(<AdminTournamentBracketPage />);
+    renderPage();
 
     expect(mocks.openStagePool).toHaveBeenCalledTimes(1);
     expect(mocks.openStagePool).toHaveBeenCalledWith('main-2');
@@ -393,7 +401,7 @@ describe('AdminTournamentBracketPage — 자동 진출 완전 동률', () => {
 
   it('순위표에는 사유로 정하기 전의 동률 팀을 편성별로 넘긴다(그 팀들의 조만)', () => {
     mocks.stageView.data = tiedView();
-    render(<AdminTournamentBracketPage />);
+    renderPage();
 
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-pool', 'pre-e');
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-tied', 'e2,e3');
@@ -401,7 +409,7 @@ describe('AdminTournamentBracketPage — 자동 진출 완전 동률', () => {
 
   it('대조군: 확정한 뒤에는 한 줄도 동률 표시도 없다', () => {
     mocks.stageView.data = tiedView(true);
-    render(<AdminTournamentBracketPage />);
+    renderPage();
 
     expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
     expect(screen.getByTestId('workspace')).toHaveAttribute('data-tied', '');

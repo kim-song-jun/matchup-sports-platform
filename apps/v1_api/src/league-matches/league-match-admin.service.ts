@@ -1724,8 +1724,8 @@ export class LeagueMatchAdminService {
    * 주차 단위 추가(2026-11-03 사용자 확정) — 여러 경기를 **한 트랜잭션**으로 만든다. 하나라도 거부되면
    * 아무 경기도 남지 않는다. 한 경기 추가와 같은 경로라 검증·잠금·부수효과가 갈리지 않는다.
    */
-  async createManualFixtures(user: V1AuthUser, leagueId: string, dtos: readonly CreateManualLeagueFixtureDto[]) {
-    const teamMatchIds = await this.createManualFixturesInOneTransaction(user, leagueId, dtos);
+  async createManualFixtures(user: V1AuthUser, leagueId: string, dtos: readonly CreateManualLeagueFixtureDto[], expectedFixtureCount?: number) {
+    const teamMatchIds = await this.createManualFixturesInOneTransaction(user, leagueId, dtos, expectedFixtureCount);
     return { leagueId, teamMatchIds };
   }
 
@@ -1733,6 +1733,7 @@ export class LeagueMatchAdminService {
     user: V1AuthUser,
     leagueId: string,
     dtos: readonly CreateManualLeagueFixtureDto[],
+    expectedFixtureCount?: number,
   ): Promise<string[]> {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     const league = await this.loadLeague(leagueId);
@@ -1763,6 +1764,9 @@ export class LeagueMatchAdminService {
       await tx.$queryRaw`SELECT id FROM "v1_tournaments" WHERE id = ${leagueId} FOR UPDATE`;
       // 끝남·취소만 막는다 — 보류 중 수동 추가는 허용이라 일괄 생성 가드(on_hold 도 막음)를 쓰지 않는다.
       await assertLeagueNotEndedInTx(tx, leagueId);
+      if (expectedFixtureCount != null && await tx.v1TeamMatch.count({ where: { leagueId, deletedAt: null } }) !== expectedFixtureCount) {
+        throw new ConflictException({ code: 'LEAGUE_FIXTURES_STALE', message: '리그 경기 수가 변경됐어요. 최신 양식을 확인해 주세요.' });
+      }
       // **잠근 뒤에** 로스터를 다시 읽는다. 잠금 밖에서 읽은 `league.teams` 로 판정하면
       // TOCTOU 다 — 그 사이 `removeTeam` 이 커밋되면 **리그에서 이미 빠진 팀으로 대진이
       // 생기고**, 그 대진은 로스터에 없는 팀을 가리킨 채 남는다(제거 경로가 취소할 대상

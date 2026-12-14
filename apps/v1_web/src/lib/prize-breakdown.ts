@@ -44,6 +44,13 @@ function structuredPrizeRows(text: string): PrizeRow[] | null {
   return parsed as PrizeRow[];
 }
 
+/** With no ranked team awards, keep the existing three-place podium. */
+export function finalRankingDisplayLimit(manual: number | null | undefined, rows: readonly PrizeRow[]): number {
+  if (manual != null) return manual;
+  const ranks = rows.filter(row => prizeCategoryOf(row) === '팀 시상').map(row => prizePosition(row.label) ?? 0);
+  return Math.max(0, ...ranks) || 3;
+}
+
 export interface PrizeGroup {
   label: string;
   position: number | null;

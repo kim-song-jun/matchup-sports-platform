@@ -4298,6 +4298,7 @@ export type V1Tournament = {
   entryFee: number;
   prizePool: number | null;
   prizeSummary: string | null;
+  finalRankingLimit?: number | null;
   prizeBreakdown: string | null;
   promoHomeEnabled: boolean;
   promoHomeTitle: string | null;
@@ -4628,6 +4629,7 @@ export type V1TournamentDetail = {
   entryFeeConfigured: boolean;
   prizePool: number | null;
   prizeSummary: string | null;
+  finalRankingLimit?: number | null;
   prizeBreakdown: string | null;
   promoHomeEnabled: boolean;
   promoHomeTitle: string | null;
@@ -5344,6 +5346,7 @@ export type V1CreateTournamentPayload = {
   /** 리그 대회에서 각 팀이 보장받아야 할 최소 경기 수. null은 저장된 제한을 지운다. */
   minMatchesPerTeam?: number | null;
   entryFee?: number;
+  finalRankingLimit?: number | null;
   prizePool?: number | null;
   prizeSummary?: string | null;
   prizeBreakdown?: string | null;

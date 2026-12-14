@@ -1,5 +1,6 @@
 'use client';
 
+import { LeagueWorkbookControl } from '@/components/admin/bracket-canvas/league-workbook-control';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -954,6 +955,12 @@ export default function LeagueMatchFixturesClient({
     <LeagueTimeAssignment leagueId={leagueId} fixtures={series.fixtures} canWrite={canWrite && !leagueEnded}
         fixtureName={matchupLabelOf} onEditCourt={setScheduleFixture} refresh={refetch} showToast={showToast}>
     <div className="tm-content-enter">
+      {teamsData && <LeagueWorkbookControl id={leagueId} fixtures={series.fixtures} teams={teamsData.teams} canWrite={canWrite && !leagueEnded}
+        refresh={async () => {
+          const result = await refetch();
+          if (result.isError || !result.data) throw new Error('최신 리그 일정을 불러오지 못했어요.');
+          return result.data.fixtures;
+        }} update={patch => updateFixture.mutateAsync(patch)} create={(rows, count) => createManualFixtures.createFromWorkbook(rows, count)} />}
       {series.fixtures.length > 0 && nextAction ? (
         <LeagueNextActionCard
           action={nextAction}

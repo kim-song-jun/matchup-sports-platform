@@ -55,9 +55,9 @@ function mockBaseHooks() {
   apiMocks.useV1MyTournamentStaffAssignments.mockReturnValue({ data: { items: [] } });
 }
 
-// "팀 컨택의 채팅 흡수": 채팅으로 가는 상시 입구가 마이 메뉴에 없었다 — 홈 위젯이 유일했다.
+// "팀 컨택의 채팅 흡수": 채팅으로 가는 상시 입구가 마이에 없었다 — 홈 위젯이 유일했다.
 describe('MyHomePageClient — 채팅 진입점', () => {
-  it('받은 소식 섹션에 "채팅" 행이 /chat 으로 연결되고, 대기 컨택이 없으면 배지가 없다', () => {
+  it('"채팅" 바로가기가 /chat 으로 연결되고, 대기 컨택이 없으면 배지가 없다', () => {
     mockBaseHooks();
     apiMocks.useV1TeamContactSummary.mockReturnValue({ data: { pendingInbound: 0, byTeam: [] } });
 
@@ -67,7 +67,7 @@ describe('MyHomePageClient — 채팅 진입점', () => {
     expect(screen.queryByLabelText(/답장을 기다리는 컨택/)).not.toBeInTheDocument();
   });
 
-  it('답장을 기다리는 컨택이 있으면 "채팅" 행에 건수 배지가 붙고, 0 이 되면 사라진다', () => {
+  it('답장을 기다리는 컨택이 있으면 "채팅" 바로가기에 건수 배지가 붙고, 0 이 되면 사라진다', () => {
     mockBaseHooks();
     apiMocks.useV1TeamContactSummary.mockReturnValue({ data: { pendingInbound: 3, byTeam: [{ teamId: 't1', pendingInbound: 3 }] } });
 

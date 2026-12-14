@@ -12,7 +12,7 @@ struct WidgetModel: Codable, Sendable, Equatable {
         var restStartedAt: Int64 = -1
     }
     /// 팀 파울(지금 구간)과 카드 장수 — 우리 팀 기준. 기록이 없으면 0.
-    struct Stats: Codable, Sendable, Equatable {
+    struct Stats: Codable, Sendable, Hashable {
         var fouls = Score(mine: 0, opponent: 0)
         var yellow = Score(mine: 0, opponent: 0)
         var red = Score(mine: 0, opponent: 0)

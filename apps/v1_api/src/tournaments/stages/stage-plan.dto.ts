@@ -39,6 +39,9 @@ export class StagePlanDto {
 export class StageVersionDto {
   @IsInt() @Min(0) expectedRevision!: number;
 }
+export class GenerateStageDto extends StageVersionDto {
+  @IsOptional() @ValidateNested() @Type(() => StagePlanDto) plan?: StagePlanDto;
+}
 export class StageConfirmRankDto extends StageVersionDto {
   @Matches(STAGE_KEY_PATTERN) poolKey!: string;
   @IsString() @MaxLength(64) rankVersion!: string;

@@ -4115,6 +4115,17 @@ export function useV1GrantAdmin() {
   });
 }
 
+export function useV1RemoveAdminFromRoster() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => v1Post<{ userId: string }>(`/admin/admins/${userId}/remove`, { confirmation: '영구 삭제' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminAdmins() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.adminActionLogs() });
+    },
+  });
+}
+
 export function useV1UpdateAdminRole() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -6700,8 +6711,8 @@ export function useV1UpdateLeagueVenue(leagueId: string) {
 export function useV1CreateManualLeagueFixtures(leagueId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (fixtures: V1CreateManualLeagueFixturePayload[]) =>
-      v1Post<V1CreateManualLeagueFixturesResult>(`/admin/league-matches/${leagueId}/fixtures/manual/batch`, { fixtures }),
+    mutationFn: (input: V1CreateManualLeagueFixturePayload[] | { fixtures: V1CreateManualLeagueFixturePayload[]; expectedFixtureCount: number }) =>
+      v1Post<V1CreateManualLeagueFixturesResult>(`/admin/league-matches/${leagueId}/fixtures/manual/batch`, Array.isArray(input) ? { fixtures: input } : input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatch(leagueId) });
       queryClient.invalidateQueries({ queryKey: v1Keys.adminLeagueMatchList() });

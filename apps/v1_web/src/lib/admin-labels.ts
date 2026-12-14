@@ -50,6 +50,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   // 관리자
   'admin.grant': '관리자 권한 부여',
   'admin.revoke': '관리자 권한 회수',
+  'admin.roster.remove': '관리자 명단 영구 삭제',
   'admin.update': '관리자 정보 수정',
   // 대회
   'tournament.create': '대회 생성',
@@ -71,6 +72,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'tournament.bracket.result.record': '경기 결과 입력',
   'tournament.bracket.standings.recalculate': '순위 재계산',
   'tournament.stages.confirm_ranks': '단계 팀 순위 확정',
+  'tournament.bracket.workbook.ranks': '엑셀 조 순위 연결 변경',
+  'tournament.bracket.workbook.create': '엑셀로 대진 생성',
   'tournament.bracket.template.apply': '대진 템플릿 적용',
   // 대회 — 공지
   'tournament_announcement.create': '공지 작성',

@@ -50,6 +50,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   // 관리자
   'admin.grant': '관리자 권한 부여',
   'admin.revoke': '관리자 권한 회수',
+  'admin.roster.remove': '관리자 명단 영구 삭제',
   'admin.update': '관리자 정보 수정',
   // 대회
   'tournament.create': '대회 생성',

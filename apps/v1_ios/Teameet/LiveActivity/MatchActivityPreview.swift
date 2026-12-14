@@ -13,7 +13,8 @@ struct MatchActivityPreview: View {
         let now = WidgetFormat.now
         var game = WidgetModel.Live(gameId: "debug-activity-sample", teamName: "한강 로버스", opponentName: "마포 레인저스",
             competitionName: "서울 나이트 풋살 리그", venueName: "한강 풋살장", score: .init(mine: 2, opponent: 1),
-            period: .init(number: 2, startedAt: now - 720_000))
+            period: .init(number: 2, startedAt: now - 720_000),
+            stats: .init(fouls: .init(mine: 3, opponent: 4), yellow: .init(mine: 1, opponent: 0), red: .init(mine: 0, opponent: 1)))
         if kind == "halftime" { game.period?.phase = "HALFTIME"; game.period?.restStartedAt = now - 480_000 }
         if kind == "paused" { game.state = "PAUSED"; game.period?.pausedAt = now }
         if kind == "ended" || kind == "penalties" { game.state = "ENDED"; game.period = nil }
@@ -37,7 +38,7 @@ struct MatchActivityPreview: View {
                 Text("Live Activity 샘플").font(.headline)
                 MatchActivityCard(state: state, stale: stale).background(Color(red: 20 / 255, green: 24 / 255, blue: 40 / 255), in: RoundedRectangle(cornerRadius: 26))
                 Text("펼친 아일랜드 구성 · 고정 레이아웃 미리보기").font(.caption)
-                MatchActivityBoard(state: state, stale: stale, island: true).padding(.horizontal, 18).padding(.vertical, 14)
+                MatchActivityIslandBoard(state: state, stale: stale).padding(.horizontal, 18).padding(.vertical, 14)
                     .background(.black, in: RoundedRectangle(cornerRadius: 34))
                 HStack { MatchActivityStatus(state: state, stale: stale); Spacer(); Text(WidgetFormat.score(state.score)); MatchActivityClock(state: state, stale: stale, compact: true) }
                     .font(.caption).padding().background(.black, in: Capsule())

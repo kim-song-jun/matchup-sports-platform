@@ -566,7 +566,7 @@ A league can be drawn first and filled with teams later. A **slot** (`V1Tourname
 `awaySlotId`.
 
 - `POST /api/v1/admin/league-matches/:leagueId/fixtures/template`
-  (`{ teamCount: 3..20, legs: 1|2, schedule: { dates: string[], time: string }, gamesPerDay?: 1..50, gameDurationMinutes?: 5..240, breakMinutes?: 0..120, placeName?, replaceExisting? }`)
+  (`{ teamCount: 3..20, legs: positive integer (maximum 240 fixtures in total), schedule: { dates: string[], time: string }, gamesPerDay?: 1..50, gameDurationMinutes?: 5..240, breakMinutes?: 0..120, placeName?, replaceExisting? }`)
   creates `teamCount` slots and the round-robin fixtures between them in one transaction (response
   `{ slots, fixtures }`). `schedule` is required: one date per round (`LEAGUE_SCHEDULE_SLOTS_INSUFFICIENT`
   / `LEAGUE_SCHEDULE_DATE_PAST` / `LEAGUE_SCHEDULE_DATE_INVALID` as in bulk generation). Without
@@ -589,7 +589,7 @@ A league can be drawn first and filled with teams later. A **slot** (`V1Tourname
     `409 BRACKET_LOCKED` and nothing changes.
   - Support admins get `403`.
 - `POST /api/v1/admin/league-matches/:leagueId/fixtures/template/preview`
-  (`{ teamCount: 3..20, legs: 1|2, time: 'HH:mm', gamesPerDay?, gameDurationMinutes?, breakMinutes? }` — the apply
+  (`{ teamCount: 3..20, legs: positive integer (maximum 240 fixtures in total), time: 'HH:mm', gamesPerDay?, gameDurationMinutes?, breakMinutes? }` — the apply
   numbers without dates, place or `replaceExisting`) writes nothing and answers `200` with the timetable creation
   would write: `{ teamCount, legs, totalRounds, fixtureCount, gamesPerDay, days[], checks }`. `days[]` is
   `{ day, startTime, endTime, games[] }` with `games[]` = `{ round, order, startTime, endTime, homePosition, awayPosition, backToBack[] }`

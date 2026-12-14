@@ -23,7 +23,7 @@ export interface LeagueTemplatePreviewDay {
 
 export interface LeagueTemplatePreview {
   teamCount: number;
-  legs: 1 | 2;
+  legs: number;
   totalRounds: number;
   fixtureCount: number;
   gamesPerDay: number | null;
@@ -51,7 +51,7 @@ export function kstTimeOf(instant: Date): string {
  * starts all at once has no "right after".
  */
 export function buildLeagueTemplatePreview(
-  input: { teamCount: number; legs: 1 | 2; gamesPerDay: number | null },
+  input: { teamCount: number; legs: number; gamesPerDay: number | null },
   plan: LeagueTemplatePlan,
   slots: readonly LeagueTemplateSlot[],
 ): LeagueTemplatePreview {

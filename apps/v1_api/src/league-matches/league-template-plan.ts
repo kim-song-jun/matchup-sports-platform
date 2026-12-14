@@ -4,8 +4,8 @@ import { generateRoundRobinFixtures, matchdayCountOf, resolveFixtureTimeSlots } 
 export const LEAGUE_TEMPLATE_MIN_TEAMS = 2;
 export const LEAGUE_TEMPLATE_MAX_TEAMS = 20;
 export const LEAGUE_TEMPLATE_MIN_LEGS = 1;
-export const LEAGUE_TEMPLATE_MAX_LEGS = 4;
 export const LEAGUE_TEMPLATE_MAX_FIXTURES = 300;
+export const LEAGUE_TEMPLATE_MAX_LEGS = LEAGUE_TEMPLATE_MAX_FIXTURES;
 
 export type LeagueTemplatePlan = {
   slotPositions: number[];
@@ -37,7 +37,8 @@ export function planLeagueTemplate(input: {
   }
   const slotPositions = Array.from({ length: input.teamCount }, (_, index) => index + 1);
   const cycleRounds = input.teamCount % 2 === 0 ? input.teamCount - 1 : input.teamCount;
-  const totalCycleRounds = cycleRounds * input.legs;
+  const gamesPerRound = Math.floor(input.teamCount / 2);
+  const totalCycleRounds = Math.min(cycleRounds * input.legs, Math.ceil((input.fixtureCount ?? Infinity) / gamesPerRound));
   const idOf = (position: number) => String(position).padStart(2, '0');
   const allFixtures = generateRoundRobinFixtures(slotPositions.map(idOf), totalCycleRounds).map((fixture) => ({
     round: fixture.round,

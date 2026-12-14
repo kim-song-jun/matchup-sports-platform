@@ -206,7 +206,7 @@ describe('ApplyLeagueTemplateDto & PreviewLeagueTemplateDto (Wave 15)', () => {
 
     await expect(
       pipe.transform(
-        { teamCount: 4, legs: 5, fixtureCount: 301, registrationIds: ['not-a-uuid'] },
+        { teamCount: 4, legs: 301, fixtureCount: 301, registrationIds: ['not-a-uuid'] },
         { type: 'body', metatype: ApplyLeagueTemplateDto },
       ),
     ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });

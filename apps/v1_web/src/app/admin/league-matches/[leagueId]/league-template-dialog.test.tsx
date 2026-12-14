@@ -380,6 +380,17 @@ describe('LeagueTemplateDialog', () => {
     });
   });
 
+  it.each([false, true])('직접 입력한 6회전을 저장한다 (기존 대진 교체 %s)', async (replaceExisting) => {
+    const { onSubmit } = setup({ replaceExisting });
+    fireEvent.change(screen.getByLabelText(/회전 수 직접 입력/), { target: { value: '6' } });
+    expect(screen.getByText('18라운드 · 36경기를 만들어요')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('날짜·시간 미정으로 먼저 만들기'));
+    fireEvent.click(screen.getByRole('button', { name: replaceExisting ? '다시 만들기' : '빈 경기 만들기' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
+      teamCount: 4, legs: 6, ...(replaceExisting ? { replaceExisting: true } : {}),
+    }));
+  });
+
   it('참가팀이 있으면 일부 자리만 사전 배정하고 나머지는 빈 자리(null)로 보낸다', async () => {
     const { onSubmit, onClose } = setup({
       availableTeams: [

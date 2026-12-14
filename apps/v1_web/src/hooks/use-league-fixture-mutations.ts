@@ -16,7 +16,7 @@ import type {
   V1UpdateLeagueFixtureResult,
 } from '@/types/league-match';
 
-export type LeagueTemplateLegs = 1 | 2 | 3 | 4;
+export type LeagueTemplateLegs = number;
 
 export interface V1ApplyLeagueTemplateExtendedPayload
   extends Omit<V1ApplyLeagueTemplatePayload, 'legs' | 'schedule'> {
@@ -101,7 +101,7 @@ export function useV1ResetLeagueFixtures(leagueId: string) {
 }
 
 /**
- * `useV1ApplyLeagueTemplate` 의 확장 래퍼 — 날짜 미정(`schedule` 생략), 1~4회전, `fixtureCount`,
+ * `useV1ApplyLeagueTemplate` 의 확장 래퍼 — 날짜 미정(`schedule` 생략), 1~300회전, `fixtureCount`,
  * 부분 팀 사전 배정(`registrationIds`) 계약을 지원한다.
  */
 export function useV1ApplyLeagueTemplateExtended(leagueId: string) {
@@ -125,7 +125,7 @@ export function useV1ApplyLeagueTemplateExtended(leagueId: string) {
   };
 }
 
-/** `useV1LeagueTemplatePreview` 의 확장 래퍼 — 1~4회전 및 `fixtureCount` 를 지원한다. */
+/** `useV1LeagueTemplatePreview` 의 확장 래퍼 — 1~300회전 및 `fixtureCount` 를 지원한다. */
 export function useV1LeagueTemplatePreviewExtended(
   leagueId: string,
   request: V1PreviewLeagueTemplateExtendedPayload | null,

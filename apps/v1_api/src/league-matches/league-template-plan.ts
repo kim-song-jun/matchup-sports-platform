@@ -14,7 +14,7 @@ export type LeagueTemplatePlan = {
  * 자리 순번을 두 자리 0 패딩 문자열 id 로 넘기는 이유: 커널의 홈 균형 tie-break 가 id 를 문자열로
  * 비교하므로 `'2' < '10'` 같은 사전식 역전을 막는다.
  */
-export function planLeagueTemplate(input: { teamCount: number; legs: 1 | 2 }): LeagueTemplatePlan {
+export function planLeagueTemplate(input: { teamCount: number; legs: number }): LeagueTemplatePlan {
   const slotPositions = Array.from({ length: input.teamCount }, (_, index) => index + 1);
   const cycleRounds = input.teamCount % 2 === 0 ? input.teamCount - 1 : input.teamCount;
   const totalRounds = cycleRounds * input.legs;

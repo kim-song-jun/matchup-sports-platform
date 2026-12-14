@@ -7,7 +7,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { describeDateSelection } from '@/lib/league-fixture-calendar';
 import { expandWeeklyFixtureDates, WEEKDAY_OPTIONS } from '@/lib/league-fixture-dates';
-import { plannedGameCount, roundRobinRounds, type RoundRobinLegs } from '@/lib/league-round-robin-plan';
+import { plannedGameCount, roundRobinRounds } from '@/lib/league-round-robin-plan';
 import type { V1ApplyLeagueTemplatePayload, V1PreviewLeagueTemplatePayload } from '@/types/league-match';
 import { LeagueFixtureDatePicker } from './league-fixture-date-picker';
 import { LeagueTemplatePreview } from './league-template-preview';
@@ -64,7 +64,8 @@ export function LeagueTemplateDialog({
 }: LeagueTemplateDialogProps) {
   const titleId = useId();
   const [teamCountText, setTeamCountText] = useState(String(initialTeamCount));
-  const [legs, setLegs] = useState<RoundRobinLegs>(1);
+  const [legsText, setLegsText] = useState('1');
+  const legs = /^\d+$/.test(legsText) ? Number(legsText) : 0;
   const [dayOfWeek, setDayOfWeek] = useState<number | ''>('');
   const [time, setTime] = useState('19:00');
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
@@ -80,7 +81,9 @@ export function LeagueTemplateDialog({
   const trimmedTeamCount = teamCountText.trim();
   const teamCount = /^\d{1,2}$/.test(trimmedTeamCount) ? Number(trimmedTeamCount) : null;
   const teamCountInRange = teamCount !== null && teamCount >= TEAM_COUNT_MIN && teamCount <= TEAM_COUNT_MAX;
-  const rounds = teamCountInRange ? roundRobinRounds(teamCount, legs) : 0;
+  const maxLegs = teamCountInRange ? Math.floor(240 / (teamCount * (teamCount - 1) / 2)) : 80;
+  const legsValid = legs >= 1 && legs <= maxLegs;
+  const rounds = teamCountInRange && legsValid ? roundRobinRounds(teamCount, legs) : 0;
   const singleRounds = teamCountInRange ? roundRobinRounds(teamCount, 1) : 0;
   const doubleRounds = teamCountInRange ? roundRobinRounds(teamCount, 2) : 0;
   const totalGames = teamCountInRange ? plannedGameCount(teamCount, rounds) : 0;
@@ -94,7 +97,7 @@ export function LeagueTemplateDialog({
   const timingInRange = inRange(durationMinutes, 5, 240) && inRange(breakMinutes, 0, 120);
   // The timetable only exists once a daily game count is given; until then a round is one start time.
   const previewRequest: V1PreviewLeagueTemplatePayload | null =
-    teamCountInRange && gamesPerDayValid && timingInRange && time.trim() !== ''
+    teamCountInRange && legsValid && gamesPerDayValid && timingInRange && time.trim() !== ''
       ? {
           teamCount,
           legs,
@@ -119,6 +122,10 @@ export function LeagueTemplateDialog({
     setError(null);
     if (teamCount === null || !teamCountInRange) {
       setError(`팀 수는 ${TEAM_COUNT_MIN}팀에서 ${TEAM_COUNT_MAX}팀 사이로 입력해 주세요.`);
+      return;
+    }
+    if (!legsValid) {
+      setError(`회전 수는 1~${maxLegs} 사이의 정수로 입력해 주세요. 한 번에 최대 240경기를 만들 수 있어요.`);
       return;
     }
     if (time.trim() === '') {
@@ -215,14 +222,21 @@ export function LeagueTemplateDialog({
           <legend className="mb-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">경기 방식</legend>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <CompetitionTemplateCard mode="radio" name="league-template-legs" value="1" checked={legs === 1}
-              onChange={() => setLegs(1)} graphic="league-single" title="단일 리그"
+              onChange={() => setLegsText('1')} graphic="league-single" title="단일 리그"
               description="모든 팀이 서로 한 번씩 경기해요." meta={teamCountInRange ? `${singleRounds}라운드 · ${plannedGameCount(teamCount, singleRounds)}경기` : '팀 수 3~20팀'} />
             <CompetitionTemplateCard mode="radio" name="league-template-legs" value="2" checked={legs === 2}
-              onChange={() => setLegs(2)} graphic="league-double" title="홈·어웨이 리그"
+              onChange={() => setLegsText('2')} graphic="league-double" title="홈·어웨이 리그"
               description="모든 팀이 서로 홈과 어웨이로 두 번 경기해요." meta={teamCountInRange ? `${doubleRounds}라운드 · ${plannedGameCount(teamCount, doubleRounds)}경기` : '팀 수 3~20팀'} />
           </div>
+          <label htmlFor="league-template-legs-input" className="mt-3 block text-sm font-medium">회전 수 직접 입력</label>
+          <input id="league-template-legs-input" type="text" inputMode="numeric"
+            value={legsText} onChange={(event) => setLegsText(event.target.value)} className={inputClass}
+            aria-describedby="league-template-legs-help" />
+          <p id="league-template-legs-help" className="text-sm text-[var(--text-muted)]">
+            {teamCountInRange ? `${teamCount}팀 기준 최대 ${maxLegs}회전 · 전체 240경기 이내` : '전체 240경기 이내'}
+          </p>
         </fieldset>
-        {teamCountInRange ? (
+        {teamCountInRange && legsValid ? (
           <p className="mb-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
             {`${rounds}라운드 · ${totalGames}경기를 만들어요`}
             {gamesPerDayValid ? ` · 하루 ${gamesPerDay}경기씩 ${requiredDays}일` : ''}

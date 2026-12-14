@@ -113,7 +113,7 @@ describe('PreviewLeagueTemplateDto', () => {
   });
 
   it('keeps the apply ranges and rejects a malformed time', async () => {
-    const errors = await check({ teamCount: 2, legs: 3, gamesPerDay: 51, gameDurationMinutes: 4, breakMinutes: 121, time: '7pm' });
+    const errors = await check({ teamCount: 2, legs: 81, gamesPerDay: 51, gameDurationMinutes: 4, breakMinutes: 121, time: '7pm' });
     expect(errors.map((error) => error.property).sort()).toEqual(['breakMinutes', 'gameDurationMinutes', 'gamesPerDay', 'legs', 'teamCount', 'time']);
   });
 

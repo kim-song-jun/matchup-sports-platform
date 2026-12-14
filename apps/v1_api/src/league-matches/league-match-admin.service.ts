@@ -1556,14 +1556,14 @@ export class LeagueMatchAdminService {
   }
 
   private planTemplate(dto: Pick<ApplyLeagueTemplateDto, 'teamCount' | 'legs'>): LeagueTemplatePlan {
-    const plan = planLeagueTemplate({ teamCount: dto.teamCount, legs: dto.legs });
-    if (plan.fixtures.length > BRACKET_TEMPLATE_MAX_FIXTURES) {
+    const fixtureCount = dto.teamCount * (dto.teamCount - 1) / 2 * dto.legs;
+    if (fixtureCount > BRACKET_TEMPLATE_MAX_FIXTURES) {
       throw new UnprocessableEntityException({
         code: 'BRACKET_TEMPLATE_TOO_LARGE',
         message: `경기가 ${BRACKET_TEMPLATE_MAX_FIXTURES}개를 넘어요. 팀 수나 회전 수를 줄여 주세요.`,
       });
     }
-    return plan;
+    return planLeagueTemplate(dto);
   }
 
   /**

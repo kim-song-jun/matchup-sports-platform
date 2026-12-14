@@ -125,6 +125,17 @@ describe('LeagueTemplateDialog', () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ teamCount: 4, legs: 1, replaceExisting: true });
   });
 
+  it.each([false, true])('직접 입력한 6회전을 저장한다 (기존 대진 교체 %s)', async (replaceExisting) => {
+    const { onSubmit } = setup({ replaceExisting });
+    fireEvent.change(screen.getByLabelText('회전 수 직접 입력'), { target: { value: '6' } });
+    expect(screen.getByText('18라운드 · 36경기를 만들어요')).toBeInTheDocument();
+    fillByWeekday();
+    fireEvent.click(screen.getByRole('button', { name: replaceExisting ? '다시 만들기' : '빈 경기 만들기' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ teamCount: 4, legs: 6 });
+    expect(onSubmit.mock.calls[0][0].replaceExisting).toBe(replaceExisting || undefined);
+  });
+
   it('팀 수와 회전에 따라 필요한 라운드·경기 수 요약이 바뀐다', () => {
     setup();
     expect(screen.getByText('3라운드 · 6경기를 만들어요')).toBeInTheDocument();

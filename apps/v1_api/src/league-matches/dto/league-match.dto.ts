@@ -507,8 +507,9 @@ export class ApplyLeagueTemplateDto extends LeaguePlaceSnapshotDto {
   teamCount!: number;
 
   @IsInt()
-  @IsIn([1, 2])
-  legs!: 1 | 2;
+  @Min(1)
+  @Max(80)
+  legs!: number;
 
   @IsDefined()
   @ValidateNested()

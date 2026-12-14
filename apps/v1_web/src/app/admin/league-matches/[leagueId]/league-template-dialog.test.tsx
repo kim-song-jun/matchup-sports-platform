@@ -125,6 +125,16 @@ describe('LeagueTemplateDialog', () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ teamCount: 4, legs: 1, replaceExisting: true });
   });
 
+  it.each([3, 4])('%i회전 선택값을 직접 입력란과 저장 요청에 반영한다', async (legs) => {
+    const { onSubmit } = setup();
+    fireEvent.click(screen.getByRole('radio', { name: `${legs}회전 리그` }));
+    expect(screen.getByLabelText('회전 수 직접 입력')).toHaveValue(String(legs));
+    fillByWeekday();
+    fireEvent.click(screen.getByRole('button', { name: '빈 경기 만들기' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0].legs).toBe(legs);
+  });
+
   it.each([false, true])('직접 입력한 6회전을 저장한다 (기존 대진 교체 %s)', async (replaceExisting) => {
     const { onSubmit } = setup({ replaceExisting });
     fireEvent.change(screen.getByLabelText('회전 수 직접 입력'), { target: { value: '6' } });

@@ -227,6 +227,15 @@ export function LeagueTemplateDialog({
             <CompetitionTemplateCard mode="radio" name="league-template-legs" value="2" checked={legs === 2}
               onChange={() => setLegsText('2')} graphic="league-double" title="홈·어웨이 리그"
               description="모든 팀이 서로 홈과 어웨이로 두 번 경기해요." meta={teamCountInRange ? `${doubleRounds}라운드 · ${plannedGameCount(teamCount, doubleRounds)}경기` : '팀 수 3~20팀'} />
+            {[3, 4].map((count) => {
+              const optionRounds = singleRounds * count;
+              return (
+                <CompetitionTemplateCard key={count} mode="radio" name="league-template-legs"
+                  value={String(count)} checked={legs === count} onChange={() => setLegsText(String(count))}
+                  graphic="league" title={`${count}회전 리그`} description={`모든 팀이 서로 ${count}번씩 경기해요.`}
+                  meta={teamCountInRange ? `${optionRounds}라운드 · ${plannedGameCount(teamCount, optionRounds)}경기` : '팀 수 3~20팀'} />
+              );
+            })}
           </div>
           <label htmlFor="league-template-legs-input" className="mt-3 block text-sm font-medium">회전 수 직접 입력</label>
           <input id="league-template-legs-input" type="text" inputMode="numeric"

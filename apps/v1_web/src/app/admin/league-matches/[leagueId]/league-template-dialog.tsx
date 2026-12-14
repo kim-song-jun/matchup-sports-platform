@@ -237,11 +237,11 @@ export function LeagueTemplateDialog({
               );
             })}
           </div>
-          <label htmlFor="league-template-legs-input" className="mt-3 block text-sm font-medium">회전 수 직접 입력</label>
+          <label htmlFor="league-template-legs-input" className="mt-3 block tm-text-body font-medium">회전 수 직접 입력</label>
           <input id="league-template-legs-input" type="text" inputMode="numeric"
             value={legsText} onChange={(event) => setLegsText(event.target.value)} className={inputClass}
             aria-describedby="league-template-legs-help" />
-          <p id="league-template-legs-help" className="text-sm text-[var(--text-muted)]">
+          <p id="league-template-legs-help" className="tm-text-body text-[var(--text-muted)]">
             {teamCountInRange ? `${teamCount}팀 기준 최대 ${maxLegs}회전 · 전체 240경기 이내` : '전체 240경기 이내'}
           </p>
         </fieldset>

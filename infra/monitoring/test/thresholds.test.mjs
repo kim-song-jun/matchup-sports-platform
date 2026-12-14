@@ -23,7 +23,7 @@ test('every rule is well formed and ids are unique', () => {
 
 test('alpha pages on heartbeat, disk, restart loop, heap death and log archive only, never as critical', () => {
   const alpha = rulesFor('alpha');
-  assert.deepEqual(alpha.map((r) => r.id).sort(), ['collector-silent', 'disk-high', 'heap-oom', 'nginx-log-archive', 'restart-loop']);
+  assert.deepEqual(alpha.map((r) => r.id).sort(), ['collector-silent', 'disk-high', 'error-log-write', 'heap-oom', 'nginx-log-archive', 'restart-loop']);
   assert.ok(alpha.every((r) => r.severity === 'warning'));
   assert.ok(rulesFor('prod').some((r) => r.severity === 'critical'));
   for (const id of ['web-restart', 'collector-step-failed']) {

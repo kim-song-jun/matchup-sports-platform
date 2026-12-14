@@ -233,9 +233,10 @@ export function ErrorLogsClient() {
       render: (row) => (
         <span
           className="font-mono text-[length:var(--font-size-micro)] text-[var(--text-muted)] whitespace-nowrap"
-          title={row.releaseSha ?? undefined}
+          title={row.latestReleaseSha ?? row.releaseSha ?? undefined}
         >
-          {shortRelease(row.releaseSha)}
+          {shortRelease(row.latestReleaseSha ?? row.releaseSha)}
+          {row.newInCurrentRelease && <small className="block">이번 배포 첫 발생</small>}
         </span>
       ),
     },
@@ -250,7 +251,7 @@ export function ErrorLogsClient() {
       <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 flex flex-col gap-3">
         <AdminFilterBar
           searchLabel="에러 검색"
-          searchPlaceholder="메시지·route 검색"
+          searchPlaceholder="요청 ID·메시지·경로 검색"
           searchValue={searchInput}
           onSearchChange={setSearchInput}
           statusGroupLabel="source 필터"

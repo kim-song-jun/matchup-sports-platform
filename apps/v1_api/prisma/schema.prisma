@@ -2656,6 +2656,11 @@ model V1ErrorLog {
   userId     String? @map("user_id")
   userAgent  String? @map("user_agent")
   releaseSha String? @map("release_sha")
+  minuteCounts Json @default("{}") @map("minute_counts")
+  latestReleaseSha String? @map("latest_release_sha")
+  requestSamples Json @default("[]") @map("request_samples")
+
+  @@index([requestSamples], type: Gin, map: "v1_error_logs_request_samples_idx")
 
   firstSeenAt DateTime @default(now()) @map("first_seen_at")
   lastSeenAt  DateTime @default(now()) @map("last_seen_at")

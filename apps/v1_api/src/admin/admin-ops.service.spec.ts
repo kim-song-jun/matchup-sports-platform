@@ -21,7 +21,7 @@ describe('AdminOpsService', () => {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
     v1SmsEventLog: { findMany: jest.fn(), updateMany: jest.fn(), count: jest.fn() },
-    v1ErrorLog: { count: jest.fn() },
+    v1ErrorLog: { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn(), aggregate: jest.fn().mockResolvedValue({ _sum: { occurrenceCount: 17 } }), findFirst: jest.fn().mockResolvedValue(null) },
     v1AdminActionLog: { count: jest.fn(), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
     v1SecurityAnomaly: { count: jest.fn().mockResolvedValue(0), findFirst: jest.fn().mockResolvedValue(null) },
     v1User: { findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn() },
@@ -30,6 +30,7 @@ describe('AdminOpsService', () => {
     v1PushSubscription: { findMany: jest.fn() },
     v1NotificationPreference: { findUnique: jest.fn() },
     v1Notification: { create: jest.fn() },
+    $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn(),
     // claimBroadcast는 advisory lock을 잡기 위해 트랜잭션 안에서 태그된 템플릿으로
     // $executeRaw를 호출한다 — 실제 락 동작은 검증하지 않고 호출만 흡수한다.
@@ -132,6 +133,12 @@ describe('AdminOpsService', () => {
 
     expect(result).toEqual({
       errorsLast24h: 4,
+      server5xxToday: 17,
+      recentServer5xx: Array.from({ length: 12 }, () => ({ start: expect.any(String), count: 0 })),
+      server5xxTrend: Array.from({ length: 24 }, () => ({ hour: expect.any(String), count: 0 })),
+      topServer5xxRoutes: [],
+      lastServerErrorAt: null,
+      lastClientErrorAt: null,
       pushUnacked: 2,
       smsUnacked: 5,
       auditToday: 11,

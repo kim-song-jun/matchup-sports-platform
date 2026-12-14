@@ -48,6 +48,12 @@ export interface AdminOpsSummary {
  */
 export interface AdminMonitoringSummary {
   errorsLast24h: number;
+  server5xxToday: number;
+  recentServer5xx: { start: string; count: number }[];
+  server5xxTrend: { hour: string; count: number }[];
+  topServer5xxRoutes: { route: string | null; count: number }[];
+  lastServerErrorAt: string | null;
+  lastClientErrorAt: string | null;
   pushUnacked: number;
   smsUnacked: number;
   auditToday: number;
@@ -231,7 +237,7 @@ export class AdminOpsService {
       Math.floor((now + KST_OFFSET_MS) / 86_400_000) * 86_400_000 - KST_OFFSET_MS,
     );
 
-    const [errorsLast24h, pushUnacked, smsUnacked, auditToday, loginAnomalies] = await Promise.all([
+    const [errorsLast24h, pushUnacked, smsUnacked, auditToday, loginAnomalies, serverFailures, [server, client], traffic] = await Promise.all([
       // 에러 로그는 (fingerprint, windowBucket) 으로 접힌 행이므로 이 수는
       // "최근 24시간에 활동한 에러 그룹 수"다 — 발생 총량(occurrenceCount 합)이 아니다.
       this.prisma.v1ErrorLog.count({
@@ -241,9 +247,60 @@ export class AdminOpsService {
       this.prisma.v1SmsEventLog.count({ where: { acknowledgedAt: null } }),
       this.prisma.v1AdminActionLog.count({ where: { createdAt: { gte: kstMidnight } } }),
       this.loginAnomaliesSignal(now),
+      this.prisma.v1ErrorLog.aggregate({
+        where: { source: 'server', statusCode: { gte: 500, lt: 600 }, windowBucket: { gte: kstMidnight } },
+        _sum: { occurrenceCount: true },
+      }),
+      Promise.all((['server', 'client'] as const).map((source) =>
+        this.prisma.v1ErrorLog.findFirst({
+          where: { source }, orderBy: { lastSeenAt: 'desc' }, select: { lastSeenAt: true },
+        }),
+      )),
+      this.failureTraffic(now),
     ]);
 
-    return { errorsLast24h, pushUnacked, smsUnacked, auditToday, loginAnomalies };
+    return {
+      ...traffic,
+      errorsLast24h, pushUnacked, smsUnacked, auditToday, loginAnomalies,
+      server5xxToday: serverFailures._sum.occurrenceCount ?? 0,
+      lastServerErrorAt: server?.lastSeenAt.toISOString() ?? null,
+      lastClientErrorAt: client?.lastSeenAt.toISOString() ?? null,
+    };
+  }
+
+  private async failureTraffic(now: number) {
+    const hourMs = 3_600_000;
+    const start = (Math.floor(now / hourMs) - 23) * hourMs;
+    const where = { source: 'server', statusCode: { gte: 500, lt: 600 }, windowBucket: { gte: new Date(start) } };
+    const recentStart = Math.floor(now / 300_000) * 300_000 - 11 * 300_000;
+    const [hours, routes, minutes] = await Promise.all([
+      this.prisma.v1ErrorLog.groupBy({ by: ['windowBucket'], where, _sum: { occurrenceCount: true } }),
+      this.prisma.v1ErrorLog.groupBy({
+        by: ['route'], where, _sum: { occurrenceCount: true },
+        orderBy: [{ _sum: { occurrenceCount: 'desc' } }, { route: 'asc' }], take: 5,
+      }),
+      this.prisma.$queryRaw<{ slot: number; count: number }[]>`
+        SELECT (m.key::int / 5) AS slot, SUM(m.value::int)::int AS count
+        FROM v1_error_logs l CROSS JOIN LATERAL jsonb_each_text(l.minute_counts) m
+        WHERE l.source = 'server' AND l.status_code BETWEEN 500 AND 599
+          AND l.window_bucket >= ${new Date(Math.floor(recentStart / hourMs) * hourMs).toISOString()}::timestamp
+          AND m.key::int >= ${recentStart / 60_000}
+        GROUP BY 1
+      `,
+    ]);
+    const recentCounts = new Map(minutes.map((row) => [row.slot, row.count]));
+    const counts = new Map(hours.map((row) => [row.windowBucket.getTime(), row._sum.occurrenceCount ?? 0]));
+    return {
+      recentServer5xx: Array.from({ length: 12 }, (_, index) => {
+        const time = recentStart + index * 300_000;
+        return { start: new Date(time).toISOString(), count: recentCounts.get(time / 300_000) ?? 0 };
+      }),
+      server5xxTrend: Array.from({ length: 24 }, (_, index) => {
+        const time = start + index * hourMs;
+        return { hour: new Date(time).toISOString(), count: counts.get(time) ?? 0 };
+      }),
+      topServer5xxRoutes: routes.map((row) => ({ route: row.route, count: row._sum.occurrenceCount ?? 0 })),
+    };
   }
 
   private async loginAnomaliesSignal(now: number): Promise<AdminLoginAnomaliesSignal> {

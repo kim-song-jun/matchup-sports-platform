@@ -155,6 +155,19 @@ describe('구장 대관 (PostgreSQL)', () => {
     expect(await prisma.v1VenueBooking.count({ where: { id: booking.id, deletedAt: { not: null } } })).toBe(1);
   });
 
+  it('코트를 지우는 동안 들어온 예약은 지워진 코트에 붙지 않고 거절된다', async () => {
+    // 삭제 쪽이 코트 잠금을 쥔 채 지우는 사이 예약 요청이 들어오는 순서를 그대로 만든다.
+    let pending!: Promise<{ ok: boolean }>;
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`venue-court:${courtId}`}, 0))`;
+      pending = book(bookerA, '2026-12-17T20:00:00').then(() => ({ ok: true }), () => ({ ok: false }));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await tx.v1VenueCourt.update({ where: { id: courtId }, data: { deletedAt: new Date() } });
+    });
+    expect((await pending).ok).toBe(false);
+    expect(await prisma.v1VenueBooking.count({ where: { courtId } })).toBe(0);
+  });
+
   it('누가 무엇을 바꿨는지 감사 로그와 상태 변경 기록이 남는다', async () => {
     const { booking } = await book(bookerA, '2026-12-17T20:00:00');
     await move(booking.id, 'awaiting_payment');

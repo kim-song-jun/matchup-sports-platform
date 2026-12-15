@@ -44,6 +44,9 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
   const [minPrice, setMinPrice] = useState(venue?.minPriceWon?.toString() ?? '');
   const [ownerUserId, setOwnerUserId] = useState(venue?.owner?.id ?? '');
   const [courts, setCourts] = useState<RentalCourtInput[]>(venue ? [] : [emptyCourt(1)]);
+  // 등록은 됐는데 공개가 막힌 경우 — 다시 누르면 새로 만들지 않고 이 구장을 고친다.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const existingId = venue?.id ?? createdId;
   const pending = create.isPending || update.isPending;
 
   const patchCourt = (i: number, patch: Partial<RentalCourtInput>) => setCourts((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)));
@@ -57,12 +60,21 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
       minPriceWon: minPrice === '' ? null : Number(minPrice), ownerUserId: ownerUserId.trim() || null,
     };
     try {
-      if (venue) {
-        await update.mutateAsync({ id: venue.id, body: { ...body, ...(publish ? { status: 'published' as const } : {}) } });
-        showToast(publish ? '구장을 공개했어요.' : '저장했어요.');
+      if (existingId) {
+        await update.mutateAsync({ id: existingId, body: { ...body, ...(publish ? { status: 'published' as const } : {}) } });
+        if (venue) showToast(publish ? '구장을 공개했어요.' : '저장했어요.');
+        else router.replace(`/admin/venues/${existingId}`);
       } else {
         const { venue: created } = await create.mutateAsync({ ...body, courts });
-        if (publish) await update.mutateAsync({ id: created.id, body: { status: 'published' } });
+        setCreatedId(created.id);
+        if (publish) {
+          try {
+            await update.mutateAsync({ id: created.id, body: { status: 'published' } });
+          } catch (error) {
+            showToast(`구장은 저장했어요. ${extractErrorMessage(error, '공개하지 못했어요.')}`, 'error');
+            return;
+          }
+        }
         router.replace(`/admin/venues/${created.id}`);
       }
     } catch (error) {
@@ -81,7 +93,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
         </div>
       </section>
 
-      {!venue && (
+      {!existingId && (
         <section className={CARD}>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-bold text-[var(--text-strong)]">코트</h2>
@@ -155,7 +167,7 @@ export function VenueForm({ venue }: { venue?: RentalVenue }) {
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
-        <AdminButton variant="secondary" disabled={!canWrite || pending} onClick={() => void save(false)}>{venue ? '저장' : '준비 중으로 저장'}</AdminButton>
+        <AdminButton variant="secondary" disabled={!canWrite || pending} onClick={() => void save(false)}>{existingId ? '저장' : '준비 중으로 저장'}</AdminButton>
         {venue?.status !== 'published' && <AdminButton variant="primary" disabled={!canWrite || pending} onClick={() => void save(true)}>구장 공개하기</AdminButton>}
         {venue?.status === 'published' && (
           <AdminButton variant="subtle" disabled={!canWrite || pending} onClick={() => void update.mutateAsync({ id: venue.id, body: { status: 'draft' } }).then(() => showToast('준비 중으로 돌렸어요.')).catch((e) => showToast(extractErrorMessage(e, '바꾸지 못했어요.'), 'error'))}>공개 멈추기</AdminButton>

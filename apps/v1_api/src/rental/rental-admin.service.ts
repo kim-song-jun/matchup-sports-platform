@@ -129,6 +129,9 @@ export class RentalAdminService {
   async deleteVenue(user: V1AuthUser, id: string) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     await this.prisma.$transaction(async (tx) => {
+      // 예약 생성과 겹치지 않게 코트마다 잠근 뒤 센다. 잠금 순서를 id 로 고정해 서로 기다리는 일이 없게 한다.
+      const courts = await tx.v1VenueCourt.findMany({ where: { venueId: id, deletedAt: null }, select: { id: true }, orderBy: { id: 'asc' } });
+      for (const court of courts) await this.lockCourt(tx, court.id);
       const venue = await this.loadVenue(tx, id);
       const open = await tx.v1VenueBooking.count({ where: { deletedAt: null, status: { in: [...OPEN_STATUSES] }, court: { venueId: id } } });
       if (open > 0) throw conflict('VENUE_HAS_OPEN_BOOKINGS', `진행 중인 예약이 ${open}건 있어서 지울 수 없어요. 예약을 먼저 끝내 주세요.`);
@@ -158,6 +161,7 @@ export class RentalAdminService {
   async updateCourt(user: V1AuthUser, id: string, dto: UpdateCourtDto) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     const court = await this.prisma.$transaction(async (tx) => {
+      await this.lockCourt(tx, id);
       const before = await this.loadCourt(tx, id);
       // 이용 시간을 바꾸면 이미 잡힌 예약의 칸과 어긋난다.
       if (dto.slotMinutes !== undefined && dto.slotMinutes !== before.slotMinutes) {
@@ -174,6 +178,7 @@ export class RentalAdminService {
   async deleteCourt(user: V1AuthUser, id: string) {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     await this.prisma.$transaction(async (tx) => {
+      await this.lockCourt(tx, id);
       const court = await this.loadCourt(tx, id);
       const open = await tx.v1VenueBooking.count({ where: { courtId: id, deletedAt: null, status: { in: [...OPEN_STATUSES] } } });
       if (open > 0) throw conflict('COURT_HAS_OPEN_BOOKINGS', `진행 중인 예약이 ${open}건 있어서 지울 수 없어요. 예약을 먼저 끝내 주세요.`);
@@ -278,6 +283,8 @@ export class RentalAdminService {
     const startsAt = new Date(dto.startsAt);
     const now = new Date();
     const row = await this.prisma.$transaction(async (tx) => {
+      // 잠금을 먼저 잡고 코트를 읽는다 — 그 사이 지워진 코트에 예약이 붙지 않는다.
+      await this.lockCourt(tx, dto.courtId);
       const court = await this.loadCourt(tx, dto.courtId, true);
       await this.assertUser(tx, dto.bookerUserId, true);
       if (dto.teamId) await this.assertTeam(tx, dto.teamId);
@@ -287,7 +294,6 @@ export class RentalAdminService {
       if (!fitsOpenSlot(court.openTimes, court.slotMinutes, startsAt, endsAt)) {
         throw bad('SLOT_NOT_OPEN', '열려 있지 않은 시간이에요. 여는 시간에 맞는 시작 시각으로 신청해 주세요.');
       }
-      await this.lockCourt(tx, court.id);
       const clash = await this.findClash(tx, court.id, startsAt, endsAt);
       const status: BookingStatus = clash ? 'waiting' : court.bookingMode === 'instant' ? 'awaiting_payment' : 'requested';
       const quote = quotePrice(court.priceWon, startsAt, now, discountRuleOf(court.venue, court));

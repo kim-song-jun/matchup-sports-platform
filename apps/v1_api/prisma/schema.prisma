@@ -682,6 +682,8 @@ model V1User {
   gameRosterAdjustments          V1GameRosterAdjustment[]
   gameRosterRoles               V1GameRosterRole[]
   teamUnavailabilities           V1TeamMemberUnavailability[]
+  ownedVenues                    V1Venue[]                     @relation("V1VenueOwner")
+  venueBookings                  V1VenueBooking[]              @relation("V1VenueBookingBooker")
 
   @@index([accountStatus])
   @@index([onboardingStatus])
@@ -1531,6 +1533,7 @@ model V1Team {
   recruitment                   V1TeamRecruitment?
   duesSetting                   V1TeamDuesSetting?
   duesCharges                  V1TeamDuesCharge[]
+  venueBookings                V1VenueBooking[]
 
   @@index([ownerUserId])
   @@index([sportId, regionId, status])
@@ -4717,4 +4720,170 @@ model V1WidgetLiveActivity {
   @@unique([tokenId, gameId], map: "v1_widget_live_activities_token_game_key")
   @@index([gameId], map: "v1_widget_live_activities_game_idx")
   @@map("v1_widget_live_activities")
+}
+
+// ── 구장 대관 (알파 API 테스트용) ───────────────────────────────────────────────
+// 결제·정산·알림은 아직 없다. 구장 → 코트 → 여는 시간 → 예약 순으로 쌓이고, 삭제는 모두 deletedAt 으로 한다.
+
+/// 구장 공개 상태. draft = 준비 중(이용자에게 안 보임), published = 공개.
+enum V1VenueStatus {
+  draft
+  published
+}
+
+/// 코트의 예약 받는 방식. instant = 신청하면 바로 결제 대기, approval = 구장이 확인한 뒤 결제.
+enum V1VenueBookingMode {
+  instant
+  approval
+}
+
+enum V1VenueFloor {
+  artificial_turf
+  urethane
+}
+
+/// weekly = 매주 weekday 요일, date = 특정 날짜 하나.
+enum V1VenueOpenTimeKind {
+  weekly
+  date
+}
+
+/// waiting 은 같은 시간을 먼저 잡은 예약이 있어 순서를 기다리는 중(시간을 차지하지 않는다).
+/// requested·awaiting_payment·confirmed 가 시간을 차지한다.
+enum V1VenueBookingStatus {
+  waiting
+  requested
+  awaiting_payment
+  confirmed
+  rejected
+  expired
+  cancelled
+}
+
+model V1Venue {
+  id                    String        @id @default(uuid())
+  name                  String
+  phone                 String?
+  address               String
+  latitude              Float?
+  longitude             Float?
+  placeProvider         String?       @map("place_provider")
+  placeProviderId       String?       @map("place_provider_id")
+  /// 업로드한 사진의 /uploads/ 경로.
+  photoUrls             String[]      @map("photo_urls")
+  parkingSpaces         Int?          @map("parking_spaces")
+  parkingFee            String?       @map("parking_fee")
+  parkingNote           String?       @map("parking_note")
+  amenities             String[]
+  usageRules            String[]      @map("usage_rules")
+  /// 구장이 정보를 마지막으로 확인한 날.
+  infoCheckedOn         DateTime?     @map("info_checked_on") @db.Date
+  /// 시작까지 24시간 이내·6시간 이내일 때 자동으로 깎아 주는 비율(%). 0 이면 할인 없음.
+  discount24hPercent    Int           @default(0) @map("discount_24h_percent")
+  discount6hPercent     Int           @default(0) @map("discount_6h_percent")
+  /// 할인해도 이 금액보다 싸지지 않는다. null 이면 제한 없음.
+  minPriceWon           Int?          @map("min_price_won")
+  /// 할인하지 않을 시작 시각(KST 시, 0~23).
+  discountExcludedHours Int[]         @map("discount_excluded_hours")
+  ownerUserId           String?       @map("owner_user_id")
+  status                V1VenueStatus @default(draft)
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+  deletedAt             DateTime?     @map("deleted_at")
+
+  owner  V1User?        @relation("V1VenueOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  courts V1VenueCourt[]
+
+  @@index([status, deletedAt])
+  @@index([ownerUserId])
+  @@map("v1_venues")
+}
+
+model V1VenueCourt {
+  id               String             @id @default(uuid())
+  venueId          String             @map("venue_id")
+  name             String
+  /// 화면에 그대로 보이는 크기. 예: 40×20m
+  sizeLabel        String             @map("size_label")
+  /// 5vs5, 6vs6
+  format           String
+  indoor           Boolean            @default(false)
+  floor            V1VenueFloor       @default(artificial_turf)
+  /// 한 번 이용하는 시간(분). 예약은 정확히 이 길이다.
+  slotMinutes      Int                @default(120) @map("slot_minutes")
+  /// 한 번 이용(slotMinutes)의 대관료.
+  priceWon         Int                @map("price_won")
+  bookingMode      V1VenueBookingMode @default(approval) @map("booking_mode")
+  discountEnabled  Boolean            @default(true) @map("discount_enabled")
+  sortOrder        Int                @default(0) @map("sort_order")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  deletedAt        DateTime?          @map("deleted_at")
+
+  venue     V1Venue              @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  openTimes V1VenueOpenTime[]
+  bookings  V1VenueBooking[]
+
+  @@index([venueId, deletedAt])
+  @@map("v1_venue_courts")
+}
+
+model V1VenueOpenTime {
+  id          String              @id @default(uuid())
+  courtId     String              @map("court_id")
+  kind        V1VenueOpenTimeKind
+  /// kind=weekly 일 때 0(일)~6(토). KST 요일이다.
+  weekday     Int?
+  /// kind=date 일 때의 날짜(KST).
+  date        DateTime?           @db.Date
+  /// 자정부터 몇 분째인지. 18:00 = 1080, 24:00 = 1440.
+  startMinute Int                 @map("start_minute")
+  endMinute   Int                 @map("end_minute")
+  /// kind=weekly 일 때 적용 기간. 비우면 계속.
+  validFrom   DateTime?           @map("valid_from") @db.Date
+  validUntil  DateTime?           @map("valid_until") @db.Date
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+  deletedAt   DateTime?           @map("deleted_at")
+
+  court V1VenueCourt @relation(fields: [courtId], references: [id], onDelete: Restrict)
+
+  @@index([courtId, deletedAt])
+  @@map("v1_venue_open_times")
+}
+
+model V1VenueBooking {
+  id                  String               @id @default(uuid())
+  /// 화면에 TM-{1000+seq} 로 보인다.
+  seq                 Int                  @unique @default(autoincrement())
+  courtId             String               @map("court_id")
+  bookerUserId        String               @map("booker_user_id")
+  /// 개인 대관이면 비운다.
+  teamId              String?              @map("team_id")
+  startsAt            DateTime             @map("starts_at")
+  endsAt              DateTime             @map("ends_at")
+  status              V1VenueBookingStatus
+  /// 신청한 순간의 값을 그대로 둔다. 나중에 대관료나 할인율을 바꿔도 이 예약은 안 바뀐다.
+  baseAmountWon       Int                  @map("base_amount_won")
+  discountPercent     Int                  @default(0) @map("discount_percent")
+  amountWon           Int                  @map("amount_won")
+  /// 기록만 한다. 실제 결제는 아직 없다. virtual_account | card
+  paymentMethod       String?              @map("payment_method")
+  /// 구장이 답해야 하는 시각, 결제해야 하는 시각(시각만 저장한다).
+  respondByAt         DateTime?            @map("respond_by_at")
+  payByAt             DateTime?            @map("pay_by_at")
+  /// 구장이 겹쳤다고 대관한 본인에게 취소를 부탁한 시각.
+  overlapNotifiedAt   DateTime?            @map("overlap_notified_at")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  deletedAt           DateTime?            @map("deleted_at")
+
+  court  V1VenueCourt @relation(fields: [courtId], references: [id], onDelete: Restrict)
+  booker V1User       @relation("V1VenueBookingBooker", fields: [bookerUserId], references: [id], onDelete: Restrict)
+  team   V1Team?      @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([courtId, startsAt])
+  @@index([status, startsAt])
+  @@index([bookerUserId])
+  @@map("v1_venue_bookings")
 }

@@ -50,9 +50,11 @@ export function PlusIcon(props: IconProps) {
 export function ShareIcon(props: IconProps) {
   return (
     <SvgIcon {...props}>
-      <path d="M14 5 H19 V10" />
-      <path d="M19 5 L12 12" />
-      <path d="M11 6 H7 A2 2 0 0 0 5 8 V17 A2 2 0 0 0 7 19 H16 A2 2 0 0 0 18 17 V13" />
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="M8.59 13.51 L15.42 17.49" />
+      <path d="M15.41 6.51 L8.59 10.49" />
     </SvgIcon>
   );
 }

@@ -480,7 +480,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     }
     runCta();
   };
-  const onShare = () => runHeroAction(model.onShare, '링크를 복사했어요');
+  const onShare = () => runHeroAction(model.onShare, '가입 신청 링크를 복사했어요');
 
   // ── 상단 팀 정보 ──
   const chips = [

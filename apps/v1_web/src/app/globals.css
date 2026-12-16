@@ -6945,9 +6945,30 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   background: var(--grey50);
 }
 
+/* 팀 상세 버튼 결과 안내(링크 복사·가입 신청 등) — 작은 회색 글씨는 놓치기 쉬워 하단에 뜨는 검정 알약으로 보인다.
+   가로는 transform 대신 left/right + width:fit-content 로 가운데 맞춘다(.tm-complete-check 가 transform 을 쓴다). */
 .tm-team-hero-message {
-  margin-bottom: var(--spacing-2);
-  color: var(--text-caption);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--spacing-8) * 3 + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-layer);
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - var(--spacing-8));
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-pill);
+  background: var(--static-ink);
+  color: var(--static-white);
+  box-shadow: var(--shadow-dropdown);
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 하단 고정 CTA 줄 안에서는 줄(transform 으로 fixed 의 기준이 된다) 바로 위에 띄운다. */
+.tm-fixed-cta .tm-team-hero-message {
+  bottom: calc(100% + var(--spacing-3));
 }
 
 /* Keep the basic-info card and member section as separate reading groups in both layouts.

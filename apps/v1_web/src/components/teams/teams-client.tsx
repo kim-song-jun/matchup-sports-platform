@@ -1615,7 +1615,7 @@ async function shareTeam(team: V1TeamDetail) {
 
   if (typeof navigator !== 'undefined' && navigator.share) {
     try {
-      await navigator.share({ title, url });
+      await navigator.share({ title, text: `${title} 팀에 가입 신청해 보세요`, url });
     } catch (err) {
       // AbortError: user dismissed the native share sheet — not an error
       if (err instanceof Error && err.name === 'AbortError') return;

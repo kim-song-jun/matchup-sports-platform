@@ -126,7 +126,7 @@ describe('모집 카드 모델', () => {
 });
 
 describe('모집 카드 화면', () => {
-  it('가로 줄은 머리 줄 수·전체 보기·내 포지션 안내와 카드를 그린다', () => {
+  it('가로 줄은 머리 줄 수·전체 보기·내 포지션 안내와 작은 타일을 그린다', () => {
     const card = toRecruitingCard(recruitingTeam(), SPORTS, NOW)!;
     render(<TeamRecruitingStrip strip={{ total: 12, cards: [card], moreHref: '/teams/recruiting', myPositionLabel: '아라' }} />);
     const section = screen.getByRole('region', { name: '팀원 모집 중 12' });
@@ -134,9 +134,28 @@ describe('모집 카드 화면', () => {
     expect(within(section).getByText('내 포지션(아라)을 구하는 팀부터 보여 줘요')).toBeInTheDocument();
     const teamLink = within(section).getByRole('link', { name: /종점FS/ });
     expect(teamLink).toHaveAttribute('href', '/teams/team-a');
-    expect(teamLink).toHaveTextContent('내 포지션아라·피보 구해요평일 저녁에 같이 뛸 아라 구해요');
-    // 가로 줄 카드에는 남은 날을 싣지 않는다(목록 카드에만).
+    expect(teamLink).toHaveClass('tm-recruit-tile');
+    expect(within(teamLink).getByText('내 포지션')).toHaveClass('tm-badge-green');
+    expect(within(teamLink).getByText('아라·피보')).toBeInTheDocument();
+    // 타일에는 한 줄 소개를 싣지 않고(목록에서 본다), 마감이 넉넉하면(23일) D-N 도 달지 않는다.
+    expect(teamLink).not.toHaveTextContent('평일 저녁에 같이 뛸 아라 구해요');
+    expect(teamLink).not.toHaveTextContent(/D-\d/);
     expect(teamLink).not.toHaveTextContent('일 남음');
+  });
+
+  it('가로 줄 타일은 마감이 7일 이하일 때만 D-N 을 달고, 화면 낭독기에는 남은 날로 읽힌다', () => {
+    const base = toRecruitingCard(recruitingTeam(), SPORTS, NOW)!;
+    const cards = [
+      { ...base, id: 'team-7', name: '이레남음', daysLeft: 7, myPosition: false },
+      { ...base, id: 'team-8', name: '여드레남음', daysLeft: 8, myPosition: false },
+    ];
+    render(<TeamRecruitingStrip strip={{ total: 2, cards, moreHref: '/teams/recruiting' }} />);
+    const soon = screen.getByRole('link', { name: /이레남음/ });
+    expect(within(soon).getByText('D-7')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(soon).getByText('마감 7일 남음')).toHaveClass('sr-only');
+    expect(within(soon).getByText('D-7').parentElement).toHaveClass('tm-badge-orange');
+    expect(within(soon).queryByText('내 포지션')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /여드레남음/ })).not.toHaveTextContent(/D-\d/);
   });
 
   it('팀 상세 카드는 남은 날·포지션·한 줄 소개를 보여 준다', () => {

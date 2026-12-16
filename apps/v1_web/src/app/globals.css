@@ -5291,7 +5291,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   flex-basis: 100%;
 }
 
-/* 팀원 모집 중 — /teams 가로 줄(내 팀 칩과 같은 크기)과 /teams/recruiting 목록 카드. */
+/* 팀원 모집 중 — /teams 가로 줄(작은 세로 타일)과 /teams/recruiting 목록 카드. */
 .tm-recruit-strip-head {
   display: flex;
   align-items: center;
@@ -5315,6 +5315,78 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 
 .tm-recruit-strip-sub {
   margin: -8px 0 0;
+}
+
+/* 가로 줄 타일은 모든 폭에서 136px 고정이다 — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
+.tm-recruit-strip-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 0 2px;
+  scrollbar-width: none;
+}
+
+.tm-recruit-strip-row::-webkit-scrollbar {
+  display: none;
+}
+
+.tm-recruit-tile {
+  flex: 0 0 136px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-container);
+  background: var(--card-surface);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+@media (hover: hover) {
+  .tm-recruit-tile:hover {
+    background: var(--blue50);
+    border-color: var(--blue100);
+  }
+}
+
+.tm-recruit-tile-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.tm-recruit-tile-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.tm-badge.tm-recruit-tile-badge {
+  min-height: 20px;
+}
+
+.tm-recruit-tile-name,
+.tm-recruit-tile-pos {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-recruit-tile-name {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.tm-recruit-tile-pos {
+  color: var(--text-muted);
 }
 
 .tm-recruit-card {

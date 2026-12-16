@@ -9,6 +9,8 @@ import { recruitmentDaysLeft, recruitmentPositionsLabel } from './team-recruitme
 
 /** 마감이 이만큼(일) 남으면 남은 날을 주황으로 알린다. */
 export const RECRUITING_ENDING_SOON_DAYS = 3;
+/** /teams 가로 줄 타일은 마감이 이만큼(일) 이하로 남았을 때만 D-N 을 단다 — 넉넉히 남은 날은 고를 때 정보가 되지 않는다. */
+export const RECRUITING_STRIP_DDAY_DAYS = 7;
 /** /teams 가로 줄에 싣는 카드 수. 더 있으면 '전체 보기'로 간다. */
 export const RECRUITING_STRIP_LIMIT = 10;
 export const RECRUITING_LIST_HREF = '/teams/recruiting';
@@ -95,21 +97,16 @@ export function recruitingSeekingText(positionsLabel: string) {
   return positionsLabel === '포지션 무관' ? positionsLabel : `${positionsLabel} 구해요`;
 }
 
-/** 모집 카드 — /teams 가로 줄(strip)과 /teams/recruiting 목록(list)이 같이 쓴다. 목록은 남은 날과 › 가 붙는다. */
-export function RecruitingTeamCard({ card, variant }: { readonly card: RecruitingCardModel; readonly variant: 'strip' | 'list' }) {
-  const className = variant === 'strip'
-    ? 'tm-my-team-chip tm-recruit-card tm-pressable'
-    : 'tm-team-card tm-team-card-compact tm-recruit-card tm-recruit-card-list tm-pressable';
+/** /teams/recruiting 목록 카드. 남은 날은 이름 줄 오른쪽, 끝에 › 가 붙는다. */
+export function RecruitingTeamCard({ card }: { readonly card: RecruitingCardModel }) {
   return (
-    <Link className={className} href={`/teams/${card.id}`}>
+    <Link className="tm-team-card tm-team-card-compact tm-recruit-card tm-recruit-card-list tm-pressable" href={`/teams/${card.id}`}>
       <TeamAvatar teamId={card.id} name={card.name} logoUrl={card.logoUrl} size="lg" />
       <span className="tm-recruit-card-body">
-        {/* 목록 카드의 남은 날은 이름 줄 오른쪽에 둔다 — 390 폭에서 포지션 줄에 함께 두면 포지션 이름이 잘렸다. */}
+        {/* 남은 날은 이름 줄 오른쪽에 둔다 — 390 폭에서 포지션 줄에 함께 두면 포지션 이름이 잘렸다. */}
         <span className="tm-recruit-card-title">
           <span className="tm-text-body-lg line-clamp-1">{card.name}</span>
-          {variant === 'list' ? (
-            <span className={`tm-text-caption tm-recruit-card-days tab-num${card.endingSoon ? ' tm-recruit-card-days-soon' : ''}`}>{card.daysLeft}일 남음</span>
-          ) : null}
+          <span className={`tm-text-caption tm-recruit-card-days tab-num${card.endingSoon ? ' tm-recruit-card-days-soon' : ''}`}>{card.daysLeft}일 남음</span>
         </span>
         <span className="tm-recruit-card-seek tm-text-caption">
           {card.myPosition ? <span className="tm-badge tm-badge-green tm-recruit-card-mine">내 포지션</span> : null}
@@ -117,7 +114,35 @@ export function RecruitingTeamCard({ card, variant }: { readonly card: Recruitin
         </span>
         <span className="tm-text-caption tm-recruit-card-note line-clamp-1">{card.note}</span>
       </span>
-      {variant === 'list' ? <ChevronRightIcon size={18} aria-hidden="true" className="tm-recruit-card-chevron" /> : null}
+      <ChevronRightIcon size={18} aria-hidden="true" className="tm-recruit-card-chevron" />
+    </Link>
+  );
+}
+
+/**
+ * /teams 가로 줄의 작은 세로 타일(폭 고정 — 팀이 하나여도 늘어나지 않는다). 로고·이름 한 줄·구하는 포지션 한 줄이고,
+ * 오른쪽 위에 '내 포지션'(초록)과 마감 임박 D-N(주황, 7일 이하만)을 세로로 쌓는다. 한 줄 소개는 목록에서 본다.
+ */
+export function RecruitingStripTile({ card }: { readonly card: RecruitingCardModel }) {
+  const showDday = card.daysLeft <= RECRUITING_STRIP_DDAY_DAYS;
+  return (
+    <Link className="tm-recruit-tile tm-pressable" href={`/teams/${card.id}`}>
+      <span className="tm-recruit-tile-top">
+        <TeamAvatar teamId={card.id} name={card.name} logoUrl={card.logoUrl} size="md" />
+        {card.myPosition || showDday ? (
+          <span className="tm-recruit-tile-badges">
+            {card.myPosition ? <span className="tm-badge tm-badge-green tm-recruit-tile-badge">내 포지션</span> : null}
+            {showDday ? (
+              <span className="tm-badge tm-badge-orange tm-recruit-tile-badge tab-num">
+                <span aria-hidden="true">D-{card.daysLeft}</span>
+                <span className="sr-only">마감 {card.daysLeft}일 남음</span>
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+      </span>
+      <span className="tm-text-body tm-recruit-tile-name">{card.name}</span>
+      <span className="tm-text-caption tm-recruit-tile-pos">{card.positionsLabel}</span>
     </Link>
   );
 }
@@ -145,8 +170,8 @@ export function TeamRecruitingStrip({ strip }: { readonly strip: RecruitingStrip
       {strip.myPositionLabel ? (
         <p className="tm-text-caption tm-recruit-strip-sub">내 포지션({strip.myPositionLabel})을 구하는 팀부터 보여 줘요</p>
       ) : null}
-      <div className="tm-my-team-row">
-        {strip.cards.map((card) => <RecruitingTeamCard key={card.id} card={card} variant="strip" />)}
+      <div className="tm-recruit-strip-row">
+        {strip.cards.map((card) => <RecruitingStripTile key={card.id} card={card} />)}
       </div>
     </section>
   );

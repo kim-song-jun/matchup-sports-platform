@@ -73,7 +73,7 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
     const strip = screen.getByRole('region', { name: '팀원 모집 중 12' });
     expect(within(strip).getByText('내 포지션(아라)을 구하는 팀부터 보여 줘요')).toBeInTheDocument();
     expect(within(strip).getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/teams/recruiting');
-    expect(within(strip).getByRole('link', { name: /종점FS/ })).toHaveTextContent('아라·피보 구해요');
+    expect(within(strip).getByRole('link', { name: /종점FS/ })).toHaveTextContent('아라·피보');
   });
 
   it('종목 칩을 고르면 그 종목을 싣고 가되 필터로 세지 않게 via=teams 를 붙인다', () => {

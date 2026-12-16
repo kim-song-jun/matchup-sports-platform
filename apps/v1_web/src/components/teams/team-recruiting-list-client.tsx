@@ -180,7 +180,7 @@ export function TeamRecruitingListPageClient() {
           <ErrorState message="모집 중인 팀을 불러오지 못했어요." onRetry={() => void query.refetch()} retryPending={query.isFetching} />
         ) : cards.length ? (
           <>
-            <div className="tm-team-card-stack">{cards.map((card) => <RecruitingTeamCard key={card.id} card={card} variant="list" />)}</div>
+            <div className="tm-team-card-stack">{cards.map((card) => <RecruitingTeamCard key={card.id} card={card} />)}</div>
             {query.hasNextPage ? (
               <>
                 {query.isFetchNextPageError ? (

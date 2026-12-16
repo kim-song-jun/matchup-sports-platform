@@ -29,6 +29,7 @@ import {
   X,
   Radio,
   Gauge,
+  MapPin,
 } from 'lucide-react';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
 
@@ -87,6 +88,7 @@ const BASE_NAV_GROUPS: NavGroup[] = [
       // '리그 체계'는 2026-08-25 리그 허브(B안)로 흡수 — /admin/league-matches?tab=series.
       { label: '정규 리그', href: '/admin/league-matches', icon: <ListOrdered size={18} /> },
       { label: '대회', href: '/admin/tournaments', icon: <Medal size={18} /> },
+      { label: '구장', href: '/admin/venues', icon: <MapPin size={18} /> },
     ],
   },
   {

@@ -33,6 +33,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { ProfileModule } from './profile/profile.module';
 import { AdminModule } from './admin/admin.module';
 import { AdsModule } from './ads/ads.module';
+import { RentalModule } from './rental/rental.module';
 import { WithdrawalFinalizationModule } from './users/withdrawal-finalization.module';
 import { SearchModule } from './search/search.module';
 import { ReviewsModule } from './reviews/reviews.module';
@@ -90,6 +91,7 @@ import { LeagueMatchModule } from './league-matches/league-match.module';
     ProfileModule,
     AdminModule,
     AdsModule,
+    RentalModule,
     WithdrawalFinalizationModule,
     SearchModule,
     ReviewsModule,

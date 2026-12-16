@@ -61,7 +61,7 @@ export type TeamListViewModel = {
     genderOptions: Array<{ label: string; value: '성별 무관' | '남' | '여'; href: string; active?: boolean }>;
     levelOptions: Array<{ label: string; value: 'beginner' | 'novice' | 'intermediate' | 'advanced'; href: string; active?: boolean }>;
     regionOptions: Array<{ label: string; value: string; href: string; active?: boolean }>;
-    /** 저장한 활동 지역 안내(내 지역 칩이 있을 때) 또는 설정 유도. 프로필을 아직 못 받았으면 없다. */
+    /** 저장한 활동 지역 안내(내 지역 칩이 있을 때)와 「바꾸기」 링크. 미설정 안내는 목록 머리가 맡아 여기엔 없다. */
     regionNotice?: { text: string; link: { label: string; href: string } };
   };
   /** 기본 정렬(활동 많은순)에서 내 지역 팀을 먼저 보여 준다는 한 줄 안내. 링크는 활동 지역 설정을 권할 때만 있다. 적용하지 않는 목록·아직 모르는 상태에는 없다. */

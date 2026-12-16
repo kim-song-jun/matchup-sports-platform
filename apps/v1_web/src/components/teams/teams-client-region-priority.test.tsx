@@ -104,13 +104,14 @@ describe('TeamListPageClient — 내 지역 팀 먼저', () => {
     render(<TeamListPageClient />);
 
     expect(lastFilters()).not.toHaveProperty('preferRegionId');
-    expect(screen.getByText(/내 지역 팀을 먼저 보려면/)).toBeTruthy();
-    // 안내 글은 왼쪽, "지역 설정" 알약 버튼은 오른쪽 — 같은 줄(.tm-list-region-notice-action)에 있고 설정 화면으로 이어진다.
-    const link = screen.getByRole('link', { name: '지역 설정' });
+    expect(screen.getByText('내 주변 팀을 보려면?')).toBeTruthy();
+    // 안내 글은 왼쪽, 파란 밑줄 링크 "내 지역 설정하기"는 오른쪽 끝 — 같은 줄(.tm-list-region-notice-action)에 있고 설정 화면으로 이어진다.
+    const link = screen.getByRole('link', { name: '내 지역 설정하기' });
     expect(link.getAttribute('href')).toBe('/my/settings/location');
     expect(link.classList.contains('tm-list-region-notice-link')).toBe(true);
-    expect(link.closest('.tm-list-region-notice-action')?.textContent).toContain('내 지역 팀을 먼저 보려면');
-    expect(link.querySelector('.tm-list-region-notice-pill svg')).not.toBeNull();
+    expect(link.closest('.tm-list-region-notice-action')?.textContent).toContain('내 주변 팀을 보려면?');
+    // 알약(배경 있는 버튼)이 아니라 글자 링크다.
+    expect(link.querySelector('.tm-list-region-notice-pill')).toBeNull();
     expect(screen.queryByText(/내 팀이 있는 지역/)).toBeNull();
   });
 
@@ -181,18 +182,19 @@ describe('TeamListPageClient — 내 지역 팀 먼저', () => {
     expect(hrefOf().searchParams.get('cursor')).toBe('c-1');
   });
 
-  it('설정 알약은 눈에 보이는 높이 32px, 누르는 영역 44px 이고 토큰만 쓴다', () => {
+  it('설정 링크는 파란 밑줄 글자이고 누르는 영역 44px 이며 토큰만 쓴다', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
     const rule = (selector: string) => css.match(new RegExp(`\\n${selector.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
 
     expect(rule('.tm-list-region-notice-link')).toMatch(/min-height:\s*var\(--spacing-11\)/);
-    expect(rule('.tm-list-region-notice-pill')).toMatch(/height:\s*var\(--spacing-8\)/);
-    expect(rule('.tm-list-region-notice-pill')).toMatch(/border-radius:\s*var\(--radius-pill\)/);
-    expect(rule('.tm-list-region-notice-pill')).toMatch(/background:\s*var\(--blue50\)/);
-    expect(rule('.tm-list-region-notice-pill')).toMatch(/color:\s*var\(--blue700\)/);
+    expect(rule('.tm-list-region-notice-link')).toMatch(/color:\s*var\(--blue700\)/);
+    expect(rule('.tm-list-region-notice-link')).toMatch(/text-decoration:\s*underline/);
+    // 안내 줄은 카드·칩과 같은 왼쪽 선에 맞춘다(좌우 여백 0).
+    expect(rule('.tm-list-region-notice')).toMatch(/padding:\s*0;/);
+    expect(css).not.toMatch(/\.tm-list-region-notice-pill/);
   });
 
-  it('안내 문구는 알약 옆에서 두 줄로 접혀도 어절 단위로만 줄바꿈하고 짧은 마지막 줄을 피한다', () => {
+  it('안내 문구는 링크 옆에서 두 줄로 접혀도 어절 단위로만 줄바꿈하고 짧은 마지막 줄을 피한다', () => {
     // 390 폭에서 문구 영역은 224px 라 한 줄에 다 들어가지 않는다 — 기본 줄바꿈은 "보|여", 마지막 "요" 한 글자에서 끊겼다.
     const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
     const notice = css.match(/\n\.tm-list-region-notice\s*\{([^}]*)\}/)?.[1] ?? '';

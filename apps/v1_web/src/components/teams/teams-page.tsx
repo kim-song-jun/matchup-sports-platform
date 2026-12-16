@@ -158,22 +158,10 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
           </section>
         ) : null}
         <div className="tm-sport-chip-row" role="group" aria-label="종목 필터">{model.chips.map((chip) => chip.href ? <Link key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} href={chip.href} aria-current={chip.active ? 'page' : undefined}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</Link> : <button key={chip.label} className={`tm-chip ${chip.active ? 'tm-chip-active' : ''}`} type="button" aria-pressed={chip.active}>{chip.label}{typeof chip.count === 'number' ? <span className="tab-num"> {chip.count}</span> : null}</button>)}</div>
-        {/* 모바일 진입점 위계: summary-bar 텍스트를 tm-text-heading으로 승격해 페이지 진입점을 명확히 함.
-            desktop에는 이미 .tm-team-desktop-header가 제목을 담당하므로 모바일에서만 노출. */}
-        {/* 2026-09-07: 별도 줄에 있던 모바일 전용 h2(tm-text-heading 24px)를 요약 바 안으로
-            흡수했다. /matches·/team-matches 와 같은 처리로 모아 목록 화면의 제목이 한 가지가
-            되고, 세로 44px 를 돌려받는다(사용자 확정 — 보이는 제목을 주되 줄은 더하지 않는다).
-            hide/show-desktop 으로 같은 값을 두 번 그리던 중복도 함께 사라진다. */}
-        <div className="tm-team-summary-bar">
-          <div className="tm-team-summary-meta">
-            <h2 className="tm-list-scope-heading">{model.summary.scope}</h2>
-            <div className="tm-text-caption tab-num"><TeamSummaryText summary={model.summary} /></div>
-          </div>
-          <Link className="tm-btn tm-btn-md tm-btn-primary tm-team-tablet-create" href="/teams/new">
-            <PlusIcon size={18} strokeWidth={2.5} aria-hidden="true" />
-            팀 만들기
-          </Link>
-        </div>
+        {/* 2026-12 사용자 확정: 목록 머리의 회색 요약 바(제목 + 팀 수)를 없앴다 — 종목 칩이 이미 개수를 보여 주고,
+            눈에 보이는 제목은 /matches·/team-matches 와 달리 팀 목록만 뺐다. 화면의 유일한 헤딩이라 화면 읽기용으로만 남긴다.
+            태블릿(768~1023)에서도 모바일과 같은 하단 "+ 팀 만들기" 버튼을 쓴다(요약 바 안 인라인 버튼은 바와 함께 없앴다). */}
+        <h2 className="sr-only">{model.summary.scope}</h2>
         {model.recruitingStrip ? <TeamRecruitingStrip strip={model.recruitingStrip} /> : null}
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {model.listLoading ? (
@@ -224,26 +212,6 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
         )}
       </div>
       {model.filterSheet?.open ? <TeamFilterSheet model={model} /> : null}
-    </>
-  );
-}
-
-function TeamSummaryText({ summary }: { summary: TeamListViewModel['summary'] }) {
-  if (typeof summary.total !== 'number') {
-    return <span role="status">{summary.totalState === 'error' ? '팀 수 정보를 불러오지 못했어요' : '팀 수 확인 중…'}</span>;
-  }
-  const partiallyLoaded = typeof summary.loaded === 'number' && summary.loaded < summary.total;
-  return (
-    <>
-      <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{summary.total}</span>
-      팀
-      {partiallyLoaded ? (
-        <> · 현재 <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{summary.loaded}</span>팀 표시</>
-      ) : (
-        <> · 가입 가능 <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>{summary.recruiting}</span></>
-      )}
-      {typeof summary.nearby === 'number' ? <> · 내 주변 {summary.nearby}</> : null}
-      {summary.totalRefreshError ? <> · 팀 수를 새로 확인하지 못했어요</> : null}
     </>
   );
 }
@@ -2090,7 +2058,7 @@ function RegionNotice({ notice }: { notice: NonNullable<NonNullable<TeamListView
 
 /**
  * 고르는 화면의 카드라 네 줄로 고정한다 — 이름 / 종목 · 지역 · 성별 / 인원 · 수준 · 최근 3개월 경기 / 활동 일정.
- * 활동 일정(없으면 소개)은 비어 있어도 한 줄 자리를 비워 두어 모든 카드의 높이를 같게 맞춘다
+ * 활동 일정(없으면 소개)이 없으면 그 줄은 빼고, 카드 높이는 min-height 로 같게 맞춘 채 내용을 세로 가운데에 둔다
  * (설명이 있는 카드만 커서 줄마다 높이가 들쭉날쭉하던 문제 — alpha 390 에서 102px/124px 가 섞였다).
  * 팀장 이름은 비교 축이 아니라 팀 상세에서 본다.
  */
@@ -2099,29 +2067,24 @@ function TeamCard({ team }: { readonly team: TeamModel }) {
   const extraLine = team.next.trim() || team.intro.trim();
   const subLine = [team.sport, team.region, teamCardGenderLabel(team.genderRule)].filter(Boolean).join(' · ');
 
+  // 상태 칩은 이름 옆이 아니라 카드 오른쪽 위 모서리에 둔다(작게·옅게) — 카드마다 칩 자리가 같다.
+  // '가입 가능' 은 목록에서 정보가 되지 않아 내지 않는다(alpha 실측 2026-09-07: 50팀 중 50팀이 같은 값).
+  // 예외(모집 마감·정원 마감)와 모집 중만 알린다. 모집 중은 열린 팀에만 붙는다(정원·가입 마감 팀은 서버가 모집을 내린다).
+  // 색만으로 알리지 않게 글자를 함께 쓴다.
+  const cornerBadge = team.status !== 'open'
+    ? { label: team.statusLabel, recruiting: false }
+    : team.recruiting ? { label: '모집 중', recruiting: true } : null;
+
   return (
-    <Link className="tm-team-card tm-team-card-compact tm-pressable" href={`/teams/${team.id}`}>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+    <Link className="tm-team-card tm-team-card-compact tm-team-card-centered tm-pressable" href={`/teams/${team.id}`}>
+      {cornerBadge ? (
+        <span className={`tm-team-card-corner-badge${cornerBadge.recruiting ? ' tm-team-card-corner-badge-recruiting' : ''}`}>{cornerBadge.label}</span>
+      ) : null}
+      <div className="tm-team-card-row" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
         <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="lg" />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <div className="tm-text-body-lg line-clamp-1" style={{ minWidth: 0 }}>{team.name}</div>
-            {/* '가입 가능' 은 목록에서 정보가 되지 않는다 — alpha 실측(2026-09-07)에서
-                50팀 중 50팀이 같은 값이었고, 머리말에도 "50팀 · 가입 가능 50" 이 이미 있다.
-                예외(모집 마감·정원 마감)만 이름 옆 배지로 알린다. 점은 5px — 7px 는 글자(12px)에 비해 커 보였다. */}
-            {team.status !== 'open' ? (
-              <span className="tm-badge tm-badge-grey tm-team-card-status-badge" style={{ flexShrink: 0 }}>
-                <svg width="5" height="5" viewBox="0 0 5 5" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="2.5" cy="2.5" r="2.5" fill="currentColor" /></svg>
-                {team.statusLabel}
-              </span>
-            ) : null}
-            {/* 모집 중은 열린 팀에만 붙는다(정원·가입 마감 팀은 서버가 모집을 내린다). 색만으로 알리지 않게 글자를 함께 쓴다. */}
-            {team.status === 'open' && team.recruiting ? (
-              <span className="tm-badge tm-badge-blue tm-team-card-status-badge" style={{ flexShrink: 0 }}>
-                <svg width="5" height="5" viewBox="0 0 5 5" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="2.5" cy="2.5" r="2.5" fill="currentColor" /></svg>
-                모집 중
-              </span>
-            ) : null}
+            <div className={`tm-text-body-lg line-clamp-1${cornerBadge ? ' tm-team-card-name-with-badge' : ''}`} style={{ minWidth: 0 }}>{team.name}</div>
           </div>
           <div className="tm-text-caption" style={{ marginTop: 2 }}>{subLine}</div>
           <div className="tm-text-caption tm-team-card-meta" style={{ marginTop: 6 }}>
@@ -2139,7 +2102,9 @@ function TeamCard({ team }: { readonly team: TeamModel }) {
               </span>
             ) : null}
           </div>
-          <div className="tm-text-caption tm-team-card-activity tm-team-card-activity-slot line-clamp-1" style={{ marginTop: 6 }}>{extraLine}</div>
+          {/* 활동 일정·소개가 없으면 줄 자체를 두지 않는다 — 빈 줄 자리가 남으면 정보가 위로 쏠리고 로고만 처져 보인다.
+              카드 높이는 .tm-team-card-compact 의 min-height 가 지키고, 내용은 카드 세로 가운데에 놓인다. */}
+          {extraLine ? <div className="tm-text-caption tm-team-card-activity line-clamp-1" style={{ marginTop: 6 }}>{extraLine}</div> : null}
         </div>
       </div>
     </Link>

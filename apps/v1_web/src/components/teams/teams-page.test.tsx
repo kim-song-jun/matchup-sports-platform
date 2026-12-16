@@ -136,47 +136,28 @@ describe('TeamListPageView', () => {
     expect(screen.queryByText(/내 주변\s+\d+/)).not.toBeInTheDocument();
   });
 
-  it('keeps the team create action in the summary row for tablet layouts', () => {
+  it('요약 바와 태블릿 인라인 「팀 만들기」 없이, 태블릿도 모바일과 같은 하단 버튼 하나만 쓴다', () => {
     const base = getTeamListViewModel();
     const { container, rerender } = render(<TeamListPageView model={base} />);
 
-    const expectCreateLink = () => {
-      const tabletCreateLink = container.querySelector('.tm-team-tablet-create');
-      expect(tabletCreateLink).toHaveAttribute('href', '/teams/new');
-      expect(tabletCreateLink).toHaveAccessibleName('팀 만들기');
-      expect(tabletCreateLink?.parentElement).toHaveClass('tm-team-summary-bar');
+    // 회색 요약 바(제목 + 팀 수)와 그 안의 태블릿 인라인 버튼은 없다. 화면 읽기용 제목만 남는다.
+    const expectNoSummaryBar = () => {
+      expect(container.querySelector('.tm-team-summary-bar')).toBeNull();
+      expect(container.querySelector('.tm-team-tablet-create')).toBeNull();
+      expect(container.querySelector('h2.sr-only')).not.toBeNull();
+      expect(screen.queryByText(/팀 수 확인 중|팀 수 정보를 불러오지 못했어요|현재 \d+팀 표시/)).not.toBeInTheDocument();
     };
-    expectCreateLink();
-
+    expectNoSummaryBar();
     rerender(<TeamListPageView model={{ ...base, listLoading: true, teams: [] }} />);
-    expectCreateLink();
-
+    expectNoSummaryBar();
     rerender(<TeamListPageView model={{ ...base, listLoading: false, teams: [] }} />);
-    expectCreateLink();
+    expectNoSummaryBar();
 
+    // 태블릿(768~1023)에서 하단 FAB 를 숨기던 규칙과 인라인 버튼 CSS 가 남아 있지 않다.
     const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
-    const tabletStart = css.indexOf('@media (min-width: 768px) and (max-width: 1023.98px)');
-    const tabletEnd = css.indexOf('.tm-section-row {', tabletStart);
-    const tabletRules = css.slice(tabletStart, tabletEnd);
-    const narrowStart = css.indexOf('@media (max-width: 360px) {', css.indexOf('.tm-team-summary-bar {'));
-    const narrowEnd = css.indexOf('.tm-match-list-footer,', narrowStart);
-    const narrowRules = css.slice(narrowStart, narrowEnd);
-    const narrowMetaRule = narrowRules.match(/\.tm-team-summary-meta\s*\{([^}]+)\}/)?.[1];
-    const summaryMetaRule = css.match(/\.tm-team-summary-meta\s*\{([^}]+)\}/)?.[1];
-    expect(css.match(/\.tm-team-tablet-create\s*\{([^}]+)\}/)?.[1]).toMatch(/display:\s*none/);
-    expect(summaryMetaRule).toMatch(/display:\s*flex/);
-    expect(summaryMetaRule).toMatch(/justify-content:\s*space-between/);
-    expect(summaryMetaRule).not.toMatch(/flex-direction:/);
-    expect(tabletRules).toMatch(/\.tm-team-mobile-create\s*\{\s*display:\s*none\s*!important/);
-    expect(tabletRules).toMatch(/\.tm-team-tablet-create\s*\{\s*display:\s*inline-flex/);
-    expect(tabletRules).toMatch(/\.tm-team-summary-meta\s*\{[^}]*flex-direction:\s*column/);
-    expect(tabletRules).toMatch(/\.tm-team-summary-meta\s*\{[^}]*justify-content:\s*flex-start/);
-    expect(tabletRules).toMatch(/\.tm-scroll-area:has\(\.tm-team-tablet-create\)\s*\{\s*--v1-shell-fab-clear-pad:\s*var\(--v1-shell-scroll-bottom-pad\)/);
-    expect(tabletRules).toMatch(/\.tm-team-list:has\(\.tm-team-tablet-create\)\s*\{\s*padding-bottom:\s*0/);
-    expect(narrowMetaRule).toMatch(/flex-direction:\s*column/);
-    expect(narrowMetaRule).toMatch(/align-items:\s*flex-start/);
-    expect(narrowMetaRule).toMatch(/justify-content:\s*flex-start/);
-    expect(narrowMetaRule).toMatch(/gap:\s*var\(--spacing-1\)/);
+    expect(css).not.toMatch(/\.tm-team-tablet-create/);
+    expect(css).not.toMatch(/\.tm-team-mobile-create\s*\{\s*display:\s*none\s*!important/);
+    expect(css).not.toMatch(/\.tm-team-summary-(bar|meta)/);
   });
 
   function listOf(team: Partial<TeamListViewModel['teams'][number]>): TeamListViewModel {
@@ -221,7 +202,7 @@ describe('TeamListPageView', () => {
     expect(screen.queryByText('오늘 21:00 정기전')).not.toBeInTheDocument();
   });
 
-  it('활동 일정이 없으면 소개를 한 줄로 쓰고, 둘 다 없으면 빈 줄 자리만 남긴다', () => {
+  it('활동 일정이 없으면 소개를 한 줄로 쓰고, 둘 다 없으면 그 줄을 두지 않는다', () => {
     const { container, rerender } = render(<TeamListPageView model={listOf({ next: '' })} />);
     expect(screen.getByText('짧은 소개')).toBeInTheDocument();
 
@@ -230,8 +211,9 @@ describe('TeamListPageView', () => {
         <TeamListPageView model={listOf({ next: '', intro: '' })} />
       </QueryClientProvider>,
     );
-    // 빈 줄은 카드 높이를 맞추려고 자리만 남긴다.
-    expect(container.querySelector('.tm-team-card-activity-slot')?.textContent).toBe('');
+    // 빈 줄은 두지 않는다 — 카드 높이는 min-height 가 지키고 내용은 카드 세로 가운데에 놓인다.
+    expect(container.querySelector('.tm-team-card-activity')).toBeNull();
+    expect(container.querySelector('.tm-team-card')).toHaveClass('tm-team-card-centered');
   });
 });
 
@@ -1860,28 +1842,28 @@ describe('TeamListPageView — 팀 카드 밀도', () => {
     expect(screen.queryByText('가입 가능')).not.toBeInTheDocument();
   });
 
-  it('가입이 막힌 팀에만 상태 배지를 붙이고, 스크린리더에도 읽힌다', () => {
+  it('가입이 막힌 팀에만 상태 배지를 붙이고, 카드 오른쪽 위 모서리 칩이며 스크린리더에도 읽힌다', () => {
     const { container } = render(<TeamListPageView model={listWith({ status: 'closed', statusLabel: '모집 마감' })} />);
 
-    const badge = container.querySelector('.tm-team-card-status-badge');
+    const badge = container.querySelector('.tm-team-card-corner-badge');
     expect(badge).not.toBeNull();
-    expect(badge!.textContent).toContain('모집 마감');
+    expect(badge!.textContent).toBe('모집 마감');
+    // 칩은 이름 옆이 아니라 카드의 직접 자식(절대 위치)이고, 이름은 칩 자리를 비운다.
+    expect(badge!.parentElement).toHaveClass('tm-team-card');
+    expect(container.querySelector('.tm-team-card-name-with-badge')).not.toBeNull();
     // 예전 액션 행은 aria-hidden 이라 안 읽혔다. 배지에는 그 속성이 없어야 한다.
     expect(badge!.closest('[aria-hidden="true"]')).toBeNull();
-    // 배지 안의 점은 글자(12px)에 비해 커 보여서 7px → 5px 로 줄였다.
-    const dot = badge!.querySelector('svg');
-    expect(dot).toHaveAttribute('width', '5');
-    expect(dot).toHaveAttribute('height', '5');
+    // 점·테두리 없이 글자만 쓴다.
+    expect(badge!.querySelector('svg')).toBeNull();
   });
 
-  it("활동 일정·소개가 없으면 '활동 일정 미정' 으로 채우지 않고, 한 줄 자리만 비워 둔다", () => {
+  it("활동 일정·소개가 없으면 '활동 일정 미정' 으로 채우지 않고, 줄도 두지 않는다", () => {
     const { container } = render(<TeamListPageView model={listWith({ next: '', intro: '' })} />);
 
     expect(screen.queryByText('활동 일정 미정')).not.toBeInTheDocument();
-    // 줄 자체를 빼면 설명이 있는 카드만 커진다 — 빈 자리를 남겨 모든 카드의 높이를 같게 맞춘다.
-    const slot = container.querySelector('.tm-team-card-activity-slot');
-    expect(slot).not.toBeNull();
-    expect(slot!.textContent).toBe('');
+    // 빈 줄 자리를 남기면 정보가 위로 쏠리고 로고만 처져 보인다 — 줄을 빼고 카드 세로 가운데에 둔다(높이는 min-height).
+    expect(container.querySelector('.tm-team-card-activity')).toBeNull();
+    expect(container.querySelector('.tm-team-card-activity-slot')).toBeNull();
   });
 
   // G12(F96): 카드 마지막 자식에 FAB 몫 64px 를 비워 두면 소개·활동 줄이 없는 카드는 팀 이름이
@@ -1944,11 +1926,16 @@ describe('TeamListPageView — 팀 카드 밀도', () => {
     expect(text).toMatch(/text-overflow:\s*ellipsis/);
   });
 
-  it('활동 일정 자리는 비어 있어도 한 줄 높이를 지킨다', () => {
+  it('소개·일정이 없는 카드도 높이를 지키고 내용은 세로 가운데에 놓인다', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
-    const slot = css.match(/\.tm-team-card-activity-slot\s*\{([^}]*)\}/)?.[1];
+    const compact = css.match(/\.tm-team-card-compact\s*\{([^}]*)\}/)?.[1];
+    const centered = css.match(/\.tm-team-card-centered\s*\{([^}]*)\}/)?.[1];
 
-    expect(slot).toMatch(/min-height:\s*1lh/);
+    expect(compact).toMatch(/min-height:\s*var\(--tm-team-card-height\)/);
+    expect(centered).toMatch(/display:\s*flex/);
+    expect(centered).toMatch(/align-items:\s*center/);
+    expect(centered).toMatch(/position:\s*relative/);
+    expect(css).not.toMatch(/\.tm-team-card-activity-slot/);
   });
 
   it('소개가 없으면 지역·종목을 문장으로 되풀이하지 않는다', () => {

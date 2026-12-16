@@ -73,7 +73,7 @@ export function resolveListRegionPreference({ applicable, signedIn, linkRegionId
 /**
  * 목록 머리에 붙는 한 줄. 알 수 없는 상태·적용하지 않는 목록에는 내지 않는다.
  * 링크는 저장한 활동 지역이 없는 사람에게만 단다 — 이미 저장한 지역을 쓰는 줄은 안내만 하고,
- * 바꾸는 길은 필터 시트의 지역 안내가 맡는다(44px 터치 줄이 목록 머리에 늘 붙지 않게).
+ * 바꾸는 길은 필터 시트의 지역 안내(「바꾸기」)가 맡는다(44px 터치 줄이 목록 머리에 늘 붙지 않게).
  */
 export function listRegionNotice(
   preference: ListRegionPreference,
@@ -83,8 +83,8 @@ export function listRegionNotice(
 ): ListRegionNotice | undefined {
   const what = `${noun}${objectParticle(noun)}`;
   if (preference.status === 'none') {
-    // 문장이 "지역 설정" 알약으로 이어진다("…먼저 보려면 [지역 설정]"). 알약 옆 390 폭 문구 영역이 224px 라 한 줄에 들어가야 한다.
-    return { text: `내 지역 ${what} 먼저 보려면`, link: { label: '지역 설정', href: settingsHref } };
+    // 글은 왼쪽, 파란 밑줄 링크는 오른쪽 끝("내 주변 팀을 보려면?  내 지역 설정하기"). 390 폭에서 두 말이 한 줄에 들어가야 한다.
+    return { text: `내 주변 ${what} 보려면?`, link: { label: '내 지역 설정하기', href: settingsHref } };
   }
   if (preference.status !== 'ready') return undefined;
   const where = preference.name ? `(${preference.name})` : '';

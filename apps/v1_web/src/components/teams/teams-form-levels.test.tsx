@@ -18,7 +18,6 @@ vi.mock('@/components/v1-ui/confirm-modal', () => ({
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1TeamDetail: api.detail,
-  useV1TeamDues: vi.fn(() => ({ data: undefined })),
   useV1UpdateTeam: () => ({ mutateAsync: api.update, isPending: false }),
   useV1CreateTeam: () => ({ mutateAsync: api.create, isPending: false }),
   useV1UploadImages: () => ({ mutateAsync: vi.fn(), isPending: false }),

@@ -287,7 +287,6 @@ CAUTION:
 - 권한: manager 이상
 - create 필드와 동일 계약(`PartialType` 기반), 미전달 필드는 유지
 - 이름·종목·지역을 바꿔 다른 팀과 겹치면 `409 TEAM_NAME_TAKEN`(자기 자신은 세지 않는다). 셋 다 그대로면 검사하지 않아 이미 있던 중복 팀도 다른 항목을 고칠 수 있다.
-- 회비 관리를 시작한 팀의 `membershipFee` 는 회비 설정과 함께 바뀐다(아래 「회비 관리」 절, 팀장만·null/0 불가).
 
 ## 가입 신청 / 멤버십
 
@@ -389,82 +388,6 @@ CAUTION:
   사람의 역할은 `viewerCanManageRoster` 로 따로 본다.
 - `playerCount` 는 빠지지 않은 참가 명단 선수 수.
 
-## 회비 관리 (2026-12, 회비 관리 PR①·②)
-
-팀 회비 납부 체크표·팀 장부의 시작 단계. 돈은 앱 밖 계좌이체로 오가고, 앱은 설정·확인·기록만 한다.
-설정은 `v1_team_dues_settings`(팀당 1행), 월 회비 납부는 아래 「월 회비 납부」 절의 두 테이블이고, 추가 항목·면제·장부는 다음 단계에서 붙는다.
-모든 엔드포인트가 `V1AuthGuard` 필수이고 **활성 팀원만** 쓴다 — 팀이 없으면 404 `TEAM_NOT_FOUND`,
-팀원이 아니면 403 `PERMISSION_DENIED`.
-
-### GET /teams/:teamId/dues
-
-회비 탭 요약 `{ teamId, started, membershipFee, viewer, setting, me, board }`(`me`·`board` 는 아래 「월 회비 납부」).
-
-- `membershipFee` — 팀 정보의 월 회비(표시용). 시작 전 회원 화면이 이 값을 한 줄로 보인다.
-- `viewer` — `{ role, isTreasurer, canStart, canManage }`. `canStart` 는 시작 전 팀장만, `canManage`(입금 확인·장부 쓰기)는
-  시작 뒤 팀장과 활성 총무만 true 다. 매니저는 보기만 한다.
-- `setting` — 시작 전이면 null. 시작 뒤 `{ monthlyAmount, dueDay, bankName, accountNumber, accountHolder,
-  openingBalance, treasurer: { userId, displayName } | null, firstPeriod, startedAt }`.
-  `dueDay` 31 은 「말일」(짧은 달은 그 달 마지막 날). `firstPeriod` 는 KST `YYYY-MM`.
-  총무가 팀을 떠났으면 `treasurer` 는 null 로 내려간다(팀장이 관리).
-- 팀 계좌는 이 응답으로만 나가고, 비회원·공개 팀 상세에는 없다.
-
-### POST /teams/:teamId/dues/start
-
-팀장만(아니면 403 `PERMISSION_DENIED`). 본문 `StartTeamDuesDto`:
-
-| 필드 | 규칙 |
-|---|---|
-| `monthlyAmount` | 정수 1 ~ 10,000,000 |
-| `dueDay` | 정수 1 ~ 31 (31 = 말일) |
-| `bankName` · `accountHolder` | 문자열 30자 이하, 앞뒤 빈칸 제거 뒤 비면 400 `VALIDATION_FAILED` |
-| `accountNumber` | 숫자와 `-`, 6 ~ 30자, 숫자로 시작·끝 |
-| `openingBalance` | 정수 0 ~ 1,000,000,000 (시작 시점 통장 잔액) |
-| `treasurerUserId` | 선택. UUID 또는 null. 팀장 본인이거나 활성 팀원이 아니면 400 |
-
-- 한 트랜잭션에서 설정을 만들고 팀 프로필 `membershipFee` 를 `monthlyAmount` 로 맞춘다.
-- 시작한 뒤 `PATCH /teams/:teamId` 로 다른 `membershipFee` 를 보내면 같은 트랜잭션에서 회비 설정 `monthlyAmount` 도 같은 값으로 바꾼다.
-  팀장만 바꿀 수 있고(매니저는 403 `PERMISSION_DENIED`), null·0 은 400 `VALIDATION_FAILED`(`details.field=membershipFee`).
-  같은 금액이거나 칸을 보내지 않으면 회비 설정은 그대로다.
-- `firstPeriod` 는 시작 시각의 KST 달.
-- 이미 시작했으면 409 `DUES_ALREADY_STARTED`.
-- 응답은 `GET /teams/:teamId/dues` 와 같은 요약.
-
-### 월 회비 납부 (회비 관리 PR②)
-
-테이블 `v1_team_dues_charges`(청구 항목: 팀·달마다 월 회비 한 건, `@@unique([teamId, kind, period])`)와
-`v1_team_dues_bills`(청구 하나에 대한 사람별 납부 행, `@@unique([chargeId, userId])`).
-
-- **청구는 조회 때 보정한다.** `GET /teams/:teamId/dues` 가 `firstPeriod` 부터 이번 KST 달까지(최근 24달까지만) 없는 달의
-  청구를 지금 `monthlyAmount` 로 만들고, 그 달에 팀에 있는 활성 멤버에게 납부 행(`unpaid`)을 만든다. 겹친 요청은 unique +
-  `skipDuplicates` 로 한 번만 생긴다.
-- 금액은 만든 때의 값으로 굳는다 — 월 회비를 바꿔도 이미 만든 달은 그때 금액이다.
-- 기한 `dueDate` 는 그 달의 `dueDay`(그 달에 없는 날이면 말일, KST 날짜).
-- 중간에 들어온 사람은 가입 달(`joinedAt`, 없으면 `createdAt` 의 KST 달)부터 청구한다.
-- 팀을 떠난 사람의 미납·확인 대기 행은 지우지 않지만 `board` 목록·합계에서 빠진다. 납부 완료는 남는다.
-
-요약 응답에 두 필드가 붙는다(시작 전이면 둘 다 null).
-
-- `me` — 시작 뒤 팀원 누구나. `{ current: { billId, period, amount, dueDate, status, reportedAt, paidAt } | null,
-  history: [{ period, status }] }`. `history` 는 이번 달까지 최근 6달(오래된 달부터)이고 `status` 는
-  `unpaid | reported | paid | none`(`none` = 회비 관리 전이거나 가입 전).
-- `board` — `canManage`(팀장·활성 총무)만, 그 밖에는 null. 이번 달 `{ period, amount, dueDate, counts: { unpaid, reported, paid },
-  collected, expected, bills: [{ billId, userId, displayName, profileImageUrl, status, reportedAt, paidAt, confirmedByName, isViewer }] }`.
-  `bills` 순서는 확인 대기(이체한 순) → 미납(이름순) → 납부 완료(최근 확인 순). 남의 미납 여부는 팀장·총무만 본다.
-
-상태 전이 엔드포인트 4개. 모두 `V1AuthGuard`, 활성 팀원만, 회비 관리 전 팀이면 409 `DUES_NOT_STARTED`,
-`billId` 는 UUID(아니면 400). 응답은 `GET /teams/:teamId/dues` 와 같은 요약이다. 조건부 갱신이라 그 사이 상태가
-바뀌었으면 409 `DUES_BILL_STATE_CHANGED`.
-
-| 엔드포인트 | 누가 | 전이 | 알림 |
-|---|---|---|---|
-| `POST /teams/:teamId/dues/bills/:billId/report` | 본인 청구만(남의 것은 404 `DUES_BILL_NOT_FOUND`) | `unpaid → reported` | 팀장 + 활성 총무(본인 제외)에게 `team_dues_payment_reported`, 누를 때마다 |
-| `DELETE /teams/:teamId/dues/bills/:billId/report` | 본인 청구만 | `reported → unpaid` | 없음 |
-| `POST /teams/:teamId/dues/bills/:billId/confirm` | 팀장·활성 총무(매니저 403 `PERMISSION_DENIED`) | `unpaid·reported → paid` | 낸 사람에게 `team_dues_payment_confirmed`(본인 확인이면 없음) |
-| `DELETE /teams/:teamId/dues/bills/:billId/confirm` | 팀장·활성 총무 | `paid → reported`(「이체했어요」를 눌렀던 행) 또는 `unpaid` | 없음 |
-
-- 알림은 fire-and-forget 이라 실패해도 상태 변경은 성공이다.
-
 ## Frontend Mapping Notes
 
 - `/me/teams` 원응답은 membership 배열이며, `useMyTeams`가 `MyTeam`으로 평탄화한다.
@@ -487,7 +410,6 @@ CAUTION:
 - `apps/v1_api/src/teams/team-recruitment*.ts`, `apps/v1_api/src/jobs/team-recruitment/`
 - `apps/v1_api/src/tournaments/team-competition-entries.*.ts`
 - `apps/v1_api/src/sports/level-range.ts`
-- `apps/v1_api/src/team-dues/*.ts`
 - `apps/v1_web/src/hooks/use-v1-api.ts`
 - `apps/v1_web/src/types/api.ts`
 

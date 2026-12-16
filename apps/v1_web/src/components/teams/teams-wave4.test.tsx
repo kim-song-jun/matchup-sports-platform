@@ -23,7 +23,6 @@ import type { TeamListViewModel } from './teams.types';
 
 const apiMocks = vi.hoisted(() => ({
   useV1TeamDetail: vi.fn(),
-  useV1TeamDues: vi.fn(() => ({ data: undefined })),
   useV1MasterSports: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1CreateTeam: vi.fn(),

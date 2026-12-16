@@ -377,6 +377,7 @@ describe('LeagueMatchPublicService.list — teamId 는 팀 상세 "참가 중인
           registrations: { some: { teamId: 'team-1', status: 'confirmed' } },
           status: { in: expect.any(Array) },
           AND: [
+            { status: { notIn: ['draft', 'open'] } },
             { status: { notIn: ['completed', 'cancelled'] } },
             {
               OR: [

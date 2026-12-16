@@ -1354,8 +1354,8 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
       const chips = container.querySelectorAll('.tm-team-profile-chip-alert');
       expect(chips.length).toBe(2);
       chips.forEach((chip) => {
-        expect(chip).toHaveTextContent('정원 마감');
-        expect(chip).toHaveClass('tm-badge-orange');
+        expect(chip).toHaveTextContent('#정원마감');
+        expect(chip).not.toHaveClass('tm-badge'); // 배지가 아니라 주황 #해시태그 글자
       });
     });
 
@@ -1383,7 +1383,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
       expect(screen.queryByText('정원이 다 찼어요.')).toBeNull();
     });
 
-    it('모집 마감이 정원보다 앞선다 — 칩은 [모집 마감](주황), 정원 안내 한 줄은 없다', () => {
+    it('모집 마감이 정원보다 앞선다 — 칩은 [#모집마감](주황 글씨), 정원 안내 한 줄은 없다', () => {
       signedIn();
       const detail = fullDetail({ joinPolicy: 'closed' });
       teamApiMocks.useV1TeamDetail.mockReturnValue({
@@ -1395,7 +1395,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
 
       const { container } = render(<TeamDetailPageClient teamId="team-1" />);
 
-      expect(container.querySelector('.tm-team-profile-chip-alert')).toHaveTextContent('모집 마감');
+      expect(container.querySelector('.tm-team-profile-chip-alert')).toHaveTextContent('#모집마감');
       expect(screen.queryByRole('button', { name: '정원 마감' })).toBeNull();
       expect(screen.queryByText('정원이 다 찼어요.')).toBeNull();
     });

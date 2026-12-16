@@ -5876,34 +5876,79 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   overflow: hidden;
 }
 
+/* 헤더 띠 — 사진이 있든 없든 같은 높이다(모바일 152px, 데스크톱 176px — desktop/teams.css).
+ * 종목 색은 쓰지 않는다(2026-12-16 사용자 확정). 아래쪽이 ::after 로 카드 면에 번져 로고가 걸친 자리가 자연스럽다. */
 .tm-team-profile-cover {
-  height: 96px;
+  position: relative;
+  height: 152px;
+  overflow: hidden;
+  background-color: var(--card-surface);
+}
+
+.tm-team-profile-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 사진 있음 — 사진은 그대로 두고 맨 아래 25% 만 번진다. */
+.tm-team-profile-cover-photo {
   background-size: cover;
   background-position: center;
+  /* 사진이 오기 전 자리 색 */
   background-color: var(--grey100);
 }
 
-/* 커버 사진이 없을 때의 종목 색 배너(배경은 인라인 그라디언트 — team-detail-profile.tsx sportBannerGradient). */
-.tm-team-profile-banner {
-  height: 64px;
+.tm-team-profile-cover-photo::after {
+  background: linear-gradient(to bottom, transparent 75%, var(--card-surface) 100%);
+}
+
+/* 사진 없음 — 팀 로고를 조금만(4px) 번지게 깔고 40% 지점부터 번진다. 로고가 아예 없으면(:empty) 중립 회색 면이다. */
+.tm-team-profile-cover-logo:empty {
+  background-color: var(--grey100);
+}
+
+.tm-team-profile-cover-blur {
+  position: absolute;
+  inset: -40px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(4px) saturate(1.4);
+  opacity: 0.42;
+  transform: scale(1.1);
+}
+
+.dark .tm-team-profile-cover-blur {
+  opacity: 0.34;
+}
+
+.tm-team-profile-cover-logo::after {
+  background: linear-gradient(to bottom, transparent 40%, var(--card-surface) 100%);
 }
 
 .tm-team-profile-main {
-  /* 카드 안쪽 여백은 16px 로 통일한다(DESIGN.md §2.1). */
-  padding: var(--spacing-4) var(--spacing-4) 0;
+  /* 헤더 띠(.tm-team-profile-cover)가 position: relative 이고 아래쪽을 ::after 로 번지게 덮는다. 위치 지정이 없는 요소는
+   * 위치 지정된 요소 밑에 깔려, 띠에 걸친 로고·이름이 번짐에 가려 흐려진다 — 문서 순서로 띠 위에 그려지게 relative 를 둔다.
+   * z-index 는 주지 않는다(쌓임 맥락이 생기면 ⋯ 메뉴 바텀시트가 갇힌다 — .tm-team-profile-corner 주석). */
+  position: relative;
+  /* 카드 안쪽 여백은 16px 로 통일한다(DESIGN.md §2.1). 아래 4px + 숫자 칸 위 12px = 로고·이름 묶음과 숫자 칸 사이 16px. */
+  padding: var(--spacing-4) var(--spacing-4) var(--spacing-1);
 }
 
+/* 로고와 이름 묶음(팀명·종목·지역·해시태그)이 세로 가운데로 놓인다(2026-12-16 사용자 확정 B안).
+ * 위쪽 여백 16px 에 -40px 를 더해 로고가 헤더 띠에 24px 걸친다. */
 .tm-team-profile-identity {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--spacing-4);
+  margin-top: -40px;
 }
 
-/* 로고는 배너(사진·종목 색)에 반쯤 걸친다. 카드 지면색 링으로 배너와 떼어 낸다 — 다크에서도 지면색을 따른다. */
+/* 로고는 헤더 띠(사진·로고 번짐)에 반쯤 걸친다. 카드 지면색 링으로 띠와 떼어 낸다 — 다크에서도 지면색을 따른다. */
 .tm-team-profile-logo {
   flex: none;
   display: inline-flex;
-  margin-top: -40px;
   border-radius: var(--radius-hero);
   background: var(--card-surface);
   box-shadow: 0 0 0 3px var(--card-surface);
@@ -5912,7 +5957,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-profile-text {
   flex: 1;
   min-width: 0;
-  padding-top: var(--spacing-1);
 }
 
 .tm-team-profile-name {
@@ -5950,10 +5994,27 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-profile-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-2);
-  margin: var(--spacing-4) 0 0;
+  gap: var(--spacing-1) var(--spacing-3);
+  margin: var(--spacing-2) 0 0;
   padding: 0;
   list-style: none;
+}
+
+/* #해시태그 글자 — 배지(바탕·테두리)가 아니다. 신생팀은 파랑, 주의(모집·정원 마감)는 주황 굵은 글씨. */
+.tm-team-profile-chip {
+  font-size: var(--font-size-label);
+  font-weight: 600;
+  color: var(--text-caption);
+}
+
+.tm-team-profile-chip-badge {
+  font-weight: 700;
+  color: var(--blue700);
+}
+
+.tm-team-profile-chip-alert {
+  font-weight: 700;
+  color: var(--orange700);
 }
 
 .tm-team-profile-stats {

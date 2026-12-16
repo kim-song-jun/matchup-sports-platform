@@ -78,6 +78,61 @@ describe('GET /league-matches/:leagueId/standings', () => {
     await request(app.getHttpServer()).get(`/api/v1/team-matches/${teamMatchId}`).expect(404);
   });
 
+  it.each(['draft', 'open'] as const)('참가팀을 감추는 리그(%s)는 일정·경기 기록·팀매치·대회 팀 필터로도 팀이 나가지 않고, 팀원은 자기 대진을 보고, 접수를 마감하면 보인다', async (hidden) => {
+    const teams = await Promise.all(['a', 'b'].map((suffix) => prisma.v1Team.create({
+      data: { ownerUserId, sportId, regionId, name: `hide-${hidden}-${suffix}-${suiteId}` },
+    })));
+    const memberId = `hide-member-${hidden}-${suiteId}`;
+    await prisma.v1User.create({ data: { id: memberId, email: `${memberId}@integration.test`, onboardingStatus: 'completed', accountStatus: 'active' } });
+    await prisma.v1TeamMembership.create({ data: { teamId: teams[0].id, userId: memberId, role: 'member', status: 'active' } });
+    const http = () => request(app.getHttpServer());
+    const created = await http().post('/api/v1/admin/league-matches').set('x-v1-user-id', ownerUserId)
+      .send({ title: `비공개 참가팀 ${hidden}`, sportId, regionId,
+        startsOn: new Date(Date.now() + 86_400_000).toISOString(), endsOn: new Date(Date.now() + 14 * 86_400_000).toISOString(),
+        teamIds: teams.map((team) => team.id) }).expect(201);
+    const leagueId = created.body.data.leagueId;
+    const generated = await http().post(`/api/v1/admin/league-matches/${leagueId}/fixtures`).set('x-v1-user-id', ownerUserId)
+      .send({ weeksCount: 1 }).expect(201);
+    const teamMatchId = generated.body.data.teamMatchIds[0];
+    await prisma.v1Tournament.update({ where: { id: leagueId }, data: { status: hidden } });
+
+    const schedule = (await http().get(`/api/v1/tournaments/${leagueId}/schedule`).expect(200)).body.data;
+    expect(schedule.standings).toEqual([]);
+    expect(schedule.items).toHaveLength(1);
+    for (const team of teams) {
+      expect(JSON.stringify(schedule)).not.toContain(team.id);
+      expect(JSON.stringify(schedule)).not.toContain(team.name);
+    }
+    await http().get(`/api/v1/league-matches/${leagueId}/fixtures/${teamMatchId}/record`).expect(404);
+    await http().get(`/api/v1/team-matches/${teamMatchId}/record`).expect(404);
+    const outsider = (await http().get(`/api/v1/team-matches/${teamMatchId}`).expect(200)).body.data;
+    expect(outsider).toMatchObject({ hostTeam: null, approvedOpponentTeam: null, gameId: null, league: { leagueId } });
+    for (const team of teams) {
+      expect(JSON.stringify(outsider)).not.toContain(team.id);
+      expect(JSON.stringify(outsider)).not.toContain(team.name);
+    }
+    const list = async (userId?: string) => {
+      const call = http().get('/api/v1/team-matches').query({ kind: 'competition', sportId, regionId, limit: 50 });
+      return (await (userId ? call.set('x-v1-user-id', userId) : call).expect(200)).body.data.items.map((item: { teamMatchId: string }) => item.teamMatchId);
+    };
+    expect(await list()).not.toContain(teamMatchId);
+    const byTeam = async () => (await http().get('/api/v1/tournaments').query({ kind: 'league', teamId: teams[0].id }).expect(200)).body.data.items.map((item: { id: string }) => item.id);
+    expect(await byTeam()).not.toContain(leagueId);
+
+    const member = (await http().get(`/api/v1/team-matches/${teamMatchId}`).set('x-v1-user-id', memberId).expect(200)).body.data;
+    expect(member.hostTeam).not.toBeNull();
+    expect(member.approvedOpponentTeam).not.toBeNull();
+    expect(member.gameId).not.toBeNull();
+    expect(await list(memberId)).toContain(teamMatchId);
+
+    await prisma.v1Tournament.update({ where: { id: leagueId }, data: { status: 'closed' } });
+    expect((await http().get(`/api/v1/tournaments/${leagueId}/schedule`).expect(200)).body.data.standings).toHaveLength(2);
+    await http().get(`/api/v1/league-matches/${leagueId}/fixtures/${teamMatchId}/record`).expect(200);
+    expect((await http().get(`/api/v1/team-matches/${teamMatchId}`).expect(200)).body.data.hostTeam).not.toBeNull();
+    expect(await list()).toContain(teamMatchId);
+    expect(await byTeam()).toContain(leagueId);
+  });
+
   it('공식 결과가 없으면 순위는 비고 pendingFixtures에 잡히며, 공식 결과가 확정되면 순위표에 반영된다', async () => {
     const teamA = await prisma.v1Team.create({ data: { ownerUserId, sportId, regionId, name: `pub-team-a-${suiteId}` } });
     const teamB = await prisma.v1Team.create({ data: { ownerUserId, sportId, regionId, name: `pub-team-b-${suiteId}` } });
@@ -99,6 +154,8 @@ describe('GET /league-matches/:leagueId/standings', () => {
       .set('x-v1-user-id', ownerUserId)
       .send({ weeksCount: 1 });
     const teamMatchId = fixturesRes.body.data.teamMatchIds[0];
+    // 참가팀은 접수를 마감(초안·접수 중이 아님)해야 공개된다 — 순위표를 보려면 시즌이 시작된 상태여야 한다.
+    await prisma.v1Tournament.update({ where: { id: leagueId }, data: { status: 'in_progress' } });
 
     // 1단계: 아직 공식 결과 없음 — 순위표는 비고 pendingFixtures에 1건.
     // calculateLeagueStandings(Task 2)는 미확정 팀도 played=0 행으로 항상 채워 반환하도록
@@ -181,6 +238,8 @@ describe('GET /league-matches/:leagueId/standings', () => {
       .set('x-v1-user-id', ownerUserId)
       .send({ weeksCount: 1 });
     const teamMatchId = fixturesRes.body.data.teamMatchIds[0];
+    // 참가팀은 접수를 마감(초안·접수 중이 아님)해야 공개된다 — 순위표를 보려면 시즌이 시작된 상태여야 한다.
+    await prisma.v1Tournament.update({ where: { id: leagueId }, data: { status: 'in_progress' } });
     const game = await prisma.v1Game.findUniqueOrThrow({ where: { teamMatchId } });
 
     // **SUBMITTED 리비전만** 만든다 — 공식 포인터도, official fact 도 만들지 않는다.

@@ -1321,3 +1321,53 @@ describe('presentTournamentDetail — 조별 공개 순위표 요약', () => {
   });
 
 });
+
+describe('presentTournamentDetail — 전광판 표시 설정 (showTeamFouls, scoreboardDisplayOptions)', () => {
+  const baseMinimalRow = (overrides: Record<string, unknown> = {}) =>
+    ({
+      id: 'tournament-1',
+      sportId: 'sport-1',
+      sport: { code: 'futsal', name: '풋살' },
+      title: '전광판 공개 테스트 대회',
+      status: 'in_progress',
+      format: 'group_knockout',
+      kind: 'regular_tournament',
+      bracketPublishedAt: new Date('2026-06-01T00:00:00Z'),
+      bracketPublishScheduledAt: null,
+      _count: { registrations: 0, reviews: 0 },
+      registrations: [],
+      groups: [],
+      tournamentMatchDetails: [],
+      announcements: [],
+      sponsors: [],
+      reviews: [],
+      awards: [],
+      createdAt: new Date('2026-06-01T00:00:00Z'),
+      updatedAt: new Date('2026-06-01T00:00:00Z'),
+      ...overrides,
+    }) as unknown as TournamentDetailRow;
+
+  it('showTeamFouls 와 scoreboardDisplayOptions 가 비어 있거나 undefined 면 기본값(false, null)으로 내려준다', () => {
+    const detail = presentTournamentDetail(baseMinimalRow(), true);
+    expect(detail.showTeamFouls).toBe(false);
+    expect(detail.scoreboardDisplayOptions).toBeNull();
+  });
+
+  it('저장된 showTeamFouls 와 부분 scoreboardDisplayOptions 를 정규화해 내려준다', () => {
+    const detail = presentTournamentDetail(
+      baseMinimalRow({
+        showTeamFouls: true,
+        scoreboardDisplayOptions: { standing: false, cards: false },
+      }),
+      true,
+    );
+    expect(detail.showTeamFouls).toBe(true);
+    expect(detail.scoreboardDisplayOptions).toEqual({
+      standing: false,
+      fouls: true,
+      cards: false,
+      scorers: true,
+      clock: true,
+    });
+  });
+});

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
@@ -58,7 +59,11 @@ export function ReasonModal({
   const previousFocusRef = useRef<Element | null>(null);
   const [reason, setReason] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
+  const discardConfirmOpenRef = useRef(false);
+  const { confirm, ConfirmModal: DiscardConfirmModal } = useConfirm();
   const trimmedReason = reason.trim();
+  const isDirty = trimmedReason.length > 0 || confirmation.trim().length > 0;
   const canSubmit = trimmedReason.length > 0 && !submitting && (!confirmationText || confirmation === confirmationText);
 
   useEffect(() => {
@@ -74,12 +79,39 @@ export function ReasonModal({
     previousFocusRef.current = null;
   }, [open]);
 
-  const cancel = () => { if (!submitting) onCancel(); };
-  useOverlayHistory({ open, onClose: cancel });
-  useTopmostEscape({ open, onEscape: cancel });
+  const cancelDirect = useCallback(() => {
+    if (!submitting) onCancel();
+  }, [onCancel, submitting]);
+
+  const requestDismiss = useCallback(async () => {
+    if (submitting) return;
+    if (!isDirty) {
+      onCancel();
+      return;
+    }
+    if (discardConfirmOpenRef.current) return;
+    discardConfirmOpenRef.current = true;
+    setDiscardConfirmOpen(true);
+    try {
+      const ok = await confirm({
+        title: '입력을 그만둘까요?',
+        message: '작성 중인 내용이 저장되지 않고 사라져요.',
+        confirmLabel: '그만두기',
+        cancelLabel: '계속 작성',
+        tone: 'danger',
+      });
+      if (ok) onCancel();
+    } finally {
+      discardConfirmOpenRef.current = false;
+      setDiscardConfirmOpen(false);
+    }
+  }, [confirm, isDirty, onCancel, submitting]);
+
+  useOverlayHistory({ open, onClose: () => void requestDismiss(), locked: submitting });
+  useTopmostEscape({ open, onEscape: () => void requestDismiss(), disabled: submitting });
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || discardConfirmOpen) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
     const FOCUSABLE =
@@ -102,7 +134,7 @@ export function ReasonModal({
     };
     document.addEventListener('keydown', trap);
     return () => document.removeEventListener('keydown', trap);
-  }, [open]);
+  }, [open, discardConfirmOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -113,81 +145,85 @@ export function ReasonModal({
 
   const isDanger = tone === 'danger';
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-4"
-      style={{ background: 'rgba(25,31,40,0.45)', paddingBottom: 'calc(16px + var(--v1-shell-safe-bottom, 0px))' }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) cancel();
-      }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={messageId}
-        className="max-h-[calc(100dvh-2rem)] w-full max-w-[420px] overflow-y-auto rounded-2xl"
-        style={{ background: 'var(--surface, #fff)', boxShadow: '0 8px 32px rgba(20,28,45,0.14)' }}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div style={{ padding: '28px 24px 20px' }}>
-          <p id={titleId} className="tm-text-body-lg" style={{ color: 'var(--text-strong)', fontWeight: 700, marginBottom: 12 }}>
-            {title}
-          </p>
-          <p id={messageId} className="tm-text-label" style={{ color: 'var(--text-muted)', lineHeight: 1.6 }}>
-            {message}
-          </p>
-          <div style={{ marginTop: 20 }}>
-            <label htmlFor={reasonId} className="tm-text-label" style={{ display: 'block', color: 'var(--text-strong)', fontWeight: 600, marginBottom: 8 }}>
-              {reasonLabel}
-            </label>
-            <textarea
-              ref={reasonInputRef}
-              id={reasonId}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              rows={3}
-              className="tm-input"
-              style={{ width: '100%', resize: 'vertical', minHeight: 72 }}
-              placeholder="사유를 입력해 주세요"
-            />
+  return (
+    <>
+      {createPortal(
+        <div
+          className="tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] p-4 sm:items-center"
+          style={{ paddingBottom: 'calc(16px + var(--v1-shell-safe-bottom, 0px))' }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) void requestDismiss();
+          }}
+        >
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={messageId}
+            className="tm-modal-panel max-h-[calc(100dvh-2rem)] w-full max-w-[420px] overflow-y-auto rounded-2xl bg-[var(--card-surface)] shadow-[var(--shadow-modal)]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="px-6 pb-5 pt-7">
+              <p id={titleId} className="tm-text-body-lg mb-3 font-bold text-[var(--text-strong)]">
+                {title}
+              </p>
+              <p id={messageId} className="tm-text-label leading-relaxed text-[var(--text-muted)]">
+                {message}
+              </p>
+              <div className="mt-5">
+                <label htmlFor={reasonId} className="tm-text-label mb-2 block font-semibold text-[var(--text-strong)]">
+                  {reasonLabel}
+                </label>
+                <textarea
+                  ref={reasonInputRef}
+                  id={reasonId}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  rows={3}
+                  className="tm-input min-h-[72px] w-full resize-y"
+                  placeholder="사유를 입력해 주세요"
+                />
+              </div>
+              {errorMessage ? (
+                <p role="alert" className="tm-text-caption mt-3 text-[var(--red700)]">
+                  {errorMessage}
+                </p>
+              ) : null}
+              {confirmationText ? (
+                <div className="mt-4 flex flex-col gap-2">
+                  <label htmlFor={`${idPrefix}-confirmation`} className="tm-text-label">확인 문구: {confirmationText}</label>
+                  <input id={`${idPrefix}-confirmation`} className="tm-input" value={confirmation} autoComplete="off" disabled={submitting}
+                    onChange={event => setConfirmation(event.target.value)} placeholder={confirmationText} />
+                </div>
+              ) : null}
+            </div>
+            <div className="flex gap-2 px-6 pb-6">
+              <button
+                type="button"
+                className="tm-btn tm-btn-md tm-btn-neutral min-h-[44px] flex-1"
+                onClick={cancelDirect}
+                disabled={submitting}
+              >
+                {cancelLabel}
+              </button>
+              <button
+                type="button"
+                className={`tm-btn tm-btn-md min-h-[44px] flex-1 ${isDanger ? 'tm-btn-danger' : 'tm-btn-primary'}`}
+                disabled={!canSubmit}
+                aria-busy={submitting ? 'true' : undefined}
+                onClick={() => {
+                  if (canSubmit) onConfirm(trimmedReason);
+                }}
+              >
+                {submitting ? '처리 중…' : confirmLabel}
+              </button>
+            </div>
           </div>
-          {errorMessage ? (
-            <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)', marginTop: 12 }}>
-              {errorMessage}
-            </p>
-          ) : null}
-          {confirmationText ? <div className="mt-4 flex flex-col gap-2">
-            <label htmlFor={`${idPrefix}-confirmation`} className="tm-text-label">확인 문구: {confirmationText}</label>
-            <input id={`${idPrefix}-confirmation`} className="tm-input" value={confirmation} autoComplete="off" disabled={submitting}
-              onChange={event => setConfirmation(event.target.value)} placeholder={confirmationText} />
-          </div> : null}
-        </div>
-        <div style={{ display: 'flex', gap: 8, padding: '0 24px 24px' }}>
-          <button
-            type="button"
-            className="tm-btn tm-btn-md tm-btn-neutral"
-            style={{ flex: 1, minHeight: 44 }}
-            onClick={cancel}
-            disabled={submitting}
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            className={`tm-btn tm-btn-md ${isDanger ? 'tm-btn-danger' : 'tm-btn-primary'}`}
-            style={{ flex: 1, minHeight: 44 }}
-            disabled={!canSubmit}
-            aria-busy={submitting ? 'true' : undefined}
-            onClick={() => {
-              if (canSubmit) onConfirm(trimmedReason);
-            }}
-          >
-            {submitting ? '처리 중…' : confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>, document.body,
+        </div>,
+        document.body,
+      )}
+      {DiscardConfirmModal}
+    </>
   );
 }

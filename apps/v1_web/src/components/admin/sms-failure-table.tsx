@@ -99,6 +99,26 @@ export function SmsFailureTable() {
       ackAriaLabel={(failure) => `${eventTypeLabel(failure.eventType)} (대상 ${failure.phoneMasked}) 확인 처리`}
       emptyTitle="최근 실패 기록이 없어요"
       emptyDescription="SMS 발송이나 휴대폰·이메일 인증이 실패하면 여기에 표시돼요."
+      renderMobileCard={(failure) => (
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
+              {eventTypeLabel(failure.eventType)}
+            </span>
+            <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+              {formatAdminDateTime(failure.createdAt)}
+            </span>
+          </div>
+          <p className="font-mono text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+            …{failure.phoneMasked} · 결과 {failure.resultCode ?? '—'}
+          </p>
+          {failure.detail ? (
+            <p className="break-words text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+              {failure.detail}
+            </p>
+          ) : null}
+        </div>
+      )}
     />
   );
 }

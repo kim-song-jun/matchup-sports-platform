@@ -265,9 +265,9 @@ export function ActionTargetPicker({
             ? `${side.displayNameSnapshot} 자책골 · ${ownGoalNote} (선수 모름)`
             : `${side.displayNameSnapshot} · 선수 모름`
         }
-        className="flex min-h-12 w-full flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border)] px-2 py-1 text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
+        className="flex min-h-12 w-full flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border)] px-2 py-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
       >
-        선수 모름
+        <span className="text-[length:var(--font-size-body-sm)] font-medium">선수 모름</span>
         {actionType === 'OWN_GOAL' ? (
           <span className="break-keep text-center text-[length:var(--font-size-caption)] font-normal">{ownGoalNote}</span>
         ) : null}
@@ -277,7 +277,7 @@ export function ActionTargetPicker({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 p-0 sm:items-center sm:p-4"
+      className="tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] p-0 sm:items-center sm:p-4"
       onClick={onBackdropClick}
     >
       <div
@@ -285,7 +285,7 @@ export function ActionTargetPicker({
         role="dialog"
         aria-modal="true"
         aria-labelledby="action-target-picker-title"
-        className="flex max-h-[calc(100dvh-48px)] w-full max-w-[560px] flex-col rounded-t-2xl bg-[var(--card-surface)] pb-[var(--v1-shell-safe-bottom,0px)] shadow-[0_8px_32px_rgba(20,28,45,0.2)] sm:rounded-2xl"
+        className="tm-modal-panel flex max-h-[calc(100dvh-48px)] w-full max-w-[560px] flex-col rounded-t-2xl bg-[var(--card-surface)] pb-[var(--v1-shell-safe-bottom,0px)] shadow-[var(--shadow-modal)] sm:rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div>
@@ -365,15 +365,25 @@ export function ActionTargetPicker({
               </div>
             )
           ) : (
-            <LineupGrid
-              layout="columns"
-              sides={sides}
-              lineups={lineups}
-              onSelectPlayer={selectPlayer}
-              sentOffParticipantIds={sentOffParticipantIds}
-              lineupPositions={lineupPositions}
-              renderSideFooter={allowTeamOnly ? unknownPlayerButton : undefined}
-            />
+            <>
+              {actionType === 'OWN_GOAL' ? (
+                <p
+                  role="note"
+                  className="tm-on-tint mb-3 rounded-xl border border-[var(--tint-orange-border)] bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--orange700)]"
+                >
+                  자책골 넣은 팀 선수를 선택하면 반대 팀에 +1점이 기록돼요
+                </p>
+              ) : null}
+              <LineupGrid
+                layout="columns"
+                sides={sides}
+                lineups={lineups}
+                onSelectPlayer={selectPlayer}
+                sentOffParticipantIds={sentOffParticipantIds}
+                lineupPositions={lineupPositions}
+                renderSideFooter={allowTeamOnly ? unknownPlayerButton : undefined}
+              />
+            </>
           )}
         </div>
       </div>

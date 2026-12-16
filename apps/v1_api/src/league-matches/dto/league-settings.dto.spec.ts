@@ -50,3 +50,82 @@ describe('UpdateLeagueSettingsDto team capacity through the HTTP validation pipe
     });
   });
 });
+
+describe('UpdateLeagueSettingsDto roster limits through the HTTP validation pipe', () => {
+  it('leaves minPlayers and maxPlayers undefined when omitted', async () => {
+    const dto = await parse(body);
+
+    expect(dto.minPlayers).toBeUndefined();
+    expect(dto.maxPlayers).toBeUndefined();
+  });
+
+  it('preserves explicit null for unlimited maxPlayers', async () => {
+    await expect(parse({ ...body, minPlayers: 1, maxPlayers: null })).resolves.toMatchObject({
+      minPlayers: 1,
+      maxPlayers: null,
+    });
+  });
+
+  it.each([1, 5, 50])('accepts valid integer roster bounds %p', async (count) => {
+    await expect(parse({ ...body, minPlayers: count, maxPlayers: count })).resolves.toMatchObject({
+      minPlayers: count,
+      maxPlayers: count,
+    });
+  });
+
+  it.each([0, -1, 51, 1.5, '5', true, null])('rejects invalid minPlayers %p', async (minPlayers) => {
+    await expect(parse({ ...body, minPlayers })).rejects.toMatchObject({
+      status: 400,
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([expect.objectContaining({ field: 'minPlayers' })]),
+      },
+    });
+  });
+
+  it.each([0, -1, 51, 1.5, '20', false])('rejects invalid maxPlayers %p', async (maxPlayers) => {
+    await expect(parse({ ...body, maxPlayers })).rejects.toMatchObject({
+      status: 400,
+      response: {
+        code: 'VALIDATION_ERROR',
+        details: expect.arrayContaining([expect.objectContaining({ field: 'maxPlayers' })]),
+      },
+    });
+  });
+});
+
+describe('UpdateLeagueSettingsDto scoreboardDisplayOptions through the HTTP validation pipe', () => {
+  it('accepts omitted and explicit null scoreboardDisplayOptions', async () => {
+    const omitted = await parse(body);
+    expect(omitted.scoreboardDisplayOptions).toBeUndefined();
+    await expect(parse({ ...body, scoreboardDisplayOptions: null })).resolves.toMatchObject({
+      scoreboardDisplayOptions: null,
+    });
+  });
+
+  it('accepts valid partial and full boolean option objects', async () => {
+    await expect(
+      parse({ ...body, scoreboardDisplayOptions: { standing: false, clock: false } }),
+    ).resolves.toMatchObject({
+      scoreboardDisplayOptions: { standing: false, clock: false },
+    });
+  });
+
+  it('rejects unknown nested keys and non-boolean nested values without coercion', async () => {
+    await expect(
+      parse({ ...body, scoreboardDisplayOptions: { standing: true, unknownFlag: true } }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+
+    for (const badValue of ['false', 'true', 0, 1, null]) {
+      await expect(
+        parse({ ...body, scoreboardDisplayOptions: { fouls: badValue } }),
+      ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+    }
+  });
+
+  it.each([[], 'standing', 123, true])('rejects non-object scoreboardDisplayOptions %p', async (badRoot) => {
+    await expect(
+      parse({ ...body, scoreboardDisplayOptions: badRoot }),
+    ).rejects.toMatchObject({ status: 400, response: { code: 'VALIDATION_ERROR' } });
+  });
+});

@@ -79,7 +79,7 @@ export function LeagueWeeksPlanField({
           id={inputId}
           type="number"
           min={1}
-          max={52}
+          max={104}
           value={days}
           onChange={(event) => {
             const weeks = Number(event.target.value);

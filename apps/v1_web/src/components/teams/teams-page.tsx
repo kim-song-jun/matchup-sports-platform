@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import type { CSSProperties, FocusEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Check, ChartNoAxesColumn, ChevronDown, Info, Lock, Users } from 'lucide-react';
+import { Check, ChartNoAxesColumn, ChevronDown, CirclePlus, ClipboardList, Inbox, Lock, SlidersHorizontal, SquarePen, Users } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { ListRegionNotice } from '@/components/v1-ui/list-region-notice';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
-import { AlertBanner, Card, EmptyState, ErrorState, KPIStat, SectionTitle } from '@/components/v1-ui/primitives';
+import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { AlertBanner, Card, EmptyState, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon, FilterIcon, PlusIcon, SearchIcon } from '@/components/v1-ui/icons';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
@@ -24,16 +26,15 @@ import { isTeamOperatorRole } from '@/lib/team-role';
 import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
-import { TeamInternalMatchesSection } from '@/components/team-internal-matches/team-internal-matches-section';
-import { TeamUpcomingGamesCard } from './team-upcoming-games-card';
+import { TeamScheduleCalendar } from './team-schedule-calendar';
+import { TeamDuesTab } from './team-dues-tab';
+import { TeamRecruitCard, TeamRecruitingStrip } from './team-recruiting';
 import {
   TeamChatFab,
   TeamDetailTabBar,
   TeamDetailTabPanel,
-  TeamFeeTab,
   TeamManageMoreButton,
   TeamRecordsTab,
-  TeamUpcomingSchedulesSection,
   useTeamDetailTab,
   useTeamDetailTabIds,
   type TeamDetailTabKey,
@@ -57,12 +58,14 @@ import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatTeamCardMembers, teamCardGenderLabel } from './teams.card-model';
 import { TeamMembersSection } from './team-members-section';
 import { SoloOwnerCard, TeamManageDissolveEntry } from './team-dissolve-entry';
+import { TeamRecruitmentOperationRow } from './team-recruitment-sheet';
 import type {
   TeamDetailViewModel,
   TeamFormViewModel,
   TeamListViewModel,
   TeamMembersViewModel,
   TeamModel,
+  TeamOperationIcon,
   TeamStateViewModel,
 } from './teams.types';
 
@@ -171,6 +174,7 @@ export function TeamListPageView({ model }: { readonly model: TeamListViewModel 
             팀 만들기
           </Link>
         </div>
+        {model.recruitingStrip ? <TeamRecruitingStrip strip={model.recruitingStrip} /> : null}
         <ListRegionNotice notice={model.regionPriorityNotice} />
         {model.listLoading ? (
           <TeamListSkeleton />
@@ -286,46 +290,48 @@ export function TeamStatePageView({ model }: { model: TeamStateViewModel }) {
   );
 }
 
+const TEAM_OPERATION_ICONS: Record<TeamOperationIcon, LucideIcon> = {
+  gameRosters: ClipboardList,
+  teamMatch: CirclePlus,
+  contactInbox: Inbox,
+  contactSettings: SlidersHorizontal,
+};
+
+/**
+ * 운영진 운영 메뉴 — 설정 화면처럼 한 카드 안에 아이콘·이름·한 줄 설명·›(A안, 2026-12-06).
+ * 테두리 카드 4장이 세로로 쌓여 길고 눌러 들어가는 곳인지 흐리던 것을 줄 목록으로 묶는다.
+ */
 function TeamOperationsSection({
   operations,
-  compact = false,
+  recruitment,
 }: {
   operations?: TeamDetailViewModel['operations'];
-  compact?: boolean;
+  recruitment?: TeamDetailViewModel['recruitmentOperation'];
 }) {
-  if (!operations?.length) return null;
+  if (!operations?.length && !recruitment) return null;
   return (
-    <section style={{ display: 'grid', gap: 12, marginTop: compact ? 0 : 14, marginBottom: compact ? 14 : 0 }}>
-      <div>
-        <div className="tm-text-body-lg">운영 메뉴</div>
-        <div className="tm-text-caption" style={{ marginTop: 3 }}>팀 정보와 멤버 운영을 이 화면에서 이어서 관리해요.</div>
-      </div>
-      <div style={{ display: 'grid', gap: 8 }}>
-        {operations.map((operation) => (
-          <Link
-            key={operation.href}
-            className="tm-pressable"
-            href={operation.href}
-            style={{
-              display: 'grid',
-              gap: 4,
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-control)',
-              padding: compact ? '12px 14px' : '14px 16px',
-              background: 'var(--bg)',
-              color: 'inherit',
-              textDecoration: 'none',
-            }}
-          >
-            <span className="tm-text-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {operation.label}
+    <section className="tm-team-ops">
+      <div className="tm-text-body-lg">운영 메뉴</div>
+      <div className="tm-card tm-team-ops-list">
+        {recruitment ? <TeamRecruitmentOperationRow operation={recruitment} /> : null}
+        {operations?.map((operation) => {
+          const Icon = TEAM_OPERATION_ICONS[operation.icon];
+          return (
+            <Link key={operation.href} className="tm-team-ops-row tm-pressable" href={operation.href}>
+              <span className="tm-team-ops-icon" aria-hidden="true">
+                <Icon size={20} strokeWidth={2} />
+              </span>
+              <span className="tm-team-ops-text">
+                <span className="tm-text-label">{operation.label}</span>
+                <span className="tm-text-caption tm-team-ops-sub">{operation.sub}</span>
+              </span>
               {operation.badge ? (
                 <span className="tm-badge tm-badge-blue" aria-label={operation.badgeLabel ?? `${operation.badge}건`}>{operation.badge}</span>
               ) : null}
-            </span>
-            <span className="tm-text-caption">{operation.sub}</span>
-          </Link>
-        ))}
+              <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
+            </Link>
+          );
+        })}
       </div>
     </section>
   );
@@ -421,6 +427,10 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     };
   }, []);
 
+  // 하단 고정 가입 버튼은 소속 회원이 아닐 때만 그려진다. 처음엔 일반 화면으로 그렸다가 회원으로 확인되면 버튼이
+  // 사라지므로, 그때마다 다시 재고 정리한다 — 한 번만 재면 사라진 버튼 높이(0)+16px 가 남아 회원 화면 끝이 팀 채팅
+  // 동그란 버튼에 가렸다(PR #2654 alpha 확인). 버튼이 없으면 인라인 값을 지워 CSS 기본 여백으로 돌아간다.
+  const hasMobileCta = mode !== 'mine';
   useEffect(() => {
     const body = mobileBodyRef.current;
     const cta = mobileCtaRef.current;
@@ -431,11 +441,13 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       body.style.paddingBottom = `${cta.getBoundingClientRect().height + 16}px`;
     };
     syncBottomSpace();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(syncBottomSpace);
-    observer.observe(cta, { box: 'border-box' });
-    return () => observer.disconnect();
-  }, []);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncBottomSpace);
+    observer?.observe(cta, { box: 'border-box' });
+    return () => {
+      observer?.disconnect();
+      body.style.paddingBottom = '';
+    };
+  }, [hasMobileCta]);
 
   /**
    * 팀 후기 요약. **공개 엔드포인트**(`GET /teams/:id/reviews`)라 내 팀이든 남의 팀이든
@@ -587,7 +599,9 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           {/* 데스크톱은 가입 조건이 오른쪽 고정 카드에 있다. */}
           {layout === 'mobile' ? <TeamJoinConditions rows={conditionRows} /> : null}
           <TeamActivitySection rows={activityRows} />
-          <TeamOperationsSection operations={model.operations} />
+          {/* 참가 중인 경기(매치·리그·대회)는 "우리 팀이 어디에 나가나"라 정보 탭에 둔다(2026-12-03 결정 6) — 가입 전 화면과 같은 자리. */}
+          <TeamParticipationSection tabs={participationTabs} />
+          <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
           <TeamDetailMembersCard team={team} />
         </>
       );
@@ -595,15 +609,19 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     if (tab === 'schedule') {
       return (
         <>
-          <TeamUpcomingGamesCard teamId={team.id} canManageRosters={model.canManageGameRosters === true} />
-          <TeamUpcomingSchedulesSection teamId={team.id} />
-          <TeamInternalMatchesSection teamId={team.id} canManage={model.canManageInternalMatches === true} />
-          <TeamParticipationSection tabs={participationTabs} />
+          {/* 경기·훈련·이벤트·팀 내 경기를 한 달력·목록으로(E안, 2026-12-03). */}
+          <TeamScheduleCalendar
+            teamId={team.id}
+            // 팀 일정을 만드는 사람 = 팀장·매니저(인증 확인 뒤). 운영진 바로가기와 같은 판정이다.
+            canManageSchedules={model.manageShortcuts !== undefined}
+            canManageRosters={model.canManageGameRosters === true}
+            canManageInternalMatches={model.canManageInternalMatches === true}
+          />
         </>
       );
     }
     if (tab === 'records') return <TeamRecordsTab teamId={team.id} />;
-    return <TeamFeeTab fee={team.membershipFee} editHref={model.manageShortcuts?.editHref} />;
+    return <TeamDuesTab teamId={team.id} />;
   };
 
   return (
@@ -633,13 +651,14 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
               <TeamIntroSection text={team.description} />
               <TeamActivitySection rows={activityRows} />
               <TeamParticipationSection tabs={participationTabs} />
-              <TeamOperationsSection operations={model.operations} />
+              <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
               <TeamDetailMembersCard team={team} />
             </>
           )}
         </div>
 
         <aside className="tm-team-detail-desktop-sidebar" aria-label="가입">
+          {model.recruitCard ? <TeamRecruitCard card={model.recruitCard} bare /> : null}
           <TeamJoinConditions rows={conditionRows} bare />
           {/* 이미 소속된 사람에게는 안내를 쓰지 않는다 — 버튼이 이미 "팀 채팅"이라 다른 일을 말하게 된다(F24). */}
           {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
@@ -668,10 +687,11 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         ) : (
           <>
             <TeamIntroSection text={team.description} clamp />
+            {model.recruitCard ? <TeamRecruitCard card={model.recruitCard} /> : null}
             <TeamJoinConditions rows={conditionRows} />
             <TeamActivitySection rows={activityRows} />
             <TeamParticipationSection tabs={participationTabs} />
-            <TeamOperationsSection operations={model.operations} />
+            <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
             <TeamDetailMembersCard team={team} />
           </>
         )}
@@ -826,18 +846,32 @@ function TeamCreatedNotice({ inviteHref }: { inviteHref: string }) {
   );
 }
 
-/** 팀장·매니저 바로가기 두 칸 — 두 화면 아래 운영 메뉴까지 내려가지 않게(G12 F26). */
+/**
+ * 팀장·매니저 바로가기 두 칸 — 두 화면 아래 운영 메뉴까지 내려가지 않게(G12 F26).
+ * 제목·설명만 있던 테두리 카드를 파란 아이콘 타일과 ›가 있는 카드로 바꿨다(B안, 2026-12-06 사용자 확정):
+ * 아이콘·화살표가 없어 평범한 정보 칸처럼 보이던 것을 "눌러 들어가는 곳"으로 드러낸다.
+ */
 function TeamManageShortcuts({ shortcuts }: { shortcuts: NonNullable<TeamDetailViewModel['manageShortcuts']> }) {
+  const items = [
+    { href: shortcuts.membersHref, Icon: Users, label: '멤버 관리', sub: '초대·가입 신청·역할' },
+    { href: shortcuts.editHref, Icon: SquarePen, label: '팀 정보 수정', sub: '소개·로고·공개 범위' },
+  ];
   return (
     <div className="tm-team-shortcut-grid">
-      <Link className="tm-card tm-pressable tm-team-shortcut" href={shortcuts.membersHref}>
-        <span className="tm-text-label">멤버 관리</span>
-        <span className="tm-text-caption">초대·가입 신청·역할</span>
-      </Link>
-      <Link className="tm-card tm-pressable tm-team-shortcut" href={shortcuts.editHref}>
-        <span className="tm-text-label">팀 정보 수정</span>
-        <span className="tm-text-caption">소개·로고·공개 범위</span>
-      </Link>
+      {items.map(({ href, Icon, label, sub }) => (
+        <Link key={href} className="tm-card tm-pressable tm-team-shortcut-card" href={href}>
+          <span className="tm-team-shortcut-card-top">
+            <span className="tm-team-shortcut-card-icon" aria-hidden="true">
+              <Icon size={20} strokeWidth={2} />
+            </span>
+            <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
+          </span>
+          <span className="tm-team-shortcut-card-text">
+            <span className="tm-text-card-title">{label}</span>
+            <span className="tm-text-caption">{sub}</span>
+          </span>
+        </Link>
+      ))}
     </div>
   );
 }
@@ -1050,7 +1084,7 @@ export function TeamFormPageView({
     <>
       <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing={edit} onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing={edit} min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
       <GenderRuleSelector value={team.genderRule} onChange={(value) => form?.onFieldChange('genderRule', value)} />
-      <TeamMembershipFeeField value={team.membershipFee} onChange={(value) => form?.onFieldChange('membershipFee', value)} />
+      <TeamMembershipFeeField value={team.membershipFee} dues={model.duesFee} onChange={(value) => form?.onFieldChange('membershipFee', value)} />
       <TeamActivityFields team={team} form={form} />
     </>
   );
@@ -1654,6 +1688,11 @@ export function TeamMembersPageView({ model, backHref = '/teams', searchQuery, o
 }) {
   const canManageMembers = isTeamOperatorRole(model.viewerRole);
   const visibleTabs = model.tabs.filter((tab) => tab.key === 'members' || canManageMembers);
+  // 가입 신청이 기다릴 때만, 그 탭을 보고 있지 않을 때만 할 일 줄을 띄운다.
+  const requestsTab = canManageMembers && model.summary.pending > 0 && model.activeTab !== 'requests'
+    ? visibleTabs.find((tab) => tab.key === 'requests')
+    : undefined;
+  const pendingTodo = requestsTab ? { onSelect: requestsTab.onSelect } : null;
   return (
     <>
       {/* Desktop back header */}
@@ -1664,28 +1703,34 @@ export function TeamMembersPageView({ model, backHref = '/teams', searchQuery, o
         <h1 className="tm-text-heading">{model.teamName} · {canManageMembers ? '멤버 관리' : '멤버 목록'}</h1>
       </div>
       <div className="tm-team-list tm-team-members-list tm-content-enter">
+        {/* A안(2026-12-05 사용자 확정) — 목록 우선. 숫자 카드 3장은 360 에서 세로로 쌓여 첫 화면 절반을 차지했고 같은 숫자가
+            아래 탭에도 있었다. 팀 이름 아래 한 줄 요약으로 줄이고, 가입 신청은 기다릴 때만 할 일 줄로 띄운다. */}
         <h2 className="tm-text-heading tm-hide-desktop">{model.teamName}</h2>
-        <div className="tm-team-stat-grid" style={{ gridTemplateColumns: canManageMembers ? '1fr 1fr 1fr' : '1fr 1fr' }}>
-          <Card pad={12}><KPIStat label="전체" value={model.summary.total} unit="명" /></Card>
-          <Card pad={12}><KPIStat label="팀장·매니저" value={model.summary.managers} unit="명" /></Card>
-          {canManageMembers ? <Card pad={12}><KPIStat label="가입 신청 대기" value={model.summary.pending} unit="명" /></Card> : null}
-        </div>
+        <p className="tm-text-caption tm-team-members-summary">
+          {`멤버 ${model.summary.total}명 · 팀장·매니저 ${model.summary.managers}명`}
+        </p>
         {model.selfNotice ? <div style={{ marginTop: 16 }}>{model.selfNotice}</div> : null}
         <ActionErrorNotice message={model.actionError} />
-        {/* 가입 신청 승인은 바로 반영되므로 "모든 변경은 확인 창" 은 더 이상 맞지 않는다(G12 승인 즉시). */}
-        {canManageMembers ? (
-          <p className="tm-text-caption tm-member-rule-line">
-            <Info size={14} aria-hidden="true" style={{ flex: 'none' }} />
-            역할 변경·거절·내보내기는 확인 창을 거쳐요. 승인은 바로 반영돼요.
-          </p>
+        {pendingTodo ? (
+          <div className="tm-on-tint tm-member-approve-all tm-member-pending-todo">
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>{`가입 신청 ${model.summary.pending}명이 기다려요`}</div>
+              <div className="tm-text-caption" style={{ marginTop: 2 }}>승인하면 바로 팀 멤버가 돼요.</div>
+            </div>
+            <button className="tm-btn tm-btn-md tm-btn-primary" type="button" style={{ flex: 'none' }} onClick={pendingTodo.onSelect}>
+              보기
+            </button>
+          </div>
         ) : null}
         {visibleTabs.length > 1 ? (
-          <div className="tm-team-form-chip-row" role="group" aria-label="멤버 탭 선택" style={{ marginTop: 16 }}>
-            {visibleTabs.map((tab) => (
-              <button key={tab.key} className={`tm-chip ${model.activeTab === tab.key ? 'tm-chip-active' : ''}`} type="button" aria-pressed={model.activeTab === tab.key} onClick={tab.onSelect}>
-                {tab.label} <span className="tab-num">{tab.count}</span>
-              </button>
-            ))}
+          <div className="tm-team-members-tabs">
+            <SegmentedTabs
+              items={visibleTabs.map((tab) => ({ id: tab.key, label: <span>{tab.label} <span className="tab-num">{tab.count}</span></span> }))}
+              activeId={model.activeTab}
+              onSelect={(id) => visibleTabs.find((tab) => tab.key === id)?.onSelect()}
+              ariaLabel="멤버 탭 선택"
+              role="tablist"
+            />
           </div>
         ) : null}
         {!canManageMembers || model.activeTab === 'members' ? (
@@ -2070,6 +2115,13 @@ function TeamCard({ team }: { readonly team: TeamModel }) {
                 {team.statusLabel}
               </span>
             ) : null}
+            {/* 모집 중은 열린 팀에만 붙는다(정원·가입 마감 팀은 서버가 모집을 내린다). 색만으로 알리지 않게 글자를 함께 쓴다. */}
+            {team.status === 'open' && team.recruiting ? (
+              <span className="tm-badge tm-badge-blue tm-team-card-status-badge" style={{ flexShrink: 0 }}>
+                <svg width="5" height="5" viewBox="0 0 5 5" aria-hidden="true" style={{ flexShrink: 0 }}><circle cx="2.5" cy="2.5" r="2.5" fill="currentColor" /></svg>
+                모집 중
+              </span>
+            ) : null}
           </div>
           <div className="tm-text-caption" style={{ marginTop: 2 }}>{subLine}</div>
           <div className="tm-text-caption tm-team-card-meta" style={{ marginTop: 6 }}>
@@ -2167,10 +2219,37 @@ function GenderRuleSelector({ value, onChange }: { value: string; onChange?: (va
   );
 }
 
-function TeamMembershipFeeField({ value, onChange }: { value?: number | null; onChange?: (value: number | null) => void }) {
+function TeamMembershipFeeField({ value, dues, onChange }: { value?: number | null; dues?: { canChange: boolean }; onChange?: (value: number | null) => void }) {
   // '있음'인데 금액을 아직 안 적은 상태(null)를 칩이 기억해야 해서 따로 든다. 수정 화면은 값이 늦게 오므로 값도 함께 본다.
   const [pickedPaid, setPaid] = useState(false);
   const paid = pickedPaid || (value ?? 0) > 0;
+  // 회비 관리를 시작한 팀 — 「없음」은 고를 수 없고, 바꾸면 회비 탭 금액도 같이 바뀐다. 매니저는 보기만 한다.
+  if (dues) {
+    return (
+      <div className="tm-create-field">
+        <div className="tm-text-label">회비</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="tm-text-body">월</span>
+          <input
+            className="tm-create-input"
+            inputMode="numeric"
+            aria-label="월 회비(원)"
+            aria-describedby="team-fee-dues-note"
+            placeholder="10,000"
+            disabled={!dues.canChange}
+            value={value ? value.toLocaleString('ko-KR') : ''}
+            onChange={(event) => onChange?.(Number(event.target.value.replace(/\D/g, '').slice(0, 7)) || null)}
+          />
+          <span className="tm-text-body">원</span>
+        </div>
+        <p id="team-fee-dues-note" className="tm-text-caption" style={{ color: 'var(--text-muted)', marginTop: 8 }}>
+          {dues.canChange
+            ? '회비 관리 중이라 바꾸면 회비 탭의 월 회비도 같이 바뀌어요.'
+            : '회비 관리 중이라 월 회비는 팀장만 바꿀 수 있어요.'}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="tm-create-field">
       <div className="tm-text-label">회비</div>

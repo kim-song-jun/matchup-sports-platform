@@ -3,19 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
 import styles from './contact.module.css';
+import { writeClipboard } from '@/lib/clipboard';
 
 const TOAST_MS = 3000;
-
-/** 거부(권한·포커스 없음)와 API 부재(http 출처)를 같은 실패로 본다 — 둘 다 선택 폴백으로 간다. */
-async function writeClipboard(text: string): Promise<boolean> {
-  if (!navigator.clipboard) return false;
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * 이메일 주소 + 복사 버튼. 클립보드를 못 쓰면(권한 거부·비보안 출처) 주소 글자를 선택해 두고 직접 복사하도록 알린다.

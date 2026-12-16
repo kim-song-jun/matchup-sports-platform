@@ -2,7 +2,7 @@
 
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ReasonModal } from '@/components/tournament-result-review/reason-modal';
 import { REVISION_STATE_LABELS } from '@/components/tournament-result-review/result-review-copy';
@@ -162,7 +162,7 @@ export function BracketResultActions({
           <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
             라이브로 득점이 기록된 경기예요. 결과 화면에서 고쳐 주세요.
           </p>
-          <Link href={resultHref} className="tm-btn tm-btn-sm tm-btn-outline self-start">
+          <Link href={resultHref} className="inline-flex min-h-[36px] items-center justify-center self-start rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)]">
             {isOfficial ? '결과 고치기' : '결과 화면 열기'}
           </Link>
         </>
@@ -171,18 +171,18 @@ export function BracketResultActions({
       {(!game.hasLiveRecords || latest.state === 'VOID') && canWrite && step === 'idle' ? (
         isOfficial || latest.state === 'VOID' ? (
           <div className="flex flex-wrap gap-2">
-            {isOfficial ? <Button variant="outline" size="md" disabled={revisionsQuery.isPending} onClick={() => setStep('form')}>
+            {isOfficial ? <AdminButton variant="secondary" size="md" disabled={revisionsQuery.isPending} onClick={() => setStep('form')}>
               점수 고치기
-            </Button> : null}
-            <Button variant="outline" size="md" style={{ color: 'var(--red700)' }} onClick={() => { setModalError(null); setStep('void'); }}>
+            </AdminButton> : null}
+            <AdminButton variant="secondary" size="md" style={{ color: 'var(--red700)' }} onClick={() => { setModalError(null); setStep('void'); }}>
               {isOfficial ? '결과 무효' : '시작 전으로 복구'}
-            </Button>
+            </AdminButton>
           </div>
         ) : (
           <div className="flex flex-col items-start gap-2">
-            <Button variant="primary" size="md" loading={officialize.isPending} onClick={() => void confirmPending()}>
-              결과 확정
-            </Button>
+            <AdminButton variant="primary" size="md" disabled={officialize.isPending} onClick={() => void confirmPending()}>
+              {officialize.isPending ? '확정 중…' : '결과 확정'}
+            </AdminButton>
             <Link href={resultHref} className="tm-text-caption underline" style={{ color: 'var(--text-muted)' }}>
               결과 화면에서 정리하기
             </Link>

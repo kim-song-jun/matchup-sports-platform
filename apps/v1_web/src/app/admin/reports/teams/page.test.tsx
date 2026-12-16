@@ -5,6 +5,10 @@ import type { V1AdminReportedTeamRow } from '@/types/api';
 
 const reportedTeamsMock = vi.fn();
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+}));
+
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminReportedTeams: (limit?: number) => reportedTeamsMock(limit),
 }));
@@ -74,9 +78,9 @@ describe('AdminReportedTeamsPage', () => {
     });
     render(<AdminReportedTeamsPage />);
 
-    const rows = screen.getAllByRole('row');
-    // rows[0]는 헤더 행 — 첫 데이터 행(rows[1])이 items[0](rowA)이어야 한다.
-    expect(rows[1]).toHaveTextContent('A팀');
+    const rows = Array.from(screen.getAllByRole('table')[0].querySelectorAll('tbody tr'));
+    // 첫 데이터 행(rows[0])이 items[0](rowA)이어야 한다.
+    expect(rows[0]).toHaveTextContent('A팀');
   });
 
   it('안내 문구는 정렬 기준(누적 신고 많은 순)만 말하고 최근 기간 설명은 머리글에 맡긴다', () => {

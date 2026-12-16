@@ -144,7 +144,7 @@ export function leagueTeamFoulThresholdError(value: string): string | null {
   return parseTeamFoulThresholdInput(value) === 'invalid' ? TEAM_FOUL_THRESHOLD_ERROR : null;
 }
 
-/** 팀 파울 기준(개). 비워 두면 기본 5개 — 한 팀의 파울이 이 개수에 이르면 경기 운영 화면이 "다음부터 10m 프리킥"으로 예고하고, 넘으면 "10m 프리킥"으로 알린다. */
+/** 팀 파울 기준(개). 비워 두면 기본 5개 — 한 팀의 파울이 이 개수에 이르면 경기 운영 화면이 "다음부터 세컨 페널티킥"으로 예고하고, 넘으면 "세컨 페널티킥"으로 알린다. */
 export function LeagueTeamFoulThresholdField({ value, onChange, disabled }: {
   value: string;
   onChange: (value: string) => void;

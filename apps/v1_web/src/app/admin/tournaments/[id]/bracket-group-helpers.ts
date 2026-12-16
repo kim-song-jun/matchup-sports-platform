@@ -18,6 +18,7 @@ import type {
 /** "+ 조 추가" 원클릭 템플릿 — 기존 단계 select의 옵션 라벨을 그대로 재사용(신규 문구 0). */
 export const GROUP_PHASE_TEMPLATES: { phase: V1TournamentGroupPhase; label: string }[] = [
   { phase: 'group', label: '조별' },
+  { phase: 'round128', label: '128강' },
   { phase: 'round64', label: '64강' },
   { phase: 'round32', label: '32강' },
   { phase: 'round16', label: '16강' },
@@ -29,6 +30,7 @@ export const GROUP_PHASE_TEMPLATES: { phase: V1TournamentGroupPhase; label: stri
 ];
 
 const KNOCKOUT_PHASE_BASE_NAME: Record<Exclude<V1TournamentGroupPhase, 'group'>, string> = {
+  round128: '128강',
   round64: '64강', round32: '32강',
   round16: '16강',
   round12: '12강',

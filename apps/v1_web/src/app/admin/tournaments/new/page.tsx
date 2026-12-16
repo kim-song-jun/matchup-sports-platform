@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CreateTournamentForm } from './create-tournament-form';
 
-export default function AdminTournamentsNewPage() {
+function AdminTournamentsNewContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const draftId = searchParams.get('draftId');
@@ -23,4 +23,12 @@ export default function AdminTournamentsNewPage() {
     );
   }
   return <CreateTournamentForm key={initialFormat} initialFormat={initialFormat} />;
+}
+
+export default function AdminTournamentsNewPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminTournamentsNewContent />
+    </Suspense>
+  );
 }

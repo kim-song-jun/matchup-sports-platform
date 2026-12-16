@@ -215,7 +215,7 @@ function TeamMatchOperateConsoleRuntime({
         takeoverEnabled
         operatorScopeKey={JSON.stringify(teamMatchContext)}
         operationContextKey={teamMatchContext.teamMatchId}
-        headerTopClass="top-[52px] lg:top-0"
+        headerTopClass="top-0"
         allowPenaltyShootout={false}
         resultReviewEnabled={false}
         hostContext={teamMatchContext}

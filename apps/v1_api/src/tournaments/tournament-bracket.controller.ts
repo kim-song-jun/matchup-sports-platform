@@ -4,12 +4,17 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
   Query,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { applyConditionalEtag, computeWeakEtag } from '../common/http/conditional-etag';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { V1AuthUser } from '../auth/v1-auth-user';
@@ -183,6 +188,13 @@ export class TournamentBracketController {
     return this.bracketService.updateBracketSources(user, fixtureId, dto);
   }
 
+  /** POST /admin/fixtures/:fixtureId/swap-sides — 시작 전 경기의 홈·원정 자리를 서로 바꾼다. */
+  @Post('admin/fixtures/:fixtureId/swap-sides')
+  @HttpCode(200)
+  swapFixtureSides(@CurrentUser() user: V1AuthUser, @Param('fixtureId') fixtureId: string) {
+    return this.bracketService.swapFixtureSides(user, fixtureId);
+  }
+
   /** DELETE /admin/fixtures/:fixtureId — 시작 전 경기 삭제 (Game·감사 보존, 시작/결과/진출 배정 있으면 409) */
   @Delete('admin/fixtures/:fixtureId')
   deleteFixture(@CurrentUser() user: V1AuthUser, @Param('fixtureId') fixtureId: string) {
@@ -244,10 +256,16 @@ export class TournamentBracketController {
    * groups[]+fixtures[]+standings[] 반환.
    */
   @Get('admin/tournaments/:tournamentId/bracket')
-  getBracket(
+  async getBracket(
     @CurrentUser() user: V1AuthUser,
     @Param('tournamentId') tournamentId: string,
+    @Req() req?: Request,
+    @Res({ passthrough: true }) res?: Response,
   ) {
-    return this.bracketService.getBracket(user, tournamentId);
+    const payload = await this.bracketService.getBracket(user, tournamentId);
+    if (req && res && applyConditionalEtag(req, res, computeWeakEtag(payload))) {
+      return undefined;
+    }
+    return payload;
   }
 }

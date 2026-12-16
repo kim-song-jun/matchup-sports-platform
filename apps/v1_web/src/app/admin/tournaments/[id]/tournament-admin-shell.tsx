@@ -8,10 +8,11 @@ import {
   useAdminToast,
 } from '@/components/admin';
 import { AdminTabNav } from '@/components/admin/admin-tab-nav';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 import { GateConfirmModal } from '@/components/admin/operation-flag-gate-confirm-modal';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
+import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import {
   useV1AdminMe,
   useV1AdminTournament,
@@ -53,8 +54,8 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
   const opsAccess = useTournamentOpsAccess({ tournamentId: id, staffSurface, basePath: navigation?.operationsBasePath });
   const [revertOpen, setRevertOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  // 데스크톱 셸 폭에서는 다음 단계 주 버튼이 머리에, 그보다 좁으면 개요 카드에 있다 — 한 곳에만 둔다.
-  const advanceInHeader = useMediaQuery(LG_UP_MEDIA_QUERY);
+  // 태블릿·데스크톱(768+)에서는 다음 단계 주 버튼이 머리에, 폰에서는 개요 카드에 있다 — 한 곳에만 둔다.
+  const advanceInHeader = useMediaQuery(MD_UP_MEDIA_QUERY);
   const { toasts, showToast } = useAdminToast();
   const { confirm: confirmStatusChange, ConfirmModal: StatusConfirmModal } = useConfirm();
   const pathname = usePathname();
@@ -92,13 +93,13 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
   if (isError || !tournament) {
     return (
       <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-        <p className="text-sm text-[var(--red700)] font-medium">
+        <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">
           {extractErrorMessage(error, '대회 정보를 불러오지 못했어요.')}
         </p>
         <button
           type="button"
           onClick={() => void refetch()}
-          className="text-sm text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="text-[length:var(--font-size-body-sm)] text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           다시 시도하기
         </button>
@@ -184,9 +185,12 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
     `${tournament.teamCount}팀`,
   ].join(' · ');
 
+  const headerSecondaryButton =
+    'inline-flex min-h-[40px] items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+
   return (
     <TournamentAdminProvider
-      value={{ tournamentId: id, basePath, role, canWrite, showToast, overviewAdvance: advanceInHeader ? null : advance }}
+      value={{ tournamentId: id, basePath, liveBase: opsAccess.base, role, canWrite, showToast, overviewAdvance: advanceInHeader ? null : advance }}
     >
       <TournamentDetailHeader
         title={tournament.title}
@@ -203,6 +207,11 @@ export function TournamentManagementContent({ id, role, staffSurface = false, na
             onStatusAction={(action) => void handleStatusAction(action)}
             onToggleVisibility={handleToggleVisibility}
           />
+        }
+        inlineActions={
+          showLiveOpsInHeader && isPublic ? (
+            <ScoreboardEntryButton tournamentId={id} iconSize={16} className={headerSecondaryButton} />
+          ) : undefined
         }
         primaryAction={advanceInHeader && advance ? advance : undefined}
         liveOps={showLiveOpsInHeader ? { href: `${opsAccess.base}/operations`, reasonLabel: opsAccess.reasonLabel } : undefined}

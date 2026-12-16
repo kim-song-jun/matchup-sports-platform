@@ -12,6 +12,7 @@ import { TeamEditPageClient } from './teams-form-client';
 
 const hooks = vi.hoisted(() => ({
   useV1TeamDetail: vi.fn(),
+  useV1TeamDues: vi.fn(() => ({ data: undefined })),
   useV1TeamMembers: vi.fn(),
   useV1TeamJoinApplications: vi.fn(() => ({ data: { items: [] } })),
   useV1TeamInvitations: vi.fn(() => ({ data: { items: [] }, isLoading: false, isError: false })),
@@ -104,8 +105,8 @@ describe('멤버 관리 — 팀장 혼자 남은 팀의 해체 입구(A-1)', () 
 
     fireEvent.click(screen.getByRole('button', { name: '멤버 초대' }));
 
-    const tabs = within(screen.getByRole('group', { name: '멤버 탭 선택' }));
-    expect(tabs.getByRole('button', { name: /초대/ })).toHaveAttribute('aria-pressed', 'true');
+    const tabs = within(screen.getByRole('tablist', { name: '멤버 탭 선택' }));
+    expect(tabs.getByRole('tab', { name: /초대/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('혼자 남은 팀이에요')).not.toBeInTheDocument();
   });
 

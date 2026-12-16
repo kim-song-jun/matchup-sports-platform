@@ -74,6 +74,7 @@ export async function collectSample({ exec, readText, nowMs, state, env, certPat
     next.deployUntilMs = diff.deployUntilMs;
   }
 
+  let errorLogWriteFailures = null;
   const heapOom = { web: 0, api: 0, worker: 0 };
   next.heapLast = { ...(state.heapLast ?? {}) };
   for (const label of Object.keys(heapOom)) {
@@ -81,6 +82,14 @@ export async function collectSample({ exec, readText, nowMs, state, env, certPat
       exec('docker', ['logs', '--since', '70s', '--tail', String(HEAP_TAIL_LINES), '--timestamps', NAME_BY_LABEL[label]]));
     if (!logs) continue;
     const lines = splitLines(logs);
+    if (label === 'api') {
+      const fresh = linesAfter(lines, state.errorLogCursor ?? null);
+      errorLogWriteFailures = fresh.lines.filter((line) => {
+        try { return JSON.parse(line.slice(line.indexOf(' ') + 1)).event === 'error_log_write_failed'; }
+        catch { return false; }
+      }).length;
+      next.errorLogCursor = fresh.newest;
+    }
     // Not a `docker-logs-*` name: a cut-off read can miss a heap line, but the server is not down.
     if (lines.length >= HEAP_TAIL_LINES) {
       failed.push(`heap-logs-${label}-truncated`);
@@ -147,6 +156,7 @@ export async function collectSample({ exec, readText, nowMs, state, env, certPat
       deploys: diff?.deploys ?? null,
       deployWindow: diff?.deployWindow ?? null,
       heapOom,
+      errorLogWriteFailures,
       nginx,
       webMemPct,
       memAvailableMB: mem?.memAvailableMB ?? null,

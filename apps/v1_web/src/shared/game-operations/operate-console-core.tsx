@@ -43,7 +43,7 @@ import { ConsoleScoreCard } from './console-score-card';
 import { RecordGrid, type RecordCellKey } from './record-grid';
 import { RecordedEventList, eventTypeLabel, hasCancelledRecords } from './recorded-event-list';
 import { EventTimeCorrectionSheet } from './event-time-correction-sheet';
-import { collectEventTimeCorrections, eventClockUpperBoundMs, eventTimeCorrectionErrorMessage } from '@/lib/event-time-correction';
+import { collectEventTimeCorrections, eventClockUpperBoundMs, eventTimeCorrectionErrorMessage, isTimeCorrectionRow } from '@/lib/event-time-correction';
 import { SECOND_YELLOW_RED_LABEL } from '@/lib/second-yellow-red';
 import { AssistPickerSheet } from './assist-picker-sheet';
 import { MatchProgressStrip } from './match-progress-strip';
@@ -56,9 +56,10 @@ import {
   RestTimerPresets,
   formatRestCountdown,
   useRestTimer,
+  type RestTimerState,
 } from './rest-timer';
 import { RedCardPenaltyBanner, type PenaltyNowAnchor } from './red-card-penalty-banner';
-import { useEventToast, EventToasts } from './event-toast';
+import { useEventToast, EventToasts, type EventToastItem } from './event-toast';
 import { deriveFoulCounts, resolveTeamFoulThreshold } from '@/lib/team-foul-counter';
 import { deriveOnPitchParticipantIds, deriveSentOffRedCards, countActiveSubstitutions } from '@/lib/on-pitch-state';
 import { formatMatchClock } from '@/lib/game-operations-clock';
@@ -503,6 +504,7 @@ export function OperateConsoleCore({
   const [allRecordsOpen, setAllRecordsOpen] = useState(false);
   const [restSheetOpen, setRestSheetOpen] = useState(false);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const isTabletOrDesktop = useMediaQuery('(min-width: 768px)');
   // 폰(640 미만)만 진행 버튼을 화면 아래에 고정한다. 그보다 넓으면 아래 바가 떠 보이므로 시계 줄로 올린다.
   const isWide = useMediaQuery(CONSOLE_WIDE_MEDIA_QUERY);
 
@@ -514,6 +516,7 @@ export function OperateConsoleCore({
   const gameVersionRef = useRef(gameVersion);
   const commandScopeGenerationRef = useRef(0);
   const commandAttemptRef = useRef(0);
+  const commandInFlightRef = useRef(false);
   const commandMountedRef = useRef(false);
   const commandCanOperateRef = useRef(canOperate);
   const realtimeAuthorization = gameDetail.data?.realtimeAuthorization;
@@ -574,6 +577,7 @@ export function OperateConsoleCore({
       commandScopeKeyRef.current = commandScopeKey;
       commandScopeGenerationRef.current += 1;
       commandAttemptRef.current += 1;
+      commandInFlightRef.current = false;
       setPendingCommandRetry(null);
       setCommandError(null);
       setRecordError(null);
@@ -1156,7 +1160,7 @@ export function OperateConsoleCore({
     [commandBlocked, ops.clockOffsetMs, currentPeriod, breakEndCapture],
   );
 
-  const { toasts, showToast, dismiss } = useEventToast();
+  const { toasts, showToast, dismiss, pause, resume } = useEventToast();
 
   // 쉬는 시간은 하프타임이 되면 스스로 시작한다. 범위는 `gameDetailBehind` 로 가리지 않은 원본 상세에서 읽는다 —
   // 하프타임에 늦은 기록을 넣으면 상세가 잠깐 뒤처지는데, 그때 범위가 사라지면 타이머가 처음부터 다시 돈다.
@@ -1181,13 +1185,6 @@ export function OperateConsoleCore({
     showToast('쉬는 시간이 끝났어요');
     endRest();
   }, [restKind, restHalftimeScope, restSheetOpen, showToast, endRest]);
-  // 더보기 시트가 남은 시간을 보여 주는 동안에만 초마다 다시 그린다.
-  const [, setRestTick] = useState(0);
-  useEffect(() => {
-    if (!moreOpen || restKind !== 'running') return;
-    const interval = setInterval(() => setRestTick((tick) => tick + 1), 1_000);
-    return () => clearInterval(interval);
-  }, [moreOpen, restKind]);
   const [assistTarget, setAssistTarget] = useState<{ event: GameEventRecord } | null>(null);
   // MD-QA #187: "수정" 시트의 대상. 시각 정정과 기록 취소를 한 시트에서 고른다.
   const [editTarget, setEditTarget] = useState<GameEventRecord | null>(null);
@@ -1579,6 +1576,109 @@ export function OperateConsoleCore({
     [commandBlocked, confirm, ops],
   );
 
+  const hasOpenModal =
+    pendingAction !== null ||
+    abnormalEndOpen ||
+    moreOpen ||
+    allRecordsOpen ||
+    restSheetOpen ||
+    editTarget !== null ||
+    assistTarget !== null ||
+    penaltyKicks !== null;
+
+  const undoShortcutRef = useRef<{
+    hasOpenModal: boolean;
+    canOperate: boolean;
+    commandBlocked: boolean;
+    undoPhase: 'waiting' | 'sending' | null;
+    resultOfficialized: boolean;
+    connectionStatus: 'connecting' | 'connected' | 'disconnected';
+    toasts: readonly EventToastItem[];
+    liveEvents: readonly GameEventRecord[];
+    dismiss: (id: number) => void;
+    onReverseEvent: (event: GameEventRecord) => Promise<void>;
+  } | null>(null);
+  useLayoutEffect(() => {
+    undoShortcutRef.current = {
+      hasOpenModal,
+      canOperate,
+      commandBlocked,
+      undoPhase,
+      resultOfficialized,
+      connectionStatus: ops.connectionStatus,
+      toasts,
+      liveEvents: ops.liveEvents,
+      dismiss,
+      onReverseEvent: handleReverseEvent,
+    };
+  }, [
+    hasOpenModal,
+    canOperate,
+    commandBlocked,
+    undoPhase,
+    resultOfficialized,
+    ops.connectionStatus,
+    toasts,
+    ops.liveEvents,
+    dismiss,
+    handleReverseEvent,
+  ]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'z') return;
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const ctx = undoShortcutRef.current;
+      if (!ctx) return;
+      if (ctx.hasOpenModal || document.querySelector('[aria-modal="true"], [role="dialog"]') !== null) return;
+      if (!ctx.canOperate || ctx.commandBlocked || ctx.undoPhase !== null || ctx.resultOfficialized) return;
+
+      const undoToast = [...ctx.toasts].reverse().find((item) => !item.exiting && item.action?.label === '되돌리기');
+      if (undoToast?.action) {
+        event.preventDefault();
+        ctx.dismiss(undoToast.id);
+        undoToast.action.onClick();
+        return;
+      }
+
+      if (ctx.connectionStatus !== 'connected') return;
+      const lastReset = ctx.liveEvents.reduce(
+        (seq, ev) =>
+          ev.type === 'CORRECTION' && ev.payload?.reason === '경기 시작 취소' && typeof ev.payload.commandId === 'string'
+            ? Math.max(seq, ev.sequence)
+            : seq,
+        0,
+      );
+      const scopedEvents = lastReset > 0 ? ctx.liveEvents.filter((ev) => ev.sequence > lastReset) : ctx.liveEvents;
+      const reversedIds = new Set(
+        scopedEvents.flatMap((ev) => (typeof ev.reversesEventId === 'string' ? [ev.reversesEventId] : [])),
+      );
+      const latestReversible = [...scopedEvents]
+        .reverse()
+        .find((ev) => ev.type !== 'CORRECTION' && !isTimeCorrectionRow(ev) && !reversedIds.has(ev.id));
+      if (!latestReversible) return;
+
+      event.preventDefault();
+      void ctx.onReverseEvent(latestReversible);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   // Task 166 BE-3: 롤링 교체 종목은 교체를 기록하지 않는다(정본 §3) — 서버가 422
   // `SUBSTITUTION_NOT_TRACKED` 로 거부하므로 버튼을 남기면 **누를 수 있는데 항상 실패하는**
   // 액션이 된다. 종목 목록을 화면에 하드코딩하지 않고 서버가 이미 내려주는
@@ -1613,12 +1713,14 @@ export function OperateConsoleCore({
         return false;
       }
       if (pendingCommandRetry !== null && replayBody === undefined) return false;
+      if (commandInFlightRef.current) return false;
       const gate = commandGateRef.current;
       if (!gate.pathOpen || (leaseRequired && gate.token === null) || (!leaseRequired && command === 'end')) {
         // 확인까지 누른 명령이 조용히 끝나면 운영자는 나간 줄 안다(G6-V6) — 보내지 않았다고 남긴다.
         setCommandError(commandGateFailureMessage(command, label));
         return false;
       }
+      commandInFlightRef.current = true;
       setCommandPending(true);
       setCommandError(null);
       let commandBody: GameCommandRequest = replayBody ?? {
@@ -1720,6 +1822,11 @@ export function OperateConsoleCore({
         // retry now so a refetch failure cannot resend a committed command
         // with a new version and create a false VERSION_CONFLICT.
         setPendingCommandRetry(null);
+        if (command === 'pause') {
+          showToast('경기를 일시 중지했어요');
+        } else if (command === 'resume') {
+          showToast('경기를 재개했어요');
+        }
         if (command === 'revert-start' || (command === 'end' && Object.prototype.hasOwnProperty.call(commandBody.payload, 'penalties'))) {
           setPenaltyKicks(null);
           setFirstKickSideId(null);
@@ -1757,16 +1864,19 @@ export function OperateConsoleCore({
         }
         return true;
       } finally {
-        if (ownsAttemptForCleanup()) setCommandPending(false);
+        if (ownsAttemptForCleanup()) {
+          commandInFlightRef.current = false;
+          setCommandPending(false);
+        }
       }
     },
     [gameId, myUserId, ops, gameDetail, currentPeriod, halftimePeriod, hasNextPeriod, periodCount, pendingCommandRetry, showToast, leaseRequired, captureCommandScope, isCommandScopeCurrent, isCommandIdentityCurrent, commandGateFailureMessage, refreshLineupsAfterStart],
   );
 
-  // 진행 명령 버튼의 진입점 — 명령별 확인 문구를 보여 주고 확인해야만 실행한다.
-  // `revert-period` 는 타입에서부터 빠져 있다(확인 없이 `handleRunCommand` 를 직접 부른다).
+  // 진행 명령 버튼의 진입점 — 단계 전환 명령별 확인 문구를 보여 주고 확인해야만 실행한다.
+  // `revert-period`·`pause`·`resume` 은 즉시 실행한다(`handleRunCommand` 직접 호출).
   const confirmAndRunCommand = useCallback(
-    async (command: Exclude<GameCommandName, 'revert-period'>) => {
+    async (command: Exclude<GameCommandName, 'revert-period' | 'pause' | 'resume'>) => {
       if (commandBlocked) return;
       const confirmedScope = captureCommandScope();
       const label = commandLabel(command, currentPeriod?.number ?? null, halftimePeriod?.number ?? null, periodCount);
@@ -2008,11 +2118,9 @@ export function OperateConsoleCore({
       key: 'rest-timer',
       label: '쉬는 시간 재기',
       description:
-        restKind === 'running'
-          ? `${formatRestCountdown(rest.remainingMs)} 남았어요`
-          : restKind === 'finished'
-            ? '쉬는 시간이 끝났어요'
-            : '부상·작전 시간처럼 잠깐 멈출 때',
+        restKind === 'finished'
+          ? '쉬는 시간이 끝났어요'
+          : '부상·작전 시간처럼 잠깐 멈출 때',
       onSelect: () => {
         setMoreOpen(false);
         setRestSheetOpen(true);
@@ -2212,7 +2320,7 @@ export function OperateConsoleCore({
         pausedTotalMs={currentPeriod.pausedTotalMs}
         pausedAtMs={currentPeriod.pausedAt === null ? null : new Date(currentPeriod.pausedAt).getTime()}
         periodCount={periodCount}
-        periodDurationMinutes={gameState === 'LIVE' ? currentPeriodDurationMinutes : null}
+        periodDurationMinutes={currentPeriodDurationMinutes}
         onExpiryChange={handlePeriodExpiryChange}
       />
     ) : regulationEnded || (halftime && progressStrip === null) ? (
@@ -2252,19 +2360,28 @@ export function OperateConsoleCore({
     </span>
   ) : null;
 
-  // 주 버튼은 파란 채움 하나(`tm-console-primary`), 일시 중지는 회색 채움이다.
-  const renderCommandButton = (command: GameCommandName, primary: boolean) => {
+  // 주 버튼은 파란 채움 하나(`tm-console-primary`), 일시 중지는 회색 채움, 시간 경과 전 구간 종료는 절제된 외곽선 버튼이다.
+  const renderCommandButton = (command: GameCommandName, primary: boolean, subdued = false) => {
     const Icon = COMMAND_ICON[command];
+    const isPrimary = primary && !subdued;
     return (
       <Button
         key={command}
         size="md"
-        variant={primary ? 'primary' : 'neutral'}
-        className={['whitespace-nowrap', primary ? 'tm-console-primary flex-1 max-sm:!min-h-12 sm:flex-none' : ''].join(' ')}
+        variant={isPrimary ? 'primary' : subdued ? 'outline' : 'neutral'}
+        className={[
+          'whitespace-nowrap',
+          primary ? 'flex-1 max-sm:!min-h-12 sm:flex-none' : '',
+          isPrimary ? 'tm-console-primary' : '',
+        ].filter(Boolean).join(' ')}
         // 빈 명단은 선수 모름으로 기록한다. 시작에는 양 팀 배정만 필요하다.
         disabled={commandUnavailable || (command === 'start' && startBlockedByTeams)}
         loading={commandPending}
-        onClick={() => void (command === 'revert-period' ? handleRunCommand('revert-period') : confirmAndRunCommand(command))}
+        onClick={() => void (
+          command === 'revert-period' || command === 'pause' || command === 'resume'
+            ? handleRunCommand(command)
+            : confirmAndRunCommand(command)
+        )}
       >
         {!commandPending ? <Icon size={14} aria-hidden="true" /> : null}
         {labelOf(command)}
@@ -2275,7 +2392,11 @@ export function OperateConsoleCore({
   const pauseButton = stepCommands.includes('pause') ? renderCommandButton('pause', false) : null;
   const nextStepButton =
     nextStepCommand !== null ? (
-      renderCommandButton(nextStepCommand, true)
+      renderCommandButton(
+        nextStepCommand,
+        true,
+        nextStepCommand === 'end-period' && matchInPlay && !periodExpired,
+      )
     ) : regulationEnded && penaltyShootoutEligible ? (
       <Button
         key="penalty-start"
@@ -2387,12 +2508,13 @@ export function OperateConsoleCore({
       />
     );
   };
-  // 뛰는 동안 폰·태블릿 첫 화면에는 한 줄짜리 최근 기록만 둔다 — 넓은 화면(오른쪽 열)과 끝난 경기는 전부 보여 준다.
-  const recentOnly = matchInPlay && !isDesktop;
+  // 뛰는 동안 폰 첫 화면에는 한 줄짜리 최근 기록만 둔다 — 태블릿·넓은 화면(오른쪽 열)과 끝난 경기는 전부 보여 준다.
+  const recentOnly = matchInPlay && !isTabletOrDesktop;
   const showAllRecords = (recentOnly || hasCancelledRecords(ops.liveEvents)) && ops.liveEvents.length > 0;
+  const showScheduleSingleColumn = gameState === 'SCHEDULED' && ops.liveEvents.length === 0;
   // 흰 카드 한 장. 순서(최신이 위)는 목록이 보여 주므로 제목에 적지 않는다. 링크성 버튼은 회색 글자 + › 다(파랑은 지금 할 일에만).
   const recordsSection = (
-    <section data-console-guide="history" className="rounded-[var(--radius-container)] bg-[var(--card-surface)] px-4 pb-1 pt-2">
+    <section data-console-guide="history" className="rounded-[var(--radius-container)] border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 pb-1 pt-2 md:max-h-[45vh] md:overflow-y-auto lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto">
       <div className="flex min-h-11 items-center justify-between gap-2">
         <h3 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{recentOnly ? '최근 기록' : '기록'}</h3>
         {showAllRecords ? (
@@ -2415,7 +2537,9 @@ export function OperateConsoleCore({
     <div
       className={[
         // 카드 사이는 12px(--spacing-3) 하나로 맞춘다. 넓은 화면의 두 열 사이만 24px 다.
-        'tm-content-enter mx-auto flex max-w-3xl flex-col gap-3 lg:max-w-6xl lg:grid lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-6',
+        showScheduleSingleColumn
+          ? 'tm-content-enter mx-auto flex max-w-3xl flex-col gap-3 lg:max-w-5xl'
+          : 'tm-content-enter mx-auto flex max-w-3xl flex-col gap-3 lg:max-w-6xl lg:grid lg:grid-cols-[1.6fr_1fr] lg:items-start lg:gap-6',
         // 폰에서는 고정 진행 바가 본문 끝을 가리지 않게 바 높이만큼 비운다.
         commandBar !== null ? 'pb-[calc(6rem+var(--v1-shell-safe-bottom))]' : 'pb-8',
         // 기록이 몇 줄 없을 때도 기록 격자가 진행 바 가까이에 머물게 한다(격자의 `mt-auto` 와 짝).
@@ -2445,7 +2569,11 @@ export function OperateConsoleCore({
             ) : null
           }
           stickyClass={headerTopClass}
-          overlay={<EventToasts toasts={toasts} onDismiss={dismiss} />}
+          overlay={
+            !isWide ? (
+              <EventToasts placement="overlay" toasts={toasts} onDismiss={dismiss} onPause={pause} onResume={resume} />
+            ) : undefined
+          }
         />
 
         {penaltyAnchor !== null ? (
@@ -2484,14 +2612,22 @@ export function OperateConsoleCore({
 
         {restCardVisible ? <RestTimerCard api={rest} /> : null}
 
-        {/* 폰·태블릿에서는 최근 기록이 기록 격자 바로 위에 온다. 넓은 화면에서는 오른쪽 열로 간다(아래). */}
-        {isDesktop ? null : recordsSection}
-
-        {matchInPlay ? (
-          <div className="mt-auto">
-            <RecordGrid cells={gridCells} onSelect={handleGridSelect} />
-          </div>
-        ) : null}
+        {/* 모바일(<768px)에서는 최근 기록(2줄)이 기록 격자 바로 위에 온다. 태블릿(768~1023px)에서는 긴 기록 목록이 격자를 아래로 밀지 않도록 기록 격자를 먼저 둔다. 넓은 화면(1024px+)은 오른쪽 열에 기록을 둔다. */}
+        {!isDesktop && isTabletOrDesktop ? (
+          <>
+            {matchInPlay ? <RecordGrid cells={gridCells} onSelect={handleGridSelect} /> : null}
+            {showScheduleSingleColumn ? null : recordsSection}
+          </>
+        ) : (
+          <>
+            {isDesktop || showScheduleSingleColumn ? null : recordsSection}
+            {matchInPlay ? (
+              <div className="mt-auto">
+                <RecordGrid cells={gridCells} onSelect={handleGridSelect} />
+              </div>
+            ) : null}
+          </>
+        )}
 
         {/* 출전 명단 편집은 킥오프 전에만 띄운다 — 경기가 시작되면 이 자리는 기록이 차지한다. */}
         {leaseRequired && gameState === 'SCHEDULED' && renderKickoffChecklist?.({
@@ -2507,11 +2643,11 @@ export function OperateConsoleCore({
           : null}
       </div>
 
-      {isDesktop ? recordsSection : null}
+      {isDesktop && !showScheduleSingleColumn ? recordsSection : null}
 
-      <ActionSheet
+      <RestTimerCountdown
         open={moreOpen && moreActions.length > 0}
-        title="더보기"
+        restState={rest.state}
         actions={moreActions}
         onClose={() => setMoreOpen(false)}
       />
@@ -2677,6 +2813,7 @@ export function OperateConsoleCore({
         finishing: commandBlocked,
       })}
       {confirmModal}
+      {isWide ? <EventToasts toasts={toasts} onDismiss={dismiss} onPause={pause} onResume={resume} /> : null}
     </div>
   );
 }
@@ -2704,6 +2841,38 @@ export function teammatesForSide(
   if (sideId === null) return [];
   // 선수 시트(`LineupGrid`)와 같은 명단을 봐야 한다 — 규칙이 갈리면 시트에 없는 선수가 어시스트 후보로 뜬다.
   return rosterForSide(lineups, sideId).filter((participant) => participant.id !== excludeParticipantId);
+}
+
+/** 더보기 시트가 열려 있고 쉬는 시간이 흐르는 동안만 1초마다 남은 시간을 갱신한다 — 콘솔 루트 재렌더를 막는다. */
+function RestTimerCountdown({
+  open,
+  restState,
+  actions,
+  onClose,
+}: {
+  readonly open: boolean;
+  readonly restState: RestTimerState;
+  readonly actions: readonly ActionSheetAction[];
+  readonly onClose: () => void;
+}) {
+  const [, setTick] = useState(0);
+  const isRunning = open && restState.kind === 'running';
+  useEffect(() => {
+    if (!isRunning) return;
+    const interval = setInterval(() => setTick((tick) => tick + 1), 1_000);
+    return () => clearInterval(interval);
+  }, [isRunning]);
+
+  const resolvedActions =
+    isRunning && restState.kind === 'running'
+      ? actions.map((action) =>
+          action.key === 'rest-timer'
+            ? { ...action, description: `${formatRestCountdown(Math.max(0, restState.endAtMs - Date.now()))} 남았어요` }
+            : action,
+        )
+      : actions;
+
+  return <ActionSheet open={open && resolvedActions.length > 0} title="더보기" actions={resolvedActions} onClose={onClose} />;
 }
 
 /** 다른 운영자(또는 내 다른 화면)가 쥐고 있어 보기 모드인 거부 코드. 자동 재요청하지 않는다. */

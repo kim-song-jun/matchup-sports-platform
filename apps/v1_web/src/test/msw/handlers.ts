@@ -813,6 +813,12 @@ const v1CompetitionFixturePlaces: Array<{ fixtureId: string; tournamentId: strin
   place: { name: '서울 풋살파크', address: '서울' as string | null, latitude: null, longitude: null, provider: null, providerPlaceId: null } }];
 
 export const v1MswHandlers = [
+  http.put(`${api}/admin/tournaments/:tournamentId/bracket/workbook/group-ranks`, () => HttpResponse.json({
+    status: 'error', code: 'BRACKET_WORKBOOK_REQUIRES_REAL_API', message: '조별 진출권 저장은 실제 API 연결에서 사용할 수 있어요.',
+  }, { status: 503 })),
+  ...['bracket/workbook', 'stages/workbook/preview'].map(path => http.post(`${api}/admin/tournaments/:tournamentId/${path}`, () => HttpResponse.json({
+    status: 'error', code: 'BRACKET_WORKBOOK_REQUIRES_REAL_API', message: '대진 생성과 단계 검증은 실제 API 연결에서 사용할 수 있어요.',
+  }, { status: 503 }))),
   http.get(`${api}/admin/tournaments/:tournamentId/bracket/reset-preview`, () => HttpResponse.json({
     status: 'error', code: 'BRACKET_RESET_REQUIRES_REAL_API', message: '대진 초기화는 실제 API 연결에서만 사용할 수 있어요.',
   }, { status: 503 })),
@@ -991,6 +997,8 @@ export const v1MswHandlers = [
     return ok(pageWithCounts(request, teams, teamsIgnoringSport));
   }),
   http.get(`${api}/teams/name-availability`, () => ok({ available: true })),
+  // 팀원 모집 중 팀 목록 — 기본은 비어 있다(모집 화면 테스트가 덮어쓴다). '/teams/:teamId' 보다 앞에 둔다.
+  http.get(`${api}/teams/recruiting`, () => ok({ items: [], pageInfo: { nextCursor: null, hasNext: false, totalCount: 0 } })),
   http.get(`${api}/teams/:teamId`, ({ params }) => ok(teamDetail(String(params.teamId)))),
   http.get(`${api}/teams/:teamId/competition-entries`, ({ params }) =>
     ok({ ...v1TeamCompetitionEntriesFixture, teamId: String(params.teamId) })),
@@ -1464,7 +1472,8 @@ export const v1MswHandlers = [
 
   // ── Team schedules (Task 12/13) ───────────────────────────────────────────
   http.get(`${api}/teams/:teamId/schedules`, ({ params }) => {
-    const items = params.teamId === v1ScheduleFixture.teamId ? [scheduleSummary()] : [];
+    // 서버처럼 각 줄에 내 참석 응답을 싣는다(`/me/schedule` 과 같은 값).
+    const items = params.teamId === v1ScheduleFixture.teamId ? [{ ...scheduleSummary(), myAttendanceStatus: v1MyAttendance.status }] : [];
     return ok({ items, nextCursor: null });
   }),
   http.get(`${api}/teams/:teamId/schedules/:scheduleId`, () => ok(scheduleDetail())),

@@ -298,7 +298,7 @@ the web explicitly requests `all` for its default tab.
 | `stage` | The state the card shows (one badge): `preparing` = draft (regular leagues only; a tournament draft stays hidden), `recruiting` = `open`, deadline not passed, capacity left, `recruit_closed` = stored `closed`, or `open` whose deadline passed or capacity is full, `ongoing` = in_progress, `completed` = completed. It filters on the same group rank the list order uses, so badge, filter and order cannot disagree |
 | `preferRegionId` | Floats rows in this region (a province also covers its districts) to the top of **each state group** — the group order and the order inside a group are unchanged, nothing is filtered out, and a row with no region is never preferred. The cursor of a list read this way is a different shape (`[v3, group, preference, sortAt, id]`), so a cursor must be continued with the same `preferRegionId`; a cursor of the other shape returns an empty page. The server never reads the signed-in user's activity region — the caller sends it, so one URL is one result and response caches are not shared across users. An empty value means none |
 | `sportId` | UUID, existing sport filter |
-| `teamId` | UUID. Only competitions this team is **confirmed** in (`v1_tournament_registrations.status = confirmed`); submitted, waitlisted and cancelled registrations do not count. The public surface gates above still apply. Same rule as the public league list's `teamId` (`GET /league-matches?teamId=`), so it exposes nothing the public participant list does not already show. Team detail's "참가 중인 경기 > 대회" tab uses it with `kind=tournament` |
+| `teamId` | UUID. Only competitions this team is **confirmed** in (`v1_tournament_registrations.status = confirmed`); submitted, waitlisted and cancelled registrations do not count. The public surface gates above still apply. Same rule as the public league list's `teamId` (`GET /league-matches?teamId=`), so it exposes nothing the public participant list does not already show. Team detail's "참가 중인 경기 > 대회" tab uses it with `kind=tournament`. It also drops **ended** competitions — `completed`/`cancelled`, or whose last day (`scheduledEndAt ?? scheduledAt`) is before today in KST (the last day itself still counts; undated rows stay). Past competitions live on the team's records tab |
 | `genderCategory` | mixed/male/female. A tournament or league whose gender is empty (`null` — no gender split) is not selectable here and appears only while no gender filter is set; `unspecified` was removed on 2026-11-06 and is now a 400 |
 | `format` | league/knockout/group_knockout; format is not competition kind |
 | `feeMin`, `feeMax` | integer KRW, inclusive 0–2147483647; max=0 selects free |
@@ -427,7 +427,7 @@ Admin-created tournaments require `teamCount` per tournament. The API does not t
 
 The create response returns `minMatchesPerTeam` from the saved tournament row, including `null` when no minimum is configured. Send `null` to clear a previously configured minimum; omitting the field leaves it unchanged on update.
 
-`teamFoulThreshold` (1–20 integer, optional) is the team-foul warning count: when a team's fouls in a period reach it, the operator console shows "다음부터 10m 프리킥" (notice) at that count and "10m 프리킥" for every foul beyond it — with 5, from the 6th —. Omitting it on create, or sending `null`, means the default (5, applied by the server — the column stays `NULL`); on update, omitting leaves it unchanged and `null` resets to the default. Unlike the card-suspension rules it is **not locked** once games start, so an operator can change it mid-tournament; it only changes the on-screen warning and never rewrites recorded fouls or results. The admin detail response returns the stored value (`null` = default). `GET /api/v1/games/:gameId` carries the resolved number as `teamFoulThreshold`.
+`teamFoulThreshold` (1–20 integer, optional) is the team-foul warning count: when a team's fouls in a period reach it, the operator console shows "다음부터 세컨 페널티킥" (notice) at that count and "세컨 페널티킥" for every foul beyond it — with 5, from the 6th —. Omitting it on create, or sending `null`, means the default (5, applied by the server — the column stays `NULL`); on update, omitting leaves it unchanged and `null` resets to the default. Unlike the card-suspension rules it is **not locked** once games start, so an operator can change it mid-tournament; it only changes the on-screen warning and never rewrites recorded fouls or results. The admin detail response returns the stored value (`null` = default). `GET /api/v1/games/:gameId` carries the resolved number as `teamFoulThreshold`.
 
 `showTeamFouls` (boolean, optional; 2026-11-28) decides whether the spectator match page draws the live team-foul bars (`GET /tournaments/:id/matches/:fixtureId` → `teamFouls`, see `public-records.md`). Omitting it on create means off (the column default is `FALSE` since 2026-11-30; rows created before that keep the stored value, normally `TRUE`); on update, omitting leaves it unchanged. `null` is rejected with `400` (the column is `NOT NULL`). Like the threshold it is **not locked** once games start — the operator can switch it mid-tournament; it only hides or shows the bars on the spectator page and never touches the operator console's fouls/warnings or any record. The admin detail response returns the stored value.
 
@@ -471,7 +471,7 @@ On update, `null` clears nullable bank details when the resulting `entryFee` is 
 - 공개 상세(`GET /tournaments/:id`)는 단계형 대회에 `stageTieBreakOrders: { [stageKey]: string[] }`(풀리그 단계마다 실제로 쓰는 7칸 순서)를 싣는다.
 - 저장 순위 계산(결과 확정 자동 반영·어드민 재계산)·조별 순위 미리보기·공개 「공동 n위」·12강 교차 비교가 조의 `stageKey` 로 같은 순서를 쓴다.
 
-종목 변경: `PATCH /api/v1/admin/tournaments/:tournamentId`에 현재와 다른 `sportId`를 보내면 같은 CAS 트랜잭션에서 `competitionConfigVersionId`를 새 종목의 기본 규정 버전(생성과 같은 경로, 규정을 쓰지 않는 종목은 `null`)으로 다시 연결하고, 감사 로그(`tournament.update`)의 before/after에 `sportId`·`competitionConfigVersionId`를 남긴다. 직전에 고친 경기 시간·출전 인원은 새 종목 기본값으로 돌아간다. 대진이 하나라도 있거나 상태가 `in_progress`/`completed`이면 `409 TOURNAMENT_SPORT_LOCKED`(변경 없음). 같은 종목 재전송은 pin을 건드리지 않는다. 출전 인원·교체 필드와 함께 보내면 `400 TOURNAMENT_LINEUP_SIZE_SPORT_CHANGE_CONFLICT`이므로 종목을 먼저 저장한 뒤 설정한다.
+종목 변경: 관리자 상세 응답의 `sportChangeBlockedReason`은 변경 가능하면 `null`, 제한 중이면 한국어 사유다(시작/완료 상태 또는 삭제되지 않은 경기 존재 시 제한). `PATCH /api/v1/admin/tournaments/:tournamentId`에 현재와 다른 `sportId`를 보내면 같은 CAS 트랜잭션에서 `competitionConfigVersionId`를 새 종목의 기본 규정 버전(생성과 같은 경로, 규정을 쓰지 않는 종목은 `null`)으로 다시 연결하고, 감사 로그(`tournament.update`)의 before/after에 `sportId`·`competitionConfigVersionId`를 남긴다. 직전에 고친 경기 시간·출전 인원은 새 종목 기본값으로 돌아간다. 삭제되지 않은 대진이 하나라도 있거나 상태가 `in_progress`/`completed`이면 `409 TOURNAMENT_SPORT_LOCKED`(변경 없음). 같은 종목 재전송은 pin을 건드리지 않는다. 출전 인원·교체 필드와 함께 보내면 `400 TOURNAMENT_LINEUP_SIZE_SPORT_CHANGE_CONFLICT`이므로 종목을 먼저 저장한 뒤 설정한다.
 
 `PATCH`는 변경하지 않은 `sportId`가 함께 와도 받는다(웹의 대회 정보 섹션 시트는 바뀐 칸만 보낸다). 동일 종목의 초안 재저장은 정상 저장하며, 실제 종목 변경은 존재 여부 검증 후 처리한다. 종목 ID는 원자적 CAS `updateMany`에 scalar FK로 전달한다(중첩 relation `connect`는 이 연산에서 지원하지 않는다). 같은 종목 재저장도 사용자 지정 피리어드와 최신 버전·감사로그 계약을 유지한다.
 
@@ -834,7 +834,8 @@ All team roster mutations lock the registration row and re-read `rosterLockedAt`
 
 모두 `V1AuthGuard` + `getMutationAdmin`(support 어드민 403). 대회 레인은 `league-fixture-generation:{tournamentId}` advisory lock, 정규 리그 레인은 `v1_tournaments` 행 `FOR UPDATE` + 보류 판정 — 이번 범위에서 정규 리그 자리는 만들어지지 않는다.
 
-- `POST /admin/tournaments/:tournamentId/bracket/template` — 본문 `{ kind: 'knockout' | 'group_knockout' | 'league', … , replaceExisting?: boolean }`. `knockout`: `size` 4·8·12·16, `thirdPlace`. `league`(리그 방식 대회): `teamCount` 3~20, `legs` 1·2. 한 트랜잭션(45초)에서 조·자리·빈 경기(팀 미정)·승자/패자 연결을 만든다. 응답 `{ groups, slots, fixtures, edges }`.
+- `POST /admin/tournaments/:tournamentId/bracket/template` — 본문 `{ kind: 'knockout' | 'group_knockout' | 'league', … , registrationIds?: Array<string | null>, replaceExisting?: boolean }`. `knockout`: `size` 4·8·12·16(유연 대진 `schemaVersion: 2` 는 2~64), `thirdPlace`. `league`(리그 방식 대회): `teamCount` 3~20, `legs` 1·2. 한 트랜잭션(45초)에서 조·자리·빈 경기(팀 미정)·승자/패자 연결을 만든다. 응답 `{ groups, slots, fixtures, edges }`.
+  - `schemaVersion: 2`(6강 직행 포함) 에서 `registrationIds` 를 실으면 자리 수와 같은 길이의 `(string | null)[]` 를 받으며 `null` 은 미정 자리로 남긴다(중복·미확정 팀은 422 `BRACKET_ASSIGNMENT_INVALID`). 6강 직행(`sixTeamMode: true`) 도 정원 6팀이면 확정 참가팀이 6팀 미만일 때 부분 배정·빈 대진으로 생성할 수 있다.
   - 12강은 ENTRY 자리 8 + BYE 자리 4(position 1~4 ↔ `V1TournamentByeSlot.sortOrder` 0·3·4·7), 8강 i번 홈 = BYE 자리 i · 어웨이 = 12강 i번 WINNER 연결.
   - 16강은 ENTRY 자리 16(16강 8경기, 2i-1·2i 번 승자 → 8강 i 번 홈·어웨이), BYE 자리·ByeSlot 없음. 조 이름·round 는 '16강'(phase round16).
   - `GET /admin/tournaments/:id/bracket`·공개 상세의 `groups[]` 는 `phase` enum 순서(조별 → 16강 → 12강 → 8강 → 4강 → 결승 → 3·4위전)로 나온다.
@@ -843,7 +844,7 @@ All team roster mutations lock the registration row and re-read `rosterLockedAt`
 - `PUT /admin/tournament-slots/:slotId/assignment` — 본문 `{ registrationId: uuid | null }`(null = 비우기). 응답 `{ slot: { id, kind, groupId, sourceGroupId, position, label, registrationId, teamName }, affectedTeamMatchIds }`.
   - 그 자리를 쓰는 경기(`deletedAt IS NULL AND status <> 'cancelled'`) 전부에 사이드를 반영한다. `phase = group` 조에서는 조 편성(`V1TournamentGroupTeam`)을 만들고, 교체·비우기 때 그 조의 다른 경기에 더 이상 없는 이전 팀의 편성·순위 행을 지운 뒤 순위를 다시 계산한다. 새로 만든 편성이 같은 대회의 다른 `phase = group` 조 편성과 겹치면 `409 TEAM_IN_OTHER_GROUP` — 위 한 팀 한 조 문단. BYE 자리는 `ByeSlot` ↔ `GroupTeam(isBye)` 를 전환한다(`createBye` 와 같은 의미).
   - 오류: 404 `SLOT_NOT_FOUND`, 422 `SLOT_REGISTRATION_INVALID`(다른 대회·미확정 등록), 409 `SLOT_TEAM_ALREADY_PLACED`(ENTRY·BYE 교차 포함)·`SLOT_LOCKED`(자리를 쓰는 경기 중 시작·결과 있음).
-- `POST /admin/tournaments/:tournamentId/slots/random-fill` — 본문 없음. 잠금 안에서 다시 읽은 빈 ENTRY·BYE 자리에, 아직 어느 자리에도 없는 확정 등록을 서버가 무작위로 배정한다(남는 쪽은 그대로). 응답 `{ assignments: [{ slotId, registrationId }] }`.
+- `POST /admin/tournaments/:tournamentId/slots/random-fill` — 본문 없음. 잠금 안에서 다시 읽은 미시작 빈 ENTRY·BYE 자리(`group_knockout`·`league_knockouts` 는 조별 ENTRY 자리만)에, 아직 어느 자리에도 없는 확정 등록을 서버가 무작위로 배정한다(조가 여러 개면 조마다 채워진 팀 수 차이를 최소화해 균형 배정하고, 시작·결과가 있는 경기에 물린 빈 자리는 건너뛰며 남는 쪽은 그대로 둔다). 응답 `{ assignments: [{ slotId, registrationId }] }`.
 - `PATCH /admin/fixtures/:id` 로 자리에 연결된 사이드의 팀을 바꾸면 409 `SLOT_LINKED`(일정·장소·번호 수정은 그대로).
 - `POST /admin/tournaments/:tournamentId/league/fixtures/generate` 의 `replaceExisting` 가 자리에 연결된 경기를 덮어쓰려 하면 409 `LEAGUE_SLOT_FIXTURES_USE_TEMPLATE` — 템플릿 교체를 쓴다.
 - `PATCH /admin/registrations/:registrationId/cancel`(참가 취소 요청 승인 포함)은 확정이었던 팀의 자리를 비운다. 자리를 쓰는 경기 중 시작된 것이 있으면 자리를 그대로 두고 등록만 취소한다. 팀이 보낸 취소 요청(`cancel_requested`)은 자리를 비우지 않는다 — 운영자가 승인할 때 비운다.
@@ -1156,8 +1157,9 @@ DB `format`은 호환용 `league_knockouts`를 사용하며 새 엔진 판정은
 | 경로 | 본문과 결과 |
 |---|---|
 | PUT /admin/tournaments/:id/stages/names | expectedRevision, poolKey, name, stageName?, overallRankStart?(null=해제). 경기 ID·결과를 바꾸지 않는다. 개별 KO 라운드의 사용자 지정 이름은 보존한다. |
+| PUT /admin/tournaments/:id/stages/ranks | 대회 변경 권한. `{expectedRevision,poolKey,rankVersion,registrationIds,reason}`. 공식 결과가 모두 확정된 풀리그에서 편성 참가팀 전원을 한 번씩 선택해 순위를 지정한다. 확정 순서는 공개 및 전체 순위에 반영되며 점수와 경기 기록은 보존한다. 결과나 자동 순위가 바뀌면 이전 확정은 적용하지 않는다. 시작한 후속 편성의 배정을 무효로 만드는 선택은 거절한다. |
 | PUT /admin/tournaments/:id/stages/structure | expectedRevision, plan, reason. 모집 정원 유지. 방식·정원·회전·3위전·6강 방식이 바뀐 미시작 편성만 보관 후 생성한다. 변경하지 않은 편성의 경기 ID·일정·기록은 보존한다. 연결된 후속 편성이 시작했으면409. 변경한 편성의 배정·일정·경기별 설정은 다시 입력한다. |
-| POST /admin/tournaments/:id/stages/randomize | expectedRevision. 전체 확정 참가팀이 정원과 같고 첫 단계 모든 편성이 미시작일 때 암호학적 셔플 후 일괄 배정. 자리·경기 ID 보존. |
+| POST /admin/tournaments/:id/stages/randomize | expectedRevision. 첫 단계 모든 편성이 생성·미시작이고 확정 참가팀이 1팀 이상일 때 암호학적 셔플 후 첫 단계 각 편성에 균형 일괄 배정(정원 미만이면 빈 자리는 `null` 초안으로 저장). 자리·경기 ID 보존. |
 | PUT /admin/tournaments/:id/stages/automation | expectedRevision, enabled. 자동 진출 설정 운영자도 저장하며 기존 초안·배정을 덮어쓰지 않는다. |
 | POST /admin/tournaments/:id/stages/fixtures/repair | expectedRevision, fixtureId, action(remove/restore/replay), reason. 미시작 경기 삭제·삭제 경기 복원·취소/VOID 재경기. 복원/재경기는 replacementId를 추가 반환한다. 옛 Game·이벤트·리비전은 보존하고 새 경기 ID를 사용한다. 다른 경기 ID·일정은 보존한다. 누락 경기가 있으면 편성 완료/자동 진출을 막는다. 진행된 후속 경기와 유효한 공식 결과는 보호한다. |
 | PUT /admin/tournaments/:id/stages/six-team | expectedRevision, poolKey, sourceVersion, byeRegistrationId?(null=자동), reason. 6강 공식 승자 3팀 중 결승 직행 결정. 결과 변경 후 수동 결정은 needsReview이며 새 사유로 확인한다. 시작한 후속 경기의 팀을 바꾸는 요청은409. |
@@ -1206,3 +1208,22 @@ assignment 확장: registrationIds는 자리 수만큼의 (UUID|null) 목록이�
 ### 조별 경기 팀 조합 교환
 
 `POST /admin/tournaments/:tournamentId/group-fixture-team-swap`은 대회 쓰기 권한을 확인하고 같은 조의 예정 경기 두 개의 홈·원정 등록과 슬롯 연결을 한 트랜잭션에서 교환한다. 본문은 `firstFixtureId`, `secondFixtureId`, `firstAssignment`, `secondAssignment`이다. 배정 문자열은 확인 시점의 홈 등록 ID, 원정 등록 ID, 홈 슬롯 ID, 원정 슬롯 ID를 순서대로 파이프로 연결하며 null은 빈 칸이다. 다른 조 또는 동일 경기 선택은 400, 변경된 배정이나 시작·기록된 경기는 409다. 성공 응답 data는 `{ fixtureIds: string[] }`이다.
+
+대회 생성·수정 및 관리자·공개 상세의 `finalRankingLimit`은 최종 시상대 표시 상한이다. 양의 정수는 수동 상한, null은 결선별 또는 전체 팀 시상의 가장 큰 순위(순위 시상이 없으면 3위)를 사용한다. 수정에서 생략하면 기존 값을 유지한다. 경기 결과와 순위 산정은 그대로 유지한다.
+
+## 대진표 엑셀
+
+경로는 모두 `/api/v1/admin/tournaments/:tournamentId` 기준이다. 브라우저가 XLSX를 읽고 검증한 JSON을 전송한다. 파일 업로드나 서버 파일 보관은 없다. 모든 쓰기는 담당 대회 변경 권한을 검사한다.
+
+| 메서드와 상대 경로 | 입력과 결과 |
+|---|---|
+| POST `bracket/workbook` | `{ requestId: UUID, fixtures: [{ key, phase, group, round, homeSource?, awaySource? }] }` → `{ fixtures: number }`. 일반 리그·토너먼트·조별 후 결선의 빈 대회에서 1~240경기 생성. 코드 참조는 앞선 행의 `경기코드:WINNER` 또는 `경기코드:LOSER`. |
+| POST `stages/workbook/preview` | `{ expectedRevision, plan }` → `{ fixtures, stages, pools }`. 단계형 규칙, 정원, 순위 출처 중복과 시작된 편성의 출처 변경을 검증한다. |
+| POST `stages/generate` | 기존 `expectedRevision`에 선택적 `plan`을 추가했다. plan을 보내면 빈 대회의 편성 저장과 경기 생성을 같은 트랜잭션에서 처리한다. 기존 호출은 저장된 편성을 사용한다. |
+| PUT `stages/structure` | 생성된 단계형 대회의 자리별 진출 변경은 기존 revision·변경 사유·시작 경기 검사를 사용한다. |
+
+일반 생성은 대회 잠금 후 기존 조·자리·경기를 검사한다. 동일한 요청 ID와 내용은 기존 결과를 반환한다. 같은 ID로 다른 내용을 보내면 409 `BRACKET_REQUEST_CONFLICT`, 이미 대진이 있으면 409 `BRACKET_NOT_EMPTY`, 잘못된 행·참조는 422 `WORKBOOK_FIXTURE_INVALID`다. DTO 형식 오류는 400이다. 단계형은 기존 409 `STAGE_PLAN_STALE` 및 422 `STAGE_PLAN_INVALID` 계약을 사용한다.
+
+조 간 비교는 같은 이전 단계의 풀리그만 지원한다. 경기당 승점 → 득실차 → 득점 → 적은 실점 → 낮은 페어플레이 벌점 순으로 비교한다. 경기 수가 0인 팀은 자동 선발하지 않고, 최종 동률은 기존 운영자 결정 흐름을 따른다.
+
+일반 조별리그 후 결선은 `PUT /api/v1/admin/tournaments/:id/bracket/workbook/group-ranks`에 `changes: [{slotId, expectedGroupId, expectedRank, groupId, rank}]`를 전송한다. 대회와 경기 행 잠금 안에서 미배정 GROUP_RANK 자리의 기존 출처 조·순위 조합이 보존되는지 검증하고 한 트랜잭션에서 갱신·감사한다. 변경된 원본은 409 BRACKET_RANK_STALE, 중복·누락된 진출권은 422 BRACKET_RANK_INVALID, 시작한 경기나 다른 진행 방식은 409 BRACKET_LOCKED다. 복수 결선과 6강 시드의 엑셀 입력은 기존 전용 설정·미리보기·생성 API를 사용한다.

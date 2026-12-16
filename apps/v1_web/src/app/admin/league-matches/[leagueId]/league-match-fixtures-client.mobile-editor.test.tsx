@@ -55,7 +55,7 @@ async function renderMobileConsumer() {
   render(<QueryClientProvider client={client}>{route}</QueryClientProvider>);
   await screen.findByRole('heading', { level: 1, name: '합성 모바일 리그' });
   await waitFor(() => expect(client.getQueryState(v1Keys.adminMe())?.status).toBe('success'));
-  if (mobileEditorFixture.canWrite) await screen.findByRole('button', { name: '상태 변경' });
+  await screen.findByRole('button', { name: '리그 상태 · 공개 설정' });
 }
 
 async function openMobileSchedule() {
@@ -265,8 +265,12 @@ describe('MD-QA #138 초기 모바일 consumer → 실제 편집 → HTTP 저장
       state: 'completed',
     };
     await renderMobileConsumer();
-    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '공개로 전환' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '리그 상태 · 공개 설정' }));
+    const statusMenu = await screen.findByRole('dialog', { name: '리그 상태 · 공개 설정' });
+    expect(within(statusMenu).queryByRole('button', { name: /상태 변경/ })).not.toBeInTheDocument();
+    expect(within(statusMenu).getByRole('switch', { name: /참가자에게 공개/ })).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '리그 상태 · 공개 설정' })).not.toBeInTheDocument());
     // When
     fireEvent.click(await screen.findByRole('button', { name: /모바일 리그 1주차/ }));
     // Then

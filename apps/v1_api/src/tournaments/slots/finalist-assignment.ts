@@ -64,7 +64,7 @@ export async function loadFinalistPreview(tx: Prisma.TransactionClient, tourname
   const byeRows = await tx.v1TournamentByeSlot.findMany({ where: { groupId: { in: byeGroups.map((group) => group.id) } }, orderBy: [{ groupId: 'asc' }, { sortOrder: 'asc' }] });
   const byeTeams = await tx.v1TournamentGroupTeam.findMany({ where: { groupId: { in: byeGroups.map((group) => group.id) }, isBye: true }, orderBy: [{ groupId: 'asc' }, { sortOrder: 'asc' }] });
   const targets: Target[] = [];
-  const phaseOrder = ['round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final'];
+  const phaseOrder = ['round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final'];
   const phaseOf = (groupId: string | null) => groups.find((group) => group.id === groupId)?.phase;
   const firstPhase = phaseOrder.find((phase) => details.some((fixture) => phaseOf(fixture.groupId) === phase));
   let missingLinks = false;

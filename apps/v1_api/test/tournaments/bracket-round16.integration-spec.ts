@@ -64,7 +64,7 @@ describe('16강 단계 (PostgreSQL)', () => {
     expect(row.groups.map((g) => g.phase)).toEqual(['round16', 'quarter', 'semi', 'final', 'third_place']);
   });
 
-  it('수동 연결: 8강은 16강 경기를 원천으로 받고, 단계를 건너뛰거나 거꾸로 연결하면 BRACKET_SOURCE_PHASE_INVALID', async () => {
+  it('수동 연결: 8강은 16강 경기를 원천으로 받고, 이미 연결된 원천은 BRACKET_SOURCE_ALREADY_LINKED, 순환 연결은 BRACKET_SOURCE_CYCLE', async () => {
     const { tournamentId } = await seedBracketTournament(prisma, { label: 'ko16-manual', format: 'knockout', teamCount: 0 });
     const g16 = await bracket.createGroup(user, tournamentId, { name: '16강', phase: 'round16' });
     const gq = await bracket.createGroup(user, tournamentId, { name: '8강', phase: 'quarter' });
@@ -82,9 +82,9 @@ describe('16강 단계 (PostgreSQL)', () => {
     ]));
 
     await expect(bracket.updateBracketSources(user, s1.id, { homeSourceFixtureId: r1.id }))
-      .rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_PHASE_INVALID' } });
+      .rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_ALREADY_LINKED' } });
     await expect(bracket.updateBracketSources(user, r2.id, { homeSourceFixtureId: q1.id }))
-      .rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_PHASE_INVALID' } });
+      .rejects.toMatchObject({ response: { code: 'BRACKET_SOURCE_CYCLE' } });
     expect(await prisma.v1TournamentMatchAdvancementEdge.count({ where: { tournamentId } })).toBe(2);
   });
 

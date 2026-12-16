@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { waitForOverlayHistory } from '@/lib/overlay-history';
 import { readGameResultScore } from '@/lib/game-result-score';
 import { ResultEditModal } from './result-edit-modal';
 import type {
@@ -1176,5 +1177,66 @@ describe('ResultEditModal 점수만 확정된 경기 안내 (MD-QA #94)', () => 
     const props = baseProps();
     render(<ResultEditModal {...props} base={{ ...props.base, goalEvents: [] }} lineups={[]} />);
     expect(screen.getByText(/득점 기록 없이 점수만 확정된 경기예요/)).toBeInTheDocument();
+  });
+});
+
+describe('ResultEditModal — 닫기 가드 및 참가자별 기록 접기·팀 필터', () => {
+  it('수정한 내용이 없으면 헤더 X·배경·ESC 로 즉시 닫힌다', () => {
+    const props = baseProps();
+    render(<ResultEditModal {...props} lineups={[]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: '수정을 그만둘까요?' })).toBeNull();
+  });
+
+  it('점수·참가자·사유 중 하나라도 고쳤으면 닫기(X/배경/ESC) 시 확인 모달을 거친다', async () => {
+    const props = baseProps();
+    render(<ResultEditModal {...props} lineups={[]} />);
+
+    fireEvent.change(screen.getByLabelText('사유'), { target: { value: '점수 오기 정정' } });
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+
+    const confirmDialog = await screen.findByRole('dialog', { name: '수정을 그만둘까요?' });
+    expect(props.onCancel).not.toHaveBeenCalled();
+
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: '계속 수정' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '수정을 그만둘까요?' })).toBeNull());
+    // Wait one tick after useConfirm's effect resolves waitForOverlayHistory so the dismiss guard unlocks cleanly.
+    await act(async () => {
+      await waitForOverlayHistory();
+    });
+    expect(props.onCancel).not.toHaveBeenCalled();
+
+    // 배경 클릭도 동일하게 확인 모달을 거친다.
+    const scrim = screen.getByRole('dialog', { name: '결과를 고칠까요?' }).parentElement as HTMLElement;
+    fireEvent.click(scrim);
+    const backdropConfirm = await screen.findByRole('dialog', { name: '수정을 그만둘까요?' });
+    fireEvent.click(within(backdropConfirm).getByRole('button', { name: '그만두기' }));
+    await waitFor(() => expect(props.onCancel).toHaveBeenCalledTimes(1));
+  });
+
+  it('참가자별 기록은 접기/펼치기와 홈·원정 탭 필터를 지원하고 변경 인원 배지를 보여준다', () => {
+    const lineups: GameLineup[] = [
+      lineup(HOME_SIDE_ID, [{ id: HOME_PARTICIPANT_ID, name: '김골키', jersey: 1 }]),
+      lineup(AWAY_SIDE_ID, [{ id: AWAY_PARTICIPANT_ID, name: '강아라', jersey: 7 }]),
+    ];
+    render(<ResultEditModal {...propsWithoutGoalRecords()} lineups={lineups} />);
+
+    const homeGroup = screen.getByRole('group', { name: '홈 · #1 김골키' });
+    fireEvent.change(within(homeGroup).getByLabelText('어시스트'), { target: { value: '1' } });
+    expect(screen.getByText('변경 1명')).toBeInTheDocument();
+
+    // 원정 탭으로 좁히면 원정 선수만 보인다.
+    fireEvent.click(within(screen.getByRole('tablist', { name: '참가자 팀 필터' })).getByRole('tab', { name: '원정' }));
+    expect(screen.queryByRole('group', { name: '홈 · #1 김골키' })).toBeNull();
+    expect(screen.getByRole('group', { name: '원정 · #7 강아라' })).toBeInTheDocument();
+
+    // 섹션을 접으면 참가자 목록을 가려 사유·저장 영역에 바로 닿는다.
+    const toggle = screen.getByRole('button', { name: /참가자별 기록 \(2명\)/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('group', { name: '원정 · #7 강아라' })).toBeNull();
   });
 });

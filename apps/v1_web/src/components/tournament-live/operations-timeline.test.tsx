@@ -93,8 +93,15 @@ describe('OperationsTimeline', () => {
     expect(headers[2]).toHaveTextContent('구장 담당자 이서연');
     expect(headers[2]).toHaveTextContent('14:00까지');
 
-    const stacked = screen.getByRole('row', { name: /10:30/ });
-    expect(within(stacked).getAllByRole('article')).toHaveLength(2);
+    // Continuous calendar court cells: court 2 has matches at 09:30 and two overlapping matches at 10:30 rendered side-by-side in lanes.
+    const rowHeader = screen.getByRole('rowheader');
+    expect(rowHeader).toHaveTextContent('08:00');
+    expect(rowHeader).toHaveTextContent('21:00');
+    const cells = screen.getAllByRole('cell');
+    const court2Articles = within(cells[1]).getAllByRole('article');
+    expect(court2Articles).toHaveLength(3);
+    expect(court2Articles[1].parentElement?.style.width).toContain('50%');
+    expect(court2Articles[2].parentElement?.style.left).toBe('50%');
   });
 
   it('구장 열은 카드 제목이 읽히는 최소 폭을 지키고, 모자라면 판이 가로로 밀린다', () => {
@@ -178,15 +185,22 @@ describe('OperationsTimeline', () => {
     expect(onOpenInfo).toHaveBeenCalledWith(cards[0]);
   });
 
-  it('지금 선은 지난 줄과 남은 줄 사이에 놓인다', () => {
+  it('지금 선은 오늘 날짜의 현재 시각(분 단위 위치)에 놓인다', () => {
     renderTimeline(cardsFor(items), { now: '10:15' });
 
     const separator = screen.getByRole('separator', { name: '지금 10:15' });
-    const rows = screen.getAllByRole('row');
-    const at = rows.findIndex((row) => within(row).queryByRole('separator') !== null);
-    expect(rows[at - 1]).toHaveTextContent('10:00');
-    expect(rows[at + 1]).toHaveTextContent('10:30');
     expect(separator).toBeInTheDocument();
+    // 112px/hr -> 10:15 is 135 minutes = Math.round(135 * 112 / 60) = 252px
+    expect(separator.style.top).toBe('252px');
+  });
+
+  it('24시간 전체 보기 토글을 누르면 00:00부터 23:00까지 시간 축이 확장된다', async () => {
+    const user = userEvent.setup();
+    renderTimeline(cardsFor(items));
+    expect(screen.getByRole('rowheader')).not.toHaveTextContent('00:00');
+    await user.click(screen.getByRole('button', { name: /24시간 전체 보기/ }));
+    expect(screen.getByRole('rowheader')).toHaveTextContent('00:00');
+    expect(screen.getByRole('rowheader')).toHaveTextContent('23:00');
   });
 
   it('지금 선이 없으면(오늘이 아닌 날) 그리지 않는다', () => {
@@ -194,9 +208,185 @@ describe('OperationsTimeline', () => {
     expect(screen.queryByRole('separator')).not.toBeInTheDocument();
   });
 
+  it('편집 가능 모드에서 빈 시간 칸 클릭·카드 드롭 시 30분 단위로 스냅해 콜백을 호출하고, 색 띠 클래스는 남기지 않는다', () => {
+    const onSlotClick = vi.fn();
+    const onRescheduleCard = vi.fn();
+    const cards = cardsFor(items);
+    const columns = buildFieldColumns(cards, '2026-12-20', fields, []);
+    const dayCards = cards.filter((c) => c.dayKey === '2026-12-20');
+
+    const { container } = render(
+      <OperationsTimeline
+        columns={columns}
+        cards={dayCards}
+        nowTimeLabel="10:15"
+        canQuickEdit
+        onSlotClick={onSlotClick}
+        onRescheduleCard={onRescheduleCard}
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+
+    const cell = screen.getByRole('cell', { name: '구장 1 시간표 (클릭하여 경기 배정)' });
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      right: 240,
+      bottom: 1232,
+      width: 240,
+      height: 1232,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // 112px/hr -> y=168px is 1.5h past 08:00 = 09:30
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 168 }));
+    expect(onSlotClick).toHaveBeenCalledWith({ fieldKey: 'f1', fieldName: '구장 1', timeLabel: '09:30' });
+
+    // y=280px is 2.5h past 08:00 = 10:30
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, 'clientY', { value: 280 });
+    Object.defineProperty(dropEvent, 'dataTransfer', { value: { getData: () => '9' } });
+    cell.dispatchEvent(dropEvent);
+    expect(onRescheduleCard).toHaveBeenCalledWith('9', { fieldKey: 'f1', timeLabel: '10:30' });
+
+    const offenders = [...container.querySelectorAll('*')].filter((el) => /border-l|border-r-[2-9]|inset|before:/.test(el.getAttribute('class') ?? ''));
+    expect(offenders).toHaveLength(0);
+  });
+
   it('한쪽 색 띠 클래스가 어디에도 없다', () => {
     const { container } = renderTimeline(cardsFor(items), { now: '10:15' });
     const offenders = [...container.querySelectorAll('*')].filter((el) => /border-l|border-r-[2-9]|inset|before:/.test(el.getAttribute('class') ?? ''));
     expect(offenders).toHaveLength(0);
+  });
+
+  it('20분 간격 풋살 연속 경기(09:00, 09:20, 09:40)는 겹침 레인으로 쪼개지지 않고 단일 열에 배치된다', () => {
+    const futsalItems = [
+      fx('101', 'f1', '2026-12-20T00:00:00Z'),
+      fx('102', 'f1', '2026-12-20T00:20:00Z'),
+      fx('103', 'f1', '2026-12-20T00:40:00Z'),
+    ];
+    renderTimeline(cardsFor(futsalItems));
+
+    const cells = screen.getAllByRole('cell');
+    const court1Articles = within(cells[0]).getAllByRole('article');
+    expect(court1Articles).toHaveLength(3);
+    for (const article of court1Articles) {
+      const wrapper = article.parentElement!;
+      expect(wrapper.style.left).toBe('0%');
+      expect(wrapper.style.width).toBe('calc(100% - 4px)');
+      expect(Number.parseInt(wrapper.style.height, 10)).toBeGreaterThanOrEqual(100);
+    }
+    const tops = court1Articles.map((article) => Number.parseInt(article.parentElement!.style.top, 10));
+    expect(tops[1] - tops[0]).toBeGreaterThanOrEqual(106);
+    expect(tops[2] - tops[1]).toBeGreaterThanOrEqual(106);
+  });
+
+  it('빈 칸 클릭과 드롭은 :15, :20, :45 등 5분 단위 시각도 겨냥할 수 있다', () => {
+    const onSlotClick = vi.fn();
+    const onRescheduleCard = vi.fn();
+    const cards = cardsFor(items);
+    const columns = buildFieldColumns(cards, '2026-12-20', fields, []);
+    const dayCards = cards.filter((c) => c.dayKey === '2026-12-20');
+
+    render(
+      <OperationsTimeline
+        columns={columns}
+        cards={dayCards}
+        nowTimeLabel="10:15"
+        canQuickEdit
+        onSlotClick={onSlotClick}
+        onRescheduleCard={onRescheduleCard}
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+
+    const cell = screen.getByRole('cell', { name: '구장 1 시간표 (클릭하여 경기 배정)' });
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      right: 240,
+      bottom: 1232,
+      width: 240,
+      height: 1232,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // 112px/hr -> 75 min past 08:00 = 09:15 (y=140px), 80 min past 08:00 = 09:20 (y=150px), 105 min = 09:45 (y=196px)
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 140 }));
+    expect(onSlotClick).toHaveBeenLastCalledWith({ fieldKey: 'f1', fieldName: '구장 1', timeLabel: '09:15' });
+
+    cell.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 150 }));
+    expect(onSlotClick).toHaveBeenLastCalledWith({ fieldKey: 'f1', fieldName: '구장 1', timeLabel: '09:20' });
+
+    const dropEvent = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, 'clientY', { value: 196 });
+    Object.defineProperty(dropEvent, 'dataTransfer', { value: { getData: () => '9' } });
+    cell.dispatchEvent(dropEvent);
+    expect(onRescheduleCard).toHaveBeenCalledWith('9', { fieldKey: 'f1', timeLabel: '09:45' });
+  });
+
+  it('오늘 날짜에서는 지금 시각 버튼이 보이고 누르면 현재 시각 부근으로 스크롤한다', async () => {
+    const user = userEvent.setup();
+    const { container } = renderTimeline(cardsFor(items), { now: '15:00' });
+
+    const scroller = container.querySelector('.overflow-y-auto') as HTMLDivElement;
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+
+    scroller.scrollTop = 0;
+    const btn = screen.getByRole('button', { name: '지금 시각' });
+    await user.click(btn);
+    // 15:00 - 30m = 14:30 -> 6.5h past 08:00 -> Math.round(6.5 * 112) = 728px
+    expect(scroller.scrollTop).toBe(728);
+  });
+
+  it('같은 날짜에서 백그라운드 폴링으로 경기가 추가되어 startHour가 바뀌어도 운영자 스크롤 위치를 되돌리지 않는다', () => {
+    const baseCards = cardsFor(items);
+    const columns = buildFieldColumns(baseCards, '2026-12-20', fields, []);
+    const dayCards = baseCards.filter((c) => c.dayKey === '2026-12-20');
+
+    const { container, rerender } = render(
+      <OperationsTimeline
+        columns={columns}
+        cards={dayCards}
+        nowTimeLabel="15:00"
+        dayKey="2026-12-20"
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+
+    const scroller = container.querySelector('.overflow-y-auto') as HTMLDivElement;
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+
+    // Operator manually scrolls to a specific position.
+    scroller.scrollTop = 123;
+
+    // Poll adds an earlier 06:00 match (shifts startHour from 8 to 6) on the same day.
+    const earlierCards = cardsFor([...items, fx('99', 'f1', '2026-12-19T21:00:00Z')]).filter((c) => c.dayKey === '2026-12-20');
+    rerender(
+      <OperationsTimeline
+        columns={columns}
+        cards={earlierCards}
+        nowTimeLabel="15:00"
+        dayKey="2026-12-20"
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+    expect(scroller.scrollTop).toBe(123);
+
+    // Switching dayKey resets auto-scroll for the new day.
+    rerender(
+      <OperationsTimeline
+        columns={columns}
+        cards={earlierCards}
+        nowTimeLabel="15:00"
+        dayKey="2026-12-21"
+        renderCard={(card) => <BoardCardView key={card.fixtureId} card={card} liveBase="/admin/live/t-1" consoleQuery="" onOpenInfo={() => {}} />}
+      />,
+    );
+    expect(scroller.scrollTop).not.toBe(123);
   });
 });

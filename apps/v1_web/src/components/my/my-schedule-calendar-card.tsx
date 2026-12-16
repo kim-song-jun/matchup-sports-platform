@@ -1,0 +1,180 @@
+'use client';
+
+import Link from 'next/link';
+import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { ErrorState } from '@/components/v1-ui/primitives';
+import { ChevronLeftIcon, ChevronRightIcon } from '@/components/v1-ui/icons';
+import { Legend } from '@/components/teams/team-schedule-calendar';
+import {
+  TEAM_CALENDAR_KINDS,
+  TEAM_CALENDAR_KIND_LABEL,
+  TEAM_CALENDAR_KIND_TONE,
+  WEEKDAY_LABELS,
+  addDays,
+  countsOnCalendar,
+  dayLabel,
+  groupByDate,
+  mergeTeamCalendarEntries,
+  myAnswer,
+  todayKey,
+  weekDays,
+  weekdayIndex,
+} from '@/components/teams/team-schedule-calendar.model';
+import { attendanceStatusLabel } from '@/components/team-schedules/team-schedules.view-model';
+import { TeamParticipationSkeleton } from '@/components/teams/team-detail-profile';
+import { MyScheduleMonthCard } from './my-schedule-month-card';
+import { LG_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
+import { useV1MySchedule } from '@/hooks/use-v1-api';
+import { formatKstTime } from '@/lib/date-utils';
+
+// ponytail: 한 주에 100건(서버 상한)까지. 넘는 사용자가 생기면 커서로 이어 읽는다.
+const LIMIT = 100;
+/** 이만큼 옆으로 밀면 주를 넘긴다. 그보다 짧으면 스크롤·탭의 흔들림으로 본다. */
+const SWIPE_PX = 40;
+
+const monthDay = (dateKey: string) => `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8))}`;
+
+/** 마이페이지의 일정 — 내가 속한 모든 팀의 일정(`/me/schedule`). 폰·앱은 한 주, 넓은 화면은 월 달력. */
+export function MyScheduleCalendarCard({ now }: { /** 시험용 — 오늘을 고정한다. */ now?: Date }) {
+  const wide = useMediaQuery(LG_UP_MEDIA_QUERY);
+  return wide ? <MyScheduleMonthCard now={now} /> : <MyScheduleWeek now={now} />;
+}
+
+/** 한 주 보기. 옆으로 밀거나 화살표로 주를 넘긴다. */
+function MyScheduleWeek({ now: nowProp }: { now?: Date }) {
+  const now = useMemo(() => nowProp ?? new Date(), [nowProp]);
+  const today = todayKey(now);
+  const [anchor, setAnchor] = useState(today);
+  const days = weekDays(anchor);
+  const thisWeek = days.includes(today);
+  const query = useV1MySchedule({
+    from: new Date(`${days[0]}T00:00:00+09:00`).toISOString(),
+    to: new Date(`${days[6]}T23:59:59.999+09:00`).toISOString(),
+    limit: LIMIT,
+  });
+  const items = query.data?.items;
+  const entries = useMemo(
+    () => mergeTeamCalendarEntries({ schedules: items ?? [], games: [], internalMatches: [], now }),
+    [items, now],
+  );
+  const byDate = useMemo(() => groupByDate(entries), [entries]);
+  const rows = days.flatMap((day) => byDate.get(day) ?? []);
+
+  const swipeStart = useRef<number | null>(null);
+  const move = (weeks: number) => setAnchor((current) => addDays(current, weeks * 7));
+  const onPointerUp = (event: PointerEvent) => {
+    if (swipeStart.current === null) return;
+    const dx = event.clientX - swipeStart.current;
+    swipeStart.current = null;
+    if (Math.abs(dx) > SWIPE_PX) move(dx < 0 ? 1 : -1);
+  };
+
+  const titleId = useId();
+  const helpId = useId();
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  return (
+    <section className="tm-my-block" aria-labelledby={titleId}>
+      <div className="tm-my-block-head">
+        <h2 id={titleId} className="tm-text-body-lg" aria-live="polite">
+          {thisWeek ? '이번 주 일정' : `${monthDay(days[0])} ~ ${monthDay(days[6])}`}
+        </h2>
+        <button
+          type="button"
+          className="tm-my-cal-help"
+          aria-label="내 일정 설명"
+          aria-expanded={helpOpen}
+          aria-controls={helpId}
+          onClick={() => setHelpOpen((open) => !open)}
+        >
+          ?
+        </button>
+        <Link className="tm-team-detail-more-link" href="/my/schedule" aria-label="내 일정 전체 보기">
+          더보기
+          <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
+        </Link>
+      </div>
+      {helpOpen ? (
+        <div id={helpId} className="tm-my-cal-help-panel" role="note">
+          <p className="tm-text-caption" style={{ margin: 0 }}>
+            내가 속한 모든 팀의 일정이에요. 옆으로 밀면 다른 주가 보여요. 날짜 아래 점은 일정 종류예요.
+          </p>
+          <Legend />
+        </div>
+      ) : null}
+      <div className="tm-my-week">
+        <button type="button" className="tm-my-week-arrow" aria-label="이전 주" onClick={() => move(-1)}>
+          <ChevronLeftIcon size={18} strokeWidth={2} aria-hidden="true" />
+        </button>
+        <ol
+          className="tm-my-week-strip"
+          onPointerDown={(event) => { swipeStart.current = event.clientX; }}
+          onPointerUp={onPointerUp}
+          onPointerCancel={() => { swipeStart.current = null; }}
+        >
+          {days.map((day) => {
+            const counted = (byDate.get(day) ?? []).filter(countsOnCalendar);
+            const kinds = TEAM_CALENDAR_KINDS.filter((kind) => counted.some((entry) => entry.kind === kind));
+            return (
+              <li key={day}>
+                <span className="sr-only">
+                  {`${dayLabel(day)}${day === today ? ', 오늘' : ''}, ${counted.length > 0 ? `일정 ${counted.length}개` : '일정 없음'}`}
+                </span>
+                <span className="tm-text-caption" aria-hidden="true">{WEEKDAY_LABELS[weekdayIndex(day)]}</span>
+                <span className={`tm-my-week-num tab-num${day === today ? ' is-today' : ''}`} aria-hidden="true">{Number(day.slice(8))}</span>
+                <span className="tm-team-cal-dots" aria-hidden="true">
+                  {kinds.slice(0, 3).map((kind) => (
+                    <span key={kind} className={`tm-team-cal-dot tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[kind]}`} />
+                  ))}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        <button type="button" className="tm-my-week-arrow" aria-label="다음 주" onClick={() => move(1)}>
+          <ChevronRightIcon size={18} strokeWidth={2} aria-hidden="true" />
+        </button>
+      </div>
+      {query.isLoading ? (
+        <TeamParticipationSkeleton label="내 일정 불러오는 중" />
+      ) : query.isError ? (
+        <ErrorState message="내 일정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요." onRetry={() => void query.refetch()} />
+      ) : rows.length === 0 ? (
+        <div className="tm-my-week-empty">
+          <p className="tm-text-caption" style={{ margin: 0 }}>이 주는 일정이 없어요</p>
+          {thisWeek ? null : (
+            <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" onClick={() => setAnchor(today)}>이번 주로</button>
+          )}
+        </div>
+      ) : (
+        <ul className="tm-my-rows">
+          {rows.map((entry) => {
+            const item = items?.find((row) => `schedule-${row.id}` === entry.key);
+            if (!item || !entry.dateKey || !entry.startAt) return null;
+            const cancelled = item.state === 'CANCELLED';
+            const answer = myAnswer(entry);
+            return (
+              <li key={entry.key}>
+                <Link className="tm-my-row tm-pressable" href={`/teams/${item.teamId}/schedules/${item.id}`}>
+                  <span className="tm-my-row-body">
+                    <span className="tm-text-label">
+                      {WEEKDAY_LABELS[weekdayIndex(entry.dateKey)]} {formatKstTime(entry.startAt)} · {entry.title}
+                    </span>
+                    <span className="tm-text-caption">
+                      {[
+                        item.teamName,
+                        TEAM_CALENDAR_KIND_LABEL[entry.kind],
+                        cancelled ? '취소됨' : answer ? attendanceStatusLabel(answer) : null,
+                      ].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <ChevronRightIcon size={17} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { AdminButton } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { useV1CloseLeagueRegistration, useV1OpenLeagueRegistration, useV1UpdateLeagueEntryFee } from '@/hooks/use-v1-api';
 import { formatEntryFee, formatTournamentDateTimeShort } from '@/lib/date-utils';
@@ -23,22 +24,20 @@ export type LeagueRegistrationSource = Pick<
   | 'confirmedRegistrationCount'
 >;
 
-/** 대회 상단 상태 버튼과 같은 모양(파란 채움) — 앞으로 나아가는 전이다. */
-const ACTION_BUTTON =
-  'inline-flex min-h-[var(--size-touch-min)] items-center whitespace-nowrap rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-label)] font-semibold text-white transition-colors hover:bg-blue-600 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
-
 /**
  * 리그 상단의 '접수 시작하기 / 접수 마감하기' — 대회 어드민과 같은 자리·같은 말이다(2026-10-27 사용자 선택).
  * 시작 전(초안·마감)이면 시작하기, 접수 중이면 마감하기를 그리고, 시작했거나 끝난 리그에는 없다.
+ * 헤더에 primary 라이프사이클 버튼('리그 시작하기')이 함께 있으면 accent / secondary 로 한 단계 낮춘다.
  */
-export function LeagueRegistrationActions({ leagueId, league, showToast }: {
+export function LeagueRegistrationActions({ leagueId, league, showToast, pairedWithPrimary = true }: {
   leagueId: string;
   league: LeagueRegistrationSource;
   showToast: ShowToast;
+  pairedWithPrimary?: boolean;
 }) {
   const status = league.lifecycleStatus;
-  if (status === 'draft' || status === 'closed') return <OpenRegistrationAction leagueId={leagueId} league={league} showToast={showToast} />;
-  if (status === 'open') return <CloseRegistrationAction leagueId={leagueId} league={league} showToast={showToast} />;
+  if (status === 'draft' || status === 'closed') return <OpenRegistrationAction leagueId={leagueId} league={league} showToast={showToast} pairedWithPrimary={pairedWithPrimary} />;
+  if (status === 'open') return <CloseRegistrationAction leagueId={leagueId} league={league} showToast={showToast} pairedWithPrimary={pairedWithPrimary} />;
   return null;
 }
 
@@ -46,10 +45,11 @@ function futureDeadlineLocal(iso: string | null): string {
   return iso !== null && Date.parse(iso) > Date.now() ? isoToKstDatetimeLocal(iso) : '';
 }
 
-function OpenRegistrationAction({ leagueId, league, showToast }: {
+function OpenRegistrationAction({ leagueId, league, showToast, pairedWithPrimary }: {
   leagueId: string;
   league: LeagueRegistrationSource;
   showToast: ShowToast;
+  pairedWithPrimary: boolean;
 }) {
   const deadlineId = useId();
   const noDeadlineId = useId();
@@ -120,7 +120,9 @@ function OpenRegistrationAction({ leagueId, league, showToast }: {
 
   return (
     <>
-      <button type="button" onClick={openModal} className={ACTION_BUTTON}>접수 시작하기</button>
+      <AdminButton type="button" size="md" variant={pairedWithPrimary ? 'accent' : 'primary'} onClick={openModal}>
+        접수 시작하기
+      </AdminButton>
       <ConfirmModal
         open={modalOpen}
         title="접수를 시작할까요?"
@@ -172,10 +174,11 @@ function OpenRegistrationAction({ leagueId, league, showToast }: {
   );
 }
 
-function CloseRegistrationAction({ leagueId, league, showToast }: {
+function CloseRegistrationAction({ leagueId, league, showToast, pairedWithPrimary }: {
   leagueId: string;
   league: LeagueRegistrationSource;
   showToast: ShowToast;
+  pairedWithPrimary: boolean;
 }) {
   const close = useV1CloseLeagueRegistration(leagueId);
   const [modalOpen, setModalOpen] = useState(false);
@@ -199,7 +202,14 @@ function CloseRegistrationAction({ leagueId, league, showToast }: {
 
   return (
     <>
-      <button type="button" onClick={() => { setError(null); setModalOpen(true); }} className={ACTION_BUTTON}>접수 마감하기</button>
+      <AdminButton
+        type="button"
+        size="md"
+        variant={pairedWithPrimary ? 'secondary' : 'primary'}
+        onClick={() => { setError(null); setModalOpen(true); }}
+      >
+        접수 마감하기
+      </AdminButton>
       <ConfirmModal
         open={modalOpen}
         title="접수를 마감할까요?"

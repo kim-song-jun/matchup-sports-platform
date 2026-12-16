@@ -5,13 +5,14 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { V1DataSourceProvider, liveV1DataSource } from '@/components/providers/v1-data-source';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
-import { makeDetail, makeDetailFixture, makeEntry, makeLeagueDetail, makeLeagueEntry, makeSchedule } from '@/test/msw/scoreboard-fixtures';
+import { makeDetail, makeDetailFixture, makeEntry, makeGroup, makeLeagueDetail, makeLeagueEntry, makeSchedule } from '@/test/msw/scoreboard-fixtures';
 import { createScoreboardBackend } from '@/test/msw/scoreboard-handlers';
 import { SB_NOW_MS } from '@/test/scoreboard-fake-clock';
 import type { V1TournamentDetail } from '@/types/api';
 import type { V1LeagueFixture } from '@/types/league-match';
 import { SCOREBOARD_TIMING } from './scoreboard-constants';
-import { ScoreboardEntry, entryFieldOptions, shouldShowScoreboardEntry } from './scoreboard-entry';
+import { ScoreboardEntry, ScoreboardEntryButton, entryFieldOptions, shouldShowScoreboardEntry } from './scoreboard-entry';
+import type { ScoreboardScopeDetail } from './scoreboard-model';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
@@ -193,7 +194,7 @@ describe('ScoreboardEntry — 고르기 창', () => {
     Reflect.deleteProperty(navigator, 'clipboard');
   });
 
-  function renderEntry(detail: V1TournamentDetail) {
+  function renderEntry(detail: V1TournamentDetail & Pick<ScoreboardScopeDetail, 'scoreboardDisplayOptions'>) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
       <QueryClientProvider client={queryClient}>
@@ -201,8 +202,11 @@ describe('ScoreboardEntry — 고르기 창', () => {
       </QueryClientProvider>,
     );
   }
-  function serve(entries: readonly PublicScheduleEntry[], detail: V1TournamentDetail = tournament()) {
-    const backend = createScoreboardBackend({ detail, schedule: makeSchedule(entries) });
+  function serve(
+    entries: readonly PublicScheduleEntry[],
+    detail: V1TournamentDetail & Pick<ScoreboardScopeDetail, 'scoreboardDisplayOptions'> = tournament(),
+  ) {
+    const backend = createScoreboardBackend({ detail: detail as V1TournamentDetail, schedule: makeSchedule(entries) });
     server.use(...backend.handlers);
     return backend;
   }
@@ -428,5 +432,182 @@ describe('ScoreboardEntry — 고르기 창', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '주소 복사' }));
     await waitFor(() => expect(screen.getByText(/주소를 복사하지 못했어요/)).toBeInTheDocument());
+  });
+
+  it('ScoreboardEntryButton은 전광판 설정 시트를 열고 이동 링크를 만든다', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <V1DataSourceProvider source={liveV1DataSource}>
+          <ScoreboardEntryButton tournamentId="t1" />
+        </V1DataSourceProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
+    const dialog = screen.getByRole('dialog', { name: '전체 화면 보기' });
+    expect(dialog).toBeInTheDocument();
+    await screen.findByRole('option', { name: 'A구장' });
+    expect(within(dialog).getByRole('link', { name: /새 창으로 열기/ })).toHaveAttribute('href', '/tournaments/t1/scoreboard');
+  });
+
+  it('ScoreboardEntryButton defaultField를 주면 한 구장 크게 선택 시 해당 구장이 기본 선택된다', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 }), fieldEntry('B구장', { scheduledAt: TODAY_10 })]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <V1DataSourceProvider source={liveV1DataSource}>
+          <ScoreboardEntryButton tournamentId="t1" defaultField="B구장" />
+        </V1DataSourceProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
+    await screen.findByRole('option', { name: 'B구장' });
+    pickMode(/한 구장/);
+    expect(screen.getByRole('combobox', { name: '구장' })).toHaveValue('B구장');
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard?mode=a&field=B%EA%B5%AC%EC%9E%A5');
+  });
+
+  it('표시 항목 체크를 끄면 hide 파라미터가 주소와 새 창 링크에 반영되고, 모두 켜면 기본 주소가 유지된다', async () => {
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
+    renderEntry(tournament());
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+
+    const foulsToggle = screen.getByRole('checkbox', { name: '팀 파울' });
+    const cardsToggle = screen.getByRole('checkbox', { name: '경고 · 퇴장' });
+    expect(foulsToggle).toBeChecked();
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
+
+    fireEvent.click(foulsToggle);
+    fireEvent.click(cardsToggle);
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard?hide=fouls%2Ccards');
+
+    fireEvent.click(foulsToggle);
+    fireEvent.click(cardsToggle);
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
+    expect(screen.getByText('이 대회에서 공개하는 항목만 고를 수 있어요')).toBeInTheDocument();
+  });
+
+  it('축구 조별리그 대회는 팀 파울을 빼고, 결선 토너먼트만 있으면 순위 · 골득실을 뺀다', async () => {
+    const soccerGroup = tournament({
+      sport: { code: 'soccer', name: '축구' },
+      groups: [makeGroup({ phase: 'group' })],
+    });
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], soccerGroup);
+    const view = renderEntry(soccerGroup);
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+
+    expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: '경고 · 퇴장' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '득점자' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '경기 시계' })).toBeInTheDocument();
+    view.unmount();
+
+    const knockoutOnly = tournament({
+      groups: [makeGroup({ id: 'qf', name: '8강', phase: 'quarter' })],
+    });
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], knockoutOnly);
+    renderEntry(knockoutOnly);
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+
+    expect(screen.queryByRole('checkbox', { name: '순위 · 골득실' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: '팀 파울' })).toBeInTheDocument();
+  });
+
+  it('ScoreboardEntryButton도 대회 상세를 받아 공개하는 표시 항목만 걸러 보여 준다', async () => {
+    const soccerDetail = tournament({
+      sport: { code: 'soccer', name: '축구' },
+      groups: [makeGroup({ phase: 'group' })],
+    });
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], soccerDetail);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <V1DataSourceProvider source={liveV1DataSource}>
+          <ScoreboardEntryButton tournamentId="t1" />
+        </V1DataSourceProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
+    await screen.findByRole('option', { name: 'A구장' });
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull());
+    expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
+  });
+
+  it('진행 중·끝난 경기의 점수가 모두 비공개면 점수·시계 의존 표시 항목을 숨긴다', async () => {
+    const groupDetail = tournament({ groups: [makeGroup({ phase: 'group' })] });
+    serve([fieldEntry('A구장', { status: 'live', scoreStatus: 'unavailable', score: null, clock: null })], groupDetail);
+    renderEntry(groupDetail);
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+
+    expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '경고 · 퇴장' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '득점자' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '경기 시계' })).toBeNull();
+  });
+
+  it('운영자 표시 설정에서 일부 항목이 꺼져 있으면 해당 칩을 숨기고 URL hide 에도 넣지 않는다', async () => {
+    const restricted = {
+      ...tournament({ groups: [makeGroup({ phase: 'group' })] }),
+      scoreboardDisplayOptions: { fouls: false, cards: false },
+    };
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], restricted);
+    renderEntry(restricted);
+    openSheet();
+    await screen.findByRole('option', { name: 'A구장' });
+
+    expect(screen.getByRole('checkbox', { name: '순위 · 골득실' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: '경고 · 퇴장' })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: '득점자' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '경기 시계' })).toBeInTheDocument();
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: '득점자' }));
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard?hide=scorers');
+  });
+
+  it('운영자 표시 설정이 모두 꺼져 있으면 빈 칩 목록 대신 안내 문구를 보여 주고 기본 점수판 주소를 유지한다', async () => {
+    const allDisabled = {
+      ...tournament({ groups: [makeGroup({ phase: 'group' })] }),
+      scoreboardDisplayOptions: { standing: false, fouls: false, cards: false, scorers: false, clock: false },
+    };
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], allDisabled);
+    renderEntry(allDisabled);
+    openSheet();
+    const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
+    await screen.findByRole('option', { name: 'A구장' });
+
+    expect(within(dialog).queryAllByRole('checkbox')).toHaveLength(0);
+    expect(dialog.querySelector('[class*="optionChips"]')).toBeNull();
+    expect(within(dialog).getByText('운영자가 추가 표시 항목을 꺼 두었어요. 기본 점수판만 표시돼요.')).toBeInTheDocument();
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
+  });
+
+  it('ScoreboardEntryButton 이 조회한 상세에 따라 칩과 hide 파라미터가 정리된다', async () => {
+    const restricted = {
+      ...tournament({ groups: [makeGroup({ phase: 'group' })] }),
+      scoreboardDisplayOptions: { fouls: false, cards: false },
+    };
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })], restricted);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <V1DataSourceProvider source={liveV1DataSource}>
+          <ScoreboardEntryButton tournamentId="t1" />
+        </V1DataSourceProvider>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '전체 화면 보기' }));
+    await screen.findByRole('option', { name: 'A구장' });
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: '팀 파울' })).toBeNull());
+    expect(screen.queryByRole('checkbox', { name: '경고 · 퇴장' })).toBeNull();
+    expect(openLink().getAttribute('href')).toBe('/tournaments/t1/scoreboard');
   });
 });

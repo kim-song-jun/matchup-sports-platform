@@ -57,7 +57,7 @@ interface RulesDraft {
   yellowLimit: string;
   redSuspension: string;
   teamFoulThreshold: string;
-  /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지 — 구버전 응답(필드 없음)은 켜짐으로 읽는다. */
+  /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지 — 기본값은 꺼짐(false). */
   showTeamFouls: boolean;
 }
 
@@ -396,6 +396,12 @@ export const rulesSection: InfoSectionDefinition = {
       value: `팀 파울 ${resolveTeamFoulThreshold(tournament.teamFoulThreshold)}개`,
       ...(tournament.teamFoulThreshold == null ? { badge: DEFAULT_BADGE } : {}),
       note: suspension.length > 0 ? `${suspension.join(' · ')} 출전정지` : '경고 누적·퇴장 출전정지는 정하지 않았어요.',
+    });
+    rows.push({
+      key: 'showTeamFouls',
+      label: '관전 화면 팀 파울',
+      value: tournament.showTeamFouls ? '보여줌' : '숨김',
+      ...(!tournament.showTeamFouls ? { badge: DEFAULT_BADGE } : {}),
     });
     return rows;
   },

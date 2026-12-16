@@ -70,6 +70,11 @@ function ScheduleForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormPro
       if (draft.scheduledAt && draft.scheduledEndAt && draft.scheduledEndAt < draft.scheduledAt) {
         return fail(ids.scheduledEndAt, '대회 종료가 시작보다 빠를 수 없어요.');
       }
+      const registrationTouched =
+        draft.registrationDeadlineAt !== initial.registrationDeadlineAt || draft.scheduledAt !== initial.scheduledAt;
+      if (registrationTouched && draft.registrationDeadlineAt && draft.scheduledAt && draft.registrationDeadlineAt > draft.scheduledAt) {
+        return fail(ids.registrationDeadlineAt, '신청 마감은 대회 시작과 같거나 그 이전이어야 해요.');
+      }
       // 서버와 같은 범위 — 두 마감 중 하나를 바꿀 때만 본다. 순서가 어긋난 채 만들어진 대회의 다른 칸 수정은 막지 않는다.
       const deadlineTouched =
         draft.registrationDeadlineAt !== initial.registrationDeadlineAt || draft.rosterDeadlineAt !== initial.rosterDeadlineAt;
@@ -122,6 +127,8 @@ function ScheduleForm({ base, disabled, ref, onDirtyChange }: InfoSectionFormPro
             value={draft.registrationDeadlineAt}
             onChange={(value) => set('registrationDeadlineAt', value)}
             disabled={disabled}
+            hint={base.status === 'draft' && isPast(base.registrationDeadlineAt) ? '지남 — 접수를 시작하려면 신청 마감을 지금 이후로 바꿔 주세요.' : undefined}
+            error={errorFor(ids.registrationDeadlineAt)}
           />
           <TournamentDatetimeField
             id={ids.rosterDeadlineAt}
@@ -184,6 +191,9 @@ export const scheduleSection: InfoSectionDefinition = {
         label: '신청 마감',
         value: tournament.registrationDeadlineAt ? formatDate(tournament.registrationDeadlineAt) : UNSET,
         ...badgeIf('registration-deadline'),
+        ...(tournament.status === 'draft' && isPast(tournament.registrationDeadlineAt)
+          ? { note: '지남 — 접수를 시작하려면 신청 마감을 지금 이후로 바꿔 주세요' }
+          : {}),
       },
       {
         key: 'rosterDeadlineAt',

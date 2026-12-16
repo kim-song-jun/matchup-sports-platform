@@ -25,10 +25,16 @@ import { rankOrderSeeds, savedStandingsSnapshot, savedTiePicks, standingOrder, s
 import { crossSeedGroups, validateTiePicks } from './multi-finals-tie-picks';
 
 type Tx = Prisma.TransactionClient;
-type Config = { groups: Array<{ id: string; name: string; capacity: number; legs: 1 | 2; registrationIds?: string[] }>; finals: NamedFinalDto[]; nextColorIndex?: number };
+type Config = { groups: Array<{ id: string; name: string; capacity: number; legs: 1 | 2; registrationIds?: Array<string | null> }>; finals: NamedFinalDto[]; nextColorIndex?: number };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const stale = () => new ConflictException({ code: 'MULTI_FINAL_STALE', message: '설정이나 경기 상태가 바뀌었어요. 다시 불러와 주세요.' });
 const options = { timeout: 45_000, maxWait: 5_000 };
+
+function trimTrailingNulls(ids: ReadonlyArray<string | null>): Array<string | null> {
+  let end = ids.length;
+  while (end > 0 && ids[end - 1] === null) end -= 1;
+  return ids.slice(0, end);
+}
 
 @Injectable()
 export class MultiFinalsService {
@@ -133,9 +139,9 @@ export class MultiFinalsService {
     return { revision: tournament.multiFinalsRevision, groups: config.groups.map(g => {
       const groupEntries = entries.filter(entry => entry.groupId === g.id);
       const members = assignments.filter(a => a.groupId === g.id).map(a => a.registrationId);
-      return { ...g, registrationIds: groupEntries.length
-        ? groupEntries.flatMap(entry => entry.registrationId === null ? [] : [entry.registrationId])
-        : g.registrationIds?.filter(id => members.includes(id)) ?? members };
+      return { ...g, registrationIds: trimTrailingNulls(groupEntries.length
+        ? groupEntries.map(entry => entry.registrationId)
+        : g.registrationIds?.map(id => (id !== null && members.includes(id) ? id : null)) ?? members) };
     }), finals, registrations, generated, fixtureCount, preliminaryFixtureCount, groupStandings };
   }
   async get(user: V1AuthUser, id: string) {
@@ -159,7 +165,14 @@ export class MultiFinalsService {
       if (editing && !tournament.multiFinals) throw stale();
       if (!tournament.competitionConfigVersionId) throw new ConflictException({ code: 'COMPETITION_CONFIG_REQUIRED', message: '대회 경기 규칙을 먼저 저장해 주세요.' });
       const confirmed = new Set((await this.confirmed(tx, id)).map(r => r.id)); this.assertTeams(dto.finals, confirmed);
-      for (const group of dto.groups) for (const reg of group.registrationIds ?? []) if (!confirmed.has(reg)) invalidMultiFinal('이 대회의 확정 참가팀만 선택할 수 있어요.');
+      for (const group of dto.groups) {
+        if ((group.registrationIds?.length ?? 0) > group.capacity) invalidMultiFinal('조 정원을 초과해서 팀을 배정할 수 없어요.');
+        for (const reg of group.registrationIds ?? []) {
+          if (reg !== null && !confirmed.has(reg)) invalidMultiFinal('이 대회의 확정 참가팀만 선택할 수 있어요.');
+        }
+      }
+      const allSelected = dto.groups.flatMap(g => (g.registrationIds ?? []).filter((id): id is string => id !== null));
+      if (new Set(allSelected).size !== allSelected.length) invalidMultiFinal('확정 참가팀을 중복 없이 선택해 주세요.');
       // Resolve identities before any teardown so a stale or duplicate id fails without destructive work.
       const colored = reconcileFinalColors(this.config(tournament.multiFinals), finals.map(f => ({ ...f, name: f.name.trim() })));
       if (editing) {
@@ -176,7 +189,11 @@ export class MultiFinalsService {
         for (const group of oldGroups) await deleteTournamentGroupInTx(tx, admin, group.id);
       }
       const materialized = await this.templates.materialize(tx, admin, { ...tournament, competitionConfigVersionId: tournament.competitionConfigVersionId! }, plan);
-      const assignments = dto.groups.flatMap((g, i) => (g.registrationIds ?? []).map((registrationId, j) => ({ slotId: materialized.slotIds.get(`${i}:${j}`)!, registrationId })));
+      const assignments = dto.groups.flatMap((g, i) =>
+        (g.registrationIds ?? []).flatMap((registrationId, j) =>
+          registrationId === null ? [] : [{ slotId: materialized.slotIds.get(`${i}:${j}`)!, registrationId }],
+        ),
+      );
       if (assignments.length) await assignSlotsBatchInTx(tx, { admin, adminContext: this.admins, games: this.games }, assignments);
       const config: Config = { groups: dto.groups.map((g, i) => ({ id: materialized.groupIds.get(String(i))!, name: g.name.trim(), capacity: g.capacity, legs: g.legs })),
         finals: colored.finals.map(f => ({ ...f, rules: f.rules.map(rule => ({ ...rule, groupId: materialized.groupIds.get(rule.groupId)! })) })), nextColorIndex: colored.nextColorIndex };

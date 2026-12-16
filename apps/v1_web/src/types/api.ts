@@ -974,6 +974,32 @@ export type V1Team = {
   };
   viewerRole?: string;
   viewerJoinState?: string;
+  /** 팀원 모집 중이면 그 요약, 아니면 null. 값이 없는 옛 응답(undefined)도 '모집 안 함'으로 읽는다. */
+  recruitment?: V1TeamRecruitmentSummary | null;
+};
+
+/** GET /teams/recruiting 항목 — 팀 목록 항목에 '내 포지션을 구하는지'가 붙는다. */
+export type V1RecruitingTeam = V1Team & {
+  recruitment: (V1TeamRecruitmentSummary & { myPositionMatch: boolean }) | null;
+};
+
+export type V1RecruitingSort = 'my_position' | 'ending_soon' | 'recent';
+
+/** GET /teams/recruiting 쿼리. positions·preferPositions 는 쉼표로 잇는다. */
+export type V1RecruitingTeamsQuery = {
+  sportId?: string;
+  regionId?: string;
+  positions?: string;
+  deadline?: 'within_7_days';
+  sort?: V1RecruitingSort;
+  preferPositions?: string;
+  preferRegionId?: string;
+  limit?: number;
+};
+
+export type V1RecruitingTeamsPage = {
+  items: V1RecruitingTeam[];
+  pageInfo: { nextCursor: string | null; hasNext: boolean; totalCount: number };
 };
 
 export type V1MyTeam = {
@@ -1073,6 +1099,8 @@ export type V1TeamDetail = {
   recentMatchCount?: number;
   /** 팀을 만든 시각(ISO). 3개월 미만이면 화면이 '신생팀' 배지를 단다. 옛 응답에는 없을 수 있다. */
   createdAt?: string;
+  /** 지금 열린 팀원 모집. 꺼져 있거나 끝났으면 null 이다. 옛 응답에는 없을 수 있다. */
+  recruitment?: V1TeamRecruitmentSummary | null;
   trust: {
     trustState: TrustState;
     score: number | null;
@@ -1090,6 +1118,39 @@ export type V1TeamDetail = {
    * 누구에게나 비회원 형태라 운영 화면이 닫힌다. `canRestore` 는 팀장이 해체한 팀의 팀장에게 30일 안만 true.
    */
   dissolution?: V1TeamDissolutionInfo | null;
+};
+
+/** 팀 상세·목록에 실리는 열린 모집. positions 가 비어 있으면 '포지션 무관'이다. */
+export type V1TeamRecruitmentSummary = {
+  positions: string[];
+  message: string | null;
+  startedAt: string;
+  endsAt: string;
+};
+
+/** 모집을 켤 수 없는 이유 — 정원 마감·가입 닫힘·활동 중이 아닌 팀. */
+export type V1TeamRecruitmentLockReason = 'TEAM_FULL' | 'JOIN_CLOSED' | 'TEAM_NOT_ACTIVE';
+
+/** GET·POST·PATCH /teams/:teamId/recruitment(·/extend·/close) — 운영진의 모집 설정 시트가 읽는 값. */
+export type V1TeamRecruitmentManager = {
+  teamId: string;
+  status: 'open' | 'closed';
+  lockedReason: V1TeamRecruitmentLockReason | null;
+  /** 꺼져 있어도 지난번 포지션·문구가 남아 있다(다시 켤 때 채워 둔다). */
+  positions: string[];
+  message: string | null;
+  startedAt: string | null;
+  endsAt: string | null;
+  closedAt: string | null;
+  closedReason: string | null;
+  /** 이 종목의 포지션. 비어 있으면 포지션 칸을 그리지 않는다. */
+  positionOptions: Array<{ code: string; label: string; goalkeeper: boolean }>;
+  pendingJoinApplicationCount: number;
+};
+
+export type V1SaveTeamRecruitmentPayload = {
+  positions: string[];
+  message: string | null;
 };
 
 export type V1TeamDissolutionInfo = {
@@ -1386,8 +1447,16 @@ export type V1TeamScheduleSummary = {
   waitlistedCount: number;
 };
 
+/**
+ * `GET /teams/:teamId/schedules` 의 한 줄 — 요약에 **내 참석 응답**을 더한다(`/me/schedules` 와 같은 뜻).
+ * 응답하지 않았거나 로그아웃·비회원이면 null. 옛 서버(배포 중간)는 필드를 안 보내므로 optional 로 둔다.
+ */
+export type V1TeamScheduleListItem = V1TeamScheduleSummary & {
+  myAttendanceStatus?: V1AttendanceStatus | null;
+};
+
 export type V1TeamSchedulesPage = {
-  items: V1TeamScheduleSummary[];
+  items: V1TeamScheduleListItem[];
   nextCursor: string | null;
 };
 
@@ -3718,6 +3787,12 @@ export type V1AdminOpsSummary = {
 export type V1AdminMonitoringSummary = {
   /** 최근 24시간에 활동한 에러 그룹 수(lastSeenAt 기준, 발생 총량 아님). */
   errorsLast24h: number;
+  server5xxToday: number;
+  recentServer5xx: { start: string; count: number }[];
+  server5xxTrend: { hour: string; count: number }[];
+  topServer5xxRoutes: { route: string | null; count: number }[];
+  lastServerErrorAt: string | null;
+  lastClientErrorAt: string | null;
   /** 미확인(acknowledgedAt null) 웹 푸시 실패 누적. */
   pushUnacked: number;
   /** 미확인 SMS·인증 실패 누적. */
@@ -3769,11 +3844,14 @@ export type V1AdminErrorLogListItem = {
   message: string;
   occurrenceCount: number;
   releaseSha: string | null;
+  latestReleaseSha: string | null;
+  newInCurrentRelease: boolean;
   firstSeenAt: string;
   lastSeenAt: string;
 };
 
 export type V1AdminErrorLogDetail = V1AdminErrorLogListItem & {
+  requestSamples: { id: string; at: string }[];
   stack: string | null;
   requestBody: unknown;
   requestHeaders: unknown;
@@ -4000,7 +4078,7 @@ export type V1PlayerEligibilityStatus = 'non_pro' | 'pro' | 'needs_review';
  */
 export type V1PlayerEligibilityMethod = 'joinkfa' | 'certificate' | 'self_presented' | 'self_declared' | 'other';
 
-export type V1TournamentGroupPhase = 'group' | 'round64' | 'round32' | 'round16' | 'round12' | 'quarter' | 'semi' | 'final' | 'third_place';
+export type V1TournamentGroupPhase = 'group' | 'round128' | 'round64' | 'round32' | 'round16' | 'round12' | 'quarter' | 'semi' | 'final' | 'third_place';
 
 export type V1AnnouncementAudience =
   | 'public'
@@ -4120,6 +4198,15 @@ export type V1StageTieBreakView = {
   stages: V1StageTieBreakItem[];
 };
 
+/** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. 생략된 키는 허용(`true`), null·미설정은 모두 허용이다. */
+export type V1ScoreboardDisplayOptions = {
+  standing?: boolean;
+  fouls?: boolean;
+  cards?: boolean;
+  scorers?: boolean;
+  clock?: boolean;
+};
+
 /** Serialized by TournamentsAdminService.serialize — admin view (includes bank / player range) */
 export type V1Tournament = {
   sixTeamMode?: boolean;
@@ -4128,6 +4215,8 @@ export type V1Tournament = {
   canRevertStart?: boolean;
   /** 관리자 상세 응답: null이면 형식 변경 가능. */
   formatChangeBlockedReason?: string | null;
+  /** 관리자 상세 응답: null이면 종목 변경 가능. */
+  sportChangeBlockedReason?: string | null;
   /** 지금 쓰는 동점 순서(항상 7칸). 안 고른 대회는 기본 순서다. */
   tieBreakOrder: V1TournamentTieBreakOrder;
   /** 관리자 상세 응답: null이면 동점 순서 변경 가능, 이 순서를 상속한 단계에 확정 결과가 있으면 한국어 사유. */
@@ -4209,6 +4298,7 @@ export type V1Tournament = {
   entryFee: number;
   prizePool: number | null;
   prizeSummary: string | null;
+  finalRankingLimit?: number | null;
   prizeBreakdown: string | null;
   promoHomeEnabled: boolean;
   promoHomeTitle: string | null;
@@ -4241,6 +4331,8 @@ export type V1Tournament = {
   teamFoulThreshold?: number | null;
   /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 구버전 응답에는 없다(없으면 켜짐으로 본다). */
   showTeamFouls?: boolean;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. null·생략은 모두 허용(기본값)이다. */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   rulesText: string | null;
   refundPolicyText: string | null;
   registrationCount: number;
@@ -4537,6 +4629,7 @@ export type V1TournamentDetail = {
   entryFeeConfigured: boolean;
   prizePool: number | null;
   prizeSummary: string | null;
+  finalRankingLimit?: number | null;
   prizeBreakdown: string | null;
   promoHomeEnabled: boolean;
   promoHomeTitle: string | null;
@@ -4567,6 +4660,8 @@ export type V1TournamentDetail = {
   teamFoulThreshold?: number | null;
   /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 구버전 응답에는 없다(없으면 켜짐으로 본다). */
   showTeamFouls?: boolean;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. null·생략은 모두 허용(기본값)이다. */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   rulesText: string | null;
   refundPolicyText: string | null;
   confirmedCount: number;
@@ -4994,7 +5089,7 @@ export type FlexibleBracketInput = {
   sixTeamMode?: boolean;
   schemaVersion: 2; kind: 'knockout' | 'group_knockout'; size?: number; participantCount: number;
   groups?: { name: string; capacity: number; advanceCount: number; legs?: 1 | 2 }[];
-  legs?: 1 | 2; thirdPlace: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: string[];
+  legs?: 1 | 2; thirdPlace: boolean; drawSeed: number; seedPolicy: 'random' | 'seeded'; registrationIds?: Array<string | null>;
 };
 export type FlexibleBracketPreview = {
   warnings?: string[];
@@ -5251,6 +5346,7 @@ export type V1CreateTournamentPayload = {
   /** 리그 대회에서 각 팀이 보장받아야 할 최소 경기 수. null은 저장된 제한을 지운다. */
   minMatchesPerTeam?: number | null;
   entryFee?: number;
+  finalRankingLimit?: number | null;
   prizePool?: number | null;
   prizeSummary?: string | null;
   prizeBreakdown?: string | null;
@@ -5285,6 +5381,8 @@ export type V1CreateTournamentPayload = {
   teamFoulThreshold?: number | null;
   /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지. 생략 = 생성 시 켜짐, 수정 시 유지. */
   showTeamFouls?: boolean;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. 생략·null = 모두 허용(기본값). */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   rulesText?: string | null;
   refundPolicyText?: string | null;
 };
@@ -5322,6 +5420,8 @@ export type V1UpdateTournamentPayload = Omit<
   bankHolder?: string | null;
   rulesText?: string | null;
   refundPolicyText?: string | null;
+  /** 전광판(전체 화면 보기)에서 관전자에게 허용할 표시 항목. 생략·null = 모두 허용(기본값). */
+  scoreboardDisplayOptions?: V1ScoreboardDisplayOptions | null;
   /** 동시 편집 CAS — 폼을 불러온 시점 V1Tournament.updatedAt을 그대로 되돌려 보낸다. */
   expectedVersion: string;
 };
@@ -5961,4 +6061,96 @@ export interface V1CreateBracketByePayload {
   registrationId?: string | null;
   /** Zero-based insertion position among matches and byes. */
   sortOrder: number;
+}
+
+/** `GET /teams/:teamId/dues` — 회비 탭 요약. 시작 전이면 `setting` 이 null 이다. */
+export interface V1TeamDuesOverview {
+  teamId: string;
+  started: boolean;
+  /** 팀 정보에 적어 둔 월 회비(원). 시작 전 회원 화면의 「월 회비」 한 줄. */
+  membershipFee: number | null;
+  viewer: {
+    role: 'owner' | 'manager' | 'member';
+    isTreasurer: boolean;
+    /** 시작 전 팀장만 true. */
+    canStart: boolean;
+    /** 시작 뒤 팀장·총무만 true. 매니저는 보기만 한다. */
+    canManage: boolean;
+  };
+  setting: {
+    monthlyAmount: number;
+    /** 1~31. 31 은 「말일」이고 짧은 달은 그 달 마지막 날로 센다. */
+    dueDay: number;
+    bankName: string;
+    accountNumber: string;
+    accountHolder: string;
+    openingBalance: number;
+    treasurer: { userId: string; displayName: string } | null;
+    /** KST "YYYY-MM" — 회비를 걷기 시작한 달. */
+    firstPeriod: string;
+    startedAt: string;
+  } | null;
+  /** 내 회비 — 시작 뒤 팀원 누구나. 시작 전이면 null. */
+  me: V1TeamDuesMine | null;
+  /** 이번 달 납부 현황 — 팀장·총무(canManage)만. 그 밖에는 null. */
+  board: V1TeamDuesBoard | null;
+}
+
+/** 회비 납부 상태 — 미납 · 입금 확인 대기(회원이 「이체했어요」) · 납부 완료(팀장·총무 확인). */
+export type V1TeamDuesBillStatus = 'unpaid' | 'reported' | 'paid';
+
+export interface V1TeamDuesMine {
+  /** 이번 달(KST) 내 청구. 이번 달에 팀에 없었으면 null. */
+  current: {
+    billId: string;
+    /** KST "YYYY-MM". */
+    period: string;
+    amount: number;
+    /** KST "YYYY-MM-DD". */
+    dueDate: string;
+    status: V1TeamDuesBillStatus;
+    reportedAt: string | null;
+    paidAt: string | null;
+  } | null;
+  /** 이번 달까지 최근 6달(오래된 달부터). `none` = 회비 관리 전이거나 팀에 들어오기 전. */
+  history: Array<{ period: string; status: V1TeamDuesBillStatus | 'none' }>;
+}
+
+export interface V1TeamDuesBoardBill {
+  billId: string;
+  userId: string;
+  displayName: string;
+  profileImageUrl: string | null;
+  status: V1TeamDuesBillStatus;
+  reportedAt: string | null;
+  paidAt: string | null;
+  confirmedByName: string | null;
+  isViewer: boolean;
+}
+
+export interface V1TeamDuesBoard {
+  period: string;
+  amount: number;
+  dueDate: string;
+  counts: Record<V1TeamDuesBillStatus, number>;
+  /** 납부 완료 합계(원). */
+  collected: number;
+  /** 이번 달에 걷을 돈 전체(원). 팀을 떠난 사람의 미납은 빠진다. */
+  expected: number;
+  /** 확인 대기(이체한 순) → 미납(이름순) → 납부 완료(최근 확인 순). */
+  bills: V1TeamDuesBoardBill[];
+}
+
+/** 회비 납부 상태 바꾸기 — report·cancel-report 는 본인 청구, confirm·undo-confirm 은 팀장·총무. */
+export type V1TeamDuesBillAction = 'report' | 'cancel-report' | 'confirm' | 'undo-confirm';
+
+/** `POST /teams/:teamId/dues/start` 본문. */
+export interface V1StartTeamDuesPayload {
+  monthlyAmount: number;
+  dueDay: number;
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+  openingBalance: number;
+  treasurerUserId: string | null;
 }

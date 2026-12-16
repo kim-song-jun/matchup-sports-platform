@@ -11,7 +11,7 @@ public final class WidgetPlanTest {
     private static WidgetModel model(String live, String pending, String schedules) throws Exception {
         return WidgetModel.parse("{\"data\":{\"live\":[" + live + "],\"pending\":[" + pending + "],\"schedules\":[" + schedules + "],\"lastResult\":{\"teamName\":\"a\",\"score\":{\"mine\":1,\"opponent\":0},\"result\":\"WIN\"}}}");
     }
-    private static String game(String state) { return "{\"gameId\":\"g\",\"teamName\":\"a\",\"state\":\"" + state + "\",\"score\":{\"mine\":0,\"opponent\":0},\"scorers\":[]}"; }
+    private static String game(String state) { return "{\"gameId\":\"g\",\"teamName\":\"a\",\"state\":\"" + state + "\",\"score\":{\"mine\":0,\"opponent\":0}}"; }
     private static String schedule(String id, boolean canRespond, long startMs) {
         return "{\"scheduleId\":\"" + id + "\",\"title\":\"t\",\"type\":\"TRAINING\",\"startAt\":\"" + java.time.Instant.ofEpochMilli(startMs) + "\",\"canRespond\":" + canRespond + "}";
     }

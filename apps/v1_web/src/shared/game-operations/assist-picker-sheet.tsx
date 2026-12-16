@@ -49,6 +49,7 @@ export function AssistPickerSheet({
   onClose,
 }: AssistPickerSheetProps) {
   const [pending, setPending] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   // 골 시점에 이미 퇴장해 있던 선수를 골랐을 때 "그래도 추가할까요?"를 기다리는 선택. 이 동안 목록 자리에 확인 패널이 뜬다.
   const [sentOffPending, setSentOffPending] = useState<GameLineupParticipant | null>(null);
   /* 목록이 실제로 넘칠 때만 아래쪽 페이드와 "아래로 더 있어요"를 켠다. 예전에는
@@ -140,9 +141,18 @@ export function AssistPickerSheet({
   };
   const sentOffRed = sentOffPending === null ? undefined : sentOffRedCards?.get(sentOffPending.id);
 
+  const filteredTeammates = (() => {
+    const keyword = searchQuery.trim().toLowerCase();
+    if (!keyword) return teammates;
+    return teammates.filter((teammate) => {
+      const display = `${jerseyText(teammate.jerseyNumber)} ${participantIdentityName(teammate)}`.toLowerCase();
+      return display.includes(keyword);
+    });
+  })();
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/50 sm:items-center sm:p-4"
+      className="tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] sm:items-center sm:p-4"
       onClick={onBackdropClick}
     >
       {/* max-h-[85vh] + flex 컬럼: 헤더와 "어시스트 없이 두기"는 고정하고 선수 목록만
@@ -153,7 +163,7 @@ export function AssistPickerSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="assist-picker-title"
-        className="flex max-h-[85vh] w-full max-w-[440px] flex-col rounded-t-2xl bg-[var(--card-surface)] p-5 pb-[calc(1.25rem+var(--v1-shell-safe-bottom,0px))] sm:rounded-2xl"
+        className="tm-modal-panel flex max-h-[85vh] w-full max-w-[440px] flex-col rounded-t-2xl bg-[var(--card-surface)] p-5 pb-[calc(1.25rem+var(--v1-shell-safe-bottom,0px))] shadow-[var(--shadow-modal)] sm:max-w-[520px] sm:rounded-2xl"
       >
         <div className="mb-1 flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -161,7 +171,7 @@ export function AssistPickerSheet({
               {scorerName}의 골, 어시스트한 선수는?
             </h2>
             {teamName || whenLabel ? (
-              <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
+              <p className="mt-0.5 truncate text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                 {[teamName, whenLabel].filter(Boolean).join(' · ')}
               </p>
             ) : null}
@@ -177,7 +187,7 @@ export function AssistPickerSheet({
           </button>
         </div>
         {error ? (
-          <p role="alert" className="mb-2 text-xs font-medium text-[var(--red700)]">
+          <p role="alert" className="mb-2 text-[length:var(--font-size-caption)] font-medium text-[var(--red700)]">
             {error}
           </p>
         ) : null}
@@ -206,35 +216,51 @@ export function AssistPickerSheet({
               type="button"
               onClick={closeIfIdle}
               disabled={pending !== null}
-              className="mb-2 min-h-[44px] w-full shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 text-sm font-bold text-[var(--text-strong)] transition-colors hover:bg-[var(--card-surface)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="mb-2 min-h-[44px] w-full shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 text-[var(--text-strong)] transition-colors hover:bg-[var(--card-surface)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
             >
-              어시스트 없이 두기
+              <span className="text-[length:var(--font-size-body-sm)] font-bold">어시스트 없이 두기</span>
             </button>
+            {teammates.length >= 6 ? (
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="선수 이름·등번호 검색"
+                aria-label="선수 이름·등번호 검색"
+                className="mb-2 min-h-[44px] w-full shrink-0 rounded-[var(--radius-input)] border border-[var(--list-row-border)] bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:bg-[var(--card-surface)] focus:outline-none"
+              />
+            ) : null}
             <div
               ref={listRef}
-              className={`flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto${
+              className={`grid min-h-0 flex-1 grid-cols-1 content-start gap-2 overflow-y-auto sm:grid-cols-2${
                 listOverflows ? ' [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]' : ''
               }`}
               role="list"
             >
-              {teammates.map((teammate) => (
-                <Button
-                  key={teammate.id}
-                  size="md"
-                  variant="outline"
-                  loading={pending === teammate.id}
-                  disabled={pending !== null}
-                  onClick={() => choose(teammate)}
-                >
-                  <span className="inline-block min-w-[1.25rem] text-right tabular-nums text-[var(--text-muted)]">
-                    {jerseyText(teammate.jerseyNumber)}
-                  </span>
-                  {participantIdentityName(teammate)}
-                </Button>
-              ))}
+              {filteredTeammates.length === 0 ? (
+                <p className="col-span-full py-4 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+                  조건에 맞는 선수가 없어요
+                </p>
+              ) : (
+                filteredTeammates.map((teammate) => (
+                  <Button
+                    key={teammate.id}
+                    size="md"
+                    variant="outline"
+                    loading={pending === teammate.id}
+                    disabled={pending !== null}
+                    onClick={() => choose(teammate)}
+                  >
+                    <span className="inline-block min-w-[1.25rem] text-right tabular-nums text-[var(--text-muted)]">
+                      {jerseyText(teammate.jerseyNumber)}
+                    </span>
+                    {participantIdentityName(teammate)}
+                  </Button>
+                ))
+              )}
             </div>
             {listOverflows ? (
-              <p className="mt-1 shrink-0 text-center text-xs text-[var(--text-muted)]" aria-hidden="true">
+              <p className="mt-1 shrink-0 text-center text-[length:var(--font-size-caption)] text-[var(--text-muted)]" aria-hidden="true">
                 아래로 더 있어요
               </p>
             ) : null}

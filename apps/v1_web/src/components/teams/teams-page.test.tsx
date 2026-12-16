@@ -285,6 +285,28 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
   });
 });
 
+describe('TeamDetailPageView — 팀원 모집 중 카드', () => {
+  it('가입 전인 사람에게 모바일 본문·데스크톱 오른쪽 카드 두 곳에서 가입 조건 위에 보인다', () => {
+    const base = getTeamDetailViewModel('default');
+    render(<TeamDetailPageView model={{ ...base, recruitCard: { daysLeft: 23, endingSoon: false, message: '평일 저녁에 같이 뛸 아라 구해요', positions: [{ code: 'ala', label: '아라', mine: true }] } }} />);
+
+    const cards = screen.getAllByRole('region', { name: '팀원 모집 중' });
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card).toHaveTextContent('23일 남음');
+      expect(card).toHaveTextContent('내 포지션 · 아라');
+      // 가입 조건 표보다 앞에 온다.
+      const conditions = card.parentElement?.querySelector('.tm-team-kv');
+      expect(conditions && card.compareDocumentPosition(conditions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('모집 카드가 없으면 그리지 않는다', () => {
+    render(<TeamDetailPageView model={getTeamDetailViewModel('default')} />);
+    expect(screen.queryByRole('region', { name: '팀원 모집 중' })).toBeNull();
+  });
+});
+
 describe('TeamDetailPageView', () => {
   it('preserves line breaks in the team introduction', () => {
     const introduction = '첫 번째 소개\n두 번째 소개';
@@ -496,6 +518,26 @@ describe('TeamDetailPageView', () => {
     expect(screen.queryByText('승인 대기 중')).not.toBeInTheDocument();
   });
 
+  // PR #2654 alpha 확인: 일반 화면으로 그렸다가 소속 회원으로 바뀌면 가입 버튼 높이로 정한 인라인 여백(0+16px)이
+  // 남아, 회원 화면 끝(기록 탭 [전체 보기])이 팀 채팅 동그란 버튼에 가렸다.
+  it('일반 화면에서 소속 회원 화면으로 바뀌면 가입 버튼용 아래 여백을 지워 CSS 기본 여백으로 돌아간다', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const visitor = getTeamDetailViewModel('default');
+    const { container, rerender } = rtlRender(
+      <QueryClientProvider client={queryClient}><TeamDetailPageView model={visitor} /></QueryClientProvider>,
+    );
+    const body = container.querySelector<HTMLElement>('article.tm-team-detail-body.tm-hide-desktop');
+    expect(body?.style.paddingBottom).toBe('16px');
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TeamDetailPageView model={{ ...visitor, mode: 'mine', ctaLabel: '팀 채팅', onCta: () => undefined }} />
+      </QueryClientProvider>,
+    );
+    expect(container.querySelector('.tm-fixed-cta')).toBeNull();
+    expect(body?.style.paddingBottom).toBe('');
+  });
+
   it('팀 전적 링크가 데스크톱 전용이 아니라 모바일 레이아웃에도 렌더된다', () => {
     const model = getTeamDetailViewModel('default');
     render(<TeamDetailPageView model={model} />);
@@ -599,6 +641,39 @@ describe('TeamMembersPageView — 보낸 초대 목록', () => {
 });
 
 describe('TeamFormPageView', () => {
+  function duesFeeModel(duesFee: TeamFormViewModel['duesFee']): TeamFormViewModel {
+    return {
+      mode: 'edit',
+      duesFee,
+      team: {
+        name: '성수 풋살 크루', logoUrl: null, coverImageUrl: null, sport: '풋살', region: '서울 성동구',
+        description: '', sports: ['풋살'], city: '서울', county: '성동구', level: '', genderRule: '성별 무관',
+        activityDays: [], activityFrequency: '', activityTimeSlots: [], activityTypes: [], activityMemo: '', capacity: 12,
+        membershipFee: 20000,
+      },
+      form: {
+        sportId: 'sport-1', regionId: 'region-1', regions: [{ id: 'region-1', name: '서울 성동구' }],
+        sports: [{ id: 'sport-1', name: '풋살' }], joinPolicy: 'approval_required', onFieldChange: vi.fn(),
+        onSportChange: vi.fn(), onRegionChange: vi.fn(), onJoinPolicyChange: vi.fn(), onSubmit: vi.fn(),
+      },
+    };
+  }
+
+  it('회비 관리를 시작한 팀의 팀장은 「없음」 없이 금액만 바꾸고, 회비 탭도 같이 바뀐다고 알린다', () => {
+    rtlRender(<TeamFormPageView model={duesFeeModel({ canChange: true })} teamId="team-1" />);
+    const input = screen.getByLabelText('월 회비(원)');
+    expect(input).toHaveValue('20,000');
+    expect(input).toBeEnabled();
+    expect(screen.queryByRole('group', { name: '회비 선택' })).toBeNull();
+    expect(screen.getByText('회비 관리 중이라 바꾸면 회비 탭의 월 회비도 같이 바뀌어요.')).toBeInTheDocument();
+  });
+
+  it('회비 관리를 시작한 팀의 매니저에게는 월 회비 칸이 잠긴다', () => {
+    rtlRender(<TeamFormPageView model={duesFeeModel({ canChange: false })} teamId="team-1" />);
+    expect(screen.getByLabelText('월 회비(원)')).toBeDisabled();
+    expect(screen.getByText('회비 관리 중이라 월 회비는 팀장만 바꿀 수 있어요.')).toBeInTheDocument();
+  });
+
   it('keeps an existing team with no saved logo visually consistent across picker and card preview', () => {
     const model: TeamFormViewModel = {
       mode: 'edit',
@@ -1122,6 +1197,54 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
   });
 });
 
+describe('TeamMembersPageView — 목록 우선 머리(A안, 2026-12-05)', () => {
+  // 360 에서 숫자 카드 3장이 세로로 쌓여 첫 화면 절반을 차지했다 — 한 줄 요약과 기다릴 때만 뜨는 할 일 줄로 바꿨다.
+  function model(overrides: Partial<TeamMembersViewModel> = {}): TeamMembersViewModel {
+    const base = getTeamMembersViewModel();
+    return {
+      ...base,
+      viewerRole: 'owner',
+      activeTab: 'members',
+      summary: { total: 13, managers: 1, pending: 2 },
+      tabs: [
+        { key: 'members', label: '멤버', count: 13, onSelect: vi.fn() },
+        { key: 'requests', label: '가입 신청', count: 2, onSelect: vi.fn() },
+        { key: 'invitations', label: '초대', count: 0, onSelect: vi.fn() },
+      ],
+      ...overrides,
+    };
+  }
+
+  it('숫자 카드 대신 한 줄 요약을 두고, 확인 창 안내 문구는 없다', () => {
+    render(<TeamMembersPageView model={model()} />);
+    expect(screen.getByText('멤버 13명 · 팀장·매니저 1명')).toBeInTheDocument();
+    expect(screen.queryByText('가입 신청 대기')).toBeNull();
+    expect(screen.queryByText(/확인 창을 거쳐요/)).toBeNull();
+    expect(screen.getByRole('tablist', { name: '멤버 탭 선택' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^멤버 13$/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('가입 신청이 기다리면 할 일 줄을 띄우고, [보기]는 가입 신청 탭으로 바꾼다', () => {
+    const m = model();
+    render(<TeamMembersPageView model={m} />);
+    expect(screen.getByText('가입 신청 2명이 기다려요')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '보기' }));
+    expect(m.tabs[1].onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('기다리는 신청이 없거나, 이미 가입 신청 탭이거나, 팀원이면 할 일 줄이 없다', () => {
+    for (const overrides of [
+      { summary: { total: 13, managers: 1, pending: 0 } },
+      { activeTab: 'requests' as const },
+      { viewerRole: 'member' },
+    ]) {
+      const view = render(<TeamMembersPageView model={model(overrides)} />);
+      expect(screen.queryByText(/명이 기다려요/)).toBeNull();
+      view.unmount();
+    }
+  });
+});
+
 describe('TeamMembersPageView — 멤버 행과 ⋯ 시트 (H2 A-1·A-2)', () => {
   function memberRow(index: number, extra: Partial<TeamMembersViewModel['members'][number]> = {}): TeamMembersViewModel['members'][number] {
     return { id: `m-${index}`, name: `선수${String(index).padStart(2, '0')}`, role: '멤버', meta: '가입 2026. 09. 30.', actions: [], ...extra };
@@ -1148,7 +1271,7 @@ describe('TeamMembersPageView — 멤버 행과 ⋯ 시트 (H2 A-1·A-2)', () =>
 
     expect(screen.getByRole('heading', { level: 1, name: '성수 러너스 FC · 멤버 목록' })).toBeInTheDocument();
     expect(screen.queryByText(/확인 창을 거쳐요/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: '멤버 탭 선택' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist', { name: '멤버 탭 선택' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '김도윤 관리' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '이하나 관리' })).toBeEnabled();
     // 팀장만 배지를 달고, 기본 역할인 멤버는 배지가 없다.
@@ -1295,7 +1418,7 @@ describe('TeamMembersPageClient — 팀 나가기 (self-leave)', () => {
 
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^초대 \d+$/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^초대 \d+$/ }));
 
     for (const name of ['김도윤', '박서준']) {
       fireEvent.click(screen.getByRole('button', { name: `${name}님 초대 취소` }));
@@ -1329,7 +1452,7 @@ describe('TeamMembersPageClient — 팀 나가기 (self-leave)', () => {
     try {
       render(<TeamMembersPageClient teamId="team-1" />);
 
-      expect(screen.getByRole('button', { name: /^초대 \d+$/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('tab', { name: /^초대 \d+$/ })).toHaveAttribute('aria-selected', 'true');
       const past = screen.getByRole('list', { name: '지난 초대' });
       expect(within(past).getByText('선수17')).toBeInTheDocument();
       expect(within(past).getByText('거절')).toBeInTheDocument();

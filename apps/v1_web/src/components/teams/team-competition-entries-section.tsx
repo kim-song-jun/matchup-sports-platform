@@ -6,7 +6,6 @@ import { competitionDetailHref } from '@/lib/fixture-detail-route';
 import { registrationRosterPath } from '@/lib/game-roster-routes';
 import { rosterStateBadgeLabel } from '@/lib/roster-editability';
 import { tournamentRegistrationStatusConfig } from '@/lib/v1-status-labels';
-import { getTournamentStatusConfig } from '@/lib/v1-tournament-status';
 import type { V1TeamCompetitionEntries } from '@/types/api';
 import { useParticipationPreview } from './team-detail-profile';
 import { TeamGameKindBadge } from './team-game-kind-badge';
@@ -34,8 +33,6 @@ export type TeamCompetitionEntriesModel = {
   onRetry: () => void;
 };
 
-const ENDED = new Set(['completed', 'cancelled']);
-
 /** `GET /teams/:teamId/competition-entries` 응답 → 팀 상세 줄. */
 export function toCompetitionEntryRows(
   entries: V1TeamCompetitionEntries,
@@ -45,13 +42,12 @@ export function toCompetitionEntryRows(
     const isLeague = entry.competitionKind === 'regular_league';
     const status = tournamentRegistrationStatusConfig(entry.registrationStatus, null);
     const deadline = entry.rosterDeadlineAt;
+    // 끝난 대회·리그는 서버가 빼고 준다(2026-12-07) — 여기 오는 줄은 모두 참가 중이다.
     const rosterNote =
-      entry.rosterBlockedBy === 'closed' && ENDED.has(entry.status)
-        ? getTournamentStatusConfig(entry.status).label
-        : (rosterStateBadgeLabel(entry.rosterBlockedBy, entries.viewerCanManageRoster) ??
-          (deadline !== null && new Date(deadline).getTime() > now
-            ? `${formatTournamentDateMedium(deadline)}까지 수정`
-            : '수정 가능'));
+      rosterStateBadgeLabel(entry.rosterBlockedBy, entries.viewerCanManageRoster) ??
+      (deadline !== null && new Date(deadline).getTime() > now
+        ? `${formatTournamentDateMedium(deadline)}까지 수정`
+        : '수정 가능');
     return {
       key: entry.registrationId,
       kind: isLeague ? 'LEAGUE' : 'TOURNAMENT',

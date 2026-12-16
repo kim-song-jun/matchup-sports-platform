@@ -54,9 +54,12 @@ function makeTx() {
   return {
     v1TournamentMatchDetails: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     v1TournamentGroup: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
-    v1TournamentStanding: { upsert: jest.fn().mockResolvedValue({}) },
+    v1TournamentStanding: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     v1TournamentOverallStanding: {
-      upsert: jest.fn().mockResolvedValue({}), deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }), deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
   } as any;
 }
@@ -75,7 +78,7 @@ describe('GameResultStandingsProjectionService', () => {
     const tx = makeTx(); configureCanonicalGroup(tx);
     await service.project(tx, revisionRow());
     for (const table of [tx.v1TournamentStanding, tx.v1TournamentOverallStanding]) {
-      const rows = (table.upsert as jest.Mock).mock.calls.map(([input]) => input.create);
+      const rows = ((table.createMany as jest.Mock).mock.calls[0]?.[0]?.data ?? []) as Array<Record<string, unknown>>;
       expect(rows).toHaveLength(2);
       expect(rows.find((row) => row.registrationId === canonicalIds.homeRegistration)).toMatchObject({ points: 3, wins: 1, position: 1 });
       expect(rows.find((row) => row.registrationId === canonicalIds.awayRegistration)).toMatchObject({ points: 0, losses: 1, position: 2 });
@@ -87,13 +90,13 @@ describe('GameResultStandingsProjectionService', () => {
     await service.project(tx, revisionRow({ sourceType: 'TOURNAMENT_FIXTURE', teamMatchId: null, tournamentTeamMatchId: null, teamMatchTournamentId: null }));
     expect(tx.v1TournamentMatchDetails.findUnique).not.toHaveBeenCalled();
     expect(tx.v1TournamentGroup.findMany).not.toHaveBeenCalled();
-    expect(tx.v1TournamentStanding.upsert).not.toHaveBeenCalled();
+    expect(tx.v1TournamentStanding.createMany).not.toHaveBeenCalled();
   });
 
   it('rejects a canonical revision whose Details or TeamMatch cannot be resolved', async () => {
     const tx = makeTx(); tx.v1TournamentMatchDetails.findUnique.mockResolvedValue(null);
     await expect(service.project(tx, revisionRow())).rejects.toMatchObject({ response: { code: 'CANONICAL_MATCH_REQUIRED' } });
-    expect(tx.v1TournamentStanding.upsert).not.toHaveBeenCalled();
+    expect(tx.v1TournamentStanding.createMany).not.toHaveBeenCalled();
   });
 
   it('rejects cross-tournament canonical ownership instead of projecting zeroes', async () => {
@@ -101,14 +104,14 @@ describe('GameResultStandingsProjectionService', () => {
     const base = canonicalDetail();
     configureCanonicalGroup(tx, canonicalDetail({ tournamentId: 'other-tournament', teamMatch: { ...base.teamMatch, tournamentId: 'other-tournament' } }));
     await expect(service.project(tx, revisionRow())).rejects.toMatchObject({ response: { code: 'CANONICAL_MATCH_REQUIRED' } });
-    expect(tx.v1TournamentStanding.upsert).not.toHaveBeenCalled();
+    expect(tx.v1TournamentStanding.createMany).not.toHaveBeenCalled();
   });
 
   it('skips a valid canonical knockout match without group standings', async () => {
     const tx = makeTx(); tx.v1TournamentMatchDetails.findUnique.mockResolvedValue(canonicalDetail({ groupId: null }));
     await service.project(tx, revisionRow());
     expect(tx.v1TournamentGroup.findMany).not.toHaveBeenCalled();
-    expect(tx.v1TournamentStanding.upsert).not.toHaveBeenCalled();
+    expect(tx.v1TournamentStanding.createMany).not.toHaveBeenCalled();
   });
 
   it('skips a canonical match attached to a non-group phase even when groupId is present', async () => {
@@ -119,14 +122,14 @@ describe('GameResultStandingsProjectionService', () => {
     await service.project(tx, revisionRow());
 
     expect(tx.v1TournamentGroup.findMany).not.toHaveBeenCalled();
-    expect(tx.v1TournamentStanding.upsert).not.toHaveBeenCalled();
+    expect(tx.v1TournamentStanding.createMany).not.toHaveBeenCalled();
   });
 
   it('keeps VOID current revisions from contributing points while preserving both rows', async () => {
     const tx = makeTx(); const base = canonicalDetail();
     const detail = canonicalDetail({ teamMatch: { ...base.teamMatch, game: canonicalGame({ currentOfficialRevision: { state: 'VOID', score: { home: 2, away: 1 }, resultParticipants: [] } }) } });
     configureCanonicalGroup(tx, detail); await service.project(tx, revisionRow());
-    const rows = (tx.v1TournamentStanding.upsert as jest.Mock).mock.calls.map(([input]) => input.create);
+    const rows = ((tx.v1TournamentStanding.createMany as jest.Mock).mock.calls[0]?.[0]?.data ?? []) as Array<Record<string, unknown>>;
     expect(rows).toHaveLength(2); expect(rows.every((row) => row.points === 0 && row.wins === 0 && row.losses === 0)).toBe(true);
   });
 
@@ -151,8 +154,8 @@ describe('GameResultStandingsProjectionService', () => {
       tx.v1TournamentGroup.findMany.mockResolvedValue([group]);
       tx.v1TournamentMatchDetails.findMany.mockResolvedValue(details);
       await service.project(tx, revisionRow());
-      const rows = (tx.v1TournamentStanding.upsert as jest.Mock).mock.calls.map(([input]) => input.create);
-      return rows.sort((left, right) => left.position - right.position).map((row) => row.registrationId);
+      const rows = ((tx.v1TournamentStanding.createMany as jest.Mock).mock.calls[0]?.[0]?.data ?? []) as Array<{ position: number; registrationId: string }>;
+      return rows.slice().sort((left, right) => left.position - right.position).map((row) => row.registrationId);
     };
 
     it('저장한 순서가 없으면 맞대결 승자가 득실이 나빠도 앞선다 — 기존 대회 순위는 그대로', async () => {

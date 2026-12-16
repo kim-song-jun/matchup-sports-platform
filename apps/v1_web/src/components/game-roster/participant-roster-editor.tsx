@@ -167,8 +167,25 @@ export function ParticipantRosterEditor({ tournamentId, registrationId }: { tour
           </div>} />
       </li>)}
     </ul> : <EmptyState title="등록된 선수가 없어요" sub={editable ? '팀원을 참가 선수로 추가해 주세요.' : '팀장에게 참가 명단 등록을 요청해 주세요.'} />}
-    <footer className={styles.footer}>
-      <p className="tm-text-caption">{noun} 공통 설정 · {changes.length ? `${changes.length}명 변경` : '변경사항 없음'}</p>
+    <footer className={`${styles.footer} ${changes.length ? 'sticky bottom-0 z-[var(--z-raised)] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] p-4 shadow-md' : ''}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="tm-text-caption">{noun} 공통 설정 · {changes.length ? `${changes.length}명 변경` : '변경사항 없음'}</p>
+        {editable && changes.length > 0 ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy || adding}
+            onClick={() => {
+              setDraft({});
+              setError(null);
+              setNotice(null);
+            }}
+          >
+            되돌리기
+          </Button>
+        ) : null}
+      </div>
       {editable ? <Button block size="lg" loading={saving} disabled={!changes.length || busy || adding} onClick={() => void save()}>{ROSTER_SAVE_LABEL}</Button> : null}
     </footer>
     <BottomSheet open={Boolean(numberPlayer)} title={`${numberPlayer?.displayName ?? '선수'} 등번호`} onClose={() => setNumber(null)}>

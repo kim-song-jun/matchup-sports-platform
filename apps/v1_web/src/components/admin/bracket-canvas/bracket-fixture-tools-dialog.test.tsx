@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeBracket, makeFixture, makeGame, makeGroup } from '@/test/bracket-canvas-fixtures';
 import { BracketFixtureToolsDialog } from './bracket-fixture-tools-dialog';
@@ -50,14 +50,14 @@ describe('BracketFixtureToolsDialog — 경기 추가', () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it('조별리그 단계만 있는 대진은 추가할 단계가 없다고 안내하고 버튼을 막는다', () => {
+  it('추가할 단계가 없는 대진은 안내하고 버튼을 막는다', () => {
     render(
       <BracketFixtureToolsDialog
         open
         format="knockout"
         mode="add"
         tournamentId="t-1"
-        bracket={makeBracket({ groups: [makeGroup({ id: 'g', name: 'A조', phase: 'group' })], fixtures: [] })}
+        bracket={makeBracket({ groups: [], fixtures: [] })}
         onClose={vi.fn()}
         showToast={vi.fn()}
       />,
@@ -66,24 +66,28 @@ describe('BracketFixtureToolsDialog — 경기 추가', () => {
     expect(screen.getByRole('button', { name: '경기 추가' })).toBeDisabled();
   });
 
-  it('group_knockout 은 리그 폼이 아니라 결선 단계 목록 그대로이고, 조별 단계는 나열하지 않는다', () => {
-    render(
-      <BracketFixtureToolsDialog
-        open
-        mode="add"
-        format="group_knockout"
-        tournamentId="t-1"
-        bracket={makeBracket({
-          groups: [makeGroup({ id: 'g-a', name: 'A조', phase: 'group', sortOrder: 0 }), makeGroup({ id: 'g-sf', name: '4강', phase: 'semi', sortOrder: 1 })],
-          fixtures: [makeFixture({ id: 'a1', groupId: 'g-a', fixtureNumber: 1, round: 'league_r1' })],
-        })}
-        onClose={vi.fn()}
-        showToast={vi.fn()}
-      />,
-    );
+  it('group_knockout 은 조별(group) 단계에도 커스텀 라운드 이름으로 경기를 추가할 수 있다', () => {
+    const props = {
+      open: true,
+      mode: 'add' as const,
+      format: 'group_knockout' as const,
+      tournamentId: 't-1',
+      bracket: makeBracket({
+        groups: [makeGroup({ id: 'g-a', name: 'A조', phase: 'group', sortOrder: 0 }), makeGroup({ id: 'g-sf', name: '4강', phase: 'semi', sortOrder: 1 })],
+        fixtures: [makeFixture({ id: 'a1', groupId: 'g-a', fixtureNumber: 1, round: 'league_r1' })],
+      }),
+      onClose: vi.fn(),
+      showToast: vi.fn(),
+    };
+    render(<BracketFixtureToolsDialog {...props} />);
     const select = screen.getByLabelText('추가할 단계') as HTMLSelectElement;
-    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['4강']);
-    expect(screen.queryByLabelText('라운드')).not.toBeInTheDocument();
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['A조', '4강']);
+    const roundInput = screen.getByLabelText('조별 라운드 이름') as HTMLInputElement;
+    fireEvent.change(roundInput, { target: { value: '동점 재경기' } });
+    fireEvent.click(screen.getByRole('button', { name: '경기 추가' }));
+    expect(mocks.create).toHaveBeenCalledWith({ groupId: 'g-a', round: '동점 재경기' }, expect.any(Object));
+    mocks.create.mock.calls[0][1].onSuccess({ id: 'new-g' });
+    expect(props.showToast).toHaveBeenCalledWith('A조 동점 재경기 경기를 추가했어요. 칸을 눌러 팀을 넣어 주세요.', 'success');
   });
 });
 
@@ -108,7 +112,7 @@ describe('BracketFixtureToolsDialog — 경기 연결', () => {
     fireEvent.change(screen.getByLabelText('홈 자리'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: '연결 저장' }));
     expect(mocks.setSources).toHaveBeenCalledWith(
-      { fixtureId: 's1', homeSourceFixtureId: null, awaySourceFixtureId: 'q2' },
+      { fixtureId: 's1', homeSourceFixtureId: null, awaySourceFixtureId: 'q2', awaySourceOutcome: 'WINNER' },
       expect.any(Object),
     );
     mocks.setSources.mock.calls[0][1].onSuccess();
@@ -124,7 +128,7 @@ describe('BracketFixtureToolsDialog — 경기 연결', () => {
     fireEvent.change(away, { target: { value: 'q2' } });
     fireEvent.click(screen.getByRole('button', { name: '연결 저장' }));
     expect(mocks.setSources).toHaveBeenCalledWith(
-      { fixtureId: 's1', homeSourceFixtureId: 'q1', awaySourceFixtureId: 'q2' },
+      { fixtureId: 's1', homeSourceFixtureId: 'q1', awaySourceFixtureId: 'q2', homeSourceOutcome: 'WINNER', awaySourceOutcome: 'WINNER' },
       expect.any(Object),
     );
   });
@@ -154,7 +158,7 @@ describe('BracketFixtureToolsDialog — 경기 연결', () => {
     expect(home.selectedOptions[0]).toBeDisabled();
   });
 
-  it('split 결선은 같은 트랙의 진행 중인 기존 원천을 보존하고 다른 트랙 후보는 노출하지 않는다', () => {
+  it('split 결선에서도 진행 중인 기존 원천을 보존하고 다른 트랙 후보(교차 트랙)도 연결할 수 있다', () => {
     render(
       <BracketFixtureToolsDialog
         open
@@ -182,9 +186,9 @@ describe('BracketFixtureToolsDialog — 경기 연결', () => {
     const home = screen.getByLabelText('홈 자리') as HTMLSelectElement;
     expect(home.value).toBe('q-upper-live');
     expect(home.selectedOptions[0].textContent).toBe('상위 결선 · 8강 1번 경기 승자 · 현재 연결');
-    expect(Array.from(home.options).map((option) => option.value)).toEqual(['', 'q-upper-live', 'q-upper-ready']);
+    expect(Array.from(home.options).map((option) => option.value)).toEqual(['', 'q-upper-live', 'q-upper-ready', 'q-lower-ready']);
     expect(home.options[1]).toBeDisabled();
-    expect(screen.queryByRole('option', { name: /하위 결선/ })).not.toBeInTheDocument();
+    expect(within(home).getByRole('option', { name: /하위 결선/ })).toBeEnabled();
   });
 
   it('잠긴 기존 원천을 표시하고 API에서 거절될 저장을 막는다', () => {
@@ -285,7 +289,7 @@ describe('BracketFixtureToolsDialog — 경기 연결', () => {
     expect(screen.getByRole('button', { name: '연결 저장' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: '연결 저장' }));
     expect(mocks.setSources).toHaveBeenCalledWith(
-      { fixtureId: 's1', homeSourceFixtureId: 'q1', awaySourceFixtureId: null },
+      { fixtureId: 's1', homeSourceFixtureId: 'q1', awaySourceFixtureId: null, homeSourceOutcome: 'WINNER' },
       expect.any(Object),
     );
   });
@@ -328,5 +332,46 @@ describe('BracketFixtureToolsDialog — 경기 연결', () => {
     );
     expect(screen.getByText('이전 단계 경기를 이어 줄 수 있는 경기가 없어요.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '연결 저장' })).toBeDisabled();
+  });
+
+  it('홈·원정 각 자리마다 승자·패자 토글을 골라 5·6위전·패자부활전 등 임의 경기에 연결할 수 있다', () => {
+    const r56 = makeGroup({ id: 'g-56', name: '5·6위전', phase: 'final', sortOrder: 2 });
+    const q1 = makeFixture({ id: 'q1', groupId: 'g-qf', fixtureNumber: 1, game: makeGame() });
+    const q2 = makeFixture({ id: 'q2', groupId: 'g-qf', fixtureNumber: 2, game: makeGame() });
+    const f56 = makeFixture({ id: 'f56', groupId: 'g-56', fixtureNumber: 5, round: '5·6위전', game: makeGame() });
+    render(
+      <BracketFixtureToolsDialog
+        open
+        format="knockout"
+        mode="link"
+        tournamentId="t-1"
+        bracket={makeBracket({
+          groups: [makeGroup({ id: 'g-qf', name: '8강', phase: 'quarter', sortOrder: 0 }), r56],
+          fixtures: [q1, q2, f56],
+        })}
+        onClose={vi.fn()}
+        showToast={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('연결할 경기'), { target: { value: 'f56' } });
+    const homeOutcomeGroup = screen.getByRole('radiogroup', { name: '홈 자리 진출 결과' });
+    const awayOutcomeGroup = screen.getByRole('radiogroup', { name: '원정 자리 진출 결과' });
+    fireEvent.click(homeOutcomeGroup.querySelectorAll('button')[1]); // 패자
+    fireEvent.click(awayOutcomeGroup.querySelectorAll('button')[1]); // 패자
+    fireEvent.change(screen.getByLabelText('홈 자리'), { target: { value: 'q1' } });
+    fireEvent.change(screen.getByLabelText('원정 자리'), { target: { value: 'q2' } });
+    fireEvent.click(screen.getByRole('button', { name: '연결 저장' }));
+
+    expect(mocks.setSources).toHaveBeenCalledWith(
+      {
+        fixtureId: 'f56',
+        homeSourceFixtureId: 'q1',
+        awaySourceFixtureId: 'q2',
+        homeSourceOutcome: 'LOSER',
+        awaySourceOutcome: 'LOSER',
+      },
+      expect.any(Object),
+    );
   });
 });

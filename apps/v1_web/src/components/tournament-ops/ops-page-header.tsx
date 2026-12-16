@@ -23,12 +23,10 @@ export function OpsPageHeader({
   return (
     <header className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        {/* 소비자용 대회 화면(대회 상세·순위/브래킷)이 이미 쓰는 eyebrow(파란 대회명)+제목
-            톤을 그대로 따른다 — 운영 화면만 이질적이라는 지적(2026-08-05)의 결론이다. */}
-        <p className="mb-1 text-[length:var(--font-size-caption)] font-semibold tracking-normal text-[var(--blue700)]">
+        <p className="mb-1 text-[length:var(--font-size-caption)] font-medium tracking-normal text-[var(--text-muted)]">
           {tournamentTitle ?? '대회 운영'}
         </p>
-        <h1 className="text-[length:var(--font-size-heading)] font-bold text-[var(--text-strong)]">{title}</h1>
+        <h1 className="text-[length:var(--font-size-subhead)] md:text-[length:var(--font-size-title-lg)] font-bold tracking-[-0.025em] text-[var(--text-strong)]">{title}</h1>
         {description ? (
           <p className="mt-1 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-body)]">{description}</p>
         ) : null}

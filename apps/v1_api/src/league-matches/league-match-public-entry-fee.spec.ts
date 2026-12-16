@@ -79,7 +79,8 @@ describe('MD-QA #145 review follow-up public capacity', () => {
     expect(prisma.v1Tournament.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
         registrations: { some: { teamId: 'team-1', status: 'confirmed' } },
-        AND: [{ status: { notIn: ['draft', 'open'] } }],
+        // 초안·접수 중 제외 + 끝난 리그 제외(종료·취소, 마지막 날이 오늘(KST) 이전) 가 함께 걸린다.
+        AND: expect.arrayContaining([{ status: { notIn: ['draft', 'open'] } }, { status: { notIn: ['completed', 'cancelled'] } }]),
       }),
     }));
     prisma.v1Tournament.findMany.mockClear();

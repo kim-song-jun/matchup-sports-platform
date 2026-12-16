@@ -110,6 +110,6 @@ describe('planWinnerTargetLink', () => {
     const final = fx('final', 'g-final', 3, [win('semi1', 'HOME')]);
     const third = fx('third', 'g-third', 4, [lose('semi2', 'AWAY')]);
     expect(planWinnerTargetLink({ source: semi1, outcome: 'LOSER', fixtures: [semi1, semi2, final, third], nextValue: 'third:HOME' }))
-      .toEqual([{ fixtureId: 'third', homeSourceFixtureId: 'semi1', awaySourceFixtureId: 'semi2' }]);
+      .toEqual([{ fixtureId: 'third', homeSourceFixtureId: 'semi1', awaySourceFixtureId: 'semi2', homeSourceOutcome: 'LOSER', awaySourceOutcome: 'LOSER' }]);
   });
 });

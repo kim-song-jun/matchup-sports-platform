@@ -404,17 +404,17 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
   // 스크롤 끝에 그 높이(--v1-shell-safe-bottom)를 더한다 — main 여백에 다시 더하면 두 번 쌓인다.
   // 폰의 고정 머리 높이 = 막대 52px + 돌아가기 줄 44px. 본문 안 sticky 요소가 이 값 아래에 붙는다.
   return (
-    <div className="tm-fullbleed-sheet-host min-h-screen bg-[var(--surface-soft)] flex pb-[var(--v1-shell-safe-bottom)] [--tournament-ops-mobile-header-offset:96px] lg:[--tournament-ops-mobile-header-offset:0px]">
+    <div className="tm-fullbleed-sheet-host min-h-screen bg-[var(--admin-canvas)] flex pb-[var(--v1-shell-safe-bottom)] [--tournament-ops-mobile-header-offset:96px] lg:[--tournament-ops-mobile-header-offset:0px]">
       {/* ── Desktop sidebar (lg+) ─────────────────────────────────────── */}
       <aside
-        className="hidden lg:flex w-[240px] min-h-screen bg-[var(--card-surface)] border-r border-[var(--border)] flex-col fixed top-0 left-0 h-screen overflow-y-auto z-30 shrink-0"
+        className="hidden lg:flex w-[236px] min-h-screen bg-[var(--card-surface-muted)] border-r border-[var(--list-row-border)] flex-col fixed top-0 left-0 h-screen overflow-y-auto z-30 shrink-0"
         aria-label="대회 운영 사이드바"
       >
         <div className="min-h-[44px] px-4 pt-2">
           {bridge ? <BridgeLink bridge={bridge} muted={isFixtureConsole} /> : null}
           {contextLabel ? <p className="truncate pl-4 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{contextLabel}</p> : null}
         </div>
-        <div className="px-5 py-4 border-b border-[var(--border)] flex items-center gap-3 min-h-[64px]">
+        <div className="px-5 py-4 border-b border-[var(--list-row-border)] flex items-center gap-3 min-h-[64px]">
           <TournamentEmblem tournamentId={tournamentId} coverImageUrl={tournamentCoverImageUrl} title={tournamentTitle} size={34} />
           <div className="flex flex-col min-w-0">
             <span
@@ -423,7 +423,7 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
             >
               {tournamentTitle ?? '대회 운영'}
             </span>
-            <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] rounded-full px-2 py-0.5 w-fit mt-0.5">
+            <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] mt-0.5">
               {staffRoleLabel(role)}
             </span>
           </div>
@@ -433,7 +433,7 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
           <NavList items={navItems} isActive={isActive} pathname={pathname} />
         </nav>
         {showPickAnother ? (
-          <div className="border-t border-[var(--border)] px-3 py-2">
+          <div className="border-t border-[var(--list-row-border)] px-3 py-2">
             <PickAnotherLink pathname={pathname} />
           </div>
         ) : null}
@@ -456,7 +456,7 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
       </div>
 
       {/* ── Right column ─────────────────────────────────────────────── */}
-      <div className="flex flex-col flex-1 min-w-0 lg:pl-[240px]">
+      <div className="flex flex-col flex-1 min-w-0 lg:pl-[236px]">
         <div className="lg:hidden sticky top-0 z-20">
           <header className="bg-[var(--card-surface)] border-b border-[var(--border)] h-[52px] flex items-center px-2">
             <button

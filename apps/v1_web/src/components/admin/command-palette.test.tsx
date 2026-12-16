@@ -66,8 +66,8 @@ describe('CommandPalette', () => {
 
     expect(screen.getByText('회원')).toBeInTheDocument();
     expect(screen.getByText('팀')).toBeInTheDocument();
-    // 매치 그룹은 상세가 없어 목록 이동 안내가 붙는다
-    expect(screen.getByText('— 목록으로 이동')).toBeInTheDocument();
+    expect(screen.getByText('매치')).toBeInTheDocument();
+    expect(screen.queryByText('— 목록으로 이동')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('option', { name: /호스트민/ }));
     // 이동은 닫기(오버레이 항목 걷기)가 끝난 뒤에 한다.
@@ -94,7 +94,7 @@ describe('CommandPalette', () => {
     for (let i = 0; i < 5; i += 1) fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
     await flushNavigation();
-    expect(pushMock).toHaveBeenCalledWith('/admin/matches');
+    expect(pushMock).toHaveBeenCalledWith('/admin/matches/m-1');
   });
 
   it('does not hijack arrow keys when there are no results', () => {

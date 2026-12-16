@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Lock, ToggleLeft, ToggleRight } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import { useV1SetSimplifiedOperationFlagGate } from '@/hooks/use-v1-api';
 import { GateConfirmModal } from './operation-flag-gate-confirm-modal';
 import { friendlyGateErrorMessage } from './operation-flag-gate-errors';
@@ -66,28 +67,23 @@ export function GateModeCard({ gateStatus, isPending, isError, showToast }: Gate
             켜면 아래 두 스위치를 서류 절차 없이 바로 바꿀 수 있어요. 감사 기록은 그대로 남아요.
           </p>
         </div>
-        <button
+        <AdminButton
           type="button"
+          variant={enabled ? 'subtle' : 'primary'}
+          size="sm"
           onClick={() => setConfirmOpen(true)}
           disabled={isPending || isError || !gateStatus}
           // 스테퍼 단계 버튼들도 라벨이 "켜기"라, 보이는 글자만으로는 스크린리더
           // 사용자가 이 버튼이 마스터 스위치인지 4단계 토글인지 구분할 수 없다.
           aria-label={`간소 전환 모드 ${enabled ? '끄기' : '켜기'}`}
-          className={[
-            'shrink-0 inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-[length:var(--font-size-label)] font-semibold transition-colors',
-            'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-40 disabled:cursor-not-allowed',
-            enabled ? 'bg-[var(--surface-soft)] text-[var(--text-body)] hover:bg-[var(--grey300)]' : 'bg-blue-500 text-white hover:bg-blue-600',
-          ].join(' ')}
+          className="shrink-0"
         >
           {enabled ? '끄기' : '켜기'}
-        </button>
+        </AdminButton>
       </div>
 
       {isError && (
-        // 기존 코드(Copilot 리뷰로 고쳐진 버그)의 dark: 변형을 그대로 보존한다 — admin은
-        // 대체로 라이트 전용이지만 이 배너는 이미 다크 클래스가 있던 자리라 관례를 바꾸지
-        // 않고 유지한다(R-T2: text-sm → text-[length:var(--font-size-label)]로 이 화면의 4단계 타입 스케일에 맞춤).
-        <p className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[length:var(--font-size-label)] text-red-600 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
+        <p className="tm-on-tint flex items-start gap-2 rounded-xl border border-[var(--tint-red-border)] bg-[var(--red50)] px-4 py-3 text-[length:var(--font-size-label)] text-[var(--red700)]">
           <Lock size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           간소 전환 모드 상태를 확인하지 못했어요. 권한이 없거나 일시적인 오류일 수 있어요 —
           새로고침해도 같으면 플랫폼 운영자에게 문의해 주세요.

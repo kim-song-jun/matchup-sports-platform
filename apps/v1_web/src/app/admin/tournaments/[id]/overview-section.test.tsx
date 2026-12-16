@@ -104,8 +104,8 @@ describe('TournamentOverviewSection — 채워야 할 설정', () => {
       operationCounts: { registrations: 5, fixtures: 0, announcements: 0 },
     });
 
-    expect(within(row('장소')).getByRole('link', { name: '장소 정하기' })).toHaveAttribute('href', `${BASE}/info?edit=schedule`);
-    expect(within(row('정산 계좌')).getByRole('link')).toHaveAttribute('href', `${BASE}/info?edit=entry`);
+    expect(within(row('장소')).getByRole('link', { name: '장소 정하기' })).toHaveAttribute('href', `${BASE}/info?edit=schedule&field=venue`);
+    expect(within(row('정산 계좌')).getByRole('link')).toHaveAttribute('href', `${BASE}/info?edit=entry&field=bankAccount`);
     expect(within(row('대진')).getByRole('link')).toHaveAttribute('href', `${BASE}/bracket`);
     expect(within(row('공지')).getByRole('link')).toHaveAttribute('href', `${BASE}/announcements`);
     expect(within(row('공지')).queryByText(/공지로 남겨요/)).toBeNull();
@@ -117,7 +117,7 @@ describe('TournamentOverviewSection — 채워야 할 설정', () => {
 
     expect(within(row('장소')).getByRole('link')).toHaveAttribute(
       'href',
-      '/tournament-management/tournaments/tournament-1/info?edit=schedule',
+      '/tournament-management/tournaments/tournament-1/info?edit=schedule&field=venue',
     );
     expect(within(row('공지')).getByRole('link')).toHaveAttribute(
       'href',
@@ -130,18 +130,18 @@ describe('TournamentOverviewSection — 채워야 할 설정', () => {
 
     const primary = within(checklist())
       .getAllByRole('link')
-      .filter((link) => link.className.includes('tm-btn-primary'));
+      .filter((link) => link.className.includes('bg-[var(--blue500)]'));
     expect(primary).toHaveLength(1);
     expect(primary[0]).toHaveTextContent('장소 정하기');
-    // 두 번째 필요 항목은 글자 링크다.
-    expect(within(row('정산 계좌')).getByRole('link').className).not.toContain('tm-btn');
+    // 두 번째 필요 항목은 고스트 링크다.
+    expect(within(row('정산 계좌')).getByRole('link').className).not.toContain('bg-[var(--blue500)]');
     expect(within(row('정산 계좌')).getByRole('link')).toHaveTextContent('계좌 입력하기');
   });
 
   it('필요 항목이 없으면 주 버튼이 없다', () => {
     renderWith({ operationCounts: { registrations: 5, fixtures: 12, announcements: 0 } });
     expect(within(checklist()).queryByRole('link', { name: /정하기|입력하기/ })).not.toBeInTheDocument();
-    expect(within(checklist()).getAllByRole('link').every((link) => !link.className.includes('tm-btn-primary'))).toBe(true);
+    expect(within(checklist()).getAllByRole('link').every((link) => !link.className.includes('bg-[var(--blue500)]'))).toBe(true);
   });
 
   it('초안은 기본값 확인 항목과 안내 한 줄을 보이고 접수 중에는 기본값 확인이 없다', () => {
@@ -178,6 +178,20 @@ describe('TournamentOverviewSection — 채워야 할 설정', () => {
 
     expect(screen.queryByRole('region', { name: '채워야 할 설정' })).not.toBeInTheDocument();
     expect(screen.getByText('비어 있는 설정이 없어요.')).toBeInTheDocument();
+  });
+
+  it('종료된 대회는 비어 있는 설정 메시지 대신 대회 마무리 체크리스트 카드를 보여준다', () => {
+    renderWith({ status: 'completed' });
+
+    expect(screen.queryByText('비어 있는 설정이 없어요.')).not.toBeInTheDocument();
+    const wrapUp = screen.getByRole('region', { name: '대회 마무리 체크리스트' });
+    const hrefs = within(wrapUp).getAllByRole('link').map((el) => el.getAttribute('href'));
+    expect(hrefs).toEqual([
+      `${BASE}/statistics`,
+      `${BASE}/awards`,
+      `${BASE}/reviews`,
+      '/admin/live/tournament-1/videos',
+    ]);
   });
 
   it('여러 단계 초안의 단계 구성 항목은 대진 탭 링크다', () => {

@@ -11,6 +11,7 @@ import type {
   PublicTournamentScheduleResponse,
   PublicTournamentScheduleSeed,
   PublicUserRecordsResponse,
+  TeamPlayerRecordsResponse,
   TeamRecordCategory,
   PublicTournamentPlayerRecordsResponse,
 } from './types';
@@ -31,6 +32,9 @@ export const publicGameRecordsKeys = {
     [...publicGameRecordsKeys.all, 'team-records', teamId, season ?? null, type] as const,
   userRecords: (userId: string, season: string | undefined, type: TeamRecordCategory | null) =>
     [...publicGameRecordsKeys.all, 'user-records', userId, season ?? null, type] as const,
+  /** 팀 기록 탭의 선수 기록 — 팀원 전용이지만 같은 기록 묶음에 둔다(신원 전환 때 `v1` 접두사로 함께 지워진다). */
+  teamPlayerRecords: (teamId: string, season: string | undefined, type: TeamRecordCategory | null) =>
+    [...publicGameRecordsKeys.all, 'team-player-records', teamId, season ?? null, type] as const,
   playerRecords: (tournamentId: string) =>
     [...publicGameRecordsKeys.all, 'player-records', tournamentId] as const,
   /** 리그 하나의 모든 경기 기록 — `leagueFixtureRecord` 의 prefix. */
@@ -209,6 +213,23 @@ export function usePublicTeamRecords(
       ? { placeholderData: { pages: [options.seed], pageParams: [null] } }
       : {}),
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: Boolean(teamId),
+    retry: false,
+  });
+}
+
+/** `GET /teams/:id/player-records` -- 팀 기록 탭의 선수 기록(팀원 전용). 구분·시즌이 키에 들어가 필터마다 캐시가 갈린다. */
+export function useTeamPlayerRecords(teamId: string, season?: string, type?: TeamRecordCategory) {
+  const { v1Get } = useV1DataSource();
+  return useQuery({
+    queryKey: publicGameRecordsKeys.teamPlayerRecords(teamId, season, type ?? null),
+    // 팀 전적과 같은 이유 — 결과 정정·공개 범위 변경이 다른 화면에서 일어날 수 있다.
+    staleTime: 0,
+    queryFn: () =>
+      v1Get<TeamPlayerRecordsResponse>(`/teams/${teamId}/player-records`, {
+        ...(season ? { season } : {}),
+        ...(type ? { type } : {}),
+      }),
     enabled: Boolean(teamId),
     retry: false,
   });

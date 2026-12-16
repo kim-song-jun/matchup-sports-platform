@@ -36,7 +36,7 @@ function CellIcon({ cell }: { cell: RecordCellKey }) {
 /** 엄지로 누르는 큰 기록 버튼. 경기 단계가 바뀌어도 칸의 자리는 그대로다. 테두리 없는 흰 칸이 위 카드들과 같은 폭으로 놓인다. */
 export function RecordGrid({ cells, onSelect }: RecordGridProps) {
   return (
-    <div role="group" aria-label="기록하기" data-console-guide="events" className="grid grid-cols-2 gap-2 sm:grid-cols-6">
+    <div role="group" aria-label="기록하기" data-console-guide="events" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
       {cells.map((cell) => (
         <button
           key={cell.key}
@@ -44,7 +44,7 @@ export function RecordGrid({ cells, onSelect }: RecordGridProps) {
           aria-haspopup="dialog"
           disabled={cell.disabled === true}
           onClick={() => onSelect(cell.key)}
-          className="flex h-[68px] flex-col items-center justify-center gap-1 rounded-[var(--radius-container)] bg-[var(--card-surface)] text-[var(--text-strong)] transition-colors hover:bg-[var(--grey150)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)] disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex h-[68px] flex-col items-center justify-center gap-1 rounded-[var(--radius-container)] border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-strong)] transition-colors hover:border-[var(--border)] hover:bg-[var(--card-surface-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <CellIcon cell={cell.key} />
           {/* 글자 크기는 span 에 둔다 — 전역 `button { font: inherit }` 가 버튼에 단 글자 유틸리티를 이긴다. */}

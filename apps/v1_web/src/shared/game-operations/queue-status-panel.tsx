@@ -58,7 +58,7 @@ export function QueueStatusPanel({ items, onRetry, disabled = false, isRetryable
   const unsettled = items.filter((item) => item.status !== 'acked');
   if (unsettled.length === 0) {
     return (
-      <p className="px-1 py-3 text-xs text-[var(--text-muted)]">
+      <p className="px-1 py-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         모두 서버에 기록됐어요.
       </p>
     );
@@ -72,7 +72,7 @@ export function QueueStatusPanel({ items, onRetry, disabled = false, isRetryable
           className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] px-3 py-2"
         >
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-[var(--text-strong)]">
+            <p className="truncate text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
               {eventLabel(item)}
             </p>
             {/* lastError 가 없는 실패도 사유 자리를 비워두지 않는다. 예전 스키마로 저장된
@@ -80,13 +80,13 @@ export function QueueStatusPanel({ items, onRetry, disabled = false, isRetryable
                 그때 아래 재시도 버튼은 뜨면서 이유는 안 보이면 운영자는 무엇이 왜 실패했는지
                 모른 채 버튼만 누르게 된다. */}
             {item.status === 'failed' ? (
-              <p className="text-xs text-[var(--red700)]" role="alert">
+              <p className="text-[length:var(--font-size-caption)] text-[var(--red700)]" role="alert">
                 {item.lastError?.message ?? '실패 사유를 확인할 수 없어요. 다시 시도해 보고, 계속 실패하면 새로고침해 주세요.'}
               </p>
             ) : null}
           </div>
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE_CLASS[item.status]}`}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold ${STATUS_BADGE_CLASS[item.status]}`}
           >
             {STATUS_LABEL[item.status]}
           </span>

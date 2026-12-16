@@ -88,6 +88,7 @@ final class MatchActivityCoordinator {
     func sessionChanged(revision: String, signedIn: Bool) async {
         if sessionRevision != revision || !signedIn { sessionGeneration += 1 }
         sessionRevision = signedIn ? revision : nil
+        await ScheduleActivityCoordinator.shared.removeAll(keeping: signedIn ? revision : nil)
         for activity in allActivities where !signedIn || activity.attributes.revision != revision {
             await remove(activity)
         }
@@ -178,6 +179,7 @@ final class MatchActivityCoordinator {
             }
             if !ActivityAuthorizationInfo().areActivitiesEnabled {
                 for activity in allActivities { await remove(activity) }
+                await ScheduleActivityCoordinator.shared.removeAll()
                 return
             }
             let activities = allActivities
@@ -208,6 +210,10 @@ final class MatchActivityCoordinator {
                   current.token != nil, current.owner != nil else {
                 await sessionChanged(revision: current.revision, signedIn: current.token != nil && current.owner != nil)
                 return
+            }
+            if !snapshot.stale, let model = snapshot.model {
+                await ScheduleActivityCoordinator.shared.sync(model: model, revision: current.revision,
+                    allowStart: allowStart && foreground && UIApplication.shared.applicationState == .active)
             }
             // Existing content becomes stale on its own. Never refresh its date from an offline cache.
             guard !snapshot.stale, let model = snapshot.model, let game = MatchActivityLedger.selected(in: model) else {

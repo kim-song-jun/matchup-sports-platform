@@ -58,7 +58,21 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-11-29: v1_tournaments.parking_info DB default dropped (20261129090000_v1_tournament_parking_info_drop_default); M11 remains unchanged.
 # 2026-11-30: additive V1SmsDailySendCount + V1SmsSendCapScope (20261130090000_v1_sms_daily_send_cap); M11 remains unchanged.
 # 2026-11-30: v1_tournaments.show_team_fouls DB default TRUE -> FALSE (20261130100000_v1_team_foul_display_default_off); M11 remains unchanged.
-[[ ( "$schema_sha" == 78f9430c0ce27da3b8b24207987ad2128d40e5865bf695637440d018484935c6 \
+# 2026-12-07: additive V1TournamentGroupPhase.round128 (20261207090000_v1_tournament_group_phase_round128); M11 remains unchanged.
+# 2026-12-07: additive V1TeamDuesSetting (20261207100000_v1_team_dues_settings); M11 remains unchanged.
+# 2026-12-07: additive V1TeamRecruitment (20261207110000_v1_team_recruitments); M11 remains unchanged.
+# 2026-12-07: additive V1Tournament.scoreboardDisplayOptions (20261207140000_v1_tournament_scoreboard_display_options); M11 remains unchanged.
+# 2026-12-07: additive V1TeamDuesCharge + V1TeamDuesBill (20261207150000_v1_team_dues_bills); M11 remains unchanged.
+# 2026-12-15: additive V1Venue, V1VenueCourt, V1VenueOpenTime, V1VenueBooking (20261215120000_venue_rental_admin); M11 remains unchanged.
+[[ ( "$schema_sha" == d3b31009af609b5784d03abfbc4538b6d6ad45113b5439070828c57fd43c1b8e \
+  || "$schema_sha" == a0c882e7d5cb52239a0e8518cb4ed0a14bef14d4d178932e8fd471718ea7d2f0 \
+  || "$schema_sha" == 2e997540f4574fbce7e62df559fa5d1c48221f69c5065e63602d39ee901d82ba \
+  || "$schema_sha" == dbb3d745b70b2ae825837d8639b8a7378192782475607efebd43f62b96bbf63b \
+  || "$schema_sha" == df8a6ccbc35ed1b90ee7fe10dab5f22ded1c6146a493baa3b2bd54fed2234cc2 \
+  || "$schema_sha" == f8e640c60f57b186df490a1470334ed66b4e7c72bade9eb2ae0da3f038887d76 \
+  || "$schema_sha" == 001e834c2cf16c3e0106aeb6291b12cfe545e979a711fbaf6a157b6c1ae7cb6b \
+  || "$schema_sha" == f419153da99ef5650d472b280a319ecb910192519e238eabcc88ca04e8e74fbb \
+  || "$schema_sha" == 78f9430c0ce27da3b8b24207987ad2128d40e5865bf695637440d018484935c6 \
   || "$schema_sha" == 8f61189abd93224f4416733179af656caa3d7bbb56d3a6a8486b13ffddf9caa8 \
   || "$schema_sha" == 393c75466c201902e71d400f9af76f4c0184add02a14543561c61371ceec847f \
   || "$schema_sha" == f24c1aea3ea60f9053230b7b4dd062c318b5c27135f5a3a5a2b83571cb7b71c3 \

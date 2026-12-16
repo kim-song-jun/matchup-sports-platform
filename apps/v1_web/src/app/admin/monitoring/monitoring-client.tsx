@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { AdminInlineError, AdminKpiCard } from '@/components/admin';
+import { AdminInlineError, AdminUnderlineTabs } from '@/components/admin';
 import { PushFailureTable } from '@/components/admin/push-failure-table';
 import { SmsFailureTable } from '@/components/admin/sms-failure-table';
 import { useV1AdminMonitoringSummary } from '@/hooks/use-v1-api';
@@ -38,7 +38,8 @@ const TABS: Tab[] = [
 ];
 
 const SIGNAL_CARDS: SignalCard[] = [
-  { tab: 'errors', label: '에러', caption: '최근 24시간', value: (s) => s.errorsLast24h, alerting: true },
+  { tab: 'errors', label: '서버 5xx 발생', caption: '오늘', value: (s) => s.server5xxToday, alerting: true },
+  { tab: 'errors', label: '오류·경고 그룹', caption: '최근 24시간', value: (s) => s.errorsLast24h, alerting: true },
   { tab: 'push', label: '웹 푸시 실패', caption: '미확인 누적', value: (s) => s.pushUnacked, alerting: true },
   { tab: 'sms', label: 'SMS · 인증 실패', caption: '미확인 누적', value: (s) => s.smsUnacked, alerting: true },
   { tab: 'audit', label: '운영 활동', caption: '오늘', value: (s) => s.auditToday, alerting: false },
@@ -107,75 +108,128 @@ export function MonitoringClient() {
 
   return (
     <>
-      {/* ── 신호 스트립: 미확인 신호 4카드(클릭 = 해당 탭) + 로그인 이상 1카드(표시 전용). 개요 페이지 KPI 와
-          같은 AdminKpiCard 시각 언어를 쓰고, 활성 탭 표시는 아래 세그먼트가 담당한다. ── */}
-      <div className="tm-content-enter mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {/* ── 신호 스트립: Option A 모노크롬 5열 통합 카드(클릭 = 해당 탭 + 5번째 로그인 이상 표시 전용) ── */}
+      <div className="tm-content-enter mb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)]">
         {SIGNAL_CARDS.map((card) => {
           const count = summary ? card.value(summary) : null;
           const alert = card.alerting && (count ?? 0) > 0;
+          const isCurrentTab = activeTab === card.tab;
           return (
-            <AdminKpiCard
-              key={card.tab}
-              label={card.label}
-              value={count ?? '—'}
-              sub={card.caption}
-              tone={alert ? 'danger' : 'neutral'}
+            <button
+              key={card.label}
+              type="button"
               onClick={() => handleTabChange(card.tab)}
-              ariaLabel={`${card.label}(${card.caption}): ${count ?? '집계 중'}건 — ${
+              aria-label={`${card.label}(${card.caption}): ${count ?? '집계 중'}건 — ${
                 TABS.find((tab) => tab.key === card.tab)?.label
               } 탭 열기`}
-            />
+              className={[
+                'relative flex flex-col justify-between gap-1 px-4 py-3 text-left transition-colors hover:bg-[var(--card-surface-muted)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
+                isCurrentTab
+                  ? 'bg-[var(--surface-soft)] border-t-2 border-t-[var(--blue500)]'
+                  : 'bg-[var(--card-surface)] border-t-2 border-t-transparent',
+              ].join(' ')}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+                  {card.label}
+                </span>
+                {alert ? (
+                  <span className="h-2 w-2 rounded-full bg-[var(--red500)] shrink-0" aria-hidden="true" />
+                ) : null}
+              </div>
+              <span
+                className={[
+                  'text-[length:var(--font-size-subhead)] font-bold tabular-nums leading-tight',
+                  alert ? 'text-[var(--red700)]' : 'text-[var(--text-strong)]',
+                ].join(' ')}
+              >
+                {count ?? '—'}
+              </span>
+              <span className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                {card.caption}
+              </span>
+            </button>
           );
         })}
-        <div className="col-span-2 lg:col-span-1">
-          <AdminKpiCard
-            label="로그인 이상"
-            value={loginAnomalies.count ?? '—'}
-            sub="최근 24시간"
-            details={loginAnomalies.details}
-            tone={loginAnomalies.alert ? 'danger' : 'neutral'}
-            ariaLabel={loginAnomalies.ariaLabel}
-          />
+        <div
+          role="group"
+          aria-label={loginAnomalies.ariaLabel}
+          className="col-span-2 sm:col-span-2 lg:col-span-1 flex flex-col justify-between gap-1 bg-[var(--card-surface)] px-4 py-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
+              로그인 이상
+            </span>
+            {loginAnomalies.alert ? (
+              <span className="h-2 w-2 rounded-full bg-[var(--red500)] shrink-0" aria-hidden="true" />
+            ) : null}
+          </div>
+          <span
+            className={[
+              'text-[length:var(--font-size-subhead)] font-bold tabular-nums leading-tight',
+              loginAnomalies.alert ? 'text-[var(--red700)]' : 'text-[var(--text-strong)]',
+            ].join(' ')}
+          >
+            {loginAnomalies.count ?? '—'}
+          </span>
+          <div className="text-[length:var(--font-size-micro)] text-[var(--text-muted)] leading-snug">
+            {loginAnomalies.details.length > 0 ? (
+              loginAnomalies.details.map((line) => (
+                <p key={line} className="truncate" title={line}>
+                  {line}
+                </p>
+              ))
+            ) : (
+              <p>최근 24시간</p>
+            )}
+          </div>
         </div>
       </div>
+      {summary && (
+        <p className="mb-4 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+          마지막 오류 수신 (KST) · 서버 {summary.lastServerErrorAt ? formatAdminKstDateTimeShort(summary.lastServerErrorAt) : '기록 없음'}
+          {' · 브라우저 '}{summary.lastClientErrorAt ? formatAdminKstDateTimeShort(summary.lastClientErrorAt) : '기록 없음'}
+        </p>
+      )}
+      {activeTab === 'errors' && summary && summary.server5xxTrend?.length > 0 && (
+        <details className="mb-4 rounded-xl border border-[var(--border)] p-4 text-[length:var(--font-size-caption)]">
+          <summary className="cursor-pointer font-semibold">
+            서버 5xx 추이 · 이번 시간 {summary.server5xxTrend.at(-1)?.count}건
+          </summary>
+          <p className="my-2">최근 1시간 · 5분 단위 (KST, 분 단위 수집 배포 이후)</p>
+          <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {summary.recentServer5xx.map(({ start, count }) => (
+              <li key={start}>{formatAdminKstDateTimeShort(start)} · {count}건</li>
+            ))}
+          </ol>
+          <p className="my-2">최근 24개 시간대 (KST) · 마지막 시간대는 집계 중</p>
+          <ol className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {summary.server5xxTrend.map(({ hour, count }) => (
+              <li key={hour}>{formatAdminKstDateTimeShort(hour)} · {count}건</li>
+            ))}
+          </ol>
+          <h3 className="mt-4 font-semibold">같은 기간 오류가 많은 API 경로</h3>
+          {summary.topServer5xxRoutes.length ? (
+            <ol>{summary.topServer5xxRoutes.map(({ route, count }) => (
+              <li key={route ?? ''} className="break-all">{route ?? '경로 미상'} · {count}건</li>
+            ))}</ol>
+          ) : <p>기록된 서버 5xx가 없어요.</p>}
+        </details>
+      )}
       {isError && (
-        <div className="mb-5 -mt-2">
+        <div className="mb-4 -mt-1">
           <AdminInlineError message="신호 집계를 불러오지 못했어요." onRetry={() => void refetch()} />
         </div>
       )}
 
-      {/* ── Tab segmented control ─────────────────────────────────────── */}
-      <div
-        role="tablist"
-        aria-label="모니터링 항목"
-        className="tm-on-tint mb-4 flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-[var(--surface-soft)] p-1"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              id={`monitoring-tab-${tab.key}`}
-              role="tab"
-              aria-selected={isActive}
-              // 활성 패널만 마운트하므로 비활성 탭이 존재하지 않는 id 를 가리키지 않도록
-              // aria-controls 는 활성 탭에만 단다 (#771 Copilot 지적의 허브 공통 반영).
-              aria-controls={isActive ? `monitoring-panel-${tab.key}` : undefined}
-              type="button"
-              onClick={() => handleTabChange(tab.key)}
-              className={[
-                'min-h-[44px] whitespace-nowrap rounded-lg px-4 text-[length:var(--font-size-label)] font-medium transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                isActive
-                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-body)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      <AdminUnderlineTabs<TabKey>
+        idPrefix="monitoring"
+        ariaLabel="모니터링 항목"
+        items={TABS}
+        activeKey={activeTab}
+        onChange={handleTabChange}
+        className="mb-3.5"
+      />
 
       {/* ── Active tab panel (활성 탭만 마운트) ───────────────────────── */}
       <div

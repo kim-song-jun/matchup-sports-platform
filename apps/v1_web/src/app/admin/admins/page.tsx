@@ -8,16 +8,22 @@ import {
   useV1AdminUsers,
   useV1GrantAdmin,
   useV1UpdateAdminRole,
+  useV1RemoveAdminFromRoster,
 } from '@/hooks/use-v1-api';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { v1Get } from '@/lib/api-client';
 import { formatAdminDate } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { useAdminListQuery } from '@/hooks/use-admin-list-query';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import {
+  AdminButton,
   AdminPageHeader,
   AdminFilterBar,
   AdminDataTable,
+  AdminRowMenu,
+  AdminSelect,
+  AdminStatusPill,
   AdminReasonModal,
   AdminEmpty,
   AdminTableSkeleton,
@@ -202,25 +208,17 @@ function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
             </div>
 
             {/* Role selection */}
-            <div className="flex flex-col gap-2">
-              <label htmlFor="grant-role" className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
-                부여할 역할
-              </label>
-              <select
-                id="grant-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value as 'ops' | 'support')}
-                disabled={grantMutation.isPending}
-                className={[
-                  'h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
-                  'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
-                  'transition-colors disabled:opacity-50',
-                ].join(' ')}
-              >
-                <option value="ops">운영 — 상태 변경 등 쓰기 권한 포함</option>
-                <option value="support">지원 — 읽기 전용</option>
-              </select>
-            </div>
+            <AdminSelect
+              id="grant-role"
+              label="부여할 역할"
+              value={role}
+              onChange={(val) => setRole(val as 'ops' | 'support')}
+              disabled={grantMutation.isPending}
+              options={[
+                { value: 'ops', label: '운영 — 상태 변경 등 쓰기 권한 포함' },
+                { value: 'support', label: '지원 — 읽기 전용' },
+              ]}
+            />
 
             {/* Reason */}
             <div className="flex flex-col gap-2">
@@ -253,28 +251,23 @@ function GrantModal({ open, onClose, onGrantSuccess }: GrantModalProps) {
 
           {/* Footer */}
           <div className="flex items-center gap-2 px-5 pb-5">
-            <button
-              type="button"
+            <AdminButton
+              variant="subtle"
               onClick={() => !grantMutation.isPending && onClose()}
               disabled={grantMutation.isPending}
-              className="tm-on-tint flex-1 h-[48px] rounded-xl text-[length:var(--font-size-body)] font-semibold text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+              className="flex-1"
             >
               취소
-            </button>
-            <button
+            </AdminButton>
+            <AdminButton
               type="submit"
+              variant="primary"
               disabled={!canSubmit}
-              className={[
-                'flex-1 h-[48px] rounded-xl text-[length:var(--font-size-body)] font-semibold transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                canSubmit
-                  ? 'bg-blue-500 text-white hover:bg-blue-600'
-                  : 'bg-[var(--grey100)] text-[var(--text-caption)] cursor-not-allowed',
-              ].join(' ')}
               aria-disabled={!canSubmit}
+              className="flex-1"
             >
               {grantMutation.isPending ? '처리 중…' : '운영자 추가'}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>
@@ -310,6 +303,22 @@ export default function AdminAdminsPage() {
   const [actionModal, setActionModal] = useState<ActionModalState | null>(null);
 
   const { toasts, showToast } = useAdminToast();
+  const { confirm, ConfirmModal } = useConfirm();
+  const removeAdmin = useV1RemoveAdminFromRoster();
+  async function confirmRemoval(row: V1AdminRow) {
+    const confirmed = await confirm({
+      title: '관리자 명단에서 영구 삭제할까요?',
+      details: [row.nickname ?? row.displayName, row.email].filter(Boolean).join(' · ') || row.userId,
+      message: '명단에서 삭제하면 되돌릴 수 없어요. 회원 계정과 이전 운영 기록은 유지돼요.',
+      confirmationText: '영구 삭제',
+      confirmLabel: '영구 삭제',
+      tone: 'danger',
+    });
+    if (confirmed) removeAdmin.mutate(row.userId, {
+      onSuccess: () => showToast('관리자 명단에서 삭제했어요.', 'success'),
+      onError: (err) => showToast(resolveAdminErrorMessage(err, '삭제하지 못했어요.'), 'error'),
+    });
+  }
   const updateAdminRole = useV1UpdateAdminRole();
 
   const {
@@ -427,18 +436,13 @@ export default function AdminAdminsPage() {
         title="관리자 관리"
         description="운영자·지원 권한을 부여하고 관리해요."
         action={
-          <button
-            type="button"
+          <AdminButton
+            variant="primary"
+            icon={<ShieldCheck size={16} aria-hidden="true" />}
             onClick={() => setGrantModalOpen(true)}
-            className={[
-              'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl',
-              'bg-blue-500 hover:bg-blue-600 text-white text-[length:var(--font-size-body-sm)] font-semibold',
-              'transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-            ].join(' ')}
           >
-            <ShieldCheck size={16} aria-hidden="true" />
             운영자 추가
-          </button>
+          </AdminButton>
         }
       />
 
@@ -450,9 +454,33 @@ export default function AdminAdminsPage() {
           rows={rows}
           keyExtractor={(row) => row.adminUserId}
           tableMaxWidth="max-w-none"
+          fitContainer
+          dense
+          stickyActions={false}
           rowTone={(row) =>
             row.status === 'revoked' ? 'danger' : row.status === 'suspended' ? 'warning' : undefined
           }
+          renderMobileCard={(row) => (
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AdminRoleBadge role={row.adminRole} />
+                  <AdminStatusPill status={row.status} />
+                </div>
+                <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                  부여 {formatAdminDate(row.grantedAt)}
+                </span>
+              </div>
+              <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+                {formatUserTitle(row)}
+              </p>
+              {row.email ? (
+                <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                  {row.email}
+                </p>
+              ) : null}
+            </div>
+          )}
           columns={[
             {
               key: 'user',
@@ -480,11 +508,7 @@ export default function AdminAdminsPage() {
               key: 'status',
               header: '상태',
               width: 'w-[88px]',
-              render: (row) => (
-                <span className="text-[var(--text-muted)]">
-                  {row.status === 'active' ? '활성' : row.status === 'revoked' ? '회수됨' : '정지'}
-                </span>
-              ),
+              render: (row) => <AdminStatusPill status={row.status} />,
             },
             {
               key: 'grantedAt',
@@ -513,52 +537,38 @@ export default function AdminAdminsPage() {
             // Hide actions for own row (self-modification guard)
             if (row.adminUserId === myAdminUserId) return null;
 
-            return (
-              <div className="flex items-center gap-2 w-full">
-                {row.status === 'active' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setActionModal({ row, action: 'changeRole' })}
-                      className={[
-                        'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                        'tm-on-tint text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors whitespace-nowrap',
-                        'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                      ].join(' ')}
-                      aria-label={`${row.nickname ?? '운영자'} 역할 변경`}
-                    >
-                      역할 변경
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActionModal({ row, action: 'revoke' })}
-                      className={[
-                        'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                        'text-[var(--red700)] bg-[var(--red50)] hover:bg-[var(--red100)] transition-colors whitespace-nowrap',
-                        'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                      ].join(' ')}
-                      aria-label={`${row.nickname ?? '운영자'} 권한 회수`}
-                    >
-                      회수
-                    </button>
-                  </>
-                )}
-                {row.status !== 'active' && (
-                  <button
-                    type="button"
-                    onClick={() => setActionModal({ row, action: 'reactivate' })}
-                    className={[
-                      'inline-flex items-center justify-center gap-1 min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                      'text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap',
-                      'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                    ].join(' ')}
-                    aria-label={`${row.nickname ?? '운영자'} 권한 재부여`}
-                  >
-                    <RotateCcw size={13} aria-hidden="true" />
-                    재부여
-                  </button>
-                )}
-              </div>
+            return row.status === 'active' ? (
+              <AdminRowMenu
+                label={row.nickname ?? '운영자'}
+                actions={[
+                  {
+                    key: 'change-role',
+                    label: '역할 변경',
+                    onSelect: () => setActionModal({ row, action: 'changeRole' }),
+                  },
+                  {
+                    key: 'revoke',
+                    label: '권한 회수',
+                    destructive: true,
+                    onSelect: () => setActionModal({ row, action: 'revoke' }),
+                  },
+                ]}
+              />
+            ) : row.status === 'revoked' ? (
+              <AdminRowMenu label={row.nickname ?? '운영자'} actions={[
+                { key: 'reactivate', label: '재부여', onSelect: () => setActionModal({ row, action: 'reactivate' }) },
+                { key: 'remove', label: '관리자 명단에서 영구 삭제', destructive: true, onSelect: () => void confirmRemoval(row) },
+              ]} />
+            ) : (
+              <AdminButton
+                variant="accent"
+                size="sm"
+                icon={<RotateCcw size={13} aria-hidden="true" />}
+                onClick={() => setActionModal({ row, action: 'reactivate' })}
+                aria-label={`${row.nickname ?? '운영자'} 권한 재부여`}
+              >
+                재부여
+              </AdminButton>
             );
           }}
           loading={listPending && rows.length === 0}
@@ -575,6 +585,7 @@ export default function AdminAdminsPage() {
         />
       </div>
 
+      {ConfirmModal}
       {/* Grant modal */}
       <GrantModal
         open={grantModalOpen}

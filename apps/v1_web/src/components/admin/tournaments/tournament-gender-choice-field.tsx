@@ -37,8 +37,8 @@ export function TournamentGenderChoiceField({
   const groupName = useId();
   return (
     <fieldset className="min-w-0" disabled={disabled}>
-      <legend className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)]">성별</legend>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <legend className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">성별</legend>
+      <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
         {GENDER_CHOICE_OPTIONS.map(([option, label]) => {
           const selected = value === option;
           const badgeId = `${groupName}-${option}-default`;
@@ -52,8 +52,8 @@ export function TournamentGenderChoiceField({
                     ? 'cursor-not-allowed border-[var(--border-strong)] bg-[var(--grey100)] text-[var(--text-body)]'
                     : 'cursor-not-allowed border-[var(--border)] bg-[var(--grey100)] font-medium text-[var(--text-caption)]'
                   : selected
-                    ? 'cursor-pointer border-blue-500 bg-[var(--blue50)] text-[var(--blue700)]'
-                    : 'cursor-pointer border-[var(--border)] text-[var(--text-body)]',
+                    ? 'cursor-pointer border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]'
+                    : 'cursor-pointer border-[var(--border)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]',
               ].join(' ')}
             >
               <input

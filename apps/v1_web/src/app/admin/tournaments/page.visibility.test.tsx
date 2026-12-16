@@ -15,7 +15,10 @@ const listMock = vi.fn();
 const mutateAsync = vi.fn();
 let canWrite = true;
 
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminMe: () => ({ data: { capabilities: canWrite ? ['status:write'] : [] } }),
   useV1MockSeedAvailability: () => ({ data: { enabled: false } }),
@@ -59,12 +62,14 @@ describe('대회 목록 공개 여부', () => {
     const table = screen.getByRole('table');
     expect(within(table).getByText('숨김')).toBeInTheDocument();
 
-    await user.click(within(table).getByRole('button', { name: '대회 a 숨기기' }));
+    await user.click(within(table).getByRole('button', { name: '대회 a 더보기' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '숨기기' }));
     expect(mutateAsync).not.toHaveBeenCalled();
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '숨기기' }));
     expect(mutateAsync).toHaveBeenCalledWith('a', { isPublic: false });
 
-    await user.click(within(table).getByRole('button', { name: '대회 b 다시 보이기' }));
+    await user.click(within(table).getByRole('button', { name: '대회 b 더보기' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '다시 보이기' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '다시 보이기' }));
     expect(mutateAsync).toHaveBeenLastCalledWith('b', { isPublic: true });
   });
@@ -76,10 +81,12 @@ describe('대회 목록 공개 여부', () => {
     expect(within(table).queryByRole('button', { name: /대회 c/ })).not.toBeInTheDocument();
   });
 
-  it('읽기 전용 계정은 비활성이고 사유가 접근성 이름에 들어간다', () => {
+  it('읽기 전용 계정은 비활성이고 사유가 접근성 이름에 들어간다', async () => {
     canWrite = false;
+    const user = userEvent.setup();
     render(<AdminTournamentsPage />);
-    const button = within(screen.getByRole('table')).getByRole('button', { name: /대회 a 숨기기/ });
+    await user.click(within(screen.getByRole('table')).getByRole('button', { name: '대회 a 더보기' }));
+    const button = within(screen.getByRole('dialog')).getByRole('button', { name: /숨기기/ });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleName(/권한이 없어요/);
   });

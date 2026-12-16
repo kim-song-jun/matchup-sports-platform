@@ -18,6 +18,7 @@ const row = {
   | 'entryFee' | 'registrationCount' | 'venue'>;
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/tournaments',
   useSearchParams: () => new URLSearchParams(),
 }));
 

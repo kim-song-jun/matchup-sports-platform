@@ -237,6 +237,22 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
     expect((await countRecentPlayedByTeam(prisma, [teamA], recentThreeMonthsSince(now))).get(teamA) ?? 0).toBe(0);
   });
 
+  it('팀 선수 기록(GET /teams/:id/player-records): 팀원만 보고, 팀 전적과 같은 공개 경기만 세며 구분·시즌 필터를 따른다', async () => {
+    await get(`/teams/${teamA}/player-records`).expect(401);
+    await get(`/teams/${teamA}/player-records`, ownerB).expect(403);
+
+    type PlayerRecords = { players: Array<{ userId: string; appearances: number; goals: number; yellowCards: number }>; hiddenPlayerCount: number };
+    const all = (await get(`/teams/${teamA}/player-records`, ownerA).expect(200)).body.data as PlayerRecords;
+    expect(all.hiddenPlayerCount).toBe(0);
+    expect(all.players).toEqual([expect.objectContaining({ userId: player, appearances: PUBLIC.length, goals: PUBLIC.length, yellowCards: 0 })]);
+
+    const league = (await get(`/teams/${teamA}/player-records?type=league`, player).expect(200)).body.data as PlayerRecords;
+    expect(league.players[0]).toEqual(expect.objectContaining({ appearances: 1, goals: 1 }));
+    // 공개 경기는 모두 2025 년 경기다.
+    const season2026 = (await get(`/teams/${teamA}/player-records?season=2026`, player).expect(200)).body.data as PlayerRecords;
+    expect(season2026.players).toEqual([]);
+  });
+
   it('개인 기록·공개 프로필: 기록·수상·카드·최근 활동·공개 출전 수는 공개 경기만, 본인 활동 수는 비공개 리그까지', async () => {
     const records = (await get(`/users/${player}/records`).expect(200)).body.data as {
       items: Array<{ gameId: string }>; tournamentAwards: Array<{ tournamentId: string }>;

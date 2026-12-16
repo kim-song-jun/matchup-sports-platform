@@ -4,7 +4,7 @@ import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import type { StageTieDecision } from '@/lib/stage-ties';
 
 const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--orange700)]';
-const ACTION = 'tm-btn tm-btn-sm tm-btn-outline shrink-0 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
+const ACTION = 'inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)] shrink-0 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /** One line per pool waiting for a tie decision; the action opens that pool in the stage manager. */
 export function StageTieNotice({ ties, decideHref, onDecide }: {

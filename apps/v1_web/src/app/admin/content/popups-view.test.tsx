@@ -34,6 +34,7 @@ const popup: V1AdminPopupRow = {
 const { searchParamsMock } = vi.hoisted(() => ({ searchParamsMock: { value: new URLSearchParams() } }));
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/content',
   useSearchParams: () => searchParamsMock.value,
 }));
 
@@ -80,7 +81,7 @@ describe('AdminPopupsPage', () => {
     expect(screen.getByRole('button', { name: /새 팝업/ })).toBeInTheDocument(); // 헤더는 허브 소유 — 뷰 자체 렌더 확인은 툴바 버튼으로
     expect(screen.getAllByText('서비스 점검 안내')[0]).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: '조회' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 상세 보기' })[0]);
     expect((await screen.findAllByText('7월 15일 새벽에 서비스 점검을 진행합니다.')).length).toBeGreaterThan(1);
 
     await user.click(within(screen.getByLabelText('팝업 상세 조회')).getByRole('button', { name: '수정하기' }));
@@ -90,7 +91,8 @@ describe('AdminPopupsPage', () => {
     await user.click(screen.getByRole('button', { name: '새 팝업' }));
     expect(screen.getByRole('heading', { name: '새 팝업 생성' })).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: '삭제' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '삭제' }));
     // window.confirm 대신 공용 ConfirmModal이 뜨고, 모달의 '삭제' 확인을 눌러야 mutation이 실행된다
     const confirmDialog = await screen.findByRole('dialog', { name: '팝업을 삭제할까요?' });
     await user.click(within(confirmDialog).getByRole('button', { name: '삭제' }));
@@ -154,7 +156,8 @@ describe('AdminPopupsPage', () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);
 
-    await user.click(screen.getAllByRole('button', { name: '수정' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '수정' }));
 
     const status = screen.getByLabelText('공개 상태');
     expect(within(status).getByRole('option', { name: '공개' })).toBeInTheDocument();
@@ -192,7 +195,8 @@ describe('AdminPopupsPage', () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);
 
-    await user.click(screen.getAllByRole('button', { name: '수정' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '수정' }));
     await user.click(screen.getByRole('checkbox', { name: /홈/ }));
     await user.click(screen.getByRole('checkbox', { name: /개인 매치/ }));
     await user.click(screen.getByRole('button', { name: '수정 저장' }));
@@ -205,7 +209,8 @@ describe('AdminPopupsPage', () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);
 
-    await user.click(screen.getAllByRole('button', { name: '수정' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '수정' }));
     await user.selectOptions(screen.getByLabelText('특정 대회 상세'), 'tournament-1');
 
     expect(screen.getByLabelText('정확한 내부 경로')).toHaveValue('/tournaments/tournament-1');
@@ -223,7 +228,8 @@ describe('AdminPopupsPage', () => {
     const user = userEvent.setup();
     render(<AdminPopupsPage />);
 
-    await user.click(screen.getAllByRole('button', { name: '수정' })[0]);
+    await user.click(screen.getAllByRole('button', { name: '서비스 점검 안내 더보기' })[0]);
+    await user.click(screen.getByRole('button', { name: '수정' }));
     fireEvent.change(screen.getByLabelText('노출 시작'), { target: { value: '2026-07-20T10:00' } });
     fireEvent.change(screen.getByLabelText('노출 종료'), { target: { value: '2026-07-20T10:00' } });
     await user.click(screen.getByRole('button', { name: '수정 저장' }));

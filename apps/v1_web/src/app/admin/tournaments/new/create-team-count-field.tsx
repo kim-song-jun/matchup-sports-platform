@@ -3,9 +3,9 @@
 import { AlertCircle, Minus, Plus } from 'lucide-react';
 import { onlyDigits } from '@/lib/number-format';
 import {
-  TEAM_COUNT_MAX,
   TEAM_COUNT_MIN,
   describeFormatOutcome,
+  maxTeamsForFormat,
   type CreateFormatChoice,
 } from './create-form-model';
 
@@ -30,6 +30,7 @@ export function CreateTeamCountField({
 }) {
   // 입력은 숫자만 받으므로 빈 칸이 아니면 항상 정수다.
   const count = value === '' ? null : Number(value);
+  const maxTeams = maxTeamsForFormat(format);
   const outcome = count === null ? '' : describeFormatOutcome(format, count);
 
   return (
@@ -45,7 +46,7 @@ export function CreateTeamCountField({
           aria-label="한 팀 줄이기"
           disabled={disabled || (count !== null && count <= TEAM_COUNT_MIN)}
           onClick={() => onStep(-1)}
-          className="tm-btn tm-btn-outline tm-btn-icon"
+          className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           <Minus size={18} aria-hidden="true" />
         </button>
@@ -58,15 +59,15 @@ export function CreateTeamCountField({
           onChange={(event) => onChange(onlyDigits(event.target.value))}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? ERROR_ID : OUTCOME_ID}
-          className="tm-input max-w-[84px] text-center"
+          className="tm-input h-[44px] min-h-[44px] max-w-[84px] text-center"
         />
         <span aria-hidden="true" className="text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">팀</span>
         <button
           type="button"
           aria-label="한 팀 늘리기"
-          disabled={disabled || (count !== null && count >= TEAM_COUNT_MAX)}
+          disabled={disabled || (count !== null && count >= maxTeams)}
           onClick={() => onStep(1)}
-          className="tm-btn tm-btn-outline tm-btn-icon"
+          className="inline-flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           <Plus size={18} aria-hidden="true" />
         </button>

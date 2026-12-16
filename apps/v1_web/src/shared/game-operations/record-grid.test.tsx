@@ -18,7 +18,7 @@ describe('RecordGrid — 큰 기록 버튼 격자', () => {
 
     const grid = screen.getByRole('group', { name: '기록하기' });
     expect(grid).toHaveAttribute('data-console-guide', 'events');
-    expect(grid).toHaveClass('grid-cols-2', 'sm:grid-cols-6');
+    expect(grid).toHaveClass('grid-cols-2', 'sm:grid-cols-3');
     const buttons = within(grid).getAllByRole('button');
     expect(buttons.map((button) => button.textContent)).toEqual(['골', '자책골', '옐로카드', '레드카드', '파울', '더보기']);
     for (const button of buttons) expect(button).toHaveClass('h-[68px]');

@@ -98,24 +98,24 @@ export function ConsoleResultCard({
 
   return (
     <>
-      <section className="tm-card" style={{ padding: 20 }} aria-label="결과 확정">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <h3 className="tm-text-label" style={{ fontWeight: 600 }}>결과 확정</h3>
+      <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label="결과 확정">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">결과 확정</h3>
+            <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              {home?.displayNameSnapshot ?? '홈'}
+            </span>
+            <span
+              className="tab-num inline-flex items-center rounded-md bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-bold text-[var(--text-strong)]"
+              aria-label={`스코어 ${scoreText}`}
+            >
+              {scoreText}
+            </span>
+            <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              {away?.displayNameSnapshot ?? '원정'}
+            </span>
+          </div>
           <span className="tm-badge tm-badge-orange">확정 전</span>
-        </div>
-        <div className="flex items-center justify-center gap-5 pb-3 pt-4">
-          <p className="min-w-0 flex-1 text-right text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
-            {home?.displayNameSnapshot ?? '홈'}
-          </p>
-          <p
-            className="tab-num shrink-0 text-[length:var(--font-size-heading)] font-extrabold leading-none text-[var(--text-strong)]"
-            aria-label={`스코어 ${scoreText}`}
-          >
-            {scoreText}
-          </p>
-          <p className="min-w-0 flex-1 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">
-            {away?.displayNameSnapshot ?? '원정'}
-          </p>
         </div>
         {penaltyText ? (
           <p className="tm-text-caption tab-num pb-3 text-center" style={{ color: 'var(--text-caption)' }}>

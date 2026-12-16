@@ -53,7 +53,7 @@ function TitleButton({ card, onOpenInfo }: { card: BoardCard; onOpenInfo: (card:
       type="button"
       aria-label={`${card.title} 경기 정보`}
       onClick={() => onOpenInfo(card)}
-      className="min-h-11 min-w-0 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+      className="tm-tap-44 min-h-10 md:min-h-8 min-w-0 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
     >
       <span className="block break-keep break-words font-medium text-[var(--text-strong)]">{card.title}</span>
       {card.subtitle ? <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{card.subtitle}</span> : null}
@@ -69,7 +69,7 @@ export function OperationsListView({ cards, asTable, liveBase, consoleQuery, onO
     return (
       <ul className="flex flex-col gap-2" role="list">
         {cards.map((card) => (
-          <li key={card.fixtureId} className="flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3">
+          <li key={card.fixtureId} className="flex flex-col gap-2 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-3">
             <div className="flex items-start justify-between gap-2">
               <TitleButton card={card} onOpenInfo={onOpenInfo} />
               {onEditFixtureTime ? (
@@ -96,7 +96,7 @@ export function OperationsListView({ cards, asTable, liveBase, consoleQuery, onO
     );
   }
   return (
-    <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
+    <div className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
       <table className="w-full table-fixed text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
         <colgroup>
           <col className="w-[20%]" />
@@ -107,7 +107,7 @@ export function OperationsListView({ cards, asTable, liveBase, consoleQuery, onO
           <col className="w-[14%]" />
           <col className="w-[24%]" />
         </colgroup>
-        <thead className="border-b border-[var(--border)] bg-[var(--surface-soft)]">
+        <thead className="border-b border-[var(--list-row-border)] bg-[var(--card-surface)]">
           <tr>
             <th scope="col" className={TH}>경기</th>
             <th scope="col" className={TH}>시간</th>
@@ -118,7 +118,7 @@ export function OperationsListView({ cards, asTable, liveBase, consoleQuery, onO
             <th scope="col" className={TH}>다음 할 일</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[var(--border)]">
+        <tbody className="divide-y divide-[var(--list-row-border)]">
           {cards.map((card) => (
             <tr key={card.fixtureId}>
               <td className="px-4 py-2 align-middle">

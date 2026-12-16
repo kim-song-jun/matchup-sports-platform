@@ -124,6 +124,7 @@ export async function loadGroupRankSources(
   client: Prisma.TransactionClient,
   tournamentId: string,
   groupIds: readonly string[],
+  options?: { excludedFixtureIds?: ReadonlySet<string> },
 ): Promise<Map<string, LoadedGroupRankSource>> {
   const groupTeams = await client.v1TournamentGroupTeam.findMany({
     where: { groupId: { in: [...groupIds] }, isBye: false },
@@ -140,6 +141,7 @@ export async function loadGroupRankSources(
       teamMatch: { is: { deletedAt: null, status: { not: 'cancelled' } } },
     },
     select: {
+      teamMatchId: true,
       groupId: true,
       homeRegistrationId: true,
       awayRegistrationId: true,
@@ -155,7 +157,7 @@ export async function loadGroupRankSources(
       teamNameById: new Map(teams.map((row) => [row.registrationId, row.registration.team.name])),
       standings: standings.filter((row) => row.groupId === groupId),
       fixtures: details
-        .filter((row) => row.groupId === groupId)
+        .filter((row) => row.groupId === groupId && !options?.excludedFixtureIds?.has(row.teamMatchId))
         .map((row) => {
           const score = resolveTournamentFixtureOfficialScore(row.teamMatch.game);
           return {

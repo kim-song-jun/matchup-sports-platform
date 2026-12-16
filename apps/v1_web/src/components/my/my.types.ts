@@ -32,36 +32,41 @@ export type MyMenuItem = {
   badge?: number;
   /** 배지의 스크린리더 문구. badge 를 넣는 쪽이 의미를 함께 넣는다. */
   badgeLabel?: string;
-  /** 라벨 옆 상태 표시(예: 본인인증 완료). 숫자 배지와 달리 할 일이 아니라 상태라 회색으로 그린다. */
-  tag?: { label: string; icon: string };
 };
 
 export type MyMenuSection = {
   title: string;
   items: MyMenuItem[];
-  /**
-   * 모바일에서 카드 바로 아래로 끌어올릴 섹션. 한 화면에 하나만 켠다 --
-   * 여럿이면 DOM 순서대로 붙어 결국 아무것도 앞당겨지지 않는다.
-   */
-  primary?: boolean;
 };
 
 export type MyHomeViewModel = {
-  user: MyUser;
-  sections: MyMenuSection[];
+  /**
+   * 공개 프로필(`/users/:id`) 진입에 쓴다. 로딩·에러 중에는 아직 모르므로 `null` 이고,
+   * 그때는 프로필 줄·할 일·일정을 렌더하지 않는다.
+   */
+  userId: string | null;
+  name: string;
+  profileImageUrl: string | null;
+  /** 이름 아래 한 줄 — "팀 이름 · 활동 지역". */
+  meta: string;
+  /** 「채팅」 바로가기 배지 — 답장을 기다리는 컨택 수. */
+  chatBadge: number;
+  /** 「내 활동」 바로가기 배지 — 받은 초대 수. */
+  invitationBadge: number;
   hasNewNotification?: boolean;
   /**
    * 휴대폰 본인인증 완료 여부. 아직 모를 때(로딩)는 undefined 로 두어 경고를 깜빡이지 않게 한다.
-   * false 일 때만 인증 요청 카드를 띄운다.
+   * false 일 때만 「지금 처리할 것」에 인증 줄을 띄운다.
    */
   phoneVerified?: boolean;
   /** 이메일 인증 권유 배너 대상 계정의 id. 대상이 아니거나 아직 모를 때는 undefined. */
   emailVerifyNudgeUserId?: string;
-  /**
-   * 카드가 설 자리. 카드 내용보다 한 홉 먼저 도착하므로, 그 사이 높이를 잡아 두는 데 쓴다.
-   * undefined = 아직 모름(또는 옛 서버) → 예약하지 않는다.
-   */
-  playerCardSlot?: { hidden: boolean; shape: 'rect' | 'shield' };
+};
+
+export type MyActivityViewModel = {
+  stats: Array<{ label: string; value: number | string; unit?: string }>;
+  /** 첫 섹션(받은 소식)은 숫자 요약 위에 선다. */
+  sections: MyMenuSection[];
 };
 
 export type MyMatchStatus = 'pending' | 'approved' | 'recruiting' | 'ended' | 'on_hold' | 'scheduled' | 'in_progress';

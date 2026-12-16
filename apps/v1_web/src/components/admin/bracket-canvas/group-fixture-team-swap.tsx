@@ -5,7 +5,7 @@ import { ArrowLeftRight } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { extractErrorMessage } from '@/lib/error-message';
 import { v1Keys } from '@/lib/query-keys';
 import type { V1AdminBracketFixture, V1AdminBracketGroup } from '@/types/api';
@@ -90,9 +90,9 @@ export function GroupFixtureTeamSwap({ tournamentId, groups, fixtures, teamNames
 
   return <section className="flex min-w-0 flex-col gap-2" aria-label="조별 팀 변경·교환">
     {ConfirmModal}
-    <Button variant={open ? 'primary' : 'outline'} className="self-start" aria-expanded={open} aria-controls={open ? `${id}-choices` : undefined}
+    <AdminButton variant={open ? 'primary' : 'secondary'} className="self-start" aria-expanded={open} aria-controls={open ? `${id}-choices` : undefined}
       aria-describedby={`${id}-hint`} disabled={saving || disabled || blockedReason !== null}
-      onClick={() => { setOpen(!open); setFirst(null); }}>팀 조합 교환</Button>
+      onClick={() => { setOpen(!open); setFirst(null); }}>팀 조합 교환</AdminButton>
     <p id={`${id}-hint`} className="tm-text-caption text-[var(--text-muted)]">{blockedReason ?? '같은 조의 두 경기에서 홈·원정 팀 조합 전체를 맞바꿔요.'}</p>
     {stageManaged ? <p className="tm-text-caption text-[var(--text-muted)]">개별 참가팀은 「팀 채우기 → 단계·진출팀 관리」에서 변경해 주세요. 자리 변경은 연결된 경기들에 함께 반영돼요.</p> : current && (current.homeSlotId || current.awaySlotId) ? <p className="tm-text-caption text-[var(--text-muted)]">다른 자리에 배정된 팀과 경기 조합을 바꾸려면 팀 조합 교환을 이용해 주세요. 팀 자리 변경은 연결된 경기들에 함께 반영돼요.</p> : null}
     {open && !blockedReason && <div id={`${id}-choices`} className="grid gap-3">
@@ -101,11 +101,11 @@ export function GroupFixtureTeamSwap({ tournamentId, groups, fixtures, teamNames
         <fieldset key={group.id} className="grid gap-2 sm:grid-cols-2">
           <legend className="tm-text-label">{group.name}</legend>
           {fixtures.filter(f => f.groupId === group.id && available(f) && (!current || f.id !== current.id)).map(f =>
-            <button type="button" key={f.id} aria-pressed={selected?.id === f.id} disabled={saving || disabled}
-              className="tm-btn tm-btn-md tm-btn-outline justify-between" onClick={() => void choose(f)}>
+            <AdminButton type="button" key={f.id} variant="secondary" aria-pressed={selected?.id === f.id} disabled={saving || disabled}
+              className="justify-between" onClick={() => void choose(f)}>
               <span>{f.fixtureNumber}번 경기 · {teamNames(f)}</span>
               {selected && selected.id !== f.id && <ArrowLeftRight size={16} aria-label="교환" />}
-            </button>)}
+            </AdminButton>)}
         </fieldset>)}
     </div>}
   </section>;

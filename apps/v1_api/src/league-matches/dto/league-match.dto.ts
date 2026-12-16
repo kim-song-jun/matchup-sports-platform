@@ -1,10 +1,17 @@
 import { PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsDateString, IsDefined, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength, ValidateBy, ValidateIf, ValidateNested, isUUID } from 'class-validator';
 import { BANK_FIELD_PATTERN, rawValue, trimmedString } from './league-entry-fee.dto';
 import { IsPlaceLatitude, IsPlaceLongitude, IsPlaceProvider, IsPlaceProviderId } from '../../places/place-snapshot';
 import { TOURNAMENT_GENDER_CATEGORIES, type TournamentGenderCategory } from '../../tournaments/dto/admin-tournament.dto';
 import { MAX_TEAM_FOUL_THRESHOLD, MIN_TEAM_FOUL_THRESHOLD } from '../../tournaments/team-foul-threshold';
+import {
+  LEAGUE_TEMPLATE_MAX_FIXTURES,
+  LEAGUE_TEMPLATE_MAX_LEGS,
+  LEAGUE_TEMPLATE_MAX_TEAMS,
+  LEAGUE_TEMPLATE_MIN_LEGS,
+  LEAGUE_TEMPLATE_MIN_TEAMS,
+} from '../league-template-plan';
 
 /** 경기 장소 스냅샷 입력(이름은 각 DTO 의 `placeName`). 규칙은 `places/place-snapshot.ts` 가 소유한다. */
 export abstract class LeaguePlaceSnapshotDto {
@@ -95,7 +102,7 @@ export class CreateLeagueMatchDto {
   @IsDateString()
   registrationDeadlineAt?: string | null;
 
-  /** 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 10m 프리킥"으로 예고하고, 넘으면 "10m 프리킥"으로 알린다. 생략·null = 기본값(5개). */
+  /** 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 세컨 페널티킥"으로 예고하고, 넘으면 "세컨 페널티킥"으로 알린다. 생략·null = 기본값(5개). */
   @IsOptional()
   @IsInt({ message: '팀 파울 기준은 정수여야 해요.' })
   @Min(MIN_TEAM_FOUL_THRESHOLD, { message: `팀 파울 기준은 ${MIN_TEAM_FOUL_THRESHOLD}개 이상이어야 해요.` })
@@ -294,7 +301,7 @@ export class UpdateLeagueFixtureDto extends LeaguePlaceSnapshotDto {
 
   @IsOptional()
   @IsDateString()
-  startsAt?: string;
+  startsAt?: string | null;
 
   @IsOptional()
   @IsString()
@@ -308,14 +315,16 @@ export class UpdateLeagueFixtureDto extends LeaguePlaceSnapshotDto {
   @MaxLength(100)
   title?: string;
 
-  /** 홈·원정 팀(리그 확정 참가팀). 시작 전·결과 없는 경기만 바꿀 수 있다. 자리 방식 경기는 자리에서 바꾼다. */
+  /** 홈·원정 팀(리그 확정 참가팀, null 이면 미정으로 비운다). 시작 전·결과 없는 경기만 바꿀 수 있다. 자리 방식 경기는 자리에서 바꾼다. */
   @IsOptional()
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
   @IsUUID()
-  homeTeamId?: string;
+  homeTeamId?: string | null;
 
   @IsOptional()
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
   @IsUUID()
-  awayTeamId?: string;
+  awayTeamId?: string | null;
 }
 
 /** 경기 삭제 — 취소하고 대진표에서 숨긴다(기록은 지우지 않는다). 사유는 감사 로그에 남는다. */
@@ -402,6 +411,7 @@ export class ListLeagueMatchesQueryDto {
    * 이 팀이 참가한 리그만. `V1LeagueTeam` 을 직접 보므로 **대진이 아직 없는 draft 리그도
    * 걸린다** -- 팀 상세의 "내 리그" 가 그동안 팀매치에서 distinct 로 리그를 뽑느라 대진
    * 생성 전에는 아무것도 못 띄웠던 문제(2026-08-21 재감사)를 이 필터로 대체한다.
+   * 끝난 리그(종료·취소, 또는 마지막 날이 오늘(KST) 이전)는 뺀다 — 팀 상세 "참가 중인 경기" 기준(2026-12-07).
    */
   @IsOptional()
   @IsUUID()
@@ -440,14 +450,19 @@ export class ListLeagueMatchesQueryDto {
  * (2026-09-02 사용자 확정, Task 164 Ambiguity 3).
  */
 export class CreateManualLeagueFixtureDto extends LeaguePlaceSnapshotDto {
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
   @IsUUID()
-  homeTeamId!: string;
+  homeTeamId?: string | null;
 
+  @IsOptional()
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
   @IsUUID()
-  awayTeamId!: string;
+  awayTeamId?: string | null;
 
+  @IsOptional()
   @IsDateString()
-  startsAt!: string;
+  startsAt?: string | null;
 
   /**
    * 경기 길이(분). 주면 `endAt = startsAt + durationMinutes`, 안 주면 종료 시각을 **비운다**.
@@ -479,6 +494,8 @@ export class CreateManualLeagueFixtureDto extends LeaguePlaceSnapshotDto {
  * 30경기는 주차 하나(20팀 리그 10경기)를 넉넉히 덮고, 트랜잭션 45초 안에 끝나는 크기다.
  */
 export class CreateManualLeagueFixturesBatchDto {
+  @IsOptional() @IsInt() @Min(0) expectedFixtureCount?: number;
+
   @IsArray()
   @ArrayNotEmpty()
   @ArrayMaxSize(30)
@@ -511,7 +528,7 @@ export class UpdateLeagueDisciplineDto {
   redCardSuspensionMatches?: number | null;
 
   /**
-   * 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 10m 프리킥"으로 예고하고, 넘으면 "10m 프리킥"으로 알린다.
+   * 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 세컨 페널티킥"으로 예고하고, 넘으면 "세컨 페널티킥"으로 알린다.
    * 생략 = 유지, null = 기본값(5개)으로 되돌리기. **출전정지 규정과 달리 경기가 시작된 뒤에도 바꿀 수 있다** —
    * 화면 안내 기준일 뿐이라 이미 치른 경기의 기록·판정을 소급해서 바꾸지 않는다.
    */
@@ -528,23 +545,45 @@ export class UpdateLeagueDisciplineDto {
   showTeamFouls?: boolean;
 }
 
-// 정규 리그 대진 템플릿(자리 기반 빈 경기). 팀은 나중에 자리에 넣으므로 teamIds 가 없다.
-// 일정은 필수다 — 공개 가드가 startAt·placeName 이 있는 경기만 내보내기 때문이다. 라운드마다 날짜 하나씩
-// 쓰므로(팀당 하루 1경기) 필요한 날짜 수는 총 라운드 수이고, 모자라면 422 LEAGUE_SCHEDULE_SLOTS_INSUFFICIENT.
+// 정규 리그 대진 템플릿(자리 기반 빈 경기). 팀은 나중에 자리에 넣거나(`registrationIds` 로 일부를 먼저 채우거나),
+// 일정(`schedule`)도 생략해 날짜 미정 상태로 미리 만들 수 있다.
 export class ApplyLeagueTemplateDto extends LeaguePlaceSnapshotDto {
   @IsInt()
-  @Min(3)
-  @Max(20)
+  @Min(LEAGUE_TEMPLATE_MIN_TEAMS)
+  @Max(LEAGUE_TEMPLATE_MAX_TEAMS)
   teamCount!: number;
 
   @IsInt()
-  @IsIn([1, 2])
-  legs!: 1 | 2;
+  @Min(LEAGUE_TEMPLATE_MIN_LEGS)
+  @Max(LEAGUE_TEMPLATE_MAX_LEGS)
+  legs!: number;
 
-  @IsDefined()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(LEAGUE_TEMPLATE_MAX_FIXTURES)
+  fixtureCount?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LEAGUE_TEMPLATE_MAX_TEAMS)
+  @ValidateBy(
+    {
+      name: 'leagueTemplateRegistrationId',
+      validator: {
+        validate: (value: unknown) => value === null || (typeof value === 'string' && isUUID(value)),
+        defaultMessage: () => '자리 배정 등록 ID가 올바르지 않아요.',
+      },
+    },
+    { each: true },
+  )
+  registrationIds?: Array<string | null>;
+
+  @IsOptional()
+  @IsObject()
   @ValidateNested()
   @Type(() => LeagueFixtureScheduleDto)
-  schedule!: LeagueFixtureScheduleDto;
+  schedule?: LeagueFixtureScheduleDto | null;
 
   // 하루에 치르는 경기 수(전 팀 합계). 비우면 하루 한 라운드 — 그 라운드 경기가 같은 시각에 시작한다.
   // 넣으면 라운드로빈 순서대로 하루 N경기씩 나누고, 그날 경기는 한 구장에서 `경기 시간 + 휴식` 간격으로 잇는다.
@@ -581,16 +620,24 @@ export class ApplyLeagueTemplateDto extends LeaguePlaceSnapshotDto {
 
 /**
  * Dry run of `ApplyLeagueTemplateDto` — same numbers, no dates or place: the timetable only depends on the
- * start time of day. Nothing is written.
+ * start time of day (or omitted when dates are TBD). Nothing is written.
  */
 export class PreviewLeagueTemplateDto extends PickType(ApplyLeagueTemplateDto, [
   'teamCount',
   'legs',
+  'fixtureCount',
   'gamesPerDay',
   'gameDurationMinutes',
   'breakMinutes',
 ] as const) {
-  /** 'HH:mm', KST — every day starts here. */
+  /** 'HH:mm', KST — every day starts here. Optional when dates/times are TBD. */
+  @IsOptional()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'time은 HH:mm 형식이어야 해요.' })
-  time!: string;
+  time?: string | null;
+
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => LeagueFixtureScheduleDto)
+  schedule?: LeagueFixtureScheduleDto | null;
 }

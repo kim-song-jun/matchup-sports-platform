@@ -1,15 +1,16 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, type CSSProperties } from 'react';
 import type { PublicScheduleEntry, PublicStandingRow } from '@/components/public-game-records/types';
 import type { V1TournamentDetail } from '@/types/api';
 import { formatKstTime } from '@/lib/date-utils';
+import { DEFAULT_SCOREBOARD_OPTIONS, type ScoreboardDisplayOptions } from '@/lib/scoreboard-route';
+import { scorerLines } from './board-ab-model';
 import { BracketPanel } from './bracket-panel';
 import {
   entryName,
   leftPanelState,
   otherFieldLines,
-  periodProgress,
   type LeftMode,
 } from './board-c-model';
 import { FixtureRing, PenaltyLine, TeamEventChip } from './board-motion-parts';
@@ -28,6 +29,7 @@ import {
   rightPanelPages,
   scoreboardKindOf,
   sideName,
+  sideTeamFitEm,
   upcomingEntries,
   visibleScore,
 } from './scoreboard-model';
@@ -35,6 +37,7 @@ import { useFixtureMotion } from './scoreboard-motion';
 import { pageAt } from './scoreboard-rotation';
 import styles from './scoreboard.module.css';
 import { StandingsPanel } from './standings-panel';
+import { TeamMatchMeta, hasVisibleTeamMeta } from './team-match-meta';
 
 const LEFT_TITLE: Record<LeftMode, string> = {
   live: '지금 경기',
@@ -59,6 +62,7 @@ export interface BoardCProps {
   nowMs: number;
   /** 쪽·경기 넘기기를 센 시작 시각 */
   startedAtMs: number;
+  options?: ScoreboardDisplayOptions;
 }
 
 function clockTextOf(
@@ -102,11 +106,18 @@ function OtherLine({
   );
 }
 
+function formatCompactScorer(line: ReturnType<typeof scorerLines>[number]): string {
+  const name = line.who === null ? line.minute : line.minute === '' ? line.who : `${line.who} ${line.minute}`;
+  return line.ownGoal ? `${name}(자책)` : name;
+}
+
 function LeftMatch({
   mode,
   entry,
   position,
   others,
+  standings,
+  options,
   clocks,
   nowMs,
   frozenAtMs,
@@ -115,13 +126,22 @@ function LeftMatch({
   entry: PublicScheduleEntry;
   position: { index: number; count: number } | null;
   others: { lines: PublicScheduleEntry[]; more: number };
+  standings: readonly PublicStandingRow[];
+  options: ScoreboardDisplayOptions;
   clocks: ReadonlyMap<string, ClockAnchor>;
   nowMs: number;
   frozenAtMs: number | null;
 }) {
-  const anchor = mode === 'live' ? (clocks.get(entry.fixtureId) ?? null) : null;
-  const progress = anchor === null ? null : periodProgress(entry, anchor, nowMs, frozenAtMs);
+  const anchor = mode === 'live' && options.clock ? (clocks.get(entry.fixtureId) ?? null) : null;
   const score = visibleScore(entry);
+  const homeName = sideName(entry, 'home');
+  const awayName = sideName(entry, 'away');
+  const homeFitEm = sideTeamFitEm(homeName, awayName);
+  const awayFitEm = sideTeamFitEm(awayName, homeName);
+  const homeScorers = options.scorers ? scorerLines(entry, 'home') : [];
+  const awayScorers = options.scorers ? scorerLines(entry, 'away') : [];
+  const hasMetaZone =
+    hasVisibleTeamMeta(entry, standings, options) || homeScorers.length > 0 || awayScorers.length > 0;
   const motion = useFixtureMotion(entry.fixtureId);
   return (
     <div
@@ -133,8 +153,14 @@ function LeftMatch({
       <FixtureRing ring={motion.ring} />
       <div className={styles.cPanelHead}>
         <div className={styles.cPanelTitleGroup}>
-          <h2 className={styles.cPanelTitle}>{LEFT_TITLE[mode]}</h2>
-          <span className={styles.cPanelSub}>{`${fieldOf(entry).name} · ${entryName(entry)}`}</span>
+          {mode === 'live' ? (
+            <h2 className={styles.cPanelTitle}>{`${fieldOf(entry).name} · ${entryName(entry)}`}</h2>
+          ) : (
+            <>
+              <h2 className={styles.cPanelTitle}>{LEFT_TITLE[mode]}</h2>
+              <span className={styles.cPanelSub}>{`${fieldOf(entry).name} · ${entryName(entry)}`}</span>
+            </>
+          )}
         </div>
         <span className={styles.cHeadAside}>
           <MatchStatusChip entry={entry} clock={null} />
@@ -143,9 +169,9 @@ function LeftMatch({
       </div>
       <div className={styles.cMain}>
         <div className={styles.cVs}>
-          <div className={styles.teamBox} data-team-box="home">
+          <div className={styles.teamBox} data-team-box="home" style={{ '--sb-fit-em': homeFitEm } as CSSProperties}>
             <p className={styles.cTeam} data-side="home">
-              {sideName(entry, 'home')}
+              {homeName}
             </p>
             <TeamEventChip chip={motion.chips.home} />
           </div>
@@ -161,22 +187,35 @@ function LeftMatch({
               <PenaltyLine entry={entry} />
             </span>
           )}
-          <div className={styles.teamBox} data-team-box="away">
+          <div className={styles.teamBox} data-team-box="away" style={{ '--sb-fit-em': awayFitEm } as CSSProperties}>
             <p className={styles.cTeam} data-side="away">
-              {sideName(entry, 'away')}
+              {awayName}
             </p>
             <TeamEventChip chip={motion.chips.away} />
           </div>
         </div>
         {anchor === null ? null : <p className={styles.cClock}>{formatBoardClock(anchor, nowMs, frozenAtMs, entry.periodCount)}</p>}
-        {progress === null ? null : (
-          <div className={styles.cProgress}>
-            <span className={styles.cProgressBar} aria-hidden="true">
-              <span className={styles.cProgressFill} data-sb-progress style={{ width: `${Math.round(progress.ratio * 1000) / 10}%` }} />
-            </span>
-            <span>{progress.label}</span>
+        {hasMetaZone ? (
+          <div className={styles.matchMetaZone} data-density="c">
+            <div className={styles.metaZoneCol} data-meta-side="home">
+              <TeamMatchMeta entry={entry} side="home" standings={standings} options={options} density="c" />
+              {homeScorers.length > 0 ? (
+                <p className={styles.metaZoneScorers} aria-label="홈 득점자">
+                  {homeScorers.map(formatCompactScorer).join(' · ')}
+                </p>
+              ) : null}
+            </div>
+            <span className={styles.metaZoneDivider} aria-hidden="true" />
+            <div className={styles.metaZoneCol} data-meta-side="away">
+              <TeamMatchMeta entry={entry} side="away" standings={standings} options={options} density="c" />
+              {awayScorers.length > 0 ? (
+                <p className={styles.metaZoneScorers} aria-label="원정 득점자">
+                  {awayScorers.map(formatCompactScorer).join(' · ')}
+                </p>
+              ) : null}
+            </div>
           </div>
-        )}
+        ) : null}
       </div>
       {others.lines.length === 0 ? null : (
         <ul className={styles.cOthers} aria-label="다른 구장">
@@ -202,6 +241,7 @@ export function BoardC({
   focus = null,
   nowMs,
   startedAtMs,
+  options = DEFAULT_SCOREBOARD_OPTIONS,
 }: BoardCProps) {
   const active = useMemo(() => activeEntries(entries), [entries]);
   const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.fixtureId, entry])), [entries]);
@@ -236,6 +276,8 @@ export function BoardC({
             entry={left.entry}
             position={left.position}
             others={otherFieldLines({ entries: active, leftFieldId: left.entry.fieldId, nowMs, todayKst, endedSeenAtMs })}
+            standings={standings}
+            options={options}
             clocks={clocks}
             nowMs={nowMs}
             frozenAtMs={frozenAtMs}
@@ -245,7 +287,7 @@ export function BoardC({
       {page === null ? null : (
         <PanelShell title={page.title} sub={page.kind === 'standings' ? page.cutLabel : null} pager={pager}>
           {page.kind === 'standings' ? (
-            <StandingsPanel page={page} liveTeamKeys={liveTeamKeys} rotating={pages.length > 1} />
+            <StandingsPanel page={page} liveTeamKeys={liveTeamKeys} />
           ) : page.kind === 'bracket' ? (
             <BracketPanel page={page} />
           ) : (
@@ -266,7 +308,7 @@ export function CNextStrip({ entries, nowMs, todayKst }: { entries: readonly Pub
       <span className={styles.cNextLabel}>다음 일정</span>
       {upcoming.map((entry) => (
         <div key={entry.fixtureId} className={styles.cNextItem} data-sb-next-item data-fixture-id={entry.fixtureId}>
-          <span>
+          <span className={styles.cNextMeta}>
             <b className={styles.cNextTime}>{entry.scheduledAt === null ? '시간 미정' : formatKstTime(entry.scheduledAt)}</b>
             <span className={styles.cNextField}>{fieldOf(entry).name}</span>
           </span>

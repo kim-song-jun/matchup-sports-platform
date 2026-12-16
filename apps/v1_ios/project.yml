@@ -55,6 +55,7 @@ targets:
       - path: TeameetWidget/TeameetWidget.swift
       - path: TeameetWidget/LockWidgetView.swift
       - path: TeameetWidget/MatchLiveActivity.swift
+      - path: TeameetWidget/ScheduleLiveActivity.swift
     dependencies:
       - target: TeameetWidget
         embed: true

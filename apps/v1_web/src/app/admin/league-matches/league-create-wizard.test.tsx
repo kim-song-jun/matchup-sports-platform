@@ -94,6 +94,8 @@ describe('LeagueCreateWizard — 다음 시즌 만들기', () => {
       title: '가을 풋살 리그 다음 시즌',
       sportId: 'sport-futsal',
       regionId: 'region-1',
+      startsOn: '2027-02-28T15:00:00.000Z',
+      endsOn: '2027-05-31T14:59:59.999Z',
       genderCategory: 'mixed',
       previousLeagueId: 'league-0',
       entryFee: 30000,

@@ -36,6 +36,12 @@ const teamApiMocks = vi.hoisted(() => ({
   // 값을 돌려줄 때 tsc가 undefined 할당으로 잡는다(다른 훅 목들과 같은 형태로 맞춘다).
   useV1LeagueMatches: vi.fn(),
   useV1TeamCompetitionEntries: vi.fn(() => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() })),
+  // 회비 탭 — 시작 전 팀장 화면(시작 안내).
+  useV1TeamDues: vi.fn(() => ({
+    isPending: false,
+    isError: false,
+    data: { teamId: 'team-1', started: false, membershipFee: 20000, setting: null, viewer: { role: 'owner', isTreasurer: false, canStart: true, canManage: false } },
+  })),
   // 비회원 "참가 중인 경기 > 대회" 탭(GET /tournaments?kind=tournament&teamId=).
   useV1Tournaments: vi.fn(() => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() })),
   useV1TeamMembers: vi.fn(),
@@ -309,7 +315,7 @@ describe('TeamMembersPageClient GA events', () => {
 
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^가입 신청/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^가입 신청/ }));
     // 개별 승인은 확인 창 없이 바로 반영된다(G12 F37).
     fireEvent.click(screen.getByRole('button', { name: '이서준 가입 신청 승인' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -330,7 +336,7 @@ describe('TeamMembersPageClient GA events', () => {
 
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^가입 신청/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^가입 신청/ }));
     fireEvent.click(screen.getByRole('button', { name: '이서준 가입 신청 거절' }));
     const rejectDialog = screen.getByRole('dialog', { name: '가입 신청 거절' });
     fireEvent.click(within(rejectDialog).getByRole('button', { name: '거절' }));
@@ -349,7 +355,7 @@ describe('TeamMembersPageClient GA events', () => {
     navigationMocks.searchParams = new URLSearchParams('tab=requests');
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    expect(screen.getByRole('button', { name: /^가입 신청/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('tab', { name: /^가입 신청/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: '이서준 가입 신청 승인' })).toBeInTheDocument();
   });
 
@@ -371,7 +377,7 @@ describe('TeamMembersPageClient GA events', () => {
       options?.onSettled?.();
     });
     const view = render(<TeamMembersPageClient teamId="team-1" />);
-    fireEvent.click(screen.getByRole('button', { name: /^가입 신청/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^가입 신청/ }));
     fireEvent.click(screen.getByRole('button', { name: '이서준 가입 신청 승인' }));
 
     teamApiMocks.useV1TeamJoinApplications.mockReturnValue({ data: { items: [] } });
@@ -475,14 +481,14 @@ describe('TeamMembersPageClient GA events', () => {
     });
 
     const rendered = render(<TeamMembersPageClient teamId="team-1" />);
-    fireEvent.click(await screen.findByRole('button', { name: /^가입 신청/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /^가입 신청/ }));
     expect(screen.getByText('이서준')).toBeInTheDocument();
 
     teamApiMocks.useV1TeamDetail.mockReturnValue({ data: memberDetail, isError: false });
     rendered.rerender(<TeamMembersPageClient teamId="team-1" />);
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /^가입 신청/ })).toBeNull();
+      expect(screen.queryByRole('tab', { name: /^가입 신청/ })).toBeNull();
       expect(screen.queryByText('이서준')).toBeNull();
       expect(screen.queryByText(/확인 창을 거쳐요/)).toBeNull();
       expect(screen.getByRole('heading', { name: '성수 풋살 크루 · 멤버 목록' })).toBeInTheDocument();
@@ -622,7 +628,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(within(mobile).getByRole('tab', { name: '일정' })).toHaveAttribute('aria-selected', 'true');
     expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.stringContaining('tab=schedule'));
     await user.click(within(mobile).getByRole('tab', { name: '회비' }));
-    expect(within(mobile).getByText('월 회비')).toBeInTheDocument();
+    expect(within(mobile).getByRole('link', { name: '회비 관리 시작하기' })).toHaveAttribute('href', '/teams/team-1/dues/start');
     // 처음 탭(정보)으로 돌아오면 주소에서 탭을 지운다.
     await user.click(within(mobile).getByRole('tab', { name: '정보' }));
     expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.not.stringContaining('tab='));
@@ -690,6 +696,35 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(screen.queryByLabelText('답장을 기다리는 컨택 3건')).not.toBeInTheDocument();
     // Task 179 팀 B 진입점.
     expect(screen.getAllByRole('link', { name: /경기 명단 관리/ })[0]).toHaveAttribute('href', '/teams/team-1/game-rosters');
+  });
+
+  it('운영 메뉴는 한 카드 목록(A안) — 경기 둘·컨택 둘 순서로 줄마다 아이콘·이름·한 줄 설명·›', () => {
+    navigationMocks.searchParams = new URLSearchParams('tab=info');
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
+    teamApiMocks.useV1TeamDetail.mockReturnValue({
+      data: baseTeamDetail({ viewer: { role: 'owner', membershipId: 'mem-owner', joinState: 'member', canRequestJoin: false, disabledReason: null, manageRoute: null } }),
+      isError: false,
+    });
+
+    const { container } = render(<TeamDetailPageClient teamId="team-1" />);
+
+    const list = container.querySelector('.tm-team-ops-list') as HTMLElement;
+    expect(list).toHaveClass('tm-card');
+    const rows = within(list).getAllByRole('link');
+    expect(rows.map((row) => row.querySelector('.tm-text-label')?.textContent)).toEqual(['경기 명단 관리', '팀매치 만들기', '받은 컨택', '컨택 설정']);
+    expect(rows.map((row) => row.getAttribute('href'))).toEqual([
+      '/teams/team-1/game-rosters',
+      '/team-matches/new/team',
+      '/chat?category=team_contact',
+      '/teams/team-1/contact/settings',
+    ]);
+    for (const row of rows) {
+      expect(row.querySelector('.tm-team-ops-icon')).toHaveAttribute('aria-hidden', 'true');
+      expect(row.querySelector('.tm-team-ops-icon svg')).not.toBeNull();
+      expect(row.querySelector('.tm-team-ops-sub')?.textContent).toMatch(/요\.$/);
+    }
+    // 일반 문구였던 섹션 설명은 뺐다.
+    expect(screen.queryByText('팀 정보와 멤버 운영을 이 화면에서 이어서 관리해요.')).toBeNull();
   });
 
   it('"팀매치 만들기" 는 꼬리 없는 생성 주소로 간다', () => {
@@ -776,6 +811,23 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
       render(<TeamDetailPageClient teamId="team-1" />);
       expect(screen.queryByRole('link', { name: /^멤버 관리/ })).toBeNull();
       expect(screen.queryByRole('link', { name: /^팀 정보 수정/ })).toBeNull();
+    });
+
+    it('바로가기 두 칸은 파란 아이콘 타일(aria-hidden)과 ›를 가진 카드다 — 눌러 들어가는 곳임이 보이게', () => {
+      navigationMocks.searchParams = new URLSearchParams('tab=info');
+      viewAs('owner');
+      const { container } = render(<TeamDetailPageClient teamId="team-1" />);
+      const cards = Array.from(container.querySelectorAll('.tm-team-shortcut-card'));
+      expect(cards.length).toBeGreaterThanOrEqual(2);
+      for (const card of cards) {
+        expect(card).toHaveClass('tm-card');
+        expect(card.querySelector('.tm-team-shortcut-card-icon')).toHaveAttribute('aria-hidden', 'true');
+        expect(card.querySelector('.tm-team-shortcut-card-icon svg')).not.toBeNull();
+        // › 는 장식이라 링크 이름은 제목·설명 글자만 읽힌다.
+        expect(card.querySelector(':scope > .tm-team-shortcut-card-top > svg')).toHaveAttribute('aria-hidden', 'true');
+      }
+      expect(cards[0]).toHaveAccessibleName('멤버 관리 초대·가입 신청·역할');
+      expect(cards[1]).toHaveAccessibleName('팀 정보 수정 소개·로고·공개 범위');
     });
 
     it('소속된 사람에게 "관리할 수 있어요" 안내를 붙이지 않는다', () => {
@@ -1059,7 +1111,7 @@ describe('TeamDetailPageClient — 내 리그', () => {
 
   // R-1 B — 신청 상태·신청 id 는 팀 내부 정보라 팀원에게만 "참가 중인 대회·리그"를 보이고, 비회원은 공개 리그 목록 그대로.
   it('팀원(팀장)에게는 "참가 중인 대회·리그"를 보이고 공개 리그 목록은 부르지 않는다', () => {
-    navigationMocks.searchParams = new URLSearchParams('tab=schedule'); // 회원의 참가 중인 경기는 일정 탭에 있다.
+    navigationMocks.searchParams = new URLSearchParams(''); // 회원의 참가 중인 경기는 처음 열리는 정보 탭에 있다(2026-12-03 결정 6).
     teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
     teamApiMocks.useV1TeamDetail.mockReturnValue({
       data: baseTeamDetail({ viewer: { role: 'owner', membershipId: 'mem-owner', joinState: 'member', canRequestJoin: false, disabledReason: null, manageRoute: null } }),
@@ -1080,6 +1132,26 @@ describe('TeamDetailPageClient — 내 리그', () => {
     screen.getAllByRole('link', { name: '가을 정규 리그 참가 선수 관리' }).forEach((link) =>
       expect(link).toHaveAttribute('href', '/tournaments/league-1/registrations/registration-league-1/roster'),
     );
+  });
+
+  it('회원의 "참가 중인 경기"는 정보 탭에만 있고 일정 탭에는 없다', () => {
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'owner-user', email: null, onboardingStatus: 'complete' }, profile: { displayName: '운영자' } }, isPending: false, isFetching: false, isError: false });
+    teamApiMocks.useV1TeamDetail.mockReturnValue({
+      data: baseTeamDetail({ viewer: { role: 'owner', membershipId: 'mem-owner', joinState: 'member', canRequestJoin: false, disabledReason: null, manageRoute: null } }),
+      isError: false,
+    });
+    teamApiMocks.useV1TeamMatches.mockReturnValue({ data: { items: [] }, isLoading: false });
+    teamApiMocks.useV1LeagueMatches.mockReturnValue({ data: undefined, isLoading: false });
+    teamApiMocks.useV1TeamCompetitionEntries.mockReturnValue({ data: v1TeamCompetitionEntriesFixture, isLoading: false, isError: false, refetch: vi.fn() } as never);
+
+    navigationMocks.searchParams = new URLSearchParams('tab=info');
+    const { unmount } = render(<TeamDetailPageClient teamId="team-1" />);
+    expect(screen.getAllByRole('tablist', { name: '참가 중인 경기 종류' })).toHaveLength(2);
+    unmount();
+
+    navigationMocks.searchParams = new URLSearchParams('tab=schedule');
+    render(<TeamDetailPageClient teamId="team-1" />);
+    expect(screen.queryByRole('tablist', { name: '참가 중인 경기 종류' })).toBeNull();
   });
 
   it('비회원에게는 참가 내역을 조회하지 않고 공개 리그 목록("내 리그")을 그대로 보인다', () => {
@@ -1758,7 +1830,7 @@ describe('TeamMembersPageClient 초대 폼', () => {
   function submitInvitation() {
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^초대/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^초대/ }));
     fireEvent.change(screen.getByLabelText('이메일'), { target: { value: 'owner@teameet.v1' } });
     fireEvent.click(screen.getByRole('button', { name: '초대 보내기' }));
   }
@@ -2004,7 +2076,8 @@ describe('TeamMembersPageClient — 매니저 5명 한도', () => {
 
     const badges = Array.from(document.querySelectorAll('.tm-member-row .tm-badge')).map((badge) => badge.textContent);
     expect(badges).toEqual(['팀장', '매니저', '매니저']);
-    expect(screen.getByText('팀장·매니저')).toBeInTheDocument();
+    // 숫자 카드 대신 팀 이름 아래 한 줄 요약(A안, 2026-12-05) — 팀장 1 + 매니저 2(옛 admin 포함).
+    expect(screen.getByText('멤버 4명 · 팀장·매니저 3명')).toBeInTheDocument();
   });
 
   it('4명이면 아직 지정할 수 있다', () => {

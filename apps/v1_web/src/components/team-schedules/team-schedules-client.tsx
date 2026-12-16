@@ -73,6 +73,7 @@ import {
   isScheduleStaleConflict,
   mapScheduleErrorMessage,
   mapScheduleErrorMessageUnlessGated,
+  scheduleDraftTimesFromDateParam,
   myScheduleStateDisplay,
   scheduleCancelNoticeLine,
   scheduleCreatableTypeOptions,
@@ -724,7 +725,12 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
   /** The viewer's role is unknown until the team query settles. Treat that window as "still
    * loading" rather than as "allowed" -- see the model comment below. */
   const teamPending = team.data === undefined && !team.isError;
-  const [draft, setDraft] = useState<ScheduleFormDraft>(EMPTY_DRAFT);
+  const searchParams = useSearchParams();
+  // 팀 상세 달력의 [이 날 일정 만들기]가 `?date=` 로 고른 날을 넘긴다 — 만들기에서만, 처음 한 번만 채운다.
+  const [draft, setDraft] = useState<ScheduleFormDraft>(() => {
+    const times = mode === 'create' ? scheduleDraftTimesFromDateParam(searchParams.get('date')) : null;
+    return times ? { ...EMPTY_DRAFT, ...times } : EMPTY_DRAFT;
+  });
   const [hydrated, setHydrated] = useState(mode === 'create');
   const [error, setError] = useState<string | null>(null);
 

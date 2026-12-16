@@ -1,7 +1,5 @@
-import { isSinglePeriod, periodLabel } from '@/components/public-game-records/format';
 import type { PublicScheduleEntry } from '@/components/public-game-records/types';
 import { competitionFixtureName } from '@/lib/tournament-round-label';
-import { shownElapsedMs, type ClockAnchor } from './scoreboard-clock';
 import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
 import { emptyStateFor, type EmptyKind } from './scoreboard-empty';
 import {
@@ -17,8 +15,6 @@ import {
 import { pageAt } from './scoreboard-rotation';
 
 // 이 파일의 목록 함수는 모두 `activeEntries`(취소 제외)를 거친 목록을 받는다.
-
-const SINGLE_PERIOD_NAME = '단판';
 
 export type LeftMode = 'live' | 'recent' | 'next' | 'last';
 
@@ -105,29 +101,23 @@ export function otherFieldLines(input: {
   return { lines, more: subjects.length - lines.length };
 }
 
-/** 경기 이름 — 운영자가 정한 제목이 있으면 그것, 없으면 대회·리그 공용 이름 규칙 그대로. */
+/** 경기 이름 — 운영자가 정한 제목이 있으면 그것, 없으면 대회·리그 공용 이름 규칙(조 이름과 라운드의 중복 접두어는 뺀다). */
 export function entryName(entry: PublicScheduleEntry): string {
-  return competitionFixtureName({
+  const full = competitionFixtureName({
     displayTitle: entry.displayTitle,
     groupName: entry.groupName,
     round: entry.round,
     legNumber: entry.legNumber,
   });
-}
-
-/** 지금 구간의 「후반 15분 중 12분」(단판은 「단판 20분 중 12분」)과 막대 비율(0~1). 구간 길이를 모르면 `null`. */
-export function periodProgress(
-  entry: PublicScheduleEntry,
-  anchor: ClockAnchor,
-  nowMs: number,
-  frozenAtMs: number | null,
-): { label: string; ratio: number } | null {
-  const total = entry.periodMinutes?.[anchor.periodNumber - 1];
-  if (total === undefined || total <= 0) return null;
-  const elapsedMs = shownElapsedMs(anchor, nowMs, frozenAtMs);
-  const name = isSinglePeriod(entry.periodCount) && anchor.periodNumber === 1 ? SINGLE_PERIOD_NAME : periodLabel(anchor.periodNumber, entry.periodCount);
-  return {
-    label: `${name} ${total}분 중 ${Math.floor(elapsedMs / 60_000)}분`,
-    ratio: Math.min(1, elapsedMs / (total * 60_000)),
-  };
+  if (entry.displayTitle || !entry.groupName) return full;
+  const prefix = `${entry.groupName} · `;
+  if (!full.startsWith(prefix)) return full;
+  const tail = full.slice(prefix.length);
+  const firstSpace = tail.indexOf(' ');
+  if (firstSpace <= 0) return full;
+  const leadingToken = tail.slice(0, firstSpace);
+  const groupTokens = new Set(entry.groupName.split(/[·\s]+/).filter(Boolean));
+  if (!groupTokens.has(leadingToken)) return full;
+  const trimmedTail = tail.slice(firstSpace + 1).trim();
+  return trimmedTail ? `${prefix}${trimmedTail}` : entry.groupName;
 }

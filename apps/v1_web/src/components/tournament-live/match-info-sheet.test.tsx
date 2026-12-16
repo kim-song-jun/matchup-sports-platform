@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { v1Keys } from '@/lib/query-keys';
 import type { V1TournamentField, V1TournamentOperationsBoardItem } from '@/types/api';
 import { MatchInfoSheet } from './match-info-sheet';
 import { buildBoardCards, type BoardCard } from './ops-board-model';
@@ -94,7 +95,7 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
 });
 
-function renderSheet(over: { canAssignField?: boolean; card?: string; liveBase?: string; consoleQuery?: string } = {}) {
+function renderSheet(over: { canAssignField?: boolean; card?: string; liveBase?: string; consoleQuery?: string; onEditFixtureTime?: (c: ReturnType<typeof cards>[number]) => void; onClose?: () => void } = {}) {
   const all = cards();
   const card = all.find((c) => c.fixtureId === (over.card ?? 'f9')) ?? null;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -107,22 +108,34 @@ function renderSheet(over: { canAssignField?: boolean; card?: string; liveBase?:
         canAssignField={over.canAssignField ?? true}
         liveBase={over.liveBase ?? '/admin/live/t-1'}
         consoleQuery={over.consoleQuery ?? ''}
-        onClose={() => {}}
+        onEditFixtureTime={over.onEditFixtureTime}
+        onClose={over.onClose ?? (() => {})}
       />
     </QueryClientProvider>,
   );
 }
 
 describe('MatchInfoSheet', () => {
-  it('시간·상태·구장·확인할 것과 경기 콘솔 입구를 보여 주고, 시간은 대진 관리에서 바꾼다고 알린다', () => {
+  it('시간·상태·구장·확인할 것과 경기 콘솔 입구를 보여 주고, 시간·구장은 카드 더보기 메뉴에서 바꾼다고 알린다', () => {
     renderSheet();
 
     const dialog = screen.getByRole('dialog', { name: '경기 f9 경기 정보' });
     expect(within(dialog).getByText('예정')).toBeInTheDocument();
     expect(within(dialog).getByText('득점자 미기재')).toBeInTheDocument();
-    expect(within(dialog).getByText(/시간은 대진 관리에서 바꿔요\./)).toBeInTheDocument();
+    expect(within(dialog).getByText(/시간·구장 바꾸기.*시간과 구장을 바로 바꿀 수 있어요\./)).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: '경기 콘솔 열기' })).toHaveAttribute('href', '/admin/live/t-1/fixtures/f9/operate');
     expect(within(dialog).getByRole('combobox', { name: '경기 f9 구장' })).toHaveValue('f1');
+  });
+
+  it('onEditFixtureTime이 주어지면 시트 안에서 시간·구장 바꾸기를 바로 열 수 있다', async () => {
+    const user = userEvent.setup();
+    const onEditFixtureTime = vi.fn();
+    const onClose = vi.fn();
+    renderSheet({ onEditFixtureTime, onClose });
+
+    await user.click(screen.getByRole('button', { name: '시간·구장 바꾸기' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onEditFixtureTime).toHaveBeenCalledWith(expect.objectContaining({ fixtureId: 'f9' }));
   });
 
   it('스태프 표면에서는 경기 콘솔 링크가 출처 쿼리를 싣는다', () => {
@@ -265,5 +278,47 @@ describe('MatchInfoSheet', () => {
   it('카드가 없으면 아무것도 그리지 않는다', () => {
     renderSheet({ card: 'nope' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('경기 콘솔 열기 링크 hover/focus 시 lineup과 game을 staleTime 10_000으로 prefetch한다', () => {
+    const all = cards();
+    const card = all.find((c) => c.fixtureId === 'f9')!;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const prefetchSpy = vi.spyOn(client, 'prefetchQuery').mockResolvedValue(undefined);
+
+    render(
+      <QueryClientProvider client={client}>
+        <MatchInfoSheet
+          card={card}
+          allCards={all}
+          fields={fields}
+          canAssignField
+          liveBase="/admin/live/t-1"
+          consoleQuery=""
+          onClose={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+
+    const link = screen.getByRole('link', { name: '경기 콘솔 열기' });
+    expect(link).toHaveAttribute('href', '/admin/live/t-1/fixtures/f9/operate');
+
+    fireEvent.mouseEnter(link);
+    expect(prefetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: v1Keys.fixtureLineup('t-1', 'f9'),
+        staleTime: 10_000,
+      }),
+    );
+    expect(prefetchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: v1Keys.game('g-f9'),
+        staleTime: 10_000,
+      }),
+    );
+
+    prefetchSpy.mockClear();
+    fireEvent.focus(link);
+    expect(prefetchSpy).toHaveBeenCalledTimes(2);
   });
 });

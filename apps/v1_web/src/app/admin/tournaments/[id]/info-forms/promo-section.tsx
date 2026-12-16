@@ -30,6 +30,7 @@ const TEXT_FIELDS = [
 ] as const;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const PRIORITY_ERROR = '우선순위는 숫자로 입력해 주세요.';
+const PRIORITY_MAX_ERROR = '우선순위는 9999 이하로 입력해 주세요.';
 
 type PromoDraft = Record<Slot, TournamentPromoCardValue>;
 
@@ -52,7 +53,7 @@ function PromoForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSec
   const uploadImages = useV1UploadImages();
   const [uploadingSlot, setUploadingSlot] = useState<Slot | null>(null);
   const [imageError, setImageError] = useState<{ slot: Slot; message: string } | null>(null);
-  const [priorityErrorSlot, setPriorityErrorSlot] = useState<Slot | null>(null);
+  const [priorityError, setPriorityError] = useState<{ slot: Slot; message: string } | null>(null);
 
   const factDefaults = buildTournamentPromoFactDefaults({
     scheduledAt: base.scheduledAt,
@@ -74,8 +75,12 @@ function PromoForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSec
         const card = draft[slot];
         const saved = initial[slot];
         if (!/^\d+$/.test(card.priority.trim())) {
-          setPriorityErrorSlot(slot);
+          setPriorityError({ slot, message: PRIORITY_ERROR });
           return { ok: false, message: PRIORITY_ERROR, fieldId: `promo-${slot}-card` };
+        }
+        if (Number(card.priority.trim()) > 9999) {
+          setPriorityError({ slot, message: PRIORITY_MAX_ERROR });
+          return { ok: false, message: PRIORITY_MAX_ERROR, fieldId: `promo-${slot}-card` };
         }
         if (card.enabled !== saved.enabled) changes[`${prefix}Enabled`] = card.enabled;
         // 글 칸은 서버가 null 을 받지 않는다 — 비운 칸은 빈 문자열로 보낸다.
@@ -133,13 +138,13 @@ function PromoForm({ base, disabled, ref, onDirtyChange, onBusyChange }: InfoSec
                 value={card}
                 onChange={(value) => {
                   set(slot, value);
-                  if (priorityErrorSlot === slot) setPriorityErrorSlot(null);
+                  if (priorityError?.slot === slot) setPriorityError(null);
                 }}
                 fallback={fallback}
                 onSelectImage={(file) => void selectImage(slot, file)}
                 uploading={uploadingSlot === slot}
                 disabled={disabled || uploadingSlot !== null}
-                priorityError={priorityErrorSlot === slot ? PRIORITY_ERROR : undefined}
+                priorityError={priorityError?.slot === slot ? priorityError.message : undefined}
                 onResetFacts={() => set(slot, { ...card, ...factDefaults })}
                 canResetFacts={PROMO_FACT_KEYS.some((key) => card[key] !== factDefaults[key])}
                 // 이 자리를 비웠을 때 실제로 나올 이미지 — 자기 자리를 뺀 폴백 결과를 넘겨야 미리보기가 공개 화면과 같다.

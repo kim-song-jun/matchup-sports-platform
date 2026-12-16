@@ -1,5 +1,7 @@
 'use client';
 
+import { AdminButton } from './admin-button';
+
 /**
  * 폼/카드를 유지한 채 위에 끼워 넣는 한 줄 에러 배너 — 설정 2화면(연동·후기 정책)이
  * 바이트 단위로 복붙하던 것의 단일 소스. 화면 전체를 대체하는 AdminEmpty(빈/에러
@@ -15,15 +17,14 @@ export function AdminInlineError({
   return (
     // 조회 실패 시 동적으로 나타나는 배너라 role=alert 로 스크린리더에 즉시 공지한다
     // (이 저장소 admin 폼들의 에러 관례와 동일).
-    <div role="alert" className="mt-4 rounded-xl bg-[var(--red50)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--red700)]">
-      {message}
-      <button
-        type="button"
-        onClick={onRetry}
-        className="ml-2 font-semibold underline focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-      >
+    <div
+      role="alert"
+      className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--red50)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--red700)]"
+    >
+      <span>{message}</span>
+      <AdminButton size="sm" variant="secondary" onClick={onRetry}>
         다시 시도
-      </button>
+      </AdminButton>
     </div>
   );
 }

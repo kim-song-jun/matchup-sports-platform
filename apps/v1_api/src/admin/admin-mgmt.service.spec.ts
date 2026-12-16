@@ -291,7 +291,10 @@ describe('AdminService — admin-management (owner-only)', () => {
       await service.listAdmins(ownerAuthUser, { status: 'revoked' });
 
       const call = prisma.v1AdminUser.findMany.mock.calls[0][0] as { where: Record<string, unknown> };
-      expect(call.where).toMatchObject({ status: 'revoked' });
+      expect(call.where).toEqual({ status: 'revoked', rosterRemovedAt: null });
+      expect(prisma.v1AdminUser.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+        where: { rosterRemovedAt: null },
+      }));
     });
 
     it('returns hasNext=true and nextCursor when rows exceed limit', async () => {
@@ -319,6 +322,27 @@ describe('AdminService — admin-management (owner-only)', () => {
   });
 
   // ─── grantAdmin ──────────────────────────────────────────────────────────
+
+  describe('removeAdminFromRoster', () => {
+    it('records the removal against the target user while retaining the admin row', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValueOnce(ownerAdminRecord)
+        .mockResolvedValueOnce({ ...opsAdminRecord, status: 'revoked' });
+      await service.removeAdminFromRoster(ownerAuthUser, opsAdminRecord.userId);
+      expect(prisma.v1AdminUser.update).toHaveBeenCalledWith({
+        where: { id: opsAdminRecord.id }, data: { rosterRemovedAt: expect.any(Date) },
+      });
+      expect(prisma.v1AdminActionLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+        action: 'admin.roster.remove', adminUserId: ownerAdminRecord.id, targetId: opsAdminRecord.userId,
+      }) });
+    });
+
+    it('rejects removal after a concurrent regrant', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValueOnce(ownerAdminRecord).mockResolvedValueOnce(opsAdminRecord);
+      await expect(service.removeAdminFromRoster(ownerAuthUser, opsAdminRecord.userId))
+        .rejects.toMatchObject({ response: { code: 'ADMIN_ROSTER_REMOVE_DENIED' } });
+      expect(prisma.v1AdminUser.update).not.toHaveBeenCalled();
+    });
+  });
 
   describe('grantAdmin', () => {
     it('creates a new admin row and returns correct shape', async () => {

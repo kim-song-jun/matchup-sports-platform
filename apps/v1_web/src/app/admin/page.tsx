@@ -1,18 +1,42 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react';
-import { useV1AdminHubInbox, useV1AdminOpsSummary, useV1AdminOverview } from '@/hooks/use-v1-api';
 import {
-  AdminKpiCard,
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  ClipboardCheck,
+  ListOrdered,
+  MessageSquareText,
+  Plus,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  useV1AdminHubInbox,
+  useV1AdminLeagueMatchList,
+  useV1AdminOpsSummary,
+  useV1AdminOverview,
+  useV1AdminTournaments,
+} from '@/hooks/use-v1-api';
+import {
+  AdminButton,
   AdminKpiGridSkeleton,
-  AdminPageHeader,
+  AdminLeagueStatePill,
+  AdminLinkButton,
   AdminStatusPill,
+  AdminUnderlineTabs,
 } from '@/components/admin';
 import { adminActionLabel, adminTargetTypeLabel } from '@/lib/admin-labels';
+import { formatAdminKstDateTimeShort } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { adminLiveBase, resultsHref } from '@/lib/tournament-live-routes';
-import type { V1AdminHubTournamentCount } from '@/types/api';
+import { tournamentStatusLabel } from '@/lib/v1-status-labels';
+import type { V1AdminHubTournamentCount, V1Tournament, V1TournamentStatus } from '@/types/api';
+import type { V1AdminLeagueListItem } from '@/types/league-match';
 
 // ── Date helpers ──────────────────────────────────────────────────────────
 function formatRelativeTime(dateStr: string): string {
@@ -33,164 +57,552 @@ function formatRelativeTime(dateStr: string): string {
   }
 }
 
-
-// ── Warning card ──────────────────────────────────────────────────────────
-interface WarningCardProps {
+// ── Descriptors ───────────────────────────────────────────────────────────
+interface WarningItem {
+  key: string;
   label: string;
   value: number;
   tone: 'warning' | 'danger';
   href: string;
-  /** 집계 구간처럼 값만으론 알 수 없는 단서(예: "최근 5분"). aria-label 에도 함께 실린다. */
   sub?: string;
 }
 
-function WarningCard({ label, value, tone, href, sub }: WarningCardProps) {
+type DashboardViewTab = 'today' | 'overview';
+type TodoQueueTab = 'all' | 'registrations' | 'results';
+
+interface UnifiedTodoRow {
+  key: string;
+  kind: 'registrations' | 'results';
+  tagLabel: string;
+  tournamentId: string;
+  title: string;
+  count: number;
+  href: string;
+  linkLabel: string;
+}
+
+/** 카드 우측 상단 보조 이동 링크("전체 대회 · 전체 리그 · 모니터링 · 전체 보기")를 한 규칙으로 통일한다. */
+function CardHeaderLink({ href, label }: { href: string; label: string }) {
   return (
-    <AdminKpiCard
-      label={label}
-      value={value}
-      sub={sub}
-      tone={value > 0 ? tone : 'neutral'}
+    <Link
       href={href}
-      ariaLabel={sub ? `${label}(${sub}): ${value}건` : `${label}: ${value}건`}
-    />
+      className="inline-flex h-8 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-lg px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+    >
+      <span>{label}</span>
+      <ChevronRight size={14} aria-hidden="true" />
+    </Link>
   );
 }
 
-// ── 할 일 breakdown card (구 /admin/hub 에서 이식) ─────────────────────────
-function TournamentBreakdownCard({
-  title,
-  rows,
-  hrefFor,
-  linkLabel,
+/**
+ * 빠른 실행 4열 카드 (POSCO-MDS QuickActionsRow 패턴).
+ * 운영자가 가장 자주 진입하는 4개 목적지를 1클릭 카드로 노출한다.
+ */
+function QuickActionsRow({
+  pendingRegistrations,
+  pendingInquiries,
+  tournamentsInProgress,
 }: {
-  title: string;
-  rows: V1AdminHubTournamentCount[];
-  hrefFor: (tournamentId: string) => string;
-  linkLabel: string;
+  pendingRegistrations?: number;
+  pendingInquiries?: number;
+  tournamentsInProgress?: number;
 }) {
-  if (rows.length === 0) return null;
+  const actions = [
+    {
+      key: 'ops',
+      href: '/admin/ops/tournaments',
+      icon: Activity,
+      label: '현장 운영 콘솔',
+      desc:
+        typeof tournamentsInProgress === 'number'
+          ? `진행 중 대회 ${tournamentsInProgress}개 보드 열기`
+          : '진행 중 대회 · 구장 보드 열기',
+    },
+    {
+      key: 'registrations',
+      href: '/admin/tournaments',
+      icon: ClipboardCheck,
+      label: '신청 승인 처리',
+      desc:
+        typeof pendingRegistrations === 'number'
+          ? `미승인 대회 신청 ${pendingRegistrations}건 검토`
+          : '대회별 참가 신청 목록 보기',
+    },
+    {
+      key: 'leagues',
+      href: '/admin/league-matches',
+      icon: ListOrdered,
+      label: '정규 리그 관리',
+      desc: '일정 · 템플릿 · 순위표 관리',
+    },
+    {
+      key: 'inquiries',
+      href: '/admin/inquiries',
+      icon: MessageSquareText,
+      label: '문의 인박스',
+      desc:
+        typeof pendingInquiries === 'number'
+          ? `미답변 사용자 문의 ${pendingInquiries}건 확인`
+          : '미답변 사용자 문의 바로가기',
+    },
+  ];
+
   return (
-    <section
-      aria-label={title}
-      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)]"
-    >
-      <h3 className="px-5 py-4 border-b border-[var(--border)] text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
-        {title}
-      </h3>
-      <ul>
-        {rows.map((row) => (
-          <li
-            key={row.tournamentId}
-            className="flex items-center gap-3 px-5 py-3 border-b border-[var(--border)] last:border-b-0"
+    <section aria-label="빠른 작업" className="grid grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-3">
+      {actions.map((action) => {
+        const Icon = action.icon;
+        return (
+          <Link
+            key={action.key}
+            href={action.href}
+            className="flex items-center gap-2.5 sm:gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3.5 py-3 hover:border-[var(--border)] hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 min-h-[56px] sm:min-h-[62px]"
           >
-            <span className="flex-1 min-w-0 truncate text-[length:var(--font-size-label)] text-[var(--text-strong)]">
-              {row.title || '(제목 없음)'}
+            <span className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-soft)] text-[var(--blue600)]">
+              <Icon size={17} aria-hidden="true" />
             </span>
-            <span className="shrink-0 rounded-full bg-[var(--tint-red)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums text-[var(--red700)]">
-              {row.count}건
+            <span className="min-w-0 flex-1">
+              <span className="block text-[length:var(--font-size-label)] sm:text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)] truncate">
+                {action.label}
+              </span>
+              <span className="block text-[length:var(--font-size-micro)] sm:text-[length:var(--font-size-caption)] text-[var(--text-muted)] truncate mt-0.5">
+                {action.desc}
+              </span>
             </span>
-            <Link
-              href={hrefFor(row.tournamentId)}
-              aria-label={`${row.title || '(제목 없음)'} ${linkLabel}`}
-              className="shrink-0 inline-flex items-center gap-0.5 min-h-[44px] px-2 text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] hover:underline transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-            >
-              {linkLabel}
-              <ArrowRight size={13} aria-hidden="true" />
-            </Link>
-          </li>
-        ))}
-      </ul>
+          </Link>
+        );
+      })}
     </section>
   );
 }
 
 /**
- * 할 일 섹션 (구 /admin/hub 본문 이식 — B안 단일 대시보드, 2026-08-25 사용자 확정).
- * 처리 대기 신호는 숨기면 가치가 사라지므로 대시보드 최상단에 둔다. 조회 실패는
- * 조용히 숨기지 않고 명시적으로 알린다('실패 시 무신호 금지' 계약 — 주의 필요와 동일).
+ * 대회별 미승인 신청 · 결과 확정 대기를 단일 SectionHeader + 탭 카드로 통합한다.
  */
-function InboxSection() {
-  const { data, isPending, isError, error, refetch } = useV1AdminHubInbox();
+function UnifiedTournamentQueueCard({
+  registrationRows,
+  resultRows,
+}: {
+  registrationRows: V1AdminHubTournamentCount[];
+  resultRows: V1AdminHubTournamentCount[];
+}) {
+  const [tab, setTab] = useState<TodoQueueTab>('all');
 
+  const items: UnifiedTodoRow[] = [
+    ...registrationRows.map((row) => ({
+      key: `reg-${row.tournamentId}`,
+      kind: 'registrations' as const,
+      tagLabel: '미승인 신청',
+      tournamentId: row.tournamentId,
+      title: row.title || '(제목 없음)',
+      count: row.count,
+      href: `/admin/tournaments/${row.tournamentId}/registrations`,
+      linkLabel: '신청 관리',
+    })),
+    ...resultRows.map((row) => ({
+      key: `res-${row.tournamentId}`,
+      kind: 'results' as const,
+      tagLabel: '결과 확정',
+      tournamentId: row.tournamentId,
+      title: row.title || '(제목 없음)',
+      count: row.count,
+      href: resultsHref(adminLiveBase(row.tournamentId)),
+      linkLabel: '결과 확정',
+    })),
+  ];
+
+  if (items.length === 0) return null;
+
+  const visibleItems = tab === 'all' ? items : items.filter((item) => item.kind === tab);
+
+  const tabs: { key: TodoQueueTab; label: string; count: number }[] = [
+    { key: 'all', label: '전체', count: items.length },
+    { key: 'registrations', label: '미승인 신청', count: registrationRows.length },
+    { key: 'results', label: '결과 확정 대기', count: resultRows.length },
+  ];
+
+  return (
+    <section
+      aria-label="대회별 대기 항목"
+      className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden"
+    >
+      <div className="px-5 pt-3.5">
+        <div className="min-w-0">
+          <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] flex items-center gap-2">
+            <span>대회별 대기 항목</span>
+            <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)] tabular-nums">
+              {items.length}
+            </span>
+          </h2>
+          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">
+            처리가 필요한 대회를 누르면 해당 운영 탭으로 바로 이동해요.
+          </p>
+        </div>
+        <AdminUnderlineTabs
+          ariaLabel="대회별 대기 분류"
+          idPrefix="queue"
+          activeKey={tab}
+          onChange={setTab}
+          className="mt-2 -mx-5 px-5 border-[var(--list-row-border)]"
+          items={tabs.map((item) => ({
+            key: item.key,
+            label: item.label,
+            badge: item.count,
+          }))}
+        />
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`queue-panel-${tab}`}
+        aria-labelledby={`queue-tab-${tab}`}
+      >
+        {visibleItems.length === 0 ? (
+          <div className="px-5 py-8 text-center">
+            <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              선택한 분류에 대기 중인 대회가 없어요.
+            </p>
+          </div>
+        ) : (
+          <ul>
+            {visibleItems.map((row) => (
+              <li
+                key={row.key}
+                className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-b-0 hover:bg-[var(--card-surface-muted)] transition-colors"
+              >
+                <span
+                  className={[
+                    'shrink-0 rounded-md px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold',
+                    row.kind === 'registrations'
+                      ? 'bg-[var(--tint-orange)] text-[var(--orange700)]'
+                      : 'bg-[var(--tint-red)] text-[var(--red700)]',
+                  ].join(' ')}
+                >
+                  {row.tagLabel}
+                </span>
+                <span className="flex-1 min-w-0 truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">
+                  {row.title}
+                </span>
+                <span className="shrink-0 rounded-full bg-[var(--surface-soft)] px-2.5 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums text-[var(--text-strong)]">
+                  {row.count}건
+                </span>
+                <AdminLinkButton
+                  href={row.href}
+                  variant={row.kind === 'results' ? 'accent' : 'secondary'}
+                  size="sm"
+                  aria-label={`${row.title} ${row.linkLabel}`}
+                >
+                  {row.linkLabel}
+                </AdminLinkButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 할 일 섹션 — 데스크톱 1.7fr 왼쪽 주 작업 공간.
+ * R1 색 규율에 맞춰 대기 건수 KPI 3종은 차분한 무채색 분할 카드에 굵은 tabular 숫자로 표시한다.
+ */
+function InboxSection({
+  data,
+  isPending,
+  isError,
+  error,
+  refetch,
+}: {
+  data: ReturnType<typeof useV1AdminHubInbox>['data'];
+  isPending: boolean;
+  isError: boolean;
+  error: unknown;
+  refetch: () => unknown;
+}) {
   const totalTodo =
     (data?.pendingRegistrations.total ?? 0) +
     (data?.resultReviewPending.total ?? 0) +
     (data?.pendingInquiries ?? 0);
 
   return (
-    <section aria-label="할 일" className="tm-content-enter mb-6">
-      <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)] mb-3">할 일</h2>
+    <section aria-label="할 일" className="tm-content-enter">
       {isPending ? (
-        <AdminKpiGridSkeleton count={4} />
+        <AdminKpiGridSkeleton count={3} />
       ) : isError ? (
-        <div className="p-4 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-xl flex items-center gap-3">
-          <p className="text-sm text-[var(--red700)] flex-1">
+        <div className="p-4 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-2xl flex items-center gap-3">
+          <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] flex-1">
             {extractErrorMessage(error, '할 일 목록을 불러오지 못했어요.')}
           </p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="text-sm text-[var(--red700)] font-semibold underline underline-offset-2 min-h-[44px] px-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-          >
+          <AdminButton variant="secondary" size="sm" onClick={() => void refetch()}>
             다시 시도
-          </button>
+          </AdminButton>
         </div>
-      ) : (
+      ) : !data ? null : (
         <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <AdminKpiCard
-              label="미승인 대회 신청"
-              value={data.pendingRegistrations.total}
-              tone={data.pendingRegistrations.total > 0 ? 'warning' : 'neutral'}
-              href="/admin/tournaments"
-              ariaLabel={`미승인 대회 신청: ${data.pendingRegistrations.total}건`}
-            />
-            <AdminKpiCard
-              label="결과 확정 대기"
-              value={data.resultReviewPending.total}
-              tone={data.resultReviewPending.total > 0 ? 'warning' : 'neutral'}
-              href="/admin/ops/tournaments"
-              ariaLabel={`결과 확정 대기: ${data.resultReviewPending.total}건`}
-            />
-            <AdminKpiCard
-              label="미답변 문의"
-              value={data.pendingInquiries}
-              tone={data.pendingInquiries > 0 ? 'warning' : 'neutral'}
-              href="/admin/inquiries"
-              ariaLabel={`미답변 문의: ${data.pendingInquiries}건`}
-            />
-            <AdminKpiCard
-              label="진행중 대회"
-              value={data.tournamentsInProgress}
-              tone="neutral"
-              href="/admin/tournaments?status=in_progress"
-              ariaLabel={`진행중 대회: ${data.tournamentsInProgress}개`}
-            />
+          {/* Option A Unified Hairline 3-Column KPI Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--list-row-border)] border-y border-[var(--list-row-border)] bg-[var(--card-surface)]">
+            {[
+              {
+                key: 'reg',
+                label: '미승인 대회 신청',
+                value: data.pendingRegistrations.total,
+                hint:
+                  data.pendingRegistrations.tournaments.length > 0
+                    ? `${data.pendingRegistrations.tournaments.length}개 대회 대기 중`
+                    : '대기 중인 신청 없음',
+                href: '/admin/tournaments',
+                cta: '대회 목록',
+                ariaLabel: `미승인 대회 신청: ${data.pendingRegistrations.total}건`,
+              },
+              {
+                key: 'res',
+                label: '결과 확정 대기',
+                value: data.resultReviewPending.total,
+                hint:
+                  data.resultReviewPending.tournaments.length > 0
+                    ? `${data.resultReviewPending.tournaments.length}개 대회 확정 필요`
+                    : '확정 대기 경기 없음',
+                href: '/admin/ops/tournaments',
+                cta: '현장 운영',
+                ariaLabel: `결과 확정 대기: ${data.resultReviewPending.total}건`,
+              },
+              {
+                key: 'inq',
+                label: '미답변 문의',
+                value: data.pendingInquiries,
+                hint: data.pendingInquiries > 0 ? '답변 대기 중' : '모두 답변 완료',
+                href: '/admin/inquiries',
+                cta: '문의 열기',
+                ariaLabel: `미답변 문의: ${data.pendingInquiries}건`,
+              },
+            ].map((kpi) => (
+              <Link
+                key={kpi.key}
+                href={kpi.href}
+                aria-label={kpi.ariaLabel}
+                className="group flex flex-col justify-between gap-2 px-5 py-5 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
+              >
+                <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">
+                  {kpi.label}
+                </span>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[length:var(--font-size-heading)] md:text-[length:var(--font-size-kpi)] font-bold tracking-[-0.03em] tabular-nums text-[var(--text-strong)] leading-none">
+                    {kpi.value.toLocaleString()}
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)] group-hover:text-[var(--blue600)] transition-colors whitespace-nowrap shrink-0">
+                    {kpi.cta}
+                    <ChevronRight size={14} aria-hidden="true" />
+                  </span>
+                </div>
+                <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                  {kpi.hint}
+                </span>
+              </Link>
+            ))}
           </div>
 
           {totalTodo === 0 && (
-            <div className="flex items-center gap-3 p-4 bg-[var(--green50)] border border-green-100 rounded-xl">
-              <CheckCircle2 size={18} className="text-green-500 shrink-0" aria-hidden="true" />
-              <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
+            <div className="flex items-center gap-3 p-4 bg-[var(--green50)]/75 rounded-2xl">
+              <CheckCircle2 size={18} className="text-[var(--green600)] shrink-0" aria-hidden="true" />
+              <p className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 지금은 처리할 일이 없어요.
               </p>
             </div>
           )}
 
-          <TournamentBreakdownCard
-            title="대회별 미승인 신청"
-            rows={data.pendingRegistrations.tournaments}
-            hrefFor={(id) => `/admin/tournaments/${id}/registrations`}
-            linkLabel="신청 관리"
-          />
-          <TournamentBreakdownCard
-            title="대회별 결과 확정 대기"
-            rows={data.resultReviewPending.tournaments}
-            hrefFor={(id) => resultsHref(adminLiveBase(id))}
-            linkLabel="결과 확정"
+          <UnifiedTournamentQueueCard
+            registrationRows={data.pendingRegistrations.tournaments}
+            resultRows={data.resultReviewPending.tournaments}
           />
         </div>
+      )}
+    </section>
+  );
+}
+
+const TOURNAMENT_STATUS_PRIORITY: Record<V1TournamentStatus, number> = {
+  in_progress: 0,
+  closed: 1,
+  open: 2,
+  draft: 3,
+  completed: 4,
+  cancelled: 5,
+};
+
+function tournamentQuickAction(t: V1Tournament): { href: string; label: string } {
+  if (t.status === 'in_progress') {
+    return { href: `/admin/live/${encodeURIComponent(t.id)}/operations`, label: '운영 보드' };
+  }
+  if (t.status === 'closed' || t.status === 'open') {
+    return { href: `/admin/tournaments/${encodeURIComponent(t.id)}/bracket`, label: '대진표' };
+  }
+  return { href: `/admin/tournaments/${encodeURIComponent(t.id)}`, label: '관리' };
+}
+
+/**
+ * 대회 운영 현황 패널 — 데스크톱 왼쪽 워크스페이스의 핵심 ERP 운영 표.
+ * 진행 중·마감·모집 중 순서로 최대 6건을 보여 주고 현장 보드/대진표로 바로 연결한다.
+ */
+function ActiveTournamentsPanel({
+  items,
+  isPending,
+}: {
+  items: V1Tournament[];
+  isPending: boolean;
+}) {
+  const sorted = [...items]
+    .sort((a, b) => (TOURNAMENT_STATUS_PRIORITY[a.status] ?? 9) - (TOURNAMENT_STATUS_PRIORITY[b.status] ?? 9))
+    .slice(0, 6);
+
+  return (
+    <section
+      aria-label="대회 운영 현황"
+      className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]"
+    >
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-[var(--list-row-border)]">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+            대회 운영 현황
+          </h2>
+          {!isPending && items.length > 0 && (
+            <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-muted)]">
+              {items.length}
+            </span>
+          )}
+        </div>
+        <CardHeaderLink href="/admin/tournaments" label="전체 대회" />
+      </div>
+
+      {isPending ? (
+        <div className="p-4">
+          <AdminKpiGridSkeleton count={3} />
+        </div>
+      ) : sorted.length === 0 ? (
+        <div className="px-5 py-6 text-center">
+          <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            등록된 대회가 아직 없어요.
+          </p>
+        </div>
+      ) : (
+        <ul role="list" className="divide-y divide-[var(--list-row-border)]">
+          {sorted.map((t) => {
+            const action = tournamentQuickAction(t);
+            const schedule = formatAdminKstDateTimeShort(t.scheduledAt);
+            return (
+              <li
+                key={t.id}
+                className="flex items-center gap-2.5 sm:gap-3 px-4 sm:px-5 py-2.5 hover:bg-[var(--card-surface-muted)] transition-colors"
+              >
+                <div className="shrink-0">
+                  <AdminStatusPill status={t.status} label={tournamentStatusLabel(t.status)} />
+                </div>
+                <Link
+                  href={`/admin/tournaments/${encodeURIComponent(t.id)}`}
+                  className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+                >
+                  <span className="block truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]" title={t.title}>
+                    {t.title}
+                  </span>
+                  <span className="block truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                    {t.venue ? `${t.venue} · ` : ''}{schedule !== '—' ? schedule : '일정 미정'} · {t.registrationCount}팀
+                  </span>
+                </Link>
+                <AdminLinkButton
+                  href={action.href}
+                  variant={t.status === 'in_progress' ? 'accent' : 'secondary'}
+                  size="sm"
+                  aria-label={`${t.title} ${action.label}`}
+                >
+                  {action.label}
+                </AdminLinkButton>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * 정규 리그 현황 패널 — 진행/대기 중인 정규 리그와 일정 바로가기.
+ */
+function ActiveLeaguesPanel({
+  items,
+  isPending,
+}: {
+  items: V1AdminLeagueListItem[];
+  isPending: boolean;
+}) {
+  const sorted = [...items]
+    .sort((a, b) => {
+      const rank = (x: V1AdminLeagueListItem) =>
+        x.state === 'active' ? 0 : x.lifecycleStatus === 'open' || x.lifecycleStatus === 'closed' ? 1 : 2;
+      return rank(a) - rank(b);
+    })
+    .slice(0, 4);
+
+  return (
+    <section
+      aria-label="정규 리그 현황"
+      className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]"
+    >
+      <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-[var(--list-row-border)]">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+            정규 리그 현황
+          </h2>
+          {!isPending && items.length > 0 && (
+            <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold tabular-nums text-[var(--text-muted)]">
+              {items.length}
+            </span>
+          )}
+        </div>
+        <CardHeaderLink href="/admin/league-matches" label="전체 리그" />
+      </div>
+
+      {isPending ? (
+        <div className="p-4">
+          <AdminKpiGridSkeleton count={2} />
+        </div>
+      ) : sorted.length === 0 ? (
+        <div className="px-5 py-6 text-center">
+          <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            등록된 정규 리그가 아직 없어요.
+          </p>
+        </div>
+      ) : (
+        <ul role="list" className="divide-y divide-[var(--list-row-border)]">
+          {sorted.map((league) => (
+            <li
+              key={league.leagueId}
+              className="flex items-center gap-2.5 sm:gap-3 px-4 sm:px-5 py-2.5 hover:bg-[var(--card-surface-muted)] transition-colors"
+            >
+              <div className="shrink-0">
+                <AdminLeagueStatePill state={league.state} status={league.lifecycleStatus} />
+              </div>
+              <Link
+                href={`/admin/league-matches/${encodeURIComponent(league.leagueId)}`}
+                className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+              >
+                <span className="block truncate text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]" title={league.title}>
+                  {league.title}
+                </span>
+                <span className="block truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+                  {league.seriesTitle ? `${league.seriesTitle}${league.tierLabel ? ` · ${league.tierLabel}` : ''}` : '독립 리그'} · {league.teamCount}팀 · {league.fixtureCount}경기
+                </span>
+              </Link>
+              <AdminLinkButton
+                href={`/admin/league-matches/${encodeURIComponent(league.leagueId)}/schedule`}
+                variant={league.state === 'active' ? 'accent' : 'secondary'}
+                size="sm"
+                aria-label={`${league.title} 일정 관리`}
+              >
+                일정 관리
+              </AdminLinkButton>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
@@ -198,221 +610,496 @@ function InboxSection() {
 
 // ── Page ──────────────────────────────────────────────────────────────────
 export default function AdminOverviewPage() {
-  const { data: overview, isPending, isError, refetch } = useV1AdminOverview();
+  const {
+    data: inboxData,
+    isPending: inboxPending,
+    isFetching: inboxFetching,
+    isError: inboxError,
+    error: inboxErr,
+    refetch: inboxRefetch,
+  } = useV1AdminHubInbox();
+  const { data: overview, isPending, isFetching: overviewFetching, isError, refetch } = useV1AdminOverview();
   const {
     data: opsSummary,
     isPending: opsPending,
+    isFetching: opsFetching,
     isError: opsError,
     refetch: opsRefetch,
   } = useV1AdminOpsSummary();
+  const {
+    data: tournamentsData,
+    isPending: tournamentsPending,
+    isFetching: tournamentsFetching,
+    refetch: tournamentsRefetch,
+  } = useV1AdminTournaments({ limit: 8 });
+  const {
+    data: leaguesData,
+    isPending: leaguesPending,
+    isFetching: leaguesFetching,
+    refetch: leaguesRefetch,
+  } = useV1AdminLeagueMatchList({ limit: 12 });
 
-  // Warning items require attention
-  const warningSuspendedBlocked =
-    (overview?.users.suspended ?? 0) + (overview?.users.blocked ?? 0);
-  const warningWithdrawalPending = overview?.users.withdrawalPending ?? 0;
-  const warningCancelledMatches = overview?.matches.cancelled ?? 0;
-  // 운영 실패 KPI는 별도 쿼리라 아직 안 왔거나 실패했을 수 있다. 그때 0으로 접어 넣으면
-  // "조치 필요 없음"(초록 상태)을 근거 없이 주장하게 되므로, 값이 확정된 경우에만
-  // 카드를 띄우고 합계에도 반영한다 — 미확정일 땐 기존 4개 경고만 그대로 보여준다.
+  const [viewTab, setViewTab] = useState<DashboardViewTab>('today');
+  const [showNormalAlerts, setShowNormalAlerts] = useState(false);
+
   const opsCountsReady = !opsPending && !opsError;
-  const warningPushFailures = opsSummary?.pushFailures5m ?? 0;
-  const warningSmsFailures = opsSummary?.smsFailures5m ?? 0;
-  const totalWarnings =
-    warningSuspendedBlocked +
-    warningWithdrawalPending +
-    warningCancelledMatches +
-    (opsCountsReady ? warningPushFailures + warningSmsFailures : 0);
+  const warningItems: WarningItem[] = [
+    { key: 'suspended', label: '정지 회원', value: overview?.users.suspended ?? 0, tone: 'danger', href: '/admin/users?status=suspended' },
+    { key: 'blocked', label: '차단 회원', value: overview?.users.blocked ?? 0, tone: 'danger', href: '/admin/users?status=blocked' },
+    { key: 'withdrawal_pending', label: '탈퇴 대기', value: overview?.users.withdrawalPending ?? 0, tone: 'warning', href: '/admin/users?status=withdrawal_pending' },
+    { key: 'cancelled', label: '취소 매치', value: overview?.matches.cancelled ?? 0, tone: 'warning', href: '/admin/matches?status=cancelled' },
+    ...(opsCountsReady
+      ? [
+          { key: 'push', label: '웹 푸시 실패', value: opsSummary?.pushFailures5m ?? 0, tone: 'warning' as const, href: '/admin/monitoring?tab=push', sub: '최근 5분' },
+          { key: 'sms', label: 'SMS · 인증 실패', value: opsSummary?.smsFailures5m ?? 0, tone: 'warning' as const, href: '/admin/monitoring?tab=sms', sub: '최근 5분' },
+        ]
+      : []),
+  ];
+
+  const activeWarnings = warningItems.filter((item) => item.value > 0);
+  const zeroWarnings = warningItems.filter((item) => item.value === 0);
+
+  const isRefreshing = Boolean(
+    inboxFetching || overviewFetching || opsFetching || tournamentsFetching || leaguesFetching,
+  );
+
+  const handleRefreshAll = () => {
+    void inboxRefetch();
+    void refetch();
+    void opsRefetch();
+    void tournamentsRefetch?.();
+    void leaguesRefetch?.();
+  };
 
   return (
-    <>
-      <AdminPageHeader
-        title="대시보드"
+    <div className="flex flex-col gap-5">
+      {/* ── Hero header + Primary creation actions ────────────────────────── */}
+      <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[length:var(--font-size-subhead)] md:text-[length:var(--font-size-title-lg)] font-bold tracking-[-0.025em] text-[var(--text-strong)] leading-tight">
+            대시보드
+          </h1>
+          <p className="mt-1 text-[length:var(--font-size-caption)] sm:text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            미승인 신청 · 결과 확정 · 현장 이상 항목을 우선순위로 모았어요.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <AdminLinkButton href="/admin/league-matches/new" variant="secondary">
+            새 정규 리그
+          </AdminLinkButton>
+          <AdminLinkButton
+            href="/admin/tournaments/new"
+            variant="primary"
+            icon={<Plus size={15} aria-hidden="true" />}
+          >
+            새 대회 만들기
+          </AdminLinkButton>
+        </div>
+      </div>
+
+      {/* ── 1-line Live Context Status Strip ──────────────────────────────── */}
+      <div
+        aria-label="실시간 운영 상태 요약"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[length:var(--font-size-caption)] text-[var(--text-body)]">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-strong)]">
+            <span
+              className={`h-2 w-2 rounded-full ${isError || opsError ? 'bg-[var(--orange500)]' : 'bg-[var(--green600)]'}`}
+              aria-hidden="true"
+            />
+            {isError || opsError ? '일부 지표 확인 필요' : '실시간 운영 정상'}
+          </span>
+          {!inboxPending && !inboxError && inboxData && (
+            <AdminLinkButton
+              href="/admin/tournaments?status=in_progress"
+              variant="accent"
+              size="sm"
+              aria-label={`진행중 대회: ${inboxData.tournamentsInProgress}개`}
+            >
+              <span>진행중 대회</span>
+              <span className="tabular-nums font-bold">{inboxData.tournamentsInProgress}개</span>
+            </AdminLinkButton>
+          )}
+          {!isPending && !isError && overview && (
+            <>
+              <span className="tabular-nums">
+                활성 매치 <strong className="font-semibold text-[var(--text-strong)]">{overview.matches.recruiting ?? 0}건</strong>
+              </span>
+              {overview.matches.cancelled > 0 && (
+                <AdminLinkButton
+                  href="/admin/matches?status=cancelled"
+                  variant="secondary"
+                  size="sm"
+                  className="tabular-nums bg-[var(--tint-orange)] text-[var(--orange700)] hover:bg-[var(--orange50)]"
+                >
+                  취소 매치 {overview.matches.cancelled}건
+                </AdminLinkButton>
+              )}
+            </>
+          )}
+        </div>
+        <AdminButton
+          variant="ghost"
+          size="sm"
+          onClick={handleRefreshAll}
+          disabled={isRefreshing}
+          aria-label="대시보드 새로고침"
+          icon={<RefreshCw size={13} aria-hidden="true" className={isRefreshing ? 'animate-spin' : undefined} />}
+        >
+          새로고침
+        </AdminButton>
+      </div>
+
+      {/* ── View Switcher Tabs (오늘의 운영 | 플랫폼 전체 현황) ────────────── */}
+      <AdminUnderlineTabs
+        ariaLabel="대시보드 보기"
+        idPrefix="dashboard"
+        activeKey={viewTab}
+        onChange={setViewTab}
+        items={[
+          { key: 'today', label: '오늘의 운영' },
+          { key: 'overview', label: '플랫폼 전체 현황' },
+        ]}
       />
 
-      {/* ── 할 일 (최상단 — 처리 대기 신호가 항상 첫눈에) ─────────────── */}
-      <InboxSection />
+      <div
+        role="tabpanel"
+        id={`dashboard-panel-${viewTab}`}
+        aria-labelledby={`dashboard-tab-${viewTab}`}
+        className="flex flex-col gap-5"
+      >
+      {viewTab === 'today' ? (
+        <>
+          <QuickActionsRow
+            pendingRegistrations={inboxData?.pendingRegistrations.total}
+            pendingInquiries={inboxData?.pendingInquiries}
+            tournamentsInProgress={inboxData?.tournamentsInProgress}
+          />
 
-      {/* ── Warning section ───────────────────────────────────────────── */}
-      {!isPending && !isError && (
-        <section aria-label="주의 필요 항목" className="mb-6">
-          <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)] mb-3">주의 필요</h2>
-          {/* 운영 실패 지표(웹 푸시·SMS) 로딩 실패는 카드를 조용히 숨기는 대신 명시적으로
-              알린다 — 숨기면 "조치 필요 없음"(초록)이 실패를 가리는 무신호 상태가 된다.
-              이 '실패 시 무신호 금지' 계약은 이후 대시보드 개편(M6 WS 전환)에서도 유지해야 한다. */}
-          {opsError && (
-            <div
-              role="alert"
-              className="mb-3 flex flex-wrap items-center gap-3 p-4 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-xl"
-            >
-              <AlertTriangle size={18} className="text-[var(--red700)] shrink-0" aria-hidden="true" />
-              <p className="flex-1 min-w-[200px] text-[length:var(--font-size-body-sm)] text-[var(--red700)]">
-                운영 실패 지표(웹 푸시 · SMS)를 불러오지 못했어요. 아래 상태에는 반영되지 않았어요.
-              </p>
-              <button
-                type="button"
-                onClick={() => void opsRefetch()}
-                className="text-sm text-[var(--red700)] font-semibold underline underline-offset-2 min-h-[44px] px-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)] lg:items-start">
+            {/* ── 왼쪽 1.7fr 주 작업 공간: 할 일 KPI + 통합 대기열 + 대회/리그 현황 ── */}
+            <div className="min-w-0 flex flex-col gap-4">
+              <InboxSection
+                data={inboxData}
+                isPending={inboxPending}
+                isError={inboxError}
+                error={inboxErr}
+                refetch={inboxRefetch}
+              />
+              <ActiveTournamentsPanel
+                items={tournamentsData?.items ?? []}
+                isPending={tournamentsPending}
+              />
+              <ActiveLeaguesPanel
+                items={leaguesData?.items ?? []}
+                isPending={leaguesPending}
+              />
+            </div>
+
+            {/* ── 오른쪽 1fr 보조 레일: 이상·경보 + 플랫폼 현황 + 최근 활동 ── */}
+            <div className="min-w-0 flex flex-col gap-4">
+              {!isPending && !isError && (
+                <section
+                  aria-label="주의 필요 항목"
+                  className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]"
+                >
+                  <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--list-row-border)]">
+                    <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+                      이상 · 경보
+                    </h2>
+                    <span
+                      className={[
+                        'rounded-full px-2.5 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums',
+                        activeWarnings.length > 0
+                          ? 'bg-[var(--tint-orange)] text-[var(--orange700)]'
+                          : 'bg-[var(--green50)] text-[var(--green700)]',
+                      ].join(' ')}
+                    >
+                      {activeWarnings.length > 0 ? `주의 ${activeWarnings.length}건` : '정상'}
+                    </span>
+                  </div>
+
+                  {opsError && (
+                    <div
+                      role="alert"
+                      className="m-3 flex flex-wrap items-center gap-3 p-3.5 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-xl"
+                    >
+                      <AlertTriangle size={18} className="text-[var(--red700)] shrink-0" aria-hidden="true" />
+                      <p className="flex-1 min-w-[180px] text-[length:var(--font-size-caption)] text-[var(--red700)]">
+                        운영 실패 지표(웹 푸시 · SMS)를 불러오지 못했어요. 아래 상태에는 반영되지 않았어요.
+                      </p>
+                      <AdminButton variant="secondary" size="sm" onClick={() => void opsRefetch()}>
+                        다시 시도
+                      </AdminButton>
+                    </div>
+                  )}
+
+                  {activeWarnings.length === 0 ? (
+                    <div className="flex items-center gap-3 m-3 p-3.5 bg-[var(--green50)]/75 rounded-xl">
+                      <CheckCircle2 size={17} className="text-[var(--green600)] shrink-0" aria-hidden="true" />
+                      <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
+                        지금은 조치가 필요한 항목이 없어요.
+                      </p>
+                    </div>
+                  ) : (
+                    <ul>
+                      {activeWarnings.map((item) => (
+                        <li key={item.key} className="border-b border-[var(--list-row-border)] last:border-b-0">
+                          <Link
+                            href={item.href}
+                            aria-label={item.sub ? `${item.label}(${item.sub}): ${item.value}건` : `${item.label}: ${item.value}건`}
+                            className="flex min-h-[48px] items-center justify-between gap-3 px-5 py-2.5 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
+                          >
+                            <div className="min-w-0">
+                              <span className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]">{item.label}</span>
+                              {item.sub ? (
+                                <span className="ml-1.5 text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{item.sub}</span>
+                              ) : null}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={[
+                                  'rounded-full px-2.5 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums',
+                                  item.tone === 'danger'
+                                    ? 'bg-[var(--tint-red)] text-[var(--red700)]'
+                                    : 'bg-[var(--tint-orange)] text-[var(--orange700)]',
+                                ].join(' ')}
+                              >
+                                {item.value}건
+                              </span>
+                              <ChevronRight size={14} className="text-[var(--text-muted)]" aria-hidden="true" />
+                            </div>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {/* FoldedEmpty — 0건 정상 지표는 1줄로 접어 두고 필요 시 펼쳐 본다 */}
+                  {zeroWarnings.length > 0 && (
+                    <div className="border-t border-[var(--list-row-border)]">
+                      <button
+                        type="button"
+                        aria-expanded={showNormalAlerts}
+                        onClick={() => setShowNormalAlerts((prev) => !prev)}
+                        className="flex w-full min-h-[44px] items-center justify-between gap-2 px-5 py-2 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] hover:bg-[var(--card-surface-muted)] hover:text-[var(--text-strong)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]"
+                      >
+                        <span>{showNormalAlerts ? '정상 항목 접기' : `정상 항목 ${zeroWarnings.length}건 보기`}</span>
+                        {showNormalAlerts ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                      </button>
+                      {showNormalAlerts && (
+                        <ul
+                          aria-label="정상 상태 지표"
+                          className="grid grid-cols-2 gap-2 border-t border-[var(--list-row-border)] bg-[var(--surface-soft)] p-3"
+                        >
+                          {zeroWarnings.map((item) => (
+                            <li key={item.key}>
+                              <Link
+                                href={item.href}
+                                className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)] hover:text-[var(--text-strong)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                              >
+                                <span className="truncate">{item.label}</span>
+                                <span className="tabular-nums font-semibold">0</span>
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* ── 플랫폼 현황 통합 카드 ─────────────────────────────────── */}
+              <section
+                aria-label="플랫폼 현황"
+                className="overflow-hidden rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]"
               >
-                다시 시도
-              </button>
-            </div>
-          )}
-          {totalWarnings === 0 ? (
-            <div className="flex items-center gap-3 p-4 bg-[var(--green50)] border border-green-100 rounded-xl">
-              <CheckCircle2 size={18} className="text-green-500 shrink-0" aria-hidden="true" />
-              {/* text-green-700은 dark: 변형이 없는 고정값이라 --green50(dark) 배경 위에서 2.70~3.07:1로 AA 미달.
-                  admin-status-pill.tsx와 동일하게 --green700 토큰 부재 시 중립 강조 토큰(--text-strong)으로 대체. */}
-              <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">지금은 조치가 필요한 항목이 없어요.</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {/* Split 정지/차단 into separate cards so each value matches its
-                  status filter link (a combined card linked only to ?status=suspended
-                  would undercount blocked users). */}
-              <WarningCard
-                label="정지 회원"
-                value={overview?.users.suspended ?? 0}
-                tone="danger"
-                href="/admin/users?status=suspended"
-              />
-              <WarningCard
-                label="차단 회원"
-                value={overview?.users.blocked ?? 0}
-                tone="danger"
-                href="/admin/users?status=blocked"
-              />
-              <WarningCard
-                label="탈퇴 대기"
-                value={warningWithdrawalPending}
-                tone="warning"
-                href="/admin/users?status=withdrawal_pending"
-              />
-              <WarningCard
-                label="취소 매치"
-                value={warningCancelledMatches}
-                tone="warning"
-                href="/admin/matches?status=cancelled"
-              />
-              {opsCountsReady && (
-                <>
-                  <WarningCard
-                    label="웹 푸시 실패"
-                    value={warningPushFailures}
-                    tone="warning"
-                    href="/admin/monitoring?tab=push"
-                    sub="최근 5분"
-                  />
-                  <WarningCard
-                    label="SMS · 인증 실패"
-                    value={warningSmsFailures}
-                    tone="warning"
-                    href="/admin/monitoring?tab=sms"
-                    sub="최근 5분"
-                  />
-                </>
+                <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-b border-[var(--list-row-border)]">
+                  <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">현황</h2>
+                  <CardHeaderLink href="/admin/monitoring" label="모니터링" />
+                </div>
+                {isPending ? (
+                  <div className="p-4">
+                    <AdminKpiGridSkeleton count={4} />
+                  </div>
+                ) : isError ? (
+                  <div className="m-3 p-4 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-xl flex items-center gap-3">
+                    <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] flex-1">현황 데이터를 불러오지 못했어요.</p>
+                    <AdminButton variant="secondary" size="sm" onClick={() => refetch()}>
+                      다시 시도
+                    </AdminButton>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2">
+                    {[
+                      { label: '활성 회원', value: overview?.users.active ?? 0, unit: '명', href: '/admin/users?status=active' },
+                      { label: '활성 매치', value: overview?.matches.recruiting ?? 0, unit: '건', href: '/admin/matches?status=recruiting' },
+                      { label: '활성 팀', value: overview?.teams.active ?? 0, unit: '개', href: '/admin/teams?status=active' },
+                      { label: '모집 중 팀매치', value: overview?.teamMatches.recruiting ?? 0, unit: '건', href: '/admin/team-matches?status=recruiting' },
+                    ].map((stat, idx) => (
+                      <Link
+                        key={stat.label}
+                        href={stat.href}
+                        aria-label={`${stat.label}: ${stat.value}${stat.unit}`}
+                        className={[
+                          'flex flex-col justify-between gap-1 px-5 py-4 hover:bg-[var(--card-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-[-2px]',
+                          idx % 2 === 0 ? 'border-r border-[var(--list-row-border)]' : '',
+                          idx < 2 ? 'border-b border-[var(--list-row-border)]' : '',
+                        ].join(' ')}
+                      >
+                        <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">{stat.label}</span>
+                        <span className="text-[length:var(--font-size-subhead)] font-bold tabular-nums text-[var(--text-strong)]">
+                          {stat.value.toLocaleString()}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* ── 최근 운영 활동 통합 카드 ──────────────────────────────── */}
+              {!isPending && !isError && (
+                <section
+                  aria-label="최근 운영 활동"
+                  className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden"
+                >
+                  <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--list-row-border)]">
+                    <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">최근 운영 활동</h2>
+                    <CardHeaderLink href="/admin/monitoring?tab=audit" label="전체 보기" />
+                  </div>
+
+                  {!overview?.recentActions?.length ? (
+                    <div className="py-8 text-center">
+                      <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">최근 운영 활동이 없어요.</p>
+                    </div>
+                  ) : (
+                    <ul role="list">
+                      {overview.recentActions.map((action) => (
+                        <li
+                          key={action.actionLogId}
+                          className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-0"
+                        >
+                          <AdminStatusPill status={action.targetType} label={adminTargetTypeLabel(action.targetType)} />
+                          <span className="flex-1 min-w-0 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] truncate">
+                            {adminActionLabel(action.actionType)}
+                          </span>
+                          <time
+                            dateTime={action.createdAt}
+                            className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] shrink-0 tabular-nums"
+                          >
+                            {formatRelativeTime(action.createdAt)}
+                          </time>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
               )}
             </div>
-          )}
-        </section>
-      )}
-
-      {/* ── Primary KPIs (현황) ──────────────────────────────────────── */}
-      {!isPending && !isError && (
-        <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)] mb-3">현황</h2>
-      )}
-      {isPending ? (
-        <AdminKpiGridSkeleton count={4} />
-      ) : isError ? (
-        <div className="mb-6 p-4 bg-[var(--red50)] border border-[var(--tint-red-border)] rounded-xl flex items-center gap-3">
-          <p className="text-sm text-[var(--red700)] flex-1">현황 데이터를 불러오지 못했어요.</p>
-          <button
-            type="button"
-            onClick={() => refetch()}
-            className="text-sm text-[var(--red700)] font-semibold underline underline-offset-2 min-h-[44px] px-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
-          >
-            다시 시도
-          </button>
-        </div>
-      ) : (
-        /* lg:grid-cols-4: 어드민 사이드바가 1024+에서만 나타나므로 4열은 lg부터 (fix #16) */
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-          <AdminKpiCard
-            label="활성 회원"
-            value={overview?.users.active ?? 0}
-            tone="neutral"
-            href="/admin/users?status=active"
-            ariaLabel={`활성 회원: ${overview?.users.active ?? 0}명`}
-          />
-          <AdminKpiCard
-            label="활성 매치"
-            value={overview?.matches.recruiting ?? 0}
-            tone="neutral"
-            href="/admin/matches?status=recruiting"
-            ariaLabel={`활성 매치: ${overview?.matches.recruiting ?? 0}건`}
-          />
-          <AdminKpiCard
-            label="활성 팀"
-            value={overview?.teams.active ?? 0}
-            tone="neutral"
-            href="/admin/teams?status=active"
-            ariaLabel={`활성 팀: ${overview?.teams.active ?? 0}개`}
-          />
-          <AdminKpiCard
-            label="모집 중 팀매치"
-            value={overview?.teamMatches.recruiting ?? 0}
-            tone="neutral"
-            href="/admin/team-matches?status=recruiting"
-            ariaLabel={`모집 중 팀매치: ${overview?.teamMatches.recruiting ?? 0}건`}
-          />
-        </div>
-      )}
-
-      {/* ── Recent actions panel ──────────────────────────────────────── */}
-      {!isPending && !isError && (
-        <section aria-label="최근 운영 활동" className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)]">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-            <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">최근 운영 활동</h2>
-            <Link
-              href="/admin/monitoring?tab=audit"
-              className="flex items-center gap-0.5 text-[length:var(--font-size-label)] text-[var(--blue700)] font-medium hover:underline transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded min-h-[44px] px-1"
-            >
-              전체 보기
-              <ArrowRight size={13} aria-hidden="true" />
-            </Link>
           </div>
+        </>
+      ) : (
+        /* ── Tab 2: 플랫폼 전체 현황 ──────────────────────────────────────── */
+        <div className="flex flex-col gap-5">
+          <section
+            aria-label="플랫폼 핵심 지표"
+            className="grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-[var(--list-row-border)] border-y border-[var(--list-row-border)] bg-[var(--card-surface)]"
+          >
+            {[
+              { label: '활성 회원', value: overview?.users.active ?? 0, href: '/admin/users?status=active' },
+              { label: '활성 팀', value: overview?.teams.active ?? 0, href: '/admin/teams?status=active' },
+              { label: '활성 매치', value: overview?.matches.recruiting ?? 0, href: '/admin/matches?status=recruiting' },
+              { label: '진행중 대회', value: inboxData?.tournamentsInProgress ?? 0, href: '/admin/tournaments?status=in_progress' },
+              { label: '모집 중 팀매치', value: overview?.teamMatches.recruiting ?? 0, href: '/admin/team-matches?status=recruiting' },
+            ].map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
+                className="flex flex-col gap-1 px-5 py-5 hover:bg-[var(--card-surface-muted)] transition-colors"
+              >
+                <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">{item.label}</span>
+                <span className="text-[length:var(--font-size-heading)] md:text-[length:var(--font-size-kpi)] font-bold tracking-[-0.03em] tabular-nums text-[var(--text-strong)]">
+                  {item.value.toLocaleString()}
+                </span>
+              </Link>
+            ))}
+          </section>
 
-          {!overview?.recentActions?.length ? (
-            <div className="py-10 text-center">
-              <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">최근 운영 활동이 없어요.</p>
-            </div>
-          ) : (
-            <ul role="list">
-              {overview.recentActions.map((action) => (
-                <li
-                  key={action.actionLogId}
-                  className="flex items-center gap-3 px-5 py-4 border-b border-[var(--border)] last:border-0"
-                >
-                  {/* Status pill for targetType */}
-                  <AdminStatusPill status={action.targetType} label={adminTargetTypeLabel(action.targetType)} />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <section
+              aria-label="전체 상태 점검표"
+              className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--list-row-border)]">
+                <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">시스템 · 이상 지표 전체</h2>
+                <CardHeaderLink href="/admin/monitoring" label="모니터링 콘솔" />
+              </div>
+              <ul>
+                {warningItems.map((item) => (
+                  <li key={item.key} className="border-b border-[var(--list-row-border)] last:border-b-0">
+                    <Link
+                      href={item.href}
+                      className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-[var(--card-surface-muted)] transition-colors"
+                    >
+                      <span className="text-[length:var(--font-size-label)] font-medium text-[var(--text-strong)]">
+                        {item.label}
+                        {item.sub ? <span className="ml-1.5 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">({item.sub})</span> : null}
+                      </span>
+                      <span
+                        className={[
+                          'rounded-full px-2.5 py-0.5 text-[length:var(--font-size-caption)] font-bold tabular-nums',
+                          item.value > 0
+                            ? item.tone === 'danger'
+                              ? 'bg-[var(--tint-red)] text-[var(--red700)]'
+                              : 'bg-[var(--tint-orange)] text-[var(--orange700)]'
+                            : 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
+                        ].join(' ')}
+                      >
+                        {item.value}건
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
 
-                  {/* Action description */}
-                  <span className="flex-1 text-[length:var(--font-size-label)] text-[var(--text-body)] truncate">
-                    {adminActionLabel(action.actionType)}
-                  </span>
-
-                  {/* Relative time */}
-                  <time
-                    dateTime={action.createdAt}
-                    className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] shrink-0 tabular-nums"
-                  >
-                    {formatRelativeTime(action.createdAt)}
-                  </time>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+            <section
+              aria-label="최근 감사 로그"
+              className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--list-row-border)]">
+                <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">최근 감사 로그</h2>
+                <CardHeaderLink href="/admin/monitoring?tab=audit" label="전체 보기" />
+              </div>
+              {!overview?.recentActions?.length ? (
+                <div className="py-10 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+                  최근 운영 활동이 없어요.
+                </div>
+              ) : (
+                <ul>
+                  {overview.recentActions.map((action) => (
+                    <li
+                      key={action.actionLogId}
+                      className="flex items-center gap-3 px-5 py-3 border-b border-[var(--list-row-border)] last:border-0"
+                    >
+                      <AdminStatusPill status={action.targetType} label={adminTargetTypeLabel(action.targetType)} />
+                      <span className="flex-1 min-w-0 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] truncate">
+                        {adminActionLabel(action.actionType)}
+                      </span>
+                      <time dateTime={action.createdAt} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] tabular-nums">
+                        {formatRelativeTime(action.createdAt)}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        </div>
       )}
-    </>
+      </div>
+    </div>
   );
 }

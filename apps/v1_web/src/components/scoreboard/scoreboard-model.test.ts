@@ -11,30 +11,40 @@ import {
   makeLeagueStanding,
   makeStanding,
 } from '@/test/msw/scoreboard-fixtures';
+import { DEFAULT_SCOREBOARD_OPTIONS } from '@/lib/scoreboard-route';
 import {
   UNASSIGNED_FIELD_NAME,
   type RightPanelInput,
+  type ScoreboardScopeDetail,
   activeEntries,
+  availableScoreboardOptions,
   bGridLayout,
   boardFields,
+  bracketPageEdges,
   buildFieldList,
   fieldNow,
+  formatStandingSummary,
   hasPendingWork,
   headerPlace,
   isFieldPageTarget,
   isScoreVisible,
   latestPastMatchday,
   liveTeamKeysOf,
+  maskDisabledOptionsForHref,
   nextMatch,
   outcomeLabel,
   resolveField,
   rightPanelPages,
   scoreboardKindOf,
+  sideCardCounts,
   sideName,
+  sideTeamFitEm,
   sideTeamKey,
   standingTeamKey,
   standingsDensity,
+  teamNameFitEm,
   teamNameWidthEm,
+  teamStandingForSide,
   todayEntries,
   upcomingEntries,
   visibleScore,
@@ -314,6 +324,39 @@ describe('표시 값', () => {
     expect(teamNameWidthEm('수용 테스트팀1')).toBeCloseTo(6.95);
     expect(teamNameWidthEm('FC')).toBeCloseTo(1.3);
     expect(teamNameWidthEm('')).toBe(0);
+  });
+
+  it('경기 팀 이름 맞춤 폭: 1줄 기준으로 폭을 어림하고, 상대 팀과 균형 하한(0.65배)을 맞춘다', () => {
+    expect(teamNameFitEm('FS풋술')).toBeCloseTo(3.3 * 1.04);
+    expect(teamNameFitEm('송파 유나이티드')).toBeCloseTo(7.3 * 1.04);
+    expect(teamNameFitEm('송파유나이티드FC')).toBeCloseTo(8.3 * 1.04);
+    expect(teamNameFitEm('서울대학교 공과대학 풋살부')).toBeCloseTo(12.6 * 1.04);
+    expect(teamNameFitEm('   ')).toBe(1);
+    expect(sideTeamFitEm('FS풋술', '서울대학교 공과대학 풋살부')).toBeCloseTo(
+      teamNameFitEm('서울대학교 공과대학 풋살부') * 0.65,
+    );
+    expect(sideTeamFitEm('서울대학교 공과대학 풋살부', 'FS풋술')).toBeCloseTo(
+      teamNameFitEm('서울대학교 공과대학 풋살부'),
+    );
+  });
+
+  it('순위·골득실·카드 집계 헬퍼: 같은 조 행을 우선 찾고 득실 부호와 카드 수를 정확히 센다', () => {
+    const rowA = makeStanding({ groupId: 'group-a', teamId: 'team-home', position: 1, points: 6, goalsFor: 5, goalsAgainst: 1 });
+    const rowB = makeStanding({ groupId: 'group-b', registrationId: 'reg-away', teamId: 'team-away', position: 3, sharedRank: 2, points: 1, goalsFor: 1, goalsAgainst: 4 });
+    const entry = makeEntry({
+      groupId: 'group-a',
+      cards: [
+        { side: 'home', cardColor: 'YELLOW', participantName: '김민수', jerseyNumber: 10, period: 1, clockMs: 60_000 },
+        { side: 'home', cardColor: 'RED', participantName: '박준호', jerseyNumber: 7, period: 2, clockMs: 120_000 },
+        { side: 'away', cardColor: 'YELLOW', participantName: '이서준', jerseyNumber: 9, period: 1, clockMs: 180_000 },
+      ],
+    });
+    expect(teamStandingForSide(entry, 'home', [rowB, rowA])).toBe(rowA);
+    expect(teamStandingForSide(entry, 'away', [rowB, rowA])).toBe(rowB);
+    expect(formatStandingSummary(rowA)).toBe('1위 · 승점 6 · 득실 +4');
+    expect(formatStandingSummary(rowB, true)).toBe('2위 · 득실 −3');
+    expect(sideCardCounts(entry, 'home')).toEqual({ yellow: 1, red: 1 });
+    expect(sideCardCounts(entry, 'away')).toEqual({ yellow: 1, red: 0 });
   });
 
   it('순위표 단계: 경기 중인 행은 이름 아래 칩 줄만큼 높아 가중치를 얹어 센다 — 한 줄도 판 밖으로 나가지 않게 단계가 내려간다', () => {
@@ -602,11 +645,22 @@ describe('오른쪽 판 — 대회', () => {
       expect(matches[0]).toMatchObject({ state: 'ended', score: { home: 3, away: 1 }, winner: 'home' });
     });
 
-    it('팀 이름 → 자리 이름 → 미정(TBD 포함)', () => {
-      const matches = bracketMatches([
-        makeDetailFixture({ id: 'f1', fixtureNumber: 1, homeTeamName: 'TBD', homeSlotLabel: 'A조 1위', awayTeamName: null, awaySlotLabel: null }),
-      ]);
-      expect(matches[0]).toMatchObject({ home: 'A조 1위', away: '미정' });
+    it('대진 카드의 확정되지 않은 팀은 자리 설명 대신 TBD 로 짧게 보이고, 확정된 팀 이름은 그대로 둔다', () => {
+      const entryTbd = makeEntry({
+        fixtureId: 'f2',
+        home: { registrationId: 'r1', teamId: null, teamName: null },
+        away: { registrationId: 'r2', teamId: 't2', teamName: '성수 FC' },
+        homeSlotLabel: '12팀 첫 라운드 2경기 승자',
+      });
+      const matches = bracketMatches(
+        [
+          makeDetailFixture({ id: 'f1', fixtureNumber: 1, homeTeamName: 'TBD', homeSlotLabel: 'A조 1위', awayTeamName: null, awaySlotLabel: '4강 2경기 승자' }),
+          makeDetailFixture({ id: 'f2', fixtureNumber: 2, homeTeamName: '합정 FS', awayTeamName: '성수 FC' }),
+        ],
+        [entryTbd],
+      );
+      expect(matches[0]).toMatchObject({ home: 'TBD', away: 'TBD' });
+      expect(matches[1]).toMatchObject({ home: 'TBD', away: '성수 FC' });
     });
   });
 });
@@ -677,5 +731,208 @@ describe('오른쪽 판 — 리그', () => {
   it('리그 방식 대회(kind=regular_tournament)는 대회 쪽으로 간다 — 그날 경기 쪽이 없다', () => {
     const pages = rightPanelPages(makeDetail({ format: 'league', groups: [makeGroup({ id: 'group-a', name: '리그' })] }), input({ standings: [makeStanding({ groupId: 'group-a', groupName: '리그' })] }));
     expect(pages.map((p) => p.title)).toEqual(['리그 순위']);
+  });
+});
+
+describe('availableScoreboardOptions — 대회 공개 범위별 표시 항목', () => {
+  it('풋살 조별리그 대회는 다섯 항목을 모두 고를 수 있다', () => {
+    const detail = makeDetail({ sport: { code: 'futsal', name: '풋살' }, groups: [makeGroup({ phase: 'group' })] });
+    expect(availableScoreboardOptions({ detail })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('축구 대회는 팀 파울이 빠지고, 실제 경기에 teamFouls 가 실렸을 때만 나온다', () => {
+    const soccer = makeDetail({ sport: { code: 'soccer', name: '축구' }, groups: [makeGroup({ phase: 'group' })] });
+    expect(availableScoreboardOptions({ detail: soccer })).toEqual(['standing', 'cards', 'scorers', 'clock']);
+    expect(
+      availableScoreboardOptions({
+        detail: soccer,
+        entries: [makeEntry({ teamFouls: { periodNumber: 1, threshold: 5, home: 2, away: 1 } })],
+      }),
+    ).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('풋살이어도 showTeamFouls 가 꺼져 있으면 팀 파울을 뺀다', () => {
+    const detail = makeDetail({
+      sport: { code: 'futsal', name: '풋살' },
+      groups: [makeGroup({ phase: 'group' })],
+      showTeamFouls: false,
+    });
+    expect(availableScoreboardOptions({ detail })).toEqual(['standing', 'cards', 'scorers', 'clock']);
+  });
+
+  it('결선 토너먼트만 있고 순위 행이 없으면 순위·골득실을 뺀다', () => {
+    const knockoutOnly = makeDetail({
+      groups: [makeGroup({ id: 'qf', name: '8강', phase: 'quarter' })],
+    });
+    expect(availableScoreboardOptions({ detail: knockoutOnly, standings: [] })).toEqual(['fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('정규 리그는 groups 가 비어 있어도 순위·골득실을 포함한다', () => {
+    expect(availableScoreboardOptions({ detail: makeLeagueDetail() })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('진행 중·끝난 경기의 점수가 모두 비공개(unavailable)면 점수·시계 의존 항목을 뺀다', () => {
+    const detail = makeDetail({ groups: [makeGroup({ phase: 'group' })] });
+    const withheld = makeEntry({ status: 'live', scoreStatus: 'unavailable', score: null, clock: null });
+    expect(availableScoreboardOptions({ detail, entries: [withheld] })).toEqual(['standing']);
+  });
+
+  it('예정 경기뿐이거나 전 경기가 status_only 면 그에 맞게 거른다', () => {
+    const detail = makeDetail({ groups: [makeGroup({ phase: 'group' })] });
+    const scheduledLive = makeEntry({ status: 'scheduled', scoreStatus: 'unavailable', visibilityMode: 'live' });
+    const statusOnly = makeEntry({ status: 'scheduled', scoreStatus: 'unavailable', visibilityMode: 'status_only' });
+    expect(availableScoreboardOptions({ detail, entries: [scheduledLive] })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+    expect(availableScoreboardOptions({ detail, entries: [statusOnly] })).toEqual(['standing']);
+  });
+
+  it('상세 응답에 groups 필드가 빠져 있어도 크래시하지 않고 안전하게 순위를 포함한다', () => {
+    const partial = makeDetail();
+    delete (partial as Partial<typeof partial>).groups;
+    expect(availableScoreboardOptions({ detail: partial })).toEqual(['standing', 'fouls', 'cards', 'scorers', 'clock']);
+  });
+
+  it('운영자 표시 설정(scoreboardDisplayOptions)에서 false 로 끈 항목은 대회·스포츠 지원과 무관하게 제외된다', () => {
+    const base: ScoreboardScopeDetail = {
+      ...makeDetail({ sport: { code: 'futsal', name: '풋살' }, groups: [makeGroup({ phase: 'group' })] }),
+    };
+
+    expect(
+      availableScoreboardOptions({
+        detail: { ...base, scoreboardDisplayOptions: { fouls: false, cards: false } },
+      }),
+    ).toEqual(['standing', 'scorers', 'clock']);
+
+    expect(
+      availableScoreboardOptions({
+        detail: {
+          ...base,
+          scoreboardDisplayOptions: { standing: false, fouls: false, cards: false, scorers: false, clock: false },
+        },
+      }),
+    ).toEqual([]);
+
+    expect(availableScoreboardOptions({ detail: { ...base, scoreboardDisplayOptions: null } })).toEqual([
+      'standing',
+      'fouls',
+      'cards',
+      'scorers',
+      'clock',
+    ]);
+    expect(availableScoreboardOptions({ detail: { ...base, scoreboardDisplayOptions: {} } })).toEqual([
+      'standing',
+      'fouls',
+      'cards',
+      'scorers',
+      'clock',
+    ]);
+
+    const soccer: ScoreboardScopeDetail = {
+      ...makeDetail({ sport: { code: 'soccer', name: '축구' }, groups: [makeGroup({ phase: 'group' })] }),
+      scoreboardDisplayOptions: { fouls: true, standing: false },
+    };
+    expect(availableScoreboardOptions({ detail: soccer })).toEqual(['cards', 'scorers', 'clock']);
+  });
+
+  it('maskDisabledOptionsForHref 는 허용되지 않은 항목을 true 로 유지해 불필요한 hide 파라미터를 막는다', () => {
+    const masked = maskDisabledOptionsForHref(
+      { ...DEFAULT_SCOREBOARD_OPTIONS, fouls: false, scorers: false },
+      ['standing', 'scorers', 'clock'],
+    );
+    expect(masked).toEqual({
+      standing: true,
+      fouls: true,
+      cards: true,
+      scorers: false,
+      clock: true,
+    });
+  });
+});
+
+describe('결선 대진 연결선(bracketPageEdges)', () => {
+  it('명시적 bracketSources 를 우선해 12강 · 8강 · 4강 · 결승 연결과 확정 여부(decided)를 만든다', () => {
+    const detail = makeDetail({
+      groups: [
+        makeGroup({ id: 'g-r12', name: '12팀 첫 라운드', phase: 'round12', sortOrder: 1 }),
+        makeGroup({ id: 'g-qf', name: '8강', phase: 'quarter', sortOrder: 2 }),
+        makeGroup({ id: 'g-sf', name: '4강', phase: 'semi', sortOrder: 3 }),
+        makeGroup({ id: 'g-f', name: '결승', phase: 'final', sortOrder: 4 }),
+      ],
+      fixtures: [
+        makeDetailFixture({
+          id: 'r12-1',
+          groupId: 'g-r12',
+          fixtureNumber: 1,
+          liveStatus: 'ended',
+          homeTeamName: '곰빵은 가면가',
+          awayTeamName: 'VORTEX FS',
+          result: { homeScore: 1, awayScore: 0, hasPenalty: false, homePenaltyScore: null, awayPenaltyScore: null, note: null, recordedAt: TODAY_10, goals: [] },
+        }),
+        makeDetailFixture({ id: 'r12-2', groupId: 'g-r12', fixtureNumber: 2, liveStatus: 'live' }),
+        makeDetailFixture({ id: 'qf-1', groupId: 'g-qf', fixtureNumber: 5, bracketSources: [{ fixtureId: 'r12-1', outcome: 'WINNER', side: 'AWAY' }] }),
+        makeDetailFixture({ id: 'qf-2', groupId: 'g-qf', fixtureNumber: 6, bracketSources: [{ fixtureId: 'r12-2', outcome: 'WINNER', side: 'AWAY' }] }),
+        makeDetailFixture({
+          id: 'sf-1',
+          groupId: 'g-sf',
+          fixtureNumber: 9,
+          bracketSources: [
+            { fixtureId: 'qf-1', outcome: 'WINNER', side: 'HOME' },
+            { fixtureId: 'qf-2', outcome: 'WINNER', side: 'AWAY' },
+            // 인접 이전 칸이 아닌 소스(off-page/skip)는 무시된다
+            { fixtureId: 'r12-1', outcome: 'WINNER', side: 'HOME' },
+          ],
+        }),
+        makeDetailFixture({ id: 'f-1', groupId: 'g-f', fixtureNumber: 11, bracketSources: [{ fixtureId: 'sf-1', outcome: 'WINNER', side: 'HOME' }] }),
+      ],
+    });
+    const page = rightPanelPages(detail, { standings: [], entries: [], entriesById: new Map(), todayKst: TODAY_KST })[0];
+    expect(page.kind).toBe('bracket');
+    if (page.kind !== 'bracket') return;
+
+    const edges = bracketPageEdges(page.columns);
+    expect(edges).toEqual([
+      { id: 'r12-1:qf-1:away', sourceFixtureId: 'r12-1', targetFixtureId: 'qf-1', side: 'away', decided: true },
+      { id: 'r12-2:qf-2:away', sourceFixtureId: 'r12-2', targetFixtureId: 'qf-2', side: 'away', decided: false },
+      { id: 'qf-1:sf-1:home', sourceFixtureId: 'qf-1', targetFixtureId: 'sf-1', side: 'home', decided: false },
+      { id: 'qf-2:sf-1:away', sourceFixtureId: 'qf-2', targetFixtureId: 'sf-1', side: 'away', decided: false },
+      { id: 'sf-1:f-1:home', sourceFixtureId: 'sf-1', targetFixtureId: 'f-1', side: 'home', decided: false },
+    ]);
+  });
+
+  it('bracketSources 가 없는 기존 토너먼트는 2:1 표준 비율 및 12강→8강 1:1 비율로 추론한다', () => {
+    const edges = bracketPageEdges([
+      {
+        groupId: 'g-r12',
+        title: '12강 첫 라운드',
+        phase: 'round12',
+        matches: [
+          { fixtureId: 'r1', home: 'A', away: 'B', score: { home: 2, away: 0 }, penalties: null, state: 'ended', winner: 'home' },
+          { fixtureId: 'r2', home: 'C', away: 'D', score: null, penalties: null, state: 'scheduled', winner: null },
+        ],
+      },
+      {
+        groupId: 'g-qf',
+        title: '8강',
+        phase: 'quarter',
+        matches: [
+          { fixtureId: 'q1', home: '시드1', away: 'TBD', score: null, penalties: null, state: 'scheduled', winner: null },
+          { fixtureId: 'q2', home: '시드2', away: 'TBD', score: null, penalties: null, state: 'scheduled', winner: null },
+        ],
+      },
+      {
+        groupId: 'g-sf',
+        title: '4강',
+        phase: 'semi',
+        matches: [
+          { fixtureId: 's1', home: 'TBD', away: 'TBD', score: null, penalties: null, state: 'scheduled', winner: null },
+        ],
+      },
+    ]);
+
+    expect(edges).toEqual([
+      { id: 'r1:q1:away', sourceFixtureId: 'r1', targetFixtureId: 'q1', side: 'away', decided: true },
+      { id: 'r2:q2:away', sourceFixtureId: 'r2', targetFixtureId: 'q2', side: 'away', decided: false },
+      { id: 'q1:s1:home', sourceFixtureId: 'q1', targetFixtureId: 's1', side: 'home', decided: false },
+      { id: 'q2:s1:away', sourceFixtureId: 'q2', targetFixtureId: 's1', side: 'away', decided: false },
+    ]);
   });
 });

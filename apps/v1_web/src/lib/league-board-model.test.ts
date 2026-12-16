@@ -255,4 +255,18 @@ describe('리그 무효 경기 상태', () => {
     });
     expect(columns[0].nodes[0].state).toBe('voided');
   });
+
+  it('startAt 이 null 인 미정 경기는 unscheduled 열로 모이고 날짜가 있는 주 뒤에 온다', () => {
+    const { columns } = buildLeagueBoard({
+      fixtures: [
+        fixture({ teamMatchId: 'tbd-1', title: '미정 경기', startAt: null as unknown as string }),
+        fixture({ teamMatchId: 'dated-1', title: '정규 1R', startAt: '2026-11-20T10:00:00+09:00' }),
+      ],
+      slots: [],
+      teamNameById: NAMES,
+    });
+    expect(columns.map((c) => c.key)).toEqual(['2026-11-16', 'unscheduled']);
+    expect(columns[1].nodes[0].startAt).toBeNull();
+    expect(columns[1].firstGameDate).toBe('');
+  });
 });

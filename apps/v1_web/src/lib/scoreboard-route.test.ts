@@ -1,18 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { isScoreboardPath, parseScoreboardParams, scoreboardHref } from './scoreboard-route';
+import { DEFAULT_SCOREBOARD_OPTIONS, isScoreboardPath, parseScoreboardParams, scoreboardHref } from './scoreboard-route';
 
 describe('parseScoreboardParams', () => {
   it('기본값과 모르는 값', () => {
-    expect(parseScoreboardParams(new URLSearchParams(''))).toEqual({ mode: 'c', field: null, theme: 'dark' });
+    expect(parseScoreboardParams(new URLSearchParams(''))).toEqual({
+      mode: 'c',
+      field: null,
+      theme: 'dark',
+      options: DEFAULT_SCOREBOARD_OPTIONS,
+    });
     expect(parseScoreboardParams(new URLSearchParams('mode=zz&theme=blue'))).toEqual({
       mode: 'c',
       field: null,
       theme: 'dark',
+      options: DEFAULT_SCOREBOARD_OPTIONS,
     });
     expect(parseScoreboardParams(new URLSearchParams('mode=a&field=A구장&theme=light'))).toEqual({
       mode: 'a',
       field: 'A구장',
       theme: 'light',
+      options: DEFAULT_SCOREBOARD_OPTIONS,
+    });
+  });
+
+  it('hide 파라미터로 표시 옵션을 끄고, 모르는 키는 무시한다', () => {
+    expect(parseScoreboardParams(new URLSearchParams('hide=fouls,cards,unknown'))).toMatchObject({
+      options: {
+        standing: true,
+        fouls: false,
+        cards: false,
+        scorers: true,
+        clock: true,
+      },
     });
   });
 
@@ -55,10 +74,20 @@ describe('scoreboardHref', () => {
   });
 
   it('만든 주소는 같은 규칙으로 되읽힌다', () => {
-    const href = scoreboardHref('t1', { mode: 'b', field: 'A구장 & B구장', theme: 'light' });
+    const href = scoreboardHref('t1', {
+      mode: 'b',
+      field: 'A구장 & B구장',
+      theme: 'light',
+      options: { ...DEFAULT_SCOREBOARD_OPTIONS, fouls: false, clock: false },
+    });
     const [path, query] = href.split('?');
     expect(isScoreboardPath(path)).toBe(true);
-    expect(parseScoreboardParams(new URLSearchParams(query))).toEqual({ mode: 'b', field: 'A구장 & B구장', theme: 'light' });
+    expect(parseScoreboardParams(new URLSearchParams(query))).toEqual({
+      mode: 'b',
+      field: 'A구장 & B구장',
+      theme: 'light',
+      options: { ...DEFAULT_SCOREBOARD_OPTIONS, fouls: false, clock: false },
+    });
   });
 
   it('대회 id 의 경로 구분자는 인코딩해 경로가 바뀌지 않는다', () => {

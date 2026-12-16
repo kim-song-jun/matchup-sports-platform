@@ -87,7 +87,10 @@ interface AdminGateProps {
  */
 export function isWideAdminRoute(pathname: string | null): boolean {
   if (!pathname) return false;
-  return /^\/admin\/tournaments\/[^/]+\/bracket(\/|$)/.test(pathname);
+  return (
+    /^\/admin\/tournaments\/[^/]+\/bracket(\/|$)/.test(pathname) ||
+    /^\/admin\/league-matches\/[^/]+\/schedule(\/|$)/.test(pathname)
+  );
 }
 
 export function AdminGate({ children }: AdminGateProps) {

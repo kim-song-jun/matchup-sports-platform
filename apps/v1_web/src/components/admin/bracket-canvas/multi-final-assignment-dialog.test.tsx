@@ -225,7 +225,7 @@ function previews(registrationIds: Array<string | null>, assignmentPolicy: strin
   }));
   return bodies;
 }
-const seedOrder = () => screen.getAllByRole('listitem').map(item => item.querySelector('span')?.textContent);
+const seedOrder = () => within(screen.getByRole('list', { name: '시드 순서' })).getAllByRole('listitem').map(item => item.querySelector('span')?.textContent);
 async function enabledPolicySelect() {
   const policy = await screen.findByRole('combobox', { name: '진출팀 배치 방식' });
   await waitFor(() => expect(policy).toBeEnabled());

@@ -1,7 +1,7 @@
 import type { V1TournamentFormat } from '@/types/api';
 
 export type BracketToolKey =
-  | 'random-fill' | 'standings-fill' | 'finalists' | 'team-tray' | 'stage-teams' | 'multi-finals-assign' | 'multi-finals-rules'
+  | 'random-fill' | 'standings-fill' | 'finalists' | 'team-tray' | 'stage-teams' | 'stage-ranks' | 'multi-finals-assign' | 'multi-finals-rules'
   | 'add-fixture' | 'link-fixtures' | 'template' | 'multi-finals-create' | 'reset'
   | 'time-assign' | 'court-assign' | 'unscheduled-only';
 
@@ -65,11 +65,17 @@ export function buildBracketToolMenus(ctx: BracketToolContext): BracketToolMenus
   const teamFill: BracketToolItem[] = [];
   if (ctx.hasStagePlan) {
     teamFill.push({ key: 'stage-teams', label: '단계·진출팀 관리', description: '단계별 참가팀과 진출 방식을 정해요' });
+    teamFill.push({ key: 'stage-ranks', label: '팀 순위 확정', description: '단계별 순위표를 보고 참가팀 순위를 정해요' });
   } else if (legacyFinals) {
     teamFill.push(
+      { key: 'random-fill', label: '빈 자리 무작위 채우기', description: '확정 팀을 비어 있는 예선 자리에 골고루 넣어요',
+        disabledReason: ctx.randomFillBlockedReason ?? (ctx.randomFillPending ? '채우는 중이에요.' : null) },
       { key: 'multi-finals-assign', label: '토너먼트별 진출팀 배정', description: '예선 결과로 토너먼트마다 진출팀을 넣어요' },
       { key: 'multi-finals-rules', label: '토너먼트 배정 규칙', description: '순위별로 어느 토너먼트에 가는지 정해요' },
     );
+    if (ctx.canvasView) {
+      teamFill.push({ key: 'team-tray', label: '참가팀 목록 열기', description: `팀을 골라 자리에 넣어요 · 자리 없는 팀 ${ctx.unplacedTeamCount}` });
+    }
   } else {
     teamFill.push({ key: 'random-fill', label: '빈 자리 무작위 채우기', description: '확정 팀을 비어 있는 자리에 골고루 넣어요',
       disabledReason: ctx.randomFillBlockedReason ?? (ctx.randomFillPending ? '채우는 중이에요.' : null) });
@@ -88,10 +94,14 @@ export function buildBracketToolMenus(ctx: BracketToolContext): BracketToolMenus
   if (regular) {
     match.push({ key: 'add-fixture', label: '경기 추가', description: '조나 라운드에 경기를 하나 더 만들어요', disabledReason: ctx.formatUnknownReason });
     if (!ctx.leagueGrid) {
-      match.push({ key: 'link-fixtures', label: '경기 연결', description: '이긴 팀이 다음 경기로 올라가게 이어요', disabledReason: ctx.formatUnknownReason });
+      match.push({ key: 'link-fixtures', label: '경기 연결', description: '이긴 팀이나 진 팀이 다음 경기로 가게 이어요', disabledReason: ctx.formatUnknownReason });
     }
     if (ctx.format !== undefined && TEMPLATE_FORMATS.includes(ctx.format)) {
       match.push({ key: 'template', label: '템플릿으로 다시 만들기', description: '조 수나 진출 방식을 바꿔 새로 짜요' });
+    }
+  } else if (ctx.hasStagePlan) {
+    if (!ctx.leagueGrid) {
+      match.push({ key: 'link-fixtures', label: '경기 연결', description: '이긴 팀이나 진 팀이 다음 경기로 가게 이어요', disabledReason: ctx.formatUnknownReason });
     }
   } else if (legacyFinals) {
     match.push({ key: 'multi-finals-create', label: '예선·토너먼트 대진 생성', description: '예선 조를 편성하고 토너먼트를 만들어요' });

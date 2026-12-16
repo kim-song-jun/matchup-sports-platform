@@ -350,7 +350,7 @@ test('alpha restart and heap alarms read the one total the alpha collector publi
 });
 
 test('every alpha alarm reads a metric the alpha collector publishes', () => {
-  const sample = { nowMs: 0, restarts: {}, heapOom: {}, diskUsedPct: 50, nginxLogArchiveSuccessMs: 1, failed: [] };
+  const sample = { nowMs: 0, restarts: {}, heapOom: {}, diskUsedPct: 50, errorLogWriteFailures: 0, nginxLogArchiveSuccessMs: 1, failed: [] };
   const published = new Set(buildMetricData('alpha', sample).map((d) => d.MetricName));
   for (const rule of rulesFor('alpha')) {
     for (const m of alarmMetrics('alpha', rule, { instanceIds: {}, rdsId: '' }).filter((x) => x.MetricStat)) {

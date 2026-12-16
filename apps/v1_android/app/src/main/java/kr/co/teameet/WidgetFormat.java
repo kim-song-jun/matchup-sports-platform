@@ -13,11 +13,9 @@ final class WidgetFormat {
 
     private WidgetFormat() {}
 
-    /** 빈 상태 윗줄. 「지난 경기」를 빼면 지금 점수로 읽힌다. compact(2×2)는 잘려도 결과가 남게 앞에 둔다. */
-    static String lastResultLine(WidgetModel.LastResult r, boolean compact) {
-        String word = "WIN".equals(r.result) ? "승" : "LOSE".equals(r.result) ? "패" : "무";
-        String result = "지난 경기 " + r.mine + ":" + r.opponent + " " + word;
-        return compact ? result + " · " + r.teamName : r.teamName + " · " + result;
+    /** 지난 경기 배지 글자. */
+    static String resultWord(String result) {
+        return "WIN".equals(result) ? "승" : "LOSE".equals(result) ? "패" : "무";
     }
 
     /** 「3시간 남았어요」 — 한 시간 아래는 분, 하루 이상은 일. */
@@ -39,6 +37,13 @@ final class WidgetFormat {
         if (diff == 0) return "오늘";
         if (diff == 1) return "내일";
         return day.getMonthValue() + "/" + day.getDayOfMonth() + "(" + WEEKDAYS[day.getDayOfWeek().getValue() - 1] + ")";
+    }
+
+    /** 「D-DAY」「D-1」. 서울 날짜 기준. */
+    static String dDay(long startMs, long nowMs) {
+        long days = ChronoUnit.DAYS.between(ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs), SEOUL).toLocalDate(),
+            ZonedDateTime.ofInstant(Instant.ofEpochMilli(startMs), SEOUL).toLocalDate());
+        return days <= 0 ? "D-DAY" : "D-" + days;
     }
 
     /** 「19:00」 */
@@ -73,12 +78,6 @@ final class WidgetFormat {
     static String restFor(long restStartedAtMs, long nowMs) {
         if (restStartedAtMs < 0) return "휴식 중";
         return Math.max(0, (nowMs - restStartedAtMs) / 60_000) + "분째 휴식";
-    }
-
-    /** 득점 한 줄 — 「김OO 5'」, 이름을 모르면 「득점 5'」, 자책은 「(자책)」. 분을 모르면 시간은 생략. */
-    static String scorerLine(WidgetModel.Scorer scorer) {
-        String who = scorer.name == null ? "득점" : scorer.name + (scorer.ownGoal ? " (자책)" : "");
-        return scorer.minute < 0 ? who : who + " " + scorer.minute + "'";
     }
 
     /** 서버가 저장한 상태로 알린다 — 정원이 차면 참석이 아니라 대기로 저장된다. */

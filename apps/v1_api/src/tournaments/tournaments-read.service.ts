@@ -40,6 +40,8 @@ import { LEAGUE_TIE_BREAK_ORDER } from '../league-matches/league-tie-break';
 import { findConversionSourceLeague } from '../league-matches/league-season-link';
 import { readPublicRostersForRegistrations, type PublicRosterPlayer } from './public-roster';
 import { isPublicLiveEnabled } from '../games/public-records/public-live-flag';
+import { effectivePublicVisibilityMode } from '../games/public-records/public-visibility';
+import { attachHydratedGameRecords, hydrateTournamentGameRecords } from './hydrate-tournament-game-records';
 
 /** `V1CompetitionConfigVersion.tieBreak`(Json)에 담긴 승리 승점 기본값 — 프리셋 전부가 3이다. */
 const DEFAULT_WIN_POINTS = 3;
@@ -226,10 +228,11 @@ export class TournamentsReadService {
 
     // 공동 순위·진출 팀은 조별+결선 대회의 공개된 대진표에만 있다 — 그 밖엔 읽지 않는다.
     const now = new Date();
+    const bracketPublished = isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now);
     const groupStandingSummaries =
       row.kind !== V1CompetitionKind.regular_league &&
       (row.format === 'group_knockout' || row.format === 'league_knockouts') &&
-      isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now)
+      bracketPublished
         ? await loadGroupStandingSummaries(this.prisma, tournamentId)
         : new Map<string, GroupStandingSummary>();
 
@@ -245,20 +248,55 @@ export class TournamentsReadService {
       : null;
     const previousSeason = linkedPrevious ?? (isLeague ? await findConversionSourceLeague(this.prisma, row) : null);
 
-    const stageProgress = row.stagePlan && isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now)
-      ? (await loadStageView(this.prisma, tournamentId, row.stagePlan as unknown as StoredStagePlan)).pools.map(pool => ({ poolKey: pool.key, assigned: pool.assigned, stale: pool.stale, complete: pool.complete, ...(pool.sixTeam ? { sixTeamBracket: { rounds: pool.sixTeam.rounds, bye: hideIdentity ? null : pool.sixTeam.bye, winners: {}, manual: pool.sixTeam.manual, needsReview: pool.sixTeam.needsReview } } : {}) }))
+    const stagePools = row.stagePlan && bracketPublished
+      ? (await loadStageView(this.prisma, tournamentId, row.stagePlan as unknown as StoredStagePlan)).pools
       : undefined;
+    const stageProgress = stagePools?.map(pool => ({ poolKey: pool.key, assigned: pool.assigned, stale: pool.stale, complete: pool.complete, ...(pool.sixTeam ? { sixTeamBracket: { rounds: pool.sixTeam.rounds, bye: hideIdentity ? null : pool.sixTeam.bye, winners: {}, manual: pool.sixTeam.manual, needsReview: pool.sixTeam.needsReview } } : {}) }));
+
+    const hydratedByGameId = bracketPublished
+      ? await hydrateTournamentGameRecords(
+          this.prisma,
+          row.tournamentMatchDetails.flatMap((detail) => {
+            const game = detail.teamMatch.game;
+            if (!game) return [];
+            const mode = effectivePublicVisibilityMode(game.visibilityPolicy?.mode ?? 'HIDDEN', publicLiveEnabled);
+            if (!staffBypass && (mode === 'hidden' || mode === 'status_only')) return [];
+            return [game];
+          }),
+        )
+      : new Map();
+    const hydratedRow =
+      hydratedByGameId.size === 0
+        ? row
+        : {
+            ...row,
+            tournamentMatchDetails: row.tournamentMatchDetails.map((detail) =>
+              detail.teamMatch.game === null
+                ? detail
+                : {
+                    ...detail,
+                    teamMatch: {
+                      ...detail.teamMatch,
+                      game: attachHydratedGameRecords(detail.teamMatch.game, hydratedByGameId),
+                    },
+                  },
+            ),
+          };
+
+    const detail = presentTournamentDetail(hydratedRow, publicLiveEnabled, now, staffBypass, leagueFixtures, rosterByRegistrationId, groupStandingSummaries);
     return {
       ...(stageProgress ? { stageProgress } : {}),
-      ...presentTournamentDetail(
-        row,
-        publicLiveEnabled,
-        now,
-        staffBypass,
-        leagueFixtures,
-        rosterByRegistrationId,
-        groupStandingSummaries,
-      ),
+      ...detail,
+      groups: detail.groups.map(group => {
+        const order = !hideIdentity && stagePools?.find(pool => pool.key === group.poolKey)?.confirmedRankRegistrationIds;
+        if (!order) return group;
+        const positions = new Map(order.map((id, index) => [id, index + 1]));
+        const standings = group.standings.map(standing => {
+          const position = positions.get(standing.registrationId);
+          return position === undefined ? standing : { ...standing, position, sharedRank: null };
+        });
+        return { ...group, standings: standings.sort((a, b) => (a.position ?? 0) - (b.position ?? 0)) };
+      }),
       previousSeason: previousSeason === null ? null : { leagueId: previousSeason.id, title: previousSeason.title },
     };
   }

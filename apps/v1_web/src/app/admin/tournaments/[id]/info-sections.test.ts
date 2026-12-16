@@ -113,7 +113,9 @@ describe('tournamentInfoNeeds', () => {
     expect(keys(tournament({ entryFee: 0, bankAccount: null }))).toEqual([]);
     expect(keys(tournament({ entryFee: 20000, bankAccount: null }))).toEqual(['bank-account']);
     expect(keys(tournament({ entryFee: 20000, bankAccount: '   ' }))).toEqual(['bank-account']);
-    expect(keys(tournament({ entryFee: 20000, bankAccount: '123-456' }))).toEqual([]);
+    expect(keys(tournament({ entryFee: 20000, bankAccount: '123-456' }))).toEqual(['bank-account']);
+    expect(keys(tournament({ entryFee: 20000, bankName: '국민', bankAccount: '123-456', bankHolder: null }))).toEqual(['bank-account']);
+    expect(keys(tournament({ entryFee: 20000, bankName: '국민', bankAccount: '123-456', bankHolder: '티밋' }))).toEqual([]);
   });
 
   it('공백뿐인 장소도 비어 있는 것으로 본다', () => {
@@ -188,6 +190,11 @@ describe('tournamentInfoNeeds', () => {
     expect(infoNeedHref(entry, 't-1', '/tournament-management/tournaments/t-1')).toBe(
       '/tournament-management/tournaments/t-1/info?edit=entry',
     );
+
+    const bankNeed = find(tournament({ entryFee: 20000, bankAccount: null }), 'bank-account')!;
+    expect(infoNeedHref(bankNeed, 't-1')).toBe('/admin/tournaments/t-1/info?edit=entry&field=bankAccount');
+    const rosterNeed = find(tournament({ rosterDeadlineAt: null }), 'roster-deadline')!;
+    expect(infoNeedHref(rosterNeed, 't-1')).toBe('/admin/tournaments/t-1/info?edit=schedule&field=rosterDeadlineAt');
   });
 
   it('공개 화면은 이미지·상금 중 비어 있는 쪽만 말한다', () => {

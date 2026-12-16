@@ -3,15 +3,13 @@
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 
 import { SixTeamTemplateDialog } from './six-team-template-dialog';
-import { X } from 'lucide-react';
-import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { v1Get } from '@/lib/api-client';
 import { FlexibleBracketWizard } from './flexible-bracket-wizard';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton, AdminDialog } from '@/components/admin';
+import { ScopedLink } from '@/components/providers/navigation-scope';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
-import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { useV1ApplyBracketTemplate } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
 import {
@@ -30,11 +28,13 @@ export type BracketTemplateDialogProps = {
   tournamentId: string;
   format: 'knockout' | 'league' | 'group_knockout';
   allowSplitBracket?: boolean;
+  plannedTeamCount?: number;
   confirmedTeamCount?: number;
   confirmedTeamCountStatus?: 'pending' | 'success' | 'error';
   hasExistingBracket: boolean;
   onClose: () => void;
   onApplied?: () => void;
+  onSwitchToStaged?: () => void;
   showToast: (message: string, variant?: 'success' | 'error') => void;
 };
 
@@ -93,33 +93,44 @@ export function BracketTemplateDialog(props: BracketTemplateDialogProps) {
 }
 
 function TemplateAvailabilityDialog({ open, onClose, error, retry }: { open: boolean; onClose: () => void; error: boolean; retry: () => void }) {
-  const id = useId();
-  const { dialogRef, mounted, onBackdropClick } = useModalA11y({ open, onClose });
-  if (!mounted || typeof document === 'undefined') return null;
-  return createPortal(<div className="fixed inset-0 flex items-center justify-center bg-[var(--scrim-dark-32)] p-4 tm-modal-scrim" style={{ zIndex: 'var(--z-modal)' }} onClick={onBackdropClick}>
-    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={id} className="tm-modal-panel w-full max-w-md rounded-2xl bg-[var(--card-surface)] p-5">
-      <h2 id={id} className="tm-text-body-lg font-bold">대진 설정</h2>
-      <p className="my-4 tm-text-body" role={error ? 'alert' : 'status'}>{error ? '대진 설정을 불러오지 못했어요.' : '대진 설정을 불러오고 있어요.'}</p>
-      <div className="flex justify-end gap-2"><Button variant="neutral" onClick={onClose}>닫기</Button>{error && <Button variant="primary" onClick={retry}>다시 시도</Button>}</div>
-    </div>
-  </div>, document.body);
+  return (
+    <AdminDialog
+      open={open}
+      title="대진 설정"
+      size="sm"
+      closeLabel="모달 닫기"
+      onClose={onClose}
+      footer={
+        <>
+          <AdminButton variant="secondary" onClick={onClose}>닫기</AdminButton>
+          {error && <AdminButton variant="primary" onClick={retry}>다시 시도</AdminButton>}
+        </>
+      }
+    >
+      <p className="tm-text-body" role={error ? 'alert' : 'status'}>
+        {error ? '대진 설정을 불러오지 못했어요.' : '대진 설정을 불러오고 있어요.'}
+      </p>
+    </AdminDialog>
+  );
 }
 
-export function LegacyBracketTemplateDialog({ open, tournamentId, format, confirmedTeamCount = 0, confirmedTeamCountStatus = 'success', hasExistingBracket, allowSplitBracket = false, onClose, onApplied, showToast }: BracketTemplateDialogProps) {
+export function LegacyBracketTemplateDialog({ open, tournamentId, format, plannedTeamCount, confirmedTeamCount = 0, confirmedTeamCountStatus = 'success', hasExistingBracket, allowSplitBracket = false, onClose, onApplied, onSwitchToStaged, showToast }: BracketTemplateDialogProps) {
   const idPrefix = useId();
   const apply = useV1ApplyBracketTemplate(tournamentId);
   const { confirm, ConfirmModal } = useConfirm();
-  const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending: apply.isPending });
   const defaultTeamCount = format === 'league' ? 6 : 8;
-  const initialTeamCount = confirmedTeamCountStatus !== 'success'
-    ? ''
-    : String(confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount);
+  const resolvedPlannedCount = plannedTeamCount !== undefined && plannedTeamCount > 0 ? plannedTeamCount : undefined;
+  const initialTeamCount = resolvedPlannedCount !== undefined
+    ? String(resolvedPlannedCount)
+    : confirmedTeamCountStatus !== 'success'
+      ? ''
+      : String(confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount);
   const initialTeamCountValue = initialTeamCount === '' ? defaultTeamCount : Number(initialTeamCount);
   const draftTouchedRef = useRef(false);
   const wasOpenRef = useRef(open);
   const previousConfirmedCountRef = useRef(confirmedTeamCount);
   const previousConfirmedStatusRef = useRef(confirmedTeamCountStatus);
-  const [size, setSize] = useState<4 | 8 | 12 | 16>(() => recommendedKnockoutSize(confirmedTeamCount) ?? 8);
+  const [size, setSize] = useState<4 | 8 | 12 | 16>(() => recommendedKnockoutSize(resolvedPlannedCount ?? confirmedTeamCount) ?? 8);
   const [thirdPlace, setThirdPlace] = useState(true);
   const [teamCountText, setTeamCountText] = useState(initialTeamCount);
   const [legs, setLegs] = useState<1 | 2>(1);
@@ -139,19 +150,19 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
     if (opening) draftTouchedRef.current = false;
     if (!opening && ((!confirmedCountChanged && !confirmedStatusChanged) || draftTouchedRef.current)) return;
 
-    const nextTeamCount = confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount;
-    setTeamCountText(confirmedTeamCountStatus === 'success' ? String(nextTeamCount) : '');
-    if (confirmedTeamCountStatus !== 'success') return;
+    const nextTeamCount = resolvedPlannedCount ?? (confirmedTeamCount > 0 ? confirmedTeamCount : defaultTeamCount);
+    setTeamCountText(resolvedPlannedCount !== undefined || confirmedTeamCountStatus === 'success' ? String(nextTeamCount) : '');
+    if (resolvedPlannedCount === undefined && confirmedTeamCountStatus !== 'success') return;
     const nextKnockoutSize = recommendedKnockoutSize(nextTeamCount);
     if (nextKnockoutSize !== null) setSize(nextKnockoutSize);
     if (format === 'group_knockout') {
       const nextGroupShape = groupKnockoutShapes(nextTeamCount)[0];
       if (nextGroupShape) setGroupKnockout((current) => applyGroupShape(current, { ...current, ...nextGroupShape }));
     }
-  }, [confirmedTeamCount, confirmedTeamCountStatus, defaultTeamCount, format, open]);
+  }, [confirmedTeamCount, confirmedTeamCountStatus, defaultTeamCount, format, open, resolvedPlannedCount]);
 
   const teamCount = TEAM_COUNT_PATTERN.test(teamCountText) ? Number(teamCountText) : null;
-  const teamCountValid = teamCount !== null && teamCount >= 3 && teamCount <= 20;
+  const teamCountValid = teamCount !== null && teamCount >= 2 && teamCount <= 22;
   const groupTeamCountValid = teamCount !== null && teamCount >= 6 && teamCount <= 48;
   const knockoutRecommendation = teamCount === null ? null : recommendedKnockoutSize(teamCount);
   const knockoutTeamCountSupported = knockoutRecommendation !== null;
@@ -187,7 +198,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
           : null;
   const counts = input === null ? null : planBracketTemplateCounts(input);
   const tooLarge = counts !== null && exceedsFixtureLimit(counts);
-  const canSubmit = confirmedTeamCountStatus === 'success' && input !== null && counts !== null && !tooLarge;
+  const canSubmit = (resolvedPlannedCount !== undefined || confirmedTeamCountStatus === 'success') && input !== null && counts !== null && !tooLarge;
 
   const handleSubmit = async () => {
     if (input === null || !canSubmit) return;
@@ -210,52 +221,37 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
     });
   };
 
-  if (!mounted || typeof document === 'undefined') return ConfirmModal;
-  const titleId = `${idPrefix}-title`;
-
   return (
     <>
-      {/* 페이지의 transform·overflow와 분리하고, 확인창은 이 portal 뒤에 렌더링한다. */}
-      {createPortal(<div
-        style={{ zIndex: 'var(--z-modal)' }}
-        className={`fixed inset-0 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
-        onClick={onBackdropClick}
-      >
-        <div
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          className={`tm-modal-panel flex max-h-[calc(100dvh-32px)] w-full max-w-[704px] flex-col overflow-hidden bg-[var(--card-surface)] shadow-[var(--shadow-dropdown)]${closing ? ' is-closing' : ''}`}
-          style={{ borderRadius: 'var(--radius-hero)' }}
-        >
-          <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
-            <h2 id={titleId} className="tm-text-body-lg font-bold" style={{ color: 'var(--text-strong)' }}>
-              템플릿으로 대진 만들기
-            </h2>
-            <button
-              type="button"
-              aria-label="모달 닫기"
-              onClick={() => !apply.isPending && onClose()}
-              disabled={apply.isPending}
-              className="flex size-11 items-center justify-center transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:opacity-40"
-              style={{ borderRadius: 'var(--radius-control)', color: 'var(--text-muted)' }}
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
+      <AdminDialog
+        open={open}
+        title="템플릿으로 대진 만들기"
+        size="lg"
+        className="max-w-[704px]"
+        pending={apply.isPending}
+        closeLabel="모달 닫기"
+        onClose={onClose}
+        footer={
+          <div className="flex w-full gap-2">
+            <AdminButton type="button" variant="secondary" size="md" className="flex-1" onClick={onClose} disabled={apply.isPending}>
+              취소
+            </AdminButton>
+            <AdminButton type="button" variant="primary" size="md" className="flex-1" disabled={!canSubmit || apply.isPending} onClick={() => void handleSubmit()}>
+              대진 만들기
+            </AdminButton>
           </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
-            <div className="flex flex-col gap-4">
+        }
+      >
+        <div className="flex flex-col gap-4">
             {hasExistingBracket ? (
               <p className="tm-text-caption" style={{ color: 'var(--orange700)' }}>
                 이미 대진이 있어요. 만들면 기존 대진이 모두 지워지고 새로 만들어져요.
               </p>
             ) : null}
 
-            {confirmedTeamCountStatus === 'pending' ? (
+            {resolvedPlannedCount === undefined && confirmedTeamCountStatus === 'pending' ? (
               <p role="status" className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>확정 참가팀 수를 불러오는 중이에요. 잠시 후 다시 시도해 주세요.</p>
-            ) : confirmedTeamCountStatus === 'error' ? (
+            ) : resolvedPlannedCount === undefined && confirmedTeamCountStatus === 'error' ? (
               <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>확정 참가팀 수를 불러오지 못했어요. 참가팀 목록을 다시 불러온 뒤 대진을 만들어 주세요.</p>
             ) : null}
 
@@ -271,7 +267,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     if (recommendation !== null) setSize(recommendation);
                   }} className="tm-input" style={PHONE_INPUT_STYLE} />
                   {knockoutRecommendation === null ? (
-                    <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>녹아웃 템플릿은 참가팀 수가 정확히 4·8·12·16팀일 때만 만들 수 있어요. 다른 인원은 대진을 직접 편성해 주세요.</p>
+                    <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>토너먼트 템플릿은 참가팀 수가 정확히 4·8·12·16팀일 때만 만들 수 있어요. 다른 인원은 대진을 직접 편성해 주세요.</p>
                   ) : confirmedTeamCount > 0 && teamCount !== confirmedTeamCount ? (
                     <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>확정 참가팀은 {confirmedTeamCount}팀이에요. 템플릿 팀 수를 실제 참가 인원에 맞춰 확인해 주세요.</p>
                   ) : null}
@@ -290,8 +286,8 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     };
                     return (
                       <CompetitionTemplateCard key={value} mode="radio" name={`${idPrefix}-size`} value={String(value)}
-                        checked={size === value && value === teamCount} disabled={value !== teamCount}
-                        onChange={() => { draftTouchedRef.current = true; setSize(value); }}
+                        checked={size === value && value === teamCount}
+                        onChange={() => { draftTouchedRef.current = true; setSize(value); setTeamCountText(String(value)); }}
                         graphic={`knockout-${value}` as const} title={`${value}팀 대진 틀`} description={descriptions[value]}
                         meta={plan ? `경기 ${plan.fixtures}개${value !== teamCount ? ' · 참가팀 수와 다름' : ''}` : '이 구성의 대진을 만들 수 없어요.'} />
                     );
@@ -334,7 +330,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                   ) : null}
                 </div>
                 {groupShapes.length === 0 && teamCount !== 20 ? (
-                  <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>맞는 조 편성이 없어요. 조 2~8개·조당 3~6팀·결선 2·4·8·16팀만 돼요. 팀 수를 바꾸거나 녹아웃을 골라 주세요.</p>
+                  <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>맞는 조 편성이 없어요. 조 2~8개·조당 3~6팀·결선 2·4·8·16팀만 돼요. 팀 수를 바꾸거나 토너먼트를 골라 주세요.</p>
                 ) : null}
                 {groupShapes.length > 0 || teamCount === 20 ? (
                   <fieldset className="min-w-0">
@@ -378,7 +374,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                   <p className="tm-text-caption text-[var(--text-muted)]">20팀 배정은 조 간 성적 비교로 12팀이 진출하고, 상위 조 1위 4팀은 부전승으로 8강에 올라가요.</p>
                 ) : null}
                 {groupShape || groupKnockout.qualificationMode === 'cross_group_round12' ? (
-                  <div className="min-w-0 rounded-[var(--radius-control)] bg-[var(--surface-soft)] p-3">
+                  <div className="min-w-0 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--card-surface)] p-3">
                     <CompetitionTemplateGraphicView type={groupKnockout.qualificationMode === 'cross_group_round12' ? 'knockout-12' : 'groups'} />
                     <p className="tm-text-caption mt-2 font-semibold" style={{ color: 'var(--text-strong)' }}>선택 미리보기: {templateStagePreview(input ?? { kind: 'group_knockout', ...groupKnockout })}</p>
                   </div>
@@ -400,7 +396,7 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     style={PHONE_INPUT_STYLE}
                   />
                   {!teamCountValid ? (
-                    <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>팀 수는 3팀부터 20팀까지 정할 수 있어요.</p>
+                    <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)' }}>팀 수는 2팀부터 22팀까지 정할 수 있어요.</p>
                   ) : null}
                 </div>
                 <fieldset className="min-w-0">
@@ -419,6 +415,33 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                     })}
                   </div>
                 </fieldset>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2.5">
+                  <p className="tm-text-caption text-[var(--text-body)]">
+                    여러 조·패자부활·128팀 대진은 &apos;여러 단계&apos; 방식으로 바꿀 수 있어요.
+                  </p>
+                  {onSwitchToStaged ? (
+                    <AdminButton
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={apply.isPending}
+                      onClick={() => {
+                        onClose();
+                        onSwitchToStaged();
+                      }}
+                    >
+                      여러 단계로 바꾸기
+                    </AdminButton>
+                  ) : (
+                    <ScopedLink
+                      href={`/admin/tournaments/${encodeURIComponent(tournamentId)}/bracket?switch=1`}
+                      onClick={onClose}
+                      className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] hover:bg-[var(--grey100)]"
+                    >
+                      여러 단계로 바꾸기
+                    </ScopedLink>
+                  )}
+                </div>
               </>
             )}
 
@@ -435,19 +458,8 @@ export function LegacyBracketTemplateDialog({ open, tournamentId, format, confir
                 {`경기가 ${BRACKET_TEMPLATE_MAX_FIXTURES}개를 넘어서 만들 수 없어요. 팀 수나 회전 수를 줄여 주세요.`}
               </p>
             ) : null}
-            </div>
-          </div>
-
-          <div className="flex shrink-0 gap-2 px-5 pb-5">
-            <Button type="button" variant="neutral" size="md" className="flex-1" onClick={onClose} disabled={apply.isPending}>
-              취소
-            </Button>
-            <Button type="button" variant="primary" size="md" className="flex-1" disabled={!canSubmit} loading={apply.isPending} onClick={() => void handleSubmit()}>
-              대진 만들기
-            </Button>
-          </div>
         </div>
-      </div>, document.body)}
+      </AdminDialog>
       {ConfirmModal}
     </>
   );

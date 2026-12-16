@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { formatGameResultScoreWithPenalties } from '@/lib/game-result-score';
 import { needsPenalties, parseQuickScore, type QuickScoreInputs } from '@/lib/bracket-quick-score';
@@ -116,13 +116,13 @@ export function BracketQuickResultForm({
       ) : null}
       <div className="flex gap-2">
         {onCancel ? (
-          <Button type="button" variant="neutral" size="md" className="flex-1" onClick={onCancel} disabled={pending}>
+          <AdminButton type="button" variant="secondary" size="md" className="flex-1" onClick={onCancel} disabled={pending}>
             취소
-          </Button>
+          </AdminButton>
         ) : null}
-        <Button type="submit" variant="primary" size="md" className="flex-1" loading={pending}>
+        <AdminButton type="submit" variant="primary" size="md" className="flex-1" disabled={pending}>
           {submitLabel}
-        </Button>
+        </AdminButton>
       </div>
       <ConfirmModal
         open={awaitingConfirm !== null}

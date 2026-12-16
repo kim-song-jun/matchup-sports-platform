@@ -124,7 +124,7 @@ export class MutateTeamMatchDto {
   periods?: TeamMatchPeriodSettingDto[];
 
   /**
-   * 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 10m 프리킥"으로 예고한다(친선 팀 매치).
+   * 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 세컨 페널티킥"으로 예고한다(친선 팀 매치).
    * 생략·null = 기본값(5개). 수정 요청에서 undefined 는 유지, null 은 기본값으로 되돌리기다.
    */
   @IsOptional()

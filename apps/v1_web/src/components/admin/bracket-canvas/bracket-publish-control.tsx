@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { Globe } from 'lucide-react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { SideSheet } from '@/components/v1-ui/side-sheet';
@@ -38,6 +38,8 @@ export interface BracketPublishControlProps {
   registrationDeadlineAt: string | null | undefined;
   tournamentStatus?: V1TournamentStatus;
   hasGroups: boolean;
+  emptySlotCount?: number;
+  unscheduledCount?: number;
   summary: string;
   showToast: (message: string, variant?: 'success' | 'error') => void;
 }
@@ -45,7 +47,7 @@ export interface BracketPublishControlProps {
 type PublishMode = 'now' | 'scheduled';
 
 export function BracketPublishControl({
-  tournamentId, canWrite, layout, bracketPublishedAt, bracketPublishScheduledAt, registrationDeadlineAt, tournamentStatus, hasGroups, summary, showToast,
+  tournamentId, canWrite, layout, bracketPublishedAt, bracketPublishScheduledAt, registrationDeadlineAt, tournamentStatus, hasGroups, emptySlotCount = 0, unscheduledCount = 0, summary, showToast,
 }: BracketPublishControlProps) {
   const publish = useV1PublishTournamentBracket(tournamentId);
   const unpublish = useV1UnpublishTournamentBracket(tournamentId);
@@ -117,9 +119,9 @@ export function BracketPublishControl({
   };
 
   const trigger = canWrite ? (
-    <Button variant={settings ? 'outline' : 'primary'} size="md" disabled={!settings && blockedReason !== null} onClick={openSheet}>
+    <AdminButton variant={settings ? 'secondary' : 'primary'} size="md" disabled={!settings && blockedReason !== null} onClick={openSheet}>
       {settings ? '공개 설정' : '대진 공개'}
-    </Button>
+    </AdminButton>
   ) : null;
   const badge = (
     <span className={`tm-badge tm-badge-sm ${published ? 'tm-badge-green' : scheduled ? 'tm-badge-blue' : 'tm-badge-grey'}`} style={{ gap: 4 }}>
@@ -149,6 +151,12 @@ export function BracketPublishControl({
     <div className="flex flex-col gap-4">
       <p className="tm-text-label text-[var(--text-muted)]">{summary}</p>
       {!closedRegistration ? <AlertBanner tone="warning" message="신청 마감 전이에요. 그래도 공개할까요?" /> : null}
+      {emptySlotCount > 0 || unscheduledCount > 0 ? (
+        <AlertBanner
+          tone="warning"
+          message={`아직 ${[emptySlotCount > 0 ? `미정 자리 ${emptySlotCount}개` : null, unscheduledCount > 0 ? `시간 미정 경기 ${unscheduledCount}개` : null].filter(Boolean).join(' · ')}가 남아 있어요. 공개 뒤에도 계속 채울 수 있어요.`}
+        />
+      ) : null}
       <fieldset className="flex flex-col gap-2">
         <legend className="sr-only">공개 방법</legend>
         {([
@@ -174,19 +182,19 @@ export function BracketPublishControl({
   );
   const sheetFooter = settings ? (
     <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="outline" onClick={close} disabled={pending}>닫기</Button>
+      <AdminButton variant="secondary" onClick={close} disabled={pending}>닫기</AdminButton>
       {scheduled ? (
         <>
-          <Button variant="outline" onClick={publishNow} loading={publish.isPending} disabled={pending}>지금 공개</Button>
-          <Button variant="primary" onClick={schedule} loading={publish.isPending} disabled={pending}>시각 바꾸기</Button>
+          <AdminButton variant="secondary" onClick={publishNow} disabled={pending}>지금 공개</AdminButton>
+          <AdminButton variant="primary" onClick={schedule} disabled={pending}>시각 바꾸기</AdminButton>
         </>
       ) : null}
-      <Button variant="danger" onClick={() => void revert()} loading={unpublish.isPending} disabled={pending}>{published ? '비공개로 되돌리기' : '예약 취소'}</Button>
+      <AdminButton variant="danger" onClick={() => void revert()} disabled={pending}>{published ? '비공개로 되돌리기' : '예약 취소'}</AdminButton>
     </div>
   ) : (
     <div className="flex justify-end gap-2">
-      <Button variant="outline" onClick={close} disabled={pending}>닫기</Button>
-      <Button variant="primary" onClick={submit} loading={publish.isPending} disabled={pending}>{mode === 'now' ? '지금 공개' : '예약하기'}</Button>
+      <AdminButton variant="secondary" onClick={close} disabled={pending}>닫기</AdminButton>
+      <AdminButton variant="primary" onClick={submit} disabled={pending}>{mode === 'now' ? '지금 공개' : '예약하기'}</AdminButton>
     </div>
   );
 

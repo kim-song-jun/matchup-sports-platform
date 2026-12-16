@@ -89,13 +89,40 @@ describe('LeagueManualFixtureModal (주차 단위 경기 추가, 2026-11-03 A안
     expect(screen.getByRole('heading', { name: '2주차 경기 추가' })).toBeInTheDocument();
   });
 
-  it('한 줄이라도 팀을 안 고르면 보내지 않고 몇 번째 경기인지 알려 준다', async () => {
+  it('팀을 고르지 않으면 팀 미정(null)으로 보내어 0~1팀 리그에서도 플레이오프·결정전을 만들 수 있다', async () => {
+    const onSubmit = vi.fn().mockResolvedValue({});
+    render(
+      <LeagueManualFixtureModal
+        teams={[]}
+        initialDate="2026-11-21"
+        initialTime="10:00"
+        defaultPlace={null}
+        isSubmitting={false}
+        onSubmit={onSubmit}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.click(createButton(1));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toEqual([
+      { homeTeamId: null, awayTeamId: null, startsAt: '2026-11-21T01:00:00.000Z' },
+    ]);
+  });
+
+  it('시간 미정과 경기 제목을 입력하면 startsAt 없이 title을 함께 보낸다', async () => {
     const { onSubmit } = setup();
-    pickRow(1, 'team-a', 'team-b');
-    fireEvent.click(screen.getByRole('button', { name: '+ 경기 줄 추가' }));
-    fireEvent.click(createButton(2));
-    expect(await screen.findByRole('alert')).toHaveTextContent('2번째 경기의 홈 팀과 원정 팀을 모두 골라 주세요.');
-    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('시간 미정'));
+    expect(screen.getByLabelText('날짜')).toBeDisabled();
+    expect(screen.getByLabelText('1번째 경기 시작 시각')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('경기 제목'), { target: { value: '동점 결정전' } });
+    pickRow(1, 'team-a', '');
+    fireEvent.click(createButton(1));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toEqual([
+      { homeTeamId: 'team-a', awayTeamId: null, title: '동점 결정전' },
+    ]);
+    expect(onSubmit.mock.calls[0][0][0]).not.toHaveProperty('startsAt');
   });
 
   it('같은 팀끼리는 고를 수 없게 막는다 — 반대편에 고른 팀은 목록에서 비활성', () => {

@@ -2,7 +2,7 @@
 
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
-import { AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminButton, AdminInlineError, AdminToasts, useAdminToast } from '@/components/admin';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useV1AdminSiteInfo, useV1UpdateSiteInfo } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -162,74 +162,88 @@ export function SiteInfoView() {
 
   return (
     <>
-      <div className="max-w-[560px]">
-        <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5" aria-label="사업자 정보 설정">
-          <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">사업자 정보</h2>
-          <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)] leading-relaxed">
-            비운 항목은 화면에서 빠지고, 저장하면 5분 안에 반영돼요.
-          </p>
+      <div className="max-w-[840px]">
+        <section className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)]" aria-label="사업자 정보 설정">
+          <div className="border-b border-[var(--list-row-border)] px-5 py-4">
+            <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">사업자 정보</h2>
+            <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)] leading-relaxed">
+              비운 항목은 화면에서 빠지고, 저장하면 5분 안에 반영돼요.
+            </p>
+          </div>
 
-          {isError && errorMessage ? <AdminInlineError message={errorMessage} onRetry={() => void refetch()} /> : null}
+          {isError && errorMessage ? (
+            <div className="px-5 pt-4">
+              <AdminInlineError message={errorMessage} onRetry={() => void refetch()} />
+            </div>
+          ) : null}
 
-          <form className="mt-4 flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
-            {FIELDS.map((field) => {
-              const id = fieldId(field.key);
-              const fieldError = errors[field.key];
-              const hint = field.key === 'guestInquiryRetentionDays' ? retentionHint(draft[field.key]) : field.hint;
-              const describedBy = [hint ? `${id}-hint` : '', fieldError ? `${id}-error` : ''].filter(Boolean).join(' ');
-              const isNumber = field.type === 'number';
-              return (
-                <div key={field.key} className="flex flex-col gap-2">
-                  <label htmlFor={id} className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)]">
-                    {field.label}
-                  </label>
-                  <input
-                    id={id}
-                    type={field.type ?? 'text'}
-                    value={draft[field.key]}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setDraft((prev) => ({ ...prev, [field.key]: value }));
-                      if (errors[field.key]) setErrors((prev) => ({ ...prev, [field.key]: undefined }));
-                    }}
-                    maxLength={field.maxLength}
-                    min={isNumber ? RETENTION_MIN : undefined}
-                    max={isNumber ? RETENTION_MAX : undefined}
-                    step={isNumber ? 1 : undefined}
-                    inputMode={isNumber ? 'numeric' : undefined}
-                    // 지원 역할은 이 칸으로만 값을 읽는다 — disabled 의 저대비 대신 읽기 전용으로 둔다.
-                    readOnly={!canWrite}
-                    disabled={locked}
-                    placeholder={isPending ? '불러오는 중...' : field.placeholder}
-                    aria-invalid={fieldError ? true : undefined}
-                    aria-describedby={describedBy || undefined}
-                    className="h-[44px] rounded-xl border border-[var(--border)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 aria-[invalid=true]:border-[var(--red500)] read-only:bg-[var(--surface-soft)] disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]"
-                  />
-                  {hint ? (
-                    <span id={`${id}-hint`} className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{hint}</span>
-                  ) : null}
-                  {fieldError ? (
-                    <span id={`${id}-error`} className="text-[length:var(--font-size-micro)] font-semibold text-[var(--red700)]">
-                      {fieldError}
-                    </span>
-                  ) : null}
-                </div>
-              );
-            })}
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="divide-y divide-[var(--list-row-border)] px-5">
+              {FIELDS.map((field) => {
+                const id = fieldId(field.key);
+                const fieldError = errors[field.key];
+                const hint = field.key === 'guestInquiryRetentionDays' ? retentionHint(draft[field.key]) : field.hint;
+                const describedBy = [hint ? `${id}-hint` : '', fieldError ? `${id}-error` : ''].filter(Boolean).join(' ');
+                const isNumber = field.type === 'number';
+                return (
+                  <div key={field.key} className="grid grid-cols-1 gap-2 py-4 md:grid-cols-[220px_minmax(0,1fr)] md:items-start md:gap-6">
+                    <label htmlFor={id} className="text-[length:var(--font-size-label)] font-semibold text-[var(--text-body)] md:pt-2.5">
+                      {field.label}
+                    </label>
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      <input
+                        id={id}
+                        type={field.type ?? 'text'}
+                        value={draft[field.key]}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setDraft((prev) => ({ ...prev, [field.key]: value }));
+                          if (errors[field.key]) setErrors((prev) => ({ ...prev, [field.key]: undefined }));
+                        }}
+                        maxLength={field.maxLength}
+                        min={isNumber ? RETENTION_MIN : undefined}
+                        max={isNumber ? RETENTION_MAX : undefined}
+                        step={isNumber ? 1 : undefined}
+                        inputMode={isNumber ? 'numeric' : undefined}
+                        // 지원 역할은 이 칸으로만 값을 읽는다 — disabled 의 저대비 대신 읽기 전용으로 둔다.
+                        readOnly={!canWrite}
+                        disabled={locked}
+                        placeholder={isPending ? '불러오는 중...' : field.placeholder}
+                        aria-invalid={fieldError ? true : undefined}
+                        aria-describedby={describedBy || undefined}
+                        className="h-[44px] w-full rounded-xl bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:bg-[var(--card-surface)] focus:outline-none focus:ring-2 focus:ring-blue-500/20 aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-[var(--red500)] read-only:bg-[var(--surface-soft)] disabled:opacity-50"
+                      />
+                      {hint ? (
+                        <span id={`${id}-hint`} className="text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{hint}</span>
+                      ) : null}
+                      {fieldError ? (
+                        <span id={`${id}-error`} className="text-[length:var(--font-size-micro)] font-semibold text-[var(--red700)]">
+                          {fieldError}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
 
-            {!canWrite ? (
-              <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-                지원 역할은 사업자 정보를 조회할 수 있지만 저장할 수 없어요.
-              </p>
-            ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--list-row-border)] px-5 py-4">
+              {!canWrite ? (
+                <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                  지원 역할은 사업자 정보를 조회할 수 있지만 저장할 수 없어요.
+                </p>
+              ) : (
+                <span />
+              )}
 
-            <button
-              type="submit"
-              disabled={disabled}
-              className="inline-flex h-[44px] items-center justify-center rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-body-sm)] font-semibold text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:bg-gray-300 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-            >
-              {updateSettings.isPending ? '저장 중...' : '저장'}
-            </button>
+              <AdminButton
+                type="submit"
+                variant="primary"
+                disabled={disabled}
+              >
+                {updateSettings.isPending ? '저장 중...' : '저장'}
+              </AdminButton>
+            </div>
           </form>
         </section>
       </div>

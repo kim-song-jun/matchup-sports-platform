@@ -114,6 +114,17 @@ export function teamMemberStatusLabel(status: string): string {
   return TEAM_MEMBER_STATUS[status] ?? '—';
 }
 
+/** 팀 회비 납부 상태(회비 PR②). 회원 화면·팀장·총무 목록이 같은 문구를 쓴다. */
+const TEAM_DUES_BILL_STATUS: Record<string, string> = {
+  unpaid: '미납',
+  reported: '입금 확인 대기',
+  paid: '납부 완료',
+};
+
+export function teamDuesBillStatusLabel(status: string): string {
+  return TEAM_DUES_BILL_STATUS[status] ?? '—';
+}
+
 /**
  * 매치·팀매치 수정 잠금 사유 (lockedReason enum → 한국어). 두 도메인 공용 단일 소스.
  *

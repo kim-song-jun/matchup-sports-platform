@@ -75,7 +75,7 @@ export function AdminContentPreview({ payload }: { payload: AdminContentPreviewP
           style={{
             width: device === 'desktop' ? 1180 : 390,
             height: device === 'desktop' ? 760 : 720,
-            maxWidth: '100%',
+            maxWidth: device === 'mobile' ? '100%' : 'none',
           }}
         />
       </div>}

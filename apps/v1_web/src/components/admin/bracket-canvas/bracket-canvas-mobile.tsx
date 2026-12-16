@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Zap } from 'lucide-react';
-import type { AdminToastVariant } from '@/components/admin';
+import { AdminButton, type AdminToastVariant } from '@/components/admin';
 import { AlertBanner, EmptyState } from '@/components/v1-ui/primitives';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
@@ -116,7 +116,7 @@ function MobileNodeCard({ node, expanded, onOpen }: { node: MobileNode; expanded
           {node.quickEntered ? (
             <span className="inline-flex items-center gap-1 font-semibold">
               <Zap size={12} aria-hidden="true" />
-              어드민 빠른 입력
+              빠른 점수 입력
             </span>
           ) : null}
         </span>
@@ -234,9 +234,9 @@ export function BracketCanvasMobile({ sixTeamState, registrations, competitionId
       {scope === 'tournament' && manual.filter(row => !activeRound || activeRound.sections.some(section =>
         section.nodes.some(node => node.groupId === row.group.id)) || !rounds.some(round => round.sections.some(section =>
           section.nodes.some(node => node.groupId === row.group.id)))).map(({ group, bye }) =>
-        <button type="button" className="tm-btn tm-btn-md tm-btn-outline" key={bye.id} onClick={() => setManualId(bye.id)}>
+        <AdminButton type="button" variant="secondary" size="md" key={bye.id} onClick={() => setManualId(bye.id)}>
           {group.name} · {bye.sortOrder + 1}번 부전승 · {bye.teamName ?? '팀 미정'}
-        </button>)}
+        </AdminButton>)}
       {editing && <BottomSheet open title="부전승 자리 편집" onClose={() => setManualId(null)}>
         <ManualByeEditor tournamentId={competitionId} group={editing.group} bye={editing.bye} groups={groups ?? []}
           fixtures={fixtures ?? []} teams={candidates.map(team => ({ id: team.registrationId, teamId: team.registrationId, teamName: team.teamName }))}
@@ -245,15 +245,16 @@ export function BracketCanvasMobile({ sixTeamState, registrations, competitionId
       {selected ? (
         <BottomSheet open pending={swapPending} onClose={closeSheet} title={selected.title}>
           {canWrite && onEditFixture && view.kind === 'detail' ? (
-            <button
+            <AdminButton
               type="button"
-              className="tm-btn tm-btn-md tm-btn-outline mb-3 w-full"
-              style={{ minHeight: 'var(--size-touch-min)' }}
-                disabled={swapPending}
+              variant="secondary"
+              size="md"
+              className="mb-3 w-full"
+              disabled={swapPending}
               onClick={() => void closeOverlayThenNavigate(closeSheet, () => onEditFixture(selected.fixtureId))}
             >
               경기 수정
-            </button>
+            </AdminButton>
           ) : null}
           <MobileNodeSheetBody
             node={selected}

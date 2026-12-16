@@ -85,12 +85,18 @@ export function discoveryRangeError(filters: CompetitionDiscoveryFilters): { fie
 }
 
 
+/**
+ * 공개 대회 목록 한 페이지 크기 — 서버 seed 와 클라이언트(데스크톱 page·모바일 cursor)가 같은 값을 쓴다.
+ * 카드 그리드가 2열·3열이라 둘 다로 나누어떨어지는 24다(20이면 3열에서 마지막 줄이 빈다).
+ */
+export const TOURNAMENT_LIST_PAGE_SIZE = 24;
+
 /** 서버 seed와 클라이언트가 같은 정규화된 필터로 첫 페이지를 요청한다(정렬은 서버가 상태 그룹으로 고정한다). */
 export function competitionDiscoverySeedPath(filters: CompetitionDiscoveryFilters, sports: ReadonlyArray<{ id: string }>): string | null {
   if (filters.sportId && sports.length === 0) return null;
   const params = new URLSearchParams();
   params.set('kind', filters.kind);
-  params.set('limit', '20');
+  params.set('limit', String(TOURNAMENT_LIST_PAGE_SIZE));
   for (const key of DISCOVERY_FILTER_KEYS) {
     const value = filters[key];
     if (key === 'sportId' && !sports.some((sport) => sport.id === value)) continue;

@@ -112,7 +112,11 @@ describe('필드 운영콘솔 안내와 체험', () => {
     expect(await screen.findByRole('dialog', { name: '먼저 팀·점수·경기 시간을 확인해요' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.getByLabelText(/스코어 블루 FC 1점, 오렌지 FS 0점/)).toBeInTheDocument();
-    await command('일시 중지'); await command('재개');
+    // pause/resume run on single tap without a confirmation modal
+    await user.click(screen.getByRole('button', { name: '일시 중지' }));
+    await screen.findByRole('button', { name: '재개' });
+    await user.click(screen.getByRole('button', { name: '재개' }));
+    await screen.findByRole('button', { name: '일시 중지' });
     await command('전반 종료'); await command('후반 시작'); await command('후반 종료'); await command('경기 종료');
     expect(await screen.findByText(/샘플 경기를 종료했어요/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '골' })).not.toBeInTheDocument();

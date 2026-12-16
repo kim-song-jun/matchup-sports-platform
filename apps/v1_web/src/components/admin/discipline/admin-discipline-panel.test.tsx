@@ -65,11 +65,11 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function renderPanel() {
+function renderPanel(rulesHref?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <AdminDisciplinePanel competitionId="cup-1" />
+      <AdminDisciplinePanel competitionId="cup-1" rulesHref={rulesHref} />
     </QueryClientProvider>,
   );
 }
@@ -148,11 +148,12 @@ describe('AdminDisciplinePanel', () => {
     expect(suspended).not.toHaveClass('tm-chip-active');
   });
 
-  it('정지 규정이 없는 대회는 안내만 보인다', async () => {
+  it('정지 규정이 없는 대회는 안내와 규정 설정 링크를 보인다', async () => {
     respond = () => HttpResponse.json({ status: 'success', data: overview({ rules: null, summary: { suspended: 0, imminent: 0, withCards: 0 }, players: [] }), timestamp: NOW });
-    renderPanel();
+    renderPanel('/admin/tournaments/cup-1/info?edit=rules');
     expect(await screen.findByText('정지 규정이 없는 대회예요')).toBeInTheDocument();
     expect(screen.getByText('규정을 켜면 정지·경고 임박 선수가 여기 모여요.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '규정 설정하기' })).toHaveAttribute('href', '/admin/tournaments/cup-1/info?edit=rules');
     expect(screen.queryByRole('button', { name: /정지 중/ })).toBeNull();
   });
 
@@ -163,5 +164,20 @@ describe('AdminDisciplinePanel', () => {
     expect(await screen.findByText('징계 현황을 불러오지 못했어요')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+  });
+
+  it('활성 헤더에 규정 보기 링크를 노출하고 레드/누적 정지 배지와 다음 경기 콘솔 링크를 표시한다', async () => {
+    renderPanel('/admin/tournaments/cup-1/info?edit=rules');
+    expect(await screen.findByText('김도윤 (도윤)')).toBeInTheDocument();
+
+    expect(screen.getByRole('link', { name: '규정 보기' })).toHaveAttribute(
+      'href',
+      '/admin/tournaments/cup-1/info?edit=rules',
+    );
+    expect(screen.getByText('레드 정지')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '다음 경기 콘솔' })).toHaveAttribute(
+      'href',
+      '/admin/live/cup-1/fixtures/m2/operate',
+    );
   });
 });

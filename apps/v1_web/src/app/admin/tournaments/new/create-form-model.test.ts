@@ -1,17 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parsePrizeRows } from '@/lib/prize-breakdown';
 import { stagePlanCounts, stagePlanError } from '@/lib/stage-plan';
-import { TOURNAMENT_FORMAT_NAMES } from '@/lib/tournament-format-labels';
+import { TOURNAMENT_SWITCH_MODE_OPTIONS } from '@/lib/tournament-format-labels';
 import {
   CREATE_FORMAT_OPTIONS,
   DEFAULT_GENDER_CATEGORY,
+  PRIZE_POOL_MAX,
   buildCreatePayload,
   createFormReducer,
   describeFormatOutcome,
   initialCreateFormState,
   isShortLeadTime,
+  maxTeamsForFormat,
   registrationDeadlineHint,
   remainingRequiredLabels,
   stagePlanForTeamCount,
+  stepTeamCount,
   summarizeBarStatus,
   validateCreateForm,
   type CreateFormAction,
@@ -128,17 +132,27 @@ describe('validateCreateForm', () => {
     expect(validateCreateForm(filled({ teamCount })).teamCount).toBeUndefined();
   });
 
+  it('조별리그 + 복수 토너먼트(league_knockouts)와 여러 단계(staged)는 65~128팀을 허용하고 129팀은 거부한다', () => {
+    for (const format of ['league_knockouts', 'staged'] as const) {
+      expect(maxTeamsForFormat(format)).toBe(128);
+      expect(validateCreateForm(filled({ format, teamCount: '96' })).teamCount).toBeUndefined();
+      expect(validateCreateForm(filled({ format, teamCount: '128' })).teamCount).toBeUndefined();
+      expect(validateCreateForm(filled({ format, teamCount: '129' })).teamCount).toBe('참가 팀 수는 2~128개여야 해요.');
+      expect(validateCreateForm(filled({ format, teamCount: '1' })).teamCount).toBe('참가 팀 수는 2~128개여야 해요.');
+    }
+  });
+
   describe('혼성 인원', () => {
     const mixed = (overrides: Partial<CreateFormState>) => filled({ genderCategory: 'mixed', ...overrides });
 
     it('최대가 대회 최대 선수 수(서버 기본 10)를 넘으면 genderQuota 오류다', () => {
       expect(validateCreateForm(mixed({ genderMaxMale: '11' })).genderQuota)
-        .toBe('성별 최대 인원은 대회 최대 선수 수를 넘을 수 없어요.');
+        .toBe('성별 최대 인원은 대회 최대 선수 수(현재 기본 10명)를 넘을 수 없어요.');
     });
 
     it('최소 합이 10 을 넘으면 genderQuota 오류다', () => {
       expect(validateCreateForm(mixed({ genderMinMale: '6', genderMinFemale: '5' })).genderQuota)
-        .toBe('성별 최소 인원 합이 최대 선수 수를 넘을 수 없어요.');
+        .toBe('성별 최소 인원 합이 최대 선수 수(현재 기본 10명)를 넘을 수 없어요.');
     });
 
     it.each([
@@ -163,6 +177,18 @@ describe('validateCreateForm', () => {
       expect(validateCreateForm(filled({ genderCategory: 'none', ...leftover }))).toEqual({});
     });
   });
+
+  describe('상금 검증', () => {
+    it.each(['0', '-1000', '1.5', 'abc', String(PRIZE_POOL_MAX + 1)])('총상금 %j 는 범위 오류다', (prizePool) => {
+      expect(validateCreateForm(filled({ prizePool })).prizePool).toBe(
+        `총상금은 1~${PRIZE_POOL_MAX.toLocaleString('ko-KR')}원 사이의 정수로 입력해 주세요.`,
+      );
+    });
+
+    it.each(['', '1', '1000000', String(PRIZE_POOL_MAX)])('총상금 %j 는 통과한다', (prizePool) => {
+      expect(validateCreateForm(filled({ prizePool })).prizePool).toBeUndefined();
+    });
+  });
 });
 
 describe('팀 수 스텝', () => {
@@ -176,6 +202,14 @@ describe('팀 수 스텝', () => {
     expect(step('', 1)).toBe('2');
     expect(step('', -1)).toBe('2');
     expect(step('100', -1)).toBe('64');
+  });
+
+  it('league_knockouts 와 staged 는 64를 넘어 128까지 스텝한다', () => {
+    for (const format of ['league_knockouts', 'staged'] as const) {
+      expect(stepTeamCount('64', format, 1)).toBe('65');
+      expect(stepTeamCount('128', format, 1)).toBe('128');
+      expect(stepTeamCount('150', format, -1)).toBe('128');
+    }
   });
 });
 
@@ -241,6 +275,41 @@ describe('buildCreatePayload', () => {
     expect(backPayload.format).toBe('knockout');
     expect(backPayload).not.toHaveProperty('stagePlan');
   });
+
+  it('상금·시상 입력이 비었거나 공백/빈 행뿐이면 payload 에서 키를 생략한다', () => {
+    const emptyPrize = buildCreatePayload(
+      filled({
+        prizePool: '   ',
+        prizeSummary: '   ',
+        prizeRows: [{ id: 'r1', category: '팀 시상', label: '  ', value: '500000' }],
+      }),
+    );
+    expect(emptyPrize).not.toHaveProperty('prizePool');
+    expect(emptyPrize).not.toHaveProperty('prizeSummary');
+    expect(emptyPrize).not.toHaveProperty('prizeBreakdown');
+  });
+
+  it('총상금·시상 요약·배분 행을 채우면 정리된 값으로 payload 에 포함한다', () => {
+    const state = apply(
+      filled(),
+      { type: 'set-field', field: 'prizePool', value: '1000000' },
+      { type: 'set-field', field: 'prizeSummary', value: '  우승팀 현금 + 트로피  ' },
+      {
+        type: 'set-prize-rows',
+        rows: [
+          { id: 'r1', category: '팀 시상', label: '우승', value: '600000' },
+          { id: 'r2', category: '개인 시상', label: 'MVP', value: '축구화' },
+        ],
+      },
+    );
+    const payload = buildCreatePayload(state);
+    expect(payload.prizePool).toBe(1000000);
+    expect(payload.prizeSummary).toBe('우승팀 현금 + 트로피');
+    expect(parsePrizeRows(payload.prizeBreakdown!)).toEqual([
+      { category: '팀 시상', label: '우승', amount: '600,000원' },
+      { category: '개인 시상', label: 'MVP', amount: '축구화' },
+    ]);
+  });
 });
 
 describe('stagePlanForTeamCount', () => {
@@ -278,15 +347,21 @@ describe('stagePlanForTeamCount', () => {
 describe('describeFormatOutcome', () => {
   it.each([
     ['group_knockout', 8, 'A·B조 4팀씩 → 4강 → 결승, 경기 15개로 치러요.'],
-    ['group_knockout', 7, '조 편성은 신청이 끝난 뒤 대진을 만들 때 정해요.'],
+    ['group_knockout', 7, '예선 조별리그와 결선을 원하는 크기·단계로 자유롭게 구성해요.'],
+    ['knockout', 2, '결승, 경기 1개로 치러요.'],
     ['knockout', 8, '8강 → 4강 → 결승, 경기 7개로 치러요.'],
-    ['knockout', 10, '대진은 신청이 끝난 뒤 만들 때 정해요.'],
+    ['knockout', 10, '10강 토너먼트(자동 부전승 포함) 대진으로 진행할 수 있어요.'],
+    ['knockout', 32, '32강 토너먼트, 경기 31개로 치러요.'],
+    ['knockout', 64, '64강 토너먼트, 경기 63개로 치러요.'],
     ['league', 6, '모든 팀이 한 번씩 겨뤄 경기 15개로 치러요.'],
     ['league_knockouts', 24, '조별 예선과 여러 토너먼트를 진행해요. 조 편성과 결선별 진출팀은 대진에서 정해요.'],
+    ['league_knockouts', 96, '조별 예선과 여러 토너먼트를 진행해요. 조 편성과 결선별 진출팀은 대진에서 정해요.'],
     ['staged', 8, '예선 8팀 리그(경기 28개)로 시작해요. 결선은 대진에서 이어서 짜요.'],
     ['staged', 24, '예선 3개 조(경기 84개)로 시작해요. 결선은 대진에서 이어서 짜요.'],
+    ['staged', 96, '예선 12개 조(경기 336개)로 시작해요. 결선은 대진에서 이어서 짜요.'],
   ] as const)('%s %i팀', (format, teamCount, expected) => {
     expect(describeFormatOutcome(format, teamCount)).toBe(expected);
+    expect(expected).not.toContain('신청이 끝난 뒤');
   });
 
   it('조가 셋 이상이면 A~C조 로 줄여 쓴다', () => {
@@ -296,6 +371,8 @@ describe('describeFormatOutcome', () => {
   it('범위 밖 팀 수에는 문장을 만들지 않는다', () => {
     expect(describeFormatOutcome('league', 1)).toBe('');
     expect(describeFormatOutcome('league', 65)).toBe('');
+    expect(describeFormatOutcome('staged', 129)).toBe('');
+    expect(describeFormatOutcome('league_knockouts', 129)).toBe('');
     expect(describeFormatOutcome('league', Number.NaN)).toBe('');
   });
 });
@@ -318,6 +395,8 @@ describe('하단 바', () => {
     expect(summarizeBarStatus(full, {})).toEqual({ tone: 'ok', text: '필수 정보를 모두 채웠어요' });
     expect(summarizeBarStatus(full, { registrationDeadlineAt: '신청 마감은 대회 시작 전이어야 해요.' }))
       .toEqual({ tone: 'error', text: '신청 마감을 고쳐 주세요' });
+    expect(summarizeBarStatus(full, { prizePool: '총상금은 1~2,147,483,647원 사이의 정수로 입력해 주세요.' }))
+      .toEqual({ tone: 'error', text: '총상금을 고쳐 주세요' });
   });
 
   it('빈 칸에 붙은 오류만 있으면 남은 칸으로 말한다', () => {
@@ -328,13 +407,14 @@ describe('하단 바', () => {
 });
 
 describe('형식 선택지', () => {
-  it('진행 방식 5가지를 정해진 이름으로 보여 준다', () => {
+  it('진행 방식 5가지를 전환 다이얼로그와 동일한 이름으로 보여 준다', () => {
+    const labelOf = (mode: string) => TOURNAMENT_SWITCH_MODE_OPTIONS.find((item) => item.mode === mode)?.label;
     expect(CREATE_FORMAT_OPTIONS.map((option) => [option.value, option.label])).toEqual([
-      ['group_knockout', TOURNAMENT_FORMAT_NAMES.group_knockout],
-      ['knockout', TOURNAMENT_FORMAT_NAMES.knockout],
-      ['league', TOURNAMENT_FORMAT_NAMES.league],
-      ['league_knockouts', '조별리그 + 복수 토너먼트'],
-      ['staged', '여러 단계'],
+      ['group_knockout', labelOf('group_knockout')],
+      ['knockout', labelOf('knockout')],
+      ['league', labelOf('league')],
+      ['league_knockouts', labelOf('league_knockouts')],
+      ['staged', labelOf('staged')],
     ]);
   });
 

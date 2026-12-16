@@ -73,18 +73,43 @@ export function ElapsedMatchClock({
     onExpiryChange?.(expired);
   }, [expired, onExpiryChange]);
 
+  const hasTargetDuration = periodDurationMinutes != null && periodDurationMinutes > 0;
+  const targetClock = hasTargetDuration ? formatStopwatchClock(periodDurationMinutes * 60_000) : null;
+
   return (
-    <div className="flex items-center gap-2" aria-live="off">
-      <span
-        className={`text-3xl font-extrabold leading-none tabular-nums ${isPaused ? 'text-[var(--text-muted)]' : 'text-[var(--text-strong)]'}`}
-        aria-label={`${periodPrefix(periodNumber, periodCount)}경과 시간 ${formatStopwatchClock(elapsedMs)}${isPaused ? ' (일시 중지됨)' : ''}`}
-      >
-        {formatStopwatchClock(elapsedMs)}
+    <div className="flex flex-wrap items-center gap-2" aria-live="off">
+      <span className="flex items-baseline gap-1.5">
+        <span
+          className={`text-[length:var(--font-size-kpi)] font-extrabold leading-none tabular-nums ${
+            isPaused
+              ? 'text-[var(--text-muted)]'
+              : expired
+                ? 'text-[var(--orange700)]'
+                : 'text-[var(--text-strong)]'
+          }`}
+          aria-label={`${periodPrefix(periodNumber, periodCount)}경과 시간 ${formatStopwatchClock(elapsedMs)}${
+            isPaused ? ' (일시 중지됨)' : expired ? ' (시간 경과)' : ''
+          }`}
+        >
+          {formatStopwatchClock(elapsedMs)}
+        </span>
+        {targetClock !== null ? (
+          <span
+            aria-hidden="true"
+            className="text-[length:var(--font-size-body-sm)] font-semibold tabular-nums text-[var(--text-muted)]"
+          >
+            / {targetClock}
+          </span>
+        ) : null}
       </span>
       {isPaused ? (
         <span className="flex items-center gap-1 rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">
           <Pause size={12} aria-hidden="true" className="shrink-0" />
           일시 중지
+        </span>
+      ) : expired ? (
+        <span className="tm-on-tint flex items-center gap-1 rounded-full bg-[var(--tint-orange)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--orange700)]">
+          시간 경과
         </span>
       ) : null}
     </div>

@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { PARTICIPANT_HIDDEN_LEAGUE_STATUSES } from '../common/competition/competition-visibility';
+import { kstDayStart } from '../common/kst-datetime';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { TournamentListQueryDto } from './dto/tournament-read.dto';
 import { COMPETITION_LIST_SURFACE } from './tournament-surface';
@@ -67,12 +68,15 @@ function buildFilterSql(query: TournamentListQueryDto): Prisma.Sql {
     conditions.push(Prisma.sql`t.status::text = ${query.status}`);
   }
   if (query.sportId) conditions.push(Prisma.sql`t.sport_id = ${query.sportId}`);
-  // Team detail's "참가 중인 경기": only competitions this team is confirmed in — the same rule as the public league list's teamId.
+  // Team detail's "참가 중인 경기": only competitions this team is confirmed in and that have not ended — the same rule as
+  // the public league list's teamId and `isCompetitionOver` (completed/cancelled, or the last day is before today in KST).
   if (query.teamId) {
     conditions.push(
       Prisma.sql`EXISTS (SELECT 1 FROM v1_tournament_registrations tr WHERE tr.tournament_id = t.id AND tr.team_id = ${query.teamId} AND tr.status::text = 'confirmed')`,
       // 참가팀을 감추는 리그는 "이 팀이 들어 있나" 로도 알 수 없어야 한다(`GET /league-matches?teamId=` 와 같은 규칙).
       Prisma.sql`NOT (t.kind::text = 'regular_league' AND t.status::text IN (${Prisma.join([...PARTICIPANT_HIDDEN_LEAGUE_STATUSES])}))`,
+      Prisma.sql`t.status::text NOT IN ('completed', 'cancelled')`,
+      Prisma.sql`(COALESCE(t.scheduled_end_at, t.scheduled_at) IS NULL OR COALESCE(t.scheduled_end_at, t.scheduled_at) >= ${kstDayStart(new Date())})`,
     );
   }
   // The card's single state badge is the list's group, so the filter selects exactly the rows showing that badge.

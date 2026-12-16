@@ -65,24 +65,14 @@ export function GameSummaryHeader({
 
   return (
     <div
-      className="tm-card"
-      style={{
-        position: 'sticky',
-        top: 'var(--tournament-ops-mobile-header-offset, 0px)',
-        zIndex: 5,
-        padding: 16,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 12,
-        flexWrap: 'wrap',
-      }}
+      className="sticky z-[5] flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4"
+      style={{ top: 'var(--tournament-ops-mobile-header-offset, 0px)' }}
     >
       <div>
-        <p className="tm-text-body-lg" style={{ fontWeight: 700, color: 'var(--text-strong)' }}>
+        <p className="tm-text-body-lg font-bold text-[var(--text-strong)]">
           {home?.displayNameSnapshot ?? '홈'} vs {away?.displayNameSnapshot ?? '원정'}
         </p>
-        <p className="tm-text-caption" style={{ color: 'var(--text-caption)', marginTop: 4 }}>
+        <p className="tm-text-caption mt-1 text-[var(--text-caption)]">
           {GAME_STATE_LABELS[game.state]}
           {/* 맵에 없는 역할이 와도 **`undefined` 를 찍지 않는다** — 타입이 다 덮지만,
               서버가 새 역할을 먼저 내보내는 순간을 화면이 감당해야 한다. */}
@@ -90,16 +80,16 @@ export function GameSummaryHeader({
         </p>
       </div>
       {confirmedScoreLabel ? (
-        /* 승부차기는 큰 숫자에 섞지 않고 바로 아래 캡션으로 병기한다 — 26px 한 줄에
+        /* 승부차기는 큰 숫자에 섞지 않고 바로 아래 캡션으로 병기한다 — 큰 숫자 한 줄에
            "0:0 (승부차기 2:0)"을 넣으면 모바일에서 줄바꿈되고, 무엇보다 "정규시간
            점수"와 "승부차기 점수"는 다른 값이라 같은 위계로 읽히면 안 된다(공개
            결과 화면도 스코어 밑 작은 `PK 4:3` 배치를 쓴다). */
-        <div style={{ textAlign: 'right' }}>
-          <p className="tab-num" style={{ fontSize: 26, fontWeight: 700, color: 'var(--text-strong)' }}>
+        <div className="text-right">
+          <p className="tab-num text-[length:var(--font-size-title-lg)] font-bold leading-tight text-[var(--text-strong)]">
             {confirmedScoreLabel}
           </p>
           {confirmedPenaltyLabel ? (
-            <p className="tm-text-caption tab-num" style={{ color: 'var(--text-caption)', marginTop: 2 }}>
+            <p className="tm-text-caption tab-num mt-0.5 text-[var(--text-caption)]">
               {confirmedPenaltyLabel}
             </p>
           ) : null}

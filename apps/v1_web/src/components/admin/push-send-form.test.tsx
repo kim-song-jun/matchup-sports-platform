@@ -42,8 +42,12 @@ describe('PushSendForm', () => {
     const user = userEvent.setup(); render(<PushSendForm />);
     await user.type(screen.getByLabelText(/제목/), '우승 혜택 안내');
     await user.type(screen.getByLabelText('내용'), '상금과 상품권 안내');
-    expect(screen.getByTestId('phone-push-preview')).toHaveTextContent('우승 혜택 안내');
-    expect(screen.getByTestId('inbox-push-preview')).toHaveTextContent('상금과 상품권 안내');
+    const phonePreview = screen.getByTestId('phone-push-preview');
+    const inboxPreview = screen.getByTestId('inbox-push-preview');
+    expect(phonePreview).toHaveTextContent('우승 혜택 안내');
+    expect(phonePreview.querySelector('img')).toHaveAttribute('src', '/brand/icon-192.png');
+    expect(inboxPreview).toHaveTextContent('상금과 상품권 안내');
+    expect(inboxPreview).toHaveTextContent('방금 전');
     expect(screen.getByText('기기마다 줄바꿈이 달라질 수 있어요.')).toBeInTheDocument();
     expect(sendMutate).not.toHaveBeenCalled();
   });

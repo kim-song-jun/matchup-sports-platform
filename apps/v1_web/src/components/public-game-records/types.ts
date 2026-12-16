@@ -86,7 +86,7 @@ export interface PublicEndedPeriod {
 export interface PublicTeamFouls {
   /** 이 개수가 어느 피리어드의 것인지(팀 파울은 피리어드마다 0부터 다시 센다). */
   readonly periodNumber: number;
-  /** 이 개수에 이르면 "10m 프리킥" — 대회·리그별 기준이고 지금 저장된 값이다. */
+  /** 이 개수에 이르면 "세컨 페널티킥" — 대회·리그별 기준이고 지금 저장된 값이다. */
   readonly threshold: number;
   readonly home: number;
   readonly away: number;
@@ -173,6 +173,7 @@ export interface PublicScheduleEntry {
   readonly periodMinutes?: readonly number[] | null;
   readonly scorers: readonly PublicScheduleScorer[];
   readonly cards: readonly PublicScheduleCard[];
+  readonly teamFouls?: PublicTeamFouls | null;
   /** 몰수·중단 종결 표기. 경기 상세와 같은 규칙으로 서버가 채운다(정상 종료·공개 전이면 null). */
   readonly outcome: PublicMatchOutcome | null;
   readonly hasVideo: boolean;
@@ -513,6 +514,26 @@ export interface PublicTeamRecordsResponse {
   readonly availableSeasons: readonly string[];
   readonly items: readonly PublicTeamRecordItem[];
   readonly nextCursor: string | null;
+}
+
+/** `GET /teams/:id/player-records` 한 줄 — 팀 기록 탭의 선수 기록(팀원 전용). */
+export interface TeamPlayerRecordRow {
+  readonly userId: string;
+  readonly nickname: string | null;
+  /** 공개 프로필 주소. 서버가 열어도 되는지까지 판단한 값이다. */
+  readonly profileHref: string | null;
+  readonly appearances: number;
+  readonly goals: number;
+  readonly assists: number;
+  readonly yellowCards: number;
+  readonly redCards: number;
+}
+
+/** `GET /teams/:id/player-records` response. 기록 공개에 동의하지 않은 선수는 `players` 에서 빠지고 수만 센다. */
+export interface TeamPlayerRecordsResponse {
+  readonly teamId: string;
+  readonly players: readonly TeamPlayerRecordRow[];
+  readonly hiddenPlayerCount: number;
 }
 
 export interface PublicUserRecordItem {

@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 const router = createHistoryRouter();
 vi.mock('next/navigation', () => ({
   useRouter: () => router,
+  usePathname: () => '/admin/matches',
   useSearchParams: () => {
     const query = useSyncExternalStore(
       (notify) => {
@@ -209,7 +210,10 @@ describe('관리자 매치 목록의 URL 조회 조건', () => {
     state.canWrite = true;
     window.history.replaceState(null, '', '/admin/matches?q=1.0.3&status=completed');
     render(<AdminMatchesPage />);
-    const openModal = () => fireEvent.click(screen.getAllByRole('button', { name: `${row.title} 상태 변경` })[0]);
+    const openModal = () => {
+      fireEvent.click(screen.getAllByRole('button', { name: `${row.title} 더보기` })[0]);
+      fireEvent.click(screen.getByRole('button', { name: '상태 변경' }));
+    };
     openModal();
     expect(screen.getByRole('dialog', { name: '매치 상태 변경' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
@@ -228,9 +232,13 @@ describe('관리자 매치 목록의 URL 조회 조건', () => {
     state.canWrite = true;
     state.mixed = true;
     render(<AdminMatchesPage />);
-    const hiddenButton = screen.getAllByRole('button', { name: `${hiddenRow.title} 상태 변경 — 숨긴 매치는 바꿀 수 없어요` })[0];
+    fireEvent.click(screen.getAllByRole('button', { name: `${hiddenRow.title} 더보기` })[0]);
+    const hiddenButton = screen.getByRole('button', { name: /상태 변경/ });
     expect(hiddenButton).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: `${row.title} 상태 변경` })[0]).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    fireEvent.click(screen.getAllByRole('button', { name: `${row.title} 더보기` })[0]);
+    expect(screen.getByRole('button', { name: '상태 변경' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     // 숨김 배지는 숨긴 행에만 달린다. 목록이 표·카드 두 벌로 그려져도 행 수만큼이고, 필터의 '숨김' 옵션은 뺀다.
     const badges = screen.getAllByText('숨김').filter((node) => node.tagName !== 'OPTION');
     expect(badges.length).toBeGreaterThan(0);

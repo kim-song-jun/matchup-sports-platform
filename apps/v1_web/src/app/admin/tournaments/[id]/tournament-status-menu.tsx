@@ -120,7 +120,7 @@ export function TournamentStatusMenu({
           aria-haspopup={haspopup}
           aria-label={visibilityLabel ? `${chipLabel} · ${visibilityLabel}` : chipLabel}
           onClick={onToggle}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--surface-soft)] px-2 text-[length:var(--font-size-label)] font-medium text-[var(--text-strong)] transition-colors hover:bg-[var(--border)] lg:border lg:border-[var(--border-strong)] lg:bg-[var(--card-surface)] lg:hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[var(--surface-soft)] px-2 text-[length:var(--font-size-label)] font-medium text-[var(--text-strong)] transition-colors hover:bg-[var(--border)] lg:border lg:border-[var(--list-row-border)] lg:bg-[var(--card-surface)] lg:hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           <AdminStatusPill status={status} label={chipLabel} hideIconOnPhone />
           {visibilityLabel ? <span aria-hidden="true">· {visibilityLabel}</span> : null}

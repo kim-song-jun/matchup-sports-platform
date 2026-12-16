@@ -176,6 +176,35 @@ describe('공개 화면 섹션 시트 — 대회 규정·환불 정책', () => {
   });
 });
 
+describe('공개 화면 섹션 시트 — 전광판 표시 항목', () => {
+  it('항목을 끄고 저장하면 PATCH 키는 scoreboardDisplayOptions 뿐이다', async () => {
+    const backend = start();
+    const view = renderInfoSheet(publicSection, backend);
+
+    fireEvent.click(view.inSheet().getByRole('switch', { name: '팀 파울' }));
+    fireEvent.click(view.inSheet().getByRole('switch', { name: '경기 시계' }));
+    view.save();
+    await view.saved();
+
+    expect(view.patchKeys()).toEqual(['scoreboardDisplayOptions']);
+    expect(backend.state.patches[0].scoreboardDisplayOptions).toEqual({
+      standing: true,
+      fouls: false,
+      cards: true,
+      scorers: true,
+      clock: false,
+    });
+  });
+
+  it('단판 토너먼트와 비공개·풋살 외 종목 맥락 안내를 보여 준다', async () => {
+    const backend = start({ format: 'knockout', sportId: 'sport-football', showTeamFouls: false });
+    const view = renderInfoSheet(publicSection, backend);
+
+    await view.inSheet().findByText('(단판 토너먼트 미지원)');
+    expect(view.inSheet().getByText('(비공개·풋살 외 미사용)')).toBeInTheDocument();
+  });
+});
+
 describe('공개 화면 섹션 요약 카드', () => {
   const rows = (overrides: Partial<V1Tournament> = {}) => {
     render(<InfoSummaryCard definition={publicSection} context={{ tournament: createTournamentInfoFixture(overrides) }} canWrite onEdit={vi.fn()} />);
@@ -188,6 +217,8 @@ describe('공개 화면 섹션 요약 카드', () => {
 
     expect(rowOf(card, '이미지').getByText('목록·상세 모두 종목 기본 이미지')).toBeInTheDocument();
     expect(rowOf(card, '이미지').getByText('기본값')).toBeInTheDocument();
+    expect(rowOf(card, '전광판 표시 항목').getByText('전체 허용')).toBeInTheDocument();
+    expect(rowOf(card, '전광판 표시 항목').getByText('기본값')).toBeInTheDocument();
     for (const label of ['상금과 시상', '대회 규정', '환불 정책']) {
       expect(rowOf(card, label).getByText('비어 있음')).toBeInTheDocument();
       expect(rowOf(card, label).getByText('선택')).toBeInTheDocument();
@@ -196,14 +227,30 @@ describe('공개 화면 섹션 요약 카드', () => {
   });
 
   it('대조군: 채운 값은 내용을 보여 주고 배지가 없다', () => {
-    const card = rows({ ...withImages, ...withPrize, rulesText: '풋살화 필수\n정강이 보호대 착용', refundPolicyText: '대회 3일 전까지 전액 환불' });
+    const card = rows({
+      ...withImages,
+      ...withPrize,
+      rulesText: '풋살화 필수\n정강이 보호대 착용',
+      refundPolicyText: '대회 3일 전까지 전액 환불',
+      scoreboardDisplayOptions: { standing: true, fouls: false, cards: true, scorers: true, clock: true },
+    });
 
     expect(rowOf(card, '이미지').getByText('직접 올린 이미지')).toBeInTheDocument();
     expect(rowOf(card, '상금과 시상').getByText('우승 트로피 + 상금')).toBeInTheDocument();
     expect(rowOf(card, '대회 규정').getByText('풋살화 필수')).toBeInTheDocument();
     expect(rowOf(card, '환불 정책').getByText('대회 3일 전까지 전액 환불')).toBeInTheDocument();
+    expect(rowOf(card, '전광판 표시 항목').getByText('순위 · 골득실 · 경고 · 퇴장 · 득점자 · 경기 시계')).toBeInTheDocument();
     expect(card.queryByText('기본값')).toBeNull();
     expect(card.queryByText('선택')).toBeNull();
+  });
+
+  it('전광판 표시 항목을 모두 끄면 「모두 숨김」 으로 요약하고 기본값 배지가 없다', () => {
+    const card = rows({
+      scoreboardDisplayOptions: { standing: false, fouls: false, cards: false, scorers: false, clock: false },
+    });
+
+    expect(rowOf(card, '전광판 표시 항목').getByText('모두 숨김')).toBeInTheDocument();
+    expect(rowOf(card, '전광판 표시 항목').queryByText('기본값')).toBeNull();
   });
 
   it('상세 이미지를 숨긴 대회는 그렇게 말한다', () => {

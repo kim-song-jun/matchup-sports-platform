@@ -15,6 +15,7 @@ vi.mock('@/components/auth/pending-social-signup-gate', () => ({
 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
+  useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
   useV1CreateLeagueSeries: vi.fn(),
   useV1MasterRegions: vi.fn(),
   useV1MasterSports: vi.fn(),

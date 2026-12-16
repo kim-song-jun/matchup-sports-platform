@@ -13,22 +13,12 @@ import { formatKstMeridiemTime, formatTournamentDateMedium } from '@/lib/date-ut
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole } from '@/lib/team-role';
 import { TeamBatchInviteCard } from './team-batch-invite-card';
+import { writeClipboard } from '@/lib/clipboard';
 
 /** 링크를 담을 웹 주소. 서버는 토큰만 주고 주소는 지금 열린 사이트(alpha·prod)를 따른다. */
 export function teamInviteLinkUrl(token: string) {
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   return `${origin}/invite/${token}`;
-}
-
-/** 거부(권한·포커스 없음)와 API 부재(비보안 출처)를 같은 실패로 본다 — 둘 다 링크 글자를 선택해 두는 쪽으로 간다. */
-async function writeClipboard(text: string): Promise<boolean> {
-  if (typeof navigator === 'undefined' || !navigator.clipboard) return false;
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function expiryLabel(expiresAt: string | null) {

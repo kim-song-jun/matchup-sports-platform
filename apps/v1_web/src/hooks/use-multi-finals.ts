@@ -9,7 +9,7 @@ export type MultiFinalPolicy = 'rank_order' | 'cross_group_top3';
 /** The team the operator chose for a tied group rank; saved with the roster so a cross placement can be rebuilt around it. */
 export type MultiFinalTiePick = { groupId: string; rank: number; registrationId: string };
 export type MultiFinalDefinition = { id?: string; capacity?: number; assignmentPolicy?: MultiFinalPolicy; name: string; thirdPlace: boolean; rules: MultiFinalRule[]; registrationIds?: string[] | null };
-export type MultiFinalGroup = { id: string; name: string; capacity: number; legs: 1 | 2; registrationIds?: string[] };
+export type MultiFinalGroup = { id: string; name: string; capacity: number; legs: 1 | 2; registrationIds?: Array<string | null> };
 export type MultiFinalGroupStanding = {
   groupId: string; name: string; complete: boolean;
   rows: Array<{ registrationId: string; teamName: string; position: number | null; points: number;
@@ -33,7 +33,7 @@ export function useMultiFinals(id: string, enabled: boolean) {
   const refresh = () => client.invalidateQueries({ predicate: query => query.queryKey.some(key => key === id) });
   const view = useQuery({ queryKey: ['multi-finals', id], queryFn: () => v1Get<MultiFinalView>(path), enabled,
     refetchOnWindowFocus: false, refetchOnReconnect: false });
-  const setup = useMutation({ mutationFn: (input: { expectedRevision: number; groups: Array<Omit<MultiFinalGroup, 'id'> & { registrationIds?: string[] }>; finals: MultiFinalDefinition[] }) => v1Post<MultiFinalView>(`${path}/setup`, input), onSuccess: refresh });
+  const setup = useMutation({ mutationFn: (input: { expectedRevision: number; groups: Array<Omit<MultiFinalGroup, 'id'> & { registrationIds?: Array<string | null> }>; finals: MultiFinalDefinition[] }) => v1Post<MultiFinalView>(`${path}/setup`, input), onSuccess: refresh });
   const select = useMutation({ mutationFn: (input: { expectedRevision: number; finals: MultiFinalDefinition[] }) => v1Put<MultiFinalView>(`${path}/selection`, input), onSuccess: refresh });
   const updatePreliminary = useMutation({ mutationFn: (input: Parameters<typeof setup.mutateAsync>[0]) => v1Put<MultiFinalView>(`${path}/preliminary`, input), onSuccess: refresh });
   const reset = useMutation({ mutationFn: (input: { expectedRevision: number }) => v1Post<MultiFinalView>(`${path}/reset`, { ...input, confirmationText: '초기화한다' }), onSuccess: refresh });

@@ -308,3 +308,32 @@ describe('결과 고치기 패널 — 무효화가 막힐 때', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(SERVER_BUSY);
   });
 });
+
+describe('결과 고치기 패널 — 대기 중 초안 수정·취소', () => {
+  const withDraft = () => [
+    revision('rev-1', 'OFFICIAL', { score: { home: 1, away: 0 } }),
+    revision('rev-2', 'DRAFT', {
+      supersedesId: 'rev-1',
+      reason: '득점 누락 정정',
+      score: { home: 2, away: 0 },
+    }),
+  ];
+
+  it('대기 중인 정정 초안이 있으면 "초안 수정"으로 초안 값을 불러와 수정하고, "초안 취소"로 접을 수 있다', async () => {
+    start(game({ currentOfficialRevisionId: 'rev-1' }), withDraft(), `${GAME_URL}/corrections`, () => ok({}));
+    renderPanel(<GameResultCorrectionPanel gameId="game-1" />);
+
+    expect(await screen.findByText('고친 결과가 확정을 기다려요')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '초안 수정' }));
+    const editDialog = await screen.findByRole('dialog', { name: '정정 초안을 수정할까요?' });
+    expect(within(editDialog).getByLabelText('홈 점수')).toHaveValue(2);
+    await userEvent.click(within(editDialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '정정 초안을 수정할까요?' })).toBeNull());
+
+    await userEvent.click(screen.getByRole('button', { name: '초안 취소' }));
+    const cancelConfirm = await screen.findByRole('dialog', { name: '정정 초안을 취소할까요?' });
+    await userEvent.click(within(cancelConfirm).getByRole('button', { name: '초안 취소' }));
+    await waitFor(() => expect(screen.queryByText('고친 결과가 확정을 기다려요')).toBeNull());
+    expect(screen.getByRole('button', { name: '결과 고치기' })).toBeInTheDocument();
+  });
+});

@@ -1,4 +1,14 @@
 import { PUBLIC_LIVE_POLL_INTERVAL_MS } from '@/lib/public-live-polling';
+import type { ScoreboardOptionKey } from '@/lib/scoreboard-route';
+
+/** 전광판 표시 항목 토글 메타(진입 시트 · 상단 설정 메뉴 공용). */
+export const SCOREBOARD_OPTION_META: readonly { key: ScoreboardOptionKey; label: string }[] = [
+  { key: 'standing', label: '순위 · 골득실' },
+  { key: 'fouls', label: '팀 파울' },
+  { key: 'cards', label: '경고 · 퇴장' },
+  { key: 'scorers', label: '득점자' },
+  { key: 'clock', label: '경기 시계' },
+];
 
 /** 전광판의 모든 시간 상수. 화면·훅은 여기 값만 쓰고 리터럴을 두지 않는다. */
 export const SCOREBOARD_TIMING = {
@@ -17,8 +27,9 @@ export const SCOREBOARD_TIMING = {
   maxWaitMs: { goal: 40_000, other: 20_000 },
   offlineAfterFailures: 2,
   rebaselineGapMs: 25_000,
+  liveMatchPollMs: 5_000,
   livePollMs: PUBLIC_LIVE_POLL_INTERVAL_MS,
-  slowPollMs: 60_000,
+  slowPollMs: 30_000,
   detailPollMs: 30_000,
   cursorIdleMs: 3_000,
   clockBackwardToleranceMs: 2_000,

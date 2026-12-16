@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo } from 'react';
-import type { PublicScheduleEntry } from '@/components/public-game-records/types';
+import { useMemo, type CSSProperties } from 'react';
+import type { PublicScheduleEntry, PublicStandingRow } from '@/components/public-game-records/types';
 import { toKstDateString } from '@/lib/kst-calendar';
+import { DEFAULT_SCOREBOARD_OPTIONS, type ScoreboardDisplayOptions } from '@/lib/scoreboard-route';
 import { fieldView, recentEnded, scheduledTimeLabel, type FieldView } from './board-ab-model';
 import { FixtureRing, PenaltyLine, TeamEventChip } from './board-motion-parts';
 import { entryName } from './board-c-model';
@@ -15,6 +16,7 @@ import {
   bGridLayout,
   fieldOf,
   sideName,
+  sideTeamFitEm,
   todayEntries,
   visibleScore,
   type ScoreboardField,
@@ -22,6 +24,7 @@ import {
 } from './scoreboard-model';
 import { useFixtureMotion } from './scoreboard-motion';
 import { pageAt } from './scoreboard-rotation';
+import { TeamMatchMeta, hasVisibleTeamMeta } from './team-match-meta';
 import styles from './scoreboard.module.css';
 
 export interface BoardBProps {
@@ -30,6 +33,8 @@ export interface BoardBProps {
   kind: ScoreboardKind;
   /** 오늘 경기가 있는 구장(`boardFields`) */
   fields: readonly ScoreboardField[];
+  standings?: readonly PublicStandingRow[];
+  options?: ScoreboardDisplayOptions;
   clocks: ReadonlyMap<string, ClockAnchor>;
   nowMs: number;
   frozenAtMs: number | null;
@@ -43,12 +48,16 @@ export interface BoardBProps {
 function Cell({
   field,
   view,
+  standings,
+  options,
   clocks,
   nowMs,
   frozenAtMs,
 }: {
   field: ScoreboardField;
   view: FieldView | null;
+  standings: readonly PublicStandingRow[];
+  options: ScoreboardDisplayOptions;
   clocks: ReadonlyMap<string, ClockAnchor>;
   nowMs: number;
   frozenAtMs: number | null;
@@ -66,7 +75,12 @@ function Cell({
   }
   const { mode, entry } = view;
   const score = visibleScore(entry);
-  const anchor = mode === 'live' ? (clocks.get(entry.fixtureId) ?? null) : null;
+  const homeName = sideName(entry, 'home');
+  const awayName = sideName(entry, 'away');
+  const homeFitEm = sideTeamFitEm(homeName, awayName);
+  const awayFitEm = sideTeamFitEm(awayName, homeName);
+  const hasMetaZone = hasVisibleTeamMeta(entry, standings, options);
+  const anchor = mode === 'live' && options.clock ? (clocks.get(entry.fixtureId) ?? null) : null;
   const nextLine = view.upcoming[0] ?? null;
   return (
     <article
@@ -86,9 +100,9 @@ function Cell({
         <MatchStatusChip entry={entry} clock={null} />
       </div>
       <div className={styles.bVs}>
-        <div className={styles.teamBox} data-team-box="home">
+        <div className={styles.teamBox} data-team-box="home" style={{ '--sb-fit-em': homeFitEm } as CSSProperties}>
           <p className={styles.bTeam} data-side="home">
-            {sideName(entry, 'home')}
+            {homeName}
           </p>
           <TeamEventChip chip={motion.chips.home} />
         </div>
@@ -104,9 +118,9 @@ function Cell({
             <PenaltyLine entry={entry} />
           </span>
         )}
-        <div className={styles.teamBox} data-team-box="away">
+        <div className={styles.teamBox} data-team-box="away" style={{ '--sb-fit-em': awayFitEm } as CSSProperties}>
           <p className={styles.bTeam} data-side="away">
-            {sideName(entry, 'away')}
+            {awayName}
           </p>
           <TeamEventChip chip={motion.chips.away} />
         </div>
@@ -118,12 +132,23 @@ function Cell({
             ? `곧 시작 ${scheduledTimeLabel(entry)}`
             : null}
       </p>
+      {hasMetaZone ? (
+        <div className={styles.matchMetaZone} data-density="b">
+          <div className={styles.metaZoneCol} data-meta-side="home">
+            <TeamMatchMeta entry={entry} side="home" standings={standings} options={options} density="b" />
+          </div>
+          <span className={styles.metaZoneDivider} aria-hidden="true" />
+          <div className={styles.metaZoneCol} data-meta-side="away">
+            <TeamMatchMeta entry={entry} side="away" standings={standings} options={options} density="b" />
+          </div>
+        </div>
+      ) : null}
       <p className={styles.bNext} data-sb-next-line={nextLine === null ? undefined : true}>
         {nextLine === null ? null : (
           <>
             <span className={styles.bNextLabel}>다음</span>{' '}
             <b className={styles.bNextTime}>{scheduledTimeLabel(nextLine)}</b>{' '}
-            {`${sideName(nextLine, 'home')} vs ${sideName(nextLine, 'away')}`}
+            <span className={styles.bNextTeams}>{`${sideName(nextLine, 'home')} vs ${sideName(nextLine, 'away')}`}</span>
           </>
         )}
       </p>
@@ -132,7 +157,19 @@ function Cell({
 }
 
 /** B 구장 격자 — 오늘 경기가 있는 구장마다 칸 하나. 칸 수에 따라 1×1 ~ 3×2, 일곱 곳부터는 쪽을 넘긴다. */
-export function BoardB({ entries, kind, fields, clocks, nowMs, frozenAtMs, endedSeenAtMs, startedAtMs, forcedPage = null }: BoardBProps) {
+export function BoardB({
+  entries,
+  kind,
+  fields,
+  standings = [],
+  options = DEFAULT_SCOREBOARD_OPTIONS,
+  clocks,
+  nowMs,
+  frozenAtMs,
+  endedSeenAtMs,
+  startedAtMs,
+  forcedPage = null,
+}: BoardBProps) {
   const todayKst = toKstDateString(new Date(nowMs));
   const todayList = useMemo(() => todayEntries(entries, todayKst), [entries, todayKst]);
   const layout = bGridLayout(fields.length);
@@ -164,6 +201,8 @@ export function BoardB({ entries, kind, fields, clocks, nowMs, frozenAtMs, ended
             key={field.id ?? 'unassigned'}
             field={field}
             view={fieldView(todayList, field, { nowMs, endedSeenAtMs, todayKst })}
+            standings={standings}
+            options={options}
             clocks={clocks}
             nowMs={nowMs}
             frozenAtMs={frozenAtMs}

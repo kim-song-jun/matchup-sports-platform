@@ -29,7 +29,7 @@ export function LeagueNextActionCard({
 }) {
   const { icon: Icon, cta } = CARD_COPY[action.kind];
   const { fixture } = action;
-  const when = `${formatKstDateShort(fixture.startAt)} ${formatKstTime(fixture.startAt)}`;
+  const when = fixture.startAt ? `${formatKstDateShort(fixture.startAt)} ${formatKstTime(fixture.startAt)}` : '시간 미정';
   const headline =
     action.kind === 'confirm'
       ? action.pendingCount > 1

@@ -216,7 +216,7 @@ describe('통합 순위 — 정규 리그 거울 행 (real DB)', () => {
   it('접수 전(draft)·접수 중(open)에는 일반 방문자에게 통합 순위·리그 순위·리그 상세 어디에도 참가팀이 나오지 않고(운영자는 예외), 접수를 마감하면 나온다', async () => {
     const publicLeague = new LeagueMatchPublicService(prisma);
     const admin = { id: ids.adminUserId, email: `${ids.adminUserId}@integration.test`, accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
-    const before = await prisma.v1Tournament.findUniqueOrThrow({ where: { id: ids.league }, select: { status: true } });
+    const before = await prisma.v1Tournament.findUniqueOrThrow({ where: { id: ids.league }, select: { status: true, scheduledEndAt: true } });
     try {
       for (const hidden of ['draft', 'open'] as const) {
       await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: hidden } });
@@ -233,13 +233,14 @@ describe('통합 순위 — 정규 리그 거울 행 (real DB)', () => {
       expect((await publicLeague.list({ teamId: ids.teamA } as never)).items.map((item) => item.leagueId)).not.toContain(ids.league);
       }
 
-      await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: 'closed' } });
+      // 팀으로 거른 목록은 끝난 리그(마지막 날이 오늘(KST) 이전)를 빼므로, 심은 9월 일정을 먼 미래로 미뤄 "진행 중"으로 만든다.
+      await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: 'closed', scheduledEndAt: new Date('2098-12-01T00:00:00.000Z') } });
       expect((await read.getOverallStandings(ids.league)).standings).toHaveLength(3);
       expect((await publicLeague.standings(ids.league)).standings.map((row) => row.teamName).sort()).toEqual(['A팀', 'B팀', 'C팀']);
       expect((await publicLeague.detail(ids.league)).teamIds).toHaveLength(3);
       expect((await publicLeague.list({ teamId: ids.teamA } as never)).items.map((item) => item.leagueId)).toContain(ids.league);
     } finally {
-      await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: before.status } });
+      await prisma.v1Tournament.update({ where: { id: ids.league }, data: { status: before.status, scheduledEndAt: before.scheduledEndAt } });
     }
   });
 });

@@ -36,6 +36,18 @@ describe('대진 템플릿 실행기 (PostgreSQL)', () => {
   });
   afterAll(async () => { await prisma.$disconnect(); });
 
+  it('엑셀 생성 오류는 저장 0건이며 같은 요청의 동시 실행은 대진 한 벌만 생성한다', async () => {
+    const { tournamentId } = await seedBracketTournament(prisma, { label: 'excel-bracket', format: 'knockout', teamCount: 0 });
+    const first = { key: 'S1', phase: 'semi' as const, group: '준결승', round: '4강' };
+    const last = { key: 'F', phase: 'final' as const, group: '결승', round: '결승전', homeSource: 'S1:WINNER' };
+    const request = { requestId: '69cbad72-9f00-4897-a17e-e6a0d3522756', fixtures: [first, last] };
+    await expect(templates.createFromWorkbook(user, tournamentId, { ...request, fixtures: [first, { ...last, homeSource: 'BAD:WINNER' }] })).rejects.toMatchObject({ response: { code: 'WORKBOOK_FIXTURE_INVALID' } });
+    expect(await counts(tournamentId)).toEqual({ groups: 0, slots: 0, fixtures: 0, edges: 0 });
+    await Promise.all([templates.createFromWorkbook(user, tournamentId, request), templates.createFromWorkbook(user, tournamentId, request)]);
+    expect(await counts(tournamentId)).toEqual({ groups: 2, slots: 0, fixtures: 2, edges: 1 });
+    await expect(templates.createFromWorkbook(user, tournamentId, { ...request, requestId: 'cd66d804-4ed9-4ab3-8097-e70e04a25382' })).rejects.toMatchObject({ response: { code: 'BRACKET_NOT_EMPTY' } });
+  });
+
   it('토너먼트 8강 + 3·4위전: 조 4 · 자리 8 · 경기 8(번호 1~8, 팀 미정) · 연결 8', async () => {
     const { tournamentId } = await seedBracketTournament(prisma, { label: 'ko8', format: 'knockout', teamCount: 0 });
     await expect(templates.apply(user, tournamentId, { kind: 'knockout', size: 8, thirdPlace: true }))
@@ -171,6 +183,17 @@ describe('대진 템플릿 실행기 (PostgreSQL)', () => {
       ['GROUP_RANK:A조1', 'GROUP_RANK:B조2'],
       ['GROUP_RANK:B조1', 'GROUP_RANK:A조2'],
     ]);
+
+    const left = semis[0].teamMatch.homeSlot!, right = semis[1].teamMatch.homeSlot!;
+    const changes = [[left, right], [right, left]].map(([before, after]) => ({
+      slotId: before.id, expectedGroupId: before.sourceGroupId!, expectedRank: before.position,
+      groupId: after.sourceGroupId!, rank: after.position,
+    }));
+    await expect(templates.updateWorkbookRanks(user, tournamentId, { changes: changes.slice(0, 1) }))
+      .rejects.toMatchObject({ response: { code: 'BRACKET_RANK_INVALID' } });
+    await expect(templates.updateWorkbookRanks(user, tournamentId, { changes })).resolves.toEqual({ changed: 2 });
+    expect(await rankLabel(left.id)).toBe('GROUP_RANK:B조1');
+    await expect(templates.updateWorkbookRanks(user, tournamentId, { changes })).rejects.toMatchObject({ response: { code: 'BRACKET_RANK_STALE' } });
 
     // 조별 경기는 자기 조 ENTRY 자리만 쓰고, 팀이 들어오기 전에는 조 편성(GroupTeam)이 없다.
     const stage = fixtures.filter((f) => f.round.startsWith('league_r'));

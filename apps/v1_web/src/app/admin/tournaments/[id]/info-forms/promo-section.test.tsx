@@ -109,6 +109,11 @@ describe('홍보 섹션 시트', () => {
     expect(card(view, '홈 오늘의 추천').getByText('우선순위는 숫자로 입력해 주세요.')).toBeInTheDocument();
     expect(backend.state.patches).toEqual([]);
 
+    fireEvent.change(priority(), { target: { value: '10000' } });
+    view.save();
+    expect(card(view, '홈 오늘의 추천').getByText('우선순위는 9999 이하로 입력해 주세요.')).toBeInTheDocument();
+    expect(backend.state.patches).toEqual([]);
+
     fireEvent.change(priority(), { target: { value: '7' } });
     view.save();
     await view.saved();

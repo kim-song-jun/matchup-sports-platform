@@ -196,15 +196,22 @@ export function ConfirmModal({
   const reasonHintId = `${idPrefix}-confirm-reason-hint`;
   const [acknowledged, setAcknowledged] = useState(false);
   const [confirmationValue, setConfirmationValue] = useState('');
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [prevConfirmationText, setPrevConfirmationText] = useState(confirmationText);
+  // Reset synchronously on open/phrase change so a post-commit effect never clobbers rapid typing.
+  if (prevOpen !== open || prevConfirmationText !== confirmationText) {
+    setPrevOpen(open);
+    setPrevConfirmationText(confirmationText);
+    if (open) {
+      setAcknowledged(false);
+      setConfirmationValue('');
+    }
+  }
   const acknowledgementReady = acknowledgement === undefined || acknowledged;
   const reasonReady = !reasonField?.required || reasonField.value.trim().length > 0;
   const canConfirm = acknowledgementReady && reasonReady && (confirmationText === undefined || confirmationValue === confirmationText) && !busy;
   // 초기 포커스는 패널의 첫 컨트롤 — 입력칸이 있으면 입력칸, 없으면 취소 버튼(실수로 확인하지 않게).
   const { dialogRef, onBackdropClick } = useModalA11y({ open, onClose: onCancel, pending: busy, exitMs: 0 }); // 닫히면 즉시 렌더를 떼므로 잠금·포커스 복원도 즉시.
-
-  useEffect(() => {
-    if (open) { setAcknowledged(false); setConfirmationValue(''); }
-  }, [open, confirmationText]);
 
   if (!open || typeof document === 'undefined') return null;
 

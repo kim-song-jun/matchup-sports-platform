@@ -50,11 +50,13 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   // 관리자
   'admin.grant': '관리자 권한 부여',
   'admin.revoke': '관리자 권한 회수',
+  'admin.roster.remove': '관리자 명단 영구 삭제',
   'admin.update': '관리자 정보 수정',
   // 대회
   'tournament.create': '대회 생성',
   'tournament.update': '대회 수정',
   'tournament.status': '대회 상태 변경',
+  'tournament.format.switched': '대회 방식 변경',
   // 대회 — 참가 신청
   'player.eligibility': '선수 자격 변경',
   'player.export': '명단 CSV 내려받기',
@@ -69,6 +71,9 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'tournament.bracket.fixture.create': '대진 경기 생성',
   'tournament.bracket.result.record': '경기 결과 입력',
   'tournament.bracket.standings.recalculate': '순위 재계산',
+  'tournament.stages.confirm_ranks': '단계 팀 순위 확정',
+  'tournament.bracket.workbook.ranks': '엑셀 조 순위 연결 변경',
+  'tournament.bracket.workbook.create': '엑셀로 대진 생성',
   'tournament.bracket.template.apply': '대진 템플릿 적용',
   // 대회 — 공지
   'tournament_announcement.create': '공지 작성',
@@ -159,6 +164,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'tournament.bracket.fixture.delete': '대진 경기 삭제',
   'tournament.bracket.fixture.display_labels': '대진 경기 표시 이름 변경',
   'tournament.bracket.fixture.started_team_change': '시작한 경기 팀 변경',
+  'tournament.bracket.fixture.swap_sides': '대진 경기 홈·원정 맞바꿈',
   'tournament.fixture.groupTeamSwap': '조 경기 팀 맞바꾸기',
   'tournament.bracket.sources.update': '진출 경로 수정',
   'tournament.bracket.standings.recalculate_auto': '순위 자동 재계산',
@@ -186,6 +192,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'tournament.stages.fixture.remove': '단계 경기 제거',
   'tournament.stages.fixture.replay': '단계 경기 재생성',
   'tournament.stages.fixture.restore': '단계 경기 복원',
+  'tournament.stages.fixture.add': '단계 경기 추가',
   'tournament.stage_tie_break.update': '단계 동률 규칙 변경',
   // 대회 — 다중 결선
   'tournament.multi_finals.setup': '다중 결선 설정',
@@ -226,6 +233,8 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'league_match.update_fixture': '리그 경기 수정',
   'league_match.cancel_fixture': '리그 경기 취소',
   'league_match.delete_fixture': '리그 경기 삭제',
+  'league_match.swap_fixture_sides': '리그 경기 홈·원정 맞바꿈',
+  'league_match.reset_fixtures': '리그 대진 초기화',
   'league_match.record_forfeit': '몰수패 기록',
   'league_match.update_discipline': '리그 징계 기준 수정',
   'league_match.venue_updated': '리그 경기장 변경',
@@ -258,6 +267,7 @@ const TARGET_TYPE_LABEL_MAP: Record<string, string> = {
   team: '팀',
   team_join_application: '팀 가입 신청',
   team_membership: '팀 멤버십',
+  team_recruitment: '팀원 모집',
   game: '경기',
   team_match: '팀매치',
   team_match_application: '팀매치 신청',

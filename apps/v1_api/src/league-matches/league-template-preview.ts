@@ -6,7 +6,7 @@ export interface LeagueTemplatePreviewGame {
   round: number;
   /** 1-based position of the game inside its day. */
   order: number;
-  startTime: string;
+  startTime: string | null;
   endTime: string | null;
   homePosition: number;
   awayPosition: number;
@@ -16,14 +16,14 @@ export interface LeagueTemplatePreviewGame {
 
 export interface LeagueTemplatePreviewDay {
   day: number;
-  startTime: string;
+  startTime: string | null;
   endTime: string | null;
   games: LeagueTemplatePreviewGame[];
 }
 
 export interface LeagueTemplatePreview {
   teamCount: number;
-  legs: 1 | 2;
+  legs: number;
   totalRounds: number;
   fixtureCount: number;
   gamesPerDay: number | null;
@@ -51,7 +51,7 @@ export function kstTimeOf(instant: Date): string {
  * starts all at once has no "right after".
  */
 export function buildLeagueTemplatePreview(
-  input: { teamCount: number; legs: 1 | 2; gamesPerDay: number | null },
+  input: { teamCount: number; legs: number; gamesPerDay: number | null },
   plan: LeagueTemplatePlan,
   slots: readonly LeagueTemplateSlot[],
 ): LeagueTemplatePreview {
@@ -74,11 +74,14 @@ export function buildLeagueTemplatePreview(
     const key = `${Math.min(fixture.homePosition, fixture.awayPosition)}-${Math.max(fixture.homePosition, fixture.awayPosition)}`;
     meetings.set(key, (meetings.get(key) ?? 0) + 1);
 
+    const startTime = slot.startAt === null ? null : kstTimeOf(slot.startAt);
+    const endTime = slot.endAt === null ? null : kstTimeOf(slot.endAt);
+
     let day = days[days.length - 1];
     if (day === undefined || day.day !== slot.matchday) {
       if (day !== undefined) flush(day.day, day.games.length, new Set());
       previous = new Map();
-      day = { day: slot.matchday, startTime: kstTimeOf(slot.startAt), endTime: null, games: [] };
+      day = { day: slot.matchday, startTime, endTime: null, games: [] };
       days.push(day);
     }
 
@@ -99,13 +102,13 @@ export function buildLeagueTemplatePreview(
     day.games.push({
       round: fixture.round,
       order: slot.orderInDay,
-      startTime: kstTimeOf(slot.startAt),
-      endTime: slot.endAt === null ? null : kstTimeOf(slot.endAt),
+      startTime,
+      endTime,
       homePosition: fixture.homePosition,
       awayPosition: fixture.awayPosition,
       backToBack,
     });
-    day.endTime = slot.endAt === null ? null : kstTimeOf(slot.endAt);
+    day.endTime = endTime;
   });
   const lastDay = days[days.length - 1];
   if (lastDay !== undefined) flush(lastDay.day, lastDay.games.length, new Set());

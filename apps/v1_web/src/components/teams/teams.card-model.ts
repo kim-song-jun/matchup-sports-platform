@@ -36,6 +36,7 @@ export function toTeam(team: V1Team): TeamModel {
     tags: [levelTag, genderRule].filter(Boolean),
     level: levelTag === TEAM_LEVEL_UNSET_LABEL ? '' : levelTag,
     recentMatchCount: team.recentMatchCount,
+    recruiting: Boolean(team.recruitment),
     genderRule,
     // 소개가 없으면 **빈 값으로 둔다.** 예전엔 `{지역}에서 활동하는 {종목} 팀이에요.` 를
     // 만들어 넣었는데, 바로 윗줄(`풋살 · 서울 전체 · 4/24명`)과 같은 말이라 정보가 되지

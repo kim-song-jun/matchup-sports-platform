@@ -29,12 +29,15 @@ enum WidgetPresentation {
             let mine = game.teamName.split(separator: " ").first.map(String.init) ?? game.teamName
             let opponent = game.opponentName?.split(separator: " ").first.map(String.init) ?? "상대"
             let penalties = game.penalties.map { " (PK \(WidgetFormat.score($0)))" } ?? ""
-            return "\(liveStatus(game)) \(mine) \(WidgetFormat.score(game.score))\(penalties) \(opponent)"
+            // 시안: 경기 중은 점 하나만 앞에 둔다.
+            let status = liveStatus(game) == "● LIVE" ? "●" : liveStatus(game)
+            return "\(status) \(mine) \(WidgetFormat.score(game.score))\(penalties) \(opponent)"
         }
         if let schedule = plan.schedule {
-            return (plan.kind == .pending ? "응답 대기 · " : WidgetFormat.dayWord(schedule.startAt, now: now) + " ")
-                + WidgetFormat.clock(schedule.startAt) + " " + (schedule.opponentName.map { "vs " + $0 } ?? schedule.title)
+            let what = schedule.opponentName.map { "vs " + $0 } ?? schedule.title
+            if plan.kind == .pending { return "응답 대기 \(max(plan.pendingCount, 1))건 · \(what)" }
+            return "\(WidgetFormat.dayWord(schedule.startAt, now: now)) \(WidgetFormat.clock(schedule.startAt)) \(what)"
         }
-        return "팀밋 · 예정 없음"
+        return "예정 없음"
     }
 }

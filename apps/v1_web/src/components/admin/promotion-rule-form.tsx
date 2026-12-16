@@ -1,11 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { AdminSelect } from '@/components/admin';
 import type { V1PromotionRule } from '@/types/league-series';
 
 const inputClass =
-  'h-[44px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50';
-const labelClass = 'mb-2 block text-sm font-semibold text-[var(--text-strong)]';
+  'h-[44px] w-full rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:outline-none focus:ring-2 focus:ring-[var(--blue500)]/20 disabled:opacity-50';
+const labelClass = 'mb-2 block text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]';
 
 /** 미리보기에 쓰는 팀 수 표본. 실제 리그 팀 수가 아니라 규칙 감각을 잡기 위한 예시다. */
 const PREVIEW_TEAM_COUNTS = [5, 8, 12] as const;
@@ -106,9 +107,9 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
   );
 
   return (
-    <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--card-surface)] p-4">
-      <h3 className="text-sm font-bold text-[var(--text-strong)]">승강 규칙</h3>
-      <p className="mt-1 text-xs text-[var(--text-muted)]">
+    <div className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
+      <h3 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">승강 규칙</h3>
+      <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
         계산 결과는 확정 전에 고칠 수 있어요.
       </p>
 
@@ -117,28 +118,24 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
           <label className={labelClass} htmlFor="promotion-mode">
             기준
           </label>
-          <select
+          <AdminSelect
             id="promotion-mode"
-            className={inputClass}
+            fullWidth
             value={value.mode}
             disabled={disabled}
-            onChange={(e) => {
-              const mode = e.target.value as V1PromotionRule['mode'];
-              // 모드를 바꾸면 화면에 보이는 값(폴백으로 표시만 되던 값)을 규칙에 실제로
-              // 채워 넣는다. 그렇지 않으면 사용자가 숫자 칸을 건드리지 않는 한 해당
-              // 모드에 필요한 필드(fixed→fixedCount, ratio→ratio)가 계속 undefined 로
-              // 남아 서버 검증(mode=fixed 일 때 fixedCount 필수 등)에서 항상 422 로
-              // 거부된다 — 화면엔 유효한 값이 보이는데 실제로는 전송되지 않는 상태였다.
+            onChange={(nextValue) => {
+              const mode = nextValue as V1PromotionRule['mode'];
               onChange({
                 ...value,
                 mode,
                 ...(mode === 'fixed' ? { fixedCount: value.fixedCount ?? 1 } : { ratio: value.ratio ?? 0.2 }),
               });
             }}
-          >
-            <option value="ratio">팀 수 비례</option>
-            <option value="fixed">고정 팀 수</option>
-          </select>
+            options={[
+              { value: 'ratio', label: '팀 수 비례' },
+              { value: 'fixed', label: '고정 팀 수' },
+            ]}
+          />
         </div>
 
         {value.mode === 'ratio' ? (
@@ -162,7 +159,7 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
                 })
               }
             />
-            <p className="mt-1 text-xs text-[var(--text-muted)]">1~50%. 절반을 넘으면 리그가 성립하지 않아요.</p>
+            <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">1~50%. 절반을 넘으면 리그가 성립하지 않아요.</p>
           </div>
         ) : (
           <div>
@@ -191,17 +188,18 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
             <label className={labelClass} htmlFor="promotion-rounding">
               소수점 처리
             </label>
-            <select
+            <AdminSelect
               id="promotion-rounding"
-              className={inputClass}
+              fullWidth
               value={value.rounding ?? 'ceil'}
               disabled={disabled}
-              onChange={(e) => onChange({ ...value, rounding: e.target.value as V1PromotionRule['rounding'] })}
-            >
-              <option value="ceil">올림 (12팀 → 3팀)</option>
-              <option value="round">반올림 (12팀 → 2팀)</option>
-              <option value="floor">내림 (12팀 → 2팀)</option>
-            </select>
+              onChange={(nextValue) => onChange({ ...value, rounding: nextValue as V1PromotionRule['rounding'] })}
+              options={[
+                { value: 'ceil', label: '올림 (12팀 → 3팀)' },
+                { value: 'round', label: '반올림 (12팀 → 2팀)' },
+                { value: 'floor', label: '내림 (12팀 → 2팀)' },
+              ]}
+            />
           </div>
         )}
 
@@ -227,10 +225,10 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
       </div>
 
       <div className="mt-4 rounded-xl bg-[var(--surface-muted)] p-3">
-        <p className="text-xs font-semibold text-[var(--text-strong)]">이 규칙이면 이렇게 움직여요</p>
+        <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">이 규칙이면 이렇게 움직여요</p>
         <ul className="mt-2 space-y-2">
           {previews.map((preview) => (
-            <li key={preview.teamCount} className="text-xs text-[var(--text-muted)]">
+            <li key={preview.teamCount} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               <span className="font-semibold text-[var(--text-strong)]">티어마다 {preview.teamCount}팀일 때</span>
               <ul className="mt-1 space-y-1 pl-3">
                 {preview.tiers.map((tier) => (
@@ -238,7 +236,7 @@ export function PromotionRuleForm({ value, tierCount, onChange, disabled = false
                     <span className="font-semibold text-[var(--text-strong)]">{tier.tier}부</span>
                     <span aria-hidden="true">→</span>
                     {tier.skippedByMajorityGuard ? (
-                      <span className="rounded-md bg-amber-100 px-2 py-0.5 font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                      <span className="rounded-md bg-[var(--tint-orange)] px-2 py-0.5 font-semibold text-[var(--orange700)]">
                         ! 잔류 팀이 과반에 못 미쳐 승강을 건너뛰어요
                       </span>
                     ) : tier.promoteCount === 0 && tier.relegateCount === 0 ? (

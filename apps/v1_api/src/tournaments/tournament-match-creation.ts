@@ -48,6 +48,8 @@ export type TournamentMatchCreationInput = {
   status?: V1TeamMatchStatus;
   createdByUserId: string | null;
   competitionConfigVersionId: string;
+  /** Pre-resolved competition config version ID (e.g. hoisted outside batch loops). */
+  resolvedCompetitionConfigVersionId?: string;
   home: TournamentMatchCreationTeam;
   away: TournamentMatchCreationTeam;
   actor: GameActorScope;
@@ -216,12 +218,14 @@ export async function createTournamentMatchInTx(
       schedulesCreated,
     };
   }
-  const competitionConfigVersionId = await resolveTournamentStageCompetitionConfigVersionId(tx, {
-    tournamentId: input.tournamentId,
-    groupId: input.groupId,
-    round: input.round,
-    defaultCompetitionConfigVersionId: input.competitionConfigVersionId,
-  });
+  const competitionConfigVersionId =
+    input.resolvedCompetitionConfigVersionId ??
+    await resolveTournamentStageCompetitionConfigVersionId(tx, {
+      tournamentId: input.tournamentId,
+      groupId: input.groupId,
+      round: input.round,
+      defaultCompetitionConfigVersionId: input.competitionConfigVersionId,
+    });
   await assertTournamentReferences(tx, input);
   const goalkeeperDefaults = await assertParticipantRoster(tx, input);
   let participants = [...(input.home.participants ?? []), ...(input.away.participants ?? [])];

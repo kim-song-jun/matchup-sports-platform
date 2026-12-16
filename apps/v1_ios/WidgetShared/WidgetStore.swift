@@ -110,6 +110,20 @@ struct WidgetService: Sendable {
             }
         } catch { return WidgetSnapshot(notice: ((error as? WidgetFailure) ?? .storage("읽기 \(type(of: error))")).localizedDescription) }
     }
+    /// 잠금화면 카드의 응답. 캐시가 낡았거나 일정이 목록에서 빠졌어도(「다시 선택」) 마감·정원 판단은 서버가 한다.
+    func respondFromCard(id: String, going: Bool, revision: String) async throws -> String {
+        let state = try store.read()
+        guard state.revision == revision, let token = state.token else { throw WidgetFailure.changedSession }
+        do {
+            let saved = try await api.attendance(id: id, going: going, token: token)
+            _ = try store.update(revision: revision) { $0.model = $0.model?.answered(id, status: saved); $0.notice = nil }
+            _ = await refresh()
+            return saved
+        } catch {
+            if error as? WidgetFailure == .signedOut { try store.invalidate(revision: revision) }
+            throw error
+        }
+    }
     func respond(id: String, going: Bool, revision: String) async throws {
         let state = try store.read()
         guard state.revision == revision, let token = state.token else { throw WidgetFailure.changedSession }

@@ -1,16 +1,14 @@
 'use client';
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
-import { StagePlanDialog } from '@/components/admin/stages/stage-plan-dialog';
 import { useV1AdminBracket } from '@/hooks/use-v1-api';
 import { useV1RandomFillSlots } from '@/hooks/use-v1-bracket-canvas';
 import { describeBracketCanvasError } from '@/lib/bracket-canvas-errors';
+import { collectLockedSlotIds } from '@/lib/bracket-canvas-layout';
 import { describeStandingsFill } from '@/lib/bracket-standings-fill-message';
 import type { V1AdminTournamentRegistration, V1Tournament } from '@/types/api';
-import { BracketFixtureToolsDialog } from './bracket-fixture-tools-dialog';
-import { BracketStandingsFillDialog } from './bracket-standings-fill-dialog';
-import { BracketTemplateDialog } from './bracket-template-dialog';
 import { summarizeBracket } from './bracket-publish-control';
 import {
   bracketCreateAction,
@@ -20,12 +18,35 @@ import {
   type BracketToolItem,
   type BracketToolKey,
 } from './bracket-tool-menus';
-import { FinalistAssignmentDialog } from './finalist-assignment-dialog';
-import { MultiFinalsWizard } from './multi-finals-wizard';
 import type { RegistrationsLoadState } from './bracket-team-tray';
 import { unplacedTeamCount } from './unplaced-team-count';
 import type { BracketViewControls } from './use-bracket-view-controls';
 import { useBracketResetFlow } from './use-bracket-reset-flow';
+
+const StagePlanDialog = dynamic(
+  () => import('@/components/admin/stages/stage-plan-dialog').then((module) => module.StagePlanDialog),
+  { ssr: false },
+);
+const BracketFixtureToolsDialog = dynamic(
+  () => import('./bracket-fixture-tools-dialog').then((module) => module.BracketFixtureToolsDialog),
+  { ssr: false },
+);
+const BracketStandingsFillDialog = dynamic(
+  () => import('./bracket-standings-fill-dialog').then((module) => module.BracketStandingsFillDialog),
+  { ssr: false },
+);
+const BracketTemplateDialog = dynamic(
+  () => import('./bracket-template-dialog').then((module) => module.BracketTemplateDialog),
+  { ssr: false },
+);
+const FinalistAssignmentDialog = dynamic(
+  () => import('./finalist-assignment-dialog').then((module) => module.FinalistAssignmentDialog),
+  { ssr: false },
+);
+const MultiFinalsWizard = dynamic(
+  () => import('./multi-finals-wizard').then((module) => module.MultiFinalsWizard),
+  { ssr: false },
+);
 
 export interface UseBracketToolsInput {
   tournamentId: string;
@@ -45,6 +66,7 @@ export interface BracketTools {
   loading: boolean;
   isEmpty: boolean;
   hasGroups: boolean;
+  emptySlotCount: number;
   summary: string;
   unscheduledCount: number;
   menus: { teamFill: ActionSheetAction[]; match: ActionSheetAction[]; timeVenue: ActionSheetAction[] };
@@ -56,7 +78,7 @@ export interface BracketTools {
   dialogs: ReactNode;
 }
 
-type OpenDialog = 'template' | 'stage' | 'standings' | 'finalists' | 'add' | 'link' | null;
+type OpenDialog = 'template' | 'stage' | 'stage-ranks' | 'standings' | 'finalists' | 'add' | 'link' | null;
 type MultiFinalsMode = 'create' | 'rules' | 'assign';
 
 const MULTI_TOAST = { create: '토너먼트 대진을 생성했어요.', rules: '토너먼트 배정 규칙을 저장했어요.', assign: '진출팀을 대진에 배정했어요.' } as const;
@@ -92,8 +114,11 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
   const unscheduledCount = fixtures.filter((fixture) => fixture.scheduledAt === null).length;
 
   // 무작위 채우기는 자리만 채우므로 경기에 직접 들어간 팀은 미배정으로 센다.
+  const lockedSlotIds = collectLockedSlotIds(fixtures);
+  const groupPhaseIds = new Set(groups.filter((group) => group.phase === 'group').map((group) => group.id));
+  const useGroupScope = (format === 'group_knockout' || format === 'league_knockouts') && groupPhaseIds.size > 0;
   const placedIds = new Set(slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId !== null).map((slot) => slot.registrationId));
-  const emptySlotCount = slots.filter((slot) => slot.kind !== 'GROUP_RANK' && slot.registrationId === null).length;
+  const emptySlotCount = slots.filter((slot) => (useGroupScope ? slot.kind === 'ENTRY' && slot.groupId !== null && groupPhaseIds.has(slot.groupId) : slot.kind !== 'GROUP_RANK') && !lockedSlotIds.has(slot.id) && slot.registrationId === null).length;
   const slotUnplacedCount = confirmedTeams.filter((registration) => !placedIds.has(registration.id)).length;
   const randomFillBlockedReason =
     registrationsState.status === 'pending' ? '참가팀을 불러오는 중이에요.'
@@ -124,6 +149,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
     finalists: () => setDialog('finalists'),
     'team-tray': () => controls.setTrayOpen(true),
     'stage-teams': () => { setStagePoolKey(undefined); setDialog('stage'); },
+    'stage-ranks': () => setDialog('stage-ranks'),
     'multi-finals-assign': () => setMultiFinals({ mode: 'assign', open: true }),
     'multi-finals-rules': () => setMultiFinals({ mode: 'rules', open: true }),
     'add-fixture': () => setDialog('add'),
@@ -153,10 +179,10 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
   const close = () => setDialog(null);
   const dialogs = (
     <>
-      {bracket !== undefined && format !== undefined ? (
+      {bracket !== undefined && format !== undefined && (dialog === 'add' || dialog === 'link') ? (
         <BracketFixtureToolsDialog
-          key={dialog === 'add' || dialog === 'link' ? `tools-${dialog}` : 'tools-closed'}
-          open={dialog === 'add' || dialog === 'link'}
+          key={`tools-${dialog}`}
+          open
           mode={dialog === 'link' ? 'link' : 'add'}
           format={format}
           tournamentId={tournamentId}
@@ -166,12 +192,13 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
           showToast={showToast}
         />
       ) : null}
-      {templateFormat !== null ? (
+      {templateFormat !== null && dialog === 'template' ? (
         <BracketTemplateDialog
-          open={dialog === 'template'}
+          open
           tournamentId={tournamentId}
           format={templateFormat}
           allowSplitBracket={tournament?.kind === 'regular_tournament'}
+          plannedTeamCount={tournament?.teamCount}
           confirmedTeamCount={confirmedTeams.length}
           confirmedTeamCountStatus={registrationsState.status}
           hasExistingBracket={!isEmpty}
@@ -196,14 +223,15 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
         />
       ) : null}
       {dialog === 'finalists' ? <FinalistAssignmentDialog tournamentId={tournamentId} supportsRound12={supportsRound12} onClose={close} showToast={showToast} /> : null}
-      {tournament !== undefined && hasStagePlan ? (
-        <StagePlanDialog open={dialog === 'stage'} onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={role === 'PLATFORM_OPS'} tournamentStatus={tournament.status} initialPoolKey={stagePoolKey} />
+      {tournament !== undefined && hasStagePlan && dialog === 'stage' ? (
+        <StagePlanDialog open onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={role === 'PLATFORM_OPS'} tournamentStatus={tournament.status} initialPoolKey={stagePoolKey} />
       ) : null}
-      {format === 'league_knockouts' && !hasStagePlan ? (
+      {dialog === 'stage-ranks' ? <StagePlanDialog open onClose={close} tournamentId={tournamentId} canWrite={canWrite} canOverride={false} tournamentStatus={tournament?.status} mode="ranks" /> : null}
+      {format === 'league_knockouts' && !hasStagePlan && multiFinals.open ? (
         <MultiFinalsWizard
           tournamentId={tournamentId}
           mode={multiFinals.mode}
-          open={multiFinals.open}
+          open
           onClose={() => setMultiFinals((previous) => ({ ...previous, open: false }))}
           onApplied={() => showToast(MULTI_TOAST[multiFinals.mode], 'success')}
         />
@@ -216,6 +244,7 @@ export function useBracketTools(input: UseBracketToolsInput): BracketTools {
     loading: isPending,
     isEmpty,
     hasGroups: groups.length > 0,
+    emptySlotCount,
     summary: summarizeBracket(groups, fixtures),
     unscheduledCount,
     menus,

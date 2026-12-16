@@ -40,7 +40,7 @@ export function planPreliminaryGroups(groups: readonly PreliminaryGroupDto[]): B
     if (!group.name.trim() || names.has(group.name.trim()) || !Number.isSafeInteger(group.capacity) || group.capacity < 2 || ![1, 2].includes(group.legs)) invalidMultiFinal('조 이름·팀 수·회전 수를 확인해 주세요.');
     names.add(group.name.trim());
     if (group.registrationIds && group.registrationIds.length > group.capacity) invalidMultiFinal('예선 자리 수보다 많은 참가팀을 배정할 수 없어요.');
-    for (const id of group.registrationIds ?? []) { if (teams.has(id)) invalidMultiFinal('예선 참가팀을 중복 배정할 수 없어요.'); teams.add(id); }
+    for (const id of group.registrationIds ?? []) { if (!id) continue; if (teams.has(id)) invalidMultiFinal('예선 참가팀을 중복 배정할 수 없어요.'); teams.add(id); }
     const key = String(index);
     plan.groups.push({ key, name: group.name.trim(), phase: 'group', sortOrder: index, advanceCount: null });
     const slots = Array.from({ length: group.capacity }, (_, i): PlanSlot => ({ key: `${key}:${i}`, kind: 'ENTRY', groupKey: key, position: i + 1, sourceGroupKey: null }));
@@ -80,7 +80,7 @@ export function planNamedFinals(finals: readonly NamedFinalDto[], offset = 0): B
     plan.slots.push(...slots);
     let origins: Array<Origin | null> = seedOrder.map(seed => seed <= size ? { slot: slots[seed - 1] } : null);
     for (let roundWidth = width, roundIndex = 0; roundWidth >= 2; roundWidth /= 2, roundIndex++) {
-      const phase: V1TournamentGroupPhase = roundWidth >= 64 ? 'round64' : roundWidth === 32 ? 'round32' : roundWidth === 16 ? 'round16' : roundWidth === 8 ? 'quarter' : roundWidth === 4 ? 'semi' : 'final';
+      const phase: V1TournamentGroupPhase = roundWidth >= 128 ? 'round128' : roundWidth === 64 ? 'round64' : roundWidth === 32 ? 'round32' : roundWidth === 16 ? 'round16' : roundWidth === 8 ? 'quarter' : roundWidth === 4 ? 'semi' : 'final';
       const key = `final:${trackIndex}:${roundWidth}`; const label = roundWidth === 2 ? '결승' : size === 3 && roundIndex === 0 ? '준결승' : `${roundIndex === 0 ? firstRoundCount : roundWidth}강`;
       plan.groups.push({ key, name: `${final.name} · ${label}`, phase, sortOrder: trackIndex * 100 + roundIndex, advanceCount: null, bracketTrack: final.name.trim() });
       const next: Origin[] = [];

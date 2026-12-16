@@ -68,6 +68,27 @@ describe('일정·장소 섹션 시트', () => {
     expect(backend.state.patches).toEqual([]);
   });
 
+  it('신청 마감이 대회 시작보다 늦으면 칸 아래에 알리고 요청하지 않는다', () => {
+    const backend = start(filled);
+    const view = renderInfoSheet(scheduleSection, backend);
+    const reg = view.inSheet().getByLabelText('신청 마감');
+
+    fireEvent.change(reg, { target: { value: '2026-12-21T09:00' } });
+    view.save();
+
+    expect(reg).toHaveAccessibleDescription('신청 마감은 대회 시작과 같거나 그 이전이어야 해요.');
+    expect(reg).toHaveFocus();
+    expect(backend.state.patches).toEqual([]);
+  });
+
+  it('초안에서 신청 마감이 이미 지났으면 시트 안에 안내 문구가 나온다', () => {
+    const view = renderInfoSheet(scheduleSection, start({ ...filled, status: 'draft', registrationDeadlineAt: '2020-01-01T00:00:00.000Z' }));
+
+    expect(view.inSheet().getByLabelText('신청 마감')).toHaveAccessibleDescription(
+      '지남 — 접수를 시작하려면 신청 마감을 지금 이후로 바꿔 주세요.',
+    );
+  });
+
   it.each([
     ['신청 마감 뒤로', '2026-12-19T09:00', '2026-12-19T00:00:00.000Z'],
     ['비우면', '', null],

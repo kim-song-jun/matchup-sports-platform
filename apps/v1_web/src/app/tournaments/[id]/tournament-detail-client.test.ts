@@ -1400,10 +1400,8 @@ describe('FixtureCard — 진행 상태 배지', () => {
   // 중복해서 단언하지 않는다. 이 결함의 범위는 **진행 상태 배지**뿐이다.
 });
 
-// W9-V2 — "조별 일정" 은 조로 묶지 않고 한 줄로 흐르는데 카드가 "조별리그 2라운드" 만 써서
-// A조·B조 경기를 가를 수 없었고, 같은 경기가 경기 상세에서는 "A조 2차" 로 불렸다.
-describe('TournamentDetailView — 조별 일정의 경기 이름', () => {
-  it('카드마다 그 경기의 조 이름을 라운드 앞에 붙인다', () => {
+describe('TournamentDetailView — 진행 중 대회의 조별 일정', () => {
+  it('공식 결과가 있는 경기의 일정과 결과 안내를 상세 본문에 표시하지 않는다', () => {
     const groupA = makeGroup({ id: 'group-a', phase: 'group', name: 'A조' });
     const groupB = makeGroup({ id: 'group-b', phase: 'group', name: 'B조' });
     const tournament = makeTournament({
@@ -1412,16 +1410,17 @@ describe('TournamentDetailView — 조별 일정의 경기 이름', () => {
       format: 'group_knockout',
       groups: [groupA, groupB],
       fixtures: [
-        makeFixture({ id: 'a-2', groupId: 'group-a', round: 'league_r2', fixtureNumber: 3, legNumber: 2 }),
+        makeFixture({ id: 'a-2', groupId: 'group-a', round: 'league_r2', fixtureNumber: 3, legNumber: 2, status: 'completed', result: makeFixtureResult() }),
         makeFixture({ id: 'b-2', groupId: 'group-b', round: 'league_r2', fixtureNumber: 4, legNumber: 2 }),
       ],
     });
 
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
-    expect(screen.getByText('A조 · 조별리그 2라운드')).toBeInTheDocument();
-    expect(screen.getByText('B조 · 조별리그 2라운드')).toBeInTheDocument();
-    expect(screen.queryByText(/2차/)).not.toBeInTheDocument();
+    expect(screen.queryByText('조별 일정')).not.toBeInTheDocument();
+    expect(screen.queryByText('대회 현황')).not.toBeInTheDocument();
+    expect(screen.queryByText('A조 · 조별리그 2라운드')).not.toBeInTheDocument();
+    expect(screen.queryByText('종료된 경기 결과가 일정과 대진표에 반영됐어요.')).not.toBeInTheDocument();
   });
 });
 

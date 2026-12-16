@@ -31,18 +31,17 @@ describe('toCompetitionEntryRows', () => {
     expect(cup.rosterHref).toBe('/tournaments/tournament-1/registrations/registration-1/roster');
   });
 
-  it('명단 한 마디 — 수정 가능 · 마감 전 날짜 · 막힌 이유(명단 화면과 같은 말) · 끝난 대회는 종료', () => {
+  it('명단 한 마디 — 수정 가능 · 마감 전 날짜 · 막힌 이유(명단 화면과 같은 말)', () => {
     const rows = toCompetitionEntryRows(
       entries([
         { rosterDeadlineAt: null },
         { rosterDeadlineAt: '2026-10-08T14:59:00.000Z' },
         { rosterDeadlineAt: '2026-09-26T14:59:00.000Z', rosterEditable: false, rosterBlockedBy: 'deadline' },
         { rosterEditable: false, rosterBlockedBy: 'locked' },
-        { status: 'completed', rosterEditable: false, rosterBlockedBy: 'closed' },
       ]),
       NOW,
     );
-    expect(rows.map((row) => row.rosterNote)).toEqual(['수정 가능', '10월 8일 (목)까지 수정', '제출 마감', '명단 마감', '종료']);
+    expect(rows.map((row) => row.rosterNote)).toEqual(['수정 가능', '10월 8일 (목)까지 수정', '제출 마감', '명단 마감']);
   });
 
   // "내 신청"·대회 상세 카드와 한 기준(rosterStateBadgeLabel) — 멤버에게 "수정 가능"은 못 고치는 사람에게 고친다는 말이다.

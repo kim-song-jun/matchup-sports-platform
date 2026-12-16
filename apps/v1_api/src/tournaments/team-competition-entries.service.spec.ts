@@ -100,20 +100,29 @@ describe('TeamCompetitionEntriesService', () => {
     }
   });
 
-  it('취소된 신청은 빼고, 종료·취소된 대회는 맨 아래(최근에 끝난 순)에 둔다', async () => {
+  it('취소된 신청과 끝난 대회·리그는 빼고, 남은 것은 시작이 이른 순이다', async () => {
     const rows = [
-      row('old', { status: 'completed', scheduledEndAt: new Date('2026-05-01T00:00:00.000Z') }),
+      row('done', { status: 'completed', scheduledEndAt: new Date('2026-09-01T00:00:00.000Z') }),
       row('later', { scheduledAt: new Date('2026-11-01T00:00:00.000Z') }),
       row('gone', {}, { status: 'cancelled' }),
-      row('recent', { status: 'completed', scheduledEndAt: new Date('2026-09-01T00:00:00.000Z') }),
+      row('called-off', { status: 'cancelled' }),
       row('soon', { scheduledAt: new Date('2026-10-05T00:00:00.000Z') }),
+      row('undated', { scheduledAt: null, scheduledEndAt: null }),
     ];
     const result = await setup({ rows }).service.list(viewer, 'team-1', NOW);
-    expect(result.items.map((item) => item.registrationId)).toEqual(['soon', 'later', 'recent', 'old']);
-    expect(result.items.find((item) => item.registrationId === 'old')).toMatchObject({
-      rosterEditable: false,
-      rosterBlockedBy: 'closed',
-    });
+    expect(result.items.map((item) => item.registrationId)).toEqual(['soon', 'later', 'undated']);
+  });
+
+  it('기간 마지막 날이 지나면 종료 처리 전이어도 뺀다 — 마지막 날 당일(KST)까지는 남긴다', async () => {
+    // NOW = 2026-10-01 09:00 KST. 9/30 KST 는 어제, 10/1 KST 는 오늘이다.
+    const rows = [
+      row('ended-yesterday', { scheduledAt: new Date('2026-09-20T00:00:00.000Z'), scheduledEndAt: new Date('2026-09-30T14:00:00.000Z') }),
+      row('ends-today', { scheduledAt: new Date('2026-09-20T00:00:00.000Z'), scheduledEndAt: new Date('2026-09-30T15:00:00.000Z') }),
+      row('one-day-past', { scheduledAt: new Date('2026-09-29T01:00:00.000Z'), scheduledEndAt: null }),
+      row('one-day-today', { scheduledAt: new Date('2026-09-30T16:00:00.000Z'), scheduledEndAt: null }),
+    ];
+    const result = await setup({ rows }).service.list(viewer, 'team-1', NOW);
+    expect(result.items.map((item) => item.registrationId).sort()).toEqual(['ends-today', 'one-day-today']);
   });
 
   it('명단 수정 가능 여부는 명단 수정 API 와 같은 판정이다 — 잠금·취소 요청·제출 마감·운영진 예외', async () => {

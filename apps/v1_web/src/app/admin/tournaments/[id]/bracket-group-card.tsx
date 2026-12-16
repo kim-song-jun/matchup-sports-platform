@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronRight, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronRight, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
-import { AdminDataTable, AdminEmpty, type AdminTableColumn } from '@/components/admin';
+import { AdminButton, AdminDataTable, AdminEmpty, type AdminTableColumn } from '@/components/admin';
 import { byeRound } from '@/lib/tournament-bracket-rounds';
 import { extractErrorMessage } from '@/lib/error-message';
 import { registrationIdsBlockedForGroup, registrationIdsInOppositeFinalStage } from '@/lib/bracket-group-enrollment';
@@ -11,7 +11,7 @@ import type { useV1AssignGroupTeam, useV1CreateFixture, useV1CreateBracketBye } 
 import type { V1AdminBracketFixture, V1AdminBracketGroup, V1AdminBracketStanding, V1AdminBracketSlot } from '@/types/api';
 import { ByeSideControl } from '@/components/admin/bracket-canvas/bye-side-control';
 import { computeQualifyingShortlist, groupAssignedTeamIds, isGroupReady } from './bracket-group-helpers';
-import { inputCls, submitBtnCls } from './bracket-shared-styles';
+import { inputCls } from './bracket-shared-styles';
 
 // ── 팀 스테이징 피커: 검색/추천으로 담아뒀다가 한 번에 일괄 배정 ────────────────
 // EntityPicker 자체는 6개 무관 화면이 쓰는 공유 컴포넌트라(회귀 리스크) 다중선택 모드를
@@ -53,22 +53,23 @@ function TeamStagingPicker({
     <div className="flex flex-col gap-3">
       {suggestedTeams.length > 0 && (
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             예선 상위 진출팀이에요. 목록에 없으면 직접 검색해서 담아 보세요.
           </p>
           {availableSuggested.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {availableSuggested.map((t) => (
-                <button
+                <AdminButton
                   key={t.id}
-                  type="button"
+                  variant="accent"
+                  size="sm"
                   onClick={() => addStaged(t.id)}
                   disabled={isSubmitting}
-                  className="inline-flex items-center gap-1 h-[44px] px-3 rounded-full text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] bg-[var(--blue50)] border border-[var(--tint-blue-border)] hover:bg-[var(--blue100)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  icon={<Plus size={12} aria-hidden="true" />}
+                  className="rounded-full border border-[var(--tint-blue-border)]"
                 >
-                  <Plus size={12} aria-hidden="true" />
                   {t.label}
-                </button>
+                </AdminButton>
               ))}
             </div>
           )}
@@ -95,13 +96,14 @@ function TeamStagingPicker({
           />
         </div>
       ) : (
-        <button
-          type="button"
+        <AdminButton
+          variant="ghost"
+          size="sm"
           onClick={() => setManualSearchOpen(true)}
-          className="self-start inline-flex items-center min-h-[44px] text-xs text-[var(--blue700)] underline underline-offset-2 hover:opacity-80 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
+          className="self-start text-[var(--blue700)]"
         >
           다른 팀 검색
-        </button>
+        </AdminButton>
       )}
 
       {stagedIds.length > 0 && (
@@ -109,14 +111,14 @@ function TeamStagingPicker({
           {stagedIds.map((id) => (
             <span
               key={id}
-              className="inline-flex items-center gap-1 pl-3 pr-1 py-0.5 rounded-full bg-[var(--surface-soft)] text-xs text-[var(--text-body)]"
+              className="inline-flex items-center gap-1 pl-3 pr-1 py-0.5 rounded-full bg-[var(--surface-soft)] text-[length:var(--font-size-caption)] text-[var(--text-body)]"
             >
               {labelById.get(id) ?? id}
               <button
                 type="button"
                 onClick={() => removeStaged(id)}
                 aria-label={`${labelById.get(id) ?? '팀'} 담기 취소`}
-                className="inline-flex items-center justify-center w-[20px] h-[20px] rounded-full text-[var(--text-muted)] hover:text-red-500 hover:bg-[var(--red50)] transition-colors"
+                className="inline-flex items-center justify-center w-[20px] h-[20px] rounded-full text-[var(--text-muted)] hover:text-[var(--red700)] hover:bg-[var(--red50)] transition-colors"
               >
                 <X size={11} aria-hidden="true" />
               </button>
@@ -126,17 +128,18 @@ function TeamStagingPicker({
       )}
 
       {stagedIds.length > 0 && (
-        <button
-          type="button"
+        <AdminButton
+          variant="primary"
+          size="md"
           onClick={() => {
             onBatchAssign(stagedIds);
             setStagedIds([]);
           }}
           disabled={isSubmitting}
-          className={submitBtnCls + ' self-start'}
+          className="self-start"
         >
           {stagedIds.length}팀 배정
-        </button>
+        </AdminButton>
       )}
     </div>
   );
@@ -263,9 +266,9 @@ export function BracketGroupCard({
     fixture.homeRegistrationId || fixture.awayRegistrationId || fixture.result || (fixture.game && fixture.game.state !== 'SCHEDULED'),
   ));
   const needsMoreTeams = !isKnockout && teamCount < 2;
-  const roundOptions: string[] = isKnockout
-    ? ['64강', '32강', '16강', '12강', '8강', '4강', '결승', '3·4위전']
-    : ['조별 1라운드', '조별 2라운드', '조별 3라운드', '조별 4라운드', '조별 5라운드'];
+  const roundSuggestions: string[] = isKnockout
+    ? ['64강', '32강', '16강', '12강', '8강', '4강', '결승', '3·4위전', '5·6위전', '순위결정전']
+    : ['조별 1라운드', '조별 2라운드', '동점 재경기', '5·6위전', '순위결정전', '조별 3라운드', '조별 4라운드', '조별 5라운드'];
 
   const byeGroup = allGroups.find((candidate) => candidate.id === group.id && byeRound(candidate.phase)?.label === fixtureRound)
     ?? allGroups.find((candidate) => byeRound(candidate.phase)?.label === fixtureRound);
@@ -365,13 +368,13 @@ export function BracketGroupCard({
             <span className="flex items-center gap-2 flex-wrap">
               <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">{group.name}</span>
               {ready && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[length:var(--font-size-caption)] font-semibold bg-blue-500 text-white shrink-0">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[length:var(--font-size-caption)] font-semibold bg-[var(--blue500)] text-white shrink-0">
                   <Check size={11} aria-hidden="true" />
                   준비완료
                 </span>
               )}
             </span>
-            <span className="block text-xs text-[var(--text-muted)] mt-0.5">
+            <span className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">
               {teamLabel} · {fixtureLabel}{group.groupTeams.some((team) => team.isBye) && ` · 부전승 ${group.groupTeams.filter((team) => team.isBye).length}자리`}
               {group.advanceCount != null && ` · 상위 ${group.advanceCount}팀 진출`}
               {group.phase === 'group' && group.advanceCount == null && structureEditable && ' · 진출 수 미설정 (조 수정에서 설정)'}
@@ -391,7 +394,7 @@ export function BracketGroupCard({
             type="button"
             onClick={() => onDeleteGroup(group)}
             aria-label={`${group.name} 삭제`}
-            className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-lg text-[var(--text-muted)] hover:text-red-500 hover:bg-[var(--red50)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-lg text-[var(--text-muted)] hover:text-[var(--red700)] hover:bg-[var(--red50)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             <Trash2 size={14} aria-hidden="true" />
           </button> : null}
@@ -407,7 +410,7 @@ export function BracketGroupCard({
                 {group.groupTeams.map((gt) => (
                   <span
                     key={gt.id}
-                    className="inline-flex items-center gap-1 pl-3 pr-1 py-0.5 rounded-full bg-[var(--surface-soft)] text-xs text-[var(--text-body)]"
+                    className="inline-flex items-center gap-1 pl-3 pr-1 py-0.5 rounded-full bg-[var(--surface-soft)] text-[length:var(--font-size-caption)] text-[var(--text-body)]"
                   >
                     {gt.teamName ?? gt.registrationId ?? '팀 미정'}
                     {gt.isBye && <span> · {gt.sortOrder + 1}번 위치 · {byeRound(group.phase)?.label} 부전승 · {byeRound(group.phase)?.nextLabel} 직행</span>}
@@ -418,7 +421,7 @@ export function BracketGroupCard({
                       type="button"
                       onClick={() => onRemoveGroupTeam(gt.id, gt.teamName ?? (gt.isBye ? '팀 미정 부전승 자리' : '이 팀'))}
                       aria-label={gt.isBye ? `부전승 ${gt.sortOrder + 1}번 자리 삭제` : `${gt.teamName ?? '팀'} 배정 해제`}
-                      className="inline-flex items-center justify-center w-[20px] h-[20px] rounded-full text-[var(--text-muted)] hover:text-red-500 hover:bg-[var(--red50)] transition-colors"
+                      className="inline-flex items-center justify-center w-[20px] h-[20px] rounded-full text-[var(--text-muted)] hover:text-[var(--red700)] hover:bg-[var(--red50)] transition-colors"
                     >
                       <X size={11} aria-hidden="true" />
                     </button>}
@@ -427,7 +430,7 @@ export function BracketGroupCard({
               </div>
             )}
             {knockoutEmpty ? (
-              <p className="px-1 text-xs text-[var(--text-muted)]">아직 배정된 팀이 없어요</p>
+              <p className="px-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">아직 배정된 팀이 없어요</p>
             ) : standings.length > 0 || (!isKnockout && teamCount > 0) ? (
               <AdminDataTable<V1AdminBracketStanding>
                 columns={standingColumns}
@@ -457,24 +460,24 @@ export function BracketGroupCard({
           {/* ── 경기 일정 ── */}
           <div className="flex flex-col gap-3 pt-1 border-t border-[var(--border)]">
             {structureEditable ? <div className="flex flex-wrap items-center gap-2 pt-4">
-              {!existingKnockout && <button
-                type="button"
+              {!existingKnockout && <AdminButton
+                variant="primary"
+                size="md"
                 onClick={() => onAutoGenerate(group.id)}
                 disabled={managedEntrySlots || isAutoGenerating || createFixture.isPending}
                 aria-describedby={needsMoreTeams ? autoGenerateHintId : undefined}
-                className={submitBtnCls}
+                icon={<RefreshCw size={14} aria-hidden="true" />}
               >
-                <RefreshCw size={14} aria-hidden="true" />
                 {isAutoGenerating ? '생성 중…' : '대진 자동 생성'}
-              </button>}
-              <button
-                type="button"
+              </AdminButton>}
+              <AdminButton
+                variant="ghost"
+                size="sm"
                 onClick={() => setManualFixtureOpen((v) => !v)}
-                className="inline-flex items-center min-h-[44px] px-2 text-xs text-[var(--text-muted)] hover:text-[var(--blue700)] underline underline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 rounded"
                 aria-expanded={manualFixtureOpen}
               >
                 직접 입력 {manualFixtureOpen ? '닫기' : '›'}
-              </button>
+              </AdminButton>
             </div> : null}
 
             {structureEditable && needsMoreTeams && (
@@ -487,18 +490,22 @@ export function BracketGroupCard({
               <form onSubmit={handleCreateFixture} noValidate className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
                   <label htmlFor={`fixture-round-${group.id}`} className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">라운드</label>
-                  <select
+                  <input
                     id={`fixture-round-${group.id}`}
+                    type="text"
+                    list={`fixture-round-suggestions-${group.id}`}
+                    maxLength={60}
                     value={fixtureRound}
+                    placeholder="예: 조별 1라운드, 동점 재경기"
                     onChange={(e) => { setEditingByeId(undefined); setFixtureRound(e.target.value); }}
                     disabled={createFixture.isPending || byePending}
                     className={inputCls}
-                  >
-                    <option value="">라운드 선택</option>
-                    {roundOptions.map((opt) => (
-                      <option key={opt} value={opt}>{opt}</option>
+                  />
+                  <datalist id={`fixture-round-suggestions-${group.id}`}>
+                    {roundSuggestions.map((opt) => (
+                      <option key={opt} value={opt} />
                     ))}
-                  </select>
+                  </datalist>
                 </div>
                 <fieldset className="flex items-center gap-4">
                   <legend className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">등록 유형</legend>
@@ -508,7 +515,7 @@ export function BracketGroupCard({
                       onChange={() => { setEditingByeId(undefined); setEntryType(type); setFixtureAwayRegId(''); if (type === 'bye') setByePosition(suggestedByePosition(byeGroup)); }} />
                     {type === 'match' ? '일반 경기' : '부전승'}
                   </label>)}
-                  {!byeGroup && <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">부전승은 생성된 12강·8강·4강 조를 선택해 주세요.</span>}
+                  {!byeGroup && <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">결선(64강~4강) 조에서 부전승을 넣을 수 있어요.</span>}
                 </fieldset>
                 {entryType === 'bye' && <div className="flex flex-col gap-1">
                   <label htmlFor={'bye-position-' + group.id}>대진표 위치</label>
@@ -536,7 +543,7 @@ export function BracketGroupCard({
                 <div className="flex flex-col gap-1">
                   <label htmlFor={`fixture-home-${group.id}`} className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
                     {entryType === 'bye' ? '부전승 팀 (선택 · 미정 가능)' : '홈 팀 (선택)'}
-                    {homeBooked && <span className="ml-1 text-xs text-[var(--orange700)]" aria-live="polite">이미 해당 라운드에 배정됨</span>}
+                    {homeBooked && <span className="ml-1 text-[length:var(--font-size-caption)] text-[var(--orange700)]" aria-live="polite">이미 해당 라운드에 배정됨</span>}
                   </label>
                   <EntityPicker
                     id={`fixture-home-${group.id}`}
@@ -552,7 +559,7 @@ export function BracketGroupCard({
                 <div className="flex flex-col gap-1">
                   <label htmlFor={`fixture-away-${group.id}`} className="text-[length:var(--font-size-label)] text-[var(--text-strong)]">
                     원정 팀 (선택)
-                    {awayBooked && <span className="ml-1 text-xs text-[var(--orange700)]" aria-live="polite">이미 해당 라운드에 배정됨</span>}
+                    {awayBooked && <span className="ml-1 text-[length:var(--font-size-caption)] text-[var(--orange700)]" aria-live="polite">이미 해당 라운드에 배정됨</span>}
                   </label>
                   <EntityPicker
                     id={`fixture-away-${group.id}`}
@@ -564,20 +571,39 @@ export function BracketGroupCard({
                     placeholder="원정 팀 검색"
                   />
                 </div>
+                <div className="flex items-center justify-end sm:col-span-2">
+                  <AdminButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    icon={<ArrowLeftRight size={14} aria-hidden="true" />}
+                    disabled={createFixture.isPending || byePending || (!fixtureHomeRegId && !fixtureAwayRegId)}
+                    onClick={() => {
+                      const prevHome = fixtureHomeRegId;
+                      setFixtureHomeRegId(fixtureAwayRegId);
+                      setFixtureAwayRegId(prevHome);
+                    }}
+                  >
+                    홈 ↔ 원정 바꾸기
+                  </AdminButton>
+                </div>
                 </>}
                 <div className="flex flex-col gap-1 items-start sm:col-span-2">
                   {entryType === 'match' && (sameTeam || hasBookingWarn) && (
-                    <p className="text-xs text-[var(--orange700)]" role="alert">
+                    <p className="text-[length:var(--font-size-caption)] text-[var(--orange700)]" role="alert">
                       {sameTeam ? '홈과 원정에 같은 팀을 선택할 수 없어요.' : '해당 라운드에 이미 배정된 팀이 있어요. 확인 후 추가해 주세요.'}
                     </p>
                   )}
-                  <button
+                  <AdminButton
                     type="submit"
-                    disabled={entryType === 'bye' ? !byeGroup || !validByePosition || byePending : !fixtureRound || !fixtureNumber || sameTeam || createFixture.isPending}
-                    className={submitBtnCls + ' w-full sm:w-auto'}
+                    variant="primary"
+                    size="md"
+                    disabled={entryType === 'bye' ? !byeGroup || !validByePosition || byePending : !fixtureRound.trim() || !fixtureNumber || sameTeam || createFixture.isPending}
+                    className="w-full sm:w-auto"
+                    icon={<Plus size={14} aria-hidden="true" />}
                   >
-                    <Plus size={14} aria-hidden="true" />{entryType === 'bye' ? (editingByeId ? '부전승 수정 저장' : '부전승 저장') : '경기 일정 추가'}
-                  </button>
+                    {entryType === 'bye' ? (editingByeId ? '부전승 수정 저장' : '부전승 저장') : '경기 일정 추가'}
+                  </AdminButton>
                 </div>
               </form>
             )}

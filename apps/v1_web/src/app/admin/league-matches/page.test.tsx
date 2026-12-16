@@ -185,12 +185,14 @@ describe('AdminLeagueHubPage', () => {
     expect(within(table).getAllByText('공개')).toHaveLength(2);
     expect(within(table).getByText('숨김')).toBeInTheDocument();
 
-    await user.click(within(table).getByRole('button', { name: '서울 풋살 정규 리그 1부 숨기기' }));
+    await user.click(within(table).getByRole('button', { name: '서울 풋살 정규 리그 1부 더보기' }));
+    await user.click(screen.getByRole('button', { name: '숨기기' }));
     expect(visibilityMutateAsync).not.toHaveBeenCalled();
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '숨기기' }));
     expect(visibilityMutateAsync).toHaveBeenCalledWith('lg-1', { isPublic: false });
 
-    await user.click(within(table).getByRole('button', { name: '성남 야간 풋살 리그 다시 보이기' }));
+    await user.click(within(table).getByRole('button', { name: '성남 야간 풋살 리그 더보기' }));
+    await user.click(screen.getByRole('button', { name: '다시 보이기' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '다시 보이기' }));
     expect(visibilityMutateAsync).toHaveBeenLastCalledWith('lg-2', { isPublic: true });
   });
@@ -202,18 +204,21 @@ describe('AdminLeagueHubPage', () => {
     );
     render(<AdminLeagueHubPage />);
 
-    await user.click(within(screen.getByRole('table')).getByRole('button', { name: '성남 야간 풋살 리그 다시 보이기' }));
+    await user.click(within(screen.getByRole('table')).getByRole('button', { name: '성남 야간 풋살 리그 더보기' }));
+    await user.click(screen.getByRole('button', { name: '다시 보이기' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '다시 보이기' }));
 
     expect(await screen.findByText('보류 중인 리그는 공개할 수 없어요.')).toBeInTheDocument();
     expect(screen.queryByText('리그를 다시 공개했어요.')).not.toBeInTheDocument();
   });
 
-  it('disables the row action for read-only admins', () => {
+  it('disables the row action for read-only admins', async () => {
+    const user = userEvent.setup();
     canWrite = false;
     render(<AdminLeagueHubPage />);
 
-    const button = within(screen.getByRole('table')).getByRole('button', { name: /서울 풋살 정규 리그 1부 숨기기/ });
+    await user.click(within(screen.getByRole('table')).getByRole('button', { name: '서울 풋살 정규 리그 1부 더보기' }));
+    const button = screen.getByRole('button', { name: /숨기기/ });
     expect(button).toBeDisabled();
   });
 

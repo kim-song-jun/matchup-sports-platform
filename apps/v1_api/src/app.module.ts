@@ -21,6 +21,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { TeamsModule } from './teams/teams.module';
 import { TeamMatchesModule } from './team-matches/team-matches.module';
 import { TeamContactsModule } from './team-contacts/team-contacts.module';
+import { TeamDuesModule } from './team-dues/team-dues.module';
 import { TeamLineupsModule } from './team-lineups/team-lineups.module';
 import { CalendarFeedModule } from './calendar-feed/calendar-feed.module';
 import { WidgetModule } from './widget/widget.module';
@@ -32,6 +33,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { ProfileModule } from './profile/profile.module';
 import { AdminModule } from './admin/admin.module';
 import { AdsModule } from './ads/ads.module';
+import { RentalModule } from './rental/rental.module';
 import { WithdrawalFinalizationModule } from './users/withdrawal-finalization.module';
 import { SearchModule } from './search/search.module';
 import { ReviewsModule } from './reviews/reviews.module';
@@ -75,6 +77,7 @@ import { LeagueMatchModule } from './league-matches/league-match.module';
     TeamsModule,
     TeamMatchesModule,
     TeamContactsModule,
+    TeamDuesModule,
     TeamLineupsModule,
     TeamSchedulesModule,
     TeamInternalMatchesModule,
@@ -88,6 +91,7 @@ import { LeagueMatchModule } from './league-matches/league-match.module';
     ProfileModule,
     AdminModule,
     AdsModule,
+    RentalModule,
     WithdrawalFinalizationModule,
     SearchModule,
     ReviewsModule,

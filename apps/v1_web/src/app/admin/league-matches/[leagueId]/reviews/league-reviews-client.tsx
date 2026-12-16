@@ -1,29 +1,29 @@
 'use client';
 
-import { AdminEmpty, AdminListSkeleton, AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminButton, AdminEmpty, AdminListSkeleton, AdminToasts } from '@/components/admin';
 import { useV1AdminLeagueMatch, useV1AdminMe } from '@/hooks/use-v1-api';
 import { canWriteTournamentAdmin, deriveTournamentAdminRole } from '@/lib/admin-tournament-role';
 import { extractErrorMessage } from '@/lib/error-message';
+import { useLeagueToast } from '../league-admin-context';
 import { ReviewsTab } from '../../../tournaments/[id]/reviews-tab';
 
 export default function LeagueReviewsClient({ leagueId }: { leagueId: string }) {
   const league = useV1AdminLeagueMatch(leagueId);
   const admin = useV1AdminMe();
-  const { toasts, showToast } = useAdminToast();
+  const { hasShellToast, toasts, showToast } = useLeagueToast();
   const role = admin.data
     ? deriveTournamentAdminRole({ kind: 'platform', adminRole: admin.data.adminRole })
     : 'SUPPORT_READONLY';
   const retryButton = (
-    <button
-      type="button"
+    <AdminButton
+      variant="secondary"
       onClick={() => {
         if (league.isError || !league.data) void league.refetch();
         if (admin.isError || !admin.data) void admin.refetch();
       }}
-      className="inline-flex min-h-[var(--size-touch-min)] items-center rounded-xl border border-[var(--border-strong)] px-4 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
     >
       다시 시도
-    </button>
+    </AdminButton>
   );
 
   return (
@@ -46,7 +46,7 @@ export default function LeagueReviewsClient({ leagueId }: { leagueId: string }) 
         // 리뷰 API는 리그도 지원하지만 대회 전용 셸은 리그를 조회하지 못하므로 리그 엔티티 확인 후 공유 탭만 사용한다.
         <ReviewsTab tournamentId={leagueId} canWrite={canWriteTournamentAdmin(role)} showToast={showToast} />
       )}
-      <AdminToasts toasts={toasts} />
+      {!hasShellToast && <AdminToasts toasts={toasts} />}
     </div>
   );
 }

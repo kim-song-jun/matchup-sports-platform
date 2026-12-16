@@ -51,7 +51,7 @@ export function TournamentOpsQuickLinks({ tournamentId, staffSurface = false, ba
             type="button"
             disabled
             aria-disabled="true"
-            className="inline-flex flex-col items-start min-h-[44px] px-3 py-1 rounded-lg text-xs font-medium whitespace-nowrap text-[var(--text-muted)] bg-[var(--surface-soft)] cursor-not-allowed text-left"
+            className="inline-flex flex-col items-start min-h-[44px] px-3 py-1 rounded-lg text-[length:var(--font-size-caption)] font-medium whitespace-nowrap text-[var(--text-muted)] bg-[var(--surface-soft)] cursor-not-allowed text-left"
           >
             <span>{link.label}</span>
             <span className="text-[length:var(--font-size-micro)] font-normal text-[var(--text-muted)]">{reasonLabel}</span>
@@ -60,7 +60,7 @@ export function TournamentOpsQuickLinks({ tournamentId, staffSurface = false, ba
           <Link
             key={link.href}
             href={link.href}
-            className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--tint-blue)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-caption)] font-medium whitespace-nowrap text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--tint-blue)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
           >
             {link.label}
             <ChevronRight size={12} aria-hidden="true" />

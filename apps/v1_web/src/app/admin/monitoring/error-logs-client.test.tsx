@@ -14,6 +14,8 @@ const LIST_ITEM: V1AdminErrorLogListItem = {
   route: '/matches/:id',
   message: '매치를 찾을 수 없습니다',
   occurrenceCount: 42,
+  latestReleaseSha: null,
+  newInCurrentRelease: false,
   releaseSha: '0.1.0-alpha.20260726.g3069cd0025e0',
   firstSeenAt: '2026-07-25T00:00:00.000Z',
   lastSeenAt: '2026-07-26T00:00:00.000Z',
@@ -21,6 +23,7 @@ const LIST_ITEM: V1AdminErrorLogListItem = {
 
 const DETAIL: V1AdminErrorLogDetail = {
   ...LIST_ITEM,
+  requestSamples: [],
   stack: 'Error: 매치를 찾을 수 없습니다\n    at MatchesService.findOne',
   requestBody: { foo: 'bar' },
   requestHeaders: { authorization: '[REDACTED]' },

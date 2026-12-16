@@ -138,7 +138,7 @@ describe('FieldChips', () => {
     return <FieldChips columns={columns} mode="multi" selected={selected} maxSelected={3} onChange={setSelected} ariaLabel="구장 고르기" />;
   }
 
-  it('multi: 세 곳을 고르면 넷째 칩이 잠기고, 하나를 끄면 다시 켤 수 있다', async () => {
+  it('multi: 세 곳을 고르면 넷째 칩이 잠기고 최대 3구장 안내가 보이며, 하나를 끄면 다시 켤 수 있다', async () => {
     const user = userEvent.setup();
     render(<MultiHarness />);
 
@@ -148,10 +148,30 @@ describe('FieldChips', () => {
     const fourth = screen.getByRole('button', { name: '구장 4' });
     expect(fourth).toBeDisabled();
     expect(fourth).toHaveAttribute('title', '최대 3곳까지 고를 수 있어요');
+    expect(screen.getByText('최대 3구장')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '구장 1' }));
     expect(fourth).toBeEnabled();
+    expect(screen.queryByText('최대 3구장')).not.toBeInTheDocument();
     await user.click(fourth);
     expect(fourth).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('선택하지 않은 구장에 경고가 있으면 경고 점 표시를 보여 준다', () => {
+    render(
+      <FieldChips
+        columns={columns}
+        mode="multi"
+        selected={['f1', 'f2', 'f3']}
+        maxSelected={3}
+        warningFieldKeys={new Set(['f1', 'f4'])}
+        onChange={() => {}}
+        ariaLabel="구장 고르기"
+      />,
+    );
+
+    expect(screen.queryByTestId('field-warning-dot-f1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('field-warning-dot-f4')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '구장 4' })).toHaveAttribute('data-has-warning', 'true');
   });
 });

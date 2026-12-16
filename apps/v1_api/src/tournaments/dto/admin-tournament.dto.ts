@@ -11,6 +11,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -20,6 +21,7 @@ import {
 } from 'class-validator';
 import { MAX_PAGE_NUMBER } from '../../common/pagination/page-args';
 import { MAX_TEAM_FOUL_THRESHOLD, MIN_TEAM_FOUL_THRESHOLD } from '../team-foul-threshold';
+import { ScoreboardDisplayOptionsDto } from '../scoreboard-display-options';
 import { IsPlaceLatitude, IsPlaceLongitude, IsPlaceProvider, IsPlaceProviderId } from '../../places/place-snapshot';
 
 export const TOURNAMENT_STATUSES = [
@@ -164,6 +166,7 @@ export class CreateTournamentDto {
   @Type(() => Number)
   @IsInt({ message: '참가 팀 수는 정수여야 해요.' })
   @Min(2, { message: '참가 팀 수는 2개 이상이어야 해요.' })
+  @Max(128, { message: '참가 팀 수는 128팀 이하로 설정해 주세요.' })
   teamCount?: number;
 
   @IsOptional()
@@ -306,7 +309,7 @@ export class CreateTournamentDto {
   redCardSuspensionMatches?: number | null;
 
   /**
-   * 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 10m 프리킥"으로 예고하고, 넘으면 "10m 프리킥"으로 알린다.
+   * 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 세컨 페널티킥"으로 예고하고, 넘으면 "세컨 페널티킥"으로 알린다.
    * **생략·null = 기본값(5개).** 수정 요청에서 undefined 는 유지, null 은 기본값으로 되돌리기다.
    */
   @IsOptional()
@@ -316,13 +319,24 @@ export class CreateTournamentDto {
   teamFoulThreshold?: number | null;
 
   /**
-   * 진행 중인 경기의 팀 파울을 관전 화면(경기 상세)에 보여줄지. 생략 = 생성 시 켜짐, 수정 시 유지.
+   * 진행 중인 경기의 팀 파울을 관전 화면(경기 상세)에 보여줄지. 생략 = 생성 시 꺼짐(false), 수정 시 유지.
    * 운영 콘솔의 팀 파울·경고에는 영향이 없고 경기가 진행 중일 때도 바꿀 수 있다.
    */
   // `@IsOptional()` 은 null 도 통과시킨다 — 이 컬럼은 NOT NULL 이라 null 은 막고 생략(undefined)만 허용한다.
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsBoolean({ message: '팀 파울 표시 여부는 켜짐/꺼짐으로 보내 주세요.' })
   showTeamFouls?: boolean;
+
+  /**
+   * 어드민이 허용한 전광판 표시 항목(standing/fouls/cards/scorers/clock).
+   * 생략·null = 제한 없음(대회 공개 범위 기본값).
+   */
+  @IsOptional()
+  @ValidateIf((_object, value: unknown) => value !== null)
+  @IsObject({ message: '전광판 표시 항목은 객체 형태여야 해요.' })
+  @ValidateNested()
+  @Type(() => ScoreboardDisplayOptionsDto)
+  scoreboardDisplayOptions?: ScoreboardDisplayOptionsDto | null;
 
   @IsOptional()
   @IsString()
@@ -351,6 +365,12 @@ export class CreateTournamentDto {
   @IsString()
   @MaxLength(4000)
   prizeBreakdown?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  finalRankingLimit?: number | null;
 
   @IsOptional()
   @IsBoolean()
@@ -551,6 +571,7 @@ export class UpdateTournamentDto {
   @Type(() => Number)
   @IsInt({ message: '참가 팀 수는 정수여야 해요.' })
   @Min(2, { message: '참가 팀 수는 2개 이상이어야 해요.' })
+  @Max(128, { message: '참가 팀 수는 128팀 이하로 설정해 주세요.' })
   teamCount?: number;
 
   @IsOptional()
@@ -697,7 +718,7 @@ export class UpdateTournamentDto {
   redCardSuspensionMatches?: number | null;
 
   /**
-   * 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 10m 프리킥"으로 예고하고, 넘으면 "10m 프리킥"으로 알린다.
+   * 팀 파울 경고 기준 — 팀 누적 파울이 이 개수에 이르면 운영 콘솔이 "다음부터 세컨 페널티킥"으로 예고하고, 넘으면 "세컨 페널티킥"으로 알린다.
    * **생략·null = 기본값(5개).** 수정 요청에서 undefined 는 유지, null 은 기본값으로 되돌리기다.
    */
   @IsOptional()
@@ -707,13 +728,24 @@ export class UpdateTournamentDto {
   teamFoulThreshold?: number | null;
 
   /**
-   * 진행 중인 경기의 팀 파울을 관전 화면(경기 상세)에 보여줄지. 생략 = 생성 시 켜짐, 수정 시 유지.
+   * 진행 중인 경기의 팀 파울을 관전 화면(경기 상세)에 보여줄지. 생략 = 생성 시 꺼짐(false), 수정 시 유지.
    * 운영 콘솔의 팀 파울·경고에는 영향이 없고 경기가 진행 중일 때도 바꿀 수 있다.
    */
   // `@IsOptional()` 은 null 도 통과시킨다 — 이 컬럼은 NOT NULL 이라 null 은 막고 생략(undefined)만 허용한다.
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsBoolean({ message: '팀 파울 표시 여부는 켜짐/꺼짐으로 보내 주세요.' })
   showTeamFouls?: boolean;
+
+  /**
+   * 어드민이 허용한 전광판 표시 항목(standing/fouls/cards/scorers/clock).
+   * 생략·null = 제한 없음(대회 공개 범위 기본값).
+   */
+  @IsOptional()
+  @ValidateIf((_object, value: unknown) => value !== null)
+  @IsObject({ message: '전광판 표시 항목은 객체 형태여야 해요.' })
+  @ValidateNested()
+  @Type(() => ScoreboardDisplayOptionsDto)
+  scoreboardDisplayOptions?: ScoreboardDisplayOptionsDto | null;
 
   @IsOptional()
   @IsString()
@@ -742,6 +774,12 @@ export class UpdateTournamentDto {
   @IsString()
   @MaxLength(4000)
   prizeBreakdown?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  finalRankingLimit?: number | null;
 
   @IsOptional()
   @IsBoolean()
@@ -872,4 +910,28 @@ export class PublishBracketDto {
   @IsOptional()
   @IsDateString()
   scheduledAt?: string;
+}
+
+export const TOURNAMENT_SWITCH_MODES = ['knockout', 'league', 'group_knockout', 'league_knockouts', 'staged'] as const;
+export type TournamentSwitchMode = (typeof TOURNAMENT_SWITCH_MODES)[number];
+
+export class SwitchTournamentFormatDto {
+  @IsIn(TOURNAMENT_SWITCH_MODES, { message: '지원하지 않는 대회 방식이에요.' })
+  mode!: TournamentSwitchMode;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: '참가 팀 수는 정수여야 해요.' })
+  @Min(2, { message: '참가 팀 수는 최소 2팀 이상이어야 해요.' })
+  @Max(128, { message: '참가 팀 수는 128팀 이하로 설정해 주세요.' })
+  teamCount?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  clearExistingBracket?: boolean;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => StagePlanDto)
+  stagePlan?: StagePlanDto;
 }

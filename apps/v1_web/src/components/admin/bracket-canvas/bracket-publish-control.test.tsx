@@ -39,8 +39,8 @@ describe('BracketPublishControl', () => {
     const dialog = sheet();
     expect(within(dialog).getByRole('status')).toHaveTextContent('신청 마감 전이에요. 그래도 공개할까요?');
     const confirm = within(dialog).getByRole('button', { name: '지금 공개' });
-    expect(confirm.className).toContain('tm-btn-primary');
-    expect(confirm.className).not.toContain('tm-btn-danger');
+    expect(confirm.className).toContain('bg-[var(--blue500)]');
+    expect(confirm.className).not.toContain('bg-[var(--red600)]');
   });
 
   it.each([
@@ -99,6 +99,14 @@ describe('BracketPublishControl', () => {
     show({ hasGroups: false });
     expect(screen.getByRole('button', { name: '대진 공개' })).toBeDisabled();
     expect(screen.getByText('조를 먼저 만들어야 공개할 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('미정 자리나 시간 미정 경기가 남아 있으면 공개 시트에 경고를 표시하되 공개는 허용한다', () => {
+    show({ emptySlotCount: 3, unscheduledCount: 2 });
+    fireEvent.click(screen.getByRole('button', { name: '대진 공개' }));
+    const dialog = sheet();
+    expect(dialog).toHaveTextContent('미정 자리 3개 · 시간 미정 경기 2개가 남아 있어요. 공개 뒤에도 계속 채울 수 있어요.');
+    expect(within(dialog).getByRole('button', { name: '지금 공개' })).toBeEnabled();
   });
 
   it('공개됨: 「공개 중」 + 「공개 설정」, 시트의 「비공개로 되돌리기」→확인 창→unpublish.mutate', async () => {

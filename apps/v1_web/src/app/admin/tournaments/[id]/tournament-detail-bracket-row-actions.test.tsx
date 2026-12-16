@@ -3,10 +3,11 @@
  * 실어 보내고, 예정/진행중 경기에는 "운영 콘솔 열기" CTA를 함께 노출하는지 검증한다.
  * mock 세팅은 tournament-detail-bracket-publish.test.tsx의 beforeEach를 그대로 재사용한다.
  */
-import { render as rtlRender, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import {
   useV1AdminBracket,
   useV1AdminTournamentPlayers,
@@ -61,6 +62,11 @@ function fixture(overrides: Partial<import('@/types/api').V1AdminBracketFixture>
 }
 
 describe('BracketTab 행 액션 (T6-1/T6-4)', () => {
+  afterEach(() => {
+    __resetOverlayHistoryForTests();
+    cleanup();
+  });
+
   beforeEach(() => {
     vi.mocked(useV1AdminTournamentPlayers).mockReturnValue({
       data: undefined,
@@ -90,20 +96,17 @@ describe('BracketTab 행 액션 (T6-1/T6-4)', () => {
 
     render(<BracketTab tournamentId="tournament-1" showToast={vi.fn()} registrations={[]} canWrite unscheduledOnly={false} />);
 
-    // AdminDataTable(scrollOnMobile)은 데스크톱 테이블 + 모바일 컴팩트 테이블을 동시에
-    // DOM에 렌더한다(CSS hidden/lg:hidden으로만 전환 — jsdom은 레이아웃을 계산하지
-    // 않는다). 그래서 각 행 액션이 항상 2벌 존재한다 — admin-shell/tournament-ops-shell
-    // 테스트와 동일한 convention으로 getAllByRole을 쓴다.
-    const reviewLinks = screen.getAllByRole('link', { name: /결과 확정하러 가기/ });
-    expect(reviewLinks.length).toBeGreaterThan(0);
-    for (const link of reviewLinks) {
-      expect(link).toHaveAttribute('href', '/admin/live/tournament-1/results?fixtureId=fx-9');
-    }
     const operateLinks = screen.getAllByRole('link', { name: /운영 콘솔 열기/ });
     expect(operateLinks.length).toBeGreaterThan(0);
     for (const link of operateLinks) {
       expect(link).toHaveAttribute('href', '/admin/live/tournament-1/fixtures/fx-9/operate');
     }
+
+    fireEvent.click(screen.getAllByRole('button', { name: /더보기/ })[0]);
+    expect(screen.getByRole('link', { name: /결과 확정하러 가기/ })).toHaveAttribute(
+      'href',
+      '/admin/live/tournament-1/results?fixtureId=fx-9',
+    );
   });
 
   it('결과 있는 종료 경기 — 결과 화면으로 딥링크, 운영 열기 CTA는 없음', () => {

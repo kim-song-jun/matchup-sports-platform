@@ -237,15 +237,15 @@ describe('BracketCanvasMobile — 목록', () => {
     expect(within(card(/결승 · 8번 경기/)).getByText('취소')).toBeInTheDocument();
   });
 
-  it('빠른 입력으로 확정된 칸에만 "어드민 빠른 입력"과 점수가 나온다', () => {
+  it('빠른 입력으로 확정된 칸에만 "빠른 점수 입력"과 점수가 나온다', () => {
     renderMobile();
-    expect(screen.getAllByText('어드민 빠른 입력')).toHaveLength(1);
+    expect(screen.getAllByText('빠른 점수 입력')).toHaveLength(1);
     const quick = within(card(/8강 · 3번 경기/));
-    expect(quick.getByText('어드민 빠른 입력')).toBeInTheDocument();
+    expect(quick.getByText('빠른 점수 입력')).toBeInTheDocument();
     expect(quick.getByText('2:1 (승부차기 4:3)')).toBeInTheDocument();
     expect(quick.getByText('확정')).toBeInTheDocument();
     // 대조군: 콘솔로 확정된 칸은 점수는 보이지만 빠른 입력 표시는 없다
-    expect(within(card(/8강 · 4번 경기/)).queryByText('어드민 빠른 입력')).not.toBeInTheDocument();
+    expect(within(card(/8강 · 4번 경기/)).queryByText('빠른 점수 입력')).not.toBeInTheDocument();
   });
 
   it('편집 권한이 있으면 큰 화면 안내가 보이고 구조 편집 버튼은 하나도 없다', () => {

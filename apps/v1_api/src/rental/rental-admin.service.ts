@@ -481,7 +481,8 @@ export class RentalAdminService {
   private async loadCourt(tx: Tx | PrismaService, id: string, withRules = false) {
     const row = await tx.v1VenueCourt.findFirst({
       where: { id, deletedAt: null, venue: { deletedAt: null } },
-      include: { openTimes: { where: { deletedAt: null } }, venue: withRules },
+      // 같은 칸에 가격이 다른 규칙이 겹치면 나중에 만든 규칙이 이기므로, 읽는 순서를 만든 순서로 고정한다.
+      include: { openTimes: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }, venue: withRules },
     });
     if (!row) throw notFound('COURT_NOT_FOUND', '코트를 찾을 수 없어요.');
     return row;

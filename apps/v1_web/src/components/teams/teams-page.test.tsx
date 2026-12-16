@@ -11,6 +11,7 @@ import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 import { resolveNextImageSrc } from '@/test/next-image';
 import { TeamMembersPageClient } from './teams-client';
+import { teamHashtagLabel } from './team-detail-profile';
 import { TeamDetailPageView, TeamFormPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
 import { getTeamDetailViewModel, getTeamListViewModel, getTeamMembersViewModel } from './teams.view-model';
 import type { TeamDetailViewModel, TeamFormViewModel, TeamListViewModel, TeamMembersViewModel, TeamStateViewModel } from './teams.types';
@@ -249,7 +250,8 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
     const base = getTeamDetailViewModel('default');
     render(<TeamDetailPageView model={{ ...base, team: { ...base.team, status: 'closed', statusLabel: '모집 마감' } }} />);
 
-    expect(screen.getAllByText('모집 마감', { selector: '.tm-team-profile-chip' }).length).toBeGreaterThan(0);
+    // 배지가 아니라 #해시태그 글자 — 공백은 붙는다.
+    expect(screen.getAllByText('모집마감', { selector: '.tm-team-profile-chip' }).length).toBeGreaterThan(0);
     expect(infoRowValue('가입 신청')).toBe('모집 마감');
     expect(screen.queryByText('모집 여부')).toBeNull();
   });
@@ -267,13 +269,34 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
     const firstChips = [...container.querySelectorAll('.tm-team-profile-chips')].map((list) => list.firstElementChild);
     expect(firstChips).toHaveLength(2);
     firstChips.forEach((chip) => {
-      expect(chip).toHaveTextContent('신생팀');
+      expect(chip).toHaveTextContent('#신생팀');
       expect(chip).toHaveClass('tm-team-profile-chip-badge');
     });
     unmount();
 
     render(<TeamDetailPageView model={{ ...base, team: { ...base.team, isNew: false } }} />);
     expect(screen.queryByText('신생팀')).not.toBeInTheDocument();
+  });
+
+  it('조건 칩은 배지가 아니라 #해시태그 글자다 — 공백은 붙이고 #은 스크린리더가 읽지 않는다', () => {
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, team: { ...base.team, isNew: true } }} />);
+
+    const lists = container.querySelectorAll('.tm-team-profile-chips');
+    expect(lists).toHaveLength(2);
+    lists.forEach((list) => {
+      expect(list).toHaveAttribute('aria-label', '팀 조건');
+      // 해시태그는 팀명·종목/지역 줄 바로 아래, 같은 이름 묶음 안이다(로고와 세로 가운데로 놓이는 칸).
+      expect(list.closest('.tm-team-profile-text')).not.toBeNull();
+      expect(list.previousElementSibling).toHaveClass('tm-team-profile-meta');
+      list.querySelectorAll('li').forEach((item) => {
+        expect(item).not.toHaveClass('tm-badge');
+        expect(item.textContent).toMatch(/^#\S+$/); // 공백 없는 한 덩어리
+        expect(item.querySelector('span[aria-hidden="true"]')).toHaveTextContent('#');
+      });
+    });
+    expect(screen.getAllByText('성별무관', { selector: '.tm-team-profile-chip' }).length).toBeGreaterThan(0);
+    expect(teamHashtagLabel('성별 무관  팀')).toBe('성별무관팀');
   });
 
   it('가입 가능은 기본 상태라 배지 없이 표에만 적는다', () => {

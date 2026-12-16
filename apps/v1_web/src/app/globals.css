@@ -5318,11 +5318,14 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 /* 가로 줄 타일은 모든 폭에서 136px 고정이다 — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
+/* 키보드 포커스 링(2px + 간격 2px)이 가로 스크롤 영역에 잘리지 않게 사방 4px 안쪽 여백을 두고,
+ * 같은 만큼 바깥 여백을 당겨 타일이 놓이는 자리는 그대로 둔다(2026-12-17 alpha에서 아래·왼쪽이 잘린 것 확인). */
 .tm-recruit-strip-row {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding: 8px 0 2px;
+  padding: 4px;
+  margin: 4px -4px -2px;
   scrollbar-width: none;
 }
 

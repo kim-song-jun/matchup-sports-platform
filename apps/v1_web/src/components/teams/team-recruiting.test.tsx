@@ -137,7 +137,7 @@ describe('모집 카드 화면', () => {
     expect(teamLink).toHaveClass('tm-recruit-tile');
     expect(within(teamLink).getByText('추천')).toHaveAttribute('aria-hidden', 'true');
     expect(within(teamLink).getByText('내 포지션 추천')).toHaveClass('sr-only');
-    expect(within(teamLink).getByText('추천').parentElement).toHaveClass('tm-recruit-tile-flag-green');
+    expect(within(teamLink).getByText('추천').parentElement).toHaveClass('tm-badge-green');
     expect(within(teamLink).getByText('아라·피보')).toBeInTheDocument();
     // 타일에는 한 줄 소개를 싣지 않고(목록에서 본다), 마감이 넉넉하면(23일) D-N 도 달지 않는다.
     expect(teamLink).not.toHaveTextContent('평일 저녁에 같이 뛸 아라 구해요');
@@ -155,7 +155,7 @@ describe('모집 카드 화면', () => {
     const soon = screen.getByRole('link', { name: /이레남음/ });
     expect(within(soon).getByText('D-7')).toHaveAttribute('aria-hidden', 'true');
     expect(within(soon).getByText('마감 7일 남음')).toHaveClass('sr-only');
-    expect(within(soon).getByText('D-7').parentElement).toHaveClass('tm-recruit-tile-flag-orange');
+    expect(within(soon).getByText('D-7').parentElement).toHaveClass('tm-badge-orange');
     expect(within(soon).queryByText('추천')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /여드레남음/ })).not.toHaveTextContent(/D-\d/);
   });

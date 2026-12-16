@@ -5409,28 +5409,8 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   gap: 4px;
 }
 
-/* 타일 오른쪽 위 표시 — 바탕·테두리 없는 색 글자다(2026-12-17 사용자 요청). 로고 번짐 위에 바로 얹으면 대비가
- * 2.4~3.9:1 로 AA(4.5:1)에 못 미쳐(alpha 실측), 글자 둘레에만 타일 면 색으로 옅은 테를 둘러 글자 바로 뒤를 면 색으로 만든다. */
-.tm-recruit-tile-flag {
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.4;
-  white-space: nowrap;
-  text-shadow:
-    0 0 1px var(--tm-recruit-tile-surface),
-    0 0 1px var(--tm-recruit-tile-surface),
-    0 0 2px var(--tm-recruit-tile-surface),
-    0 0 2px var(--tm-recruit-tile-surface),
-    0 0 4px var(--tm-recruit-tile-surface),
-    0 0 8px var(--tm-recruit-tile-surface);
-}
-
-.tm-recruit-tile-flag-green {
-  color: var(--green700);
-}
-
-.tm-recruit-tile-flag-orange {
-  color: var(--orange700);
+.tm-badge.tm-recruit-tile-badge {
+  min-height: 20px;
 }
 
 .tm-recruit-tile-name,

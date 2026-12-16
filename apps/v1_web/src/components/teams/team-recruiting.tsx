@@ -127,7 +127,7 @@ export function RecruitingTeamCard({ card }: { readonly card: RecruitingCardMode
 
 /**
  * /teams 가로 줄의 작은 세로 타일(폭 고정 — 팀이 하나여도 늘어나지 않는다). 로고·이름 한 줄·구하는 포지션 한 줄이고,
- * 오른쪽 위에 '추천'(내 포지션을 구하는 팀, 초록)과 마감 임박 D-N(주황, 7일 이하만)을 바탕 없는 색 글자로 세로로 쌓는다.
+ * 오른쪽 위에 '추천'(내 포지션을 구하는 팀, 초록)과 마감 임박 D-N(주황, 7일 이하만) 배지를 세로로 쌓는다.
  * 구하는 포지션 줄은 파란 사람+ 아이콘을 앞에 둔다(2026-12-17 사용자 선택). 한 줄 소개는 목록에서 본다.
  * 윗부분에 팀 로고를 크게 흐리게 깔아 팀마다 색이 달라 보이게 한다(2026-12-17 사용자 선택 A안 — 팀 상세 헤더의 로고 번짐과 같은 결).
  */
@@ -146,13 +146,13 @@ export function RecruitingStripTile({ card }: { readonly card: RecruitingCardMod
         {card.myPosition || showDday ? (
           <span className="tm-recruit-tile-badges">
             {card.myPosition ? (
-              <span className="tm-recruit-tile-flag tm-recruit-tile-flag-green">
+              <span className="tm-badge tm-badge-green tm-recruit-tile-badge">
                 <span aria-hidden="true">추천</span>
                 <span className="sr-only">내 포지션 추천</span>
               </span>
             ) : null}
             {showDday ? (
-              <span className="tm-recruit-tile-flag tm-recruit-tile-flag-orange tab-num">
+              <span className="tm-badge tm-badge-orange tm-recruit-tile-badge tab-num">
                 <span aria-hidden="true">D-{card.daysLeft}</span>
                 <span className="sr-only">마감 {card.daysLeft}일 남음</span>
               </span>

@@ -4750,6 +4750,12 @@ enum V1VenueOpenTimeKind {
 
 /// waiting 은 같은 시간을 먼저 잡은 예약이 있어 순서를 기다리는 중(시간을 차지하지 않는다).
 /// requested·awaiting_payment·confirmed 가 시간을 차지한다.
+/// app = 팀밋에서 신청, phone = 구장이 전화로 받아 직접 넣은 예약.
+enum V1VenueBookingSource {
+  app
+  phone
+}
+
 enum V1VenueBookingStatus {
   waiting
   requested
@@ -4839,6 +4845,8 @@ model V1VenueOpenTime {
   /// 자정부터 몇 분째인지. 18:00 = 1080, 24:00 = 1440.
   startMinute Int                 @map("start_minute")
   endMinute   Int                 @map("end_minute")
+  /// 이 시간대의 한 번 이용 대관료. 비우면 코트의 기본 대관료.
+  priceWon    Int?                @map("price_won")
   /// kind=weekly 일 때 적용 기간. 비우면 계속.
   validFrom   DateTime?           @map("valid_from") @db.Date
   validUntil  DateTime?           @map("valid_until") @db.Date
@@ -4857,7 +4865,15 @@ model V1VenueBooking {
   /// 화면에 TM-{1000+seq} 로 보인다.
   seq                 Int                  @unique @default(autoincrement())
   courtId             String               @map("court_id")
-  bookerUserId        String               @map("booker_user_id")
+  source              V1VenueBookingSource @default(app)
+  /// 전화 예약이면 비운다(회원이 아닐 수 있다).
+  bookerUserId        String?              @map("booker_user_id")
+  /// 전화 예약자의 이름·연락처·메모. 앱 예약이면 비운다.
+  guestName           String?              @map("guest_name")
+  guestPhone          String?              @map("guest_phone")
+  memo                String?
+  /// 매주 반복으로 한 번에 넣은 전화 예약끼리 같은 값.
+  seriesId            String?              @map("series_id")
   /// 개인 대관이면 비운다.
   teamId              String?              @map("team_id")
   startsAt            DateTime             @map("starts_at")
@@ -4879,11 +4895,12 @@ model V1VenueBooking {
   deletedAt           DateTime?            @map("deleted_at")
 
   court  V1VenueCourt @relation(fields: [courtId], references: [id], onDelete: Restrict)
-  booker V1User       @relation("V1VenueBookingBooker", fields: [bookerUserId], references: [id], onDelete: Restrict)
+  booker V1User?      @relation("V1VenueBookingBooker", fields: [bookerUserId], references: [id], onDelete: Restrict)
   team   V1Team?      @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
   @@index([courtId, startsAt])
   @@index([status, startsAt])
   @@index([bookerUserId])
+  @@index([seriesId])
   @@map("v1_venue_bookings")
 }

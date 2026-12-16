@@ -78,9 +78,11 @@ export type OpenTimeRule = {
   endMinute: number;
   validFrom: Date | null;
   validUntil: Date | null;
+  /** 이 시간대의 대관료. null 이면 코트의 기본 대관료. */
+  priceWon: number | null;
 };
 
-export type Slot = { startMinute: number; endMinute: number };
+export type Slot = { startMinute: number; endMinute: number; priceWon: number | null };
 
 /** `date`(KST 달력 날짜를 UTC 자정으로 만든 값)에 적용되는 여는 시간 규칙. */
 function rulesOn(rules: readonly OpenTimeRule[], date: Date): OpenTimeRule[] {
@@ -98,29 +100,36 @@ function rulesOn(rules: readonly OpenTimeRule[], date: Date): OpenTimeRule[] {
 /**
  * 그날 예약할 수 있는 시간 칸. 여는 시간의 시작부터 `slotMinutes` 간격으로 끊고, 끝을 넘는 칸은 뺀다.
  * 예: 18:00~24:00 을 120분 단위로 열면 18~20, 20~22, 22~24.
+ * 같은 칸에 규칙이 겹치면 가격은 특정 날짜 > 매주 순이고, 같은 종류끼리는 더 늦게 시작하는(더 좁은) 규칙을 쓴다.
  */
 export function slotsOn(rules: readonly OpenTimeRule[], slotMinutes: number, date: Date): Slot[] {
   const found = new Map<number, Slot>();
-  for (const rule of rulesOn(rules, date)) {
+  const ordered = rulesOn(rules, date).sort((a, b) => Number(a.kind === 'date') - Number(b.kind === 'date') || a.startMinute - b.startMinute || b.endMinute - a.endMinute);
+  for (const rule of ordered) {
     for (let start = rule.startMinute; start + slotMinutes <= rule.endMinute; start += slotMinutes) {
-      found.set(start, { startMinute: start, endMinute: start + slotMinutes });
+      found.set(start, { startMinute: start, endMinute: start + slotMinutes, priceWon: rule.priceWon ?? found.get(start)?.priceWon ?? null });
     }
   }
   return [...found.values()].sort((a, b) => a.startMinute - b.startMinute);
 }
 
-/** 한 예약이 열려 있는 칸과 정확히 맞는지. 날짜를 넘기는 예약과 칸 사이에 걸친 예약은 안 된다. */
-export function fitsOpenSlot(rules: readonly OpenTimeRule[], slotMinutes: number, startsAt: Date, endsAt: Date): boolean {
+/** 한 예약과 정확히 맞는 열린 칸. 날짜를 넘기는 예약과 칸 사이에 걸친 예약은 맞는 칸이 없다. */
+export function findOpenSlot(rules: readonly OpenTimeRule[], slotMinutes: number, startsAt: Date, endsAt: Date): Slot | undefined {
   const date = kstCalendarDate(startsAt);
   const dayStart = kstDayStart(startsAt).getTime();
   const startMinute = (startsAt.getTime() - dayStart) / 60_000;
   const endMinute = (endsAt.getTime() - dayStart) / 60_000;
-  return slotsOn(rules, slotMinutes, date).some((slot) => slot.startMinute === startMinute && slot.endMinute === endMinute);
+  return slotsOn(rules, slotMinutes, date).find((slot) => slot.startMinute === startMinute && slot.endMinute === endMinute);
 }
 
 /** 두 구간 [aStart, aEnd) 과 [bStart, bEnd) 이 겹치는지. 끝과 시작이 맞닿는 것은 겹침이 아니다. */
 export function overlaps(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date): boolean {
   return aStart.getTime() < bEnd.getTime() && bStart.getTime() < aEnd.getTime();
+}
+
+/** 매주 반복할 시작 시각들. 한국은 서머타임이 없어 7일씩 더하면 같은 시각이다. */
+export function weeklyStarts(first: Date, weeks: number): Date[] {
+  return Array.from({ length: weeks }, (_, i) => new Date(first.getTime() + i * 7 * 86_400_000));
 }
 
 export function bookingNo(seq: number): string {

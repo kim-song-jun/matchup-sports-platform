@@ -155,6 +155,52 @@ describe('구장 대관 (PostgreSQL)', () => {
     expect(await prisma.v1VenueBooking.count({ where: { id: booking.id, deletedAt: { not: null } } })).toBe(1);
   });
 
+  it('시간대 가격이 있으면 그 가격으로, 없으면 코트 기본 대관료로 받는다', async () => {
+    const day = await service.createOpenTime(ops, courtId, { kind: 'weekly', weekday: 4, startMinute: 600, endMinute: 1080, priceWon: 80_000 } as never);
+    expect((await service.listSlots(ops, { courtId, date: '2026-12-17' } as never)).slots.map((s) => s.baseAmountWon)).toEqual([80_000, 80_000, 80_000, 80_000, 120_000, 120_000, 120_000]);
+    expect((await book(bookerA, '2026-12-17T14:00:00')).booking.amountWon).toBe(80_000);
+    // 다른 칸만 고쳐도 가격은 남고, null 을 보내면 기본 대관료로 돌아간다.
+    expect((await service.updateOpenTime(ops, day.openTime.id, { endMinute: 960 } as never)).openTime.priceWon).toBe(80_000);
+    expect((await service.updateOpenTime(ops, day.openTime.id, { priceWon: null } as never)).openTime.priceWon).toBeNull();
+  });
+
+  const phone = (startsAt: string, extra: object = {}) => service.createPhoneBooking(ops, { courtId, startsAt: kst(startsAt), guestName: '김예시', guestPhone: '010-0000-0000', ...extra } as never);
+
+  it('전화 예약은 열지 않은 시간에도 0원으로 바로 확정되고, 그 뒤 앱 신청은 시간을 차지하지 못한다', async () => {
+    const { bookings } = await phone('2026-12-17T10:00:00');
+    expect(bookings[0]).toMatchObject({ source: 'phone', status: 'confirmed', amountWon: 0, booker: null, guest: { name: '김예시' } });
+    await phone('2026-12-17T20:00:00');
+    expect((await service.listSlots(ops, { courtId, date: '2026-12-17' } as never)).slots.map((s) => s.state)).toEqual(['free', 'booked', 'free']);
+    expect((await book(bookerA, '2026-12-17T20:00:00')).booking.status).toBe('waiting');
+    await expect(service.updateBooking(ops, bookings[0].id, { overlapNotified: true } as never)).rejects.toMatchObject({ response: { code: 'PHONE_BOOKING_FIELD' } });
+    // 감사 로그에는 연락처가 남지 않는다.
+    expect(JSON.stringify(await prisma.v1AdminActionLog.findMany({ where: { targetId: bookings[0].id } }))).not.toContain('010-0000-0000');
+  });
+
+  it('매주 반복 중 하루라도 앱 예약이 있으면 전부 넣지 않는다', async () => {
+    await book(bookerA, '2026-12-24T20:00:00');
+    await expect(phone('2026-12-17T20:00:00', { repeatWeeks: 4 })).rejects.toMatchObject({ response: { code: 'BOOKING_TIME_TAKEN', message: expect.stringContaining('2026-12-24') } });
+    expect(await prisma.v1VenueBooking.count({ where: { courtId, source: 'phone' } })).toBe(0);
+  });
+
+  it('매주 반복은 고른 날짜부터 뒤만 한 번에 취소한다', async () => {
+    const { bookings } = await phone('2026-12-17T20:00:00', { repeatWeeks: 4 });
+    expect(bookings.map((b) => b.startsAt.slice(0, 10))).toEqual(['2026-12-17', '2026-12-24', '2026-12-31', '2027-01-07']);
+    expect(await service.cancelSeries(ops, bookings[1].id)).toEqual({ cancelled: 3 });
+    expect((await service.getBooking(ops, bookings[0].id)).booking.status).toBe('confirmed');
+    expect((await book(bookerA, '2026-12-24T20:00:00')).booking.status).toBe('requested');
+  });
+
+  it('앱 신청과 전화 예약이 동시에 와도 시간을 차지하는 예약은 하나다', async () => {
+    await Promise.allSettled([book(bookerA, '2026-12-18T20:00:00'), phone('2026-12-18T20:00:00'), phone('2026-12-18T20:00:00')]);
+    expect(await prisma.v1VenueBooking.count({ where: { courtId, status: { in: ['requested', 'awaiting_payment', 'confirmed'] } } })).toBe(1);
+  });
+
+  it('지난 시간과 자정을 넘기는 전화 예약은 받지 않는다', async () => {
+    await expect(phone('2026-12-15T10:00:00')).rejects.toMatchObject({ response: { code: 'BOOKING_IN_THE_PAST' } });
+    await expect(phone('2026-12-17T23:00:00')).rejects.toMatchObject({ response: { code: 'BOOKING_CROSSES_MIDNIGHT' } });
+  });
+
   it('코트를 지우는 동안 들어온 예약은 지워진 코트에 붙지 않고 거절된다', async () => {
     // 삭제 쪽이 코트 잠금을 쥔 채 지우는 사이 예약 요청이 들어오는 순서를 그대로 만든다.
     let pending!: Promise<{ ok: boolean }>;

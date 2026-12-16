@@ -1,4 +1,4 @@
-import { bookingNo, canTransition, fitsOpenSlot, overlaps, quotePrice, slotsOn, type DiscountRule, type OpenTimeRule } from './rental-rules';
+import { bookingNo, canTransition, findOpenSlot, overlaps, quotePrice, slotsOn, weeklyStarts, type DiscountRule, type OpenTimeRule } from './rental-rules';
 
 const kst = (iso: string) => new Date(`${iso}+09:00`);
 const rule: DiscountRule = { enabled: true, discount24hPercent: 10, discount6hPercent: 20, minPriceWon: 90_000, excludedHours: [20] };
@@ -28,7 +28,7 @@ describe('quotePrice', () => {
 
 describe('열려 있는 시간 칸', () => {
   const weekly = (weekday: number, startMinute: number, endMinute: number, extra: Partial<OpenTimeRule> = {}): OpenTimeRule => ({
-    kind: 'weekly', weekday, date: null, startMinute, endMinute, validFrom: null, validUntil: null, ...extra,
+    kind: 'weekly', weekday, date: null, startMinute, endMinute, validFrom: null, validUntil: null, priceWon: null, ...extra,
   });
   const wed = new Date(Date.UTC(2026, 11, 16)); // 2026-12-16 수요일
   it('18:00~24:00 을 120분으로 끊으면 세 칸이다', () => {
@@ -39,15 +39,25 @@ describe('열려 있는 시간 칸', () => {
     expect(slotsOn([weekly(3, 1080, 1440, { validFrom: new Date(Date.UTC(2027, 0, 1)) })], 120, wed)).toEqual([]);
   });
   it('특정 날짜 규칙은 그날만 열고, 같은 칸은 한 번만 센다', () => {
-    const day: OpenTimeRule = { kind: 'date', weekday: null, date: wed, startMinute: 1080, endMinute: 1200, validFrom: null, validUntil: null };
+    const day: OpenTimeRule = { kind: 'date', weekday: null, date: wed, startMinute: 1080, endMinute: 1200, validFrom: null, validUntil: null, priceWon: null };
     expect(slotsOn([day, weekly(3, 1080, 1320)], 120, wed).map((x) => x.startMinute)).toEqual([1080, 1200]);
+  });
+  it('시간대마다 가격이 다르고, 겹치면 특정 날짜 가격이 먼저다. 가격을 비우면 null(코트 기본 대관료)이다', () => {
+    const day: OpenTimeRule = { kind: 'date', weekday: null, date: wed, startMinute: 1200, endMinute: 1320, validFrom: null, validUntil: null, priceWon: 150_000 };
+    const rules = [day, weekly(3, 600, 1080, { priceWon: 80_000 }), weekly(3, 1080, 1440)];
+    expect(slotsOn(rules, 120, wed).map((s) => [s.startMinute / 60, s.priceWon])).toEqual([[10, 80_000], [12, 80_000], [14, 80_000], [16, 80_000], [18, null], [20, 150_000], [22, null]]);
+    // 날짜 규칙에 가격이 없으면 그 요일 가격을 그대로 쓴다.
+    expect(slotsOn([{ ...day, priceWon: null }, weekly(3, 1080, 1440, { priceWon: 120_000 })], 120, wed)[1].priceWon).toBe(120_000);
+  });
+  it('매주 반복은 같은 요일 같은 시각으로, 해를 넘겨도 이어진다', () => {
+    expect(weeklyStarts(kst('2026-12-24T20:00:00'), 3)).toEqual([kst('2026-12-24T20:00:00'), kst('2026-12-31T20:00:00'), kst('2027-01-07T20:00:00')]);
   });
   it('예약은 칸과 정확히 맞아야 한다', () => {
     const rules = [weekly(3, 1080, 1440)];
-    expect(fitsOpenSlot(rules, 120, kst('2026-12-16T20:00:00'), kst('2026-12-16T22:00:00'))).toBe(true);
-    expect(fitsOpenSlot(rules, 120, kst('2026-12-16T22:00:00'), kst('2026-12-17T00:00:00'))).toBe(true);
-    expect(fitsOpenSlot(rules, 120, kst('2026-12-16T19:00:00'), kst('2026-12-16T21:00:00'))).toBe(false);
-    expect(fitsOpenSlot(rules, 120, kst('2026-12-16T16:00:00'), kst('2026-12-16T18:00:00'))).toBe(false);
+    expect(!!findOpenSlot(rules, 120, kst('2026-12-16T20:00:00'), kst('2026-12-16T22:00:00'))).toBe(true);
+    expect(!!findOpenSlot(rules, 120, kst('2026-12-16T22:00:00'), kst('2026-12-17T00:00:00'))).toBe(true);
+    expect(!!findOpenSlot(rules, 120, kst('2026-12-16T19:00:00'), kst('2026-12-16T21:00:00'))).toBe(false);
+    expect(!!findOpenSlot(rules, 120, kst('2026-12-16T16:00:00'), kst('2026-12-16T18:00:00'))).toBe(false);
   });
 });
 

@@ -99,7 +99,8 @@ describe('TeamListPageClient — 팀원 모집 중', () => {
   it('목록 카드는 모집 중인 팀에만 모집 중 배지를 단다', () => {
     hookMocks.useV1RecruitingTeams.mockReturnValue({ data: undefined });
     render(<TeamListPageClient />);
-    expect(within(screen.getByRole('link', { name: /종점FS/ })).getByText('모집 중')).toHaveClass('tm-badge-blue');
+    // 상태 칩은 이름 옆이 아니라 카드 오른쪽 위 모서리 칩이다.
+    expect(within(screen.getByRole('link', { name: /종점FS/ })).getByText('모집 중')).toHaveClass('tm-team-card-corner-badge', 'tm-team-card-corner-badge-recruiting');
     expect(within(screen.getByRole('link', { name: /잡초fs/ })).queryByText('모집 중')).not.toBeInTheDocument();
   });
 });

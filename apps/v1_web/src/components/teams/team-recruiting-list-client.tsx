@@ -257,9 +257,7 @@ function RecruitingFilterSheet({ params, state, sports, regions, myRegion, total
   ];
   const regionNotice = myRegion.status === 'ready'
     ? { text: `설정한 활동 지역(${myRegion.savedName})을 시/도 단위로 보여 줘요`, link: { label: '바꾸기', href: LOCATION_SETTINGS_HREF } }
-    : myRegion.status === 'none'
-      ? { text: '활동 지역을 정해 두면 여기서 한 번에 골라요', link: { label: '활동 지역 설정하기 ›', href: LOCATION_SETTINGS_HREF } }
-      : undefined;
+    : undefined; // 미설정 안내는 목록 머리의 「내 지역 설정하기」가 맡는다(2026-12).
   // 종목을 바꾸면 그 종목에 없는 포지션이 남지 않게 포지션을 비운다. 사용자가 고른 종목이라 via 표시도 뗀다.
   const sportOptions = [
     { label: '전체', value: 'all', href: href({ sportId: null, via: null, positions: null }), active: !state.sportId },

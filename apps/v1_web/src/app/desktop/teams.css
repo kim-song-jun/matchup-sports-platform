@@ -58,15 +58,6 @@
     border-radius: var(--radius-control);
   }
 
-  /* Summary bar: keep single row */
-  .tm-team-summary-bar {
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    padding: 0 12px;
-    margin-top: 4px;
-  }
-
   /* Desktop page header: title + inline "팀 만들기" CTA */
   .tm-team-desktop-header {
     display: flex;

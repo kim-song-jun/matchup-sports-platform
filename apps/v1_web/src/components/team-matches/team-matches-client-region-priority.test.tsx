@@ -81,13 +81,13 @@ describe('TeamMatchListPageClient — 내 지역 먼저', () => {
     expect(listCalls().some((filters) => filters?.sort === 'deadline' && filters?.kind === 'friendly' && filters?.preferRegionId === 'r-seoul')).toBe(true);
   });
 
-  it('저장한 활동 지역이 없는 로그인 사용자는 요청을 그대로 두고 "지역 설정" 알약을 본다', () => {
+  it('저장한 활동 지역이 없는 로그인 사용자는 요청을 그대로 두고 "내 지역 설정하기" 링크를 본다', () => {
     hookMocks.useV1Profile.mockReturnValue({ data: { regions: [] }, isPending: false, isError: false });
     render(<TeamMatchListPageClient />);
 
     expect(listCalls().some((filters) => filters?.preferRegionId !== undefined)).toBe(false);
-    expect(screen.getByText('내 지역 팀 매치를 먼저 보려면')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '지역 설정' }).getAttribute('href')).toBe('/my/settings/location');
+    expect(screen.getByText('내 주변 팀 매치를 보려면?')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '내 지역 설정하기' }).getAttribute('href')).toBe('/my/settings/location');
   });
 
   it('비로그인은 지금과 같고 안내도 없다', () => {

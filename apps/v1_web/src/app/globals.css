@@ -3580,14 +3580,12 @@ label.tm-btn:focus-within {
 
 /* [다크 전용] 다크에서 페이지 배경(--bg #121317)과 grey50(#1a1c22)의 명도차가 라이트보다
    훨씬 덜 읽히므로, 다크에서만 grey150(#20222a)으로 한 단계 더 진하게 둔다.
-   라이트는 main과 동일한 grey50. .tm-team-summary-bar 동일 구조. */
-:root.dark .tm-match-summary-row,
-:root.dark .tm-team-summary-bar {
+   라이트는 main과 동일한 grey50. */
+:root.dark .tm-match-summary-row {
   background: var(--grey150);
 }
 
-.tm-match-summary-row > *,
-.tm-team-summary-bar > * {
+.tm-match-summary-row > * {
   min-width: 0;
 }
 
@@ -3813,7 +3811,7 @@ label.tm-btn:focus-within {
 .tm-segmented-tabs,
 .tm-quick-grid,
 .tm-match-summary-row,
-.tm-team-summary-bar,
+.tm-team-card-corner-badge,
 .tm-weather-strip,
 .tm-player-card-progress,
 .tm-list-row,
@@ -5609,28 +5607,17 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 800;
 }
 
-.tm-team-summary-bar {
-  min-height: 44px;
-  border-radius: var(--radius-control);
-  background: var(--grey50); /* 페이지 배경(--bg) 위 한 단계 — main과 동일 */
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 12px;
-}
-
-/* 기본 정렬에서 내 지역 팀을 먼저 보여 준다는 한 줄 — 요약 바 바로 아래, 바와 같은 좌우 여백. */
+/* 기본 정렬에서 내 지역 팀을 먼저 보여 준다는 한 줄 — 위 종목 칩·카드와 같은 왼쪽 선에 맞춘다(좌우 여백 0). */
 .tm-list-region-notice {
   margin: var(--spacing-2) 0 0;
-  padding: 0 12px;
+  padding: 0;
   color: var(--text-muted);
-  /* 알약 옆 390 폭에서 문구가 두 줄로 접힐 때 어절 중간("보|여")이나 마지막 한 글자("요")로 끊기지 않게 한다. */
+  /* 390 폭에서 문구가 어절 중간("보|여")이나 마지막 한 글자("요")로 끊기지 않게 한다. */
   word-break: keep-all;
   text-wrap: pretty;
 }
 
-/* 활동 지역 설정을 권하는 줄 — 안내 글은 왼쪽, 알약 버튼은 오른쪽. 눈에 보이는 알약은 32px 이고,
+/* 활동 지역 설정을 권하는 줄 — 안내 글은 왼쪽, 파란 밑줄 링크는 오른쪽 끝. 눈에 보이는 글자는 캡션 크기이고,
    누르는 영역은 링크 전체(44px)라 터치 기준을 지킨다. */
 .tm-list-region-notice-action {
   display: flex;
@@ -5644,76 +5631,20 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   display: inline-flex;
   align-items: center;
   min-height: var(--spacing-11);
-  text-decoration: none;
-}
-
-.tm-list-region-notice-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1);
-  height: var(--spacing-8);
-  padding: 0 var(--spacing-3);
-  border-radius: var(--radius-pill);
-  background: var(--blue50);
+  /* 줄 높이가 44px 라 글자 줄이 위아래로 12px 늘어난다 — 안내 글과 한 줄을 이루도록 위아래 여백을 되돌린다. */
+  margin: calc(-1 * var(--spacing-3)) 0;
   color: var(--blue700);
-  font-size: var(--font-size-label);
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   white-space: nowrap;
 }
 
 .tm-list-region-notice-link:focus-visible {
   outline: 2px solid var(--blue500);
   outline-offset: 2px;
-  border-radius: var(--radius-pill);
-}
-
-.tm-team-summary-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: var(--spacing-2) var(--spacing-3);
-  min-width: 0;
-}
-
-.tm-team-summary-meta > * {
-  min-width: 0;
-}
-
-.tm-team-tablet-create {
-  display: none;
-  flex: 0 0 auto;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-/* Tablet list CTA sits beside scope and count. display:none also removes inactive
-   variants from keyboard focus, so each viewport has exactly one create action. */
-@media (min-width: 768px) and (max-width: 1023.98px) {
-  /* The CTA is inline at this width, so the shell's FAB reserve is unnecessary. */
-  .tm-scroll-area:has(.tm-team-tablet-create) {
-    --v1-shell-fab-clear-pad: var(--v1-shell-scroll-bottom-pad);
-  }
-
-  .tm-team-list:has(.tm-team-tablet-create) {
-    padding-bottom: 0;
-  }
-
-  .tm-team-summary-meta {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: var(--spacing-1);
-  }
-
-  .tm-team-mobile-create {
-    display: none !important;
-  }
-
-  .tm-team-tablet-create {
-    display: inline-flex;
-  }
+  border-radius: var(--radius-control);
 }
 
 .tm-section-row {
@@ -5747,6 +5678,19 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-card-compact {
   padding: 12px 16px;
   min-height: var(--tm-team-card-height);
+}
+
+/* 팀 목록 카드만 — 소개·일정 줄이 없는 카드도 높이는 그대로(min-height)이고, 이름·종목·인원과 로고는 카드 세로 가운데에 놓인다.
+   모서리 칩(.tm-team-card-corner-badge)의 기준점이기도 하다. 모집 카드(.tm-recruit-card)는 같은 compact 를 쓰지만 이 클래스가 없어 그대로다. */
+.tm-team-card-centered {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.tm-team-card-centered > .tm-team-card-row {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .tm-team-card:active {
@@ -5799,17 +5743,38 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   white-space: nowrap;
 }
 
-/* 활동 일정 줄 자리 — 내용이 없어도 한 줄 높이를 남겨 설명 유무와 상관없이 카드 높이를 같게 한다.
-   1lh 를 못 읽는 오래된 브라우저를 위해 em 값을 먼저 둔다. */
-.tm-team-card-activity-slot {
-  min-height: 1.5em;
-  min-height: 1lh;
+/* 상태 칩 — 이름 옆이 아니라 카드 오른쪽 위 모서리. 작게(11px)·옅은 배경 칩이고 점·테두리는 없다.
+   글자색은 보조 글자색(.tm-team-card-corner-badge 는 위 grey700 목록에 있어 AA 를 지킨다). */
+.tm-team-card-corner-badge {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 4px 8px;
+  border-radius: var(--radius-tight);
+  background: var(--grey50);
+  color: var(--text-muted);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.tm-team-card-status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+:root.dark .tm-team-card-corner-badge {
+  background: var(--grey150);
+}
+
+.tm-team-card-corner-badge-recruiting {
+  background: var(--blue50);
+  color: var(--blue700);
+}
+
+:root.dark .tm-team-card-corner-badge-recruiting {
+  background: var(--blue50);
+}
+
+/* 모서리 칩 자리를 이름이 침범하지 않게 비운다(칩 최대 폭 60px + 모서리 여백 12px − 카드 안쪽 여백 16px + 간격 8px). */
+.tm-team-card-name-with-badge {
+  padding-right: 64px;
 }
 
 /*
@@ -8998,20 +8963,12 @@ textarea.tm-chat-input-placeholder::placeholder {
     padding-right: 8px;
   }
 
-  .tm-match-summary-row,
-  .tm-team-summary-bar {
+  .tm-match-summary-row {
     align-items: flex-start;
     flex-direction: column;
     justify-content: center;
     gap: 4px;
     padding: 8px 12px;
-  }
-
-  .tm-team-summary-meta {
-    align-items: flex-start;
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: var(--spacing-1);
   }
 
   .tm-match-list-footer,

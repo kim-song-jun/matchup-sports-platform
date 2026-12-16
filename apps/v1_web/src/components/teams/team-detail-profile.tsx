@@ -113,7 +113,7 @@ export function TeamDetailHeader({
   return (
     <section ref={headerRef} className="tm-team-profile" aria-label="팀 정보">
       {/* 헤더 띠 — 사진 유무와 상관없이 같은 크기이고 종목 색은 쓰지 않는다(2026-12-16 사용자 확정).
-          사진이 있으면 사진 그대로(아래 25% 만 카드 면으로 번짐), 없으면 팀 로고를 조금만 번지게 깐다(아래 60% 번짐). */}
+          사진이 있으면 사진을 깔고(아래 60% 가 카드 면으로 번짐), 없으면 팀 로고를 조금만 번지게 깐다(아래 60% 번짐). */}
       {team.coverImageUrl ? (
         <div
           className="tm-team-profile-cover tm-team-profile-cover-photo"

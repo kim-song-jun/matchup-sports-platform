@@ -5892,7 +5892,9 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   pointer-events: none;
 }
 
-/* 사진 있음 — 사진은 그대로 두고 맨 아래 25% 만 번진다. */
+/* 사진 있음 — 위쪽 40% 는 사진 그대로, 40% 지점부터 카드 면으로 번진다(2026-12-17 사용자 확정 C-2).
+ * 팀 이름이 띠 아래쪽에 걸쳐 놓이므로 번짐이 25% 일 때는 단체 사진·밤 사진에서 이름이 사진 위에서 묻혔다.
+ * 글자 효과(후광·판)는 쓰지 않고 번짐 구간만 늘렸다 — 높이는 그대로다. */
 .tm-team-profile-cover-photo {
   background-size: cover;
   background-position: center;
@@ -5901,7 +5903,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 .tm-team-profile-cover-photo::after {
-  background: linear-gradient(to bottom, transparent 75%, var(--card-surface) 100%);
+  background: linear-gradient(to bottom, transparent 40%, var(--card-surface) 100%);
 }
 
 /* 사진 없음 — 팀 로고를 조금만(4px) 번지게 깔고 40% 지점부터 번진다. 로고가 아예 없으면(:empty) 중립 회색 면이다. */

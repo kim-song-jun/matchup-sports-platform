@@ -48,6 +48,7 @@ const TOOLBAR_BUTTON = 'tm-btn tm-btn-sm tm-btn-outline';
 
 /** Week heading such as '2주차 · 11/21 (토)~11/22 (일)', covering only the days with games; shared by the desktop column and the mobile week header. */
 export function leagueWeekHeading(column: LeagueBoardColumn): string {
+  if (column.key === 'unscheduled') return '시간 미정';
   const range = formatTournamentDateRangeShort(
     new Date(kstMidnightMs(column.firstGameDate)).toISOString(),
     new Date(kstMidnightMs(column.lastGameDate)).toISOString(),
@@ -320,7 +321,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
                       >
                         <span className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                           {/* 토·일에 나눠 치르는 주는 시각만으로 어느 날 경기인지 모른다 — 날짜를 같이 보인다. */}
-                          {`${column.multiDay ? formatTournamentDateTimeShort(node.startAt) : formatKstTime(node.startAt)} · ${node.placeName}`}
+                          {`${column.key === 'unscheduled' ? '시간 미정' : column.multiDay ? formatTournamentDateTimeShort(node.startAt) : formatKstTime(node.startAt)} · ${node.placeName}`}
                         </span>
                         <StatusChip chip={bracketNodeStateChip(node.state)} />
                       </button>

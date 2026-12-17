@@ -63,8 +63,9 @@ export function LeagueFixturePanel({
 
   const handleAssign = (slotId: string, value: string) => {
     const registrationId = value === '' ? null : value;
+    const peer = registrationId && slots.find(item => item.id !== slotId && item.kind === 'ENTRY' && item.registrationId === registrationId);
     assignSlot.mutate(
-      { slotId, registrationId },
+      { slotId, registrationId, ...(peer ? { swapSlotId: peer.id, expectedRegistrationId: slots.find(item => item.id === slotId)?.registrationId ?? null } : {}) },
       {
         onSuccess: () => showToast(registrationId === null ? '자리를 비웠어요.' : '팀을 넣었어요.', 'success'),
         onError: (error) => showToast(describeBracketCanvasError(error, '팀을 넣지 못했어요.'), 'error'),
@@ -82,7 +83,7 @@ export function LeagueFixturePanel({
       body = null;
     } else {
       const slotId = side.slotId;
-      const options = confirmed.filter((registration) => !placedIds.has(registration.id) || registration.id === side.registrationId);
+      const options = confirmed;
       body = (
         <select
           aria-label={`${SIDE_NAME[sideKey]} 팀 선택`}
@@ -95,7 +96,7 @@ export function LeagueFixturePanel({
           <option value="">비워 두기</option>
           {options.map((registration) => (
             <option key={registration.id} value={registration.id}>
-              {registration.teamName ?? registration.teamId}
+              {registration.teamName ?? registration.teamId}{placedIds.has(registration.id) && registration.id !== side.registrationId ? ' · 자리 교환' : ''}
             </option>
           ))}
         </select>
@@ -121,9 +122,9 @@ export function LeagueFixturePanel({
       );
     }
     const revision = game.latestRevision;
-    if (revision !== null && revision.state !== 'VOID') {
+    if (revision !== null) {
       return (
-        <BracketResultActions
+        <BracketResultActions league
           tournamentId={leagueId}
           fixtureId={node.fixtureId}
           game={game}
@@ -147,9 +148,6 @@ export function LeagueFixturePanel({
     if (!canWrite) return null;
     return (
       <div className="flex flex-col gap-2">
-        {revision !== null ? (
-          <p className="tm-text-caption" style={MUTED}>무효 처리된 결과예요. 점수를 다시 넣을 수 있어요.</p>
-        ) : null}
         <BracketQuickResultForm
           homeLabel={node.home.label}
           awayLabel={node.away.label}

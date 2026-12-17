@@ -264,6 +264,37 @@ export class LeagueMatchAdminController {
     return this.service.updateFixture(user, leagueId, teamMatchId, dto);
   }
 
+  @Post(':leagueId/fixtures/reset')
+  @HttpCode(200)
+  resetFixtures(
+    @CurrentUser() user: V1AuthUser,
+    @Param('leagueId', leagueIdPipe) leagueId: string,
+  ) {
+    return this.service.resetFixtures(user, leagueId);
+  }
+
+  @Post(':leagueId/fixtures/:teamMatchId/swap-pair/:otherId')
+  @HttpCode(200)
+  swapFixturePair(
+    @CurrentUser() user: V1AuthUser,
+    @Param('leagueId', leagueIdPipe) leagueId: string,
+    @Param('teamMatchId', teamMatchIdPipe) first: string,
+    @Param('otherId', teamMatchIdPipe) second: string,
+  ) {
+    return this.service.swapFixturePair(user, leagueId, first, second);
+  }
+
+  @Post(':leagueId/fixtures/:teamMatchId/swap-sides')
+  @HttpCode(200)
+  swapFixtureSides(
+    @CurrentUser() user: V1AuthUser,
+    @Param('leagueId', leagueIdPipe) leagueId: string,
+    @Param('teamMatchId', teamMatchIdPipe) teamMatchId: string,
+  ) {
+    return this.service.swapFixtureSides(user, leagueId, teamMatchId);
+  }
+
+
   // R12: 리그 대진 전용 취소. idempotent — 이미 cancelled면 alreadyProcessed: true.
   // POST :id/cancel 컨벤션(matches/mercenary/marketplace orders 전역 패턴)을 그대로 따른다.
   @Post(':leagueId/fixtures/:teamMatchId/cancel')

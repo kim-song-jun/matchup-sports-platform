@@ -418,6 +418,7 @@ export function useOfficializeResultRevision(gameId: string, tournamentId?: stri
 }
 
 export type VoidResultInput = {
+  resetToScheduled?: boolean;
   revisionId: string;
   expectedVersion: number;
   reason: string;
@@ -436,7 +437,7 @@ export function useVoidResultRevision(gameId: string, tournamentId?: string) {
     mutationFn: (input: VoidResultInput) =>
       postGameCommand<GameRevisionMutationResult>(
         `/games/${encodeURIComponent(gameId)}/result-revisions/${encodeURIComponent(input.revisionId)}/void`,
-        { expectedVersion: input.expectedVersion, reason: input.reason },
+        { expectedVersion: input.expectedVersion, reason: input.reason, ...(input.resetToScheduled ? { resetToScheduled: true } : {}) },
       ),
     onSuccess: () => invalidateGame(queryClient, gameId, tournamentId),
   });

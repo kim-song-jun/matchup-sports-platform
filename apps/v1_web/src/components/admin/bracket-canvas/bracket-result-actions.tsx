@@ -26,6 +26,7 @@ export type BracketResultActionsProps = {
   isKnockout: boolean;
   homeLabel: string;
   awayLabel: string;
+  league?: boolean;
   canWrite: boolean;
   showToast: (message: string, variant?: 'success' | 'error') => void;
 };
@@ -39,6 +40,7 @@ export function BracketResultActions({
   isKnockout,
   homeLabel,
   awayLabel,
+  league = false,
   canWrite,
   showToast,
 }: BracketResultActionsProps) {
@@ -111,7 +113,7 @@ export function BracketResultActions({
     setBusy(true);
     setModalError(null);
     try {
-      await voidRevision.mutateAsync({ revisionId: latest.id, expectedVersion: game.version, reason });
+      await voidRevision.mutateAsync({ ...(league ? { resetToScheduled: true } : {}), revisionId: latest.id, expectedVersion: game.version, reason });
       setStep('idle');
       showToast('결과를 무효로 처리했어요.', 'success');
     } catch (error) {
@@ -167,14 +169,14 @@ export function BracketResultActions({
         </>
       ) : null}
 
-      {!game.hasLiveRecords && canWrite && step === 'idle' ? (
-        isOfficial ? (
+      {(!game.hasLiveRecords || (league && latest.state === 'VOID')) && canWrite && step === 'idle' ? (
+        isOfficial || (league && latest.state === 'VOID') ? (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="md" disabled={revisionsQuery.isPending} onClick={() => setStep('form')}>
+            {isOfficial && <Button variant="outline" size="md" disabled={revisionsQuery.isPending} onClick={() => setStep('form')}>
               점수 고치기
-            </Button>
+            </Button>}
             <Button variant="outline" size="md" style={{ color: 'var(--red700)' }} onClick={() => { setModalError(null); setStep('void'); }}>
-              결과 무효
+              {isOfficial ? '결과 무효' : '시작 전으로 복구'}
             </Button>
           </div>
         ) : (
@@ -220,7 +222,8 @@ export function BracketResultActions({
       <ReasonModal
         open={step === 'void'}
         title="결과를 무효로 처리할까요?"
-        message="무효로 처리하면 이 경기의 공식 점수와 기록이 취소돼요. 사유를 남겨 주세요."
+        message={league ? '이전 기록을 보존하고 새 예정 경기로 교체해요.' : '무효로 처리하면 이 경기의 공식 점수와 기록이 취소돼요. 사유를 남겨 주세요.'}
+        confirmationText={league ? '결과 무효' : undefined}
         reasonLabel="무효 사유"
         confirmLabel="무효로 처리"
         tone="danger"

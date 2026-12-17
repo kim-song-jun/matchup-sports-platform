@@ -24,6 +24,9 @@ export function adminPushTargetLabel(target: 'user' | 'broadcast' | null): strin
  * 알 수 없는 코드는 raw 문자열을 그대로 반환해 감사 정밀도를 유지해요.
  */
 const ACTION_LABEL_MAP: Record<string, string> = {
+  'league_match.swap_fixture_pair': '리그 경기 팀 조합 교환',
+  'league_match.swap_fixture_sides': '리그 경기 홈·원정 맞바꿈',
+  'league_match.reset_fixtures': '리그 대진 초기화',
   // 회원 · 매치 · 팀
   'user.status.update': '회원 상태 변경',
   'user.delete': '회원 삭제',

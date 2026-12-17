@@ -11,6 +11,7 @@ export type ReasonModalProps = {
   open: boolean;
   title: string;
   message: string;
+  confirmationText?: string;
   reasonLabel?: string;
   confirmLabel?: string;
   cancelLabel?: string;
@@ -37,6 +38,7 @@ export function ReasonModal({
   open,
   title,
   message,
+  confirmationText,
   reasonLabel = '사유',
   confirmLabel = '확인',
   cancelLabel = '취소',
@@ -54,13 +56,15 @@ export function ReasonModal({
   const reasonInputRef = useRef<HTMLTextAreaElement>(null);
   const previousFocusRef = useRef<Element | null>(null);
   const [reason, setReason] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const trimmedReason = reason.trim();
-  const canSubmit = trimmedReason.length > 0 && !submitting;
+  const canSubmit = trimmedReason.length > 0 && !submitting && (!confirmationText || confirmation === confirmationText);
 
   useEffect(() => {
     if (open) {
       previousFocusRef.current = document.activeElement;
       setReason('');
+      setConfirmation('');
       const id = setTimeout(() => reasonInputRef.current?.focus(), 60);
       return () => clearTimeout(id);
     }
@@ -147,6 +151,13 @@ export function ReasonModal({
               placeholder="사유를 입력해 주세요"
             />
           </div>
+          {confirmationText && (
+            <label className="tm-text-label flex flex-col gap-2">
+              계속하려면 ‘{confirmationText}’를 입력해 주세요.
+              <input className="tm-input" autoComplete="off" value={confirmation} disabled={submitting}
+                onChange={event => setConfirmation(event.target.value)} />
+            </label>
+          )}
           {errorMessage ? (
             <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)', marginTop: 12 }}>
               {errorMessage}

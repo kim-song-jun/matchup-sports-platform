@@ -1025,7 +1025,7 @@ export default function LeagueMatchFixturesClient({
             ]}
           />
         </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
+        <label className="flex min-h-11 items-center gap-2 text-[length:var(--font-size-body-sm)]">
           <input type="checkbox" checked={unscheduled} onChange={event => setUnscheduled(event.target.checked)} />
           시간 미정 경기만 보기
         </label>
@@ -1056,8 +1056,8 @@ export default function LeagueMatchFixturesClient({
       </div>
       {canWrite && !leagueEnded && eligible.length > 0 && (
         <details className="mb-4">
-          <summary className="cursor-pointer py-3 text-sm font-semibold">대진 관리 · 팀 조합 교환</summary>
-          <p className="mb-3 text-sm">전체 일정에서 시작 전이고 결과가 없는 경기를 선택하세요.</p>
+          <summary className="cursor-pointer py-3 text-[length:var(--font-size-body-sm)] font-semibold">대진 관리 · 팀 조합 교환</summary>
+          <p className="mb-3 text-[length:var(--font-size-body-sm)]">전체 일정에서 시작 전이고 결과가 없는 경기를 선택하세요.</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <select aria-label="교환할 경기" className="tm-input min-w-0" value={first?.teamMatchId ?? ''} onChange={event => setFirstId(event.target.value)}>
               <option value="">교환할 경기 선택</option>

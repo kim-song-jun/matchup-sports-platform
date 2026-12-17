@@ -262,6 +262,20 @@ describe('LeagueFixtureDetailClient', () => {
     expect(screen.queryByRole('link', { name: /팀 상세로 이동/ })).toBeNull();
   });
 
+  it('배정됐지만 참가팀을 감추는 리그의 경기는 "미정"이 아니라 "비공개 팀"으로 읽힌다', () => {
+    mockLeague({
+      fixtures: [
+        { teamMatchId: 'fx-h', title: '3주차', homeTeamId: null, awayTeamId: null, homeAssigned: true, awayAssigned: true, startAt: '2026-09-15T10:00:00.000Z', placeName: '검증장', status: 'matched', homeScore: null, awayScore: null },
+      ],
+    });
+    mockViewer('none');
+    render(<LeagueFixtureDetailClient leagueId="lg-1" fixtureId="fx-h" />);
+
+    expect(screen.getAllByText('비공개 팀')).toHaveLength(2);
+    expect(screen.queryByText('홈팀 미정')).toBeNull();
+    expect(screen.queryByRole('link', { name: /팀 상세로 이동/ })).toBeNull();
+  });
+
   it('예정 경기: 양팀 실명·순위·전적과 경기 칩 "예정"을 보여주고, 리그명은 리그 상세로 링크한다', () => {
     mockLeague();
     mockViewer('none');

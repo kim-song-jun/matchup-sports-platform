@@ -253,6 +253,7 @@ export function LeagueScheduleBoard({ leagueId, fixtures, slots, teams, canWrite
       title: '일정을 초기화할까요?',
       message: '만들어진 모든 경기와 배정 자리가 지워져요. 아직 시작하지 않은 경기만 초기화할 수 있어요.',
       confirmLabel: '초기화',
+      confirmationText: '초기화한다',
       tone: 'danger',
     });
     if (!ok) return;

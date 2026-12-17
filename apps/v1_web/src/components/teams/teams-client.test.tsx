@@ -36,12 +36,6 @@ const teamApiMocks = vi.hoisted(() => ({
   // 값을 돌려줄 때 tsc가 undefined 할당으로 잡는다(다른 훅 목들과 같은 형태로 맞춘다).
   useV1LeagueMatches: vi.fn(),
   useV1TeamCompetitionEntries: vi.fn(() => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() })),
-  // 회비 탭 — 시작 전 팀장 화면(시작 안내).
-  useV1TeamDues: vi.fn(() => ({
-    isPending: false,
-    isError: false,
-    data: { teamId: 'team-1', started: false, membershipFee: 20000, setting: null, viewer: { role: 'owner', isTreasurer: false, canStart: true, canManage: false } },
-  })),
   // 비회원 "참가 중인 경기 > 대회" 탭(GET /tournaments?kind=tournament&teamId=).
   useV1Tournaments: vi.fn(() => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() })),
   useV1TeamMembers: vi.fn(),
@@ -628,7 +622,7 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(within(mobile).getByRole('tab', { name: '일정' })).toHaveAttribute('aria-selected', 'true');
     expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.stringContaining('tab=schedule'));
     await user.click(within(mobile).getByRole('tab', { name: '회비' }));
-    expect(within(mobile).getByRole('link', { name: '회비 관리 시작하기' })).toHaveAttribute('href', '/teams/team-1/dues/start');
+    expect(within(mobile).getByText('월 회비')).toBeInTheDocument();
     // 처음 탭(정보)으로 돌아오면 주소에서 탭을 지운다.
     await user.click(within(mobile).getByRole('tab', { name: '정보' }));
     expect(replaceState).toHaveBeenLastCalledWith(expect.anything(), '', expect.not.stringContaining('tab='));
@@ -1360,8 +1354,8 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
       const chips = container.querySelectorAll('.tm-team-profile-chip-alert');
       expect(chips.length).toBe(2);
       chips.forEach((chip) => {
-        expect(chip).toHaveTextContent('정원 마감');
-        expect(chip).toHaveClass('tm-badge-orange');
+        expect(chip).toHaveTextContent('#정원마감');
+        expect(chip).not.toHaveClass('tm-badge'); // 배지가 아니라 주황 #해시태그 글자
       });
     });
 
@@ -1389,7 +1383,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
       expect(screen.queryByText('정원이 다 찼어요.')).toBeNull();
     });
 
-    it('모집 마감이 정원보다 앞선다 — 칩은 [모집 마감](주황), 정원 안내 한 줄은 없다', () => {
+    it('모집 마감이 정원보다 앞선다 — 칩은 [#모집마감](주황 글씨), 정원 안내 한 줄은 없다', () => {
       signedIn();
       const detail = fullDetail({ joinPolicy: 'closed' });
       teamApiMocks.useV1TeamDetail.mockReturnValue({
@@ -1401,7 +1395,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
 
       const { container } = render(<TeamDetailPageClient teamId="team-1" />);
 
-      expect(container.querySelector('.tm-team-profile-chip-alert')).toHaveTextContent('모집 마감');
+      expect(container.querySelector('.tm-team-profile-chip-alert')).toHaveTextContent('#모집마감');
       expect(screen.queryByRole('button', { name: '정원 마감' })).toBeNull();
       expect(screen.queryByText('정원이 다 찼어요.')).toBeNull();
     });

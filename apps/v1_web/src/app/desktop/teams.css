@@ -58,15 +58,6 @@
     border-radius: var(--radius-control);
   }
 
-  /* Summary bar: keep single row */
-  .tm-team-summary-bar {
-    flex-direction: row;
-    align-items: center;
-    gap: 12px;
-    padding: 0 12px;
-    margin-top: 4px;
-  }
-
   /* Desktop page header: title + inline "팀 만들기" CTA */
   .tm-team-desktop-header {
     display: flex;
@@ -247,8 +238,9 @@
     margin-bottom: var(--spacing-2);
   }
 
+  /* 헤더 띠는 사진이 있든 없든 같은 높이다(2026-12-16 사용자 확정 — 모바일 152px, 데스크톱 176px). */
   .tm-team-detail-desktop-main .tm-team-profile-cover {
-    height: 120px;
+    height: 176px;
   }
 
   /* 참가 중인 경기 카드는 넓은 본문에서 2열로 놓는다. */
@@ -294,8 +286,7 @@
     align-items: center;
   }
 
-  .tm-team-detail-desktop-main .tm-team-profile-cover,
-  .tm-team-detail-desktop-main .tm-team-profile-banner {
+  .tm-team-detail-desktop-main .tm-team-profile-cover {
     grid-column: 1 / -1;
   }
 

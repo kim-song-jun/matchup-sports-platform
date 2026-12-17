@@ -43,6 +43,43 @@ class UnparsableSqlError extends Error {}
 // the gate exists to catch does not apply. Keep this list SHORT: every entry
 // weakens the gate for exactly one (file, statement) pair and nothing else.
 const REVIEWED_NON_ADDITIVE = [
+  // --- team dues removal (2026-12-16) ------------------------------------------
+  {
+    file: "apps/v1_api/prisma/migrations/20261216090000_v1_drop_team_dues/migration.sql",
+    statement: "DO $$ DECLARE bill_count bigint; charge_count bigint; setting_count bigint; BEGIN IF to_regclass('public.v1_team_dues_settings') IS NULL THEN RAISE NOTICE 'team-dues-drop: tables already gone, skipping'; RETURN; END IF; EXECUTE 'SELECT count(*) FROM v1_team_dues_settings' INTO setting_count; IF to_regclass('public.v1_team_dues_bills') IS NOT NULL THEN EXECUTE 'SELECT count(*) FROM v1_team_dues_bills' INTO bill_count; EXECUTE 'SELECT count(*) FROM v1_team_dues_charges' INTO charge_count; END IF; RAISE NOTICE 'team-dues-drop: settings = %, charges = %, bills = %', setting_count, charge_count, bill_count; END $$",
+    reason:
+      "Removes team dues management (dues PR 1 and 2), which the product owner decided to drop on 2026-12-16. The same change removes the dues API routes, service, notifications and the payment/board screens, so NO code reads or writes these tables: `git grep -i -E \"TeamDues|team_dues\" -- apps` returns only the migrations that created them, this migration and schema-hash binding comments. The tables only ever existed on dev/alpha -- the migrations that created them have never reached main, so on production the create and this drop apply in the same release and the running production code never knew the tables. On alpha, prisma migrate deploy runs before containers are recreated, so for those seconds the old container's dues tab requests can fail; that is the screen being removed, and accepted. Every statement is IF EXISTS, so a hand re-run is a no-op. Team info membership_fee on v1_teams is untouched. Read-only accounting: counts the settings/charges/bills rows about to be destroyed and RAISE NOTICEs them into the migration log, returning early if the tables are already gone. Nothing is written. Reviewed 2026-12-16.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261216090000_v1_drop_team_dues/migration.sql",
+    statement: "DROP TABLE IF EXISTS \"v1_team_dues_bills\"",
+    reason:
+      "Removes team dues management (dues PR 1 and 2), which the product owner decided to drop on 2026-12-16. The same change removes the dues API routes, service, notifications and the payment/board screens, so NO code reads or writes these tables: `git grep -i -E \"TeamDues|team_dues\" -- apps` returns only the migrations that created them, this migration and schema-hash binding comments. The tables only ever existed on dev/alpha -- the migrations that created them have never reached main, so on production the create and this drop apply in the same release and the running production code never knew the tables. On alpha, prisma migrate deploy runs before containers are recreated, so for those seconds the old container's dues tab requests can fail; that is the screen being removed, and accepted. Every statement is IF EXISTS, so a hand re-run is a no-op. Team info membership_fee on v1_teams is untouched. Drops the per-member payment rows first because they reference v1_team_dues_charges. Their FKs to v1_users go with the table. Reviewed 2026-12-16.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261216090000_v1_drop_team_dues/migration.sql",
+    statement: "DROP TABLE IF EXISTS \"v1_team_dues_charges\"",
+    reason:
+      "Removes team dues management (dues PR 1 and 2), which the product owner decided to drop on 2026-12-16. The same change removes the dues API routes, service, notifications and the payment/board screens, so NO code reads or writes these tables: `git grep -i -E \"TeamDues|team_dues\" -- apps` returns only the migrations that created them, this migration and schema-hash binding comments. The tables only ever existed on dev/alpha -- the migrations that created them have never reached main, so on production the create and this drop apply in the same release and the running production code never knew the tables. On alpha, prisma migrate deploy runs before containers are recreated, so for those seconds the old container's dues tab requests can fail; that is the screen being removed, and accepted. Every statement is IF EXISTS, so a hand re-run is a no-op. Team info membership_fee on v1_teams is untouched. Drops the monthly charge rows after the bills that referenced them. Its FK to v1_teams goes with the table. Reviewed 2026-12-16.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261216090000_v1_drop_team_dues/migration.sql",
+    statement: "DROP TABLE IF EXISTS \"v1_team_dues_settings\"",
+    reason:
+      "Removes team dues management (dues PR 1 and 2), which the product owner decided to drop on 2026-12-16. The same change removes the dues API routes, service, notifications and the payment/board screens, so NO code reads or writes these tables: `git grep -i -E \"TeamDues|team_dues\" -- apps` returns only the migrations that created them, this migration and schema-hash binding comments. The tables only ever existed on dev/alpha -- the migrations that created them have never reached main, so on production the create and this drop apply in the same release and the running production code never knew the tables. On alpha, prisma migrate deploy runs before containers are recreated, so for those seconds the old container's dues tab requests can fail; that is the screen being removed, and accepted. Every statement is IF EXISTS, so a hand re-run is a no-op. Team info membership_fee on v1_teams is untouched. Drops the per-team dues settings (amount, due day, account, treasurer). Its FKs to v1_teams and v1_users go with the table; nothing references it. Reviewed 2026-12-16.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261216090000_v1_drop_team_dues/migration.sql",
+    statement: "DROP TYPE IF EXISTS \"V1TeamDuesBillStatus\"",
+    reason:
+      "Removes team dues management (dues PR 1 and 2), which the product owner decided to drop on 2026-12-16. The same change removes the dues API routes, service, notifications and the payment/board screens, so NO code reads or writes these tables: `git grep -i -E \"TeamDues|team_dues\" -- apps` returns only the migrations that created them, this migration and schema-hash binding comments. The tables only ever existed on dev/alpha -- the migrations that created them have never reached main, so on production the create and this drop apply in the same release and the running production code never knew the tables. On alpha, prisma migrate deploy runs before containers are recreated, so for those seconds the old container's dues tab requests can fail; that is the screen being removed, and accepted. Every statement is IF EXISTS, so a hand re-run is a no-op. Team info membership_fee on v1_teams is untouched. Enum used only by the dropped v1_team_dues_bills.status column. Reviewed 2026-12-16.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261216090000_v1_drop_team_dues/migration.sql",
+    statement: "DROP TYPE IF EXISTS \"V1TeamDuesChargeKind\"",
+    reason:
+      "Removes team dues management (dues PR 1 and 2), which the product owner decided to drop on 2026-12-16. The same change removes the dues API routes, service, notifications and the payment/board screens, so NO code reads or writes these tables: `git grep -i -E \"TeamDues|team_dues\" -- apps` returns only the migrations that created them, this migration and schema-hash binding comments. The tables only ever existed on dev/alpha -- the migrations that created them have never reached main, so on production the create and this drop apply in the same release and the running production code never knew the tables. On alpha, prisma migrate deploy runs before containers are recreated, so for those seconds the old container's dues tab requests can fail; that is the screen being removed, and accepted. Every statement is IF EXISTS, so a hand re-run is a no-op. Team info membership_fee on v1_teams is untouched. Enum used only by the dropped v1_team_dues_charges.kind column. Reviewed 2026-12-16.",
+  },
   {
     file: "apps/v1_api/prisma/migrations/20261210130000_error_log_request_samples/migration.sql",
     statement: "CREATE TRIGGER v1_error_request_samples BEFORE UPDATE OF request_samples ON v1_error_logs FOR EACH ROW EXECUTE FUNCTION v1_merge_error_request_samples()",

@@ -63,7 +63,7 @@ import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailabili
 import { buildTeamRecruitCard, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
 import { INVITE_MESSAGE_MAX_LENGTH, TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
-import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel } from './teams.types';
+import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel, TeamShareResult } from './teams.types';
 import { getTeamDetailViewModel, getTeamListViewModel, getTeamMembersViewModel, getTeamStateViewModel } from './teams.view-model';
 import {
   buildTeamHref as buildBaseTeamHref,
@@ -1262,9 +1262,7 @@ function buildTeamFilterSheet(
   const regionNotice: NonNullable<TeamListViewModel['filterSheet']>['regionNotice'] =
     myRegion.status === 'ready'
       ? { text: `설정한 활동 지역(${myRegion.savedName})을 시/도 단위로 보여 줘요`, link: { label: '바꾸기', href: LOCATION_SETTINGS_HREF } }
-      : myRegion.status === 'none'
-        ? { text: '활동 지역을 정해 두면 여기서 한 번에 골라요', link: { label: '활동 지역 설정하기 ›', href: LOCATION_SETTINGS_HREF } }
-        : undefined;
+      : undefined; // 미설정 안내는 목록 머리의 「내 지역 설정하기」가 맡는다(2026-12).
 
   return {
     open,
@@ -1610,23 +1608,24 @@ function toMemberModel(
   };
 }
 
-async function shareTeam(team: V1TeamDetail) {
+async function shareTeam(team: V1TeamDetail): Promise<TeamShareResult> {
   const title = team.name;
   const path = teamSharePath(team.teamId);
   const url = typeof window === 'undefined' ? path : new URL(path, window.location.origin).toString();
 
   if (typeof navigator !== 'undefined' && navigator.share) {
     try {
-      await navigator.share({ title, url });
+      await navigator.share({ title, text: `${title} 팀에 가입 신청해 보세요`, url });
     } catch (err) {
       // AbortError: user dismissed the native share sheet — not an error
-      if (err instanceof Error && err.name === 'AbortError') return;
+      if (err instanceof Error && err.name === 'AbortError') return 'cancelled';
       throw err;
     }
-    return;
+    return 'shared';
   }
 
   await navigator.clipboard?.writeText(url);
+  return 'copied';
 }
 
 function toRequestModel(

@@ -757,7 +757,7 @@ describe('틴트 지면 위 보조 텍스트 대비 — grey600 은 흰 배경�
     '.tm-segmented-tabs',
     '.tm-quick-grid',
     '.tm-match-summary-row',
-    '.tm-team-summary-bar',
+    '.tm-team-card-corner-badge',
     '.tm-weather-strip',
     '.tm-player-card-progress',
     '.tm-list-row',

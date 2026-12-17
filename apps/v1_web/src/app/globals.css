@@ -3580,14 +3580,12 @@ label.tm-btn:focus-within {
 
 /* [다크 전용] 다크에서 페이지 배경(--bg #121317)과 grey50(#1a1c22)의 명도차가 라이트보다
    훨씬 덜 읽히므로, 다크에서만 grey150(#20222a)으로 한 단계 더 진하게 둔다.
-   라이트는 main과 동일한 grey50. .tm-team-summary-bar 동일 구조. */
-:root.dark .tm-match-summary-row,
-:root.dark .tm-team-summary-bar {
+   라이트는 main과 동일한 grey50. */
+:root.dark .tm-match-summary-row {
   background: var(--grey150);
 }
 
-.tm-match-summary-row > *,
-.tm-team-summary-bar > * {
+.tm-match-summary-row > * {
   min-width: 0;
 }
 
@@ -3813,7 +3811,7 @@ label.tm-btn:focus-within {
 .tm-segmented-tabs,
 .tm-quick-grid,
 .tm-match-summary-row,
-.tm-team-summary-bar,
+.tm-team-card-corner-badge,
 .tm-weather-strip,
 .tm-player-card-progress,
 .tm-list-row,
@@ -5259,11 +5257,14 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-bottom: 16px;
 }
 
+/* 키보드 포커스 링이 가로 스크롤 영역에 잘리지 않게 사방 4px 안쪽 여백을 두고 같은 만큼 바깥 여백을 당긴다 —
+ * 칩이 놓이는 자리와 폭은 그대로다(.tm-recruit-strip-row 와 같은 처리, 2026-12-17). */
 .tm-my-team-row {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding: 8px 0 2px;
+  padding: 4px;
+  margin: 4px -4px -2px;
   scrollbar-width: none;
 }
 
@@ -5293,7 +5294,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   flex-basis: 100%;
 }
 
-/* 팀원 모집 중 — /teams 가로 줄(내 팀 칩과 같은 크기)과 /teams/recruiting 목록 카드. */
+/* 팀원 모집 중 — /teams 가로 줄(작은 세로 타일)과 /teams/recruiting 목록 카드. */
 .tm-recruit-strip-head {
   display: flex;
   align-items: center;
@@ -5317,6 +5318,129 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 
 .tm-recruit-strip-sub {
   margin: -8px 0 0;
+}
+
+/* 가로 줄 타일은 모든 폭에서 136px 고정이다 — 목록 카드 크기를 따라 늘리면 팀이 하나일 때 칸이 너무 커졌다(2026-12-16 사용자 피드백). */
+/* 키보드 포커스 링(2px + 간격 2px)이 가로 스크롤 영역에 잘리지 않게 사방 4px 안쪽 여백을 두고,
+ * 같은 만큼 바깥 여백을 당겨 타일이 놓이는 자리는 그대로 둔다(2026-12-17 alpha에서 아래·왼쪽이 잘린 것 확인). */
+.tm-recruit-strip-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px;
+  margin: 4px -4px -2px;
+  scrollbar-width: none;
+}
+
+.tm-recruit-strip-row::-webkit-scrollbar {
+  display: none;
+}
+
+.tm-recruit-tile {
+  /* 번짐 배경의 아래 끝이 타일 면 색으로 이어지게 면 색을 변수로 둔다(호버 때 같이 바뀐다). */
+  --tm-recruit-tile-surface: var(--card-surface);
+  position: relative;
+  overflow: hidden;
+  flex: 0 0 136px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-container);
+  background: var(--tm-recruit-tile-surface);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+@media (hover: hover) {
+  .tm-recruit-tile:hover {
+    --tm-recruit-tile-surface: var(--blue50);
+    border-color: var(--blue100);
+  }
+}
+
+/* 윗부분 60px 에 팀 로고를 크게 흐리게 깔고 아래로 타일 면 색에 번진다(2026-12-17 사용자 선택 A안).
+ * 로고가 없으면 그리지 않는다. 글자·로고는 아래에서 position: relative 를 줘 문서 순서로 번짐 위에 그린다 —
+ * z-index 는 쓰지 않는다(팀 상세 헤더 .tm-team-profile-main 과 같은 방식). */
+.tm-recruit-tile-wash {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 60px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tm-recruit-tile-wash-img {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(18px) saturate(1.4);
+  opacity: 0.55;
+  transform: scale(1.6);
+}
+
+.tm-recruit-tile-wash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 30%, var(--tm-recruit-tile-surface) 100%);
+}
+
+.tm-recruit-tile-top,
+.tm-recruit-tile-name,
+.tm-recruit-tile-pos {
+  position: relative;
+}
+
+.tm-recruit-tile-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.tm-recruit-tile-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.tm-badge.tm-recruit-tile-badge {
+  min-height: 20px;
+}
+
+.tm-recruit-tile-name,
+.tm-recruit-tile-pos-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-recruit-tile-name {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.tm-recruit-tile-pos {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-body);
+  font-weight: 600;
+}
+
+.tm-recruit-tile-pos-icon {
+  flex: none;
+  color: var(--blue500);
 }
 
 .tm-recruit-card {
@@ -5609,28 +5733,17 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 800;
 }
 
-.tm-team-summary-bar {
-  min-height: 44px;
-  border-radius: var(--radius-control);
-  background: var(--grey50); /* 페이지 배경(--bg) 위 한 단계 — main과 동일 */
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 12px;
-}
-
-/* 기본 정렬에서 내 지역 팀을 먼저 보여 준다는 한 줄 — 요약 바 바로 아래, 바와 같은 좌우 여백. */
+/* 기본 정렬에서 내 지역 팀을 먼저 보여 준다는 한 줄 — 위 종목 칩·카드와 같은 왼쪽 선에 맞춘다(좌우 여백 0). */
 .tm-list-region-notice {
   margin: var(--spacing-2) 0 0;
-  padding: 0 12px;
+  padding: 0;
   color: var(--text-muted);
-  /* 알약 옆 390 폭에서 문구가 두 줄로 접힐 때 어절 중간("보|여")이나 마지막 한 글자("요")로 끊기지 않게 한다. */
+  /* 390 폭에서 문구가 어절 중간("보|여")이나 마지막 한 글자("요")로 끊기지 않게 한다. */
   word-break: keep-all;
   text-wrap: pretty;
 }
 
-/* 활동 지역 설정을 권하는 줄 — 안내 글은 왼쪽, 알약 버튼은 오른쪽. 눈에 보이는 알약은 32px 이고,
+/* 활동 지역 설정을 권하는 줄 — 안내 글은 왼쪽, 파란 밑줄 링크는 오른쪽 끝. 눈에 보이는 글자는 캡션 크기이고,
    누르는 영역은 링크 전체(44px)라 터치 기준을 지킨다. */
 .tm-list-region-notice-action {
   display: flex;
@@ -5644,76 +5757,20 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   display: inline-flex;
   align-items: center;
   min-height: var(--spacing-11);
-  text-decoration: none;
-}
-
-.tm-list-region-notice-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-1);
-  height: var(--spacing-8);
-  padding: 0 var(--spacing-3);
-  border-radius: var(--radius-pill);
-  background: var(--blue50);
+  /* 줄 높이가 44px 라 글자 줄이 위아래로 12px 늘어난다 — 안내 글과 한 줄을 이루도록 위아래 여백을 되돌린다. */
+  margin: calc(-1 * var(--spacing-3)) 0;
   color: var(--blue700);
-  font-size: var(--font-size-label);
-  font-weight: 700;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   white-space: nowrap;
 }
 
 .tm-list-region-notice-link:focus-visible {
   outline: 2px solid var(--blue500);
   outline-offset: 2px;
-  border-radius: var(--radius-pill);
-}
-
-.tm-team-summary-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  gap: var(--spacing-2) var(--spacing-3);
-  min-width: 0;
-}
-
-.tm-team-summary-meta > * {
-  min-width: 0;
-}
-
-.tm-team-tablet-create {
-  display: none;
-  flex: 0 0 auto;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
-/* Tablet list CTA sits beside scope and count. display:none also removes inactive
-   variants from keyboard focus, so each viewport has exactly one create action. */
-@media (min-width: 768px) and (max-width: 1023.98px) {
-  /* The CTA is inline at this width, so the shell's FAB reserve is unnecessary. */
-  .tm-scroll-area:has(.tm-team-tablet-create) {
-    --v1-shell-fab-clear-pad: var(--v1-shell-scroll-bottom-pad);
-  }
-
-  .tm-team-list:has(.tm-team-tablet-create) {
-    padding-bottom: 0;
-  }
-
-  .tm-team-summary-meta {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    gap: var(--spacing-1);
-  }
-
-  .tm-team-mobile-create {
-    display: none !important;
-  }
-
-  .tm-team-tablet-create {
-    display: inline-flex;
-  }
+  border-radius: var(--radius-control);
 }
 
 .tm-section-row {
@@ -5747,6 +5804,19 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-card-compact {
   padding: 12px 16px;
   min-height: var(--tm-team-card-height);
+}
+
+/* 팀 목록 카드만 — 소개·일정 줄이 없는 카드도 높이는 그대로(min-height)이고, 이름·종목·인원과 로고는 카드 세로 가운데에 놓인다.
+   모서리 칩(.tm-team-card-corner-badge)의 기준점이기도 하다. 모집 카드(.tm-recruit-card)는 같은 compact 를 쓰지만 이 클래스가 없어 그대로다. */
+.tm-team-card-centered {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.tm-team-card-centered > .tm-team-card-row {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .tm-team-card:active {
@@ -5799,17 +5869,38 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   white-space: nowrap;
 }
 
-/* 활동 일정 줄 자리 — 내용이 없어도 한 줄 높이를 남겨 설명 유무와 상관없이 카드 높이를 같게 한다.
-   1lh 를 못 읽는 오래된 브라우저를 위해 em 값을 먼저 둔다. */
-.tm-team-card-activity-slot {
-  min-height: 1.5em;
-  min-height: 1lh;
+/* 상태 칩 — 이름 옆이 아니라 카드 오른쪽 위 모서리. 작게(11px)·옅은 배경 칩이고 점·테두리는 없다.
+   글자색은 보조 글자색(.tm-team-card-corner-badge 는 위 grey700 목록에 있어 AA 를 지킨다). */
+.tm-team-card-corner-badge {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 4px 8px;
+  border-radius: var(--radius-tight);
+  background: var(--grey50);
+  color: var(--text-muted);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 
-.tm-team-card-status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+:root.dark .tm-team-card-corner-badge {
+  background: var(--grey150);
+}
+
+.tm-team-card-corner-badge-recruiting {
+  background: var(--blue50);
+  color: var(--blue700);
+}
+
+:root.dark .tm-team-card-corner-badge-recruiting {
+  background: var(--blue50);
+}
+
+/* 모서리 칩 자리를 이름이 침범하지 않게 비운다(칩 최대 폭 60px + 모서리 여백 12px − 카드 안쪽 여백 16px + 간격 8px). */
+.tm-team-card-name-with-badge {
+  padding-right: 64px;
 }
 
 /*
@@ -5839,34 +5930,81 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   overflow: hidden;
 }
 
+/* 헤더 띠 — 사진이 있든 없든 같은 높이다(모바일 152px, 데스크톱 176px — desktop/teams.css).
+ * 종목 색은 쓰지 않는다(2026-12-16 사용자 확정). 아래쪽이 ::after 로 카드 면에 번져 로고가 걸친 자리가 자연스럽다. */
 .tm-team-profile-cover {
-  height: 96px;
+  position: relative;
+  height: 152px;
+  overflow: hidden;
+  background-color: var(--card-surface);
+}
+
+.tm-team-profile-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* 사진 있음 — 위쪽 40% 는 사진 그대로, 40% 지점부터 카드 면으로 번진다(2026-12-17 사용자 확정 C-2).
+ * 팀 이름이 띠 아래쪽에 걸쳐 놓이므로 번짐이 25% 일 때는 단체 사진·밤 사진에서 이름이 사진 위에서 묻혔다.
+ * 글자 효과(후광·판)는 쓰지 않고 번짐 구간만 늘렸다 — 높이는 그대로다. */
+.tm-team-profile-cover-photo {
   background-size: cover;
   background-position: center;
+  /* 사진이 오기 전 자리 색 */
   background-color: var(--grey100);
 }
 
-/* 커버 사진이 없을 때의 종목 색 배너(배경은 인라인 그라디언트 — team-detail-profile.tsx sportBannerGradient). */
-.tm-team-profile-banner {
-  height: 64px;
+.tm-team-profile-cover-photo::after {
+  background: linear-gradient(to bottom, transparent 40%, var(--card-surface) 100%);
+}
+
+/* 사진 없음 — 팀 로고를 조금만(4px) 번지게 깔고 40% 지점부터 번진다. 로고가 아예 없으면(:empty) 중립 회색 면이다. */
+.tm-team-profile-cover-logo:empty {
+  background-color: var(--grey100);
+}
+
+.tm-team-profile-cover-blur {
+  position: absolute;
+  inset: -40px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(4px) saturate(1.4);
+  opacity: 0.42;
+  transform: scale(1.1);
+}
+
+.dark .tm-team-profile-cover-blur {
+  opacity: 0.34;
+}
+
+.tm-team-profile-cover-logo::after {
+  background: linear-gradient(to bottom, transparent 40%, var(--card-surface) 100%);
 }
 
 .tm-team-profile-main {
-  /* 카드 안쪽 여백은 16px 로 통일한다(DESIGN.md §2.1). */
-  padding: var(--spacing-4) var(--spacing-4) 0;
+  /* 헤더 띠(.tm-team-profile-cover)가 position: relative 이고 아래쪽을 ::after 로 번지게 덮는다. 위치 지정이 없는 요소는
+   * 위치 지정된 요소 밑에 깔려, 띠에 걸친 로고·이름이 번짐에 가려 흐려진다 — 문서 순서로 띠 위에 그려지게 relative 를 둔다.
+   * z-index 는 주지 않는다(쌓임 맥락이 생기면 ⋯ 메뉴 바텀시트가 갇힌다 — .tm-team-profile-corner 주석). */
+  position: relative;
+  /* 카드 안쪽 여백은 16px 로 통일한다(DESIGN.md §2.1). 아래 4px + 숫자 칸 위 12px = 로고·이름 묶음과 숫자 칸 사이 16px. */
+  padding: var(--spacing-4) var(--spacing-4) var(--spacing-1);
 }
 
+/* 로고와 이름 묶음(팀명·종목·지역·해시태그)이 세로 가운데로 놓인다(2026-12-16 사용자 확정 B안).
+ * 위쪽 여백 16px 에 -40px 를 더해 로고가 헤더 띠에 24px 걸친다. */
 .tm-team-profile-identity {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--spacing-4);
+  margin-top: -40px;
 }
 
-/* 로고는 배너(사진·종목 색)에 반쯤 걸친다. 카드 지면색 링으로 배너와 떼어 낸다 — 다크에서도 지면색을 따른다. */
+/* 로고는 헤더 띠(사진·로고 번짐)에 반쯤 걸친다. 카드 지면색 링으로 띠와 떼어 낸다 — 다크에서도 지면색을 따른다. */
 .tm-team-profile-logo {
   flex: none;
   display: inline-flex;
-  margin-top: -40px;
   border-radius: var(--radius-hero);
   background: var(--card-surface);
   box-shadow: 0 0 0 3px var(--card-surface);
@@ -5875,7 +6013,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-profile-text {
   flex: 1;
   min-width: 0;
-  padding-top: var(--spacing-1);
 }
 
 .tm-team-profile-name {
@@ -5884,7 +6021,18 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 700;
   line-height: 1.25;
   color: var(--text-strong);
-  /* 넘치면 띄어쓰기에서 먼저 나눈다('수용 테스트팀1' → '수용 / 테스트팀1'). 띄어쓰기 없이 긴 이름만 글자 사이에서 끊는다. */
+  /* 이름은 두 줄까지이고 로고 높이(72px)를 넘지 않는다 — 안 들어가면 FitTextLines 가 글자 크기를 줄여 맞춘다(2026-12-17). */
+}
+
+/* FitTextLines — 줄 수 제한(기본 두 줄, 실제 값은 컴포넌트가 -webkit-line-clamp 로 넣는다). 최소 크기까지 줄여도 넘치는 글자만 …로 자른다.
+ * 넘치면 띄어쓰기에서 먼저 나누고('수용 테스트팀1' → '수용 / 테스트팀1'), 띄어쓰기 없이 긴 이름만 글자 사이에서 끊는다.
+ * 맞추기 전(서버 렌더 직후)에도 두 줄을 넘지 않게 기본값을 둔다. */
+.tm-fit-lines {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
@@ -5913,10 +6061,27 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-profile-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-2);
-  margin: var(--spacing-4) 0 0;
+  gap: var(--spacing-1) var(--spacing-3);
+  margin: var(--spacing-2) 0 0;
   padding: 0;
   list-style: none;
+}
+
+/* #해시태그 글자 — 배지(바탕·테두리)가 아니다. 신생팀은 파랑, 주의(모집·정원 마감)는 주황 굵은 글씨. */
+.tm-team-profile-chip {
+  font-size: var(--font-size-label);
+  font-weight: 600;
+  color: var(--text-caption);
+}
+
+.tm-team-profile-chip-badge {
+  font-weight: 700;
+  color: var(--blue700);
+}
+
+.tm-team-profile-chip-alert {
+  font-weight: 700;
+  color: var(--orange700);
 }
 
 .tm-team-profile-stats {
@@ -6770,513 +6935,26 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   }
 }
 
-/* 회비 탭(시작 전·회비 정보)과 회비 관리 시작 폼 — 2026-12-07 사용자 확정 시안. */
-.tm-team-dues-card {
+.tm-team-fee-card {
   display: grid;
-  gap: var(--spacing-4);
+  gap: var(--spacing-1);
   padding: var(--spacing-5);
 }
 
-.tm-team-dues-rows {
-  display: grid;
-  margin: 0;
-}
-
-.tm-team-dues-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-3);
-  min-height: var(--spacing-11);
-  padding: var(--spacing-3) 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.tm-team-dues-row dt {
-  flex: none;
-  font-size: var(--font-size-body);
-  color: var(--text-caption);
-}
-
-.tm-team-dues-row dd {
-  margin: 0;
-  min-width: 0;
-  font-size: var(--font-size-input);
-  font-weight: 600;
+.tm-team-fee-value {
+  font-size: var(--font-size-heading);
+  font-weight: 800;
   color: var(--text-strong);
-  text-align: right;
 }
 
-.tm-team-dues-account {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-/* 계좌번호는 「-」에서 줄이 끊기면 잘못 읽힌다 — 한 줄로 둔다. */
-.tm-team-dues-account-number {
-  white-space: nowrap;
-}
-
-.tm-team-dues-row .tm-team-dues-muted {
-  font-weight: 500;
+.tm-team-fee-value-muted {
+  font-size: var(--font-size-body-lg);
+  font-weight: 700;
   color: var(--text-muted);
 }
 
-.tm-team-dues-note {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-3);
-  padding: var(--spacing-4);
-  border-radius: var(--radius-field);
-  background: var(--grey50);
-  font-size: var(--font-size-body-lg);
-}
-
-.tm-team-dues-note p {
-  margin: 0;
-}
-
-/* 회비 탭 · 월 회비 납부(회비 PR② A안, 2026-12-07 사용자 선택). 상태 색은 배지와 같은 700 계열(텍스트 AA). */
-.tm-team-dues-started {
-  display: grid;
-  gap: var(--spacing-6);
-}
-
-.tm-team-dues-block {
-  display: grid;
-  gap: var(--spacing-3);
-}
-
-.tm-team-dues-heading {
-  margin: 0;
-  font-weight: 700;
-  color: var(--text-strong);
-}
-
-.tm-team-dues-group {
-  margin: 0;
-}
-
-.tm-team-dues-group-muted {
-  color: var(--text-caption);
-}
-
-.tm-team-dues-status-unpaid {
-  color: var(--red700);
-}
-
-.tm-team-dues-status-reported {
-  color: var(--orange700);
-}
-
-.tm-team-dues-status-paid {
-  color: var(--green700);
-}
-
-.tm-team-dues-strip {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-3);
-  padding: var(--spacing-4);
-  border-radius: var(--radius-field);
-  background: var(--grey50);
-}
-
-.tm-team-dues-strip-text {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.tm-team-dues-history-card {
-  padding: 0;
-}
-
-.tm-team-dues-months {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: var(--spacing-2);
-  margin: 0;
-  padding: var(--spacing-4);
-  list-style: none;
-}
-
-.tm-team-dues-month {
-  display: grid;
-  justify-items: center;
-  gap: var(--spacing-2);
-  font-size: var(--font-size-caption);
-  color: var(--text-caption);
-}
-
-.tm-team-dues-dot {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-circle);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-}
-
-.tm-team-dues-dot-paid {
-  background: var(--green50);
-  color: var(--green700);
-}
-
-.tm-team-dues-dot-reported {
-  background: var(--orange50);
-  color: var(--orange700);
-}
-
-.tm-team-dues-dot-unpaid {
-  background: var(--red50);
-  color: var(--red700);
-}
-
-.tm-team-dues-dot-none {
-  border: 1.5px dashed var(--grey300);
-}
-
-.tm-team-dues-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-3);
-  padding: 0 var(--spacing-4) var(--spacing-4);
-  font-size: var(--font-size-caption);
-  color: var(--text-caption);
-}
-
-.tm-team-dues-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.tm-team-dues-legend i {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-circle);
-}
-
-.tm-team-dues-legend .tm-team-dues-dot-paid {
-  background: var(--green500);
-}
-
-.tm-team-dues-legend .tm-team-dues-dot-reported {
-  background: var(--orange500);
-}
-
-.tm-team-dues-legend .tm-team-dues-dot-unpaid {
-  background: var(--red500);
-}
-
-.tm-team-dues-due {
-  display: grid;
-  gap: var(--spacing-4);
-  padding: var(--spacing-5);
-}
-
-.tm-team-dues-due p,
-.tm-team-dues-done p,
-.tm-team-dues-summary p {
-  margin: 0;
-}
-
-.tm-team-dues-due-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--spacing-3);
-}
-
-.tm-team-dues-due-text {
-  display: grid;
-  gap: 4px;
-}
-
-.tm-team-dues-due-amount {
-  font-size: 28px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
-  color: var(--text-strong);
-}
-
-.tm-team-dues-center {
-  text-align: center;
-}
-
-.tm-team-dues-account-box {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-3);
-  padding: var(--spacing-3) var(--spacing-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
-}
-
-.tm-team-dues-account-box .tm-team-dues-account {
-  flex: 1;
-}
-
-.tm-team-dues-account-box .tm-team-dues-account-number {
-  font-size: var(--font-size-input);
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
-.tm-team-dues-done {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-3);
-  padding: var(--spacing-4) var(--spacing-5);
-}
-
-.tm-team-dues-done-icon {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-circle);
-  background: var(--green50);
-  color: var(--green700);
-  font-weight: 700;
-}
-
-.tm-team-dues-summary {
-  display: grid;
-  gap: var(--spacing-3);
-  padding: var(--spacing-4);
-}
-
-.tm-team-dues-summary-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--spacing-2);
-}
-
-.tm-team-dues-progress {
-  display: flex;
-  height: 8px;
-  overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: var(--grey100);
-}
-
-.tm-team-dues-progress i {
-  display: block;
-  height: 100%;
-}
-
-.tm-team-dues-progress-paid {
-  background: var(--green500);
-}
-
-.tm-team-dues-progress-reported {
-  background: var(--orange500);
-}
-
-.tm-team-dues-counts {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--spacing-2);
-  margin: 0;
-}
-
-.tm-team-dues-counts > div {
-  display: grid;
-  gap: 2px;
-  padding: var(--spacing-3);
-  border-radius: var(--radius-field);
-  background: var(--grey50);
-}
-
-.tm-team-dues-counts dd {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-strong);
-}
-
-.tm-team-dues-counts dd.tm-team-dues-status-reported {
-  color: var(--orange700);
-}
-
-.tm-team-dues-counts dd.tm-team-dues-status-unpaid {
-  color: var(--red700);
-}
-
-.tm-team-dues-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tm-team-dues-list > li + li {
-  border-top: 1px solid var(--line);
-}
-
-.tm-team-dues-member {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-3);
-  min-height: 60px;
-  padding: var(--spacing-3) var(--spacing-4);
-}
-
-.tm-team-dues-member-text {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-
-/* 이름은 한 줄(길면 말줄임), 아래 설명은 좁은 화면에서 줄바꿈해 다 보인다. */
-.tm-team-dues-member-text > .tm-text-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-team-dues-more {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: var(--spacing-11);
-  padding: var(--spacing-3) var(--spacing-4);
-  border: 0;
-  background: transparent;
-  font-size: var(--font-size-caption);
-  color: var(--text-caption);
-  cursor: pointer;
-}
-
-.tm-team-dues-more:focus-visible {
-  outline: 2px solid var(--blue500);
-  outline-offset: -2px;
-}
-
-.tm-team-dues-info {
-  display: grid;
-  gap: var(--spacing-3);
-  padding: var(--spacing-1) var(--spacing-5) var(--spacing-4);
-}
-
-.tm-team-dues-info .tm-team-dues-row:last-child {
-  border-bottom: 0;
-}
-
-
-.tm-team-dues-intro {
-  display: grid;
-  padding: var(--spacing-7) var(--spacing-2) var(--spacing-4);
-}
-
-.tm-team-dues-intro-title {
-  margin: 0;
-  font-size: var(--font-size-heading);
-  line-height: 1.38;
-  font-weight: 800;
-  color: var(--text-strong);
-}
-
-.tm-team-dues-intro-sub {
-  margin: var(--spacing-2) 0 0;
-  font-size: var(--font-size-body);
-  color: var(--text-caption);
-}
-
-.tm-team-dues-benefits {
-  display: grid;
-  gap: var(--spacing-5);
-  margin: var(--spacing-9) 0 var(--spacing-10);
-  padding: 0;
-  list-style: none;
-}
-
-.tm-team-dues-benefits li {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-4);
-}
-
-.tm-team-dues-benefits li > span:last-child {
-  display: grid;
-  gap: 2px;
-}
-
-.tm-team-dues-benefits strong {
-  font-size: var(--font-size-input);
-  color: var(--text-strong);
-}
-
-.tm-team-dues-benefit-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--spacing-10);
-  height: var(--spacing-10);
-  border-radius: var(--radius-control);
-  font-size: var(--font-size-subhead);
-}
-
-.tm-team-dues-start {
-  display: grid;
-  gap: var(--spacing-6);
-  padding: var(--spacing-5) var(--v1-shell-page-x) var(--spacing-8);
-}
-
-.tm-team-dues-fieldset {
-  display: grid;
-  gap: var(--spacing-2);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-
-.tm-team-dues-fieldset legend {
-  margin-bottom: var(--spacing-1);
-  padding: 0;
-}
-
-.tm-team-dues-fieldset .tm-create-field {
-  margin: 0;
-}
-
-.tm-team-dues-money {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-}
-
-.tm-team-dues-money .tm-input {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--font-size-subhead);
-  font-weight: 700;
-}
-
-.tm-team-dues-money > span {
-  font-size: var(--font-size-input);
-  color: var(--text-caption);
-}
-
-.tm-team-dues-permission {
-  display: flex;
-  gap: var(--spacing-2);
-  padding: var(--spacing-3) var(--spacing-4);
-  border-radius: var(--radius-field);
-  background: var(--blue50);
-  font-size: var(--font-size-body-sm);
-  line-height: 1.5;
-  color: var(--grey800);
+.tm-team-fee-edit {
+  margin-top: var(--spacing-2);
 }
 
 .tm-team-participation-list {
@@ -7334,9 +7012,30 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   background: var(--grey50);
 }
 
+/* 팀 상세 버튼 결과 안내(링크 복사·가입 신청 등) — 작은 회색 글씨는 놓치기 쉬워 하단에 뜨는 검정 알약으로 보인다.
+   가로는 transform 대신 left/right + width:fit-content 로 가운데 맞춘다(.tm-complete-check 가 transform 을 쓴다). */
 .tm-team-hero-message {
-  margin-bottom: var(--spacing-2);
-  color: var(--text-caption);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--spacing-8) * 3 + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-layer);
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - var(--spacing-8));
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-pill);
+  background: var(--static-ink);
+  color: var(--static-white);
+  box-shadow: var(--shadow-dropdown);
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 하단 고정 CTA 줄 안에서는 줄(transform 으로 fixed 의 기준이 된다) 바로 위에 띄운다. */
+.tm-fixed-cta .tm-team-hero-message {
+  bottom: calc(100% + var(--spacing-3));
 }
 
 /* Keep the basic-info card and member section as separate reading groups in both layouts.
@@ -8998,20 +8697,12 @@ textarea.tm-chat-input-placeholder::placeholder {
     padding-right: 8px;
   }
 
-  .tm-match-summary-row,
-  .tm-team-summary-bar {
+  .tm-match-summary-row {
     align-items: flex-start;
     flex-direction: column;
     justify-content: center;
     gap: 4px;
     padding: 8px 12px;
-  }
-
-  .tm-team-summary-meta {
-    align-items: flex-start;
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: var(--spacing-1);
   }
 
   .tm-match-list-footer,

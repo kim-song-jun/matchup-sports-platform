@@ -128,23 +128,21 @@ describe('TeamListPageClient — 필터 시트', () => {
       expect(chip('지역', '전체').getAttribute('aria-current')).toBeNull();
     });
 
-    it('활동 지역을 정하지 않은 로그인 사용자는 칩 대신 설정 링크를 보고 시/도 17곳은 그대로다', () => {
+    it('활동 지역을 정하지 않은 로그인 사용자는 칩이 시/도 17곳 그대로이고 시트에는 설정 링크가 없다', () => {
       signedIn([]);
       render(<TeamListPageClient />);
 
       expect(chipLabels('지역')).toEqual(['전체', '서울', '경기', '인천']);
-      const settingsLink = screen.getByRole('link', { name: /활동 지역 설정하기/ });
-      expect(settingsLink.getAttribute('href')).toBe('/my/settings/location');
-      // 시트가 가로채 replace 하면 시트 항목이 사라져 설정 화면의 뒤로가기가 목록으로 못 돌아온다 — 시트 밖으로 나가는 링크로 표시한다.
-      expect(settingsLink.hasAttribute('data-sheet-exit')).toBe(true);
+      // 미설정 안내는 목록 머리의 "내 지역 설정하기" 링크가 맡는다(2026-12) — 시트에는 두지 않는다.
+      expect(screen.queryByRole('link', { name: /활동 지역 설정하기/ })).toBeNull();
     });
 
-    it('비로그인도 설정 링크를 본다', () => {
+    it('비로그인도 시트에 설정 링크가 없다', () => {
       signedOut();
       render(<TeamListPageClient />);
 
       expect(chipLabels('지역')).toEqual(['전체', '서울', '경기', '인천']);
-      expect(screen.getByRole('link', { name: /활동 지역 설정하기/ })).toBeTruthy();
+      expect(screen.queryByRole('link', { name: /활동 지역 설정하기/ })).toBeNull();
     });
 
     it('프로필을 아직 못 받았으면 안내 링크도 내 지역 칩도 내지 않는다', () => {

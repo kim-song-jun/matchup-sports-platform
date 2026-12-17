@@ -174,7 +174,7 @@ export function LeagueFixturePanel({
       );
     }
     const revision = game.latestRevision;
-    if (revision !== null && revision.state !== 'VOID') {
+    if (revision !== null) {
       return (
         <BracketResultActions
           tournamentId={leagueId}
@@ -217,9 +217,6 @@ export function LeagueFixturePanel({
     }
     return (
       <div className="flex flex-col gap-2">
-        {revision !== null ? (
-          <p className="tm-text-caption" style={MUTED}>무효 처리된 결과예요. 점수를 다시 넣을 수 있어요.</p>
-        ) : null}
         <BracketQuickResultForm
           homeLabel={node.home.label}
           awayLabel={node.away.label}

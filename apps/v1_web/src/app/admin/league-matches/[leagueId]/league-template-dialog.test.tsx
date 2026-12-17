@@ -127,6 +127,8 @@ describe('LeagueTemplateDialog', () => {
     expect(screen.getByRole('dialog', { name: '템플릿으로 다시 만들기' })).toBeInTheDocument();
     expect(screen.getByText(/기존 경기는 목록에서 빠지고/)).toBeInTheDocument();
     fillByWeekday();
+    expect(screen.getByRole('button', { name: '다시 만들기' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/계속하려면 ‘재생성’/), { target: { value: '재생성' } });
     fireEvent.click(screen.getByRole('button', { name: '다시 만들기' }));
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
@@ -385,6 +387,7 @@ describe('LeagueTemplateDialog', () => {
     fireEvent.change(screen.getByLabelText(/회전 수 직접 입력/), { target: { value: '6' } });
     expect(screen.getByText('18라운드 · 36경기를 만들어요')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('날짜·시간 미정으로 먼저 만들기'));
+    if (replaceExisting) fireEvent.change(screen.getByLabelText(/계속하려면 ‘재생성’/), { target: { value: '재생성' } });
     fireEvent.click(screen.getByRole('button', { name: replaceExisting ? '다시 만들기' : '빈 경기 만들기' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({
       teamCount: 4, legs: 6, ...(replaceExisting ? { replaceExisting: true } : {}),

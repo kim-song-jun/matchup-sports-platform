@@ -72,6 +72,7 @@ async function submitTemplate(replaceExisting: boolean) {
   const dialog = await screen.findByRole('dialog', { name: replaceExisting ? '템플릿으로 다시 만들기' : '템플릿으로 빈 경기 만들기' });
   fireEvent.change(within(dialog).getByLabelText('요일'), { target: { value: '1' } });
   fireEvent.click(within(dialog).getByRole('button', { name: '요일로 채우기' }));
+  if (replaceExisting) fireEvent.change(within(dialog).getByLabelText(/계속하려면 ‘재생성’/), { target: { value: '재생성' } });
   fireEvent.click(within(dialog).getByRole('button', { name: replaceExisting ? '다시 만들기' : '빈 경기 만들기' }));
 }
 
@@ -140,6 +141,7 @@ describe('MD-QA #138 초기 모바일 consumer → 실제 편집 → HTTP 저장
     const dialog = await screen.findByRole('dialog', { name: /^템플릿으로 (빈 경기 만들기|다시 만들기)$/ });
     fireEvent.change(within(dialog).getByLabelText('요일'), { target: { value: '1' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '요일로 채우기' }));
+    fireEvent.change(within(dialog).getByLabelText(/계속하려면 ‘재생성’/), { target: { value: '재생성' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /^(빈 경기 만들기|다시 만들기)$/ }));
     // Then: 기존 대진은 이력을 보존해 숨기고 새 일정만 조회하는 실제 서버 계약을 따라요.
     await waitFor(() => expect(mobileEditorFixture.templateWrites).toEqual([{

@@ -61,7 +61,7 @@ export type TeamListViewModel = {
     genderOptions: Array<{ label: string; value: '성별 무관' | '남' | '여'; href: string; active?: boolean }>;
     levelOptions: Array<{ label: string; value: 'beginner' | 'novice' | 'intermediate' | 'advanced'; href: string; active?: boolean }>;
     regionOptions: Array<{ label: string; value: string; href: string; active?: boolean }>;
-    /** 저장한 활동 지역 안내(내 지역 칩이 있을 때) 또는 설정 유도. 프로필을 아직 못 받았으면 없다. */
+    /** 저장한 활동 지역 안내(내 지역 칩이 있을 때)와 「바꾸기」 링크. 미설정 안내는 목록 머리가 맡아 여기엔 없다. */
     regionNotice?: { text: string; link: { label: string; href: string } };
   };
   /** 기본 정렬(활동 많은순)에서 내 지역 팀을 먼저 보여 준다는 한 줄 안내. 링크는 활동 지역 설정을 권할 때만 있다. 적용하지 않는 목록·아직 모르는 상태에는 없다. */
@@ -88,6 +88,9 @@ export type TeamStateViewModel = TeamListViewModel & {
   title: string;
   description: string;
 };
+
+/** 팀 공유 결과 — 공유창으로 보냄 / 링크를 복사함 / 공유창을 닫음. */
+export type TeamShareResult = 'shared' | 'copied' | 'cancelled';
 
 export type TeamDetailViewModel = {
   team: TeamModel & {
@@ -132,7 +135,8 @@ export type TeamDetailViewModel = {
   ctaLabel?: string;
   ctaPending?: boolean;
   onCta?: () => void | Promise<unknown>;
-  onShare?: () => void | Promise<void>;
+  /** 결과를 말해 주면 안내가 거기에 맞게 바뀐다 — 공유창을 닫은 'cancelled' 에는 안내를 띄우지 않는다. 결과가 없으면 복사로 본다. */
+  onShare?: () => void | Promise<TeamShareResult | void>;
   ctaSuccessMessage?: string;
   ctaFailureMessage?: string;
   /**
@@ -209,8 +213,6 @@ export type TeamFormViewModel = {
   mode: TeamFormMode;
   /** 수정 화면 맨 아래 "팀 관리" — 팀장에게만 채운다(Task 180 H3). */
   dissolveHref?: string;
-  /** 수정 화면 — 회비 관리를 시작한 팀이면 채운다. 월 회비는 회비 설정과 함께 바뀌고 팀장만 바꾼다. */
-  duesFee?: { canChange: boolean };
   team: {
     name: string;
     logoUrl: string | null;

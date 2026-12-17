@@ -758,3 +758,10 @@ now includes nullable `rulesText`, rendered as operating guidance only when popu
 공유 신청 제출·참가 확정에도 [대회 생성·접수 상태 보호](./tournaments.md#생성접수-상태-보호-2026-11-18)를 적용한다. 종료·취소 리그의 새 확정·대기 처리는409이며, 기존 목표 상태의 멱등 읽기는 유지한다.
 
 정규 리그 일정 엑셀은 기존 경기 수정 API와 `POST /api/v1/admin/league-matches/:leagueId/fixtures/manual/batch`를 사용한다. 후자는 선택 입력 `expectedFixtureCount`(0 이상 정수)를 지원한다. 리그 잠금을 획득한 후 삭제되지 않은 경기 수가 다르면 409 LEAGUE_FIXTURES_STALE을 반환한다. 생략한 기존 수동 추가 요청은 이전과 동일하다. 한 파일의 기존 경기 수정은 순차 처리하고 신규 경기 최대 30개는 단일 트랜잭션으로 저장한다.
+
+## League fixture operations (2026-12-17)
+
+- `POST /api/v1/admin/league-matches/:leagueId/fixtures/:teamMatchId/swap-pair/:otherId`는 인증된 쓰기 관리자만 호출한다. 본문 없이 서로 다른 두 경기 UUID를 전송한다. 성공 시 200 응답의 data는 `{ teamMatchIds: string[] }`이다. 결과의 ID 순서에 의존하지 않는다.
+- 두 경기가 모두 해당 리그의 삭제되지 않은 matched 경기이며 게임이 SCHEDULED이고 결과 이력이 없어야 한다. 같은 경기면 400 SAME_FIXTURE, 타 리그·삭제·시작·결과 존재 시 409 FIXTURE_NOT_SWAPPABLE이다. 종료 리그는 거부한다. 두 경기의 팀과 연결 자리를 한 트랜잭션으로 맞바꾼다. 제목·시간·장소·경기 ID를 유지하고 교체 팀의 명단·일정·신청을 기존 팀 변경 규칙에 따라 갱신한다. 교환을 반복하면 다시 바뀌므로 실패 응답을 받지 못한 경우 재조회한다.
+- `POST /api/v1/admin/league-matches/:leagueId/fixtures/reset`은 필터와 무관하게 전체 일정과 자리를 지운다. 웹은 관리자 상세의 fixtures와 slots 건수로 영향을 안내한다. 실행 시 서버가 잠금 안에서 다시 검증한다.
+- `POST /api/v1/games/:gameId/result-revisions/:revisionId/void`에서 resetToScheduled=true이면 현재 OFFICIAL 또는 기존 VOID에 대해 원본을 이력으로 보존하고 새 경기와 게임을 만든다. 기존 결과 확정 권한, 버전, 명령 키, 무효 사유와 확인 문구 검증을 적용한다. 응답의 replacement.fixtureId와 replacement.gameId를 사용해 새 경기를 조회한다. 미지정 시 기존 무효 처리 계약을 유지한다. 종료 리그는 먼저 완료를 해제한다.

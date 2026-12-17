@@ -63,7 +63,7 @@ import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailabili
 import { buildTeamRecruitCard, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
 import { INVITE_MESSAGE_MAX_LENGTH, TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
-import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel } from './teams.types';
+import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel, TeamShareResult } from './teams.types';
 import { getTeamDetailViewModel, getTeamListViewModel, getTeamMembersViewModel, getTeamStateViewModel } from './teams.view-model';
 import {
   buildTeamHref as buildBaseTeamHref,
@@ -1608,7 +1608,7 @@ function toMemberModel(
   };
 }
 
-async function shareTeam(team: V1TeamDetail) {
+async function shareTeam(team: V1TeamDetail): Promise<TeamShareResult> {
   const title = team.name;
   const path = teamSharePath(team.teamId);
   const url = typeof window === 'undefined' ? path : new URL(path, window.location.origin).toString();
@@ -1618,13 +1618,14 @@ async function shareTeam(team: V1TeamDetail) {
       await navigator.share({ title, text: `${title} 팀에 가입 신청해 보세요`, url });
     } catch (err) {
       // AbortError: user dismissed the native share sheet — not an error
-      if (err instanceof Error && err.name === 'AbortError') return;
+      if (err instanceof Error && err.name === 'AbortError') return 'cancelled';
       throw err;
     }
-    return;
+    return 'shared';
   }
 
   await navigator.clipboard?.writeText(url);
+  return 'copied';
 }
 
 function toRequestModel(

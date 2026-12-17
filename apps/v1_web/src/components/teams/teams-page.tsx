@@ -444,7 +444,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       if (heroActionMountedRef.current) setHeroMessage('');
     }, duration);
   };
-  const runHeroAction = (action: (() => void | Promise<unknown>) | undefined, successMessage: string, failureMessage = '잠시 후 다시 시도해 주세요.') => {
+  // successMessage 는 결과를 보고 고르는 함수도 받는다 — null 이면 안내를 띄우지 않는다(공유창 닫기 등).
+  const runHeroAction = (action: (() => void | Promise<unknown>) | undefined, successMessage: string | ((result: unknown) => string | null), failureMessage = '잠시 후 다시 시도해 주세요.') => {
     // 로딩 중 재클릭 시 중복 제출 방지 — disabled/loading prop은 리렌더 이후에나 반영되므로
     // 동기적인 ref 락으로 한 번 더 막는다.
     if (!action || heroActionBusyRef.current) return;
@@ -454,8 +455,9 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     // Promise.resolve 호출보다 먼저라 동기 throw 시 .finally를 건너뛰어 락이 영구 고정됨).
     void Promise.resolve()
       .then(() => action())
-      .then(() => {
-        showHeroMessage(successMessage, 2600);
+      .then((result) => {
+        const message = typeof successMessage === 'function' ? successMessage(result) : successMessage;
+        if (message) showHeroMessage(message, 2600);
       })
       .catch((err: unknown) => {
         // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다.
@@ -480,7 +482,11 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
     }
     runCta();
   };
-  const onShare = () => runHeroAction(model.onShare, '가입 신청 링크를 복사했어요');
+  const onShare = () =>
+    runHeroAction(model.onShare, (result) => {
+      if (result === 'cancelled') return null;
+      return result === 'shared' ? '가입 신청 링크를 공유했어요' : '가입 신청 링크를 복사했어요';
+    });
 
   // ── 상단 팀 정보 ──
   const chips = [

@@ -4648,14 +4648,14 @@ enum V1VenueOpenTimeKind {
   date
 }
 
-/// waiting 은 같은 시간을 먼저 잡은 예약이 있어 순서를 기다리는 중(시간을 차지하지 않는다).
-/// requested·awaiting_payment·confirmed 가 시간을 차지한다.
 /// app = 팀밋에서 신청, phone = 구장이 전화로 받아 직접 넣은 예약.
 enum V1VenueBookingSource {
   app
   phone
 }
 
+/// waiting 은 같은 시간을 먼저 잡은 예약이 있어 순서를 기다리는 중(시간을 차지하지 않는다).
+/// requested·awaiting_payment·confirmed 가 시간을 차지한다.
 enum V1VenueBookingStatus {
   waiting
   requested

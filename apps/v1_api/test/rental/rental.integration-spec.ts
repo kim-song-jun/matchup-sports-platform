@@ -164,6 +164,15 @@ describe('구장 대관 (PostgreSQL)', () => {
     expect((await service.updateOpenTime(ops, day.openTime.id, { priceWon: null } as never)).openTime.priceWon).toBeNull();
   });
 
+  it('같은 칸에 가격이 다른 규칙이 겹치면 나중에 만든 규칙이 이기고, 앞 규칙을 고쳐도 바뀌지 않는다', async () => {
+    const first = await service.createOpenTime(ops, courtId, { kind: 'weekly', weekday: 4, startMinute: 1080, endMinute: 1440, priceWon: 90_000 } as never);
+    await service.createOpenTime(ops, courtId, { kind: 'weekly', weekday: 4, startMinute: 1080, endMinute: 1440, priceWon: 100_000 } as never);
+    const prices = async () => (await service.listSlots(ops, { courtId, date: '2026-12-17' } as never)).slots.map((s) => s.baseAmountWon);
+    expect(await prices()).toEqual([100_000, 100_000, 100_000]);
+    await service.updateOpenTime(ops, first.openTime.id, { priceWon: 70_000 } as never);
+    expect(await prices()).toEqual([100_000, 100_000, 100_000]);
+  });
+
   const phone = (startsAt: string, extra: object = {}) => service.createPhoneBooking(ops, { courtId, startsAt: kst(startsAt), guestName: '김예시', guestPhone: '010-0000-0000', ...extra } as never);
 
   it('전화 예약은 열지 않은 시간에도 0원으로 바로 확정되고, 그 뒤 앱 신청은 시간을 차지하지 못한다', async () => {

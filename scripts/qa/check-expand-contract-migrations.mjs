@@ -1971,6 +1971,18 @@ $privacy_v12_guard$`,
     reason:
       "User-requested change of the spectator team-foul display default from on to off (2026-11-30). SET DEFAULT only affects rows inserted afterwards; every stored show_team_fouls value is untouched and the column stays NOT NULL. During a rolling deploy an old app instance omits the column on create and gets the new default, which is the behaviour being asked for; no code reads the column default.",
   },
+  {
+    file: "apps/v1_api/prisma/migrations/20261216210000_venue_time_price_phone_booking/migration.sql",
+    statement: "ALTER TABLE \"v1_venue_open_times\" ADD CONSTRAINT \"v1_venue_open_times_price\" CHECK (\"price_won\" IS NULL OR \"price_won\" >= 0)",
+    reason:
+      "Reviewed 2026-12-16. The CHECK covers only price_won, a column this same migration adds as nullable; no old app instance knows it, so every existing row and every row an old instance inserts mid-deploy holds NULL, which the CHECK accepts. It cannot reject legacy writes and rollback leaves the column unused.",
+  },
+  {
+    file: "apps/v1_api/prisma/migrations/20261216210000_venue_time_price_phone_booking/migration.sql",
+    statement: "ALTER TABLE \"v1_venue_bookings\" ADD CONSTRAINT \"v1_venue_bookings_who\" CHECK ( (\"source\" = 'app' AND \"booker_user_id\" IS NOT NULL AND \"guest_name\" IS NULL) OR (\"source\" = 'phone' AND \"booker_user_id\" IS NULL AND \"guest_name\" IS NOT NULL AND \"amount_won\" = 0) )",
+    reason:
+      "Reviewed 2026-12-16. Every pre-existing booking (and any row an old app instance inserts during the rolling deploy) gets source DEFAULT 'app', keeps its non-null booker_user_id and has no guest_name, so it satisfies the 'app' branch. Only the new code can write source='phone'. Rollback leaves phone rows unread by the old app; the constraint never rejects a legacy write.",
+  },
 ];
 
 const normalizeStatementText = (statement) => statement.replace(/\s+/g, ' ').trim();

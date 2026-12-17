@@ -90,7 +90,12 @@ export default function RentalTestPage() {
             <AdminButton size="sm" variant="accent" disabled={!canWrite} onClick={() => void run(async () => {
               const saved = [];
               for (const day of DAY_GROUPS[weekday] ?? [Number(weekday)]) {
-                saved.push(await addOpen.mutateAsync({ courtId: court.id, body: { kind: 'weekly', weekday: day, startMinute: toMinute(from), endMinute: toMinute(to), priceWon: price ? Number(price) : null } }));
+                try {
+                  saved.push(await addOpen.mutateAsync({ courtId: court.id, body: { kind: 'weekly', weekday: day, startMinute: toMinute(from), endMinute: toMinute(to), priceWon: price ? Number(price) : null } }));
+                } catch (error) {
+                  // 요일마다 따로 저장하므로, 중간에 실패하면 어디까지 저장됐는지 알려 준다.
+                  throw Object.assign(new Error(`${saved.length}개 저장 후 ${DAYS[day]}요일에서 실패: ${(error as Error).message}`), { code: (error as { code?: string }).code });
+                }
               }
               return saved;
             })}>매주 열기 추가</AdminButton>

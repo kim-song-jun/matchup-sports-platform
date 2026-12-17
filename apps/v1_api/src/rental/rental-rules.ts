@@ -100,7 +100,7 @@ function rulesOn(rules: readonly OpenTimeRule[], date: Date): OpenTimeRule[] {
 /**
  * 그날 예약할 수 있는 시간 칸. 여는 시간의 시작부터 `slotMinutes` 간격으로 끊고, 끝을 넘는 칸은 뺀다.
  * 예: 18:00~24:00 을 120분 단위로 열면 18~20, 20~22, 22~24.
- * 같은 칸에 규칙이 겹치면 가격은 특정 날짜 > 매주 순이고, 같은 종류끼리는 더 늦게 시작하는(더 좁은) 규칙을 쓴다.
+ * 같은 칸에 규칙이 겹치면 가격은 특정 날짜 > 매주 순이고, 같은 종류끼리는 더 늦게 시작하는(더 좁은) 규칙을, 시작·끝까지 같으면 나중에 만든 규칙을 쓴다(읽는 순서는 서비스가 만든 순서로 고정).
  */
 export function slotsOn(rules: readonly OpenTimeRule[], slotMinutes: number, date: Date): Slot[] {
   const found = new Map<number, Slot>();

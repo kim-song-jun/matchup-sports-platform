@@ -963,6 +963,7 @@ export default function LeagueMatchFixturesClient({
         ? `${fixtureNameOf(first)} ↔ ${fixtureNameOf(second)}. 경기 시간과 구장은 그대로 두고 팀과 연결된 자리를 맞바꿔요. 바뀐 팀의 명단과 전술은 초기화돼요.`
         : fixtureNameOf(first),
       confirmLabel: '교환',
+      confirmationText: second ? '팀 조합 교환' : undefined,
     });
     if (!ok) return;
     try {
@@ -980,6 +981,7 @@ export default function LeagueMatchFixturesClient({
       title: '일정을 초기화할까요?',
       message: `전체 ${series.fixtures.length}경기와 팀 자리 ${series.slots?.length ?? 0}개를 지워요. 참가팀은 남고 새 경기는 만들지 않아요. 되돌릴 수 없어요.`,
       confirmLabel: '초기화',
+      confirmationText: '초기화한다',
       tone: 'danger',
     });
     if (!ok) return;
@@ -1548,12 +1550,8 @@ export default function LeagueMatchFixturesClient({
       {!hasShellToast && <AdminToasts toasts={toasts} />}
       {confirmModal}
 
-      {/* R12: 대진 취소 확인 — 되돌릴 수 없으므로 사유를 필수로 받는다. */}
-      {/* 그룹 B 감사 결함 3: 참가팀 제외 확인 — 이전에는 칩의 X 버튼이 확인 없이 곧바로
-          제외 + 관련 대진 취소를 실행했다. 되돌릴 경로(재추가 + 재생성)가 있어
-          GateConfirmModal의 typedChallenge까지는 과하지만, 최소한의 확인은 필요하다.
-          취소될 대진 수는 이미 로딩된 series.fixtures로 정확히 계산해 보여준다. */}
       <RemoveTeamConfirmModal
+        key={removeTarget?.teamId ?? 'closed'}
         open={removeTarget !== null}
         pending={removeTeam.isPending}
         teamName={removeTarget?.teamName ?? ''}
@@ -1580,6 +1578,7 @@ export default function LeagueMatchFixturesClient({
             : ''
         }
         confirmLabel="삭제"
+        typedChallenge="경기 삭제"
         tone="amber"
         onConfirm={onConfirmDelete}
         onClose={() => setDeleteTarget(null)}
@@ -1595,6 +1594,7 @@ export default function LeagueMatchFixturesClient({
             : ''
         }
         confirmLabel="대진 취소"
+        typedChallenge="대진 취소"
         tone="amber"
         onConfirm={onConfirmCancel}
         onClose={() => setCancelTarget(null)}
@@ -1620,14 +1620,7 @@ export default function LeagueMatchFixturesClient({
   );
 }
 
-/**
- * 그룹 B 감사 결함 3 — 참가팀 제외 확인 모달. GateConfirmModal을 그대로 재사용하지
- * 않은 이유: 그 컴포넌트는 사유 입력을 필수로 강제하는데, DELETE /:leagueId/teams/:teamId
- * 는 사유 필드를 받지 않는다(감사 로그도 teamId·cancelledFixtureCount만 남긴다) — 입력받은
- * 사유를 어디에도 보내지 않으면서 필수인 척하는 게 더 나쁜 UX다. 대신 이 조작은
- * 되돌릴 경로가 있다(팀 재추가 + 대진 재생성, 공식 결과가 없는 한)는 verifierContext
- * 판단을 따라 typedChallenge 없이 내용 확인 + 클릭 두 번만 요구한다.
- */
+/** 팀 제외로 예정 경기도 취소될 때만 문구를 확인한다. 팀 제외 API는 사유를 받지 않는다. */
 function RemoveTeamConfirmModal({
   open,
   pending,
@@ -1643,6 +1636,8 @@ function RemoveTeamConfirmModal({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const [confirmation, setConfirmation] = useState('');
+  const canRemove = !pending && (fixtureCount === 0 || confirmation.trim() === '팀 제외');
   const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending });
   if (!mounted) return null;
   return (
@@ -1685,11 +1680,18 @@ function RemoveTeamConfirmModal({
               ? `리그 로스터에서 이 팀을 빼요. 이 팀이 낀 예정 대진 ${fixtureCount}경기도 함께 취소돼요. 되돌리려면 팀을 다시 추가하고 대진을 재생성해야 해요.`
               : '리그 로스터에서 이 팀을 빼요.'}
           </p>
+          {fixtureCount > 0 && (
+            <label className="tm-text-label flex flex-col gap-2">
+              계속하려면 ‘팀 제외’를 입력해 주세요.
+              <input className="tm-input" autoComplete="off" disabled={pending} value={confirmation}
+                onChange={event => setConfirmation(event.target.value)} />
+            </label>
+          )}
           <div className="flex justify-end gap-2">
             <AdminButton type="button" variant="secondary" size="md" onClick={onClose} disabled={pending}>
               취소
             </AdminButton>
-            <AdminButton type="button" variant="danger" size="md" onClick={onConfirm} disabled={pending}>
+            <AdminButton type="button" variant="danger" size="md" onClick={onConfirm} disabled={!canRemove}>
               {pending ? '제외하는 중…' : '제외'}
             </AdminButton>
           </div>

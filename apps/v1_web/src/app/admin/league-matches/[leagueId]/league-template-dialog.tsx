@@ -87,6 +87,8 @@ export function LeagueTemplateDialog({
   onSubmit,
   onClose,
 }: LeagueTemplateDialogProps) {
+  const [confirmation, setConfirmation] = useState('');
+  const replacementReady = !replaceExisting || confirmation.trim() === '재생성';
   const [teamCountText, setTeamCountText] = useState(String(initialTeamCount));
   const [legsText, setLegsText] = useState('1');
   const legs = Number(legsText);
@@ -156,7 +158,7 @@ export function LeagueTemplateDialog({
       : null;
 
   const submit = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || !replacementReady) return;
     setError(null);
     if (teamCount === null || !teamCountInRange) {
       setError(`팀 수는 ${TEAM_COUNT_MIN}팀에서 ${TEAM_COUNT_MAX}팀 사이로 입력해 주세요.`);
@@ -239,7 +241,7 @@ export function LeagueTemplateDialog({
             variant="primary"
             size="sm"
             onClick={() => void submit()}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !replacementReady}
           >
             {replaceExisting ? '다시 만들기' : '빈 경기 만들기'}
           </AdminButton>
@@ -253,9 +255,16 @@ export function LeagueTemplateDialog({
           자리에 팀을 모두 넣기 전에는 공개 화면에 경기가 나오지 않아요.
         </p>
         {replaceExisting ? (
-          <p className="tm-on-tint mb-4 rounded-xl bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--orange700)]">
-            기존 경기는 목록에서 빠지고 새 일정으로 바뀌어요. 이미 시작했거나 결과가 있는 경기가 있으면 만들 수 없어요.
-          </p>
+          <div className="mb-4">
+            <p className="tm-on-tint mb-4 rounded-xl bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-caption)] text-[var(--orange700)]">
+              기존 경기는 목록에서 빠지고 새 일정으로 바뀌어요. 이미 시작했거나 결과가 있는 경기가 있으면 만들 수 없어요.
+            </p>
+            <label className="tm-text-label flex flex-col gap-2">
+              계속하려면 ‘재생성’을 입력해 주세요.
+              <input className="tm-input" autoComplete="off" disabled={isSubmitting}
+                value={confirmation} onChange={event => setConfirmation(event.target.value)} />
+            </label>
+          </div>
         ) : null}
 
         <div className="mb-4 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">

@@ -1221,7 +1221,7 @@ describe('LeagueMatchFixturesClient', () => {
   });
 
   // R12
-  it('취소 버튼을 누르면 확인 모달이 뜨고, 사유를 입력해 확인해야 취소 mutation을 호출한다', async () => {
+  it('취소 버튼을 누르면 확인 모달이 뜨고, 사유와 확인 문구를 입력해야 취소 mutation을 호출한다', async () => {
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1AdminLeagueMatchMock.mockReturnValue({
       data: {
@@ -1258,7 +1258,13 @@ describe('LeagueMatchFixturesClient', () => {
       screen.getByPlaceholderText('이 작업이 왜 필요한지 남겨 주세요. 감사 로그에 그대로 기록돼요.'),
       { target: { value: '우천으로 인한 취소' } },
     );
-    fireEvent.click(screen.getByRole('button', { name: '대진 취소' }));
+    const confirmButton = screen.getByRole('button', { name: '대진 취소' });
+    expect(confirmButton).toBeDisabled();
+    const challenge = screen.getByPlaceholderText('대진 취소');
+    fireEvent.change(challenge, { target: { value: '오입력' } });
+    expect(confirmButton).toBeDisabled();
+    fireEvent.change(challenge, { target: { value: '대진 취소' } });
+    fireEvent.click(confirmButton);
 
     await waitFor(() =>
       expect(cancelMutate).toHaveBeenCalledWith(
@@ -2539,7 +2545,7 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     expect(within(byeSheet).queryByRole('button', { name: /^몰수패 처리/ })).toBeNull();
   });
 
-  it('시작 전 경기는 사유를 받아 삭제하고, 끝난 경기는 먼저 취소하라고 막는다', async () => {
+  it('시작 전 경기는 사유와 확인 문구를 받아 삭제하고, 끝난 경기는 먼저 취소하라고 막는다', async () => {
     const deleteMutate = vi.fn();
     useV1DeleteLeagueFixtureMock.mockReturnValue({ mutate: deleteMutate, isPending: false } as never);
     renderLeague([
@@ -2549,7 +2555,13 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
 
     fireEvent.click(within(openRowMenu('1주차')).getByRole('button', { name: /^경기 삭제/ }));
     fireEvent.change(await screen.findByLabelText(/^사유/), { target: { value: '잘못 만든 경기' } });
-    fireEvent.click(screen.getByRole('button', { name: '삭제' }));
+    const confirmButton = screen.getByRole('button', { name: '삭제' });
+    expect(confirmButton).toBeDisabled();
+    const challenge = screen.getByPlaceholderText('경기 삭제');
+    fireEvent.change(challenge, { target: { value: '오입력' } });
+    expect(confirmButton).toBeDisabled();
+    fireEvent.change(challenge, { target: { value: '경기 삭제' } });
+    fireEvent.click(confirmButton);
     await waitFor(() => expect(deleteMutate).toHaveBeenCalledWith({ teamMatchId: 'tm-1', body: { reason: '잘못 만든 경기' } }, expect.anything()));
 
     const endedSheet = openRowMenu('2주차');
@@ -2673,7 +2685,10 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     expect(within(dialog).getByRole('heading', { name: `${withJosa} 제외할까요?` })).toBeInTheDocument();
     expect(dialog.textContent).not.toContain('(를)');
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '제외' }));
+    const remove = within(dialog).getByRole('button', { name: '제외' });
+    expect(remove).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/계속하려면 ‘팀 제외’/), { target: { value: '팀 제외' } });
+    fireEvent.click(remove);
     expect(removeMutate).toHaveBeenCalledWith('t1', expect.anything());
     expect(screen.getByText(`${withJosa} 제외했어요.`)).toBeInTheDocument();
   });
@@ -2770,6 +2785,9 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
 
   beforeEach(() => {
     restoreViewport = installViewport(1280);
+    periodSettingsMock.mockReturnValue({ data: undefined, isPending: true, isError: false, isFetching: false, refetch: vi.fn() });
+    useV1CancelLeagueFixtureMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    useV1RegenerateLeagueFixturesMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
   });
 
   afterEach(() => {
@@ -2800,6 +2818,37 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(screen.getByRole('tab', { name: '목록', selected: true })).toBeInTheDocument();
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '리그 일정 보드' })).toBeNull();
+  });
+
+  it.each(['board', 'list'] as const)('%s 공용 초기화는 전체 영향과 정확한 문구를 확인한다', async (initialView) => {
+    renderClient({ initialView });
+    fireEvent.click(screen.getByRole('button', { name: '일정 초기화' }));
+    const dialog = within(await screen.findByRole('dialog', { name: '일정을 초기화할까요?' }));
+    expect(dialog.getByText(/전체 1경기와 팀 자리 2개/)).toBeInTheDocument();
+    const reset = dialog.getByRole('button', { name: '초기화' });
+    const input = dialog.getByLabelText(/초기화한다/);
+    expect(reset).toBeDisabled();
+    fireEvent.change(input, { target: { value: '초기화' } });
+    expect(reset).toBeDisabled();
+    fireEvent.change(input, { target: { value: '초기화한다' } });
+    expect(reset).toBeEnabled();
+  });
+
+  it('팀 조합 교환은 명단·전술 초기화를 알리고 입력 전에는 교환할 수 없다', async () => {
+    const game = { state: 'SCHEDULED', latestRevision: null, hasLiveRecords: false, hasOfficialResult: false };
+    renderClient({ initialView: 'list', fixtures: [
+      { ...EMPTY_FIXTURE, teamMatchId: 'first', game: { ...game, id: 'first-game' } },
+      { ...EMPTY_FIXTURE, teamMatchId: 'second', game: { ...game, id: 'second-game' } },
+    ] });
+    fireEvent.click(screen.getByText('대진 관리 · 팀 조합 교환'));
+    fireEvent.change(screen.getByLabelText('교환할 경기'), { target: { value: 'first' } });
+    fireEvent.change(screen.getByLabelText('팀 조합을 맞바꿀 경기'), { target: { value: 'second' } });
+    const dialog = within(await screen.findByRole('dialog', { name: '두 경기의 팀 조합을 교환할까요?' }));
+    expect(dialog.getByText(/명단과 전술은 초기화/)).toBeInTheDocument();
+    const swap = dialog.getByRole('button', { name: '교환' });
+    expect(swap).toBeDisabled();
+    fireEvent.change(dialog.getByLabelText(/팀 조합 교환/), { target: { value: '팀 조합 교환' } });
+    expect(swap).toBeEnabled();
   });
 
   it('대진이 없으면 보드가 템플릿을 권하고, 목록으로 가면 기존 라운드로빈 생성 폼이 그대로 있다', async () => {
@@ -2889,6 +2938,8 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     fireEvent.click(screen.getByRole('button', { name: '템플릿으로 다시 만들기' }));
     fireEvent.change(await screen.findByLabelText('요일'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: '요일로 채우기' }));
+    expect(screen.getByRole('button', { name: '다시 만들기' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/계속하려면 ‘재생성’/), { target: { value: '재생성' } });
     fireEvent.click(screen.getByRole('button', { name: '다시 만들기' }));
 
     await waitFor(() => expect(canvasMocks.applyTemplate).toHaveBeenCalledTimes(1));

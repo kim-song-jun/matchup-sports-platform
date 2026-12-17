@@ -3,6 +3,9 @@
 import { LeagueWorkbookControl } from '@/components/admin/bracket-canvas/league-workbook-control';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { useLeagueResultToast } from '@/components/admin/bracket-canvas/use-league-result-toast';
+import { ReasonModal } from '@/components/tournament-result-review/reason-modal';
+import { useVoidResultRevision } from '@/hooks/use-tournament-result-review';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import {
@@ -41,6 +44,8 @@ import {
   useV1ApplyLeagueTemplateExtended,
   useV1CreateManualLeagueFixturesExtended,
   useV1ResetLeagueFixtures,
+  useSwapLeaguePair,
+  useV1SwapLeagueFixtureSides,
   useV1UpdateLeagueFixtureExtended,
 } from '@/hooks/use-league-fixture-mutations';
 import { describeLeagueRegistrationWindow } from '@/lib/league-registration-copy';
@@ -197,16 +202,25 @@ export default function LeagueMatchFixturesClient({
     error: teamsError,
     onRetry: () => void refetchTeams(),
   };
+  const [unscheduled, setUnscheduled] = useState(false);
+  const visible = useMemo(() => {
+    const rows = series?.fixtures ?? [];
+    return unscheduled ? rows.filter(row => !row.startAt || Number.isNaN(Date.parse(row.startAt))) : rows;
+  }, [series, unscheduled]);
+  const [voidTarget, setVoidTarget] = useState<V1LeagueFixture | null>(null);
+  const [firstId, setFirstId] = useState('');
+  const swap = useSwapLeaguePair(leagueId);
+  const sides = useV1SwapLeagueFixtureSides(leagueId);
   const mobileRounds = useMemo(
     () =>
       series
         ? buildLeagueMobileRounds({
-            fixtures: series.fixtures,
+            fixtures: visible,
             slots: series.slots ?? [],
             teamNameById: new Map((teamsData?.teams ?? []).map((team) => [team.teamId, team.name])),
           })
         : [],
-    [series, teamsData],
+    [series, teamsData, visible],
   );
   const mobileCandidates = useMemo(() => candidatesFromLeagueTeams(teamsData?.teams ?? []), [teamsData]);
   // 주차 칸·모바일 주차 머리의 요약과 '이 주에 경기 추가'가 쓰는 주차 칸. 보드와 같은 모델이다.
@@ -214,18 +228,19 @@ export default function LeagueMatchFixturesClient({
     () =>
       series
         ? buildLeagueBoard({
-            fixtures: series.fixtures,
+            fixtures: visible,
             slots: series.slots ?? [],
             teamNameById: new Map((teamsData?.teams ?? []).map((team) => [team.teamId, team.name])),
           }).columns
         : [],
-    [series, teamsData],
+    [series, teamsData, visible],
   );
   const createManualFixtures = useV1CreateManualLeagueFixturesExtended(leagueId);
   // 경기 추가 창을 어느 날짜·시각으로 열었는지. null 이면 닫혀 있다.
   const [addFixtureTarget, setAddFixtureTarget] = useState<{ date: string; time: string; weekLabel: string | null } | null>(null);
   const recordForfeit = useV1RecordLeagueForfeit(leagueId);
   const { hasShellToast, toasts, showToast } = useLeagueToast();
+  const notifyResult = useLeagueResultToast(leagueId, showToast);
   const { confirm, ConfirmModal: confirmModal } = useConfirm();
   // 대진이 이미 있을 때의 "대진 관리"(재생성) 접이식. 거의 안 쓰는 파괴적 조작이라 기본은 접혀 있다.
   const [manageOpen, setManageOpen] = useState(false);
@@ -440,6 +455,12 @@ export default function LeagueMatchFixturesClient({
         label: officialStage ? '결과 고치기' : '결과 확정',
         description: officialStage ? '확정된 결과를 고쳐요' : '제출된 결과를 확인하고 확정해요',
         href: resultsHref(adminLiveBase(leagueId), row.teamMatchId),
+      });
+    }
+    if (canWrite && !leagueEnded && row.status !== 'cancelled' && (row.game?.latestRevision?.state === 'OFFICIAL' || row.game?.latestRevision?.state === 'VOID')) {
+      actions.push({
+        key: 'void', label: row.game.latestRevision.state === 'VOID' ? '시작 전으로 복구' : '결과 무효',
+        destructive: true, onSelect: () => setVoidTarget(row),
       });
     }
     // R11(C-6): 상대팀이 확정된(matched) 대진만 몰수 처리 대상이다.
@@ -931,17 +952,42 @@ export default function LeagueMatchFixturesClient({
           fixture.game?.hasOfficialResult === true ||
           fixture.game?.hasLiveRecords === true),
     );
+  const eligible = series.fixtures.filter(row => row.status === 'matched' && row.game?.state === 'SCHEDULED' &&
+    !row.game.latestRevision && !row.game.hasLiveRecords && !row.game.hasOfficialResult);
+  const first = eligible.find(row => row.teamMatchId === firstId);
+  const exchange = async (second?: V1LeagueFixture) => {
+    if (!first || swap.isPending || sides.isPending) return;
+    const ok = await confirm({
+      title: second ? '두 경기의 팀 조합을 교환할까요?' : '홈과 원정을 바꿀까요?',
+      message: second
+        ? `${fixtureNameOf(first)} ↔ ${fixtureNameOf(second)}. 경기 시간과 구장은 그대로 두고 팀과 연결된 자리를 맞바꿔요. 바뀐 팀의 명단과 전술은 초기화돼요.`
+        : fixtureNameOf(first),
+      confirmLabel: '교환',
+      confirmationText: second ? '팀 조합 교환' : undefined,
+    });
+    if (!ok) return;
+    try {
+      if (second) await swap.mutateAsync([first.teamMatchId, second.teamMatchId]);
+      else await sides.mutateAsync({ teamMatchId: first.teamMatchId });
+      setFirstId('');
+      showToast(second ? '팀 조합을 교환했어요.' : '홈과 원정을 바꿨어요.', 'success');
+    } catch (error) {
+      showToast(describeBracketCanvasError(error, '교환하지 못했어요.'), 'error');
+    }
+  };
   const onResetFixtures = async () => {
     if (resetFixtures.isPending) return;
     const ok = await confirm({
       title: '일정을 초기화할까요?',
-      message: '만들어진 모든 경기와 배정 자리가 지워져요. 아직 시작하지 않은 경기만 초기화할 수 있어요.',
+      message: `전체 ${series.fixtures.length}경기와 팀 자리 ${series.slots?.length ?? 0}개를 지워요. 참가팀은 남고 새 경기는 만들지 않아요. 되돌릴 수 없어요.`,
       confirmLabel: '초기화',
+      confirmationText: '초기화한다',
       tone: 'danger',
     });
     if (!ok) return;
     try {
       await resetFixtures.mutateAsync();
+      setUnscheduled(false);
       setScheduleFixture(null);
       setFocusFixtureId(null);
       setMobileFocusFixtureId(null);
@@ -981,6 +1027,10 @@ export default function LeagueMatchFixturesClient({
             ]}
           />
         </div>
+        <label className="flex min-h-11 items-center gap-2 text-[length:var(--font-size-body-sm)]">
+          <input type="checkbox" checked={unscheduled} onChange={event => setUnscheduled(event.target.checked)} />
+          시간 미정 경기만 보기
+        </label>
         {view === 'board' && series.fixtures.length > 0 && canWrite ? (
           <AdminButton
             type="button"
@@ -993,7 +1043,8 @@ export default function LeagueMatchFixturesClient({
           >
             팀 편성·재생성 열기
           </AdminButton>
-        ) : view === 'list' && canWrite && !leagueEnded && allFixturesUnstarted ? (
+        ) : null}
+        {canWrite && !leagueEnded && allFixturesUnstarted ? (
           <AdminButton
             type="button"
             variant="danger"
@@ -1005,16 +1056,43 @@ export default function LeagueMatchFixturesClient({
           </AdminButton>
         ) : null}
       </div>
-      {view === 'board' ? (
+      {canWrite && !leagueEnded && eligible.length > 0 && (
+        <details className="mb-4">
+          <summary className="cursor-pointer py-3 text-[length:var(--font-size-body-sm)] font-semibold">대진 관리 · 팀 조합 교환</summary>
+          <p className="mb-3 text-[length:var(--font-size-body-sm)]">전체 일정에서 시작 전이고 결과가 없는 경기를 선택하세요.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <select aria-label="교환할 경기" className="tm-input min-w-0" value={first?.teamMatchId ?? ''} onChange={event => setFirstId(event.target.value)}>
+              <option value="">교환할 경기 선택</option>
+              {eligible.map(row => <option key={row.teamMatchId} value={row.teamMatchId}>{row.title} · {fixtureNameOf(row)}</option>)}
+            </select>
+            <AdminButton variant="secondary" disabled={!first || sides.isPending || swap.isPending} onClick={() => void exchange()}>홈·원정 교환</AdminButton>
+            <select aria-label="팀 조합을 맞바꿀 경기" className="tm-input min-w-0" disabled={!first || swap.isPending || sides.isPending} value=""
+              onChange={event => {
+                const other = eligible.find(row => row.teamMatchId === event.target.value);
+                if (other) void exchange(other);
+              }}>
+              <option value="">팀 조합을 맞바꿀 경기 선택</option>
+              {eligible.filter(row => row !== first).map(row => <option key={row.teamMatchId} value={row.teamMatchId}>{row.title} · {fixtureNameOf(row)}</option>)}
+            </select>
+          </div>
+        </details>
+      )}
+      {voidTarget?.game && <LeagueVoidDialog game={voidTarget.game} leagueId={leagueId}
+        close={() => setVoidTarget(null)} saved={() => {
+          setVoidTarget(null);
+          notifyResult('시작 전 경기로 복구했어요.', 'success');
+        }} />}
+      {unscheduled && visible.length === 0 && <p role="status">시간 미정 경기가 없어요.</p>}
+      {view === 'board' && (!unscheduled || visible.length > 0) ? (
         <BracketCanvasResponsive
           wide={
             <LeagueScheduleBoard
               leagueId={leagueId}
-              fixtures={series.fixtures}
+              fixtures={visible}
               slots={series.slots ?? []}
               teams={teamsData?.teams}
               canWrite={canWrite}
-              canReset={!leagueEnded}
+              canReset={false}
               showToast={showToast}
               onOpenTemplate={() => setTemplateOpen(true)}
               focusFixtureId={focusFixtureId}
@@ -1178,7 +1256,7 @@ export default function LeagueMatchFixturesClient({
       ) : (
         <div className="flex flex-col gap-3">
           <AdminDataTable<V1LeagueFixture>
-            rows={series.fixtures}
+            rows={visible}
             keyExtractor={(row) => row.teamMatchId}
             rowTone={(row) => (row.status === 'cancelled' ? 'danger' : undefined)}
             actionsHeader="운영"
@@ -1472,12 +1550,8 @@ export default function LeagueMatchFixturesClient({
       {!hasShellToast && <AdminToasts toasts={toasts} />}
       {confirmModal}
 
-      {/* R12: 대진 취소 확인 — 되돌릴 수 없으므로 사유를 필수로 받는다. */}
-      {/* 그룹 B 감사 결함 3: 참가팀 제외 확인 — 이전에는 칩의 X 버튼이 확인 없이 곧바로
-          제외 + 관련 대진 취소를 실행했다. 되돌릴 경로(재추가 + 재생성)가 있어
-          GateConfirmModal의 typedChallenge까지는 과하지만, 최소한의 확인은 필요하다.
-          취소될 대진 수는 이미 로딩된 series.fixtures로 정확히 계산해 보여준다. */}
       <RemoveTeamConfirmModal
+        key={removeTarget?.teamId ?? 'closed'}
         open={removeTarget !== null}
         pending={removeTeam.isPending}
         teamName={removeTarget?.teamName ?? ''}
@@ -1504,6 +1578,7 @@ export default function LeagueMatchFixturesClient({
             : ''
         }
         confirmLabel="삭제"
+        typedChallenge="경기 삭제"
         tone="amber"
         onConfirm={onConfirmDelete}
         onClose={() => setDeleteTarget(null)}
@@ -1519,6 +1594,7 @@ export default function LeagueMatchFixturesClient({
             : ''
         }
         confirmLabel="대진 취소"
+        typedChallenge="대진 취소"
         tone="amber"
         onConfirm={onConfirmCancel}
         onClose={() => setCancelTarget(null)}
@@ -1544,14 +1620,7 @@ export default function LeagueMatchFixturesClient({
   );
 }
 
-/**
- * 그룹 B 감사 결함 3 — 참가팀 제외 확인 모달. GateConfirmModal을 그대로 재사용하지
- * 않은 이유: 그 컴포넌트는 사유 입력을 필수로 강제하는데, DELETE /:leagueId/teams/:teamId
- * 는 사유 필드를 받지 않는다(감사 로그도 teamId·cancelledFixtureCount만 남긴다) — 입력받은
- * 사유를 어디에도 보내지 않으면서 필수인 척하는 게 더 나쁜 UX다. 대신 이 조작은
- * 되돌릴 경로가 있다(팀 재추가 + 대진 재생성, 공식 결과가 없는 한)는 verifierContext
- * 판단을 따라 typedChallenge 없이 내용 확인 + 클릭 두 번만 요구한다.
- */
+/** 팀 제외로 예정 경기도 취소될 때만 문구를 확인한다. 팀 제외 API는 사유를 받지 않는다. */
 function RemoveTeamConfirmModal({
   open,
   pending,
@@ -1567,6 +1636,8 @@ function RemoveTeamConfirmModal({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const [confirmation, setConfirmation] = useState('');
+  const canRemove = !pending && (fixtureCount === 0 || confirmation.trim() === '팀 제외');
   const { dialogRef, onBackdropClick, mounted, closing } = useModalA11y({ open, onClose, pending });
   if (!mounted) return null;
   return (
@@ -1609,11 +1680,18 @@ function RemoveTeamConfirmModal({
               ? `리그 로스터에서 이 팀을 빼요. 이 팀이 낀 예정 대진 ${fixtureCount}경기도 함께 취소돼요. 되돌리려면 팀을 다시 추가하고 대진을 재생성해야 해요.`
               : '리그 로스터에서 이 팀을 빼요.'}
           </p>
+          {fixtureCount > 0 && (
+            <label className="tm-text-label flex flex-col gap-2">
+              계속하려면 ‘팀 제외’를 입력해 주세요.
+              <input className="tm-input" autoComplete="off" disabled={pending} value={confirmation}
+                onChange={event => setConfirmation(event.target.value)} />
+            </label>
+          )}
           <div className="flex justify-end gap-2">
             <AdminButton type="button" variant="secondary" size="md" onClick={onClose} disabled={pending}>
               취소
             </AdminButton>
-            <AdminButton type="button" variant="danger" size="md" onClick={onConfirm} disabled={pending}>
+            <AdminButton type="button" variant="danger" size="md" onClick={onConfirm} disabled={!canRemove}>
               {pending ? '제외하는 중…' : '제외'}
             </AdminButton>
           </div>
@@ -2178,4 +2256,20 @@ function LeagueRegistrationSummary({
       </Link>
     </div>
   );
+}
+
+function LeagueVoidDialog({ game, leagueId, close, saved }: {
+  game: NonNullable<V1LeagueFixture['game']>;
+  leagueId: string;
+  close: () => void;
+  saved: () => void;
+}) {
+  const mutation = useVoidResultRevision(game.id, leagueId);
+  const revision = game.latestRevision;
+  if (!revision) return null;
+  return <ReasonModal open title={revision.state === 'VOID' ? '시작 전으로 복구할까요?' : '결과를 무효로 처리할까요?'}
+    message="공식 결과를 순위에서 빼고 새 예정 경기로 교체해요. 이전 기록은 이력으로 남아요."
+    confirmationText="결과 무효" reasonLabel="처리 사유" confirmLabel="시작 전으로 복구" tone="danger"
+    submitting={mutation.isPending} errorMessage={mutation.error ? describeBracketCanvasError(mutation.error, '복구하지 못했어요.') : null}
+    onCancel={close} onConfirm={reason => mutation.mutate({ revisionId: revision.id, expectedVersion: game.version, reason }, { onSuccess: saved })} />;
 }

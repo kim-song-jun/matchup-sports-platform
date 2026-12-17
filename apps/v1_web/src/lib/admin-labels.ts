@@ -233,6 +233,7 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'league_match.update_fixture': '리그 경기 수정',
   'league_match.cancel_fixture': '리그 경기 취소',
   'league_match.delete_fixture': '리그 경기 삭제',
+  'league_match.swap_fixture_pair': '리그 경기 팀 조합 교환',
   'league_match.swap_fixture_sides': '리그 경기 홈·원정 맞바꿈',
   'league_match.reset_fixtures': '리그 대진 초기화',
   'league_match.record_forfeit': '몰수패 기록',

@@ -989,7 +989,7 @@ export class LeagueMatchAdminService {
       throw new NotFoundException({ code: 'LEAGUE_TEAM_NOT_FOUND', message: '이 리그에 참가 중인 팀이 아니에요.' });
     }
     const teamFixtures = await this.prisma.v1TeamMatch.findMany({
-      where: { leagueId, OR: [{ hostTeamId: teamId }, { approvedApplicantTeamId: teamId }] },
+      where: { leagueId, deletedAt: null, OR: [{ hostTeamId: teamId }, { approvedApplicantTeamId: teamId }] },
       select: { id: true, status: true, game: { select: { currentOfficialRevisionId: true } } },
     });
     const hasOfficialResultForTeam = teamFixtures.some((fixture) => fixture.game?.currentOfficialRevisionId != null);
@@ -1040,7 +1040,7 @@ export class LeagueMatchAdminService {
       // 아직 없던 새 대진이 하나도 취소되지 않은 채 팀만 로스터에서 빠져 유령 대진이 남는다.
       // 잠금을 얻은 뒤 tx로 다시 읽어 두 값 다 커밋된 상태 기준으로 재검증한다.
       const freshTeamFixtures = await tx.v1TeamMatch.findMany({
-        where: { leagueId, OR: [{ hostTeamId: teamId }, { approvedApplicantTeamId: teamId }] },
+        where: { leagueId, deletedAt: null, OR: [{ hostTeamId: teamId }, { approvedApplicantTeamId: teamId }] },
         select: {
           id: true,
           status: true,
@@ -2054,6 +2054,46 @@ export class LeagueMatchAdminService {
       await assign('AWAY', nextAway === null ? null : registrationOf(nextAway));
     }
     return true;
+  }
+
+  async swapFixturePair(user: V1AuthUser, leagueId: string, first: string, second: string) {
+    const admin = await this.adminContext.getMutationAdmin(user.id);
+    if (first === second) throw new BadRequestException({ code: 'SAME_FIXTURE', message: '서로 다른 두 경기를 골라 주세요.' });
+    const ids = [first, second].sort();
+    return this.prisma.$transaction(async (tx) => {
+      await assertLeagueNotEndedUnderShareLockInTx(tx, leagueId);
+      await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
+      const rows = await tx.v1TeamMatch.findMany({
+        where: { leagueId, id: { in: ids }, deletedAt: null },
+        orderBy: { id: 'asc' },
+        select: {
+          id: true, leagueId: true, status: true, hostTeamId: true, approvedApplicantTeamId: true,
+          homeSlotId: true, awaySlotId: true,
+          game: { select: { state: true, currentOfficialRevisionId: true, resultRevisions: { take: 1, select: { id: true } } } },
+        },
+      });
+      if (rows.length !== 2 || rows.some(row => row.status !== 'matched' || row.game?.state !== 'SCHEDULED' ||
+        row.game.currentOfficialRevisionId || row.game.resultRevisions.length)) {
+        throw new ConflictException({ code: 'FIXTURE_NOT_SWAPPABLE', message: '같은 리그에서 시작 전이고 결과가 없는 두 경기만 교환할 수 있어요.' });
+      }
+      for (const [index, row] of rows.entries()) {
+        const other = rows[1 - index];
+        // 두 경기의 자리 연결도 함께 이동한다. 다른 경기에서 같은 자리를 쓰는 팀은 그대로 둔다.
+        await tx.v1TeamMatch.update({ where: { id: row.id }, data: {
+          homeSlotId: other.homeSlotId, awaySlotId: other.awaySlotId,
+        } });
+        await this.changeFixtureTeamsInTx(tx, admin, { ...row, homeSlotId: null, awaySlotId: null },
+          { homeTeamId: other.hostTeamId, awayTeamId: other.approvedApplicantTeamId });
+      }
+      const pairs = rows.map(({ id, hostTeamId, approvedApplicantTeamId, homeSlotId, awaySlotId }) =>
+        ({ id, hostTeamId, approvedApplicantTeamId, homeSlotId, awaySlotId }));
+      await this.adminContext.logAdminAction(admin, {
+        action: 'league_match.swap_fixture_pair', targetType: 'team_match', targetId: first,
+        beforeJson: { pairs }, afterJson: { pairs: pairs.map(({ id }, i) => ({ ...pairs[1 - i], id })) },
+      }, tx);
+      return { teamMatchIds: ids };
+    }, { timeout: 20000 });
   }
 
   /**

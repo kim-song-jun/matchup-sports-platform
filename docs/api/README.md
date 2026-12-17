@@ -222,3 +222,5 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 대진표 엑셀의 빈 대진 생성과 단계별 진출 미리보기 입력·오류 계약은 [대회 API](./domains/tournaments.md#대진표-엑셀)에 있다.
 
 일반 조별 예선의 Excel 진출권 교환 및 특수 결선 양식은 [대회 API](./domains/tournaments.md#대진표-엑셀), 독립 정규 리그 Excel 일정 추가는 [리그 API](./domains/league-matches.md)에 기록한다.
+
+정규리그의 경기 조합 교환 및 결과 무효 후 새 경기 ID는 [정규리그 운영 계약](./domains/league-matches.md#league-fixture-operations-2026-12-17)을 따른다.

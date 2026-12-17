@@ -283,6 +283,17 @@ export class LeagueMatchAdminController {
   }
 
   /** 홈 ↔ 원정(및 연결 슬롯·사이드) 맞바꾸기 — 시작 전·미확정 경기만 가능. */
+  @Post(':leagueId/fixtures/:teamMatchId/swap-pair/:otherId')
+  @HttpCode(200)
+  swapFixturePair(
+    @CurrentUser() user: V1AuthUser,
+    @Param('leagueId', leagueIdPipe) leagueId: string,
+    @Param('teamMatchId', teamMatchIdPipe) first: string,
+    @Param('otherId', teamMatchIdPipe) second: string,
+  ) {
+    return this.service.swapFixturePair(user, leagueId, first, second);
+  }
+
   @Post(':leagueId/fixtures/:teamMatchId/swap-sides')
   @HttpCode(200)
   swapFixtureSides(

@@ -541,7 +541,14 @@ describe('LeagueScheduleBoard — 자리 교환 및 일정 초기화', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '일정 초기화' }));
     const dialog = await screen.findByRole('dialog', { name: '일정을 초기화할까요?' });
-    fireEvent.click(within(dialog).getByRole('button', { name: '초기화' }));
+    const reset = within(dialog).getByRole('button', { name: '초기화' });
+    expect(reset).toBeDisabled();
+    const input = within(dialog).getByLabelText(/초기화한다/);
+    fireEvent.change(input, { target: { value: '초기화' } });
+    expect(reset).toBeDisabled();
+    expect(mocks.resetFixtures).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '초기화한다' } });
+    fireEvent.click(reset);
 
     await waitFor(() => expect(mocks.resetFixtures).toHaveBeenCalledTimes(1));
     expect(showToast).toHaveBeenCalledWith('일정을 초기화했어요.', 'success');

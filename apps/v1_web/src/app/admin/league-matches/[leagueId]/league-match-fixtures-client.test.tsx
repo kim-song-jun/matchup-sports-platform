@@ -225,6 +225,32 @@ describe('LeagueMatchFixturesClient', () => {
     useV1ChangeLeagueStateMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
   });
 
+  it('시간 미정 필터를 해제하면 확정 경기와 목록의 결과 무효 메뉴가 돌아온다', () => {
+    useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
+    useV1AdminLeagueMatchMock.mockReturnValue({ data: {
+      leagueId: 'league-1', isPublic: true, title: '가을 풋살 리그', state: 'active', teamIds: ['t1', 't2'],
+      startsOn: '2026-09-01T00:00:00.000Z', recentVenues: [],
+      fixtures: [
+        { teamMatchId: 'tm-official', title: '가을 풋살 리그 1주차', homeTeamId: 't1', awayTeamId: 't2',
+          startAt: '2026-09-01T20:00:00.000Z', placeName: '구장', status: 'matched', resultStage: 'official',
+          game: { id: 'game-1', version: 3, state: 'ENDED', latestRevision: { id: 'rev-3', state: 'OFFICIAL' } },
+          homeScore: 3, awayScore: 1 },
+        { teamMatchId: 'tm-empty', title: '예비 경기', homeTeamId: 't2', awayTeamId: 't1',
+          startAt: null, placeName: '구장', status: 'matched', resultStage: 'not_entered' },
+      ],
+    }, isPending: false } as never);
+    useV1GenerateLeagueFixturesMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
+    useV1UpdateLeagueFixtureMock.mockReturnValue({ mutate: vi.fn() } as never);
+    render(<Providers><LeagueMatchFixturesClient leagueId="league-1" initialView="list" /></Providers>);
+    const filter = screen.getByRole('checkbox', { name: '시간 미정 경기만 보기' });
+    fireEvent.click(filter);
+    expect(screen.queryByText('3 : 1')).not.toBeInTheDocument();
+    expect(screen.getAllByText('결과 미입력').length).toBeGreaterThan(0);
+    fireEvent.click(filter);
+    fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^결과 무효/ }));
+    expect(screen.getByText('결과를 무효로 처리할까요?')).toBeInTheDocument();
+  });
+
   // D6(2026-08-24 확정): '상태' 열과 별개로 '결과' 열을 둔다. 이 열이 없던 동안 운영자는
   // 어느 경기가 미입력이고 어느 경기가 상대팀 승인을 기다리는지 화면에서 알 수 없었다.
   // 두 열이 다시 하나로 합쳐지면(= 결과 단계가 대진 상태를 가리면) 이 단언이 깨진다.

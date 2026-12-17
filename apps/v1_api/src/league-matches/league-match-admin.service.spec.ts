@@ -12,6 +12,7 @@
  * 생겼다" 는 증명되지 않는다. 가짜 tx 는 호출된 statement 를 전부 기록해 참가자당 statement
  * 수도 같은 하네스에서 센다.
  */
+import * as leagueSide from './league-fixture-side-assignment';
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -2360,5 +2361,56 @@ describe('LeagueMatchAdminService.resetFixtures — 배치 취소 및 알림 필
       'league-1',
       '"1주차 1경기 · A팀 vs B팀" 대진이 취소됐어요. 사유: 운영자가 리그 일정을 초기화하면서 취소했어요.',
     );
+  });
+});
+
+describe('LeagueMatchAdminService.swapFixturePair', () => {
+  const setup = (state = 'SCHEDULED', filled = false) => {
+    const rows = ['a', 'b'].map((id, index) => ({
+      id, leagueId: 'league', status: 'matched', hostTeamId: filled ? id + 'H' : null, approvedApplicantTeamId: filled ? id + 'A' : null,
+      homeSlotId: id + '1', awaySlotId: id + '2',
+      game: { state: index ? state : 'SCHEDULED', currentOfficialRevisionId: null, resultRevisions: [] },
+    }));
+    const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      v1Tournament: { findFirst: jest.fn().mockResolvedValue({ status: 'open' }) },
+      v1TournamentRegistration: { findMany: jest.fn().mockResolvedValue(
+        ['aH', 'aA', 'bH', 'bA'].map(teamId => ({ id: 'reg-' + teamId, teamId })),
+      ) },
+      v1TeamMatch: { findMany: jest.fn().mockResolvedValue(rows), update: jest.fn() },
+    };
+    const admin = { getMutationAdmin: jest.fn().mockResolvedValue({ userId: adminUser.id }), logAdminAction: jest.fn() };
+    const service = new LeagueMatchAdminService({ $transaction: (run: (db: typeof tx) => unknown) => run(tx) } as never,
+      admin as never, {} as never, {} as never);
+    return { service, tx, admin };
+  };
+  it('경기 번호와 일정을 두고 두 경기의 연결 자리만 맞바꾼다', async () => {
+    const { service, tx, admin } = setup();
+    await service.swapFixturePair(adminUser, 'league', 'a', 'b');
+    expect(tx.v1TeamMatch.update.mock.calls).toEqual([
+      [{ where: { id: 'a' }, data: { homeSlotId: 'b1', awaySlotId: 'b2' } }],
+      [{ where: { id: 'b' }, data: { homeSlotId: 'a1', awaySlotId: 'a2' } }],
+    ]);
+    expect(admin.logAdminAction).toHaveBeenCalledTimes(1);
+  });
+  it('확정 팀 네 개를 교환하면 각 경기에서 양쪽 명단과 일정을 새 참가 신청 기준으로 바꾼다', async () => {
+    const { service } = setup('SCHEDULED', true);
+    const assign = jest.spyOn(leagueSide, 'assignLeagueFixtureSideInTx').mockResolvedValue(undefined);
+    try {
+      await service.swapFixturePair(adminUser, 'league', 'a', 'b');
+      expect(assign.mock.calls.map(call => call[3])).toEqual([
+        { teamMatchId: 'a', side: 'HOME', registrationId: 'reg-bH' },
+        { teamMatchId: 'a', side: 'AWAY', registrationId: 'reg-bA' },
+        { teamMatchId: 'b', side: 'HOME', registrationId: 'reg-aH' },
+        { teamMatchId: 'b', side: 'AWAY', registrationId: 'reg-aA' },
+      ]);
+    } finally {
+      assign.mockRestore();
+    }
+  });
+  it('한 경기가 시작됐으면 첫 경기까지 변경하지 않는다', async () => {
+    const { service, tx } = setup('LIVE');
+    await expect(service.swapFixturePair(adminUser, 'league', 'a', 'b')).rejects.toMatchObject({ status: 409 });
+    expect(tx.v1TeamMatch.update).not.toHaveBeenCalled();
   });
 });

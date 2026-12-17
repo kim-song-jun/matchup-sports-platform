@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { publicGameRecordsKeys } from '@/components/public-game-records/use-public-game-records';
-import { useV1ResetLeagueFixtures, useV1SwapLeagueFixtureSides } from '@/hooks/use-league-fixture-mutations';
+import { useSwapLeaguePair, useV1ResetLeagueFixtures, useV1SwapLeagueFixtureSides } from '@/hooks/use-league-fixture-mutations';
 import { v1Post } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
 
@@ -22,6 +22,16 @@ function createWrapper(queryClient: QueryClient) {
 describe('use-league-fixture-mutations', () => {
   beforeEach(() => {
     v1PostMock.mockReset();
+  });
+
+  it('팀 조합 교환 뒤 두 경기의 캐시를 모두 갱신한다', async () => {
+    v1PostMock.mockResolvedValueOnce({ teamMatchIds: ['a', 'b'] });
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const { result } = renderHook(() => useSwapLeaguePair('league'), { wrapper: createWrapper(client) });
+    await act(async () => { await result.current.mutateAsync(['a', 'b']); });
+    expect(v1PostMock).toHaveBeenCalledWith('/admin/league-matches/league/fixtures/a/swap-pair/b');
+    for (const id of ['a', 'b']) expect(invalidate).toHaveBeenCalledWith({ queryKey: v1Keys.teamMatch(id) });
   });
 
   it('useV1SwapLeagueFixtureSides 는 swap-sides 엔드포인트를 호출하고 리그·브래킷 쿼리를 무효화한다', async () => {

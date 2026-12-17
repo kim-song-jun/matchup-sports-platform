@@ -185,3 +185,17 @@ export function useV1UpdateLeagueFixtureExtended(leagueId: string) {
         : base.mutateAsync(variables as unknown as { teamMatchId: string; body: V1UpdateLeagueFixturePayload }, options),
   };
 }
+
+export function useSwapLeaguePair(leagueId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ([first, second]: [string, string]) =>
+      v1Post<{ teamMatchIds: string[] }>(
+        `/admin/league-matches/${encodeURIComponent(leagueId)}/fixtures/${encodeURIComponent(first)}/swap-pair/${encodeURIComponent(second)}`,
+      ),
+    onSuccess: ({ teamMatchIds }) => Promise.all([
+      invalidateLeagueFixtureQueries(client, leagueId),
+      ...teamMatchIds.map(id => client.invalidateQueries({ queryKey: v1Keys.teamMatch(id) })),
+    ]),
+  });
+}

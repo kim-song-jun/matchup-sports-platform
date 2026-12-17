@@ -5257,11 +5257,14 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-bottom: 16px;
 }
 
+/* 키보드 포커스 링이 가로 스크롤 영역에 잘리지 않게 사방 4px 안쪽 여백을 두고 같은 만큼 바깥 여백을 당긴다 —
+ * 칩이 놓이는 자리와 폭은 그대로다(.tm-recruit-strip-row 와 같은 처리, 2026-12-17). */
 .tm-my-team-row {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  padding: 8px 0 2px;
+  padding: 4px;
+  margin: 4px -4px -2px;
   scrollbar-width: none;
 }
 

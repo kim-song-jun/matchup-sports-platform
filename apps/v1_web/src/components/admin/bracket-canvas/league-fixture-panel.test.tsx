@@ -101,18 +101,27 @@ beforeEach(() => {
 });
 
 describe('LeagueFixturePanel — 팀 자리', () => {
-  it('자리가 있고 시작 전이면 확정 팀 중 아직 자리에 없는 팀만 고를 수 있고, 고르면 그 자리에 배정한다', () => {
+  it('시작 전에는 확정 팀만 표시하고 다른 자리에 있는 팀은 교환으로 구분한다', () => {
     renderPanel(nodeOf());
 
     const select = screen.getByRole('combobox', { name: '홈 팀 선택' });
     const options = Array.from(select.querySelectorAll('option')).map((option) => option.textContent);
     // r3(사자FC)는 s3 에 이미 있고 r9 는 확정이 아니다.
-    expect(options).toEqual(['비워 두기', '독수리FC', '호랑이FC']);
+    expect(options).toEqual(['비워 두기', '독수리FC', '호랑이FC', '사자FC · 자리 교환']);
 
     mocks.assign.mockImplementation((_vars: unknown, handlers: { onSuccess: () => void }) => handlers.onSuccess());
     fireEvent.change(select, { target: { value: 'r1' } });
     expect(mocks.assign).toHaveBeenCalledWith({ slotId: 's1', registrationId: 'r1' }, expect.any(Object));
     expect(showToast).toHaveBeenCalledWith('팀을 넣었어요.', 'success');
+  });
+
+  it('다른 자리에 배정된 팀을 선택하면 교환할 자리와 현재 배정값을 함께 보낸다', () => {
+    renderPanel(nodeOf());
+    fireEvent.change(screen.getByRole('combobox', { name: '홈 팀 선택' }), { target: { value: 'r3' } });
+    expect(mocks.assign).toHaveBeenCalledWith(
+      { slotId: 's1', registrationId: 'r3', swapSlotId: 's3', expectedRegistrationId: null },
+      expect.any(Object),
+    );
   });
 
   it('이미 들어간 팀은 그 자리의 선택지에 남고, 비워 두기는 null 로 보낸다', () => {

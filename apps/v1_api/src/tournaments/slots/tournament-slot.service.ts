@@ -328,7 +328,9 @@ export class TournamentSlotService {
       if (swapSlotId) {
         const rows = await tx.v1TournamentSlot.findMany({ where: { tournamentId: competition.id, id: { in: [slotId, swapSlotId] } } });
         const bye = rows.find(row => row.id === slotId), other = rows.find(row => row.id === swapSlotId);
-        if (!bye || bye.byeSortOrder == null || !other || other.id === bye.id || other.groupId !== bye.groupId ||
+        const leagueSwap = competition.kind === 'regular_league' && bye?.kind === 'ENTRY' &&
+          other?.kind === 'ENTRY' && bye.entryScope === other.entryScope;
+        if (!bye || (!leagueSwap && bye.byeSortOrder == null) || !other || other.id === bye.id || other.groupId !== bye.groupId ||
           !registrationId || other.registrationId !== registrationId || bye.registrationId !== expectedRegistrationId) {
           throw new ConflictException({ code: 'BYE_SIDE_STALE', message: '팀 배정이 바뀌었어요. 새로고침 후 확인해 주세요.' });
         }

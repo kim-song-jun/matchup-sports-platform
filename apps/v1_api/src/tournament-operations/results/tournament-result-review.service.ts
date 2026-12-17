@@ -1,9 +1,12 @@
+import { GamesService } from '../../games/games.service';
+import { replaceVoidedLeagueFixture } from '../../league-matches/replace-voided-league-fixture';
 import { closeRevisionReviewSla } from './close-review-sla';
 import { appendEventTimeCorrection, syncRevisionEventTimes } from '../../games/event-time-correction';
 import { foldEventTimeCorrections } from '../../games/core/event-time-corrections';
 import {
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -249,6 +252,9 @@ function resolveOutcome(
 
 @Injectable()
 export class TournamentResultReviewService {
+  @Inject(GamesService)
+  private readonly games!: GamesService;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly staffAccess: TournamentStaffAccessService,
@@ -643,7 +649,8 @@ export class TournamentResultReviewService {
         if (revision === null) {
           throw this.notFound('RESULT_REVISION_NOT_FOUND');
         }
-        if (game.currentOfficialRevisionId !== revisionId || revision.state !== V1GameResultRevisionState.OFFICIAL) {
+        const restoreVoided = dto.resetToScheduled === true && revision.state === V1GameResultRevisionState.VOID;
+        if (game.currentOfficialRevisionId !== revisionId || (!restoreVoided && revision.state !== V1GameResultRevisionState.OFFICIAL)) {
           throw new ConflictException({
             code: 'REVISION_MUST_BE_SUPERSEDED',
             message: 'Only the current official revision can be voided',
@@ -652,10 +659,13 @@ export class TournamentResultReviewService {
         const canonicalRevision = game.teamMatchId !== null
           ? await this.loadOfficialRevisionRow(tx, revision.id)
           : null;
+        if (dto.resetToScheduled && !canonicalRevision?.leagueId) {
+          throw new ConflictException({ code: 'FIXTURE_RESET_NOT_ALLOWED', message: '정규리그 경기만 복구할 수 있어요.' });
+        }
         if (canonicalRevision !== null && canonicalRevision.tournamentTeamMatchId !== null) {
           await this.assertNoLockedDownstreamTeamMatch(tx, game.teamMatchId!);
         }
-        if (game.teamMatchId !== null) {
+        if (!restoreVoided && game.teamMatchId !== null) {
           if (canonicalRevision !== null && canonicalRevision.tournamentTeamMatchId !== null) {
             await reverseCanonicalAdvancement(
               tx,
@@ -664,7 +674,7 @@ export class TournamentResultReviewService {
             );
           }
         }
-        const voidRevision = await tx.v1GameResultRevision.create({
+        const voidRevision = restoreVoided ? revision : await tx.v1GameResultRevision.create({
           data: {
             gameId,
             revision: await this.nextRevisionNumber(tx, gameId),
@@ -693,12 +703,15 @@ export class TournamentResultReviewService {
           data: { version: { increment: 1 }, currentOfficialRevisionId: voidRevision.id },
         });
         await this.closeReviewSla(tx, revision.id, dto.reason);
+        const replacement = dto.resetToScheduled && canonicalRevision?.leagueId && game.teamMatchId
+          ? await replaceVoidedLeagueFixture(tx, this.games, canonicalRevision.leagueId, game.teamMatchId, user.id, voidRevision.id)
+          : undefined;
         await this.writeOutbox(
           tx,
-          `game:${gameId}:revision:${voidRevision.revision}:voided`,
+          `game:${gameId}:revision:${voidRevision.revision}:${replacement ? 'void-reset' : 'voided'}`,
           gameId,
           'GAME_RESULT_VOIDED',
-          { revisionId: voidRevision.id, supersedesId: revision.id },
+          { revisionId: voidRevision.id, supersedesId: voidRevision.supersedesId, ...(replacement ? { replacement } : {}) },
           voidRevision.id,
         );
         return {
@@ -710,6 +723,7 @@ export class TournamentResultReviewService {
           revisionId: voidRevision.id,
           revision: voidRevision.revision,
           revisionState: voidRevision.state,
+          ...(replacement ? { replacement } : {}),
         };
       },
     );

@@ -173,6 +173,10 @@ export class OfficializeGameResultRevisionDto {
 
 /** `POST /games/:gameId/result-revisions/:revisionId/void` body. */
 export class VoidGameResultRevisionDto {
+  @IsOptional()
+  @IsBoolean()
+  resetToScheduled?: boolean;
+
   @Type(() => Number)
   @IsInt()
   @Min(0)

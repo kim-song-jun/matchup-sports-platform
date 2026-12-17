@@ -312,3 +312,5 @@ A successful send with `historyRecorded:false` means the send completed but its 
 and must not trigger an automatic resend. See [admin/ops](domains/admin-and-ops.md#수동-푸시-발송과-이력).
 
 공통 결선 수동 배정에서 템플릿의 조·순위는 기본 추천값이며 다른 조의 확정 참가팀도 경기 자리에 지정할 수 있다.
+
+정규리그에서 팀 조합 교환은 반복 시 원복될 수 있다. 응답 유실 시 먼저 재조회한다. 결과 무효와 복구를 함께 요청한 경우 기존 경기 대신 [replacement 식별자](./domains/league-matches.md#league-fixture-operations-2026-12-17)를 사용한다.

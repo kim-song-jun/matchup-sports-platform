@@ -213,3 +213,5 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 
 
 단계형 대회는 공식 결과가 모두 확정된 풀리그에서 편성 팀의 순서를 운영자가 확정할 수 있다. [대회 API 계약](./domains/tournaments.md)
+
+정규리그의 경기 조합 교환 및 결과 무효 후 새 경기 ID는 [정규리그 운영 계약](./domains/league-matches.md#league-fixture-operations-2026-12-17)을 따른다.

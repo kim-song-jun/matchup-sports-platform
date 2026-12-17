@@ -10,7 +10,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma, type V1TournamentStatus } from '@prisma/client';
+import { Prisma, V1GameSideKey, type V1TournamentStatus } from '@prisma/client';
 import { AdminContextService, type V1ActiveAdmin } from '../common/admin-context.service';
 import { GamesService } from '../games/games.service';
 import { isUnfilledSlotFixture } from '../common/competition/unfilled-slot-gate';
@@ -48,6 +48,7 @@ import { FixtureScheduleTemplate, FixtureTimingOptions, generateRoundRobinFixtur
 import { createLeagueMirrorWithRosterSchedule } from '../jobs/league-roster/league-roster-autoconfirm.service';
 import {
   createLeagueFixture,
+  LEAGUE_APPLICATION_MESSAGE,
   leagueFixtureTitle,
   leagueFixtureTitles,
   leagueFixtureWeeks,
@@ -111,6 +112,7 @@ import { adminBracketSlotInclude, serializeAdminBracketGame, serializeAdminBrack
 // 그룹 B 감사 결함 1: 팀 제외로 인한 대진 취소는 운영자 개별 사유가 아니라 시스템이
 // 판단한 부수효과다 — cancelFixture(운영자 사유 필수)와 구분되는 고정 사유 문자열.
 const TEAM_REMOVAL_CANCEL_REASON = '리그 참가팀에서 제외돼 자동으로 취소했어요.';
+const RESET_FIXTURES_CANCEL_REASON = '운영자가 리그 일정을 초기화하면서 취소했어요.';
 const TEMPLATE_REPLACE_CANCEL_REASON = '대진 템플릿으로 다시 만들면서 취소했어요.';
 /** '접수 시작하기'를 누를 수 있는 시작 전 상태 — 초안·접수 중(마감만 변경)·마감. */
 const LEAGUE_REGISTRATION_OPENABLE_STATUSES: readonly V1TournamentStatus[] = ['draft', 'open', 'closed'];
@@ -968,7 +970,7 @@ export class LeagueMatchAdminService {
       throw new NotFoundException({ code: 'LEAGUE_TEAM_NOT_FOUND', message: '이 리그에 참가 중인 팀이 아니에요.' });
     }
     const teamFixtures = await this.prisma.v1TeamMatch.findMany({
-      where: { leagueId, OR: [{ hostTeamId: teamId }, { approvedApplicantTeamId: teamId }] },
+      where: { leagueId, deletedAt: null, OR: [{ hostTeamId: teamId }, { approvedApplicantTeamId: teamId }] },
       select: { id: true, status: true, game: { select: { currentOfficialRevisionId: true } } },
     });
     const hasOfficialResultForTeam = teamFixtures.some((fixture) => fixture.game?.currentOfficialRevisionId != null);
@@ -1019,7 +1021,7 @@ export class LeagueMatchAdminService {
       // 아직 없던 새 대진이 하나도 취소되지 않은 채 팀만 로스터에서 빠져 유령 대진이 남는다.
       // 잠금을 얻은 뒤 tx로 다시 읽어 두 값 다 커밋된 상태 기준으로 재검증한다.
       const freshTeamFixtures = await tx.v1TeamMatch.findMany({
-        where: { leagueId, OR: [{ hostTeamId: teamId }, { approvedApplicantTeamId: teamId }] },
+        where: { leagueId, deletedAt: null, OR: [{ hostTeamId: teamId }, { approvedApplicantTeamId: teamId }] },
         select: {
           id: true,
           status: true,
@@ -1882,10 +1884,10 @@ export class LeagueMatchAdminService {
     tx: Prisma.TransactionClient,
     admin: V1ActiveAdmin,
     teamMatch: { id: string; hostTeamId: string | null; approvedApplicantTeamId: string | null; homeSlotId: string | null; awaySlotId: string | null; leagueId: string | null },
-    dto: Pick<UpdateLeagueFixtureDto, 'homeTeamId' | 'awayTeamId'>,
+    dto: { homeTeamId?: string | null; awayTeamId?: string | null },
   ): Promise<boolean> {
-    const nextHome = dto.homeTeamId ?? teamMatch.hostTeamId;
-    const nextAway = dto.awayTeamId ?? teamMatch.approvedApplicantTeamId;
+    const nextHome = dto.homeTeamId === undefined ? teamMatch.hostTeamId : dto.homeTeamId;
+    const nextAway = dto.awayTeamId === undefined ? teamMatch.approvedApplicantTeamId : dto.awayTeamId;
     if (nextHome === teamMatch.hostTeamId && nextAway === teamMatch.approvedApplicantTeamId) return false;
     if (nextHome !== null && nextHome === nextAway) {
       throw new BadRequestException({ code: 'FIXTURE_SAME_TEAM', message: '같은 팀끼리 경기를 만들 수 없어요.' });
@@ -1894,10 +1896,12 @@ export class LeagueMatchAdminService {
       throw new ConflictException({ code: 'SLOT_LINKED', message: '자리 방식으로 만든 경기는 일정 보드의 자리에서 팀을 바꿔 주세요.' });
     }
     const teamIds = [nextHome, nextAway].filter((id): id is string => id !== null);
-    const registrations = await tx.v1TournamentRegistration.findMany({
-      where: { tournamentId: teamMatch.leagueId!, status: 'confirmed', teamId: { in: teamIds } },
-      select: { id: true, teamId: true },
-    });
+    const registrations = teamIds.length === 0
+      ? []
+      : await tx.v1TournamentRegistration.findMany({
+          where: { tournamentId: teamMatch.leagueId!, status: 'confirmed', teamId: { in: teamIds } },
+          select: { id: true, teamId: true },
+        });
     const registrationOf = (teamId: string) => {
       const registration = registrations.find((row) => row.teamId === teamId);
       if (registration === undefined) {
@@ -1908,12 +1912,452 @@ export class LeagueMatchAdminService {
     const deps = { games: this.games };
     const assign = (side: 'HOME' | 'AWAY', registrationId: string | null) =>
       assignLeagueFixtureSideInTx(tx, deps, admin, { teamMatchId: teamMatch.id, side, registrationId });
-    if (nextHome !== teamMatch.hostTeamId && nextHome === teamMatch.approvedApplicantTeamId) await assign('AWAY', null);
-    if (nextHome !== null && nextHome !== teamMatch.hostTeamId) await assign('HOME', registrationOf(nextHome));
-    // 바뀌지 않았으면 배정 함수가 그대로 돌아온다(맞바꾸기로 비운 원정은 여기서 다시 채운다).
-    if (nextAway !== null) await assign('AWAY', registrationOf(nextAway));
+    let awayCleared = false;
+    if (nextHome !== teamMatch.hostTeamId && nextHome !== null && nextHome === teamMatch.approvedApplicantTeamId) {
+      await assign('AWAY', null);
+      awayCleared = true;
+    }
+    if (nextHome !== teamMatch.hostTeamId) {
+      await assign('HOME', nextHome === null ? null : registrationOf(nextHome));
+    }
+    const awayAlreadyMatches = awayCleared ? nextAway === null : nextAway === teamMatch.approvedApplicantTeamId;
+    if (!awayAlreadyMatches) {
+      await assign('AWAY', nextAway === null ? null : registrationOf(nextAway));
+    }
     return true;
   }
+
+  async swapFixturePair(user: V1AuthUser, leagueId: string, first: string, second: string) {
+    const admin = await this.adminContext.getMutationAdmin(user.id);
+    if (first === second) throw new BadRequestException({ code: 'SAME_FIXTURE', message: '서로 다른 두 경기를 골라 주세요.' });
+    const ids = [first, second].sort();
+    return this.prisma.$transaction(async (tx) => {
+      await assertLeagueNotEndedUnderShareLockInTx(tx, leagueId);
+      await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
+      const rows = await tx.v1TeamMatch.findMany({
+        where: { leagueId, id: { in: ids }, deletedAt: null },
+        orderBy: { id: 'asc' },
+        select: {
+          id: true, leagueId: true, status: true, hostTeamId: true, approvedApplicantTeamId: true,
+          homeSlotId: true, awaySlotId: true,
+          game: { select: { state: true, currentOfficialRevisionId: true, resultRevisions: { take: 1, select: { id: true } } } },
+        },
+      });
+      if (rows.length !== 2 || rows.some(row => row.status !== 'matched' || row.game?.state !== 'SCHEDULED' ||
+        row.game.currentOfficialRevisionId || row.game.resultRevisions.length)) {
+        throw new ConflictException({ code: 'FIXTURE_NOT_SWAPPABLE', message: '같은 리그에서 시작 전이고 결과가 없는 두 경기만 교환할 수 있어요.' });
+      }
+      for (const [index, row] of rows.entries()) {
+        const other = rows[1 - index];
+        // 두 경기의 자리 연결도 함께 이동한다. 다른 경기에서 같은 자리를 쓰는 팀은 그대로 둔다.
+        await tx.v1TeamMatch.update({ where: { id: row.id }, data: {
+          homeSlotId: other.homeSlotId, awaySlotId: other.awaySlotId,
+        } });
+        await this.changeFixtureTeamsInTx(tx, admin, { ...row, homeSlotId: null, awaySlotId: null },
+          { homeTeamId: other.hostTeamId, awayTeamId: other.approvedApplicantTeamId });
+      }
+      const pairs = rows.map(({ id, hostTeamId, approvedApplicantTeamId, homeSlotId, awaySlotId }) =>
+        ({ id, hostTeamId, approvedApplicantTeamId, homeSlotId, awaySlotId }));
+      await this.adminContext.logAdminAction(admin, {
+        action: 'league_match.swap_fixture_pair', targetType: 'team_match', targetId: first,
+        beforeJson: { pairs }, afterJson: { pairs: pairs.map(({ id }, i) => ({ ...pairs[1 - i], id })) },
+      }, tx);
+      return { teamMatchIds: ids };
+    }, { timeout: 20000 });
+  }
+
+  /**
+   * 한 경기의 홈 ↔ 원정을 원자적으로 맞바꾼다 — 자리 연결(슬롯) 경기와 수동 경기 모두 지원한다.
+   * 시작 전(SCHEDULED)·공식 결과 없음·미취소/미완료 경기에서만 허용한다.
+   */
+  async swapFixtureSides(user: V1AuthUser, leagueId: string, teamMatchId: string) {
+    const admin = await this.adminContext.getMutationAdmin(user.id);
+    const existing = await this.prisma.v1TeamMatch.findFirst({
+      where: { id: teamMatchId, leagueId, deletedAt: null },
+      select: { id: true },
+    });
+    if (existing === null) {
+      throw new NotFoundException({ code: 'LEAGUE_NOT_FOUND', message: '이 리그의 대진이 아니에요.' });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await assertLeagueNotEndedUnderShareLockInTx(tx, leagueId);
+      const gameRows = await tx.$queryRaw<Array<{ id: string; state: string; currentOfficialRevisionId: string | null }>>`
+        SELECT id, state::text AS state, current_official_revision_id AS "currentOfficialRevisionId"
+        FROM v1_games WHERE team_match_id = ${teamMatchId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ${teamMatchId} FOR UPDATE`;
+
+      const teamMatch = await tx.v1TeamMatch.findFirst({
+        where: { id: teamMatchId, leagueId, deletedAt: null },
+        select: {
+          id: true,
+          status: true,
+          hostTeamId: true,
+          approvedApplicantTeamId: true,
+          homeSlotId: true,
+          awaySlotId: true,
+        },
+      });
+      if (teamMatch === null || gameRows.length !== 1) {
+        throw new NotFoundException({ code: 'FIXTURE_NOT_FOUND', message: '리그 경기를 찾을 수 없어요.' });
+      }
+      const game = gameRows[0];
+      if (teamMatch.status === 'cancelled' || teamMatch.status === 'completed') {
+        throw new ConflictException({
+          code: 'FIXTURE_NOT_SWAPPABLE',
+          message: '취소됐거나 끝난 경기는 홈·원정을 바꿀 수 없어요.',
+        });
+      }
+      if (game.state !== 'SCHEDULED' || game.currentOfficialRevisionId !== null) {
+        throw new ConflictException({
+          code: 'FIXTURE_HAS_RESULT',
+          message: '진행 중이거나 결과가 확정된 경기는 홈·원정을 바꿀 수 없어요.',
+        });
+      }
+
+      const nextHostTeamId = teamMatch.approvedApplicantTeamId;
+      const nextAwayTeamId = teamMatch.hostTeamId;
+      const nextHomeSlotId = teamMatch.awaySlotId;
+      const nextAwaySlotId = teamMatch.homeSlotId;
+
+      await tx.v1TeamMatch.update({
+        where: { id: teamMatchId },
+        data: {
+          hostTeamId: nextHostTeamId,
+          approvedApplicantTeamId: nextAwayTeamId,
+          homeSlotId: nextHomeSlotId,
+          awaySlotId: nextAwaySlotId,
+        },
+      });
+
+      const details = await tx.v1TournamentMatchDetails.findUnique({
+        where: { teamMatchId },
+        select: {
+          homeRegistrationId: true,
+          awayRegistrationId: true,
+          homeDisplayLabel: true,
+          awayDisplayLabel: true,
+        },
+      });
+      if (details !== null) {
+        await tx.v1TournamentMatchDetails.update({
+          where: { teamMatchId },
+          data: {
+            homeRegistrationId: details.awayRegistrationId,
+            awayRegistrationId: details.homeRegistrationId,
+            homeDisplayLabel: details.awayDisplayLabel,
+            awayDisplayLabel: details.homeDisplayLabel,
+          },
+        });
+      }
+
+      await this.swapGameSidesInTx(tx, game.id);
+
+      // 승인 신청서는 원정(`approvedApplicantTeamId`)에 연결된다 — 이전 원정을 철회하고 새 원정을 승인 상태로 맞춘다.
+      if (teamMatch.approvedApplicantTeamId !== null) {
+        await tx.v1TeamMatchApplication.updateMany({
+          where: { teamMatchId, applicantTeamId: teamMatch.approvedApplicantTeamId, status: 'approved' },
+          data: { status: 'withdrawn', withdrawnAt: new Date() },
+        });
+      }
+      if (nextAwayTeamId !== null) {
+        const now = new Date();
+        await tx.v1TeamMatchApplication.upsert({
+          where: { teamMatchId_applicantTeamId: { teamMatchId, applicantTeamId: nextAwayTeamId } },
+          create: {
+            teamMatchId,
+            applicantTeamId: nextAwayTeamId,
+            appliedByUserId: admin.userId,
+            status: 'approved',
+            reviewedByUserId: admin.userId,
+            reviewedAt: now,
+            message: LEAGUE_APPLICATION_MESSAGE,
+          },
+          update: { status: 'approved', reviewedByUserId: admin.userId, reviewedAt: now, withdrawnAt: null },
+        });
+      }
+
+      await assertLeagueNotEndedUnderShareLockInTx(tx, leagueId);
+      await this.adminContext.logAdminAction(
+        admin,
+        {
+          action: 'league_match.swap_fixture_sides',
+          targetType: 'team_match',
+          targetId: teamMatchId,
+          beforeJson: {
+            homeTeamId: teamMatch.hostTeamId,
+            awayTeamId: teamMatch.approvedApplicantTeamId,
+            homeSlotId: teamMatch.homeSlotId,
+            awaySlotId: teamMatch.awaySlotId,
+          },
+          afterJson: {
+            homeTeamId: nextHostTeamId,
+            awayTeamId: nextAwayTeamId,
+            homeSlotId: nextHomeSlotId,
+            awaySlotId: nextAwaySlotId,
+          },
+        },
+        tx,
+      );
+
+      return {
+        leagueId,
+        teamMatchId,
+        homeTeamId: nextHostTeamId,
+        awayTeamId: nextAwayTeamId,
+        homeSlotId: nextHomeSlotId,
+        awaySlotId: nextAwaySlotId,
+      };
+    }, { timeout: 45_000, maxWait: 5_000 });
+  }
+
+  /**
+   * `v1_game_sides` 는 `(game_id, side_key)` 가 non-deferrable 유니크 인덱스라 `side_key` 를 직접 맞바꾸면
+   * 23505 가 난다. 두 사이드 행의 `teamId`·표시명과 `sideId` 에 매달린 라인업·참가자·조정·GK·전술보드를 함께 맞바꾼다.
+   */
+  private async swapGameSidesInTx(tx: Prisma.TransactionClient, gameId: string): Promise<void> {
+    const sides = await tx.v1GameSide.findMany({
+      where: { gameId },
+      select: { id: true, sideKey: true, teamId: true, displayNameSnapshot: true },
+    });
+    const homeSide = sides.find((side) => side.sideKey === V1GameSideKey.HOME);
+    const awaySide = sides.find((side) => side.sideKey === V1GameSideKey.AWAY);
+    if (homeSide === undefined || awaySide === undefined) {
+      throw new ConflictException({ code: 'TOURNAMENT_MATCH_GAME_SIDE_MISSING', message: '경기의 게임 사이드를 찾을 수 없어요.' });
+    }
+
+    const prevHomeTeamId = homeSide.teamId;
+    const prevAwayTeamId = awaySide.teamId;
+    const nextHomeDisplay = prevAwayTeamId === null ? '홈 팀 미정' : awaySide.displayNameSnapshot;
+    const nextAwayDisplay = prevHomeTeamId === null ? '어웨이 팀 미정' : homeSide.displayNameSnapshot;
+
+    await tx.v1GameSide.update({
+      where: { id: homeSide.id },
+      data: { teamId: prevAwayTeamId, displayNameSnapshot: nextHomeDisplay },
+    });
+    await tx.v1GameSide.update({
+      where: { id: awaySide.id },
+      data: { teamId: prevHomeTeamId, displayNameSnapshot: nextAwayDisplay },
+    });
+
+    const tempSideId = `swap:${randomUUID()}`;
+    await tx.v1GameLineup.updateMany({ where: { gameId, sideId: homeSide.id }, data: { sideId: tempSideId } });
+    await tx.v1GameLineup.updateMany({ where: { gameId, sideId: awaySide.id }, data: { sideId: homeSide.id } });
+    await tx.v1GameLineup.updateMany({ where: { gameId, sideId: tempSideId }, data: { sideId: awaySide.id } });
+
+    await tx.v1GameParticipant.updateMany({ where: { gameId, sideId: homeSide.id }, data: { sideId: tempSideId } });
+    await tx.v1GameParticipant.updateMany({ where: { gameId, sideId: awaySide.id }, data: { sideId: homeSide.id } });
+    await tx.v1GameParticipant.updateMany({ where: { gameId, sideId: tempSideId }, data: { sideId: awaySide.id } });
+
+    const adjustments = await tx.v1GameRosterAdjustment.findMany({
+      where: { gameId, sideId: { in: [homeSide.id, awaySide.id] } },
+      select: { id: true, sideId: true },
+    });
+    for (const adjustment of adjustments) {
+      await tx.v1GameRosterAdjustment.update({
+        where: { id: adjustment.id },
+        data: { sideId: adjustment.sideId === homeSide.id ? awaySide.id : homeSide.id },
+      });
+    }
+
+    const roles = await tx.v1GameRosterRole.findMany({
+      where: { gameId, sideId: { in: [homeSide.id, awaySide.id] } },
+      select: { sideId: true, teamId: true, userId: true },
+    });
+    for (const role of roles) {
+      await tx.v1GameRosterRole.update({
+        where: { gameId_sideId_teamId_userId: { gameId, sideId: role.sideId, teamId: role.teamId, userId: role.userId } },
+        data: { sideId: role.sideId === homeSide.id ? awaySide.id : homeSide.id },
+      });
+    }
+
+    const boards = await tx.v1TeamTacticsBoard.findMany({
+      where: { gameId, sideId: { in: [homeSide.id, awaySide.id] } },
+      select: { id: true, sideId: true, teamId: true, formation: true, updatedByUserId: true },
+    });
+    if (boards.length === 1) {
+      const board = boards[0];
+      await tx.v1TeamTacticsBoard.update({
+        where: { id: board.id },
+        data: { sideId: board.sideId === homeSide.id ? awaySide.id : homeSide.id },
+      });
+    } else if (boards.length === 2) {
+      const [first, second] = boards;
+      const [firstEntries, secondEntries] = await Promise.all([
+        tx.v1TeamTacticsBoardEntry.findMany({ where: { boardId: first.id }, select: { id: true } }),
+        tx.v1TeamTacticsBoardEntry.findMany({ where: { boardId: second.id }, select: { id: true } }),
+      ]);
+      await tx.v1TeamTacticsBoard.update({
+        where: { id: first.id },
+        data: { teamId: second.teamId, formation: second.formation, updatedByUserId: second.updatedByUserId, version: { increment: 1 } },
+      });
+      await tx.v1TeamTacticsBoard.update({
+        where: { id: second.id },
+        data: { teamId: first.teamId, formation: first.formation, updatedByUserId: first.updatedByUserId, version: { increment: 1 } },
+      });
+      if (firstEntries.length > 0) {
+        await tx.v1TeamTacticsBoardEntry.updateMany({ where: { id: { in: firstEntries.map((entry) => entry.id) } }, data: { boardId: second.id } });
+      }
+      if (secondEntries.length > 0) {
+        await tx.v1TeamTacticsBoardEntry.updateMany({ where: { id: { in: secondEntries.map((entry) => entry.id) } }, data: { boardId: first.id } });
+      }
+    }
+
+    await tx.v1Game.update({ where: { id: gameId }, data: { version: { increment: 1 } } });
+  }
+
+  /**
+   * 정규 리그 대진 전체 초기화 — 시작 전·결과 없는 경기만 취소+소프트삭제하고 자리·조를 비워 0경기로 되돌린다.
+   * 시작했거나 결과(공식 또는 초안)가 있는 경기가 하나라도 있으면 409 BRACKET_LOCKED 로 막는다.
+   */
+  async resetFixtures(user: V1AuthUser, leagueId: string) {
+    const admin = await this.adminContext.getMutationAdmin(user.id);
+    const result = await this.prisma.$transaction(async (tx) => {
+      await lockCompetitionForBracketMutationInTx(tx, { id: leagueId, kind: 'regular_league' });
+      await assertLeagueNotEndedInTx(tx, leagueId);
+      const existing = await tx.v1TeamMatch.findMany({
+        where: { leagueId, deletedAt: null },
+        select: {
+          id: true,
+          status: true,
+          title: true,
+          hostTeamId: true,
+          approvedApplicantTeamId: true,
+          homeSlotId: true,
+          awaySlotId: true,
+        },
+        orderBy: { id: 'asc' },
+      });
+      if (existing.length > 0) {
+        const games = await tx.$queryRaw<Array<{ state: string; currentOfficialRevisionId: string | null; revisionCount: number }>>`
+          SELECT game.state::text AS state,
+                 game.current_official_revision_id AS "currentOfficialRevisionId",
+                 (SELECT COUNT(*)::int FROM v1_game_result_revisions revision WHERE revision.game_id = game.id) AS "revisionCount"
+          FROM v1_games game
+          WHERE game.team_match_id = ANY(${existing.map((fixture) => fixture.id)}::text[])
+          ORDER BY game.id
+          FOR UPDATE OF game`;
+        if (games.some((game) => game.state !== 'SCHEDULED' || game.currentOfficialRevisionId !== null || game.revisionCount > 0)) {
+          throw new ConflictException({
+            code: 'BRACKET_LOCKED',
+            message: '이미 시작했거나 결과가 있는 경기가 있어 대진 일정을 초기화할 수 없어요.',
+          });
+        }
+      }
+
+      const uncancelled = existing.filter((fixture) => fixture.status !== 'cancelled');
+      const uncancelledIds = uncancelled.map((fixture) => fixture.id);
+      const notices = uncancelled
+        .filter((fixture) => !isUnfilledSlotFixture({ ...fixture, leagueId }))
+        .map((fixture) => ({
+          id: fixture.id,
+          title: fixture.title,
+          hostTeamId: fixture.hostTeamId,
+          approvedApplicantTeamId: fixture.approvedApplicantTeamId,
+        }));
+      await this.cancelLeagueFixtureRowsBatchInTx(tx, uncancelledIds, RESET_FIXTURES_CANCEL_REASON);
+      if (existing.length > 0) {
+        await tx.v1TeamMatch.updateMany({
+          where: { id: { in: existing.map((fixture) => fixture.id) }, deletedAt: null },
+          data: { deletedAt: new Date(), homeSlotId: null, awaySlotId: null },
+        });
+      }
+
+      const deletedSlots = await tx.v1TournamentSlot.deleteMany({ where: { tournamentId: leagueId } });
+      const groups = await tx.v1TournamentGroup.findMany({
+        where: { tournamentId: leagueId },
+        select: { id: true },
+      });
+      let deletedGroups = 0;
+      if (groups.length > 0) {
+        const groupIds = groups.map((group) => group.id);
+        await tx.v1TournamentMatchAdvancementEdge.deleteMany({ where: { tournamentId: leagueId } });
+        await tx.v1TournamentMatchDetails.updateMany({
+          where: { tournamentId: leagueId },
+          data: { groupId: null, parentTeamMatchId: null },
+        });
+        await tx.v1TournamentStanding.deleteMany({ where: { groupId: { in: groupIds } } });
+        await tx.v1TournamentGroupTeam.deleteMany({ where: { groupId: { in: groupIds } } });
+        await tx.v1TournamentByeSlot.deleteMany({ where: { groupId: { in: groupIds } } });
+        deletedGroups = (await tx.v1TournamentGroup.deleteMany({ where: { id: { in: groupIds } } })).count;
+      }
+
+      await this.adminContext.logAdminAction(
+        admin,
+        {
+          action: 'league_match.reset_fixtures',
+          targetType: 'league_match',
+          targetId: leagueId,
+          afterJson: {
+            deletedFixtures: existing.length,
+            deletedSlots: deletedSlots.count,
+            deletedGroups,
+          },
+        },
+        tx,
+      );
+
+      return {
+        deletedFixtures: existing.length,
+        deletedSlots: deletedSlots.count,
+        deletedGroups,
+        notices,
+      };
+    }, { timeout: 45_000, maxWait: 5_000 });
+
+    if (result.notices.length > 0) {
+      this.notifyFixturesCancelled(leagueId, result.notices, RESET_FIXTURES_CANCEL_REASON);
+    }
+    return {
+      leagueId,
+      deletedCount: result.deletedFixtures,
+      deletedFixtures: result.deletedFixtures,
+      deletedSlots: result.deletedSlots,
+      deletedGroups: result.deletedGroups,
+    };
+  }
+
+  /** resetFixtures 등 다건 대진 취소를 한 번의 updateMany 묶음으로 처리한다. */
+  private async cancelLeagueFixtureRowsBatchInTx(
+    tx: Prisma.TransactionClient,
+    teamMatchIds: readonly string[],
+    reason: string,
+  ): Promise<number> {
+    if (teamMatchIds.length === 0) return 0;
+    const ids = [...teamMatchIds];
+    const now = new Date();
+    // 원정 자리가 비어 있던 경기는 공개된 적이 없다 - 홈 팀도 비워야 공개 게이트의 취소 절이 계속 가린다.
+    // 아래 updateMany 가 awaySlotId 를 지우므로 반드시 먼저 실행한다.
+    await tx.v1TeamMatch.updateMany({
+      where: { id: { in: ids }, awaySlotId: { not: null }, approvedApplicantTeamId: null },
+      data: { hostTeamId: null },
+    });
+    await tx.v1TeamMatch.updateMany({
+      where: { id: { in: ids } },
+      data: { status: 'cancelled', cancelledAt: now, homeSlotId: null, awaySlotId: null },
+    });
+    const rejected = await tx.v1TeamMatchApplication.updateMany({
+      where: { teamMatchId: { in: ids }, status: 'requested' },
+      data: { status: 'rejected', reviewedAt: now },
+    });
+    const schedules = await tx.v1TeamSchedule.findMany({
+      where: { teamMatchId: { in: ids }, state: 'SCHEDULED' }, select: { id: true },
+    });
+    const scheduleIds = schedules.map(schedule => schedule.id);
+    if (scheduleIds.length) {
+      await tx.v1TeamSchedule.updateMany({
+        where: { id: { in: scheduleIds }, state: 'SCHEDULED' },
+        data: { state: 'CANCELLED', cancelReason: reason, version: { increment: 1 } },
+      });
+      await tx.v1ScheduleGuestRecruitment.updateMany({
+        where: { scheduleId: { in: scheduleIds }, state: 'OPEN' },
+        data: { state: 'CLOSED', version: { increment: 1 } },
+      });
+    }
+    return rejected.count;
+  }
+
 
   /**
    * 경기 삭제 — 취소하고 대진표에서 숨긴다(`deletedAt`). Game·결과·감사 이력은 지우지 않는다(FK·기록 보존).

@@ -562,6 +562,7 @@ export function GameResultCorrectionPanel({
         open={voidRequested}
         title="결과를 무효화할까요?"
         message="무효화는 되돌릴 수 없어요. 사유를 남겨 주세요."
+        confirmationText={isRegularLeague ? '결과 무효' : undefined}
         reasonLabel="무효화 사유"
         confirmLabel="무효화"
         tone="danger"
@@ -574,7 +575,7 @@ export function GameResultCorrectionPanel({
         onConfirm={(reason) => {
           if (!currentOfficial) return;
           voidRevision.mutate(
-            { revisionId: currentOfficial.id, expectedVersion: game.version, reason },
+            { ...(isRegularLeague ? { resetToScheduled: true } : {}), revisionId: currentOfficial.id, expectedVersion: game.version, reason },
             {
               onSuccess: () => {
                 setVoidRequested(false);

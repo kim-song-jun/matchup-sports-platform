@@ -122,7 +122,7 @@ export function buildLeagueBoard({ fixtures, slots, teamNameById }: BuildInput):
       away: buildSide('away', fixture.awayTeamId, fixture.awaySlotId, slotById, teamNameById),
       game,
     };
-    const key = kstWeekKey(new Date(fixture.startAt));
+    const key = fixture.startAt && Number.isFinite(Date.parse(fixture.startAt)) ? kstWeekKey(new Date(fixture.startAt)) : 'unscheduled';
     const column = columnsByKey.get(key);
     if (column === undefined) columnsByKey.set(key, [node]);
     else column.push(node);
@@ -131,13 +131,13 @@ export function buildLeagueBoard({ fixtures, slots, teamNameById }: BuildInput):
   const columns = [...columnsByKey.entries()]
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([key, nodes], index): LeagueBoardColumn => {
-      const sorted = nodes.sort((left, right) => left.startAt.localeCompare(right.startAt) || left.title.localeCompare(right.title));
+      const sorted = nodes.sort((left, right) => (left.startAt ?? '').localeCompare(right.startAt ?? '') || left.title.localeCompare(right.title));
       return {
         key,
         weekNumber: index + 1,
-        firstGameDate: toKstDateString(new Date(sorted[0].startAt)),
-        lastGameDate: toKstDateString(new Date(sorted[sorted.length - 1].startAt)),
-        multiDay: new Set(sorted.map((node) => toKstDateString(new Date(node.startAt)))).size > 1,
+        firstGameDate: key === 'unscheduled' ? '' : toKstDateString(new Date(sorted[0].startAt)),
+        lastGameDate: key === 'unscheduled' ? '' : toKstDateString(new Date(sorted[sorted.length - 1].startAt)),
+        multiDay: key !== 'unscheduled' && new Set(sorted.map((node) => toKstDateString(new Date(node.startAt)))).size > 1,
         nodes: sorted,
         summary: summarizeWeek(sorted, teamNameById),
       };

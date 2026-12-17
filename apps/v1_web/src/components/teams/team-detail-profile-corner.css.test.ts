@@ -44,6 +44,18 @@ describe('팀 상세 배너 오른쪽 위 버튼 칸', () => {
     expect(ruleBody('.tm-team-profile-logo')).not.toMatch(/margin-top/);
   });
 
+  /**
+   * 2026-12-17 팀 이름이 띠 아래쪽에 걸쳐 놓이는데 번짐이 맨 아래 25% 뿐이면 단체 사진·밤 사진 위에서 이름이 묻혔다.
+   * 사진 위쪽 40% 는 그대로 두고 40% 지점부터 번지게 했다(글자 효과 없이 번짐 구간만 늘림).
+   */
+  it('사진 번짐은 40% 지점부터 시작하고 글자 효과는 쓰지 않는다', () => {
+    const veil = ruleBody('.tm-team-profile-cover-photo::after');
+    expect(veil).toMatch(/linear-gradient\(to bottom,\s*transparent 40%,\s*var\(--card-surface\) 100%\)/);
+    for (const selector of ['.tm-team-profile-name', '.tm-team-profile-meta', '.tm-team-profile-chip']) {
+      expect(ruleBody(selector)).not.toMatch(/text-shadow/);
+    }
+  });
+
   it('동그라미 버튼 모양은 바로 아래 버튼에만 준다(시트 안 버튼 제외)', () => {
     expect(ruleBody('.tm-team-profile-corner > .tm-btn')).toMatch(/border-radius:\s*var\(--radius-pill\)/);
     expect(css).not.toMatch(/\.tm-team-profile-corner \.tm-btn\s*\{/);

@@ -17,6 +17,7 @@ import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { CalendarDays, MapPin } from 'lucide-react';
 import { readTopbarHeight } from '@/components/v1-ui/focus-below-topbar';
+import { FitTextLines } from '@/components/v1-ui/fit-text-lines';
 import { ShareIcon } from '@/components/v1-ui/icons';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
@@ -43,6 +44,9 @@ type HeaderTeam = {
   /** 모바일 축소 상단 바의 바탕색을 고르는 종목 코드. 모르는 값이면 회색. 헤더 띠에는 쓰지 않는다. */
   sportCode?: string;
 };
+
+// 헤더 로고(TeamAvatar size="xl")의 높이 — 이름 묶음이 이 높이를 넘지 않게 맞춘다. TeamAvatar 의 xl 과 같은 값이다.
+const TEAM_LOGO_SIZE_PX = 72;
 
 // 커버 배너 요청 폭. 데스크톱 본문 열(최대 약 760px)도 600 기준(2배 → 1200 단계)이면 장식용 배너로 충분하고,
 // 760 으로 잡으면 2배가 1920 단계로 넘어가 모바일까지 큰 사진을 받는다 — 예전 상세 히어로와 같은 값이다.
@@ -107,7 +111,6 @@ export function TeamDetailHeader({
   nameAs?: 'h2' | 'div';
   headerRef?: RefObject<HTMLElement | null>;
 }) {
-  const Name = nameAs;
   // 사진이 없으면 로고(저장한 로고, 없으면 팀 id 로 정해지는 기본 로고)를 번지게 깐다. 로고도 없으면 번짐 없이 중립 면이다.
   const backdropLogoUrl = team.coverImageUrl ? null : resolveTeamLogoUrl({ teamId: team.id, logoUrl: team.logoUrl });
   return (
@@ -143,7 +146,8 @@ export function TeamDetailHeader({
             <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="xl" />
           </span>
           <div className="tm-team-profile-text">
-            <Name className="tm-team-profile-name" aria-hidden={nameAs === 'div' ? true : undefined}>{team.name}</Name>
+            {/* 이름은 두 줄까지, 이름·종목/지역·해시태그를 합친 높이가 로고 높이를 넘지 않게 글자 크기를 줄인다. */}
+            <FitTextLines as={nameAs} className="tm-team-profile-name" maxLines={2} maxBlockHeightPx={TEAM_LOGO_SIZE_PX} aria-hidden={nameAs === 'div' ? true : undefined}>{team.name}</FitTextLines>
             <div className="tm-text-caption tm-team-profile-meta">{[team.sport, team.region].filter(Boolean).join(' · ')}</div>
             {/* 해시태그는 종목·지역 줄 바로 아래 — 이름 묶음 전체가 로고와 세로 가운데에 놓인다(2026-12-16 사용자 확정 B안). */}
             {chips.length || badge || alertChip ? (

@@ -6021,7 +6021,18 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 700;
   line-height: 1.25;
   color: var(--text-strong);
-  /* 넘치면 띄어쓰기에서 먼저 나눈다('수용 테스트팀1' → '수용 / 테스트팀1'). 띄어쓰기 없이 긴 이름만 글자 사이에서 끊는다. */
+  /* 이름은 두 줄까지이고 로고 높이(72px)를 넘지 않는다 — 안 들어가면 FitTextLines 가 글자 크기를 줄여 맞춘다(2026-12-17). */
+}
+
+/* FitTextLines — 줄 수 제한(기본 두 줄, 실제 값은 컴포넌트가 -webkit-line-clamp 로 넣는다). 최소 크기까지 줄여도 넘치는 글자만 …로 자른다.
+ * 넘치면 띄어쓰기에서 먼저 나누고('수용 테스트팀1' → '수용 / 테스트팀1'), 띄어쓰기 없이 긴 이름만 글자 사이에서 끊는다.
+ * 맞추기 전(서버 렌더 직후)에도 두 줄을 넘지 않게 기본값을 둔다. */
+.tm-fit-lines {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }

@@ -1978,3 +1978,69 @@ describe('TeamDetailPageView — 작은 상단 바 종목 색(A안)', () => {
     expect(summary).toMatch(/color:\s*var\(--team-accent-text,\s*var\(--text-caption\)\)/);
   });
 });
+
+describe('TeamDetailPageView — 가입 신청 공유하기 버튼', () => {
+  it('배너 오른쪽 위 공유 버튼은 「가입 신청 공유하기」라는 이름이고, 눌러야 하는 정보는 3점 공유 아이콘으로 그린다', () => {
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={base} />);
+    const button = container.querySelector<HTMLElement>('.tm-team-profile-share')!;
+
+    expect(button).toHaveAttribute('aria-label', '가입 신청 공유하기');
+    expect(button).toHaveAttribute('title', '가입 신청 공유하기');
+    // 점 3개를 잇는 공유 아이콘 — 예전 "새 창 열기" 상자 화살표(path 3개)가 아니다.
+    expect(button.querySelectorAll('svg circle')).toHaveLength(3);
+  });
+
+  it('누르면 「가입 신청 링크를 복사했어요」를 안내하고, 안내는 하단에 뜨는 알림(role=status)이다', async () => {
+    const onShare = vi.fn().mockResolvedValue(undefined);
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, onShare }} />);
+
+    fireEvent.click(container.querySelector<HTMLElement>('.tm-team-profile-share')!);
+
+    await waitFor(() => expect(onShare).toHaveBeenCalledTimes(1));
+    const notices = await screen.findAllByRole('status');
+    expect(notices.some((n) => n.textContent === '가입 신청 링크를 복사했어요')).toBe(true);
+  });
+
+  it.each([
+    ['shared', '가입 신청 링크를 공유했어요'],
+    ['copied', '가입 신청 링크를 복사했어요'],
+  ] as const)('공유 결과가 %s 이면 「%s」 라고 알린다', async (result, text) => {
+    const onShare = vi.fn().mockResolvedValue(result);
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, onShare }} />);
+
+    fireEvent.click(container.querySelector<HTMLElement>('.tm-team-profile-share')!);
+
+    const notices = await screen.findAllByRole('status');
+    expect(notices.some((n) => n.textContent === text)).toBe(true);
+  });
+
+  it('공유창을 닫으면(cancelled) 아무 안내도 띄우지 않고, 다시 누를 수 있다', async () => {
+    const onShare = vi.fn().mockResolvedValue('cancelled');
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, onShare }} />);
+    const button = container.querySelector<HTMLElement>('.tm-team-profile-share')!;
+
+    fireEvent.click(button);
+    await waitFor(() => expect(onShare).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('.tm-team-hero-message')).toBeNull();
+
+    fireEvent.click(button);
+    await waitFor(() => expect(onShare).toHaveBeenCalledTimes(2));
+  });
+
+  it('안내는 검정 알약으로 하단에 고정되고, 하단 CTA 줄 안에서는 그 줄 바로 위에 뜬다', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
+    const toast = css.match(/\n\.tm-team-hero-message\s*\{([^}]*)\}/)?.[1];
+    const inCta = css.match(/\.tm-fixed-cta \.tm-team-hero-message\s*\{([^}]*)\}/)?.[1];
+
+    expect(toast).toMatch(/position:\s*fixed/);
+    expect(toast).toMatch(/background:\s*var\(--static-ink\)/);
+    expect(toast).toMatch(/color:\s*var\(--static-white\)/);
+    expect(toast).not.toMatch(/transform:/);
+    expect(inCta).toMatch(/bottom:\s*calc\(100% \+/);
+  });
+});

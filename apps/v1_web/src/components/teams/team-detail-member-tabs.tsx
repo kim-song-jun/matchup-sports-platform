@@ -255,8 +255,8 @@ export function TeamManageMoreButton({ membersHref, editHref, onShare }: { membe
             }}
           >
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="tm-text-label">팀 링크 공유</div>
-              <div className="tm-text-caption">팀 상세 주소를 복사해요</div>
+              <div className="tm-text-label">가입 신청 공유하기</div>
+              <div className="tm-text-caption">팀 링크를 보내 가입 신청을 받아요</div>
             </div>
           </button>
           <Link className="tm-list-row tm-pressable" href={membersHref} data-sheet-exit onClick={() => setOpen(false)}>

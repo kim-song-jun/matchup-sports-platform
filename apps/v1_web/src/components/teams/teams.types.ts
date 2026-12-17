@@ -89,6 +89,9 @@ export type TeamStateViewModel = TeamListViewModel & {
   description: string;
 };
 
+/** 팀 공유 결과 — 공유창으로 보냄 / 링크를 복사함 / 공유창을 닫음. */
+export type TeamShareResult = 'shared' | 'copied' | 'cancelled';
+
 export type TeamDetailViewModel = {
   team: TeamModel & {
     description: string;
@@ -132,7 +135,8 @@ export type TeamDetailViewModel = {
   ctaLabel?: string;
   ctaPending?: boolean;
   onCta?: () => void | Promise<unknown>;
-  onShare?: () => void | Promise<void>;
+  /** 결과를 말해 주면 안내가 거기에 맞게 바뀐다 — 공유창을 닫은 'cancelled' 에는 안내를 띄우지 않는다. 결과가 없으면 복사로 본다. */
+  onShare?: () => void | Promise<TeamShareResult | void>;
   ctaSuccessMessage?: string;
   ctaFailureMessage?: string;
   /**

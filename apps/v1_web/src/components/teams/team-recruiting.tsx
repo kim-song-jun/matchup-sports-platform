@@ -2,7 +2,10 @@
 
 import Link from 'next/link';
 import { useId } from 'react';
+import { UserPlus } from 'lucide-react';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
+import { optimizedCssUrl } from '@/lib/assets';
+import { resolveTeamLogoUrl } from '@/lib/team-logo-presets';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import type { V1Profile, V1RecruitingTeam, V1Sport, V1TeamDetail } from '@/types/api';
 import { recruitmentDaysLeft, recruitmentPositionsLabel } from './team-recruitment-sheet';
@@ -11,6 +14,9 @@ import { recruitmentDaysLeft, recruitmentPositionsLabel } from './team-recruitme
 export const RECRUITING_ENDING_SOON_DAYS = 3;
 /** /teams 가로 줄 타일은 마감이 이만큼(일) 이하로 남았을 때만 D-N 을 단다 — 넉넉히 남은 날은 고를 때 정보가 되지 않는다. */
 export const RECRUITING_STRIP_DDAY_DAYS = 7;
+
+/** 타일 번짐 배경으로 받을 로고 크기. 크게 흐리므로 작은 이미지면 충분하다. */
+const RECRUITING_TILE_WASH_WIDTH = 128;
 /** /teams 가로 줄에 싣는 카드 수. 더 있으면 '전체 보기'로 간다. */
 export const RECRUITING_STRIP_LIMIT = 10;
 export const RECRUITING_LIST_HREF = '/teams/recruiting';
@@ -121,17 +127,30 @@ export function RecruitingTeamCard({ card }: { readonly card: RecruitingCardMode
 
 /**
  * /teams 가로 줄의 작은 세로 타일(폭 고정 — 팀이 하나여도 늘어나지 않는다). 로고·이름 한 줄·구하는 포지션 한 줄이고,
- * 오른쪽 위에 '내 포지션'(초록)과 마감 임박 D-N(주황, 7일 이하만)을 세로로 쌓는다. 한 줄 소개는 목록에서 본다.
+ * 오른쪽 위에 '추천'(내 포지션을 구하는 팀, 초록)과 마감 임박 D-N(주황, 7일 이하만) 배지를 세로로 쌓는다.
+ * 구하는 포지션 줄은 파란 사람+ 아이콘을 앞에 둔다(2026-12-17 사용자 선택). 한 줄 소개는 목록에서 본다.
+ * 윗부분에 팀 로고를 크게 흐리게 깔아 팀마다 색이 달라 보이게 한다(2026-12-17 사용자 선택 A안 — 팀 상세 헤더의 로고 번짐과 같은 결).
  */
 export function RecruitingStripTile({ card }: { readonly card: RecruitingCardModel }) {
   const showDday = card.daysLeft <= RECRUITING_STRIP_DDAY_DAYS;
+  const washLogoUrl = resolveTeamLogoUrl({ teamId: card.id, logoUrl: card.logoUrl });
   return (
     <Link className="tm-recruit-tile tm-pressable" href={`/teams/${card.id}`}>
+      {washLogoUrl ? (
+        <span className="tm-recruit-tile-wash" aria-hidden="true">
+          <span className="tm-recruit-tile-wash-img" style={{ backgroundImage: optimizedCssUrl(washLogoUrl, RECRUITING_TILE_WASH_WIDTH) }} />
+        </span>
+      ) : null}
       <span className="tm-recruit-tile-top">
         <TeamAvatar teamId={card.id} name={card.name} logoUrl={card.logoUrl} size="md" />
         {card.myPosition || showDday ? (
           <span className="tm-recruit-tile-badges">
-            {card.myPosition ? <span className="tm-badge tm-badge-green tm-recruit-tile-badge">내 포지션</span> : null}
+            {card.myPosition ? (
+              <span className="tm-badge tm-badge-green tm-recruit-tile-badge">
+                <span aria-hidden="true">추천</span>
+                <span className="sr-only">내 포지션 추천</span>
+              </span>
+            ) : null}
             {showDday ? (
               <span className="tm-badge tm-badge-orange tm-recruit-tile-badge tab-num">
                 <span aria-hidden="true">D-{card.daysLeft}</span>
@@ -142,7 +161,10 @@ export function RecruitingStripTile({ card }: { readonly card: RecruitingCardMod
         ) : null}
       </span>
       <span className="tm-text-body tm-recruit-tile-name">{card.name}</span>
-      <span className="tm-text-caption tm-recruit-tile-pos">{card.positionsLabel}</span>
+      <span className="tm-text-caption tm-recruit-tile-pos">
+        <UserPlus size={14} strokeWidth={2.4} aria-hidden="true" className="tm-recruit-tile-pos-icon" />
+        <span className="tm-recruit-tile-pos-text">{card.positionsLabel}</span>
+      </span>
     </Link>
   );
 }

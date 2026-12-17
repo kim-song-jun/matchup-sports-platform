@@ -135,7 +135,9 @@ describe('모집 카드 화면', () => {
     const teamLink = within(section).getByRole('link', { name: /종점FS/ });
     expect(teamLink).toHaveAttribute('href', '/teams/team-a');
     expect(teamLink).toHaveClass('tm-recruit-tile');
-    expect(within(teamLink).getByText('내 포지션')).toHaveClass('tm-badge-green');
+    expect(within(teamLink).getByText('추천')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(teamLink).getByText('내 포지션 추천')).toHaveClass('sr-only');
+    expect(within(teamLink).getByText('추천').parentElement).toHaveClass('tm-badge-green');
     expect(within(teamLink).getByText('아라·피보')).toBeInTheDocument();
     // 타일에는 한 줄 소개를 싣지 않고(목록에서 본다), 마감이 넉넉하면(23일) D-N 도 달지 않는다.
     expect(teamLink).not.toHaveTextContent('평일 저녁에 같이 뛸 아라 구해요');
@@ -154,8 +156,24 @@ describe('모집 카드 화면', () => {
     expect(within(soon).getByText('D-7')).toHaveAttribute('aria-hidden', 'true');
     expect(within(soon).getByText('마감 7일 남음')).toHaveClass('sr-only');
     expect(within(soon).getByText('D-7').parentElement).toHaveClass('tm-badge-orange');
-    expect(within(soon).queryByText('내 포지션')).not.toBeInTheDocument();
+    expect(within(soon).queryByText('추천')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /여드레남음/ })).not.toHaveTextContent(/D-\d/);
+  });
+
+  it('가로 줄 타일 윗부분에 팀 로고를 흐리게 깔고, 로고가 없으면 팀 기본 로고를 깐다(낭독기에는 숨김)', () => {
+    const base = toRecruitingCard(recruitingTeam(), SPORTS, NOW)!;
+    const cards = [
+      { ...base, id: 'team-logo', name: '로고있음', logoUrl: 'https://cdn.example.com/team-logo.png' },
+      { ...base, id: 'team-preset', name: '로고없음', logoUrl: null },
+    ];
+    const { container } = render(<TeamRecruitingStrip strip={{ total: 2, cards, moreHref: '/teams/recruiting' }} />);
+    const washes = container.querySelectorAll('.tm-recruit-tile-wash');
+    expect(washes).toHaveLength(2);
+    washes.forEach((wash) => expect(wash).toHaveAttribute('aria-hidden', 'true'));
+    const saved = within(screen.getByRole('link', { name: /로고있음/ })).getByText('', { selector: '.tm-recruit-tile-wash-img' });
+    expect(saved.style.backgroundImage).toContain('team-logo.png');
+    const preset = within(screen.getByRole('link', { name: /로고없음/ })).getByText('', { selector: '.tm-recruit-tile-wash-img' });
+    expect(preset.style.backgroundImage).toMatch(/url\(/);
   });
 
   it('팀 상세 카드는 남은 날·포지션·한 줄 소개를 보여 준다', () => {

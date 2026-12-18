@@ -228,6 +228,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
     setRegionId,
     setJoinPolicy,
     setMembersVisibilityEnabled,
+    setRecordsVisibilityEnabled,
   });
   const submitLockRef = useRef(false);
   const regionOptions = toTeamRegionOptions(regions.data ?? []);

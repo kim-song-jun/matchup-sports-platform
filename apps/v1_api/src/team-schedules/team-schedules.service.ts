@@ -9,6 +9,7 @@ import {
 import { Prisma, V1GuestRecruitmentState, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
+import { operatorTeamIds, privateScheduleHiddenWhere } from './schedule-visibility';
 import { pullBackToDaytime } from '../common/quiet-hours';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -351,7 +352,11 @@ export class TeamSchedulesService {
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 100);
 
     const where: Prisma.V1TeamScheduleWhereInput = {
-      AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])],
+      AND: [
+        await visibleTeamMatchScheduleWhere(this.prisma, [teamId]),
+        // 비공개(PRIVATE) 일정은 팀장·매니저에게만 — 팀 밖은 아래에서 PUBLIC 만 남긴다.
+        await privateScheduleHiddenWhere(this.prisma, isMember ? user?.id : null, [teamId]),
+      ],
       teamId,
       visibility: isMember ? undefined : V1ScheduleVisibility.PUBLIC,
       ...(query.type ? { type: query.type } : {}),
@@ -419,6 +424,10 @@ export class TeamSchedulesService {
     const isMember = user ? await this.isActiveMember(teamId, user.id) : false;
     if (schedule.visibility !== V1ScheduleVisibility.PUBLIC && !isMember) {
       // Existence-hiding: never 403 for a private schedule seen by a non-member/anonymous caller.
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+    }
+    // 비공개(PRIVATE) 일정은 팀장·매니저만 — 일반 팀원에게도 있는지 드러내지 않는다.
+    if (schedule.visibility === V1ScheduleVisibility.PRIVATE && (await operatorTeamIds(this.prisma, user?.id, [teamId])).length === 0) {
       throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
     }
 
@@ -517,7 +526,10 @@ export class TeamSchedulesService {
     const infoByTeam = new Map(memberships.map((m) => [m.teamId, { role: m.role, teamName: m.team.name }]));
 
     const where: Prisma.V1TeamScheduleWhereInput = {
-      AND: [await visibleTeamMatchScheduleWhere(this.prisma, [...infoByTeam.keys()])],
+      AND: [
+        await visibleTeamMatchScheduleWhere(this.prisma, [...infoByTeam.keys()]),
+        await privateScheduleHiddenWhere(this.prisma, user.id, [...infoByTeam.keys()]),
+      ],
       teamId: { in: [...infoByTeam.keys()] },
       ...(query.from || query.to
         ? {

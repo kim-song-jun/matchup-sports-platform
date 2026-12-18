@@ -993,19 +993,29 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
         </div>
 
         <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-          <div className="tm-text-label" style={{ marginBottom: 16, color: 'var(--text-muted)' }}>공개 설정</div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {model.visibilityOptions.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={draft.visibility === option.value}
-                className={`tm-chip ${draft.visibility === option.value ? 'tm-chip-active' : ''}`}
-                onClick={() => model.onFieldChange('visibility', option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
+          <div className="tm-text-label" style={{ marginBottom: 12, color: 'var(--text-muted)' }}>공개 범위</div>
+          {/* 공개 / 팀 내 공개 / 비공개 — 누가 볼 수 있는지와 예시를 함께 보여 준다(2026-12-18 사용자 확정 시안). */}
+          <div className="tm-schedule-visibility-list" role="radiogroup" aria-label="공개 범위">
+            {model.visibilityOptions.map((option) => {
+              const selected = draft.visibility === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`tm-schedule-visibility-option${selected ? ' is-selected' : ''}`}
+                  onClick={() => model.onFieldChange('visibility', option.value)}
+                >
+                  <span className="tm-schedule-visibility-dot" aria-hidden="true" />
+                  <span className="tm-schedule-visibility-text">
+                    <span className="tm-text-body-lg">{option.label}</span>
+                    <span className="tm-text-body">{option.description}</span>
+                    <span className="tm-text-caption">{option.example}</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </Card>

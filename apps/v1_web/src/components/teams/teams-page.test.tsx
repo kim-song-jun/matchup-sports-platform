@@ -290,25 +290,55 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
   });
 });
 
-describe('TeamDetailPageView — 팀원 모집 중 카드', () => {
-  it('가입 전인 사람에게 모바일 본문·데스크톱 오른쪽 카드 두 곳에서 가입 조건 위에 보인다', () => {
+describe('TeamDetailPageView — 팀원 모집 중 한 줄 띠', () => {
+  it('팀원도 가입 전인 사람도 홈 맨 위에서 모바일·데스크톱 두 곳에 한 줄로 본다 — 포지션과 지원 수만', () => {
     const base = getTeamDetailViewModel('default');
-    render(<TeamDetailPageView model={{ ...base, recruitCard: { daysLeft: 23, endingSoon: false, message: '평일 저녁에 같이 뛸 아라 구해요', positions: [{ code: 'ala', label: '아라', mine: true }] } }} />);
+    render(<TeamDetailPageView model={{ ...base, recruitStrip: { positionLabels: ['골키퍼', '공격수'], applicantCount: 3 } }} />);
 
-    const cards = screen.getAllByRole('region', { name: '팀원 모집 중' });
-    expect(cards).toHaveLength(2);
-    for (const card of cards) {
-      expect(card).toHaveTextContent('23일 남음');
-      expect(card).toHaveTextContent('내 포지션 · 아라');
-      // 가입 조건 표보다 앞에 온다.
-      const conditions = card.parentElement?.querySelector('.tm-team-kv');
-      expect(conditions && card.compareDocumentPosition(conditions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const strips = screen.getAllByRole('region', { name: '팀원 모집' });
+    expect(strips).toHaveLength(2);
+    for (const strip of strips) {
+      expect(strip).toHaveTextContent('팀원 모집 중');
+      expect(strip).toHaveTextContent('골키퍼·공격수 · 3명 지원');
+      // 예전 큰 카드의 남은 일수·한 줄 소개는 보이지 않는다.
+      expect(strip).not.toHaveTextContent('일 남음');
     }
   });
 
-  it('모집 카드가 없으면 그리지 않는다', () => {
+  it('지원이 아직 없거나 값을 모르면 지원 수를 쓰지 않고, 포지션이 비면 포지션 무관으로 쓴다', () => {
+    const base = getTeamDetailViewModel('default');
+    const first = render(<TeamDetailPageView model={{ ...base, recruitStrip: { positionLabels: [], applicantCount: 0 } }} />);
+    expect(screen.getAllByRole('region', { name: '팀원 모집' })[0]).toHaveTextContent('포지션 무관');
+    expect(screen.getAllByRole('region', { name: '팀원 모집' })[0]).not.toHaveTextContent('지원');
+    first.unmount();
+    render(<TeamDetailPageView model={{ ...base, recruitStrip: { positionLabels: ['골키퍼'] } }} />);
+    expect(screen.getAllByRole('region', { name: '팀원 모집' })[0]).not.toHaveTextContent('지원');
+  });
+
+  it('모집 띠가 없으면 그리지 않는다', () => {
     render(<TeamDetailPageView model={getTeamDetailViewModel('default')} />);
-    expect(screen.queryByRole('region', { name: '팀원 모집 중' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '팀원 모집' })).toBeNull();
+  });
+});
+
+describe('TeamDetailPageView — 홈·기록·정보 탭', () => {
+  it('가입 전인 사람도 같은 세 탭을 보고 홈이 먼저 열려 팀 소개가 보이며, 정보 탭에서 가입 조건·멤버를 본다', async () => {
+    const base = getTeamDetailViewModel('default');
+    render(<TeamDetailPageView model={base} />);
+
+    const tablists = screen.getAllByRole('tablist', { name: '팀 메뉴' });
+    expect(tablists).toHaveLength(2);
+    for (const list of tablists) {
+      expect(within(list).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['홈', '기록', '정보']);
+      expect(within(list).getByRole('tab', { name: '홈' })).toHaveAttribute('aria-selected', 'true');
+    }
+    expect(screen.getAllByText('팀 소개').length).toBeGreaterThan(0);
+    // 모바일 본문의 가입 조건은 정보 탭에 있다 — 홈에는 없다.
+    const mobile = document.querySelector<HTMLElement>('.tm-team-detail-body')!;
+    expect(within(mobile).queryByText('가입 조건')).toBeNull();
+    fireEvent.click(within(mobile).getByRole('tab', { name: '정보' }));
+    expect(within(mobile).getByText('가입 조건')).toBeInTheDocument();
+    expect(within(mobile).queryByText('팀 소개')).toBeNull();
   });
 });
 
@@ -1584,6 +1614,14 @@ describe('TeamStatePageView — 데스크톱 뒤로가기', () => {
  * 불러오는 중·실패한 탭은 보인다(통신 오류를 "0개"로 위장하지 않는다 — 그룹 F 재감사). 셋 다 비면 안내 한 줄.
  */
 describe('TeamDetailPageView — 참가 중인 경기', () => {
+  // 참가 중인 경기는 정보 탭에 있다(2026-12-18 홈·기록·정보 개편) — 이 묶음은 모두 정보 탭으로 연다.
+  beforeEach(() => {
+    navMocks.searchParams.mockReturnValue(new URLSearchParams('tab=info'));
+  });
+  afterEach(() => {
+    navMocks.searchParams.mockImplementation(() => new URLSearchParams());
+  });
+
   const league = (id: string, title: string) => ({
     leagueId: id,
     title,
@@ -1949,17 +1987,11 @@ describe('TeamListPageView — 팀 카드 밀도', () => {
   });
 });
 
-describe('TeamDetailPageView — 작은 상단 바 종목 색(A안)', () => {
-  it.each([
-    ['futsal', 'var(--blue50)', 'var(--blue700)'],
-    ['soccer', 'var(--green50)', 'var(--green700)'],
-  ])('%s 팀은 바탕을 연한 종목 색, 요약 줄을 진한 종목 색으로 준다', (sportCode, soft, text) => {
+describe('TeamDetailPageView — 헤더·가입 조건 모양', () => {
+  it('상단 작은 바(모바일 축소 헤더)는 더 이상 없다 — 탭 막대가 모든 화면에서 상단바 아래에 붙는다', () => {
     const base = getTeamDetailViewModel('default');
-    const { container } = render(<TeamDetailPageView model={{ ...base, team: { ...base.team, sportCode } }} />);
-    const bar = container.querySelector<HTMLElement>('.tm-team-compact-bar')!;
-
-    expect(bar.style.getPropertyValue('--team-accent-soft')).toBe(soft);
-    expect(bar.style.getPropertyValue('--team-accent-text')).toBe(text);
+    const { container } = render(<TeamDetailPageView model={base} />);
+    expect(container.querySelector('.tm-team-compact-bar')).toBeNull();
   });
 
   it('가입 조건 줄 구분선은 --border-strong 이다 — grey100·grey200 은 흰 바탕에서 옅었다', () => {
@@ -1967,15 +1999,6 @@ describe('TeamDetailPageView — 작은 상단 바 종목 색(A안)', () => {
     const divider = css.match(/\.tm-team-kv-row \+ \.tm-team-kv-row\s*\{([^}]*)\}/)?.[1];
 
     expect(divider).toMatch(/border-top:\s*1px solid var\(--border-strong\)/);
-  });
-
-  it('CSS 는 그 변수로 바탕·요약 줄을 칠하고, 값이 없으면 기본 색으로 돌아간다', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
-    const bar = css.match(/\n\.tm-team-compact-bar\s*\{([^}]*)\}/)?.[1];
-    const summary = css.match(/\.tm-team-compact-bar-summary\s*\{([^}]*)\}/)?.[1];
-
-    expect(bar).toMatch(/background:\s*var\(--team-accent-soft,\s*var\(--bg\)\)/);
-    expect(summary).toMatch(/color:\s*var\(--team-accent-text,\s*var\(--text-caption\)\)/);
   });
 });
 

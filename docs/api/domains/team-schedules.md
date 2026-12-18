@@ -82,6 +82,16 @@ The literal contract text at [`global-contract.md`](../global-contract.md#frozen
 
 `UpdateGuestRecruitmentDto.state` accepts `'open' | 'closed'` (matching the contract's literal casing) and the service maps it onto Prisma's `OPEN | CLOSED`. `FILLED` is server-derived only (`approvedCount === slots`) and is not in the DTO's allowlist at all.
 
+### 4a. `PRIVATE` — 비공개(팀장·매니저만) (2026-12-18)
+
+`V1ScheduleVisibility` 에 `PRIVATE` 가 더해졌다(마이그레이션 `20261218090000_v1_schedule_visibility_private`). 화면 이름은 `PUBLIC`=공개 · `TEAM`/`MEMBERS`=팀 내 공개 · `PRIVATE`=비공개다.
+`PRIVATE` 일정은 활성 owner·manager 만 읽는다(`schedule-visibility.ts` 의 `privateScheduleHiddenWhere`). 일반 팀원·비회원은 존재 자체를 알 수 없다.
+
+- 목록 `GET .../schedules`, 내 일정 `GET /me/schedules`, 캘린더 구독(ICS)·위젯 홈: 조회 where 에 위 조건이 AND 로 붙는다.
+- 상세 `GET .../schedules/:id`·참석 응답 `PUT .../attendance`·게스트 모집 읽기: 운영진이 아니면 `404 NOT_FOUND_OR_ARCHIVED`.
+- 알림(일정 생성·취소·참석 마감 알림)과 채팅 일정 공유 카드: 운영진에게만 간다/만들어진다.
+- 비회원은 계속 `PUBLIC` 만 본다(팀 상세 홈 달력이 이 목록을 그대로 쓴다).
+
 ### 4. Visibility: `TEAM` and `MEMBERS` both resolve to "active membership required" today
 
 The schema has no broader team-follower concept, so `TeamSchedulesService.assertManageableTeam`/`detail` and `GuestRecruitmentService.getRecruitment` treat `TEAM` and `MEMBERS` identically: both require an active `V1TeamMembership` row on the path's `:teamId`. `PUBLIC` is the only level `OptionalV1AuthGuard` lets through anonymously. The two-level enum is preserved in the schema for future granularity (documented in code comments at both call sites) rather than collapsed away.

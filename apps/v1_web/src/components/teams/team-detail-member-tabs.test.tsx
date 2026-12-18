@@ -1,7 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { TeamChatFab, TeamFeeTab, TeamRecordsTab } from './team-detail-member-tabs';
+import { TeamChatFab, TeamDetailTabPanel, TeamRecordsTab, tabFromQuery } from './team-detail-member-tabs';
 
 const recordsQuery = vi.hoisted(() => ({ current: null as unknown }));
 const playerRecordsQuery = vi.hoisted(() => ({ current: null as unknown, calls: [] as unknown[][] }));
@@ -50,20 +50,58 @@ describe('소속 회원 팀 상세 탭 부품', () => {
     expect(button).toHaveAttribute('aria-busy', 'true');
   });
 
+});
+
+describe('탭 이름 읽기 — 예전 주소 호환', () => {
   it.each([
-    [30000, '30,000원'],
-    [0, '회비가 없어요'],
-    [null, '정하지 않았어요'],
-  ])('회비 탭은 월 회비 %s 를 %s 로 보인다', (fee, label) => {
-    render(<TeamFeeTab fee={fee} />);
-    expect(screen.getByText('월 회비')).toBeInTheDocument();
-    expect(screen.getByText(label)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '회비 금액 바꾸기' })).toBeNull();
+    [null, 'home'],
+    ['home', 'home'],
+    ['records', 'records'],
+    ['info', 'info'],
+    ['schedule', 'home'],
+    ['fee', 'info'],
+    ['엉뚱한값', 'home'],
+  ])('?tab=%s 는 %s 탭으로 읽는다', (value, expected) => {
+    expect(tabFromQuery(value)).toBe(expected);
+  });
+});
+
+describe('탭 본문 좌우 밀기', () => {
+  const ids = { tab: (k: string) => `tab-${k}`, panel: (k: string) => `panel-${k}` } as Parameters<typeof TeamDetailTabPanel>[0]['ids'];
+  function swipe(el: HTMLElement, from: [number, number], to: [number, number]) {
+    fireEvent.touchStart(el, { touches: [{ clientX: from[0], clientY: from[1] }] });
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX: to[0], clientY: to[1] }] });
+  }
+
+  it('왼쪽으로 50px 넘게 밀면 다음 탭, 오른쪽으로 밀면 이전 탭으로 간다', () => {
+    const onChange = vi.fn();
+    render(<TeamDetailTabPanel tab="records" ids={ids} onChange={onChange}><p>본문</p></TeamDetailTabPanel>);
+    const panel = screen.getByRole('tabpanel');
+    swipe(panel, [200, 100], [100, 110]);
+    expect(onChange).toHaveBeenLastCalledWith('info');
+    swipe(panel, [100, 100], [200, 105]);
+    expect(onChange).toHaveBeenLastCalledWith('home');
   });
 
-  it('운영진에게만 회비 금액을 바꾸러 가는 링크가 붙는다', () => {
-    render(<TeamFeeTab fee={30000} editHref="/teams/team-1/edit" />);
-    expect(screen.getByRole('link', { name: '회비 금액 바꾸기' })).toHaveAttribute('href', '/teams/team-1/edit');
+  it('짧게 밀거나 세로로 더 많이 움직이면 탭을 옮기지 않고, 맨 끝 탭에서는 더 가지 않는다', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<TeamDetailTabPanel tab="home" ids={ids} onChange={onChange}><p>본문</p></TeamDetailTabPanel>);
+    const panel = screen.getByRole('tabpanel');
+    swipe(panel, [200, 100], [170, 100]);
+    swipe(panel, [200, 100], [120, 200]);
+    swipe(panel, [100, 100], [200, 100]);
+    expect(onChange).not.toHaveBeenCalled();
+    rerender(<TeamDetailTabPanel tab="info" ids={ids} onChange={onChange}><p>본문</p></TeamDetailTabPanel>);
+    swipe(screen.getByRole('tabpanel'), [200, 100], [100, 100]);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('가로로 스크롤되는 칸(data-no-tab-swipe) 위에서 시작한 밀기는 탭을 옮기지 않는다', () => {
+    const onChange = vi.fn();
+    render(<TeamDetailTabPanel tab="home" ids={ids} onChange={onChange}><div data-no-tab-swipe="" data-testid="chips">칩</div></TeamDetailTabPanel>);
+    fireEvent.touchStart(screen.getByTestId('chips'), { touches: [{ clientX: 200, clientY: 100 }] });
+    fireEvent.touchEnd(screen.getByTestId('chips'), { changedTouches: [{ clientX: 100, clientY: 100 }] });
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
 

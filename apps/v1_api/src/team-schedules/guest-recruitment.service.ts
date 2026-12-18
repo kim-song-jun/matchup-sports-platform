@@ -98,6 +98,10 @@ export class GuestRecruitmentService {
     if (schedule.visibility !== 'PUBLIC' && !isMember) {
       throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
     }
+    // 비공개(PRIVATE) 일정의 용병 모집은 팀장·매니저만 읽는다.
+    if (schedule.visibility === 'PRIVATE' && !(user !== null && (await this.hasActiveManagerRole(teamId, user.id)))) {
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+    }
 
     const recruitment = await this.prisma.v1ScheduleGuestRecruitment.findUnique({ where: { scheduleId: schedule.id } });
     if (!recruitment) {

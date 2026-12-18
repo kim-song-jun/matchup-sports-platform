@@ -66,6 +66,8 @@ const server = setupServer(
   }),
   http.get(`*/api/v1/teams/${teamId}`, () => ok(detail)),
   http.get(`*/api/v1/teams/${teamId}/reviews`, () => ok({ bySport: [], highlight: null })),
+  // 홈 탭의 팀 일정 달력 — 비회원에게는 서버가 공개 일정만 내려 준다(여기서는 비어 있다).
+  http.get(`*/api/v1/teams/${teamId}/schedules`, () => ok({ items: [], pageInfo: { nextCursor: null, hasNext: false } })),
   http.get('*/api/v1/league-matches', () => ok({ items: [], pageInfo: { nextCursor: null, hasNext: false } })),
   // 비회원 "참가 중인 경기 > 대회" 탭(GET /tournaments?kind=tournament&teamId=).
   http.get('*/api/v1/tournaments', () => ok({ items: [], pageInfo: { nextCursor: null, hasNext: false } })),
@@ -181,6 +183,8 @@ describe('팀 검색 목록 상세 복귀 (MD-QA #24)', () => {
     // Given: 검색 결과 목록에서 들어온 실제 팀 상세예요.
     renderRoute(teamPath, searchedHref);
     const user = userEvent.setup();
+    // 멤버·참가 경기는 정보 탭에 있다(2026-12-18 홈·기록·정보 개편).
+    await user.click((await screen.findAllByRole('tab', { name: '정보' }))[0]);
     const memberLink = (await screen.findAllByRole('link', { name: /김도윤/ }))[0];
     expect(memberLink).toHaveAttribute('href', '/users/user-1');
     const matchLink = (await screen.findAllByRole('link', { name: /마포 FC 상대팀 모집/ }))[0];
@@ -192,7 +196,8 @@ describe('팀 검색 목록 상세 복귀 (MD-QA #24)', () => {
     // Then: 멤버 프로필 링크도 꼬리가 없고, 뒤로가기는 상세로, 상세의 뒤로가기는 검색 결과로 가요.
     expect(await screen.findByRole('link', { name: /김도윤 팀장/ })).toHaveAttribute('href', '/users/user-1');
     await user.click(screen.getByRole('link', { name: '뒤로가기' }));
-    await waitFor(() => expect(navigation.href).toBe(teamPath));
+    // 정보 탭을 열어 둔 채 나왔으므로 되돌아온 주소에는 그 탭이 남는다(탭은 주소에 기억된다).
+    await waitFor(() => expect(navigation.href).toBe(`${teamPath}?tab=info`));
     expect(await screen.findByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', searchedHref);
   });
 

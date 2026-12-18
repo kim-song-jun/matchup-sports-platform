@@ -8,6 +8,7 @@ import { effectivePublicVisibilityMode } from '../games/public-records/public-vi
 import { PrismaService } from '../prisma/prisma.service';
 import { ScheduleAttendanceService, type SetAttendanceResponse } from '../team-schedules/attendance.service';
 import { visibleTeamMatchScheduleWhere } from '../team-schedules/team-schedules.service';
+import { privateScheduleHiddenWhere } from '../team-schedules/schedule-visibility';
 import { resolveTeamLogoUrl } from '../teams/team-logo-presets';
 import { WidgetScorersService, type WidgetScorer, type WidgetScorerGame } from './widget-scorers.service';
 import {
@@ -179,7 +180,9 @@ export class WidgetHomeService {
     const teamIds = [...teamMeta.keys()];
     if (teamIds.length === 0) return { generatedAt: now, live: [], lastResult: null, pendingCount: 0, pending: [], schedules: [] };
 
-    const visible = await visibleTeamMatchScheduleWhere(this.prisma, teamIds);
+    const visible: Prisma.V1TeamScheduleWhereInput = {
+      AND: [await visibleTeamMatchScheduleWhere(this.prisma, teamIds), await privateScheduleHiddenWhere(this.prisma, userId, teamIds)],
+    };
     const [live, lastResult, pending, pendingCount, schedules] = await Promise.all([
       this.liveGames(teamIds, teamMeta, now),
       this.lastResult(teamIds, teamMeta),

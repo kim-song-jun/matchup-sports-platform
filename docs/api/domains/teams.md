@@ -250,6 +250,8 @@ CAUTION:
 { "positions": ["ALA", "PIVO"], "message": "주말 아침 풋살", "startedAt": "ISO", "endsAt": "ISO" }
 ```
 
+`GET /teams/:teamId` 의 `recruitment` 에는 `applicantCount`(이번 모집을 시작한 뒤 들어온 가입 신청 중 대기·승인된 수)가 더 붙는다. 팀 상세의 "팀원 모집 중 · 골키퍼 · N명 지원" 띠가 읽는 숫자이고, 신청자는 드러나지 않는다. 목록 항목에는 없다.
+
 ### GET /teams/recruiting (RecruitingTeamsQueryDto)
 
 | Query | 설명 |

@@ -1,5 +1,5 @@
 /**
- * 팀원 모집 중 — /teams 가로 줄·목록 배지, /teams/recruiting 목록·필터, 팀 상세(가입 전) 모집 카드(2026-12-07 시안 확정).
+ * 팀원 모집 중 — /teams 가로 줄·목록 배지, /teams/recruiting 목록·필터, 팀 상세 홈의 모집 한 줄 띠(2026-12-18 확정, 처음 카드 시안은 2026-12-07).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
@@ -11,10 +11,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEAM_RECRUITMENT_MSW } from '@/test/msw/team-recruitment-handlers';
 import type { V1RecruitingTeam, V1Sport } from '@/types/api';
 import {
-  buildTeamRecruitCard,
+  buildTeamRecruitStrip,
   recruitingPreferences,
   recruitingSeekingText,
-  TeamRecruitCard,
+  TeamRecruitStrip,
   TeamRecruitingStrip,
   toRecruitingCard,
 } from './team-recruiting';
@@ -106,23 +106,16 @@ describe('모집 카드 모델', () => {
     expect(recruitingSeekingText('포지션 무관')).toBe('포지션 무관');
   });
 
-  it('팀 상세 카드는 이 팀 종목에서 내가 고른 주 포지션만 내 포지션으로 표시한다', () => {
-    const card = buildTeamRecruitCard(
-      { sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: ['ala', 'pivo'], message: ' 같이 뛰어요 ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' } },
+  it('팀 상세 띠는 구하는 포지션 이름과 지원 수만 담는다', () => {
+    const strip = buildTeamRecruitStrip(
+      { sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: ['ala', 'pivo'], message: ' 같이 뛰어요 ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', applicantCount: 3 } },
       SPORTS,
-      [{ sportId: FUTSAL_ID, sportName: '풋살', levelId: null, levelName: null, primary: true, preferredPosition: 'pivo' }],
-      NOW,
     );
-    expect(card).toEqual({
-      daysLeft: 23,
-      endingSoon: false,
-      message: '같이 뛰어요',
-      positions: [
-        { code: 'ala', label: '아라', mine: false },
-        { code: 'pivo', label: '피보', mine: true },
-      ],
-    });
-    expect(buildTeamRecruitCard({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: null }, SPORTS, undefined, NOW)).toBeUndefined();
+    expect(strip).toEqual({ positionLabels: ['아라', '피보'], applicantCount: 3 });
+    // 지원 수를 모르는 옛 응답은 값 없이 둔다 — 화면은 그때 "N명 지원"을 쓰지 않는다.
+    expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: [], message: null, startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' } }, SPORTS))
+      .toEqual({ positionLabels: [], applicantCount: undefined });
+    expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: null }, SPORTS)).toBeUndefined();
   });
 });
 
@@ -177,17 +170,16 @@ describe('모집 카드 화면', () => {
     expect(container.querySelector('.tm-recruit-tile-wash')).toBeNull();
   });
 
-  it('팀 상세 카드는 남은 날·포지션·한 줄 소개를 보여 준다', () => {
-    render(<TeamRecruitCard card={{ daysLeft: 2, endingSoon: true, message: '같이 뛰어요', positions: [{ code: 'ala', label: '아라', mine: true }] }} />);
-    const section = screen.getByRole('region', { name: '팀원 모집 중' });
-    expect(within(section).getByText('2일 남음')).toHaveClass('tm-recruit-card-days-soon');
-    expect(within(section).getByRole('list', { name: '구하는 포지션' })).toHaveTextContent('내 포지션 · 아라');
-    expect(within(section).getByText('같이 뛰어요')).toBeInTheDocument();
+  it('팀 상세 띠는 한 줄에 포지션과 지원 수를 보여 준다', () => {
+    render(<TeamRecruitStrip strip={{ positionLabels: ['아라', '피보'], applicantCount: 2 }} />);
+    const section = screen.getByRole('region', { name: '팀원 모집' });
+    expect(section).toHaveTextContent('팀원 모집 중');
+    expect(section).toHaveTextContent('아라·피보 · 2명 지원');
   });
 
-  it('포지션 무관이면 그 한 칸만 보인다', () => {
-    render(<TeamRecruitCard card={{ daysLeft: 20, endingSoon: false, message: '', positions: [] }} />);
-    expect(screen.getByRole('list', { name: '구하는 포지션' })).toHaveTextContent('포지션 무관');
+  it('포지션 무관이고 지원이 없으면 그 말만 보인다', () => {
+    render(<TeamRecruitStrip strip={{ positionLabels: [], applicantCount: 0 }} />);
+    expect(screen.getByRole('region', { name: '팀원 모집' })).toHaveTextContent('팀원 모집 중포지션 무관');
   });
 });
 

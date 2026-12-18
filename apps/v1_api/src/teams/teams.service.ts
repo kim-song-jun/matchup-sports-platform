@@ -249,6 +249,13 @@ export class TeamsService {
       dissolved ? Promise.resolve(undefined) : this.canSendContactTo(user, team, viewer),
       countRecentPlayedByTeam(this.prisma, [team.id], recentThreeMonthsSince(new Date())),
     ]);
+    // 팀원 모집 띠의 "N명 지원" — 이번 모집을 시작한 뒤 들어온 가입 신청(대기·승인)의 수. 숫자만 내려가고 신청자는 드러나지 않는다.
+    const recruitment = recruitmentSummary(team.recruitment, team, new Date());
+    const applicantCount = recruitment
+      ? await this.prisma.v1TeamJoinApplication.count({
+          where: { teamId: team.id, status: { in: ['requested', 'approved'] }, createdAt: { gte: new Date(recruitment.startedAt) } },
+        })
+      : 0;
 
     return {
       id: team.id,
@@ -326,8 +333,8 @@ export class TeamsService {
       recentMatchCount: recentPlayedByTeam.get(team.id) ?? 0,
       // 팀 상세 상단 '신생팀' 배지 — 만든 지 3개월이 안 됐는지는 화면이 이 값으로 판단한다.
       createdAt: team.createdAt.toISOString(),
-      // 팀원 모집 카드(방문자). 모집 중이 아니면 null — 해체된 팀은 늘 null 이다.
-      recruitment: recruitmentSummary(team.recruitment, team, new Date()),
+      // 팀원 모집 띠(방문자·팀원). 모집 중이 아니면 null — 해체된 팀은 늘 null 이다.
+      recruitment: recruitment ? { ...recruitment, applicantCount } : null,
       trust: {
         trustState: team.trustScore?.trustState ?? 'none',
         score: team.trustScore?.mannerScore ? Number(team.trustScore.mannerScore) : null,

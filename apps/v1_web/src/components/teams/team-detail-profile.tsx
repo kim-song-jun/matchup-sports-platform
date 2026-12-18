@@ -4,26 +4,21 @@
  * 팀 상세 개편(2026-11-26) 조각들.
  *
  * - `TeamDetailHeader`: 로고·팀명·칩·숫자 3칸. 모바일은 본문 맨 위, 데스크톱은 왼쪽 본문 열 맨 위.
- * - `TeamDetailCompactBar`: 모바일에서 헤더가 상단바 뒤로 지나가면 상단바 바로 아래에 한 줄로 남는다.
- *   헤더 자체를 sticky 로 줄이면 본문 높이가 바뀌어 스크롤 위치가 튄다 — 헤더는 그대로 흐르게 두고
- *   별도의 고정 줄을 띄운다.
  * - `TeamIntroSection` · `TeamJoinConditions` · `TeamActivitySection`: 예전 "팀 기본 정보" 카드를
  *   읽는 순서대로 나눈 것. 헤더에 이미 있는 팀명·종목·지역은 다시 적지 않는다.
  * - `TeamParticipationSection`: 매치·리그·대회를 밑줄 탭 하나로 묶는다.
  */
 
 import Link from 'next/link';
-import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react';
+import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { CalendarDays, MapPin } from 'lucide-react';
-import { readTopbarHeight } from '@/components/v1-ui/focus-below-topbar';
 import { FitTextLines } from '@/components/v1-ui/fit-text-lines';
 import { ShareIcon } from '@/components/v1-ui/icons';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { optimizedCssUrl } from '@/lib/assets';
 import { resolveTeamLogoUrl } from '@/lib/team-logo-presets';
-import { getSportAccent } from '@/lib/v1-sport-accent';
 
 export type TeamDetailStat = {
   key: string;
@@ -41,8 +36,6 @@ type HeaderTeam = {
   coverImageUrl?: string | null;
   sport: string;
   region: string;
-  /** 모바일 축소 상단 바의 바탕색을 고르는 종목 코드. 모르는 값이면 회색. 헤더 띠에는 쓰지 않는다. */
-  sportCode?: string;
 };
 
 // 헤더 로고(TeamAvatar size="xl")의 높이 — 이름 묶음이 이 높이를 넘지 않게 맞춘다. TeamAvatar 의 xl 과 같은 값이다.
@@ -68,16 +61,6 @@ function TeamHashtag({ text, className }: { text: string; className: string }) {
       {teamHashtagLabel(text)}
     </li>
   );
-}
-
-/**
- * 작은 상단 바의 종목 색 — 2026-11-27 사용자 확정 A안으로 배너 종목 색을 옅게 이어받았고, 2026-12-16 헤더 띠에서
- * 종목 색을 뺀 뒤에도 상단 바는 그대로 둔다(사용자 결정). 바탕은 종목 배지 바탕,
- * 요약 줄은 종목 배지 글자색이다(배지와 같은 조합이라 대비가 검증돼 있다).
- */
-export function sportCompactBarStyle(sportCode: string | undefined): CSSProperties {
-  const accent = getSportAccent(sportCode ?? '');
-  return { '--team-accent-soft': accent.badgeBg, '--team-accent-text': accent.badgeText } as CSSProperties;
 }
 
 export function TeamDetailHeader({
@@ -186,43 +169,6 @@ export function TeamDetailHeader({
       </ul>
       {footnote ? <p className="tm-text-caption tm-team-profile-footnote">{footnote}</p> : null}
     </section>
-  );
-}
-
-/**
- * 모바일 축소 헤더. 위 헤더가 상단바 아래로 완전히 지나가면 나타난다. 같은 정보를 한 번 더 읽지 않도록
- * 스크린리더에서는 숨긴다(헤더가 이미 같은 내용을 담고 있다).
- */
-export function TeamDetailCompactBar({
-  targetRef,
-  team,
-  summary,
-}: {
-  targetRef: RefObject<HTMLElement | null>;
-  team: Pick<HeaderTeam, 'id' | 'name' | 'logoUrl' | 'sportCode'>;
-  summary: string;
-}) {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const target = targetRef.current;
-    if (!target || typeof IntersectionObserver === 'undefined') return;
-    // 상단바에 가려진 부분은 보이지 않는 것으로 친다 — rootMargin 은 CSS 변수를 못 읽어 px 로 넘긴다.
-    const topbar = readTopbarHeight();
-    const observer = new IntersectionObserver(
-      ([entry]) => setVisible(!entry.isIntersecting && entry.boundingClientRect.top < topbar),
-      { rootMargin: `-${topbar}px 0px 0px 0px`, threshold: 0 },
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [targetRef]);
-  return (
-    <div className="tm-team-compact-bar tm-hide-desktop" style={sportCompactBarStyle(team.sportCode)} data-visible={visible ? 'true' : 'false'} aria-hidden="true">
-      <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="md" />
-      <div className="tm-team-compact-bar-text">
-        <div className="tm-team-compact-bar-name">{team.name}</div>
-        <div className="tm-text-caption tm-team-compact-bar-summary">{summary}</div>
-      </div>
-    </div>
   );
 }
 

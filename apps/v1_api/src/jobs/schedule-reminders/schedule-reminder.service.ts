@@ -15,6 +15,8 @@ type LockedSchedule = {
   rsvpDeadlineAt: Date | null;
   /** 자동 리마인더가 밤에 푸시를 보낼지 가리는 데 쓴다. */
   startAt?: Date | null;
+  /** 비공개(PRIVATE) 일정은 팀장·매니저에게만 알린다. */
+  visibility?: string;
 };
 
 type LockedRecruitment = {
@@ -134,7 +136,7 @@ export class ScheduleReminderService {
     }
 
     // 이미 참석·미정·불참(대기 포함)으로 응답한 팀원은 뺀다 — 아직 응답하지 않은 사람에게만 간다.
-    const recipients = await this.activeTeamMemberIds(tx, schedule.teamId, schedule.id);
+    const recipients = await this.activeTeamMemberIds(tx, schedule.teamId, schedule.id, schedule.visibility === 'PRIVATE');
     if (recipients.length === 0) return;
 
     // 자동 예약(payload.auto)은 팀장이 누른 게 아니라 밤에도 울리면 안 된다 — 알림함에는 남기고 푸시만 낮 시간에 보낸다.
@@ -220,7 +222,7 @@ export class ScheduleReminderService {
     const schedule = await this.loadScheduleForNotice(tx, scheduleId);
     if (schedule === null || schedule.state !== 'SCHEDULED') return;
 
-    const recipients = (await this.activeTeamMemberIds(tx, schedule.teamId)).filter((userId) => userId !== actorUserId);
+    const recipients = (await this.activeTeamMemberIds(tx, schedule.teamId, undefined, schedule.visibility === 'PRIVATE')).filter((userId) => userId !== actorUserId);
     await this.deliverScheduleNotice(tx, claim, 'team_schedule_created', schedule, recipients);
   };
 
@@ -233,7 +235,7 @@ export class ScheduleReminderService {
     const schedule = await this.loadScheduleForNotice(tx, scheduleId);
     if (schedule === null || schedule.state !== 'CANCELLED') return;
 
-    const members = await this.activeTeamMemberIds(tx, schedule.teamId);
+    const members = await this.activeTeamMemberIds(tx, schedule.teamId, undefined, schedule.visibility === 'PRIVATE');
     const declined = await tx.v1ScheduleAttendance.findMany({
       where: { scheduleId, status: 'NOT_GOING' },
       select: { userId: true },
@@ -450,7 +452,8 @@ export class ScheduleReminderService {
 
   private async lockSchedule(tx: Prisma.TransactionClient, scheduleId: string): Promise<LockedSchedule | null> {
     const rows = await tx.$queryRaw<LockedSchedule[]>`
-      SELECT id, team_id AS "teamId", state::text AS state, rsvp_deadline_at AS "rsvpDeadlineAt", start_at AS "startAt"
+      SELECT id, team_id AS "teamId", state::text AS state, rsvp_deadline_at AS "rsvpDeadlineAt", start_at AS "startAt",
+             visibility::text AS visibility
       FROM v1_team_schedules
       WHERE id = ${scheduleId}
       FOR UPDATE
@@ -477,7 +480,14 @@ export class ScheduleReminderService {
   // No role filter: "every active team member (owner/manager/member)" per the reminder design —
   // all three roles are included, so the role column is not restricted here.
   /** `unansweredScheduleId` 를 주면 그 일정에 응답 행이 없는 팀원만 돌려준다(단일 쿼리라 호출 순서가 그대로다). */
-  private async activeTeamMemberIds(tx: Prisma.TransactionClient, teamId: string, unansweredScheduleId?: string): Promise<string[]> {
+  private async activeTeamMemberIds(
+    tx: Prisma.TransactionClient,
+    teamId: string,
+    unansweredScheduleId?: string,
+    operatorsOnly = false,
+  ): Promise<string[]> {
+    // 비공개(PRIVATE) 일정은 팀장·매니저만 볼 수 있어 알림도 그들에게만 간다.
+    const roleFilter = operatorsOnly ? Prisma.sql`AND membership.role IN ('owner', 'manager')` : Prisma.empty;
     const unanswered = unansweredScheduleId === undefined
       ? Prisma.empty
       : Prisma.sql`AND NOT EXISTS (
@@ -491,6 +501,7 @@ export class ScheduleReminderService {
       WHERE membership.team_id = ${teamId}
         AND membership.status = 'active'
         AND u.account_status = 'active'
+        ${roleFilter}
         ${unanswered}
     `;
     return rows.map((r) => r.userId);

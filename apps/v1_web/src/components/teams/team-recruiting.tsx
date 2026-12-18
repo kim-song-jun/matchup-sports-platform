@@ -194,59 +194,39 @@ export function TeamRecruitingStrip({ strip }: { readonly strip: RecruitingStrip
   );
 }
 
-export type TeamRecruitCardModel = {
-  daysLeft: number;
-  endingSoon: boolean;
-  /** 빈 배열은 '포지션 무관'. */
-  positions: Array<{ code: string; label: string; mine: boolean }>;
-  message: string;
+export type TeamRecruitStripModel = {
+  /** 구하는 포지션 이름. 빈 배열은 '포지션 무관'. */
+  positionLabels: string[];
+  /** 이번 모집을 시작한 뒤 들어온 가입 신청 수. 옛 응답에는 없을 수 있다(그때 지원 수는 숨긴다). */
+  applicantCount?: number;
 };
 
-/** 팀 상세(가입 전)의 모집 카드. '내 포지션'은 이 팀 종목에서 내가 고른 주 포지션이다. */
-export function buildTeamRecruitCard(
+/** 팀 상세 홈 맨 위 '팀원 모집 중' 띠에 쓸 값. 모집 중이 아니면 undefined. */
+export function buildTeamRecruitStrip(
   team: Pick<V1TeamDetail, 'recruitment' | 'sport'>,
   masterSports: ReadonlyArray<V1Sport>,
-  profileSports: V1Profile['sports'] | undefined,
-  now: Date,
-): TeamRecruitCardModel | undefined {
+): TeamRecruitStripModel | undefined {
   const recruitment = team.recruitment;
   if (!recruitment) return undefined;
   const options = masterSports.find((sport) => sport.id === team.sport.sportId)?.positionOptions ?? [];
-  const myCode = profileSports?.find((sport) => sport.sportId === team.sport.sportId)?.preferredPosition ?? null;
-  const daysLeft = recruitmentDaysLeft(recruitment.endsAt, now);
   return {
-    daysLeft,
-    endingSoon: daysLeft <= RECRUITING_ENDING_SOON_DAYS,
-    positions: recruitment.positions.map((code) => ({
-      code,
-      label: options.find((option) => option.code === code)?.label ?? code,
-      mine: code === myCode,
-    })),
-    message: recruitment.message?.trim() ?? '',
+    positionLabels: recruitment.positions.map((code) => options.find((option) => option.code === code)?.label ?? code),
+    applicantCount: recruitment.applicantCount,
   };
 }
 
-/** 팀 상세 가입 조건 위의 '팀원 모집 중' 카드(모바일 본문·데스크톱 오른쪽 카드). */
-export function TeamRecruitCard({ card, bare = false }: { readonly card: TeamRecruitCardModel; readonly bare?: boolean }) {
-  const titleId = useId();
+/**
+ * 팀 상세 홈 맨 위 한 줄 띠 — "팀원 모집 중 · 골키퍼·공격수 · 3명 지원"(2026-12-18 사용자 확정).
+ * 큰 카드 대신 한 줄로만 알리고, 남은 일수는 보이지 않는다. 지원 수가 0이면 "지원 N명" 자리를 비운다.
+ */
+export function TeamRecruitStrip({ strip, bare = false }: { readonly strip: TeamRecruitStripModel; readonly bare?: boolean }) {
+  const positions = strip.positionLabels.length === 0 ? '포지션 무관' : strip.positionLabels.join('·');
+  const applicants = strip.applicantCount !== undefined && strip.applicantCount > 0 ? ` · ${strip.applicantCount}명 지원` : '';
   return (
-    <section aria-labelledby={titleId} className={`tm-team-recruit-card${bare ? ' tm-team-recruit-card-bare' : ''}`}>
-      <div className="tm-team-recruit-card-head">
-        <h2 id={titleId} className="tm-text-body-lg">
-          <span className="tm-team-recruit-dot" aria-hidden="true" />팀원 모집 중
-        </h2>
-        <span className={`tm-text-caption tab-num${card.endingSoon ? ' tm-recruit-card-days-soon' : ''}`}>{card.daysLeft}일 남음</span>
-      </div>
-      <ul className="tm-team-recruit-pills" aria-label="구하는 포지션">
-        {card.positions.length === 0 ? (
-          <li className="tm-badge tm-badge-grey">포지션 무관</li>
-        ) : card.positions.map((position) => (
-          <li key={position.code} className={`tm-badge ${position.mine ? 'tm-badge-green' : 'tm-badge-grey'}`}>
-            {position.mine ? `내 포지션 · ${position.label}` : position.label}
-          </li>
-        ))}
-      </ul>
-      {card.message ? <p className="tm-text-body tm-team-recruit-message">{card.message}</p> : null}
+    <section aria-label="팀원 모집" className={`tm-team-recruit-strip${bare ? ' tm-team-recruit-strip-bare' : ''}`}>
+      <span className="tm-team-recruit-dot" aria-hidden="true" />
+      <span className="tm-team-recruit-strip-title">팀원 모집 중</span>
+      <span className="tm-team-recruit-strip-sub tab-num">{positions}{applicants}</span>
     </section>
   );
 }

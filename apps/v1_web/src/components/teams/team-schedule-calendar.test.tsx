@@ -214,7 +214,9 @@ describe('팀 일정 달력 — 주·달 보기', () => {
     await user.click(screen.getByRole('button', { name: '달력 펼치기' }));
     expect(screen.getByText('2026년 12월')).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: '날짜 고르기' })).getAllByRole('button')).toHaveLength(35);
-    expect(screen.getByRole('list', { name: '일정 종류 색' })).toHaveTextContent('리그대회친선자체전훈련이벤트');
+    // 색 설명 줄은 없애고 제목 옆 [?] 로 옮겼다(2026-12-18).
+    expect(screen.queryByRole('list', { name: '일정 종류 색' })).toBeNull();
+    expect(screen.getByRole('button', { name: '일정 색 안내' })).toBeInTheDocument();
     expect(screen.getByText('12월 일정 2개')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '응답 안 한 일정 1개' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: '달력 접기' })).toHaveAttribute('aria-expanded', 'true');
@@ -222,6 +224,25 @@ describe('팀 일정 달력 — 주·달 보기', () => {
 
     renderCalendar();
     expect(await screen.findByText('2026년 12월')).toBeInTheDocument();
+  });
+
+  it('[?] 를 누르면 점 색 안내가 뜨고, 다시 누르거나 Esc 를 누르면 닫힌다', async () => {
+    data();
+    renderCalendar();
+    const user = userEvent.setup();
+    expect(screen.queryByRole('region', { name: '달력 점 색 안내' })).toBeNull();
+    const help = screen.getByRole('button', { name: '일정 색 안내' });
+    await user.click(help);
+    const pop = screen.getByRole('region', { name: '달력 점 색 안내' });
+    expect(pop).toHaveTextContent('리그리그 경기');
+    expect(pop).toHaveTextContent('자체전팀 내 경기(자체전)');
+    expect(pop).toHaveTextContent('이벤트모임·행사 등');
+    expect(help).toHaveAttribute('aria-expanded', 'true');
+    await user.unhover(help); // 마우스가 버튼 위에 있으면 올려 둔 동안은 계속 보인다.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: '달력 점 색 안내' })).toBeNull();
+    await user.hover(help);
+    expect(screen.getByRole('region', { name: '달력 점 색 안내' })).toBeInTheDocument();
   });
 
   it('펼친 달력에서 고른 날은 접어도 그 날이 든 주로 이어진다', async () => {

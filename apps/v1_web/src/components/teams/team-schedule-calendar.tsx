@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Lock, X } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/icons';
@@ -20,6 +20,7 @@ import {
   attendanceSummaryText,
   isScheduleStaleConflict,
   mapScheduleErrorMessageUnlessGated,
+  scheduleVisibilityLabel,
 } from '@/components/team-schedules/team-schedules.view-model';
 import { internalMatchScoreText } from '@/components/team-internal-matches/internal-match-score';
 import { MyParticipationChip } from './my-participation-chip';
@@ -27,6 +28,7 @@ import { TeamParticipationSkeleton } from './team-detail-profile';
 import { UPCOMING_GAME_STATUS_COLOR, upcomingGameLinks, upcomingGameRosterStatus } from './team-upcoming-game';
 import {
   TEAM_CALENDAR_KINDS,
+  TEAM_CALENDAR_KIND_HINT,
   TEAM_CALENDAR_KIND_LABEL,
   TEAM_CALENDAR_KIND_TONE,
   addDays,
@@ -92,12 +94,18 @@ export function TeamScheduleCalendar({
   canManageSchedules,
   canManageRosters,
   canManageInternalMatches,
+  isMember = true,
   now: nowProp,
 }: {
   teamId: string;
   canManageSchedules: boolean;
   canManageRosters: boolean;
   canManageInternalMatches: boolean;
+  /**
+   * 소속 팀원인지. 아니면(가입 전·비로그인) 서버가 공개 일정만 내려 주고, 경기·팀 내 경기 조회와 참석 응답은 팀원 몫이라 읽지도 묻지도 않는다
+   * (2026-12-18 팀 상세 [홈·기록·정보] 개편 — 홈 달력은 팀원·비회원이 같은 화면을 쓴다).
+   */
+  isMember?: boolean;
   /** 시험용 — 오늘을 고정한다. */
   now?: Date;
 }) {
@@ -118,8 +126,8 @@ export function TeamScheduleCalendar({
   const range = useMemo(() => monthGridRange(selected), [selected]);
   const filters = useMemo(() => ({ from: range.from, to: range.to, limit: SCHEDULE_LIMIT }), [range]);
   const schedulesQuery = useV1TeamSchedules(teamId, filters);
-  const gamesQuery = useV1TeamUpcomingGames(teamId);
-  const internalQuery = useTeamInternalMatches(teamId, INTERNAL_MATCH_LIMIT);
+  const gamesQuery = useV1TeamUpcomingGames(teamId, { enabled: isMember });
+  const internalQuery = useTeamInternalMatches(teamId, INTERNAL_MATCH_LIMIT, isMember);
 
   const entries = useMemo(
     () =>
@@ -152,7 +160,7 @@ export function TeamScheduleCalendar({
     .flatMap((day) => byDate.get(day) ?? []);
   const monthKey = monthKeyOf(selected);
   const monthEntries = entries.filter((entry) => entry.dateKey !== null && monthKeyOf(entry.dateKey) === monthKey && countsOnCalendar(entry));
-  const unansweredEntries = monthEntries.filter((entry) => answerableSchedule(entry, now) !== null);
+  const unansweredEntries = isMember ? monthEntries.filter((entry) => answerableSchedule(entry, now) !== null) : [];
   const unanswered = unansweredEntries.length;
   // 고른 칩의 목록이 비면(마지막 하나에 응답했거나 달을 바꿨을 때) 칩이 사라지니 고른 날로 돌아간다.
   const effectiveMode: ListMode =
@@ -174,17 +182,21 @@ export function TeamScheduleCalendar({
           ) : null}
           {/* B안(2026-12-06): 두 버튼이 붙어 보이지 않게 간격과 얇은 세로선으로 가른다. */}
           {canManageSchedules ? <span className="tm-team-cal-title-sep" aria-hidden="true" /> : null}
-          <Link className="tm-team-detail-more-link" href={`/teams/${teamId}/schedules`} aria-label="팀 일정 전체 보기">
-            전체
-            <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
-          </Link>
+          {isMember ? (
+            <Link className="tm-team-detail-more-link" href={`/teams/${teamId}/schedules`} aria-label="팀 일정 전체 보기">
+              전체
+              <ChevronRightIcon size={16} strokeWidth={2} aria-hidden="true" />
+            </Link>
+          ) : null}
         </div>
       </div>
 
+      {isMember ? null : <p className="tm-text-caption" style={{ margin: 0 }}>팀이 공개로 정한 일정만 보여요.</p>}
+
       {expanded ? (
-        <MonthView selected={selected} today={today} byDate={byDate} onSelect={selectDay} />
+        <MonthView selected={selected} today={today} byDate={byDate} onSelect={selectDay} help={<CalendarKindHelp />} />
       ) : (
-        <WeekView selected={selected} today={today} byDate={byDate} onSelect={selectDay} />
+        <WeekView selected={selected} today={today} byDate={byDate} onSelect={selectDay} help={<CalendarKindHelp />} />
       )}
 
       <div className="tm-team-cal-toggle">
@@ -196,7 +208,6 @@ export function TeamScheduleCalendar({
 
       {expanded ? (
         <>
-          <Legend />
           <p className="tm-text-caption tm-team-cal-month-count">{`${Number(monthKey.slice(5))}월 일정 ${monthEntries.length}개`}</p>
           <div className="tm-team-cal-list-chips" role="group" aria-label="아래 목록 고르기">
             <ListChip label={selected === today ? '오늘' : dayLabel(selected)} active={effectiveMode === 'day'} onClick={() => setListMode('day')} />
@@ -219,13 +230,13 @@ export function TeamScheduleCalendar({
       ) : (
         <>
           {effectiveMode === 'unanswered' ? (
-            <DayBlock heading="응답 안 한 일정" showCount entries={unansweredEntries} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
+            <DayBlock readOnly={!isMember} heading="응답 안 한 일정" showCount entries={unansweredEntries} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
           ) : null}
           {effectiveMode === 'undated' ? (
-            <DayBlock heading="날짜 미정 경기" showCount entries={undatedGames} teamId={teamId} canManageRosters={canManageRosters} now={now} />
+            <DayBlock readOnly={!isMember} heading="날짜 미정 경기" showCount entries={undatedGames} teamId={teamId} canManageRosters={canManageRosters} now={now} />
           ) : null}
           {effectiveMode === 'day' ? (
-            <DayBlock
+            <DayBlock readOnly={!isMember}
               heading={selected === today ? `오늘 · ${dayLabel(selected)}` : dayLabel(selected)}
               isToday={selected === today}
               showCount
@@ -246,10 +257,10 @@ export function TeamScheduleCalendar({
             />
           ) : null}
           {!expanded && restOfWeek.length > 0 ? (
-            <DayBlock heading="이번 주 남은 일정" entries={restOfWeek} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
+            <DayBlock readOnly={!isMember} heading="이번 주 남은 일정" entries={restOfWeek} teamId={teamId} canManageRosters={canManageRosters} now={now} showDate />
           ) : null}
           {!expanded && undatedGames.length > 0 ? (
-            <DayBlock
+            <DayBlock readOnly={!isMember}
               heading="날짜 미정 경기"
               showCount
               limit={UNDATED_PREVIEW_LIMIT}
@@ -296,6 +307,8 @@ type DayPickerProps = {
   today: string;
   byDate: Map<string, TeamCalendarEntry[]>;
   onSelect: (day: string) => void;
+  /** 제목 옆에 붙는 작은 안내(팀 상세의 점 색 안내 ?). 마이페이지 달력은 아래에 색 줄을 따로 둬서 쓰지 않는다. */
+  help?: ReactNode;
 };
 
 function dayKinds(entries: readonly TeamCalendarEntry[] | undefined): TeamCalendarKind[] {
@@ -336,13 +349,14 @@ function DayButton({ day, selected, today, entries, outside, onSelect, compact }
   );
 }
 
-function WeekView({ selected, today, byDate, onSelect }: DayPickerProps) {
+function WeekView({ selected, today, byDate, onSelect, help }: DayPickerProps) {
   const week = weekTitle(selected);
   return (
     <div className="tm-team-cal-picker">
       <div className="tm-team-cal-nav">
         <span className="tm-team-cal-nav-label" aria-live="polite">
           {week.title} <span className="tm-team-cal-nav-range tab-num">{week.range}</span>
+          {help}
         </span>
         <div className="tm-team-cal-nav-buttons">
           {selected !== today ? (
@@ -365,12 +379,15 @@ function WeekView({ selected, today, byDate, onSelect }: DayPickerProps) {
   );
 }
 
-export function MonthView({ selected, today, byDate, onSelect }: DayPickerProps) {
+export function MonthView({ selected, today, byDate, onSelect, help }: DayPickerProps) {
   const month = monthKeyOf(selected);
   return (
     <div className="tm-team-cal-picker">
       <div className="tm-team-cal-nav">
-        <span className="tm-team-cal-nav-label" aria-live="polite">{monthLabel(selected)}</span>
+        <span className="tm-team-cal-nav-label" aria-live="polite">
+          {monthLabel(selected)}
+          {help}
+        </span>
         <div className="tm-team-cal-nav-buttons">
           {selected !== today ? (
             <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral tm-team-cal-today" onClick={() => onSelect(today)}>오늘</button>
@@ -431,6 +448,64 @@ function ListChip({ label, active, count, warn, onClick }: {
   );
 }
 
+/**
+ * 달력 점 색 안내 — 제목 옆 [?]. 마우스를 올리거나 누르면 어떤 색이 어떤 일정인지 말풍선으로 보인다(2026-12-18 사용자 확정).
+ * 점 색 줄을 달력 아래에 늘 펼쳐 두던 것을 이 버튼 하나로 줄였다. 말풍선은 한 번 더 누르거나 바깥을 누르거나 Esc 로 닫는다.
+ */
+function CalendarKindHelp() {
+  const [pinned, setPinned] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  const popId = useId();
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!pinned) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setPinned(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPinned(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [pinned]);
+  const shown = pinned || hovering;
+  return (
+    <span ref={wrapRef} className="tm-team-cal-help" onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}>
+      <button
+        type="button"
+        className="tm-my-cal-help"
+        aria-label="일정 색 안내"
+        aria-expanded={shown}
+        aria-controls={shown ? popId : undefined}
+        onClick={() => {
+          if (pinned) setHovering(false);
+          setPinned((value) => !value);
+        }}
+      >
+        ?
+      </button>
+      {shown ? (
+        <div id={popId} className="tm-team-cal-help-pop" role="region" aria-label="달력 점 색 안내">
+          <div className="tm-team-cal-help-title">달력 점 색 안내</div>
+          <ul className="tm-team-cal-help-list">
+            {TEAM_CALENDAR_KINDS.map((kind) => (
+              <li key={kind}>
+                <span className={`tm-team-cal-dot tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[kind]}`} aria-hidden="true" />
+                <b>{TEAM_CALENDAR_KIND_LABEL[kind]}</b>
+                <span>{TEAM_CALENDAR_KIND_HINT[kind]}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </span>
+  );
+}
+
 export function Legend() {
   return (
     <ul className="tm-team-cal-legend" aria-label="일정 종류 색">
@@ -458,6 +533,7 @@ export function DayBlock({
   showDate,
   limit,
   teamOf,
+  readOnly,
 }: {
   heading: string;
   isToday?: boolean;
@@ -473,6 +549,8 @@ export function DayBlock({
   limit?: number;
   /** 여러 팀의 일정을 섞어 보일 때(마이페이지) 줄마다 그 팀의 id 와 이름. */
   teamOf?: (entry: TeamCalendarEntry) => { teamId: string; teamName: string | null };
+  /** 팀원이 아니면 참석 응답 버튼·응답 마감 안내를 그리지 않는다. */
+  readOnly?: boolean;
 }) {
   const headingId = useId();
   const listId = useId();
@@ -493,7 +571,7 @@ export function DayBlock({
             <li key={entry.key} className={`tm-team-cal-row${isMuted(entry) ? ' is-muted' : ''}`}>
               <span className={`tm-team-cal-row-bar tm-team-cal-dot-${TEAM_CALENDAR_KIND_TONE[entry.kind]}`} aria-hidden="true" />
               <div className="tm-team-cal-row-body">
-                <EntryRow entry={entry} teamId={teamOf?.(entry).teamId ?? teamId} teamName={teamOf?.(entry).teamName} canManageRosters={canManageRosters} now={now} showDate={showDate} />
+                <EntryRow entry={entry} teamId={teamOf?.(entry).teamId ?? teamId} teamName={teamOf?.(entry).teamName} canManageRosters={canManageRosters} now={now} showDate={showDate} readOnly={readOnly} />
               </div>
             </li>
           ))}
@@ -567,16 +645,17 @@ function RowHead({ title, struck, trailing }: { title: string; struck?: boolean;
   );
 }
 
-function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate }: {
+function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate, readOnly }: {
   entry: TeamCalendarEntry;
   teamId: string;
   teamName?: string | null;
   canManageRosters: boolean;
   now: Date;
   showDate?: boolean;
+  readOnly?: boolean;
 }) {
-  const answerable = answerableSchedule(entry, now);
-  const closed = rsvpClosedWithoutAnswer(entry, now);
+  const answerable = readOnly ? null : answerableSchedule(entry, now);
+  const closed = readOnly ? false : rsvpClosedWithoutAnswer(entry, now);
   const answer = myAnswer(entry);
   const kindLabel = TEAM_CALENDAR_KIND_LABEL[entry.kind];
 
@@ -657,6 +736,8 @@ function EntryRow({ entry, teamId, teamName, canManageRosters, now, showDate }: 
             timeText(entry, showDate),
             teamName,
             kindLabel,
+            // 공개 일정은 표시 없이 두고, "팀 내 공개"·"비공개"만 작게 알린다(2026-12-18). 경기·팀 내 경기는 공개 범위 개념이 없다.
+            schedule.visibility === 'PUBLIC' ? null : <span className="tm-team-cal-row-visibility">{schedule.visibility === 'PRIVATE' ? <Lock size={12} strokeWidth={2.4} aria-hidden="true" /> : null}{scheduleVisibilityLabel(schedule.visibility)}</span>,
             cancelled ? <span className="tm-team-cal-row-cancelled">취소됨</span> : null,
             done ? '완료' : null,
             summary,

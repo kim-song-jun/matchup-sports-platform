@@ -329,7 +329,7 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
 
     const row = within(rowOf('마감 지난 훈련'));
     expect(row.getByText('응답 마감')).toBeInTheDocument();
-    expect(row.getByText('참석 신청 마감이 지났어요')).toBeInTheDocument();
+    expect(row.getByText('투표 마감이 지났어요')).toBeInTheDocument();
     expect(row.queryByRole('button')).toBeNull();
     expect(row.queryByText('응답 전')).toBeNull();
 
@@ -359,7 +359,7 @@ describe('팀 일정 달력 — 줄 상태와 응답', () => {
     const { invalidate } = renderCalendar();
 
     await userEvent.setup().click(screen.getByRole('button', { name: '정기 훈련 참석' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('참석 신청 마감 시간이 지났어요');
+    expect(screen.getByRole('alert')).toHaveTextContent('투표 마감 시간이 지났어요');
     expect(invalidate).not.toHaveBeenCalled();
   });
 

@@ -665,7 +665,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
       reminders: [
         {
           kind: 'rsvp_deadline',
-          label: triggerReminder.isPending ? '전송 중…' : 'RSVP 마감 알림 보내기',
+          label: triggerReminder.isPending ? '전송 중…' : '투표 마감 알림 보내기',
           onTrigger: () => triggerReminder.mutate({ kind: 'rsvp_deadline' }),
           pending: triggerReminder.isPending,
           visible: Boolean(schedule?.rsvpDeadlineAt),

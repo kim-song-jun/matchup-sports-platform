@@ -559,7 +559,7 @@ let v1ScheduleFixture = {
   timezone: 'Asia/Seoul',
   capacity: 16 as number | null,
   rsvpDeadlineAt: '2026-05-23T15:00:00.000Z' as string | null,
-  visibility: 'TEAM' as 'TEAM' | 'MEMBERS' | 'PUBLIC',
+  visibility: 'TEAM' as 'TEAM' | 'MEMBERS' | 'PUBLIC' | 'PRIVATE',
   state: 'SCHEDULED' as 'SCHEDULED' | 'CANCELLED' | 'COMPLETED',
   version: 1,
   teamMatchId: null as string | null,

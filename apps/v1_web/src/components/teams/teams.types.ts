@@ -3,7 +3,7 @@ import type { TeamCompetitionEntriesModel } from './team-competition-entries-sec
 
 export type TeamStatus = 'open' | 'reviewing' | 'closed' | 'mine';
 
-import type { RecruitingStripModel, TeamRecruitCardModel } from './team-recruiting';
+import type { RecruitingStripModel, TeamRecruitStripModel } from './team-recruiting';
 
 export type TeamModel = {
   id: string;
@@ -156,8 +156,8 @@ export type TeamDetailViewModel = {
   operations?: Array<{ icon: TeamOperationIcon; label: string; sub: string; href: string; badge?: number; badgeLabel?: string }>;
   /** 운영 메뉴 맨 위 '팀원 모집' 줄 — 누르면 설정 시트가 열린다(팀장·매니저). 정원 문구에 인원·정원을 쓴다. */
   recruitmentOperation?: { teamId: string; memberCount: number; memberGoalCount: number | null };
-  /** 가입 전인 사람에게 보이는 '팀원 모집 중' 카드. 모집 중이 아니거나 이미 소속이면 비워 둔다. */
-  recruitCard?: TeamRecruitCardModel;
+  /** 홈 맨 위 '팀원 모집 중 · 포지션 · N명 지원' 한 줄 띠. 모집 중이 아니면 비워 둔다. */
+  recruitStrip?: TeamRecruitStripModel;
   /** 팀을 막 만든 팀장에게만 — 성공 안내와 다음 할 일(G12 F25). */
   justCreated?: boolean;
   /** 팀장·매니저 바로가기 — 운영 메뉴 맨 아래에 묻혀 있던 두 가지를 히어로 바로 아래로(G12 F26). */

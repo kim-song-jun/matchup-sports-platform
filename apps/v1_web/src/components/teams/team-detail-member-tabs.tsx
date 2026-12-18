@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { KeyboardEvent, ReactNode } from 'react';
+import type { TouchEvent } from 'react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { MessageCircle, MoreHorizontal } from 'lucide-react';
@@ -17,22 +18,25 @@ import { TeamParticipationSkeleton } from './team-detail-profile';
 import { TeamPlayerRecordsSection, type TeamPlayerSortKey } from './team-player-records';
 
 /**
- * 소속 회원이 보는 팀 상세의 탭 네 개(2026-11-27 사용자 확정 A안) — 지금 헤더 카드 아래에 밑줄 탭을 붙인다.
- * 처음엔 탭 순서대로 정보 탭을 연다(2026-11-30 사용자 확정 — 일정 탭에서 바꿈). 고른 탭은 `?tab=` 으로 주소에 남겨, 경기 상세에 다녀와도
- * 같은 탭으로 돌아온다. 가입 전인 사람에게는 탭 없이 한 장짜리 화면을 그대로 보인다.
+ * 팀 상세의 탭 세 개 [홈 · 기록 · 정보](2026-12-18 사용자 확정). 팀원도 가입 전인 사람도 같은 탭을 보고 처음엔 모두 홈을 연다.
+ * 고른 탭은 `?tab=` 으로 주소에 남겨, 경기 상세에 다녀와도 같은 탭으로 돌아온다. 예전 일정 탭 주소(`?tab=schedule`)는
+ * 달력이 있는 홈으로, 회비 탭 주소(`?tab=fee`)는 가입 조건이 있는 정보로 읽는다.
  */
 export const TEAM_DETAIL_TABS = [
-  { key: 'info', label: '정보' },
-  { key: 'schedule', label: '일정' },
+  { key: 'home', label: '홈' },
   { key: 'records', label: '기록' },
-  { key: 'fee', label: '회비' },
+  { key: 'info', label: '정보' },
 ] as const;
 
 export type TeamDetailTabKey = (typeof TEAM_DETAIL_TABS)[number]['key'];
 
-const DEFAULT_TAB: TeamDetailTabKey = 'info';
+const DEFAULT_TAB: TeamDetailTabKey = 'home';
 
-function tabFromQuery(value: string | null): TeamDetailTabKey {
+/** 없어진 탭 이름 → 그 내용이 옮겨 간 탭. */
+const LEGACY_TAB_ALIASES: Readonly<Record<string, TeamDetailTabKey>> = { schedule: 'home', fee: 'info' };
+
+export function tabFromQuery(value: string | null): TeamDetailTabKey {
+  if (value !== null && value in LEGACY_TAB_ALIASES) return LEGACY_TAB_ALIASES[value];
   return TEAM_DETAIL_TABS.some((tab) => tab.key === value) ? (value as TeamDetailTabKey) : DEFAULT_TAB;
 }
 
@@ -110,17 +114,73 @@ export function TeamDetailTabBar({
   );
 }
 
+/** 이만큼(px) 넘게 가로로 밀어야 탭이 옮겨진다. */
+const SWIPE_MIN_DISTANCE_PX = 50;
+/** 가로 이동이 세로 이동의 이 배수 이상이어야 한다 — 위아래로 스크롤하다 비스듬히 밀린 것은 탭 이동이 아니다. */
+const SWIPE_HORIZONTAL_RATIO = 1.5;
+
+/** 손가락이 닿은 곳이 옆으로 밀리는 칸(가로 스크롤 목록 등) 안인지 — 그 안의 밀기는 그 칸의 몫이다. */
+function startsInHorizontalScroller(target: EventTarget | null, boundary: HTMLElement): boolean {
+  let node = target instanceof HTMLElement ? target : null;
+  while (node && node !== boundary) {
+    if (node.dataset.noTabSwipe !== undefined) return true;
+    if (node.scrollWidth > node.clientWidth + 1) {
+      const overflowX = window.getComputedStyle(node).overflowX;
+      if (overflowX === 'auto' || overflowX === 'scroll') return true;
+    }
+    node = node.parentElement;
+  }
+  return false;
+}
+
+/**
+ * 탭 본문. 모바일에서는 본문을 좌우로 밀어 옆 탭으로 넘어간다(2026-12-18 사용자 확정) — 가로로 50px 넘게, 세로의 1.5배 이상 밀 때만.
+ * 가로 스크롤 목록 위에서 시작한 밀기는 탭을 옮기지 않는다.
+ */
 export function TeamDetailTabPanel({
   tab,
   ids,
+  onChange,
   children,
 }: {
   tab: TeamDetailTabKey;
   ids: ReturnType<typeof useTeamDetailTabIds>;
+  onChange?: (next: TeamDetailTabKey) => void;
   children: ReactNode;
 }) {
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    start.current =
+      event.touches.length === 1 && touch && !startsInHorizontalScroller(event.target, event.currentTarget)
+        ? { x: touch.clientX, y: touch.clientY }
+        : null;
+  };
+  const onTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const from = start.current;
+    start.current = null;
+    const touch = event.changedTouches[0];
+    if (!from || !touch || !onChange) return;
+    const dx = touch.clientX - from.x;
+    const dy = touch.clientY - from.y;
+    if (Math.abs(dx) < SWIPE_MIN_DISTANCE_PX || Math.abs(dx) < Math.abs(dy) * SWIPE_HORIZONTAL_RATIO) return;
+    const index = TEAM_DETAIL_TABS.findIndex((item) => item.key === tab);
+    const next = TEAM_DETAIL_TABS[index + (dx < 0 ? 1 : -1)];
+    if (next) onChange(next.key);
+  };
   return (
-    <div key={tab} id={ids.panel(tab)} role="tabpanel" aria-labelledby={ids.tab(tab)} className="tm-team-detail-tab-panel">
+    <div
+      key={tab}
+      id={ids.panel(tab)}
+      role="tabpanel"
+      aria-labelledby={ids.tab(tab)}
+      className="tm-team-detail-tab-panel"
+      onTouchStart={onChange ? onTouchStart : undefined}
+      onTouchEnd={onChange ? onTouchEnd : undefined}
+      onTouchCancel={() => {
+        start.current = null;
+      }}
+    >
       {children}
     </div>
   );
@@ -206,30 +266,6 @@ export function TeamRecordsTab({ teamId }: { teamId: string }) {
         teamView
       )}
     </div>
-  );
-}
-
-/**
- * 회비 탭 — 지금은 팀이 정한 월 회비만 보인다. 납부 현황과 장부는 서버에 기록할 자리가 생긴 뒤 이 탭에 붙인다.
- */
-export function TeamFeeTab({ fee, editHref }: { fee?: number | null; editHref?: string }) {
-  const value = fee == null ? '정하지 않았어요' : fee === 0 ? '회비가 없어요' : `${fee.toLocaleString('ko-KR')}원`;
-  return (
-    <section className="tm-team-section" aria-label="회비">
-      <div className="tm-card tm-team-fee-card">
-        <div className="tm-text-caption">월 회비</div>
-        <div className={fee == null || fee === 0 ? 'tm-team-fee-value tm-team-fee-value-muted' : 'tm-team-fee-value tab-num'}>{value}</div>
-        <p className="tm-text-caption" style={{ margin: 0 }}>
-          {fee == null ? '팀장·매니저가 회비를 정하면 여기에 보여요.' : '회비 금액은 팀장·매니저가 팀 정보에서 정해요.'}
-        </p>
-      </div>
-      {editHref ? (
-        <Link className="tm-list-row tm-pressable tm-team-fee-edit" href={editHref}>
-          <span className="tm-text-label" style={{ flex: 1 }}>회비 금액 바꾸기</span>
-          <ChevronRightIcon size={18} stroke="var(--text-caption)" strokeWidth={2} aria-hidden="true" />
-        </Link>
-      ) : null}
-    </section>
   );
 }
 

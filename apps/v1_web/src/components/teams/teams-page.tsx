@@ -27,12 +27,11 @@ import { UserAvatar } from '@/components/v1-ui/user-avatar';
 import { ReviewHighlightLine } from '@/components/v1-ui/review-highlight-line';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { TeamScheduleCalendar } from './team-schedule-calendar';
-import { TeamRecruitCard, TeamRecruitingStrip } from './team-recruiting';
+import { TeamRecruitStrip, TeamRecruitingStrip } from './team-recruiting';
 import {
   TeamChatFab,
   TeamDetailTabBar,
   TeamDetailTabPanel,
-  TeamFeeTab,
   TeamManageMoreButton,
   TeamRecordsTab,
   useTeamDetailTab,
@@ -42,7 +41,6 @@ import {
 import { TeamCompetitionEntryList } from './team-competition-entries-section';
 import {
   TeamActivitySection,
-  TeamDetailCompactBar,
   TeamDetailHeader,
   TeamIntroSection,
   TeamJoinConditions,
@@ -330,10 +328,11 @@ function TeamDetailMembersCard({ team }: { team: TeamDetailViewModel['team'] }) 
     <section className="tm-team-detail-members-section">
       <div className="tm-section-row tm-team-detail-members-head" style={{ alignItems: 'flex-start', gap: 12, marginTop: 0 }}>
         <div style={{ minWidth: 0, flex: '1 1 auto' }}>
-          <div className="tm-text-body-lg">주요 멤버</div>
+          <div className="tm-text-body-lg">멤버</div>
           {team.memberAccess.message ? <div className="tm-text-caption" style={{ marginTop: 4, lineHeight: 1.45 }}>{team.memberAccess.message}</div> : null}
         </div>
-        {team.memberAccess.enabled ? <span className="tm-badge tm-badge-blue">공개</span> : <span className="tm-badge tm-badge-grey" style={{ gap: 4 }}><Lock size={11} aria-hidden="true" />비공개</span>}
+        {/* 공개는 기본이라 배지 없이 두고, 비공개일 때만 알린다(2026-12-18). */}
+        {team.memberAccess.enabled ? null : <span className="tm-badge tm-badge-grey" style={{ gap: 4 }}><Lock size={11} aria-hidden="true" />비공개</span>}
       </div>
       {team.memberAccess.canView ? (
         <div style={{ display: 'grid', gap: 8 }}>
@@ -379,7 +378,6 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   const heroActionMountedRef = useRef(false);
   const mobileBodyRef = useRef<HTMLElement>(null);
   const mobileCtaRef = useRef<HTMLDivElement>(null);
-  const mobileHeaderRef = useRef<HTMLElement>(null);
   const [activeTab, setActiveTab] = useTeamDetailTab();
   const desktopTabIds = useTeamDetailTabIds();
   const mobileTabIds = useTeamDetailTabIds();
@@ -532,11 +530,6 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   const reviewFootnote = teamReviewHighlight ? (
     <ReviewHighlightLine subject={isMyTeam ? '함께 뛴 팀들이' : '이 팀과 뛴 팀들이'} highlight={teamReviewHighlight} />
   ) : undefined;
-  const compactSummary = [
-    team.capacity > 0 ? `${team.members}/${team.capacity}명` : `${team.members}명`,
-    recentMatchCount === undefined ? '' : `3개월 ${recentMatchCount}경기`,
-    teamReviewAvg === null ? '' : `★ ${teamReviewAvg.toFixed(1)}`,
-  ].filter(Boolean).join(' · ');
 
   const conditionRows: TeamConditionRow[] = [
     { label: '레벨', value: team.level },
@@ -558,44 +551,42 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
   ) : ctaButton;
   // P2: 완료 메시지 .tm-complete-check 마이크로인터랙션
   const heroStatus = heroMessage ? <div className="tm-text-caption tm-complete-check tm-team-hero-message" role="status">{heroMessage}</div> : null;
-  // 소속 회원은 [정보 / 일정 / 기록 / 회비] 탭으로 본다(2026-11-27 사용자 확정 A안). 운영진 바로가기는
-  // 헤더 아래에서 빼고 정보 탭 맨 위와 헤더의 ⋯ 메뉴로 옮겼다. 가입 전인 사람은 한 장짜리 화면 그대로다.
-  const memberTabs = mode === 'mine';
-  const manageMore = memberTabs && model.manageShortcuts ? (
+  // 팀원도 가입 전인 사람도 [홈 · 기록 · 정보] 탭으로 본다(2026-12-18 사용자 확정). 처음엔 모두 홈이다.
+  // 홈 = (운영진 바로가기) · 팀원 모집 띠 · 팀 소개 · 활동 정보 · 팀 일정 달력 · (운영진 운영 메뉴), 정보 = 가입 조건 · 참가 경기 · 멤버.
+  const manageMore = model.manageShortcuts ? (
     <TeamManageMoreButton membersHref={model.manageShortcuts.membersHref} editHref={model.manageShortcuts.editHref} onShare={onShare} />
   ) : undefined;
-  const renderMemberTab = (tab: TeamDetailTabKey, layout: 'mobile' | 'desktop') => {
-    if (tab === 'info') {
+  const renderTab = (tab: TeamDetailTabKey, layout: 'mobile' | 'desktop') => {
+    if (tab === 'home') {
       return (
         <>
           {model.manageShortcuts ? <TeamManageShortcuts shortcuts={model.manageShortcuts} /> : null}
+          {model.recruitStrip ? <TeamRecruitStrip strip={model.recruitStrip} /> : null}
           <TeamIntroSection text={team.description} clamp={layout === 'mobile'} />
-          {/* 데스크톱은 가입 조건이 오른쪽 고정 카드에 있다. */}
-          {layout === 'mobile' ? <TeamJoinConditions rows={conditionRows} /> : null}
           <TeamActivitySection rows={activityRows} />
-          {/* 참가 중인 경기(매치·리그·대회)는 "우리 팀이 어디에 나가나"라 정보 탭에 둔다(2026-12-03 결정 6) — 가입 전 화면과 같은 자리. */}
-          <TeamParticipationSection tabs={participationTabs} />
-          <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
-          <TeamDetailMembersCard team={team} />
-        </>
-      );
-    }
-    if (tab === 'schedule') {
-      return (
-        <>
-          {/* 경기·훈련·이벤트·팀 내 경기를 한 달력·목록으로(E안, 2026-12-03). */}
+          {/* 경기·훈련·이벤트·팀 내 경기를 한 달력·목록으로(E안, 2026-12-03). 가입 전인 사람에게는 서버가 공개 일정만 내려 준다. */}
           <TeamScheduleCalendar
             teamId={team.id}
+            isMember={mode === 'mine'}
             // 팀 일정을 만드는 사람 = 팀장·매니저(인증 확인 뒤). 운영진 바로가기와 같은 판정이다.
             canManageSchedules={model.manageShortcuts !== undefined}
             canManageRosters={model.canManageGameRosters === true}
             canManageInternalMatches={model.canManageInternalMatches === true}
           />
+          <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
         </>
       );
     }
     if (tab === 'records') return <TeamRecordsTab teamId={team.id} />;
-    return <TeamFeeTab fee={team.membershipFee} editHref={model.manageShortcuts?.editHref} />;
+    return (
+      <>
+        {/* 데스크톱은 가입 조건이 오른쪽 고정 카드에 있다. */}
+        {layout === 'mobile' ? <TeamJoinConditions rows={conditionRows} /> : null}
+        {/* 참가 중인 경기(매치·리그·대회)는 "우리 팀이 어디에 나가나"라 정보 탭에 둔다(2026-12-03 결정 6). */}
+        <TeamParticipationSection tabs={participationTabs} />
+        <TeamDetailMembersCard team={team} />
+      </>
+    );
   };
 
   return (
@@ -615,24 +606,11 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
           {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
           {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
           <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} nameAs="h2" footnote={reviewFootnote} action={manageMore} />
-          {memberTabs ? (
-            <>
-              <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={desktopTabIds} />
-              <TeamDetailTabPanel tab={activeTab} ids={desktopTabIds}>{renderMemberTab(activeTab, 'desktop')}</TeamDetailTabPanel>
-            </>
-          ) : (
-            <>
-              <TeamIntroSection text={team.description} />
-              <TeamActivitySection rows={activityRows} />
-              <TeamParticipationSection tabs={participationTabs} />
-              <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
-              <TeamDetailMembersCard team={team} />
-            </>
-          )}
+          <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={desktopTabIds} />
+          <TeamDetailTabPanel tab={activeTab} ids={desktopTabIds}>{renderTab(activeTab, 'desktop')}</TeamDetailTabPanel>
         </div>
 
         <aside className="tm-team-detail-desktop-sidebar" aria-label="가입">
-          {model.recruitCard ? <TeamRecruitCard card={model.recruitCard} bare /> : null}
           <TeamJoinConditions rows={conditionRows} bare />
           {/* 이미 소속된 사람에게는 안내를 쓰지 않는다 — 버튼이 이미 "팀 채팅"이라 다른 일을 말하게 된다(F24). */}
           {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
@@ -643,38 +621,22 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         </aside>
       </div>
 
-      {/* Mobile — 팀 정보가 상단바 뒤로 지나가면 한 줄 요약이 상단바 아래에 남는다. */}
-      {/* 회원 화면은 탭 막대가 상단바 아래에 붙으므로 한 줄 요약을 겹쳐 띄우지 않는다. */}
-      {memberTabs ? null : <TeamDetailCompactBar targetRef={mobileHeaderRef} team={team} summary={compactSummary} />}
+      {/* Mobile — 탭 막대가 상단바 아래에 붙고, 본문을 좌우로 밀면 옆 탭으로 넘어간다. */}
       <article ref={mobileBodyRef} className="tm-team-detail-body tm-hide-desktop tm-content-enter">
         {refreshError ? <div style={{ marginBottom: 'var(--spacing-4)' }}>{refreshError}</div> : null}
         {model.justCreated && model.manageShortcuts ? <TeamCreatedNotice inviteHref={model.manageShortcuts.inviteHref} /> : null}
-        <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} headerRef={mobileHeaderRef} footnote={reviewFootnote} action={manageMore} />
+        <TeamDetailHeader team={team} chips={chips} badge={newTeamBadge} alertChip={alertChip} stats={stats} onShare={onShare} footnote={reviewFootnote} action={manageMore} />
         {mode === 'pending' ? <TeamJoinPendingNotice requestedAtLabel={model.joinRequest?.requestedAtLabel} /> : null}
         {/* 이 화면은 데스크톱·모바일 JSX 를 따로 그린다 — 두 블록을 함께 고치는 것이 이 파일의 규약이다. */}
-        {memberTabs ? (
-          <>
-            {heroStatus}
-            <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={mobileTabIds} />
-            <TeamDetailTabPanel tab={activeTab} ids={mobileTabIds}>{renderMemberTab(activeTab, 'mobile')}</TeamDetailTabPanel>
-          </>
-        ) : (
-          <>
-            <TeamIntroSection text={team.description} clamp />
-            {model.recruitCard ? <TeamRecruitCard card={model.recruitCard} /> : null}
-            <TeamJoinConditions rows={conditionRows} />
-            <TeamActivitySection rows={activityRows} />
-            <TeamParticipationSection tabs={participationTabs} />
-            <TeamOperationsSection operations={model.operations} recruitment={model.recruitmentOperation} />
-            <TeamDetailMembersCard team={team} />
-          </>
-        )}
+        {mode === 'mine' ? heroStatus : null}
+        <TeamDetailTabBar active={activeTab} onChange={setActiveTab} ids={mobileTabIds} />
+        <TeamDetailTabPanel tab={activeTab} ids={mobileTabIds} onChange={setActiveTab}>{renderTab(activeTab, 'mobile')}</TeamDetailTabPanel>
       </article>
       {/* 소속 회원의 팀 채팅 — 하단 긴 버튼 대신 오른쪽 아래 동그란 버튼(모바일). 데스크톱은 오른쪽 카드 버튼 그대로.
           셸의 floatingSlot 은 화면 전체에 한 칸이고 부모(TeamDetailPageClient)가 자식보다 늦게 게시해 지워진다 —
           그래서 이 화면이 직접 고정 위치로 그린다(PR #2569 alpha 확인에서 처음 연 화면에 버튼이 없었다). */}
-      {memberTabs && model.onCta ? <TeamChatFab onClick={onCtaClick} pending={model.ctaPending} /> : null}
-      {memberTabs ? null : (
+      {mode === 'mine' && model.onCta ? <TeamChatFab onClick={onCtaClick} pending={model.ctaPending} /> : null}
+      {mode === 'mine' ? null : (
         <div ref={mobileCtaRef} className="tm-fixed-cta tm-hide-desktop">
           {heroStatus}
           {fullNotice}

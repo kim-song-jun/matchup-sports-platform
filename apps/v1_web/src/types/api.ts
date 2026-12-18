@@ -1100,7 +1100,7 @@ export type V1TeamDetail = {
   /** 팀을 만든 시각(ISO). 3개월 미만이면 화면이 '신생팀' 배지를 단다. 옛 응답에는 없을 수 있다. */
   createdAt?: string;
   /** 지금 열린 팀원 모집. 꺼져 있거나 끝났으면 null 이다. 옛 응답에는 없을 수 있다. */
-  recruitment?: V1TeamRecruitmentSummary | null;
+  recruitment?: (V1TeamRecruitmentSummary & { applicantCount?: number }) | null;
   trust: {
     trustState: TrustState;
     score: number | null;
@@ -1412,7 +1412,8 @@ export type V1TeamMembersPage = {
 // 문서의 예전 프로즈(attending|not_attending|undecided 등)가 아니라 아래 값이 실제 계약이다.
 
 export type V1ScheduleType = 'MATCH' | 'TRAINING' | 'EVENT';
-export type V1ScheduleVisibility = 'TEAM' | 'MEMBERS' | 'PUBLIC';
+/** PRIVATE(비공개) = 팀장·매니저만. TEAM·MEMBERS = 팀 내 공개(팀원), PUBLIC = 누구나. */
+export type V1ScheduleVisibility = 'TEAM' | 'MEMBERS' | 'PUBLIC' | 'PRIVATE';
 export type V1ScheduleState = 'SCHEDULED' | 'CANCELLED' | 'COMPLETED';
 /** WAITLISTED는 서버가 용량 초과 시에만 부여하는 파생 상태 — 클라이언트가 직접 설정할 수 없다. */
 export type V1AttendanceStatus = 'GOING' | 'MAYBE' | 'NOT_GOING' | 'WAITLISTED';

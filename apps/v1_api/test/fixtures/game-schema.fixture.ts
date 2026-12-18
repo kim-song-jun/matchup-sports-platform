@@ -634,7 +634,8 @@ export const gameSchemaSourceManifest = {
   // 2026-12-15: additive V1Venue, V1VenueCourt, V1VenueOpenTime, V1VenueBooking (20261215120000_venue_rental_admin); historical game migration unchanged.
   // 2026-12-16: additive V1VenueOpenTime.priceWon, V1VenueBooking phone columns, nullable bookerUserId (20261216210000_venue_time_price_phone_booking); historical game migration unchanged.
   // 2026-12-16: drop V1TeamDuesSetting + V1TeamDuesCharge + V1TeamDuesBill (20261216090000_v1_drop_team_dues); historical game migration unchanged.
-  schema: '4344777ca030e85f34e6b8e8bf6f5b6863338f33add82d88c2927b0e066b5bc1',
+  // 2026-12-18: additive V1ScheduleVisibility enum value PRIVATE (20261218090000_v1_schedule_visibility_private); historical game migration unchanged.
+  schema: 'b3bc8d90c79be502b837e09dc95a4906c0f3954a5f2c54001ef7f157741d0bef',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

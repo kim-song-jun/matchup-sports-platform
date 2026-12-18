@@ -379,9 +379,11 @@ export class ChatService {
         ? await this.prisma.v1Team.findFirst({ where: { id: schedule.teamId, status: 'active', deletedAt: null }, select: { name: true } })
         : null;
       const member = schedule && team
-        ? await this.prisma.v1TeamMembership.findFirst({ where: { teamId: schedule.teamId, userId, status: 'active' }, select: { id: true } })
+        ? await this.prisma.v1TeamMembership.findFirst({ where: { teamId: schedule.teamId, userId, status: 'active' }, select: { id: true, role: true } })
         : null;
-      if (!schedule || !team || (schedule.visibility !== 'PUBLIC' && !member)) {
+      // 비공개(PRIVATE) 일정은 팀장·매니저만 공유할 수 있다.
+      const operator = member !== null && (member.role === 'owner' || member.role === 'manager');
+      if (!schedule || !team || (schedule.visibility !== 'PUBLIC' && !member) || (schedule.visibility === 'PRIVATE' && !operator)) {
         throw validationError('공유할 일정을 찾을 수 없어요.', 'share');
       }
       // 카드는 보낼 때의 스냅숏이라 취소·끝난 일정을 보내면 받는 사람이 진행되는 줄 안다.

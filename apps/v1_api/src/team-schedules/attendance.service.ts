@@ -199,6 +199,17 @@ export class ScheduleAttendanceService {
       }
       const schedule = await tx.v1TeamSchedule.findUniqueOrThrow({ where: { id: scheduleId } });
 
+      // 비공개(PRIVATE) 일정은 팀장·매니저만 응답할 수 있다 — 일반 팀원에게는 있는지도 알리지 않는다.
+      if (schedule.visibility === 'PRIVATE') {
+        const operator = await tx.v1TeamMembership.findFirst({
+          where: { teamId, userId: targetUserId, status: 'active', role: { in: ['owner', 'manager'] } },
+          select: { id: true },
+        });
+        if (operator === null) {
+          throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+        }
+      }
+
       if (schedule.state !== 'SCHEDULED') {
         throw new ConflictException({
           code: 'SCHEDULE_NOT_ACTIVE',

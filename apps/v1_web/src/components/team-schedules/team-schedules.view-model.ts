@@ -89,10 +89,12 @@ export function myScheduleStateDisplay(
   return matchScheduleDisplay(schedule.type, schedule.state, schedule.matchConfirmed);
 }
 
+/** 공개 범위 이름 — 공개 / 팀 내 공개 / 비공개(2026-12-18 팀 상세 개편). 옛 MEMBERS 값은 팀 내 공개와 같다. */
 const SCHEDULE_VISIBILITY_LABELS: Record<V1ScheduleVisibility, string> = {
-  PUBLIC: '전체 공개',
-  TEAM: '팀 전용',
-  MEMBERS: '멤버 전용',
+  PUBLIC: '공개',
+  TEAM: '팀 내 공개',
+  MEMBERS: '팀 내 공개',
+  PRIVATE: '비공개',
 };
 
 export function scheduleVisibilityLabel(visibility: V1ScheduleVisibility): string {
@@ -104,6 +106,7 @@ export function scheduleVisibilityLabel(visibility: V1ScheduleVisibility): strin
  * 수신자와 같아야 한다: 팀원(불참 응답자·본인 제외) + 전체 공개 일정일 때만 승인된 용병.
  */
 export function scheduleCancelNoticeLine(visibility: V1ScheduleVisibility, approvedGuestCount: number): string {
+  if (visibility === 'PRIVATE') return '팀장·매니저에게 알림이 가요.';
   return visibility === 'PUBLIC' && approvedGuestCount > 0 ? '팀원과 승인된 용병에게 알림이 가요.' : '팀원에게 알림이 가요.';
 }
 
@@ -372,10 +375,16 @@ export function scheduleCreatableTypeOptions(): Array<{ value: V1ScheduleType; l
  * 합친다. `MEMBERS` 값 자체는 스키마/DTO에서 지우지 않았다(기존에 MEMBERS로
  * 저장된 일정이 있으면 여전히 유효해야 함) — UI 선택지에서만 뺐다.
  */
-export function scheduleVisibilityOptions(): Array<{ value: 'TEAM' | 'MEMBERS' | 'PUBLIC'; label: string }> {
+export function scheduleVisibilityOptions(): Array<{
+  value: 'PUBLIC' | 'TEAM' | 'PRIVATE';
+  label: string;
+  description: string;
+  example: string;
+}> {
   return [
-    { value: 'TEAM', label: '팀 전용' },
-    { value: 'PUBLIC', label: '전체 공개' },
+    { value: 'PUBLIC', label: '공개', description: '팀에 속하지 않은 사람도 팀 홈에서 볼 수 있어요.', example: '예) 친선 경기, 신입 환영 모임' },
+    { value: 'TEAM', label: '팀 내 공개', description: '팀원만 볼 수 있어요.', example: '예) 정기 훈련, 팀 내 경기' },
+    { value: 'PRIVATE', label: '비공개', description: '팀장·매니저만 볼 수 있어요.', example: '예) 운영진 회의, 준비 중인 일정' },
   ];
 }
 

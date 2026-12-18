@@ -60,7 +60,7 @@ import { DissolvedTeamView } from './dissolved-team-view';
 import { toCompetitionEntryRows } from './team-competition-entries-section';
 import { MemberUnavailabilitySheet } from '@/components/game-roster/member-unavailability-sheet';
 import { MyUnavailabilityNotice } from '@/components/game-roster/my-unavailability-notice';
-import { buildTeamRecruitCard, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
+import { buildTeamRecruitStrip, RECRUITING_LIST_HREF, RECRUITING_STRIP_LIMIT, recruitingPreferences, recruitingPreferencesLoading, toRecruitingCard, type RecruitingCardModel } from './team-recruiting';
 import { resolveMyTeamRegion, resolveListRegionPreference, listRegionNotice, type MyTeamRegion } from '@/lib/list-region-preference';
 import { INVITE_MESSAGE_MAX_LENGTH, TeamDetailPageSkeleton, TeamDetailPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
 import type { TeamDetailViewModel, TeamListViewModel, TeamMemberAction, TeamMemberRowModel, TeamMembersViewModel, TeamModel, TeamShareResult } from './teams.types';
@@ -464,7 +464,6 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const myTeamsQuery = useV1MyTeams(undefined, { enabled: authVerified });
   // 방문자 모집 카드 — 포지션 이름은 마스터 종목에서, '내 포지션'은 내 프로필의 그 종목 주 포지션에서 읽는다.
   const recruitSports = useV1MasterSports();
-  const recruitProfile = useV1Profile({ enabled: authVerified && Boolean(query.data?.recruitment) && query.data?.viewer.role === 'none' });
   const operatorTeamCount = authVerified
     ? normalizeMyTeamsResponse(myTeamsQuery.data).filter((team) => isTeamOperatorRole(team.role)).length
     : 0;
@@ -542,9 +541,8 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const detailMode = authVerified
     ? toDetailMode(query.data, eligibility.data)
     : query.data.profile.joinPolicy === 'closed' ? 'closed' : 'default';
-  const recruitCard = detailMode !== 'mine' && query.data.viewer.role === 'none'
-    ? buildTeamRecruitCard(query.data, recruitSports.data ?? [], authVerified ? recruitProfile.data?.sports : undefined, new Date())
-    : undefined;
+  // 팀원 모집 띠 — 팀원도 가입 전인 사람도 홈 맨 위에서 본다(2026-12-18).
+  const recruitStrip = buildTeamRecruitStrip(query.data, recruitSports.data ?? []);
   const canViewMembers = query.data.canViewMembers && (query.data.membersVisibilityEnabled || authVerified);
 
   // 컨택 진입점 자체가 보이는 조건 — 여기서 서버의 canSendContact 로 보낼 수 있는지가 갈린다.
@@ -672,7 +670,7 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
       authVerified && isTeamOperatorRole(query.data.viewer.role)
         ? { teamId, memberCount: query.data.memberCount, memberGoalCount: query.data.profile.memberGoalCount }
         : undefined,
-    recruitCard,
+    recruitStrip,
     justCreated: authVerified && justCreatedParam && query.data.viewer.role === 'owner',
     manageShortcuts:
       authVerified && isTeamOperatorRole(query.data.viewer.role)

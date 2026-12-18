@@ -31,6 +31,16 @@ export const TEAM_CALENDAR_KIND_LABEL: Record<TeamCalendarKind, string> = {
   EVENT: '이벤트',
 };
 
+/** 달력 점 색 안내([?] 말풍선)에 쓰는 한 줄 설명. */
+export const TEAM_CALENDAR_KIND_HINT: Record<TeamCalendarKind, string> = {
+  LEAGUE: '리그 경기',
+  TOURNAMENT: '대회 경기',
+  FRIENDLY: '친선 매치',
+  INTERNAL: '팀 내 경기(자체전)',
+  TRAINING: '훈련 일정',
+  EVENT: '모임·행사 등',
+};
+
 /**
  * 종류 색(줄 막대·달력 점이 같이 쓴다). 대회 파랑·리그 초록은 팀 경기 종류 배지와 같다. 친선은 회색이면 비활성처럼 읽힌다는
  * 제보로 보라다(2026-12-07 사용자 확정 시안).

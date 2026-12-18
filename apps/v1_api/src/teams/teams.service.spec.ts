@@ -128,7 +128,7 @@ describe('TeamsService', () => {
     v1TeamContactBlock: { findMany: jest.Mock };
     v1TeamMatch: { findFirst: jest.Mock };
     v1TeamMembership: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock; upsert: jest.Mock; findUnique: jest.Mock; findUniqueOrThrow: jest.Mock; updateMany: jest.Mock; count: jest.Mock };
-    v1TeamJoinApplication: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock };
+    v1TeamJoinApplication: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock; count: jest.Mock };
     v1TeamInvitation: { findUnique: jest.Mock; findFirst: jest.Mock; findMany: jest.Mock; create: jest.Mock; update: jest.Mock; updateMany: jest.Mock; findUniqueOrThrow: jest.Mock };
     v1User: { findUnique: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock; createMany: jest.Mock; findMany: jest.Mock };
@@ -179,6 +179,7 @@ describe('TeamsService', () => {
         findMany: jest.fn(),
         update: jest.fn(),
         create: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
       },
       v1TeamInvitation: {
         findUnique: jest.fn(),
@@ -1106,6 +1107,29 @@ describe('TeamsService', () => {
 
       expect(result.recentMatchCount).toBe(14);
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    // 팀 상세 홈의 모집 띠("N명 지원") — 이번 모집을 시작한 뒤 들어온 대기·승인 신청 수만 센다. 모집 중이 아니면 세지도 않는다.
+    it('detail adds the applicant count to an open recruitment and skips the count when none is open', async () => {
+      const startedAt = new Date('2026-12-01T03:00:00.000Z');
+      prisma.v1Team.findFirst.mockResolvedValueOnce({
+        ...contactPolicyRow('open'),
+        recruitment: { positions: ['ala'], message: null, startedAt, endsAt: new Date('2099-01-01T00:00:00.000Z'), closedAt: null },
+      });
+      prisma.v1TeamJoinApplication.count.mockResolvedValueOnce(3);
+
+      const open = await service.detail(null, 'team-1');
+
+      expect(open.recruitment).toMatchObject({ positions: ['ala'], applicantCount: 3 });
+      expect(prisma.v1TeamJoinApplication.count).toHaveBeenCalledWith({
+        where: { teamId: 'team-1', status: { in: ['requested', 'approved'] }, createdAt: { gte: startedAt } },
+      });
+
+      prisma.v1TeamJoinApplication.count.mockClear();
+      prisma.v1Team.findFirst.mockResolvedValueOnce({ ...contactPolicyRow('open'), recruitment: null });
+      const none = await service.detail(null, 'team-1');
+      expect(none.recruitment).toBeNull();
+      expect(prisma.v1TeamJoinApplication.count).not.toHaveBeenCalled();
     });
 
     // 팀 상세 '신생팀' 배지의 원재료 — 화면이 만든 날짜로 3개월 미만인지 판단한다.

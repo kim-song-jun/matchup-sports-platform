@@ -67,3 +67,39 @@ describe('TeamSchedulesService.list — myAttendanceStatus', () => {
     expect(page.items.find((item) => item.id === 'answered')?.myAttendanceStatus).toBeNull();
   });
 });
+
+describe('TeamSchedulesService — 비공개(PRIVATE) 일정', () => {
+  async function privateSetup(role: 'member' | 'manager') {
+    const rows = [{ ...row('private-1', []), visibility: V1ScheduleVisibility.PRIVATE }];
+    const membershipFindMany = jest.fn().mockResolvedValue(role === 'manager' ? [{ teamId: 'team-1' }] : []);
+    const prisma = {
+      v1Team: { findFirst: jest.fn().mockResolvedValue({ id: 'team-1' }) },
+      v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TeamSchedule: { findMany: jest.fn().mockResolvedValue(rows), findFirst: jest.fn().mockResolvedValue(rows[0]) },
+      v1TeamMembership: { findFirst: jest.fn().mockResolvedValue({ id: 'membership-1' }), findMany: membershipFindMany },
+    };
+    const module = await Test.createTestingModule({
+      providers: [TeamSchedulesService, { provide: PrismaService, useValue: prisma }],
+    }).compile();
+    return { service: module.get(TeamSchedulesService), prisma };
+  }
+
+  it('목록 조회가 일반 팀원에게는 비공개를 걸러 내는 조건을, 팀장·매니저에게는 자기 팀 비공개를 보태는 조건을 붙인다', async () => {
+    const asMember = await privateSetup('member');
+    await asMember.service.list(member, 'team-1', {});
+    expect(JSON.stringify(asMember.prisma.v1TeamSchedule.findMany.mock.calls[0][0].where)).toContain('{"visibility":{"not":"PRIVATE"}}');
+
+    const asManager = await privateSetup('manager');
+    await asManager.service.list(member, 'team-1', {});
+    expect(JSON.stringify(asManager.prisma.v1TeamSchedule.findMany.mock.calls[0][0].where)).toContain('"teamId":{"in":["team-1"]}');
+  });
+
+  it('비회원 조회는 팀원이 아니므로 비공개 조건과 함께 공개 일정만 읽는다', async () => {
+    const { service, prisma } = await privateSetup('member');
+    prisma.v1TeamMembership.findFirst.mockResolvedValue(null);
+    await service.list(outsider, 'team-1', {});
+    const where = JSON.stringify(prisma.v1TeamSchedule.findMany.mock.calls[0][0].where);
+    expect(where).toContain('PUBLIC');
+    expect(where).toContain('{"visibility":{"not":"PRIVATE"}}');
+  });
+});

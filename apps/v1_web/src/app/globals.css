@@ -6034,6 +6034,12 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   box-shadow: var(--shadow-card);
 }
 
+/* 공유 버튼은 흰 원 없이 아이콘만 둔다(2026-12-18 사용자 지시). 운영진의 ⋯ 버튼은 그대로 동그라미다. */
+.tm-team-profile-corner > .tm-team-profile-share {
+  background: transparent;
+  box-shadow: none;
+}
+
 .tm-team-profile-chips {
   display: flex;
   flex-wrap: wrap;
@@ -6115,62 +6121,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   color: var(--text-muted);
 }
 
-/* 모바일 축소 헤더 — 팀 정보가 상단바 뒤로 지나가면 상단바 바로 아래에 붙는다. */
-.tm-team-compact-bar {
-  position: fixed;
-  top: var(--v1-shell-topbar-height);
-  left: 50%;
-  width: min(100%, var(--v1-app-chrome-frame-width));
-  z-index: var(--z-raised);
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-3);
-  padding: var(--spacing-2) var(--v1-shell-page-x);
-  border-bottom: 1px solid var(--grey150);
-  /* 종목 색 바탕(배너 색을 옅게) — 값은 sportCompactBarStyle() 이 인라인 변수로 준다. 없으면 기본 바탕. */
-  background: var(--team-accent-soft, var(--bg));
-  transform: translate(-50%, -8px);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out), visibility 0s linear 0.18s;
-}
-
-.tm-team-compact-bar[data-visible="true"] {
-  transform: translate(-50%, 0);
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 0s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tm-team-compact-bar {
-    transition: none;
-  }
-}
-
-.tm-team-compact-bar-text {
-  min-width: 0;
-}
-
-.tm-team-compact-bar-name {
-  font-size: var(--font-size-body);
-  font-weight: 800;
-  color: var(--text-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tm-team-compact-bar-summary {
-  /* 요약 줄은 진한 종목 색(배지 글자색) — tm-text-caption 색보다 뒤에 와야 이긴다. */
-  color: var(--team-accent-text, var(--text-caption));
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .tm-team-section {
   margin-top: var(--spacing-2);
 }
@@ -6239,52 +6189,45 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 500;
 }
 
-/* 팀 상세(가입 전) '팀원 모집 중' 카드 — 가입 조건 위. 파란 틴트는 다크에서도 같은 토큰으로 맞는다. */
-.tm-team-recruit-card {
+/* 팀 상세 '팀원 모집 중' 한 줄 띠 — 홈 맨 위(2026-12-18). 큰 카드 대신 포지션과 지원 수만 한 줄로 알린다. 파란 틴트는 다크에서도 같은 토큰으로 맞는다. */
+.tm-team-recruit-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: 44px;
   margin-top: var(--spacing-4);
-  padding: var(--spacing-4);
-  border: 1px solid var(--tint-blue-border);
-  border-radius: var(--radius-container);
+  padding: 0 var(--spacing-4);
+  border-radius: var(--radius-field);
   background: var(--tint-blue);
+  font-size: var(--font-size-label);
 }
 
-.tm-team-recruit-card-bare {
-  margin: 0 0 var(--spacing-4);
+.tm-team-recruit-strip-title {
+  flex: none;
+  font-weight: 700;
+  color: var(--text-strong);
+  white-space: nowrap;
 }
 
-.tm-team-recruit-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.tm-team-recruit-card-head h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
+.tm-team-recruit-strip-sub {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tm-team-recruit-dot {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: var(--radius-circle);
   background: var(--blue500);
 }
 
-.tm-team-recruit-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: var(--spacing-3) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tm-team-recruit-message {
-  margin: var(--spacing-3) 0 0;
-  color: var(--text-strong);
+/* 데스크톱 오른쪽 카드 안에서는 위 여백 없이 가입 조건 위에 붙는다. */
+.tm-team-recruit-strip-bare {
+  margin: 0 0 var(--spacing-4);
 }
 
 .tm-team-side-title {
@@ -6380,7 +6323,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-left: var(--spacing-1);
 }
 
-/* 소속 회원 팀 상세 — [정보 / 일정 / 기록 / 회비] 밑줄 탭(2026-11-27 사용자 확정 A안).
+/* 팀 상세 — [홈 / 기록 / 정보] 밑줄 탭(2026-12-18 개편, 팀원·비회원 모두 같다. 처음 A안은 2026-11-27).
  * 스크롤하면 상단바 바로 아래에 붙는다(스크롤 영역이 상단바 아래에서 시작하므로 top: 0). 모바일은 본문 좌우 여백(20px)을
  * 넘어 화면 끝까지 깔아 붙었을 때 아래 글자가 비치지 않게 한다. */
 .tm-team-detail-tabs {
@@ -6388,6 +6331,8 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   top: 0;
   z-index: var(--z-raised);
   display: flex;
+  /* 탭 제목은 칸을 나누지 않고 글자 폭만큼 왼쪽부터 놓는다 — 첫 글자가 본문 왼쪽 선(20px)에 맞는다(2026-12-18 사용자 확정). */
+  gap: var(--spacing-6);
   margin: var(--spacing-4) -20px 0;
   padding: 0 20px;
   background: var(--bg);
@@ -6395,16 +6340,17 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 .tm-team-detail-tab {
-  flex: 1;
+  flex: none;
   min-height: 48px;
   margin-bottom: -1px;
+  padding: 0;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
   color: var(--text-muted);
   font: inherit;
-  font-size: var(--font-size-body);
-  font-weight: 600;
+  font-size: var(--font-size-body-lg);
+  font-weight: 700;
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
 }
@@ -6415,6 +6361,10 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 /* 기록 탭 — 팀 전적 화면 내용을 그대로 쓰는데 그 내용이 자기 좌우 여백(20px)을 가져, 본문 여백과 겹치지 않게 바깥으로 편다. */
+.tm-team-detail-tab-panel {
+  touch-action: pan-y;
+}
+
 .tm-team-detail-tab-panel > .tm-team-detail-records:first-child {
   margin: 0 -20px;
 }
@@ -6468,6 +6418,8 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 .tm-team-cal {
   display: grid;
   gap: var(--spacing-3);
+  /* 홈 탭에서는 활동 정보 다음에 오므로 위 간격을 둔다(탭 맨 위일 때는 패널의 첫 자식 규칙이 덮는다). */
+  margin-top: var(--spacing-6);
 }
 
 /* 탭 바로 아래부터 달력이 시작하게(A안) — 섹션 제목의 위 24px·아래 여백을 빼고 grid 간격만 둔다. */
@@ -6533,6 +6485,8 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 .tm-team-cal-nav {
+  /* 점 색 안내 말풍선(.tm-team-cal-help-pop)이 이 줄 왼쪽 끝에 맞춰 뜨도록 기준을 이 줄로 잡는다. */
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6556,6 +6510,67 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   display: flex;
   align-items: center;
   flex-shrink: 0;
+}
+
+/* 달력 제목 옆 점 색 안내 [?] — 말풍선은 버튼 아래에 뜬다. z-index 는 이 말풍선에만 준다(섹션에는 주지 않는다 — 위 .tm-team-cal 주석). */
+.tm-team-cal-help {
+  display: inline-block;
+  margin-left: var(--spacing-2);
+  vertical-align: middle;
+}
+
+.tm-team-cal-help .tm-my-cal-help {
+  margin: 0;
+}
+
+.tm-team-cal-help-pop {
+  position: absolute;
+  top: calc(100% + var(--spacing-1));
+  left: 0;
+  z-index: var(--z-raised);
+  width: min(232px, 100%);
+  padding: var(--spacing-3) var(--spacing-4);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-container);
+  background: var(--card-surface);
+  box-shadow: var(--shadow-card);
+  font-weight: 500;
+}
+
+.tm-team-cal-help-title {
+  margin-bottom: var(--spacing-2);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-cal-help-list {
+  display: grid;
+  gap: var(--spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-caption);
+  color: var(--text-body);
+}
+
+.tm-team-cal-help-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: 24px;
+}
+
+.tm-team-cal-help-list b {
+  min-width: 44px;
+  color: var(--text-strong);
+}
+
+/* 일정 줄 둘째 줄의 공개 범위 표시("팀 내 공개"·"비공개") — 비공개는 자물쇠가 앞에 붙는다. */
+.tm-team-cal-row-visibility {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .tm-team-cal-today {
@@ -6909,28 +6924,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   .tm-team-cal-create-pill {
     transition: none;
   }
-}
-
-.tm-team-fee-card {
-  display: grid;
-  gap: var(--spacing-1);
-  padding: var(--spacing-5);
-}
-
-.tm-team-fee-value {
-  font-size: var(--font-size-heading);
-  font-weight: 800;
-  color: var(--text-strong);
-}
-
-.tm-team-fee-value-muted {
-  font-size: var(--font-size-body-lg);
-  font-weight: 700;
-  color: var(--text-muted);
-}
-
-.tm-team-fee-edit {
-  margin-top: var(--spacing-2);
 }
 
 .tm-team-participation-list {
@@ -13340,4 +13333,67 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
 
 .tm-team-player-stat-active strong {
   color: var(--blue700);
+}
+
+/* 일정 만들기·고치기 공개 범위 — 공개 / 팀 내 공개 / 비공개 라디오 카드(2026-12-18 팀 상세 개편). */
+.tm-schedule-visibility-list {
+  display: grid;
+  gap: var(--spacing-3);
+}
+
+.tm-schedule-visibility-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+  min-height: 44px;
+  padding: var(--spacing-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-container);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.tm-schedule-visibility-option.is-selected {
+  border-color: var(--blue500);
+  background: var(--blue50);
+}
+
+.tm-schedule-visibility-option:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-schedule-visibility-dot {
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border: 2px solid var(--grey300);
+  border-radius: var(--radius-circle);
+}
+
+.tm-schedule-visibility-option.is-selected .tm-schedule-visibility-dot {
+  border-color: var(--blue500);
+}
+
+.tm-schedule-visibility-option.is-selected .tm-schedule-visibility-dot::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: var(--radius-circle);
+  background: var(--blue500);
+}
+
+.tm-schedule-visibility-text {
+  display: grid;
+  gap: 2px;
+}
+
+.tm-schedule-visibility-text .tm-text-body {
+  color: var(--text-caption);
 }

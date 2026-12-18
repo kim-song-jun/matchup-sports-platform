@@ -4,6 +4,7 @@ import type { V1AuthUser } from '../auth/v1-auth-user';
 import { PrismaService } from '../prisma/prisma.service';
 import { MATCH_SCHEDULE_DEFAULT_DURATION_MS } from '../team-schedules/team-match-schedule';
 import { visibleTeamMatchScheduleWhere } from '../team-schedules/team-schedules.service';
+import { privateScheduleHiddenWhere } from '../team-schedules/schedule-visibility';
 import { isUsableAccessTokenSecret, issueAccessToken, parseAccessToken } from './access-token';
 import { buildIcs, type IcsEvent } from './ics';
 
@@ -101,7 +102,11 @@ export class CalendarFeedService {
       membership === null
         ? null
         : await this.prisma.v1TeamSchedule.findFirst({
-            where: { id: scheduleId, teamId, AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])] },
+            where: {
+              id: scheduleId,
+              teamId,
+              AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId]), await privateScheduleHiddenWhere(this.prisma, user.id, [teamId])],
+            },
           });
     if (membership === null || schedule === null) {
       throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
@@ -132,7 +137,7 @@ export class CalendarFeedService {
               state: V1ScheduleState.SCHEDULED,
               endAt: { gte: now },
               startAt: { lte: to },
-              AND: [await visibleTeamMatchScheduleWhere(this.prisma, teamIds)],
+              AND: [await visibleTeamMatchScheduleWhere(this.prisma, teamIds), await privateScheduleHiddenWhere(this.prisma, userId, teamIds)],
               // 불참을 누른 일정은 내 캘린더에 넣지 않는다. 응답이 없거나 대기 중이면 넣는다.
               NOT: { attendance: { some: { userId, status: V1AttendanceStatus.NOT_GOING } } },
             },

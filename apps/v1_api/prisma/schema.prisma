@@ -519,6 +519,8 @@ enum V1ScheduleVisibility {
   TEAM
   MEMBERS
   PUBLIC
+  /// 비공개 — 팀장·매니저만 본다(2026-12-18 팀 상세 [홈·기록·정보] 개편).
+  PRIVATE
 }
 
 enum V1ScheduleState {

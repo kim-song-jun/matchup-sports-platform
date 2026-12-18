@@ -60,4 +60,12 @@ describe('팀 상세 배너 오른쪽 위 버튼 칸', () => {
     expect(ruleBody('.tm-team-profile-corner > .tm-btn')).toMatch(/border-radius:\s*var\(--radius-pill\)/);
     expect(css).not.toMatch(/\.tm-team-profile-corner \.tm-btn\s*\{/);
   });
+
+  /** 2026-12-18 사용자 지시: 공유 버튼은 아이콘만 두고 흰 원(배경·그림자)을 없앤다. ⋯ 버튼은 그대로 동그라미다. */
+  it('공유 버튼만 흰 원 배경·그림자가 없다', () => {
+    const share = ruleBody('.tm-team-profile-corner > .tm-team-profile-share');
+    expect(share).toMatch(/background:\s*transparent/);
+    expect(share).toMatch(/box-shadow:\s*none/);
+    expect(ruleBody('.tm-team-profile-corner > .tm-btn')).toMatch(/background:\s*var\(--card-surface\)/);
+  });
 });

@@ -499,6 +499,7 @@ function teamDetail(teamId: string) {
     status: 'active',
     visibility: 'public',
     membersVisibilityEnabled: false,
+    recordsVisibilityEnabled: true,
     canViewMembers: false,
     version: '2026-05-18T00:00:00.000Z',
     sport: team.sport ?? { sportId: 'sport-badminton', name: team.sportName },

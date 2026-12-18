@@ -514,7 +514,8 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
       value: recentMatchCount === undefined ? '—' : <>{recentMatchCount}<small>경기</small></>,
       label: '최근 3개월',
       ariaLabel: recentMatchCount === undefined ? '팀 전적 보기' : `최근 3개월 ${recentMatchCount}경기, 팀 전적 보기`,
-      href: `/teams/${team.id}/records`,
+      // 기록 공개가 꺼진 팀은 팀원이 아니면 전적 화면이 막혀 있다 — 경기 수 숫자만 보이고 링크는 걸지 않는다(멤버 링크와 같은 방식).
+      href: team.recordsAccess.canView ? `/teams/${team.id}/records` : undefined,
     },
     {
       key: 'reviews',
@@ -577,7 +578,7 @@ export function TeamDetailPageView({ model, refreshError }: { model: TeamDetailV
         </>
       );
     }
-    if (tab === 'records') return <TeamRecordsTab teamId={team.id} />;
+    if (tab === 'records') return <TeamRecordsTab teamId={team.id} locked={!team.recordsAccess.canView} />;
     return (
       <>
         {/* 데스크톱은 가입 조건이 오른쪽 고정 카드에 있다. */}
@@ -1041,26 +1042,6 @@ export function TeamFormPageView({
       </div>
       <div className="tm-team-form-grid tm-content-enter">
         <div ref={formFieldsRef} className="tm-create-shell tm-team-form-main" onFocusCapture={revealFocusedField}>
-          {edit ? (
-            <Card pad={16}>
-              <div className="tm-my-toggle-row">
-                <div>
-                  <div className="tm-text-body-lg">멤버 목록 공개</div>
-                  <div className="tm-text-caption" style={{ marginTop: 4 }}>
-                    켜면 팀에 속하지 않은 사람도 멤버 목록을 볼 수 있어요. 끄면 팀 내부 멤버에게만 보여요.
-                  </div>
-                </div>
-                <button
-                  role="switch"
-                  aria-checked={Boolean(form?.membersVisibilityEnabled)}
-                  aria-label="멤버 목록 공개"
-                  className={`tm-toggle ${form?.membersVisibilityEnabled ? 'tm-toggle-on' : ''}`}
-                  onClick={() => form?.onMembersVisibilityChange?.(!form.membersVisibilityEnabled)}
-                  type="button"
-                />
-              </div>
-            </Card>
-          ) : null}
           {!edit ? (
             <>
               <h2 className="tm-text-heading">새 팀을 만들어요</h2>
@@ -1130,6 +1111,47 @@ export function TeamFormPageView({
               {descriptionField}
               <TeamJoinPolicyField form={form} />
               {detailFields}
+              {/* 공개 범위는 팀 정보를 다 고친 뒤 마지막에 정한다(2026-12-18 사용자 확정) — 해체 메뉴 바로 위. */}
+              <Card pad={16} style={{ marginTop: 16 }}>
+                <div className="tm-text-body-lg">공개 범위</div>
+                <div className="tm-text-caption" style={{ marginTop: 4 }}>
+                  팀에 속하지 않은 사람에게 보여 줄 내용을 정해요. 팀원은 항상 모두 볼 수 있어요.
+                </div>
+                <div className="tm-team-visibility-rows">
+                  <div className="tm-my-toggle-row">
+                    <div>
+                      <div className="tm-text-label">기록 공개</div>
+                      <div className="tm-text-caption" style={{ marginTop: 4 }}>
+                        팀 기록과 선수 기록을 보여요. 끄면 팀 전적 화면도 팀원만 볼 수 있어요.
+                      </div>
+                    </div>
+                    <button
+                      role="switch"
+                      aria-checked={form?.recordsVisibilityEnabled !== false}
+                      aria-label="기록 공개"
+                      className={`tm-toggle ${form?.recordsVisibilityEnabled !== false ? 'tm-toggle-on' : ''}`}
+                      onClick={() => form?.onRecordsVisibilityChange?.(form.recordsVisibilityEnabled === false)}
+                      type="button"
+                    />
+                  </div>
+                  <div className="tm-my-toggle-row">
+                    <div>
+                      <div className="tm-text-label">멤버 목록 공개</div>
+                      <div className="tm-text-caption" style={{ marginTop: 4 }}>
+                        켜면 팀에 속하지 않은 사람도 멤버 목록을 볼 수 있어요. 끄면 팀 내부 멤버에게만 보여요.
+                      </div>
+                    </div>
+                    <button
+                      role="switch"
+                      aria-checked={Boolean(form?.membersVisibilityEnabled)}
+                      aria-label="멤버 목록 공개"
+                      className={`tm-toggle ${form?.membersVisibilityEnabled ? 'tm-toggle-on' : ''}`}
+                      onClick={() => form?.onMembersVisibilityChange?.(!form.membersVisibilityEnabled)}
+                      type="button"
+                    />
+                  </div>
+                </div>
+              </Card>
               {model.dissolveHref ? <TeamManageDissolveEntry dissolveHref={model.dissolveHref} /> : null}
             </>
           ) : (

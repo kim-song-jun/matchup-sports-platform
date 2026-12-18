@@ -9,13 +9,14 @@ import { MessageCircle, MoreHorizontal } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { ChevronRightIcon } from '@/components/v1-ui/icons';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
 import type { TeamRecordTypeFilter } from '@/components/public-game-records/types';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { TeamParticipationSkeleton } from './team-detail-profile';
 import { TeamPlayerRecordsSection, type TeamPlayerSortKey } from './team-player-records';
+import { TEAM_RECORDS_HIDDEN_CODE, TeamRecordsLocked } from './team-records-locked';
 
 /**
  * 팀 상세의 탭 세 개 [홈 · 기록 · 정보](2026-12-18 사용자 확정). 팀원도 가입 전인 사람도 같은 탭을 보고 처음엔 모두 홈을 연다.
@@ -202,7 +203,13 @@ function teamRecordsHref(teamId: string, type: TeamRecordTypeFilter, season: str
  * 기록 탭 — [팀 기록 | 선수 기록] 전환(2026-12-05 A안). 팀 기록은 팀 전적 화면(/teams/:id/records)과 같은 내용을 경기 5개까지만 미리 보여 준다. 종류·시즌 고르기는
  * 이 탭 안에서만 바꾸고 팀 상세 주소에는 남기지 않는다(주소에는 탭만 둔다). 나머지는 '전체 보기'로 전적 화면에서 본다.
  */
-export function TeamRecordsTab({ teamId }: { teamId: string }) {
+export function TeamRecordsTab({ teamId, locked = false }: { teamId: string; locked?: boolean }) {
+  // 팀이 기록 공개를 껐고 보는 사람이 팀원이 아니면 조회 자체를 하지 않는다(서버도 같은 이유로 막는다).
+  if (locked) return <TeamRecordsLocked />;
+  return <TeamRecordsTabBody teamId={teamId} />;
+}
+
+function TeamRecordsTabBody({ teamId }: { teamId: string }) {
   const [view, setView] = useState<'team' | 'players'>('team');
   const [type, setType] = useState<TeamRecordTypeFilter>('all');
   const [season, setSeason] = useState<string | undefined>(undefined);
@@ -218,6 +225,9 @@ export function TeamRecordsTab({ teamId }: { teamId: string }) {
   useEffect(() => {
     if (latestSeasons) setAvailableSeasons(latestSeasons);
   }, [latestSeasons]);
+
+  // 화면은 팀원이 아니라고 봤는데 서버가 막은 경우(세션 만료·늦은 갱신)에도 같은 안내를 보인다.
+  if (isError && extractErrorCode(error) === TEAM_RECORDS_HIDDEN_CODE) return <TeamRecordsLocked />;
 
   let teamView: ReactNode;
   if (isPending) teamView = <TeamParticipationSkeleton label="팀 기록 불러오는 중" />;

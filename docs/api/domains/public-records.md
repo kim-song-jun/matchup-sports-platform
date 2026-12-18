@@ -79,6 +79,8 @@ existing file changed.
 `cursor` is opaque (base64url JSON `{key,id}`); never construct it
 client-side.
 
+`GET /teams/:id/records` is open to everyone by default, but a team can turn **기록 공개** off (`v1_teams.records_visible=false`, see `docs/api/domains/teams.md`). Then only an active member of that team (owner·manager·member, resolved from the server session via `OptionalV1AuthGuard`) gets the projection; everyone else, including anonymous callers, receives `403 TEAM_RECORDS_HIDDEN` ("기록은 팀원에게만 공개돼요.").
+
 For `GET /teams/:id/records`, every item exposes `playedAt`, not
 `officialAt`. `playedAt` is copied from `V1TeamMatch.startAt` for team matches
 or `V1TournamentFixture.scheduledAt` for tournament fixtures when the

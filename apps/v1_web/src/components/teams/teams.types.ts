@@ -118,6 +118,11 @@ export type TeamDetailViewModel = {
       area: string | null;
     };
     membersList: Array<{ membershipId: string; userId: string; name: string; role: string; profileHref?: string }>;
+    /** 팀 기록(팀 전적·선수 기록) 공개 여부와 지금 보는 사람이 볼 수 있는지. 꺼진 팀은 팀원만 본다. */
+    recordsAccess: {
+      enabled: boolean;
+      canView: boolean;
+    };
     memberAccess: {
       canView: boolean;
       enabled: boolean;
@@ -240,6 +245,8 @@ export type TeamFormViewModel = {
     sports: Array<{ id: string; name: string }>;
     joinPolicy: 'approval_required' | 'closed';
     membersVisibilityEnabled?: boolean;
+    /** 팀 기록 공개(기본 켬). 끄면 팀원만 팀 기록·선수 기록을 본다. */
+    recordsVisibilityEnabled?: boolean;
     /** 수정 화면에서 정원이 내려갈 수 있는 하한 — 지금 팀원 수. */
     minCapacity?: number;
     /** 만들기 화면에서 활동 지역을 내 프로필 지역으로 채웠고 아직 바꾸지 않았다. */
@@ -251,6 +258,7 @@ export type TeamFormViewModel = {
     onRegionChange: (regionId: string) => void;
     onJoinPolicyChange: (joinPolicy: 'approval_required' | 'closed') => void;
     onMembersVisibilityChange?: (enabled: boolean) => void;
+    onRecordsVisibilityChange?: (enabled: boolean) => void;
     uploadImage?: (file: File) => Promise<string>;
     onSubmit: () => void;
     submitting?: boolean;

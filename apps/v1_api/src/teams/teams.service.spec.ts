@@ -52,6 +52,7 @@ function teamRow(overrides: Record<string, unknown> = {}) {
     memberCount: 5,
     managerCount: 1,
     membersVisible: true,
+    recordsVisible: true,
     ownerUserId: owner.id,
     createdAt: new Date('2026-05-01T00:00:00.000Z'),
     updatedAt: new Date('2026-06-01T00:00:00.000Z'),
@@ -405,6 +406,77 @@ describe('TeamsService', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('기록 공개(recordsVisibilityEnabled)', () => {
+    const updatePayload = (extra: Record<string, unknown>) => ({
+      version: new Date('2026-06-01T00:00:00.000Z').toISOString(),
+      sportId: 'sport-1',
+      regionId: 'region-seoul',
+      name: '테스트팀',
+      logoUrl: null,
+      coverImageUrl: null,
+      introduction: null,
+      activityAreaText: null,
+      activityDays: [],
+      activityFrequency: null,
+      activityTimeSlots: [],
+      activityTypes: [],
+      activityMemo: null,
+      skillLevelText: null,
+      minLevelCode: null,
+      maxLevelCode: null,
+      genderRule: null,
+      joinPolicy: 'approval_required' as const,
+      memberGoalCount: null,
+      ...extra,
+    });
+    const arrangeUpdate = (recordsVisible: boolean) => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({
+        ...teamRow({ updatedAt: new Date('2026-06-01T00:00:00.000Z'), recordsVisible }),
+        memberships: [membershipRow({ role: 'owner', userId: owner.id })],
+      });
+      prisma.v1Sport.findFirst.mockResolvedValueOnce({ id: 'sport-1' });
+      prisma.v1Region.findFirst.mockResolvedValueOnce({ id: 'region-seoul' });
+      prisma.v1Team.update.mockResolvedValueOnce({ ...teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z'), recordsVisible: !recordsVisible }) });
+      prisma.v1TeamProfile.upsert.mockResolvedValueOnce({ teamId: 'team-1' });
+    };
+
+    it('끄면 recordsVisible=false로 저장하고 변경 이력을 남긴다', async () => {
+      arrangeUpdate(true);
+      prisma.v1Team.update.mockReset();
+      prisma.v1Team.update.mockResolvedValueOnce({ ...teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z'), recordsVisible: false }) });
+
+      const result = await service.update(owner, 'team-1', updatePayload({ recordsVisibilityEnabled: false }));
+
+      expect(result.recordsVisibilityEnabled).toBe(false);
+      expect(prisma.v1Team.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ recordsVisible: false }) }),
+      );
+      expect(prisma.v1StatusChangeLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          targetType: 'team',
+          targetId: 'team-1',
+          fromStatus: 'records_visible',
+          toStatus: 'records_hidden',
+          reason: 'records_visibility_changed_by_owner',
+        }),
+      });
+    });
+
+    it('필드를 보내지 않으면 지금 값을 그대로 두고 이력도 남기지 않는다', async () => {
+      arrangeUpdate(false);
+      prisma.v1Team.update.mockReset();
+      prisma.v1Team.update.mockResolvedValueOnce({ ...teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z'), recordsVisible: false }) });
+      prisma.v1StatusChangeLog.create.mockClear();
+
+      await service.update(owner, 'team-1', updatePayload({}));
+
+      expect(prisma.v1Team.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ recordsVisible: false }) }),
+      );
+      expect(prisma.v1StatusChangeLog.create).not.toHaveBeenCalled();
     });
   });
 

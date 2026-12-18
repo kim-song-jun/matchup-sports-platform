@@ -1493,6 +1493,7 @@ model V1Team {
   joinPolicy     V1TeamJoinPolicy @default(approval_required) @map("join_policy")
   contactPolicy  V1TeamContactPolicy @default(open) @map("contact_policy")
   membersVisible Boolean          @default(true) @map("members_visible")
+  recordsVisible Boolean          @default(true) @map("records_visible")
   memberCount    Int              @default(1) @map("member_count")
   managerCount   Int              @default(0) @map("manager_count")
   createdAt      DateTime         @default(now()) @map("created_at")

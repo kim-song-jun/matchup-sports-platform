@@ -9684,6 +9684,24 @@ textarea.tm-chat-input-placeholder::placeholder {
   gap: 16px;
 }
 
+/* 팀 수정 > 공개 범위 — 스위치 줄을 얇은 선으로 나눈다. */
+.tm-team-visibility-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+  margin-top: var(--spacing-4);
+}
+
+.tm-team-visibility-rows > .tm-my-toggle-row + .tm-my-toggle-row {
+  padding-top: var(--spacing-4);
+  border-top: 1px solid var(--grey100);
+}
+
+/* 기록 공개가 꺼진 팀의 기록 탭·전적 화면 안내 — 위쪽 탭과 숨 쉴 간격만 둔다. */
+.tm-team-records-locked {
+  padding-top: var(--spacing-4);
+}
+
 /* WCAG 1.4.1 — off 상태는 배경색(grey200)만으로 형태를 나타내고 있어
    색만으로 정보를 전달하는 위반이다. 1px 테두리를 추가해 색각 이상
    사용자도 트랙 경계를 구분할 수 있도록 형태 단서를 제공한다. */

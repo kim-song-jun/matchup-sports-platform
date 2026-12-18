@@ -174,6 +174,10 @@ export class OpenTimeInputDto {
   @IsInt() @Min(1) @Max(1440)
   endMinute!: number;
 
+  /** 이 시간대의 한 번 이용 대관료. 비우면 코트의 기본 대관료. */
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(0) @Max(10_000_000)
+  priceWon?: number | null;
+
   /** kind=weekly 일 때 적용 기간. 비우면 계속. */
   @IsOptional() @ValidateIf((_o, v) => v !== null) @Matches(DATE_ONLY, { message: DATE_MESSAGE })
   validFrom?: string | null;
@@ -202,6 +206,30 @@ export class CreateBookingDto {
 
   @IsOptional() @IsIn(PAYMENT_METHODS)
   paymentMethod?: (typeof PAYMENT_METHODS)[number];
+}
+
+/** 구장이 전화로 받은 예약. 열지 않은 시간에도 넣을 수 있지만, 이미 앱 예약이 있는 시간에는 못 넣는다. */
+export class CreatePhoneBookingDto {
+  @IsUUID()
+  courtId!: string;
+
+  /** 끝나는 시각은 코트의 이용 시간(slotMinutes)으로 서버가 정한다. */
+  @IsISO8601({ strict: true }) @Matches(TIMESTAMP_WITH_OFFSET, { message: TIMESTAMP_MESSAGE })
+  startsAt!: string;
+
+  /** 이유 없이 시간을 막는 것과 구분하려고 이름은 꼭 받는다. */
+  @Transform(trim) @IsString() @MinLength(1) @MaxLength(30)
+  guestName!: string;
+
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(30)
+  guestPhone?: string | null;
+
+  @IsOptional() @Transform(trim) @IsString() @MaxLength(200)
+  memo?: string | null;
+
+  /** 같은 요일·시각으로 몇 주 잡을지(월 대관). 비우면 이번만. */
+  @IsOptional() @IsInt() @Min(1) @Max(52)
+  repeatWeeks?: number;
 }
 
 export class UpdateBookingDto {

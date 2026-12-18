@@ -12,6 +12,8 @@ export interface RentalOpenTime {
   endMinute: number;
   validFrom: string | null;
   validUntil: string | null;
+  /** 이 시간대의 대관료. null 이면 코트의 기본 대관료. */
+  priceWon: number | null;
 }
 
 export interface RentalCourtInput {
@@ -88,7 +90,11 @@ export interface RentalBooking {
   status: RentalBookingStatus;
   court: { id: string; name: string };
   venue: { id: string; name: string };
-  booker: { id: string; name: string | null };
+  source: 'app' | 'phone';
+  booker: { id: string; name: string | null } | null;
+  /** 전화 예약일 때만 있다. */
+  guest: { name: string; phone: string | null; memo: string | null } | null;
+  seriesId: string | null;
   team: { id: string; name: string } | null;
   startsAt: string;
   endsAt: string;

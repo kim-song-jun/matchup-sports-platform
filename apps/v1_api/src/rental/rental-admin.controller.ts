@@ -6,6 +6,7 @@ import {
   BookingListQueryDto,
   CourtInputDto,
   CreateBookingDto,
+  CreatePhoneBookingDto,
   CreateVenueDto,
   OpenTimeInputDto,
   SlotsQueryDto,
@@ -45,6 +46,8 @@ export class RentalAdminController {
   @Get('bookings') listBookings(@CurrentUser() u: V1AuthUser, @Query() q: BookingListQueryDto) { return this.rental.listBookings(u, q); }
   @Get('bookings/:id') getBooking(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.rental.getBooking(u, id); }
   @Post('bookings') createBooking(@CurrentUser() u: V1AuthUser, @Body() dto: CreateBookingDto) { return this.rental.createBooking(u, dto); }
+  @Post('phone-bookings') createPhoneBooking(@CurrentUser() u: V1AuthUser, @Body() dto: CreatePhoneBookingDto) { return this.rental.createPhoneBooking(u, dto); }
+  @Post('bookings/:id/cancel-series') @HttpCode(200) cancelSeries(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.rental.cancelSeries(u, id); }
   @Patch('bookings/:id') updateBooking(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateBookingDto) { return this.rental.updateBooking(u, id, dto); }
   @Delete('bookings/:id') @HttpCode(200) deleteBooking(@CurrentUser() u: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.rental.deleteBooking(u, id); }
 }

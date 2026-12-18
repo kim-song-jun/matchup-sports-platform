@@ -99,6 +99,16 @@ vi.mock('./teams-page', () => ({
             {sport.name}
           </button>
         ))}
+        {/* 실제 화면(teams-page.tsx)과 같은 방식으로 연결: 누르면 form.onRecordsVisibilityChange 로 반대 값을 보낸다. */}
+        {model.mode === 'edit' ? (
+          <button
+            type="button"
+            role="switch"
+            aria-label="기록 공개"
+            aria-checked={form.recordsVisibilityEnabled !== false}
+            onClick={() => form.onRecordsVisibilityChange?.(form.recordsVisibilityEnabled === false)}
+          />
+        ) : null}
         <button type="button" onClick={form.onSubmit}>
           {model.mode === 'create' ? '팀 만들기' : '저장'}
         </button>
@@ -321,6 +331,24 @@ describe('Team form client contracts', () => {
     fireEvent.click(submit);
 
     expect(createTeamMutateAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it('기록 공개 스위치를 누르면 값이 바뀌고, 저장할 때 바뀐 값이 서버로 간다', async () => {
+    render(<TeamEditPageClient teamId="team-futsal" />);
+
+    const recordsSwitch = await screen.findByRole('switch', { name: '기록 공개' });
+    expect(recordsSwitch).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(recordsSwitch);
+    expect(screen.getByRole('switch', { name: '기록 공개' })).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => {
+      expect(updateTeamMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ recordsVisibilityEnabled: false }),
+      );
+    });
   });
 
   it('locks edit submission synchronously while the mutation is pending', async () => {

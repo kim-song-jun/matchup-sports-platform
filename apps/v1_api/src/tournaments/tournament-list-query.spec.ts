@@ -55,24 +55,19 @@ describe('teamId filter (team detail "참가 중인 경기")', () => {
     expect(statement.text).toContain('t.deleted_at IS NULL');
   });
 
-  it('drops competitions that have ended — completed/cancelled, or the last day before today in KST', async () => {
-    jest.useFakeTimers({ now: new Date('2026-12-07T03:00:00.000Z') });
-    try {
-      const statement = await build({ teamId: '11111111-1111-4111-8111-111111111111' });
-      expect(statement.text).toContain("t.status::text NOT IN ('completed', 'cancelled')");
-      expect(statement.text).toMatch(
-        /\(COALESCE\(t\.scheduled_end_at, t\.scheduled_at\) IS NULL OR COALESCE\(t\.scheduled_end_at, t\.scheduled_at\) >= \$\d+\)/,
-      );
-      // KST midnight of 2026-12-07.
-      expect(statement.values).toContainEqual(new Date('2026-12-06T15:00:00.000Z'));
-    } finally {
-      jest.useRealTimers();
-    }
+  it('drops only cancelled competitions — a finished one stays and sorts into the last group', async () => {
+    const statement = await build({ teamId: '11111111-1111-4111-8111-111111111111' });
+    expect(statement.text).toContain("t.status::text <> 'cancelled'");
+    // Neither the completed status nor the date cut-off narrows the list any more.
+    expect(statement.text).not.toContain("NOT IN ('completed', 'cancelled')");
+    expect(statement.text).not.toMatch(/COALESCE\(t\.scheduled_end_at, t\.scheduled_at\) IS NULL OR/);
+    // The group rank still puts a finished row (group 4) after every other group.
+    expect(statement.text).toContain("WHEN 'completed' THEN 4");
   });
 
-  it('adds no registration or ended condition without teamId', async () => {
+  it('adds no registration condition without teamId', async () => {
     const statement = await build({});
-    expect(statement.text).not.toContain("NOT IN ('completed', 'cancelled')");
+    expect(statement.text).not.toContain("t.status::text <> 'cancelled'");
     expect(statement.text).not.toContain('tr.team_id');
   });
 });

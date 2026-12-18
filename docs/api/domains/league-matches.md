@@ -25,9 +25,10 @@ Registration availability/deadline and publication remain separate facts; changi
 not close registration, change `isPublic`, start a game, or rewrite historical rows.
 The public list's compatible `status=draft` filter selects all three pre-start storage values,
 matching `GET /league-matches?state=draft`; ordinary tournament drafts remain hidden.
-`GET /league-matches?teamId=` (team detail "참가 중인 경기 > 리그") returns only leagues the team is confirmed in
-that have not ended: `completed`/`cancelled` leagues and those whose last day (`endsOn ?? startsOn`) is before today
-in KST are left out (the last day itself still counts). Without `teamId` nothing changes.
+`GET /league-matches?teamId=` (team detail "참가 중인 경기 > 리그") returns only leagues the team is confirmed in.
+`cancelled` leagues are left out; finished ones (`completed`, or past their last day) **stay** and come last through the
+state-group order (in progress → before start → finished). Since 2026-12-19 the list no longer drops finished leagues —
+every caller that passes `teamId` now receives them too. Without `teamId` nothing changes.
 
 ## New league lifecycle (2026-10-18)
 

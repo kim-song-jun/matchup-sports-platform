@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { formatTournamentDateMedium } from '@/lib/date-utils';
+import { kstMidnightMs, toKstDateString } from '@/lib/kst-calendar';
 import { competitionDetailHref } from '@/lib/fixture-detail-route';
 import { registrationRosterPath } from '@/lib/game-roster-routes';
 import { rosterStateBadgeLabel } from '@/lib/roster-editability';
@@ -23,6 +24,14 @@ export type TeamCompetitionEntryRow = {
   rosterHref: string;
   /** 보는 사람이 팀장·매니저이고 명단도 고칠 수 있을 때만 [참가 선수 관리]. 아니면 [참가 선수 보기]. */
   canEdit: boolean;
+  /** "11월 29일 (일) ~ 1월 28일 (목)" — 시작·끝 날짜. */
+  dateLabel: string;
+  /** 장소. 없으면 빈 문자열. */
+  venue: string;
+  /** 상태 알약 색 — 매치·비회원 목록과 같은 알약으로 그린다. */
+  badgeClass: string;
+  /** 끝난 대회·리그 — 줄 배경만 회색으로 깐다. */
+  ended: boolean;
 };
 
 export type TeamCompetitionEntriesModel = {
@@ -33,16 +42,24 @@ export type TeamCompetitionEntriesModel = {
   onRetry: () => void;
 };
 
+/** 끝난 대회·리그 — 종료·취소 처리됐거나, 기간 마지막 날(끝 날짜가 없으면 시작일)이 오늘(KST) 이전이다. */
+function isEntryEnded(entry: V1TeamCompetitionEntries['items'][number], now: number): boolean {
+  if (entry.status === 'completed' || entry.status === 'cancelled') return true;
+  const last = entry.scheduledEndAt ?? entry.scheduledAt;
+  return last !== null && new Date(last).getTime() < kstMidnightMs(toKstDateString(new Date(now)));
+}
+
 /** `GET /teams/:teamId/competition-entries` 응답 → 팀 상세 줄. */
 export function toCompetitionEntryRows(
   entries: V1TeamCompetitionEntries,
   now: number = Date.now(),
 ): TeamCompetitionEntryRow[] {
-  return entries.items.map((entry) => {
+  const rows: TeamCompetitionEntryRow[] = entries.items.map((entry) => {
+    const ended = isEntryEnded(entry, now);
     const isLeague = entry.competitionKind === 'regular_league';
     const status = tournamentRegistrationStatusConfig(entry.registrationStatus, null);
     const deadline = entry.rosterDeadlineAt;
-    // 끝난 대회·리그는 서버가 빼고 준다(2026-12-07) — 여기 오는 줄은 모두 참가 중이다.
+    // 끝난 대회·리그도 서버가 맨 아래에 담아 준다(2026-12-19) — `ended` 로 회색 줄·"종료" 표시를 가른다.
     const rosterNote =
       rosterStateBadgeLabel(entry.rosterBlockedBy, entries.viewerCanManageRoster) ??
       (deadline !== null && new Date(deadline).getTime() > now
@@ -55,12 +72,19 @@ export function toCompetitionEntryRows(
       href: competitionDetailHref({ isRegularLeague: isLeague, competitionId: entry.competitionId }),
       statusLabel: status.label,
       statusColor: status.textColor,
+      badgeClass: status.badgeClass,
+      dateLabel: [formatTournamentDateMedium(entry.scheduledAt), formatTournamentDateMedium(entry.scheduledEndAt)]
+        .filter((part, index, all): part is string => Boolean(part) && all.indexOf(part) === index)
+        .join(' ~ '),
+      venue: entry.venue ?? '',
       playerCount: entry.playerCount,
       rosterNote,
       rosterHref: registrationRosterPath(entry.competitionId, entry.registrationId),
       canEdit: entries.viewerCanManageRoster && entry.rosterEditable,
+      ended,
     };
   });
+  return rows;
 }
 
 /**
@@ -72,16 +96,18 @@ export function TeamCompetitionEntryList({ rows }: { rows: TeamCompetitionEntryR
   const { listId, shown, toggle } = useParticipationPreview(rows);
   return (
     <>
-      <div className="tm-card" style={{ padding: '4px 16px' }}>
+      <div className="tm-card" style={{ padding: '4px 16px', overflow: 'hidden' }}>
         <ul id={listId} style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {shown.map((row, index) => (
             <li
               key={row.key}
+              className={row.ended ? 'tm-on-tint' : undefined}
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: 12,
-                padding: '10px 0',
+                // 끝난 줄은 카드 안쪽 여백(16px)까지 회색이 닿게 늘린다.
+                ...(row.ended ? { background: 'var(--grey150)', margin: '0 -16px', padding: '10px 16px' } : { padding: '10px 0' }),
                 borderBottom: index === shown.length - 1 ? undefined : '1px solid var(--border)',
               }}
             >

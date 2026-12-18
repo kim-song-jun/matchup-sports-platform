@@ -6941,6 +6941,14 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   justify-content: space-between;
   color: inherit;
   text-decoration: none;
+  /* 시작 전인 줄은 흰 바탕으로 선명하게 — 지난 줄(-past)의 회색과 한눈에 갈린다. */
+  background: var(--surface);
+}
+
+/* 이미 시작했거나 끝난 경기 — 배경만 회색으로 눌러 아직 시작 전인 선명한 줄과 구분한다. 글자는 tm-on-tint 가 대비를 맞춘다. */
+.tm-team-participation-row-past {
+  background: var(--grey150);
+  border-color: transparent;
 }
 
 .tm-team-participation-text {

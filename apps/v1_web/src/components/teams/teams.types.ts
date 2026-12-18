@@ -172,7 +172,7 @@ export type TeamDetailViewModel = {
   /** 팀 내 경기 만들기 버튼 노출 — 팀장·매니저. 경기 명단 권한과 따로 둔다(서버가 최종 판정). */
   canManageInternalMatches?: boolean;
   /** Recruiting matches this team currently hosts — "이 팀의 열린 매치" section. */
-  openMatches?: Array<{ id: string; title: string; dateLabel: string; venue: string }>;
+  openMatches?: Array<{ id: string; title: string; dateLabel: string; venue: string; /** 시작 전이면 생략, 진행 중·끝난 매치면 회색 줄로 그린다. */ phase?: 'live' | 'ended' }>;
   openMatchesLoading?: boolean;
   /**
    * 이 팀의 팀매치 목록(host/신청 모두)에서 distinct 로 추린 리그 — "내 리그" section.
@@ -186,6 +186,8 @@ export type TeamDetailViewModel = {
     /** 기간 같은 보조 한 줄. */
     sub?: string;
     status?: { label: string; badgeClass: string };
+    /** 끝난 리그면 회색 줄로 그린다. */
+    past?: boolean;
   }>;
   myLeaguesLoading?: boolean;
   /**
@@ -205,7 +207,7 @@ export type TeamDetailViewModel = {
    * 팀원은 `competitionEntries` 의 대회 줄을 대신 본다.
    */
   publicTournaments?: {
-    items: Array<{ id: string; title: string; href: string; sub: string; status: { label: string; badgeClass: string } }>;
+    items: Array<{ id: string; title: string; href: string; sub: string; status: { label: string; badgeClass: string }; past?: boolean }>;
     loading: boolean;
     error: boolean;
     onRetry: () => void;

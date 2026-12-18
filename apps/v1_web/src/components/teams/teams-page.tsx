@@ -38,7 +38,7 @@ import {
   useTeamDetailTabIds,
   type TeamDetailTabKey,
 } from './team-detail-member-tabs';
-import { TeamCompetitionEntryList } from './team-competition-entries-section';
+
 import {
   TeamActivitySection,
   TeamDetailHeader,
@@ -692,8 +692,9 @@ function buildParticipationTabs(model: TeamDetailViewModel): TeamParticipationTa
     key: match.id,
     href: `/team-matches/${match.id}`,
     title: match.title,
-    sub: [match.dateLabel, match.venue].filter(Boolean).join(' · '),
-    status: { label: '모집 중', badgeClass: 'tm-badge-blue' },
+    sub: [match.phase === 'ended' ? '종료' : '', match.dateLabel, match.venue].filter(Boolean).join(' · '),
+    past: match.phase !== undefined,
+    // 모집 중인 매치만 오므로 알약은 달지 않는다 — 시작 전이라 선명한 줄 그대로가 곧 "모집 중"이다(2026-12-19 사용자 확정).
   }));
   const matchTab: TeamParticipationTab = {
     key: 'match',
@@ -719,12 +720,18 @@ function buildParticipationTabs(model: TeamDetailViewModel): TeamParticipationTa
           ) : state === 'error' ? (
             <EmptyState title="대회·리그 정보를 불러오지 못했어요" sub="잠시 후 다시 시도해 주세요." cta="다시 시도" onCta={entries.onRetry} />
           ) : (
-            <>
-              <p className="tm-text-caption tm-team-participation-hint">
-                {entries.viewerCanManageRoster ? '선수 추가·빼기와 등번호는 [참가 선수 관리]에서 고쳐요.' : '참가 명단은 팀장·매니저가 고쳐요.'}
-              </p>
-              <TeamCompetitionEntryList rows={rows} />
-            </>
+            // 매치·비회원 목록과 같은 줄 — 제목, 보조 한 줄, 오른쪽 상태 알약. 끝난 줄만 회색이다.
+            <TeamParticipationList
+              items={rows.map((row) => ({
+                key: row.key,
+                href: row.href,
+                title: row.title,
+                // 알약은 달지 않는다. 끝난 줄만 "종료"를 앞에 붙이고, 신청 상태·명단 안내는 아래 줄에 둔다.
+                sub: [row.ended ? '종료' : '', row.dateLabel, row.venue].filter(Boolean).join(' · '),
+                detail: [row.statusLabel, `선수 ${row.playerCount}명`, row.rosterNote].filter(Boolean).join(' · '),
+                past: row.ended,
+              }))}
+            />
           ),
       };
     };
@@ -746,7 +753,7 @@ function buildParticipationTabs(model: TeamDetailViewModel): TeamParticipationTa
         <EmptyState title="리그 정보를 불러오지 못했어요" sub="잠시 후 다시 시도해 주세요." cta="다시 시도" onCta={model.onRetryMyLeagues} />
       ) : (
         <TeamParticipationList
-          items={leagues.map((league) => ({ key: league.leagueId, href: league.href, title: league.title, sub: league.sub ?? '', status: league.status }))}
+          items={leagues.map((league) => ({ key: league.leagueId, href: league.href, title: league.title, sub: [league.past ? '종료' : '', league.sub ?? ''].filter(Boolean).join(' · '), past: league.past }))}
         />
       ),
   };
@@ -763,7 +770,7 @@ function buildParticipationTabs(model: TeamDetailViewModel): TeamParticipationTa
       ) : tournamentState === 'error' ? (
         <EmptyState title="대회 정보를 불러오지 못했어요" sub="잠시 후 다시 시도해 주세요." cta="다시 시도" onCta={tournaments?.onRetry} />
       ) : (
-        <TeamParticipationList items={(tournaments?.items ?? []).map((item) => ({ key: item.id, href: item.href, title: item.title, sub: item.sub, status: item.status }))} />
+        <TeamParticipationList items={(tournaments?.items ?? []).map((item) => ({ key: item.id, href: item.href, title: item.title, sub: [item.past ? '종료' : '', item.sub].filter(Boolean).join(' · '), past: item.past }))} />
       ),
   };
   return [matchTab, leagueTab, tournamentTab];

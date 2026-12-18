@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import { Prisma, type V1LeaguePromotionKind } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { kstDayStart } from '../common/kst-datetime';
 import { PUBLIC_COMPETITION_WHERE } from '../common/competition/competition-visibility';
 import { isParticipantPubliclyEligible, isRankedRecordHiddenByEligibility, loadParticipantConsentEligibility } from '../games/public-records/public-consent';
 import { isPublicLiveEnabled } from '../games/public-records/public-live-flag';
@@ -112,15 +111,15 @@ export class LeagueMatchPublicService {
       ...(query.regionId ? { regionId: query.regionId } : {}),
       // 팀으로 거르면 "이 팀이 어느 리그에 들어 있나"를 묻는 셈이라, 참가팀을 감추는 상태(초안·접수 중)의 리그는 뺀다.
       // 팀원은 `listMine`·팀 참가 목록으로 본다.
-      // 팀 상세 "참가 중인 경기": 끝난 리그(종료·취소, 또는 마지막 날이 오늘(KST) 이전)도 뺀다 — `isCompetitionOver` 와 같은 기준.
+      // 팀 상세 "참가 중인 경기": 취소된 리그만 뺀다. 끝난 리그는 남겨 상태 묶음 순서(진행 중 → 시작 전 → 종료)로
+      // 맨 아래에 둔다(2026-12-19 사용자 확정 — 전엔 종료·기간 지난 리그도 뺐다).
       // `status` 는 아래 상태 묶음이 덮어쓰므로 AND 로 따로 건다.
       ...(query.teamId
         ? {
             registrations: { some: { teamId: query.teamId, status: 'confirmed' } },
             AND: [
               { status: { notIn: [...PARTICIPANT_HIDDEN_LEAGUE_STATUSES] } },
-              { status: { notIn: ['completed', 'cancelled'] } },
-              notEndedBefore(kstDayStart(new Date())),
+              { status: { not: 'cancelled' } },
             ],
           }
         : {}),
@@ -1065,13 +1064,3 @@ export class LeagueMatchPublicService {
   }
 }
 
-/** 마지막 날(끝 날짜가 없으면 시작일)이 `dayStart` 이후이거나 날짜가 아직 없다. */
-function notEndedBefore(dayStart: Date): Prisma.V1TournamentWhereInput {
-  return {
-    OR: [
-      { scheduledEndAt: { gte: dayStart } },
-      { scheduledEndAt: null, scheduledAt: { gte: dayStart } },
-      { scheduledEndAt: null, scheduledAt: null },
-    ],
-  };
-}

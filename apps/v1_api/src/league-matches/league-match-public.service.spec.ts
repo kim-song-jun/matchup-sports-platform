@@ -366,33 +366,25 @@ describe('LeagueMatchPublicService.list — teamId 는 팀 상세 "참가 중인
     return { findMany, service };
   }
 
-  it('끝난 리그(종료·취소, 또는 마지막 날이 오늘(KST) 이전)는 뺀다 — 상태 묶음 조건과 따로 건다', async () => {
-    jest.useFakeTimers({ now: new Date('2026-12-07T03:00:00.000Z') });
-    try {
-      const { findMany, service } = capture();
-      await service.list({ teamId: 'team-1' } as never);
-      const todayKst = new Date('2026-12-06T15:00:00.000Z');
-      for (const [args] of findMany.mock.calls) {
-        expect(args.where).toMatchObject({
-          registrations: { some: { teamId: 'team-1', status: 'confirmed' } },
-          status: { in: expect.any(Array) },
-          AND: [
-            { status: { notIn: ['draft', 'open'] } },
-            { status: { notIn: ['completed', 'cancelled'] } },
-            {
-              OR: [
-                { scheduledEndAt: { gte: todayKst } },
-                { scheduledEndAt: null, scheduledAt: { gte: todayKst } },
-                { scheduledEndAt: null, scheduledAt: null },
-              ],
-            },
-          ],
-        });
-      }
-      expect(findMany).toHaveBeenCalled();
-    } finally {
-      jest.useRealTimers();
+  it('취소된 리그만 뺀다 — 끝난 리그(종료·기간 지남)는 남겨 상태 묶음 순서 맨 아래에 둔다', async () => {
+    const { findMany, service } = capture();
+    await service.list({ teamId: 'team-1' } as never);
+    for (const [args] of findMany.mock.calls) {
+      expect(args.where).toMatchObject({
+        registrations: { some: { teamId: 'team-1', status: 'confirmed' } },
+        status: { in: expect.any(Array) },
+        AND: [{ status: { notIn: ['draft', 'open'] } }, { status: { not: 'cancelled' } }],
+      });
     }
+    expect(findMany).toHaveBeenCalled();
+  });
+
+  it('종료(completed) 묶음도 조회한다 — 진행 중 → 시작 전 → 종료 순으로 묶음을 돈다', async () => {
+    const { findMany, service } = capture();
+    await service.list({ teamId: 'team-1' } as never);
+    const states = findMany.mock.calls.map(([args]) => args.where.status.in).flat();
+    expect(states).toContain('completed');
+    expect(states.indexOf('in_progress')).toBeLessThan(states.indexOf('completed'));
   });
 
   it('teamId 가 없으면 끝난 리그도 그대로 담는다', async () => {

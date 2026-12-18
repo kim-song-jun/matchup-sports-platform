@@ -40,7 +40,7 @@
 | POST | `/teams/:teamId/dissolve` | Yes(owner) | 팀 해체(보관) — body `{ confirmTeamName }` |
 | POST | `/teams/:teamId/restore` | Yes(owner) | 해체 30일 안 복구 |
 | GET | `/me/dissolved-teams` | Yes | 내가 팀장인 해체한 팀 목록 |
-| GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부. 취소된 신청과 끝난 대회·리그(종료·취소, 또는 마지막 날 `scheduledEndAt ?? scheduledAt` 이 오늘(KST) 이전 — 마지막 날 당일은 남는다)는 빼고 시작이 이른 순(날짜 없으면 끝) |
+| GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부. 취소된 신청과 취소된 대회·리그는 빼고, 끝난 것(종료, 또는 마지막 날 `scheduledEndAt ?? scheduledAt` 이 오늘(KST) 이전 — 마지막 날 당일은 남는다)은 남겨 맨 아래에 둔다. 순서는 공개 대회 목록과 같은 묶음 순서(진행 중 → 모집 중 → 준비 중 → 모집 마감 → 종료) |
 | GET | `/teams/recruiting` | Optional | 팀원 모집 중인 팀 목록(필터·정렬) |
 | GET | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 설정 시트 값(꺼져 있어도 지난 포지션·문구) |
 | POST | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 시작 — body `{ positions, message? }` |
@@ -381,10 +381,13 @@ CAUTION:
 
 - 응답 `{ teamId, viewerCanManageRoster, items: [...] }` — `viewerCanManageRoster` 는 보는 사람이 팀장·매니저인지.
 - 항목: `competitionId · competitionKind(regular_tournament | regular_league | null) · title · status ·
-  scheduledAt · scheduledEndAt · registrationId · registrationStatus · playerCount · rosterDeadlineAt ·
-  rosterEditable · rosterBlockedBy`.
-- 대회·리그를 함께 담는다. **취소(`cancelled`)된 신청은 빼고**, 종료·취소된 대회는 맨 아래(최근에 끝난 순)에
-  둔다. 나머지는 시작이 이른 순.
+  scheduledAt · scheduledEndAt · venue(없으면 null) · registrationId · registrationStatus · playerCount ·
+  rosterDeadlineAt · rosterEditable · rosterBlockedBy`.
+- 대회·리그를 함께 담는다. **취소(`cancelled`)된 신청과 취소된 대회·리그는 빼고**, 끝난 대회·리그는 남긴다(2026-12-19 —
+  전엔 뺐다). 순서는 공개 대회 목록(`tournament-list-query.ts`)과 같은 묶음 순서다 — 진행 중 → 모집 중(접수 마감일이 지난
+  것은 모집 마감) → 준비 중 → 모집 마감 → 종료. 같은 묶음 안에서는 최근 등록 순, 종료 묶음은 최근에 끝난 순이고
+  날짜가 없는 것은 뒤, 마지막은 id. 정원이 찬 대회를 마감으로 치는 공개 목록 규칙은 따르지 않는다(이미 참가한 대회만 담는다).
+  비회원 화면의 `GET /league-matches?teamId=`·`GET /tournaments?teamId=` 도 종료된 것을 남기고 같은 순서로 준다.
 - `rosterEditable`·`rosterBlockedBy` 는 참가 명단 수정 API 와 **같은 판정**(`roster-cleanup.ts` 의
   `rosterBlockReason`)이다 — `closed`(종료·취소·공개 전 대회, 정규 리그 초안은 수정 가능) > `locked`(운영진 잠금) >
   `cancelled`(취소 요청 중) > `deadline`(명단 제출 마감, 운영진 예외가 있으면 통과). 팀장·매니저 기준이며 보는

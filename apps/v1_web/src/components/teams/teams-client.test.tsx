@@ -1146,9 +1146,9 @@ describe('TeamDetailPageClient — 내 리그', () => {
     expect(teamApiMocks.useV1Tournaments).toHaveBeenLastCalledWith(expect.objectContaining({ teamId: 'team-1' }), { enabled: false });
     // 리그·대회 탭이 신청 줄을 그린다(데스크톱·모바일 레이아웃당 한 벌).
     expect(screen.getAllByRole('tab', { name: /리그/ })).toHaveLength(2);
-    screen.getAllByRole('link', { name: '가을 정규 리그 참가 선수 관리' }).forEach((link) =>
-      expect(link).toHaveAttribute('href', '/tournaments/league-1/registrations/registration-league-1/roster'),
-    );
+    // 줄을 누르면 대회 상세로 간다 — 명단 관리 버튼은 이 목록에 없다(운영 메뉴로 따로 옮길 예정).
+    screen.getAllByRole('link', { name: /가을 정규 리그/ }).forEach((link) => expect(link).toHaveAttribute('href', '/tournaments/league-1'));
+    expect(screen.queryByRole('link', { name: /참가 선수 관리/ })).not.toBeInTheDocument();
   });
 
   it('회원의 "참가 중인 경기"는 정보 탭에만 있고 홈 탭에는 없다', () => {
@@ -1219,7 +1219,7 @@ describe('TeamDetailPageClient — 내 리그', () => {
     const cupLinks = screen.getAllByRole('link', { name: /티밋컵/ });
     expect(cupLinks).toHaveLength(2);
     expect(cupLinks[0]).toHaveAttribute('href', '/tournaments/cup-1');
-    expect(cupLinks[0]).toHaveTextContent('모집 중');
+    expect(cupLinks[0]).not.toHaveTextContent('모집 중'); // 오른쪽 상태 알약은 없다.
   });
 });
 
@@ -1620,7 +1620,7 @@ describe('TeamDetailPageClient — 서버 seed 로 그리는 동안 뷰어 의�
     expect(resolveChatMutate).not.toHaveBeenCalled();
     expect(teamApiMocks.useV1TeamUpcomingGames).not.toHaveBeenCalled();
     // Recruiting matches are public; only the member-only upcoming-games query is blocked.
-    expect(teamApiMocks.useV1TeamMatches).toHaveBeenLastCalledWith({ teamId: 'team-1', status: 'recruiting', limit: 5 }, { enabled: true });
+    expect(teamApiMocks.useV1TeamMatches).toHaveBeenLastCalledWith({ teamId: 'team-1', limit: 10 }, { enabled: true });
   });
 
   it('public members remain visible for a guest while private cached members stay hidden', () => {

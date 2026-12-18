@@ -1741,8 +1741,45 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     const matchLink = screen.getAllByRole('link', { name: /일요일 저녁 6파전/ })[0];
     expect(matchLink).toHaveAttribute('href', '/team-matches/tm-1');
-    expect(matchLink).toHaveTextContent('모집 중');
+    // 오른쪽 상태 알약 없이 일시·장소만 한 줄로 보인다.
+    expect(matchLink).toHaveTextContent('11월 30일 (일) 19:00 · 잠실 풋살파크');
+    expect(matchLink).not.toHaveTextContent('모집 중');
     expect(screen.queryByRole('link', { name: /가을 리그/ })).not.toBeInTheDocument();
+  });
+
+  it('종료된 매치·리그·대회는 "종료 · " 로 시작하고 회색 줄이며, 시작 전 줄은 회색이 아니다', () => {
+    render(
+      <TeamDetailPageView
+        model={model({
+          openMatches: [
+            { id: 'tm-open', title: '다음 매치', dateLabel: '12/22 (화)', venue: '강서 체육공원' },
+            { id: 'tm-live', title: '진행 중 매치', dateLabel: '12/19 (토)', venue: '마곡 풋살장', phase: 'live' },
+            { id: 'tm-end', title: '지난 매치', dateLabel: '12/10 (목)', venue: '상암 보조구장', phase: 'ended' },
+          ],
+          myLeagues: [{ ...league('lg-end', '지난 시즌리그'), sub: '9월 20일 (일) ~ 11월 19일 (목) · 강서구', past: true }],
+          publicTournaments: publicTournaments([
+            { id: 'cup-end', title: '지난 컵', href: '/tournaments/cup-end', sub: '11월 9일 (월) · 상암 보조구장', status: { label: '종료', badgeClass: 'tm-badge-grey' }, past: true },
+          ]),
+        })}
+      />,
+    );
+
+    const row = (name: RegExp) => screen.getAllByRole('link', { name })[0];
+    expect(row(/다음 매치/)).not.toHaveClass('tm-team-participation-row-past');
+    expect(row(/다음 매치/)).toHaveTextContent('12/22 (화) · 강서 체육공원');
+    // 진행 중 매치는 회색이지만 "종료" 글자는 붙지 않는다.
+    expect(row(/진행 중 매치/)).toHaveClass('tm-team-participation-row-past');
+    expect(row(/진행 중 매치/)).not.toHaveTextContent('종료');
+    expect(row(/지난 매치/)).toHaveClass('tm-team-participation-row-past');
+    expect(row(/지난 매치/)).toHaveTextContent('종료 · 12/10 (목) · 상암 보조구장');
+
+    fireEvent.click(within(firstTablist()).getByRole('tab', { name: /리그/ }));
+    expect(row(/지난 시즌리그/)).toHaveClass('tm-team-participation-row-past');
+    expect(row(/지난 시즌리그/)).toHaveTextContent('종료 · 9월 20일 (일) ~ 11월 19일 (목) · 강서구');
+
+    fireEvent.click(within(firstTablist()).getByRole('tab', { name: /대회/ }));
+    expect(row(/지난 컵/)).toHaveClass('tm-team-participation-row-past');
+    expect(row(/지난 컵/)).toHaveTextContent('종료 · 11월 9일 (월) · 상암 보조구장');
   });
 
   it('리그 탭을 누르면 리그 상세 링크와 상태를 보이고, 화살표 키로 다음 탭으로 옮긴다', () => {
@@ -1762,7 +1799,9 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
     fireEvent.click(within(tablist).getByRole('tab', { name: /리그/ }));
     const leagueLink = screen.getAllByRole('link', { name: /가을 리그/ })[0];
     expect(leagueLink).toHaveAttribute('href', '/tournaments/lg-1');
-    expect(leagueLink).toHaveTextContent('진행 중');
+    // 상태 알약은 그리지 않고 일시만 보인다.
+    expect(leagueLink).toHaveTextContent('9월 1일 (월) ~ 11월 30일 (일)');
+    expect(leagueLink).not.toHaveTextContent('진행 중');
 
     fireEvent.keyDown(within(tablist).getByRole('tab', { name: /리그/ }), { key: 'ArrowRight' });
     expect(within(tablist).getByRole('tab', { name: /대회/ })).toHaveAttribute('aria-selected', 'true');
@@ -1876,7 +1915,7 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
     expect(onRetryTournaments).toHaveBeenCalledTimes(1);
   });
 
-  it('팀원은 리그·대회 탭에서 신청 줄과 참가 명단 버튼을 본다(공개 목록 대신)', () => {
+  it('팀원은 리그·대회 탭에서 신청 줄을 본다(공개 목록 대신) — 상태·선수 수·수정 안내는 둘째 줄이고 알약·버튼은 없다', () => {
     const entryRow = (key: string, kind: 'LEAGUE' | 'TOURNAMENT', title: string) => ({
       key,
       kind,
@@ -1884,10 +1923,14 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
       href: `/tournaments/${key}`,
       statusLabel: '참가 확정',
       statusColor: 'var(--blue500)',
+      badgeClass: 'tm-badge-blue',
+      dateLabel: '9월 1일 (월) ~ 11월 30일 (일)',
+      venue: '강서 체육공원',
       playerCount: 10,
       rosterNote: '수정 가능',
       rosterHref: `/tournaments/${key}/registrations/r/roster`,
       canEdit: true,
+      ended: false,
     });
     render(
       <TeamDetailPageView
@@ -1906,13 +1949,18 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
 
     const tablist = firstTablist();
     expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['매치0', '리그1', '대회1']);
-    expect(screen.getAllByRole('link', { name: '가을 정규 리그 참가 선수 관리' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('선수 추가·빼기와 등번호는 [참가 선수 관리]에서 고쳐요.').length).toBeGreaterThan(0);
+    const leagueRow = screen.getAllByRole('link', { name: /가을 정규 리그/ })[0];
+    expect(leagueRow).toHaveAttribute('href', '/tournaments/lg-1');
+    expect(leagueRow).toHaveTextContent('9월 1일 (월) ~ 11월 30일 (일) · 강서 체육공원');
+    expect(leagueRow).toHaveTextContent('참가 확정 · 선수 10명 · 수정 가능');
+    // 이 목록에는 명단 관리 버튼·안내가 없다(운영 메뉴로 따로 옮길 예정).
+    expect(screen.queryByRole('link', { name: /참가 선수 관리/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/참가 선수 관리\]에서/)).not.toBeInTheDocument();
     // 팀원에게는 공개 리그 목록을 그리지 않는다 — 신청 줄이 같은 리그를 이미 담는다.
     expect(screen.queryByRole('link', { name: /공개 리그/ })).not.toBeInTheDocument();
 
     fireEvent.click(within(tablist).getByRole('tab', { name: /대회/ }));
-    expect(screen.getAllByRole('link', { name: '성수 풋살컵 참가 선수 관리' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: /성수 풋살컵/ })[0]).toHaveAttribute('href', '/tournaments/cup-1');
   });
 });
 

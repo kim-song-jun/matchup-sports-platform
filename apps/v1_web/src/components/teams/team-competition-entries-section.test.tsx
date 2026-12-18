@@ -57,6 +57,37 @@ describe('toCompetitionEntryRows', () => {
     expect(notes(true)).toEqual(['수정 가능', '10월 8일 (목)까지 수정', '제출 마감']);
   });
 
+  it('일시는 시작~끝 날짜(같으면 하나)로, 장소는 없으면 빈 문자열로 만든다', () => {
+    const rows = toCompetitionEntryRows(
+      entries([
+        { scheduledAt: '2026-11-29T03:00:00.000Z', scheduledEndAt: '2027-01-28T03:00:00.000Z', venue: '강서 체육공원' },
+        { scheduledAt: '2026-11-09T03:00:00.000Z', scheduledEndAt: '2026-11-09T09:00:00.000Z', venue: null },
+        { scheduledAt: null, scheduledEndAt: null },
+      ]),
+      NOW,
+    );
+    expect(rows.map((row) => [row.dateLabel, row.venue])).toEqual([
+      ['11월 29일 (일) ~ 1월 28일 (목)', '강서 체육공원'],
+      ['11월 9일 (월)', ''],
+      ['', ''],
+    ]);
+  });
+
+  it('끝난 대회·리그(종료·취소, 또는 마지막 날이 오늘(KST) 이전)만 ended 이고 마지막 날 당일은 아직 참가 중이다', () => {
+    // NOW = 2026-10-01 09:00 KST.
+    const rows = toCompetitionEntryRows(
+      entries([
+        { status: 'in_progress', scheduledEndAt: '2026-10-20T00:00:00.000Z' },
+        { status: 'completed', scheduledEndAt: '2026-10-20T00:00:00.000Z' },
+        { status: 'in_progress', scheduledAt: '2026-09-20T00:00:00.000Z', scheduledEndAt: '2026-09-30T14:00:00.000Z' },
+        { status: 'in_progress', scheduledAt: '2026-09-20T00:00:00.000Z', scheduledEndAt: '2026-09-30T15:00:00.000Z' },
+        { status: 'in_progress', scheduledAt: null, scheduledEndAt: null },
+      ]),
+      NOW,
+    );
+    expect(rows.map((row) => row.ended)).toEqual([false, true, true, false, false]);
+  });
+
   it('[참가 선수 관리]는 팀장·매니저이면서 명단을 고칠 수 있을 때만 — 둘 중 하나라도 아니면 [참가 선수 보기]', () => {
     const items = [{ rosterEditable: true }, { rosterEditable: false, rosterBlockedBy: 'deadline' as const }];
     expect(toCompetitionEntryRows(entries(items, true), NOW).map((row) => row.canEdit)).toEqual([true, false]);

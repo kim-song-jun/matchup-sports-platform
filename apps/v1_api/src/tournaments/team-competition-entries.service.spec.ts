@@ -22,6 +22,9 @@ type Row = {
     scheduledAt: Date | null;
     scheduledEndAt: Date | null;
     rosterDeadlineAt: Date | null;
+    registrationDeadlineAt: Date | null;
+    venue: string | null;
+    createdAt: Date;
   };
 };
 
@@ -39,6 +42,9 @@ function row(id: string, tournament: Partial<Row['tournament']> = {}, extra: Par
       scheduledAt: new Date('2026-10-10T00:00:00.000Z'),
       scheduledEndAt: new Date('2026-10-20T00:00:00.000Z'),
       rosterDeadlineAt: null,
+      registrationDeadlineAt: null,
+      venue: null,
+      createdAt: new Date('2026-08-01T00:00:00.000Z'),
       ...tournament,
     },
     ...extra,
@@ -100,20 +106,43 @@ describe('TeamCompetitionEntriesService', () => {
     }
   });
 
-  it('취소된 신청과 끝난 대회·리그는 빼고, 남은 것은 시작이 이른 순이다', async () => {
+  it('취소된 신청은 빼고, 끝난 대회·리그도 남기되 비회원 목록과 같은 묶음 순서로 맨 아래에 둔다', async () => {
     const rows = [
       row('done', { status: 'completed', scheduledEndAt: new Date('2026-09-01T00:00:00.000Z') }),
-      row('later', { scheduledAt: new Date('2026-11-01T00:00:00.000Z') }),
+      row('recruiting-old', { status: 'open', createdAt: new Date('2026-07-01T00:00:00.000Z') }),
       row('gone', {}, { status: 'cancelled' }),
       row('called-off', { status: 'cancelled' }),
-      row('soon', { scheduledAt: new Date('2026-10-05T00:00:00.000Z') }),
-      row('undated', { scheduledAt: null, scheduledEndAt: null }),
+      row('recruiting-new', { status: 'open', createdAt: new Date('2026-09-01T00:00:00.000Z') }),
+      row('closed', { status: 'closed' }),
+      row('deadline-passed', { status: 'open', registrationDeadlineAt: new Date('2026-09-15T00:00:00.000Z') }),
+      row('draft', { status: 'draft', kind: 'regular_league' }),
+      row('playing', { status: 'in_progress' }),
+      row('done-recent', { status: 'completed', scheduledEndAt: new Date('2026-09-20T00:00:00.000Z') }),
     ];
     const result = await setup({ rows }).service.list(viewer, 'team-1', NOW);
-    expect(result.items.map((item) => item.registrationId)).toEqual(['soon', 'later', 'undated']);
+    // 진행 중 → 모집 중(최근 등록 먼저) → 준비 중 → 모집 마감(같은 묶음은 최근 등록·같으면 id 순) → 종료(최근에 끝난 순).
+    expect(result.items.map((item) => item.registrationId)).toEqual([
+      'playing',
+      'recruiting-new',
+      'recruiting-old',
+      'draft',
+      'closed',
+      'deadline-passed',
+      'done-recent',
+      'done',
+    ]);
   });
 
-  it('기간 마지막 날이 지나면 종료 처리 전이어도 뺀다 — 마지막 날 당일(KST)까지는 남긴다', async () => {
+  it('장소(venue)를 함께 준다 — 없으면 null', async () => {
+    const rows = [row('with', { venue: '서울 월드컵보조경기장' }), row('without')];
+    const result = await setup({ rows }).service.list(viewer, 'team-1', NOW);
+    expect(result.items.map((item) => [item.registrationId, item.venue]).sort()).toEqual([
+      ['with', '서울 월드컵보조경기장'],
+      ['without', null],
+    ]);
+  });
+
+  it('기간 마지막 날이 지나면 종료 처리 전이어도 종료 묶음으로 보낸다 — 마지막 날 당일(KST)까지는 참가 중이다', async () => {
     // NOW = 2026-10-01 09:00 KST. 9/30 KST 는 어제, 10/1 KST 는 오늘이다.
     const rows = [
       row('ended-yesterday', { scheduledAt: new Date('2026-09-20T00:00:00.000Z'), scheduledEndAt: new Date('2026-09-30T14:00:00.000Z') }),
@@ -122,7 +151,8 @@ describe('TeamCompetitionEntriesService', () => {
       row('one-day-today', { scheduledAt: new Date('2026-09-30T16:00:00.000Z'), scheduledEndAt: null }),
     ];
     const result = await setup({ rows }).service.list(viewer, 'team-1', NOW);
-    expect(result.items.map((item) => item.registrationId).sort()).toEqual(['ends-today', 'one-day-today']);
+    expect(result.items.map((item) => item.registrationId).slice(0, 2).sort()).toEqual(['ends-today', 'one-day-today']);
+    expect(result.items.map((item) => item.registrationId).slice(2).sort()).toEqual(['ended-yesterday', 'one-day-past']);
   });
 
   it('명단 수정 가능 여부는 명단 수정 API 와 같은 판정이다 — 잠금·취소 요청·제출 마감·운영진 예외', async () => {

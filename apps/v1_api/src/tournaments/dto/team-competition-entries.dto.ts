@@ -24,6 +24,9 @@ export class TeamCompetitionEntryDto {
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   scheduledEndAt!: Date | null;
 
+  @ApiProperty({ type: String, nullable: true, description: '대회·리그 장소. 없으면 null' })
+  venue!: string | null;
+
   @ApiProperty({ description: '이 팀의 신청 id — 참가 명단 화면 경로에 쓴다' })
   registrationId!: string;
 

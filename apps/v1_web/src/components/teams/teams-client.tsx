@@ -451,15 +451,20 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
   const resolveChat = useV1ResolveChatRoom();
   const autoResolvedChatRef = useRef<string | null>(null);
   const openMatchesQuery = useV1TeamMatches(
-    { teamId, status: 'recruiting', limit: 5 },
+    { teamId, limit: 10 },
     { enabled: Boolean(query.data) },
   );
-  const openMatches = (openMatchesQuery.data?.items ?? []).map((match) => ({
-    id: match.teamMatchId ?? match.id,
-    title: match.title,
-    dateLabel: formatTournamentDateShort(match.startsAt) ?? '',
-    venue: match.place?.name ?? match.placeName ?? '',
-  }));
+  // 취소된 매치는 뺀다. 시작 전(모집 중·확정)이 위, 진행 중·끝난 매치는 아래로 — 서버가 준 순서는 묶음 안에서 그대로 둔다.
+  const matchRows = (openMatchesQuery.data?.items ?? [])
+    .filter((match) => match.status !== 'cancelled')
+    .map((match) => ({
+      id: match.teamMatchId ?? match.id,
+      title: match.title,
+      dateLabel: formatTournamentDateShort(match.startsAt) ?? '',
+      venue: match.place?.name ?? match.placeName ?? '',
+      phase: match.status === 'completed' || match.status === 'expired' ? ('ended' as const) : match.isLive ? ('live' as const) : undefined,
+    }));
+  const openMatches = [...matchRows.filter((row) => !row.phase), ...matchRows.filter((row) => row.phase === 'live'), ...matchRows.filter((row) => row.phase === 'ended')];
   // 공개 팀 정보와 달리 내 팀·컨택은 현재 세션 확인이 끝난 뒤에만 조회한다.
   const myTeamsQuery = useV1MyTeams(undefined, { enabled: authVerified });
   // 방문자 모집 카드 — 포지션 이름은 마스터 종목에서, '내 포지션'은 내 프로필의 그 종목 주 포지션에서 읽는다.
@@ -488,8 +493,10 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
     leagueId: item.leagueId,
     title: item.title,
     href: `/tournaments/${item.leagueId}`,
-    sub: [formatTournamentDateMedium(item.startsOn), formatTournamentDateMedium(item.endsOn)].filter(Boolean).join(' ~ '),
+    // 리그는 시즌 내내 경기장이 바뀌어 지역을 장소 자리에 쓴다.
+    sub: [[formatTournamentDateMedium(item.startsOn), formatTournamentDateMedium(item.endsOn)].filter(Boolean).join(' ~ '), item.region?.name].filter(Boolean).join(' · '),
     status: { label: leagueStateLabel(item.state), badgeClass: LEAGUE_STATE_BADGE[item.state] },
+    past: item.state === 'completed',
   }));
   // 비회원의 "참가 중인 경기 > 대회" — 팀원은 신청 줄(competitionEntries)로 같은 대회를 이미 본다.
   const publicTournamentsQuery = useV1Tournaments(
@@ -502,8 +509,9 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
       id: item.id,
       title: item.title,
       href: competitionDetailHref({ isRegularLeague: false, competitionId: item.id }),
-      sub: formatTournamentDateMedium(item.scheduledAt) ?? '',
+      sub: [formatTournamentDateMedium(item.scheduledAt), item.venue].filter(Boolean).join(' · '),
       status: { label: status.label, badgeClass: status.badgeClass },
+      past: item.status === 'completed' || item.status === 'cancelled',
     };
   });
   const fallback = getTeamDetailViewModel();

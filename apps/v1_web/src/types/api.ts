@@ -1172,6 +1172,8 @@ export type V1TeamCompetitionEntry = {
   status: V1TournamentStatus;
   scheduledAt: string | null;
   scheduledEndAt: string | null;
+  /** 대회·리그 장소(없으면 null). */
+  venue?: string | null;
   registrationId: string;
   registrationStatus: V1TournamentRegistrationStatus;
   playerCount: number;
@@ -1185,7 +1187,7 @@ export type V1TeamCompetitionEntries = {
   teamId: string;
   /** 보는 사람이 팀장·매니저인지 — 참가 명단은 그들만 고친다. */
   viewerCanManageRoster: boolean;
-  /** 진행 중·예정이 먼저, 종료·취소된 대회는 맨 아래. 취소된 신청은 없다. */
+  /** 공개 대회 목록과 같은 묶음 순서(진행 중 → 모집 중 → 준비 중 → 모집 마감 → 종료, 종료는 맨 아래). 취소된 신청·대회는 없다. */
   items: V1TeamCompetitionEntry[];
 };
 

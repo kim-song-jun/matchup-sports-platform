@@ -286,6 +286,10 @@ export type TeamParticipationItem = {
   title: string;
   sub: string;
   status?: { label: string; badgeClass: string };
+  /** 보조 줄 아래 한 줄 더 — 팀원에게만 신청 상태·명단 안내를 보인다. */
+  detail?: string;
+  /** 이미 시작했거나 끝난 것 — 줄 배경을 회색으로 깔아 "지난 일"임을 알린다. 아직 시작 전이면 그대로 선명하게 둔다. */
+  past?: boolean;
 };
 
 export type TeamParticipationTab = {
@@ -333,10 +337,11 @@ export function TeamParticipationList({ items }: { items: TeamParticipationItem[
       <ul id={listId} className="tm-team-participation-list">
         {shown.map((item) => (
           <li key={item.key}>
-            <Link className="tm-list-row tm-pressable tm-team-participation-row" href={item.href}>
+            <Link className={`tm-list-row tm-pressable tm-team-participation-row${item.past ? ' tm-team-participation-row-past tm-on-tint' : ''}`} href={item.href}>
               <span className="tm-team-participation-text">
                 <span className="tm-text-label tm-team-participation-title">{item.title}</span>
                 {item.sub ? <span className="tm-text-caption">{item.sub}</span> : null}
+                {item.detail ? <span className="tm-text-caption">{item.detail}</span> : null}
               </span>
               {item.status ? (
                 // 색만으로 상태를 말하지 않는다 — 배지는 항상 글자를 담는다.

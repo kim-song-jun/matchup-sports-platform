@@ -115,6 +115,11 @@ export class UpdateTeamDto extends MutateTeamDto {
   @IsOptional()
   @IsBoolean()
   membersVisibilityEnabled?: boolean;
+
+  /** 팀 기록(팀 전적·선수 기록) 공개. false면 팀원만 본다. 생략하면 그대로 둔다. */
+  @IsOptional()
+  @IsBoolean()
+  recordsVisibilityEnabled?: boolean;
 }
 
 export class TeamMembersQueryDto {

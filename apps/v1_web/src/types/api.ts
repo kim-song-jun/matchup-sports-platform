@@ -1061,6 +1061,8 @@ export type V1TeamDetail = {
   trustState?: TrustState | 'none';
   version?: string;
   membersVisibilityEnabled: boolean;
+  /** 팀 기록(팀 전적·선수 기록) 공개. 꺼져 있으면 팀원만 본다. 옛 응답에는 없을 수 있어 비면 공개로 본다. */
+  recordsVisibilityEnabled?: boolean;
   canViewMembers: boolean;
   profile: {
     logoUrl: string | null;
@@ -1271,6 +1273,7 @@ export type V1TeamMutationPayload = {
 export type V1TeamUpdatePayload = V1TeamMutationPayload & {
   version: string;
   membersVisibilityEnabled?: boolean;
+  recordsVisibilityEnabled?: boolean;
 };
 
 export type V1TeamMutationResult = {
@@ -1281,6 +1284,7 @@ export type V1TeamMutationResult = {
   updatedAt?: string;
   version?: string;
   membersVisibilityEnabled?: boolean;
+  recordsVisibilityEnabled?: boolean;
   detailRoute: string;
   manageRoute?: string;
 };

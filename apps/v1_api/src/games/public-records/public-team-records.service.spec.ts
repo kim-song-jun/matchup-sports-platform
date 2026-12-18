@@ -485,3 +485,48 @@ describe('team record corrected cards', () => {
       period: 2, clockMs: 300000, participantName: '김도윤', profileHref: '/users/user-1' })]);
   });
 });
+
+describe('팀 기록 공개 OFF (recordsVisible=false)', () => {
+  function buildHiddenPrisma(membership: { id: string } | null) {
+    const prisma = buildBackfilledGoalPrisma([]) as unknown as {
+      v1Team: { findUnique: jest.Mock };
+      v1TeamMembership?: { findFirst: jest.Mock };
+    };
+    prisma.v1Team.findUnique = jest.fn().mockResolvedValue({ id: 'team-1', name: '서울 유나이티드', recordsVisible: false, profile: null });
+    prisma.v1TeamMembership = { findFirst: jest.fn().mockResolvedValue(membership) };
+    return prisma as unknown as PrismaService & { v1TeamMembership: { findFirst: jest.Mock } };
+  }
+
+  it('비로그인은 TEAM_RECORDS_HIDDEN(403)으로 막고 멤버십 조회도 하지 않는다', async () => {
+    const prisma = buildHiddenPrisma(null);
+    await expect(new PublicTeamRecordsService(prisma).getRecords('team-1', {})).rejects.toMatchObject({
+      status: 403,
+      response: expect.objectContaining({ code: 'TEAM_RECORDS_HIDDEN' }),
+    });
+    expect(prisma.v1TeamMembership.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('로그인했어도 활동 멤버가 아니면 막는다', async () => {
+    const prisma = buildHiddenPrisma(null);
+    await expect(new PublicTeamRecordsService(prisma).getRecords('team-1', {}, 'outsider')).rejects.toMatchObject({
+      response: expect.objectContaining({ code: 'TEAM_RECORDS_HIDDEN' }),
+    });
+    expect(prisma.v1TeamMembership.findFirst).toHaveBeenCalledWith({
+      where: { teamId: 'team-1', userId: 'outsider', status: 'active' },
+      select: { id: true },
+    });
+  });
+
+  it('활동 멤버는 그대로 본다', async () => {
+    const prisma = buildHiddenPrisma({ id: 'membership-1' });
+    const result = await new PublicTeamRecordsService(prisma).getRecords('team-1', {}, 'member-1');
+    expect(result.teamId).toBe('team-1');
+  });
+
+  it('기록 공개가 켜져 있으면(기본값) 누구나 보고 멤버십을 조회하지 않는다', async () => {
+    const prisma = buildHiddenPrisma(null);
+    prisma.v1Team.findUnique = jest.fn().mockResolvedValue({ id: 'team-1', name: '서울 유나이티드', recordsVisible: true, profile: null });
+    await expect(new PublicTeamRecordsService(prisma).getRecords('team-1', {})).resolves.toBeDefined();
+    expect(prisma.v1TeamMembership.findFirst).not.toHaveBeenCalled();
+  });
+});

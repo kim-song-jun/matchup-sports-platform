@@ -1283,6 +1283,7 @@ export function useV1UpdateTeam(teamId: string) {
                 ...current,
                 version: result.version ?? current.version,
                 membersVisibilityEnabled: result.membersVisibilityEnabled ?? variables.membersVisibilityEnabled ?? current.membersVisibilityEnabled,
+                recordsVisibilityEnabled: result.recordsVisibilityEnabled ?? variables.recordsVisibilityEnabled ?? current.recordsVisibilityEnabled,
                 profile: {
                   ...current.profile,
                   logoUrl: variables.logoUrl ?? null,

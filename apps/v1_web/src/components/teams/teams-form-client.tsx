@@ -217,6 +217,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
   const [regionId, setRegionId] = useState('');
   const [joinPolicy, setJoinPolicy] = useState<'approval_required' | 'closed'>('approval_required');
   const [membersVisibilityEnabled, setMembersVisibilityEnabled] = useState(false);
+  const [recordsVisibilityEnabled, setRecordsVisibilityEnabled] = useState(true);
   const [version, setVersion] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
@@ -232,7 +233,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
   const regionOptions = toTeamRegionOptions(regions.data ?? []);
   const nameError = useTeamNameError({ name: draft.name, sportId, regionId }, teamId);
   const updateTeamWithActivityCompatibility = async (
-    payload: V1TeamMutationPayload & { version: string; membersVisibilityEnabled?: boolean },
+    payload: V1TeamMutationPayload & { version: string; membersVisibilityEnabled?: boolean; recordsVisibilityEnabled?: boolean },
     draft: TeamDraft,
   ) => {
     try {
@@ -279,6 +280,8 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
     setRegionId(query.data.region?.regionId ?? '');
     setJoinPolicy(query.data.profile.joinPolicy === 'closed' ? 'closed' : 'approval_required');
     setMembersVisibilityEnabled(query.data.membersVisibilityEnabled);
+    // 옛 응답에는 값이 없다 — 기본값은 공개다.
+    setRecordsVisibilityEnabled(query.data.recordsVisibilityEnabled ?? true);
     setVersion(query.data.version ?? '');
   }, [query.data]);
 
@@ -311,6 +314,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
     regionId,
     joinPolicy,
     membersVisibilityEnabled,
+    recordsVisibilityEnabled,
     minCapacity: query.data.memberCount,
     nameError,
     // query.data는 위 skeleton gate를 통과했으므로 여기서는 항상 정의돼 있다.
@@ -344,7 +348,7 @@ export function TeamEditPageClient({ teamId }: { teamId: string }) {
         payload.maxLevelCode = null;
       }
       submitLockRef.current = true;
-      void updateTeamWithActivityCompatibility({ ...payload, version, membersVisibilityEnabled }, draft)
+      void updateTeamWithActivityCompatibility({ ...payload, version, membersVisibilityEnabled, recordsVisibilityEnabled }, draft)
         .then((result) => router.push(result.detailRoute ?? `/teams/${teamId}`))
         .catch((err) => {
           if (isGloballyHandledError(err)) return;
@@ -425,6 +429,7 @@ function buildModel({
   regionId,
   joinPolicy,
   membersVisibilityEnabled,
+  recordsVisibilityEnabled,
   minCapacity,
   regionPrefilled,
   nameError,
@@ -437,6 +442,7 @@ function buildModel({
   setRegionId,
   setJoinPolicy,
   setMembersVisibilityEnabled,
+  setRecordsVisibilityEnabled,
   onSubmit,
 }: {
   mode: 'create' | 'edit';
@@ -446,6 +452,7 @@ function buildModel({
   regionId: string;
   joinPolicy: 'approval_required' | 'closed';
   membersVisibilityEnabled?: boolean;
+  recordsVisibilityEnabled?: boolean;
   minCapacity?: number;
   regionPrefilled?: boolean;
   nameError?: string;
@@ -458,6 +465,7 @@ function buildModel({
   setRegionId: (regionId: string) => void;
   setJoinPolicy: (joinPolicy: 'approval_required' | 'closed') => void;
   setMembersVisibilityEnabled?: (enabled: boolean) => void;
+  setRecordsVisibilityEnabled?: (enabled: boolean) => void;
   onSubmit: () => void;
 }): TeamFormViewModel {
   const selectedSport = sports.find((sport) => sport.id === sportId);
@@ -474,6 +482,7 @@ function buildModel({
       sports,
       joinPolicy,
       membersVisibilityEnabled,
+      recordsVisibilityEnabled,
       minCapacity,
       regionPrefilled,
       nameError,
@@ -493,6 +502,7 @@ function buildModel({
       },
       onJoinPolicyChange: setJoinPolicy,
       onMembersVisibilityChange: setMembersVisibilityEnabled,
+      onRecordsVisibilityChange: setRecordsVisibilityEnabled,
       uploadImage,
       onSubmit,
       submitting,

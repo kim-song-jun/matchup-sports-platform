@@ -1,5 +1,5 @@
 import { TIME_CORRECTION_ROW_FILTER, foldEventTimeCorrectionsInMatchOrder } from '../core/event-time-corrections';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { resolveResultCardEvents } from '../core/result-card-events';
 import { Prisma } from '@prisma/client';
 import type { V1VisibilityMode } from '@prisma/client';
@@ -115,13 +115,18 @@ type TeamRecordEventRow = {
 export class PublicTeamRecordsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getRecords(teamId: string, query: TeamRecordsQueryDto) {
+  async getRecords(teamId: string, query: TeamRecordsQueryDto, viewerId?: string) {
     const team = await this.prisma.v1Team.findUnique({
       where: { id: teamId },
-      select: { id: true, name: true, profile: { select: { logoUrl: true } } },
+      select: { id: true, name: true, recordsVisible: true, profile: { select: { logoUrl: true } } },
     });
     if (team === null) {
       throw new NotFoundException({ code: 'TEAM_NOT_FOUND', message: 'Team was not found' });
+    }
+    // 팀이 기록 공개를 껐으면 활동 멤버(팀장·매니저·팀원)만 본다. 가려진 팀은 존재 여부도 숨기지 않는다
+    // (팀 상세 자체는 공개라서) — 대신 전용 코드로 거절해 화면이 "팀원에게만 공개돼요" 안내를 띄운다.
+    if (team.recordsVisible === false && !(await this.isActiveMember(teamId, viewerId))) {
+      throw new ForbiddenException({ code: 'TEAM_RECORDS_HIDDEN', message: '기록은 팀원에게만 공개돼요.' });
     }
 
     const limit = query.limit ?? 20;
@@ -270,6 +275,15 @@ export class PublicTeamRecordsService {
    * "그 게임의 현재 공식 리비전"만 센다(취소·구버전 리비전은 시즌 목록에 유령 연도를
    * 남기지 않는다). 내림차순(최신 시즌 먼저) -- 드롭다운 첫 항목이 최근 시즌이 되도록.
    */
+  private async isActiveMember(teamId: string, viewerId: string | undefined): Promise<boolean> {
+    if (!viewerId) return false;
+    const membership = await this.prisma.v1TeamMembership.findFirst({
+      where: { teamId, userId: viewerId, status: 'active' },
+      select: { id: true },
+    });
+    return membership !== null;
+  }
+
   private async fetchAvailableSeasons(teamId: string): Promise<readonly string[]> {
     // finding #21: `played_at`(TIMESTAMP(3), without time zone)에는 UTC 벽시계 값이
     // 그대로 저장된다. 화면(`formatTournamentDateShort`)은 브라우저 로컬(KST)로

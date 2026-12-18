@@ -342,6 +342,41 @@ describe('TeamDetailPageView — 홈·기록·정보 탭', () => {
   });
 });
 
+describe('TeamDetailPageView — 기록 공개 OFF', () => {
+  function lockedModel(canView: boolean): TeamDetailViewModel {
+    const base = getTeamDetailViewModel('default');
+    return { ...base, team: { ...base.team, recordsAccess: { enabled: false, canView } } };
+  }
+
+  it('팀원이 아니면 기록 탭(자물쇠 없이 그대로)을 열 때만 안내가 나오고, 전적 링크는 걸리지 않는다', () => {
+    render(<TeamDetailPageView model={lockedModel(false)} />);
+
+    // 탭 이름에는 아이콘도 안내도 붙지 않는다.
+    const mobile = document.querySelector<HTMLElement>('.tm-team-detail-body')!;
+    const recordsTab = within(mobile).getByRole('tab', { name: '기록' });
+    expect(recordsTab).toHaveAccessibleName('기록');
+    expect(recordsTab.querySelector('svg')).toBeNull();
+    expect(screen.queryByText('기록은 팀원에게만 공개돼요')).toBeNull();
+
+    fireEvent.click(recordsTab);
+    expect(within(mobile).getByText('기록은 팀원에게만 공개돼요')).toBeInTheDocument();
+    expect(within(mobile).getByText('팀에 가입하면 팀 기록과 선수 기록을 볼 수 있어요.')).toBeInTheDocument();
+
+    // 헤더의 "최근 3개월 N경기" 숫자는 그대로 보이지만 전적 화면으로 가는 링크는 아니다.
+    expect(screen.queryAllByRole('link', { name: /팀 전적/ })).toHaveLength(0);
+    expect(screen.getAllByText('최근 3개월').length).toBeGreaterThan(0);
+  });
+
+  it('팀원이면 기록 공개가 꺼져 있어도 평소처럼 보고 전적 링크도 걸린다', () => {
+    render(<TeamDetailPageView model={lockedModel(true)} />);
+
+    const mobile = document.querySelector<HTMLElement>('.tm-team-detail-body')!;
+    fireEvent.click(within(mobile).getByRole('tab', { name: '기록' }));
+    expect(within(mobile).queryByText('기록은 팀원에게만 공개돼요')).toBeNull();
+    expect(screen.getAllByRole('link', { name: /팀 전적/ })[0]).toHaveAttribute('href', '/teams/team-1/records');
+  });
+});
+
 describe('TeamDetailPageView', () => {
   it('preserves line breaks in the team introduction', () => {
     const introduction = '첫 번째 소개\n두 번째 소개';
@@ -370,6 +405,7 @@ describe('TeamDetailPageView', () => {
         county: '성동구',
         level: '초보-중수',
         membersList: [],
+        recordsAccess: { enabled: true, canView: true },
         memberAccess: {
           canView: false,
           enabled: false,
@@ -421,6 +457,7 @@ describe('TeamDetailPageView', () => {
         county: '성동구',
         level: '초보-중수',
         membersList: [],
+        recordsAccess: { enabled: true, canView: true },
         memberAccess: {
           canView: false,
           enabled: false,
@@ -752,6 +789,49 @@ describe('TeamFormPageView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '기본 팀 로고 4' }));
     expect(onFieldChange).toHaveBeenCalledWith('logoUrl', TEAM_LOGO_PRESETS[3]);
+  });
+});
+
+describe('TeamFormPageView — 공개 범위', () => {
+  function editModel(overrides: Partial<NonNullable<TeamFormViewModel['form']>>): TeamFormViewModel {
+    return {
+      mode: 'edit',
+      team: {
+        name: '성수 풋살 크루', logoUrl: null, coverImageUrl: null, sport: '풋살', region: '서울 성동구',
+        description: '', sports: ['풋살'], city: '서울', county: '성동구', level: '', genderRule: '성별 무관',
+        activityDays: [], activityFrequency: '', activityTimeSlots: [], activityTypes: [], activityMemo: '', capacity: 12,
+      },
+      form: {
+        sportId: 'sport-1', regionId: 'region-1', regions: [{ id: 'region-1', name: '서울 성동구' }],
+        sports: [{ id: 'sport-1', name: '풋살' }], joinPolicy: 'approval_required', onFieldChange: vi.fn(),
+        onSportChange: vi.fn(), onRegionChange: vi.fn(), onJoinPolicyChange: vi.fn(), onSubmit: vi.fn(),
+        ...overrides,
+      },
+    };
+  }
+
+  it('공개 범위 카드에 기록 공개와 멤버 목록 공개 스위치가 함께 있고, 홈·정보는 항상 공개라 스위치가 없다', () => {
+    rtlRender(<TeamFormPageView model={editModel({ recordsVisibilityEnabled: true, membersVisibilityEnabled: false })} teamId="team-1" />);
+
+    expect(screen.getByText('공개 범위')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: '기록 공개' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: '멤버 목록 공개' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('switch', { name: /홈|정보/ })).toBeNull();
+  });
+
+  it('기록 공개 스위치를 누르면 반대 값으로 알려 주고, 값이 비어 있으면 켜짐으로 읽는다', () => {
+    const onRecordsVisibilityChange = vi.fn();
+    const { unmount } = rtlRender(
+      <TeamFormPageView model={editModel({ recordsVisibilityEnabled: true, onRecordsVisibilityChange })} teamId="team-1" />,
+    );
+    fireEvent.click(screen.getByRole('switch', { name: '기록 공개' }));
+    expect(onRecordsVisibilityChange).toHaveBeenLastCalledWith(false);
+    unmount();
+
+    rtlRender(<TeamFormPageView model={editModel({ recordsVisibilityEnabled: false, onRecordsVisibilityChange })} teamId="team-1" />);
+    expect(screen.getByRole('switch', { name: '기록 공개' })).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('switch', { name: '기록 공개' }));
+    expect(onRecordsVisibilityChange).toHaveBeenLastCalledWith(true);
   });
 });
 

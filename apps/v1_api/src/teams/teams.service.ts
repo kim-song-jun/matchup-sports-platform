@@ -311,6 +311,7 @@ export class TeamsService {
         profileImageUrl: team.ownerUser.profile?.profileImageUrl ?? null,
       },
       membersVisibilityEnabled: team.membersVisible,
+      recordsVisibilityEnabled: team.recordsVisible,
       canViewMembers,
       // teamInclude()의 memberships where절은 로그인 사용자의 viewer.role/joinState 계산을 위해
       // "status: active OR userId: 현재 사용자"로 본인의 비활성(탈퇴·추방) 멤버십도 함께 내려준다.
@@ -479,6 +480,7 @@ export class TeamsService {
           name: dto.name,
           joinPolicy: dto.joinPolicy,
           membersVisible: dto.membersVisibilityEnabled ?? team.membersVisible,
+          recordsVisible: dto.recordsVisibilityEnabled ?? team.recordsVisible,
         },
       });
 
@@ -555,6 +557,20 @@ export class TeamsService {
         });
       }
 
+      if (team.recordsVisible !== (dto.recordsVisibilityEnabled ?? team.recordsVisible)) {
+        await tx.v1StatusChangeLog.create({
+          data: {
+            targetType: 'team',
+            targetId: team.id,
+            fromStatus: team.recordsVisible ? 'records_visible' : 'records_hidden',
+            toStatus: dto.recordsVisibilityEnabled ? 'records_visible' : 'records_hidden',
+            actorType: 'user',
+            actorUserId: user.id,
+            reason: `records_visibility_changed_by_${membership.role}`,
+          },
+        });
+      }
+
       return nextTeam;
     });
 
@@ -563,6 +579,7 @@ export class TeamsService {
       updatedAt: updated.updatedAt,
       version: updated.updatedAt.toISOString(),
       membersVisibilityEnabled: updated.membersVisible,
+      recordsVisibilityEnabled: updated.recordsVisible,
       detailRoute: `/teams/${updated.id}`,
     };
   }

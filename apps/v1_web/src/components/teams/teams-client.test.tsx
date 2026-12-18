@@ -606,6 +606,26 @@ describe('TeamDetailPageClient — 주요 멤버 미리보기', () => {
     expect(fab).toHaveClass('tm-hide-desktop');
   });
 
+  // 2026-12-18: 팀이 기록 공개를 끄면 팀원만 본다. 서버 값(recordsVisibilityEnabled)과 보는 사람의 역할로 화면을 가른다.
+  it.each([
+    ['none', false, true],
+    ['member', false, false],
+    ['none', true, false],
+  ])('기록 공개 OFF 화면 — 역할 %s, 공개 켬=%s → 안내 %s', async (role, enabled, locked) => {
+    const user = userEvent.setup();
+    teamApiMocks.useV1AuthMe.mockReturnValue({ data: { user: { id: 'fixture-viewer', email: null, onboardingStatus: 'complete' }, profile: { displayName: '합성 팀원' } }, isPending: false, isFetching: false, isError: false });
+    teamApiMocks.useV1TeamJoinEligibility.mockReturnValue({ data: { eligible: false, joinState: role === 'none' ? 'none' : 'member', message: '' } });
+    teamApiMocks.useV1TeamDetail.mockReturnValue({ data: {
+      ...baseTeamDetail({ recordsVisibilityEnabled: enabled }),
+      viewer: { role, membershipId: role === 'none' ? null : 'fixture-membership', joinState: role === 'none' ? 'none' : 'member',
+        canRequestJoin: false, disabledReason: null, manageRoute: null },
+    }, isError: false });
+    render(<TeamDetailPageClient teamId="team-1" />);
+    const block = document.querySelector<HTMLElement>('.tm-team-detail-body.tm-hide-desktop')!;
+    await user.click(within(block).getByRole('tab', { name: '기록' }));
+    expect(Boolean(within(block).queryByText('기록은 팀원에게만 공개돼요'))).toBe(locked);
+  });
+
   it('회원 탭을 누르면 그 탭 내용으로 바뀌고 주소에 탭을 남긴다', async () => {
     const user = userEvent.setup();
     const replaceState = vi.spyOn(window.history, 'replaceState');

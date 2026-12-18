@@ -577,6 +577,11 @@ function ActiveTeamDetailPageClient({ teamId, seed }: { teamId: string; seed?: V
         role: teamRoleLabel(member.role) ?? '멤버',
         profileHref: `/users/${member.userId}`,
       })),
+      // 팀이 기록 공개를 껐으면(false) 활동 멤버만 본다. 값이 없는 옛 응답은 공개로 본다.
+      recordsAccess: {
+        enabled: query.data.recordsVisibilityEnabled !== false,
+        canView: query.data.recordsVisibilityEnabled !== false || isTeamMemberRole(query.data.viewer.role),
+      },
       memberAccess: {
         canView: canViewMembers,
         enabled: query.data.membersVisibilityEnabled,

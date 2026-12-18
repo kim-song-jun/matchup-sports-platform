@@ -152,7 +152,7 @@ const SCHEDULE_ERROR_MESSAGES: Record<string, string> = {
   SCHEDULE_TERMINAL: '이미 종료된 일정이에요. 새로고침 후 확인해 주세요.',
   SCHEDULE_NOT_ACTIVE: '지금은 참석 여부를 바꿀 수 없는 일정이에요.',
   SCHEDULE_NOT_YET_ENDED: '아직 끝나지 않은 일정이에요. 종료 시각 이후에 완료 처리할 수 있어요.',
-  RSVP_DEADLINE_PASSED: '참석 신청 마감 시간이 지났어요.',
+  RSVP_DEADLINE_PASSED: '투표 마감 시간이 지났어요.',
   NOT_FOUND_OR_ARCHIVED: '일정을 찾을 수 없어요. 삭제됐거나 접근 권한이 없을 수 있어요.',
   PERMISSION_DENIED: '이 작업을 수행할 권한이 없어요.',
   GUEST_RECRUITMENT_NOT_FOUND: '용병 모집 정보를 찾을 수 없어요.',
@@ -274,7 +274,7 @@ export function scheduleRsvpDeadlineLabel(rsvpDeadlineAt: string | null): string
 export function attendanceLockedReason(state: V1ScheduleState, rsvpDeadlinePassed: boolean): string | null {
   if (state === 'CANCELLED') return '취소된 일정이라 참석 여부를 바꿀 수 없어요.';
   if (state !== 'SCHEDULED') return '이미 종료된 일정이라 참석 여부를 바꿀 수 없어요.';
-  return rsvpDeadlinePassed ? '참석 신청 마감 시간이 지났어요.' : null;
+  return rsvpDeadlinePassed ? '투표 마감 시간이 지났어요.' : null;
 }
 
 export function isDeadlinePassed(deadline: string | null): boolean {

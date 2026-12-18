@@ -783,7 +783,7 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   phone_released_by_operator: '운영자가 이 계정의 휴대폰 번호를 해제했어요. 계정은 그대로이고, 휴대폰 번호를 다시 인증해 주세요.',
   email_changed: '이메일이 {name}(으)로 바뀌었어요. 본인이 아니라면 고객센터로 문의해 주세요.',
   team_dissolved: '지난 기록은 그대로 남아요.',
-  schedule_rsvp_deadline_reminder: 'RSVP 마감 전에 참석 여부를 남겨주세요.',
+  schedule_rsvp_deadline_reminder: '투표 마감 전에 참석 여부를 남겨주세요.',
   schedule_guest_recruitment_close_reminder: '모집 마감 전에 신청 현황을 확인해 주세요.',
   league_fixture_scheduled: '리그 대진 일정을 확인해 주세요.',
   league_fixture_cancelled: '취소된 대진을 확인해 주세요.',

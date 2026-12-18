@@ -335,7 +335,7 @@ describe('attendanceLockedReason', () => {
 
   it('완료된 일정은 종료, 예정된 일정은 마감 여부로만 갈린다', () => {
     expect(attendanceLockedReason('COMPLETED', false)).toBe('이미 종료된 일정이라 참석 여부를 바꿀 수 없어요.');
-    expect(attendanceLockedReason('SCHEDULED', true)).toBe('참석 신청 마감 시간이 지났어요.');
+    expect(attendanceLockedReason('SCHEDULED', true)).toBe('투표 마감 시간이 지났어요.');
     expect(attendanceLockedReason('SCHEDULED', false)).toBeNull();
   });
 });

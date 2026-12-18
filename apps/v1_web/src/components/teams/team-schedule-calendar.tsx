@@ -755,7 +755,7 @@ function RsvpClosedNote() {
   return (
     <div className="tm-team-cal-row-status">
       <span className="tm-text-caption" style={{ fontWeight: 700 }}>응답 마감</span>
-      <span className="tm-text-caption">참석 신청 마감이 지났어요</span>
+      <span className="tm-text-caption">투표 마감이 지났어요</span>
     </div>
   );
 }

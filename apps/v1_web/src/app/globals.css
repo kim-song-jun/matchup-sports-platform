@@ -13361,58 +13361,61 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
   color: var(--blue700);
 }
 
-/* 일정 만들기·고치기 공개 범위 — 공개 / 팀 내 공개 / 비공개 라디오 카드(2026-12-18 팀 상세 개편). */
-.tm-schedule-visibility-list {
-  display: grid;
-  gap: var(--spacing-3);
+/* 일정 만들기·고치기 폼 — 입력칸 사이 간격은 .tm-create-field 의 위쪽 여백(24px)을 이 폼에서만 걷고 gap 으로 준다. */
+.tm-schedule-form .tm-create-field {
+  margin-top: 0;
 }
 
-.tm-schedule-visibility-option {
+/* 공개 범위 — 공개 / 팀 내 공개 / 비공개를 입력칸처럼 보여 주고, 누르면 바텀시트에서 고른다. */
+.tm-schedule-visibility-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  margin-top: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-schedule-visibility-trigger:focus-visible {
+  border-color: var(--input-border-focus);
+  box-shadow: 0 0 0 3px var(--blue50);
+}
+
+.tm-schedule-visibility-help {
+  margin-top: 8px;
+  color: var(--text-muted);
+}
+
+.tm-schedule-visibility-choice {
   display: flex;
   align-items: flex-start;
   gap: var(--spacing-3);
+  width: 100%;
   min-height: 44px;
-  padding: var(--spacing-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-container);
-  background: var(--bg);
+  padding: var(--spacing-4) var(--spacing-1);
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
 }
 
-.tm-schedule-visibility-option.is-selected {
-  border-color: var(--blue500);
-  background: var(--blue50);
+.tm-schedule-visibility-choice:first-child {
+  border-top: 0;
 }
 
-.tm-schedule-visibility-option:focus-visible {
+.tm-schedule-visibility-choice:focus-visible {
   outline: 2px solid var(--blue500);
   outline-offset: 2px;
 }
 
-.tm-schedule-visibility-dot {
-  position: relative;
+.tm-schedule-visibility-choice-check {
   flex: none;
-  width: 20px;
-  height: 20px;
-  margin-top: 2px;
-  border: 2px solid var(--grey300);
-  border-radius: var(--radius-circle);
-}
-
-.tm-schedule-visibility-option.is-selected .tm-schedule-visibility-dot {
-  border-color: var(--blue500);
-}
-
-.tm-schedule-visibility-option.is-selected .tm-schedule-visibility-dot::after {
-  content: '';
-  position: absolute;
-  inset: 3px;
-  border-radius: var(--radius-circle);
-  background: var(--blue500);
+  margin: 2px 0 0 auto;
+  color: var(--blue500);
 }
 
 .tm-schedule-visibility-text {

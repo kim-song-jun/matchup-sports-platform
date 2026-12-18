@@ -95,11 +95,12 @@ describe('모집 카드 모델', () => {
       daysLeft: 23,
       endingSoon: false,
       note: '평일 저녁에 같이 뛸 아라 구해요',
+      message: '평일 저녁에 같이 뛸 아라 구해요',
     });
     const soon = toRecruitingCard(recruitingTeam({
       recruitment: { positions: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-10T03:00:00.000Z', myPositionMatch: false },
     }), SPORTS, NOW);
-    expect(soon).toMatchObject({ positionsLabel: '포지션 무관', daysLeft: 3, endingSoon: true, note: '강서구 평일 풋살 팀이에요', myPosition: false });
+    expect(soon).toMatchObject({ positionsLabel: '포지션 무관', daysLeft: 3, endingSoon: true, note: '강서구 평일 풋살 팀이에요', message: '', myPosition: false });
     expect(toRecruitingCard(recruitingTeam({ recruitment: null }), SPORTS, NOW)).toBeNull();
     expect(recruitingSeekingText('아라·피보')).toBe('아라·피보 구해요');
     expect(recruitingSeekingText('포지션 무관')).toBe('포지션 무관');
@@ -139,8 +140,8 @@ describe('모집 카드 화면', () => {
     expect(within(teamLink).getByText('내 포지션 추천')).toHaveClass('sr-only');
     expect(within(teamLink).getByText('추천').parentElement).toHaveClass('tm-badge-green');
     expect(within(teamLink).getByText('아라·피보')).toBeInTheDocument();
-    // 타일에는 한 줄 소개를 싣지 않고(목록에서 본다), 마감이 넉넉하면(23일) D-N 도 달지 않는다.
-    expect(teamLink).not.toHaveTextContent('평일 저녁에 같이 뛸 아라 구해요');
+    // 타일에는 팀장이 적은 모집 설명을 싣고, 마감이 넉넉하면(23일) D-N 은 달지 않는다.
+    expect(within(teamLink).getByText('평일 저녁에 같이 뛸 아라 구해요')).toHaveClass('tm-recruit-tile-message');
     expect(teamLink).not.toHaveTextContent(/D-\d/);
     expect(teamLink).not.toHaveTextContent('일 남음');
   });
@@ -160,20 +161,20 @@ describe('모집 카드 화면', () => {
     expect(screen.getByRole('link', { name: /여드레남음/ })).not.toHaveTextContent(/D-\d/);
   });
 
-  it('가로 줄 타일 윗부분에 팀 로고를 흐리게 깔고, 로고가 없으면 팀 기본 로고를 깐다(낭독기에는 숨김)', () => {
-    const base = toRecruitingCard(recruitingTeam(), SPORTS, NOW)!;
-    const cards = [
-      { ...base, id: 'team-logo', name: '로고있음', logoUrl: 'https://cdn.example.com/team-logo.png' },
-      { ...base, id: 'team-preset', name: '로고없음', logoUrl: null },
-    ];
-    const { container } = render(<TeamRecruitingStrip strip={{ total: 2, cards, moreHref: '/teams/recruiting' }} />);
-    const washes = container.querySelectorAll('.tm-recruit-tile-wash');
-    expect(washes).toHaveLength(2);
-    washes.forEach((wash) => expect(wash).toHaveAttribute('aria-hidden', 'true'));
-    const saved = within(screen.getByRole('link', { name: /로고있음/ })).getByText('', { selector: '.tm-recruit-tile-wash-img' });
-    expect(saved.style.backgroundImage).toContain('team-logo.png');
-    const preset = within(screen.getByRole('link', { name: /로고없음/ })).getByText('', { selector: '.tm-recruit-tile-wash-img' });
-    expect(preset.style.backgroundImage).toMatch(/url\(/);
+  it('가로 줄 타일은 팀장이 적은 모집 설명만 보여 주고, 없으면 팀 소개로 채우지 않는다(로고 번짐 없음)', () => {
+    const withMessage = toRecruitingCard(recruitingTeam({ id: 'team-msg', teamId: 'team-msg', name: '설명있음' }), SPORTS, NOW)!;
+    const withoutMessage = toRecruitingCard(recruitingTeam({
+      id: 'team-none', teamId: 'team-none', name: '설명없음',
+      recruitment: { positions: ['ala'], message: '  ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', myPositionMatch: false },
+    }), SPORTS, NOW)!;
+    expect(withoutMessage.message).toBe('');
+    const { container } = render(<TeamRecruitingStrip strip={{ total: 2, cards: [withMessage, withoutMessage], moreHref: '/teams/recruiting' }} />);
+    const shown = within(screen.getByRole('link', { name: /설명있음/ })).getByText('평일 저녁에 같이 뛸 아라 구해요');
+    expect(shown).toHaveClass('tm-recruit-tile-message');
+    const empty = screen.getByRole('link', { name: /설명없음/ });
+    expect(empty.querySelector('.tm-recruit-tile-message')).toBeNull();
+    expect(empty).not.toHaveTextContent('강서구 평일 풋살 팀이에요');
+    expect(container.querySelector('.tm-recruit-tile-wash')).toBeNull();
   });
 
   it('팀 상세 카드는 남은 날·포지션·한 줄 소개를 보여 준다', () => {

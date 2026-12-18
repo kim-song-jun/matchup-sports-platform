@@ -5337,10 +5337,6 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 }
 
 .tm-recruit-tile {
-  /* 번짐 배경의 아래 끝이 타일 면 색으로 이어지게 면 색을 변수로 둔다(호버 때 같이 바뀐다). */
-  --tm-recruit-tile-surface: var(--card-surface);
-  position: relative;
-  overflow: hidden;
   flex: 0 0 136px;
   box-sizing: border-box;
   display: flex;
@@ -5350,7 +5346,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   padding: 12px;
   border: 1px solid var(--card-border);
   border-radius: var(--radius-container);
-  background: var(--tm-recruit-tile-surface);
+  background: var(--card-surface);
   color: inherit;
   text-decoration: none;
   transition: background-color 0.12s, border-color 0.12s;
@@ -5358,43 +5354,9 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
 
 @media (hover: hover) {
   .tm-recruit-tile:hover {
-    --tm-recruit-tile-surface: var(--blue50);
+    background: var(--blue50);
     border-color: var(--blue100);
   }
-}
-
-/* 윗부분 60px 에 팀 로고를 크게 흐리게 깔고 아래로 타일 면 색에 번진다(2026-12-17 사용자 선택 A안).
- * 로고가 없으면 그리지 않는다. 글자·로고는 아래에서 position: relative 를 줘 문서 순서로 번짐 위에 그린다 —
- * z-index 는 쓰지 않는다(팀 상세 헤더 .tm-team-profile-main 과 같은 방식). */
-.tm-recruit-tile-wash {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 60px;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.tm-recruit-tile-wash-img {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: center;
-  filter: blur(18px) saturate(1.4);
-  opacity: 0.55;
-  transform: scale(1.6);
-}
-
-.tm-recruit-tile-wash::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to bottom, transparent 30%, var(--tm-recruit-tile-surface) 100%);
-}
-
-.tm-recruit-tile-top,
-.tm-recruit-tile-name,
-.tm-recruit-tile-pos {
-  position: relative;
 }
 
 .tm-recruit-tile-top {
@@ -5429,7 +5391,21 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   color: var(--text-strong);
 }
 
+/* 팀장이 모집을 켤 때 적은 설명 — 두 줄까지, 낱말 중간에서 끊지 않는다. */
+.tm-recruit-tile-message {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 4px 0 8px;
+  color: var(--text-body);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* 구하는 포지션 줄은 타일 맨 아래에 맞춘다 — 설명이 없거나 한 줄인 타일도 줄 높이가 같다. */
 .tm-recruit-tile-pos {
+  margin-top: auto;
   display: flex;
   align-items: center;
   gap: 4px;

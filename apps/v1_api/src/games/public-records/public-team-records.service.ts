@@ -142,11 +142,20 @@ export class PublicTeamRecordsService {
     // `availableSeasons`도 같은 이유로 `season`/`type` 둘 다와 무관하게 항상 팀
     // 전체 기준이다 -- 한 시즌을 고른 상태에서 드롭다운을 다시 열어도 선택지 자체가
     // 줄어들면 안 된다(그 시즌만 있는 것처럼 보이는 함정).
-    const [rawFacts, summary, availableSeasons] = await Promise.all([
+    //
+    // `seasonCounts`는 같은 시즌 목록에 시즌별 경기 수를 붙인 것이다(기록 탭의 시즌 고르기가 줄마다 경기 수를
+    // 보여 준다). 고르는 중에 구분을 바꿔도 다시 조회하지 않도록 종류별 수도 함께 준다.
+    const [rawFacts, summary, seasonRows] = await Promise.all([
       this.fetchRawFacts(teamId, limit, cursor, seasonRange, query.type),
       this.fetchSummary(teamId, seasonRange),
       this.fetchAvailableSeasons(teamId),
     ]);
+    const availableSeasons = seasonRows.map((row) => row.season);
+    const seasonCounts = seasonRows.map((row) => ({
+      season: row.season,
+      played: row.tournament + row.league + row.friendly,
+      byType: { tournament: row.tournament, league: row.league, friendly: row.friendly },
+    }));
 
     const hasMore = rawFacts.length > limit;
     const pageRows = rawFacts.slice(0, limit);
@@ -264,6 +273,7 @@ export class PublicTeamRecordsService {
       teamLogoUrl: team.profile?.logoUrl ?? null,
       summary,
       availableSeasons,
+      seasonCounts,
       items,
       nextCursor,
     };
@@ -284,15 +294,23 @@ export class PublicTeamRecordsService {
     return membership !== null;
   }
 
-  private async fetchAvailableSeasons(teamId: string): Promise<readonly string[]> {
+  private async fetchAvailableSeasons(teamId: string): Promise<readonly SeasonCountRow[]> {
     // finding #21: `played_at`(TIMESTAMP(3), without time zone)에는 UTC 벽시계 값이
     // 그대로 저장된다. 화면(`formatTournamentDateShort`)은 브라우저 로컬(KST)로
     // 날짜를 렌더하므로, 연도 집계도 KST 캘린더 연도 기준이어야 화면에서 보는
     // 날짜와 시즌 드롭다운이 어긋나지 않는다. `AT TIME ZONE 'UTC'`로 저장된 값을
     // 먼저 진짜 UTC 인스턴트로 인식시킨 뒤 `AT TIME ZONE 'Asia/Seoul'`로 KST
     // 벽시계 값으로 변환한다(Postgres의 이중 AT TIME ZONE 관용구).
-    const rows = await this.prisma.$queryRaw<{ readonly season: string }[]>(Prisma.sql`
-      SELECT DISTINCT to_char(trf.played_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Seoul', 'YYYY') AS season
+    //
+    // 시즌별 경기 수(종류별)도 같은 쿼리에서 센다. 수는 요약(`fetchSummary`)의 경기 수와 같은 기준이어야
+    // 시즌을 고른 뒤 요약 카드의 '경기'와 시즌 목록의 숫자가 맞는다 — 그래서 결과 비공개(STATUS_ONLY) 경기는
+    // 시즌 후보에는 남기되(목록 본문에 보이므로) 수에서는 뺀다. 종류 판정은 fetchSummary 와 같은 우선순위(대회 먼저).
+    const rows = await this.prisma.$queryRaw<SeasonCountRow[]>(Prisma.sql`
+      SELECT
+        to_char(trf.played_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Seoul', 'YYYY') AS season,
+        COUNT(*) FILTER (WHERE vp.mode IN ('LIVE', 'OFFICIAL_ONLY') AND trf.tournament_id IS NOT NULL)::int AS tournament,
+        COUNT(*) FILTER (WHERE vp.mode IN ('LIVE', 'OFFICIAL_ONLY') AND trf.tournament_id IS NULL AND tm.league_id IS NOT NULL)::int AS league,
+        COUNT(*) FILTER (WHERE vp.mode IN ('LIVE', 'OFFICIAL_ONLY') AND trf.tournament_id IS NULL AND tm.league_id IS NULL)::int AS friendly
       FROM v1_team_record_facts trf
       INNER JOIN v1_games g ON g.id = trf.game_id AND g.current_official_revision_id = trf.revision_id
       -- 목록 본문은 hidden 경기를 통째로 빼는데(위 visibleRows) 시즌 후보만 빼지 않으면,
@@ -307,9 +325,10 @@ export class PublicTeamRecordsService {
       LEFT JOIN v1_team_matches tm ON tm.id = g.team_match_id
       WHERE trf.team_id = ${teamId}
         AND ${publicCompetitionTeamMatchSql('tm')}
+      GROUP BY season
       ORDER BY season DESC
     `);
-    return rows.map((row) => row.season);
+    return rows;
   }
 
   private async fetchRawFacts(
@@ -656,6 +675,14 @@ export class PublicTeamRecordsService {
   }
 
 }
+
+/** 시즌 하나와 그 시즌의 공개·공식 경기 수(종류별). `fetchAvailableSeasons` 한 줄. */
+type SeasonCountRow = {
+  readonly season: string;
+  readonly tournament: number;
+  readonly league: number;
+  readonly friendly: number;
+};
 
 /** `fetchSummary`의 승-무-패-득실 한 구간. 전체 요약과 `byType`의 각 항목이 공유하는 모양. */
 type TeamRecordSummaryTotals = {

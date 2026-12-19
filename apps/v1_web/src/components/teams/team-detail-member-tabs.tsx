@@ -12,10 +12,10 @@ import { ChevronRightIcon } from '@/components/v1-ui/icons';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
-import type { TeamRecordTypeFilter } from '@/components/public-game-records/types';
-import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import type { TeamRecordSeasonCount, TeamRecordTypeFilter } from '@/components/public-game-records/types';
 import { TeamParticipationSkeleton } from './team-detail-profile';
-import { TeamPlayerRecordsSection, type TeamPlayerSortKey } from './team-player-records';
+import { TeamHallOfFame } from './team-player-records';
+import { TeamRecordsFilterBar, type TeamRecordFilterValue } from './team-records-filter';
 import { TEAM_RECORDS_HIDDEN_CODE, TeamRecordsLocked } from './team-records-locked';
 
 /**
@@ -200,8 +200,9 @@ function teamRecordsHref(teamId: string, type: TeamRecordTypeFilter, season: str
 }
 
 /**
- * 기록 탭 — [팀 기록 | 선수 기록] 전환(2026-12-05 A안). 팀 기록은 팀 전적 화면(/teams/:id/records)과 같은 내용을 경기 5개까지만 미리 보여 준다. 종류·시즌 고르기는
- * 이 탭 안에서만 바꾸고 팀 상세 주소에는 남기지 않는다(주소에는 탭만 둔다). 나머지는 '전체 보기'로 전적 화면에서 본다.
+ * 기록 탭(2026-12-19 사용자 확정) — 필터 한 줄 → 요약 → 명예의 전당(득점왕·도움왕·철강왕) → 경기 기록 5개 → 전체 보기.
+ * 예전 [팀 기록 | 선수 기록] 전환은 없앴다. 구분·시즌은 필터 버튼의 시트에서 고르고 이 탭 안에서만 바꾼다(팀 상세 주소에는
+ * 탭만 둔다). 명예의 전당도 같은 필터를 따른다. 나머지 경기는 '전체 보기'로 팀 전적 화면에서 본다.
  */
 export function TeamRecordsTab({ teamId, locked = false }: { teamId: string; locked?: boolean }) {
   // 팀이 기록 공개를 껐고 보는 사람이 팀원이 아니면 조회 자체를 하지 않는다(서버도 같은 이유로 막는다).
@@ -210,71 +211,46 @@ export function TeamRecordsTab({ teamId, locked = false }: { teamId: string; loc
 }
 
 function TeamRecordsTabBody({ teamId }: { teamId: string }) {
-  const [view, setView] = useState<'team' | 'players'>('team');
-  const [type, setType] = useState<TeamRecordTypeFilter>('all');
-  const [season, setSeason] = useState<string | undefined>(undefined);
-  // 선수 기록의 정렬은 여기서 들고 있는다 — 선수 기록 부분이 다시 그려져도(필터 변경 등) 고른 순서가 남는다.
-  const [playerSort, setPlayerSort] = useState<TeamPlayerSortKey>('goals');
+  const [filter, setFilter] = useState<TeamRecordFilterValue>({ type: 'all', season: undefined });
   const { data, isPending, isError, error, refetch, hasNextPage } =
-    usePublicTeamRecords(teamId, season, type === 'all' ? undefined : type);
+    usePublicTeamRecords(teamId, filter.season, filter.type === 'all' ? undefined : filter.type);
   const firstPage = data?.pages[0];
-  // 시즌 선택지는 팀 전적 응답에서 오는데 필터를 바꾸면 그 조회가 새로 시작된다. 마지막으로 받은 목록을 들고 있어
-  // 다시 불러오는 동안에도(또는 실패해도) 선수 기록의 시즌 고르기가 비지 않게 한다. 목록은 필터와 무관한 팀 전체 기준이다.
-  const [availableSeasons, setAvailableSeasons] = useState<readonly string[]>([]);
+  // 시즌 목록은 팀 전적 응답에서 오는데 필터를 바꾸면 그 조회가 새로 시작된다. 마지막으로 받은 목록을 들고 있어
+  // 다시 불러오는 동안에도(또는 실패해도) 필터 시트의 시즌 목록이 비지 않게 한다. 목록은 필터와 무관한 팀 전체 기준이다.
+  const [seasons, setSeasons] = useState<{ list: readonly string[]; counts?: readonly TeamRecordSeasonCount[] }>({ list: [] });
   const latestSeasons = firstPage?.availableSeasons;
+  const latestCounts = firstPage?.seasonCounts;
   useEffect(() => {
-    if (latestSeasons) setAvailableSeasons(latestSeasons);
-  }, [latestSeasons]);
+    if (latestSeasons) setSeasons({ list: latestSeasons, counts: latestCounts });
+  }, [latestSeasons, latestCounts]);
 
   // 화면은 팀원이 아니라고 봤는데 서버가 막은 경우(세션 만료·늦은 갱신)에도 같은 안내를 보인다.
   if (isError && extractErrorCode(error) === TEAM_RECORDS_HIDDEN_CODE) return <TeamRecordsLocked />;
 
-  let teamView: ReactNode;
-  if (isPending) teamView = <TeamParticipationSkeleton label="팀 기록 불러오는 중" />;
+  let content: ReactNode;
+  if (isPending) content = <TeamParticipationSkeleton label="팀 기록 불러오는 중" />;
   else if (isError || !firstPage) {
-    teamView = <ErrorState message={extractErrorMessage(error, '팀 기록을 불러오지 못했어요.')} onRetry={() => void refetch()} />;
+    content = <ErrorState message={extractErrorMessage(error, '팀 기록을 불러오지 못했어요.')} onRetry={() => void refetch()} />;
   } else {
-    teamView = (
+    content = (
       <TeamRecordsContent
         data={{ ...firstPage, items: data.pages.flatMap((page) => page.items) }}
         hasNextPage={hasNextPage}
         previewLimit={TEAM_RECORDS_TAB_PREVIEW_LIMIT}
-        viewAllHref={teamRecordsHref(teamId, type, season)}
-        activeType={type}
-        onChangeType={setType}
-        activeSeason={season}
-        onChangeSeason={setSeason}
+        viewAllHref={teamRecordsHref(teamId, filter.type, filter.season)}
+        activeType={filter.type}
+        afterSummary={<TeamHallOfFame teamId={teamId} filter={filter} />}
       />
     );
   }
 
   return (
     <div className="tm-team-detail-records">
-      {/* 팀 기록·선수 기록 전환(2026-12-05 A안). 구분·시즌은 두 화면이 함께 쓴다 — 오가도 고른 값이 그대로다.
-          팀 전적 조회의 로딩·오류는 팀 기록 쪽에만 보인다 — 선수 기록은 자기 조회로 따로 그린다. */}
-      <div className="tm-team-records-view">
-        <SegmentedTabs
-          items={[{ id: 'team', label: '팀 기록' }, { id: 'players', label: '선수 기록' }]}
-          activeId={view}
-          onSelect={(id) => setView(id === 'players' ? 'players' : 'team')}
-          ariaLabel="기록 보기"
-          role="tablist"
-        />
+      {/* 필터는 조회 중에도 그대로 둔다 — 고른 값을 바꾸는 동안 버튼이 사라졌다 나타나지 않게. */}
+      <div className="tm-team-records-filter-row">
+        <TeamRecordsFilterBar value={filter} onChange={setFilter} seasons={seasons.list} seasonCounts={seasons.counts} />
       </div>
-      {view === 'players' ? (
-        <TeamPlayerRecordsSection
-          teamId={teamId}
-          type={type}
-          onChangeType={setType}
-          season={season}
-          onChangeSeason={setSeason}
-          availableSeasons={availableSeasons}
-          sort={playerSort}
-          onChangeSort={setPlayerSort}
-        />
-      ) : (
-        teamView
-      )}
+      {content}
     </div>
   );
 }

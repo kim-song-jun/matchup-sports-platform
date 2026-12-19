@@ -67,7 +67,7 @@ function buildBackfilledGoalPrisma(goalEvents: unknown[] | null, resultParticipa
       .mockResolvedValueOnce([
         { category: 'tournament', played: 1, won: 1, drawn: 0, lost: 0, goalsFor: 1, goalsAgainst: 0 },
       ])
-      .mockResolvedValueOnce([{ season: '2026' }]),
+      .mockResolvedValueOnce([{ season: '2026', tournament: 1, league: 0, friendly: 0 }]),
   } as unknown as PrismaService;
   return prisma;
 }
@@ -112,7 +112,7 @@ describe('PublicTeamRecordsService', () => {
       .mockResolvedValueOnce([
         { category: 'tournament', played: 1, won: 1, drawn: 0, lost: 0, goalsFor: 2, goalsAgainst: 1 },
       ])
-      .mockResolvedValueOnce([{ season: '2026' }]);
+      .mockResolvedValueOnce([{ season: '2026', tournament: 1, league: 0, friendly: 0 }]);
     const prisma = {
       // 공개 가시성 판정(PUBLIC_LIVE 플래그)을 서비스가 조회한다 — 같은 디렉터리의
       // public-tournament-records 계열 스펙과 같은 모킹 관례를 따른다.
@@ -167,6 +167,15 @@ describe('PublicTeamRecordsService', () => {
     // 시즌 드롭다운 선택지는 하드코딩된 연도 목록이 아니라 이 팀 전용 3번째 $queryRaw
     // 결과를 그대로 반영해야 한다.
     expect(result.availableSeasons).toEqual(['2026']);
+    // 시즌 목록 줄마다 보이는 경기 수 — 같은 쿼리의 종류별 수를 합쳐 전체 수를 만든다.
+    expect(result.seasonCounts).toEqual([
+      { season: '2026', played: 1, byType: { tournament: 1, league: 0, friendly: 0 } },
+    ]);
+    const seasonSql = (queryRaw.mock.calls[2]?.[0] as { strings?: readonly string[] }).strings?.join(' ');
+    // 수는 요약과 같은 기준(결과 비공개 제외)이어야 하고, 시즌 후보 자체는 결과 비공개 경기도 남긴다.
+    expect(seasonSql).toContain("COUNT(*) FILTER (WHERE vp.mode IN ('LIVE', 'OFFICIAL_ONLY')");
+    expect(seasonSql).toContain("vp.mode IN ('LIVE', 'STATUS_ONLY', 'OFFICIAL_ONLY')");
+    expect(seasonSql).toContain('GROUP BY season');
     // 전체 요약 + 종류별 구간 집계가 한 그룹 쿼리 결과에서 함께 나온다 -- tournament
     // 카테고리 1건만 있었으니 league/friendly 는 0으로 채워져야 한다(값을 지어내지 않는다).
     expect(result.summary).toEqual({
@@ -219,7 +228,7 @@ describe('PublicTeamRecordsService', () => {
       .mockResolvedValueOnce([
         { category: 'league', played: 1, won: 0, drawn: 0, lost: 1, goalsFor: 0, goalsAgainst: 3 },
       ])
-      .mockResolvedValueOnce([{ season: '2026' }]);
+      .mockResolvedValueOnce([{ season: '2026', tournament: 1, league: 0, friendly: 0 }]);
     const teamMatchFindMany = jest.fn().mockResolvedValue([{ id: 'team-match-9', leagueId: 'league-1' }]);
     const leagueFindMany = jest.fn().mockResolvedValue([{ id: 'league-1', title: '2026 여름 정규 리그' }]);
     const prisma = {
@@ -296,7 +305,7 @@ describe('PublicTeamRecordsService', () => {
       .mockResolvedValueOnce([
         { category: 'friendly', played: 1, won: 0, drawn: 1, lost: 0, goalsFor: 1, goalsAgainst: 1 },
       ])
-      .mockResolvedValueOnce([{ season: '2026' }]);
+      .mockResolvedValueOnce([{ season: '2026', tournament: 1, league: 0, friendly: 0 }]);
     const teamMatchFindMany = jest.fn().mockResolvedValue([{ id: 'team-match-3', leagueId: null }]);
     const leagueFindMany = jest.fn();
     const prisma = {
@@ -429,7 +438,7 @@ describe('PublicTeamRecordsService', () => {
           .fn()
           .mockResolvedValueOnce(facts.map((fact) => ({ id: fact.id, playedAt: fact.playedAt })))
           .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([{ season: '2026' }]),
+          .mockResolvedValueOnce([{ season: '2026', tournament: 1, league: 0, friendly: 0 }]),
       } as unknown as PrismaService;
     }
 

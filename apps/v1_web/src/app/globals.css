@@ -13514,121 +13514,503 @@ html[data-teameet-native-app='android'] .tm-search-error-toast {
 .tm-admin-final-section[open] > .tm-admin-final-summary::before { content: '▾'; }
 .tm-admin-final-summary > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
-/* 팀 상세 기록 탭 — [팀 기록 | 선수 기록] 전환(2026-12-05 A안). 아래 본문이 자기 좌우 여백(20px)을 갖는 것과 맞춘다. */
-.tm-team-records-view {
+/* 팀 상세 기록 탭(2026-12-19 사용자 확정) — 필터 한 줄 → 요약 → 명예의 전당 → 경기 기록. 아래 본문이 자기 좌우 여백(20px)을 갖는 것과 맞춘다. */
+.tm-team-records-filter-row {
   padding: var(--spacing-4) var(--spacing-5) 0;
 }
 
-.tm-team-player-records {
-  padding: var(--spacing-4) var(--spacing-5) var(--spacing-10);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-5);
-}
-
-.tm-team-player-sort {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-3);
-  margin-bottom: calc(-1 * var(--spacing-2)); /* 목록 카드와 한 묶음으로 보이게 섹션 간격을 줄인다. */
-}
-
-.tm-team-player-sort-select {
-  width: auto;
-  min-height: 44px;
-}
-
-/* 정렬 아래 단상 — 정렬 줄의 음수 여백을 되돌려 정렬과 단상 사이를 띄운다. */
-.tm-team-player-podium {
-  margin-top: var(--spacing-3);
-}
-
-.tm-team-player-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.tm-team-player-row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-3);
-  min-height: 60px;
-  padding: var(--spacing-3) var(--spacing-4);
-}
-
-.tm-team-player-row + .tm-team-player-row {
-  border-top: 1px solid var(--grey100);
-}
-
-.tm-team-player-rank {
-  flex: none;
-  width: 20px;
-  text-align: center;
-  font-size: var(--font-size-body-sm);
-  font-weight: 800;
-  color: var(--text-caption);
-}
-
-.tm-team-player-rank-top {
-  color: var(--blue700); /* 흰 바탕 4.5:1 이상 — blue500 은 작은 글자에 모자란다. 다크에선 밝은 값으로 바뀐다. */
-}
-
-.tm-team-player-name {
-  flex: 1;
-  min-width: 0;
-}
-
-.tm-team-player-name-line {
+.tm-team-records-filter {
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
+}
+
+.tm-team-records-filter-button {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: 0 var(--spacing-4);
+  border: 1px solid var(--grey200);
+  border-radius: var(--radius-field);
+  background: var(--card-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.tm-team-records-filter-button.is-applied {
+  border-color: var(--blue500);
+}
+
+.tm-team-records-filter-button:focus-visible,
+.tm-team-records-filter-reset:focus-visible,
+.tm-team-records-season-row:focus-visible,
+.tm-team-records-season-more:focus-visible,
+.tm-hof-col:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-team-records-filter-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.tm-team-records-filter-button.is-applied .tm-team-records-filter-icon {
+  color: var(--blue700);
+}
+
+.tm-team-records-filter-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-records-filter-chevron {
+  flex: none;
+  color: var(--text-caption);
+}
+
+.tm-team-records-filter-reset {
+  flex: none;
+  min-width: 48px;
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+/* 필터 시트 — 구분(4칸) · 시즌 목록 · [초기화][적용하기] */
+.tm-team-records-sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  margin-top: var(--spacing-5);
+}
+
+.tm-team-records-sheet-label {
+  margin: 0;
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-records-season-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--grey200);
+  border-radius: var(--radius-field);
+  overflow: hidden;
+}
+
+.tm-team-records-season-row {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 1px solid var(--grey100);
+  background: var(--card-surface);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-team-records-season-row:last-child {
+  border-bottom: 0;
+}
+
+.tm-team-records-season-row.is-checked {
+  background: var(--blue50);
+}
+
+.tm-team-records-season-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-team-records-season-row.is-checked .tm-team-records-season-name {
+  color: var(--blue700);
+}
+
+.tm-team-records-season-tag {
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--grey100);
+  border-radius: var(--radius-pill);
+  padding: 2px var(--spacing-2);
+}
+
+.tm-team-records-season-count {
+  font-size: var(--font-size-body-sm);
+  color: var(--text-muted);
+}
+
+.tm-team-records-season-check {
+  width: 18px;
+  text-align: right;
+  font-weight: 800;
+  color: var(--blue700);
+}
+
+.tm-team-records-season-more {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  background: var(--grey50);
+  font: inherit;
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tm-team-records-sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-6);
+}
+
+/* 명예의 전당 — 득점왕·도움왕·철강왕 세 칸('색 머리띠'). 칸 전체가 전체 순위 시트를 여는 버튼이다. */
+.tm-hof-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  margin-bottom: 12px;
+}
+
+.tm-hof-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  margin: 0;
+}
+
+.tm-hof-title-icon {
+  color: var(--yellow700);
+}
+
+.tm-hof-scope {
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-caption);
+  white-space: nowrap;
+}
+
+.tm-hof-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spacing-2);
+}
+
+.tm-hof-col {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 var(--spacing-3);
+  overflow: hidden;
+  border: 1px solid var(--grey200);
+  border-radius: var(--radius-container);
+  background: var(--card-surface);
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.tm-hof-col:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-hof-col { transition: none; }
+  .tm-hof-col:active { transform: none; }
+}
+
+.tm-hof-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-1);
+  padding: var(--spacing-2) var(--spacing-1);
+  font-size: var(--font-size-body-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tm-hof-col-gold .tm-hof-head { background: var(--yellow50); color: var(--yellow700); }
+.tm-hof-col-blue .tm-hof-head { background: var(--blue50); color: var(--blue700); }
+.tm-hof-col-green .tm-hof-head { background: var(--green50); color: var(--green700); }
+
+.tm-hof-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: var(--spacing-4) var(--spacing-2) var(--spacing-3);
   min-width: 0;
 }
 
-.tm-team-player-cards {
-  flex: none;
+.tm-hof-avatar-wrap {
+  position: relative;
   display: inline-flex;
+  margin-bottom: 4px;
+}
+
+.tm-hof-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-circle);
+  font-weight: 800;
+}
+
+.tm-hof-avatar-lg { width: 52px; height: 52px; font-size: 21px; }
+.tm-hof-avatar-sm { width: 36px; height: 36px; font-size: 14px; }
+.tm-hof-avatar-blue { background: var(--blue50); color: var(--blue700); }
+.tm-hof-avatar-green { background: var(--green50); color: var(--green700); }
+.tm-hof-avatar-yellow { background: var(--yellow50); color: var(--yellow700); }
+.tm-hof-avatar-orange { background: var(--orange50); color: var(--orange700); }
+.tm-hof-avatar-grey { background: var(--grey100); color: var(--text-muted); }
+
+.tm-hof-avatar-empty {
+  box-sizing: border-box;
+  border: 2px dashed var(--grey300);
+  background: var(--grey100);
+  color: var(--text-caption);
+}
+
+/* 1위 메달 — 시상식(.tm-medal-gold)과 같은 금색. 숫자는 금색 위 대비를 위해 어두운 글씨. */
+.tm-hof-medal {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--card-surface);
+  border-radius: var(--radius-circle);
+  background: #f0b429;
+  color: var(--static-ink);
+  font-size: var(--font-size-caption);
+  font-weight: 800;
+}
+
+.tm-hof-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.tm-hof-name-empty {
+  color: var(--text-muted);
+}
+
+.tm-hof-need,
+.tm-hof-also {
+  font-size: var(--font-size-caption);
+  color: var(--text-caption);
+}
+
+.tm-hof-also {
+  margin-top: -2px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tm-hof-value {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text-strong);
+}
+
+.tm-hof-value small,
+.tm-rank-sheet-value small {
+  margin-left: 1px;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tm-hof-rest {
+  display: flex;
+  flex-direction: column;
   gap: var(--spacing-1);
+  margin: auto var(--spacing-2) 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--grey100);
+}
+
+.tm-hof-rest-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-width: 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-strong);
+  text-align: left;
+}
+
+.tm-hof-rest-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tm-hof-rest-row b {
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+/* 순위 동그라미 — 1·2·3위는 시상식(.tm-medal-*)과 같은 금·은·동. 숫자는 어두운 글씨라 세 색 모두 4.5:1 을 넘는다. */
+.tm-hof-rank {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-circle);
+  font-size: var(--font-size-caption);
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.tm-hof-rank-1 { background: #f0b429; color: var(--static-ink); }
+.tm-hof-rank-2 { background: #98a2ae; color: var(--static-ink); }
+.tm-hof-rank-3 { background: #c07a3d; color: var(--static-ink); }
+
+.tm-hof-foot {
+  display: block;
+  margin: var(--spacing-3) var(--spacing-2) 0;
   font-size: var(--font-size-caption);
   font-weight: 700;
   color: var(--text-muted);
 }
 
-.tm-team-player-name a,
-.tm-team-player-name strong {
-  display: block;
+.tm-hof-rest + .tm-hof-foot {
+  margin-top: 8px;
+}
+
+.tm-hof-note {
+  margin: var(--spacing-3) 0 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-caption);
+}
+
+/* 전체 순위 시트 */
+.tm-rank-sheet-scope {
+  margin: 0 0 var(--spacing-4);
+  font-size: var(--font-size-body-sm);
+  color: var(--text-caption);
+}
+
+.tm-rank-sheet-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.tm-rank-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--grey100);
+}
+
+.tm-rank-sheet-row:last-child {
+  border-bottom: 0;
+}
+
+.tm-rank-sheet-rank {
+  width: 24px;
+  height: 24px;
+  font-size: var(--font-size-body-sm);
+}
+
+.tm-rank-sheet-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tm-rank-sheet-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-strong);
-  font-size: var(--font-size-body-sm);
+  font-size: var(--font-size-body);
   font-weight: 700;
+  color: var(--text-strong);
   text-decoration: none;
 }
 
-.tm-team-player-stats {
+a.tm-rank-sheet-name {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 24px;
+}
+
+.tm-rank-sheet-sub {
+  font-size: var(--font-size-caption);
+  color: var(--text-caption);
+}
+
+.tm-rank-sheet-value {
   flex: none;
-  display: flex;
-  gap: var(--spacing-3);
-}
-
-.tm-team-player-stat {
-  min-width: 32px;
-  text-align: center;
-}
-
-.tm-team-player-stat strong {
-  display: block;
-  color: var(--text-strong);
-  font-size: var(--font-size-body);
+  font-size: 18px;
   font-weight: 800;
+  color: var(--text-strong);
 }
 
-.tm-team-player-stat-active strong {
-  color: var(--blue700);
+.tm-rank-sheet-value.is-zero {
+  color: var(--text-caption);
+}
+
+.tm-rank-sheet-empty {
+  margin: 24px 0;
+  text-align: center;
+  font-size: var(--font-size-body-sm);
+  color: var(--text-caption);
 }
 
 /* 일정 만들기·고치기 폼 — 입력칸 사이 간격은 .tm-create-field 의 위쪽 여백(24px)을 이 폼에서만 걷고 gap 으로 준다. */

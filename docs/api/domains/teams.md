@@ -238,10 +238,12 @@ CAUTION:
 - **한 줄 소개**: 필수(2026-12-19부터 시작·저장할 때), 앞뒤 공백을 걷고 40자(이모지 한 글자)·한 줄까지. 비면 `400 VALIDATION_FAILED`(`details.field=message`).
   예전에 비워 둔 모집은 `null` 일 수 있다.
 - **기간**: `startDate`·`endDate` 는 KST 날짜(`YYYY-MM-DD`). 시작일은 오늘부터, 마감일은 시작일부터, 둘을 포함해 30일까지.
-  `startedAt` = 시작일 KST 자정, `endsAt` = 마감일 다음 날 KST 자정으로 저장한다. 어기면 `400 VALIDATION_FAILED`(`details.field=period`).
-  이미 시작한 모집은 시작일을 바꿀 수 없고 마감일만 바꾼다(예전 '30일 연장'을 대신한다 — `POST …/extend` 는 없앴다).
+  `startedAt` = 시작일 KST 자정(오늘 시작하면 실제로 켠 시각), `endsAt` = 마감일 다음 날 KST 자정으로 저장한다.
+  어기면 `400 VALIDATION_FAILED`(`details.field=period`).
+  이미 시작한 모집은 시작일을 바꿀 수 없고 마감일만 바꾼다. 이때 30일은 **오늘부터** 센다 — 마감일을 계속 늘려 모집을 이어 갈 수 있다
+  (예전 '30일 연장'을 대신한다 — `POST …/extend` 는 없앴다).
   끝나기 3일 전에 팀장·매니저에게 `team_recruitment_ending` 을 한 번 보낸다 — 마감일을 바꾸면 다시, 기간이 3일 이하면 보내지 않는다.
-- **시작일**(`startedAt`)은 목록 '최근 시작' 정렬 기준이고, 다시 시작할 때마다 새로 고른 날이다.
+- **시작일**(`startedAt`)은 목록 '최근 시작' 정렬 기준이고, 다시 시작할 때마다 새로 고른 날이다. 팀 응답의 `applicantCount`("N명 지원")는 이 시각 뒤의 가입 신청만 센다.
 - **켤 수 없음**: 정원 마감 `409 TEAM_FULL`, 가입 닫힘 `409 JOIN_CLOSED`, 보관된 팀 `409 TEAM_NOT_ACTIVE`. 이미 켜져 있으면
   `409 RECRUITMENT_ALREADY_OPEN`(예정 포함), 모집 중·예정이 아닌데 저장하면 `409 RECRUITMENT_NOT_OPEN`. 팀장·매니저가 아니면 `403 PERMISSION_DENIED`.
 - **자동 종료**: 워커 스캔(10분)이 기간 만료·정원 마감·가입 닫힘·해체를 닫고(`closedReason` = `expired`·`team_full`·`join_closed`·`team_archived`)

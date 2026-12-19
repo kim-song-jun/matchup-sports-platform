@@ -258,6 +258,13 @@ describe('팀원 모집 계약', () => {
     expect((await prisma.v1TeamRecruitment.findUniqueOrThrow({ where: { teamId } })).reminderSentAt).toBeNull();
     // 시작한 모집의 시작일은 못 바꾼다.
     await as(managerId).patch(`/teams/${teamId}/recruitment`, body({ startDate: kstInDays(1), endDate: kstInDays(15) })).expect(400);
+    // 30일은 오늘부터 센다 — 10일 전에 시작했어도 오늘부터 30일째(시작일부터 40일)까지 늘릴 수 있고, 그 다음 날은 400.
+    await as(managerId)
+      .patch(`/teams/${teamId}/recruitment`, body({ positions: ['GOLEIRO'], startDate: current.startDate, endDate: kstInDays(29) }))
+      .expect(200);
+    await as(managerId)
+      .patch(`/teams/${teamId}/recruitment`, body({ positions: ['GOLEIRO'], startDate: current.startDate, endDate: kstInDays(30) }))
+      .expect(400);
   });
 
   it('기간이 끝난 모집은 스캔이 닫고, 다시 시작하면 새로 고른 기간이다', async () => {

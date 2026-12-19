@@ -75,7 +75,8 @@ export function createTeamRecruitmentMswHandlers(initial: V1TeamRecruitmentManag
         positions: body.positions,
         ageGroups: body.ageGroups,
         message: body.message,
-        startedAt: kstMidnight(body.startDate),
+        // 서버와 같이 — 오늘 시작이면 켠 시각, 뒷날이면 그날 KST 자정.
+        startedAt: body.startDate > TEAM_RECRUITMENT_MSW.today ? kstMidnight(body.startDate) : now().toISOString(),
         endsAt: kstNextMidnight(body.endDate),
         startDate: body.startDate,
         endDate: body.endDate,
@@ -94,7 +95,12 @@ export function createTeamRecruitmentMswHandlers(initial: V1TeamRecruitmentManag
         message: body.message,
         startDate: body.startDate,
         endDate: body.endDate,
-        startedAt: state.current.status === 'open' ? state.current.startedAt : kstMidnight(body.startDate),
+        startedAt:
+          state.current.status === 'open'
+            ? state.current.startedAt
+            : body.startDate > TEAM_RECRUITMENT_MSW.today
+              ? kstMidnight(body.startDate)
+              : now().toISOString(),
         endsAt: kstNextMidnight(body.endDate),
       };
       return ok();

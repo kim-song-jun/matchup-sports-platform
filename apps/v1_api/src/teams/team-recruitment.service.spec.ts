@@ -112,7 +112,7 @@ describe('TeamRecruitmentService', () => {
   });
 
   describe('start — 모집 시작', () => {
-    it('고른 기간(시작일 KST 자정 ~ 마감일 다음 날 KST 자정)으로 열고, 포지션·나이대를 정리해 저장하고, 감사 기록을 남긴다', async () => {
+    it('고른 기간(오늘 시작이면 켠 시각 ~ 마감일 다음 날 KST 자정)으로 열고, 포지션·나이대를 정리해 저장하고, 감사 기록을 남긴다', async () => {
       const { service, tx } = setup(makeTeam(), 'manager');
       const view = await service.start(user, 'team-1', body({ positions: ['PIVO', 'ALA'], ageGroups: ['30s', '20s'], message: ' 주말 아침 풋살 ' }));
       expect(tx.$queryRaw).toHaveBeenCalled();
@@ -123,7 +123,7 @@ describe('TeamRecruitmentService', () => {
             positions: ['ALA', 'PIVO'],
             ageGroups: ['20s', '30s'],
             message: '주말 아침 풋살',
-            startedAt: kst('2026-12-07'),
+            startedAt: NOW,
             endsAt: kst('2026-12-21'),
             reminderSentAt: null,
             closedAt: null,

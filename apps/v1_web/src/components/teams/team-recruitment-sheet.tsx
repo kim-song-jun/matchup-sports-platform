@@ -82,12 +82,15 @@ export function pickPeriodDate(period: RecruitmentPeriod, date: string, fixedSta
   return { start: period.start, end: date };
 }
 
-/** 달력의 그 날을 누를 수 있는가 — 오늘 이전·(시작일을 골랐으면) 30일을 넘는 날은 막는다. */
+/**
+ * 달력의 그 날을 누를 수 있는가 — 오늘 이전·(시작일을 골랐으면) 30일을 넘는 날은 막는다.
+ * 이미 시작한 모집(`fixedStart`)은 오늘부터 30일까지 — 마감일을 계속 늘려 모집을 이어 간다(서버와 같은 규칙).
+ */
 export function isPeriodDateSelectable(period: RecruitmentPeriod, date: string, today: string, fixedStart: string | null = null): boolean {
   if (date < today) return false;
-  const anchor = fixedStart ?? (period.start && !period.end ? period.start : null);
+  if (fixedStart) return periodDays(today, date) <= RECRUITMENT_MAX_DAYS;
+  const anchor = period.start && !period.end ? period.start : null;
   if (!anchor) return true;
-  if (fixedStart && date < fixedStart) return false;
   return date < anchor || periodDays(anchor, date) <= RECRUITMENT_MAX_DAYS;
 }
 
@@ -668,7 +671,7 @@ function RecruitmentPeriodCalendar({
       </div>
       <div className="tm-recruit-cal-foot">
         <span className="tm-text-caption">
-          {fixedStart ? '마감일을 눌러요' : '시작일과 마감일을 차례로 눌러요'} · 최대 {RECRUITMENT_MAX_DAYS}일
+          {fixedStart ? `마감일을 눌러요 · 오늘부터 최대 ${RECRUITMENT_MAX_DAYS}일` : `시작일과 마감일을 차례로 눌러요 · 최대 ${RECRUITMENT_MAX_DAYS}일`}
         </span>
         <button type="button" className="tm-btn tm-btn-sm tm-btn-primary" disabled={!period.start || !period.end} onClick={onDone}>
           완료

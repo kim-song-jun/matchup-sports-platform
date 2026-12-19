@@ -84,10 +84,16 @@ describe('팀원 모집 규칙', () => {
   });
 
   describe('normalizeRecruitmentPeriod — 모집 기간(KST 날짜)', () => {
-    it('시작일 KST 자정부터 마감일 다음 날 KST 자정까지로 저장한다', () => {
+    it('뒷날 시작은 그날 KST 자정, 오늘 시작은 켠 시각부터 — 마감일 다음 날 KST 자정까지로 저장한다', () => {
+      expect(normalizeRecruitmentPeriod({ startDate: '2026-12-10', endDate: '2026-12-20' }, NOW)).toEqual({
+        ok: true,
+        startedAt: new Date('2026-12-09T15:00:00.000Z'),
+        endsAt: new Date('2026-12-20T15:00:00.000Z'),
+      });
+      // 오늘 켜면 자정이 아니라 켠 시각이다 — "N명 지원"이 켜기 전 신청을 세지 않는다.
       expect(normalizeRecruitmentPeriod({ startDate: '2026-12-07', endDate: '2026-12-20' }, NOW)).toEqual({
         ok: true,
-        startedAt: new Date('2026-12-06T15:00:00.000Z'),
+        startedAt: NOW,
         endsAt: new Date('2026-12-20T15:00:00.000Z'),
       });
       expect(recruitmentPeriodDates({ startedAt: new Date('2026-12-06T15:00:00.000Z'), endsAt: new Date('2026-12-20T15:00:00.000Z') })).toEqual({
@@ -117,7 +123,19 @@ describe('팀원 모집 규칙', () => {
       });
       expect(normalizeRecruitmentPeriod({ startDate: '2026-12-01', endDate: '2026-12-20' }, NOW, startedAt)).toEqual({ ok: false, reason: '이미 시작한 모집은 시작일을 바꿀 수 없어요.' });
       expect(normalizeRecruitmentPeriod({ startDate: '2026-11-30', endDate: '2026-12-06' }, NOW, startedAt)).toEqual({ ok: false, reason: '마감일은 오늘부터 고를 수 있어요.' });
-      expect(normalizeRecruitmentPeriod({ startDate: '2026-11-30', endDate: '2026-12-30' }, NOW, startedAt)).toEqual({ ok: false, reason: '모집 기간은 30일까지 고를 수 있어요.' });
+    });
+
+    it('이미 시작한 모집의 30일은 오늘부터 센다 — 시작일부터 30일을 넘겨 마감일을 늘릴 수 있다', () => {
+      const startedAt = new Date('2026-11-30T02:10:00.000Z');
+      expect(normalizeRecruitmentPeriod({ startDate: '2026-11-30', endDate: '2027-01-05' }, NOW, startedAt)).toEqual({
+        ok: true,
+        startedAt,
+        endsAt: new Date('2027-01-05T15:00:00.000Z'),
+      });
+      expect(normalizeRecruitmentPeriod({ startDate: '2026-11-30', endDate: '2027-01-06' }, NOW, startedAt)).toEqual({
+        ok: false,
+        reason: '마감일은 오늘부터 30일 안으로 골라 주세요.',
+      });
     });
   });
 

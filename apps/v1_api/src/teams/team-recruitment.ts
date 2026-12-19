@@ -4,7 +4,7 @@ import { KST_OFFSET_MS, kstDayStart } from '../common/kst-datetime';
  * 팀원 모집(2026-12-07 기획, 2026-12-19 기간·나이대 개편)의 규칙 — DB 를 읽지 않는 순수 함수만 둔다. 서비스
  * (team-recruitment.service.ts)·팀 목록 응답(teams.service.ts)·워커 스캔(jobs/team-recruitment)이 같은 판정을 쓰도록 한곳에 모았다.
  *
- * 모집 기간은 운영진이 달력에서 고른 KST 날짜 범위다. startedAt 은 시작일 KST 자정, endsAt 은 마감일 다음 날 KST 자정으로
+ * 모집 기간은 운영진이 달력에서 고른 KST 날짜 범위다. startedAt 은 시작일 KST 자정(오늘 켜면 켠 시각), endsAt 은 마감일 다음 날 KST 자정으로
  * 저장한다 — 시작일이 오늘 이후면 그날까지 '모집 예정'으로 숨겨 두었다가 그날 자정에 보인다.
  */
 
@@ -116,6 +116,9 @@ export function recruitmentPeriodDates(row: { startedAt: Date; endsAt: Date }) {
 /**
  * 모집 기간 확인 — 시작일은 오늘(KST) 이후, 마감일은 시작일 이후, 둘을 포함해 30일까지.
  * `fixedStartedAt` 은 이미 시작한 모집을 고칠 때의 시작 시각이다 — 시작일은 바꿀 수 없고 마감일만 바꾼다.
+ * 이미 시작한 모집의 30일은 오늘부터 센다(2026-12-20 사용자 결정) — 마감 안내를 받은 팀이 마감일을 다시 늘려
+ * 계속 모집할 수 있게 한다(예전 '30일 연장' 버튼이 하던 일).
+ * 오늘 켜는 모집의 startedAt 은 시작일 자정이 아니라 실제로 켠 시각이다 — "N명 지원"은 startedAt 뒤의 신청만 센다.
  */
 export function normalizeRecruitmentPeriod(
   input: { startDate: string; endDate: string },
@@ -134,9 +137,18 @@ export function normalizeRecruitmentPeriod(
   }
   if (endDayStart < start) return { ok: false, reason: '마감일은 시작일 뒤로 골라 주세요.' };
   if (endDayStart < kstDayStart(now)) return { ok: false, reason: '마감일은 오늘부터 고를 수 있어요.' };
-  const days = Math.round((endDayStart.getTime() - start.getTime()) / DAY_MS) + 1;
-  if (days > RECRUITMENT_MAX_DAYS) return { ok: false, reason: `모집 기간은 ${RECRUITMENT_MAX_DAYS}일까지 고를 수 있어요.` };
-  return { ok: true, startedAt: fixedStartedAt ?? start, endsAt: new Date(endDayStart.getTime() + DAY_MS) };
+  const countFrom = fixedStartedAt ? kstDayStart(now) : start;
+  const days = Math.round((endDayStart.getTime() - countFrom.getTime()) / DAY_MS) + 1;
+  if (days > RECRUITMENT_MAX_DAYS) {
+    return {
+      ok: false,
+      reason: fixedStartedAt
+        ? `마감일은 오늘부터 ${RECRUITMENT_MAX_DAYS}일 안으로 골라 주세요.`
+        : `모집 기간은 ${RECRUITMENT_MAX_DAYS}일까지 고를 수 있어요.`,
+    };
+  }
+  const startedAt = fixedStartedAt ?? (start > now ? start : now);
+  return { ok: true, startedAt, endsAt: new Date(endDayStart.getTime() + DAY_MS) };
 }
 
 /**

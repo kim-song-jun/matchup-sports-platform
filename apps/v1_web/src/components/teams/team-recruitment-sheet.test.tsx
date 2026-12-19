@@ -130,8 +130,11 @@ describe('모집 규칙 도우미', () => {
     expect(isPeriodDateSelectable({ start: null, end: null }, '2027-03-01', today)).toBe(true);
     expect(isPeriodDateSelectable({ start: '2026-12-07', end: null }, '2027-01-05', today)).toBe(true);
     expect(isPeriodDateSelectable({ start: '2026-12-07', end: null }, '2027-01-06', today)).toBe(false);
-    expect(isPeriodDateSelectable({ start: '2026-11-30', end: '2026-12-29' }, '2026-12-29', today, '2026-11-30')).toBe(true);
-    expect(isPeriodDateSelectable({ start: '2026-11-30', end: '2026-12-29' }, '2026-12-30', today, '2026-11-30')).toBe(false);
+    // 이미 시작한 모집은 오늘부터 30일까지 — 시작일부터 30일(12-29)을 넘어 마감일을 늘릴 수 있다.
+    expect(isPeriodDateSelectable({ start: '2026-11-30', end: '2026-12-29' }, '2026-12-30', today, '2026-11-30')).toBe(true);
+    expect(isPeriodDateSelectable({ start: '2026-11-30', end: '2026-12-29' }, '2027-01-05', today, '2026-11-30')).toBe(true);
+    expect(isPeriodDateSelectable({ start: '2026-11-30', end: '2026-12-29' }, '2027-01-06', today, '2026-11-30')).toBe(false);
+    expect(isPeriodDateSelectable({ start: '2026-11-30', end: '2026-12-29' }, '2026-12-06', today, '2026-11-30')).toBe(false);
   });
 
   it('생년월일로 만 나이대를 센다 — 모르면 거르지 않는다', () => {

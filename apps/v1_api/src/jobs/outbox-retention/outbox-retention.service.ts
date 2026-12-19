@@ -9,6 +9,7 @@ import { LINEUP_INCLUDED_NOTIFICATION_TYPE } from '../../team-matches/team-match
 import { SCHEDULE_CREATED_NOTIFICATION_TYPE } from '../../team-schedules/team-schedules.service';
 import { WITHDRAWAL_FINALIZATION_REPORT_TYPE } from '../../users/withdrawal-finalization-report';
 import { EMAIL_DELIVERY_FAILED_TYPE } from '../../verification/email/email-delivery-failure';
+import { DAILY_METRICS_ROLLUP_SCAN_TYPE } from '../daily-metrics/daily-metrics-rollup.service';
 import { IDENTITY_LINK_EXPIRY_TYPE } from '../identity-link/identity-link-expiry.service';
 import { INDEXNOW_SUBMIT_SCAN_TYPE } from '../indexnow/indexnow-submit.service';
 import { LEAGUE_RESULT_ENTRY_REMINDER_TYPE } from '../league-reminders/league-result-entry-reminder.service';
@@ -45,6 +46,7 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   TEAM_RECRUITMENT_SCAN_TYPE,
   LOGIN_SECURITY_RETENTION_SCAN_TYPE,
   INDEXNOW_SUBMIT_SCAN_TYPE,
+  DAILY_METRICS_ROLLUP_SCAN_TYPE,
   EMAIL_DELIVERY_FAILED_TYPE,
   INQUIRY_SLACK_NOTIFICATION_TYPE,
   SECURITY_LOGIN_ANOMALY_TYPE,

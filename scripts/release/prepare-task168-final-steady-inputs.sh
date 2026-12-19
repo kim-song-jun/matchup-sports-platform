@@ -68,8 +68,10 @@ m11_sha="$(sha256sum "$m11" | awk '{print $1}')"
 # 2026-12-16: drop V1TeamDuesSetting + V1TeamDuesCharge + V1TeamDuesBill (20261216090000_v1_drop_team_dues); M11 remains unchanged.
 # 2026-12-18: additive V1ScheduleVisibility enum value PRIVATE (20261218090000_v1_schedule_visibility_private); M11 remains unchanged.
 # 2026-12-18: additive V1Team.recordsVisible (20261218120000_v1_team_records_visible); M11 remains unchanged.
+# 2026-12-19: additive V1UserDailyActivity + V1DailyMetric, v1_tournament_registrations/v1_notifications created_at indexes (20261219150000_v1_daily_activity_metrics); M11 remains unchanged.
 # 2026-12-19: additive V1PushCampaign + V1Notification.pushCampaignId (20261219160000_v1_push_campaigns); M11 remains unchanged.
-[[ ( "$schema_sha" == 923b25399c9401397d32d19af301af4501ea7c1054216f23761aba536ee84469 \
+[[ ( "$schema_sha" == 4dc8ef7676539dcb48b1852e03686b1d1705a9180255774ef85579eac1a74094 \
+  || "$schema_sha" == cb7f7925dbcfd4b56219ab122dc18902fd213c5a62bcbac9b2a326e9dfba3af0 \
   || "$schema_sha" == e1ecb6b6b1659f40cd3db89fbb8611909d7319968c78be320b5afc6aac96e318 \
   || "$schema_sha" == b3bc8d90c79be502b837e09dc95a4906c0f3954a5f2c54001ef7f157741d0bef \
   || "$schema_sha" == 4344777ca030e85f34e6b8e8bf6f5b6863338f33add82d88c2927b0e066b5bc1 \

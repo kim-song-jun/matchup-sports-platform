@@ -662,6 +662,7 @@ model V1User {
   postEventReviewsWritten        V1PostEventReview[]           @relation("V1PostEventReviewReviewer")
   postEventUserReviewsReceived   V1PostEventReview[]           @relation("V1PostEventReviewTargetUser")
   tournamentRegistrationsApplied V1TournamentRegistration[]    @relation("V1TournamentRegistrationApplicant")
+  dailyActivities                V1UserDailyActivity[]
   tournamentPlayerEntries        V1TournamentPlayer[]
   verifiedTournamentPlayerEligibilities V1TournamentPlayer[] @relation("V1TournamentPlayerEligibilityVerifier")
   tournamentReviews              V1TournamentReview[]          @relation("V1TournamentReviewAuthor")
@@ -2403,6 +2404,7 @@ model V1Notification {
   @@index([recipientUserId, readAt, createdAt])
   @@index([targetType, targetId, createdAt])
   @@index([pushCampaignId])
+  @@index([createdAt])
   @@map("v1_notifications")
 }
 
@@ -2630,6 +2632,32 @@ model V1SmsDailySendCount {
   @@id([scope, keyHash, kstDate])
   @@index([kstDate])
   @@map("v1_sms_daily_send_counts")
+}
+
+/// 로그인한 회원이 그날(KST) 한 번이라도 인증된 요청을 보냈다는 기록. 회원·날짜당 1행이고 90일 뒤 워커가 지운다.
+/// 지우기 전에 날짜별 합계를 V1DailyMetric 에 굳힌다.
+model V1UserDailyActivity {
+  userId       String   @map("user_id")
+  activityDate DateTime @map("activity_date") @db.Date
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user V1User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([activityDate, userId])
+  @@index([userId])
+  @@map("v1_user_daily_activities")
+}
+
+/// 어드민 지표의 날짜(KST)별 집계. 밤 배치가 덮어써서 같은 날짜·키는 한 행이다. 보관 기한 없음(회원 식별값 없음).
+model V1DailyMetric {
+  date      DateTime @db.Date
+  key       String
+  value     Int
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([date, key])
+  @@map("v1_daily_metrics")
 }
 
 /// 서버(AllExceptionsFilter)·클라이언트(POST /logs/client-error) 에러를 어드민에서
@@ -3364,6 +3392,7 @@ model V1TournamentRegistration {
   @@index([tournamentId, status])
   @@index([teamId])
   @@index([appliedByUserId])
+  @@index([createdAt])
   @@map("v1_tournament_registrations")
 }
 

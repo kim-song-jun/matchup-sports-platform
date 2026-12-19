@@ -503,3 +503,37 @@ MSW의 `[샘플]` 이력은 전용 fixture이며 실제 발송 완료처럼 생�
 - DB 스키마·migration 변경 없음. MSW는 실제 연결 필요 오류를 반환하며 대리 접속 성공을 흉내 내지 않는다. UI는 기존 표·상세·확인 모달을 확장하며 상단에 조회 전용 안내/복귀 버튼을 유지한다.
 
 활성 관리자는 `GET /api/v1/admin/game-start-reverts`로 대회·리그의 경기 시작 취소 이력을 조회한다. page/limit 또는 cursor로 페이지를 넘기며 최신순이다. 경기 운영 감사 원본에서 실행자 회원 ID, 경기 ID·경기명, 처리 시각, 전후 상태를 조회한다. 신규 취소의 afterState.cancelledEventCount는 해당 명령으로 무효화된 원본 이벤트 수다.
+
+## 사용자 지표 (2026-12-19, Task 20261219 P3-2)
+
+`GET /api/v1/admin/metrics?days=7|30|90` — owner·ops 만(support·일반 회원 `403 PERMISSION_DENIED`, 판정은 서비스 계층). `days` 기본 30, 다른 값은 400.
+
+- 기간은 **어제까지**(KST) `days` 일이다. `previous` 는 바로 앞 같은 길이 기간이다.
+- 응답은 밤 배치가 만든 집계 표 `v1_daily_metrics` 만 읽는다(회원·신청 원본 표를 열 때마다 훑지 않는다). 배치는 매일 KST 00:10 에 다시 계산해 덮어쓴다 — 신청·알림·가입 단계는 가장 긴 비교 범위인 180일(90일 + 직전 90일), 활성 사용자는 기록이 남은 90일. 그보다 오래된 활성 사용자 수는 기록을 지울 때 굳힌 값이다. `aggregatedAt` 은 가장 최근 집계 시각이다.
+- 값이 없는 날은 `null` 이다(0 이 아니다) — 배치 전, 또는 활동 기록을 시작하기 전 날짜. 합계·평균은 값이 있는 날만 쓰고, 전부 없으면 `null`.
+- 운영자 계정(`v1_admin_users` 행이 있는 회원)과 `@teameet.test` 시험 계정은 모든 지표에서 뺀다.
+
+```jsonc
+{
+  "days": 30,
+  "aggregatedAt": "2026-12-18T15:10:03.000Z",
+  "current":  { "from": "2026-11-19", "to": "2026-12-18", "activeUsersAverage": 545,
+                "applications": { "match": 471, "teamMatch": 150, "tournament": 70, "total": 691 },
+                "signup": { "completed": 1018, "onboardingCompleted": 742, "firstApplication": 311 },
+                "notifications": { "sent": 9120, "read": 5654 } },
+  "previous": { /* 같은 모양, 직전 30일 */ },
+  "daily": [ { "date": "2026-11-19", "activeUsers": 501,
+               "applications": { "match": 16, "teamMatch": 5, "tournament": 2 },
+               "signup": { "completed": 34, "onboardingCompleted": 25, "firstApplication": 10 },
+               "notifications": { "sent": 300, "read": 190 } } ]
+}
+```
+
+| 필드 | 뜻 |
+|---|---|
+| `activeUsers` | 그날(KST) 로그인 상태로 인증된 요청을 한 번이라도 보낸 회원 수. 인증 가드가 회원·날짜당 한 행(`v1_user_daily_activities`)을 남긴다. 회원별 행은 90일 뒤 지우고, 지우기 전에 날짜별 수를 집계 표에 굳힌다. |
+| `applications.*` | 그날 만든 신청 수. 취소·철회된 신청도 센다. 대회는 작성 중(`draft`) 신청서를 빼고, 시각은 신청서를 처음 만든 때다. |
+| `signup.*` | 그날 **계정을 만든** 회원 묶음이 지금까지 간 단계. `completed` = 회원 목록의 가입 단계 필터 `required_complete`, `onboardingCompleted` = `onboarding_complete`, `firstApplication` = 가입 완료 회원 중 매치·팀매치·대회 신청이 1건 이상. 이메일 가입은 계정이 가입 완료 때 만들어져 "가입 시작"을 서버가 알 수 없으므로 단계에 없다. |
+| `notifications.*` | 그날 만든 앱 안 알림 수와 그중 지금까지 읽힌 수. 푸시 열람률은 푸시 열람 기록(P1-3)이 dev 에 들어온 뒤 추가한다. |
+
+CSV 내려받기는 웹이 이 응답의 `daily` 로 만든다(별도 엔드포인트 없음).

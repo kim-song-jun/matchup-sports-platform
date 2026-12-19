@@ -1,7 +1,10 @@
 import { V1CompetitionKind } from '@prisma/client';
+import { notificationInserts } from '../../test/helpers/notification-insert-store';
 import {
   buildNoticesByUser,
+  deliverFixtureScheduleNoticesInTx,
   captureCompetitionScheduleAfter,
+  captureCompetitionScheduleBefore,
   captureFixtureScheduleAfter,
   captureFixtureScheduleBefore,
   fixtureScheduleMatchup,
@@ -504,5 +507,215 @@ describe('notifyFixtureSchedule', () => {
     await new Promise(setImmediate);
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('comp-1'));
+  });
+});
+
+describe('대회 전체 조작과 워커 쪽 전달', () => {
+  const COMPETITION_ID = 'comp-1';
+  const PUBLISHED = at('2026-11-30T00:00:00Z');
+  const competition = (extra: Row = {}): Row => ({
+    id: COMPETITION_ID,
+    title: '퀸즈컵',
+    kind: V1CompetitionKind.regular_tournament,
+    status: 'open',
+    deletedAt: null,
+    bracketPublishedAt: PUBLISHED,
+    bracketPublishScheduledAt: null,
+    ...extra,
+  });
+  const fx = (id: string, startAt: string, host: string | null, away: string | null, extra: Row = {}): Row => ({
+    id,
+    startAt: at(startAt),
+    placeName: '상암구장',
+    updatedAt: at('2026-11-30T00:00:00Z'),
+    hostTeamId: host,
+    approvedApplicantTeamId: away,
+    deletedAt: null,
+    status: 'matched',
+    leagueId: null,
+    tournamentId: COMPETITION_ID,
+    ...extra,
+  });
+  const memberships = [
+    { teamId: 'team-a', userId: 'captain-a', role: 'owner' },
+    { teamId: 'team-a', userId: 'player-a', role: 'member' },
+    { teamId: 'team-b', userId: 'captain-b', role: 'owner' },
+    { teamId: 'team-c', userId: 'captain-c', role: 'owner' },
+  ];
+  const registrations = [
+    { teamId: 'team-a', players: [{ userId: 'player-a' }] },
+    { teamId: 'team-b', players: [] },
+    { teamId: 'team-c', players: [] },
+  ];
+
+  function database(options: { competition?: Row | null; fixtures: Row[]; preferences?: Row[]; delivered?: string[] }) {
+    const created: Row[] = [];
+    const inserts = notificationInserts(new Set(options.delivered ?? []));
+    const db = {
+      v1Tournament: { findFirst: jest.fn(async ({ where }: { where: Row }) => (options.competition === null ? null : matches(options.competition ?? competition(), where) ? (options.competition ?? competition()) : null)) },
+      v1TeamMatch: {
+        findMany: jest.fn(async ({ where }: { where: Row }) =>
+          options.fixtures
+            .filter((row) => matches(row, where))
+            .map((row) => ({
+              id: row.id,
+              startAt: row.startAt,
+              placeName: row.placeName,
+              updatedAt: row.updatedAt,
+              hostTeamId: row.hostTeamId,
+              hostTeam: row.hostTeamId === null ? null : { name: `${String(row.hostTeamId)}-name` },
+              approvedApplicantTeamId: row.approvedApplicantTeamId,
+              approvedApplicantTeam: row.approvedApplicantTeamId === null ? null : { name: `${String(row.approvedApplicantTeamId)}-name` },
+            })),
+        ),
+      },
+      v1TournamentRegistration: { findMany: jest.fn(async ({ where }: { where: Row }) => registrations.filter((row) => matches(row, { teamId: where.teamId }))) },
+      v1TeamMembership: { findMany: jest.fn(async ({ where }: { where: Row }) => memberships.filter((row) => matches(row, { teamId: where.teamId }))) },
+      v1NotificationPreference: { findMany: jest.fn(async () => options.preferences ?? []) },
+      v1Notification: {
+        createManyAndReturn: jest.fn(async (args: Parameters<typeof inserts>[0]) => {
+          const inserted = await inserts(args);
+          created.push(...inserted);
+          return inserted;
+        }),
+      },
+    };
+    return { db, created };
+  }
+
+  it('대회 전체를 먼저 잡아 두면 한 조작이 실제로 바꾼 경기의 두 팀만 알린다 — 그대로인 경기와 무관한 팀은 받지 않는다', async () => {
+    const original = [
+      fx('f-moved', '2026-12-05T10:00:00Z', 'team-a', 'team-b'),
+      fx('f-same', '2026-12-06T10:00:00Z', 'team-c', 'team-a'),
+    ];
+    const { db: beforeDb } = database({ fixtures: original });
+    const before = await captureCompetitionScheduleBefore(beforeDb as never, COMPETITION_ID);
+
+    const { db, created } = database({ fixtures: [{ ...original[0], startAt: at('2026-12-07T10:00:00Z'), updatedAt: at('2026-11-30T01:00:00Z') }, original[1]] });
+    const claim = { afterCommit: [] as Array<() => void> };
+    await deliverFixtureScheduleNoticesInTx(
+      db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(db as never, COMPETITION_ID), before, now: NOW },
+      { claim: claim as never },
+    );
+
+    expect(before.size).toBe(2);
+    expect(created.map((row) => row.recipientUserId).sort()).toEqual(['captain-a', 'captain-b', 'player-a']);
+    expect(created.every((row) => String(row.title).includes('바뀌었어요'))).toBe(true);
+    expect(created.map((row) => row.recipientUserId)).not.toContain('captain-c');
+  });
+
+  it('알림함 행을 조작 트랜잭션으로 쓴다 — 제목·본문·대상·딥링크와 사용자별 중복 방지 키가 맞다', async () => {
+    const { db, created } = database({ fixtures: [fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b')] });
+    await deliverFixtureScheduleNoticesInTx(
+      db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(db as never, COMPETITION_ID), now: NOW },
+      {},
+    );
+
+    const row = created.find((candidate) => candidate.recipientUserId === 'captain-a');
+    expect(row).toMatchObject({
+      targetType: 'tournament',
+      targetId: `${COMPETITION_ID}:f1`,
+      title: '퀸즈컵 경기 일정이 정해졌어요',
+      body: '12/5 (토) 19:00 · vs team-b-name · 상암구장',
+      deepLink: `/tournaments/${COMPETITION_ID}/matches/f1`,
+    });
+    expect(String(row?.businessKey)).toMatch(/^fixture-schedule:comp-1:[0-9a-f]{32}:captain-a$/);
+  });
+
+  it('수신 설정에서 경기·대회 알림을 끈 사람은 건너뛴다 — 켠 사람은 그대로 받는다', async () => {
+    const { db, created } = database({
+      fixtures: [fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b')],
+      preferences: [{ userId: 'captain-b', teamEnabled: true, teamMatchEnabled: false, matchEnabled: true }],
+    });
+    await deliverFixtureScheduleNoticesInTx(
+      db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(db as never, COMPETITION_ID), now: NOW },
+      {},
+    );
+
+    expect(created.map((row) => row.recipientUserId).sort()).toEqual(['captain-a', 'player-a']);
+  });
+
+  it('푸시는 커밋 뒤로 미루고, 이미 같은 알림을 받은 사람에게는 다시 보내지 않는다', async () => {
+    const webPush = { sendToUser: jest.fn().mockResolvedValue(undefined) };
+    const first = database({ fixtures: [fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b')] });
+    const claim = { afterCommit: [] as Array<() => void> };
+    await deliverFixtureScheduleNoticesInTx(
+      first.db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(first.db as never, COMPETITION_ID), now: NOW },
+      { webPush: webPush as never, claim: claim as never },
+    );
+    expect(webPush.sendToUser).not.toHaveBeenCalled();
+    expect(claim.afterCommit).toHaveLength(3);
+    claim.afterCommit.forEach((effect) => effect());
+    expect(webPush.sendToUser).toHaveBeenCalledTimes(3);
+
+    webPush.sendToUser.mockClear();
+    const key = String(first.created.find((row) => row.recipientUserId === 'captain-a')?.businessKey);
+    const again = database({ fixtures: [fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b')], delivered: [key] });
+    const secondClaim = { afterCommit: [] as Array<() => void> };
+    await deliverFixtureScheduleNoticesInTx(
+      again.db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(again.db as never, COMPETITION_ID), now: NOW },
+      { webPush: webPush as never, claim: secondClaim as never },
+    );
+    secondClaim.afterCommit.forEach((effect) => effect());
+    expect(webPush.sendToUser.mock.calls.map(([userId]) => userId).sort()).toEqual(['captain-b', 'player-a']);
+  });
+
+  it('밤(21~09시)에는 알림함에만 남기고, 그 밤이 끝나기 전에 시작하는 경기만 푸시한다', async () => {
+    const night = at('2026-12-01T14:00:00Z'); // 23:00 KST
+    const webPush = { sendToUser: jest.fn().mockResolvedValue(undefined) };
+    const later = database({ fixtures: [fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b')] });
+    const claim = { afterCommit: [] as Array<() => void> };
+    await deliverFixtureScheduleNoticesInTx(
+      later.db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(later.db as never, COMPETITION_ID), now: night },
+      { webPush: webPush as never, claim: claim as never },
+    );
+    expect(later.created).toHaveLength(3);
+    expect(claim.afterCommit).toHaveLength(0);
+
+    const soon = database({ fixtures: [fx('f2', '2026-12-01T22:00:00Z', 'team-a', 'team-b')] });
+    const soonClaim = { afterCommit: [] as Array<() => void> };
+    await deliverFixtureScheduleNoticesInTx(
+      soon.db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(soon.db as never, COMPETITION_ID), now: night },
+      { webPush: webPush as never, claim: soonClaim as never },
+    );
+    expect(soonClaim.afterCommit).toHaveLength(3);
+  });
+
+  it('공개 전 대회나 일정 없는 경기는 아무 행도 쓰지 않고, 리그는 이 경로로 받지 않는다', async () => {
+    const draft = database({ competition: competition({ bracketPublishedAt: null }), fixtures: [fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b')] });
+    await deliverFixtureScheduleNoticesInTx(
+      draft.db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(draft.db as never, COMPETITION_ID), now: NOW },
+      {},
+    );
+    expect(draft.created).toHaveLength(0);
+    expect(draft.db.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
+
+    const untimed = database({ fixtures: [fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b', { startAt: null })] });
+    await deliverFixtureScheduleNoticesInTx(
+      untimed.db as never,
+      { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(untimed.db as never, COMPETITION_ID), now: NOW },
+      {},
+    );
+    expect(untimed.created).toHaveLength(0);
+
+    const league = database({
+      competition: competition({ kind: V1CompetitionKind.regular_league, bracketPublishedAt: null }),
+      fixtures: [fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b', { leagueId: COMPETITION_ID, tournamentId: null })],
+    });
+    await expect(
+      deliverFixtureScheduleNoticesInTx(
+        league.db as never,
+        { competitionId: COMPETITION_ID, after: await captureCompetitionScheduleAfter(league.db as never, COMPETITION_ID), now: NOW },
+        {},
+      ),
+    ).rejects.toThrow('tournament-only');
   });
 });

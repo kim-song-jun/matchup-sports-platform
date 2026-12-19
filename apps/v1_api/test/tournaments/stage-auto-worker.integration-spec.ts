@@ -11,12 +11,13 @@ import { V1GameOperationsWorkerService } from '../../src/jobs/v1-game-operations
 import type { OfficialRevisionRow } from '../../src/game-operations/game-result-official-projection.types';
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { seedBracketTournament } from '../helpers/bracket-canvas-fixture';
+import { noopNotifications } from '../helpers/noop-notifications';
 jest.setTimeout(120_000);
 describe('stage advancement durable worker', () => {
   const prisma = new PrismaService(), admins = new AdminContextService(prisma);
   const user = { id: ids.adminUserId, email: 'stage-worker@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
   const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
-  const stages = new StagePlanService(prisma, admins, new BracketTemplateService(prisma, admins, games), games);
+  const stages = new StagePlanService(prisma, admins, new BracketTemplateService(prisma, admins, games), games, noopNotifications);
   const worker = new V1GameOperationsWorkerService(prisma, undefined, undefined, undefined, stages);
   beforeAll(async () => { await prisma.$connect(); await seedCompetitionConfigFixture(prisma, user); });
   afterAll(async () => { await worker.shutdown(); await prisma.$disconnect(); });
@@ -45,7 +46,10 @@ describe('stage advancement durable worker', () => {
       for (let attempt = 0; attempt < 80 && !await done(); attempt++) if (!await worker.processOne()) break;
       expect(await done()).toBe(true);
     };
+    const announce = jest.spyOn(stages, 'advanceReadyAndAnnounceInTx');
     await drainUntil(async () => (await stages.get(user, id)).pools[1].assigned);
+    // The worker advances through the entry that also writes the schedule notices, with the job's claim for post-commit pushes.
+    expect(announce).toHaveBeenCalledWith(expect.anything(), id, expect.objectContaining({ claim: expect.objectContaining({ aggregateId: id }) }));
     const assigned = await stages.get(user, id);
     expect(assigned.pools[1].registrationIds).toHaveLength(2);
     expect(assigned.pools[1].stale).toBe(false);

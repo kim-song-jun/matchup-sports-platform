@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -8,6 +9,12 @@ import { createHash } from 'node:crypto';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { AdminContextService } from '../../common/admin-context.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../../notifications/notifications.service';
+import {
+  captureFixtureScheduleAfter,
+  captureFixtureScheduleBefore,
+  notifyFixtureSchedule,
+} from '../fixture-schedule-notice';
 import {
   findTournamentOnSurface,
   TOURNAMENT_KINDS,
@@ -24,9 +31,11 @@ import type { SixTeamDecisionDto } from './six-team.controller';
 import type { Prisma } from '@prisma/client';
 @Injectable()
 export class SixTeamService {
+  private readonly logger = new Logger(SixTeamService.name);
   constructor(
     private readonly prisma: PrismaService,
-    private readonly admins: AdminContextService
+    private readonly admins: AdminContextService,
+    private readonly notifications: NotificationsService
   ) {}
   private async load(tx: Prisma.TransactionClient, id: string) {
     const tournament = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, {
@@ -65,7 +74,7 @@ export class SixTeamService {
   }
   async decide(user: V1AuthUser, id: string, dto: SixTeamDecisionDto) {
     const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
-    return this.prisma.$transaction(
+    const { result, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`league-fixture-generation:${id}`}, 0))`;
         const before = await this.load(tx, id);
@@ -112,7 +121,8 @@ export class SixTeamService {
           where: { id },
           data: { sixTeamBracket: state },
         });
-        await syncSixTeamBracket(tx, id);
+        const scheduleBefore = await captureFixtureScheduleBefore(tx, before.state.rounds.slice(3));
+        const recomputed = await syncSixTeamBracket(tx, id);
         const after = await this.load(tx, id);
         await this.admins.logAdminAction(
           admin,
@@ -127,9 +137,15 @@ export class SixTeamService {
           },
           tx
         );
-        return after;
+        return { result: after, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, recomputed) };
       },
       { timeout: 45000 }
     );
+    notifyFixtureSchedule(
+      { prisma: this.prisma, notifications: this.notifications },
+      { competitionId: id, after: scheduleAfter, before: scheduleBefore },
+      this.logger
+    );
+    return result;
   }
 }

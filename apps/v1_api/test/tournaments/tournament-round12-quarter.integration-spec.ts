@@ -10,9 +10,11 @@ import { GamesService } from '../../src/games/games.service';
 import { competitionConfigFixture, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 const prisma = new PrismaService();
 const service = new TournamentBracketService(prisma, new AdminContextService(prisma),
-  new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma)));
+  new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma)), noopNotifications);
 const user = { id: competitionConfigFixture.adminUserId, email: 'task11-admin@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 
 describe('12강·8강 실제 저장 계약', () => {

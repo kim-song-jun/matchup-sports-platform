@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { PUSH_CAMPAIGN_DELIVER_TYPE, PUSH_CAMPAIGN_EXPIRE_TYPE } from '../../admin/push-campaign-delivery';
 import { SECURITY_LOGIN_ANOMALY_TYPE } from '../../auth/login-security/login-security.policy';
 import { COMPETITION_ROSTER_RESYNC_TYPE } from '../../games/roster/roster-resync-events';
 import { INQUIRY_SLACK_NOTIFICATION_TYPE } from '../../inquiries/inquiry-slack-notifier';
@@ -8,8 +9,10 @@ import { LINEUP_INCLUDED_NOTIFICATION_TYPE } from '../../team-matches/team-match
 import { SCHEDULE_CREATED_NOTIFICATION_TYPE } from '../../team-schedules/team-schedules.service';
 import { WITHDRAWAL_FINALIZATION_REPORT_TYPE } from '../../users/withdrawal-finalization-report';
 import { EMAIL_DELIVERY_FAILED_TYPE } from '../../verification/email/email-delivery-failure';
+import { DAILY_METRICS_ROLLUP_SCAN_TYPE } from '../daily-metrics/daily-metrics-rollup.service';
 import { IDENTITY_LINK_EXPIRY_TYPE } from '../identity-link/identity-link-expiry.service';
 import { INDEXNOW_SUBMIT_SCAN_TYPE } from '../indexnow/indexnow-submit.service';
+import { MARKETING_CONSENT_RECONFIRM_TYPE } from '../marketing-consent/marketing-consent-reconfirm.service';
 import { LEAGUE_RESULT_ENTRY_REMINDER_TYPE } from '../league-reminders/league-result-entry-reminder.service';
 import {
   LEAGUE_ROSTER_AUTOCONFIRM_TYPE,
@@ -44,6 +47,7 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   TEAM_RECRUITMENT_SCAN_TYPE,
   LOGIN_SECURITY_RETENTION_SCAN_TYPE,
   INDEXNOW_SUBMIT_SCAN_TYPE,
+  DAILY_METRICS_ROLLUP_SCAN_TYPE,
   EMAIL_DELIVERY_FAILED_TYPE,
   INQUIRY_SLACK_NOTIFICATION_TYPE,
   SECURITY_LOGIN_ANOMALY_TYPE,
@@ -53,6 +57,7 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   'GAME_OPERATION_GATE_MODE_CHANGED',
   COMPETITION_ROSTER_RESYNC_TYPE,
   IDENTITY_LINK_EXPIRY_TYPE,
+  MARKETING_CONSENT_RECONFIRM_TYPE,
   LEAGUE_RESULT_ENTRY_REMINDER_TYPE,
   LEAGUE_ROSTER_REMINDER_TYPE,
   LEAGUE_ROSTER_AUTOCONFIRM_TYPE,
@@ -61,6 +66,9 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   'SCHEDULE_GUEST_APPLICATION_MANAGER_NOTIFICATION',
   'GAME_RESULT_REVIEW_REMINDER',
   'GAME_RESULT_REVIEW_ESCALATION',
+  // 키에 판 번호·청크가 들어가고, 다시 들어와도 핸들러가 캠페인 행의 판 번호·청크·상태를 보고 아무것도 하지 않는다.
+  PUSH_CAMPAIGN_DELIVER_TYPE,
+  PUSH_CAMPAIGN_EXPIRE_TYPE,
 ];
 
 /** 보존 기간이 지난 COMPLETED 행을 지우는 자기 예약 스캔(한 시간마다). */

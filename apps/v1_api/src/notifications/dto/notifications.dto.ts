@@ -36,8 +36,4 @@ export class UpdateNotificationPreferencesDto {
   @IsOptional()
   @IsBoolean()
   activityEnabled?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  marketingEnabled?: boolean;
 }

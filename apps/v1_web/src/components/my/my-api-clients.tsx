@@ -13,6 +13,7 @@ import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { AlertTriangleIcon, ChevronLeftIcon, ChevronRightIcon, InfoCircleIcon } from '@/components/v1-ui/icons';
 import { Card, DatePickerTextInput, ListItem } from '@/components/v1-ui/primitives';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
+import { useToast } from '@/components/v1-ui/toast';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { Check, Lock } from 'lucide-react';
@@ -67,6 +68,7 @@ import {
   useV1UpdateProfile,
   useV1UpdateRecordConsent,
   useV1UpdateSettings,
+  useV1UpdateMarketingConsent,
   useV1UpdatePlayerCardHidden,
   useV1PlayerCardShape,
   useV1UpdatePlayerCardShape,
@@ -75,7 +77,7 @@ import {
   useV1WithdrawMyJoinApplication,
 } from '@/hooks/use-v1-api';
 import { usePendingIds } from '@/hooks/use-pending-ids';
-import { formatMonthDay, formatTournamentDateTimeLong } from '@/lib/date-utils';
+import { formatKstDotDate, formatKstKoreanDate, formatKstKoreanYearMonth, formatKstTime, formatMonthDay, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import { isV1NetworkError, v1Api, V1ApiError } from '@/lib/api-client';
 import { toDistrictRegionOptions } from '@/lib/v1-regions';
 import type { V1MyActivitySummary, V1MyJoinApplication, V1MyTeam, V1Profile, V1ReceivedInvitation, V1Region, V1Settings, V1Sport, V1TeamJoinApplication, V1TeamMember } from '@/types/api';
@@ -1444,6 +1446,10 @@ export function LocationSettingsPageClient() {
 export function NotificationSettingsPageClient() {
   const settings = useV1Settings();
   const update = useV1UpdateSettings();
+  const updateMarketing = useV1UpdateMarketingConsent();
+  const reconfirmNotice = useSearchParams().get('notice') === 'marketing-reconfirm';
+  const { showToast, hideToast, toast } = useToast();
+  const [marketingError, setMarketingError] = useState<string | null>(null);
   const pushRegistration = useV1PushRegistration();
   const [toggleError, setToggleError] = useState(false);
   const [pushError, setPushError] = useState<string | null>(null);
@@ -1545,6 +1551,24 @@ export function NotificationSettingsPageClient() {
     );
   };
 
+  const marketing = settings.data.marketingConsent;
+  // A flag without a consent record is not consent (senders skip it), so it shows as off.
+  const marketingOn = marketing.marketingEnabled && marketing.consentedAt !== null;
+  const consentDate = formatKstKoreanDate(marketing.consentedAt);
+  const consentWhere = marketing.source === 'signup' ? '가입할 때' : '알림 설정에서';
+  const showReconfirm = reconfirmNotice && marketingOn;
+  const toggleMarketing = () => {
+    setMarketingError(null);
+    hideToast();
+    updateMarketing.mutate(!marketingOn, {
+      onSuccess: (result) => {
+        const processed = `${formatKstDotDate(result.processedAt)} ${formatKstTime(result.processedAt)}`;
+        showToast(`${result.marketingEnabled ? '광고 알림을 켰어요' : '광고 알림을 껐어요'} · 팀밋 · ${processed} 처리`);
+      },
+      onError: (error) => setMarketingError(extractErrorMessage(error, '광고성 정보 수신 설정을 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.')),
+    });
+  };
+
   return (
       <div className="tm-my-shell tm-content-enter">
         <div className="tm-my-settings-desktop">
@@ -1554,6 +1578,14 @@ export function NotificationSettingsPageClient() {
             </AppBackLink>
             <h1 className="tm-text-heading">알림 설정</h1>
           </div>
+          {showReconfirm ? (
+            <div className="tm-noti-reconfirm-banner">
+              <h2 className="tm-text-body" style={{ fontWeight: 700, color: 'var(--text-strong)' }}>광고성 정보 수신 동의를 확인해 주세요</h2>
+              <p className="tm-text-label" style={{ marginTop: 4, lineHeight: 1.6 }}>
+                {consentDate} {consentWhere} 앱 푸시 광고 수신에 동의했어요(보낸 곳: 팀밋). 계속 받으려면 그대로 두면 돼요. 그만 받으려면 아래에서 끄세요.
+              </p>
+            </div>
+          ) : null}
           {pushRegistration.permission !== 'unsupported' ? (
             <div className="tm-card" style={{ padding: 0, marginBottom: 8 }}>
               {(() => {
@@ -1667,7 +1699,54 @@ export function NotificationSettingsPageClient() {
               </div>
             ) : null}
           </section>
+          <section style={{ marginTop: 16 }}>
+            <div className="tm-my-section-label">광고성 정보</div>
+            {marketingError ? (
+              <Card pad={16} className="tm-auth-soft-card-warning" style={{ marginBottom: 8 }}>
+                <div className="tm-text-label" style={{ color: 'var(--orange700)' }}>저장하지 못했어요</div>
+                <div className="tm-text-caption" style={{ marginTop: 4 }} role="status">{marketingError}</div>
+              </Card>
+            ) : null}
+            <div className="tm-card" style={{ padding: 0 }}>
+              <button
+                className="tm-my-menu-row tm-pressable tm-noti-toggle-row"
+                onClick={toggleMarketing}
+                type="button"
+                disabled={updateMarketing.isPending}
+                role="switch"
+                aria-checked={marketingOn}
+                aria-busy={updateMarketing.isPending}
+                aria-label="광고성 정보 받기"
+                style={{ width: '100%', background: 'none', border: 'none', cursor: updateMarketing.isPending ? 'progress' : 'pointer', textAlign: 'left' }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="tm-text-body">광고성 정보 받기</div>
+                  <div className="tm-text-caption" style={{ marginTop: 3 }}>
+                    {!marketingOn
+                      ? '대회 접수·이벤트·제휴 혜택 광고를 앱 푸시로 보내요'
+                      : showReconfirm && marketing.nextReconfirmDueAt
+                        ? `${consentDate} 동의 · 다음 확인 ${formatKstKoreanYearMonth(marketing.nextReconfirmDueAt)}`
+                        : `대회 접수·이벤트·제휴 혜택 광고 · ${consentDate} ${consentWhere} 동의했어요`}
+                  </div>
+                </div>
+                <span
+                  className="tm-text-caption"
+                  style={{ minWidth: 24, textAlign: 'right', color: marketingOn ? 'var(--blue500)' : 'var(--text-caption)' }}
+                  aria-hidden="true"
+                >
+                  {updateMarketing.isPending ? '···' : marketingOn ? 'ON' : 'OFF'}
+                </span>
+                <span className={`tm-toggle ${marketingOn ? 'tm-toggle-on' : ''}`} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="tm-text-caption tm-my-settings-footnote">
+              {showReconfirm
+                ? '이 안내는 광고가 아니라 「(광고)」가 붙지 않아요. 2년이 되기 한 달 전에 푸시와 알림함으로 보내요. 철회 방법을 함께 알리므로 아무것도 하지 않으면 동의가 유지돼요.'
+                : '광고 알림은 제목 앞에 항상 「(광고)」가 붙고, 밤 9시~아침 9시에는 보내지 않아요. 켜거나 끄면 처리 결과를 알림함으로 알려 드려요. 가입 때 동의하지 않았거나 기존 회원이면 여기서 켤 수 있어요.'}
+            </div>
+          </section>
         </div>
+        {toast}
       </div>
   );
 }

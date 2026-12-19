@@ -96,8 +96,8 @@ export class PushCampaignsController {
 
   @Post(':id/cancel')
   @HttpCode(200)
-  async cancel(@CurrentUser() user: V1AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.campaigns.cancel(id, await this.adminContext.getMutationAdmin(user.id));
+  async cancel(@CurrentUser() user: V1AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: PushCampaignVersionDto) {
+    return this.campaigns.cancel(id, dto, await this.adminContext.getMutationAdmin(user.id));
   }
 
   @Post(':id/send-urgent')

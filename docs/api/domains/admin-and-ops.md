@@ -445,8 +445,8 @@ MSW의 `[샘플]` 이력은 전용 fixture이며 실제 발송 완료처럼 생�
 | POST | `/admin/push-campaigns/:id/submit` | 작성자 | `{ expectedVersion }`. 대량은 승인 대기(24시간 또는 예약 시각 중 이른 때 만료). 1명 대상은 승인 없이 바로 발송하고, 같은 사람·같은 제목·본문·링크를 10분 안에 다시 보내면 첫 발송을 `replayed:true` 로 돌려주고 이 초안은 취소한다. |
 | POST | `/admin/push-campaigns/:id/approve` | 작성자가 아닌 owner/ops(광고는 owner) | `{ expectedVersion, lateSend?: 'now'\|'reschedule', rescheduleAt? }`. 밤에 미룬 9시가 지나 승인하면 409 `CAMPAIGN_SEND_TIME_PASSED`(`details.scheduledAt`) — 승인자가 `lateSend` 를 골라 다시 보낸다. |
 | POST | `/admin/push-campaigns/:id/reject` | 승인과 같음 | `{ expectedVersion, reason(1..500) }`. 작성자 알림함에 사유가 간다. |
-| POST | `/admin/push-campaigns/:id/cancel` | 예약됨·발송 중: owner/ops(광고는 owner) · 초안·대기·반려: 작성자 | 발송 중이면 남은 청크를 멈춘다(이미 만든 알림은 남는다). |
-| POST | `/admin/push-campaigns/:id/send-urgent` | 작성자 | `{ expectedVersion }`. 일반 공지만, 저장된 `urgentReason` 필수, 승인 없이 밤에도 바로. 다른 owner/ops 알림함에 사후 알림. 분당 5회. |
+| POST | `/admin/push-campaigns/:id/cancel` | 예약됨·발송 중: owner/ops(광고는 owner) · 초안·대기·반려: 작성자 | `{ expectedVersion }` 필수 — 화면이 본 판이 아니면 409 `CAMPAIGN_VERSION_CONFLICT`(그 사이 고쳐 다시 승인된 발송을 옛 버튼이 취소하지 못한다). 발송 중이면 남은 청크를 멈춘다(이미 만든 알림은 남는다). |
+| POST | `/admin/push-campaigns/:id/send-urgent` | 작성자 | `{ expectedVersion }`. 일반 공지만, 저장된 `urgentReason` 필수, 승인 없이 밤에도 바로. 다른 owner/ops 알림함에 사후 알림. 1명 대상은 `submit` 과 같은 10분 중복 방지를 거쳐 중복이면 첫 발송을 `replayed:true` 로 돌려준다. 만료 시각이 지난 승인 대기는 409 `CAMPAIGN_EXPIRED`. 분당 5회. |
 | POST | `/admin/push-campaigns/:id/test-send` | owner/ops(광고는 owner) | 내 기기로만 「[시험] 」 머리를 붙여 보낸다. 알림함 행을 만들지 않는다. 광고 틀 확인 전에도 된다. 분당 5회. |
 
 쓰기 본문(`POST /`, `PATCH`): `title(1..120)`, `body?(≤2000)`, `deepLink?(≤500, 단일 / 시작)`, `requestedSendAt?`(비우면 「승인되면 바로」),

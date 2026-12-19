@@ -253,6 +253,26 @@ describe('PushCampaignsService', () => {
     });
   });
 
+  describe('취소', () => {
+    it('화면이 본 판이 아니면 막는다 — 고쳐서 다시 승인된 새 예약을 옛 버튼이 취소하지 못한다', async () => {
+      const ctx = setup();
+      const at = kst('2026-12-19T18:00:00').toISOString();
+      const row = await draft(ctx, notice({ requestedSendAt: at }), opsA);
+      await ctx.service.submit(row.id, { expectedVersion: 1 }, opsA);
+      await ctx.service.approve(row.id, { expectedVersion: row.version }, opsB);
+      const seen = row.version;
+      await ctx.service.update(row.id, { ...notice({ title: '고친 제목', requestedSendAt: at }), expectedVersion: seen }, opsA);
+      await ctx.service.submit(row.id, { expectedVersion: row.version }, opsA);
+      await ctx.service.approve(row.id, { expectedVersion: row.version }, opsB);
+      expect(row.status).toBe('scheduled');
+
+      expect(await code(ctx.service.cancel(row.id, { expectedVersion: seen }, ownerA))).toBe('CAMPAIGN_VERSION_CONFLICT');
+      expect(row.status).toBe('scheduled');
+      await ctx.service.cancel(row.id, { expectedVersion: row.version }, ownerA);
+      expect(row).toMatchObject({ status: 'cancelled', cancelledByAdminUserId: ownerA.id });
+    });
+  });
+
   describe('만료(Q-expiry=24h)', () => {
     it('요청하면 24시간 뒤 만료 일감을 남기고, 예약 시각이 더 이르면 그때로 잡는다', async () => {
       const ctx = setup();
@@ -329,6 +349,25 @@ describe('PushCampaignsService', () => {
       const again = await draft(ctx, notice({ target: 'user', targetUserId: RECIPIENT }), opsA);
       await ctx.service.submit(again.id, { expectedVersion: 1 }, opsA);
       expect(again.status).toBe('sending');
+    });
+
+    it('긴급 발송도 같은 사람·같은 내용이 10분 안에 나갔으면 첫 발송을 돌려주고 새로 보내지 않는다', async () => {
+      const ctx = setup();
+      const first = await draft(ctx, notice({ target: 'user', targetUserId: RECIPIENT }), opsA);
+      await ctx.service.submit(first.id, { expectedVersion: 1 }, opsA);
+      jest.setSystemTime(kst('2026-12-19T14:05:00'));
+      const urgent = await draft(ctx, notice({ target: 'user', targetUserId: RECIPIENT, urgentReason: '구장 침수' }), opsB);
+      expect(await ctx.service.sendUrgent(urgent.id, { expectedVersion: 1 }, opsB)).toEqual({ id: first.id, replayed: true });
+      expect(urgent.status).toBe('cancelled');
+      expect(ctx.outbox.filter((event) => event.type === PUSH_CAMPAIGN_DELIVER_TYPE)).toHaveLength(1);
+      expect(ctx.notifications).toHaveLength(0);
+
+      const other = await draft(ctx, notice({ target: 'user', targetUserId: OTHER_RECIPIENT, urgentReason: '구장 침수' }), opsB);
+      await ctx.service.sendUrgent(other.id, { expectedVersion: 1 }, opsB);
+      expect(other).toMatchObject({ status: 'sending', submittedAt: kst('2026-12-19T14:05:00') });
+      // 긴급으로 나간 1명 발송도 뒤따르는 일반 요청의 중복 기준이 된다.
+      const again = await draft(ctx, notice({ target: 'user', targetUserId: OTHER_RECIPIENT }), opsA);
+      expect(await ctx.service.submit(again.id, { expectedVersion: 1 }, opsA)).toEqual({ id: other.id, replayed: true });
     });
 
     it('1명 대상에는 조건·광고를 붙일 수 없다', async () => {

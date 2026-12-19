@@ -118,9 +118,12 @@ export class PushCampaignsService {
     return result.replayed ? { ...detail, replayed: true } : detail;
   }
 
-  private async submitSingle(tx: Tx, campaign: V1PushCampaign, plan: SendPlan, admin: V1ActiveAdmin, now: Date) {
+  /**
+   * 1명 발송의 10분 중복 방지(일반 요청·긴급 발송 공통). 같은 사람·같은 제목·본문·링크가 10분 안에 나갔으면 이 초안을 취소하고
+   * 먼저 나간 발송 id 를 돌려준다. 수신자 단위 잠금이라 두 경로가 동시에 와도 한 줄로 선다.
+   */
+  private async skipIfSingleDuplicate(tx: Tx, campaign: V1PushCampaign, admin: V1ActiveAdmin, now: Date): Promise<string | null> {
     const userId = campaign.targetUserId as string;
-    // 같은 사람에게 가는 두 초안이 동시에 요청돼도 중복 검사와 발송 시작이 한 줄로 선다.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`push-campaign-single:${userId}`}, 0))`;
     const duplicate = await tx.v1PushCampaign.findFirst({
       where: {
@@ -130,14 +133,18 @@ export class PushCampaignsService {
       orderBy: { submittedAt: 'asc' },
       select: { id: true },
     });
-    if (duplicate) {
-      const skipped = await tx.v1PushCampaign.update({
-        where: { id: campaign.id },
-        data: { status: 'cancelled', version: { increment: 1 }, cancelledAt: now, cancelledByAdminUserId: admin.id },
-      });
-      await this.audit(tx, admin, skipped, 'push_campaign.duplicate_skipped', campaign.status, 'cancelled', { duplicateOf: duplicate.id });
-      return { id: duplicate.id, replayed: true };
-    }
+    if (!duplicate) return null;
+    const skipped = await tx.v1PushCampaign.update({
+      where: { id: campaign.id },
+      data: { status: 'cancelled', version: { increment: 1 }, cancelledAt: now, cancelledByAdminUserId: admin.id },
+    });
+    await this.audit(tx, admin, skipped, 'push_campaign.duplicate_skipped', campaign.status, 'cancelled', { duplicateOf: duplicate.id });
+    return duplicate.id;
+  }
+
+  private async submitSingle(tx: Tx, campaign: V1PushCampaign, plan: SendPlan, admin: V1ActiveAdmin, now: Date) {
+    const duplicateOf = await this.skipIfSingleDuplicate(tx, campaign, admin, now);
+    if (duplicateOf) return { id: duplicateOf, replayed: true };
     const at = plan.kind === 'schedule' ? plan.at : now;
     const started = await tx.v1PushCampaign.update({
       where: { id: campaign.id },
@@ -207,9 +214,11 @@ export class PushCampaignsService {
   }
 
   /** 초안·승인 대기·반려는 작성자가, 예약됨·발송 중은 쓰기 권한이 있는 운영자(광고성은 owner)가 취소한다. 이미 나간 알림은 회수하지 않는다. */
-  async cancel(id: string, admin: V1ActiveAdmin) {
+  async cancel(id: string, dto: PushCampaignVersionDto, admin: V1ActiveAdmin) {
     await this.prisma.$transaction(async (tx) => {
       const campaign = await this.lock(tx, id);
+      // 화면이 본 판이 아니면(그 사이 고쳐서 다시 승인됨) 새 발송을 취소하지 않는다.
+      this.requireVersion(campaign, dto.expectedVersion);
       if (campaign.status === 'scheduled' || campaign.status === 'sending') {
         if (campaign.isAdvertisement && admin.adminRole !== 'owner') fail(ForbiddenException, 'CAMPAIGN_AD_OWNER_ONLY', '광고 발송은 owner 만 다룰 수 있어요.');
       } else if (campaign.status === 'draft' || campaign.status === 'pending_approval' || campaign.status === 'rejected') {
@@ -237,10 +246,16 @@ export class PushCampaignsService {
       if (campaign.status === 'pending_approval' && campaign.expiresAt && campaign.expiresAt <= now) return this.expire(tx, campaign);
       if (campaign.isAdvertisement) fail(BadRequestException, 'CAMPAIGN_AD_URGENT_NOT_ALLOWED', '광고는 긴급 공지로 보낼 수 없어요.');
       if (!campaign.urgentReason) fail(BadRequestException, 'CAMPAIGN_URGENT_REASON_REQUIRED', '긴급 공지 사유를 적어 주세요.');
+      const single = campaign.target === 'user';
+      if (single) {
+        const duplicateOf = await this.skipIfSingleDuplicate(tx, campaign, admin, now);
+        if (duplicateOf) return { replayedId: duplicateOf };
+      }
       const estimatedRecipients = await this.countRecipients(campaign, now, tx);
       const sending = await tx.v1PushCampaign.update({
         where: { id },
-        data: { status: 'sending', version: { increment: 1 }, submittedAt: campaign.submittedAt ?? now, expiresAt: null, scheduledAt: null, nightDeferred: false, estimatedRecipients },
+        // 1명 발송은 요청 시각이 중복 방지 창의 기준이라 지금으로 둔다.
+        data: { status: 'sending', version: { increment: 1 }, submittedAt: single ? now : campaign.submittedAt ?? now, expiresAt: null, scheduledAt: null, nightDeferred: false, estimatedRecipients },
       });
       await enqueueCampaignDelivery(tx, sending, 0, now);
       await this.audit(tx, admin, sending, 'push_campaign.urgent_send', campaign.status, 'sending', undefined, campaign.urgentReason);
@@ -254,6 +269,7 @@ export class PushCampaignsService {
       return 'sent' as const;
     });
     if (outcome === 'expired') fail(ConflictException, 'CAMPAIGN_EXPIRED', '승인 요청이 만료됐어요. 새로 만들어 보내 주세요.');
+    if (typeof outcome === 'object') return { ...(await this.reader.detail(outcome.replayedId, admin)), replayed: true };
     return this.reader.detail(id, admin);
   }
 

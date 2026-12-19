@@ -99,6 +99,14 @@ describe('경기장 화면색은 다크일 때만, 전광판 루트 안에서만
   });
 });
 
+describe('처음 열 때의 전체 화면 안내는 무대 안 어떤 겹침보다 위에 그려진다', () => {
+  it('표시 설정 메뉴(z-index)는 무대 안에 갇히고, 안내는 무대 밖 형제로 그 위에 놓인다', () => {
+    expect(styleOf('.stage').isolation).toBe('isolate');
+    expect(Number(styleOf('.optMenu')['z-index'])).toBeGreaterThan(Number(styleOf('.fsGate')['z-index']));
+    expect(styleOf('.fsGate').position).toBe('absolute');
+  });
+});
+
 describe('처음 열 때의 전체 화면 안내 카드 — 화면색과 상관없이 같은 대비', () => {
   const color = resolver(LIGHT_TOKENS);
 

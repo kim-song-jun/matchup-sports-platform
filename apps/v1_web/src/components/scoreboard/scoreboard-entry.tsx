@@ -23,7 +23,7 @@ import {
   type ScoreboardTheme,
 } from '@/lib/scoreboard-route';
 import type { V1TournamentDetail } from '@/types/api';
-import { SCOREBOARD_OPTION_META, SCOREBOARD_TV_GUIDE } from './scoreboard-constants';
+import { SCOREBOARD_OPTION_META, tvGuide } from './scoreboard-constants';
 import styles from './scoreboard-entry.module.css';
 import {
   activeEntries,
@@ -106,6 +106,7 @@ function ScoreboardEntrySheet({
   const [pickedField, setPickedField] = useState<string | null>(defaultField);
   const [copy, setCopy] = useState<{ address: string; ok: boolean } | null>(null);
   const { v1Get } = useV1DataSource();
+  const guide = tvGuide();
 
   function toggleOption(key: ScoreboardOptionKey) {
     if (!availableOptionKeys.includes(key)) return;
@@ -273,8 +274,8 @@ function ScoreboardEntrySheet({
         <details className={styles.help} open>
           <summary className={styles.helpSummary}>TV 에 띄우는 법</summary>
           <ol className={styles.helpSteps}>
-            <li>{SCOREBOARD_TV_GUIDE.desktopButton}</li>
-            <li>{SCOREBOARD_TV_GUIDE.mobile}</li>
+            <li>{guide.desktopButton}</li>
+            <li>{guide.mobile}</li>
           </ol>
         </details>
 

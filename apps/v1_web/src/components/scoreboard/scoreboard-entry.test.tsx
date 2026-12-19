@@ -307,6 +307,18 @@ describe('ScoreboardEntry — 고르기 창', () => {
     expect(details).toHaveProperty('open', false);
   });
 
+  it('「TV 에 띄우는 법」은 맥에서 F11 대신 Ctrl+⌘+F 를 안내한다', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    serve([fieldEntry('A구장', { scheduledAt: TODAY_10 })]);
+    renderEntry(tournament());
+    openSheet();
+    const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
+    await waitForFieldsReady();
+
+    expect(within(dialog).getByText('TV·PC 브라우저: 화면 오른쪽 위 「전체 화면」 버튼 또는 Ctrl+⌘+F')).toBeInTheDocument();
+    expect(dialog.textContent).not.toContain('F11');
+  });
+
   it('시트 하단 URL 미리보기·불필요한 설명 문구는 숨기고, 복사·새 창 주소는 부호화된 그대로다', async () => {
     serve([fieldEntry('A 구장', { scheduledAt: TODAY_10 }), fieldEntry('B구장', { scheduledAt: TODAY_10 })]);
     renderEntry(tournament());

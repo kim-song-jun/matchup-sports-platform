@@ -2,10 +2,11 @@
 
 import { Check, Maximize2, Minimize2, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 import { formatKstTime } from '@/lib/date-utils';
 import type { ScoreboardDisplayOptions, ScoreboardOptionKey } from '@/lib/scoreboard-route';
 import { SCOREBOARD_OPTION_META, SCOREBOARD_TIMING } from './scoreboard-constants';
-import { ScoreboardFullscreenGate } from './scoreboard-fullscreen-gate';
+import { ScoreboardFullscreenGate, useFullscreenGate } from './scoreboard-fullscreen-gate';
 import styles from './scoreboard.module.css';
 import { useFullscreen } from './use-board-env';
 
@@ -61,6 +62,7 @@ export function ScoreboardFrame({
   onToggleOption,
 }: ScoreboardFrameProps) {
   const fullscreen = useFullscreen();
+  const fullscreenGate = useFullscreenGate({ supported: fullscreen.supported, active: fullscreen.active, idle });
   const [buttonFocused, setButtonFocused] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [optFocused, setOptFocused] = useState(false);
@@ -84,16 +86,10 @@ export function ScoreboardFrame({
         setMenuOpen(false);
       }
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
-    };
     document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
+    return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [menuOpen]);
+  useTopmostEscape({ open: menuOpen, onEscape: () => setMenuOpen(false) });
 
   return (
     <main className={styles.root} data-sb-root data-idle={idle && !menuOpen ? 'true' : 'false'}>
@@ -151,7 +147,7 @@ export function ScoreboardFrame({
                 type="button"
                 className={styles.fsButton}
                 data-sb-fullscreen
-                data-visible={!idle || buttonFocused ? 'true' : 'false'}
+                data-visible={!idle || buttonFocused || fullscreenGate.phase === 'collapsed' ? 'true' : 'false'}
                 onClick={fullscreen.toggle}
                 onFocus={(event) => setButtonFocused(event.currentTarget.matches(':focus-visible'))}
                 onBlur={() => setButtonFocused(false)}
@@ -190,7 +186,7 @@ export function ScoreboardFrame({
           )}
         </footer>
       </div>
-      <ScoreboardFullscreenGate supported={fullscreen.supported} active={fullscreen.active} onEnter={fullscreen.toggle} />
+      <ScoreboardFullscreenGate gate={fullscreenGate} supported={fullscreen.supported} onEnter={fullscreen.enter} />
     </main>
   );
 }

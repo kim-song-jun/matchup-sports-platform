@@ -202,6 +202,53 @@ describe('useFullscreen', () => {
     expect(result.current.supported).toBe(false);
   });
 
+  it('enter 는 성공하면 true, 브라우저가 거절하면 경고를 남기고 false 를 돌려준다', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { result } = renderHook(() => useFullscreen());
+
+    await expect(result.current.enter()).resolves.toBe(true);
+    requestFullscreen.mockRejectedValueOnce(new Error('denied'));
+    await expect(result.current.enter()).resolves.toBe(false);
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('접두사 API 만 있는 브라우저(Safari 16.4 이전)도 지원·진입·상태·이벤트를 따라간다', async () => {
+    Reflect.deleteProperty(document, 'fullscreenEnabled');
+    Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
+    const webkitRequestFullscreen = vi.fn();
+    let webkitElement: Element | null = null;
+    Object.defineProperty(document, 'webkitFullscreenEnabled', { configurable: true, value: true });
+    Object.defineProperty(document, 'webkitFullscreenElement', { configurable: true, get: () => webkitElement });
+    Object.defineProperty(document.documentElement, 'webkitRequestFullscreen', { configurable: true, value: webkitRequestFullscreen });
+    try {
+      const { result } = renderHook(() => useFullscreen());
+      expect(result.current).toMatchObject({ supported: true, active: false });
+
+      await expect(result.current.enter()).resolves.toBe(true);
+      expect(webkitRequestFullscreen).toHaveBeenCalledTimes(1);
+
+      webkitElement = document.documentElement;
+      act(() => {
+        fireEvent(document, new Event('webkitfullscreenchange'));
+      });
+      expect(result.current.active).toBe(true);
+    } finally {
+      for (const name of ['webkitFullscreenEnabled', 'webkitFullscreenElement']) Reflect.deleteProperty(document, name);
+      Reflect.deleteProperty(document.documentElement, 'webkitRequestFullscreen');
+    }
+  });
+
+  it('요청 API 가 아예 없으면 enter 는 false 다', async () => {
+    Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { result } = renderHook(() => useFullscreen());
+
+    await expect(result.current.enter()).resolves.toBe(false);
+    warn.mockRestore();
+  });
+
   it('요청이 거절되면 경고를 남기고 버튼 동작은 계속 가능하다', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     requestFullscreen.mockRejectedValueOnce(new Error('denied'));

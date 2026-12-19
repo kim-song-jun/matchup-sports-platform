@@ -27,6 +27,7 @@ import {
   restoreNotifyScheduler,
   useFakeClock,
 } from '@/test/scoreboard-fake-clock';
+import { SCOREBOARD_TIMING } from './scoreboard-constants';
 import { ScoreboardFrame } from './scoreboard-frame';
 import type { ScoreboardScopeDetail } from './scoreboard-model';
 import { ScoreboardPageClient } from './scoreboard-page-client';
@@ -100,6 +101,7 @@ function stubWakeLock(supported: boolean) {
 
 beforeEach(() => {
   useFakeClock();
+  window.sessionStorage.clear();
   fullscreenElement = null;
   wakeLockRequest.mockResolvedValue({ released: false, release: vi.fn(async () => {}) });
   stubFullscreen(true);
@@ -658,27 +660,67 @@ describe('ScoreboardPageClient', () => {
 
     it('처음 열면 판 위에 큰 「전체 화면으로 보기」 안내가 뜨고, 누르면 전체 화면을 요청하며 걷힌다', async () => {
       mount(tournamentBackend([live()]));
-      await advance(0);
+      await advance(100);
 
-      const gate = screen.getByRole('region', { name: 'TV 에 꽉 차게 띄울까요?' });
+      const gate = screen.getByRole('dialog', { name: 'TV 에 꽉 차게 띄울까요?' });
       const enter = within(gate).getByRole('button', { name: '전체 화면으로 보기' });
       expect(enter).toHaveFocus();
       expect(requestFullscreen).not.toHaveBeenCalled();
 
-      fireEvent.click(enter);
+      await act(async () => {
+        fireEvent.click(enter);
+      });
 
       expect(requestFullscreen).toHaveBeenCalledTimes(1);
-      expect(screen.queryByRole('region', { name: 'TV 에 꽉 차게 띄울까요?' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('전체 화면을 지원하지 않으면 큰 버튼 대신 주소창을 없애는 법을 보이고 전체 화면을 요청하지 않는다', async () => {
-      stubFullscreen(false);
+    it('브라우저가 전체 화면을 거절하면 안내가 남고 방법을 알려 주며, 해제 표시는 남지 않는다', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      requestFullscreen.mockRejectedValueOnce(new Error('denied'));
       mount(tournamentBackend([live()]));
-      await advance(0);
+      await advance(100);
 
-      expect(screen.getByRole('region', { name: '주소창 없이 크게 보려면' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: '전체 화면으로 보기' })).not.toBeInTheDocument();
-      expect(requestFullscreen).not.toHaveBeenCalled();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: '전체 화면으로 보기' }));
+      });
+
+      expect(screen.getByRole('dialog', { name: 'TV 에 꽉 차게 띄울까요?' })).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('전체 화면을 열지 못했어요');
+      expect(window.sessionStorage.getItem('teameet.scoreboard.fullscreenGate')).toBeNull();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('전체 화면을 열지 못했어요'), expect.any(Error));
+      warn.mockRestore();
+    });
+
+    it('아무도 안 누르면 15초 뒤 안내가 접히고, 머리 줄 「전체 화면」 버튼은 가만히 있어도 보인다 — 사람 손길이 닿으면 보통 규칙으로 돌아간다', async () => {
+      mount(tournamentBackend([live()]));
+      await advance(SCOREBOARD_TIMING.cursorIdleMs);
+      const button = screen.getByRole('button', { name: '전체 화면' });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(button).toHaveAttribute('data-visible', 'false');
+
+      await advance(SCOREBOARD_TIMING.fullscreenGateMs - SCOREBOARD_TIMING.cursorIdleMs);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(button).toHaveAttribute('data-visible', 'true');
+
+      act(() => {
+        fireEvent.mouseMove(document.body);
+      });
+      await advance(SCOREBOARD_TIMING.cursorIdleMs);
+      expect(button).toHaveAttribute('data-visible', 'false');
+    });
+
+    it('같은 탭에서 안내를 닫은 뒤 다시 열면(자동 새로고침 등) 안내가 뜨지 않는다', async () => {
+      const first = mount(tournamentBackend([live()]));
+      await advance(100);
+      fireEvent.click(screen.getByRole('button', { name: '이대로 볼게요' }));
+      first.unmount();
+
+      mount(tournamentBackend([live()]));
+      await advance(100);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('버튼은 머리 줄 안에서 시계 바로 앞에 있다 — 시계 위에 떠 있지 않다', async () => {
@@ -711,6 +753,16 @@ describe('ScoreboardPageClient', () => {
       await advance(0);
 
       expect(screen.queryByRole('button', { name: /전체 화면/ })).not.toBeInTheDocument();
+    });
+
+    it('웹킷 접두사만 있는 브라우저도 전체 화면을 지원하는 것으로 본다', async () => {
+      Reflect.deleteProperty(document, 'fullscreenEnabled');
+      Object.defineProperty(document, 'webkitFullscreenEnabled', { configurable: true, value: true });
+      mount(tournamentBackend([live()]));
+      await advance(0);
+
+      expect(screen.getByRole('button', { name: '전체 화면' })).toBeInTheDocument();
+      Reflect.deleteProperty(document, 'webkitFullscreenEnabled');
     });
 
     it('3초 가만히 있으면 커서·버튼을 숨기고, 움직이면 다시 보인다', async () => {
@@ -766,6 +818,19 @@ describe('ScoreboardPageClient', () => {
 
       expect(screen.queryByText('파울 3/5')).not.toBeInTheDocument();
       expect(window.location.search).toBe('?hide=fouls');
+    });
+
+    it('표시 설정 팝오버는 Esc 로 닫힌다', async () => {
+      mount(tournamentBackend([live()]));
+      await advance(0);
+      fireEvent.click(screen.getByRole('button', { name: '이대로 볼게요' }));
+      fireEvent.click(screen.getByRole('button', { name: '표시 설정' }));
+      expect(screen.getByRole('dialog', { name: '전광판 표시 설정' })).toBeInTheDocument();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      expect(screen.queryByRole('dialog', { name: '전광판 표시 설정' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '표시 설정' })).toHaveAttribute('aria-expanded', 'false');
     });
 
     it('상단 표시 설정 팝오버는 축구 대회에서 팀 파울을 빼고, 공개하는 항목만 보여 준다', async () => {

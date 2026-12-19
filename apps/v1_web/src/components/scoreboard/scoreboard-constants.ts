@@ -10,12 +10,22 @@ export const SCOREBOARD_OPTION_META: readonly { key: ScoreboardOptionKey; label:
   { key: 'clock', label: '경기 시계' },
 ];
 
+/** 맥은 브라우저 전체 화면이 Ctrl+⌘+F 이고, 그 밖의 PC·TV 브라우저는 F11 이다. 서버에서는 늘 F11 이라 마운트 뒤에만 부른다. */
+export function fullscreenShortcut(): string {
+  const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ?? navigator.platform;
+  return /mac/i.test(platform) ? 'Ctrl+⌘+F' : 'F11 키';
+}
+
 /** 주소창 없이 띄우는 법 안내(진입 시트 · 첫 화면 안내 공용). 웹페이지는 주소창을 지울 수 없어 전체 화면이나 홈 화면 앱으로만 푼다. */
-export const SCOREBOARD_TV_GUIDE = {
-  desktopButton: 'TV·PC 브라우저: 화면 오른쪽 위 「전체 화면」 버튼 또는 F11 키',
-  desktopKey: 'TV·PC 브라우저: F11 키로 전체 화면을 켜요',
-  mobile: '태블릿·폰: 공유 → 「홈 화면에 추가」로 열면 주소창이 없어요',
-} as const;
+export function tvGuide(): { desktopButton: string; desktopKey: string; mobile: string; refused: string } {
+  const shortcut = fullscreenShortcut();
+  return {
+    desktopButton: `TV·PC 브라우저: 화면 오른쪽 위 「전체 화면」 버튼 또는 ${shortcut}`,
+    desktopKey: `TV·PC 브라우저: ${shortcut}를 눌러 전체 화면을 켜요`,
+    mobile: '태블릿·폰: 공유 → 「홈 화면에 추가」로 열면 주소창이 없어요',
+    refused: `전체 화면을 열지 못했어요. ${shortcut}나 브라우저 메뉴로 열어 주세요`,
+  };
+}
 
 /** 전광판의 모든 시간 상수. 화면·훅은 여기 값만 쓰고 리터럴을 두지 않는다. */
 export const SCOREBOARD_TIMING = {
@@ -39,6 +49,8 @@ export const SCOREBOARD_TIMING = {
   slowPollMs: 30_000,
   detailPollMs: 30_000,
   cursorIdleMs: 3_000,
+  /** 처음 열 때의 전체 화면 안내를 아무도 안 누르면 이만큼 뒤 접는다 — 무인 TV 가 점수를 계속 가리지 않게 */
+  fullscreenGateMs: 15_000,
   clockBackwardToleranceMs: 2_000,
   maxRttCompensationMs: 5_000,
   autoInterruptExtraMs: 2_000,

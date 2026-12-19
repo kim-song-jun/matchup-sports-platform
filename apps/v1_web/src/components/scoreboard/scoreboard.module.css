@@ -40,6 +40,8 @@
 /* ── 무대: 가로 120u × 세로 67.5u, 위에서 아래로 머리 · 틈 · 본문 · 틈 · 띠 칸 · 바닥 ── */
 
 .stage {
+  /* 표시 설정 메뉴(z-index)가 무대 밖 전체 화면 안내 위로 그려지지 않게 무대 안에 가둔다 */
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows:

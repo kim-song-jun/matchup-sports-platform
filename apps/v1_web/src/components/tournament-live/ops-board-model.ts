@@ -92,7 +92,7 @@ function stateOf(item: V1TournamentOperationsBoardItem, overdue: boolean): CardS
   }
 }
 
-function compareCards(a: V1TournamentOperationsBoardItem, b: V1TournamentOperationsBoardItem): number {
+export function compareCards(a: V1TournamentOperationsBoardItem, b: V1TournamentOperationsBoardItem): number {
   const at = a.scheduledAt ? Date.parse(a.scheduledAt) : Number.POSITIVE_INFINITY;
   const bt = b.scheduledAt ? Date.parse(b.scheduledAt) : Number.POSITIVE_INFINITY;
   if (at !== bt) return at < bt ? -1 : 1;

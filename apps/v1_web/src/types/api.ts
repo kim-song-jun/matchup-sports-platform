@@ -3950,7 +3950,7 @@ export type V1SetSimplifiedOperationFlagGatePayload = {
 };
 
 // ---------------------------------------------------------------------------
-// Admin — manual web push send
+// Admin — push campaign audience terms
 // ---------------------------------------------------------------------------
 
 /** user = 한 명, broadcast = 전체 회원, competition = 대회·리그 참가 확정 팀의 팀원 */
@@ -3958,59 +3958,6 @@ export type V1AdminPushSendTarget = 'user' | 'broadcast' | 'competition';
 
 /** 성별 조건 — 고르면 그 성별과 성별 미입력 회원이 받는다. 안 고르면 구분 없이 모두. */
 export type V1AdminPushGender = 'male' | 'female';
-
-export type V1AdminPushSendPayload = {
-  target: V1AdminPushSendTarget;
-  /** target === 'user'일 때만 필수 */
-  userId?: string;
-  /** target === 'competition'일 때만 필수 — 대회와 리그가 같은 id 공간을 쓴다 */
-  competitionId?: string;
-  /** target === 'user'에는 보낼 수 없다(서버가 400) */
-  gender?: V1AdminPushGender;
-  title: string;
-  body?: string;
-  url?: string;
-};
-
-/** GET /admin/ops/push-send/audience — 확인창에 보여 줄 예상 수신 인원. */
-export type V1AdminPushAudience = {
-  /** 발송 후보(활성 계정 중 대상·성별 조건에 맞는 회원) */
-  audience: number;
-  /** 후보 중 공지 알림을 꺼 둬서 건너뛸 회원 */
-  noticeOff: number;
-  /** 실제로 알림함에 저장될 예상 인원 = audience - noticeOff */
-  recipients: number;
-};
-
-export type V1AdminPushSendResult = {
-  /** 발송은 끝났지만 감사 이력 저장이 실패한 경우. 재발송하지 않는다. */
-  historyRecorded?: false;
-  /** 인앱 알림을 만든 수신자 수. 웹 푸시 도달과는 별개다. */
-  sent: number;
-  skipped: number;
-  failed: number;
-  /**
-   * 웹 푸시 결과. 서버 구버전 응답에는 없을 수 있어 optional 로 둔다.
-   * subscriptions 가 0이면 푸시로는 아무 데도 가지 않았다는 뜻이다.
-   */
-  push?: {
-    subscriptions: number;
-    delivered: number;
-    failed: number;
-    disabled: boolean;
-    /**
-     * 앱 기기(APNs / FCM) 결과. 웹과 나란히 온다 — 합치면 폰이 받았다는 사실이 깨진 브라우저
-     * 구독에 가려진다. 이 필드가 생기기 전 서버의 응답(또는 그때 저장된 브로드캐스트 재생
-     * 응답)에는 없으므로 optional.
-     */
-    native?: {
-      devices: number;
-      delivered: number;
-      failed: number;
-      disabled: boolean;
-    };
-  };
-};
 
 // ---------------------------------------------------------------------------
 // Upload

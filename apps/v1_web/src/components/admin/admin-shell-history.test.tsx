@@ -67,6 +67,10 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminGlobalSearch: () => ({ data: undefined, isFetching: false }),
 }));
 
+vi.mock('@/hooks/use-admin-push-campaigns', () => ({
+  useAdminPushCampaignSummary: () => ({ data: { awaitingMyApproval: 0 } }),
+}));
+
 function resetModules() {
   __resetOverlayHistoryForTests();
   __resetNavigationHistoryForTests();

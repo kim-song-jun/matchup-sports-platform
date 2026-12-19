@@ -205,8 +205,9 @@ Current Kakao signup and existing-account linking use the [provider contact conf
 
 단계형 대회의 자동 진출·초안/예외 배정·편성/경기 복구·단계별 경기 시간·교차 시드/6강/3위전·명시적 전체 순위는 [단계형 운영 확장 계약](./domains/tournaments.md#단계형-대회-운영-동등성-보완--2026-11-16)을 따른다. 개인 기록의 stageKey/poolKey 필터는 [기록 계약](./domains/public-records.md#단계편성별-대회-개인-기록--2026-11-16)을 따른다.
 
-관리자 수동 푸시의 발송·이력 조회·과거 본문 출처·앱/웹 접수 집계 계약은
-[Admin & Ops — 수동 푸시 발송과 이력](domains/admin-and-ops.md#수동-푸시-발송과-이력)을 따른다.
+관리자 푸시 발송 캠페인(승인·예약·긴급·광고 틀·결과 집계)은
+[Admin & Ops — 발송 캠페인](domains/admin-and-ops.md#발송-캠페인-task-20261219-p2-2)을, 과거 수동 발송 이력의 본문 출처·앱/웹 접수 집계는
+[Admin & Ops — 과거 수동 푸시 발송 이력](domains/admin-and-ops.md#과거-수동-푸시-발송-이력-읽기-전용)을 따른다.
 
 회원·팀별 운영 조회 context와 상태 이력·문의·참가/공식 출전 기록은 active admin 전용이며 private/no-store다. 팀 목록은 종목·지역·팀장 검색을 지원한다. [관리자·운영 계약](./domains/admin-and-ops.md#회원팀-운영-정보-2026-11-19)을 따른다.
 

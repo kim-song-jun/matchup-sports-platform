@@ -1,18 +1,21 @@
-// Sends one in-app notification + push to a Teameet account through the admin endpoint, so
-// the real send path (API → APNs / FCM) can be exercised against a device under test.
+// Sends one in-app notification + push to a Teameet account through the push-campaign API, so
+// the real send path (API -> APNs / FCM) can be exercised against a device under test.
 //
 // Credentials come from the environment and are never written anywhere. This repository is
 // public: do not paste an account into this file or into a PR.
 //
 //   TEAMEET_WEB_ORIGIN=https://alpha.teameet.co.kr   (default)
-//   TEAMEET_ADMIN_EMAIL=…  TEAMEET_ADMIN_PASSWORD=…   an account with adminRole=ops
-//   TEAMEET_UITEST_EMAIL=…  TEAMEET_UITEST_PASSWORD=… the recipient (the device's account)
+//   TEAMEET_ADMIN_EMAIL=...  TEAMEET_ADMIN_PASSWORD=...   an account with adminRole=ops
+//   TEAMEET_UITEST_EMAIL=...  TEAMEET_UITEST_PASSWORD=... the recipient (the device's account)
+//   TEAMEET_PUSH_URGENT_REASON=...   optional: send as an urgent notice with this reason
 //
 //   node scripts/ios/send-admin-push.mjs "<title>" "<body>" [/route]
 //
-// Prints the endpoint's own summary. Note that its `push` tally counts web subscriptions
-// only — a delivery to an app device shows up there as 0. Whether it arrived is read on the
-// device, which is what scripts/ios/verify-push-delivery.sh does.
+// A single-recipient campaign goes out without approval, but outside 09:00-21:00 KST it is
+// deferred to the next 09:00 unless an urgent reason is given (urgent sends also notify the
+// other owner/ops admins). The script exits non-zero when the campaign did not start sending.
+// The API queues the delivery, so the printed status is the campaign's, not the device's: whether
+// it arrived is read on the device, which is what scripts/ios/verify-push-delivery.sh does.
 const ORIGIN = process.env.TEAMEET_WEB_ORIGIN ?? 'https://alpha.teameet.co.kr';
 const need = (name) => {
   const value = process.env[name];
@@ -51,6 +54,17 @@ const userId = me.json?.data?.user?.id ?? me.json?.data?.id;
 if (!userId) throw new Error(`could not read the recipient's id: HTTP ${me.status}`);
 
 const admin = await session(need('TEAMEET_ADMIN_EMAIL'), need('TEAMEET_ADMIN_PASSWORD'));
-const sent = await api(admin, 'POST', '/admin/ops/push-send', { target: 'user', userId, title, body, url: route });
-console.log(`${sent.status} ${JSON.stringify(sent.json?.data ?? sent.json)}`);
-if (sent.status !== 201 && sent.status !== 200) process.exitCode = 1;
+const urgentReason = process.env.TEAMEET_PUSH_URGENT_REASON;
+const created = await api(admin, 'POST', '/admin/push-campaigns', {
+  target: 'user', targetUserId: userId, title, body, deepLink: route, ...(urgentReason ? { urgentReason } : {}),
+});
+const draft = created.json?.data;
+if (!draft?.id) throw new Error(`could not create the campaign: HTTP ${created.status} ${JSON.stringify(created.json)}`);
+
+const sent = await api(admin, 'POST', `/admin/push-campaigns/${draft.id}/${urgentReason ? 'send-urgent' : 'submit'}`, { expectedVersion: draft.version });
+const campaign = sent.json?.data;
+console.log(`${sent.status} ${JSON.stringify(campaign ? { id: campaign.id, status: campaign.status, scheduledAt: campaign.scheduledAt, replayed: campaign.replayed === true } : sent.json)}`);
+if (campaign?.status !== 'sending' && campaign?.status !== 'sent') {
+  console.error('the campaign did not start sending (a deferred or rejected campaign delivers nothing now)');
+  process.exitCode = 1;
+}

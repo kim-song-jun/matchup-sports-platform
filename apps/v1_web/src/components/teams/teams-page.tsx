@@ -70,7 +70,7 @@ import type {
 /** 서버 CreateTeamInvitationDto 의 `@MaxLength(200)` 과 같은 값이어야 한다. */
 export const INVITE_MESSAGE_MAX_LENGTH = 200;
 
-const ACTIVITY_DAY_OPTIONS = [
+export const ACTIVITY_DAY_OPTIONS = [
   { value: 'mon', label: '월' },
   { value: 'tue', label: '화' },
   { value: 'wed', label: '수' },
@@ -97,7 +97,7 @@ const ACTIVITY_FREQUENCY_OPTIONS = [
   { value: 'irregular', label: '비정기' },
 ] as const;
 
-const ACTIVITY_TIME_SLOT_OPTIONS = [
+export const ACTIVITY_TIME_SLOT_OPTIONS = [
   { value: 'morning', label: '오전' },
   { value: 'lunch', label: '점심' },
   { value: 'afternoon', label: '오후' },
@@ -884,7 +884,6 @@ export function TeamFormPageView({
   teamId?: string;
   cancelHref?: string;
 }) {
-  const edit = model.mode === 'edit';
   const team = model.team;
   const form = model.form;
   const previewSport = form?.sports.find((sport) => sport.id === form.sportId)?.name ?? team.sports[0] ?? '';
@@ -1019,22 +1018,18 @@ export function TeamFormPageView({
     }
     revealAndFocus(errorRef.current);
   }, [formError, submittedMissingRequired]);
-  const [logoPickerOpen, setLogoPickerOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreId = useId();
   const coverField = <TeamCoverImageField coverImageUrl={team.coverImageUrl} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('coverImageUrl', url)} />;
   const descriptionField = <CreateField label="팀 소개" value={team.description} placeholder="예: 주 1회 꾸준히 함께 경기할 멤버를 찾아요." multiline rows={4} inputClassName="tm-team-description-input" onChange={(value) => form?.onFieldChange('description', value)} />;
   const detailFields = (
     <>
-      <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing={edit} onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing={edit} min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
+      <div className="tm-create-two-col"><TeamLevelSelect value={team.level} editing onChange={(value) => form?.onFieldChange('level', value)} /><TeamCapacityField value={team.capacity} editing min={form?.minCapacity} onChange={(value) => form?.onFieldChange('capacity', value)} /></div>
       <GenderRuleSelector value={team.genderRule} onChange={(value) => form?.onFieldChange('genderRule', value)} />
       <TeamMembershipFeeField value={team.membershipFee} onChange={(value) => form?.onFieldChange('membershipFee', value)} />
       <TeamActivityFields team={team} form={form} />
     </>
   );
-  // title은 mode(edit/create)로만 갈리고 mode는 어느 pathname이 이 컴포넌트를 렌더했는지로
-  // 완전히 결정된다(/teams/new → create, /teams/:id/edit → edit) — fetch 의존이 아니라
-  // route-chrome 테이블에 두 pathname 각각의 정적 title로 등록돼 있다(fragments/teams.ts).
+  // 이 폼은 팀 정보 수정 전용이다(만들기는 teams-create-wizard.tsx). 상단 title 은 fetch 의존이 아니라
+  // route-chrome 테이블에 /teams/:id/edit 의 정적 title 로 등록돼 있다(fragments/teams.ts).
   // backHref(cancelHref)는 들어온 화면에 따라 달라질 수 있지만 ShellOverride엔 backHref
   // 필드가 없어(shell-override.ts) 셸의 back 버튼은 테이블 값을 그대로 쓴다 — 콘텐츠 안의
   // 데스크톱 back 링크(바로 아래)만 cancelHref를 그대로 반영한다(fragments/teams.ts 주석 참고).
@@ -1045,24 +1040,14 @@ export function TeamFormPageView({
         <AppBackLink className="tm-desktop-back" fallbackHref={cancelHref}>
           <ChevronLeftIcon size={22} strokeWidth={2.2} aria-hidden="true" />
         </AppBackLink>
-        <h1 className="tm-text-heading">{edit ? '팀 수정' : '팀 만들기'}</h1>
+        <h1 className="tm-text-heading">팀 수정</h1>
       </div>
       <div className="tm-team-form-grid tm-content-enter">
         <div ref={formFieldsRef} className="tm-create-shell tm-team-form-main" onFocusCapture={revealFocusedField}>
-          {!edit ? (
-            <>
-              <h2 className="tm-text-heading">새 팀을 만들어요</h2>
-              <div className="tm-text-caption" style={{ marginTop: 4 }}>이름·종목·활동 지역만 정하면 바로 시작해요.</div>
-            </>
-          ) : null}
           {form?.error ? <div ref={errorRef} tabIndex={-1} role={displayedMissingRequired ? undefined : 'alert'}><Card pad={16} style={{ marginTop: 16, background: 'var(--red50)' }}><div className="tm-text-label">저장할 수 없어요</div><div className="tm-text-caption" style={{ marginTop: 4 }}>{form.error}</div></Card></div> : null}
           <CreateField label="팀 이름" value={team.name} placeholder="예: 성수 풋살 크루" error={form?.nameError ?? (displayedMissingRequired === 'name' ? formError ?? undefined : undefined)} onChange={(value) => form?.onFieldChange('name', value)} />
-          {edit || logoPickerOpen ? (
-            <TeamLogoField teamId={teamId} logoUrl={team.logoUrl} teamName={team.name} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('logoUrl', url)} />
-          ) : (
-            <TeamLogoSummaryRow teamId={teamId} logoUrl={team.logoUrl} teamName={team.name} onChange={() => setLogoPickerOpen(true)} />
-          )}
-          {edit ? coverField : null}
+          <TeamLogoField teamId={teamId} logoUrl={team.logoUrl} teamName={team.name} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('logoUrl', url)} />
+          {coverField}
           <div className="tm-create-field">
             <div className="tm-text-label">종목</div>
             {/* Fix (3): 하드코딩 fallback 제거.
@@ -1103,98 +1088,64 @@ export function TeamFormPageView({
             value={form?.regionId ?? ''}
             regions={form?.regions ?? []}
             onChange={form?.onRegionChange}
-            caption={
-              edit
-                ? '팀 추천과 지역 검색에 쓰여요. 세부 장소나 예외 일정은 아래 활동 메모에 적어 주세요.'
-                : form?.regionPrefilled
-                  ? '내 활동 지역으로 채웠어요. 바꿀 수 있어요.'
-                  : '팀 추천과 지역 검색에 쓰여요.'
-            }
+            caption="팀 추천과 지역 검색에 쓰여요. 세부 장소나 예외 일정은 아래 활동 메모에 적어 주세요."
             error={displayedMissingRequired === 'region' ? formError ?? undefined : undefined}
             errorId={`${requiredErrorId}-region`}
           />
-          {edit ? (
-            <>
-              {descriptionField}
-              <TeamJoinPolicyField form={form} />
-              {detailFields}
-              {/* 공개 범위는 팀 정보를 다 고친 뒤 마지막에 정한다(2026-12-18 사용자 확정) — 해체 메뉴 바로 위. */}
-              <Card pad={16} style={{ marginTop: 16 }}>
-                <div className="tm-text-body-lg">공개 범위</div>
-                <div className="tm-text-caption" style={{ marginTop: 4 }}>
-                  팀에 속하지 않은 사람에게 보여 줄 내용을 정해요. 팀원은 항상 모두 볼 수 있어요.
-                </div>
-                <div className="tm-team-visibility-rows">
-                  <div className="tm-my-toggle-row">
-                    <div>
-                      <div className="tm-text-label">기록 공개</div>
-                      <div className="tm-text-caption" style={{ marginTop: 4 }}>
-                        팀 기록과 선수 기록을 보여요. 끄면 팀 전적 화면도 팀원만 볼 수 있어요.
-                      </div>
-                    </div>
-                    <button
-                      role="switch"
-                      aria-checked={form?.recordsVisibilityEnabled !== false}
-                      aria-label="기록 공개"
-                      className={`tm-toggle ${form?.recordsVisibilityEnabled !== false ? 'tm-toggle-on' : ''}`}
-                      onClick={() => form?.onRecordsVisibilityChange?.(form.recordsVisibilityEnabled === false)}
-                      type="button"
-                    />
-                  </div>
-                  <div className="tm-my-toggle-row">
-                    <div>
-                      <div className="tm-text-label">멤버 목록 공개</div>
-                      <div className="tm-text-caption" style={{ marginTop: 4 }}>
-                        켜면 팀에 속하지 않은 사람도 멤버 목록을 볼 수 있어요. 끄면 팀 내부 멤버에게만 보여요.
-                      </div>
-                    </div>
-                    <button
-                      role="switch"
-                      aria-checked={Boolean(form?.membersVisibilityEnabled)}
-                      aria-label="멤버 목록 공개"
-                      className={`tm-toggle ${form?.membersVisibilityEnabled ? 'tm-toggle-on' : ''}`}
-                      onClick={() => form?.onMembersVisibilityChange?.(!form.membersVisibilityEnabled)}
-                      type="button"
-                    />
+          {descriptionField}
+          <TeamJoinPolicyField form={form} />
+          {detailFields}
+          {/* 공개 범위는 팀 정보를 다 고친 뒤 마지막에 정한다(2026-12-18 사용자 확정) — 해체 메뉴 바로 위. */}
+          <Card pad={16} style={{ marginTop: 16 }}>
+            <div className="tm-text-body-lg">공개 범위</div>
+            <div className="tm-text-caption" style={{ marginTop: 4 }}>
+              팀에 속하지 않은 사람에게 보여 줄 내용을 정해요. 팀원은 항상 모두 볼 수 있어요.
+            </div>
+            <div className="tm-team-visibility-rows">
+              <div className="tm-my-toggle-row">
+                <div>
+                  <div className="tm-text-label">기록 공개</div>
+                  <div className="tm-text-caption" style={{ marginTop: 4 }}>
+                    팀 기록과 선수 기록을 보여요. 끄면 팀 전적 화면도 팀원만 볼 수 있어요.
                   </div>
                 </div>
-              </Card>
-              {model.dissolveHref ? <TeamManageDissolveEntry dissolveHref={model.dissolveHref} /> : null}
-            </>
-          ) : (
-            <>
-              {/* 선택 항목이 필수 항목을 첫 화면 밖으로 밀지 않게 접어 둔다(F22). */}
-              <button
-                type="button"
-                className="tm-card tm-pressable tm-team-form-more"
-                aria-expanded={moreOpen}
-                aria-controls={moreId}
-                onClick={() => setMoreOpen((current) => !current)}
-              >
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span className="tm-text-label" style={{ display: 'block' }}>
-                    더 꾸미기 <span className="tm-text-caption" style={{ fontWeight: 400 }}>(선택)</span>
-                  </span>
-                  <span className="tm-text-caption" style={{ display: 'block', marginTop: 2 }}>상단 이미지 · 팀 소개 · 레벨 · 정원 · 성별 · 활동 일정</span>
-                </span>
-                <ChevronDown size={20} aria-hidden="true" className="tm-team-form-more-chevron" data-open={moreOpen ? 'true' : undefined} />
-              </button>
-              <div id={moreId} hidden={!moreOpen}>
-                {coverField}
-                {descriptionField}
-                {detailFields}
+                <button
+                  role="switch"
+                  aria-checked={form?.recordsVisibilityEnabled !== false}
+                  aria-label="기록 공개"
+                  className={`tm-toggle ${form?.recordsVisibilityEnabled !== false ? 'tm-toggle-on' : ''}`}
+                  onClick={() => form?.onRecordsVisibilityChange?.(form.recordsVisibilityEnabled === false)}
+                  type="button"
+                />
               </div>
-            </>
-          )}
+              <div className="tm-my-toggle-row">
+                <div>
+                  <div className="tm-text-label">멤버 목록 공개</div>
+                  <div className="tm-text-caption" style={{ marginTop: 4 }}>
+                    켜면 팀에 속하지 않은 사람도 멤버 목록을 볼 수 있어요. 끄면 팀 내부 멤버에게만 보여요.
+                  </div>
+                </div>
+                <button
+                  role="switch"
+                  aria-checked={Boolean(form?.membersVisibilityEnabled)}
+                  aria-label="멤버 목록 공개"
+                  className={`tm-toggle ${form?.membersVisibilityEnabled ? 'tm-toggle-on' : ''}`}
+                  onClick={() => form?.onMembersVisibilityChange?.(!form.membersVisibilityEnabled)}
+                  type="button"
+                />
+              </div>
+            </div>
+          </Card>
+          {model.dissolveHref ? <TeamManageDissolveEntry dissolveHref={model.dissolveHref} /> : null}
         </div>
         {/* Desktop-only sticky rail: live team-card preview + CTA (mobile uses the fixed CTA below). */}
         <aside className="tm-team-form-rail tm-show-desktop" aria-label="팀 미리보기">
-          <TeamFormPreview team={team} teamId={teamId} sportName={previewSport} regionName={previewRegion} editing={edit} />
-          <button className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" type="button" disabled={form?.submitting} onClick={submitForm}>{form?.submitting ? '저장 중' : edit ? '저장' : '팀 만들기'}</button>
-          <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href={cancelHref}>{edit ? '취소' : '이전'}</Link>
+          <TeamFormPreview team={team} teamId={teamId} sportName={previewSport} regionName={previewRegion} editing />
+          <button className="tm-btn tm-btn-lg tm-btn-primary tm-btn-block" type="button" disabled={form?.submitting} onClick={submitForm}>{form?.submitting ? '저장 중' : '저장'}</button>
+          <Link className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" href={cancelHref}>취소</Link>
         </aside>
       </div>
-      <div ref={fixedCtaRef} className="tm-fixed-cta tm-team-form-cta tm-hide-desktop"><div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}><Link className="tm-btn tm-btn-lg tm-btn-neutral" href={cancelHref}>{edit ? '취소' : '이전'}</Link><button className="tm-btn tm-btn-lg tm-btn-primary" type="button" disabled={form?.submitting} onClick={submitForm}>{form?.submitting ? '저장 중' : edit ? '저장' : '팀 만들기'}</button></div></div>
+      <div ref={fixedCtaRef} className="tm-fixed-cta tm-team-form-cta tm-hide-desktop"><div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}><Link className="tm-btn tm-btn-lg tm-btn-neutral" href={cancelHref}>취소</Link><button className="tm-btn tm-btn-lg tm-btn-primary" type="button" disabled={form?.submitting} onClick={submitForm}>{form?.submitting ? '저장 중' : '저장'}</button></div></div>
     </>
   );
 }
@@ -1394,23 +1345,6 @@ function labelFromOptions(options: ReadonlyArray<{ value: string; label: string 
   return values.map((value) => labels.get(value)).filter(Boolean);
 }
 
-/** 만들기 첫 화면의 로고 한 줄 — 무작위 기본 로고로 시작하고, 바꿀 때만 고르는 칸을 연다(B-1). */
-function TeamLogoSummaryRow({ teamId, logoUrl, teamName, onChange }: { teamId?: string; logoUrl: string | null; teamName: string; onChange: () => void }) {
-  return (
-    <div className="tm-create-field">
-      <div className="tm-text-label">팀 로고</div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
-        <TeamAvatar teamId={teamId} name={teamName} logoUrl={logoUrl} size="lg" />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="tm-text-body" style={{ color: 'var(--text-strong)' }}>기본 로고로 시작해요</div>
-          <div className="tm-text-caption" style={{ marginTop: 2 }}>나중에 내 이미지로 바꿀 수 있어요.</div>
-        </div>
-        <button type="button" className="tm-btn tm-btn-sm tm-btn-neutral" style={{ minHeight: 44 }} onClick={onChange}>바꾸기</button>
-      </div>
-    </div>
-  );
-}
-
 /**
  * Team-logo presets and custom upload share the existing draft.logoUrl contract.
  * TeamAvatar remains the final fallback when the selected URL cannot be loaded.
@@ -1591,7 +1525,7 @@ function TeamCoverImageField({
   );
 }
 
-function TeamFormPreview({
+export function TeamFormPreview({
   team,
   teamId,
   sportName,
@@ -2181,13 +2115,13 @@ function GenderRuleSelector({ value, onChange }: { value: string; onChange?: (va
   );
 }
 
-function TeamMembershipFeeField({ value, onChange }: { value?: number | null; onChange?: (value: number | null) => void }) {
+export function TeamMembershipFeeField({ value, optional, onChange }: { value?: number | null; optional?: boolean; onChange?: (value: number | null) => void }) {
   // '있음'인데 금액을 아직 안 적은 상태(null)를 칩이 기억해야 해서 따로 든다. 수정 화면은 값이 늦게 오므로 값도 함께 본다.
   const [pickedPaid, setPaid] = useState(false);
   const paid = pickedPaid || (value ?? 0) > 0;
   return (
     <div className="tm-create-field">
-      <div className="tm-text-label">회비</div>
+      <div className="tm-text-label">회비{optional ? <> <span className="tm-text-caption" style={{ fontWeight: 400 }}>(선택)</span></> : null}</div>
       <div className="tm-team-form-chip-row" role="group" aria-label="회비 선택">
         <button className={`tm-chip ${!paid && value === 0 ? 'tm-chip-active' : ''}`} type="button" aria-pressed={!paid && value === 0} onClick={() => { setPaid(false); onChange?.(0); }}>없음</button>
         <button className={`tm-chip ${paid ? 'tm-chip-active' : ''}`} type="button" aria-pressed={paid} onClick={() => { setPaid(true); onChange?.(null); }}>있음</button>
@@ -2231,7 +2165,7 @@ function TeamLevelSelect({ value, editing, onChange }: { value: string; editing:
   );
 }
 
-function TeamCapacityField({ value, editing, min, onChange }: { value: number; editing: boolean; min?: number; onChange?: (value: number) => void }) {
+export function TeamCapacityField({ value, editing, min, optional, onChange }: { value: number; editing: boolean; min?: number; optional?: boolean; onChange?: (value: number) => void }) {
   // null은 기존 폼의 0으로 표현한다. 숫자일 때만 서버의 최소/현재 인원/최대 제약을 적용한다.
   const floor = Math.max(2, min ?? 2);
   const options = Array.from({ length: Math.max(0, 50 - floor + 1) }, (_, index) => index + floor);
@@ -2239,7 +2173,7 @@ function TeamCapacityField({ value, editing, min, onChange }: { value: number; e
 
   return (
     <div className="tm-create-field">
-      <div className="tm-text-label">정원</div>
+      <div className="tm-text-label">정원{optional ? <> <span className="tm-text-caption" style={{ fontWeight: 400 }}>(선택)</span></> : null}</div>
       <div className="tm-create-stepper">
         <button className="tm-create-stepper-button" type="button" aria-label="정원 한 명 줄이기" disabled={normalized <= floor || floor > 50} onClick={() => onChange?.(Math.max(floor, normalized - 1))}>−</button>
         <select className="tm-create-input tm-create-select-control" aria-label="정원" value={normalized} onChange={(event) => onChange?.(Number(event.target.value))}>

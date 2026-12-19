@@ -878,16 +878,6 @@ describe('TeamFormPageView — 정원 하한과 저장 오류', () => {
     expect(onFieldChange).toHaveBeenCalledWith('capacity', 13);
   });
 
-  it('하한이 없으면(팀 만들기) 2명부터 고를 수 있다', () => {
-    render(<TeamFormPageView model={{ ...formModel({}, 12), mode: 'create' }} />);
-    fireEvent.click(screen.getByRole('button', { name: /더 꾸미기/ }));
-
-    const values = Array.from(screen.getByRole('combobox', { name: '정원' }).querySelectorAll('option')).map((option) => Number(option.value));
-    expect(Math.min(...values)).toBe(2);
-    expect(screen.getByRole('button', { name: '정원 한 명 줄이기' })).toBeEnabled();
-    expect(screen.queryByText(/그보다 적게 정할 수 없어요/)).not.toBeInTheDocument();
-  });
-
   it('저장 오류가 생기면 화면 밖 안내로 스크롤하고 포커스를 옮긴다', () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
@@ -903,11 +893,11 @@ describe('TeamFormPageView — 정원 하한과 저장 오류', () => {
   });
 });
 
-// G12 B-1(F22·F23): 만들기 첫 화면은 이름·종목·지역만 — 선택 항목은 "더 꾸미기"로 접어 둔다.
-describe('TeamFormPageView — 만들기 첫 화면', () => {
-  function createModel(form: Partial<NonNullable<TeamFormViewModel['form']>> = {}): TeamFormViewModel {
+// 만들기는 4단계 마법사(teams-create-wizard.test.tsx)로 옮겼고, 이 폼은 팀 정보 수정 전용이다.
+describe('TeamFormPageView — 수정 화면', () => {
+  function editModel(form: Partial<NonNullable<TeamFormViewModel['form']>> = {}): TeamFormViewModel {
     return {
-      mode: 'create',
+      mode: 'edit',
       team: {
         name: '', logoUrl: null, coverImageUrl: null, sport: '풋살', region: '서울 마포구',
         description: '', sports: ['풋살'], city: '서울', county: '마포구', level: '', genderRule: '성별 무관',
@@ -922,53 +912,19 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
     };
   }
 
-  it('선택 항목은 더 꾸미기를 열어야 보인다', () => {
-    render(<TeamFormPageView model={createModel()} />);
-
-    const more = screen.getByRole('button', { name: /더 꾸미기/ });
-    expect(more).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('상단 이미지')).not.toBeVisible();
-    expect(screen.queryByRole('combobox', { name: '정원' })).not.toBeInTheDocument();
-
-    fireEvent.click(more);
-
-    expect(more).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('combobox', { name: '정원' })).toBeVisible();
-  });
-
-  it('로고는 한 줄로 두고 바꾸기를 눌러야 고르는 칸이 열린다', () => {
-    render(<TeamFormPageView model={createModel()} />);
-    expect(screen.queryByRole('group', { name: '기본 팀 로고 선택' })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: '바꾸기' }));
-
-    expect(screen.getByRole('group', { name: '기본 팀 로고 선택' })).toBeInTheDocument();
-  });
-
-  it('내 지역으로 채웠으면 그렇게 알리고, 아니면 알리지 않는다', () => {
-    const view = render(<TeamFormPageView model={createModel({ regionPrefilled: true })} />);
-    expect(screen.getByText('내 활동 지역으로 채웠어요. 바꿀 수 있어요.')).toBeInTheDocument();
-
-    view.rerender(<QueryClientProvider client={new QueryClient()}><TeamFormPageView model={createModel({ regionPrefilled: false })} /></QueryClientProvider>);
-    expect(screen.queryByText('내 활동 지역으로 채웠어요. 바꿀 수 있어요.')).not.toBeInTheDocument();
-  });
-
-  it('수정 화면은 접지 않고 모든 항목을 바로 보인다', () => {
-    render(<TeamFormPageView model={{ ...createModel(), mode: 'edit' }} />);
+  it('모든 항목을 접지 않고 바로 보인다', () => {
+    render(<TeamFormPageView model={editModel()} />);
 
     expect(screen.queryByRole('button', { name: /더 꾸미기/ })).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: '정원' })).toBeVisible();
   });
 
   it.each([
-    ...['create', 'edit'].flatMap((mode) => [
-      { mode, team: { name: '' }, form: { sportId: 'sport-1', regionId: 'region-1' }, expected: 'textbox' },
-      { mode, team: { name: '성수 크루' }, form: { sportId: '', regionId: 'region-1' }, expected: 'sport' },
-      { mode, team: { name: '성수 크루' }, form: { sportId: 'sport-1', regionId: '' }, expected: 'region' },
-    ]),
-  ])('필수값 오류에서 첫 누락 항목으로 포커스하고 안내를 유지한다 (%j)', ({ mode, team, form, expected }) => {
-    const model = createModel({ ...form, error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
-    model.mode = mode as 'create' | 'edit';
+    { team: { name: '' }, form: { sportId: 'sport-1', regionId: 'region-1' }, expected: 'textbox' },
+    { team: { name: '성수 크루' }, form: { sportId: '', regionId: 'region-1' }, expected: 'sport' },
+    { team: { name: '성수 크루' }, form: { sportId: 'sport-1', regionId: '' }, expected: 'region' },
+  ])('필수값 오류에서 첫 누락 항목으로 포커스하고 안내를 유지한다 (%j)', ({ team, form, expected }) => {
+    const model = editModel({ ...form, error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
     model.team = { ...model.team, ...team };
 
     render(<TeamFormPageView model={model} />);
@@ -987,14 +943,14 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
   }, 15000);
 
   it('필수값 오류는 폼 요약과 인라인 설명 중 하나만 live alert로 알린다', () => {
-    render(<TeamFormPageView model={createModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' })} />);
+    render(<TeamFormPageView model={editModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' })} />);
 
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getByRole('textbox', { name: '팀 이름' })).toHaveAccessibleDescription('팀 이름, 종목, 지역을 모두 입력해 주세요.');
   });
 
   it('입력 중에는 오류 효과가 포커스를 빼앗지 않고 재제출하면 다음 누락 항목으로 옮긴다', async () => {
-    const model = createModel({ sportId: '', error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
+    const model = editModel({ sportId: '', error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const renderForm = (currentModel: TeamFormViewModel) => <QueryClientProvider client={queryClient}><TeamFormPageView model={currentModel} /></QueryClientProvider>;
     const view = rtlRender(renderForm(model));
@@ -1038,11 +994,10 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
         for (const callback of pending) callback(0);
       });
     }
-    function setupFocus({ mode = 'create', position = 'fixed', footerTop = 416, footerHeight = 89, bottom = 435.3333333333333 } = {}) {
-      const base = createModel();
-      const model = { ...base, mode, team: { ...base.team, level: '초보' } } as TeamFormViewModel;
+    function setupFocus({ position = 'fixed', footerTop = 416, footerHeight = 89, bottom = 435.3333333333333 } = {}) {
+      const base = editModel();
+      const model = { ...base, team: { ...base.team, level: '초보' } } as TeamFormViewModel;
       const view = render(<div className="tm-scroll-area"><TeamFormPageView model={model} /></div>);
-      if (mode === 'create') fireEvent.click(screen.getByRole('button', { name: /더 꾸미기/ }));
       const level = screen.getByRole('combobox', { name: '레벨' });
       const footer = view.container.querySelector<HTMLElement>('.tm-team-form-cta')!;
       const scroller = view.container.querySelector<HTMLElement>('.tm-scroll-area')!;
@@ -1057,13 +1012,14 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
       return { view, model, level, footer, scrollBy };
     }
 
-    it.each(['create', 'edit'])('실제 %s 폼의 팀 소개→Tab 레벨에서 가린 거리+링만 회복한다', async (mode) => {
-      const { level, footer, model, scrollBy } = setupFocus({ mode });
+    it('실제 폼의 팀 소개→Tab 레벨에서 가린 거리+링만 회복한다', async () => {
+      const { level, footer, model, scrollBy } = setupFocus();
       const user = userEvent.setup();
       screen.getByRole('textbox', { name: '팀 소개' }).focus();
       await user.tab();
       // 수정 폼은 기존 가입 정책 두 버튼이 소개와 레벨 사이에 있다.
-      if (mode === 'edit') { await user.tab(); await user.tab(); }
+      await user.tab();
+      await user.tab();
       expect(level).toHaveFocus();
       flushFocusFrames();
       expect(scrollBy).toHaveBeenCalledTimes(1);
@@ -1071,7 +1027,7 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
       expect(scrollBy.mock.calls[0][0].behavior).toBe('instant');
       expect(level).toHaveValue('초보');
       expect(model.form?.onFieldChange).not.toHaveBeenCalled();
-      expect(within(footer).getByRole('link', { name: mode === 'edit' ? '취소' : '이전' })).toHaveAttribute('href', '/teams');
+      expect(within(footer).getByRole('link', { name: '취소' })).toHaveAttribute('href', '/teams');
     });
 
     it.each([
@@ -1099,7 +1055,7 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
     });
 
     it('입력은 보이지만 연결된 오류 설명이 scrollport 밖이면 두 요소가 함께 보이도록 스크롤한다', () => {
-      const model = createModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
+      const model = editModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
       const view = render(<div className="tm-scroll-area"><TeamFormPageView model={model} /></div>);
       const nameInput = screen.getByRole('textbox', { name: '팀 이름' });
       const errorHelp = document.getElementById(nameInput.getAttribute('aria-describedby')!)!;
@@ -1125,7 +1081,7 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
       { positionAfterKeyboard: 'fixed', expectedScroll: 24 },
       { positionAfterKeyboard: 'static', expectedScroll: 28 },
     ])('invalid submit 뒤 visual viewport가 줄면 포커스 필드와 연결된 오류 설명을 다시 드러낸다 (%j)', ({ positionAfterKeyboard, expectedScroll }) => {
-      const model = createModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
+      const model = editModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
       const viewport = Object.assign(new EventTarget(), { offsetTop: 0, height: 500 });
       Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
       const view = render(<div className="tm-scroll-area"><TeamFormPageView model={model} /></div>);
@@ -1145,7 +1101,7 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
       scrollBy.mockClear();
       expect(nameInput).toHaveFocus();
       expect(errorHelp.getBoundingClientRect().bottom).toBeLessThan(viewport.height);
-      fireEvent.click(within(footer).getByRole('button', { name: '팀 만들기' }));
+      fireEvent.click(within(footer).getByRole('button', { name: '저장' }));
       flushFocusFrames();
       expect(model.form?.onSubmit).toHaveBeenCalledTimes(1);
       expect(nameInput).toHaveFocus();
@@ -1171,7 +1127,7 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
     });
 
     it('fixed CTA가 있을 때도 필드와 연결 오류 설명 전체를 가시 영역에 둔다', () => {
-      const model = createModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
+      const model = editModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
       const view = render(<div className="tm-scroll-area"><TeamFormPageView model={model} /></div>);
       const nameInput = screen.getByRole('textbox', { name: '팀 이름' });
       const errorHelp = document.getElementById(nameInput.getAttribute('aria-describedby')!)!;
@@ -1195,13 +1151,13 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
     });
 
     it('같은 오류 항목에 재제출하면 포커스가 이미 있어도 fixed CTA 가림을 다시 보정한다', () => {
-      const model = createModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
+      const model = editModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
       const view = render(<div className="tm-scroll-area"><TeamFormPageView model={model} /></div>);
       const nameInput = screen.getByRole('textbox', { name: '팀 이름' });
       const errorHelp = document.getElementById(nameInput.getAttribute('aria-describedby')!)!;
       const scroller = view.container.querySelector<HTMLElement>('.tm-scroll-area')!;
       const footer = view.container.querySelector<HTMLElement>('.tm-team-form-cta')!;
-      const submitButton = within(footer).getByRole('button', { name: '팀 만들기' });
+      const submitButton = within(footer).getByRole('button', { name: '저장' });
       const scrollBy = vi.fn();
       footer.style.position = 'fixed';
       Object.defineProperty(scroller, 'scrollBy', { value: scrollBy, configurable: true });
@@ -1222,7 +1178,7 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
     });
 
     it('fixed CTA 상태에서도 scroll-area 상단 밖의 필드와 오류 안내를 다시 드러낸다', () => {
-      const model = createModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
+      const model = editModel({ error: '팀 이름, 종목, 지역을 모두 입력해 주세요.' });
       const view = render(<div className="tm-scroll-area"><TeamFormPageView model={model} /></div>);
       const nameInput = screen.getByRole('textbox', { name: '팀 이름' });
       const errorHelp = document.getElementById(nameInput.getAttribute('aria-describedby')!)!;

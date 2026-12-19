@@ -18,6 +18,7 @@ import { TEAM_NAME_TAKEN_MESSAGE, teamErrorMessage } from '@/lib/team-error-mess
 import { labelToLevelCode } from '@/lib/v1-levels';
 import { formatProvinceWide, toTeamRegionOptions } from '@/lib/v1-regions';
 import type { V1TeamMutationPayload } from '@/types/api';
+import { TeamCreateWizardView } from './teams-create-wizard';
 import { TeamDetailPageSkeleton, TeamFormPageView } from './teams-page';
 import { getRandomTeamLogoPreset } from '@/lib/team-logo-presets';
 import type { TeamFormViewModel } from './teams.types';
@@ -72,10 +73,8 @@ export function TeamCreatePageClient() {
     if (!url) throw new Error('이미지를 올리지 못했어요. 다시 시도해 주세요.');
     return url;
   };
-  const [draft, setDraft] = useState<TeamDraft>(() => {
-    const vm = getTeamFormViewModel('create').team;
-    return vm;
-  });
+  // 레벨은 칩으로 고른다 — 고르지 않으면 전체 레벨로 저장된다(buildPayload).
+  const [draft, setDraft] = useState<TeamDraft>(() => ({ ...getTeamFormViewModel('create').team, level: '' }));
   const defaultLogoAssignedRef = useRef(false);
   const [sportId, setSportId] = useState('');
   const [regionId, setRegionId] = useState('');
@@ -83,8 +82,8 @@ export function TeamCreatePageClient() {
   const [error, setError] = useState<string | null>(null);
   const submitLockRef = useRef(false);
   const regionOptions = toTeamRegionOptions(regions.data ?? []);
-  // 넘겨받은 종목(팀매치 종목)이 목록에 있으면 그걸 먼저 고른다.
-  const defaultSportId = sports.data?.find((sport) => sport.id === requestedSportId)?.id ?? sports.data?.[0]?.id;
+  // 종목은 비워 두고 시작한다 — 첫 종목을 몰래 채우면 못 보고 넘어간다. 팀매치에서 넘어온 종목만 미리 고른다.
+  const defaultSportId = sports.data?.find((sport) => sport.id === requestedSportId)?.id;
   const selectedSportId = sportId || defaultSportId || '';
   const [touched, setTouched] = useState(false);
   const { UnsavedChangesModal, confirmLeave } = useUnsavedChangesGuard(touched);
@@ -110,7 +109,7 @@ export function TeamCreatePageClient() {
     }
   };
 
-  // 온보딩에서 고른 내 지역으로 채운다(F23) — 프로필이 올 때까지 기다려야 첫 지역이 먼저 박히지 않는다.
+  // 온보딩에서 고른 내 지역으로 채운다(F23). 프로필에 지역이 없으면 비워 두고 직접 고르게 한다.
   const profilePending = profile.isPending;
   const profileRegions = profile.data?.regions;
   useEffect(() => {
@@ -123,8 +122,9 @@ export function TeamCreatePageClient() {
     if (regionId || !regionOptions[0] || profilePending) return;
     const mine = profileRegions?.find((region) => region.primary) ?? profileRegions?.[0];
     const match = mine ? regionOptions.find((option) => option.id === mine.regionId) : undefined;
-    setRegionId(match?.id ?? regionOptions[0].id);
-    setRegionPrefilled(Boolean(match));
+    if (!match) return;
+    setRegionId(match.id);
+    setRegionPrefilled(true);
   }, [profilePending, profileRegions, regionId, regionOptions]);
 
   const model = buildModel({
@@ -190,7 +190,8 @@ export function TeamCreatePageClient() {
 
   return (
     <>
-      <TeamFormPageView model={sports.isPending && sports.data === undefined ? { ...model, form: undefined } : model} cancelHref={teamMatchReturn ?? undefined} />
+      {/* 종목 목록이 오는 동안에도 이름·로고는 입력할 수 있어야 한다 — form 을 비우지 않고 로딩만 따로 알린다. */}
+      <TeamCreateWizardView model={model} sportsLoading={sports.isPending && sports.data === undefined} cancelHref={teamMatchReturn ?? undefined} />
       {ConfirmModal}
       {UnsavedChangesModal}
     </>

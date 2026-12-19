@@ -7403,40 +7403,284 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-top: 8px;
 }
 
-/* 팀 만들기 "더 꾸미기" — 선택 항목을 접어 두는 한 줄(G12 B-1). */
-.tm-team-form-more {
+.tm-team-form-chip-row .tm-chip {
+  /* a11y: min-height 44px 유지 (base .tm-chip 상속) — padding만 축소해 밀도 조정 */
+  padding: 0 12px;
+}
+
+/* 팀 만들기 4단계(teams-create-wizard.tsx) */
+.tm-team-wizard-section {
+  margin-top: 28px;
+}
+
+.tm-team-wizard-divider {
+  height: 1px;
+  margin-top: 28px;
+  background: var(--grey100);
+}
+
+.tm-team-wizard-logo {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.tm-team-intro-large {
+  min-height: 190px;
+}
+
+.tm-team-intro-large .tm-create-native-input {
+  min-height: 166px;
+  resize: vertical;
+}
+
+/* 활동 지역 한 줄 — 눌러서 시트를 연다. 값이 비면 회색 아이콘과 "선택"으로 바뀐다. */
+.tm-region-row {
   display: flex;
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 44px;
-  margin-top: 24px;
-  padding: 12px 16px;
+  min-height: 72px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: var(--grey50);
   color: inherit;
-  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.tm-team-form-more-chevron {
+.tm-region-row:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-region-row-icon {
+  display: grid;
   flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--blue50);
+  color: var(--blue500);
+}
+
+.tm-region-row[data-empty='true'] .tm-region-row-icon {
+  background: var(--grey100);
   color: var(--text-caption);
-  transition: transform var(--duration-fast) ease;
 }
 
-.tm-team-form-more-chevron[data-open='true'] {
-  transform: rotate(180deg);
+.tm-region-row-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tm-team-form-more-chevron {
-    transition: none;
-  }
+.tm-region-row-label {
+  font-size: var(--font-size-caption);
+  color: var(--text-caption);
 }
 
-.tm-team-form-chip-row .tm-chip {
-  /* a11y: min-height 44px 유지 (base .tm-chip 상속) — padding만 축소해 밀도 조정 */
-  padding: 0 12px;
+.tm-region-row-value {
+  font-size: var(--font-size-body-lg);
+  font-weight: 700;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.tm-region-row[data-empty='true'] .tm-region-row-value {
+  font-weight: 500;
+  color: var(--text-caption);
+}
+
+.tm-region-row-action {
+  flex: none;
+  padding: 0 4px;
+  font-size: var(--font-size-label);
+  font-weight: 700;
+  color: var(--blue500);
+}
+
+/* 활동 요일 — 눌림 영역은 44px, 눈에 보이는 동그라미는 38px. 360px 폭에서 일곱 개가 한 줄에 들어간다. */
+.tm-day-row {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+.tm-day-btn {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 48px;
+  min-height: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.tm-day-btn span {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: var(--radius-circle);
+  background: var(--grey100);
+  color: var(--text-muted);
+  font-size: var(--font-size-label);
+  font-weight: 700;
+}
+
+.tm-day-btn[aria-pressed='true'] span {
+  background: var(--blue500);
+  color: var(--static-white);
+}
+
+.tm-day-btn:focus-visible {
+  outline: none;
+}
+
+.tm-day-btn:focus-visible span {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+/* 시간대 칩 다섯 개를 한 줄에 같은 폭으로. */
+.tm-chip-row-fit {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.tm-chip-row-fit .tm-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+}
+
+/* 성별 조건 — 세 칸이 같은 폭인 큰 선택 버튼. */
+.tm-seg-big {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.tm-seg-big button {
+  flex: 1 1 0;
+  min-height: 48px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: var(--font-size-body);
+  cursor: pointer;
+}
+
+.tm-seg-big button[aria-pressed='true'] {
+  border-color: var(--blue500);
+  background: var(--blue500);
+  color: var(--static-white);
+  font-weight: 700;
+}
+
+.tm-seg-big button:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+/* 활동 지역 시트 — 왼쪽 시도, 오른쪽 시군구. 검색 중에는 시도 열을 숨기고 결과만 보여 준다. */
+.tm-region-sheet-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 8px 0 12px;
+  padding: 0 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--grey50);
+  color: var(--text-caption);
+}
+
+.tm-region-sheet-search:focus-within {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.tm-region-sheet-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font-size: var(--font-size-body);
+  outline: none;
+}
+
+.tm-region-sheet-body {
+  display: flex;
+  height: min(400px, 52vh);
+  border-top: 1px solid var(--grey100);
+}
+
+.tm-region-sheet-sido {
+  flex: 0 0 38%;
+  overflow-y: auto;
+  background: var(--grey50);
+}
+
+.tm-region-sheet-district {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.tm-region-sheet-sido button,
+.tm-region-sheet-district button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-size-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-region-sheet-sido button[aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--blue500);
+  font-weight: 700;
+}
+
+.tm-region-sheet-district button {
+  color: var(--text-strong);
+}
+
+.tm-region-sheet-district button[aria-pressed='true'] {
+  color: var(--blue500);
+  font-weight: 700;
+}
+
+.tm-region-sheet-sido button:focus-visible,
+.tm-region-sheet-district button:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: -2px;
+}
+
+.tm-region-sheet-cta {
+  padding-top: 16px;
 }
 
 .tm-member-section {

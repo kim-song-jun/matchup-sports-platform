@@ -118,6 +118,22 @@ vi.mock('./teams-page', () => ({
   },
 }));
 
+// 만들기 화면(4단계)은 teams-create-wizard.test.tsx 가 따로 본다 — 여기서는 client 가 값을 쥐고 보내는 계약만 같은 가짜 화면으로 본다.
+vi.mock('./teams-create-wizard', async () => {
+  const { TeamFormPageView } = await import('./teams-page');
+  return {
+    TeamCreateWizardView: ({ model, sportsLoading, cancelHref }: { model: TeamFormViewModel; sportsLoading?: boolean; cancelHref?: string }) => (
+      <TeamFormPageView model={sportsLoading ? { ...model, form: undefined } : model} cancelHref={cancelHref} />
+    ),
+  };
+});
+
+/** 만들기에서 필수인 종목·지역을 고른다(둘 다 비워 두고 시작한다). */
+function pickRequired(sportName = '풋살') {
+  fireEvent.click(screen.getByRole('button', { name: sportName }));
+  fireEvent.click(screen.getByRole('button', { name: '서울 전체 고르기' }));
+}
+
 describe('Team form client contracts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -179,9 +195,11 @@ describe('Team form client contracts', () => {
   it('keeps the pressed sport and submitted sportId in sync', async () => {
     render(<TeamCreatePageClient />);
 
-    expect(screen.getByRole('button', { name: '축구' })).toHaveAttribute('aria-pressed', 'true');
+    // 종목은 비워 두고 시작한다 — 첫 종목을 몰래 채우지 않는다.
+    expect(screen.getByRole('button', { name: '축구' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '풋살' })).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(screen.getByRole('button', { name: '풋살' }));
+    pickRequired('풋살');
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '풋살 테스트 팀' } });
 
     expect(screen.getByRole('button', { name: '풋살' })).toHaveAttribute('aria-pressed', 'true');
@@ -207,6 +225,7 @@ describe('Team form client contracts', () => {
 
     // Updating another draft field must not choose a different random logo.
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '프리셋 저장 팀' } });
+    pickRequired();
     expect(screen.getByTestId('team-logo-url').textContent).toBe(selectedLogoUrl);
     fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
 
@@ -256,6 +275,7 @@ describe('Team form client contracts', () => {
     expect(screen.getByRole('button', { name: '풋살' })).toHaveAttribute('aria-pressed', 'true');
     // 이전도 원래 팀매치로 간다.
     expect(screen.getByRole('link', { name: '취소' })).toHaveAttribute('href', '/team-matches/tm-1?tab=info');
+    fireEvent.click(screen.getByRole('button', { name: '서울 전체 고르기' }));
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '새 풋살 팀' } });
     fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
 
@@ -269,7 +289,10 @@ describe('Team form client contracts', () => {
     enterFrom('/teams', '/teams/new?sportId=sport-unknown');
     render(<TeamCreatePageClient />);
 
-    expect(screen.getByRole('button', { name: '축구' })).toHaveAttribute('aria-pressed', 'true');
+    // 목록에 없는 종목은 미리 고르지 않는다 — 어느 것도 눌려 있지 않다.
+    expect(screen.getByRole('button', { name: '축구' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '풋살' })).toHaveAttribute('aria-pressed', 'false');
+    pickRequired('축구');
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '새 축구 팀' } });
     fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
 
@@ -279,7 +302,7 @@ describe('Team form client contracts', () => {
   it('tracks team_create_complete with the sport code on successful creation', async () => {
     render(<TeamCreatePageClient />);
 
-    fireEvent.click(screen.getByRole('button', { name: '풋살' }));
+    pickRequired('풋살');
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '풋살 테스트 팀' } });
     fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
 
@@ -304,7 +327,16 @@ describe('Team form client contracts', () => {
     });
     view.rerender(<TeamCreatePageClient />);
 
-    expect(screen.getByRole('button', { name: '축구' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '축구' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('종목이나 지역을 고르기 전에는 만들기 요청을 보내지 않고 이유를 알려 준다', () => {
+    render(<TeamCreatePageClient />);
+    fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '아직 덜 고른 팀' } });
+    fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
+
+    expect(createTeamMutateAsync).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('팀 이름, 종목, 지역을 모두 입력해 주세요.');
   });
 
   it('keeps create submission locked through the compatibility retry', async () => {
@@ -319,6 +351,7 @@ describe('Team form client contracts', () => {
       }))
       .mockReturnValueOnce(new Promise(() => undefined));
     render(<TeamCreatePageClient />);
+    pickRequired();
     fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '중복 방지 팀' } });
 
     const submit = screen.getByRole('button', { name: '팀 만들기' });
@@ -390,11 +423,21 @@ describe('Team form client contracts', () => {
       await waitFor(() => expect(screen.getByTestId('region-id')).toHaveTextContent('region-mapo'));
     });
 
-    it('프로필 지역이 없으면 첫 지역으로 시작하고 채웠다고 말하지 않는다', async () => {
+    it('프로필 지역이 없으면 비워 두고 시작하고 채웠다고 말하지 않는다', async () => {
       render(<TeamCreatePageClient />);
 
-      await waitFor(() => expect(screen.getByTestId('region-id')).toHaveTextContent('region-seoul'));
+      // 첫 지역을 몰래 채우지 않는다 — 직접 골라야 다음으로 넘어간다.
+      await act(async () => undefined);
+      expect(screen.getByTestId('region-id')).toHaveTextContent('');
       expect(screen.getByTestId('region-prefilled')).toHaveTextContent('false');
+    });
+
+    it('프로필 지역이 목록에 없어도 첫 지역으로 대신하지 않는다', async () => {
+      useV1ProfileMock.mockReturnValue({ data: { regions: [{ regionId: 'region-unknown', primary: true }] }, isPending: false });
+      render(<TeamCreatePageClient />);
+
+      await act(async () => undefined);
+      expect(screen.getByTestId('region-id')).toHaveTextContent('');
     });
 
     it('직접 지역을 바꾸면 채웠다는 안내를 내린다', async () => {
@@ -520,6 +563,7 @@ describe('Team form client contracts', () => {
       answers.forEach((answer) => confirmMock.mockResolvedValueOnce(answer));
       createTeamMutateAsync.mockRejectedValueOnce(profileRequired());
       render(<TeamCreatePageClient />);
+      pickRequired();
       fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '작성 중인 팀' } });
       fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
       await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(answers.length));
@@ -534,6 +578,7 @@ describe('Team form client contracts', () => {
 
     it('a successful submit on a dirty form navigates to the detail page without asking', async () => {
       render(<TeamCreatePageClient />);
+      pickRequired();
       fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '작성 중인 팀' } });
       fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
       await waitFor(() => expect(routerPush).toHaveBeenCalledWith('/teams/team-futsal?created=1'));
@@ -565,8 +610,7 @@ describe('Team form client contracts', () => {
 
     it('만들기: 입력을 멈추면 같은 종목·지역의 같은 이름을 알려 주고, 다른 이름이면 안내가 없다', async () => {
       render(<TeamCreatePageClient />);
-      fireEvent.click(screen.getByRole('button', { name: '풋살' }));
-      fireEvent.click(screen.getByRole('button', { name: '서울 전체 고르기' }));
+      pickRequired('풋살');
       fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: ' 마포 fc ' } });
 
       expect(await screen.findByTestId('name-error')).toHaveTextContent('같은 종목·지역에 같은 이름의 팀이 있어요.');
@@ -578,7 +622,7 @@ describe('Team form client contracts', () => {
 
     it('만들기: 종목이 다르면 같은 이름이어도 막지 않는다', async () => {
       render(<TeamCreatePageClient />);
-      fireEvent.click(screen.getByRole('button', { name: '서울 전체 고르기' }));
+      pickRequired('축구');
       fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '마포 FC' } });
 
       await waitFor(() => expect(useV1TeamNameAvailabilityMock).toHaveBeenLastCalledWith(expect.objectContaining({ name: '마포 FC', sportId: 'sport-soccer' })));
@@ -604,6 +648,7 @@ describe('Team form client contracts', () => {
         new V1ApiError({ status: 'error', statusCode: 409, code: 'TEAM_NAME_TAKEN', message: '같은 종목·지역에 같은 이름의 팀이 있어요. 다른 이름을 써 주세요.', timestamp: '2026-10-01T00:00:00.000Z' }),
       );
       render(<TeamCreatePageClient />);
+      pickRequired();
       fireEvent.change(screen.getByLabelText('팀 이름'), { target: { value: '동시에 만든 팀' } });
       fireEvent.click(screen.getByRole('button', { name: '팀 만들기' }));
 

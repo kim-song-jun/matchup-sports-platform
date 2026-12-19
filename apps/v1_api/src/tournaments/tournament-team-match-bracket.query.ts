@@ -1,4 +1,3 @@
-import { TIME_CORRECTION_ROW_FILTER } from '../games/core/event-time-corrections';
 import { Prisma } from '@prisma/client';
 import { serializeAdminBracketGame } from './slots/admin-bracket-view';
 import { PLACE_SELECT } from '../places/place-select';
@@ -31,7 +30,7 @@ export const tournamentTeamMatchBracketInclude = {
         select: {
           id: true,
           version: true,
-          // Counts all game events (independent of the filtered `events` below); drives the "live records exist" flag.
+          // Counts all game events; drives the "live records exist" flag without joining event rows.
           _count: { select: { events: true } },
           resultRevisions: {
             orderBy: { revision: 'desc' },
@@ -43,13 +42,8 @@ export const tournamentTeamMatchBracketInclude = {
           state: true,
           visibilityPolicy: { select: { mode: true } },
           sides: { select: { id: true, sideKey: true } },
-          participants: { select: { id: true, sideId: true, userId: true, displayNameSnapshot: true } },
           currentOfficialRevision: {
             select: { id: true, state: true, score: true, goalEvents: true, outcomeReason: true, outcomeNote: true, officialAt: true, createdAt: true, updatedAt: true, tournamentResultLineages: { select: { note: true } } },
-          },
-          events: {
-            where: { OR: [{ type: { in: ['GOAL', 'OWN_GOAL'] } }, { reversesEventId: { not: null } }, TIME_CORRECTION_ROW_FILTER] },
-            select: { id: true, type: true, sideId: true, participantId: true, clockMs: true, reversesEventId: true, payload: true, sequence: true, correctsEventId: true },
           },
         },
       },

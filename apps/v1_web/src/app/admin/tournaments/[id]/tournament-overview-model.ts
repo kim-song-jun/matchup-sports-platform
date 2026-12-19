@@ -132,7 +132,8 @@ export interface TournamentSetupItem {
   key: InfoNeedKey | 'bracket' | 'announcements';
   tier: InfoNeedTier;
   label: string;
-  detail: string;
+  /** 줄 이름과 버튼이 이미 말하는 항목은 null. */
+  detail: string | null;
   /** info 항목은 `?edit=` 딥링크, 그 밖은 탭 경로. */
   href: string;
   /** 「필요」 첫 항목의 주 버튼 글자이자 그 밖 항목의 이동 글자. */
@@ -202,7 +203,7 @@ export function buildTournamentSetupItems(
       key: 'announcements',
       tier: 'optional',
       label: '공지',
-      detail: '집합 시간·준비물 같은 안내를 공지로 남겨요.',
+      detail: null,
       href: `${basePath}/announcements`,
       actionLabel: SETUP_ACTION_LABEL.announcements,
     });

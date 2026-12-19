@@ -4,17 +4,19 @@ import { TeamMatchImagesPreview } from '@/components/team-matches/team-match-ima
 import Link from 'next/link';
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, CalendarClock, ListOrdered, MapPin, Trophy, Users } from 'lucide-react';
+import { ArrowLeft, CalendarClock, ListOrdered, Trophy, Users } from 'lucide-react';
 import {
+  AdminButton,
   AdminDetailRow,
   AdminEmpty,
+  AdminLinkButton,
   AdminPageHeader,
   AdminStatusPill,
   AdminSummaryItem,
   AdminTableSkeleton,
 } from '@/components/admin';
+import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import {
-  useV1AdminMe,
   useV1AdminTeamMatch,
   useV1ApproveAdminTeamMatchApplication,
   useV1RejectAdminTeamMatchApplication,
@@ -45,21 +47,16 @@ const APPLICATION_STATUS_LABEL: Record<string, string> = {
 function BackLink() {
   const href = useAdminListReturnHref('/admin/team-matches');
   return (
-    <Link
-      href={href}
-      className="inline-flex h-[44px] items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 text-sm font-semibold text-[var(--text-body)] hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-    >
-      <ArrowLeft size={16} aria-hidden="true" />
+    <AdminLinkButton href={href} variant="secondary" icon={<ArrowLeft size={15} aria-hidden="true" />}>
       목록
-    </Link>
+    </AdminLinkButton>
   );
 }
 
 function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
   const truncated = teamMatch.applications.length < teamMatch.applicationCount;
   const isPlatformRecruitment = teamMatch.platformManaged && !teamMatch.league && !teamMatch.tournament;
-  const { data: adminMe } = useV1AdminMe();
-  const canWrite = adminMe?.capabilities.includes('status:write') ?? false;
+  const canWrite = useAdminCanWrite();
   const approvedCount = teamMatch.applications.filter((application) => application.status === 'approved').length;
   const [pendingApplicationId, setPendingApplicationId] = useState('');
   const [rejectingApplicationId, setRejectingApplicationId] = useState('');
@@ -106,70 +103,73 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
     }
   };
   return (
-    <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5" aria-label={isPlatformRecruitment ? '참가팀 신청' : '상대팀 신청'}>
+    <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5" aria-label={isPlatformRecruitment ? '참가팀 신청' : '상대팀 신청'}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">{isPlatformRecruitment ? '참가팀 신청' : '상대팀 신청'}</h2>
-        <span className="text-sm font-semibold tabular-nums text-[var(--text-muted)]">
+        <span className="text-[length:var(--font-size-body-sm)] font-semibold tabular-nums text-[var(--text-muted)]">
           {/* 서버가 최근 50건만 내려준다 — 총계만 적으면 목록이 전부인 것처럼 읽힌다. */}
           {truncated ? `${teamMatch.applications.length} / ${teamMatch.applicationCount}건` : `${teamMatch.applicationCount}건`}
         </span>
       </div>
       {truncated && (
-        <p className="mt-2 text-xs text-[var(--text-muted)]">최근 {teamMatch.applications.length}건만 표시해요.</p>
+        <p className="mt-2 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">최근 {teamMatch.applications.length}건만 표시해요.</p>
       )}
       {teamMatch.applications.length > 0 ? (
         <ol className="mt-4 flex flex-col gap-2">
           {teamMatch.applications.map((application) => (
-            <li key={application.applicationId} className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-4 py-3">
+            <li key={application.applicationId} className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <Link
                     href={`/admin/teams/${encodeURIComponent(application.applicantTeamId)}`}
-                    className="break-words text-sm font-bold text-[var(--text-strong)] hover:text-[var(--blue700)]"
+                    className="break-words text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)] hover:text-[var(--blue700)]"
                   >
                     {application.applicantTeamName}
                   </Link>
-                  <p className="mt-1 text-xs font-medium text-[var(--text-muted)]">{formatAdminDateTime(application.createdAt)}</p>
+                  <p className="mt-1 text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)]">{formatAdminDateTime(application.createdAt)}</p>
                   {application.message && (
-                    <p className="mt-2 whitespace-pre-wrap break-words text-xs text-[var(--text-body)]">{application.message}</p>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-[length:var(--font-size-caption)] text-[var(--text-body)]">{application.message}</p>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="rounded-full border border-[var(--border)] bg-[var(--card-surface)] px-2 py-1 text-xs font-semibold text-[var(--text-muted)]">
+                  <span className="rounded-full border border-[var(--border)] bg-[var(--card-surface)] px-2 py-1 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">
                     {APPLICATION_STATUS_LABEL[application.status] ?? application.status}
                   </span>
                   {isPlatformRecruitment && teamMatch.status === 'recruiting' && canWrite && application.status === 'requested' && (
                     <>
-                      <button
+                      <AdminButton
                         type="button"
+                        variant="secondary"
+                        size="sm"
                         disabled={approval.isPending || rejection.isPending}
                         onClick={() => {
                           setRejectingApplicationId(application.applicationId);
                           setRejectReason('');
                           setMessage('');
                         }}
-                        className="min-h-[44px] rounded-lg border border-red-200 bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="text-[var(--red600)]"
                       >
                         거절
-                      </button>
-                      <button
+                      </AdminButton>
+                      <AdminButton
                         type="button"
+                        variant="primary"
+                        size="sm"
                         disabled={approval.isPending || rejection.isPending}
                         onClick={() => void approveApplication(application.applicationId)}
-                        className="min-h-[44px] rounded-lg bg-blue-500 px-3 text-[length:var(--font-size-caption)] font-semibold text-white hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {pendingApplicationId === application.applicationId
                           ? '처리 중…'
                           : approvedCount === 0
                             ? '승인'
                             : '승인하고 매치 확정'}
-                      </button>
+                      </AdminButton>
                     </>
                   )}
                 </div>
               </div>
               {rejectingApplicationId === application.applicationId && (
-                <div className="mt-3 rounded-xl border border-red-100 bg-[var(--card-surface)] p-3">
+                <div className="mt-3 rounded-xl border border-[var(--tint-red-border)] bg-[var(--card-surface)] p-3">
                   <label className="block text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)]">
                     거절 사유
                     <textarea
@@ -178,27 +178,29 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
                       onChange={(event) => setRejectReason(event.target.value)}
                       maxLength={500}
                       rows={3}
-                      className="mt-2 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-400/20"
+                      className="mt-2 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] focus:border-[var(--red500)] focus:outline-none focus:ring-2 focus:ring-[var(--red-alpha-08)]"
                       placeholder="신청 팀에 안내할 사유를 입력하세요"
                     />
                   </label>
                   <div className="mt-2 flex justify-end gap-2">
-                    <button
+                    <AdminButton
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       disabled={rejection.isPending}
                       onClick={() => { setRejectingApplicationId(''); setRejectReason(''); }}
-                      className="min-h-[44px] rounded-lg px-3 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]"
                     >
                       취소
-                    </button>
-                    <button
+                    </AdminButton>
+                    <AdminButton
                       type="button"
+                      variant="danger"
+                      size="sm"
                       disabled={!rejectReason.trim() || rejection.isPending}
                       onClick={() => void rejectApplication(application.applicationId)}
-                      className="min-h-[44px] rounded-lg bg-red-500 px-3 text-[length:var(--font-size-body-sm)] font-semibold text-white hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {pendingApplicationId === application.applicationId ? '거절 중…' : '거절 확정'}
-                    </button>
+                    </AdminButton>
                   </div>
                 </div>
               )}
@@ -206,13 +208,13 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
           ))}
         </ol>
       ) : (
-        <div className="tm-on-tint mt-4 rounded-xl bg-[var(--surface-soft)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">
+        <div className="mt-4 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
           아직 신청한 팀이 없어요.
         </div>
       )}
 
       {isPlatformRecruitment && teamMatch.status === 'recruiting' && canWrite && (
-        <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-4">
+        <div className="mt-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
           <h3 className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">참가팀 승인</h3>
           <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
             {approvedCount === 0
@@ -229,7 +231,7 @@ function Applications({ teamMatch }: { teamMatch: V1AdminTeamMatchDetail }) {
 export default function AdminTeamMatchDetailPage() {
   const params = useParams<{ id: string }>();
   const teamMatchId = params.id;
-  const { data: adminMe } = useV1AdminMe();
+  const canWrite = useAdminCanWrite();
   const { data: teamMatch, isPending, isError, error, refetch } = useV1AdminTeamMatch(teamMatchId);
 
   if (isPending) return <AdminTableSkeleton rows={6} />;
@@ -242,13 +244,9 @@ export default function AdminTeamMatchDetailPage() {
           title="팀매치 정보를 불러오지 못했어요"
           description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
           action={
-            <button
-              type="button"
-              onClick={() => void refetch()}
-              className="inline-flex h-[44px] items-center justify-center rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white hover:bg-blue-600"
-            >
+            <AdminButton type="button" variant="primary" onClick={() => void refetch()}>
               다시 시도
-            </button>
+            </AdminButton>
           }
         />
       </>
@@ -263,30 +261,30 @@ export default function AdminTeamMatchDetailPage() {
         description={teamMatch.title}
         action={
           <div className="flex items-center gap-2">
-            {teamMatch.platformManaged && !teamMatch.league && !teamMatch.tournament && ['recruiting', 'closed'].includes(teamMatch.status) && adminMe?.capabilities.includes('status:write') && (
-              <Link
+            {teamMatch.platformManaged && !teamMatch.league && !teamMatch.tournament && ['recruiting', 'closed'].includes(teamMatch.status) && canWrite && (
+              <AdminLinkButton
                 href={`/admin/team-matches/${encodeURIComponent(teamMatch.teamMatchId)}/edit`}
-                className="inline-flex h-[44px] items-center rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-body-sm)] font-semibold text-white hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                variant="primary"
               >
                 모집 수정
-              </Link>
+              </AdminLinkButton>
             )}
             <BackLink />
           </div>
         }
       />
 
-      <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="tm-content-enter grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="flex min-w-0 flex-col gap-4" aria-label="팀매치 상세 정보">
-          <article className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5">
+          <article className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-muted)]">
+                <div className="flex items-center gap-2 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-muted)]">
                   <Trophy size={16} aria-hidden="true" />
                   팀매치
                 </div>
                 <h2 className="mt-2 break-words text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">{teamMatch.title}</h2>
-                <p className="mt-1 text-sm text-[var(--text-muted)]">{teamMatch.sportName} · {teamMatch.hostTeamName ?? '플랫폼 모집'}</p>
+                <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{teamMatch.sportName} · {teamMatch.hostTeamName ?? '플랫폼 모집'}</p>
               </div>
               <AdminStatusPill status={teamMatch.status} />
             </div>
@@ -328,78 +326,73 @@ export default function AdminTeamMatchDetailPage() {
               <AdminDetailRow label="개설자" value={teamMatch.createdByName} />
               <AdminDetailRow label="생성일" value={formatAdminDateTime(teamMatch.createdAt)} />
             </dl>
+
+            <section className="mt-6 border-t border-[var(--list-row-border)] pt-5" aria-label="경기 조건">
+              <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
+              <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                <AdminDetailRow label="실력 등급" value={teamMatch.levelLabel} />
+                <AdminDetailRow label="경기 형식" value={teamMatch.matchFormat} />
+                <AdminDetailRow label="형식 메모" value={teamMatch.formatNote} />
+                <AdminDetailRow label="경기 성격" value={teamMatch.matchStyle.length > 0 ? teamMatch.matchStyle.join(', ') : null} />
+                <AdminDetailRow label="성별 조건" value={matchGenderRuleLabel(teamMatch.genderRule)} />
+                <AdminDetailRow label="유니폼 색" value={teamMatch.uniformColor} />
+                <AdminDetailRow label="비용 안내" value={teamMatch.costNote} />
+              </dl>
+            </section>
+
+            <section className="mt-6 border-t border-[var(--list-row-border)] pt-5" aria-label="팀매치 소개">
+              <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">소개</h2>
+              {teamMatch.description?.trim() ? (
+                <p className="mt-3 whitespace-pre-wrap break-words text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-body)]">
+                  {teamMatch.description}
+                </p>
+              ) : (
+                <div className="mt-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+                  주최 팀이 입력한 소개가 없어요.
+                </div>
+              )}
+            </section>
           </article>
-
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5" aria-label="경기 조건">
-            <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">경기 조건</h2>
-            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-              <AdminDetailRow label="실력 등급" value={teamMatch.levelLabel} />
-              <AdminDetailRow label="경기 형식" value={teamMatch.matchFormat} />
-              <AdminDetailRow label="형식 메모" value={teamMatch.formatNote} />
-              <AdminDetailRow label="경기 성격" value={teamMatch.matchStyle.length > 0 ? teamMatch.matchStyle.join(', ') : null} />
-              <AdminDetailRow label="성별 조건" value={matchGenderRuleLabel(teamMatch.genderRule)} />
-              <AdminDetailRow label="유니폼 색" value={teamMatch.uniformColor} />
-              <AdminDetailRow label="비용 안내" value={teamMatch.costNote} />
-            </dl>
-          </section>
-
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-5" aria-label="팀매치 소개">
-            <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">소개</h2>
-            {teamMatch.description?.trim() ? (
-              <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-[var(--text-body)]">
-                {teamMatch.description}
-              </p>
-            ) : (
-              <div className="tm-on-tint mt-4 rounded-xl bg-[var(--surface-soft)] px-4 py-6 text-center text-sm text-[var(--text-muted)]">
-                주최 팀이 입력한 소개가 없어요.
-              </div>
-            )}
-          </section>
 
           <Applications teamMatch={teamMatch} />
         </section>
 
         <aside className="flex flex-col gap-4" aria-label="팀매치 운영 요약">
-          {teamMatch.platformManaged && !teamMatch.league && !teamMatch.tournament && teamMatch.hasGame && adminMe?.capabilities.includes('status:write') && (
-            <section className="tm-card p-4 flex flex-col gap-3" aria-label="공동 경기 운영">
-              <h2 className="tm-text-body-lg">양 팀과 함께 운영</h2>
-              <p className="tm-text-caption">양 팀의 기록·종료 확인·상호 리뷰는 그대로 유지돼요.</p>
-              <Link className="tm-btn tm-btn-md tm-btn-primary" href={`/admin/team-matches/${teamMatchId}/record`}>공동 경기 기록</Link>
-              {teamMatch.status === 'completed' && <Link className="tm-btn tm-btn-md tm-btn-outline" href={`/admin/team-matches/${teamMatchId}/reviews`}>운영 리뷰 남기기</Link>}
+          {teamMatch.platformManaged && !teamMatch.league && !teamMatch.tournament && teamMatch.hasGame && canWrite && (
+            <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 flex flex-col gap-3" aria-label="공동 경기 운영">
+              <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">양 팀과 함께 운영</h2>
+              <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">양 팀의 기록·종료 확인·상호 리뷰는 그대로 유지돼요.</p>
+              <AdminLinkButton variant="primary" href={`/admin/team-matches/${teamMatchId}/record`}>공동 경기 기록</AdminLinkButton>
+              {teamMatch.status === 'completed' && (
+                <AdminLinkButton variant="secondary" href={`/admin/team-matches/${teamMatchId}/reviews`}>운영 리뷰 남기기</AdminLinkButton>
+              )}
             </section>
           )}
           {/* 플랫폼 주관이 아닌 친선도 확정 뒤에는 어드민만 고칠 수 있다(2026-10-01 사용자 결정) — 주관 경기는 위 카드의 같은 화면으로 간다. */}
-          {!teamMatch.platformManaged && !teamMatch.league && !teamMatch.tournament && teamMatch.hasGame && teamMatch.status === 'completed' && adminMe?.capabilities.includes('status:write') && (
-            <section className="tm-card p-4 flex flex-col gap-3" aria-label="경기 결과 정정">
-              <h2 className="tm-text-body-lg">경기 결과 정정</h2>
-              <p className="tm-text-caption">확정된 결과를 고치면 새 공식 결과로 남고, 이전 결과와 변경 이력은 그대로 보존돼요.</p>
-              <Link className="tm-btn tm-btn-md tm-btn-outline" href={`/admin/team-matches/${teamMatchId}/record`}>결과 정정</Link>
+          {!teamMatch.platformManaged && !teamMatch.league && !teamMatch.tournament && teamMatch.hasGame && teamMatch.status === 'completed' && canWrite && (
+            <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 flex flex-col gap-3" aria-label="경기 결과 정정">
+              <h2 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">경기 결과 정정</h2>
+              <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">확정된 결과를 고치면 새 공식 결과로 남고, 이전 결과와 변경 이력은 그대로 보존돼요.</p>
+              <AdminLinkButton variant="secondary" href={`/admin/team-matches/${teamMatchId}/record`}>결과 정정</AdminLinkButton>
             </section>
           )}
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+          <section className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
             <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">운영 요약</h2>
             <dl className="mt-4 grid gap-3">
               <AdminSummaryItem icon={<Users size={16} />} label="상대팀 신청" value={`${teamMatch.applicationCount}건`} />
-              <AdminSummaryItem icon={<Trophy size={16} />} label="확정 상대팀" value={teamMatch.approvedApplicantTeamName ?? '미확정'} />
               <AdminSummaryItem icon={<ListOrdered size={16} />} label={teamMatch.league ? '정규 리그' : teamMatch.tournament ? '대회' : '경기 유형'} value={teamMatch.league?.title ?? teamMatch.tournament?.title ?? '단발 경기'} />
-              <AdminSummaryItem icon={<MapPin size={16} />} label="지역" value={teamMatch.regionName} />
-              <AdminSummaryItem icon={<CalendarClock size={16} />} label="시작" value={formatAdminDateTime(teamMatch.startAt)} />
               <AdminSummaryItem icon={<CalendarClock size={16} />} label="경기 기록" value={teamMatch.hasGame ? '연결됨' : '없음'} />
             </dl>
-          </section>
-
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
-            <h2 className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">주최</h2>
-            <dl className="mt-4 grid gap-3">
-              <AdminSummaryItem icon={<Users size={16} />} label="이름" value={teamMatch.hostTeamName ?? 'Teameet 운영'} />
-            </dl>
             {teamMatch.hostTeamId && (
-              <Link
-                href={`/admin/teams/${encodeURIComponent(teamMatch.hostTeamId)}`}
-                className="mt-3 inline-flex h-[44px] w-full items-center justify-center rounded-xl border border-[var(--border)] px-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue50)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-              >
-                주최 팀 상세 보기
-              </Link>
+              <div className="mt-4 border-t border-[var(--list-row-border)] pt-4">
+                <AdminLinkButton
+                  href={`/admin/teams/${encodeURIComponent(teamMatch.hostTeamId)}`}
+                  variant="secondary"
+                  className="w-full"
+                >
+                  주최 팀 상세 보기
+                </AdminLinkButton>
+              </div>
             )}
           </section>
         </aside>

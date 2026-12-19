@@ -162,7 +162,7 @@ us-east-1 CLOUDFRONT 범위 웹 ACL 하나를 alpha·운영 두 배포가 공유
 - **운영 트래픽 3~7일** 관찰한 값으로만 정해요. 55 는 2026-11-30 부터 `/api/v1/` 만 세서, 그 전 지표(모든 경로)와 비교하지 않아요.
 - **같은 ACL 을 alpha 가 써요.** Block 으로 바꿀 때 규칙에 호스트 범위 한정(`Host` 가 운영 도메인일 때만)을 붙여 alpha QA(반복 요청·캡처)가
   막히지 않게 해요.
-- 합격 기준: Count 에 걸린 요청 중 사람 UA(브라우저 · 로그인 쿠키) 0건, 검색 로봇 0건, 링크 미리보기(카카오톡 Scrap · Facebook ·
+- 합격 기준: Count 에 걸린 요청 중 사람 UA(브라우저 · 앱) 0건, 검색 로봇 0건, 링크 미리보기(카카오톡 Scrap · Facebook ·
   Slack · Twitter) 0건, 통신사 NAT 로 한 IP 에 사람이 몰리는 경우 없음, 우리가 쓰는 점검·모니터링 도구와 UA 겹침 없음.
 - 응답은 WAF 기본 차단(403) 대신 규칙의 `Block` 동작에 사용자 지정 응답(`CustomResponse`: 429 + `Retry-After`)을 붙여 줘요
   (56 · 57 은 사용자 지정 응답이 없어 기본 403 이에요). 바꾼 뒤 30분은 차단 건수·5xx·사람 요청을 보고, 사람이 막히면 즉시 Count 로 되돌려요.
@@ -174,6 +174,9 @@ us-east-1 CLOUDFRONT 범위 웹 ACL 하나를 alpha·운영 두 배포가 공유
 - WAF 로그(us-east-1 로그 그룹 `aws-waf-logs-teameet-edge`, **보존 30일** — 2026-11-30 에 14일에서 늘렸어요)는 필터를 거쳐 남아요:
   맨 앞 「라벨 `teameet:ai-crawler` 가 있으면 버림」, 그다음 BLOCK · COUNT · EXCLUDED_AS_COUNT 는 남기고 나머지는 버려요.
   그래서 **56 에 막힌 AI 수집기 요청은 로그에 낱건이 없어요.** 다른 규칙의 Count · Block 은 낱건이 남아요.
+- 로그의 `cookie` · `authorization` 머리글은 값이 `REDACTED` 로 가려져 남아요(로깅 설정 `RedactedFields`, 2026-11-30 부터). 그래서
+  **로그로는 로그인 쿠키가 있었는지 알 수 없고**, 그 머리글이 있었는지만 보여요. `put-logging-configuration` 은 설정 전체를 바꾸므로
+  다시 넣을 때 `RedactedFields` 를 빠뜨리면 가림이 풀려요 — 지금 설정을 `get-logging-configuration` 으로 받아 그 칸까지 그대로 넣어요.
 - 건수는 CloudWatch `AWS/WAFV2` 의 `BlockedRequests` · `CountedRequests` 로 봐요. 차원은 `WebACL=teameet-edge-waf` 와 `Rule=<규칙의 지표 이름>`
   이에요 — 처음부터 있던 규칙은 `edge-` 가 붙고(`edge-RateLimitPerIp` · `edge-RateLimitAuthEndpoints` 등), 2026-11-21 이후 규칙은
   규칙 이름 그대로예요. 낱건은 Logs Insights · `get-sampled-requests` 로 봐요.

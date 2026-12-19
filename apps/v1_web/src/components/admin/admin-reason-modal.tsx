@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useModalA11y } from '../v1-ui/use-modal-a11y';
+import { AdminButton } from './admin-button';
 
 // ── Types ─────────────────────────────────────────────────────────────────
 export interface ReasonStatusOption {
@@ -79,7 +80,7 @@ export function AdminReasonModal({
   return (
     /* Backdrop */
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
       onClick={onBackdropClick}
     >
       {/* Panel */}
@@ -88,7 +89,7 @@ export function AdminReasonModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="admin-reason-modal-title"
-        className={`bg-[var(--card-surface)] rounded-2xl shadow-[0_8px_32px_rgba(20,28,45,0.14)] w-full max-w-[440px] overflow-hidden tm-modal-panel${closing ? ' is-closing' : ''}`}
+        className={`bg-[var(--card-surface)] rounded-2xl shadow-[var(--shadow-modal)] w-full max-w-[440px] overflow-hidden tm-modal-panel${closing ? ' is-closing' : ''}`}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
@@ -198,28 +199,24 @@ export function AdminReasonModal({
 
           {/* Footer */}
           <div className="flex items-center gap-2 px-5 pb-5">
-            <button
+            <AdminButton
               type="button"
+              variant="secondary"
               onClick={() => !pending && onClose()}
               disabled={pending}
-              className="tm-on-tint flex-1 h-[48px] rounded-xl text-[length:var(--font-size-body)] font-semibold text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+              className="flex-1"
             >
               취소
-            </button>
-            <button
+            </AdminButton>
+            <AdminButton
               type="submit"
+              variant="primary"
               disabled={!canSubmit}
-              className={[
-                'flex-1 h-[48px] rounded-xl text-[length:var(--font-size-body)] font-semibold transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                canSubmit
-                  ? 'bg-blue-500 text-white hover:bg-blue-600'
-                  : 'bg-[var(--grey100)] text-[var(--text-caption)] cursor-not-allowed',
-              ].join(' ')}
               aria-disabled={!canSubmit}
+              className="flex-1"
             >
               {pending ? '처리 중…' : '확인'}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>

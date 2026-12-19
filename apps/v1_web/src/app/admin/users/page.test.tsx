@@ -9,20 +9,23 @@ const search = vi.hoisted(() => ({ query: 'status=active' }));
 const listItems = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>> }));
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/users',
   useSearchParams: () => new URLSearchParams(search.query),
   useRouter: () => ({ push: vi.fn() }),
 }));
 
+const changeUserStatusMutateMock = vi.fn();
+
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminMe: () => ({ data: { capabilities: ['status:write'] } }),
-  useV1ChangeUserStatus: () => ({ mutate: vi.fn(), isPending: false }),
+  useV1ChangeUserStatus: () => ({ mutate: changeUserStatusMutateMock, isPending: false }),
   useV1AdminUsers: (filters: unknown) => {
     usersQueryMock(filters);
     return {
       data: {
         items: listItems.rows,
-        pageInfo: { page: 1, totalPages: 1, total: listItems.rows.length, limit: 20 },
-        summary: { total: 0, byStatus: {} },
+        pageInfo: { page: 2, totalPages: 3, total: 50, limit: 20 },
+        summary: { total: 50, byStatus: {} },
       },
       isPending: false,
       isFetching: false,
@@ -139,5 +142,68 @@ describe('AdminUsersPage — 회원 칸 실명 표기', () => {
     render(<AdminUsersPage />);
 
     expect(screen.getAllByPlaceholderText('닉네임·이메일·전화번호 검색').length).toBeGreaterThan(0);
+  });
+});
+
+describe('AdminUsersPage — 소개·필터 설명 정리', () => {
+  beforeEach(() => {
+    search.query = 'status=active';
+  });
+
+  it('제목 아래 소개 문장이 없고, 필터 설명은 상세 필터 안에 한 줄 + ⓘ 로 접혀 있다가 누르면 세 문단이 펼쳐진다', () => {
+    render(<AdminUsersPage />);
+
+    expect(screen.queryByText('플랫폼 전체 회원의 상태를 검색하고 관리해요.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /상세 필터/ }));
+    expect(screen.getByText('여러 개 고를 수 있어요 · 숫자는 겹쳐서 더해도 전체와 달라요')).toBeTruthy();
+    expect(screen.queryByText(/필수정보 완료는 가입 시 약관/)).toBeNull();
+
+    const toggle = screen.getByRole('button', { name: '자세히 보기' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText(/필수정보 완료는 가입 시 약관·기본 프로필 기준이며/)).toBeTruthy();
+    expect(screen.getByText(/같은 그룹은 하나라도, 다른 그룹은 모두 일치하는 회원을 표시해요/)).toBeTruthy();
+    expect(screen.getByText(/숫자를 더한 값은 전체와 다를 수 있어요/)).toBeTruthy();
+  });
+
+  it('2페이지 이상에서 회원 상태를 바꿔도 1페이지로 되돌리지 않고 현재 페이지를 유지한다', () => {
+    search.query = 'status=active&page=2';
+    listItems.rows = [
+      {
+        userId: 'u-1',
+        nickname: '닉네임A',
+        displayName: '테스트회원',
+        realName: '테스트회원',
+        email: 'a@example.test',
+        accountStatus: 'active',
+        onboardingStatus: 'completed',
+        authProviders: ['email'],
+        gender: 'male',
+        lastLoginAt: null,
+        createdAt: '2026-11-16T00:00:00.000Z',
+        hostedMatchCount: 0,
+        ownedTeamCount: 0,
+        membershipCount: 0,
+        adminRole: null,
+      },
+    ];
+    changeUserStatusMutateMock.mockImplementation((_vars, options: { onSuccess: () => void }) => {
+      options.onSuccess();
+    });
+
+    render(<AdminUsersPage />);
+    expect(usersQueryMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+
+    fireEvent.click(screen.getAllByRole('button', { name: '상태 변경' })[0]);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(dialog.querySelector('select')!, { target: { value: 'suspended' } });
+    fireEvent.change(dialog.querySelector('textarea')!, { target: { value: '운영 정지' } });
+    fireEvent.click(screen.getByRole('button', { name: '확인' }));
+
+    expect(usersQueryMock).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+    listItems.rows = [];
+    changeUserStatusMutateMock.mockReset();
   });
 });

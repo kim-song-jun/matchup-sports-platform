@@ -197,9 +197,9 @@ async function generateAndConfirm() {
   fireEvent.click(within(dialog).getByRole('button', { name: '대진 만들기' }));
 }
 
-/** 대진이 이미 있는 리그의 "참가 신청 · 참가팀 · 대진 관리" 접이식을 연다(F51) — 기본은 접혀 있다. */
+/** 대진이 이미 있는 리그의 "참가팀 · 대진 관리" 접이식을 연다(F51) — 기본은 접혀 있다. */
 function openFixtureManage() {
-  const trigger = screen.getByRole('button', { name: /^참가 신청 · 참가팀 · 대진 관리/ });
+  const trigger = screen.getByRole('button', { name: /^참가팀 · 대진 관리/ });
   if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
 }
 
@@ -223,6 +223,32 @@ describe('LeagueMatchFixturesClient', () => {
     useV1CancelLeagueFixtureMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
     useV1RegenerateLeagueFixturesMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
     useV1ChangeLeagueStateMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+  });
+
+  it('시간 미정 필터를 해제하면 확정 경기와 목록의 결과 무효 메뉴가 돌아온다', () => {
+    useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
+    useV1AdminLeagueMatchMock.mockReturnValue({ data: {
+      leagueId: 'league-1', isPublic: true, title: '가을 풋살 리그', state: 'active', teamIds: ['t1', 't2'],
+      startsOn: '2026-09-01T00:00:00.000Z', recentVenues: [],
+      fixtures: [
+        { teamMatchId: 'tm-official', title: '가을 풋살 리그 1주차', homeTeamId: 't1', awayTeamId: 't2',
+          startAt: '2026-09-01T20:00:00.000Z', placeName: '구장', status: 'matched', resultStage: 'official',
+          game: { id: 'game-1', version: 3, state: 'ENDED', latestRevision: { id: 'rev-3', state: 'OFFICIAL' } },
+          homeScore: 3, awayScore: 1 },
+        { teamMatchId: 'tm-empty', title: '예비 경기', homeTeamId: 't2', awayTeamId: 't1',
+          startAt: null, placeName: '구장', status: 'matched', resultStage: 'not_entered' },
+      ],
+    }, isPending: false } as never);
+    useV1GenerateLeagueFixturesMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
+    useV1UpdateLeagueFixtureMock.mockReturnValue({ mutate: vi.fn() } as never);
+    render(<Providers><LeagueMatchFixturesClient leagueId="league-1" initialView="list" /></Providers>);
+    const filter = screen.getByRole('checkbox', { name: '시간 미정 경기만 보기' });
+    fireEvent.click(filter);
+    expect(screen.queryByText('3 : 1')).not.toBeInTheDocument();
+    expect(screen.getAllByText('결과 미입력').length).toBeGreaterThan(0);
+    fireEvent.click(filter);
+    fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^결과 무효/ }));
+    expect(screen.getByText('결과를 무효로 처리할까요?')).toBeInTheDocument();
   });
 
   // D6(2026-08-24 확정): '상태' 열과 별개로 '결과' 열을 둔다. 이 열이 없던 동안 운영자는
@@ -428,7 +454,7 @@ describe('LeagueMatchFixturesClient', () => {
     expect(resultCellOf('가을 풋살 리그 3주차')).toHaveTextContent(/^예정$/);
   });
 
-  it('일정 수정 모달의 일시 값이 서버가 내려준 UTC 시각과 동일한 순간(instant)을 나타낸다 (로컬시간 미변환 시 9시간 어긋남 회귀 방지)', () => {
+  it('일정 수정 모달의 일시 값이 서버가 내려준 UTC 시각과 동일한 순간(instant)을 나타낸다 (로컬시간 미변환 시 9시간 어긋남 회귀 방지)', async () => {
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1AdminLeagueMatchMock.mockReturnValue({
       data: {
@@ -454,7 +480,7 @@ describe('LeagueMatchFixturesClient', () => {
     );
 
     fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^경기 수정/ }));
-    const startInput = within(screen.getByRole('dialog', { name: '경기 수정' })).getByLabelText('일시') as HTMLInputElement;
+    const startInput = within(await screen.findByRole('dialog', { name: '경기 수정' }, { timeout: 5000 })).getByLabelText('일시') as HTMLInputElement;
     // 표시값을 다시 Date로 파싱했을 때(브라우저가 datetime-local을 해석하는 방식과 동일)
     // 원본 UTC instant와 정확히 같은 시각이어야 한다. slice(0,16)로 만든 값은
     // KST(+9)에서 이 값과 9시간 어긋난다.
@@ -491,7 +517,7 @@ describe('LeagueMatchFixturesClient', () => {
     // for the same rows (CSS-only breakpoint hiding — both exist in jsdom at
     // once), so the ⋯ button exists twice. They wrap the same fixture.
     fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^경기 수정/ }));
-    const modal = screen.getByRole('dialog', { name: '경기 수정' });
+    const modal = await screen.findByRole('dialog', { name: '경기 수정' }, { timeout: 5000 });
     fireEvent.change(within(modal).getByLabelText('일시'), { target: { value: '2026-09-01T21:00' } });
     fireEvent.click(within(modal).getByRole('button', { name: '저장' }));
 
@@ -665,7 +691,8 @@ describe('LeagueMatchFixturesClient', () => {
     for (const label of ['경기일 수', '요일', '시작 시각', '종료 시각', '경기 시간(분)', '휴식(분)', '하루 경기 수']) {
       const input = screen.getByLabelText(label);
       expect(input.className).toContain('w-full');
-      expect(input.parentElement!.parentElement).toBe(grid);
+      const cell = input.tagName === 'SELECT' ? input.parentElement!.parentElement!.parentElement! : input.parentElement!;
+      expect(cell.parentElement).toBe(grid);
     }
     expect(screen.getByRole('group', { name: '장소' }).className).toContain('col-span-full');
     expect(screen.getByRole('button', { name: '미리보기' }).parentElement).toBe(
@@ -958,7 +985,7 @@ describe('LeagueMatchFixturesClient', () => {
     expect(container.querySelector('.animate-pulse')).not.toBeNull();
   });
 
-  it('일정 수정 모달은 값이 그대로면 저장을 막아 불필요한 PATCH를 보내지 않는다', () => {
+  it('일정 수정 모달은 값이 그대로면 저장을 막아 불필요한 PATCH를 보내지 않는다', async () => {
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1AdminLeagueMatchMock.mockReturnValue({
       data: {
@@ -985,7 +1012,7 @@ describe('LeagueMatchFixturesClient', () => {
     );
 
     fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^경기 수정/ }));
-    const modal = screen.getByRole('dialog', { name: '경기 수정' });
+    const modal = await screen.findByRole('dialog', { name: '경기 수정' });
     const save = within(modal).getByRole('button', { name: '저장' });
     expect(save).toBeDisabled();
     fireEvent.click(save);
@@ -994,7 +1021,7 @@ describe('LeagueMatchFixturesClient', () => {
   });
 
   describe('일정 수정 모달', () => {
-    function renderOneFixture(mutate: ReturnType<typeof vi.fn>, extra: Record<string, unknown> = {}, fixtureExtra: Record<string, unknown> = {}) {
+    async function renderOneFixture(mutate: ReturnType<typeof vi.fn>, extra: Record<string, unknown> = {}, fixtureExtra: Record<string, unknown> = {}) {
       useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
       useV1AdminLeagueMatchMock.mockReturnValue({
         data: {
@@ -1015,7 +1042,7 @@ describe('LeagueMatchFixturesClient', () => {
         </Providers>,
       );
       fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^경기 수정/ }));
-      return screen.getByRole('dialog', { name: '경기 수정' });
+      return screen.findByRole('dialog', { name: '경기 수정' });
     }
 
     it('홈·원정을 맞바꾸고 경기 이름을 고치면 바뀐 필드만 보낸다', async () => {
@@ -1026,7 +1053,7 @@ describe('LeagueMatchFixturesClient', () => {
         ] },
       } as never);
       const mutate = vi.fn();
-      const modal = renderOneFixture(mutate);
+      const modal = await renderOneFixture(mutate);
 
       fireEvent.change(within(modal).getByLabelText('홈 팀'), { target: { value: 't2' } });
       fireEvent.change(within(modal).getByLabelText('원정 팀'), { target: { value: 't1' } });
@@ -1041,7 +1068,7 @@ describe('LeagueMatchFixturesClient', () => {
       );
     });
 
-    it('같은 팀끼리 고르면 보내지 않고, 끝난 경기는 팀 칸을 잠그고 이유를 적는다', () => {
+    it('같은 팀끼리 고르면 보내지 않고, 끝난 경기는 팀 칸을 잠그고 이유를 적는다', async () => {
       useV1AdminLeagueTeamsMock.mockReturnValue({
         data: { teams: [
           { teamId: 't1', name: '마포', status: 'active', memberCount: 8, logoUrl: null },
@@ -1049,7 +1076,7 @@ describe('LeagueMatchFixturesClient', () => {
         ] },
       } as never);
       const mutate = vi.fn();
-      const modal = renderOneFixture(mutate);
+      const modal = await renderOneFixture(mutate);
       fireEvent.change(within(modal).getByLabelText('원정 팀'), { target: { value: 't1' } });
       fireEvent.click(within(modal).getByRole('button', { name: '저장' }));
       expect(within(modal).getByRole('alert')).toHaveTextContent('같은 팀끼리 경기를 만들 수 없어요.');
@@ -1069,14 +1096,14 @@ describe('LeagueMatchFixturesClient', () => {
         </Providers>,
       );
       fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^경기 수정/ }));
-      const ended = screen.getByRole('dialog', { name: '경기 수정' });
+      const ended = await screen.findByRole('dialog', { name: '경기 수정' });
       expect(within(ended).getByLabelText('홈 팀')).toBeDisabled();
       expect(within(ended).getByText('시작했거나 결과가 있는 경기는 팀을 바꿀 수 없어요.')).toBeInTheDocument();
     });
 
     it('기본 장소가 없는 리그의 경기는 현재 장소로 열리고, 이름만 바꾸면 장소 필드만 보낸다', async () => {
       const mutate = vi.fn();
-      const modal = renderOneFixture(mutate);
+      const modal = await renderOneFixture(mutate);
 
       expect(within(modal).getByRole('radio', { name: '이 경기만 다른 장소' })).toBeChecked();
       expect(within(modal).getByLabelText('다른 장소')).toHaveValue('탄천 보조구장');
@@ -1091,8 +1118,8 @@ describe('LeagueMatchFixturesClient', () => {
       );
     });
 
-    it("기본 장소가 없는 리그에서 '장소 미정'인 경기는 기본 장소 사용으로 열린다", () => {
-      const modal = renderOneFixture(vi.fn(), {}, { placeName: '장소 미정', placeAddress: null });
+    it("기본 장소가 없는 리그에서 '장소 미정'인 경기는 기본 장소 사용으로 열린다", async () => {
+      const modal = await renderOneFixture(vi.fn(), {}, { placeName: '장소 미정', placeAddress: null });
 
       expect(within(modal).getByRole('radio', { name: '기본 장소 사용 (장소 미정)' })).toBeChecked();
       expect(within(modal).getByRole('button', { name: '저장' })).toBeDisabled();
@@ -1100,7 +1127,7 @@ describe('LeagueMatchFixturesClient', () => {
 
     it('시각만 바꾸면 장소 필드를 하나도 보내지 않는다', async () => {
       const mutate = vi.fn();
-      const modal = renderOneFixture(mutate);
+      const modal = await renderOneFixture(mutate);
 
       fireEvent.change(within(modal).getByLabelText('일시'), { target: { value: '2026-09-03T20:00' } });
       fireEvent.click(within(modal).getByRole('button', { name: '저장' }));
@@ -1112,7 +1139,7 @@ describe('LeagueMatchFixturesClient', () => {
 
     it('기본 장소와 다른 경기를 기본 장소 사용으로 바꾸면 placeName 을 빈 문자열로 보낸다', async () => {
       const mutate = vi.fn();
-      const modal = renderOneFixture(mutate, { defaultPlace: PICKED_VENUE });
+      const modal = await renderOneFixture(mutate, { defaultPlace: PICKED_VENUE });
 
       expect(within(modal).getByRole('radio', { name: '이 경기만 다른 장소' })).toBeChecked();
       fireEvent.click(within(modal).getByRole('radio', { name: '기본 장소 사용 (상암 풋살파크)' }));
@@ -1125,7 +1152,7 @@ describe('LeagueMatchFixturesClient', () => {
 
     it('저장에 성공하면 닫히고 토스트로 알린다', async () => {
       const mutate = vi.fn((_vars, opts) => opts.onSuccess({}));
-      const modal = renderOneFixture(mutate);
+      const modal = await renderOneFixture(mutate);
 
       fireEvent.change(within(modal).getByLabelText('다른 장소'), { target: { value: '잠실 보조구장' } });
       fireEvent.click(within(modal).getByRole('button', { name: '저장' }));
@@ -1146,7 +1173,7 @@ describe('LeagueMatchFixturesClient', () => {
       } as never);
       updatePeriodsAsyncMock.mockResolvedValue({});
       const mutate = vi.fn();
-      const modal = renderOneFixture(mutate);
+      const modal = await renderOneFixture(mutate);
 
       const inherit = within(modal).getByRole('radio', { name: /리그 기본값 따르기/ });
       expect(inherit.closest('label')).toHaveTextContent('리그 기본값 · 전·후반 각 20분');
@@ -1164,7 +1191,7 @@ describe('LeagueMatchFixturesClient', () => {
 
     it('저장에 실패하면 모달이 열린 채 서버 메시지를 보여주고 입력을 잃지 않는다', async () => {
       const mutate = vi.fn((_vars, opts) => opts.onError(new Error('서버가 거부했어요')));
-      const modal = renderOneFixture(mutate);
+      const modal = await renderOneFixture(mutate);
 
       fireEvent.change(within(modal).getByLabelText('다른 장소'), { target: { value: '잠실 보조구장' } });
       fireEvent.click(within(modal).getByRole('button', { name: '저장' }));
@@ -1194,7 +1221,7 @@ describe('LeagueMatchFixturesClient', () => {
   });
 
   // R12
-  it('취소 버튼을 누르면 확인 모달이 뜨고, 사유를 입력해 확인해야 취소 mutation을 호출한다', async () => {
+  it('취소 버튼을 누르면 확인 모달이 뜨고, 사유와 확인 문구를 입력해야 취소 mutation을 호출한다', async () => {
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1AdminLeagueMatchMock.mockReturnValue({
       data: {
@@ -1231,7 +1258,13 @@ describe('LeagueMatchFixturesClient', () => {
       screen.getByPlaceholderText('이 작업이 왜 필요한지 남겨 주세요. 감사 로그에 그대로 기록돼요.'),
       { target: { value: '우천으로 인한 취소' } },
     );
-    fireEvent.click(screen.getByRole('button', { name: '대진 취소' }));
+    const confirmButton = screen.getByRole('button', { name: '대진 취소' });
+    expect(confirmButton).toBeDisabled();
+    const challenge = screen.getByPlaceholderText('대진 취소');
+    fireEvent.change(challenge, { target: { value: '오입력' } });
+    expect(confirmButton).toBeDisabled();
+    fireEvent.change(challenge, { target: { value: '대진 취소' } });
+    fireEvent.click(confirmButton);
 
     await waitFor(() =>
       expect(cancelMutate).toHaveBeenCalledWith(
@@ -1388,7 +1421,7 @@ describe('LeagueMatchFixturesClient', () => {
 
   // Task 180 G6(F51) — 거의 안 쓰는 파괴적 조작(재생성)이 대진 목록 위에서 가장 눈에 띄던 것을
   // 표 아래 접이식으로 내렸다.
-  describe('참가 신청 · 참가팀 · 대진 관리 접이식', () => {
+  describe('참가팀 · 대진 관리 접이식', () => {
     function renderWithFixtures() {
       useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
       useV1AdminLeagueMatchMock.mockReturnValue({
@@ -1413,7 +1446,7 @@ describe('LeagueMatchFixturesClient', () => {
     it('기본은 접혀 있어 재생성 버튼이 화면에 없고, 열면 나타난다', () => {
       renderWithFixtures();
 
-      const trigger = screen.getByRole('button', { name: /^참가 신청 · 참가팀 · 대진 관리/ });
+      const trigger = screen.getByRole('button', { name: /^참가팀 · 대진 관리/ });
       expect(trigger).toHaveAttribute('aria-expanded', 'false');
       // 접혀 있는 동안은 재생성·참가팀 관리가 화면에 없다. 경기 추가는 접이식 밖이라 늘 보인다.
       expect(screen.queryByRole('button', { name: '대진 재생성' })).toBeNull();
@@ -1434,7 +1467,7 @@ describe('LeagueMatchFixturesClient', () => {
       renderWithFixtures();
 
       const table = screen.getAllByRole('table')[0];
-      const trigger = screen.getByRole('button', { name: /^참가 신청 · 참가팀 · 대진 관리/ });
+      const trigger = screen.getByRole('button', { name: /^참가팀 · 대진 관리/ });
       expect(table.compareDocumentPosition(trigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
   });
@@ -2271,15 +2304,13 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
     expect(await screen.findByRole('button', { name: '경기 추가' })).toBeInTheDocument();
   });
 
-  it('참가팀이 2팀 미만이면 누를 수 없고, 왜인지 말해 준다', async () => {
-    // 홈·어웨이를 **둘 다** 골라야 만들 수 있다. 1팀뿐인데 열면 피커 두 개가 같은 팀만
-    // 보여 주고 저장은 항상 막힌다 — 빈 약속이다.
+  it('참가팀이 2팀 미만이어도 팀 미정 경기를 추가할 수 있도록 경기 추가 버튼이 열려 있다', async () => {
     useV1AdminLeagueTeamsMock.mockReturnValue({
       data: { teams: [{ teamId: 't1', name: 'A팀' }] },
     } as never);
     renderWithFixtures([]);
-    expect(await screen.findByRole('button', { name: '경기 추가' })).toBeDisabled();
-    expect(screen.getByText('참가팀이 2팀 이상이어야 경기를 추가할 수 있어요.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '경기 추가' })).not.toBeDisabled();
+    expect(screen.getByText('우천 순연·대체 경기도 여기서 넣어요.')).toBeInTheDocument();
   });
 
   it('참가팀이 2팀이면 누를 수 있다 (회귀 방지 — 항상 비활성이면 아무것도 못 만든다)', async () => {
@@ -2288,6 +2319,9 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
     } as never);
     renderWithFixtures([]);
     expect(await screen.findByRole('button', { name: '경기 추가' })).not.toBeDisabled();
+    // 버튼 이름이 말하는 것은 되풀이하지 않고, 쓰임새 한 줄만 둔다.
+    expect(screen.getByText('우천 순연·대체 경기도 여기서 넣어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/한 주의 경기를 한 번에/)).not.toBeInTheDocument();
   });
 
   describe('끝난 리그', () => {
@@ -2308,7 +2342,7 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
       openFixtureManage();
       expect(await screen.findByRole('button', { name: '경기 추가' })).toBeDisabled();
       expect(screen.getByText(/끝난 리그에는 경기를 추가할 수 없어요/)).toBeInTheDocument();
-      expect(screen.queryByText(/우천 순연 재편성이나 대체 경기/)).toBeNull();
+      expect(screen.queryByText('우천 순연·대체 경기도 여기서 넣어요.')).toBeNull();
     });
 
     it('대진 재생성·미리보기를 누를 수 없고, 확정 결과가 있으면 되돌려도 안 된다고 적는다', async () => {
@@ -2351,7 +2385,7 @@ describe('수동 대진 추가 입구 — 대진 유무와 무관하게 보인�
       { ...sat, teamMatchId: 'tm-2', title: '1주차', startAt: '2026-09-05T01:00:00.000Z' }, // 9/5(토) 10:00 KST
     ]);
     fireEvent.click(await screen.findByRole('button', { name: '경기 추가' }));
-    expect(screen.getByRole('heading', { name: '경기 추가' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '경기 추가' })).toBeInTheDocument();
     expect(screen.getByLabelText('날짜')).toHaveValue('2026-09-12');
     expect(screen.getByLabelText('1번째 경기 시작 시각')).toHaveValue('10:00');
     fireEvent.change(screen.getByLabelText('1번째 경기 홈 팀'), { target: { value: 't2' } });
@@ -2511,7 +2545,7 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     expect(within(byeSheet).queryByRole('button', { name: /^몰수패 처리/ })).toBeNull();
   });
 
-  it('시작 전 경기는 사유를 받아 삭제하고, 끝난 경기는 먼저 취소하라고 막는다', async () => {
+  it('시작 전 경기는 사유와 확인 문구를 받아 삭제하고, 끝난 경기는 먼저 취소하라고 막는다', async () => {
     const deleteMutate = vi.fn();
     useV1DeleteLeagueFixtureMock.mockReturnValue({ mutate: deleteMutate, isPending: false } as never);
     renderLeague([
@@ -2521,7 +2555,13 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
 
     fireEvent.click(within(openRowMenu('1주차')).getByRole('button', { name: /^경기 삭제/ }));
     fireEvent.change(await screen.findByLabelText(/^사유/), { target: { value: '잘못 만든 경기' } });
-    fireEvent.click(screen.getByRole('button', { name: '삭제' }));
+    const confirmButton = screen.getByRole('button', { name: '삭제' });
+    expect(confirmButton).toBeDisabled();
+    const challenge = screen.getByPlaceholderText('경기 삭제');
+    fireEvent.change(challenge, { target: { value: '오입력' } });
+    expect(confirmButton).toBeDisabled();
+    fireEvent.change(challenge, { target: { value: '경기 삭제' } });
+    fireEvent.click(confirmButton);
     await waitFor(() => expect(deleteMutate).toHaveBeenCalledWith({ teamMatchId: 'tm-1', body: { reason: '잘못 만든 경기' } }, expect.anything()));
 
     const endedSheet = openRowMenu('2주차');
@@ -2645,9 +2685,63 @@ describe('LeagueMatchFixturesClient — 지금 할 일 카드와 콘솔 열기',
     expect(within(dialog).getByRole('heading', { name: `${withJosa} 제외할까요?` })).toBeInTheDocument();
     expect(dialog.textContent).not.toContain('(를)');
 
-    fireEvent.click(within(dialog).getByRole('button', { name: '제외' }));
+    const remove = within(dialog).getByRole('button', { name: '제외' });
+    expect(remove).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/계속하려면 ‘팀 제외’/), { target: { value: '팀 제외' } });
+    fireEvent.click(remove);
     expect(removeMutate).toHaveBeenCalledWith('t1', expect.anything());
     expect(screen.getByText(`${withJosa} 제외했어요.`)).toBeInTheDocument();
+  });
+});
+
+describe('LeagueMatchFixturesClient — 팀을 넣은 뒤 알림', () => {
+  const teams = [
+    { teamId: 't1', name: '마포 FC', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t1' },
+    { teamId: 't2', name: '합정 유나이티드', status: 'active', memberCount: 5, logoUrl: null, registrationId: 'r-t2' },
+  ];
+  const fixture = (resultStage: string) => ({
+    teamMatchId: 'tm-1', title: '1주차', homeTeamId: 't1', awayTeamId: 't2', startAt: '2026-09-30T01:10:00.000Z',
+    placeName: '망원 유수지', status: 'matched', resultStage, gameState: 'ENDED', homeScore: 1, awayScore: 0,
+  });
+
+  async function addTeamToLeague(resultStage: string) {
+    const addMutate = vi.fn((_body: unknown, options: { onSuccess: (result: { hasExistingFixtures: boolean }) => void }) =>
+      options.onSuccess({ hasExistingFixtures: true }));
+    useV1AddLeagueTeamMock.mockReturnValue({ mutate: addMutate, isPending: false } as never);
+    useV1TeamsMock.mockReturnValue({
+      data: { items: [{ id: 't9', name: '서초 FC', sportName: '풋살', regionName: '서초구' }] }, isFetching: false,
+    } as never);
+    useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
+    useV1AdminLeagueMatchMock.mockReturnValue({
+      data: {
+        leagueId: 'league-1', isPublic: true, title: '마포 주말 리그', state: 'active', teamIds: ['t1', 't2'],
+        startsOn: '2026-09-01T00:00:00.000Z', recentVenues: [], fixtures: [fixture(resultStage)],
+      },
+      isPending: false,
+    } as never);
+    useV1AdminLeagueTeamsMock.mockReturnValue({ data: { leagueId: 'league-1', teams } } as never);
+    useV1GenerateLeagueFixturesMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
+    useV1UpdateLeagueFixtureMock.mockReturnValue({ mutate: vi.fn() } as never);
+    render(<Providers><LeagueMatchFixturesClient leagueId="league-1" initialView="list" /></Providers>);
+    openFixtureManage();
+
+    fireEvent.click(screen.getByRole('combobox', { name: '팀 추가' }));
+    fireEvent.click(await screen.findByRole('option', { name: /서초 FC/ }));
+    expect(addMutate).toHaveBeenCalledWith({ teamId: 't9' }, expect.anything());
+  }
+
+  it('확정된 결과가 있는 리그에 팀을 넣으면 순위표에만 보인다고 한 줄로 알린다', async () => {
+    await addTeamToLeague('official');
+
+    expect(screen.getByText('서초 FC를 추가했어요. 확정된 결과가 있어 순위표에만 보여요.')).toBeInTheDocument();
+    expect(screen.queryByText(/대진 재생성이 불가능해요/)).not.toBeInTheDocument();
+  });
+
+  it('확정된 결과가 없으면 대진 재생성으로 반영하라고 안내한다 (대조)', async () => {
+    await addTeamToLeague('not_entered');
+
+    expect(screen.getByText(/서초 FC를 추가했어요\. 대진에 반영하려면/)).toBeInTheDocument();
+    expect(screen.queryByText(/순위표에만 보여요/)).not.toBeInTheDocument();
   });
 });
 
@@ -2691,6 +2785,9 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
 
   beforeEach(() => {
     restoreViewport = installViewport(1280);
+    periodSettingsMock.mockReturnValue({ data: undefined, isPending: true, isError: false, isFetching: false, refetch: vi.fn() });
+    useV1CancelLeagueFixtureMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    useV1RegenerateLeagueFixturesMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
   });
 
   afterEach(() => {
@@ -2703,7 +2800,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
   it('기본은 일정 보드이고, 목록 탭으로 바꾸면 기존 표가 나오며 다시 보드로 돌아온다', () => {
     renderClient();
 
-    expect(screen.getByRole('tab', { name: '일정 보드', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '일정', selected: true })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '리그 일정 보드' })).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
 
@@ -2711,7 +2808,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '리그 일정 보드' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('tab', { name: '일정 보드' }));
+    fireEvent.click(screen.getByRole('tab', { name: '일정' }));
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByRole('region', { name: '리그 일정 보드' })).toBeInTheDocument();
   });
@@ -2723,11 +2820,42 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(screen.queryByRole('region', { name: '리그 일정 보드' })).toBeNull();
   });
 
-  it('대진이 없으면 보드가 템플릿을 권하고, 목록으로 가면 기존 라운드로빈 생성 폼이 그대로 있다', () => {
+  it.each(['board', 'list'] as const)('%s 공용 초기화는 전체 영향과 정확한 문구를 확인한다', async (initialView) => {
+    renderClient({ initialView });
+    fireEvent.click(screen.getByRole('button', { name: '일정 초기화' }));
+    const dialog = within(await screen.findByRole('dialog', { name: '일정을 초기화할까요?' }));
+    expect(dialog.getByText(/전체 1경기와 팀 자리 2개/)).toBeInTheDocument();
+    const reset = dialog.getByRole('button', { name: '초기화' });
+    const input = dialog.getByLabelText(/초기화한다/);
+    expect(reset).toBeDisabled();
+    fireEvent.change(input, { target: { value: '초기화' } });
+    expect(reset).toBeDisabled();
+    fireEvent.change(input, { target: { value: '초기화한다' } });
+    expect(reset).toBeEnabled();
+  });
+
+  it('팀 조합 교환은 명단·전술 초기화를 알리고 입력 전에는 교환할 수 없다', async () => {
+    const game = { state: 'SCHEDULED', latestRevision: null, hasLiveRecords: false, hasOfficialResult: false };
+    renderClient({ initialView: 'list', fixtures: [
+      { ...EMPTY_FIXTURE, teamMatchId: 'first', game: { ...game, id: 'first-game' } },
+      { ...EMPTY_FIXTURE, teamMatchId: 'second', game: { ...game, id: 'second-game' } },
+    ] });
+    fireEvent.click(screen.getByText('대진 관리 · 팀 조합 교환'));
+    fireEvent.change(screen.getByLabelText('교환할 경기'), { target: { value: 'first' } });
+    fireEvent.change(screen.getByLabelText('팀 조합을 맞바꿀 경기'), { target: { value: 'second' } });
+    const dialog = within(await screen.findByRole('dialog', { name: '두 경기의 팀 조합을 교환할까요?' }));
+    expect(dialog.getByText(/명단과 전술은 초기화/)).toBeInTheDocument();
+    const swap = dialog.getByRole('button', { name: '교환' });
+    expect(swap).toBeDisabled();
+    fireEvent.change(dialog.getByLabelText(/팀 조합 교환/), { target: { value: '팀 조합 교환' } });
+    expect(swap).toBeEnabled();
+  });
+
+  it('대진이 없으면 보드가 템플릿을 권하고, 목록으로 가면 기존 라운드로빈 생성 폼이 그대로 있다', async () => {
     renderClient({ fixtures: [], slots: [] });
 
     fireEvent.click(screen.getByRole('button', { name: '템플릿으로 시작' }));
-    expect(screen.getByRole('dialog', { name: '템플릿으로 빈 경기 만들기' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '템플릿으로 빈 경기 만들기' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
 
     fireEvent.click(screen.getByRole('tab', { name: '목록' }));
@@ -2735,7 +2863,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
   });
 
   // 2026-11-03 A안: 주차 칸에서 열면 그 주의 마지막 경기일, 마지막 경기 다음 시각(경기 시간만큼 뒤)으로 열린다.
-  it("주차 칸의 '이 주에 경기 추가'는 그 주 마지막 경기일·다음 시각으로 창을 연다", () => {
+  it("주차 칸의 '이 주에 경기 추가'는 그 주 마지막 경기일·다음 시각으로 창을 연다", async () => {
     periodSettingsMock.mockReturnValue(periodSettingsOf([25, 25]));
     const base = { homeTeamId: 't1', awayTeamId: 't2', placeName: '장소 미정', status: 'matched', resultStage: 'not_entered', gameState: 'SCHEDULED', game: null };
     renderClient({
@@ -2746,7 +2874,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
       ],
     });
     fireEvent.click(screen.getByRole('button', { name: '1주차에 경기 추가' }));
-    expect(screen.getByRole('heading', { name: '1주차 경기 추가' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '1주차 경기 추가' })).toBeInTheDocument();
     expect(screen.getByLabelText('날짜')).toHaveValue('2030-01-13');
     // 마지막 경기 12:00 + 경기 시간 50분(전·후반 25분).
     expect(screen.getByLabelText('1번째 경기 시작 시각')).toHaveValue('12:50');
@@ -2755,50 +2883,92 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
   it('대진이 없으면 보드에서도 참가팀 관리·경기 추가가 닿는다', () => {
     renderClient({ fixtures: [], slots: [] });
 
-    expect(screen.getByRole('tab', { name: '일정 보드', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '일정', selected: true })).toBeInTheDocument();
     expect(screen.getByText('참가팀 관리')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '경기 추가' })).toBeInTheDocument();
   });
 
-  it('템플릿을 만들면 새 경기만 보내고(replaceExisting 없음) 개수를 알린다 — 참가팀 2팀이어도 팀 수 기본값은 최소 3', async () => {
-    canvasMocks.applyTemplate.mockResolvedValue({ slots: 3, fixtures: 3 });
+  it('템플릿을 만들면 새 경기만 보내고(replaceExisting 없음) 개수를 알린다 — 참가팀 2팀이면 팀 수 기본값도 2팀', async () => {
+    canvasMocks.applyTemplate.mockResolvedValue({ slots: 2, fixtures: 1 });
     renderClient({ fixtures: [], slots: [] });
 
     fireEvent.click(screen.getByRole('button', { name: '템플릿으로 시작' }));
-    fireEvent.change(screen.getByLabelText('요일'), { target: { value: '1' } });
+    fireEvent.change(await screen.findByLabelText('요일'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: '요일로 채우기' }));
     fireEvent.click(screen.getByRole('button', { name: '빈 경기 만들기' }));
 
     await waitFor(() => expect(canvasMocks.applyTemplate).toHaveBeenCalledTimes(1));
     const payload = canvasMocks.applyTemplate.mock.calls[0][0];
     expect(payload).toEqual({
-      teamCount: 3,
+      teamCount: 2,
       legs: 1,
-      schedule: { dates: ['2030-01-07', '2030-01-14', '2030-01-21'], time: '19:00' },
+      schedule: { dates: ['2030-01-07'], time: '19:00' },
     });
     expect(Object.keys(payload)).not.toContain('replaceExisting');
-    expect(await screen.findByText(/빈 경기 3개를 만들었어요/)).toBeInTheDocument();
+    expect(await screen.findByText(/빈 경기 1개를 만들었어요/)).toBeInTheDocument();
+  });
+
+  it('참가팀이 0팀인 8팀 리그(maxTeams: 8)에서 템플릿을 열면 팀 수 기본값이 8팀으로 채워진다', async () => {
+    useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
+    useV1AdminLeagueMatchMock.mockReturnValue({
+      data: {
+        leagueId: 'league-1', isPublic: true, title: '8팀 선생성 리그', state: 'active',
+        teamIds: [], maxTeams: 8, startsOn: '2030-01-07T00:00:00.000Z',
+        recentVenues: [], fixtures: [], slots: [],
+      },
+      isPending: false,
+    } as never);
+    useV1AdminLeagueTeamsMock.mockReturnValue({ data: { leagueId: 'league-1', teams: [] } } as never);
+    useV1GenerateLeagueFixturesMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
+    useV1UpdateLeagueFixtureMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    render(
+      <Providers>
+        <LeagueMatchFixturesClient leagueId="league-1" />
+      </Providers>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '템플릿으로 시작' }));
+    expect(await screen.findByLabelText('팀 수')).toHaveValue('8');
   });
 
   it('경기가 이미 있으면 템플릿 대화상자가 다시 만들기 모드로 열려 replaceExisting 을 보낸다', async () => {
-    canvasMocks.applyTemplate.mockResolvedValue({ slots: 3, fixtures: 3 });
+    canvasMocks.applyTemplate.mockResolvedValue({ slots: 2, fixtures: 1 });
     renderClient();
 
     fireEvent.click(screen.getByRole('button', { name: '템플릿으로 다시 만들기' }));
-    fireEvent.change(screen.getByLabelText('요일'), { target: { value: '1' } });
+    fireEvent.change(await screen.findByLabelText('요일'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: '요일로 채우기' }));
+    expect(screen.getByRole('button', { name: '다시 만들기' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/계속하려면 ‘재생성’/), { target: { value: '재생성' } });
     fireEvent.click(screen.getByRole('button', { name: '다시 만들기' }));
 
     await waitFor(() => expect(canvasMocks.applyTemplate).toHaveBeenCalledTimes(1));
-    expect(canvasMocks.applyTemplate.mock.calls[0][0]).toMatchObject({ teamCount: 3, legs: 1, replaceExisting: true });
+    expect(canvasMocks.applyTemplate.mock.calls[0][0]).toMatchObject({ teamCount: 2, legs: 1, replaceExisting: true });
   });
 
-  it('보드 패널의 일정 수정·경기 취소·경기 삭제가 기존 모달로 이어진다', () => {
+  it('대진 재생성 폼에서도 경기 날짜 달력이 열리고 읽기 전용 관리자는 참가팀 편집과 재생성이 잠긴다', () => {
+    renderClient({ initialView: 'list' });
+    openFixtureManage();
+    expect(screen.getByText('경기 날짜')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('요일'), { target: { value: '1' } });
+    expect(screen.getByRole('button', { name: '요일로 채우기' })).toBeInTheDocument();
+    cleanup();
+
+    adminCanWrite.value = false;
+    renderClient({ initialView: 'list' });
+    openFixtureManage();
+    expect(screen.getByText(/조회 권한으로 접속했어요/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /제외$/ })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: '팀 추가' })).toBeNull();
+    expect(screen.getByRole('button', { name: '대진 재생성' })).toBeDisabled();
+  });
+
+  it('보드 패널의 일정 수정·경기 취소·경기 삭제가 기존 모달로 이어진다', async () => {
     renderClient();
 
     fireEvent.click(screen.getByRole('button', { name: /경기 상세 열기/ }));
     fireEvent.click(screen.getByRole('button', { name: '일정 수정' }));
-    expect(screen.getByRole('heading', { name: '경기 수정' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '경기 수정' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
 
     fireEvent.click(screen.getByRole('button', { name: /경기 상세 열기/ }));
@@ -2825,7 +2995,7 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     renderClient({ initialView: 'list', fixtures: [{ ...EMPTY_FIXTURE, homeTeamId: 't1', awayTeamId: 't2' }] });
     openFixtureManage();
     expect(screen.getAllByRole('button', { name: '대진 재생성' })[0]).toBeDisabled();
-    expect(screen.getByText(/일정 보드의 ‘템플릿으로 다시 만들기’/)).toBeInTheDocument();
+    expect(screen.getByText(/일정의 ‘템플릿으로 다시 만들기’/)).toBeInTheDocument();
   });
 
   it('390 에서는 보드 대신 모바일 목록이 마운트되고, 경기일 라운드와 registrationId 가 있는 팀만 후보로 넘어간다', () => {
@@ -2858,11 +3028,11 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     expect(screen.getByTestId('mobile-board')).toHaveAttribute('data-registrations-status', 'success');
   });
 
-  it('390 에서도 [일정 보드|목록] 탭은 보이고 목록 탭은 기존 표를 연다 — 구조 편집은 목록에서 계속 할 수 있다', () => {
+  it('390 에서도 [일정|목록] 탭은 보이고 목록 탭은 기존 표를 연다 — 구조 편집은 목록에서 계속 할 수 있다', () => {
     resizeViewport(390);
     renderClient();
 
-    expect(screen.getByRole('tab', { name: '일정 보드', selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '일정', selected: true })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '목록' }));
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.queryByTestId('mobile-board')).toBeNull();
@@ -2873,5 +3043,51 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     resizeViewport(390);
     renderClient();
     expect(screen.getByTestId('mobile-board')).toHaveAttribute('data-can-write', 'false');
+  });
+
+  it('참가팀·대진 관리 접이식을 열기 전에는 useV1Teams 를 비활성(enabled: false)으로 두고, 열면 활성화한다', () => {
+    useV1TeamsMock.mockClear();
+    renderClient({ initialView: 'list', fixtures: [{ ...EMPTY_FIXTURE, homeTeamId: 't1', awayTeamId: 't2' }] });
+    expect(useV1TeamsMock).toHaveBeenLastCalledWith(expect.anything(), { enabled: false });
+
+    openFixtureManage();
+    expect(useV1TeamsMock).toHaveBeenLastCalledWith(expect.anything(), { enabled: true });
+
+    cleanup();
+    adminCanWrite.value = false;
+    useV1TeamsMock.mockClear();
+    renderClient({ initialView: 'list', fixtures: [{ ...EMPTY_FIXTURE, homeTeamId: 't1', awayTeamId: 't2' }] });
+    openFixtureManage();
+    expect(useV1TeamsMock).toHaveBeenLastCalledWith(expect.anything(), { enabled: false });
+  });
+
+  it('몰수패 모달은 로스터(teamNameById)에 팀 이름이 있으면 useV1AdminTeam 추가 조회 없이 이름을 채운다', async () => {
+    useV1AdminTeamMock.mockClear();
+    useV1AdminTeamMock.mockImplementation(((teamId: string) => ({
+      data: teamId ? { name: `lookup-${teamId}` } : undefined,
+    })) as never);
+    renderClient({
+      initialView: 'list',
+      fixtures: [
+        {
+          teamMatchId: 'tm-forfeit',
+          title: '가을 풋살 리그 1주차',
+          homeTeamId: 't1',
+          awayTeamId: 't2',
+          startAt: '2030-01-07T10:00:00.000Z',
+          placeName: '장소 미정',
+          status: 'matched',
+          resultStage: 'not_entered',
+        },
+      ],
+    });
+
+    const row = within(screen.getByRole('table')).getByText('가을 풋살 리그 1주차 · ', { exact: false }).closest('tr');
+    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: /더보기$/ }));
+    const menu = screen.getByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /^몰수패 처리/ }));
+    expect(await screen.findByText('마포 FC 불참')).toBeInTheDocument();
+    expect(screen.getByText('합정 유나이티드 불참')).toBeInTheDocument();
+    expect(useV1AdminTeamMock.mock.calls.every(([id]) => id === '')).toBe(true);
   });
 });

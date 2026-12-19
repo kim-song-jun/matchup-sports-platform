@@ -29,4 +29,11 @@ describe('기존 구조 편집 API의 단계형 보호', () => {
     const h = setup(true);
     await expect(h.guard.canActivate(h.context('PATCH', '/admin/fixtures/:fixtureId', { displayTitle: '결승', homeRegistrationId: 'other' }))).rejects.toMatchObject({ response: { code: 'STAGE_MANAGEMENT_REQUIRED' } });
   });
+  it('단계형 대회에서도 홈·원정 스왑과 부전승 위치 API 는 허용하고 일반 슬롯 배정은 차단한다', async () => {
+    const h = setup(true);
+    await expect(h.guard.canActivate(h.context('POST', '/admin/fixtures/:fixtureId/swap-sides'))).resolves.toBe(true);
+    await expect(h.guard.canActivate(h.context('PUT', '/admin/tournament-slots/:slotId/bye-side'))).resolves.toBe(true);
+    await expect(h.guard.canActivate(h.context('PUT', '/admin/tournament-slots/:slotId/bye-position'))).resolves.toBe(true);
+    await expect(h.guard.canActivate(h.context('PUT', '/admin/tournament-slots/:slotId/assignment'))).rejects.toMatchObject({ response: { code: 'STAGE_MANAGEMENT_REQUIRED' } });
+  });
 });

@@ -221,6 +221,14 @@ describe('BracketResultActions — 점수 고치기', () => {
 });
 
 describe('BracketResultActions — 결과 무효', () => {
+  it('무효 확인 창은 취소되는 것과 남는 기록만 말하고, 다음 경기가 시작된 경우는 서버 거절이 알린다', async () => {
+    renderActions();
+    fireEvent.click(screen.getByRole('button', { name: '결과 무효' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('공식 결과와 진출 배정을 취소하고 경기를 시작 전으로 돌려요. 기록은 이력으로 남아요.');
+    expect(dialog).not.toHaveTextContent('같은 팀·자리·시간·구장');
+    expect(dialog).not.toHaveTextContent('처리할 수 없어요');
+  });
   it('사유만 입력하거나 확인 문구가 다르면 요청하지 않고 취소한다', async () => {
     renderActions();
     fireEvent.click(screen.getByRole('button', { name: '결과 무효' }));

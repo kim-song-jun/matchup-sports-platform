@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useModalA11y } from '../v1-ui/use-modal-a11y';
+import { AdminButton } from './admin-button';
 
 /** 팀 만들기·수정과 같은 상한(서버 DTO `@MaxLength(50)`). */
 const NAME_MAX = 50;
@@ -61,7 +62,7 @@ export function AdminTeamRenameModal({ open, currentName, onSubmit, onClose, pen
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px] tm-modal-scrim${closing ? ' is-closing' : ''}`}
       onClick={onBackdropClick}
     >
       <div
@@ -69,7 +70,7 @@ export function AdminTeamRenameModal({ open, currentName, onSubmit, onClose, pen
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`bg-[var(--card-surface)] rounded-2xl shadow-[0_8px_32px_rgba(20,28,45,0.14)] w-full max-w-[440px] overflow-hidden tm-modal-panel${closing ? ' is-closing' : ''}`}
+        className={`bg-[var(--card-surface)] rounded-2xl shadow-[var(--shadow-modal)] w-full max-w-[440px] overflow-hidden tm-modal-panel${closing ? ' is-closing' : ''}`}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
           <h2 id={titleId} className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
@@ -137,26 +138,24 @@ export function AdminTeamRenameModal({ open, currentName, onSubmit, onClose, pen
           </div>
 
           <div className="flex items-center gap-2 px-5 pb-5">
-            <button
+            <AdminButton
               type="button"
+              variant="secondary"
               onClick={() => !pending && onClose()}
               disabled={pending}
-              className="tm-on-tint flex-1 h-[48px] rounded-xl text-[length:var(--font-size-body)] font-semibold text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--grey300)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-50"
+              className="flex-1"
             >
               취소
-            </button>
-            <button
+            </AdminButton>
+            <AdminButton
               type="submit"
+              variant="primary"
               disabled={!canSubmit}
               aria-disabled={!canSubmit}
-              className={[
-                'flex-1 h-[48px] rounded-xl text-[length:var(--font-size-body)] font-semibold transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                canSubmit ? 'bg-blue-500 text-white hover:bg-blue-600' : 'bg-[var(--grey100)] text-[var(--text-caption)] cursor-not-allowed',
-              ].join(' ')}
+              className="flex-1"
             >
               {pending ? '처리 중…' : '이름 바꾸기'}
-            </button>
+            </AdminButton>
           </div>
         </form>
       </div>

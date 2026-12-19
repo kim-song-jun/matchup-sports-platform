@@ -19,11 +19,10 @@ function LostDeviceTip({ hasPassword, providers }: { hasPassword: boolean; provi
   if (hasPassword) {
     return (
       <p className="tm-text-caption" style={{ margin: 0, paddingInline: 4 }}>
-        기기를 잃어버렸다면{' '}
-        <Link className="tm-auth-inline-link" href="/auth/find-account?mode=reset-password">
-          비밀번호 변경
+        <Link className="tm-auth-inline-link" href="/auth/find-account?mode=reset-password" aria-label="비밀번호 변경">
+          비밀번호
         </Link>
-        도 함께 해 두면 더 안전해요.
+        도 바꿔 두면 더 안전해요.
       </p>
     );
   }
@@ -92,16 +91,11 @@ export function LoginDevicesPageClient() {
                 방금 정리했어요. 다시 끊으려면 한 번 더 누르세요.
               </p>
             ) : (
-              <>
-                <p className="tm-text-label" style={{ margin: '12px 0 0', color: 'var(--text-muted)', wordBreak: 'keep-all', lineHeight: 1.6 }}>
-                  잃어버린 휴대폰이나 남의 기기에 로그인해 둔 게 걱정될 때 써요.
-                </p>
-                <div style={{ marginTop: 8 }}>
-                  <InfoRow label="이 기기" value="로그인 유지" />
-                  <InfoRow label="다른 기기" value="모두 로그아웃" />
-                  <InfoRow label="비밀번호·계정 정보" value="그대로예요" isLast />
-                </div>
-              </>
+              <div style={{ marginTop: 12 }}>
+                <InfoRow label="이 기기" value="로그인 유지" />
+                <InfoRow label="다른 기기" value="모두 로그아웃" />
+                <InfoRow label="비밀번호·계정 정보" value="그대로예요" isLast />
+              </div>
             )}
           </Card>
           <Button

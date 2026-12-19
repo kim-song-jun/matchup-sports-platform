@@ -57,6 +57,32 @@ describe('LogsController', () => {
     );
   });
 
+  // The page URL of a reported error is the invite page itself (`/invite/<token>`), and the
+  // browser's message/stack text can carry the same address.
+  it('masks the invite token in the reported url, message and stack before logging', () => {
+    controller.report({
+      message: 'fetch failed for https://teameet.example.com/invite/FAKEINVITETOKEN-abc_123',
+      url: '/invite/FAKEINVITETOKEN-abc_123',
+      level: 'error',
+      stack: 'Error: x\n    at https://teameet.example.com/invite/FAKEINVITETOKEN-abc_123:1:1',
+    });
+
+    const [payload, message] = logger.error.mock.calls[0];
+    expect(payload.url).toBe('/invite/[redacted]');
+    expect(payload.stack).toBe('Error: x\n    at https://teameet.example.com/invite/[redacted]:1:1');
+    expect(message).toBe('fetch failed for https://teameet.example.com/invite/[redacted]');
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('FAKEINVITETOKEN');
+  });
+
+  it('does not mask an ordinary page path in the logged url', () => {
+    controller.report({ message: 'boom', url: '/teams/11111111-2222-3333-4444-555555555555', level: 'warn' });
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ url: '/teams/11111111-2222-3333-4444-555555555555' }),
+      'boom',
+    );
+  });
+
   it('still returns without throwing when ErrorLogService.record throws', () => {
     errorLogService.record.mockImplementationOnce(() => {
       throw new Error('db write failed');

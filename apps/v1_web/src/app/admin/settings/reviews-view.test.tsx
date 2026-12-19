@@ -73,6 +73,14 @@ describe('AdminReviewPolicySettingsPage', () => {
     vi.clearAllMocks();
   });
 
+  it('기간을 바꿨을 때의 결과(늘리면 다시 열림·줄이면 바로 닫힘)만 알리고 계산 방식 설명은 두지 않는다', () => {
+    renderPage();
+
+    expect(screen.getByText(/이미 닫힌 경기도 다시 열리고,/)).toHaveTextContent('늘리면 이미 닫힌 경기도 다시 열리고, 줄이면 바로 닫혀요.');
+    expect(screen.queryByText(/요청할 때마다 계산해요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/확정 시각이/)).not.toBeInTheDocument();
+  });
+
   it('현재 설정을 사람이 읽는 문구와 시간 값으로 함께 보여준다', () => {
     renderPage();
     expect(screen.getByText(/현재 설정:/)).toHaveTextContent('7일');

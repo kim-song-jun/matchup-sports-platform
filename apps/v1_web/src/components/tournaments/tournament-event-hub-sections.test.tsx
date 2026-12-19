@@ -53,6 +53,12 @@ describe('MD-QA #197 — 정규 리그 신청 안내', () => {
     expect(container).toHaveTextContent('명단이 잠기기 전까지');
   });
 
+  it('유료 리그의 입금 안내는 계좌와 확정 확인 위치만 말한다', () => {
+    const { container } = render(<TournamentApplicationGuideSection kind="regular_league" isFreeEntry={false} rosterDeadlineAt={null} />);
+    expect(screen.getByText('신청 내역의 계좌로 입금해 주세요. 확정 여부도 거기서 봐요.')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('운영진의 입금 확인과 참가 확정 상태');
+  });
+
   it('명단 마감이 설정된 리그는 실제 마감 시각을 안내한다', () => {
     const { container } = render(<TournamentApplicationGuideSection kind="regular_league" isFreeEntry rosterDeadlineAt="2099-01-01T03:00:00Z" />);
     expect(container).toHaveTextContent('마감');

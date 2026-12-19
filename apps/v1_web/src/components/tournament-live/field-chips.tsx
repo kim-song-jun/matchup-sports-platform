@@ -7,6 +7,8 @@ interface FieldChipsProps {
   /** 구장 열의 key. single 에서 빈 배열은 「전체」다. */
   selected: readonly string[];
   maxSelected?: number;
+  /** 선택하지 않은 구장 중 확인할 경기(경고·지연)가 있는 구장 key 집합. */
+  warningFieldKeys?: ReadonlySet<string>;
   onChange: (keys: string[]) => void;
   ariaLabel: string;
 }
@@ -16,7 +18,7 @@ const CHIP =
 const CHIP_ON = 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]';
 const CHIP_OFF = 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]';
 
-export function FieldChips({ columns, mode, selected, maxSelected, onChange, ariaLabel }: FieldChipsProps) {
+export function FieldChips({ columns, mode, selected, maxSelected, warningFieldKeys, onChange, ariaLabel }: FieldChipsProps) {
   const atMax = mode === 'multi' && maxSelected !== undefined && selected.length >= maxSelected;
 
   function toggle(key: string) {
@@ -28,7 +30,7 @@ export function FieldChips({ columns, mode, selected, maxSelected, onChange, ari
   }
 
   return (
-    <div role="group" aria-label={ariaLabel} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={ariaLabel} className="flex flex-wrap items-center gap-2">
       {mode === 'single' ? (
         <button type="button" aria-pressed={selected.length === 0} onClick={() => onChange([])} className={`${CHIP} ${selected.length === 0 ? CHIP_ON : CHIP_OFF}`}>
           전체
@@ -37,20 +39,34 @@ export function FieldChips({ columns, mode, selected, maxSelected, onChange, ari
       {columns.map((column) => {
         const on = selected.includes(column.key);
         const blocked = atMax && !on;
+        const hasWarning = !on && Boolean(warningFieldKeys?.has(column.key));
         return (
           <button
             key={column.key}
             type="button"
             aria-pressed={on}
             disabled={blocked}
-            title={blocked ? `최대 ${maxSelected}곳까지 고를 수 있어요` : undefined}
+            data-has-warning={hasWarning ? 'true' : undefined}
+            title={blocked ? `최대 ${maxSelected}곳까지 고를 수 있어요` : hasWarning ? '확인할 경기가 있어요' : undefined}
             onClick={() => toggle(column.key)}
             className={`${CHIP} ${on ? CHIP_ON : CHIP_OFF}`}
           >
             {column.name}
+            {hasWarning ? (
+              <span
+                aria-hidden="true"
+                data-testid={`field-warning-dot-${column.key}`}
+                className="ml-1.5 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--orange500)]"
+              />
+            ) : null}
           </button>
         );
       })}
+      {atMax ? (
+        <span className="text-[length:var(--font-size-micro)] font-medium text-[var(--text-muted)]">
+          최대 {maxSelected}구장
+        </span>
+      ) : null}
     </div>
   );
 }

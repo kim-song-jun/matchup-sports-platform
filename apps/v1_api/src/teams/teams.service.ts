@@ -47,6 +47,7 @@ import {
 } from './dto/team-join-application.dto';
 import { MyTeamsQueryDto, TeamsQueryDto } from './dto/teams-query.dto';
 import { buildDissolutionInfo, loadTeamArchivedBy } from './team-dissolution';
+import { recruitmentSummary } from './team-recruitment';
 import { countRecentPlayedByTeam, recentThreeMonthsSince } from '../games/public-records/team-record-public-sql';
 
 /**
@@ -99,6 +100,8 @@ type TeamWithRelations = V1Team & {
     id: string;
     profile: { nickname: string; displayName: string | null; profileImageUrl: string | null } | null;
   };
+  /** 팀원 모집 행. teamInclude 가 싣는다 — 다른 경로에서 만든 팀 객체에는 없을 수 있다. */
+  recruitment?: { positions: string[]; message: string | null; startedAt: Date; endsAt: Date; closedAt: Date | null } | null;
 };
 
 /** 여러 명 초대의 항목별 결과. 'ambiguous' 는 같은 닉네임이 여럿이라 고를 수 없을 때(이메일로 다시 적게 한다). */
@@ -173,6 +176,27 @@ export class TeamsService {
   }
 
   /**
+   * 팀원 모집 목록(TeamRecruitmentService)이 순서를 정한 팀 id 들을 팀 목록과 같은 항목 모양으로 돌려준다. 순서는 받은 대로다.
+   * 그 사이 보관·삭제된 팀은 빠진다.
+   */
+  async listItemsInOrder(user: V1AuthUser | null, teamIds: readonly string[]) {
+    if (teamIds.length === 0) return [];
+    const rows = await this.prisma.v1Team.findMany({
+      where: { id: { in: [...teamIds] }, status: 'active', deletedAt: null },
+      include: this.teamInclude(user),
+    });
+    const [liveTrustByTeam, recentPlayedByTeam] = await Promise.all([
+      computeRevealedTeamTrustBatch(this.prisma, rows.map((row) => row.id)),
+      countRecentPlayedByTeam(this.prisma, rows.map((row) => row.id), recentThreeMonthsSince(new Date())),
+    ]);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return teamIds.flatMap((id) => {
+      const team = byId.get(id);
+      return team ? [this.toListItem(team, user, liveTrustByTeam.get(id), recentPlayedByTeam.get(id) ?? 0)] : [];
+    });
+  }
+
+  /**
    * 활동 많은순 — 취소·삭제되지 않은 팀 매치를 호스트로 올린 횟수. Prisma 는 관계 개수 정렬에 조건을 걸 수 없어서
    * 조건에 맞는 팀의 순서를 먼저 정하고(내 지역 팀 먼저 → 횟수 → 최근 등록 → id, 커서가 흔들리지 않게 항상 같은 순서), 그 순서로 한 페이지만 읽는다.
    * `preferRegionId` 가 있으면 그 지역(시/도면 하위 구/군 포함)의 팀이 전체 활동 순위와 무관하게 앞 무리가 되고, 두 무리 안에서는 각각 활동순이다.
@@ -225,6 +249,13 @@ export class TeamsService {
       dissolved ? Promise.resolve(undefined) : this.canSendContactTo(user, team, viewer),
       countRecentPlayedByTeam(this.prisma, [team.id], recentThreeMonthsSince(new Date())),
     ]);
+    // 팀원 모집 띠의 "N명 지원" — 이번 모집을 시작한 뒤 들어온 가입 신청(대기·승인)의 수. 숫자만 내려가고 신청자는 드러나지 않는다.
+    const recruitment = recruitmentSummary(team.recruitment, team, new Date());
+    const applicantCount = recruitment
+      ? await this.prisma.v1TeamJoinApplication.count({
+          where: { teamId: team.id, status: { in: ['requested', 'approved'] }, createdAt: { gte: new Date(recruitment.startedAt) } },
+        })
+      : 0;
 
     return {
       id: team.id,
@@ -280,6 +311,7 @@ export class TeamsService {
         profileImageUrl: team.ownerUser.profile?.profileImageUrl ?? null,
       },
       membersVisibilityEnabled: team.membersVisible,
+      recordsVisibilityEnabled: team.recordsVisible,
       canViewMembers,
       // teamInclude()의 memberships where절은 로그인 사용자의 viewer.role/joinState 계산을 위해
       // "status: active OR userId: 현재 사용자"로 본인의 비활성(탈퇴·추방) 멤버십도 함께 내려준다.
@@ -302,6 +334,8 @@ export class TeamsService {
       recentMatchCount: recentPlayedByTeam.get(team.id) ?? 0,
       // 팀 상세 상단 '신생팀' 배지 — 만든 지 3개월이 안 됐는지는 화면이 이 값으로 판단한다.
       createdAt: team.createdAt.toISOString(),
+      // 팀원 모집 띠(방문자·팀원). 모집 중이 아니면 null — 해체된 팀은 늘 null 이다.
+      recruitment: recruitment ? { ...recruitment, applicantCount } : null,
       trust: {
         trustState: team.trustScore?.trustState ?? 'none',
         score: team.trustScore?.mannerScore ? Number(team.trustScore.mannerScore) : null,
@@ -446,6 +480,7 @@ export class TeamsService {
           name: dto.name,
           joinPolicy: dto.joinPolicy,
           membersVisible: dto.membersVisibilityEnabled ?? team.membersVisible,
+          recordsVisible: dto.recordsVisibilityEnabled ?? team.recordsVisible,
         },
       });
 
@@ -487,6 +522,14 @@ export class TeamsService {
         },
       });
 
+      // 종목이 바뀌면 구하던 포지션 코드가 새 종목에 없다 — 켜 둔 모집을 끝낸다(다시 켤 때 새 종목 포지션을 고른다).
+      if (team.sportId !== dto.sportId) {
+        await tx.v1TeamRecruitment.updateMany({
+          where: { teamId: team.id, closedAt: null },
+          data: { closedAt: new Date(), closedReason: 'sport_changed' },
+        });
+      }
+
       if (team.joinPolicy !== dto.joinPolicy) {
         await tx.v1StatusChangeLog.create({
           data: {
@@ -514,6 +557,20 @@ export class TeamsService {
         });
       }
 
+      if (team.recordsVisible !== (dto.recordsVisibilityEnabled ?? team.recordsVisible)) {
+        await tx.v1StatusChangeLog.create({
+          data: {
+            targetType: 'team',
+            targetId: team.id,
+            fromStatus: team.recordsVisible ? 'records_visible' : 'records_hidden',
+            toStatus: dto.recordsVisibilityEnabled ? 'records_visible' : 'records_hidden',
+            actorType: 'user',
+            actorUserId: user.id,
+            reason: `records_visibility_changed_by_${membership.role}`,
+          },
+        });
+      }
+
       return nextTeam;
     });
 
@@ -522,6 +579,7 @@ export class TeamsService {
       updatedAt: updated.updatedAt,
       version: updated.updatedAt.toISOString(),
       membersVisibilityEnabled: updated.membersVisible,
+      recordsVisibilityEnabled: updated.recordsVisible,
       detailRoute: `/teams/${updated.id}`,
     };
   }
@@ -2292,8 +2350,9 @@ export class TeamsService {
     return application;
   }
 
+  /** owner·manager 가 아니면 PERMISSION_DENIED. 통과하면 그 역할을 돌려준다(감사 기록의 행위자 역할). */
   async assertManagerOrOwner(user: V1AuthUser, teamId: string) {
-    await this.getManagementActor(user, teamId);
+    return this.getManagementActor(user, teamId);
   }
 
   // owner/manager 멤버십 단일 조회 소스 — 권한 검증 + 행위자 role 반환
@@ -2404,6 +2463,7 @@ export class TeamsService {
           profile: { select: { nickname: true, displayName: true, profileImageUrl: true } },
         },
       },
+      recruitment: { select: { positions: true, message: true, startedAt: true, endsAt: true, closedAt: true } },
     } satisfies Prisma.V1TeamInclude;
   }
 
@@ -2467,6 +2527,8 @@ export class TeamsService {
       trustState: liveTrust?.trustState ?? team.trustScore?.trustState ?? 'none',
       viewerRole: viewer.role,
       viewerJoinState: viewer.joinState,
+      // 팀원 모집 중이면 포지션·한 줄 소개·기간(카드의 '모집 중' 배지). 아니면 null.
+      recruitment: recruitmentSummary(team.recruitment, team, new Date()),
       owner: {
         userId: team.ownerUser.id,
         displayName: team.ownerUser.profile?.nickname ?? team.ownerUser.profile?.displayName ?? '팀장',

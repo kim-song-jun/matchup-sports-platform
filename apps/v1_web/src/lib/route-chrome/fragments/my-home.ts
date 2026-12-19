@@ -1,7 +1,7 @@
 // apps/v1_web/src/lib/route-chrome/fragments/my-home.ts
 // U36 — my-home 세그먼트(components/my/my-page.tsx). 8곳 중 6곳이 실제로 도달 가능한
 // 라우트를 갖는다:
-//   - MyHomePageView(/my): title/activeTab/centerTitle 정적, hasNewNotification은 런타임
+//   - MyHomePageView(/my): title/activeTab 정적, hasNewNotification·topbarActions(알림·설정)는 런타임
 //     override(§0.4-3). MyHomePageView 자체엔 floatingSlot이 없다(home-page.tsx와 달리
 //     이 컴포넌트를 직접 열어 확인함).
 //   - MyMatchesPageView(/my/matches/joined, /my/matches/created): my-matches-client.tsx가
@@ -30,7 +30,9 @@
 import type { RouteChromeEntry } from '../types';
 
 export const MY_HOME_ROUTES: RouteChromeEntry[] = [
-  { pattern: '/my', chrome: { title: '마이페이지', activeTab: 'my', centerTitle: true } },
+  { pattern: '/my', chrome: { title: '마이', activeTab: 'my' } },
+  { pattern: '/my/activity', chrome: { title: '내 활동', activeTab: 'my', backHref: '/my' } },
+  { pattern: '/my/player-card', chrome: { title: '선수 카드', activeTab: 'my', bottomNav: false, backHref: '/my' } },
   { pattern: '/my/matches/joined', chrome: { title: '내 매치', activeTab: 'my', bottomNav: false, backHref: '/my' } },
   { pattern: '/my/matches/created', chrome: { title: '내 매치', activeTab: 'my', bottomNav: false, backHref: '/my' } },
   { pattern: '/my/teams', chrome: { title: '내 팀', activeTab: 'my', bottomNav: false, backHref: '/my', titleAsHeading: true } },

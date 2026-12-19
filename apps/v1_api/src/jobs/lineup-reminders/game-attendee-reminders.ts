@@ -231,7 +231,7 @@ export function buildKickoffReminderRows(side: ReminderGameSide, audience: SideA
 export function buildDayBeforeAttendeeRows(side: ReminderGameSide, audience: SideAudience): ReminderRow[] {
   if (audience.attendeeUserIds === null) return [];
   const { targetType, targetId } = reminderTarget(side);
-  const copy = notificationCopyFor('game_day_before_reminder', targetType, targetId);
+  const copy = notificationCopyFor('game_day_before_reminder', targetType, targetId, { matchup: matchup(side) });
   const alreadyNotified = side.kind === 'FRIENDLY' ? new Set<string>() : audience.managerUserIds;
   return [...audience.attendeeUserIds]
     .filter((userId) => !alreadyNotified.has(userId))
@@ -240,7 +240,7 @@ export function buildDayBeforeAttendeeRows(side: ReminderGameSide, audience: Sid
       targetType,
       targetId,
       title: `${formatKstMonthDayTime(side.startAt)} ${copy.title}`,
-      body: `${matchup(side)}. ${copy.defaultBody}`,
+      body: copy.defaultBody,
       deepLink: copy.deepLink,
       businessKey: `game-day-before:${side.gameId}:${side.startAt.getTime()}:${userId}`,
     }));

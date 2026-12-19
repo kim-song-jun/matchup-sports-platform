@@ -8,7 +8,7 @@ vi.mock('@/hooks/use-v1-api', () => ({ useV1MyTournamentStaffAssignments: () => 
 describe('assigned director tournament list', () => {
   it('shows only active director tournaments and links to the reused management screen', () => {
     const group = (id: string, role: string, expiresAt: string | null = null) => ({
-      tournamentId: id, tournamentTitle: id, tournamentKind: 'regular_tournament', tournamentStatus: 'open',
+      tournamentId: id, tournamentTitle: id, tournamentKind: 'regular_tournament', tournamentStatus: 'open', tournamentPublic: true,
       assignments: [{ id, role, expiresAt, fieldName: null }],
     });
     query.data = { items: [group('담당 대회', 'TOURNAMENT_DIRECTOR'), group('현장 담당', 'FIELD_OPERATOR'),

@@ -33,6 +33,11 @@ import {
   scheduleNextScan,
 } from './lineup-reminders/lineup-reminder.service';
 import {
+  scheduleNextRecruitmentScan,
+  TEAM_RECRUITMENT_SCAN_TYPE,
+  TeamRecruitmentScanService,
+} from './team-recruitment/team-recruitment-scan.service';
+import {
   LOGIN_SECURITY_RETENTION_SCAN_TYPE,
   LoginSecurityRetentionService,
   scheduleNextLoginSecurityRetentionScan,
@@ -42,6 +47,11 @@ import {
   OutboxRetentionService,
   scheduleNextOutboxRetentionScan,
 } from './outbox-retention/outbox-retention.service';
+import {
+  DAILY_METRICS_ROLLUP_SCAN_TYPE,
+  DailyMetricsRollupService,
+  scheduleNextDailyMetricsRollup,
+} from './daily-metrics/daily-metrics-rollup.service';
 import { ScheduleReminderService } from './schedule-reminders/schedule-reminder.service';
 import {
   scheduleNextScheduleAutoCompleteScan,
@@ -53,6 +63,19 @@ import {
   TEAM_MATCH_NO_OPPONENT_SCAN_TYPE,
   TeamMatchNoOpponentCancelService,
 } from './team-match-no-opponent/team-match-no-opponent-cancel.service';
+import {
+  PUSH_CAMPAIGN_DELIVER_TYPE,
+  PUSH_CAMPAIGN_EXPIRE_TYPE,
+  PushCampaignDeliveryService,
+} from '../admin/push-campaign-delivery';
+import { SmsEventLogService } from '../verification/sms-event-log.service';
+import { GabiaSmsSender } from '../verification/sms/gabia-sms-sender';
+import { selectSmsSender } from '../verification/sms/sms-sender';
+import { SolapiSmsSender } from '../verification/sms/solapi-sms-sender';
+import {
+  MARKETING_CONSENT_RECONFIRM_TYPE,
+  MarketingConsentReconfirmService,
+} from './marketing-consent/marketing-consent-reconfirm.service';
 import { V1GameOperationsWorkerModule } from './v1-game-operations-worker.module';
 import { V1GameOperationsWorkerService } from './v1-game-operations-worker.service';
 
@@ -148,6 +171,11 @@ async function bootstrap(): Promise<void> {
   worker.registerHandler(TEAM_SCHEDULE_AUTO_COMPLETE_SCAN_TYPE, scheduleAutoComplete.scanHandler);
   await prisma.$transaction((tx) => scheduleNextScheduleAutoCompleteScan(tx, new Date()));
 
+  // 팀원 모집 끝남 처리·끝나기 3일 전 연장 안내(2026-12-07). 같은 자기 예약 스캔이다.
+  const recruitmentScan = new TeamRecruitmentScanService(prisma, webPush);
+  worker.registerHandler(TEAM_RECRUITMENT_SCAN_TYPE, recruitmentScan.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextRecruitmentScan(tx, new Date()));
+
   // 로그인 시도 기록·만료 챌린지 보관 정리(30일/7일). 같은 자기 예약 스캔이다.
   const loginSecurityRetention = new LoginSecurityRetentionService(prisma);
   worker.registerHandler(LOGIN_SECURITY_RETENTION_SCAN_TYPE, loginSecurityRetention.scanHandler);
@@ -158,10 +186,29 @@ async function bootstrap(): Promise<void> {
   worker.registerHandler(INDEXNOW_SUBMIT_SCAN_TYPE, indexNowSubmit.scanHandler);
   await prisma.$transaction((tx) => scheduleNextIndexNowScan(tx, new Date()));
 
+  // 어드민 발송 캠페인의 예약·청크 발송과 승인 대기 만료(Task 20261219 P2-2). 일감은 API 가 승인·요청 트랜잭션에 넣는다.
+  const pushCampaigns = new PushCampaignDeliveryService(prisma, webPush);
+  worker.registerHandler(PUSH_CAMPAIGN_DELIVER_TYPE, pushCampaigns.deliverHandler);
+  worker.registerHandler(PUSH_CAMPAIGN_EXPIRE_TYPE, pushCampaigns.expireHandler);
+
+  // 광고성 정보 수신 동의 2년 확인 안내. 동의할 때 예약된 일감이라 첫 고리를 심지 않는다.
+  // 푸시가 한 곳에도 안 닿은 회원은 문자로 보충한다(MARKETING_RECONFIRM_SMS_ENABLED=true 일 때만).
+  const smsEventLog = new SmsEventLogService(prisma);
+  const marketingReconfirm = new MarketingConsentReconfirmService(
+    webPush,
+    selectSmsSender<SolapiSmsSender | GabiaSmsSender>(new SolapiSmsSender(smsEventLog), new GabiaSmsSender(smsEventLog)),
+  );
+  worker.registerHandler(MARKETING_CONSENT_RECONFIRM_TYPE, marketingReconfirm.handler);
+
   // 30일이 지난 완료 일감 정리(지워도 되는 종류만). 같은 자기 예약 스캔이다.
   const outboxRetention = new OutboxRetentionService(prisma);
   worker.registerHandler(OUTBOX_RETENTION_SCAN_TYPE, outboxRetention.scanHandler);
   await prisma.$transaction((tx) => scheduleNextOutboxRetentionScan(tx, new Date()));
+
+  // 어드민 사용자 지표: KST 00:10 마다 지난 90일 집계를 덮어쓰고 90일 지난 활동 기록을 지운다. 같은 자기 예약 스캔이다.
+  const dailyMetricsRollup = new DailyMetricsRollupService(prisma);
+  worker.registerHandler(DAILY_METRICS_ROLLUP_SCAN_TYPE, dailyMetricsRollup.scanHandler);
+  await prisma.$transaction((tx) => scheduleNextDailyMetricsRollup(tx, new Date()));
 
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({

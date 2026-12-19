@@ -1,8 +1,8 @@
 import { useV1DataSource } from '@/components/providers/v1-data-source';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { retryTransientFailure, v1Get, v1Patch, v1Post } from '@/lib/api-client';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { retryTransientFailure, v1Get, v1Post } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
-import { extractErrorCode } from '@/lib/error-message';
+import type { V1AdminTournamentBracket } from '@/types/api';
 import type {
   FixtureLineupResponse,
   GameCommandName,
@@ -24,15 +24,108 @@ import type {
  * the durable local queue when offline).
  */
 
-export function useV1FixtureLineup(tournamentId: string, fixtureId: string) {
-  return useQuery({
+export function fixtureLineupQueryOptions(tournamentId: string, fixtureId: string) {
+  return {
     queryKey: v1Keys.fixtureLineup(tournamentId, fixtureId),
     queryFn: () =>
       v1Get<FixtureLineupResponse>(
         `/tournament-ops/tournaments/${tournamentId}/fixtures/${fixtureId}/lineup`,
       ),
-    enabled: Boolean(tournamentId) && Boolean(fixtureId),
     retry: retryTransientFailure,
+  } as const;
+}
+
+export function gameDetailQueryOptions(gameId: string) {
+  return {
+    queryKey: v1Keys.game(gameId),
+    queryFn: () => v1Get<GameDetail>(`/games/${gameId}`),
+    retry: retryTransientFailure,
+  } as const;
+}
+
+const CONSOLE_PREFETCH_STALE_TIME_MS = 10_000;
+
+/**
+ * 운영 보드·경기 정보 시트의 콘솔 진입 링크 hover/focus 시 lineup과 game을 미리 받아
+ * 콘솔 진입 직후의 2단계 직렬 대기를 없앤다.
+ */
+export function prefetchFixtureOperateConsole(
+  queryClient: QueryClient | null | undefined,
+  tournamentId: string,
+  fixtureId: string,
+  gameId?: string | null,
+): void {
+  if (!queryClient || !tournamentId || !fixtureId) return;
+  void queryClient.prefetchQuery({
+    ...fixtureLineupQueryOptions(tournamentId, fixtureId),
+    staleTime: CONSOLE_PREFETCH_STALE_TIME_MS,
+  });
+  if (gameId) {
+    void queryClient.prefetchQuery({
+      ...gameDetailQueryOptions(gameId),
+      staleTime: CONSOLE_PREFETCH_STALE_TIME_MS,
+    });
+  }
+}
+
+function readGameIdFromBoardData(data: unknown, fixtureId: string): string | null {
+  if (!data || typeof data !== 'object') return null;
+  if ('items' in data && Array.isArray(data.items)) {
+    for (const item of data.items) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        'fixtureId' in item &&
+        item.fixtureId === fixtureId &&
+        'gameId' in item &&
+        typeof item.gameId === 'string' &&
+        item.gameId.length > 0
+      ) {
+        return item.gameId;
+      }
+    }
+  }
+  if ('pages' in data && Array.isArray(data.pages)) {
+    for (const page of data.pages) {
+      const found = readGameIdFromBoardData(page, fixtureId);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * 이미 받아 둔 운영 보드 또는 어드민 대진 캐시에서 fixtureId에 대응하는 gameId를 찾는다.
+ * 콘솔 첫 렌더에서 lineup 응답을 기다리지 않고 useV1Game을 병렬로 시작하는 데 쓴다.
+ */
+export function findCachedGameIdForFixture(
+  queryClient: QueryClient,
+  tournamentId: string,
+  fixtureId: string,
+): string | null {
+  if (!tournamentId || !fixtureId) return null;
+
+  const boardQueries = queryClient.getQueriesData<unknown>({
+    queryKey: v1Keys.tournamentOperationsBoardAll(tournamentId),
+  });
+  for (const [, data] of boardQueries) {
+    const found = readGameIdFromBoardData(data, fixtureId);
+    if (found) return found;
+  }
+
+  const bracket = queryClient.getQueryData<V1AdminTournamentBracket>(
+    v1Keys.adminTournamentBracket(tournamentId),
+  );
+  const bracketFixture = bracket?.fixtures?.find((fixture) => fixture.id === fixtureId);
+  if (bracketFixture?.game?.id) return bracketFixture.game.id;
+
+  return null;
+}
+
+export function useV1FixtureLineup(tournamentId: string, fixtureId: string) {
+  return useQuery({
+    ...fixtureLineupQueryOptions(tournamentId, fixtureId),
+    enabled: Boolean(tournamentId) && Boolean(fixtureId),
   });
 }
 
@@ -54,72 +147,6 @@ export function useV1GameEventsBackfill(gameId: string | null, afterSequence: nu
     enabled: Boolean(gameId),
     retry: retryTransientFailure,
   });
-}
-
-/**
- * 명단 검인(체크인) 토글. 1차 대회 회고 "명단 검인 과정에서 오지 않거나, 하지 않은
- * 사람들에 대한 확인이 어려움".
- *
- * 라인업 저장/제출과 달리 `expectedVersion`·idempotency 헤더를 보내지 않는다 —
- * 서버도 이 경로를 라인업 revision 과 분리해 두었다(GamesService.setParticipantArrival).
- * 킥오프 직전 여러 명을 연달아 누르는 조작이라 버전 커맨드로 만들면 두 번째 사람부터
- * 곧바로 409 가 난다.
- *
- * 콘솔이 읽는 목록(fixtureLineup)과 팀매치 경량 콘솔이 읽는 목록(gameOperationsLineup)
- * 둘 다 무효화한다 — 같은 참가자를 서로 다른 두 경로가 보여주므로 한쪽만 갱신하면
- * 화면에 따라 체크 상태가 엇갈린다.
- */
-export function useV1SetParticipantArrival(
-  gameId: string | null,
-  scope: { tournamentId: string; fixtureId: string } | null,
-) {
-  const queryClient = useQueryClient();
-  const refreshLineups = () => invalidateArrivalLineups(queryClient, gameId, scope);
-  return useMutation({
-    mutationFn: (vars: { participantId: string; arrived: boolean }) =>
-      v1Patch<{ id: string; sideId: string; arrivedAt: string | null }>(
-        `/games/${gameId}/participants/${vars.participantId}/arrival`,
-        { arrived: vars.arrived },
-      ),
-    onSuccess: refreshLineups,
-    // 명단이 다시 계산돼 띄워 둔 참가자 행이 사라졌다(409 SUPERSEDED·404) — 새 명단을 받아야 다시 누를 수 있다.
-    onError: (error) => {
-      const code = extractErrorCode(error);
-      if (code === 'GAME_PARTICIPANT_SUPERSEDED' || code === 'GAME_PARTICIPANT_NOT_FOUND') refreshLineups();
-    },
-  });
-}
-
-/**
- * "전원 도착" — 한 팀의 명단 검인을 한 번에 채운다(`POST /games/:gameId/sides/:sideId/arrival/confirm-all`).
- * 개별 검인과 같은 권한·같은 무효화 규칙이고, 서버가 한 트랜잭션으로 처리하므로 참가자 수만큼 왕복하지 않는다.
- */
-export function useV1ConfirmSideArrival(
-  gameId: string | null,
-  scope: { tournamentId: string; fixtureId: string } | null,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (sideId: string) =>
-      v1Post<{ sideId: string; participantCount: number; newlyArrivedCount: number }>(
-        `/games/${gameId}/sides/${sideId}/arrival/confirm-all`,
-      ),
-    // 실패해도 다시 받는다 — 그 사이 명단이 바뀌었으면 화면이 옛 명단을 보고 있다.
-    onSettled: () => invalidateArrivalLineups(queryClient, gameId, scope),
-  });
-}
-
-function invalidateArrivalLineups(
-  queryClient: ReturnType<typeof useQueryClient>,
-  gameId: string | null,
-  scope: { tournamentId: string; fixtureId: string } | null,
-) {
-  if (gameId) queryClient.invalidateQueries({ queryKey: v1Keys.gameOperationsLineup(gameId) });
-  if (scope) {
-    queryClient.invalidateQueries({
-      queryKey: v1Keys.fixtureLineup(scope.tournamentId, scope.fixtureId),
-    });
-  }
 }
 
 /**

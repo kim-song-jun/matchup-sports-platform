@@ -245,7 +245,7 @@ export function SearchExperience({ state = 'results' }: SearchExperienceProps) {
               <EmptyState
                 illustration={{ name: AUTH_NOTICE_STAGE.illustration }}
                 title="무엇을 찾고 있나요?"
-                sub="매치·팀매치·팀·정규 리그를 검색어 하나로 한 번에 찾아요."
+                sub="매치·팀·리그를 한 번에 찾아요."
               />
             ) : null}
 

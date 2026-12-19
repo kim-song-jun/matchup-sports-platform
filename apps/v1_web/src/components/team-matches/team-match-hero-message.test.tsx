@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { V1ApiError } from '@/lib/api-client';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { TeamMatchDetailPageView } from './team-matches-page';
@@ -186,6 +187,15 @@ describe('TeamMatchDetailPageView — hero 안내 TTL과 unmount', () => {
     expect(heroTimeoutIds.size).toBe(0);
     await advance(2000);
     expect(screen.queryByText(expected)).not.toBeInTheDocument();
+  });
+
+  it.each(['ACTIVITY_PROFILE_REQUIRED', 'PHONE_VERIFICATION_REQUIRED'] as const)('%s 로 막힌 액션은 전역 안내 창이 따로 알리니 실패 안내를 겹쳐 그리지 않는다', async (code) => {
+    const gate = new V1ApiError({ status: 'error', statusCode: 403, code, message: '활동하려면 정보를 먼저 입력해 주세요.', timestamp: '2026-11-30T00:00:00.000Z' });
+    renderDetail(() => Promise.reject(gate));
+    await share();
+    expect(screen.queryByText(FAILED)).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(heroTimeoutIds.size).toBe(0);
   });
 
   it.each(['resolve', 'reject'] as const)('action이 unmount 뒤 %s되어도 안내 timer를 새로 예약하지 않는다', async (outcome) => {

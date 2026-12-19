@@ -701,3 +701,7 @@ Implementation and isolated API/browser evidence tracked in Task 156; production
 - 2026-11-27: [iOS Live Activity PR-C](ios-live-activity.md) — PR-B 위 stacked 변경. 17/17 단위·실제 ActivityKit 합성 데이터 UI 검증, 실제 alpha API는 별도 대기.
 
 - 2026-11-27: [iOS Live Activity 푸시 앱 연동 PR-D](ios-live-activity-push.md) — 서버 별도 PR 초안 계약, 토큰 갱신·폐기 및 endedAt 고정 기한. Alpha 관련24개 단위/앱+확장 컴파일·Production unsigned PASS. 실제 alpha/APNs 검증 대기.
+
+## 대회 대진표 엑셀 검증
+
+대회 관리자는 일반 대회의 빈 대진에 준결승 두 경기와 승자 연결 결승을 만들고, 다시 내려받아 시간·구장을 변경한다. 단계형 대회에서는 두 조의 2위를 비교해 결선 자리에 배정하고, 동일 순위·해결되지 않은 동률·오래된 양식의 결과를 확인한다. 작업 범위와 검증 상태는 [대진표 엑셀 작업 문서](../../.github/tasks/20261145-bracket-excel.md)에 기록한다.

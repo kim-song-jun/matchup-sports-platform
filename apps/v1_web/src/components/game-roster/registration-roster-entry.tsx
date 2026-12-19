@@ -77,7 +77,7 @@ export function RegistrationRosterEntry({
     <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
       <p className="tm-text-caption" style={{ margin: '0 0 8px', color: 'var(--text-muted)', wordBreak: 'keep-all' }}>
         {!editHint ? unavailableMessage : hasRoster
-          ? `선수 추가·삭제와 등번호는 ${noun} 참가 명단에서 관리해요. 선수 변경은 시작 전 경기에 반영돼요. 이번 경기 출전 체크와는 별개예요.`
+          ? '선수·등번호는 참가 명단에서 바꿔요'
           : `${noun} 참가 명단을 내면 그 선수들로 경기 명단이 정해져요.`}
       </p>
       <Link href={href} className="tm-btn tm-btn-md tm-btn-outline tm-btn-block" style={{ minHeight: 44, gap: 4 }}>

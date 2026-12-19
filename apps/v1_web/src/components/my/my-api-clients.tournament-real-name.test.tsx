@@ -54,18 +54,18 @@ describe('TournamentRealNameVisibilitySettingsPageClient', () => {
     expect(screen.getByText(/지금은 닉네임으로 표시돼요/)).toBeInTheDocument();
   });
 
-  it('각주는 행 설명이 이미 말한 상태를 반복하지 않고 범위·제약만 더한다 (alpha 감사, 2026-09-26)', () => {
-    // before: 토글 서브텍스트 "지금은 닉네임으로 표시돼요"와 각주 "끄면 닉네임으로 표시되고"가
-    // 다른 낱말로 같은 뜻을 반복했다. 각주는 이제 어디에 붙는 이름인지(범위)·언제 다시 안
-    // 묻는지(제약)만 말하고, 상태 문장은 반복하지 않는다.
+  it('각주는 행 설명이 이미 말한 상태를 반복하지 않고 범위·제약만 더한다', () => {
+    // 각주는 어디에 붙는 이름인지(범위)와 한 번 켜면 계속 적용된다는 것(제약)만 말하고,
+    // 상태 문장이나 설계 설명은 되풀이하지 않는다.
     hooks.visibility.mockReturnValue({ data: { visible: false }, isLoading: false, isError: false, refetch: vi.fn() });
     hooks.updateVisibility.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
     renderWithClient(<TournamentRealNameVisibilitySettingsPageClient />);
 
     expect(screen.getByText(/지금은 닉네임으로 표시돼요/)).toBeInTheDocument();
-    expect(screen.getByText(/대회 라인업·득점자·MVP/)).toBeInTheDocument();
+    expect(screen.getByText('대회 라인업·득점자·MVP 이름이에요. 한 번 켜면 계속 적용돼요.')).toBeInTheDocument();
     expect(screen.queryByText(/끄면 닉네임으로 표시되고/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/대회 신청할 때마다/)).not.toBeInTheDocument();
   });
 
   it('토글을 누르면 visible:true만 보낸다 (policyHash 없음)', async () => {
@@ -81,7 +81,7 @@ describe('TournamentRealNameVisibilitySettingsPageClient', () => {
     expect(mutate).toHaveBeenCalledWith({ visible: true }, expect.any(Object));
   });
 
-  it('켜져 있으면 ON으로 보이고 실명 표시 중임을 알린다', () => {
+  it('켜져 있으면 ON으로 보이고 끄면 닉네임으로 바뀐다고만 말한다', () => {
     hooks.visibility.mockReturnValue({ data: { visible: true }, isLoading: false, isError: false, refetch: vi.fn() });
     hooks.updateVisibility.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
@@ -90,7 +90,9 @@ describe('TournamentRealNameVisibilitySettingsPageClient', () => {
     const toggle = screen.getByRole('switch', { name: '대회 기록 실명 표시' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByText('ON')).toBeInTheDocument();
-    expect(screen.getByText(/지금 실명으로 표시돼요/)).toBeInTheDocument();
+    expect(screen.getByText('끄면 닉네임으로 바뀌어요.')).toBeInTheDocument();
+    // 옆 ON 표시가 이미 말하는 현재 상태는 문장으로 되풀이하지 않는다.
+    expect(screen.queryByText(/지금 실명으로 표시돼요/)).not.toBeInTheDocument();
   });
 
   it('저장에 실패하면 조용히 넘어가지 않고 이유를 알린다', async () => {

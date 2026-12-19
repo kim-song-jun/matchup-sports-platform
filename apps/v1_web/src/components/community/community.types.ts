@@ -114,6 +114,8 @@ export type ChatRoomViewModel = {
   sending?: boolean;
   /** 보내기 실패 문구 — 서버·연결 이유가 있으면 그 문장, 없으면 기본 안내. 실패가 없으면 undefined. */
   sendError?: string;
+  /** 게이트(휴대폰 인증·활동 정보) 안내 창이 따로 알리는 보내기 실패 — 오류 줄은 비우되 「전송 완료」로 읽히면 안 된다. */
+  sendGated?: boolean;
   onDraftChange?: (value: string) => void;
   onSend?: () => void;
   /** + 패널에서 고른 사진(앨범·카메라). 없으면 + 가 비활성이다. */

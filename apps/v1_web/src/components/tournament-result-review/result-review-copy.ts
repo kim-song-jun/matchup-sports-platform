@@ -1,4 +1,4 @@
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import type { GameActorRole, GameResultRevisionState } from '@/hooks/use-tournament-result-review';
 
 /**
@@ -48,6 +48,11 @@ export function describeResultReviewError(err: unknown): string {
   const code = extractErrorCode(err);
   if (code && KNOWN_ERROR_MESSAGES[code]) return KNOWN_ERROR_MESSAGES[code];
   return extractErrorMessage(err, '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+}
+
+/** 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알리니 null — 화면 안 오류 자리에 같은 뜻을 겹쳐 그리지 않는다. */
+export function describeResultReviewErrorUnlessGated(err: unknown): string | null {
+  return isGloballyHandledError(err) ? null : describeResultReviewError(err);
 }
 
 /** `true` when the caught error is specifically the flag-gate denial --

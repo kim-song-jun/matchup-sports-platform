@@ -15,13 +15,15 @@ import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '.
 import { seedBracketTournament } from '../helpers/bracket-canvas-fixture';
 import type { ApplyBracketTemplateDto } from '../../src/tournaments/templates/dto/bracket-template.dto';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 jest.setTimeout(120_000);
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'flexible@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const admin = new AdminContextService(prisma);
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
 const templates = new BracketTemplateService(prisma, admin, games);
-const slots = new TournamentSlotService(prisma, admin, games);
+const slots = new TournamentSlotService(prisma, admin, games, noopNotifications);
 const oldFlag = process.env.V1_FLEXIBLE_BRACKETS_ENABLED;
 async function publicDetail(tournamentId: string) {
   const row = await prisma.v1Tournament.findUniqueOrThrow({ where: { id: tournamentId }, include: TOURNAMENT_DETAIL_INCLUDE });
@@ -85,7 +87,7 @@ describe('짝수 대진 실제 저장과 조별 진출', () => {
     await prisma.v1Tournament.update({ where: { id: seeded.tournamentId }, data: { bracketPublishedAt: new Date() } });
     const byeSlot = await prisma.v1TournamentSlot.findFirstOrThrow({ where: { tournamentId: seeded.tournamentId, kind: 'GROUP_RANK', byeSortOrder: { not: null } } });
     const byeTarget = await prisma.v1TeamMatch.findFirstOrThrow({ where: { OR: [{ homeSlotId: byeSlot.id }, { awaySlotId: byeSlot.id }] } });
-    const bracket = new TournamentBracketService(prisma, admin, games);
+    const bracket = new TournamentBracketService(prisma, admin, games, noopNotifications);
     const labelKey = byeTarget.homeSlotId === byeSlot.id ? 'homeDisplayLabel' : 'awayDisplayLabel';
     await bracket.updateFixture(user, byeTarget.id, { [labelKey]: '조 1위 직행' });
     expect((await bracket.getBracket(user, seeded.tournamentId)).fixtures.find(row => row.id === byeTarget.id)?.[labelKey]).toBe('조 1위 직행');

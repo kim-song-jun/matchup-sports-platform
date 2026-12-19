@@ -1,4 +1,6 @@
-import { Controller, Get, HttpStatus, Param, ParseUUIDPipe, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Param, ParseUUIDPipe, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { applyConditionalEtag, computeWeakEtag } from '../../common/http/conditional-etag';
 import { RequireTournamentStaff } from '../../tournaments/staff/require-tournament-staff.decorator';
 import { TournamentStaffGuard, type TournamentStaffRequest } from '../../tournaments/staff/tournament-staff.guard';
 import { V1AuthGuard } from '../../auth/v1-auth.guard';
@@ -36,11 +38,16 @@ export class TournamentOperationsBoardController {
 
   @Get()
   @RequireTournamentStaff({ action: 'read' })
-  list(
+  async list(
     @Param('tournamentId', UUID_PARAM) tournamentId: string,
     @Query() query: ListTournamentOperationsQueryDto,
-    @Req() request: TournamentStaffRequest,
-  ): ReturnType<TournamentOperationsBoardService['list']> {
-    return this.board.list(tournamentId, query, undefined, request.tournamentStaff);
+    @Req() request?: TournamentStaffRequest,
+    @Res({ passthrough: true }) res?: Response,
+  ): Promise<Awaited<ReturnType<TournamentOperationsBoardService['list']>> | undefined> {
+    const payload = await this.board.list(tournamentId, query, undefined, request?.tournamentStaff);
+    if (request && res && applyConditionalEtag(request, res, computeWeakEtag(payload))) {
+      return undefined;
+    }
+    return payload;
   }
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { AdminButton } from './admin-button';
 import { AdminEmpty } from './admin-empty';
 import { AdminStatusPill } from './admin-status-pill';
 import { AdminTablePaginationBar, type AdminTablePagination } from './admin-data-table';
@@ -63,7 +64,7 @@ export function AdminCardList<T>({
   error,
   onRetry,
   skeletonCards = 6,
-  minCardWidth = '280px',
+  minCardWidth = '320px',
   pagination,
   renderExpanded,
 }: AdminCardListProps<T>) {
@@ -73,15 +74,11 @@ export function AdminCardList<T>({
   if (error) {
     return (
       <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-        <p className="text-sm text-[var(--red700)] font-medium">{error}</p>
+        <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">{error}</p>
         {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="text-sm text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
+          <AdminButton size="sm" variant="secondary" onClick={onRetry}>
             다시 시도하기
-          </button>
+          </AdminButton>
         )}
       </div>
     );
@@ -194,7 +191,7 @@ export function AdminCardList<T>({
               <div
                 className={[
                   'mt-3 flex flex-wrap items-center gap-2',
-                  actionLayout === 'stretch' ? '[&>*]:min-w-[88px] [&>*]:flex-1' : '',
+                  actionLayout === 'stretch' ? 'max-sm:[&>*]:flex-1 [&>*]:min-w-[88px]' : '',
                 ].join(' ').trim()}
               >
                 {renderActions!(row)}

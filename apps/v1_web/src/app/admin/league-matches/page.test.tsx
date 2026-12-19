@@ -185,12 +185,14 @@ describe('AdminLeagueHubPage', () => {
     expect(within(table).getAllByText('공개')).toHaveLength(2);
     expect(within(table).getByText('숨김')).toBeInTheDocument();
 
-    await user.click(within(table).getByRole('button', { name: '서울 풋살 정규 리그 1부 숨기기' }));
+    await user.click(within(table).getByRole('button', { name: '서울 풋살 정규 리그 1부 더보기' }));
+    await user.click(screen.getByRole('button', { name: '숨기기' }));
     expect(visibilityMutateAsync).not.toHaveBeenCalled();
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '숨기기' }));
     expect(visibilityMutateAsync).toHaveBeenCalledWith('lg-1', { isPublic: false });
 
-    await user.click(within(table).getByRole('button', { name: '성남 야간 풋살 리그 다시 보이기' }));
+    await user.click(within(table).getByRole('button', { name: '성남 야간 풋살 리그 더보기' }));
+    await user.click(screen.getByRole('button', { name: '다시 보이기' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '다시 보이기' }));
     expect(visibilityMutateAsync).toHaveBeenLastCalledWith('lg-2', { isPublic: true });
   });
@@ -202,18 +204,21 @@ describe('AdminLeagueHubPage', () => {
     );
     render(<AdminLeagueHubPage />);
 
-    await user.click(within(screen.getByRole('table')).getByRole('button', { name: '성남 야간 풋살 리그 다시 보이기' }));
+    await user.click(within(screen.getByRole('table')).getByRole('button', { name: '성남 야간 풋살 리그 더보기' }));
+    await user.click(screen.getByRole('button', { name: '다시 보이기' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '다시 보이기' }));
 
     expect(await screen.findByText('보류 중인 리그는 공개할 수 없어요.')).toBeInTheDocument();
     expect(screen.queryByText('리그를 다시 공개했어요.')).not.toBeInTheDocument();
   });
 
-  it('disables the row action for read-only admins', () => {
+  it('disables the row action for read-only admins', async () => {
+    const user = userEvent.setup();
     canWrite = false;
     render(<AdminLeagueHubPage />);
 
-    const button = within(screen.getByRole('table')).getByRole('button', { name: /서울 풋살 정규 리그 1부 숨기기/ });
+    await user.click(within(screen.getByRole('table')).getByRole('button', { name: '서울 풋살 정규 리그 1부 더보기' }));
+    const button = screen.getByRole('button', { name: /숨기기/ });
     expect(button).toBeDisabled();
   });
 
@@ -236,6 +241,15 @@ describe('AdminLeagueHubPage', () => {
     );
     // 체계 목록 본문(기존 화면 이식)이 렌더된다 — 표+카드 이중 렌더라 개수만 본다.
     expect(screen.getAllByText('서울 풋살 리그').length).toBeGreaterThan(0);
+  });
+
+  it('제목 아래에 탭 이름을 되풀이하는 소개 문장을 두지 않는다(정규 리그·리그 체계 둘 다)', async () => {
+    const user = userEvent.setup();
+    render(<AdminLeagueHubPage />);
+
+    expect(screen.queryByText(/공식 리그를 개설하고/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: '리그 체계' }));
+    expect(screen.queryByText(/시즌마다 승격·강등을 확정해요/)).not.toBeInTheDocument();
   });
 
   it('lands on the series tab when ?tab=series (구 URL 리다이렉트 착지)', () => {

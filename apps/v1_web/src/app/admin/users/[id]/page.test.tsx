@@ -222,6 +222,11 @@ describe('AdminUserDetailPage — 휴대폰 번호 해제', () => {
     expect(releaseButton()).toBeDisabled();
   });
 
+  it('카드 설명은 결과(번호만 빠짐)를 먼저 말하고 쓸 때를 덧붙인다', () => {
+    render(<AdminUserDetailPage />);
+    expect(screen.getByText('번호만 빠지고 계정은 그대로예요. 통신사가 번호를 다시 배정했을 때 써요.')).toBeInTheDocument();
+  });
+
   it('모달은 번호를 가려서 보여 주고 무엇이 바뀌는지 분명히 적는다', async () => {
     const user = userEvent.setup();
     render(<AdminUserDetailPage />);
@@ -282,6 +287,12 @@ describe('AdminUserDetailPage — 휴대폰 번호 해제', () => {
 describe('AdminUserDetailPage — 회원 삭제 모달', () => {
   afterEach(() => {
     state.deleteCalls = [];
+  });
+
+  it('삭제 카드 설명은 되돌릴 수 없다는 점과 로그인 정보가 가려진다는 점만 말한다', () => {
+    render(<AdminUserDetailPage />);
+    expect(screen.getByText('삭제하면 되돌릴 수 없어요. 이메일·전화번호·카카오 같은 로그인 정보는 다시 가입할 수 있게 가려져요.')).toBeInTheDocument();
+    expect(screen.queryByText(/이 버튼은 최종 삭제를 처리해요/)).not.toBeInTheDocument();
   });
 
   it('사유 없이는 삭제하지 않고, 사유를 쓰면 공백을 뺀 값으로 삭제한 뒤 닫고 알린다', async () => {

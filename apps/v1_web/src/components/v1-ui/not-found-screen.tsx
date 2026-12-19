@@ -23,7 +23,7 @@ export function NotFoundScreen({ back }: { back?: NotFoundBack }) {
           페이지를 찾을 수 없어요
         </h1>
         <p className="tm-text-body" style={{ margin: 0, color: 'var(--text-muted)' }}>
-          주소가 바뀌었거나 삭제된 페이지예요. 아래에서 다시 시작해 주세요.
+          주소가 바뀌었거나 삭제된 페이지예요.
         </p>
         <div style={{ display: 'grid', gap: 8, width: 'min(100%, 280px)', marginTop: 16 }}>
           <Link className="tm-btn tm-btn-md tm-btn-primary tm-btn-block" href="/home">

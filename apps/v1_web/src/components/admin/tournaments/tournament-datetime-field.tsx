@@ -1,5 +1,7 @@
 'use client';
 
+import { AlertCircle } from 'lucide-react';
+
 type TournamentDatetimeFieldProps = {
   id: string;
   label: string;
@@ -53,7 +55,7 @@ export function TournamentDatetimeField({
         aria-invalid={Boolean(error)}
         aria-describedby={descriptionId}
         className={[
-          'h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
+          'h-[44px] min-h-[44px] w-full rounded-xl border bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
           'focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50',
           error
             ? 'border-[var(--red700)] focus:border-[var(--red700)]'
@@ -65,8 +67,9 @@ export function TournamentDatetimeField({
           id={`${id}-error`}
           role="alert"
           data-error-focus={id}
-          className="text-[length:var(--font-size-caption)] text-[var(--red700)]"
+          className="flex items-center gap-1 text-[length:var(--font-size-caption)] text-[var(--red700)]"
         >
+          <AlertCircle size={14} aria-hidden="true" className="shrink-0" />
           {error}
         </p>
       ) : hint ? (

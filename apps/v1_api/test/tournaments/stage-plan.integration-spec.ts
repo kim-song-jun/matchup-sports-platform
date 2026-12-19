@@ -14,11 +14,12 @@ import { recalculateStandingsInTx } from '../../src/tournaments/tournament-brack
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { seedBracketTournament, seedSupportAdmin } from '../helpers/bracket-canvas-fixture';
 import { TournamentPeriodSettingsService } from '../../src/tournaments/competition-config/tournament-period-settings.service';
+import { noopNotifications } from '../helpers/noop-notifications';
 jest.setTimeout(120_000);
 const prisma = new PrismaService(), admins = new AdminContextService(prisma);
 const user = { id: ids.adminUserId, email: 'stages@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
-const templates = new BracketTemplateService(prisma, admins, games), stages = new StagePlanService(prisma, admins, templates, games);
+const templates = new BracketTemplateService(prisma, admins, games), stages = new StagePlanService(prisma, admins, templates, games, noopNotifications);
 async function official(fixtureId: string, home: number, away: number) {
   const game = await prisma.v1Game.findUniqueOrThrow({ where: { teamMatchId: fixtureId } });
   const count = await prisma.v1GameResultRevision.count({ where: { gameId: game.id } });
@@ -35,6 +36,18 @@ async function seeded(label: string, config: StagePlanDto, count: number) {
 describe('단계별 리그·토너먼트 actual DB contract', () => {
   beforeAll(async () => { await prisma.$connect(); await seedCompetitionConfigFixture(prisma, user); });
   afterAll(async () => { await prisma.$disconnect(); });
+  it('엑셀 편성 미리보기는 읽기 전용이고, 생성 요청은 수정한 구성과 경기를 함께 저장한다', async () => {
+    const config: StagePlanDto = { version: 1, stages: [{ key: 'pre', name: '예선', pools: [{ key: 'a', name: 'A조', format: 'league', capacity: 4, legs: 1, sources: [] }] }] };
+    const { tournamentId } = await seeded('excel-stage', config, 4);
+    const next: StagePlanDto = { ...config, stages: [...config.stages, { key: 'final', name: '결선', pools: [{ key: 'f', name: '결승', capacity: 2, legs: 1, format: 'knockout', sources: [{ poolKey: 'a', rank: 1 }, { poolKey: 'a', rank: 2 }] }] }] };
+    await expect(stages.previewWorkbook(user, tournamentId, { expectedRevision: 1, plan: next })).resolves.toMatchObject({ fixtures: 7 });
+    expect((await stages.get(user, tournamentId)).pools.every(p => !p.generated)).toBe(true);
+    const result = await stages.generate(user, tournamentId, { expectedRevision: 1, plan: next });
+    expect(result.pools.flatMap(p => p.fixtureIds)).toHaveLength(7);
+    expect(result.config).toEqual(next);
+    await expect(stages.generate(user, tournamentId, { expectedRevision: 1, plan: next })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+  });
+
   it('새 생성으로 구조를 저장·복원하고 기존 대회의 자동 전환과 미완료 종료를 거부한다', async () => {
     const admin = new TournamentsAdminService(prisma, admins, {} as NotificationsService);
     const config: StagePlanDto = { version: 1, stages: [{ key: 'main', name: '본선', pools: [{ key: 'one', name: '본선 리그', format: 'league', capacity: 4, legs: 1, sources: [] }] }] };
@@ -146,6 +159,27 @@ describe('단계별 리그·토너먼트 actual DB contract', () => {
     expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
     expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: { response: { code: 'STAGE_PLAN_STALE' } } });
     expect((await stages.get(user, id)).pools.flatMap(pool => pool.fixtureIds)).toEqual(view.pools.flatMap(pool => pool.fixtureIds));
+  });
+  it('이미 확정한 배정을 같은 값으로 다시 확정하면 새 판과 감사 기록을 만들지 않는다', async () => {
+    const config: StagePlanDto = { version: 1, stages: [{ key: 'main', name: '본선', pools: ['a', 'b'].map(key => ({ key, name: key, format: 'league', capacity: 2, legs: 1, sources: [] })) }] };
+    const seed = await seeded('stage-assign-idempotent', config, 4), id = seed.tournamentId;
+    const generated = await stages.generate(user, id, { expectedRevision: 1 });
+    const pool = generated.pools[0], registrationIds = seed.registrationIds.slice(0, 2);
+    const assignAudits = () => prisma.v1AdminActionLog.count({ where: { targetType: 'tournament', targetId: id, action: 'tournament.stages.assign' } });
+    const confirmed = await stages.assign(user, id, { expectedRevision: generated.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds });
+    expect(await assignAudits()).toBe(1);
+    const again = await stages.assign(user, id, { expectedRevision: confirmed.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds });
+    expect(again.revision).toBe(confirmed.revision);
+    expect(again.pools[0]).toMatchObject({ registrationIds, assigned: true, stale: false });
+    expect((await prisma.v1Tournament.findUniqueOrThrow({ where: { id }, select: { stagePlanRevision: true } })).stagePlanRevision).toBe(confirmed.revision);
+    expect(await assignAudits()).toBe(1);
+    const retried = await stages.assign(user, id, { expectedRevision: generated.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds });
+    expect(retried.revision).toBe(confirmed.revision);
+    await expect(stages.assign(user, id, { expectedRevision: generated.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds: [registrationIds[0], seed.registrationIds[2]] })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+    expect(await assignAudits()).toBe(1);
+    const changed = await stages.assign(user, id, { expectedRevision: again.revision, poolKey: pool.key, sourceVersion: pool.sourceVersion, registrationIds: [registrationIds[0], seed.registrationIds[2]] });
+    expect(changed.revision).toBe(confirmed.revision + 1);
+    expect(await assignAudits()).toBe(2);
   });
   it('독립된 시작 전 편성만 교체하고 진행 중인 다른 편성의 경기·일정을 보존한다', async () => {
     const config: StagePlanDto = { version: 1, stages: [{ key: 'main', name: '본선', pools: ['a', 'b'].map(key => ({ key, name: key, format: 'league', capacity: 3, legs: 1, sources: [] })) }] };

@@ -130,6 +130,20 @@ async function toGameSettings() {
 }
 
 describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
+  it('맨 위에는 만든 뒤 할 일 한 줄과 리그 체계로 가는 링크 한 줄만 둔다', () => {
+    mockData();
+    mockCreate();
+    renderPage();
+
+    expect(screen.getByText('만든 뒤 「접수 시작하기」로 신청을 받아요.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '승격·강등이 있는 리그는 「리그 체계 만들기」로 가요' })).toHaveAttribute(
+      'href',
+      '/admin/league-series/new',
+    );
+    expect(screen.queryByText(/참가 신청으로 모아/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/단발 리그 하나만/)).not.toBeInTheDocument();
+  });
+
   it('기본 정보 → 팀 두 개 → 경기 설정 → 확인 순서로 진행하면 리그 생성 mutation을 호출한다', async () => {
     mockData();
     const mutateAsync = mockCreate({ leagueId: 'league-1', title: '가을 풋살 리그', state: 'draft' });
@@ -148,33 +162,33 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
       title: '가을 풋살 리그',
       sportId: 'sport-futsal',
       regionId: 'region-1',
-      startsOn: new Date('2026-09-01T00:00:00').toISOString(),
-      endsOn: new Date('2026-10-20T23:59:59.999').toISOString(),
+      startsOn: '2026-08-31T15:00:00.000Z',
+      endsOn: '2026-10-20T14:59:59.999Z',
       teamIds: ['team-a', 'team-b'],
       genderCategory: 'male',
       // 리그는 팀 전원이 명단에 오르는 게 기본이라 팀 명단 인원은 '제한 없음'으로 시작한다.
       minPlayers: 1,
       maxPlayers: null,
       maxTeams: null,
-      // 관전 화면 팀 파울 표시는 기본 켜짐이다.
-      showTeamFouls: true,
+      // 관전 화면 팀 파울 표시는 기본 꺼짐이다(2026-11-30).
+      showTeamFouls: false,
     }));
     await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/admin/league-matches/league-1'));
   });
 
-  it('관전 화면 팀 파울 스위치를 끄고 만들면 꺼짐으로 보낸다', async () => {
+  it('관전 화면 팀 파울 스위치를 켜고 만들면 켜짐으로 보낸다', async () => {
     mockData();
     const mutateAsync = mockCreate();
     await toGameSettings();
     const toggle = screen.getByRole('switch', { name: '관전 화면에 팀 파울 보여주기' });
-    expect(toggle).toBeChecked();
-    fireEvent.click(toggle);
     expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
     next();
-    expect(screen.getByText('보여주지 않음', { selector: 'dd' })).toBeInTheDocument();
+    expect(screen.getByText('보여줌', { selector: 'dd' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '리그 만들기' }));
 
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ showTeamFouls: false })));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ showTeamFouls: true })));
   });
 
   // 2026-10-27: 팀을 넣지 않고 참가 신청으로만 모아도 된다.
@@ -272,7 +286,7 @@ describe('AdminLeagueMatchNewPage — 대회처럼 단계로 만든다', () => {
     const mutateAsync = mockCreate();
     await toGameSettings();
 
-    expect(screen.getByText('2팀이 한 번씩 만나면 1경기, 두 번씩이면 2경기예요. 대진을 만들 때 이 수만큼 만들고, 나중에 경기를 더 추가할 수 있어요. 이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.')).toBeInTheDocument();
+    expect(screen.getByText('2팀이 한 번씩 만나면 1경기, 두 번씩이면 2경기예요. 이 수만큼 결과가 확정되면 리그가 자동으로 끝나요.')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('제한 없음'));
     fireEvent.change(screen.getByLabelText('최소 (명)'), { target: { value: '5' } });
     fireEvent.change(screen.getByLabelText('최대 (명)'), { target: { value: '15' } });

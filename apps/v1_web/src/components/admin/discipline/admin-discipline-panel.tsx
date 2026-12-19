@@ -1,8 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Search } from 'lucide-react';
-import { AdminEmpty, AdminListSkeleton } from '@/components/admin';
+import { AdminButton, AdminEmpty, AdminLinkButton, AdminListSkeleton, AdminSearchInput } from '@/components/admin';
 import {
   useV1AdminDiscipline,
   type V1AdminDisciplineOverview,
@@ -55,7 +54,7 @@ function caption(player: V1AdminDisciplinePlayer): string {
  * 대회·리그 징계 현황(MD-QA #191) — 정지 중 / 경고 임박 / 카드 받은 선수를 팀과 상관없이 모아 본다.
  * 플랫폼 어드민 전용이고, 판정은 경기 명단과 같은 서버 계산이라 여기서 다시 계산하지 않는다.
  */
-export function AdminDisciplinePanel({ competitionId }: { competitionId: string }) {
+export function AdminDisciplinePanel({ competitionId, rulesHref }: { competitionId: string; rulesHref?: string }) {
   const { data, isPending, isError, error, refetch } = useV1AdminDiscipline(competitionId);
   const [filter, setFilter] = useState<Filter | null>(null);
   const [search, setSearch] = useState('');
@@ -63,45 +62,42 @@ export function AdminDisciplinePanel({ competitionId }: { competitionId: string 
 
   if (isPending) {
     return (
-      <div className="p-4">
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-          <AdminListSkeleton rows={4} />
-        </div>
+      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <AdminListSkeleton rows={4} />
       </div>
     );
   }
   if (isError) {
     return (
-      <div className="p-4">
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-          <AdminEmpty
-            role="alert"
-            title="징계 현황을 불러오지 못했어요"
-            description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
-            action={
-              <button
-                type="button"
-                onClick={() => void refetch()}
-                className="min-h-[44px] px-4 rounded-lg border border-[var(--border)] font-semibold focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-              >
-                다시 시도
-              </button>
-            }
-          />
-        </div>
+      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <AdminEmpty
+          role="alert"
+          title="징계 현황을 불러오지 못했어요"
+          description={extractErrorMessage(error, '잠시 후 다시 시도해 주세요.')}
+          action={
+            <AdminButton variant="secondary" size="md" onClick={() => void refetch()}>
+              다시 시도
+            </AdminButton>
+          }
+        />
       </div>
     );
   }
   const { rules } = data;
   if (rules === null) {
     return (
-      <div className="p-4">
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
-          <AdminEmpty
-            title="정지 규정이 없는 대회예요"
-            description="경고 누적·퇴장 정지 규정을 켜면 정지 중인 선수와 경고 임박 선수가 여기에 모여요."
-          />
-        </div>
+      <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <AdminEmpty
+          title="정지 규정이 없는 대회예요"
+          description="규정을 켜면 정지·경고 임박 선수가 여기 모여요."
+          action={
+            rulesHref ? (
+              <AdminLinkButton href={rulesHref} variant="primary" size="sm">
+                규정 설정하기
+              </AdminLinkButton>
+            ) : undefined
+          }
+        />
       </div>
     );
   }
@@ -122,10 +118,17 @@ export function AdminDisciplinePanel({ competitionId }: { competitionId: string 
   ];
 
   return (
-    <div className="tm-content-enter p-4">
-      <div className="mb-4">
-        <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">징계 현황</h3>
-        <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">{disciplineRulesSummary(rules)}</p>
+    <div className="tm-content-enter">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">징계 현황</h3>
+          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] mt-0.5">{disciplineRulesSummary(rules)}</p>
+        </div>
+        {rulesHref ? (
+          <AdminLinkButton href={rulesHref} variant="secondary" size="sm">
+            규정 보기
+          </AdminLinkButton>
+        ) : null}
       </div>
 
       <div role="group" aria-label="징계 현황 보기" className="flex flex-wrap gap-2 mb-3">
@@ -142,18 +145,14 @@ export function AdminDisciplinePanel({ competitionId }: { competitionId: string 
         ))}
       </div>
 
-      <div className="relative mb-4">
-        <label htmlFor={searchId} className="sr-only">선수 이름 또는 팀으로 찾기</label>
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" aria-hidden="true">
-          <Search size={16} />
-        </span>
-        <input
+      <div className="mb-4">
+        <AdminSearchInput
           id={searchId}
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          label="선수 이름 또는 팀으로 찾기"
           placeholder="선수 이름·팀으로 찾기"
-          className="w-full h-[44px] pl-9 pr-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-colors"
+          value={search}
+          onChange={setSearch}
+          className="w-full"
         />
       </div>
 
@@ -166,21 +165,46 @@ export function AdminDisciplinePanel({ competitionId }: { competitionId: string 
         </div>
       ) : (
         <ul className="flex flex-col gap-2 list-none m-0 p-0">
-          {rows.map((player) => (
-            <li
-              key={player.userId}
-              className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-4 py-3 flex flex-col gap-1.5"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)] break-words">
-                  {rosterPersonLabel(player)}
-                </span>
-                <span className="tm-badge tm-badge-sm tm-badge-grey">{player.teamName}</span>
-                <span className={`tm-badge tm-badge-sm ${STATUS_BADGE[player.status]}`}>{statusLabel(player, rules)}</span>
-              </div>
-              <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] m-0">{caption(player)}</p>
-            </li>
-          ))}
+          {rows.map((player) => {
+            const suspensionCause = player.status === 'SUSPENDED'
+              ? (player.reason?.includes('누적') || player.redTotal === 0 ? '누적 정지' : '레드 정지')
+              : null;
+            return (
+              <li
+                key={player.userId}
+                className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] px-4 py-3 flex flex-col gap-1.5"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)] break-words">
+                    {rosterPersonLabel(player)}
+                  </span>
+                  <span className="tm-badge tm-badge-sm tm-badge-grey">{player.teamName}</span>
+                  <span className={`tm-badge tm-badge-sm ${STATUS_BADGE[player.status]}`}>{statusLabel(player, rules)}</span>
+                  {suspensionCause ? (
+                    <span className={`tm-badge tm-badge-sm ${suspensionCause === '레드 정지' ? 'tm-badge-red' : 'tm-badge-orange'}`}>
+                      {suspensionCause}
+                    </span>
+                  ) : null}
+                  {player.yellowTotal > 0 && player.status !== 'IMMINENT' ? (
+                    <span className="tm-badge tm-badge-sm tm-badge-grey">경고 {player.yellowTotal}장</span>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)] m-0">{caption(player)}</p>
+                  {player.nextGame ? (
+                    <AdminLinkButton
+                      href={`/admin/live/${encodeURIComponent(competitionId)}/fixtures/${encodeURIComponent(player.nextGame.teamMatchId)}/operate`}
+                      variant="ghost"
+                      size="sm"
+                      className="-my-1 text-[var(--blue700)]"
+                    >
+                      다음 경기 콘솔
+                    </AdminLinkButton>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

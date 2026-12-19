@@ -133,6 +133,9 @@ export interface V1LeagueFixture {
   title: string;
   homeTeamId: string | null;
   awayTeamId: string | null;
+  /** 팀이 배정됐는지 — 공개 응답이 접수 전·접수 중 리그의 팀 id 를 비워도 참이다. */
+  homeAssigned?: boolean;
+  awayAssigned?: boolean;
   startAt: string;
   placeName: string;
   /** 어드민 상세(V1AdminLeagueDetail)에서만 채워진다 — 공개 상세(V1PublicLeagueDetail)는 미포함. */
@@ -888,7 +891,7 @@ export interface V1AddPreviousSeasonTeamsResult {
 export interface V1ApplyLeagueTemplatePayload extends V1PlaceSnapshotPayload {
   /** 3~20. */
   teamCount: number;
-  legs: 1 | 2;
+  legs: number;
   /** 기존 일괄 생성과 같은 모양 — 날짜 목록이 정본이다. */
   schedule: V1LeagueFixtureScheduleTemplate;
   /** 하루 경기 수(전 팀 합계, 1~50). 비우면 하루 한 라운드를 같은 시각에 시작한다. */
@@ -906,7 +909,7 @@ export interface V1ApplyLeagueTemplatePayload extends V1PlaceSnapshotPayload {
 /** `POST /admin/league-matches/:leagueId/fixtures/template/preview` — nothing is written. */
 export interface V1PreviewLeagueTemplatePayload {
   teamCount: number;
-  legs: 1 | 2;
+  legs: number;
   /** 'HH:mm' (KST) every day starts at. */
   time: string;
   gamesPerDay?: number;
@@ -935,7 +938,7 @@ export interface V1LeagueTemplatePreviewDay {
 
 export interface V1LeagueTemplatePreview {
   teamCount: number;
-  legs: 1 | 2;
+  legs: number;
   totalRounds: number;
   fixtureCount: number;
   gamesPerDay: number | null;

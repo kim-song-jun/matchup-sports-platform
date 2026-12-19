@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">팀밋</string>
     <string name="notification_channel_general">팀밋 알림</string>
+    <string name="notification_channel_schedule">응답 대기·일정</string>
+    <string name="notification_channel_schedule_description">응답 마감이 가까운 일정과 곧 시작하는 일정을 알림창과 잠금화면에 보여줘요</string>
     <string name="notification_channel_live">경기 실시간</string>
     <string name="notification_channel_live_description">진행 중인 내 팀 경기의 점수와 시간을 알림창과 잠금화면에 보여줘요</string>
     <string name="notification_channel_general_description">경기, 팀, 문의와 서비스 활동 알림</string>

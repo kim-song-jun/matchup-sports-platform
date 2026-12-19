@@ -697,6 +697,7 @@ describe('AccountRecoveryClient', () => {
       expect(screen.getByText('이메일로 인증번호를 보내 드려요. 이 번호로 찾은 계정의 이메일이어야 해요.')).toBeVisible();
       enterMailbox('Owner@Example.com');
       expect(screen.getByRole('heading', { name: '인증번호를 입력해 주세요' })).toBeVisible();
+      expect(screen.getByRole('heading', { name: '인증번호를 입력해 주세요' }).parentElement).toHaveClass('tm-signup-hero-title-only');
       expect(hooks.emailCardEmail).toBe('owner@example.com');
       expect(hooks.emailCardSubmitLabel).toBe('인증하고 보기');
       fireEvent.click(screen.getByRole('button', { name: '__stub_email_verify__' }));

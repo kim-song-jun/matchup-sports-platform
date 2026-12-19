@@ -269,11 +269,8 @@ describe('getTournamentVenuePrepItems', () => {
     expect(getTournamentVenuePrepItems({ venue: '청라' })).toEqual([]);
   });
 
-  it('venue 없음 + 공지 없음(edge case): 기존 운영진 공지 확인 폴백을 유지한다', () => {
-    const items = getTournamentVenuePrepItems({});
-
-    expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ key: 'parking', label: '주차', status: 'operator_update', actionLabel: null, href: null });
+  it('venue 없음 + 공지 없음(edge case): 채울 내용이 없으니 행을 만들지 않는다', () => {
+    expect(getTournamentVenuePrepItems({})).toEqual([]);
   });
 
   it('venue 없음 + 공지 있음(edge case): 기존처럼 공지 링크로 폴백한다', () => {
@@ -787,7 +784,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
     expect(screen.getByText('대회 진행 방식')).toBeInTheDocument();
-    expect(screen.getByText('참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByText('모든 팀이 서로 맞붙어요.')).toBeInTheDocument();
     expect(screen.queryByText(/시즌 주차 수/)).not.toBeInTheDocument();
   });
 
@@ -803,7 +800,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
 
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
-    expect(screen.getByText('참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.')).toBeInTheDocument();
+    expect(screen.getByText('모든 팀이 서로 맞붙어요.')).toBeInTheDocument();
     expect(screen.queryByText('결선 진출')).not.toBeInTheDocument();
     expect(screen.getByText('시즌 종료')).toBeInTheDocument();
     expect(screen.queryByText(/최종 순위에 따라 상금/)).not.toBeInTheDocument();
@@ -830,7 +827,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     // 그 섹션은 서버 조회 완료 전에는 아무것도 렌더하지 않으므로(레이아웃 흔들림 방지),
     // 여기서는 옛 안내 문구가 더 이상 나오지 않는 것을 확인한다.
     // 다른 format(group_knockout 등)에서는 StandingsMovedNotice가 그대로 유지된다.
-    expect(screen.queryByText('실시간 순위표는 대진표에서 확인하세요')).not.toBeInTheDocument();
+    expect(screen.queryByText('실시간 순위표 보기')).not.toBeInTheDocument();
     // **대회용 문구를 쓰지 않는다.** "대회 시작 전에 대진표가 공개돼요" 는 진행 중인 리그
     // 시즌에 뜨면 틀린 말이다 — 리그에는 "대진표 공개" 라는 사건이 없고 "대진 확정" 이
     // 있다. 문구는 리그 일정 목록이 같은 상황에 쓰는 것을 그대로 가져왔다.
@@ -839,7 +836,7 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
     expect(screen.getByText('대진이 확정되면 경기 일정이 여기에 나타나요.')).toBeInTheDocument();
   });
 
-  it('shows a pre-created pending knockout bracket before the group stage finishes', () => {
+  it('links to the bracket without rendering the pending knockout bracket inline', () => {
     const group = makeGroup({ id: 'group-a', phase: 'group' });
     const tournament = makeTournament({
       id: 't1',
@@ -854,8 +851,8 @@ describe('TournamentDetailView — completed vs non-completed section rendering'
 
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
-    expect(screen.getByText('결선 대진표')).toBeInTheDocument();
-    expect(screen.getAllByText('미정').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('결선 대진표')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: '진행 중인 대회 보기' })[0]).toHaveAttribute('href', '/tournaments/t1/bracket');
   });
 
   it('explains the current team application, payment, and roster flow', () => {
@@ -1403,10 +1400,8 @@ describe('FixtureCard — 진행 상태 배지', () => {
   // 중복해서 단언하지 않는다. 이 결함의 범위는 **진행 상태 배지**뿐이다.
 });
 
-// W9-V2 — "조별 일정" 은 조로 묶지 않고 한 줄로 흐르는데 카드가 "조별리그 2라운드" 만 써서
-// A조·B조 경기를 가를 수 없었고, 같은 경기가 경기 상세에서는 "A조 2차" 로 불렸다.
-describe('TournamentDetailView — 조별 일정의 경기 이름', () => {
-  it('카드마다 그 경기의 조 이름을 라운드 앞에 붙인다', () => {
+describe('TournamentDetailView — 진행 중 대회의 조별 일정', () => {
+  it('공식 결과가 있는 경기의 일정과 결과 안내를 상세 본문에 표시하지 않는다', () => {
     const groupA = makeGroup({ id: 'group-a', phase: 'group', name: 'A조' });
     const groupB = makeGroup({ id: 'group-b', phase: 'group', name: 'B조' });
     const tournament = makeTournament({
@@ -1415,16 +1410,17 @@ describe('TournamentDetailView — 조별 일정의 경기 이름', () => {
       format: 'group_knockout',
       groups: [groupA, groupB],
       fixtures: [
-        makeFixture({ id: 'a-2', groupId: 'group-a', round: 'league_r2', fixtureNumber: 3, legNumber: 2 }),
+        makeFixture({ id: 'a-2', groupId: 'group-a', round: 'league_r2', fixtureNumber: 3, legNumber: 2, status: 'completed', result: makeFixtureResult() }),
         makeFixture({ id: 'b-2', groupId: 'group-b', round: 'league_r2', fixtureNumber: 4, legNumber: 2 }),
       ],
     });
 
     render(createElement(TournamentDetailView, { tournament, myRegistration: null }));
 
-    expect(screen.getByText('A조 · 조별리그 2라운드')).toBeInTheDocument();
-    expect(screen.getByText('B조 · 조별리그 2라운드')).toBeInTheDocument();
-    expect(screen.queryByText(/2차/)).not.toBeInTheDocument();
+    expect(screen.queryByText('조별 일정')).not.toBeInTheDocument();
+    expect(screen.queryByText('대회 현황')).not.toBeInTheDocument();
+    expect(screen.queryByText('A조 · 조별리그 2라운드')).not.toBeInTheDocument();
+    expect(screen.queryByText('종료된 경기 결과가 일정과 대진표에 반영됐어요.')).not.toBeInTheDocument();
   });
 });
 

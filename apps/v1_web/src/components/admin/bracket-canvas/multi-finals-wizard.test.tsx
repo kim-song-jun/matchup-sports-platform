@@ -5,6 +5,7 @@ import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MultiFinalsWizard } from './multi-finals-wizard';
 import type { MultiFinalView } from '@/hooks/use-multi-finals';
+import { v1Keys } from '@/lib/query-keys';
 
 const base = '*/api/v1/admin/tournaments/t-1/bracket/multi-finals';
 const success = (data: unknown) => HttpResponse.json({ status: 'success', data });
@@ -38,7 +39,7 @@ describe('N개 토너먼트 단계형 설정과 실제 API payload', () => {
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(await screen.findByRole('button', { name: '대진 미리보기' }));
     await screen.findByText('결선 대진 미리보기');
-    expect(submitted?.groups.map(g => g.registrationIds)).toEqual([['reg-0'], ['reg-1']]);
+    expect(submitted?.groups.map(g => g.registrationIds)).toEqual([['reg-0'], [null, 'reg-1']]);
   });
   it('자동 배정은 확정 팀을 중복 없이 채우며 남은 자리는 미정으로 둔다', async () => {
     server.use(http.get(base, () => success({ revision: 0, groups: [], finals: [], registrations, generated: false })));
@@ -85,11 +86,18 @@ describe('N개 토너먼트 단계형 설정과 실제 API payload', () => {
     expect(resetInput).toEqual({ expectedRevision: 1, confirmationText: '초기화한다' }); expect(updateInput).toBeUndefined(); expect(props.onApplied).not.toHaveBeenCalled();
     expect(screen.getByRole('combobox', { name: 'A조 1번 팀' })).toHaveValue('reg-0');
     fireEvent.change(capacity, { target: { value: '3' } });
+    expect(screen.getByRole('combobox', { name: 'A조 1번 팀' })).toHaveValue('reg-0');
     fireEvent.change(screen.getByRole('combobox', { name: 'A조 1번 팀' }), { target: { value: 'reg-2' } });
+    fireEvent.click(screen.getByRole('button', { name: '예선 조 추가' }));
+    expect(screen.getByRole('textbox', { name: '2번째 조 이름' })).toHaveValue('B조');
+    fireEvent.click(screen.getByRole('button', { name: '예선 조 추가' }));
+    expect(screen.getByRole('textbox', { name: '3번째 조 이름' })).toHaveValue('C조');
+    fireEvent.click(screen.getAllByRole('button', { name: '조 삭제' })[2]);
+    fireEvent.click(screen.getAllByRole('button', { name: '조 삭제' })[1]);
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(await screen.findByRole('button', { name: '대진 미리보기' }));
     await screen.findByText('결선 대진 미리보기');
-    expect(updateInput).toEqual(expect.objectContaining({ expectedRevision: 2, groups: [expect.objectContaining({ capacity: 3, registrationIds: ['reg-2'] })], finals: [expect.objectContaining({ rules: [{ groupId: '0', rank: 1 }, { groupId: '0', rank: 2 }] })] }));
+    expect(updateInput).toEqual(expect.objectContaining({ expectedRevision: 2, groups: [expect.objectContaining({ capacity: 3, registrationIds: ['reg-2', 'reg-1'] })], finals: [expect.objectContaining({ rules: [{ groupId: '0', rank: 1 }, { groupId: '0', rank: 2 }] })] }));
   });
   it('초기화 API가 거절하면 오류를 표시하고 저장된 편성을 잠근 채 유지한다', async () => {
     server.use(http.get(base, () => success({ ...savedView(), preliminaryFixtureCount: 6 })), http.post(`${base}/reset`, () => HttpResponse.json({ status: 'error', statusCode: 409, code: 'BRACKET_LOCKED', message: '결과가 있는 경기는 초기화할 수 없어요.' }, { status: 409 })));
@@ -136,6 +144,17 @@ describe('N개 토너먼트 단계형 설정과 실제 API payload', () => {
     fail = false; fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     await screen.findByText('예선 조 편성');
   });
+
+  it('대회 정원(teamCount=16)에 맞춰 4개 조로 초기화하고 확정팀이 없으면 빈 자리 팀 선택 셀렉트를 접는다', async () => {
+    server.use(http.get(base, () => success({ revision: 0, groups: [], finals: [], registrations: [], generated: false })));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    client.setQueryData(v1Keys.adminTournament('t-1'), { id: 't-1', teamCount: 16 });
+    render(<QueryClientProvider client={client}><MultiFinalsWizard tournamentId="t-1" mode="create" open onClose={vi.fn()} onApplied={vi.fn()} /></QueryClientProvider>);
+    expect(await screen.findByRole('textbox', { name: '4번째 조 이름' })).toHaveValue('D조');
+    expect(screen.getByRole('spinbutton', { name: '4번째 조 팀 수' })).toHaveValue(4);
+    expect(screen.queryByRole('combobox', { name: 'A조 1번 팀' })).not.toBeInTheDocument();
+    expect(screen.getByText(/확정 참가팀이 없어 A조 4자리를 빈 자리\(미정\)로 만들어요/)).toBeInTheDocument();
+  });
 });
 
 it('토너먼트 배정 규칙은 예선 편성 단계 없이 독립 진입한다', async () => {
@@ -170,8 +189,37 @@ it('순위 목적지 수정은 확정 명단을 비우지 않고 규칙만 저�
   expect(submitted?.finals[0].id).toBe(view.finals[0].id);
 });
 
+describe('마법사 안내 문구', () => {
+  it('예선 편성은 빈 자리를 나중에 채울 수 있다는 것만 말하고, 다음 단계 안내는 저장 결과만 말한다', async () => {
+    server.use(http.get(base, () => success({ revision: 0, groups: [], finals: [], registrations, generated: false })));
+    show('create');
+    await screen.findByRole('button', { name: '참가팀 자동 배정' });
+    expect(screen.getByText('빈 자리는 만든 뒤에도 채울 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/조별리그로 진행해요/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    await screen.findByRole('textbox', { name: '토너먼트 1 이름' });
+    expect(screen.getByText('다음으로 가면 예선 대진과 기본 규칙이 저장돼요.')).toBeInTheDocument();
+    expect(screen.queryByText(/순위별 목적지를 설정해 주세요/)).not.toBeInTheDocument();
+  });
+  it('순위별 목적지 화면은 바꿔도 남는 것과 다시 확정할 곳만 안내한다', async () => {
+    server.use(http.get(base, () => success(savedView())));
+    show('rules');
+    await screen.findByRole('combobox', { name: 'A조 1위 진출 토너먼트' });
+    expect(screen.getByText('이미 확정한 팀은 그대로예요. 새 추천은 「진출팀 배정」에서 다시 확정해요.')).toBeInTheDocument();
+    expect(screen.queryByText(/몇 위를 어느 토너먼트로 보낼지/)).not.toBeInTheDocument();
+  });
+  it('대진 초기화 확인 창은 지워지는 것과 남는 것을 말하고, 시작한 경기 제한은 서버 오류가 알린다', async () => {
+    server.use(http.get(base, () => success({ ...savedView(), preliminaryFixtureCount: 6 })));
+    show('create');
+    fireEvent.click(await screen.findByRole('button', { name: '대진 초기화' }));
+    const confirmation = await screen.findByRole('dialog', { name: '대진 초기화' });
+    expect(confirmation).toHaveTextContent('참가 신청, 예선 조 설정과 팀 선택, 토너먼트 규칙은 유지해요. 초기화할까요?');
+    expect(confirmation).not.toHaveTextContent('초기화할 수 없어요');
+  });
+});
+
 describe('규칙 화면의 시드 번호', () => {
-  const caption = '저장하면 순위가 높은 팀부터 시드를 받아요. 같은 순위끼리는 조 순서대로예요(임시 기본값). 진출팀 배정 화면에서 바꿀 수 있어요.';
+  const caption = '순위가 높은 팀부터 시드를 받아요. 「진출팀 배정」에서 바꿀 수 있어요.';
   const groupNames = ['A', 'B', 'C', 'D'];
   const viewWith = (groupCount: number, capacity: number): MultiFinalView => ({
     revision: 1, generated: true, fixtureCount: 3, registrations,

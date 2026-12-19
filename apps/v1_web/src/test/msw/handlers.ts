@@ -1,6 +1,7 @@
 import { adminEntityOperationsHandlers } from './admin-entity-operations-handlers';
 import { scheduleTimeHandlers } from './schedule-time-handlers';
 import { adminPushHistoryMswHandlers } from './admin-push-history-handlers';
+import { adminMetricsMswHandlers } from './admin-metrics-handlers';
 import { memberBracketPreviewMswHandlers } from './member-bracket-preview-handlers';
 import { namedFinalsMsw } from './named-finals-handlers';
 import { http, HttpResponse } from 'msw';
@@ -369,6 +370,9 @@ async function findAccountByRecoveryPhone(request: Request) {
   });
 }
 
+/** 푸시 열람은 처음 한 번만 남는다 — 서버처럼 두 번째 호출은 첫 시각을 돌려준다. */
+const notificationPushOpenedAt = new Map<string, string>();
+
 function notFound(message: string) {
   return HttpResponse.json(
     {
@@ -499,6 +503,7 @@ function teamDetail(teamId: string) {
     status: 'active',
     visibility: 'public',
     membersVisibilityEnabled: false,
+    recordsVisibilityEnabled: true,
     canViewMembers: false,
     version: '2026-05-18T00:00:00.000Z',
     sport: team.sport ?? { sportId: 'sport-badminton', name: team.sportName },
@@ -559,7 +564,7 @@ let v1ScheduleFixture = {
   timezone: 'Asia/Seoul',
   capacity: 16 as number | null,
   rsvpDeadlineAt: '2026-05-23T15:00:00.000Z' as string | null,
-  visibility: 'TEAM' as 'TEAM' | 'MEMBERS' | 'PUBLIC',
+  visibility: 'TEAM' as 'TEAM' | 'MEMBERS' | 'PUBLIC' | 'PRIVATE',
   state: 'SCHEDULED' as 'SCHEDULED' | 'CANCELLED' | 'COMPLETED',
   version: 1,
   teamMatchId: null as string | null,
@@ -813,6 +818,12 @@ const v1CompetitionFixturePlaces: Array<{ fixtureId: string; tournamentId: strin
   place: { name: '서울 풋살파크', address: '서울' as string | null, latitude: null, longitude: null, provider: null, providerPlaceId: null } }];
 
 export const v1MswHandlers = [
+  http.put(`${api}/admin/tournaments/:tournamentId/bracket/workbook/group-ranks`, () => HttpResponse.json({
+    status: 'error', code: 'BRACKET_WORKBOOK_REQUIRES_REAL_API', message: '조별 진출권 저장은 실제 API 연결에서 사용할 수 있어요.',
+  }, { status: 503 })),
+  ...['bracket/workbook', 'stages/workbook/preview'].map(path => http.post(`${api}/admin/tournaments/:tournamentId/${path}`, () => HttpResponse.json({
+    status: 'error', code: 'BRACKET_WORKBOOK_REQUIRES_REAL_API', message: '대진 생성과 단계 검증은 실제 API 연결에서 사용할 수 있어요.',
+  }, { status: 503 }))),
   http.get(`${api}/admin/tournaments/:tournamentId/bracket/reset-preview`, () => HttpResponse.json({
     status: 'error', code: 'BRACKET_RESET_REQUIRES_REAL_API', message: '대진 초기화는 실제 API 연결에서만 사용할 수 있어요.',
   }, { status: 503 })),
@@ -820,6 +831,7 @@ export const v1MswHandlers = [
     status: 'error', code: 'BRACKET_RESET_REQUIRES_REAL_API', message: '대진 초기화는 실제 API 연결에서만 사용할 수 있어요.',
   }, { status: 503 })),
   ...adminPushHistoryMswHandlers,
+  ...adminMetricsMswHandlers,
   ...namedFinalsMsw.handlers,
   ...scheduleTimeHandlers,
   http.get(`${api}/admin/tournaments/:tournamentId/bracket/template/capabilities`, () => ok({ flexibleEnabled: false, schemaVersion: 2, sixTeamEligible: false })),
@@ -991,6 +1003,8 @@ export const v1MswHandlers = [
     return ok(pageWithCounts(request, teams, teamsIgnoringSport));
   }),
   http.get(`${api}/teams/name-availability`, () => ok({ available: true })),
+  // 팀원 모집 중 팀 목록 — 기본은 비어 있다(모집 화면 테스트가 덮어쓴다). '/teams/:teamId' 보다 앞에 둔다.
+  http.get(`${api}/teams/recruiting`, () => ok({ items: [], pageInfo: { nextCursor: null, hasNext: false, totalCount: 0 } })),
   http.get(`${api}/teams/:teamId`, ({ params }) => ok(teamDetail(String(params.teamId)))),
   http.get(`${api}/teams/:teamId/competition-entries`, ({ params }) =>
     ok({ ...v1TeamCompetitionEntriesFixture, teamId: String(params.teamId) })),
@@ -1162,10 +1176,6 @@ export const v1MswHandlers = [
       status: 'active',
     });
   }),
-  http.post(`${api}/chat/rooms/:roomId/leave`, ({ params }) => {
-    v1ChatRoomsFixture.items = v1ChatRoomsFixture.items.filter((item) => item.roomId !== params.roomId);
-    return ok({ roomId: params.roomId, status: 'left' });
-  }),
   http.get(`${api}/notifications`, () => ok(v1NotificationsFixture)),
   http.get(`${api}/reviews`, ({ request }) => {
     const tab = new URL(request.url).searchParams.get('tab');
@@ -1192,6 +1202,18 @@ export const v1MswHandlers = [
     }
     return ok({ notificationId: params.notificationId, status: 'read', readAt });
   }),
+  http.post(`${api}/notifications/:notificationId/opened`, ({ params }) => {
+    const notification = v1NotificationsFixture.items.find((item) => item.notificationId === params.notificationId);
+    if (!notification) return notFound('Notification was not found');
+    const openedAt = notificationPushOpenedAt.get(notification.notificationId) ?? new Date().toISOString();
+    notificationPushOpenedAt.set(notification.notificationId, openedAt);
+    if (notification.status !== 'read') {
+      notification.status = 'read';
+      notification.readAt = openedAt;
+      v1NotificationsFixture.unreadCount = v1NotificationsFixture.items.filter((item) => item.status !== 'read').length;
+    }
+    return ok({ notificationId: notification.notificationId, type: notification.type, pushOpenedAt: openedAt, readAt: notification.readAt ?? openedAt });
+  }),
   http.post(`${api}/notifications/read-all`, () => {
     const readAt = new Date().toISOString();
     const updatedCount = v1NotificationsFixture.items.filter((item) => item.status !== 'read').length;
@@ -1205,6 +1227,17 @@ export const v1MswHandlers = [
   http.get(`${api}/notification-preferences`, () => ok(v1SettingsFixture.notifications)),
   http.get(`${api}/me/profile`, () => ok(v1ProfileFixture)),
   http.get(`${api}/me/settings`, () => ok(v1SettingsFixture)),
+  http.put(`${api}/me/marketing-consent`, async ({ request }) => {
+    const { enabled } = (await request.json()) as { enabled: boolean };
+    const processedAt = '2026-12-19T05:35:00.000Z';
+    return ok({
+      marketingEnabled: enabled,
+      consentedAt: enabled ? processedAt : null,
+      source: enabled ? 'settings' : null,
+      nextReconfirmDueAt: enabled ? '2028-12-18T15:00:00.000Z' : null,
+      processedAt,
+    });
+  }),
   http.get(`${api}/admin/overview`, () => ok(v1AdminOverviewFixture)),
   http.get(`${api}/admin/action-logs`, () => ok(v1AdminLogsFixture)),
   http.get(api + '/admin/popups', ({ request }) => {
@@ -1468,7 +1501,8 @@ export const v1MswHandlers = [
 
   // ── Team schedules (Task 12/13) ───────────────────────────────────────────
   http.get(`${api}/teams/:teamId/schedules`, ({ params }) => {
-    const items = params.teamId === v1ScheduleFixture.teamId ? [scheduleSummary()] : [];
+    // 서버처럼 각 줄에 내 참석 응답을 싣는다(`/me/schedule` 과 같은 값).
+    const items = params.teamId === v1ScheduleFixture.teamId ? [{ ...scheduleSummary(), myAttendanceStatus: v1MyAttendance.status }] : [];
     return ok({ items, nextCursor: null });
   }),
   http.get(`${api}/teams/:teamId/schedules/:scheduleId`, () => ok(scheduleDetail())),

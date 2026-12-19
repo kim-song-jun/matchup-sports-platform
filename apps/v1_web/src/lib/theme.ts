@@ -1,3 +1,5 @@
+import { SCOREBOARD_PATH_PATTERN } from './scoreboard-route';
+
 /**
  * 화면 테마 선호도. 기본값은 항상 light — OS의 prefers-color-scheme을 자동으로
  * 따라가지 않는다(제품 요구사항). 'system'을 명시적으로 선택했을 때만 OS 설정에
@@ -26,5 +28,6 @@ export function resolveEffectiveTheme(preference: ThemePreference, prefersDarkOS
  * app/layout.tsx의 <head>에 인라인으로 삽입한다 — 외부 입력을 전혀 참조하지 않는
  * 상수 문자열이라 dangerouslySetInnerHTML로 넣어도 XSS 위험이 없다.
  * localStorage 접근이 막힌 환경(프라이빗 모드 등)에서도 안전하도록 try/catch로 감싼다.
+ * 전광판 경로는 저장된 선호도를 읽지 않고 주소의 theme 값으로만 정한다(theme=light 일 때만 라이트).
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var k='${THEME_STORAGE_KEY}';var v=localStorage.getItem(k);var p=(v==='light'||v==='dark'||v==='system')?v:'${DEFAULT_THEME_PREFERENCE}';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d)document.documentElement.classList.add('dark');}catch(e){}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var d;if(/${SCOREBOARD_PATH_PATTERN.source}/.test(location.pathname)){d=new URLSearchParams(location.search).get('theme')!=='light';}else{var k='${THEME_STORAGE_KEY}';var v=localStorage.getItem(k);var p=(v==='light'||v==='dark'||v==='system')?v:'${DEFAULT_THEME_PREFERENCE}';d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);}if(d)document.documentElement.classList.add('dark');}catch(e){}})();`;

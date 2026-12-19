@@ -32,12 +32,13 @@ final class LiveActivityUITests: XCTestCase {
         attach(app.screenshot(), name: "activity-system-sample-started")
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        Thread.sleep(forTimeInterval: 1) // Let the home-transition animation finish before capturing the system island.
+        Thread.sleep(forTimeInterval: 3) // Let the home-transition animation finish before capturing the system island.
         attach(springboard.screenshot(), name: "activity-system-compact")
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).press(forDuration: 1)
         Thread.sleep(forTimeInterval: 1)
         attach(springboard.screenshot(), name: "activity-system-expanded")
         app.activate()
+        Thread.sleep(forTimeInterval: 2) // 펼친 아일랜드가 닫히기 전에 누르면 탭이 먹지 않는다.
         let update = app.buttons["update-activity-sample"]
         if !update.isHittable { app.scrollViews.firstMatch.swipeUp() }
         update.tap()

@@ -32,7 +32,7 @@ export function SoloOwnerCard({ onInvite, dissolveHref }: { onInvite: () => void
         <h3 className="tm-text-label" style={{ margin: 0 }}>혼자 남은 팀이에요</h3>
       </div>
       <p className="tm-text-caption" style={{ margin: '8px 0 0', lineHeight: 1.55 }}>
-        위임할 매니저가 없어서 팀 나가기는 쓸 수 없어요. 멤버를 초대해 팀을 이어가거나, 그만둘 거라면 팀을 해체할 수 있어요.
+        위임할 매니저가 없어 나갈 수 없어요. 팀을 해체하거나 멤버를 초대해 주세요.
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
         <button className="tm-btn tm-btn-md tm-btn-neutral tm-btn-block" type="button" onClick={onInvite}>

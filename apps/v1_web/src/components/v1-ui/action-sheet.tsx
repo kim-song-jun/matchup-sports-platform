@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { closeOverlayThenNavigate, overlayLinkClick } from '@/lib/overlay-history';
 import { useModalA11y } from './use-modal-a11y';
+import { useScrollEdges } from './use-scroll-edges';
 
 interface ActionSheetActionBase {
   readonly key: string;
@@ -79,6 +80,8 @@ export function ActionSheet({ open, title, subtitle, header, actions, onClose }:
   const titleId = useId();
   const pathname = usePathname();
   const { dialogRef, onBackdropClick } = useModalA11y<HTMLElement, HTMLDivElement>({ open, onClose });
+  // 항목이 제목 밑으로 스크롤됐을 때만 목록 위에 선을 긋는다(쉬는 동안은 선 없이 한 면).
+  const { ref: listRef, scrolled } = useScrollEdges<HTMLUListElement>();
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -118,7 +121,11 @@ export function ActionSheet({ open, title, subtitle, header, actions, onClose }:
           <p className="mb-3 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{subtitle}</p>
         ) : null}
         {header ? <div className="mb-3">{header}</div> : null}
-        <ul className="flex flex-col gap-2 overflow-y-auto">
+        <ul
+          ref={listRef}
+          className="flex flex-col gap-2 overflow-y-auto overscroll-contain border-t"
+          style={{ borderTopColor: scrolled ? 'var(--border)' : 'transparent' }}
+        >
           {actions.map((action, index) => (
             <li key={action.key}>
               {action.groupLabel && action.groupLabel !== actions[index - 1]?.groupLabel ? (

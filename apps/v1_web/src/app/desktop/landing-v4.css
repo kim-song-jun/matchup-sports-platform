@@ -1734,11 +1734,6 @@
 
 /* 마키 — 기본(모션 꺼짐)은 손으로 넘기는 가로 목록이고, 복제 카드는 숨긴다 */
 .tm-landing-v4-mq-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 16px;
   margin-top: 64px;
   margin-bottom: 16px;
 }
@@ -1749,13 +1744,6 @@
   font-weight: 800;
   letter-spacing: -0.03em;
   color: var(--static-white);
-}
-
-.tm-landing-v4-mq-hint {
-  display: none;
-  margin: 0;
-  font-size: var(--font-size-body-sm);
-  color: var(--overlay-white-70);
 }
 
 .tm-landing-v4-mq {
@@ -1885,10 +1873,6 @@
     animation-timeline: view();
     animation-range: cover 0% cover 100%;
   }
-}
-
-.tm-landing-v4[data-motion='on']:not([data-paused='true']) .tm-landing-v4-mq-hint {
-  display: block;
 }
 
 .tm-landing-v4[data-motion='on']:not([data-paused='true']) .tm-landing-v4-mq[data-flow='true'] {

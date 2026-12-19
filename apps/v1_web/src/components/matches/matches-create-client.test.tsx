@@ -1,8 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { trackEvent } from '@/lib/analytics';
 import { readExpiringDraft, writeExpiringDraft } from '@/lib/expiring-draft';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
@@ -63,7 +66,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-vi.mock('@/components/v1-ui/confirm-modal', () => ({
+vi.mock('@/components/v1-ui/confirm-modal', async () => ({
+  ...(await vi.importActual<typeof import('@/components/v1-ui/confirm-modal')>('@/components/v1-ui/confirm-modal')),
   useConfirm: () => ({ confirm: confirmMock, ConfirmModal: null }),
 }));
 
@@ -99,9 +103,9 @@ vi.mock('@/hooks/use-v1-api', async () => {
       refetch: matchEditRefetch,
     }),
     useV1UpdateMatch: (matchId: string) => realTimeConsumer.enabled ? actual.useV1UpdateMatch(matchId) : ({ mutate: updateMatchMutate, isPending: false }),
-    useV1CancelMatch: () => ({ mutate: cancelMatchMutate, isPending: false }),
-    useV1CloseMatch: () => ({ mutate: closeMatchMutate, isPending: false }),
-    useV1ReopenMatch: () => ({ mutate: reopenMatchMutate, isPending: false }),
+    useV1CancelMatch: (matchId: string) => realTimeConsumer.enabled ? actual.useV1CancelMatch(matchId) : ({ mutate: cancelMatchMutate, isPending: false }),
+    useV1CloseMatch: (matchId: string) => realTimeConsumer.enabled ? actual.useV1CloseMatch(matchId) : ({ mutate: closeMatchMutate, isPending: false }),
+    useV1ReopenMatch: (matchId: string) => realTimeConsumer.enabled ? actual.useV1ReopenMatch(matchId) : ({ mutate: reopenMatchMutate, isPending: false }),
   };
 });
 
@@ -274,6 +278,7 @@ describe('개인 매치 종료 시간 — 실제 화면과 API 제출 계약', (
         { id: 'region-gangnam', code: 'gangnam', name: '강남구', parentId: 'region-seoul', level: 2 },
       ] },
     ] })),
+    http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
     http.get(`${apiBase}/matches/me/recent-venues`, () => HttpResponse.json({ data: { items: [] } })),
     http.get(`${apiBase}/public/integrations/kakao-maps-key`, () => HttpResponse.json({ data: { kakaoMapsJsKey: null } })),
     http.get(`${apiBase}/places/search`, () => HttpResponse.json({ data: { items: v1PlaceSearchFixture.items, hasMore: false } })),
@@ -603,6 +608,130 @@ describe('개인 매치 종료 시간 — 실제 화면과 API 제출 계약', (
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
 
     expect(screen.getByRole('textbox', { name: '장소' })).toHaveValue('한강 풋살장');
+  });
+
+  describe('휴대폰 인증·활동 정보 게이트', () => {
+    const gates = [
+      { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요' },
+      { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요' },
+    ];
+    const gateBody = (code: string, message: string, details: unknown) => HttpResponse.json({ status: 'error', statusCode: 403, code, message, details }, { status: 403 });
+    const serverError = () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.' }, { status: 500 });
+    const withGateModals = (element: ReactElement) => render(
+      <QueryClientProvider client={queryClient}>
+        {element}
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </QueryClientProvider>,
+    );
+    const EDIT = `${apiBase}/matches/match-edit-1`;
+
+    // 안내 창이 열린 동안 뒤 화면은 접근성 트리에서 빠지므로 hidden 까지 포함해 찾는다.
+    const control = (name: string) => screen.getByRole('button', { name, hidden: true });
+
+    async function openEditConfirmStep() {
+      withGateModals(<MatchEditPageClient matchId="match-edit-1" />);
+      await screen.findByRole('button', { name: '다음' });
+      fireEvent.click(screen.getByRole('button', { name: '다음' }));
+      await waitFor(() => expect(screen.getByLabelText('제목')).toHaveValue('수정 중인 매치'));
+      fireEvent.click(screen.getByRole('button', { name: '다음' }));
+      fireEvent.click(screen.getByRole('button', { name: '다음' }));
+    }
+
+    const editActions = [
+      { name: '변경사항 저장', method: 'patch' as const, url: EDIT, fallback: '매치를 수정하지 못했어요. 다시 시도해 주세요.', closed: false },
+      { name: '매치 취소', method: 'post' as const, url: `${EDIT}/cancel`, fallback: '매치를 취소하지 못했어요. 다시 시도해 주세요.', closed: false },
+      { name: '모집 마감', method: 'post' as const, url: `${EDIT}/close`, fallback: '모집을 마감하지 못했어요. 다시 시도해 주세요.', closed: false },
+      { name: '모집 다시 열기', method: 'post' as const, url: `${EDIT}/reopen`, fallback: '모집을 다시 열지 못했어요. 다시 시도해 주세요.', closed: true },
+    ];
+
+    function prepareEdit(closed: boolean) {
+      confirmMock.mockResolvedValue(true);
+      if (closed) {
+        server.use(http.get(`${EDIT}/edit`, () => HttpResponse.json({ data: {
+          ...matchEditData, status: 'closed', form: { ...matchEditData.form, startsAt: editStartAt, endsAt: editEndAt },
+        } })));
+      }
+    }
+
+    it.each(gates)('만들기가 $code 에 막히면 안내 창만 뜨고 「저장할 수 없어요」 카드는 그리지 않는다', async ({ code, message, details, modalTitle }) => {
+      let attempts = 0;
+      server.use(http.post(`${apiBase}/matches`, () => { attempts += 1; return gateBody(code, message, details); }));
+      seedDraft('11:00');
+      withGateModals(<MatchCreatePageClient step="confirm" />);
+      await screen.findByText('서울 강남구');
+      fireEvent.click(screen.getByRole('button', { name: '매치 만들기' }));
+
+      expect(await screen.findByText(modalTitle)).toBeInTheDocument();
+      await waitFor(() => expect(control('매치 만들기')).toBeEnabled());
+      expect(attempts).toBe(1);
+      expect(screen.queryByText(message)).not.toBeInTheDocument();
+      expect(screen.queryByText('저장할 수 없어요')).not.toBeInTheDocument();
+      expect(screen.queryByText('매치를 만들지 못했어요. 다시 시도해 주세요.')).not.toBeInTheDocument();
+      expect(routerPush).not.toHaveBeenCalled();
+    });
+
+    it('만들기가 서버 500 으로 실패하면 안내 창 없이 서버 문구를 「저장할 수 없어요」 카드에 그린다', async () => {
+      server.use(http.post(`${apiBase}/matches`, serverError));
+      seedDraft('11:00');
+      withGateModals(<MatchCreatePageClient step="confirm" />);
+      await screen.findByText('서울 강남구');
+      fireEvent.click(screen.getByRole('button', { name: '매치 만들기' }));
+
+      expect(await screen.findByText('저장할 수 없어요')).toBeInTheDocument();
+      expect(screen.getByText('서버에서 문제가 생겼어요.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('만들기가 네트워크 실패하면 안내 창 없이 일반 실패 문구를 카드에 그린다', async () => {
+      server.use(http.post(`${apiBase}/matches`, () => HttpResponse.error()));
+      seedDraft('11:00');
+      withGateModals(<MatchCreatePageClient step="confirm" />);
+      await screen.findByText('서울 강남구');
+      fireEvent.click(screen.getByRole('button', { name: '매치 만들기' }));
+
+      expect(await screen.findByText('매치를 만들지 못했어요. 다시 시도해 주세요.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    describe.each(editActions)('수정 화면 — $name', ({ name, method, url, fallback, closed }) => {
+      it.each(gates)('$code 에 막히면 안내 창만 뜨고 「저장할 수 없어요」 카드는 그리지 않는다', async ({ code, message, details, modalTitle }) => {
+        let attempts = 0;
+        prepareEdit(closed);
+        server.use(http[method](url, () => { attempts += 1; return gateBody(code, message, details); }));
+        await openEditConfirmStep();
+        fireEvent.click(screen.getByRole('button', { name }));
+
+        expect(await screen.findByText(modalTitle)).toBeInTheDocument();
+        await waitFor(() => expect(control(name)).toBeEnabled());
+        expect(attempts).toBe(1);
+        expect(screen.queryByText(message)).not.toBeInTheDocument();
+        expect(screen.queryByText('저장할 수 없어요')).not.toBeInTheDocument();
+        expect(screen.queryByText(fallback)).not.toBeInTheDocument();
+        expect(routerPush).not.toHaveBeenCalled();
+      });
+
+      it('서버 500 은 안내 창 없이 서버 문구를 「저장할 수 없어요」 카드에 그린다', async () => {
+        prepareEdit(closed);
+        server.use(http[method](url, serverError));
+        await openEditConfirmStep();
+        fireEvent.click(screen.getByRole('button', { name }));
+
+        expect(await screen.findByText('저장할 수 없어요')).toBeInTheDocument();
+        expect(screen.getByText('서버에서 문제가 생겼어요.')).toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+
+      it('네트워크 실패는 안내 창 없이 일반 실패 문구를 카드에 그린다', async () => {
+        prepareEdit(closed);
+        server.use(http[method](url, () => HttpResponse.error()));
+        await openEditConfirmStep();
+        fireEvent.click(screen.getByRole('button', { name }));
+
+        expect(await screen.findByText(fallback)).toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+    });
   });
 });
 

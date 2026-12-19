@@ -18,6 +18,7 @@ const row = {
   | 'entryFee' | 'registrationCount' | 'venue'>;
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/tournaments',
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -69,6 +70,15 @@ describe('AdminTournamentsPage 실제 날짜 열 · MD-QA #27', () => {
     const table = within(screen.getByRole('table'));
     expect(table.getByRole('cell', { name: '10.12 01:24 ~ 10.12 09:24' })).toBeInTheDocument();
     expect(table.getByRole('cell', { name: '10.5 00:24' })).toBeInTheDocument();
+  });
+});
+
+describe('AdminTournamentsPage 머리', () => {
+  it('제목과 상태 필터가 말하는 것을 설명 줄로 되풀이하지 않는다', () => {
+    render(<AdminTournamentsPage />);
+
+    expect(screen.getByRole('heading', { name: '대회 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/필터링하고 관리해요/)).not.toBeInTheDocument();
   });
 });
 

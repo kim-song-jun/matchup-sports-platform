@@ -23,19 +23,34 @@ export function KickoffChecklist({ gameId, sides, onRosterError, disabled }: Kic
   // 조회가 실패하면 계속 엉뚱한 화면을 본다. 한 번 읽은 뒤의 재조회 실패는 마지막 값을 그대로 쓴다.
   if (probeTeamId !== null && probe.data === undefined) {
     return (
-      <section className="flex flex-col items-start gap-2" aria-label="킥오프 준비">
-        <p role={probe.isError ? 'alert' : 'status'} className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-          {probe.isError ? '킥오프 준비를 불러오지 못했어요.' : '킥오프 준비를 불러오는 중이에요…'}
-        </p>
+      <section className="flex flex-col gap-3" aria-label="킥오프 준비">
         {probe.isError ? (
-          <button
-            type="button"
-            onClick={() => void probe.refetch()}
-            className="min-h-[44px] rounded-lg border border-[var(--border)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
-            다시 불러오기
-          </button>
-        ) : null}
+          <div className="flex flex-col items-start gap-2 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
+            <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+              킥오프 준비를 불러오지 못했어요.
+            </p>
+            <button
+              type="button"
+              onClick={() => void probe.refetch()}
+              className="min-h-[44px] rounded-lg border border-[var(--border)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+            >
+              다시 불러오기
+            </button>
+          </div>
+        ) : (
+          <div role="status" aria-label="킥오프 준비를 불러오는 중이에요…" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {[0, 1].map((col) => (
+              <div key={col} className="flex flex-col gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4">
+                <div className="h-5 w-36 animate-pulse rounded bg-[var(--surface-soft)]" />
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {[0, 1, 2, 3].map((row) => (
+                    <div key={row} className="h-11 animate-pulse rounded-lg bg-[var(--surface-soft)]" />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     );
   }

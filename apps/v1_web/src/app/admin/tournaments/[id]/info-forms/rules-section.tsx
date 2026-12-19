@@ -15,7 +15,7 @@ import type { TournamentPeriodPhase } from '@/hooks/use-tournament-period-settin
 import { useV1AdminBracket, useV1AdminTournament, useV1LineupSizeOptions } from '@/hooks/use-v1-api';
 import { josa } from '@/lib/korean';
 import { saveStep } from '@/lib/sequential-save';
-import { DEFAULT_TEAM_FOUL_THRESHOLD, parseTeamFoulThresholdInput, resolveTeamFoulThreshold, TEAM_FOUL_THRESHOLD_ERROR } from '@/lib/team-foul-counter';
+import { DEFAULT_TEAM_FOUL_THRESHOLD, parseTeamFoulThresholdInput, resolveTeamFoulThreshold, TEAM_FOUL_THRESHOLD_ERROR, TEAM_FOUL_THRESHOLD_HINT } from '@/lib/team-foul-counter';
 import { TOURNAMENT_PERIOD_PHASES, tournamentPeriodPhaseShortLabel } from '@/lib/tournament-period-phases';
 import {
   DEFAULT_SIX_TEAM_DIRECT_FINAL_ORDER,
@@ -57,7 +57,7 @@ interface RulesDraft {
   yellowLimit: string;
   redSuspension: string;
   teamFoulThreshold: string;
-  /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지 — 구버전 응답(필드 없음)은 켜짐으로 읽는다. */
+  /** 진행 중인 경기의 팀 파울을 관전 화면에 보여줄지 — 기본값은 꺼짐(false). */
   showTeamFouls: boolean;
 }
 
@@ -71,7 +71,7 @@ const toDraft = (tournament: V1Tournament): RulesDraft => ({
   yellowLimit: numberText(tournament.yellowAccumulationLimit),
   redSuspension: numberText(tournament.redCardSuspensionMatches),
   teamFoulThreshold: numberText(tournament.teamFoulThreshold),
-  showTeamFouls: tournament.showTeamFouls ?? true,
+  showTeamFouls: tournament.showTeamFouls ?? false,
 });
 
 const noteCls = 'text-[length:var(--font-size-caption)] text-[var(--text-muted)]';
@@ -146,7 +146,7 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
       if (redSuspension !== (base.redCardSuspensionMatches ?? null)) changes.redCardSuspensionMatches = redSuspension;
       if (teamFoulThreshold !== (base.teamFoulThreshold ?? null)) changes.teamFoulThreshold = teamFoulThreshold;
       // 관전 화면 팀 파울 표시 — 바뀐 때만 보낸다. 팀 파울 기준처럼 대회가 시작된 뒤에도 바꿀 수 있다.
-      if (draft.showTeamFouls !== (base.showTeamFouls ?? true)) changes.showTeamFouls = draft.showTeamFouls;
+      if (draft.showTeamFouls !== (base.showTeamFouls ?? false)) changes.showTeamFouls = draft.showTeamFouls;
 
       const steps = periods.buildSteps(ctx.patchPeriods);
       if (Object.keys(changes).length > 0) {
@@ -318,7 +318,7 @@ function RulesForm({ base, disabled, ref, onDirtyChange, leaveLinkClick }: InfoS
             onChange={(value) => set('teamFoulThreshold', value)}
             disabled={disabled}
             placeholder={String(DEFAULT_TEAM_FOUL_THRESHOLD)}
-            hint={`한 팀의 파울이 이 개수에 이르면 경기 화면이 '다음부터 10m 프리킥'으로 예고하고, 넘으면 '10m 프리킥'으로 알려요. 비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개예요.`}
+            hint={`${TEAM_FOUL_THRESHOLD_HINT} 비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개예요.`}
             error={errorFor(ids.teamFoulThreshold)}
           />
           <TeamFoulPublicSwitch checked={draft.showTeamFouls} onChange={(checked) => set('showTeamFouls', checked)} disabled={disabled} />
@@ -396,6 +396,12 @@ export const rulesSection: InfoSectionDefinition = {
       value: `팀 파울 ${resolveTeamFoulThreshold(tournament.teamFoulThreshold)}개`,
       ...(tournament.teamFoulThreshold == null ? { badge: DEFAULT_BADGE } : {}),
       note: suspension.length > 0 ? `${suspension.join(' · ')} 출전정지` : '경고 누적·퇴장 출전정지는 정하지 않았어요.',
+    });
+    rows.push({
+      key: 'showTeamFouls',
+      label: '관전 화면 팀 파울',
+      value: tournament.showTeamFouls ? '보여줌' : '숨김',
+      ...(!tournament.showTeamFouls ? { badge: DEFAULT_BADGE } : {}),
     });
     return rows;
   },

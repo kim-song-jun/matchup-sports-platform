@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import { MapPin } from 'lucide-react';
+import { AdminButton } from '@/components/admin';
 import { PlacePicker } from '@/components/v1-ui/place-picker';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
@@ -9,11 +10,6 @@ import { useV1UpdateLeagueVenue } from '@/hooks/use-v1-api';
 import { extractErrorMessage } from '@/lib/error-message';
 import { placeFromView, toVenuePayload, type PlaceValue, PLACE_NAME_MAX_LENGTH } from '@/lib/place';
 import type { V1PlaceView } from '@/types/api';
-
-const OUTLINE_BUTTON =
-  'tm-text-body-sm inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-[var(--border-strong)] px-4 font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-const PRIMARY_BUTTON =
-  'tm-text-body-sm inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-[var(--blue500)] px-4 font-semibold text-white transition-colors hover:bg-[var(--blue600)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
 type Feedback = { kind: 'saved' } | { kind: 'error'; message: string } | null;
 
@@ -57,7 +53,7 @@ export function LeagueVenueControl({
   return (
     <section
       aria-labelledby={headingId}
-      className="mb-6 flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4"
+      className="mb-6 flex flex-col gap-3 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5"
     >
       <SectionTitle title="기본 장소" id={headingId} compact />
       <p className="tm-text-body-sm text-[var(--text-muted)]">
@@ -74,17 +70,17 @@ export function LeagueVenueControl({
             disabled={save.isPending}
           />
           <div className="flex gap-2">
-            <button
-              type="button"
-              className={PRIMARY_BUTTON}
+            <AdminButton
+              variant="primary"
+              size="sm"
               disabled={draft === null || save.isPending}
               onClick={() => draft && submit(toVenuePayload(draft))}
             >
               {save.isPending ? '저장 중…' : '저장'}
-            </button>
-            <button type="button" className={OUTLINE_BUTTON} disabled={save.isPending} onClick={() => setEditing(false)}>
+            </AdminButton>
+            <AdminButton variant="secondary" size="sm" disabled={save.isPending} onClick={() => setEditing(false)}>
               취소
-            </button>
+            </AdminButton>
           </div>
         </div>
       ) : (
@@ -104,18 +100,18 @@ export function LeagueVenueControl({
           </div>
           {canWrite ? (
             <div className="flex shrink-0 gap-2">
-              <button type="button" className={OUTLINE_BUTTON} disabled={save.isPending} onClick={startEditing}>
+              <AdminButton variant="secondary" size="sm" disabled={save.isPending} onClick={startEditing}>
                 {defaultPlace ? '바꾸기' : '장소 정하기'}
-              </button>
+              </AdminButton>
               {defaultPlace ? (
-                <button
-                  type="button"
-                  className={`${OUTLINE_BUTTON} text-[var(--text-muted)]`}
+                <AdminButton
+                  variant="ghost"
+                  size="sm"
                   disabled={save.isPending}
                   onClick={() => submit({ venue: null })}
                 >
                   지우기
-                </button>
+                </AdminButton>
               ) : null}
             </div>
           ) : null}

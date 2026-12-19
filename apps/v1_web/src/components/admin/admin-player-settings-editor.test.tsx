@@ -1,6 +1,7 @@
+import { transferableAbortController } from 'node:util';
 import { useV1AdminTournamentPlayers } from '@/hooks/use-v1-api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,10 +11,10 @@ import type { V1AdminTournamentPlayer } from '@/types/api';
 import { AdminPlayerSettingsEditor } from './admin-player-settings-editor';
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 
 const showToast = vi.fn();
+const clients: QueryClient[] = [];
 let player: V1AdminTournamentPlayer;
 let writes: unknown[];
 let failure: boolean;
@@ -31,10 +32,24 @@ function Harness({ canWrite = true }: { canWrite?: boolean }) {
 
 function mount(canWrite = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  clients.push(client);
   return { ...render(<QueryClientProvider client={client}><Harness canWrite={canWrite} /></QueryClientProvider>), client };
 }
 
+afterEach(() => {
+  cleanup();
+  clients.splice(0).forEach((client) => client.clear());
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
 beforeEach(() => {
+  // MSW의 Node Request에는 jsdom 대신 Node 호환 AbortSignal과 절대 base URL을 전달해요.
+  vi.stubGlobal('AbortController', function NativeAbortController() {
+    return transferableAbortController();
+  });
+  vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   writes = [];
   failure = false;
   showToast.mockClear();

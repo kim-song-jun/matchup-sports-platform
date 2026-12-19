@@ -13,6 +13,8 @@ export type LeagueStandingRow = {
   points: number;
   /** Stored rank decided only by the seeded draw; set by the admin finals assignment dialog only. */
   tied?: boolean;
+  /** Complete tie still waiting for an operator's reason; the stored order is not a rank yet. */
+  rankUndecided?: true;
 };
 export type LeagueStandingsGroup = { groupId: string; name: string; rows: LeagueStandingRow[] };
 
@@ -20,6 +22,7 @@ export type LeagueStandingsGroup = { groupId: string; name: string; rows: League
 export function buildLeagueStandings(input: {
   groups: readonly V1AdminBracketGroup[];
   standings: readonly V1AdminBracketStanding[];
+  undecidedTieIds?: ReadonlySet<string>;
 }): LeagueStandingsGroup[] {
   return sortLeagueGroups(input.groups).flatMap((group) => {
     const recorded = input.standings.filter((s) => s.groupId === group.id).sort((a, b) => a.position - b.position);
@@ -36,7 +39,7 @@ export function buildLeagueStandings(input: {
       ...pending.map((t) => ({
         registrationId: t.registrationId, teamName: t.teamName, played: 0, wins: 0, draws: 0, losses: 0, goalDifference: 0, points: 0,
       })),
-    ].map((row, index) => ({ ...row, rank: index + 1 }));
+    ].map((row, index) => ({ ...row, rank: index + 1, ...(input.undecidedTieIds?.has(row.registrationId) ? { rankUndecided: true as const } : {}) }));
     return rows.length === 0 ? [] : [{ groupId: group.id, name: group.name, rows }];
   });
 }

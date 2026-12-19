@@ -1,6 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { v1Post } from '@/lib/api-client';
 import { AssistPickerSheet } from './assist-picker-sheet';
 import type { GameEventRecord, GameLineupParticipant } from '@/types/game-operations';
 
@@ -229,5 +234,66 @@ describe('AssistPickerSheet — 골 시점에 이미 퇴장한 선수는 어시�
 
     expect(onAttach).toHaveBeenCalledWith('p-cho');
     expect(screen.queryByRole('group', { name: /퇴장한 선수예요/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('AssistPickerSheet — 어시스트 저장이 활동 정보·휴대폰 인증 게이트에 막힐 때', () => {
+  let server: ReturnType<typeof setupServer>;
+  beforeEach(() => vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1'));
+  afterEach(() => {
+    server.close();
+    vi.unstubAllEnvs();
+  });
+
+  const start = (status: number, code: string, message: string, details: unknown = null) => {
+    server = setupServer(
+      http.post('*/api/v1/games/game-1/events/event-1/assist', () =>
+        HttpResponse.json({ status: 'error', statusCode: status, code, message, details, timestamp: '2026-10-14T01:00:00Z' }, { status }),
+      ),
+      http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })),
+    );
+    server.listen({ onUnhandledRequest: 'error' });
+  };
+  // 콘솔의 assignAssist 와 같은 REST 호출이라 api-client 가 안내 창 신호를 함께 쏜다.
+  const onAttach = async (participantId: string) => {
+    await v1Post('/games/game-1/events/event-1/assist', { assistParticipantId: participantId });
+  };
+  const renderSheet = (onClose = vi.fn()) =>
+    render(
+      <>
+        <AssistPickerSheet open event={EVENT} scorerName="정우진" teammates={[TEAMMATE]} onAttach={onAttach} onClose={onClose} />
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </>,
+    );
+
+  it.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('$code 에 막히면 안내 창만 뜨고, 시트에는 같은 뜻의 오류 안내 없이 선수 버튼이 다시 눌린다', async ({ code, message, details, modalTitle, dismiss }) => {
+    start(403, code, message, details);
+    const onClose = vi.fn();
+    renderSheet(onClose);
+
+    await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
+    const gateDialog = await screen.findByRole('dialog', { name: modalTitle });
+    await userEvent.click(within(gateDialog).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: modalTitle })).not.toBeInTheDocument());
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /조현우/ })).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('게이트가 아닌 이유로 거절되면 안내 창 없이 시트 안에 이유를 보여 준다', async () => {
+    start(409, 'VERSION_CONFLICT', '경기 상태가 변경되어 다시 시도해주세요.');
+    renderSheet();
+
+    await userEvent.click(screen.getByRole('button', { name: /조현우/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('경기 상태가 변경되어 다시 시도해주세요.');
+    expect(screen.queryByRole('dialog', { name: '1가지가 더 필요해요' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '휴대폰 본인인증이 필요해요' })).not.toBeInTheDocument();
   });
 });

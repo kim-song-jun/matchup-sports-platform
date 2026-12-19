@@ -21,21 +21,31 @@ function ControlledEditor({ rows = initialRows, pool = '', disabled = false }: {
   return <PrizeBreakdownEditor rows={currentRows} onChange={setRows} prizePool={currentPool} onPrizePoolChange={setPool} disabled={disabled} />;
 }
 
+describe('PrizeBreakdownEditor — 도움말', () => {
+  it('저장할 때 알아서 되는 일은 말하지 않고, 물품도 적을 수 있다는 것만 말한다', () => {
+    const { container } = render(<ControlledEditor />);
+
+    expect(screen.getByText('트로피·상품권 같은 물품도 적어도 돼요.')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('원 단위로 정리');
+  });
+});
+
 describe('PrizeBreakdownEditor — 모바일 내용 전체폭 (#1439 A)', () => {
-  it('실제 행의 내용은 모바일 전체폭2행이고 sm부터 기존3열이며 이름·내용·삭제 DOM을 유지한다', () => {
+  it('실제 행은 모바일 3줄이고 sm부터 구분·이름·내용·삭제 4열 한 줄이며 DOM 순서를 유지한다', () => {
     render(<ControlledEditor />);
+    const category = screen.getByRole('combobox', { name: '상금 항목 1 구분' });
     const name = screen.getByRole('combobox', { name: '상금 항목 1 이름' });
     const value = screen.getByRole('textbox', { name: '상금 항목 1 내용' });
     const remove = screen.getByRole('button', { name: '상금 항목 1 삭제' });
     const row = name.parentElement;
 
-    expect(row).toHaveClass('grid-cols-[minmax(0,1fr)_44px]', 'sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)_44px]');
-    expect(value).toHaveClass('col-span-2', 'col-start-1', 'row-start-2', 'sm:col-span-1', 'sm:col-start-2', 'sm:row-start-1');
-    expect(remove).toHaveClass('col-start-2', 'row-start-1', 'sm:col-start-3', 'h-[44px]', 'w-[44px]');
-    expect(Array.from(row!.children)).toEqual([name, value, remove]);
+    expect(row).toHaveClass('grid-cols-[minmax(0,1fr)_44px]', 'sm:grid-cols-[112px_minmax(0,0.8fr)_minmax(0,1.2fr)_44px]');
+    expect(category).toHaveClass('col-span-2', 'sm:col-span-1');
+    expect(value).toHaveClass('col-span-2', 'col-start-1', 'row-start-3', 'sm:col-span-1', 'sm:col-start-3', 'sm:row-start-1');
+    expect(remove).toHaveClass('col-start-2', 'row-start-2', 'sm:col-start-4', 'sm:row-start-1', 'h-[44px]', 'w-[44px]');
+    expect(Array.from(row!.children)).toEqual([category, name, value, remove]);
     expect(value).toHaveAttribute('placeholder', '예: 600,000원 또는 우승 트로피');
     expect(value).toHaveClass('h-[44px]', 'w-full');
-    // 실제 media geometry·픽셀/가시성은 별도 alpha after 범위다.
   });
 
   it('이름→내용→삭제→다음 줄의 구분→이름 순서로 Tab 이 간다 (jsdom focus)', async () => {

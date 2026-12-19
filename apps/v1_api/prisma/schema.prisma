@@ -83,6 +83,17 @@ enum V1ManagedTermsConsentDecision {
   revoked
 }
 
+/// Where a marketing (advertising) consent change came from.
+enum V1MarketingConsentSource {
+  signup
+  settings
+}
+
+enum V1MarketingConsentDecision {
+  granted
+  withdrawn
+}
+
 enum V1ManagedTermsConsentSource {
   web
   admin
@@ -519,6 +530,8 @@ enum V1ScheduleVisibility {
   TEAM
   MEMBERS
   PUBLIC
+  /// 비공개 — 팀장·매니저만 본다(2026-12-18 팀 상세 [홈·기록·정보] 개편).
+  PRIVATE
 }
 
 enum V1ScheduleState {
@@ -660,6 +673,7 @@ model V1User {
   postEventReviewsWritten        V1PostEventReview[]           @relation("V1PostEventReviewReviewer")
   postEventUserReviewsReceived   V1PostEventReview[]           @relation("V1PostEventReviewTargetUser")
   tournamentRegistrationsApplied V1TournamentRegistration[]    @relation("V1TournamentRegistrationApplicant")
+  dailyActivities                V1UserDailyActivity[]
   tournamentPlayerEntries        V1TournamentPlayer[]
   verifiedTournamentPlayerEligibilities V1TournamentPlayer[] @relation("V1TournamentPlayerEligibilityVerifier")
   tournamentReviews              V1TournamentReview[]          @relation("V1TournamentReviewAuthor")
@@ -678,6 +692,8 @@ model V1User {
   gameRosterAdjustments          V1GameRosterAdjustment[]
   gameRosterRoles               V1GameRosterRole[]
   teamUnavailabilities           V1TeamMemberUnavailability[]
+  ownedVenues                    V1Venue[]                     @relation("V1VenueOwner")
+  venueBookings                  V1VenueBooking[]              @relation("V1VenueBookingBooker")
 
   @@index([accountStatus])
   @@index([onboardingStatus])
@@ -1056,6 +1072,22 @@ model V1ManagedTermsConsentEvent {
   @@index([tournamentRegistrationId])
   @@index([teamId])
   @@map("v1_managed_terms_consent_events")
+}
+
+/// Append-only history of marketing consent grants and withdrawals. userId is a plain
+/// column (no cascade) so the record outlives account deletion like managed terms events.
+/// termsDocumentId snapshots the signup document the member agreed to, when there was one.
+model V1MarketingConsentEvent {
+  id              String                     @id @default(uuid())
+  userId          String                     @map("user_id")
+  decision        V1MarketingConsentDecision
+  source          V1MarketingConsentSource
+  termsDocumentId String?                    @map("terms_document_id")
+  occurredAt      DateTime                   @map("occurred_at")
+  createdAt       DateTime                   @default(now()) @map("created_at")
+
+  @@index([userId, occurredAt])
+  @@map("v1_marketing_consent_events")
 }
 
 /// Immutable count/distribution evidence captured by a data migration.
@@ -1489,6 +1521,7 @@ model V1Team {
   joinPolicy     V1TeamJoinPolicy @default(approval_required) @map("join_policy")
   contactPolicy  V1TeamContactPolicy @default(open) @map("contact_policy")
   membersVisible Boolean          @default(true) @map("members_visible")
+  recordsVisible Boolean          @default(true) @map("records_visible")
   memberCount    Int              @default(1) @map("member_count")
   managerCount   Int              @default(0) @map("manager_count")
   createdAt      DateTime         @default(now()) @map("created_at")
@@ -1524,12 +1557,46 @@ model V1Team {
   memberUnavailabilities       V1TeamMemberUnavailability[]
   gameRosterAdjustments        V1GameRosterAdjustment[]
   gameRosterRoles               V1GameRosterRole[]
+  recruitment                   V1TeamRecruitment?
+  venueBookings                V1VenueBooking[]
 
   @@index([ownerUserId])
   @@index([sportId, regionId, status])
   @@index([status])
   @@index([createdAt])
   @@map("v1_teams")
+}
+
+/// 팀장·매니저가 켜는 '팀원 모집'(2026-12-07 기획). 팀당 한 행이고, 끄거나 끝나도 지우지 않는다 —
+/// 다시 켤 때 지난 포지션·문구를 채워 주고, 끈 지 24시간 안에 다시 켜면 처음 켠 날(startedAt)을 이어 쓴다.
+///
+/// 열림 = closedAt 이 없고 endsAt 이 지나지 않았고 팀이 가입을 받을 수 있는 상태(활성·가입 열림·정원 여유).
+/// 팀 상태는 저장 값이 아니라 읽을 때 판정한다(src/teams/team-recruitment.ts) — 정원이 차거나 가입을 닫으면 그 즉시
+/// 목록에서 빠지고, 워커 스캔(src/jobs/team-recruitment)이 뒤따라 closedAt·closedReason 을 남기고 팀장·매니저에게 알린다.
+model V1TeamRecruitment {
+  id             String    @id @default(uuid())
+  teamId         String    @unique @map("team_id")
+  /// 구하는 포지션 코드(종목 대회 프리셋 `lineup.positions[].code`). 비면 '포지션 무관'이다.
+  /// 포지션이 없는 종목(러닝·수영)은 늘 비어 있다.
+  positions      String[]  @default([])
+  /// 한 줄 소개(40자 안쪽). 없으면 화면이 팀 소개 첫 줄을 대신 쓴다.
+  message        String?
+  /// 처음 켠 시각 — 목록 정렬의 기준. 연장하거나 끈 지 24시간 안에 다시 켜면 그대로 둔다.
+  startedAt      DateTime  @map("started_at")
+  /// 끝나는 시각. 켜거나 연장한 시각 + 30일.
+  endsAt         DateTime  @map("ends_at")
+  /// 끝나기 3일 전 알림을 보낸 시각. 연장하면 비워 다음 끝에 다시 알린다.
+  reminderSentAt DateTime? @map("reminder_sent_at")
+  closedAt       DateTime? @map("closed_at")
+  /// manual · expired · team_full · join_closed · team_archived · sport_changed
+  closedReason   String?   @map("closed_reason")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  team V1Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([closedAt, endsAt])
+  @@map("v1_team_recruitments")
 }
 
 model V1TeamProfile {
@@ -2349,18 +2416,119 @@ model V1Notification {
   recipientUserId String                   @map("recipient_user_id")
   targetType      V1NotificationTargetType @map("target_type")
   targetId        String?                  @map("target_id")
+  /// 어드민 발송 캠페인이 만든 알림이면 그 캠페인. 캠페인의 발송·열람 수를 이 키로 센다.
+  pushCampaignId  String?                  @map("push_campaign_id")
   title           String
   body            String?
   deepLink        String?                  @map("deep_link")
   readAt          DateTime?                @map("read_at")
+  pushOpenedAt    DateTime?                @map("push_opened_at")
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
 
-  recipientUser V1User @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+  recipientUser V1User          @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+  pushCampaign  V1PushCampaign? @relation(fields: [pushCampaignId], references: [id], onDelete: SetNull)
 
   @@index([recipientUserId, readAt, createdAt])
   @@index([targetType, targetId, createdAt])
+  @@index([pushCampaignId])
+  @@index([createdAt])
   @@map("v1_notifications")
+}
+
+enum V1PushCampaignStatus {
+  draft
+  pending_approval
+  scheduled
+  sending
+  sent
+  expired
+  cancelled
+  rejected
+}
+
+enum V1PushCampaignTarget {
+  user
+  broadcast
+  competition
+}
+
+enum V1PushCampaignLastLoginRule {
+  inactive_over
+  active_within
+}
+
+/// 어드민 발송 캠페인(Task 20261219 P2-2). 대량 발송은 작성자가 아닌 owner·ops 가 승인해야 나가고(광고성은 owner 끼리),
+/// 예약·만료·청크 발송은 아웃박스 워커가 한다. 수신자별 알림은 V1Notification(pushCampaignId)이다.
+model V1PushCampaign {
+  id                  String                       @id @default(uuid())
+  status              V1PushCampaignStatus         @default(draft)
+  /// 내용·대상·일정을 고칠 때마다 1 씩 오른다. 승인은 본 판의 번호를 보내야 하고, 예약된 발송 일감은 이 번호가 같을 때만 돈다.
+  version             Int                          @default(1)
+  /// 운영자가 쓴 그대로다. 광고성이면 발송할 때 고정 틀(「(광고)」·수신거부 안내)을 씌운다.
+  title               String
+  body                String?
+  deepLink            String?                      @map("deep_link")
+  isAdvertisement     Boolean                      @default(false) @map("is_advertisement")
+  target              V1PushCampaignTarget
+  targetUserId        String?                      @map("target_user_id")
+  competitionId       String?                      @map("competition_id")
+  gender              String?
+  sportIds            String[]                     @default([]) @map("sport_ids")
+  regionIds           String[]                     @default([]) @map("region_ids")
+  lastLoginRule       V1PushCampaignLastLoginRule? @map("last_login_rule")
+  lastLoginDays       Int?                         @map("last_login_days")
+  joinedFrom          DateTime?                    @map("joined_from")
+  joinedTo            DateTime?                    @map("joined_to")
+  /// 작성자가 고른 예약 시각. 비어 있으면 「승인되면 바로」.
+  requestedSendAt     DateTime?                    @map("requested_send_at")
+  /// 나갈 시각. 승인 대기 중에는 예정, 예약됨이면 확정. 「승인되면 바로」를 밤에 요청·승인하면 다음 9시다(nightDeferred).
+  scheduledAt         DateTime?                    @map("scheduled_at")
+  nightDeferred       Boolean                      @default(false) @map("night_deferred")
+  /// 긴급 공지 사유. 있으면 밤에도 바로 나가고 승인 없이 보낼 수 있다. 광고성에는 쓸 수 없다.
+  urgentReason        String?                      @map("urgent_reason")
+  estimatedRecipients Int?                         @map("estimated_recipients")
+  submittedAt         DateTime?                    @map("submitted_at")
+  expiresAt           DateTime?                    @map("expires_at")
+
+  createdByAdminUserId   String    @map("created_by_admin_user_id")
+  approvedByAdminUserId  String?   @map("approved_by_admin_user_id")
+  approvedAt             DateTime? @map("approved_at")
+  rejectedByAdminUserId  String?   @map("rejected_by_admin_user_id")
+  rejectedAt             DateTime? @map("rejected_at")
+  rejectionReason        String?   @map("rejection_reason")
+  cancelledByAdminUserId String?   @map("cancelled_by_admin_user_id")
+  cancelledAt            DateTime? @map("cancelled_at")
+
+  sendStartedAt    DateTime? @map("send_started_at")
+  sentAt           DateTime? @map("sent_at")
+  /// 마지막으로 처리한 수신자 id. 워커가 죽어도 다음 청크가 여기서 이어 간다.
+  deliveryCursor   String?   @map("delivery_cursor")
+  deliveryChunk    Int       @default(0) @map("delivery_chunk")
+  recipientCount   Int       @default(0) @map("recipient_count")
+  skippedCount     Int       @default(0) @map("skipped_count")
+  webSubscriptions Int       @default(0) @map("web_subscriptions")
+  webDelivered     Int       @default(0) @map("web_delivered")
+  webFailed        Int       @default(0) @map("web_failed")
+  nativeDevices    Int       @default(0) @map("native_devices")
+  nativeDelivered  Int       @default(0) @map("native_delivered")
+  nativeFailed     Int       @default(0) @map("native_failed")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  createdByAdminUser   V1AdminUser      @relation("V1PushCampaignCreatedBy", fields: [createdByAdminUserId], references: [id], onDelete: Restrict)
+  approvedByAdminUser  V1AdminUser?     @relation("V1PushCampaignApprovedBy", fields: [approvedByAdminUserId], references: [id], onDelete: SetNull)
+  rejectedByAdminUser  V1AdminUser?     @relation("V1PushCampaignRejectedBy", fields: [rejectedByAdminUserId], references: [id], onDelete: SetNull)
+  cancelledByAdminUser V1AdminUser?     @relation("V1PushCampaignCancelledBy", fields: [cancelledByAdminUserId], references: [id], onDelete: SetNull)
+  notifications        V1Notification[]
+
+  @@index([status, createdAt, id])
+  @@index([status, sentAt, id])
+  @@index([createdByAdminUserId])
+  @@index([approvedByAdminUserId])
+  @@index([rejectedByAdminUserId])
+  @@index([cancelledByAdminUserId])
+  @@map("v1_push_campaigns")
 }
 
 model V1PushSubscription {
@@ -2494,6 +2662,32 @@ model V1SmsDailySendCount {
   @@map("v1_sms_daily_send_counts")
 }
 
+/// 로그인한 회원이 그날(KST) 한 번이라도 인증된 요청을 보냈다는 기록. 회원·날짜당 1행이고 90일 뒤 워커가 지운다.
+/// 지우기 전에 날짜별 합계를 V1DailyMetric 에 굳힌다.
+model V1UserDailyActivity {
+  userId       String   @map("user_id")
+  activityDate DateTime @map("activity_date") @db.Date
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user V1User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([activityDate, userId])
+  @@index([userId])
+  @@map("v1_user_daily_activities")
+}
+
+/// 어드민 지표의 날짜(KST)별 집계. 밤 배치가 덮어써서 같은 날짜·키는 한 행이다. 보관 기한 없음(회원 식별값 없음).
+model V1DailyMetric {
+  date      DateTime @db.Date
+  key       String
+  value     Int
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([date, key])
+  @@map("v1_daily_metrics")
+}
+
 /// 서버(AllExceptionsFilter)·클라이언트(POST /logs/client-error) 에러를 어드민에서
 /// 조사할 수 있도록 적재하는 로그. 창(window) 버킷으로 같은 에러를 한 행에 접어
 /// occurrenceCount 로 누적한다 — 정상 흐름 전수 적재라 dedupe 없이는 목록이 즉시 뒤덮인다.
@@ -2523,6 +2717,11 @@ model V1ErrorLog {
   userId     String? @map("user_id")
   userAgent  String? @map("user_agent")
   releaseSha String? @map("release_sha")
+  minuteCounts Json @default("{}") @map("minute_counts")
+  latestReleaseSha String? @map("latest_release_sha")
+  requestSamples Json @default("[]") @map("request_samples")
+
+  @@index([requestSamples], type: Gin, map: "v1_error_logs_request_samples_idx")
 
   firstSeenAt DateTime @default(now()) @map("first_seen_at")
   lastSeenAt  DateTime @default(now()) @map("last_seen_at")
@@ -2534,18 +2733,21 @@ model V1ErrorLog {
 }
 
 model V1NotificationPreference {
-  id               String   @id @default(uuid())
-  userId           String   @unique @map("user_id")
-  importantEnabled Boolean  @default(true) @map("important_enabled")
-  activityEnabled  Boolean  @default(true) @map("activity_enabled")
-  matchEnabled     Boolean  @default(true) @map("match_enabled")
-  teamEnabled      Boolean  @default(true) @map("team_enabled")
-  teamMatchEnabled Boolean  @default(true) @map("team_match_enabled")
-  chatEnabled      Boolean  @default(true) @map("chat_enabled")
-  noticeEnabled    Boolean  @default(true) @map("notice_enabled")
-  marketingEnabled Boolean  @default(false) @map("marketing_enabled")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id                     String                    @id @default(uuid())
+  userId                 String                    @unique @map("user_id")
+  importantEnabled       Boolean                   @default(true) @map("important_enabled")
+  activityEnabled        Boolean                   @default(true) @map("activity_enabled")
+  matchEnabled           Boolean                   @default(true) @map("match_enabled")
+  teamEnabled            Boolean                   @default(true) @map("team_enabled")
+  teamMatchEnabled       Boolean                   @default(true) @map("team_match_enabled")
+  chatEnabled            Boolean                   @default(true) @map("chat_enabled")
+  noticeEnabled          Boolean                   @default(true) @map("notice_enabled")
+  marketingEnabled       Boolean                   @default(false) @map("marketing_enabled")
+  /// Start of the current marketing consent; null whenever marketingEnabled is false. The 2-year reconfirmation counts from here.
+  marketingConsentedAt   DateTime?                 @map("marketing_consented_at")
+  marketingConsentSource V1MarketingConsentSource? @map("marketing_consent_source")
+  createdAt              DateTime                  @default(now()) @map("created_at")
+  updatedAt              DateTime                  @updatedAt @map("updated_at")
 
   user V1User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -2570,6 +2772,7 @@ model V1SearchHistory {
 }
 
 model V1AdminUser {
+  rosterRemovedAt      DateTime?     @map("roster_removed_at")
   id                   String        @id @default(uuid())
   userId               String        @unique @map("user_id")
   adminRole            V1AdminRole   @map("admin_role")
@@ -2593,6 +2796,10 @@ model V1AdminUser {
   updatedAdCampaigns               V1AdCampaign[]                   @relation("V1AdCampaignUpdatedBy")
   createdLeagueSeries              V1LeagueSeries[]                 @relation("V1LeagueSeriesAdmin")
   decidedLeaguePromotions          V1LeaguePromotion[]              @relation("V1LeaguePromotionAdmin")
+  createdPushCampaigns             V1PushCampaign[]                 @relation("V1PushCampaignCreatedBy")
+  approvedPushCampaigns            V1PushCampaign[]                 @relation("V1PushCampaignApprovedBy")
+  rejectedPushCampaigns            V1PushCampaign[]                 @relation("V1PushCampaignRejectedBy")
+  cancelledPushCampaigns           V1PushCampaign[]                 @relation("V1PushCampaignCancelledBy")
 
   @@index([adminRole, status])
   @@index([grantedByAdminUserId])
@@ -2796,6 +3003,7 @@ enum V1TournamentPlayerEligibilityMethod {
 
 enum V1TournamentGroupPhase {
   group
+  round128
   round64
   round32
   round16
@@ -2895,6 +3103,7 @@ model V1Tournament {
   // 상금: prizeSummary=대표 상품/상금 문구, prizeBreakdown=순위별 안내 텍스트(예: "1위 100만원 · 2위 50만원"). prizePool은 하위 호환용 숫자 필드.
   prizePool                  Int?                        @map("prize_pool")
   prizeSummary               String?                     @map("prize_summary")
+  finalRankingLimit          Int?                        @map("final_ranking_limit")
   prizeBreakdown             String?                     @map("prize_breakdown")
   promoHomeEnabled           Boolean                     @default(false) @map("promo_home_enabled")
   promoHomeTitle             String?                     @map("promo_home_title")
@@ -2941,7 +3150,9 @@ model V1Tournament {
   teamFoulThreshold          Int?                        @map("team_foul_threshold")
   /// 진행 중인 경기의 팀 파울을 관전 화면(경기 상세 스코어 카드)에 바로 보여줄지. 기본값 켜짐 — 운영 콘솔의
   /// 팀 파울·경고는 이 값과 무관하게 그대로다. 대회·리그를 만들 때 정하고 진행 중에도 바꿀 수 있다.
-  showTeamFouls              Boolean                     @default(true) @map("show_team_fouls")
+  showTeamFouls              Boolean                     @default(false) @map("show_team_fouls")
+  /// 어드민이 허용한 전광판 표시 항목(standing/fouls/cards/scorers/clock). null = 제한 없음(대회 공개 범위 기본값).
+  scoreboardDisplayOptions   Json?                       @map("scoreboard_display_options")
   rulesText                  String?                     @map("rules_text")
   refundPolicyText           String?                     @map("refund_policy_text")
   createdByAdminUserId       String?                     @map("created_by_admin_user_id")
@@ -3212,6 +3423,7 @@ model V1TournamentRegistration {
   @@index([tournamentId, status])
   @@index([teamId])
   @@index([appliedByUserId])
+  @@index([createdAt])
   @@map("v1_tournament_registrations")
 }
 
@@ -4574,4 +4786,187 @@ model V1WidgetLiveActivity {
   @@unique([tokenId, gameId], map: "v1_widget_live_activities_token_game_key")
   @@index([gameId], map: "v1_widget_live_activities_game_idx")
   @@map("v1_widget_live_activities")
+}
+
+// ── 구장 대관 (알파 API 테스트용) ───────────────────────────────────────────────
+// 결제·정산·알림은 아직 없다. 구장 → 코트 → 여는 시간 → 예약 순으로 쌓이고, 삭제는 모두 deletedAt 으로 한다.
+
+/// 구장 공개 상태. draft = 준비 중(이용자에게 안 보임), published = 공개.
+enum V1VenueStatus {
+  draft
+  published
+}
+
+/// 코트의 예약 받는 방식. instant = 신청하면 바로 결제 대기, approval = 구장이 확인한 뒤 결제.
+enum V1VenueBookingMode {
+  instant
+  approval
+}
+
+enum V1VenueFloor {
+  artificial_turf
+  urethane
+}
+
+/// weekly = 매주 weekday 요일, date = 특정 날짜 하나.
+enum V1VenueOpenTimeKind {
+  weekly
+  date
+}
+
+/// app = 팀밋에서 신청, phone = 구장이 전화로 받아 직접 넣은 예약.
+enum V1VenueBookingSource {
+  app
+  phone
+}
+
+/// waiting 은 같은 시간을 먼저 잡은 예약이 있어 순서를 기다리는 중(시간을 차지하지 않는다).
+/// requested·awaiting_payment·confirmed 가 시간을 차지한다.
+enum V1VenueBookingStatus {
+  waiting
+  requested
+  awaiting_payment
+  confirmed
+  rejected
+  expired
+  cancelled
+}
+
+model V1Venue {
+  id                    String        @id @default(uuid())
+  name                  String
+  phone                 String?
+  address               String
+  latitude              Float?
+  longitude             Float?
+  placeProvider         String?       @map("place_provider")
+  placeProviderId       String?       @map("place_provider_id")
+  /// 업로드한 사진의 /uploads/ 경로.
+  photoUrls             String[]      @map("photo_urls")
+  parkingSpaces         Int?          @map("parking_spaces")
+  parkingFee            String?       @map("parking_fee")
+  parkingNote           String?       @map("parking_note")
+  amenities             String[]
+  usageRules            String[]      @map("usage_rules")
+  /// 구장이 정보를 마지막으로 확인한 날.
+  infoCheckedOn         DateTime?     @map("info_checked_on") @db.Date
+  /// 시작까지 24시간 이내·6시간 이내일 때 자동으로 깎아 주는 비율(%). 0 이면 할인 없음.
+  discount24hPercent    Int           @default(0) @map("discount_24h_percent")
+  discount6hPercent     Int           @default(0) @map("discount_6h_percent")
+  /// 할인해도 이 금액보다 싸지지 않는다. null 이면 제한 없음.
+  minPriceWon           Int?          @map("min_price_won")
+  /// 할인하지 않을 시작 시각(KST 시, 0~23).
+  discountExcludedHours Int[]         @map("discount_excluded_hours")
+  ownerUserId           String?       @map("owner_user_id")
+  status                V1VenueStatus @default(draft)
+  createdAt             DateTime      @default(now()) @map("created_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
+  deletedAt             DateTime?     @map("deleted_at")
+
+  owner  V1User?        @relation("V1VenueOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  courts V1VenueCourt[]
+
+  @@index([status, deletedAt])
+  @@index([ownerUserId])
+  @@map("v1_venues")
+}
+
+model V1VenueCourt {
+  id               String             @id @default(uuid())
+  venueId          String             @map("venue_id")
+  name             String
+  /// 화면에 그대로 보이는 크기. 예: 40×20m
+  sizeLabel        String             @map("size_label")
+  /// 5vs5, 6vs6
+  format           String
+  indoor           Boolean            @default(false)
+  floor            V1VenueFloor       @default(artificial_turf)
+  /// 한 번 이용하는 시간(분). 예약은 정확히 이 길이다.
+  slotMinutes      Int                @default(120) @map("slot_minutes")
+  /// 한 번 이용(slotMinutes)의 대관료.
+  priceWon         Int                @map("price_won")
+  bookingMode      V1VenueBookingMode @default(approval) @map("booking_mode")
+  discountEnabled  Boolean            @default(true) @map("discount_enabled")
+  sortOrder        Int                @default(0) @map("sort_order")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+  deletedAt        DateTime?          @map("deleted_at")
+
+  venue     V1Venue              @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  openTimes V1VenueOpenTime[]
+  bookings  V1VenueBooking[]
+
+  @@index([venueId, deletedAt])
+  @@map("v1_venue_courts")
+}
+
+model V1VenueOpenTime {
+  id          String              @id @default(uuid())
+  courtId     String              @map("court_id")
+  kind        V1VenueOpenTimeKind
+  /// kind=weekly 일 때 0(일)~6(토). KST 요일이다.
+  weekday     Int?
+  /// kind=date 일 때의 날짜(KST).
+  date        DateTime?           @db.Date
+  /// 자정부터 몇 분째인지. 18:00 = 1080, 24:00 = 1440.
+  startMinute Int                 @map("start_minute")
+  endMinute   Int                 @map("end_minute")
+  /// 이 시간대의 한 번 이용 대관료. 비우면 코트의 기본 대관료.
+  priceWon    Int?                @map("price_won")
+  /// kind=weekly 일 때 적용 기간. 비우면 계속.
+  validFrom   DateTime?           @map("valid_from") @db.Date
+  validUntil  DateTime?           @map("valid_until") @db.Date
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+  deletedAt   DateTime?           @map("deleted_at")
+
+  court V1VenueCourt @relation(fields: [courtId], references: [id], onDelete: Restrict)
+
+  @@index([courtId, deletedAt])
+  @@map("v1_venue_open_times")
+}
+
+model V1VenueBooking {
+  id                  String               @id @default(uuid())
+  /// 화면에 TM-{1000+seq} 로 보인다.
+  seq                 Int                  @unique @default(autoincrement())
+  courtId             String               @map("court_id")
+  source              V1VenueBookingSource @default(app)
+  /// 전화 예약이면 비운다(회원이 아닐 수 있다).
+  bookerUserId        String?              @map("booker_user_id")
+  /// 전화 예약자의 이름·연락처·메모. 앱 예약이면 비운다.
+  guestName           String?              @map("guest_name")
+  guestPhone          String?              @map("guest_phone")
+  memo                String?
+  /// 매주 반복으로 한 번에 넣은 전화 예약끼리 같은 값.
+  seriesId            String?              @map("series_id")
+  /// 개인 대관이면 비운다.
+  teamId              String?              @map("team_id")
+  startsAt            DateTime             @map("starts_at")
+  endsAt              DateTime             @map("ends_at")
+  status              V1VenueBookingStatus
+  /// 신청한 순간의 값을 그대로 둔다. 나중에 대관료나 할인율을 바꿔도 이 예약은 안 바뀐다.
+  baseAmountWon       Int                  @map("base_amount_won")
+  discountPercent     Int                  @default(0) @map("discount_percent")
+  amountWon           Int                  @map("amount_won")
+  /// 기록만 한다. 실제 결제는 아직 없다. virtual_account | card
+  paymentMethod       String?              @map("payment_method")
+  /// 구장이 답해야 하는 시각, 결제해야 하는 시각(시각만 저장한다).
+  respondByAt         DateTime?            @map("respond_by_at")
+  payByAt             DateTime?            @map("pay_by_at")
+  /// 구장이 겹쳤다고 대관한 본인에게 취소를 부탁한 시각.
+  overlapNotifiedAt   DateTime?            @map("overlap_notified_at")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  deletedAt           DateTime?            @map("deleted_at")
+
+  court  V1VenueCourt @relation(fields: [courtId], references: [id], onDelete: Restrict)
+  booker V1User?      @relation("V1VenueBookingBooker", fields: [bookerUserId], references: [id], onDelete: Restrict)
+  team   V1Team?      @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([courtId, startsAt])
+  @@index([status, startsAt])
+  @@index([bookerUserId])
+  @@index([seriesId])
+  @@map("v1_venue_bookings")
 }

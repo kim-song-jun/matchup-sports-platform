@@ -41,6 +41,9 @@ describe('SearchExperience 상태 화면', () => {
     expect(screen.queryByText('빠른 조건')).not.toBeInTheDocument();
     expect(screen.queryByText('마감임박')).not.toBeInTheDocument();
     expect(screen.getByText('무엇을 찾고 있나요?')).toBeInTheDocument();
+    // 검색창이 이미 검색어 입력을 말하므로 안내는 무엇을 찾는지만 말한다.
+    expect(screen.getByText('매치·팀·리그를 한 번에 찾아요.')).toBeInTheDocument();
+    expect(screen.queryByText(/검색어 하나로/)).not.toBeInTheDocument();
     expect(queryImageBySrc(container, '/illustrations/auth-notice-640.webp')).not.toBeNull();
   });
 

@@ -26,6 +26,7 @@ import { ResultEditModal, type ResultEditSubmitInput } from './result-edit-modal
 import {
   canActOnResultReview,
   describeResultReviewError,
+  describeResultReviewErrorUnlessGated,
   isDirectorOfficializeDisabledError,
   officializeAlwaysAllowed,
 } from './result-review-copy';
@@ -200,6 +201,8 @@ export function GameResultReviewPanel({
   const outcomeNotice =
     outcomeReason !== null ? { reason: outcomeReason, note: outcomeSource?.outcomeNote?.trim() ?? '' } : null;
   const periodCount = regularPeriodCountOf(game.periods.length, game.periodDurations);
+  const officializeErrorMessage =
+    officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? describeResultReviewErrorUnlessGated(officialize.error) : null;
   const resubmitModal = resubmitTarget && !eventsQuery.isPending && !eventsQuery.isError ? (
     <ResultEditModal
       open
@@ -227,9 +230,7 @@ export function GameResultReviewPanel({
       isKnockoutFixture={game.isKnockoutFixture}
       presentation={inline ? 'inline' : 'modal'}
       submitting={supersedeAndSubmit.isPending}
-      errorMessage={
-        supersedeAndSubmit.isError ? describeResultReviewError(supersedeAndSubmit.error) : null
-      }
+      errorMessage={supersedeAndSubmit.isError ? describeResultReviewErrorUnlessGated(supersedeAndSubmit.error) : null}
       onCancel={() => {
         setResubmitTarget(null);
         setResubmitExpectedVersion(null);
@@ -272,11 +273,7 @@ export function GameResultReviewPanel({
           officializeVisible={showOfficializeCta}
           officializeGateClosed={!officializeAlwaysVisible && directorGateStatus === 'disabled'}
           officializing={officialize.isPending}
-          errorMessage={
-            officialize.isError && !isDirectorOfficializeDisabledError(officialize.error)
-              ? describeResultReviewError(officialize.error)
-              : null
-          }
+          errorMessage={officializeErrorMessage}
           onOfficialize={() => latest && void handleOfficialize(latest)}
           onResubmit={() => {
             if (latest === null) return;
@@ -293,11 +290,11 @@ export function GameResultReviewPanel({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="flex flex-col gap-4">
       <GameSummaryHeader game={game} currentRevision={currentOfficial ?? null} />
 
       {missingAssists > 0 ? (
-        <AlertBanner tone="info" message={`어시스트 미기입 ${missingAssists}건 — 확정에는 영향 없어요.`} />
+        <AlertBanner tone="neutral" message={`어시스트 미기입 ${missingAssists}건 — 확정에는 영향 없어요.`} />
       ) : null}
 
       {readOnly ? (
@@ -322,7 +319,7 @@ export function GameResultReviewPanel({
           화면으로 뭉개지 않는다 — 조회 실패를 미기록으로 오인하면 검토자가 근거
           없이 승인해 버린다. */}
       <div>
-        <p className="tm-text-label" style={{ fontWeight: 600, marginBottom: 8 }}>경기 세부 기록</p>
+        <p className="tm-text-label mb-2 font-semibold">경기 세부 기록</p>
         {eventsQuery.isPending ? (
           <AdminListSkeleton rows={3} />
         ) : eventsQuery.isError ? (
@@ -343,12 +340,12 @@ export function GameResultReviewPanel({
       </div>
 
       {latest && latest.state === 'SUBMITTED' && !readOnly ? (
-        <div className="tm-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
           {/* Task 166: 반려·보완 요청 버튼을 없앴다 — 그 두 명령의 백엔드가 사라졌다
               (정본 §4: 결과는 보내기 → 확인 한 단계, 팀에게 되돌려 보내는 왕복 없음).
               틀린 결과는 되돌려 보내지 않고 **이 카드 안에서 고쳐서 확인**한다. */}
-          <p className="tm-text-label" style={{ fontWeight: 600 }}>이 결과를 확정해 주세요</p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <p className="tm-text-label font-semibold">이 결과를 확정해 주세요</p>
+          <div className="flex flex-wrap gap-2">
             {showOfficializeCta ? (
               <Button
                 variant="primary"
@@ -383,8 +380,8 @@ export function GameResultReviewPanel({
               다시 확인
             </Button>
           ) : null}
-          {officialize.isError && !isDirectorOfficializeDisabledError(officialize.error) ? (
-            <AlertBanner tone="error" message={`${describeResultReviewError(officialize.error)} 다시 시도해 주세요.`} />
+          {officializeErrorMessage !== null ? (
+            <AlertBanner tone="error" message={`${officializeErrorMessage} 다시 시도해 주세요.`} />
           ) : null}
         </div>
       ) : null}
@@ -396,7 +393,7 @@ export function GameResultReviewPanel({
       ) : null}
 
       <div>
-        <p className="tm-text-label" style={{ fontWeight: 600, marginBottom: 8 }}>처리 이력</p>
+        <p className="tm-text-label mb-2 font-semibold">처리 이력</p>
         <RevisionTimeline revisions={revisions} />
       </div>
 

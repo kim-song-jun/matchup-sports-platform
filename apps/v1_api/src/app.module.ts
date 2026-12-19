@@ -30,8 +30,10 @@ import { ChatModule } from './chat/chat.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ProfileModule } from './profile/profile.module';
+import { MarketingConsentModule } from './marketing-consent/marketing-consent.module';
 import { AdminModule } from './admin/admin.module';
 import { AdsModule } from './ads/ads.module';
+import { RentalModule } from './rental/rental.module';
 import { WithdrawalFinalizationModule } from './users/withdrawal-finalization.module';
 import { SearchModule } from './search/search.module';
 import { ReviewsModule } from './reviews/reviews.module';
@@ -43,6 +45,8 @@ import { PlacesModule } from './places/places.module';
 import { SiteInfoModule } from './site-info/site-info.module';
 import { LogsModule } from './logs/logs.module';
 import { ErrorLogsModule } from './error-logs/error-logs.module';
+import { DailyActivityModule } from './metrics/daily-activity.recorder';
+import { MetricsModule } from './metrics/metrics.module';
 import { GamesModule } from './games/games.module';
 import { GameOperationFlagsModule } from './config/game-operation-flags.module';
 import { TournamentFixtureLineupModule } from './tournament-operations/lineups/tournament-fixture-lineup.module';
@@ -62,6 +66,7 @@ import { LeagueMatchModule } from './league-matches/league-match.module';
       throttlers: [{ limit: 1000, ttl: 60_000 }],
     }),
     PrismaModule,
+    DailyActivityModule,
     ErrorLogsModule,
     HealthModule,
     AuthModule,
@@ -86,8 +91,10 @@ import { LeagueMatchModule } from './league-matches/league-match.module';
     RealtimeModule,
     NotificationsModule,
     ProfileModule,
+    MarketingConsentModule,
     AdminModule,
     AdsModule,
+    RentalModule,
     WithdrawalFinalizationModule,
     SearchModule,
     ReviewsModule,
@@ -99,6 +106,7 @@ import { LeagueMatchModule } from './league-matches/league-match.module';
     PlacesModule,
     SiteInfoModule,
     LogsModule,
+    MetricsModule,
     TournamentFixtureLineupModule,
     TournamentOperationsStaffModule,
     TournamentOperationsFieldsModule,

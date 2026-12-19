@@ -7,6 +7,7 @@ import { formatAdminDateTime } from '@/lib/date-utils';
 import { ADMIN_MATCH_HIDDEN_BY_LABEL } from '@/lib/admin-labels';
 import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
 import type { V1AdminMatchDetail } from '@/types/api';
+import { AdminButton } from './admin-button';
 import { AdminReasonConfirmDialog } from './admin-reason-confirm-dialog';
 import { STATUS_META } from './admin-status-pill';
 import type { AdminToastVariant } from './admin-toast';
@@ -16,7 +17,6 @@ type ToastFn = (message: string, variant?: AdminToastVariant) => void;
 const CARD = 'rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4';
 const TITLE = 'text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]';
 const BODY = 'mt-2 text-[length:var(--font-size-body-sm)] leading-relaxed text-[var(--text-muted)]';
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /** 서버가 영어로 내려주는 403·404 는 화면 문구로 바꾸고, 409 같은 도메인 메시지는 서버 문구 그대로 보인다. */
 function visibilityErrorMessage(error: unknown, fallback: string): string {
@@ -108,7 +108,6 @@ export function AdminMatchVisibilityCard({
   const blockedId = `${baseId}-blocked`;
   const permissionId = `${baseId}-permission`;
   const describedBy = !canWrite ? permissionId : blocked ? blockedId : undefined;
-  const buttonBase = `mt-4 inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 text-[length:var(--font-size-body-sm)] font-semibold transition-colors disabled:cursor-not-allowed disabled:bg-gray-200 disabled:text-gray-500 ${FOCUS}`;
 
   return (
     <section aria-label={hidden ? '다시 공개' : '위험 영역'} className={CARD}>
@@ -116,7 +115,7 @@ export function AdminMatchVisibilityCard({
       <p className={BODY}>
         {hidden
           ? `상태(${statusLabel})는 그대로라, 공개하면 숨기기 전 모습으로 돌아와요. 처리 사유는 감사 기록에 남아요.`
-          : '공개 목록·검색·사이트맵·주최자와 참가자의 「내 매치」·채팅에서 이 매치가 사라져요. 기록은 지우지 않고, 사유는 감사 기록에 남아요.'}
+          : '숨기면 목록·검색·「내 매치」·채팅에서 사라져요. 기록은 지우지 않아요.'}
       </p>
       {blocked ? (
         <p id={blockedId} className="mt-2 text-[length:var(--font-size-body-sm)] font-medium leading-relaxed text-[var(--orange700)]">
@@ -129,27 +128,29 @@ export function AdminMatchVisibilityCard({
         </p>
       ) : null}
       {hidden ? (
-        <button
+        <AdminButton
           type="button"
+          variant="secondary"
           disabled={disabled}
           aria-describedby={describedBy}
           onClick={() => openDialog('unhide')}
-          className={`${buttonBase} border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-strong)] hover:bg-[var(--surface-soft)]`}
+          icon={<Eye size={16} aria-hidden="true" />}
+          className="mt-4 w-full"
         >
-          <Eye size={16} aria-hidden="true" />
           다시 공개하기
-        </button>
+        </AdminButton>
       ) : (
-        <button
+        <AdminButton
           type="button"
+          variant="danger"
           disabled={disabled}
           aria-describedby={describedBy}
           onClick={() => openDialog('hide')}
-          className={`${buttonBase} bg-red-500 text-white hover:bg-red-600`}
+          icon={<EyeOff size={16} aria-hidden="true" />}
+          className="mt-4 w-full"
         >
-          <EyeOff size={16} aria-hidden="true" />
           이 매치 숨기기
-        </button>
+        </AdminButton>
       )}
 
       <AdminReasonConfirmDialog

@@ -27,6 +27,7 @@ describe('리그 경기 404 화면의 돌아가기', () => {
     render(<AppShellFrame><LeagueFixtureNotFound /></AppShellFrame>);
 
     expect(screen.getByRole('heading', { name: '페이지를 찾을 수 없어요' })).toBeInTheDocument();
+    expect(screen.getByText('주소가 바뀌었거나 삭제된 페이지예요.')).toBeInTheDocument();
     expect(topbarBack()).toHaveAttribute('href', '/tournaments?kind=league');
   });
 

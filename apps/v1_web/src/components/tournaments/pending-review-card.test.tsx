@@ -59,7 +59,7 @@ describe('PendingReviewsCard — 남은 후기 통합 배너', () => {
     render(<PendingReviewsCard />);
 
     expect(screen.getByText('6')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '경기 후기 6건 쓰기' })).toHaveAttribute('href', '/my/reviews');
+    expect(screen.getByRole('link', { name: '후기 쓰기' })).toHaveAttribute('href', '/my/reviews');
   });
 
   it('두 소스의 작성 화면이 달라 CTA도 따로 나간다', () => {
@@ -70,7 +70,7 @@ describe('PendingReviewsCard — 남은 후기 통합 배너', () => {
 
     render(<PendingReviewsCard />);
 
-    expect(screen.getByRole('link', { name: '경기 후기 1건 쓰기' })).toHaveAttribute('href', '/my/reviews');
+    expect(screen.getByRole('link', { name: '경기 후기 쓰기' })).toHaveAttribute('href', '/my/reviews');
     expect(screen.getByRole('link', { name: '대회 후기 쓰기' })).toHaveAttribute(
       'href',
       '/tournaments/tour-9/awards',
@@ -93,7 +93,7 @@ describe('PendingReviewsCard — 남은 후기 통합 배너', () => {
 
     render(<PendingReviewsCard />);
 
-    expect(screen.getByRole('link', { name: '경기 후기 2건 쓰기' })).toHaveClass('tm-btn-primary');
+    expect(screen.getByRole('link', { name: '경기 후기 쓰기' })).toHaveClass('tm-btn-primary');
     expect(screen.getByRole('link', { name: '대회 후기 쓰기' })).toHaveClass('tm-btn-outline');
   });
 
@@ -110,6 +110,18 @@ describe('PendingReviewsCard — 남은 후기 통합 배너', () => {
       expect(link).not.toHaveClass('tm-btn-primary');
     }
     expect(screen.getAllByRole('link')).toHaveLength(2);
+  });
+
+  // 제목이 「남은 후기 N건」, 버튼이 「후기 쓰기」라 보조 줄과 버튼 속 건수는 같은 말을 되풀이한다.
+  it.each(['banner', 'row'] as const)('%s: 경기 후기만 남으면 보조 줄 없이 제목에만 건수가 있고 버튼은 건수 없이 「후기 쓰기」다', (layout) => {
+    setup({ eventItems: [{ remainingCount: 289 }] });
+
+    const { container } = render(<PendingReviewsCard layout={layout} />);
+
+    expect(screen.getByText('289')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '후기 쓰기' })).toHaveAttribute('href', '/my/reviews');
+    expect(screen.queryByText('함께 뛴 상대에게 후기를 남겨주세요')).not.toBeInTheDocument();
+    expect(container.textContent).toBe(`남은 후기 289건후기 쓰기`);
   });
 
   // 비로그인 방문자가 인증 필요한 엔드포인트를 때리지 않아야 한다.

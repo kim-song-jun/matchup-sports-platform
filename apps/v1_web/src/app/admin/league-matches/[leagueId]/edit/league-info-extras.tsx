@@ -11,7 +11,7 @@ export function LeagueInfoExtras({ leagueId }: { leagueId: string }) {
   if (!series) return null;
 
   return (
-    <div className="mt-6 max-w-2xl">
+    <div className="mt-6 max-w-5xl grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
       <LeagueCoverImageControl leagueId={leagueId} sportCode={series.sportCode} coverImageUrl={series.coverImageUrl} listImageUrl={series.listImageUrl} />
       <LeagueVenueControl leagueId={leagueId} defaultPlace={series.defaultPlace ?? null} recentVenues={series.recentVenues} />
     </div>

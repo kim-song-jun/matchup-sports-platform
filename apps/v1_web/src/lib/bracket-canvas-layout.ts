@@ -271,6 +271,18 @@ export function isFixtureLocked(fixture: V1AdminBracketFixture): boolean {
   return game !== null && (game.state !== 'SCHEDULED' || game.latestRevision !== null);
 }
 
+/**
+ * 서버 `slot-fixtures.ts`(`SLOT_LOCKED` / `TOURNAMENT_MATCH_GAME_MISSING`) 와 같은 기준.
+ * cancelled 경기는 슬롯 잠금·반영 대상에서 제외하고, 활성 경기 중 game 이 없거나 시작·결과가 있으면 그 자리를 잠근다.
+ */
+export function collectLockedSlotIds(fixtures: readonly V1AdminBracketFixture[]): Set<string> {
+  return new Set(
+    fixtures
+      .filter((fixture) => fixture.status !== 'cancelled' && (fixture.game === null || isFixtureLocked(fixture)))
+      .flatMap((fixture) => [fixture.homeSlotId, fixture.awaySlotId].filter((id): id is string => id !== null)),
+  );
+}
+
 export type FixtureTeamChangeAccess = 'free' | 'started' | 'official' | 'cancelled';
 
 /**

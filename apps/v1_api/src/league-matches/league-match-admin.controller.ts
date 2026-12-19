@@ -1,6 +1,7 @@
 import { UpdateLeagueSettingsDto } from './dto/league-settings.dto';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import { V1AuthUser } from '../auth/v1-auth-user';
@@ -47,7 +48,7 @@ const teamIdPipe = new ParseUUIDPipe({
 });
 
 /** 리그 목록 필터 — 체계 id(uuid) 또는 'independent'(무소속만). 없으면 전체. */
-class AdminLeagueListQueryDto {
+export class AdminLeagueListQueryDto {
   @IsOptional()
   @Matches(/^(independent|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i, {
     message: '올바르지 않은 체계 필터예요.',
@@ -68,6 +69,13 @@ class AdminLeagueListQueryDto {
   @IsOptional()
   @IsIn(LEAGUE_LIST_STATUS_FILTERS)
   status?: LeagueListStatusFilter;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }
 
 @Controller('admin/league-matches')
@@ -77,7 +85,7 @@ export class LeagueMatchAdminController {
 
   @Get()
   list(@CurrentUser() user: V1AuthUser, @Query() query: AdminLeagueListQueryDto) {
-    return this.service.list(user, query.seriesId, query.visibility, { q: query.q, status: query.status });
+    return this.service.list(user, query.seriesId, query.visibility, { q: query.q, status: query.status, limit: query.limit });
   }
 
   @Get(':leagueId/settings')
@@ -216,7 +224,7 @@ export class LeagueMatchAdminController {
     @Param('leagueId', leagueIdPipe) leagueId: string,
     @Body() dto: CreateManualLeagueFixturesBatchDto,
   ) {
-    return this.service.createManualFixtures(user, leagueId, dto.fixtures);
+    return this.service.createManualFixtures(user, leagueId, dto.fixtures, dto.expectedFixtureCount);
   }
 
   // 자리 기반 빈 대진 템플릿. 정적 세그먼트('template')라 `POST :leagueId/fixtures`·`/manual`·`/regenerate` 와 충돌하지 않는다.
@@ -254,6 +262,16 @@ export class LeagueMatchAdminController {
     return this.service.regenerateFixtures(user, leagueId, dto);
   }
 
+  /** 시작 전 리그 대진·자리 초기화 — 시작했거나 결과가 있는 경기가 있으면 409 BRACKET_LOCKED. */
+  @Post(':leagueId/fixtures/reset')
+  @HttpCode(200)
+  resetFixtures(
+    @CurrentUser() user: V1AuthUser,
+    @Param('leagueId', leagueIdPipe) leagueId: string,
+  ) {
+    return this.service.resetFixtures(user, leagueId);
+  }
+
   @Patch(':leagueId/fixtures/:teamMatchId')
   updateFixture(
     @CurrentUser() user: V1AuthUser,
@@ -262,6 +280,28 @@ export class LeagueMatchAdminController {
     @Body() dto: UpdateLeagueFixtureDto,
   ) {
     return this.service.updateFixture(user, leagueId, teamMatchId, dto);
+  }
+
+  /** 홈 ↔ 원정(및 연결 슬롯·사이드) 맞바꾸기 — 시작 전·미확정 경기만 가능. */
+  @Post(':leagueId/fixtures/:teamMatchId/swap-pair/:otherId')
+  @HttpCode(200)
+  swapFixturePair(
+    @CurrentUser() user: V1AuthUser,
+    @Param('leagueId', leagueIdPipe) leagueId: string,
+    @Param('teamMatchId', teamMatchIdPipe) first: string,
+    @Param('otherId', teamMatchIdPipe) second: string,
+  ) {
+    return this.service.swapFixturePair(user, leagueId, first, second);
+  }
+
+  @Post(':leagueId/fixtures/:teamMatchId/swap-sides')
+  @HttpCode(200)
+  swapFixtureSides(
+    @CurrentUser() user: V1AuthUser,
+    @Param('leagueId', leagueIdPipe) leagueId: string,
+    @Param('teamMatchId', teamMatchIdPipe) teamMatchId: string,
+  ) {
+    return this.service.swapFixtureSides(user, leagueId, teamMatchId);
   }
 
   // R12: 리그 대진 전용 취소. idempotent — 이미 cancelled면 alreadyProcessed: true.

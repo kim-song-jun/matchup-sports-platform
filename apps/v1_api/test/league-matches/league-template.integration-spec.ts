@@ -181,9 +181,15 @@ describe('POST /admin/league-matches/:leagueId/fixtures/template', () => {
     expect(tailsStartingAt(fixtures, monday, '19:00')).toEqual(['2주차 1경기', '2주차 2경기']);
   });
 
-  it('일정은 필수다 — 없으면 400, 날짜가 모자라면 422, 과거 날짜는 422 이고 아무것도 만들지 않는다', async () => {
+  it('일정을 빼면 시간 미정(startAt=null) 대진이 만들어지고, 날짜가 모자라면 422, 과거 날짜는 422 이고 아무것도 만들지 않는다', async () => {
+    const undatedLeagueId = await h.makeLeague();
+    const undated = await post(undatedLeagueId, { teamCount: 4, legs: 1 });
+    expect(undated.status).toBe(201);
+    const undatedFixtures = await h.prisma.v1TeamMatch.findMany({ where: { leagueId: undatedLeagueId } });
+    expect(undatedFixtures).toHaveLength(6);
+    expect(undatedFixtures.every((fixture) => fixture.startAt === null)).toBe(true);
+
     const leagueId = await h.makeLeague();
-    expect((await post(leagueId, { teamCount: 4, legs: 1 })).status).toBe(400);
     const few = await post(leagueId, { teamCount: 4, legs: 1, schedule: { dates: kstDates(2), time: '19:00' } });
     expect(few.status).toBe(422);
     expect(few.body.code).toBe('LEAGUE_SCHEDULE_SLOTS_INSUFFICIENT');
@@ -194,15 +200,28 @@ describe('POST /admin/league-matches/:leagueId/fixtures/template', () => {
     expect(await h.prisma.v1TeamMatch.count({ where: { leagueId } })).toBe(0);
   });
 
-  it('범위 밖 팀 수(2·21)는 400, 경기 수가 240을 넘으면(17팀 2회전=272) 422 BRACKET_TEMPLATE_TOO_LARGE', async () => {
+  it('범위 밖 팀 수(1·21)는 400, 경기 수가 300을 넘으면(18팀 2회전=306) 422 BRACKET_TEMPLATE_TOO_LARGE', async () => {
     const leagueId = await h.makeLeague();
     const schedule = { dates: kstDates(40), time: '19:00' };
-    expect((await post(leagueId, { teamCount: 2, legs: 1, schedule })).status).toBe(400);
+    expect((await post(leagueId, { teamCount: 1, legs: 1, schedule })).status).toBe(400);
     expect((await post(leagueId, { teamCount: 21, legs: 1, schedule })).status).toBe(400);
-    const tooLarge = await post(leagueId, { teamCount: 17, legs: 2, schedule });
+    const tooLarge = await post(leagueId, { teamCount: 18, legs: 2, schedule });
     expect(tooLarge.status).toBe(422);
     expect(tooLarge.body.code).toBe('BRACKET_TEMPLATE_TOO_LARGE');
     expect(await h.prisma.v1TeamMatch.count({ where: { leagueId } })).toBe(0);
+  });
+
+  it('2팀 1회전: 자리 2개 + 빈 경기 1개가 만들어진다', async () => {
+    const leagueId = await h.makeLeague();
+    const res = await post(leagueId, {
+      teamCount: 2,
+      legs: 1,
+      schedule: { dates: kstDates(1), time: '19:00' },
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.data).toEqual({ slots: 2, fixtures: 1 });
+    expect(await h.prisma.v1TournamentSlot.count({ where: { tournamentId: leagueId } })).toBe(2);
+    expect(await h.prisma.v1TeamMatch.count({ where: { leagueId } })).toBe(1);
   });
 
   it('대진이 이미 있으면 409 LEAGUE_FIXTURES_EXIST — 템플릿 두 번째 호출·일반 대진, 대진이 있는 완료 리그는 LEAGUE_ENDED 가 먼저', async () => {

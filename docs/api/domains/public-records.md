@@ -68,7 +68,7 @@ existing file changed.
 
 | Method/path | Query | Response shape |
 |---|---|---|
-| `GET /tournaments/:id/schedule` | `cursor?`, `limit? (1-100, default 20)`, `round?`, `groupId?` | `{ tournamentId, tournamentTitle, bracketPublished, items[], unscheduled[], standings[], nextCursor }` |
+| `GET /tournaments/:id/schedule` | `cursor?`, `limit? (1-100, default 20)`, `round?`, `groupId?` | `{ tournamentId, tournamentTitle, bracketPublished, serverNowMs, items[], unscheduled[], standings[], nextCursor }` -- conditional request rules below |
 | `GET /tournaments/:id/matches/:fixtureId` | -- | one match projection (see below) |
 | `GET /tournaments/:id/player-records` | -- | `{ tournamentId, goals[], assists[], hiddenByEligibility }` -- per-user `{ userId, nickname, profileHref, goals, assists }`, desc-sorted, top 30 each; `hiddenByEligibility` is true when a row with goals/assists was left out for lack of public eligibility (same rule as the league endpoint, `isRankedRecordHiddenByEligibility`) |
 | `GET /teams/:id/records` | `cursor?`, `limit?`, `season? (YYYY)` | `{ teamId, teamName, teamLogoUrl, summary, availableSeasons[], items[] (including opponentTeamLogoUrl and isForfeit: true for a forfeit-decided game, always false on status_only rows), nextCursor }` |
@@ -78,6 +78,8 @@ existing file changed.
 
 `cursor` is opaque (base64url JSON `{key,id}`); never construct it
 client-side.
+
+`GET /teams/:id/records` is open to everyone by default, but a team can turn **기록 공개** off (`v1_teams.records_visible=false`, see `docs/api/domains/teams.md`). Then only an active member of that team (owner·manager·member, resolved from the server session via `OptionalV1AuthGuard`) gets the projection; everyone else, including anonymous callers, receives `403 TEAM_RECORDS_HIDDEN` ("기록은 팀원에게만 공개돼요.").
 
 For `GET /teams/:id/records`, every item exposes `playedAt`, not
 `officialAt`. `playedAt` is copied from `V1TeamMatch.startAt` for team matches
@@ -358,6 +360,45 @@ live game on, so score changes and period transitions must land while the game
 is still on that play, and a stale summary defeats the feature). Past what
 that supports, the next step is a shared cache (CDN/edge or server-side) or a
 real public broadcast channel -- not a shorter interval.
+
+### Schedule server time and conditional requests (2026-12)
+
+`GET /tournaments/:id/schedule` is the one public-records route with a
+conditional-request contract (`computeScheduleWeakEtag` in
+`public-tournament-records.controller.ts`, `applyConditionalEtag` in
+`apps/v1_api/src/common/http/conditional-etag.ts`). The match, player-records,
+team and user routes are unchanged.
+
+- **`serverNowMs`** (number, epoch ms) is the server clock when the page was
+  built. Every page carries its own value, including the empty unpublished
+  response and the regular-league projection. A running `clock.elapsedMs` is
+  measured at that instant, so a client anchors each entry's clock to the
+  page it came from, not to the first page of a cursor walk.
+- **Weak ETag.** Every 200 response sets `ETag: W/"<24 hex>"`, a SHA-256 of the
+  payload with two normalizations: `serverNowMs` is dropped, and each running
+  clock (`isPaused: false`) is replaced by
+  `{ periodNumber, isPaused, effectiveAnchorMs: serverNowMs - elapsedMs }`.
+  A clock that keeps ticking therefore keeps the same tag; a score, event,
+  status, pause/resume or clock correction changes it. Paused clocks and all
+  other fields are hashed as-is.
+- **304.** A request whose `If-None-Match` lists a matching tag (weak
+  comparison, `*` matches) gets `304 Not Modified` with no body. The browser
+  then reuses its stored body, whose `serverNowMs` and `elapsedMs` are both
+  from the earlier 200. Clients must not re-anchor a clock from that reuse:
+  when `serverNowMs` and the clock fields equal the previous response, keep the
+  previous anchor (`anchorClock` in `apps/v1_web/src/components/scoreboard/scoreboard-clock.ts`).
+- **Cache headers.** `Cache-Control: private, no-cache` and
+  `Vary: Cookie, Authorization` (merged into any existing `Vary`). The
+  response is per viewer because optional authentication changes what is
+  visible, so shared caches must not store it, and the browser must
+  revalidate on every request.
+
+The scoreboard (`apps/v1_web/src/components/scoreboard/**`) is the only
+consumer that polls faster than the 10-second floor above: 2 seconds while an
+entry is `live` (`SCOREBOARD_TIMING.liveMatchPollMs`), relying on 304 to keep
+the steady-state cost to a header exchange. It also offsets each page's
+`fetchedAtMs` by half the request round trip (capped at
+`SCOREBOARD_TIMING.maxRttCompensationMs`).
 
 ### 승부차기(penalties) 표면화 -- 공개 일정/경기 상세 (2026-08)
 

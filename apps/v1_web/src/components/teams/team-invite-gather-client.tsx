@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { Copy, Link2, RefreshCw, Share2, UserPlus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertBanner, Card, ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useConfirm, type ConfirmOptions } from '@/components/v1-ui/confirm-modal';
 import { useToast } from '@/components/v1-ui/toast';
+import { useCreateCtaSpace } from '@/components/v1-ui/use-create-cta-space';
 import { useV1TeamDetail, useV1TeamInviteLink, useV1WriteTeamInviteLink } from '@/hooks/use-v1-api';
 import { formatKstMeridiemTime, formatTournamentDateMedium } from '@/lib/date-utils';
 import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
@@ -43,6 +44,8 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
   const canInvite = isTeamOperatorRole(team.data?.viewer.role);
   const { confirm, ConfirmModal } = useConfirm();
   const { showToast, toast } = useToast();
+  const fixedCtaRef = useRef<HTMLDivElement>(null);
+  useCreateCtaSpace(fixedCtaRef, !team.isPending && !team.isError && canInvite);
 
   if (team.isPending) return <PageSkeleton variant="form" />;
   if (team.isError) {
@@ -79,7 +82,7 @@ export function TeamInviteGatherPageClient({ teamId }: { teamId: string }) {
           <TeamBatchInviteCard teamId={teamId} onToast={showToast} />
         </div>
       </div>
-      <div className="tm-fixed-cta">
+      <div ref={fixedCtaRef} className="tm-fixed-cta">
         <Link className="tm-btn tm-btn-lg tm-btn-neutral tm-btn-block" href={teamHref}>팀 홈으로</Link>
       </div>
       {ConfirmModal}
@@ -104,28 +107,25 @@ function TeamInviteLinkCard({
   const issue = write.mutate;
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
-  // 자동 만들기가 활동 정보·휴대폰 인증 게이트에 막힘 — 오류가 아니라 "아직 링크 없음"으로 보여 준다.
-  const [autoBlocked, setAutoBlocked] = useState(false);
+  // 활동 정보·휴대폰 인증 게이트에 막힘 — 안내 창이 따로 있으니 오류 배너 없이 "아직 링크 없음"으로 보여 준다.
+  const [gateBlocked, setGateBlocked] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const autoIssued = useRef(false);
   const status = link.data?.status;
 
   useEffect(() => setCanShare(typeof navigator !== 'undefined' && typeof navigator.share === 'function'), []);
 
+  const showIssueError = useCallback((err: unknown) => {
+    if (isGloballyHandledError(err)) setGateBlocked(true);
+    else setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.'));
+  }, []);
+
   // 처음 열었는데 링크가 없으면 바로 만든다 — 살아 있는 링크가 있으면 서버가 그대로 돌려준다(새로 만들지 않는다).
   useEffect(() => {
     if (status !== 'none' || autoIssued.current) return;
     autoIssued.current = true;
-    issue(
-      { reissue: false, automatic: true },
-      {
-        onError: (err) => {
-          if (isGloballyHandledError(err)) setAutoBlocked(true);
-          else setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.'));
-        },
-      },
-    );
-  }, [status, issue]);
+    issue({ reissue: false, automatic: true }, { onError: showIssueError });
+  }, [status, issue, showIssueError]);
 
   const writeLink = (reissue: boolean, done: string | null) => {
     setError(null);
@@ -133,7 +133,7 @@ function TeamInviteLinkCard({
       { reissue },
       {
         onSuccess: () => (done ? onToast(done) : undefined),
-        onError: (err) => setError(extractErrorMessage(err, '초대 링크를 만들지 못했어요.')),
+        onError: showIssueError,
       },
     );
   };
@@ -164,7 +164,7 @@ function TeamInviteLinkCard({
   const reissue = async () => {
     const ok = await confirm({
       title: '새 링크로 바꿀까요?',
-      message: '이전 링크는 더 이상 쓸 수 없어요. 이미 보낸 링크로는 가입 신청을 받지 못해요.',
+      message: '이미 보낸 링크로는 더 이상 가입 신청을 받지 못해요.',
       confirmLabel: '새 링크 만들기',
     });
     if (ok) writeLink(true, '새 링크를 만들었어요. 이전 링크는 이제 쓸 수 없어요.');
@@ -176,7 +176,7 @@ function TeamInviteLinkCard({
         <Link2 size={18} aria-hidden="true" />초대 링크로 한 번에 부르기
       </div>
       <div className="tm-text-caption" style={{ marginTop: 4 }}>단톡방에 링크를 올리면 눌러서 바로 가입 신청해요.</div>
-      {link.isPending || (status === 'none' && !error && !autoBlocked) ? (
+      {link.isPending || (status === 'none' && !error && !gateBlocked) ? (
         <div className="tm-text-caption" role="status" style={{ marginTop: 12 }}>링크를 준비하고 있어요…</div>
       ) : link.isError ? (
         <div style={{ marginTop: 12 }}>
@@ -210,9 +210,9 @@ function TeamInviteLinkCard({
       ) : (
         <div style={{ marginTop: 12 }}>
           {status === 'expired' ? (
-            <div className="tm-text-caption">{expiresLabel ? `${expiresLabel}에 링크가 만료됐어요.` : '링크가 만료됐어요.'} 새 링크를 만들어 보내 주세요.</div>
+            <div className="tm-text-caption">{expiresLabel ? `${expiresLabel}에 링크가 만료됐어요.` : '링크가 만료됐어요.'}</div>
           ) : null}
-          {status === 'none' ? <div className="tm-text-caption">아직 만든 초대 링크가 없어요. 새 링크를 만들어 보내 주세요.</div> : null}
+          {status === 'none' ? <div className="tm-text-caption">아직 초대 링크가 없어요.</div> : null}
           <button className="tm-btn tm-btn-md tm-btn-primary" type="button" style={{ marginTop: 8 }} disabled={write.isPending} onClick={() => writeLink(false, null)}>
             {write.isPending ? '만드는 중' : '새 링크 만들기'}
           </button>

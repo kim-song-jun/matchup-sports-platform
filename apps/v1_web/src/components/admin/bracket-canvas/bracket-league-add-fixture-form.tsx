@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { Button } from '@/components/v1-ui/button';
+import { AdminButton } from '@/components/admin';
 import { leagueAddableGroups, leagueRoundPlan } from '@/lib/bracket-league-add-fixture';
 import type { V1AdminTournamentBracket } from '@/types/api';
 
@@ -60,9 +60,9 @@ export function BracketLeagueAddFixtureForm({ bracket, pending, onSubmit }: Brac
           </div>
         </>
       )}
-      <Button variant="primary" size="md" disabled={group === null || pending} loading={pending} onClick={handleSubmit}>
-        경기 추가
-      </Button>
+      <AdminButton variant="primary" size="md" disabled={group === null || pending} onClick={handleSubmit}>
+        {pending ? '추가 중…' : '경기 추가'}
+      </AdminButton>
     </div>
   );
 }

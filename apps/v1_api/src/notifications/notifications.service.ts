@@ -12,6 +12,7 @@ import {
 } from './dto/notifications.dto';
 import { REALTIME_NOTIFIER, RealtimeNotifierPort } from './realtime-notifier.port';
 import { WebPushService } from './web-push.service';
+import { hasMarketingConsent } from '../marketing-consent/marketing-consent-policy';
 
 /** Notification event types emitted by domain services. */
 export type NotificationEventType =
@@ -24,6 +25,8 @@ export type NotificationEventType =
   | 'match_no_show'
   | 'match_updated'
   | 'match_proceed_confirmed'
+  // 개인 매치 전날 한 번(호스트·확정 참가자). 발송은 jobs/lineup-reminders 워커가 tx 로 직접 쓴다 — targetId 는 matchId.
+  | 'match_day_before_reminder'
   | 'team_join_application_received'
   | 'team_join_application_accepted'
   | 'team_join_application_rejected'
@@ -65,6 +68,10 @@ export type NotificationEventType =
   | 'team_member_left'
   // 초대한 사람에게(H1-invite-declined). 이유·다시 초대 권유는 싣지 않는다.
   | 'team_invitation_declined'
+  // 팀원 모집(2026-12-07): 끝나기 3일 전 연장 안내, 기간·정원·가입 닫힘으로 끝났을 때 팀장·매니저에게.
+  // 워커(jobs/team-recruitment)가 직접 쓴다 — targetId 는 teamId, {reason} 은 끝난 이유 문장이다.
+  | 'team_recruitment_ending'
+  | 'team_recruitment_closed'
   // 팀 일정 생성·취소(H1-schedule-*). 워커(jobs/schedule-reminders)가 outbox 로 받아 쓴다 — targetId "${teamId}:${scheduleId}".
   | 'team_schedule_created'
   | 'team_schedule_cancelled'
@@ -84,6 +91,11 @@ export type NotificationEventType =
   // 로그인한 계정의 이메일(연락·로그인 ID)이 바뀌었을 때 그 계정에게. 보안 알림이라 알림 설정과 무관하게 변경과 같은
   // 트랜잭션에서 남긴다(createInTransaction). 이메일 증명을 거친 변경에만 보내고, 주소는 가려서 싣는다.
   | 'email_changed'
+  // 광고성 정보 수신 동의·철회 처리 결과 통지(정보통신망법 제50조 ⑦)와 2년 확인 안내(⑧). 법이 정한 통지라 알림 설정과
+  // 무관하게 남긴다(createInTransaction). 광고가 아니므로 「(광고)」를 붙이지 않는다.
+  | 'marketing_consent_granted'
+  | 'marketing_consent_withdrawn'
+  | 'marketing_consent_reconfirm'
   // H3: 팀장·어드민이 팀을 보관(해체)하면 팀원 전원과 가입 신청자에게 한 번 알린다. 도착지는 해체된 팀 페이지.
   | 'team_dissolved'
   // Task 12, reminders lane: fired by the durable worker (jobs/schedule-reminders/schedule-reminder.service.ts)
@@ -98,17 +110,16 @@ export type NotificationEventType =
   // tech debt this repo's Core Engineering Principle #1 forbids leaving behind.)
   | 'schedule_rsvp_deadline_reminder'
   | 'schedule_guest_recruitment_close_reminder'
-  // 리그 감사 그룹 A / R2, R3: 리그 생애주기 알림. 팀에 리그 대진이 배정된 순간과
-  // 승격·강등·잔류가 확정된 순간을 팀장에게 알린다(league-match-admin.service.ts,
-  // league-series-admin.service.ts). 결과 확정(team_match_completed)은 리그 전용이 아니라서
-  // 이 그룹에 넣지 않았다 — 위 team_match_completed 항목이 이미 있다.
-  | 'league_fixture_scheduled'
-  // 그룹 B 감사 결함 4: 팀 제외(removeTeam)·대진 단건 취소(cancelFixture)·재생성
-  // (regenerateFixtures)로 예정 대진이 취소되면 관련 팀(들)의 owner/manager에게 알린다.
-  // 이전에는 이 세 경로 모두 알림이 전혀 없었다 — 일반 팀매치 취소(team_match_cancelled)와
-  // 달리 리그 대진은 leagueId가 있으면 team-matches.service.ts의 cancel()이 하드 거부하므로
-  // (LEAGUE_FIXTURE_HOST_CANCEL_FORBIDDEN) 그 알림 코드에 절대 도달하지 못했다.
+  // 대회·리그 경기 일정 알림: 운영자 한 번의 조작으로 경기 일정이 정해지거나 바뀌면 그 경기의 두 팀(팀장·매니저·참가 명단 선수)에게
+  // 한 사람당 한 건으로 알린다(tournaments/fixture-schedule-notice.ts). 리그는 targetType 'team_match' + 경기 id,
+  // 대회는 'tournament' + "${tournamentId}:${경기 id}" 이고 발송 쪽이 `competitionKind` 로 알려 준다.
+  | 'competition_fixture_scheduled'
+  | 'competition_fixture_changed'
+  // 팀 제외(removeTeam)·대진 단건 취소(cancelFixture)·재생성(regenerateFixtures)으로 예정 대진이 취소되면 관련 팀(들)의
+  // owner/manager에게 알린다. 리그 대진은 team-matches.service.ts의 cancel()이 거부하므로(LEAGUE_FIXTURE_HOST_CANCEL_FORBIDDEN)
+  // team_match_cancelled 로는 닿지 않는다.
   | 'league_fixture_cancelled'
+  // 승격·강등·잔류가 확정된 순간 팀장에게 알린다(league-series-admin.service.ts).
   | 'league_promotion_promoted'
   | 'league_promotion_relegated'
   | 'league_promotion_stayed'
@@ -192,7 +203,7 @@ type NotificationPrefField = keyof Pick<
  */
 const NIGHT_HELD_PREF_FIELDS: ReadonlySet<NotificationPrefField> = new Set(['teamEnabled', 'teamMatchEnabled']);
 
-/** 팀 멤버십이 바뀐 사건 알림(Task 180 H1). targetType 'team' · targetId teamId · 수신 설정 teamEnabled. */
+/** 팀 멤버십이 바뀐 사건 알림(Task 180 H1)과 팀원 모집 알림. targetType 'team' · targetId teamId · 수신 설정 teamEnabled. */
 const TEAM_MEMBERSHIP_EVENTS: ReadonlySet<NotificationEventType> = new Set([
   'team_manager_assigned',
   'team_manager_revoked',
@@ -201,6 +212,8 @@ const TEAM_MEMBERSHIP_EVENTS: ReadonlySet<NotificationEventType> = new Set([
   'team_membership_removed',
   'team_member_left',
   'team_invitation_declined',
+  'team_recruitment_ending',
+  'team_recruitment_closed',
 ]);
 
 /** targetId 가 "${teamId}:${scheduleId}" 인 일정 알림 — 야간 예외 판정에 일정 시작 시각을 읽는다. */
@@ -209,6 +222,12 @@ const SCHEDULE_TARGET_EVENTS: ReadonlySet<NotificationEventType> = new Set([
   'schedule_guest_recruitment_close_reminder',
   'team_schedule_created',
   'team_schedule_cancelled',
+]);
+
+/** 경기 일정 알림 — 설정 축은 teamMatch 이고, 대상(리그 경기 / 대회 경기)은 발송 쪽이 알려 준다. */
+const FIXTURE_SCHEDULE_EVENTS: ReadonlySet<NotificationEventType> = new Set([
+  'competition_fixture_scheduled',
+  'competition_fixture_changed',
 ]);
 
 /**
@@ -263,6 +282,7 @@ function preferenceFieldForEvent(type: NotificationEventType): NotificationPrefF
     type === 'match_closed' ||
     type === 'match_updated' ||
     type === 'match_proceed_confirmed' ||
+    type === 'match_day_before_reminder' ||
     type === 'match_completed' ||
     type === 'match_no_show'
   ) {
@@ -292,7 +312,7 @@ function preferenceFieldForEvent(type: NotificationEventType): NotificationPrefF
     type === 'team_match_cancelled' ||
     type === 'team_match_updated' ||
     type === 'team_match_completed' ||
-    type === 'league_fixture_scheduled' ||
+    FIXTURE_SCHEDULE_EVENTS.has(type) ||
     type === 'league_fixture_cancelled' ||
     type === 'league_team_match_completed' ||
     type === 'player_suspension_notice' ||
@@ -344,15 +364,21 @@ function preferenceFieldForEvent(type: NotificationEventType): NotificationPrefF
   return 'activityEnabled';
 }
 
-function targetTypeForEvent(type: NotificationEventType): V1NotificationTargetType {
+function targetTypeForEvent(type: NotificationEventType, competitionKind?: V1CompetitionKind | null): V1NotificationTargetType {
   if (type === 'inquiry_answered') {
     return 'inquiry';
+  }
+  if (FIXTURE_SCHEDULE_EVENTS.has(type)) {
+    return competitionKind === V1CompetitionKind.regular_league ? 'team_match' : 'tournament';
   }
   if (
     type === 'social_identity_linked' ||
     type === 'social_identity_unlinked' ||
     type === 'phone_released_by_operator' ||
-    type === 'email_changed'
+    type === 'email_changed' ||
+    type === 'marketing_consent_granted' ||
+    type === 'marketing_consent_withdrawn' ||
+    type === 'marketing_consent_reconfirm'
   ) {
     return 'system';
   }
@@ -367,6 +393,7 @@ function targetTypeForEvent(type: NotificationEventType): V1NotificationTargetTy
     type === 'match_closed' ||
     type === 'match_updated' ||
     type === 'match_proceed_confirmed' ||
+    type === 'match_day_before_reminder' ||
     type === 'match_completed' ||
     type === 'match_no_show'
   ) {
@@ -432,10 +459,9 @@ function targetTypeForEvent(type: NotificationEventType): V1NotificationTargetTy
   ) {
     return 'team';
   }
-  // league_fixture_scheduled/league_fixture_cancelled도 여기 fallthrough로 떨어진다 —
-  // 팀매치(리그 대진) 배정·취소 이벤트라 'team_match'가 맞다. targetId는 리그당 배치
-  // 발송이라 leagueId를 쓴다(특정 team_match id가 아니라 리그 전체를 가리킴 —
-  // deepLinkForEvent에서 명시적으로 처리한다).
+  // league_fixture_cancelled도 여기 fallthrough로 떨어진다 — 팀매치(리그 대진) 취소 이벤트라
+  // 'team_match'가 맞다. targetId는 리그당 배치 발송이라 leagueId를 쓴다(특정 team_match id가 아니라
+  // 리그 전체를 가리킴 — deepLinkForEvent에서 명시적으로 처리한다).
   // league_team_match_completed(리그 알림 문구 전용화)도 여기로 떨어진다 — 특정
   // 팀매치(경기)에 대한 것이라 같은 이유로 'team_match'이고, targetId 로 teamMatchId 를
   // 그대로 쓴다.
@@ -485,6 +511,8 @@ export function notificationCopyFor(
   };
 }
 
+const NOTIFICATION_SETTINGS_ROUTE = '/my/settings/notifications';
+
 /** 초대받은 사람이 수락·거절하는 내 초대함. 초대 도착 알림의 도착지이자, 그 알림을 찾는 열쇠다. */
 const TEAM_INVITATION_INBOX_LINK = '/my/invitations';
 
@@ -509,6 +537,12 @@ function deepLinkForEvent(
   }
   if (type === 'phone_released_by_operator') {
     return PHONE_VERIFICATION_ROUTE;
+  }
+  if (type === 'marketing_consent_granted' || type === 'marketing_consent_withdrawn') {
+    return NOTIFICATION_SETTINGS_ROUTE;
+  }
+  if (type === 'marketing_consent_reconfirm') {
+    return `${NOTIFICATION_SETTINGS_ROUTE}?notice=marketing-reconfirm`;
   }
   // 새 팀장·나간 멤버 알림은 멤버 관리(멤버 탭)로 — 나머지 역할 알림은 기본 팀 상세로 간다.
   if ((type === 'team_owner_received' || type === 'team_member_left') && targetId) {
@@ -592,13 +626,12 @@ function deepLinkForEvent(
       return `/tournaments/${tournamentId}/matches/${fixtureId}`;
     }
   }
-  // league_fixture_scheduled/league_promotion_* 는 targetType이 'team_match'/'team'이라
+  // league_fixture_cancelled/league_promotion_* 는 targetType이 'team_match'/'team'이라
   // ROUTE_BASE_BY_TARGET_TYPE 기본값을 쓰면 각각 /team-matches/{leagueId}, /teams/{leagueId}
   // 로 잘못 라우팅된다(targetId가 team_match/team의 id가 아니라 leagueId이기 때문 —
   // team_contact_* 항목의 기존 선례와 동일한 이유). 리그 상세 화면으로 명시적으로 보낸다.
   if (
-    (type === 'league_fixture_scheduled' ||
-      type === 'league_fixture_cancelled' ||
+    (type === 'league_fixture_cancelled' ||
       type === 'league_promotion_promoted' ||
       type === 'league_promotion_relegated' ||
       type === 'league_promotion_stayed' ||
@@ -615,9 +648,9 @@ function deepLinkForEvent(
   if (type === 'league_team_match_completed' && targetId) {
     return `/team-matches/${targetId}/result`;
   }
-  // 경기 전 알림은 받는 사람 누구나 열 수 있는 공개 경기 상세로 보낸다. /team-matches/:id 는 리그 대진이면
+  // 경기 전·경기 일정 알림은 받는 사람 누구나 열 수 있는 공개 경기 상세로 보낸다. /team-matches/:id 는 리그 대진이면
   // 리그 경기 상세로 서버 redirect 된다. 대회 경기는 복합 targetId 를 파싱한다(위 신원 연결 알림과 같은 패턴).
-  if ((type === 'game_day_before_reminder' || type === 'game_kickoff_reminder') && targetId) {
+  if ((type === 'game_day_before_reminder' || type === 'game_kickoff_reminder' || FIXTURE_SCHEDULE_EVENTS.has(type)) && targetId) {
     if (targetType !== 'tournament') return `/team-matches/${targetId}`;
     const [tournamentId, teamMatchId] = targetId.split(':');
     if (tournamentId && teamMatchId) return `/tournaments/${tournamentId}/matches/${teamMatchId}`;
@@ -633,6 +666,8 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   match_closed: '매치 모집이 마감됐어요',
   match_updated: '매치 일정·장소가 변경됐어요',
   match_proceed_confirmed: '매치 진행이 확정됐어요',
+  // 발송 경로가 앞에 "8/28 (금) 19:00 " 을 붙인다.
+  match_day_before_reminder: '매치가 있어요',
   match_completed: '매치가 완료됐어요. 리뷰를 남겨보세요!',
   match_no_show: '매치 불참으로 기록됐어요',
   team_join_application_received: '{name}님이 가입을 신청했어요',
@@ -650,7 +685,7 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   team_match_cancelled: '팀매치가 취소됐어요',
   team_match_updated: '팀매치 일정·장소가 변경됐어요',
   team_match_completed: '팀매치가 완료됐어요. 리뷰를 남겨보세요!',
-  tournament_completed_review_request: '대회가 끝났어요. 후기를 남겨주세요!',
+  tournament_completed_review_request: '대회 후기를 남겨 주세요',
   tournament_finals_advanced: '토너먼트에 진출했어요',
   tournament_award_received: '수상을 축하해요! 🏆',
   tournament_registration_confirmed: '대회 참가가 확정됐어요',
@@ -669,6 +704,8 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   team_membership_removed: '팀에서 제외됐어요',
   team_member_left: '{name}님이 팀을 나갔어요',
   team_invitation_declined: '{name}님이 초대를 거절했어요',
+  team_recruitment_ending: '팀원 모집이 3일 뒤 끝나요',
+  team_recruitment_closed: '팀원 모집이 끝났어요',
   team_schedule_created: '새 일정이 올라왔어요',
   team_schedule_cancelled: '일정이 취소됐어요',
   inquiry_answered: '문의에 답변이 등록됐어요',
@@ -676,10 +713,14 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   social_identity_unlinked: '로그인 수단이 해제됐어요',
   phone_released_by_operator: '휴대폰 번호가 해제됐어요',
   email_changed: '계정 이메일이 바뀌었어요',
+  marketing_consent_granted: '광고성 정보 수신 동의를 처리했어요',
+  marketing_consent_withdrawn: '광고성 정보 수신 동의 철회를 처리했어요',
+  marketing_consent_reconfirm: '광고성 정보 수신 동의를 확인해 주세요',
   team_dissolved: '팀이 해체됐어요',
   schedule_rsvp_deadline_reminder: '참석 여부를 알려주세요',
   schedule_guest_recruitment_close_reminder: '용병 모집이 곧 마감돼요',
-  league_fixture_scheduled: '리그 대진이 확정됐어요',
+  competition_fixture_scheduled: '{title} 경기 일정이 정해졌어요',
+  competition_fixture_changed: '{title} 경기 일정이 바뀌었어요',
   league_fixture_cancelled: '리그 대진이 취소됐어요',
   league_promotion_promoted: '축하해요! 다음 시즌 상위 리그로 승격했어요',
   league_promotion_relegated: '다음 시즌 하위 리그로 강등됐어요',
@@ -727,6 +768,8 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   match_closed: '모집이 마감되어 대기 중인 신청이 종료됐어요.',
   match_updated: '변경 내용을 확인하고 다시 신청해 주세요.',
   match_proceed_confirmed: '현재 확정 인원으로 진행해요.',
+  // matchup = "매치 제목 · 장소"(장소는 있을 때만) — 발송 경로가 채운다.
+  match_day_before_reminder: '{matchup}',
   match_completed: '함께한 매치의 리뷰를 남겨보세요.',
   match_no_show: '호스트가 이번 매치를 불참으로 기록했어요.',
   team_join_application_received: '"{team}" · 승인하거나 거절해 주세요.',
@@ -744,7 +787,7 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   team_match_cancelled: '팀매치가 취소됐어요.',
   team_match_updated: '변경 내용을 확인하고 다시 신청해 주세요.',
   team_match_completed: '팀매치 리뷰를 남겨보세요.',
-  tournament_completed_review_request: '함께한 대회는 어땠나요? 참가팀 후기를 남겨주세요.',
+  tournament_completed_review_request: '{title}',
   tournament_finals_advanced: '대진표에서 첫 경기를 확인해 보세요.',
   tournament_award_received: '대회 시상 결과가 공개됐어요. 눌러서 확인해 보세요.',
   tournament_registration_confirmed: '대회 참가가 확정됐어요.',
@@ -764,6 +807,8 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   team_membership_removed: '"{team}" · 이 팀의 일정과 채팅은 더 볼 수 없어요.',
   team_member_left: '"{team}" · 지금 멤버는 {count}명이에요.',
   team_invitation_declined: '"{team}" 팀 초대가 거절됐어요.',
+  team_recruitment_ending: '"{team}" · 계속 모집하려면 운영 메뉴에서 30일 연장해 주세요.',
+  team_recruitment_closed: '"{team}" · {reason}',
   team_schedule_created: '"{team}" · {title} · {when}. 참석 여부를 알려 주세요.',
   // 취소 사유는 팀장·매니저가 적은 문장 그대로다.
   team_schedule_cancelled: '"{team}" · {title}({when}) · {reason}',
@@ -772,10 +817,18 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   social_identity_unlinked: '{name} 로그인이 해제됐어요. 다른 기기는 로그아웃됐어요. 본인이 아니라면 고객센터로 문의해 주세요.',
   phone_released_by_operator: '운영자가 이 계정의 휴대폰 번호를 해제했어요. 계정은 그대로이고, 휴대폰 번호를 다시 인증해 주세요.',
   email_changed: '이메일이 {name}(으)로 바뀌었어요. 본인이 아니라면 고객센터로 문의해 주세요.',
+  marketing_consent_granted:
+    '팀밋이 {when}에 앱 푸시 광고 수신 동의를 처리했어요. 광고는 밤 9시~아침 9시에는 보내지 않아요. 바꾸려면: 내 정보 › 알림 설정',
+  marketing_consent_withdrawn:
+    '팀밋이 {when}에 앱 푸시 광고 수신 동의 철회를 처리했어요. 이제 광고 알림을 보내지 않아요. 다시 받으려면: 내 정보 › 알림 설정',
+  marketing_consent_reconfirm:
+    '{when} 앱 푸시 광고 수신에 동의했어요(보낸 곳: 팀밋). 계속 받으려면 그대로 두면 돼요. 그만 받으려면 내 정보 › 알림 설정에서 끄세요.',
   team_dissolved: '지난 기록은 그대로 남아요.',
-  schedule_rsvp_deadline_reminder: 'RSVP 마감 전에 참석 여부를 남겨주세요.',
+  schedule_rsvp_deadline_reminder: '투표 마감 전에 참석 여부를 남겨주세요.',
   schedule_guest_recruitment_close_reminder: '모집 마감 전에 신청 현황을 확인해 주세요.',
-  league_fixture_scheduled: '리그 대진 일정을 확인해 주세요.',
+  // matchup = "9/30 (수) 01:10 · vs 상대팀 · 장소 · 외 2경기"(없는 값은 빠진다) — 발송 경로가 조립한다.
+  competition_fixture_scheduled: '{matchup}',
+  competition_fixture_changed: '{matchup}',
   league_fixture_cancelled: '취소된 대진을 확인해 주세요.',
   league_promotion_promoted: '다음 시즌 상위 리그에서 시작해요.',
   league_promotion_relegated: '아쉽지만 다음 시즌은 하위 리그에서 시작해요.',
@@ -787,8 +840,8 @@ const EVENT_BODIES: Record<NotificationEventType, string> = {
   tournament_match_result_corrected: '정정된 경기 결과를 확인해 보세요.',
   player_suspension_notice: '다음 경기 명단에서 자동으로 빠졌어요.',
   player_suspension_warning: '이번 경기에서 경고를 받으면 다음 경기부터 출전정지예요.',
-  // 두 경기 전 알림의 본문 끝 문장이다 — 발송 경로가 "vs 상대 · 장소." 뒤에 붙인다.
-  game_day_before_reminder: '출전 명단은 경기 전까지 바뀔 수 있어요.',
+  // matchup = "vs 상대팀 · 장소"(장소는 있을 때만) — 발송 경로가 채운다.
+  game_day_before_reminder: '{matchup}.',
   game_kickoff_reminder: '지금 출전 명단에 있어요.',
   // matchup = "vs 상대팀 · 일시 · 장소"(장소는 있을 때만) — 발송 경로가 조립한다.
   team_match_lineup_included: '"{team}" · {matchup}',
@@ -1099,7 +1152,7 @@ export class NotificationsService {
     body: string | undefined,
     options: NotificationEmitOptions | undefined,
   ): { targetType: V1NotificationTargetType; targetId: string | null; title: string; body: string; deepLink: string | null } | null {
-    const targetType = targetTypeForEvent(type);
+    const targetType = targetTypeForEvent(type, options?.competitionKind);
     try {
       return {
         targetType,
@@ -1166,7 +1219,7 @@ export class NotificationsService {
     }
   }
 
-  /** 알림이 가리키는 일정·경기의 시작 시각. 팀매치 알림은 targetId 가 팀매치 id 다(리그 대진 알림은 리그 id 라 null). */
+  /** 알림이 가리키는 일정·경기의 시작 시각. 팀매치 알림은 targetId 가 팀매치 id 다(리그 id 를 가리키는 알림은 null). */
   private async eventStartsAt(
     type: NotificationEventType,
     targetType: V1NotificationTargetType,
@@ -1178,8 +1231,11 @@ export class NotificationsService {
       const schedule = await this.prisma.v1TeamSchedule.findUnique({ where: { id: scheduleId }, select: { startAt: true } });
       return schedule?.startAt ?? null;
     }
-    if (targetType !== 'team_match') return null;
-    const teamMatch = await this.prisma.v1TeamMatch.findUnique({ where: { id: targetId }, select: { startAt: true } });
+    // 대회 경기 일정 알림의 targetId 는 "${tournamentId}:${teamMatchId}" 이다.
+    const teamMatchId =
+      targetType === 'team_match' ? targetId : targetType === 'tournament' && FIXTURE_SCHEDULE_EVENTS.has(type) ? targetId.split(':')[1] : undefined;
+    if (teamMatchId === undefined) return null;
+    const teamMatch = await this.prisma.v1TeamMatch.findUnique({ where: { id: teamMatchId }, select: { startAt: true } });
     return teamMatch?.startAt ?? null;
   }
 
@@ -1297,6 +1353,41 @@ export class NotificationsService {
     return { notificationId: updated.id, status: 'read', readAt: updated.readAt ?? readAt };
   }
 
+  /**
+   * Records the first time the user came in by tapping this notification's push; later opens
+   * keep that time. Every open reads the notification if it is unread — a re-notification puts
+   * an opened row back to unread. Another user's id answers 404 exactly like a missing one, so
+   * ids cannot be probed.
+   */
+  async recordPushOpen(user: V1AuthUser, notificationId: string) {
+    const owned = { id: notificationId, recipientUserId: user.id };
+    const select = { id: true, targetType: true, pushOpenedAt: true, readAt: true } as const;
+    let notification = await this.prisma.v1Notification.findFirst({ where: owned, select });
+    if (!notification) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Notification was not found' });
+    if (notification.pushOpenedAt === null) {
+      const openedAt = new Date();
+      // One write sets both fields, so no caller sees an open without its read. When two taps
+      // race only one claims the open; a read that landed in between keeps its own time.
+      const claimedUnread = await this.prisma.v1Notification.updateMany({
+        where: { ...owned, pushOpenedAt: null, readAt: null },
+        data: { pushOpenedAt: openedAt, readAt: openedAt },
+      });
+      if (claimedUnread.count === 0) {
+        await this.prisma.v1Notification.updateMany({ where: { ...owned, pushOpenedAt: null }, data: { pushOpenedAt: openedAt } });
+      }
+      notification = (await this.prisma.v1Notification.findFirst({ where: owned, select })) ?? notification;
+    } else if (notification.readAt === null) {
+      await this.prisma.v1Notification.updateMany({ where: { ...owned, readAt: null }, data: { readAt: new Date() } });
+      notification = (await this.prisma.v1Notification.findFirst({ where: owned, select })) ?? notification;
+    }
+    return {
+      notificationId: notification.id,
+      type: notification.targetType,
+      pushOpenedAt: notification.pushOpenedAt,
+      readAt: notification.readAt,
+    };
+  }
+
   async readAll(user: V1AuthUser, dto: ReadAllNotificationsDto) {
     const readAt = new Date();
     const result = await this.prisma.v1Notification.updateMany({
@@ -1329,13 +1420,11 @@ export class NotificationsService {
       update: {
         ...(dto.importantEnabled === undefined ? {} : { importantEnabled: dto.importantEnabled }),
         ...(dto.activityEnabled === undefined ? {} : { activityEnabled: dto.activityEnabled }),
-        ...(dto.marketingEnabled === undefined ? {} : { marketingEnabled: dto.marketingEnabled }),
       },
       create: {
         userId: user.id,
         importantEnabled: dto.importantEnabled ?? true,
         activityEnabled: dto.activityEnabled ?? true,
-        marketingEnabled: dto.marketingEnabled ?? false,
       },
     });
     return toPreferencesResponse(preferences);
@@ -1346,12 +1435,13 @@ function toPreferencesResponse(preferences: {
   importantEnabled: boolean;
   activityEnabled: boolean;
   marketingEnabled: boolean;
+  marketingConsentedAt?: Date | null;
   updatedAt: Date;
 }) {
   return {
     importantEnabled: preferences.importantEnabled,
     activityEnabled: preferences.activityEnabled,
-    marketingEnabled: preferences.marketingEnabled,
+    marketingEnabled: hasMarketingConsent(preferences),
     updatedAt: preferences.updatedAt,
   };
 }

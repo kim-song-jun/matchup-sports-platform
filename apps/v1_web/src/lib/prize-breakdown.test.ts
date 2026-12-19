@@ -1,3 +1,4 @@
+import { finalRankingDisplayLimit } from './prize-breakdown';
 import { describe, it, expect } from 'vitest';
 import {
   splitPrizeSegments,
@@ -263,5 +264,17 @@ describe('명시적 시상 분류 저장 계약', () => {
   it('명시적 빈 목록은 비우고 손상된 분류 데이터는 성공처럼 파싱하지 않는다', () => {
     expect(serializePrizeRows([{ category: '개인 시상', label: ' ', amount: '상품' }])).toBe('');
     expect(() => parsePrizeRows('@teameet/prizes/v1:[{"category":"invalid","label":"상","amount":""}]')).toThrow();
+  });
+});
+
+describe('최종 시상대 표시 범위', () => {
+  const rows = [
+    { label: '공동 4위', amount: '트로피' },
+    { label: '10위', category: '개인 시상' as const, amount: '메달' },
+  ];
+  it('팀 시상의 마지막 순위를 따르고 직접 지정값을 우선한다', () => {
+    expect(finalRankingDisplayLimit(null, rows)).toBe(4);
+    expect(finalRankingDisplayLimit(2, rows)).toBe(2);
+    expect(finalRankingDisplayLimit(null, [])).toBe(3);
   });
 });

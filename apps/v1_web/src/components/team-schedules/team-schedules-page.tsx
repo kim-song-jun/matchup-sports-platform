@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AlertBanner, Card, EmptyState, ErrorState, ListItem, SectionTitle, TextField } from '@/components/v1-ui/primitives';
-import { Check } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
+import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@/components/v1-ui/icons';
 import { josa } from '@/lib/korean';
 import { friendlyRsvpLabel } from '@/lib/v1-status-labels';
@@ -892,6 +893,69 @@ function GuestApplicantList({ model }: { model: NonNullable<ScheduleDetailViewMo
 
 // ── 생성/수정 폼 ───────────────────────────────────────────────────────────────
 
+// 공개 범위 — 입력칸처럼 현재 값을 보여 주고, 누르면 바텀시트에서 설명·예시를 보며 고른다.
+// 칸 아래에는 고른 항목의 설명 한 줄을 붙여 시트를 열지 않아도 누가 보는지 알 수 있게 한다.
+function ScheduleVisibilityField({
+  value,
+  options,
+  onChange,
+}: {
+  value: ScheduleFormViewModel['draft']['visibility'];
+  options: ScheduleFormViewModel['visibilityOptions'];
+  onChange: (value: ScheduleFormViewModel['draft']['visibility']) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const current = options.find((option) => option.value === value) ?? options[0];
+  if (!current) return null;
+
+  return (
+    <div className="tm-create-field">
+      <div id={`${id}-label`} className="tm-text-label">공개 범위</div>
+      <button
+        type="button"
+        className="tm-input tm-schedule-visibility-trigger"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-labelledby={`${id}-label ${id}-value`}
+        onClick={() => setOpen(true)}
+      >
+        <span id={`${id}-value`}>{current.label}</span>
+        <ChevronDown size={18} aria-hidden="true" />
+      </button>
+      <div className="tm-text-caption tm-schedule-visibility-help">{current.description}</div>
+
+      <BottomSheet open={open} title="공개 범위" onClose={() => setOpen(false)}>
+        <div role="radiogroup" aria-label="공개 범위">
+          {options.map((option) => {
+            const selected = option.value === value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                className="tm-schedule-visibility-choice"
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+              >
+                <span className="tm-schedule-visibility-text">
+                  <span className="tm-text-body-lg">{option.label}</span>
+                  <span className="tm-text-body">{option.description}</span>
+                  <span className="tm-text-caption">{option.example}</span>
+                </span>
+                {selected ? <Check className="tm-schedule-visibility-choice-check" size={20} strokeWidth={2.5} aria-hidden="true" /> : null}
+              </button>
+            );
+          })}
+        </div>
+      </BottomSheet>
+    </div>
+  );
+}
+
 export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }) {
   // title은 더 이상 여기서 쓰지 않는다 — mode('create'|'edit')는 fetch가 아니라 라우트
   // (/schedules/new vs /schedules/:scheduleId/edit)로만 정해지므로, 정적 테이블
@@ -918,9 +982,8 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
           빈 여백 상자처럼 보인다(DESIGN.md: 카드마다 개별 보더 금지). 일정 상세 화면과
           같은 관례로 카드 하나 + 내부 구분선으로 합친다. */}
       <div style={{ padding: '16px 20px 40px' }}>
-      <Card>
+      <Card className="tm-schedule-form">
         <div>
-          <div className="tm-text-label" style={{ marginBottom: 16, color: 'var(--text-muted)' }}>기본 정보</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <TextField
               label="제목"
@@ -957,8 +1020,8 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
         </div>
 
         <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-          <div className="tm-text-label" style={{ marginBottom: 16, color: 'var(--text-muted)' }}>일정</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="tm-text-label" style={{ marginBottom: 12, color: 'var(--text-muted)' }}>일정</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <TextField
               label="시작 시각"
               type="datetime-local"
@@ -983,7 +1046,7 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
               action={draft.capacity ? <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>명</span> : undefined}
             />
             <TextField
-              label="RSVP 마감"
+              label="투표 마감일"
               optional
               type="datetime-local"
               value={draft.rsvpDeadlineAt}
@@ -993,20 +1056,11 @@ export function ScheduleFormPageView({ model }: { model: ScheduleFormViewModel }
         </div>
 
         <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-          <div className="tm-text-label" style={{ marginBottom: 16, color: 'var(--text-muted)' }}>공개 설정</div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {model.visibilityOptions.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={draft.visibility === option.value}
-                className={`tm-chip ${draft.visibility === option.value ? 'tm-chip-active' : ''}`}
-                onClick={() => model.onFieldChange('visibility', option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <ScheduleVisibilityField
+            value={draft.visibility}
+            options={model.visibilityOptions}
+            onChange={(value) => model.onFieldChange('visibility', value)}
+          />
         </div>
       </Card>
 

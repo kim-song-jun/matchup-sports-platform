@@ -51,6 +51,7 @@ describe('PhoneVerifyPageClient — 인증 대상 번호 확인·수정', () => 
 
     expect(screen.getByText('인증번호를 받을 번호')).toBeInTheDocument();
     expect(screen.getByText('010-1234-5678')).toBeInTheDocument();
+    expect(screen.getByText('신청·등록 전에 한 번, 1분이면 끝나요.')).toBeInTheDocument();
   });
 
   it('저장된 번호가 틀렸을 때 이 화면에서 고쳐 그 번호로 인증번호를 받는다', async () => {

@@ -33,6 +33,7 @@ import type {
 import { buildTeamMatchSummaryLabel } from './team-matches.card-model';
 import { teamMatchStepHref } from './team-matches.routes';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
+import { isGloballyHandledError } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
 import { HostApplicationsCard, HostApplicationsErrorCard, HostWaitingCard, MatchProgressCard, PendingApplicationCard } from './team-match-now-card';
 import { TeamMatchApplyTeamSheet, TeamMatchManageMenuSheet } from './team-match-detail-sheets';
@@ -367,7 +368,9 @@ export function TeamMatchDetailPageView({ model, recordEntry, lifecyclePanel }: 
         if (!message) return;
         showHeroMessage(message);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        // 안내 창이 뜨는 게이트 오류는 창이 알려 주니 실패 안내를 겹쳐 그리지 않는다.
+        if (isGloballyHandledError(err)) return;
         showHeroMessage('처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
       })
       .finally(() => {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Zap } from 'lucide-react';
-import type { AdminToastVariant } from '@/components/admin';
+import { AdminButton, type AdminToastVariant } from '@/components/admin';
 import { AlertBanner, EmptyState } from '@/components/v1-ui/primitives';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
@@ -49,7 +49,7 @@ export interface BracketCanvasMobileProps {
   };
   /** 고른 라운드 경기 목록 위에 붙일 머리(리그 주차의 날짜·요약·'이 주에 경기 추가'). 없으면 그리지 않는다. */
   renderRoundHeader?: (roundKey: string) => ReactNode;
-  /** 목록 위 안내 줄. null 이면 숨기고, 생략하면 기본 문구를 쓴다(리그 화면 그대로). */
+  /** 목록 위 안내 줄. null 이면 숨기고, 생략하면 경기를 고칠 수 없는 화면에만 기본 문구를 쓴다. */
   hint?: string | null;
 }
 
@@ -87,6 +87,7 @@ function SideName({ side }: { side: MobileSide }) {
 
 function MobileNodeCard({ node, expanded, onOpen }: { node: MobileNode; expanded: boolean; onOpen: (fixtureId: string) => void }) {
   const when = whenText(node);
+  // scroll-mb: the phone's sticky publish bar covers the bottom of the list, so focus and scroll-into-view stop above it.
   return (
     <button
       type="button"
@@ -95,7 +96,7 @@ function MobileNodeCard({ node, expanded, onOpen }: { node: MobileNode; expanded
       style={{ background: node.byeSlotId && hasTeam(node.home) ? 'var(--blue50)' : undefined }}
       aria-haspopup="dialog"
       aria-expanded={expanded}
-      className="tm-on-tint flex min-h-[44px] w-full flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-left transition-colors hover:bg-[var(--grey50)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]"
+      className="tm-on-tint flex min-h-[44px] w-full scroll-mb-28 flex-col gap-2 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3 text-left transition-colors hover:bg-[var(--grey50)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]"
     >
       <span className="flex items-center justify-between gap-2">
         <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-muted)]">{node.title}</span>
@@ -110,12 +111,12 @@ function MobileNodeCard({ node, expanded, onOpen }: { node: MobileNode; expanded
         <span className="text-center text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">{node.scoreText}</span>
       ) : null}
       {when || node.quickEntered ? (
-        <span className="flex max-w-full flex-nowrap items-center gap-2 whitespace-nowrap rounded bg-[var(--grey50)] px-2 py-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+        <span className="flex max-w-full flex-nowrap items-center gap-2 whitespace-nowrap text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
           {when ? <span className="min-w-0 truncate">{when} · {node.venue || '구장 미정'}</span> : null}
           {node.quickEntered ? (
             <span className="inline-flex items-center gap-1 font-semibold">
               <Zap size={12} aria-hidden="true" />
-              어드민 빠른 입력
+              빠른 점수 입력
             </span>
           ) : null}
         </span>
@@ -158,21 +159,24 @@ export function BracketCanvasMobile({ sixTeamState, registrations, competitionId
   const activeRound = rounds.find((round) => round.key === activeKey) ?? null;
   // 칸이 사라지면(템플릿 교체·새로고침) 시트도 함께 닫힌다 — 없는 경기의 폼을 붙들지 않는다.
   const selected = selectedId === null ? null : findNode(rounds, selectedId);
+  const bannerMessage = hint !== undefined
+    ? hint
+    : onEditFixture
+      ? null
+      : '대진 구조는 큰 화면에서 편집해요. 여기서는 팀 넣기와 결과 입력을 할 수 있어요.';
 
   if (rounds.length === 0 && manual.length === 0) {
     return (
       <EmptyState
         title="아직 대진이 없어요"
-        sub="대진을 만드는 건 큰 화면에서 해요. 만들어지면 여기서 팀을 넣고 결과를 입력할 수 있어요."
+        sub={canWrite ? '위 「경기」 메뉴나 「목록」 보기에서 만들어요.' : '아직 만들어진 대진이 없어요.'}
       />
     );
   }
 
   return (
     <section aria-label="대진 보기" className="flex flex-col gap-3">
-      {canWrite && hint !== null ? (
-        <AlertBanner tone="info" message={hint ?? (onEditFixture ? '경기를 눌러 경기 정보와 결과를 관리해요.' : '대진 구조는 큰 화면에서 편집해요. 여기서는 팀 넣기와 결과 입력을 할 수 있어요.')} />
-      ) : null}
+      {canWrite && bannerMessage !== null ? <AlertBanner tone="info" message={bannerMessage} /> : null}
 
       {sixTeamState ? <SixTeamAdminBracket canWrite={canWrite} state={sixTeamState} fixtures={[...(fixtures ?? [])]} groups={[...(groups ?? [])]} registrations={registrations} renderFixture={(fixture, labels) => {
         const node = findNode(rounds, fixture.id);
@@ -230,9 +234,9 @@ export function BracketCanvasMobile({ sixTeamState, registrations, competitionId
       {scope === 'tournament' && manual.filter(row => !activeRound || activeRound.sections.some(section =>
         section.nodes.some(node => node.groupId === row.group.id)) || !rounds.some(round => round.sections.some(section =>
           section.nodes.some(node => node.groupId === row.group.id)))).map(({ group, bye }) =>
-        <button type="button" className="tm-btn tm-btn-md tm-btn-outline" key={bye.id} onClick={() => setManualId(bye.id)}>
+        <AdminButton type="button" variant="secondary" size="md" key={bye.id} onClick={() => setManualId(bye.id)}>
           {group.name} · {bye.sortOrder + 1}번 부전승 · {bye.teamName ?? '팀 미정'}
-        </button>)}
+        </AdminButton>)}
       {editing && <BottomSheet open title="부전승 자리 편집" onClose={() => setManualId(null)}>
         <ManualByeEditor tournamentId={competitionId} group={editing.group} bye={editing.bye} groups={groups ?? []}
           fixtures={fixtures ?? []} teams={candidates.map(team => ({ id: team.registrationId, teamId: team.registrationId, teamName: team.teamName }))}
@@ -241,15 +245,16 @@ export function BracketCanvasMobile({ sixTeamState, registrations, competitionId
       {selected ? (
         <BottomSheet open pending={swapPending} onClose={closeSheet} title={selected.title}>
           {canWrite && onEditFixture && view.kind === 'detail' ? (
-            <button
+            <AdminButton
               type="button"
-              className="tm-btn tm-btn-md tm-btn-outline mb-3 w-full"
-              style={{ minHeight: 'var(--size-touch-min)' }}
-                disabled={swapPending}
+              variant="secondary"
+              size="md"
+              className="mb-3 w-full"
+              disabled={swapPending}
               onClick={() => void closeOverlayThenNavigate(closeSheet, () => onEditFixture(selected.fixtureId))}
             >
               경기 수정
-            </button>
+            </AdminButton>
           ) : null}
           <MobileNodeSheetBody
             node={selected}

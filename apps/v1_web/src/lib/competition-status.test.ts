@@ -5,6 +5,7 @@ import {
   disciplineWarningChip,
   gameRosterStatusChip,
   gameStateChip,
+  isLeagueFixtureCancelled,
   leagueFixturePhase,
   leagueStateChip,
   matchPhaseChip,
@@ -21,6 +22,17 @@ const FUTURE = '2026-10-07T12:00:00Z';
 function fixture(overrides: Partial<Parameters<typeof leagueFixturePhase>[0]> = {}) {
   return { status: 'matched', startAt: FUTURE, homeScore: null, awayScore: null, ...overrides };
 }
+
+describe('isLeagueFixtureCancelled', () => {
+  it.each([
+    ['대진 상태가 cancelled', { status: 'cancelled', gameState: null }, true],
+    ['경기 상태만 CANCELLED', { status: 'matched', gameState: 'CANCELLED' as const }, true],
+    ['둘 다 취소가 아님', { status: 'matched', gameState: 'LIVE' as const }, false],
+    ['경기 상태를 모름(구버전 응답)', { status: 'matched' }, false],
+  ])('%s → %s', (_name, input, expected) => {
+    expect(isLeagueFixtureCancelled(input)).toBe(expected);
+  });
+});
 
 describe('leagueFixturePhase — 리그 대진 한 경기의 단계', () => {
   it.each([

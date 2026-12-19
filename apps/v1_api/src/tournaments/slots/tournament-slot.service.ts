@@ -1,14 +1,22 @@
 import { randomInt } from 'node:crypto';
-import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, type V1TournamentSlotKind } from '@prisma/client';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { AdminContextService, type V1TournamentManager } from '../../common/admin-context.service';
 import { GamesService } from '../../games/games.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { lockGameRows } from '../../games/roster/game-row-lock';
 import { assignLeagueFixtureSideInTx } from '../../league-matches/league-fixture-side-assignment';
 import { promoteLeagueWhenSlotsFilledInTx } from '../../league-matches/league-slot-status';
 import { PrismaService } from '../../prisma/prisma.service';
-import { assertNotInOtherGroupInTx, assignTournamentFixtureSideInTx, ensureGroupPhaseTeamsInTx, releaseUnusedGroupTeamsInTx, type GroupEnrollment } from '../tournament-bracket-tx';
+import { assertNotInOtherGroupInTx, assignTournamentFixtureSideInTx, ensureGroupPhaseTeamsInTx, recalculateStandingsInTx, releaseUnusedGroupTeamsInTx, type GroupEnrollment } from '../tournament-bracket-tx';
+import {
+  captureCompetitionScheduleBefore,
+  captureFixtureScheduleAfter,
+  captureFixtureScheduleBefore,
+  notifyFixtureSchedule,
+  type FixtureScheduleAnnouncer,
+} from '../fixture-schedule-notice';
 import { adminBracketSlotInclude, serializeAdminBracketSlot } from './admin-bracket-view';
 import { ALL_COMPETITION_KINDS, findTournamentOnSurface } from '../tournament-surface-lookup';
 import { syncByeSlotInTx } from './bye-slot-sync';
@@ -18,7 +26,7 @@ import { setByeSideInTx } from './bye-side';
 import { lockCompetitionForBracketMutationInTx, lockCompetitionForSlotReleaseInTx } from './competition-bracket-lock';
 import { fillSlotsFromStandings, previewGroupRankStandings, type FillOverride } from './group-rank-fill';
 import { assertBracketTrackRegistrationEligible } from './bracket-track-eligibility';
-import { pickRandomAssignments } from './random-assignment';
+import { pickBalancedGroupAssignments } from './random-assignment';
 import { previewFinalistAssignment, applyFinalistAssignment } from './finalist-assignment';
 import type { FinalistAssignmentDto } from './dto/finalist-assignment.dto';
 import { applyCrossGroupRound12, previewCrossGroupRound12 } from './cross-group-round12';
@@ -35,22 +43,80 @@ export type SlotMutationContext = {
 
 export type GroupTeamRelease = { groupId: string; registrationId: string };
 
-/** 후보를 조별로 모아 조마다 한 번씩 해제한다 — 모든 자리 변경이 끝난 뒤에만 부른다. */
-async function releaseGroupTeams(tx: Tx, ctx: SlotMutationContext, tournamentId: string, releases: readonly GroupTeamRelease[]): Promise<void> {
+/** 후보를 조별로 모아 조마다 한 번씩 해제하고, 순위 재계산은 배치 끝에 한 번만 수행한다. */
+async function releaseGroupTeams(
+  tx: Tx,
+  ctx: SlotMutationContext,
+  tournamentId: string,
+  releases: readonly GroupTeamRelease[],
+  options: { deferStandings?: boolean } = {},
+): Promise<string[]> {
   const byGroup = new Map<string, string[]>();
   for (const { groupId, registrationId } of releases) byGroup.set(groupId, [...(byGroup.get(groupId) ?? []), registrationId]);
+  const pendingStandingsGroupIds: string[] = [];
   for (const [groupId, registrationIds] of byGroup) {
-    await releaseUnusedGroupTeamsInTx(tx, ctx.admin, tournamentId, groupId, registrationIds);
+    const { standingsRecalculationNeeded } = await releaseUnusedGroupTeamsInTx(
+      tx,
+      ctx.admin,
+      tournamentId,
+      groupId,
+      registrationIds,
+      { deferStandings: true },
+    );
+    if (standingsRecalculationNeeded) pendingStandingsGroupIds.push(groupId);
   }
+  if (options.deferStandings !== true && pendingStandingsGroupIds.length > 0) {
+    const recalculated = await recalculateStandingsInTx(tx, tournamentId);
+    await ctx.adminContext.logAdminAction(
+      ctx.admin,
+      {
+        action: 'tournament.bracket.standings.recalculate_auto',
+        targetType: 'tournament',
+        targetId: tournamentId,
+        afterJson: {
+          trigger: 'slot_group_team_release',
+          ...(pendingStandingsGroupIds.length === 1 ? { groupId: pendingStandingsGroupIds[0] } : {}),
+          groupIds: pendingStandingsGroupIds,
+          ...recalculated.audit,
+        },
+      },
+      tx,
+    );
+    return [];
+  }
+  return pendingStandingsGroupIds;
 }
 
-type GroupTeamLedger = { releases: GroupTeamRelease[]; enrollments: GroupEnrollment[] };
+type GroupTeamLedger = {
+  releases: GroupTeamRelease[];
+  enrollments: GroupEnrollment[];
+  deferredEnrollStandingsGroupIds: Set<string>;
+};
 
-/** 모든 자리 변경이 끝난 뒤에만 부른다: 이전 팀 편성을 풀고, 이번 요청이 새로 만든 편성이 다른 조별 조와 겹치면 409 (전체 롤백). */
+/** 모든 자리 변경이 끝난 뒤에만 부른다: 이전 팀 편성을 풀고, 새 편성의 조 중복 검사 뒤, 순위 재계산을 한 번만 실행한다. */
 async function settleGroupTeams(tx: Tx, ctx: SlotMutationContext, tournamentId: string, ledger: GroupTeamLedger): Promise<void> {
-  await releaseGroupTeams(tx, ctx, tournamentId, ledger.releases);
+  const releasedStandingsGroupIds = await releaseGroupTeams(tx, ctx, tournamentId, ledger.releases, { deferStandings: true });
   for (const { groupId, registrationId } of ledger.enrollments) {
     await assertNotInOtherGroupInTx(tx, { tournamentId, groupId, registrationIds: [registrationId] });
+  }
+  const affectedGroupIds = [...new Set([...releasedStandingsGroupIds, ...ledger.deferredEnrollStandingsGroupIds])];
+  if (affectedGroupIds.length > 0) {
+    const recalculated = await recalculateStandingsInTx(tx, tournamentId);
+    await ctx.adminContext.logAdminAction(
+      ctx.admin,
+      {
+        action: 'tournament.bracket.standings.recalculate_auto',
+        targetType: 'tournament',
+        targetId: tournamentId,
+        afterJson: {
+          trigger: releasedStandingsGroupIds.length > 0 ? 'slot_group_team_release' : 'fixture_group_team_enroll',
+          ...(affectedGroupIds.length === 1 ? { groupId: affectedGroupIds[0] } : {}),
+          groupIds: affectedGroupIds,
+          ...recalculated.audit,
+        },
+      },
+      tx,
+    );
   }
 }
 
@@ -156,7 +222,11 @@ async function assignSlotCore(
     if (group?.phase === 'group') {
       if (slot.registrationId !== null) ledger.releases.push({ groupId: slot.groupId, registrationId: slot.registrationId });
       ledger.enrollments.push(...await ensureGroupPhaseTeamsInTx(tx, ctx.admin, slot.tournamentId, slot.groupId, group.phase,
-        [registrationId], { deferOtherGroupCheck: true }));
+        [registrationId], {
+          deferOtherGroupCheck: true,
+          deferStandings: true,
+          deferredStandingsGroupIds: ledger.deferredEnrollStandingsGroupIds,
+        }));
     }
   }
   for (const fixture of fixtures) {
@@ -167,7 +237,14 @@ async function assignSlotCore(
       if (competition.kind === 'regular_league') {
         await assignLeagueFixtureSideInTx(tx, ctx, ctx.admin, { teamMatchId: fixture.id, side, registrationId });
       } else {
-        await assignTournamentFixtureSideInTx(tx, ctx, ctx.admin, { fixtureId: fixture.id, side, registrationId, enrollmentSink: ledger.enrollments });
+        await assignTournamentFixtureSideInTx(tx, ctx, ctx.admin, {
+          fixtureId: fixture.id,
+          side,
+          registrationId,
+          enrollmentSink: ledger.enrollments,
+          deferStandings: true,
+          deferredStandingsGroupIds: ledger.deferredEnrollStandingsGroupIds,
+        });
       }
     }
   }
@@ -198,7 +275,7 @@ export async function assignSlotInTx(
   slotId: string,
   registrationId: string | null,
 ): Promise<string[]> {
-  const ledger: GroupTeamLedger = { releases: [], enrollments: [] };
+  const ledger: GroupTeamLedger = { releases: [], enrollments: [], deferredEnrollStandingsGroupIds: new Set() };
   const { tournamentId, fixtureIds } = await assignSlotCore(tx, ctx, slotId, registrationId, ledger);
   await settleGroupTeams(tx, ctx, tournamentId, ledger);
   return fixtureIds;
@@ -238,7 +315,7 @@ export async function assignSlotsBatchInTx(
   const fixtures = await loadSlotUsingFixtures(tx, slotIds);
   await lockGameRows(tx, fixtures.flatMap((fixture) => (fixture.game === null ? [] : [fixture.game.id])));
 
-  const ledger: GroupTeamLedger = { releases: [], enrollments: [] };
+  const ledger: GroupTeamLedger = { releases: [], enrollments: [], deferredEnrollStandingsGroupIds: new Set() };
   const affected = new Set<string>();
   for (const change of ordered) {
     const before = current.get(change.slotId) ?? null;
@@ -279,7 +356,7 @@ export async function releaseSlotsForRegistrationInTx(
   });
   if (held.length === 0) return;
   const fixtures = await loadSlotUsingFixtures(tx, held.map((slot) => slot.id));
-  const ledger: GroupTeamLedger = { releases: [], enrollments: [] };
+  const ledger: GroupTeamLedger = { releases: [], enrollments: [], deferredEnrollStandingsGroupIds: new Set() };
   for (const slot of held) {
     const using = fixtures.filter((fixture) => fixture.homeSlotId === slot.id || fixture.awaySlotId === slot.id);
     if (using.some(isSlotFixtureStarted)) continue;
@@ -290,11 +367,22 @@ export async function releaseSlotsForRegistrationInTx(
 
 @Injectable()
 export class TournamentSlotService {
+  private readonly logger = new Logger(TournamentSlotService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly adminContext: AdminContextService,
     private readonly games: GamesService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /**
+   * Tells the teams on the fixtures a slot change moved about their schedule, once the transaction has committed
+   * (fixture-schedule-notice.ts). `after`/`before` are what the transaction itself read around its writes.
+   */
+  private readonly announce: FixtureScheduleAnnouncer = (competitionId, after, before) => {
+    notifyFixtureSchedule({ prisma: this.prisma, notifications: this.notifications }, { competitionId, after, before }, this.logger);
+  };
 
   private context(admin: V1TournamentManager): SlotMutationContext {
     return { admin, adminContext: this.adminContext, games: this.games };
@@ -322,23 +410,37 @@ export class TournamentSlotService {
     if (slot === null) throw slotNotFound();
     const competition = await this.loadCompetition(this.prisma, slot.tournamentId);
     if (competition.format === 'league_knockouts' && slot.group?.phase !== 'group') throw new ConflictException({ code: 'MULTI_FINAL_SELECTION_REQUIRED', message: '토너먼트 설정에서 진출팀을 편집한 뒤 대진을 다시 생성해 주세요.' });
-    return this.prisma.$transaction(async (tx) => {
+    const { result, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       await lockCompetitionForBracketMutationInTx(tx, competition);
+      const scheduleBefore = await captureFixtureScheduleBefore(
+        tx,
+        (await loadSlotUsingFixtures(tx, swapSlotId ? [slotId, swapSlotId] : [slotId])).map((fixture) => fixture.id),
+      );
       let affectedTeamMatchIds: string[];
       if (swapSlotId) {
         const rows = await tx.v1TournamentSlot.findMany({ where: { tournamentId: competition.id, id: { in: [slotId, swapSlotId] } } });
-        const bye = rows.find(row => row.id === slotId), other = rows.find(row => row.id === swapSlotId);
-        if (!bye || bye.byeSortOrder == null || !other || other.id === bye.id || other.groupId !== bye.groupId ||
-          !registrationId || other.registrationId !== registrationId || bye.registrationId !== expectedRegistrationId) {
+        const target = rows.find(row => row.id === slotId), other = rows.find(row => row.id === swapSlotId);
+        const isByeSwap = Boolean(target && (target.byeSortOrder != null || target.kind === 'BYE' || other?.kind === 'BYE' || other?.byeSortOrder != null));
+        if (!target || !other || other.id === target.id ||
+          (isByeSwap && (target.byeSortOrder == null || other.groupId !== target.groupId || !registrationId || target.registrationId !== expectedRegistrationId)) ||
+          (!isByeSwap && (target.kind !== 'ENTRY' || other.kind !== 'ENTRY' || target.entryScope !== other.entryScope ||
+            (expectedRegistrationId !== undefined && target.registrationId !== expectedRegistrationId))) ||
+          other.registrationId !== registrationId) {
           throw new ConflictException({ code: 'BYE_SIDE_STALE', message: '팀 배정이 바뀌었어요. 새로고침 후 확인해 주세요.' });
         }
         affectedTeamMatchIds = await assignSlotsBatchInTx(tx, this.context(admin), [
-          { slotId, registrationId }, { slotId: swapSlotId, registrationId: bye.registrationId },
+          { slotId, registrationId }, { slotId: swapSlotId, registrationId: target.registrationId },
         ]);
       } else affectedTeamMatchIds = await assignSlotInTx(tx, this.context(admin), slotId, registrationId);
       const row = await tx.v1TournamentSlot.findUniqueOrThrow({ where: { id: slotId }, include: adminBracketSlotInclude });
-      return { slot: serializeAdminBracketSlot(row), affectedTeamMatchIds };
+      return {
+        result: { slot: serializeAdminBracketSlot(row), affectedTeamMatchIds },
+        scheduleBefore,
+        scheduleAfter: await captureFixtureScheduleAfter(tx, affectedTeamMatchIds),
+      };
     }, SLOT_TRANSACTION_OPTIONS);
+    this.announce(competition.id, scheduleAfter, scheduleBefore);
+    return result;
   }
 
   async setByeSide(user: V1AuthUser, slotId: string, side: 'HOME' | 'AWAY', expectedSide: 'HOME' | 'AWAY', move?: MoveByeDto) {
@@ -346,47 +448,61 @@ export class TournamentSlotService {
     const slot = await this.prisma.v1TournamentSlot.findUnique({ where: { id: slotId }, select: { tournamentId: true } });
     if (!slot) throw slotNotFound();
     const competition = await this.loadCompetition(this.prisma, slot.tournamentId);
-    return this.prisma.$transaction(async (tx) => {
+    const { result, notice } = await this.prisma.$transaction(async (tx) => {
       await lockCompetitionForBracketMutationInTx(tx, competition);
-      if (move) return moveByeInTx(tx, this.context(admin), competition.id, slotId, move.sourceFixtureId, expectedSide, move.targetFixtureId, side, move.expectedOrigin);
-      return setByeSideInTx(tx, this.context(admin), competition.id, slotId, side, expectedSide);
+      // A side swap keeps both opponents, so only a move changes who plays whom.
+      if (!move) return { result: await setByeSideInTx(tx, this.context(admin), competition.id, slotId, side, expectedSide), notice: null };
+      const scheduleBefore = await captureFixtureScheduleBefore(tx, [move.sourceFixtureId, move.targetFixtureId]);
+      const moved = await moveByeInTx(tx, this.context(admin), competition.id, slotId, move.sourceFixtureId, expectedSide, move.targetFixtureId, side, move.expectedOrigin);
+      return { result: moved, notice: { before: scheduleBefore, after: await captureFixtureScheduleAfter(tx, moved.affectedTeamMatchIds) } };
     }, SLOT_TRANSACTION_OPTIONS);
+    if (notice !== null) this.announce(competition.id, notice.after, notice.before);
+    return result;
   }
 
   async randomFill(user: V1AuthUser, competitionId: string) {
     const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId: competitionId });
     const competition = await this.loadCompetition(this.prisma, competitionId);
-    return this.prisma.$transaction(async (tx) => {
+    const { result, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       await lockCompetitionForBracketMutationInTx(tx, competition);
+      const scheduleBefore = await captureCompetitionScheduleBefore(tx, competition.id);
       // 잠금 안에서 다시 읽는다 — 화면이 본 빈 자리가 아니라 지금의 빈 자리·미배치 팀이 기준이다.
+      const groupScoped = competition.kind !== 'regular_league' && (competition.format === 'group_knockout' || competition.format === 'league_knockouts');
       const slotRows = await tx.v1TournamentSlot.findMany({
-        where: { tournamentId: competition.id, kind: { in: ['ENTRY', 'BYE'] },
-          ...(competition.kind !== 'regular_league' && competition.format === 'group_knockout'
-            ? { kind: 'ENTRY' as const, group: { is: { phase: 'group' as const } } }
-            : {}),
+        where: {
+          tournamentId: competition.id,
+          kind: { in: ['ENTRY', 'BYE'] },
+          ...(groupScoped ? { kind: 'ENTRY' as const, group: { is: { phase: 'group' as const } } } : {}),
         },
-        select: { id: true, registrationId: true },
+        select: { id: true, groupId: true, registrationId: true },
         orderBy: { id: 'asc' },
       });
       const placed = slotRows.flatMap((row) => (row.registrationId === null ? [] : [row.registrationId]));
+      const emptyIds = slotRows.filter((row) => row.registrationId === null).map((row) => row.id);
+      const emptyFixtures = emptyIds.length === 0 ? [] : await loadSlotUsingFixtures(tx, emptyIds);
+      const lockedEmptyIds = new Set(
+        emptyIds.filter((slotId) => emptyFixtures.some((fixture) => (fixture.homeSlotId === slotId || fixture.awaySlotId === slotId) && isSlotFixtureStarted(fixture))),
+      );
       const candidates = await tx.v1TournamentRegistration.findMany({
         where: { tournamentId: competition.id, status: 'confirmed', id: { notIn: placed } },
         select: { id: true },
         orderBy: { id: 'asc' },
       });
-      const assignments = pickRandomAssignments(
-        slotRows.filter((row) => row.registrationId === null).map((row) => row.id),
+      const assignments = pickBalancedGroupAssignments(
+        slotRows.map((row) => ({ ...row, assignable: row.registrationId === null && !lockedEmptyIds.has(row.id) })),
         candidates.map((candidate) => candidate.id),
         randomInt,
       );
-      await assignSlotsBatchInTx(tx, this.context(admin), assignments);
+      const affectedTeamMatchIds = await assignSlotsBatchInTx(tx, this.context(admin), assignments);
       await this.adminContext.logAdminAction(
         admin,
         { action: 'tournament.slot.random_fill', targetType: 'tournament', targetId: competition.id, afterJson: { assignments } },
         tx,
       );
-      return { assignments };
+      return { result: { assignments }, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, affectedTeamMatchIds) };
     }, SLOT_TRANSACTION_OPTIONS);
+    this.announce(competition.id, scheduleAfter, scheduleBefore);
+    return result;
   }
 
   finalistPreview(user: V1AuthUser, tournamentId: string) {
@@ -394,7 +510,7 @@ export class TournamentSlotService {
   }
 
   finalistApply(user: V1AuthUser, tournamentId: string, input: FinalistAssignmentDto) {
-    return applyFinalistAssignment({ prisma: this.prisma, adminContext: this.adminContext, games: this.games }, user, tournamentId, input);
+    return applyFinalistAssignment({ prisma: this.prisma, adminContext: this.adminContext, games: this.games, announce: this.announce }, user, tournamentId, input);
   }
 
   /** 조 간 성적 비교 12강 미리보기/배정. */
@@ -403,7 +519,7 @@ export class TournamentSlotService {
   }
 
   round12Apply(user: V1AuthUser, tournamentId: string, input: CrossGroupRound12Dto) {
-    return applyCrossGroupRound12({ prisma: this.prisma, adminContext: this.adminContext, games: this.games }, user, tournamentId, input);
+    return applyCrossGroupRound12({ prisma: this.prisma, adminContext: this.adminContext, games: this.games, announce: this.announce }, user, tournamentId, input);
   }
 
   /** GET /admin/tournaments/:tournamentId/slots/standings-preview */
@@ -424,6 +540,7 @@ export class TournamentSlotService {
         lock: lockCompetitionForBracketMutationInTx,
         assignBatch: (tx, admin, changes) => assignSlotsBatchInTx(tx, this.context(admin), changes),
         transactionOptions: SLOT_TRANSACTION_OPTIONS,
+        announce: this.announce,
       },
       user,
       tournamentId,

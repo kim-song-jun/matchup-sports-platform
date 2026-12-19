@@ -253,6 +253,25 @@ describe('TeamRecordsPage first HTML', () => {
     expect(html).not.toContain('tm-skeleton');
   });
 
+  it('기록 공개를 끈 팀(서버 403)은 404 로 돌리지 않고 시드 없이 클라이언트가 읽게 하며 검색에서 뺀다', async () => {
+    vi.mocked(fetchPublicV1).mockRejectedValue(new Error('SEO metadata request failed: /teams/team-real-2041/records (403)'));
+    api.get.mockResolvedValue(allRecords);
+
+    const metadata = await generateMetadata({ params: Promise.resolve({ id: 'team-real-2041' }) });
+    const html = await renderPage();
+
+    expect(metadata.robots).toMatchObject({ index: false });
+    // 서버 렌더에는 전적이 없다 — 팀원이면 클라이언트가 세션으로 읽어 채운다.
+    expect(html).not.toContain('실제 풋살컵');
+    expect(html).toContain('tm-skeleton');
+  });
+
+  it('403 이 아닌 서버 오류는 그대로 던진다', async () => {
+    vi.mocked(fetchPublicV1).mockRejectedValue(new Error('SEO metadata request failed: /teams/team-real-2041/records (500)'));
+
+    await expect(renderPage()).rejects.toThrow('(500)');
+  });
+
   it('does not render a server seed belonging to another team while the current team query loads', async () => {
     navigation.search = '';
     const wrongTeamSeed = records({ teamId: 'team-a', teamName: '오염 팀 A' });

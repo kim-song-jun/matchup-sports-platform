@@ -22,6 +22,12 @@ function setup(data = preview(), supportsRound12 = false) {
 const save = () => screen.getByRole('button', { name: /배정 저장 ·/ });
 beforeEach(() => { get.mockReset(); post.mockReset(); });
 describe('결선 진출팀 배정', () => {
+  it('창 설명은 공식 성적표가 그대로라는 것과 배정이 자동으로 바뀌지 않는다는 것만 말한다', async () => {
+    setup();
+    await screen.findByRole('button', { name: '0조 팀0-2 올리기' });
+    expect(screen.getByText('바꿔도 공식 성적표는 그대로예요. 저장 뒤 결과가 고쳐져도 배정은 자동으로 안 바뀌어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/결선 배정안을 조정해요/)).not.toBeInTheDocument();
+  });
   it.each([false, true])('6팀 교차 초안을 만들고 수동 교환 여부(%s)를 그대로 저장한다', async (manual) => {
     const data = preview();
     data.groups = data.groups.slice(0, 2).map(group => ({ ...group, advanceCount: 3 }));

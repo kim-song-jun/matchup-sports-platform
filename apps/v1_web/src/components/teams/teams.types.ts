@@ -3,6 +3,8 @@ import type { TeamCompetitionEntriesModel } from './team-competition-entries-sec
 
 export type TeamStatus = 'open' | 'reviewing' | 'closed' | 'mine';
 
+import type { RecruitingStripModel, TeamRecruitStripModel } from './team-recruiting';
+
 export type TeamModel = {
   id: string;
   name: string;
@@ -20,6 +22,8 @@ export type TeamModel = {
   level?: string;
   /** 최근 3개월 공개·공식 경기 수. 값이 없으면(undefined) 카드가 그 칸을 뺀다 — 0 은 '0경기'로 보여 준다. */
   recentMatchCount?: number;
+  /** 팀원 모집 중이면 카드 이름 옆에 '모집 중' 배지를 단다. */
+  recruiting?: boolean;
   genderRule: string;
   intro: string;
   next: string;
@@ -57,13 +61,15 @@ export type TeamListViewModel = {
     genderOptions: Array<{ label: string; value: '성별 무관' | '남' | '여'; href: string; active?: boolean }>;
     levelOptions: Array<{ label: string; value: 'beginner' | 'novice' | 'intermediate' | 'advanced'; href: string; active?: boolean }>;
     regionOptions: Array<{ label: string; value: string; href: string; active?: boolean }>;
-    /** 저장한 활동 지역 안내(내 지역 칩이 있을 때) 또는 설정 유도. 프로필을 아직 못 받았으면 없다. */
+    /** 저장한 활동 지역 안내(내 지역 칩이 있을 때)와 「바꾸기」 링크. 미설정 안내는 목록 머리가 맡아 여기엔 없다. */
     regionNotice?: { text: string; link: { label: string; href: string } };
   };
   /** 기본 정렬(활동 많은순)에서 내 지역 팀을 먼저 보여 준다는 한 줄 안내. 링크는 활동 지역 설정을 권할 때만 있다. 적용하지 않는 목록·아직 모르는 상태에는 없다. */
   regionPriorityNotice?: { text: string; link?: { label: string; href: string } };
   /** 로그인한 내가 속한 팀. 검색·필터 중이거나 없으면 비워 둔다(목록 맨 위 "내 팀" 줄). */
   myTeams?: Array<{ id: string; name: string; logoUrl: string | null; sport: string; roleLabel: string }>;
+  /** '팀원 모집 중' 가로 줄. 검색·필터·이어 보기 중이거나 모집 중인 팀이 없으면 비워 둔다. */
+  recruitingStrip?: RecruitingStripModel;
   chips: Array<{ label: string; count?: number; active?: boolean; href?: string }>;
   summary: { scope: string; total?: number; totalState?: 'loading' | 'error'; totalRefreshError?: boolean; loaded?: number; recruiting: number; nearby?: number };
   listLoading?: boolean;
@@ -82,6 +88,9 @@ export type TeamStateViewModel = TeamListViewModel & {
   title: string;
   description: string;
 };
+
+/** 팀 공유 결과 — 공유창으로 보냄 / 링크를 복사함 / 공유창을 닫음. */
+export type TeamShareResult = 'shared' | 'copied' | 'cancelled';
 
 export type TeamDetailViewModel = {
   team: TeamModel & {
@@ -109,6 +118,11 @@ export type TeamDetailViewModel = {
       area: string | null;
     };
     membersList: Array<{ membershipId: string; userId: string; name: string; role: string; profileHref?: string }>;
+    /** 팀 기록(팀 전적·선수 기록) 공개 여부와 지금 보는 사람이 볼 수 있는지. 꺼진 팀은 팀원만 본다. */
+    recordsAccess: {
+      enabled: boolean;
+      canView: boolean;
+    };
     memberAccess: {
       canView: boolean;
       enabled: boolean;
@@ -126,7 +140,8 @@ export type TeamDetailViewModel = {
   ctaLabel?: string;
   ctaPending?: boolean;
   onCta?: () => void | Promise<unknown>;
-  onShare?: () => void | Promise<void>;
+  /** 결과를 말해 주면 안내가 거기에 맞게 바뀐다 — 공유창을 닫은 'cancelled' 에는 안내를 띄우지 않는다. 결과가 없으면 복사로 본다. */
+  onShare?: () => void | Promise<TeamShareResult | void>;
   ctaSuccessMessage?: string;
   ctaFailureMessage?: string;
   /**
@@ -142,7 +157,12 @@ export type TeamDetailViewModel = {
    * "무엇을 기다리는 중인지"는 화면에 계속 남아 있어야 한다.
    */
   joinRequest?: { requestedAtLabel?: string };
-  operations?: Array<{ label: string; sub: string; href: string; badge?: number; badgeLabel?: string }>;
+  /** 운영진 운영 메뉴 — 한 카드 목록의 줄(A안, 2026-12-06). icon 은 줄 왼쪽 아이콘 종류. */
+  operations?: Array<{ icon: TeamOperationIcon; label: string; sub: string; href: string; badge?: number; badgeLabel?: string }>;
+  /** 운영 메뉴 맨 위 '팀원 모집' 줄 — 누르면 설정 시트가 열린다(팀장·매니저). 정원 문구에 인원·정원을 쓴다. */
+  recruitmentOperation?: { teamId: string; memberCount: number; memberGoalCount: number | null };
+  /** 홈 맨 위 '팀원 모집 중 · 포지션 · N명 지원' 한 줄 띠. 모집 중이 아니면 비워 둔다. */
+  recruitStrip?: TeamRecruitStripModel;
   /** 팀을 막 만든 팀장에게만 — 성공 안내와 다음 할 일(G12 F25). */
   justCreated?: boolean;
   /** 팀장·매니저 바로가기 — 운영 메뉴 맨 아래에 묻혀 있던 두 가지를 히어로 바로 아래로(G12 F26). */
@@ -152,7 +172,7 @@ export type TeamDetailViewModel = {
   /** 팀 내 경기 만들기 버튼 노출 — 팀장·매니저. 경기 명단 권한과 따로 둔다(서버가 최종 판정). */
   canManageInternalMatches?: boolean;
   /** Recruiting matches this team currently hosts — "이 팀의 열린 매치" section. */
-  openMatches?: Array<{ id: string; title: string; dateLabel: string; venue: string }>;
+  openMatches?: Array<{ id: string; title: string; dateLabel: string; venue: string; /** 시작 전이면 생략, 진행 중·끝난 매치면 회색 줄로 그린다. */ phase?: 'live' | 'ended' }>;
   openMatchesLoading?: boolean;
   /**
    * 이 팀의 팀매치 목록(host/신청 모두)에서 distinct 로 추린 리그 — "내 리그" section.
@@ -166,6 +186,8 @@ export type TeamDetailViewModel = {
     /** 기간 같은 보조 한 줄. */
     sub?: string;
     status?: { label: string; badgeClass: string };
+    /** 끝난 리그면 회색 줄로 그린다. */
+    past?: boolean;
   }>;
   myLeaguesLoading?: boolean;
   /**
@@ -185,7 +207,7 @@ export type TeamDetailViewModel = {
    * 팀원은 `competitionEntries` 의 대회 줄을 대신 본다.
    */
   publicTournaments?: {
-    items: Array<{ id: string; title: string; href: string; sub: string; status: { label: string; badgeClass: string } }>;
+    items: Array<{ id: string; title: string; href: string; sub: string; status: { label: string; badgeClass: string }; past?: boolean }>;
     loading: boolean;
     error: boolean;
     onRetry: () => void;
@@ -225,6 +247,8 @@ export type TeamFormViewModel = {
     sports: Array<{ id: string; name: string }>;
     joinPolicy: 'approval_required' | 'closed';
     membersVisibilityEnabled?: boolean;
+    /** 팀 기록 공개(기본 켬). 끄면 팀원만 팀 기록·선수 기록을 본다. */
+    recordsVisibilityEnabled?: boolean;
     /** 수정 화면에서 정원이 내려갈 수 있는 하한 — 지금 팀원 수. */
     minCapacity?: number;
     /** 만들기 화면에서 활동 지역을 내 프로필 지역으로 채웠고 아직 바꾸지 않았다. */
@@ -236,6 +260,7 @@ export type TeamFormViewModel = {
     onRegionChange: (regionId: string) => void;
     onJoinPolicyChange: (joinPolicy: 'approval_required' | 'closed') => void;
     onMembersVisibilityChange?: (enabled: boolean) => void;
+    onRecordsVisibilityChange?: (enabled: boolean) => void;
     uploadImage?: (file: File) => Promise<string>;
     onSubmit: () => void;
     submitting?: boolean;
@@ -335,3 +360,5 @@ export type TeamMembersViewModel = {
     onRetry: () => void;
   };
 };
+
+export type TeamOperationIcon = 'gameRosters' | 'teamMatch' | 'contactInbox' | 'contactSettings';

@@ -25,6 +25,10 @@ Registration availability/deadline and publication remain separate facts; changi
 not close registration, change `isPublic`, start a game, or rewrite historical rows.
 The public list's compatible `status=draft` filter selects all three pre-start storage values,
 matching `GET /league-matches?state=draft`; ordinary tournament drafts remain hidden.
+`GET /league-matches?teamId=` (team detail "참가 중인 경기 > 리그") returns only leagues the team is confirmed in.
+`cancelled` leagues are left out; finished ones (`completed`, or past their last day) **stay** and come last through the
+state-group order (in progress → before start → finished). Since 2026-12-19 the list no longer drops finished leagues —
+every caller that passes `teamId` now receives them too. Without `teamId` nothing changes.
 
 ## New league lifecycle (2026-10-18)
 
@@ -371,10 +375,10 @@ Optional roster, participant capacity and plan fields:
   `409 TOURNAMENT_CAPACITY_FULL` and the transaction is rolled back.
 - `plannedFixtureCount` (1–500): total games planned for the league. It is only the default for the
   fixture generation form (see `fixtureCount` below); it never limits manual fixtures.
-- `teamFoulThreshold` (1–20, optional): team-foul warning count — the operator console shows "다음부터 10m 프리킥" (notice) once a team's fouls in a period reach it, and "10m 프리킥" from the next foul on — with 5, the 6th foul. Omitted or `null` = default 5 (the column stays `NULL`). Editable later with `PATCH /admin/league-matches/:leagueId` and returned by the admin detail (`null` = default).
+- `teamFoulThreshold` (1–20, optional): team-foul warning count — the operator console shows "다음부터 세컨 페널티킥" (notice) once a team's fouls in a period reach it, and "세컨 페널티킥" from the next foul on — with 5, the 6th foul. Omitted or `null` = default 5 (the column stays `NULL`). Editable later with `PATCH /admin/league-matches/:leagueId` and returned by the admin detail (`null` = default).
 - `registrationDeadlineAt` (ISO, optional): stored for open-registration; a past value returns
   `422 LEAGUE_REGISTRATION_DEADLINE_PAST`. Creating does not open registration.
-- `showTeamFouls` (boolean, optional): whether the spectator fixture page draws the live team-foul bars. Omitted on create = on. Same on/off rules as `POST /admin/tournaments` (`null` is rejected; the column is `NOT NULL`).
+- `showTeamFouls` (boolean, optional): whether the spectator fixture page draws the live team-foul bars. Omitted on create = off (the column default is `FALSE` since 2026-11-30). Same on/off rules as `POST /admin/tournaments` (`null` is rejected; the column is `NOT NULL`).
 - `entryFee` (integer 0–100,000,000, optional) with `bankName` / `bankAccount` / `bankHolder`
   (same validation as the entry-fee endpoint): sending `entryFee` confirms the fee in the same
   transaction (`entryFeeConfiguredAt` set; 0 is free). `entryFee > 0` without all three bank fields
@@ -571,7 +575,7 @@ A league can be drawn first and filled with teams later. A **slot** (`V1Tourname
 `awaySlotId`.
 
 - `POST /api/v1/admin/league-matches/:leagueId/fixtures/template`
-  (`{ teamCount: 3..20, legs: 1|2, schedule: { dates: string[], time: string }, gamesPerDay?: 1..50, gameDurationMinutes?: 5..240, breakMinutes?: 0..120, placeName?, replaceExisting? }`)
+  (`{ teamCount: 2..20, legs: integer 1..300, schedule: { dates: string[], time: string }, gamesPerDay?: 1..50, gameDurationMinutes?: 5..240, breakMinutes?: 0..120, placeName?, replaceExisting? }`)
   creates `teamCount` slots and the round-robin fixtures between them in one transaction (response
   `{ slots, fixtures }`). `schedule` is required: one date per round (`LEAGUE_SCHEDULE_SLOTS_INSUFFICIENT`
   / `LEAGUE_SCHEDULE_DATE_PAST` / `LEAGUE_SCHEDULE_DATE_INVALID` as in bulk generation). Without
@@ -594,7 +598,7 @@ A league can be drawn first and filled with teams later. A **slot** (`V1Tourname
     `409 BRACKET_LOCKED` and nothing changes.
   - Support admins get `403`.
 - `POST /api/v1/admin/league-matches/:leagueId/fixtures/template/preview`
-  (`{ teamCount: 3..20, legs: 1|2, time: 'HH:mm', gamesPerDay?, gameDurationMinutes?, breakMinutes? }` — the apply
+  (`{ teamCount: 2..20, legs: integer 1..300, time: 'HH:mm', gamesPerDay?, gameDurationMinutes?, breakMinutes? }` — the apply
   numbers without dates, place or `replaceExisting`) writes nothing and answers `200` with the timetable creation
   would write: `{ teamCount, legs, totalRounds, fixtureCount, gamesPerDay, days[], checks }`. `days[]` is
   `{ day, startTime, endTime, games[] }` with `games[]` = `{ round, order, startTime, endTime, homePosition, awayPosition, backToBack[] }`
@@ -682,15 +686,15 @@ uses exact `updatedAt` (`expectedUpdatedAt`) rather than `expectedVersion`.
 A tournament row lock, version check, write and `league_match.update_settings` before/after audit
 share one transaction. Stale snapshots return `409 LEAGUE_SETTINGS_STALE`. Completed/cancelled
 leagues accept only `title`, `rulesText` and `regionId` changes; a changed `startsOn`, `endsOn`,
-`registrationDeadlineAt`, `plannedFixtureCount`, `maxTeams` or `genderCategory` returns
+`registrationDeadlineAt`, `plannedFixtureCount`, `maxTeams`, `minPlayers`, `maxPlayers` or `genderCategory` returns
 `409 LEAGUE_ENDED_FIELD_LOCKED` with the changed names in `details.fields` (unchanged values pass). End before start returns `422 LEAGUE_PERIOD_INVALID`.
 Changed periods cannot exclude the start/end of a non-cancelled, non-deleted existing fixture
 (`409 LEAGUE_FIXTURES_OUTSIDE_PERIOD`). No fixtures are moved automatically.
 Changed inactive/non-district regions return `422 LEAGUE_REGION_INVALID`.
 A changed, non-null deadline must be future (`422 LEAGUE_REGISTRATION_DEADLINE_PAST`);
-null closes new applications. Unchanged historical deadlines are preserved. Lifecycle,
-publication, existing applications, fees, sports, teams and fixtures stay unchanged.
-`maxPlayers`와 `teamCount`는 이 기본 정보 수정 계약에 포함되지 않는다.
+`null` removes the deadline and keeps registration open until explicitly closed via `접수 마감하기`. Unchanged historical deadlines are preserved. `minPlayers > maxPlayers`
+returns `422 LEAGUE_ROSTER_RANGE_INVALID`. Lifecycle, publication, existing applications, fees, sports, teams and fixtures stay unchanged.
+`teamCount`는 이 기본 정보 수정 계약에 포함되지 않는다.
 
 The admin detail links to `/admin/league-matches/:leagueId/edit` for writers on unfinished leagues.
 The form hydrates that exact league, preserves failed drafts, and confirms explicit discard/reload.
@@ -753,3 +757,12 @@ now includes nullable `rulesText`, rendered as operating guidance only when popu
 - Start time remains required: no null/unset operation. Existing direct datetime entry remains available. Shared selector combines presets and actual game starts, uses KST input, and isolates league cache keys from tournament cache keys. Save failures remain visible; a failed post-save refresh is reported separately.
 
 공유 신청 제출·참가 확정에도 [대회 생성·접수 상태 보호](./tournaments.md#생성접수-상태-보호-2026-11-18)를 적용한다. 종료·취소 리그의 새 확정·대기 처리는409이며, 기존 목표 상태의 멱등 읽기는 유지한다.
+
+정규 리그 일정 엑셀은 기존 경기 수정 API와 `POST /api/v1/admin/league-matches/:leagueId/fixtures/manual/batch`를 사용한다. 후자는 선택 입력 `expectedFixtureCount`(0 이상 정수)를 지원한다. 리그 잠금을 획득한 후 삭제되지 않은 경기 수가 다르면 409 LEAGUE_FIXTURES_STALE을 반환한다. 생략한 기존 수동 추가 요청은 이전과 동일하다. 한 파일의 기존 경기 수정은 순차 처리하고 신규 경기 최대 30개는 단일 트랜잭션으로 저장한다.
+
+## League fixture operations (2026-12-17)
+
+- `POST /api/v1/admin/league-matches/:leagueId/fixtures/:teamMatchId/swap-pair/:otherId`는 인증된 쓰기 관리자만 호출한다. 본문 없이 서로 다른 두 경기 UUID를 전송한다. 성공 시 200 응답의 data는 `{ teamMatchIds: string[] }`이다. 결과의 ID 순서에 의존하지 않는다.
+- 두 경기가 모두 해당 리그의 삭제되지 않은 matched 경기이며 게임이 SCHEDULED이고 결과 이력이 없어야 한다. 같은 경기면 400 SAME_FIXTURE, 타 리그·삭제·시작·결과 존재 시 409 FIXTURE_NOT_SWAPPABLE이다. 종료 리그는 거부한다. 두 경기의 팀과 연결 자리를 한 트랜잭션으로 맞바꾼다. 제목·시간·장소·경기 ID를 유지하고 교체 팀의 명단·일정·신청을 기존 팀 변경 규칙에 따라 갱신한다. 교환을 반복하면 다시 바뀌므로 실패 응답을 받지 못한 경우 재조회한다.
+- `POST /api/v1/admin/league-matches/:leagueId/fixtures/reset`은 필터와 무관하게 전체 일정과 자리를 지운다. 웹은 관리자 상세의 fixtures와 slots 건수로 영향을 안내한다. 실행 시 서버가 잠금 안에서 다시 검증한다.
+- `POST /api/v1/games/:gameId/result-revisions/:revisionId/void`에서 resetToScheduled=true이면 현재 OFFICIAL 또는 기존 VOID에 대해 원본을 이력으로 보존하고 새 경기와 게임을 만든다. 기존 결과 확정 권한, 버전, 명령 키, 무효 사유와 확인 문구 검증을 적용한다. 응답의 replacement.fixtureId와 replacement.gameId를 사용해 새 경기를 조회한다. 미지정 시 기존 무효 처리 계약을 유지한다. 종료 리그는 먼저 완료를 해제한다.

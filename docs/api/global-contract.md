@@ -115,6 +115,7 @@ All responses use `{status,data,timestamp}`. Collection reads use `limit` (defau
 | `GET /api/v1/tournament-ops/escalations`, `GET .../escalations/:escalationId`, `POST .../escalations/:escalationId/ack`, and `POST .../escalations/:escalationId/resolve` | optional `status:PENDING|ACKNOWLEDGED|RESOLVED|CLOSED`; mutations require a nonblank `Idempotency-Key` header and `{expectedVersion:int>=0,reason:string(1..1000)}`; a missing or blank header and all other malformed path, query, header, or body input return `422`; idempotency records are retained 30 days → cross-tournament due `ESCALATION` queue item/version/audit with `replayed` on mutations | current active `platform_ops` only; audit uses the fetched row's authoritative `tournamentId`; reminder-kind, future, and unknown rows are `404` |
 | `GET /api/v1/tournaments/:id/schedule` and `GET /api/v1/tournaments/:id/matches/:fixtureId` | cursor/filter → visibility-filtered public projection | public |
 | `GET /api/v1/teams/:id/records` and `GET /api/v1/users/:id/records` | cursor/season → official, consent-filtered records | public |
+| `GET /api/v1/teams/:id/player-records` | optional `season:YYYY`, `type:league|tournament|friendly` → per-player appearances/goals/assists/yellowCards/redCards over the same official public games as team records (current official revision, `LIVE|OFFICIAL_ONLY`, public competitions), sorted goals desc → appearances asc → nickname; players without public record consent are excluded and counted in `hiddenPlayerCount` | active team member (`401` unauthenticated, `403 PERMISSION_DENIED` non-member, `404 TEAM_NOT_FOUND`) |
 
 State transitions are literal: schedule `scheduled→cancelled|completed` only; lineup `draft→submitted→locked`, `submitted→change_requested→draft`, and any new submission supersedes rather than mutates; tournament-fixture game commands permit exactly `SCHEDULED→LIVE`, `LIVE→PAUSED`, `PAUSED→LIVE`, `LIVE|PAUSED→ENDED`, and `SCHEDULED|LIVE|PAUSED→CANCELLED`; team-match result submission alone additionally permits `SCHEDULED|LIVE|PAUSED→ENDED` in the same transaction as the validated submission; no transition leaves `ENDED|CANCELLED`. Team result revision state is `draft→submitted→official|change_requested`, `change_requested→superseding draft`; tournament review is `draft→submitted→official` (Task 166 contract — `rejected`/`supplement_requested` 는 enum 에서 제거됐다: 되돌려 보내는 왕복이 없어져 어드민이 그 자리에서 고쳐 확정한다), and a wrong submission goes `submitted→atomically created superseding draft→submitted`; official correction is `official→superseding correction draft→official|void`. Cancellation/void/reverse always require reason, expected version, idempotency key, actor audit, transactional outbox, and named visibility/SLA cleanup. Invalid transitions return `409 INVALID_STATE_TRANSITION`. Team-match result submit is team_owner/team_manager, decision is opponent_manager, and tournament officialize/void is platform_ops or audited flag-enabled tournament_director.
 
@@ -297,6 +298,8 @@ Tournament qualification destinations may carry a server-owned colorIndex. Edito
 
 단계형 대회의 신규 쓰기는 별도 stages API의 expectedRevision/sourceVersion·대회 권한·잠금·감사 계약을 사용한다. 구조 변경·재경기는 변경 대상의 미시작/취소/VOID 상태를 검사하고 기존 경기 기록을 보관하며 무관한 경기 ID·일정은 보존한다. 기존 일반 대회에는 자동 적용하지 않는다. 상세는 [단계형 운영 확장](./domains/tournaments.md#단계형-대회-운영-동등성-보완--2026-11-16)과 [개인 기록 범위](./domains/public-records.md#단계편성별-대회-개인-기록--2026-11-16)를 따른다.
 
+팀 순위 확정은 `rankVersion`으로 공식 결과와 자동 순위의 변경을 확인한다. 운영자 결정은 대회 구성 revision과 함께 저장하고 감사 이력에 남긴다.
+
 회원·팀별 운영 조회 context와 상태 이력·문의·참가/공식 출전 기록은 active admin 전용이며 private/no-store다. 팀 목록은 종목·지역·팀장 검색을 지원한다. [관리자·운영 계약](./domains/admin-and-ops.md#회원팀-운영-정보-2026-11-19)을 따른다.
 
 회원 화면 대리 조회는 최근 로그인한 owner/ops가 별도 감사 grant로 시작하는 10분 조회 전용 세션이다. 일반 로그인 쿠키는 유지하며 모든 쓰기·운영 경로·채팅 API(목록·본문·첨부파일 포함)·소켓은 차단하고, 종료 시 감사 기록 후 관리자 화면으로 복귀한다. 알림 설정 GET은 저장 없이 기존 값 또는 기본값만 읽는다. [관리자·운영 계약](./domains/admin-and-ops.md#회원-화면-대리-조회-2026-11-19)을 따른다.
@@ -312,3 +315,9 @@ and must not trigger an automatic resend. See [admin/ops](domains/admin-and-ops.
 Alpha 목업 생성의 `staged` 카테고리는 기존 성공/오류 envelope와 mutation-admin 권한을 따르며, 결과·종료 자동생성 요청은 저장 전에 400 `MOCK_SEED_STATUS_UNSUPPORTED`로 거절해요. [세부 계약](./domains/tournaments.md#단계별-기본-목업-staged-2026-11-26).
 
 공통 결선 수동 배정에서 템플릿의 조·순위는 기본 추천값이며 다른 조의 확정 참가팀도 경기 자리에 지정할 수 있다.
+
+대진표 엑셀은 브라우저에서 읽어 일반 JSON 요청으로 전송한다. 빈 대진 생성은 요청 ID로 중복을 방지하고, 단계형 대진은 기존 revision 검사를 적용한다. [대회별 계약](./domains/tournaments.md#대진표-엑셀)
+
+일반 조별 대회는 진출권 교환 시 원래의 조와 순위를, 독립 정규 리그는 엑셀 일괄 추가 시 다운로드한 일정 건수를 대회·리그 잠금 안에서 재확인한다. 변경 충돌은 409로 반환한다.
+
+정규리그에서 팀 조합 교환은 반복 시 원복될 수 있다. 응답 유실 시 먼저 재조회한다. 결과 무효와 복구를 함께 요청한 경우 기존 경기 대신 [replacement 식별자](./domains/league-matches.md#league-fixture-operations-2026-12-17)를 사용한다.

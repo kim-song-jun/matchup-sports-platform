@@ -1,5 +1,5 @@
 import { excludeUnfilledSlotFixturesWhere } from '../common/competition/unfilled-slot-gate';
-import { PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
+import { leagueTeamsVisibleMatchWhere, PUBLIC_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
 import { genderRuleColumnFilter, normalizeGenderRule } from '../common/gender-rule';
 import { teamMatchChatEntitlementWhere } from '../chat/chat-entitlement';
 import { canConfirmTeamMatch, validateTeamMatchDates } from './team-match-dates';
@@ -126,7 +126,7 @@ export class TeamMatchesService {
     const now = new Date();
     // 구간 경계는 첫 페이지에서 정해 커서로 이어받는다. `now` 는 가시성 조건 전용이다.
     const { cursor, referenceTime: splitAt } = decodeReferenceTimeCursor(query.cursor, now);
-    const where = this.listWhere(query, now);
+    const where = this.listWhere(query, now, user?.id);
     // 묶음 순서(list-status-groups.ts): 진행 중 → 신청 가능 → 경기 예정 → 신청 마감 → 끝난 경기 → 일정 미정.
     // 묶음은 행마다 카드와 같은 기준으로 정하고(teamMatchListGroup), 묶음 안 순서만 DB 정렬로 읽는다.
     // 커서는 "<묶음>:<id>@<기준 시각>"이라 다음 페이지도 첫 페이지 시각으로 같은 묶음을 만든다.
@@ -150,7 +150,7 @@ export class TeamMatchesService {
           ...PREFERRED_REGION_SELECT,
         },
       }),
-      query.includeFacets && !isResumableStatePriorityCursor(cursor, statusGroups) ? this.countListFacets(query, now) : Promise.resolve(null),
+      query.includeFacets && !isResumableStatePriorityCursor(cursor, statusGroups) ? this.countListFacets(query, now, user?.id) : Promise.resolve(null),
     ]);
     const idsByGroup = groupIdsByListStatus(
       candidates,
@@ -218,15 +218,15 @@ export class TeamMatchesService {
    * 해당 토글을 켠 건수라서, 토글이 꺼져 있어도 칩이 "켜면 몇 건인지"를 말한다.
    * 전체 건수는 종목 건수에서 얻어 쿼리는 세 번이다.
    */
-  private async countListFacets(query: TeamMatchesQueryDto, now: Date) {
+  private async countListFacets(query: TeamMatchesQueryDto, now: Date, userId?: string) {
     const [sportRows, today, recruiting] = await Promise.all([
       this.prisma.v1TeamMatch.groupBy({
         by: ['sportId'],
-        where: this.listWhere({ ...query, sportId: undefined }, now),
+        where: this.listWhere({ ...query, sportId: undefined }, now, userId),
         _count: { _all: true },
       }),
-      this.prisma.v1TeamMatch.count({ where: this.listWhere({ ...query, today: true }, now) }),
-      this.prisma.v1TeamMatch.count({ where: this.listWhere({ ...query, recruitingOnly: true }, now) }),
+      this.prisma.v1TeamMatch.count({ where: this.listWhere({ ...query, today: true }, now, userId) }),
+      this.prisma.v1TeamMatch.count({ where: this.listWhere({ ...query, recruitingOnly: true }, now, userId) }),
     ]);
     const sports = toSportFacets(sportRows);
     return { totalCount: totalFromSportFacets(sports, query.sportId), facets: { sports, today, recruiting } };
@@ -236,7 +236,7 @@ export class TeamMatchesService {
    * 목록·건수가 함께 쓰는 단일 where. 첫 페이지의 totalCount/facets 는 이 함수에 필터를 하나씩 뺀
    * query 를 넣어 세므로, 가시성·삭제·공개 규칙이 목록과 어긋날 수 없다.
    */
-  private listWhere(query: TeamMatchesQueryDto, now: Date): Prisma.V1TeamMatchWhereInput {
+  private listWhere(query: TeamMatchesQueryDto, now: Date, userId?: string): Prisma.V1TeamMatchWhereInput {
     const isDefaultDiscovery = query.status === undefined;
     const status = query.status ?? 'recruiting';
     const publicHistoryFrom = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -301,6 +301,7 @@ export class TeamMatchesService {
         { status: { notIn: ['cancelled', 'archived'] } },
         ...staleFriendlyTeamMatchWhere(now),
         ...levelCodeConstraints(parseLevelCodes(query.levelCodes)),
+        leagueTeamsVisibleMatchWhere(userId),
       ],
       ...(status === 'expired'
         ? { startAt: { lt: now } }
@@ -349,6 +350,11 @@ export class TeamMatchesService {
     const periods = teamMatch.competitionConfigVersionId
       ? await readTeamMatchPeriods(this.prisma, teamMatch.competitionConfigVersionId)
       : null;
+    // 참가팀을 감추는 리그의 대진은 두 팀의 팀원이 아니면 팀과 경기 기록 id 를 비운다. 404 로 막지 않는 이유:
+    // 웹의 서버 렌더가 로그인 정보 없이 이 응답을 읽어, 404 면 팀원도 "없는 경기" 화면을 본다.
+    const hideTeams = teamMatch.leagueId !== null && (await this.prisma.v1TeamMatch.count({
+      where: { id: teamMatch.id, AND: [leagueTeamsVisibleMatchWhere(user?.id)] },
+    })) === 0;
     const apiStatus = this.getApiStatus(teamMatch, now);
     const approvedApplication = teamMatch.applications.find(
       (item) => item.status === 'approved' && item.applicantTeamId === teamMatch.approvedApplicantTeamId,
@@ -359,7 +365,7 @@ export class TeamMatchesService {
       // Task 17: null only if a pre-Task-6 row somehow lacks a Game (creation
       // always provisions one in the same transaction), never a legitimate
       // steady-state value.
-      gameId: teamMatch.game?.id ?? null,
+      gameId: hideTeams ? null : teamMatch.game?.id ?? null,
       title: teamMatch.title,
       description: teamMatch.description,
       imageUrl: teamMatch.imageUrl,
@@ -401,7 +407,7 @@ export class TeamMatchesService {
       uniformColor: teamMatch.uniformColor,
       paymentRequired: false,
       platformManaged: teamMatch.platformManaged,
-      hostTeam: teamMatch.hostTeam && teamMatch.hostTeamId
+      hostTeam: !hideTeams && teamMatch.hostTeam && teamMatch.hostTeamId
         ? {
             teamId: teamMatch.hostTeam.id,
             name: teamMatch.hostTeam.name,
@@ -424,7 +430,7 @@ export class TeamMatchesService {
           }
         : null,
       approvedOpponentTeam:
-        approvedApplication && teamMatch.approvedApplicantTeam
+        !hideTeams && approvedApplication && teamMatch.approvedApplicantTeam
           ? {
               teamId: teamMatch.approvedApplicantTeam.id,
               name: teamMatch.approvedApplicantTeam.name,

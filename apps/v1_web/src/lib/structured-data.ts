@@ -289,7 +289,8 @@ export function buildTeamMatchEventLd(
   id: string,
   // 리그 대진은 `/league-matches/:leagueId/fixtures/:id` 가 canonical 이라 경로를 받을 수 있고,
   // 그 페이지의 검색 메타 설명을 같은 문장으로 싣는다.
-  options: { readonly path?: string; readonly description?: string } = {},
+  // `image` 는 경기 자체 이미지가 없을 때 쓰는 리그 커버다(og:image 와 같은 값).
+  options: { readonly path?: string; readonly description?: string; readonly image?: string | null } = {},
 ): JsonLdNode | null {
   const node = buildMatchEventBase(teamMatch, options.path ?? `/team-matches/${id}`);
   if (!node) return null;
@@ -302,6 +303,7 @@ export function buildTeamMatchEventLd(
   const performer = teamPerformers(host, opponent);
   if (performer.length > 0) node.performer = performer;
   if (options.description) node.description = options.description;
+  if (!node.image && options.image) node.image = absoluteImageUrl(options.image);
   return node;
 }
 

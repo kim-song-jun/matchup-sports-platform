@@ -7,6 +7,7 @@ import {
   ChangeTournamentStatusDto,
   CreateTournamentDto,
   PublishBracketDto,
+  SwitchTournamentFormatDto,
   UpdateTournamentDto,
   UpdateTournamentVisibilityDto,
 } from './dto/admin-tournament.dto';
@@ -78,5 +79,15 @@ export class TournamentsAdminController {
   @Post(':tournamentId/unpublish-bracket')
   unpublishBracket(@CurrentUser() user: V1AuthUser, @Param('tournamentId') tournamentId: string) {
     return this.tournamentsAdminService.unpublishBracket(user, tournamentId);
+  }
+
+  /** 시작 전 대회 방식·단계 구성·모집 정원을 자유롭게 전환한다(대진이 있으면 확인 플래그로 함께 비운다). */
+  @Post(':tournamentId/format-switch')
+  switchFormat(
+    @CurrentUser() user: V1AuthUser,
+    @Param('tournamentId') tournamentId: string,
+    @Body() dto: SwitchTournamentFormatDto,
+  ) {
+    return this.tournamentsAdminService.switchFormat(user, tournamentId, dto);
   }
 }

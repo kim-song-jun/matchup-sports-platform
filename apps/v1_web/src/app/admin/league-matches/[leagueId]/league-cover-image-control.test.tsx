@@ -29,7 +29,7 @@ describe('LeagueCoverImageControl', () => {
 
   it('이미지가 없으면 "없음" 상태와 선택 버튼만, 있으면 "등록됨"과 변경·제거 버튼을 보여 준다', () => {
     const empty = renderControl();
-    expect(screen.getByText('이미지는 선택 사항이에요. 한 장만 올리면 목록과 상세에 함께 사용하고, 없으면 종목별 기본 이미지를 보여줘요.')).toBeInTheDocument();
+    expect(screen.getByText('선택이에요. 없으면 종목 기본 이미지가 들어가요.')).toBeInTheDocument();
     expect(screen.getByLabelText('목록 이미지')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '상세 이미지 제거' })).toBeNull();
     empty.unmount();

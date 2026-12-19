@@ -4,6 +4,8 @@
  * 이 파일이 유일한 방어선이다: 신규 필드를 적재 경로에 추가할 때마다 SENSITIVE_KEYS 를 점검할 것.
  */
 
+import { maskUrlSecrets } from './mask-url-secrets';
+
 // 키 이름은 대소문자 무시로 매칭한다 (Authorization / authorization / AUTHORIZATION 전부 대상).
 // 카카오 인가코드(code)·세션 쿠키(cookie/setCookie)가 실제로 콜백 URL·헤더로 들어오므로 반드시 포함.
 export const SENSITIVE_KEYS: readonly string[] = [
@@ -157,9 +159,10 @@ const JSON_TEXT_PAIR_PATTERN = new RegExp(`("(?:${SENSITIVE_KEY_ALTERNATION})"\\
  * 모르는 자유 텍스트를 대상으로 하므로 완전한 스크러빙은 보장하지 않지만(오탐 위험이 큰
  * 전체 콘텐츠 스크러빙은 지양), 이미 알려진 민감 키 이름이 노출되는 대표 경로(쿼리스트링
  * 시크릿, 직렬화된 헤더/바디 일부가 텍스트로 섞여 들어오는 경우)는 확실히 막는다.
+ * 경로에 실린 구독·초대 토큰(`maskUrlSecrets`)도 같이 가린다 — Referer 값처럼 키 이름으로는 못 거르는 자리용이다.
  */
 export function maskSensitiveText(value: string): string {
-  return value
+  return maskUrlSecrets(value)
     .replace(QUERY_PAIR_PATTERN, (_match, prefix: string) => `${prefix}=[REDACTED]`)
     .replace(JSON_TEXT_PAIR_PATTERN, (_match, prefix: string, _val: string, suffix: string) => `${prefix}[REDACTED]${suffix}`);
 }

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import type { AdminToastVariant } from '@/components/admin';
+import { AdminButton, type AdminToastVariant } from '@/components/admin';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { directPlacedRegistrationIds } from '@/lib/bracket-canvas-layout';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -46,7 +46,7 @@ export function MobileTeamFillSheet({ open, onClose, tournamentId, bracket, regi
     body = (
       <div role="alert" className="flex flex-col items-start gap-2">
         <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">{extractErrorMessage(registrationsState.error, '참가팀을 불러오지 못했어요.')}</p>
-        <button type="button" onClick={registrationsState.onRetry} className="tm-btn tm-btn-sm tm-btn-outline min-h-[44px]">다시 시도</button>
+        <AdminButton type="button" variant="secondary" size="sm" onClick={registrationsState.onRetry}>다시 시도</AdminButton>
       </div>
     );
   } else if (picked === null) {
@@ -62,9 +62,9 @@ export function MobileTeamFillSheet({ open, onClose, tournamentId, bracket, regi
   } else {
     body = (
       <div className="flex flex-col gap-3">
-        <button type="button" onClick={() => setPickedId(null)} className="tm-btn tm-btn-sm tm-btn-ghost min-h-[44px] self-start">
-          <ChevronLeft size={16} aria-hidden="true" />팀 다시 고르기
-        </button>
+        <AdminButton type="button" variant="ghost" size="sm" onClick={() => setPickedId(null)} className="self-start" icon={<ChevronLeft size={16} aria-hidden="true" />}>
+          팀 다시 고르기
+        </AdminButton>
         <p className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">{picked.name} · 넣을 자리</p>
         {targets.length === 0 ? (
           <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">넣을 수 있는 자리가 없어요.</p>

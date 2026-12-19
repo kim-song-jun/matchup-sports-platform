@@ -151,10 +151,12 @@ describe('BracketCanvasMobile — 목록', () => {
       id: `fx-swap-${number}`, groupId: group.id, fixtureNumber: number, game: makeGame(`game-${number}`), ...bothTeams,
     }));
     const onEditFixture = vi.fn();
+    const queryClient = new QueryClient();
+    vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);
     const { showToast } = renderMobile({
       groups: [group], fixtures: rows, slots: [], onEditFixture,
       rounds: buildBracketMobileRounds({ groups: [group], fixtures: rows, slots: [] }),
-    });
+    }, queryClient);
     fireEvent.click(card(/1번 경기/));
     const sheet = screen.getByRole('dialog', { name: /1번 경기/ });
     const controls = within(sheet).getByRole('region', { name: '조별 팀 변경·교환' });
@@ -175,8 +177,10 @@ describe('BracketCanvasMobile — 목록', () => {
 
     await act(async () => rejectSwap(new Error('교환 충돌')));
     expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error');
-    expect(close).toBeEnabled();
-    expect(edit).toBeEnabled();
+    await waitFor(() => {
+      expect(within(sheet).getByRole('button', { name: '닫기' })).toBeEnabled();
+      expect(within(sheet).getByRole('button', { name: '경기 수정' })).toBeEnabled();
+    });
   });
   it('6강은 단계 전부와 부전승을 함께 보여주며 결승 카드를 누르면 실제 경기 시트를 연다', () => {
     const ids: [string, string, string, string, string] = ['six1', 'six2', 'six3', 'sixsemi', 'sixfinal'];
@@ -237,15 +241,15 @@ describe('BracketCanvasMobile — 목록', () => {
     expect(within(card(/결승 · 8번 경기/)).getByText('취소')).toBeInTheDocument();
   });
 
-  it('빠른 입력으로 확정된 칸에만 "어드민 빠른 입력"과 점수가 나온다', () => {
+  it('빠른 입력으로 확정된 칸에만 "빠른 점수 입력"과 점수가 나온다', () => {
     renderMobile();
-    expect(screen.getAllByText('어드민 빠른 입력')).toHaveLength(1);
+    expect(screen.getAllByText('빠른 점수 입력')).toHaveLength(1);
     const quick = within(card(/8강 · 3번 경기/));
-    expect(quick.getByText('어드민 빠른 입력')).toBeInTheDocument();
+    expect(quick.getByText('빠른 점수 입력')).toBeInTheDocument();
     expect(quick.getByText('2:1 (승부차기 4:3)')).toBeInTheDocument();
     expect(quick.getByText('확정')).toBeInTheDocument();
     // 대조군: 콘솔로 확정된 칸은 점수는 보이지만 빠른 입력 표시는 없다
-    expect(within(card(/8강 · 4번 경기/)).queryByText('어드민 빠른 입력')).not.toBeInTheDocument();
+    expect(within(card(/8강 · 4번 경기/)).queryByText('빠른 점수 입력')).not.toBeInTheDocument();
   });
 
   it('편집 권한이 있으면 큰 화면 안내가 보이고 구조 편집 버튼은 하나도 없다', () => {
@@ -281,9 +285,17 @@ describe('BracketCanvasMobile — 목록', () => {
     expect(card(/30번 경기/)).toBeInTheDocument();
   });
 
-  it('대진이 비어 있으면 빈 상태를 보여 준다', () => {
+  it('대진이 비어 있으면 빈 상태를 보여 주고, 쓸 수 있는 사람에게는 폰에 있는 입구를 가리킨다', () => {
     renderMobile({ rounds: [] });
     expect(screen.getByText('아직 대진이 없어요')).toBeInTheDocument();
+    expect(screen.getByText('위 「경기」 메뉴나 「목록」 보기에서 만들어요.')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('큰 화면');
+  });
+
+  it('읽기 전용이면 입구 안내 없이 만들어진 대진이 없다고만 알린다', () => {
+    renderMobile({ rounds: [], canWrite: false });
+    expect(screen.getByText('아직 만들어진 대진이 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/「목록」 보기/)).not.toBeInTheDocument();
   });
 });
 

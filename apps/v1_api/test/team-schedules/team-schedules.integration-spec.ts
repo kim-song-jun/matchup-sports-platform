@@ -845,6 +845,34 @@ describe('Task 12 team schedules — HTTP contract (guest-recruitment identity/d
     expect(row.status).toBe('GOING');
   });
 
+  // 2026-12-03: 팀 상세 일정 탭이 목록 줄에서 바로 참석을 받으려면 각 줄에 "내 응답"이 있어야 한다.
+  it('GET .../schedules carries the caller own myAttendanceStatus, and null for members who did not answer, outsiders and anonymous callers', async () => {
+    const startAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1_000);
+    const endAt = new Date(startAt.getTime() + 2 * 60 * 60 * 1_000);
+    const schedule = await createSchedule({ visibility: 'PUBLIC', startAt: startAt.toISOString(), endAt: endAt.toISOString() });
+    await request(app.getHttpServer())
+      .put(`/api/v1/teams/${ids.teamA}/schedules/${schedule.id}/attendance/me`)
+      .set('x-v1-user-id', ids.managerA)
+      .set('idempotency-key', idempotencyKey('attendance-list-mine'))
+      .send({ status: 'NOT_GOING', expectedVersion: 0 })
+      .expect(200);
+
+    const listAs = async (userId: string | null) => {
+      const req = request(app.getHttpServer())
+        .get(`/api/v1/teams/${ids.teamA}/schedules`)
+        .query({ from: startAt.toISOString(), to: startAt.toISOString(), limit: 100 });
+      const res = await (userId ? req.set('x-v1-user-id', userId) : req).expect(200);
+      const item = (res.body.data.items as Array<{ id: string; myAttendanceStatus?: unknown }>).find((row) => row.id === schedule.id);
+      expect(item).toBeDefined();
+      return item!;
+    };
+
+    expect((await listAs(ids.managerA)).myAttendanceStatus).toBe('NOT_GOING');
+    expect((await listAs(ids.ownerA)).myAttendanceStatus).toBeNull();
+    expect((await listAs(ids.outsider)).myAttendanceStatus).toBeNull();
+    expect((await listAs(null)).myAttendanceStatus).toBeNull();
+  });
+
   it('POST .../complete is wired: 200 on a real transition, and the default POST 201 regression would be caught here too', async () => {
     const schedule = await createSchedule({
       startAt: '2020-01-01T10:00:00.000Z',

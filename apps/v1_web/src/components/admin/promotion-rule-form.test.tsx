@@ -111,6 +111,15 @@ function Harness({ onRule }: { onRule: (rule: V1PromotionRule) => void }) {
   );
 }
 
+describe('PromotionRuleForm — 도움말', () => {
+  it('화면 제목이 말한 계산 방식은 되풀이하지 않고 확정 전에 고칠 수 있다는 것만 알린다', () => {
+    render(<Harness onRule={() => {}} />);
+
+    expect(screen.getByText('계산 결과는 확정 전에 고칠 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/이 규칙으로 승격·강등 후보를 계산해요/)).not.toBeInTheDocument();
+  });
+});
+
 describe('PromotionRuleForm — 숫자 입력', () => {
   it('입력을 지워도 규칙에 0 이 박히지 않는다 (서버가 422 로 거부하는 값)', async () => {
     const user = userEvent.setup();

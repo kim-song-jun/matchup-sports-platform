@@ -1268,6 +1268,90 @@ describe('TournamentApplyPageClient GA events', () => {
       expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
       for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeEnabled();
     });
+
+    // 「내 신청」의 「신청 시작」 링크(`?team=`)는 팀 단계를 건너뛰어 곧장 약관 단계로 가던 길이었다.
+    describe('`?team=` 바로가기도 같은 기준으로 막는다', () => {
+      beforeEach(() => {
+        searchParams = new URLSearchParams('team=team-1');
+      });
+
+      it('성별을 정하지 않은 팀이면 약관 단계로 넘기지 않고 이유와 팀 설정 바로가기를 보인다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        const create = arrange('mixed');
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: '팀 설정에서 성별 정하기' })).toHaveAttribute('href', '/teams/team-1/edit');
+        expect(screen.queryByLabelText('전체 동의')).not.toBeInTheDocument();
+        for (const button of screen.getAllByRole('button', { name: /^다음 단계/ })) expect(button).toBeDisabled();
+        expect(create).not.toHaveBeenCalled();
+      });
+
+      it('부문과 맞지 않는 팀이면 서버와 같은 이유를 말하고 약관 단계로 넘기지 않는다', async () => {
+        TEAM_GENDER['team-1'] = '남';
+        arrange('female');
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByText('여성부 대회에는 남성팀이 신청할 수 없어요.')).toBeInTheDocument();
+        expect(screen.queryByLabelText('전체 동의')).not.toBeInTheDocument();
+      });
+
+      it('부문에 맞는 팀이면 예전처럼 곧장 약관 단계로 간다 — 대조군', async () => {
+        TEAM_GENDER['team-1'] = '여';
+        arrange('female');
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+
+        expect(await screen.findByLabelText('전체 동의')).toBeInTheDocument();
+        expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+      });
+
+      it('팀 정보를 받는 동안에는 약관 단계를 비췄다 거두지 않고 기다렸다가 판정한다', async () => {
+        arrange('mixed');
+        tournamentApplyApiMocks.useV1TeamDetail.mockImplementation(() => ({ data: undefined, isLoading: true }));
+
+        const view = render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        expect(screen.queryByLabelText('전체 동의')).not.toBeInTheDocument();
+        expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+
+        tournamentApplyApiMocks.useV1TeamDetail.mockImplementation(() => ({
+          data: { profile: { genderRule: null } },
+          isLoading: false,
+        }));
+        view.rerender(
+          <QueryClientProvider client={new QueryClient()}>
+            <TournamentApplyPageClient tournamentId="tournament-1" />
+          </QueryClientProvider>,
+        );
+
+        expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+        expect(screen.queryByLabelText('전체 동의')).not.toBeInTheDocument();
+      });
+
+      it('막힌 채 다른 팀을 고르면 그 선택이 유지되고 그 팀으로 신청을 시작할 수 있다', async () => {
+        TEAM_GENDER['team-1'] = null;
+        TEAM_GENDER['team-2'] = '성별 무관';
+        const create = arrange('mixed');
+        tournamentApplyApiMocks.useV1MyTeams.mockReturnValue({
+          data: { items: [makeTeam(), makeTeam({ teamId: 'team-2', membershipId: 'membership-2', name: '성수 2군' })] },
+          isLoading: false,
+        });
+
+        render(<TournamentApplyPageClient tournamentId="tournament-1" />);
+        expect(await screen.findByText('팀 성별을 먼저 정해 주세요')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('radio', { name: /성수 2군/ }));
+
+        expect(screen.getByRole('radio', { name: /성수 2군/ })).toBeChecked();
+        expect(screen.queryByText('팀 성별을 먼저 정해 주세요')).not.toBeInTheDocument();
+        const [nextButton] = screen.getAllByRole('button', { name: /^다음 단계/ });
+        expect(nextButton).toBeEnabled();
+        fireEvent.click(nextButton);
+        await waitFor(() => expect(create).toHaveBeenCalledWith({ teamId: 'team-2' }));
+      });
+    });
   });
 
   // 서버가 신청을 거절하면 아래 배너만으로는 놓치기 쉬워 화면 가운데 확인 창으로도 사유를 알린다.

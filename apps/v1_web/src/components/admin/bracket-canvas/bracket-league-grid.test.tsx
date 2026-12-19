@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeFixture, makeGame, makeGroup } from '@/test/bracket-canvas-fixtures';
 import { BracketLeagueGrid } from './bracket-league-grid';
@@ -83,5 +83,22 @@ describe('BracketLeagueGrid', () => {
     render(<BracketLeagueGrid {...{ groups: [gA, gB], fixtures: mixed, slots: [], selectedFixtureId: null, pendingRegistrationId: null, canWrite: true, onSelectFixture: vi.fn(), onAssignSlot: vi.fn(), onAssignDirect: vi.fn() }} />);
     expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['1라운드', '2라운드']);
     expect(screen.getByText('라운드 정보가 없는 경기는 경기 번호 순서로 나눴어요.')).toBeInTheDocument();
+  });
+
+  it('단일 풀리그(조 1개)는 multi-column 카드 격자(single-group-grid)로, 다중 조는 multi-group 으로 표시한다', () => {
+    const singleFixtures = [
+      makeFixture({ id: 's1', groupId: 'gA', fixtureNumber: 1, round: 'league_r1' }),
+      makeFixture({ id: 's2', groupId: 'gA', fixtureNumber: 2, round: 'league_r1' }),
+      makeFixture({ id: 's3', groupId: 'gA', fixtureNumber: 3, round: 'league_r1' }),
+    ];
+    renderGrid({ groups: [gA], fixtures: singleFixtures });
+    const singleRegion = screen.getByRole('region', { name: '대진 그림' });
+    expect(singleRegion).toHaveAttribute('data-layout', 'single-group-grid');
+    expect(screen.getByText('3경기')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: '1라운드 A조' }).className).toContain('xl:grid-cols-3');
+    cleanup();
+
+    renderGrid();
+    expect(screen.getByRole('region', { name: '대진 그림' })).toHaveAttribute('data-layout', 'multi-group');
   });
 });

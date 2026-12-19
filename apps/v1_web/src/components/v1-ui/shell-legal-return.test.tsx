@@ -69,7 +69,7 @@ const footerTerms: V1CurrentTerms = {
   items: documents.map((document, index) => ({
     policyId: `qa65-policy-${index}`, documentId: `qa65-document-${index}`, code: document.code,
     version: 'qa65.1', title: document.title, subtitle: '합성 관리 문서 안내',
-    content: `합성 ${document.key} HTTP 문서 본문`, changeSummary: null, requirement: 'display_only',
+    content: `합성 ${document.key} HTTP 문서 본문`, changeSummary: null, requirement: 'display_only', marketingConsent: false,
     displayOrder: index, requiresReconsent: false, enforcementAt: null, effectiveAt: null,
     accepted: false, requiresAction: false,
   })),
@@ -171,7 +171,7 @@ describe('QA65 앱 푸터의 실제 문서 읽기와 상단 복귀', () => {
 
   it('기존 본문 카드 경로는 실제 문서와 상단 Back 복귀를 유지한다', async () => {
     renderAt(settingsPath);
-    fireEvent.click(screen.getByRole('link', { name: /개인정보 처리방침 개인정보를/ }));
+    fireEvent.click(screen.getByRole('link', { name: /^개인정보 처리방침/ }));
     await readDocument('privacy');
     await topBackTo(settingsPath);
   });

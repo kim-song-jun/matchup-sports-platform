@@ -181,6 +181,7 @@ export function getTeamDetailViewModel(mode: TeamDetailViewModel['mode'] = 'defa
     team: {
       ...team,
       ...detailByMode[mode],
+      recordsAccess: { enabled: true, canView: true },
       memberAccess: {
         canView: mode === 'mine',
         enabled: mode === 'mine',

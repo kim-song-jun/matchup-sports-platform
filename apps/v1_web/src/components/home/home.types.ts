@@ -28,7 +28,8 @@ export type HomeMatchCard = {
 export type HomeQuickAction = {
   key?: 'matches' | 'team_matches' | 'teams' | 'my_team';
   label: string;
-  sub: string;
+  /** 이름이 이미 뜻을 말하므로 평소엔 없다. 쓸 수 없는 이유를 알릴 때만 채운다. */
+  sub?: string;
   href?: string;
   disabled?: boolean;
   color: string;

@@ -152,30 +152,28 @@ describe('TournamentDetailPageClient GA events', () => {
     });
   });
 
-  it.each([null, 'winner-a'] as const)('6강 상세에서 부전승 선정 상태(%s)와 5개 실제 경기만 표시한다', async bye => {
+  // 인라인 대진표는 상세에서 빠졌다(#2655) — 6강 대진 그리기는 /bracket 화면과 six-team-bracket.test 가 맡는다.
+  it('6강 상세는 인라인 대진표를 그리지 않고 대진표 화면으로 안내한다', async () => {
     const rounds: [string, string, string, string, string] = ['six-a', 'six-b', 'six-c', 'semi', 'final'];
     const fixtures: V1TournamentDetail['fixtures'] = rounds.map((id, index) => ({
       id, groupId: null, round: index < 3 ? '6강' : index === 3 ? '준결승' : '결승',
       fixtureNumber: index + 1, legNumber: 1, scheduledAt: null, venue: null,
       status: 'scheduled', liveStatus: 'scheduled',
-      homeRegistrationId: index === 0 ? 'winner-a' : null, awayRegistrationId: null,
-      homeTeamId: null, awayTeamId: null, homeTeamName: index === 0 ? '가팀' : 'TBD', awayTeamName: 'TBD',
+      homeRegistrationId: null, awayRegistrationId: null,
+      homeTeamId: null, awayTeamId: null, homeTeamName: 'TBD', awayTeamName: 'TBD',
       homeTeamLogoUrl: null, awayTeamLogoUrl: null, homeSlotLabel: null, awaySlotLabel: null, result: null, videos: [],
     }));
     tournamentApiMocks.useV1Tournament.mockReturnValue({
       data: makeTournament({ format: 'knockout', status: 'in_progress', bracketPublishedAt: '2026-10-28T00:00:00Z',
-        teamCount: 6, sixTeamMode: true, sixTeamBracket: { rounds, bye, winners: {}, manual: false, needsReview: false }, fixtures }),
+        teamCount: 6, sixTeamMode: true, sixTeamBracket: { rounds, bye: null, winners: {}, manual: false, needsReview: false }, fixtures }),
       isPending: false, isError: false, error: null, refetch: vi.fn(),
     });
     const { container } = render(<TournamentDetailPageClient tournamentId="tournament-1" />);
-    await screen.findByRole('heading', { name: `결승 직행 · ${bye ? '가팀' : '선정 대기'}` });
-    expect(screen.getByText('준결승 부전승 1팀 · 6강 승리팀 중 선정')).toBeInTheDocument();
-    expect(screen.getByText(/다득점 → 득실차 → 최소 실점 → 운영자 선택 순이에요/)).toBeInTheDocument();
-    const bracket = screen.getByRole('region', { name: '6강부터 결승까지 대진' });
-    expect(within(bracket).getAllByRole('group', { name: / 대 / })).toHaveLength(5);
-    expect(within(bracket).queryByRole('link', { name: '경기 상세' })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { level: 1, name: '테스트 대회' });
+    expect(screen.queryByRole('region', { name: '6강부터 결승까지 대진' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /결승 직행/ })).not.toBeInTheDocument();
     expect(container.querySelector('[data-connected-bracket-wide="true"]')).toBeNull();
-    expect(screen.getByRole('region', { name: '결승 직행 선정' })).toBeInTheDocument();
+    expect(container.querySelector('a[href="/tournaments/tournament-1/bracket"]')).not.toBeNull();
   });
 
   it.each(['in_progress', 'completed'] as const)('리그 %s 상세에서 저장된 대표 이미지를 본문에 표시한다', async (status) => {
@@ -202,8 +200,8 @@ describe('TournamentDetailPageClient GA events', () => {
     render(<TournamentDetailPageClient tournamentId="tournament-1" />);
     expect(await screen.findByText('이 리그는 팀 단위로 신청해요')).toBeInTheDocument();
     expect(screen.queryByText('2시간 내 입금 확인')).not.toBeInTheDocument();
-    expect(screen.getAllByText(/^리그 일정 및 경기 방식/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('region', { name: '리그 문의' })).toHaveTextContent('리그 문의는 회원가입');
+    expect(screen.getAllByText('일정·방식은 현장 사정으로 바뀔 수 있어요.').length).toBeGreaterThan(0);
+    expect(screen.getByRole('region', { name: '리그 문의' })).toBeInTheDocument();
     const flow = screen.getByRole('region', { name: '리그 진행 방식' });
     expect(flow).toHaveTextContent('시즌 종료');
     expect(flow).not.toHaveTextContent('상금');
@@ -622,19 +620,19 @@ describe('TournamentDetailPageClient — 리그 방식 일정', () => {
 
 describe('TournamentDetailPageClient — 대회 종류별 진행 안내', () => {
   const tournamentLeagueSteps = [
-    ['풀리그', '참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.'],
+    ['풀리그', '모든 팀이 서로 맞붙어요.'],
     ['순위 집계', '승점으로 순위를 가리고, 동점이면 대회가 정한 순서(맞대결·득실차 등)로 가려요.'],
     ['시상', '최종 순위에 따라 상금과 순위를 시상해요.'],
   ] as const;
   const seasonLeagueSteps = [
-    ['풀리그', '참가한 모든 팀이 서로 맞붙어요. 몇 번씩 맞붙는지는 대진표에서 확인할 수 있어요.'],
-    ['순위 집계', '승점으로 순위를 가리고, 동점이면 리그 공통 규정(골득실 → 다득점 → 승자승 → 최소 실점) 순서로 가려요.'],
-    ['시즌 종료', '확정된 경기 결과와 최종 순위를 확인해요. 시상이 있는 경우 리그 안내를 확인해 주세요.'],
+    ['풀리그', '모든 팀이 서로 맞붙어요.'],
+    ['순위 집계', '승점순, 같으면 골득실 → 다득점 → 승자승 → 최소 실점이에요.'],
+    ['시즌 종료', '확정 결과로 최종 순위를 정해요.'],
   ] as const;
   const groupSteps = [
     ['조별 리그', '같은 조 팀끼리 돌아가며 맞붙어 조 안에서 순위를 가려요.'],
     ['결선 진출', '각 조 상위 팀이 결선 토너먼트에 올라가요.'],
-    ['결선 토너먼트', '편성된 16강·12강·8강·4강 중 해당하는 단계를 거쳐 결승에서 우승팀을 가려요. 부전승 팀은 경기 없이 다음 단계로 올라가요.'],
+    ['결선 토너먼트', '단계를 거쳐 결승에서 우승팀을 가려요. 부전승 팀은 바로 다음 단계로 가요.'],
   ] as const;
   const knockoutSteps = [
     ['대진 편성', '참가 팀을 토너먼트 대진표에 배치해요.'],

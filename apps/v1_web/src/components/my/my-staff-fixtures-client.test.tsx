@@ -113,6 +113,7 @@ function mockData(assignments: V1MyTournamentStaffAssignment[], entries: PublicS
           tournamentId: 't-1',
           tournamentTitle: '성수 5인제 컵',
           tournamentStatus: 'in_progress',
+          tournamentPublic: true,
           assignments,
           fixtures: entries.map(fixtureFromEntry),
         },

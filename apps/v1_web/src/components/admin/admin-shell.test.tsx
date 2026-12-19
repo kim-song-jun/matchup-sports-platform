@@ -4,8 +4,10 @@ import { AdminShell } from './admin-shell';
 import { AdminTabNav } from '@/components/admin/admin-tab-nav';
 import { TAB_CONTAINER_SELECTOR, TAB_LINK_SELECTOR } from '@/components/v1-ui/navigation-tab-selectors';
 
+const pathnameState = vi.hoisted(() => ({ current: '/admin' }));
+
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/admin',
+  usePathname: () => pathnameState.current,
   // CommandPalette(전역 검색)가 셸에 포함되면서 useRouter도 필요해졌다
   useRouter: () => ({ push: vi.fn() }),
 }));
@@ -23,6 +25,7 @@ describe('AdminShell pending badges', () => {
   afterEach(() => {
     badgeCounts.inquiries = 0;
     badgeCounts.teamMatches = 0;
+    pathnameState.current = '/admin';
   });
 
   it('attaches each count to its own menu item', () => {
@@ -46,6 +49,10 @@ describe('AdminShell pending badges', () => {
 });
 
 describe('AdminShell nav', () => {
+  afterEach(() => {
+    pathnameState.current = '/admin';
+  });
+
   it('renders a reachable sidebar link to the monitoring hub (감시 4화면 통합, 2026-08-25)', () => {
     render(
       <AdminShell>
@@ -144,6 +151,42 @@ describe('AdminShell nav', () => {
       const link = within(group).getByRole('link', { name: '관리자' });
       expect(link).toHaveAttribute('href', '/admin/admins');
     }
+  });
+
+  it('keeps the 지표 item out of the nav unless canViewMetrics is set (support 는 지표를 볼 수 없다)', () => {
+    render(
+      <AdminShell canViewMetrics={false}>
+        <div>content</div>
+      </AdminShell>,
+    );
+    expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
+  });
+
+  it('places the 지표 item in the 운영 group, ahead of 모니터링, when canViewMetrics is true', () => {
+    render(
+      <AdminShell canViewMetrics>
+        <div>content</div>
+      </AdminShell>,
+    );
+    const opsGroups = screen.getAllByRole('group', { name: '운영' });
+    expect(opsGroups.length).toBeGreaterThan(0);
+    for (const group of opsGroups) {
+      const links = Array.from(group.querySelectorAll('a'));
+      const names = links.map((link) => link.textContent?.trim());
+      expect(links[names.indexOf('지표')]).toHaveAttribute('href', '/admin/metrics');
+      expect(names.indexOf('지표')).toBeLessThan(names.indexOf('모니터링'));
+    }
+  });
+
+  it('keeps the 지표 title in the mobile appbar when someone opens /admin/metrics without the menu item', () => {
+    pathnameState.current = '/admin/metrics';
+    render(
+      <AdminShell canViewMetrics={false}>
+        <div>content</div>
+      </AdminShell>,
+    );
+    expect(screen.getAllByText('지표').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
   });
 
   // 살펴보는 화면과 누르면 사용자에게 즉시 영향이 가는 화면이 같은 무게로 붙어 있었다.
@@ -258,11 +301,34 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
     );
 
     const hosts = ancestorClasses(screen.getByRole('navigation', { name: '섹션' }));
-    expect(hosts).toContain('[--admin-sticky-top:52px]');
-    expect(hosts).toContain('[--admin-sidebar-width:240px]');
-    expect(hosts).toContain('[--admin-gutter:1rem]');
-    expect(hosts).toContain('md:[--admin-gutter:1.5rem]');
-    // 52px 는 같은 셸의 모바일 앱바 높이다.
-    expect(screen.getByRole('banner').className).toContain('h-[52px]');
+    expect(hosts).toContain('[--admin-sticky-top:56px]');
+    expect(hosts).not.toContain('lg:[--admin-sticky-top:0px]');
+    expect(hosts).toContain('[--admin-sidebar-width:236px]');
+    expect(hosts).toContain('[--admin-gutter:1.25rem]');
+    expect(hosts).toContain('md:[--admin-gutter:2rem]');
+    // 56px 는 모바일·데스크톱 공통 상단 Topbar 높이다.
+    expect(screen.getByRole('banner').className).toContain('h-[56px]');
+    expect(screen.getByRole('button', { name: '전역 검색 열기 (Cmd+K)' })).toBeInTheDocument();
+  });
+
+  it('사이드바 접기 버튼을 누르면 데스크톱 사이드바 폭 토큰이 64px 아이콘 레일로 줄어든다', () => {
+    window.localStorage.removeItem('teameet.admin.sidebarCollapsed');
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    const collapseBtn = screen.getByRole('button', { name: '사이드바 접기' });
+    fireEvent.click(collapseBtn);
+
+    const expandBtn = screen.getByRole('button', { name: '사이드바 펼치기' });
+    expect(expandBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(ancestorClasses(expandBtn)).toContain('[--admin-sidebar-width:64px]');
+    expect(window.localStorage.getItem('teameet.admin.sidebarCollapsed')).toBe('1');
+  });
+
+  it('/admin/reports/teams 경로에서는 섹션 라벨이 "신고 누적 팀"으로 표시된다', () => {
+    pathnameState.current = '/admin/reports/teams';
+    render(<AdminShell><div>content</div></AdminShell>);
+
+    expect(screen.getAllByText('신고 누적 팀').length).toBeGreaterThan(0);
+    expect(screen.queryByText('관리')).toBeNull();
   });
 });

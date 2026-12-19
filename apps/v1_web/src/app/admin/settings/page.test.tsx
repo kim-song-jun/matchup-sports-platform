@@ -37,6 +37,17 @@ describe('AdminSettingsHubPage', () => {
     expect(replaceMock).toHaveBeenCalledWith('/admin/settings?tab=reviews', { scroll: false });
   });
 
+  it('제목 아래 설명은 연동·후기 정책 탭에만 한 줄씩 있고 사업자 정보 탭에는 없다', async () => {
+    const user = userEvent.setup();
+    render(<AdminSettingsHubPage />);
+
+    expect(screen.getByText('등록하면 대회 현장 안내에 지도와 길찾기가 보여요.')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: '후기 정책' }));
+    expect(screen.getByText('결과 확정 뒤 후기를 쓸 수 있는 기간이에요. 대회·팀매치 모두에 적용돼요.')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: '사업자 정보' }));
+    expect(screen.queryByText(/푸터 사업자 정보와 문의 페이지/)).not.toBeInTheDocument();
+  });
+
   it('lands on the review policy tab when ?tab=reviews (구 URL 리다이렉트 착지)', () => {
     searchParams = new URLSearchParams('tab=reviews');
     render(<AdminSettingsHubPage />);

@@ -361,12 +361,12 @@ export function AccountRecoveryClient({ initialMode, redirectPath }: {
     identity: phoneFlow
       ? { title: '휴대폰 번호를 입력해 주세요', sub: '인증번호를 보내 본인인지 확인할게요.' }
       : { title: '가입한 이메일을 입력해 주세요', sub: '이메일로 인증번호를 보내드려요.' },
-    verify: { title: '인증번호를 확인해 주세요', sub: phoneFlow ? '입력한 휴대폰으로 인증번호를 받아 주세요.' : '입력한 이메일로 인증번호를 받아 주세요.' },
+    verify: { title: '인증번호를 확인해 주세요' },
     result: mode === 'find-id'
       ? { title: '가입한 방법을 찾았어요', sub: '확인한 로그인 방법으로 계속해 주세요.' }
       : { title: '로그인 방법을 확인해 주세요' },
     mailbox: { title: '가입한 이메일을 입력해 주세요', sub: '이메일로 인증번호를 보내 드려요. 이 번호로 찾은 계정의 이메일이어야 해요.' },
-    'mailbox-verify': { title: '인증번호를 입력해 주세요', sub: '입력한 이메일로 인증번호를 받아 주세요.' },
+    'mailbox-verify': { title: '인증번호를 입력해 주세요' },
     password: { title: '새 비밀번호를 정해 주세요', sub: '8자 이상으로 입력해 주세요.' },
     complete: { title: '비밀번호를 바꿨어요', sub: returnToSettings ? '현재 계정의 비밀번호를 바꿨어요.' : '새 비밀번호로 로그인해 주세요.' },
   };

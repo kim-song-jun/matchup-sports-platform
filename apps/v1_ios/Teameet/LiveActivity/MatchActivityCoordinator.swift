@@ -88,6 +88,7 @@ final class MatchActivityCoordinator {
     func sessionChanged(revision: String, signedIn: Bool) async {
         if sessionRevision != revision || !signedIn { sessionGeneration += 1 }
         sessionRevision = signedIn ? revision : nil
+        await ScheduleActivityCoordinator.shared.removeAll(keeping: signedIn ? revision : nil)
         for activity in allActivities where !signedIn || activity.attributes.revision != revision {
             await remove(activity)
         }
@@ -178,6 +179,7 @@ final class MatchActivityCoordinator {
             }
             if !ActivityAuthorizationInfo().areActivitiesEnabled {
                 for activity in allActivities { await remove(activity) }
+                await ScheduleActivityCoordinator.shared.removeAll()
                 return
             }
             let activities = allActivities
@@ -208,6 +210,10 @@ final class MatchActivityCoordinator {
                   current.token != nil, current.owner != nil else {
                 await sessionChanged(revision: current.revision, signedIn: current.token != nil && current.owner != nil)
                 return
+            }
+            if !snapshot.stale, let model = snapshot.model {
+                await ScheduleActivityCoordinator.shared.sync(model: model, revision: current.revision,
+                    allowStart: allowStart && foreground && UIApplication.shared.applicationState == .active)
             }
             // Existing content becomes stale on its own. Never refresh its date from an offline cache.
             guard !snapshot.stale, let model = snapshot.model, let game = MatchActivityLedger.selected(in: model) else {
@@ -271,6 +277,9 @@ final class MatchActivityCoordinator {
                     else { await remove(created) }
                 } catch { report("실시간 카드를 시작하지 못했어요. 시스템 설정을 확인해 주세요") }
             }
-        } catch { if !Task.isCancelled { report("실시간 카드 정보를 불러오지 못했어요") } }
+        } catch {
+            // 앱 그룹 저장소를 못 여는 기기 설정 문제는 응답 문제와 문구를 나눠, 실기기에서 원인을 바로 알 수 있게 한다.
+            if !Task.isCancelled { if case .storage = (error as? WidgetFailure) { report((error as? WidgetFailure)!.localizedDescription) } else { report("실시간 카드 정보를 불러오지 못했어요") } }
+        }
     }
 }

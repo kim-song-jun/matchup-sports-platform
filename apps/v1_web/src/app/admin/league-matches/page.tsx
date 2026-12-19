@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
@@ -8,13 +7,17 @@ import {
   AdminDataTable,
   AdminEmpty,
   AdminFilterBar,
+  AdminLinkButton,
   AdminPageHeader,
   AdminLeagueStatePill,
+  AdminRowMenu,
+  AdminUnderlineTabs,
   useAdminToast,
   AdminToasts,
+  type AdminToastVariant,
 } from '@/components/admin';
 import { ADMIN_VISIBILITY_OPTIONS, AdminVisibilityFilter } from '@/components/admin/admin-visibility-filter';
-import { AdminVisibilityBadge, LeagueRowVisibilityAction } from '@/components/admin/competition-visibility-row-action';
+import { AdminVisibilityBadge, useLeagueVisibilityMenuAction } from '@/components/admin/competition-visibility-row-action';
 import { pickAllowedParam } from '../pick-allowed-param';
 import { rememberListUrl } from '../use-admin-url-list-query';
 import { useV1AdminLeagueMatchList } from '@/hooks/use-v1-api';
@@ -131,55 +134,26 @@ function LeagueHub() {
       <AdminPageHeader
         eyebrow="플랫폼"
         title="리그 관리"
-        description={
-          activeTab === 'series'
-            ? '1부·2부·3부로 나뉜 리그를 개설하고 시즌마다 승격·강등을 확정해요.'
-            : '공식 리그를 개설하고 대진·순위를 관리해요.'
-        }
         action={
-          <Link
+          <AdminLinkButton
             href={activeTab === 'series' ? '/admin/league-series/new' : '/admin/league-matches/new'}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-500 px-4 text-sm font-semibold text-white"
-            style={{ color: 'var(--static-white)' }}
+            variant="primary"
+            icon={<Plus size={15} aria-hidden="true" />}
           >
-            <Plus size={16} aria-hidden="true" />
             {activeTab === 'series' ? '리그 체계 만들기' : '리그 만들기'}
-          </Link>
+          </AdminLinkButton>
         }
       />
 
-      {/* ── Tab segmented control (모니터링 허브와 동일 문법) ─────────── */}
-      <div
-        role="tablist"
-        aria-label="리그 관리 항목"
-        className="tm-on-tint tm-content-enter mb-4 flex w-fit items-center gap-1 rounded-xl bg-[var(--surface-soft)] p-1"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              id={`league-tab-${tab.key}`}
-              role="tab"
-              aria-selected={isActive}
-              // 활성 패널만 마운트하므로 비활성 탭이 존재하지 않는 id 를 가리키지 않도록
-              // aria-controls 는 활성 탭에만 단다 (#771 Copilot 지적의 허브 공통 반영).
-              aria-controls={isActive ? `league-panel-${tab.key}` : undefined}
-              type="button"
-              onClick={() => handleFiltersChange({ activeTab: tab.key })}
-              className={[
-                'min-h-[44px] rounded-lg px-4 text-[length:var(--font-size-label)] font-medium transition-colors',
-                'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                isActive
-                  ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-sm'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-body)]',
-              ].join(' ')}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {/* ── Tab underline bar (Option A 공통 밑줄 탭 바) ─────────── */}
+      <AdminUnderlineTabs<TabKey>
+        ariaLabel="리그 관리 항목"
+        idPrefix="league"
+        items={TABS}
+        activeKey={activeTab}
+        onChange={(key) => handleFiltersChange({ activeTab: key })}
+        className="mb-4"
+      />
 
       <div
         key={activeTab}
@@ -313,6 +287,8 @@ function LeagueListTable({
       tableMaxWidth="max-w-none"
       fitContainer
       dense
+      stickyActions={false}
+      rowTone={(row) => (row.state === 'active' ? 'active' : undefined)}
       columns={[
         {
           key: 'title',
@@ -324,11 +300,11 @@ function LeagueListTable({
           header: '소속 · 티어',
           render: (row) =>
             row.seriesTitle ? (
-              <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-2xs font-semibold text-[var(--blue700)]">
+              <span className="inline-flex rounded-md bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--blue700)]">
                 {row.tierLabel ? `${row.seriesTitle} · ${row.tierLabel}` : row.seriesTitle}
               </span>
             ) : (
-              <span className="inline-flex rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-2xs font-semibold text-[var(--text-muted)]">
+              <span className="inline-flex rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">
                 독립 리그
               </span>
             ),
@@ -338,16 +314,76 @@ function LeagueListTable({
         { key: 'teamCount', header: '참가 팀', render: (row) => `${row.teamCount}팀` },
         { key: 'fixtureCount', header: '대진 수', render: (row) => `${row.fixtureCount}경기` },
       ]}
-      renderActions={(row) => (
-        <LeagueRowVisibilityAction
-          leagueId={row.leagueId}
-          title={row.title}
-          isPublic={row.isPublic}
-          onToast={showToast}
-        />
+      renderMobileCard={(row) => (
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <AdminLeagueStatePill state={row.state} status={row.lifecycleStatus} />
+              <AdminVisibilityBadge isPublic={row.isPublic} />
+            </div>
+            <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+              {row.teamCount}팀 · {row.fixtureCount}경기
+            </span>
+          </div>
+          <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+            {row.title}
+          </p>
+          <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+            {row.seriesTitle ? (row.tierLabel ? `${row.seriesTitle} · ${row.tierLabel}` : row.seriesTitle) : '독립 리그'}
+          </p>
+        </div>
       )}
+      renderActions={(row) => <LeagueRowActions row={row} onToast={showToast} />}
     />
     <AdminToasts toasts={toasts} />
     </>
+  );
+}
+
+function LeagueRowActions({
+  row,
+  onToast,
+}: {
+  row: V1AdminLeagueListItem;
+  onToast: (message: string, variant?: AdminToastVariant) => void;
+}) {
+  const detailHref = `/admin/league-matches/${encodeURIComponent(row.leagueId)}`;
+  const isActive = row.state === 'active';
+  const visibility = useLeagueVisibilityMenuAction({
+    leagueId: row.leagueId,
+    title: row.title,
+    isPublic: row.isPublic,
+    onToast,
+  });
+
+  const menuActions = [
+    ...(isActive ? [{ key: 'detail', label: '상세 보기', href: detailHref }] : []),
+    ...(visibility.action ? [visibility.action] : []),
+  ];
+
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {isActive ? (
+        <AdminLinkButton
+          href={`/admin/live/${encodeURIComponent(row.leagueId)}/operations`}
+          variant="accent"
+          size="sm"
+          aria-label={`${row.title} 운영 보드`}
+        >
+          운영 보드
+        </AdminLinkButton>
+      ) : (
+        <AdminLinkButton
+          href={detailHref}
+          variant="subtle"
+          size="sm"
+          aria-label={`${row.title} 상세`}
+        >
+          상세
+        </AdminLinkButton>
+      )}
+      {menuActions.length > 0 && <AdminRowMenu label={row.title} actions={menuActions} />}
+      {visibility.modal}
+    </div>
   );
 }

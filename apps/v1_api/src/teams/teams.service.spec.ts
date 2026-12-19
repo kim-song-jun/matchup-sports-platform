@@ -52,6 +52,7 @@ function teamRow(overrides: Record<string, unknown> = {}) {
     memberCount: 5,
     managerCount: 1,
     membersVisible: true,
+    recordsVisible: true,
     ownerUserId: owner.id,
     createdAt: new Date('2026-05-01T00:00:00.000Z'),
     updatedAt: new Date('2026-06-01T00:00:00.000Z'),
@@ -124,10 +125,11 @@ describe('TeamsService', () => {
   let prisma: {
     v1Team: { findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; groupBy: jest.Mock; update: jest.Mock; create: jest.Mock; updateMany: jest.Mock; findUniqueOrThrow: jest.Mock };
     v1TeamProfile: { upsert: jest.Mock };
+    v1TeamRecruitment: { updateMany: jest.Mock };
     v1TeamContactBlock: { findMany: jest.Mock };
     v1TeamMatch: { findFirst: jest.Mock };
     v1TeamMembership: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock; upsert: jest.Mock; findUnique: jest.Mock; findUniqueOrThrow: jest.Mock; updateMany: jest.Mock; count: jest.Mock };
-    v1TeamJoinApplication: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock };
+    v1TeamJoinApplication: { findFirst: jest.Mock; findMany: jest.Mock; update: jest.Mock; create: jest.Mock; count: jest.Mock };
     v1TeamInvitation: { findUnique: jest.Mock; findFirst: jest.Mock; findMany: jest.Mock; create: jest.Mock; update: jest.Mock; updateMany: jest.Mock; findUniqueOrThrow: jest.Mock };
     v1User: { findUnique: jest.Mock };
     v1StatusChangeLog: { create: jest.Mock; createMany: jest.Mock; findMany: jest.Mock };
@@ -159,6 +161,7 @@ describe('TeamsService', () => {
     prisma = {
       v1Team: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(1), groupBy: jest.fn().mockResolvedValue([{ sportId: 'sport-1', _count: { _all: 1 } }]), update: jest.fn(), create: jest.fn(), updateMany: jest.fn(), findUniqueOrThrow: jest.fn() },
       v1TeamProfile: { upsert: jest.fn() },
+      v1TeamRecruitment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       v1TeamContactBlock: { findMany: jest.fn().mockResolvedValue([]) },
       v1TeamMatch: { findFirst: jest.fn().mockResolvedValue(null) },
       v1TeamMembership: {
@@ -177,6 +180,7 @@ describe('TeamsService', () => {
         findMany: jest.fn(),
         update: jest.fn(),
         create: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
       },
       v1TeamInvitation: {
         findUnique: jest.fn(),
@@ -405,6 +409,77 @@ describe('TeamsService', () => {
     });
   });
 
+  describe('기록 공개(recordsVisibilityEnabled)', () => {
+    const updatePayload = (extra: Record<string, unknown>) => ({
+      version: new Date('2026-06-01T00:00:00.000Z').toISOString(),
+      sportId: 'sport-1',
+      regionId: 'region-seoul',
+      name: '테스트팀',
+      logoUrl: null,
+      coverImageUrl: null,
+      introduction: null,
+      activityAreaText: null,
+      activityDays: [],
+      activityFrequency: null,
+      activityTimeSlots: [],
+      activityTypes: [],
+      activityMemo: null,
+      skillLevelText: null,
+      minLevelCode: null,
+      maxLevelCode: null,
+      genderRule: null,
+      joinPolicy: 'approval_required' as const,
+      memberGoalCount: null,
+      ...extra,
+    });
+    const arrangeUpdate = (recordsVisible: boolean) => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({
+        ...teamRow({ updatedAt: new Date('2026-06-01T00:00:00.000Z'), recordsVisible }),
+        memberships: [membershipRow({ role: 'owner', userId: owner.id })],
+      });
+      prisma.v1Sport.findFirst.mockResolvedValueOnce({ id: 'sport-1' });
+      prisma.v1Region.findFirst.mockResolvedValueOnce({ id: 'region-seoul' });
+      prisma.v1Team.update.mockResolvedValueOnce({ ...teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z'), recordsVisible: !recordsVisible }) });
+      prisma.v1TeamProfile.upsert.mockResolvedValueOnce({ teamId: 'team-1' });
+    };
+
+    it('끄면 recordsVisible=false로 저장하고 변경 이력을 남긴다', async () => {
+      arrangeUpdate(true);
+      prisma.v1Team.update.mockReset();
+      prisma.v1Team.update.mockResolvedValueOnce({ ...teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z'), recordsVisible: false }) });
+
+      const result = await service.update(owner, 'team-1', updatePayload({ recordsVisibilityEnabled: false }));
+
+      expect(result.recordsVisibilityEnabled).toBe(false);
+      expect(prisma.v1Team.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ recordsVisible: false }) }),
+      );
+      expect(prisma.v1StatusChangeLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          targetType: 'team',
+          targetId: 'team-1',
+          fromStatus: 'records_visible',
+          toStatus: 'records_hidden',
+          reason: 'records_visibility_changed_by_owner',
+        }),
+      });
+    });
+
+    it('필드를 보내지 않으면 지금 값을 그대로 두고 이력도 남기지 않는다', async () => {
+      arrangeUpdate(false);
+      prisma.v1Team.update.mockReset();
+      prisma.v1Team.update.mockResolvedValueOnce({ ...teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z'), recordsVisible: false }) });
+      prisma.v1StatusChangeLog.create.mockClear();
+
+      await service.update(owner, 'team-1', updatePayload({}));
+
+      expect(prisma.v1Team.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ recordsVisible: false }) }),
+      );
+      expect(prisma.v1StatusChangeLog.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('팀 이름 중복 (H2)', () => {
     const DAY = 24 * 60 * 60 * 1000;
     const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
@@ -561,6 +636,82 @@ describe('TeamsService', () => {
         ['team-a', '2026-07-02T03:04:05.000Z'],
         ['team-b', '2026-09-10T11:12:13.000Z'],
       ]);
+    });
+  });
+
+  describe('팀원 모집 — 목록 항목·종목 변경', () => {
+    const recruitingRow = (overrides: Record<string, unknown>, recruitment: Record<string, unknown> | null) => ({
+      ...teamRow(overrides),
+      sport: { id: 'sport-1', name: 'Futsal' },
+      region: null,
+      profile: { memberGoalCount: 10 },
+      memberships: [],
+      joinApplications: [],
+      trustScore: null,
+      ownerUser: { id: owner.id, profile: { nickname: 'owner-nick', displayName: '오너', profileImageUrl: null } },
+      recruitment,
+    });
+    const openRecruitment = {
+      positions: ['ALA', 'PIVO'],
+      message: '주말 아침 풋살',
+      startedAt: new Date('2099-01-01T00:00:00.000Z'),
+      endsAt: new Date('2099-01-31T00:00:00.000Z'),
+      closedAt: null,
+    };
+
+    it('모집 중이면 포지션·문구·기간을 싣고, 정원이 찼거나 끈 모집은 null 이다', async () => {
+      prisma.v1Team.findMany.mockResolvedValueOnce([
+        recruitingRow({ id: 'open' }, openRecruitment),
+        recruitingRow({ id: 'full', memberCount: 10 }, openRecruitment),
+        recruitingRow({ id: 'off' }, { ...openRecruitment, closedAt: new Date('2026-06-01T00:00:00.000Z') }),
+        recruitingRow({ id: 'none' }, null),
+      ]);
+
+      const result = await service.list(null, {});
+
+      expect(result.items.map(({ id, recruitment }) => [id, recruitment])).toEqual([
+        ['open', { positions: ['ALA', 'PIVO'], message: '주말 아침 풋살', startedAt: '2099-01-01T00:00:00.000Z', endsAt: '2099-01-31T00:00:00.000Z' }],
+        ['full', null],
+        ['off', null],
+        ['none', null],
+      ]);
+    });
+
+    function updateDto(sportId: string) {
+      return {
+        version: '2026-06-01T00:00:00.000Z',
+        sportId,
+        regionId: 'region-seoul',
+        name: '테스트팀',
+        joinPolicy: 'approval_required' as const,
+        memberGoalCount: null,
+        membersVisibilityEnabled: true,
+      };
+    }
+
+    it.each([
+      ['종목을 바꾸면 켜 둔 모집을 끝낸다(구하던 포지션 코드가 새 종목에 없다)', 'sport-2', true],
+      ['종목이 그대로면 모집을 건드리지 않는다', 'sport-1', false],
+    ])('%s', async (_, nextSportId, closes) => {
+      prisma.v1Team.findFirst.mockResolvedValueOnce({
+        ...teamRow({ sportId: 'sport-1', regionId: 'region-seoul' }),
+        memberships: [membershipRow({ role: 'owner', userId: owner.id })],
+      });
+      prisma.v1Sport.findFirst.mockResolvedValueOnce({ id: nextSportId });
+      prisma.v1Region.findFirst.mockResolvedValueOnce({ id: 'region-seoul' });
+      prisma.v1Team.update.mockResolvedValueOnce(teamRow({ updatedAt: new Date('2026-06-02T00:00:00.000Z') }));
+      prisma.v1TeamProfile.upsert.mockResolvedValueOnce({ teamId: 'team-1' });
+
+      await service.update(owner, 'team-1', updateDto(nextSportId));
+
+      if (closes) {
+        expect(prisma.v1TeamRecruitment.updateMany).toHaveBeenCalledWith({
+          where: { teamId: 'team-1', closedAt: null },
+          data: { closedAt: expect.any(Date), closedReason: 'sport_changed' },
+        });
+      } else {
+        expect(prisma.v1TeamRecruitment.updateMany).not.toHaveBeenCalled();
+      }
     });
   });
 
@@ -1028,6 +1179,29 @@ describe('TeamsService', () => {
 
       expect(result.recentMatchCount).toBe(14);
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    });
+
+    // 팀 상세 홈의 모집 띠("N명 지원") — 이번 모집을 시작한 뒤 들어온 대기·승인 신청 수만 센다. 모집 중이 아니면 세지도 않는다.
+    it('detail adds the applicant count to an open recruitment and skips the count when none is open', async () => {
+      const startedAt = new Date('2026-12-01T03:00:00.000Z');
+      prisma.v1Team.findFirst.mockResolvedValueOnce({
+        ...contactPolicyRow('open'),
+        recruitment: { positions: ['ala'], message: null, startedAt, endsAt: new Date('2099-01-01T00:00:00.000Z'), closedAt: null },
+      });
+      prisma.v1TeamJoinApplication.count.mockResolvedValueOnce(3);
+
+      const open = await service.detail(null, 'team-1');
+
+      expect(open.recruitment).toMatchObject({ positions: ['ala'], applicantCount: 3 });
+      expect(prisma.v1TeamJoinApplication.count).toHaveBeenCalledWith({
+        where: { teamId: 'team-1', status: { in: ['requested', 'approved'] }, createdAt: { gte: startedAt } },
+      });
+
+      prisma.v1TeamJoinApplication.count.mockClear();
+      prisma.v1Team.findFirst.mockResolvedValueOnce({ ...contactPolicyRow('open'), recruitment: null });
+      const none = await service.detail(null, 'team-1');
+      expect(none.recruitment).toBeNull();
+      expect(prisma.v1TeamJoinApplication.count).not.toHaveBeenCalled();
     });
 
     // 팀 상세 '신생팀' 배지의 원재료 — 화면이 만든 날짜로 3개월 미만인지 판단한다.

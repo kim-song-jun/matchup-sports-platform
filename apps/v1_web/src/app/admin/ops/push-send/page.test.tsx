@@ -20,6 +20,11 @@ describe('Admin push tabs', () => {
     await user.click(send);
     expect(screen.getByLabelText('입력 중인 제목')).toHaveValue('아직 발송하지 않은 내용');
   });
+  it('제목이 말하는 내용을 되풀이하는 소개 문장을 두지 않는다', () => {
+    render(<AdminPushSendPage />);
+    expect(screen.getByRole('heading', { name: '푸시 발송' })).toBeInTheDocument();
+    expect(screen.queryByText(/발송 이력과 표시 내용을 확인해요/)).not.toBeInTheDocument();
+  });
   it('opens history for support without exposing a send form', () => {
     state.role = 'support'; render(<AdminPushSendPage />);
     expect(screen.getByRole('tab', { name: '발송하기' })).toBeDisabled();

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Card } from '@/components/v1-ui/primitives';
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { hasStoredV1Session } from '@/lib/session-storage';
 import {
   useV1AttestIdentityLink,
@@ -92,8 +92,9 @@ export function AttestRequestsSection({ gameId }: { gameId: string | null | unde
               : `"${request.participantDisplayName}" 연결 요청을 거절했어요.`,
           );
         },
+        // 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 주므로 null — 카드에 오류를 겹쳐 그리지 않는다.
         onError: (mutationError) =>
-          setError(extractErrorMessage(mutationError, '처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
+          setError(extractErrorMessageUnlessGated(mutationError, '처리하지 못했어요. 잠시 후 다시 시도해 주세요.')),
         onSettled: () => setDecidingRequestId(null),
       },
     );

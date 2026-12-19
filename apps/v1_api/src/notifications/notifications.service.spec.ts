@@ -7,7 +7,7 @@
  * No test merely verifies that a mock was called with what we told it to return.
  */
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, V1CompetitionKind } from '@prisma/client';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
@@ -415,6 +415,22 @@ describe('NotificationsService', () => {
     );
   });
 
+  it('대회 후기 요청 알림은 제목이 부탁을 한 번만 하고 본문 자리에는 대회 이름이 들어간다', async () => {
+    prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+    prisma.v1Notification.create.mockResolvedValue(makeNotification());
+
+    await service.emitNotification('user-1', 'tournament_completed_review_request', 'tour-1', undefined, {
+      vars: { title: '봄 풋살 대회' },
+    });
+    await new Promise(setImmediate);
+
+    expect(prisma.v1Notification.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ title: '대회 후기를 남겨 주세요', body: '봄 풋살 대회' }),
+      }),
+    );
+  });
+
   it('호출부가 body를 명시하면 기본값 대신 그 값이 저장된다', async () => {
     prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
     prisma.v1Notification.create.mockResolvedValue(makeNotification());
@@ -539,7 +555,7 @@ describe('NotificationsService', () => {
     prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
     prisma.v1Notification.create.mockResolvedValue(makeNotification());
 
-    await service.emitNotification('user-1', type, targetId);
+    await service.emitNotification('user-1', type, targetId, undefined, { vars: { title: '봄 풋살 대회' } });
     await new Promise(setImmediate);
 
     expect(prisma.v1Notification.create).toHaveBeenCalledWith(
@@ -617,6 +633,83 @@ describe('NotificationsService', () => {
       await new Promise(setImmediate);
 
       expect(prisma.v1Notification.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('competition_fixture_* 경기 일정 알림 매핑', () => {
+    const vars = { title: '마포 주말 리그', matchup: '9/30 (수) 01:10 · vs 합정 FC · 상암구장' };
+    async function emit(type: 'competition_fixture_scheduled' | 'competition_fixture_changed', targetId: string, competitionKind: V1CompetitionKind) {
+      prisma.v1Notification.create.mockResolvedValue(makeNotification());
+      await service.emitNotification('user-1', type, targetId, undefined, { vars, competitionKind, businessKey: 'fixture-schedule:c1:digest' });
+      await new Promise(setImmediate);
+    }
+
+    it('리그 경기는 team_match 대상이고 /team-matches/:id 로 가며, 제목은 리그 이름과 상태, 본문은 일시·상대·장소다', async () => {
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      await emit('competition_fixture_scheduled', 'fixture-1', V1CompetitionKind.regular_league);
+
+      expect(prisma.v1Notification.create).toHaveBeenCalledWith({
+        data: {
+          recipientUserId: 'user-1',
+          targetType: 'team_match',
+          targetId: 'fixture-1',
+          title: '마포 주말 리그 경기 일정이 정해졌어요',
+          body: '9/30 (수) 01:10 · vs 합정 FC · 상암구장',
+          deepLink: '/team-matches/fixture-1',
+          businessKey: 'fixture-schedule:c1:digest:user-1',
+        },
+      });
+    });
+
+    it('대회 경기는 tournament 대상이고 "대회:경기" 복합 id 로 경기 상세에 닿는다 — 바뀐 일정은 제목이 바뀌었다고 말한다', async () => {
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      await emit('competition_fixture_changed', 'tour-1:fixture-1', V1CompetitionKind.regular_tournament);
+
+      expect(prisma.v1Notification.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          targetType: 'tournament',
+          targetId: 'tour-1:fixture-1',
+          title: '마포 주말 리그 경기 일정이 바뀌었어요',
+          deepLink: '/tournaments/tour-1/matches/fixture-1',
+        }),
+      });
+    });
+
+    it('팀 경기 알림 설정(teamMatchEnabled)을 따른다 — 끄면 안 만들고, 다른 축(activityEnabled)만 꺼도 만든다', async () => {
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue({ teamMatchEnabled: false, activityEnabled: true });
+      await emit('competition_fixture_scheduled', 'fixture-1', V1CompetitionKind.regular_league);
+      expect(prisma.v1Notification.create).not.toHaveBeenCalled();
+
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue({ teamMatchEnabled: true, activityEnabled: false });
+      await emit('competition_fixture_scheduled', 'fixture-1', V1CompetitionKind.regular_league);
+      expect(prisma.v1Notification.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('같은 businessKey 가 이미 있는 수신자에게는 다시 보내지 않는다', async () => {
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      prisma.v1Notification.findUnique.mockResolvedValue({ id: 'existing' });
+      await emit('competition_fixture_scheduled', 'fixture-1', V1CompetitionKind.regular_league);
+
+      expect(prisma.v1Notification.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { businessKey: 'fixture-schedule:c1:digest:user-1' } }));
+      expect(prisma.v1Notification.create).not.toHaveBeenCalled();
+    });
+
+    it('밤에는 대회 경기 알림도 경기 시작 시각(복합 id 의 경기)으로 푸시 여부를 가른다', async () => {
+      jest.setSystemTime(new Date('2026-06-14T14:00:00Z')); // KST 23:00
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      prisma.v1TeamMatch.findUnique.mockResolvedValue({ startAt: new Date('2026-06-14T22:00:00Z') }); // 다음 날 07:00
+      await emit('competition_fixture_scheduled', 'tour-1:fixture-1', V1CompetitionKind.regular_tournament);
+
+      expect(prisma.v1TeamMatch.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'fixture-1' } }));
+      expect(webPushService.sendToUser).toHaveBeenCalledTimes(1);
+
+      jest.clearAllMocks();
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      prisma.v1TeamMatch.findUnique.mockResolvedValue({ startAt: new Date('2026-06-15T05:00:00Z') }); // 다음 날 14:00
+      await emit('competition_fixture_scheduled', 'tour-1:fixture-1', V1CompetitionKind.regular_tournament);
+
+      expect(prisma.v1Notification.create).toHaveBeenCalledTimes(1);
+      expect(webPushService.sendToUser).not.toHaveBeenCalled();
     });
   });
 
@@ -720,6 +813,109 @@ describe('NotificationsService', () => {
     expect(prisma.v1Notification.update).toHaveBeenCalledTimes(1);
   });
 
+  // ─── recordPushOpen ────────────────────────────────────────────────────────
+
+  /** 내 알림과 남의 알림을 함께 두고 findFirst·updateMany 의 where 를 실제로 평가하는 저장소. */
+  function pushOpenStore(mine: Record<string, unknown>) {
+    const rows: Array<Record<string, unknown>> = [
+      makeNotification({ pushOpenedAt: null, ...mine }),
+      makeNotification({ id: 'notif-other', recipientUserId: 'other-user', pushOpenedAt: null }),
+    ];
+    prisma.v1Notification.findFirst.mockImplementation(async ({ where }: { where: Record<string, unknown> }) =>
+      rows.find((row) => whereMatches(row, where)) ?? null,
+    );
+    prisma.v1Notification.updateMany.mockImplementation(
+      async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        const matched = rows.filter((row) => whereMatches(row, where));
+        for (const row of matched) Object.assign(row, data);
+        return { count: matched.length };
+      },
+    );
+    return rows;
+  }
+
+  it('recordPushOpen: 내 알림의 첫 열람은 열람 시각을 남기고, 안 읽은 알림이면 읽음도 같은 시각으로 채운다', async () => {
+    const rows = pushOpenStore({});
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result).toEqual({ notificationId: 'notif-1', type: 'match', pushOpenedAt: expect.any(Date), readAt: result.pushOpenedAt });
+    expect(rows[1]).toMatchObject({ pushOpenedAt: null, readAt: null });
+  });
+
+  it('recordPushOpen: 열람만 있고 읽음이 비어 있는 중간 상태를 남기지 않는다', async () => {
+    const rows = pushOpenStore({});
+    const states: Array<{ pushOpenedAt: unknown; readAt: unknown }> = [];
+    const write = prisma.v1Notification.updateMany.getMockImplementation()!;
+    prisma.v1Notification.updateMany.mockImplementation(async (args: never) => {
+      const result = await write(args);
+      states.push({ pushOpenedAt: rows[0].pushOpenedAt, readAt: rows[0].readAt });
+      return result;
+    });
+
+    await service.recordPushOpen(user, 'notif-1');
+
+    expect(states.length).toBeGreaterThan(0);
+    for (const state of states) expect(state.pushOpenedAt !== null && state.readAt === null).toBe(false);
+  });
+
+  it('recordPushOpen: 조회와 쓰기 사이에 다른 요청이 읽음 처리하면 그 읽은 시각을 지킨다', async () => {
+    const rows = pushOpenStore({});
+    const readElsewhere = new Date('2026-06-14T02:59:00Z');
+    const find = prisma.v1Notification.findFirst.getMockImplementation()!;
+    prisma.v1Notification.findFirst.mockImplementationOnce(async (args: never) => {
+      const snapshot = { ...(await find(args)) };
+      rows[0].readAt = readElsewhere;
+      return snapshot;
+    });
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result.readAt).toEqual(readElsewhere);
+    expect(result.pushOpenedAt).toEqual(new Date('2026-06-14T03:00:00Z'));
+  });
+
+  it('recordPushOpen: 이미 읽은 알림은 읽은 시각을 그대로 두고 열람 시각만 남긴다', async () => {
+    const readAt = new Date('2026-06-14T01:00:00Z');
+    pushOpenStore({ readAt });
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result.readAt).toEqual(readAt);
+    expect(result.pushOpenedAt).toEqual(new Date('2026-06-14T03:00:00Z'));
+  });
+
+  it('recordPushOpen: 이미 열고 읽은 알림을 다시 열면 아무것도 바꾸지 않고 처음 기록을 돌려준다(멱등)', async () => {
+    const firstOpen = new Date('2026-06-14T02:00:00Z');
+    const rows = pushOpenStore({ pushOpenedAt: firstOpen, readAt: firstOpen });
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result).toMatchObject({ pushOpenedAt: firstOpen, readAt: firstOpen });
+    expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({ pushOpenedAt: firstOpen, readAt: firstOpen });
+  });
+
+  it('recordPushOpen: 재알림으로 안 읽음이 된 알림을 다시 열면 읽음만 채우고 처음 열람 시각은 그대로 둔다', async () => {
+    const firstOpen = new Date('2026-06-14T02:00:00Z');
+    const rows = pushOpenStore({ pushOpenedAt: firstOpen, readAt: null });
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result).toMatchObject({ pushOpenedAt: firstOpen, readAt: new Date('2026-06-14T03:00:00Z') });
+    expect(rows[0]).toMatchObject({ pushOpenedAt: firstOpen, readAt: new Date('2026-06-14T03:00:00Z') });
+    expect(rows[1]).toMatchObject({ pushOpenedAt: null, readAt: null });
+  });
+
+  it('recordPushOpen: 남의 알림 id 와 없는 id 는 똑같이 404 이고 그 알림은 바뀌지 않는다', async () => {
+    const rows = pushOpenStore({});
+
+    await expect(service.recordPushOpen(user, 'notif-other')).rejects.toThrow(NotFoundException);
+    await expect(service.recordPushOpen(user, 'ghost-id')).rejects.toThrow(NotFoundException);
+    expect(rows[1]).toMatchObject({ pushOpenedAt: null, readAt: null });
+    expect(prisma.v1Notification.updateMany).not.toHaveBeenCalled();
+  });
+
   // ─── list ──────────────────────────────────────────────────────────────────
 
   it('list: limit+1 cursor 패턴 — hasNext=true이면 nextCursor 반환', async () => {
@@ -764,10 +960,19 @@ describe('NotificationsService', () => {
     expect(stored).toBeNull();
     const saved = { importantEnabled: false, activityEnabled: false, marketingEnabled: true,
       updatedAt: new Date('2026-01-01T00:00:00Z') };
-    stored = { ...saved };
+    stored = { ...saved, marketingConsentedAt: new Date('2025-12-31T00:00:00Z') };
     expect(await service.preferences(user)).toEqual(saved);
-    expect(stored).toEqual(saved);
+    expect(stored).toEqual({ ...saved, marketingConsentedAt: new Date('2025-12-31T00:00:00Z') });
     expect(prisma.v1NotificationPreference.upsert).not.toHaveBeenCalled();
+  });
+
+  it('preferences: 동의 기록 없이 켜져만 있던 옛 행은 광고 수신을 꺼짐으로 답한다', async () => {
+    prisma.v1NotificationPreference.findUnique.mockResolvedValue({
+      importantEnabled: true, activityEnabled: true, marketingEnabled: true, marketingConsentedAt: null,
+      updatedAt: new Date('2026-01-01T00:00:00Z'),
+    });
+
+    expect(await service.preferences(user)).toMatchObject({ marketingEnabled: false });
   });
 
   it('updatePreferences: 부분 업데이트 — 전달하지 않은 필드는 update payload에 포함되지 않는다', async () => {
@@ -780,13 +985,12 @@ describe('NotificationsService', () => {
     };
     prisma.v1NotificationPreference.upsert.mockResolvedValue(existingPref);
 
-    await service.updatePreferences(user, { marketingEnabled: true });
+    await service.updatePreferences(user, { activityEnabled: false });
 
     const upsertCall = prisma.v1NotificationPreference.upsert.mock.calls[0][0];
-    // Only marketingEnabled should be in update (importantEnabled/activityEnabled not passed)
-    expect(upsertCall.update).toEqual({ marketingEnabled: true });
+    // Only activityEnabled should be in update (importantEnabled not passed)
+    expect(upsertCall.update).toEqual({ activityEnabled: false });
     expect(upsertCall.update).not.toHaveProperty('importantEnabled');
-    expect(upsertCall.update).not.toHaveProperty('activityEnabled');
   });
 
   // ─── team_contact_* mapping (Task 6) ──────────────────────────────────────
@@ -1216,6 +1420,8 @@ describe('NotificationsService', () => {
       ['team_membership_removed', {}, '팀에서 제외됐어요', '"마포 FC" · 이 팀의 일정과 채팅은 더 볼 수 없어요.', '/teams/team-1'],
       ['team_member_left', { name: '선수07', count: '9' }, '선수07님이 팀을 나갔어요', '"마포 FC" · 지금 멤버는 9명이에요.', '/teams/team-1/members'],
       ['team_invitation_declined', { name: '선수17' }, '선수17님이 초대를 거절했어요', '"마포 FC" 팀 초대가 거절됐어요.', '/teams/team-1/members?tab=invitations'],
+      ['team_recruitment_ending', {}, '팀원 모집이 3일 뒤 끝나요', '"마포 FC" · 계속 모집하려면 운영 메뉴에서 30일 연장해 주세요.', '/teams/team-1'],
+      ['team_recruitment_closed', { reason: '정원이 다 차서 모집을 끝냈어요.' }, '팀원 모집이 끝났어요', '"마포 FC" · 정원이 다 차서 모집을 끝냈어요.', '/teams/team-1'],
     ] as const)('%s', async (type, extra, title, body, deepLink) => {
       const data = await rendered(type, 'team-1', { team: '마포 FC', ...extra });
       expect(data).toMatchObject({ targetType: 'team', targetId: 'team-1', title, body, deepLink });
@@ -1335,6 +1541,6 @@ describe('NotificationsService', () => {
   });
 });
 
-it.each(['league_fixture_scheduled', 'league_fixture_cancelled', 'league_promotion_promoted', 'league_promotion_relegated', 'league_promotion_stayed', 'league_promotion_withdrawn'] as const)('canonical league detail for %s', (type) => {
+it.each(['league_fixture_cancelled', 'league_promotion_promoted', 'league_promotion_relegated', 'league_promotion_stayed', 'league_promotion_withdrawn'] as const)('canonical league detail for %s', (type) => {
   expect(notificationCopyFor(type, 'tournament', 'league-1').deepLink).toBe('/tournaments/league-1?kind=league');
 });

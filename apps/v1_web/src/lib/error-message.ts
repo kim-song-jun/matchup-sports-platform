@@ -109,3 +109,11 @@ export function isGloballyHandledError(err: unknown): boolean {
   const code = extractErrorCode(err);
   return code === PHONE_VERIFICATION_REQUIRED_CODE || code === ACTIVITY_PROFILE_REQUIRED_CODE;
 }
+
+/**
+ * 화면 안 오류 자리(배너·인라인·토스트)에 쓸 메시지. 안내 창이 따로 뜨는 게이트 오류면 null — 같은 뜻을 한 번 더 그리지 않는다.
+ * 사용자가 직접 누른 요청에만 쓴다. `automatic` 요청은 창이 뜨지 않아 호출부가 "아직 안 된 상태"를 따로 보여 줘야 한다.
+ */
+export function extractErrorMessageUnlessGated(err: unknown, fallback: string): string | null {
+  return isGloballyHandledError(err) ? null : extractErrorMessage(err, fallback);
+}

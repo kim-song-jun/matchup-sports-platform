@@ -103,6 +103,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
   const hasRecommendedMatches = model.network || model.recommendedMatches.length > 0;
   const weatherPermission = model.weatherPermission ?? 'prompt';
   const weatherPermissionCopy = getWeatherPermissionCopy(weatherPermission);
+  const weatherLocationNotice = getWeatherLocationNotice(weatherPermission);
   const showStarter = !dash && model.teamActivity?.hasTeam === false;
   const invitationBanner =
     model.bannerDecision.nudge === 'teamInvitation' && model.teamActivity?.pendingInvitations ? (
@@ -157,7 +158,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             {model.activityProfileNudge ? (
               <BlockingNudgeBanner
                 title="활동 정보를 입력해 주세요"
-                description="팀 만들기·참가 신청 전에 이름·생년월일·휴대폰 인증이 필요해요."
+                description="이름·생년월일·휴대폰 인증이 필요해요."
                 actionLabel="입력하기"
                 onAction={model.activityProfileNudge.onEnter}
               />
@@ -240,7 +241,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             {/* 같은 화면의 "추천 매치"·"최근 채팅" 과 같은 역할인데 인라인 tm-text-label(13px)
                 이라 4px 작았다(2026-09-07 alpha 실측: 홈의 섹션 제목 역할 요소 28개 중 26개가
                 13px). 공유 SectionTitle 로 옮겨 17px/700 로 통일한다 — DESIGN.md §2.1. */}
-            <SectionTitle title="오늘의 추천" sub="지금 신청할 수 있는 매치·대회·리그·팀매치" />
+            <SectionTitle title="오늘의 추천" />
             <div className="tm-home-featured-carousel">
               {/* 추천 매치 슬롯도 **자리를 먼저 잡는다**. 이 카드는 /api/v1/home 응답으로 나타나는데
                   캐러셀의 0번 자리라, 늦게 끼어들면 이미 자리 잡은 대회 슬롯을 통째로 오른쪽으로
@@ -333,9 +334,11 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
             <div className="tm-home-weather-head">
               <div>
                 <div className="tm-text-label">내 위치 날씨</div>
-                <div className="tm-text-caption" style={{ marginTop: 2 }}>
-                  {weatherPermissionCopy}
-                </div>
+                {weatherPermissionCopy ? (
+                  <div className="tm-text-caption" style={{ marginTop: 2 }}>
+                    {weatherPermissionCopy}
+                  </div>
+                ) : null}
               </div>
               <button
                 className="tm-btn tm-btn-icon tm-btn-neutral"
@@ -348,7 +351,7 @@ export function HomePageView({ model }: { model: HomeViewModel }) {
                 <RefreshIcon size={18} strokeWidth={2.1} />
               </button>
             </div>
-            <WeatherStrip {...model.weather} />
+            <WeatherStrip {...model.weather} notice={weatherLocationNotice} />
           </div>
 
           {/* Notices */}
@@ -414,12 +417,19 @@ function StatValueSkeleton({ align = 'left' }: { align?: 'left' | 'right' }) {
   );
 }
 
+/** 날씨 제목 아래에 따로 말해야 하는 상태만 문구를 준다. 나머지는 띠가 말한다. */
 function getWeatherPermissionCopy(permission: NonNullable<HomeViewModel['weatherPermission']>) {
   if (permission === 'checking') return '브라우저의 위치 허용 상태를 확인하고 있어요.';
-  if (permission === 'granted') return '권한은 허용되어 있어요. 버튼을 누를 때만 Teameet와 날씨·지역 확인 제공처에 좌표를 1회 전송해요.';
   if (permission === 'denied') return '브라우저 설정에서 위치를 허용한 뒤 다시 확인해 주세요.';
   if (permission === 'unsupported') return '이 브라우저에서는 위치 기반 날씨를 사용할 수 없어요.';
-  return '버튼을 누르면 권한을 요청하고 Teameet와 날씨·지역 확인 제공처에 좌표를 1회 전송해요.';
+  return null;
+}
+
+/** 버튼을 누르면 좌표가 Teameet와 외부 제공처로 나간다는 고지. 띠의 ⓘ 를 누르면 보인다. */
+function getWeatherLocationNotice(permission: NonNullable<HomeViewModel['weatherPermission']>) {
+  if (permission === 'granted') return '버튼을 누를 때만 Teameet와 날씨·지역 확인 제공처에 좌표를 1회 전송해요.';
+  if (permission === 'prompt' || permission === 'checking') return '버튼을 누르면 권한을 요청하고 Teameet와 날씨·지역 확인 제공처에 좌표를 1회 전송해요.';
+  return undefined;
 }
 
 function HomeChatSummary({ model }: { model: HomeViewModel }) {
@@ -729,9 +739,11 @@ function QuickAction({ item }: { item: HomeQuickAction }) {
         <span className="tm-text-label" style={{ color: 'var(--text-strong)', textAlign: 'center', lineHeight: 1.2 }}>
           {item.label}
         </span>
-        <span className="tm-text-micro" style={{ color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.2 }}>
-          {item.sub}
-        </span>
+        {item.sub ? (
+          <span className="tm-text-micro" style={{ color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.2 }}>
+            {item.sub}
+          </span>
+        ) : null}
       </div>
     </>
   );

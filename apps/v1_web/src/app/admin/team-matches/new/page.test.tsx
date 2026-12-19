@@ -180,6 +180,19 @@ describe('AdminTeamMatchNewPage', () => {
     expect(screen.getByText('비워두면 경기 시작 전까지 신청을 받아요.')).toBeInTheDocument();
   });
 
+  it('맨 위 안내는 팀을 나중에 신청으로 정한다는 한 줄과 자동 확정 한 줄만 두고, 칸 이름을 나열한 문장은 두지 않는다', () => {
+    useCreate.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
+    render(<AdminTeamMatchNewPage />);
+
+    expect(screen.getByText('모집을 연 뒤 신청한 팀 중 두 팀을 확정해요.')).toBeInTheDocument();
+    expect(screen.getByText('두 번째 팀을 승인하면 매치가 자동으로 확정돼요.')).toBeInTheDocument();
+    expect(screen.queryByText(/이 단계에서는 팀을 지정하지 않아요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/일반 팀매치와 동일하게/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/한 팀씩 승인할 수 있고/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '모집 조건' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '경기 조건' })).toBeInTheDocument();
+  });
+
   it('시작 시각을 KST 기준으로 검증한다 — KST 로 과거면 막고 미래면 통과한다 (TZ=UTC 러너)', () => {
     useCreate.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
     render(<AdminTeamMatchNewPage />);

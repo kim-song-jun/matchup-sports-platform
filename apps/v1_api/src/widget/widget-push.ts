@@ -16,6 +16,7 @@ export function liveActivityContentState(game: WidgetLiveGame, now: Date): Recor
     score: game.score,
     penalties: game.penalties,
     period: game.period,
+    stats: game.stats,
     updatedAt: now.getTime(),
     endedAt: game.endedAt?.getTime() ?? null,
   };
@@ -26,8 +27,8 @@ export function liveActivityContentState(game: WidgetLiveGame, now: Date): Recor
  * 시계처럼 흐르기만 하는 값(`updatedAt`)은 넣지 않는다 — 넣으면 10초마다 푸시가 나간다.
  */
 export function liveStateHash(game: WidgetLiveGame): string {
-  const { state, score, penalties, period, endedAt } = game;
-  return createHash('sha1').update(JSON.stringify({ state, score, penalties, period, endedAt })).digest('hex');
+  const { state, score, penalties, period, endedAt, stats } = game;
+  return createHash('sha1').update(JSON.stringify({ state, score, penalties, period, endedAt, stats })).digest('hex');
 }
 
 /** 종료 푸시의 `dismissal-date`(초). 종료 시각 + 15분, 종료 시각을 모르면 지금 + 15분. */

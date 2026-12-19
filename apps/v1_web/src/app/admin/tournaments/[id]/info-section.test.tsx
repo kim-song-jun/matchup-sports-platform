@@ -95,6 +95,15 @@ describe('대회 정보 — 섹션 요약 카드', () => {
     }
   });
 
+  it('칸 이름을 되풀이하는 설명 줄은 없고, 홍보 카드만 결과 한 줄을 가진다', async () => {
+    const { container } = await renderPage();
+
+    for (const sentence of ['대회를 알아보는 정보예요', '신청과 경기가 열리는 때와 곳이에요', '몇 팀이, 몇 명으로, 얼마에 참가하는지예요', '모든 경기에 똑같이 적용돼요', '참가자가 대회 페이지에서 보는 내용이에요']) {
+      expect(container.textContent).not.toContain(sentence);
+    }
+    expect(within(screen.getByRole('region', { name: '홍보' })).getByText('켜면 홈·대회 목록 위에 카드로 보여요.')).toBeInTheDocument();
+  });
+
   it('쉬는 화면에는 입력칸이 하나도 없고, 섹션 바로가기 줄도 없다', async () => {
     const { container } = await renderPage();
 
@@ -129,7 +138,7 @@ describe('대회 정보 — 채워야 할 것', () => {
 
     expect(strip.getByText('채워야 할 것 2')).toBeInTheDocument();
     expect(strip.getByText('장소·명단 제출 마감이 비어 있어요.')).toBeInTheDocument();
-    fireEvent.click(strip.getByRole('button', { name: '장소·명단 제출 마감 입력하기' }));
+    fireEvent.click(strip.getByRole('button', { name: '일정·장소 입력하기' }));
 
     const sheet = within(await sheetOf('schedule'));
     expect(currentPath()).toBe(`${INFO}?edit=schedule`);
@@ -141,7 +150,7 @@ describe('대회 정보 — 채워야 할 것', () => {
     const strip = within(screen.getByRole('status'));
 
     expect(strip.getByText('채워야 할 것 3')).toBeInTheDocument();
-    fireEvent.click(strip.getByRole('button', { name: '정산 계좌 입력하기' }));
+    fireEvent.click(strip.getByRole('button', { name: '참가 입력하기' }));
 
     expect(within(await sheetOf('entry')).getByLabelText('계좌번호')).toHaveFocus();
   });
@@ -165,6 +174,12 @@ describe('대회 정보 — ?edit= 로 여닫는 수정 시트', () => {
     await renderPage({ search: '?edit=schedule' });
 
     expect(within(await sheetOf('schedule')).getByLabelText('장소')).toHaveFocus();
+  });
+
+  it('?edit=schedule&field=rosterDeadlineAt 딥링크는 명단 제출 마감 칸에 초점을 둔 채 열린다', async () => {
+    await renderPage({ search: '?edit=schedule&field=rosterDeadlineAt' });
+
+    expect(within(await sheetOf('schedule')).getByLabelText('명단 제출 마감')).toHaveFocus();
   });
 
   it.each(['?edit=foo', '?edit=BASIC', '?edit='])('%s 는 시트를 열지 않고 화면도 그대로다', async (search) => {

@@ -38,6 +38,31 @@ describe('mockSeedBlockReason — 서버가 막는 목업 조합을 미리 알�
   });
 });
 
+describe('목업 패널 안내 문구',()=>{
+  it('만드는 대회와 라인업은 한 줄로 말하고, 팀 수 규칙은 ⓘ 를 눌러야 펼쳐진다',()=>{
+    const { container } = render(<MockSeedPanel />);
+    fireEvent.change(screen.getByLabelText('형식'),{target:{value:'knockout'}});
+
+    expect(container.textContent).toContain('팀·명단·경기까지 갖춘 테스트 대회를 만들어요. 라인업은 「라인업까지 제출」을 켤 때만 채워요.');
+    expect(container.textContent).not.toContain('운영 콘솔');
+    expect(screen.getByText(/쓸 수 있는 테스트 팀/)).toHaveTextContent('쓸 수 있는 테스트 팀 32팀 · 한 대회 최대 32팀');
+    expect(screen.queryByText(/실제 사용자가 섞인 팀은 쓰지 않아요/)).toBeNull();
+
+    const info = screen.getByRole('button',{name:'자세히 보기'});
+    expect(info).toHaveAttribute('aria-expanded','false');
+    fireEvent.click(info);
+    expect(info).toHaveAttribute('aria-expanded','true');
+    expect(screen.getByText(/실제 사용자가 섞인 팀은 쓰지 않아요/)).toHaveTextContent('이 대회 설정은 선발 3명 이상이라, 멤버가 그보다 적은 팀은 라인업을 제출할 수 없어 제외돼요.');
+  });
+  it('단계형은 라인업 안내 대신 명단 반영 문장을 앞 문장과 띄어 쓴다',()=>{
+    const { container } = render(<MockSeedPanel />);
+    fireEvent.change(screen.getByLabelText('형식'),{target:{value:'staged'}});
+
+    expect(container.textContent).toContain('만들어요. 단계형 대회는 참가팀을 배정하면서 경기 명단도 함께 반영해요.');
+    expect(container.textContent).not.toContain('켤 때만 채워요');
+  });
+});
+
 describe('목업 카테고리 선택',()=>{
   beforeEach(()=>mocks.mutate.mockReset());
   it('단계별 형식은 기본 구성 안내와 이후 편집 경로를 표시하고 선택한 팀 수로 생성한다', () => {

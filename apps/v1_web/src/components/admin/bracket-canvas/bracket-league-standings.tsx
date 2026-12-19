@@ -29,18 +29,22 @@ export function BracketLeagueStandings({ groups }: { groups: LeagueStandingsGrou
             <tbody>
               {group.rows.map((row) => (
                 <tr key={row.registrationId} className="border-t border-[var(--border)]">
-                  <th scope="row" className="tab-num tm-text-caption px-1 py-2 text-center font-normal">{row.rank}</th>
+                  {row.rankUndecided ? (
+                    <th scope="row" className="tm-text-caption px-1 py-2 text-center font-bold text-[var(--orange700)]">동률</th>
+                  ) : (
+                    <th scope="row" className="tab-num tm-text-caption px-1 py-2 text-center font-normal">{row.rank}</th>
+                  )}
                   {row.tied ? (
                     <td className="tm-text-label px-1 py-2 font-semibold" title={row.teamName}>
                       <span className="flex min-w-0 flex-col items-start gap-1">
-                        <span className="max-w-full truncate">{row.teamName}</span>
+                        <span className="max-w-full break-keep wrap-anywhere">{row.teamName}</span>
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--orange50)] px-2 py-0.5 tm-text-caption font-bold text-[var(--orange700)]">
                           <AlertTriangle size={12} aria-hidden="true" />동률
                         </span>
                       </span>
                     </td>
                   ) : (
-                    <td className="tm-text-label truncate px-1 py-2 font-semibold" title={row.teamName}>{row.teamName}</td>
+                    <td className="tm-text-label break-keep wrap-anywhere px-1 py-2 font-semibold" title={row.teamName}>{row.teamName}</td>
                   )}
                   {[row.played, row.wins, row.draws, row.losses].map((value, index) => (
                     <td key={index} className="tab-num tm-text-caption px-1 py-2 text-center">{value}</td>

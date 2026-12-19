@@ -8,7 +8,7 @@ import { GameTakeoverService } from '../../src/games/game-takeover.service';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 import { BracketTemplateService } from '../../src/tournaments/templates/bracket-template.service';
 import { SixTeamService } from '../../src/tournaments/six-team/six-team.service';
-import { parseSixTeamState } from '../../src/tournaments/six-team/six-team-state';
+import { parseSixTeamState, syncSixTeamBracket } from '../../src/tournaments/six-team/six-team-state';
 import { TOURNAMENT_DETAIL_INCLUDE } from '../../src/tournaments/tournaments-read.query';
 import { presentTournamentDetail } from '../../src/tournaments/tournament-detail.presenter';
 import { seedBracketTournament } from '../helpers/bracket-canvas-fixture';
@@ -16,6 +16,8 @@ import {
   competitionConfigFixture as ids,
   seedCompetitionConfigFixture,
 } from '../fixtures/competition-config.fixture';
+
+import { noopNotifications } from '../helpers/noop-notifications';
 
 jest.setTimeout(90000);
 const prisma = new PrismaService();
@@ -33,7 +35,7 @@ const games = new GamesService(
   new TournamentStaffAccessService(prisma)
 );
 const templates = new BracketTemplateService(prisma, admin, games);
-const decisions = new SixTeamService(prisma, admin);
+const decisions = new SixTeamService(prisma, admin, noopNotifications);
 async function create(label: string) {
   const seeded = await seedBracketTournament(prisma, {
     label,
@@ -155,6 +157,8 @@ describe('6강 실제 저장·진출·정정', () => {
       reason: '현장 운영 결정',
     });
     expect(changed.state.bye).toBe(registrationIds[2]);
+    // The semifinal and final are the fixtures whose teams a sync can move; the result advancement tells those teams.
+    expect(await prisma.$transaction((tx) => syncSixTeamBracket(tx, tournamentId))).toEqual([state.rounds[3], state.rounds[4]]);
     const semi = await prisma.v1TournamentMatchDetails.findUniqueOrThrow({
       where: { teamMatchId: state.rounds[3] },
       include: {
@@ -266,7 +270,7 @@ describe('6강 실제 저장·진출·정정', () => {
       bye: registrationIds[2],
       manual: false,
     });
-    const bracket = new TournamentBracketService(prisma, admin, games);
+    const bracket = new TournamentBracketService(prisma, admin, games, noopNotifications);
     await expect(
       bracket.createFixture(user, tournamentId, {
         round: '추가',

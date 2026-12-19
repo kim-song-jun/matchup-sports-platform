@@ -73,12 +73,37 @@ export function LeagueSeriesView({
         // 캡이 남으면 탭을 오갈 때 카드 폭이 달라지고 1440 에서 오른쪽이 비어 보였다.
         tableMaxWidth="max-w-none"
         fitContainer
+        dense
+        stickyActions={false}
         // 그룹 G(alpha 실측): 제목 텍스트를 Link로만 두면 실제 클릭 표면이 글자 높이(15px)뿐이라
         // 44px 터치 기준에 못 미친다. 행/카드 전체를 누르는 onRowClick(AdminDataTable 내장 기능,
         // 44px+ 행 높이를 그대로 가짐)으로 옮기고 제목은 일반 텍스트로 되돌린다 — /admin/matches,
         // /admin/team-matches 목록과 동일한 해법으로, AdminDataTable 자체는 건드리지 않는다.
         onRowClick={(row) => router.push(`/admin/league-series/${encodeURIComponent(row.id)}`)}
         rowClickLabel={(row) => `${row.title} 상세 보기`}
+        renderMobileCard={(row) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <AdminStatusPill status={row.state} />
+              <span className="text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {[row.sport?.name, row.region?.name].filter(Boolean).join(' · ') || '—'} · 리그 {row.leagueCount}개
+              </span>
+            </div>
+            <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+              {row.title}
+            </p>
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {row.tierLabels.map((label) => (
+                <span
+                  key={label}
+                  className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-strong)]"
+                >
+                  {label}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         columns={[
           {
             key: 'title',
@@ -94,7 +119,7 @@ export function LeagueSeriesView({
                 {row.tierLabels.map((label) => (
                   <span
                     key={label}
-                    className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-2xs font-semibold text-[var(--text-strong)]"
+                    className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-strong)]"
                   >
                     {label}
                   </span>

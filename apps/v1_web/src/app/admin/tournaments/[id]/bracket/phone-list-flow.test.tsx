@@ -10,6 +10,14 @@ import { installViewport } from '@/test/viewport';
 import { makeFixture, makeGroup } from '@/test/bracket-canvas-fixtures';
 import type { V1AdminBracketGroup } from '@/types/api';
 import AdminTournamentBracketPage from './page';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+function renderPage() {
+  const client = new QueryClient();
+  return render(<AdminTournamentBracketPage />, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+}
 
 const world = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -47,14 +55,18 @@ vi.mock('@/components/providers/navigation-scope', () => ({
 }));
 vi.mock('../tournament-admin-context', () => ({
   useTournamentAdmin: () => ({ tournamentId: 't-1', role: 'PLATFORM_OPS', canWrite: true, showToast: world.showToast, basePath: undefined }),
+  useOptionalTournamentAdmin: () => null,
 }));
 
+// 단계 구성(동률)은 page.test.tsx 가 본다 — 여기서는 단계형이 아니다.
+vi.mock('@/hooks/use-stage-plan', () => ({ useStagePlanView: () => ({ data: undefined }) }));
 vi.mock('@/hooks/use-v1-api', async () => {
   const { useSyncExternalStore } = await import('react');
   const useWorld = () => useSyncExternalStore(world.subscribe, () => world.version, () => world.version);
   const noop = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
   return {
     useV1AdminTournament: () => ({ data: { format: 'knockout', teamCount: 2, bracketPublishedAt: null, bracketPublishScheduledAt: null } }),
+    useSwitchV1AdminTournamentFormat: () => noop(),
     useV1AdminTournamentRegistrations: () => ({ data: { items: world.registrations, truncated: false }, isError: false, error: null, refetch: vi.fn() }),
     useV1AdminBracket: () => {
       useWorld();
@@ -105,7 +117,10 @@ vi.mock('@/hooks/use-v1-api', async () => {
     useV1RemoveGroupTeam: noop,
   };
 });
-vi.mock('@/hooks/use-v1-bracket-canvas', () => ({ useV1AssignTournamentSlot: () => ({ mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false }) }));
+vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
+  useV1AssignTournamentSlot: () => ({ mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false }),
+  useV1SwapTournamentFixtureSides: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock('@/hooks/use-tournament-period-settings', () => ({
   useTournamentMatchPeriods: () => ({ data: undefined, isPending: true, isError: false }),
   useTournamentPeriodSettings: () => ({ data: undefined, isPending: true, isError: false }),
@@ -125,7 +140,7 @@ vi.mock('@/components/admin/bracket-canvas/use-bracket-tools', async () => {
       useSyncExternalStore(world.subscribe, () => world.version, () => world.version);
       return {
         loading: false, isEmpty: world.groups.length === 0 && world.fixtures.length === 0, hasGroups: world.groups.length > 0, summary: '', unscheduledCount: 0,
-        menus: { teamFill: [], match: [], timeVenue: [] }, create: { key: 'template', label: '템플릿으로 대진 만들기' }, openCreate: vi.fn(), resetError: null, dialogs: null,
+        menus: { teamFill: [], match: [], timeVenue: [] }, create: { key: 'template', label: '템플릿으로 대진 만들기' }, openCreate: vi.fn(), openStagePool: vi.fn(), resetError: null, dialogs: null,
       };
     },
   };
@@ -150,7 +165,7 @@ afterEach(() => {
 
 describe('폰에서 직접 조를 만들어 대진까지 — 2팀 결승', () => {
   it('빈 상태 「직접 조 만들기」로 목록에 들어가 「결승」 조를 만들고 두 팀을 배정해 대진을 자동 생성한다', async () => {
-    render(<AdminTournamentBracketPage />);
+    renderPage();
 
     expect(screen.getByText('아직 대진이 없어요')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: '직접 조 만들기' }));
@@ -176,7 +191,7 @@ describe('폰에서 직접 조를 만들어 대진까지 — 2팀 결승', () =>
   });
 
   it('목록 보기에서 「그림」 탭으로 돌아오면 주소의 view 가 지워지고 빈 대진이면 다시 빈 상태가 나온다', async () => {
-    render(<AdminTournamentBracketPage />);
+    renderPage();
     fireEvent.click(screen.getByRole('link', { name: '직접 조 만들기' }));
     expect(await screen.findByText('아직 만든 조가 없어요')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: '그림' }));

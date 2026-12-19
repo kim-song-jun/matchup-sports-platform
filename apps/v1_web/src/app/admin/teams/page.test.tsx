@@ -15,6 +15,7 @@ const hooks = vi.hoisted(() => ({
 
 vi.mock('@/components/admin/admin-entity-operations', () => ({ AdminEntityOperations: () => null }));
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/teams',
   useRouter: () => ({ push: hooks.push }),
   useParams: () => ({ id: 'team-1' }),
   useSearchParams: () => new URLSearchParams(hooks.querySnapshot ?? window.location.search),
@@ -77,6 +78,24 @@ describe('AdminTeamsPage — 주소로 들어온 검색어', () => {
 
     expect(screen.getByRole('searchbox', { name: '팀명·팀장 이름·이메일 검색' })).toHaveValue('');
     expect(hooks.teams).toHaveBeenLastCalledWith(expect.not.objectContaining({ q: expect.anything() }));
+  });
+});
+
+describe('AdminTeamsPage — 제목 아래 소개', () => {
+  it('제목이 말하는 「검색하고 관리해요」 소개 문장을 두지 않는다', () => {
+    hooks.teams.mockReturnValue({
+      data: { items: [], pageInfo: { page: 1, totalPages: 1, total: 0, limit: 20 }, summary: { total: 0, byStatus: {} } },
+      isPending: false,
+      isFetching: false,
+      isError: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    render(<AdminTeamsPage />);
+
+    expect(screen.getByRole('heading', { name: '팀 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/검색하고 관리해요/)).not.toBeInTheDocument();
   });
 });
 
@@ -146,7 +165,7 @@ describe('AdminTeamsPage — 보관(archived)이 막히면', () => {
   function submitArchive() {
     render(<AdminTeamsPage />);
     // 표는 넓은 화면용 행과 좁은 화면용 카드를 함께 그린다 — 같은 버튼이 둘이다.
-    fireEvent.click(screen.getAllByRole('button', { name: '마포 FC 상태 변경' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: '상태 변경' })[0]);
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('변경할 상태'), { target: { value: 'archived' } });
     fireEvent.change(within(dialog).getByLabelText(/사유/), { target: { value: '정책 위반' } });
@@ -185,7 +204,7 @@ describe('AdminTeamsPage — 보관(archived)이 막히면', () => {
       options.onError(serverError('TEAM_RESTORE_NAME_TAKEN', '같은 종목·지역에 같은 이름의 팀이 있어 복구할 수 없어요.', null)),
     );
     render(<AdminTeamsPage />);
-    fireEvent.click(screen.getAllByRole('button', { name: '마포 FC 상태 변경' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: '상태 변경' })[0]);
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('변경할 상태'), { target: { value: 'active' } });
     fireEvent.change(within(dialog).getByLabelText(/사유/), { target: { value: '복구 요청' } });
@@ -206,5 +225,19 @@ describe('AdminTeamsPage — 보관(archived)이 막히면', () => {
     expect(within(dialog).queryByRole('list', { name: '보관을 막는 항목' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('link', { name: '팀 상세에서 이름 바꾸기' })).not.toBeInTheDocument();
     expect(screen.getByText('권한이 없어요.')).toBeInTheDocument();
+  });
+
+  it('2페이지 이상에서 팀 상태를 바꿔도 1페이지로 되돌리지 않고 현재 페이지를 유지한다', () => {
+    window.history.replaceState(null, '', '/admin/teams?page=2');
+    hooks.teams.mockReturnValue({
+      data: { items: [row], pageInfo: { page: 2, totalPages: 3, total: 50, limit: 20 }, summary: { total: 50, byStatus: { active: 50 } } },
+      isPending: false, isFetching: false, isError: false, error: null, refetch: vi.fn(),
+    });
+    hooks.mutate.mockImplementation((_vars, options: { onSuccess: () => void }) => options.onSuccess());
+
+    submitArchive();
+
+    expect(hooks.teams).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+    window.history.replaceState(null, '', '/');
   });
 });

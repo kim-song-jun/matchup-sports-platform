@@ -1,0 +1,78 @@
+import { bookingNo, canTransition, findOpenSlot, overlaps, quotePrice, slotsOn, weeklyStarts, type DiscountRule, type OpenTimeRule } from './rental-rules';
+
+const kst = (iso: string) => new Date(`${iso}+09:00`);
+const rule: DiscountRule = { enabled: true, discount24hPercent: 10, discount6hPercent: 20, minPriceWon: 90_000, excludedHours: [20] };
+
+describe('quotePrice', () => {
+  const now = kst('2026-12-17T12:00:00');
+  it('시작까지 24시간을 넘으면 정가다', () => {
+    expect(quotePrice(120_000, kst('2026-12-18T14:00:00'), now, rule)).toEqual({ baseAmountWon: 120_000, discountPercent: 0, amountWon: 120_000 });
+  });
+  it('24시간 이내면 10%, 6시간 이내면 20%를 깎는다', () => {
+    expect(quotePrice(120_000, kst('2026-12-18T10:00:00'), now, rule).amountWon).toBe(108_000);
+    expect(quotePrice(120_000, kst('2026-12-17T17:00:00'), now, rule)).toEqual({ baseAmountWon: 120_000, discountPercent: 20, amountWon: 96_000 });
+  });
+  it('최저 가격보다 싸지지 않고, 그때 discountPercent 는 실제 비율이다', () => {
+    const q = quotePrice(100_000, kst('2026-12-17T17:00:00'), now, rule);
+    expect(q.amountWon).toBe(90_000);
+    expect(q.discountPercent).toBe(10);
+  });
+  it('정가가 최저 가격보다 싸면 정가 아래로 내려가지 않는다', () => {
+    expect(quotePrice(80_000, kst('2026-12-17T17:00:00'), now, rule).amountWon).toBe(80_000);
+  });
+  it('할인하지 않을 시간과 코트 스위치를 끈 경우는 정가다', () => {
+    expect(quotePrice(120_000, kst('2026-12-17T20:00:00'), now, rule).amountWon).toBe(120_000);
+    expect(quotePrice(120_000, kst('2026-12-17T17:00:00'), now, { ...rule, enabled: false }).amountWon).toBe(120_000);
+  });
+});
+
+describe('열려 있는 시간 칸', () => {
+  const weekly = (weekday: number, startMinute: number, endMinute: number, extra: Partial<OpenTimeRule> = {}): OpenTimeRule => ({
+    kind: 'weekly', weekday, date: null, startMinute, endMinute, validFrom: null, validUntil: null, priceWon: null, ...extra,
+  });
+  const wed = new Date(Date.UTC(2026, 11, 16)); // 2026-12-16 수요일
+  it('18:00~24:00 을 120분으로 끊으면 세 칸이다', () => {
+    expect(slotsOn([weekly(3, 1080, 1440)], 120, wed).map((s) => s.startMinute)).toEqual([1080, 1200, 1320]);
+  });
+  it('요일이 다르거나 적용 기간 밖이면 열리지 않는다', () => {
+    expect(slotsOn([weekly(4, 1080, 1440)], 120, wed)).toEqual([]);
+    expect(slotsOn([weekly(3, 1080, 1440, { validFrom: new Date(Date.UTC(2027, 0, 1)) })], 120, wed)).toEqual([]);
+  });
+  it('특정 날짜 규칙은 그날만 열고, 같은 칸은 한 번만 센다', () => {
+    const day: OpenTimeRule = { kind: 'date', weekday: null, date: wed, startMinute: 1080, endMinute: 1200, validFrom: null, validUntil: null, priceWon: null };
+    expect(slotsOn([day, weekly(3, 1080, 1320)], 120, wed).map((x) => x.startMinute)).toEqual([1080, 1200]);
+  });
+  it('시간대마다 가격이 다르고, 겹치면 특정 날짜 가격이 먼저다. 가격을 비우면 null(코트 기본 대관료)이다', () => {
+    const day: OpenTimeRule = { kind: 'date', weekday: null, date: wed, startMinute: 1200, endMinute: 1320, validFrom: null, validUntil: null, priceWon: 150_000 };
+    const rules = [day, weekly(3, 600, 1080, { priceWon: 80_000 }), weekly(3, 1080, 1440)];
+    expect(slotsOn(rules, 120, wed).map((s) => [s.startMinute / 60, s.priceWon])).toEqual([[10, 80_000], [12, 80_000], [14, 80_000], [16, 80_000], [18, null], [20, 150_000], [22, null]]);
+    // 날짜 규칙에 가격이 없으면 그 요일 가격을 그대로 쓴다.
+    expect(slotsOn([{ ...day, priceWon: null }, weekly(3, 1080, 1440, { priceWon: 120_000 })], 120, wed)[1].priceWon).toBe(120_000);
+  });
+  it('매주 반복은 같은 요일 같은 시각으로, 해를 넘겨도 이어진다', () => {
+    expect(weeklyStarts(kst('2026-12-24T20:00:00'), 3)).toEqual([kst('2026-12-24T20:00:00'), kst('2026-12-31T20:00:00'), kst('2027-01-07T20:00:00')]);
+  });
+  it('예약은 칸과 정확히 맞아야 한다', () => {
+    const rules = [weekly(3, 1080, 1440)];
+    expect(!!findOpenSlot(rules, 120, kst('2026-12-16T20:00:00'), kst('2026-12-16T22:00:00'))).toBe(true);
+    expect(!!findOpenSlot(rules, 120, kst('2026-12-16T22:00:00'), kst('2026-12-17T00:00:00'))).toBe(true);
+    expect(!!findOpenSlot(rules, 120, kst('2026-12-16T19:00:00'), kst('2026-12-16T21:00:00'))).toBe(false);
+    expect(!!findOpenSlot(rules, 120, kst('2026-12-16T16:00:00'), kst('2026-12-16T18:00:00'))).toBe(false);
+  });
+});
+
+describe('겹침과 상태', () => {
+  it('끝과 시작이 맞닿으면 겹치지 않고, 하나라도 걸치면 겹친다', () => {
+    expect(overlaps(kst('2026-12-17T20:00:00'), kst('2026-12-17T22:00:00'), kst('2026-12-17T22:00:00'), kst('2026-12-18T00:00:00'))).toBe(false);
+    expect(overlaps(kst('2026-12-17T20:00:00'), kst('2026-12-17T22:00:00'), kst('2026-12-17T21:00:00'), kst('2026-12-17T23:00:00'))).toBe(true);
+  });
+  it('끝난 예약은 되살릴 수 없고, 기다리는 예약은 승격하거나 취소할 수 있다', () => {
+    expect(canTransition('rejected', 'requested')).toBe(false);
+    expect(canTransition('waiting', 'confirmed')).toBe(false);
+    expect(canTransition('waiting', 'requested')).toBe(true);
+    expect(canTransition('awaiting_payment', 'confirmed')).toBe(true);
+  });
+  it('예약번호는 TM- 로 시작한다', () => {
+    expect(bookingNo(208)).toBe('TM-1208');
+  });
+});

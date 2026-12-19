@@ -63,6 +63,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
           noticeEnabled: true,
           marketingEnabled: false,
         },
+        marketingConsent: { marketingEnabled: false, consentedAt: null, source: null, nextReconfirmDueAt: null },
       },
       isError: false,
       refetch: vi.fn(),
@@ -206,7 +207,9 @@ describe('NotificationSettingsPageClient push toggle', () => {
     const user = userEvent.setup();
     renderWithClient(<NotificationSettingsPageClient />);
 
-    expect(screen.getAllByRole('switch')).toHaveLength(5);
+    // 푸시 + 받을 알림 4개 + 아래 「광고성 정보」 섹션의 광고 수신 스위치 하나.
+    expect(screen.getAllByRole('switch')).toHaveLength(6);
+    expect(screen.getByRole('switch', { name: '광고성 정보 받기' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '경기·대회' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '팀 활동' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '채팅' })).toBeInTheDocument();
@@ -266,7 +269,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
     expect(screen.getByText(/알림함과 푸시 알림 모두에서 빠져요/)).toBeInTheDocument();
   });
 
-  it('구독 전이면 켰을 때 무엇이 달라지는지 알리고, 지금은 알림함에서만 보인다고 안내한다', () => {
+  it('구독 전이면 스위치 설명이 앱을 닫아도 알려 준다고 말하고, 아래 각주는 두지 않는다', () => {
     vi.mocked(useV1PushRegistration).mockReturnValue({
       subscribe: vi.fn(),
       unsubscribe: vi.fn(),
@@ -276,8 +279,10 @@ describe('NotificationSettingsPageClient push toggle', () => {
     });
     renderWithClient(<NotificationSettingsPageClient />);
 
-    expect(screen.getByText(/켜면 앱을 닫아도 새 소식을 받을 수 있어요/)).toBeInTheDocument();
-    expect(screen.getByText(/지금은 앱 안 알림함에서만 볼 수 있어요/)).toBeInTheDocument();
+    expect(screen.getByText('앱을 닫아도 알려 줘요')).toBeInTheDocument();
+    // 맨 위 스위치가 꺼져 있는 상태를 이미 보여 준다 -- 같은 말을 아래에서 되풀이하지 않는다.
+    expect(screen.queryByText(/앱 안 알림함에서만 볼 수 있어요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/알림함과 푸시 알림 모두에서 빠져요/)).not.toBeInTheDocument();
     // 꺼져 있는데 "받아요"라고 단정하지 않는다.
     expect(screen.queryByText(/브라우저 푸시로 받아요/)).not.toBeInTheDocument();
   });
@@ -368,7 +373,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
     // 예전 설명 전용 카드 제목("받을 알림 고르기")은 사라지고 분류 라벨로 대체됐다.
     expect(screen.queryByText('받을 알림 고르기')).not.toBeInTheDocument();
     expect(screen.getByText('받을 알림')).toBeInTheDocument();
-    // 알림 종류 카드는 하나뿐이다(위 푸시 토글 카드와 합쳐 전체 tm-card 는 둘).
-    expect(container.querySelectorAll('.tm-card').length).toBe(2);
+    // 알림 종류 카드는 하나뿐이다(위 푸시 토글 카드, 아래 광고성 정보 카드와 합쳐 전체 tm-card 는 셋).
+    expect(container.querySelectorAll('.tm-card').length).toBe(3);
   });
 });

@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { AdminEmpty, AdminListSkeleton } from '@/components/admin';
+import { useDeferredValue, useMemo, useState } from 'react';
+import { AdminEmpty, AdminListSkeleton, AdminSearchInput } from '@/components/admin';
+import { ErrorState } from '@/components/v1-ui/primitives';
 import { useV1AdminTournamentRegistrations, useV1ConfirmPayment, useV1ConfirmRegistration, useV1CancelRegistrationAdmin, useV1RejectCancelRequest } from '@/hooks/use-v1-api';
 import type { V1AdminTournamentRegistration } from '@/types/api';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -83,10 +84,27 @@ export function RegistrationsTab({
   // 일괄 입금 확인 선택
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBatchProcessing, setIsBatchProcessing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const registrations = data?.items ?? [];
-  const groups = groupRegistrations(registrations);
-  const rosterRegistration = registrations.find((r) => r.id === rosterRegistrationId) ?? null;
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const registrations = useMemo(() => data?.items ?? [], [data?.items]);
+  const trimmedSearch = deferredSearchQuery.trim().toLowerCase();
+  const filteredRegistrations = useMemo(
+    () =>
+      trimmedSearch
+        ? registrations.filter((reg) =>
+            [reg.teamName, reg.depositorName, reg.teamId]
+              .filter((v): v is string => Boolean(v))
+              .some((v) => v.toLowerCase().includes(trimmedSearch)),
+          )
+        : registrations,
+    [registrations, trimmedSearch],
+  );
+  const groups = useMemo(() => groupRegistrations(filteredRegistrations), [filteredRegistrations]);
+  const rosterRegistration = useMemo(
+    () => registrations.find((r) => r.id === rosterRegistrationId) ?? null,
+    [registrations, rosterRegistrationId],
+  );
   // 무료 대회에는 확인할 입금이 없다 — 같은 awaiting_payment 처리를 「신청 확인」으로 부른다.
   const confirmNoun = isFreeEntry ? '신청 확인' : '입금 확인';
 
@@ -261,20 +279,33 @@ export function RegistrationsTab({
     });
     if (!ok) return;
     setIsBatchProcessing(true);
+    const BATCH_SIZE = 5;
     let successCount = 0;
+    const failures: Array<{ reg: V1AdminTournamentRegistration; reason: unknown }> = [];
     try {
-      for (const reg of targets) {
-        try {
-          await confirmPayment.mutateAsync({ registrationId: reg.id });
-          successCount += 1;
-        } catch (err) {
-          const teamLabel = reg.teamName ?? reg.teamId;
-          showToast(extractErrorMessage(err, `${teamLabel} ${confirmNoun}에 실패했어요.`), 'error');
-        }
+      for (let i = 0; i < targets.length; i += BATCH_SIZE) {
+        const batch = targets.slice(i, i + BATCH_SIZE);
+        const settled = await Promise.allSettled(
+          batch.map((reg) => confirmPayment.mutateAsync({ registrationId: reg.id })),
+        );
+        settled.forEach((result, index) => {
+          if (result.status === 'fulfilled') {
+            successCount += 1;
+          } else {
+            failures.push({ reg: batch[index], reason: result.reason });
+          }
+        });
       }
     } finally {
       setIsBatchProcessing(false);
       setSelectedIds(new Set());
+    }
+    if (failures.length === 1) {
+      const { reg, reason } = failures[0];
+      const teamLabel = reg.teamName ?? reg.teamId;
+      showToast(extractErrorMessage(reason, `${teamLabel} ${confirmNoun}에 실패했어요.`), 'error');
+    } else if (failures.length > 1) {
+      showToast(`${failures.length}건 ${confirmNoun}에 실패했어요.`, 'error');
     }
     if (successCount > 0) {
       showToast(`${successCount}건 ${confirmNoun} 완료`, 'success');
@@ -318,47 +349,62 @@ export function RegistrationsTab({
       )}
 
       {isError ? (
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] py-10 px-4 flex flex-col items-center gap-3 text-center">
-          <p className="text-[length:var(--font-size-body-sm)] text-[var(--red700)] font-medium">{extractErrorMessage(error, '신청 목록을 불러오지 못했어요.')}</p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="text-[length:var(--font-size-body-sm)] text-[var(--blue700)] hover:bg-[var(--blue50)] underline underline-offset-2 min-h-[44px] px-3 rounded transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
-            다시 시도하기
-          </button>
-        </div>
+        <ErrorState message={extractErrorMessage(error, '신청 목록을 불러오지 못했어요.')} onRetry={() => void refetch()} />
       ) : isPending ? (
-        <div aria-busy="true" aria-live="polite" className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <div aria-busy="true" aria-live="polite" className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
           <AdminListSkeleton rows={4} />
         </div>
       ) : registrations.length === 0 ? (
-        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--border)] overflow-hidden">
+        <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
           <AdminEmpty title="신청이 없어요" description="아직 신청한 팀이 없어요." />
         </div>
       ) : (
         <div className="tm-content-enter flex flex-col gap-7">
-          <RegistrationsTodoSection
-            rows={groups.todo}
-            ctx={ctx}
-            handlers={handlers}
-            selectedIds={selectedIds}
-            onToggleSelected={toggleSelected}
-            onClearSelected={() => setSelectedIds(new Set())}
-            onBatchConfirm={() => void handleBatchConfirmPayment()}
-          />
-          <RegistrationsConfirmedSection
-            rows={groups.confirmed}
-            teamCapacity={tournamentTeamCount}
-            minPlayers={minPlayers}
-            tournamentId={tournamentId}
-            ctx={ctx}
-            handlers={handlers}
-            expandedGameRostersId={gameRostersRegistrationId}
-            onGameRostersDirtyChange={setGameRostersDirty}
-          />
-          <RegistrationsWaitlistCancelledSection rows={[...groups.waitlisted, ...groups.cancelled]} ctx={ctx} handlers={handlers} />
-          <RegistrationsDraftSection rows={groups.drafts} ctx={ctx} handlers={handlers} />
+          {registrations.length >= 6 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <AdminSearchInput
+                label="신청 팀 검색"
+                placeholder="팀명·입금자명으로 검색"
+                value={searchQuery}
+                onChange={setSearchQuery}
+                className="w-full sm:w-72"
+              />
+              {trimmedSearch ? (
+                <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]" role="status">
+                  검색 결과 {filteredRegistrations.length} / {registrations.length}팀
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {filteredRegistrations.length === 0 ? (
+            <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] overflow-hidden">
+              <AdminEmpty title="검색 결과가 없어요" description="다른 팀명이나 입금자명으로 검색해 보세요." />
+            </div>
+          ) : (
+            <>
+              <RegistrationsTodoSection
+                rows={groups.todo}
+                ctx={ctx}
+                handlers={handlers}
+                selectedIds={selectedIds}
+                onToggleSelected={toggleSelected}
+                onClearSelected={() => setSelectedIds(new Set())}
+                onBatchConfirm={() => void handleBatchConfirmPayment()}
+              />
+              <RegistrationsConfirmedSection
+                rows={groups.confirmed}
+                teamCapacity={tournamentTeamCount}
+                minPlayers={minPlayers}
+                tournamentId={tournamentId}
+                ctx={ctx}
+                handlers={handlers}
+                expandedGameRostersId={gameRostersRegistrationId}
+                onGameRostersDirtyChange={setGameRostersDirty}
+              />
+              <RegistrationsWaitlistCancelledSection rows={[...groups.waitlisted, ...groups.cancelled]} ctx={ctx} handlers={handlers} />
+              <RegistrationsDraftSection rows={groups.drafts} ctx={ctx} handlers={handlers} />
+            </>
+          )}
         </div>
       )}
 
@@ -370,17 +416,17 @@ export function RegistrationsTab({
         pending={cancelRegistration.isPending}
       >
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
             {isCancelApproval
               ? `${cancelTarget?.teamName ?? cancelTarget?.teamId}의 참가 취소 요청을 승인할까요? 승인하면 신청이 취소되고 되돌릴 수 없어요.`
               : `${cancelTarget?.teamName ?? cancelTarget?.teamId}의 신청을 거부할까요? 되돌릴 수 없어요.`}
           </p>
           {isCancelApproval && cancelTarget?.cancelReason ? (
-            <p className="text-xs text-[var(--text-muted)]">
+            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
               팀이 남긴 취소 사유: “{cancelTarget.cancelReason}”
             </p>
           ) : null}
-          <label className="text-sm font-medium text-[var(--text-strong)]" htmlFor="cancel-reason">
+          <label className="text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]" htmlFor="cancel-reason">
             {isCancelApproval ? '운영진 사유' : '사유'}{requireCancelReason && !isCancelApproval ? '' : ' (선택)'}
           </label>
           <textarea
@@ -399,7 +445,7 @@ export function RegistrationsTab({
             className={textareaCls}
           />
           {cancelError !== null ? (
-            <p role="alert" className="text-xs text-[var(--red700)]">
+            <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">
               {cancelError}
             </p>
           ) : null}

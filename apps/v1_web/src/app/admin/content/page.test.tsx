@@ -59,6 +59,17 @@ describe('AdminContentHubPage', () => {
     expect(replaceMock).toHaveBeenCalledWith('/admin/content?tab=terms', { scroll: false });
   });
 
+  it('공지·팝업 탭은 제목 아래 소개가 없고, 약관 탭만 발행본 규칙 한 줄을 둔다', async () => {
+    const user = userEvent.setup();
+    renderHub();
+
+    expect(screen.queryByText(/서비스 공지를 조회하고/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: '팝업' }));
+    expect(screen.queryByText(/노출 화면, 이동 링크, 게시 기간을 관리해요/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: '약관' }));
+    expect(screen.getByText('발행한 약관은 고치지 않고 새 버전으로 내요.')).toBeInTheDocument();
+  });
+
   it('lands on the popups tab from ?tab=popups and keeps targetPath when switching tabs', async () => {
     const user = userEvent.setup();
     searchParams = new URLSearchParams('tab=popups&targetPath=%2Ftournaments%2Ft-1');

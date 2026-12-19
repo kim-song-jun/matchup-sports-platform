@@ -7,7 +7,7 @@ import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { useV1DissolveTeam, useV1TeamDissolutionPreview } from '@/hooks/use-v1-api';
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { sanitizeRedirectPath } from '@/lib/session-storage';
 import { TeamDissolutionBlockedView, TeamDissolutionReadyView } from './team-dissolution-view';
 
@@ -88,7 +88,8 @@ export function TeamDissolutionPageClient({ teamId }: { teamId: string }) {
             setError('그사이 먼저 정리할 것이 생겼어요. 아래 항목을 정리한 뒤 다시 해체해 주세요.');
             void preview.refetch();
           } else {
-            setError(extractErrorMessage(err, '팀을 해체하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+            // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다.
+            setError(extractErrorMessageUnlessGated(err, '팀을 해체하지 못했어요. 잠시 후 다시 시도해 주세요.'));
           }
         },
       },

@@ -28,11 +28,17 @@ function buildPrisma(options: {
       findMany: jest.fn().mockResolvedValue(options.games ?? []),
     },
     v1TeamMatch: {
-      findMany: jest.fn().mockResolvedValue((options.invalidTeamMatches ?? []).map((row) => ({
-        id: row.id,
-        game: row.gameSourceType === null ? null : { sourceType: row.gameSourceType },
-        tournamentDetails: row.detailsTournamentId === null ? null : { tournamentId: row.detailsTournamentId },
-      }))),
+      findFirst: jest.fn(async ({ where }: { where: { tournamentId: string } }) => {
+        const unready = (options.invalidTeamMatches ?? [])
+          .filter((row) =>
+            row.gameSourceType === null ||
+            row.gameSourceType !== 'TEAM_MATCH' ||
+            row.detailsTournamentId === null ||
+            row.detailsTournamentId !== where.tournamentId,
+          )
+          .sort((a, b) => a.id.localeCompare(b.id));
+        return unready.length > 0 ? { id: unready[0].id } : null;
+      }),
     },
     v1GameResultParticipant: { findMany: jest.fn().mockResolvedValue(options.participantRows ?? []) },
     v1GameParticipant: { findMany: jest.fn().mockResolvedValue(options.participants ?? []) },
@@ -72,13 +78,28 @@ describe('PublicTournamentRecordsService.getPlayerRecordsForAdmin', () => {
     });
   });
 
-  it('fails closed when a canonical TeamMatch has missing or mismatched Details', async () => {
+  it.each([
+    { id: 'team-match-missing-details', gameSourceType: 'TEAM_MATCH', detailsTournamentId: null },
+    { id: 'team-match-missing-game', gameSourceType: null, detailsTournamentId: 'tour-1' },
+    { id: 'team-match-wrong-details', gameSourceType: 'TEAM_MATCH', detailsTournamentId: 'other-tour' },
+    { id: 'team-match-wrong-source', gameSourceType: 'TOURNAMENT_FIXTURE', detailsTournamentId: 'tour-1' },
+  ])('fails closed when a canonical TeamMatch is unready ($id)', async (row) => {
+    const { prisma } = buildPrisma({ invalidTeamMatches: [row] });
+    await expect(
+      new PublicTournamentRecordsService(prisma, access).getPlayerRecordsForAdmin('tour-1'),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'TOURNAMENT_MATCH_GAME_MISSING',
+        details: { teamMatchIds: [row.id] },
+      },
+    });
+  });
+
+  it('short-circuits on the first unready TeamMatch via findFirst', async () => {
     const { prisma } = buildPrisma({
       invalidTeamMatches: [
-        { id: 'team-match-missing-details', gameSourceType: 'TEAM_MATCH', detailsTournamentId: null },
-        { id: 'team-match-missing-game', gameSourceType: null, detailsTournamentId: 'tour-1' },
-        { id: 'team-match-wrong-details', gameSourceType: 'TEAM_MATCH', detailsTournamentId: 'other-tour' },
-        { id: 'team-match-wrong-source', gameSourceType: 'TOURNAMENT_FIXTURE', detailsTournamentId: 'tour-1' },
+        { id: 'team-match-b', gameSourceType: null, detailsTournamentId: 'tour-1' },
+        { id: 'team-match-a', gameSourceType: 'TEAM_MATCH', detailsTournamentId: null },
       ],
     });
     await expect(
@@ -86,7 +107,7 @@ describe('PublicTournamentRecordsService.getPlayerRecordsForAdmin', () => {
     ).rejects.toMatchObject({
       response: {
         code: 'TOURNAMENT_MATCH_GAME_MISSING',
-        details: { teamMatchIds: ['team-match-missing-details', 'team-match-missing-game', 'team-match-wrong-details', 'team-match-wrong-source'] },
+        details: { teamMatchIds: ['team-match-a'] },
       },
     });
   });

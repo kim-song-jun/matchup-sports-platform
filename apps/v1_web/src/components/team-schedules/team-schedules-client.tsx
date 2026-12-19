@@ -72,6 +72,8 @@ import {
   isScheduleMemberRole,
   isScheduleStaleConflict,
   mapScheduleErrorMessage,
+  mapScheduleErrorMessageUnlessGated,
+  scheduleDraftTimesFromDateParam,
   myScheduleStateDisplay,
   scheduleCancelNoticeLine,
   scheduleCreatableTypeOptions,
@@ -110,10 +112,10 @@ const GUEST_APPLICATION_REVIEW_ERROR_MESSAGES: Record<string, string> = {
   GUEST_RECRUITMENT_FULL: '모집 인원이 이미 다 찼어요.',
 };
 
-function mapReviewApplicationErrorMessage(err: unknown, fallback: string): string {
+function mapReviewApplicationErrorMessage(err: unknown, fallback: string): string | null {
   const code = extractErrorCode(err);
   if (code && GUEST_APPLICATION_REVIEW_ERROR_MESSAGES[code]) return GUEST_APPLICATION_REVIEW_ERROR_MESSAGES[code];
-  return mapScheduleErrorMessage(err, fallback);
+  return mapScheduleErrorMessageUnlessGated(err, fallback);
 }
 
 // ── 목록 ──────────────────────────────────────────────────────────────────────
@@ -327,13 +329,19 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     );
   }
 
-  function reportPossibleConflict(err: unknown, fallback: string): string {
-    const message = mapScheduleErrorMessage(err, fallback);
-    if (isScheduleStaleConflict(err)) {
+  /** 게이트 오류면 null — 호출부는 오류 상태를 세우지 않는다. */
+  function reportPossibleConflict(err: unknown, fallback: string): string | null {
+    const message = mapScheduleErrorMessageUnlessGated(err, fallback);
+    if (message !== null && isScheduleStaleConflict(err)) {
       setConflictBanner(message);
       void detail.refetch();
     }
     return message;
+  }
+
+  function reportBannerError(err: unknown, fallback: string) {
+    const message = reportPossibleConflict(err, fallback);
+    if (message !== null) setConflictBanner(message);
   }
 
   function onSetStatus(status: 'GOING' | 'MAYBE' | 'NOT_GOING') {
@@ -364,7 +372,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     if (!schedule) return;
     completeSchedule.mutate(
       { expectedVersion: schedule.version },
-      { onError: (err) => setConflictBanner(reportPossibleConflict(err, '일정을 완료 처리하지 못했어요.')) },
+      { onError: (err) => reportBannerError(err, '일정을 완료 처리하지 못했어요.') },
     );
   }
 
@@ -377,7 +385,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     // 필요하면 아래 "모집 정보 수정" 패널에서 팀원 전용으로 바꿀 수 있다.
     createRecruitment.mutate(
       { slots: 1, closesAt, visibility: 'PUBLIC' },
-      { onError: (err) => setConflictBanner(reportPossibleConflict(err, '용병 모집을 열지 못했어요.')) },
+      { onError: (err) => reportBannerError(err, '용병 모집을 열지 못했어요.') },
     );
   }
 
@@ -386,7 +394,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
     if (!recruitment) return;
     updateRecruitment.mutate(
       { expectedVersion: recruitment.version, state: recruitment.state === 'OPEN' ? 'closed' : 'open' },
-      { onError: (err) => setConflictBanner(reportPossibleConflict(err, '모집 상태를 바꾸지 못했어요.')) },
+      { onError: (err) => reportBannerError(err, '모집 상태를 바꾸지 못했어요.') },
     );
   }
 
@@ -435,7 +443,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
           setApplicationSubmitted(true);
           setApplicationSuccess(result.alreadyApplied ? '이미 신청했어요.' : '용병으로 신청했어요.');
         },
-        onError: (err) => setApplicationError(mapScheduleErrorMessage(err, '신청하지 못했어요.')),
+        onError: (err) => setApplicationError(mapScheduleErrorMessageUnlessGated(err, '신청하지 못했어요.')),
       },
     );
   }
@@ -657,7 +665,7 @@ export function TeamScheduleDetailPageClient({ teamId, scheduleId }: { teamId: s
       reminders: [
         {
           kind: 'rsvp_deadline',
-          label: triggerReminder.isPending ? '전송 중…' : 'RSVP 마감 알림 보내기',
+          label: triggerReminder.isPending ? '전송 중…' : '투표 마감 알림 보내기',
           onTrigger: () => triggerReminder.mutate({ kind: 'rsvp_deadline' }),
           pending: triggerReminder.isPending,
           visible: Boolean(schedule?.rsvpDeadlineAt),
@@ -717,7 +725,12 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
   /** The viewer's role is unknown until the team query settles. Treat that window as "still
    * loading" rather than as "allowed" -- see the model comment below. */
   const teamPending = team.data === undefined && !team.isError;
-  const [draft, setDraft] = useState<ScheduleFormDraft>(EMPTY_DRAFT);
+  const searchParams = useSearchParams();
+  // 팀 상세 달력의 [이 날 일정 만들기]가 `?date=` 로 고른 날을 넘긴다 — 만들기에서만, 처음 한 번만 채운다.
+  const [draft, setDraft] = useState<ScheduleFormDraft>(() => {
+    const times = mode === 'create' ? scheduleDraftTimesFromDateParam(searchParams.get('date')) : null;
+    return times ? { ...EMPTY_DRAFT, ...times } : EMPTY_DRAFT;
+  });
   const [hydrated, setHydrated] = useState(mode === 'create');
   const [error, setError] = useState<string | null>(null);
 
@@ -778,7 +791,7 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
       };
       create.mutate(payload, {
         onSuccess: (result) => router.push(`/teams/${teamId}/schedules/${result.id}`),
-        onError: (err) => setError(mapScheduleErrorMessage(err, '일정을 만들지 못했어요.')),
+        onError: (err) => setError(mapScheduleErrorMessageUnlessGated(err, '일정을 만들지 못했어요.')),
       });
       return;
     }
@@ -798,8 +811,7 @@ export function TeamScheduleFormPageClient({ teamId, scheduleId }: { teamId: str
     update.mutate(payload, {
       onSuccess: () => router.push(`/teams/${teamId}/schedules/${scheduleId}`),
       onError: (err) => {
-        const message = mapScheduleErrorMessage(err, '일정을 저장하지 못했어요.');
-        setError(message);
+        setError(mapScheduleErrorMessageUnlessGated(err, '일정을 저장하지 못했어요.'));
         if (isScheduleStaleConflict(err)) void detail.refetch();
       },
     });

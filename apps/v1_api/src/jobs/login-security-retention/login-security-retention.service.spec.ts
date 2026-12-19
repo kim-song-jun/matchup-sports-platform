@@ -38,6 +38,29 @@ describe('purgeLoginSecurityRecords', () => {
   });
 });
 
+describe('revoked access token retention', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('deletes tokens revoked more than 30 days ago for every user and keeps active and recently revoked ones', async () => {
+    const { prisma, state } = createLoginSecurityFakePrisma();
+    state.accessTokens.push(
+      { id: 'revoked-30.01d', userId: 'user-a', kind: 'calendar_feed', revokedAt: daysAgo(30.01) },
+      { id: 'revoked-29.99d', userId: 'user-a', kind: 'widget', revokedAt: daysAgo(29.99) },
+      { id: 'revoked-long-ago-other-user', userId: 'user-b', kind: 'widget', revokedAt: daysAgo(200) },
+      { id: 'active', userId: 'user-b', kind: 'calendar_feed', revokedAt: null },
+    );
+
+    await new LoginSecurityRetentionService(prisma as never).scanHandler({} as never, prisma as never);
+
+    expect(state.accessTokens.map((row) => row.id)).toEqual(['revoked-29.99d', 'active']);
+  });
+});
+
 describe('login security retention scan chain', () => {
   it('books the next 6-hour slot once, however many workers ask', async () => {
     const { prisma, state } = createLoginSecurityFakePrisma();

@@ -625,7 +625,22 @@ export const gameSchemaSourceManifest = {
   // 2026-11-28: additive V1Tournament.showTeamFouls + V1TeamMatch.teamFoulThreshold (20261128100000_v1_team_foul_public_display); historical game migration unchanged.
   // 2026-11-29: V1Tournament.parkingInfo DB default dropped (20261129090000_v1_tournament_parking_info_drop_default); historical game migration unchanged.
   // 2026-11-30: additive V1SmsDailySendCount + V1SmsSendCapScope (20261130090000_v1_sms_daily_send_cap); historical game migration unchanged.
-  schema: '8f61189abd93224f4416733179af656caa3d7bbb56d3a6a8486b13ffddf9caa8',
+  // 2026-11-30: V1Tournament.showTeamFouls DB default TRUE -> FALSE (20261130100000_v1_team_foul_display_default_off); historical game migration unchanged.
+  // 2026-12-07: additive V1TournamentGroupPhase.round128 (20261207090000_v1_tournament_group_phase_round128); historical game migration unchanged.
+  // 2026-12-07: additive V1TeamDuesSetting (20261207100000_v1_team_dues_settings); historical game migration unchanged.
+  // 2026-12-07: additive V1TeamRecruitment (20261207110000_v1_team_recruitments); historical game migration unchanged.
+  // 2026-12-07: additive V1Tournament.scoreboardDisplayOptions (20261207140000_v1_tournament_scoreboard_display_options); historical game migration unchanged.
+  // 2026-12-07: additive V1TeamDuesCharge + V1TeamDuesBill (20261207150000_v1_team_dues_bills); historical game migration unchanged.
+  // 2026-12-15: additive V1Venue, V1VenueCourt, V1VenueOpenTime, V1VenueBooking (20261215120000_venue_rental_admin); historical game migration unchanged.
+  // 2026-12-16: additive V1VenueOpenTime.priceWon, V1VenueBooking phone columns, nullable bookerUserId (20261216210000_venue_time_price_phone_booking); historical game migration unchanged.
+  // 2026-12-16: drop V1TeamDuesSetting + V1TeamDuesCharge + V1TeamDuesBill (20261216090000_v1_drop_team_dues); historical game migration unchanged.
+  // 2026-12-18: additive V1ScheduleVisibility enum value PRIVATE (20261218090000_v1_schedule_visibility_private); historical game migration unchanged.
+  // 2026-12-18: additive V1Team.recordsVisible (20261218120000_v1_team_records_visible); historical game migration unchanged.
+  // 2026-12-19: additive V1Notification.pushOpenedAt (20261219120000_v1_notification_push_opened_at); historical game migration unchanged.
+  // 2026-12-19: additive V1UserDailyActivity + V1DailyMetric, v1_tournament_registrations/v1_notifications created_at indexes (20261219150000_v1_daily_activity_metrics); historical game migration unchanged.
+  // 2026-12-19: additive V1MarketingConsentEvent + V1NotificationPreference marketing consent columns (20261219170000_v1_marketing_consent_records); historical game migration unchanged.
+  // 2026-12-19: additive V1PushCampaign + V1Notification.pushCampaignId (20261219160000_v1_push_campaigns); historical game migration unchanged.
+  schema: '8f992c73e56e5112c6805e47e2316d7db0553ba8c14dc7d60db0949923d0f616',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

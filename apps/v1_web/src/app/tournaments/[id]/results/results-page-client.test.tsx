@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { namedFinalGroups } from '@/test/named-final-groups';
@@ -152,7 +153,10 @@ it('단계형 결과도 기존 우승 요약·영상 탭을 유지하고 정정 
   const pool = { key: 'main', name: '본선 리그', format: 'league' as const, capacity: 2, legs: 1 as const, sources: [] };
   const group = leagueGroup({ id: 'main-group', name: '본선 리그', stageKey: 'main', poolKey: 'main', standings: [standing({ registrationId: 'r1', teamName: '성수 FC', position: 1 })] });
   const tournament = baseTournament({ format: 'league_knockouts', stagePlan: { version: 1, stages: [{ key: 'main', name: '본선', pools: [pool] }] }, groups: [group], fixtures: [{ ...leagueFixtureWithVideo(), groupId: group.id }], stageProgress: [{ poolKey: 'main', complete: true, assigned: true, stale: false }] });
-  const { rerender } = render(<ResultsPageContent tournament={tournament} />);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { rerender } = render(<ResultsPageContent tournament={tournament} />, {
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
   expect(within(screen.getByRole('region', { name: '본선 리그 결과' })).getAllByText('성수 FC').length).toBeGreaterThan(0);
   expect(screen.getByRole('table', { name: '본선 본선 리그 순위표' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '경기 영상 1' }));

@@ -47,10 +47,27 @@
 - **일정 상대·참석 인원** — 경기 일정의 `opponentName`(호스트·승인 신청 팀 중 내 팀이 아닌 쪽), `goingCount`(참석 확정 수), `capacity`(일정 정원, 없으면 활동 중인 팀원 수). 훈련·모임은 `opponentName` 이 null.
 - **지난 경기** — `lastResult`: 내 팀의 가장 최근 **공식** 결과(`score`·`penalties` 는 우리 팀 기준, `result: WIN|DRAW|LOSE` — 동점이면 승부차기로 가리고 그것도 같으면 무). 일정이 있어도 항상 내려 주고(비었을 때 채울지는 받는 쪽이 정한다), 최근 5경기 안에서 공개 규칙이 가린 경기(`hidden`·`status_only`)를 건너뛴 첫 경기이며, 없으면 null.
 
+**파울·카드 (2026-12-07).** `live[].stats` — 우리 팀 기준 `{ fouls, yellow, red }` 각각 `{ mine, opponent }`. 파울은 전광판과 같은 규칙(지금 또는 가장 최근에 시작한 피리어드의 팀 파울, 카드 1장도 파울 1개), 카드는 경기 전체 장수(되돌린 카드 제외). 기록이 없으면 전부 0이고, 점수를 가린 경기는 `null`. 값이 바뀌면 위젯 갱신 푸시 지문이 달라진다. 중간 위젯은 득점자 띠 대신 이 값을 칩으로 보여 준다(`scorers` 는 남아 있지만 위젯은 읽지 않는다).
+
 **득점자 (2026-11-27).** `live[].scorers` — 한 골씩 시간순(분을 모르는 골은 맨 뒤): `{ side: MINE|OPPONENT, name, minute, ownGoal }`. `side` 는 우리 팀 기준이고 `minute` 는 웹 경기 화면과 같은 환산(`ceil(clockMs / 60000)`)이다. 취소된 골(`reversesEventId`)은 빠지고 정정한 시각은 반영한다(공개 일정 카드와 같은 읽기 순서).
 - **이름 규칙은 공개 경기 화면과 같다**(`participant-name-gating`): 대회·리그 경기는 동의 규칙이 켜져 있으면 동의한 참가자만, 이름은 닉네임 기본 + 프로필의 실명 공개 설정. 이름을 보여 줄 수 없으면 `name: null` — 받는 쪽은 「득점」만 보여 준다.
 - **친선 팀 매치**는 공개 화면이 진행 중에 득점자를 보여 주지 않으므로(점수만) 위젯은 **우리 팀 골만** 이름을 붙이고 상대 골은 `name: null` 로 준다.
 - 점수를 가린 경기(`status_only`·`hidden`)는 골 요약도 가려 빈 배열이다. 옛 기록을 옮긴 경기는 공식 결과의 골 목록을 쓴다.
+
+## 응답 대기·다음 일정 잠금화면 카드 (2026-12-04)
+
+서버 API 추가 없이 `GET /widget/home` 의 `pending`·`schedules` 로 앱이 정한다. Android·iOS `ScheduleCardPolicy` 가 같은 규칙이다.
+
+| 순서 | 카드 | 조건 |
+|---|---|---|
+| 1 | 경기 카드 | `live` 가 진행 중이거나 끝난 지 15분 안이면 아래 카드는 띄우지 않는다 |
+| 2 | 응답 완료 | 카드에서 응답한 뒤 15분. 「다시 선택」을 누르면 마감까지 응답 대기로 돌아간다 |
+| 3 | 응답 대기 | 응답 마감(없으면 시작) 8시간 전부터 |
+| 4 | 다음 일정 | 시작 3시간 전부터, 불참으로 답한 일정은 제외 |
+
+- 밀어 닫은 카드는 같은 일정에 다시 띄우지 않는다.
+- Android 는 알림 카드다. 다음 시점에 부정확 알람으로 깨어나므로 조금 늦을 수 있고, 알림 권한과 수신 동의가 있어야 한다.
+- 아이폰은 Live Activity 라 **앱이 앞에 있을 때만 시작**하고(원격 시작 없음), 시스템 한도(약 8시간)를 따른다. 카드 버튼은 iOS 17 이상.
 
 ## 실시간 푸시와 실시간 카드 토큰 (2026-11-28)
 
@@ -61,8 +78,8 @@
 | PUT | `/widget/live-activity-token` | Bearer 위젯 토큰 | `{ gameId, pushToken }` → `{ registered: true }`. 아이폰 실시간 카드(Live Activity)가 받은 푸시 토큰(소문자 16진수)을 등록한다. 기기(위젯 토큰)·경기마다 한 줄이라 토큰이 바뀌면(회전) 같은 줄을 덮어쓴다. 내가 활성 팀원인 팀의 경기가 아니면 404 `NOT_FOUND_OR_ARCHIVED`. 기기당 5개까지(넘치면 오래된 것부터 지운다). |
 | DELETE | `/widget/live-activity-token` | Bearer 위젯 토큰 | 본문 `{ gameId, pushToken }` → `{ removed }`. **토큰까지 같은 줄만** 지운다 — 늦게 도착한 옛 취소가 새로 받은 토큰의 등록을 지우지 않게. |
 
-- 위젯 토큰을 폐기(`DELETE /widget/token`, `DELETE /me/widget-token`)하면 그 토큰의 카드 등록도 함께 지운다.
+- 위젯 토큰을 폐기(`DELETE /widget/token`, `DELETE /me/widget-token`)하면 그 토큰의 카드 등록도 함께 지운다. 폐기된 토큰 행은 30일 뒤, 계정 최종 삭제 때는 그 사용자의 토큰 행이 카드 등록과 함께 지워진다(`v1_widget_live_activities` 는 토큰 행 삭제에 cascade).
 - **`live[].endedAt`** (끝난 경기만, 아니면 `null`): 공식 결과가 확정된 시각(ISO). 「방금 끝남」 15분과 실시간 카드 정리 시각의 기준이다.
-- **아이폰 실시간 카드**: 등록된 카드에 APNs `liveactivity` 푸시를 보낸다. 내용(`content-state`)은 `live` 항목에서 득점자 목록을 뺀 것(`gameId, teamName, teamLogoUrl, opponentName, opponentLogoUrl, competitionName, venueName, state, score, penalties, period, updatedAt(ms), endedAt(ms|null)`)이다. 득점·구간·일시정지가 바뀌면 `event: update`, 경기가 끝나면 `event: end` + `dismissal-date`(= 종료 시각 + 15분, 초). 끝난 카드와 Apple이 거절한 토큰의 등록은 지운다.
-- **안드로이드 위젯**: 내 팀 경기가 바뀌면 위젯 토큰이 있는 사용자의 안드로이드 기기에 데이터 전용 FCM(`type=widget_refresh`)을 보내 위젯이 다시 불러오게 한다.
-- **동작 방식**: 경기 기록·친선 공유 기록·시계 만료·관리자 정정 등 상태가 바뀌는 길이 여러 곳이라 각 길에 끼우지 않고, 위젯 홈이 보여 주는 값(`WidgetHomeService.liveFor`)을 10초마다 다시 계산해 지난번과 다르면 보낸다. **`V1_WIDGET_PUSH_ENABLED=true` 일 때만 돈다**(꺼져 있으면 아무것도 보내지 않는다). 마지막으로 보낸 값은 프로세스 메모리에만 있어 재시작하면 진행 중 경기에 한 번씩 더 나가고(무해), API 가 여러 대가 되면 같은 변화가 대수만큼 나간다.
+- **아이폰 실시간 카드**: 등록된 카드에 APNs `liveactivity` 푸시를 보낸다. 내용(`content-state`)은 `live` 항목에서 득점자 목록을 뺀 것(`gameId, teamName, teamLogoUrl, opponentName, opponentLogoUrl, competitionName, venueName, state, score, penalties, period, stats(2026-12-11, 펼친 아일랜드의 파울·카드. 점수를 가리면 null), updatedAt(ms), endedAt(ms|null)`)이다. 득점·구간·일시정지가 바뀌면 `event: update`, 경기가 끝나면 `event: end` + `dismissal-date`(= 종료 시각 + 15분, 초). 끝난 카드와 Apple이 거절한 토큰의 등록은 지운다.
+- **안드로이드 위젯**: 내 팀 경기가 바뀌면 위젯 토큰이 있는 사용자의 안드로이드 기기에 **높은 우선순위** 데이터 전용 FCM(`type=widget_refresh`)을 보내 위젯이 다시 불러오게 한다.
+- **동작 방식**: 경기 기록·친선 공유 기록·시계 만료·관리자 정정 등 상태가 바뀌는 길이 여러 곳이라 각 길에 끼우지 않고, 위젯 홈이 보여 주는 값(`WidgetHomeService.liveFor`)을 10초마다 다시 계산해 지난번과 다르면 보낸다(전송이 실패하면 지난번 값을 그대로 두어 다음 틱이 다시 보낸다). **`V1_WIDGET_PUSH_ENABLED=true` 일 때만 돈다**(꺼져 있으면 아무것도 보내지 않는다). 마지막으로 보낸 값은 프로세스 메모리에만 있어 재시작하면 진행 중 경기에 한 번씩 더 나가고(무해), API 가 여러 대가 되면 같은 변화가 대수만큼 나간다.

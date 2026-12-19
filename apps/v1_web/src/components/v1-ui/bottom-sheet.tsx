@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { decideBackAction, markAppInitiatedBack, suppressNextPop } from '@/lib/navigation-history';
 import { useModalA11y } from './use-modal-a11y';
+import { useScrollEdges } from './use-scroll-edges';
 
 interface BottomSheetBaseProps {
   /**
@@ -144,6 +145,20 @@ export function BottomSheet(props: BottomSheetProps) {
     closeOnBack: Boolean(onClose), // URL 시트는 열림이 URL 항목이라 뒤로가기가 이미 닫는다.
   });
 
+  // 시트 자체가 스크롤 상자다. 내용이 고정 머리 밑으로 들어가면 표시를 달아 머리 아래 선을 그린다(globals.css).
+  const { ref: scrollEdgesRef, scrolled } = useScrollEdges<HTMLElement>();
+  const sheetRef = useCallback(
+    (node: HTMLElement | null) => {
+      dialogRef.current = node;
+      const detach = scrollEdgesRef(node);
+      return () => {
+        dialogRef.current = null; // 객체 ref 처럼 떼어 낸다 — 모달 훅이 닫힌 뒤 안쪽 여부를 이 값으로 가른다.
+        detach?.();
+      };
+    },
+    [dialogRef, scrollEdgesRef],
+  );
+
   const handlePointerDown = useCallback((event: ReactPointerEvent<HTMLElement>) => {
     if (pending) return;
     const target = event.target;
@@ -199,7 +214,8 @@ export function BottomSheet(props: BottomSheetProps) {
     )}
     <div className="tm-filter-layer" onClickCapture={closeHref !== undefined ? onLinkClick : undefined}>
       <section
-        ref={dialogRef}
+        ref={sheetRef}
+        data-scrolled={scrolled ? 'true' : undefined}
         className={`tm-filter-sheet tm-scrollable-drag-sheet${isDragging ? ' is-dragging' : ''}`}
         role="dialog"
         aria-modal="true"

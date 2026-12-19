@@ -69,9 +69,9 @@ describe('AdminTabNav', () => {
     expect(className).toContain('top-[var(--admin-sticky-top,0px)]');
     expect(className).toContain('-mx-[var(--admin-gutter,0px)]');
     expect(className).toContain('px-[var(--admin-gutter,0px)]');
-    // 어느 한 호스트(어드민 앱바)의 높이를 박아 두지 않는다.
+    // 어느 한 호스트(어드민 앱바)의 높이를 박아 두지 않는다. lg+ 에서도 --admin-sticky-top(0px) 기준으로 sticky 유지.
     expect(className).not.toMatch(/top-\[\d+px\]/);
-    expect(className).toContain('lg:static');
+    expect(className).not.toContain('lg:static');
   });
 
   it('모든 탭 링크는 min-h-[44px]·min-w-[44px] 이다', () => {

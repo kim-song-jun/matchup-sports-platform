@@ -5,6 +5,7 @@ import { competitionTeamTargets, enqueueRosterResync, type RosterResyncTarget } 
 import { revokeReplacedSideTeamAdjustments } from '../games/roster/side-team-change';
 import { competitionMatchLabel } from './tournament-round-label';
 import { defaultFixtureEndAt } from './competition-config/fixture-end-at';
+import { assertFixtureScheduleHasNoConflict, lockTournamentFixtureSchedule } from './tournament-schedule-conflict';
 import { assertStartedTeamChangeAllowed, discardUnconfirmedResultRevisions, purgeReplacedSideEvents, type StartedTeamChangeSummary } from './tournament-started-team-change';
 
 import { PLACE_SELECT } from '../places/place-select';
@@ -18,6 +19,8 @@ export type TournamentMatchUpdateInput = {
   fixtureNumber?: number;
   scheduledAt?: Date | null;
   preserveSchedule?: boolean;
+  /** 대진 생성기가 미리 짜인 일정을 그대로 옮기는 경로 전용 — 운영자가 시간을 고르는 경로가 아니라 시간·구장 겹침 검사를 건너뛴다(`tournament-schedule-conflict.ts`). */
+  skipScheduleConflictCheck?: boolean;
   /** undefined 는 그대로 두고, null 은 장소를 비워요. 값이 오면 스냅샷 전체를 교체해요. */
   place?: PlaceSnapshot | null;
   fieldId?: string | null;
@@ -64,6 +67,11 @@ export async function updateTournamentMatchInTx(
   /** Set when the team change happened on an already started game. */
   startedTeamChange: StartedTeamChangeSummary | null;
 }> {
+  // 시간·구장을 바꾸는 호출이면 대회의 일정 줄을 가장 먼저 잡는다(경기 잠금보다 앞 — `lockTournamentFixtureSchedule` 설명).
+  if (input.skipScheduleConflictCheck !== true && (input.scheduledAt !== undefined || input.fieldId !== undefined)) {
+    const owner = await tx.v1TeamMatch.findUnique({ where: { id: input.teamMatchId }, select: { tournamentId: true } });
+    if (owner?.tournamentId) await lockTournamentFixtureSchedule(tx, owner.tournamentId);
+  }
   // Lock Game first. Result review and advancement use the same order.
   const gameRows = await tx.$queryRaw<Array<{ id: string; state: string; sourceType: string; currentOfficialRevisionId: string | null }>>`
     SELECT id, state::text AS state, source_type::text AS "sourceType",
@@ -202,6 +210,19 @@ export async function updateTournamentMatchInTx(
       ? new Date(nextStartAt.getTime() + (detail.teamMatch.endAt.getTime() - detail.teamMatch.startAt.getTime()))
       : detail.teamMatch.endAt ?? await defaultFixtureEndAt(tx, detail.teamMatch.competitionConfigVersionId, nextStartAt);
   const endChanged = (detail.teamMatch.endAt?.getTime() ?? null) !== (nextEndAt?.getTime() ?? null);
+  // 시간이나 구장을 바꾸는 요청만 겹침을 본다 — 팀만 바뀌는 경로(진출·부전승·팀 교체)와 이미 겹쳐 저장된 일정을 그대로 두는 수정은 막지 않는다.
+  // 팀 겹침은 시간이 바뀔 때만 본다(구장만 바꾸는데 옛 팀 겹침이 걸리면 안 된다).
+  const fieldChanged = nextFieldId !== undefined && nextFieldId !== detail.teamMatch.fieldId;
+  if (input.skipScheduleConflictCheck !== true && nextStartAt !== null && (timeChanged || fieldChanged)) {
+    await assertFixtureScheduleHasNoConflict(tx, {
+      tournamentId: detail.tournamentId,
+      teamMatchId: input.teamMatchId,
+      startAt: nextStartAt,
+      endAt: nextEndAt,
+      fieldId: nextFieldId === undefined ? detail.teamMatch.fieldId : nextFieldId,
+      registrationIds: timeChanged ? registrationIds : [],
+    });
+  }
 
   try {
     await tx.v1TournamentMatchDetails.update({

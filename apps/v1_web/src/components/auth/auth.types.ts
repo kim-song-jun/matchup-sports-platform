@@ -20,8 +20,6 @@ export type LoginViewModel = {
   guestHref: string;
   signupHref: string;
   providers: LoginProvider[];
-  /** 안내 줄(「… 로그인은 준비 중이에요」)에 이름만 오르는 제공자. */
-  preparingProviderNames: string[];
 };
 
 export type EmailLoginViewModel = {
@@ -49,25 +47,6 @@ export type AuthExceptionViewModel = {
 export type TermsViewModel = {
   backHref: string;
   title: string;
-  sub: string;
-  primary: AuthAction;
-};
-
-export type SignupField = {
-  label: string;
-  placeholder: string;
-  type: 'text' | 'email' | 'password';
-  helper?: string;
-  state?: 'default' | 'error' | 'success';
-  action?: AuthAction;
-};
-
-export type SignupFormViewModel = {
-  backHref: string;
-  title: string;
-  sub: string;
-  fields: SignupField[];
-  notice: { title: string; body: string };
   primary: AuthAction;
 };
 

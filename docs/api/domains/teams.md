@@ -40,7 +40,13 @@
 | POST | `/teams/:teamId/dissolve` | Yes(owner) | 팀 해체(보관) — body `{ confirmTeamName }` |
 | POST | `/teams/:teamId/restore` | Yes(owner) | 해체 30일 안 복구 |
 | GET | `/me/dissolved-teams` | Yes | 내가 팀장인 해체한 팀 목록 |
-| GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부 |
+| GET | `/teams/:teamId/competition-entries` | Yes(active member) | 이 팀의 대회·리그 신청과 참가 명단 수정 가능 여부. 취소된 신청과 취소된 대회·리그는 빼고, 끝난 것(종료, 또는 마지막 날 `scheduledEndAt ?? scheduledAt` 이 오늘(KST) 이전 — 마지막 날 당일은 남는다)은 남겨 맨 아래에 둔다. 순서는 공개 대회 목록과 같은 묶음 순서(진행 중 → 모집 중 → 준비 중 → 모집 마감 → 종료) |
+| GET | `/teams/recruiting` | Optional | 팀원 모집 중인 팀 목록(필터·정렬) |
+| GET | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 설정 시트 값(꺼져 있어도 지난 포지션·문구) |
+| POST | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 시작 — body `{ positions, message? }` |
+| PATCH | `/teams/:teamId/recruitment` | Yes(owner/manager) | 모집 중인 포지션·한 줄 소개 저장(기간 그대로) |
+| POST | `/teams/:teamId/recruitment/extend` | Yes(owner/manager) | 오늘부터 30일로 연장 |
+| POST | `/teams/:teamId/recruitment/close` | Yes(owner/manager) | 모집 끝내기(이미 끝났으면 그대로) |
 
 `teams.controller.ts`에는 `/teams/:teamId/hub`, `DELETE /teams/:teamId`, `POST/PATCH/DELETE
 /teams/:teamId/members(/:userId)`, `/teams/:teamId/apply`, `GET /teams/me` 라우트가 없다 —
@@ -136,6 +142,7 @@ CAUTION:
 - `memberGoalCount`는 팀 정원이다. `memberCount >= memberGoalCount`면 가입 신청, 가입 승인, 팀 초대, 초대 수락이 모두 `TEAM_FULL`로 실패한다. 정원은 현재 `memberCount`보다 낮게 수정할 수 없다.
 - `membershipFee`는 월 회비(원)로 표시용 정보다 — 가입 신청·승인 규칙에는 영향이 없다. `0`은 회비 없음, `null`은 정하지 않음이다. 수정(`PATCH`)에서 필드를 생략하면 저장된 값을 그대로 둔다(`null`을 보내야 지워진다).
 - 새 팀은 기본 `membersVisibilityEnabled=true` / `members_visible=true`다.
+- **기록 공개(`recordsVisibilityEnabled`, 2026-12-18)**: `v1_teams.records_visible`(기본 `true`, NOT NULL)이고 `GET /teams/:id`·`PATCH /teams/:id` 응답에 `recordsVisibilityEnabled`로 내려간다. `PATCH`는 `recordsVisibilityEnabled?: boolean`을 받으며(owner·manager), 생략하면 지금 값을 그대로 둔다. 값이 바뀌면 `v1_status_change_logs`에 `records_visible`↔`records_hidden`(reason `records_visibility_changed_by_<role>`)을 남긴다. `false`면 `GET /teams/:id/records`가 그 팀 활동 멤버(owner·manager·member)가 아닌 요청에 `403 TEAM_RECORDS_HIDDEN`을 돌려준다(선수 기록 `GET /teams/:id/player-records`는 원래 활동 멤버 전용). 팀 상세의 "최근 3개월 N경기" 숫자와 대회·리그 화면의 경기 정보는 이 설정과 무관하게 그대로 보인다.
 - `regionId`는 active city-level·district-level `v1_regions` 행을 받는다. city-level 행은 팀 UI에서 `{city} 전체`로 표시된다.
 - Level codes는 `beginner`, `novice`, `intermediate`, `advanced`만 허용한다. `minLevelCode === maxLevelCode`는 단일 레벨 조건으로 유효하다. `minLevelCode`가 `maxLevelCode`보다 높은 단계면 `400 VALIDATION_FAILED`.
 - `skillLevelText`는 표시/레거시 설명용이고, 필터와 `levelLabel`은 `minSportLevelId`, `maxSportLevelId` FK를 기준으로 계산한다.
@@ -217,6 +224,66 @@ CAUTION:
   보관 팀만, 새 이름도 같은 이름 규칙). 이름 변경은 상태 기록을 남기지 않아 보관 주체가 그대로라, 팀장이 해체한 팀이면
   이름을 바꾼 뒤 팀장이 기간 안에 다시 직접 복구할 수 있다.
 - 해체된 팀의 팀장은 회원 탈퇴 차단(`WITHDRAWAL_BLOCKED_TEAM_AUTHORITY`)에서 풀린다 — 그 판정이 `status=active` 팀만 본다.
+
+## 팀원 모집 (2026-12-07)
+
+팀장·매니저가 켜는 모집이다(`가입 가능`과 다르다). 팀당 한 행(`v1_team_recruitments`)이고 끄거나 끝나도 지우지 않는다.
+
+- **모집 중** = 끄지 않았고(`closedAt` 없음) 기간(`endsAt`)이 남았고 팀이 가입을 받는 상태(활성·`joinPolicy≠closed`·정원 여유).
+  팀 상태는 읽을 때 판정한다 — 정원이 차거나 가입을 닫으면 그 즉시 목록·상세에서 빠진다.
+- **포지션**: 그 종목 대회 프리셋 코드(`GET /master/sports` 의 `positionOptions`). 빈 배열 = 포지션 무관이고, 모든 자리를 고르면
+  빈 배열로 저장한다. 포지션이 없는 종목(러닝·수영)은 빈 배열만 받는다. 없는 코드는 `400 VALIDATION_FAILED`(`details.field=positions`).
+- **한 줄 소개**: 선택, 앞뒤 공백을 걷고 40자(이모지 한 글자)·한 줄까지. 비면 `null` — 화면이 팀 소개 첫 줄을 대신 쓴다.
+- **기간**: 켜거나 연장하면 그 시각 + 30일. 끝나기 3일 전에 팀장·매니저에게 `team_recruitment_ending` 을 한 번 보낸다(연장하면 다시).
+- **처음 켠 날**(`startedAt`, 목록 정렬 기준): 연장해도, 끈 지 24시간 안에 다시 켜도 그대로다. 24시간이 지나 켜면 새 모집이다.
+- **켤 수 없음**: 정원 마감 `409 TEAM_FULL`, 가입 닫힘 `409 JOIN_CLOSED`, 보관된 팀 `409 TEAM_NOT_ACTIVE`. 이미 켜져 있으면
+  `409 RECRUITMENT_ALREADY_OPEN`, 켜져 있지 않은데 저장·연장하면 `409 RECRUITMENT_NOT_OPEN`. 팀장·매니저가 아니면 `403 PERMISSION_DENIED`.
+- **자동 종료**: 워커 스캔(10분)이 기간 만료·정원 마감·가입 닫힘·해체를 닫고(`closedReason` = `expired`·`team_full`·`join_closed`·`team_archived`)
+  해체를 뺀 나머지는 팀장·매니저에게 `team_recruitment_closed` 로 알린다. 24시간보다 오래 지난 만료는 조용히 닫는다.
+  `PATCH /teams/:teamId` 로 종목을 바꾸면 그 자리에서 `sport_changed` 로 닫는다. 직접 끄면 `manual`.
+- 켜기·연장·끄기는 `v1_status_change_logs`(`targetType=team_recruitment`)에 남는다.
+
+### 응답 — 팀 목록·상세의 `recruitment`
+
+`GET /teams` 항목과 `GET /teams/:teamId` 에 `recruitment` 가 붙는다. 모집 중이 아니면 `null`.
+
+```json
+{ "positions": ["ALA", "PIVO"], "message": "주말 아침 풋살", "startedAt": "ISO", "endsAt": "ISO" }
+```
+
+`GET /teams/:teamId` 의 `recruitment` 에는 `applicantCount`(이번 모집을 시작한 뒤 들어온 가입 신청 중 대기·승인된 수)가 더 붙는다. 팀 상세의 "팀원 모집 중 · 골키퍼 · N명 지원" 띠가 읽는 숫자이고, 신청자는 드러나지 않는다. 목록 항목에는 없다.
+
+### GET /teams/recruiting (RecruitingTeamsQueryDto)
+
+| Query | 설명 |
+|---|---|
+| `sportId`, `regionId` | 팀 목록과 같다(시/도면 하위 구/군 포함) |
+| `positions` | 쉼표로 여러 개. 그 포지션을 구하는 팀 + 포지션 무관 팀 |
+| `deadline=within_7_days` | 7일 안에 끝나는 모집만 |
+| `sort` | `my_position`(기본: 내 포지션 → 내 지역 → 최근 시작) · `ending_soon` · `recent` |
+| `preferPositions` | 내 주 포지션 코드(쉼표로 종목별 여러 개) — 서버가 사용자 설정을 읽지 않고 호출한 쪽이 넣는다 |
+| `preferRegionId` | `my_position` 에서 내 포지션 다음 순서 |
+| `cursor`, `limit`(1~50, 기본 20) | 커서는 팀 id |
+
+항목은 `GET /teams` 항목과 같은 모양이고 `recruitment.myPositionMatch`(이 팀이 `preferPositions` 중 하나를 콕 집어 구하는가 — 무관 팀은 `false`)가 더 붙는다.
+`pageInfo` 는 `{ nextCursor, hasNext, totalCount }` — `totalCount` 는 조건에 맞는 모집 팀 수(가로 줄 머리의 N).
+
+### GET·POST·PATCH /teams/:teamId/recruitment, POST …/extend, POST …/close
+
+모두 같은 모양을 돌려준다(설정 시트가 그대로 그린다).
+
+```json
+{
+  "teamId": "…", "status": "open | closed",
+  "lockedReason": "TEAM_FULL | JOIN_CLOSED | TEAM_NOT_ACTIVE | null",
+  "positions": ["ALA"], "message": null, "startedAt": "ISO | null", "endsAt": "ISO | null",
+  "closedAt": "ISO | null", "closedReason": "manual | expired | team_full | join_closed | team_archived | sport_changed | null",
+  "positionOptions": [{ "code": "ALA", "label": "아라", "goalkeeper": false }],
+  "pendingJoinApplicationCount": 2
+}
+```
+
+`pendingJoinApplicationCount` 는 지금 기다리는 가입 신청 수다(모집을 보고 들어왔는지는 따지지 않는다).
 
 ## PATCH /teams/:teamId
 
@@ -314,10 +381,13 @@ CAUTION:
 
 - 응답 `{ teamId, viewerCanManageRoster, items: [...] }` — `viewerCanManageRoster` 는 보는 사람이 팀장·매니저인지.
 - 항목: `competitionId · competitionKind(regular_tournament | regular_league | null) · title · status ·
-  scheduledAt · scheduledEndAt · registrationId · registrationStatus · playerCount · rosterDeadlineAt ·
-  rosterEditable · rosterBlockedBy`.
-- 대회·리그를 함께 담는다. **취소(`cancelled`)된 신청은 빼고**, 종료·취소된 대회는 맨 아래(최근에 끝난 순)에
-  둔다. 나머지는 시작이 이른 순.
+  scheduledAt · scheduledEndAt · venue(없으면 null) · registrationId · registrationStatus · playerCount ·
+  rosterDeadlineAt · rosterEditable · rosterBlockedBy`.
+- 대회·리그를 함께 담는다. **취소(`cancelled`)된 신청과 취소된 대회·리그는 빼고**, 끝난 대회·리그는 남긴다(2026-12-19 —
+  전엔 뺐다). 순서는 공개 대회 목록(`tournament-list-query.ts`)과 같은 묶음 순서다 — 진행 중 → 모집 중(접수 마감일이 지난
+  것은 모집 마감) → 준비 중 → 모집 마감 → 종료. 같은 묶음 안에서는 최근 등록 순, 종료 묶음은 최근에 끝난 순이고
+  날짜가 없는 것은 뒤, 마지막은 id. 정원이 찬 대회를 마감으로 치는 공개 목록 규칙은 따르지 않는다(이미 참가한 대회만 담는다).
+  비회원 화면의 `GET /league-matches?teamId=`·`GET /tournaments?teamId=` 도 종료된 것을 남기고 같은 순서로 준다.
 - `rosterEditable`·`rosterBlockedBy` 는 참가 명단 수정 API 와 **같은 판정**(`roster-cleanup.ts` 의
   `rosterBlockReason`)이다 — `closed`(종료·취소·공개 전 대회, 정규 리그 초안은 수정 가능) > `locked`(운영진 잠금) >
   `cancelled`(취소 요청 중) > `deadline`(명단 제출 마감, 운영진 예외가 있으면 통과). 팀장·매니저 기준이며 보는
@@ -343,6 +413,7 @@ CAUTION:
 - `apps/v1_api/src/teams/teams.service.ts`
 - `apps/v1_api/src/teams/team-dissolution*.ts`
 - `apps/v1_api/src/teams/team-invite-link*.ts`
+- `apps/v1_api/src/teams/team-recruitment*.ts`, `apps/v1_api/src/jobs/team-recruitment/`
 - `apps/v1_api/src/tournaments/team-competition-entries.*.ts`
 - `apps/v1_api/src/sports/level-range.ts`
 - `apps/v1_web/src/hooks/use-v1-api.ts`

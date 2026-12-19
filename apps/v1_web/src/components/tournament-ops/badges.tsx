@@ -26,14 +26,17 @@ const TONE_CLASSES: Record<Tone, string> = {
   blue: 'bg-[var(--blue50)] text-[var(--blue700)]',
   // --green700 토큰 없음 — text-green-700는 원래 값 유지, 배경만 토큰화 (전역 규칙 확인 완료)
   green: 'bg-[var(--green50)] text-green-700 dark:text-green-300',
-  amber: 'bg-[var(--tint-orange)] text-[var(--orange700)]',
+  // 반투명 주황은 고른 줄(연파랑 바탕) 위에서 회색으로 합성된다 — onSelected 인 칩만 흰 바탕(다크는 카드 바탕)으로 바꾼다.
+  amber: 'bg-[var(--tint-orange)] text-[var(--orange700)] data-[on-selected=true]:bg-[var(--card-surface)]',
   red: 'bg-[var(--red50)] text-[var(--red700)]',
-  gray: 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
+  gray: 'bg-[var(--surface-soft)] text-[var(--text-body)]',
 };
 
-function Pill({ tone, icon, label }: { tone: Tone; icon: ReactNode; label: string }) {
+/** `onSelected`: 칩이 고른(연파랑) 줄 위에 있다. 바탕을 바꾸는 규칙은 주황 톤에만 있다. */
+function Pill({ tone, icon, label, onSelected = false }: { tone: Tone; icon: ReactNode; label: string; onSelected?: boolean }) {
   return (
     <span
+      data-on-selected={onSelected ? 'true' : undefined}
       className={[
         'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[length:var(--font-size-caption)] font-medium whitespace-nowrap',
         TONE_CLASSES[tone],
@@ -79,10 +82,10 @@ export function BoardCardStateBadge({ state }: { state: BoardCardState }) {
 }
 
 /** 결과 화면 목록 줄의 배지. 보드 카드의 「결과 확정 대기·결과 확정됨」과 같은 색·아이콘이다. */
-export function ResultListBadge({ kind }: { kind: 'pending' | 'confirmed' | 'void' }) {
-  if (kind === 'confirmed') return <Pill tone="green" icon={<CheckCircle2 size={12} aria-hidden="true" />} label="확정됨" />;
-  if (kind === 'void') return <Pill tone="red" icon={<Ban size={12} aria-hidden="true" />} label="결과 무효" />;
-  return <Pill tone="amber" icon={<Hourglass size={12} aria-hidden="true" />} label="확정 대기" />;
+export function ResultListBadge({ kind, onSelected = false }: { kind: 'pending' | 'confirmed' | 'void'; onSelected?: boolean }) {
+  if (kind === 'confirmed') return <Pill tone="green" icon={<CheckCircle2 size={12} aria-hidden="true" />} label="확정됨" onSelected={onSelected} />;
+  if (kind === 'void') return <Pill tone="red" icon={<Ban size={12} aria-hidden="true" />} label="결과 무효" onSelected={onSelected} />;
+  return <Pill tone="amber" icon={<Hourglass size={12} aria-hidden="true" />} label="확정 대기" onSelected={onSelected} />;
 }
 
 const PUBLIC_FIXTURE_STATE: Readonly<Record<string, V1GameState>> = {
@@ -122,9 +125,9 @@ const WARNING_META: Record<V1TournamentOperationsWarningCode, { label: string; t
   LINEUP_NOT_SUBMITTED: { label: WARNING_LABELS.LINEUP_NOT_SUBMITTED, tone: 'red', icon: <Clock size={12} aria-hidden="true" /> },
 };
 
-export function WarningBadge({ code }: { code: V1TournamentOperationsWarningCode }) {
+export function WarningBadge({ code, onSelected = false }: { code: V1TournamentOperationsWarningCode; onSelected?: boolean }) {
   const meta = WARNING_META[code];
-  return <Pill tone={meta.tone} icon={meta.icon} label={meta.label} />;
+  return <Pill tone={meta.tone} icon={meta.icon} label={meta.label} onSelected={onSelected} />;
 }
 
 // ── 스태프 역할 라벨 ───────────────────────────────────────────────────────

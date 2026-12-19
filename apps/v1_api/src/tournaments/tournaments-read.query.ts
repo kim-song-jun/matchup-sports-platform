@@ -1,4 +1,3 @@
-import { TIME_CORRECTION_ROW_FILTER } from '../games/core/event-time-corrections';
 import { Prisma, V1GameSourceType } from '@prisma/client';
 import { SLOT_LABEL_SELECT } from './slots/tournament-slot-label';
 import { PLACE_SELECT } from '../places/place-select';
@@ -120,16 +119,12 @@ export const TOURNAMENT_DETAIL_INCLUDE = {
           awaySlot: { select: SLOT_LABEL_SELECT },
           game: {
             select: {
+              id: true,
               state: true,
               visibilityPolicy: { select: { mode: true } },
               sides: { select: { id: true, sideKey: true } },
-              participants: { select: { id: true, sideId: true, userId: true, displayNameSnapshot: true } },
               currentOfficialRevision: {
                 select: { id: true, state: true, score: true, goalEvents: true, outcomeReason: true, outcomeNote: true, officialAt: true, createdAt: true, updatedAt: true, tournamentResultLineages: { select: { note: true } } },
-              },
-              events: {
-                where: { OR: [{ type: { in: ['GOAL', 'OWN_GOAL'] } }, { reversesEventId: { not: null } }, TIME_CORRECTION_ROW_FILTER] },
-                select: { id: true, type: true, sideId: true, participantId: true, clockMs: true, reversesEventId: true, payload: true, sequence: true, correctsEventId: true },
               },
             },
           },

@@ -11,7 +11,7 @@ import { courtKindForSport } from '@/components/lineup/pitch-lines';
 import type { FormationSlot } from '@/components/lineup/formation-slots';
 import { useV1SaveTacticsBoard, useV1TacticsBoard, useV1TeamMembers } from '@/hooks/use-v1-api';
 import { V1ApiError } from '@/lib/api-client';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import {
   OFF_COURT_PATCH,
   applyFormation,
@@ -108,6 +108,8 @@ export function TacticsBoardClient({ teamId, gameId }: { teamId: string; gameId:
         setError('다른 팀장·매니저가 먼저 저장했어요. 새로고침해서 최신 배치를 불러온 뒤 다시 저장해 주세요.');
         return;
       }
+      // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주고, 편집한 배치는 그대로 둔다.
+      if (isGloballyHandledError(caught)) return;
       setError(extractErrorMessage(caught, '전술을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     }
   }

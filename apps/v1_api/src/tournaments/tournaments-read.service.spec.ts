@@ -245,6 +245,8 @@ describe('TournamentsReadService', () => {
       findMany: jest.Mock;
     };
     v1TeamMatch: { findMany: jest.Mock };
+    v1GameParticipant: { findMany: jest.Mock };
+    v1GameEvent: { findMany: jest.Mock };
     v1GameOperationFlag: {
       findUnique: jest.Mock;
     };
@@ -273,6 +275,8 @@ describe('TournamentsReadService', () => {
         findMany: jest.fn().mockResolvedValue([]),
       },
       v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]) },
+      v1GameParticipant: { findMany: jest.fn().mockResolvedValue([]) },
+      v1GameEvent: { findMany: jest.fn().mockResolvedValue([]) },
       // PUBLIC_LIVE 켜짐 - 이 스펙의 대진은 전부 `visibilityPolicy.mode = 'LIVE'` 다.
       // 꺼진 값을 줘도 확정 결과는 `official_only` 로 남지만, 진행 중 점수를 보는
       // 케이스가 갈리므로 실제 운영 기본값(켜짐)으로 고정한다.
@@ -1359,7 +1363,7 @@ describe('TournamentsReadService', () => {
   describe('getOverallStandings', () => {
     const tournamentId = 'tournament-1';
 
-    it.each(['in_progress', 'open'])('정규 리그 %s 순위 로고가 참가팀 신원 공개 게이트를 따른다', async (status) => {
+    it.each(['in_progress', 'closed', 'draft', 'open'])('정규 리그 %s 순위 로고가 참가팀 신원 공개 게이트를 따른다', async (status) => {
       prisma.v1Tournament.findFirst
         .mockResolvedValueOnce({ id: tournamentId, kind: 'regular_league', status })
         .mockResolvedValueOnce({ id: tournamentId, title: '리그', registrations: [
@@ -1367,13 +1371,11 @@ describe('TournamentsReadService', () => {
           { id: 'reg-2', teamId: 'team-2', team: { name: 'FC 부산', profile: null } },
         ] });
       const result = await service.getOverallStandings(tournamentId);
-      expect(result.standings).toHaveLength(2);
-      if (status === 'open') {
-        expect(result.standings).toEqual(expect.arrayContaining([
-          expect.objectContaining({ registrationId: 'reg-1', teamId: null, teamName: null, teamLogoUrl: null }),
-          expect.objectContaining({ registrationId: 'reg-2', teamId: null, teamName: null, teamLogoUrl: null }),
-        ]));
+      if (status === 'open' || status === 'draft') {
+        // 접수 전(초안)·접수 중에는 이름 없는 줄도 내려주지 않는다 — 참가팀 수·구성이 공개 화면에 드러나지 않는다.
+        expect(result.standings).toEqual([]);
       } else {
+        expect(result.standings).toHaveLength(2);
         expect(result.standings).toEqual(expect.arrayContaining([
           expect.objectContaining({ teamId: 'team-1', teamName: 'FC 서울', teamLogoUrl: '/uploads/teams/seoul.webp' }),
           expect.objectContaining({ teamId: 'team-2', teamName: 'FC 부산', teamLogoUrl: null }),
@@ -1487,6 +1489,182 @@ describe('TournamentsReadService', () => {
       expect(serialized).not.toContain('realName');
       expect(serialized).not.toContain('birthDate');
       expect(serialized).not.toContain('phone');
+    });
+  });
+
+  describe('get — slimmer batched participant/event hydration', () => {
+    it('skips participant/event queries for SCHEDULED games and hydrates needed games in single batched findMany calls', async () => {
+      const row = fullTournamentRow({
+        status: 'closed',
+        tournamentMatchDetails: [
+          {
+            tournamentId: 'tournament-1',
+            teamMatchId: 'fx-scheduled',
+            groupId: null,
+            round: 'quarter',
+            fixtureNumber: 1,
+            legNumber: 1,
+            parentTeamMatchId: null,
+            homeRegistrationId: 'reg-1',
+            awayRegistrationId: 'reg-2',
+            homeRegistration: { team: { id: 'team-1', name: 'FC 서울' } },
+            awayRegistration: { team: { id: 'team-2', name: '부산 아이파크' } },
+            createdAt: new Date('2026-06-01T00:00:00Z'),
+            updatedAt: new Date('2026-06-01T00:00:00Z'),
+            teamMatch: {
+              deletedAt: null,
+              startAt: null,
+              updatedAt: new Date('2026-06-01T00:00:00Z'),
+              fieldId: null,
+              placeName: null,
+              status: 'scheduled',
+              competitionConfigVersionId: 'config-1',
+              videos: [],
+              game: {
+                id: 'game-scheduled',
+                sourceType: 'TEAM_MATCH',
+                visibilityPolicy: { mode: 'LIVE' },
+                state: 'SCHEDULED',
+                sides: [],
+                currentOfficialRevision: null,
+              },
+            },
+          },
+          {
+            tournamentId: 'tournament-1',
+            teamMatchId: 'fx-goal-snapshot',
+            groupId: null,
+            round: 'quarter',
+            fixtureNumber: 2,
+            legNumber: 1,
+            parentTeamMatchId: null,
+            homeRegistrationId: 'reg-1',
+            awayRegistrationId: 'reg-2',
+            homeRegistration: { team: { id: 'team-1', name: 'FC 서울' } },
+            awayRegistration: { team: { id: 'team-2', name: '부산 아이파크' } },
+            createdAt: new Date('2026-06-01T00:00:00Z'),
+            updatedAt: new Date('2026-06-01T00:00:00Z'),
+            teamMatch: {
+              deletedAt: null,
+              startAt: null,
+              updatedAt: new Date('2026-06-01T00:00:00Z'),
+              fieldId: null,
+              placeName: null,
+              status: 'completed',
+              competitionConfigVersionId: 'config-1',
+              videos: [],
+              game: {
+                id: 'game-snapshot',
+                sourceType: 'TEAM_MATCH',
+                visibilityPolicy: { mode: 'LIVE' },
+                state: 'ENDED',
+                sides: [
+                  { id: 's-h', sideKey: 'HOME' },
+                  { id: 's-a', sideKey: 'AWAY' },
+                ],
+                currentOfficialRevision: {
+                  id: 'rev-snap',
+                  state: 'OFFICIAL',
+                  score: { home: 1, away: 0 },
+                  goalEvents: [
+                    { id: 'ge-1', sideId: 's-h', participantId: 'part-1', minute: 14, period: 1, ownGoal: false, playerNameSnapshot: null },
+                  ],
+                  tournamentResultLineages: [],
+                  officialAt: new Date('2026-07-01T17:30:00Z'),
+                  createdAt: new Date('2026-07-01T17:30:00Z'),
+                  updatedAt: new Date('2026-07-01T17:30:00Z'),
+                },
+              },
+            },
+          },
+          {
+            tournamentId: 'tournament-1',
+            teamMatchId: 'fx-legacy',
+            groupId: null,
+            round: 'semi',
+            fixtureNumber: 3,
+            legNumber: 1,
+            parentTeamMatchId: null,
+            homeRegistrationId: 'reg-1',
+            awayRegistrationId: 'reg-2',
+            homeRegistration: { team: { id: 'team-1', name: 'FC 서울' } },
+            awayRegistration: { team: { id: 'team-2', name: '부산 아이파크' } },
+            createdAt: new Date('2026-06-01T00:00:00Z'),
+            updatedAt: new Date('2026-06-01T00:00:00Z'),
+            teamMatch: {
+              deletedAt: null,
+              startAt: null,
+              updatedAt: new Date('2026-06-01T00:00:00Z'),
+              fieldId: null,
+              placeName: null,
+              status: 'completed',
+              competitionConfigVersionId: 'config-1',
+              videos: [],
+              game: {
+                id: 'game-legacy',
+                sourceType: 'TEAM_MATCH',
+                visibilityPolicy: { mode: 'LIVE' },
+                state: 'ENDED',
+                sides: [
+                  { id: 's-h2', sideKey: 'HOME' },
+                  { id: 's-a2', sideKey: 'AWAY' },
+                ],
+                currentOfficialRevision: {
+                  id: 'rev-leg',
+                  state: 'OFFICIAL',
+                  score: { home: 0, away: 1 },
+                  goalEvents: null,
+                  tournamentResultLineages: [],
+                  officialAt: new Date('2026-07-01T18:30:00Z'),
+                  createdAt: new Date('2026-07-01T18:30:00Z'),
+                  updatedAt: new Date('2026-07-01T18:30:00Z'),
+                },
+              },
+            },
+          },
+        ],
+      });
+      prisma.v1Tournament.findFirst.mockResolvedValue(row);
+      prisma.v1GameParticipant.findMany.mockResolvedValue([
+        { id: 'part-1', gameId: 'game-snapshot', sideId: 's-h', userId: 'u-1', displayNameSnapshot: '김스냅' },
+        { id: 'part-2', gameId: 'game-legacy', sideId: 's-a2', userId: 'u-2', displayNameSnapshot: '이레거시' },
+      ]);
+      prisma.v1GameEvent.findMany.mockResolvedValue([
+        {
+          id: 'ev-leg-1',
+          gameId: 'game-legacy',
+          type: 'GOAL',
+          sideId: 's-a2',
+          participantId: 'part-2',
+          clockMs: 600_000,
+          reversesEventId: null,
+          payload: null,
+          sequence: 1,
+          correctsEventId: null,
+        },
+      ]);
+
+      const result = await service.get('tournament-1');
+
+      expect(prisma.v1GameParticipant.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.v1GameParticipant.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { gameId: { in: ['game-snapshot', 'game-legacy'] } },
+        }),
+      );
+      expect(prisma.v1GameEvent.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.v1GameEvent.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ gameId: { in: ['game-legacy'] } }),
+        }),
+      );
+      expect(result.fixtures.find((f) => f.id === 'fx-scheduled')?.result).toBeNull();
+      expect(result.fixtures.find((f) => f.id === 'fx-goal-snapshot')?.result?.goals).toEqual([
+        { id: 'ge-1', team: 'home', playerId: 'part-1', playerName: '김스냅', playerUserId: null, minute: 14 },
+      ]);
+      expect(result.fixtures.find((f) => f.id === 'fx-legacy')?.result?.goals).toEqual([
+        { id: 'ev-leg-1', team: 'away', playerId: 'part-2', playerName: '이레거시', playerUserId: null, minute: 10 },
+      ]);
     });
   });
 });

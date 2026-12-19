@@ -40,7 +40,7 @@ export function LeagueCoverImageControl({ leagueId, sportCode, coverImageUrl, li
     });
   }
 
-  return <section aria-labelledby={headingId} className="mb-6">
+  return <section aria-labelledby={headingId} className="mb-6 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5">
     <SectionTitle title="리그 이미지" id={headingId} compact />
     <p className="tm-text-caption mt-2 text-[var(--text-muted)]">파일을 고르면 업로드 후 바로 저장돼요.</p>
     <TeamMatchImagesField

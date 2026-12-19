@@ -237,6 +237,22 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
     expect((await countRecentPlayedByTeam(prisma, [teamA], recentThreeMonthsSince(now))).get(teamA) ?? 0).toBe(0);
   });
 
+  it('팀 선수 기록(GET /teams/:id/player-records): 팀원만 보고, 팀 전적과 같은 공개 경기만 세며 구분·시즌 필터를 따른다', async () => {
+    await get(`/teams/${teamA}/player-records`).expect(401);
+    await get(`/teams/${teamA}/player-records`, ownerB).expect(403);
+
+    type PlayerRecords = { players: Array<{ userId: string; appearances: number; goals: number; yellowCards: number }>; hiddenPlayerCount: number };
+    const all = (await get(`/teams/${teamA}/player-records`, ownerA).expect(200)).body.data as PlayerRecords;
+    expect(all.hiddenPlayerCount).toBe(0);
+    expect(all.players).toEqual([expect.objectContaining({ userId: player, appearances: PUBLIC.length, goals: PUBLIC.length, yellowCards: 0 })]);
+
+    const league = (await get(`/teams/${teamA}/player-records?type=league`, player).expect(200)).body.data as PlayerRecords;
+    expect(league.players[0]).toEqual(expect.objectContaining({ appearances: 1, goals: 1 }));
+    // 공개 경기는 모두 2025 년 경기다.
+    const season2026 = (await get(`/teams/${teamA}/player-records?season=2026`, player).expect(200)).body.data as PlayerRecords;
+    expect(season2026.players).toEqual([]);
+  });
+
   it('개인 기록·공개 프로필: 기록·수상·카드·최근 활동·공개 출전 수는 공개 경기만, 본인 활동 수는 비공개 리그까지', async () => {
     const records = (await get(`/users/${player}/records`).expect(200)).body.data as {
       items: Array<{ gameId: string }>; tournamentAwards: Array<{ tournamentId: string }>;
@@ -261,6 +277,19 @@ describe('삭제·보류·비공개 대회·리그 경기의 표면 노출 (comp
       expect([key, (await get(`/team-matches/${played[key].teamMatchId}/record`)).status]).toEqual([key, expected]);
       expect([key, (await get(`/team-matches/${played[key].teamMatchId}/record`, adminUserId)).status]).toEqual([key, 200]);
     }
+  });
+
+  it('공개 일정·상세(GET /tournaments/:id/schedule, /tournaments/:id): 보류·삭제·비공개 리그는 404, 공개 리그는 200 이고 그 경기가 실린다', async () => {
+    for (const key of ['leagueLive', 'leagueDeleted', 'leagueHeld', 'leaguePrivate'] as const) {
+      const id = competitionOf[key].leagueId!;
+      const expected = key === 'leagueLive' ? 200 : 404;
+      expect([key, (await get(`/tournaments/${id}/schedule?limit=100`)).status]).toEqual([key, expected]);
+      expect([key, (await get(`/tournaments/${id}`)).status]).toEqual([key, expected]);
+    }
+    const data = (await get(`/tournaments/${competitionOf.leagueLive.leagueId}/schedule?limit=100`).expect(200)).body.data;
+    expect(data).toMatchObject({ bracketPublished: true, unscheduled: [] });
+    expect(data.items.map((item: { fixtureId: string }) => item.fixtureId)).toEqual(
+      expect.arrayContaining([played.leagueLive.teamMatchId, current.leagueLive.teamMatchId]));
   });
 
   it('공개 대회 선수 기록(GET /tournaments/:id/player-records): 삭제된 대회는 404, 공개 대회는 200', async () => {

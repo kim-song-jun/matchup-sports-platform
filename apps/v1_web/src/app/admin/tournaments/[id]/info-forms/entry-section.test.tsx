@@ -298,6 +298,26 @@ describe('참가 섹션 시트', () => {
     expect(backend.state.patches).toEqual([]);
   });
 
+  it('6팀 대진이 이미 있으면 팀 수 칸이 잠긴다', () => {
+    const view = renderInfoSheet(entrySection, start({ format: 'knockout', teamCount: 6, sixTeamBracket: { rounds: [], bye: null, manual: false, winners: [], needsReview: false } as unknown as V1Tournament['sixTeamBracket'] }));
+
+    expect(view.inSheet().getByLabelText('팀 수')).toBeDisabled();
+  });
+
+  it.each([
+    ['은행명만 입력하면', { '은행명': '국민은행' }],
+    ['은행명·계좌번호만 입력하면', { '은행명': '국민은행', '계좌번호': '111-222' }],
+  ])('유료 대회에서 계좌 일부만 채우면(%s) 칸 아래에 알리고 요청하지 않는다', (_label, values) => {
+    const backend = start({ entryFee: 30000 });
+    const view = renderInfoSheet(entrySection, backend);
+
+    for (const [label, value] of Object.entries(values)) type(view, label, value);
+    view.save();
+
+    expect(view.inSheet().getByRole('alert')).toHaveTextContent('정산 계좌는 은행명·계좌번호·예금주를 모두 입력해 주세요.');
+    expect(backend.state.patches).toEqual([]);
+  });
+
   it('딥링크가 가리킨 정산 계좌 칸에 초점을 둔 채 열린다', () => {
     const view = renderInfoSheet(entrySection, start({ entryFee: 30000 }), { focusField: 'bankAccount' });
 

@@ -7,6 +7,7 @@ import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { Card, EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { TournamentFlowSection } from '@/components/tournaments/tournament-flow-section';
+import { ScoreboardEntry } from '@/components/scoreboard/scoreboard-entry';
 import { FormattedText } from '@/components/v1-ui/formatted-text';
 import { BlockedAction } from '@/components/v1-ui/blocked-action';
 import { TournamentCampaignMedia } from '@/components/tournaments/tournament-campaign-media';
@@ -30,8 +31,6 @@ import { compareTournamentGroupNames } from '@/lib/tournament-display-order';
 import { splitPrizeSegments, parsePrizeRows } from '@/lib/prize-breakdown';
 import { TournamentPrizeList } from '@/components/tournaments/tournament-prize-list';
 import { leagueSideLabel } from '@/lib/league-fixture-meta';
-import { TournamentBracket, groupFixturesByRound } from '@/components/tournaments/tournament-bracket';
-import { SixTeamBracket } from '@/components/tournaments/six-team-bracket';
 import { LeagueFixtureCard } from '@/components/tournaments/league-fixture-card';
 import {
   CompetitionFixtureCard,
@@ -52,7 +51,8 @@ import { TournamentInquirySection } from '@/components/tournaments/tournament-in
 import { getTournamentAnnouncementCategoryLabel } from '@/components/tournaments/tournament-announcement-category';
 import { fixtureStatusLabel } from '@/components/public-game-records/format';
 import { competitionFormatLabel, competitionNounOf, isLeagueCompetition } from '@/lib/competition-kind';
-import { bracketTrackLabel, orderedBracketTracks } from '@/lib/bracket-track';
+import { isLeagueFixtureCancelled } from '@/lib/competition-status';
+import { bracketTrackLabel, orderedBracketTracks, sortByBracketTrackOrder } from '@/lib/bracket-track';
 import {
   formatTournamentDateShort,
   formatTournamentDateTimeShort,
@@ -60,6 +60,7 @@ import {
   formatTournamentDateRangeWithTime,
   formatTournamentDateTimeLong,
   formatMonthDay,
+  formatAmountNumber,
   formatEntryFee,
 } from '@/lib/date-utils';
 import {
@@ -247,6 +248,18 @@ function getCompletedTrackChampions(tournament: V1TournamentDetail) {
 export function getPrizeBreakdownChips(prizeBreakdown: string | null): string[] {
   if (!prizeBreakdown) return [];
   return splitPrizeSegments(prizeBreakdown);
+}
+
+function resolveAwardSetTitle(
+  bracketTrack: string,
+  stagePlan?: V1TournamentDetail['stagePlan'],
+): string {
+  const trackLabel = bracketTrackLabel(bracketTrack, stagePlan);
+  if (trackLabel) return `${trackLabel} 시상`;
+  if (bracketTrack && !bracketTrack.startsWith('stage:') && bracketTrack !== 'overall') {
+    return `${bracketTrack} 시상`;
+  }
+  return '결선 시상';
 }
 
 function CapacityProgressBar({
@@ -533,7 +546,7 @@ export function isTournamentEntryLive(tournament: V1TournamentDetail, today: str
   if (tournament.status !== 'in_progress') return false;
   if (tournament.kind !== 'regular_league') return true;
   return tournament.leagueFixtures.some((fixture) => {
-    if (fixture.status === 'cancelled' || fixture.gameState === 'CANCELLED') return false;
+    if (isLeagueFixtureCancelled(fixture)) return false;
     const startAt = new Date(fixture.startAt);
     return Number.isFinite(startAt.getTime()) && toKstDateString(startAt) === today;
   });
@@ -770,7 +783,35 @@ export function TournamentDetailView({
   const prizeText = tournament.prizeSummary?.trim() ?? '';
   const genderCategoryLabel = getGenderCategoryLabel(tournament.genderCategory);
   const genderQuotaLabel = getGenderQuotaLabel(tournament);
-  const hasPrize = prizeText.length > 0;
+  // 저장된 행은 공용 파서로 읽고, 화면에서만 같은 시상의 상품을 묶는다.
+  const prizeRows = parsePrizeRows(tournament.prizeBreakdown ?? '');
+  const prizePoolAmount =
+    typeof tournament.prizePool === 'number' && tournament.prizePool > 0 ? tournament.prizePool : null;
+  const hasPool = prizePoolAmount !== null;
+  const rawAwardSets = tournament.awardSets ?? [];
+  const fallbackTrackRank = (track: string) => (track === 'upper' ? 0 : track === 'lower' ? 1 : 2);
+  const orderedAwardSets =
+    orderedBracketTracks(tournament.groups).length > 0
+      ? sortByBracketTrackOrder(rawAwardSets, tournament.groups, (set) => set.bracketTrack)
+      : [...rawAwardSets].sort((a, b) => fallbackTrackRank(a.bracketTrack) - fallbackTrackRank(b.bracketTrack));
+  const awardSetEntries = orderedAwardSets
+    .map((set) => ({
+      bracketTrack: set.bracketTrack,
+      title: resolveAwardSetTitle(set.bracketTrack, tournament.stagePlan),
+      summary: set.prizeSummary?.trim() ?? '',
+      poolAmount: typeof set.prizePool === 'number' && set.prizePool > 0 ? set.prizePool : null,
+      rows: parsePrizeRows(set.prizeBreakdown ?? ''),
+    }))
+    .filter((entry) => entry.poolAmount !== null || entry.summary.length > 0 || entry.rows.length > 0);
+  const hasPrize =
+    prizeText.length > 0 || prizeRows.length > 0 || hasPool || awardSetEntries.length > 0;
+  const prizeHeadline = prizeText
+    ? prizeText
+    : prizePoolAmount !== null
+      ? `총 상금 ${formatAmountNumber(prizePoolAmount)}원`
+      : awardSetEntries.length > 0 && prizeRows.length === 0
+        ? '결선별 상금 · 시상'
+        : '상금 · 시상 안내';
   const hasActiveRegistration =
     myRegistration !== null && myRegistration.status !== 'cancelled';
   const entryInAside = isDesktop && !isCompleted && hasActiveRegistration;
@@ -831,8 +872,6 @@ export function TournamentDetailView({
   const bracketCtaLabel = getBracketEntryCtaLabel(tournament.status, isLeagueMirror, isEntryLive);
 
   /* ── Prize card — rendered in left column just after metric strip ── */
-  // 저장된 행은 공용 파서로 읽고, 화면에서만 같은 시상의 상품을 묶는다.
-  const prizeRows = parsePrizeRows(tournament.prizeBreakdown ?? '');
   const prizeCard = hasPrize ? (
     <section aria-label="상품 및 상금 안내" style={{ marginTop: 16 }}>
       <Card pad={20} style={{ background: 'var(--orange50)' }}>
@@ -846,13 +885,52 @@ export function TournamentDetailView({
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="tm-text-caption" style={{ color: 'var(--grey700)', fontWeight: 700 }}>상품 및 상금</div>
             <div className="tm-text-body-lg" style={{ marginTop: 4, color: 'var(--orange700)', fontWeight: 800, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>
-              {prizeText}
+              {prizeHeadline}
             </div>
           </div>
         </div>
         {prizeRows.length > 0 && (
           <div style={{ marginTop: 20 }}>
             <TournamentPrizeList rows={prizeRows} />
+          </div>
+        )}
+        {awardSetEntries.length > 0 && (
+          <div
+            className="tm-on-tint"
+            style={{
+              marginTop: 16,
+              paddingTop: 16,
+              borderTop: '1px solid var(--tint-orange-border)',
+              display: 'grid',
+              gap: 16,
+            }}
+          >
+            {awardSetEntries.map((entry, index) => (
+              <section
+                key={entry.bracketTrack}
+                aria-label={entry.title}
+                style={index > 0 ? { borderTop: '1px solid var(--tint-orange-border)', paddingTop: 16 } : undefined}
+              >
+                <h3 className="tm-text-label" style={{ margin: 0, color: 'var(--text-strong)', fontWeight: 700 }}>
+                  {entry.title}
+                </h3>
+                {entry.poolAmount !== null && (
+                  <div className="tm-text-body-sm" style={{ marginTop: 4, color: 'var(--orange700)', fontWeight: 700 }}>
+                    총 상금 {formatAmountNumber(entry.poolAmount)}원
+                  </div>
+                )}
+                {entry.summary && (
+                  <p className="tm-text-caption" style={{ margin: '4px 0 0', color: 'var(--grey700)', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                    {entry.summary}
+                  </p>
+                )}
+                {entry.rows.length > 0 && (
+                  <div style={{ marginTop: 12 }}>
+                    <TournamentPrizeList rows={entry.rows} />
+                  </div>
+                )}
+              </section>
+            ))}
           </div>
         )}
         {tournament.status === 'completed' && (
@@ -1007,18 +1085,18 @@ export function TournamentDetailView({
             })()}
           </div>
           ) : null}
-          {/* 일정·참가비 (모바일 전용 — 데스크탑은 우측 레일) */}
           <div className="tm-hide-desktop">
             <InfoRow label="일정" value={scheduleLabel(tournament)} />
-            <ScheduleNoticeCaption kind={tournament.kind} style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
-            {showsEntryFee ? <InfoRow label="참가비" value={formatEntryFee(tournament.entryFee)} /> : null}
+            <ScheduleNoticeCaption style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
           </div>
-          {/* 항상 표시 */}
+          {tournament.venue ? <InfoRow label="장소" value={tournament.venue} /> : null}
+          {showsEntryFee ? (
+            <div className="tm-hide-desktop">
+              <InfoRow label="참가비" value={formatEntryFee(tournament.entryFee)} />
+            </div>
+          ) : null}
           {tournament.registrationDeadlineAt ? (
             <InfoRow label="신청 마감" value={formatTournamentDateTimeLong(tournament.registrationDeadlineAt)} />
-          ) : null}
-          {tournament.venue ? (
-            <InfoRow label="장소" value={tournament.venue} />
           ) : null}
           <InfoRow
             label="선수단 규모"
@@ -1030,6 +1108,12 @@ export function TournamentDetailView({
           ) : null}
         </Card>
       </section>
+
+      {isOpen && !isLeagueCompetition(tournament) && tournament.fixtures.length > 0 ? (
+        <Link href={`/tournaments/${tournament.id}/bracket`} className="tm-text-label tm-pressable">
+          대진표 보기
+        </Link>
+      ) : null}
 
       {/* ── Prize card — shown HIGH in left column, right after metric strip ── */}
       {prizeCard}
@@ -1077,15 +1161,17 @@ export function TournamentDetailView({
         tournamentId={tournament.id}
         status={tournament.status}
         fixtures={tournament.fixtures}
+        showFixtureResults={isLeagueCompetition(tournament)}
         hasAnnouncements={hasAnnouncements}
         sponsorCount={tournament.sponsors.length}
         announcements={allAnnouncements}
       />
 
-      {/* ── Section 3 + 4: Format-aware fixtures / standings (non-bracket portions) ── */}
-      <div id="tournament-results">
-        <FormatLeftSections tournament={tournament} />
-      </div>
+      {isLeagueCompetition(tournament) && (
+        <div id="tournament-results">
+          <LeagueSections tournament={tournament} />
+        </div>
+      )}
 
       <TournamentInquirySection tournamentId={tournament.id} tournamentTitle={tournament.title} targetLabel={isLeagueMirror ? '리그' : '대회'} />
     </>
@@ -1131,7 +1217,7 @@ export function TournamentDetailView({
         </div>
         <Card pad={0}>
           <InfoRow label="일정" value={scheduleLabel(tournament)} />
-          <ScheduleNoticeCaption kind={tournament.kind} style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
+          <ScheduleNoticeCaption style={{ padding: '12px 16px 16px', marginTop: 0, borderBottom: '1px solid var(--grey100)' }} />
           <InfoRow
             label="참가팀"
             value={
@@ -1367,7 +1453,7 @@ export function TournamentDetailView({
             {scheduleLabel(tournament)}
           </span>
         </div>
-        <ScheduleNoticeCaption kind={tournament.kind} style={{ marginTop: 0 }} />
+        <ScheduleNoticeCaption style={{ marginTop: 0 }} />
         {showsCapacity ? (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>정원</span>
@@ -1408,6 +1494,7 @@ export function TournamentDetailView({
         <span style={{ flex: 1, fontSize: 'var(--font-size-body-lg)', fontWeight: 800, color: '#fff', letterSpacing: '-0.01em' }}>{bracketCtaLabel}</span>
         <ChevronRight size={17} strokeWidth={2.5} style={{ color: 'rgba(255,255,255,0.65)', flexShrink: 0 }} aria-hidden="true" />
       </Link>
+      <ScoreboardEntry tournament={tournament} />
       {nextLeagueInvite}
       {previousSeasonRail}
       {/* Key facts */}
@@ -1416,7 +1503,7 @@ export function TournamentDetailView({
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>일정</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{scheduleLabel(tournament)}</span>
         </div>
-        <ScheduleNoticeCaption kind={tournament.kind} style={{ marginTop: 0 }} />
+        <ScheduleNoticeCaption style={{ marginTop: 0 }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>
             {showsCapacity ? '정원' : '참가팀'}
@@ -1463,6 +1550,7 @@ export function TournamentDetailView({
         <span style={{ flex: 1, fontSize: 'var(--font-size-body-lg)', fontWeight: 800, color: 'var(--text-strong)', letterSpacing: '-0.01em' }}>{bracketCtaLabel}</span>
         <ChevronRight size={17} strokeWidth={2.5} style={{ color: 'var(--text-caption)', flexShrink: 0 }} aria-hidden="true" />
       </Link>
+      <ScoreboardEntry tournament={tournament} />
       {nextLeagueInvite}
       {previousSeasonRail}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1470,7 +1558,7 @@ export function TournamentDetailView({
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>일정</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{scheduleLabel(tournament)}</span>
         </div>
-        <ScheduleNoticeCaption kind={tournament.kind} style={{ marginTop: 0 }} />
+        <ScheduleNoticeCaption style={{ marginTop: 0 }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>{showsCapacity ? '정원' : '참가팀'}</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{showsCapacity ? `${reservedTeamCount}/${teamCapacity}팀` : `${tournament.confirmedCount}팀`}</span>
@@ -1504,7 +1592,7 @@ export function TournamentDetailView({
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>일정</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{scheduleLabel(tournament)}</span>
         </div>
-        <ScheduleNoticeCaption kind={tournament.kind} style={{ marginTop: 0 }} />
+        <ScheduleNoticeCaption style={{ marginTop: 0 }} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="tm-text-caption" style={{ color: 'var(--text-caption)' }}>{showsCapacity ? '정원' : '참가팀'}</span>
           <span className="tm-text-caption" style={{ color: 'var(--text-strong)', fontWeight: 500 }}>{showsCapacity ? `${reservedTeamCount}/${teamCapacity}팀` : `${tournament.confirmedCount}팀`}</span>
@@ -1547,6 +1635,7 @@ export function TournamentDetailView({
           className="tm-tournament-detail-entry tm-hide-desktop"
         >
           <BracketEntryCtaButton tournament={tournament} isLive={isEntryLive} />
+          <ScoreboardEntry tournament={tournament} />
         </div>
       ) : null}
 
@@ -1567,13 +1656,6 @@ export function TournamentDetailView({
           </div></div>
         ) : null}
 
-        {/* Bracket 진입 카드와 참가 전 확인 사항 — completed는 leftContent(액션 리스트·아코디언)로 이전.
-            예전엔 여기 그리드 맨 끝에 in_progress 전용 "대회가 진행 중이에요" 카드
-            (TournamentStatusEntryCard)가 하나 더 있었는데, leftContent 맨 끝의 새
-            통합 하단 CTA(§A-5)와 목적지·문구가 완전히 겹쳐(둘 다 /bracket) 제거했다 —
-            남겨두면 in_progress 페이지 하나에 같은 의미의 CTA가 3개(옛 topCTA는 이미
-            제거, 이 카드, 새 하단 CTA) 쌓이는 상황이었다. */}
-        {!isCompleted && <BracketSection tournament={tournament} />}
         {!isCompleted && (
           <TournamentPreParticipationNotice hasCustomRefundPolicy={Boolean(tournament.refundPolicyText)} isFreeEntry={tournament.entryFee === 0} />
         )}
@@ -1799,53 +1881,6 @@ function TournamentPreParticipationNotice({ hasCustomRefundPolicy, isFreeEntry }
 }
 
 /**
- * 순위표가 상세에서 빠졌다는 안내 + /bracket 바로가기 — §A-1(조별 순위 섹션을 상세에서
- * 제거하고 /bracket으로 일원화)로 비워진 자리를 채우는 요소. 그냥 지우고 빈 공간을
- * 남기지 않기 위해(규칙 5), 원래 순위표가 있던 그 위치에 그대로 둔다. 순위표만 옮기고
- * 일정/대진 카드는 그대로 두는 이유는 오너 발화("조별순위는 /bracket 에서만")가
- * 순위표 한정이고, 참가자가 자기 경기 시간을 확인하는 일정 카드는 상세에서도 계속
- * 바로 봐야 하기 때문이다.
- */
-function StandingsMovedNotice({ tournamentId }: { tournamentId: string }) {
-  return (
-    <section aria-label="순위표 안내" style={{ marginTop: 24 }}>
-      <Link
-        href={`/tournaments/${tournamentId}/bracket`}
-        className="tm-pressable tm-on-tint"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          padding: '16px 16px',
-          background: 'var(--grey50)',
-          borderRadius: 'var(--radius-field)',
-          textDecoration: 'none',
-        }}
-      >
-        <span
-          aria-hidden="true"
-          // 2026-08-11: 카드 배경(--surface)과 아이콘 배지 배경이 같은 토큰이라 트로피
-          // 아이콘 뒤 원형 배지가 통째로 사라져 보였다 — 바로 위 "대회 현황"
-          // 리스트(PostEventActionList, tournament-venue-retention-sections.tsx)의
-          // 동일 아이콘 배지 관례(무채색 --grey100 + --text-strong 아이콘, 순수
-          // 내비게이션이라 색 의미 없음)와 맞춘다.
-          style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--grey100)' }}
-        >
-          <Trophy size={18} color="var(--text-strong)" strokeWidth={2} />
-        </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="tm-text-label" style={{ color: 'var(--text-strong)' }}>실시간 순위표는 대진표에서 확인하세요</div>
-          <div className="tm-text-caption" style={{ color: 'var(--text-caption)', marginTop: 2 }}>
-            조별 순위와 결선 진행 상황을 한 곳에서 볼 수 있어요.
-          </div>
-        </div>
-        <ChevronRight size={16} strokeWidth={2.4} style={{ color: 'var(--text-caption)', flexShrink: 0 }} aria-hidden="true" />
-      </Link>
-    </section>
-  );
-}
-
-/**
  * Task 11: 리그 대회 공개 상세의 통합 순위표 — `GET /tournaments/:id/standings/overall`을
  * 직접 조회한다. 도메인 훅 파일(`hooks/use-v1-api.ts`)은 이 태스크의 배정 파일이 아니라서
  * 여기서 `v1Get`을 인라인으로 호출한다(Task 10이 그 파일에 전용 react-query 훅을 추가하면
@@ -1919,7 +1954,7 @@ function LeagueStandingsSection({
 /**
  * 정규 리그 시즌 화면의 좌측 섹션 — 통합 순위 + 일정.
  *
- * `FormatLeftSections` 안의 분기로 두지 않고 컴포넌트로 뺀 이유는 **훅 때문**이다. 순위
+ * 정규 리그 상세 본문에서 사용하는 일정·순위 섹션이다. 순위
  * 조회를 두 소비처(순위표·일정의 팀 이름)가 함께 써야 하는데, 분기 안에서 훅을 부르면
  * 조건부 호출이 된다.
  */
@@ -1985,112 +2020,6 @@ function LeagueSections({ tournament }: { tournament: V1TournamentDetail }) {
         </section>
       )}
     </>
-  );
-}
-
-/* ── FormatLeftSections —
- * Renders group fixtures but NOT the bracket and NOT standings (TARGET §A-1: 순위표는
- * /bracket으로 일원화되어 StandingsMovedNotice로 대체됐다 — GroupStandingsTable/
- * StandingRow/GoalDiff는 이 파일 어디에서도 더 쓰이지 않아 완전히 삭제했다).
- * The bracket is extracted to BracketSection (full-width bleed).
- */
-function FormatLeftSections({ tournament }: { tournament: V1TournamentDetail }) {
-  const { format, fixtures, groups } = tournament;
-
-  const {
-    groupFixtures,
-    hasGroupStandings,
-    hasGroupFixtures,
-    hasAnyFixtures,
-  } = partitionTournamentSections(format, fixtures, groups);
-
-  // 리그 시즌은 조도 대회 대진도 없다 — 자기 축의 데이터를 쓰는 전용 섹션으로 보낸다.
-  if (isLeagueCompetition(tournament)) return <LeagueSections tournament={tournament} />;
-
-  /* knockout: bracket only — nothing in left sections, bracket goes to bleed */
-  if (format === 'knockout') {
-    return null;
-  }
-
-  /* group_knockout: 순위표 안내 + 조별 일정만(대진표는 bleed) */
-  return (
-    <>
-      {hasGroupStandings ? <StandingsMovedNotice tournamentId={tournament.id} /> : null}
-
-      {hasGroupFixtures ? (
-        <section aria-labelledby="group-fixtures-heading" style={{ marginTop: 24 }}>
-          <div id="group-fixtures-heading" className="tm-text-body-lg" style={{ marginBottom: 8 }}>
-            조별 일정
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-            {groupFixtures.map((fixture) => (
-              <FixtureCard
-                key={fixture.id}
-                fixture={fixture}
-                groupName={groups.find((group) => group.id === fixture.groupId)?.name ?? null}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-    </>
-  );
-}
-
-/* ── BracketSection — desktop에서는 왼쪽 상세 열 안에서 자체 가로 스크롤 ── */
-function BracketSection({ tournament }: { tournament: V1TournamentDetail }) {
-  const { format, fixtures, groups } = tournament;
-  const { knockoutFixtures, hasKnockoutFixtures, hasAnyFixtures } =
-    partitionTournamentSections(format, fixtures, groups);
-
-  /* league: 브래킷 없음 — 거울 행은 format 이 group_knockout 이라 format 만 보면
-     여기서 안 걸리고 아래 group_knockout 경로로 떨어져 **없는 대진표를 그린다**. */
-  if (isLeagueCompetition(tournament)) return null;
-
-  const sixTeamState = tournament.sixTeamMode ? tournament.sixTeamBracket : null;
-  const bracketContent = sixTeamState ? (
-    <SixTeamBracket tournamentId={tournament.id} directFinalOrder={tournament.sixTeamDirectFinalOrder} state={sixTeamState} fixtures={knockoutFixtures}
-      stageLabels={Object.fromEntries(groupFixturesByRound(knockoutFixtures, groups).map(round => [round.key, round.label]))} />
-  ) : <TournamentBracket fixtures={knockoutFixtures} groups={groups} />;
-  const connectedBracketWide = !sixTeamState && knockoutFixtures.length > 1 ? 'true' : undefined;
-
-  /* knockout: 픽스처가 있을 때만 표시 (모집 중/마감 단계엔 미표시) */
-  if (format === 'knockout') {
-    if (!hasAnyFixtures) return null;
-    return (
-      <div className="tm-tournament-detail-bracket" data-connected-bracket-wide={connectedBracketWide}>
-        <div className="tm-match-detail-body">
-          <section aria-labelledby="bracket-heading" style={{ marginTop: 24 }}>
-            <div id="bracket-heading" className="tm-text-body-lg" style={{ marginBottom: 8 }}>
-              대진표
-            </div>
-            <div style={{ marginTop: 4 }}>
-              {bracketContent}
-            </div>
-          </section>
-        </div>
-      </div>
-    );
-  }
-
-  /* group_knockout도 결선 fixture가 생성된 순간부터 구조를 공개한다. 팀이 아직
-   * 배정되지 않은 슬롯은 TournamentBracket의 기존 `미정` 표현을 사용하고,
-   * 실제 진출 팀 확정·배정 규칙은 서버 계약에 그대로 맡긴다. */
-  if (!hasKnockoutFixtures) return null;
-
-  return (
-    <div className="tm-tournament-detail-bracket" data-connected-bracket-wide={connectedBracketWide}>
-      <div className="tm-match-detail-body">
-        <section aria-labelledby="bracket-heading" style={{ marginTop: 24 }}>
-          <div id="bracket-heading" className="tm-text-body-lg" style={{ marginBottom: 8 }}>
-            결선 대진표
-          </div>
-          <div style={{ marginTop: 4 }}>
-            {bracketContent}
-          </div>
-        </section>
-      </div>
-    </div>
   );
 }
 
@@ -2227,13 +2156,13 @@ function InfoRow({
  * 기본 marginTop=8 은 InfoRow 리스트 밖 등 독립 블록 배치용 — desktop rail 의 flex(gap) 목록
  * 안에서는 gap 이 간격을 이미 담당하므로 style로 marginTop:0 을 넘겨 이중 여백을 막는다.
  */
-function ScheduleNoticeCaption({ kind, style }: { kind: V1TournamentDetail['kind']; style?: React.CSSProperties }) {
+function ScheduleNoticeCaption({ style }: { style?: React.CSSProperties }) {
   return (
     <div
       className="tm-text-caption"
       style={{ color: 'var(--text-muted)', lineHeight: 1.5, marginTop: 8, ...style }}
     >
-      {competitionNounOf(kind)} 일정 및 경기 방식은 현장 상황에 따라 일부 변경될 수 있어요. 참가 전 꼭 확인해 주세요.
+      일정·방식은 현장 사정으로 바뀔 수 있어요.
     </div>
   );
 }

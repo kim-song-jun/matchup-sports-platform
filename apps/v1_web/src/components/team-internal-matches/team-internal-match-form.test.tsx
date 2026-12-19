@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: mocks.replace, push: vi.fn(), back: vi.fn() }) }));
 vi.mock('@/hooks/use-v1-api', () => ({ useV1TeamDetail: mocks.team, useV1TeamMembers: mocks.members }));
 vi.mock('@/hooks/use-team-internal-matches', () => ({
-  internalMatchErrorMessage: (_err: unknown, fallback: string) => fallback,
+  internalMatchErrorMessageUnlessGated: (_err: unknown, fallback: string) => fallback,
   usePreviewInternalMatch: () => ({ mutate: mocks.preview, isPending: false }),
   useCreateInternalMatch: () => ({ mutate: mocks.create, isPending: false }),
 }));

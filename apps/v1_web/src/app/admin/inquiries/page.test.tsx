@@ -9,6 +9,8 @@ const inquiriesMock = vi.fn<(filters?: AdminListFilters) => unknown>();
 let searchParamsValue = new URLSearchParams();
 
 vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/admin/inquiries',
   useSearchParams: () => searchParamsValue,
 }));
 
@@ -131,6 +133,13 @@ describe('AdminInquiriesPage — 신고 사유 필터', () => {
     const lastCallArgs = inquiriesMock.mock.calls.at(-1)?.[0];
     expect(lastCallArgs).toMatchObject({ category: 'account' });
     expect(lastCallArgs).not.toHaveProperty('reportReason');
+  });
+
+  it('제목 아래에 「답변 상태를 관리해요」 소개 문장을 두지 않는다', () => {
+    render(<AdminInquiriesPage />);
+
+    expect(screen.getByRole('heading', { name: '문의 관리' })).toBeInTheDocument();
+    expect(screen.queryByText(/답변 상태를 관리해요/)).not.toBeInTheDocument();
   });
 
   it('신고 문의 행에는 분류 옆에 사유 라벨이 함께 보인다', () => {

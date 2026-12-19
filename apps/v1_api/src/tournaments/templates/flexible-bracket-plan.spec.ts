@@ -111,8 +111,32 @@ describe('flexible bracket', () => {
     expect(p.slots.filter(row => row.kind === 'GROUP_RANK')).toHaveLength(size);
   });
 
-  it.each([0, 1, 65, 66, 4.5])('rejects invalid standalone count %i', (size) => {
+  it.each([0, 1, 129, 130, 4.5])('rejects invalid standalone count %i', (size) => {
     expect(() => plan({ kind: 'knockout', schemaVersion: 2, size, thirdPlace: false })).toThrow();
+  });
+
+  it('supports 128-team knockout (round128) with complete playable paths', () => {
+    const p = plan({ kind: 'knockout', schemaVersion: 2, size: 128, thirdPlace: true, drawSeed: 7 });
+    expect(p.groups.map((g) => g.phase)).toEqual(['round128', 'round64', 'round32', 'round16', 'quarter', 'semi', 'final', 'third_place']);
+    expect(p.fixtures).toHaveLength(128);
+    expect(p.slots).toHaveLength(128);
+    expect(p.byeSlots).toHaveLength(0);
+  });
+
+  it('supports v2 lowerBracket across unequal 4+-team groups and rejects < 4 or advanceCount != 2', () => {
+    const p = plan({
+      kind: 'group_knockout', schemaVersion: 2, groupCount: 3, teamsPerGroup: 4, advancePerGroup: 2,
+      legs: 1, thirdPlace: true, lowerBracket: true,
+      groups: [{ name: 'A조', capacity: 5, advanceCount: 2 }, { name: 'B조', capacity: 4, advanceCount: 2 }, { name: 'C조', capacity: 4, advanceCount: 2 }],
+    });
+    expect(p.groups.filter((g) => g.bracketTrack === 'upper').length).toBeGreaterThanOrEqual(4);
+    expect(p.groups.filter((g) => g.bracketTrack === 'lower').length).toBeGreaterThanOrEqual(4);
+    expect(p.slots.filter((s) => s.groupKey?.startsWith('lower:') && (s.position === 3 || s.position === 4))).toHaveLength(6);
+    expect(() => plan({
+      kind: 'group_knockout', schemaVersion: 2, groupCount: 2, teamsPerGroup: 3, advancePerGroup: 2,
+      legs: 1, thirdPlace: false, lowerBracket: true,
+      groups: [{ name: 'A조', capacity: 3, advanceCount: 2 }, { name: 'B조', capacity: 4, advanceCount: 2 }],
+    })).toThrow();
   });
 
   it('2 teams make a single final with no bye', () => {

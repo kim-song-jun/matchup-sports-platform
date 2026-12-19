@@ -11,22 +11,19 @@ import {
   isBracketPublished,
   isPubliclyListedRegistration,
   presentTournamentDetail,
+  shouldHideLeagueParticipants,
   shouldHideParticipantIdentity,
 } from './tournament-detail.presenter';
 import { TournamentListQueryDto } from './dto/tournament-read.dto';
 import { leagueProgressOf, magicNumberOf } from './league-progress';
 import {
+  findPublicCompetitionDetail,
   findPublicTournamentOnSurface,
-  ALL_COMPETITION_KINDS,
 } from './tournament-surface-lookup';
 import type { GroupStandingSummary } from './slots/group-rank-preview';
 import { loadGroupStandingSummaries } from './slots/load-group-rank-preview';
 import { hasTournamentFixtureOfficialResult } from './tournament-fixture-official-result';
-import {
-  PUBLIC_COMPETITION_STATUS_WHERE,
-  TOURNAMENT_DETAIL_INCLUDE,
-  TOURNAMENT_LIST_INCLUDE,
-} from './tournaments-read.query';
+import { TOURNAMENT_DETAIL_INCLUDE, TOURNAMENT_LIST_INCLUDE } from './tournaments-read.query';
 import { bucketLeagueFixtures, leagueFixtureProgressInput } from '../league-matches/league-standings-source';
 import {
   LEAGUE_FIXTURE_FACT_SELECT,
@@ -43,6 +40,8 @@ import { LEAGUE_TIE_BREAK_ORDER } from '../league-matches/league-tie-break';
 import { findConversionSourceLeague } from '../league-matches/league-season-link';
 import { readPublicRostersForRegistrations, type PublicRosterPlayer } from './public-roster';
 import { isPublicLiveEnabled } from '../games/public-records/public-live-flag';
+import { effectivePublicVisibilityMode } from '../games/public-records/public-visibility';
+import { attachHydratedGameRecords, hydrateTournamentGameRecords } from './hydrate-tournament-game-records';
 
 /** `V1CompetitionConfigVersion.tieBreak`(Json)에 담긴 승리 승점 기본값 — 프리셋 전부가 3이다. */
 const DEFAULT_WIN_POINTS = 3;
@@ -180,17 +179,10 @@ export class TournamentsReadService {
     // 대진표 공개 게이트를 리그에서 빼고(③), 화면이 그것을 그리게(④⑤⑥) 만든 뒤에야
     // 열어야 한다. 순서를 뒤집으면 사용자는 404 대신 **빈 껍데기**를 본다 — 사용자가 계속
     // 말하는 "덜 된 것 같다" 가 정확히 그 인상이고, 그러면 우리가 그걸 직접 만드는 것이다.
-    const row = await findPublicTournamentOnSurface(this.prisma, ALL_COMPETITION_KINDS, {
-      where: {
-        // 목록만 막으면 **id 를 아는 사람은 그대로 열 수 있다** — 대회 id 는 대진·순위
-        // 응답에 실려 나가므로 상세·순위에도 같은 조건을 건다(종류 조건은 헬퍼가 건다).
-        id: tournamentId,
-        deletedAt: null,
-        // 목록과 **같은 조건**이어야 한다. 목록에만 올리면 카드는 보이는데 누르면
-        // "찾을 수 없어요" 가 뜬다 — 안 보이는 것보다 나쁘다(2026-09-01 실측:
-        // draft 리그가 목록 밖인데 `/schedule` 은 200 이라 경로마다 답이 달랐다).
-        AND: [PUBLIC_COMPETITION_STATUS_WHERE],
-      },
+    // 목록과 **같은 조건**이어야 한다. 목록에만 올리면 카드는 보이는데 누르면 "찾을 수 없어요" 가
+    // 뜬다 — 안 보이는 것보다 나쁘다(2026-09-01 실측: draft 리그가 목록 밖인데 `/schedule` 은 200).
+    const row = await findPublicCompetitionDetail(this.prisma, {
+      where: { id: tournamentId },
       include: TOURNAMENT_DETAIL_INCLUDE,
     });
 
@@ -219,7 +211,9 @@ export class TournamentsReadService {
     // **감추는 상태면 아예 묻지 않는다.** 예전엔 기본 조회의 include 가 무조건 명단 행과
     // 닉네임 조인을 읽고 presenter 가 통째로 버렸다 — 숨김 상태에서 안 쓰는 PII 인접 필드를
     // 응답 경로에 싣는 것이라 include 에서 뺐다. 쿼리 수는 그대로다: 숨김 1개, 공개 2개.
-    const hideIdentity = shouldHideParticipantIdentity(row.status, staffBypass);
+    const hideIdentity = row.kind === V1CompetitionKind.regular_league
+      ? shouldHideLeagueParticipants(row.status, staffBypass)
+      : shouldHideParticipantIdentity(row.status, staffBypass);
     const rosterByRegistrationId = hideIdentity
       ? new Map<string, PublicRosterPlayer[]>()
       : await readPublicRostersForRegistrations(
@@ -234,10 +228,11 @@ export class TournamentsReadService {
 
     // 공동 순위·진출 팀은 조별+결선 대회의 공개된 대진표에만 있다 — 그 밖엔 읽지 않는다.
     const now = new Date();
+    const bracketPublished = isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now);
     const groupStandingSummaries =
       row.kind !== V1CompetitionKind.regular_league &&
       (row.format === 'group_knockout' || row.format === 'league_knockouts') &&
-      isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now)
+      bracketPublished
         ? await loadGroupStandingSummaries(this.prisma, tournamentId)
         : new Map<string, GroupStandingSummary>();
 
@@ -253,20 +248,55 @@ export class TournamentsReadService {
       : null;
     const previousSeason = linkedPrevious ?? (isLeague ? await findConversionSourceLeague(this.prisma, row) : null);
 
-    const stageProgress = row.stagePlan && isBracketPublished(row.bracketPublishedAt, row.bracketPublishScheduledAt, now)
-      ? (await loadStageView(this.prisma, tournamentId, row.stagePlan as unknown as StoredStagePlan)).pools.map(pool => ({ poolKey: pool.key, assigned: pool.assigned, stale: pool.stale, complete: pool.complete, ...(pool.sixTeam ? { sixTeamBracket: { rounds: pool.sixTeam.rounds, bye: hideIdentity ? null : pool.sixTeam.bye, winners: {}, manual: pool.sixTeam.manual, needsReview: pool.sixTeam.needsReview } } : {}) }))
+    const stagePools = row.stagePlan && bracketPublished
+      ? (await loadStageView(this.prisma, tournamentId, row.stagePlan as unknown as StoredStagePlan)).pools
       : undefined;
+    const stageProgress = stagePools?.map(pool => ({ poolKey: pool.key, assigned: pool.assigned, stale: pool.stale, complete: pool.complete, ...(pool.sixTeam ? { sixTeamBracket: { rounds: pool.sixTeam.rounds, bye: hideIdentity ? null : pool.sixTeam.bye, winners: {}, manual: pool.sixTeam.manual, needsReview: pool.sixTeam.needsReview } } : {}) }));
+
+    const hydratedByGameId = bracketPublished
+      ? await hydrateTournamentGameRecords(
+          this.prisma,
+          row.tournamentMatchDetails.flatMap((detail) => {
+            const game = detail.teamMatch.game;
+            if (!game) return [];
+            const mode = effectivePublicVisibilityMode(game.visibilityPolicy?.mode ?? 'HIDDEN', publicLiveEnabled);
+            if (!staffBypass && (mode === 'hidden' || mode === 'status_only')) return [];
+            return [game];
+          }),
+        )
+      : new Map();
+    const hydratedRow =
+      hydratedByGameId.size === 0
+        ? row
+        : {
+            ...row,
+            tournamentMatchDetails: row.tournamentMatchDetails.map((detail) =>
+              detail.teamMatch.game === null
+                ? detail
+                : {
+                    ...detail,
+                    teamMatch: {
+                      ...detail.teamMatch,
+                      game: attachHydratedGameRecords(detail.teamMatch.game, hydratedByGameId),
+                    },
+                  },
+            ),
+          };
+
+    const detail = presentTournamentDetail(hydratedRow, publicLiveEnabled, now, staffBypass, leagueFixtures, rosterByRegistrationId, groupStandingSummaries);
     return {
       ...(stageProgress ? { stageProgress } : {}),
-      ...presentTournamentDetail(
-        row,
-        publicLiveEnabled,
-        now,
-        staffBypass,
-        leagueFixtures,
-        rosterByRegistrationId,
-        groupStandingSummaries,
-      ),
+      ...detail,
+      groups: detail.groups.map(group => {
+        const order = !hideIdentity && stagePools?.find(pool => pool.key === group.poolKey)?.confirmedRankRegistrationIds;
+        if (!order) return group;
+        const positions = new Map(order.map((id, index) => [id, index + 1]));
+        const standings = group.standings.map(standing => {
+          const position = positions.get(standing.registrationId);
+          return position === undefined ? standing : { ...standing, position, sharedRank: null };
+        });
+        return { ...group, standings: standings.sort((a, b) => (a.position ?? 0) - (b.position ?? 0)) };
+      }),
       previousSeason: previousSeason === null ? null : { leagueId: previousSeason.id, title: previousSeason.title },
     };
   }
@@ -320,18 +350,10 @@ export class TournamentsReadService {
    * - 팀별 잔여 경기 수를 세어 `magicNumberOf`에 넘긴다
    */
   async getOverallStandings(tournamentId: string, user?: V1AuthUser) {
-    const tournament = await findPublicTournamentOnSurface(this.prisma, ALL_COMPETITION_KINDS, {
-      where: {
-        // 목록만 막으면 **id 를 아는 사람은 그대로 열 수 있다** — 대회 id 는 대진·순위
-        // 응답에 실려 나가므로 상세·순위에도 같은 조건을 건다(종류 조건은 헬퍼가 건다).
-        id: tournamentId,
-        deletedAt: null,
-        // **상세와 같은 조건이어야 한다.** 상세 화면은 이 순위를 **항상 함께** 부른다 —
-        // 상세만 열고 여기를 닫으면 화면이 열리자마자 순위 섹션이 에러가 된다.
-        // 실측(2026-09-01, #932 배포 전): 진행 리그는 상세·일정·통합순위가 다 200 인데
-        // 예정 리그만 상세·통합순위가 404 였다. 한 화면이 부르는 경로는 하나가 아니다.
-        AND: [PUBLIC_COMPETITION_STATUS_WHERE],
-      },
+    // **상세와 같은 조건이어야 한다.** 상세 화면은 이 순위를 **항상 함께** 부른다 — 상세만 열고 여기를
+    // 닫으면 화면이 열리자마자 순위 섹션이 에러가 된다(2026-09-01 실측: 예정 리그만 상세·통합순위가 404).
+    const tournament = await findPublicCompetitionDetail(this.prisma, {
+      where: { id: tournamentId },
       select: {
         id: true,
         kind: true,
@@ -354,7 +376,9 @@ export class TournamentsReadService {
     // 404 대신 빈 표를 주는 것이 더 나쁘다 — 에러가 아니라 "아직 순위가 없다" 로 읽힌다.
     // 그래서 종류로 갈라 리그 축에서 같은 모양을 만든다.
     if (tournament.kind === V1CompetitionKind.regular_league) {
-      return this.leagueOverallStandings(tournamentId, hideIdentity, tournament.status === 'completed');
+      // 리그는 접수 전(초안)·접수 중에 일반 방문자에게 참가팀을 이름 없는 줄까지 통째로 감춘다(운영자·스태프는 예외).
+      // 접수를 마감하면(상태가 `closed` 이후) 보인다. 대회와 달리 이름만 가리지 않고 줄 자체를 내려주지 않는다.
+      return this.leagueOverallStandings(tournamentId, shouldHideLeagueParticipants(tournament.status, staffBypass), tournament.status === 'completed');
     }
 
     const [standingRows, fixtures]: [OverallStandingRow[], OverallStandingsFixtureRow[]] = await Promise.all([
@@ -546,7 +570,7 @@ export class TournamentsReadService {
           );
 
     return {
-      standings: leagueStandings.map((row) => ({
+      standings: hideIdentity ? [] : leagueStandings.map((row) => ({
         // `registrationId` 는 **싣지 않는다.** 리그엔 참가 등록 개념이 없다 — teamId 를 그
         // 이름으로 담으면 값을 함께 실어도 **이름이 팀 id 를 담는 상태**가 그대로 남고,
         // 나중에 그 값으로 등록을 조회하는 코드가 생기는 순간 터진다.

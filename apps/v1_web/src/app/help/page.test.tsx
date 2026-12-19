@@ -74,6 +74,15 @@ describe('/help 허브 구성', () => {
     expect(container.querySelector('#install-app')).toBeNull();
   });
 
+  it('이용 가이드 머리는 제목만 있고 읽는 법을 설명하는 줄이 없다', async () => {
+    const { container } = await renderPage(HelpPage);
+    const header = container.querySelector('#guides .tm-ps-section-header');
+
+    expect(header).not.toBeNull();
+    expect(header!.querySelector('.tm-ps-title')).toHaveTextContent('처음이라면, 하고 싶은 일부터 골라 보세요');
+    expect(header!.querySelector('.tm-ps-lead')).toBeNull();
+  });
+
   it('가이드 카드 4편이 각 가이드 주소로 이어진다', async () => {
     await renderPage(HelpPage);
     for (const guide of GUIDES) {

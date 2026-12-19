@@ -10,7 +10,7 @@ Nginx는 v1 Web을 별도 브라우저 prefix 없이 루트에 제공한다.
 
 | 공개 경로 | 대상 | 용도 |
 |---|---|---|
-| `/` 및 페이지 경로 | `v1_web:3013` | Next.js Web |
+| `/` 및 페이지 경로 | `v1_web:3013` | Next.js Web. `Cache-Control: no-cache, no-store, must-revalidate`. 단 `/robots.txt`·`/sitemap.xml`·`/llms.txt`·`/llms-full.txt` 는 `public, max-age=300`, `/favicon.ico`·`/apple-touch-icon.png` 는 `public, max-age=86400` (`nginx.conf` 의 `$teameet_page_cache_control`) |
 | `/_next/static/*` | `v1_web:3013` | 정적 빌드 자산 |
 | `/_next/image` | `v1_web:3013` | 표시 폭에 맞춘 WebP 변환(Next 의 `Cache-Control` 을 그대로 통과). 변환 결과는 `v1_web_image_cache` 볼륨에 남아 배포 뒤에도 다시 변환하지 않는다(상한 256MB) |
 | `/brand/*`·`/fonts/*`·`/illustrations/*`·`/images/*`·`/map-apps/*`·`/mock/*`·`/apple/*`·`/favicon.png` | `v1_web:3013` | `public/` 고정 파일. `Cache-Control: no-cache` — 보관하되 쓸 때마다 ETag 로 확인(304)하므로 같은 이름으로 바꿔도 바로 반영된다. 단 `/_next/image` 로 변환해 쓰는 그림은 변환본이 최대 7일 남으므로 파일 이름을 바꾼다 |
@@ -287,7 +287,9 @@ sudo bash -c '. /usr/local/bin/teameet-backup-db.sh && prod_db_client psql -X -A
 
 nginx 로그는 도커 json-file(`docker logs teameet_nginx`)에만 쌓인다. `teameet-nginx-log-archive.timer` 가 매일 00:15 KST 에
 어제 로그를 KST 날짜별 gzip 으로 백업 버킷 `logs/nginx/<env>/` 에 올리고(90일 보관), 올린 것을 확인한 뒤에만 서버 사본을
-지운다. 설치·첫 실행·읽는 법은 `docs/ops/nginx-logs.md` 를 따른다.
+지운다. 실패가 없을 때만 `/var/lib/teameet-nginx-logs/last-success` 를 남기고, 26시간 동안 그 값이 새로 생기지 않으면
+서버 수집기 경보 `teameet-<env>-nginx-log-archive` 가 울린다. 설치·첫 실행·읽는 법·실패했을 때는 `docs/ops/nginx-logs.md` 를 따른다.
+접속 로그의 요청 줄·Referer 에서 캘린더 구독 주소·팀 초대 토큰·OAuth 콜백 쿼리는 `[redacted]` 로 가려 적는다(같은 문서 「주소에 든 비밀 가리기」).
 
 ## 9. TLS
 

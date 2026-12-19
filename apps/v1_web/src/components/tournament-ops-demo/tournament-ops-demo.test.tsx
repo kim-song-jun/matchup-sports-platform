@@ -146,6 +146,15 @@ describe('실제 어드민을 사용하는 공개 대회 체험', () => {
     expect(within(menu).getByRole('link', { name: '신청 4' })).toHaveAttribute('href', '/tournament-ops-demo/registrations');
     expect(network).not.toHaveBeenCalled();
   });
+  it('체험 안내는 각각 한 줄로 이 탭에만 남는다는 것·해 볼 순서·못 하는 것과 개인정보 주의만 말한다', async () => {
+    render(<TournamentOpsDemo><TournamentOverviewSection /></TournamentOpsDemo>);
+    await screen.findByRole('heading', { name: 'Teameet 파트너컵 · 샘플' });
+
+    expect(screen.getByText('바꾼 내용은 이 탭에만 남아요.')).toBeInTheDocument();
+    expect(screen.getByText('4팀을 확정하고 토너먼트를 만든 뒤 결과를 넣어 보세요.')).toBeInTheDocument();
+    expect(screen.getByText('4팀 토너먼트만 돼요. 실제 개인정보는 넣지 마세요.')).toBeInTheDocument();
+    expect(screen.queryByText(/이전 단계형 체험/)).not.toBeInTheDocument();
+  });
   it('실제 신청 관리에서 참가 확정하고 다시 열어 복원한다', async () => {
     const network = vi.spyOn(globalThis, 'fetch');
     const user = userEvent.setup();

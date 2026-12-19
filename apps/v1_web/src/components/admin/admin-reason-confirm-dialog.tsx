@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useModalA11y } from '../v1-ui/use-modal-a11y';
+import { AdminButton } from './admin-button';
 
 interface AdminReasonConfirmDialogProps {
   open: boolean;
@@ -26,11 +27,6 @@ interface AdminReasonConfirmDialogProps {
 }
 
 const REASON_MAX = 500;
-
-const SUBMIT_TONE: Record<NonNullable<AdminReasonConfirmDialogProps['tone']>, string> = {
-  danger: 'bg-red-500 text-white hover:bg-red-600 disabled:bg-gray-200 disabled:text-gray-500',
-  primary: 'bg-blue-500 text-white hover:bg-blue-600 disabled:bg-gray-200 disabled:text-gray-500',
-};
 
 /** 사유를 받아 한 번 더 확인하는 어드민 모달. 상태 선택이 필요하면 AdminReasonModal 을 쓴다. */
 export function AdminReasonConfirmDialog({
@@ -87,7 +83,7 @@ export function AdminReasonConfirmDialog({
 
   return (
     <div
-      className={`tm-modal-scrim fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-4${closing ? ' is-closing' : ''}`}
+      className={`tm-modal-scrim fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark-32)] backdrop-blur-[2px] p-4${closing ? ' is-closing' : ''}`}
       onClick={onBackdropClick}
     >
       <form
@@ -114,7 +110,7 @@ export function AdminReasonConfirmDialog({
             setReason(event.target.value);
             setMissingReason(false);
           }}
-          className="mt-2 min-h-[120px] w-full resize-y rounded-xl border border-[var(--border)] px-3 py-2 text-[length:var(--font-size-input)] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+          className="mt-2 min-h-[120px] w-full resize-y rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-2 text-[length:var(--font-size-input)] text-[var(--text-strong)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/20"
           placeholder={reasonPlaceholder}
           maxLength={REASON_MAX}
           disabled={pending}
@@ -137,21 +133,23 @@ export function AdminReasonConfirmDialog({
           </p>
         ) : null}
         <div className="mt-5 flex flex-wrap gap-2">
-          <button
+          <AdminButton
             type="button"
+            variant="secondary"
             disabled={pending}
             onClick={onClose}
-            className="inline-flex h-[44px] flex-1 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] hover:bg-[var(--border)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 disabled:opacity-60"
+            className="flex-1"
           >
             취소
-          </button>
-          <button
+          </AdminButton>
+          <AdminButton
             type="submit"
+            variant={tone === 'danger' ? 'danger' : 'primary'}
             disabled={pending || emptyBlocked}
-            className={`inline-flex h-[44px] flex-1 items-center justify-center rounded-xl px-4 text-[length:var(--font-size-body-sm)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${SUBMIT_TONE[tone]}`}
+            className="flex-1"
           >
             {pending ? pendingLabel : submitLabel}
-          </button>
+          </AdminButton>
         </div>
       </form>
     </div>

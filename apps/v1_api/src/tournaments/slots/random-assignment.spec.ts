@@ -1,4 +1,4 @@
-import { pickRandomAssignments } from './random-assignment';
+import { pickBalancedGroupAssignments, pickRandomAssignments } from './random-assignment';
 
 // 결정적 난수 — 상위 비트를 써서 LCG 하위 비트의 짧은 주기를 피한다.
 function seeded(seed: number) {
@@ -45,5 +45,34 @@ describe('pickRandomAssignments', () => {
       expect(count).toBeGreaterThan(3000 * 0.25);
       expect(count).toBeLessThan(3000 * 0.42);
     }
+  });
+});
+
+describe('pickBalancedGroupAssignments', () => {
+  it('조가 여러 개면 부분 확정 팀(예: 5팀 → 2개 4팀 조)을 3팀·2팀으로 균형 배정한다', () => {
+    const slots = [
+      ...['a1', 'a2', 'a3', 'a4'].map((id) => ({ id, groupId: 'gA', registrationId: null })),
+      ...['b1', 'b2', 'b3', 'b4'].map((id) => ({ id, groupId: 'gB', registrationId: null })),
+    ];
+    const picks = pickBalancedGroupAssignments(slots, ['r1', 'r2', 'r3', 'r4', 'r5'], seeded(11));
+    expect(picks).toHaveLength(5);
+    const inA = picks.filter((p) => p.slotId.startsWith('a')).length;
+    const inB = picks.filter((p) => p.slotId.startsWith('b')).length;
+    expect(Math.abs(inA - inB)).toBe(1);
+    expect(inA + inB).toBe(5);
+  });
+
+  it('이미 채워진 팀 수와 잠긴 빈 자리를 반영해 적은 조부터 채우고 잠긴 자리는 건너뛴다', () => {
+    const slots = [
+      { id: 'a1', groupId: 'gA', registrationId: 'existing-1', assignable: false },
+      { id: 'a2', groupId: 'gA', registrationId: 'existing-2', assignable: false },
+      { id: 'a3', groupId: 'gA', registrationId: null, assignable: true },
+      { id: 'b1', groupId: 'gB', registrationId: null, assignable: false }, // locked empty
+      { id: 'b2', groupId: 'gB', registrationId: null, assignable: true },
+      { id: 'b3', groupId: 'gB', registrationId: null, assignable: true },
+    ];
+    const picks = pickBalancedGroupAssignments(slots, ['r3', 'r4'], seeded(5));
+    expect(picks.map((p) => p.slotId).sort()).toEqual(['b2', 'b3']);
+    expect(picks.some((p) => p.slotId === 'b1')).toBe(false);
   });
 });

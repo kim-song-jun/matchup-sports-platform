@@ -75,6 +75,15 @@ describe('TermsView 노출 위치 행의 접근 가능한 이름', () => {
   });
 });
 
+describe('TermsView 발행본 잠김 안내', () => {
+  it('왜 막히는지 사정 설명 없이 「발행한 본문은 고칠 수 없어요」만 말한다', () => {
+    render(<TermsView />);
+
+    expect(screen.getByText('발행한 본문은 고칠 수 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/감사 이력을 위해/)).not.toBeInTheDocument();
+  });
+});
+
 describe('TermsView 노출 위치 행의 키보드 포커스', () => {
   // jsdom은 native select Arrow키 선택을 구현하지 않는다. 실제 change는
   // selectOptions로 발생시키고, Tab/ShiftTab과 변경 후 DOM focus를 검증한다.

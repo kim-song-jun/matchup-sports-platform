@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated, isGloballyHandledError } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
 import { trackEvent } from '@/lib/analytics';
 import { normalizeNotificationHref } from '@/lib/notification-route';
@@ -228,6 +228,11 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
   // 다른 채팅방의 대화처럼 잠깐 보였다).
   const messageItems = messages.data ? items.map((message) => toChatMessageModel(message, roomId)) : [];
   const shareQueries = [mySchedules, joinedMatches, createdMatches];
+  // 보내기 실패 안내. 게이트(휴대폰 인증·활동 정보) 오류는 전역 안내 창이 알려 주므로 그리지 않는다.
+  const sendError =
+    send.isError && !composerBlockFromSendError(send.error)
+      ? (extractErrorMessageUnlessGated(send.error, '메시지를 전송하지 못했어요. 다시 시도해 주세요.') ?? undefined)
+      : undefined;
   const model: ChatRoomViewModel = {
     onMessageSafety: setSafety,
     onManageBlocked: () => setSafety('manage'),
@@ -260,7 +265,8 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
         : undefined,
     draft,
     sending: send.isPending,
-    sendError: send.isError && !composerBlockFromSendError(send.error) ? extractErrorMessage(send.error, '메시지를 전송하지 못했어요. 다시 시도해 주세요.') : undefined,
+    sendError,
+    sendGated: send.isError && isGloballyHandledError(send.error),
     onDraftChange: setDraft,
     onSend: () => {
       const content = draft.trim();
@@ -294,8 +300,9 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
           setImageNotice(`사진은 한 번에 ${MAX_CHAT_IMAGES}장까지 보낼 수 있어요. 앞의 ${MAX_CHAT_IMAGES}장만 보냈어요.`);
         }
       } catch (err) {
-        const reason = extractErrorMessage(err, '사진을 보내지 못했어요. 다시 시도해 주세요.');
-        setImageNotice(sent > 0 ? `사진 ${picked.length}장 중 ${sent}장만 보냈어요. ${reason}` : reason);
+        const reason = extractErrorMessageUnlessGated(err, '사진을 보내지 못했어요. 다시 시도해 주세요.');
+        if (sent > 0) setImageNotice(`사진 ${picked.length}장 중 ${sent}장만 보냈어요.${reason ? ` ${reason}` : ''}`);
+        else if (reason) setImageNotice(reason);
       } finally {
         setSendingImages(false);
       }
@@ -314,7 +321,8 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
         const uploaded = await uploadFile.mutateAsync(file);
         await send.mutateAsync({ fileId: uploaded.fileId });
       } catch (err) {
-        setImageNotice(extractErrorMessage(err, '파일을 보내지 못했어요. 다시 시도해 주세요.'));
+        const reason = extractErrorMessageUnlessGated(err, '파일을 보내지 못했어요. 다시 시도해 주세요.');
+        if (reason) setImageNotice(reason);
       } finally {
         setSendingFile(false);
       }
@@ -339,7 +347,12 @@ export function ChatRoomPageClient({ roomId }: { roomId: string }) {
         setImageNotice(undefined);
         send.mutate(
           { share: { kind: candidate.kind, targetId: candidate.targetId } },
-          { onError: (err) => setImageNotice(extractErrorMessage(err, '공유하지 못했어요. 다시 시도해 주세요.')) },
+          {
+            onError: (err) => {
+              const reason = extractErrorMessageUnlessGated(err, '공유하지 못했어요. 다시 시도해 주세요.');
+              if (reason) setImageNotice(reason);
+            },
+          },
         );
       },
       onRetry: () => shareQueries.forEach((query) => void query.refetch()),

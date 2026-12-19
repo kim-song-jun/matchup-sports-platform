@@ -1,7 +1,7 @@
 'use client';
 
+import { AlertCircle } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useV1AdminLeagueMatchList } from '@/hooks/use-v1-api';
@@ -9,8 +9,7 @@ import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatAdminKstDateTime } from '@/lib/date-utils';
 import { v1Keys } from '@/lib/query-keys';
-import { AdminDataTable, AdminLeagueStatePill, AdminStatusPill, AdminFilterBar, AdminEmpty, AdminListSkeleton } from '@/components/admin';
-import { ErrorState } from '@/components/v1-ui/primitives';
+import { AdminButton, AdminDataTable, AdminLeagueStatePill, AdminLinkButton, AdminStatusPill, AdminFilterBar, AdminEmpty, AdminListSkeleton } from '@/components/admin';
 import { fetchOperationsBoardAll } from '@/components/tournament-live/use-operations-board-all';
 import { formatDayLabel, kstDayKey } from '@/components/tournament-live/ops-board-model';
 import type { v1Get } from '@/lib/api-client';
@@ -92,12 +91,49 @@ export function coversToday(startIso: string | null, endIso: string | null, toda
 }
 
 function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
+  const router = useRouter();
   return (
     <AdminDataTable<OpsRow>
       rows={rows}
       keyExtractor={(row) => row.key}
       tableMaxWidth="max-w-none"
+      fitContainer
+      dense
+      stickyActions={false}
+      onRowClick={(row) => router.push(`/admin/live/${encodeURIComponent(row.id)}/operations`)}
+      rowClickLabel={(row) => `${row.title} 운영 보드 열기`}
       actionsHeader="다음 할 일"
+      renderMobileCard={(row) => (
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {row.kind === 'league' ? <AdminLeagueStatePill state={row.status} /> : <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />}
+              <span
+                className={[
+                  'inline-flex shrink-0 rounded-md px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold',
+                  row.kind === 'league' ? 'bg-[var(--tint-blue)] text-[var(--blue700)]' : 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
+                ].join(' ')}
+              >
+                {KIND_LABEL[row.kind]}
+              </span>
+            </div>
+            <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+              {row.startsAt ? formatAdminKstDateTime(row.startsAt) : '미정'}
+            </span>
+          </div>
+          <p
+            className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]"
+            title={row.title}
+          >
+            {row.title}
+          </p>
+          {row.venue ? (
+            <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+              {row.venue}
+            </p>
+          ) : null}
+        </div>
+      )}
       columns={[
         {
           key: 'status',
@@ -119,7 +155,12 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
                 >
                   {KIND_LABEL[row.kind]}
                 </span>
-                <span className="block truncate font-medium text-[var(--text-strong)]" title={row.title}>{row.title}</span>
+                <span
+                  className="block truncate font-medium text-[var(--text-strong)]"
+                  title={row.title}
+                >
+                  {row.title}
+                </span>
               </span>
               {row.venue ? <span className="block truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">{row.venue}</span> : null}
             </div>
@@ -133,13 +174,14 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
         },
       ]}
       renderActions={(row) => (
-        <Link
+        <AdminLinkButton
           href={`/admin/live/${encodeURIComponent(row.id)}/operations`}
+          variant="accent"
+          size="sm"
           aria-label={`${row.title} 운영 보드 열기`}
-          className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium text-[var(--blue700)] bg-[var(--blue50)] hover:bg-[var(--blue100)] transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
         >
           운영 보드 열기
-        </Link>
+        </AdminLinkButton>
       )}
       empty={<AdminEmpty title={empty} />}
       skeletonRows={3}
@@ -278,37 +320,75 @@ export function TournamentOpsPickerClient() {
   if (listFailed) {
     const failed = listFailedQuery !== undefined ? listFailedQuery.error : leagues.error;
     return (
-      <ErrorState
-        message={extractErrorMessage(failed, '대회·리그 목록을 불러오지 못했어요.')}
-        onRetry={() => {
-          for (const query of tournamentQueries) void query.refetch();
-          void leagues.refetch();
-        }}
-      />
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--card-surface)]">
+        <AdminEmpty
+          role="alert"
+          icon={<AlertCircle size={40} className="text-[var(--red700)]" />}
+          title="오류가 발생했어요"
+          description={extractErrorMessage(failed, '대회·리그 목록을 불러오지 못했어요.')}
+          action={
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                for (const query of tournamentQueries) void query.refetch();
+                void leagues.refetch();
+              }}
+            >
+              다시 시도하기
+            </AdminButton>
+          }
+        />
+      </div>
     );
   }
 
+  const runnableCount = rows.filter((row) => row.runnable).length;
+
   return (
-    <div className="tm-content-enter flex flex-col gap-8">
-      <section aria-labelledby={todayHeadingId} className="flex flex-col gap-3">
+    <div className="tm-content-enter flex flex-col gap-5">
+      {/* ── Option A Ops Summary Strip (monochrome hairline) ────────────────── */}
+      <div className="grid grid-cols-3 divide-x divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card-surface)]">
+        <div className="px-3.5 py-2.5 sm:px-4 sm:py-3">
+          <p className="text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">오늘 경기</p>
+          <p className="mt-0.5 text-[length:var(--font-size-subhead)] font-bold tabular-nums text-[var(--text-strong)]">
+            {todaySettled ? `${todayRows.length}곳` : '—'}
+          </p>
+        </div>
+        <div className="px-3.5 py-2.5 sm:px-4 sm:py-3">
+          <p className="text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">운영 가능</p>
+          <p className="mt-0.5 text-[length:var(--font-size-subhead)] font-bold tabular-nums text-[var(--text-strong)]">
+            {listsSettled ? `${runnableCount}곳` : '—'}
+          </p>
+        </div>
+        <div className="px-3.5 py-2.5 sm:px-4 sm:py-3">
+          <p className="text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">전체 대회·리그</p>
+          <p className="mt-0.5 text-[length:var(--font-size-subhead)] font-bold tabular-nums text-[var(--text-strong)]">
+            {listsSettled ? `${rows.length}곳` : '—'}
+          </p>
+        </div>
+      </div>
+
+      <section aria-labelledby={todayHeadingId} className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id={todayHeadingId} className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
+          <h2 id={todayHeadingId} className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
             오늘 경기 있는 대회·리그{todaySettled ? ` ${shownToday.length}` : ''}
           </h2>
-          <span className="text-[length:var(--font-size-label)] tabular-nums text-[var(--text-muted)]">{`${todayKey.slice(0, 4)}. ${formatDayLabel(todayKey)}`}</span>
+          <span className="text-[length:var(--font-size-caption)] tabular-nums text-[var(--text-muted)]">{`${todayKey.slice(0, 4)}. ${formatDayLabel(todayKey)}`}</span>
         </div>
         {failedBoard ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--tint-orange)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--orange700)]">
             <span>{extractErrorMessage(failedBoard.error, '일부 대회·리그의 오늘 경기를 확인하지 못했어요.')} 목록에서 직접 골라 주세요.</span>
-            <button
-              type="button"
+            <AdminButton
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 for (const query of boards) if (query.isError) void query.refetch();
               }}
-              className="min-h-11 rounded-lg px-3 font-semibold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              className="underline underline-offset-2"
             >
               다시 확인하기
-            </button>
+            </AdminButton>
           </div>
         ) : null}
         {candidatesTruncated ? (
@@ -319,16 +399,53 @@ export function TournamentOpsPickerClient() {
         {!todaySettled ? (
           <AdminListSkeleton rows={2} />
         ) : shownToday.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-[var(--border)] px-4 py-5 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
+          <p className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--card-surface)] px-4 py-4 text-[length:var(--font-size-label)] text-[var(--text-muted)]">
             오늘 경기가 있는 대회·리그가 없어요.
           </p>
         ) : (
-          <OpsTable rows={shownToday} empty="오늘 경기가 있는 대회·리그가 없어요" />
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            {shownToday.map((row) => (
+              <div
+                key={row.key}
+                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-4 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-[var(--green600)] shrink-0" aria-hidden="true" />
+                    {row.kind === 'league' ? <AdminLeagueStatePill state={row.status} /> : <AdminStatusPill status={row.status} label={tournamentStatusLabel(row.status)} />}
+                    <span
+                      className={[
+                        'inline-flex shrink-0 rounded-md px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold',
+                        row.kind === 'league' ? 'bg-[var(--tint-blue)] text-[var(--blue700)]' : 'bg-[var(--surface-soft)] text-[var(--text-muted)]',
+                      ].join(' ')}
+                    >
+                      {KIND_LABEL[row.kind]}
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]" title={row.title}>
+                    {row.title}
+                  </p>
+                  <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)] tabular-nums">
+                    {row.venue ? `${row.venue} · ` : ''}{row.startsAt ? formatAdminKstDateTime(row.startsAt) : '미정'}
+                  </p>
+                </div>
+                <AdminLinkButton
+                  href={`/admin/live/${encodeURIComponent(row.id)}/operations`}
+                  variant="primary"
+                  size="sm"
+                  aria-label={`${row.title} 운영 보드 열기`}
+                  className="shrink-0"
+                >
+                  운영 보드 열기
+                </AdminLinkButton>
+              </div>
+            ))}
+          </div>
         )}
       </section>
 
-      <section aria-labelledby={allHeadingId} className="flex flex-col gap-3">
-        <h2 id={allHeadingId} className="text-[length:var(--font-size-body-lg)] font-bold text-[var(--text-strong)]">
+      <section aria-labelledby={allHeadingId} className="flex flex-col gap-2.5">
+        <h2 id={allHeadingId} className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
           전체{listsSettled ? ` ${shownAll.length}` : ''}
         </h2>
         <AdminFilterBar
@@ -339,7 +456,7 @@ export function TournamentOpsPickerClient() {
         />
         {recentTruncated ? (
           <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-            최근 {PAGE_SIZE}건과 진행 중·접수 중 대회를 보여요. 더 오래된 대회는 이름으로 찾아 주세요.
+            오래된 대회는 이름으로 찾아요.
           </p>
         ) : null}
         {serverNeedle !== '' && searched.isError ? (

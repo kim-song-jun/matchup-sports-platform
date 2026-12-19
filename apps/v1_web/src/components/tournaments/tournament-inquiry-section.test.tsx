@@ -54,9 +54,21 @@ describe('TournamentInquirySection', () => {
   it('리그의 문의 영역과 모달 제목도 리그로 표시한다', () => {
     hookMocks.authMode = 'authenticated';
     render(<TournamentInquirySection tournamentId="tournament-1" tournamentTitle="테스트 리그" targetLabel="리그" />);
-    expect(screen.getByRole('region', { name: '리그 문의' })).toHaveTextContent('리그 문의는 회원가입');
+    expect(screen.getByRole('region', { name: '리그 문의' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '문의하기' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('리그 문의하기');
+  });
+
+  it('로그인 안내 한 줄은 로그인 전 방문자에게만 보인다', () => {
+    hookMocks.authMode = 'guest';
+    const { unmount } = render(<TournamentInquirySection tournamentId="tournament-1" tournamentTitle="알파 풋살 컵" />);
+    expect(screen.getByText('로그인하면 문의할 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByText(/회원가입 후 로그인한 사용자만/)).not.toBeInTheDocument();
+    unmount();
+
+    hookMocks.authMode = 'authenticated';
+    render(<TournamentInquirySection tournamentId="tournament-1" tournamentTitle="알파 풋살 컵" />);
+    expect(screen.queryByText('로그인하면 문의할 수 있어요.')).not.toBeInTheDocument();
   });
 
   beforeEach(() => {

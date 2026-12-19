@@ -12,6 +12,11 @@ export function kstCalendarDate(at: Date): Date {
   return new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()));
 }
 
+/** 그날 KST 자정의 실제 시각 — 날짜 단위 비교("오늘 이전에 끝났는가")에 쓴다. */
+export function kstDayStart(at: Date): Date {
+  return new Date(kstCalendarDate(at).getTime() - KST_OFFSET_MS);
+}
+
 /** 알림 본문용 시각 — "01:10". */
 export function formatKstTime(at: Date): string {
   const shifted = new Date(at.getTime() + KST_OFFSET_MS);

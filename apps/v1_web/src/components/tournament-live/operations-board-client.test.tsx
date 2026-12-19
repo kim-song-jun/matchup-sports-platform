@@ -8,6 +8,7 @@ import { TournamentOpsRoleProvider } from '@/components/tournament-ops/role-cont
 import { installViewport, resizeViewport } from '@/test/viewport';
 import type { V1TournamentOperationsBoardItem, V1TournamentStaffRole } from '@/types/api';
 import { OperationsBoardClient } from './operations-board-client';
+import { PublicDetailAccessContext, type PublicDetailAccess } from './result-public-view';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/live/t-1/operations',
@@ -78,6 +79,16 @@ interface Scenario {
 let scenario: Scenario;
 const operationRequests: string[] = [];
 let boardFails = false;
+// 비공개 대회는 공개 대회 상세가 404 로 답한다.
+let tournamentHidden = false;
+let hiddenMessage = '대회를 찾을 수 없어요.';
+// 열어 두는 동안 공개 상세 응답을 붙들어 「아직 모르는」 순간을 만든다.
+let detailGate: Promise<void> | null = null;
+let detailRequests = 0;
+const clientErrors: Array<{ context?: { path?: string } }> = [];
+// 단계 구성은 대회 운영자·플랫폼 운영자만 읽는다. 기본은 단계형이 아닌 대회(서버가 422 로 답한다).
+let stageView: unknown = null;
+const stageRequests: string[] = [];
 
 function defaultScenario(): Scenario {
   const items = dayItems();
@@ -106,14 +117,27 @@ const server = setupServer(
     return ok({ items: page.items, nextCursor: page.nextCursor, watermark: 'w', liveWarnings: [] });
   }),
   // 500 응답은 클라이언트 오류 로그 전송을 부른다.
-  http.post('*/api/v1/logs/client-error', () => ok({})),
+  http.post('*/api/v1/logs/client-error', async ({ request }) => {
+    clientErrors.push(await request.json() as { context?: { path?: string } });
+    return ok({});
+  }),
+  http.get('*/api/v1/admin/tournaments/:id/stages', ({ params }) => {
+    stageRequests.push(String(params.id));
+    return stageView === null
+      ? HttpResponse.json({ status: 'error', statusCode: 422, code: 'STAGE_PLAN_INVALID', message: '단계형 대회에서만 사용할 수 있어요.' }, { status: 422 })
+      : ok(stageView);
+  }),
   http.get('*/api/v1/tournament-ops/tournaments/:id/fields', () =>
     ok({ items: scenario.fields.map((f) => ({ ...f, tournamentId: 't-1', scopeKey: f.id, active: true, version: 1 })) }),
   ),
   http.get('*/api/v1/tournament-ops/tournaments/:id/staff', () => ok({ items: scenario.staff })),
-  http.get('*/api/v1/tournaments/:id', () =>
-    ok({ id: 't-1', title: '겨울 풋살컵', kind: scenario.kind, status: 'in_progress', fixtures: scenario.fixtures, leagueFixtures: scenario.leagueFixtures }),
-  ),
+  http.get('*/api/v1/tournaments/:id', async () => {
+    detailRequests += 1;
+    if (detailGate) await detailGate;
+    return tournamentHidden
+      ? HttpResponse.json({ status: 'error', statusCode: 404, code: 'TOURNAMENT_NOT_FOUND', message: hiddenMessage }, { status: 404 })
+      : ok({ id: 't-1', title: '겨울 풋살컵', kind: scenario.kind, status: 'in_progress', fixtures: scenario.fixtures, leagueFixtures: scenario.leagueFixtures });
+  }),
 );
 
 let restoreViewport: () => void;
@@ -129,19 +153,28 @@ beforeEach(() => {
   scenario = defaultScenario();
   operationRequests.length = 0;
   boardFails = false;
+  tournamentHidden = false;
+  hiddenMessage = '대회를 찾을 수 없어요.';
+  detailGate = null;
+  detailRequests = 0;
+  clientErrors.length = 0;
+  stageView = null;
+  stageRequests.length = 0;
   restoreViewport = installViewport(1280);
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(kst(D20, '10:15')));
 });
 
-function renderBoard(role: V1TournamentStaffRole = 'PLATFORM_OPS') {
+function renderBoard(role: V1TournamentStaffRole = 'PLATFORM_OPS', access: PublicDetailAccess = 'open') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <TournamentOpsRoleProvider role={role}>
-        <OperationsBoardClient tournamentId="t-1" />
-      </TournamentOpsRoleProvider>
+      <PublicDetailAccessContext.Provider value={access}>
+        <TournamentOpsRoleProvider role={role}>
+          <OperationsBoardClient tournamentId="t-1" />
+        </TournamentOpsRoleProvider>
+      </PublicDetailAccessContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -637,3 +670,319 @@ describe('OperationsBoardClient — 빈 상태·특수 응답', () => {
     expect(await screen.findByRole('article', { name: 'A조 1위 vs 팀 미정' })).toBeInTheDocument();
   });
 });
+
+describe('OperationsBoardClient — 비공개 대회', () => {
+  const REASON = '대회를 공개하면 참가자 화면에서 볼 수 있어요.';
+
+  it('데스크톱: 참가자 화면이 404 인 비공개 대회는 링크 대신 이유 한 줄을 보인다', async () => {
+    tournamentHidden = true;
+    renderBoard();
+
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '새로고침' })).toBeInTheDocument();
+  });
+
+  it('폰: 같은 이유를 머리말에 보이고 링크는 없다', async () => {
+    restoreViewport();
+    restoreViewport = installViewport(390);
+    tournamentHidden = true;
+    renderBoard();
+
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '새로고침' })).toBeInTheDocument();
+  });
+
+  it('대조군: 공개 대회에는 이유 줄이 없고 링크가 있다', async () => {
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    expect(screen.getByRole('link', { name: /참가자 화면 보기/ })).toHaveAttribute('href', '/tournaments/t-1');
+    expect(screen.queryByText(REASON)).not.toBeInTheDocument();
+  });
+});
+
+describe('OperationsBoardClient — 공개 상세가 닫힌 대회는 공개 상세를 묻지 않는다', () => {
+  const REASON = '대회를 공개하면 참가자 화면에서 볼 수 있어요.';
+
+  // 내 배정 응답이 `tournamentPublic: false` 로 알려 준 대회다. 서버는 묻기만 하면 404 로 답한다.
+  it.each([
+    ['데스크톱', 1280],
+    ['폰', 390],
+  ])('%s: 보드는 이유 한 줄과 함께 그려지고, 공개 상세 요청은 새로고침 뒤에도 0 번이다', async (_label, width) => {
+    restoreViewport();
+    restoreViewport = installViewport(width);
+    tournamentHidden = true;
+    const user = userEvent.setup();
+    renderBoard('TOURNAMENT_DIRECTOR', 'closed');
+
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+    expect((await screen.findAllByRole('article')).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: '새로고침' }));
+    await waitFor(() => expect(operationRequests.length).toBeGreaterThan(1));
+    await settle();
+
+    expect(detailRequests).toBe(0);
+    expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
+  });
+
+  it('대조군: 열린 대회는 공개 상세를 한 번 묻고 링크를 보인다', async () => {
+    renderBoard('TOURNAMENT_DIRECTOR', 'open');
+
+    expect(await screen.findByRole('link', { name: /참가자 화면 보기/ })).toHaveAttribute('href', '/tournaments/t-1');
+    await settle();
+    expect(detailRequests).toBe(1);
+  });
+
+  it('배정 응답을 기다리는 동안(unknown)에는 묻지 않고, 그때 새로고침을 눌러도 묻지 않는다', async () => {
+    tournamentHidden = true;
+    const user = userEvent.setup();
+    renderBoard('TOURNAMENT_DIRECTOR', 'unknown');
+
+    await screen.findByRole('button', { name: '새로고침' });
+    await waitFor(() => expect(operationRequests.length).toBeGreaterThan(0));
+    const boardRequests = operationRequests.length;
+    await user.click(screen.getByRole('button', { name: '새로고침' }));
+    await waitFor(() => expect(operationRequests.length).toBeGreaterThan(boardRequests));
+    await settle();
+
+    expect(detailRequests).toBe(0);
+  });
+
+  it('대조군: 열린 대회의 새로고침은 공개 상세를 한 번 더 묻는다', async () => {
+    const user = userEvent.setup();
+    renderBoard('TOURNAMENT_DIRECTOR', 'open');
+
+    await screen.findByRole('link', { name: /참가자 화면 보기/ });
+    await settle();
+    const before = detailRequests;
+    await user.click(screen.getByRole('button', { name: '새로고침' }));
+
+    await waitFor(() => expect(detailRequests).toBe(before + 1));
+  });
+});
+
+describe('OperationsBoardClient — 공개 상세를 읽기 전에는 참가자 화면 링크를 두지 않는다', () => {
+  const REASON = '대회를 공개하면 참가자 화면에서 볼 수 있어요.';
+
+  // 링크가 화면에 있으면 Next 가 그 주소를 미리 받는다. 공개 여부는 공개 상세가 와야 알 수 있어서,
+  // 그 전에 링크를 두면 비공개 대회가 참가자 화면 404 를 맞는다.
+  it.each([
+    ['데스크톱', 1280],
+    ['태블릿', 768],
+    ['폰', 390],
+  ])('%s: 비공개 대회는 응답을 기다리는 동안에도, 404 를 받은 뒤에도 링크가 한 번도 없다', async (_label, width) => {
+    restoreViewport();
+    restoreViewport = installViewport(width);
+    tournamentHidden = true;
+    let release!: () => void;
+    detailGate = new Promise<void>((resolve) => { release = resolve; });
+    const { container } = renderBoard();
+
+    await screen.findByRole('button', { name: '새로고침' });
+    expect(container.querySelector('a[href="/tournaments/t-1"]')).toBeNull();
+    expect(screen.queryByText(REASON)).not.toBeInTheDocument();
+
+    release();
+    expect(await screen.findByText(REASON)).toBeInTheDocument();
+    expect(container.querySelector('a[href="/tournaments/t-1"]')).toBeNull();
+  });
+
+  it('대조군: 공개 대회는 응답이 오면 링크가 생긴다 — 대회는 대회 주소로, 리그는 리그 주소로', async () => {
+    let release!: () => void;
+    detailGate = new Promise<void>((resolve) => { release = resolve; });
+    scenario.kind = 'regular_league';
+    scenario.fixtures = [];
+    scenario.leagueFixtures = [{ teamMatchId: 'f1', title: '1주차 1경기' }];
+    const { container } = renderBoard();
+
+    await screen.findByRole('button', { name: '새로고침' });
+    expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
+    expect(container.querySelector('a[href^="/tournaments/"]')).toBeNull();
+
+    release();
+    expect(await screen.findByRole('link', { name: /참가자 화면 보기/ })).toHaveAttribute('href', '/league-matches/t-1');
+  });
+});
+
+/** 오류 로그 전송은 응답 처리와 따로 날아간다 — 보낼 기회를 한 번 준 뒤 센다. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+describe('OperationsBoardClient — 비공개 대회는 오류 로그를 남기지 않는다', () => {
+  it('공개 상세의 404(비공개)는 화면이 이유로 설명하므로 클라이언트 오류 로그를 보내지 않는다', async () => {
+    tournamentHidden = true;
+    // 리포터는 같은 문구를 10초 동안 한 번만 보낸다 — 다른 시험과 겹치지 않는 문구를 쓴다.
+    hiddenMessage = '비공개 대회 로그 시험';
+    renderBoard();
+
+    expect(await screen.findByText('대회를 공개하면 참가자 화면에서 볼 수 있어요.')).toBeInTheDocument();
+    await settle();
+    expect(clientErrors.filter((body) => body.context?.path === '/tournaments/t-1')).toEqual([]);
+  });
+
+  it('단계형이 아닌 대회(422)도 운영자에게는 할 일이 아니라서 오류 로그 없이 지나간다', async () => {
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+    await settle();
+
+    expect(stageRequests).toEqual(['t-1']);
+    expect(clientErrors.filter((body) => body.context?.path === '/admin/tournaments/t-1/stages')).toEqual([]);
+    expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
+  });
+});
+
+describe('OperationsBoardClient — 자동 진출 완전 동률', () => {
+  function tiedStageView(assigned = false) {
+    const base = { format: 'league', capacity: 2, legs: 1, generated: true, complete: false, stale: false, started: false, sourceVersion: 'v', fixtureIds: [], slots: [], standings: [], registrationIds: [null, null] };
+    return {
+      revision: 7, registrations: [],
+      config: { version: 1, autoAdvance: true, stages: [] },
+      pools: [{ ...base, key: 'main-2', name: '2위 리그', stageKey: 'main', stageName: '본선', stageIndex: 1, sources: [{ poolKey: 'pre-a', rank: 2 }, { poolKey: 'pre-e', rank: 2 }], assigned, candidates: [['a2'], ['e2', 'e3']] }],
+    };
+  }
+
+  it('플랫폼 운영자: 보드 위 한 줄에서 어드민 대진 탭의 그 편성 결정으로 간다', async () => {
+    stageView = tiedStageView();
+    renderBoard('PLATFORM_OPS');
+
+    const notice = await screen.findByRole('list', { name: '동률 결정' });
+    expect(within(notice).getByText('동률 결정이 필요해요 · 2위 리그')).toBeInTheDocument();
+    expect(within(notice).getByRole('link', { name: '2위 리그 동률 정하기' })).toHaveAttribute('href', '/admin/tournaments/t-1/bracket?tie=main-2');
+  });
+
+  it('대회 운영자: 같은 줄이 대회 운영자 화면의 대진 탭으로 간다', async () => {
+    stageView = tiedStageView();
+    renderBoard('TOURNAMENT_DIRECTOR');
+
+    expect(await screen.findByRole('link', { name: '2위 리그 동률 정하기' })).toHaveAttribute('href', '/tournament-management/tournaments/t-1/bracket?tie=main-2');
+  });
+
+  it('구장 담당자는 단계 구성을 묻지 않고 줄도 없다(정할 수 없는 역할)', async () => {
+    stageView = tiedStageView();
+    renderBoard('FIELD_OPERATOR');
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+    await settle();
+
+    expect(stageRequests).toEqual([]);
+    expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
+  });
+
+  it('대조군: 확정한 뒤에는 줄이 없다', async () => {
+    stageView = tiedStageView(true);
+    renderBoard('PLATFORM_OPS');
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+    await waitFor(() => expect(stageRequests).toEqual(['t-1']));
+    await settle();
+
+    expect(screen.queryByRole('list', { name: '동률 결정' })).not.toBeInTheDocument();
+  });
+});
+
+describe('OperationsBoardClient — 전광판 전체 화면 보기 입구', () => {
+  it('공개 대회 보드 머리말에 전체 화면 보기 버튼이 있고 누르면 전광판 시트를 연다', async () => {
+    server.use(
+      http.get('*/api/v1/tournaments/:id/schedule', () =>
+        ok({ items: [], nextCursor: null }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    const btn = screen.getByRole('button', { name: '전체 화면 보기' });
+    expect(btn).toBeInTheDocument();
+    await user.click(btn);
+    const dialog = screen.getByRole('dialog', { name: '전체 화면 보기' });
+    expect(within(dialog).getByRole('link', { name: /새 창으로 열기/ })).toHaveAttribute('href', '/tournaments/t-1/scoreboard');
+  });
+
+  it('비공개 대회에서는 전체 화면 보기 버튼을 숨긴다', async () => {
+    tournamentHidden = true;
+    renderBoard();
+    expect(await screen.findByText('대회를 공개하면 참가자 화면에서 볼 수 있어요.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('OperationsBoardClient — 다중 구장 경고 사각지대 & 진행 중 일정 변경 가드', () => {
+  it('4구장 이상에서 선택되지 않은 구장에 경고가 있으면 칩 경고 점과 전체 경고 개수를 함께 보여 준다', async () => {
+    const items = [
+      fx(1, 'fld1', kst(D20, '09:00')),
+      fx(2, 'fld2', kst(D20, '09:00')),
+      fx(3, 'fld3', kst(D20, '09:00')),
+      fx(4, 'fld4', kst(D20, '09:00'), { warnings: ['MISSING_SCORER'] }),
+    ];
+    scenario.pages = [{ items, nextCursor: null }];
+    scenario.fields = ['1', '2', '3', '4'].map((n, i) => ({ id: `fld${n}`, name: `구장 ${n}`, sortOrder: i }));
+    scenario.staff = [];
+    scenario.fixtures = items.map((item) => ({
+      id: item.fixtureId,
+      homeTeamName: `홈${item.fixtureNumber}`,
+      awayTeamName: `원정${item.fixtureNumber}`,
+      homeSlotLabel: null,
+      awaySlotLabel: null,
+    }));
+
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    expect(screen.getByTestId('field-warning-dot-fld4')).toBeInTheDocument();
+    expect(screen.getByText('최대 3구장')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '확인할 것 0' })).toBeInTheDocument();
+    expect(screen.getByText('전체 1건 (다른 구장 1건)')).toBeInTheDocument();
+  });
+
+  it('진행 중(live) 경기를 드래그해 시간·구장을 바꿀 때는 확인 모달을 거친다', async () => {
+    const patched: Array<{ id: string; body: Record<string, unknown> }> = [];
+    server.use(
+      http.patch('*/api/v1/admin/fixtures/:id', async ({ request, params }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        patched.push({ id: String(params.id), body });
+        return ok({ id: String(params.id), scheduledAt: body.scheduledAt, fieldId: body.fieldId });
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    const cell = screen.getByRole('cell', { name: '구장 2 시간표 (클릭하여 경기 배정)' });
+    vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      right: 240,
+      bottom: 1232,
+      width: 240,
+      height: 1232,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    const triggerDrop = () => {
+      const dropEvent = new Event('drop', { bubbles: true, cancelable: true });
+      // fld2 has 30-min gap (09:00, 09:30) -> 224px/hr, so y=672 is 3h past 08:00 = 11:00
+      Object.defineProperty(dropEvent, 'clientY', { value: 672 });
+      Object.defineProperty(dropEvent, 'dataTransfer', { value: { getData: () => 'f2' } });
+      cell.dispatchEvent(dropEvent);
+    };
+
+    triggerDrop();
+    const cancelDialog = await screen.findByRole('dialog');
+    expect(within(cancelDialog).getByText('진행 중이거나 결과 확인 중인 경기예요. 시간/구장을 바꿀까요?')).toBeInTheDocument();
+    await user.click(within(cancelDialog).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(patched).toHaveLength(0);
+
+    triggerDrop();
+    const confirmDialog = await screen.findByRole('dialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: '시간·구장 바꾸기' }));
+    await waitFor(() => expect(patched).toHaveLength(1));
+    expect(patched[0]).toEqual({
+      id: 'f2',
+      body: { scheduledAt: kst(D20, '11:00'), fieldId: 'fld2' },
+    });
+  });
+});
+

@@ -150,6 +150,20 @@ describe('MyLeaguesPageClient — 팀별 순위·다음 경기 노출', () => {
     expect(screen.queryByText(/다음 경기/)).not.toBeInTheDocument();
   });
 
+  it('화면 제목 「내 리그」를 문장으로 되풀이하는 맨 위 설명은 두지 않는다', () => {
+    apiMocks.useV1MyLeagues.mockReturnValue({
+      data: { items: [baseItem()] },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    const { container } = render(<MyLeaguesPageClient />);
+
+    expect(screen.queryByText('내가 속한 팀이 참가 중인 리그예요.')).not.toBeInTheDocument();
+    expect(container.querySelector('.tm-my-settings-desktop')?.firstElementChild?.tagName).toBe('UL');
+  });
+
   it('카드 헤드 링크(리그 상세)도 꼬리 없는 주소다', () => {
     apiMocks.useV1MyLeagues.mockReturnValue({
       data: { items: [baseItem()] },

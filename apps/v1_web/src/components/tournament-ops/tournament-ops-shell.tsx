@@ -17,7 +17,8 @@ import type { V1CompetitionKind, V1TournamentStaffRole } from '@/types/api';
 import type { TournamentOpsOrigin } from '@/lib/session-storage';
 import { fixtureIdFromConsolePath, resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { competitionOpsTitle } from '@/lib/competition-kind';
-import { useV1Tournament, useV1TournamentFields } from '@/hooks/use-v1-api';
+import { useV1TournamentFields } from '@/hooks/use-v1-api';
+import { useOperationsTournamentDetail } from '@/components/tournament-live/result-public-view';
 import { staffRoleLabel } from './badges';
 import { consoleContextLabel, resolveOpsBridge, type OpsBridge } from './ops-bridge';
 import { usePendingResultCount } from './result-partition';
@@ -131,12 +132,14 @@ function buildNavItems(basePath: string, pendingResults: number): NavItem[] {
 const NAV_ROW = 'flex items-center gap-3 rounded-lg px-3 min-h-[44px] text-[length:var(--font-size-body-sm)] transition-colors';
 const NAV_FOCUS = 'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
-function NavCount({ item }: { item: NavItem }) {
+// 현재 메뉴(연파랑 바탕) 위에서는 반투명 주황이 회색으로 합성돼 흰 바탕(다크는 카드 바탕)으로 바꾼다.
+function NavCount({ item, active }: { item: NavItem; active: boolean }) {
   if (!item.count) return null;
   return (
     <span
       aria-label={item.countLabel}
-      className="ml-auto rounded-full bg-[var(--tint-orange)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--orange700)]"
+      data-on-selected={active ? 'true' : undefined}
+      className="ml-auto rounded-full bg-[var(--tint-orange)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold tabular-nums text-[var(--orange700)] data-[on-selected=true]:bg-[var(--card-surface)]"
     >
       {item.count}
     </span>
@@ -166,7 +169,7 @@ function NavList({ items, isActive, onNavigate, pathname }: { items: NavItem[]; 
               {item.icon}
             </span>
             <span>{item.label}</span>
-            <NavCount item={item} />
+            <NavCount item={item} active={active} />
           </Link>
         );
       })}
@@ -376,7 +379,7 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
 
   const bridge = resolveOpsBridge({ origin, role, kind: tournamentKind, tournamentId, basePath, isConsole: isFixtureConsole });
   // 콘솔 돌아가기 줄 옆에 어느 경기인지 알린다. 대회 상세는 같은 화면들이 이미 받아 둔 캐시를 쓴다.
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const fields = useV1TournamentFields(tournamentId, { enabled: isFixtureConsole });
   const contextLabel =
     consoleFixtureId === null || !tournament.data
@@ -401,17 +404,17 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
   // 스크롤 끝에 그 높이(--v1-shell-safe-bottom)를 더한다 — main 여백에 다시 더하면 두 번 쌓인다.
   // 폰의 고정 머리 높이 = 막대 52px + 돌아가기 줄 44px. 본문 안 sticky 요소가 이 값 아래에 붙는다.
   return (
-    <div className="tm-fullbleed-sheet-host min-h-screen bg-[var(--surface-soft)] flex pb-[var(--v1-shell-safe-bottom)] [--tournament-ops-mobile-header-offset:96px] lg:[--tournament-ops-mobile-header-offset:0px]">
+    <div className="tm-fullbleed-sheet-host min-h-screen bg-[var(--admin-canvas)] flex pb-[var(--v1-shell-safe-bottom)] [--tournament-ops-mobile-header-offset:96px] lg:[--tournament-ops-mobile-header-offset:0px]">
       {/* ── Desktop sidebar (lg+) ─────────────────────────────────────── */}
       <aside
-        className="hidden lg:flex w-[240px] min-h-screen bg-[var(--card-surface)] border-r border-[var(--border)] flex-col fixed top-0 left-0 h-screen overflow-y-auto z-30 shrink-0"
+        className="hidden lg:flex w-[236px] min-h-screen bg-[var(--card-surface-muted)] border-r border-[var(--list-row-border)] flex-col fixed top-0 left-0 h-screen overflow-y-auto z-30 shrink-0"
         aria-label="대회 운영 사이드바"
       >
         <div className="min-h-[44px] px-4 pt-2">
           {bridge ? <BridgeLink bridge={bridge} muted={isFixtureConsole} /> : null}
           {contextLabel ? <p className="truncate pl-4 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{contextLabel}</p> : null}
         </div>
-        <div className="px-5 py-4 border-b border-[var(--border)] flex items-center gap-3 min-h-[64px]">
+        <div className="px-5 py-4 border-b border-[var(--list-row-border)] flex items-center gap-3 min-h-[64px]">
           <TournamentEmblem tournamentId={tournamentId} coverImageUrl={tournamentCoverImageUrl} title={tournamentTitle} size={34} />
           <div className="flex flex-col min-w-0">
             <span
@@ -420,7 +423,7 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
             >
               {tournamentTitle ?? '대회 운영'}
             </span>
-            <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] bg-[var(--blue50)] rounded-full px-2 py-0.5 w-fit mt-0.5">
+            <span className="text-[length:var(--font-size-caption)] font-medium text-[var(--text-muted)] mt-0.5">
               {staffRoleLabel(role)}
             </span>
           </div>
@@ -430,7 +433,7 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
           <NavList items={navItems} isActive={isActive} pathname={pathname} />
         </nav>
         {showPickAnother ? (
-          <div className="border-t border-[var(--border)] px-3 py-2">
+          <div className="border-t border-[var(--list-row-border)] px-3 py-2">
             <PickAnotherLink pathname={pathname} />
           </div>
         ) : null}
@@ -453,7 +456,7 @@ export function TournamentOpsShell({ children, tournamentId, tournamentTitle, to
       </div>
 
       {/* ── Right column ─────────────────────────────────────────────── */}
-      <div className="flex flex-col flex-1 min-w-0 lg:pl-[240px]">
+      <div className="flex flex-col flex-1 min-w-0 lg:pl-[236px]">
         <div className="lg:hidden sticky top-0 z-20">
           <header className="bg-[var(--card-surface)] border-b border-[var(--border)] h-[52px] flex items-center px-2">
             <button

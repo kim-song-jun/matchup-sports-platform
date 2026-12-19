@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { TEAM_RECORDS_HIDDEN_CODE, TeamRecordsLocked } from '@/components/teams/team-records-locked';
 import { usePublicTeamRecords } from '@/components/public-game-records/use-public-game-records';
 import { TeamRecordsContent } from '@/components/public-game-records/team-records-content';
 import type { PublicTeamRecordsResponse, TeamRecordCategory, TeamRecordTypeFilter } from '@/components/public-game-records/types';
@@ -90,6 +91,11 @@ export function TeamRecordsPageClient({
   // isPending — 서버 렌더에서 isLoading 은 false 라 아래 오류 분기로 떨어진다(대회 상세와 같다).
   if (isPending) {
     return <RecordsSkeleton />;
+  }
+
+  // 팀이 기록 공개를 껐고 팀원이 아닌 사람 — 서버가 403 TEAM_RECORDS_HIDDEN 으로 막는다.
+  if (isError && extractErrorCode(error) === TEAM_RECORDS_HIDDEN_CODE) {
+    return <TeamRecordsLocked />;
   }
 
   if (isError || !firstPage) {

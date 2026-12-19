@@ -39,7 +39,7 @@ import {
   normalizeGenderRule,
 } from './matches.validation';
 import { getMatchCreateViewModel } from './matches.view-model';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { focusInvalidMatchField } from './matches-invalid-field-focus';
 
 const CREATE_STEP_ORDER: MatchCreateStep[] = ['sport', 'info', 'place-time'];
@@ -66,6 +66,7 @@ export function MatchCreatePageClient({ step }: { step: Exclude<MatchCreateStep,
   // 잘못된 종목/지역으로 매치가 생성된다. draft와 동일하게 localStorage에 영속한다.
   const [selection, setSelection] = useState<MatchSelection>({ sportId: '', regionId: '' });
   const [selectionHydrated, setSelectionHydrated] = useState(false);
+  // 휴대폰 인증·활동 정보 게이트 오류는 전역 안내 창이 설명하므로 error 를 null 로 두어 카드를 그리지 않는다.
   const [error, setError] = useState<string | null>(null);
   // "다음"/"매치 만들기"를 한 번이라도 눌러본 뒤에만 인라인 에러를 보여준다 — 진입하자마자
   // 빈 칸을 전부 orange로 물들이지 않기 위함(스텝별로 별도 라우트라 매 스텝 마운트 시 초기화됨).
@@ -215,7 +216,7 @@ export function MatchCreatePageClient({ step }: { step: Exclude<MatchCreateStep,
             });
             return;
           }
-          setError(extractErrorMessage(err, '매치를 만들지 못했어요. 다시 시도해 주세요.'));
+          setError(extractErrorMessageUnlessGated(err, '매치를 만들지 못했어요. 다시 시도해 주세요.'));
         },
       });
     },
@@ -335,7 +336,7 @@ export function MatchEditPageClient({ matchId }: { matchId: string }) {
                 { reason: 'host_closed_from_v1_web' },
                 {
                   onSuccess: () => router.push(detailHref),
-                  onError: (err) => setError(extractErrorMessage(err, '모집을 마감하지 못했어요. 다시 시도해 주세요.')),
+                  onError: (err) => setError(extractErrorMessageUnlessGated(err, '모집을 마감하지 못했어요. 다시 시도해 주세요.')),
                 },
               );
               return;
@@ -344,7 +345,7 @@ export function MatchEditPageClient({ matchId }: { matchId: string }) {
               { reason: 'host_reopened_from_v1_web' },
               {
                 onSuccess: () => router.push(detailHref),
-                onError: (err) => setError(extractErrorMessage(err, '모집을 다시 열지 못했어요. 다시 시도해 주세요.')),
+                onError: (err) => setError(extractErrorMessageUnlessGated(err, '모집을 다시 열지 못했어요. 다시 시도해 주세요.')),
               },
             );
           },
@@ -442,7 +443,7 @@ export function MatchEditPageClient({ matchId }: { matchId: string }) {
         { ...payloadResult.payload, version },
         {
           onSuccess: (result) => router.push(result.detailRoute || `/matches/${matchId}`),
-          onError: (err) => setError(extractErrorMessage(err, '매치를 수정하지 못했어요. 다시 시도해 주세요.')),
+          onError: (err) => setError(extractErrorMessageUnlessGated(err, '매치를 수정하지 못했어요. 다시 시도해 주세요.')),
         },
       );
     },
@@ -463,7 +464,7 @@ export function MatchEditPageClient({ matchId }: { matchId: string }) {
         { reason: 'host_cancelled_from_v1_web' },
         {
           onSuccess: () => router.push(detailHref),
-          onError: (err) => setError(extractErrorMessage(err, '매치를 취소하지 못했어요. 다시 시도해 주세요.')),
+          onError: (err) => setError(extractErrorMessageUnlessGated(err, '매치를 취소하지 못했어요. 다시 시도해 주세요.')),
         },
       );
     },

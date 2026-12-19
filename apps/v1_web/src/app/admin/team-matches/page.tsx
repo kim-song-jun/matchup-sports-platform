@@ -14,9 +14,13 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import {
+  AdminInlineError,
+  AdminLinkButton,
   AdminPageHeader,
   AdminFilterBar,
   AdminDataTable,
+  AdminRowMenu,
+  AdminSelect,
   AdminStatusPill,
   AdminReasonModal,
   AdminEmpty,
@@ -58,9 +62,6 @@ const SORT_OPTIONS = [
 ] as const;
 
 type TeamMatchSort = (typeof SORT_OPTIONS)[number]['value'];
-
-const SELECT_CLASS =
-  'min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[var(--text-strong)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2';
 
 /** Keeps a list condition in the URL (same approach as 경기 유형) without adding a history entry. */
 function writeQueryParam(name: string, value: string) {
@@ -173,15 +174,12 @@ function AdminTeamMatchesPageContent() {
       <AdminPageHeader
         eyebrow="플랫폼"
         title="팀매치 관리"
-        description="친선·리그·대회 경기를 함께 조회해요. 리그·대회 경기는 해당 운영 화면에서 관리해요."
+        description="리그·대회 경기는 각 운영 화면에서 관리해요."
         action={
           canWrite ? (
-            <Link
-              href="/admin/team-matches/new"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-blue-500 px-4 text-[length:var(--font-size-body-sm)] font-semibold text-white transition-colors hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-            >
+            <AdminLinkButton href="/admin/team-matches/new" variant="primary" size="sm">
               모집 만들기
-            </Link>
+            </AdminLinkButton>
           ) : null
         }
       />
@@ -198,62 +196,60 @@ function AdminTeamMatchesPageContent() {
           onStatusChange={setActiveStatus}
           rightSlot={
             <>
-              <label className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap text-[length:var(--font-size-label)] text-[var(--text-body)]">
-                경기 유형
-                <select
+              <div className="inline-flex items-center gap-1.5 whitespace-nowrap text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                <span>경기 유형</span>
+                <AdminSelect
+                  ariaLabel="경기 유형"
                   value={activeKind}
-                  onChange={(event) => {
-                    const next = KIND_OPTIONS.find((option) => option.value === event.target.value);
+                  onChange={(value) => {
+                    const next = KIND_OPTIONS.find((option) => option.value === value);
                     if (!next) return;
                     setActiveKind(next.value);
                     // 경기 유형도 URL에 남긴다 — 검색·상태와 함께 상세 왕복 뒤에 복원된다(MD-QA #21).
                     writeQueryParam('kind', next.value);
                     resetToFirstPage();
                   }}
-                  className={SELECT_CLASS}
-                >
-                  {KIND_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </label>
-              <label className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap text-[length:var(--font-size-label)] text-[var(--text-body)]">
-                지역
-                <select
+                  options={KIND_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+                />
+              </div>
+              <div className="inline-flex items-center gap-1.5 whitespace-nowrap text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                <span>지역</span>
+                <AdminSelect
+                  ariaLabel="지역"
                   value={activeRegionId}
-                  onChange={(event) => {
-                    setActiveRegionId(event.target.value);
-                    writeQueryParam('regionId', event.target.value);
+                  onChange={(value) => {
+                    setActiveRegionId(value);
+                    writeQueryParam('regionId', value);
                     resetToFirstPage();
                   }}
-                  className={SELECT_CLASS}
-                >
-                  <option value="">전체 지역</option>
-                  {/* A region from the URL stays selectable until the master list arrives. */}
-                  {activeRegionId && !activeRegionLabel && <option value={activeRegionId}>선택한 지역</option>}
-                  {regionOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </label>
-              <label className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap text-[length:var(--font-size-label)] text-[var(--text-body)]">
-                정렬
-                <select
+                  options={[
+                    { value: '', label: '전체 지역' },
+                    ...(activeRegionId && !activeRegionLabel ? [{ value: activeRegionId, label: '선택한 지역' }] : []),
+                    ...regionOptions,
+                  ]}
+                />
+              </div>
+              <div className="inline-flex items-center gap-1.5 whitespace-nowrap text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                <span>정렬</span>
+                <AdminSelect
+                  ariaLabel="정렬"
                   value={activeSort}
-                  onChange={(event) => {
-                    const next = SORT_OPTIONS.find((option) => option.value === event.target.value);
+                  onChange={(value) => {
+                    const next = SORT_OPTIONS.find((option) => option.value === value);
                     if (!next) return;
                     setActiveSort(next.value);
                     writeQueryParam('sort', next.value === 'created_desc' ? '' : next.value);
                     resetToFirstPage();
                   }}
-                  className={SELECT_CLASS}
-                >
-                  {SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select>
-              </label>
+                  options={SORT_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+                />
+              </div>
             </>
           }
         />
         {activeRegionId && (
           <div className="mt-2 flex items-center gap-2">
-            <span className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[var(--blue50)] pl-3 pr-1 text-[length:var(--font-size-label)] font-medium text-[var(--blue700)]">
+            <span className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[var(--blue50)] pl-3 pr-1 text-[length:var(--font-size-caption)] font-medium text-[var(--blue700)]">
               지역 · {activeRegionLabel ?? '선택한 지역'}
               <button
                 type="button"
@@ -263,7 +259,7 @@ function AdminTeamMatchesPageContent() {
                   writeQueryParam('regionId', '');
                   resetToFirstPage();
                 }}
-                className="inline-flex size-[44px] items-center justify-center rounded-full text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                className="inline-flex size-[36px] items-center justify-center rounded-full text-[var(--blue700)] transition-colors hover:bg-[var(--blue100)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
               >
                 <span aria-hidden="true">×</span>
               </button>
@@ -280,14 +276,60 @@ function AdminTeamMatchesPageContent() {
         onRowClick={(row) => router.push(`/admin/team-matches/${encodeURIComponent(row.teamMatchId)}`)}
         rowClickLabel={(row) => `${row.title} 상세 보기`}
         tableMaxWidth="max-w-none"
+        fitContainer
+        dense
+        stickyActions={false}
         rowTone={(row) =>
           row.status === 'cancelled' ? 'danger' : row.status === 'archived' ? 'warning' : undefined
         }
+        renderMobileCard={(row) => (
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <AdminStatusPill status={row.status} />
+                {row.league ? (
+                  <Link
+                    href={`/admin/league-matches/${encodeURIComponent(row.league.leagueId)}`}
+                    onClick={(event) => event.stopPropagation()}
+                    aria-label={`정규 리그 ${row.league.title} 상세 보기`}
+                    className="rounded-full bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]"
+                  >
+                    정규 리그
+                  </Link>
+                ) : row.tournament ? (
+                  <Link
+                    href={`/admin/tournaments/${encodeURIComponent(row.tournament.tournamentId)}`}
+                    onClick={(event) => event.stopPropagation()}
+                    aria-label={`대회 ${row.tournament.title} 상세 보기`}
+                    className="rounded-full bg-[var(--blue50)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]"
+                  >
+                    대회
+                  </Link>
+                ) : null}
+              </div>
+              <span className="shrink-0 text-[length:var(--font-size-micro)] tabular-nums text-[var(--text-muted)]">
+                {formatAdminDateTimeShort(row.startAt)}
+              </span>
+            </div>
+            <p className="truncate text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
+              {row.title}
+            </p>
+            <p className="truncate text-[length:var(--font-size-micro)] text-[var(--text-muted)]">
+              {row.sportName}
+              {row.region ? ` · ${row.region.name}` : ''}
+              {row.league ? ` · ${row.league.title}` : row.tournament ? ` · ${row.tournament.title}` : ''}
+              {' · '}
+              {row.hostTeamName && row.approvedApplicantTeamName
+                ? `${row.hostTeamName} vs ${row.approvedApplicantTeamName}`
+                : row.hostTeamName ?? row.approvedApplicantTeamName ?? '플랫폼 모집'}
+            </p>
+          </div>
+        )}
         columns={[
           {
             key: 'startAt',
             header: '시작',
-            width: 'w-[132px]',
+            width: 'w-[144px]',
             render: (row) => (
               <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDateTimeShort(row.startAt)}</span>
             ),
@@ -295,12 +337,13 @@ function AdminTeamMatchesPageContent() {
           {
             key: 'status',
             header: '상태',
-            width: 'w-[104px]',
+            width: 'w-[112px]',
             render: (row) => <AdminStatusPill status={row.status} />,
           },
           {
             key: 'title',
             header: '팀매칭',
+            className: 'min-w-[220px]',
             render: (row) => (
               <div className="min-w-0">
                 <div className="flex min-w-0 items-center gap-2">
@@ -313,7 +356,7 @@ function AdminTeamMatchesPageContent() {
                       onClick={(event) => event.stopPropagation()}
                       title={row.league.title}
                       aria-label={`정규 리그 ${row.league.title} 상세 보기`}
-                      className="group inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      className="group inline-flex shrink-0 items-center justify-center rounded-full text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
                       <span className="rounded-full bg-[var(--blue50)] px-2 py-0.5 group-hover:bg-[var(--tint-blue)]">정규 리그</span>
                     </Link>
@@ -324,7 +367,7 @@ function AdminTeamMatchesPageContent() {
                       onClick={(event) => event.stopPropagation()}
                       title={row.tournament.title}
                       aria-label={`대회 ${row.tournament.title} 상세 보기`}
-                      className="group inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                      className="group inline-flex shrink-0 items-center justify-center rounded-full text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
                     >
                       <span className="rounded-full bg-[var(--blue50)] px-2 py-0.5 group-hover:bg-[var(--tint-blue)]">대회</span>
                     </Link>
@@ -346,55 +389,45 @@ function AdminTeamMatchesPageContent() {
           {
             key: 'sportName',
             header: '종목',
-            width: 'w-[96px]',
-            render: (row) => <span className="text-[var(--text-muted)]">{row.sportName}</span>,
+            width: 'w-[112px]',
+            render: (row) => <span className="whitespace-nowrap text-[var(--text-muted)]">{row.sportName}</span>,
           },
           {
             key: 'createdAt',
             header: '생성',
-            width: 'w-[132px]',
+            width: 'w-[144px]',
             render: (row) => (
               <span className="whitespace-nowrap text-[var(--text-muted)]">{formatAdminDateTimeShort(row.createdAt)}</span>
             ),
           },
         ]}
-        renderActions={(row) => (
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {row.platformManaged && !row.league && !row.tournament && row.status === 'recruiting' && row.pendingApplicationCount > 0 && (
-              <Link
-                href={`/admin/team-matches/${encodeURIComponent(row.teamMatchId)}`}
-                aria-label={`${row.title} 대기 신청 ${row.pendingApplicationCount}건 관리`}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-blue-500 px-3 text-[length:var(--font-size-label)] font-semibold text-white transition-colors hover:bg-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-              >
-                신청 {row.pendingApplicationCount}건 관리
-              </Link>
-            )}
-            {(row.league || row.tournament) && (
-              <Link
-                href={row.league
-                  ? `/admin/league-matches/${encodeURIComponent(row.league.leagueId)}`
-                  : `/admin/tournaments/${encodeURIComponent(row.tournament!.tournamentId)}`}
-                className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg bg-[var(--surface-soft)] px-3 text-[length:var(--font-size-label)] font-medium text-[var(--text-body)] transition-colors hover:bg-[var(--border)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-              >
-                {row.league ? '리그 관리' : '대회 관리'}
-              </Link>
-            )}
-            {canWrite && !row.league && !row.tournament && (
-              <button
-                type="button"
-                onClick={() => setModalRow(row)}
-                aria-label={`${row.title} 상태 변경`}
-                className={[
-                  'inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-[length:var(--font-size-label)] font-medium',
-                  'tm-on-tint text-[var(--text-muted)] bg-[var(--surface-soft)] hover:bg-[var(--border)] transition-colors whitespace-nowrap',
-                  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-                ].join(' ')}
-              >
-                상태 변경
-              </button>
-            )}
-          </div>
-        )}
+        renderActions={(row) => {
+          const manageHref = row.league
+            ? `/admin/league-matches/${encodeURIComponent(row.league.leagueId)}`
+            : row.tournament
+              ? `/admin/tournaments/${encodeURIComponent(row.tournament.tournamentId)}`
+              : null;
+          const menuActions = manageHref
+            ? [{ key: 'manage', label: row.league ? '리그 관리' : '대회 관리', href: manageHref }]
+            : canWrite
+              ? [{ key: 'change-status', label: '상태 변경', onSelect: () => setModalRow(row) }]
+              : [];
+          return (
+            <div className="flex flex-wrap items-center justify-end gap-1">
+              {row.platformManaged && !row.league && !row.tournament && row.status === 'recruiting' && row.pendingApplicationCount > 0 && (
+                <AdminLinkButton
+                  href={`/admin/team-matches/${encodeURIComponent(row.teamMatchId)}`}
+                  aria-label={`${row.title} 대기 신청 ${row.pendingApplicationCount}건 관리`}
+                  variant="accent"
+                  size="sm"
+                >
+                  신청 {row.pendingApplicationCount}건 관리
+                </AdminLinkButton>
+              )}
+              {menuActions.length > 0 && <AdminRowMenu label={row.title} actions={menuActions} />}
+            </div>
+          );
+        }}
         loading={isInitialLoad}
         pagination={buildPagination(pageInfo, isFetching)}
         empty={
@@ -414,19 +447,10 @@ function AdminTeamMatchesPageContent() {
 
       {/* 페이지 이동 실패는 목록이 비어 보이지 않으므로 따로 알린다. */}
       {isError && rows.length > 0 && (
-        <div className="mt-4 flex flex-col items-center gap-2">
-          <p className="text-[length:var(--font-size-label)] text-red-500" role="alert">
-            {extractErrorMessage(error, '목록을 불러오지 못했어요.')}
-          </p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-            className="inline-flex items-center h-[44px] px-6 rounded-xl text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-body)] bg-[var(--card-surface)] border border-[var(--border)] hover:border-[var(--border-strong)] transition-colors disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-          >
-            {isFetching ? '불러오는 중…' : '다시 시도'}
-          </button>
-        </div>
+        <AdminInlineError
+          message={extractErrorMessage(error, '목록을 불러오지 못했어요.')}
+          onRetry={() => void refetch()}
+        />
       )}
 
       {/* Moderation modal */}

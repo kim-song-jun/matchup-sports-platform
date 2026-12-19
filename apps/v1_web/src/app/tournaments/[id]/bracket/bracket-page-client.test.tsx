@@ -1752,3 +1752,21 @@ describe('BracketPageContent — 소속 팀 조 우선 표시', () => {
     window.localStorage.removeItem('teameet.v1.session');
   });
 });
+
+describe('BracketPageContent — 전광판 전체 화면 보기 입구', () => {
+  it('진행 중·공개 대진 + 일정이 있으면 헤더에 전체 화면 보기 버튼을 보이고, 초안·미공개에는 숨긴다', () => {
+    const ready = makeTournament({
+      id: 'tour-sb',
+      status: 'in_progress',
+      format: 'knockout',
+      bracketPublishedAt: '2026-01-01T00:00:00.000Z',
+      fixtures: [makeFixture({ id: 'f1', round: 'final', scheduledAt: '2026-12-20T09:00:00+09:00', status: 'scheduled' })],
+    });
+    const { unmount } = renderBracketPage(ready);
+    expect(screen.getByRole('button', { name: '전체 화면 보기' })).toBeInTheDocument();
+    unmount();
+
+    renderBracketPage(makeTournament({ ...ready, status: 'open' }));
+    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+  });
+});

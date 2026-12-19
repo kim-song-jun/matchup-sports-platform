@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { AdminPageHeader, AdminToasts, useAdminToast } from '@/components/admin';
+import { AdminButton, AdminLinkButton, AdminPageHeader, AdminToasts } from '@/components/admin';
+import { useLeagueToast } from './[leagueId]/league-admin-context';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { WizardStepper } from '@/components/admin/wizard-stepper';
 import { GenderCategoryField, genderCategoryLabel } from '@/components/admin/gender-category-field';
@@ -68,15 +69,21 @@ export interface LeagueCreatePrefill {
   plannedFixtureCount: string;
   /** 지난 리그의 팀 파울 기준(개). 빈 문자열·생략 = 기본값(5개). */
   teamFoulThreshold?: string;
-  /** 지난 리그의 관전 화면 팀 파울 표시 여부. 생략 = 켜짐. */
+  /** 지난 리그의 관전 화면 팀 파울 표시 여부. 생략 = 꺼짐. */
   showTeamFouls?: boolean;
   /** 지난 리그의 피리어드(분). 있으면 만든 직후 새 리그에 저장한다. */
   periodMinutes: string[] | null;
 }
 
-export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill } = {}) {
+export function LeagueCreateWizard({
+  prefill,
+  embedded = false,
+}: {
+  prefill?: LeagueCreatePrefill;
+  embedded?: boolean;
+} = {}) {
   const router = useRouter();
-  const { toasts, showToast } = useAdminToast();
+  const { hasShellToast, toasts, showToast } = useLeagueToast();
   const [step, setStep] = useState(0);
   const [title, setTitle] = useState(prefill?.title ?? '');
   const [sportId, setSportId] = useState(prefill?.sportId ?? '');
@@ -104,8 +111,8 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
   const [maxTeams, setMaxTeams] = useState(prefill?.maxTeams ?? '');
   // 비워 두면 기본값(5개)이다 — 비워 두는 것이 정상 상태라 기본값을 채워 두지 않는다.
   const [teamFoulThreshold, setTeamFoulThreshold] = useState(prefill?.teamFoulThreshold ?? '');
-  // 관전 화면에 진행 중 팀 파울을 보여줄지 — 기본 켜짐. 리그를 연 뒤에도 규정 탭에서 바꿀 수 있다.
-  const [showTeamFouls, setShowTeamFouls] = useState(prefill?.showTeamFouls ?? true);
+  // 관전 화면에 진행 중 팀 파울을 보여줄지 — 기본 꺼짐. 리그를 연 뒤에도 규정 탭에서 바꿀 수 있다.
+  const [showTeamFouls, setShowTeamFouls] = useState(prefill?.showTeamFouls ?? false);
   // Covers create + period lookup/save so the button stays locked until the whole flow settles.
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
@@ -231,11 +238,9 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
     title,
     sportId,
     regionId,
-    // `type="date"` 값(YYYY-MM-DD)에 시각을 붙이지 않고 new Date()에 바로
-    // 넘기면 UTC 자정으로 파싱돼 KST 기준 날짜가 하루 앞으로 밀린다.
-    // 시각을 명시해 로컬 타임존으로 파싱한다.
-    startsOn: new Date(`${startsOn}T00:00:00`).toISOString(),
-    endsOn: new Date(`${endsOn}T23:59:59.999`).toISOString(),
+    // `type="date"` 값(YYYY-MM-DD)은 브라우저/테스트 타임존과 무관하게 항상 KST(+09:00) 기준으로 변환한다.
+    startsOn: new Date(`${startsOn}T00:00:00.000+09:00`).toISOString(),
+    endsOn: new Date(`${endsOn}T23:59:59.999+09:00`).toISOString(),
     teamIds: selectedTeams.map((t) => t.id),
     ...(genderCategory !== '' ? { genderCategory } : {}),
     ...(prefill !== undefined ? { previousLeagueId: prefill.previousLeagueId } : {}),
@@ -292,34 +297,40 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
   };
 
   const locked = submitting || !!periodSaveFailure;
-  const navButtonClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[var(--border)] px-5 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] disabled:opacity-50';
-  const primaryButtonClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-blue-500 px-6 text-[length:var(--font-size-body-sm)] font-semibold text-white transition-colors hover:bg-blue-600 disabled:opacity-50';
+
+  const parsedMaxTeams = /^\d+$/.test(maxTeams.trim()) ? Number(maxTeams) : 0;
+  const simTeamCount = Math.max(selectedTeams.length, parsedMaxTeams);
+  const simRoundsOneLeg = simTeamCount >= 2 ? (simTeamCount % 2 === 0 ? simTeamCount - 1 : simTeamCount) : 0;
+  const simMatchesOneLeg = simTeamCount >= 2 ? Math.round((simTeamCount * (simTeamCount - 1)) / 2) : 0;
+  const selectedRegionLabel = regionOptions.find((region) => region.id === regionId)?.name ?? null;
 
   return (
-    <div className="tm-content-enter mx-auto max-w-2xl pb-28">
+    <div className={`tm-content-enter mx-auto w-full max-w-6xl ${embedded ? 'pb-12' : 'pb-28'}`}>
       {prefill !== undefined ? (
         <>
-          <AdminPageHeader
-            eyebrow="플랫폼 · 리그"
-            title="다음 시즌 만들기"
-            description="지난 시즌 설정을 채워 두었어요. 기간과 신청 마감을 정해 만들면 지난 시즌 화면에서 이 리그로 이어져요."
-          />
-          <p role="note" className="tm-on-tint mb-5 rounded-xl border border-[var(--border)] bg-[var(--blue50)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--blue700)]">
+          {!embedded ? (
+            <AdminPageHeader
+              eyebrow="플랫폼 · 리그"
+              title="다음 시즌 만들기"
+              description="지난 시즌 설정을 채워 뒀어요. 기간·신청 마감만 정해 주세요."
+            />
+          ) : null}
+          <p role="note" className="mb-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]">
             {`"${prefill.previousTitle}"의 다음 시즌으로 이어져요. 지난 시즌 팀은 재참가 신청을 하거나, 만든 뒤 참가팀 관리에서 한 번에 넣을 수 있어요.`}
           </p>
         </>
       ) : (
         <>
-          <AdminPageHeader eyebrow="플랫폼 · 리그" title="리그 개설" description="팀을 직접 넣거나 참가 신청으로 모아 리그를 만들어요. 만든 뒤 리그 위의 '접수 시작하기'로 신청을 받아요." />
+          <AdminPageHeader eyebrow="플랫폼 · 리그" title="리그 개설" description="만든 뒤 「접수 시작하기」로 신청을 받아요." />
 
-          {/* 그룹 B 감사 결함 4: 이 폼은 항상 단발 리그만 만든다 — 1부·2부처럼 승격·강등이
-              있는 리그 체계는 이 폼이 아니라 리그 체계(시즌 시딩) 경로로만 생긴다. */}
-          <div className="tm-on-tint mb-5 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
-            1부·2부처럼 승격·강등이 있는 리그 체계를 만들려면{' '}
-            <Link href="/admin/league-series/new" className="font-medium text-[var(--blue700)] underline underline-offset-2">
-              리그 체계 만들기
+          {/* 이 폼은 항상 단발 리그만 만든다 — 승격·강등이 있는 리그 체계는 리그 체계 경로로만 생긴다. */}
+          <div className="mb-5 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)]">
+            <Link
+              href="/admin/league-series/new"
+              className="flex min-h-[44px] items-center font-medium text-[var(--blue700)] underline underline-offset-2"
+            >
+              승격·강등이 있는 리그는 「리그 체계 만들기」로 가요<span aria-hidden="true"> ›</span>
             </Link>
-            로 가 주세요. 이 화면은 승격·강등이 없는 단발 리그 하나만 만들어요.
           </div>
         </>
       )}
@@ -332,16 +343,17 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
         isLocked={(index) => index > step && !canReach(index)}
       />
 
-      <div className="mt-5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
-        <div className="border-b border-[var(--border)] px-5 py-5">
-          <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--blue700)]">STEP {step + 1} / {LEAGUE_CREATE_STEPS.length}</p>
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mt-1 text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)] focus:outline-none">
-            {LEAGUE_CREATE_STEPS[step].title}
-          </h2>
-          <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-caption)]">{LEAGUE_CREATE_STEPS[step].description}</p>
-        </div>
+      <div className="mt-5 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)]">
+          <div className="border-b border-[var(--list-row-border)] px-5 py-5">
+            <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--blue700)]">STEP {step + 1} / {LEAGUE_CREATE_STEPS.length}</p>
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="mt-1 text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)] focus:outline-none">
+              {LEAGUE_CREATE_STEPS[step].title}
+            </h2>
+            <p className="mt-1 text-[length:var(--font-size-body-sm)] text-[var(--text-caption)]">{LEAGUE_CREATE_STEPS[step].description}</p>
+          </div>
 
-        <div className="space-y-5 px-5 py-6">
+          <div className="space-y-5 px-5 py-6">
           {step === 0 && (
             <LeagueBasicFields
               value={{ title, sportId, regionId, startsOn, endsOn }}
@@ -390,7 +402,7 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
                 </p>
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {selectedTeams.map((team) => (
-                    <li key={team.id} className="flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--blue50)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--blue700)]">
+                    <li key={team.id} className="flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] text-[var(--text-strong)]">
                       {team.label}
                       <button
                         type="button"
@@ -495,7 +507,7 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
                           setPeriodMinutes(switchPeriodCount(periodMinutes, count));
                           setPeriodsDirty(true);
                         }}
-                        className="min-h-[44px] rounded-xl border border-[var(--border-strong)] px-4 tm-text-body-sm font-medium text-[var(--text-strong)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--blue50)] aria-pressed:text-[var(--blue700)]"
+                        className="min-h-[44px] rounded-xl border border-[var(--border-strong)] px-4 tm-text-body-sm font-medium text-[var(--text-strong)] aria-pressed:border-blue-500 aria-pressed:bg-[var(--tint-blue)] aria-pressed:text-[var(--blue700)]"
                       >
                         {count === 2 ? '전·후반' : '단판'}
                       </button>
@@ -532,7 +544,7 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
               />
               <TeamFoulPublicSwitch checked={showTeamFouls} onChange={setShowTeamFouls} disabled={locked} />
 
-              <div className="tm-on-tint rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+              <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
                 순위 규칙: {formatTieBreakRule(LEAGUE_TIE_BREAK_ORDER)} (고정값 — 리그별 변경 미지원)
               </div>
             </>
@@ -577,52 +589,164 @@ export function LeagueCreateWizard({ prefill }: { prefill?: LeagueCreatePrefill 
               </Link>
             </div>
           )}
+          </div>
         </div>
+
+        <aside
+          aria-label="실시간 리그 미리보기 및 일정 시뮬레이터"
+          className="space-y-4 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-5 lg:sticky lg:top-6"
+        >
+          <div className="border-b border-[var(--list-row-border)] pb-3">
+            <p className="text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">
+              실시간 리그 미리보기
+            </p>
+            <h3 className="mt-0.5 break-words text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+              {title.trim() || '새 정규 리그 초안'}
+            </h3>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className="inline-flex rounded-md border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">
+                {selectedSport?.name ?? '종목 미선택'}
+              </span>
+              <span className="inline-flex rounded-md border border-[var(--list-row-border)] bg-[var(--card-surface)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-body)]">
+                {selectedRegionLabel ?? '지역 미선택'}
+              </span>
+              {genderCategory !== '' ? (
+                <span className="inline-flex rounded-md bg-[var(--tint-emerald)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--emerald700)]">
+                  {genderCategoryLabel(genderCategory)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-3 space-y-2">
+            <p className="text-[length:var(--font-size-caption)] font-bold text-[var(--text-strong)]">
+              예상 일정 시뮬레이터
+            </p>
+            <div className="flex items-center justify-between text-[length:var(--font-size-caption)]">
+              <span className="text-[var(--text-muted)]">기준 팀 수</span>
+              <span className="font-bold tabular-nums text-[var(--text-strong)]">
+                {simTeamCount > 0 ? `${simTeamCount}팀 규모` : '모집 정원 미입력'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[length:var(--font-size-caption)]">
+              <span className="text-[var(--text-muted)]">1회전 풀리그</span>
+              <span className="font-semibold tabular-nums text-[var(--text-strong)]">
+                {simTeamCount >= 2 ? `총 ${simMatchesOneLeg}경기 · ${simRoundsOneLeg}라운드` : '2팀 이상부터 산출'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[length:var(--font-size-caption)]">
+              <span className="text-[var(--text-muted)]">2회전 홈·어웨이</span>
+              <span className="font-semibold tabular-nums text-[var(--text-strong)]">
+                {simTeamCount >= 2 ? `총 ${simMatchesOneLeg * 2}경기 · ${simRoundsOneLeg * 2}라운드` : '2팀 이상부터 산출'}
+              </span>
+            </div>
+            {plannedFixtureCount.trim() !== '' ? (
+              <p className="border-t border-[var(--border)] pt-1.5 text-[length:var(--font-size-micro)] font-medium text-[var(--blue700)]">
+                종료 기준 지정: {plannedFixtureCount.trim()}경기 완료 시 종료
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-2 text-[length:var(--font-size-caption)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-muted)]">운영 기간</span>
+              <span className="font-medium tabular-nums text-[var(--text-body)]">
+                {startsOn && endsOn ? `${startsOn} ~ ${endsOn}` : '미입력'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-muted)]">사전 등록팀</span>
+              <span className="font-medium tabular-nums text-[var(--text-body)]">
+                {selectedTeams.length > 0 ? `직접 추가 ${selectedTeams.length}팀` : '모집으로만 진행'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[var(--text-muted)]">팀별 파울·시간</span>
+              <span className="font-medium tabular-nums text-[var(--text-body)]">
+                {`${teamFoulThreshold.trim() || '5'}개 기준 · ${periodMinutes.length > 0 ? periodMinutes.map((v, i) => `${periodNames[i]} ${v}분`).join(' / ') : '종목 기본'}`}
+              </span>
+            </div>
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-3">
+            <p className="mb-2 text-[length:var(--font-size-micro)] font-semibold text-[var(--text-muted)]">개설 준비 점검</p>
+            <ul className="space-y-1.5 text-[length:var(--font-size-caption)]" role="list">
+              {LEAGUE_CREATE_STEPS.map((item, idx) => {
+                const ready = idx < CONFIRM_STEP ? stepHint(idx) === null : canReach(CONFIRM_STEP);
+                const current = step === idx;
+                return (
+                  <li key={item.title} className="flex items-center justify-between gap-2">
+                    <span className={current ? 'font-bold text-[var(--blue700)]' : 'text-[var(--text-body)]'}>
+                      {idx + 1}. {item.title}
+                    </span>
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-semibold ${
+                        ready
+                          ? 'bg-[var(--tint-emerald)] text-[var(--emerald700)]'
+                          : current
+                            ? 'bg-[var(--tint-blue)] text-[var(--blue700)]'
+                            : 'border border-[var(--list-row-border)] bg-[var(--card-surface)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {ready ? '준비됨' : current ? '작성 중' : '대기'}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </aside>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--card-surface)]/95 px-4 py-3 backdrop-blur lg:pl-[var(--admin-sidebar-width,0px)]">
-        <div className="mx-auto flex max-w-2xl flex-col gap-2">
+      <div
+        className={
+          embedded
+            ? 'mt-6 rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-5 py-4'
+            : 'fixed inset-x-0 bottom-0 z-30 border-t border-[var(--list-row-border)] bg-[var(--card-surface)]/95 px-4 py-3 backdrop-blur lg:pl-[var(--admin-sidebar-width,0px)]'
+        }
+      >
+        <div className="mx-auto flex max-w-6xl flex-col gap-2">
           {currentHint && (
             <p id="league-step-hint" className="text-center text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{currentHint}</p>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             {step === 0 ? (
-              <Link href="/admin/league-matches" className={navButtonClass}>취소</Link>
+              <AdminLinkButton href="/admin/league-matches" variant="secondary">취소</AdminLinkButton>
             ) : (
-              <button type="button" onClick={() => goToStep(step - 1)} disabled={locked} className={navButtonClass}>
+              <AdminButton type="button" variant="secondary" onClick={() => goToStep(step - 1)} disabled={locked}>
                 <ArrowLeft size={16} aria-hidden="true" />
                 이전
-              </button>
+              </AdminButton>
             )}
             {step < CONFIRM_STEP ? (
-              <button
+              <AdminButton
                 key="league-wizard-next"
                 type="button"
+                variant="primary"
                 onClick={() => goToStep(step + 1)}
                 disabled={locked || currentHint !== null}
                 aria-describedby={currentHint ? 'league-step-hint' : undefined}
-                className={primaryButtonClass}
               >
                 다음
                 <ArrowRight size={16} aria-hidden="true" />
-              </button>
+              </AdminButton>
             ) : (
-              <button
+              <AdminButton
                 key="league-wizard-submit"
                 type="button"
+                variant="primary"
                 onClick={submit}
                 disabled={locked || createLeague.isPending || !canReach(CONFIRM_STEP)}
-                className={primaryButtonClass}
               >
                 <Check size={16} aria-hidden="true" />
                 {submitting ? '만드는 중…' : '리그 만들기'}
-              </button>
+              </AdminButton>
             )}
           </div>
         </div>
       </div>
 
-      <AdminToasts toasts={toasts} />
+      {!hasShellToast && <AdminToasts toasts={toasts} />}
     </div>
   );
 }

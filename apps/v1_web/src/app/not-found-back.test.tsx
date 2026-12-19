@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppShellFrame } from '@/components/v1-ui/app-shell-frame';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
+import { resolveRouteChrome } from '@/lib/route-chrome';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 
 const nav = vi.hoisted(() => ({ pathname: '/' }));
@@ -22,8 +23,19 @@ afterEach(() => __resetNavigationHistoryForTests());
 
 const APP = resolve(process.cwd(), 'src/app');
 const ROOT_BOUNDARY = join(APP, 'not-found.tsx');
-// 이 화면은 레이아웃(TournamentOpsDemo)이 "체험 종료" 링크를 따로 가진다.
-const OWN_NAVIGATION = ['tournament-ops-demo/[section]'];
+// 루트 not-found 를 그대로 쓰는 화면과 그 이유.
+const ROOT_BOUNDARY_ROUTES: Record<string, string> = {
+  // 레이아웃(TournamentOpsDemo)이 "체험 종료" 링크를 따로 가진다.
+  'tournament-ops-demo/[section]': 'own navigation',
+  // dynamicParams=false 라 목록 밖 slug 는 라우트 매칭 단계에서 루트 404 가 되고, 이 화면의 notFound() 에는 닿지 않는다.
+  'help/guides/[slug]': 'unreachable notFound()',
+};
+const ROOT_BOUNDARY_ROUTE_NAMES = Object.keys(ROOT_BOUNDARY_ROUTES).sort();
+// 앱 머리줄·탭 없이 화면 전체를 쓰는 화면 — 404 도 그 화면 안의 안내 한 줄이고, 돌아가기를 두지 않는다.
+const BARE_SCREEN_ROUTES: Record<string, string> = {
+  // TV 전광판: 입구의 고르기 창이 새 창으로 열어 돌아갈 화면이 없다.
+  'tournaments/[id]/scoreboard': 'TV full screen opened in a new window',
+};
 const MISSING_ID = 'gone';
 
 function sourceFiles(dir: string): string[] {
@@ -51,13 +63,21 @@ function nearestBoundary(dir: string): string {
 const NOT_FOUND_ROUTES = [...new Set(sourceFiles(APP).filter(callsNotFound).map((file) => relative(APP, dirname(file))))].sort();
 
 describe('notFound() 를 부르는 모든 화면의 404', () => {
-  it('루트 not-found 로 떨어지는 화면은 자체 내비를 가진 체험 화면뿐이다', () => {
+  it('루트 not-found 로 떨어지는 화면은 위 목록뿐이다', () => {
     const fallsToRoot = NOT_FOUND_ROUTES.filter((route) => nearestBoundary(join(APP, route)) === ROOT_BOUNDARY);
 
-    expect(fallsToRoot).toEqual(OWN_NAVIGATION);
+    expect(fallsToRoot).toEqual(ROOT_BOUNDARY_ROUTE_NAMES);
   });
 
-  const withBoundary = NOT_FOUND_ROUTES.filter((route) => !OWN_NAVIGATION.includes(route));
+  it.each(Object.keys(BARE_SCREEN_ROUTES))('%s — 머리줄이 없는 화면이고 자기 404 를 가진다', (route) => {
+    expect(NOT_FOUND_ROUTES).toContain(route);
+    expect(resolveRouteChrome(`/${route.replace(/\[[^\]]+\]/g, MISSING_ID)}`)).toBeNull();
+    expect(nearestBoundary(join(APP, route))).toBe(join(APP, route, 'not-found.tsx'));
+  });
+
+  const withBoundary = NOT_FOUND_ROUTES.filter(
+    (route) => !ROOT_BOUNDARY_ROUTE_NAMES.includes(route) && !(route in BARE_SCREEN_ROUTES),
+  );
 
   it.each(withBoundary)('%s — 돌아가기가 모바일 머리줄과 데스크톱 헤더 둘 다에 있다', async (route) => {
     const pathname = `/${route.replace(/\[[^\]]+\]/g, MISSING_ID)}`;

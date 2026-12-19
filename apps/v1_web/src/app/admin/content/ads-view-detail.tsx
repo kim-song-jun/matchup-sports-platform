@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { ExternalLink, Pencil, Power, Rocket } from 'lucide-react';
-import { AdminEmpty, AdminStatusPill, AdminTableSkeleton } from '@/components/admin';
+import { AdminButton, AdminEmpty, AdminStatusPill, AdminTableSkeleton } from '@/components/admin';
 import {
   adCampaignStatusLabel,
   adChannelLabel,
@@ -23,9 +23,6 @@ import { AdStatsPanel } from './ads-view-stats';
 import { configuredChannels, formatKstDateTime } from './ads-view-model';
 
 const NOT_SET = '아직 입력하지 않았어요';
-
-const ACTION_CLASS =
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 text-[length:var(--font-size-body-sm)] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500';
 
 function CreativeSection({ channel, creative }: { channel: V1AdChannel; creative: V1AdChannelCreative | V1AdPopupCreative }) {
   const name = adChannelLabel(channel);
@@ -51,9 +48,9 @@ function CreativeSection({ channel, creative }: { channel: V1AdChannel; creative
           className={channel === 'popup' ? 'max-w-[240px]' : ''}
         />
       ) : (
-        <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이미지가 아직 없어요.</p>
+        <p className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">이미지가 아직 없어요.</p>
       )}
-      <dl className="tm-on-tint grid grid-cols-1 gap-3 rounded-xl bg-[var(--surface-soft)] p-3 text-[length:var(--font-size-body-sm)]">
+      <dl className="grid grid-cols-1 gap-3 rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] p-4 text-[length:var(--font-size-body-sm)]">
         {popup ? (
           <div>
             <dt className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">팝업 문구</dt>
@@ -123,7 +120,7 @@ export function AdDetail({
 
   if (!campaign) {
     if (loading) return <AdminTableSkeleton rows={4} />;
-    return <AdminEmpty title="광고를 선택해 주세요" description="목록의 조회 버튼을 누르면 소재와 성과를 확인할 수 있어요." />;
+    return <AdminEmpty title="광고를 선택해 주세요" />;
   }
 
   const channels = configuredChannels(campaign);
@@ -141,7 +138,7 @@ export function AdDetail({
       </div>
 
       {channels.length === 0 ? (
-        <p className="tm-on-tint rounded-xl bg-[var(--surface-soft)] px-3 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+        <p className="rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-3 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
           배너·팝업 소재가 아직 없어요. 수정에서 채워 주세요.
         </p>
       ) : (
@@ -160,29 +157,36 @@ export function AdDetail({
 
       <div className="flex flex-wrap gap-2">
         {canWrite ? (
-          <button type="button" onClick={onEdit} disabled={busy} className={`${ACTION_CLASS} bg-blue-500 text-white hover:bg-blue-600`}>
-            <Pencil size={16} aria-hidden="true" /> 수정하기
-          </button>
+          <AdminButton variant="primary" size="sm" onClick={onEdit} disabled={busy} icon={<Pencil size={14} aria-hidden="true" />}>
+            수정하기
+          </AdminButton>
         ) : null}
         {canWrite && campaign.status === 'published' ? (
-          <button type="button" onClick={onStop} disabled={busy} className={`${ACTION_CLASS} border border-[var(--tint-red-border)] bg-[var(--card-surface)] text-[var(--red700)] hover:bg-[var(--tint-red)]`}>
-            <Power size={16} aria-hidden="true" /> 중단
-          </button>
+          <AdminButton
+            variant="secondary"
+            size="sm"
+            onClick={onStop}
+            disabled={busy}
+            icon={<Power size={14} aria-hidden="true" />}
+            className="border-[var(--tint-red-border)] text-[var(--red700)] hover:bg-[var(--tint-red)]"
+          >
+            중단
+          </AdminButton>
         ) : null}
         {canWrite && campaign.status !== 'published' ? (
-          <button type="button" onClick={onPublish} disabled={busy} className={`${ACTION_CLASS} border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:border-blue-300 hover:text-[var(--blue700)]`}>
-            <Rocket size={16} aria-hidden="true" /> 게시
-          </button>
+          <AdminButton variant="secondary" size="sm" onClick={onPublish} disabled={busy} icon={<Rocket size={14} aria-hidden="true" />}>
+            게시
+          </AdminButton>
         ) : null}
-        <button
-          type="button"
+        <AdminButton
+          variant="secondary"
+          size="sm"
           onClick={() => setShowDaily((open) => !open)}
           aria-expanded={showDaily}
           aria-controls={dailyId}
-          className={`${ACTION_CLASS} border border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:border-blue-300 hover:text-[var(--blue700)]`}
         >
           일별 표 {showDaily ? '닫기' : '보기'}
-        </button>
+        </AdminButton>
       </div>
     </div>
   );

@@ -6,7 +6,7 @@ const game = (patch: Partial<WidgetLiveGame> = {}): WidgetLiveGame => ({
   opponentName: '마포', opponentLogoUrl: null, competitionName: null, venueName: '한강 구장', competitionKind: 'FRIENDLY',
   state: 'LIVE', startedAt: new Date('2026-11-27T10:00:00Z'), endedAt: null, score: { mine: 1, opponent: 0 }, penalties: null,
   period: { number: 1, phase: 'RUNNING', startedAt: new Date('2026-11-27T10:00:00Z'), pausedMs: 0, pausedAt: null, restStartedAt: null },
-  scorers: [], ...patch,
+  stats: null, scorers: [], ...patch,
 });
 
 describe('위젯 푸시 계산', () => {
@@ -17,6 +17,11 @@ describe('위젯 푸시 계산', () => {
     expect(state).toMatchObject({ gameId: 'g1', state: 'ENDED', endedAt: Date.parse('2026-11-27T11:00:00Z'), updatedAt: Date.parse('2026-11-27T11:01:00Z') });
   });
 
+  it('카드 상태에 팀별 파울·카드를 싣는다 — 펼친 아일랜드가 그린다', () => {
+    const stats = { fouls: { mine: 3, opponent: 4 }, yellow: { mine: 1, opponent: 0 }, red: { mine: 0, opponent: 1 } };
+    expect(liveActivityContentState(game({ stats }), new Date()).stats).toEqual(stats);
+  });
+
   it('지문은 득점·구간·종료가 바뀌면 달라지고 득점자 이름이 바뀌어서는 달라지지 않는다', () => {
     const base = liveStateHash(game());
     expect(liveStateHash(game())).toBe(base);
@@ -24,6 +29,9 @@ describe('위젯 푸시 계산', () => {
     expect(liveStateHash(game({ period: { number: 2, phase: 'RUNNING', startedAt: new Date('2026-11-27T10:30:00Z'), pausedMs: 0, pausedAt: null, restStartedAt: null } }))).not.toBe(base);
     expect(liveStateHash(game({ state: 'PAUSED' }))).not.toBe(base);
     expect(liveStateHash(game({ state: 'ENDED', endedAt: new Date('2026-11-27T11:00:00Z') }))).not.toBe(base);
+    // 파울·카드가 늘면 위젯을 다시 그려야 한다.
+    const stats = (fouls: number) => ({ fouls: { mine: fouls, opponent: 0 }, yellow: { mine: 0, opponent: 0 }, red: { mine: 0, opponent: 0 } });
+    expect(liveStateHash(game({ stats: stats(1) }))).not.toBe(liveStateHash(game({ stats: stats(2) })));
     expect(liveStateHash(game({ scorers: [{ side: 'MINE', name: '김', minute: 3, ownGoal: false }] }))).toBe(base);
   });
 

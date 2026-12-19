@@ -169,7 +169,8 @@ describe('TeamListPageClient — 서버 seed 연결', () => {
     render(<TeamListPageClient seed={seed} />);
 
     expect(screen.getByRole('link', { name: /두 번째 페이지 팀/ }).getAttribute('href')).toBe('/teams/team-page-2');
-    expect(document.querySelector('.tm-team-summary-bar')?.textContent).toContain('105팀');
+    // 전체 건수는 요약 바가 아니라 종목 칩의 「전체 105」로 읽는다(요약 바는 2026-12 에 없앴다).
+    expect(screen.getByRole('link', { name: /전체\s+105/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /풋살\s+94/ })).toBeInTheDocument();
     const sportLink = new URL(screen.getByRole('link', { name: /풋살\s+94/ }).getAttribute('href') ?? '', 'https://teameet.test');
     expect(sportLink.searchParams.has('cursor')).toBe(false);
@@ -232,7 +233,8 @@ describe('TeamListPageClient — 서버 seed 연결', () => {
     const wrappedClient = (node: ReactElement) => <QueryClientProvider client={client}>{node}</QueryClientProvider>;
     const view = rtlRender(wrappedClient(<TeamListPageClient seed={seed} />));
 
-    expect(screen.getByRole('status')).toHaveTextContent('팀 수 정보를 불러오지 못했어요');
+    // 요약 바(팀 수 문구와 그 오류 안내)는 없앴다 — 칩이 숫자를 추정해 보여 주지 않는 것만 지킨다.
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.queryByText('1팀')).not.toBeInTheDocument();
     const failedChips = screen.getByRole('group', { name: '종목 필터' });
     expect(failedChips.textContent).toBe('전체풋살축구');
@@ -257,7 +259,8 @@ describe('TeamListPageClient — 서버 seed 연결', () => {
     view.rerender(wrappedClient(<TeamListPageClient seed={seed} />));
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(document.querySelector('.tm-team-summary-bar')?.textContent).toContain('105팀');
+    // 전체 건수는 요약 바가 아니라 종목 칩의 「전체 105」로 읽는다(요약 바는 2026-12 에 없앴다).
+    expect(screen.getByRole('link', { name: /전체\s+105/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /풋살\s+94/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /축구\s+11/ })).toBeInTheDocument();
   });
@@ -346,7 +349,7 @@ describe('TeamListPageClient — 서버 seed 연결', () => {
     expect(sportsOptions.seed).toBeUndefined();
   });
 
-  it('서버 전체 건수와 현재 표시 건수를 구분하고 다음 커서 페이지를 요청한다', () => {
+  it('다음 커서 페이지를 요청한다', () => {
     const fetchNextPage = vi.fn();
     hookMocks.useV1TeamPages.mockReturnValue({
       data: {
@@ -365,8 +368,6 @@ describe('TeamListPageClient — 서버 seed 연결', () => {
 
     render(<TeamListPageClient />);
 
-    expect(screen.getByText('52')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: '더 보기' }));
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
   });

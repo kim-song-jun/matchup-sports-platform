@@ -58,7 +58,11 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
   // 서버 약관 문서가 아니라 소셜 가입 전용 로컬 확인 — ageConfirmed 로 따로 전송한다.
   const [ageConfirmed, setAgeConfirmed] = useState(false);
 
-  const agreements = useMemo(() => currentTerms.data?.items ?? [], [currentTerms.data?.items]);
+  // 기존 회원 재동의에는 광고성 정보 수신 항목을 묻지 않는다 — 알림 설정에서만 켠다(서버도 거부한다).
+  const agreements = useMemo(
+    () => (currentTerms.data?.items ?? []).filter((item) => !(isRenewalMode && item.marketingConsent)),
+    [currentTerms.data?.items, isRenewalMode],
+  );
   const requiredAgreements = agreements.filter((agreement) => agreement.requirement === 'required');
   const requiredAccepted = requiredAgreements.length > 0
     && requiredAgreements.every(
@@ -266,11 +270,11 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
         <h1 className="tm-text-heading tm-auth-heading">
           {isRenewalMode ? '새 필수 약관을 확인해 주세요' : model.title}
         </h1>
-        <p className="tm-text-body tm-auth-sub">
-          {isRenewalMode
-            ? '기존에 동의한 약관은 그대로 유지돼요. 새로 추가되거나 재동의가 필요한 항목만 확인하면 돼요.'
-            : model.sub}
-        </p>
+        {isRenewalMode ? (
+          <p className="tm-text-body tm-auth-sub">
+            기존에 동의한 약관은 그대로 유지돼요. 새로 추가되거나 재동의가 필요한 항목만 확인하면 돼요.
+          </p>
+        ) : null}
         {currentTerms.isPending ? (
           <div className="tm-auth-soft-card"><div className="tm-text-caption">현재 약관을 불러오고 있어요.</div></div>
         ) : null}

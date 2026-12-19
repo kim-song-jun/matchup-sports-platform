@@ -1,12 +1,15 @@
 'use client';
 import { useMemberBracketIdentity } from '@/components/tournaments/member-bracket-identity';
-import { StagePublicView } from '@/components/tournaments/stages/stage-public-view';
+import { TeamFixturesDetail } from '@/components/tournaments/team-fixtures-detail';
+import { ConnectedStageView } from '@/components/tournaments/stages/connected-stage-view';
+import { useBracketSchedule } from '@/components/tournaments/stages/use-bracket-schedule';
 import { SixTeamBracket } from '@/components/tournaments/six-team-bracket';
 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { EmptyState, ErrorState } from '@/components/v1-ui/primitives';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
+import { ScoreboardEntryButton, shouldShowScoreboardEntry } from '@/components/scoreboard/scoreboard-entry';
 import { useV1MyTeams, useV1MyTournamentFixtures, useV1Tournament } from '@/hooks/use-v1-api';
 import { normalizeMyTeamsResponse } from '@/lib/team-role';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -110,79 +113,6 @@ function toGroupStandingsRows(group: V1TournamentGroup): TournamentStandingsRow[
   }
 
   return rows;
-}
-
-/**
- * 순위표에서 팀을 펼쳤을 때 그 행 아래에 붙는 상세 — 그 팀이 이 조에서 치른/치를
- * 경기 목록이다. 오너 지시("클릭했을 때 팀 전적 페이지로 넘어가는 것보다 하단에
- * 상세를 보여주는 게 낫다")대로 화면 전환 없이 순위 맥락을 유지한 채 보여준다.
- *
- * 이미 받아 둔 `fixtures` 만 쓰므로 추가 네트워크 요청이 없다.
- *
- * 매칭은 teamId로 한다. 참가팀 공개 정책 통일(fix/v1-publish) 이후 모집 중엔
- * teamId가 null이라 여러 비공개 팀이 서로 같은 "팀"으로 잘못 묶일 수 있지만,
- * 호출부(TournamentStandingsTable)가 teamName===null(비공개)인 행에는 애초에
- * 펼침 버튼 자체를 렌더하지 않으므로(정적 행으로 대체) 이 컴포넌트는 실제로는
- * teamId가 항상 채워진 상태로만 호출된다. 그래도 그 호출부 불변조건이 나중에
- * 깨지는 경우까지 방어하기 위해 teamId===null이면 매칭을 아예 시도하지 않고
- * "배정된 경기 없음"으로 안전하게 떨어뜨린다(여러 비공개 팀을 서로 같은 팀으로
- * 잘못 묶어 보여주는 것보다, 상세를 못 보여주는 쪽이 훨씬 안전한 실패 모드다).
- */
-function TeamFixturesDetail({ teamId, fixtures }: { teamId: string | null; fixtures: V1TournamentFixture[] }) {
-  const mine =
-    teamId === null
-      ? []
-      : fixtures
-          .filter((f) => f.homeTeamId === teamId || f.awayTeamId === teamId)
-          .sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''));
-
-  if (mine.length === 0) {
-    return (
-      <EmptyState
-        title="이 조에서 배정된 경기가 아직 없어요"
-        sub="대진이 확정되면 이 팀의 경기가 여기에 표시돼요."
-      />
-    );
-  }
-
-  return (
-    <ul style={{ display: 'flex', flexDirection: 'column', gap: 8, listStyle: 'none', margin: 0, padding: '8px 0 0' }}>
-      {mine.map((f) => {
-        const isHome = f.homeTeamId === teamId;
-        const opponent = (isHome ? f.awayTeamName : f.homeTeamName) ?? '비공개';
-        const scored = f.result ? (isHome ? f.result.homeScore : f.result.awayScore) : null;
-        const conceded = f.result ? (isHome ? f.result.awayScore : f.result.homeScore) : null;
-        const outcome =
-          scored === null || conceded === null ? null : scored > conceded ? '승' : scored < conceded ? '패' : '무';
-        return (
-          <li
-            key={f.id}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '8px 12px',
-              borderRadius: 10,
-              background: outcome === '승' ? 'var(--blue50)' : outcome === '패' ? 'var(--red50)' : 'var(--surface-soft)',
-              fontSize: 12,
-            }}
-          >
-            <span style={{ color: 'var(--text-caption)', minWidth: 26 }}>{isHome ? '홈' : '원정'}</span>
-            <span style={{ color: 'var(--text-strong)', fontWeight: 600, flex: 1, minWidth: 0 }}>{opponent}</span>
-            {outcome ? (
-              <span className="tab-num" style={{ color: outcome === '승' ? 'var(--blue700)' : outcome === '패' ? 'var(--red700)' : 'var(--text-body)', fontWeight: 700 }}>
-                {outcome} {scored}-{conceded}
-              </span>
-            ) : (
-              <span style={{ color: 'var(--text-caption)' }}>
-                {formatTournamentDateTimeShort(f.scheduledAt) ?? '시간 미정'}
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
 }
 
 function GroupStandingsSection({
@@ -429,8 +359,8 @@ export function BracketScheduleTab({
   // schedule-page-client.tsx와 동일한 데이터 배선(usePublicTournamentSchedule 페이지
   // 합치기 + 로딩/에러 분기) — AppChrome 래핑만 없는 얇은 버전이라 별도 훅으로
   // 추출하지 않았다(두 곳뿐이라 공용 추상화를 새로 만드는 게 오히려 과설계).
-  const { data, isPending, isError, error, refetch, hasNextPage, isFetching, isFetchingNextPage, fetchNextPage } =
-    usePublicTournamentSchedule(tournamentId, {}, { seed: scheduleSeed });
+  const { data, isPending, isError, error, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useBracketSchedule(tournamentId, scheduleSeed);
   // `/schedule`의 권한 기능도 통합 허브인 `/bracket`에서 동일하게 제공한다. 공개 일정
   // 조회와 분리된 인증 전용 요청이라 비로그인·비참가자는 빈 상태로 끝나고, 참가팀
   // owner/manager에게만 자기 팀 경기 강조가 열린다.
@@ -446,11 +376,6 @@ export function BracketScheduleTab({
   // 요청은 순위 탭·리그 래퍼와 같은 쿼리 키라 React Query 가 합친다.
   const myTeams = useV1MyTeams(undefined, { enabled: !previewIdentity && hasSessionHint && !isRegularLeague });
   const myTeamIds = new Set(previewIdentity?.teamIds ?? (hasSessionHint ? normalizeMyTeamsResponse(myTeams.data).map((team) => team.teamId) : []));
-  // A live game can be on any cursor page; load them sequentially before claiming all live games are shown.
-  useEffect(() => {
-    if (hasNextPage && !isFetching && !isError) void fetchNextPage();
-  }, [hasNextPage, isFetching, isError, fetchNextPage]);
-
   // isPending — 서버 렌더에서 isLoading 은 false 라 아래 오류 분기로 떨어진다(대회 상세와 같다).
   if (isPending) {
     return (
@@ -541,7 +466,7 @@ export function BracketPageContent({ tournament, scheduleSeed }: { tournament: V
       <p>단계를 선택해 경기 일정과 편성별 순위를 확인해요.</p>
     </div><span className="tm-bracket-page-format">{tournament.stagePlan.stages.length}단계 대회</span></header>
     <div className="tm-tourn-sub-header"><TournamentProgressStepper stages={buildTournamentStages(tournament)} /></div>
-    <div className="min-w-0 flex-1 px-5 py-4"><StagePublicView tournament={tournament} mode="bracket" /></div>
+    <div className="min-w-0 flex-1 px-5 py-4"><ConnectedStageView mode="bracket" tournament={tournament} scheduleSeed={scheduleSeed} /></div>
     <TournamentFlowNav prev={{ href: `/tournaments/${tournament.id}`, label: '대회 상세' }} next={{ href: `/tournaments/${tournament.id}/results`, label: '최종 결과', enabled: tournament.status === 'completed', disabledHint: '대회 종료 후 공개' }} />
   </div> : <LegacyBracketPageContent tournament={tournament} scheduleSeed={scheduleSeed} />;
 }
@@ -746,9 +671,14 @@ function LegacyBracketPageContent({ tournament, scheduleSeed }: { tournament: V1
           {/* 리그엔 조별리그도 결선도 없다 — format 으로만 쓰면 거울 행에 이 문장이 그대로 뜬다. 검색 설명과 같은 함수를 쓴다. */}
           <p>{bracketIntroLine(tournament)}</p>
         </div>
-        <span className="tm-bracket-page-format">
-          {competitionFormatLabel(tournament)}
-        </span>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {shouldShowScoreboardEntry(tournament) ? (
+            <ScoreboardEntryButton tournamentId={tournament.id} variant="compact" />
+          ) : null}
+          <span className="tm-bracket-page-format">
+            {competitionFormatLabel(tournament)}
+          </span>
+        </div>
       </header>
       {/* 진행 단계 */}
       <div className="tm-tourn-sub-header">

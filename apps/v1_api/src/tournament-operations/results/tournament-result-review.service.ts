@@ -1,3 +1,4 @@
+import { replaceVoidedLeagueFixture } from '../../league-matches/replace-voided-league-fixture';
 import { closeRevisionReviewSla } from './close-review-sla';
 import { replaceVoidedFixture } from './replace-voided-fixture';
 import { GamesService } from '../../games/games.service';
@@ -664,7 +665,7 @@ export class TournamentResultReviewService {
           ? await this.loadOfficialRevisionRow(tx, revision.id)
           : null;
         if (dto.resetToScheduled === true && canonicalRevision === null) throw new ConflictException({ code: 'FIXTURE_RESET_NOT_ALLOWED', message: '공식 결과의 경기 정보를 확인해 주세요.' });
-        if (restoreVoided && !canonicalRevision?.tournamentTeamMatchId) throw new ConflictException({ code: 'FIXTURE_RESET_NOT_ALLOWED', message: '대회 대진만 시작 전 상태로 돌릴 수 있어요.' });
+        if (restoreVoided && !canonicalRevision?.tournamentTeamMatchId && !canonicalRevision?.leagueId) throw new ConflictException({ code: 'FIXTURE_RESET_NOT_ALLOWED', message: '대회와 정규리그 대진만 시작 전으로 돌릴 수 있어요.' });
         if (canonicalRevision !== null && canonicalRevision.tournamentTeamMatchId !== null) {
           await this.assertNoLockedDownstreamTeamMatch(tx, game.teamMatchId!);
         }
@@ -707,7 +708,10 @@ export class TournamentResultReviewService {
         });
         await this.closeReviewSla(tx, revision.id, dto.reason);
         let replacement: { fixtureId: string; gameId: string } | undefined;
-        if (dto.resetToScheduled === true && canonicalRevision?.tournamentTeamMatchId) {
+        if (dto.resetToScheduled === true && canonicalRevision?.leagueId && game.teamMatchId) {
+          // 완료 판정이 새 예정 경기를 볼 수 있게 교체를 먼저 끝낸다.
+          replacement = await replaceVoidedLeagueFixture(tx, this.games, canonicalRevision.leagueId, game.teamMatchId, user.id, voidRevision.id);
+        } else if (dto.resetToScheduled === true && canonicalRevision?.tournamentTeamMatchId) {
           await new GameResultVoidProjectionService().projectInTransaction(tx, voidRevision.id);
           replacement = await replaceVoidedFixture(tx, this.games, canonicalRevision.tournamentTeamMatchId, context, this.auditWriter, dto.reason);
         }

@@ -46,16 +46,14 @@ function TournamentEventHubEntry() {
           border: '1px solid var(--blue100)',
           borderRadius: 'var(--radius-field)',
           padding: '12px 16px',
+          minHeight: 44,
           textDecoration: 'none',
         }}
-        aria-label="팀밋이 여는 대회 — 직접 기획해 여는 대회 모아보기"
+        aria-label="팀밋이 여는 대회 바로가기"
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Sparkles size={18} style={{ color: 'var(--blue700)', flexShrink: 0 }} aria-hidden="true" />
-          <div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue700)' }}>팀밋이 여는 대회</div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 1 }}>직접 기획해 여는 대회를 모았어요</div>
-          </div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue700)' }}>팀밋이 여는 대회</div>
         </div>
         <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--blue700)', whiteSpace: 'nowrap' }}>바로가기 →</span>
       </Link>
@@ -95,10 +93,11 @@ type TournamentListFilters = CompetitionDiscoveryFilters & { limit: number; with
 /**
  * 대회 목록의 페이지 이동은 화면 폭에 따라 **다른 방식**을 쓴다.
  *
- * - 데스크톱: 페이지 번호. 예전에는 여기서도 "더 보기"만 눌러야 했는데, 20개씩 계속
+ * - 데스크톱: 페이지 번호. 예전에는 여기서도 "더 보기"만 눌러야 했는데, 한 묶음씩 계속
  *   눌러 내려가는 것 말고는 목록 뒤쪽으로 갈 방법이 없었다(오너 지적: "더보기눌러서
  *   다음다음 넘어가는게 그게 좀 어려운것같고"). 마우스가 있고 하단 바가 항상 보이는
- *   화면에서는 번호가 위치 감각까지 준다("전체 N건 중 21–40").
+ *   화면에서는 번호가 위치 감각까지 준다(한 페이지 TOURNAMENT_LIST_PAGE_SIZE=24개라 2페이지는
+ *   "전체 N건 중 25–48").
  * - 모바일: 무한 스크롤. 좁은 화면에서 44px 버튼 열 개를 나열하면 카드보다 페이지 바가
  *   더 눈에 띄고, 엄지로 정확히 누르기도 어렵다. 대신 목록 끝이 보이면 알아서 다음
  *   페이지를 붙인다.

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INQUIRY_SLACK_NOTIFICATION_TYPE } from '../inquiries/inquiry-slack-notifier';
 import {
   BadRequestException,
@@ -379,9 +380,11 @@ export class ChatService {
         ? await this.prisma.v1Team.findFirst({ where: { id: schedule.teamId, status: 'active', deletedAt: null }, select: { name: true } })
         : null;
       const member = schedule && team
-        ? await this.prisma.v1TeamMembership.findFirst({ where: { teamId: schedule.teamId, userId, status: 'active' }, select: { id: true } })
+        ? await this.prisma.v1TeamMembership.findFirst({ where: { teamId: schedule.teamId, userId, status: 'active' }, select: { id: true, role: true } })
         : null;
-      if (!schedule || !team || (schedule.visibility !== 'PUBLIC' && !member)) {
+      // 비공개(PRIVATE) 일정은 팀장·매니저만 공유할 수 있다.
+      const operator = member !== null && (member.role === 'owner' || member.role === 'manager');
+      if (!schedule || !team || (schedule.visibility !== 'PUBLIC' && !member) || (schedule.visibility === 'PRIVATE' && !operator)) {
         throw validationError('공유할 일정을 찾을 수 없어요.', 'share');
       }
       // 카드는 보낼 때의 스냅숏이라 취소·끝난 일정을 보내면 받는 사람이 진행되는 줄 안다.
@@ -530,10 +533,14 @@ export class ChatService {
       notificationEnabledRecipientIds = new Set();
     }
     const roomTitle = getRoomTitle(room);
+    // Set only for rows that were actually stored, so a push link never names a missing row (`nid`).
+    const notificationIdByRecipient = new Map<string, string>();
     if (notificationEnabledRecipientIds.size > 0) {
       try {
+        const ids = new Map([...notificationEnabledRecipientIds].map((recipientUserId) => [recipientUserId, randomUUID()]));
         await this.prisma.v1Notification.createMany({
-          data: [...notificationEnabledRecipientIds].map((recipientUserId) => ({
+          data: [...ids].map(([recipientUserId, id]) => ({
+            id,
             recipientUserId,
             targetType: 'chat',
             targetId: room.id,
@@ -542,6 +549,7 @@ export class ChatService {
             deepLink: `/chat/${room.id}`,
           })),
         });
+        for (const [recipientUserId, id] of ids) notificationIdByRecipient.set(recipientUserId, id);
       } catch (err) {
         this.logger.warn({ roomId: room.id, err }, '채팅 알림함 저장 실패');
       }
@@ -566,6 +574,7 @@ export class ChatService {
       if (!notificationEnabledRecipientIds.has(recipientUserId)) continue;
       void this.webPushService
         .sendToUser(recipientUserId, {
+          notificationId: notificationIdByRecipient.get(recipientUserId),
           title: roomTitle,
           body: notificationText,
           url: `/chat/${room.id}`,

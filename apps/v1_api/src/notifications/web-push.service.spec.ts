@@ -98,14 +98,14 @@ describe('WebPushService', () => {
       url: '/my/inquiries/inquiry-1',
     });
 
-    // The web `url` becomes the native `route`; the rest of the payload is shared verbatim.
+    // The web `url` becomes the native `route` (with the inbox row id as `nid`); the rest is shared verbatim.
     expect(fcmPushService.send).toHaveBeenCalledWith(
       [{ id: 'a1', token: 'android-token-1', platform: 'android' }],
       {
         notificationId: 'notification-1',
         title: '문의 답변',
         body: '답변을 확인해 주세요.',
-        route: '/my/inquiries/inquiry-1',
+        route: '/my/inquiries/inquiry-1?nid=notification-1',
       },
     );
   });
@@ -592,6 +592,42 @@ describe('WebPushService native fan-out', () => {
       [{ id: 'i1', token: 'ios-token-1', platform: 'ios' }],
       expect.objectContaining({ notificationId: 'n-1' }),
     );
+  });
+
+  it('puts the notification id on the link of a push that mirrors an inbox row, on every channel', async () => {
+    pushDevices.activeTokens.mockResolvedValue([
+      { id: 'a1', token: 'android-token-1', platform: 'android' },
+      { id: 'i1', token: 'ios-token-1', platform: 'ios' },
+    ]);
+    prisma.v1PushSubscription.findMany.mockResolvedValue([
+      { id: 'sub-1', endpoint: 'https://fcm.googleapis.com/a', p256dh: 'p1', auth: 'a1' },
+    ]);
+    (webpush.sendNotification as jest.Mock).mockResolvedValue({});
+    const previousVapid = { pub: process.env.VAPID_PUBLIC_KEY, priv: process.env.VAPID_PRIVATE_KEY, subject: process.env.VAPID_SUBJECT };
+    process.env.VAPID_PUBLIC_KEY = 'pub-key';
+    process.env.VAPID_PRIVATE_KEY = 'priv-key';
+    process.env.VAPID_SUBJECT = 'mailto:ops@teameet.co.kr';
+    const service = await build();
+    for (const [key, value] of [['VAPID_PUBLIC_KEY', previousVapid.pub], ['VAPID_PRIVATE_KEY', previousVapid.priv], ['VAPID_SUBJECT', previousVapid.subject]] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+
+    await service.sendToUser('user-1', { notificationId: 'n-1', title: '경기 알림', url: '/teams/t-1' });
+
+    const webBody = JSON.parse((webpush.sendNotification as jest.Mock).mock.calls[0][1] as string) as { url: string };
+    expect(webBody.url).toBe('/teams/t-1?nid=n-1');
+    expect(fcm.send).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ route: '/teams/t-1?nid=n-1' }));
+    expect(apns.send).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ route: '/teams/t-1?nid=n-1' }));
+  });
+
+  it('leaves the link of a push with no inbox row untouched', async () => {
+    pushDevices.activeTokens.mockResolvedValue([{ id: 'a1', token: 'android-token-1', platform: 'android' }]);
+    const service = await build();
+
+    await service.sendToUser('user-1', { title: '채팅', url: '/chat/r-1' });
+
+    expect(fcm.send).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ route: '/chat/r-1' }));
   });
 
   it('never hands an iOS token to the Firebase adapter', async () => {

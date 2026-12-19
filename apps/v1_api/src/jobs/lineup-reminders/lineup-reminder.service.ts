@@ -10,6 +10,7 @@ import {
   kickoffReminderKey,
   type ReminderRow,
 } from './game-attendee-reminders';
+import { collectMatchDayBeforeRows } from './match-attendee-reminders';
 import { formatKstMonthDayTime } from '../../common/kst-datetime';
 import {
   isEveningCutoffScan,
@@ -48,7 +49,7 @@ type ReminderMessage = {
  * 친선 팀매치 참석명단을 아직 넣지 않은 팀에게 알리고, 대회·리그 경기는 전날 양 팀
  * owner·manager 에게 "명단 확인"을 한 번 보낸다(Task 179 R1 — 대회·리그 명단은 계산되므로
  * 제출 재촉이 없다). 출전자에게는 전날 일정과 킥오프 2시간 전 알림을 보낸다(Task 180 G7,
- * `game-attendee-reminders.ts`).
+ * `game-attendee-reminders.ts`). 개인 매치의 호스트·확정 참가자에게는 전날 알림을 한 번 보낸다(`match-attendee-reminders.ts`).
  *
  * **왜 예약이 아니라 주기 스캔인가.** 대회 일정은 운영 중에 바뀐다(경기 시간 조정, 대진
  * 확정 지연). 미리 T-24h 같은 시점에 발송을 예약해두면 일정이 바뀔 때마다 예약을
@@ -125,6 +126,12 @@ export class LineupReminderService {
     // 경기 알림은 "경기·대회" 수신 설정(teamMatchEnabled)을 따른다 — 위 팀 운영 알림(teamEnabled)과 축이 다르다.
     await deliverReminderRows(tx, await collectAttendeeReminderRows(tx, now), {
       prefField: 'teamMatchEnabled',
+      webPush: this.webPush,
+      claim,
+    });
+    // 개인 매치는 팀 경기와 축이 다르다 — 설정의 "매치"(matchEnabled)를 따른다.
+    await deliverReminderRows(tx, await collectMatchDayBeforeRows(tx, now), {
+      prefField: 'matchEnabled',
       webPush: this.webPush,
       claim,
     });
@@ -234,32 +241,29 @@ function lineupNoticeOf(payload: unknown): { lineupId: string; addedUserId: stri
 }
 
 /**
- * 알림 행을 워커 트랜잭션으로 쓴다. 전달 순서는 schedule-reminder.service.ts 와 같다: 수신 설정을 거르고,
- * 이미 받은 사람을 먼저 조회한 뒤 행을 만들고(businessKey unique + skipDuplicates), **이번에 새로 만든
- * 사람에게만** 웹 푸시를 보낸다. 푸시는 `claim.afterCommit` 으로 커밋 뒤에만 나간다(2026-08-27 감사 41/44 —
- * 뒤이은 처리가 실패해 트랜잭션이 롤백되면 이미 나간 푸시를 되돌릴 수 없다).
+ * 알림 행을 워커 트랜잭션으로 쓴다. 수신 설정을 거르고, 행을 만들고(businessKey unique + skipDuplicates),
+ * **이 트랜잭션이 실제로 만든 행의** 사람에게만 웹 푸시를 보낸다. 만든 행은 `createManyAndReturn` 이 돌려준다 —
+ * 같은 키를 동시에 넣은 다른 트랜잭션이 이기면 이쪽은 그 커밋을 기다렸다가 건너뛰고 아무것도 돌려받지 않는다.
+ * 푸시는 `claim.afterCommit` 으로 커밋 뒤에만 나간다(2026-08-27 감사 41/44 — 뒤이은 처리가 실패해
+ * 트랜잭션이 롤백되면 이미 나간 푸시를 되돌릴 수 없다).
  */
 export async function deliverReminderRows(
   tx: Prisma.TransactionClient,
   rows: readonly ReminderRow[],
-  options: { prefField: 'teamEnabled' | 'teamMatchEnabled'; webPush?: WebPushService; claim?: GameOperationClaim; push?: boolean },
+  options: { prefField: 'teamEnabled' | 'teamMatchEnabled' | 'matchEnabled'; webPush?: WebPushService; claim?: GameOperationClaim; push?: boolean },
 ): Promise<void> {
   if (rows.length === 0) return;
   const preferences = await tx.v1NotificationPreference.findMany({
     where: { userId: { in: [...new Set(rows.map((row) => row.userId))] } },
-    select: { userId: true, teamEnabled: true, teamMatchEnabled: true },
+    select: { userId: true, teamEnabled: true, teamMatchEnabled: true, matchEnabled: true },
   });
   const optedOut = new Set(preferences.filter((preference) => preference[options.prefField] === false).map((preference) => preference.userId));
   const enabled = rows.filter((row) => !optedOut.has(row.userId));
   if (enabled.length === 0) return;
 
-  const alreadyDelivered = await tx.v1Notification.findMany({
-    where: { businessKey: { in: enabled.map((row) => row.businessKey) } },
-    select: { businessKey: true },
-  });
-  const deliveredKeys = new Set(alreadyDelivered.map((notification) => notification.businessKey));
-
-  await tx.v1Notification.createMany({
+  // Only rows this insert actually created are pushed: a business key that already exists
+  // (earlier scan, or a concurrent worker) is skipped, and the push link names the stored row (`nid`).
+  const inserted = await tx.v1Notification.createManyAndReturn({
     data: enabled.map((row) => ({
       recipientUserId: row.userId,
       targetType: row.targetType,
@@ -270,14 +274,18 @@ export async function deliverReminderRows(
       businessKey: row.businessKey,
     })),
     skipDuplicates: true,
+    select: { id: true, businessKey: true },
   });
+  const insertedIds = new Map(inserted.map((notification) => [notification.businessKey, notification.id]));
 
   // push=false 는 밤에 보류한 알림 — 알림함 행은 위에서 이미 남겼다(H1-night).
   if (options.push === false) return;
-  for (const row of enabled.filter((candidate) => !deliveredKeys.has(candidate.businessKey))) {
+  for (const row of enabled) {
+    const notificationId = insertedIds.get(row.businessKey);
+    if (notificationId === undefined) continue;
     const send = () =>
       void options.webPush
-        ?.sendToUser(row.userId, { title: row.title, body: row.body, url: row.deepLink ?? undefined })
+        ?.sendToUser(row.userId, { notificationId, title: row.title, body: row.body, url: row.deepLink ?? undefined })
         .catch((error: unknown) => {
           // 알림 행은 이미 durable 하다 — 푸시 실패가 그걸 되돌리거나 잡을 실패시키지 않는다.
           deliveryLogger.warn(`web push failed for reminder ${row.businessKey}: ${String(error)}`);

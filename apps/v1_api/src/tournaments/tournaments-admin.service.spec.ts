@@ -43,7 +43,7 @@ function tournamentRow(overrides: Record<string, unknown> = {}) {
     venueAddress: null,
     venueProvider: null,
     venueProviderId: null,
-    parkingInfo: '주차와 입장 동선은 지도에서 확인해요.',
+    parkingInfo: null,
     teamCount: 8,
     minPlayers: 6,
     maxPlayers: 10,
@@ -97,7 +97,7 @@ const TOURNAMENT_ROW_UPDATED_AT = '2026-06-14T00:00:00.000Z';
 describe('TournamentsAdminService', () => {
   let service: TournamentsAdminService;
   let fetchSpy: jest.SpyInstance;
-  let notifications: { emitNotificationToMany: jest.Mock };
+  let notifications: { emitNotificationToMany: jest.Mock; emitToManyDeferred: jest.Mock };
   let prisma: {
     v1AdminUser: { findUnique: jest.Mock };
 
@@ -124,6 +124,9 @@ describe('TournamentsAdminService', () => {
     v1TournamentStanding: { count: jest.Mock };
     // 대회 종료 시 후기 요청 알림 수신자(참가 확정 팀의 owner/manager) 조회용.
     v1TournamentRegistration: { findMany: jest.Mock };
+    // 대진표 공개 직후 경기 일정 알림 조회용.
+    v1TeamMatch: { findMany: jest.Mock };
+    v1TeamMembership: { findMany: jest.Mock };
     $transaction: jest.Mock;
   };
 
@@ -155,6 +158,8 @@ describe('TournamentsAdminService', () => {
       $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'tournament-1' }]),
       v1TournamentRegistration: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TeamMembership: { findMany: jest.fn().mockResolvedValue([]) },
       v1TournamentStanding: { count: jest.fn() },
       $transaction: jest.fn(),
     };
@@ -163,7 +168,7 @@ describe('TournamentsAdminService', () => {
 
     // 장소 좌표는 클라이언트가 고른 값만 저장한다 — 서버가 외부 지오코딩을 부르면 안 된다.
     fetchSpy = jest.spyOn(global, 'fetch');
-    notifications = { emitNotificationToMany: jest.fn().mockResolvedValue(undefined) };
+    notifications = { emitNotificationToMany: jest.fn().mockResolvedValue(undefined), emitToManyDeferred: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -681,18 +686,22 @@ describe('TournamentsAdminService', () => {
     prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
     prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ status: 'in_progress', entryFee: 0 }));
     prisma.v1Tournament.update.mockResolvedValue(tournamentRow({ status: 'completed' }));
+    const tournament = { title: '테스트 대회' };
     prisma.v1TournamentRegistration.findMany.mockResolvedValue([
-      { team: { memberships: [{ userId: 'owner-a' }, { userId: 'manager-a' }, { userId: 'member-a' }] } },
+      { tournament, team: { memberships: [{ userId: 'owner-a' }, { userId: 'manager-a' }, { userId: 'member-a' }] } },
       // 같은 사람이 두 팀에 속해 있으면 알림은 한 번만 가야 한다.
-      { team: { memberships: [{ userId: 'manager-a' }, { userId: 'owner-b' }] } },
+      { tournament, team: { memberships: [{ userId: 'manager-a' }, { userId: 'owner-b' }] } },
     ]);
 
     await service.changeStatus(ownerAuthUser, 'tournament-1', { status: 'completed' });
 
+    // 본문 자리에는 문장 대신 대회 이름이 들어간다.
     expect(notifications.emitNotificationToMany).toHaveBeenCalledWith(
       ['owner-a', 'manager-a', 'member-a', 'owner-b'],
       'tournament_completed_review_request',
       'tournament-1',
+      undefined,
+      { vars: { title: '테스트 대회' } },
     );
     // 조회 조건이 후기 권한과 갈리면 못 쓰는 사람에게 알림이 간다 — 조건 자체를 고정한다.
     const args = prisma.v1TournamentRegistration.findMany.mock.calls[0][0];
@@ -731,7 +740,7 @@ describe('TournamentsAdminService', () => {
     prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ status: 'in_progress', entryFee: 0 }));
     prisma.v1Tournament.update.mockResolvedValue(tournamentRow({ status: 'completed' }));
     prisma.v1TournamentRegistration.findMany.mockResolvedValue([
-      { team: { memberships: [{ userId: 'owner-a' }] } },
+      { tournament: { title: '테스트 대회' }, team: { memberships: [{ userId: 'owner-a' }] } },
     ]);
     notifications.emitNotificationToMany.mockRejectedValueOnce(new Error('notification infra down'));
 
@@ -786,6 +795,99 @@ describe('TournamentsAdminService', () => {
     );
     // 대진표 공개는 대회 status와 무관한 이벤트라 status-change 로그는 남기지 않는다.
     expect(prisma.v1StatusChangeLog.create).not.toHaveBeenCalled();
+  });
+
+  describe('publishBracket 경기 일정 알림', () => {
+    const startAt = new Date(Date.now() + 7 * 86_400_000);
+    const fixtureRow = {
+      id: 'fixture-1',
+      startAt,
+      placeName: '상암구장',
+      updatedAt: new Date('2026-06-14T00:00:00Z'),
+      hostTeamId: 'team-a',
+      hostTeam: { name: '마포 FC' },
+      approvedApplicantTeamId: 'team-b',
+      approvedApplicantTeam: { name: '합정 유나이티드' },
+    };
+
+    function arrangeFixtures() {
+      prisma.v1TeamMatch.findMany.mockResolvedValue([fixtureRow]);
+      prisma.v1TournamentRegistration.findMany.mockResolvedValue([{ teamId: 'team-a', players: [{ userId: 'player-a' }] }]);
+      prisma.v1TeamMembership.findMany.mockResolvedValue([
+        { teamId: 'team-a', userId: 'captain-a', role: 'owner' },
+        { teamId: 'team-a', userId: 'player-a', role: 'member' },
+        { teamId: 'team-b', userId: 'captain-b', role: 'owner' },
+        { teamId: 'team-b', userId: 'bench-b', role: 'member' },
+      ]);
+    }
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+    it('즉시 공개가 일어나면 두 팀의 임원과 참가 명단 선수에게 대회·경기 id 를 묶어 알린다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      // 진입 확인은 공개 전, 알림을 준비하는 조회는 공개 뒤의 행을 본다.
+      prisma.v1Tournament.findFirst
+        .mockResolvedValueOnce(tournamentRow({ bracketPublishedAt: null }))
+        .mockResolvedValue(tournamentRow({ bracketPublishedAt: new Date() }));
+      prisma.v1Tournament.updateMany.mockResolvedValue({ count: 1 });
+      arrangeFixtures();
+
+      await service.publishBracket(ownerAuthUser, 'tournament-1');
+      await flush();
+
+      expect(notifications.emitToManyDeferred).toHaveBeenCalledTimes(2); // 팀마다 상대가 달라 내용이 갈린다
+      const [resolveRecipients, type, targetId, , options] = notifications.emitToManyDeferred.mock.calls[0];
+      expect(type).toBe('competition_fixture_scheduled');
+      expect(targetId).toBe('tournament-1:fixture-1');
+      expect(options).toMatchObject({ vars: { title: '테스트 대회' }, competitionKind: 'regular_tournament' });
+      const recipients = (await Promise.all(notifications.emitToManyDeferred.mock.calls.map(([resolve]) => resolve() as Promise<string[]>)))
+        .flat()
+        .sort();
+      expect(recipients).toEqual(['captain-a', 'captain-b', 'player-a']); // 명단 밖 팀원(bench-b)은 제외
+      expect(typeof resolveRecipients).toBe('function');
+    });
+
+    it('이미 공개된 대진표를 다시 공개하려 하면 알리지 않는다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ bracketPublishedAt: new Date() }));
+      arrangeFixtures();
+
+      const result = await service.publishBracket(ownerAuthUser, 'tournament-1');
+      await flush();
+
+      expect(result.alreadyPublished).toBe(true);
+      expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
+    });
+
+    const bookedKeys = () =>
+      prisma.$executeRaw.mock.calls
+        .flatMap(([, ...values]: [unknown, ...unknown[]]) => values)
+        .filter((value: unknown): value is string => typeof value === 'string' && value.startsWith('bracket-publish-notice:'));
+
+    it('예약 공개는 지금 알리지 않고, 예약 시각에 알림을 보낼 작업을 같은 트랜잭션에서 예약한다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ bracketPublishedAt: null }));
+      prisma.v1Tournament.updateMany.mockResolvedValue({ count: 1 });
+      arrangeFixtures();
+
+      const scheduledAt = new Date(Date.now() + 86_400_000);
+      await service.publishBracket(ownerAuthUser, 'tournament-1', scheduledAt);
+      await flush();
+
+      expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
+      expect(bookedKeys()).toEqual([`bracket-publish-notice:tournament-1:${scheduledAt.toISOString()}`]);
+    });
+
+    it('예약을 받지 못했으면(경합에서 졌으면) 알림 작업도 예약하지 않는다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ bracketPublishedAt: null }));
+      prisma.v1Tournament.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(service.publishBracket(ownerAuthUser, 'tournament-1', new Date(Date.now() + 86_400_000))).rejects.toMatchObject({
+        response: { code: 'TOURNAMENT_BRACKET_ALREADY_PUBLISHED' },
+      });
+
+      expect(bookedKeys()).toEqual([]);
+    });
   });
 
   it('publishBracket: concurrent requests produce one transition and one audit log', async () => {
@@ -2326,7 +2428,7 @@ describe('TournamentsAdminService', () => {
    * startedGameCount 는 결과뿐 아니라 라인업·이벤트·경기 상태까지 보므로 void 로는 0이
    * 되지 않는다). 되돌릴 방법이 있는데 없다고 믿게 두면 안 된다.
    */
-  it('update: 잠금 메시지가 되돌릴 경로를 함께 알려준다', async () => {
+  it('update: 잠금 메시지가 현재 화면에서 바꿀 수 없는 이유를 명확히 알린다', async () => {
     prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
     prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ status: 'in_progress' }));
 
@@ -2338,7 +2440,35 @@ describe('TournamentsAdminService', () => {
       );
 
     expect(message).toContain('교체 설정');
-    expect(message).toContain('대회 설정 변경');
+    expect(message).toContain('이 화면에서는 바꿀 수 없어요');
+  });
+
+  it('sportChangeBlockedReason 과 종목 변경 잠금은 삭제되지 않은 경기와 진행 상태만 본다', async () => {
+    prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+    const row = (overrides: Record<string, unknown> = {}) => ({
+      ...tournamentRow(overrides),
+      _count: { registrations: 0, announcements: 0 },
+    });
+    prisma.v1Tournament.findFirst.mockResolvedValue(row({ status: 'open' }));
+    prisma.v1TournamentMatchDetails.count.mockResolvedValue(0);
+
+    const openResult = await service.get(ownerAuthUser, 'tournament-1');
+    expect(openResult.sportChangeBlockedReason).toBeNull();
+    expect(prisma.v1TournamentMatchDetails.count).toHaveBeenCalledWith({
+      where: { tournamentId: 'tournament-1', teamMatch: { deletedAt: null } },
+    });
+    const activeStructureCounts = prisma.v1TournamentMatchDetails.count.mock.calls.filter(
+      ([args]) => args?.where?.teamMatch?.game === undefined,
+    );
+    expect(activeStructureCounts).toHaveLength(1);
+
+    prisma.v1TournamentMatchDetails.count.mockResolvedValue(1);
+    const lockedResult = await service.get(ownerAuthUser, 'tournament-1');
+    expect(lockedResult.sportChangeBlockedReason).toBe('대진이 만들어진 뒤에는 종목을 바꿀 수 없어요.');
+
+    prisma.v1Tournament.findFirst.mockResolvedValue(row({ status: 'in_progress' }));
+    const startedResult = await service.get(ownerAuthUser, 'tournament-1');
+    expect(startedResult.sportChangeBlockedReason).toBe('대회가 시작된 뒤에는 종목을 바꿀 수 없어요.');
   });
 
   it('update: 둘 다 바꿨다면 둘 다 말한다', async () => {
@@ -2485,5 +2615,124 @@ describe('TournamentsAdminService', () => {
       createVersionSpy.mockRestore();
       changeSpy.mockRestore();
     }
+  });
+
+  describe('scoreboardDisplayOptions create/update/serialize', () => {
+    it('create: omits scoreboardDisplayOptions when undefined and serializes null', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      prisma.v1Sport.findUnique.mockResolvedValue({ id: 'sport-1' });
+      prisma.v1Tournament.create.mockResolvedValue(tournamentRow());
+
+      const result = await service.create(ownerAuthUser, {
+        sportId: 'sport-1',
+        title: '전광판 기본 대회',
+        teamCount: 8,
+      });
+
+      const createCall = prisma.v1Tournament.create.mock.calls[0][0] as { data: Record<string, unknown> };
+      expect(createCall.data).not.toHaveProperty('scoreboardDisplayOptions');
+      expect(result.scoreboardDisplayOptions).toBeNull();
+    });
+
+    it('create: normalizes partial scoreboardDisplayOptions and persists all 5 keys', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      prisma.v1Sport.findUnique.mockResolvedValue({ id: 'sport-1' });
+      const normalized = { standing: false, fouls: true, cards: false, scorers: true, clock: true };
+      prisma.v1Tournament.create.mockResolvedValue(tournamentRow({ scoreboardDisplayOptions: normalized }));
+
+      const result = await service.create(ownerAuthUser, {
+        sportId: 'sport-1',
+        title: '전광판 설정 대회',
+        teamCount: 8,
+        scoreboardDisplayOptions: { standing: false, cards: false },
+      });
+
+      expect(prisma.v1Tournament.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ scoreboardDisplayOptions: normalized }),
+        }),
+      );
+      expect(result.scoreboardDisplayOptions).toEqual(normalized);
+    });
+
+    it('create: persists Prisma.DbNull when explicit null is given', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      prisma.v1Sport.findUnique.mockResolvedValue({ id: 'sport-1' });
+      prisma.v1Tournament.create.mockResolvedValue(tournamentRow({ scoreboardDisplayOptions: null }));
+
+      await service.create(ownerAuthUser, {
+        sportId: 'sport-1',
+        title: '전광판 제한 없음',
+        teamCount: 8,
+        scoreboardDisplayOptions: null,
+      });
+
+      expect(prisma.v1Tournament.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ scoreboardDisplayOptions: Prisma.DbNull }),
+        }),
+      );
+    });
+
+    it('update: persists normalized scoreboardDisplayOptions even in_progress and emits before/after audit log', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      const nextOptions = { standing: true, fouls: false, cards: true, scorers: false, clock: true };
+      const existing = tournamentRow({ status: 'in_progress', scoreboardDisplayOptions: null });
+      const updated = tournamentRow({ status: 'in_progress', scoreboardDisplayOptions: nextOptions });
+      prisma.v1Tournament.findFirst
+        .mockResolvedValueOnce(existing)
+        .mockResolvedValueOnce({ ...updated, _count: { registrations: 0 } });
+      prisma.v1Tournament.updateMany.mockResolvedValue({ count: 1 });
+
+      const result = await service.update(ownerAuthUser, 'tournament-1', {
+        expectedVersion: TOURNAMENT_ROW_UPDATED_AT,
+        scoreboardDisplayOptions: { fouls: false, scorers: false },
+      });
+
+      expect(prisma.v1Tournament.updateMany).toHaveBeenCalledWith({
+        where: { id: 'tournament-1', updatedAt: new Date(TOURNAMENT_ROW_UPDATED_AT) },
+        data: expect.objectContaining({ scoreboardDisplayOptions: nextOptions }),
+      });
+      expect(prisma.v1AdminActionLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'tournament.update',
+            beforeJson: expect.objectContaining({ scoreboardDisplayOptions: null }),
+            afterJson: expect.objectContaining({ scoreboardDisplayOptions: nextOptions }),
+          }),
+        }),
+      );
+      expect(result.scoreboardDisplayOptions).toEqual(nextOptions);
+    });
+
+    it('update: resets scoreboardDisplayOptions to Prisma.DbNull when null is passed', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      const prevOptions = { standing: false, fouls: true, cards: true, scorers: true, clock: true };
+      const existing = tournamentRow({ scoreboardDisplayOptions: prevOptions });
+      const updated = tournamentRow({ scoreboardDisplayOptions: null });
+      prisma.v1Tournament.findFirst
+        .mockResolvedValueOnce(existing)
+        .mockResolvedValueOnce({ ...updated, _count: { registrations: 0 } });
+      prisma.v1Tournament.updateMany.mockResolvedValue({ count: 1 });
+
+      const result = await service.update(ownerAuthUser, 'tournament-1', {
+        expectedVersion: TOURNAMENT_ROW_UPDATED_AT,
+        scoreboardDisplayOptions: null,
+      });
+
+      expect(prisma.v1Tournament.updateMany).toHaveBeenCalledWith({
+        where: { id: 'tournament-1', updatedAt: new Date(TOURNAMENT_ROW_UPDATED_AT) },
+        data: expect.objectContaining({ scoreboardDisplayOptions: Prisma.DbNull }),
+      });
+      expect(prisma.v1AdminActionLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            beforeJson: expect.objectContaining({ scoreboardDisplayOptions: prevOptions }),
+            afterJson: expect.objectContaining({ scoreboardDisplayOptions: null }),
+          }),
+        }),
+      );
+      expect(result.scoreboardDisplayOptions).toBeNull();
+    });
   });
 });

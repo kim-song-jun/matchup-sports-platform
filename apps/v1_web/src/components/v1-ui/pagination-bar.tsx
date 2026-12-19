@@ -1,5 +1,7 @@
 'use client';
 
+import { buildPageTokens } from './pagination-pages';
+
 /**
  * 목록 하단 페이지네이션 바.
  *
@@ -34,7 +36,7 @@ export function PaginationBar({
 }: PaginationBarProps) {
   const from = (page - 1) * limit + 1;
   const to = Math.min(page * limit, total);
-  const pages = visiblePages(page, totalPages);
+  const tokens = buildPageTokens(page, totalPages);
 
   // 44×44: 프로젝트 터치 타겟 최솟값. 40px 로 두면 목록 19곳의 페이지네이션이 전부
   // 기준 미달이 된다(실측: 이전/다음 44×40, 숫자 40×40).
@@ -75,34 +77,35 @@ export function PaginationBar({
           이전
         </button>
 
-        {pages.map((item, index) =>
-          item === null ? (
+        {tokens.map((token, index) =>
+          token.kind === 'gap' ? (
             // 페이지가 많을 때의 생략 구간. 버튼이 아니므로 포커스를 받지 않는다.
             <span
               key={`gap-${index}`}
-              className="px-1 text-[var(--text-muted)] select-none"
+              className={['px-1 text-[var(--text-muted)] select-none', token.compactOnly ? 'sm:hidden' : ''].join(' ')}
               aria-hidden="true"
             >
               …
             </span>
           ) : (
             <button
-              key={item}
+              key={token.page}
               type="button"
-              onClick={() => onPageChange(item)}
+              onClick={() => onPageChange(token.page)}
               disabled={loading}
-              aria-current={item === page ? 'page' : undefined}
-              aria-label={`${item}페이지`}
+              aria-current={token.page === page ? 'page' : undefined}
+              aria-label={`${token.page}페이지`}
               className={[
                 btn,
                 'tabular-nums',
-                item === page
+                token.compactHidden ? 'max-sm:hidden' : '',
+                token.page === page
                   ? 'bg-blue-500 text-white'
                   : 'text-[var(--text-muted)] hover:bg-[var(--surface-soft)]',
               ].join(' ')}
               style={btnFont}
             >
-              {item}
+              {token.page}
             </button>
           ),
         )}
@@ -120,25 +123,4 @@ export function PaginationBar({
       </div>
     </nav>
   );
-}
-
-/**
- * 현재 페이지 주변만 보여주고 나머지는 생략(null)으로 접는다. 페이지가 수백 개가 되어도
- * 버튼 줄이 넘치지 않게 한다.
- */
-function visiblePages(page: number, totalPages: number): Array<number | null> {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-
-  const pages: Array<number | null> = [1];
-  const start = Math.max(2, page - 1);
-  const end = Math.min(totalPages - 1, page + 1);
-
-  if (start > 2) pages.push(null);
-  for (let current = start; current <= end; current += 1) pages.push(current);
-  if (end < totalPages - 1) pages.push(null);
-
-  pages.push(totalPages);
-  return pages;
 }

@@ -13,7 +13,7 @@ describe('SmsEventLogService', () => {
     await svc.record({
       eventType: SMS_EVENT_TYPE.CODE_MISMATCH,
       phone: '010-1234-5678',
-      detail: 'channel=phone 인증 시도 1/5',
+      detail: '휴대폰 · 인증 시도 1/5',
     });
 
     const { data } = create.mock.calls[0][0];

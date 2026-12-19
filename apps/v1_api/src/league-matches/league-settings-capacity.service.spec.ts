@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
 import { AdminContextService } from '../common/admin-context.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { kindAwareFindFirst } from '../../test/helpers/kind-aware-find-first';
@@ -17,7 +18,7 @@ describe('MD-QA #145 — 실제 리그 설정 함수의 참가팀 정원', () =>
       id: 'league-1', kind: 'regular_league', title: payload.title, rulesText: null as string | null,
       regionId: payload.regionId, scheduledAt: new Date(payload.startsOn), scheduledEndAt: new Date(payload.endsOn),
       registrationDeadlineAt: null as Date | null, plannedFixtureCount: null as number | null,
-      maxTeams: 4 as number | null, minPlayers: 1, maxPlayers: 20,
+      maxTeams: 4 as number | null, minPlayers: 1, maxPlayers: 20 as number | null,
       updatedAt: new Date(payload.expectedUpdatedAt), status: 'draft', sport: { name: '풋살' },
     };
     const transaction = jest.fn();
@@ -25,8 +26,13 @@ describe('MD-QA #145 — 실제 리그 설정 함수의 참가팀 정원', () =>
       v1AdminUser: { findUnique: jest.fn().mockResolvedValue({ id: 'admin-1', userId: user.id, status: 'active', adminRole: 'ops', user: { accountStatus: 'active' } }) },
       v1Tournament: {
         findFirst: jest.fn((args: { where?: Record<string, unknown> }) => kindAwareFindFirst(row)(args)),
-        update: jest.fn(async ({ data }: { data: Partial<typeof row> }) => {
-          row = { ...row, ...data, updatedAt: new Date('2026-10-15T00:01:00.000Z') };
+        update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+          row = {
+            ...row,
+            ...data,
+            ...(data.scoreboardDisplayOptions === Prisma.DbNull ? { scoreboardDisplayOptions: null } : {}),
+            updatedAt: new Date('2026-10-15T00:01:00.000Z'),
+          };
           return row;
         }),
       },
@@ -98,5 +104,79 @@ describe('MD-QA #145 — 실제 리그 설정 함수의 참가팀 정원', () =>
     await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...payload, title: '이름만 변경' });
     // Then: omission never removes the configured cap.
     expect(h.readRow()).toMatchObject({ title: '이름만 변경', maxTeams: 4, maxPlayers: 20 });
+  });
+
+  it('PATCH는 명단 최소·최대 인원을 저장하고 감사 before/after를 남긴다', async () => {
+    const h = await setup();
+    const result = await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...payload, minPlayers: 5, maxPlayers: 15 });
+    expect(h.readRow()).toMatchObject({ minPlayers: 5, maxPlayers: 15 });
+    expect(result).toMatchObject({ minPlayers: 5, maxPlayers: 15 });
+    expect(h.db.v1AdminActionLog.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      beforeJson: expect.objectContaining({ minPlayers: 1, maxPlayers: 20 }),
+      afterJson: expect.objectContaining({ minPlayers: 5, maxPlayers: 15 }),
+    }) }));
+  });
+
+  it('PATCH에서 maxPlayers를 null로 보내면 명단 상한을 제한 없음으로 저장한다', async () => {
+    const h = await setup();
+    const result = await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...payload, minPlayers: 1, maxPlayers: null });
+    expect(h.readRow()).toMatchObject({ minPlayers: 1, maxPlayers: null });
+    expect(result).toMatchObject({ minPlayers: 1, maxPlayers: null });
+  });
+
+  it('최소 인원이 최대 인원보다 많으면 422 LEAGUE_ROSTER_RANGE_INVALID 로 거절하고 저장하지 않는다', async () => {
+    const h = await setup();
+    await expect(updateLeagueSettings(h.prisma, h.admins, user, 'league-1', { ...payload, minPlayers: 25 }))
+      .rejects.toMatchObject({ status: 422, response: { code: 'LEAGUE_ROSTER_RANGE_INVALID' } });
+    expect(h.readRow()).toMatchObject({ minPlayers: 1, maxPlayers: 20 });
+    expect(h.db.v1Tournament.update).not.toHaveBeenCalled();
+    expect(h.db.v1AdminActionLog.create).not.toHaveBeenCalled();
+  });
+
+  it('GET은 scoreboardDisplayOptions 미설정 시 null, 설정 시 정규화 객체를 내려준다', async () => {
+    const h = await setup();
+    expect((await getLeagueSettings(h.prisma, h.admins, user, 'league-1')).scoreboardDisplayOptions).toBeNull();
+    await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', {
+      ...payload,
+      scoreboardDisplayOptions: { fouls: false, clock: false },
+    });
+    expect((await getLeagueSettings(h.prisma, h.admins, user, 'league-1')).scoreboardDisplayOptions).toEqual({
+      standing: true,
+      fouls: false,
+      cards: true,
+      scorers: true,
+      clock: false,
+    });
+  });
+
+  it('PATCH에서 scoreboardDisplayOptions 생략은 유지, null 은 Prisma.DbNull 로 초기화한다', async () => {
+    const h = await setup();
+    await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', {
+      ...payload,
+      scoreboardDisplayOptions: { standing: false },
+    });
+    const afterOmit = await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', {
+      ...payload,
+      expectedUpdatedAt: '2026-10-15T00:01:00.000Z',
+      title: '제목만 바꿈',
+    });
+    expect(afterOmit.scoreboardDisplayOptions).toEqual({
+      standing: false,
+      fouls: true,
+      cards: true,
+      scorers: true,
+      clock: true,
+    });
+    const afterReset = await updateLeagueSettings(h.prisma, h.admins, user, 'league-1', {
+      ...payload,
+      expectedUpdatedAt: '2026-10-15T00:01:00.000Z',
+      scoreboardDisplayOptions: null,
+    });
+    expect(h.db.v1Tournament.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ scoreboardDisplayOptions: Prisma.DbNull }),
+      }),
+    );
+    expect(afterReset.scoreboardDisplayOptions).toBeNull();
   });
 });

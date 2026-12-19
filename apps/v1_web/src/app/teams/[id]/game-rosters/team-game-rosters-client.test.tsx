@@ -9,6 +9,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { createV1GameRosterMswHandlers, GAME_ROSTER_MSW } from '@/test/msw/game-roster-handlers';
 import { TeamGameRostersClient } from './team-game-rosters-client';
 
@@ -62,6 +64,8 @@ function renderPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <TeamGameRostersClient teamId={teamId} />
+      <ActivityProfileRequiredModal />
+      <PhoneVerificationRequiredModal />
     </QueryClientProvider>,
   );
 }
@@ -438,5 +442,42 @@ describe('경기 명단 관리 — 결장 기간 시트 등록·취소 뒤 상�
 
     expect(await dialog.findByText('결장 기간을 취소했어요. 그 기간 경기에 다시 출전으로 들어가요.')).toBeInTheDocument();
     await waitFor(() => expect(dialog.getAllByRole('button', { name: /결장 취소$/ })).toHaveLength(1));
+  });
+});
+
+describe('경기 명단 관리 — 저장이 막힐 때', () => {
+  it.each([
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ])('$code 에 막히면 창만 뜨고, 창을 닫아도 오류 안내 없이 고른 변경이 그대로 남아 다시 저장할 수 있다', async ({ code, message, details, modalTitle, dismiss }) => {
+    renderPage();
+    server.use(
+      http.post(`*${BATCH}`, () =>
+        HttpResponse.json({ status: 'error', statusCode: 403, code, message, details, timestamp: NOW }, { status: 403 }),
+      ),
+    );
+    fireEvent.click(within(await playerCard('김민재')).getByRole('button', { name: /^10\/4 마포 FC 출전, 누르면 빠져요/ }));
+    fireEvent.click(screen.getByRole('button', { name: '변경 1건 저장' }));
+
+    expect(await screen.findByText(modalTitle)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: dismiss }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: '변경 1건 저장' })).toBeEnabled());
+  });
+
+  it.each([
+    { label: '서버 오류', respond: () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '서버에서 문제가 생겼어요.', details: null, timestamp: NOW }, { status: 500 }), shown: '서버에서 문제가 생겼어요.' },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '명단을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.' },
+  ])('$label 로 실패하면 창은 뜨지 않고 화면 안에 오류 안내를 보여 준다', async ({ respond, shown }) => {
+    renderPage();
+    server.use(http.post(`*${BATCH}`, respond));
+    fireEvent.click(within(await playerCard('김민재')).getByRole('button', { name: /^10\/4 마포 FC 출전, 누르면 빠져요/ }));
+    fireEvent.click(screen.getByRole('button', { name: '변경 1건 저장' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

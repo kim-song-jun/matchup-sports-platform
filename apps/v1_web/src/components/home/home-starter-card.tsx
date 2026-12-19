@@ -14,7 +14,7 @@ export function HomeStarterCard() {
         <EmptyState
           icon={<Users size={32} strokeWidth={1.5} />}
           title="팀에 들어가면 경기 일정이 여기 떠요"
-          sub="팀을 만들거나 내 지역 팀을 찾아보세요. 팀 없이도 개인 매치에 참가할 수 있어요."
+          sub="팀 없이도 개인 매치는 바로 할 수 있어요."
           cta="팀 만들기"
           ctaHref="/teams/new"
         />

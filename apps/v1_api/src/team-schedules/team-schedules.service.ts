@@ -6,9 +6,10 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { Prisma, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
+import { Prisma, V1GuestRecruitmentState, V1ScheduleState, V1ScheduleType, V1ScheduleVisibility } from '@prisma/client';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../common/competition/competition-visibility';
+import { operatorTeamIds, privateScheduleHiddenWhere } from './schedule-visibility';
 import { pullBackToDaytime } from '../common/quiet-hours';
 import { canonicalGameCommandPayloadHash } from '../games/games.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -165,6 +166,74 @@ export async function syncTeamMatchScheduleInTx(
 }
 
 /**
+ * syncLeagueFixtureWeekTitles 등 여러 경기의 팀 일정을 한 번에 맞춘다.
+ * SCHEDULED 상태 일정만 일괄 조회한 뒤 `{ title, startAt, endAt }` 가 실제로 바뀐 행만
+ * 동일 페이로드 묶음별로 updateMany 한다(N+1 조회·불필요한 version 증가 방지).
+ */
+export async function syncTeamMatchSchedulesBatchInTx(
+  tx: Tx,
+  entries: ReadonlyArray<{ teamMatchId: string; title: string; startAt: Date; endAt: Date | null }>,
+): Promise<void> {
+  if (entries.length === 0) return;
+  const resolvedByMatchId = new Map(
+    entries.map((entry) => [
+      entry.teamMatchId,
+      {
+        title: entry.title,
+        startAt: entry.startAt,
+        endAt: entry.endAt ?? new Date(entry.startAt.getTime() + MATCH_SCHEDULE_DEFAULT_DURATION_MS),
+      },
+    ]),
+  );
+  const schedules = await tx.v1TeamSchedule.findMany({
+    where: {
+      teamMatchId: { in: [...resolvedByMatchId.keys()] },
+      state: V1ScheduleState.SCHEDULED,
+    },
+    select: { id: true, teamMatchId: true, title: true, startAt: true, endAt: true },
+  });
+  if (schedules.length === 0) return;
+
+  const groups = new Map<string, { title: string; startAt: Date; endAt: Date; scheduleIds: string[] }>();
+  for (const schedule of schedules) {
+    if (schedule.teamMatchId === null) continue;
+    const target = resolvedByMatchId.get(schedule.teamMatchId);
+    if (!target) continue;
+    if (
+      schedule.title === target.title &&
+      schedule.startAt.getTime() === target.startAt.getTime() &&
+      schedule.endAt.getTime() === target.endAt.getTime()
+    ) {
+      continue;
+    }
+    const key = `${target.startAt.getTime()}:${target.endAt.getTime()}:${target.title}`;
+    const existingGroup = groups.get(key);
+    if (existingGroup) {
+      existingGroup.scheduleIds.push(schedule.id);
+    } else {
+      groups.set(key, {
+        title: target.title,
+        startAt: target.startAt,
+        endAt: target.endAt,
+        scheduleIds: [schedule.id],
+      });
+    }
+  }
+
+  for (const group of groups.values()) {
+    await tx.v1TeamSchedule.updateMany({
+      where: { id: { in: group.scheduleIds }, state: V1ScheduleState.SCHEDULED },
+      data: {
+        title: group.title,
+        startAt: group.startAt,
+        endAt: group.endAt,
+        version: { increment: 1 },
+      },
+    });
+  }
+}
+
+/**
  * TeamMatch 취소가 연결된 SCHEDULED 스케줄(호스트/상대 최대 2건)을 CANCELLED로 cascade한다.
  * TeamSchedulesService.cancel()이 하는 3단계(state+cancelReason+version 증가, 연결된 OPEN
  * guest-recruitment를 CLOSED로 닫기)를 그대로 복제한다 — row는 절대 삭제하지 않는다("never
@@ -195,6 +264,32 @@ export async function cascadeCancelTeamMatchSchedulesInTx(
       WHERE schedule_id = ${schedule.id} AND state = 'OPEN'::"V1GuestRecruitmentState"
     `;
   }
+}
+
+/**
+ * 여러 팀매치의 SCHEDULED 팀 일정과 연결된 OPEN 용병 모집을 Prisma 배치로 취소·마감한다.
+ * row 는 절대 삭제하지 않으며, raw SQL 없이 version 증가·updatedAt 갱신을 유지한다.
+ */
+export async function cascadeCancelTeamMatchSchedulesBatchInTx(
+  tx: Tx,
+  teamMatchIds: readonly string[],
+  cancelReason: string,
+): Promise<void> {
+  if (teamMatchIds.length === 0) return;
+  const schedules = await tx.v1TeamSchedule.findMany({
+    where: { teamMatchId: { in: [...teamMatchIds] }, state: V1ScheduleState.SCHEDULED },
+    select: { id: true },
+  });
+  if (schedules.length === 0) return;
+  const scheduleIds = schedules.map((schedule) => schedule.id);
+  await tx.v1TeamSchedule.updateMany({
+    where: { id: { in: scheduleIds }, state: V1ScheduleState.SCHEDULED },
+    data: { state: V1ScheduleState.CANCELLED, cancelReason, version: { increment: 1 } },
+  });
+  await tx.v1ScheduleGuestRecruitment.updateMany({
+    where: { scheduleId: { in: scheduleIds }, state: V1GuestRecruitmentState.OPEN },
+    data: { state: V1GuestRecruitmentState.CLOSED, version: { increment: 1 } },
+  });
 }
 
 /**
@@ -257,7 +352,11 @@ export class TeamSchedulesService {
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 100);
 
     const where: Prisma.V1TeamScheduleWhereInput = {
-      AND: [await visibleTeamMatchScheduleWhere(this.prisma, [teamId])],
+      AND: [
+        await visibleTeamMatchScheduleWhere(this.prisma, [teamId]),
+        // 비공개(PRIVATE) 일정은 팀장·매니저에게만 — 팀 밖은 아래에서 PUBLIC 만 남긴다.
+        await privateScheduleHiddenWhere(this.prisma, isMember ? user?.id : null, [teamId]),
+      ],
       teamId,
       visibility: isMember ? undefined : V1ScheduleVisibility.PUBLIC,
       ...(query.type ? { type: query.type } : {}),
@@ -284,8 +383,15 @@ export class TeamSchedulesService {
     const matchProjectionByTeamMatchId = await this.loadMatchConfirmationMap(pageItems);
     const activeMemberUserIds = await this.activeMemberUserIds(teamId);
 
+    // 팀 상세 일정 탭이 줄에서 바로 참석/불참을 받으려면 각 일정에 "내 응답"이 필요하다. 출석 행은 위 include 로
+    // 이미 읽었으니 추가 조회 없이 본인 행만 고른다. `/me/schedules` 의 myAttendanceStatus 와 같은 정의이고,
+    // 활성 팀원이 아니면(로그아웃·비회원의 공개 일정 조회) 항상 null 이다.
+    const viewerId = isMember && user ? user.id : null;
     return {
-      items: pageItems.map((row) => this.toSummary(row, matchProjectionByTeamMatchId, activeMemberUserIds)),
+      items: pageItems.map((row) => ({
+        ...this.toSummary(row, matchProjectionByTeamMatchId, activeMemberUserIds),
+        myAttendanceStatus: viewerId ? (row.attendance.find((a) => a.userId === viewerId)?.status ?? null) : null,
+      })),
       nextCursor: hasNext ? pageItems.at(-1)?.id ?? null : null,
     };
   }
@@ -318,6 +424,10 @@ export class TeamSchedulesService {
     const isMember = user ? await this.isActiveMember(teamId, user.id) : false;
     if (schedule.visibility !== V1ScheduleVisibility.PUBLIC && !isMember) {
       // Existence-hiding: never 403 for a private schedule seen by a non-member/anonymous caller.
+      throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
+    }
+    // 비공개(PRIVATE) 일정은 팀장·매니저만 — 일반 팀원에게도 있는지 드러내지 않는다.
+    if (schedule.visibility === V1ScheduleVisibility.PRIVATE && (await operatorTeamIds(this.prisma, user?.id, [teamId])).length === 0) {
       throw new NotFoundException({ code: 'NOT_FOUND_OR_ARCHIVED', message: 'Schedule was not found' });
     }
 
@@ -416,7 +526,10 @@ export class TeamSchedulesService {
     const infoByTeam = new Map(memberships.map((m) => [m.teamId, { role: m.role, teamName: m.team.name }]));
 
     const where: Prisma.V1TeamScheduleWhereInput = {
-      AND: [await visibleTeamMatchScheduleWhere(this.prisma, [...infoByTeam.keys()])],
+      AND: [
+        await visibleTeamMatchScheduleWhere(this.prisma, [...infoByTeam.keys()]),
+        await privateScheduleHiddenWhere(this.prisma, user.id, [...infoByTeam.keys()]),
+      ],
       teamId: { in: [...infoByTeam.keys()] },
       ...(query.from || query.to
         ? {

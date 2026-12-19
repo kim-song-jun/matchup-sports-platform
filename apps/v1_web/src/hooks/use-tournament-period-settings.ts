@@ -121,17 +121,27 @@ export function useUpdateTournamentPeriodSettings(tournamentId: string) {
  * 저장 직전에 설정을 다시 읽어 그 버전으로 보낸다. 버전은 대회 행의 수정 시각이라 같은 시트의 앞선 저장이나
  * 다른 설정 변경만으로도 낡는다.
  */
-export function usePatchPeriods(tournamentId: string) {
+export function usePatchPeriods(
+  tournamentId: string,
+  options?: {
+    getExpectedVersion?: () => string | undefined;
+    onVersionChange?: (nextVersion: string | null) => void;
+  },
+) {
   const { refetch } = useTournamentPeriodSettings(tournamentId, { enabled: false });
   const { mutateAsync } = useUpdateTournamentPeriodSettings(tournamentId);
+  const getExpectedVersion = options?.getExpectedVersion;
+  const onVersionChange = options?.onVersionChange;
 
   return useCallback(
     async (change: Omit<UpdateTournamentPeriodSettingsPayload, 'expectedVersion'>): Promise<void> => {
-      const { data } = await refetch({ throwOnError: true });
-      if (!data?.expectedVersion) throw new Error('현재 설정 버전을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-      await mutateAsync({ ...change, expectedVersion: data.expectedVersion });
+      const providedVersion = getExpectedVersion?.();
+      const expectedVersion = providedVersion ?? (await refetch({ throwOnError: true })).data?.expectedVersion;
+      if (!expectedVersion) throw new Error('현재 설정 버전을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+      const saved = await mutateAsync({ ...change, expectedVersion });
+      if (saved?.expectedVersion) onVersionChange?.(saved.expectedVersion);
     },
-    [mutateAsync, refetch],
+    [getExpectedVersion, mutateAsync, onVersionChange, refetch],
   );
 }
 

@@ -12,7 +12,7 @@ public final class LiveCardPolicyTest {
     private static WidgetModel.Live game(String id, String state, long endedAtMs) throws Exception {
         // 서버의 REST 시각은 ISO 문자열이다(Date 직렬화).
         String ended = endedAtMs < 0 ? "" : ",\"endedAt\":\"" + java.time.Instant.ofEpochMilli(endedAtMs) + "\"";
-        String json = "{\"data\":{\"live\":[{\"gameId\":\"" + id + "\",\"teamName\":\"a\",\"state\":\"" + state + "\",\"scorers\":[]" + ended + "}],\"pending\":[],\"schedules\":[]}}";
+        String json = "{\"data\":{\"live\":[{\"gameId\":\"" + id + "\",\"teamName\":\"a\",\"state\":\"" + state + "\"" + ended + "}],\"pending\":[],\"schedules\":[]}}";
         return WidgetModel.parse(json).live.get(0);
     }
 

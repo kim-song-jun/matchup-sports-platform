@@ -1,6 +1,7 @@
 import type { CompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import { parseCompetitionKind } from '@/components/v1-ui/competition-kind-segment';
 import { resolveSportIdParam, statusFiltersFor } from '@/components/v1-ui/competition-filter-model';
+import { TOURNAMENT_LIST_PAGE_SIZE } from '@/lib/competition-discovery';
 import { toLevelCodes } from '@/lib/v1-levels';
 import type { CursorPage, V1Sport, V1TournamentListPage } from '@/types/api';
 import type { V1TournamentCampaignList } from '@/types/tournament-campaign';
@@ -10,7 +11,13 @@ import type { V1TournamentCampaignList } from '@/types/tournament-campaign';
  * 'use client' 파일에 두면 서버 컴포넌트가 받는 것은 값이 아니라 클라이언트 참조라 여기 둔다.
  */
 
-export const TOURNAMENT_LIST_PAGE_SIZE = 20;
+/*
+ * 카드 그리드 목록의 페이지 크기는 데스크톱 열 수(2열·3열)로 모두 나누어떨어지는 값이어야 한다.
+ * 20 처럼 3으로 안 나뉘면 3열(≥1440)에서 페이지마다 마지막 줄에 빈칸이 생기고, "더 보기"로
+ * 누적하는 팀 목록은 빈칸이 0·1·2칸으로 바뀌어 보인다. 24·30 은 2·3열 모두 꽉 찬다.
+ * 대회 값은 서버 seed 경로(competitionDiscoverySeedPath)와 한 곳에서 맞추려고 competition-discovery 에 둔다.
+ */
+export { TOURNAMENT_LIST_PAGE_SIZE };
 export const EVENT_CAMPAIGN_PAGE_SIZE = 30;
 
 /** 서버가 받아 둔 대회 목록 첫 페이지와, 그것을 받은 유형. 다른 유형 화면에 쓰면 안 된다. */
@@ -31,7 +38,8 @@ export type CursorListSeed<T> = {
   readonly query?: string;
 };
 
-export const TEAM_LIST_PAGE_SIZE = 20;
+/** 2·3열 그리드 모두 꽉 차도록 24(위 페이지 크기 주석 참고). */
+export const TEAM_LIST_PAGE_SIZE = 24;
 
 /** 팀 목록 기본 정렬 — URL 에 sort 가 없을 때 API 로 보내는 값. */
 export const DEFAULT_TEAM_SORT = 'activity';

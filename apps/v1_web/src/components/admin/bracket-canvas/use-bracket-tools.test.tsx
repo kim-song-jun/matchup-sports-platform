@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeBracket, makeFixture, makeGroup, makeRegistration, makeSlot } from '@/test/bracket-canvas-fixtures';
+import { makeBracket, makeFixture, makeGame, makeGroup, makeRegistration, makeSlot } from '@/test/bracket-canvas-fixtures';
 import type { V1AdminTournamentBracket, V1Tournament } from '@/types/api';
 import type { RegistrationsLoadState } from './bracket-team-tray';
 import { useBracketTools, type UseBracketToolsInput } from './use-bracket-tools';
@@ -31,8 +31,8 @@ const populated = makeBracket({
   groups: [group],
   slots,
   fixtures: [
-    makeFixture({ id: 'f2', groupId: 'g-qf', fixtureNumber: 2, homeSlotId: 's3', awaySlotId: 's4' }),
-    makeFixture({ id: 'f1', groupId: 'g-qf', fixtureNumber: 1, homeSlotId: 's1', awaySlotId: 's2', scheduledAt: '2026-11-20T01:00:00.000Z' }),
+    makeFixture({ id: 'f2', groupId: 'g-qf', fixtureNumber: 2, homeSlotId: 's3', awaySlotId: 's4', game: makeGame() }),
+    makeFixture({ id: 'f1', groupId: 'g-qf', fixtureNumber: 1, homeSlotId: 's1', awaySlotId: 's2', scheduledAt: '2026-11-20T01:00:00.000Z', game: makeGame() }),
   ],
 });
 const registrations = [makeRegistration({ id: 'r1', teamName: '서울FC' }), makeRegistration({ id: 'r2', teamName: '부산FC' })];
@@ -92,6 +92,29 @@ describe('useBracketTools — 대진 상태에서 계산하는 값', () => {
     const { result } = setup({ canWrite: false });
     expect(result.current.menus).toEqual({ teamFill: [], match: [], timeVenue: [] });
     expect(result.current.create).toBeNull();
+  });
+
+  it('game 이 없는 활성 경기는 자리를 잠그고, cancelled 경기는 잠금에서 뺀다', () => {
+    setBracket(makeBracket({
+      groups: [group],
+      slots: [slots[0], slots[1]],
+      fixtures: [
+        makeFixture({ id: 'f-no-game', groupId: 'g-qf', fixtureNumber: 1, homeSlotId: 's1', game: null }),
+        makeFixture({ id: 'f-cancelled', groupId: 'g-qf', fixtureNumber: 2, homeSlotId: 's2', status: 'cancelled', game: makeGame({ state: 'ENDED' }) }),
+        makeFixture({ id: 'f-active', groupId: 'g-qf', fixtureNumber: 3, homeSlotId: 's2', game: makeGame() }),
+      ],
+    }));
+    const { result } = setup();
+    // s1 locked (game === null), s2 unlocked (cancelled ignored, f-active game is SCHEDULED) -> 1 empty slot
+    expect(action(result.current.menus.teamFill, 'random-fill')).toMatchObject({ disabled: false });
+
+    setBracket(makeBracket({
+      groups: [group],
+      slots: [slots[0]],
+      fixtures: [makeFixture({ id: 'f-no-game', groupId: 'g-qf', fixtureNumber: 1, homeSlotId: 's1', game: null })],
+    }));
+    const { result: locked } = setup();
+    expect(action(locked.current.menus.teamFill, 'random-fill')).toMatchObject({ disabled: true, disabledReason: '비어 있는 자리가 없어요.' });
   });
 
   it.each([
@@ -162,14 +185,14 @@ describe('useBracketTools — 항목을 고르면', () => {
     expect(on.setUnscheduledOnly).toHaveBeenCalledWith(false);
   });
 
-  it('경기 추가·연결 대화상자가 열리고, 새 경기가 만들어지면 그 경기를 열어 달라고 요청한다', () => {
+  it('경기 추가·연결 대화상자가 열리고, 새 경기가 만들어지면 그 경기를 열어 달라고 요청한다', async () => {
     const controls = controlsOf();
     const { result, rerender } = setup({ controls });
-    expect(mocks.tools).toMatchObject({ open: false });
+    expect(mocks.tools).toBeNull();
     act(() => action(result.current.menus.match, 'add-fixture').onSelect?.());
     rerender();
     render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
-    expect(mocks.tools).toMatchObject({ open: true, mode: 'add' });
+    await waitFor(() => expect(mocks.tools).toMatchObject({ open: true, mode: 'add' }));
     mocks.tools!.onFixtureCreated('new-fixture');
     expect(controls.requestFocus).toHaveBeenCalledWith('new-fixture');
   });
@@ -177,7 +200,11 @@ describe('useBracketTools — 항목을 고르면', () => {
   it('템플릿 적용이 끝나면 번호가 가장 앞선 경기를 열어 달라고 요청한다', async () => {
     const controls = controlsOf();
     mocks.bracket.refetch.mockResolvedValue({ data: populated });
-    setup({ controls });
+    const { result, rerender } = setup({ controls });
+    act(() => action(result.current.menus.match, 'template').onSelect?.());
+    rerender();
+    render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
+    await waitFor(() => expect(mocks.template).not.toBeNull());
     mocks.template!.onApplied();
     await vi.waitFor(() => expect(controls.requestFocus).toHaveBeenCalledWith('f1'));
   });
@@ -185,7 +212,11 @@ describe('useBracketTools — 항목을 고르면', () => {
   it('템플릿 적용 뒤 경기가 하나도 없으면 아무것도 요청하지 않는다', async () => {
     const controls = controlsOf();
     mocks.bracket.refetch.mockResolvedValue({ data: makeBracket() });
-    setup({ controls });
+    const { result, rerender } = setup({ controls });
+    act(() => result.current.openCreate());
+    rerender();
+    render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
+    await waitFor(() => expect(mocks.template).not.toBeNull());
     mocks.template!.onApplied();
     await Promise.resolve();
     expect(controls.requestFocus).not.toHaveBeenCalled();
@@ -194,23 +225,23 @@ describe('useBracketTools — 항목을 고르면', () => {
   it.each([
     ['multi-finals-assign', 'assign', '진출팀을 대진에 배정했어요.'],
     ['multi-finals-rules', 'rules', '토너먼트 배정 규칙을 저장했어요.'],
-  ] as const)('옛 league_knockouts 의 %s 는 마법사를 %s 방식으로 열고 끝나면 안내한다', (key, mode, message) => {
+  ] as const)('옛 league_knockouts 의 %s 는 마법사를 %s 방식으로 열고 끝나면 안내한다', async (key, mode, message) => {
     const { result, rerender } = setup({ tournament: tournament({ format: 'league_knockouts' }) });
     act(() => action(result.current.menus.teamFill, key).onSelect?.());
     rerender();
     render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
-    expect(mocks.multi).toMatchObject({ open: true, mode });
+    await waitFor(() => expect(mocks.multi).toMatchObject({ open: true, mode }));
     mocks.multi!.onApplied();
     expect(showToast).toHaveBeenCalledWith(message, 'success');
   });
 
-  it('openCreate 가 만들기 길의 대화상자를 연다(빈 대진의 템플릿)', () => {
+  it('openCreate 가 만들기 길의 대화상자를 연다(빈 대진의 템플릿)', async () => {
     setBracket(makeBracket());
     const { result, rerender } = setup();
-    expect(mocks.template).toMatchObject({ open: false });
+    expect(mocks.template).toBeNull();
     act(() => result.current.openCreate());
     rerender();
     render(<QueryClientProvider client={new QueryClient()}>{result.current.dialogs}</QueryClientProvider>);
-    expect(mocks.template).toMatchObject({ open: true });
+    await waitFor(() => expect(mocks.template).toMatchObject({ open: true }));
   });
 });

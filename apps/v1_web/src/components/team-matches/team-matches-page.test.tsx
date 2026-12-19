@@ -2459,14 +2459,14 @@ describe('TeamMatchDetailPageView — 일정·장소의 장소 카드', () => {
     const sheet = within(screen.getByRole('dialog', { name: '길찾기' }));
     expect(sheet.getByRole('link', { name: /^카카오맵/ }).getAttribute('href')).toContain('37.5558,126.8985');
     expect(sheet.getByRole('link', { name: /^네이버 지도/ })).toBeInTheDocument();
-    expect(screen.queryByText(/정확한 위치가 등록되지 않았어요/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/정확한 위치가 없어요/)).not.toBeInTheDocument();
   });
 
   it('좌표가 없으면 위치 미등록 안내와 이름 검색 링크만 보여 준다', () => {
     renderPage(
       <TeamMatchDetailPageView model={withPlace({ name: '동네 운동장', address: null, latitude: null, longitude: null, provider: null, providerPlaceId: null })} />,
     );
-    expect(screen.getAllByText(/정확한 위치가 등록되지 않았어요/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/정확한 위치가 없어요/).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: '길찾기' })).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: '지도 앱에서 찾기' })[0]);
     expect(within(screen.getByRole('dialog', { name: '지도 앱에서 찾기' })).getByRole('link', { name: /^카카오맵/ })).toBeInTheDocument();

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card } from '@/components/v1-ui/primitives';
 import { useV1CreateTeamContact, useV1MyTeams, useV1TeamDetail } from '@/hooks/use-v1-api';
-import { extractErrorCode, extractErrorDetails, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorDetails, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { isTeamOperatorRole, normalizeMyTeamsResponse } from '@/lib/team-role';
 
 const MESSAGE_MAX_LENGTH = 500;
@@ -58,6 +58,8 @@ export function TeamContactNewPageClient({ teamId }: { teamId: string }) {
           router.push(created.route);
         },
         onError: (err) => {
+          // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다.
+          if (isGloballyHandledError(err)) return;
           const code = extractErrorCode(err);
           if (code === 'TEAM_CONTACT_ALREADY_ACTIVE') {
             const existingChatRoomId = extractExistingChatRoomId(extractErrorDetails(err));

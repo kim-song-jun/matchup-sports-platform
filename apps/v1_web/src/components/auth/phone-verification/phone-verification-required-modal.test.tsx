@@ -75,9 +75,22 @@ describe('PhoneVerificationRequiredModal', () => {
     });
 
     expect(await screen.findByText('휴대폰 본인인증이 필요해요')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('신청·등록 전에 한 번, 1분이면 끝나요.');
 
     fireEvent.click(screen.getByRole('button', { name: '인증하러 가기' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/my/phone-verify?redirect=%2Ftournaments%2Ft-1%2Fapply'));
+  });
+
+  it('sits on the topmost layer so a full-screen modal cannot cover it', async () => {
+    setLocation('/tournaments/t-1/awards');
+    stubApiError('PHONE_VERIFICATION_REQUIRED');
+    render(<PhoneVerificationRequiredModal />);
+
+    await act(async () => {
+      await expect(v1Post('/tournaments/t-1/reviews', {})).rejects.toThrow();
+    });
+
+    expect((await screen.findByRole('dialog')).parentElement?.style.zIndex).toBe('var(--z-top)');
   });
 
   it('leaves only after the dialog history entry is gone — leaving first lets that back cancel the navigation', async () => {

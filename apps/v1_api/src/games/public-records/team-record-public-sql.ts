@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { publicCompetitionTeamMatchSql } from '../../common/competition/competition-visibility';
+import type { TeamRecordCategory } from './team-record-category';
 
 /**
  * 팀 전적이 "공개해도 되는 공식 경기"로 세는 기준의 단일 소스.
@@ -23,6 +24,18 @@ export const PUBLIC_OFFICIAL_TEAM_FACT_JOINS = Prisma.sql`
 /** 위 JOIN 의 별칭(`tm`, `vp`)을 쓰는 공개 조건. WHERE 절에 AND 로 붙인다. */
 export const PUBLIC_OFFICIAL_TEAM_FACT_FILTER = Prisma.sql`${publicCompetitionTeamMatchSql('tm')}
       AND vp.mode IN ('LIVE', 'OFFICIAL_ONLY')`;
+
+/**
+ * 전체·대회·리그·친선 구분을 SQL 조건으로 바꾼다. `trf`(v1_team_record_facts)와 `tm`(v1_team_matches)
+ * 별칭을 전제로 하고, `classifyTeamRecordCategory` 와 같은 우선순위(대회 먼저)를 지킨다.
+ * 팀 전적 목록과 선수 기록이 같은 경기를 세도록 한 곳에 둔다.
+ */
+export function teamRecordCategoryFilterSql(typeFilter: TeamRecordCategory | undefined): Prisma.Sql {
+  if (typeFilter === undefined) return Prisma.empty;
+  if (typeFilter === 'tournament') return Prisma.sql`AND trf.tournament_id IS NOT NULL`;
+  if (typeFilter === 'league') return Prisma.sql`AND trf.tournament_id IS NULL AND tm.league_id IS NOT NULL`;
+  return Prisma.sql`AND trf.tournament_id IS NULL AND tm.league_id IS NULL`;
+}
 
 type RawQueryClient = {
   $queryRaw<T = unknown>(query: Prisma.Sql): Promise<T>;

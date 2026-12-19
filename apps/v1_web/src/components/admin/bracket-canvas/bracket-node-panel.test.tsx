@@ -9,6 +9,7 @@ import { BracketNodePanel } from './bracket-node-panel';
 const mocks = vi.hoisted(() => ({
   assign: vi.fn(),
   quick: vi.fn(),
+  swapSides: vi.fn(),
   updateFixture: vi.fn(),
   deleteFixture: vi.fn(),
   setSources: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('@/hooks/use-tournament-period-settings', () => ({
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
   useV1AssignTournamentSlot: () => ({ mutate: mocks.assign, isPending: false }),
   useV1QuickResult: () => ({ mutate: mocks.quick, isPending: false }),
+  useV1SwapTournamentFixtureSides: () => ({ mutate: mocks.swapSides, isPending: false }),
   useV1SetBracketSources: () => ({ mutateAsync: mocks.setSources, isPending: false }),
 }));
 vi.mock('@/hooks/use-v1-api', () => ({
@@ -487,17 +489,25 @@ describe('BracketNodePanel — 구성·시간·삭제', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('autoFocusTitle: 열리면 제목으로 포커스가 들어가고, 거기서 누른 ESC 로 닫힌다', () => {
-    const props = renderPanel(fixtureOf(), { autoFocusTitle: true });
+  it('오른쪽 열은 제목과 닫기 버튼을 스크롤 본문 밖에 두고, 본문에 포커스가 있어도 ESC로 닫힌다', () => {
+    const props = renderPanel(fixtureOf(), { sideColumn: true });
     const heading = screen.getByRole('heading', { level: 2 });
+    const body = screen.getByRole('region', { name: '경기 상세 내용' });
     expect(heading).toHaveFocus();
-    fireEvent.keyDown(heading, { key: 'Escape' });
+    expect(body).toHaveClass('overflow-y-auto', 'overscroll-contain');
+    expect(body).toHaveAttribute('tabindex', '0');
+    expect(body).not.toContainElement(heading);
+    expect(body).not.toContainElement(screen.getByRole('button', { name: '패널 닫기' }));
+    expect(within(body).getByRole('region', { name: '결과' })).toBeInTheDocument();
+    body.focus();
+    fireEvent.keyDown(body, { key: 'Escape' });
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('autoFocusTitle 이 없으면 포커스를 옮기지 않는다 — 시트는 자기 포커스를 관리한다', () => {
+  it('시트 안의 패널은 별도 스크롤 영역이나 초기 포커스를 만들지 않는다', () => {
     renderPanel();
     expect(screen.getByRole('heading', { level: 2 })).not.toHaveFocus();
+    expect(screen.queryByRole('region', { name: '경기 상세 내용' })).not.toBeInTheDocument();
   });
 
   it('단계 관리 경기(bracketTrack stage:)와 읽기 전용에는 휴지통이 없고, 팀 자리는 「팀 채우기」 메뉴 안내만 보인다', () => {
@@ -592,5 +602,42 @@ describe('BracketNodePanel — 결과 구역', () => {
     );
     expect(screen.getByTestId('result-actions')).toHaveTextContent('game-1');
     expect(screen.queryByRole('button', { name: '점수 확정' })).not.toBeInTheDocument();
+  });
+});
+
+describe('BracketNodePanel — 홈 ↔ 원정 바꾸기 및 1클릭 비우기', () => {
+  it('시작 전 경기(슬롯·직접·staged)에서는 헤더의 「홈 ↔ 원정 바꾸기」가 활성화되고 누르면 swapSides 를 부른다', () => {
+    const props = renderPanel();
+    const swapBtn = screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' });
+    expect(swapBtn).toBeEnabled();
+    fireEvent.click(swapBtn);
+    expect(mocks.swapSides).toHaveBeenCalledWith('f1', expect.any(Object));
+    mocks.swapSides.mock.calls[0][1].onSuccess();
+    expect(props.showToast).toHaveBeenCalledWith('홈과 원정을 바꿨어요.', 'success');
+
+    cleanup();
+    const stagedGroup = makeGroup({ id: 'g-stage', name: '1단계', phase: 'round16', bracketTrack: 'stage:p1' });
+    renderPanel(fixtureOf({ id: 'f-staged', groupId: 'g-stage' }), { groups: [stagedGroup] });
+    expect(screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeEnabled();
+  });
+
+  it('시작됐거나 공식 결과가 있는 경기에서는 비활성화되고, 읽기 전용에서는 숨겨진다', () => {
+    renderPanel(fixtureOf({ game: makeGame({ state: 'LIVE' }) }));
+    expect(screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeDisabled();
+    cleanup();
+
+    renderPanel(fixtureOf({ game: makeGame({ state: 'ENDED', hasOfficialResult: true }) }));
+    expect(screen.getByRole('button', { name: '홈 ↔ 원정 바꾸기' })).toBeDisabled();
+    cleanup();
+
+    renderPanel(fixtureOf(), { canWrite: false });
+    expect(screen.queryByRole('button', { name: '홈 ↔ 원정 바꾸기' })).not.toBeInTheDocument();
+  });
+
+  it('팀이 들어간 자리 옆의 「비우기」 버튼으로 한 번에 자리를 비운다', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: '홈 팀 비우기' }));
+    expect(mocks.assign).toHaveBeenCalledWith({ slotId: 's-home', registrationId: null }, expect.any(Object));
+    expect(screen.queryByRole('button', { name: '원정 팀 비우기' })).not.toBeInTheDocument();
   });
 });

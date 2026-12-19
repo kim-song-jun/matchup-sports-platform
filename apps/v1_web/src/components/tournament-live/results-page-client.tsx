@@ -3,8 +3,9 @@
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { ScopedLink as Link } from '@/components/providers/navigation-scope';
+import { AdminButton, AdminLinkButton } from '@/components/admin/admin-button';
 import { AdminEmpty } from '@/components/admin/admin-empty';
+import { AdminSearchInput } from '@/components/admin/admin-search-input';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { canManageTournamentResults, useTournamentOpsRole } from '@/components/tournament-ops/role-context';
@@ -14,13 +15,11 @@ import { describeResultReviewError } from '@/components/tournament-result-review
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { DESKTOP_LIST_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useTournamentEndedFixtures } from '@/hooks/use-tournament-result-review';
-import { useV1Tournament } from '@/hooks/use-v1-api';
-import { extractErrorCode } from '@/lib/error-message';
 import { fixtureDetailHref } from '@/lib/fixture-detail-route';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
 import { ResultFixtureList, type ResultListItem } from './result-fixture-list';
 import { ResultPanel } from './result-panel';
-import { publicResultViewBlockedReason } from './result-public-view';
+import { publicResultViewBlockedReason, tournamentDetailErrorCode, useOperationsTournamentDetail } from './result-public-view';
 
 /** 끝난 경기의 결과를 확정하거나 고치는 한 화면. */
 export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
@@ -31,7 +30,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   const isDesktop = useMediaQuery(DESKTOP_LIST_MEDIA_QUERY);
   const canAct = canManageTournamentResults(useTournamentOpsRole());
 
-  const tournament = useV1Tournament(tournamentId);
+  const tournament = useOperationsTournamentDetail(tournamentId);
   const ended = useTournamentEndedFixtures(tournamentId);
 
   const [pickedFixtureId, setPickedFixtureId] = useState<string | null>(deepLinkFixtureId);
@@ -39,6 +38,7 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   const [phoneShowsPanel, setPhoneShowsPanel] = useState(deepLinkFixtureId !== null);
   const [officializedFixtureId, setOfficializedFixtureId] = useState<string | null>(null);
   const [autoFixtureId, setAutoFixtureId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const panelHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // 같은 화면에서 뒤로·앞으로 이동하면 쿼리만 바뀐다 — 새 딥링크를 따른다.
@@ -74,16 +74,29 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   const autoAnchorId = all.some((item) => item.fixtureId === autoFixtureId)
     ? autoFixtureId
     : ((pending[0] ?? latestConfirmedOf(confirmed))?.fixtureId ?? null);
-  if (autoAnchorId !== autoFixtureId) setAutoFixtureId(autoAnchorId);
+  useEffect(() => {
+    if (autoAnchorId !== autoFixtureId) setAutoFixtureId(autoAnchorId);
+  }, [autoAnchorId, autoFixtureId]);
   const selected =
     all.find((item) => item.fixtureId === pickedFixtureId) ?? all.find((item) => item.fixtureId === autoAnchorId) ?? null;
   const pickMissing = ended.isSuccess && pickedFixtureId !== null && !all.some((item) => item.fixtureId === pickedFixtureId);
+  const keyword = searchQuery.trim().toLowerCase();
+  const matchesFilter = useCallback(
+    (item: ResultListItem) => {
+      if (!keyword) return true;
+      return `${titleFor(item)} ${item.fieldName ?? ''}`.toLowerCase().includes(keyword);
+    },
+    [keyword, titleFor],
+  );
+  const filteredPending = useMemo(() => pending.filter(matchesFilter), [pending, matchesFilter]);
+  const filteredConfirmed = useMemo(() => confirmed.filter(matchesFilter), [confirmed, matchesFilter]);
+  const filteredVoided = useMemo(() => voided.filter(matchesFilter), [voided, matchesFilter]);
 
   // 참가자에게 보이는 결과가 있는 경기(확정됨·결과 무효)만. 종류가 오기 전에는 만들지 않는다 —
   // 정규 리그가 대회 라우트로 링크돼 404 가 된다.
   const hasPublicResult = selected !== null && !pending.some((item) => item.fixtureId === selected.fixtureId);
   const tournamentKind = tournament.data?.kind;
-  const publicViewBlockedReason = publicResultViewBlockedReason(tournament.data, tournament.isError ? extractErrorCode(tournament.error) : null);
+  const publicViewBlockedReason = publicResultViewBlockedReason(tournament.data, tournamentDetailErrorCode(tournament));
   const publicHref =
     hasPublicResult && publicViewBlockedReason === null && tournamentKind !== undefined
       ? fixtureDetailHref({
@@ -104,13 +117,17 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
   const showList = isDesktop || !phoneShowsPanel || pickMissing || selected === null;
   const showPanel = selected !== null && (isDesktop || (phoneShowsPanel && !pickMissing));
 
+  const nextPending =
+    officializedFixtureId !== null && selected !== null && officializedFixtureId === selected.fixtureId
+      ? pending.find((item) => item.fixtureId !== selected.fixtureId) ?? null
+      : null;
+
   return (
     <div className="tm-content-enter flex flex-col gap-4">
       <OpsPageHeader
         tournamentTitle={tournament.data?.title}
         title="결과"
-        description="끝난 경기의 결과를 확정하거나 고쳐요."
-        action={ended.isSuccess ? <p className="shrink-0 pt-1 text-[length:var(--font-size-label)] text-[var(--text-muted)]">끝난 경기 {all.length}</p> : undefined}
+        action={ended.isSuccess ? <p className="shrink-0 pt-1 text-[length:var(--font-size-label)] text-[var(--text-body)]">끝난 경기 {all.length}</p> : undefined}
       />
 
       {canAct ? null : (
@@ -120,9 +137,18 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
       )}
 
       {officializedFixtureId !== null && officializedFixtureId === selected?.fixtureId ? (
-        <p role="status" className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">
-          공식 결과로 확정했어요.
-        </p>
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface-soft)] px-3 py-2 text-[length:var(--font-size-label)] text-[var(--text-body)]">
+          <span>공식 결과로 확정했어요.</span>
+          {nextPending !== null ? (
+            <AdminButton
+              variant="primary"
+              size="sm"
+              onClick={() => select(nextPending)}
+            >
+              다음 대기 경기 · {titleFor(nextPending)}
+            </AdminButton>
+          ) : null}
+        </div>
       ) : pickMissing ? (
         <p role="status" className="text-[length:var(--font-size-label)] text-[var(--text-muted)]">
           전달받은 경기는 지금 목록에 없어요. 아직 끝나지 않았거나 이미 처리됐을 수 있어요.
@@ -137,56 +163,70 @@ export function ResultsPageClient({ tournamentId }: { tournamentId: string }) {
         <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">
           <AdminEmpty
             title="아직 끝난 경기가 없어요"
-            description="경기가 끝나면 여기에서 결과를 확정해요."
             action={
-              <Link href={`${liveBase}/operations`} className="inline-flex min-h-11 items-center font-semibold text-[var(--blue700)] underline underline-offset-2">
+              <AdminLinkButton href={`${liveBase}/operations`} variant="accent" size="sm">
                 운영 보드로 가기
-              </Link>
+              </AdminLinkButton>
             }
           />
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)] lg:items-start">
+        <div className="grid gap-4 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:items-start">
           {showList ? (
-            <ResultFixtureList
-              pending={pending}
-              confirmed={confirmed}
-              voided={voided}
-              selectedFixtureId={selected?.fixtureId ?? null}
-              onSelect={select}
-              titleFor={titleFor}
-              boardHref={`${liveBase}/operations`}
-              overdueFixtureIds={overdueFixtureIds}
-            />
+            <div className="flex flex-col gap-3 lg:max-h-[calc(100vh-200px)] lg:overflow-y-auto lg:pr-1">
+              {all.length >= 6 ? (
+                <AdminSearchInput
+                  label="경기 검색"
+                  placeholder="팀명·구장 검색"
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  className="w-full"
+                />
+              ) : null}
+              <ResultFixtureList
+                pending={filteredPending}
+                confirmed={filteredConfirmed}
+                voided={filteredVoided}
+                selectedFixtureId={selected?.fixtureId ?? null}
+                onSelect={select}
+                titleFor={titleFor}
+                boardHref={`${liveBase}/operations`}
+                overdueFixtureIds={overdueFixtureIds}
+              />
+            </div>
           ) : null}
           {isDesktop && selected === null ? (
-            <p className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
+            <p className="rounded-2xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-6 text-center text-[length:var(--font-size-body-sm)] text-[var(--text-muted)]">
               왼쪽에서 경기를 고르면 기록과 결과가 보여요.
             </p>
           ) : null}
           {showPanel ? (
-            <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-[76px]">
               {!isDesktop ? (
-                <button
-                  type="button"
+                <AdminButton
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setPhoneShowsPanel(false)}
-                  className="inline-flex min-h-11 items-center gap-1 self-start rounded-lg text-[length:var(--font-size-label)] font-semibold text-[var(--blue700)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                  className="self-start text-[var(--blue700)]"
+                  icon={<ChevronLeft size={16} aria-hidden="true" />}
                 >
-                  <ChevronLeft size={16} aria-hidden="true" />
                   목록으로
-                </button>
+                </AdminButton>
               ) : null}
               <div className="flex flex-wrap items-center justify-between gap-x-3">
                 <h2 ref={panelHeadingRef} tabIndex={-1} className="min-w-0 text-[length:var(--font-size-body-lg)] font-semibold text-[var(--text-strong)] outline-none">
                   {titleFor(selected)}
                 </h2>
                 {publicHref !== null ? (
-                  <Link
+                  <AdminLinkButton
                     href={publicHref}
-                    className="inline-flex min-h-11 shrink-0 items-center font-semibold text-[length:var(--font-size-label)] text-[var(--blue700)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="secondary"
+                    size="sm"
                   >
                     공개 화면에서 보기
-                  </Link>
+                  </AdminLinkButton>
                 ) : null}
               </div>
               {hasPublicResult && publicViewBlockedReason !== null ? (

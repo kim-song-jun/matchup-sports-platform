@@ -50,16 +50,16 @@ describe('buildBracketToolMenus — 형식별 항목', () => {
     expect(keys(menus({ format: undefined }).match)).toEqual(['add-fixture', 'link-fixtures', 'reset']);
   });
 
-  it('stagePlan(league_knockouts): 팀 채우기는 단계·진출팀 관리뿐, 경기는 초기화뿐', () => {
+  it('stagePlan(league_knockouts): 팀 채우기는 단계·진출팀 관리와 순위 확정, 경기는 경기 연결과 초기화', () => {
     const result = menus({ format: 'league_knockouts', hasStagePlan: true });
-    expect(keys(result.teamFill)).toEqual(['stage-teams']);
-    expect(keys(result.match)).toEqual(['reset']);
+    expect(keys(result.teamFill)).toEqual(['stage-teams', 'stage-ranks']);
+    expect(keys(result.match)).toEqual(['link-fixtures', 'reset']);
     expect(keys(result.timeVenue)).toEqual(['time-assign', 'court-assign', 'unscheduled-only']);
   });
 
-  it('옛 league_knockouts(단계 없음): 토너먼트별 진출팀 배정·배정 규칙 / 예선·토너먼트 대진 생성', () => {
+  it('옛 league_knockouts(단계 없음): 무작위 채우기·진출팀 배정·배정 규칙·참가팀 목록 / 예선·토너먼트 대진 생성', () => {
     const result = menus({ format: 'league_knockouts' });
-    expect(keys(result.teamFill)).toEqual(['multi-finals-assign', 'multi-finals-rules']);
+    expect(keys(result.teamFill)).toEqual(['random-fill', 'multi-finals-assign', 'multi-finals-rules', 'team-tray']);
     expect(keys(result.match)).toEqual(['multi-finals-create', 'reset']);
   });
 

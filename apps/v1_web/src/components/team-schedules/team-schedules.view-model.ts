@@ -1,4 +1,4 @@
-import { extractErrorCode, extractErrorMessage } from '@/lib/error-message';
+import { extractErrorCode, extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { toKstDateString } from '@/lib/kst-calendar';
 import { formatTournamentDateRangeWithTime, formatTournamentDateTimeLong } from '@/lib/date-utils';
 import type {
@@ -89,10 +89,12 @@ export function myScheduleStateDisplay(
   return matchScheduleDisplay(schedule.type, schedule.state, schedule.matchConfirmed);
 }
 
+/** 공개 범위 이름 — 공개 / 팀 내 공개 / 비공개(2026-12-18 팀 상세 개편). 옛 MEMBERS 값은 팀 내 공개와 같다. */
 const SCHEDULE_VISIBILITY_LABELS: Record<V1ScheduleVisibility, string> = {
-  PUBLIC: '전체 공개',
-  TEAM: '팀 전용',
-  MEMBERS: '멤버 전용',
+  PUBLIC: '공개',
+  TEAM: '팀 내 공개',
+  MEMBERS: '팀 내 공개',
+  PRIVATE: '비공개',
 };
 
 export function scheduleVisibilityLabel(visibility: V1ScheduleVisibility): string {
@@ -104,6 +106,7 @@ export function scheduleVisibilityLabel(visibility: V1ScheduleVisibility): strin
  * 수신자와 같아야 한다: 팀원(불참 응답자·본인 제외) + 전체 공개 일정일 때만 승인된 용병.
  */
 export function scheduleCancelNoticeLine(visibility: V1ScheduleVisibility, approvedGuestCount: number): string {
+  if (visibility === 'PRIVATE') return '팀장·매니저에게 알림이 가요.';
   return visibility === 'PUBLIC' && approvedGuestCount > 0 ? '팀원과 승인된 용병에게 알림이 가요.' : '팀원에게 알림이 가요.';
 }
 
@@ -149,7 +152,7 @@ const SCHEDULE_ERROR_MESSAGES: Record<string, string> = {
   SCHEDULE_TERMINAL: '이미 종료된 일정이에요. 새로고침 후 확인해 주세요.',
   SCHEDULE_NOT_ACTIVE: '지금은 참석 여부를 바꿀 수 없는 일정이에요.',
   SCHEDULE_NOT_YET_ENDED: '아직 끝나지 않은 일정이에요. 종료 시각 이후에 완료 처리할 수 있어요.',
-  RSVP_DEADLINE_PASSED: '참석 신청 마감 시간이 지났어요.',
+  RSVP_DEADLINE_PASSED: '투표 마감 시간이 지났어요.',
   NOT_FOUND_OR_ARCHIVED: '일정을 찾을 수 없어요. 삭제됐거나 접근 권한이 없을 수 있어요.',
   PERMISSION_DENIED: '이 작업을 수행할 권한이 없어요.',
   GUEST_RECRUITMENT_NOT_FOUND: '용병 모집 정보를 찾을 수 없어요.',
@@ -170,6 +173,11 @@ export function mapScheduleErrorMessage(err: unknown, fallback: string): string 
   const code = extractErrorCode(err);
   if (code && SCHEDULE_ERROR_MESSAGES[code]) return SCHEDULE_ERROR_MESSAGES[code];
   return extractErrorMessage(err, fallback);
+}
+
+/** 사용자가 직접 누른 쓰기의 화면 안 오류 문구. 전역 안내 창이 뜨는 게이트 오류면 null — 같은 뜻을 한 번 더 그리지 않는다. */
+export function mapScheduleErrorMessageUnlessGated(err: unknown, fallback: string): string | null {
+  return isGloballyHandledError(err) ? null : mapScheduleErrorMessage(err, fallback);
 }
 
 /**
@@ -266,7 +274,7 @@ export function scheduleRsvpDeadlineLabel(rsvpDeadlineAt: string | null): string
 export function attendanceLockedReason(state: V1ScheduleState, rsvpDeadlinePassed: boolean): string | null {
   if (state === 'CANCELLED') return '취소된 일정이라 참석 여부를 바꿀 수 없어요.';
   if (state !== 'SCHEDULED') return '이미 종료된 일정이라 참석 여부를 바꿀 수 없어요.';
-  return rsvpDeadlinePassed ? '참석 신청 마감 시간이 지났어요.' : null;
+  return rsvpDeadlinePassed ? '투표 마감 시간이 지났어요.' : null;
 }
 
 export function isDeadlinePassed(deadline: string | null): boolean {
@@ -367,9 +375,28 @@ export function scheduleCreatableTypeOptions(): Array<{ value: V1ScheduleType; l
  * 합친다. `MEMBERS` 값 자체는 스키마/DTO에서 지우지 않았다(기존에 MEMBERS로
  * 저장된 일정이 있으면 여전히 유효해야 함) — UI 선택지에서만 뺐다.
  */
-export function scheduleVisibilityOptions(): Array<{ value: 'TEAM' | 'MEMBERS' | 'PUBLIC'; label: string }> {
+export function scheduleVisibilityOptions(): Array<{
+  value: 'PUBLIC' | 'TEAM' | 'PRIVATE';
+  label: string;
+  description: string;
+  example: string;
+}> {
   return [
-    { value: 'TEAM', label: '팀 전용' },
-    { value: 'PUBLIC', label: '전체 공개' },
+    { value: 'PUBLIC', label: '공개', description: '팀에 속하지 않은 사람도 팀 홈에서 볼 수 있어요.', example: '예) 친선 경기, 신입 환영 모임' },
+    { value: 'TEAM', label: '팀 내 공개', description: '팀원만 볼 수 있어요.', example: '예) 정기 훈련, 팀 내 경기' },
+    { value: 'PRIVATE', label: '비공개', description: '팀장·매니저만 볼 수 있어요.', example: '예) 운영진 회의, 준비 중인 일정' },
   ];
+}
+
+/**
+ * 새 일정 폼의 `?date=YYYY-MM-DD`(팀 상세 일정 탭 달력의 [이 날 일정 만들기]) — 그 날 19:00–21:00 KST 로 시작·종료를 채운다
+ * (2026-12-04 사용자 확정: 생활체육 훈련 시간대, 다르면 시각만 고친다). 값이 없거나 실제 달력 날짜가 아니면 null(빈 폼 그대로).
+ * 돌려주는 값은 `<input type="datetime-local">` 의 KST 벽시계 문자열이라 저장 때 `kstDatetimeLocalToIso` 를 그대로 거친다.
+ */
+export function scheduleDraftTimesFromDateParam(value: string | null | undefined): { startAt: string; endAt: string } | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  // 2026-02-30 같은 날은 Date 가 다음 달로 넘겨 버리니, 다시 문자열로 돌려 같은지로 거른다.
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) return null;
+  return { startAt: `${value}T19:00`, endAt: `${value}T21:00` };
 }

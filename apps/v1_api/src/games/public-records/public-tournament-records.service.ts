@@ -6,7 +6,7 @@ import type { GameScore } from '../games.types';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { compareRosterOrder } from '../../common/roster-order';
-import { isBracketPublished, shouldHideParticipantIdentity } from '../../tournaments/tournament-detail.presenter';
+import { isBracketPublished, shouldHideLeagueParticipants, shouldHideParticipantIdentity } from '../../tournaments/tournament-detail.presenter';
 import type { GroupStandingSummary } from '../../tournaments/slots/group-rank-preview';
 import { loadGroupStandingSummaries } from '../../tournaments/slots/load-group-rank-preview';
 import {
@@ -681,26 +681,26 @@ export class PublicTournamentRecordsService {
   }
 
   private async assertCanonicalRecordsReady(tournamentId: string): Promise<void> {
-    const teamMatches = await this.prisma.v1TeamMatch.findMany({
-      where: { tournamentId, leagueId: null, deletedAt: null },
-      select: {
-        id: true,
-        game: { select: { sourceType: true } },
-        tournamentDetails: { select: { tournamentId: true } },
+    const unreadyTeamMatch = await this.prisma.v1TeamMatch.findFirst({
+      where: {
+        tournamentId,
+        leagueId: null,
+        deletedAt: null,
+        OR: [
+          { game: { is: null } },
+          { game: { is: { sourceType: { not: 'TEAM_MATCH' } } } },
+          { tournamentDetails: { is: null } },
+          { tournamentDetails: { is: { tournamentId: { not: tournamentId } } } },
+        ],
       },
+      select: { id: true },
+      orderBy: { id: 'asc' },
     });
-    const invalidTeamMatchIds = teamMatches
-      .filter((teamMatch) =>
-        teamMatch.game?.sourceType !== 'TEAM_MATCH' ||
-        (teamMatch.tournamentDetails === null || teamMatch.tournamentDetails.tournamentId !== tournamentId),
-      )
-      .map((teamMatch) => teamMatch.id)
-      .sort();
-    if (invalidTeamMatchIds.length > 0) {
+    if (unreadyTeamMatch !== null) {
       throw new ConflictException({
         code: 'TOURNAMENT_MATCH_GAME_MISSING',
         message: '이 대회의 정본 경기 상세 정보를 확인할 수 없어요.',
-        details: { teamMatchIds: invalidTeamMatchIds },
+        details: { teamMatchIds: [unreadyTeamMatch.id] },
       });
     }
   }
@@ -720,6 +720,8 @@ export class PublicTournamentRecordsService {
         status: true,
         bracketPublishedAt: true,
         bracketPublishScheduledAt: true,
+        showTeamFouls: true,
+        teamFoulThreshold: true,
       },
     });
     if (tournament === null) {
@@ -727,7 +729,9 @@ export class PublicTournamentRecordsService {
     }
 
     const staffBypass = await this.resolveTournamentStaffBypass(user, tournamentId);
-    const hideIdentity = shouldHideParticipantIdentity(tournament.status, staffBypass);
+    const hideIdentity = tournament.kind === 'regular_league'
+      ? shouldHideLeagueParticipants(tournament.status, staffBypass)
+      : shouldHideParticipantIdentity(tournament.status, staffBypass);
 
     // 거울 행(정규 리그 시즌)은 대회 축 대진(`V1TournamentFixture`)이 **하나도 없다** -- 그
     // 행을 만드는 코드가 전부 `TOURNAMENT_KINDS` 게이트 뒤에 있기 때문이다. 그래서 예전엔
@@ -742,7 +746,14 @@ export class PublicTournamentRecordsService {
     // 대회**도 true 로 주는데(alpha 실측 62건 중 7건) 그건 진짜 대회고 대회 축 대진을 갖고
     // 있어 기존 경로가 정상 동작한다. 여기서 묻는 것은 *"무엇인가"* 이므로 `kind` 만 본다.
     if (tournament.kind === 'regular_league') {
-      return this.leagueSchedule(tournament.id, tournament.title, query, hideIdentity);
+      return this.leagueSchedule(
+        tournament.id,
+        tournament.title,
+        query,
+        hideIdentity,
+        tournament.showTeamFouls,
+        tournament.teamFoulThreshold,
+      );
     }
     const bracketPublished = isBracketPublished(tournament.bracketPublishedAt, tournament.bracketPublishScheduledAt);
     if (!bracketPublished) {
@@ -750,6 +761,7 @@ export class PublicTournamentRecordsService {
         tournamentId: tournament.id,
         tournamentTitle: tournament.title,
         bracketPublished: false,
+        serverNowMs: Date.now(),
         items: [],
         unscheduled: [],
         standings: [],
@@ -827,6 +839,10 @@ export class PublicTournamentRecordsService {
     // 달리 플래그로 게이팅하지 않는다. `status_only`는 presentScheduleEntry가
     // 결과 자체를 숨기므로 거기서 걸러진다.
     const allPageFixtures = [...pageFixtures, ...rawUnscheduled];
+    const liveTeamFoulsByGameId =
+      publicLiveEnabled && tournament.showTeamFouls
+        ? await this.loadLiveTeamFouls(allPageFixtures, tournament.teamFoulThreshold)
+        : new Map<string, PublicTeamFouls>();
     const eventsByGameId = await this.loadScheduleEvents(allPageFixtures);
     const scorerParticipantIds = allPageFixtures.flatMap((fixture) =>
       (fixture.game?.participants ?? []).map((participant) => participant.id),
@@ -857,6 +873,7 @@ export class PublicTournamentRecordsService {
           now,
           hideIdentity && !scopedIdentityFixtureIds.has(fixture.id),
           'tournament',
+          liveTeamFoulsByGameId,
         ),
       )
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
@@ -873,6 +890,7 @@ export class PublicTournamentRecordsService {
           now,
           hideIdentity && !scopedIdentityFixtureIds.has(fixture.id),
           'tournament',
+          liveTeamFoulsByGameId,
         ),
       )
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
@@ -962,6 +980,7 @@ export class PublicTournamentRecordsService {
       tournamentId: tournament.id,
       tournamentTitle: tournament.title,
       bracketPublished: true,
+      serverNowMs: now.getTime(),
       items,
       unscheduled,
       standings: [
@@ -1019,6 +1038,8 @@ export class PublicTournamentRecordsService {
     leagueTitle: string,
     query: PublicTournamentScheduleQueryDto,
     hideIdentity: boolean,
+    showTeamFouls: boolean,
+    teamFoulThreshold: number | null,
   ) {
     const leagueRow = await findPublicTournamentOnSurface(this.prisma, ['regular_league'], {
       where: { id: leagueId, deletedAt: null },
@@ -1078,6 +1099,10 @@ export class PublicTournamentRecordsService {
     const liveScoreByGameId = publicLiveEnabled
       ? await this.loadLiveScores(pageRows)
       : new Map<string, GameScore>();
+    const liveTeamFoulsByGameId =
+      publicLiveEnabled && showTeamFouls
+        ? await this.loadLiveTeamFouls(pageRows, teamFoulThreshold)
+        : new Map<string, PublicTeamFouls>();
     const eventsByGameId = await this.loadScheduleEvents(pageRows);
     const scorerParticipantIds = pageRows.flatMap((row) =>
       (row.game?.participants ?? []).map((participant) => participant.id),
@@ -1103,9 +1128,20 @@ export class PublicTournamentRecordsService {
           now,
           hideIdentity,
           'league',
+          liveTeamFoulsByGameId,
         ),
       )
-      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+      // 리그 대진의 `registrationId` 자리는 실제로 팀 id 다(`toLeagueScheduleRow`) — 감출 때는 불투명 키로 바꾸고 득점·카드도 뺀다.
+      .map((entry) => (hideIdentity
+        ? {
+            ...entry,
+            home: entry.home && { ...entry.home, registrationId: `${entry.fixtureId}:home` },
+            away: entry.away && { ...entry.away, registrationId: `${entry.fixtureId}:away` },
+            scorers: [],
+            cards: [],
+          }
+        : entry));
 
     // ── 순위 ────────────────────────────────────────────────────────────────
     // 대진 분류(취소·무효·미확정)는 `bucketLeagueFixtures` 가 한다 -- 리그 자기 순위표와
@@ -1126,7 +1162,6 @@ export class PublicTournamentRecordsService {
     );
     const tieBreakOrder = LEAGUE_TIE_BREAK_ORDER;
     const teamNameById = new Map(league.teams.map((entry) => [entry.teamId, entry.team.name]));
-    const registrationIdByTeamId = new Map(league.teams.map((entry) => [entry.teamId, entry.id]));
     const teamLogoById = new Map(
       league.teams.map((entry) => [entry.teamId, entry.team.profile?.logoUrl ?? null]),
     );
@@ -1139,19 +1174,21 @@ export class PublicTournamentRecordsService {
       tournamentId: leagueId,
       tournamentTitle: leagueTitle,
       bracketPublished: true,
+      serverNowMs: now.getTime(),
       items,
       unscheduled: [],
-      standings: calculateLeagueStandings({
+      // 참가팀을 감추는 리그는 이름 없는 줄도 내려주지 않는다(통합 순위와 같은 규칙).
+      standings: hideIdentity ? [] : calculateLeagueStandings({
         teamIds: league.teams.map((entry) => entry.teamId),
         fixtures: confirmed,
         tieBreakOrder,
       }).map((standing) => ({
         groupId: leagueId,
         groupName: standingsGroupName,
-        registrationId: hideIdentity ? registrationIdByTeamId.get(standing.teamId) ?? null : undefined,
-        teamId: hideIdentity ? null : standing.teamId,
-        teamName: hideIdentity ? null : teamNameById.get(standing.teamId) ?? null,
-        teamLogoUrl: hideIdentity ? null : teamLogoById.get(standing.teamId) ?? null,
+        registrationId: undefined,
+        teamId: standing.teamId,
+        teamName: teamNameById.get(standing.teamId) ?? null,
+        teamLogoUrl: teamLogoById.get(standing.teamId) ?? null,
         position: standing.position,
         sharedRank: null,
         points: standing.points,
@@ -1475,26 +1512,11 @@ export class PublicTournamentRecordsService {
   ): Promise<ReadonlySet<string>> {
     if (!hideIdentity || user === undefined || rows.length === 0) return new Set();
 
-    const decisions = await Promise.all(
-      rows.map(async (row) => {
-        try {
-          await this.access.assertAccess({
-            userId: user.id,
-            action: 'read',
-            resource: {
-              tournamentId,
-              fixtureId: row.id,
-              ...(row.field?.id === undefined ? {} : { fieldId: row.field.id }),
-            },
-          });
-          return row.id;
-        } catch (error) {
-          if (error instanceof ForbiddenException) return null;
-          throw error;
-        }
-      }),
-    );
-    return new Set(decisions.filter((id): id is string => id !== null));
+    return this.access.resolveReadableFixtureIds({
+      userId: user.id,
+      tournamentId,
+      fixtures: rows.map((row) => ({ id: row.id, fieldId: row.field?.id ?? null })),
+    });
   }
 
   // 참가자 이름 프로필 배치 조회(`loadParticipantNameProfiles`)는 이제
@@ -1541,6 +1563,41 @@ export class PublicTournamentRecordsService {
       scores.set(fixture.game.id, tallyLiveScore(eventsByGame.get(fixture.game.id) ?? [], sideKeyById));
     }
     return scores;
+  }
+
+  /** Batch-loads live-period accumulated team fouls for LIVE/PAUSED fixtures when showTeamFouls is enabled. */
+  private async loadLiveTeamFouls(
+    fixtures: readonly FixtureScheduleRow[],
+    storedThreshold: number | null,
+  ): Promise<ReadonlyMap<string, PublicTeamFouls>> {
+    const targets: { gameId: string; sides: readonly { id: string; sideKey: 'HOME' | 'AWAY' }[]; periodNumber: number }[] = [];
+    for (const fixture of fixtures) {
+      if (fixture.game === null || (fixture.game.state !== 'LIVE' && fixture.game.state !== 'PAUSED')) continue;
+      const periodNumber = resolveTeamFoulPeriod(fixture.game.periods);
+      if (periodNumber === null) continue;
+      targets.push({ gameId: fixture.game.id, sides: fixture.game.sides, periodNumber });
+    }
+    if (targets.length === 0) return new Map();
+
+    const events = await this.prisma.v1GameEvent.findMany({
+      where: { gameId: { in: targets.map((t) => t.gameId) }, OR: [{ type: { in: ['FOUL', 'CARD'] } }, { reversesEventId: { not: null } }] },
+      select: { id: true, gameId: true, type: true, sideId: true, participantId: true, period: true, sequence: true, reversesEventId: true, payload: true },
+    });
+    const eventsByGame = new Map<string, typeof events>();
+    for (const event of events) {
+      const list = eventsByGame.get(event.gameId) ?? [];
+      list.push(event);
+      eventsByGame.set(event.gameId, list);
+    }
+
+    const threshold = resolveTeamFoulThreshold(storedThreshold);
+    const foulsByGame = new Map<string, PublicTeamFouls>();
+    for (const target of targets) {
+      const sideKeyById = new Map(target.sides.map((side) => [side.id, side.sideKey] as const));
+      const { home, away } = tallyTeamFouls(eventsByGame.get(target.gameId) ?? [], sideKeyById, target.periodNumber);
+      foulsByGame.set(target.gameId, { periodNumber: target.periodNumber, threshold, home, away });
+    }
+    return foulsByGame;
   }
 
   /** Single-match twin of `loadLiveScores` above, for `getMatch`'s one fixture. */
@@ -1965,9 +2022,10 @@ export class PublicTournamentRecordsService {
   async getLeagueFixtureRecord(leagueId: string, teamMatchId: string) {
     const league = await findPublicTournamentOnSurface(this.prisma, ['regular_league'], {
       where: { id: leagueId, deletedAt: null },
-      select: { id: true, title: true, teamFoulThreshold: true, showTeamFouls: true },
+      select: { id: true, title: true, status: true, teamFoulThreshold: true, showTeamFouls: true },
     });
-    if (league === null) {
+    // 참가팀을 감추는 리그(초안·접수 중)의 경기 기록은 팀·라인업이 본문이라 통째로 내보내지 않는다.
+    if (league === null || shouldHideLeagueParticipants(league.status, false)) {
       throw new NotFoundException(LEAGUE_FIXTURE_NOT_FOUND);
     }
 
@@ -2475,6 +2533,7 @@ function presentScheduleEntry(
   now: Date,
   hideIdentity: boolean,
   scope: 'tournament' | 'league',
+  liveTeamFoulsByGameId: ReadonlyMap<string, PublicTeamFouls> = new Map(),
 ) {
   const policyMode: V1VisibilityMode = fixture.game?.visibilityPolicy?.mode ?? 'HIDDEN';
   const mode = effectivePublicVisibilityMode(policyMode, publicLiveEnabled);
@@ -2594,6 +2653,10 @@ function presentScheduleEntry(
     periodMinutes: gamePeriodMinutes(fixture.game),
     scorers,
     cards,
+    teamFouls:
+      mode === 'live' && !showOfficialResult && status === 'live' && fixture.game !== null
+        ? (liveTeamFoulsByGameId.get(fixture.game.id) ?? null)
+        : null,
     // **이 뷰의 점수 공개 게이트를 그대로 따른다.** outcome 전용 조건을 따로 만들지
     // 않는 이유: 목록이 `0:0` 은 보여주면서 그게 몰수라는 사실만 감추면, 이 필드를
     // 추가한 목적 자체가 무너진다 — 점수와 사유는 함께 나가거나 함께 빠져야 한다.

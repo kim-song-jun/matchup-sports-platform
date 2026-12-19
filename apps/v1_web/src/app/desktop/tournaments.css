@@ -295,12 +295,6 @@
   .tm-tournament-form-main h3 {
     margin-left: 0;
   }
-
-  /* Roster form page: cap content to readable width and centre on wide viewports. */
-  .tm-tournament-roster-body {
-    max-width: 640px;
-    margin-inline: auto;
-  }
 }
 
 /* ─── Apply /tournaments/:id/apply · My /tournaments/:id/my ──────────────────

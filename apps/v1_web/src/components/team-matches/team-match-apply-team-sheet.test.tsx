@@ -1,5 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
+import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { useV1ApplyTeamMatch } from '@/hooks/use-v1-api';
 import { TeamMatchApplyTeamSheet } from './team-match-detail-sheets';
 import type { TeamMatchDetailViewModel } from './team-matches.types';
 
@@ -93,5 +99,93 @@ describe('TeamMatchApplyTeamSheet 팀 선택', () => {
     expect(handle).not.toBeNull();
     fireEvent.pointerDown(handle!, { pointerId: 2, clientY: 0 });
     expect(setCapture).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TeamMatchApplyTeamSheet 신청이 막혔을 때', () => {
+  // 실제 훅과 MSW 로 그려 첫 렌더가 느리다.
+  vi.setConfig({ testTimeout: 20_000 });
+
+  const STAMP = '2026-10-01T00:00:00.000Z';
+  const SERVER_ERROR_MESSAGE = '서버에서 문제가 생겼어요.';
+  const GATES = [
+    { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.', details: { missing: ['interestSport'] }, modalTitle: '1가지가 더 필요해요', dismiss: '다음에 할게요' },
+    { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.', details: null, modalTitle: '휴대폰 본인인증이 필요해요', dismiss: '나중에' },
+  ];
+  const APPLY_PATH = '*/api/v1/team-matches/tm-1/applications';
+  const server = setupServer(http.post('*/api/v1/logs/client-error', () => new HttpResponse(null, { status: 204 })));
+  const onApplied = vi.fn();
+
+  beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+  beforeEach(() => vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1'));
+  afterEach(() => {
+    server.resetHandlers();
+    vi.unstubAllEnvs();
+    onApplied.mockClear();
+  });
+  afterAll(() => server.close());
+
+  // 실제 상세 화면이 시트에 넘기는 submit 과 같은 훅 호출이다.
+  function Sheet() {
+    const apply = useV1ApplyTeamMatch('tm-1');
+    return (
+      <TeamMatchApplyTeamSheet
+        picker={{
+          teams: [makeTeam('t1', '가나다FC')],
+          defaultTeamId: 't1',
+          submit: (teamId, message) => apply.mutateAsync({ applicantTeamId: teamId, message }),
+        }}
+        opponentCost={null}
+        onClose={vi.fn()}
+        onApplied={onApplied}
+      />
+    );
+  }
+
+  function renderSheetWithModals() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Sheet />
+        <ActivityProfileRequiredModal />
+        <PhoneVerificationRequiredModal />
+      </QueryClientProvider>,
+    );
+  }
+
+  it.each(GATES)('$code 에 막히면 창만 뜨고, 창을 닫은 시트에 오류 문구가 없고 다시 신청할 수 있다', async (gate) => {
+    server.use(
+      http.post(APPLY_PATH, () =>
+        HttpResponse.json({ status: 'error', statusCode: 403, code: gate.code, message: gate.message, details: gate.details, timestamp: STAMP }, { status: 403 }),
+      ),
+    );
+    renderSheetWithModals();
+    fireEvent.click(screen.getByRole('button', { name: '가나다FC로 신청하기' }));
+    expect(await screen.findByText(gate.modalTitle)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: gate.dismiss }));
+    await waitFor(() => expect(screen.queryByText(gate.modalTitle)).not.toBeInTheDocument());
+
+    expect(screen.queryByText(gate.message)).not.toBeInTheDocument();
+    expect(screen.queryByText('신청하지 못했어요. 잠시 후 다시 시도해 주세요.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '가나다FC로 신청하기' })).toBeEnabled();
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: '서버 오류',
+      respond: () => HttpResponse.json({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: SERVER_ERROR_MESSAGE, details: null, timestamp: STAMP }, { status: 500 }),
+      shown: SERVER_ERROR_MESSAGE,
+    },
+    { label: '네트워크 끊김', respond: () => HttpResponse.error(), shown: '신청하지 못했어요. 잠시 후 다시 시도해 주세요.' },
+  ])('$label 로 실패하면 창은 뜨지 않고 시트 안에 오류 문구를 보여 준다', async ({ respond, shown }) => {
+    server.use(http.post(APPLY_PATH, respond));
+    renderSheetWithModals();
+    fireEvent.click(screen.getByRole('button', { name: '가나다FC로 신청하기' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(shown);
+    expect(screen.queryByText('1가지가 더 필요해요')).not.toBeInTheDocument();
+    expect(screen.queryByText('휴대폰 본인인증이 필요해요')).not.toBeInTheDocument();
   });
 });

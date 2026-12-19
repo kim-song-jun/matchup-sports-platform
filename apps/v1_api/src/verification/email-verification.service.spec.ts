@@ -217,9 +217,11 @@ describe('EmailVerificationService (공개 이메일 OTP)', () => {
     const { devCode } = await svc.issueChallenge(EMAIL, { deliver: true });
     const wrong = devCode === '000000' ? '111111' : '000000';
 
+    smsEventLog.record.mockClear();
     await expect(svc.verifyCode(EMAIL, wrong)).rejects.toMatchObject({
       response: { code: 'VERIFICATION_CODE_MISMATCH' },
     });
+    expect(smsEventLog.record).toHaveBeenCalledWith(expect.objectContaining({ detail: '이메일 찾기 · 인증 시도 1/5' }));
     expect(storeOf(prisma).get(EMAIL)!.attemptCount).toBe(1);
   });
 
@@ -309,9 +311,13 @@ describe('EmailVerificationService (공개 이메일 OTP)', () => {
   it('같은 주소로 연달아 요청하면 재발송 쿨다운에 걸린다 (메일폭탄 방지)', async () => {
     const svc = new EmailVerificationService(prismaMock(), dispatcherMock(true), eventLogStub());
     await svc.issueChallenge(EMAIL, { deliver: true });
+    smsEventLog.record.mockClear();
     await expect(svc.issueChallenge(EMAIL, { deliver: true })).rejects.toMatchObject({
       response: { code: 'VERIFICATION_RESEND_COOLDOWN' },
     });
+    expect(smsEventLog.record).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: expect.stringMatching(/^이메일 찾기 · 재발송 대기 \d+초$/) }),
+    );
   });
 
   /**

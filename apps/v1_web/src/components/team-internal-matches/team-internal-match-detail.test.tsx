@@ -5,7 +5,7 @@ import { V1ApiError } from '@/lib/api-client';
 const mocks = vi.hoisted(() => ({ query: vi.fn(), record: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }) }));
 vi.mock('@/hooks/use-team-internal-matches', () => ({
-  internalMatchErrorMessage: (_err: unknown, fallback: string) => fallback,
+  internalMatchErrorMessageUnlessGated: (_err: unknown, fallback: string) => fallback,
   useTeamInternalMatch: mocks.query,
   useDeleteInternalMatch: () => ({ mutate: vi.fn(), isPending: false }),
   useRecordInternalMatchResult: () => ({ mutate: mocks.record, isPending: false }),

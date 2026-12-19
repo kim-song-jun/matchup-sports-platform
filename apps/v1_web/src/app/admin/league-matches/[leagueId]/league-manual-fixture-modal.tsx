@@ -1,10 +1,11 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import { AdminButton } from '@/components/admin';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import type { V1CreateManualLeagueFixtureExtendedPayload } from '@/hooks/use-league-fixture-mutations';
 import { extractErrorMessage } from '@/lib/error-message';
 import { formatTournamentDateTimeShort } from '@/lib/date-utils';
-import type { V1CreateManualLeagueFixturePayload } from '@/types/league-match';
 import { DATE_INPUT_MAX, kstDatetimeLocalToIso, kstMidnightMs } from '@/lib/kst-calendar';
 import { kstWeekKey } from '@/lib/league-fixture-week';
 import type { V1PlaceView } from '@/types/api';
@@ -47,12 +48,7 @@ export function nextKickoffTime(time: string, minutes: number): string {
  * 날짜·경기 시간·장소는 한 번만 정하고 홈·원정·시작 시각을 줄마다 넣는다. 한 경기만 넣으면 예전의
  * 한 경기 추가(우천 순연·대체 경기)와 같다. 저장은 서버 묶음 추가 한 번이라 하나라도 거부되면
  * 아무 경기도 생기지 않는다 — 한 주차의 절반만 남지 않는다.
- *
- * ## 검증을 화면에서 먼저 한다
- * 서버도 막지만, 저장 순간에야 알면 운영자는 무엇이 틀렸는지 폼을 다시 훑어야 한다. 여기서 막는 것:
- * 날짜 없음 · 팀 미선택 · 같은 팀끼리 · 시작 시각 없음. 같은 주에 두 경기인 팀은 막지 않고 알려만 준다
- * (재대결·순연 경기는 정상 운영이다). 종료 시각은 받지 않는다 — 시작보다 이른 종료를 만들 수 있는 입력을
- * 애초에 두지 않는다(서버 DTO 도 `durationMinutes` 만 받는다).
+ * 팀·시간을 미정으로 두어 플레이오프·동점 결정전 등도 미리 만들 수 있다.
  */
 export function LeagueManualFixtureModal({
   teams,
@@ -83,15 +79,13 @@ export function LeagueManualFixtureModal({
   /** 리그 피리어드 설정의 경기 시간 — 일괄 생성 폼과 같은 값으로 경기 시간 칸을 미리 채운다. */
   defaultDuration?: { minutes: number; label: string } | null;
   isSubmitting: boolean;
-  /**
-   * **계약 타입을 그대로 쓴다** — 인라인으로 다시 적으면 서버 DTO 가 바뀌었을 때
-   * 이 창만 옛 모양으로 남아도 타입이 잡아 주지 않는다.
-   */
-  onSubmit: (payloads: V1CreateManualLeagueFixturePayload[]) => Promise<unknown>;
+  onSubmit: (payloads: V1CreateManualLeagueFixtureExtendedPayload[]) => Promise<unknown>;
   onClose: () => void;
 }) {
   const id = useId();
   const [date, setDate] = useState(initialDate);
+  const [timeOptional, setTimeOptional] = useState(false);
+  const [title, setTitle] = useState('');
   // null = 아직 안 건드림 — 리그 설정 값을 보여 준다. 설정이 늦게 와도 그대로 따라온다.
   const [durationInput, setDuration] = useState<string | null>(null);
   const duration = durationInput ?? (defaultDuration === null ? '' : String(defaultDuration.minutes));
@@ -102,16 +96,16 @@ export function LeagueManualFixtureModal({
   // ESC·focus trap·body 스크롤 잠금은 어드민 모달 공용 훅이 담당한다. **`pending` 을 넘기는
   // 것이 핵심** — 제출 중 ESC 로 닫히면 요청은 날아가는데 화면은 사라져, 운영자는 경기가
   // 만들어졌는지 알 수 없고 입력도 잃는다. 이 창은 **전체화면**이라 backdrop 클릭 닫기를 쓰지 않는다.
-  const { dialogRef } = useModalA11y({ open: true, onClose, pending: isSubmitting });
+  const { dialogRef, onBackdropClick } = useModalA11y({ open: true, onClose, pending: isSubmitting });
 
   const teamName = useMemo(() => new Map(teams.map((team) => [team.id, team.label])), [teams]);
   const nameOf = (teamId: string | null) => (teamId === null ? '미정' : teamName.get(teamId) ?? '팀');
 
-  const weekKey = /^\d{4}-\d{2}-\d{2}$/.test(date) ? kstWeekKey(new Date(kstMidnightMs(date))) : null;
+  const weekKey = !timeOptional && /^\d{4}-\d{2}-\d{2}$/.test(date) ? kstWeekKey(new Date(kstMidnightMs(date))) : null;
   const weekFixtures = weekKey === null
     ? []
     : fixtures
-        .filter((fixture) => !fixture.cancelled && kstWeekKey(new Date(fixture.startAt)) === weekKey)
+        .filter((fixture) => !fixture.cancelled && !Number.isNaN(Date.parse(fixture.startAt)) && kstWeekKey(new Date(fixture.startAt)) === weekKey)
         .sort((left, right) => left.startAt.localeCompare(right.startAt));
   const gamesByTeam = new Map<string, number>();
   for (const teamId of [
@@ -135,28 +129,28 @@ export function LeagueManualFixtureModal({
   const submit = async () => {
     if (isSubmitting) return;
     setError(null);
-    if (weekKey === null) {
+    if (!timeOptional && weekKey === null) {
       setError('날짜를 골라 주세요.');
       return;
     }
-    const startsAts: string[] = [];
+    const startsAts: Array<string | undefined> = [];
     for (const [index, row] of rows.entries()) {
       const nth = `${index + 1}번째 경기`;
-      if (!row.homeTeamId || !row.awayTeamId) {
-        setError(`${nth}의 홈 팀과 원정 팀을 모두 골라 주세요.`);
-        return;
-      }
-      if (row.homeTeamId === row.awayTeamId) {
+      if (row.homeTeamId !== '' && row.homeTeamId === row.awayTeamId) {
         // 서버도 막지만, 두 칸에 같은 팀이 들어간 것은 **화면에서 보이는 실수**라 여기서 잡는다.
         setError(`${nth}는 같은 팀끼리예요. 다른 팀을 골라 주세요.`);
         return;
       }
-      const startsAt = kstDatetimeLocalToIso(`${date}T${row.time}`);
-      if (startsAt === null) {
-        setError(`${nth}의 시작 시각을 입력해 주세요.`);
-        return;
+      if (timeOptional) {
+        startsAts.push(undefined);
+      } else {
+        const startsAt = kstDatetimeLocalToIso(`${date}T${row.time}`);
+        if (startsAt === null) {
+          setError(`${nth}의 시작 시각을 입력해 주세요.`);
+          return;
+        }
+        startsAts.push(startsAt);
       }
-      startsAts.push(startsAt);
     }
     const trimmedDuration = duration.trim();
     if (trimmedDuration !== '' && !/^\d{1,3}$/.test(trimmedDuration)) {
@@ -174,12 +168,14 @@ export function LeagueManualFixtureModal({
       setError('다른 장소를 골라 주세요.');
       return;
     }
+    const trimmedTitle = title.trim();
     try {
       await onSubmit(
         rows.map((row, index) => ({
-          homeTeamId: row.homeTeamId,
-          awayTeamId: row.awayTeamId,
-          startsAt: startsAts[index],
+          homeTeamId: row.homeTeamId === '' ? null : row.homeTeamId,
+          awayTeamId: row.awayTeamId === '' ? null : row.awayTeamId,
+          ...(startsAts[index] === undefined ? {} : { startsAt: startsAts[index] }),
+          ...(trimmedTitle === '' ? {} : { title: trimmedTitle }),
           ...(durationMinutes === undefined ? {} : { durationMinutes }),
           ...leaguePlacePayload(placeChoice),
         })),
@@ -196,52 +192,74 @@ export function LeagueManualFixtureModal({
 
   return (
     <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={`${id}-heading`}
-      className="fixed inset-0 z-50 flex flex-col bg-[var(--surface)]"
+      className="tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] sm:items-center sm:p-4"
+      onClick={onBackdropClick}
     >
-      <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
-        <h2 id={`${id}-heading`} className="text-base font-semibold text-[var(--text-strong)]">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-heading`}
+        className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--surface)] sm:h-auto sm:max-h-[90dvh] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-[var(--border)] sm:shadow-xl"
+      >
+      <div className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
+        <h2 id={`${id}-heading`} className="text-[length:var(--font-size-body)] font-semibold text-[var(--text-strong)]">
           {weekLabel ? `${weekLabel} 경기 추가` : '경기 추가'}
         </h2>
-        <button
+        <AdminButton
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={onClose}
           // 제출 중에는 취소 버튼과 **같이** 잠근다. 한쪽만 잠그면 운영자는 잠긴 버튼 옆의
           // 안 잠긴 버튼을 눌러 같은 이탈을 하게 된다.
           disabled={isSubmitting}
           aria-label="닫기"
-          className="tm-btn tm-btn-sm tm-btn-ghost"
-          style={{ minHeight: 44, minWidth: 44 }}
+          className="min-h-[44px] min-w-[44px] px-0"
         >
           ✕
-        </button>
+        </AdminButton>
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-4">
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
-          <p className="text-xs text-[var(--text-muted)]">
-            날짜·경기 시간·장소는 한 번만 정하고 경기를 줄마다 넣어요. 저장하면 모두 한 번에 만들고, 하나라도 문제가 있으면 아무것도 만들지 않아요.
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6">
+        <div className="flex min-w-0 flex-col gap-4">
+          <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+            하나라도 문제가 있으면 아무 경기도 만들지 않아요.
           </p>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor={`${id}-date`} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">
-                날짜
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label htmlFor={`${id}-date`} className="block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
+                  날짜
+                </label>
+                <label className="flex cursor-pointer items-center gap-1.5 text-[length:var(--font-size-caption)] font-medium text-[var(--text-body)]">
+                  <input
+                    type="checkbox"
+                    checked={timeOptional}
+                    onChange={(event) => setTimeOptional(event.target.checked)}
+                  />
+                  시간 미정
+                </label>
+              </div>
               <input
                 id={`${id}-date`}
                 type="date"
                 max={DATE_INPUT_MAX}
                 value={date}
+                disabled={timeOptional || isSubmitting}
                 onChange={(event) => setDate(event.target.value)}
-                className="tm-input min-h-[44px] w-full"
+                className="tm-input min-h-[44px] w-full disabled:opacity-50"
               />
+              {timeOptional ? (
+                <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                  날짜와 시간은 나중에 경기 수정이나 시간표에서 정할 수 있어요.
+                </p>
+              ) : null}
             </div>
             <div>
-              <label htmlFor={`${id}-duration`} className="mb-1 block text-sm font-medium text-[var(--text-strong)]">
+              <label htmlFor={`${id}-duration`} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
                 경기 시간(분)
               </label>
               {/* 종료 시각을 직접 받지 않는다 — 시작보다 이른 종료를 만들 수 있는 입력을 두지 않는다. */}
@@ -264,18 +282,34 @@ export function LeagueManualFixtureModal({
             </div>
           </div>
 
+          <div>
+            <label htmlFor={`${id}-title`} className="mb-1 block text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">
+              경기 제목
+            </label>
+            <input
+              id={`${id}-title`}
+              type="text"
+              maxLength={100}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="예: 동점 결정전, 플레이오프 (비우면 자동 이름)"
+              className="tm-input min-h-[44px] w-full"
+            />
+          </div>
+
           <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" disabled={isSubmitting}>
-            <legend className="mb-1 text-sm font-medium text-[var(--text-strong)]">경기</legend>
+            <legend className="mb-1 text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)]">경기</legend>
             {rows.map((row, index) => {
               const nth = `${index + 1}번째 경기`;
               return (
-                <div key={row.key} className="grid grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-2">
+                <div key={row.key} className="grid grid-cols-1 sm:grid-cols-[6.5rem_minmax(0,1fr)_44px_minmax(0,1fr)_44px] items-center gap-2 rounded-xl border border-[var(--border)]/70 p-2 sm:border-0 sm:p-0">
                   <input
                     type="time"
                     aria-label={`${nth} 시작 시각`}
                     value={row.time}
+                    disabled={timeOptional || isSubmitting}
                     onChange={(event) => updateRow(row.key, { time: event.target.value })}
-                    className="tm-input min-h-[44px] w-full"
+                    className="tm-input min-h-[44px] w-full disabled:opacity-50"
                   />
                   <select
                     aria-label={`${nth} 홈 팀`}
@@ -283,36 +317,48 @@ export function LeagueManualFixtureModal({
                     onChange={(event) => updateRow(row.key, { homeTeamId: event.target.value })}
                     className={selectClass}
                   >
-                    <option value="">홈 팀</option>
+                    <option value="">팀 미정</option>
                     {teams.map((team) => (
                       <option key={team.id} value={team.id} disabled={team.id === row.awayTeamId}>
                         {team.label}
                       </option>
                     ))}
                   </select>
+                  <AdminButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`${nth} 홈·원정 바꾸기`}
+                    title="홈·원정 바꾸기"
+                    onClick={() => updateRow(row.key, { homeTeamId: row.awayTeamId, awayTeamId: row.homeTeamId })}
+                    className="min-h-[44px] min-w-[44px] px-0"
+                  >
+                    ⇄
+                  </AdminButton>
                   <select
                     aria-label={`${nth} 원정 팀`}
                     value={row.awayTeamId}
                     onChange={(event) => updateRow(row.key, { awayTeamId: event.target.value })}
                     className={selectClass}
                   >
-                    <option value="">원정 팀</option>
+                    <option value="">팀 미정</option>
                     {teams.map((team) => (
                       <option key={team.id} value={team.id} disabled={team.id === row.homeTeamId}>
                         {team.label}
                       </option>
                     ))}
                   </select>
-                  <button
+                  <AdminButton
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     aria-label={`${nth} 지우기`}
                     onClick={() => setRows((current) => current.filter((candidate) => candidate.key !== row.key))}
                     disabled={rows.length === 1}
-                    className="tm-btn tm-btn-sm tm-btn-ghost disabled:opacity-40"
-                    style={{ minHeight: 44, minWidth: 44 }}
+                    className="min-h-[44px] min-w-[44px] px-0"
                   >
                     ✕
-                  </button>
+                  </AdminButton>
                 </div>
               );
             })}
@@ -320,7 +366,7 @@ export function LeagueManualFixtureModal({
               type="button"
               onClick={addRow}
               disabled={rows.length >= MAX_ROWS}
-              className="min-h-[44px] rounded-xl border border-dashed border-[var(--border-strong)] px-4 text-sm font-semibold text-[var(--text-body)] disabled:opacity-50"
+              className="min-h-[44px] rounded-xl border border-dashed border-[var(--border-strong)] px-4 text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-body)] disabled:opacity-50"
             >
               + 경기 줄 추가
             </button>
@@ -341,54 +387,58 @@ export function LeagueManualFixtureModal({
             />
           </div>
 
-          <section
-            aria-label="이 주의 경기"
-            className="tm-on-tint flex flex-col gap-1 rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-[length:var(--font-size-body-sm)] text-[var(--text-body)]"
-          >
-            <p className="font-semibold text-[var(--text-strong)]">
-              {weekFixtures.length === 0 ? '이 주에는 아직 경기가 없어요' : `이 주에 이미 있는 경기 ${weekFixtures.length}`}
-            </p>
-            {weekFixtures.length > 0 ? (
-              <ul className="flex flex-col gap-0.5">
-                {weekFixtures.map((fixture, index) => (
-                  <li key={`${fixture.startAt}-${index}`}>
-                    {formatTournamentDateTimeShort(fixture.startAt)} · {nameOf(fixture.homeTeamId)} vs {nameOf(fixture.awayTeamId)}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {doubleBooked.length > 0 ? (
-              <p className="font-semibold text-[var(--orange700)]">같은 주에 두 경기 이상: {doubleBooked.join(', ')}</p>
-            ) : null}
-          </section>
-
           {error !== null && (
-            <p role="alert" className="text-xs text-[var(--red700)]">
+            <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">
               {error}
             </p>
           )}
         </div>
+
+        <section
+          aria-label="이 주의 경기"
+          className="tm-on-tint mt-4 flex flex-col gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-4 py-3 text-[length:var(--font-size-body-sm)] text-[var(--text-body)] lg:sticky lg:top-0 lg:mt-0"
+        >
+          <p className="font-semibold text-[var(--text-strong)]">
+            {weekFixtures.length === 0 ? '이 주에는 아직 경기가 없어요' : `이 주에 이미 있는 경기 ${weekFixtures.length}`}
+          </p>
+          {weekFixtures.length > 0 ? (
+            <ul className="flex flex-col gap-1">
+              {weekFixtures.map((fixture, index) => (
+                <li key={`${fixture.startAt}-${index}`}>
+                  {formatTournamentDateTimeShort(fixture.startAt)} · {nameOf(fixture.homeTeamId)} vs {nameOf(fixture.awayTeamId)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {doubleBooked.length > 0 ? (
+            <p className="font-semibold text-[var(--orange700)]">같은 주에 두 경기 이상: {doubleBooked.join(', ')}</p>
+          ) : null}
+        </section>
+        </div>
       </div>
 
-      <div className="flex gap-2 border-t border-[var(--border)] px-5 py-4">
-        <button
+      <div className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 pt-4 pb-[calc(1rem+var(--v1-shell-safe-bottom,0px))] lg:pb-4">
+        <AdminButton
           type="button"
+          variant="secondary"
+          size="md"
           onClick={onClose}
-          className="tm-btn tm-btn-md tm-btn-neutral flex-1"
-          style={{ minHeight: 44 }}
+          className="flex-1"
           disabled={isSubmitting}
         >
           취소
-        </button>
-        <button
+        </AdminButton>
+        <AdminButton
           type="button"
+          variant="primary"
+          size="md"
           onClick={() => void submit()}
-          className="tm-btn tm-btn-md tm-btn-primary flex-1 [--button-fill-primary:var(--static-blue)] [--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))]"
-          style={{ minHeight: 44 }}
+          className="flex-1"
           disabled={isSubmitting}
         >
           {isSubmitting ? '만드는 중…' : `경기 ${rows.length}개 만들기`}
-        </button>
+        </AdminButton>
+      </div>
       </div>
     </div>
   );

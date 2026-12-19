@@ -159,7 +159,7 @@ export function AdChannelFields({ channel, state, disabled, upload, onPatch, sho
         maxLength={AD_ALT_TEXT_MAX_LENGTH}
         disabled={disabled}
       />
-      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-1">
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
         <AdTextField
           label="시작 (한국 시간)"
           type="datetime-local"

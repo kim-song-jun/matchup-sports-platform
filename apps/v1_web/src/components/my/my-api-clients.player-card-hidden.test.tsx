@@ -59,14 +59,17 @@ beforeEach(() => {
 });
 
 describe('선수 카드 숨김 설정', () => {
-  it('꺼져 있으면 지금 보인다고 말하고, 누르면 숨김을 켠다', async () => {
+  it('꺼져 있으면 OFF 로 보이고 켜면 안 보인다고 말하며, 누르면 숨김을 켠다', async () => {
     stateMock.mockReturnValue({ data: { hidden: false }, isLoading: false, isError: false });
 
     renderWithClient(<PlayerCardHiddenSettingsPageClient />);
 
     const toggle = screen.getByRole('switch', { name: '선수 카드 숨기기' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText(/지금은 카드가 보여요/)).toBeInTheDocument();
+    expect(screen.getByText('OFF')).toBeInTheDocument();
+    expect(screen.getByText('켜면 어디에도 안 보여요.')).toBeInTheDocument();
+    // 옆 OFF 표시가 이미 말하는 현재 상태는 문장으로 되풀이하지 않는다.
+    expect(screen.queryByText(/지금은 카드가 보여요/)).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
 
@@ -94,19 +97,19 @@ describe('선수 카드 숨김 설정', () => {
     renderWithClient(<PlayerCardHiddenSettingsPageClient />);
 
     // 이 문장이 없으면 "프로필이 통째로 숨겨진다"로 오해하고 켜지 못한다.
-    expect(screen.getByText(/활동 기록과 프로필은 그대로 남아요/)).toBeInTheDocument();
+    expect(screen.getByText(/기록은 그대로예요/)).toBeInTheDocument();
   });
 
-  it('각주는 행 설명이 이미 말한 상태를 반복하지 않고 범위·안심만 더한다 (alpha 감사, 2026-09-26)', () => {
-    // before: 토글 서브텍스트 "켜면 어디에도 표시되지 않아요"와 각주 "숨기면 ... 카드가
-    // 보이지 않아요"가 같은 뜻(숨기면 안 보임)을 두 번 말했다. 각주는 이제 어디에 적용되는지
-    // (범위)만 말하고, 상태 문장은 반복하지 않는다.
+  it('각주는 행 설명이 이미 말한 상태를 반복하지 않고 범위·안심만 더한다', () => {
+    // 각주는 어디에 적용되는지(범위)와 기록이 남는다는 안심만 말하고, 설정 목록 설명이 하던
+    // "경기 기록으로 만든 카드예요"와 행 설명의 "켜면 안 보여요"는 되풀이하지 않는다.
     stateMock.mockReturnValue({ data: { hidden: false }, isLoading: false, isError: false });
 
     renderWithClient(<PlayerCardHiddenSettingsPageClient />);
 
-    expect(screen.getByText(/켜면 어디에도 표시되지 않아요/)).toBeInTheDocument();
-    expect(screen.getByText(/마이페이지·공개 프로필·공유 화면/)).toBeInTheDocument();
+    expect(screen.getByText('켜면 어디에도 안 보여요.')).toBeInTheDocument();
+    expect(screen.getByText('마이·공개 프로필·공유 화면에서 함께 숨겨요. 기록은 그대로예요.')).toBeInTheDocument();
+    expect(screen.queryByText(/경기 기록으로 만든 카드예요/)).not.toBeInTheDocument();
     // [\s\S]* — JSX 멀티라인 텍스트가 실제 개행 문자를 담을 가능성까지 대비한다.
     // `.`는 기본적으로 개행을 매칭하지 않아, 그 경우 이 부정 단언이 실제로는 아무것도
     // 검증하지 못한 채 항상 통과할 수 있다(Copilot 리뷰).
@@ -162,13 +165,23 @@ describe('선수 카드 숨김 설정', () => {
       await waitFor(() => expect(shapeMutate).toHaveBeenCalledWith({ shape: 'shield' }, expect.anything()));
     });
 
-    it('모양은 꾸미기일 뿐이라는 것을 화면에 적는다', () => {
+    it('모양은 모양만 바꾼다는 것을 한 줄로 적는다', () => {
       stateMock.mockReturnValue({ data: { hidden: false }, isLoading: false, isError: false });
 
       renderWithClient(<PlayerCardHiddenSettingsPageClient />);
 
-      expect(screen.getByText(/능력치나 등급은 바뀌지 않아요/)).toBeInTheDocument();
+      expect(screen.getByText('모양만 바뀌어요.')).toBeInTheDocument();
+      expect(screen.queryByText(/능력치나 등급은 바뀌지 않아요/)).not.toBeInTheDocument();
     });
+  });
+
+  it('사진 아래에는 사진 위치 맞추기 행이 이미 하는 말을 되풀이하는 각주를 두지 않는다', () => {
+    stateMock.mockReturnValue({ data: { hidden: false }, isLoading: false, isError: false });
+
+    renderWithClient(<PlayerCardHiddenSettingsPageClient />);
+
+    expect(screen.queryByText(/사진의 위쪽 가운데/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/위치를 다시 맞출 수 있어요/)).not.toBeInTheDocument();
   });
 
   it('설명 전용 카드 없이 분류 라벨(공개·모양·사진) + 조작 카드 하나씩 + 각주로 보여준다 (P1 C안)', () => {

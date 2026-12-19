@@ -36,7 +36,7 @@ export function RequireActivityProfile({ title, children }: { title: string; chi
     <ConfirmModal
       open
       title={title.replace('정보가 필요해요', `${missing.length}가지가 더 필요해요`)}
-      message="남은 항목만 입력하면 바로 이어서 할 수 있어요."
+      message="입력을 마치면 이 화면으로 돌아와요."
       details={<ActivityGateChecklist missing={missing} />}
       confirmLabel={missing[0] === 'interestSport' ? '관심 종목 고르기' : '정보 입력하기'}
       cancelLabel="다음에 할게요"

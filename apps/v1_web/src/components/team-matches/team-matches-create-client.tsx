@@ -22,7 +22,7 @@ import {
 } from '@/hooks/use-v1-api';
 import { trackEvent } from '@/lib/analytics';
 import { clearExpiringDraft, draftStorageAvailable, readExpiringDraft, writeExpiringDraft } from '@/lib/expiring-draft';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { V1ApiError } from '@/lib/api-client';
 import { ErrorState } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
@@ -371,7 +371,8 @@ export function TeamMatchCreatePageClient({ step }: { step: Exclude<TeamMatchCre
             });
             return;
           }
-          setError(extractErrorMessage(err, '팀매치를 만들 수 없어요. 다시 시도해 주세요.'));
+          // 안내 창이 따로 뜨는 게이트(휴대폰 인증 등) 오류는 배너에 겹쳐 그리지 않는다(null).
+          setError(extractErrorMessageUnlessGated(err, '팀매치를 만들 수 없어요. 다시 시도해 주세요.'));
         },
       });
     },
@@ -593,7 +594,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
         { ...payloadResult.payload, version },
         {
           onSuccess: (result) => { clearExpiringDraft(editStorageKey); router.push(fromDetail ?? (result.detailRoute || `/team-matches/${teamMatchId}`)); },
-          onError: (err) => { editSubmissionRef.current = false; setError(extractErrorMessage(err, '팀매치를 수정할 수 없어요. 다시 시도해 주세요.')); },
+          onError: (err) => { editSubmissionRef.current = false; setError(extractErrorMessageUnlessGated(err, '팀매치를 수정할 수 없어요. 다시 시도해 주세요.')); },
         },
       );
     },
@@ -609,7 +610,7 @@ export function TeamMatchEditPageClient({ teamMatchId, rulesStep = false }: { te
         { reason: reason || null },
         {
           onSuccess: () => { clearExpiringDraft(editStorageKey); router.push(detailHref); },
-          onError: (err) => setError(extractErrorMessage(err, '팀매치를 취소할 수 없어요. 다시 시도해 주세요.')),
+          onError: (err) => setError(extractErrorMessageUnlessGated(err, '팀매치를 취소할 수 없어요. 다시 시도해 주세요.')),
         },
       );
     },

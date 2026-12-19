@@ -1,3 +1,4 @@
+import { randomUuid } from '@/lib/uuid';
 import type {
   V1CreateTournamentCampaignPayload,
   V1TournamentCampaign,
@@ -6,12 +7,14 @@ import type {
 } from '@/types/tournament-campaign';
 
 export type CampaignHighlightForm = {
+  readonly _key?: string;
   readonly title: string;
   readonly body: string;
   readonly imageUrl: string;
 };
 
 export type CampaignFaqForm = {
+  readonly _key?: string;
   readonly question: string;
   readonly answer: string;
 };
@@ -78,12 +81,14 @@ export function tournamentCampaignFormFromCampaign(
     introBody: campaign.content.intro.body,
     highlightsSectionTitle: campaign.content.highlightsSectionTitle,
     highlights: campaign.content.highlights.map((item) => ({
+      _key: randomUuid(),
       title: item.title,
       body: item.body,
       imageUrl: item.imageUrl ?? '',
     })),
     faqSectionTitle: campaign.content.faqSectionTitle,
     faq: campaign.content.faq.map((item) => ({
+      _key: randomUuid(),
       question: item.question,
       answer: item.answer,
     })),

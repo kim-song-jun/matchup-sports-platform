@@ -7,21 +7,21 @@ import type { SponsorForm } from './tournament-sponsors-admin-model';
 
 const inputCls = [
   'h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
-  'outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:ring-2',
-  'focus:ring-blue-100 disabled:bg-[var(--surface-soft)] disabled:text-gray-400',
+  'outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:ring-2',
+  'focus:ring-[var(--blue50)] disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]',
 ].join(' ');
 const textareaCls = [
   'min-h-[88px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 py-3 text-[length:var(--font-size-input)] text-[var(--text-strong)]',
-  'outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:ring-2',
-  'focus:ring-blue-100 disabled:bg-[var(--surface-soft)] disabled:text-gray-400',
+  'outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--blue500)] focus:ring-2',
+  'focus:ring-[var(--blue50)] disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]',
 ].join(' ');
 // active:scale press 피드백에는 transform 이 transition-property 에 포함돼야 부드럽게
 // 축소된다 — transition-colors 만으로는 scale 이 0ms 로 즉시 스냅한다(motion-audit F5).
 // transition-colors 와 transition-transform 을 나란히 쓰면 둘 다 transition-property 를
 // 덮어써 마지막 것만 남는다(Copilot) — 필요한 프로퍼티를 한 유틸에 전부 나열한다.
 const primaryBtnCls = [
-  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-blue-500 px-4',
-  'text-[length:var(--font-size-body-sm)] font-semibold text-white transition-[color,background-color,border-color,transform] hover:bg-blue-600 active:scale-[0.98]',
+  'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--blue500)] px-4',
+  'text-[length:var(--font-size-body-sm)] font-semibold text-white transition-[color,background-color,border-color,transform] hover:bg-[var(--blue600)] active:scale-[0.98]',
   'disabled:cursor-not-allowed disabled:opacity-50',
 ].join(' ');
 const secondaryBtnCls = [
@@ -53,20 +53,15 @@ export function TournamentSponsorForm({
 }) {
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] px-5 py-5">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
-            {mode === 'update' ? '협찬 정보 수정' : '협찬 정보 추가'}
-          </h3>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            대회 상세에 노출되는 협찬사, 혜택, 이벤트 결과를 관리해요.
-          </p>
-        </div>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h3 className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)]">
+          {mode === 'update' ? '협찬 정보 수정' : '협찬 정보 추가'}
+        </h3>
         {mode === 'update' && onCancel ? (
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-full p-2 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)]"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)]"
             aria-label="수정 취소"
           >
             <X size={16} aria-hidden="true" />
@@ -110,13 +105,13 @@ export function TournamentSponsorForm({
             uploading={uploadingLogo}
             disabled={pending}
             label="협찬사 로고"
-            helperText="JPG, PNG, WebP · 최대 10MB. 정사각형 또는 가로형 로고를 권장해요."
+            helperText="JPG·PNG·WebP, 10MB까지 · 정사각형·가로 로고"
             previewAlt="선택한 협찬사 로고 미리보기"
             // 로고는 잘리면 안 된다 — 실제 노출(협찬 섹션 object-contain)과 동일하게 맞춘다.
             previewFit="contain"
           />
           {logoUploadError ? (
-            <p role="alert" className="text-xs text-[var(--red700)]">{logoUploadError}</p>
+            <p role="alert" className="text-[length:var(--font-size-caption)] text-[var(--red700)]">{logoUploadError}</p>
           ) : null}
         </div>
 
@@ -216,7 +211,7 @@ export function TournamentSponsorForm({
             checked={form.isActive}
             onChange={(event) => setField('isActive', event.target.checked)}
             disabled={pending}
-            className="h-4 w-4 rounded border-[var(--border-strong)] text-blue-500 focus:ring-blue-500"
+            className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--blue500)] focus:ring-[var(--blue500)]"
           />
           대회 상세에 공개
         </label>

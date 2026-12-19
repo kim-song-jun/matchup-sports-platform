@@ -7,10 +7,12 @@ import { ScheduleTimesService } from './schedule-times.service';
 import { CreateScheduleTimeDto, UpdateScheduleTimeDto } from './schedule-times.dto';
 import { updateTournamentMatchInTx } from '../tournament-match-update';
 import { assertFixtureScheduleKeepsStageOrder } from '../tournament-schedule-order';
+import * as scheduleNotice from '../fixture-schedule-notice';
+import { isScheduleCapture, scheduleCaptureRows, toldTeams } from '../../../test/helpers/fixture-schedule-store';
 
 jest.mock('../tournament-match-update', () => ({ updateTournamentMatchInTx: jest.fn() }));
 jest.mock('../tournament-schedule-order', () => ({ assertFixtureScheduleKeepsStageOrder: jest.fn() }));
-type ScheduledFixture = { id: string; tournamentId: string; startAt: Date; game: { state: string } | null; fieldId: string; placeName: string };
+type ScheduledFixture = { id: string; tournamentId: string; startAt: Date; game: { state: string } | null; fieldId: string; placeName: string; hostTeamId?: string; approvedApplicantTeamId?: string };
 
 function setup(role: 'owner' | 'ops' | 'support' | null = 'ops', directorTournament?: string) {
   const rows: { id: string; tournamentId: string; scheduledAt: Date }[] = [];
@@ -39,7 +41,9 @@ function setup(role: 'owner' | 'ops' | 'support' | null = 'ops', directorTournam
       findUniqueOrThrow: jest.fn(async ({ where }: { where: { tournamentId_scheduledAt: { tournamentId: string; scheduledAt: Date } } }) => rows.find(row => row.tournamentId === where.tournamentId_scheduledAt.tournamentId && +row.scheduledAt === +where.tournamentId_scheduledAt.scheduledAt)!),
     },
     v1TeamMatch: {
-      findMany: jest.fn(async ({ where }: { where: { tournamentId: string; startAt: Date } }) => fixtures.filter(row => row.tournamentId === where.tournamentId && +row.startAt === +where.startAt)),
+      findMany: jest.fn(async ({ where }: { where: { tournamentId: string; startAt: Date } }) => isScheduleCapture(where)
+        ? scheduleCaptureRows(fixtures, where as never)
+        : fixtures.filter(row => row.tournamentId === where.tournamentId && +row.startAt === +where.startAt)),
       findFirst: jest.fn(async ({ where }: { where: { tournamentId: string; startAt: Date } }) => fixtures.find(row => row.tournamentId === where.tournamentId && +row.startAt === +where.startAt) ?? null),
     },
     v1AdminActionLog: { create: jest.fn(async (args: unknown) => { logs.push(args); return { id: 'log' }; }) },
@@ -50,7 +54,7 @@ function setup(role: 'owner' | 'ops' | 'support' | null = 'ops', directorTournam
   };
   db.$transaction.mockImplementation(async (callback: (tx: typeof db) => Promise<unknown>) => callback(db));
   const prisma = db as unknown as PrismaService;
-  const service = new ScheduleTimesService(prisma, new AdminContextService(prisma));
+  const service = new ScheduleTimesService(prisma, new AdminContextService(prisma), { emitToManyDeferred: jest.fn() } as never);
   jest.mocked(updateTournamentMatchInTx).mockImplementation(async (_tx, input) => {
     const fixture = fixtures.find(row => row.id === input.teamMatchId)!;
     fixture.startAt = input.scheduledAt!;
@@ -62,8 +66,24 @@ function setup(role: 'owner' | 'ops' | 'support' | null = 'ops', directorTournam
 const user = { id: 'actor' } as never;
 
 describe('ScheduleTimesService', () => {
+  let notify: jest.SpyInstance;
+  beforeEach(() => { notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined); });
+  afterEach(() => notify.mockRestore());
+
   const edit = { expectedScheduleTimeId: null as string | null, expectedScheduledAt: '2026-11-21T01:00:00Z', scheduledAt: '2026-11-21T02:00:00Z' };
   const fixture = (id: string, tournamentId = 't1'): ScheduledFixture => ({ id, tournamentId, startAt: new Date(edit.expectedScheduledAt), game: { state: 'SCHEDULED' }, fieldId: 'court-a', placeName: 'A구장' });
+
+  it('일괄 시간 수정은 일정 잠금을 경기 행 잠금보다 먼저 잡는다(단건 수정·구장 배정과 같은 순서)', async () => {
+    const { service, db, rows, fixtures } = setup();
+    await service.create(user, 't1', { scheduledAt: edit.expectedScheduledAt });
+    fixtures.push(fixture('first'));
+    db.$executeRaw.mockClear();
+    db.$queryRaw.mockClear();
+    await service.update(user, 't1', { ...edit, expectedScheduleTimeId: rows[0].id });
+    const scheduleLock = db.$executeRaw.mock.calls.findIndex(call => (call as unknown[]).includes('fixture-schedule:t1'));
+    expect(scheduleLock).toBeGreaterThanOrEqual(0);
+    expect(db.$executeRaw.mock.invocationCallOrder[scheduleLock]).toBeLessThan(db.$queryRaw.mock.invocationCallOrder[0]);
+  });
 
   it.each(['league', 'knockout', 'group_knockout', 'league_knockouts'])('%s lists, creates and moves times while preserving courts and competition isolation', async format => {
     const { service, db, rows, fixtures } = setup();
@@ -83,6 +103,36 @@ describe('ScheduleTimesService', () => {
     ]);
     expect(assertFixtureScheduleKeepsStageOrder).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ movingTeamMatchIds: ['first', 'second'] }));
     await expect(service.update(user, 't1', command)).rejects.toMatchObject({ response: { code: 'SCHEDULE_TIME_STALE' } });
+  });
+
+  describe('경기 일정 알림', () => {
+    const teams = (id: string, host: string, away: string, startAt = new Date(edit.expectedScheduledAt)): ScheduledFixture => ({ ...fixture(id), startAt, hostTeamId: host, approvedApplicantTeamId: away });
+
+    it('옮겨진 시간의 경기에 걸린 팀만 알린다 — 다른 시간의 경기·다른 대회의 팀은 받지 않는다', async () => {
+      const { service, rows, fixtures } = setup();
+      await service.create(user, 't1', { scheduledAt: edit.expectedScheduledAt });
+      fixtures.push(
+        teams('moved-1', 'team-a', 'team-b'), teams('moved-2', 'team-c', 'team-d'),
+        teams('later', 'team-e', 'team-f', new Date('2026-12-05T01:00:00Z')),
+        { ...teams('other-competition', 'team-g', 'team-h'), tournamentId: 't2' },
+      );
+      await service.update(user, 't1', { ...edit, scheduledAt: '2026-12-06T02:00:00Z', expectedScheduleTimeId: rows[0].id });
+      expect(notify).toHaveBeenCalledTimes(1);
+      const [, input] = notify.mock.calls[0];
+      expect(input.competitionId).toBe('t1');
+      expect(toldTeams(input)).toEqual(['team-a', 'team-b', 'team-c', 'team-d']);
+    });
+
+    it('시각이 그대로면 아무에게도 알리지 않고, 시작됐거나 겹치는 시간이라 거절된 조작도 알리지 않는다', async () => {
+      const { service, rows, fixtures } = setup();
+      await service.create(user, 't1', { scheduledAt: edit.expectedScheduledAt });
+      fixtures.push(teams('first', 'team-a', 'team-b'));
+      await service.update(user, 't1', { ...edit, scheduledAt: edit.expectedScheduledAt, expectedScheduleTimeId: rows[0].id });
+      expect(notify).not.toHaveBeenCalled();
+      fixtures.push({ ...teams('started', 'team-c', 'team-d'), game: { state: 'LIVE' } });
+      await expect(service.update(user, 't1', { ...edit, scheduledAt: '2026-12-06T02:00:00Z', expectedScheduleTimeId: rows[0].id })).rejects.toMatchObject({ response: { code: 'SCHEDULE_TIME_FIXTURE_STARTED' } });
+      expect(notify).not.toHaveBeenCalled();
+    });
   });
 
   it('can rename an unused choice and a legacy fixture-only time', async () => {

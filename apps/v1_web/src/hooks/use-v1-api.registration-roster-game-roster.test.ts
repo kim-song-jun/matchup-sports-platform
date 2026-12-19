@@ -24,7 +24,7 @@ vi.mock('@/lib/api-client', async () => {
 });
 
 import { createV1QueryClient } from '@/lib/query-client';
-import { useV1AddPlayer, useV1RemovePlayer, useV1TeamUpcomingGames, useV1UpdatePlayerJersey } from './use-v1-api';
+import { useV1AddPlayer, useV1RemovePlayer, useV1TeamUpcomingGames, useV1UpdatePlayerRosterSettings } from './use-v1-api';
 import { useV1TeamGameRoster } from './use-v1-game-roster';
 
 const TOURNAMENT_ID = 'tournament-1';
@@ -63,7 +63,7 @@ const addPlayer: RosterChange = async (client) => {
 };
 
 const changeJersey: RosterChange = async (client) => {
-  const { result, unmount } = renderHook(() => useV1UpdatePlayerJersey(TOURNAMENT_ID, REGISTRATION_ID), {
+  const { result, unmount } = renderHook(() => useV1UpdatePlayerRosterSettings(TOURNAMENT_ID, REGISTRATION_ID), {
     wrapper: wrapperFor(client),
   });
   await act(() => result.current.mutateAsync({ playerId: 'player-1', jerseyNumber: 19 }));

@@ -171,14 +171,14 @@ export function ChatRoomPageView({ model, listModel, roomId }: { model: ChatRoom
   });
 
   useEffect(() => {
-    if (prevSendingRef.current && !model.sending && !model.sendError) {
+    if (prevSendingRef.current && !model.sending && !model.sendError && !model.sendGated) {
       setJustSent(true);
       const t = window.setTimeout(() => setJustSent(false), 400);
       return () => window.clearTimeout(t);
     }
     prevSendingRef.current = model.sending;
     return undefined;
-  }, [model.sending, model.sendError]);
+  }, [model.sending, model.sendError, model.sendGated]);
 
   // 셸 승격(U34): 채팅방 제목은 fetch 의존(§1.9 "fetch된 제목" 유형) — 테이블(community.ts)엔
   // 로딩 중 기본값만 있고, 실제 값(model.title — room.data.title 또는 로딩 placeholder)은

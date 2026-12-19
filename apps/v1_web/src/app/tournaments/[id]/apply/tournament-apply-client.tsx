@@ -548,7 +548,7 @@ function TeamSelectStep({
             className="tm-btn tm-btn-lg tm-btn-primary [--button-fill-primary:var(--static-blue)] hover:[--button-fill-primary-hover:color-mix(in_srgb,var(--static-blue)_88%,var(--static-black))]"
             disabled={!selectedTeamId || !hasManagerTeam || isCreating || nextBlocked}
             onClick={onNext}
-            aria-label="다음 단계: 동의 및 결제수단 선택"
+            aria-label="다음 단계: 동의 및 결제 수단 선택"
           >
             {isCreating ? '잠깐만요…' : '다음'}
           </button>
@@ -1405,6 +1405,8 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   const [selectedTeamId, setSelectedTeamId] = useState('');
   // 팀 성별은 내 팀 목록에 없고 팀 상세에만 있다. 팀 설정을 고치고 돌아오면 다시 받는다.
   const selectedTeamDetail = useV1TeamDetail(selectedTeamId, { refetchOnWindowFocus: true });
+  // `?team=` 바로가기는 팀 단계를 건너뛰므로 고른 팀과 별개로 그 팀의 성별을 받아 약관 단계로 보내도 되는지 정한다.
+  const requestedTeamDetail = useV1TeamDetail(requestedTeamId, { refetchOnWindowFocus: true });
   const [registrationId, setRegistrationId] = useState<string | null>(null);
   const [agreements, setAgreements] = useState<AgreementsState>({
     acceptedTermsDocumentIds: [],
@@ -1533,7 +1535,7 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   ]);
 
   useEffect(() => {
-    if (!requestedTeamId || loadingTeams || loadingMyRegistrations) return;
+    if (!requestedTeamId || loadingTeams || loadingMyRegistrations || !tournament) return;
 
     const requestedTeam = managerTeams.find((team) => team.teamId === requestedTeamId);
     if (!requestedTeam) {
@@ -1545,18 +1547,39 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
     }
 
     const registration = myRegistrations.find((item) => item.teamId === requestedTeamId);
+    const registrationAction = registration ? resolveRegistrationResumeAction(registration.status) : null;
+    // 팀 단계의 성별 안내와 같은 기준이다 — 이미 입금 안내·내 신청으로 이어지는 신청은 성별과 상관없이 연다.
+    const genderBlock: TeamGenderBlock | null =
+      registrationAction === 'payment' || registrationAction === 'redirect'
+        ? null
+        : resolveTeamGenderBlock(
+            tournament.genderCategory,
+            requestedTeamDetail.data ? (requestedTeamDetail.data.profile.genderRule ?? null) : undefined,
+          );
+    const genderPending = requestedTeamDetail.isLoading === true;
     // 이 effect 의 deps(`managerTeams`·`myRegistrations`)는 렌더마다 새 배열이라 effect 가 렌더마다 다시 돈다.
     // 같은 입력을 다시 반영하면 방금 저장한 제출 거절 사유(`submitError`)를 다음 렌더가 곧바로 지워서
     // 서버가 이유를 줘도 화면에는 아무것도 남지 않았다. 입력이 실제로 바뀔 때만 반영한다.
-    const appliedKey = [requestedTeamId, registration?.id ?? '', registration?.status ?? '', newRegistrationBlockMessage ?? ''].join('|');
+    const appliedKey = [
+      requestedTeamId,
+      registration?.id ?? '',
+      registration?.status ?? '',
+      newRegistrationBlockMessage ?? '',
+      genderPending ? 'gender-pending' : (genderBlock?.kind ?? ''),
+    ].join('|');
     if (requestedTeamAppliedKeyRef.current === appliedKey) return;
     requestedTeamAppliedKeyRef.current = appliedKey;
     setSelectedTeamId(requestedTeamId);
     setSubmitError(null);
 
     if (registration) {
-      const action = resolveRegistrationResumeAction(registration.status);
+      const action = registrationAction;
       if (action === 'agreements' || action === 'payment') {
+        // 약관 단계로 가기 전에 팀 성별부터 본다 — 막히면 팀 단계에서 이유와 팀 설정 길을 보인다.
+        if (action === 'agreements' && (genderPending || genderBlock)) {
+          setStep('team');
+          return;
+        }
         setRegistrationId(registration.id);
         setStep(action);
         return;
@@ -1577,6 +1600,11 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
       setSubmitError(newRegistrationBlockMessage);
       return;
     }
+    // 팀 성별이 막는 팀은 약관 단계로 보내지 않는다 — 팀 단계의 안내(`teamGenderNotice`)가 이유와 팀 설정 길을 보인다.
+    if (genderPending || genderBlock) {
+      setStep('team');
+      return;
+    }
     setStep('agreements');
   }, [
     newRegistrationBlockMessage,
@@ -1584,8 +1612,11 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
     loadingTeams,
     managerTeams,
     myRegistrations,
+    requestedTeamDetail.data,
+    requestedTeamDetail.isLoading,
     requestedTeamId,
     router,
+    tournament,
     tournamentId,
   ]);
 
@@ -1632,7 +1663,12 @@ export function TournamentApplyPageClient({ tournamentId }: { tournamentId: stri
   const isCreating = createRegistration.isPending;
   const isSubmittingApplication = createRegistration.isPending || submitRegistration.isPending;
 
-  if (loadingTournament || loadingMyRegistrations || (requestedTeamId && loadingTeams) || isRedirectingAway) {
+  if (
+    loadingTournament
+    || loadingMyRegistrations
+    || (requestedTeamId && (loadingTeams || requestedTeamDetail.isLoading))
+    || isRedirectingAway
+  ) {
     return (
               <LoadingSkeleton />
       );

@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installViewport, resizeViewport } from '@/test/viewport';
 import { makeBracket, makeFixture, makeGroup, makeRegistration, makeSlot, makeStanding } from '@/test/bracket-canvas-fixtures';
@@ -11,10 +12,15 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 const mocks = vi.hoisted(() => ({
   bracket: { data: undefined as unknown, isPending: false, isError: false, error: null as unknown, refetch: vi.fn() },
+  stageView: { data: undefined as unknown, isPending: false },
   assign: vi.fn(),
+  assignStage: vi.fn(),
   updateFixture: vi.fn(),
 }));
 
+vi.mock('@/hooks/use-stage-plan', () => ({
+  useStagePlanView: () => mocks.stageView,
+}));
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminBracket: () => mocks.bracket,
   useV1CreateBracketBye: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
@@ -22,13 +28,15 @@ vi.mock('@/hooks/use-v1-api', () => ({
 }));
 vi.mock('@/hooks/use-v1-bracket-canvas', () => ({
   useV1AssignTournamentSlot: () => ({ mutate: mocks.assign, isPending: false }),
+  useV1AssignStageTeams: () => ({ mutate: mocks.assignStage, isPending: false }),
 }));
 // 패널은 자기 테스트가 있다 — 여기서는 열림/닫힘과 넘겨 받는 값만 본다.
 vi.mock('./bracket-node-panel', () => ({
-  BracketNodePanel: (props: { fixture: { id: string }; canWrite: boolean; autoFocusTitle?: boolean; onClose: () => void }) => (
-    <aside data-testid="panel" data-can-write={String(props.canWrite)} data-auto-focus-title={String(props.autoFocusTitle === true)}>
+  BracketNodePanel: (props: { fixture: { id: string }; canWrite: boolean; sideColumn?: boolean; children?: ReactNode; onClose: () => void }) => (
+    <aside data-testid="panel" data-can-write={String(props.canWrite)} data-side-column={String(props.sideColumn === true)}>
       {props.fixture.id}
       <button type="button" onClick={props.onClose}>패널 닫기</button>
+      {props.children}
     </aside>
   ),
 }));
@@ -78,6 +86,8 @@ const leagueProps = baseProps;
 let restoreViewport: (() => void) | null = null;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.stageView.data = undefined;
+  mocks.stageView.isPending = false;
   setBracket(populated);
   restoreViewport = installViewport(1440);
 });
@@ -242,16 +252,16 @@ describe('BracketCanvasWorkspace — 칸 패널', () => {
     expect(second).toHaveFocus();
   });
 
-  it('1440: 겹친 패널은 열리면 제목으로 포커스를 가져가게 하고, 1023 시트는 그러지 않는다(시트가 자기 포커스를 관리)', () => {
+  it('1440: 오른쪽 패널은 제목에 포커스를 주고, 1439 시트는 자체 포커스를 관리한다', () => {
     renderWorkspace();
     fireEvent.click(screen.getByRole('button', { name: '8강 2번 경기 열기' }));
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-auto-focus-title', 'true');
+    expect(screen.getByTestId('panel')).toHaveAttribute('data-side-column', 'true');
     cleanup();
 
-    resizeViewport(1023);
+    resizeViewport(1439);
     renderWorkspace();
     fireEvent.click(screen.getByRole('button', { name: '8강 2번 경기 열기' }));
-    expect(screen.getByTestId('panel')).toHaveAttribute('data-auto-focus-title', 'false');
+    expect(screen.getByTestId('panel')).toHaveAttribute('data-side-column', 'false');
   });
 
   it('읽기 전용: 패널에 쓰기 권한 없음을 그대로 넘긴다(저장·삭제는 패널이 숨긴다)', () => {
@@ -260,50 +270,22 @@ describe('BracketCanvasWorkspace — 칸 패널', () => {
     expect(screen.getByTestId('panel')).toHaveAttribute('data-can-write', 'false');
   });
 
-  it('칸을 열어도 그림 영역의 className·부모 그리드가 그대로고, 패널은 그 영역 안에 겹쳐 있다(옆 칸이 아니다)', () => {
+  it('경기를 바꿔 선택해도 상세 패널은 대진 그림 뒤의 같은 열에서 열린다', () => {
     renderWorkspace();
     const area = screen.getByTestId('bracket-canvas-area');
-    const before = { area: area.className, parent: area.parentElement!.className, sibling: area.parentElement!.children.length };
+    fireEvent.click(screen.getByRole('button', { name: '8강 1번 경기 열기' }));
+    const column = screen.getByTestId('panel').parentElement;
+    expect(area.nextElementSibling).toBe(column);
+    expect(column).toHaveClass('sticky', 'shrink-0');
+    expect(column).not.toHaveClass('absolute');
+    expect(screen.getByTestId('panel')).toHaveTextContent('f1');
+
     fireEvent.click(screen.getByRole('button', { name: '8강 2번 경기 열기' }));
-    expect(screen.getByTestId('bracket-canvas-area')).toBe(area);
-    expect({ area: area.className, parent: area.parentElement!.className, sibling: area.parentElement!.children.length }).toEqual(before);
-    expect(within(area).getByTestId('panel')).toHaveTextContent('f2');
-    expect(area.querySelector('[data-dock]')).toHaveClass('absolute');
-  });
+    expect(screen.getByTestId('panel').parentElement).toBe(column);
+    expect(screen.getByTestId('panel')).toHaveTextContent('f2');
 
-  describe('붙는 쪽', () => {
-    const rect = (left: number, width: number) => ({ left, width, right: left + width, top: 0, bottom: 0, height: 0, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
-    const stubRects = (openerLeft: number) =>
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        if (this.dataset.testid === 'bracket-canvas-area') return rect(0, 1136);
-        if (this.hasAttribute('data-fixture-opener')) return rect(openerLeft, 232);
-        return rect(0, 0);
-      });
-    afterEach(() => vi.restoreAllMocks());
-
-    it('칸이 왼쪽 절반이면 end, 오른쪽 절반이면 start 에 붙는다', () => {
-      stubRects(100);
-      renderWorkspace();
-      fireEvent.click(screen.getByRole('button', { name: '8강 1번 경기 열기' }));
-      expect(screen.getByTestId('panel').closest('[data-dock]')).toHaveAttribute('data-dock', 'end');
-      cleanup();
-      vi.restoreAllMocks();
-      stubRects(800);
-      renderWorkspace();
-      fireEvent.click(screen.getByRole('button', { name: '8강 1번 경기 열기' }));
-      expect(screen.getByTestId('panel').closest('[data-dock]')).toHaveAttribute('data-dock', 'start');
-    });
-
-    it('다른 칸을 열면 그 칸 기준으로 다시 정한다', () => {
-      stubRects(100);
-      renderWorkspace();
-      fireEvent.click(screen.getByRole('button', { name: '8강 1번 경기 열기' }));
-      expect(screen.getByTestId('panel').closest('[data-dock]')).toHaveAttribute('data-dock', 'end');
-      vi.restoreAllMocks();
-      stubRects(900);
-      fireEvent.click(screen.getByRole('button', { name: '8강 2번 경기 열기' }));
-      expect(screen.getByTestId('panel').closest('[data-dock]')).toHaveAttribute('data-dock', 'start');
-    });
+    fireEvent.click(within(screen.getByTestId('panel')).getByRole('button', { name: '패널 닫기' }));
+    expect(area.nextElementSibling).toBeNull();
   });
 });
 
@@ -440,12 +422,11 @@ describe('BracketCanvasWorkspace — 태블릿(768~1023) 칸 패널 시트·트�
     expect(screen.getByRole('button', { name: '8강 1번 경기 열기' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('1024: 같은 동작이 시트 없이 그림 위에 겹친 패널로 열린다(대조군)', () => {
-    resizeViewport(1024);
+  it('1439: 대진과 상세를 나란히 둘 공간이 부족하면 시트로 연다', () => {
+    resizeViewport(1439);
     renderWorkspace();
     fireEvent.click(screen.getByRole('button', { name: '8강 2번 경기 열기' }));
-    expect(within(screen.getByTestId('bracket-canvas-area')).getByTestId('panel')).toHaveTextContent('f2');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByTestId('panel')).toHaveTextContent('f2');
   });
 
   it('1023: 트레이는 접혀 있고 펼치면 목록이 보인다 — 펼침은 controls 를 따른다', () => {
@@ -467,8 +448,14 @@ describe('BracketCanvasWorkspace — 태블릿(768~1023) 칸 패널 시트·트�
     expect(screen.getByRole('button', { name: '접기' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('1024: 트레이에 접기·펼치기 토글이 없고 목록이 바로 보인다', () => {
+  it('1024: 1280 미만 화면에서는 트레이에 접기·펼치기 토글이 보인다', () => {
     resizeViewport(1024);
+    renderWorkspace();
+    expect(screen.getByRole('button', { name: '펼치기' })).toBeInTheDocument();
+  });
+
+  it('1280: 트레이에 접기·펼치기 토글이 없고 목록이 바로 보인다', () => {
+    resizeViewport(1280);
     renderWorkspace();
     expect(screen.queryByRole('button', { name: '펼치기' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '접기' })).not.toBeInTheDocument();
@@ -530,7 +517,7 @@ const withStandings = makeBracket({
 });
 
 describe('BracketCanvasWorkspace — 리그 순위표 배치', () => {
-  it('1440 이상: 순위표 옆 열은 항상 있고, 경기를 고르면 칸 패널이 그림 위에 겹친다(순위표를 밀어내지 않는다)', () => {
+  it('1440 이상: 대진 오른쪽 열에서 칸 상세와 순위표를 세로로 함께 볼 수 있다', () => {
     setBracket(withStandings);
     render(<Harness {...leagueProps('league')} />);
     const aside = screen.getByRole('complementary', { name: '조별 순위' });
@@ -539,9 +526,18 @@ describe('BracketCanvasWorkspace — 리그 순위표 배치', () => {
     expect(screen.queryByRole('button', { name: '순위표 보기' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /A조.*1번 경기 열기/ }));
-    expect(within(screen.getByTestId('bracket-canvas-area')).getByTestId('panel')).toHaveTextContent('l1');
-    expect(screen.getByRole('complementary', { name: '조별 순위' })).toBe(aside);
+    const panel = screen.getByTestId('panel');
+    expect(panel).toHaveTextContent('l1');
+    expect(screen.getByTestId('bracket-canvas-area').nextElementSibling).toBe(panel.parentElement);
+    expect(panel.parentElement).not.toHaveClass('overflow-y-auto');
+    expect(within(panel).getByRole('table', { name: 'A조 순위표' })).toBeInTheDocument();
+    expect(within(panel).getByRole('table', { name: 'B조 순위표' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '순위표 보기' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole('button', { name: '패널 닫기' }));
+    const restoredStandings = screen.getByRole('complementary', { name: '조별 순위' });
+    expect(within(restoredStandings).getByRole('table', { name: 'A조 순위표' })).toBeInTheDocument();
+    expect(restoredStandings.parentElement).toHaveClass('overflow-y-auto');
   });
 
   it('1440 과 1439 경계: 1440 은 옆 열, 1439 는 옆 열 없이 「순위표」 시트 버튼', () => {
@@ -558,7 +554,7 @@ describe('BracketCanvasWorkspace — 리그 순위표 배치', () => {
     expect(within(dialog).getByRole('table', { name: 'A조 순위표' })).toBeInTheDocument();
   });
 
-  it('1439: 경기를 고르면 패널이 시트(dialog)로 열리고, 1440 은 그림 위에 겹친다', () => {
+  it('1439: 패널은 시트로 열리고, 1440에서는 대진 옆 열로 열린다', () => {
     setBracket(withStandings);
     render(<Harness {...leagueProps('league')} />);
     resizeViewport(1439);
@@ -569,7 +565,7 @@ describe('BracketCanvasWorkspace — 리그 순위표 배치', () => {
     resizeViewport(1440);
     fireEvent.click(screen.getByRole('button', { name: /A조.*1번 경기 열기/ }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('bracket-canvas-area')).getByTestId('panel')).toHaveTextContent('l1');
+    expect(screen.getByTestId('bracket-canvas-area').nextElementSibling).toContainElement(screen.getByTestId('panel'));
   });
 
   it('1439 에서 연 「순위표」 시트는 1440 으로 넓히면 닫히고, 다시 좁혀도 저절로 뜨지 않는다', () => {
@@ -607,5 +603,88 @@ describe('BracketCanvasWorkspace — 리그 순위표 배치', () => {
     expect(screen.queryByRole('complementary', { name: '조별 순위' })).not.toBeInTheDocument();
     resizeViewport(900);
     expect(screen.queryByRole('button', { name: '순위표' })).not.toBeInTheDocument();
+  });
+});
+
+describe('BracketCanvasWorkspace — staged 직접 배정 및 슬롯 간 스왑', () => {
+  it('이미 자리에 들어간 팀을 트레이에서 골라 다른 자리에 누르면 swapSlotId 와 expectedRegistrationId 로 바꾼다', () => {
+    setBracket(
+      makeBracket({
+        ...populated,
+        slots: [
+          makeSlot({ id: 's1', label: '1번 자리', position: 1, registrationId: 'r1', teamName: '서울FC' }),
+          makeSlot({ id: 's2', label: '2번 자리', position: 2, registrationId: 'r2', teamName: '부산FC' }),
+          makeSlot({ id: 's3', label: '3번 자리', position: 3 }),
+          makeSlot({ id: 's4', label: '4번 자리', position: 4 }),
+        ],
+        fixtures: [
+          makeFixture({ id: 'f1', groupId: 'g-qf', fixtureNumber: 1, homeSlotId: 's1', awaySlotId: 's2', homeRegistrationId: 'r1', awayRegistrationId: 'r2', homeTeamName: '서울FC', awayTeamName: '부산FC' }),
+          makeFixture({ id: 'f2', groupId: 'g-qf', fixtureNumber: 2, homeSlotId: 's3', awaySlotId: 's4' }),
+        ],
+      }),
+    );
+    renderWorkspace();
+    fireEvent.click(screen.getByRole('button', { name: /^서울FC/ }));
+    expect(screen.getByRole('button', { name: /^서울FC/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: '원정 부산FC, 선택한 팀을 여기에 넣어요' }));
+    expect(mocks.assign).toHaveBeenCalledWith(
+      { slotId: 's2', registrationId: 'r1', swapSlotId: 's1', expectedRegistrationId: 'r2' },
+      expect.any(Object),
+    );
+  });
+
+  it('staged 대회에서 2단계(직접 배정 아님) 편성일 때는 읽기 전용 대신 단계 안내를 보인다', () => {
+    const stagedGroup = makeGroup({ id: 'g-s2', name: '4강', phase: 'semi', bracketTrack: 'stage:finals' });
+    setBracket(makeBracket({
+      groups: [stagedGroup],
+      slots: [makeSlot({ id: 'sf1', groupId: 'g-s2', label: '1번 자리', position: 1 })],
+      fixtures: [makeFixture({ id: 'fx-s2', groupId: 'g-s2', fixtureNumber: 1, homeSlotId: 'sf1' })],
+    }));
+    renderWorkspace({
+      pool: { key: 'finals', name: '4강', format: 'knockout', capacity: 4, legs: 1, sources: [{ poolKey: 'pre', rank: 1 }] },
+    });
+    expect(screen.queryByText('읽기 전용이라 팀을 넣을 수 없어요.')).not.toBeInTheDocument();
+    expect(screen.getByText('첫 단계(직접 배정) 자리는 캔버스에서 바로 넣거나 「단계·진출팀 관리」에서 편성할 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('staged 첫 단계(직접 배정) 풀에서는 캔버스에서 바로 클릭해 draft: true 로 저장한다', () => {
+    const stage1Group = makeGroup({ id: 'g-s1', name: 'A조', phase: 'semi', bracketTrack: 'stage:pool-1' });
+    const stage1Slots = [
+      makeSlot({ id: 'st1', groupId: 'g-s1', label: '1번 자리', position: 1 }),
+      makeSlot({ id: 'st2', groupId: 'g-s1', label: '2번 자리', position: 2 }),
+    ];
+    setBracket(makeBracket({
+      groups: [stage1Group],
+      slots: stage1Slots,
+      fixtures: [makeFixture({ id: 'fx-s1', groupId: 'g-s1', fixtureNumber: 1, homeSlotId: 'st1', awaySlotId: 'st2' })],
+    }));
+    mocks.stageView.data = {
+      revision: 3,
+      config: { version: 1, stages: [] },
+      registrations: [],
+      pools: [{
+        key: 'pool-1', name: 'A조', format: 'knockout', capacity: 2, legs: 1, sources: [],
+        stageKey: 's1', stageName: '1단계', stageIndex: 0, generated: true, assigned: false, complete: false, stale: false, started: false,
+        sourceVersion: 'sv-1', candidates: [], registrationIds: [null, null], fixtureIds: ['fx-s1'],
+        slots: [{ id: 'st1', position: 1, registrationId: null }, { id: 'st2', position: 2, registrationId: null }],
+        standings: [],
+      }],
+    };
+    renderWorkspace({
+      pool: { key: 'pool-1', name: 'A조', format: 'knockout', capacity: 2, legs: 1, sources: [] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /서울FC/ }));
+    fireEvent.click(screen.getByRole('button', { name: '홈 1번 자리, 선택한 팀을 여기에 넣어요' }));
+    expect(mocks.assignStage).toHaveBeenCalledWith(
+      {
+        expectedRevision: 3,
+        poolKey: 'pool-1',
+        registrationIds: ['r1', null],
+        sourceVersion: 'sv-1',
+        draft: true,
+        reason: '캔버스 팀 배정',
+      },
+      expect.any(Object),
+    );
   });
 });

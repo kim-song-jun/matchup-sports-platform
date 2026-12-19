@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ChevronDown, X } from 'lucide-react';
 import type {
   GameResultGoalEventInput,
   GameResultParticipantInput,
@@ -15,9 +16,11 @@ import { formatGameResultScoreWithPenalties, readGameResultScore } from '@/lib/g
 import { describeGoalTimelineMismatch, isScoreOnlyResult } from './goal-timeline-consistency';
 import { needsPeriodChoice, periodLabel } from '@/shared/game-operations';
 import { participantIdentityName } from '@/shared/game-operations';
+import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
+import { randomUuid } from '@/lib/uuid';
 import { CardTimelineEditor } from './card-timeline-editor';
 
 /**
@@ -87,6 +90,10 @@ export type ResultEditModalProps = {
 };
 
 type EditableParticipant = GameResultParticipantInput;
+
+const MODAL_FIELD_CONTROL =
+  'w-full min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-body-sm)] font-medium text-[var(--text-strong)] outline-none transition-colors focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue50)] disabled:cursor-not-allowed disabled:bg-[var(--surface-soft)] disabled:text-[var(--text-muted)]';
+const MODAL_SELECT_CONTROL = `${MODAL_FIELD_CONTROL} tm-input-select`;
 
 function sideLabel(sides: readonly TournamentGameSide[], sideId: string): string {
   const side = sides.find((candidate) => candidate.id === sideId);
@@ -277,8 +284,8 @@ function StatNumberField({
   onValueChange: (next: number) => void;
 }) {
   return (
-    <div>
-      <label htmlFor={id} className="tm-text-caption" style={{ display: 'block', marginBottom: 2, color: 'var(--text-muted)' }}>
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="tm-text-caption text-[var(--text-muted)]">
         {label}
       </label>
       <input
@@ -286,9 +293,8 @@ function StatNumberField({
         type="number"
         min={0}
         inputMode="numeric"
-        className="tm-input"
-        // 클래스가 아니라 인라인이다: `.tm-input` 의 font-size(15px)가 비계층 CSS 라 유틸리티 클래스를 이긴다.
-        style={{ fontSize: 'var(--font-size-input)', minHeight: 44, padding: '0 8px', textAlign: 'center' }}
+        className="w-full min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-2 text-center font-semibold tabular-nums text-[var(--text-strong)] outline-none transition-colors focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue50)]"
+        style={{ fontSize: 'var(--font-size-input)' }}
         value={value ?? ''}
         onChange={(event) => onValueChange(toStatValue(event.target.value))}
       />
@@ -378,6 +384,11 @@ export function ResultEditModal({
   const [cardEvents, setCardEvents] = useState(() => deriveEditableCardEvents(base.participants, events));
   const [mvpParticipantId, setMvpParticipantId] = useState<string>(base.mvpParticipantId ?? '');
   const [reason, setReason] = useState('');
+  const [participantsExpanded, setParticipantsExpanded] = useState(true);
+  const [participantSideFilter, setParticipantSideFilter] = useState<'ALL' | 'HOME' | 'AWAY'>('ALL');
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
+  const discardConfirmOpenRef = useRef(false);
+  const { confirm, ConfirmModal: DiscardConfirmModal } = useConfirm();
 
   useEffect(() => {
     if (presentation === 'modal') previousFocusRef.current = document.activeElement;
@@ -406,11 +417,12 @@ export function ResultEditModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useOverlayHistory({ open, onClose: onCancel, enabled: presentation !== 'inline' });
-  useTopmostEscape({ open: open && presentation !== 'inline', onEscape: onCancel });
+  const requestDismissRef = useRef<() => void>(() => {});
+  useOverlayHistory({ open, onClose: () => requestDismissRef.current(), enabled: presentation !== 'inline', locked: submitting });
+  useTopmostEscape({ open: open && presentation !== 'inline', onEscape: () => requestDismissRef.current(), disabled: submitting });
 
   useEffect(() => {
-    if (!open || presentation === 'inline') return;
+    if (!open || presentation === 'inline' || discardConfirmOpen) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
     const FOCUSABLE =
@@ -433,7 +445,7 @@ export function ResultEditModal({
     };
     document.addEventListener('keydown', trap);
     return () => document.removeEventListener('keydown', trap);
-  }, [open, presentation]);
+  }, [open, presentation, discardConfirmOpen]);
 
   useEffect(() => {
     if (presentation === 'inline' || !open) return;
@@ -557,8 +569,67 @@ export function ResultEditModal({
     return rosterCandidates(lineups).filter((candidate) => !present.has(candidate.key));
   }, [lineups, participants, keyByParticipantId]);
   const [candidateToAdd, setCandidateToAdd] = useState('');
-  const homeSideId = sides.find((side) => side.sideKey === 'HOME')?.id;
-  const awaySideId = sides.find((side) => side.sideKey === 'AWAY')?.id;
+  const homeSide = sides.find((side) => side.sideKey === 'HOME');
+  const awaySide = sides.find((side) => side.sideKey === 'AWAY');
+  const homeSideId = homeSide?.id;
+  const awaySideId = awaySide?.id;
+  const baseGoalEventsSnapshot = useMemo(
+    () =>
+      (base.goalEvents ?? []).map((event) => ({
+        ...event,
+        ...(event.participantId ? {} : { anonymous: true }),
+      })),
+    [base.goalEvents],
+  );
+  const baseCardEventsSnapshot = useMemo(
+    () => deriveEditableCardEvents(base.participants, events),
+    [base.participants, events],
+  );
+  const cardEventsChanged = JSON.stringify(cardEvents) !== JSON.stringify(baseCardEventsSnapshot);
+  const goalEventsChanged = JSON.stringify(goalEvents) !== JSON.stringify(baseGoalEventsSnapshot);
+  const mvpChanged = mvpParticipantId !== (base.mvpParticipantId ?? '');
+  const modifiedParticipantCount = participantDiffs.length + addedCount + removedCount;
+  const isDirty =
+    scoreChanged ||
+    modifiedParticipantCount > 0 ||
+    goalEventsChanged ||
+    cardEventsChanged ||
+    mvpChanged ||
+    trimmedReason.length > 0;
+
+  const requestDismiss = useCallback(async () => {
+    if (submitting) return;
+    if (!isDirty) {
+      onCancel();
+      return;
+    }
+    if (discardConfirmOpenRef.current) return;
+    discardConfirmOpenRef.current = true;
+    setDiscardConfirmOpen(true);
+    try {
+      const ok = await confirm({
+        title: '수정을 그만둘까요?',
+        message: '입력하거나 바꾼 내용이 저장되지 않고 사라져요.',
+        confirmLabel: '그만두기',
+        cancelLabel: '계속 수정',
+        tone: 'danger',
+      });
+      if (ok) onCancel();
+    } finally {
+      discardConfirmOpenRef.current = false;
+      setDiscardConfirmOpen(false);
+    }
+  }, [confirm, isDirty, onCancel, submitting]);
+
+  requestDismissRef.current = () => {
+    void requestDismiss();
+  };
+
+  const filteredParticipants = useMemo(() => {
+    if (participantSideFilter === 'HOME') return participants.filter((p) => p.sideId === homeSideId);
+    if (participantSideFilter === 'AWAY') return participants.filter((p) => p.sideId === awaySideId);
+    return participants;
+  }, [awaySideId, homeSideId, participantSideFilter, participants]);
   const baseRecorded = readGameResultScore(base.score);
   const baseScoreOnly =
     (base.goalEvents?.length ?? 0) === 0 && baseRecorded !== null && baseRecorded.home + baseRecorded.away > 0;
@@ -578,23 +649,26 @@ export function ResultEditModal({
     timelineMismatch === null &&
     !submitting;
 
-  function updateParticipant(index: number, patch: Partial<EditableParticipant>) {
+  function updateParticipant(participantId: string, patch: Partial<EditableParticipant>) {
     if (patch.cards) {
-      const participant = participants[index];
+      const participant = participants.find((candidate) => candidate.participantId === participantId);
+      if (!participant) return;
       // Aggregate edits remain compatible, but new rows have no invented occurrence time.
       const own = cardEvents.filter((event) => event.participantId === participant.participantId);
       const next = (['YELLOW', 'RED'] as const).flatMap((card) => {
         const count = patch.cards![card === 'YELLOW' ? 'yellow' : 'red'];
         const existing = own.filter((event) => event.card === card);
         return Array.from({ length: count }, (_, i) => existing[i] ?? {
-          id: crypto.randomUUID(), card, participantId: participant.participantId, sideId: participant.sideId,
+          id: randomUuid(), card, participantId: participant.participantId, sideId: participant.sideId,
         });
       });
       replaceCardEvents([...cardEvents.filter((event) => event.participantId !== participant.participantId), ...next]);
       return;
     }
     setParticipants((current) =>
-      current.map((participant, i) => (i === index ? { ...participant, ...patch } : participant)),
+      current.map((participant) =>
+        participant.participantId === participantId ? { ...participant, ...patch } : participant,
+      ),
     );
   }
 
@@ -645,11 +719,12 @@ export function ResultEditModal({
 
   const inline = presentation === 'inline';
   return (
+    <>
     <div
-      className={inline ? 'w-full' : 'fixed inset-0 z-50 flex items-end justify-center sm:items-center p-4'}
-      style={inline ? undefined : { background: 'rgba(25,31,40,0.45)', paddingBottom: 'calc(16px + var(--v1-shell-safe-bottom, 0px))' }}
+      className={inline ? 'w-full' : 'tm-modal-scrim fixed inset-0 z-50 flex items-end justify-center bg-[var(--scrim-dark-32)] p-4 sm:items-center'}
+      style={inline ? undefined : { paddingBottom: 'calc(16px + var(--v1-shell-safe-bottom, 0px))' }}
       onClick={inline ? undefined : (event) => {
-        if (event.target === event.currentTarget) onCancel();
+        if (event.target === event.currentTarget) void requestDismiss();
       }}
     >
       <div
@@ -658,59 +733,84 @@ export function ResultEditModal({
         aria-modal={inline ? undefined : true}
         aria-labelledby={`${idPrefix}-title`}
         aria-describedby={`${idPrefix}-message`}
-        className={inline ? 'w-full rounded-xl overflow-hidden border border-[var(--border)]' : 'w-full max-w-[560px] rounded-2xl overflow-hidden'}
-        style={{
-          background: 'var(--surface, #fff)',
-          boxShadow: inline ? undefined : '0 8px 32px rgba(20,28,45,0.14)',
-          maxHeight: inline ? undefined : '90vh',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
+        className={
+          inline
+            ? 'flex w-full flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]'
+            : 'tm-modal-panel flex max-h-[90vh] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl bg-[var(--card-surface)] shadow-[var(--shadow-modal)]'
+        }
         onClick={inline ? undefined : (event) => event.stopPropagation()}
       >
-        <div style={{ padding: '24px 24px 0', flexShrink: 0 }}>
-          <p id={`${idPrefix}-title`} className="tm-text-body-lg" style={{ color: 'var(--text-strong)', fontWeight: 700, marginBottom: 8 }}>
-            {title}
-          </p>
-          <p id={`${idPrefix}-message`} className="tm-text-label" style={{ color: 'var(--text-muted)', lineHeight: 1.6 }}>
-            {message}
-          </p>
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border)] px-6 py-4">
+          <div className="min-w-0">
+            <p id={`${idPrefix}-title`} className="mb-1 text-[length:var(--font-size-subhead)] font-bold text-[var(--text-strong)]">
+              {title}
+            </p>
+            <p id={`${idPrefix}-message`} className="tm-text-caption leading-relaxed text-[var(--text-muted)]">
+              {message}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void requestDismiss()}
+            disabled={submitting}
+            aria-label="닫기"
+            className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-soft)] hover:text-[var(--text-body)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
 
-        <div style={{ padding: '16px 24px', overflowY: 'auto', flex: 1 }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', marginBottom: 20 }}>
-            <div style={{ flex: 1 }}>
-              <label htmlFor={`${idPrefix}-home`} className="tm-text-label" style={{ display: 'block', marginBottom: 8 }}>
-                홈 점수
-              </label>
-              <input
-                ref={firstFieldRef}
-                id={`${idPrefix}-home`}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                className="tm-input"
-                style={{ width: '100%', minHeight: 44 }}
-                aria-describedby={penaltyWarning ? warningId : undefined}
-                value={home}
-                onChange={(event) => setHome(toStatValue(event.target.value))}
-              />
-            </div>
-            <div style={{ flex: 1 }}>
-              <label htmlFor={`${idPrefix}-away`} className="tm-text-label" style={{ display: 'block', marginBottom: 8 }}>
-                원정 점수
-              </label>
-              <input
-                id={`${idPrefix}-away`}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                className="tm-input"
-                style={{ width: '100%', minHeight: 44 }}
-                aria-describedby={penaltyWarning ? warningId : undefined}
-                value={away}
-                onChange={(event) => setAway(toStatValue(event.target.value))}
-              />
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/50 p-4">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-3">
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <label htmlFor={`${idPrefix}-home`} className="tm-text-label font-semibold text-[var(--text-strong)]">
+                    홈 점수
+                  </label>
+                  {homeSide?.displayNameSnapshot ? (
+                    <span className="truncate text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                      {homeSide.displayNameSnapshot}
+                    </span>
+                  ) : null}
+                </div>
+                <input
+                  ref={firstFieldRef}
+                  id={`${idPrefix}-home`}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  className={`${MODAL_FIELD_CONTROL} text-center text-[length:var(--font-size-subhead)] font-bold tabular-nums`}
+                  aria-describedby={penaltyWarning ? warningId : undefined}
+                  value={home}
+                  onChange={(event) => setHome(toStatValue(event.target.value))}
+                />
+              </div>
+              <span aria-hidden="true" className="pb-2 text-[length:var(--font-size-heading)] font-bold text-[var(--text-muted)]">
+                :
+              </span>
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <label htmlFor={`${idPrefix}-away`} className="tm-text-label font-semibold text-[var(--text-strong)]">
+                    원정 점수
+                  </label>
+                  {awaySide?.displayNameSnapshot ? (
+                    <span className="truncate text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                      {awaySide.displayNameSnapshot}
+                    </span>
+                  ) : null}
+                </div>
+                <input
+                  id={`${idPrefix}-away`}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  className={`${MODAL_FIELD_CONTROL} text-center text-[length:var(--font-size-subhead)] font-bold tabular-nums`}
+                  aria-describedby={penaltyWarning ? warningId : undefined}
+                  value={away}
+                  onChange={(event) => setAway(toStatValue(event.target.value))}
+                />
+              </div>
             </div>
           </div>
 
@@ -728,14 +828,14 @@ export function ResultEditModal({
             id={warningId}
             role="status"
             aria-live="polite"
-            className="tm-text-caption"
-            style={{ color: 'var(--orange700)', marginBottom: penaltyWarning ? 16 : 0 }}
+            className="tm-text-caption text-[var(--orange700)]"
+            style={{ margin: 0 }}
           >
             {penaltyWarning ?? ''}
           </p>
 
           {scoreChanged ? (
-            <p className="tm-text-caption" style={{ color: 'var(--blue700)', marginBottom: 16 }}>
+            <p className="tm-text-caption rounded-xl bg-[var(--tint-blue)] px-3 py-2 font-medium text-[var(--blue700)]">
               {/* 승부차기까지 넣어 읽어준다 -- 결선 무승부는 승부차기로만 승자가 갈리므로
                   정규시간 점수만 보여주면 diff 에서 정작 승자를 가른 값이 빠진다
                   (`lib/game-result-score.ts` 의 "보여주는 자리" 규약). */}
@@ -745,25 +845,25 @@ export function ResultEditModal({
           ) : null}
 
           {penaltiesAllowed ? (
-            <section className="tm-card" style={{ padding: 12, marginBottom: 20 }}>
-              <p className="tm-text-label" style={{ fontWeight: 600, marginBottom: 12 }}>
+            <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/40 p-4 space-y-3">
+              <p className="tm-text-label font-semibold text-[var(--text-strong)]">
                 승부차기 결과
               </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+              <div className="grid grid-cols-2 gap-3">
                 <StatNumberField id={`${idPrefix}-penalty-home`} label="홈 성공" value={penaltyHome} onValueChange={setPenaltyHome} />
                 <StatNumberField id={`${idPrefix}-penalty-away`} label="원정 성공" value={penaltyAway} onValueChange={setPenaltyAway} />
                 <StatNumberField id={`${idPrefix}-taken-home`} label="홈 시도" value={takenHome} onValueChange={setTakenHome} />
                 <StatNumberField id={`${idPrefix}-taken-away`} label="원정 시도" value={takenAway} onValueChange={setTakenAway} />
               </div>
-              <p className="tm-text-caption" style={{ marginTop: 8, color: 'var(--text-muted)' }}>시도 횟수에는 성공과 실패를 모두 포함해요. 기존 기록이 없으면 실제 횟수를 확인해 입력해 주세요.</p>
-              {penaltyCountsChanged ? <p className="tm-text-caption" style={{ color: 'var(--blue700)', marginTop: 8 }}>
+              <p className="tm-text-caption text-[var(--text-muted)]">시도 횟수에는 성공과 실패를 모두 포함해요. 기존 기록이 없으면 실제 횟수를 확인해 입력해 주세요.</p>
+              {penaltyCountsChanged ? <p className="tm-text-caption font-medium text-[var(--blue700)]">
                 승부차기 시도 횟수 변경: 홈 {initialPenalties?.takenHome ?? '기록 없음'} · 원정 {initialPenalties?.takenAway ?? '기록 없음'} → 홈 {takenHome ?? '미입력'}회 · 원정 {takenAway ?? '미입력'}회
               </p> : null}
-              <fieldset style={{ marginTop: 12 }}>
-                <legend className="tm-text-caption" style={{ marginBottom: 8 }}>먼저 차는 팀</legend>
-                <div style={{ display: 'flex', gap: 16 }}>
+              <fieldset className="pt-1">
+                <legend className="tm-text-caption mb-2 text-[var(--text-muted)]">먼저 차는 팀</legend>
+                <div className="flex gap-4">
                   {(['HOME', 'AWAY'] as const).map((sideKey) => (
-                    <label key={sideKey} className="tm-text-caption" style={{ display: 'flex', gap: 8, alignItems: 'center', minHeight: 44 }}>
+                    <label key={sideKey} className="tm-text-caption flex min-h-11 items-center gap-2">
                       <input type="radio" name={`${idPrefix}-first-kick`} checked={firstKickSideKey === sideKey} onChange={() => setFirstKickSideKey(sideKey)} />
                       {sideKey === 'HOME' ? '홈' : '원정'}
                     </label>
@@ -773,21 +873,26 @@ export function ResultEditModal({
             </section>
           ) : null}
 
-          <section style={{ marginBottom: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
-              <p className="tm-text-label" style={{ fontWeight: 600, color: 'var(--text-strong)' }}>
-                득점 기록과 순서
-              </p>
+          <section className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <p className="tm-text-label font-semibold text-[var(--text-strong)]">
+                  득점 기록과 순서
+                </p>
+                <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-bold tabular-nums text-[var(--text-muted)]">
+                  {goalEvents.length}골
+                </span>
+              </div>
               <button
                 type="button"
-                className="tm-btn tm-btn-sm tm-btn-neutral"
+                className="tm-tap-44 inline-flex min-h-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)]"
                 onClick={() => {
                   const scoringSide = sides.find((side) => side.sideKey === 'HOME') ?? sides[0];
                   if (!scoringSide) return;
                   replaceGoalEvents([
                     ...goalEvents,
                     {
-                      id: `correction-${Date.now()}`,
+                      id: randomUuid(),
                       sideId: scoringSide.id,
                       anonymous: true,
                       minute: 0,
@@ -800,77 +905,127 @@ export function ResultEditModal({
                 득점 추가
               </button>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {goalEvents.map((goal, index) => (
-                <div key={goal.id} className="tm-card" style={{ padding: 12 }}>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(88px,0.8fr)_minmax(120px,1.4fr)_76px_86px]">
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <label className="tm-text-caption" htmlFor={`${idPrefix}-goal-${index}-side`}>득점 팀</label>
+            <div className="flex flex-col gap-3">
+              {goalEvents.map((goal, index) => {
+                const showPeriod = needsPeriodChoice(periodCount, periods.length);
+                return (
+                <div key={goal.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface-soft)]/40 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2 border-b border-[var(--border)]/70 pb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex h-6 items-center rounded-md bg-[var(--surface-soft)] px-2 text-[length:var(--font-size-micro)] font-bold tabular-nums text-[var(--text-strong)]">
+                        #{index + 1}
+                      </span>
+                      <span className="tm-text-caption font-semibold text-[var(--text-body)]">
+                        {sideLabel(sides, goal.sideId)}
+                      </span>
+                      {goal.ownGoal ? (
+                        <span className="rounded-md bg-[var(--tint-red)] px-2 py-0.5 text-[length:var(--font-size-micro)] font-semibold text-[var(--red700)]">
+                          자책골
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        className="tm-tap-44 inline-flex h-8 items-center rounded-lg px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+                        disabled={index === 0}
+                        onClick={() => {
+                          const next = [...goalEvents];
+                          [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                          replaceGoalEvents(next);
+                        }}
+                      >
+                        위로
+                      </button>
+                      <button
+                        type="button"
+                        className="tm-tap-44 inline-flex h-8 items-center rounded-lg px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+                        disabled={index === goalEvents.length - 1}
+                        onClick={() => {
+                          const next = [...goalEvents];
+                          [next[index], next[index + 1]] = [next[index + 1], next[index]];
+                          replaceGoalEvents(next);
+                        }}
+                      >
+                        아래로
+                      </button>
+                      <button
+                        type="button"
+                        className="tm-tap-44 inline-flex h-8 items-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--tint-red)]"
+                        onClick={() => replaceGoalEvents(goalEvents.filter((_, itemIndex) => itemIndex !== index))}
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                    <div className="flex min-w-0 flex-col gap-1 sm:col-span-3">
+                      <label className="tm-text-caption text-[var(--text-muted)]" htmlFor={`${idPrefix}-goal-${index}-side`}>득점 팀</label>
                       <select
-                      id={`${idPrefix}-goal-${index}-side`}
-                      aria-label={`${index + 1}번째 득점 팀`}
-                        className="tm-input"
+                        id={`${idPrefix}-goal-${index}-side`}
+                        aria-label={`${index + 1}번째 득점 팀`}
+                        className={MODAL_SELECT_CONTROL}
                         value={goal.sideId}
                         onChange={(event) =>
                           replaceGoalEvents(goalEvents.map((item, itemIndex) =>
-                          itemIndex === index
-                            ? {
-                                ...item,
-                                sideId: event.target.value,
-                                participantId: undefined,
-                                anonymous: true,
-                              }
-                            : item,
+                            itemIndex === index
+                              ? {
+                                  ...item,
+                                  sideId: event.target.value,
+                                  participantId: undefined,
+                                  anonymous: true,
+                                }
+                              : item,
                           ))
                         }
                       >
                         {sides.map((side) => <option key={side.id} value={side.id}>{sideLabel(sides, side.id)}</option>)}
                       </select>
                     </div>
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <label className="tm-text-caption" htmlFor={`${idPrefix}-goal-${index}-participant`}>득점 선수</label>
+                    <div className="flex min-w-0 flex-col gap-1 sm:col-span-9">
+                      <label className="tm-text-caption text-[var(--text-muted)]" htmlFor={`${idPrefix}-goal-${index}-participant`}>득점 선수</label>
                       <select
-                      id={`${idPrefix}-goal-${index}-participant`}
-                      aria-label={`${index + 1}번째 득점 선수`}
-                        className="tm-input"
+                        id={`${idPrefix}-goal-${index}-participant`}
+                        aria-label={`${index + 1}번째 득점 선수`}
+                        className={MODAL_SELECT_CONTROL}
                         value={goal.participantId ?? ''}
                         onChange={(event) =>
                           replaceGoalEvents(goalEvents.map((item, itemIndex) =>
-                          itemIndex === index
-                            ? {
-                                ...item,
-                                participantId: event.target.value || undefined,
-                                anonymous: event.target.value ? undefined : true,
-                              }
-                            : item,
+                            itemIndex === index
+                              ? {
+                                  ...item,
+                                  participantId: event.target.value || undefined,
+                                  anonymous: event.target.value ? undefined : true,
+                                }
+                              : item,
                           ))
                         }
                       >
                         <option value="">익명</option>
-                      {participants.filter((participant) => participantFitsGoal(goal, participant)).map((participant) => (
-                        <option key={participant.participantId} value={participant.participantId}>
-                          {participantLabel(sides, participantNameMap, participant.participantId, participant.sideId)}
-                        </option>
-                      ))}
+                        {participants.filter((participant) => participantFitsGoal(goal, participant)).map((participant) => (
+                          <option key={participant.participantId} value={participant.participantId}>
+                            {participantLabel(sides, participantNameMap, participant.participantId, participant.sideId)}
+                          </option>
+                        ))}
                       </select>
                     </div>
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <label className="tm-text-caption" htmlFor={`${idPrefix}-goal-${index}-type`}>득점 유형</label>
+                    <div className={`flex min-w-0 flex-col gap-1 ${showPeriod ? 'sm:col-span-4' : 'sm:col-span-6'}`}>
+                      <label className="tm-text-caption text-[var(--text-muted)]" htmlFor={`${idPrefix}-goal-${index}-type`}>득점 유형</label>
                       <select
-                      id={`${idPrefix}-goal-${index}-type`}
-                      aria-label={`${index + 1}번째 득점 유형`}
-                        className="tm-input"
+                        id={`${idPrefix}-goal-${index}-type`}
+                        aria-label={`${index + 1}번째 득점 유형`}
+                        className={MODAL_SELECT_CONTROL}
                         value={goal.ownGoal ? 'OWN_GOAL' : 'GOAL'}
                         onChange={(event) =>
                           replaceGoalEvents(goalEvents.map((item, itemIndex) =>
-                          itemIndex === index
-                            ? {
-                                ...item,
-                                ownGoal: event.target.value === 'OWN_GOAL',
-                                participantId: undefined,
-                                anonymous: true,
-                              }
-                            : item,
+                            itemIndex === index
+                              ? {
+                                  ...item,
+                                  ownGoal: event.target.value === 'OWN_GOAL',
+                                  participantId: undefined,
+                                  anonymous: true,
+                                }
+                              : item,
                           ))
                         }
                       >
@@ -878,14 +1033,14 @@ export function ResultEditModal({
                         <option value="OWN_GOAL">자책골</option>
                       </select>
                     </div>
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <label className="tm-text-caption" htmlFor={`${idPrefix}-goal-${index}-minute`}>득점 시간(분)</label>
+                    <div className={`flex min-w-0 flex-col gap-1 ${showPeriod ? 'sm:col-span-4' : 'sm:col-span-6'}`}>
+                      <label className="tm-text-caption text-[var(--text-muted)]" htmlFor={`${idPrefix}-goal-${index}-minute`}>득점 시간(분)</label>
                       <input
-                      id={`${idPrefix}-goal-${index}-minute`}
-                      aria-label={`${index + 1}번째 득점 시간(분)`}
+                        id={`${idPrefix}-goal-${index}-minute`}
+                        aria-label={`${index + 1}번째 득점 시간(분)`}
                         type="number"
                         min={0}
-                        className="tm-input"
+                        className={`${MODAL_FIELD_CONTROL} tabular-nums`}
                         value={goal.minute ?? 0}
                         onChange={(event) =>
                           replaceGoalEvents(goalEvents.map((item, itemIndex) =>
@@ -894,13 +1049,13 @@ export function ResultEditModal({
                         }
                       />
                     </div>
-                    {!needsPeriodChoice(periodCount, periods.length) ? null : (
-                      <div className="col-span-2 flex min-w-0 flex-col gap-1 sm:col-span-1">
-                        <label className="tm-text-caption" htmlFor={`${idPrefix}-goal-${index}-period`}>전·후반</label>
+                    {!showPeriod ? null : (
+                      <div className="flex min-w-0 flex-col gap-1 sm:col-span-4">
+                        <label className="tm-text-caption text-[var(--text-muted)]" htmlFor={`${idPrefix}-goal-${index}-period`}>전·후반</label>
                         <select
                           id={`${idPrefix}-goal-${index}-period`}
                           aria-label={`${index + 1}번째 득점 전·후반`}
-                          className="tm-input"
+                          className={MODAL_SELECT_CONTROL}
                           value={goal.period ?? ''}
                           onChange={(event) =>
                             replaceGoalEvents(goalEvents.map((item, itemIndex) =>
@@ -925,25 +1080,11 @@ export function ResultEditModal({
                       </div>
                     )}
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
-                    <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" disabled={index === 0} onClick={() => {
-                      const next = [...goalEvents];
-                      [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                      replaceGoalEvents(next);
-                    }}>위로</button>
-                    <button type="button" className="tm-btn tm-btn-sm tm-btn-ghost" disabled={index === goalEvents.length - 1} onClick={() => {
-                      const next = [...goalEvents];
-                      [next[index], next[index + 1]] = [next[index + 1], next[index]];
-                      replaceGoalEvents(next);
-                    }}>아래로</button>
-                    <button type="button" className="tm-btn tm-btn-sm tm-btn-outline" style={{ color: 'var(--red700)' }} onClick={() => replaceGoalEvents(goalEvents.filter((_, itemIndex) => itemIndex !== index))}>
-                      삭제
-                    </button>
-                  </div>
                 </div>
-              ))}
+                );
+              })}
               {goalEvents.length === 0 ? (
-                <p className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>
+                <p className="tm-text-caption rounded-xl bg-[var(--surface-soft)]/50 px-3 py-3 text-[var(--text-muted)]">
                   {(base.goalEvents ?? []).length === 0
                     ? '득점 기록 없이 점수만 확정된 경기예요. 점수만 고쳐도 되고, 득점자를 알면 득점을 추가해 주세요.'
                     : '등록된 득점이 없어요.'}
@@ -962,106 +1103,154 @@ export function ResultEditModal({
             periodCount={periodCount}
             onChange={replaceCardEvents}
           />
-          {JSON.stringify(cardEvents) !== JSON.stringify(deriveEditableCardEvents(base.participants, events)) ? (
-            <p className="tm-text-caption mb-3" style={{ color: 'var(--blue700)' }}>카드 기록 변경: {cardEvents.length}건으로 저장해요.</p>
+          {cardEventsChanged ? (
+            <p className="tm-text-caption mb-3 text-[var(--blue700)]">카드 기록 변경: {cardEvents.length}건으로 저장해요.</p>
           ) : null}
 
-          <p className="tm-text-label" style={{ fontWeight: 600, color: 'var(--text-strong)', marginBottom: 4 }}>
-            참가자별 기록
-          </p>
-          <p className="tm-text-caption" style={{ color: 'var(--text-muted)', marginBottom: 8 }}>
-            여기 있는 선수가 이 경기에 출전한 것으로 기록돼요. 안 뛴 선수는 빼고, 빠진 선수는 아래에서 추가해 주세요.
-          </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 12 }}>
-            {participants.map((participant, index) => {
-              const label = participantLabel(sides, participantNameMap, participant.participantId, participant.sideId);
-              const blockedReason = removalBlockedReason(participant);
-              return (
-              <fieldset key={participant.participantId} className="tm-card" style={{ padding: 12, margin: 0, minWidth: 0 }}>
-                <legend className="tm-text-caption" style={{ fontWeight: 600, padding: '0 4px' }}>
-                  {label}
-                </legend>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  {blockedReason ? (
-                    <span className="tm-text-caption" style={{ color: 'var(--text-muted)' }}>{blockedReason}</span>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="tm-btn tm-btn-sm tm-btn-neutral"
-                    style={{ minHeight: 44 }}
-                    aria-label={`${label} 출전 기록에서 빼기`}
-                    disabled={blockedReason !== null}
-                    onClick={() => removeParticipant(participant.participantId)}
-                  >
-                    빼기
-                  </button>
+          <section className="mb-5">
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-expanded={participantsExpanded}
+                onClick={() => setParticipantsExpanded((open) => !open)}
+                className="-ml-1 flex min-h-[44px] items-center gap-2 rounded-lg px-1 text-[var(--text-strong)] hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
+              >
+                <span className="text-[length:var(--font-size-label)] font-semibold">
+                  참가자별 기록 ({participants.length}명)
+                </span>
+                {modifiedParticipantCount > 0 ? (
+                  <span className="tm-on-tint rounded-full bg-[var(--tint-blue)] px-2 py-0.5 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)]">
+                    변경 {modifiedParticipantCount}명
+                  </span>
+                ) : null}
+                <ChevronDown
+                  size={16}
+                  aria-hidden="true"
+                  className={`text-[var(--text-muted)] transition-transform ${participantsExpanded ? 'rotate-180' : ''}`}
+                />
+              </button>
+            </div>
+            <p className="tm-text-caption mb-2 text-[var(--text-muted)]">
+              여기 있는 선수가 이 경기에 출전한 것으로 기록돼요. 안 뛴 선수는 빼고, 빠진 선수는 아래에서 추가해 주세요.
+            </p>
+            {participantsExpanded ? (
+              <>
+                {homeSideId && awaySideId ? (
+                  <div role="tablist" aria-label="참가자 팀 필터" className="mb-3 flex gap-1 rounded-xl bg-[var(--surface-soft)] p-1">
+                    {([
+                      ['ALL', '전체'],
+                      ['HOME', '홈'],
+                      ['AWAY', '원정'],
+                    ] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={participantSideFilter === key}
+                        onClick={() => setParticipantSideFilter(key)}
+                        className={`flex min-h-[44px] flex-1 items-center justify-center rounded-lg px-2 transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2 ${
+                          participantSideFilter === key
+                            ? 'bg-[var(--card-surface)] text-[var(--text-strong)] shadow-[var(--shadow-card)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-body)]'
+                        }`}
+                      >
+                        <span className="text-[length:var(--font-size-caption)] font-semibold">{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="mb-3 flex flex-col gap-3">
+                  {filteredParticipants.map((participant) => {
+                    const label = participantLabel(sides, participantNameMap, participant.participantId, participant.sideId);
+                    const blockedReason = removalBlockedReason(participant);
+                    const pid = participant.participantId;
+                    return (
+                    <fieldset key={pid} className="m-0 min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-3">
+                      <legend className="tm-text-caption px-1 font-semibold">
+                        {label}
+                      </legend>
+                      <div className="mb-1 flex items-center justify-end gap-2">
+                        {blockedReason ? (
+                          <span className="tm-text-caption text-[var(--text-muted)]">{blockedReason}</span>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="tm-btn tm-btn-sm tm-btn-neutral min-h-[44px]"
+                          aria-label={`${label} 출전 기록에서 빼기`}
+                          disabled={blockedReason !== null}
+                          onClick={() => removeParticipant(pid)}
+                        >
+                          빼기
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <StatNumberField
+                          id={`${idPrefix}-p-${pid}-goals`}
+                          label="득점"
+                          value={participant.goals}
+                          onValueChange={(goals) => updateParticipant(pid, { goals })}
+                        />
+                        {/* 어시스트·파울은 서버 `GameResultParticipantDto` 가 이미 받는 필드인데
+                            이 폼에 입력란이 없어서, 확정 후 값을 고칠 유일한 통로(정정)가
+                            오히려 값을 0으로 지우고 있었다. */}
+                        <StatNumberField
+                          id={`${idPrefix}-p-${pid}-assists`}
+                          label="어시스트"
+                          value={participant.assists}
+                          onValueChange={(assists) => updateParticipant(pid, { assists })}
+                        />
+                        <StatNumberField
+                          id={`${idPrefix}-p-${pid}-fouls`}
+                          label="파울"
+                          value={participant.fouls}
+                          onValueChange={(fouls) => updateParticipant(pid, { fouls })}
+                        />
+                        <StatNumberField
+                          id={`${idPrefix}-p-${pid}-minutes`}
+                          label="출전(분)"
+                          value={participant.minutesPlayed}
+                          onValueChange={(minutesPlayed) => updateParticipant(pid, { minutesPlayed })}
+                        />
+                        <StatNumberField
+                          id={`${idPrefix}-p-${pid}-yellow`}
+                          label="경고"
+                          value={participant.cards.yellow}
+                          onValueChange={(yellow) =>
+                            updateParticipant(pid, { cards: { ...participant.cards, yellow } })
+                          }
+                        />
+                        <StatNumberField
+                          id={`${idPrefix}-p-${pid}-red`}
+                          label="퇴장"
+                          value={participant.cards.red}
+                          onValueChange={(red) => updateParticipant(pid, { cards: { ...participant.cards, red } })}
+                        />
+                      </div>
+                      <label className="tm-text-caption flex min-h-[44px] items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={participant.goalkeeper}
+                          onChange={(event) => updateParticipant(pid, { goalkeeper: event.target.checked })}
+                        />
+                        골키퍼
+                      </label>
+                    </fieldset>
+                    );
+                  })}
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px 8px' }}>
-                  <StatNumberField
-                    id={`${idPrefix}-p${index}-goals`}
-                    label="득점"
-                    value={participant.goals}
-                    onValueChange={(goals) => updateParticipant(index, { goals })}
-                  />
-                  {/* 어시스트·파울은 서버 `GameResultParticipantDto` 가 이미 받는 필드인데
-                      이 폼에 입력란이 없어서, 확정 후 값을 고칠 유일한 통로(정정)가
-                      오히려 값을 0으로 지우고 있었다. */}
-                  <StatNumberField
-                    id={`${idPrefix}-p${index}-assists`}
-                    label="어시스트"
-                    value={participant.assists}
-                    onValueChange={(assists) => updateParticipant(index, { assists })}
-                  />
-                  <StatNumberField
-                    id={`${idPrefix}-p${index}-fouls`}
-                    label="파울"
-                    value={participant.fouls}
-                    onValueChange={(fouls) => updateParticipant(index, { fouls })}
-                  />
-                  <StatNumberField
-                    id={`${idPrefix}-p${index}-minutes`}
-                    label="출전(분)"
-                    value={participant.minutesPlayed}
-                    onValueChange={(minutesPlayed) => updateParticipant(index, { minutesPlayed })}
-                  />
-                  <StatNumberField
-                    id={`${idPrefix}-p${index}-yellow`}
-                    label="경고"
-                    value={participant.cards.yellow}
-                    onValueChange={(yellow) =>
-                      updateParticipant(index, { cards: { ...participant.cards, yellow } })
-                    }
-                  />
-                  <StatNumberField
-                    id={`${idPrefix}-p${index}-red`}
-                    label="퇴장"
-                    value={participant.cards.red}
-                    onValueChange={(red) => updateParticipant(index, { cards: { ...participant.cards, red } })}
-                  />
-                </div>
-                <label className="tm-text-caption" style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 44 }}>
-                  <input
-                    type="checkbox"
-                    checked={participant.goalkeeper}
-                    onChange={(event) => updateParticipant(index, { goalkeeper: event.target.checked })}
-                  />
-                  골키퍼
-                </label>
-              </fieldset>
-              );
-            })}
-          </div>
+              </>
+            ) : null}
+          </section>
 
           {addableCandidates.length > 0 ? (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 20 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <label htmlFor={`${idPrefix}-add-participant`} className="tm-text-label" style={{ display: 'block', marginBottom: 8 }}>
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1 space-y-2">
+                <label htmlFor={`${idPrefix}-add-participant`} className="tm-text-label block font-semibold text-[var(--text-strong)]">
                   출전 선수 추가
                 </label>
                 <select
                   id={`${idPrefix}-add-participant`}
-                  className="tm-input"
-                  style={{ width: '100%', minHeight: 44 }}
+                  className={MODAL_SELECT_CONTROL}
                   value={candidateToAdd}
                   onChange={(event) => setCandidateToAdd(event.target.value)}
                 >
@@ -1075,8 +1264,7 @@ export function ResultEditModal({
               </div>
               <button
                 type="button"
-                className="tm-btn tm-btn-md tm-btn-neutral"
-                style={{ minHeight: 44 }}
+                className="tm-btn tm-btn-md tm-btn-neutral min-h-11 rounded-xl"
                 disabled={candidateToAdd === ''}
                 onClick={() => addParticipant(candidateToAdd)}
               >
@@ -1086,7 +1274,7 @@ export function ResultEditModal({
           ) : null}
 
           {participantDiffs.length > 0 || addedCount > 0 || removedCount > 0 ? (
-            <p className="tm-text-caption" style={{ color: 'var(--blue700)', marginBottom: 16 }}>
+            <p className="tm-text-caption font-medium text-[var(--blue700)]">
               {[
                 participantDiffs.length > 0 ? `참가자 기록 변경: ${participantDiffs.length}명` : null,
                 addedCount > 0 ? `출전 추가: ${addedCount}명` : null,
@@ -1095,14 +1283,13 @@ export function ResultEditModal({
             </p>
           ) : null}
 
-          <div style={{ marginBottom: 20 }}>
-            <label htmlFor={`${idPrefix}-mvp`} className="tm-text-label" style={{ display: 'block', marginBottom: 8 }}>
+          <div className="space-y-2">
+            <label htmlFor={`${idPrefix}-mvp`} className="tm-text-label block font-semibold text-[var(--text-strong)]">
               MVP (선택)
             </label>
             <select
               id={`${idPrefix}-mvp`}
-              className="tm-input"
-              style={{ width: '100%', minHeight: 44 }}
+              className={MODAL_SELECT_CONTROL}
               value={mvpParticipantId}
               onChange={(event) => setMvpParticipantId(event.target.value)}
             >
@@ -1115,15 +1302,14 @@ export function ResultEditModal({
             </select>
           </div>
 
-          <div>
-            <label htmlFor={`${idPrefix}-reason`} className="tm-text-label" style={{ display: 'block', marginBottom: 8 }}>
+          <div className="space-y-2">
+            <label htmlFor={`${idPrefix}-reason`} className="tm-text-label block font-semibold text-[var(--text-strong)]">
               {reasonLabel}
             </label>
             <textarea
               id={`${idPrefix}-reason`}
               rows={3}
-              className="tm-input"
-              style={{ width: '100%', resize: 'vertical', minHeight: 72 }}
+              className={`${MODAL_FIELD_CONTROL} min-h-[76px] resize-y py-3`}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               placeholder="사유를 입력해 주세요"
@@ -1131,7 +1317,7 @@ export function ResultEditModal({
           </div>
 
           {errorMessage ? (
-            <p role="alert" className="tm-text-caption" style={{ color: 'var(--red700)', marginTop: 12 }}>
+            <p role="alert" className="tm-text-caption font-medium text-[var(--red700)]">
               {errorMessage}
             </p>
           ) : null}
@@ -1141,24 +1327,22 @@ export function ResultEditModal({
           <p
             id={timelineMismatchId}
             role="alert"
-            className="tm-text-caption"
-            style={{ color: 'var(--red700)', padding: '12px 24px 0', flexShrink: 0 }}
+            className="tm-text-caption shrink-0 border-t border-[var(--border)] bg-[var(--tint-red)] px-6 py-3 font-medium text-[var(--red700)]"
           >
             {timelineMismatch}
           </p>
         ) : null}
 
         {submitHint ? (
-          <p className="tm-text-caption" style={{ color: 'var(--text-muted)', padding: '12px 24px 0', flexShrink: 0 }}>
+          <p className="tm-text-caption shrink-0 border-t border-[var(--border)] bg-[var(--surface-soft)]/50 px-6 py-2 text-[var(--text-muted)]">
             {submitHint}
           </p>
         ) : null}
 
-        <div style={{ display: 'flex', gap: 8, padding: '16px 24px 24px', flexShrink: 0 }}>
+        <div className="flex shrink-0 gap-3 border-t border-[var(--border)] bg-[var(--card-surface)] px-6 py-4">
           <button
             type="button"
-            className="tm-btn tm-btn-md tm-btn-neutral"
-            style={{ flex: 1, minHeight: 44 }}
+            className="tm-btn tm-btn-md tm-btn-neutral min-h-11 flex-1 rounded-xl"
             onClick={onCancel}
             disabled={submitting}
           >
@@ -1166,8 +1350,7 @@ export function ResultEditModal({
           </button>
           <button
             type="button"
-            className="tm-btn tm-btn-md tm-btn-primary"
-            style={{ flex: 1, minHeight: 44 }}
+            className="tm-btn tm-btn-md tm-btn-primary min-h-11 flex-1 rounded-xl"
             disabled={!canSubmit}
             aria-describedby={timelineMismatch ? timelineMismatchId : undefined}
             aria-busy={submitting ? 'true' : undefined}
@@ -1196,5 +1379,7 @@ export function ResultEditModal({
         </div>
       </div>
     </div>
+    {DiscardConfirmModal}
+    </>
   );
 }

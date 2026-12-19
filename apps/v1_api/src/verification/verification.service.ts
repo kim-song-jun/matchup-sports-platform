@@ -53,6 +53,9 @@ const EMAIL_PURPOSE_OF: Record<V1VerificationPurpose, OtpEmailPurpose> = {
   email_change: 'email_change',
 };
 
+/** 운영자 표(SMS·인증 실패)의 상세 칸 머리에 붙는 채널 이름. */
+const CHANNEL_LABEL: Record<V1VerificationChannel, string> = { phone: '휴대폰', email: '이메일' };
+
 @Injectable()
 export class VerificationService {
   private readonly logger = new Logger(VerificationService.name);
@@ -119,7 +122,7 @@ export class VerificationService {
     await this.smsEventLog.record({
       eventType: SMS_EVENT_TYPE.RESEND_COOLDOWN,
       phone: target,
-      detail: `channel=${channel} 재발송 쿨다운 ${retryAfter}초 남음`,
+      detail: `${CHANNEL_LABEL[channel]} · 재발송 대기 ${retryAfter}초`,
     });
     throw new BadRequestException({
       code: 'VERIFICATION_RESEND_COOLDOWN',
@@ -151,7 +154,7 @@ export class VerificationService {
     await this.smsEventLog.record({
       eventType: SMS_EVENT_TYPE.SEND_QUOTA_EXCEEDED,
       phone: target,
-      detail: `channel=${channel} 24시간 발송 상한 도달 (대상 ${targetSends}/${MAX_SENDS_PER_TARGET}, 요청자 ${userSends}/${MAX_SENDS_PER_USER})`,
+      detail: `${CHANNEL_LABEL[channel]} · 24시간 발송 상한 도달 (대상 ${targetSends}/${MAX_SENDS_PER_TARGET}, 요청자 ${userSends}/${MAX_SENDS_PER_USER})`,
     });
     throw new HttpException(
       {
@@ -266,7 +269,7 @@ export class VerificationService {
       await this.smsEventLog.record({
         eventType: SMS_EVENT_TYPE.TOO_MANY_ATTEMPTS,
         phone: token.target,
-        detail: `channel=${channel} 인증 시도 ${MAX_ATTEMPTS}회 초과`,
+        detail: `${CHANNEL_LABEL[channel]} · 인증 시도 ${MAX_ATTEMPTS}회 초과`,
       });
       throw new BadRequestException({
         code: 'VERIFICATION_TOO_MANY_ATTEMPTS',
@@ -279,7 +282,7 @@ export class VerificationService {
       await this.smsEventLog.record({
         eventType: SMS_EVENT_TYPE.CODE_MISMATCH,
         phone: token.target,
-        detail: `channel=${channel} 인증 시도 ${attemptCount}/${MAX_ATTEMPTS}`,
+        detail: `${CHANNEL_LABEL[channel]} · 인증 시도 ${attemptCount}/${MAX_ATTEMPTS}`,
       });
       throw new BadRequestException({
         code: 'VERIFICATION_CODE_MISMATCH',

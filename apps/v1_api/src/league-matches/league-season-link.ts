@@ -1,6 +1,7 @@
 import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { findPublicTournamentOnSurface, findTournamentOnSurface } from '../tournaments/tournament-surface-lookup';
+import { shouldHideLeagueParticipants } from '../tournaments/tournament-detail.presenter';
 
 /**
  * 독립 정규 리그의 다음 시즌 잇기(2026-11-03 사용자 확정 — 독립 리그 → 독립 리그).
@@ -41,12 +42,12 @@ export async function findConvertedSeasonTiers(db: Db, leagueId: string) {
   const leagues = await db.v1Tournament.findMany({
     where: { kind: 'regular_league', deletedAt: null, isPublic: true, seriesId: conversion.seriesId },
     orderBy: [{ seasonNo: 'asc' }, { tier: 'asc' }],
-    select: { id: true, title: true, tier: true, seasonNo: true, registrations: { where: { status: 'confirmed' }, select: { teamId: true } } },
+    select: { id: true, title: true, tier: true, seasonNo: true, status: true, registrations: { where: { status: 'confirmed' }, select: { teamId: true } } },
   });
   const firstSeason = leagues[0]?.seasonNo;
   return leagues
     .filter((row) => row.seasonNo === firstSeason)
-    .map((row) => ({ leagueId: row.id, title: row.title, tier: row.tier, teamIds: row.registrations.map((r) => r.teamId) }));
+    .map((row) => ({ leagueId: row.id, title: row.title, tier: row.tier, teamIds: row.registrations.map((r) => r.teamId), participantsHidden: shouldHideLeagueParticipants(row.status, false) }));
 }
 
 /**

@@ -45,6 +45,9 @@ const aws = (namespace, metricName, dimensionName, { stat = 'Average', period = 
  * group also waits for a quiet period before its recovery, since it can flip again within minutes.
  */
 export const RULES = [
+  { id: 'error-log-write', scope: 'both', severity: 'warning', title: '오류 로그 저장에 실패했어요',
+    anchor: '오류-로그-저장-실패', source: custom('ErrorLogWriteFailures'),
+    op: 'GreaterThanOrEqualToThreshold', threshold: 1, evaluationPeriods: 1, datapointsToAlarm: 1, missing: 'notBreaching' },
   // prod only: alpha recreates containers on every test deploy. Its restart-loop still catches a crash loop.
   { id: 'web-restart', scope: 'prod', severity: 'critical', event: true, group: 'process-exit', title: '컨테이너가 다시 시작됐어요',
     anchor: 'web-재시작', source: { kind: 'sum-containers', metricName: 'Restarts', containers: CONTAINERS, period: 60 },
@@ -87,6 +90,14 @@ export const RULES = [
   { id: 'collector-step-failed', scope: 'prod', severity: 'warning', title: '수집기의 일부 단계가 계속 실패해요',
     anchor: '수집기-단계-실패', source: custom('StepFailures', { stat: 'Maximum' }),
     op: 'GreaterThanOrEqualToThreshold', threshold: 1, evaluationPeriods: 5, datapointsToAlarm: 5, missing: 'notBreaching' },
+  // Daily job at 00:15 KST, retried twice 15 minutes apart. Shaped like the backup alarm: 26 hourly sums with no
+  // success. A gap between successes is at most ~25 hourly buckets even after retries, so only a whole missed
+  // night alarms, about 4-6 hours after the run: CloudWatch still counts a success inside an evaluation range a
+  // little wider than 26 periods (a 3-of-3 test alarm fired ~5.3 periods after its last point). Missing data
+  // breaches, so a stopped timer is caught too.
+  { id: 'nginx-log-archive', scope: 'both', severity: 'warning', title: 'nginx 로그를 S3 에 올리지 못했어요(26시간 동안 보관 성공 없음)',
+    anchor: 'nginx-로그-보관', source: custom('NginxLogArchiveSuccess', { period: 3600 }),
+    op: 'LessThanThreshold', threshold: 1, evaluationPeriods: 26, datapointsToAlarm: 26, missing: 'breaching' },
   { id: 'origin-cert-expiring', scope: 'prod', severity: 'warning', title: '오리진 인증서 만료가 가까워요',
     anchor: '인증서', source: custom('OriginCertDays', { stat: 'Minimum', period: 86400 }),
     op: 'LessThanThreshold', threshold: 20, evaluationPeriods: 1, datapointsToAlarm: 1, missing: 'ignore' },
@@ -140,7 +151,7 @@ export const EDGE_WAF_ALARMS = [
 ];
 
 /**
- * Alpha keeps the `both` rules only (heartbeat, disk, restart loop, heap death), and never pages:
+ * Alpha keeps the `both` rules only (heartbeat, disk, restart loop, heap death, log archive), and never pages:
  * everything is demoted to warning.
  */
 export function rulesFor(env) {

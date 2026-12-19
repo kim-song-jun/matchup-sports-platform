@@ -55,7 +55,7 @@ async function renderMobileConsumer() {
   render(<QueryClientProvider client={client}>{route}</QueryClientProvider>);
   await screen.findByRole('heading', { level: 1, name: '합성 모바일 리그' });
   await waitFor(() => expect(client.getQueryState(v1Keys.adminMe())?.status).toBe('success'));
-  if (mobileEditorFixture.canWrite) await screen.findByRole('button', { name: '상태 변경' });
+  await screen.findByRole('button', { name: '리그 상태 · 공개 설정' });
 }
 
 async function openMobileSchedule() {
@@ -72,6 +72,7 @@ async function submitTemplate(replaceExisting: boolean) {
   const dialog = await screen.findByRole('dialog', { name: replaceExisting ? '템플릿으로 다시 만들기' : '템플릿으로 빈 경기 만들기' });
   fireEvent.change(within(dialog).getByLabelText('요일'), { target: { value: '1' } });
   fireEvent.click(within(dialog).getByRole('button', { name: '요일로 채우기' }));
+  if (replaceExisting) fireEvent.change(within(dialog).getByLabelText(/계속하려면 ‘재생성’/), { target: { value: '재생성' } });
   fireEvent.click(within(dialog).getByRole('button', { name: replaceExisting ? '다시 만들기' : '빈 경기 만들기' }));
 }
 
@@ -140,6 +141,7 @@ describe('MD-QA #138 초기 모바일 consumer → 실제 편집 → HTTP 저장
     const dialog = await screen.findByRole('dialog', { name: /^템플릿으로 (빈 경기 만들기|다시 만들기)$/ });
     fireEvent.change(within(dialog).getByLabelText('요일'), { target: { value: '1' } });
     fireEvent.click(within(dialog).getByRole('button', { name: '요일로 채우기' }));
+    fireEvent.change(within(dialog).getByLabelText(/계속하려면 ‘재생성’/), { target: { value: '재생성' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /^(빈 경기 만들기|다시 만들기)$/ }));
     // Then: 기존 대진은 이력을 보존해 숨기고 새 일정만 조회하는 실제 서버 계약을 따라요.
     await waitFor(() => expect(mobileEditorFixture.templateWrites).toEqual([{
@@ -198,7 +200,9 @@ describe('MD-QA #138 초기 모바일 consumer → 실제 편집 → HTTP 저장
     await renderMobileConsumer();
     // Then: 교체 POST로 결과 이력을 덮으려는 진입 대신 서버와 같은 제한 이유를 보여줘요.
     expect(screen.queryByRole('button', { name: '템플릿으로 다시 만들기' })).not.toBeInTheDocument();
-    expect(screen.getByText('시작했거나 결과가 있는 경기가 있어 템플릿으로 다시 만들 수 없어요.')).toBeVisible();
+    expect(screen.getByText('시작한 경기가 있어 템플릿으로 다시 못 만들어요.')).toBeVisible();
+    // 막힌 이유 한 줄만 남기고, 경기를 누르면 아는 말은 두지 않는다.
+    expect(screen.queryByText('경기를 눌러 경기 정보와 결과를 관리해요.')).not.toBeInTheDocument();
     expect(mobileEditorFixture.templateWrites).toEqual([]);
     expect(mobileEditorFixture.hiddenFixtures).toEqual([]);
   });
@@ -263,8 +267,12 @@ describe('MD-QA #138 초기 모바일 consumer → 실제 편집 → HTTP 저장
       state: 'completed',
     };
     await renderMobileConsumer();
-    expect(screen.queryByRole('button', { name: '상태 변경' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '공개로 전환' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '리그 상태 · 공개 설정' }));
+    const statusMenu = await screen.findByRole('dialog', { name: '리그 상태 · 공개 설정' });
+    expect(within(statusMenu).queryByRole('button', { name: /상태 변경/ })).not.toBeInTheDocument();
+    expect(within(statusMenu).getByRole('switch', { name: /참가자에게 공개/ })).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '리그 상태 · 공개 설정' })).not.toBeInTheDocument());
     // When
     fireEvent.click(await screen.findByRole('button', { name: /모바일 리그 1주차/ }));
     // Then

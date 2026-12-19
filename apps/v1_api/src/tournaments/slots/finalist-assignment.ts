@@ -6,6 +6,7 @@ import type { V1AuthUser } from '../../auth/v1-auth-user';
 import type { AdminContextService } from '../../common/admin-context.service';
 import type { GamesService } from '../../games/games.service';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { captureFixtureScheduleAfter, captureFixtureScheduleBefore, type FixtureScheduleAnnouncer } from '../fixture-schedule-notice';
 import { findTournamentOnSurface, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
 import { loadCanonicalStandingsSource } from '../tournament-standings-source';
 import { resolveGroupRank, type GroupRankSource } from './group-rank-preview';
@@ -13,7 +14,7 @@ import { loadGroupRankSources } from './load-group-rank-preview';
 import { assignSlotsBatchInTx } from './tournament-slot.service';
 import type { FinalistAssignmentDto } from './dto/finalist-assignment.dto';
 
-type Dependencies = { prisma: PrismaService; adminContext: AdminContextService; games: GamesService };
+type Dependencies = { prisma: PrismaService; adminContext: AdminContextService; games: GamesService; announce: FixtureScheduleAnnouncer };
 type Target = { fixtureId: string; side: 'HOME' | 'AWAY'; label: string; groupId: string | null; slotId: string | null; currentRegistrationId: string | null; byeSortOrder: number | null; byePosition: number | null; sourceGroupId?: string | null; sourceRank?: number; opponentWinnerFixtureId: string | null };
 const options = { timeout: 45_000, maxWait: 5_000 } as const;
 const notReady = (message: string) => new ConflictException({ code: 'FINALIST_NOT_READY', message });
@@ -64,7 +65,7 @@ export async function loadFinalistPreview(tx: Prisma.TransactionClient, tourname
   const byeRows = await tx.v1TournamentByeSlot.findMany({ where: { groupId: { in: byeGroups.map((group) => group.id) } }, orderBy: [{ groupId: 'asc' }, { sortOrder: 'asc' }] });
   const byeTeams = await tx.v1TournamentGroupTeam.findMany({ where: { groupId: { in: byeGroups.map((group) => group.id) }, isBye: true }, orderBy: [{ groupId: 'asc' }, { sortOrder: 'asc' }] });
   const targets: Target[] = [];
-  const phaseOrder = ['round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final'];
+  const phaseOrder = ['round128', 'round64', 'round32', 'round16', 'round12', 'quarter', 'semi', 'final'];
   const phaseOf = (groupId: string | null) => groups.find((group) => group.id === groupId)?.phase;
   const firstPhase = phaseOrder.find((phase) => details.some((fixture) => phaseOf(fixture.groupId) === phase));
   let missingLinks = false;
@@ -133,7 +134,7 @@ export function validateFinalistAssignments(preview: Awaited<ReturnType<typeof l
   }
 }
 
-export async function previewFinalistAssignment(deps: Dependencies, user: V1AuthUser, tournamentId: string) {
+export async function previewFinalistAssignment(deps: Omit<Dependencies, 'announce'>, user: V1AuthUser, tournamentId: string) {
   await deps.adminContext.getTournamentAdmin(user.id, { tournamentId });
   return deps.prisma.$transaction(async (tx) => {
     await loadCanonicalStandingsSource(tx, tournamentId);
@@ -143,10 +144,11 @@ export async function previewFinalistAssignment(deps: Dependencies, user: V1Auth
 
 export async function applyFinalistAssignment(deps: Dependencies, user: V1AuthUser, tournamentId: string, input: FinalistAssignmentDto) {
   const admin = await deps.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
-  return deps.prisma.$transaction(async (tx) => {
+  const { result, scheduleBefore, scheduleAfter } = await deps.prisma.$transaction(async (tx) => {
     await loadCanonicalStandingsSource(tx, tournamentId);
     const preview = await loadFinalistPreview(tx, tournamentId);
     validateFinalistAssignments(preview, input);
+    const scheduleBefore = await captureFixtureScheduleBefore(tx, preview.targets.map((target) => target.fixtureId));
     const changes = [];
     for (const target of preview.targets) {
       let slotId = target.slotId;
@@ -162,9 +164,11 @@ export async function applyFinalistAssignment(deps: Dependencies, user: V1AuthUs
       }
       changes.push({ slotId, registrationId: input.assignments.find((row) => row.fixtureId === target.fixtureId && row.side === target.side)!.registrationId });
     }
-    await assignSlotsBatchInTx(tx, { admin, adminContext: deps.adminContext, games: deps.games }, changes);
+    const affectedFixtureIds = await assignSlotsBatchInTx(tx, { admin, adminContext: deps.adminContext, games: deps.games }, changes);
     await deps.adminContext.logAdminAction(admin, { action: 'tournament.bracket.assign_finalists', targetType: 'tournament', targetId: tournamentId,
       reason: input.reason.trim(), beforeJson: { targets: preview.targets }, afterJson: { assignments: input.assignments.map((row) => ({ fixtureId: row.fixtureId, side: row.side, registrationId: row.registrationId })), version: input.version, sourceVersion: preview.sourceVersion } }, tx);
-    return { assignments: changes };
+    return { result: { assignments: changes }, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, affectedFixtureIds) };
   }, options);
+  deps.announce(tournamentId, scheduleAfter, scheduleBefore);
+  return result;
 }

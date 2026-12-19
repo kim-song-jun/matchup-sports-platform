@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 
 /**
  * 로그인 쿠키를 쓸 수 없는 곳(폰 캘린더 구독, 위젯)에 주는 읽기 전용 토큰 문자열.
@@ -7,6 +8,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
  * "주소 복사"를 몇 번이든 할 수 있다. 행(`V1AccessToken`)을 폐기하면 그 id 의 토큰은 바로 못 쓴다.
  * 서명 키는 세션 쿠키와 같은 비밀(V1_SESSION_SECRET)이고, 종류를 서명에 넣어 서로 바꿔 쓰지 못하게 한다.
  */
+
+/** A revoked row is already unusable (lookups require `revokedAt: null`); it is kept this long, then deleted. */
+export const ACCESS_TOKEN_REVOKED_RETENTION_MS = 30 * 24 * 60 * 60_000;
 
 const MINIMUM_SECRET_LENGTH = 32;
 const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,4 +39,12 @@ export function parseAccessToken(token: string, secret: string, kind: AccessToke
   const provided = Buffer.from(token.slice(dot + 1), 'utf8');
   if (expected.length !== provided.length) return null;
   return timingSafeEqual(expected, provided) ? id : null;
+}
+
+/** Deletes tokens revoked longer ago than the retention; their Live Activity push tokens go with them (FK cascade). */
+export async function purgeRevokedAccessTokens(tx: Prisma.TransactionClient, now: Date): Promise<number> {
+  const purged = await tx.v1AccessToken.deleteMany({
+    where: { revokedAt: { lt: new Date(now.getTime() - ACCESS_TOKEN_REVOKED_RETENTION_MS) } },
+  });
+  return purged.count;
 }

@@ -140,6 +140,30 @@ function heartbeatGate(env, region, now) {
 }
 
 /**
+ * Read-only: archive successes in the 24 completed hours before now ('' when none). An alarm whose range is
+ * over a day is evaluated once an hour on completed hours, so a success in the current hour may not count yet.
+ */
+function archiveGate(env, region, now) {
+  const end = Math.floor(now / 3_600_000) * 3_600_000;
+  return {
+    id: `archive-${env}`, title: `${env} nginx 로그 보관 성공이 최근 24시간(지난 정시까지)에 있는지 확인(읽기)`, readonly: true,
+    capture: `archive-${env}`,
+    args: ['cloudwatch', 'get-metric-statistics', '--region', region, '--namespace', NAMESPACES[env], '--metric-name', 'NginxLogArchiveSuccess',
+      '--start-time', new Date(end - 24 * 3_600_000).toISOString(), '--end-time', new Date(end).toISOString(),
+      '--period', '86400', '--statistics', 'Sum', '--query', 'Datapoints[0].Sum', '--output', 'text'],
+  };
+}
+
+/**
+ * missing=breaching alarms would page at once without numbers, so each is created only after its gate saw one.
+ * A rerun of the installer adds it later.
+ */
+const ALARM_GATES = {
+  'collector-silent': { build: heartbeatGate, hint: (e) => `${e} 서버의 Heartbeat 숫자가 아직 없어요. 수집기를 깐 뒤 이 스크립트를 다시 실행하면 이 경보가 만들어져요` },
+  'nginx-log-archive': { build: archiveGate, hint: (e) => `${e} 서버의 nginx 로그 보관 성공 숫자가 최근 24시간(지난 정시까지)에 없어요. 보관이 한 번 성공하고 수집기가 그 숫자를 올린 뒤 정시가 지나면 다시 실행해요` },
+};
+
+/**
  * Alarms of rules that were removed from RULES. put-metric-alarm never deletes, so install removes these
  * explicitly; CloudWatch's delete-alarms ignores names that do not exist.
  */
@@ -218,11 +242,11 @@ export function buildInstallPlan(input) {
 
   for (const e of p.includeAlpha ? ['prod', 'alpha'] : ['prod']) {
     for (const rule of rulesFor(e)) {
-      // missing=breaching: without a collector sending numbers this alarm would page at once, so it is only
-      // created after a Heartbeat arrived. A rerun of the installer adds it later.
-      if (rule.id === 'collector-silent') add(heartbeatGate(e, p.region, p.now));
+      const gate = ALARM_GATES[rule.id];
+      const gateStep = gate?.build(e, p.region, p.now);
+      if (gateStep) add(gateStep);
       add({ id: `alarm-${e}-${rule.id}`, title: `경보 ${alarmName(e, rule.id)}`,
-        ...(rule.id === 'collector-silent' ? { requires: `heartbeat-${e}`, skipHint: `${e} 서버의 Heartbeat 숫자가 아직 없어요. 수집기를 깐 뒤 이 스크립트를 다시 실행하면 이 경보가 만들어져요` } : {}),
+        ...(gateStep ? { requires: gateStep.capture, skipHint: gate.hint(e) } : {}),
         args: putAlarmArgs({ region: p.region, name: alarmName(e, rule.id), description: rule.title, op: rule.op,
           threshold: rule.threshold, evaluationPeriods: rule.evaluationPeriods, datapointsToAlarm: rule.datapointsToAlarm,
           missing: rule.missing, topic, metrics: alarmMetrics(e, rule, p) }) });

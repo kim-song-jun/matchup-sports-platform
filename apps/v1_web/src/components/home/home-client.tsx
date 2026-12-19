@@ -12,7 +12,7 @@ import { buildPhoneVerifyHref } from '@/components/auth/phone-verification/phone
 import { buildActivityProfileHref } from '@/lib/activity-profile-required';
 import type { V1ResolveLocationResponse } from '@/types/api';
 import { HomePageView } from './home-page';
-import { EMPTY_WEATHER, toHomeChatRooms, toHomeModel, withoutHomeContent } from './home-client-model';
+import { EMPTY_WEATHER, getIdleWeather, toHomeChatRooms, toHomeModel, withoutHomeContent } from './home-client-model';
 import type { HomeViewModel } from './home.types';
 import { getHomeViewModel } from './home.view-model';
 import { useRecordConsentNudge } from './use-record-consent-nudge';
@@ -220,7 +220,7 @@ function useCurrentLocationWeather() {
               wind: roundOne(current.wind_speed_10m),
               feelsLike: Math.round(current.apparent_temperature),
               icon: weatherCodeIcon(current.weather_code),
-              status: region ? '현재 위치 기준' : '현재 위치 기준 · 지역 확인 전',
+              status: region ? '현재 위치 기준' : undefined,
             });
           }
         } catch {
@@ -254,13 +254,6 @@ function useCurrentLocationWeather() {
     refreshing,
     refresh: () => void refresh(),
   };
-}
-
-function getIdleWeather(permission: NonNullable<HomeViewModel['weatherPermission']>): HomeViewModel['weather'] {
-  if (permission === 'denied') return { city: '내 위치', temp: '-', cond: '위치 사용이 꺼져 있어요', wind: '-' };
-  if (permission === 'unsupported') return { city: '내 위치', temp: '-', cond: '위치 기능을 지원하지 않아요', wind: '-' };
-  if (permission === 'granted') return { city: '내 위치', temp: '-', cond: '날씨를 확인해 주세요', wind: '-' };
-  return { city: '내 위치', temp: '-', cond: '위치 확인이 필요해요', wind: '-' };
 }
 
 type OpenMeteoCurrentWeatherResponse = {

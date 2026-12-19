@@ -79,7 +79,7 @@ export class PhoneVerificationService {
       await this.smsEventLog.record({
         eventType: SMS_EVENT_TYPE.CODE_MISMATCH,
         phone,
-        detail: `pre-account 인증 시도 ${attemptCount}/${MAX_ATTEMPTS}`,
+        detail: `가입 전 · 인증 시도 ${attemptCount}/${MAX_ATTEMPTS}`,
       });
       throw new BadRequestException({
         code: 'VERIFICATION_CODE_MISMATCH',
@@ -117,7 +117,7 @@ export class PhoneVerificationService {
       await this.smsEventLog.record({
         eventType: SMS_EVENT_TYPE.TOO_MANY_ATTEMPTS,
         phone,
-        detail: `pre-account 인증 시도 ${MAX_ATTEMPTS}회 초과`,
+        detail: `가입 전 · 인증 시도 ${MAX_ATTEMPTS}회 초과`,
       });
       throw new BadRequestException({
         code: 'VERIFICATION_TOO_MANY_ATTEMPTS',
@@ -153,7 +153,7 @@ export class PhoneVerificationService {
       await this.smsEventLog.record({
         eventType: SMS_EVENT_TYPE.RESEND_COOLDOWN,
         phone,
-        detail: `pre-account 재발송 쿨다운 ${retryAfter}초 남음`,
+        detail: `가입 전 · 재발송 대기 ${retryAfter}초`,
       });
       throw new BadRequestException({
         code: 'VERIFICATION_RESEND_COOLDOWN',

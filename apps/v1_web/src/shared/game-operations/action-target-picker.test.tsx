@@ -723,8 +723,9 @@ describe('ActionTargetPicker — 두 팀 한 시트 · 선수 모름 · 문구',
     expect(onCommit.mock.calls[0]![0]).toMatchObject({ type: 'FOUL', sideId: 's-home', payload: {} });
   });
 
-  it('자책골의 선수 모름은 어느 팀 득점이 되는지 함께 적는다', () => {
+  it('자책골의 선수 모름은 어느 팀 득점이 되는지 함께 적고, 안내 배너를 보여준다', () => {
     renderAction({ actionLabel: '자책골', actionType: 'OWN_GOAL' });
+    expect(screen.getByRole('note')).toHaveTextContent('자책골 넣은 팀 선수를 선택하면 반대 팀에 +1점이 기록돼요');
     const button = screen.getByRole('button', { name: /성수 풋살 클럽 자책골 · 강남 풋살 클럽 득점으로 기록/ });
     expect(button).toHaveTextContent('선수 모름');
     expect(button).toHaveTextContent('강남 풋살 클럽 득점으로 기록');

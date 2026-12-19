@@ -65,4 +65,57 @@ describe('stage composition planner', () => {
     const config = twenty(); config.stages = [config.stages[0]]; config.stages[0].pools = [{ key: 'big', name: '리그', capacity: 64, format: 'league', legs: 1, sources: [] }];
     expect(() => validateStagePlan(config, 64)).toThrow();
   });
+
+  it('128팀 토너먼트(round128)를 생성하고 최대 300경기를 허용한다', () => {
+    const config: StagePlanDto = { version: 1, stages: [{ key: 'main', name: '본선', pools: [{ key: 'ko128', name: '128강', format: 'knockout', capacity: 128, legs: 1, sources: [] }] }] };
+    expect(validateStagePlan(config, 128).fixtures).toBe(127);
+    const generated = planCompetitionStages(config);
+    expect(generated.groups.some(g => g.phase === 'round128')).toBe(true);
+    expect(generated.fixtures).toHaveLength(127);
+  });
+
+  it('knockoutStopAt 은 지정한 진출 수까지만 라운드를 만들고 승자·패자 순위를 다음 단계로 연결한다', () => {
+    const sixToThree: StagePlanDto = { version: 1, stages: [
+      { key: 'pre', name: '1회전', pools: [{ key: 'ko6', name: '6강전', format: 'knockout', capacity: 6, knockoutStopAt: 3, legs: 1, sources: [] }] },
+      { key: 'main', name: '순위전', pools: [
+        { key: 'win', name: '상위 리그', format: 'league', capacity: 3, legs: 1, sources: [1, 2, 3].map(rank => ({ poolKey: 'ko6', rank })) },
+        { key: 'lose', name: '하위 리그', format: 'league', capacity: 3, legs: 1, sources: [4, 5, 6].map(rank => ({ poolKey: 'ko6', rank })) },
+      ] },
+    ] };
+    expect(validateStagePlan(sixToThree, 6).fixtures).toBe(9);
+    const plan6 = planCompetitionStages(sixToThree);
+    expect(plan6.fixtures.filter(f => f.groupKey.startsWith('pre:ko6'))).toHaveLength(3);
+    expect(plan6.edges.filter(e => e.sourceFixtureKey.startsWith('pre:ko6'))).toHaveLength(0);
+
+    const eightToFour: StagePlanDto = { version: 1, stages: [{ key: 'pre', name: '예선', pools: [{ key: 'ko8', name: '8강전', format: 'knockout', capacity: 8, knockoutStopAt: 4, legs: 1, sources: [] }] }] };
+    expect(validateStagePlan(eightToFour, 8).fixtures).toBe(4);
+    expect(planCompetitionStages(eightToFour).fixtures).toHaveLength(4);
+
+    const twelveToFour: StagePlanDto = { version: 1, stages: [{ key: 'pre', name: '예선', pools: [{ key: 'ko12', name: '12강전', format: 'knockout', capacity: 12, knockoutStopAt: 4, legs: 1, sources: [] }] }] };
+    expect(validateStagePlan(twelveToFour, 12).fixtures).toBe(8);
+    expect(planCompetitionStages(twelveToFour).fixtures).toHaveLength(8);
+  });
+
+  it('완전 토너먼트의 탈락 순위(예: 8강 탈락 5~8위)를 다음 단계로 연결할 수 있다', () => {
+    const config: StagePlanDto = { version: 1, stages: [
+      { key: 's1', name: '토너먼트', pools: [{ key: 'ko', name: '8강', format: 'knockout', capacity: 8, legs: 1, sources: [] }] },
+      { key: 's2', name: '5~8위전', pools: [{ key: 'losers', name: '5~8위 리그', format: 'league', capacity: 4, legs: 1, sources: [5, 6, 7, 8].map(rank => ({ poolKey: 'ko', rank })) }] },
+    ] };
+    expect(validateStagePlan(config, 8).fixtures).toBe(13);
+  });
+
+  it('directEntry 시드 직행 자리를 검증할 때 첫 단계 + 직행 합계가 모집 팀 수와 같아야 한다', () => {
+    const config: StagePlanDto = { version: 1, stages: [
+      { key: 'pre', name: '예선', pools: [{ key: 'preA', name: 'A조', format: 'league', capacity: 4, legs: 1, sources: [] }] },
+      { key: 'main', name: '본선', pools: [{ key: 'finalKo', name: '본선 6강', format: 'knockout', capacity: 4, legs: 1, sources: [
+        { poolKey: 'preA', rank: 1 },
+        { poolKey: 'preA', rank: 2 },
+        { directEntry: true },
+        { directEntry: true },
+      ] }] },
+    ] };
+    expect(validateStagePlan(config, 6)).toMatchObject({ fixtures: 9, stages: 2 });
+    expect(() => validateStagePlan(config, 4)).toThrow();
+    expect(() => validateStagePlan(config, 7)).toThrow();
+  });
 });

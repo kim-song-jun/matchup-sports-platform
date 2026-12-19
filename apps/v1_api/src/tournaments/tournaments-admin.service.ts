@@ -14,6 +14,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { buildPageInfo, paginationArgs } from '../common/pagination/page-args';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { rejectPartialPlaceUpdate, resolvePlaceSnapshot } from '../places/place-snapshot';
+import { scheduleBracketPublishNotice } from '../jobs/bracket-publish/bracket-publish-notice.service';
+import { captureCompetitionScheduleAfter, notifyFixtureSchedule } from './fixture-schedule-notice';
 import { isBracketPublished } from './tournament-detail.presenter';
 import { TOURNAMENT_SURFACE_KIND } from './tournament-surface';
 import { findTournamentOnSurface, TOURNAMENT_KINDS } from './tournament-surface-lookup';
@@ -22,10 +24,16 @@ import {
   ChangeTournamentStatusDto,
   UpdateTournamentVisibilityDto,
   CreateTournamentDto,
+  SwitchTournamentFormatDto,
   TournamentGenderCategory,
   TournamentStatus,
   UpdateTournamentDto,
 } from './dto/admin-tournament.dto';
+import type { StagePlanDto, StagePoolDto } from './stages/stage-plan.dto';
+import { captureBracketResetState } from './bracket-reset/bracket-reset-state';
+import { orderFixturesForTeardown } from './templates/bracket-teardown-order';
+import { deleteTournamentGroupInTx, softDeleteTournamentFixtureInTx } from './tournament-bracket-tx';
+import { untouchedGameWhere } from './competition-config/tournament-competition-config';
 import { normalizeCompetitionSportCode, tryNormalizeCompetitionSportCode, validateCompetitionConfig } from './competition-config/competition-config';
 import { parseLineupLimits } from './competition-config/competition-config.parse';
 import { LineupSizeConfigResolver } from './competition-config/lineup-size-config-resolver';
@@ -33,6 +41,7 @@ import { lockCompetitionFixtureRows, lockTournamentForConfigChange, TournamentCo
 import { normalizeSixTeamDirectFinalOrderForStorage, normalizeTieBreakOrderForStorage, resolveSixTeamDirectFinalOrder, resolveTieBreakOrder, sameTieBreakOrder } from './competition-config/tournament-tie-break-order';
 import { loadStageTieBreakView } from './stages/stage-tie-break';
 import { parseSixTeamState } from './six-team/six-team-state';
+import { normalizeScoreboardDisplayOptions } from './scoreboard-display-options';
 
 /**
  * 대회 status 전이 규칙. 운영 실수 회복을 위해 closed↔open 재오픈, completed→in_progress
@@ -83,7 +92,7 @@ function nullableText(value: string | null | undefined): string | null | undefin
  * void 로는 구조적으로 0이 되지 않는다). 되돌릴 방법이 있는데 없다고 믿게 두면 안 된다.
  */
 const LINEUP_LOCK_ESCAPE_HINT =
-  '꼭 바꿔야 하면 대회 설정 변경에서 소급 영향을 확인한 뒤 진행할 수 있어요.';
+  '이미 경기가 시작되었거나 결과가 기록되어 이 화면에서는 바꿀 수 없어요.';
 
 /**
  * 출전 인원·교체 설정 잠금 메시지에 쓸 라벨. 두 필드군은 같은 competition config 버전에
@@ -206,30 +215,52 @@ export class TournamentsAdminService {
     if (!row) {
       throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
     }
-    const fixtureCount = await this.prisma.v1TournamentMatchDetails.count({
-      where: {
-        tournamentId,
-        teamMatch: {
-          deletedAt: null,
-          tournamentId,
-          game: { sourceType: V1GameSourceType.TEAM_MATCH },
-        },
-      },
-    });
-    // row.sport는 스키마상 항상 존재해야 하는 필수 relation(V1Tournament.sportId가
-    // required)이지만, 옵셔널 체이닝으로 방어해 둔다 — 이 relation을 모르는(추가 전부터
-    // 있던) 다른 테스트의 얕은 목이 undefined를 줘도 loadLineupInfo가 "종목 정보 없음"으로
-    // 안전하게 degrade하지, 여기서 크래시하지 않는다.
-    const lineup = await this.loadLineupInfo(row.sport?.code, row.competitionConfigVersionId);
-    const formatChangeBlockedReason = await this.getFormatChangeBlockedReason(this.prisma, tournamentId, row.status);
-    const tieBreakOrderBlockedReason = await this.getTieBreakOrderBlockedReason(this.prisma, tournamentId);
-    const sixTeamDirectFinalOrderBlockedReason = await this.getSixTeamOrderBlockedReason(this.prisma, tournamentId, row.sixTeamBracket);
-    return {
-      formatChangeBlockedReason,
+    const needsStructureCheck = row.status !== 'in_progress' && row.status !== 'completed';
+    const [
+      fixtureCount,
+      lineup,
+      activeFixtureCount,
+      groupCount,
       tieBreakOrderBlockedReason,
       sixTeamDirectFinalOrderBlockedReason,
-      ...(row.stagePlan ? { stageTieBreak: await loadStageTieBreakView(this.prisma, row) } : {}),
-      canRevertStart: row.status === 'in_progress' && !(await this.hasStartedTournamentFixture(this.prisma, tournamentId)),
+      stageTieBreak,
+      hasStartedFixture,
+    ] = await Promise.all([
+      this.prisma.v1TournamentMatchDetails.count({
+        where: {
+          tournamentId,
+          teamMatch: {
+            deletedAt: null,
+            tournamentId,
+            game: { sourceType: V1GameSourceType.TEAM_MATCH },
+          },
+        },
+      }),
+      // row.sport는 스키마상 항상 존재해야 하는 필수 relation(V1Tournament.sportId가
+      // required)이지만, 옵셔널 체이닝으로 방어해 둔다 — 이 relation을 모르는(추가 전부터
+      // 있던) 다른 테스트의 얕은 목이 undefined를 줘도 loadLineupInfo가 "종목 정보 없음"으로
+      // 안전하게 degrade하지, 여기서 크래시하지 않는다.
+      this.loadLineupInfo(row.sport?.code, row.competitionConfigVersionId),
+      needsStructureCheck
+        ? this.prisma.v1TournamentMatchDetails.count({ where: { tournamentId, teamMatch: { deletedAt: null } } })
+        : Promise.resolve(0),
+      needsStructureCheck
+        ? this.prisma.v1TournamentGroup.count({ where: { tournamentId } })
+        : Promise.resolve(0),
+      this.getTieBreakOrderBlockedReason(this.prisma, tournamentId),
+      this.getSixTeamOrderBlockedReason(this.prisma, tournamentId, row.sixTeamBracket),
+      row.stagePlan ? loadStageTieBreakView(this.prisma, row) : Promise.resolve(undefined),
+      row.status === 'in_progress' ? this.hasStartedTournamentFixture(this.prisma, tournamentId) : Promise.resolve(false),
+    ]);
+    const formatChangeBlockedReason = this.formatBlockedMessageFromCounts(row.status, activeFixtureCount, groupCount);
+    const sportChangeBlockedReason = this.sportBlockedMessageFromCount(row.status, activeFixtureCount);
+    return {
+      formatChangeBlockedReason,
+      sportChangeBlockedReason,
+      tieBreakOrderBlockedReason,
+      sixTeamDirectFinalOrderBlockedReason,
+      ...(stageTieBreak !== undefined ? { stageTieBreak } : {}),
+      canRevertStart: row.status === 'in_progress' && !hasStartedFixture,
       ...this.serialize(
         row,
         row._count.registrations,
@@ -307,7 +338,7 @@ export class TournamentsAdminService {
         message: '참가 팀 수를 입력해 주세요.',
       });
     }
-    if (dto.format !== 'league_knockouts' && (dto.teamCount ?? 0) > 64) throw new BadRequestException({ code: 'TOURNAMENT_TEAM_COUNT_INVALID', message: '이 진행 방식은 최대 64팀까지 설정할 수 있어요.' });
+    if (dto.format !== 'league_knockouts' && (dto.teamCount ?? 0) > 128) throw new BadRequestException({ code: 'TOURNAMENT_TEAM_COUNT_INVALID', message: '이 진행 방식은 최대 128팀까지 설정할 수 있어요.' });
     if (dto.sixTeamMode && (dto.teamCount !== 6 || dto.format !== 'knockout')) throw new BadRequestException({ code: 'SIX_TEAM_FORMAT_INVALID', message: '6강 결승 직행 방식은 모집 정원 6팀의 토너먼트에서 선택해 주세요.' });
     this.assertPlayerRange(dto.minPlayers, dto.maxPlayers);
     this.assertSubstitutionPolicyPair(dto.substitutionMode, dto.maxSubstitutions);
@@ -393,10 +424,19 @@ export class TournamentsAdminService {
           teamFoulThreshold: dto.teamFoulThreshold ?? null,
           // 관전 화면 팀 파울 표시 — 생략하면 컬럼 기본값(켜짐)이 쓰인다.
           ...(dto.showTeamFouls !== undefined ? { showTeamFouls: dto.showTeamFouls } : {}),
+          ...(dto.scoreboardDisplayOptions !== undefined
+            ? {
+                scoreboardDisplayOptions:
+                  dto.scoreboardDisplayOptions === null
+                    ? Prisma.DbNull
+                    : (normalizeScoreboardDisplayOptions(dto.scoreboardDisplayOptions) ?? Prisma.DbNull),
+              }
+            : {}),
           rulesText: dto.rulesText ?? null,
           refundPolicyText: dto.refundPolicyText ?? null,
           prizePool: dto.prizePool ?? null,
           prizeSummary: dto.prizeSummary ?? null,
+          finalRankingLimit: dto.finalRankingLimit ?? null,
           prizeBreakdown: dto.prizeBreakdown ?? null,
           promoHomeEnabled: dto.promoHomeEnabled ?? false,
           promoHomeTitle: nullableText(dto.promoHomeTitle) ?? null,
@@ -459,7 +499,7 @@ export class TournamentsAdminService {
     if (existing.sixTeamBracket != null && ((dto.teamCount !== undefined && dto.teamCount !== 6) || (dto.format !== undefined && dto.format !== 'knockout') || dto.sixTeamMode === false)) {
       throw new ConflictException({ code: 'SIX_TEAM_SETTINGS_LOCKED', message: '6강 대진을 만든 뒤에는 모집 정원과 진행 방식을 바꿀 수 없어요.' });
     }
-    if ((dto.format ?? existing.format) !== 'league_knockouts' && (dto.teamCount ?? existing.teamCount) > 64) throw new BadRequestException({ code: 'TOURNAMENT_TEAM_COUNT_INVALID', message: '이 진행 방식은 최대 64팀까지 설정할 수 있어요.' });
+    if ((dto.format ?? existing.format) !== 'league_knockouts' && (dto.teamCount ?? existing.teamCount) > 128) throw new BadRequestException({ code: 'TOURNAMENT_TEAM_COUNT_INVALID', message: '이 진행 방식은 최대 128팀까지 설정할 수 있어요.' });
     const sixTeamMode = dto.sixTeamMode ?? (existing.sixTeamMode && (dto.teamCount ?? existing.teamCount) === 6 && (dto.format ?? existing.format) === 'knockout');
     if (sixTeamMode && ((dto.teamCount ?? existing.teamCount) !== 6 || (dto.format ?? existing.format) !== 'knockout')) throw new BadRequestException({ code: 'SIX_TEAM_FORMAT_INVALID', message: '6강 방식은 모집 정원 6팀의 토너먼트에서만 선택할 수 있어요.' });
     if (dto.stagePlan === null) throw new BadRequestException({ code: 'STAGE_PLAN_INVALID', message: '단계 구성을 제거할 수 없어요.' });
@@ -661,10 +701,24 @@ export class TournamentsAdminService {
     if (dto.teamFoulThreshold !== undefined) data.teamFoulThreshold = dto.teamFoulThreshold;
     // 관전 화면 팀 파울 표시 — 마찬가지로 경기가 시작된 뒤에도 바꿀 수 있다(기록·판정과 무관).
     if (dto.showTeamFouls !== undefined) data.showTeamFouls = dto.showTeamFouls;
+    const currentScoreboardDisplayOptions = normalizeScoreboardDisplayOptions(existing.scoreboardDisplayOptions);
+    const nextScoreboardDisplayOptions =
+      dto.scoreboardDisplayOptions === undefined
+        ? undefined
+        : dto.scoreboardDisplayOptions === null
+          ? null
+          : normalizeScoreboardDisplayOptions(dto.scoreboardDisplayOptions);
+    const scoreboardDisplayOptionsChanged =
+      nextScoreboardDisplayOptions !== undefined &&
+      JSON.stringify(nextScoreboardDisplayOptions) !== JSON.stringify(currentScoreboardDisplayOptions);
+    if (nextScoreboardDisplayOptions !== undefined) {
+      data.scoreboardDisplayOptions = nextScoreboardDisplayOptions ?? Prisma.DbNull;
+    }
     if (dto.rulesText !== undefined) data.rulesText = dto.rulesText;
     if (dto.refundPolicyText !== undefined) data.refundPolicyText = dto.refundPolicyText;
     if (dto.prizePool !== undefined) data.prizePool = dto.prizePool;
     if (dto.prizeSummary !== undefined) data.prizeSummary = dto.prizeSummary;
+    if (dto.finalRankingLimit !== undefined) data.finalRankingLimit = dto.finalRankingLimit;
     if (dto.prizeBreakdown !== undefined) data.prizeBreakdown = dto.prizeBreakdown;
     if (dto.promoHomeEnabled !== undefined) data.promoHomeEnabled = dto.promoHomeEnabled;
     if (dto.promoHomeTitle !== undefined) data.promoHomeTitle = nullableText(dto.promoHomeTitle);
@@ -783,6 +837,7 @@ export class TournamentsAdminService {
             ...(tieBreakOrderChanged && { tieBreakOrder: resolveTieBreakOrder(existing.tieBreakOrder) }),
             ...(sixTeamDirectFinalOrderChanged && { sixTeamDirectFinalOrder: resolveSixTeamDirectFinalOrder(existing.sixTeamDirectFinalOrder) }),
             ...(formatChanged && { format: existing.format }),
+            ...(scoreboardDisplayOptionsChanged && { scoreboardDisplayOptions: currentScoreboardDisplayOptions }),
             ...(sportChanged && {
               sportId: existing.sportId,
               competitionConfigVersionId: existing.competitionConfigVersionId,
@@ -793,6 +848,7 @@ export class TournamentsAdminService {
             ...(tieBreakOrderChanged && { tieBreakOrder: resolveTieBreakOrder(nextTieBreakOrder) }),
             ...(sixTeamDirectFinalOrderChanged && { sixTeamDirectFinalOrder: resolveSixTeamDirectFinalOrder(nextSixTeamDirectFinalOrder) }),
             ...(formatChanged && { format: dto.format }),
+            ...(scoreboardDisplayOptionsChanged && { scoreboardDisplayOptions: nextScoreboardDisplayOptions }),
             ...(sportChanged && {
               sportId: dto.sportId,
               competitionConfigVersionId: sportChangeConfigVersionId,
@@ -988,6 +1044,7 @@ export class TournamentsAdminService {
         },
       },
       select: {
+        tournament: { select: { title: true } },
         team: {
           select: {
             memberships: {
@@ -1002,7 +1059,9 @@ export class TournamentsAdminService {
       ...new Set(registrations.flatMap((registration) => registration.team.memberships.map((m) => m.userId))),
     ];
     if (userIds.length === 0) return;
-    await this.notifications.emitNotificationToMany(userIds, 'tournament_completed_review_request', tournamentId);
+    await this.notifications.emitNotificationToMany(userIds, 'tournament_completed_review_request', tournamentId, undefined, {
+      vars: { title: registrations[0].tournament.title },
+    });
   }
 
   /**
@@ -1014,6 +1073,9 @@ export class TournamentsAdminService {
    * scheduledAt 을 주면 즉시 공개하지 않고 예약만 기록한다. 공개 판정은 스케줄러가 아니라
    * 조회 시점에 `isBracketPublished()` 가 하므로, 예약 시각이 지나는 순간 별도 작업 없이
    * 공개로 전환된다. 이미 지난 시각은 받지 않는다(즉시 공개와 구분되지 않아 혼란스럽다).
+   *
+   * 두 팀에게 경기 일정을 알리는 것은 즉시 공개가 실제로 일어난 때(fixture-schedule-notice.ts)와, 예약 공개 시각이
+   * 지난 때(워커 `BRACKET_PUBLISH_NOTICE` 잡)다. 예약을 거는 이 트랜잭션이 그 잡을 함께 예약한다.
    */
   async publishBracket(user: V1AuthUser, tournamentId: string, scheduledAt?: Date) {
     const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
@@ -1040,7 +1102,7 @@ export class TournamentsAdminService {
       return this.scheduleBracketPublish(admin, tournamentId, scheduledAt);
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    const { result, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       const publishedAt = new Date();
       const transition = await tx.v1Tournament.updateMany({
         where: { id: tournamentId, deletedAt: null, bracketPublishedAt: null },
@@ -1062,10 +1124,13 @@ export class TournamentsAdminService {
           });
         }
         return {
-          tournamentId,
-          bracketPublishedAt: current.bracketPublishedAt.toISOString(),
-          bracketPublishScheduledAt: null,
-          alreadyPublished: true,
+          result: {
+            tournamentId,
+            bracketPublishedAt: current.bracketPublishedAt.toISOString(),
+            bracketPublishScheduledAt: null,
+            alreadyPublished: true,
+          },
+          scheduleAfter: null,
         };
       }
 
@@ -1081,13 +1146,19 @@ export class TournamentsAdminService {
       );
 
       return {
-        tournamentId,
-        bracketPublishedAt: publishedAt.toISOString(),
-        bracketPublishScheduledAt: null,
-        alreadyPublished: false,
+        result: {
+          tournamentId,
+          bracketPublishedAt: publishedAt.toISOString(),
+          bracketPublishScheduledAt: null,
+          alreadyPublished: false,
+        },
+        scheduleAfter: await captureCompetitionScheduleAfter(tx, tournamentId),
       };
     });
 
+    if (scheduleAfter !== null) {
+      notifyFixtureSchedule({ prisma: this.prisma, notifications: this.notifications }, { competitionId: tournamentId, after: scheduleAfter }, this.logger);
+    }
     return result;
   }
 
@@ -1147,6 +1218,7 @@ export class TournamentsAdminService {
         },
         tx,
       );
+      await scheduleBracketPublishNotice(tx, { tournamentId, scheduledAt });
 
       return {
         tournamentId,
@@ -1230,6 +1302,15 @@ export class TournamentsAdminService {
     };
   }
 
+  private formatBlockedMessageFromCounts(status: string, fixtures: number, groups: number): string | null {
+    if (status === 'in_progress' || status === 'completed') {
+      return '대회가 시작된 뒤에는 대회 형식을 변경할 수 없어요.';
+    }
+    return fixtures > 0 || groups > 0
+      ? '조나 대진이 만들어져 있어 대회 형식을 변경할 수 없어요. 대진표에서 경기와 조를 모두 삭제한 뒤 변경해 주세요.'
+      : null;
+  }
+
   /** 화면 안내와 직접 API 변경 검증이 같은 잠금 정책을 사용한다. */
   private async getFormatChangeBlockedReason(
     client: Pick<Prisma.TransactionClient, 'v1TournamentMatchDetails' | 'v1TournamentGroup'>,
@@ -1239,13 +1320,189 @@ export class TournamentsAdminService {
     if (status === 'in_progress' || status === 'completed') {
       return '대회가 시작된 뒤에는 대회 형식을 변경할 수 없어요.';
     }
-    const fixtures = await client.v1TournamentMatchDetails.count({
-      where: { tournamentId, teamMatch: { deletedAt: null } },
-    });
-    const groups = await client.v1TournamentGroup.count({ where: { tournamentId } });
-    return fixtures > 0 || groups > 0
-      ? '조나 대진이 만들어져 있어 대회 형식을 변경할 수 없어요. 대진표에서 경기와 조를 모두 삭제한 뒤 변경해 주세요.'
-      : null;
+    const [fixtures, groups] = await Promise.all([
+      client.v1TournamentMatchDetails.count({ where: { tournamentId, teamMatch: { deletedAt: null } } }),
+      client.v1TournamentGroup.count({ where: { tournamentId } }),
+    ]);
+    return this.formatBlockedMessageFromCounts(status, fixtures, groups);
+  }
+
+  private defaultStagePlanForTeamCount(teamCount: number): StagePlanDto {
+    const poolCount = Math.ceil(teamCount / 8);
+    const baseSize = Math.floor(teamCount / poolCount);
+    const largerPools = teamCount % poolCount;
+    const pools: StagePoolDto[] = Array.from({ length: poolCount }, (_, index) => ({
+      key: `preliminary-${index + 1}`,
+      name: poolCount === 1 ? '예선 리그' : `${String.fromCharCode(65 + index)}조`,
+      format: 'league',
+      capacity: baseSize + (index < largerPools ? 1 : 0),
+      legs: 1,
+      sources: [],
+    }));
+    return { version: 1, stages: [{ key: 'preliminary', name: '예선', pools }] };
+  }
+
+  async switchFormat(user: V1AuthUser, tournamentId: string, dto: SwitchTournamentFormatDto) {
+    const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
+    await this.prisma.$transaction(
+      async (tx) => {
+        const existing = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, {
+          where: { id: tournamentId, deletedAt: null },
+        });
+        if (!existing) {
+          throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
+        }
+
+        await lockTournamentForConfigChange(tx, tournamentId);
+        await lockCompetitionFixtureRows(tx, existing.kind, tournamentId);
+
+        if (['in_progress', 'completed', 'cancelled'].includes(existing.status)) {
+          throw new ConflictException({
+            code: 'TOURNAMENT_FORMAT_LOCKED',
+            message: '진행 중이거나 종료·취소된 대회의 방식은 변경할 수 없어요.',
+          });
+        }
+
+        const unsafe = await tx.v1TeamMatch.findFirst({
+          where: {
+            tournamentId,
+            deletedAt: null,
+            tournamentDetails: { isNot: null },
+            OR: [
+              { status: { not: 'matched' } },
+              { game: { is: null } },
+              { game: { isNot: untouchedGameWhere(true) } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (unsafe) {
+          throw new ConflictException({
+            code: 'TOURNAMENT_FORMAT_LOCKED',
+            message: '이미 시작했거나 기록·결과가 있는 경기가 있어 대회 방식을 변경할 수 없어요.',
+          });
+        }
+
+        const nextTeamCount = dto.teamCount ?? existing.teamCount;
+        if (dto.mode !== 'league_knockouts' && dto.mode !== 'staged' && nextTeamCount > 128) {
+          throw new BadRequestException({
+            code: 'TOURNAMENT_TEAM_COUNT_INVALID',
+            message: '이 진행 방식은 최대 128팀까지 설정할 수 있어요.',
+          });
+        }
+
+        const approvedRegistrations = await tx.v1TournamentRegistration.count({
+          where: { tournamentId, status: { notIn: ['draft', 'cancelled'] } },
+        });
+        if (nextTeamCount < approvedRegistrations) {
+          throw new ConflictException({
+            code: 'TOURNAMENT_TEAM_COUNT_BELOW_REGISTRATIONS',
+            message: `이미 신청한 팀이 ${approvedRegistrations}팀 있어서 모집 팀 수를 그보다 줄일 수 없어요.`,
+          });
+        }
+
+        const nextFormat = dto.mode === 'staged' ? 'league_knockouts' : dto.mode;
+        const nextStagePlan =
+          dto.mode === 'staged' ? (dto.stagePlan ?? this.defaultStagePlanForTeamCount(nextTeamCount)) : null;
+        if (nextStagePlan) {
+          validateStagePlan(nextStagePlan, nextTeamCount);
+        }
+
+        const [groupCount, fixtureCount] = await Promise.all([
+          tx.v1TournamentGroup.count({ where: { tournamentId } }),
+          tx.v1TournamentMatchDetails.count({ where: { tournamentId, teamMatch: { deletedAt: null } } }),
+        ]);
+        if (groupCount + fixtureCount > 0 && !dto.clearExistingBracket) {
+          throw new ConflictException({
+            code: 'BRACKET_RESET_REQUIRED',
+            message: '만들어진 조나 대진이 있어요. 기존 대진을 지우고 방식을 변경할까요?',
+            details: { groupCount, fixtureCount },
+          });
+        }
+
+        let clearedFixtureCount = 0;
+        let clearedGroupCount = 0;
+        if (groupCount + fixtureCount > 0 && dto.clearExistingBracket) {
+          const snapshot = await captureBracketResetState(tx, tournamentId);
+          const dependencies = [
+            ...snapshot.edges,
+            ...snapshot.fixtures.flatMap((fixture) =>
+              fixture.parentTeamMatchId
+                ? [{ sourceTeamMatchId: fixture.parentTeamMatchId, targetTeamMatchId: fixture.teamMatchId }]
+                : [],
+            ),
+          ];
+          for (const fixtureId of orderFixturesForTeardown(
+            snapshot.fixtures.map((fixture) => fixture.teamMatchId),
+            dependencies,
+          )) {
+            await softDeleteTournamentFixtureInTx(tx, admin, fixtureId);
+          }
+          await tx.v1TournamentSlot.deleteMany({ where: { tournamentId } });
+          await tx.v1TournamentStanding.deleteMany({ where: { group: { tournamentId } } });
+          await tx.v1TournamentByeSlot.deleteMany({ where: { group: { tournamentId } } });
+          if (snapshot.groups.length > 0) {
+            await tx.v1TournamentGroupTeam.deleteMany({
+              where: { groupId: { in: snapshot.groups.map((group) => group.id) } },
+            });
+            for (const group of snapshot.groups) {
+              await deleteTournamentGroupInTx(tx, admin, group.id);
+            }
+          }
+          await tx.v1TournamentOverallStanding.deleteMany({ where: { tournamentId } });
+          clearedFixtureCount = snapshot.fixtures.length;
+          clearedGroupCount = snapshot.groups.length;
+        }
+
+        if (existing.stagePlan !== null && nextStagePlan === null) {
+          await tx.v1TournamentStageTieBreakSetting.deleteMany({ where: { tournamentId } });
+          await tx.v1TournamentStagePeriodSetting.deleteMany({ where: { tournamentId } });
+        }
+
+        await tx.v1Tournament.update({
+          where: { id: tournamentId },
+          data: {
+            format: nextFormat,
+            teamCount: nextTeamCount,
+            stagePlan: nextStagePlan ? JSON.parse(JSON.stringify(nextStagePlan)) : Prisma.DbNull,
+            stagePlanRevision: { increment: 1 },
+            multiFinals: Prisma.DbNull,
+            multiFinalsRevision: 0,
+            sixTeamBracket: Prisma.DbNull,
+            sixTeamMode: false,
+            bracketPublishedAt: null,
+            bracketPublishScheduledAt: null,
+            bracketDraftRevision: { increment: 1 },
+          },
+        });
+
+        await this.adminContext.logAdminAction(
+          admin,
+          {
+            action: 'tournament.format.switched',
+            targetType: 'tournament',
+            targetId: tournamentId,
+            beforeJson: {
+              format: existing.format,
+              staged: existing.stagePlan !== null,
+              teamCount: existing.teamCount,
+            },
+            afterJson: {
+              mode: dto.mode,
+              format: nextFormat,
+              staged: nextStagePlan !== null,
+              teamCount: nextTeamCount,
+              clearedFixtureCount,
+              clearedGroupCount,
+            },
+          },
+          tx,
+        );
+      },
+      { timeout: 45_000, maxWait: 5_000 },
+    );
+
+    return this.get(user, tournamentId);
   }
 
   private async assertFormatChangeAllowed(
@@ -1310,23 +1567,39 @@ export class TournamentsAdminService {
     if (message) throw new ConflictException({ code: 'SIX_TEAM_ORDER_LOCKED', message });
   }
 
+  private sportBlockedMessageFromCount(status: string, fixtureCount: number): string | null {
+    if (status === 'in_progress' || status === 'completed') {
+      return '대회가 시작된 뒤에는 종목을 바꿀 수 없어요.';
+    }
+    return fixtureCount > 0 ? '대진이 만들어진 뒤에는 종목을 바꿀 수 없어요.' : null;
+  }
+
+  /** 대진이 만들어졌거나 대회가 시작된 뒤에는 종목을 바꿀 수 없는 이유를 돌려준다(변경 가능하면 null). */
+  private async getSportChangeBlockedReason(
+    client: Pick<Prisma.TransactionClient, 'v1TournamentMatchDetails'>,
+    tournamentId: string,
+    status: string,
+  ): Promise<string | null> {
+    if (status === 'in_progress' || status === 'completed') {
+      return '대회가 시작된 뒤에는 종목을 바꿀 수 없어요.';
+    }
+    const fixtureCount = await client.v1TournamentMatchDetails.count({
+      where: { tournamentId, teamMatch: { deletedAt: null } },
+    });
+    return this.sportBlockedMessageFromCount(status, fixtureCount);
+  }
+
   /** 대진이 만들어졌거나 대회가 시작된 뒤에는 종목을 바꿀 수 없다. */
   private async assertSportChangeAllowed(
     client: Pick<Prisma.TransactionClient, 'v1TournamentMatchDetails'>,
     tournamentId: string,
     status: string,
   ) {
-    if (status === 'in_progress' || status === 'completed') {
+    const message = await this.getSportChangeBlockedReason(client, tournamentId, status);
+    if (message) {
       throw new ConflictException({
         code: 'TOURNAMENT_SPORT_LOCKED',
-        message: '대회가 시작된 뒤에는 종목을 바꿀 수 없어요.',
-      });
-    }
-    const fixtureCount = await client.v1TournamentMatchDetails.count({ where: { tournamentId } });
-    if (fixtureCount > 0) {
-      throw new ConflictException({
-        code: 'TOURNAMENT_SPORT_LOCKED',
-        message: '대진이 만들어진 뒤에는 종목을 바꿀 수 없어요.',
+        message,
       });
     }
   }
@@ -1586,10 +1859,12 @@ export class TournamentsAdminService {
       // null = 기본값(5개). 화면이 "기본 5개"와 직접 입력한 값을 구분해 보여 줄 수 있게 그대로 내린다.
       teamFoulThreshold: row.teamFoulThreshold,
       showTeamFouls: row.showTeamFouls,
+      scoreboardDisplayOptions: normalizeScoreboardDisplayOptions(row.scoreboardDisplayOptions),
       rulesText: row.rulesText,
       refundPolicyText: row.refundPolicyText,
       prizePool: row.prizePool,
       prizeSummary: row.prizeSummary,
+      finalRankingLimit: row.finalRankingLimit,
       prizeBreakdown: row.prizeBreakdown,
       promoHomeEnabled: row.promoHomeEnabled,
       promoHomeTitle: row.promoHomeTitle,

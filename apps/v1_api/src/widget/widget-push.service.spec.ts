@@ -4,7 +4,7 @@ import type { WidgetLiveGame } from './widget-home.service';
 const game = (gameId: string, patch: Partial<WidgetLiveGame> = {}): WidgetLiveGame =>
   ({
     gameId, teamId: 't1', teamName: 'A', teamLogoUrl: null, title: '경기', opponentName: 'B', opponentLogoUrl: null, competitionName: null, venueName: null,
-    competitionKind: 'FRIENDLY', state: 'LIVE', startedAt: null, endedAt: null, score: { mine: 0, opponent: 0 }, penalties: null, period: null, scorers: [], ...patch,
+    competitionKind: 'FRIENDLY', state: 'LIVE', startedAt: null, endedAt: null, score: { mine: 0, opponent: 0 }, penalties: null, period: null, stats: null, scorers: [], ...patch,
   }) as WidgetLiveGame;
 
 function build(live: () => WidgetLiveGame[]) {
@@ -52,6 +52,53 @@ describe('WidgetPushService.tick', () => {
     live = [];
     await service.tick(); // 경기가 목록에서 빠짐 → 지문 정리
     live = [game('g1')];
+    await service.tick();
+    expect(fcm.send).toHaveBeenCalledTimes(6);
+  });
+
+  const delivered = { devices: 1, delivered: 1, failed: 0, disabled: false };
+  const failed = { devices: 1, delivered: 0, failed: 1, disabled: false };
+
+  it('전송이 성공하면 상태가 그대로인 다음 틱에는 다시 보내지 않는다', async () => {
+    const { service, fcm } = build(() => [game('g1')]);
+    fcm.send.mockResolvedValue(delivered);
+    await service.tick();
+    await service.tick();
+    expect(fcm.send).toHaveBeenCalledTimes(3);
+  });
+
+  it('전송이 실패하면 지문을 남기지 않아 다음 틱에 같은 상태를 다시 보낸다', async () => {
+    const { service, fcm } = build(() => [game('g1')]);
+    fcm.send.mockResolvedValue(failed);
+    await service.tick();
+    expect(fcm.send).toHaveBeenCalledTimes(3);
+    fcm.send.mockResolvedValue(delivered);
+    await service.tick(); // 재시도
+    expect(fcm.send).toHaveBeenCalledTimes(6);
+    await service.tick(); // 이제 성공으로 기록됨
+    expect(fcm.send).toHaveBeenCalledTimes(6);
+  });
+
+  it('일부 사용자만 실패하면 그 사용자에게만 다시 보낸다', async () => {
+    const { service, fcm } = build(() => [game('g1')]);
+    const sentTo = () => fcm.send.mock.calls.map(([devices]) => (devices as Array<{ id: string }>)[0].id);
+    fcm.send.mockImplementation(async (devices: Array<{ id: string }>) => (devices[0].id === 'd-u2' ? failed : delivered));
+    await service.tick();
+    fcm.send.mockClear();
+    fcm.send.mockResolvedValue(delivered);
+    await service.tick();
+    expect(sentTo()).toEqual(['d-u2']);
+  });
+
+  it('전송이 실패한 사이 상태가 또 바뀌면 최신 상태로 보낸다', async () => {
+    let live = [game('g1')];
+    const { service, fcm } = build(() => live);
+    fcm.send.mockResolvedValue(failed);
+    await service.tick();
+    live = [game('g1', { score: { mine: 1, opponent: 0 } })];
+    fcm.send.mockResolvedValue(delivered);
+    await service.tick();
+    expect(fcm.send).toHaveBeenCalledTimes(6);
     await service.tick();
     expect(fcm.send).toHaveBeenCalledTimes(6);
   });

@@ -16,7 +16,7 @@ import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { MatchTeamRosterCard } from '@/components/game-roster/match-team-roster-card';
 import { useMyMatchRosterTeam } from '@/components/game-roster/use-my-match-roster-team';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { gameRosterScreenPath } from '@/lib/game-roster-routes';
 import { V1ApiError } from '@/lib/api-client';
 import { formatTournamentDateTimeLong, formatTournamentDateTimeShort } from '@/lib/date-utils';
@@ -30,6 +30,7 @@ import {
   withPublicRecordGameState,
 } from '@/lib/competition-status';
 import { StatusChip } from '@/components/v1-ui/status-chip';
+import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
 import type { V1TeamMatch, V1TeamMatchViewerState } from '@/types/api';
 import type { V1LeagueFixture, V1LeagueStandingsResponse, V1PublicLeagueDetail, V1LeagueStandingRow } from '@/types/league-match';
 
@@ -225,11 +226,12 @@ export default function LeagueFixtureDetailClient({
   const round = roundLabel(series.fixtures, fixture);
   const homeRow = fixture.homeTeamId !== null ? rowByTeam.get(fixture.homeTeamId) : undefined;
   const awayRow = fixture.awayTeamId !== null ? rowByTeam.get(fixture.awayTeamId) : undefined;
+  // 접수 전·접수 중 리그는 배정된 팀도 id 가 비어 온다 — '미정'이 아니다. 팀원은 팀매치 응답에 이름이 있다.
   const homeName = fixture.homeTeamId === null
-    ? '홈팀 미정'
+    ? fixture.homeAssigned ? teamMatchQuery.data?.hostTeam?.name ?? '비공개 팀' : '홈팀 미정'
     : homeRow?.teamName ?? teamMatchNameForFixture(teamMatchQuery.data, fixture.homeTeamId) ?? '홈팀 정보 없음';
   const awayName = fixture.awayTeamId === null
-    ? '상대팀 미정'
+    ? fixture.awayAssigned ? teamMatchQuery.data?.approvedOpponentTeam?.name ?? '비공개 팀' : '상대팀 미정'
     : awayRow?.teamName ?? teamMatchNameForFixture(teamMatchQuery.data, fixture.awayTeamId) ?? '상대팀 정보 없음';
 
   const viewerState = getViewerState(teamMatchQuery.data);
@@ -280,7 +282,8 @@ export default function LeagueFixtureDetailClient({
       { targetType: 'team_match', targetId: fixtureId },
       {
         onSuccess: (data) => router.push(data.route || `/chat/${data.roomId}`),
-        onError: (error) => setChatError(extractErrorMessage(error, '채팅방을 열지 못했어요. 다시 시도해 주세요.')),
+        // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 준다.
+        onError: (error) => setChatError(extractErrorMessageUnlessGated(error, '채팅방을 열지 못했어요. 다시 시도해 주세요.') ?? ''),
       },
     );
   };
@@ -298,6 +301,11 @@ export default function LeagueFixtureDetailClient({
         </Link>
         {/* 기록 본문(MatchDetailContent)이 뜨면 그 헤더가 주차를 이미 보여준다 — 중복 표기 방지. */}
         {round && !recordQuery.data ? <span className="text-sm text-[var(--text-muted)]">{round}</span> : null}
+        {!recordQuery.data && fixture.status !== 'cancelled' ? (
+          <div className="ml-auto shrink-0">
+            <ScoreboardEntryButton tournamentId={leagueId} variant="compact" />
+          </div>
+        ) : null}
       </div>
 
       {recordQuery.data ? (
@@ -308,7 +316,17 @@ export default function LeagueFixtureDetailClient({
               MatchDetailContent 는 자체 좌우 패딩(20px)을 가진다 — 이 컨테이너의 px-4 와
               겹쳐 본문만 안으로 밀리지 않게 음수 마진으로 상쇄한다. */}
           <div className="-mx-4">
-            <MatchDetailContent data={recordQuery.data} afterHeader={rosterCard} showInlineStatus={false} placeBadge={placeBadge} />
+            <MatchDetailContent
+              data={recordQuery.data}
+              headerAction={
+                recordQuery.data.status !== 'cancelled' ? (
+                  <ScoreboardEntryButton tournamentId={leagueId} defaultField={recordQuery.data.fieldName ?? null} variant="compact" />
+                ) : undefined
+              }
+              afterHeader={rosterCard}
+              showInlineStatus={false}
+              placeBadge={placeBadge}
+            />
           </div>
           {/* 기록 연결 승인함 (attest UI C안): 다른 참가자의 연결 신청을 확인·승인하는
               반대쪽 절반. 신청 알림의 착지 화면이기도 하다 — 요청이 있을 때만 보인다. */}

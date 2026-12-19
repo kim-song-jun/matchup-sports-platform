@@ -11,6 +11,7 @@ import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 import { resolveNextImageSrc } from '@/test/next-image';
 import { TeamMembersPageClient } from './teams-client';
+import { teamHashtagLabel } from './team-detail-profile';
 import { TeamDetailPageView, TeamFormPageView, TeamListPageView, TeamMembersPageView, TeamStatePageView } from './teams-page';
 import { getTeamDetailViewModel, getTeamListViewModel, getTeamMembersViewModel } from './teams.view-model';
 import type { TeamDetailViewModel, TeamFormViewModel, TeamListViewModel, TeamMembersViewModel, TeamStateViewModel } from './teams.types';
@@ -136,47 +137,28 @@ describe('TeamListPageView', () => {
     expect(screen.queryByText(/내 주변\s+\d+/)).not.toBeInTheDocument();
   });
 
-  it('keeps the team create action in the summary row for tablet layouts', () => {
+  it('요약 바와 태블릿 인라인 「팀 만들기」 없이, 태블릿도 모바일과 같은 하단 버튼 하나만 쓴다', () => {
     const base = getTeamListViewModel();
     const { container, rerender } = render(<TeamListPageView model={base} />);
 
-    const expectCreateLink = () => {
-      const tabletCreateLink = container.querySelector('.tm-team-tablet-create');
-      expect(tabletCreateLink).toHaveAttribute('href', '/teams/new');
-      expect(tabletCreateLink).toHaveAccessibleName('팀 만들기');
-      expect(tabletCreateLink?.parentElement).toHaveClass('tm-team-summary-bar');
+    // 회색 요약 바(제목 + 팀 수)와 그 안의 태블릿 인라인 버튼은 없다. 화면 읽기용 제목만 남는다.
+    const expectNoSummaryBar = () => {
+      expect(container.querySelector('.tm-team-summary-bar')).toBeNull();
+      expect(container.querySelector('.tm-team-tablet-create')).toBeNull();
+      expect(container.querySelector('h2.sr-only')).not.toBeNull();
+      expect(screen.queryByText(/팀 수 확인 중|팀 수 정보를 불러오지 못했어요|현재 \d+팀 표시/)).not.toBeInTheDocument();
     };
-    expectCreateLink();
-
+    expectNoSummaryBar();
     rerender(<TeamListPageView model={{ ...base, listLoading: true, teams: [] }} />);
-    expectCreateLink();
-
+    expectNoSummaryBar();
     rerender(<TeamListPageView model={{ ...base, listLoading: false, teams: [] }} />);
-    expectCreateLink();
+    expectNoSummaryBar();
 
+    // 태블릿(768~1023)에서 하단 FAB 를 숨기던 규칙과 인라인 버튼 CSS 가 남아 있지 않다.
     const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
-    const tabletStart = css.indexOf('@media (min-width: 768px) and (max-width: 1023.98px)');
-    const tabletEnd = css.indexOf('.tm-section-row {', tabletStart);
-    const tabletRules = css.slice(tabletStart, tabletEnd);
-    const narrowStart = css.indexOf('@media (max-width: 360px) {', css.indexOf('.tm-team-summary-bar {'));
-    const narrowEnd = css.indexOf('.tm-match-list-footer,', narrowStart);
-    const narrowRules = css.slice(narrowStart, narrowEnd);
-    const narrowMetaRule = narrowRules.match(/\.tm-team-summary-meta\s*\{([^}]+)\}/)?.[1];
-    const summaryMetaRule = css.match(/\.tm-team-summary-meta\s*\{([^}]+)\}/)?.[1];
-    expect(css.match(/\.tm-team-tablet-create\s*\{([^}]+)\}/)?.[1]).toMatch(/display:\s*none/);
-    expect(summaryMetaRule).toMatch(/display:\s*flex/);
-    expect(summaryMetaRule).toMatch(/justify-content:\s*space-between/);
-    expect(summaryMetaRule).not.toMatch(/flex-direction:/);
-    expect(tabletRules).toMatch(/\.tm-team-mobile-create\s*\{\s*display:\s*none\s*!important/);
-    expect(tabletRules).toMatch(/\.tm-team-tablet-create\s*\{\s*display:\s*inline-flex/);
-    expect(tabletRules).toMatch(/\.tm-team-summary-meta\s*\{[^}]*flex-direction:\s*column/);
-    expect(tabletRules).toMatch(/\.tm-team-summary-meta\s*\{[^}]*justify-content:\s*flex-start/);
-    expect(tabletRules).toMatch(/\.tm-scroll-area:has\(\.tm-team-tablet-create\)\s*\{\s*--v1-shell-fab-clear-pad:\s*var\(--v1-shell-scroll-bottom-pad\)/);
-    expect(tabletRules).toMatch(/\.tm-team-list:has\(\.tm-team-tablet-create\)\s*\{\s*padding-bottom:\s*0/);
-    expect(narrowMetaRule).toMatch(/flex-direction:\s*column/);
-    expect(narrowMetaRule).toMatch(/align-items:\s*flex-start/);
-    expect(narrowMetaRule).toMatch(/justify-content:\s*flex-start/);
-    expect(narrowMetaRule).toMatch(/gap:\s*var\(--spacing-1\)/);
+    expect(css).not.toMatch(/\.tm-team-tablet-create/);
+    expect(css).not.toMatch(/\.tm-team-mobile-create\s*\{\s*display:\s*none\s*!important/);
+    expect(css).not.toMatch(/\.tm-team-summary-(bar|meta)/);
   });
 
   function listOf(team: Partial<TeamListViewModel['teams'][number]>): TeamListViewModel {
@@ -221,7 +203,7 @@ describe('TeamListPageView', () => {
     expect(screen.queryByText('오늘 21:00 정기전')).not.toBeInTheDocument();
   });
 
-  it('활동 일정이 없으면 소개를 한 줄로 쓰고, 둘 다 없으면 빈 줄 자리만 남긴다', () => {
+  it('활동 일정이 없으면 소개를 한 줄로 쓰고, 둘 다 없으면 그 줄을 두지 않는다', () => {
     const { container, rerender } = render(<TeamListPageView model={listOf({ next: '' })} />);
     expect(screen.getByText('짧은 소개')).toBeInTheDocument();
 
@@ -230,8 +212,9 @@ describe('TeamListPageView', () => {
         <TeamListPageView model={listOf({ next: '', intro: '' })} />
       </QueryClientProvider>,
     );
-    // 빈 줄은 카드 높이를 맞추려고 자리만 남긴다.
-    expect(container.querySelector('.tm-team-card-activity-slot')?.textContent).toBe('');
+    // 빈 줄은 두지 않는다 — 카드 높이는 min-height 가 지키고 내용은 카드 세로 가운데에 놓인다.
+    expect(container.querySelector('.tm-team-card-activity')).toBeNull();
+    expect(container.querySelector('.tm-team-card')).toHaveClass('tm-team-card-centered');
   });
 });
 
@@ -249,7 +232,8 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
     const base = getTeamDetailViewModel('default');
     render(<TeamDetailPageView model={{ ...base, team: { ...base.team, status: 'closed', statusLabel: '모집 마감' } }} />);
 
-    expect(screen.getAllByText('모집 마감', { selector: '.tm-team-profile-chip' }).length).toBeGreaterThan(0);
+    // 배지가 아니라 #해시태그 글자 — 공백은 붙는다.
+    expect(screen.getAllByText('모집마감', { selector: '.tm-team-profile-chip' }).length).toBeGreaterThan(0);
     expect(infoRowValue('가입 신청')).toBe('모집 마감');
     expect(screen.queryByText('모집 여부')).toBeNull();
   });
@@ -267,7 +251,7 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
     const firstChips = [...container.querySelectorAll('.tm-team-profile-chips')].map((list) => list.firstElementChild);
     expect(firstChips).toHaveLength(2);
     firstChips.forEach((chip) => {
-      expect(chip).toHaveTextContent('신생팀');
+      expect(chip).toHaveTextContent('#신생팀');
       expect(chip).toHaveClass('tm-team-profile-chip-badge');
     });
     unmount();
@@ -276,12 +260,120 @@ describe('TeamDetailPageView — 가입 상태 낱말 (H2 S-1)', () => {
     expect(screen.queryByText('신생팀')).not.toBeInTheDocument();
   });
 
+  it('조건 칩은 배지가 아니라 #해시태그 글자다 — 공백은 붙이고 #은 스크린리더가 읽지 않는다', () => {
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, team: { ...base.team, isNew: true } }} />);
+
+    const lists = container.querySelectorAll('.tm-team-profile-chips');
+    expect(lists).toHaveLength(2);
+    lists.forEach((list) => {
+      expect(list).toHaveAttribute('aria-label', '팀 조건');
+      // 해시태그는 팀명·종목/지역 줄 바로 아래, 같은 이름 묶음 안이다(로고와 세로 가운데로 놓이는 칸).
+      expect(list.closest('.tm-team-profile-text')).not.toBeNull();
+      expect(list.previousElementSibling).toHaveClass('tm-team-profile-meta');
+      list.querySelectorAll('li').forEach((item) => {
+        expect(item).not.toHaveClass('tm-badge');
+        expect(item.textContent).toMatch(/^#\S+$/); // 공백 없는 한 덩어리
+        expect(item.querySelector('span[aria-hidden="true"]')).toHaveTextContent('#');
+      });
+    });
+    expect(screen.getAllByText('성별무관', { selector: '.tm-team-profile-chip' }).length).toBeGreaterThan(0);
+    expect(teamHashtagLabel('성별 무관  팀')).toBe('성별무관팀');
+  });
+
   it('가입 가능은 기본 상태라 배지 없이 표에만 적는다', () => {
     const base = getTeamDetailViewModel('default');
     render(<TeamDetailPageView model={{ ...base, team: { ...base.team, status: 'open', statusLabel: '가입 가능' } }} />);
 
     expect(screen.queryByText('가입 가능', { selector: '.tm-team-profile-chip' })).toBeNull();
     expect(infoRowValue('가입 신청')).toBe('가입 가능');
+  });
+});
+
+describe('TeamDetailPageView — 팀원 모집 중 한 줄 띠', () => {
+  it('팀원도 가입 전인 사람도 홈 맨 위에서 모바일·데스크톱 두 곳에 한 줄로 본다 — 포지션과 지원 수만', () => {
+    const base = getTeamDetailViewModel('default');
+    render(<TeamDetailPageView model={{ ...base, recruitStrip: { positionLabels: ['골키퍼', '공격수'], applicantCount: 3 } }} />);
+
+    const strips = screen.getAllByRole('region', { name: '팀원 모집' });
+    expect(strips).toHaveLength(2);
+    for (const strip of strips) {
+      expect(strip).toHaveTextContent('팀원 모집 중');
+      expect(strip).toHaveTextContent('골키퍼·공격수 · 3명 지원');
+      // 예전 큰 카드의 남은 일수·한 줄 소개는 보이지 않는다.
+      expect(strip).not.toHaveTextContent('일 남음');
+    }
+  });
+
+  it('지원이 아직 없거나 값을 모르면 지원 수를 쓰지 않고, 포지션이 비면 포지션 무관으로 쓴다', () => {
+    const base = getTeamDetailViewModel('default');
+    const first = render(<TeamDetailPageView model={{ ...base, recruitStrip: { positionLabels: [], applicantCount: 0 } }} />);
+    expect(screen.getAllByRole('region', { name: '팀원 모집' })[0]).toHaveTextContent('포지션 무관');
+    expect(screen.getAllByRole('region', { name: '팀원 모집' })[0]).not.toHaveTextContent('지원');
+    first.unmount();
+    render(<TeamDetailPageView model={{ ...base, recruitStrip: { positionLabels: ['골키퍼'] } }} />);
+    expect(screen.getAllByRole('region', { name: '팀원 모집' })[0]).not.toHaveTextContent('지원');
+  });
+
+  it('모집 띠가 없으면 그리지 않는다', () => {
+    render(<TeamDetailPageView model={getTeamDetailViewModel('default')} />);
+    expect(screen.queryByRole('region', { name: '팀원 모집' })).toBeNull();
+  });
+});
+
+describe('TeamDetailPageView — 홈·기록·정보 탭', () => {
+  it('가입 전인 사람도 같은 세 탭을 보고 홈이 먼저 열려 팀 소개가 보이며, 정보 탭에서 가입 조건·멤버를 본다', async () => {
+    const base = getTeamDetailViewModel('default');
+    render(<TeamDetailPageView model={base} />);
+
+    const tablists = screen.getAllByRole('tablist', { name: '팀 메뉴' });
+    expect(tablists).toHaveLength(2);
+    for (const list of tablists) {
+      expect(within(list).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['홈', '기록', '정보']);
+      expect(within(list).getByRole('tab', { name: '홈' })).toHaveAttribute('aria-selected', 'true');
+    }
+    expect(screen.getAllByText('팀 소개').length).toBeGreaterThan(0);
+    // 모바일 본문의 가입 조건은 정보 탭에 있다 — 홈에는 없다.
+    const mobile = document.querySelector<HTMLElement>('.tm-team-detail-body')!;
+    expect(within(mobile).queryByText('가입 조건')).toBeNull();
+    fireEvent.click(within(mobile).getByRole('tab', { name: '정보' }));
+    expect(within(mobile).getByText('가입 조건')).toBeInTheDocument();
+    expect(within(mobile).queryByText('팀 소개')).toBeNull();
+  });
+});
+
+describe('TeamDetailPageView — 기록 공개 OFF', () => {
+  function lockedModel(canView: boolean): TeamDetailViewModel {
+    const base = getTeamDetailViewModel('default');
+    return { ...base, team: { ...base.team, recordsAccess: { enabled: false, canView } } };
+  }
+
+  it('팀원이 아니면 기록 탭(자물쇠 없이 그대로)을 열 때만 안내가 나오고, 전적 링크는 걸리지 않는다', () => {
+    render(<TeamDetailPageView model={lockedModel(false)} />);
+
+    // 탭 이름에는 아이콘도 안내도 붙지 않는다.
+    const mobile = document.querySelector<HTMLElement>('.tm-team-detail-body')!;
+    const recordsTab = within(mobile).getByRole('tab', { name: '기록' });
+    expect(recordsTab).toHaveAccessibleName('기록');
+    expect(recordsTab.querySelector('svg')).toBeNull();
+    expect(screen.queryByText('기록은 팀원에게만 공개돼요')).toBeNull();
+
+    fireEvent.click(recordsTab);
+    expect(within(mobile).getByText('기록은 팀원에게만 공개돼요')).toBeInTheDocument();
+    expect(within(mobile).getByText('팀에 가입하면 팀 기록과 선수 기록을 볼 수 있어요.')).toBeInTheDocument();
+
+    // 헤더의 "최근 3개월 N경기" 숫자는 그대로 보이지만 전적 화면으로 가는 링크는 아니다.
+    expect(screen.queryAllByRole('link', { name: /팀 전적/ })).toHaveLength(0);
+    expect(screen.getAllByText('최근 3개월').length).toBeGreaterThan(0);
+  });
+
+  it('팀원이면 기록 공개가 꺼져 있어도 평소처럼 보고 전적 링크도 걸린다', () => {
+    render(<TeamDetailPageView model={lockedModel(true)} />);
+
+    const mobile = document.querySelector<HTMLElement>('.tm-team-detail-body')!;
+    fireEvent.click(within(mobile).getByRole('tab', { name: '기록' }));
+    expect(within(mobile).queryByText('기록은 팀원에게만 공개돼요')).toBeNull();
+    expect(screen.getAllByRole('link', { name: /팀 전적/ })[0]).toHaveAttribute('href', '/teams/team-1/records');
   });
 });
 
@@ -313,6 +405,7 @@ describe('TeamDetailPageView', () => {
         county: '성동구',
         level: '초보-중수',
         membersList: [],
+        recordsAccess: { enabled: true, canView: true },
         memberAccess: {
           canView: false,
           enabled: false,
@@ -364,6 +457,7 @@ describe('TeamDetailPageView', () => {
         county: '성동구',
         level: '초보-중수',
         membersList: [],
+        recordsAccess: { enabled: true, canView: true },
         memberAccess: {
           canView: false,
           enabled: false,
@@ -494,6 +588,26 @@ describe('TeamDetailPageView', () => {
     render(<TeamDetailPageView model={getTeamDetailViewModel('default')} />);
 
     expect(screen.queryByText('승인 대기 중')).not.toBeInTheDocument();
+  });
+
+  // PR #2654 alpha 확인: 일반 화면으로 그렸다가 소속 회원으로 바뀌면 가입 버튼 높이로 정한 인라인 여백(0+16px)이
+  // 남아, 회원 화면 끝(기록 탭 [전체 보기])이 팀 채팅 동그란 버튼에 가렸다.
+  it('일반 화면에서 소속 회원 화면으로 바뀌면 가입 버튼용 아래 여백을 지워 CSS 기본 여백으로 돌아간다', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const visitor = getTeamDetailViewModel('default');
+    const { container, rerender } = rtlRender(
+      <QueryClientProvider client={queryClient}><TeamDetailPageView model={visitor} /></QueryClientProvider>,
+    );
+    const body = container.querySelector<HTMLElement>('article.tm-team-detail-body.tm-hide-desktop');
+    expect(body?.style.paddingBottom).toBe('16px');
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TeamDetailPageView model={{ ...visitor, mode: 'mine', ctaLabel: '팀 채팅', onCta: () => undefined }} />
+      </QueryClientProvider>,
+    );
+    expect(container.querySelector('.tm-fixed-cta')).toBeNull();
+    expect(body?.style.paddingBottom).toBe('');
   });
 
   it('팀 전적 링크가 데스크톱 전용이 아니라 모바일 레이아웃에도 렌더된다', () => {
@@ -675,6 +789,49 @@ describe('TeamFormPageView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '기본 팀 로고 4' }));
     expect(onFieldChange).toHaveBeenCalledWith('logoUrl', TEAM_LOGO_PRESETS[3]);
+  });
+});
+
+describe('TeamFormPageView — 공개 범위', () => {
+  function editModel(overrides: Partial<NonNullable<TeamFormViewModel['form']>>): TeamFormViewModel {
+    return {
+      mode: 'edit',
+      team: {
+        name: '성수 풋살 크루', logoUrl: null, coverImageUrl: null, sport: '풋살', region: '서울 성동구',
+        description: '', sports: ['풋살'], city: '서울', county: '성동구', level: '', genderRule: '성별 무관',
+        activityDays: [], activityFrequency: '', activityTimeSlots: [], activityTypes: [], activityMemo: '', capacity: 12,
+      },
+      form: {
+        sportId: 'sport-1', regionId: 'region-1', regions: [{ id: 'region-1', name: '서울 성동구' }],
+        sports: [{ id: 'sport-1', name: '풋살' }], joinPolicy: 'approval_required', onFieldChange: vi.fn(),
+        onSportChange: vi.fn(), onRegionChange: vi.fn(), onJoinPolicyChange: vi.fn(), onSubmit: vi.fn(),
+        ...overrides,
+      },
+    };
+  }
+
+  it('공개 범위 카드에 기록 공개와 멤버 목록 공개 스위치가 함께 있고, 홈·정보는 항상 공개라 스위치가 없다', () => {
+    rtlRender(<TeamFormPageView model={editModel({ recordsVisibilityEnabled: true, membersVisibilityEnabled: false })} teamId="team-1" />);
+
+    expect(screen.getByText('공개 범위')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: '기록 공개' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: '멤버 목록 공개' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('switch', { name: /홈|정보/ })).toBeNull();
+  });
+
+  it('기록 공개 스위치를 누르면 반대 값으로 알려 주고, 값이 비어 있으면 켜짐으로 읽는다', () => {
+    const onRecordsVisibilityChange = vi.fn();
+    const { unmount } = rtlRender(
+      <TeamFormPageView model={editModel({ recordsVisibilityEnabled: true, onRecordsVisibilityChange })} teamId="team-1" />,
+    );
+    fireEvent.click(screen.getByRole('switch', { name: '기록 공개' }));
+    expect(onRecordsVisibilityChange).toHaveBeenLastCalledWith(false);
+    unmount();
+
+    rtlRender(<TeamFormPageView model={editModel({ recordsVisibilityEnabled: false, onRecordsVisibilityChange })} teamId="team-1" />);
+    expect(screen.getByRole('switch', { name: '기록 공개' })).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('switch', { name: '기록 공개' }));
+    expect(onRecordsVisibilityChange).toHaveBeenLastCalledWith(true);
   });
 });
 
@@ -1122,6 +1279,54 @@ describe('TeamFormPageView — 만들기 첫 화면', () => {
   });
 });
 
+describe('TeamMembersPageView — 목록 우선 머리(A안, 2026-12-05)', () => {
+  // 360 에서 숫자 카드 3장이 세로로 쌓여 첫 화면 절반을 차지했다 — 한 줄 요약과 기다릴 때만 뜨는 할 일 줄로 바꿨다.
+  function model(overrides: Partial<TeamMembersViewModel> = {}): TeamMembersViewModel {
+    const base = getTeamMembersViewModel();
+    return {
+      ...base,
+      viewerRole: 'owner',
+      activeTab: 'members',
+      summary: { total: 13, managers: 1, pending: 2 },
+      tabs: [
+        { key: 'members', label: '멤버', count: 13, onSelect: vi.fn() },
+        { key: 'requests', label: '가입 신청', count: 2, onSelect: vi.fn() },
+        { key: 'invitations', label: '초대', count: 0, onSelect: vi.fn() },
+      ],
+      ...overrides,
+    };
+  }
+
+  it('숫자 카드 대신 한 줄 요약을 두고, 확인 창 안내 문구는 없다', () => {
+    render(<TeamMembersPageView model={model()} />);
+    expect(screen.getByText('멤버 13명 · 팀장·매니저 1명')).toBeInTheDocument();
+    expect(screen.queryByText('가입 신청 대기')).toBeNull();
+    expect(screen.queryByText(/확인 창을 거쳐요/)).toBeNull();
+    expect(screen.getByRole('tablist', { name: '멤버 탭 선택' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^멤버 13$/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('가입 신청이 기다리면 할 일 줄을 띄우고, [보기]는 가입 신청 탭으로 바꾼다', () => {
+    const m = model();
+    render(<TeamMembersPageView model={m} />);
+    expect(screen.getByText('가입 신청 2명이 기다려요')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '보기' }));
+    expect(m.tabs[1].onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('기다리는 신청이 없거나, 이미 가입 신청 탭이거나, 팀원이면 할 일 줄이 없다', () => {
+    for (const overrides of [
+      { summary: { total: 13, managers: 1, pending: 0 } },
+      { activeTab: 'requests' as const },
+      { viewerRole: 'member' },
+    ]) {
+      const view = render(<TeamMembersPageView model={model(overrides)} />);
+      expect(screen.queryByText(/명이 기다려요/)).toBeNull();
+      view.unmount();
+    }
+  });
+});
+
 describe('TeamMembersPageView — 멤버 행과 ⋯ 시트 (H2 A-1·A-2)', () => {
   function memberRow(index: number, extra: Partial<TeamMembersViewModel['members'][number]> = {}): TeamMembersViewModel['members'][number] {
     return { id: `m-${index}`, name: `선수${String(index).padStart(2, '0')}`, role: '멤버', meta: '가입 2026. 09. 30.', actions: [], ...extra };
@@ -1148,7 +1353,7 @@ describe('TeamMembersPageView — 멤버 행과 ⋯ 시트 (H2 A-1·A-2)', () =>
 
     expect(screen.getByRole('heading', { level: 1, name: '성수 러너스 FC · 멤버 목록' })).toBeInTheDocument();
     expect(screen.queryByText(/확인 창을 거쳐요/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: '멤버 탭 선택' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist', { name: '멤버 탭 선택' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '김도윤 관리' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '이하나 관리' })).toBeEnabled();
     // 팀장만 배지를 달고, 기본 역할인 멤버는 배지가 없다.
@@ -1224,7 +1429,7 @@ describe('TeamMembersPageClient — 팀 나가기 (self-leave)', () => {
 
     expect(screen.queryByRole('button', { name: '김도윤 관리' })).toBeNull();
     expect(screen.queryByText(/넘겨야/)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/팀 나가기는 쓸 수 없어요/)).toHaveLength(1);
+    expect(screen.getAllByText('위임할 매니저가 없어 나갈 수 없어요. 팀을 해체하거나 멤버를 초대해 주세요.')).toHaveLength(1);
   });
 
   it('다른 멤버가 있는 단독 팀장은 "팀 나가기"가 비활성이고, 매니저가 없으면 지정부터 하라고 알려 준다', () => {
@@ -1295,7 +1500,7 @@ describe('TeamMembersPageClient — 팀 나가기 (self-leave)', () => {
 
     render(<TeamMembersPageClient teamId="team-1" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /^초대 \d+$/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^초대 \d+$/ }));
 
     for (const name of ['김도윤', '박서준']) {
       fireEvent.click(screen.getByRole('button', { name: `${name}님 초대 취소` }));
@@ -1329,7 +1534,7 @@ describe('TeamMembersPageClient — 팀 나가기 (self-leave)', () => {
     try {
       render(<TeamMembersPageClient teamId="team-1" />);
 
-      expect(screen.getByRole('button', { name: /^초대 \d+$/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('tab', { name: /^초대 \d+$/ })).toHaveAttribute('aria-selected', 'true');
       const past = screen.getByRole('list', { name: '지난 초대' });
       expect(within(past).getByText('선수17')).toBeInTheDocument();
       expect(within(past).getByText('거절')).toBeInTheDocument();
@@ -1489,6 +1694,14 @@ describe('TeamStatePageView — 데스크톱 뒤로가기', () => {
  * 불러오는 중·실패한 탭은 보인다(통신 오류를 "0개"로 위장하지 않는다 — 그룹 F 재감사). 셋 다 비면 안내 한 줄.
  */
 describe('TeamDetailPageView — 참가 중인 경기', () => {
+  // 참가 중인 경기는 정보 탭에 있다(2026-12-18 홈·기록·정보 개편) — 이 묶음은 모두 정보 탭으로 연다.
+  beforeEach(() => {
+    navMocks.searchParams.mockReturnValue(new URLSearchParams('tab=info'));
+  });
+  afterEach(() => {
+    navMocks.searchParams.mockImplementation(() => new URLSearchParams());
+  });
+
   const league = (id: string, title: string) => ({
     leagueId: id,
     title,
@@ -1528,8 +1741,45 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     const matchLink = screen.getAllByRole('link', { name: /일요일 저녁 6파전/ })[0];
     expect(matchLink).toHaveAttribute('href', '/team-matches/tm-1');
-    expect(matchLink).toHaveTextContent('모집 중');
+    // 오른쪽 상태 알약 없이 일시·장소만 한 줄로 보인다.
+    expect(matchLink).toHaveTextContent('11월 30일 (일) 19:00 · 잠실 풋살파크');
+    expect(matchLink).not.toHaveTextContent('모집 중');
     expect(screen.queryByRole('link', { name: /가을 리그/ })).not.toBeInTheDocument();
+  });
+
+  it('종료된 매치·리그·대회는 "종료 · " 로 시작하고 회색 줄이며, 시작 전 줄은 회색이 아니다', () => {
+    render(
+      <TeamDetailPageView
+        model={model({
+          openMatches: [
+            { id: 'tm-open', title: '다음 매치', dateLabel: '12/22 (화)', venue: '강서 체육공원' },
+            { id: 'tm-live', title: '진행 중 매치', dateLabel: '12/19 (토)', venue: '마곡 풋살장', phase: 'live' },
+            { id: 'tm-end', title: '지난 매치', dateLabel: '12/10 (목)', venue: '상암 보조구장', phase: 'ended' },
+          ],
+          myLeagues: [{ ...league('lg-end', '지난 시즌리그'), sub: '9월 20일 (일) ~ 11월 19일 (목) · 강서구', past: true }],
+          publicTournaments: publicTournaments([
+            { id: 'cup-end', title: '지난 컵', href: '/tournaments/cup-end', sub: '11월 9일 (월) · 상암 보조구장', status: { label: '종료', badgeClass: 'tm-badge-grey' }, past: true },
+          ]),
+        })}
+      />,
+    );
+
+    const row = (name: RegExp) => screen.getAllByRole('link', { name })[0];
+    expect(row(/다음 매치/)).not.toHaveClass('tm-team-participation-row-past');
+    expect(row(/다음 매치/)).toHaveTextContent('12/22 (화) · 강서 체육공원');
+    // 진행 중 매치는 회색이지만 "종료" 글자는 붙지 않는다.
+    expect(row(/진행 중 매치/)).toHaveClass('tm-team-participation-row-past');
+    expect(row(/진행 중 매치/)).not.toHaveTextContent('종료');
+    expect(row(/지난 매치/)).toHaveClass('tm-team-participation-row-past');
+    expect(row(/지난 매치/)).toHaveTextContent('종료 · 12/10 (목) · 상암 보조구장');
+
+    fireEvent.click(within(firstTablist()).getByRole('tab', { name: /리그/ }));
+    expect(row(/지난 시즌리그/)).toHaveClass('tm-team-participation-row-past');
+    expect(row(/지난 시즌리그/)).toHaveTextContent('종료 · 9월 20일 (일) ~ 11월 19일 (목) · 강서구');
+
+    fireEvent.click(within(firstTablist()).getByRole('tab', { name: /대회/ }));
+    expect(row(/지난 컵/)).toHaveClass('tm-team-participation-row-past');
+    expect(row(/지난 컵/)).toHaveTextContent('종료 · 11월 9일 (월) · 상암 보조구장');
   });
 
   it('리그 탭을 누르면 리그 상세 링크와 상태를 보이고, 화살표 키로 다음 탭으로 옮긴다', () => {
@@ -1549,7 +1799,9 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
     fireEvent.click(within(tablist).getByRole('tab', { name: /리그/ }));
     const leagueLink = screen.getAllByRole('link', { name: /가을 리그/ })[0];
     expect(leagueLink).toHaveAttribute('href', '/tournaments/lg-1');
-    expect(leagueLink).toHaveTextContent('진행 중');
+    // 상태 알약은 그리지 않고 일시만 보인다.
+    expect(leagueLink).toHaveTextContent('9월 1일 (월) ~ 11월 30일 (일)');
+    expect(leagueLink).not.toHaveTextContent('진행 중');
 
     fireEvent.keyDown(within(tablist).getByRole('tab', { name: /리그/ }), { key: 'ArrowRight' });
     expect(within(tablist).getByRole('tab', { name: /대회/ })).toHaveAttribute('aria-selected', 'true');
@@ -1663,7 +1915,7 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
     expect(onRetryTournaments).toHaveBeenCalledTimes(1);
   });
 
-  it('팀원은 리그·대회 탭에서 신청 줄과 참가 명단 버튼을 본다(공개 목록 대신)', () => {
+  it('팀원은 리그·대회 탭에서 신청 줄을 본다(공개 목록 대신) — 상태·선수 수·수정 안내는 둘째 줄이고 알약·버튼은 없다', () => {
     const entryRow = (key: string, kind: 'LEAGUE' | 'TOURNAMENT', title: string) => ({
       key,
       kind,
@@ -1671,10 +1923,14 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
       href: `/tournaments/${key}`,
       statusLabel: '참가 확정',
       statusColor: 'var(--blue500)',
+      badgeClass: 'tm-badge-blue',
+      dateLabel: '9월 1일 (월) ~ 11월 30일 (일)',
+      venue: '강서 체육공원',
       playerCount: 10,
       rosterNote: '수정 가능',
       rosterHref: `/tournaments/${key}/registrations/r/roster`,
       canEdit: true,
+      ended: false,
     });
     render(
       <TeamDetailPageView
@@ -1693,13 +1949,18 @@ describe('TeamDetailPageView — 참가 중인 경기', () => {
 
     const tablist = firstTablist();
     expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['매치0', '리그1', '대회1']);
-    expect(screen.getAllByRole('link', { name: '가을 정규 리그 참가 선수 관리' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('선수 추가·빼기와 등번호는 [참가 선수 관리]에서 고쳐요.').length).toBeGreaterThan(0);
+    const leagueRow = screen.getAllByRole('link', { name: /가을 정규 리그/ })[0];
+    expect(leagueRow).toHaveAttribute('href', '/tournaments/lg-1');
+    expect(leagueRow).toHaveTextContent('9월 1일 (월) ~ 11월 30일 (일) · 강서 체육공원');
+    expect(leagueRow).toHaveTextContent('참가 확정 · 선수 10명 · 수정 가능');
+    // 이 목록에는 명단 관리 버튼·안내가 없다(운영 메뉴로 따로 옮길 예정).
+    expect(screen.queryByRole('link', { name: /참가 선수 관리/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/참가 선수 관리\]에서/)).not.toBeInTheDocument();
     // 팀원에게는 공개 리그 목록을 그리지 않는다 — 신청 줄이 같은 리그를 이미 담는다.
     expect(screen.queryByRole('link', { name: /공개 리그/ })).not.toBeInTheDocument();
 
     fireEvent.click(within(tablist).getByRole('tab', { name: /대회/ }));
-    expect(screen.getAllByRole('link', { name: '성수 풋살컵 참가 선수 관리' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: /성수 풋살컵/ })[0]).toHaveAttribute('href', '/tournaments/cup-1');
   });
 });
 
@@ -1737,28 +1998,28 @@ describe('TeamListPageView — 팀 카드 밀도', () => {
     expect(screen.queryByText('가입 가능')).not.toBeInTheDocument();
   });
 
-  it('가입이 막힌 팀에만 상태 배지를 붙이고, 스크린리더에도 읽힌다', () => {
+  it('가입이 막힌 팀에만 상태 배지를 붙이고, 카드 오른쪽 위 모서리 칩이며 스크린리더에도 읽힌다', () => {
     const { container } = render(<TeamListPageView model={listWith({ status: 'closed', statusLabel: '모집 마감' })} />);
 
-    const badge = container.querySelector('.tm-team-card-status-badge');
+    const badge = container.querySelector('.tm-team-card-corner-badge');
     expect(badge).not.toBeNull();
-    expect(badge!.textContent).toContain('모집 마감');
+    expect(badge!.textContent).toBe('모집 마감');
+    // 칩은 이름 옆이 아니라 카드의 직접 자식(절대 위치)이고, 이름은 칩 자리를 비운다.
+    expect(badge!.parentElement).toHaveClass('tm-team-card');
+    expect(container.querySelector('.tm-team-card-name-with-badge')).not.toBeNull();
     // 예전 액션 행은 aria-hidden 이라 안 읽혔다. 배지에는 그 속성이 없어야 한다.
     expect(badge!.closest('[aria-hidden="true"]')).toBeNull();
-    // 배지 안의 점은 글자(12px)에 비해 커 보여서 7px → 5px 로 줄였다.
-    const dot = badge!.querySelector('svg');
-    expect(dot).toHaveAttribute('width', '5');
-    expect(dot).toHaveAttribute('height', '5');
+    // 점·테두리 없이 글자만 쓴다.
+    expect(badge!.querySelector('svg')).toBeNull();
   });
 
-  it("활동 일정·소개가 없으면 '활동 일정 미정' 으로 채우지 않고, 한 줄 자리만 비워 둔다", () => {
+  it("활동 일정·소개가 없으면 '활동 일정 미정' 으로 채우지 않고, 줄도 두지 않는다", () => {
     const { container } = render(<TeamListPageView model={listWith({ next: '', intro: '' })} />);
 
     expect(screen.queryByText('활동 일정 미정')).not.toBeInTheDocument();
-    // 줄 자체를 빼면 설명이 있는 카드만 커진다 — 빈 자리를 남겨 모든 카드의 높이를 같게 맞춘다.
-    const slot = container.querySelector('.tm-team-card-activity-slot');
-    expect(slot).not.toBeNull();
-    expect(slot!.textContent).toBe('');
+    // 빈 줄 자리를 남기면 정보가 위로 쏠리고 로고만 처져 보인다 — 줄을 빼고 카드 세로 가운데에 둔다(높이는 min-height).
+    expect(container.querySelector('.tm-team-card-activity')).toBeNull();
+    expect(container.querySelector('.tm-team-card-activity-slot')).toBeNull();
   });
 
   // G12(F96): 카드 마지막 자식에 FAB 몫 64px 를 비워 두면 소개·활동 줄이 없는 카드는 팀 이름이
@@ -1821,11 +2082,16 @@ describe('TeamListPageView — 팀 카드 밀도', () => {
     expect(text).toMatch(/text-overflow:\s*ellipsis/);
   });
 
-  it('활동 일정 자리는 비어 있어도 한 줄 높이를 지킨다', () => {
+  it('소개·일정이 없는 카드도 높이를 지키고 내용은 세로 가운데에 놓인다', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
-    const slot = css.match(/\.tm-team-card-activity-slot\s*\{([^}]*)\}/)?.[1];
+    const compact = css.match(/\.tm-team-card-compact\s*\{([^}]*)\}/)?.[1];
+    const centered = css.match(/\.tm-team-card-centered\s*\{([^}]*)\}/)?.[1];
 
-    expect(slot).toMatch(/min-height:\s*1lh/);
+    expect(compact).toMatch(/min-height:\s*var\(--tm-team-card-height\)/);
+    expect(centered).toMatch(/display:\s*flex/);
+    expect(centered).toMatch(/align-items:\s*center/);
+    expect(centered).toMatch(/position:\s*relative/);
+    expect(css).not.toMatch(/\.tm-team-card-activity-slot/);
   });
 
   it('소개가 없으면 지역·종목을 문장으로 되풀이하지 않는다', () => {
@@ -1849,17 +2115,11 @@ describe('TeamListPageView — 팀 카드 밀도', () => {
   });
 });
 
-describe('TeamDetailPageView — 작은 상단 바 종목 색(A안)', () => {
-  it.each([
-    ['futsal', 'var(--blue50)', 'var(--blue700)'],
-    ['soccer', 'var(--green50)', 'var(--green700)'],
-  ])('%s 팀은 바탕을 연한 종목 색, 요약 줄을 진한 종목 색으로 준다', (sportCode, soft, text) => {
+describe('TeamDetailPageView — 헤더·가입 조건 모양', () => {
+  it('상단 작은 바(모바일 축소 헤더)는 더 이상 없다 — 탭 막대가 모든 화면에서 상단바 아래에 붙는다', () => {
     const base = getTeamDetailViewModel('default');
-    const { container } = render(<TeamDetailPageView model={{ ...base, team: { ...base.team, sportCode } }} />);
-    const bar = container.querySelector<HTMLElement>('.tm-team-compact-bar')!;
-
-    expect(bar.style.getPropertyValue('--team-accent-soft')).toBe(soft);
-    expect(bar.style.getPropertyValue('--team-accent-text')).toBe(text);
+    const { container } = render(<TeamDetailPageView model={base} />);
+    expect(container.querySelector('.tm-team-compact-bar')).toBeNull();
   });
 
   it('가입 조건 줄 구분선은 --border-strong 이다 — grey100·grey200 은 흰 바탕에서 옅었다', () => {
@@ -1868,13 +2128,70 @@ describe('TeamDetailPageView — 작은 상단 바 종목 색(A안)', () => {
 
     expect(divider).toMatch(/border-top:\s*1px solid var\(--border-strong\)/);
   });
+});
 
-  it('CSS 는 그 변수로 바탕·요약 줄을 칠하고, 값이 없으면 기본 색으로 돌아간다', () => {
+describe('TeamDetailPageView — 가입 신청 공유하기 버튼', () => {
+  it('배너 오른쪽 위 공유 버튼은 「가입 신청 공유하기」라는 이름이고, 눌러야 하는 정보는 3점 공유 아이콘으로 그린다', () => {
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={base} />);
+    const button = container.querySelector<HTMLElement>('.tm-team-profile-share')!;
+
+    expect(button).toHaveAttribute('aria-label', '가입 신청 공유하기');
+    expect(button).toHaveAttribute('title', '가입 신청 공유하기');
+    // 점 3개를 잇는 공유 아이콘 — 예전 "새 창 열기" 상자 화살표(path 3개)가 아니다.
+    expect(button.querySelectorAll('svg circle')).toHaveLength(3);
+  });
+
+  it('누르면 「가입 신청 링크를 복사했어요」를 안내하고, 안내는 하단에 뜨는 알림(role=status)이다', async () => {
+    const onShare = vi.fn().mockResolvedValue(undefined);
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, onShare }} />);
+
+    fireEvent.click(container.querySelector<HTMLElement>('.tm-team-profile-share')!);
+
+    await waitFor(() => expect(onShare).toHaveBeenCalledTimes(1));
+    const notices = await screen.findAllByRole('status');
+    expect(notices.some((n) => n.textContent === '가입 신청 링크를 복사했어요')).toBe(true);
+  });
+
+  it.each([
+    ['shared', '가입 신청 링크를 공유했어요'],
+    ['copied', '가입 신청 링크를 복사했어요'],
+  ] as const)('공유 결과가 %s 이면 「%s」 라고 알린다', async (result, text) => {
+    const onShare = vi.fn().mockResolvedValue(result);
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, onShare }} />);
+
+    fireEvent.click(container.querySelector<HTMLElement>('.tm-team-profile-share')!);
+
+    const notices = await screen.findAllByRole('status');
+    expect(notices.some((n) => n.textContent === text)).toBe(true);
+  });
+
+  it('공유창을 닫으면(cancelled) 아무 안내도 띄우지 않고, 다시 누를 수 있다', async () => {
+    const onShare = vi.fn().mockResolvedValue('cancelled');
+    const base = getTeamDetailViewModel('default');
+    const { container } = render(<TeamDetailPageView model={{ ...base, onShare }} />);
+    const button = container.querySelector<HTMLElement>('.tm-team-profile-share')!;
+
+    fireEvent.click(button);
+    await waitFor(() => expect(onShare).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('.tm-team-hero-message')).toBeNull();
+
+    fireEvent.click(button);
+    await waitFor(() => expect(onShare).toHaveBeenCalledTimes(2));
+  });
+
+  it('안내는 검정 알약으로 하단에 고정되고, 하단 CTA 줄 안에서는 그 줄 바로 위에 뜬다', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
-    const bar = css.match(/\n\.tm-team-compact-bar\s*\{([^}]*)\}/)?.[1];
-    const summary = css.match(/\.tm-team-compact-bar-summary\s*\{([^}]*)\}/)?.[1];
+    const toast = css.match(/\n\.tm-team-hero-message\s*\{([^}]*)\}/)?.[1];
+    const inCta = css.match(/\.tm-fixed-cta \.tm-team-hero-message\s*\{([^}]*)\}/)?.[1];
 
-    expect(bar).toMatch(/background:\s*var\(--team-accent-soft,\s*var\(--bg\)\)/);
-    expect(summary).toMatch(/color:\s*var\(--team-accent-text,\s*var\(--text-caption\)\)/);
+    expect(toast).toMatch(/position:\s*fixed/);
+    expect(toast).toMatch(/background:\s*var\(--static-ink\)/);
+    expect(toast).toMatch(/color:\s*var\(--static-white\)/);
+    expect(toast).not.toMatch(/transform:/);
+    expect(inCta).toMatch(/bottom:\s*calc\(100% \+/);
   });
 });

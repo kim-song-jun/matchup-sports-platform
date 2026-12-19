@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { trackEvent } from '@/lib/analytics';
+import { V1ApiError } from '@/lib/api-client';
 import { __resetNavigationHistoryForTests } from '@/lib/navigation-history';
 import { enterFrom, openColdTab } from '@/test/back-origin';
 import type { MatchDetailViewModel, MatchListViewModel } from './matches.types';
@@ -237,6 +238,43 @@ describe('MatchDetailPageClient — 주최자 채팅', () => {
       { targetType: 'match', targetId: 'match-1' },
       expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
     );
+  });
+
+  describe('채팅 시작이 거절될 때', () => {
+    const gateBody = { status: 'error' as const, statusCode: 403, timestamp: '2026-11-30T00:00:00.000Z' };
+
+    beforeEach(() => {
+      useV1MatchMock.mockReturnValue({
+        data: { ...baseMatch, viewerState: 'host', participantCount: 1, hostParticipates: false },
+        isError: false,
+        isPlaceholderData: false,
+      });
+    });
+
+    it.each([
+      { code: 'ACTIVITY_PROFILE_REQUIRED', message: '활동하려면 정보를 먼저 입력해 주세요.' },
+      { code: 'PHONE_VERIFICATION_REQUIRED', message: '휴대폰 본인인증을 완료해야 이용할 수 있어요.' },
+    ])('$code 에 막히면 화면 안에는 오류를 그리지 않는다(안내는 전역 창 몫)', ({ code, message }) => {
+      resolveChatRoomMutate.mockImplementation((_body, options) => options?.onError?.(new V1ApiError({ ...gateBody, code, message })));
+      render(<MatchDetailPageClient matchId="match-1" />);
+
+      fireEvent.click(screen.getByRole('button', { name: '채팅' }));
+
+      expect(resolveChatRoomMutate).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it.each([
+      { label: '서버 오류', error: new V1ApiError({ status: 'error', statusCode: 500, code: 'INTERNAL_ERROR', message: '채팅방을 만들지 못했어요.', timestamp: gateBody.timestamp }), shown: '채팅방을 만들지 못했어요.' },
+      { label: '네트워크 끊김', error: new V1ApiError({ status: 'error', statusCode: 0, code: 'NETWORK_ERROR', message: 'Failed to fetch', timestamp: gateBody.timestamp }, { displayableMessage: false }), shown: '채팅을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.' },
+    ])('$label 로 실패하면 화면 안에 그대로 알린다', ({ error, shown }) => {
+      resolveChatRoomMutate.mockImplementation((_body, options) => options?.onError?.(error));
+      render(<MatchDetailPageClient matchId="match-1" />);
+
+      fireEvent.click(screen.getByRole('button', { name: '채팅' }));
+
+      expect(screen.getByRole('alert')).toHaveTextContent(shown);
+    });
   });
 });
 

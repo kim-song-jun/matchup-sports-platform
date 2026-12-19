@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { V1ApiError, v1Delete, v1Post } from '@/lib/api-client';
 import { v1Keys } from '@/lib/query-keys';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import type { V1MatchLifecycle } from '@/types/api';
 
 export type MatchLifecyclePanelProps = {
@@ -40,8 +40,9 @@ export function MatchLifecyclePanel({ id, domain, status, lifecycle, canManage, 
       }
     },
     onError: (e) => {
-      const message = extractErrorMessage(e, '처리에 실패했어요. 다시 시도해 주세요.');
-      setError(e instanceof V1ApiError && e.statusCode === 409 && /^[\x00-\x7F]+$/.test(message)
+      // 게이트 오류는 전역 안내 창이 설명하므로 앞선 실패 문구도 함께 비운다.
+      const message = extractErrorMessageUnlessGated(e, '처리에 실패했어요. 다시 시도해 주세요.');
+      setError(message !== null && e instanceof V1ApiError && e.statusCode === 409 && /^[\x00-\x7F]+$/.test(message)
         ? `매치 상태가 변경됐어요 (${e.code}). 새로고침 후 다시 시도해 주세요.` : message);
     },
   });
@@ -53,7 +54,7 @@ export function MatchLifecyclePanel({ id, domain, status, lifecycle, canManage, 
       <h2 className="tm-text-body-lg" style={{ margin: 0 }}>{onHold ? '보류 · 진행 결정 대기' : status === 'in_progress' ? '진행 중' : status === 'completion_pending' ? '종료 확인 필요' : status === 'scheduled' ? '진행 확정' : status === 'cancelled' ? '취소된 매치' : status === 'completed' ? '완료된 매치' : '매치 관리'}</h2>
       {onHold ? <p className="tm-text-body" style={{ margin: '8px 0 0', color: 'var(--text-muted)' }}>
         {lifecycle.onHoldReason === 'NO_OPPONENT' ? '확정된 상대팀이 없어 보류됐어요. 주최팀이 일정을 변경하거나 취소할 수 있어요.'
-          : lifecycle.onHoldReason === 'NO_PARTICIPANTS' ? '주최자 외 확정 참가자가 없어 보류됐어요. 일정을 변경해 다시 모집할 수 있어요.'
+          : lifecycle.onHoldReason === 'NO_PARTICIPANTS' ? '확정 참가자가 없어 보류됐어요.'
           : `현재 확정 인원은 ${current ?? 0}/${capacity ?? 0}명이에요. 주최자의 진행 결정을 기다리고 있어요.`}
       </p> : null}
       {canManage ? <>

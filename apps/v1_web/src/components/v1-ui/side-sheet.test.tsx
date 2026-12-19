@@ -83,6 +83,28 @@ describe('SideSheet', () => {
     expect(sheet().className).not.toContain('90vh');
   });
 
+  it('머리 아래 선은 본문이 스크롤됐을 때만, 바닥 위 선은 아래에 내용이 더 남았을 때만 보인다', () => {
+    render(<Harness onClose={vi.fn()} />);
+    openSheet();
+    const body = screen.getByTestId('side-sheet-body');
+    const head = within(sheet()).getByRole('heading', { name: '대회 정보 수정' }).parentElement as HTMLElement;
+    const foot = within(sheet()).getByRole('button', { name: '저장' }).parentElement as HTMLElement;
+    expect(head.style.borderBottomColor).toBe('transparent');
+    expect(foot.style.borderTopColor).toBe('transparent');
+
+    Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 1000 });
+    Object.defineProperty(body, 'clientHeight', { configurable: true, value: 400 });
+    body.scrollTop = 120;
+    fireEvent.scroll(body);
+    expect(head.style.borderBottomColor).toBe('var(--border)');
+    expect(foot.style.borderTopColor).toBe('var(--border)');
+
+    body.scrollTop = 600;
+    fireEvent.scroll(body);
+    expect(head.style.borderBottomColor).toBe('var(--border)');
+    expect(foot.style.borderTopColor).toBe('transparent');
+  });
+
   it('footer 는 스크롤되는 본문 밖에 있다', () => {
     render(<Harness onClose={vi.fn()} />);
     openSheet();

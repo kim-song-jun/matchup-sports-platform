@@ -13,13 +13,16 @@ import { TournamentAwardSetsService } from '../../src/tournaments/tournament-awa
 import { recalculateStandingsInTx } from '../../src/tournaments/tournament-bracket-tx';
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import type { MultiFinalSelectionDto } from '../../src/tournaments/multi-finals/multi-finals.dto';
+import { noopNotifications } from '../helpers/noop-notifications';
+import { toldTeams } from '../helpers/fixture-schedule-store';
+import * as scheduleNotice from '../../src/tournaments/fixture-schedule-notice';
 
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'multi-finals@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const admins = new AdminContextService(prisma);
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
 const templates = new BracketTemplateService(prisma, admins, games);
-const service = new MultiFinalsService(prisma, admins, games, templates);
+const service = new MultiFinalsService(prisma, admins, games, templates, noopNotifications);
 const awards = new TournamentAwardSetsService(prisma, admins);
 let tournamentId: string; let registrationIds: string[];
 
@@ -86,9 +89,10 @@ describe('N개 결선 실제 DB 저장·공식 순위·수동 편집·재생성'
     const pending = await service.preview(user, tournamentId);
     expect(pending.finals[0].registrationIds).toBeNull();
     expect(pending.plan.slots).toHaveLength(2);
+    const notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined);
     await service.generate(user, tournamentId, { expectedRevision: pending.revision, previewHash: pending.previewHash, requestId: randomUUID() });
     const before = await prisma.v1TournamentMatchDetails.findFirstOrThrow({ where: { tournamentId, group: { phase: 'final' }, teamMatch: { deletedAt: null } } });
-    const scheduledAt = new Date('2026-12-01T09:00:00Z');
+    const scheduledAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
     await prisma.v1TeamMatch.update({ where: { id: before.teamMatchId }, data: { startAt: scheduledAt } });
     await finishPreliminary();
     const view = await service.get(user, tournamentId);
@@ -98,6 +102,8 @@ describe('N개 결선 실제 DB 저장·공식 순위·수동 편집·재생성'
     expect(view.groupStandings.map(group => group.rows.length)).toEqual([5, 5]);
     const fill = await service.preview(user, tournamentId);
     await service.generate(user, tournamentId, { expectedRevision: fill.revision, previewHash: fill.previewHash, requestId: randomUUID() });
+    // The final is timed now but still has no teams, so regenerating it has nobody to tell.
+    expect(toldTeams(notify.mock.calls.at(-1)![1])).toEqual([]);
     const unassigned = await prisma.v1TournamentMatchDetails.findFirstOrThrow({ where: { tournamentId, group: { phase: 'final' }, teamMatch: { deletedAt: null } } });
     expect([unassigned.homeRegistrationId, unassigned.awayRegistrationId]).toEqual([null, null]);
     const current = await service.get(user, tournamentId);
@@ -113,6 +119,9 @@ describe('N개 결선 실제 DB 저장·공식 순위·수동 편집·재생성'
     expect(after.teamMatchId).toBe(before.teamMatchId);
     expect(after.teamMatch.startAt).toEqual(scheduledAt);
     expect([after.homeRegistrationId, after.awayRegistrationId]).toEqual([registrationIds[0], registrationIds[5]]);
+    const advancedTeams = (await prisma.v1TournamentRegistration.findMany({ where: { id: { in: [registrationIds[0], registrationIds[5]] } }, select: { teamId: true } })).map(row => row.teamId).sort();
+    expect(toldTeams(notify.mock.calls.at(-1)![1])).toEqual(advancedTeams);
+    notify.mockRestore();
   });
   it('규칙 없는 capacity로 먼저 생성하고 이후 규칙 연결과 실제 팀 확정을 별도로 수행한다', async () => {
     const first = await service.setup(user, tournamentId, { expectedRevision: 0,

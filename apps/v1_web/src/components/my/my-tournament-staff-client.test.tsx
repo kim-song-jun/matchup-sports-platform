@@ -30,7 +30,7 @@ describe('MyTournamentStaffPageClient', () => {
   // 2026-10-27: 리그 상태 이름도 대회처럼 나눈다.
   it.each([['draft', '준비 중'], ['open', '모집 중'], ['closed', '마감']])('%s 리그 담당 항목은 %s로 표시한다', (status, label) => {
     apiMocks.useV1MyTournamentStaffAssignments.mockReturnValue({
-      data: { items: [{ tournamentId: 'league-1', tournamentTitle: '담당 리그', tournamentKind: 'regular_league', tournamentStatus: status, assignments: [], fixtures: [] }] },
+      data: { items: [{ tournamentId: 'league-1', tournamentTitle: '담당 리그', tournamentKind: 'regular_league', tournamentStatus: status, tournamentPublic: true, assignments: [], fixtures: [] }] },
       isLoading: false, isError: false,
     });
     render(<MyTournamentStaffPageClient />);
@@ -71,6 +71,7 @@ describe('MyTournamentStaffPageClient', () => {
             tournamentId: 't-1',
             tournamentTitle: '성수 5인제 컵',
             tournamentStatus: 'in_progress',
+            tournamentPublic: true,
             assignments,
           },
         ],

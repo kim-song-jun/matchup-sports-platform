@@ -7,7 +7,7 @@ import { Check, ChevronDown, ChevronRight, Lock } from 'lucide-react';
 import { BottomSheet } from '@/components/v1-ui/bottom-sheet';
 import { TeamAvatar } from '@/components/v1-ui/team-avatar';
 import { formatAmountNumber } from '@/lib/date-utils';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessageUnlessGated } from '@/lib/error-message';
 import { josa } from '@/lib/korean';
 import { overlayLinkClick } from '@/lib/overlay-history';
 import { summarizeApplicationHistory } from './team-match-next-step';
@@ -130,7 +130,8 @@ export function TeamMatchApplyTeamSheet({ picker, opponentCost, onClose, onAppli
       const result = await picker.submit(selected.teamId, message.trim() || null);
       onApplied(result);
     } catch (err) {
-      setError(extractErrorMessage(err, '신청하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+      // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 줘서 null — 시트 안에는 오류 문구를 두지 않는다.
+      setError(extractErrorMessageUnlessGated(err, '신청하지 못했어요. 잠시 후 다시 시도해 주세요.'));
     } finally {
       setPending(false);
     }

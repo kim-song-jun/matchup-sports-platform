@@ -5,7 +5,7 @@ import { ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
 import { PageSkeleton } from '@/components/v1-ui/page-skeleton';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import { MAX_TEAM_MATCH_PERIOD_MINUTES, validTeamMatchPeriodMinutes } from '@/lib/team-match-periods';
-import { DEFAULT_TEAM_FOUL_THRESHOLD } from '@/lib/team-foul-counter';
+import { DEFAULT_TEAM_FOUL_THRESHOLD, TEAM_FOUL_THRESHOLD_HINT } from '@/lib/team-foul-counter';
 import { validTeamMatchPeriods } from './team-match-rules-draft';
 import type { TeamMatchRulesControl } from './team-matches.types';
 
@@ -26,13 +26,14 @@ export function TeamMatchRulesFields({ rules }: { rules: TeamMatchRulesControl }
   return (
     <div data-team-match-field="rules" tabIndex={-1}>
       <h1 className="tm-text-heading">경기를 어떻게 진행하나요?</h1>
-      <p className="tm-text-body" style={{ marginTop: 'var(--spacing-2)' }}>
-        단판 또는 전후반을 선택하고 각 경기 시간을 입력해 주세요. 마지막 저장 버튼을 누르면 경기 정보와 함께 저장돼요.
-      </p>
       {rules.lockedReason ? <div role="status" className="tm-text-body" style={{ marginTop: 'var(--spacing-4)' }}>{rules.lockedReason}</div> : null}
-      {rules.error ? <ErrorState compact title="경기 규칙을 확인해 주세요" message={rules.error} onRetry={rules.onRetry} retryPending={rules.retryPending} /> : null}
+      {rules.error ? (
+        <div style={{ marginTop: 'var(--spacing-4)' }}>
+          <ErrorState compact title="경기 규칙을 확인해 주세요" message={rules.error} onRetry={rules.onRetry} retryPending={rules.retryPending} />
+        </div>
+      ) : null}
       {rules.allowDefaultChoice ? (
-        <button className="tm-btn tm-btn-md tm-btn-neutral" type="button" aria-pressed={rules.defaultSelected} onClick={rules.onKeepDefault}>
+        <button className="tm-btn tm-btn-md tm-btn-neutral" type="button" style={{ marginTop: 'var(--spacing-4)' }} aria-pressed={rules.defaultSelected} onClick={rules.onKeepDefault}>
           기존 기본 규칙 사용
         </button>
       ) : null}
@@ -73,7 +74,7 @@ export function TeamMatchRulesFields({ rules }: { rules: TeamMatchRulesControl }
           <SectionTitle title="팀 파울 기준 (선택)" />
           <CreateField id="field-teamFoulThreshold" label="팀 파울 기준" value={rules.teamFoulThreshold.value} type="number" suffix="개"
             placeholder={`비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개`} error={rules.teamFoulThreshold.error}
-            description={`한 팀의 파울이 이 개수에 이르면 경기 운영 화면이 ‘다음부터 10m 프리킥’으로 예고해요. 비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개예요.`}
+            description={`${TEAM_FOUL_THRESHOLD_HINT} 비우면 ${DEFAULT_TEAM_FOUL_THRESHOLD}개예요.`}
             onChange={rules.teamFoulThreshold.onChange} />
         </div>
       ) : null}

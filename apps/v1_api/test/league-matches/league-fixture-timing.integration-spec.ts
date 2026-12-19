@@ -82,6 +82,15 @@ describe('리그 대진 timing(경기 시간·휴식·팀당 하루 경기 수)'
     return createRes.body.data.leagueId as string;
   }
 
+  it('엑셀 일괄 추가를 다시 보내도 같은 리그 경기를 중복 생성하지 않는다', async () => {
+    const id = await createLeague('엑셀 일정 추가');
+    const payload = { expectedFixtureCount: 0, fixtures: [{ homeTeamId: teamIds[0], awayTeamId: teamIds[1], title: '개막전' }] };
+    const post = () => request(app.getHttpServer()).post('/api/v1/admin/league-matches/' + id + '/fixtures/manual/batch').set('x-v1-user-id', ownerUserId).send(payload);
+    expect((await post()).status).toBe(201);
+    expect((await post()).body.code).toBe('LEAGUE_FIXTURES_STALE');
+    expect(await prisma.v1TeamMatch.count({ where: { leagueId: id, deletedAt: null } })).toBe(1);
+  });
+
   // 4팀 단일 = 3라운드 6경기. 하루 6경기면 한 날에 다 치른다.
   const kakaoTiming = { gameDurationMinutes: 15, breakMinutes: 5, gamesPerDay: 6 };
   // Task 164 BE-2: 요일이 아니라 **날짜 목록**이다. 과거 날짜는 422 이므로 오늘 기준 미래로

@@ -291,7 +291,7 @@ export type ScheduleFormViewModel = {
   typeOptions: Array<{ value: V1ScheduleType; label: string }>;
   /** edit 모드에서는 false — 서버 `UpdateScheduleDto`가 type 변경을 지원하지 않는다 */
   typeEditable: boolean;
-  visibilityOptions: Array<{ value: V1ScheduleVisibility; label: string }>;
+  visibilityOptions: Array<{ value: V1ScheduleVisibility; label: string; description: string; example: string }>;
   onSubmit: () => void;
   submitting: boolean;
   error: string | null;

@@ -117,4 +117,19 @@ describe('ThemeSettingsPageClient', () => {
     expect(screen.getByText('화면 밝기')).toBeInTheDocument();
     expect(container.querySelectorAll('.tm-card').length).toBe(1);
   });
+
+  it('각주는 다른 기기에도 같이 적용된다는 것만 말하고 기본값은 되풀이하지 않는다', () => {
+    hooks.useTheme.mockReturnValue({
+      preference: 'light',
+      effectiveTheme: 'light',
+      setPreference: vi.fn(),
+      isSaving: false,
+      saveError: false,
+    });
+
+    renderWithClient(<ThemeSettingsPageClient />);
+
+    expect(screen.getByText('로그인하면 다른 기기에도 같이 적용돼요.')).toBeInTheDocument();
+    expect(screen.queryByText(/기본값은 라이트예요/)).not.toBeInTheDocument();
+  });
 });

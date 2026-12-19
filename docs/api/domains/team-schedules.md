@@ -82,6 +82,16 @@ The literal contract text at [`global-contract.md`](../global-contract.md#frozen
 
 `UpdateGuestRecruitmentDto.state` accepts `'open' | 'closed'` (matching the contract's literal casing) and the service maps it onto Prisma's `OPEN | CLOSED`. `FILLED` is server-derived only (`approvedCount === slots`) and is not in the DTO's allowlist at all.
 
+### 4a. `PRIVATE` — 비공개(팀장·매니저만) (2026-12-18)
+
+`V1ScheduleVisibility` 에 `PRIVATE` 가 더해졌다(마이그레이션 `20261218090000_v1_schedule_visibility_private`). 화면 이름은 `PUBLIC`=공개 · `TEAM`/`MEMBERS`=팀 내 공개 · `PRIVATE`=비공개다.
+`PRIVATE` 일정은 활성 owner·manager 만 읽는다(`schedule-visibility.ts` 의 `privateScheduleHiddenWhere`). 일반 팀원·비회원은 존재 자체를 알 수 없다.
+
+- 목록 `GET .../schedules`, 내 일정 `GET /me/schedules`, 캘린더 구독(ICS)·위젯 홈: 조회 where 에 위 조건이 AND 로 붙는다.
+- 상세 `GET .../schedules/:id`·참석 응답 `PUT .../attendance`·게스트 모집 읽기: 운영진이 아니면 `404 NOT_FOUND_OR_ARCHIVED`.
+- 알림(일정 생성·취소·참석 마감 알림)과 채팅 일정 공유 카드: 운영진에게만 간다/만들어진다.
+- 비회원은 계속 `PUBLIC` 만 본다(팀 상세 홈 달력이 이 목록을 그대로 쓴다).
+
 ### 4. Visibility: `TEAM` and `MEMBERS` both resolve to "active membership required" today
 
 The schema has no broader team-follower concept, so `TeamSchedulesService.assertManageableTeam`/`detail` and `GuestRecruitmentService.getRecruitment` treat `TEAM` and `MEMBERS` identically: both require an active `V1TeamMembership` row on the path's `:teamId`. `PUBLIC` is the only level `OptionalV1AuthGuard` lets through anonymously. The two-level enum is preserved in the schema for future granularity (documented in code comments at both call sites) rather than collapsed away.
@@ -95,6 +105,8 @@ Not specified verbatim anywhere in the frozen contract, but required for the wai
 ### 6. List/`me/schedule` pagination shape is `{items, nextCursor}`, not `{items, pageInfo:{...}}`
 
 An older v1 precedent (`team-matches.service.ts`) returns `{items, pageInfo:{nextCursor,hasNext}}`. Since `global-contract.md`'s opening paragraph freezes `{items,nextCursor}` as the cross-domain default, every Task 12 list endpoint follows that literal shape instead of copying the pre-existing (pre-contract) team-matches convention.
+
+**Team schedule list carries the viewer's own RSVP (2026-12-03).** Each item of `GET /api/v1/teams/:teamId/schedules` now has `myAttendanceStatus: GOING | MAYBE | NOT_GOING | WAITLISTED | null` — the caller's own attendance row, with the same meaning as the field of the same name on `GET /me/schedules`. It is `null` when the caller has not answered, and always `null` for an anonymous caller or a caller who is not an active member of the team (they only see `PUBLIC` rows and have no attendance to show). The attendance rows were already loaded for `goingCount`/`waitlistedCount`, so this adds no query. The team detail schedule tab uses it to take an RSVP straight from the list row.
 
 **`me/schedule` order (2026-11-23).** The "all" list is grouped — `SCHEDULED` schedules that have not ended yet first (soonest `startAt` first), then `SCHEDULED` schedules whose `endAt` has already passed (most recent first; team-match/league/tournament schedules stay `SCHEDULED` until the game result decides, and they must not push upcoming schedules down), then `COMPLETED` (most recent first), then `CANCELLED` (most recent first) — and the `status` filter uses the same per-group order (`status=scheduled` returns both `SCHEDULED` groups). A single `orderBy` cannot express that, so each group is read in turn until `limit` is filled; `nextCursor` is `<GROUP>:<id>` (`SCHEDULED`, `SCHEDULED_PAST`, `COMPLETED`, `CANCELLED`) (a bare `<id>` from an older client is still accepted and read as a position inside the first group). Before this, every state was ordered by `startAt` ascending, so old completed/cancelled rows filled the top and the 50-row page could cut off upcoming schedules.
 

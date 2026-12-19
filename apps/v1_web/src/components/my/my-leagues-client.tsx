@@ -51,7 +51,6 @@ export function MyLeaguesPageClient() {
   return (
     <div className="tm-my-shell tm-content-enter">
       <div className="tm-my-settings-desktop">
-        <p className="tm-text-caption">내가 속한 팀이 참가 중인 리그예요.</p>
         {items.length === 0 ? (
           <EmptyState
             illustration={{ name: 'journey-done' }}

@@ -6,6 +6,7 @@ import { formatEntryFee } from '@/lib/date-utils';
 import type { V1AdminTournamentRegistration, V1PlayerEligibilityStatus } from '@/types/api';
 import { PLAYER_ELIGIBILITY_LABEL } from '@/lib/v1-status-labels';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
+import { useScrollEdges } from '@/components/v1-ui/use-scroll-edges';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
 import { FOCUSABLE_SELECTOR } from '@/components/v1-ui/use-modal-a11y';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
@@ -116,32 +117,17 @@ export function formatGenderQuotaError(details: unknown) {
 
 // ── Shared input styles ───────────────────────────────────────────────────
 
-/** Non-background portion of the unified h-[44px] submit button. */
-const submitBtnBaseCls = [
-  'inline-flex items-center justify-center gap-2 h-[44px] px-4 rounded-xl',
-  'whitespace-nowrap',
-  'text-[length:var(--font-size-body-sm)] font-semibold text-white',
-  'transition-colors disabled:opacity-50',
-  'focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2',
-].join(' ');
-
-/** h-[44px] unified submit button (f12) */
-export const submitBtnCls = [
-  submitBtnBaseCls,
-  'bg-blue-500 hover:bg-blue-600',
-].join(' ');
-
 export const inputCls = [
   'h-[44px] px-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)]',
   'placeholder:text-[var(--text-muted)]',
-  'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
   'transition-colors disabled:opacity-50 w-full',
 ].join(' ');
 
 export const textareaCls = [
   'px-3 py-3 text-[length:var(--font-size-input)] bg-[var(--card-surface)] border border-[var(--border)] rounded-xl text-[var(--text-strong)] resize-none',
   'placeholder:text-[var(--text-muted)]',
-  'focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20',
+  'focus:outline-none focus:border-[var(--blue500)] focus:ring-2 focus:ring-[var(--blue500)]/20',
   'transition-colors disabled:opacity-50 w-full',
 ].join(' ');
 
@@ -152,13 +138,15 @@ interface SimpleModalProps {
   title: string;
   onClose: () => void;
   pending?: boolean;
+  size?: 'md' | 'lg';
   children: React.ReactNode;
 }
 
-export function SimpleModal({ open, title, onClose, pending = false, children }: SimpleModalProps) {
+export function SimpleModal({ open, title, onClose, pending = false, size = 'md', children }: SimpleModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<Element | null>(null);
+  const { ref: bodyRef, scrolled } = useScrollEdges<HTMLDivElement>();
 
   useEffect(() => {
     if (!open) {
@@ -212,7 +200,7 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/40 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px]"
       onClick={(e) => { if (e.target === e.currentTarget && !pending) onClose(); }}
     >
       <div
@@ -221,10 +209,13 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
         tabIndex={-1}
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[var(--card-surface)] rounded-2xl overflow-hidden shadow-[var(--shadow-dropdown)] w-full max-w-[480px] flex flex-col max-h-[calc(var(--teameet-visual-viewport-height,100dvh)-2rem)]"
+        className={`bg-[var(--card-surface)] rounded-2xl overflow-hidden shadow-[var(--shadow-dropdown)] w-full ${size === 'lg' ? 'max-w-3xl' : 'max-w-[480px]'} flex flex-col max-h-[calc(var(--teameet-visual-viewport-height,100dvh)-2rem)]`}
       >
-        <div className="flex shrink-0 items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-          <h2 id={titleId} className="text-sm font-bold text-[var(--text-strong)]">
+        <div
+          className="flex shrink-0 items-center justify-between px-5 py-4 border-b"
+          style={{ borderBottomColor: scrolled ? 'var(--border)' : 'transparent' }}
+        >
+          <h2 id={titleId} className="text-[length:var(--font-size-body-sm)] font-bold text-[var(--text-strong)]">
             {title}
           </h2>
           <button
@@ -237,7 +228,7 @@ export function SimpleModal({ open, title, onClose, pending = false, children }:
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
+        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">{children}</div>
       </div>
     </div>
   );

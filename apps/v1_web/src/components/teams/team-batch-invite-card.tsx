@@ -1,10 +1,10 @@
 'use client';
 
 import { Users, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AlertBanner, Card } from '@/components/v1-ui/primitives';
 import { useV1SendTeamInvitationsBatch } from '@/hooks/use-v1-api';
-import { extractErrorMessage } from '@/lib/error-message';
+import { extractErrorMessage, isGloballyHandledError } from '@/lib/error-message';
 import { teamInvitationBatchStatusLabel } from '@/lib/v1-status-labels';
 import type { V1TeamInvitationBatchResult } from '@/types/api';
 
@@ -35,6 +35,14 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
   const [failures, setFailures] = useState<Array<{ recipient: string; label: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const send = useV1SendTeamInvitationsBatch(teamId);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // 안내는 버튼 아래에 생겨 하단 고정 줄에 가려질 수 있다 — 생기면 그 줄 위로 올려 보여 준다.
+  useEffect(() => {
+    if (!error) return;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    errorRef.current?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  }, [error]);
 
   const withAdded = (current: string[], raw: string) => {
     const next = [...current];
@@ -75,7 +83,10 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
           setFailures(retry.map((row) => ({ recipient: row.recipient, label: teamInvitationBatchStatusLabel(row.status) })));
           onToast(batchSummary(result));
         },
-        onError: (err) => setError(extractErrorMessage(err, '초대를 보내지 못했어요. 잠시 후 다시 시도해 주세요.')),
+        // 활동 정보·휴대폰 인증 게이트는 안내 창이 따로 알려 주니, 창을 닫은 뒤 카드에 같은 뜻의 배너를 남기지 않는다.
+        onError: (err) => {
+          if (!isGloballyHandledError(err)) setError(extractErrorMessage(err, '초대를 보내지 못했어요. 잠시 후 다시 시도해 주세요.'));
+        },
       },
     );
   };
@@ -153,7 +164,11 @@ export function TeamBatchInviteCard({ teamId, onToast }: { teamId: string; onToa
       >
         {send.isPending ? '보내는 중' : count > 0 ? `${count}명에게 초대 보내기` : '초대 보내기'}
       </button>
-      {error ? <div style={{ marginTop: 12 }}><AlertBanner message={error} /></div> : null}
+      {error ? (
+        <div ref={errorRef} className="tm-scroll-above-fixed-cta" style={{ marginTop: 12 }}>
+          <AlertBanner message={error} />
+        </div>
+      ) : null}
     </Card>
   );
 }

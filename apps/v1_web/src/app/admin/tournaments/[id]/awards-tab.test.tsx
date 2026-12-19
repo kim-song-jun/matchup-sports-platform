@@ -18,12 +18,16 @@ const award: V1TournamentAward = {
   note: '3골 1어시스트',
 };
 
-const { playerRecordsHolder, awardsHolder, awardSetsHolder } = vi.hoisted(() => ({
+const { playerRecordsHolder, awardsHolder, awardSetsHolder, rosterHolder } = vi.hoisted(() => ({
   awardsHolder: { current: null as V1TournamentAward[] | null },
   awardSetsHolder: { current: [] as { id: string; bracketTrack: 'upper' | 'lower'; prizePool: number | null; prizeSummary: string | null; prizeBreakdown: string | null }[] },
   playerRecordsHolder: {
     current: undefined as undefined | { tournamentId: string; goals: unknown[]; assists: unknown[] },
     error: false,
+  },
+  rosterHolder: {
+    error: false,
+    refetch: vi.fn(),
   },
 }));
 const awardSetsQueryEnabled = vi.hoisted(() => vi.fn());
@@ -32,8 +36,10 @@ vi.mock('@/hooks/use-v1-api', () => ({
     data: { items: [{ id: 'reg-1', status: 'confirmed', teamId: 'team-1', teamName: 'A팀' }] },
   }),
   useV1AdminTournamentPlayers: () => ({
-    data: { players: [{ id: 'player-1', userId: 'user-player-1', realName: '김선수', nickname: '골잡이' }] },
+    data: rosterHolder.error ? undefined : { players: [{ id: 'player-1', userId: 'user-player-1', realName: '김선수', nickname: '골잡이' }] },
     isFetching: false,
+    isError: rosterHolder.error,
+    refetch: rosterHolder.refetch,
   }),
   useV1AdminTournamentAwards: () => ({ data: awardsHolder.current ?? [award] }),
   useV1AdminTournamentAwardSets: (_tournamentId: string, enabled = true) => { awardSetsQueryEnabled(enabled); return { data: awardSetsHolder.current, isPending: false, isError: false, refetch: vi.fn() }; },
@@ -169,17 +175,14 @@ describe('AwardsTab permissions', () => {
     render(<AwardsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
     expect(awardSetsQueryEnabled).toHaveBeenCalledWith(false);
     expect(screen.queryByRole('region', { name: '팀 시상 안내' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('수상 범위')).toHaveValue('overall');
-    expect(screen.queryByRole('option', { name: '상위 결선' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('수상 범위')).not.toBeInTheDocument();
   });
 
   it('preserves a loaded personal award scope when the editor has no split-scope permission', async () => {
     awardsHolder.current = [{ ...award, bracketTrack: 'upper' }];
     const user = userEvent.setup();
     render(<AwardsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
-    const scope = screen.getByLabelText('수상 범위');
-    expect(scope).toHaveValue('upper');
-    expect(scope).toBeDisabled();
+    expect(screen.queryByLabelText('수상 범위')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '어워드 저장' }));
     expect(setAwardsMutate).toHaveBeenCalledWith(
@@ -267,24 +270,54 @@ describe('AwardsTab 추천 근거 chip (STATS-3)', () => {
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
   });
 
-  it('chip을 탭하면 이름·계정·팀이 미리 채워진 수상 항목이 추가된다', async () => {
+  it('chip을 탭하면 이름·계정·팀이 미리 채워진 수상 항목이 추가되고 chip이 추가됨/비활성으로 바뀐다', async () => {
     const user = userEvent.setup();
     render(<AwardsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: /득점 상위 1위 김득점 7골/ }));
+    const chip = screen.getByRole('button', { name: /득점 상위 1위 김득점 7골/ });
+    await user.click(chip);
     expect(screen.getByDisplayValue('득점왕')).toBeInTheDocument();
     // chip 자체 + 새 행의 수상자 picker 값 — 두 곳에 나타나야 채움이 증명된다.
     expect(screen.getAllByText('김득점')).toHaveLength(2);
+    expect(chip).toBeDisabled();
+    expect(within(chip).getByText('추가됨')).toBeInTheDocument();
+
+    // 이미 추가된 chip을 다시 클릭해도 중복 행이 생기지 않는다.
+    await user.click(chip);
+    expect(screen.getAllByDisplayValue('득점왕')).toHaveLength(1);
   });
 
-  it('계정 미연결 후보 chip은 이름·팀만 채운다 — 계정 없인 저장 검증에 걸린다', async () => {
+  it('계정 미연결 후보 chip은 인라인 경고를 보이고 저장 실패 시 행을 강조한다', async () => {
     const user = userEvent.setup();
     render(<AwardsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
 
     await user.click(screen.getByRole('button', { name: /도움 상위 1위 박도움 4도움/ }));
     expect(screen.getByDisplayValue('도움왕')).toBeInTheDocument();
+    expect(screen.getByText('계정이 연결되지 않은 기록이에요 — 명단에서 선수를 다시 선택해 주세요')).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: '어워드 저장' }));
     expect(setAwardsMutate).not.toHaveBeenCalled();
+    expect(screen.getByText('어워드명 · 소속 팀 · 계정이 연결된 수상자를 모두 입력해 주세요.')).toBeInTheDocument();
+  });
+
+  it('선수 명단 조회 실패 시 AwardRow 안에 오류와 다시 시도 버튼을 표시한다', async () => {
+    rosterHolder.error = true;
+    const user = userEvent.setup();
+    render(<AwardsTab tournamentId="tournament-1" canWrite showToast={vi.fn()} />);
+
+    expect(screen.getByText('선수 명단을 불러오지 못했어요.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '다시 시도' }));
+    expect(rosterHolder.refetch).toHaveBeenCalledTimes(1);
+    rosterHolder.error = false;
+  });
+
+  it('결선 시상(awardSetDrafts)을 수정하면 저장하지 않은 변경사항 상태에 반영된다', async () => {
+    const user = userEvent.setup();
+    render(<AwardsTab tournamentId="tournament-1" canWrite allowSplitAwards showToast={vi.fn()} />);
+
+    expect(screen.queryByText('저장하지 않은 변경사항이 있어요.')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('총상금'), '500000');
+    expect(screen.getByText('저장하지 않은 변경사항이 있어요.')).toBeInTheDocument();
   });
 
   it('동점이면 공동 순위로 표시하고, 같은 순위 선수를 3명에서 자르지 않는다', () => {
@@ -372,4 +405,26 @@ it('세 번째 이름을 가진 토너먼트의 팀 시상을 저장하고 개�
   expect(setAwardSetsMutate).toHaveBeenCalledWith([{ bracketTrack: '프렌즈', prizePool: 30000, prizeSummary: null, prizeBreakdown: null }], expect.any(Object));
   await user.selectOptions(screen.getByLabelText('수상 범위'), '챌린지');
   expect(screen.getByLabelText('수상 범위')).toHaveValue('챌린지');
+});
+
+describe('AwardsTab 안내 문구', () => {
+  beforeEach(() => { vi.clearAllMocks(); awardsHolder.current = []; awardSetsHolder.current = []; });
+  afterEach(() => { awardsHolder.current = null; });
+
+  it('다른 곳으로 가야 하는 경우와 보이는 곳만 말하고, 칸 제목·버튼이 하는 말은 되풀이하지 않는다', () => {
+    const { container } = render(<AwardsTab tournamentId="tournament-1" canWrite allowSplitAwards showToast={vi.fn()} />);
+
+    expect(container.textContent).toContain('대회 전체 시상은 「대회 정보」에서 정해요.');
+    expect(screen.getByRole('link', { name: '대회 정보' })).toHaveAttribute('href', '/admin/tournaments/tournament-1/info?edit=public');
+    expect(screen.getByText('시상·리뷰 화면에 보여요.')).toBeInTheDocument();
+    for (const gone of ['여기에서 저장해요', '개인 수상자를 입력하세요', '필요한 어워드만 항목 추가로']) {
+      expect(container.textContent).not.toContain(gone);
+    }
+  });
+
+  it('조회 전용 권한의 빈 상태는 등록된 내역이 없다고만 말한다', () => {
+    render(<AwardsTab tournamentId="tournament-1" canWrite={false} showToast={vi.fn()} />);
+
+    expect(screen.getByText('아직 등록된 시상 내역이 없어요.')).toBeInTheDocument();
+  });
 });

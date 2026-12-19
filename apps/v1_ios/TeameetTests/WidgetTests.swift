@@ -27,12 +27,6 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(WidgetFormat.minuteMark(12 * 60000 + 59000), "12'")
         XCTAssertEqual(WidgetFormat.restFor(now - 8 * 60000 - 5000, now: now), "8분째 휴식")
     }
-    func testScorersAndroidValues() {
-        XCTAssertEqual(WidgetFormat.scorerLine(.init(side: "MINE", name: "김OO", minute: 5)), "김OO 5'")
-        XCTAssertEqual(WidgetFormat.scorerLine(.init(side: "OPPONENT", name: nil, minute: 17)), "득점 17'")
-        XCTAssertEqual(WidgetFormat.scorerLine(.init(side: "OPPONENT", name: "최OO", minute: 3, ownGoal: true)), "최OO (자책) 3'")
-        XCTAssertEqual(WidgetFormat.scorerLine(.init(side: "OPPONENT", name: nil, minute: nil)), "득점")
-    }
     func testPriorityAndroidValues() {
         let p = WidgetModel.Schedule(scheduleId: "p", startAt: now + 3 * 3600000, canRespond: true)
         let s = WidgetModel.Schedule(scheduleId: "s", startAt: now + 4 * 3600000)
@@ -53,7 +47,7 @@ final class WidgetTests: XCTestCase {
         XCTAssertNil(WidgetPlan.of(.init(schedules: [schedules[0]]), now: now).tomorrow)
     }
     func testNullPrivacyAndSparseAndroidValues() throws {
-        let m = try WidgetModel.parse(Data(#"{"data":{"live":[{"gameId":"g","teamName":"a","state":"LIVE","score":null,"scorers":[]}],"pending":[{}],"schedules":null}}"#.utf8))
+        let m = try WidgetModel.parse(Data(#"{"data":{"live":[{"gameId":"g","teamName":"a","state":"LIVE","score":null}],"pending":[{}],"schedules":null}}"#.utf8))
         XCTAssertNil(m.live[0].score)
         XCTAssertEqual(m.pending[0].startAt, -1)
         XCTAssertFalse(m.pending[0].canRespond)
@@ -120,7 +114,10 @@ final class WidgetFollowupTests: XCTestCase {
         let model = WidgetModel(generatedAt: now, live: [game], pending: [.init(title: "팀 훈련", canRespond: true)])
         let plan = WidgetPresentation.plan(model, updatedAt: now, now: now)
         XCTAssertEqual(plan.kind, .live)
-        XCTAssertEqual(WidgetPresentation.inline(plan, now: now), "● LIVE 한강 —:— 마포")
+        XCTAssertEqual(WidgetPresentation.inline(plan, now: now), "● 한강 —:— 마포")
+        var waiting = model
+        waiting.live = []
+        XCTAssertEqual(WidgetPresentation.inline(WidgetPresentation.plan(waiting, updatedAt: now, now: now), now: now), "응답 대기 1건 · 팀 훈련")
         var ended = model
         ended.live[0].state = "ENDED"
         XCTAssertEqual(WidgetPresentation.liveStatus(ended.live[0]), "종료")
@@ -128,5 +125,18 @@ final class WidgetFollowupTests: XCTestCase {
         ended.live[0].period = .init(phase: "HALFTIME")
         ended.live[0].state = "LIVE"
         XCTAssertEqual(WidgetPresentation.liveStatus(ended.live[0]), "하프타임")
+    }
+    func testStorageFailureIsDistinguishedFromBadResponse() {
+        XCTAssertNotEqual(WidgetFailure.storage("앱 그룹 폴더").localizedDescription, WidgetFailure.invalidResponse.localizedDescription)
+        XCTAssertTrue(WidgetFailure.storage("저장 확인").localizedDescription.contains("저장 확인"))
+    }
+}
+
+final class WidgetStatsTests: XCTestCase {
+    func testStatsParseAndDefaultToNilWhenAbsent() throws {
+        let m = try WidgetModel.parse(Data(#"{"data":{"live":[{"gameId":"g","teamName":"a","state":"LIVE","stats":{"fouls":{"mine":3,"opponent":4},"yellow":{"mine":1,"opponent":0},"red":{"mine":0,"opponent":2}}},{"gameId":"h","teamName":"b"}]}}"#.utf8))
+        XCTAssertEqual(m.live[0].stats?.fouls, .init(mine: 3, opponent: 4))
+        XCTAssertEqual(m.live[0].stats?.red.opponent, 2)
+        XCTAssertNil(m.live[1].stats)
     }
 }

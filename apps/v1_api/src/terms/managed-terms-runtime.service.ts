@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, V1ManagedTermsContext } from '@prisma/client';
+import { MARKETING_TERMS_POLICY_CODE } from '../marketing-consent/marketing-consent-policy';
 import { PrismaService } from '../prisma/prisma.service';
 
 type ConsentWriter = Pick<Prisma.TransactionClient, 'v1ManagedTermsConsentEvent'>;
@@ -70,6 +71,8 @@ export class ManagedTermsRuntimeService {
         content: document.content,
         changeSummary: document.changeSummary,
         requirement: placement.requirement,
+        // Signup-only marketing consent item: existing members change it in notification settings, never in renewal.
+        marketingConsent: context === 'signup' && policy.code === MARKETING_TERMS_POLICY_CODE,
         displayOrder: placement.displayOrder,
         requiresReconsent: document.requiresReconsent,
         enforcementAt: document.enforcementAt?.toISOString() ?? null,
@@ -114,9 +117,23 @@ export class ManagedTermsRuntimeService {
     };
   }
 
-  async assertSignupAcceptances(documentIds: string[], userId?: string) {
+  /**
+   * `renewal` is the existing-member path: the marketing item is not offered there, so submitting it is
+   * rejected and no decision is recorded for it.
+   */
+  async assertSignupAcceptances(documentIds: string[], userId?: string, options: { renewal?: boolean } = {}) {
     const uniqueIds = [...new Set(documentIds)];
-    const current = await this.currentSignupTerms(userId);
+    const signupTerms = await this.currentSignupTerms(userId);
+    const marketingItem = signupTerms.items.find((item) => item.marketingConsent) ?? null;
+    if (options.renewal && marketingItem && uniqueIds.includes(marketingItem.documentId)) {
+      throw new BadRequestException({
+        code: 'MARKETING_CONSENT_SETTINGS_ONLY',
+        message: '광고성 정보 수신은 알림 설정에서 바꿀 수 있어요.',
+      });
+    }
+    const current = options.renewal
+      ? { ...signupTerms, items: signupTerms.items.filter((item) => !item.marketingConsent) }
+      : signupTerms;
     if (!current.ready) {
       throw new ConflictException({
         code: 'TERMS_NOT_READY',
@@ -155,11 +172,15 @@ export class ManagedTermsRuntimeService {
             && !uniqueIds.includes(item.documentId),
         )
         .map((item) => item.documentId),
+      acceptedMarketingDocumentId:
+        !options.renewal && marketingItem && uniqueIds.includes(marketingItem.documentId)
+          ? marketingItem.documentId
+          : null,
     };
   }
 
   async acceptSignupTerms(userId: string, documentIds: string[]) {
-    const decisions = await this.assertSignupAcceptances(documentIds, userId);
+    const decisions = await this.assertSignupAcceptances(documentIds, userId, { renewal: true });
     await this.recordSignupDecisions(this.prisma, userId, decisions);
     return this.currentSignupTerms(userId);
   }

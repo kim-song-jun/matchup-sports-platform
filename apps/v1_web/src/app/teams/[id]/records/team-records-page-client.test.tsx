@@ -143,6 +143,24 @@ describe('TeamRecordsPageClient', () => {
     expect(screen.getByRole('link', { name: '뒤로가기' })).toHaveAttribute('href', '/teams/team-1');
   });
 
+  it('팀이 기록 공개를 껐고 팀원이 아니면(TEAM_RECORDS_HIDDEN) 오류 대신 팀원 전용 안내를 보인다', () => {
+    mocks.usePublicTeamRecords.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      error: Object.assign(new Error('forbidden'), { code: 'TEAM_RECORDS_HIDDEN' }),
+      refetch: vi.fn(),
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+    });
+
+    render(<TeamRecordsPageClient teamId="team-1" />);
+
+    expect(screen.getByText('기록은 팀원에게만 공개돼요')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /다시 시도/ })).toBeNull();
+  });
+
   it('names which team these records belong to so a deep-linked visitor can tell', () => {
     mocks.usePublicTeamRecords.mockReturnValue(loaded('강남 러닝 크루'));
 

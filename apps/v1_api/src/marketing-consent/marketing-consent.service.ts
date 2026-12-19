@@ -142,7 +142,7 @@ export class MarketingConsentService {
       // Serialises two taps on the toggle so each change is recorded exactly once.
       await tx.$queryRaw`SELECT id FROM v1_notification_preferences WHERE user_id = ${user.id} FOR UPDATE`;
       const current = await tx.v1NotificationPreference.findUniqueOrThrow({ where: { userId: user.id } });
-      const unchanged = enabled ? hasMarketingConsent(current) : !current.marketingEnabled;
+      const unchanged = enabled === hasMarketingConsent(current);
       if (unchanged) return { preference: current, notice: null };
       const pending = await applyMarketingConsentChange(tx, this.notifications, {
         userId: user.id,

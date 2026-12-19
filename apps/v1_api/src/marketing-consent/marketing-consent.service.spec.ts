@@ -158,6 +158,17 @@ describe('MarketingConsentService (settings toggle)', () => {
     expect(store.state.preference).toMatchObject({ marketingConsentedAt: AT });
   });
 
+  it('turning off a flag that never had a consent record is a repeat: nothing is recorded', async () => {
+    const store = createStore({ marketingEnabled: true, marketingConsentedAt: null });
+
+    const result = await serviceFor(store).update(activeUser, false);
+
+    expect(store.state.events).toEqual([]);
+    expect(store.state.notices).toEqual([]);
+    expect(store.notifications.deliverCreated).not.toHaveBeenCalled();
+    expect(result.marketingEnabled).toBe(false);
+  });
+
   it('reports a flag set without a consent record as off', () => {
     expect(toMarketingConsentState({ marketingEnabled: true, marketingConsentedAt: null, marketingConsentSource: null }))
       .toEqual({ marketingEnabled: false, consentedAt: null, source: null, nextReconfirmDueAt: null });

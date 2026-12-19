@@ -380,8 +380,7 @@ Admin team-match list also accepts optional `kind=friendly|league|tournament`; D
 ## 수동 푸시 발송과 이력
 
 정본: `admin/admin-ops.controller.ts`, `admin/admin-ops.service.ts`,
-`admin/admin-push-history.service.ts`, `admin/dto/admin-push-*.dto.ts`,
-`web/src/hooks/use-admin-push-history.ts` 및 `types/admin-push-history.ts`.
+`admin/admin-push-history.service.ts`, `admin/dto/admin-push-*.dto.ts`.
 
 | Method | Path (`/api/v1` prefix) | 권한 | 계약 |
 |---|---|---|---|
@@ -421,7 +420,7 @@ Admin team-match list also accepts optional `kind=friendly|league|tournament`; D
 - 과거 push 집계는 미보관이면 `null`; 현재 기기 상태나 만료/삭제 가능한 멱등 레코드로 과거 통계를 추정하지 않는다.
 - 자동 경기·채팅 알림과 APNs 직접 발송은 수동 감사 이력 범위가 아니다.
 
-UI는 `/admin/ops/push-send`의 발송하기/발송 이력 탭이다. 발송 대상은 특정 유저·전체 회원·대회·리그 참가팀이고, 단체 발송은 확인창에 대상·성별·예상 인원을 보여 준다(인원을 못 불러오면 발송 버튼을 막는다). support는 이력만 열고 발송 탭은 비활성화한다.
+웹은 이 endpoint 를 부르지 않는다. `/admin/ops/push-send` 는 발송 캠페인 보드이고, 이 이력은 보드의 「발송됨」 칸에 `source:'legacy'` 항목으로 나온다(`/admin/push-campaigns`).
 미리보기는 inert 텍스트이며 발송·경로 이동을 실행하지 않는다. 이동 경로는 상세에 텍스트로만 표시한다.
 MSW의 `[샘플]` 이력은 전용 fixture이며 실제 발송 완료처럼 생성하지 않는다.
 

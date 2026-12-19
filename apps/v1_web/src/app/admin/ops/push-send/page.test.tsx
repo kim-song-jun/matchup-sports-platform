@@ -1,34 +1,473 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { adminPushCampaignDetailFixture, adminPushCampaignFixture, adminPushCampaignLegacyFixture } from '@/test/msw/admin-push-campaign-handlers';
+import type { PushCampaignDetail, PushCampaignItem, PushCampaignListItem, PushCampaignStatus, PushCampaignSummary } from '@/types/admin-push-campaign';
 import AdminPushSendPage from './page';
 
-const state = vi.hoisted(() => ({ role: 'ops' as 'ops' | 'support' }));
-vi.mock('@/hooks/use-v1-api', () => ({ useV1AdminMe: () => ({ data: { adminRole: state.role } }) }));
-vi.mock('@/components/admin/push-send-form', () => ({ PushSendForm: () => <input aria-label="입력 중인 제목" /> }));
-vi.mock('@/components/admin/push-history-view', () => ({ PushHistoryView: () => <p>발송 이력 목록</p> }));
+vi.mock('@/lib/client-error-reporter', () => ({ reportClientError: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname: () => '/admin/ops/push-send', useRouter: () => ({ push: vi.fn() }) }));
 
-describe('Admin push tabs', () => {
-  beforeEach(() => { state.role = 'ops'; });
-  it('switches tabs by keyboard and preserves the unsent form draft', async () => {
-    const user = userEvent.setup(); render(<AdminPushSendPage />);
-    await user.type(screen.getByLabelText('입력 중인 제목'), '아직 발송하지 않은 내용');
-    const send = screen.getByRole('tab', { name: '발송하기' }); send.focus();
-    fireEvent.keyDown(send, { key: 'ArrowRight' });
-    expect(screen.getByRole('tab', { name: '발송 이력' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('발송 이력 목록')).toBeInTheDocument();
-    await user.click(send);
-    expect(screen.getByLabelText('입력 중인 제목')).toHaveValue('아직 발송하지 않은 내용');
+const server = setupServer();
+const api = '*/api/v1';
+const at = (kst: string) => new Date(`${kst}+09:00`);
+const NOON = at('2026-12-19T12:00:00');
+const NIGHT = at('2026-12-19T23:30:00');
+
+const ok = (data: unknown) => HttpResponse.json({ status: 'success', data, timestamp: '2026-12-19T03:00:00.000Z' });
+const fail = (statusCode: number, code: string, details?: unknown) =>
+  HttpResponse.json({ status: 'error', statusCode, code, message: '서버 원문', details, timestamp: '2026-12-19T03:00:00.000Z' }, { status: statusCode });
+
+const campaign = (patch: Partial<PushCampaignItem>): PushCampaignItem => ({ ...adminPushCampaignFixture, ...patch });
+const detailOf = (patch: Partial<PushCampaignDetail>): PushCampaignDetail => ({ ...adminPushCampaignDetailFixture, ...patch });
+const viewerFlags = (patch: Partial<PushCampaignDetail['viewer']>) => ({ ...adminPushCampaignDetailFixture.viewer, ...patch });
+
+interface Backend {
+  role?: 'owner' | 'ops' | 'support';
+  lists?: Partial<Record<PushCampaignStatus, PushCampaignListItem[]>>;
+  /** Pending ids the server says this admin can approve (the `scope=approval` list). */
+  approvable?: string[];
+  summary?: Partial<PushCampaignSummary>;
+  details?: PushCampaignDetail[];
+  approveReplies?: Array<() => Response>;
+  submitReply?: (detail: PushCampaignDetail) => PushCampaignDetail;
+}
+
+function useBackend(backend: Backend = {}) {
+  const seen = { lists: [] as string[], approve: [] as Array<Record<string, unknown>>, create: [] as Array<Record<string, unknown>>, submit: [] as Array<Record<string, unknown>>, preview: [] as Array<Record<string, unknown>> };
+  const approveReplies = [...(backend.approveReplies ?? [])];
+  const details = backend.details ?? [];
+  const created = detailOf({ id: 'created-1', status: 'draft', version: 1, title: '새 발송' });
+  server.use(
+    http.get(`${api}/admin/me`, () => ok({ userId: 'u-1', adminUserId: 'a-1', adminRole: backend.role ?? 'owner', status: 'active', capabilities: [], lastActiveAt: null })),
+    http.get(`${api}/master/sports`, () => ok([{ id: 's1', name: '축구', levels: [] }])),
+    http.get(`${api}/master/regions`, () => ok([{ id: 'r1', name: '서울', parentId: null }])),
+    http.get(`${api}/admin/users`, () => ok({ items: [{ userId: 'user-9', nickname: '민수', displayName: null, email: 'minsu@example.com' }], pageInfo: { hasNextPage: false, nextCursor: null } })),
+    http.get(`${api}/admin/push-campaigns/summary`, () => ok({ draft: 0, pendingApproval: 0, scheduled: 0, sending: 0, sentLast7Days: 0, awaitingMyApproval: backend.approvable?.length ?? 0, adTemplateApproved: true, ...backend.summary })),
+    http.get(`${api}/admin/push-campaigns/:id/audience`, () => ok({ audience: 24, noticeOff: 2, recipients: 22 })),
+    http.post(`${api}/admin/push-campaigns/preview`, async ({ request }) => {
+      seen.preview.push(await request.json() as Record<string, unknown>);
+      return ok({ audience: 24, noticeOff: 2, recipients: 22 });
+    }),
+    http.post(`${api}/admin/push-campaigns/:id/approve`, async ({ request }) => {
+      seen.approve.push(await request.json() as Record<string, unknown>);
+      return (approveReplies.shift() ?? (() => ok(detailOf({ status: 'scheduled' }))))();
+    }),
+    http.post(`${api}/admin/push-campaigns/:id/submit`, async ({ request }) => {
+      const body = await request.json() as Record<string, unknown>;
+      seen.submit.push(body);
+      return ok((backend.submitReply ?? ((detail) => detail))(detailOf({ id: 'created-1', status: 'sending', version: 2 })));
+    }),
+    http.post(`${api}/admin/push-campaigns`, async ({ request }) => {
+      seen.create.push(await request.json() as Record<string, unknown>);
+      return ok(created);
+    }),
+    http.get(`${api}/admin/push-campaigns/:id`, ({ params }) => {
+      const found = details.find((item) => item.id === params.id);
+      return found ? ok(found) : fail(404, 'CAMPAIGN_NOT_FOUND');
+    }),
+    http.get(`${api}/admin/push-campaigns`, ({ request }) => {
+      const url = new URL(request.url);
+      const status = (url.searchParams.get('status') ?? '') as PushCampaignStatus;
+      const scope = url.searchParams.get('scope');
+      seen.lists.push(`${status}${scope ? `:${scope}` : ''}`);
+      let items = backend.lists?.[status] ?? [];
+      if (scope === 'approval') items = items.filter((item) => backend.approvable?.includes(item.id));
+      return ok({ items, pageInfo: { hasNextPage: false, nextCursor: null } });
+    }),
+  );
+  return seen;
+}
+
+function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const user = userEvent.setup();
+  render(<QueryClientProvider client={queryClient}><AdminPushSendPage /></QueryClientProvider>);
+  return user;
+}
+
+const lane = (name: string) => within(screen.getByRole('region', { name }));
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+afterAll(() => server.close());
+beforeEach(() => {
+  __resetOverlayHistoryForTests();
+  vi.stubEnv('NEXT_PUBLIC_API_URL', 'http://localhost/api/v1');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOON);
+});
+afterEach(() => {
+  cleanup();
+  __resetOverlayHistoryForTests();
+  server.resetHandlers();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+describe('campaign board lanes', () => {
+  const rows = {
+    draft: campaign({ id: 'c-draft', status: 'draft', title: '초안 공지' }),
+    pending: campaign({ id: 'c-pending', status: 'pending_approval', title: '승인대기 공지' }),
+    scheduled: campaign({ id: 'c-scheduled', status: 'scheduled', title: '예약 공지', scheduledAt: at('2026-12-20T09:00:00').toISOString(), nightDeferred: true }),
+    sending: campaign({ id: 'c-sending', status: 'sending', title: '발송중 공지' }),
+    sent: campaign({ id: 'c-sent', status: 'sent', title: '발송완료 공지', sentAt: at('2026-12-18T10:00:00').toISOString(), recipients: 200, opened: 150 }),
+    rejected: campaign({ id: 'c-rejected', status: 'rejected', title: '반려된 공지' }),
+  };
+
+  it('puts each status in its own lane, with scheduled and sending sharing one', async () => {
+    useBackend({
+      lists: { draft: [rows.draft], pending_approval: [rows.pending], scheduled: [rows.scheduled], sending: [rows.sending], sent: [rows.sent, adminPushCampaignLegacyFixture], rejected: [rows.rejected] },
+    });
+    renderPage();
+
+    expect(await lane('초안').findByText('초안 공지')).toBeInTheDocument();
+    expect(await lane('승인 대기').findByText('승인대기 공지')).toBeInTheDocument();
+    expect(await lane('예약됨').findByText('예약 공지')).toBeInTheDocument();
+    expect(lane('예약됨').getByText('발송중 공지')).toBeInTheDocument();
+    expect(await lane('발송됨').findByText('발송완료 공지')).toBeInTheDocument();
+    expect(lane('발송됨').getByText('[샘플] 경기 안내')).toBeInTheDocument();
+
+    // Nothing leaks across lanes — a rejected send is in none of the four until the last lane is switched.
+    const titles = ['초안 공지', '승인대기 공지', '예약 공지', '발송중 공지', '발송완료 공지', '[샘플] 경기 안내'];
+    const expected = { 초안: ['초안 공지'], '승인 대기': ['승인대기 공지'], 예약됨: ['예약 공지', '발송중 공지'], 발송됨: ['발송완료 공지', '[샘플] 경기 안내'] };
+    for (const [name, mine] of Object.entries(expected)) {
+      for (const title of titles.filter((candidate) => !mine.includes(candidate))) {
+        expect(lane(name).queryByText(title), `${title} must not be in ${name}`).toBeNull();
+      }
+    }
+    expect(screen.queryByText('반려된 공지')).toBeNull();
   });
-  it('제목이 말하는 내용을 되풀이하는 소개 문장을 두지 않는다', () => {
-    render(<AdminPushSendPage />);
-    expect(screen.getByRole('heading', { name: '푸시 발송' })).toBeInTheDocument();
-    expect(screen.queryByText(/발송 이력과 표시 내용을 확인해요/)).not.toBeInTheDocument();
+
+  it('shows the night-deferred mark and the open rate on the cards', async () => {
+    useBackend({ lists: { scheduled: [rows.scheduled], sent: [rows.sent, campaign({ id: 'c-old', status: 'sent', title: '열람 기록 없는 발송', recipients: 40, opened: null, sentAt: at('2026-12-17T10:00:00').toISOString() })] } });
+    renderPage();
+
+    expect(await lane('예약됨').findByText('12/20 (일) 09:00 · 야간이라 미룸')).toBeInTheDocument();
+    expect(await lane('발송됨').findByText('200건 · 열람 150명 (75%)')).toBeInTheDocument();
+    expect(lane('발송됨').getByText('40건 · 열람 기록 없음')).toBeInTheDocument();
   });
-  it('opens history for support without exposing a send form', () => {
-    state.role = 'support'; render(<AdminPushSendPage />);
-    expect(screen.getByRole('tab', { name: '발송하기' })).toBeDisabled();
-    expect(screen.getByRole('tab', { name: '발송 이력' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByLabelText('입력 중인 제목')).not.toBeInTheDocument();
+
+  it('reaches rejected sends by switching the last lane, and asks the server for that status', async () => {
+    const seen = useBackend({ lists: { rejected: [rows.rejected], sent: [rows.sent] } });
+    const user = renderPage();
+    await lane('발송됨').findByText('발송완료 공지');
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '마지막 칸에서 볼 상태' }), 'rejected');
+
+    expect(await lane('반려').findByText('반려된 공지')).toBeInTheDocument();
+    expect(lane('반려').queryByText('발송완료 공지')).toBeNull();
+    expect(seen.lists).toContain('rejected');
+  });
+
+  it('marks only the pending sends the server says this admin can approve, and narrows the board to them on request', async () => {
+    const mine = campaign({ id: 'c-mine', status: 'pending_approval', title: '내가 승인할 공지' });
+    const theirs = campaign({ id: 'c-theirs', status: 'pending_approval', title: '남이 승인할 공지' });
+    const seen = useBackend({ lists: { pending_approval: [mine, theirs], draft: [rows.draft] }, approvable: ['c-mine'] });
+    const user = renderPage();
+
+    const mineCard = (await lane('승인 대기').findByText('내가 승인할 공지')).closest('li') as HTMLElement;
+    const theirsCard = lane('승인 대기').getByText('남이 승인할 공지').closest('li') as HTMLElement;
+    await waitFor(() => expect(within(mineCard).getByText('내 승인 필요')).toBeInTheDocument());
+    expect(within(theirsCard).queryByText('내 승인 필요')).toBeNull();
+
+    await user.click(await screen.findByRole('radio', { name: '내가 승인할 것 1' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '초안' })).toBeNull());
+    expect(lane('승인 대기').queryByText('남이 승인할 공지')).toBeNull();
+    expect(seen.lists).toContain('pending_approval:approval');
+  });
+
+  it('hides the compose button from support, who can still read the board', async () => {
+    useBackend({ role: 'support', lists: { draft: [rows.draft] } });
+    renderPage();
+
+    expect(await lane('초안').findByText('초안 공지')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /새 발송/ })).toBeNull();
+  });
+});
+
+describe('approving', () => {
+  const pending = detailOf({ id: 'c-pending', status: 'pending_approval', version: 3, title: '승인대기 공지', viewer: viewerFlags({ canApprove: true }) });
+  const pendingItem = campaign({ id: 'c-pending', status: 'pending_approval', title: '승인대기 공지' });
+
+  async function openCard(user: ReturnType<typeof userEvent.setup>, title: string) {
+    await user.click((await lane('승인 대기').findByText(title)).closest('button') as HTMLElement);
+    return within(await screen.findByRole('dialog', { name: '발송 상세' }));
+  }
+
+  it('offers approve and reject only when the server says the viewer can approve', async () => {
+    const others = detailOf({ id: 'c-others', status: 'pending_approval', title: '내가 쓴 공지', viewer: viewerFlags({ canApprove: false, canCancel: true }) });
+    useBackend({
+      lists: { pending_approval: [pendingItem, campaign({ id: 'c-others', status: 'pending_approval', title: '내가 쓴 공지' })] },
+      details: [pending, others],
+    });
+    const user = renderPage();
+
+    const asApprover = await openCard(user, '승인대기 공지');
+    expect(await asApprover.findByRole('button', { name: '승인하고 보내기' })).toBeInTheDocument();
+    expect(asApprover.getByRole('button', { name: '반려' })).toBeInTheDocument();
+    await user.click(asApprover.getByRole('button', { name: '닫기' }));
+
+    const asAuthor = await openCard(user, '내가 쓴 공지');
+    expect(await asAuthor.findByRole('button', { name: '발송 취소' })).toBeInTheDocument();
+    expect(asAuthor.queryByRole('button', { name: '승인하고 보내기' })).toBeNull();
+    expect(asAuthor.queryByRole('button', { name: '반려' })).toBeNull();
+  });
+
+  it('shows a freshly counted audience and when it will go out, then approves with the version it saw', async () => {
+    const seen = useBackend({ lists: { pending_approval: [pendingItem] }, details: [pending] });
+    const user = renderPage();
+    const panel = await openCard(user, '승인대기 공지');
+
+    expect(await panel.findByText('22명 (방금 다시 셌어요)')).toBeInTheDocument();
+    await user.click(panel.getByRole('button', { name: '승인하고 보내기' }));
+    const confirm = within(await screen.findByRole('dialog', { name: '승인하고 보낼까요?' }));
+    expect(confirm.getByText('바로 보내요.')).toBeInTheDocument();
+    await user.click(confirm.getByRole('button', { name: '승인하고 보내기' }));
+
+    await waitFor(() => expect(seen.approve).toEqual([{ expectedVersion: 3 }]));
+  });
+
+  it('tells the approver an approval at night goes out at the next 09:00', async () => {
+    vi.setSystemTime(NIGHT);
+    useBackend({ lists: { pending_approval: [pendingItem] }, details: [pending] });
+    const user = renderPage();
+    const panel = await openCard(user, '승인대기 공지');
+
+    await user.click(await panel.findByRole('button', { name: '승인하고 보내기' }));
+    expect(await screen.findByText('지금은 야간이라 12/20 (일) 09:00에 보내요.')).toBeInTheDocument();
+  });
+
+  it('asks whether to send now or reschedule when the planned time has passed, and sends the chosen answer', async () => {
+    const seen = useBackend({
+      lists: { pending_approval: [pendingItem] },
+      details: [pending],
+      approveReplies: [
+        () => fail(409, 'CAMPAIGN_SEND_TIME_PASSED', { scheduledAt: at('2026-12-19T09:00:00').toISOString() }),
+        () => ok(detailOf({ status: 'scheduled' })),
+      ],
+    });
+    const user = renderPage();
+    const panel = await openCard(user, '승인대기 공지');
+    await user.click(await panel.findByRole('button', { name: '승인하고 보내기' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '승인하고 보낼까요?' })).getByRole('button', { name: '승인하고 보내기' }));
+
+    const late = within(await screen.findByRole('dialog', { name: '보내기로 한 시각이 지났어요' }));
+    expect(late.getByText('12/19 (토) 09:00에 보내기로 했어요.')).toBeInTheDocument();
+    await user.click(late.getByRole('radio', { name: '지금 보내기' }));
+    await user.click(late.getByRole('button', { name: '지금 보내기' }));
+
+    await waitFor(() => expect(seen.approve).toEqual([{ expectedVersion: 3 }, { expectedVersion: 3, lateSend: 'now' }]));
+  });
+
+  it('reschedules to the picked time and refuses a night time before sending anything', async () => {
+    const seen = useBackend({
+      lists: { pending_approval: [pendingItem] },
+      details: [pending],
+      approveReplies: [() => fail(409, 'CAMPAIGN_SEND_TIME_PASSED', { scheduledAt: at('2026-12-19T09:00:00').toISOString() }), () => ok(detailOf({ status: 'scheduled' }))],
+    });
+    const user = renderPage();
+    const panel = await openCard(user, '승인대기 공지');
+    await user.click(await panel.findByRole('button', { name: '승인하고 보내기' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '승인하고 보낼까요?' })).getByRole('button', { name: '승인하고 보내기' }));
+    const late = within(await screen.findByRole('dialog', { name: '보내기로 한 시각이 지났어요' }));
+
+    await user.click(late.getByRole('radio', { name: '다시 예약' }));
+    const input = late.getByLabelText(/새로 보낼 시각/);
+    await user.clear(input);
+    await user.type(input, '2026-12-20T22:00');
+    expect(late.getByRole('alert')).toHaveTextContent('9시~21시');
+    expect(late.getByRole('button', { name: '다시 예약하기' })).toBeDisabled();
+
+    await user.clear(input);
+    await user.type(input, '2026-12-20T10:00');
+    await user.click(late.getByRole('button', { name: '다시 예약하기' }));
+    await waitFor(() => expect(seen.approve).toHaveLength(2));
+    expect(seen.approve[1]).toEqual({ expectedVersion: 3, lateSend: 'reschedule', rescheduleAt: at('2026-12-20T10:00:00').toISOString() });
+  });
+
+  it('keeps the approve dialog open with the server message when someone else changed the send first', async () => {
+    useBackend({
+      lists: { pending_approval: [pendingItem] },
+      details: [pending],
+      approveReplies: [() => fail(409, 'CAMPAIGN_VERSION_CONFLICT', { currentVersion: 4 })],
+    });
+    const user = renderPage();
+    const panel = await openCard(user, '승인대기 공지');
+    await user.click(await panel.findByRole('button', { name: '승인하고 보내기' }));
+    const dialog = within(await screen.findByRole('dialog', { name: '승인하고 보낼까요?' }));
+    await user.click(dialog.getByRole('button', { name: '승인하고 보내기' }));
+
+    expect(await dialog.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '보내기로 한 시각이 지났어요' })).toBeNull();
+  });
+
+  it('keeps the reject button closed until a reason is written, then sends the reason', async () => {
+    let rejectBody: unknown;
+    useBackend({ lists: { pending_approval: [pendingItem] }, details: [pending] });
+    server.use(http.post(`${api}/admin/push-campaigns/:id/reject`, async ({ request }) => {
+      rejectBody = await request.json();
+      return ok(detailOf({ status: 'rejected' }));
+    }));
+    const user = renderPage();
+    const panel = await openCard(user, '승인대기 공지');
+    await user.click(await panel.findByRole('button', { name: '반려' }));
+
+    const dialog = within(await screen.findByRole('dialog', { name: '반려할까요?' }));
+    expect(dialog.getByRole('button', { name: '반려하기' })).toBeDisabled();
+    await user.type(dialog.getByLabelText(/반려 사유/), '대상이 너무 넓어요');
+    await user.click(dialog.getByRole('button', { name: '반려하기' }));
+
+    await waitFor(() => expect(rejectBody).toEqual({ expectedVersion: 3, reason: '대상이 너무 넓어요' }));
+  });
+});
+
+describe('composing', () => {
+  async function openComposer(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: /새 발송/ }));
+    return within(await screen.findByRole('dialog', { name: '새 발송 작성' }));
+  }
+
+  it('shows the expected recipients for a broadcast and recounts when a condition is added', async () => {
+    const seen = useBackend();
+    const user = renderPage();
+    const composer = await openComposer(user);
+
+    expect(await composer.findByText('예상 22명 (공지 알림을 끈 2명 제외)')).toBeInTheDocument();
+    expect(seen.preview.at(-1)).toEqual({ target: 'broadcast' });
+
+    await user.selectOptions(composer.getByRole('combobox', { name: '조건 추가' }), 'gender');
+    await user.click(composer.getByRole('radio', { name: '여성' }));
+    await waitFor(() => expect(seen.preview.at(-1)).toEqual({ target: 'broadcast', gender: 'female' }));
+  });
+
+  it('previews an ad inside the fixed frame, owner only, and refuses to save it at night', async () => {
+    vi.setSystemTime(NIGHT);
+    const seen = useBackend();
+    const user = renderPage();
+    const composer = await openComposer(user);
+    await user.type(composer.getByLabelText(/제목/), '신년 이벤트');
+
+    await user.click(composer.getByRole('checkbox', { name: /광고 푸시/ }));
+    const preview = within(composer.getByTestId('phone-push-preview'));
+    expect(preview.getByText('(광고) 팀밋 · 신년 이벤트')).toBeInTheDocument();
+    expect(preview.getByText('수신거부: 내 정보 › 알림 설정에서 광고 알림 끄기')).toBeInTheDocument();
+
+    await user.click(composer.getByRole('button', { name: '승인 요청' }));
+    expect(await composer.findByText(/광고를 보낼 수 없는 시간/)).toBeInTheDocument();
+    expect(seen.create).toEqual([]);
+  });
+
+  it('lets an ops admin read the ad rule but not turn the ad on', async () => {
+    useBackend({ role: 'ops' });
+    const user = renderPage();
+    const composer = await openComposer(user);
+
+    expect(composer.getByRole('checkbox', { name: /광고 푸시/ })).toBeDisabled();
+  });
+
+  it('blocks an ad request until the legal template is confirmed, but still allows a test send', async () => {
+    useBackend({ summary: { adTemplateApproved: false } });
+    const user = renderPage();
+    const composer = await openComposer(user);
+    await user.type(composer.getByLabelText(/제목/), '신년 이벤트');
+    await user.click(composer.getByRole('checkbox', { name: /광고 푸시/ }));
+
+    expect(await composer.findByText('광고 문구 틀이 아직 확인되지 않아 내 기기로 시험 발송만 할 수 있어요.')).toBeInTheDocument();
+    expect(composer.getByRole('button', { name: '승인 요청' })).toBeDisabled();
+    expect(composer.getByRole('button', { name: '내 기기로 시험 발송' })).toBeEnabled();
+  });
+
+  it('daytime: saves the ad as a draft with the ad flag and a broadcast target', async () => {
+    const seen = useBackend();
+    const user = renderPage();
+    const composer = await openComposer(user);
+    await user.type(composer.getByLabelText(/제목/), '신년 이벤트');
+    await user.click(composer.getByRole('checkbox', { name: /광고 푸시/ }));
+
+    await user.click(composer.getByRole('button', { name: '초안 저장' }));
+    await waitFor(() => expect(seen.create).toHaveLength(1));
+    expect(seen.create[0]).toMatchObject({ target: 'broadcast', title: '신년 이벤트', isAdvertisement: true });
+  });
+
+  it('urgent: needs a reason, then saves and sends without approval using the saved version', async () => {
+    const seen = useBackend();
+    let urgentBody: unknown;
+    server.use(http.post(`${api}/admin/push-campaigns/:id/send-urgent`, async ({ request }) => {
+      urgentBody = await request.json();
+      return ok(detailOf({ id: 'created-1', status: 'sending', version: 2, urgent: true }));
+    }));
+    const user = renderPage();
+    const composer = await openComposer(user);
+    await user.type(composer.getByLabelText(/제목/), '경기장 변경');
+    await user.click(composer.getByRole('checkbox', { name: /긴급 공지/ }));
+
+    await user.click(composer.getByRole('button', { name: '승인 없이 지금 보내기' }));
+    expect(await composer.findByText('긴급 공지 사유를 적어 주세요.')).toBeInTheDocument();
+    expect(seen.create).toEqual([]);
+
+    await user.type(composer.getByLabelText('긴급 사유'), '경기장이 바뀌었어요');
+    await user.click(composer.getByRole('button', { name: '승인 없이 지금 보내기' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '승인 없이 지금 보낼까요?' })).getByRole('button', { name: '지금 보내기' }));
+
+    await waitFor(() => expect(urgentBody).toEqual({ expectedVersion: 1 }));
+    expect(seen.create[0]).toMatchObject({ title: '경기장 변경', urgentReason: '경기장이 바뀌었어요' });
+    expect(seen.create[0]).not.toHaveProperty('requestedSendAt');
+  });
+
+  it('editing a pending send warns that approval is released and patches with the version it opened', async () => {
+    let patched: Record<string, unknown> | undefined;
+    const pending = detailOf({ id: 'c-edit', status: 'pending_approval', version: 5, title: '고칠 공지', viewer: viewerFlags({ canEdit: true }) });
+    useBackend({ lists: { pending_approval: [campaign({ id: 'c-edit', status: 'pending_approval', title: '고칠 공지' })] }, details: [pending] });
+    server.use(http.patch(`${api}/admin/push-campaigns/:id`, async ({ request }) => {
+      patched = await request.json() as Record<string, unknown>;
+      return ok(detailOf({ id: 'c-edit', status: 'draft', version: 6 }));
+    }));
+    const user = renderPage();
+    await user.click((await lane('승인 대기').findByText('고칠 공지')).closest('button') as HTMLElement);
+    await user.click(await within(await screen.findByRole('dialog', { name: '발송 상세' })).findByRole('button', { name: '고치기' }));
+
+    const composer = within(await screen.findByRole('dialog', { name: '발송 고치기' }));
+    expect(composer.getByText(/승인이 풀리고 초안으로 돌아가요/)).toBeInTheDocument();
+    const title = composer.getByLabelText(/제목/);
+    await user.clear(title);
+    await user.type(title, '고친 공지');
+    await user.click(composer.getByRole('button', { name: '초안 저장' }));
+
+    await waitFor(() => expect(patched).toMatchObject({ expectedVersion: 5, title: '고친 공지', target: 'broadcast' }));
+    expect(patched).not.toHaveProperty('id');
+  });
+
+  async function composeSingle(user: ReturnType<typeof userEvent.setup>) {
+    const composer = await openComposer(user);
+    await user.click(composer.getByRole('radio', { name: '특정 유저' }));
+    await user.type(composer.getByRole('combobox'), '민수');
+    await user.click(await screen.findByRole('option', { name: /민수/ }));
+    await user.type(composer.getByLabelText(/제목/), '경기장 안내');
+    await user.click(composer.getByRole('button', { name: '보내기' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '민수님에게 보낼까요?' })).getByRole('button', { name: '보내기' }));
+  }
+
+  it('single user: confirms, saves, then submits the saved version — no approval step', async () => {
+    const seen = useBackend({ details: [detailOf({ id: 'created-1', status: 'sending' })] });
+    const user = renderPage();
+    await composeSingle(user);
+
+    await waitFor(() => expect(seen.submit).toEqual([{ expectedVersion: 1 }]));
+    expect(seen.create[0]).toEqual({ target: 'user', targetUserId: 'user-9', title: '경기장 안내' });
+    expect(screen.queryByText(/10분 안에 같은 내용을 보냈어요/)).toBeNull();
+  });
+
+  it('single user: a repeat within ten minutes shows the notice and opens the first send instead', async () => {
+    const first = detailOf({ id: 'first-1', status: 'sent', title: '먼저 보낸 경기장 안내', version: 4, sentAt: at('2026-12-19T11:55:00').toISOString() });
+    useBackend({ details: [first], submitReply: () => ({ ...first, replayed: true }) });
+    const user = renderPage();
+    await composeSingle(user);
+
+    expect(await screen.findByText(/10분 안에 같은 내용을 보냈어요/)).toBeInTheDocument();
+    expect(await within(await screen.findByRole('dialog', { name: '발송 상세' })).findByRole('heading', { name: '먼저 보낸 경기장 안내' })).toBeInTheDocument();
   });
 });

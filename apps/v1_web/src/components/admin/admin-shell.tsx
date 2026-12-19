@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
+import { useAdminPushCampaignSummary } from '@/hooks/use-admin-push-campaigns';
 import { useV1AdminInquiriesPendingCount, useV1AdminTeamMatchPendingApplicationCount } from '@/hooks/use-v1-api';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
@@ -155,14 +156,15 @@ function useIsActive(pathname: string) {
 
 /**
  * Builds the grouped nav, appending the owner-only "관리자" item to the 설정 group and
- * injecting pending-count badges ("문의", "팀매치").
+ * injecting pending-count badges ("문의", "팀매치", "푸시 발송").
  */
-type NavBadgeCounts = { inquiries?: number; teamMatchApplications?: number };
+type NavBadgeCounts = { inquiries?: number; teamMatchApplications?: number; pushApprovals?: number };
 
 function buildNavGroups(canManageAdmins: boolean, counts: NavBadgeCounts = {}): NavGroup[] {
   const badges: Record<string, { count?: number; label: (count: number) => string }> = {
     '/admin/inquiries': { count: counts.inquiries, label: (n) => `미확인 문의 ${n}건` },
     '/admin/team-matches': { count: counts.teamMatchApplications, label: (n) => `대기 신청 ${n}건` },
+    '/admin/ops/push-send': { count: counts.pushApprovals, label: (n) => `내 승인 대기 ${n}건` },
   };
   return BASE_NAV_GROUPS.map((group) => {
     const items = group.items.map((item) => {
@@ -494,9 +496,11 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
   const isActive = useIsActive(pathname);
   const { data: pendingInquiries } = useV1AdminInquiriesPendingCount();
   const { data: pendingTeamMatchApplications } = useV1AdminTeamMatchPendingApplicationCount();
+  const { data: pushSummary } = useAdminPushCampaignSummary();
   const badgeCounts: NavBadgeCounts = {
     inquiries: pendingInquiries?.count,
     teamMatchApplications: pendingTeamMatchApplications?.count,
+    pushApprovals: pushSummary?.awaitingMyApproval,
   };
   const navGroups = buildNavGroups(canManageAdmins, badgeCounts);
   const sectionLabel = useSectionLabel(pathname, canManageAdmins);

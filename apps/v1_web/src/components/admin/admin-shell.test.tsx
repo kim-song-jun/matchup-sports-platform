@@ -12,7 +12,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-const badgeCounts = vi.hoisted(() => ({ inquiries: 0, teamMatches: 0 }));
+const badgeCounts = vi.hoisted(() => ({ inquiries: 0, teamMatches: 0, pushApprovals: 0 }));
 
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminInquiriesPendingCount: () => ({ data: { count: badgeCounts.inquiries } }),
@@ -21,10 +21,15 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminGlobalSearch: () => ({ data: undefined, isFetching: false }),
 }));
 
+vi.mock('@/hooks/use-admin-push-campaigns', () => ({
+  useAdminPushCampaignSummary: () => ({ data: { awaitingMyApproval: badgeCounts.pushApprovals } }),
+}));
+
 describe('AdminShell pending badges', () => {
   afterEach(() => {
     badgeCounts.inquiries = 0;
     badgeCounts.teamMatches = 0;
+    badgeCounts.pushApprovals = 0;
     pathnameState.current = '/admin';
   });
 
@@ -37,6 +42,19 @@ describe('AdminShell pending badges', () => {
     for (const link of teamMatchLinks) expect(link).toHaveAttribute('href', '/admin/team-matches');
     const inquiryLinks = screen.getAllByRole('link', { name: '문의 (미확인 문의 2건)' });
     for (const link of inquiryLinks) expect(link).toHaveAttribute('href', '/admin/inquiries');
+  });
+
+  it('shows how many sends wait for this admin on the push menu item, and nothing at zero', () => {
+    badgeCounts.pushApprovals = 2;
+    const { unmount } = render(<AdminShell><div>content</div></AdminShell>);
+    const links = screen.getAllByRole('link', { name: '푸시 발송 (내 승인 대기 2건)' });
+    for (const link of links) expect(link).toHaveAttribute('href', '/admin/ops/push-send');
+    unmount();
+
+    badgeCounts.pushApprovals = 0;
+    render(<AdminShell><div>content</div></AdminShell>);
+    expect(screen.queryByRole('link', { name: /내 승인 대기/ })).toBeNull();
+    expect(screen.getAllByRole('link', { name: '푸시 발송' }).length).toBeGreaterThan(0);
   });
 
   it('hides a badge whose count is 0 without hiding the other', () => {

@@ -18,6 +18,22 @@ export function adminPushTargetLabel(target: 'user' | 'broadcast' | 'competition
   return '대상 미보관';
 }
 
+const PUSH_CAMPAIGN_STATUS_LABELS = {
+  draft: '초안',
+  pending_approval: '승인 대기',
+  scheduled: '예약됨',
+  sending: '발송 중',
+  sent: '발송됨',
+  expired: '만료',
+  cancelled: '취소됨',
+  rejected: '반려',
+} as const;
+
+/** 푸시 발송 캠페인 상태 — 미매핑 값은 영문 코드 대신 안전한 한글로 떨어진다. */
+export function adminPushCampaignStatusLabel(status: string): string {
+  return (PUSH_CAMPAIGN_STATUS_LABELS as Record<string, string>)[status] ?? '처리됨';
+}
+
 /** 성별 조건 표기 — 고르면 그 성별과 성별 미입력 회원이 함께 받는다는 사실을 라벨에 담는다. */
 export function adminPushGenderLabel(gender: 'male' | 'female' | null | undefined): string {
   if (gender === 'male') return '남성 (성별 미입력 포함)';
@@ -97,6 +113,16 @@ const ACTION_LABEL_MAP: Record<string, string> = {
   'popup.update': '팝업 수정',
   'popup.delete': '팝업 삭제',
   'push.manual_send': '푸시 알림 직접 발송',
+  'push_campaign.create': '푸시 발송 초안 작성',
+  'push_campaign.update': '푸시 발송 수정',
+  'push_campaign.submit': '푸시 발송 승인 요청',
+  'push_campaign.send_single': '푸시 1명 발송',
+  'push_campaign.duplicate_skipped': '푸시 1명 발송 중복 건너뜀',
+  'push_campaign.approve': '푸시 발송 승인',
+  'push_campaign.reject': '푸시 발송 반려',
+  'push_campaign.cancel': '푸시 발송 취소',
+  'push_campaign.urgent_send': '푸시 긴급 발송',
+  'push_campaign.test_send': '푸시 시험 발송',
   'sms_event_log.ack': 'SMS·인증 실패 확인 처리',
   'web_push_failure_log.ack': '웹 푸시 실패 확인 처리',
   // 설정 · 약관
@@ -288,6 +314,7 @@ const TARGET_TYPE_LABEL_MAP: Record<string, string> = {
   notice: '공지사항',
   popup: '팝업',
   push: '푸시 알림',
+  push_campaign: '푸시 발송 캠페인',
   sms_event_log: 'SMS·인증 실패 기록',
   web_push_failure_log: '웹 푸시 실패 기록',
   integration_settings: '연동 설정',

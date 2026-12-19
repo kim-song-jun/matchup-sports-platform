@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
+import { useAdminPushCampaignSummary } from '@/hooks/use-admin-push-campaigns';
 import { useV1AdminInquiriesPendingCount, useV1AdminTeamMatchPendingApplicationCount } from '@/hooks/use-v1-api';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
@@ -161,9 +162,9 @@ function useIsActive(pathname: string) {
 
 /**
  * Builds the grouped nav, appending the owner-only "관리자" item to the 설정 group, dropping
- * "지표" for roles that cannot read it, and injecting pending-count badges ("문의", "팀매치").
+ * "지표" for roles that cannot read it, and injecting pending-count badges ("문의", "팀매치", "푸시 발송").
  */
-type NavBadgeCounts = { inquiries?: number; teamMatchApplications?: number };
+type NavBadgeCounts = { inquiries?: number; teamMatchApplications?: number; pushApprovals?: number };
 type NavAccess = { canManageAdmins: boolean; canViewMetrics: boolean };
 const METRICS_HREF = '/admin/metrics';
 
@@ -171,6 +172,7 @@ function buildNavGroups({ canManageAdmins, canViewMetrics }: NavAccess, counts: 
   const badges: Record<string, { count?: number; label: (count: number) => string }> = {
     '/admin/inquiries': { count: counts.inquiries, label: (n) => `미확인 문의 ${n}건` },
     '/admin/team-matches': { count: counts.teamMatchApplications, label: (n) => `대기 신청 ${n}건` },
+    '/admin/ops/push-send': { count: counts.pushApprovals, label: (n) => `내 승인 대기 ${n}건` },
   };
   return BASE_NAV_GROUPS.map((group) => {
     const items = group.items
@@ -514,9 +516,11 @@ function AdminShellFrame({ children, adminName, adminRoleLabel, canManageAdmins 
   const isActive = useIsActive(pathname);
   const { data: pendingInquiries } = useV1AdminInquiriesPendingCount();
   const { data: pendingTeamMatchApplications } = useV1AdminTeamMatchPendingApplicationCount();
+  const { data: pushSummary } = useAdminPushCampaignSummary();
   const badgeCounts: NavBadgeCounts = {
     inquiries: pendingInquiries?.count,
     teamMatchApplications: pendingTeamMatchApplications?.count,
+    pushApprovals: pushSummary?.awaitingMyApproval,
   };
   const navGroups = buildNavGroups({ canManageAdmins, canViewMetrics }, badgeCounts);
   // 제목은 메뉴 노출과 무관하게 찾는다 — 주소로 직접 들어온 support 도 화면 제목은 "지표"로 보인다.

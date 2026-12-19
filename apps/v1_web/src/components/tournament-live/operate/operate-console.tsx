@@ -14,9 +14,8 @@ import { useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { OperateConsoleCore } from '@/shared/game-operations';
 import { AbnormalEndDialog } from '@/shared/game-operations';
 import { KickoffChecklist } from './kickoff-checklist';
-import { ConsoleNextSteps } from './console-next-steps';
+import { ConsoleResultReview } from './console-result-review';
 import { PenaltyShootoutPanel } from './penalty-shootout-panel';
-import { GameResultReviewPanel } from '@/components/tournament-result-review/game-result-review-panel';
 
 export interface OperateConsoleProps {
   readonly tournamentId: string;
@@ -77,13 +76,7 @@ export function OperateConsole({ tournamentId, fixtureId, initialGameId = null }
       allowPenaltyShootout={gameDetail.data?.isKnockoutFixture === true}
       resultReviewEnabled={Boolean(tournamentId && fixtureId)}
       renderResultReview={(resultGameId) => (
-        <GameResultReviewPanel
-          key={resultGameId}
-          variant="console"
-          gameId={resultGameId}
-          tournamentId={tournamentId}
-          confirmedFooter={<ConsoleNextSteps tournamentId={tournamentId} fixtureId={fixtureId} />}
-        />
+        <ConsoleResultReview key={`${fixtureId}:${resultGameId}`} gameId={resultGameId} tournamentId={tournamentId} fixtureId={fixtureId} />
       )}
       renderAbnormalEndDialog={(props) => <AbnormalEndDialog {...props} />}
       renderKickoffChecklist={(props) => <KickoffChecklist {...props} />}

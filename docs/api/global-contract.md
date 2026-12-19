@@ -306,11 +306,11 @@ Tournament qualification destinations may carry a server-owned colorIndex. Edito
 
 신청 제출·참가 확정·접수 시작의 충돌도 기존 오류 envelope를 따른다. `REGISTRATION_NOT_DRAFT`, `TOURNAMENT_REGISTRATION_CLOSED`, `REGISTRATION_DEADLINE_PASSED`는409이며 성공으로 대체하지 않는다. [대회 계약](./domains/tournaments.md#생성접수-상태-보호-2026-11-18).
 
-Admin manual-push history is active-admin-only (`GET /admin/ops/push-history[/:id]`);
-owner/ops authorization for sending is unchanged. Inbox creation, web acceptance and native
-acceptance are distinct measurements; missing historical payload/channel results remain unknown.
-A successful send with `historyRecorded:false` means the send completed but its audit write failed,
-and must not trigger an automatic resend. See [admin/ops](domains/admin-and-ops.md#수동-푸시-발송과-이력).
+Admin push sends go through push campaigns (`/admin/push-campaigns`); the older immediate
+manual send and its history endpoints are removed, and past sends are read-only history items
+(`source: 'legacy'`) on the campaign board. Inbox creation, web acceptance and native acceptance
+are distinct measurements; missing historical payload/channel results remain unknown.
+See [admin/ops](domains/admin-and-ops.md#발송-캠페인-task-20261219-p2-2).
 
 Alpha 목업 생성의 `staged` 카테고리는 기존 성공/오류 envelope와 mutation-admin 권한을 따르며, 결과·종료 자동생성 요청은 저장 전에 400 `MOCK_SEED_STATUS_UNSUPPORTED`로 거절해요. [세부 계약](./domains/tournaments.md#단계별-기본-목업-staged-2026-11-26).
 

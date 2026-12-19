@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronRight, Copy, ExternalLink, Tv } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, Tv } from 'lucide-react';
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
@@ -23,7 +23,7 @@ import {
   type ScoreboardTheme,
 } from '@/lib/scoreboard-route';
 import type { V1TournamentDetail } from '@/types/api';
-import { SCOREBOARD_OPTION_META } from './scoreboard-constants';
+import { SCOREBOARD_OPTION_META, tvGuide } from './scoreboard-constants';
 import styles from './scoreboard-entry.module.css';
 import {
   activeEntries,
@@ -79,7 +79,7 @@ const MODES: readonly { mode: ScoreboardMode; title: string; hint: string }[] = 
 ];
 
 const THEME_ITEMS: { id: ScoreboardTheme; label: string }[] = [
-  { id: 'dark', label: '다크(기본)' },
+  { id: 'dark', label: '경기장(기본)' },
   { id: 'light', label: '라이트' },
 ];
 
@@ -106,6 +106,7 @@ function ScoreboardEntrySheet({
   const [pickedField, setPickedField] = useState<string | null>(defaultField);
   const [copy, setCopy] = useState<{ address: string; ok: boolean } | null>(null);
   const { v1Get } = useV1DataSource();
+  const guide = tvGuide();
 
   function toggleOption(key: ScoreboardOptionKey) {
     if (!availableOptionKeys.includes(key)) return;
@@ -269,6 +270,17 @@ function ScoreboardEntrySheet({
             <AlertBanner tone="warning" message={COPY_FAILED} />
           )
         ) : null}
+
+        <details className={styles.help} open>
+          <summary className={styles.helpSummary}>
+            TV 에 띄우는 법
+            <ChevronDown size={18} aria-hidden="true" className={styles.helpChevron} />
+          </summary>
+          <ol className={styles.helpSteps}>
+            <li>{guide.desktopButton}</li>
+            <li>{guide.mobile}</li>
+          </ol>
+        </details>
 
         <div className={styles.actions}>
           <Button type="button" variant="neutral" block onClick={() => void copyAddress()}>

@@ -1,6 +1,6 @@
 import { adminEntityOperationsHandlers } from './admin-entity-operations-handlers';
 import { scheduleTimeHandlers } from './schedule-time-handlers';
-import { adminPushHistoryMswHandlers } from './admin-push-history-handlers';
+import { adminPushCampaignMswHandlers } from './admin-push-campaign-handlers';
 import { adminMetricsMswHandlers } from './admin-metrics-handlers';
 import { memberBracketPreviewMswHandlers } from './member-bracket-preview-handlers';
 import { namedFinalsMsw } from './named-finals-handlers';
@@ -830,7 +830,7 @@ export const v1MswHandlers = [
   http.post(`${api}/admin/tournaments/:tournamentId/bracket/reset`, () => HttpResponse.json({
     status: 'error', code: 'BRACKET_RESET_REQUIRES_REAL_API', message: '대진 초기화는 실제 API 연결에서만 사용할 수 있어요.',
   }, { status: 503 })),
-  ...adminPushHistoryMswHandlers,
+  ...adminPushCampaignMswHandlers,
   ...adminMetricsMswHandlers,
   ...namedFinalsMsw.handlers,
   ...scheduleTimeHandlers,

@@ -2,10 +2,10 @@ import type { Prisma } from '@prisma/client';
 import { advertisingRecipientWhere } from '../marketing-consent/advertising-message';
 
 /**
- * 관리자 수동 푸시의 **수신 대상 계산 단일 소스**.
+ * 푸시 캠페인의 **수신 대상 계산 단일 소스**.
  *
- * 실제 발송(`AdminOpsService.sendManualPush`)과 확인창의 예상 인원(`previewPushAudience`)이 같은 `where` 를
- * 써야 "확인창에는 670명인데 실제로는 다른 수가 나가는" 일이 없다. 대상을 바꿀 때는 이 파일만 고친다.
+ * 실제 발송과 확인창의 예상 인원이 같은 `where` 를 써야 "확인창에는 670명인데 실제로는 다른 수가 나가는" 일이
+ * 없다. 대상을 바꿀 때는 이 파일만 고친다.
  */
 export const PUSH_AUDIENCE_GENDERS = ['male', 'female'] as const;
 export type PushAudienceGender = (typeof PUSH_AUDIENCE_GENDERS)[number];

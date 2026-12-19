@@ -21,7 +21,7 @@ function setup(revoked = false) {
   db.$transaction.mockImplementation(async callback => callback(db));
   const prisma = db as unknown as PrismaService;
   const admins = new AdminContextService(prisma);
-  return { db, finals: new MultiFinalsService(prisma, admins, {} as GamesService, {} as BracketTemplateService),
+  return { db, finals: new MultiFinalsService(prisma, admins, {} as GamesService, {} as BracketTemplateService, { emitToManyDeferred: jest.fn() } as never),
     awards: new TournamentAwardSetsService(prisma, admins), periods: new TournamentPeriodSettingsService(prisma, admins) };
 }
 

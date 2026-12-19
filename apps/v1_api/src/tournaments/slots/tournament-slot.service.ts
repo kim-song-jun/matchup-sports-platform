@@ -15,8 +15,7 @@ import {
   captureFixtureScheduleAfter,
   captureFixtureScheduleBefore,
   notifyFixtureSchedule,
-  type FixtureScheduleBefore,
-  type FixtureScheduleSnapshot,
+  type FixtureScheduleAnnouncer,
 } from '../fixture-schedule-notice';
 import { adminBracketSlotInclude, serializeAdminBracketSlot } from './admin-bracket-view';
 import { ALL_COMPETITION_KINDS, findTournamentOnSurface } from '../tournament-surface-lookup';
@@ -381,13 +380,9 @@ export class TournamentSlotService {
    * Tells the teams on the fixtures a slot change moved about their schedule, once the transaction has committed
    * (fixture-schedule-notice.ts). `after`/`before` are what the transaction itself read around its writes.
    */
-  private announceFixtureSchedule(
-    competitionId: string,
-    after: readonly FixtureScheduleSnapshot[],
-    before: ReadonlyMap<string, FixtureScheduleBefore>,
-  ): void {
+  private readonly announce: FixtureScheduleAnnouncer = (competitionId, after, before) => {
     notifyFixtureSchedule({ prisma: this.prisma, notifications: this.notifications }, { competitionId, after, before }, this.logger);
-  }
+  };
 
   private context(admin: V1TournamentManager): SlotMutationContext {
     return { admin, adminContext: this.adminContext, games: this.games };
@@ -444,7 +439,7 @@ export class TournamentSlotService {
         scheduleAfter: await captureFixtureScheduleAfter(tx, affectedTeamMatchIds),
       };
     }, SLOT_TRANSACTION_OPTIONS);
-    this.announceFixtureSchedule(competition.id, scheduleAfter, scheduleBefore);
+    this.announce(competition.id, scheduleAfter, scheduleBefore);
     return result;
   }
 
@@ -453,11 +448,16 @@ export class TournamentSlotService {
     const slot = await this.prisma.v1TournamentSlot.findUnique({ where: { id: slotId }, select: { tournamentId: true } });
     if (!slot) throw slotNotFound();
     const competition = await this.loadCompetition(this.prisma, slot.tournamentId);
-    return this.prisma.$transaction(async (tx) => {
+    const { result, notice } = await this.prisma.$transaction(async (tx) => {
       await lockCompetitionForBracketMutationInTx(tx, competition);
-      if (move) return moveByeInTx(tx, this.context(admin), competition.id, slotId, move.sourceFixtureId, expectedSide, move.targetFixtureId, side, move.expectedOrigin);
-      return setByeSideInTx(tx, this.context(admin), competition.id, slotId, side, expectedSide);
+      // A side swap keeps both opponents, so only a move changes who plays whom.
+      if (!move) return { result: await setByeSideInTx(tx, this.context(admin), competition.id, slotId, side, expectedSide), notice: null };
+      const scheduleBefore = await captureFixtureScheduleBefore(tx, [move.sourceFixtureId, move.targetFixtureId]);
+      const moved = await moveByeInTx(tx, this.context(admin), competition.id, slotId, move.sourceFixtureId, expectedSide, move.targetFixtureId, side, move.expectedOrigin);
+      return { result: moved, notice: { before: scheduleBefore, after: await captureFixtureScheduleAfter(tx, moved.affectedTeamMatchIds) } };
     }, SLOT_TRANSACTION_OPTIONS);
+    if (notice !== null) this.announce(competition.id, notice.after, notice.before);
+    return result;
   }
 
   async randomFill(user: V1AuthUser, competitionId: string) {
@@ -501,7 +501,7 @@ export class TournamentSlotService {
       );
       return { result: { assignments }, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, affectedTeamMatchIds) };
     }, SLOT_TRANSACTION_OPTIONS);
-    this.announceFixtureSchedule(competition.id, scheduleAfter, scheduleBefore);
+    this.announce(competition.id, scheduleAfter, scheduleBefore);
     return result;
   }
 
@@ -510,7 +510,7 @@ export class TournamentSlotService {
   }
 
   finalistApply(user: V1AuthUser, tournamentId: string, input: FinalistAssignmentDto) {
-    return applyFinalistAssignment({ prisma: this.prisma, adminContext: this.adminContext, games: this.games }, user, tournamentId, input);
+    return applyFinalistAssignment({ prisma: this.prisma, adminContext: this.adminContext, games: this.games, announce: this.announce }, user, tournamentId, input);
   }
 
   /** 조 간 성적 비교 12강 미리보기/배정. */
@@ -519,7 +519,7 @@ export class TournamentSlotService {
   }
 
   round12Apply(user: V1AuthUser, tournamentId: string, input: CrossGroupRound12Dto) {
-    return applyCrossGroupRound12({ prisma: this.prisma, adminContext: this.adminContext, games: this.games }, user, tournamentId, input);
+    return applyCrossGroupRound12({ prisma: this.prisma, adminContext: this.adminContext, games: this.games, announce: this.announce }, user, tournamentId, input);
   }
 
   /** GET /admin/tournaments/:tournamentId/slots/standings-preview */
@@ -540,6 +540,7 @@ export class TournamentSlotService {
         lock: lockCompetitionForBracketMutationInTx,
         assignBatch: (tx, admin, changes) => assignSlotsBatchInTx(tx, this.context(admin), changes),
         transactionOptions: SLOT_TRANSACTION_OPTIONS,
+        announce: this.announce,
       },
       user,
       tournamentId,

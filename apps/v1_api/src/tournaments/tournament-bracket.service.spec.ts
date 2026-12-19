@@ -26,6 +26,7 @@ import { TournamentBracketService, withScorerRealNames } from './tournament-brac
 import { GamesService } from '../games/games.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as scheduleNotice from './fixture-schedule-notice';
+import { toldTeams } from '../../test/helpers/fixture-schedule-store';
 import { FOOTBALL_V1_CONFIG } from './competition-config/competition-config';
 import { kindAwareFindFirst } from '../../test/helpers/kind-aware-find-first';
 import { competitionFieldDelegate } from '../../test/helpers/competition-field-delegate';
@@ -1193,6 +1194,32 @@ describe('TournamentBracketService', () => {
     it('12강에 이미 부전승 네 팀이 있으면 다섯 번째를 거절한다', async () => {
       prisma.v1TournamentGroupTeam.findMany.mockResolvedValue(Array.from({ length: 4 }, (_, i) => ({ id: 'gt-' + i, registrationId: 'other-' + i, isBye: true })));
       await expect(service.createBye(ownerUser, 'tournament-1', dto)).rejects.toMatchObject({ response: { code: 'BYE_CAPACITY' } });
+    });
+    describe('경기 일정 알림', () => {
+      const snapshot = (id: string, host: string | null, away: string | null) => ({
+        id, startAt: new Date('2026-12-24T09:00:00.000Z'), placeName: null, updatedAt: new Date('2026-12-01T00:00:00Z'),
+        hostTeamId: host, hostTeam: host === null ? null : { name: host },
+        approvedApplicantTeamId: away, approvedApplicantTeam: away === null ? null : { name: away },
+      });
+
+      it('부전승으로 상대가 정해진 경기의 두 팀에게만 알리고 무관한 경기의 팀은 알리지 않는다', async () => {
+        let captures = 0;
+        prisma.v1TeamMatch.findMany.mockImplementation((async (args: { where?: { AND?: unknown[] } }) => {
+          if (args.where?.AND === undefined) return [];
+          captures += 1;
+          return [captures === 1 ? snapshot('fixture-1', 'team-a', null) : snapshot('fixture-1', 'team-a', 'team-b'), snapshot('fixture-2', 'team-p', 'team-q')];
+        }) as never);
+        await service.createBye(ownerUser, 'tournament-1', dto);
+        expect(notice).toHaveBeenCalledTimes(1);
+        const [, input] = notice.mock.calls[0];
+        expect(input.competitionId).toBe('tournament-1');
+        expect(toldTeams(input as never)).toEqual(['team-a', 'team-b']);
+      });
+      it('거절된 부전승은 알리지 않는다', async () => {
+        prisma.v1TournamentGroupTeam.findMany.mockResolvedValue(Array.from({ length: 4 }, (_, i) => ({ id: 'gt-' + i, registrationId: 'other-' + i, isBye: true })));
+        await expect(service.createBye(ownerUser, 'tournament-1', dto)).rejects.toMatchObject({ response: { code: 'BYE_CAPACITY' } });
+        expect(notice).not.toHaveBeenCalled();
+      });
     });
   });
 

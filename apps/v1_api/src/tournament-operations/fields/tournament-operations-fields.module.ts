@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { OperationAuditModule } from '../../common/audit/operation-audit.module';
+import { NotificationsServiceModule } from '../../notifications/notifications-service.module';
 import { TournamentStaffAccessService } from '../../tournaments/staff/tournament-staff-access.service';
 import { TournamentOperationsFieldsController } from './tournament-operations-fields.controller';
 import { TournamentOperationsFieldsService } from './tournament-operations-fields.service';
@@ -14,7 +15,7 @@ import { TournamentOperationsFieldsService } from './tournament-operations-field
  * tournaments.module.ts (owned by another lane).
  */
 @Module({
-  imports: [OperationAuditModule],
+  imports: [OperationAuditModule, NotificationsServiceModule],
   controllers: [TournamentOperationsFieldsController],
   providers: [TournamentStaffAccessService, TournamentOperationsFieldsService],
 })

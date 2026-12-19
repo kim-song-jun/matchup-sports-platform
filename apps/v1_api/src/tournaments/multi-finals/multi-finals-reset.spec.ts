@@ -40,7 +40,7 @@ function harness(options: { director?: boolean; revoked?: boolean; expiresAt?: D
   const prisma = { ...tx, $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) };
   const context = new AdminContextService(prisma as unknown as PrismaService);
   const admins = { getTournamentMutationAdmin: jest.spyOn(context, 'getTournamentMutationAdmin'), logAdminAction: jest.spyOn(context, 'logAdminAction') };
-  return { row, tx, admins, actor, service: new MultiFinalsService(prisma as unknown as PrismaService, context, {} as GamesService, {} as BracketTemplateService) };
+  return { row, tx, admins, actor, service: new MultiFinalsService(prisma as unknown as PrismaService, context, {} as GamesService, {} as BracketTemplateService, { emitToManyDeferred: jest.fn() } as never) };
 }
 describe('대진 초기화와 별도 예선 수정 보호', () => {
   it.each(['', '초기화', '초기화한다 '])('기존 초기화 경로도 잘못된 확인 문구 %p를 쓰기 전에 거절한다', async confirmationText => {

@@ -21,8 +21,8 @@ const access = new TournamentStaffAccessService(prisma);
 const auditWriter = new OperationAuditWriterService();
 const games = new GamesService(prisma, auditWriter, new GameTakeoverService(), access);
 const bracket = new TournamentBracketService(prisma, admins, games, noopNotifications);
-const multiFinals = new MultiFinalsService(prisma, admins, games, new BracketTemplateService(prisma, admins, games));
-const fields = new TournamentOperationsFieldsService(prisma, access, auditWriter);
+const multiFinals = new MultiFinalsService(prisma, admins, games, new BracketTemplateService(prisma, admins, games), noopNotifications);
+const fields = new TournamentOperationsFieldsService(prisma, access, auditWriter, noopNotifications);
 const T0 = '2026-12-20T01:00:00.000Z';
 
 async function tournamentWith(label: string, groups: number[]) {

@@ -24,7 +24,7 @@ describe('N개 결선 미리보기 경기 번호', () => {
     const prisma = { $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)) };
     const admins = { getTournamentMutationAdmin: jest.fn().mockResolvedValue({ id: 'admin' }) };
     const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService,
-      {} as GamesService, {} as BracketTemplateService);
+      {} as GamesService, {} as BracketTemplateService, { emitToManyDeferred: jest.fn() } as never);
     const result = await service.preview({ id: 'admin', email: 'admin@example.test', accountStatus: 'active', onboardingStatus: 'completed' }, 'tournament');
     expect(result.finals[0].registrationIds).toBeNull();
     expect(result.counts).toEqual({ tournaments: 1, fixtures: 4, byes: 0 });
@@ -50,7 +50,7 @@ describe('N개 결선 미리보기 경기 번호', () => {
     const prisma = { $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)) };
     const admins = { getTournamentMutationAdmin: jest.fn().mockResolvedValue({ id: 'admin' }) };
     const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService,
-      {} as GamesService, {} as BracketTemplateService);
+      {} as GamesService, {} as BracketTemplateService, { emitToManyDeferred: jest.fn() } as never);
     const result = await service.preview({ id: 'admin', email: 'admin@example.test', accountStatus: 'active', onboardingStatus: 'completed' }, 'tournament');
     const offset = maximum ?? 0;
     expect(result.plan.fixtures.map(f => f.fixtureNumber)).toEqual([offset + 1, offset + 2, offset + 3]);
@@ -85,7 +85,7 @@ describe('진출 규칙 저장 시 시드 순서', () => {
     const prisma = { $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)) };
     const admins = { getTournamentMutationAdmin: jest.fn().mockResolvedValue({ id: 'admin' }), logAdminAction: jest.fn().mockResolvedValue(undefined) };
     const templates = { materialize: jest.fn().mockResolvedValue({ groupIds: new Map([['0', 'saved-0'], ['1', 'saved-1']]), slotIds: new Map() }) };
-    const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as GamesService, templates as unknown as BracketTemplateService);
+    const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as GamesService, templates as unknown as BracketTemplateService, { emitToManyDeferred: jest.fn() } as never);
     const savedRules = () => (update.mock.calls[0][0].data.multiFinals as { finals: Array<{ rules: Array<{ groupId: string; rank: number }> }> }).finals[0].rules;
     return { service, savedRules };
   }
@@ -154,7 +154,7 @@ describe('옛 순서로 저장된 진출 규칙의 추천', () => {
     };
     const prisma = { $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)) };
     const admins = { getTournamentAdmin: jest.fn().mockResolvedValue({ id: 'admin' }) };
-    const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as GamesService, {} as BracketTemplateService);
+    const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as GamesService, {} as BracketTemplateService, { emitToManyDeferred: jest.fn() } as never);
     const view = await service.get({ id: 'admin', email: 'admin@example.test', accountStatus: 'active', onboardingStatus: 'completed' }, 'tournament');
     expect(view.finals[0].unresolved).toEqual([]);
     expect(view.finals[0].rules).toEqual([rule('g-a', 1), rule('g-a', 2), rule('g-b', 1), rule('g-b', 2)]);

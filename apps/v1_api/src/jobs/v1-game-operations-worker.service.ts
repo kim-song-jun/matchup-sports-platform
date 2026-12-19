@@ -139,7 +139,7 @@ export class V1GameOperationsWorkerService implements OnModuleDestroy {
     this.registerHandler('STAGE_AUTO_ADVANCE', async (claim, tx) => {
       if (!this.stagePlans) throw new Error('Stage auto-advancement service is not configured');
       if (claim.aggregateType !== 'TOURNAMENT') throw new Error('Stage auto-advancement requires a tournament aggregate');
-      const effects = await this.stagePlans.advanceReadyInTx(tx, claim.aggregateId);
+      const effects = await this.stagePlans.advanceReadyAndAnnounceInTx(tx, claim.aggregateId, { webPush: this.webPush, claim });
       if (claim.afterCommit) claim.afterCommit.push(...effects);
       else for (const effect of effects) await effect();
     });

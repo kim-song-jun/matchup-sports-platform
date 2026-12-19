@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { AdminContextService } from '../../common/admin-context.service';
@@ -18,6 +18,7 @@ import { loadStageTieBreakView, STAGE_TIE_BREAK_LOCKED_MESSAGE } from './stage-t
 import { assertValidTieBreakOrder, resolveStageTieBreakOrder, sameTieBreakOrder } from '../competition-config/tournament-tie-break-order';
 import { lockCompetitionFixtureRows, lockTournamentForConfigChange } from '../competition-config/tournament-competition-config';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { captureCompetitionScheduleAfter, captureCompetitionScheduleBefore, deliverFixtureScheduleNoticesInTx, notifyFixtureSchedule, type FixtureScheduleChange, type FixtureScheduleTxDelivery } from '../fixture-schedule-notice';
 import { randomInt } from 'node:crypto';
 import { stagePoolDependsOn } from './stage-dependencies';
 import { orderFixturesForTeardown } from '../templates/bracket-teardown-order';
@@ -27,7 +28,12 @@ const options = { timeout: 45_000, maxWait: 5_000 };
 const stale = () => new ConflictException({ code: 'STAGE_PLAN_STALE', message: '대회 구성이나 공식 결과가 바뀌었어요. 최신 정보를 다시 불러와 주세요.' });
 @Injectable()
 export class StagePlanService {
-  constructor(private readonly prisma: PrismaService, private readonly admins: AdminContextService, private readonly templates: BracketTemplateService, private readonly games: GamesService, private readonly notifications?: NotificationsService) {}
+  private readonly logger = new Logger(StagePlanService.name);
+  constructor(private readonly prisma: PrismaService, private readonly admins: AdminContextService, private readonly templates: BracketTemplateService, private readonly games: GamesService, private readonly notifications: NotificationsService) {}
+  /** Tells the teams on the fixtures a stage mutation moved about their schedule, once the transaction has committed. */
+  private announceFixtureSchedule(id: string, notice: FixtureScheduleChange | null) {
+    if (notice !== null) notifyFixtureSchedule({ prisma: this.prisma, notifications: this.notifications }, { competitionId: id, ...notice }, this.logger);
+  }
   private async tournament(tx: Prisma.TransactionClient, id: string) {
     const row = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: { id: true, kind: true, format: true, status: true, title: true, sportId: true, regionId: true, teamCount: true, stagePlan: true, stagePlanRevision: true, tieBreakOrder: true, competitionConfigVersionId: true, ...TOURNAMENT_VENUE_SELECT } });
     if (!row) throw new NotFoundException({ code: 'TOURNAMENT_NOT_FOUND', message: '대회를 찾을 수 없어요.' });
@@ -79,7 +85,7 @@ export class StagePlanService {
       if (!dto.reason?.trim() || dto.acknowledgeStartedCorrection) return stageInvalid('예외 배정에는 운영자 권한과 사유가 필요해요.');
     }
     const advanced: Array<{ registrationId: string; seed: number; poolName: string }> = [];
-    const result = await this.prisma.$transaction(async tx => {
+    const { result, notice } = await this.prisma.$transaction(async tx => {
       const first = await this.tournament(tx, id); await lockCompetitionForBracketMutationInTx(tx, first);
       const t = await this.tournament(tx, id); this.mutable(t.status);
       const config = t.stagePlan as unknown as StoredStagePlan;
@@ -93,7 +99,7 @@ export class StagePlanService {
       // Re-sending the valid confirmation (a retry, even with an outdated revision) asks for what already holds: write nothing. Any other value still needs the current revision.
       const confirmation = pool && config.assignments?.[pool.key];
       if (pool && confirmation && !dto.draft && dto.acknowledgeStartedCorrection !== true && !pool.started && pool.assigned && !pool.stale && dto.sourceVersion === pool.sourceVersion && dto.registrationIds.length === pool.capacity
-        && pool.registrationIds.every((r, i) => r === dto.registrationIds[i]) && confirmation.reason === (dto.reason?.trim() ?? '') && (confirmation.overrideCandidates === true) === (dto.overrideCandidates === true)) return { revision: t.stagePlanRevision, ...view };
+        && pool.registrationIds.every((r, i) => r === dto.registrationIds[i]) && confirmation.reason === (dto.reason?.trim() ?? '') && (confirmation.overrideCandidates === true) === (dto.overrideCandidates === true)) return { result: { revision: t.stagePlanRevision, ...view }, notice: null };
       if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
       if (!pool || !pool.generated || pool.slots.length !== pool.capacity) return stageInvalid('대진을 먼저 생성하고 배정할 편성을 선택해 주세요.');
       const acknowledge = dto.acknowledgeStartedCorrection === true;
@@ -111,6 +117,7 @@ export class StagePlanService {
       if (pool.stageIndex === 0 && view.pools.some(p => p.stageIndex > 0 && p.sources.some((s, idx) => s.directEntry && p.registrationIds[idx] !== null && dto.registrationIds.includes(p.registrationIds[idx]!)))) {
         return stageInvalid('다음 단계 시드 직행 자리에 이미 배정된 팀이 있어요.');
       }
+      const scheduleBefore = await captureCompetitionScheduleBefore(tx, id);
       if (!acknowledge) await assignSlotsBatchInTx(tx, { admin, adminContext: this.admins, games: this.games }, pool.slots.map((slot, i) => ({ slotId: slot.id, registrationId: dto.registrationIds[i] })));
       const previous = config.assignments?.[pool.key];
       config.assignments = { ...config.assignments, [pool.key]: { sourceVersion: pool.sourceVersion, registrationIds: dto.registrationIds, reason: dto.reason?.trim() ?? '', at: new Date().toISOString(), ...(dto.draft ? { draft: true } : {}), ...(dto.overrideCandidates ? { overrideCandidates: true } : {}) } };
@@ -120,9 +127,10 @@ export class StagePlanService {
       if (!dto.draft && !acknowledge && pool.stageIndex > 0) selected.forEach((registrationId, i) => {
         if (!previous || previous.draft || !previous.registrationIds.includes(registrationId)) advanced.push({ registrationId, seed: i + 1, poolName: pool.name });
       });
-      return { revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, config) };
+      return { result: { revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, config) }, notice: { before: scheduleBefore, after: await captureCompetitionScheduleAfter(tx, id) } };
     }, options);
-    for (const entry of advanced) this.notifications?.emitToManyDeferred(async () => {
+    this.announceFixtureSchedule(id, notice);
+    for (const entry of advanced) this.notifications.emitToManyDeferred(async () => {
       const members = await this.prisma.v1TeamMembership.findMany({ where: { status: 'active', role: { in: ['owner', 'manager'] }, team: { tournamentRegistrations: { some: { id: entry.registrationId } } } }, select: { userId: true } });
       return [...new Set(members.map(m => m.userId))];
     }, 'tournament_finals_advanced', id, `${entry.poolName} · ${entry.seed}번 자리로 진출했어요. 대진표에서 다음 경기를 확인해 주세요.`, { businessKey: `tournament-stage-advanced:${id}:${dto.poolKey}:${entry.registrationId}` });
@@ -233,7 +241,7 @@ export class StagePlanService {
   async selectSixTeamBye(user: V1AuthUser, id: string, dto: StageSixTeamDto) {
     const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
     if (!dto.reason.trim()) return stageInvalid('6강 결승 직행 결정 사유를 입력해 주세요.');
-    return this.prisma.$transaction(async tx => {
+    const { result, notice } = await this.prisma.$transaction(async tx => {
       const initial = await this.tournament(tx, id); await lockCompetitionForBracketMutationInTx(tx, initial);
       const t = await this.tournament(tx, id); this.mutable(t.status); if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
       await lockCompetitionFixtureRows(tx, t.kind, id);
@@ -243,11 +251,14 @@ export class StagePlanService {
       if (view.sourceVersion !== dto.sourceVersion) throw stale();
       if (!view.ready || dto.byeRegistrationId && !view.candidates.includes(dto.byeRegistrationId)) return stageInvalid('6강 공식 승자 3팀 중에서 결승 직행팀을 선택해 주세요.');
       plan.sixTeamSelections = { ...plan.sixTeamSelections, [pool.key]: { bye: dto.byeRegistrationId ?? view.automaticBye, sourceVersion: view.sourceVersion, manual: Boolean(dto.byeRegistrationId), reason: dto.reason.trim() } };
+      const scheduleBefore = await captureCompetitionScheduleBefore(tx, id);
       await syncStageSixTeamsInTx(tx, id, plan);
       await tx.v1Tournament.update({ where: { id }, data: { stagePlan: JSON.parse(JSON.stringify(plan)), stagePlanRevision: { increment: 1 } } });
       await this.admins.logAdminAction(admin, { action: 'tournament.stages.six_team_bye', targetType: 'tournament', targetId: id, reason: dto.reason.trim(), afterJson: { poolKey: pool.key, ...plan.sixTeamSelections[pool.key] } }, tx);
-      return { revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, plan) };
+      return { result: { revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, plan) }, notice: { before: scheduleBefore, after: await captureCompetitionScheduleAfter(tx, id) } };
     }, options);
+    this.announceFixtureSchedule(id, notice);
+    return result;
   }
 
   /** Replace only changed, untouched pools. Other fixture identities and schedules survive. */
@@ -335,6 +346,17 @@ export class StagePlanService {
     }, options);
   }
 
+  /**
+   * Worker entry for STAGE_AUTO_ADVANCE: advances what is ready, then tells the teams on every fixture it moved.
+   * The notices are written through the job's own transaction; their pushes wait in `claim.afterCommit`.
+   */
+  async advanceReadyAndAnnounceInTx(tx: Prisma.TransactionClient, id: string, delivery: FixtureScheduleTxDelivery): Promise<Array<() => Promise<void>>> {
+    const before = await captureCompetitionScheduleBefore(tx, id);
+    const effects = await this.advanceReadyInTx(tx, id);
+    await deliverFixtureScheduleNoticesInTx(tx, { competitionId: id, before, after: await captureCompetitionScheduleAfter(tx, id) }, delivery);
+    return effects;
+  }
+
   /** Durable worker entry: the tournament lock is acquired before any downstream Game rows. */
   async advanceReadyInTx(tx: Prisma.TransactionClient, id: string): Promise<Array<() => Promise<void>>> {
     const initial = await this.tournament(tx, id);
@@ -372,7 +394,7 @@ export class StagePlanService {
   }
 
   private notifyAdvanced(id: string, poolKey: string, poolName: string, registrations: string[]) {
-    registrations.forEach((registrationId, i) => this.notifications?.emitToManyDeferred(async () => {
+    registrations.forEach((registrationId, i) => this.notifications.emitToManyDeferred(async () => {
       const rows = await this.prisma.v1TeamMembership.findMany({ where: { status: 'active', role: { in: ['owner', 'manager'] }, team: { tournamentRegistrations: { some: { id: registrationId } } } }, select: { userId: true } });
       return [...new Set(rows.map(r => r.userId))];
     }, 'tournament_finals_advanced', id, `${poolName} · ${i + 1}번 자리로 진출했어요.`, { businessKey: `tournament-stage-advanced:${id}:${poolKey}:${registrationId}` }));
@@ -380,7 +402,7 @@ export class StagePlanService {
 
   async randomize(user: V1AuthUser, id: string, dto: StageVersionDto) {
     const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
-    return this.prisma.$transaction(async tx => {
+    const { result, notice } = await this.prisma.$transaction(async tx => {
       const initial = await this.tournament(tx, id); await lockCompetitionForBracketMutationInTx(tx, initial);
       const t = await this.tournament(tx, id); this.mutable(t.status); if (t.stagePlanRevision !== dto.expectedRevision) throw stale();
       await lockCompetitionFixtureRows(tx, t.kind, id);
@@ -405,6 +427,7 @@ export class StagePlanService {
         }
         if (!placedAny) break;
       }
+      const scheduleBefore = await captureCompetitionScheduleBefore(tx, id);
       // Release the whole stage before moving teams between its pools.
       await assignSlotsBatchInTx(tx, { admin, adminContext: this.admins, games: this.games }, pools.flatMap(p => p.slots.map(s => ({ slotId: s.id, registrationId: null }))));
       for (let poolIndex = 0; poolIndex < pools.length; poolIndex++) {
@@ -429,8 +452,10 @@ export class StagePlanService {
       await tx.v1Tournament.update({ where: { id }, data: { stagePlan: JSON.parse(JSON.stringify(config)), stagePlanRevision: { increment: 1 } } });
       await recalculateStandingsInTx(tx, id);
       await this.admins.logAdminAction(admin, { action: 'tournament.stages.randomize', targetType: 'tournament', targetId: id, afterJson: { registrationIds: ids } }, tx);
-      return { revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, config) };
+      return { result: { revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, config) }, notice: { before: scheduleBefore, after: await captureCompetitionScheduleAfter(tx, id) } };
     }, options);
+    this.announceFixtureSchedule(id, notice);
+    return result;
   }
   /**
    * MD-QA #186: 조별리그 단계 하나의 동점 순서를 정하거나(order) 대회 설정 따름으로 되돌린다(null).
@@ -473,7 +498,7 @@ export class StagePlanService {
   async addStagePoolFixture(user: V1AuthUser, id: string, poolKey: string, dto: StageAddFixtureDto) {
     const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
     if (!STAGE_KEY_PATTERN.test(poolKey) || !dto.round.trim()) return stageInvalid('추가할 편성과 라운드 이름을 확인해 주세요.');
-    return this.prisma.$transaction(async tx => {
+    const { result, notice } = await this.prisma.$transaction(async tx => {
       const initial = await this.tournament(tx, id);
       await lockCompetitionForBracketMutationInTx(tx, initial);
       const t = await this.tournament(tx, id);
@@ -501,6 +526,7 @@ export class StagePlanService {
       if (scheduledAt && Number.isNaN(scheduledAt.getTime())) return stageInvalid('경기 일시 형식을 확인해 주세요.');
       const max = await tx.v1TournamentMatchDetails.aggregate({ where: { tournamentId: id, teamMatch: { deletedAt: null } }, _max: { fixtureNumber: true } });
       const fixtureNumber = (max._max.fixtureNumber ?? 0) + 1;
+      const scheduleBefore = await captureCompetitionScheduleBefore(tx, id);
       const created = await createEmptyTournamentFixtureInTx(tx, { games: this.games }, admin, {
         tournament: { ...t, competitionConfigVersionId: t.competitionConfigVersionId },
         groupId: targetGroup.id,
@@ -533,7 +559,9 @@ export class StagePlanService {
         ...(dto.reason?.trim() ? { reason: dto.reason.trim() } : {}),
         afterJson: { tournamentId: id, poolKey, round: dto.round.trim(), fixtureNumber, homeRegistrationId, awayRegistrationId, excludeFromStandings: dto.excludeFromStandings === true },
       }, tx);
-      return { fixtureId: created.id, revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, config) };
+      return { result: { fixtureId: created.id, revision: t.stagePlanRevision + 1, ...await loadStageView(tx, id, config) }, notice: { before: scheduleBefore, after: await captureCompetitionScheduleAfter(tx, id) } };
     }, options);
+    this.announceFixtureSchedule(id, notice);
+    return result;
   }
 }

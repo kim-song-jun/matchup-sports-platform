@@ -1,5 +1,6 @@
 import { GameResultBracketProjectionService } from './game-result-bracket-projection.service';
 import type { OfficialRevisionRow, OfficialScore } from './game-result-official-projection.types';
+import * as sixTeamState from '../tournaments/six-team/six-team-state';
 
 const SOURCE = 'team-match-source';
 const TARGET = 'team-match-target';
@@ -26,6 +27,8 @@ interface TxOptions {
   tournament?: Record<string, unknown>;
   /** Replaces the advancement edge rows; an empty list models a result that feeds no later fixture. */
   edges?: unknown[];
+  /** The tournament runs a ranked six-team bracket, whose semifinal and final are recomputed as a whole. */
+  sixTeam?: boolean;
 }
 
 const KICKOFF = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -66,7 +69,7 @@ function makeTx(options: TxOptions = {}) {
     $queryRaw: queryRaw,
     v1Tournament: {
       // Advancement asks for the six-team flag; the notice asks for the competition row.
-      findFirst: jest.fn(async (args: { select?: Record<string, unknown> }) => (args.select?.sixTeamBracket === true ? { sixTeamBracket: null } : { ...PUBLISHED_TOURNAMENT, ...options.tournament })),
+      findFirst: jest.fn(async (args: { select?: Record<string, unknown> }) => (args.select?.sixTeamBracket === true ? { sixTeamBracket: options.sixTeam === true ? { rounds: [] } : null } : { ...PUBLISHED_TOURNAMENT, ...options.tournament })),
     },
     v1TeamMatch: {
       update: jest.fn(),
@@ -192,6 +195,25 @@ describe('GameResultBracketProjectionService canonical TeamMatch projection', ()
     it('stays silent for a result that feeds no later fixture', async () => {
       const tx = await run({ edges: [], target: { hostTeamId: 'team-home', approvedApplicantTeamId: 'team-away', startAt: KICKOFF } });
       expect(tx.created).toHaveLength(0);
+    });
+
+    describe('six-team bracket', () => {
+      let sync: jest.SpyInstance;
+      afterEach(() => sync.mockRestore());
+
+      it('tells the teams of the semifinal and final the bracket recomputed, and nobody from an unrelated team', async () => {
+        sync = jest.spyOn(sixTeamState, 'syncSixTeamBracket').mockResolvedValue([TARGET]);
+        const tx = await run({ sixTeam: true, target: { hostTeamId: 'team-home', approvedApplicantTeamId: 'team-away', startAt: KICKOFF } });
+        expect(sync).toHaveBeenCalledTimes(1);
+        expect(noticed(tx)).toEqual(['captain-away', 'captain-home']);
+      });
+
+      it('stays silent when the bracket recomputed nothing, for example while a manual decision awaits review', async () => {
+        sync = jest.spyOn(sixTeamState, 'syncSixTeamBracket').mockResolvedValue([]);
+        const tx = await run({ sixTeam: true, target: { hostTeamId: 'team-home', approvedApplicantTeamId: 'team-away', startAt: KICKOFF } });
+        expect(sync).toHaveBeenCalledTimes(1);
+        expect(tx.created).toHaveLength(0);
+      });
     });
 
     it('queues the push for after commit when the worker claim is given, and not before', async () => {

@@ -13,6 +13,8 @@ import { seedBracketTournament, seedSupportAdmin } from '../helpers/bracket-canv
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
 import { noopNotifications } from '../helpers/noop-notifications';
+import { toldTeams } from '../helpers/fixture-schedule-store';
+import * as scheduleNotice from '../../src/tournaments/fixture-schedule-notice';
 
 jest.setTimeout(120_000);
 const prisma = new PrismaService();
@@ -101,6 +103,33 @@ describe('5조·20팀→12강 실제 저장 계약', () => {
     await expect(slots.round12Apply(user, tournamentId, swapped)).rejects.toMatchObject({ response: { code: 'ROUND12_NOT_READY' } });
     const stillAssigned = await prisma.v1TournamentMatchDetails.findUniqueOrThrow({ where: { teamMatchId: saved.targets[0].fixtureId } });
     expect(saved.targets[0].side === 'HOME' ? stillAssigned.homeRegistrationId : stillAssigned.awayRegistrationId).toBe(swapped.assignments[0]);
+  });
+  it('12강 배정은 자리에 들어간 12팀에게만 경기 일정을 알리고, 두 시드를 맞바꾸면 맞바꾼 두 팀에게만 알린다', async () => {
+    const notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined);
+    try {
+      const { tournamentId, registrationIds } = await settledTournament('round12-notice');
+      await prisma.v1TeamMatch.updateMany({
+        where: { tournamentId, tournamentDetails: { group: { phase: { not: 'group' } } } },
+        data: { startAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000) },
+      });
+      const teamOf = new Map((await prisma.v1TournamentRegistration.findMany({ where: { id: { in: registrationIds } }, select: { id: true, teamId: true } }))
+        .map((row) => [row.id, row.teamId]));
+      const { input } = await selection(tournamentId);
+      await slots.round12Apply(user, tournamentId, input);
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(notify.mock.calls[0][1].competitionId).toBe(tournamentId);
+      expect(toldTeams(notify.mock.calls[0][1])).toEqual(input.assignments.map((id) => teamOf.get(id)!).sort());
+
+      notify.mockClear();
+      const saved = await slots.round12Preview(user, tournamentId);
+      const swapped = { ...input, version: saved.version, assignments: [...input.assignments] };
+      [swapped.assignments[0], swapped.assignments[1]] = [swapped.assignments[1], swapped.assignments[0]];
+      await slots.round12Apply(user, tournamentId, swapped);
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(toldTeams(notify.mock.calls[0][1])).toEqual([teamOf.get(input.assignments[0])!, teamOf.get(input.assignments[1])!].sort());
+    } finally {
+      notify.mockRestore();
+    }
   });
   it.each([false, true])('공통 수동 배정도 슬롯 없는 대진=%s의 부전승과 8강 직행을 유지한다', async (direct) => {
     const { tournamentId } = await settledTournament(`general-round12-${direct}`, direct);

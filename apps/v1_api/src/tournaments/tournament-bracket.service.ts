@@ -62,6 +62,8 @@ import type { StoredStagePlan } from './stages/stage-view';
 import { participantDisplayName } from './participant-display-name';
 import { readJerseyNumbers } from './tournament-player-jersey';
 import {
+  captureCompetitionScheduleAfter,
+  captureCompetitionScheduleBefore,
   captureFixtureScheduleAfter,
   captureFixtureScheduleBefore,
   notifyFixtureSchedule,
@@ -540,8 +542,9 @@ export class TournamentBracketService {
   async createBye(user: V1AuthUser, tournamentId: string, dto: CreateBracketByeDto) {
     const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
     await this.loadTournament(tournamentId);
-    const saved = await this.prisma.$transaction(async (tx) => {
+    const { saved, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`league-fixture-generation:${tournamentId}`}, 0))`;
+      const scheduleBefore = await captureCompetitionScheduleBefore(tx, tournamentId);
       const group = await tx.v1TournamentGroup.findFirst({ where: { id: dto.groupId, tournamentId } });
       if (!group) throw new NotFoundException({ code: 'GROUP_NOT_FOUND', message: '해당 대회의 조를 찾을 수 없어요.' });
       if (group.bracketTrack && !['overall', 'upper', 'lower'].includes(group.bracketTrack)) throw new ConflictException({ code: 'MULTI_FINAL_SELECTION_REQUIRED', message: '예선·토너먼트 설정에서 부전승을 포함한 대진을 생성해 주세요.' });
@@ -605,7 +608,7 @@ export class TournamentBracketService {
           beforeJson: { registrationId: existing.registrationId, isBye: existing.isBye, sortOrder: existing.sortOrder },
           afterJson: { tournamentId, groupId: group.id, phase: group.phase, registrationId, isBye: true, sortOrder: dto.sortOrder },
         }, tx);
-        return synced;
+        return { saved: synced, scheduleBefore, scheduleAfter: await captureCompetitionScheduleAfter(tx, tournamentId) };
       }
       if (dto.targetFixtureId && dto.targetSide) {
         const target = await tx.v1TournamentMatchDetails.findFirst({ where: { teamMatchId: dto.targetFixtureId, tournamentId,
@@ -658,8 +661,9 @@ export class TournamentBracketService {
         beforeJson: existing ? { registrationId: existing.registrationId, isBye: existing.isBye, sortOrder: existing.sortOrder } : undefined,
         afterJson: { tournamentId, groupId: group.id, phase: group.phase, registrationId: dto.registrationId ?? null, isBye: true, sortOrder: dto.sortOrder },
       }, tx);
-      return row;
+      return { saved: row, scheduleBefore, scheduleAfter: await captureCompetitionScheduleAfter(tx, tournamentId) };
     });
+    this.announceFixtureSchedule(tournamentId, scheduleAfter, scheduleBefore);
     return this.serializeGroupTeam(saved);
   }
 

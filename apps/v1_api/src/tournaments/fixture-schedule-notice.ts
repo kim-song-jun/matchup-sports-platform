@@ -271,6 +271,19 @@ export interface FixtureScheduleNoticeDeps {
   readonly notifications: Pick<NotificationsService, 'emitToManyDeferred'>;
 }
 
+/** What an operator action's transaction read around its writes; the input to the notices sent after it commits. */
+export interface FixtureScheduleChange {
+  readonly before: ReadonlyMap<string, FixtureScheduleBefore>;
+  readonly after: readonly FixtureScheduleSnapshot[];
+}
+
+/** Sends the notices of an operator action once its transaction has committed. */
+export type FixtureScheduleAnnouncer = (
+  competitionId: string,
+  after: readonly FixtureScheduleSnapshot[],
+  before: ReadonlyMap<string, FixtureScheduleBefore>,
+) => void;
+
 export interface FixtureScheduleNoticeInput {
   readonly competitionId: string;
   /** The fixtures the operator action touched, as captured inside its transaction. */

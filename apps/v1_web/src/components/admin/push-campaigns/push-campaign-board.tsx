@@ -115,7 +115,7 @@ export function PushCampaignBoard({ canWrite, isOwner }: PushCampaignBoardProps)
       setPanel(null);
       return;
     }
-    if (outcome.kind === 'submitted' && outcome.replayed) {
+    if (outcome.replayed) {
       setNotice('10분 안에 같은 내용을 보냈어요. 새로 보내지 않고, 먼저 보낸 발송을 열어 드렸어요.');
       setPanel({ kind: 'detail', source: 'campaign', id: detail.id });
       return;

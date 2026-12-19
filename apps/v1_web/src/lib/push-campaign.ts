@@ -33,15 +33,18 @@ export function nextKstNineAm(at: Date): Date {
 }
 
 // ── Ad template (mirror of the server's fixed frame, for the live preview only) ─
+// Same text as `advertising-message.ts` on the API.
 export const AD_TITLE_PREFIX = '(광고) 팀밋 · ';
-export const AD_OPT_OUT_NOTICE = '수신거부: 내 정보 › 알림 설정에서 광고 알림 끄기';
+export const AD_OPT_OUT_NOTICE = '수신거부: 내 정보 › 알림 설정';
+const AD_LEADING_PREFIX = /^(?:\(광고\)\s*|팀밋\s*·\s*)+/u;
 
-/** What recipients receive. Ads get the fixed frame, and a leading "(광고)" the operator typed is not doubled. */
+/** What recipients receive. Ads get the fixed frame, and a "(광고)" or "팀밋 ·" the operator typed is not doubled. */
 export function framePushContent(input: { title: string; body: string; isAdvertisement: boolean }): { title: string; body: string | null } {
   const body = input.body.trim();
   if (!input.isAdvertisement) return { title: input.title.trim(), body: body || null };
-  const content = input.title.replace(/^\s*(\(광고\)\s*)+/u, '').trim();
-  return { title: `${AD_TITLE_PREFIX}${content}`, body: body ? `${body}\n${AD_OPT_OUT_NOTICE}` : AD_OPT_OUT_NOTICE };
+  const content = input.title.trim().replace(AD_LEADING_PREFIX, '');
+  const framedBody = !body ? AD_OPT_OUT_NOTICE : body.endsWith(AD_OPT_OUT_NOTICE) ? body : `${body}\n${AD_OPT_OUT_NOTICE}`;
+  return { title: `${AD_TITLE_PREFIX}${content}`, body: framedBody };
 }
 
 const AD_EVENT_PATH = /^\/(?:events|tournaments\/campaigns\/[A-Za-z0-9][A-Za-z0-9_-]*)\/?(?:[?#].*)?$/u;

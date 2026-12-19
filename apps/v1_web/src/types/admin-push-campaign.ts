@@ -148,7 +148,7 @@ export interface PushCampaignDetail extends PushCampaignItem {
   history: PushCampaignHistoryEntry[];
   viewer: PushCampaignViewer;
   adTemplateApproved: boolean;
-  /** Present only on the response of a submit that matched an identical single-user send from the last 10 minutes. */
+  /** Present only on the response of a submit or send-urgent that matched an identical single-user send from the last 10 minutes. */
   replayed?: true;
 }
 

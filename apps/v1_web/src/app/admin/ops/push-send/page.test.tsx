@@ -247,6 +247,20 @@ describe('approving', () => {
     return within(await screen.findByRole('dialog', { name: '발송 상세' }));
   }
 
+  it('a one-person urgent draft offers only the urgent send, because the server refuses submit for it', async () => {
+    const draft = detailOf({
+      id: 'c-single', status: 'draft', version: 1, title: '긴급 1명 안내', target: 'user', targetUserId: 'user-9', urgent: true, urgentReason: '경기장 변경',
+      viewer: viewerFlags({ canEdit: true, canSubmit: true, canSendUrgent: true }),
+    });
+    useBackend({ lists: { draft: [campaign({ id: 'c-single', status: 'draft', title: '긴급 1명 안내', target: 'user', urgent: true })] }, details: [draft] });
+    const user = renderPage();
+
+    await user.click((await lane('초안').findByText('긴급 1명 안내')).closest('button') as HTMLElement);
+    const panel = within(await screen.findByRole('dialog', { name: '발송 상세' }));
+    expect(await panel.findByRole('button', { name: '승인 없이 지금 보내기' })).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: '승인 요청' })).toBeNull();
+  });
+
   it('offers approve and reject only when the server says the viewer can approve', async () => {
     const others = detailOf({ id: 'c-others', status: 'pending_approval', title: '내가 쓴 공지', viewer: viewerFlags({ canApprove: false, canCancel: true }) });
     useBackend({
@@ -483,7 +497,7 @@ describe('composing', () => {
     await user.click(composer.getByRole('checkbox', { name: /광고 푸시/ }));
     const preview = within(composer.getByTestId('phone-push-preview'));
     expect(preview.getByText('(광고) 팀밋 · 신년 이벤트')).toBeInTheDocument();
-    expect(preview.getByText('수신거부: 내 정보 › 알림 설정에서 광고 알림 끄기')).toBeInTheDocument();
+    expect(preview.getByText('수신거부: 내 정보 › 알림 설정')).toBeInTheDocument();
 
     await user.click(composer.getByRole('button', { name: '승인 요청' }));
     expect(await composer.findByText(/광고를 보낼 수 없는 시간/)).toBeInTheDocument();
@@ -631,12 +645,16 @@ describe('composing', () => {
     expect(patched).not.toHaveProperty('id');
   });
 
-  async function composeSingle(user: ReturnType<typeof userEvent.setup>) {
+  async function composeSingle(user: ReturnType<typeof userEvent.setup>, options: { urgentReason?: string } = {}) {
     const composer = await openComposer(user);
     await user.click(composer.getByRole('radio', { name: '특정 유저' }));
     await user.type(composer.getByRole('combobox'), '민수');
     await user.click(await screen.findByRole('option', { name: /민수/ }));
     await user.type(composer.getByLabelText(/제목/), '경기장 안내');
+    if (options.urgentReason) {
+      await user.click(composer.getByRole('checkbox', { name: /긴급 공지/ }));
+      await user.type(composer.getByLabelText('긴급 사유'), options.urgentReason);
+    }
     await user.click(composer.getByRole('button', { name: '보내기' }));
     await user.click(within(await screen.findByRole('dialog', { name: '민수님에게 보낼까요?' })).getByRole('button', { name: '보내기' }));
   }
@@ -649,6 +667,32 @@ describe('composing', () => {
     await waitFor(() => expect(seen.submit).toEqual([{ expectedVersion: 1 }]));
     expect(seen.create[0]).toEqual({ target: 'user', targetUserId: 'user-9', title: '경기장 안내' });
     expect(screen.queryByText(/10분 안에 같은 내용을 보냈어요/)).toBeNull();
+  });
+
+  it('single user with an urgent reason: goes out through send-urgent with the saved version, never submit', async () => {
+    const seen = useBackend({ details: [detailOf({ id: 'created-1', status: 'sending', urgent: true })] });
+    let urgentBody: unknown;
+    server.use(http.post(`${api}/admin/push-campaigns/:id/send-urgent`, async ({ request }) => {
+      urgentBody = await request.json();
+      return ok(detailOf({ id: 'created-1', status: 'sending', version: 2, urgent: true }));
+    }));
+    const user = renderPage();
+    await composeSingle(user, { urgentReason: '경기장이 바뀌었어요' });
+
+    await waitFor(() => expect(urgentBody).toEqual({ expectedVersion: 1 }));
+    expect(seen.submit).toEqual([]);
+    expect(seen.create[0]).toMatchObject({ target: 'user', targetUserId: 'user-9', urgentReason: '경기장이 바뀌었어요' });
+  });
+
+  it('single user with an urgent reason: a repeat within ten minutes opens the first send instead of a second one', async () => {
+    const first = detailOf({ id: 'first-1', status: 'sent', title: '먼저 보낸 경기장 안내', version: 4, urgent: true });
+    useBackend({ details: [first] });
+    server.use(http.post(`${api}/admin/push-campaigns/:id/send-urgent`, () => ok({ ...first, replayed: true })));
+    const user = renderPage();
+    await composeSingle(user, { urgentReason: '경기장이 바뀌었어요' });
+
+    expect(await screen.findByText(/10분 안에 같은 내용을 보냈어요/)).toBeInTheDocument();
+    expect(await within(await screen.findByRole('dialog', { name: '발송 상세' })).findByRole('heading', { name: '먼저 보낸 경기장 안내' })).toBeInTheDocument();
   });
 
   it('single user: a repeat within ten minutes shows the notice and opens the first send instead', async () => {

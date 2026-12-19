@@ -140,7 +140,7 @@ export function PushCampaignMessageFields({ form, errors, onChange, disabled, no
             disabled={disabled}
             onChange={(urgent) => onChange({ urgent, ...(urgent ? { timing: 'asap' as const } : { urgentReason: '' }) })}
             label="긴급 공지"
-            hint={bulk ? '두 번째 승인 없이 바로 보낼 수 있어요. 사유가 기록으로 남고, 다른 owner·ops 에게도 알려요.' : '야간(21시~9시)에도 바로 보내요. 사유가 기록으로 남아요.'}
+            hint={bulk ? '두 번째 승인 없이 바로 보낼 수 있어요. 사유가 기록으로 남고, 다른 owner·ops 에게도 알려요.' : '야간(21시~9시)에도 바로 보내요. 사유가 기록으로 남고, 다른 owner·ops 에게도 알려요.'}
           />
           {form.urgent && (
             <div className="flex flex-col gap-2 pl-8">

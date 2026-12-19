@@ -50,6 +50,8 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
   const query = useAdminPushCampaignDetail(id);
   const detail = query.data;
   const approvable = Boolean(detail?.viewer.canApprove && detail.status === 'pending_approval');
+  // The server refuses `submit` for a one-person urgent send; it only goes out through send-urgent.
+  const urgentOnly = detail?.target === 'user' && detail.urgent;
   const audience = useAdminPushCampaignAudience(approvable ? id : null);
 
   const approve = useAdminPushCampaignApprove();
@@ -205,7 +207,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
               {recounting ? '받는 사람 수를 세는 중…' : '승인하고 보내기'}
             </AdminButton>
           )}
-          {viewer.canSubmit && (
+          {viewer.canSubmit && !urgentOnly && (
             <AdminButton variant="primary" disabled={busy} onClick={() => setPending('submit')} icon={<Send size={16} aria-hidden="true" />} className="w-full">
               승인 요청
             </AdminButton>
@@ -285,7 +287,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
         tone="danger"
         busy={sendUrgent.isPending}
         error={error}
-        onConfirm={() => void attempt(async () => { await sendUrgent.mutateAsync({ id, expectedVersion: detail.version }); return '긴급 공지를 보냈어요.'; }, '보내지 못했어요.')}
+        onConfirm={() => void attempt(async () => { const result = await sendUrgent.mutateAsync({ id, expectedVersion: detail.version }); return result.replayed ? '10분 안에 같은 내용을 이미 보냈어요. 새로 보내지 않았어요.' : '긴급 공지를 보냈어요.'; }, '보내지 못했어요.')}
         onCancel={close}
       />
       <PushCampaignLateSendDialog

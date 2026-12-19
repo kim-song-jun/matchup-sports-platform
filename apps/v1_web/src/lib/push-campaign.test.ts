@@ -48,8 +48,15 @@ describe('advertisement frame', () => {
     });
   });
 
-  it('never doubles a "(광고)" the operator typed themselves', () => {
+  it('never doubles a "(광고)" or "팀밋 ·" the operator typed themselves', () => {
     expect(framePushContent({ title: '(광고) (광고) 신년 이벤트', body: '', isAdvertisement: true }).title).toBe(`${AD_TITLE_PREFIX}신년 이벤트`);
+    expect(framePushContent({ title: '(광고) 팀밋 · 신년 이벤트', body: '', isAdvertisement: true }).title).toBe(`${AD_TITLE_PREFIX}신년 이벤트`);
+  });
+
+  it('uses the shared opt-out wording, once, even when the body already ends with it', () => {
+    expect(AD_OPT_OUT_NOTICE).toBe('수신거부: 내 정보 › 알림 설정');
+    expect(framePushContent({ title: '이벤트', body: '', isAdvertisement: true }).body).toBe(AD_OPT_OUT_NOTICE);
+    expect(framePushContent({ title: '이벤트', body: `참가하세요\n${AD_OPT_OUT_NOTICE}`, isAdvertisement: true }).body).toBe(`참가하세요\n${AD_OPT_OUT_NOTICE}`);
   });
 
   it('leaves a normal notice exactly as typed', () => {

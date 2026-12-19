@@ -70,7 +70,7 @@ function useDebounced<T extends string | null>(value: T, ms: number): T {
 export function PushCampaignComposer({ open, editing, isOwner, adTemplateApproved, now, onClose, onFinished }: PushCampaignComposerProps) {
   const initial = editing?.form ?? EMPTY_CAMPAIGN_FORM;
   const [form, setForm] = useState<CampaignForm>(initial);
-  // Once the first save lands, later saves are updates of that same draft — a retry must never create a second one.
+  // Only saves after the first save response update that draft; if the create response is lost, a stray draft the author can cancel may remain.
   const [saved, setSaved] = useState<{ id: string; version: number } | null>(editing ? { id: editing.id, version: editing.version } : null);
   const [confirm, setConfirm] = useState<PendingConfirm>(null);
   const [error, setError] = useState<string | null>(null);
@@ -136,8 +136,11 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
   const sendNowUrgent = () =>
     run('send', async (draft) => {
       const result = await sendUrgent.mutateAsync({ id: draft.id, expectedVersion: draft.version });
-      onFinished({ kind: 'urgent', detail: result, replayed: false });
+      onFinished({ kind: 'urgent', detail: result, replayed: result.replayed === true });
     });
+
+  // The server refuses `submit` for a one-person urgent send (409 CAMPAIGN_URGENT_SEND_REQUIRED); it only goes out through send-urgent.
+  const sendSingle = () => (form.urgent ? sendNowUrgent() : requestApproval());
 
   const runTestSend = () =>
     run('save', async (draft) => {
@@ -238,10 +241,10 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
       <ConfirmModal
         open={confirm === 'single'}
         title={`${form.user?.label ?? '선택한 회원'}님에게 보낼까요?`}
-        message={`승인 없이 1명에게 보내요. ${sendPlanText({ urgent: form.urgent, requestedSendAt: buildWritePayload(form).requestedSendAt ?? null }, now)} 10분 안에 같은 내용을 같은 사람에게 또 보내면 한 번만 보내요.`}
+        message={`${form.urgent ? '긴급 공지라서 승인 없이 1명에게 보내요. 사유와 함께 기록이 남고, 다른 owner·ops 에게도 알려요.' : '승인 없이 1명에게 보내요.'} ${sendPlanText({ urgent: form.urgent, requestedSendAt: buildWritePayload(form).requestedSendAt ?? null }, now)} 10분 안에 같은 내용을 같은 사람에게 또 보내면 한 번만 보내요.`}
         confirmLabel="보내기"
         busy={busy}
-        onConfirm={() => void requestApproval()}
+        onConfirm={() => void sendSingle()}
         onCancel={() => !busy && setConfirm(null)}
       />
       <ConfirmModal

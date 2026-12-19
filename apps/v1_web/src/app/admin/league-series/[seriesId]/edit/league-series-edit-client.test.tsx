@@ -29,6 +29,9 @@ vi.mock('@/hooks/use-v1-api', () => ({
   useV1UpdateLeagueSeries: vi.fn(),
   // Providers 안의 ThemeProvider가 전역으로 호출한다.
   useV1ActivePopup: vi.fn(() => ({ data: undefined, isPending: false })),
+  // GlobalPopup in Providers also asks whether the privacy policy change notice is due.
+  useV1AuthMe: vi.fn(() => ({ data: undefined })),
+  useV1PrivacyNotice: vi.fn(() => ({ data: undefined })),
   useV1Settings: vi.fn(() => ({ data: undefined, isError: false, refetch: vi.fn() })),
   useV1UpdateSettings: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
 }));

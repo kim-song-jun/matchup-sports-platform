@@ -1327,11 +1327,14 @@ export class NotificationsService {
     if (!notification) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Notification was not found' });
     if (notification.pushOpenedAt === null) {
       const openedAt = new Date();
-      // Conditional writes: when two taps race, only one claims the open, and a read that
-      // landed in between keeps its own time.
-      const claimed = await this.prisma.v1Notification.updateMany({ where: { ...owned, pushOpenedAt: null }, data: { pushOpenedAt: openedAt } });
-      if (claimed.count === 1) {
-        await this.prisma.v1Notification.updateMany({ where: { ...owned, readAt: null }, data: { readAt: openedAt } });
+      // One write sets both fields, so no caller sees an open without its read. When two taps
+      // race only one claims the open; a read that landed in between keeps its own time.
+      const claimedUnread = await this.prisma.v1Notification.updateMany({
+        where: { ...owned, pushOpenedAt: null, readAt: null },
+        data: { pushOpenedAt: openedAt, readAt: openedAt },
+      });
+      if (claimedUnread.count === 0) {
+        await this.prisma.v1Notification.updateMany({ where: { ...owned, pushOpenedAt: null }, data: { pushOpenedAt: openedAt } });
       }
       notification = (await this.prisma.v1Notification.findFirst({ where: owned, select })) ?? notification;
     }

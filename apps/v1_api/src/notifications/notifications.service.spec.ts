@@ -766,6 +766,38 @@ describe('NotificationsService', () => {
     expect(rows[1]).toMatchObject({ pushOpenedAt: null, readAt: null });
   });
 
+  it('recordPushOpen: 열람만 있고 읽음이 비어 있는 중간 상태를 남기지 않는다', async () => {
+    const rows = pushOpenStore({});
+    const states: Array<{ pushOpenedAt: unknown; readAt: unknown }> = [];
+    const write = prisma.v1Notification.updateMany.getMockImplementation()!;
+    prisma.v1Notification.updateMany.mockImplementation(async (args: never) => {
+      const result = await write(args);
+      states.push({ pushOpenedAt: rows[0].pushOpenedAt, readAt: rows[0].readAt });
+      return result;
+    });
+
+    await service.recordPushOpen(user, 'notif-1');
+
+    expect(states.length).toBeGreaterThan(0);
+    for (const state of states) expect(state.pushOpenedAt !== null && state.readAt === null).toBe(false);
+  });
+
+  it('recordPushOpen: 조회와 쓰기 사이에 다른 요청이 읽음 처리하면 그 읽은 시각을 지킨다', async () => {
+    const rows = pushOpenStore({});
+    const readElsewhere = new Date('2026-06-14T02:59:00Z');
+    const find = prisma.v1Notification.findFirst.getMockImplementation()!;
+    prisma.v1Notification.findFirst.mockImplementationOnce(async (args: never) => {
+      const snapshot = { ...(await find(args)) };
+      rows[0].readAt = readElsewhere;
+      return snapshot;
+    });
+
+    const result = await service.recordPushOpen(user, 'notif-1');
+
+    expect(result.readAt).toEqual(readElsewhere);
+    expect(result.pushOpenedAt).toEqual(new Date('2026-06-14T03:00:00Z'));
+  });
+
   it('recordPushOpen: 이미 읽은 알림은 읽은 시각을 그대로 두고 열람 시각만 남긴다', async () => {
     const readAt = new Date('2026-06-14T01:00:00Z');
     pushOpenStore({ readAt });

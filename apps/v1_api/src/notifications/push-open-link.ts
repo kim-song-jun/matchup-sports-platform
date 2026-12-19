@@ -6,16 +6,20 @@
 export const PUSH_OPEN_QUERY_PARAM = 'nid';
 
 /**
- * Appends the notification id to an in-app link. Anything that is not a same-origin path
- * (absolute URL, protocol-relative, empty) is returned unchanged — the clients refuse those
- * links anyway, and an id must never travel to another origin.
+ * Sets the notification id on an in-app link, replacing any `nid` already there so the web
+ * app cannot read a stale one. Anything the clients would refuse as an in-app route
+ * (absolute, protocol-relative, backslash, empty) is returned unchanged — an id must never
+ * travel to another origin.
  */
 export function withPushOpenId(url: string | undefined, notificationId: string | undefined): string | undefined {
   if (!url || !notificationId) return url;
-  if (!url.startsWith('/') || url.startsWith('//')) return url;
+  if (!url.startsWith('/') || url.startsWith('//') || url.includes('\\')) return url;
   const hashAt = url.indexOf('#');
-  const path = hashAt === -1 ? url : url.slice(0, hashAt);
+  const beforeHash = hashAt === -1 ? url : url.slice(0, hashAt);
   const hash = hashAt === -1 ? '' : url.slice(hashAt);
-  const separator = path.includes('?') ? '&' : '?';
-  return `${path}${separator}${PUSH_OPEN_QUERY_PARAM}=${encodeURIComponent(notificationId)}${hash}`;
+  const queryAt = beforeHash.indexOf('?');
+  const path = queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt);
+  const query = new URLSearchParams(queryAt === -1 ? '' : beforeHash.slice(queryAt + 1));
+  query.set(PUSH_OPEN_QUERY_PARAM, notificationId);
+  return `${path}?${query.toString()}${hash}`;
 }

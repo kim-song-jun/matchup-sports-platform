@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { hasMemberAccessHint } from '@/hooks/use-member-access';
 import { useV1RecordNotificationPushOpen } from '@/hooks/use-v1-api';
@@ -13,9 +14,11 @@ export const PUSH_OPEN_QUERY_PARAM = 'nid';
  * shared link or an analytics page view. Mount it before `GoogleAnalytics`: sibling effects
  * run in order, so the address is clean before gtag queues its first page view.
  *
- * Signed-out visits keep `nid` — it is recorded after sign-in brings them back.
+ * Signed-out visits keep `nid` in the login redirect. Sign-in returns by client navigation
+ * while this stays mounted, so the check runs again on every route change.
  */
 export function PushOpenTracker() {
+  const pathname = usePathname();
   const { mutate: recordPushOpen } = useV1RecordNotificationPushOpen();
 
   useEffect(() => {
@@ -29,7 +32,7 @@ export function PushOpenTracker() {
       // Measurement only: a failure must not interrupt the screen the user came to see.
       onError: (error) => console.warn('푸시 열람을 기록하지 못했어요.', error),
     });
-  }, [recordPushOpen]);
+  }, [pathname, recordPushOpen]);
 
   return null;
 }

@@ -69,7 +69,7 @@ const footerTerms: V1CurrentTerms = {
   items: documents.map((document, index) => ({
     policyId: `qa65-policy-${index}`, documentId: `qa65-document-${index}`, code: document.code,
     version: 'qa65.1', title: document.title, subtitle: '합성 관리 문서 안내',
-    content: `합성 ${document.key} HTTP 문서 본문`, changeSummary: null, requirement: 'display_only',
+    content: `합성 ${document.key} HTTP 문서 본문`, changeSummary: null, requirement: 'display_only', marketingConsent: false,
     displayOrder: index, requiresReconsent: false, enforcementAt: null, effectiveAt: null,
     accepted: false, requiresAction: false,
   })),

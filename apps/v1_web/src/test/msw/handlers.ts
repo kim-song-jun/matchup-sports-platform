@@ -1210,6 +1210,17 @@ export const v1MswHandlers = [
   http.get(`${api}/notification-preferences`, () => ok(v1SettingsFixture.notifications)),
   http.get(`${api}/me/profile`, () => ok(v1ProfileFixture)),
   http.get(`${api}/me/settings`, () => ok(v1SettingsFixture)),
+  http.put(`${api}/me/marketing-consent`, async ({ request }) => {
+    const { enabled } = (await request.json()) as { enabled: boolean };
+    const processedAt = '2026-12-19T05:35:00.000Z';
+    return ok({
+      marketingEnabled: enabled,
+      consentedAt: enabled ? processedAt : null,
+      source: enabled ? 'settings' : null,
+      nextReconfirmDueAt: enabled ? '2028-12-18T15:00:00.000Z' : null,
+      processedAt,
+    });
+  }),
   http.get(`${api}/admin/overview`, () => ok(v1AdminOverviewFixture)),
   http.get(`${api}/admin/action-logs`, () => ok(v1AdminLogsFixture)),
   http.get(api + '/admin/popups', ({ request }) => {

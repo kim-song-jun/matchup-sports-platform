@@ -63,6 +63,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
           noticeEnabled: true,
           marketingEnabled: false,
         },
+        marketingConsent: { marketingEnabled: false, consentedAt: null, source: null, nextReconfirmDueAt: null },
       },
       isError: false,
       refetch: vi.fn(),
@@ -206,7 +207,9 @@ describe('NotificationSettingsPageClient push toggle', () => {
     const user = userEvent.setup();
     renderWithClient(<NotificationSettingsPageClient />);
 
-    expect(screen.getAllByRole('switch')).toHaveLength(5);
+    // 푸시 + 받을 알림 4개 + 아래 「광고성 정보」 섹션의 광고 수신 스위치 하나.
+    expect(screen.getAllByRole('switch')).toHaveLength(6);
+    expect(screen.getByRole('switch', { name: '광고성 정보 받기' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '경기·대회' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '팀 활동' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '채팅' })).toBeInTheDocument();
@@ -370,7 +373,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
     // 예전 설명 전용 카드 제목("받을 알림 고르기")은 사라지고 분류 라벨로 대체됐다.
     expect(screen.queryByText('받을 알림 고르기')).not.toBeInTheDocument();
     expect(screen.getByText('받을 알림')).toBeInTheDocument();
-    // 알림 종류 카드는 하나뿐이다(위 푸시 토글 카드와 합쳐 전체 tm-card 는 둘).
-    expect(container.querySelectorAll('.tm-card').length).toBe(2);
+    // 알림 종류 카드는 하나뿐이다(위 푸시 토글 카드, 아래 광고성 정보 카드와 합쳐 전체 tm-card 는 셋).
+    expect(container.querySelectorAll('.tm-card').length).toBe(3);
   });
 });

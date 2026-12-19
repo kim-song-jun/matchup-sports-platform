@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { Archive, FilePlus2, Save, ScrollText, Send, ShieldCheck } from 'lucide-react';
 import {
   AdminButton,
@@ -113,6 +113,7 @@ const fieldClass =
  * 버튼은 폼 상태와 묶여 있어 본문 상단 툴바로 옮겼다.
  */
 export function TermsView() {
+  const codeHintId = useId();
   const [search, setSearch] = useState('');
   const [context, setContext] = useState('');
   const [selectedPolicyId, setSelectedPolicyId] = useState('');
@@ -451,7 +452,10 @@ export function TermsView() {
                 {creatingPolicy ? (
                   <label className="space-y-2">
                     <span className="text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)]">정책 코드</span>
-                    <input className={fieldClass} value={newCode} onChange={(event) => setNewCode(event.target.value)} placeholder="예: signup_marketing" disabled={!canWrite} />
+                    <input className={fieldClass} value={newCode} onChange={(event) => setNewCode(event.target.value)} placeholder="예: signup_marketing" disabled={!canWrite} aria-describedby={codeHintId} />
+                    <span id={codeHintId} className="block text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                      코드가 signup_marketing 이면 가입 화면의 광고성 정보 수신 동의(선택)가 돼요. 회원가입 위치는 선택으로만 둘 수 있어요.
+                    </span>
                   </label>
                 ) : null}
                 <label className="space-y-2">

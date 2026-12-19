@@ -97,7 +97,7 @@ const TOURNAMENT_ROW_UPDATED_AT = '2026-06-14T00:00:00.000Z';
 describe('TournamentsAdminService', () => {
   let service: TournamentsAdminService;
   let fetchSpy: jest.SpyInstance;
-  let notifications: { emitNotificationToMany: jest.Mock };
+  let notifications: { emitNotificationToMany: jest.Mock; emitToManyDeferred: jest.Mock };
   let prisma: {
     v1AdminUser: { findUnique: jest.Mock };
 
@@ -124,6 +124,9 @@ describe('TournamentsAdminService', () => {
     v1TournamentStanding: { count: jest.Mock };
     // 대회 종료 시 후기 요청 알림 수신자(참가 확정 팀의 owner/manager) 조회용.
     v1TournamentRegistration: { findMany: jest.Mock };
+    // 대진표 공개 직후 경기 일정 알림 조회용.
+    v1TeamMatch: { findMany: jest.Mock };
+    v1TeamMembership: { findMany: jest.Mock };
     $transaction: jest.Mock;
   };
 
@@ -155,6 +158,8 @@ describe('TournamentsAdminService', () => {
       $executeRaw: jest.fn().mockResolvedValue(1),
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'tournament-1' }]),
       v1TournamentRegistration: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TeamMatch: { findMany: jest.fn().mockResolvedValue([]) },
+      v1TeamMembership: { findMany: jest.fn().mockResolvedValue([]) },
       v1TournamentStanding: { count: jest.fn() },
       $transaction: jest.fn(),
     };
@@ -163,7 +168,7 @@ describe('TournamentsAdminService', () => {
 
     // 장소 좌표는 클라이언트가 고른 값만 저장한다 — 서버가 외부 지오코딩을 부르면 안 된다.
     fetchSpy = jest.spyOn(global, 'fetch');
-    notifications = { emitNotificationToMany: jest.fn().mockResolvedValue(undefined) };
+    notifications = { emitNotificationToMany: jest.fn().mockResolvedValue(undefined), emitToManyDeferred: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -790,6 +795,80 @@ describe('TournamentsAdminService', () => {
     );
     // 대진표 공개는 대회 status와 무관한 이벤트라 status-change 로그는 남기지 않는다.
     expect(prisma.v1StatusChangeLog.create).not.toHaveBeenCalled();
+  });
+
+  describe('publishBracket 경기 일정 알림', () => {
+    const startAt = new Date(Date.now() + 7 * 86_400_000);
+    const fixtureRow = {
+      id: 'fixture-1',
+      startAt,
+      placeName: '상암구장',
+      updatedAt: new Date('2026-06-14T00:00:00Z'),
+      hostTeamId: 'team-a',
+      hostTeam: { name: '마포 FC' },
+      approvedApplicantTeamId: 'team-b',
+      approvedApplicantTeam: { name: '합정 유나이티드' },
+    };
+
+    function arrangeFixtures() {
+      prisma.v1TeamMatch.findMany.mockResolvedValue([fixtureRow]);
+      prisma.v1TournamentRegistration.findMany.mockResolvedValue([{ teamId: 'team-a', players: [{ userId: 'player-a' }] }]);
+      prisma.v1TeamMembership.findMany.mockResolvedValue([
+        { teamId: 'team-a', userId: 'captain-a', role: 'owner' },
+        { teamId: 'team-a', userId: 'player-a', role: 'member' },
+        { teamId: 'team-b', userId: 'captain-b', role: 'owner' },
+        { teamId: 'team-b', userId: 'bench-b', role: 'member' },
+      ]);
+    }
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+    it('즉시 공개가 일어나면 두 팀의 임원과 참가 명단 선수에게 대회·경기 id 를 묶어 알린다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      // 진입 확인은 공개 전, 알림을 준비하는 조회는 공개 뒤의 행을 본다.
+      prisma.v1Tournament.findFirst
+        .mockResolvedValueOnce(tournamentRow({ bracketPublishedAt: null }))
+        .mockResolvedValue(tournamentRow({ bracketPublishedAt: new Date() }));
+      prisma.v1Tournament.updateMany.mockResolvedValue({ count: 1 });
+      arrangeFixtures();
+
+      await service.publishBracket(ownerAuthUser, 'tournament-1');
+      await flush();
+
+      expect(notifications.emitToManyDeferred).toHaveBeenCalledTimes(2); // 팀마다 상대가 달라 내용이 갈린다
+      const [resolveRecipients, type, targetId, , options] = notifications.emitToManyDeferred.mock.calls[0];
+      expect(type).toBe('competition_fixture_scheduled');
+      expect(targetId).toBe('tournament-1:fixture-1');
+      expect(options).toMatchObject({ vars: { title: '테스트 대회' }, competitionKind: 'regular_tournament' });
+      const recipients = (await Promise.all(notifications.emitToManyDeferred.mock.calls.map(([resolve]) => resolve() as Promise<string[]>)))
+        .flat()
+        .sort();
+      expect(recipients).toEqual(['captain-a', 'captain-b', 'player-a']); // 명단 밖 팀원(bench-b)은 제외
+      expect(typeof resolveRecipients).toBe('function');
+    });
+
+    it('이미 공개된 대진표를 다시 공개하려 하면 알리지 않는다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ bracketPublishedAt: new Date() }));
+      arrangeFixtures();
+
+      const result = await service.publishBracket(ownerAuthUser, 'tournament-1');
+      await flush();
+
+      expect(result.alreadyPublished).toBe(true);
+      expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
+    });
+
+    it('예약 공개는 지금 공개하는 것이 아니므로 알리지 않는다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdminRecord);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow({ bracketPublishedAt: null }));
+      prisma.v1Tournament.updateMany.mockResolvedValue({ count: 1 });
+      arrangeFixtures();
+
+      await service.publishBracket(ownerAuthUser, 'tournament-1', new Date(Date.now() + 86_400_000));
+      await flush();
+
+      expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
+    });
   });
 
   it('publishBracket: concurrent requests produce one transition and one audit log', async () => {

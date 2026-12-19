@@ -63,6 +63,11 @@ import {
   TEAM_MATCH_NO_OPPONENT_SCAN_TYPE,
   TeamMatchNoOpponentCancelService,
 } from './team-match-no-opponent/team-match-no-opponent-cancel.service';
+import {
+  PUSH_CAMPAIGN_DELIVER_TYPE,
+  PUSH_CAMPAIGN_EXPIRE_TYPE,
+  PushCampaignDeliveryService,
+} from '../admin/push-campaign-delivery';
 import { SmsEventLogService } from '../verification/sms-event-log.service';
 import { GabiaSmsSender } from '../verification/sms/gabia-sms-sender';
 import { selectSmsSender } from '../verification/sms/sms-sender';
@@ -180,6 +185,11 @@ async function bootstrap(): Promise<void> {
   const indexNowSubmit = new IndexNowSubmitService(prisma, { slackWebhookUrl: process.env.SLACK_INQUIRY_WEBHOOK_URL });
   worker.registerHandler(INDEXNOW_SUBMIT_SCAN_TYPE, indexNowSubmit.scanHandler);
   await prisma.$transaction((tx) => scheduleNextIndexNowScan(tx, new Date()));
+
+  // 어드민 발송 캠페인의 예약·청크 발송과 승인 대기 만료(Task 20261219 P2-2). 일감은 API 가 승인·요청 트랜잭션에 넣는다.
+  const pushCampaigns = new PushCampaignDeliveryService(prisma, webPush);
+  worker.registerHandler(PUSH_CAMPAIGN_DELIVER_TYPE, pushCampaigns.deliverHandler);
+  worker.registerHandler(PUSH_CAMPAIGN_EXPIRE_TYPE, pushCampaigns.expireHandler);
 
   // 광고성 정보 수신 동의 2년 확인 안내. 동의할 때 예약된 일감이라 첫 고리를 심지 않는다.
   // 푸시가 한 곳에도 안 닿은 회원은 문자로 보충한다(MARKETING_RECONFIRM_SMS_ENABLED=true 일 때만).

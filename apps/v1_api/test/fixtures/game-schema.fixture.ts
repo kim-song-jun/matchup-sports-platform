@@ -637,7 +637,8 @@ export const gameSchemaSourceManifest = {
   // 2026-12-18: additive V1ScheduleVisibility enum value PRIVATE (20261218090000_v1_schedule_visibility_private); historical game migration unchanged.
   // 2026-12-18: additive V1Team.recordsVisible (20261218120000_v1_team_records_visible); historical game migration unchanged.
   // 2026-12-19: additive V1Notification.pushOpenedAt (20261219120000_v1_notification_push_opened_at); historical game migration unchanged.
-  schema: 'f79ffb01dd9941ff7996a4923251c8fcb78ac1a5d62c53d9c23d1b99beda880e',
+  // 2026-12-19: additive V1UserDailyActivity + V1DailyMetric, v1_tournament_registrations/v1_notifications created_at indexes (20261219150000_v1_daily_activity_metrics); historical game migration unchanged.
+  schema: '7611e24d188498ee9e96f1ec9c36a09f856ebd872cfcb0806af2ce20123df42e',
   migration: '6bd7fae42e9ee7debff71d26f7252d220ad2c12ae6f14745d103fc7fa61e8f64',
 } as const;
 

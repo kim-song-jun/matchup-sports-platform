@@ -11,6 +11,8 @@ import { TournamentOperationsFieldsService } from '../../src/tournament-operatio
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { seedBracketTournament } from '../helpers/bracket-canvas-fixture';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 jest.setTimeout(120_000);
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'schedule-conflict@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
@@ -18,7 +20,7 @@ const admins = new AdminContextService(prisma);
 const access = new TournamentStaffAccessService(prisma);
 const auditWriter = new OperationAuditWriterService();
 const games = new GamesService(prisma, auditWriter, new GameTakeoverService(), access);
-const bracket = new TournamentBracketService(prisma, admins, games);
+const bracket = new TournamentBracketService(prisma, admins, games, noopNotifications);
 const multiFinals = new MultiFinalsService(prisma, admins, games, new BracketTemplateService(prisma, admins, games));
 const fields = new TournamentOperationsFieldsService(prisma, access, auditWriter);
 const T0 = '2026-12-20T01:00:00.000Z';

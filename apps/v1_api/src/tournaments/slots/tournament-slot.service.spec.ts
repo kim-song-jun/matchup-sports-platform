@@ -1,9 +1,11 @@
 import { PrismaService } from '../../prisma/prisma.service';
 import { AdminContextService } from '../../common/admin-context.service';
 import type { GamesService } from '../../games/games.service';
+import type { NotificationsService } from '../../notifications/notifications.service';
 import { FOOTBALL_V1_CONFIG } from '../competition-config/competition-config';
 import { assignSlotsBatchInTx, TournamentSlotService } from './tournament-slot.service';
 import { ensureGroupPhaseTeamsInTx, releaseUnusedGroupTeamsInTx } from '../tournament-bracket-tx';
+import * as scheduleNotice from '../fixture-schedule-notice';
 
 const user = { id: 'u-1', email: 'u@test.v1', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const adminRow = (adminRole: 'owner' | 'ops' | 'support') => ({
@@ -30,6 +32,7 @@ function build(admin: ReturnType<typeof adminRow> | null) {
     prisma as unknown as PrismaService,
     new AdminContextService(prisma as unknown as PrismaService),
     {} as GamesService,
+    { emitToManyDeferred: jest.fn() } as unknown as NotificationsService,
   );
   return { prisma, service };
 }
@@ -64,6 +67,7 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
     { description: '같은 상위 결선의 2위 팀은 1위 자리에 거절', registrationId: 'reg-2', rejected: true },
     { description: '실제 1위 팀은 허용', registrationId: 'reg-1', rejected: false },
   ])('직접 GROUP_RANK 배정: $description', async ({ registrationId, rejected }) => {
+    const notice = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined);
     const { prisma, service } = build(adminRow('ops'));
     const slot = {
       id: 'slot-upper-1', tournamentId: 'tournament-1', kind: 'GROUP_RANK', groupId: 'group-upper',
@@ -115,12 +119,16 @@ describe('TournamentSlotService.assignSlot 권한·존재 확인', () => {
         response: { code: 'BRACKET_TRACK_RANK_MISMATCH' },
       });
       expect(prisma.v1TournamentSlot.update).not.toHaveBeenCalled();
+      expect(notice).not.toHaveBeenCalled();
     } else {
       await expect(service.assignSlot(user, 'slot-upper-1', registrationId)).resolves.toMatchObject({
         slot: { registrationId: 'reg-1', bracketTrack: 'upper' },
       });
       expect(prisma.v1TournamentSlot.update).toHaveBeenCalledWith({ where: { id: 'slot-upper-1' }, data: { registrationId: 'reg-1' } });
+      expect(notice).toHaveBeenCalledTimes(1);
+      expect(notice.mock.calls[0][1]).toMatchObject({ competitionId: 'tournament-1' });
     }
+    notice.mockRestore();
   });
 
   it('ENTRY 슬롯 맞바꾸기(swapSlotId): 같은 entryScope 다른 조 맞바꾸기와 빈 자리 이동을 허용하고 scope 불일치는 거절한다', async () => {

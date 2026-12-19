@@ -17,6 +17,8 @@ import {
   seedCompetitionConfigFixture,
 } from '../fixtures/competition-config.fixture';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 jest.setTimeout(90000);
 const prisma = new PrismaService();
 const user = {
@@ -266,7 +268,7 @@ describe('6강 실제 저장·진출·정정', () => {
       bye: registrationIds[2],
       manual: false,
     });
-    const bracket = new TournamentBracketService(prisma, admin, games);
+    const bracket = new TournamentBracketService(prisma, admin, games, noopNotifications);
     await expect(
       bracket.createFixture(user, tournamentId, {
         round: '추가',

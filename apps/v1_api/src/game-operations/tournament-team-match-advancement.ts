@@ -46,17 +46,19 @@ type Registration = { id: string; tournamentId: string; status: string; teamId: 
  * Projects a canonical tournament TeamMatch result into its next Details rows.
  * Legacy fixture advancement remains owned by GameResultBracketProjectionService;
  * this helper only runs when the normalized row carries tournamentTeamMatchId.
+ * Returns the downstream fixtures the result feeds (empty for a six-team bracket, which syncs as a whole), whether
+ * or not this call changed them.
  */
 export async function projectCanonicalAdvancement(
   tx: Tx,
   revision: OfficialRevisionRow,
   score: OfficialScore,
-): Promise<void> {
-  if (revision.tournamentTeamMatchId === null || revision.tournamentId === null) return;
-  if (await isRankedSixTeam(tx, revision.tournamentId)) { await syncSixTeamBracket(tx, revision.tournamentId); return; }
+): Promise<string[]> {
+  if (revision.tournamentTeamMatchId === null || revision.tournamentId === null) return [];
+  if (await isRankedSixTeam(tx, revision.tournamentId)) { await syncSixTeamBracket(tx, revision.tournamentId); return []; }
   const source = await lockMatch(tx, revision.tournamentId, revision.tournamentTeamMatchId);
   const edges = await lockEdges(tx, revision.tournamentId, source.teamMatchId);
-  if (edges.length === 0) return;
+  if (edges.length === 0) return [];
   assertSource(source, revision.gameId, false);
   const registrations = await lockRegistrations(tx, revision.tournamentId, [source.homeRegistrationId!, source.awayRegistrationId!]);
   assertConfirmed(registrations, revision.tournamentId);
@@ -84,6 +86,7 @@ export async function projectCanonicalAdvancement(
     assertTarget(edge, source, target);
     await assignTarget(tx, target, edge.targetSide, desiredRegistrationId, registrationRows);
   }
+  return targetIds;
 }
 
 /**

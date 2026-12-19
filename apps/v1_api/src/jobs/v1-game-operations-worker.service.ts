@@ -16,6 +16,10 @@ import {
   LeagueResultEntryReminderService,
 } from './league-reminders/league-result-entry-reminder.service';
 import {
+  BRACKET_PUBLISH_NOTICE_TYPE,
+  BracketPublishNoticeService,
+} from './bracket-publish/bracket-publish-notice.service';
+import {
   IDENTITY_LINK_EXPIRY_TYPE,
   IdentityLinkExpiryService,
 } from './identity-link/identity-link-expiry.service';
@@ -167,6 +171,9 @@ export class V1GameOperationsWorkerService implements OnModuleDestroy {
     // 만료를 확정하고 신청자에게 통보한다(identity-link-expiry.service.ts).
     const identityLinkExpiry = new IdentityLinkExpiryService(this.webPush);
     this.registerHandler(IDENTITY_LINK_EXPIRY_TYPE, identityLinkExpiry.handler);
+    // 예약 공개된 대진표는 공개 시각이 지나는 순간 두 팀에게 경기 일정을 알린다. 공개 판정 자체는 조회 시점 비교라
+    // 이 잡은 알림만 맡는다(bracket-publish-notice.service.ts).
+    this.registerHandler(BRACKET_PUBLISH_NOTICE_TYPE, new BracketPublishNoticeService(this.webPush).handler);
     // Task 166: `GAME_RESULT_REJECTED`·`GAME_RESULT_SUPPLEMENT_REQUESTED` 핸들러를
     // 없앴다 — 그 두 결정(어드민이 팀에게 되돌려 보내는 왕복)이 사라졌으므로 그 이름의
     // 아웃박스 이벤트가 더는 만들어지지 않는다.

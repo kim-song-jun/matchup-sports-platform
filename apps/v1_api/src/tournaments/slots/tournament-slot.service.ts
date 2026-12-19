@@ -1,14 +1,23 @@
 import { randomInt } from 'node:crypto';
-import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Prisma, type V1TournamentSlotKind } from '@prisma/client';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { AdminContextService, type V1TournamentManager } from '../../common/admin-context.service';
 import { GamesService } from '../../games/games.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { lockGameRows } from '../../games/roster/game-row-lock';
 import { assignLeagueFixtureSideInTx } from '../../league-matches/league-fixture-side-assignment';
 import { promoteLeagueWhenSlotsFilledInTx } from '../../league-matches/league-slot-status';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertNotInOtherGroupInTx, assignTournamentFixtureSideInTx, ensureGroupPhaseTeamsInTx, recalculateStandingsInTx, releaseUnusedGroupTeamsInTx, type GroupEnrollment } from '../tournament-bracket-tx';
+import {
+  captureCompetitionScheduleBefore,
+  captureFixtureScheduleAfter,
+  captureFixtureScheduleBefore,
+  notifyFixtureSchedule,
+  type FixtureScheduleBefore,
+  type FixtureScheduleSnapshot,
+} from '../fixture-schedule-notice';
 import { adminBracketSlotInclude, serializeAdminBracketSlot } from './admin-bracket-view';
 import { ALL_COMPETITION_KINDS, findTournamentOnSurface } from '../tournament-surface-lookup';
 import { syncByeSlotInTx } from './bye-slot-sync';
@@ -359,11 +368,26 @@ export async function releaseSlotsForRegistrationInTx(
 
 @Injectable()
 export class TournamentSlotService {
+  private readonly logger = new Logger(TournamentSlotService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly adminContext: AdminContextService,
     private readonly games: GamesService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /**
+   * Tells the teams on the fixtures a slot change moved about their schedule, once the transaction has committed
+   * (fixture-schedule-notice.ts). `after`/`before` are what the transaction itself read around its writes.
+   */
+  private announceFixtureSchedule(
+    competitionId: string,
+    after: readonly FixtureScheduleSnapshot[],
+    before: ReadonlyMap<string, FixtureScheduleBefore>,
+  ): void {
+    notifyFixtureSchedule({ prisma: this.prisma, notifications: this.notifications }, { competitionId, after, before }, this.logger);
+  }
 
   private context(admin: V1TournamentManager): SlotMutationContext {
     return { admin, adminContext: this.adminContext, games: this.games };
@@ -391,8 +415,12 @@ export class TournamentSlotService {
     if (slot === null) throw slotNotFound();
     const competition = await this.loadCompetition(this.prisma, slot.tournamentId);
     if (competition.format === 'league_knockouts' && slot.group?.phase !== 'group') throw new ConflictException({ code: 'MULTI_FINAL_SELECTION_REQUIRED', message: '토너먼트 설정에서 진출팀을 편집한 뒤 대진을 다시 생성해 주세요.' });
-    return this.prisma.$transaction(async (tx) => {
+    const { result, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       await lockCompetitionForBracketMutationInTx(tx, competition);
+      const scheduleBefore = await captureFixtureScheduleBefore(
+        tx,
+        (await loadSlotUsingFixtures(tx, swapSlotId ? [slotId, swapSlotId] : [slotId])).map((fixture) => fixture.id),
+      );
       let affectedTeamMatchIds: string[];
       if (swapSlotId) {
         const rows = await tx.v1TournamentSlot.findMany({ where: { tournamentId: competition.id, id: { in: [slotId, swapSlotId] } } });
@@ -410,8 +438,14 @@ export class TournamentSlotService {
         ]);
       } else affectedTeamMatchIds = await assignSlotInTx(tx, this.context(admin), slotId, registrationId);
       const row = await tx.v1TournamentSlot.findUniqueOrThrow({ where: { id: slotId }, include: adminBracketSlotInclude });
-      return { slot: serializeAdminBracketSlot(row), affectedTeamMatchIds };
+      return {
+        result: { slot: serializeAdminBracketSlot(row), affectedTeamMatchIds },
+        scheduleBefore,
+        scheduleAfter: await captureFixtureScheduleAfter(tx, affectedTeamMatchIds),
+      };
     }, SLOT_TRANSACTION_OPTIONS);
+    this.announceFixtureSchedule(competition.id, scheduleAfter, scheduleBefore);
+    return result;
   }
 
   async setByeSide(user: V1AuthUser, slotId: string, side: 'HOME' | 'AWAY', expectedSide: 'HOME' | 'AWAY', move?: MoveByeDto) {
@@ -429,8 +463,9 @@ export class TournamentSlotService {
   async randomFill(user: V1AuthUser, competitionId: string) {
     const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId: competitionId });
     const competition = await this.loadCompetition(this.prisma, competitionId);
-    return this.prisma.$transaction(async (tx) => {
+    const { result, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       await lockCompetitionForBracketMutationInTx(tx, competition);
+      const scheduleBefore = await captureCompetitionScheduleBefore(tx, competition.id);
       // 잠금 안에서 다시 읽는다 — 화면이 본 빈 자리가 아니라 지금의 빈 자리·미배치 팀이 기준이다.
       const groupScoped = competition.kind !== 'regular_league' && (competition.format === 'group_knockout' || competition.format === 'league_knockouts');
       const slotRows = await tx.v1TournamentSlot.findMany({
@@ -458,14 +493,16 @@ export class TournamentSlotService {
         candidates.map((candidate) => candidate.id),
         randomInt,
       );
-      await assignSlotsBatchInTx(tx, this.context(admin), assignments);
+      const affectedTeamMatchIds = await assignSlotsBatchInTx(tx, this.context(admin), assignments);
       await this.adminContext.logAdminAction(
         admin,
         { action: 'tournament.slot.random_fill', targetType: 'tournament', targetId: competition.id, afterJson: { assignments } },
         tx,
       );
-      return { assignments };
+      return { result: { assignments }, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, affectedTeamMatchIds) };
     }, SLOT_TRANSACTION_OPTIONS);
+    this.announceFixtureSchedule(competition.id, scheduleAfter, scheduleBefore);
+    return result;
   }
 
   finalistPreview(user: V1AuthUser, tournamentId: string) {

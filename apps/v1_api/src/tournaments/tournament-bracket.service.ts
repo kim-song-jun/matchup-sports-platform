@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -17,6 +18,7 @@ import {
   V1TournamentStanding,
 } from '@prisma/client';
 import { AdminContextService } from '../common/admin-context.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import {
@@ -59,6 +61,13 @@ import { planCompetitionStages, validateStagePlan } from './stages/stage-plan';
 import type { StoredStagePlan } from './stages/stage-view';
 import { participantDisplayName } from './participant-display-name';
 import { readJerseyNumbers } from './tournament-player-jersey';
+import {
+  captureFixtureScheduleAfter,
+  captureFixtureScheduleBefore,
+  notifyFixtureSchedule,
+  type FixtureScheduleBefore,
+  type FixtureScheduleSnapshot,
+} from './fixture-schedule-notice';
 import { createTournamentMatchInTx } from './tournament-match-creation';
 import { nextFixtureCreationCommandId } from './tournament-fixture-generation';
 import { competitionTeamTargets, enqueueRosterResync } from '../games/roster/roster-resync-events';
@@ -222,11 +231,13 @@ export class TournamentBracketService {
   private readonly competitionConfigs: CompetitionConfigRegistry;
   private readonly tournamentCompetitionConfig: TournamentCompetitionConfig;
   private readonly lineupSizeConfigResolver: LineupSizeConfigResolver;
+  private readonly logger = new Logger(TournamentBracketService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly adminContext: AdminContextService,
     private readonly games: GamesService,
+    private readonly notifications: NotificationsService,
   ) {
     this.competitionConfigs = new CompetitionConfigRegistry(prisma, adminContext);
     this.tournamentCompetitionConfig = new TournamentCompetitionConfig(prisma, adminContext);
@@ -234,6 +245,22 @@ export class TournamentBracketService {
   }
 
   // ─── helpers ──────────────────────────────────────────────────────────────
+
+  /**
+   * Tells the teams on the touched fixtures about their schedule once the operator's transaction has committed
+   * (fixture-schedule-notice.ts). `after`/`before` are what the transaction itself read around its writes.
+   */
+  private announceFixtureSchedule(
+    tournamentId: string,
+    after: readonly FixtureScheduleSnapshot[],
+    before?: ReadonlyMap<string, FixtureScheduleBefore>,
+  ): void {
+    notifyFixtureSchedule(
+      { prisma: this.prisma, notifications: this.notifications },
+      { competitionId: tournamentId, after, before },
+      this.logger,
+    );
+  }
 
   private async loadTournament(tournamentId: string) {
     const tournament = await findTournamentOnSurface(this.prisma, TOURNAMENT_KINDS, {
@@ -750,7 +777,9 @@ export class TournamentBracketService {
       });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    // A replayed request creates nothing, so it announces nothing.
+    const created: { scheduleAfter: readonly FixtureScheduleSnapshot[] | null } = { scheduleAfter: null };
+    const body = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`league-fixture-generation:${tournamentId}`}, 0))`;
       // 요청 고유 키 재전송: 번호를 정하기 전에 처음 만든 경기를 찾는다(번호가 달라져 좌표 멱등이 안 걸리는 재시도를 막는다).
       if (clientKey) {
@@ -1030,8 +1059,11 @@ export class TournamentBracketService {
       };
       const body = this.serializeCanonicalFixture(createdRow, toPlaceView(createdRow));
       if (clientKey) await recordClientFixtureKey(tx, user.id, clientKey, clientPayloadHash, body);
+      created.scheduleAfter = await captureFixtureScheduleAfter(tx, [creation.teamMatchId]);
       return body;
     });
+    if (created.scheduleAfter !== null) this.announceFixtureSchedule(tournamentId, created.scheduleAfter);
+    return body;
   }
 
   /** Persist the next match's HOME/AWAY source (WINNER or LOSER DAG). Existing result projection owns promotion. */
@@ -1341,9 +1373,10 @@ export class TournamentBracketService {
   async swapGroupFixtureTeams(user: V1AuthUser, tournamentId: string, dto: GroupTeamSwapDto) {
     const admin = await this.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
     const tournament = await this.loadTournament(tournamentId);
-    return this.prisma.$transaction(async tx => {
+    const { result, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async tx => {
       await lockCompetitionForBracketMutationInTx(tx, tournament);
       const ids = [dto.firstFixtureId, dto.secondFixtureId];
+      const scheduleBefore = await captureFixtureScheduleBefore(tx, ids);
       const games = await tx.v1Game.findMany({ where: { teamMatchId: { in: ids }, teamMatch: { tournamentId } }, select: { id: true } });
       await lockGameRows(tx, games.map(game => game.id));
       const rows = await tx.v1TournamentMatchDetails.findMany({
@@ -1376,8 +1409,10 @@ export class TournamentBracketService {
       await this.adminContext.logAdminAction(admin, { action: 'tournament.fixture.groupTeamSwap', targetType: 'tournament',
         targetId: tournamentId, beforeJson: { fixtureIds: ids, assignments: [dto.firstAssignment, dto.secondAssignment] },
         afterJson: { fixtureIds: ids, assignments: [dto.secondAssignment, dto.firstAssignment] } }, tx);
-      return { fixtureIds: ids };
+      return { result: { fixtureIds: ids }, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, ids) };
     }, { timeout: 30_000 });
+    this.announceFixtureSchedule(tournamentId, scheduleAfter, scheduleBefore);
+    return result;
   }
 
   async updateFixture(user: V1AuthUser, fixtureId: string, dto: UpdateFixtureDto) {
@@ -1473,10 +1508,11 @@ export class TournamentBracketService {
       ) {
         throw new BadRequestException({ code: 'FIXTURE_SAME_TEAM', message: '같은 팀끼리 경기를 만들 수 없어요.' });
       }
-      const updated = await this.prisma.$transaction(async (tx) => {
+      const { updated, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
         // Same lock as assignment/creation: a concurrent bye designation cannot
         // race between the participant check and the canonical match update.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`league-fixture-generation:${canonical.tournamentId}`}, 0))`;
+        const scheduleBefore = await captureFixtureScheduleBefore(tx, [fixtureId]);
         if (canonical.groupId !== null) {
           const group = await tx.v1TournamentGroup.findFirst({
             where: { id: canonical.groupId },
@@ -1513,8 +1549,9 @@ export class TournamentBracketService {
           teamChangeReason: dto.teamChangeReason,
         });
         const labels = changesLabels ? await updateFixtureDisplayLabelsInTx(tx, this.adminContext, admin, fixtureId, dto) : {};
-        return { ...row, ...labels };
+        return { updated: { ...row, ...labels }, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, [fixtureId]) };
       });
+      this.announceFixtureSchedule(canonical.tournamentId, scheduleAfter, scheduleBefore);
       const startedTeamChange = updated.startedTeamChange === null
         ? null
         : { removedEventCount: updated.startedTeamChange.removedEventCount, score: updated.startedTeamChange.scoreAfter };

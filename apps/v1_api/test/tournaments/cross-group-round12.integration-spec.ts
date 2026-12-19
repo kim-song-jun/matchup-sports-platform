@@ -12,13 +12,15 @@ import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '.
 import { seedBracketTournament, seedSupportAdmin } from '../helpers/bracket-canvas-fixture';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 jest.setTimeout(120_000);
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'cross-group@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const adminContext = new AdminContextService(prisma);
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
 const templates = new BracketTemplateService(prisma, adminContext, games);
-const slots = new TournamentSlotService(prisma, adminContext, games);
+const slots = new TournamentSlotService(prisma, adminContext, games, noopNotifications);
 
 async function settledTournament(label: string, direct = false) {
   const seeded = await seedBracketTournament(prisma, { label, format: 'group_knockout', teamCount: 20 });

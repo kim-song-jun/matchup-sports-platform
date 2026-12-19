@@ -12,6 +12,8 @@ import { TournamentResultReviewService } from '../../src/tournament-operations/r
 import { TournamentBracketService } from '../../src/tournaments/tournament-bracket.service';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 /**
  * Admin fixture edit that swaps a team on an already started game, against real Postgres: the FK on
  * `reverses_event_id`, the result-revision triggers and the single transaction (`updateFixture` ->
@@ -39,7 +41,7 @@ const audit = new OperationAuditWriterService();
 const games = new GamesService(prisma, audit, new GameTakeoverService(), new TournamentStaffAccessService(prisma));
 const staffAccess = new TournamentStaffAccessService(prisma);
 const resultReview = new TournamentResultReviewService(prisma, staffAccess, audit);
-const bracket = new TournamentBracketService(prisma, new AdminContextService(prisma), games);
+const bracket = new TournamentBracketService(prisma, new AdminContextService(prisma), games, noopNotifications);
 const publicRecords = new PublicTournamentRecordsService(prisma, staffAccess);
 let sportId: string;
 

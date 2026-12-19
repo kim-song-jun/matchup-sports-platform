@@ -146,6 +146,7 @@ export const v1Keys = {
   adminSmsFailures: (filters?: { limit?: number }) => [...v1Keys.all, 'admin', 'sms-failures', filters ?? {}] as const,
   adminOpsSummary: () => [...v1Keys.all, 'admin', 'ops-summary'] as const,
   adminMonitoringSummary: () => [...v1Keys.all, 'admin', 'monitoring-summary'] as const,
+  adminMetrics: (days: number) => [...v1Keys.all, 'admin', 'metrics', days] as const,
   adminOperationFlag: (key: string) => [...v1Keys.all, 'admin', 'operation-flags', key] as const,
   adminOperationFlagsSimplifiedGateStatus: () =>
     [...v1Keys.all, 'admin', 'operation-flags', 'simplified-gate-status'] as const,

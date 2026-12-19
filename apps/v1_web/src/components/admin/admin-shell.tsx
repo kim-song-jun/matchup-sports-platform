@@ -31,6 +31,7 @@ import {
   Radio,
   Gauge,
   MapPin,
+  BarChart3,
 } from 'lucide-react';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
 
@@ -108,6 +109,7 @@ const BASE_NAV_GROUPS: NavGroup[] = [
       // 분리한다. 감시 4화면(에러·푸시 실패·SMS 실패·감사)은 2026-08-25 모니터링 허브
       // (/admin/monitoring 탭)로 통합됐고 구 URL 은 리다이렉트로 보존된다.
       { label: '대회·리그 현장 운영', href: '/admin/ops/tournaments', icon: <Activity size={18} /> },
+      { label: '지표', href: '/admin/metrics', icon: <BarChart3 size={18} /> },
       { label: '모니터링', href: '/admin/monitoring', icon: <Gauge size={18} /> },
       { label: '푸시 발송', href: '/admin/ops/push-send', icon: <Send size={18} />, subgroup: '제어 · 발송', tone: 'control' },
       { label: '경기 운영 플래그', href: '/admin/ops/operation-flags', icon: <Radio size={18} />, subgroup: '제어 · 발송', tone: 'control' },
@@ -140,6 +142,8 @@ interface AdminShellProps {
    * Should be set to `true` only for `adminRole === 'owner'`.
    */
   canManageAdmins?: boolean;
+  /** false 이면 "지표" 항목을 숨긴다. 지표는 owner·ops 만 볼 수 있다(support 제외). */
+  canViewMetrics?: boolean;
   /**
    * 표가 넓은 화면(대진 관리 등)에서 본문 폭 상한을 푼다.
    * 기본값을 넓히지 않는 이유: 대부분의 어드민 화면은 텍스트 문단·폼이라 한 줄이 길어지면
@@ -155,24 +159,28 @@ function useIsActive(pathname: string) {
 }
 
 /**
- * Builds the grouped nav, appending the owner-only "관리자" item to the 설정 group and
- * injecting pending-count badges ("문의", "팀매치", "푸시 발송").
+ * Builds the grouped nav, appending the owner-only "관리자" item to the 설정 group, dropping
+ * "지표" for roles that cannot read it, and injecting pending-count badges ("문의", "팀매치", "푸시 발송").
  */
 type NavBadgeCounts = { inquiries?: number; teamMatchApplications?: number; pushApprovals?: number };
+type NavAccess = { canManageAdmins: boolean; canViewMetrics: boolean };
+const METRICS_HREF = '/admin/metrics';
 
-function buildNavGroups(canManageAdmins: boolean, counts: NavBadgeCounts = {}): NavGroup[] {
+function buildNavGroups({ canManageAdmins, canViewMetrics }: NavAccess, counts: NavBadgeCounts = {}): NavGroup[] {
   const badges: Record<string, { count?: number; label: (count: number) => string }> = {
     '/admin/inquiries': { count: counts.inquiries, label: (n) => `미확인 문의 ${n}건` },
     '/admin/team-matches': { count: counts.teamMatchApplications, label: (n) => `대기 신청 ${n}건` },
     '/admin/ops/push-send': { count: counts.pushApprovals, label: (n) => `내 승인 대기 ${n}건` },
   };
   return BASE_NAV_GROUPS.map((group) => {
-    const items = group.items.map((item) => {
-      const badge = badges[item.href];
-      return badge && typeof badge.count === 'number' && badge.count > 0
-        ? { ...item, badgeCount: badge.count, badgeAriaLabel: badge.label(badge.count) }
-        : item;
-    });
+    const items = group.items
+      .filter((item) => canViewMetrics || item.href !== METRICS_HREF)
+      .map((item) => {
+        const badge = badges[item.href];
+        return badge && typeof badge.count === 'number' && badge.count > 0
+          ? { ...item, badgeCount: badge.count, badgeAriaLabel: badge.label(badge.count) }
+          : item;
+      });
     return group.label === '설정' && canManageAdmins
       ? { ...group, items: [...items, OWNER_NAV_ITEM] }
       : { ...group, items };
@@ -180,8 +188,8 @@ function buildNavGroups(canManageAdmins: boolean, counts: NavBadgeCounts = {}): 
 }
 
 /** Flattens the grouped nav — used for pathname → label lookup. */
-function buildNavItems(canManageAdmins: boolean, counts?: NavBadgeCounts): NavItem[] {
-  return buildNavGroups(canManageAdmins, counts).flatMap((group) => group.items);
+function buildNavItems(access: NavAccess, counts?: NavBadgeCounts): NavItem[] {
+  return buildNavGroups(access, counts).flatMap((group) => group.items);
 }
 
 const SECTION_LABEL_OVERRIDES: ReadonlyArray<{ prefix: string; label: string }> = [
@@ -189,12 +197,12 @@ const SECTION_LABEL_OVERRIDES: ReadonlyArray<{ prefix: string; label: string }> 
 ];
 
 /** Current section label derived from pathname (for mobile appbar title) */
-function useSectionLabel(pathname: string, canManageAdmins: boolean): string {
+function useSectionLabel(pathname: string, access: NavAccess): string {
   const override = SECTION_LABEL_OVERRIDES.find(
     ({ prefix }) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
   if (override) return override.label;
-  const items = buildNavItems(canManageAdmins);
+  const items = buildNavItems(access);
   const match = items.find((item) =>
     item.exact ? pathname === item.href : pathname.startsWith(item.href),
   );
@@ -293,6 +301,7 @@ interface DrawerProps {
   adminRoleLabel?: string;
   pathname: string;
   canManageAdmins: boolean;
+  canViewMetrics: boolean;
   /** Pending counts shown as badges next to their nav items */
   badgeCounts?: NavBadgeCounts;
   /** Ref to the hamburger button — focus is restored here when the drawer closes (WCAG 2.4.3) */
@@ -306,12 +315,13 @@ function Drawer({
   adminRoleLabel,
   pathname,
   canManageAdmins,
+  canViewMetrics,
   badgeCounts,
   triggerRef,
 }: DrawerProps) {
   useOverlayHistory({ open, onClose });
   const isActive = useIsActive(pathname);
-  const navGroups = buildNavGroups(canManageAdmins, badgeCounts);
+  const navGroups = buildNavGroups({ canManageAdmins, canViewMetrics }, badgeCounts);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -491,7 +501,7 @@ function Drawer({
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'teameet.admin.sidebarCollapsed';
 
 // ── Shell ─────────────────────────────────────────────────────────────────
-export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmins = false, wide = false }: AdminShellProps) {
+export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmins = false, canViewMetrics = false, wide = false }: AdminShellProps) {
   const pathname = usePathname();
   const isActive = useIsActive(pathname);
   const { data: pendingInquiries } = useV1AdminInquiriesPendingCount();
@@ -502,8 +512,9 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
     teamMatchApplications: pendingTeamMatchApplications?.count,
     pushApprovals: pushSummary?.awaitingMyApproval,
   };
-  const navGroups = buildNavGroups(canManageAdmins, badgeCounts);
-  const sectionLabel = useSectionLabel(pathname, canManageAdmins);
+  const navGroups = buildNavGroups({ canManageAdmins, canViewMetrics }, badgeCounts);
+  // 제목은 메뉴 노출과 무관하게 찾는다 — 주소로 직접 들어온 support 도 화면 제목은 "지표"로 보인다.
+  const sectionLabel = useSectionLabel(pathname, { canManageAdmins, canViewMetrics: true });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -629,6 +640,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
           adminRoleLabel={adminRoleLabel}
           pathname={pathname}
           canManageAdmins={canManageAdmins}
+          canViewMetrics={canViewMetrics}
           badgeCounts={badgeCounts}
           triggerRef={hamburgerRef}
         />

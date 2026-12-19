@@ -134,6 +134,7 @@ export function AdminGate({ children }: AdminGateProps) {
       adminName={adminName}
       adminRoleLabel={roleLabel}
       canManageAdmins={data.adminRole === 'owner'}
+      canViewMetrics={data.adminRole !== 'support'}
       wide={isWideAdminRoute(pathname)}
     >
       {children}

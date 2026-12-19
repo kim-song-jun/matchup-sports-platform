@@ -57,8 +57,9 @@ function createStore() {
         .filter((event) => matches(event, where))
         .map((event) => ({ ...event, context: 'signup', decidedAt: event.at, recordedAt: event.at, document: { policyId: POLICY_OF[event.documentId] } }))),
     },
-    v1ManagedTermsDocument: {
-      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => (where.id === PRIVACY_V19 ? { noticeItems } : null)),
+    v1ManagedTermsNotice: {
+      findUnique: jest.fn(async ({ where }: { where: { documentId: string } }) =>
+        (where.documentId === PRIVACY_V19 && noticeItems !== null ? { items: noticeItems } : null)),
     },
     v1PolicyNoticeAcknowledgement: {
       findUnique: jest.fn(async ({ where }: AckLookup) => findAck(where.userId_documentId)),

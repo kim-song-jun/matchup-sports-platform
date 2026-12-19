@@ -40,7 +40,7 @@ export class PolicyNoticeService {
     const current = terms.items.find((item) => item.code === PRIVACY_POLICY_CODE);
     if (!current || current.requiresReconsent) return NO_NOTICE;
 
-    const [events, acknowledgement, document] = await Promise.all([
+    const [events, acknowledgement, prepared] = await Promise.all([
       this.prisma.v1ManagedTermsConsentEvent.findMany({
         where: { userId, documentId: current.documentId, context: 'signup' },
         select: { decision: true, decidedAt: true, recordedAt: true },
@@ -49,9 +49,9 @@ export class PolicyNoticeService {
         where: { userId_documentId: { userId, documentId: current.documentId } },
         select: { id: true },
       }),
-      this.prisma.v1ManagedTermsDocument.findUnique({
-        where: { id: current.documentId },
-        select: { noticeItems: true },
+      this.prisma.v1ManagedTermsNotice.findUnique({
+        where: { documentId: current.documentId },
+        select: { items: true },
       }),
     ]);
     if (acknowledgement || latestDecision(events) === 'accepted') return NO_NOTICE;
@@ -65,7 +65,7 @@ export class PolicyNoticeService {
         title: current.title,
         effectiveAt: current.effectiveAt,
         changeSummary: current.changeSummary,
-        items: parseNoticeItems(document?.noticeItems ?? null),
+        items: parseNoticeItems(prepared?.items ?? null),
       },
     };
   }

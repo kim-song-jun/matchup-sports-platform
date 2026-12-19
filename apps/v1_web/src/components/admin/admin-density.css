@@ -1,7 +1,8 @@
 /*
  * Admin density: the admin type scale and control sizes sit one step below the global scale.
  * Everything is scoped to the admin shell root and to `.tm-admin-scope`, which admin overlays
- * carry because portals render outside the shell. Never target :root, html or body here —
+ * carry because portals render outside the shell, as do admin action rows rendered on routes
+ * outside the shell (the ops board 「설정」 row). Never target :root, html or body here —
  * user-facing pages must keep the global tokens.
  *
  * `--font-size-caption`, `--font-size-label` and `--font-size-micro` stay global: they are the

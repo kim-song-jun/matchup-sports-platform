@@ -12,12 +12,13 @@ import { BracketCanvasMobileScreen } from '@/components/admin/bracket-canvas/bra
 import { BracketCanvasResponsive } from '@/components/admin/bracket-canvas/bracket-canvas-responsive';
 import { BracketCanvasWorkspace } from '@/components/admin/bracket-canvas/bracket-canvas-workspace';
 import type { RegistrationsLoadState } from '@/components/admin/bracket-canvas/bracket-team-tray';
+import { BRACKET_CANVAS_WIDE_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useV1AdminTournament, useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
 import { useStagePlanView } from '@/hooks/use-stage-plan';
 import { StageTieNotice } from '@/components/admin/stages/stage-tie-notice';
 import { pendingStageTieDecisions, unresolvedTiedTeamsByPool } from '@/lib/stage-ties';
 import { GitBranch } from 'lucide-react';
-import { AdminButton } from '@/components/admin';
+import { AdminButton, useAdminPageActionItems } from '@/components/admin';
 import { StagePlanManager } from '@/components/admin/stages/stage-plan-manager';
 import { BracketTab } from '../bracket-tab';
 import { tournamentInfoHref } from '../info-sections';
@@ -106,6 +107,16 @@ function BracketPageBody() {
   const { openStagePool } = tools;
   const canSwitchFormat =
     canWrite && tournament !== undefined && !['in_progress', 'completed', 'cancelled'].includes(tournament.status);
+  const wide = useMediaQuery(BRACKET_CANVAS_WIDE_MEDIA_QUERY);
+  const formatSwitchVisible = canSwitchFormat && !(view === 'canvas' && tools.isEmpty);
+  // 폰에서는 방식·팀 수 변경이 구조 띠의 버튼 대신 「설정」 패널 항목이다.
+  useAdminPageActionItems(
+    'bracket-format',
+    !wide && formatSwitchVisible
+      ? [{ key: 'format-switch', label: '방식·팀 수 변경', description: '대회 방식과 팀 수를 바꿔요.', groupLabel: '대진 구성', onSelect: () => setFormatSwitchOpen(true) }]
+      : [],
+    20,
+  );
   const switchParam = searchParams.get('switch') === '1';
   const handledSwitch = useRef(false);
   useEffect(() => {
@@ -142,6 +153,7 @@ function BracketPageBody() {
         canWrite={canWrite}
         canOverride={role === 'PLATFORM_OPS'}
         compactNavigation
+        settingsPanel
         initialPoolKey={stagePoolRequest.key}
         initialPoolRequestId={stagePoolRequest.id}
         onNotify={showToast}
@@ -260,7 +272,7 @@ function BracketPageBody() {
               </span>
             ) : null}
           </div>
-          {canSwitchFormat && (staged || !(view === 'canvas' && tools.isEmpty)) && (
+          {canSwitchFormat && (staged || (wide && formatSwitchVisible)) && (
             <div className="flex items-center gap-2 shrink-0">
               {staged && (
                 <AdminButton
@@ -271,7 +283,7 @@ function BracketPageBody() {
                   {view === 'stages' ? '대진표로 돌아가기' : '단계·편성 편집'}
                 </AdminButton>
               )}
-              {!(view === 'canvas' && tools.isEmpty) && (
+              {wide && formatSwitchVisible && (
                 <AdminButton size="sm" variant="accent" onClick={() => setFormatSwitchOpen(true)}>
                   방식·팀 수 변경
                 </AdminButton>

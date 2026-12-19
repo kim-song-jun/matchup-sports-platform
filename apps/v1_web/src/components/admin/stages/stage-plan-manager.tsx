@@ -3,10 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useStagePlan } from '@/hooks/use-stage-plan';
 import { useV1AdminBracket } from '@/hooks/use-v1-api';
-import { AdminButton, AdminStatusPill } from '@/components/admin';
+import { AdminButton, AdminStatusPill, useAdminPageActionItems } from '@/components/admin';
 import { ScopedLink } from '@/components/providers/navigation-scope';
 import { AlertBanner, ErrorState, SectionTitle } from '@/components/v1-ui/primitives';
+import { ACTION_MENU_DESKTOP_QUERY } from '@/components/v1-ui/action-menu';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { useMediaQuery } from '@/hooks/use-media-query';
 import { stageOriginRankLabel, stagePlanCounts } from '@/lib/stage-plan';
 import { poolNeedsTieDecision } from '@/lib/stage-ties';
 import { resolveTournamentLiveBase } from '@/lib/tournament-live-routes';
@@ -32,7 +34,7 @@ function poolReadiness(pool: StagePoolView): { status: string; label: string } {
   return { status: 'result_draft', label: `미배정 ${unassignedCount}` };
 }
 /** `initialPoolKey` opens that pool with its decision fields scrolled to the top (tie entry links). Bump `initialPoolRequestId` to re-apply the same key. */
-export function StagePlanManager({ tournamentId, canWrite, canOverride = false, compactNavigation = false, tournamentStatus, initialPoolKey, initialPoolRequestId = 0, onSaved, onNotify }: { tournamentId: string; canWrite: boolean; canOverride?: boolean; compactNavigation?: boolean; tournamentStatus?: string; initialPoolKey?: string; initialPoolRequestId?: number; onSaved?: () => void; onNotify?: (message: string, variant?: 'success' | 'error') => void }) {
+export function StagePlanManager({ tournamentId, canWrite, canOverride = false, compactNavigation = false, settingsPanel = false, tournamentStatus, initialPoolKey, initialPoolRequestId = 0, onSaved, onNotify }: { tournamentId: string; canWrite: boolean; canOverride?: boolean; compactNavigation?: boolean; /** On a phone (<768px) the reload action moves into the screen's settings panel and the operations-board link, which the header already has, is dropped. */ settingsPanel?: boolean; tournamentStatus?: string; initialPoolKey?: string; initialPoolRequestId?: number; onSaved?: () => void; onNotify?: (message: string, variant?: 'success' | 'error') => void }) {
   // Written before the shared cache updates, so the render that shows the new server state already knows it is ours.
   const ownResult = useRef<StagePlanView | null>(null);
   const api = useStagePlan(tournamentId, { onResult: result => { ownResult.current = result; } }), bracket = useV1AdminBracket(tournamentId);
@@ -47,6 +49,15 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
   const operationsHref = `${resolveTournamentLiveBase(pathname, tournamentId)}/operations`;
   const editable = canWrite && tournamentStatus !== 'completed' && tournamentStatus !== 'cancelled';
   const view = api.view.data;
+  const wideLayout = useMediaQuery(ACTION_MENU_DESKTOP_QUERY);
+  const phonePanel = settingsPanel && !wideLayout;
+  useAdminPageActionItems(
+    'stage-plan-manager',
+    phonePanel
+      ? [{ key: 'stage-reload', label: '최신 구성 불러오기', description: '저장하지 않은 입력은 최신 내용으로 바뀌어요.', groupLabel: '대진 구성', onSelect: () => void reload() }]
+      : [],
+    20,
+  );
   useEffect(() => {
     if (!view || initializedPanel.current) return;
     initializedPanel.current = true;
@@ -106,13 +117,15 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {editable && !hasGenerated && <AdminButton variant="primary" size="sm" disabled={api.generate.isPending || api.view.isError} onClick={() => void generate()}>{api.generate.isPending ? '생성 중…' : '단계별 대진 생성'}</AdminButton>}
-        <AdminButton variant="secondary" size="sm" onClick={() => void reload()}>최신 구성 불러오기</AdminButton>
-        <ScopedLink
-          href={operationsHref}
-          className="tm-tap-44 inline-flex h-[36px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)]"
-        >
-          경기 운영 보드
-        </ScopedLink>
+        {!phonePanel && <AdminButton variant="secondary" size="sm" onClick={() => void reload()}>최신 구성 불러오기</AdminButton>}
+        {!phonePanel && (
+          <ScopedLink
+            href={operationsHref}
+            className="tm-tap-44 inline-flex h-[36px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)]"
+          >
+            경기 운영 보드
+          </ScopedLink>
+        )}
       </div>
     </div>
     {error && <AlertBanner tone="error" message={error} />}

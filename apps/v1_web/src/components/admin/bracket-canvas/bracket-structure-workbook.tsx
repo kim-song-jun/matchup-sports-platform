@@ -2,7 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AdminButton } from '@/components/admin';
+import { AdminButton, useAdminPageActionItems } from '@/components/admin';
+import { SideSheet } from '@/components/v1-ui/side-sheet';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { invalidateStagePlanRelatedQueries } from '@/hooks/use-stage-plan';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -10,7 +11,6 @@ import { randomUuid } from '@/lib/uuid';
 import type { StagePlanView } from '@/types/stage-plan';
 import type { readStageWorkbook } from '@/lib/stage-workbook';
 import type { readEmptyBracket } from '@/lib/empty-bracket-workbook';
-import { ChevronDown } from 'lucide-react';
 
 type Preview = { kind: 'stage'; data: ReturnType<typeof readStageWorkbook> } |
   { kind: 'empty'; fixtures: ReturnType<typeof readEmptyBracket>; requestId: string };
@@ -24,6 +24,19 @@ export function BracketStructureWorkbook({ id, stage, format, canWrite }: {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [open, setOpen] = useState(false);
+  const title = stage ? '단계·진출 규칙 엑셀' : '빈 대진 엑셀로 만들기';
+  useAdminPageActionItems(
+    'excel-structure',
+    [{
+      key: 'excel-structure',
+      label: title,
+      description: stage ? '자리별 진출 규칙을 엑셀로 고쳐요.' : '양식을 채워 올리면 대진이 한 번에 만들어져요.',
+      groupLabel: '엑셀',
+      onSelect: () => setOpen(true),
+    }],
+    11,
+  );
   const base = '/admin/tournaments/' + encodeURIComponent(id);
   async function run(action: () => Promise<void>) {
     setBusy(true); setMessage('');
@@ -70,15 +83,17 @@ export function BracketStructureWorkbook({ id, stage, format, canWrite }: {
   }
   const descriptions = !preview ? [] : preview.kind === 'stage' ? preview.data.changes : preview.fixtures.map(f =>
     [f.key, f.group, f.round, f.homeSource, f.awaySource].filter(Boolean).join(' · '));
-  return <details className="group rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-1"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden"><span>{stage ? '단계·진출 규칙 엑셀' : '빈 대진 엑셀로 만들기'}</span><ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" /></summary>
-    <div className="mt-2 flex flex-wrap gap-2"><AdminButton variant="secondary" disabled={busy} onClick={() => void run(download)}>양식 다운로드</AdminButton>
-      {canWrite && <AdminButton variant="secondary" disabled={busy} onClick={() => input.current?.click()}>작성한 양식 불러오기</AdminButton>}</div>
-    <input type="file" hidden accept=".xlsx" ref={input} onChange={e => {
-      const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(() => inspect(f));
-    }} />
-    {preview && <div><ul className="max-h-60 overflow-auto">{descriptions.map((d, i) => <li key={i}>{d}</li>)}</ul>
-      <AdminButton disabled={busy || !canWrite} onClick={() => void run(apply)}>{preview.kind === 'empty' || !preview.data.generated ? '대진 생성' : '진출 규칙 반영'}</AdminButton>
-      <AdminButton variant="secondary" disabled={busy} onClick={() => setPreview(null)}>취소</AdminButton></div>}
-    <p role="status" className="pb-3">{message}</p>
-  </details>;
+  return (
+    <SideSheet open={open} title={title} onClose={() => setOpen(false)} dirty={preview !== null} pending={busy}>
+      <div className="flex flex-wrap gap-2"><AdminButton variant="secondary" disabled={busy} onClick={() => void run(download)}>양식 다운로드</AdminButton>
+        {canWrite && <AdminButton variant="secondary" disabled={busy} onClick={() => input.current?.click()}>작성한 양식 불러오기</AdminButton>}</div>
+      <input type="file" hidden accept=".xlsx" ref={input} onChange={e => {
+        const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(() => inspect(f));
+      }} />
+      {preview && <div><ul className="max-h-60 overflow-auto">{descriptions.map((d, i) => <li key={i}>{d}</li>)}</ul>
+        <AdminButton disabled={busy || !canWrite} onClick={() => void run(apply)}>{preview.kind === 'empty' || !preview.data.generated ? '대진 생성' : '진출 규칙 반영'}</AdminButton>
+        <AdminButton variant="secondary" disabled={busy} onClick={() => setPreview(null)}>취소</AdminButton></div>}
+      <p role="status" className="pb-3">{message}</p>
+    </SideSheet>
+  );
 }

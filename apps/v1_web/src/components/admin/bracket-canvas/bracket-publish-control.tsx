@@ -2,7 +2,7 @@
 
 import { useId, useState } from 'react';
 import { Globe } from 'lucide-react';
-import { AdminButton } from '@/components/admin';
+import { AdminButton, useAdminPageActionItems } from '@/components/admin';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { AlertBanner } from '@/components/v1-ui/primitives';
 import { SideSheet } from '@/components/v1-ui/side-sheet';
@@ -31,8 +31,8 @@ export function summarizeBracket(groups: readonly V1AdminBracketGroup[], fixture
 export interface BracketPublishControlProps {
   tournamentId: string;
   canWrite: boolean;
-  /** inline = 데스크톱 도구 줄, bar = 폰 아래 고정 막대. */
-  layout: 'inline' | 'bar';
+  /** inline = 768px 이상 도구 줄, chip = 폰의 상태 글자(바꾸기는 「설정」 패널 스위치). */
+  layout: 'inline' | 'chip';
   bracketPublishedAt: string | null | undefined;
   bracketPublishScheduledAt: string | null | undefined;
   registrationDeadlineAt: string | null | undefined;
@@ -118,6 +118,24 @@ export function BracketPublishControl({
     });
   };
 
+  // 폰에서는 버튼 대신 「설정」 패널의 스위치가 같은 공개 시트를 연다 — 켜짐은 공개·예약, 꺼짐은 비공개.
+  useAdminPageActionItems(
+    'bracket-publish',
+    layout === 'chip' && canWrite
+      ? [{
+          key: 'bracket-publish',
+          label: '참가자에게 대진 공개',
+          description: settings ? statusText : blockedReason ?? statusText,
+          groupLabel: '공개·화면',
+          checked: settings,
+          disabled: !settings && blockedReason !== null,
+          disabledReason: blockedReason,
+          onSelect: openSheet,
+        }]
+      : [],
+    5,
+  );
+
   const trigger = canWrite ? (
     <AdminButton variant={settings ? 'secondary' : 'primary'} size="md" disabled={!settings && blockedReason !== null} onClick={openSheet}>
       {settings ? '공개 설정' : '대진 공개'}
@@ -202,21 +220,13 @@ export function BracketPublishControl({
     <SideSheet open={open} title={settings ? '공개 설정' : '대진을 공개할까요?'} onClose={close} footer={sheetFooter}>{sheetBody}</SideSheet>
   ) : null;
 
-  if (layout === 'bar') {
+  if (layout === 'chip') {
     return (
-      <div className="sticky z-10 flex flex-col gap-1 border-t border-[var(--border)] bg-[var(--card-surface)] px-4 py-3"
-        style={{ bottom: 'var(--v1-shell-safe-bottom, 0px)' }}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            {badge}
-            {!settings ? <span className="tm-text-caption text-[var(--text-muted)]">참가자에게 아직 대진이 안 보여요</span> : null}
-          </div>
-          {trigger}
-        </div>
-        {reason}
+      <>
+        {badge}
         {sheet}
         {ConfirmModal}
-      </div>
+      </>
     );
   }
   return (

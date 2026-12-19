@@ -1,24 +1,36 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AdminActionsHost, AdminPageActions } from '@/components/admin';
 import { liveV1DataSource, V1DataSourceProvider } from '@/components/providers/v1-data-source';
 import { emptyBracketWorkbook } from '@/lib/empty-bracket-workbook';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { installMatchMedia } from '@/test/match-media';
 import { BracketStructureWorkbook } from './bracket-structure-workbook';
 
-afterEach(cleanup);
+let media: ReturnType<typeof installMatchMedia>;
+beforeEach(() => { media = installMatchMedia(390); });
+afterEach(() => { cleanup(); media.restore(); __resetOverlayHistoryForTests(); });
 
 it('파일 미리보기 후 생성하고, 실패 후 재시도에는 같은 요청 ID를 쓴다', async () => {
   const book = emptyBracketWorkbook('cup');
   book.getWorksheet('경기 생성')!.addRow(['F', 'final', '결승', '결승전']);
   const bytes = await book.xlsx.writeBuffer();
   const post = vi.fn().mockRejectedValueOnce(new Error('응답 지연')).mockResolvedValueOnce({ fixtures: 1 });
-  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+  render(<QueryClientProvider client={new QueryClient()}>
     <V1DataSourceProvider source={{ ...liveV1DataSource, v1Post: post }}>
-      <BracketStructureWorkbook id="cup" format="knockout" canWrite />
+      <AdminActionsHost>
+        <AdminPageActions items={[]} />
+        <BracketStructureWorkbook id="cup" format="knockout" canWrite />
+      </AdminActionsHost>
     </V1DataSourceProvider>
   </QueryClientProvider>);
-  fireEvent.click(screen.getByText('빈 대진 엑셀로 만들기'));
-  fireEvent.change(container.querySelector('input[type=file]')!, {
+  // 엑셀 도구는 화면 머리 「설정」 패널의 항목이고, 고르면 넓은 작업은 옆 시트로 열린다.
+  expect(screen.queryByRole('dialog', { name: '빈 대진 엑셀로 만들기' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '설정' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '설정·더보기' })).getByRole('button', { name: /빈 대진 엑셀로 만들기/ }));
+  const sheet = screen.getByRole('dialog', { name: '빈 대진 엑셀로 만들기' });
+  fireEvent.change(sheet.querySelector('input[type=file]')!, {
     target: { files: [{ size: bytes.byteLength, arrayBuffer: async () => bytes }] },
   });
   const apply = await screen.findByRole('button', { name: '대진 생성' });

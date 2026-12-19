@@ -3,6 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AdminActionsHost, AdminPageActions } from '@/components/admin';
+import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { installMatchMedia } from '@/test/match-media';
 import { StagePlanManager } from './stage-plan-manager';
 import { useState } from 'react';
 import { StagePlanDialog } from './stage-plan-dialog';
@@ -228,8 +231,7 @@ describe('단계별 참가팀 확정', () => {
       fireEvent.change(select, { target: { value: 'second' } });
       await waitFor(() => expect(scrolled).toHaveLength(2));
     } finally {
-      restore();
-    }
+      }
   });
   it('열려 있는 작업 공간에 다른 편성을 가리키는 initialPoolKey 가 오면 그 편성의 입력을 연다', async () => {
     const view = data(), second = tiedPool();
@@ -250,8 +252,7 @@ describe('단계별 참가팀 확정', () => {
       await waitFor(() => expect(scrolled).toHaveLength(1));
       expect(scrolled[0]).toContainElement(assignmentForm().getByLabelText('동률 결정 사유'));
     } finally {
-      restore();
-    }
+      }
   });
   it('같은 편성을 다시 열어 달라는 요청(요청 번호만 바뀜)도 다른 편성·패널로 옮겨 간 작업 공간을 그 편성으로 되돌린다', async () => {
     const view = data(), second = tiedPool();
@@ -271,8 +272,7 @@ describe('단계별 참가팀 확정', () => {
       await waitFor(() => expect(select).toHaveValue('second'));
       expect(screen.getByRole('tab', { name: '참가팀 배정' })).toHaveAttribute('aria-selected', 'true');
     } finally {
-      restore();
-    }
+      }
   });
   it('동률 결정을 확정하면 같은 배정을 다시 보낼 수 없고, 자리나 사유가 바뀌면 다시 확정할 수 있다', async () => {
     let view = data();
@@ -515,5 +515,41 @@ describe('단계별 참가팀 확정', () => {
     fireEvent.change(screen.getByLabelText('추가 경기 라운드'), { target: { value: '순위 결정전' } });
     fireEvent.click(screen.getByRole('button', { name: '추가 경기 만들기' }));
     await waitFor(() => expect(addedFixtureBody).toMatchObject({ expectedRevision: 1, round: '순위 결정전', homeRegistrationId: null, awayRegistrationId: null, excludeFromStandings: false }));
+  });
+});
+describe('설정 패널 모드 — 화면 머리 「설정」 패널로 올라가는 도구', () => {
+  let media: ReturnType<typeof installMatchMedia> | null = null;
+  afterEach(() => { media?.restore(); media = null; __resetOverlayHistoryForTests(); });
+  function showPanelMode(width: number) {
+    media = installMatchMedia(width);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><AdminActionsHost><AdminPageActions items={[]} />
+      <StagePlanManager tournamentId="staged" canWrite settingsPanel /></AdminActionsHost></QueryClientProvider>);
+  }
+
+  it('폰: 본문에서 「최신 구성 불러오기」와 중복 링크 「경기 운영 보드」가 빠지고, 패널 항목이 확인 뒤 입력을 최신 내용으로 되돌린다', async () => {
+    server.use(http.get(base, () => success(data())));
+    confirmMock.mockClear();
+    showPanelMode(390);
+    const slot = await screen.findByRole('combobox', { name: '1번 자리' });
+    expect(screen.queryByRole('button', { name: '최신 구성 불러오기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '경기 운영 보드' })).not.toBeInTheDocument();
+
+    fireEvent.change(slot, { target: { value: 'r1' } });
+    fireEvent.click(screen.getByRole('button', { name: '설정' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: '설정·더보기' })).getByRole('button', { name: /최신 구성 불러오기/ }));
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '1번 자리' })).toHaveValue(''));
+    expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: '최신 구성으로 다시 불러올까요?' }));
+  });
+
+  it('펼친 폭: 본문 버튼과 링크가 그대로 있고 패널에는 올라가지 않는다', async () => {
+    server.use(http.get(base, () => success(data())));
+    showPanelMode(1024);
+    await screen.findByRole('combobox', { name: '1번 자리' });
+    expect(screen.getByRole('button', { name: '최신 구성 불러오기' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '경기 운영 보드' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '설정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '설정·더보기' })).not.toBeInTheDocument();
   });
 });

@@ -351,6 +351,8 @@ export class StagePlanService {
    * The notices are written through the job's own transaction; their pushes wait in `claim.afterCommit`.
    */
   async advanceReadyAndAnnounceInTx(tx: Prisma.TransactionClient, id: string, delivery: FixtureScheduleTxDelivery): Promise<Array<() => Promise<void>>> {
+    // The snapshot must be read under the lock a concurrent bracket edit commits behind, or the job announces that edit as its own.
+    await lockCompetitionForBracketMutationInTx(tx, await this.tournament(tx, id));
     const before = await captureCompetitionScheduleBefore(tx, id);
     const effects = await this.advanceReadyInTx(tx, id);
     await deliverFixtureScheduleNoticesInTx(tx, { competitionId: id, before, after: await captureCompetitionScheduleAfter(tx, id) }, delivery);

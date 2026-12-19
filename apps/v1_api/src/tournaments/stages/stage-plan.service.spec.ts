@@ -130,6 +130,11 @@ describe('편성 확정의 경기 일정 알림', () => {
       expect(input.competitionId).toBe('t');
       expect(toldTeams(input)).toEqual(['team-r1', 'team-r2']);
       expect(passed).toBe(delivery);
+      // Both snapshots are taken after the competition lock, so an edit that committed first is part of `before`.
+      const lockOrder = tx.$executeRaw.mock.invocationCallOrder[0];
+      const firstCapture = tx.v1TeamMatch.findMany.mock.invocationCallOrder[0];
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(lockOrder).toBeLessThan(firstCapture);
     } finally {
       deliver.mockRestore();
     }

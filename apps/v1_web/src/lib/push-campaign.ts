@@ -147,11 +147,10 @@ export function describeAudience(
   return parts.join(' · ');
 }
 
-/** "열람 174명 (82%)", or the honest "열람 기록 없음" when the send predates open tracking. */
-export function openedLabel(recipients: number | null, opened: number | null): string {
-  if (opened === null) return '열람 기록 없음';
-  if (!recipients) return `열람 ${opened.toLocaleString()}명`;
-  return `열람 ${opened.toLocaleString()}명 (${Math.round((opened / recipients) * 100)}%)`;
+/** "열람 174명 · 읽음 190명"; a count the server does not have yet shows as "—". */
+export function engagementLabel(opened: number | null, read: number | null): string {
+  const people = (count: number | null) => (count === null ? '—' : `${count.toLocaleString()}명`);
+  return `열람 ${people(opened)} · 읽음 ${people(read)}`;
 }
 
 // ── Composer form ────────────────────────────────────────────────────────

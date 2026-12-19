@@ -6,7 +6,7 @@ import {
   describeAudience,
   formatCampaignTime,
   isKstQuietHour,
-  openedLabel,
+  engagementLabel,
   sendTimingLabel,
   type AudienceNames,
 } from '@/lib/push-campaign';
@@ -52,7 +52,7 @@ function countLabel(count: number | null): string | null {
 function metaLine(item: PushCampaignListItem, names: AudienceNames, now: Date): string {
   if (item.source === 'legacy') {
     const sent = item.recipients === null ? '발송 건수 미보관' : `${item.recipients.toLocaleString()}건`;
-    return [sent, openedLabel(item.recipients, item.opened)].join(' · ');
+    return [sent, engagementLabel(item.opened, item.read)].join(' · ');
   }
   const author = item.createdBy?.name ?? '운영자';
   const audience = describeAudience(item, names);
@@ -75,7 +75,7 @@ function metaLine(item: PushCampaignListItem, names: AudienceNames, now: Date): 
       parts.push(`${item.recipients.toLocaleString()}건 보냈어요`, expected ? `예상 ${expected}` : null);
       break;
     case 'sent':
-      parts.push(`${item.recipients.toLocaleString()}건`, openedLabel(item.recipients, item.opened));
+      parts.push(`${item.recipients.toLocaleString()}건`, engagementLabel(item.opened, item.read));
       break;
   }
   return parts.filter(Boolean).join(' · ');

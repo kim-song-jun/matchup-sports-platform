@@ -20,7 +20,7 @@ export interface PushCampaignPerson {
   role: PushCampaignAdminRole;
 }
 
-/** A campaign row. `opened` is null for sends that never recorded opens. */
+/** A campaign row. `opened`/`read` are null until the send has started. */
 export interface PushCampaignItem {
   source: 'campaign';
   id: string;
@@ -52,7 +52,10 @@ export interface PushCampaignItem {
   sentAt: string | null;
   /** Inbox rows created so far; 0 until sending starts. */
   recipients: number;
+  /** People who opened the push itself. */
   opened: number | null;
+  /** People who read it in the inbox; includes everyone who opened it. */
+  read: number | null;
 }
 
 /** A send made before campaigns existed (immediate manual send, read from the audit log). */
@@ -73,6 +76,7 @@ export interface PushCampaignLegacyItem {
   skipped: number | null;
   failed: number | null;
   opened: null;
+  read: null;
 }
 
 export type PushCampaignListItem = PushCampaignItem | PushCampaignLegacyItem;
@@ -110,8 +114,9 @@ export interface PushCampaignChannelResult {
 export interface PushCampaignResults {
   recipients: number;
   skipped: number;
-  /** Null when the send predates open tracking. */
-  opened: number | null;
+  opened: number;
+  /** Includes everyone counted in `opened`. */
+  read: number;
   push: {
     web: PushCampaignChannelResult & { subscriptions: number };
     native: PushCampaignChannelResult & { devices: number };

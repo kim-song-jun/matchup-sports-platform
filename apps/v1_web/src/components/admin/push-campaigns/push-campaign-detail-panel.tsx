@@ -14,7 +14,7 @@ import {
 } from '@/hooks/use-admin-push-campaigns';
 import { adminActionLabel } from '@/lib/admin-labels';
 import { extractErrorCode, extractErrorDetails, extractErrorMessage } from '@/lib/error-message';
-import { sendPlanText, describeAudience, formatCampaignTime, openedLabel, sendTimingLabel, type AudienceNames } from '@/lib/push-campaign';
+import { sendPlanText, describeAudience, formatCampaignTime, sendTimingLabel, type AudienceNames } from '@/lib/push-campaign';
 import type { PushCampaignDetail, PushCampaignTestSendResult } from '@/types/admin-push-campaign';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { AdminButton } from '../admin-button';
@@ -159,12 +159,13 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
 
         {detail.results && (
           <section aria-label="발송 결과" className="flex flex-col gap-3">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Stat label="발송" value={detail.results.recipients.toLocaleString()} />
               <Stat label="건너뜀" value={detail.results.skipped.toLocaleString()} />
-              <Stat label="열람" value={detail.results.opened === null ? '기록 없음' : detail.results.opened.toLocaleString()} />
+              <Stat label="열람" value={detail.results.opened.toLocaleString()} />
+              <Stat label="읽음" value={detail.results.read.toLocaleString()} />
             </div>
-            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">{openedLabel(detail.results.recipients, detail.results.opened)}</p>
+            <p className="text-[length:var(--font-size-caption)] text-[var(--text-muted)]">열람은 푸시를 눌러 연 사람, 읽음은 알림함에서 읽은 사람이에요. 읽음에는 열람이 들어 있어요.</p>
             <PushCampaignDeliveryNote
               web={{ targets: detail.results.push.web.subscriptions, delivered: detail.results.push.web.delivered, failed: detail.results.push.web.failed }}
               native={{ targets: detail.results.push.native.devices, delivered: detail.results.push.native.delivered, failed: detail.results.push.native.failed }}

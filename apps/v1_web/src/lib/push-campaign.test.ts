@@ -11,7 +11,7 @@ import {
   isAdEventLinkShape,
   isKstQuietHour,
   nextKstNineAm,
-  openedLabel,
+  engagementLabel,
   sendPlanText,
   sendTimingLabel,
   validateCampaignForm,
@@ -157,10 +157,10 @@ describe('labels', () => {
     expect(describeAudience({ ...base, target: 'user' }, names)).toBe('특정 회원 1명');
   });
 
-  it('says so when there is no open record, instead of a misleading 0%', () => {
-    expect(openedLabel(200, null)).toBe('열람 기록 없음');
-    expect(openedLabel(200, 150)).toBe('열람 150명 (75%)');
-    expect(openedLabel(0, 0)).toBe('열람 0명');
+  it('shows opened and read as separate counts, and a dash for what the server does not have', () => {
+    expect(engagementLabel(150, 1200)).toBe('열람 150명 · 읽음 1,200명');
+    expect(engagementLabel(0, 0)).toBe('열람 0명 · 읽음 0명');
+    expect(engagementLabel(null, null)).toBe('열람 — · 읽음 —');
   });
 
   it('says when a send goes out, and when the planned time has already passed', () => {

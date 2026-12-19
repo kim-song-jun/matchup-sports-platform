@@ -137,7 +137,7 @@ describe('campaign board lanes', () => {
     pending: campaign({ id: 'c-pending', status: 'pending_approval', title: '승인대기 공지' }),
     scheduled: campaign({ id: 'c-scheduled', status: 'scheduled', title: '예약 공지', scheduledAt: at('2026-12-20T09:00:00').toISOString(), nightDeferred: true }),
     sending: campaign({ id: 'c-sending', status: 'sending', title: '발송중 공지' }),
-    sent: campaign({ id: 'c-sent', status: 'sent', title: '발송완료 공지', sentAt: at('2026-12-18T10:00:00').toISOString(), recipients: 200, opened: 150 }),
+    sent: campaign({ id: 'c-sent', status: 'sent', title: '발송완료 공지', sentAt: at('2026-12-18T10:00:00').toISOString(), recipients: 200, opened: 150, read: 170 }),
     rejected: campaign({ id: 'c-rejected', status: 'rejected', title: '반려된 공지' }),
   };
 
@@ -165,13 +165,29 @@ describe('campaign board lanes', () => {
     expect(screen.queryByText('반려된 공지')).toBeNull();
   });
 
-  it('shows the night-deferred mark and the open rate on the cards', async () => {
-    useBackend({ lists: { scheduled: [rows.scheduled], sent: [rows.sent, campaign({ id: 'c-old', status: 'sent', title: '열람 기록 없는 발송', recipients: 40, opened: null, sentAt: at('2026-12-17T10:00:00').toISOString() })] } });
+  it('shows the night-deferred mark and the opened and read counts on the cards', async () => {
+    useBackend({ lists: { scheduled: [rows.scheduled], sent: [rows.sent, campaign({ id: 'c-old', status: 'sent', title: '집계 없는 발송', recipients: 40, opened: null, read: null, sentAt: at('2026-12-17T10:00:00').toISOString() })] } });
     renderPage();
 
     expect(await lane('예약됨').findByText('12/20 (일) 09:00 · 야간이라 미룸')).toBeInTheDocument();
-    expect(await lane('발송됨').findByText('200건 · 열람 150명 (75%)')).toBeInTheDocument();
-    expect(lane('발송됨').getByText('40건 · 열람 기록 없음')).toBeInTheDocument();
+    expect(await lane('발송됨').findByText('200건 · 열람 150명 · 읽음 170명')).toBeInTheDocument();
+    expect(lane('발송됨').getByText('40건 · 열람 — · 읽음 —')).toBeInTheDocument();
+  });
+
+  it('shows opened and read as separate figures in the result of a sent campaign', async () => {
+    const sent = detailOf({
+      id: 'c-sent', status: 'sent', title: '발송완료 공지', sentAt: at('2026-12-18T10:00:00').toISOString(),
+      results: { recipients: 200, skipped: 3, opened: 150, read: 170, push: { web: { subscriptions: 120, delivered: 118, failed: 2 }, native: { devices: 80, delivered: 79, failed: 1 } } },
+    });
+    useBackend({ lists: { sent: [rows.sent] }, details: [sent] });
+    const user = renderPage();
+    await user.click((await lane('발송됨').findByText('발송완료 공지')).closest('button') as HTMLElement);
+
+    const result = within(await screen.findByRole('region', { name: '발송 결과' }));
+    const figure = (label: string) => result.getByText(label).previousElementSibling?.textContent;
+    expect(figure('열람')).toBe('150');
+    expect(figure('읽음')).toBe('170');
+    expect(figure('건너뜀')).toBe('3');
   });
 
   it('reaches rejected sends by switching the last lane, and asks the server for that status', async () => {

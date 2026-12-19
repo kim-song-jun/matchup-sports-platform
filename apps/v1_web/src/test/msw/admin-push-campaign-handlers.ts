@@ -12,7 +12,7 @@ export const adminPushCampaignFixture: PushCampaignItem = {
   lastLoginRule: null, lastLoginDays: null, joinedFrom: null, joinedTo: null,
   requestedSendAt: null, scheduledAt: null, nightDeferred: false, estimatedRecipients: 22,
   createdBy: owner, approvedBy: null, createdAt: '2026-12-19T03:00:00.000Z', submittedAt: '2026-12-19T03:05:00.000Z',
-  expiresAt: '2026-12-20T03:05:00.000Z', sentAt: null, recipients: 0, opened: null,
+  expiresAt: '2026-12-20T03:05:00.000Z', sentAt: null, recipients: 0, opened: null, read: null,
 };
 
 export const adminPushCampaignDetailFixture: PushCampaignDetail = {
@@ -29,7 +29,7 @@ export const adminPushCampaignDetailFixture: PushCampaignDetail = {
 export const adminPushCampaignLegacyFixture: PushCampaignLegacyItem = {
   source: 'legacy', id: '00000000-0000-4000-8000-0000000000d1', status: 'sent', title: '[샘플] 경기 안내',
   isAdvertisement: false, urgent: false, target: 'broadcast', targetUserId: null, competitionId: null, gender: null,
-  createdBy: { name: '샘플 운영자', role: 'ops' }, sentAt: '2026-11-19T03:00:00.000Z', recipients: 2, skipped: 1, failed: 0, opened: null,
+  createdBy: { name: '샘플 운영자', role: 'ops' }, sentAt: '2026-11-19T03:00:00.000Z', recipients: 2, skipped: 1, failed: 0, opened: null, read: null,
 };
 
 const legacyDetailFixture: PushCampaignLegacyDetail = {

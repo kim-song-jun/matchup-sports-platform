@@ -54,6 +54,16 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
       setPanel('structure');
     }
   }, [view, compactNavigation, editable, initialPoolKey]);
+  // The inline workspace stays mounted, so a later tie link or 「단계·편성 편집」 only changes this prop.
+  const appliedInitialPoolKey = useRef(initialPoolKey);
+  useEffect(() => {
+    if (initialPoolKey === appliedInitialPoolKey.current) return;
+    appliedInitialPoolKey.current = initialPoolKey;
+    if (!initialPoolKey) return;
+    setKey(initialPoolKey);
+    setFocusPoolKey(initialPoolKey);
+    setPanel('teams');
+  }, [initialPoolKey]);
   if (!view) return api.view.isError ? <ErrorState message={extractErrorMessage(api.view.error, '단계 구성을 불러오지 못했어요.')} onRetry={() => void api.view.refetch()} /> : <p role="status">단계 구성을 불러오고 있어요.</p>;
   const pool = view.pools.find(p => p.key === key) ?? view.pools[0];
   const counts = stagePlanCounts(view.config);
@@ -97,7 +107,7 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
         <AdminButton variant="secondary" size="sm" onClick={() => void reload()}>최신 구성 불러오기</AdminButton>
         <ScopedLink
           href={operationsHref}
-          className="inline-flex h-[36px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)]"
+          className="tm-tap-44 inline-flex h-[36px] items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)]"
         >
           경기 운영 보드
         </ScopedLink>
@@ -124,7 +134,7 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
                 data-stage-nav=""
                 aria-pressed={selected}
                 onClick={() => selectPool(p.key)}
-                className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold transition-colors ${
+                className={`tm-tap-44 inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3 py-1.5 text-[length:var(--font-size-caption)] font-semibold transition-colors ${
                   selected
                     ? 'border-[var(--blue500)] bg-[var(--blue50)] text-[var(--blue700)]'
                     : 'border-[var(--border)] bg-[var(--card-surface)] text-[var(--text-body)] hover:bg-[var(--surface-soft)]'

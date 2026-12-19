@@ -29,7 +29,7 @@ export function CardTimelineEditor({ events, participants, periods, periodCount,
         <p className="tm-text-label font-semibold text-[var(--text-strong)]">카드 기록과 시간</p>
         <button
           type="button"
-          className="inline-flex min-h-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+          className="tm-tap-44 inline-flex min-h-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40"
           disabled={participants.length === 0}
           onClick={() => {
             const participant = participants[0];
@@ -55,7 +55,7 @@ export function CardTimelineEditor({ events, participants, periods, periodCount,
               </span>
               <button
                 type="button"
-                className="inline-flex h-8 items-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--tint-red)]"
+                className="tm-tap-44 inline-flex h-8 items-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--tint-red)]"
                 aria-label={`${index + 1}번째 카드 삭제`}
                 onClick={() => onChange(events.filter((_, i) => i !== index))}
               >

@@ -231,6 +231,28 @@ describe('단계별 참가팀 확정', () => {
       restore();
     }
   });
+  it('열려 있는 작업 공간에 다른 편성을 가리키는 initialPoolKey 가 오면 그 편성의 입력을 연다', async () => {
+    const view = data(), second = tiedPool();
+    view.pools.push(second); view.config.stages.push({ key: 'next', name: '다음', pools: [second] });
+    server.use(http.get(base, () => success(view)));
+    const { scrolled, restore } = recordScroll();
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const ui = (initialPoolKey?: string) => <QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite compactNavigation initialPoolKey={initialPoolKey} /></QueryClientProvider>;
+      const { rerender } = render(ui());
+      const select = (await screen.findAllByRole('combobox', { name: '관리할 편성' }))[0];
+      expect(select).toHaveValue('league');
+      fireEvent.click(screen.getByRole('tab', { name: '구성 수정' }));
+      rerender(ui('second'));
+      await waitFor(() => expect(select).toHaveValue('second'));
+      expect(screen.getByRole('tab', { name: '참가팀 배정' })).toHaveAttribute('aria-selected', 'true');
+      expect(assignmentForm().getByLabelText('동률 결정 사유')).toBeVisible();
+      await waitFor(() => expect(scrolled).toHaveLength(1));
+      expect(scrolled[0]).toContainElement(assignmentForm().getByLabelText('동률 결정 사유'));
+    } finally {
+      restore();
+    }
+  });
   it('동률 결정을 확정하면 같은 배정을 다시 보낼 수 없고, 자리나 사유가 바뀌면 다시 확정할 수 있다', async () => {
     let view = data();
     Object.assign(view.pools[0], { stageIndex: 1, candidates: [['r1', 'r2'], ['r1', 'r2']] });

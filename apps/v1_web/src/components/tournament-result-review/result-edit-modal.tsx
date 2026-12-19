@@ -885,7 +885,7 @@ export function ResultEditModal({
               </div>
               <button
                 type="button"
-                className="inline-flex min-h-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)]"
+                className="tm-tap-44 inline-flex min-h-9 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-surface)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-strong)] transition-colors hover:bg-[var(--surface-soft)]"
                 onClick={() => {
                   const scoringSide = sides.find((side) => side.sideKey === 'HOME') ?? sides[0];
                   if (!scoringSide) return;
@@ -927,7 +927,7 @@ export function ResultEditModal({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        className="inline-flex h-8 items-center rounded-lg px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="tm-tap-44 inline-flex h-8 items-center rounded-lg px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40"
                         disabled={index === 0}
                         onClick={() => {
                           const next = [...goalEvents];
@@ -939,7 +939,7 @@ export function ResultEditModal({
                       </button>
                       <button
                         type="button"
-                        className="inline-flex h-8 items-center rounded-lg px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="tm-tap-44 inline-flex h-8 items-center rounded-lg px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--text-body)] transition-colors hover:bg-[var(--surface-soft)] disabled:cursor-not-allowed disabled:opacity-40"
                         disabled={index === goalEvents.length - 1}
                         onClick={() => {
                           const next = [...goalEvents];
@@ -951,7 +951,7 @@ export function ResultEditModal({
                       </button>
                       <button
                         type="button"
-                        className="inline-flex h-8 items-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--tint-red)]"
+                        className="tm-tap-44 inline-flex h-8 items-center rounded-lg border border-[var(--border)] bg-[var(--card-surface)] px-2 text-[length:var(--font-size-caption)] font-semibold text-[var(--red700)] transition-colors hover:bg-[var(--tint-red)]"
                         onClick={() => replaceGoalEvents(goalEvents.filter((_, itemIndex) => itemIndex !== index))}
                       >
                         삭제

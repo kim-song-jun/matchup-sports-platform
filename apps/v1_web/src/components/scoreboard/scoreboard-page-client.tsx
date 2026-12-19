@@ -35,7 +35,7 @@ import { ScoreboardMotionProvider } from './scoreboard-motion';
 import styles from './scoreboard.module.css';
 import { useAutoRotation } from './use-auto-rotation';
 import { useBannerQueue } from './use-banner-queue';
-import { useIdleCursor, useKeepAwake, useNow, usePrefersReducedMotion } from './use-board-env';
+import { useIdleCursor, useKeepAwake, useNow, usePortraitNarrow, usePrefersReducedMotion } from './use-board-env';
 import { schedulePollMs, useScoreboardData } from './use-scoreboard-data';
 
 const KEEP_AWAKE_NOTE = '이 브라우저는 화면 켜 두기를 지원하지 않아요 · TV 절전을 꺼 주세요';
@@ -74,6 +74,8 @@ export function ScoreboardPageClient({
   const idle = useIdleCursor(SCOREBOARD_TIMING.cursorIdleMs);
   const keepAwake = useKeepAwake();
   const reducedMotion = usePrefersReducedMotion();
+  // 세로 무대는 모드 c(기본 모드)에서만 쓴다 — 구장·격자·자동 화면은 TV 비율 무대 그대로다
+  const portraitStage = usePortraitNarrow() && params.mode === 'c';
   const loadingShown = useElapsed(SCOREBOARD_TIMING.loadingDelayMs);
   // 쪽·경기를 넘기는 박자의 기준 — 화면을 연 시각
   const [startedAtMs] = useState(() => Date.now());
@@ -229,6 +231,7 @@ export function ScoreboardPageClient({
           nowMs={nowMs}
           startedAtMs={startedAtMs}
           options={effectiveOptions}
+          portrait={portraitStage}
         />
       );
       zone = <CNextStrip entries={entries} nowMs={nowMs} todayKst={todayKst} />;

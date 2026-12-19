@@ -1,6 +1,7 @@
 import { act, fireEvent, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useFullscreen, useIdleCursor, useKeepAwake, useNow, usePrefersReducedMotion } from './use-board-env';
+import { PORTRAIT_NARROW_QUERY } from './scoreboard-constants';
+import { useFullscreen, useIdleCursor, useKeepAwake, useNow, usePortraitNarrow, usePrefersReducedMotion } from './use-board-env';
 
 // 브라우저 API(Screen Wake Lock·Fullscreen·matchMedia)는 jsdom 에 없다 — 아래 스텁이 불가피한 브라우저 API mock 이다.
 
@@ -293,5 +294,60 @@ describe('usePrefersReducedMotion', () => {
     act(() => change(false));
 
     expect(result.current).toBe(false);
+  });
+});
+
+describe('usePortraitNarrow', () => {
+  const originalMatchMedia = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+
+  /** 폰 세로 질의에만 `matches` 로 답하고, 다른 질의는 늘 거짓으로 답하는 matchMedia 스텁 */
+  function stubNarrow(initial: boolean) {
+    let narrow = initial;
+    const listeners = new Set<() => void>();
+    const asked: string[] = [];
+    window.matchMedia = ((query: string) => {
+      asked.push(query);
+      return {
+        get matches() {
+          return narrow && query === PORTRAIT_NARROW_QUERY;
+        },
+        media: query,
+        addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+      };
+    }) as unknown as typeof window.matchMedia;
+    return {
+      asked,
+      listeners,
+      set: (next: boolean) => {
+        narrow = next;
+        for (const listener of listeners) listener();
+      },
+    };
+  }
+
+  it('스타일시트와 같은 질의(PORTRAIT_NARROW_QUERY)로 읽고, 화면을 돌리면 따라간다', () => {
+    const env = stubNarrow(true);
+    const { result } = renderHook(() => usePortraitNarrow());
+    expect(result.current).toBe(true);
+    expect(new Set(env.asked)).toEqual(new Set([PORTRAIT_NARROW_QUERY]));
+
+    act(() => env.set(false));
+    expect(result.current).toBe(false);
+    act(() => env.set(true));
+    expect(result.current).toBe(true);
+  });
+
+  it('언마운트하면 변경 구독을 푼다', () => {
+    const env = stubNarrow(false);
+    const { unmount } = renderHook(() => usePortraitNarrow());
+    expect(env.listeners.size).toBe(1);
+
+    unmount();
+
+    expect(env.listeners.size).toBe(0);
   });
 });

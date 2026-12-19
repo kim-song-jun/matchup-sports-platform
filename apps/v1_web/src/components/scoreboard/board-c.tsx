@@ -19,7 +19,7 @@ import { MatchStatusChip } from './match-status-chip';
 import { PanelShell } from './panel-shell';
 import { FixtureScoreDigits } from './score-digits';
 import { formatBoardClock, type ClockAnchor } from './scoreboard-clock';
-import { SCOREBOARD_TIMING } from './scoreboard-constants';
+import { PORTRAIT_RIGHT_PANEL_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
 import { ScoreboardEmpty } from './scoreboard-empty';
 import {
   activeEntries,
@@ -27,10 +27,12 @@ import {
   liveTeamKeysOf,
   nextMatch,
   rightPanelPages,
+  scoreWidthEm,
   scoreboardKindOf,
   sideName,
   sideTeamFitEm,
   upcomingEntries,
+  upcomingMatchdayPage,
   visibleScore,
 } from './scoreboard-model';
 import { useFixtureMotion } from './scoreboard-motion';
@@ -63,6 +65,8 @@ export interface BoardCProps {
   /** 쪽·경기 넘기기를 센 시작 시각 */
   startedAtMs: number;
   options?: ScoreboardDisplayOptions;
+  /** 폰 세로 화면 — 오른쪽 판을 잘게 나누고 띠 칸의 「다음 일정」을 오른쪽 판의 한 쪽으로 옮긴다 */
+  portrait?: boolean;
 }
 
 function clockTextOf(
@@ -180,7 +184,7 @@ function LeftMatch({
               {entry.status === 'live' ? '경기 중' : 'vs'}
             </span>
           ) : (
-            <span className={styles.cScoreCol}>
+            <span className={styles.cScoreCol} style={{ '--sb-score-em': scoreWidthEm(score.home, score.away) } as CSSProperties}>
               <span className={styles.cScore} data-sb-score>
                 <FixtureScoreDigits fixtureId={entry.fixtureId} home={score.home} away={score.away} />
               </span>
@@ -242,13 +246,17 @@ export function BoardC({
   nowMs,
   startedAtMs,
   options = DEFAULT_SCOREBOARD_OPTIONS,
+  portrait = false,
 }: BoardCProps) {
   const active = useMemo(() => activeEntries(entries), [entries]);
   const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.fixtureId, entry])), [entries]);
-  const pages = useMemo(
-    () => rightPanelPages(detail, { standings, entries: active, entriesById, todayKst }),
-    [detail, standings, active, entriesById, todayKst],
+  const basePages = useMemo(
+    () =>
+      rightPanelPages(detail, { standings, entries: active, entriesById, todayKst }, portrait ? PORTRAIT_RIGHT_PANEL_LAYOUT : undefined),
+    [detail, standings, active, entriesById, todayKst, portrait],
   );
+  const nextPage = portrait ? upcomingMatchdayPage(active, nowMs, todayKst, basePages) : null;
+  const pages = nextPage === null ? basePages : [...basePages, nextPage];
   const liveTeamKeys = useMemo(() => liveTeamKeysOf(active), [active]);
 
   const kind = scoreboardKindOf(detail);

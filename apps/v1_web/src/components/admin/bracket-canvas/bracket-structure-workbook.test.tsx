@@ -45,3 +45,20 @@ it('파일 미리보기 후 생성하고, 실패 후 재시도에는 같은 요�
   }]);
   expect(post.mock.calls[1]).toEqual(post.mock.calls[0]);
 });
+
+it('768 이상에서는 「빈 대진 엑셀로 만들기」 상자가 화면에 접이식으로 있고 「설정·더보기」 에는 없다', () => {
+  media.setWidth(1440);
+  const { container } = render(<QueryClientProvider client={new QueryClient()}>
+    <V1DataSourceProvider source={liveV1DataSource}>
+      <AdminActionsHost>
+        <AdminPageActions items={[{ key: 'other', label: '다른 항목', groupLabel: '운영', onSelect: () => {} }]} />
+        <BracketStructureWorkbook id="cup" format="knockout" canWrite />
+      </AdminActionsHost>
+    </V1DataSourceProvider>
+  </QueryClientProvider>);
+
+  expect(Array.from(container.querySelectorAll('details > summary')).map((summary) => summary.textContent)).toEqual(['빈 대진 엑셀로 만들기']);
+  expect(within(container).getByRole('button', { name: '양식 다운로드', hidden: true })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '설정·더보기' }));
+  expect(within(screen.getByRole('menu', { name: '설정·더보기' })).queryByRole('menuitem', { name: /엑셀/ })).not.toBeInTheDocument();
+});

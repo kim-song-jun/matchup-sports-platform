@@ -11,7 +11,7 @@ export interface TournamentDetailHeaderProps {
   meta: string;
   listHref: string;
   listLabel?: string;
-  /** 누를 수 없는 상태 칩 자리. */
+  /** 상태 칩 자리 — 폰은 글자, 768px 이상은 누르면 상태 메뉴가 열리는 칩. */
   statusMenu: ReactNode;
   /** 어드민 공용 행동 줄(`AdminPageActions`) — 상태 칩 옆 오른쪽 끝을 차지한다. */
   actions: ReactElement;
@@ -44,7 +44,7 @@ function TitleBlock({ title, meta, className }: { title: string; meta: string; c
 
 /**
  * 대회·리그 상세 머리 — 뒤로 · 제목 · 상태 칩 · 행동 줄.
- * 폰은 둘째 줄에 칩 + 주 버튼 + 「설정」, 데스크톱은 한 줄에 칩 + 펼친 버튼 + ⋯ 이다.
+ * 폰은 둘째 줄에 상태 글자 + 주 버튼 + 「설정」, 데스크톱은 한 줄에 상태 칩 메뉴 + 펼친 버튼 + ⋯ 이다.
  */
 export function TournamentDetailHeader({ title, meta, listHref, listLabel = '대회 목록으로', statusMenu, actions }: TournamentDetailHeaderProps) {
   return (

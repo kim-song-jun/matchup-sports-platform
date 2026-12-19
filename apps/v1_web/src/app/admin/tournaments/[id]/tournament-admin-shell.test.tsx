@@ -139,8 +139,16 @@ function menuAction(surface: HTMLElement, name: RegExp) {
   return within(surface).queryByRole('menuitem', { name }) ?? within(surface).getByRole('button', { name });
 }
 
+/** 펼친 폭의 상태 칩 — 이름은 「상태 · 공개 여부」 이고 누르면 「대회 상태」 메뉴가 열린다. */
+const chipButton = (status: string, visibility = '공개') => screen.getByRole('button', { name: `${CHIP_NAME[status]} · ${visibility}` });
+
+function openChip(status: string, visibility = '공개') {
+  fireEvent.click(chipButton(status, visibility));
+  return screen.getByRole('menu', { name: '대회 상태' });
+}
+
 function visibilitySwitch(surface: HTMLElement) {
-  const name = /참가자에게 공개/;
+  const name = /대회 공개/;
   return within(surface).queryByRole('menuitemcheckbox', { name }) ?? within(surface).getByRole('switch', { name });
 }
 
@@ -263,7 +271,7 @@ describe('머리', () => {
       expect(within(panel).getByText('지금: 접수 중')).toBeInTheDocument();
       expect(panelRows(panel)).toEqual([
         expect.stringContaining('접수 마감하기'),
-        expect.stringContaining('참가자에게 공개'),
+        expect.stringContaining('대회 공개'),
         expect.stringContaining('전체 화면 보기'),
         expect.stringContaining('현장 운영'),
         expect.stringContaining('스태프 배정'),
@@ -331,7 +339,7 @@ describe('펼친 폭(768 이상) 머리 — 펼친 버튼 + ⋯', () => {
     expect(screen.queryByRole('button', { name: '설정' })).not.toBeInTheDocument();
   });
 
-  it('펼친 머리 버튼이 이미 하는 일은 ⋯ 목록에 다시 나오지 않고, 위험 항목이 맨 아래다', () => {
+  it('펼친 머리 버튼과 상태 칩 메뉴가 이미 하는 일은 ⋯ 목록에 다시 나오지 않고, 위험 항목이 맨 아래다', () => {
     renderPlatform();
     const panel = openPanel();
 
@@ -339,7 +347,6 @@ describe('펼친 폭(768 이상) 머리 — 펼친 버튼 + ⋯', () => {
     // 진행 막대는 role=menu 밖, 같은 팝오버 안에 있다.
     expect(within(panel.parentElement as HTMLElement).getByText('지금: 접수 중')).toBeInTheDocument();
     expect(panelRows(panel)).toEqual([
-      expect.stringContaining('참가자에게 공개'),
       expect.stringContaining('스태프 배정'),
       expect.stringContaining('대회 취소하기'),
     ]);
@@ -366,6 +373,115 @@ describe('펼친 폭(768 이상) 머리 — 펼친 버튼 + ⋯', () => {
     setTournament({ operationCounts: { registrations: 3, fixtures: 0, announcements: 1 } });
     renderPlatform();
     expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+  });
+});
+
+describe('상태 칩 메뉴 — 768 이상은 상태 바꾸기·대회 공개 메뉴, 폰은 글자', () => {
+  it('펼친 폭의 칩은 상태·공개 여부가 이름인 메뉴 버튼이고, 누르면 진행 막대와 상태 바꾸기·대회 공개 항목이 열린다', () => {
+    media.setWidth(1440);
+    setTournament({ status: 'closed' });
+    renderPlatform();
+
+    const chip = chipButton('closed');
+    expect(chip).toHaveAttribute('aria-haspopup', 'menu');
+    expect(chip).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-expanded', 'true');
+
+    const menu = screen.getByRole('menu', { name: '대회 상태' });
+    const surface = within(menu.parentElement as HTMLElement);
+    expect(surface.getByText('지금: 접수 마감')).toBeInTheDocument();
+    expect(surface.getByText('상태 바꾸기')).toBeInTheDocument();
+    expect(surface.getByText('공개·화면')).toBeInTheDocument();
+    expect(panelRows(menu)).toEqual([expect.stringContaining('접수 다시 열기'), expect.stringContaining('대회 공개')]);
+  });
+
+  it('칩 메뉴 항목은 ⋯ 에 다시 나오지 않고, 폰 「설정」 패널에는 글자까지 같은 항목으로 모두 있다', () => {
+    media.setWidth(1440);
+    setTournament({ status: 'closed' });
+    const wide = renderPlatform();
+    const chipRows = panelRows(openChip('closed'));
+    expect(chipRows).toHaveLength(2);
+
+    const more = openPanel();
+    expect(queryMenuAction(more, /접수 다시 열기/)).toBeNull();
+    expect(queryMenuAction(more, /대회 공개/)).toBeNull();
+    wide.unmount();
+
+    media.setWidth(390);
+    renderPlatform();
+    const phoneRows = panelRows(openPanel());
+    for (const row of chipRows) expect(phoneRows).toContain(row);
+  });
+
+  it('공개 스위치는 켜짐 상태를 보이고 누르면 저장을 요청한 뒤 메뉴가 닫히고 포커스가 칩으로 돌아온다', () => {
+    media.setWidth(1440);
+    renderPlatform();
+
+    const toggle = visibilitySwitch(openChip('open'));
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+
+    expect(h.visibilityMutate).toHaveBeenCalledWith({ isPublic: false }, expect.anything());
+    expect(screen.queryByRole('menu', { name: '대회 상태' })).not.toBeInTheDocument();
+    expect(chipButton('open')).toHaveFocus();
+  });
+
+  it('상태 항목을 고르면 같은 확인 창을 거친다 — 접수 다시 열기는 확인 전에는 요청하지 않는다', async () => {
+    media.setWidth(1440);
+    setTournament({ status: 'closed' });
+    renderPlatform();
+
+    fireEvent.click(menuAction(openChip('closed'), /접수 다시 열기/));
+    await screen.findByRole('dialog');
+    expect(h.statusMutate).not.toHaveBeenCalled();
+  });
+
+  it('Esc 로 닫으면 포커스가 칩으로 돌아온다', () => {
+    media.setWidth(1440);
+    renderPlatform();
+
+    openChip('open');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: '대회 상태' })).not.toBeInTheDocument();
+    expect(chipButton('open')).toHaveFocus();
+  });
+
+  it('비공개 대회의 칩은 「비공개」 를 말하고 스위치는 꺼짐이다', () => {
+    media.setWidth(1440);
+    setTournament({ isPublic: false });
+    renderPlatform();
+
+    expect(visibilitySwitch(openChip('open', '비공개'))).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('열 항목이 없으면(조회 전용 + 취소된 대회) 펼친 폭에서도 칩은 누를 수 없는 글자다', () => {
+    media.setWidth(1440);
+    h.adminRole = 'support';
+    setTournament({ status: 'cancelled' });
+    renderPlatform();
+
+    expect(screen.getByText('취소됨')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /취소됨/ })).not.toBeInTheDocument();
+  });
+
+  it('폰에서는 칩이 글자이고 같은 항목이 「설정」 패널에 있다', () => {
+    setTournament({ status: 'closed' });
+    renderPlatform();
+
+    expect(screen.getByText('접수 마감')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /접수 마감 · / })).not.toBeInTheDocument();
+    const rows = panelRows(openPanel());
+    expect(rows).toEqual(expect.arrayContaining([expect.stringContaining('접수 다시 열기'), expect.stringContaining('대회 공개')]));
+  });
+
+  it('대회 공개 스위치의 이름은 대진 탭의 「참가자에게 대진 공개」 와 글자로 구분된다', () => {
+    renderPlatform();
+    const rows = panelRows(openPanel());
+
+    expect(rows).toContainEqual(expect.stringContaining('대회 공개'));
+    expect(rows).toContainEqual(expect.stringContaining('대회 페이지를 참가자에게 보여요.'));
+    expect(rows.some((row) => row.includes('참가자에게 공개'))).toBe(false);
   });
 });
 
@@ -536,7 +652,8 @@ describe('권한', () => {
     renderPlatform();
 
     expect(screen.queryByRole('button', { name: '접수 마감하기' })).not.toBeInTheDocument();
-    const menu = openPanel();
+    // 펼친 폭의 공개 스위치는 상태 칩 메뉴에, 폰의 것은 「설정」 패널에 있다.
+    const menu = width >= 768 ? openChip('open') : openPanel();
     expect(queryMenuAction(menu, /접수 마감하기/)).toBeNull();
     expect(queryMenuAction(menu, /대회 취소하기/)).toBeNull();
     const toggle = visibilitySwitch(menu);
@@ -593,11 +710,11 @@ describe('상태 확인 창', () => {
     expect(h.statusMutate).toHaveBeenCalledWith({ status: target }, expect.anything());
   });
 
-  it('접수 다시 열기는 ⋯ 패널에서 확인 창을 거쳐 open 으로 보낸다', async () => {
+  it('접수 다시 열기는 상태 칩 메뉴에서 확인 창을 거쳐 open 으로 보낸다', async () => {
     setTournament({ status: 'closed' });
     renderPlatform();
 
-    fireEvent.click(menuAction(openPanel(), /접수 다시 열기/));
+    fireEvent.click(menuAction(openChip('closed'), /접수 다시 열기/));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('접수를 다시 열까요?')).toBeInTheDocument();
     expect(h.statusMutate).not.toHaveBeenCalled();

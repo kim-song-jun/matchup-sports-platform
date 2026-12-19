@@ -30,15 +30,15 @@ describe('tournamentVisibilityAction', () => {
   it.each([
     [true, 'draft', '접수를 시작하면 공개돼요.'],
     [false, 'draft', '접수를 시작해도 비공개로 유지돼요.'],
-    [true, 'open', '공개 대회 목록과 검색, 홈 화면에 보여요.'],
-    [false, 'in_progress', '일반 사용자에게 숨겨져요. 관리자 운영과 참가·대진 정보는 유지돼요.'],
+    [true, 'open', '대회 페이지를 참가자에게 보여요.'],
+    [false, 'in_progress', '대회 페이지가 일반 사용자에게 숨겨져요. 관리자 운영과 참가·대진 정보는 유지돼요.'],
   ] as [boolean, V1TournamentStatus, string][])('공개 %s · %s 의 설명 문구', (isPublic, status, description) => {
     expect(actionFor({ isPublic, status }).action?.description).toBe(description);
   });
 
-  it('label 은 「참가자에게 공개」, checked 는 isPublic, groupLabel 은 「공개」, 누르면 onToggle 에 !isPublic 을 넘긴다', () => {
+  it('label 은 대진 공개와 헷갈리지 않는 「대회 공개」, checked 는 isPublic, groupLabel 은 「공개」, 누르면 onToggle 에 !isPublic 을 넘긴다', () => {
     const publicOne = actionFor({ isPublic: true });
-    expect(publicOne.action).toMatchObject({ label: '참가자에게 공개', checked: true, groupLabel: '공개', disabled: false });
+    expect(publicOne.action).toMatchObject({ label: '대회 공개', checked: true, groupLabel: '공개', disabled: false });
     publicOne.action?.onSelect();
     expect(publicOne.onToggle).toHaveBeenCalledWith(false);
 

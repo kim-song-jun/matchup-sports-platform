@@ -345,52 +345,55 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const hasPublicLink = publicView !== null && 'href' in publicView;
   const blockedReason = publicView !== null && 'blockedReason' in publicView ? publicView.blockedReason : null;
   const actions = (
-    <AdminPageActions
-      items={buildOperationsBoardItems({
-        expanded: isMdUp,
-        publicView,
-        canManageStaff: canAssignOperations(role),
-        staffHref: `${liveBase}/staff`,
-        isRefreshing,
-        onOpenScoreboard: () => setScoreboardOpen(true),
-        onRefresh: refresh,
-      })}
-      expanded={
-        <>
-          <AdminButton
-            variant="secondary"
-            size="sm"
-            onClick={refresh}
-            disabled={isRefreshing}
-            icon={<RefreshCw size={14} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />}
-          >
-            새로고침
-          </AdminButton>
-          {publicView === null ? null : hasPublicLink ? (
-            <>
-              <ScoreboardEntryButton
-                tournamentId={tournamentId}
-                defaultField={scoreboardDefaultField}
-                className={CONTROL_BUTTON}
-              />
-              <AdminLinkButton
-                href={publicView.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                variant="secondary"
-                size="sm"
-              >
-                참가자 화면 보기
-                <ExternalLink size={14} aria-hidden="true" />
-                <span className="sr-only">(새 탭에서 열려요)</span>
-              </AdminLinkButton>
-            </>
-          ) : (
-            <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{blockedReason}</p>
-          )}
-        </>
-      }
-    />
+    // /admin/live 는 AdminShell 을 건너뛰어 `.tm-admin-shell` 밖이다 — 행동 줄만 어드민 밀도 범위로 감싸 다른 화면의 「설정」과 같은 높이로 맞춘다.
+    <div className="tm-admin-scope contents">
+      <AdminPageActions
+        items={buildOperationsBoardItems({
+          expanded: isMdUp,
+          publicView,
+          canManageStaff: canAssignOperations(role),
+          staffHref: `${liveBase}/staff`,
+          isRefreshing,
+          onOpenScoreboard: () => setScoreboardOpen(true),
+          onRefresh: refresh,
+        })}
+        expanded={
+          <>
+            <AdminButton
+              variant="secondary"
+              size="sm"
+              onClick={refresh}
+              disabled={isRefreshing}
+              icon={<RefreshCw size={14} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />}
+            >
+              새로고침
+            </AdminButton>
+            {publicView === null ? null : hasPublicLink ? (
+              <>
+                <ScoreboardEntryButton
+                  tournamentId={tournamentId}
+                  defaultField={scoreboardDefaultField}
+                  className={CONTROL_BUTTON}
+                />
+                <AdminLinkButton
+                  href={publicView.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variant="secondary"
+                  size="sm"
+                >
+                  참가자 화면 보기
+                  <ExternalLink size={14} aria-hidden="true" />
+                  <span className="sr-only">(새 탭에서 열려요)</span>
+                </AdminLinkButton>
+              </>
+            ) : (
+              <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{blockedReason}</p>
+            )}
+          </>
+        }
+      />
+    </div>
   );
 
   return (

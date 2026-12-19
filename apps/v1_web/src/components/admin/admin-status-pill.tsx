@@ -298,14 +298,19 @@ const LEAGUE_STATE_PILL_KEY: Record<LeagueStateKey, string> = {
   on_hold: 'league_on_hold',
 };
 
+/** `AdminLeagueStatePill` 이 알약에 쓰는 글자 — 알약 옆에서 같은 상태를 읽어 줘야 하는 곳이 쓴다. */
+export function leagueStatePillLabel(state: LeagueStateKey, status?: string): string {
+  return status !== undefined ? leagueLifecycleLabel(status) : leagueStateLabel(state);
+}
+
 export function AdminLeagueStatePill({ state, status }: { state: LeagueStateKey; status?: string }) {
   if (status !== undefined) {
     const pillKey = status === 'on_hold' ? 'league_on_hold' : status === 'cancelled' ? 'completed' : status;
-    return <AdminStatusPill status={pillKey} label={leagueLifecycleLabel(status)} />;
+    return <AdminStatusPill status={pillKey} label={leagueStatePillLabel(state, status)} />;
   }
   return <AdminStatusPill
     status={LEAGUE_STATE_PILL_KEY[state]}
-    label={leagueStateLabel(state)}
+    label={leagueStatePillLabel(state)}
   />;
 }
 

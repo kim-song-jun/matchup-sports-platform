@@ -1,8 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { Workbook } from 'exceljs';
-import { AdminButton, useAdminPageActionItems } from '@/components/admin';
-import { SideSheet } from '@/components/v1-ui/side-sheet';
+import { AdminButton, AdminToolDisclosure } from '@/components/admin';
 import type { leagueEdits } from '@/lib/competition-workbook';
 import { extractErrorMessage } from '@/lib/error-message';
 import type { V1LeagueFixture } from '@/types/league-match';
@@ -16,12 +15,6 @@ export function LeagueWorkbookControl({ id, fixtures, teams, canWrite, refresh, 
 }) {
   const [pending, setPending] = useState<{ book: Workbook; preview: Preview } | null>(null);
   const [message,setMessage] = useState(''), [busy,setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
-  useAdminPageActionItems(
-    'excel-league',
-    [{ key: 'excel-league', label: '일정 엑셀', description: '시간·구장·팀을 엑셀로 한 번에 고쳐요.', groupLabel: '엑셀', onSelect: () => setOpen(true) }],
-    10,
-  );
   async function apply() {
     if (!pending || busy || !canWrite) return;
     setBusy(true); setPending(null);
@@ -37,7 +30,7 @@ export function LeagueWorkbookControl({ id, fixtures, teams, canWrite, refresh, 
     finally { setBusy(false); }
   }
   return (
-    <SideSheet open={open} title="일정 엑셀" onClose={() => setOpen(false)} dirty={pending !== null} pending={busy}>
+    <AdminToolDisclosure itemKey="excel-league" title="정규 리그 일정 엑셀" description="시간·구장·팀을 엑셀로 한 번에 고쳐요." groupLabel="엑셀" order={10} className="mb-3" dirty={pending !== null} pending={busy}>
       <WorkbookFileButtons name="리그 일정" disabled={busy} write={async () => (await import('@/lib/competition-workbook')).leagueWorkbook(id, fixtures, teams)}
         read={canWrite ? async book => {
           setPending(null); setMessage('');
@@ -48,6 +41,6 @@ export function LeagueWorkbookControl({ id, fixtures, teams, canWrite, refresh, 
         <AdminButton onClick={() => void apply()} disabled={!canWrite || busy}>변경 반영</AdminButton>
         <AdminButton variant="secondary" onClick={() => setPending(null)}>취소</AdminButton></div>}
       {message && <p role="status" className="pb-3">{message}</p>}
-    </SideSheet>
+    </AdminToolDisclosure>
   );
 }

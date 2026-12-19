@@ -634,6 +634,19 @@ describe('OperationsBoardClient — 폰', () => {
     expect(screen.getByRole('group', { name: '구장 고르기' })).toBeInTheDocument();
   });
 
+  it.each([390, 1440])('행동 줄의 버튼은 어드민 밀도 범위 안에서 같은 높이 변수와 44px 눌림 영역을 쓴다 — %i 폭', async (width) => {
+    restoreViewport();
+    restoreViewport = installViewport(width);
+    renderBoard();
+    await screen.findByRole('article', { name: '홈2 vs 원정2' });
+
+    // 운영 보드는 어드민 셸 밖이라 범위를 직접 두르지 않으면 높이 변수가 비어 40px 로 떨어진다.
+    const trigger = screen.getByRole('button', { name: width < 768 ? '설정' : '설정·더보기' });
+    expect(trigger.closest('.tm-admin-scope')).not.toBeNull();
+    expect(trigger.className).toContain('h-[var(--admin-control-h,40px)]');
+    expect(trigger.className).toContain('tm-admin-hit');
+  });
+
   it('「설정」 시트는 화면 보기 · 보드 · 운영 묶음 순서로 네 가지를 준다', async () => {
     restoreViewport();
     restoreViewport = installViewport(390);

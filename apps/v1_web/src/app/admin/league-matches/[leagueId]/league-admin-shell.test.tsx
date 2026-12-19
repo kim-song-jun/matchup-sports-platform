@@ -287,6 +287,15 @@ describe('LeagueAdminShell', () => {
       renderShell();
       expect(menuAction(openPanel(), /리그 체계 · 승강 관리/)).toHaveAttribute('href', '/admin/league-series/series-9');
     });
+
+    it('상태 칩은 글자이고 상태 변경·참가자 공개는 「설정」 패널에 있다', () => {
+      query.value = loaded({ state: 'draft', lifecycleStatus: 'closed' });
+      renderShell();
+
+      expect(screen.queryByRole('button', { name: /마감 · / })).not.toBeInTheDocument();
+      const rows = panelRows(openPanel());
+      expect(rows).toEqual(expect.arrayContaining([expect.stringContaining('상태 변경'), expect.stringContaining('참가자에게 공개')]));
+    });
   });
 
   describe('펼친 폭(768 이상) 머리 — 펼친 버튼 + ⋯', () => {
@@ -305,17 +314,100 @@ describe('LeagueAdminShell', () => {
       expect(screen.queryByRole('button', { name: '설정' })).not.toBeInTheDocument();
     });
 
-    it('⋯ 목록은 폰 패널과 같은 배열에서 펼친 머리 버튼이 이미 하는 일만 뺀 것이다', () => {
+    it('⋯ 목록은 폰 패널과 같은 배열에서 펼친 머리 버튼과 상태 칩 메뉴가 이미 하는 일을 뺀 것이다', () => {
       query.value = loaded({ state: 'draft', lifecycleStatus: 'closed', seriesId: 'series-9' });
       renderShell();
       const panel = openPanel();
 
       expect(panel).toHaveAttribute('role', 'menu');
-      expect(panelRows(panel)).toEqual([
-        expect.stringContaining('상태 변경'),
-        expect.stringContaining('참가자에게 공개'),
-        expect.stringContaining('스태프 배정 콘솔'),
-      ]);
+      expect(panelRows(panel)).toEqual([expect.stringContaining('스태프 배정 콘솔')]);
+    });
+
+    describe('상태 칩 메뉴 — 상태 변경·참가자 공개', () => {
+      const chipButton = (name = '마감 · 공개') => screen.getByRole('button', { name });
+      const openChip = (name?: string) => {
+        fireEvent.click(chipButton(name));
+        return screen.getByRole('menu', { name: '리그 상태 · 공개 설정' });
+      };
+
+      it('칩은 상태·공개 여부가 이름인 메뉴 버튼이고 누르면 상태 변경과 참가자 공개 항목이 열린다', () => {
+        query.value = loaded({ state: 'draft', lifecycleStatus: 'closed' });
+        renderShell();
+
+        const chip = chipButton();
+        expect(chip).toHaveAttribute('aria-haspopup', 'menu');
+        expect(chip).toHaveAttribute('aria-expanded', 'false');
+        fireEvent.click(chip);
+        expect(chip).toHaveAttribute('aria-expanded', 'true');
+        const menu = screen.getByRole('menu', { name: '리그 상태 · 공개 설정' });
+        expect(panelRows(menu)).toEqual([expect.stringContaining('상태 변경'), expect.stringContaining('참가자에게 공개')]);
+      });
+
+      it('칩 메뉴 항목은 ⋯ 에 다시 나오지 않고 폰 패널에는 글자까지 같은 항목으로 모두 있다', () => {
+        query.value = loaded({ state: 'draft', lifecycleStatus: 'closed' });
+        const wide = renderShell();
+        const chipRows = panelRows(openChip());
+        const more = openPanel();
+        expect(menuAction(more, /상태 변경/)).toBeNull();
+        expect(visibilitySwitch(more)).toBeNull();
+        wide.unmount();
+
+        media.setWidth(390);
+        renderShell();
+        const phoneRows = panelRows(openPanel());
+        for (const row of chipRows) expect(phoneRows).toContain(row);
+      });
+
+      it('참가자 공개 스위치를 누르면 저장을 요청한 뒤 메뉴가 닫히고 포커스가 칩으로 돌아온다', () => {
+        query.value = loaded({ state: 'draft', lifecycleStatus: 'closed' });
+        renderShell();
+
+        const toggle = visibilitySwitch(openChip()) as HTMLElement;
+        expect(toggle).toHaveAttribute('aria-checked', 'true');
+        fireEvent.click(toggle);
+
+        expect(visibilityMutate).toHaveBeenCalledWith({ isPublic: false }, expect.anything());
+        expect(screen.queryByRole('menu', { name: '리그 상태 · 공개 설정' })).not.toBeInTheDocument();
+        expect(chipButton()).toHaveFocus();
+      });
+
+      it('Esc 로 닫으면 포커스가 칩으로 돌아온다', () => {
+        query.value = loaded({ state: 'draft', lifecycleStatus: 'closed' });
+        renderShell();
+
+        openChip();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('menu', { name: '리그 상태 · 공개 설정' })).not.toBeInTheDocument();
+        expect(chipButton()).toHaveFocus();
+      });
+
+      it('상태 변경을 고르면 상태 변경 창이 열린다', () => {
+        query.value = loaded({ state: 'draft', lifecycleStatus: 'closed' });
+        renderShell();
+
+        fireEvent.click(menuAction(openChip(), /상태 변경/) as HTMLElement);
+        expect(screen.getByRole('dialog', { name: '상태 변경' })).toBeInTheDocument();
+      });
+
+      it('조회 전용 관리자도 공개 스위치는 보이되 비활성이고 상태 변경은 없다', () => {
+        adminCanWrite.value = false;
+        query.value = loaded({ state: 'draft', lifecycleStatus: 'closed' });
+        renderShell();
+
+        const menu = openChip();
+        expect(menuAction(menu, /상태 변경/)).toBeNull();
+        const toggle = visibilitySwitch(menu) as HTMLElement;
+        expect(toggle.hasAttribute('disabled') || toggle.getAttribute('aria-disabled') === 'true').toBe(true);
+      });
+
+      it('보류 중에는 공개 여부를 말하지 않고, 열 항목이 상태 변경뿐이어도 칩은 메뉴다', () => {
+        query.value = loaded({ state: 'on_hold', lifecycleStatus: 'on_hold' });
+        renderShell();
+
+        expect(screen.queryByText('공개')).not.toBeInTheDocument();
+        const menu = openChip('보류');
+        expect(panelRows(menu)).toEqual([expect.stringContaining('상태 변경')]);
+      });
     });
 
     it('접수 시작·마감은 머리 버튼으로만 열고 ⋯ 에 중복으로 나오지 않는다', () => {

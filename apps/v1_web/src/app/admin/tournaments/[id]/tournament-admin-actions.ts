@@ -32,11 +32,18 @@ export interface TournamentActionContext {
   onOpenScoreboard: () => void;
 }
 
+export interface TournamentActionItems {
+  /** 폰 「설정」 시트와 펼친 폭 ⋯ 팝오버의 항목 — 같은 배열이다. */
+  panel: ActionSheetAction[];
+  /** 펼친 폭의 상태 칩 메뉴 항목(상태 바꾸기·대회 공개). `panel` 에서 빠진 만큼이라 어느 항목도 두 곳에 나오지 않는다. 폰은 칩이 글자라 비어 있다. */
+  chip: ActionSheetAction[];
+}
+
 /**
- * 대회 머리 「설정」 패널의 항목 — 폰 시트와 데스크톱 ⋯ 팝오버가 이 배열 하나를 같이 쓴다.
- * 펼친 머리 버튼이 이미 하는 일(다음 단계·현장 운영·전체 화면 보기)은 펼친 폭의 목록에서 뺀다.
+ * 대회 머리 항목 — 폰 시트와 데스크톱 ⋯ 팝오버가 `panel` 하나를 같이 쓰고, 펼친 폭의 상태 칩 메뉴는 같은 항목에서 떼어 간 `chip` 이다.
+ * 펼친 머리 버튼이 이미 하는 일(다음 단계·현장 운영·전체 화면 보기)도 펼친 폭의 목록에서 뺀다.
  */
-export function buildTournamentActionItems(ctx: TournamentActionContext): ActionSheetAction[] {
+export function buildTournamentActionItems(ctx: TournamentActionContext): TournamentActionItems {
   const actions = ctx.canWrite ? statusActions(ctx.status, { canRevertStart: ctx.canRevertStart }) : [];
   const toItem = (action: StatusAction, groupLabel: string): ActionSheetAction => ({
     key: action.key,
@@ -61,12 +68,11 @@ export function buildTournamentActionItems(ctx: TournamentActionContext): Action
     pending: ctx.visibilityPending,
     onToggle: ctx.onToggleVisibility,
   });
-  const show: ActionSheetAction[] = [
-    ...(visibility ? [{ ...visibility, groupLabel: SHOW_GROUP }] : []),
-    ...(ctx.scoreboard && !ctx.expanded
+  const visibilityItems: ActionSheetAction[] = visibility ? [{ ...visibility, groupLabel: SHOW_GROUP }] : [];
+  const scoreboardItems: ActionSheetAction[] =
+    ctx.scoreboard && !ctx.expanded
       ? [{ key: 'scoreboard', label: '전체 화면 보기', description: '현장 TV에 띄워요.', groupLabel: SHOW_GROUP, onSelect: ctx.onOpenScoreboard }]
-      : []),
-  ];
+      : [];
 
   const opsAction = (key: string, label: string, path: string): ActionSheetAction =>
     ctx.ops.reasonLabel
@@ -77,5 +83,7 @@ export function buildTournamentActionItems(ctx: TournamentActionContext): Action
 
   const danger = actions.filter((action) => action.kind === 'revert' || action.kind === 'cancel').map((action) => toItem(action, ADMIN_DANGER_GROUP));
 
-  return [...status, ...show, ...ops, ...danger];
+  // 펼친 폭은 상태 칩이 상태 바꾸기·대회 공개를 맡고 ⋯ 는 나머지를 낸다. 폰은 칩이 글자라 전부 패널에 든다.
+  if (ctx.expanded) return { panel: [...scoreboardItems, ...ops, ...danger], chip: [...status, ...visibilityItems] };
+  return { panel: [...status, ...visibilityItems, ...scoreboardItems, ...ops, ...danger], chip: [] };
 }

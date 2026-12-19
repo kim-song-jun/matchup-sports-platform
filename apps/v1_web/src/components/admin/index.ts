@@ -6,6 +6,10 @@ export { AdminButton, AdminLinkButton } from './admin-button';
 export type { AdminButtonProps, AdminLinkButtonProps, AdminButtonVariant, AdminButtonSize } from './admin-button';
 export { AdminPageHeader } from './admin-page-header';
 export { ADMIN_DANGER_GROUP, AdminActionsHost, AdminPageActions, useAdminPageActionItems } from './admin-page-actions';
+export { AdminStatusChipMenu } from './admin-status-chip-menu';
+export type { AdminStatusChipMenuProps } from './admin-status-chip-menu';
+export { AdminToolDisclosure } from './admin-tool-disclosure';
+export type { AdminToolDisclosureProps } from './admin-tool-disclosure';
 export { AdminUnderlineTabs } from './admin-underline-tabs';
 export type { AdminUnderlineTabItem, AdminUnderlineTabsProps } from './admin-underline-tabs';
 export { AdminKpiCard } from './admin-kpi-card';
@@ -19,7 +23,7 @@ export type { AdminRankingRow, AdminRankingBarTone } from './admin-ranking-card'
 export { AdminRowMenu } from './admin-row-menu';
 export { AdminCardList } from './admin-card-list';
 export type { AdminCardModel, AdminCardMeta } from './admin-card-list';
-export { AdminLeagueStatePill, AdminMatchPhasePill, AdminStatusPill, STATUS_META } from './admin-status-pill';
+export { AdminLeagueStatePill, AdminMatchPhasePill, AdminStatusPill, STATUS_META, leagueStatePillLabel } from './admin-status-pill';
 export type { StatusMeta } from './admin-status-pill';
 
 // ── Filter / search ───────────────────────────────────────────────────────

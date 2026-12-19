@@ -2,8 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AdminButton, useAdminPageActionItems } from '@/components/admin';
-import { SideSheet } from '@/components/v1-ui/side-sheet';
+import { AdminButton, AdminToolDisclosure } from '@/components/admin';
 import { useV1DataSource } from '@/components/providers/v1-data-source';
 import { invalidateStagePlanRelatedQueries } from '@/hooks/use-stage-plan';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -24,19 +23,8 @@ export function BracketStructureWorkbook({ id, stage, format, canWrite }: {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [open, setOpen] = useState(false);
   const title = stage ? '단계·진출 규칙 엑셀' : '빈 대진 엑셀로 만들기';
-  useAdminPageActionItems(
-    'excel-structure',
-    [{
-      key: 'excel-structure',
-      label: title,
-      description: stage ? '자리별 진출 규칙을 엑셀로 고쳐요.' : '양식을 채워 올리면 대진이 한 번에 만들어져요.',
-      groupLabel: '엑셀',
-      onSelect: () => setOpen(true),
-    }],
-    11,
-  );
+  const description = stage ? '자리별 진출 규칙을 엑셀로 고쳐요.' : '양식을 채워 올리면 대진이 한 번에 만들어져요.';
   const base = '/admin/tournaments/' + encodeURIComponent(id);
   async function run(action: () => Promise<void>) {
     setBusy(true); setMessage('');
@@ -84,7 +72,7 @@ export function BracketStructureWorkbook({ id, stage, format, canWrite }: {
   const descriptions = !preview ? [] : preview.kind === 'stage' ? preview.data.changes : preview.fixtures.map(f =>
     [f.key, f.group, f.round, f.homeSource, f.awaySource].filter(Boolean).join(' · '));
   return (
-    <SideSheet open={open} title={title} onClose={() => setOpen(false)} dirty={preview !== null} pending={busy}>
+    <AdminToolDisclosure itemKey="excel-structure" title={title} description={description} groupLabel="엑셀" order={11} dirty={preview !== null} pending={busy}>
       <div className="flex flex-wrap gap-2"><AdminButton variant="secondary" disabled={busy} onClick={() => void run(download)}>양식 다운로드</AdminButton>
         {canWrite && <AdminButton variant="secondary" disabled={busy} onClick={() => input.current?.click()}>작성한 양식 불러오기</AdminButton>}</div>
       <input type="file" hidden accept=".xlsx" ref={input} onChange={e => {
@@ -94,6 +82,6 @@ export function BracketStructureWorkbook({ id, stage, format, canWrite }: {
         <AdminButton disabled={busy || !canWrite} onClick={() => void run(apply)}>{preview.kind === 'empty' || !preview.data.generated ? '대진 생성' : '진출 규칙 반영'}</AdminButton>
         <AdminButton variant="secondary" disabled={busy} onClick={() => setPreview(null)}>취소</AdminButton></div>}
       <p role="status" className="pb-3">{message}</p>
-    </SideSheet>
+    </AdminToolDisclosure>
   );
 }

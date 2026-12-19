@@ -83,6 +83,17 @@ enum V1ManagedTermsConsentDecision {
   revoked
 }
 
+/// Where a marketing (advertising) consent change came from.
+enum V1MarketingConsentSource {
+  signup
+  settings
+}
+
+enum V1MarketingConsentDecision {
+  granted
+  withdrawn
+}
+
 enum V1ManagedTermsConsentSource {
   web
   admin
@@ -1061,6 +1072,22 @@ model V1ManagedTermsConsentEvent {
   @@index([tournamentRegistrationId])
   @@index([teamId])
   @@map("v1_managed_terms_consent_events")
+}
+
+/// Append-only history of marketing consent grants and withdrawals. userId is a plain
+/// column (no cascade) so the record outlives account deletion like managed terms events.
+/// termsDocumentId snapshots the signup document the member agreed to, when there was one.
+model V1MarketingConsentEvent {
+  id              String                     @id @default(uuid())
+  userId          String                     @map("user_id")
+  decision        V1MarketingConsentDecision
+  source          V1MarketingConsentSource
+  termsDocumentId String?                    @map("terms_document_id")
+  occurredAt      DateTime                   @map("occurred_at")
+  createdAt       DateTime                   @default(now()) @map("created_at")
+
+  @@index([userId, occurredAt])
+  @@map("v1_marketing_consent_events")
 }
 
 /// Immutable count/distribution evidence captured by a data migration.
@@ -2393,6 +2420,7 @@ model V1Notification {
   body            String?
   deepLink        String?                  @map("deep_link")
   readAt          DateTime?                @map("read_at")
+  pushOpenedAt    DateTime?                @map("push_opened_at")
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
 
@@ -2606,18 +2634,21 @@ model V1ErrorLog {
 }
 
 model V1NotificationPreference {
-  id               String   @id @default(uuid())
-  userId           String   @unique @map("user_id")
-  importantEnabled Boolean  @default(true) @map("important_enabled")
-  activityEnabled  Boolean  @default(true) @map("activity_enabled")
-  matchEnabled     Boolean  @default(true) @map("match_enabled")
-  teamEnabled      Boolean  @default(true) @map("team_enabled")
-  teamMatchEnabled Boolean  @default(true) @map("team_match_enabled")
-  chatEnabled      Boolean  @default(true) @map("chat_enabled")
-  noticeEnabled    Boolean  @default(true) @map("notice_enabled")
-  marketingEnabled Boolean  @default(false) @map("marketing_enabled")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id                     String                    @id @default(uuid())
+  userId                 String                    @unique @map("user_id")
+  importantEnabled       Boolean                   @default(true) @map("important_enabled")
+  activityEnabled        Boolean                   @default(true) @map("activity_enabled")
+  matchEnabled           Boolean                   @default(true) @map("match_enabled")
+  teamEnabled            Boolean                   @default(true) @map("team_enabled")
+  teamMatchEnabled       Boolean                   @default(true) @map("team_match_enabled")
+  chatEnabled            Boolean                   @default(true) @map("chat_enabled")
+  noticeEnabled          Boolean                   @default(true) @map("notice_enabled")
+  marketingEnabled       Boolean                   @default(false) @map("marketing_enabled")
+  /// Start of the current marketing consent; null whenever marketingEnabled is false. The 2-year reconfirmation counts from here.
+  marketingConsentedAt   DateTime?                 @map("marketing_consented_at")
+  marketingConsentSource V1MarketingConsentSource? @map("marketing_consent_source")
+  createdAt              DateTime                  @default(now()) @map("created_at")
+  updatedAt              DateTime                  @updatedAt @map("updated_at")
 
   user V1User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

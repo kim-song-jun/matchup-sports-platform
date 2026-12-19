@@ -255,8 +255,7 @@ export class IdentityLinkExpiryService {
         : `"${participant.displayNameSnapshot}" 연결 요청이 24시간 안에 확인되지 않아 만료됐어요. 다시 신청할 수 있어요.`;
     const businessKey = `identity-attest-expired:${input.requestId}:${input.requesterUserId}`;
 
-    const existing = await tx.v1Notification.findUnique({ where: { businessKey }, select: { id: true } });
-    await tx.v1Notification.createMany({
+    const [inserted] = await tx.v1Notification.createManyAndReturn({
       data: [
         {
           recipientUserId: input.requesterUserId,
@@ -269,14 +268,17 @@ export class IdentityLinkExpiryService {
         },
       ],
       skipDuplicates: true,
+      select: { id: true },
     });
-    // 잡이 재시도돼도 푸시는 한 번만 — 이미 알림 row 가 있었으면 보내지 않는다.
-    if (existing !== null) return;
+    // 잡이 재시도되거나 다른 워커가 먼저 만들었으면(이번 insert 가 건너뜀) 푸시는 보내지 않는다.
+    // 보낼 때는 저장된 행 id 를 링크에 싣는다(`nid`).
+    if (inserted === undefined) return;
+    const notificationId = inserted.id;
     // 이 핸들러는 트랜잭션 **안에서** 돈다 — 여기서 바로 보내면 트랜잭션이 뒤집혔을 때
     // "만료되지 않은 요청"의 만료 알림이 나간다(Copilot 리뷰). 커밋 확정 뒤 실행되도록
     // 워커의 afterCommit 에 담는다. 훅이 없는 경로(핸들러를 직접 부르는 유닛 스펙)에서는
     // 즉시 실행으로 폴백한다.
-    const send = () => this.sendExpiryPush(input, copy, body);
+    const send = () => this.sendExpiryPush(input, notificationId, copy, body);
     if (claim.afterCommit === undefined) {
       send();
       return;
@@ -286,11 +288,12 @@ export class IdentityLinkExpiryService {
 
   private sendExpiryPush(
     input: { requesterUserId: string; requestId: string },
+    notificationId: string,
     copy: { title: string; deepLink: string | null },
     body: string,
   ): void {
     void this.webPush
-      ?.sendToUser(input.requesterUserId, { title: copy.title, body, url: copy.deepLink ?? undefined })
+      ?.sendToUser(input.requesterUserId, { notificationId, title: copy.title, body, url: copy.deepLink ?? undefined })
       .catch((error: unknown) => {
         // best-effort — 이미 커밋된 인앱 알림은 그대로 남는다. 다만 조용히 삼키면
         // 이 잡이 계속 푸시를 못 보내도 운영에서 알 수 없어 로그는 남긴다(Copilot 리뷰).

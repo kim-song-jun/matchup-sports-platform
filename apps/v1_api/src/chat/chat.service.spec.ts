@@ -711,6 +711,26 @@ describe('ChatService', () => {
       expect.objectContaining({ title: '테스트 매치', body: 'hello push', url: '/chat/room-1' }),
     );
     expect(webPushService.sendToUser).not.toHaveBeenCalledWith(userA.id, expect.anything());
+    // 각 푸시는 그 사람의 채팅 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+    const rows = prisma.v1Notification.createMany.mock.calls[0][0].data as Array<{ id: string; recipientUserId: string }>;
+    for (const row of rows) {
+      expect(row.id).toEqual(expect.any(String));
+      expect(webPushService.sendToUser).toHaveBeenCalledWith(row.recipientUserId, expect.objectContaining({ notificationId: row.id }));
+    }
+    expect(new Set(rows.map((row) => row.id)).size).toBe(2);
+  });
+
+  it('sendMessage: 채팅 알림함 저장이 실패하면 푸시는 가되 없는 행 id 를 싣지 않는다', async () => {
+    prisma.v1ChatRoom.findFirst.mockResolvedValue(roomWithTwoRecipients());
+    prisma.v1ChatMessage.create.mockResolvedValue({ id: 'msg-push', chatRoomId: 'room-1', senderUserId: userA.id, body: 'hello push', status: 'sent', sentAt: new Date('2026-06-21T10:00:00Z') });
+    prisma.v1ChatRoom.update.mockResolvedValue({});
+    prisma.v1ChatRoomParticipant.findMany.mockResolvedValue([{ userId: 'user-2' }, { userId: 'user-3' }]);
+    prisma.v1Notification.createMany.mockRejectedValue(new Error('db down'));
+    prisma.v1NotificationPreference.findMany.mockResolvedValue([]);
+
+    await service.sendMessage(userA, 'room-1', { content: 'hello push' });
+
+    expect(webPushService.sendToUser).toHaveBeenCalledWith('user-2', expect.objectContaining({ notificationId: undefined, url: '/chat/room-1' }));
   });
 
   it('sendMessage: WebPushService.sendToUser rejecting does not fail the send (fire-and-forget)', async () => {

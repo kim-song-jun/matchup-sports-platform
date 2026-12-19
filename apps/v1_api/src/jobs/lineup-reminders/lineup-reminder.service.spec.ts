@@ -1,7 +1,7 @@
 import { buildDailyMessages, buildRosterCheckMessages, deliverReminderRows, LineupReminderService } from './lineup-reminder.service';
 import type { ReminderRow } from './game-attendee-reminders';
 import type { CompetitionRosterCheck, LineupTodo } from '../../team-lineups/lineup-todo.service';
-import { notificationInserts } from '../../../test/helpers/notification-insert-store';
+import { type InsertedNotification, notificationInserts } from '../../../test/helpers/notification-insert-store';
 
 /**
  * 2026-08-27 감사 41/44/45 회귀 커버리지.
@@ -171,12 +171,7 @@ describe('LineupReminderService', () => {
         ),
       },
       v1NotificationPreference: { findMany: jest.fn().mockResolvedValue(options.preferences ?? []) },
-      v1Notification: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue((options.alreadyDelivered ?? []).map((businessKey) => ({ businessKey }))),
-        createManyAndReturn,
-      },
+      v1Notification: { createManyAndReturn },
     };
   }
 
@@ -289,6 +284,29 @@ describe('LineupReminderService', () => {
       await Promise.all(afterCommit.map((effect) => effect()));
       expect(webPush.sendToUser).toHaveBeenCalledTimes(3);
       expect(webPush.sendToUser).toHaveBeenCalledWith('away-owner', expect.objectContaining({ url: '/teams/team-away/games/game-league/roster' }));
+      // 푸시마다 이번에 저장된 그 사람의 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
+      const stored = (await Promise.all(tx.v1Notification.createManyAndReturn.mock.results.map((result) => result.value))).flat() as Array<{ id: string; recipientUserId: string }>;
+      const pushed = webPush.sendToUser.mock.calls.map(([userId, payload]: [string, { notificationId?: string }]) => [userId, payload.notificationId]);
+      expect(pushed).toEqual(stored.map((row) => [row.recipientUserId, row.id]));
+      expect(new Set(pushed.map(([, id]) => id)).size).toBe(3);
+    });
+
+    it('조회 뒤 다른 워커가 같은 키를 먼저 저장해 이번 insert 가 건너뛰면, 그 사람에게는 푸시하지 않는다', async () => {
+      const { service, webPush } = serviceWith(checks());
+      const tx = fakeTx({ memberships: managers });
+      // 이번 insert 직전에 경쟁 워커가 home-owner 키를 저장했다 — skipDuplicates 로 그 행은 돌아오지 않는다.
+      tx.v1Notification.createManyAndReturn.mockImplementationOnce(({ data }: { data: InsertedNotification[] }) =>
+        Promise.resolve(
+          data
+            .filter((row) => row.businessKey !== 'roster-check:game-league:team-home:home-owner')
+            .map((row) => ({ id: `nid:${row.businessKey}`, ...row })),
+        ),
+      );
+      const afterCommit: Array<() => void | Promise<void>> = [];
+      await service.scanHandler(fakeClaim({ afterCommit }) as never, tx as never);
+      await Promise.all(afterCommit.map((effect) => effect()));
+
+      expect(webPush.sendToUser.mock.calls.map(([userId]: [string]) => userId)).toEqual(['home-manager', 'away-owner']);
     });
 
     it('같은 날 다음 스캔에서 이미 받은 사람에게는 푸시를 다시 보내지 않는다', async () => {
@@ -783,8 +801,7 @@ describe('deliverReminderRows — 푸시는 이 트랜잭션이 실제로 만든
     const stored = options.stored ?? new Set<string>();
     const tx = {
       v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
-      // 조회는 "아직 없음"만 본다 — 동시에 같은 키를 넣은 다른 트랜잭션의 행은 이 조회에 보이지 않는다.
-      v1Notification: { findMany: jest.fn().mockResolvedValue([]), createManyAndReturn: notificationInserts(stored) },
+      v1Notification: { createManyAndReturn: notificationInserts(stored) },
     };
     const webPush = { sendToUser: jest.fn().mockResolvedValue(undefined) };
     const afterCommit: Array<() => void> = [];
@@ -797,16 +814,6 @@ describe('deliverReminderRows — 푸시는 이 트랜잭션이 실제로 만든
         deliverReminderRows(tx as never, rows, { prefField: 'teamMatchEnabled', webPush: webPush as never, claim: claim as never, push: options.push }),
     };
   }
-
-  it('다른 트랜잭션이 이긴 키는 푸시하지 않는다 — 조회로는 보이지 않던 동시 삽입도 막는다', async () => {
-    const racing = deliver({ stored: new Set(['reminder:u1']) });
-    await racing.run([row('u1'), row('u2')]);
-    racing.afterCommit.forEach((send) => send());
-
-    expect(racing.tx.v1Notification.findMany).not.toHaveBeenCalled();
-    expect(racing.webPush.sendToUser).toHaveBeenCalledTimes(1);
-    expect(racing.webPush.sendToUser).toHaveBeenCalledWith('u2', { title: '제목', body: 'u2 본문', url: '/tournaments/t1' });
-  });
 
   it('두 트랜잭션이 같은 키를 넣으면 푸시는 한 번만 쌓인다', async () => {
     const stored = new Set<string>();

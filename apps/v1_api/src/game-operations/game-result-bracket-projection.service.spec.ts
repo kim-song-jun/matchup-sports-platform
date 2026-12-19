@@ -90,7 +90,6 @@ function makeTx(options: TxOptions = {}) {
     v1TeamMembership: { findMany: jest.fn(async ({ where }: { where: { teamId: { in: string[] } } }) => memberships.filter((row) => where.teamId.in.includes(row.teamId))) },
     v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
     v1Notification: {
-      findMany: jest.fn().mockResolvedValue([]),
       createManyAndReturn: jest.fn(async (args: Parameters<typeof inserts>[0]) => {
         const inserted = await inserts(args);
         created.push(...inserted);

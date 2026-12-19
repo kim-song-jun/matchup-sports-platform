@@ -32,7 +32,7 @@ describe('TeamRecruitmentScanService.scanHandler', () => {
         findMany: jest.fn(async ({ where }: { where: { teamId: string } }) => [{ userId: `${where.teamId}-owner` }, { userId: `${where.teamId}-manager` }]),
       },
       v1NotificationPreference: { findMany: jest.fn(async () => []) },
-      v1Notification: { findMany: jest.fn(async () => []), createManyAndReturn: notificationInserts() },
+      v1Notification: { createManyAndReturn: notificationInserts() },
     };
     const scheduleTx = { v1OutboxEvent: { createMany: jest.fn(async () => ({ count: 1 })) } };
     const prisma = { $transaction: jest.fn(async (fn: (client: unknown) => unknown) => fn(scheduleTx)) };

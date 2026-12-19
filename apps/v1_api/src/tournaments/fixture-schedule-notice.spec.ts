@@ -573,7 +573,6 @@ describe('대회 전체 조작과 워커 쪽 전달', () => {
       v1TeamMembership: { findMany: jest.fn(async ({ where }: { where: Row }) => memberships.filter((row) => matches(row, { teamId: where.teamId }))) },
       v1NotificationPreference: { findMany: jest.fn(async () => options.preferences ?? []) },
       v1Notification: {
-        findMany: jest.fn(async () => (options.delivered ?? []).map((businessKey) => ({ businessKey }))),
         createManyAndReturn: jest.fn(async (args: Parameters<typeof inserts>[0]) => {
           const inserted = await inserts(args);
           created.push(...inserted);

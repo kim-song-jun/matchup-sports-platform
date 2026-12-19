@@ -62,7 +62,6 @@ function setup(tournament: Row | null) {
     v1TeamMembership: { findMany: jest.fn(async ({ where }: { where: Row }) => memberships.filter((row) => matches(row, { teamId: where.teamId }))) },
     v1NotificationPreference: { findMany: jest.fn(async () => []) },
     v1Notification: {
-      findMany: jest.fn(async () => []),
       createManyAndReturn: jest.fn(async (args: Parameters<typeof inserts>[0]) => {
         const inserted = await inserts(args);
         created.push(...inserted);

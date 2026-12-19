@@ -158,6 +158,10 @@ function buildPrismaMock() {
     v1UserTermsConsent: {
       createMany: jest.fn(),
     },
+    v1MarketingConsentEvent: { create: jest.fn().mockResolvedValue({ id: 'marketing-event-1' }) },
+    v1NotificationPreference: { upsert: jest.fn() },
+    v1ManagedTermsConsentEvent: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() },
+    $executeRaw: jest.fn().mockResolvedValue(1),
     $transaction: jest.fn(),
   };
 }
@@ -1112,6 +1116,64 @@ describe('AuthService', () => {
         where: { userId: 'new-user' },
         update: expect.objectContaining({ state, policyHash: 'v1-public-record-consent-1' }),
         create: { userId: 'new-user', state, policyHash: 'v1-public-record-consent-1' },
+      });
+    });
+
+    describe('optional marketing consent at signup', () => {
+      const MARKETING_DOC = 'marketing-doc-1';
+
+      function acceptingMarketing(accepted: boolean) {
+        managedTerms.assertSignupAcceptances.mockImplementationOnce(async (documentIds: string[]) => ({
+          acceptedDocumentIds: documentIds,
+          notAcceptedDocumentIds: accepted ? [] : [MARKETING_DOC],
+          acceptedMarketingDocumentId: accepted ? MARKETING_DOC : null,
+        }) as never);
+      }
+
+      it('register: 광고 수신에 동의하면 같은 트랜잭션에서 동의 기록·설정·처리 결과 알림을 남기고 커밋 뒤 보낸다', async () => {
+        arrangeRegister();
+        acceptingMarketing(true);
+
+        await service.register(registerInput({ acceptedTermsDocumentIds: ['terms-1', MARKETING_DOC] }));
+
+        expect(prisma.v1MarketingConsentEvent.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({ userId: 'new-user', decision: 'granted', source: 'signup', termsDocumentId: MARKETING_DOC }),
+          select: { id: true },
+        });
+        expect(prisma.v1NotificationPreference.upsert).toHaveBeenCalledWith(expect.objectContaining({
+          where: { userId: 'new-user' },
+          update: expect.objectContaining({ marketingEnabled: true, marketingConsentSource: 'signup' }),
+        }));
+        expect(notifications.createInTransaction).toHaveBeenCalledWith(prisma, 'new-user', 'marketing_consent_granted', expect.anything());
+        expect(notifications.deliverCreated).toHaveBeenCalledWith('new-user', 'marketing_consent_granted', NOTICE);
+      });
+
+      it('register: 필수 약관만 동의해도 가입되고 광고 수신은 꺼진 채 기록·알림이 없다', async () => {
+        arrangeRegister();
+        acceptingMarketing(false);
+
+        await service.register(registerInput({ acceptedTermsDocumentIds: ['terms-1'] }));
+
+        expect(prisma.v1User.create).toHaveBeenCalledWith(expect.objectContaining({
+          data: expect.objectContaining({ notificationPreference: { create: expect.objectContaining({ marketingEnabled: false }) } }),
+        }));
+        expect(prisma.v1MarketingConsentEvent.create).not.toHaveBeenCalled();
+        expect(prisma.v1NotificationPreference.upsert).not.toHaveBeenCalled();
+        expect(notifications.deliverCreated).not.toHaveBeenCalled();
+      });
+
+      it.each([true, false])('completeSocialTerms: 광고 동의=%s 가 동의 기록 유무와 일치한다', async (accepted) => {
+        const activeTime = new Date();
+        prisma.v1User.findUnique
+          .mockResolvedValueOnce(pendingSocialUserRow({ createdAt: activeTime, updatedAt: activeTime }))
+          .mockResolvedValueOnce(completedUserRow({ onboardingStatus: 'social_profile_required', onboardingProgress: { currentStep: 'signup' }, termsConsents: [], createdAt: activeTime, updatedAt: activeTime }));
+        prisma.v1TermsDocument.findMany.mockResolvedValue([]);
+        acceptingMarketing(accepted);
+
+        await service.completeSocialTerms('user-1', { requiredTermsAccepted: true, ageConfirmed: true, acceptedTermsDocumentIds: ['terms-1', MARKETING_DOC] });
+
+        expect(prisma.v1MarketingConsentEvent.create).toHaveBeenCalledTimes(accepted ? 1 : 0);
+        expect(notifications.deliverCreated).toHaveBeenCalledTimes(accepted ? 1 : 0);
       });
     });
 

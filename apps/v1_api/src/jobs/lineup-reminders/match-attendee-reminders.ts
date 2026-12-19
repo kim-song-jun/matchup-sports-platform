@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { formatKstMonthDayTime } from '../../common/kst-datetime';
 import { kstMidnight } from '../../common/quiet-hours';
+import { matchApiStatus, matchHostParticipates, matchParticipantCount } from '../../matches/match-list-group';
 import { notificationCopyFor } from '../../notifications/notifications.service';
 import type { ReminderRow } from './game-attendee-reminders';
 
@@ -16,7 +17,9 @@ export interface MatchReminderTarget {
 }
 
 /**
- * 내일(KST) 시작하는 개인 매치와 받을 사람. 취소·종료·보관·삭제된 매치는 뺀다.
+ * 내일(KST) 시작하는 개인 매치와 받을 사람. 취소·종료·보관·삭제된 매치와 보류(`on_hold` — 마감이 지났는데 인원이 모자라
+ * 호스트가 진행을 확정하지 않은 매치)는 뺀다 — 열릴지 모르는 매치에 "내일 매치가 있어요"를 보내지 않는다. 호스트가 진행을 확정하면
+ * 다음 스캔부터 대상이다. 보류 판정은 화면·API 와 같은 `matchApiStatus` 다.
  * 받을 사람은 호스트(본인이 뛰지 않아 참가 행이 없어도 포함)와 확정(active) 참가자다 — 신청 대기·거절·철회·내보냄·노쇼는 참가 행이 active 가 아니다.
  * 호출자가 하루 창으로만 부르므로 건수 상한을 두지 않는다 — 상한을 두면 초과분 매치의 알림이 조용히 빠진다.
  */
@@ -31,19 +34,29 @@ export async function loadMatchReminderTargets(tx: Tx, now: Date): Promise<Match
       id: true,
       title: true,
       placeName: true,
+      status: true,
       startAt: true,
+      endAt: true,
+      deadlineAt: true,
+      maxParticipants: true,
+      proceedConfirmedAt: true,
       hostUserId: true,
-      participants: { where: { role: 'participant', status: 'active' }, select: { userId: true } },
+      participants: { select: { userId: true, role: true, status: true } },
     },
     orderBy: { startAt: 'asc' },
   });
-  return matches.map((match) => ({
-    matchId: match.id,
-    title: match.title,
-    placeName: match.placeName,
-    startAt: match.startAt,
-    userIds: new Set([match.hostUserId, ...match.participants.map((participant) => participant.userId)]),
-  }));
+  return matches
+    .filter((match) => matchApiStatus(match, matchParticipantCount(match.participants, true), matchHostParticipates(match.participants) ? 1 : 0, now) !== 'on_hold')
+    .map((match) => ({
+      matchId: match.id,
+      title: match.title,
+      placeName: match.placeName,
+      startAt: match.startAt,
+      userIds: new Set([
+        match.hostUserId,
+        ...match.participants.filter((participant) => participant.role === 'participant' && participant.status === 'active').map((participant) => participant.userId),
+      ]),
+    }));
 }
 
 /**

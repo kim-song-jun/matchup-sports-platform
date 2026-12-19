@@ -135,7 +135,7 @@ describe('LineupReminderService', () => {
       teamMatches?: Array<{ startAt: Date } & Record<string, unknown>>;
       lineups?: Array<{ id: string; sideId: string; state: string }>;
       participants?: Array<{ lineupId: string; sideId: string; userId: string | null }>;
-      /** 개인 매치. 참가자는 쿼리가 거르는 조건(호스트·확정)을 이미 만족한 행만 넣는다. */
+      /** 개인 매치(보류 판정·수신자 계산에 쓰는 필드를 모두 가진 행). */
       matches?: Array<{ startAt: Date } & Record<string, unknown>>;
       preferences?: Array<{ userId: string; teamEnabled?: boolean; teamMatchEnabled?: boolean; matchEnabled?: boolean }>;
       alreadyDelivered?: string[];
@@ -421,8 +421,16 @@ describe('LineupReminderService', () => {
       hostUserId: 'host-1',
       title: '금요일 저녁 풋살 5:5',
       placeName: '망원 유수지 풋살장',
+      status: 'recruiting',
       startAt: MATCH_START,
-      participants: [{ userId: 'player-1' }, { userId: 'player-2' }],
+      endAt: null,
+      deadlineAt: null,
+      maxParticipants: 10,
+      proceedConfirmedAt: null,
+      participants: [
+        { userId: 'player-1', role: 'participant', status: 'active' },
+        { userId: 'player-2', role: 'participant', status: 'active' },
+      ],
     };
     const keyOf = (userId: string, startAt = MATCH_START) => `match-day-before:match-1:${startAt.getTime()}:${userId}`;
     function serviceWithPush() {

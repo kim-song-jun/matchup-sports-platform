@@ -11,6 +11,10 @@ type MatchRow = {
   title: string;
   placeName: string;
   startAt: Date;
+  endAt: Date | null;
+  deadlineAt: Date | null;
+  maxParticipants: number;
+  proceedConfirmedAt: Date | null;
   status: 'recruiting' | 'closed' | 'cancelled' | 'completed' | 'archived';
   deletedAt: Date | null;
   participants: ParticipantRow[];
@@ -23,6 +27,10 @@ function matchRow(overrides: Partial<MatchRow> = {}): MatchRow {
     title: '금요일 저녁 풋살 5:5',
     placeName: '망원 유수지 풋살장',
     startAt: TOMORROW_EVENING,
+    endAt: null,
+    deadlineAt: null,
+    maxParticipants: 10,
+    proceedConfirmedAt: null,
     status: 'recruiting',
     deletedAt: null,
     participants: [],
@@ -88,6 +96,36 @@ describe('collectMatchDayBeforeRows — 어떤 매치가 대상인가', () => {
     ]);
 
     expect(rows.map((row) => row.targetId).sort()).toEqual(['closed', 'recruiting']);
+  });
+});
+
+describe('collectMatchDayBeforeRows — 보류(on_hold) 매치', () => {
+  const DEADLINE_PASSED = new Date('2026-08-26T09:00:00Z');
+  const players = (count: number): ParticipantRow[] =>
+    Array.from({ length: count }, (_, index) => ({ userId: `player-${index + 1}`, role: 'participant' as const, status: 'active' as const }));
+  const hostRow: ParticipantRow = { userId: 'host-1', role: 'host', status: 'active' };
+
+  it('마감이 지났는데 인원이 모자라 진행이 정해지지 않은 매치에는 보내지 않는다', async () => {
+    const rows = await collect([matchRow({ deadlineAt: DEADLINE_PASSED, maxParticipants: 10, participants: [hostRow, ...players(2)] })]);
+    expect(rows).toEqual([]);
+  });
+
+  it('마감이 지났고 확정 참가자가 호스트뿐이어도 보류라 보내지 않는다', async () => {
+    expect(await collect([matchRow({ deadlineAt: DEADLINE_PASSED, participants: [hostRow] })])).toEqual([]);
+    expect(await collect([matchRow({ deadlineAt: DEADLINE_PASSED, participants: [] })])).toEqual([]);
+  });
+
+  it('같은 조건에서 호스트가 진행을 확정했거나 정원이 찼으면 보낸다', async () => {
+    const confirmed = await collect([
+      matchRow({ id: 'confirmed', deadlineAt: DEADLINE_PASSED, proceedConfirmedAt: new Date('2026-08-27T01:00:00Z'), status: 'closed', participants: [hostRow, ...players(2)] }),
+      matchRow({ id: 'full', deadlineAt: DEADLINE_PASSED, maxParticipants: 3, status: 'closed', participants: [hostRow, ...players(2)] }),
+    ]);
+    expect([...new Set(confirmed.map((row) => row.targetId))].sort()).toEqual(['confirmed', 'full']);
+  });
+
+  it('마감 전이면 인원이 모자라도 보류가 아니라 보낸다', async () => {
+    const rows = await collect([matchRow({ deadlineAt: new Date('2026-08-28T01:00:00Z'), participants: [hostRow, ...players(2)] })]);
+    expect(rows.map((row) => row.userId).sort()).toEqual(['host-1', 'player-1', 'player-2']);
   });
 });
 

@@ -135,7 +135,9 @@ describe('LineupReminderService', () => {
       teamMatches?: Array<{ startAt: Date } & Record<string, unknown>>;
       lineups?: Array<{ id: string; sideId: string; state: string }>;
       participants?: Array<{ lineupId: string; sideId: string; userId: string | null }>;
-      preferences?: Array<{ userId: string; teamEnabled?: boolean; teamMatchEnabled?: boolean }>;
+      /** 개인 매치(보류 판정·수신자 계산에 쓰는 필드를 모두 가진 행). */
+      matches?: Array<{ startAt: Date } & Record<string, unknown>>;
+      preferences?: Array<{ userId: string; teamEnabled?: boolean; teamMatchEnabled?: boolean; matchEnabled?: boolean }>;
       alreadyDelivered?: string[];
     } = {},
   ) {
@@ -153,6 +155,11 @@ describe('LineupReminderService', () => {
       v1TeamMatch: {
         findMany: jest.fn(({ where }: { where: { startAt: StartAtFilter } }) =>
           Promise.resolve((options.teamMatches ?? []).filter((row) => inWindow(row.startAt, where.startAt))),
+        ),
+      },
+      v1Match: {
+        findMany: jest.fn(({ where }: { where: { startAt: StartAtFilter } }) =>
+          Promise.resolve((options.matches ?? []).filter((row) => inWindow(row.startAt, where.startAt))),
         ),
       },
       v1GameLineup: { findMany: jest.fn().mockResolvedValue(options.lineups ?? []) },
@@ -407,6 +414,107 @@ describe('LineupReminderService', () => {
 
       expect(tx.v1TeamMatch.findMany).not.toHaveBeenCalled();
       expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Task 20261219 P1-1: 개인 매치 전날 리마인더', () => {
+    // 지금 = KST 8/27 (목) 11:00(beforeEach). 내일 = KST 8/28 (금) — 매치는 19:00 시작.
+    const MATCH_START = new Date('2026-08-28T10:00:00Z');
+    const personalMatch = {
+      id: 'match-1',
+      hostUserId: 'host-1',
+      title: '금요일 저녁 풋살 5:5',
+      placeName: '망원 유수지 풋살장',
+      status: 'recruiting',
+      startAt: MATCH_START,
+      endAt: null,
+      deadlineAt: null,
+      maxParticipants: 10,
+      proceedConfirmedAt: null,
+      participants: [
+        { userId: 'player-1', role: 'participant', status: 'active' },
+        { userId: 'player-2', role: 'participant', status: 'active' },
+      ],
+    };
+    const keyOf = (userId: string, startAt = MATCH_START) => `match-day-before:match-1:${startAt.getTime()}:${userId}`;
+    function serviceWithPush() {
+      const todoService = { listAllPending: jest.fn().mockResolvedValue([]), listCompetitionRosterChecks: jest.fn().mockResolvedValue([]) };
+      const webPush = { sendToUser: jest.fn().mockResolvedValue(undefined) };
+      return { service: new LineupReminderService(todoService as never, fakePrisma().prisma as never, webPush as never), webPush };
+    }
+    const sentRows = (tx: ReturnType<typeof fakeTx>) =>
+      tx.v1Notification.createMany.mock.calls.flatMap(([arg]) => arg.data) as Array<{ recipientUserId: string; targetType: string; targetId: string; title: string; body: string; deepLink: string; businessKey: string }>;
+
+    it('호스트와 확정 참가자에게 내일 시각·장소를 알림함에 남기고, 푸시는 커밋 뒤로 미룬다', async () => {
+      const { service, webPush } = serviceWithPush();
+      const tx = fakeTx({ matches: [personalMatch] });
+      const afterCommit: Array<() => void | Promise<void>> = [];
+      await service.scanHandler(fakeClaim({ afterCommit }) as never, tx as never);
+
+      expect(sentRows(tx)).toEqual(
+        ['host-1', 'player-1', 'player-2'].map((userId) => ({
+          recipientUserId: userId,
+          targetType: 'match',
+          targetId: 'match-1',
+          title: '8/28 (금) 19:00 매치가 있어요',
+          body: '금요일 저녁 풋살 5:5 · 망원 유수지 풋살장',
+          deepLink: '/matches/match-1',
+          businessKey: keyOf(userId),
+        })),
+      );
+      expect(webPush.sendToUser).not.toHaveBeenCalled();
+      expect(afterCommit).toHaveLength(3);
+    });
+
+    it('개인 매치 알림(matchEnabled)을 끈 사람만 빠지고, 팀 경기 알림(teamMatchEnabled)을 끈 사람은 그대로 받는다', async () => {
+      const { service } = serviceWithPush();
+      const tx = fakeTx({
+        matches: [personalMatch],
+        preferences: [
+          { userId: 'player-1', matchEnabled: false, teamMatchEnabled: true },
+          { userId: 'player-2', matchEnabled: true, teamMatchEnabled: false },
+        ],
+      });
+      await service.scanHandler(fakeClaim() as never, tx as never);
+
+      expect(sentRows(tx).map((row) => row.recipientUserId)).toEqual(['host-1', 'player-2']);
+    });
+
+    it('같은 일정으로 다시 스캔되면 이미 받은 사람에게 푸시를 다시 보내지 않는다', async () => {
+      const { service, webPush } = serviceWithPush();
+      const tx = fakeTx({ matches: [personalMatch], alreadyDelivered: ['host-1', 'player-1', 'player-2'].map((userId) => keyOf(userId)) });
+      const afterCommit: Array<() => void | Promise<void>> = [];
+      await service.scanHandler(fakeClaim({ afterCommit }) as never, tx as never);
+
+      expect(tx.v1Notification.createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
+      expect(afterCommit).toHaveLength(0);
+      expect(webPush.sendToUser).not.toHaveBeenCalled();
+    });
+
+    it('시각을 옮기면 옛 시각으로 받은 사람도 새 시각으로 한 번 더 받는다', async () => {
+      const oldStart = new Date('2026-08-28T08:00:00Z');
+      const { service } = serviceWithPush();
+      const tx = fakeTx({ matches: [personalMatch], alreadyDelivered: ['host-1', 'player-1', 'player-2'].map((userId) => keyOf(userId, oldStart)) });
+      const afterCommit: Array<() => void | Promise<void>> = [];
+      await service.scanHandler(fakeClaim({ afterCommit }) as never, tx as never);
+
+      expect(sentRows(tx).map((row) => row.businessKey)).toEqual(['host-1', 'player-1', 'player-2'].map((userId) => keyOf(userId)));
+      expect(afterCommit).toHaveLength(3);
+    });
+
+    it('야간(KST 21~9시) 스캔은 매치를 조회하지도 않는다 — 아침 첫 스캔이 보낸다', async () => {
+      jest.setSystemTime(new Date('2026-08-27T13:00:00Z')); // KST 22:00
+      const { service } = serviceWithPush();
+      const night = fakeTx({ matches: [personalMatch] });
+      await service.scanHandler(fakeClaim() as never, night as never);
+
+      expect(night.v1Match.findMany).not.toHaveBeenCalled();
+      expect(night.v1Notification.createMany).not.toHaveBeenCalled();
+
+      jest.setSystemTime(new Date('2026-08-27T00:15:00Z')); // KST 09:15 — 첫 낮 스캔
+      const morning = fakeTx({ matches: [personalMatch] });
+      await service.scanHandler(fakeClaim() as never, morning as never);
+      expect(sentRows(morning).map((row) => row.recipientUserId)).toEqual(['host-1', 'player-1', 'player-2']);
     });
   });
 

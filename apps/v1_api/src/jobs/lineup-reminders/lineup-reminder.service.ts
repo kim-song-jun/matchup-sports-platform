@@ -11,6 +11,7 @@ import {
   kickoffReminderKey,
   type ReminderRow,
 } from './game-attendee-reminders';
+import { collectMatchDayBeforeRows } from './match-attendee-reminders';
 import { formatKstMonthDayTime } from '../../common/kst-datetime';
 import {
   isEveningCutoffScan,
@@ -49,7 +50,7 @@ type ReminderMessage = {
  * 친선 팀매치 참석명단을 아직 넣지 않은 팀에게 알리고, 대회·리그 경기는 전날 양 팀
  * owner·manager 에게 "명단 확인"을 한 번 보낸다(Task 179 R1 — 대회·리그 명단은 계산되므로
  * 제출 재촉이 없다). 출전자에게는 전날 일정과 킥오프 2시간 전 알림을 보낸다(Task 180 G7,
- * `game-attendee-reminders.ts`).
+ * `game-attendee-reminders.ts`). 개인 매치의 호스트·확정 참가자에게는 전날 알림을 한 번 보낸다(`match-attendee-reminders.ts`).
  *
  * **왜 예약이 아니라 주기 스캔인가.** 대회 일정은 운영 중에 바뀐다(경기 시간 조정, 대진
  * 확정 지연). 미리 T-24h 같은 시점에 발송을 예약해두면 일정이 바뀔 때마다 예약을
@@ -126,6 +127,12 @@ export class LineupReminderService {
     // 경기 알림은 "경기·대회" 수신 설정(teamMatchEnabled)을 따른다 — 위 팀 운영 알림(teamEnabled)과 축이 다르다.
     await deliverReminderRows(tx, await collectAttendeeReminderRows(tx, now), {
       prefField: 'teamMatchEnabled',
+      webPush: this.webPush,
+      claim,
+    });
+    // 개인 매치는 팀 경기와 축이 다르다 — 설정의 "매치"(matchEnabled)를 따른다.
+    await deliverReminderRows(tx, await collectMatchDayBeforeRows(tx, now), {
+      prefField: 'matchEnabled',
       webPush: this.webPush,
       claim,
     });
@@ -243,12 +250,12 @@ function lineupNoticeOf(payload: unknown): { lineupId: string; addedUserId: stri
 export async function deliverReminderRows(
   tx: Prisma.TransactionClient,
   rows: readonly ReminderRow[],
-  options: { prefField: 'teamEnabled' | 'teamMatchEnabled'; webPush?: WebPushService; claim?: GameOperationClaim; push?: boolean },
+  options: { prefField: 'teamEnabled' | 'teamMatchEnabled' | 'matchEnabled'; webPush?: WebPushService; claim?: GameOperationClaim; push?: boolean },
 ): Promise<void> {
   if (rows.length === 0) return;
   const preferences = await tx.v1NotificationPreference.findMany({
     where: { userId: { in: [...new Set(rows.map((row) => row.userId))] } },
-    select: { userId: true, teamEnabled: true, teamMatchEnabled: true },
+    select: { userId: true, teamEnabled: true, teamMatchEnabled: true, matchEnabled: true },
   });
   const optedOut = new Set(preferences.filter((preference) => preference[options.prefField] === false).map((preference) => preference.userId));
   const enabled = rows.filter((row) => !optedOut.has(row.userId));

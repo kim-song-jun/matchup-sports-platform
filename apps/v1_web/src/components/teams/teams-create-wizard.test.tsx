@@ -134,6 +134,17 @@ describe('팀 만들기 4단계', () => {
       expect(screen.getByText('8/50')).toBeInTheDocument();
     });
 
+    it.each([
+      { seed: {}, hint: '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요' },
+      { seed: { sportId: 'sport-futsal' }, hint: '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요' },
+      { seed: { regionId: 'seoul-seongdong' }, hint: '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요' },
+      { seed: { sportId: 'sport-futsal', regionId: 'seoul-seongdong' }, hint: '같은 종목·지역에 같은 이름이 있는지 바로 알려드려요' },
+    ])('이름 확인 안내는 확인이 실제로 도는 때만 "바로 알려드려요"라고 한다 (%j)', ({ seed, hint }) => {
+      setup(seed);
+      expect(screen.getByText(hint)).toBeInTheDocument();
+      expect(screen.queryAllByText(/알려드려요|확인해요/)).toHaveLength(1);
+    });
+
     it('같은 이름이 이미 있다고 나오면 알려 주고 다음을 막는다', () => {
       setup({ nameError: TEAM_NAME_TAKEN_MESSAGE });
       typeName('성수 풋살 크루');

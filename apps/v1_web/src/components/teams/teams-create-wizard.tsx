@@ -281,6 +281,10 @@ type StepProps = { team: TeamFormViewModel['team']; form: TeamFormViewModel['for
 function StepNameLogo({ team, form }: StepProps) {
   const errorId = useId();
   const nameError = form?.nameError;
+  // 이름 중복 확인은 종목·지역이 있어야 돈다 — 아직 비어 있으면 사실대로 알린다.
+  const nameCheckHint = form?.sportId && form.regionId
+    ? '같은 종목·지역에 같은 이름이 있는지 바로 알려드려요'
+    : '종목과 활동 지역을 고르면 같은 이름이 있는지 확인해요';
   return (
     <>
       {nameError ? (
@@ -308,7 +312,7 @@ function StepNameLogo({ team, form }: StepProps) {
           />
         </div>
         <FieldErrorText id={errorId} message={nameError} />
-        {nameError ? null : <div className="tm-text-caption" style={{ marginTop: 8 }}>같은 종목·지역에 같은 이름이 있는지 바로 알려드려요</div>}
+        {nameError ? null : <div className="tm-text-caption" style={{ marginTop: 8 }}>{nameCheckHint}</div>}
       </div>
       <LogoSection teamName={team.name} logoUrl={team.logoUrl} uploadImage={form?.uploadImage} onChange={(url) => form?.onFieldChange('logoUrl', url)} />
     </>

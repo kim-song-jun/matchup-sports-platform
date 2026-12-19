@@ -5,6 +5,7 @@ import { JsonLd } from '@/components/seo/json-ld';
 import { leagueFixtureWeekNumber, withDerivedWeek } from '@/lib/league-fixture-week';
 import { buildLeagueFixtureDescription, buildLeagueFixtureTitle, buildNoIndexMetadata, buildPublicMetadata } from '@/lib/seo';
 import { buildBreadcrumbLd, buildTeamMatchEventLd } from '@/lib/structured-data';
+import { resolveTournamentImage } from '@/lib/tournament-promo';
 import type { V1TeamMatch } from '@/types/api';
 import type { V1LeagueStandingsResponse, V1PublicLeagueDetail } from '@/types/league-match';
 import { leaguePath, loadPublic } from '../../load-public';
@@ -48,6 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     }),
     description: buildLeagueFixtureDescription({ leagueTitle: leagueRef.title, startsAt, placeName: place?.name }),
     path: canonical,
+    image: fixture.data.imageUrl?.trim() || resolveTournamentImage(leagueDetail, 'cover'),
   });
 }
 
@@ -85,6 +87,7 @@ export default async function LeagueFixturePage({ params }: Props) {
     {
       path: fixturePath(league.leagueId, fixtureId),
       description: buildLeagueFixtureDescription({ leagueTitle: league.title, startsAt: detail.startsAt, placeName: detail.place?.name }),
+      image: resolveTournamentImage(leagueDetail, 'cover'),
     },
   );
 

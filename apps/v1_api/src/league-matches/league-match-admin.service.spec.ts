@@ -13,6 +13,7 @@
  * 수도 같은 하네스에서 센다.
  */
 import * as leagueSide from './league-fixture-side-assignment';
+import * as scheduleNotice from '../tournaments/fixture-schedule-notice';
 import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -1068,6 +1069,81 @@ describe('LeagueMatchAdminService.generateFixtures — 자동 로스터와 신�
    * 잠금 밖 `loadLeague` 읽기는 진행 중으로 두고 이후 읽기(가드)만 대상 상태를 준다 —
    * 사전 조회를 통과한 뒤 끝남이 커밋된 순간이다.
    */
+  /**
+   * 운영자 조작이 커밋된 뒤에 그 조작이 건드린 경기만 일정 알림 모듈에 넘기는지 본다.
+   * 누구에게 어떤 문구로 가는지는 fixture-schedule-notice.spec.ts 가 실제 계산으로 검증한다.
+   */
+  describe('경기 일정 알림 연결', () => {
+    const manual = { homeTeamId: 'team-a', awayTeamId: 'team-b', startsAt: '2026-09-19T01:00:00.000Z' } as const;
+    let announce: jest.SpyInstance;
+
+    beforeEach(() => {
+      announce = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined);
+    });
+    afterEach(() => announce.mockRestore());
+
+    const idsOf = (input: { after: Array<{ id: string }> }) => input.after.map((row) => row.id);
+
+    it('수동으로 만든 경기를 트랜잭션 안에서 쓴 뒤 읽은 상태로 이전 상태 없이 넘긴다 — 새 경기는 비교할 이전 값이 없다', async () => {
+      state.readOwnCreates = true;
+      await service.createManualFixtures(adminUser, 'league-1', [{ ...manual }]);
+
+      expect(announce).toHaveBeenCalledTimes(1);
+      expect(announce.mock.calls[0][1]).toEqual({ competitionId: 'league-1', after: expect.any(Array), before: undefined });
+      expect(idsOf(announce.mock.calls[0][1])).toContain('created-0'); // 만든 경기가 읽혔다 = 쓰기 뒤에 읽었다
+    });
+
+    it('자동 생성이 만든 경기를 모두 넘긴다', async () => {
+      state.readOwnCreates = true;
+      await service.generateFixtures(adminUser, 'league-1', { weeksCount: 1 });
+
+      expect(announce).toHaveBeenCalledTimes(1);
+      expect(announce.mock.calls[0][1].competitionId).toBe('league-1');
+      expect(idsOf(announce.mock.calls[0][1])).toEqual(expect.arrayContaining(state.teamMatchCreates.map((_, index) => `created-${index}`)));
+      expect(state.teamMatchCreates.length).toBeGreaterThan(0);
+    });
+
+    it('재생성이 만든 경기 id 를 넘긴다', async () => {
+      const fake = createFake();
+      Object.assign(fake.tx, { v1TournamentSlot: { count: async () => 0 } });
+      Object.assign(fake.tx.v1TeamMatch, { updateMany: async () => ({ count: 0 }) });
+      fake.tx.v1Tournament.updateMany = async () => ({ count: 1 });
+      // 만들기 전에는 기존 경기가 없고, 만든 뒤에는 만든 경기가 읽힌다.
+      fake.tx.v1TeamMatch.findMany = async () =>
+        fake.state.teamMatchCreates.map((row, index) => ({ id: `created-${index}`, title: row.title, startAt: row.startAt, endAt: row.endAt ?? null }));
+      const regenerating = await createModule(fake.prisma, fake.games);
+
+      await regenerating.regenerateFixtures(adminUser, 'league-1', { weeksCount: 1, reason: '일정 준비' });
+
+      expect(announce).toHaveBeenCalledTimes(1);
+      expect(fake.state.teamMatchCreates.length).toBeGreaterThan(0);
+      expect(idsOf(announce.mock.calls[0][1])).toEqual(fake.state.teamMatchCreates.map((_, index) => `created-${index}`));
+    });
+
+    it('경기를 고치면 쓰기 전에 읽은 이전 상태와 쓴 뒤 읽은 결과를 함께 넘긴다', async () => {
+      await service.updateFixture(adminUser, 'league-1', 'tm-1', { placeName: '망원 운동장' });
+
+      expect(announce).toHaveBeenCalledTimes(1);
+      const input = announce.mock.calls[0][1];
+      expect(input).toMatchObject({ competitionId: 'league-1', after: expect.any(Array) });
+      expect(input.before).toBeInstanceOf(Map);
+      // 이전 상태는 경기를 바꾸는 쓰기보다 먼저(뒤에 읽으면 바뀐 값을 "이전"으로 비교한다), 결과는 쓰기 뒤에 읽는다.
+      const reads = state.calls.flatMap((call: string, index: number) => (call === 'v1TeamMatch.findMany' ? [index] : []));
+      const writeAt = state.calls.indexOf('v1TeamMatch.update');
+      expect(reads[0]).toBeLessThan(writeAt);
+      expect(reads[reads.length - 1]).toBeGreaterThan(writeAt);
+    });
+
+    it('거부된 조작은 알리지 않는다', async () => {
+      await expect(
+        service.createManualFixtures(adminUser, 'league-1', [{ ...manual, awayTeamId: 'team-zzz' }]),
+      ).rejects.toMatchObject({ response: { code: 'LEAGUE_TEAM_INVALID' } });
+      await expect(service.updateFixture(adminUser, 'league-1', 'tm-1', { placeAddress: '서울 마포구 다른 주소 1' })).rejects.toBeDefined();
+
+      expect(announce).not.toHaveBeenCalled();
+    });
+  });
+
   describe('끝난·취소된 리그의 수동 대진 추가·수정', () => {
     const manual = { homeTeamId: 'team-a', awayTeamId: 'team-b', startsAt: '2026-09-19T01:00:00.000Z' } as const;
 
@@ -2406,6 +2482,27 @@ describe('LeagueMatchAdminService.swapFixturePair', () => {
       ]);
     } finally {
       assign.mockRestore();
+    }
+  });
+  it('교환이 끝나면 두 경기를 교환 전 상태와 함께 알리고, 교환이 거부되면 알리지 않는다', async () => {
+    const announce = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined);
+    try {
+      const rejected = setup('LIVE', true);
+      await expect(rejected.service.swapFixturePair(adminUser, 'league', 'a', 'b')).rejects.toMatchObject({ status: 409 });
+      expect(announce).not.toHaveBeenCalled();
+
+      const { service } = setup('SCHEDULED', true);
+      jest.spyOn(leagueSide, 'assignLeagueFixtureSideInTx').mockResolvedValue(undefined);
+      await service.swapFixturePair(adminUser, 'league', 'a', 'b');
+
+      expect(announce).toHaveBeenCalledTimes(1);
+      const input = announce.mock.calls[0][1];
+      expect(input).toMatchObject({ competitionId: 'league' });
+      expect(input.after.map((row: { id: string }) => row.id)).toEqual(['a', 'b']);
+      expect([...input.before!.keys()]).toEqual(['a', 'b']);
+      expect(input.before!.get('a')).toMatchObject({ hostTeamId: 'aH', awayTeamId: 'aA' });
+    } finally {
+      jest.restoreAllMocks();
     }
   });
   it('한 경기가 시작됐으면 첫 경기까지 변경하지 않는다', async () => {

@@ -169,7 +169,7 @@ describe('폰 세로 터치·표시', () => {
     expect(label['clip-path']).toBe('inset(50%)');
   });
 
-  it('다른 구장 줄과 띠 칸의 「다음 일정」 줄만 늘 숨기고, 팀 기록 줄은 키가 작은 폰(760px 이하)에서만 숨긴다 — 득점자는 숨기지 않는다', () => {
+  it('다른 구장 줄과 띠 칸의 「다음 일정」 줄만 늘 숨기고, 팀 기록 줄은 키가 작은 폰(760px 이하)에서만 숨긴다 — 득점자는 숨기지 않고 한 줄로 둔다', () => {
     const hiddenIn = (rules: ReturnType<typeof blocksOf>) =>
       rules
         .filter((rule) => declarations(rule.body).some(([name, value]) => name === 'display' && value === 'none'))
@@ -179,7 +179,8 @@ describe('폰 세로 터치·표시', () => {
 
     expect(NESTED.map((rule) => normalize(rule.header))).toEqual(['@media (max-height: 760px)']);
     expect(hiddenIn(blocksOf(NESTED[0].body))).toEqual([`${SCOPE} .matchMetaZone .teamMeta`]);
-    expect(ruleOf('.metaZoneScorers')['white-space']).toBe('normal');
+    // 위 칸은 overflow:hidden 이라 득점자가 줄바꿈하면 작은 폰에서 아래 줄이 잘린다 — 기본 한 줄 말줄임을 덮지 않는다
+    expect(ruleOf('.metaZoneScorers')).toEqual({});
   });
 
   it('골·카드 띠는 줄어든 띠 칸 대신 아래 칸 바닥에 덮여 나오고, 눌림은 아래로 통과한다', () => {

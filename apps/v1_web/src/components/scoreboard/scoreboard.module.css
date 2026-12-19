@@ -2397,6 +2397,8 @@
 
   /* 남은 시간 막대는 매끄럽게 줄지 않고 1초에 한 칸씩 끊어서 줄어든다 */
   .fsGateFill {
+    /* globals.css 의 줄이기 규칙(* { animation-duration: 0.01ms !important })을 이 막대만 되돌린다 — 안 그러면 첫 프레임에 빈다 */
+    animation-duration: var(--sb-gate-ms, 15s) !important;
     animation-timing-function: steps(var(--sb-gate-steps, 15), end);
   }
 }
@@ -2584,13 +2586,9 @@
     margin-block-start: calc(0.25 * var(--sb-u));
   }
 
-  /* 다른 구장 줄은 TV 용이다 — 폰 세로는 위 칸이 진행 중 경기를 돌아가며(「1 / 2」) 보여 준다. 득점자는 두 줄까지 줄바꿈 */
+  /* 다른 구장 줄은 TV 용이다 — 폰 세로는 위 칸이 진행 중 경기를 돌아가며(「1 / 2」) 보여 준다. 득점자는 한 줄 말줄임 그대로 — 위 칸은 overflow:hidden 이라 줄바꿈하면 작은 폰에서 아래 줄이 잘린다 */
   .page[data-sb-mode="c"] .cOthers {
     display: none;
-  }
-
-  .page[data-sb-mode="c"] .metaZoneScorers {
-    white-space: normal;
   }
 
   /* 키가 작은 폰(SE 류)은 위 칸에 점수·시계·득점자만 둔다 — 순위·파울·카드 줄까지 담으면 시계가 밀려난다 */

@@ -135,6 +135,8 @@ describe('전광판 움직임 — 움직임 줄이기(§10.6)', () => {
     expect(normal?.value).toBe('sb-gate-drain var(--sb-gate-ms, 15s) linear both');
     const stepped = blocksOf(REDUCED[0].body).find((rule) => rule.header === '.fsGateFill');
     expect(declarations(stepped?.body ?? '')).toContainEqual(['animation-timing-function', 'steps(var(--sb-gate-steps, 15), end)']);
+    // 전역 줄이기 규칙이 길이를 0.01ms 로 덮으므로, 같은 !important 로 길이를 되돌려야 끊어 움직일 시간이 생긴다
+    expect(declarations(stepped?.body ?? '')).toContainEqual(['animation-duration', 'var(--sb-gate-ms, 15s) !important']);
   });
 
   it('테두리는 줄이기에서 깜빡이지 않고 켜 둔다(불투명 1)', () => {

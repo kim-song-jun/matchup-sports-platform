@@ -194,6 +194,14 @@ describe('PushCampaignsService', () => {
       expect(ctx.notifications).toHaveLength(0);
     });
 
+    it('시험 발송은 감사 기록이 실패하면 푸시를 보내지 않는다', async () => {
+      const ctx = setup();
+      const row = await draft(ctx, ad(), ownerA);
+      ctx.adminContext.logAdminAction.mockRejectedValueOnce(new Error('audit down'));
+      await expect(ctx.service.testSend(row.id, ownerA)).rejects.toThrow('audit down');
+      expect(ctx.webPush.sendToUser).not.toHaveBeenCalled();
+    });
+
     it('광고 링크는 앱 안 이벤트 페이지만', async () => {
       const ctx = setup();
       expect(await code(ctx.service.create(ad({ deepLink: '/matches' }), ownerA))).toBe('CAMPAIGN_AD_LINK_NOT_EVENT_PAGE');

@@ -263,8 +263,9 @@ export class PushCampaignsService {
     if (!campaign) return fail(NotFoundException, 'CAMPAIGN_NOT_FOUND', '발송을 찾을 수 없어요.');
     if (campaign.isAdvertisement && admin.adminRole !== 'owner') fail(ForbiddenException, 'CAMPAIGN_AD_OWNER_ONLY', '광고 발송은 owner 만 다룰 수 있어요.');
     const content = deliveredContent(campaign);
-    const push = await this.webPush.sendToUser(admin.userId, { title: `[시험] ${content.title}`, body: content.body ?? undefined, url: campaign.deepLink ?? undefined });
+    // 감사 기록이 먼저다 — 푸시 뒤에 기록이 실패하면 오류를 보고 다시 눌러 두 번 나간다.
     await this.adminContext.logAdminAction(admin, { action: 'push_campaign.test_send', targetType: 'push_campaign', targetId: id });
+    const push = await this.webPush.sendToUser(admin.userId, { title: `[시험] ${content.title}`, body: content.body ?? undefined, url: campaign.deepLink ?? undefined });
     return { push };
   }
 

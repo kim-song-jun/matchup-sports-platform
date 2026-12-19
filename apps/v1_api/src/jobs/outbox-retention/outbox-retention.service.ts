@@ -10,6 +10,7 @@ import { WITHDRAWAL_FINALIZATION_REPORT_TYPE } from '../../users/withdrawal-fina
 import { EMAIL_DELIVERY_FAILED_TYPE } from '../../verification/email/email-delivery-failure';
 import { IDENTITY_LINK_EXPIRY_TYPE } from '../identity-link/identity-link-expiry.service';
 import { INDEXNOW_SUBMIT_SCAN_TYPE } from '../indexnow/indexnow-submit.service';
+import { MARKETING_CONSENT_RECONFIRM_TYPE } from '../marketing-consent/marketing-consent-reconfirm.service';
 import { LEAGUE_RESULT_ENTRY_REMINDER_TYPE } from '../league-reminders/league-result-entry-reminder.service';
 import {
   LEAGUE_ROSTER_AUTOCONFIRM_TYPE,
@@ -53,6 +54,7 @@ export const PRUNABLE_COMPLETED_OUTBOX_TYPES: readonly string[] = [
   'GAME_OPERATION_GATE_MODE_CHANGED',
   COMPETITION_ROSTER_RESYNC_TYPE,
   IDENTITY_LINK_EXPIRY_TYPE,
+  MARKETING_CONSENT_RECONFIRM_TYPE,
   LEAGUE_RESULT_ENTRY_REMINDER_TYPE,
   LEAGUE_ROSTER_REMINDER_TYPE,
   LEAGUE_ROSTER_AUTOCONFIRM_TYPE,

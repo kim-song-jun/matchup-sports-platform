@@ -1,7 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { SmsEventLogService } from '../sms-event-log.service';
 import { GabiaSmsSender } from './gabia-sms-sender';
-import { SMS_SENDER } from './sms-sender';
+import { SMS_SENDER, selectSmsSender } from './sms-sender';
 import { SolapiSmsSender } from './solapi-sms-sender';
 
 describe('SMS_SENDER provider selection', () => {
@@ -25,9 +25,7 @@ describe('SMS_SENDER provider selection', () => {
         {
           provide: SMS_SENDER,
           useFactory: (solapi: SolapiSmsSender, gabia: GabiaSmsSender) =>
-            (process.env.SMS_PROVIDER ?? 'solapi').trim().toLowerCase() === 'gabia'
-              ? gabia
-              : solapi,
+            selectSmsSender<SolapiSmsSender | GabiaSmsSender>(solapi, gabia),
           inject: [SolapiSmsSender, GabiaSmsSender],
         },
       ],

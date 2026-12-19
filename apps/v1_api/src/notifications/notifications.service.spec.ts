@@ -796,13 +796,12 @@ describe('NotificationsService', () => {
     };
     prisma.v1NotificationPreference.upsert.mockResolvedValue(existingPref);
 
-    await service.updatePreferences(user, { marketingEnabled: true });
+    await service.updatePreferences(user, { activityEnabled: false });
 
     const upsertCall = prisma.v1NotificationPreference.upsert.mock.calls[0][0];
-    // Only marketingEnabled should be in update (importantEnabled/activityEnabled not passed)
-    expect(upsertCall.update).toEqual({ marketingEnabled: true });
+    // Only activityEnabled should be in update (importantEnabled not passed)
+    expect(upsertCall.update).toEqual({ activityEnabled: false });
     expect(upsertCall.update).not.toHaveProperty('importantEnabled');
-    expect(upsertCall.update).not.toHaveProperty('activityEnabled');
   });
 
   // ─── team_contact_* mapping (Task 6) ──────────────────────────────────────

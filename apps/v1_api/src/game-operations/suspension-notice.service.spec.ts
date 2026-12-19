@@ -81,7 +81,7 @@ function fakeTx(world: World) {
     },
     v1Notification: {
       // skipDuplicates 대역 — world.existingKeys 에 있는 businessKey 는 만들지도 돌려주지도 않는다.
-      createManyAndReturn: jest.fn(async ({ data }: { data: Array<Record<string, unknown>> }) => {
+      createManyAndReturn: jest.fn().mockImplementation(async ({ data }: { data: Array<Record<string, unknown>> }) => {
         created.push(...data);
         return data
           .filter((row) => !(world.existingKeys ?? []).includes(String(row.businessKey)))

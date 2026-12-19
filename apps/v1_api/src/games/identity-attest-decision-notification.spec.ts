@@ -35,7 +35,7 @@ describe('writeIdentityAttestDecisionNotification', () => {
         findUnique: jest.fn().mockResolvedValue(overrides.preference ?? null),
       },
       v1Notification: {
-        createManyAndReturn: jest.fn(({ data }: { data: Array<{ businessKey: string }> }) =>
+        createManyAndReturn: jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
           Promise.resolve(overrides.existing ? [] : data.map((row) => ({ id: `nid:${row.businessKey}` }))),
         ),
       },

@@ -4,7 +4,7 @@ import { ScheduleReminderService } from './schedule-reminder.service';
 /** `createManyAndReturn({ skipDuplicates })` 대역 — 이미 있는 businessKey 는 건너뛰고, 만든 행만 id 와 함께 돌려준다. */
 function insertedRows(existingBusinessKeys: string[]) {
   const existing = new Set(existingBusinessKeys);
-  return jest.fn(({ data }: { data: Array<{ businessKey: string; recipientUserId: string }> }) =>
+  return jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string; recipientUserId: string }> }) =>
     Promise.resolve(data.filter((row) => !existing.has(row.businessKey)).map((row) => ({ id: `nid:${row.businessKey}`, ...row }))),
   );
 }
@@ -85,11 +85,11 @@ describe('ScheduleReminderService', () => {
 
   it('rsvpDeadlineReminderHandler is a no-op when the schedule belongs to a fixture of a deleted or held competition', async () => {
     const service = new ScheduleReminderService(fakeNotifications() as never, fakeWebPush() as never);
-    const createMany = jest.fn();
+    const createManyAndReturn = jest.fn();
     const tx = txWith({
       lockRows: [{ id: 'schedule-1', teamId: 'team-1', state: 'SCHEDULED', rsvpDeadlineAt: null }],
       memberRows: [{ userId: 'u1' }],
-      createMany,
+      createManyAndReturn,
       teamMatchId: 'tm-1',
       heldLeague: true,
     });
@@ -97,7 +97,7 @@ describe('ScheduleReminderService', () => {
     await service.rsvpDeadlineReminderHandler(claim('schedule-1') as never, tx as never);
 
     expect(tx.v1TeamMatch.count).toHaveBeenCalledWith({ where: { id: 'tm-1', NOT: LIVE_COMPETITION_TEAM_MATCH_WHERE } });
-    expect(createMany).not.toHaveBeenCalled();
+    expect(createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('rsvpDeadlineReminderHandler is a no-op once the schedule is no longer SCHEDULED (already cancelled)', async () => {

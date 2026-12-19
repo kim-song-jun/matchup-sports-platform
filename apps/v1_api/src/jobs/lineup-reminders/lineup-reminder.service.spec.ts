@@ -143,7 +143,7 @@ describe('LineupReminderService', () => {
   ) {
     const existing = new Set(options.alreadyDelivered ?? []);
     // skipDuplicates 처럼 이미 있는 businessKey 는 만들지도 돌려주지도 않는다.
-    const createManyAndReturn = jest.fn(({ data }: { data: Array<{ businessKey: string }> }) =>
+    const createManyAndReturn = jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
       Promise.resolve(data.filter((row) => !existing.has(row.businessKey)).map((row) => ({ id: `nid:${row.businessKey}`, ...row }))),
     );
     return {
@@ -589,7 +589,7 @@ describe('LineupReminderService', () => {
             Promise.resolve(where.businessKey.in.filter((key) => existing.has(key)).map((businessKey) => ({ businessKey }))),
           ),
           // 쓴 키는 다음 조회에 보인다 — 같은 핸들러가 두 번 돌 때(재전달) 두 번째가 첫 번째 행을 봐야 한다.
-          createManyAndReturn: jest.fn(({ data }: { data: Array<{ businessKey: string }> }) => {
+          createManyAndReturn: jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) => {
             const created = data.filter((row) => !existing.has(row.businessKey));
             created.forEach((row) => existing.add(row.businessKey));
             return Promise.resolve(created.map((row) => ({ id: `nid:${row.businessKey}`, ...row })));

@@ -151,7 +151,7 @@ describe('identity attest (승인함)', () => {
           findMany: jest.fn().mockResolvedValue(overrides.preferences ?? []),
         },
         v1Notification: {
-          createManyAndReturn: jest.fn(({ data }: { data: Array<{ businessKey: string; recipientUserId: string }> }) =>
+          createManyAndReturn: jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string; recipientUserId: string }> }) =>
             Promise.resolve(
               data
                 .filter((row) => !(overrides.existingKeys ?? []).includes(row.businessKey))

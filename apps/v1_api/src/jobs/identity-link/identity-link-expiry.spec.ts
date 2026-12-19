@@ -54,7 +54,7 @@ describe('IdentityLinkExpiryService', () => {
       // 영영 누락되지 않게 하기 위해서다.
       $queryRaw: jest.fn().mockResolvedValue([{ now: new Date() }]),
       v1Notification: {
-        createManyAndReturn: jest.fn(({ data }: { data: Array<{ businessKey: string }> }) =>
+        createManyAndReturn: jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
           Promise.resolve(overrides.existingNotification ? [] : data.map((row) => ({ id: `nid:${row.businessKey}` }))),
         ),
       },

@@ -9,6 +9,7 @@ import { formatAdminKstDateTimeShort, formatEntryFee } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
 import { tournamentStatusLabel } from '@/lib/v1-status-labels';
 import { useAdminCanWrite } from '@/hooks/use-admin-can-write';
+import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useAdminUrlListQuery } from '../use-admin-url-list-query';
 import { useAdminVisibilityParam } from '../use-admin-visibility-param';
 import {
@@ -18,14 +19,15 @@ import {
   AdminLinkButton,
   AdminRowMenu,
   AdminStatusPill,
-  AdminFilterBar,
+  AdminDetailFilterRow,
+  AdminListFilterBar,
   AdminEmpty,
   AdminTableSkeleton,
   AdminToasts,
   useAdminToast,
 } from '@/components/admin';
 import type { AdminToastVariant } from '@/components/admin/admin-toast';
-import { AdminVisibilityFilter } from '@/components/admin/admin-visibility-filter';
+import { AdminVisibilityFilter, adminVisibilityTags } from '@/components/admin/admin-visibility-filter';
 import {
   AdminVisibilityBadge,
   useTournamentVisibilityMenuAction,
@@ -68,6 +70,8 @@ export default function AdminTournamentsPage() {
 
 function AdminTournamentsPageContent() {
   const canWrite = useAdminCanWrite();
+  // 폰은 만들기 버튼 하나만 둔다 — 리그 만들기는 리그 관리 화면에도 있다.
+  const wide = useMediaQuery(MD_UP_MEDIA_QUERY);
 
   // 검색 debounce·상태 필터·page 리셋은 공용 훅이 담당 (M1 표준 — users/teams와 동일).
   // 조건(?q=&status=&page=)은 URL에 남아 상세에 다녀와도 유지된다(MD-QA #21).
@@ -112,9 +116,11 @@ function AdminTournamentsPageContent() {
               >
                 대회 만들기
               </AdminLinkButton>
-              <AdminLinkButton href="/admin/league-matches/new" variant="secondary">
-                정규 리그 만들기
-              </AdminLinkButton>
+              {wide ? (
+                <AdminLinkButton href="/admin/league-matches/new" variant="secondary">
+                  정규 리그 만들기
+                </AdminLinkButton>
+              ) : null}
             </div>
           ) : undefined
         }
@@ -123,7 +129,7 @@ function AdminTournamentsPageContent() {
       <div className="tm-content-enter flex flex-col gap-4">
         {/* "backend has no q" 주석 때문에 검색이 죽어 있었다 — 백엔드는 처음부터
             q(제목 contains, insensitive)를 지원한다. tournaments-admin.service.ts list 참조 */}
-        <AdminFilterBar
+        <AdminListFilterBar
           searchLabel="대회명 검색"
           searchPlaceholder="대회명 검색"
           searchValue={search}
@@ -131,7 +137,20 @@ function AdminTournamentsPageContent() {
           statusOptions={statusOptions}
           activeStatus={activeStatus}
           onStatusChange={setActiveStatus}
-          rightSlot={<AdminVisibilityFilter value={visibility} onChange={setVisibility} />}
+          detailLabel="대회 상세 필터"
+          inline={<AdminVisibilityFilter value={visibility} onChange={setVisibility} />}
+          panel={
+            <AdminDetailFilterRow label="공개 여부">
+              <AdminVisibilityFilter hideLabel fullWidth value={visibility} onChange={setVisibility} />
+            </AdminDetailFilterRow>
+          }
+          tags={adminVisibilityTags(visibility, () => setVisibility(''))}
+          hasAnyFilter={Boolean(search.trim() || activeStatus || visibility)}
+          onReset={() => {
+            setSearch('');
+            setActiveStatus('');
+            setVisibility('');
+          }}
         />
 
         {/* Card list */}

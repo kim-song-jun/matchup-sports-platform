@@ -1,8 +1,7 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { SlidersHorizontal, X } from 'lucide-react';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import {
   useV1AdminUsers,
@@ -18,6 +17,7 @@ import {
   AdminButton,
   AdminPageHeader,
   AdminFilterBar,
+  AdminListFilterBar,
   AdminDataTable,
   AdminStatusPill,
   AdminReasonModal,
@@ -89,26 +89,6 @@ function AdminUsersPageContent() {
   // Modal & detail filter popover state
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedRow, setSelectedRow] = useState<V1AdminUserRow | null>(null);
-  const [detailFilterOpen, setDetailFilterOpen] = useState(false);
-  const detailFilterWrapRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!detailFilterOpen) return;
-    function handleKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setDetailFilterOpen(false);
-    }
-    function handleOutside(event: MouseEvent) {
-      if (detailFilterWrapRef.current && !detailFilterWrapRef.current.contains(event.target as Node)) {
-        setDetailFilterOpen(false);
-      }
-    }
-    document.addEventListener('keydown', handleKey);
-    document.addEventListener('mousedown', handleOutside);
-    return () => {
-      document.removeEventListener('keydown', handleKey);
-      document.removeEventListener('mousedown', handleOutside);
-    };
-  }, [detailFilterOpen]);
 
   const { toasts, showToast } = useAdminToast();
 
@@ -169,92 +149,45 @@ function AdminUsersPageContent() {
       />
 
       <div className="tm-content-enter flex flex-col gap-4">
-        {/* 1-row Filter bar + 상세 필터 팝오버 */}
-        <div ref={detailFilterWrapRef} className="relative flex flex-col gap-2.5">
-          <AdminFilterBar
-            searchLabel="닉네임·이메일·전화번호 검색"
-            searchPlaceholder="닉네임·이메일·전화번호 검색"
-            searchValue={search}
-            onSearchChange={setSearch}
-            statusOptions={statusOptions}
-            activeStatus={activeStatus}
-            onStatusChange={(v) => setActiveStatus(v)}
-            rightSlot={
-              <div className="flex items-center gap-1.5">
-                <AdminButton
-                  variant={detailFilterOpen || activeDetailCount > 0 ? 'subtle' : 'secondary'}
-                  size="sm"
-                  aria-expanded={detailFilterOpen}
-                  aria-controls="admin-users-detail-filters"
-                  onClick={() => setDetailFilterOpen((prev) => !prev)}
-                  icon={<SlidersHorizontal size={14} aria-hidden="true" />}
-                  className={detailFilterOpen || activeDetailCount > 0 ? 'ring-1 ring-blue-500/40' : undefined}
-                >
-                  <span>상세 필터</span>
-                  {activeDetailCount > 0 && (
-                    <span className="ml-1 rounded-full bg-[var(--blue600)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-bold tabular-nums text-white leading-none">
-                      {activeDetailCount}
-                    </span>
-                  )}
-                </AdminButton>
-                {hasAnyFilter ? (
-                  <AdminButton
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setSearch('');
-                      setActiveStatus('');
-                      setMultiFilter('signup', []);
-                      setMultiFilter('providers', []);
-                    }}
-                  >
-                    필터 초기화
-                  </AdminButton>
-                ) : null}
+        <AdminListFilterBar
+          searchLabel="닉네임·이메일·전화번호 검색"
+          searchPlaceholder="닉네임·이메일·전화번호 검색"
+          searchValue={search}
+          onSearchChange={setSearch}
+          statusOptions={statusOptions}
+          activeStatus={activeStatus}
+          onStatusChange={(v) => setActiveStatus(v)}
+          detailLabel="회원 상세 필터"
+          tags={[
+            ...selectedSignupValues.map((val) => ({
+              key: `signup-${val}`,
+              label: `가입 상태: ${ADMIN_USER_SIGNUP_OPTIONS.find((opt) => opt.value === val)?.label ?? val}`,
+              onRemove: () => setMultiFilter('signup', selectedSignupValues.filter((item) => item !== val)),
+            })),
+            ...selectedProviderValues.map((val) => ({
+              key: `provider-${val}`,
+              label: `로그인: ${ADMIN_USER_PROVIDER_OPTIONS.find((opt) => opt.value === val)?.label ?? val}`,
+              onRemove: () => setMultiFilter('providers', selectedProviderValues.filter((item) => item !== val)),
+            })),
+          ]}
+          hasAnyFilter={hasAnyFilter}
+          onReset={() => {
+            setSearch('');
+            setActiveStatus('');
+            setMultiFilter('signup', []);
+            setMultiFilter('providers', []);
+          }}
+          panelNote={
+            <InfoDisclosure lead="여러 개 고를 수 있어요 · 숫자는 겹쳐서 더해도 전체와 달라요">
+              <div className="flex flex-col gap-1">
+                <p>필수정보 완료는 가입 시 약관·기본 프로필 기준이며, 온보딩 완료자를 포함해요. 가입 미완료에는 입력 보류도 포함해요.</p>
+                <p>복수 선택할 수 있어요. 같은 그룹은 하나라도, 다른 그룹은 모두 일치하는 회원을 표시해요. 여러 수단을 연결한 회원은 목록에서 한 명으로 세요.</p>
+                <p>필터 숫자는 검색어와 다른 그룹 조건을 적용한 인원이에요. 완료 상태와 로그인 수단이 겹칠 수 있어 숫자를 더한 값은 전체와 다를 수 있어요.</p>
               </div>
-            }
-          />
-
-          {activeDetailCount > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5" aria-label="적용된 상세 필터">
-              {selectedSignupValues.map((val) => {
-                const label = ADMIN_USER_SIGNUP_OPTIONS.find((opt) => opt.value === val)?.label ?? val;
-                return (
-                  <button
-                    key={`tag-signup-${val}`}
-                    type="button"
-                    onClick={() => setMultiFilter('signup', selectedSignupValues.filter((item) => item !== val))}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[var(--blue50)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-                  >
-                    <span>가입 상태: {label}</span>
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                );
-              })}
-              {selectedProviderValues.map((val) => {
-                const label = ADMIN_USER_PROVIDER_OPTIONS.find((opt) => opt.value === val)?.label ?? val;
-                return (
-                  <button
-                    key={`tag-provider-${val}`}
-                    type="button"
-                    onClick={() => setMultiFilter('providers', selectedProviderValues.filter((item) => item !== val))}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[var(--blue50)] px-3 text-[length:var(--font-size-caption)] font-semibold text-[var(--blue700)] hover:bg-[var(--blue100)] transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 focus-visible:outline-offset-2"
-                  >
-                    <span>로그인: {label}</span>
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {detailFilterOpen && (
-            <div
-              id="admin-users-detail-filters"
-              role="region"
-              aria-label="회원 상세 필터"
-              className="flex flex-col gap-3.5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4"
-            >
+            </InfoDisclosure>
+          }
+          panel={
+            <>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-4">
                 <span className="shrink-0 text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)] sm:w-20 sm:pt-3">가입 상태</span>
                 <div className="min-w-0 flex-1">
@@ -279,27 +212,9 @@ function AdminUsersPageContent() {
                   />
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
-                <div className="tm-text-caption text-[var(--text-muted)]">
-                  <InfoDisclosure lead="여러 개 고를 수 있어요 · 숫자는 겹쳐서 더해도 전체와 달라요">
-                    <div className="flex flex-col gap-1">
-                      <p>필수정보 완료는 가입 시 약관·기본 프로필 기준이며, 온보딩 완료자를 포함해요. 가입 미완료에는 입력 보류도 포함해요.</p>
-                      <p>복수 선택할 수 있어요. 같은 그룹은 하나라도, 다른 그룹은 모두 일치하는 회원을 표시해요. 여러 수단을 연결한 회원은 목록에서 한 명으로 세요.</p>
-                      <p>필터 숫자는 검색어와 다른 그룹 조건을 적용한 인원이에요. 완료 상태와 로그인 수단이 겹칠 수 있어 숫자를 더한 값은 전체와 다를 수 있어요.</p>
-                    </div>
-                  </InfoDisclosure>
-                </div>
-                <AdminButton
-                  variant="subtle"
-                  size="sm"
-                  onClick={() => setDetailFilterOpen(false)}
-                >
-                  닫기
-                </AdminButton>
-              </div>
-            </div>
-          )}
-        </div>
+            </>
+          }
+        />
 
         {/* Card list */}
         {/* 회원 한 명에 8개 지표가 붙는데 카드 2열로는 값이 서로 붙어 읽히지 않았다.

@@ -1,8 +1,10 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installMatchMedia } from '@/test/match-media';
 import AdminTournamentsPage from './page';
 
 let canWrite = true;
+let media: ReturnType<typeof installMatchMedia>;
 
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock('@/hooks/use-v1-api', () => ({
@@ -17,13 +19,17 @@ vi.mock('@/hooks/use-v1-api', () => ({
 }));
 
 beforeEach(() => {
+  media = installMatchMedia(1280);
   canWrite = true;
   window.history.replaceState(null, '', '/admin/tournaments');
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  media.restore();
+});
 
 describe('대회 목록의 만들기 입구', () => {
-  it('쓰기 권한이 있으면 대회 만들기와 정규 리그 만들기가 각자의 화면으로 가고, 단계형 입구는 없다', () => {
+  it('768px 이상은 쓰기 권한이 있으면 대회 만들기와 정규 리그 만들기가 각자의 화면으로 가고, 단계형 입구는 없다', () => {
     render(<AdminTournamentsPage />);
     expect(screen.getByRole('link', { name: '새 대회 만들기' })).toHaveAttribute('href', '/admin/tournaments/new');
     expect(screen.getByRole('link', { name: '정규 리그 만들기' })).toHaveAttribute('href', '/admin/league-matches/new');

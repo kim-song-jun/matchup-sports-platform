@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installMatchMedia } from '@/test/match-media';
 import AdminInquiriesPage from './page';
 import type { AdminListFilters, V1AdminInquiryRow } from '@/types/api';
 
@@ -63,13 +64,18 @@ function mockInquiriesData() {
   });
 }
 
+let media: ReturnType<typeof installMatchMedia>;
+
+// 이 파일은 768px 이상 배치 기준이다 — 폰 배치(상세 필터)는 page.mobile-filters.test.tsx.
 describe('AdminInquiriesPage — 신고 사유 필터', () => {
   beforeEach(() => {
+    media = installMatchMedia(1280);
     searchParamsValue = new URLSearchParams();
     window.history.replaceState(null, '', '/admin/inquiries');
     inquiriesMock.mockReset();
     mockInquiriesData();
   });
+  afterEach(() => media.restore());
 
   it('전체 사유 건수는 사유 미지정 신고까지 포함한 서버의 reportReasonTotal 을 쓴다', async () => {
     inquiriesMock.mockReturnValue({

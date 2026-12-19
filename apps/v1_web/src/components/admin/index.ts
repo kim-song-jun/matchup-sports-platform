@@ -25,6 +25,8 @@ export type { StatusMeta } from './admin-status-pill';
 // ── Filter / search ───────────────────────────────────────────────────────
 export { AdminFilterBar } from './admin-filter-bar';
 export type { StatusOption } from './admin-filter-bar';
+export { AdminDetailFilterRow, AdminListFilterBar } from './admin-list-filter-bar';
+export type { AdminDetailFilterTag, AdminListFilterBarProps } from './admin-list-filter-bar';
 export { AdminSearchInput } from './admin-search-input';
 export { AdminSelect } from './admin-select';
 export type { AdminSelectOption } from './admin-select';

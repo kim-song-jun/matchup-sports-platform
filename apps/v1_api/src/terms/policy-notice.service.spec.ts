@@ -1,8 +1,11 @@
-import { ConflictException, InternalServerErrorException } from '@nestjs/common';
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
+import { ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { setMemberAccessIdentity } from '../auth/request-identity-override';
 import { PrismaService } from '../prisma/prisma.service';
 import { ManagedTermsRuntimeService } from './managed-terms-runtime.service';
+import { POLICY_NOTICE_ITEMS } from './policy-notice-items';
 import { PolicyNoticeService } from './policy-notice.service';
 import { TermsController } from './terms.controller';
 
@@ -10,13 +13,11 @@ const now = new Date('2026-12-20T03:00:00.000Z');
 const SERVICE_DOC = '11111111-1111-4111-8111-111111111111';
 const PRIVACY_V18 = '22222222-2222-4222-8222-222222222218';
 const PRIVACY_V17 = '22222222-2222-4222-8222-222222222217';
-const PRIVACY_V19 = '22222222-2222-4222-8222-222222222219';
-const NOTICE_ITEMS = [
-  { icon: 'shield', title: '부정 이용 방지 기록', body: '인증번호 발송 횟수와 로그인 시도를 30일 보관해요.' },
-  { icon: 'megaphone', title: '광고성 정보는 선택', body: '내 정보 > 알림 설정에서 언제든 끌 수 있어요.' },
-];
+// The real v1.9 id, so the summary comes from POLICY_NOTICE_ITEMS; V20 is a version with no prepared summary.
+const PRIVACY_V19 = 'a1200000-0000-4000-8000-000000000004';
+const PRIVACY_V20 = '22222222-2222-4222-8222-222222222220';
 const POLICY_OF: Record<string, string> = {
-  [SERVICE_DOC]: 'policy-service', [PRIVACY_V17]: 'policy-privacy', [PRIVACY_V18]: 'policy-privacy', [PRIVACY_V19]: 'policy-privacy',
+  [SERVICE_DOC]: 'policy-service', [PRIVACY_V17]: 'policy-privacy', [PRIVACY_V18]: 'policy-privacy', [PRIVACY_V19]: 'policy-privacy', [PRIVACY_V20]: 'policy-privacy',
 };
 
 type Event = { userId: string; documentId: string; decision: 'accepted' | 'not_accepted' | 'revoked'; at: Date };
@@ -28,7 +29,7 @@ function createStore() {
   const events: Event[] = [];
   const acks: Ack[] = [];
   let privacyRequiresReconsent = false;
-  let noticeItems: unknown = NOTICE_ITEMS;
+  let privacyDocumentId = PRIVACY_V19;
   let clock = now.getTime();
   const policy = (code: string, id: string, documentId: string, order: number, requiresReconsent: boolean) => ({
     id, code, name: code, isActive: true,
@@ -49,17 +50,13 @@ function createStore() {
     v1ManagedTermsPolicy: {
       findMany: jest.fn(async () => [
         policy('service_terms', 'policy-service', SERVICE_DOC, 0, true),
-        policy('privacy_policy', 'policy-privacy', PRIVACY_V19, 1, privacyRequiresReconsent),
+        policy('privacy_policy', 'policy-privacy', privacyDocumentId, 1, privacyRequiresReconsent),
       ]),
     },
     v1ManagedTermsConsentEvent: {
       findMany: jest.fn(async ({ where }: { where: Parameters<typeof matches>[1] }) => events
         .filter((event) => matches(event, where))
         .map((event) => ({ ...event, context: 'signup', decidedAt: event.at, recordedAt: event.at, document: { policyId: POLICY_OF[event.documentId] } }))),
-    },
-    v1ManagedTermsNotice: {
-      findUnique: jest.fn(async ({ where }: { where: { documentId: string } }) =>
-        (where.documentId === PRIVACY_V19 && noticeItems !== null ? { items: noticeItems } : null)),
     },
     v1PolicyNoticeAcknowledgement: {
       findUnique: jest.fn(async ({ where }: AckLookup) => findAck(where.userId_documentId)),
@@ -89,7 +86,7 @@ function createStore() {
     acks,
     agree: (userId: string, ...documentIds: string[]) => documentIds.forEach((documentId) => events.push({ userId, documentId, decision: 'accepted', at: now })),
     setPrivacyRequiresReconsent: (value: boolean) => { privacyRequiresReconsent = value; },
-    setNoticeItems: (value: unknown) => { noticeItems = value; },
+    setPrivacyDocumentId: (value: string) => { privacyDocumentId = value; },
   };
 }
 
@@ -128,7 +125,7 @@ describe('PolicyNoticeService', () => {
           title: 'privacy_policy',
           effectiveAt: '2026-12-19T15:00:00.000Z',
           changeSummary: 'privacy_policy summary',
-          items: NOTICE_ITEMS,
+          items: POLICY_NOTICE_ITEMS[PRIVACY_V19],
         },
       });
     }
@@ -187,10 +184,17 @@ describe('PolicyNoticeService', () => {
     expect(store.acks.filter((ack) => ack.userId === 'legacy-a')).toHaveLength(0);
   });
 
-  it('shows no items for a version without a prepared summary and fails loudly on a malformed one', async () => {
-    store.setNoticeItems(null);
-    await expect(service.privacyNotice('legacy-a')).resolves.toMatchObject({ required: true, notice: { items: [] } });
-    store.setNoticeItems([{ icon: 'shield', title: '제목만' }]);
-    await expect(service.privacyNotice('legacy-a')).rejects.toThrow(InternalServerErrorException);
+  it('still announces a version without a prepared summary, with no items', async () => {
+    store.setPrivacyDocumentId(PRIVACY_V20);
+    await expect(service.privacyNotice('legacy-a')).resolves.toMatchObject({
+      required: true,
+      notice: { documentId: PRIVACY_V20, changeSummary: 'privacy_policy summary', items: [] },
+    });
+  });
+
+  it('keys the v1.9 summary to the published v1.9 privacy document', () => {
+    const release = JSON.parse(readFileSync(path.resolve(__dirname, '../../prisma/data/managed-terms-privacy-v1.9.json'), 'utf8'));
+    const privacy = release.policies.find((policy: { code: string }) => policy.code === 'privacy_policy');
+    expect(POLICY_NOTICE_ITEMS[privacy.document.id]).toHaveLength(5);
   });
 });

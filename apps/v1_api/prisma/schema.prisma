@@ -1017,7 +1017,6 @@ model V1ManagedTermsDocument {
   supersedesDocument     V1ManagedTermsDocument?         @relation("V1ManagedTermsDocumentHistory", fields: [supersedesDocumentId], references: [id], onDelete: Restrict)
   supersededBy           V1ManagedTermsDocument[]        @relation("V1ManagedTermsDocumentHistory")
   consentEvents          V1ManagedTermsConsentEvent[]
-  notice                 V1ManagedTermsNotice?
   noticeAcknowledgements V1PolicyNoticeAcknowledgement[]
 
   @@unique([policyId, version])
@@ -1090,18 +1089,6 @@ model V1MarketingConsentEvent {
 
   @@index([userId, occurredAt])
   @@map("v1_marketing_consent_events")
-}
-
-/// Change notice shown to members who agreed only to an earlier version of a no-reconsent document.
-/// items: [{ icon, title, body }]. Kept beside the immutable document instead of on it.
-model V1ManagedTermsNotice {
-  documentId String   @id @map("document_id")
-  items      Json
-  createdAt  DateTime @default(now()) @map("created_at")
-
-  document V1ManagedTermsDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
-
-  @@map("v1_managed_terms_notices")
 }
 
 /// A member pressed "확인했어요" on the change notice of a published version. Evidence of notice, not consent:

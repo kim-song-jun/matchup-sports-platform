@@ -1,11 +1,9 @@
-import { ConflictException, Injectable, InternalServerErrorException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ManagedTermsRuntimeService } from './managed-terms-runtime.service';
+import { POLICY_NOTICE_ITEMS, type PolicyNoticeItem } from './policy-notice-items';
 
 export const PRIVACY_POLICY_CODE = 'privacy_policy';
-
-export type PolicyNoticeItem = { icon: string; title: string; body: string };
 
 export type PrivacyNotice = {
   documentId: string;
@@ -40,7 +38,7 @@ export class PolicyNoticeService {
     const current = terms.items.find((item) => item.code === PRIVACY_POLICY_CODE);
     if (!current || current.requiresReconsent) return NO_NOTICE;
 
-    const [events, acknowledgement, prepared] = await Promise.all([
+    const [events, acknowledgement] = await Promise.all([
       this.prisma.v1ManagedTermsConsentEvent.findMany({
         where: { userId, documentId: current.documentId, context: 'signup' },
         select: { decision: true, decidedAt: true, recordedAt: true },
@@ -48,10 +46,6 @@ export class PolicyNoticeService {
       this.prisma.v1PolicyNoticeAcknowledgement.findUnique({
         where: { userId_documentId: { userId, documentId: current.documentId } },
         select: { id: true },
-      }),
-      this.prisma.v1ManagedTermsNotice.findUnique({
-        where: { documentId: current.documentId },
-        select: { items: true },
       }),
     ]);
     if (acknowledgement || latestDecision(events) === 'accepted') return NO_NOTICE;
@@ -65,7 +59,7 @@ export class PolicyNoticeService {
         title: current.title,
         effectiveAt: current.effectiveAt,
         changeSummary: current.changeSummary,
-        items: parseNoticeItems(prepared?.items ?? null),
+        items: [...(POLICY_NOTICE_ITEMS[current.documentId] ?? [])],
       },
     };
   }
@@ -100,18 +94,4 @@ function latestDecision(events: Array<{ decision: string; decidedAt: Date | null
     if (!latest || at >= latest.at) latest = { decision: event.decision, at };
   }
   return latest?.decision ?? null;
-}
-
-function parseNoticeItems(value: Prisma.JsonValue | null): PolicyNoticeItem[] {
-  if (value === null) return [];
-  const valid = Array.isArray(value) && value.every((item) =>
-    item !== null && typeof item === 'object' && !Array.isArray(item)
-    && typeof item.icon === 'string' && typeof item.title === 'string' && typeof item.body === 'string');
-  if (!valid) {
-    throw new InternalServerErrorException({
-      code: 'POLICY_NOTICE_ITEMS_INVALID',
-      message: '처리방침 안내 내용을 읽지 못했어요.',
-    });
-  }
-  return (value as PolicyNoticeItem[]).map(({ icon, title, body }) => ({ icon, title, body }));
 }

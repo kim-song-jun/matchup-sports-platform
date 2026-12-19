@@ -76,6 +76,13 @@ export function buildMatchDayBeforeRows(target: MatchReminderTarget): ReminderRo
     body: copy.defaultBody,
     deepLink: copy.deepLink,
     businessKey: `match-day-before:${target.matchId}:${target.startAt.getTime()}:${userId}`,
+    alimtalk: {
+      template: 'day_before',
+      prefField: 'matchEnabled',
+      match: target.title,
+      when: formatKstMonthDayTime(target.startAt),
+      place: place === '' ? null : place,
+    },
   }));
 }
 

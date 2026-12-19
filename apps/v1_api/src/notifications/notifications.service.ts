@@ -12,6 +12,7 @@ import {
 } from './dto/notifications.dto';
 import { REALTIME_NOTIFIER, RealtimeNotifierPort } from './realtime-notifier.port';
 import { WebPushService } from './web-push.service';
+import type { AlimtalkRequest } from './alimtalk/alimtalk-request';
 import { hasMarketingConsent } from '../marketing-consent/marketing-consent-policy';
 
 /** Notification event types emitted by domain services. */
@@ -244,6 +245,8 @@ export interface NotificationEmitOptions {
   readonly businessKey?: string;
   /** 정규 리그의 신청 알림이면 제목이 '대회' 대신 '리그'로 나간다(`LEAGUE_EVENT_TITLES`). */
   readonly competitionKind?: V1CompetitionKind | null;
+  /** 푸시가 어느 기기에도 닿지 않으면 대신 보낼 카카오 알림톡(`AlimtalkService`). */
+  readonly alimtalk?: AlimtalkRequest;
 }
 
 /** 대회·리그 신청 알림 본문에 넣는 이름. `kind` 가 null 인 옛 행은 대회다. */
@@ -1139,7 +1142,7 @@ export class NotificationsService {
     const prefField = preferenceFieldForEvent(type);
     void this.pushAllowedNow(type, targetType, targetId).then((pushAllowed) => {
       for (const userId of userIds) {
-        this.createNotificationWithPrefCheck(userId, message, prefField, pushAllowed, options?.businessKey).catch((err: unknown) => {
+        this.createNotificationWithPrefCheck(userId, message, prefField, pushAllowed, options?.businessKey, options?.alimtalk).catch((err: unknown) => {
           this.logger.warn({ userId, targetType, targetId, err }, '알림 생성 실패');
         });
       }
@@ -1251,6 +1254,7 @@ export class NotificationsService {
     prefField: NotificationPrefField,
     pushAllowed: boolean,
     businessKey?: string,
+    alimtalk?: AlimtalkRequest,
   ): Promise<void> {
     if (!(await this.preferenceEnabled(userId, prefField))) return;
     const recipientKey = businessKey === undefined ? undefined : `${businessKey}:${userId}`;
@@ -1258,7 +1262,7 @@ export class NotificationsService {
     const notification = await this.prisma.v1Notification.create({
       data: { recipientUserId: userId, ...message, ...(recipientKey === undefined ? {} : { businessKey: recipientKey }) },
     });
-    this.deliver(userId, notification, pushAllowed);
+    this.deliver(userId, notification, pushAllowed, alimtalk);
   }
 
   /** 수신 설정 행이 없으면 켜진 것으로 본다. */
@@ -1279,7 +1283,7 @@ export class NotificationsService {
    * emitToUser와 sendToUser는 서로 독립적인 채널이다 — 하나가 던져도 다른 하나의 시도는 계속되어야 한다.
    * realtimeNotifier 구현체는 호출 측(HTTP 앱 vs 워커)마다 다르다 — realtime-notifier.port.ts 참조.
    */
-  private deliver(userId: string, notification: DeliveredNotification, push: boolean): void {
+  private deliver(userId: string, notification: DeliveredNotification, push: boolean, alimtalk?: AlimtalkRequest): void {
     const { targetType, targetId } = notification;
     try {
       this.realtimeNotifier.emitToUser(userId, 'notification:new', notification);
@@ -1294,6 +1298,7 @@ export class NotificationsService {
         title: notification.title,
         body: notification.body ?? undefined,
         url: notification.deepLink ?? undefined,
+        alimtalk,
       })
       .catch((err: unknown) => {
         this.logger.warn({ userId, targetType, targetId, err }, '푸시 알림 발송 실패');

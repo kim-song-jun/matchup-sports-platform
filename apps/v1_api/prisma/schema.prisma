@@ -2423,6 +2423,10 @@ model V1Notification {
   deepLink        String?                  @map("deep_link")
   readAt          DateTime?                @map("read_at")
   pushOpenedAt    DateTime?                @map("push_opened_at")
+  /// 푸시가 어느 기기에도 닿지 않아 카카오 알림톡을 보내기로 잡은 시각. 조건부 update 로 한 번만 잡아 중복 발송을 막는다.
+  alimtalkAttemptedAt DateTime?            @map("alimtalk_attempted_at")
+  /// 알림톡 발송 요청 결과 코드(HTTP 상태:솔라피 코드). 번호·본문은 남기지 않는다.
+  alimtalkResultCode  String?              @map("alimtalk_result_code")
   createdAt       DateTime                 @default(now()) @map("created_at")
   updatedAt       DateTime                 @updatedAt @map("updated_at")
 

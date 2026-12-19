@@ -187,6 +187,13 @@ describe('buildMatchDayBeforeRows — 문구와 멱등 키', () => {
       body: '금요일 저녁 풋살 5:5 · 망원 유수지 풋살장',
       deepLink: '/matches/match-1',
       businessKey: `match-day-before:match-1:${TOMORROW_EVENING.getTime()}:host-1`,
+      alimtalk: {
+        template: 'day_before',
+        prefField: 'matchEnabled',
+        match: '금요일 저녁 풋살 5:5',
+        when: '8/28 (금) 19:00',
+        place: '망원 유수지 풋살장',
+      },
     });
   });
 
@@ -196,6 +203,7 @@ describe('buildMatchDayBeforeRows — 문구와 멱등 키', () => {
   ])('%s 본문은 매치 제목만이다', (_label, placeName) => {
     const [row] = buildMatchDayBeforeRows(target({ placeName }));
     expect(row?.body).toBe('금요일 저녁 풋살 5:5');
+    expect(row?.alimtalk?.place).toBeNull();
   });
 
   it('같은 일정이면 같은 키, 시각을 옮기면 새 키라 새 시각으로 다시 보낸다', () => {

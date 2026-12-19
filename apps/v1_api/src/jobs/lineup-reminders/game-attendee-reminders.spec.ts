@@ -17,6 +17,7 @@ function side(overrides: Partial<ReminderGameSide> = {}): ReminderGameSide {
     competitionId: 'league-1',
     // 2026-09-29 16:10 UTC = 9/30 (수) 01:10 KST
     startAt: new Date('2026-09-29T16:10:00Z'),
+    teamName: '마포 FC',
     opponentName: '합정 유나이티드',
     placeName: '망원 유수지 풋살장',
     ...overrides,
@@ -94,8 +95,21 @@ describe('buildDayBeforeAttendeeRows', () => {
         body: 'vs 합정 유나이티드 · 망원 유수지 풋살장.',
         deepLink: '/team-matches/tm-1',
         businessKey: `game-day-before:game-1:${side().startAt.getTime()}:player-1`,
+        alimtalk: {
+          template: 'day_before',
+          prefField: 'teamMatchEnabled',
+          match: '마포 FC vs 합정 유나이티드',
+          when: '9/30 (수) 01:10',
+          place: '망원 유수지 풋살장',
+        },
       },
     ]);
+  });
+
+  it('킥오프 2시간 전 알림에는 알림톡을 싣지 않는다 — 전날 알림만 푸시가 닿지 않을 때 알림톡으로 대신한다', () => {
+    const kickoff = buildKickoffReminderRows(side(), audience(['player-1'], ['captain']));
+    expect(kickoff.length).toBeGreaterThan(0);
+    expect(kickoff.every((row) => row.alimtalk === undefined)).toBe(true);
   });
 
   it('친선은 팀장 알림이 따로 없어 참석명단에 든 팀장도 받는다', () => {

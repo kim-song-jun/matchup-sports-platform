@@ -30,7 +30,7 @@ export function AdminSearchInput({
   return (
     <div
       className={[
-        'group relative flex items-center h-[40px] rounded-xl',
+        'group relative flex items-center h-[var(--admin-field-h,40px)] rounded-xl',
         'border border-transparent bg-[var(--surface-soft)]',
         'transition-colors hover:bg-[var(--grey200)]/70',
         'focus-within:bg-[var(--card-surface)] focus-within:border-[var(--blue500)] focus-within:ring-2 focus-within:ring-blue-500/15',

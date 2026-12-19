@@ -286,7 +286,6 @@ function LeagueListTable({
       // 표를 카드 폭에 맞춘다.
       tableMaxWidth="max-w-none"
       fitContainer
-      dense
       stickyActions={false}
       rowTone={(row) => (row.state === 'active' ? 'active' : undefined)}
       columns={[

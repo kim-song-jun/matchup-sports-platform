@@ -144,7 +144,6 @@ function AdminTournamentsPageContent() {
             pagination={buildPagination(pageInfo, isFetching)}
             tableMaxWidth="max-w-none"
             fitContainer
-            dense
             stickyActions={false}
             rowTone={(row) =>
               row.status === 'in_progress' ? 'active' : row.status === 'cancelled' ? 'danger' : undefined

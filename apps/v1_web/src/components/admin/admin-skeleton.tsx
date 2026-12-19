@@ -60,14 +60,14 @@ export function AdminTableSkeleton({ rows = 5, cols = 4 }: { rows?: number; cols
 export function AdminBoardListSkeleton({ rows = 8, cols = 5 }: { rows?: number; cols?: number }) {
   return (
     <div className="animate-pulse">
-      <div className="mb-6">
+      <div className="mb-[var(--admin-header-mb,1.5rem)] md:mb-[var(--admin-header-mb-md,1.5rem)]">
         <div className="h-3 bg-[var(--surface-soft)] rounded-lg w-16 mb-2" />
         <div className="h-7 bg-[var(--surface-soft)] rounded-lg w-48" />
       </div>
       <div className="flex gap-2 mb-6">
-        <div className="h-10 bg-[var(--surface-soft)] rounded-xl w-24" />
-        <div className="h-10 bg-[var(--surface-soft)] rounded-xl w-24" />
-        <div className="h-10 bg-[var(--surface-soft)] rounded-xl w-20" />
+        <div className="h-[var(--admin-field-h,40px)] bg-[var(--surface-soft)] rounded-xl w-24" />
+        <div className="h-[var(--admin-field-h,40px)] bg-[var(--surface-soft)] rounded-xl w-24" />
+        <div className="h-[var(--admin-field-h,40px)] bg-[var(--surface-soft)] rounded-xl w-20" />
       </div>
       <AdminTableSkeleton rows={rows} cols={cols} />
     </div>
@@ -77,16 +77,16 @@ export function AdminBoardListSkeleton({ rows = 8, cols = 5 }: { rows?: number; 
 export function AdminPageSkeleton() {
   return (
     <div className="animate-pulse">
-      <div className="mb-6">
+      <div className="mb-[var(--admin-header-mb,1.5rem)] md:mb-[var(--admin-header-mb-md,1.5rem)]">
         <div className="h-3 bg-[var(--surface-soft)] rounded-lg w-16 mb-2" />
         <div className="h-7 bg-[var(--surface-soft)] rounded-lg w-48 mb-2" />
         <div className="h-4 bg-[var(--surface-soft)] rounded-lg w-64" />
       </div>
       <AdminKpiGridSkeleton />
       <div className="flex gap-2 mb-6">
-        <div className="h-11 bg-[var(--surface-soft)] rounded-xl w-28" />
-        <div className="h-10 bg-[var(--surface-soft)] rounded-xl w-28" />
-        <div className="h-10 bg-[var(--surface-soft)] rounded-xl w-24" />
+        <div className="h-[var(--admin-control-h,40px)] bg-[var(--surface-soft)] rounded-xl w-28" />
+        <div className="h-[var(--admin-field-h,40px)] bg-[var(--surface-soft)] rounded-xl w-28" />
+        <div className="h-[var(--admin-field-h,40px)] bg-[var(--surface-soft)] rounded-xl w-24" />
       </div>
       <AdminTableSkeleton rows={5} cols={4} />
     </div>
@@ -96,7 +96,7 @@ export function AdminPageSkeleton() {
 export function AdminDetailSkeleton() {
   return (
     <div className="animate-pulse">
-      <div className="mb-6">
+      <div className="mb-[var(--admin-header-mb,1.5rem)] md:mb-[var(--admin-header-mb-md,1.5rem)]">
         <div className="h-3 bg-[var(--surface-soft)] rounded-lg w-24 mb-2" />
         <div className="h-7 bg-[var(--surface-soft)] rounded-lg w-56" />
       </div>
@@ -118,8 +118,8 @@ export function AdminDetailSkeleton() {
         </div>
         <div className="bg-[var(--card-surface)] rounded-2xl border border-[var(--list-row-border)] p-5 space-y-3">
           <div className="h-4 bg-[var(--surface-soft)] rounded-lg w-24" />
-          <div className="h-10 bg-[var(--surface-soft)] rounded-xl" />
-          <div className="h-10 bg-[var(--surface-soft)] rounded-xl" />
+          <div className="h-[var(--admin-field-h,40px)] bg-[var(--surface-soft)] rounded-xl" />
+          <div className="h-[var(--admin-field-h,40px)] bg-[var(--surface-soft)] rounded-xl" />
         </div>
       </div>
     </div>

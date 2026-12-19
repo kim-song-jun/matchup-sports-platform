@@ -98,7 +98,6 @@ function OpsTable({ rows, empty }: { rows: OpsRow[]; empty: string }) {
       keyExtractor={(row) => row.key}
       tableMaxWidth="max-w-none"
       fitContainer
-      dense
       stickyActions={false}
       onRowClick={(row) => router.push(`/admin/live/${encodeURIComponent(row.id)}/operations`)}
       rowClickLabel={(row) => `${row.title} 운영 보드 열기`}

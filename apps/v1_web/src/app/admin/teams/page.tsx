@@ -268,7 +268,6 @@ function AdminTeamsPageContent() {
           rowClickLabel={(row) => `${row.name} 상세 보기`}
           tableMaxWidth="max-w-none"
           fitContainer
-          dense
           stickyActions={false}
           rowTone={(row) =>
             row.status === 'suspended' || row.status === 'archived' ? 'warning' : undefined

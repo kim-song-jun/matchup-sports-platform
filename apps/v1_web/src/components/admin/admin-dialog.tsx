@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useModalA11y } from '../v1-ui/use-modal-a11y';
 import { useScrollEdges } from '../v1-ui/use-scroll-edges';
+import { useOverlayScopeClass } from '../v1-ui/overlay-scope';
 
 export type AdminDialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -58,6 +59,7 @@ export function AdminDialog({
   const titleId = useId();
   const subtitleId = useId();
   const { ref: bodyRef, scrolled } = useScrollEdges<HTMLDivElement>();
+  const scopeClass = useOverlayScopeClass();
 
   const requestClose = () => {
     if (pending) return;
@@ -79,7 +81,7 @@ export function AdminDialog({
 
   return createPortal(
     <div
-      className={`tm-modal-scrim fixed inset-0 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px]${closing ? ' is-closing' : ''}`}
+      className={`tm-modal-scrim fixed inset-0 flex items-center justify-center p-4 bg-[var(--scrim-dark-32)] backdrop-blur-[2px]${closing ? ' is-closing' : ''}${scopeClass ? ` ${scopeClass}` : ''}`}
       style={{ zIndex: topmost ? 'var(--z-top)' : 'var(--z-modal)' }}
       onClick={(event) => {
         if (event.target === event.currentTarget) handleOverlayDismiss();

@@ -345,7 +345,6 @@ function AdminPopupsPageContent() {
             pagination={buildPagination(pageInfo, listQuery.isFetching)}
             tableMaxWidth="max-w-none"
             fitContainer
-            dense
             stickyActions={false}
             onRowClick={(row) => openView(row)}
             rowClickLabel={(row) => `${row.title} 상세 보기`}

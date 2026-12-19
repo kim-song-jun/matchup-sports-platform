@@ -117,7 +117,6 @@ export default function AdminReportedTeamsPage() {
           onRetry={() => void refetch()}
           onRowClick={(row) => router.push(`/admin/inquiries?category=report&reportedTeamId=${encodeURIComponent(row.teamId)}`)}
           rowClickLabel={(row) => `${teamNameLabel(row)} 신고 문의 보기`}
-          dense
           fitContainer
           stickyActions={false}
           renderMobileCard={(row) => (

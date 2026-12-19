@@ -111,7 +111,6 @@ export function MockSeedPanel() {
         </h2>
       </div>
       <p className="mt-1 text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
-        팀·명단·경기까지 갖춘 테스트 대회를 만들어요.{' '}
         {ranked || staged ? '단계형 대회는 참가팀을 배정하면서 경기 명단도 함께 반영해요.' : '라인업은 「라인업까지 제출」을 켤 때만 채워요.'}
       </p>
       {staged && <p className="mt-2 tm-text-caption text-[var(--text-muted)]">예선 조별리그 → 각 조 상위 2팀 본선 토너먼트로 만들어요. 세부 설정은 생성 후 대진의 ‘단계·진출팀 관리 → 구성 수정’에서 바꿀 수 있어요. 경기 결과는 비워 둬요.</p>}

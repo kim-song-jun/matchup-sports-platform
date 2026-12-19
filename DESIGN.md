@@ -171,6 +171,7 @@
 - Radius: content card보다 chrome이 더 둥글어 보이지 않도록 통제한다.
 - Spacing: section 간 rhythm과 CTA proximity가 카드 장식보다 우선이다.
 - Motion: `transition-all` 대신 목적이 분명한 property만 전환한다.
+- Admin density: `/admin` 셸(`.tm-admin-shell`)과 그 포털 오버레이(`.tm-admin-scope`)는 `apps/v1_web/src/components/admin/admin-density.css` 에서 글자 단계를 한 단계 낮춘 값(제목 24 · 본문 13 · 숫자 카드 28)과 컨트롤 높이(버튼 36, 누름 자리 44)를 쓴다. `micro`·`caption`·`label`·입력(16)은 읽기 하한이라 전역 그대로여서, 어드민에서는 `body-sm` 과 `label` 이 둘 다 13px 이 된다 — 같은 값을 갖는 단계는 이 한 쌍뿐이고(굵기로 구분), 나머지 단계의 큰→작은 순서는 `admin-density.test.ts` 가 고정한다. 사용자 화면이 쓰는 전역 토큰(`globals.css` `:root`)은 바꾸지 않는다.
 
 ## 7. Component Guidance
 

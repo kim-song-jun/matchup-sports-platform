@@ -207,7 +207,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
   useEffect(() => { if (editExpanded) editInput.current?.focus(); }, [editing?.key, editSourceMissing, editExpanded]);
   const panel = <section ref={panelRef} tabIndex={-1} className="flex min-h-0 flex-col" aria-label={`${label} 배정`}>
     <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] p-4">
-      <div><h2 className="tm-text-body-lg font-bold">{label} 배정</h2><p className="tm-text-caption text-[var(--text-muted)]">{label}을 등록하고 경기를 골라 넣어요.</p></div>
+      <h2 className="tm-text-body-lg font-bold">{label} 배정</h2>
       <AdminButton type="button" variant="ghost" size="sm" aria-label={`${label} 배정 닫기`} onClick={close} disabled={busy}><X size={18} aria-hidden="true" /></AdminButton>
     </div>
     <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4">
@@ -234,8 +234,8 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
             {addTime.isPending || addField.isPending ? '추가 중…' : '추가'}
           </AdminButton>
         </div>
-      </form> : mode === 'court' && canWrite ? <p className="tm-text-caption text-[var(--text-muted)]">구장 등록은 플랫폼 운영자가 할 수 있어요. 등록된 구장은 배정할 수 있어요.</p> : null}
-      <p className="tm-text-caption text-[var(--text-muted)]">{mode === 'court' ? '구장을 바꿔도 경기 시간은 유지돼요.' : '시간을 바꿔도 경기 구장은 유지돼요.'} 제목을 누르면 경기 목록을 접거나 펼칠 수 있어요.</p>
+      </form> : mode === 'court' && canWrite ? <p className="tm-text-caption text-[var(--text-muted)]">구장 등록은 플랫폼 운영자가 할 수 있어요.</p> : null}
+      <p className="tm-text-caption text-[var(--text-muted)]">{mode === 'court' ? '구장을 바꿔도 경기 시간은 유지돼요.' : '시간을 바꿔도 경기 구장은 유지돼요.'}</p>
       {error ? <p role="alert" className="tm-text-caption text-[var(--red700)]">{error}</p> : null}
       {bracket.isError ? <ErrorState compact message={extractErrorMessage(bracket.error, '대진을 불러오지 못했어요.')} onRetry={() => void bracket.refetch()} /> : null}
       {source.isError ? <ErrorState compact message={extractErrorMessage(source.error, `${label} 목록을 불러오지 못했어요.`)} onRetry={() => void source.refetch()} /> : null}

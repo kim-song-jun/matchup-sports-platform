@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { useConfirm, type ConfirmOptions } from './confirm-modal';
 import { useModalA11y } from './use-modal-a11y';
 import { useOverlayHistory } from './use-overlay-history';
+import { useOverlayScopeClass } from './overlay-scope';
 import { useScrollEdges } from './use-scroll-edges';
 
 /** 바꾼 내용이 있는 시트를 닫으려 할 때 묻는 창 — 자체 「취소」 버튼을 가진 소비처도 같은 문구를 쓴다. */
@@ -38,6 +39,7 @@ export interface SideSheetProps {
  */
 export function SideSheet({ open, title, onClose, children, footer, dirty = false, pending = false, size = 'md' }: SideSheetProps) {
   const titleId = useId();
+  const scopeClass = useOverlayScopeClass();
   const { confirm, ConfirmModal } = useConfirm();
   // 뒤로가기(SideSheetHistory)로 닫으려다 거절하면 이미 걷힌 표식을 다시 쌓아야 한다 — 그 훅만 새로 마운트하려고 key 를 바꾼다.
   const [historyEpoch, setHistoryEpoch] = useState(0);
@@ -65,7 +67,7 @@ export function SideSheet({ open, title, onClose, children, footer, dirty = fals
 
   const panel = (
     <div
-      className="fixed inset-0 flex items-end justify-center md:items-stretch md:justify-end"
+      className={`fixed inset-0 flex items-end justify-center md:items-stretch md:justify-end${scopeClass ? ` ${scopeClass}` : ''}`}
       style={{ zIndex: 'var(--z-modal)', background: 'color-mix(in srgb, var(--static-ink) 45%, transparent)' }}
       onClick={onBackdropClick}
     >

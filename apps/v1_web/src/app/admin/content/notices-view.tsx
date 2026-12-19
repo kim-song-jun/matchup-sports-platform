@@ -254,7 +254,6 @@ export function NoticesView() {
             skeletonRows={8}
             pagination={buildPagination(pageInfo, isFetching)}
             fitContainer
-            dense
             stickyActions={false}
             renderMobileCard={(row) => (
               <div className="flex flex-col gap-1">

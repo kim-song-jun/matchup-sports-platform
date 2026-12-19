@@ -7,6 +7,7 @@ import { makeBracket, makeFixture, makeGame, makeGroup, makeSlot } from '@/test/
 import { installMatchMedia } from '@/test/match-media';
 import { BracketWorkbookControl } from './bracket-workbook-control';
 import { GroupRankWorkbookControl } from './group-rank-workbook-control';
+import { LeagueWorkbookControl } from './league-workbook-control';
 
 vi.mock('@/hooks/use-v1-api', () => ({
   useV1AdminTournamentRegistrations: () => ({ data: { items: [] } }),
@@ -77,5 +78,32 @@ describe('조별 진출권 엑셀 — 「설정」 패널 항목 → 시트', ()
   it('바꿀 진출권 자리가 없으면 패널에 항목도 「설정」도 없다', () => {
     render(withPanel(<GroupRankWorkbookControl id="t-1" bracket={makeBracket({ groups: [groupA] })} canWrite />));
     expect(screen.queryByRole('button', { name: '설정' })).not.toBeInTheDocument();
+  });
+});
+
+describe('리그 일정 엑셀 — 「설정」 패널 항목 → 시트', () => {
+  const league = (canWrite: boolean) => (
+    <LeagueWorkbookControl id="l-1" fixtures={[]} teams={[]} canWrite={canWrite} refresh={async () => []} update={vi.fn()} create={vi.fn()} />
+  );
+
+  it('본문에 엑셀 상자가 없고, 패널의 「엑셀」 묶음에서 고르면 다운로드·불러오기가 든 시트가 열린다', () => {
+    render(withPanel(league(true)));
+    expect(screen.queryByRole('button', { name: '리그 일정 다운로드' })).not.toBeInTheDocument();
+
+    const sheet = panel();
+    expect(within(sheet).getByText('엑셀')).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: /일정 엑셀/ }));
+
+    const dialog = screen.getByRole('dialog', { name: '일정 엑셀' });
+    expect(within(dialog).getByRole('button', { name: '리그 일정 다운로드' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '엑셀 불러오기' })).toBeInTheDocument();
+  });
+
+  it('조회 전용이면 시트에서 다운로드만 있고 불러오기는 없다', () => {
+    render(withPanel(league(false)));
+    fireEvent.click(within(panel()).getByRole('button', { name: /일정 엑셀/ }));
+    const dialog = screen.getByRole('dialog', { name: '일정 엑셀' });
+    expect(within(dialog).getByRole('button', { name: '리그 일정 다운로드' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: '엑셀 불러오기' })).not.toBeInTheDocument();
   });
 });

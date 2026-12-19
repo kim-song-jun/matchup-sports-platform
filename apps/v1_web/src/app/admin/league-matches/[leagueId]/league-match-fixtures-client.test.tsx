@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Providers } from '@/app/providers';
+import { AdminActionsHost, AdminPageActions } from '@/components/admin';
 import {
   useV1ActivePopup,
   useV1AddLeagueTeam,
@@ -241,12 +242,26 @@ describe('LeagueMatchFixturesClient', () => {
     }, isPending: false } as never);
     useV1GenerateLeagueFixturesMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
     useV1UpdateLeagueFixtureMock.mockReturnValue({ mutate: vi.fn() } as never);
-    render(<Providers><LeagueMatchFixturesClient leagueId="league-1" initialView="list" /></Providers>);
-    const filter = screen.getByRole('checkbox', { name: '시간 미정 경기만 보기' });
-    fireEvent.click(filter);
+    render(
+      <Providers>
+        <AdminActionsHost>
+          <AdminPageActions items={[]} />
+          <LeagueMatchFixturesClient leagueId="league-1" initialView="list" />
+        </AdminActionsHost>
+      </Providers>,
+    );
+    // 폰에서는 이 필터가 「설정」 패널의 스위치다.
+    const toggleFilter = () => {
+      fireEvent.click(screen.getByRole('button', { name: '설정' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: '설정·더보기' })).getByRole('switch', { name: /시간 미정만 보기/ }));
+      fireEvent.keyDown(document, { key: 'Escape' });
+    };
+    toggleFilter();
+    expect(screen.getByText('시간 미정 경기만 보는 중이에요.')).toBeInTheDocument();
     expect(screen.queryByText('3 : 1')).not.toBeInTheDocument();
     expect(screen.getAllByText('결과 미입력').length).toBeGreaterThan(0);
-    fireEvent.click(filter);
+    toggleFilter();
+    expect(screen.queryByText('시간 미정 경기만 보는 중이에요.')).not.toBeInTheDocument();
     fireEvent.click(within(openRowMenu()).getByRole('button', { name: /^결과 무효/ }));
     expect(screen.getByText('결과를 무효로 처리할까요?')).toBeInTheDocument();
   });
@@ -2761,8 +2776,8 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     resultStage: 'not_entered', gameState: 'SCHEDULED', game: null, homeScore: null, awayScore: null,
   };
 
-  function renderClient(options: { fixtures?: Fixture[]; slots?: unknown[]; initialView?: 'board' | 'list'; teams?: unknown[]; teamsQuery?: Record<string, unknown> } = {}) {
-    const { fixtures = [EMPTY_FIXTURE], slots = SLOTS, initialView, teams = TEAMS, teamsQuery } = options;
+  function renderClient(options: { fixtures?: Fixture[]; slots?: unknown[]; initialView?: 'board' | 'list'; teams?: unknown[]; teamsQuery?: Record<string, unknown>; host?: boolean } = {}) {
+    const { fixtures = [EMPTY_FIXTURE], slots = SLOTS, initialView, teams = TEAMS, teamsQuery, host = false } = options;
     useV1ActivePopupMock.mockReturnValue({ data: undefined, isPending: false } as never);
     useV1AdminLeagueMatchMock.mockReturnValue({
       data: {
@@ -2774,9 +2789,10 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     useV1AdminLeagueTeamsMock.mockReturnValue((teamsQuery ?? { data: { leagueId: 'league-1', teams } }) as never);
     useV1GenerateLeagueFixturesMock.mockReturnValue({ mutateAsync: vi.fn(), isPending: false } as never);
     useV1UpdateLeagueFixtureMock.mockReturnValue({ mutate: vi.fn(), isPending: false } as never);
+    const client = <LeagueMatchFixturesClient leagueId="league-1" initialView={initialView} />;
     render(
       <Providers>
-        <LeagueMatchFixturesClient leagueId="league-1" initialView={initialView} />
+        {host ? <AdminActionsHost><AdminPageActions items={[]} />{client}</AdminActionsHost> : client}
       </Providers>,
     );
   }
@@ -2811,6 +2827,96 @@ describe('LeagueMatchFixturesClient — 일정 보드와 보기 전환', () => {
     fireEvent.click(screen.getByRole('tab', { name: '일정' }));
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByRole('region', { name: '리그 일정 보드' })).toBeInTheDocument();
+  });
+
+  describe('폰의 「설정」 패널', () => {
+    const openSettings = () => {
+      fireEvent.click(screen.getByRole('button', { name: '설정' }));
+      return within(screen.getByRole('dialog', { name: '설정·더보기' }));
+    };
+    /** 화면에 그려진 순서대로 본 행 이름(버튼과 스위치 모두). */
+    const rowNames = () =>
+      Array.from(screen.getByRole('dialog', { name: '설정·더보기' }).querySelectorAll('button')).map((row) => row.textContent ?? '');
+
+    it('도구 줄에는 일정·목록 전환만 남고, 필터·팀 편성·초기화는 패널로 간다', () => {
+      resizeViewport(390);
+      renderClient({ host: true });
+
+      expect(screen.getByRole('tab', { name: '일정' })).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: '시간 미정 경기만 보기' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '팀 편성·재생성 열기' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '일정 초기화' })).toBeNull();
+      expect(screen.getAllByRole('button', { name: '설정' })).toHaveLength(1);
+    });
+
+    it('묶음은 보기 → 일정 도구 → 되돌리기 어려운 동작 순서이고 일정 초기화가 맨 끝이다', () => {
+      resizeViewport(390);
+      renderClient({ host: true });
+      const panel = openSettings();
+
+      const texts = rowNames();
+      const at = (label: string) => texts.findIndex((text) => text.startsWith(label));
+      expect(panel.getByText('보기')).toBeInTheDocument();
+      expect(panel.getByText('일정 도구')).toBeInTheDocument();
+      expect(panel.getByText('되돌리기 어려운 동작')).toBeInTheDocument();
+      expect(at('팀 편성·재생성')).toBeGreaterThanOrEqual(0);
+      expect(at('일정 초기화')).toBeGreaterThan(at('팀 편성·재생성'));
+      expect(texts[texts.length - 1]).toMatch(/^일정 초기화/);
+    });
+
+    it('일정 초기화는 패널에서도 그대로 정확한 문구로 직접 입력을 요구한다', async () => {
+      resizeViewport(390);
+      renderClient({ host: true });
+      fireEvent.click(openSettings().getByRole('button', { name: /^일정 초기화/ }));
+
+      const dialog = within(await screen.findByRole('dialog', { name: '일정을 초기화할까요?' }));
+      const reset = dialog.getByRole('button', { name: '초기화' });
+      expect(reset).toBeDisabled();
+      fireEvent.change(dialog.getByLabelText(/초기화한다/), { target: { value: '초기화한다' } });
+      expect(reset).toBeEnabled();
+    });
+
+    it('팀 편성·재생성을 고르면 목록으로 바뀌어 팀 관리 구역이 열린다', () => {
+      resizeViewport(390);
+      renderClient({ host: true });
+      fireEvent.click(openSettings().getByRole('button', { name: /^팀 편성·재생성/ }));
+
+      expect(screen.getByRole('tab', { name: '목록', selected: true })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^참가팀 · 대진 관리/ })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('조회 전용 관리자에게는 팀 편성·초기화 항목이 없고 보기 스위치만 남는다', () => {
+      adminCanWrite.value = false;
+      resizeViewport(390);
+      renderClient({ host: true });
+      const panel = openSettings();
+
+      expect(panel.getByRole('switch', { name: /시간 미정만 보기/ })).toBeInTheDocument();
+      expect(panel.queryByRole('button', { name: /^팀 편성·재생성/ })).toBeNull();
+      expect(panel.queryByRole('button', { name: /^일정 초기화/ })).toBeNull();
+    });
+
+    it('시간 미정만 보기 스위치는 켜진 상태를 보여 주고 본문에 현재 보기를 알린다', () => {
+      resizeViewport(390);
+      renderClient({ host: true });
+      const panel = openSettings();
+      const toggle = panel.getByRole('switch', { name: /시간 미정만 보기/ });
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      fireEvent.click(toggle);
+      expect(screen.getByText('시간 미정 경기만 보는 중이에요.')).toBeInTheDocument();
+    });
+  });
+
+  it('넓은 화면(1280)은 도구 줄에 같은 도구를 버튼으로 두고 폰 패널 항목은 만들지 않는다', () => {
+    renderClient({ host: true });
+
+    expect(screen.getByRole('checkbox', { name: '시간 미정 경기만 보기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '팀 편성·재생성 열기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '일정 초기화' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '설정·더보기' }));
+    const menu = within(screen.getByRole('menu', { name: '설정·더보기' }));
+    expect(menu.queryByRole('menuitem', { name: /^일정 초기화/ })).toBeNull();
+    expect(menu.queryByRole('menuitemcheckbox', { name: /시간 미정만 보기/ })).toBeNull();
   });
 
   it('initialView 가 list 면 처음부터 표를 보여 준다', () => {

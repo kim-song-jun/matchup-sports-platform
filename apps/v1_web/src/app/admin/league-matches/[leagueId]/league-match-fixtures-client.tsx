@@ -9,6 +9,7 @@ import { useVoidResultRevision } from '@/hooks/use-tournament-result-review';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronDown, X } from 'lucide-react';
 import {
+  ADMIN_DANGER_GROUP,
   AdminButton,
   AdminDataTable,
   AdminLinkButton,
@@ -19,12 +20,14 @@ import {
   AdminStatusPill,
   AdminTableSkeleton,
   AdminToasts,
+  useAdminPageActionItems,
 } from '@/components/admin';
 import { EntityPicker, type EntityPickerItem } from '@/components/admin/entity-picker';
 import { GateConfirmModal } from '@/components/admin/operation-flag-gate-confirm-modal';
 import type { ActionSheetAction } from '@/components/v1-ui/action-sheet';
 import { useLeagueToast } from './league-admin-context';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
+import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import {
   useV1AddLeagueTeam,
@@ -172,6 +175,12 @@ const inputClass =
 
 export type LeagueFixturesView = 'board' | 'list';
 
+/** 일정 화면의 도구 항목을 이 화면 머리의 「설정」 패널에 올린다 — 그릴 것은 없다. */
+function SchedulePanelItems({ items }: { items: readonly ActionSheetAction[] }) {
+  useAdminPageActionItems('league-schedule-tools', items, 20);
+  return null;
+}
+
 export default function LeagueMatchFixturesClient({
   leagueId,
   initialView = 'board',
@@ -203,6 +212,8 @@ export default function LeagueMatchFixturesClient({
     onRetry: () => void refetchTeams(),
   };
   const [unscheduled, setUnscheduled] = useState(false);
+  // 768 이상은 일정 도구를 도구 줄에 펼쳐 두고, 폰은 같은 일을 「설정」 패널 항목으로 올린다.
+  const expanded = useMediaQuery(MD_UP_MEDIA_QUERY);
   const visible = useMemo(() => {
     const rows = series?.fixtures ?? [];
     return unscheduled ? rows.filter(row => !row.startAt || Number.isNaN(Date.parse(row.startAt))) : rows;
@@ -997,6 +1008,32 @@ export default function LeagueMatchFixturesClient({
     }
   };
 
+  const canManageTeams = view === 'board' && series.fixtures.length > 0 && canWrite;
+  const canResetFixtures = canWrite && !leagueEnded && allFixturesUnstarted;
+  const openTeamManagement = () => {
+    setView('list');
+    setManageOpen(true);
+  };
+  // 폰 「설정」 패널에 올리는 일정 도구 — 펼친 폭의 도구 줄 버튼과 같은 조건·같은 동작이다.
+  const scheduleItems: ActionSheetAction[] = [
+    { key: 'unscheduled-only', label: '시간 미정만 보기', description: '시간이 정해지지 않은 경기만 봐요.', groupLabel: '보기', checked: unscheduled, onSelect: () => setUnscheduled((on) => !on) },
+    ...(canManageTeams
+      ? [{ key: 'manage-teams', label: '팀 편성·재생성', description: '참가팀을 바꾸고 대진을 다시 만들어요.', groupLabel: '일정 도구', onSelect: openTeamManagement }]
+      : []),
+    ...(canResetFixtures
+      ? [{
+          key: 'reset-fixtures',
+          label: '일정 초기화',
+          description: '모든 경기와 팀 자리를 지워요.',
+          groupLabel: ADMIN_DANGER_GROUP,
+          destructive: true,
+          disabled: resetFixtures.isPending,
+          disabledReason: resetFixtures.isPending ? '초기화 중이에요.' : null,
+          onSelect: () => void onResetFixtures(),
+        }]
+      : []),
+  ];
+
   return (
     <LeagueTimeAssignment leagueId={leagueId} fixtures={series.fixtures} canWrite={canWrite && !leagueEnded}
         fixtureName={matchupLabelOf} onEditCourt={setScheduleFixture} refresh={refetch} showToast={showToast}>
@@ -1027,35 +1064,28 @@ export default function LeagueMatchFixturesClient({
             ]}
           />
         </div>
-        <label className="flex min-h-11 items-center gap-2 text-[length:var(--font-size-body-sm)]">
-          <input type="checkbox" checked={unscheduled} onChange={event => setUnscheduled(event.target.checked)} />
-          시간 미정 경기만 보기
-        </label>
-        {view === 'board' && series.fixtures.length > 0 && canWrite ? (
-          <AdminButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setView('list');
-              setManageOpen(true);
-            }}
-          >
-            팀 편성·재생성 열기
-          </AdminButton>
-        ) : null}
-        {canWrite && !leagueEnded && allFixturesUnstarted ? (
-          <AdminButton
-            type="button"
-            variant="danger"
-            size="sm"
-            disabled={resetFixtures.isPending}
-            onClick={() => void onResetFixtures()}
-          >
-            일정 초기화
-          </AdminButton>
+        {expanded ? (
+          <>
+            <label className="flex min-h-11 items-center gap-2 text-[length:var(--font-size-body-sm)]">
+              <input type="checkbox" checked={unscheduled} onChange={event => setUnscheduled(event.target.checked)} />
+              시간 미정 경기만 보기
+            </label>
+            {canManageTeams ? (
+              <AdminButton type="button" variant="secondary" size="sm" onClick={openTeamManagement}>
+                팀 편성·재생성 열기
+              </AdminButton>
+            ) : null}
+            {canResetFixtures ? (
+              <AdminButton type="button" variant="danger" size="sm" disabled={resetFixtures.isPending} onClick={() => void onResetFixtures()}>
+                일정 초기화
+              </AdminButton>
+            ) : null}
+          </>
+        ) : unscheduled ? (
+          <span className="tm-text-caption text-[var(--text-muted)]">시간 미정 경기만 보는 중이에요.</span>
         ) : null}
       </div>
+      <SchedulePanelItems items={expanded ? [] : scheduleItems} />
       {canWrite && !leagueEnded && eligible.length > 0 && (
         <details className="mb-4">
           <summary className="cursor-pointer py-3 text-[length:var(--font-size-body-sm)] font-semibold">대진 관리 · 팀 조합 교환</summary>

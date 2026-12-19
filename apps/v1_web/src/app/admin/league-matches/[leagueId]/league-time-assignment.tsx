@@ -1,13 +1,14 @@
 'use client';
 
 import { useId, useState, type ReactNode, type FormEvent } from 'react';
+import { useAdminPageActionItems } from '@/components/admin';
 import { CompetitionFieldPicker } from '@/components/admin/competition-field-picker';
 import { Clock3 } from 'lucide-react';
 import { BracketInspectorDrawer } from '@/components/admin/bracket-canvas/bracket-inspector-drawer';
 import { Button } from '@/components/v1-ui/button';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { useMediaQuery } from '@/hooks/use-media-query';
+import { MD_UP_MEDIA_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { useCreateFixtureScheduleTime, useFixtureScheduleTimes } from '@/hooks/use-fixture-schedule-times';
 import { useV1UpdateLeagueFixture } from '@/hooks/use-v1-api';
 import { assignmentTimes, instant } from '@/lib/fixture-assignment';
@@ -27,6 +28,8 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
   const id = useId();
   const { confirm, ConfirmModal } = useConfirm();
   const wide = useMediaQuery('(min-width: 1440px)');
+  // 768 이상은 도구 버튼을 펼쳐 두고, 폰은 같은 도구를 「설정」 패널 항목으로 올린다.
+  const expanded = useMediaQuery(MD_UP_MEDIA_QUERY);
   const [open, setOpen] = useState(false);
   const [courtId, setCourtId] = useState('');
   const [courtOpen, setCourtOpen] = useState(false);
@@ -42,6 +45,36 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
   const choices = assignmentTimes(fixtures.map(f => ({ scheduledAt: f.startAt })), times.data?.items ?? []);
   const unavailable = times.isPending || times.isError;
   const [onlyUnassignedCourt, setOnlyUnassignedCourt] = useState(false);
+  const tools = [
+    {
+      key: 'time-assign',
+      label: '시간 배정',
+      description: '시간을 등록하고 경기를 골라 넣어요.',
+      active: open,
+      toggle: () => { setOpen(value => !value); setCourtOpen(false); },
+    },
+    ...(onEditCourt
+      ? [{
+          key: 'court-assign',
+          label: '구장 배정',
+          description: '경기마다 구장을 정해요.',
+          active: courtOpen,
+          toggle: () => { setCourtOpen(value => !value); setOpen(false); setError(null); },
+        }]
+      : []),
+  ];
+  useAdminPageActionItems(
+    'league-time-tools',
+    !expanded && fixtures.length > 0
+      ? tools.map(tool => ({
+          key: tool.key,
+          label: tool.label,
+          description: tool.description,
+          groupLabel: '일정 도구',
+          onSelect: () => { if (!tool.active) tool.toggle(); },
+        }))
+      : [],
+  );
   if (fixtures.length === 0) return <div className="min-w-0">{children}</div>;
   const close = () => { if (!busy) setOpen(false); };
   const confirmOverlap = (conflict: V1LeagueFixture) => confirm({ title: '시간·구장이 겹쳐요', confirmLabel: '그대로 배정',
@@ -204,10 +237,21 @@ export function LeagueTimeAssignment({ leagueId, fixtures, canWrite, fixtureName
     </div> : null}
   </section>;
   return <div className="flex min-w-0 flex-col gap-4">
-    <div className="flex flex-wrap gap-2"><Button className="self-start" variant={open ? 'primary' : 'outline'} onClick={() => { setOpen(value => !value); setCourtOpen(false); }} disabled={busy} aria-expanded={open} aria-controls={id + '-panel'}><Clock3 size={16} aria-hidden="true" />시간 배정</Button>
-      {onEditCourt && <Button variant={courtOpen ? 'primary' : 'outline'} disabled={busy} aria-expanded={courtOpen}
-        onClick={() => { setCourtOpen(value => !value); setOpen(false); setError(null); }}>구장 배정</Button>}</div>
+    {expanded ? (
+      <div className="flex flex-wrap gap-2">
+        {tools.map(tool => (
+          <Button key={tool.key} className={tool.key === 'time-assign' ? 'self-start' : undefined} variant={tool.active ? 'primary' : 'outline'} onClick={tool.toggle} disabled={busy}
+            aria-expanded={tool.active} aria-controls={tool.key === 'time-assign' ? id + '-panel' : undefined}>
+            {tool.key === 'time-assign' ? <Clock3 size={16} aria-hidden="true" /> : null}{tool.label}
+          </Button>
+        ))}
+      </div>
+    ) : null}
     {courtOpen && <section aria-label="구장 배정" className="flex flex-col gap-2">
+      {!expanded && <div className="flex items-center justify-between gap-3">
+        <h2 className="tm-text-body-lg font-bold">구장 배정</h2>
+        <Button variant="ghost" onClick={() => { setCourtOpen(false); setError(null); }} disabled={busy} aria-label="구장 배정 닫기">닫기</Button>
+      </div>}
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-[200px] flex-1">
           <CompetitionFieldPicker tournamentId={leagueId} value={courtId} onChange={setCourtId} allowNew={canWrite}

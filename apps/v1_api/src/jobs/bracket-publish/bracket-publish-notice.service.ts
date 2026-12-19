@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { captureCompetitionScheduleAfter, deliverFixtureScheduleNoticesInTx } from '../../tournaments/fixture-schedule-notice';
-import { findTournamentOnSurface, TOURNAMENT_KINDS } from '../../tournaments/tournament-surface-lookup';
+import { TOURNAMENT_KINDS, tournamentKindCondition } from '../../tournaments/tournament-surface-lookup';
 import type { WebPushService } from '../../notifications/web-push.service';
 import type { GameOperationHandler } from '../v1-game-operations-worker.service';
 
@@ -35,14 +35,19 @@ export class BracketPublishNoticeService {
 
   readonly handler: GameOperationHandler = async (claim, tx) => {
     const { tournamentId, scheduledAt } = this.payload(claim.payload);
-    const tournament = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, {
-      where: { id: tournamentId, deletedAt: null },
-      select: { bracketPublishedAt: true, bracketPublishScheduledAt: true },
-    });
     // An immediate publish already announced the bracket and clears the schedule; a later reschedule or a cancel
-    // leaves a different time (or none) behind.
-    if (tournament === null || tournament.bracketPublishedAt !== null) return;
-    if (tournament.bracketPublishScheduledAt?.toISOString() !== scheduledAt) return;
+    // leaves a different time (or none) behind. The same-value write takes the row lock, so publish, unpublish and
+    // reset writers wait until this delivery commits, and the predicate is re-read after any of them committed first.
+    const held = await tx.v1Tournament.updateMany({
+      where: {
+        AND: [
+          tournamentKindCondition(TOURNAMENT_KINDS),
+          { id: tournamentId, deletedAt: null, bracketPublishedAt: null, bracketPublishScheduledAt: new Date(scheduledAt) },
+        ],
+      },
+      data: { bracketPublishScheduledAt: new Date(scheduledAt) },
+    });
+    if (held.count === 0) return;
 
     // The job is claimed against the database clock, which can sit a few milliseconds behind this process; the
     // bracket counts as published from the scheduled time on, whatever this clock reads.

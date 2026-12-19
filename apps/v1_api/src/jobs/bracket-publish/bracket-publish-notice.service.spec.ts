@@ -12,7 +12,8 @@ function matches(row: Row, where: Row): boolean {
   return Object.entries(where).every(([key, expected]) => {
     if (key === 'AND') return (expected as Row[]).every((part) => matches(row, part));
     if (key === 'OR') return (expected as Row[]).some((part) => matches(row, part));
-    if (expected !== null && typeof expected === 'object' && !(expected instanceof Date)) {
+    if (expected instanceof Date) return row[key] instanceof Date && row[key].getTime() === expected.getTime();
+    if (expected !== null && typeof expected === 'object') {
       const filter = expected as { in?: unknown[]; notIn?: unknown[]; not?: unknown };
       if (filter.in !== undefined) return filter.in.includes(row[key]);
       if (filter.notIn !== undefined) return !filter.notIn.includes(row[key]);
@@ -52,6 +53,7 @@ function setup(tournament: Row | null) {
   const tx = {
     v1Tournament: {
       findFirst: jest.fn(async ({ where }: { where: Row }) => (tournament !== null && matches(tournament, where) ? tournament : null)),
+      updateMany: jest.fn(async ({ where }: { where: Row }) => ({ count: tournament !== null && matches(tournament, where) ? 1 : 0 })),
     },
     v1TeamMatch: { findMany: jest.fn(async ({ where }: { where: Row }) => fixtures.filter((row) => matches(row, where))) },
     v1TournamentRegistration: { findMany: jest.fn(async () => []) },
@@ -127,6 +129,15 @@ describe('BracketPublishNoticeService handler', () => {
       `captain-c:${TOURNAMENT_ID}:f2`,
       `captain-d:${TOURNAMENT_ID}:f2`,
     ]);
+  });
+
+  it('checks the schedule with a same-value write so it holds the tournament row until the delivery commits', async () => {
+    const { tx } = await run(published());
+
+    expect(tx.v1Tournament.updateMany).toHaveBeenCalledTimes(1);
+    const [{ where, data }] = tx.v1Tournament.updateMany.mock.calls[0] as unknown as [{ where: { AND: Row[] }; data: Row }];
+    expect(where.AND[1]).toMatchObject({ id: TOURNAMENT_ID, bracketPublishedAt: null, bracketPublishScheduledAt: SCHEDULED_AT });
+    expect(data).toEqual({ bracketPublishScheduledAt: SCHEDULED_AT });
   });
 
   it('sends nothing for a time that was rescheduled — the old row finds the new time on the tournament', async () => {

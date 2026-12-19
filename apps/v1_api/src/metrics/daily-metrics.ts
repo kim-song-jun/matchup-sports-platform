@@ -17,8 +17,11 @@ export const DAILY_METRIC_KEYS = {
 } as const;
 export type DailyMetricKey = (typeof DAILY_METRIC_KEYS)[keyof typeof DAILY_METRIC_KEYS];
 
-/** 회원별 일별 활동 기록 보관 기간이자 밤 배치가 다시 계산하는 기간(Q-retention=90d). */
+/** 회원별 일별 활동 기록 보관 기간(Q-retention=90d). 활성 사용자는 이 기간만 다시 센다. */
 export const DAILY_ACTIVITY_RETENTION_DAYS = 90;
+
+/** 활동 기록 밖 지표를 밤마다 다시 세는 기간 — API 최장 기간(90일)과 그 직전 같은 길이 기간. */
+export const DAILY_METRICS_RECOMPUTE_DAYS = 180;
 
 /** 시드·QA 계정 도메인. 운영자(V1AdminUser 행이 있는 계정)와 함께 모든 지표에서 뺀다. */
 export const METRICS_EXCLUDED_EMAIL_SUFFIX = '@teameet.test';

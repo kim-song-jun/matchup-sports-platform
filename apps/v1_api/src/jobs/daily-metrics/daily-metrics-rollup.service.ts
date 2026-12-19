@@ -8,6 +8,7 @@ import {
   countedUserSql,
   DAILY_ACTIVITY_RETENTION_DAYS,
   DAILY_METRIC_KEYS,
+  DAILY_METRICS_RECOMPUTE_DAYS,
   type DailyMetricKey,
   isoDate,
   kstDateStartAt,
@@ -20,22 +21,25 @@ export const DAILY_METRICS_ROLLUP_SCAN_TYPE = 'DAILY_METRICS_ROLLUP_SCAN';
 /** KST 00:10 — 어제 하루가 끝난 뒤. */
 const RUN_AFTER_KST_MIDNIGHT_MS = 10 * 60_000;
 
-type MetricsDb = Pick<PrismaService, '$queryRaw' | '$executeRaw' | 'v1User'>;
+type MetricsDb = Pick<Prisma.TransactionClient, '$queryRaw' | '$executeRaw' | 'v1User'>;
 type MetricRow = { date: string; key: DailyMetricKey; value: number };
 type DayCount = { day: Date; value: number };
 
-/** 하루 한 번(KST 00:10) 지난 90일 지표를 다시 계산하고, 90일이 지난 회원별 활동 기록을 지운다. */
+/** 하루 한 번(KST 00:10) 지표를 다시 계산하고, 90일이 지난 회원별 활동 기록을 지운다. */
 export class DailyMetricsRollupService {
   private readonly logger = new Logger(DailyMetricsRollupService.name);
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** 다음 슬롯을 먼저 따로 커밋해 집계가 실패해도 체인이 끊기지 않는다. 집계는 덮어쓰기라 다시 돌려도 같다. */
-  readonly scanHandler: GameOperationHandler = async () => {
+  /**
+   * 다음 슬롯만 따로 먼저 커밋해 집계가 실패해도 체인이 끊기지 않는다. 집계·정리는 워커 트랜잭션 안에서 돌려
+   * 마감을 넘기면 함께 취소된다 — 밖에서 돌리면 재시도와 겹쳐 같은 일이 두 번 돈다.
+   */
+  readonly scanHandler: GameOperationHandler = async (_claim, tx) => {
     const now = new Date();
     await this.prisma.$transaction((scheduleTx) => scheduleNextDailyMetricsRollup(scheduleTx, now));
-    const written = await rollupDailyMetrics(this.prisma, now);
-    const purged = await purgeExpiredDailyActivity(this.prisma, now);
+    const written = await rollupDailyMetrics(tx, now);
+    const purged = await purgeExpiredDailyActivity(tx, now);
     this.logger.log(`daily metrics: wrote ${written} rows, purged ${purged} activity rows`);
   };
 }
@@ -64,12 +68,15 @@ export async function scheduleNextDailyMetricsRollup(tx: Prisma.TransactionClien
 }
 
 /**
- * 어제까지 90일(KST)을 계산해 덮어쓴다. 원본 표는 날짜 범위 인덱스로만 읽는다.
- * 활성 사용자는 기록이 처음 생긴 날부터만 쓴다 — 그 전 날짜를 0 으로 채우면 "기록 전"과 "0명"이 구분되지 않는다.
+ * 어제까지 다시 계산해 덮어쓴다. 원본 표는 날짜 범위 인덱스로만 읽는다.
+ * 신청·알림·가입 단계는 API 가 보여 주는 가장 긴 비교 범위(90일 + 직전 90일)를 다시 센다 — 읽음·온보딩·첫 신청은
+ * 나중에도 바뀌고, 나중에 운영자가 된 계정도 빠져야 한다. 활성 사용자는 기록이 남은 90일만 다시 세고, 그 전 날짜는
+ * 지울 때 굳힌 값을 둔다. 기록이 처음 생긴 날 전은 쓰지 않는다 — 0 으로 채우면 "기록 전"과 "0명"이 구분되지 않는다.
  */
 export async function rollupDailyMetrics(db: MetricsDb, now: Date): Promise<number> {
   const today = kstCalendarDate(now);
-  const from = addDays(today, -DAILY_ACTIVITY_RETENTION_DAYS);
+  const activityFrom = addDays(today, -DAILY_ACTIVITY_RETENTION_DAYS);
+  const from = addDays(today, -DAILY_METRICS_RECOMPUTE_DAYS);
   const fromAt = utcTimestamp(kstDateStartAt(from));
   const toAt = utcTimestamp(kstDateStartAt(today));
   const days = dateRange(from, today);
@@ -86,10 +93,11 @@ export async function rollupDailyMetrics(db: MetricsDb, now: Date): Promise<numb
     const active = await db.$queryRaw<DayCount[]>`
       SELECT a.activity_date AS day, count(*)::int AS value
       FROM v1_user_daily_activities a JOIN v1_users u ON u.id = a.user_id
-      WHERE a.activity_date >= ${isoDate(from)}::date AND a.activity_date < ${isoDate(today)}::date
+      WHERE a.activity_date >= ${isoDate(activityFrom)}::date AND a.activity_date < ${isoDate(today)}::date
         AND ${countedUserSql('u')}
       GROUP BY a.activity_date`;
-    push(DAILY_METRIC_KEYS.activeUsers, byDay(active), trackingStart);
+    const activeFrom = [trackingStart, isoDate(activityFrom)].sort()[1];
+    push(DAILY_METRIC_KEYS.activeUsers, byDay(active), activeFrom);
   }
 
   const matchApplications = await db.$queryRaw<DayCount[]>`

@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { V1OnboardingStatus } from '@prisma/client';
 import {
+  DAILY_METRICS_ROLLUP_SCAN_TYPE,
+  DailyMetricsRollupService,
   purgeExpiredDailyActivity,
   rollupDailyMetrics,
 } from '../../src/jobs/daily-metrics/daily-metrics-rollup.service';
 import { AdminContextService } from '../../src/common/admin-context.service';
+import { V1GameOperationsWorkerService } from '../../src/jobs/v1-game-operations-worker.service';
 import { AdminMetricsService } from '../../src/metrics/admin-metrics.service';
 import { DailyActivityRecorder } from '../../src/metrics/daily-activity.recorder';
 import { DAILY_METRIC_KEYS } from '../../src/metrics/daily-metrics';
@@ -83,6 +86,7 @@ describe('daily activity and admin metrics against PostgreSQL', () => {
   afterEach(async () => {
     await prisma.$executeRaw`DELETE FROM v1_user_daily_activities`;
     await prisma.$executeRaw`DELETE FROM v1_daily_metrics`;
+    await prisma.v1OutboxEvent.deleteMany({ where: { type: DAILY_METRICS_ROLLUP_SCAN_TYPE } });
   });
 
   afterAll(async () => {
@@ -165,6 +169,51 @@ describe('daily activity and admin metrics against PostgreSQL', () => {
       ['2026-03-05', 5],
       ['2026-03-11', 1],
     ]);
+  });
+
+  it('keeps the 90-day comparison period current: a later read is recounted, a frozen active-user count is kept', async () => {
+    // 2025-11-10 은 NOW 기준 120일 전 — days=90 의 직전 기간 안이고 활동 기록 보관(90일) 밖이다.
+    const old = await prisma.v1Notification.create({
+      data: { recipientUserId: ids.b, targetType: 'system', title: '직전 기간', createdAt: new Date('2025-11-10T03:00:00.000Z') },
+    });
+    await prisma.v1DailyMetric.create({ data: { date: date('2025-11-10'), key: DAILY_METRIC_KEYS.activeUsers, value: 7 } });
+    await prisma.v1UserDailyActivity.create({ data: { userId: ids.a, activityDate: date('2026-03-09') } });
+    const readOn = async () => (await prisma.v1DailyMetric.findUnique({
+      where: { date_key: { date: date('2025-11-10'), key: DAILY_METRIC_KEYS.notificationsRead } },
+    }))?.value;
+
+    await rollupDailyMetrics(prisma, NOW);
+    expect(await readOn()).toBe(0);
+    await prisma.v1Notification.update({ where: { id: old.id }, data: { readAt: new Date('2026-03-01T00:00:00.000Z') } });
+    await rollupDailyMetrics(prisma, NOW);
+
+    expect(await readOn()).toBe(1);
+    const frozen = await prisma.v1DailyMetric.findUnique({ where: { date_key: { date: date('2025-11-10'), key: DAILY_METRIC_KEYS.activeUsers } } });
+    expect(frozen?.value).toBe(7);
+    await prisma.v1Notification.delete({ where: { id: old.id } });
+  });
+
+  it('runs as a worker job inside the claim transaction and books the next 00:10 KST slot', async () => {
+    await prisma.v1UserDailyActivity.create({ data: { userId: ids.a, activityDate: date('2026-03-09') } });
+    const businessKey = `daily-metrics-spec:${run}`;
+    await prisma.v1OutboxEvent.create({
+      data: {
+        businessKey, aggregateType: 'METRICS', aggregateId: 'daily-metrics-rollup', type: DAILY_METRICS_ROLLUP_SCAN_TYPE,
+        payload: {}, availableAt: new Date(Date.now() - 1_000),
+      },
+    });
+    const worker = new V1GameOperationsWorkerService(prisma);
+    worker.registerHandler(DAILY_METRICS_ROLLUP_SCAN_TYPE, new DailyMetricsRollupService(prisma).scanHandler);
+
+    await expect(worker.processOne()).resolves.toBe(true);
+
+    const scans = await prisma.v1OutboxEvent.findMany({ where: { type: DAILY_METRICS_ROLLUP_SCAN_TYPE }, select: { businessKey: true, status: true, availableAt: true } });
+    expect(scans.find((row) => row.businessKey === businessKey)?.status).toBe('COMPLETED');
+    const next = scans.filter((row) => row.status === 'PENDING');
+    expect(next).toHaveLength(1);
+    expect(next[0].availableAt.getUTCHours() * 60 + next[0].availableAt.getUTCMinutes()).toBe(15 * 60 + 10);
+    // 진짜 "지금" 기준으로 돌았으니 어제까지의 집계 행이 생겼다.
+    expect(await prisma.v1DailyMetric.count({ where: { key: DAILY_METRIC_KEYS.applicationsMatch } })).toBeGreaterThan(0);
   });
 
   it('serves the aggregates to owner and refuses a support admin', async () => {

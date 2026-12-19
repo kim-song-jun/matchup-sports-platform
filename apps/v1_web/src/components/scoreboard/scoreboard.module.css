@@ -17,6 +17,22 @@
   color: var(--text-strong);
 }
 
+/*
+ * 경기장 고대비 화면색 — 다크 화면색(주소의 theme 생략)일 때만, 전광판 루트 안에서만 토큰을 덮는다.
+ * 같은 규칙 안의 var() 는 덮은 뒤의 값을 읽으므로 덮지 않은 토큰(--surface, --grey900)만 참조한다.
+ * 점수·팀 이름 7:1, 보조 글자 4.5:1 대비는 scoreboard-palette-css.test.ts 가 계산으로 지킨다.
+ */
+:global(:root.dark) .root {
+  --bg: var(--static-black);
+  --surface-soft: var(--surface);
+  --text-strong: var(--static-white);
+  --text-body: var(--static-white);
+  --text-muted: var(--grey900);
+  --sb-muted-on-soft: var(--grey900);
+  --sb-score: var(--yellow500);
+  --sb-team-a: calc(8.5 * var(--sb-u));
+}
+
 .root[data-idle="true"] {
   cursor: none;
 }
@@ -24,6 +40,8 @@
 /* ── 무대: 가로 120u × 세로 67.5u, 위에서 아래로 머리 · 틈 · 본문 · 틈 · 띠 칸 · 바닥 ── */
 
 .stage {
+  /* 표시 설정 메뉴(z-index)가 무대 밖 전체 화면 안내 위로 그려지지 않게 무대 안에 가둔다 */
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows:
@@ -214,6 +232,99 @@
 .fsIcon {
   inline-size: calc(1.5 * var(--sb-u));
   block-size: calc(1.5 * var(--sb-u));
+}
+
+/* ── 처음 열 때의 전체 화면 안내: 판 위를 덮고, 누르거나 닫으면 걷힌다. 카드는 화면색과 무관하게 흰 바탕이다 ── */
+
+.fsGate {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: calc(3 * var(--sb-u));
+  background: var(--scrim-dark-72);
+  cursor: default;
+}
+
+.fsGateCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(1.667 * var(--sb-u));
+  max-inline-size: 100%;
+  padding: calc(3.667 * var(--sb-u)) calc(5.333 * var(--sb-u));
+  border-radius: var(--radius-hero);
+  background: var(--static-white);
+  color: var(--static-ink);
+  text-align: center;
+  word-break: keep-all;
+}
+
+.fsGateTitle {
+  margin: 0;
+  font-size: max(var(--font-size-heading), calc(3.667 * var(--sb-u)));
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.fsGateText {
+  margin: 0;
+  font-size: max(var(--font-size-body), calc(2 * var(--sb-u)));
+  line-height: 1.5;
+}
+
+.fsGateSteps {
+  margin: 0;
+  padding-inline-start: 1.25em;
+  font-size: max(var(--font-size-body), calc(2 * var(--sb-u)));
+  line-height: 1.6;
+  text-align: start;
+}
+
+.fsGateAction,
+.fsGateSkip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(1.5 * var(--sb-u));
+  min-inline-size: var(--size-touch-min);
+  min-block-size: var(--size-touch-min);
+  border: 0;
+  font-family: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fsGateAction {
+  min-block-size: max(var(--size-touch-min), calc(7.333 * var(--sb-u)));
+  padding-inline: calc(4 * var(--sb-u));
+  border-radius: var(--radius-pill);
+  background: var(--static-blue);
+  color: var(--static-white);
+  font-size: max(var(--font-size-subhead), calc(2.667 * var(--sb-u)));
+}
+
+.fsGateSkip {
+  padding-inline: calc(2 * var(--sb-u));
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--static-ink);
+  font-size: max(var(--font-size-body), calc(2 * var(--sb-u)));
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.fsGateAction:focus-visible,
+.fsGateSkip:focus-visible {
+  outline: 2px solid var(--blue500);
+  outline-offset: 2px;
+}
+
+.fsGateIcon {
+  inline-size: calc(3 * var(--sb-u));
+  block-size: calc(3 * var(--sb-u));
 }
 
 /* ── 상단 표시 설정 버튼 및 팝오버 메뉴 ── */
@@ -697,6 +808,7 @@
 }
 
 .cScore {
+  color: var(--sb-score, var(--text-strong));
   font-size: var(--sb-score-c);
   letter-spacing: -0.04em;
   line-height: 1;
@@ -1321,6 +1433,7 @@
 
 .aScoreDigits {
   display: block;
+  color: var(--sb-score, var(--text-strong));
   font-size: var(--sb-score-a);
   letter-spacing: -0.04em;
   line-height: 1;
@@ -1535,6 +1648,7 @@
 }
 
 .bScore {
+  color: var(--sb-score, var(--text-strong));
   font-size: var(--sb-score-b);
   letter-spacing: -0.03em;
   line-height: 1;

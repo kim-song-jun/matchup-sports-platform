@@ -81,29 +81,80 @@ export function useIdleCursor(ms: number): boolean {
   return idle;
 }
 
+// Safari before 16.4 (macOS and iPadOS) only ships the prefixed Fullscreen API.
+interface PrefixedFullscreenDocument extends Document {
+  webkitFullscreenEnabled?: boolean;
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+}
+interface PrefixedFullscreenElement extends HTMLElement {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+}
+
+function fullscreenEnabled(): boolean {
+  const doc: PrefixedFullscreenDocument = document;
+  return doc.fullscreenEnabled === true || doc.webkitFullscreenEnabled === true;
+}
+
+function currentFullscreenElement(): Element | null {
+  const doc: PrefixedFullscreenDocument = document;
+  return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+}
+
+async function requestDocumentFullscreen(): Promise<void> {
+  const root: PrefixedFullscreenElement = document.documentElement;
+  if (typeof root.requestFullscreen === 'function') return root.requestFullscreen();
+  if (typeof root.webkitRequestFullscreen === 'function') return root.webkitRequestFullscreen();
+  throw new Error('Fullscreen API is not available');
+}
+
+async function exitDocumentFullscreen(): Promise<void> {
+  const doc: PrefixedFullscreenDocument = document;
+  if (typeof doc.exitFullscreen === 'function') return doc.exitFullscreen();
+  if (typeof doc.webkitExitFullscreen === 'function') return doc.webkitExitFullscreen();
+  throw new Error('Fullscreen API is not available');
+}
+
 function subscribeFullscreen(onChange: () => void): () => void {
   document.addEventListener('fullscreenchange', onChange);
-  return () => document.removeEventListener('fullscreenchange', onChange);
+  document.addEventListener('webkitfullscreenchange', onChange);
+  return () => {
+    document.removeEventListener('fullscreenchange', onChange);
+    document.removeEventListener('webkitfullscreenchange', onChange);
+  };
 }
 
 const noopSubscribe = () => () => {};
 
-export function useFullscreen(): { supported: boolean; active: boolean; toggle(): void } {
-  const supported = useSyncExternalStore(
-    noopSubscribe,
-    () => document.fullscreenEnabled === true,
-    () => false,
-  );
+export interface FullscreenControl {
+  supported: boolean;
+  active: boolean;
+  toggle(): void;
+  /** Asks for fullscreen. Resolves `false` when the browser refuses, so the caller can tell the user. */
+  enter(): Promise<boolean>;
+}
+
+export function useFullscreen(): FullscreenControl {
+  const supported = useSyncExternalStore(noopSubscribe, fullscreenEnabled, () => false);
   const active = useSyncExternalStore(
     subscribeFullscreen,
-    () => document.fullscreenElement !== null,
+    () => currentFullscreenElement() !== null,
     () => false,
   );
   const toggle = useCallback(() => {
-    const request = document.fullscreenElement !== null ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    const request = currentFullscreenElement() !== null ? exitDocumentFullscreen() : requestDocumentFullscreen();
     request.catch((error: unknown) => console.warn('[scoreboard] 전체 화면을 바꾸지 못했어요', error));
   }, []);
-  return { supported, active, toggle };
+  const enter = useCallback(async () => {
+    try {
+      await requestDocumentFullscreen();
+      return true;
+    } catch (error) {
+      console.warn('[scoreboard] 전체 화면을 열지 못했어요', error);
+      return false;
+    }
+  }, []);
+  return { supported, active, toggle, enter };
 }
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';

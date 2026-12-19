@@ -7,7 +7,7 @@
  * No test merely verifies that a mock was called with what we told it to return.
  */
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, V1CompetitionKind } from '@prisma/client';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getLoggerToken } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service';
@@ -633,6 +633,83 @@ describe('NotificationsService', () => {
       await new Promise(setImmediate);
 
       expect(prisma.v1Notification.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('competition_fixture_* 경기 일정 알림 매핑', () => {
+    const vars = { title: '마포 주말 리그', matchup: '9/30 (수) 01:10 · vs 합정 FC · 상암구장' };
+    async function emit(type: 'competition_fixture_scheduled' | 'competition_fixture_changed', targetId: string, competitionKind: V1CompetitionKind) {
+      prisma.v1Notification.create.mockResolvedValue(makeNotification());
+      await service.emitNotification('user-1', type, targetId, undefined, { vars, competitionKind, businessKey: 'fixture-schedule:c1:digest' });
+      await new Promise(setImmediate);
+    }
+
+    it('리그 경기는 team_match 대상이고 /team-matches/:id 로 가며, 제목은 리그 이름과 상태, 본문은 일시·상대·장소다', async () => {
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      await emit('competition_fixture_scheduled', 'fixture-1', V1CompetitionKind.regular_league);
+
+      expect(prisma.v1Notification.create).toHaveBeenCalledWith({
+        data: {
+          recipientUserId: 'user-1',
+          targetType: 'team_match',
+          targetId: 'fixture-1',
+          title: '마포 주말 리그 경기 일정이 정해졌어요',
+          body: '9/30 (수) 01:10 · vs 합정 FC · 상암구장',
+          deepLink: '/team-matches/fixture-1',
+          businessKey: 'fixture-schedule:c1:digest:user-1',
+        },
+      });
+    });
+
+    it('대회 경기는 tournament 대상이고 "대회:경기" 복합 id 로 경기 상세에 닿는다 — 바뀐 일정은 제목이 바뀌었다고 말한다', async () => {
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      await emit('competition_fixture_changed', 'tour-1:fixture-1', V1CompetitionKind.regular_tournament);
+
+      expect(prisma.v1Notification.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          targetType: 'tournament',
+          targetId: 'tour-1:fixture-1',
+          title: '마포 주말 리그 경기 일정이 바뀌었어요',
+          deepLink: '/tournaments/tour-1/matches/fixture-1',
+        }),
+      });
+    });
+
+    it('팀 경기 알림 설정(teamMatchEnabled)을 따른다 — 끄면 안 만들고, 다른 축(activityEnabled)만 꺼도 만든다', async () => {
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue({ teamMatchEnabled: false, activityEnabled: true });
+      await emit('competition_fixture_scheduled', 'fixture-1', V1CompetitionKind.regular_league);
+      expect(prisma.v1Notification.create).not.toHaveBeenCalled();
+
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue({ teamMatchEnabled: true, activityEnabled: false });
+      await emit('competition_fixture_scheduled', 'fixture-1', V1CompetitionKind.regular_league);
+      expect(prisma.v1Notification.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('같은 businessKey 가 이미 있는 수신자에게는 다시 보내지 않는다', async () => {
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      prisma.v1Notification.findUnique.mockResolvedValue({ id: 'existing' });
+      await emit('competition_fixture_scheduled', 'fixture-1', V1CompetitionKind.regular_league);
+
+      expect(prisma.v1Notification.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { businessKey: 'fixture-schedule:c1:digest:user-1' } }));
+      expect(prisma.v1Notification.create).not.toHaveBeenCalled();
+    });
+
+    it('밤에는 대회 경기 알림도 경기 시작 시각(복합 id 의 경기)으로 푸시 여부를 가른다', async () => {
+      jest.setSystemTime(new Date('2026-06-14T14:00:00Z')); // KST 23:00
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      prisma.v1TeamMatch.findUnique.mockResolvedValue({ startAt: new Date('2026-06-14T22:00:00Z') }); // 다음 날 07:00
+      await emit('competition_fixture_scheduled', 'tour-1:fixture-1', V1CompetitionKind.regular_tournament);
+
+      expect(prisma.v1TeamMatch.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'fixture-1' } }));
+      expect(webPushService.sendToUser).toHaveBeenCalledTimes(1);
+
+      jest.clearAllMocks();
+      prisma.v1NotificationPreference.findUnique.mockResolvedValue(null);
+      prisma.v1TeamMatch.findUnique.mockResolvedValue({ startAt: new Date('2026-06-15T05:00:00Z') }); // 다음 날 14:00
+      await emit('competition_fixture_scheduled', 'tour-1:fixture-1', V1CompetitionKind.regular_tournament);
+
+      expect(prisma.v1Notification.create).toHaveBeenCalledTimes(1);
+      expect(webPushService.sendToUser).not.toHaveBeenCalled();
     });
   });
 
@@ -1352,6 +1429,6 @@ describe('NotificationsService', () => {
   });
 });
 
-it.each(['league_fixture_scheduled', 'league_fixture_cancelled', 'league_promotion_promoted', 'league_promotion_relegated', 'league_promotion_stayed', 'league_promotion_withdrawn'] as const)('canonical league detail for %s', (type) => {
+it.each(['league_fixture_cancelled', 'league_promotion_promoted', 'league_promotion_relegated', 'league_promotion_stayed', 'league_promotion_withdrawn'] as const)('canonical league detail for %s', (type) => {
   expect(notificationCopyFor(type, 'tournament', 'league-1').deepLink).toBe('/tournaments/league-1?kind=league');
 });

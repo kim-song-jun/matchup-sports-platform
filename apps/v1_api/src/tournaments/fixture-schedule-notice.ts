@@ -4,9 +4,17 @@ import { V1CompetitionKind, type Prisma } from '@prisma/client';
 import type { PrismaService } from '../prisma/prisma.service';
 import { LIVE_COMPETITION_WHERE } from '../common/competition/competition-visibility';
 import { formatKstMonthDayTime } from '../common/kst-datetime';
-import type { NotificationCopyVars, NotificationsService } from '../notifications/notifications.service';
+import { nightPushAllowed } from '../common/quiet-hours';
+import type { GameOperationClaim } from '../jobs/v1-game-operations-worker.service';
+import { deliverReminderRows } from '../jobs/lineup-reminders/lineup-reminder.service';
+import {
+  notificationCopyFor,
+  type NotificationCopyVars,
+  type NotificationsService,
+} from '../notifications/notifications.service';
+import type { WebPushService } from '../notifications/web-push.service';
 import { isBracketPublished } from './tournament-detail.presenter';
-import { ALL_COMPETITION_KINDS, findTournamentOnSurface } from './tournament-surface-lookup';
+import { ALL_COMPETITION_KINDS, findTournamentOnSurface, type TournamentSurfaceClient } from './tournament-surface-lookup';
 
 /** A fixture as the notice sees it: who plays, when, where. `updatedAt` is only used to key the notice. */
 export interface FixtureScheduleSnapshot {
@@ -45,7 +53,8 @@ export interface FixtureScheduleNotice {
   readonly digest: string;
 }
 
-type ReadDb = Pick<Prisma.TransactionClient, 'v1TeamMatch' | 'v1TournamentRegistration' | 'v1TeamMembership'>;
+type ReadDb = TournamentSurfaceClient &
+  Pick<Prisma.TransactionClient, 'v1TeamMatch' | 'v1TournamentRegistration' | 'v1TeamMembership'>;
 
 const LIVE_FIXTURE_WHERE = { deletedAt: null, status: { notIn: ['cancelled', 'archived'] } } satisfies Prisma.V1TeamMatchWhereInput;
 
@@ -87,6 +96,15 @@ export async function captureFixtureScheduleBefore(
   fixtureIds: readonly string[],
 ): Promise<Map<string, FixtureScheduleBefore>> {
   const snapshots = await loadFixtureScheduleSnapshots(db, { id: { in: [...fixtureIds] } });
+  return new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]));
+}
+
+/** Same as {@link captureFixtureScheduleBefore} for every live fixture of a competition (a bracket-wide action). */
+export async function captureCompetitionScheduleBefore(
+  db: Pick<ReadDb, 'v1TeamMatch'>,
+  competitionId: string,
+): Promise<Map<string, FixtureScheduleBefore>> {
+  const snapshots = await loadFixtureScheduleSnapshots(db, { OR: [{ leagueId: competitionId }, { tournamentId: competitionId }] });
   return new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]));
 }
 
@@ -253,6 +271,19 @@ export interface FixtureScheduleNoticeDeps {
   readonly notifications: Pick<NotificationsService, 'emitToManyDeferred'>;
 }
 
+/** What an operator action's transaction read around its writes; the input to the notices sent after it commits. */
+export interface FixtureScheduleChange {
+  readonly before: ReadonlyMap<string, FixtureScheduleBefore>;
+  readonly after: readonly FixtureScheduleSnapshot[];
+}
+
+/** Sends the notices of an operator action once its transaction has committed. */
+export type FixtureScheduleAnnouncer = (
+  competitionId: string,
+  after: readonly FixtureScheduleSnapshot[],
+  before: ReadonlyMap<string, FixtureScheduleBefore>,
+) => void;
+
 export interface FixtureScheduleNoticeInput {
   readonly competitionId: string;
   /** The fixtures the operator action touched, as captured inside its transaction. */
@@ -262,31 +293,40 @@ export interface FixtureScheduleNoticeInput {
   readonly now?: Date;
 }
 
+interface PlannedNoticeGroup {
+  readonly notice: FixtureScheduleNotice;
+  readonly userIds: readonly string[];
+}
+
+interface PlannedFixtureNotices {
+  readonly competition: { readonly id: string; readonly title: string; readonly kind: V1CompetitionKind };
+  readonly groups: readonly PlannedNoticeGroup[];
+}
+
 /**
- * Tells the teams on the changed fixtures (owners, managers and roster players) about the new schedule: one notice per
- * user per call, built from the user's earliest changed fixture. Nothing goes out for a deleted or on-hold competition,
- * or for a tournament whose bracket is not public yet (publishing announces it).
+ * Works out who is told what, without sending anything. Null when nothing goes out: a deleted or on-hold competition,
+ * a tournament whose bracket is not public yet (publishing announces it), or no fixture that changed for a team.
  */
-export async function sendFixtureScheduleNotices(deps: FixtureScheduleNoticeDeps, input: FixtureScheduleNoticeInput): Promise<void> {
+async function planFixtureScheduleNotices(db: ReadDb, input: FixtureScheduleNoticeInput): Promise<PlannedFixtureNotices | null> {
   const now = input.now ?? new Date();
-  const competition = await findTournamentOnSurface(deps.prisma, ALL_COMPETITION_KINDS, {
+  const competition = await findTournamentOnSurface(db, ALL_COMPETITION_KINDS, {
     where: { id: input.competitionId, ...LIVE_COMPETITION_WHERE },
     select: { id: true, title: true, kind: true, bracketPublishedAt: true, bracketPublishScheduledAt: true },
   });
-  if (competition === null) return;
+  if (competition === null) return null;
   const kind = competition.kind ?? V1CompetitionKind.regular_tournament;
-  if (kind !== V1CompetitionKind.regular_league && !isBracketPublished(competition.bracketPublishedAt, competition.bracketPublishScheduledAt, now)) return;
+  if (kind !== V1CompetitionKind.regular_league && !isBracketPublished(competition.bracketPublishedAt, competition.bracketPublishScheduledAt, now)) return null;
 
   const entriesByTeam = planFixtureScheduleEntries({ after: input.after, before: input.before, now });
   const teamIds = [...entriesByTeam.keys()];
-  if (teamIds.length === 0) return;
+  if (teamIds.length === 0) return null;
 
   const [registrations, memberships] = await Promise.all([
-    deps.prisma.v1TournamentRegistration.findMany({
+    db.v1TournamentRegistration.findMany({
       where: { tournamentId: input.competitionId, teamId: { in: teamIds }, status: 'confirmed' },
       select: { teamId: true, players: { where: { removedAt: null }, select: { userId: true } } },
     }),
-    deps.prisma.v1TeamMembership.findMany({
+    db.v1TeamMembership.findMany({
       where: { teamId: { in: teamIds }, status: 'active' },
       select: { teamId: true, userId: true, role: true },
     }),
@@ -299,15 +339,33 @@ export async function sendFixtureScheduleNotices(deps: FixtureScheduleNoticeDeps
     group.userIds.push(userId);
     groups.set(`${notice.type}:${notice.digest}`, group);
   }
-  for (const { notice, userIds } of groups.values()) {
-    const vars: NotificationCopyVars = { title: competition.title, matchup: fixtureScheduleMatchup(notice) };
-    deps.notifications.emitToManyDeferred(
-      async () => userIds,
-      notice.type,
-      kind === V1CompetitionKind.regular_league ? notice.headline.fixtureId : `${competition.id}:${notice.headline.fixtureId}`,
-      undefined,
-      { vars, businessKey: `fixture-schedule:${competition.id}:${notice.digest}`, competitionKind: kind },
-    );
+  return { competition: { id: competition.id, title: competition.title, kind }, groups: [...groups.values()] };
+}
+
+const noticeTargetId = (plan: PlannedFixtureNotices, notice: FixtureScheduleNotice) =>
+  plan.competition.kind === V1CompetitionKind.regular_league
+    ? notice.headline.fixtureId
+    : `${plan.competition.id}:${notice.headline.fixtureId}`;
+
+/** Recipients of one planned notice share a businessKey, which each user's notification row suffixes with their id. */
+const noticeBusinessKey = (plan: PlannedFixtureNotices, notice: FixtureScheduleNotice) =>
+  `fixture-schedule:${plan.competition.id}:${notice.digest}`;
+
+/**
+ * Tells the teams on the changed fixtures (owners, managers and roster players) about the new schedule: one notice per
+ * user per call, built from the user's earliest changed fixture. Nothing goes out for a deleted or on-hold competition,
+ * or for a tournament whose bracket is not public yet (publishing announces it).
+ */
+export async function sendFixtureScheduleNotices(deps: FixtureScheduleNoticeDeps, input: FixtureScheduleNoticeInput): Promise<void> {
+  const plan = await planFixtureScheduleNotices(deps.prisma, input);
+  if (plan === null) return;
+  for (const { notice, userIds } of plan.groups) {
+    const vars: NotificationCopyVars = { title: plan.competition.title, matchup: fixtureScheduleMatchup(notice) };
+    deps.notifications.emitToManyDeferred(async () => [...userIds], notice.type, noticeTargetId(plan, notice), undefined, {
+      vars,
+      businessKey: noticeBusinessKey(plan, notice),
+      competitionKind: plan.competition.kind,
+    });
   }
 }
 
@@ -320,4 +378,55 @@ export function notifyFixtureSchedule(
   void sendFixtureScheduleNotices(deps, input).catch((error: unknown) => {
     logger.warn(`경기 일정 알림 준비 실패 (competition=${input.competitionId}): ${String(error)}`);
   });
+}
+
+export interface FixtureScheduleTxDelivery {
+  readonly webPush?: WebPushService;
+  /** The outbox claim: pushes wait in `claim.afterCommit` so a rolled-back transaction never announces anything. */
+  readonly claim?: GameOperationClaim;
+}
+
+/**
+ * Worker-side delivery: writes the notification rows through the handler's own transaction, so a handler that
+ * completes has durably recorded its notices (`NotificationsService.emitToManyDeferred` runs on another connection
+ * and swallows failures). Tournaments only — the worker paths that announce a schedule (scheduled bracket publish,
+ * bracket advancement) have no league counterpart, and league titles come from a different copy table.
+ */
+export async function deliverFixtureScheduleNoticesInTx(
+  tx: Prisma.TransactionClient,
+  input: FixtureScheduleNoticeInput,
+  delivery: FixtureScheduleTxDelivery,
+): Promise<void> {
+  const plan = await planFixtureScheduleNotices(tx, input);
+  if (plan === null) return;
+  if (plan.competition.kind === V1CompetitionKind.regular_league) {
+    throw new Error('Worker-side fixture schedule notices are tournament-only');
+  }
+  const now = input.now ?? new Date();
+  for (const { notice, userIds } of plan.groups) {
+    const targetId = noticeTargetId(plan, notice);
+    const copy = notificationCopyFor(notice.type, 'tournament', targetId, {
+      title: plan.competition.title,
+      matchup: fixtureScheduleMatchup(notice),
+    });
+    const businessKey = noticeBusinessKey(plan, notice);
+    await deliverReminderRows(
+      tx,
+      userIds.map((userId) => ({
+        userId,
+        targetType: 'tournament' as const,
+        targetId,
+        title: copy.title,
+        body: copy.defaultBody,
+        deepLink: copy.deepLink,
+        businessKey: `${businessKey}:${userId}`,
+      })),
+      {
+        prefField: 'teamMatchEnabled',
+        webPush: delivery.webPush,
+        claim: delivery.claim,
+        push: nightPushAllowed(now, notice.headline.startAt),
+      },
+    );
+  }
 }

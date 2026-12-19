@@ -923,6 +923,12 @@ export const v1SettingsFixture: V1Settings = {
     noticeEnabled: true,
     marketingEnabled: false,
   },
+  marketingConsent: {
+    marketingEnabled: false,
+    consentedAt: null,
+    source: null,
+    nextReconfirmDueAt: null,
+  },
 };
 
 export const v1HomeFixture: V1Home = {

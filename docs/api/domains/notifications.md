@@ -13,6 +13,7 @@
 |---|---|---|---|
 | GET | `/notifications` | JWT | 알림 목록 |
 | PATCH | `/notifications/:notificationId/read` | JWT | 한 건 읽음 처리 |
+| POST | `/notifications/:notificationId/opened` | JWT | 푸시를 눌러 들어온 것을 기록(열람 측정) |
 | POST | `/notifications/read-all` | JWT | 전체 읽음 처리 |
 | GET | `/notification-preferences` | JWT | 알림 설정 조회 |
 | PATCH | `/notification-preferences` | JWT | 알림 설정 upsert |
@@ -35,6 +36,13 @@
 - 소유자 검사를 강제한다.
 - Response `data`: `{ notificationId, status: "read", readAt }`
 
+### POST `/notifications/:notificationId/opened`
+
+- 푸시 링크의 `nid` 쿼리를 웹이 읽어 한 번 부른다. 소유자만 — 남의 알림 id 와 없는 id 는 똑같이 `404 NOT_FOUND`.
+- 처음 한 번만 `pushOpenedAt` 을 남기고, 그때 `readAt` 이 비어 있으면 같은 시각으로 채운다. 다시 불러도 `pushOpenedAt` 은 처음 값을 지킨다. 재알림으로 `readAt` 이 다시 비었으면 그때만 `readAt` 을 채우고, 아니면 아무것도 바꾸지 않는다.
+- `readAt` 은 응답에서 `null` 일 수 있다고 보고 다룬다(웹 타입 `string | null`).
+- Response `data`(200): `{ notificationId, type, pushOpenedAt, readAt }` — `type` 은 목록의 `type`(targetType)과 같다.
+
 ### POST `/notifications/read-all`
 
 - Body: `{ "type"?: string | null }`
@@ -55,7 +63,7 @@
 }
 ```
 
-GET은 row가 없으면 기본값을 반환하며 실제 row를 생성하거나 기존 `updatedAt`을 갱신하지 않는다. 저장되지 않은 기본값의 `updatedAt`은 응답 생성 시각이다. PATCH는 위 boolean 필드 중 전달한 값만 upsert한다.
+GET은 row가 없으면 기본값을 반환하며 실제 row를 생성하거나 기존 `updatedAt`을 갱신하지 않는다. 저장되지 않은 기본값의 `updatedAt`은 응답 생성 시각이다. PATCH는 `importantEnabled`·`activityEnabled` 중 전달한 값만 upsert한다. `marketingEnabled`는 읽기 전용이고 동의 기록(`marketingConsentedAt`)이 있을 때만 `true`다 — 동의 기록이 남는 `PUT /me/marketing-consent`로만 바꾼다(users.md).
 `chatEnabled=false`는 채팅 알림센터 row, `notification:new` 뱃지 이벤트, 채팅 푸시 발송을 억제한다.
 사용자가 방 안에 있는 동안의 실시간 `chat:message` 이벤트 자체는 억제하지 않는다.
 
@@ -136,6 +144,12 @@ iOS 예시:
 동일 origin 상대 경로만 받아들인다 — 절대 URL, protocol-relative URL, 백슬래시 경로, path가 아닌 scheme은
 모두 라우터로 넘기지 않고 `/notifications`로 대체한다.
 
+**푸시 열람 측정**: 알림함 행에 대응하는 푸시(`sendToUser` 에 `notificationId` 를 넘긴 것)는 링크 끝에 `nid=<알림 id>` 를
+붙여 보낸다(웹 `url`·네이티브 `route` 모두, 같은 origin 상대 경로일 때만, 링크에 이미 `nid` 가 있으면 바꾼다). 행이 없는 푸시(Live Activity·위젯 갱신 등)와
+링크가 없는 푸시에는 붙이지 않는다. 웹은 로그인 상태에서 `nid` 를 보면 `POST /notifications/:id/opened` 를 한 번 부르고 주소창에서
+`nid` 를 지운 뒤(로그인 전이면 로그인 뒤 돌아온 화면에서) GA 에 `notification_open`(`type` 만)을 보낸다. 여러 행을 한 번에 만드는 경로(리마인더·결과·출전정지·기록 연결 등)는
+`createManyAndReturn({ skipDuplicates })` 가 돌려준 행, 즉 이번 insert 가 실제로 만든 행에만 그 id 로 푸시한다(이미 있던 키나 다른 워커가 먼저 만든 키는 푸시하지 않는다). 채팅처럼 행 저장 실패를 삼키는 경로는 저장에 성공한 행의 id 만 싣는다.
+
 모든 알림은 인앱 DB row다. 같은 emit 경로가 독립적으로 브라우저 Web Push·Android FCM·iOS APNs로
 fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른 채널 발송을 취소하지 않는다.
 
@@ -187,6 +201,8 @@ fan-out되며, 한 채널의 개별 발송 실패는 알림 row 자체나 다른
 
 - 경기 일정 알림은 운영자 한 번의 조작에서 한 사람에게 한 건이다 — 한 사람의 변경 경기가 여러 개면 가장 이른 경기를 싣고 `외 N경기`를 붙인다. 참가 명단에 든 팀장·매니저도 한 건만 받는다.
 - 시각이 없는 경기, 지난 경기, 취소·삭제된 경기, 같은 값을 다시 저장한 경기, 일정과 무관한 팀은 경기 일정 알림을 받지 않는다. 정규 대회는 대진표가 공개된 뒤에만 보내고(공개하는 순간 전체 일정을 한 번에 알린다), 정규 리그는 만들고 고치는 즉시 보낸다. 설정 축은 팀 경기 알림(`teamMatchEnabled`)이다.
+- 정규 대회의 대진 편집(경기 생성·수정, 조 안 팀 교환, 슬롯 배정·무작위 채우기, 조 리그 생성·교체, 일괄 시각 수정, 운영 보드 필드 배정·필드 이름 동기화로 바뀌는 장소, 단계 계획 편성·무작위 배정·풀 경기 추가·6강 결승 직행 선택, 결선 진출팀·조 순위 채우기·크로스 조 라운드 배정, 부전승 위치 이동·부전승 지정, 6강 진출 결정)은 대진표가 공개된 뒤에만 이 알림을 보내고, 초안 상태의 편집은 보내지 않는다. 단계 계획의 자동 진행(`STAGE_AUTO_ADVANCE`)은 워커가 같은 트랜잭션에서 보낸다. 이전 경기 결과로 다음 경기의 팀이 정해지는 진출은 워커가 공식 결과를 반영할 때 보낸다 — 한 팀만 정해졌으면 그 팀에게만(상대 표시 없이), 상대까지 정해지면 두 팀 모두에게 새 상대로 다시 보낸다. 진출 알림은 그 경기의 현재 일정과 팀을 알리므로 `competition_fixture_scheduled` 로 가고, 결과를 되돌려 진출이 걷히거나 바뀌어도 걷힌 팀에게는 따로 알리지 않는다. 6팀 방식의 준결승·결승 진출도 같은 경로다. 시각이 없는 경기를 만들거나 구조만 바꾸는 단계(대진 템플릿 적용·단계 생성·구조 수정·경기 복구)는 시각이 없어 알릴 일정이 없고, 신청 해제로 슬롯이 비는 경우와 결과 무효화·필드 배정 해제·장소 가져오기는 팀이 빠지거나 알릴 새 일정이 없는 변경이라 남은 상대 팀에게도 알리지 않는다.
+- 예약 공개(`bracketPublishScheduledAt`)는 시각이 지나면 조회 시점에 공개로 판정된다. 그 시각에 전체 일정을 한 번 알리는 아웃박스 작업(`BRACKET_PUBLISH_NOTICE`, 키 `bracket-publish-notice:{대회}:{예약 시각}`)을 예약을 거는 트랜잭션에서 함께 만들고, 실행 시점에 대회 행을 잠그고(같은 값 쓰기) 여전히 그 예약 시각을 갖고 있을 때만 보낸다 — 예약을 바꾸거나 취소하거나 즉시 공개했으면 옛 작업은 아무것도 보내지 않고 끝난다. 워커가 쓰는 알림 행의 중복 방지 키는 `fixture-schedule:{대회}:{일정 요약}:{수신자}` 라서 같은 상태를 다시 처리해도 한 번만 남는다. 밤(21~09시)에는 알림함에만 남기고 푸시는 그 밤이 끝나기 전에 시작하는 경기만 보낸다.
 - 확정된 대회 경기 결과를 정정해 다시 확정하면 `tournament_match_result_corrected` 가 정정 리비전마다 수신자당 한 번 간다(완료 알림과 별개 — 이미 완료 알림을 받은 사람도 받는다). 리그 대진·친선은 정정해도 다시 알리지 않는다.
 - 출전정지·경고 임박 알림(MD-QA #191)은 경고·퇴장 정지 규정이 켜진 대회·리그에서 공식 결과가 확정되거나 정정될 때 그 두 팀의 **다음 경기**(아직 시작하지 않은 가장 이른 경기)를 기준으로 판정해 보낸다. 팀마다·리비전마다·수신자마다 한 번(`player-suspension:{리비전}:{팀}:{종류}:{수신자}`)이고, 해당 선수가 없으면 보내지 않는다. 정정으로 판정이 바뀌어도 이미 보낸 알림은 거두지 않고 정정 리비전마다 새로 계산해 보낸다. 친선 경기와 규정이 없는 대회·리그는 보내지 않는다.
 - 시각은 KST 날짜·요일·시각으로 쓰고 "내일" 같은 상대 표현을 쓰지 않는다. 와/과는 상대팀 이름의 받침으로 고른다.

@@ -35,6 +35,7 @@ import { TournamentOperationsStaffService } from '../../src/tournament-operation
 import { TournamentStaffAccessService, type TournamentStaffPrincipal } from '../../src/tournaments/staff/tournament-staff-access.service';
 import { TournamentStaffGuard, type TournamentStaffRequest } from '../../src/tournaments/staff/tournament-staff.guard';
 import { TournamentStaffService } from '../../src/tournaments/staff/tournament-staff.service';
+import { noopNotifications } from '../helpers/noop-notifications';
 
 const ids = {
   sport: '78000000-0000-4000-8000-000000000010',
@@ -1155,7 +1156,7 @@ describe('Task 18 tournament field/court CRUD and fixture assignment', () => {
 
     const access = new TournamentStaffAccessService(fieldsPrisma);
     const auditWriter = new OperationAuditWriterService();
-    fieldsService = new TournamentOperationsFieldsService(fieldsPrisma, access, auditWriter);
+    fieldsService = new TournamentOperationsFieldsService(fieldsPrisma, access, auditWriter, noopNotifications);
   });
 
   afterAll(async () => {

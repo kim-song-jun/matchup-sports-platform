@@ -124,6 +124,22 @@ export function formatKstDotDate(dateStr: string | null | undefined): string | n
   return `${parts.year}.${parts.month.padStart(2, '0')}.${parts.day.padStart(2, '0')}`;
 }
 
+/** 동의 일자처럼 연도까지 말로 읽는 슬롯용: 'YYYY년 M월 D일'. KST 벽시계 고정. 없거나 invalid 이면 null. */
+export function formatKstKoreanDate(dateStr: string | null | undefined): string | null {
+  if (!dateStr) return null;
+  const parts = getTournamentKstParts(dateStr);
+  if (!parts) return null;
+  return `${parts.year}년 ${parts.month}월 ${parts.day}일`;
+}
+
+/** 'YYYY년 M월'. KST 벽시계 고정. 없거나 invalid 이면 null. */
+export function formatKstKoreanYearMonth(dateStr: string | null | undefined): string | null {
+  if (!dateStr) return null;
+  const parts = getTournamentKstParts(dateStr);
+  if (!parts) return null;
+  return `${parts.year}년 ${parts.month}월`;
+}
+
 /** 칩처럼 아주 좁은 슬롯용: 'M/D'. KST 벽시계 고정. 없거나 invalid 이면 null. */
 export function formatKstMonthDaySlash(dateStr: string | null | undefined): string | null {
   if (!dateStr) return null;

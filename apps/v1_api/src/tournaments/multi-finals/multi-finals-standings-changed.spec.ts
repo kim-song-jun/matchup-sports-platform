@@ -5,6 +5,7 @@ import type { BracketTemplateService } from '../templates/bracket-template.servi
 import { FOOTBALL_V1_CONFIG } from '../competition-config/competition-config.presets';
 import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
 import { MultiFinalsService } from './multi-finals.service';
+import * as scheduleNotice from '../fixture-schedule-notice';
 
 jest.mock('../slots/tournament-slot.service', () => ({ assignSlotsBatchInTx: jest.fn() }));
 const user = { id: 'admin', email: 'admin@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
@@ -43,11 +44,12 @@ function harness(challengerRules?: Array<{ groupId: string; rank: number }>) {
       return hit ? { id: 'log', afterJson: hit.afterJson, createdAt: new Date() } : null;
     }) },
     v1OperationAudit: { findFirst: jest.fn(async () => null) },
+    v1TeamMatch: { findMany: jest.fn(async () => []) },
   };
   const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })),
     logAdminAction: jest.fn(async (_admin: unknown, input: { action: string; afterJson: AuditEntry['afterJson'] }) => { audit.push({ action: input.action, afterJson: input.afterJson }); }) };
   const prisma = { $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) };
-  const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as GamesService, {} as BracketTemplateService);
+  const service = new MultiFinalsService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as GamesService, {} as BracketTemplateService, { emitToManyDeferred: jest.fn() } as never);
   const changed = async () => Object.fromEntries((await service.get(user, 't')).finals.map(final => [final.name, final.standingsChanged]));
   const swapPositions = (first: string, second: string) => {
     const a = standing.get(first)!; const b = standing.get(second)!;
@@ -56,7 +58,9 @@ function harness(challengerRules?: Array<{ groupId: string; rank: number }>) {
   const assign = (finalName: string, registrationIds: string[]) => service.assign(user, 't', { expectedRevision: row.multiFinalsRevision, finalName, registrationIds });
   return { row, tx, admins, audit, standing, service, changed, swapPositions, assign };
 }
-afterEach(() => jest.clearAllMocks());
+let notify: jest.SpyInstance;
+beforeEach(() => { notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined); });
+afterEach(() => { notify.mockRestore(); jest.clearAllMocks(); });
 
 describe('확정한 결선 배정 뒤 예선 순위 순서가 바뀐 경우의 알림', () => {
   it('배정에 쓴 조의 순위 순서만 감사 기록에 남긴다', async () => {

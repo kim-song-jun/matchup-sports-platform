@@ -155,12 +155,16 @@ export async function loadSixTeamResults(
 export const sixTeamSourceVersion = (rows: SixTeamResult[]) =>
   createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 
-/** Called inside official-result transactions and manual selection, under the same competition lock. */
+/**
+ * Called inside official-result transactions and manual selection, under the same competition lock.
+ * Returns the semifinal and final fixtures it recomputed (empty when nothing was recomputed), whether or not
+ * their teams changed.
+ */
 export async function syncSixTeamBracket(
   tx: Prisma.TransactionClient,
   tournamentId: string,
   excludedFixtureId?: string
-) {
+): Promise<string[]> {
   const lock = await tx.$queryRaw<
     Array<{ acquired: boolean }>
   >`SELECT pg_try_advisory_xact_lock(hashtextextended(${`league-fixture-generation:${tournamentId}`}, 0)) AS acquired`;
@@ -182,7 +186,7 @@ export async function syncSixTeamBracket(
         message:
           '6강 진행 정보가 올바르지 않아요. 운영자가 대진을 확인해 주세요.',
       });
-    return;
+    return [];
   }
   const results = await loadSixTeamResults(tx, tournamentId, state);
   // Voiding happens before the official pointer swap; treat that source as unavailable now.
@@ -199,7 +203,7 @@ export async function syncSixTeamBracket(
       where: { id: tournamentId },
       data: { sixTeamBracket: { ...state, needsReview: true } },
     });
-    return;
+    return [];
   }
   const ranked = rankSixTeamWinners(results.slice(0, 3), state.winners, resolveSixTeamDirectFinalOrder(tournament?.sixTeamDirectFinalOrder));
   const bye = state.manual ? state.bye : ranked.automaticBye;
@@ -282,4 +286,5 @@ export async function syncSixTeamBracket(
       },
     },
   });
+  return [state.rounds[3], state.rounds[4]];
 }

@@ -2292,6 +2292,15 @@ button:disabled {
   margin: 8px 4px 0;
 }
 
+/* 2년 광고 동의 확인 안내(?notice=marketing-reconfirm)로 열었을 때 맨 위 안내. 알림이 아니라 확인 요청이라 파란 정보 톤. */
+.tm-noti-reconfirm-banner {
+  margin-bottom: 12px;
+  padding: 16px;
+  border: 1px solid var(--tint-blue-border);
+  border-radius: var(--radius-container);
+  background: var(--blue50);
+}
+
 /* [대진표 12px 인라인 정리] 캡션(400)보다 한 단 강조가 필요하지만 3단계 라벨
    (tm-text-label, 13px)까지는 안 가는 짧은 굵은 보조 라벨(조 이름, "대진표 준비
    중" 같은 상태 타이틀)용. 크기·줄높이는 tm-text-caption과 동일하고 굵기·색만

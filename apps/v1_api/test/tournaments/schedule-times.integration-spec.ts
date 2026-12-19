@@ -3,10 +3,11 @@ import { AdminContextService } from '../../src/common/admin-context.service';
 import { ScheduleTimesService } from '../../src/tournaments/scheduling/schedule-times.service';
 import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '../fixtures/competition-config.fixture';
 import { seedSupportAdmin } from '../helpers/bracket-canvas-fixture';
+import { noopNotifications } from '../helpers/noop-notifications';
 
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'schedule-time@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
-const service = new ScheduleTimesService(prisma, new AdminContextService(prisma));
+const service = new ScheduleTimesService(prisma, new AdminContextService(prisma), noopNotifications);
 
 describe('대진 시간 목록 (PostgreSQL)', () => {
   beforeAll(async () => { await prisma.$connect(); await seedCompetitionConfigFixture(prisma, user); });

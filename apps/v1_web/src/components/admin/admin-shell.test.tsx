@@ -51,6 +51,10 @@ describe('AdminShell pending badges', () => {
 });
 
 describe('AdminShell nav', () => {
+  afterEach(() => {
+    pathnameState.current = '/admin';
+  });
+
   it('renders a reachable sidebar link to the monitoring hub (감시 4화면 통합, 2026-08-25)', () => {
     render(
       <AdminShell>
@@ -149,6 +153,42 @@ describe('AdminShell nav', () => {
       const link = within(group).getByRole('link', { name: '관리자' });
       expect(link).toHaveAttribute('href', '/admin/admins');
     }
+  });
+
+  it('keeps the 지표 item out of the nav unless canViewMetrics is set (support 는 지표를 볼 수 없다)', () => {
+    render(
+      <AdminShell canViewMetrics={false}>
+        <div>content</div>
+      </AdminShell>,
+    );
+    expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
+  });
+
+  it('places the 지표 item in the 운영 group, ahead of 모니터링, when canViewMetrics is true', () => {
+    render(
+      <AdminShell canViewMetrics>
+        <div>content</div>
+      </AdminShell>,
+    );
+    const opsGroups = screen.getAllByRole('group', { name: '운영' });
+    expect(opsGroups.length).toBeGreaterThan(0);
+    for (const group of opsGroups) {
+      const links = Array.from(group.querySelectorAll('a'));
+      const names = links.map((link) => link.textContent?.trim());
+      expect(links[names.indexOf('지표')]).toHaveAttribute('href', '/admin/metrics');
+      expect(names.indexOf('지표')).toBeLessThan(names.indexOf('모니터링'));
+    }
+  });
+
+  it('keeps the 지표 title in the mobile appbar when someone opens /admin/metrics without the menu item', () => {
+    pathnameState.current = '/admin/metrics';
+    render(
+      <AdminShell canViewMetrics={false}>
+        <div>content</div>
+      </AdminShell>,
+    );
+    expect(screen.getAllByText('지표').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: '지표' })).toBeNull();
   });
 
   // 살펴보는 화면과 누르면 사용자에게 즉시 영향이 가는 화면이 같은 무게로 붙어 있었다.

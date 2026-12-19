@@ -71,7 +71,9 @@ describe('member access durable grants and entity history against PostgreSQL', (
     expect(await prisma.v1NotificationPreference.findUnique({ where: { userId: targetId } })).toBeNull();
     expect(await notifications.preferences(user)).toMatchObject({ importantEnabled: true, activityEnabled: true, marketingEnabled: false });
     expect(await prisma.v1NotificationPreference.findUnique({ where: { userId: targetId } })).toBeNull();
-    const saved = await prisma.v1NotificationPreference.create({ data: { userId: targetId, marketingEnabled: true } });
+    const saved = await prisma.v1NotificationPreference.create({
+      data: { userId: targetId, marketingEnabled: true, marketingConsentedAt: new Date(), marketingConsentSource: 'settings' },
+    });
     expect(await notifications.preferences(user)).toMatchObject({ marketingEnabled: true, updatedAt: saved.updatedAt });
     expect(await prisma.v1NotificationPreference.findUnique({ where: { userId: targetId } })).toEqual(saved);
   });

@@ -3,6 +3,7 @@ import { V1CompetitionKind, type Prisma } from '@prisma/client';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
 import type { AdminContextService, V1TournamentManager } from '../../common/admin-context.service';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { captureCompetitionScheduleAfter, captureCompetitionScheduleBefore, type FixtureScheduleAnnouncer, type FixtureScheduleChange } from '../fixture-schedule-notice';
 import { findTournamentOnSurface, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
 import { loadGroupRankPreview, type GroupRankPreview } from './load-group-rank-preview';
 
@@ -98,6 +99,7 @@ export type FillDeps = {
     changes: readonly { slotId: string; registrationId: string | null }[],
   ) => Promise<unknown>;
   transactionOptions: { timeout: number; maxWait: number };
+  announce: FixtureScheduleAnnouncer;
 };
 
 export async function fillSlotsFromStandings(
@@ -108,13 +110,16 @@ export async function fillSlotsFromStandings(
 ) {
   const admin = await deps.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
   const tournament = await requireTournament(deps.prisma, tournamentId);
-  return deps.prisma.$transaction(async (tx) => {
+  const { result, notice } = await deps.prisma.$transaction(async (tx) => {
     await deps.lock(tx, { id: tournament.id, kind: tournament.kind ?? V1CompetitionKind.regular_tournament });
     // 잠금 안에서 다시 읽는다 — 미리보기를 본 뒤 결과가 바뀌었을 수 있다.
     const preview = await loadGroupRankPreview(tx, tournamentId);
     const plan = planFillFromStandings(preview, overrides);
+    let notice: FixtureScheduleChange | null = null;
     if (plan.writes.length > 0) {
+      const before = await captureCompetitionScheduleBefore(tx, tournamentId);
       await deps.assignBatch(tx, admin, plan.writes.map((write) => ({ slotId: write.slotId, registrationId: write.to })));
+      notice = { before, after: await captureCompetitionScheduleAfter(tx, tournamentId) };
     }
     await deps.adminContext.logAdminAction(
       admin,
@@ -130,6 +135,8 @@ export async function fillSlotsFromStandings(
       },
       tx,
     );
-    return { assignments: plan.assignments, skipped: plan.skipped };
+    return { result: { assignments: plan.assignments, skipped: plan.skipped }, notice };
   }, deps.transactionOptions);
+  if (notice !== null) deps.announce(tournamentId, notice.after, notice.before);
+  return result;
 }

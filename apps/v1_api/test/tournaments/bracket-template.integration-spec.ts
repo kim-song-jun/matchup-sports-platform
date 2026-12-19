@@ -12,6 +12,8 @@ import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '.
 import { seedBracketTournament, seedSupportAdmin } from '../helpers/bracket-canvas-fixture';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'bracket-template@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
@@ -90,7 +92,7 @@ describe('대진 템플릿 실행기 (PostgreSQL)', () => {
   it('기존 일정·경기장을 재입력 없이 읽고 번호·문구 수정과 비우기를 같은 경기 ID에 저장한다', async () => {
     const { tournamentId } = await seedBracketTournament(prisma, { label: 'display-metadata', format: 'knockout', teamCount: 0 });
     await templates.apply(user, tournamentId, { kind: 'knockout', size: 4, thirdPlace: true });
-    const bracket = new TournamentBracketService(prisma, new AdminContextService(prisma), games);
+    const bracket = new TournamentBracketService(prisma, new AdminContextService(prisma), games, noopNotifications);
     const rows = await liveFixtures(tournamentId);
     const target = rows.find(row => row.round === '결승')!;
     const field = await prisma.v1TournamentField.create({ data: { tournamentId, scopeKey: 'display-a', name: 'A구장' } });
@@ -118,8 +120,8 @@ describe('대진 템플릿 실행기 (PostgreSQL)', () => {
     const { tournamentId, registrationIds } = await seedBracketTournament(prisma, { label: 'display-bye', format: 'knockout', teamCount: 1 });
     await templates.apply(user, tournamentId, { kind: 'knockout', size: 12, thirdPlace: false });
     const context = new AdminContextService(prisma);
-    const bracket = new TournamentBracketService(prisma, context, games);
-    const slots = new TournamentSlotService(prisma, context, games);
+    const bracket = new TournamentBracketService(prisma, context, games, noopNotifications);
+    const slots = new TournamentSlotService(prisma, context, games, noopNotifications);
     const before = await bracket.getBracket(user, tournamentId);
     const bye = before.slots.find(row => row.kind === 'BYE')!;
     const quarter = before.fixtures.find(row => row.homeSlotId === bye.id)!;

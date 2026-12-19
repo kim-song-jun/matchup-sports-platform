@@ -10,6 +10,7 @@ import { TournamentOperationsStaffService } from '../../src/tournament-operation
 import { TournamentStaffService } from '../../src/tournaments/staff/tournament-staff.service';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 import type { ListTournamentOperationsQueryDto } from '../../src/tournament-operations/board/dto/list-operations-query.dto';
+import { noopNotifications } from '../helpers/noop-notifications';
 
 /**
  * **운영 콘솔 목록이 정규 리그를 보여준다 (real DB, Task 165 BE-2).**
@@ -327,7 +328,7 @@ describe('운영 콘솔 목록 — 정규 리그', () => {
       const transactional = new Proxy(tx, { get: (target, key) => key === '$transaction'
         ? async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) : Reflect.get(target, key) }) as unknown as PrismaService;
       const access = new TournamentStaffAccessService(transactional);
-      const fields = new TournamentOperationsFieldsService(transactional, access, new OperationAuditWriterService());
+      const fields = new TournamentOperationsFieldsService(transactional, access, new OperationAuditWriterService(), noopNotifications);
       await expect(fields.importFixturePlaces(ids.adminUser, ids.league, { requestId: 'integration-field-import' })).resolves.toEqual({ addedCount: 0, existingCount: 2, updatedCount: 0 });
       const chosen = catalogue.find((field) => field.name === '등록 별도 구장')!;
       await fields.assignFixtureField(ids.adminUser, ids.league, matchId(1), { fieldId: chosen.id }, { requestId: 'integration-field-place-assign' });

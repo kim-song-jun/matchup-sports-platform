@@ -6,6 +6,7 @@ import { findTournamentOnSurface } from '../tournament-surface-lookup';
 import { assignSlotsBatchInTx } from './tournament-slot.service';
 import type { FinalistAssignmentDto } from './dto/finalist-assignment.dto';
 import type { V1TournamentMatchAdvancementEdge } from '@prisma/client';
+import { isScheduleCapture, scheduleCaptureRows, toldTeams } from '../../../test/helpers/fixture-schedule-store';
 
 jest.mock('./load-group-rank-preview', () => ({ loadGroupRankSources: jest.fn() }));
 jest.mock('../tournament-standings-source', () => ({ loadCanonicalStandingsSource: jest.fn() }));
@@ -38,13 +39,22 @@ function setup(sizes = [4, 4, 3, 3]) {
     v1TournamentMatchDetails: { findMany: jest.fn(async () => details) },
     v1TournamentMatchAdvancementEdge: { findMany: jest.fn(async () => edges) },
     v1TournamentSlot: { findMany: jest.fn(async () => []), create: jest.fn(async () => ({ id: `slot-${++nextSlot}` })), update: jest.fn(), findUniqueOrThrow: jest.fn() },
-    v1TeamMatch: { update: jest.fn(), count: jest.fn(async () => 1) },
+    v1TeamMatch: { update: jest.fn(), count: jest.fn(async () => 1),
+      findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => (isScheduleCapture(where) ? scheduleCaptureRows(scheduled, where) : [])) },
   };
+  // f0 is the fixture whose sides the assignment fills; f1 already has its opponents, keeps them, and is still reported as touched.
+  const scheduled: Record<string, unknown>[] = details.map((row, i) => ({ id: row.teamMatchId, tournamentId: 't', startAt: new Date('2026-12-10T10:00:00Z'),
+    hostTeamId: i === 1 ? 'team-p' : null, approvedApplicantTeamId: i === 1 ? 'team-q' : null }));
+  jest.mocked(assignSlotsBatchInTx).mockImplementation(async () => {
+    Object.assign(scheduled[0], { hostTeamId: 'team-x', approvedApplicantTeamId: 'team-y' });
+    return ['f0', 'f1'];
+  });
+  const announce = jest.fn();
   const adminContext = { getTournamentAdmin: jest.fn(), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })), logAdminAction: jest.fn() };
-  const deps = { prisma: { $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) }, adminContext, games: {} } as never;
+  const deps = { prisma: { $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) }, adminContext, games: {}, announce } as never;
   jest.mocked(findTournamentOnSurface).mockResolvedValue({ id: 't', format: 'group_knockout', status: 'in_progress' } as never);
   jest.mocked(loadGroupRankSources).mockResolvedValue(sources);
-  return { tx, deps, details, sources, adminContext, read: () => loadFinalistPreview(tx as never, 't') };
+  return { tx, deps, details, sources, adminContext, announce, read: () => loadFinalistPreview(tx as never, 't') };
 }
 const inputFor = (preview: Awaited<ReturnType<typeof loadFinalistPreview>>): FinalistAssignmentDto => ({
   version: preview.version, reason: '운영자 확인', assignments: preview.targets.map((target, index) => ({ fixtureId: target.fixtureId, side: target.side, registrationId: preview.groups[Math.floor(index / 2)].teams[index % 2].registrationId })),
@@ -124,6 +134,18 @@ describe('공통 결선 배정', () => {
     expect(result.assignments.map((row) => row.registrationId)).toEqual(inputFor(preview).assignments.map((row) => row.registrationId));
     expect(adminContext.logAdminAction).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: 'tournament.bracket.assign_finalists', reason: '운영자 확인', beforeJson: { targets: preview.targets } }), tx);
     expect(tx.v1TournamentStanding.findMany).toHaveBeenCalled();
+  });
+  it('배정으로 상대가 정해진 경기의 두 팀에게만 알린다 — 상대가 그대로인 경기의 팀은 받지 않고, 거절된 배정은 알리지 않는다', async () => {
+    const { deps, announce, read } = setup(); const preview = await read();
+    await applyFinalistAssignment(deps, user, 't', inputFor(preview));
+    expect(announce).toHaveBeenCalledTimes(1);
+    const [competitionId, after, before] = announce.mock.calls[0];
+    expect(competitionId).toBe('t');
+    expect(toldTeams({ after, before })).toEqual(['team-x', 'team-y']);
+
+    announce.mockClear();
+    await expect(applyFinalistAssignment(deps, user, 't', { ...inputFor(preview), version: 'stale' })).rejects.toThrow('바뀌었어요');
+    expect(announce).not.toHaveBeenCalled();
   });
   it('활성 관리자 읽기/쓰기 검증 실패 시 데이터에 접근하지 않는다', async () => {
     const { deps, adminContext, tx } = setup();

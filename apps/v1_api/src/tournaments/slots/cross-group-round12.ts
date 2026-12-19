@@ -6,6 +6,7 @@ import type { AdminContextService } from '../../common/admin-context.service';
 import type { PrismaService } from '../../prisma/prisma.service';
 import type { GamesService } from '../../games/games.service';
 import { loadStageTieBreakOrders, resolvedOrderForStage } from '../competition-config/stage-tie-break-order';
+import { captureFixtureScheduleAfter, captureFixtureScheduleBefore, type FixtureScheduleAnnouncer } from '../fixture-schedule-notice';
 import { findTournamentOnSurface, TOURNAMENT_KINDS } from '../tournament-surface-lookup';
 import { loadCanonicalStandingsSource } from '../tournament-standings-source';
 import { loadGroupRankSources } from './load-group-rank-preview';
@@ -134,10 +135,10 @@ async function loadPreview(tx: Tx, tournamentId: string): Promise<CrossGroupPrev
   return { version, tieBreakOrder, teams, ranks, targets };
 }
 
-type Dependencies = { prisma: PrismaService; adminContext: AdminContextService; games: GamesService };
+type Dependencies = { prisma: PrismaService; adminContext: AdminContextService; games: GamesService; announce: FixtureScheduleAnnouncer };
 const options = { timeout: 45_000, maxWait: 5_000 } as const;
 
-export async function previewCrossGroupRound12(deps: Dependencies, user: V1AuthUser, tournamentId: string) {
+export async function previewCrossGroupRound12(deps: Omit<Dependencies, 'announce'>, user: V1AuthUser, tournamentId: string) {
   await deps.adminContext.getTournamentAdmin(user.id, { tournamentId });
   return deps.prisma.$transaction(async (tx) => {
     // 공식 결과와 같은 잠금 순서로 읽어 한 시점의 순위·대진을 표시한다.
@@ -149,7 +150,7 @@ export async function previewCrossGroupRound12(deps: Dependencies, user: V1AuthU
 export async function applyCrossGroupRound12(deps: Dependencies, user: V1AuthUser, tournamentId: string,
   input: CrossGroupSelection & { version: string; reason: string }) {
   const admin = await deps.adminContext.getTournamentMutationAdmin(user.id, { tournamentId });
-  return deps.prisma.$transaction(async (tx) => {
+  const { result, scheduleBefore, scheduleAfter } = await deps.prisma.$transaction(async (tx) => {
     await loadCanonicalStandingsSource(tx, tournamentId);
     const preview = await loadPreview(tx, tournamentId);
     if (preview.version !== input.version) throw new ConflictException({ code: 'ROUND12_PREVIEW_STALE', message: '결과나 대진이 바뀌었어요. 다시 계산하고 확인해 주세요.' });
@@ -174,6 +175,7 @@ export async function applyCrossGroupRound12(deps: Dependencies, user: V1AuthUse
       await tx.v1TournamentGroupTeam.updateMany({ where: { groupId: byeGroupId, isBye: true, sortOrder: -100 - move.newOrder }, data: { sortOrder: move.newOrder } });
       await tx.v1TournamentByeSlot.updateMany({ where: { groupId: byeGroupId, sortOrder: -100 - move.newOrder }, data: { sortOrder: move.newOrder } });
     }
+    const scheduleBefore = await captureFixtureScheduleBefore(tx, preview.targets.map((target) => target.fixtureId));
     const changes = [];
     for (const [index, target] of preview.targets.entries()) {
       let slotId = target.slotId;
@@ -193,12 +195,14 @@ export async function applyCrossGroupRound12(deps: Dependencies, user: V1AuthUse
       }
       changes.push({ slotId, registrationId: input.assignments[index] });
     }
-    await assignSlotsBatchInTx(tx, { admin, adminContext: deps.adminContext, games: deps.games }, changes);
+    const affectedFixtureIds = await assignSlotsBatchInTx(tx, { admin, adminContext: deps.adminContext, games: deps.games }, changes);
     await deps.adminContext.logAdminAction(admin, { action: 'tournament.bracket.cross_group_round12',
       targetType: 'tournament', targetId: tournamentId, reason: input.reason,
       beforeJson: { assignments: preview.targets.map((target) => target.currentRegistrationId) },
       afterJson: { rankPicks: input.rankPicks, rankingOrder: input.rankingOrder, assignments: input.assignments, version: input.version },
     }, tx);
-    return { assignments: changes };
+    return { result: { assignments: changes }, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, affectedFixtureIds) };
   }, options);
+  deps.announce(tournamentId, scheduleAfter, scheduleBefore);
+  return result;
 }

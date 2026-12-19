@@ -163,7 +163,7 @@ describe('ConsoleResultReview', () => {
 
     await confirmResult();
 
-    expect(await screen.findByText(/5초 뒤 같은 A구장의/)).toHaveTextContent('한강 FC vs 서촌 SC로 넘어가요');
+    expect(await screen.findByText(/곧 같은 A구장의/)).toHaveTextContent('한강 FC vs 서촌 SC로 넘어가요');
     expect(mocks.push).not.toHaveBeenCalled();
     for (let second = 0; second < 5; second += 1) await act(async () => void vi.advanceTimersByTime(1000));
 
@@ -187,7 +187,7 @@ describe('ConsoleResultReview', () => {
     expect(await screen.findByText('2 : 1 공식 결과로 확정했어요.')).toBeInTheDocument();
     for (let second = 0; second < 10; second += 1) await act(async () => void vi.advanceTimersByTime(1000));
 
-    expect(screen.queryByText(/초 뒤/)).toBeNull();
+    expect(screen.queryByText(/곧 .*넘어가요/)).toBeNull();
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
@@ -203,7 +203,7 @@ describe('ConsoleResultReview', () => {
 
     await confirmResult();
 
-    expect(await screen.findByText(/5초 뒤 같은 A구장의/)).toHaveTextContent('새 팀 vs 다른 팀으로 넘어가요');
+    expect(await screen.findByText(/곧 같은 A구장의/)).toHaveTextContent('새 팀 vs 다른 팀으로 넘어가요');
     for (let second = 0; second < 5; second += 1) await act(async () => void vi.advanceTimersByTime(1000));
 
     expect(mocks.push).toHaveBeenCalledTimes(1);
@@ -218,7 +218,7 @@ describe('ConsoleResultReview', () => {
     expect(await screen.findByText('2 : 1 공식 결과로 확정했어요.')).toBeInTheDocument();
     for (let second = 0; second < 10; second += 1) await act(async () => void vi.advanceTimersByTime(1000));
 
-    expect(screen.queryByText(/초 뒤/)).toBeNull();
+    expect(screen.queryByText(/곧 .*넘어가요/)).toBeNull();
     expect(mocks.push).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: /다음 경기 · 한강 FC vs 서촌 SC/ })).toBeInTheDocument();
   });

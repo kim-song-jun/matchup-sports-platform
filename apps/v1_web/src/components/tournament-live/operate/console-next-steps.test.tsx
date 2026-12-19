@@ -107,7 +107,7 @@ describe('ConsoleNextSteps', () => {
           'href',
           '/admin/live/league-1/fixtures/m3/operate',
         );
-        expect(screen.queryByText(/초 뒤/)).toBeNull();
+        expect(screen.queryByText(/곧 .*넘어가요/)).toBeNull();
         expect(mocks.push).not.toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
@@ -222,7 +222,7 @@ describe('ConsoleNextSteps', () => {
     it('5초 세고 나서 같은 구장의 다음 경기 콘솔로 넘어간다', () => {
       renderSteps({ autoAdvance: true });
 
-      expect(screen.getByRole('status')).toHaveTextContent(`5초 뒤 같은 A구장의 ${NEXT_LABEL}로 넘어가요`);
+      expect(screen.getByRole('status')).toHaveTextContent(`곧 같은 A구장의 ${NEXT_LABEL}로 넘어가요`);
       tick(4);
       expect(mocks.push).not.toHaveBeenCalled();
       tick(1);
@@ -335,7 +335,7 @@ describe('ConsoleNextSteps', () => {
         tick(10);
 
         expect(screen.getByRole('status')).toHaveTextContent('다음 경기를 확인하고 있어요.');
-        expect(screen.queryByText(/초 뒤/)).toBeNull();
+        expect(screen.queryByText(/곧 .*넘어가요/)).toBeNull();
         expect(mocks.push).not.toHaveBeenCalled();
       });
 
@@ -372,7 +372,7 @@ describe('ConsoleNextSteps', () => {
         tick(10);
 
         expect(mocks.push).not.toHaveBeenCalled();
-        expect(screen.queryByText(/초 뒤/)).toBeNull();
+        expect(screen.queryByText(/곧 .*넘어가요/)).toBeNull();
         expect(screen.getByRole('link', { name: /다음 경기 · 새 팀 vs 다른 팀/ })).toBeInTheDocument();
       });
 

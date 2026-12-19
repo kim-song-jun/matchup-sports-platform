@@ -8,6 +8,7 @@ import { extractErrorMessage } from '@/lib/error-message';
 import { useV1AdminTournamentRegistrations } from '@/hooks/use-v1-api';
 import { AdminButton } from '@/components/admin';
 import type { V1AdminTournamentBracket } from '@/types/api';
+import { ChevronDown } from 'lucide-react';
 
 export function BracketWorkbookControl({ tournamentId, bracket, courts, canWrite, refresh, save }: {
   tournamentId: string; bracket: V1AdminTournamentBracket; courts: CourtChoice[]; canWrite: boolean;
@@ -55,8 +56,8 @@ export function BracketWorkbookControl({ tournamentId, bracket, courts, canWrite
     }
     setMessage(saved + '경기를 반영했어요.');
   }
-  return <details className="rounded-lg border p-3">
-    <summary className="cursor-pointer font-semibold">대진표 엑셀</summary>
+  return <details className="group rounded-xl border border-[var(--list-row-border)] bg-[var(--card-surface)] px-4 py-1">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-semibold [&::-webkit-details-marker]:hidden"><span>대진표 엑셀</span><ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" /></summary>
     <p className="my-2 tm-text-caption">경기 입력 시트에서 시간·구장·팀을, 진출 규칙 시트에서 선행 경기의 승자·패자 연결을 수정하세요.</p>
     <div className="flex flex-wrap gap-2">
       <AdminButton variant="secondary" disabled={busy} onClick={() => void run(download)}>엑셀 다운로드</AdminButton>
@@ -69,6 +70,6 @@ export function BracketWorkbookControl({ tournamentId, bracket, courts, canWrite
     {preview && <div className="mt-3"><ul>{preview.edits.map(edit => <li key={edit.fixtureId}>{edit.description}</li>)}</ul>
       <AdminButton disabled={busy} onClick={() => void run(apply)}>{preview.edits.length}경기 반영</AdminButton>
       <AdminButton variant="secondary" disabled={busy} onClick={() => setPreview(null)}>취소</AdminButton></div>}
-    <p role="status">{message}</p>
+    <p role="status" className="pb-3">{message}</p>
   </details>;
 }

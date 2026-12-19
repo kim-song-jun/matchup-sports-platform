@@ -765,11 +765,11 @@ export function ResultEditModal({
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-3">
               <div className="flex min-w-0 flex-col gap-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <label htmlFor={`${idPrefix}-home`} className="tm-text-label font-semibold text-[var(--text-strong)]">
+                  <label htmlFor={`${idPrefix}-home`} className="tm-text-label shrink-0 whitespace-nowrap font-semibold text-[var(--text-strong)]">
                     홈 점수
                   </label>
                   {homeSide?.displayNameSnapshot ? (
-                    <span className="truncate text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                    <span className="min-w-0 truncate text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                       {homeSide.displayNameSnapshot}
                     </span>
                   ) : null}
@@ -791,11 +791,11 @@ export function ResultEditModal({
               </span>
               <div className="flex min-w-0 flex-col gap-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <label htmlFor={`${idPrefix}-away`} className="tm-text-label font-semibold text-[var(--text-strong)]">
+                  <label htmlFor={`${idPrefix}-away`} className="tm-text-label shrink-0 whitespace-nowrap font-semibold text-[var(--text-strong)]">
                     원정 점수
                   </label>
                   {awaySide?.displayNameSnapshot ? (
-                    <span className="truncate text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
+                    <span className="min-w-0 truncate text-[length:var(--font-size-caption)] text-[var(--text-muted)]">
                       {awaySide.displayNameSnapshot}
                     </span>
                   ) : null}

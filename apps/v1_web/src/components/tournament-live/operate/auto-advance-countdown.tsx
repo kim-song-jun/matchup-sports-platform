@@ -78,7 +78,7 @@ export function AutoAdvanceCountdown({ target: initialTarget, onAdvance, onStop,
           {secondsLeft}
         </span>
         <p className="tm-text-label min-w-0 font-semibold leading-normal text-[var(--text-strong)]">
-          {AUTO_ADVANCE_SECONDS}초 뒤 {where} <b className="font-extrabold">{target.label}</b>
+          곧 {where} <b className="font-extrabold">{target.label}</b>
           {particle} 넘어가요
         </p>
       </div>

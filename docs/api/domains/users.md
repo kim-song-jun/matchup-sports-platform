@@ -114,9 +114,14 @@ PROFILE_COMPLETION_REQUIRED`와 `details.missingFields`, `details.next.route = "
 
 ### `GET/PATCH /me/settings`
 
-- 조회 응답은 `account`, `profile`, `notifications`, `marketingConsent`를 반환한다.
+- 조회 응답은 `account`, `profile`, `notifications`, `marketingConsent`, `alimtalk`를 반환한다.
   `marketingConsent`는 `{ marketingEnabled, consentedAt, source: 'signup'|'settings'|null, nextReconfirmDueAt }`다.
   `notifications.marketingEnabled`와 `marketingConsent.marketingEnabled`는 같은 값이고, 동의 기록 없이 켜져만 있던 옛 행은 `false`다.
+- 조회 응답의 `alimtalk`는 `{ available, maskedPhone, hasPushDevice }`다(수정 응답에는 없다).
+  - `available`: 카카오 알림톡이 이 회원에게 켜져 있다(서버 설정 `SOLAPI_KAKAO_*` 가 모두 있고, alpha 허용 목록이 있으면 회원 번호가 그 안에 있다). 꺼져 있으면 나머지도 중립값(`null`·`false`)이고 DB 를 더 조회하지 않는다.
+  - `maskedPhone`: 인증된 번호를 가린 `010-****-1234`. 번호가 없거나 인증 전이거나 알림톡을 받을 수 없는 계정(정지·탈퇴 대기·삭제)이면 `null`.
+  - `hasPushDevice`: 웹 푸시 구독이나 이 환경의 회수되지 않은 앱 기기가 하나라도 있다.
+  - 화면은 세 조건(`available`, `maskedPhone` 있음, `hasPushDevice` 없음)이 모두 맞을 때만 알림 설정에 알림톡 안내를 보인다. 설정·알림 규칙은 `docs/ops/kakao-alimtalk.md`.
 - `UpdateSettingsDto.notifications`의 선택 boolean 필드: `activityEnabled`, `matchEnabled`, `teamEnabled`, `teamMatchEnabled`, `chatEnabled`, `noticeEnabled`.
   `marketingEnabled`는 받지 않는다(400) — 아래 `PUT /me/marketing-consent`로만 바꾼다.
 - 사용자 화면의 경기·대회 스위치는 `matchEnabled`, `teamMatchEnabled`, `activityEnabled`를 함께 갱신한다.

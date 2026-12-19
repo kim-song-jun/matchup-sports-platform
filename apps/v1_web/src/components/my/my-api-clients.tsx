@@ -11,7 +11,7 @@ import { useShellOverride } from '@/components/v1-ui/shell-override';
 import { AppBackLink } from '@/components/v1-ui/app-back-link';
 import { useBackOrigin } from '@/components/v1-ui/use-back-origin';
 import { AlertTriangleIcon, ChevronLeftIcon, ChevronRightIcon, InfoCircleIcon } from '@/components/v1-ui/icons';
-import { Card, DatePickerTextInput, ListItem } from '@/components/v1-ui/primitives';
+import { AlertBanner, Card, DatePickerTextInput, ListItem } from '@/components/v1-ui/primitives';
 import { InfoDisclosure } from '@/components/v1-ui/info-disclosure';
 import { useToast } from '@/components/v1-ui/toast';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
@@ -1486,6 +1486,9 @@ export function NotificationSettingsPageClient() {
   const notifications = settings.data?.notifications;
   const deviceSubscribed = recoveredNativeSubscription ?? pushRegistration.isSubscribed;
   const pushBlocked = pushRegistration.permission === 'denied' && !deviceSubscribed;
+  // The server says no push channel exists for the account; a device switched on in this session counts too.
+  const alimtalk = settings.data.alimtalk;
+  const alimtalkPhone = alimtalk.available && !alimtalk.hasPushDevice && !deviceSubscribed ? alimtalk.maskedPhone : null;
 
   const togglePush = async () => {
     setPushError(null);
@@ -1652,6 +1655,14 @@ export function NotificationSettingsPageClient() {
               <div className="tm-text-caption" style={{ marginTop: 4 }} role="status">{pushError}</div>
             </Card>
           ) : null}
+          {alimtalkPhone !== null ? (
+            <div style={{ marginTop: 8 }}>
+              <AlertBanner
+                tone="info"
+                message={`푸시를 받을 기기가 없을 때는 경기 전날 안내와 일정 변경을 인증한 번호(${alimtalkPhone})의 카카오톡 알림톡으로 대신 보내 드려요.`}
+              />
+            </div>
+          ) : null}
           <section style={{ marginTop: 16 }}>
             <div className="tm-my-section-label">받을 알림</div>
             {toggleError ? (
@@ -1696,6 +1707,11 @@ export function NotificationSettingsPageClient() {
             {deviceSubscribed ? (
               <div className="tm-text-caption tm-my-settings-footnote">
                 여기서 끈 종류는 알림함과 푸시 알림 모두에서 빠져요.
+              </div>
+            ) : null}
+            {alimtalkPhone !== null ? (
+              <div className="tm-text-caption tm-my-settings-footnote">
+                「경기·대회」를 끄면 카카오톡 알림톡도 오지 않아요.
               </div>
             ) : null}
           </section>

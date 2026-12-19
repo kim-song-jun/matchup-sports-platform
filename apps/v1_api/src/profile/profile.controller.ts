@@ -16,6 +16,7 @@ import { OptionalV1AuthGuard } from '../auth/optional-v1-auth.guard';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
 import type { V1AuthUser } from '../auth/v1-auth-user';
 import { V1SessionLogoutInterceptor } from '../auth/v1-session.interceptor';
+import { AlimtalkSettingsService } from '../notifications/alimtalk/alimtalk-settings.service';
 import {
   UpdateMyPreferencesDto,
   UpdateMyRecordConsentDto,
@@ -35,6 +36,7 @@ export class ProfileController {
     private readonly profileService: ProfileService,
     private readonly appleTokens: AppleTokenService,
     private readonly kakaoUnlink: KakaoUnlinkService,
+    private readonly alimtalkSettings: AlimtalkSettingsService,
   ) {}
 
   @Get('me/profile')
@@ -63,8 +65,9 @@ export class ProfileController {
 
   @Get('me/settings')
   @UseGuards(V1AuthGuard)
-  settings(@CurrentUser() user: V1AuthUser) {
-    return this.profileService.settings(user);
+  async settings(@CurrentUser() user: V1AuthUser) {
+    const [settings, alimtalk] = await Promise.all([this.profileService.settings(user), this.alimtalkSettings.forUser(user.id)]);
+    return { ...settings, alimtalk };
   }
 
   @Patch('me/settings')

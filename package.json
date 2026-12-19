@@ -10,6 +10,7 @@
     "qa:production-deploy-security": "node scripts/qa/check-production-deploy-security.mjs",
     "qa:compose-service-parity": "node scripts/qa/check-compose-service-parity.mjs",
     "qa:compose-db-dependency": "node scripts/qa/check-compose-db-dependency.mjs",
+    "qa:compose-alimtalk-allowlist": "node scripts/qa/check-compose-alimtalk-allowlist.mjs",
     "qa:compose-stop-grace": "node scripts/qa/check-compose-stop-grace.mjs",
     "qa:web-memory-floor": "node scripts/qa/check-web-memory-floor.mjs",
     "qa:alpha-seed-runtime": "node scripts/qa/check-alpha-seed-runtime.mjs",

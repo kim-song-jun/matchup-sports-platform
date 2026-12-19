@@ -12,3 +12,8 @@ export const OverlayScopeContext = createContext<string | undefined>(undefined);
 export function useOverlayScopeClass(): string {
   return useContext(OverlayScopeContext) ?? '';
 }
+
+/** Appends the host's scope class only when there is one, so the class list never ends in whitespace. */
+export function withOverlayScope(base: string, scopeClass: string): string {
+  return scopeClass ? `${base} ${scopeClass}` : base;
+}

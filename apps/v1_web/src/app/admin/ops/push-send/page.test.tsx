@@ -152,11 +152,10 @@ describe('campaign board lanes', () => {
     expect(await lane('예약됨').findByText('예약 공지')).toBeInTheDocument();
     expect(lane('예약됨').getByText('발송중 공지')).toBeInTheDocument();
     expect(await lane('발송됨').findByText('발송완료 공지')).toBeInTheDocument();
-    expect(lane('발송됨').getByText('[샘플] 경기 안내')).toBeInTheDocument();
 
     // Nothing leaks across lanes — a rejected send is in none of the four until the last lane is switched.
-    const titles = ['초안 공지', '승인대기 공지', '예약 공지', '발송중 공지', '발송완료 공지', '[샘플] 경기 안내'];
-    const expected = { 초안: ['초안 공지'], '승인 대기': ['승인대기 공지'], 예약됨: ['예약 공지', '발송중 공지'], 발송됨: ['발송완료 공지', '[샘플] 경기 안내'] };
+    const titles = ['초안 공지', '승인대기 공지', '예약 공지', '발송중 공지', '발송완료 공지'];
+    const expected = { 초안: ['초안 공지'], '승인 대기': ['승인대기 공지'], 예약됨: ['예약 공지', '발송중 공지'], 발송됨: ['발송완료 공지'] };
     for (const [name, mine] of Object.entries(expected)) {
       for (const title of titles.filter((candidate) => !mine.includes(candidate))) {
         expect(lane(name).queryByText(title), `${title} must not be in ${name}`).toBeNull();
@@ -171,7 +170,7 @@ describe('campaign board lanes', () => {
 
     expect(await lane('예약됨').findByText('12/20 (일) 09:00 · 야간이라 미룸')).toBeInTheDocument();
     expect(await lane('발송됨').findByText('200건 · 열람 150명 · 읽음 170명')).toBeInTheDocument();
-    expect(lane('발송됨').getByText('40건 · 열람 — · 읽음 —')).toBeInTheDocument();
+    expect(lane('발송됨').getByText('40건 · 열람 기록 없음')).toBeInTheDocument();
   });
 
   it('shows opened and read as separate figures in the result of a sent campaign', async () => {
@@ -227,6 +226,46 @@ describe('campaign board lanes', () => {
     await user.click(await lane('승인 대기').findByRole('button', { name: '더 보기' }));
     const lastCard = (await lane('승인 대기').findByText('대기 공지 21')).closest('li') as HTMLElement;
     await waitFor(() => expect(within(lastCard).getByText('내 승인 필요')).toBeInTheDocument());
+  });
+
+  describe('the sent lane', () => {
+    const recent = campaign({ id: 'c-recent', status: 'sent', title: '이번 주 발송', sentAt: at('2026-12-18T10:00:00').toISOString(), recipients: 200, opened: 150, read: 170 });
+    const old = campaign({ id: 'c-old-sent', status: 'sent', title: '지난달 발송', sentAt: at('2026-11-20T10:00:00').toISOString(), recipients: 90, opened: 10, read: 12 });
+
+    it('lists only the last 7 days under the 7-day count, and keeps older sends — old-style ones included — behind one button', async () => {
+      useBackend({ summary: { sentLast7Days: 1 }, lists: { sent: [recent, old, adminPushCampaignLegacyFixture] } });
+      const user = renderPage();
+
+      expect(await lane('발송됨').findByText('이번 주 발송')).toBeInTheDocument();
+      expect(lane('발송됨').getByText('최근 7일 1건')).toBeInTheDocument();
+      expect(lane('발송됨').queryByText('지난달 발송')).toBeNull();
+      expect(lane('발송됨').queryByText('[샘플] 경기 안내')).toBeNull();
+
+      await user.click(lane('발송됨').getByRole('button', { name: '이전 발송 보기' }));
+      expect(await lane('발송됨').findByText('지난달 발송')).toBeInTheDocument();
+      expect(lane('발송됨').getByText('[샘플] 경기 안내')).toBeInTheDocument();
+      expect(lane('발송됨').getByText('이전 방식 발송')).toBeInTheDocument();
+      await user.click(lane('발송됨').getByRole('button', { name: '이전 발송 접기' }));
+      expect(lane('발송됨').queryByText('지난달 발송')).toBeNull();
+    });
+
+    it('says there is nothing in the last 7 days when only older sends exist, and still reaches them', async () => {
+      useBackend({ summary: { sentLast7Days: 0 }, lists: { sent: [adminPushCampaignLegacyFixture] } });
+      const user = renderPage();
+
+      expect(await lane('발송됨').findByText('최근 7일 발송이 없어요')).toBeInTheDocument();
+      expect(lane('발송됨').getByText('최근 7일 0건')).toBeInTheDocument();
+      await user.click(lane('발송됨').getByRole('button', { name: '이전 발송 보기' }));
+      expect(await lane('발송됨').findByText('[샘플] 경기 안내')).toBeInTheDocument();
+    });
+
+    it('says an old-style send has no open record instead of showing dashes', async () => {
+      useBackend({ lists: { sent: [adminPushCampaignLegacyFixture] } });
+      const user = renderPage();
+      await user.click(await lane('발송됨').findByRole('button', { name: '이전 발송 보기' }));
+
+      expect(await lane('발송됨').findByText('2건 · 열람 기록 없음')).toBeInTheDocument();
+    });
   });
 
   it('hides the compose button from support, who can still read the board', async () => {
@@ -468,6 +507,85 @@ describe('approving', () => {
   });
 });
 
+describe('a one-person draft and the expected recipients of a draft', () => {
+  const single = detailOf({
+    id: 'c-single', status: 'draft', version: 1, title: '개별 안내', target: 'user', targetUserId: 'user-9', targetUserName: '민수', estimatedRecipients: 1,
+    viewer: viewerFlags({ canEdit: true, canSubmit: true }),
+  });
+  const singleItem = campaign({ id: 'c-single', status: 'draft', title: '개별 안내', target: 'user', targetUserId: 'user-9', targetUserName: '민수', estimatedRecipients: 1 });
+
+  async function openSingle(user: ReturnType<typeof userEvent.setup>) {
+    await user.click((await lane('초안').findByText('개별 안내')).closest('button') as HTMLElement);
+    return within(await screen.findByRole('dialog', { name: '발송 상세' }));
+  }
+
+  it('is sent with 보내기 after a confirmation that names the member — it is never offered as an approval request', async () => {
+    const seen = useBackend({ lists: { draft: [singleItem] }, details: [single] });
+    const user = renderPage();
+    const panel = await openSingle(user);
+
+    expect(await panel.findByText('민수님 1명')).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: '승인 요청' })).toBeNull();
+    await user.click(panel.getByRole('button', { name: '보내기' }));
+    const confirm = within(await screen.findByRole('dialog', { name: '민수님에게 보낼까요?' }));
+    expect(confirm.getByText(/승인 없이 1명에게 보내요/)).toBeInTheDocument();
+    expect(confirm.getByText(/10분 안에 같은 내용을 같은 사람에게 또 보내면 한 번만 보내요/)).toBeInTheDocument();
+    await user.click(confirm.getByRole('button', { name: '보내기' }));
+
+    await waitFor(() => expect(seen.submit).toEqual([{ expectedVersion: 1 }]));
+    expect(await screen.findByText('보냈어요.')).toBeInTheDocument();
+  });
+
+  it('tells the operator a repeat within ten minutes was not sent again', async () => {
+    useBackend({ lists: { draft: [singleItem] }, details: [single], submitReply: () => ({ ...single, status: 'cancelled', replayed: true }) });
+    const user = renderPage();
+    const panel = await openSingle(user);
+    await user.click(await panel.findByRole('button', { name: '보내기' }));
+    await user.click(within(await screen.findByRole('dialog', { name: '민수님에게 보낼까요?' })).getByRole('button', { name: '보내기' }));
+
+    expect(await screen.findByText('10분 안에 같은 내용을 이미 보냈어요. 새로 보내지 않았어요.')).toBeInTheDocument();
+  });
+
+  it('reopens for editing with the saved member name, and the confirmation names that member', async () => {
+    useBackend({ lists: { draft: [singleItem] }, details: [single] });
+    const user = renderPage();
+    const panel = await openSingle(user);
+    await user.click(await panel.findByRole('button', { name: '고치기' }));
+
+    const composer = within(await screen.findByRole('dialog', { name: '발송 고치기' }));
+    expect(composer.getByText('민수')).toBeInTheDocument();
+    expect(composer.queryByText('선택한 회원')).toBeNull();
+    await user.click(composer.getByRole('button', { name: '보내기' }));
+    expect(await screen.findByRole('dialog', { name: '민수님에게 보낼까요?' })).toBeInTheDocument();
+  });
+
+  it('shows the stored estimate on a draft card and in its detail', async () => {
+    const draft = detailOf({ id: 'c-bulk', status: 'draft', title: '러닝 크루 모집', estimatedRecipients: 340, viewer: viewerFlags({ canEdit: true, canSubmit: true }) });
+    useBackend({
+      lists: { draft: [campaign({ id: 'c-bulk', status: 'draft', title: '러닝 크루 모집', estimatedRecipients: 340 })] },
+      details: [draft],
+      audienceReplies: [() => ok({ audience: 342, noticeOff: 2, recipients: 340 })],
+    });
+    const user = renderPage();
+
+    const card = (await lane('초안').findByText('러닝 크루 모집')).closest('button') as HTMLElement;
+    expect(within(card).getByText(/예상 340명/)).toBeInTheDocument();
+    await user.click(card);
+    const panel = within(await screen.findByRole('dialog', { name: '발송 상세' }));
+    expect(await panel.findByText('340명')).toBeInTheDocument();
+  });
+
+  it('counts a draft saved before estimates were stored when its detail opens, instead of showing a dash', async () => {
+    const draft = detailOf({ id: 'c-old', status: 'draft', title: '예전 초안', estimatedRecipients: null, viewer: viewerFlags({ canEdit: true, canSubmit: true }) });
+    useBackend({ lists: { draft: [campaign({ id: 'c-old', status: 'draft', title: '예전 초안', estimatedRecipients: null })] }, details: [draft] });
+    const user = renderPage();
+    await user.click((await lane('초안').findByText('예전 초안')).closest('button') as HTMLElement);
+    const panel = within(await screen.findByRole('dialog', { name: '발송 상세' }));
+
+    expect(await panel.findByText('22명')).toBeInTheDocument();
+  });
+});
+
 describe('composing', () => {
   async function openComposer(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByRole('button', { name: /새 발송/ }));
@@ -485,6 +603,34 @@ describe('composing', () => {
     await user.selectOptions(composer.getByRole('combobox', { name: '조건 추가' }), 'gender');
     await user.click(composer.getByRole('radio', { name: '여성' }));
     await waitFor(() => expect(seen.preview.at(-1)).toEqual({ target: 'broadcast', gender: 'female' }));
+  });
+
+  it('folds each chosen condition into one chip and opens only the editor of the chip being changed', async () => {
+    const seen = useBackend();
+    const user = renderPage();
+    const composer = await openComposer(user);
+    const conditions = () => within(composer.getByRole('list', { name: '고른 조건' }));
+
+    await user.selectOptions(composer.getByRole('combobox', { name: '조건 추가' }), 'sports');
+    await user.click(composer.getByPlaceholderText('종목 검색해서 추가'));
+    await user.click(await screen.findByRole('option', { name: '축구' }));
+    await user.selectOptions(composer.getByRole('combobox', { name: '조건 추가' }), 'lastLogin');
+    await user.selectOptions(composer.getByRole('combobox', { name: '마지막 접속 조건' }), 'inactive_over:30');
+
+    expect(conditions().getByRole('button', { name: '종목 조건 고치기: 축구' })).toBeInTheDocument();
+    expect(conditions().getByRole('button', { name: '마지막 접속 조건 고치기: 30일 넘게 미접속' })).toBeInTheDocument();
+    // Folded: the sports search is gone while the last editor opened (마지막 접속) is the one showing.
+    expect(composer.queryByPlaceholderText('종목 검색해서 추가')).toBeNull();
+    expect(composer.getByRole('combobox', { name: '마지막 접속 조건' })).toBeInTheDocument();
+
+    await user.click(conditions().getByRole('button', { name: '종목 조건 고치기: 축구' }));
+    expect(composer.queryByRole('combobox', { name: '마지막 접속 조건' })).toBeNull();
+    expect(composer.getByPlaceholderText('종목 검색해서 추가')).toBeInTheDocument();
+
+    await waitFor(() => expect(seen.preview.at(-1)).toEqual({ target: 'broadcast', sportIds: ['s1'], lastLoginRule: 'inactive_over', lastLoginDays: 30 }));
+    await user.click(conditions().getByRole('button', { name: '종목 조건 빼기' }));
+    expect(conditions().queryByRole('button', { name: /종목 조건 고치기/ })).toBeNull();
+    await waitFor(() => expect(seen.preview.at(-1)).toEqual({ target: 'broadcast', lastLoginRule: 'inactive_over', lastLoginDays: 30 }));
   });
 
   it('previews an ad inside the fixed frame and refuses to request it at night', async () => {

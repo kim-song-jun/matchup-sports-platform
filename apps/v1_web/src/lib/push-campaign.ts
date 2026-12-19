@@ -54,6 +54,9 @@ export function isAdEventLinkShape(link: string): boolean {
   return AD_EVENT_PATH.test(link);
 }
 
+/** The sent lane's window: the lane count and the cards shown by default both cover exactly this span. */
+export const SENT_WINDOW_MS = 7 * DAY_MS;
+
 // ── Board lanes ──────────────────────────────────────────────────────────
 export type BoardLaneKey = 'draft' | 'pending' | 'scheduled' | 'done';
 
@@ -108,6 +111,18 @@ export function sendPlanText(item: Pick<PushCampaignItem, 'urgent' | 'requestedS
   return '바로 보내요.';
 }
 
+/** Confirmation copy for a one-person send (no approval step), shared by the composer and a draft's detail. */
+export function singleSendConfirmText(item: Pick<PushCampaignItem, 'urgent' | 'requestedSendAt'>, now: Date): string {
+  const intro = item.urgent
+    ? '긴급 공지라서 승인 없이 1명에게 보내요. 사유와 함께 기록이 남고, 다른 owner·ops 에게도 알려요.'
+    : '승인 없이 1명에게 보내요.';
+  return `${intro} ${sendPlanText(item, now)} 10분 안에 같은 내용을 같은 사람에게 또 보내면 한 번만 보내요.`;
+}
+
+export function singleSendTitle(recipient: string | null): string {
+  return `${recipient ?? '선택한 회원'}님에게 보낼까요?`;
+}
+
 export interface AudienceNames {
   sports: ReadonlyMap<string, string>;
   regions: ReadonlyMap<string, string>;
@@ -134,11 +149,11 @@ function joinedLabel(from: string | null, to: string | null): string | null {
 
 /** "전체 회원 · 축구·풋살 · 서울 · 30일 넘게 미접속" — the recipients in one line. */
 export function describeAudience(
-  item: AudienceFields & { competitionTitle?: string | null },
+  item: AudienceFields & { competitionTitle?: string | null; targetUserName?: string | null },
   names: AudienceNames,
 ): string {
   const parts: string[] = [];
-  if (item.target === 'user') return '특정 회원 1명';
+  if (item.target === 'user') return item.targetUserName ? `${item.targetUserName}님 1명` : '특정 회원 1명';
   parts.push(item.target === 'competition' ? `${item.competitionTitle ?? '대회·리그'} 참가팀` : '전체 회원');
   if (item.isAdvertisement) parts.push('광고 수신 동의 회원');
   if (item.gender) parts.push(item.gender === 'male' ? '남성' : '여성');
@@ -150,8 +165,9 @@ export function describeAudience(
   return parts.join(' · ');
 }
 
-/** "열람 174명 · 읽음 190명"; a count the server does not have yet shows as "—". */
+/** "열람 174명 · 읽음 190명"; a send the server never tracked (both null) is "열람 기록 없음", not zero. */
 export function engagementLabel(opened: number | null, read: number | null): string {
+  if (opened === null && read === null) return '열람 기록 없음';
   const people = (count: number | null) => (count === null ? '—' : `${count.toLocaleString()}명`);
   return `열람 ${people(opened)} · 읽음 ${people(read)}`;
 }
@@ -274,7 +290,7 @@ export function buildWritePayload(form: CampaignForm): PushCampaignWritePayload 
 
 type FormSource = Pick<
   PushCampaignItem,
-  'target' | 'targetUserId' | 'gender' | 'sportIds' | 'regionIds' | 'lastLoginRule' | 'lastLoginDays' | 'joinedFrom' | 'joinedTo' | 'isAdvertisement' | 'title' | 'requestedSendAt'
+  'target' | 'targetUserId' | 'targetUserName' | 'gender' | 'sportIds' | 'regionIds' | 'lastLoginRule' | 'lastLoginDays' | 'joinedFrom' | 'joinedTo' | 'isAdvertisement' | 'title' | 'requestedSendAt'
 > & {
   body: string | null;
   deepLink: string | null;
@@ -285,7 +301,7 @@ type FormSource = Pick<
 export function formFromCampaign(source: FormSource): CampaignForm {
   return {
     target: source.target,
-    user: source.targetUserId ? { id: source.targetUserId, label: '선택한 회원' } : null,
+    user: source.targetUserId ? { id: source.targetUserId, label: source.targetUserName ?? '선택한 회원' } : null,
     competition: source.competition ? { id: source.competition.id, label: source.competition.title } : null,
     gender: source.gender ?? '',
     sportIds: source.sportIds,

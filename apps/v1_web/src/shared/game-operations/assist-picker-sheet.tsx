@@ -232,8 +232,8 @@ export function AssistPickerSheet({
             ) : null}
             <div
               ref={listRef}
-              className={`grid min-h-0 flex-1 grid-cols-1 content-start gap-2 overflow-y-auto sm:grid-cols-2${
-                listOverflows ? ' [mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]' : ''
+              className={`grid min-h-0 flex-1 grid-cols-1 content-start gap-2 overflow-y-auto sm:grid-cols-2 ${
+                listOverflows ? '[mask-image:linear-gradient(to_bottom,black_calc(100%-24px),transparent)]' : ''
               }`}
               role="list"
             >

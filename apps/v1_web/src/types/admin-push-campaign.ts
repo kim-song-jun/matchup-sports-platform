@@ -32,6 +32,8 @@ export interface PushCampaignItem {
   urgent: boolean;
   target: V1AdminPushSendTarget;
   targetUserId: string | null;
+  /** Nickname (or display name) of the single recipient; null when the target is not one member or the member has no name. Never an email or phone. */
+  targetUserName: string | null;
   competitionId: string | null;
   gender: V1AdminPushGender | null;
   sportIds: string[];

@@ -27,6 +27,7 @@
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
+import { findGluedClassInterpolations } from './glued-class-interpolation.mjs';
 
 const violations = [];
 
@@ -295,6 +296,39 @@ function checkTsxArbitrarySpacing() {
   }
 }
 
+/* ── 6-b) className 템플릿에서 클래스 바로 뒤에 붙은 `${` ──────────────
+ * Tailwind 스캐너는 `md:justify-end${x}` 를 유효한 클래스로 줍지 못해 그 유틸리티의 CSS 가 생성되지
+ * 않는다. 런타임 문자열은 멀쩡해 보여서 코드 리뷰·테스트로는 안 잡힌다. 탐지 규칙은
+ * glued-class-interpolation.mjs 에 있고, 이 검사는 손으로 쓴 CSS 가 정의한 클래스(Tailwind 와 무관)를 제외한다.
+ * ────────────────────────────────────────────────────────────────── */
+function checkGluedClassInterpolation() {
+  const customClasses = new Set();
+  eachCssFile((f, css) => {
+    if (f.endsWith('.module.css')) return; // 모듈 CSS 는 해시되어 className 문자열에 직접 나오지 않는다
+    for (const m of css.matchAll(/\.([A-Za-z_][\w-]*)/g)) customClasses.add(m[1]);
+  });
+  let list;
+  try {
+    list = execSync('find src \\( -name "*.tsx" -o -name "*.ts" \\)', { encoding: 'utf8' });
+  } catch (e) {
+    violations.push(`[게이트 실행 실패] TSX 목록을 만들 수 없다 (${e.message}). 검사를 건너뛰지 않는다`);
+    return;
+  }
+  const files = list.split('\n').filter(Boolean);
+  if (!files.length) {
+    violations.push('[게이트 실행 실패] src 아래 TSX/TS 파일이 0개다 — 실행 위치나 경로가 바뀐 것으로 본다');
+    return;
+  }
+  for (const f of files) {
+    for (const hit of findGluedClassInterpolations(readFileSync(f, 'utf8'), { customClasses })) {
+      violations.push(
+        `[클래스 뒤 보간 붙음] ${f}:${hit.line}: ${hit.token}\${…} — Tailwind 가 클래스로 인식하지 못한다. ` +
+          '클래스와 `${` 사이에 공백을 둘 것',
+      );
+    }
+  }
+}
+
 /* ── 7) 글자 크기 하드코딩 — 새 유입만 막는다 ─────────────────────
  * 같은 12px 를 text-xs · text-[12px] · text-[length:var(--font-size-caption)] ·
  * .tm-text-caption 네 가지로 적고 있다(실측 1,541곳). 표기가 갈리면 스케일을
@@ -365,6 +399,7 @@ checkModalScrimBackground();
 checkSpacingGrid();
 checkRadiusLiteral();
 checkTsxArbitrarySpacing();
+checkGluedClassInterpolation();
 checkLiteralBaseline({
   label: '글자 크기 하드코딩',
   baselinePath: 'scripts/font-size-baseline.json',
@@ -518,5 +553,5 @@ if (violations.length) {
   process.exit(1);
 }
 console.log(
-  '✓ v1 패턴 검사 통과 (합니다체 0, 미정의 CSS 토큰 0, 무효 폰트 크기 클래스 0, 모달 스크림 배경 누락 0, 간격 격자 이탈 0(CSS+TSX 임의값), radius 리터럴 0(CSS), 글자 크기·TSX radius baseline 유지)',
+  '✓ v1 패턴 검사 통과 (합니다체 0, 미정의 CSS 토큰 0, 무효 폰트 크기 클래스 0, 모달 스크림 배경 누락 0, 간격 격자 이탈 0(CSS+TSX 임의값), 클래스 뒤 보간 붙음 0, radius 리터럴 0(CSS), 글자 크기·TSX radius baseline 유지)',
 );

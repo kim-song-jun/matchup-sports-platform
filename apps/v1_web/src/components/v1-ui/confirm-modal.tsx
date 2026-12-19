@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { waitForOverlayHistory } from '@/lib/overlay-history';
-import { useOverlayScopeClass } from './overlay-scope';
+import { useOverlayScopeClass, withOverlayScope } from './overlay-scope';
 import { useModalA11y } from './use-modal-a11y';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -224,7 +224,7 @@ export function ConfirmModal({
   return createPortal(
     /* Backdrop */
     <div
-      className={`fixed inset-0 flex items-end justify-center sm:items-center p-4${scopeClass ? ` ${scopeClass}` : ''}`}
+      className={withOverlayScope('fixed inset-0 flex items-end justify-center sm:items-center p-4', scopeClass)}
       style={{
         zIndex: topmost ? 'var(--z-top)' : 'var(--z-modal)',
         background: 'color-mix(in srgb, var(--static-ink) 45%, transparent)',

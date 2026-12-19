@@ -6,7 +6,7 @@ import { X } from 'lucide-react';
 import { useConfirm, type ConfirmOptions } from './confirm-modal';
 import { useModalA11y } from './use-modal-a11y';
 import { useOverlayHistory } from './use-overlay-history';
-import { useOverlayScopeClass } from './overlay-scope';
+import { useOverlayScopeClass, withOverlayScope } from './overlay-scope';
 import { useScrollEdges } from './use-scroll-edges';
 
 /** 바꾼 내용이 있는 시트를 닫으려 할 때 묻는 창 — 자체 「취소」 버튼을 가진 소비처도 같은 문구를 쓴다. */
@@ -67,7 +67,7 @@ export function SideSheet({ open, title, onClose, children, footer, dirty = fals
 
   const panel = (
     <div
-      className={`fixed inset-0 flex items-end justify-center md:items-stretch md:justify-end${scopeClass ? ` ${scopeClass}` : ''}`}
+      className={withOverlayScope('fixed inset-0 flex items-end justify-center md:items-stretch md:justify-end', scopeClass)}
       style={{ zIndex: 'var(--z-modal)', background: 'color-mix(in srgb, var(--static-ink) 45%, transparent)' }}
       onClick={onBackdropClick}
     >

@@ -83,14 +83,14 @@ export function AdminReasonConfirmDialog({
 
   return (
     <div
-      className={`tm-modal-scrim fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark-32)] backdrop-blur-[2px] p-4${closing ? ' is-closing' : ''}`}
+      className={`tm-modal-scrim fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim-dark-32)] backdrop-blur-[2px] p-4 ${closing ? 'is-closing' : ''}`}
       onClick={onBackdropClick}
     >
       <form
         ref={dialogRef}
         onSubmit={handleSubmit}
         noValidate
-        className={`tm-modal-panel w-full max-w-[440px] rounded-2xl bg-[var(--card-surface)] p-5 shadow-[var(--shadow-modal)]${closing ? ' is-closing' : ''}`}
+        className={`tm-modal-panel w-full max-w-[440px] rounded-2xl bg-[var(--card-surface)] p-5 shadow-[var(--shadow-modal)] ${closing ? 'is-closing' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

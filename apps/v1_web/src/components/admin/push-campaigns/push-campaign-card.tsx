@@ -56,7 +56,8 @@ function metaLine(item: PushCampaignListItem, names: AudienceNames, now: Date): 
   }
   const author = item.createdBy?.name ?? '운영자';
   const audience = describeAudience(item, names);
-  const expected = countLabel(item.estimatedRecipients);
+  // A one-person audience already reads "민수님 1명"; repeating it as an estimate adds nothing.
+  const expected = item.target === 'user' ? null : countLabel(item.estimatedRecipients);
   const parts: Array<string | null> = [];
   switch (item.status) {
     case 'draft':

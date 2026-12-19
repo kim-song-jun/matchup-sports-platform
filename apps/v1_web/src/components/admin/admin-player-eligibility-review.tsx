@@ -184,7 +184,7 @@ function PillRadio<T extends string>({
             <label
               key={option}
               htmlFor={id}
-              className={`tm-chip cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--blue500)]${selected ? ' tm-chip-active' : ''}`}
+              className={`tm-chip cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--blue500)] ${selected ? 'tm-chip-active' : ''}`}
             >
               <input
                 id={id}

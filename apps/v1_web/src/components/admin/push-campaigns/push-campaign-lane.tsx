@@ -1,9 +1,9 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useAdminPushCampaignList, type PushCampaignScope } from '@/hooks/use-admin-push-campaigns';
 import { extractErrorMessage } from '@/lib/error-message';
-import type { AudienceNames } from '@/lib/push-campaign';
+import { SENT_WINDOW_MS, type AudienceNames } from '@/lib/push-campaign';
 import type { PushCampaignListItem, PushCampaignStatus } from '@/types/admin-push-campaign';
 import { AdminButton } from '../admin-button';
 import { AdminInlineError } from '../admin-inline-error';
@@ -33,10 +33,37 @@ interface LaneSectionProps {
   onOpen: (item: PushCampaignListItem) => void;
 }
 
+function CardList({ items, selectedKey, approvalIds, now, names, onOpen }: Pick<LaneSectionProps, 'selectedKey' | 'approvalIds' | 'now' | 'names' | 'onOpen'> & { items: PushCampaignListItem[] }) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {items.map((item) => (
+        <PushCampaignCard
+          key={`${item.source}:${item.id}`}
+          item={item}
+          selected={selectedKey === `${item.source}:${item.id}`}
+          awaitingMyApproval={item.source === 'campaign' && approvalIds.has(item.id)}
+          now={now}
+          names={names}
+          onOpen={onOpen}
+        />
+      ))}
+    </ul>
+  );
+}
+
 function LaneSection({ status, scope, hideWhenEmpty = false, approvalIds, selectedKey, now, names, onOpen }: LaneSectionProps) {
   const query = useAdminPushCampaignList(status, scope);
+  const [showOlder, setShowOlder] = useState(false);
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   if (hideWhenEmpty && items.length === 0 && !query.isError) return null;
+
+  // The sent lane is titled "최근 7일", so only that window is listed by default; older sends sit behind one button.
+  const windowed = status === 'sent';
+  const cutoff = now.getTime() - SENT_WINDOW_MS;
+  const isRecent = (item: PushCampaignListItem) => item.sentAt !== null && Date.parse(item.sentAt) >= cutoff;
+  const recent = windowed ? items.filter(isRecent) : items;
+  const older = windowed ? items.filter((item) => !isRecent(item)) : [];
+  const cardProps = { selectedKey, approvalIds, now, names, onOpen };
 
   let body: ReactNode;
   if (query.isPending) {
@@ -47,29 +74,32 @@ function LaneSection({ status, scope, hideWhenEmpty = false, approvalIds, select
     body = <p className="py-4 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">{EMPTY_COPY[status]}</p>;
   } else {
     body = (
-      <ul className="flex flex-col gap-2">
-        {items.map((item) => (
-          <PushCampaignCard
-            key={`${item.source}:${item.id}`}
-            item={item}
-            selected={selectedKey === `${item.source}:${item.id}`}
-            awaitingMyApproval={item.source === 'campaign' && approvalIds.has(item.id)}
-            now={now}
-            names={names}
-            onOpen={onOpen}
-          />
-        ))}
-      </ul>
+      <>
+        {recent.length > 0 ? (
+          <CardList items={recent} {...cardProps} />
+        ) : (
+          <p className="py-4 text-center text-[length:var(--font-size-label)] text-[var(--text-muted)]">최근 7일 발송이 없어요</p>
+        )}
+        {older.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <AdminButton variant="secondary" size="sm" aria-expanded={showOlder} onClick={() => setShowOlder((open) => !open)} className="self-center">
+              {showOlder ? '이전 발송 접기' : '이전 발송 보기'}
+            </AdminButton>
+            {showOlder && <CardList items={older} {...cardProps} />}
+          </div>
+        )}
+      </>
     );
   }
 
+  const moreAvailable = query.hasNextPage && (older.length === 0 || showOlder);
   return (
     <div className="flex flex-col gap-2">
       {body}
       {query.isError && query.data && (
         <AdminInlineError message="최신 목록을 불러오지 못했어요. 지금 보관된 목록을 보여 주고 있어요." onRetry={() => void query.refetch()} />
       )}
-      {query.hasNextPage && (
+      {moreAvailable && (
         <AdminButton variant="secondary" size="sm" disabled={query.isFetching} onClick={() => void query.fetchNextPage()} className="self-center">
           {query.isFetchingNextPage ? '불러오는 중…' : '더 보기'}
         </AdminButton>

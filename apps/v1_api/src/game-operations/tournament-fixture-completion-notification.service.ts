@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { Logger } from '@nestjs/common';
 import type { WebPushService } from '../notifications/web-push.service';
@@ -113,17 +112,10 @@ export class TournamentFixtureCompletionNotificationService {
       body: officialResultNoticeBody({ label, ...names, score, side: recipient.side, record: recipient.record, isForfeit: resolveIsForfeit(revision) }),
     }));
 
-    const alreadyDelivered = await tx.v1Notification.findMany({
-      where: { businessKey: { in: rows.map((row) => businessKeyFor(row.userId)) } },
-      select: { businessKey: true },
-    });
-    const alreadyDeliveredKeys = new Set(alreadyDelivered.map((n) => n.businessKey));
-    // Ids are chosen here so the push link can name the row it mirrors (`nid`).
-    const notificationIds = new Map(rows.map((row) => [row.userId, randomUUID()]));
-
-    await tx.v1Notification.createMany({
+    // Only rows this insert actually created are pushed: a key that already exists (a re-run, or a
+    // concurrent projection) is skipped, and the push link names the stored row (`nid`).
+    const inserted = await tx.v1Notification.createManyAndReturn({
       data: rows.map((row) => ({
-        id: notificationIds.get(row.userId),
         recipientUserId: row.userId,
         targetType: 'tournament' as const,
         targetId: `${tournamentId}:${fixtureId}`,
@@ -133,12 +125,16 @@ export class TournamentFixtureCompletionNotificationService {
         businessKey: businessKeyFor(row.userId),
       })),
       skipDuplicates: true,
+      select: { id: true, recipientUserId: true },
     });
+    const insertedIds = new Map(inserted.map((notification) => [notification.recipientUserId, notification.id]));
 
-    for (const row of rows.filter((candidate) => !alreadyDeliveredKeys.has(businessKeyFor(candidate.userId)))) {
+    for (const row of rows) {
+      const notificationId = insertedIds.get(row.userId);
+      if (notificationId === undefined) continue;
       const send = () =>
         void this.webPush
-          ?.sendToUser(row.userId, { notificationId: notificationIds.get(row.userId), title: copy.title, body: row.body, url: copy.deepLink ?? undefined })
+          ?.sendToUser(row.userId, { notificationId, title: copy.title, body: row.body, url: copy.deepLink ?? undefined })
           .catch((error: unknown) => {
             // Best-effort — 실패해도 이미 커밋된 알림 row는 그대로 유지되지만,
             // 조용히 삼키면 sendToUser 내부 실패(조회·전송)를 추적할 수 없다

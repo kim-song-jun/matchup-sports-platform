@@ -156,7 +156,6 @@ import type {
   V1Notification,
   V1NotificationPreferences,
   V1NotificationsPage,
-  V1NotificationPushOpen,
   V1Notice,
   V1NoticeResponse,
   V1NoticesResponse,
@@ -3030,19 +3029,6 @@ export function useV1ReadNotification() {
   return useMutation({
     mutationFn: (notificationId: string) => v1Patch<{ notificationId: string; status: 'read'; readAt: string }>(`/notifications/${notificationId}/read`),
     onSuccess: () => invalidateV1NotificationQueries(queryClient),
-  });
-}
-
-/** 푸시를 눌러 들어온 것을 서버에 남기고 GA 에 `notification_open`(type 만)을 보낸다. */
-export function useV1RecordNotificationPushOpen() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (notificationId: string) =>
-      v1Post<V1NotificationPushOpen>(`/notifications/${encodeURIComponent(notificationId)}/opened`),
-    onSuccess: (opened) => {
-      trackEvent('notification_open', { type: opened.type });
-      invalidateV1NotificationQueries(queryClient);
-    },
   });
 }
 

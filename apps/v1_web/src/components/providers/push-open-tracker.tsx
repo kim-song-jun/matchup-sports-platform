@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { hasMemberAccessHint } from '@/hooks/use-member-access';
-import { useV1RecordNotificationPushOpen } from '@/hooks/use-v1-api';
+import { useRecordNotificationPushOpen } from '@/hooks/use-notification-push-open';
 import { hasStoredV1Session } from '@/lib/session-storage';
 
 /** The API puts this on push links (`apps/v1_api/src/notifications/push-open-link.ts`). */
@@ -19,7 +19,7 @@ export const PUSH_OPEN_QUERY_PARAM = 'nid';
  */
 export function PushOpenTracker() {
   const pathname = usePathname();
-  const { mutate: recordPushOpen } = useV1RecordNotificationPushOpen();
+  const { mutate: recordPushOpen } = useRecordNotificationPushOpen();
 
   useEffect(() => {
     const url = new URL(window.location.href);

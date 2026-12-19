@@ -127,6 +127,8 @@ describe('identity attest (승인함)', () => {
       game: unknown;
       memberships: unknown[];
       preferences?: unknown[];
+      /** 이미 있는 businessKey(재시도·다른 요청) — skipDuplicates 처럼 insert 가 건너뛴다. */
+      existingKeys?: string[];
     }) {
       const sourceGame = overrides.game as { sourceType?: string; teamMatch?: unknown };
       const game =
@@ -149,9 +151,13 @@ describe('identity attest (승인함)', () => {
           findMany: jest.fn().mockResolvedValue(overrides.preferences ?? []),
         },
         v1Notification: {
-          // 기본은 "아직 아무에게도 배달 안 됨" — 재시도 케이스만 이 값을 덮는다.
-          findMany: jest.fn().mockResolvedValue([]),
-          createMany: jest.fn().mockResolvedValue({ count: 1 }),
+          createManyAndReturn: jest.fn(({ data }: { data: Array<{ businessKey: string; recipientUserId: string }> }) =>
+            Promise.resolve(
+              data
+                .filter((row) => !(overrides.existingKeys ?? []).includes(row.businessKey))
+                .map((row) => ({ id: `nid:${row.businessKey}`, recipientUserId: row.recipientUserId })),
+            ),
+          ),
         },
       };
     }
@@ -169,7 +175,7 @@ describe('identity attest (승인함)', () => {
         requesterUserId: 'requester',
       });
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith({
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith({
         data: [
           expect.objectContaining({
             recipientUserId: 'leader-1',
@@ -181,8 +187,9 @@ describe('identity attest (승인함)', () => {
           }),
         ],
         skipDuplicates: true,
+        select: { id: true, recipientUserId: true },
       });
-      const [{ data }] = tx.v1Notification.createMany.mock.calls[0] as [{ data: { body: string }[] }];
+      const [{ data }] = tx.v1Notification.createManyAndReturn.mock.calls[0] as [{ data: { body: string }[] }];
       expect(data[0].body).toContain('김민준');
     });
 
@@ -190,11 +197,9 @@ describe('identity attest (승인함)', () => {
       const tx = makeTx({
         game: { sourceType: 'TEAM_MATCH', teamMatchId: 'tm-1' },
         memberships: [{ userId: 'leader-1' }, { userId: 'leader-2' }],
+        // leader-1 은 이미 같은 요청으로 알림을 받은 상태(커맨드 재시도) — insert 가 건너뛴다.
+        existingKeys: ['identity-attest:req-1:leader-1'],
       });
-      // leader-1 은 이미 같은 요청으로 알림을 받은 상태(커맨드 재시도).
-      tx.v1Notification.findMany = jest
-        .fn()
-        .mockResolvedValue([{ businessKey: 'identity-attest:req-1:leader-1' }]);
 
       const plan = await writeIdentityAttestRequestNotifications(tx as never, {
         gameId: 'game-1',
@@ -203,12 +208,9 @@ describe('identity attest (승인함)', () => {
         requesterUserId: 'requester',
       });
 
-      // 각 수신자의 notificationId 는 그 사람의 알림함 행 id 다 — 푸시 열람이 그 행에 기록된다.
-      const [{ data }] = tx.v1Notification.createMany.mock.calls[0] as [{ data: Array<{ id: string; recipientUserId: string }> }];
-      const leader2Row = data.find((row) => row.recipientUserId === 'leader-2');
-      expect(leader2Row?.id).toEqual(expect.any(String));
+      // 각 수신자의 notificationId 는 이번 insert 가 저장한 그 사람의 알림함 행 id 다 — 푸시 열람이 그 행에 기록된다.
       expect(plan).toEqual({
-        recipients: [{ userId: 'leader-2', notificationId: leader2Row?.id }],
+        recipients: [{ userId: 'leader-2', notificationId: 'nid:identity-attest:req-1:leader-2' }],
         title: '기록 연결 승인 요청이 도착했어요',
         body: expect.stringContaining('김민준'),
         url: '/team-matches/tm-1',
@@ -229,7 +231,7 @@ describe('identity attest (승인함)', () => {
         requesterUserId: 'requester',
       });
 
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
 
     it('canonical 대회 TeamMatch: 두 등록팀 리더에게 복합 targetId 로 경기 상세 딥링크를 남긴다', async () => {
@@ -259,7 +261,7 @@ describe('identity attest (승인함)', () => {
         requesterUserId: 'requester',
       });
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith({
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith({
         data: expect.arrayContaining([
           expect.objectContaining({
             targetType: 'tournament',
@@ -269,6 +271,7 @@ describe('identity attest (승인함)', () => {
           }),
         ]),
         skipDuplicates: true,
+        select: { id: true, recipientUserId: true },
       });
     });
 
@@ -300,7 +303,7 @@ describe('identity attest (승인함)', () => {
         requesterUserId: 'requester',
       });
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith({
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith({
         data: expect.arrayContaining([
           expect.objectContaining({
             recipientUserId: 'leader-h',
@@ -310,6 +313,7 @@ describe('identity attest (승인함)', () => {
           }),
         ]),
         skipDuplicates: true,
+        select: { id: true, recipientUserId: true },
       });
     });
 
@@ -336,9 +340,10 @@ describe('identity attest (승인함)', () => {
         requesterUserId: 'requester',
       });
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith({
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith({
         data: [expect.objectContaining({ targetType: 'team_match', targetId: 'tm-league' })],
         skipDuplicates: true,
+        select: { id: true, recipientUserId: true },
       });
     });
   });

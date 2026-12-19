@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { notificationCopyFor } from '../notifications/notifications.service';
 
@@ -216,18 +215,10 @@ export async function writeIdentityAttestRequestNotifications(
   const body = `"${participant.displayNameSnapshot}" 참가자의 기록 연결 요청이 도착했어요. 24시간 안에 확인해 주세요.`;
   const businessKeyFor = (userId: string) => `identity-attest:${input.requestId}:${userId}`;
 
-  // 이미 배달된 수신자는 푸시에서도 뺀다 — 커맨드가 재시도돼 같은 businessKey 가
-  // skipDuplicates 로 걸리는 경우, 인앱은 중복되지 않는데 푸시만 두 번 가면 안 된다.
-  const alreadyDelivered = await tx.v1Notification.findMany({
-    where: { businessKey: { in: enabledRecipients.map(businessKeyFor) } },
-    select: { businessKey: true },
-  });
-  const alreadyDeliveredKeys = new Set(alreadyDelivered.map((row) => row.businessKey));
-  const rows = enabledRecipients.map((userId) => ({ userId, notificationId: randomUUID() }));
-
-  await tx.v1Notification.createMany({
-    data: rows.map(({ userId, notificationId }) => ({
-      id: notificationId,
+  // 이번 insert 가 실제로 만든 행만 푸시한다 — 커맨드 재시도나 동시 요청으로 같은 businessKey 가
+  // skipDuplicates 에 걸리면 인앱은 중복되지 않는데 푸시만 두 번 가거나 없는 행 id(`nid`)를 실으면 안 된다.
+  const inserted = await tx.v1Notification.createManyAndReturn({
+    data: enabledRecipients.map((userId) => ({
       recipientUserId: userId,
       targetType,
       targetId,
@@ -237,11 +228,16 @@ export async function writeIdentityAttestRequestNotifications(
       businessKey: businessKeyFor(userId),
     })),
     skipDuplicates: true,
+    select: { id: true, recipientUserId: true },
   });
 
-  const newlyDelivered = rows.filter(({ userId }) => !alreadyDeliveredKeys.has(businessKeyFor(userId)));
-  if (newlyDelivered.length === 0) return null;
-  return { recipients: newlyDelivered, title: copy.title, body, url: copy.deepLink };
+  if (inserted.length === 0) return null;
+  return {
+    recipients: inserted.map((row) => ({ userId: row.recipientUserId, notificationId: row.id })),
+    title: copy.title,
+    body,
+    url: copy.deepLink,
+  };
 }
 
 /**
@@ -346,12 +342,9 @@ export async function writeIdentityAttestDecisionNotification(
           } 다시 신청할 수 있어요.`;
 
   const businessKey = `identity-attest-decision:${input.requestId}:${input.requesterUserId}`;
-  const existing = await tx.v1Notification.findUnique({ where: { businessKey }, select: { id: true } });
-  const notificationId = randomUUID();
-  await tx.v1Notification.createMany({
+  const [inserted] = await tx.v1Notification.createManyAndReturn({
     data: [
       {
-        id: notificationId,
         recipientUserId: input.requesterUserId,
         targetType,
         targetId,
@@ -362,8 +355,9 @@ export async function writeIdentityAttestDecisionNotification(
       },
     ],
     skipDuplicates: true,
+    select: { id: true },
   });
   // 재시도로 이미 배달된 결정이면 푸시는 다시 보내지 않는다 (요청 알림 함수의 동일 원칙).
-  if (existing !== null) return null;
-  return { recipientUserId: input.requesterUserId, notificationId, title: copy.title, body, url: copy.deepLink };
+  if (inserted === undefined) return null;
+  return { recipientUserId: input.requesterUserId, notificationId: inserted.id, title: copy.title, body, url: copy.deepLink };
 }

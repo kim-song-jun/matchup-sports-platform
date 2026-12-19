@@ -38,7 +38,10 @@ function fakeTx(options: {
   /** 이 경기에 이번 리비전보다 먼저 공식 확정된 리비전이 있는가(= 이번 확정은 정정). */
   earlierOfficialRevision?: boolean;
 }) {
-  const createMany = jest.fn().mockResolvedValue({ count: 0 });
+  // createManyAndReturn 대역 — skipDuplicates 처럼 이미 있는 businessKey 는 건너뛰고, 만든 행만 id 와 함께 돌려준다.
+  const createMany = jest.fn(({ data }: { data: Array<{ businessKey: string }> }) =>
+    Promise.resolve(data.filter((row) => !options.alreadyDelivered.includes(row.businessKey)).map((row) => ({ id: `nid:${row.businessKey}`, ...row }))),
+  );
   const resultRows = options.resultRows ?? [];
   const tx = {
     v1TeamMembership: {
@@ -71,12 +74,7 @@ function fakeTx(options: {
         { id: 'team-away', name: '원정팀FC' },
       ]),
     },
-    v1Notification: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue(options.alreadyDelivered.map((businessKey) => ({ businessKey }))),
-      createMany,
-    },
+    v1Notification: { createManyAndReturn: createMany },
   };
   return { tx: tx as never, createMany, findEarlierOfficial: tx.v1GameResultRevision.findFirst };
 }
@@ -299,10 +297,8 @@ describe('TournamentFixtureCompletionNotificationService', () => {
       });
       await new TournamentFixtureCompletionNotificationService({ sendToUser } as never).project(tx, corrected());
       // 푸시는 방금 만든 정정 알림 행 id 를 싣는다 — 열람이 그 행에 기록된다.
-      const [row] = createMany.mock.calls[0][0].data as Array<{ id: string }>;
-      expect(row.id).toEqual(expect.any(String));
       expect(sendToUser).toHaveBeenCalledWith('captain-home', {
-        notificationId: row.id,
+        notificationId: 'nid:tournament-fixture-corrected:fixture-1:revision-2:captain-home',
         title: '대회 경기 결과가 정정됐어요',
         body: '테스트 대회 · 결승 · 홈팀FC 2 : 1 원정팀FC · 승리.',
         url: '/tournaments/tour-1/matches/fixture-1',

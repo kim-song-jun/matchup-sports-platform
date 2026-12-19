@@ -1,6 +1,14 @@
 import { LIVE_COMPETITION_TEAM_MATCH_WHERE } from '../../common/competition/competition-visibility';
 import { ScheduleReminderService } from './schedule-reminder.service';
 
+/** `createManyAndReturn({ skipDuplicates })` 대역 — 이미 있는 businessKey 는 건너뛰고, 만든 행만 id 와 함께 돌려준다. */
+function insertedRows(existingBusinessKeys: string[]) {
+  const existing = new Set(existingBusinessKeys);
+  return jest.fn(({ data }: { data: Array<{ businessKey: string; recipientUserId: string }> }) =>
+    Promise.resolve(data.filter((row) => !existing.has(row.businessKey)).map((row) => ({ id: `nid:${row.businessKey}`, ...row }))),
+  );
+}
+
 describe('ScheduleReminderService', () => {
   function fakeNotifications() {
     // Kept only because the constructor still accepts a NotificationsService for compatibility
@@ -51,7 +59,7 @@ describe('ScheduleReminderService', () => {
     lockRows?: unknown[];
     memberRows?: Array<{ userId: string }>;
     preferenceRows?: Array<{ userId: string; teamEnabled: boolean }>;
-    createMany?: jest.Mock;
+    createManyAndReturn?: jest.Mock;
     alreadyDeliveredBusinessKeys?: string[];
     /** 일정이 연결된 팀매치와 그 리그가 보류인지 — 기본은 리그 경기 아님. */
     teamMatchId?: string | null;
@@ -69,14 +77,8 @@ describe('ScheduleReminderService', () => {
         findMany: jest.fn().mockResolvedValue(overrides.preferenceRows ?? []),
       },
       v1Notification: {
-        createMany: overrides.createMany ?? jest.fn().mockResolvedValue({ count: overrides.memberRows?.length ?? 0 }),
-        // P0-3 fix: deliverDurableReminder() now queries which recipients already have a durable
-        // row for this exact outbox claim BEFORE createMany, to decide who genuinely gets pushed.
-        // Defaults to "nobody already delivered" so every pre-existing test (none of which cared
-        // about this) keeps its original behavior.
-        findMany: jest.fn().mockResolvedValue(
-          (overrides.alreadyDeliveredBusinessKeys ?? []).map((businessKey) => ({ businessKey })),
-        ),
+        // skipDuplicates 처럼 이미 있는 businessKey 는 만들지도 돌려주지도 않는다 — 그 사람은 다시 푸시받지 않는다.
+        createManyAndReturn: overrides.createManyAndReturn ?? insertedRows(overrides.alreadyDeliveredBusinessKeys ?? []),
       },
     };
   }
@@ -114,7 +116,7 @@ describe('ScheduleReminderService', () => {
     // createMany — assert the whole downstream chain never ran.
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(tx.v1NotificationPreference.findMany).not.toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('rsvpDeadlineReminderHandler is a no-op when the schedule row no longer exists', async () => {
@@ -123,7 +125,7 @@ describe('ScheduleReminderService', () => {
 
     await service.rsvpDeadlineReminderHandler(claim('s1') as never, tx as never);
 
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('guestRecruitmentCloseReminderHandler is a no-op once the recruitment is already CLOSED', async () => {
@@ -139,7 +141,7 @@ describe('ScheduleReminderService', () => {
 
     expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(tx.v1NotificationPreference.findMany).not.toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('rejects a payload without a scheduleId', async () => {
@@ -163,7 +165,7 @@ describe('ScheduleReminderService', () => {
 
       await service.rsvpDeadlineReminderHandler(claim('s1', 'outbox-42') as never, tx as never);
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith({
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith({
         data: [
           expect.objectContaining({
             recipientUserId: 'u1',
@@ -178,9 +180,10 @@ describe('ScheduleReminderService', () => {
           }),
         ],
         skipDuplicates: true,
+        select: { id: true, recipientUserId: true },
       });
       // 각 푸시는 그 사람의 알림함 행 id 를 싣는다 — 열람이 그 행에 기록된다.
-      const rows = (tx.v1Notification.createMany as jest.Mock).mock.calls[0][0].data as Array<{ recipientUserId: string; id: string }>;
+      const rows = (await (tx.v1Notification.createManyAndReturn as jest.Mock).mock.results[0].value) as Array<{ recipientUserId: string; id: string }>;
       const pushed = (webPush.sendToUser as jest.Mock).mock.calls.map(([userId, payload]: [string, { notificationId?: string }]) => [userId, payload.notificationId]);
       expect(pushed).toEqual(rows.map((row) => [row.recipientUserId, row.id]));
       expect(new Set(rows.map((row) => row.id)).size).toBe(2);
@@ -228,7 +231,7 @@ describe('ScheduleReminderService', () => {
 
         await service.rsvpDeadlineReminderHandler(autoClaim() as never, tx as never);
 
-        expect(tx.v1Notification.createMany).toHaveBeenCalled();
+        expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
         expect(webPush.sendToUser).not.toHaveBeenCalled();
       });
 
@@ -268,7 +271,7 @@ describe('ScheduleReminderService', () => {
 
       await service.guestRecruitmentCloseReminderHandler(guestClaim('s1', 'outbox-7') as never, tx as never);
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith({
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith({
         data: [
           expect.objectContaining({
             recipientUserId: 'u3',
@@ -279,6 +282,7 @@ describe('ScheduleReminderService', () => {
           }),
         ],
         skipDuplicates: true,
+        select: { id: true, recipientUserId: true },
       });
     });
 
@@ -292,7 +296,7 @@ describe('ScheduleReminderService', () => {
 
       await service.rsvpDeadlineReminderHandler(claim('s1') as never, tx as never);
 
-      const call = (tx.v1Notification.createMany as jest.Mock).mock.calls[0][0];
+      const call = (tx.v1Notification.createManyAndReturn as jest.Mock).mock.calls[0][0];
       expect(call.data.map((d: { recipientUserId: string }) => d.recipientUserId)).toEqual(['u1']);
     });
 
@@ -307,7 +311,7 @@ describe('ScheduleReminderService', () => {
 
       await service.rsvpDeadlineReminderHandler(claim('s1') as never, tx as never);
 
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
       expect(webPush.sendToUser).not.toHaveBeenCalled();
     });
 
@@ -317,7 +321,7 @@ describe('ScheduleReminderService', () => {
       const tx = txWith({
         lockRows: [{ id: 's1', teamId: 't1', state: 'SCHEDULED' }],
         memberRows: [{ userId: 'u1' }],
-        createMany: jest.fn().mockRejectedValue(persistenceError),
+        createManyAndReturn: jest.fn().mockRejectedValue(persistenceError),
       });
 
       await expect(service.rsvpDeadlineReminderHandler(claim('s1') as never, tx as never)).rejects.toThrow(
@@ -336,7 +340,7 @@ describe('ScheduleReminderService', () => {
       await expect(
         service.rsvpDeadlineReminderHandler(claim('s1') as never, tx as never),
       ).resolves.toBeUndefined();
-      expect(tx.v1Notification.createMany).toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
       // FG-2 fix: the original test never asserted `sendToUser` was actually invoked, so deleting
       // every Web Push call site in this class (the `this.webPush?.sendToUser(...)` call and its
       // constructor plumbing) left this test green. It must actually observe the push attempt.
@@ -366,7 +370,7 @@ describe('ScheduleReminderService', () => {
 
         await service.rsvpDeadlineReminderHandler(claim('s1', 'outbox-1') as never, tx as never);
 
-        expect(tx.v1Notification.createMany).toHaveBeenCalled();
+        expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
         expect(webPush.sendToUser).not.toHaveBeenCalled();
       },
     );
@@ -407,7 +411,7 @@ describe('ScheduleReminderService', () => {
 
       // 알림 row는 이미 durable하게 만들어졌지만, 아직 워커 트랜잭션이 커밋되지
       // 않았다고 가정하는 시점이라 푸시는 나가면 안 된다.
-      expect(tx.v1Notification.createMany).toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
       expect(webPush.sendToUser).not.toHaveBeenCalled();
       expect(afterCommit).toHaveLength(1);
 
@@ -427,7 +431,7 @@ describe('ScheduleReminderService', () => {
       });
 
       await expect(service.rsvpDeadlineReminderHandler(claim('s1') as never, tx as never)).resolves.toBeUndefined();
-      expect(tx.v1Notification.createMany).toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
     });
   });
 
@@ -446,7 +450,7 @@ describe('ScheduleReminderService', () => {
       await service.rsvpDeadlineReminderHandler(staleClaim as never, tx as never);
 
       expect(tx.v1NotificationPreference.findMany).not.toHaveBeenCalled();
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
 
     it('rsvpDeadlineReminderHandler still fires when expectedRsvpDeadlineAt matches the schedule\'s current rsvpDeadlineAt', async () => {
@@ -462,7 +466,7 @@ describe('ScheduleReminderService', () => {
 
       await service.rsvpDeadlineReminderHandler(currentClaim as never, tx as never);
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
     });
 
     it('guestRecruitmentCloseReminderHandler no-ops when expectedRecruitmentVersion no longer matches the recruitment\'s current version', async () => {
@@ -479,7 +483,7 @@ describe('ScheduleReminderService', () => {
       await service.guestRecruitmentCloseReminderHandler(staleClaim as never, tx as never);
 
       expect(tx.v1NotificationPreference.findMany).not.toHaveBeenCalled();
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
 
     it('guestRecruitmentCloseReminderHandler still fires when expectedRecruitmentVersion matches the recruitment\'s current version', async () => {
@@ -495,7 +499,7 @@ describe('ScheduleReminderService', () => {
 
       await service.guestRecruitmentCloseReminderHandler(currentClaim as never, tx as never);
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
     });
   });
 
@@ -513,7 +517,7 @@ describe('ScheduleReminderService', () => {
       await service.guestRecruitmentCloseReminderHandler(guestClaim('s1') as never, tx as never);
 
       expect(tx.v1NotificationPreference.findMany).not.toHaveBeenCalled();
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
   });
 
@@ -532,8 +536,7 @@ describe('ScheduleReminderService', () => {
           findMany: jest.fn().mockResolvedValue(overrides.preferenceRows ?? []),
         },
         v1Notification: {
-          createMany: jest.fn().mockResolvedValue({ count: overrides.managerRows?.length ?? 0 }),
-          findMany: jest.fn().mockResolvedValue([]),
+          createManyAndReturn: insertedRows([]),
         },
       };
     }
@@ -559,7 +562,7 @@ describe('ScheduleReminderService', () => {
 
       await service.guestApplicationManagerNotificationHandler(guestApplicationClaim('outbox-app-42') as never, tx as never);
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith({
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith({
         data: [
           expect.objectContaining({
             recipientUserId: 'owner-u1',
@@ -576,6 +579,7 @@ describe('ScheduleReminderService', () => {
           }),
         ],
         skipDuplicates: true,
+        select: { id: true, recipientUserId: true },
       });
     });
 
@@ -585,7 +589,7 @@ describe('ScheduleReminderService', () => {
         const later = fakeWebPush();
         const laterTx = txForGuestApplication({ managerRows: [{ userId: 'owner-u1' }], scheduleStartAt: new Date('2026-06-15T01:00:00Z') }); // 다음 날 10:00
         await new ScheduleReminderService(fakeNotifications() as never, later as never).guestApplicationManagerNotificationHandler(guestApplicationClaim() as never, laterTx as never);
-        expect(laterTx.v1Notification.createMany).toHaveBeenCalledTimes(1);
+        expect(laterTx.v1Notification.createManyAndReturn).toHaveBeenCalledTimes(1);
         expect(later.sendToUser).not.toHaveBeenCalled();
 
         const early = fakeWebPush();
@@ -604,7 +608,7 @@ describe('ScheduleReminderService', () => {
       await service.guestApplicationManagerNotificationHandler(guestApplicationClaim() as never, tx as never);
 
       expect(tx.v1NotificationPreference.findMany).not.toHaveBeenCalled();
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
 
     it('rejects a payload missing displayName/teamId/scheduleId', async () => {
@@ -663,7 +667,7 @@ describe('ScheduleReminderService', () => {
           ),
         },
         v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
-        v1Notification: { findMany: jest.fn().mockResolvedValue([]), createMany: jest.fn().mockResolvedValue({ count: 0 }) },
+        v1Notification: { createManyAndReturn: insertedRows([]) },
       };
     }
 
@@ -683,7 +687,7 @@ describe('ScheduleReminderService', () => {
     });
 
     const sentRows = (tx: ReturnType<typeof noticeTx>) =>
-      tx.v1Notification.createMany.mock.calls.flatMap(([arg]) => arg.data) as Array<Record<string, string>>;
+      tx.v1Notification.createManyAndReturn.mock.calls.flatMap(([arg]) => arg.data) as Array<Record<string, string>>;
 
     it('새 일정은 만든 사람을 뺀 활성 멤버 전원에게 "참석 여부를 알려 주세요"로 가고 일정 상세로 착지한다', async () => {
       const webPush = fakeWebPush();
@@ -711,7 +715,7 @@ describe('ScheduleReminderService', () => {
         tx as never,
       );
 
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
 
     it('밤에 만든 일정은 알림함에만 남기고, 그 밤이 끝나기 전에 시작하는 일정만 푸시한다', async () => {
@@ -777,7 +781,7 @@ describe('ScheduleReminderService', () => {
         tx as never,
       );
 
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
   });
 });

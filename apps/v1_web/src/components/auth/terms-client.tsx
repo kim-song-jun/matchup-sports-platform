@@ -58,7 +58,11 @@ export function TermsClient({ initialFooterTerms }: { initialFooterTerms?: Foote
   // 서버 약관 문서가 아니라 소셜 가입 전용 로컬 확인 — ageConfirmed 로 따로 전송한다.
   const [ageConfirmed, setAgeConfirmed] = useState(false);
 
-  const agreements = useMemo(() => currentTerms.data?.items ?? [], [currentTerms.data?.items]);
+  // 기존 회원 재동의에는 광고성 정보 수신 항목을 묻지 않는다 — 알림 설정에서만 켠다(서버도 거부한다).
+  const agreements = useMemo(
+    () => (currentTerms.data?.items ?? []).filter((item) => !(isRenewalMode && item.marketingConsent)),
+    [currentTerms.data?.items, isRenewalMode],
+  );
   const requiredAgreements = agreements.filter((agreement) => agreement.requirement === 'required');
   const requiredAccepted = requiredAgreements.length > 0
     && requiredAgreements.every(

@@ -9,10 +9,12 @@ import { ApnsPushService } from './apns-push.service';
 import { FcmPushService } from './fcm-push.service';
 import { NativeDeliverySummary, NativePushPayload, PushTarget } from './native-push.types';
 import { normalizePushEndpoint } from './push-endpoint';
+import { withPushOpenId } from './push-open-link';
 import { PushDeviceService } from './push-device.service';
 import { resolvePushEnvironment } from './push-environment';
 
 interface PushPayload {
+  /** Set only when the push mirrors a V1Notification row; the link then carries it as `nid`. */
   notificationId?: string;
   title: string;
   body?: string;
@@ -144,14 +146,15 @@ export class WebPushService implements OnModuleInit {
   async sendToUser(userId: string, payload: PushPayload): Promise<PushDeliverySummary> {
     // 한쪽 채널의 실패가 다른 쪽을 취소하거나 호출부를 되돌리면 안 된다 — 그래서 예외는
     // 여기서 삼키고, 그 사실을 0이 아니라 요약으로 돌려준다.
-    const nativeDelivery = this.sendNativeToUser(userId, payload).catch(
+    const tracked: PushPayload = { ...payload, url: withPushOpenId(payload.url, payload.notificationId) };
+    const nativeDelivery = this.sendNativeToUser(userId, tracked).catch(
       (err: unknown): NativeDeliverySummary => {
         this.logger.warn({ userId, err }, 'native push delivery failed');
         return { devices: 0, delivered: 0, failed: 0, disabled: false };
       },
     );
 
-    const webDelivery = this.sendWebPushToUser(userId, payload);
+    const webDelivery = this.sendWebPushToUser(userId, tracked);
     const [summary, native] = await Promise.all([webDelivery, nativeDelivery]);
     return { ...summary, native };
   }

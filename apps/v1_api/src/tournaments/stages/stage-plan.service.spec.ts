@@ -4,6 +4,9 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import type { BracketTemplateService } from '../templates/bracket-template.service';
 import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
 import { StagePlanService } from './stage-plan.service';
+import * as scheduleNotice from '../fixture-schedule-notice';
+import * as stageSixTeam from './stage-six-team';
+import { isScheduleCapture, scheduleCaptureRows, toldTeams } from '../../../test/helpers/fixture-schedule-store';
 
 jest.mock('../slots/tournament-slot.service', () => ({ assignSlotsBatchInTx: jest.fn() }));
 jest.mock('../tournament-bracket-tx', () => ({
@@ -30,21 +33,120 @@ function harness() {
     v1TournamentRegistration: { findMany: jest.fn(async () => ['r1', 'r2', 'r3'].map(id => ({ id, team: { name: id } }))) },
     v1TournamentGroupTeam: { findMany: jest.fn(async () => []) },
     v1TournamentStanding: { findMany: jest.fn(async () => []) },
+    v1TeamMatch: { findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => (isScheduleCapture(where) ? scheduleCaptureRows(scheduled, where) : [])) },
   };
+  // The league pool's first fixture takes its teams from the pool's two slots; the other fixture is a different pool's.
+  const scheduled: Record<string, unknown>[] = [
+    { id: 'pool-a-fixture', tournamentId: 't', startAt: new Date('2026-12-10T10:00:00Z'), hostTeamId: null, approvedApplicantTeamId: null },
+    { id: 'pool-b-fixture', tournamentId: 't', startAt: new Date('2026-12-10T12:00:00Z'), hostTeamId: 'team-p', approvedApplicantTeamId: 'team-q' },
+  ];
   (assignSlotsBatchInTx as jest.Mock).mockImplementation(async (_tx: unknown, _ctx: unknown, changes: Array<{ slotId: string; registrationId: string | null }>) => {
     for (const change of changes) slots.find(slot => slot.id === change.slotId)!.registrationId = change.registrationId;
+    Object.assign(scheduled[0], { hostTeamId: slots[0].registrationId && `team-${slots[0].registrationId}`, approvedApplicantTeamId: slots[1].registrationId && `team-${slots[1].registrationId}` });
   });
   const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })), getMutationAdmin: jest.fn(async () => ({ id: 'admin' })), logAdminAction: jest.fn() };
   const prisma = { $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) };
-  const service = new StagePlanService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+  const service = new StagePlanService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService, { emitToManyDeferred: jest.fn() } as never);
   const confirm = async (registrationIds: Array<string | null>, extra: { reason?: string; overrideCandidates?: boolean; draft?: boolean } = {}) => {
     const view = await service.get(user, 't');
     return service.assign(user, 't', { expectedRevision: view.revision, poolKey: 'a', sourceVersion: view.pools[0].sourceVersion, registrationIds, ...extra });
   };
   const assignAudits = () => admins.logAdminAction.mock.calls.filter(([, input]) => input.action === ASSIGN).length;
-  return { row, slots, tx, admins, service, confirm, assignAudits };
+  return { row, slots, tx, admins, service, confirm, assignAudits, scheduled };
 }
-afterEach(() => jest.clearAllMocks());
+let notify: jest.SpyInstance;
+beforeEach(() => { notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined); });
+afterEach(() => { notify.mockRestore(); jest.clearAllMocks(); });
+
+describe('편성 확정의 경기 일정 알림', () => {
+  it('확정으로 상대가 정해진 경기의 두 팀에게 한 번 알리고, 다른 조 경기의 팀과 같은 배정 재확정은 알리지 않는다', async () => {
+    const { confirm } = harness();
+    await confirm(['r1', 'r2']);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const [, input] = notify.mock.calls[0];
+    expect(input.competitionId).toBe('t');
+    expect(toldTeams(input)).toEqual(['team-r1', 'team-r2']);
+    await confirm(['r1', 'r2']);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+  it('상대가 바뀌는 재확정은 남은 팀과 새로 들어온 팀에게 알리고 빠진 팀에게는 알리지 않는다', async () => {
+    const { confirm } = harness();
+    await confirm(['r1', 'r2']);
+    notify.mockClear();
+    await confirm(['r1', 'r3']);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(toldTeams(notify.mock.calls[0][1])).toEqual(['team-r1', 'team-r3']);
+  });
+  it('무작위 배정으로 자리에 들어간 두 팀에게만 알리고 다른 조 경기의 팀은 알리지 않으며, 낡은 요청은 알리지 않는다', async () => {
+    const { service, row } = harness();
+    await service.randomize(user, 't', { expectedRevision: row.stagePlanRevision });
+    expect(notify).toHaveBeenCalledTimes(1);
+    const told = toldTeams(notify.mock.calls[0][1]);
+    expect(told).toHaveLength(2);
+    expect(told.every(team => ['team-r1', 'team-r2', 'team-r3'].includes(team))).toBe(true);
+
+    notify.mockClear();
+    await expect(service.randomize(user, 't', { expectedRevision: row.stagePlanRevision - 1 })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+    expect(notify).not.toHaveBeenCalled();
+  });
+  it('6강 결승 직행 결정으로 결승에 들어가는 팀에게 알리고, 거절된 결정과 낡은 요청은 알리지 않는다', async () => {
+    const { service, row, scheduled } = harness();
+    (row.stagePlan.stages as Array<{ pools: Array<Record<string, unknown>> }>)[0].pools[0].sixTeamFinalBye = true;
+    const spies = [
+      jest.spyOn(stageSixTeam, 'stageSixResults').mockResolvedValue([] as never),
+      jest.spyOn(stageSixTeam, 'stageSixTeamView').mockReturnValue({ sourceVersion: 'six-v1', ready: true, candidates: ['r1', 'r2', 'r3'], automaticBye: 'r1', needsReview: false } as never),
+      jest.spyOn(stageSixTeam, 'syncStageSixTeamsInTx').mockImplementation(async () => {
+        Object.assign(scheduled[0], { hostTeamId: 'team-r1', approvedApplicantTeamId: 'team-r2' });
+        return true;
+      }),
+    ];
+    try {
+      const dto = { expectedRevision: row.stagePlanRevision, poolKey: 'a', sourceVersion: 'six-v1', byeRegistrationId: 'r1', reason: '직행 결정' };
+      await service.selectSixTeamBye(user, 't', dto);
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(toldTeams(notify.mock.calls[0][1])).toEqual(['team-r1', 'team-r2']);
+
+      notify.mockClear();
+      await expect(service.selectSixTeamBye(user, 't', { ...dto, expectedRevision: row.stagePlanRevision, sourceVersion: 'older' })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+      await expect(service.selectSixTeamBye(user, 't', { ...dto, expectedRevision: row.stagePlanRevision - 1 })).rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      spies.forEach(spy => spy.mockRestore());
+    }
+  });
+  it('자동 진행 워커 입구는 진행 전 경기 상태를 먼저 잡고, 진행 뒤 상태와 함께 알림 전달에 넘긴다', async () => {
+    const { service, tx, scheduled } = harness();
+    const deliver = jest.spyOn(scheduleNotice, 'deliverFixtureScheduleNoticesInTx').mockResolvedValue(undefined);
+    const effect = jest.fn(async () => undefined);
+    jest.spyOn(service, 'advanceReadyInTx').mockImplementation(async () => {
+      Object.assign(scheduled[0], { hostTeamId: 'team-r1', approvedApplicantTeamId: 'team-r2' });
+      return [effect];
+    });
+    const delivery = { claim: { afterCommit: [] } } as never;
+    try {
+      await expect(service.advanceReadyAndAnnounceInTx(tx as never, 't', delivery)).resolves.toEqual([effect]);
+      expect(deliver).toHaveBeenCalledTimes(1);
+      const [, input, passed] = deliver.mock.calls[0];
+      expect(input.competitionId).toBe('t');
+      expect(toldTeams(input)).toEqual(['team-r1', 'team-r2']);
+      expect(passed).toBe(delivery);
+      // Both snapshots are taken after the competition lock, so an edit that committed first is part of `before`.
+      const lockOrder = tx.$executeRaw.mock.invocationCallOrder[0];
+      const firstCapture = tx.v1TeamMatch.findMany.mock.invocationCallOrder[0];
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(lockOrder).toBeLessThan(firstCapture);
+    } finally {
+      deliver.mockRestore();
+    }
+  });
+  it('낡은 요청은 거절되고 알리지 않는다', async () => {
+    const { service } = harness();
+    const view = await service.get(user, 't');
+    await expect(service.assign(user, 't', { expectedRevision: view.revision - 1, poolKey: 'a', sourceVersion: view.pools[0].sourceVersion, registrationIds: ['r1', 'r2'] }))
+      .rejects.toMatchObject({ response: { code: 'STAGE_PLAN_STALE' } });
+    expect(notify).not.toHaveBeenCalled();
+  });
+});
 
 describe('편성 참가팀 확정의 같은 배정 재확정', () => {
   it('이미 확정한 배정을 그대로 다시 확정하면 아무것도 쓰지 않고 지금 상태를 돌려준다', async () => {
@@ -179,13 +281,14 @@ describe('첫 단계 무작위 배정 부분 허용', () => {
       v1TournamentRegistration: { findMany: jest.fn(async () => ['r1', 'r2', 'r3', 'r4'].map((id) => ({ id, team: { name: id } }))) },
       v1TournamentGroupTeam: { findMany: jest.fn(async () => []) },
       v1TournamentStanding: { findMany: jest.fn(async () => []) },
+      v1TeamMatch: { findMany: jest.fn(async () => []) },
     };
     (assignSlotsBatchInTx as jest.Mock).mockImplementation(async (_tx: unknown, _ctx: unknown, changes: Array<{ slotId: string; registrationId: string | null }>) => {
       for (const change of changes) slots.find((slot) => slot.id === change.slotId)!.registrationId = change.registrationId;
     });
     const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })), getMutationAdmin: jest.fn(async () => ({ id: 'admin' })), logAdminAction: jest.fn() };
     const prisma = { $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)) };
-    const service = new StagePlanService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+    const service = new StagePlanService(prisma as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService, { emitToManyDeferred: jest.fn() } as never);
 
     const view = await service.randomize(user, 't', { expectedRevision: 2 });
     const aAssigned = view.pools[0].registrationIds.filter(Boolean);
@@ -236,12 +339,13 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
       v1TournamentRegistration: { findMany: jest.fn(async () => regs.map(id => ({ id, team: { name: id } }))) },
       v1TournamentGroupTeam: { findMany: jest.fn(async () => []) },
       v1TournamentStanding: { findMany: jest.fn(async () => []) },
+      v1TeamMatch: { findMany: jest.fn(async () => []) },
     };
     // Exact sourceVersion doesn't match empty array sha256 if we don't compute it — read once to inspect or use pre-stage hash.
     const { stageHash } = await import('./stage-view');
     (row.stagePlan.assignments as Record<string, { sourceVersion: string }>).ko6.sourceVersion = stageHash([]);
     const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(), getMutationAdmin: jest.fn(), logAdminAction: jest.fn() };
-    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService, { emitToManyDeferred: jest.fn() } as never);
     const view = await service.get(user, 't');
     const ko6 = view.pools.find(p => p.key === 'ko6')!;
     expect(ko6.complete).toBe(true);
@@ -291,9 +395,10 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
       v1TournamentRegistration: { findMany: jest.fn(async () => regs.map(id => ({ id, team: { name: id } }))) },
       v1TournamentGroupTeam: { findMany: jest.fn(async () => []) },
       v1TournamentStanding: { findMany: jest.fn(async () => []) },
+      v1TeamMatch: { findMany: jest.fn(async () => []) },
     };
     const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(), getMutationAdmin: jest.fn(), logAdminAction: jest.fn() };
-    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService, { emitToManyDeferred: jest.fn() } as never);
     const view = await service.get(user, 't');
     const ko8 = view.pools.find(p => p.key === 'ko8')!;
     expect(ko8.complete).toBe(true);
@@ -333,9 +438,10 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
       v1TournamentRegistration: { findMany: jest.fn(async () => regs.map(id => ({ id, team: { name: id } }))) },
       v1TournamentGroupTeam: { findMany: jest.fn(async () => []) },
       v1TournamentStanding: { findMany: jest.fn(async () => []) },
+      v1TeamMatch: { findMany: jest.fn(async () => []) },
     };
     const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(), getMutationAdmin: jest.fn(), logAdminAction: jest.fn() };
-    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService, { emitToManyDeferred: jest.fn() } as never);
     const view = await service.get(user, 't');
     expect(view.pools[0].complete).toBe(true);
     expect(view.pools[0].removedFixtures).toHaveLength(1);
@@ -369,12 +475,13 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
       v1TournamentRegistration: { findMany: jest.fn(async () => regs.map(id => ({ id, team: { name: id } }))) },
       v1TournamentGroupTeam: { findMany: jest.fn(async () => []) },
       v1TournamentStanding: { findMany: jest.fn(async () => []) },
+      v1TeamMatch: { findMany: jest.fn(async () => []) },
     };
     (assignSlotsBatchInTx as jest.Mock).mockImplementation(async (_tx: unknown, _ctx: unknown, changes: Array<{ slotId: string; registrationId: string | null }>) => {
       for (const change of changes) slots.find(s => s.id === change.slotId)!.registrationId = change.registrationId;
     });
     const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })), getMutationAdmin: jest.fn(), logAdminAction: jest.fn() };
-    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService, { emitToManyDeferred: jest.fn() } as never);
 
     const before = await service.get(user, 't');
     const p1Before = before.pools.find(p => p.key === 'p1')!;
@@ -391,7 +498,7 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
     expect(p0Ids).not.toContain('r3');
   });
 
-  it('addStagePoolFixture 는 extraFixtureIds 를 기록해 완료 판정을 깨지 않으며 순위 제외 옵션을 저장한다', async () => {
+  async function extraFixtureHarness() {
     const { stageHash } = await import('./stage-view');
     const row = {
       id: 't', kind: 'regular_tournament', format: 'league_knockouts', status: 'in_progress', title: '추가 경기',
@@ -415,8 +522,14 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
         group: { poolKey: 'a', phase: 'group' },
         teamMatch: { status: 'matched', game: { state: 'SCHEDULED', currentOfficialRevisionId: null, currentOfficialRevision: null, _count: { events: 0 } } },
       });
+      scheduled.push({ id: 'extra-fixture-1', tournamentId: 't', startAt: null, hostTeamId: null, approvedApplicantTeamId: null });
       return { id: 'extra-fixture-1' };
     });
+    // The pool's played fixture, and another pool's fixture that must never be told about this one.
+    const scheduled: Record<string, unknown>[] = [
+      { id: 'f1', tournamentId: 't', startAt: new Date('2026-12-09T10:00:00Z'), hostTeamId: 'team-r1', approvedApplicantTeamId: 'team-r2' },
+      { id: 'other-pool', tournamentId: 't', startAt: new Date('2026-12-09T12:00:00Z'), hostTeamId: 'team-p', approvedApplicantTeamId: 'team-q' },
+    ];
     const tx = {
       $executeRaw: jest.fn(), $queryRaw: jest.fn(),
       v1Tournament: { findFirst: jest.fn(async () => structuredClone(row)), update: jest.fn(async ({ data }) => { row.stagePlan = data.stagePlan; row.stagePlanRevision++; }) },
@@ -426,9 +539,15 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
       v1TournamentRegistration: { findMany: jest.fn(async () => [{ id: 'r1', team: { name: 'r1' } }, { id: 'r2', team: { name: 'r2' } }]) },
       v1TournamentGroupTeam: { findMany: jest.fn(async () => []) },
       v1TournamentStanding: { findMany: jest.fn(async () => []) },
+      v1TeamMatch: { findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => (isScheduleCapture(where) ? scheduleCaptureRows(scheduled, where) : [])) },
     };
     const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })), getMutationAdmin: jest.fn(), logAdminAction: jest.fn() };
-    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService, { emitToManyDeferred: jest.fn() } as never);
+    return { row, detailsList, tx, service, scheduled };
+  }
+
+  it('addStagePoolFixture 는 extraFixtureIds 를 기록해 완료 판정을 깨지 않으며 순위 제외 옵션을 저장한다', async () => {
+    const { row, detailsList, service } = await extraFixtureHarness();
     const added = await service.addStagePoolFixture(user, 't', 'a', { expectedRevision: 2, round: '순위 결정전', homeRegistrationId: 'r1', awayRegistrationId: 'r2', excludeFromStandings: true });
     expect(added.fixtureId).toBe('extra-fixture-1');
     expect((row.stagePlan as { extraFixtureIds?: Record<string, string[]> }).extraFixtureIds).toEqual({ a: ['extra-fixture-1'] });
@@ -442,6 +561,32 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
     };
     const afterExtraDone = await service.get(user, 't');
     expect(afterExtraDone.pools[0].complete).toBe(true);
+  });
+
+  it('시각이 있는 추가 경기는 두 팀에게 알리고, 시각이 없는 추가 경기와 다른 조의 팀은 알리지 않는다', async () => {
+    const { tx, scheduled, service } = await extraFixtureHarness();
+    const { createEmptyTournamentFixtureInTx, updateTournamentFixtureInTx } = await import('../tournament-bracket-tx');
+    jest.mocked(updateTournamentFixtureInTx).mockImplementationOnce(async (_tx, _admin, input) => {
+      Object.assign(scheduled[2], { startAt: input.scheduledAt ?? null, hostTeamId: 'team-r1', approvedApplicantTeamId: 'team-r2' });
+      return undefined as never;
+    });
+    await service.addStagePoolFixture(user, 't', 'a', { expectedRevision: 2, round: '순위 결정전', homeRegistrationId: 'r1', awayRegistrationId: 'r2' });
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(toldTeams(notify.mock.calls[0][1])).toEqual([]);
+    expect(tx.v1TeamMatch.findMany).toHaveBeenCalledTimes(2);
+
+    notify.mockClear();
+    jest.mocked(createEmptyTournamentFixtureInTx).mockImplementationOnce(async () => {
+      scheduled.push({ id: 'extra-fixture-2', tournamentId: 't', startAt: null, hostTeamId: null, approvedApplicantTeamId: null });
+      return { id: 'extra-fixture-2' };
+    });
+    jest.mocked(updateTournamentFixtureInTx).mockImplementationOnce(async (_tx, _admin, input) => {
+      Object.assign(scheduled[3], { startAt: input.scheduledAt ?? null, hostTeamId: 'team-r2', approvedApplicantTeamId: 'team-r1' });
+      return undefined as never;
+    });
+    await service.addStagePoolFixture(user, 't', 'a', { expectedRevision: 3, round: '재경기', homeRegistrationId: 'r2', awayRegistrationId: 'r1', scheduledAt: '2026-12-20T10:00:00Z' });
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(toldTeams(notify.mock.calls[0][1])).toEqual(['team-r1', 'team-r2']);
   });
 
   it('confirmRanks는 stage view 스냅샷을 한 번만 읽고 메모리에서 확정 순위를 재평가한다', async () => {
@@ -477,7 +622,7 @@ describe('Wave 15 단계형 확장 기능 (knockoutStopAt, 탈락 조 순위, re
       ]) },
     };
     const admins = { getTournamentAdmin: jest.fn(async () => ({ id: 'admin' })), getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })), getMutationAdmin: jest.fn(), logAdminAction: jest.fn() };
-    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService);
+    const service = new StagePlanService({ $transaction: jest.fn(async (fn: (c: typeof tx) => unknown) => fn(tx)) } as unknown as PrismaService, admins as unknown as AdminContextService, {} as BracketTemplateService, {} as GamesService, { emitToManyDeferred: jest.fn() } as never);
 
     const view = await service.get(user, 't');
     tx.v1TournamentGroup.findMany.mockClear();

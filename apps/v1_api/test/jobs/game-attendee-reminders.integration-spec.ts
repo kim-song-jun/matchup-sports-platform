@@ -148,4 +148,38 @@ describe('경기 전 알림 — 전날·킥오프 2시간 전 (Task 180 G7)', ()
     const stored = await prisma.v1Notification.findMany({ where: { businessKey: { startsWith: 'game-kickoff:' }, targetId: `${tournamentId}:${teamMatchId}` } });
     expect(stored.map((row) => row.recipientUserId).sort()).toEqual(['a1', 'manager-a', 'owner-a', 'owner-b'].map(id).sort());
   });
+
+  it('같은 키를 동시에 넣은 두 트랜잭션 중 실제로 행을 만든 쪽만 푸시를 쌓는다', async () => {
+    const row: ReminderRow = {
+      userId: id('a1'),
+      targetType: 'tournament',
+      targetId: `${tournamentId}:${teamMatchId}`,
+      title: '동시 전달',
+      body: '같은 키',
+      deepLink: null,
+      businessKey: `game-kickoff:race-${suiteId}`,
+    };
+    const winnerPushes: Array<() => void> = [];
+    const loserPushes: Array<() => void> = [];
+    let winnerInserted!: () => void;
+    const inserted = new Promise<void>((resolve) => { winnerInserted = resolve; });
+    let commitWinner!: () => void;
+    const winnerMayCommit = new Promise<void>((resolve) => { commitWinner = resolve; });
+
+    // 이긴 쪽은 행을 넣은 채 커밋을 미룬다. 진 쪽은 그동안 같은 키를 넣으려다 unique 인덱스에서 이긴 쪽 커밋을 기다린다.
+    const winner = prisma.$transaction(async (tx) => {
+      await deliverReminderRows(tx, [row], { prefField: 'teamMatchEnabled', claim: { afterCommit: winnerPushes } as never });
+      winnerInserted();
+      await winnerMayCommit;
+    });
+    await inserted;
+    const loser = prisma.$transaction((tx) => deliverReminderRows(tx, [row], { prefField: 'teamMatchEnabled', claim: { afterCommit: loserPushes } as never }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    commitWinner();
+    await Promise.all([winner, loser]);
+
+    expect(await prisma.v1Notification.count({ where: { businessKey: row.businessKey } })).toBe(1);
+    expect(winnerPushes).toHaveLength(1);
+    expect(loserPushes).toHaveLength(0);
+  });
 });

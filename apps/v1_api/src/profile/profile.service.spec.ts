@@ -401,6 +401,31 @@ describe('ProfileService settings theme preference', () => {
     // row가 아직 없는 사용자 — 기본값(전부 켜짐, marketing만 꺼짐)이 write 없이 그대로 응답된다.
     expect(result.notifications).toMatchObject({ matchEnabled: true, marketingEnabled: false });
   });
+
+  it.each([
+    ['동의 기록 없이 켜져만 있던 옛 행', null, false],
+    ['동의 기록이 있는 행', new Date('2026-12-19T05:32:00Z'), true],
+  ])('settings() 는 %s 의 광고 수신을 두 필드에서 같은 값(%s → %s)으로 답한다', async (_label, consentedAt, expected) => {
+    const prisma = {
+      v1User: {
+        findUnique: jest.fn().mockResolvedValue({
+          email: user.email, phone: null, accountStatus: 'active', themePreference: 'light',
+          authIdentities: [{ provider: 'email', passwordHash: 'hash' }], profile: { nickname: '테스트닉' },
+        }),
+      },
+      v1NotificationPreference: {
+        upsert: jest.fn(),
+        findUnique: jest.fn().mockResolvedValue({
+          activityEnabled: true, marketingEnabled: true, marketingConsentedAt: consentedAt,
+          marketingConsentSource: consentedAt ? 'signup' : null, updatedAt: new Date('2026-12-19T05:32:00Z'),
+        }),
+      },
+    };
+    const result = await createProfileService(prisma as unknown as PrismaService).settings(user);
+
+    expect(result.notifications.marketingEnabled).toBe(expected);
+    expect(result.marketingConsent.marketingEnabled).toBe(expected);
+  });
 });
 
 describe('ProfileService phone change proof gate', () => {

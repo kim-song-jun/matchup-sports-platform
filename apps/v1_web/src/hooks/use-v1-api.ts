@@ -178,6 +178,7 @@ import type {
   V1ReviewSubmitPayload,
   V1ReviewSubmitResponse,
   V1Settings,
+  V1MarketingConsentUpdate,
   V1Sport,
   V1Team,
   V1TeamCompetitionEntries,
@@ -3257,6 +3258,24 @@ export function useV1UpdateSettings() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: v1Keys.settings() });
       queryClient.invalidateQueries({ queryKey: v1Keys.profile() });
+    },
+  });
+}
+
+/** 광고성 정보 수신 동의·철회. 서버가 동의 기록과 처리 결과 알림을 함께 남긴다. */
+export function useV1UpdateMarketingConsent() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => v1Put<V1MarketingConsentUpdate>('/me/marketing-consent', { enabled }),
+    onSuccess: (result) => {
+      const { marketingEnabled, consentedAt, source, nextReconfirmDueAt } = result;
+      queryClient.setQueryData<V1Settings>(v1Keys.settings(), (current) => current && {
+        ...current,
+        notifications: { ...current.notifications, marketingEnabled },
+        marketingConsent: { marketingEnabled, consentedAt, source, nextReconfirmDueAt },
+      });
+      queryClient.invalidateQueries({ queryKey: v1Keys.settings() });
+      queryClient.invalidateQueries({ queryKey: v1Keys.notificationsRoot() });
     },
   });
 }

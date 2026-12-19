@@ -12,6 +12,7 @@ import { GoogleAnalytics } from '@/components/providers/google-analytics';
 import { getGaMeasurementId } from '@/lib/analytics';
 import { GlobalPopup } from '@/components/popups/global-popup';
 import { NotificationSocketBridge } from '@/components/providers/notification-socket-bridge';
+import { PushOpenTracker } from '@/components/providers/push-open-tracker';
 import { ThemeProvider } from '@/components/providers/theme-provider';
 import { KeyboardViewportBridge } from '@/components/providers/keyboard-viewport-bridge';
 import { AppShellFrame } from '@/components/v1-ui/app-shell-frame';
@@ -52,6 +53,7 @@ export function Providers({ children }: { children: ReactNode }) {
         <NativeAppUpdateGate />
         <ClientErrorListener />
         <NotificationSocketBridge />
+        <PushOpenTracker />
         {getGaMeasurementId() && <GoogleAnalytics />}
         <MemberAccessBanner />
         <PendingSocialSignupGate>

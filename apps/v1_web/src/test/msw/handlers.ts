@@ -1,6 +1,7 @@
 import { adminEntityOperationsHandlers } from './admin-entity-operations-handlers';
 import { scheduleTimeHandlers } from './schedule-time-handlers';
 import { adminPushHistoryMswHandlers } from './admin-push-history-handlers';
+import { adminMetricsMswHandlers } from './admin-metrics-handlers';
 import { memberBracketPreviewMswHandlers } from './member-bracket-preview-handlers';
 import { namedFinalsMsw } from './named-finals-handlers';
 import { http, HttpResponse } from 'msw';
@@ -368,6 +369,9 @@ async function findAccountByRecoveryPhone(request: Request) {
     withdrawalPendingUntil: ownMailbox && withdrawing ? WITHDRAWAL_PENDING_RECOVERY_MSW.withdrawalPendingUntil : null,
   });
 }
+
+/** 푸시 열람은 처음 한 번만 남는다 — 서버처럼 두 번째 호출은 첫 시각을 돌려준다. */
+const notificationPushOpenedAt = new Map<string, string>();
 
 function notFound(message: string) {
   return HttpResponse.json(
@@ -827,6 +831,7 @@ export const v1MswHandlers = [
     status: 'error', code: 'BRACKET_RESET_REQUIRES_REAL_API', message: '대진 초기화는 실제 API 연결에서만 사용할 수 있어요.',
   }, { status: 503 })),
   ...adminPushHistoryMswHandlers,
+  ...adminMetricsMswHandlers,
   ...namedFinalsMsw.handlers,
   ...scheduleTimeHandlers,
   http.get(`${api}/admin/tournaments/:tournamentId/bracket/template/capabilities`, () => ok({ flexibleEnabled: false, schemaVersion: 2, sixTeamEligible: false })),
@@ -1197,6 +1202,18 @@ export const v1MswHandlers = [
     }
     return ok({ notificationId: params.notificationId, status: 'read', readAt });
   }),
+  http.post(`${api}/notifications/:notificationId/opened`, ({ params }) => {
+    const notification = v1NotificationsFixture.items.find((item) => item.notificationId === params.notificationId);
+    if (!notification) return notFound('Notification was not found');
+    const openedAt = notificationPushOpenedAt.get(notification.notificationId) ?? new Date().toISOString();
+    notificationPushOpenedAt.set(notification.notificationId, openedAt);
+    if (notification.status !== 'read') {
+      notification.status = 'read';
+      notification.readAt = openedAt;
+      v1NotificationsFixture.unreadCount = v1NotificationsFixture.items.filter((item) => item.status !== 'read').length;
+    }
+    return ok({ notificationId: notification.notificationId, type: notification.type, pushOpenedAt: openedAt, readAt: notification.readAt ?? openedAt });
+  }),
   http.post(`${api}/notifications/read-all`, () => {
     const readAt = new Date().toISOString();
     const updatedCount = v1NotificationsFixture.items.filter((item) => item.status !== 'read').length;
@@ -1210,6 +1227,17 @@ export const v1MswHandlers = [
   http.get(`${api}/notification-preferences`, () => ok(v1SettingsFixture.notifications)),
   http.get(`${api}/me/profile`, () => ok(v1ProfileFixture)),
   http.get(`${api}/me/settings`, () => ok(v1SettingsFixture)),
+  http.put(`${api}/me/marketing-consent`, async ({ request }) => {
+    const { enabled } = (await request.json()) as { enabled: boolean };
+    const processedAt = '2026-12-19T05:35:00.000Z';
+    return ok({
+      marketingEnabled: enabled,
+      consentedAt: enabled ? processedAt : null,
+      source: enabled ? 'settings' : null,
+      nextReconfirmDueAt: enabled ? '2028-12-18T15:00:00.000Z' : null,
+      processedAt,
+    });
+  }),
   http.get(`${api}/admin/overview`, () => ok(v1AdminOverviewFixture)),
   http.get(`${api}/admin/action-logs`, () => ok(v1AdminLogsFixture)),
   http.get(api + '/admin/popups', ({ request }) => {

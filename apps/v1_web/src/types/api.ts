@@ -2731,6 +2731,14 @@ export type V1NotificationsPage = CursorPage<V1Notification> & {
   unreadCount: number;
 };
 
+/** `POST /notifications/:id/opened` — 푸시를 눌러 들어온 첫 기록. `type` 은 목록의 `type` 과 같다. */
+export type V1NotificationPushOpen = {
+  notificationId: string;
+  type: string;
+  pushOpenedAt: string;
+  readAt: string | null;
+};
+
 export type V1NotificationPreferences = {
   importantEnabled: boolean;
   activityEnabled: boolean;
@@ -2925,7 +2933,18 @@ export type V1Settings = {
     noticeEnabled: boolean;
     marketingEnabled: boolean;
   };
+  marketingConsent: V1MarketingConsentState;
 };
+
+/** 광고성 정보 수신 동의. `consentedAt` 이 있을 때만 동의 기록이 있는 것이다. */
+export type V1MarketingConsentState = {
+  marketingEnabled: boolean;
+  consentedAt: string | null;
+  source: 'signup' | 'settings' | null;
+  nextReconfirmDueAt: string | null;
+};
+
+export type V1MarketingConsentUpdate = V1MarketingConsentState & { processedAt: string };
 
 export type V1HomeRecommendation = {
   matchId: string;
@@ -3224,6 +3243,8 @@ export type V1CurrentTermsItem = {
   content: string;
   changeSummary: string | null;
   requirement: V1ManagedTermsRequirement;
+  /** 가입 화면에만 나오는 광고성 정보 수신 동의 항목(코드 signup_marketing). 기존 회원 재동의에는 나오지 않는다. */
+  marketingConsent: boolean;
   displayOrder: number;
   requiresReconsent: boolean;
   enforcementAt: string | null;

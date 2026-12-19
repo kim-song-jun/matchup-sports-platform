@@ -13,7 +13,8 @@ describe('writeIdentityAttestDecisionNotification', () => {
     game: unknown;
     participant?: unknown;
     preference?: unknown;
-    existing?: unknown;
+    /** 같은 businessKey 행이 이미 있다(재시도·다른 요청) — insert 가 건너뛰어 아무것도 돌려주지 않는다. */
+    existing?: boolean;
   }) {
     const sourceGame = overrides.game as { sourceType?: string; teamMatch?: unknown };
     const game =
@@ -34,8 +35,9 @@ describe('writeIdentityAttestDecisionNotification', () => {
         findUnique: jest.fn().mockResolvedValue(overrides.preference ?? null),
       },
       v1Notification: {
-        findUnique: jest.fn().mockResolvedValue(overrides.existing ?? null),
-        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        createManyAndReturn: jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
+          Promise.resolve(overrides.existing ? [] : data.map((row) => ({ id: `nid:${row.businessKey}` }))),
+        ),
       },
     };
   }
@@ -53,7 +55,7 @@ describe('writeIdentityAttestDecisionNotification', () => {
       decision: 'approve',
     });
 
-    expect(tx.v1Notification.createMany).toHaveBeenCalledWith({
+    expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({
           recipientUserId: 'requester',
@@ -64,9 +66,12 @@ describe('writeIdentityAttestDecisionNotification', () => {
         }),
       ],
       skipDuplicates: true,
+      select: { id: true },
     });
+    // plan 의 notificationId 는 이번 insert 가 저장한 알림함 행 id 다 — 푸시 열람이 그 행에 기록된다.
     expect(plan).toEqual({
       recipientUserId: 'requester',
+      notificationId: 'nid:identity-attest-decision:req-1:requester',
       title: '기록 연결이 승인됐어요',
       body: expect.stringContaining('김민준'),
       url: '/team-matches/tm-1',
@@ -130,7 +135,7 @@ describe('writeIdentityAttestDecisionNotification', () => {
       decision: 'approve',
     });
 
-    expect(tx.v1Notification.createMany).toHaveBeenCalledWith({
+    expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({
           targetType: 'tournament',
@@ -139,6 +144,7 @@ describe('writeIdentityAttestDecisionNotification', () => {
         }),
       ],
       skipDuplicates: true,
+      select: { id: true },
     });
     expect(plan?.url).toBe('/tournaments/t-1/matches/tm-tournament');
   });
@@ -161,7 +167,7 @@ describe('writeIdentityAttestDecisionNotification', () => {
         decision: 'approve',
       }),
     ).rejects.toMatchObject({ code: 'IDENTITY_NOTIFICATION_SCOPE_INVALID' });
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('선호도(teamMatchEnabled=false)로 꺼둔 신청자에게는 남기지 않는다', async () => {
@@ -179,13 +185,13 @@ describe('writeIdentityAttestDecisionNotification', () => {
     });
 
     expect(plan).toBeNull();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('이미 배달된 결정(재시도)이면 알림은 skipDuplicates 로 남기되 푸시 plan 은 null 이다', async () => {
     const tx = makeTx({
       game: { sourceType: 'TEAM_MATCH', teamMatchId: 'tm-1' },
-      existing: { id: 'notif-1' },
+      existing: true,
     });
 
     const plan = await writeIdentityAttestDecisionNotification(tx as never, {
@@ -196,7 +202,7 @@ describe('writeIdentityAttestDecisionNotification', () => {
       decision: 'approve',
     });
 
-    expect(tx.v1Notification.createMany).toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
     expect(plan).toBeNull();
   });
 });

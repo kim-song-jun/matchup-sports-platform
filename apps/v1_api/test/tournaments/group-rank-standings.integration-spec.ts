@@ -9,12 +9,14 @@ import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '.
 import { seedBracketTournament, seedSupportAdmin } from '../helpers/bracket-canvas-fixture';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 const prisma = new PrismaService();
 const user = { id: ids.adminUserId, email: 'group-rank@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
 const adminContext = new AdminContextService(prisma);
 const templates = new BracketTemplateService(prisma, adminContext, games);
-const slots = new TournamentSlotService(prisma, adminContext, games);
+const slots = new TournamentSlotService(prisma, adminContext, games, noopNotifications);
 
 /** 2조 x 3팀, 조 1·2위 진출(결선 4강) 대진과 확정 등록 6팀을 만든다. */
 async function seedGroupKnockout(label: string) {

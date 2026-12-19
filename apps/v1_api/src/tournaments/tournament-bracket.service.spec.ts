@@ -24,6 +24,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AdminContextService } from '../common/admin-context.service';
 import { TournamentBracketService, withScorerRealNames } from './tournament-bracket.service';
 import { GamesService } from '../games/games.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import * as scheduleNotice from './fixture-schedule-notice';
+import { toldTeams } from '../../test/helpers/fixture-schedule-store';
 import { FOOTBALL_V1_CONFIG } from './competition-config/competition-config';
 import { kindAwareFindFirst } from '../../test/helpers/kind-aware-find-first';
 import { competitionFieldDelegate } from '../../test/helpers/competition-field-delegate';
@@ -330,8 +333,11 @@ describe('TournamentBracketService', () => {
     $queryRaw: jest.Mock;
   };
   let games: { createFromSourceInTransaction: jest.Mock };
+  // Only the delivery edge is replaced: the before/after capture the service performs stays real.
+  let notice: jest.SpiedFunction<typeof scheduleNotice.notifyFixtureSchedule>;
 
   beforeEach(async () => {
+    notice = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined);
     prisma = {
       v1TournamentField: competitionFieldDelegate(),
       v1AdminUser: { findUnique: jest.fn() },
@@ -420,6 +426,7 @@ describe('TournamentBracketService', () => {
         AdminContextService,
         { provide: PrismaService, useValue: prisma },
         { provide: GamesService, useValue: games },
+        { provide: NotificationsService, useValue: { emitToManyDeferred: jest.fn() } },
       ],
     }).compile();
 
@@ -446,7 +453,10 @@ describe('TournamentBracketService', () => {
     await expect(service.updateFixture(user, 'fixture-1', { homeDisplayLabel: '수정' })).rejects.toThrow(ForbiddenException);
     expect(prisma.v1TournamentMatchDetails.update).not.toHaveBeenCalled();
   });
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => {
+    jest.clearAllMocks();
+    notice.mockRestore();
+  });
 
   // ─── admin role gates ──────────────────────────────────────────────────────
 
@@ -1185,6 +1195,32 @@ describe('TournamentBracketService', () => {
       prisma.v1TournamentGroupTeam.findMany.mockResolvedValue(Array.from({ length: 4 }, (_, i) => ({ id: 'gt-' + i, registrationId: 'other-' + i, isBye: true })));
       await expect(service.createBye(ownerUser, 'tournament-1', dto)).rejects.toMatchObject({ response: { code: 'BYE_CAPACITY' } });
     });
+    describe('경기 일정 알림', () => {
+      const snapshot = (id: string, host: string | null, away: string | null) => ({
+        id, startAt: new Date('2026-12-24T09:00:00.000Z'), placeName: null, updatedAt: new Date('2026-12-01T00:00:00Z'),
+        hostTeamId: host, hostTeam: host === null ? null : { name: host },
+        approvedApplicantTeamId: away, approvedApplicantTeam: away === null ? null : { name: away },
+      });
+
+      it('부전승으로 상대가 정해진 경기의 두 팀에게만 알리고 무관한 경기의 팀은 알리지 않는다', async () => {
+        let captures = 0;
+        prisma.v1TeamMatch.findMany.mockImplementation((async (args: { where?: { AND?: unknown[] } }) => {
+          if (args.where?.AND === undefined) return [];
+          captures += 1;
+          return [captures === 1 ? snapshot('fixture-1', 'team-a', null) : snapshot('fixture-1', 'team-a', 'team-b'), snapshot('fixture-2', 'team-p', 'team-q')];
+        }) as never);
+        await service.createBye(ownerUser, 'tournament-1', dto);
+        expect(notice).toHaveBeenCalledTimes(1);
+        const [, input] = notice.mock.calls[0];
+        expect(input.competitionId).toBe('tournament-1');
+        expect(toldTeams(input as never)).toEqual(['team-a', 'team-b']);
+      });
+      it('거절된 부전승은 알리지 않는다', async () => {
+        prisma.v1TournamentGroupTeam.findMany.mockResolvedValue(Array.from({ length: 4 }, (_, i) => ({ id: 'gt-' + i, registrationId: 'other-' + i, isBye: true })));
+        await expect(service.createBye(ownerUser, 'tournament-1', dto)).rejects.toMatchObject({ response: { code: 'BYE_CAPACITY' } });
+        expect(notice).not.toHaveBeenCalled();
+      });
+    });
   });
 
   // ─── createFixture ────────────────────────────────────────────────────────
@@ -1466,6 +1502,8 @@ describe('TournamentBracketService', () => {
       }));
       expect(first.fixtureNumber).toBe(5);
       expect(second).toEqual(first);
+      // A replay hands back the first response; it is not a second creation to announce.
+      expect(notice).toHaveBeenCalledTimes(1);
       expect(prisma.v1AdminActionLog.create).toHaveBeenCalledTimes(1);
     });
 
@@ -2763,7 +2801,74 @@ describe('TournamentBracketService', () => {
     await service.updateFixture(ownerUser, 'fixture-1', { scheduledAt: null });
 
     expect(prisma.v1TeamMatch.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ startAt: null }) }));
-    expect(prisma.v1TeamMatch.findMany).not.toHaveBeenCalled();
+    // The stage-order check would read sibling fixtures; the only reads here are the notice's before/after capture of this fixture.
+    expect(prisma.v1TeamMatch.findMany.mock.calls.map(([args]) => args.where.AND[1])).toEqual([{ id: { in: ['fixture-1'] } }, { id: { in: ['fixture-1'] } }]);
+  });
+
+  describe('경기 일정 알림 대상', () => {
+    const KICKOFF = new Date('2026-12-24T09:00:00.000Z');
+    const snapshotRow = (id: string, startAt: Date | null) => ({
+      id,
+      startAt,
+      placeName: null,
+      updatedAt: new Date('2026-12-01T00:00:00Z'),
+      hostTeamId: 'team-home',
+      hostTeam: { name: '홈' },
+      approvedApplicantTeamId: 'team-away',
+      approvedApplicantTeam: { name: '어웨이' },
+    });
+
+    it('시각을 고치면 고치기 전 시각과 고친 뒤 시각을 같은 조작의 알림 대상으로 넘긴다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
+      const detail = canonicalDetailsRow({ group: { name: 'A조' } });
+      prisma.v1TournamentMatchDetails.findUnique.mockResolvedValue(detail);
+      prisma.v1TournamentMatchDetails.findUniqueOrThrow.mockResolvedValue(detail);
+      prisma.v1TournamentMatchDetails.findFirst.mockResolvedValue(null);
+      prisma.v1TournamentRegistration.findMany.mockResolvedValue([{ id: 'reg-1', teamId: 'team-old', team: { name: '홈' } }, { id: 'reg-2', teamId: 'team-away', team: { name: '어웨이' } }]);
+      queueFixtureUpdateRaw(prisma.$queryRaw, { id: 'game-1', state: 'SCHEDULED', sourceType: 'TEAM_MATCH', currentOfficialRevisionId: null }, { id: 'fixture-1', deletedAt: null });
+      prisma.v1TeamMatch.update.mockResolvedValue({ ...detail.teamMatch, startAt: KICKOFF });
+      // The stage-order check reads the fixture's own row; nothing else in the tournament is scheduled.
+      Object.assign(prisma.v1TeamMatch, { findFirst: jest.fn().mockResolvedValue(null) });
+      Object.assign(prisma, { v1CompetitionConfigVersion: { findUnique: jest.fn().mockResolvedValue(null) } });
+      const previous = new Date('2026-12-20T09:00:00.000Z');
+      // Other conflict checks read team matches too; only the notice's captures ask for this fixture by id.
+      let captures = 0;
+      prisma.v1TeamMatch.findMany.mockImplementation(async (args: { where?: { AND?: Array<{ id?: unknown }> } }) =>
+        args.where?.AND?.[1]?.id === undefined ? [] : [snapshotRow('fixture-1', ++captures === 1 ? previous : KICKOFF)],
+      );
+
+      await service.updateFixture(ownerUser, 'fixture-1', { scheduledAt: KICKOFF.toISOString() });
+
+      expect(notice).toHaveBeenCalledTimes(1);
+      const [, input] = notice.mock.calls[0];
+      expect(input.competitionId).toBe('tournament-1');
+      expect(input.before?.get('fixture-1')?.startAt).toEqual(previous);
+      expect(input.after).toEqual([expect.objectContaining({ id: 'fixture-1', startAt: KICKOFF })]);
+    });
+
+    it('거절된 수정은 알림 대상을 만들지 않는다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
+
+      await expect(service.updateFixture(ownerUser, 'fixture-1', { scheduledAt: KICKOFF.toISOString() })).rejects.toMatchObject({ response: { code: 'FIXTURE_NOT_FOUND' } });
+
+      expect(notice).not.toHaveBeenCalled();
+    });
+
+    it('경기를 만들면 새 경기 하나를 이전 상태 없이 알림 대상으로 넘긴다', async () => {
+      prisma.v1AdminUser.findUnique.mockResolvedValue(ownerAdmin);
+      prisma.v1Tournament.findFirst.mockResolvedValue(tournamentRow());
+      prisma.v1TournamentGroup.findFirst.mockResolvedValue(groupRow());
+      prisma.v1TeamMatch.findUniqueOrThrow.mockResolvedValue({ ...canonicalDetailsRow().teamMatch, hostTeamId: null, approvedApplicantTeamId: null });
+      prisma.v1TeamMatch.findMany.mockResolvedValue([snapshotRow('fixture-1', KICKOFF)]);
+
+      await service.createFixture(ownerUser, 'tournament-1', { groupId: 'group-1', round: 'group_a', fixtureNumber: 1 });
+
+      expect(notice).toHaveBeenCalledTimes(1);
+      const [, input] = notice.mock.calls[0];
+      expect(input.competitionId).toBe('tournament-1');
+      expect(input.after).toEqual([expect.objectContaining({ id: 'fixture-1', startAt: KICKOFF })]);
+      expect(input.before).toBeUndefined();
+    });
   });
 
   it('updateFixture: 결과가 VOID면 팀 변경이 막히지 않는다(결과 없음과 동일 취급)', async () => {

@@ -643,7 +643,7 @@ const TimelineColumn = memo(function TimelineColumn({
                 onSlotClick({ fieldKey: column.key, fieldName: column.name, timeLabel: slot.timeLabel });
               }}
               style={{ top: `${Math.max(4, slot.topPx + 4)}px`, right: '4px' }}
-              className="absolute z-20 inline-flex h-6 w-6 items-center justify-center rounded-lg border border-[var(--border-strong)] bg-[var(--card-surface)] text-[var(--blue600)] transition-colors hover:border-[var(--blue500)] hover:bg-[var(--tint-blue)] focus-visible:outline-2 focus-visible:outline-blue-500"
+              className="absolute z-20 inline-flex h-6 w-6 items-center justify-center rounded-lg after:absolute after:left-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] border border-[var(--border-strong)] bg-[var(--card-surface)] text-[var(--blue600)] transition-colors hover:border-[var(--blue500)] hover:bg-[var(--tint-blue)] focus-visible:outline-2 focus-visible:outline-blue-500"
             >
               <Plus size={13} aria-hidden="true" />
             </button>

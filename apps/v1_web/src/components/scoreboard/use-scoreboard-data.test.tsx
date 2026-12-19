@@ -96,6 +96,30 @@ describe('fetchScheduleAllPages', () => {
     expect(result.entries.map((entry) => entry.fixtureId)).toEqual(['fx-1']);
   });
 
+  it('경기 시계 기준은 그 경기를 받은 쪽의 왕복 중간 시각과 서버 시각이다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+    const pages = [
+      { ...makeSchedule([liveEntry({ fixtureId: 'fx-1' })]), serverNowMs: 500_000, nextCursor: '1' },
+      { ...makeSchedule([liveEntry({ fixtureId: 'fx-2' }), liveEntry({ fixtureId: 'fx-1' })]), serverNowMs: 501_000, nextCursor: null },
+    ];
+    const delays = [400, 1_000];
+    let call = 0;
+    const stub = (async () => {
+      const index = call++;
+      vi.setSystemTime(Date.now() + delays[index]);
+      return pages[index];
+    }) as unknown as typeof get;
+
+    const result = await fetchScheduleAllPages(stub, 'tournament-1');
+
+    // 1쪽: 10_000~10_400 → 10_200, 2쪽: 10_400~11_400 → 10_900. 2쪽에서 다시 나온 fx-1 은 1쪽 기준을 지킨다.
+    expect(result.clockBases).toEqual({
+      'fx-1': { fetchedAtMs: 10_200, serverNowMs: 500_000 },
+      'fx-2': { fetchedAtMs: 10_900, serverNowMs: 501_000 },
+    });
+  });
+
   it('취소된 경기도 그대로 돌려준다 — 거르는 일은 쓰는 쪽이 한다', async () => {
     const backend = createScoreboardBackend({
       detail: makeDetail(),
@@ -475,6 +499,7 @@ describe('useScoreboardData', () => {
     client.setQueryData(['scoreboard', 'schedule', 'tournament-1'], {
       tournamentTitle: '캐시',
       bracketPublished: true,
+      clockBases: {},
       entries: [liveEntry()],
       standings: [],
     });

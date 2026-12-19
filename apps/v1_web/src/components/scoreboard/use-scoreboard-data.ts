@@ -19,11 +19,17 @@ import { activeEntries, hasPendingWork } from './scoreboard-model';
 export interface ScoreboardSchedule {
   tournamentTitle: string;
   bracketPublished: boolean;
-  serverNowMs?: number;
-  fetchedAtMs?: number;
+  /** 경기마다 그 경기를 받은 쪽의 시계 기준. 쪽을 차례로 받으므로 뒤 쪽일수록 늦다. */
+  clockBases: Record<string, ScheduleClockBasis>;
   /** 취소된 경기까지 그대로 담는다. 판·목록·빈 상태가 쓸 때는 `activeEntries` 를 거친다. */
   entries: PublicScheduleEntry[];
   standings: PublicStandingRow[];
+}
+
+/** 한 쪽 응답의 시계 기준 — 요청 왕복의 중간 시각과 그 응답의 서버 시각. */
+export interface ScheduleClockBasis {
+  fetchedAtMs: number;
+  serverNowMs?: number;
 }
 
 /** 일정 응답의 쪽을 커서를 따라 모두 받아 합친다. 제목·대진 공개·순위는 쪽마다 같아서 첫 쪽 값을 쓴다. */
@@ -33,35 +39,36 @@ export async function fetchScheduleAllPages(
 ): Promise<ScoreboardSchedule> {
   const path = `/tournaments/${encodeURIComponent(tournamentId)}/schedule`;
   const entries = new Map<string, PublicScheduleEntry>();
-  const absorb = (page: PublicTournamentScheduleResponse) => {
-    for (const entry of [...page.items, ...page.unscheduled]) {
-      if (!entries.has(entry.fixtureId)) entries.set(entry.fixtureId, entry);
-    }
-  };
-  const fetchPage = (cursor: string | null) =>
-    get<PublicTournamentScheduleResponse>(path, {
+  const clockBases: Record<string, ScheduleClockBasis> = {};
+  const fetchPage = async (cursor: string | null) => {
+    const startedAtMs = Date.now();
+    const page = await get<PublicTournamentScheduleResponse>(path, {
       limit: SCOREBOARD_TIMING.schedulePageLimit,
       ...(cursor === null ? {} : { cursor }),
     });
+    const rttMs = Math.min(SCOREBOARD_TIMING.maxRttCompensationMs, Math.max(0, Date.now() - startedAtMs));
+    const basis: ScheduleClockBasis = {
+      fetchedAtMs: startedAtMs + Math.round(rttMs / 2),
+      ...(page.serverNowMs !== undefined ? { serverNowMs: page.serverNowMs } : {}),
+    };
+    for (const entry of [...page.items, ...page.unscheduled]) {
+      if (entries.has(entry.fixtureId)) continue;
+      entries.set(entry.fixtureId, entry);
+      clockBases[entry.fixtureId] = basis;
+    }
+    return page;
+  };
 
-  const startedAtMs = Date.now();
   const first = await fetchPage(null);
-  const firstFinishedAtMs = Date.now();
-  const rttMs = Math.min(SCOREBOARD_TIMING.maxRttCompensationMs, Math.max(0, firstFinishedAtMs - startedAtMs));
-  const fetchedAtMs = startedAtMs + Math.round(rttMs / 2);
-
-  absorb(first);
   let last = first;
   for (let pages = 1; last.nextCursor !== null && pages < SCOREBOARD_TIMING.scheduleMaxPages; pages += 1) {
     last = await fetchPage(last.nextCursor);
-    absorb(last);
   }
 
   return {
     tournamentTitle: first.tournamentTitle,
     bracketPublished: first.bracketPublished,
-    ...(first.serverNowMs !== undefined ? { serverNowMs: first.serverNowMs } : {}),
-    fetchedAtMs,
+    clockBases,
     entries: [...entries.values()],
     standings: [...first.standings],
   };
@@ -227,9 +234,9 @@ export function useScoreboardData(tournamentId: string, seed: V1TournamentDetail
     }
 
     const clocks = new Map<string, ClockAnchor>();
-    const clockAnchorAtMs = schedule.fetchedAtMs ?? dataUpdatedAt;
     for (const entry of active) {
-      const anchor = anchorClock(clocksRef.current.get(entry.fixtureId) ?? null, entry.clock, clockAnchorAtMs, schedule.serverNowMs);
+      const basis = schedule.clockBases[entry.fixtureId];
+      const anchor = anchorClock(clocksRef.current.get(entry.fixtureId) ?? null, entry.clock, basis?.fetchedAtMs ?? dataUpdatedAt, basis?.serverNowMs);
       if (anchor !== null) clocks.set(entry.fixtureId, anchor);
     }
     clocksRef.current = clocks;

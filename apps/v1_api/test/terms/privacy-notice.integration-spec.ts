@@ -4,14 +4,16 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import { ManagedTermsRuntimeService } from '../../src/terms/managed-terms-runtime.service';
 import { createV1IntegrationApp } from '../integration/integration-app';
 
-// Runs against the migrated database: the current privacy policy is v1.9 (no re-consent) and v1.8 precedes it.
+// Runs against the migrated database: the current privacy policy is v1.9 (no re-consent), a display-only footer
+// document nobody consents to. The notice goes to members who joined before it took effect.
 const PRIVACY_V18 = 'a1190000-0000-4000-8000-000000000004';
 const PRIVACY_V19 = 'a1200000-0000-4000-8000-000000000004';
 
 const ids = {
   legacyA: '20261220-0000-4000-8000-000000000001',
   legacyB: '20261220-0000-4000-8000-000000000002',
-  joinedV19: '20261220-0000-4000-8000-000000000003',
+  joinedAfter: '20261220-0000-4000-8000-000000000003',
+  atEffective: '20261220-0000-4000-8000-000000000005',
   owesRenewal: '20261220-0000-4000-8000-000000000004',
 } as const;
 
@@ -28,37 +30,56 @@ describe('privacy policy change notice', () => {
   const compliance = async (userId: string) =>
     (await request(app.getHttpServer()).get('/api/v1/auth/me').set('x-v1-user-id', userId).expect(200)).body.data.termsCompliance;
   const rows = (userId: string) => prisma.v1PolicyNoticeAcknowledgement.count({ where: { userId } });
+  const userIds = Object.values(ids);
+  // Daily activity rows cascade with the user.
+  async function cleanupFixtures() {
+    await prisma.v1PolicyNoticeAcknowledgement.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.v1ManagedTermsConsentEvent.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.v1User.deleteMany({ where: { id: { in: userIds } } });
+  }
 
   beforeAll(async () => {
     ({ app, cleanup: cleanupApp } = await createV1IntegrationApp());
     prisma = app.get(PrismaService);
+    await cleanupFixtures();
+    const terms = app.get(ManagedTermsRuntimeService);
+    const privacy = (await terms.currentTerms('footer')).items.find((item) => item.code === 'privacy_policy');
+    expect(privacy).toMatchObject({ documentId: PRIVACY_V19, requiresReconsent: false, requirement: 'display_only' });
+    const effectiveAt = (await prisma.v1ManagedTermsDocument.findUniqueOrThrow({ where: { id: PRIVACY_V19 } })).effectiveAt!;
+    const joined: Record<string, Date> = {
+      [ids.legacyA]: new Date('2026-11-01T00:00:00.000Z'),
+      [ids.legacyB]: new Date('2025-06-01T00:00:00.000Z'),
+      [ids.joinedAfter]: new Date(effectiveAt.getTime() + 60 * 60 * 1000),
+      [ids.atEffective]: effectiveAt,
+      [ids.owesRenewal]: new Date('2026-11-01T00:00:00.000Z'),
+    };
     await prisma.v1User.createMany({
-      data: Object.values(ids).map((id) => ({
+      data: userIds.map((id) => ({
         id,
         email: `${id}@example.test`,
         accountStatus: 'active',
         onboardingStatus: 'completed',
         phoneVerifiedAt: new Date('2026-01-01T00:00:00.000Z'),
+        createdAt: joined[id],
       })),
     });
-
-    const terms = app.get(ManagedTermsRuntimeService);
-    const required = (await terms.currentSignupTerms()).items.filter((item) => item.requirement === 'required');
-    expect(required.find((item) => item.code === 'privacy_policy')).toMatchObject({ documentId: PRIVACY_V19, requiresReconsent: false });
-
-    // Earlier members: every current required document, but privacy only at v1.8.
-    const legacyDocuments = required.map((item) => (item.code === 'privacy_policy' ? PRIVACY_V18 : item.documentId));
-    await prisma.v1ManagedTermsConsentEvent.createMany({
-      data: [ids.legacyA, ids.legacyB].flatMap((userId) => legacyDocuments.map((documentId) => ({
-        documentId, userId, context: 'signup' as const, decision: 'accepted' as const, decidedAt: new Date('2026-11-30T00:00:00.000Z'), source: 'web' as const,
-      }))),
-    });
-    await terms.acceptSignupTerms(ids.joinedV19, required.map((item) => item.documentId));
+    const required = (await terms.currentSignupTerms()).items
+      .filter((item) => item.requirement === 'required')
+      .map((item) => item.documentId);
+    for (const userId of [ids.legacyA, ids.legacyB, ids.joinedAfter, ids.atEffective]) {
+      await terms.acceptSignupTerms(userId, required);
+    }
   });
 
-  afterAll(async () => cleanupApp?.());
+  afterAll(async () => {
+    try {
+      if (prisma) await cleanupFixtures();
+    } finally {
+      await cleanupApp?.();
+    }
+  });
 
-  it('asks earlier members with the v1.9 summary and leaves out members who agreed to v1.9 or owe a renewal', async () => {
+  it('asks members who joined before v1.9 took effect and leaves out later joiners and members owing a renewal', async () => {
     for (const userId of [ids.legacyA, ids.legacyB]) {
       const body = (await notice(userId).expect(200)).body.data;
       expect(body.required).toBe(true);
@@ -66,7 +87,7 @@ describe('privacy policy change notice', () => {
       expect(body.notice.items).toHaveLength(5);
       expect(body.notice.items[0]).toEqual(expect.objectContaining({ icon: 'shield', title: '부정 이용 방지 기록' }));
     }
-    for (const userId of [ids.joinedV19, ids.owesRenewal]) {
+    for (const userId of [ids.joinedAfter, ids.atEffective, ids.owesRenewal]) {
       expect((await notice(userId).expect(200)).body.data).toEqual({ required: false, notice: null });
     }
   });

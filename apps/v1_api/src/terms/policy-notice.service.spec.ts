@@ -12,32 +12,41 @@ import { TermsController } from './terms.controller';
 const now = new Date('2026-12-20T03:00:00.000Z');
 const SERVICE_DOC = '11111111-1111-4111-8111-111111111111';
 const PRIVACY_V18 = '22222222-2222-4222-8222-222222222218';
-const PRIVACY_V17 = '22222222-2222-4222-8222-222222222217';
 // The real v1.9 id, so the summary comes from POLICY_NOTICE_ITEMS; V20 is a version with no prepared summary.
 const PRIVACY_V19 = 'a1200000-0000-4000-8000-000000000004';
 const PRIVACY_V20 = '22222222-2222-4222-8222-222222222220';
+const EFFECTIVE_AT = new Date('2026-12-19T15:00:00.000Z');
 const POLICY_OF: Record<string, string> = {
-  [SERVICE_DOC]: 'policy-service', [PRIVACY_V17]: 'policy-privacy', [PRIVACY_V18]: 'policy-privacy', [PRIVACY_V19]: 'policy-privacy', [PRIVACY_V20]: 'policy-privacy',
+  [SERVICE_DOC]: 'policy-service', [PRIVACY_V18]: 'policy-privacy', [PRIVACY_V19]: 'policy-privacy', [PRIVACY_V20]: 'policy-privacy',
 };
 
 type Event = { userId: string; documentId: string; decision: 'accepted' | 'not_accepted' | 'revoked'; at: Date };
 type Ack = { id: string; userId: string; documentId: string; acknowledgedAt: Date };
 type AckLookup = { where: { userId_documentId: { userId: string; documentId: string } } };
 
-/** Policies and consent events in the shape the real ManagedTermsRuntimeService reads, plus the acknowledgement table. */
+type Placement = { context: 'signup' | 'footer'; requirement: 'required' | 'display_only'; displayOrder: number };
+type PolicyQuery = { where: { placements: { some: { context: string } } } };
+
+/**
+ * Policies, consent events and members in the shape the real ManagedTermsRuntimeService reads, plus the
+ * acknowledgement table. As in every environment, the privacy policy is a display-only footer document that is
+ * never consented to; signup asks only for the service terms here.
+ */
 function createStore() {
   const events: Event[] = [];
   const acks: Ack[] = [];
+  const joinedAt = new Map<string, Date>();
   let privacyRequiresReconsent = false;
   let privacyDocumentId = PRIVACY_V19;
+  let privacyEffectiveAt = EFFECTIVE_AT;
   let clock = now.getTime();
-  const policy = (code: string, id: string, documentId: string, order: number, requiresReconsent: boolean) => ({
+  const policy = (code: string, id: string, documentId: string, placement: Placement, requiresReconsent: boolean, effectiveAt: Date) => ({
     id, code, name: code, isActive: true,
-    placements: [{ id: `${id}-signup`, policyId: id, context: 'signup', requirement: 'required', displayOrder: order, isActive: true }],
+    placements: [{ id: `${id}-${placement.context}`, policyId: id, isActive: true, ...placement }],
     documents: [{
       id: documentId, policyId: id, version: code === 'privacy_policy' ? 'v1.9' : 'v1.1', title: code, subtitle: null,
       content: `${code} content`, contentHash: 'hash', changeSummary: `${code} summary`, requiresReconsent,
-      enforcementAt: null, status: 'published', effectiveAt: new Date('2026-12-19T15:00:00.000Z'), publishedAt: now,
+      enforcementAt: null, status: 'published', effectiveAt, publishedAt: now,
     }],
   });
   const matches = (event: Event, where: { userId?: string; documentId?: string; document?: { policyId: { in: string[] } } }) =>
@@ -48,10 +57,16 @@ function createStore() {
     acks.find((ack) => ack.userId === key.userId && ack.documentId === key.documentId) ?? null;
   const prisma = {
     v1ManagedTermsPolicy: {
-      findMany: jest.fn(async () => [
-        policy('service_terms', 'policy-service', SERVICE_DOC, 0, true),
-        policy('privacy_policy', 'policy-privacy', privacyDocumentId, 1, privacyRequiresReconsent),
-      ]),
+      findMany: jest.fn(async ({ where }: PolicyQuery) => [
+        policy('service_terms', 'policy-service', SERVICE_DOC, { context: 'signup', requirement: 'required', displayOrder: 0 }, true, new Date('2026-07-22T00:00:00.000Z')),
+        policy('privacy_policy', 'policy-privacy', privacyDocumentId, { context: 'footer', requirement: 'display_only', displayOrder: 1 }, privacyRequiresReconsent, privacyEffectiveAt),
+      ].filter((row) => row.placements.some((placement) => placement.context === where.placements.some.context))),
+    },
+    v1User: {
+      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => {
+        const createdAt = joinedAt.get(where.id);
+        return createdAt ? { createdAt } : null;
+      }),
     },
     v1ManagedTermsConsentEvent: {
       findMany: jest.fn(async ({ where }: { where: Parameters<typeof matches>[1] }) => events
@@ -84,9 +99,13 @@ function createStore() {
   return {
     prisma,
     acks,
-    agree: (userId: string, ...documentIds: string[]) => documentIds.forEach((documentId) => events.push({ userId, documentId, decision: 'accepted', at: now })),
+    join: (userId: string, createdAt: Date, ...documentIds: string[]) => {
+      joinedAt.set(userId, createdAt);
+      documentIds.forEach((documentId) => events.push({ userId, documentId, decision: 'accepted', at: createdAt }));
+    },
     setPrivacyRequiresReconsent: (value: boolean) => { privacyRequiresReconsent = value; },
     setPrivacyDocumentId: (value: string) => { privacyDocumentId = value; },
+    setPrivacyEffectiveAt: (value: Date) => { privacyEffectiveAt = value; },
   };
 }
 
@@ -105,17 +124,19 @@ describe('PolicyNoticeService', () => {
     service = module.get(PolicyNoticeService);
     terms = module.get(ManagedTermsRuntimeService);
     controller = module.get(TermsController);
-    // Two members on each side of the rule.
-    store.agree('legacy-a', SERVICE_DOC, PRIVACY_V18);
-    store.agree('legacy-b', SERVICE_DOC, PRIVACY_V17);
-    store.agree('joined-v19', SERVICE_DOC, PRIVACY_V19);
-    store.agree('acknowledged', SERVICE_DOC, PRIVACY_V18);
+    // At least two members on each side of the rule, and both sides of the effective time.
+    store.join('legacy-a', new Date('2026-11-01T00:00:00.000Z'), SERVICE_DOC);
+    store.join('legacy-b', new Date('2025-06-01T00:00:00.000Z'), SERVICE_DOC);
+    store.join('just-before', new Date(EFFECTIVE_AT.getTime() - 1), SERVICE_DOC);
+    store.join('at-effective', EFFECTIVE_AT, SERVICE_DOC);
+    store.join('joined-after', new Date('2026-12-19T16:00:00.000Z'), SERVICE_DOC);
+    store.join('acknowledged', new Date('2026-11-01T00:00:00.000Z'), SERVICE_DOC);
     store.acks.push({ id: 'ack-seed', userId: 'acknowledged', documentId: PRIVACY_V19, acknowledgedAt: now });
-    store.agree('owes-service-terms', PRIVACY_V18); // the current required service terms were never accepted
+    store.join('owes-service-terms', new Date('2026-11-01T00:00:00.000Z')); // the required service terms were never accepted
   });
 
-  it('asks members who only agreed to an earlier version, with the version data and summary items', async () => {
-    for (const userId of ['legacy-a', 'legacy-b']) {
+  it('asks members who joined before the current version took effect, with the version data and summary items', async () => {
+    for (const userId of ['legacy-a', 'legacy-b', 'just-before']) {
       await expect(service.privacyNotice(userId)).resolves.toEqual({
         required: true,
         notice: {
@@ -132,16 +153,22 @@ describe('PolicyNoticeService', () => {
   });
 
   it.each([
-    ['a member who agreed to the current version at signup', 'joined-v19'],
+    ['a member who joined after the current version took effect', 'joined-after'],
+    ['a member who joined at the exact effective time', 'at-effective'],
     ['a member who already acknowledged it', 'acknowledged'],
     ['a member who owes a re-consent', 'owes-service-terms'],
   ])('does not ask %s', async (_label, userId) => {
     await expect(service.privacyNotice(userId)).resolves.toEqual({ required: false, notice: null });
   });
 
+  it('reads the effective time from the published document', async () => {
+    store.setPrivacyEffectiveAt(new Date('2026-10-01T00:00:00.000Z'));
+    await expect(service.privacyNotice('legacy-a')).resolves.toEqual({ required: false, notice: null });
+    await expect(service.privacyNotice('legacy-b')).resolves.toMatchObject({ required: true, notice: { effectiveAt: '2026-10-01T00:00:00.000Z' } });
+  });
+
   it('does not ask anyone when the current version requires re-consent (the renewal screen covers it)', async () => {
     store.setPrivacyRequiresReconsent(true);
-    store.agree('legacy-a', PRIVACY_V19);
     await expect(service.privacyNotice('legacy-a')).resolves.toEqual({ required: false, notice: null });
     await expect(service.privacyNotice('legacy-b')).resolves.toEqual({ required: false, notice: null });
   });
@@ -172,7 +199,7 @@ describe('PolicyNoticeService', () => {
     const after = await terms.currentSignupTerms('legacy-a', now);
 
     expect(after).toEqual(before);
-    expect(after.items.find((item) => item.code === 'privacy_policy')).toMatchObject({ accepted: true, requiresAction: false });
+    expect(after.compliance).toMatchObject({ compliant: true });
   });
 
   it('refuses to acknowledge a version that is not the current notice', async () => {

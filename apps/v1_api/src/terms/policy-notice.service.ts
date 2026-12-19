@@ -20,9 +20,10 @@ export type PrivacyNoticeStatus = { required: boolean; notice: PrivacyNotice | n
 const NO_NOTICE: PrivacyNoticeStatus = { required: false, notice: null };
 
 /**
- * Change notice for a privacy policy version that does not require re-consent. Members who only agreed to an
- * earlier version keep using the app; this asks them once to acknowledge the change. Acknowledgements live in
- * their own table and never feed the consent judgment in ManagedTermsRuntimeService.
+ * Change notice for a privacy policy version that does not require re-consent. The privacy policy is a
+ * display-only footer document: members never consent to it, so the target is a member who joined before the
+ * current version took effect and has not acknowledged it. Acknowledgements live in their own table and never
+ * feed the consent judgment in ManagedTermsRuntimeService.
  */
 @Injectable()
 export class PolicyNoticeService {
@@ -32,23 +33,21 @@ export class PolicyNoticeService {
   ) {}
 
   async privacyNotice(userId: string): Promise<PrivacyNoticeStatus> {
-    const terms = await this.managedTerms.currentSignupTerms(userId);
-    // Members owing a re-consent see the renewal screen instead; agreeing there records the current version.
-    if (!terms.compliance?.compliant) return NO_NOTICE;
-    const current = terms.items.find((item) => item.code === PRIVACY_POLICY_CODE);
-    if (!current || current.requiresReconsent) return NO_NOTICE;
+    const signup = await this.managedTerms.currentSignupTerms(userId);
+    // Members owing a re-consent see the renewal screen instead.
+    if (!signup.compliance?.compliant) return NO_NOTICE;
+    const current = await this.currentPrivacyPolicy();
+    if (!current?.effectiveAt || current.requiresReconsent) return NO_NOTICE;
 
-    const [events, acknowledgement] = await Promise.all([
-      this.prisma.v1ManagedTermsConsentEvent.findMany({
-        where: { userId, documentId: current.documentId, context: 'signup' },
-        select: { decision: true, decidedAt: true, recordedAt: true },
-      }),
+    const [user, acknowledgement] = await Promise.all([
+      this.prisma.v1User.findUnique({ where: { id: userId }, select: { createdAt: true } }),
       this.prisma.v1PolicyNoticeAcknowledgement.findUnique({
         where: { userId_documentId: { userId, documentId: current.documentId } },
         select: { id: true },
       }),
     ]);
-    if (acknowledgement || latestDecision(events) === 'accepted') return NO_NOTICE;
+    // Joining at or after the effective time means the member joined under this version.
+    if (!user || acknowledgement || user.createdAt.getTime() >= Date.parse(current.effectiveAt)) return NO_NOTICE;
 
     return {
       required: true,
@@ -66,8 +65,7 @@ export class PolicyNoticeService {
 
   /** Idempotent: a second acknowledgement of the same version keeps the first time. */
   async acknowledgePrivacyNotice(userId: string, documentId: string) {
-    const terms = await this.managedTerms.currentSignupTerms(userId);
-    const current = terms.items.find((item) => item.code === PRIVACY_POLICY_CODE);
+    const current = await this.currentPrivacyPolicy();
     if (!current || current.requiresReconsent || current.documentId !== documentId) {
       throw new ConflictException({
         code: 'POLICY_NOTICE_DOCUMENT_STALE',
@@ -85,13 +83,9 @@ export class PolicyNoticeService {
     });
     return { documentId, acknowledgedAt: row.acknowledgedAt.toISOString() };
   }
-}
 
-function latestDecision(events: Array<{ decision: string; decidedAt: Date | null; recordedAt: Date }>) {
-  let latest: { decision: string; at: number } | null = null;
-  for (const event of events) {
-    const at = (event.decidedAt ?? event.recordedAt).getTime();
-    if (!latest || at >= latest.at) latest = { decision: event.decision, at };
+  private async currentPrivacyPolicy() {
+    const footer = await this.managedTerms.currentTerms('footer');
+    return footer.items.find((item) => item.code === PRIVACY_POLICY_CODE) ?? null;
   }
-  return latest?.decision ?? null;
 }

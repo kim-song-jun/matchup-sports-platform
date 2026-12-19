@@ -115,6 +115,8 @@ describe('5조·20팀→12강 실제 저장 계약', () => {
       const teamOf = new Map((await prisma.v1TournamentRegistration.findMany({ where: { id: { in: registrationIds } }, select: { id: true, teamId: true } }))
         .map((row) => [row.id, row.teamId]));
       const { input } = await selection(tournamentId);
+      // Setup assigns slots through the same service, so only the calls made by the apply below count.
+      notify.mockClear();
       await slots.round12Apply(user, tournamentId, input);
       expect(notify).toHaveBeenCalledTimes(1);
       expect(notify.mock.calls[0][1].competitionId).toBe(tournamentId);

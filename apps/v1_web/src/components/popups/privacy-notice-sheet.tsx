@@ -32,23 +32,24 @@ export function isPrivacyNoticeExcludedPath(pathname: string | null) {
   return EXCLUDED_PATH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-function dismissedKey(documentId: string) {
-  return `${DISMISSED_KEY_PREFIX}${documentId}`;
+/** One notice for one member: another member signing in on the same tab is asked again. */
+function noticeKeyOf(memberId: string, documentId: string) {
+  return `${memberId}:${documentId}`;
 }
 
 /** Closing without "확인했어요" hides the notice for this visit only (the tab's session); the next visit asks again. */
-function readDismissed(documentId: string) {
+function readDismissed(noticeKey: string) {
   try {
-    return window.sessionStorage.getItem(dismissedKey(documentId)) === '1';
+    return window.sessionStorage.getItem(`${DISMISSED_KEY_PREFIX}${noticeKey}`) === '1';
   } catch (error) {
     console.warn('처리방침 안내를 닫은 기록을 읽지 못했어요.', error);
     return false;
   }
 }
 
-function rememberDismissed(documentId: string) {
+function rememberDismissed(noticeKey: string) {
   try {
-    window.sessionStorage.setItem(dismissedKey(documentId), '1');
+    window.sessionStorage.setItem(`${DISMISSED_KEY_PREFIX}${noticeKey}`, '1');
   } catch (error) {
     console.warn('처리방침 안내를 닫은 기록을 저장하지 못했어요. 이번 화면에서만 닫아요.', error);
   }
@@ -78,56 +79,62 @@ export function usePrivacyNoticeTurn(pathname: string | null): PrivacyNoticeTurn
     && getPendingSocialSignupRoute(account?.user.onboardingStatus) === null
     && !excluded;
   const query = useV1PrivacyNotice({ enabled: eligible });
-  const notice = eligible && query.data?.required ? query.data.notice : null;
+  const notice = eligible && account && query.data?.required ? query.data.notice : null;
+  const noticeKey = notice && account ? noticeKeyOf(account.user.id, notice.documentId) : null;
 
-  const [dismissedId, setDismissedId] = useState<string | null>(null);
-  const [checkedId, setCheckedId] = useState<string | null>(null);
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const [checkedKey, setCheckedKey] = useState<string | null>(null);
   useEffect(() => {
-    if (!notice) return;
-    if (readDismissed(notice.documentId)) setDismissedId(notice.documentId);
-    setCheckedId(notice.documentId);
-  }, [notice]);
+    if (!noticeKey) return;
+    if (readDismissed(noticeKey)) setDismissedKey(noticeKey);
+    setCheckedKey(noticeKey);
+  }, [noticeKey]);
 
-  const open = Boolean(notice)
-    && checkedId === notice?.documentId
-    && dismissedId !== notice?.documentId
+  const open = noticeKey !== null
+    && checkedKey === noticeKey
+    && dismissedKey !== noticeKey
     && !updateGateOpen;
 
   // Leaving the screen (a tab, a link, back) closes the sheet without a record, for the rest of the visit.
   // The screen it opened on is kept apart from `notice`, which a move to an excluded screen clears in the same render.
-  const shownRef = useRef<{ documentId: string; pathname: string | null } | null>(null);
+  const shownRef = useRef<{ noticeKey: string; pathname: string | null } | null>(null);
   useEffect(() => {
     const shown = shownRef.current;
     if (shown && shown.pathname !== pathname) {
       shownRef.current = null;
-      rememberDismissed(shown.documentId);
-      setDismissedId(shown.documentId);
+      rememberDismissed(shown.noticeKey);
+      setDismissedKey(shown.noticeKey);
       return;
     }
-    if (!open || !notice) shownRef.current = null;
-    else if (!shown) shownRef.current = { documentId: notice.documentId, pathname };
-  }, [notice, open, pathname]);
+    if (!open || !noticeKey) shownRef.current = null;
+    else if (!shown) shownRef.current = { noticeKey, pathname };
+  }, [noticeKey, open, pathname]);
 
   const sessionUnknown = hasSession === null || (hasSession && authMe.isPending);
   const lookupPending = eligible && query.isPending;
-  const waitingForCheck = Boolean(notice) && checkedId !== notice?.documentId;
+  const waitingForCheck = noticeKey !== null && checkedKey !== noticeKey;
   const waiting = !excluded && (sessionUnknown || lookupPending || waitingForCheck || open || Boolean(notice && updateGateOpen));
 
   const dismiss = () => {
-    if (!notice) return;
-    rememberDismissed(notice.documentId);
-    setDismissedId(notice.documentId);
+    if (!noticeKey) return;
+    rememberDismissed(noticeKey);
+    setDismissedKey(noticeKey);
   };
 
   return {
     done: !waiting,
-    sheet: open && notice ? (
-      <PrivacyNoticeSheet notice={notice} pathname={pathname ?? ''} onDismiss={dismiss} />
+    sheet: open && notice && noticeKey ? (
+      <PrivacyNoticeSheet notice={notice} noticeKey={noticeKey} pathname={pathname ?? ''} onDismiss={dismiss} />
     ) : null,
   };
 }
 
-function PrivacyNoticeSheet({ notice, pathname, onDismiss }: { notice: V1PrivacyNotice; pathname: string; onDismiss: () => void }) {
+function PrivacyNoticeSheet({ notice, noticeKey, pathname, onDismiss }: {
+  notice: V1PrivacyNotice;
+  noticeKey: string;
+  pathname: string;
+  onDismiss: () => void;
+}) {
   const acknowledge = useV1AcknowledgePrivacyNotice();
   return (
     <BottomSheet
@@ -143,7 +150,7 @@ function PrivacyNoticeSheet({ notice, pathname, onDismiss }: { notice: V1Privacy
         onAcknowledge={() => acknowledge.mutate(notice.documentId)}
         onOpenFullText={(event) => {
           // The route change closes the sheet; storing first keeps it closed when the member comes back.
-          rememberDismissed(notice.documentId);
+          rememberDismissed(noticeKey);
           overlayLinkClick(PRIVACY_POLICY_FULL_TEXT_HREF, pathname, onDismiss)(event);
         }}
       />

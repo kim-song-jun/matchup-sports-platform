@@ -42,13 +42,14 @@ function serve({
   compliant = true,
   adminNotice = null as typeof ADMIN_NOTICE | null,
   withAd = false,
+  userId = 'user-1',
 } = {}) {
   calls.notice = 0;
   calls.acknowledge = [];
   const ok = (data: unknown) => HttpResponse.json({ status: 'success', data, timestamp });
   server.use(
     http.get('*/api/v1/auth/me', () => ok({
-      user: { id: 'user-1', email: 'user@teameet.test', accountStatus: 'active', onboardingStatus: 'completed', authProvider: 'email' },
+      user: { id: userId, email: `${userId}@teameet.test`, accountStatus: 'active', onboardingStatus: 'completed', authProvider: 'email' },
       profile: { displayName: '회원', nickname: '회원' },
       termsCompliance: { compliant, pendingRequiredDocumentIds: compliant ? [] : ['doc-new'], nextRoute: compliant ? null : '/terms?mode=renewal' },
     })),
@@ -81,6 +82,7 @@ function visit(pathname: string) {
   const view = render(tree(client));
   return {
     ...view,
+    client,
     goTo(next: string) {
       pathnameMock.mockReturnValue(next);
       view.rerender(tree(client));
@@ -184,6 +186,33 @@ describe('GlobalPopup privacy policy change notice', () => {
     window.sessionStorage.clear();
     visit('/home');
     expect(await screen.findByRole('dialog', { name: SHEET })).toBeInTheDocument();
+    expect(calls.acknowledge).toEqual([]);
+  });
+
+  it('asks another member who signs in on the same tab after the first one closed it', async () => {
+    const view = visit('/matches');
+    await userEvent.setup().click(within(await screen.findByRole('dialog', { name: SHEET })).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: SHEET })).not.toBeInTheDocument());
+
+    // Without a reload: the hook's own state must not carry the first member's dismissal over.
+    serve({ userId: 'user-2' });
+    await act(async () => {
+      await view.client.invalidateQueries();
+    });
+    expect(await screen.findByRole('dialog', { name: SHEET })).toBeInTheDocument();
+    cleanup();
+
+    // A fresh page load in the same tab: the stored dismissal belongs to user-1 only.
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-2');
+    visit('/home');
+    expect(await screen.findByRole('dialog', { name: SHEET })).toBeInTheDocument();
+    cleanup();
+
+    serve({ userId: 'user-1' });
+    window.localStorage.setItem(V1_USER_ID_KEY, 'user-1');
+    visit('/home');
+    await settle();
+    expect(screen.queryByRole('dialog', { name: SHEET })).not.toBeInTheDocument();
     expect(calls.acknowledge).toEqual([]);
   });
 

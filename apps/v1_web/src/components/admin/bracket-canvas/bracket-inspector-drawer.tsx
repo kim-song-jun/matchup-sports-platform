@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
+import { useOverlayScopeClass, withOverlayScope } from '@/components/v1-ui/overlay-scope';
 
 export interface BracketInspectorDrawerProps {
   open: boolean;
@@ -24,6 +25,7 @@ export function BracketInspectorDrawer({
   pending = false,
   children,
 }: BracketInspectorDrawerProps) {
+  const scopeClass = useOverlayScopeClass();
   const { dialogRef, onBackdropClick } = useModalA11y<HTMLElement, HTMLDivElement>({
     open,
     onClose,
@@ -35,7 +37,7 @@ export function BracketInspectorDrawer({
 
   return createPortal(
     <div
-      className="tm-modal-scrim fixed inset-0 z-[var(--z-modal)] flex items-end justify-center bg-[var(--scrim-dark-32)] md:items-stretch md:justify-end"
+      className={withOverlayScope('tm-modal-scrim fixed inset-0 z-[var(--z-modal)] flex items-end justify-center bg-[var(--scrim-dark-32)] md:items-stretch md:justify-end', scopeClass)}
       onClick={onBackdropClick}
     >
       <div

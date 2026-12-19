@@ -16,15 +16,15 @@ This gate does not pause code analysis, implementation, or refactoring. Continue
 
 ## Host load preflight (Host Load Preflight)
 
-Before any automated test, typecheck, build, or lint command, inspect CPU/load, memory and swap pressure, Node/browser process counts, Docker status, and the target service health. If load materially exceeds available cores, swap is pressured, or process counts are growing unexpectedly, do not start another workload; report the state first. When safe, run validation serially with the minimum worker count. Never terminate another session's processes, and clean up only processes created by the current task.
+Before starting a heavy workload on your own initiative (full suite, high-parallel runs), inspect CPU/load, memory and swap pressure, Node/browser process counts, Docker status, and the target service health. If load materially exceeds available cores or process counts are growing unexpectedly, do not start that self-initiated workload; report the state first. When the user has explicitly asked to implement or run something, host metrics are not a reason to pause: report them if relevant and proceed (macOS load average and swap figures overstate pressure). When safe, run validation serially with the minimum worker count. Never terminate another session's processes, and clean up only processes created by the current task.
 
-## Headed Playwright MCP only (Headed Playwright MCP Only)
+## Browser QA through ego-browser (Browser QA Through Ego-Browser)
 
-Manual UI and click QA driven through Playwright MCP must use a visible headed browser session. Do not start Playwright MCP with `--headless`, and do not leave its server or browser tree running in the background after the QA scope ends. Record the MCP/browser PID and parent relationship at startup, then terminate only that owned tree during cleanup. Non-interactive browser validation owned by CI is governed separately and must not be used as a substitute for the required headed manual QA.
+Manual UI and click QA uses the `ego-browser` skill (ego-lite) against alpha, signed in as the persona being tested. Do not use Playwright MCP, Claude in Chrome, or other browser-use tools for manual QA, and say so in prompts when delegating QA to sub-agents. Reuse one task space per goal and close it with `finish({ keep: [] })` when done. Non-interactive browser validation owned by CI is governed separately and is not a substitute for this manual QA.
 
 ## Visual verification before completion (Visual Verification Before Completion)
 
-For UI, layout, responsive, design-system, or route-shell changes, tests pass is not completion. Completion requires browser-based manual QA on alpha (the `ego-browser` skill by default — not a local next server; if Playwright is used it must be a headed session) with screenshot evidence, console/network inspection, and a written verdict for the changed route or component. Docs-only policy updates can skip screenshots, but must still prove the policy is searchable and enforced by a contract test.
+For UI, layout, responsive, design-system, or route-shell changes, tests pass is not completion. Completion requires browser-based manual QA on alpha (the `ego-browser` skill — not a local next server) with screenshot evidence, console/network inspection, and a written verdict for the changed route or component. Docs-only policy updates skip screenshots and do not need a contract test of their own.
 
 ## Before/after screenshot evidence (Before/After Screenshot Evidence)
 

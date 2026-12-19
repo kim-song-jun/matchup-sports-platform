@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, useEffect, useRef, useState, useCallback, type ReactNode } from 'react';
+import { useAdminPushCampaignSummary } from '@/hooks/use-admin-push-campaigns';
 import { useV1AdminInquiriesPendingCount, useV1AdminTeamMatchPendingApplicationCount } from '@/hooks/use-v1-api';
 import { useOverlayHistory } from '@/components/v1-ui/use-overlay-history';
 import { useTopmostEscape } from '@/components/v1-ui/use-topmost-escape';
@@ -33,6 +34,8 @@ import {
   BarChart3,
 } from 'lucide-react';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
+import './admin-density.css';
+import { OverlayScopeContext } from '@/components/v1-ui/overlay-scope';
 
 // ── Nav items (reviews/notifications removed per task-97 IA) ───────────────
 interface NavItem {
@@ -159,9 +162,9 @@ function useIsActive(pathname: string) {
 
 /**
  * Builds the grouped nav, appending the owner-only "관리자" item to the 설정 group, dropping
- * "지표" for roles that cannot read it, and injecting pending-count badges ("문의", "팀매치").
+ * "지표" for roles that cannot read it, and injecting pending-count badges ("문의", "팀매치", "푸시 발송").
  */
-type NavBadgeCounts = { inquiries?: number; teamMatchApplications?: number };
+type NavBadgeCounts = { inquiries?: number; teamMatchApplications?: number; pushApprovals?: number };
 type NavAccess = { canManageAdmins: boolean; canViewMetrics: boolean };
 const METRICS_HREF = '/admin/metrics';
 
@@ -169,6 +172,7 @@ function buildNavGroups({ canManageAdmins, canViewMetrics }: NavAccess, counts: 
   const badges: Record<string, { count?: number; label: (count: number) => string }> = {
     '/admin/inquiries': { count: counts.inquiries, label: (n) => `미확인 문의 ${n}건` },
     '/admin/team-matches': { count: counts.teamMatchApplications, label: (n) => `대기 신청 ${n}건` },
+    '/admin/ops/push-send': { count: counts.pushApprovals, label: (n) => `내 승인 대기 ${n}건` },
   };
   return BASE_NAV_GROUPS.map((group) => {
     const items = group.items
@@ -499,14 +503,24 @@ function Drawer({
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'teameet.admin.sidebarCollapsed';
 
 // ── Shell ─────────────────────────────────────────────────────────────────
-export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmins = false, canViewMetrics = false, wide = false }: AdminShellProps) {
+export function AdminShell(props: AdminShellProps) {
+  return (
+    <OverlayScopeContext.Provider value="tm-admin-scope">
+      <AdminShellFrame {...props} />
+    </OverlayScopeContext.Provider>
+  );
+}
+
+function AdminShellFrame({ children, adminName, adminRoleLabel, canManageAdmins = false, canViewMetrics = false, wide = false }: AdminShellProps) {
   const pathname = usePathname();
   const isActive = useIsActive(pathname);
   const { data: pendingInquiries } = useV1AdminInquiriesPendingCount();
   const { data: pendingTeamMatchApplications } = useV1AdminTeamMatchPendingApplicationCount();
+  const { data: pushSummary } = useAdminPushCampaignSummary();
   const badgeCounts: NavBadgeCounts = {
     inquiries: pendingInquiries?.count,
     teamMatchApplications: pendingTeamMatchApplications?.count,
+    pushApprovals: pushSummary?.awaitingMyApproval,
   };
   const navGroups = buildNavGroups({ canManageAdmins, canViewMetrics }, badgeCounts);
   // 제목은 메뉴 노출과 무관하게 찾는다 — 주소로 직접 들어온 support 도 화면 제목은 "지표"로 보인다.
@@ -562,7 +576,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
   return (
     <div
       className={`tm-admin-shell min-h-screen bg-[var(--admin-canvas)] flex ${
-        sidebarCollapsed ? '[--admin-sidebar-width:64px]' : '[--admin-sidebar-width:236px]'
+        sidebarCollapsed ? '[--admin-sidebar-width:64px]' : '[--admin-sidebar-width:208px]'
       }`}
     >
       {/* ── Desktop sidebar (lg+) ─────────────────────────────────────────── */}
@@ -570,8 +584,8 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         className="hidden lg:flex w-[var(--admin-sidebar-width)] min-h-screen bg-[var(--card-surface-muted)] border-r border-[var(--list-row-border)] flex-col fixed top-0 left-0 h-screen z-30 shrink-0 transition-[width] duration-150"
         aria-label="관리자 사이드바"
       >
-        {/* Brand + collapse toggle (56px topbar와 하단 보더 높이 정렬) */}
-        <div className={`border-b border-[var(--list-row-border)] flex items-center h-[56px] shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
+        {/* Brand + collapse toggle (topbar와 하단 보더 높이 정렬) */}
+        <div className={`border-b border-[var(--list-row-border)] flex items-center h-[var(--admin-topbar-h)] shrink-0 ${sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
           <div className={`flex items-center gap-2 min-w-0 ${sidebarCollapsed ? 'hidden' : ''}`}>
             <LayoutDashboard size={18} className="text-blue-500 shrink-0" aria-hidden="true" />
             <span className="text-[length:var(--font-size-body)] font-bold text-[var(--text-strong)] leading-tight whitespace-nowrap">Teameet 운영</span>
@@ -588,7 +602,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
           </button>
         </div>
 
-        {/* Nav (순수 내비 집중 — 전역 검색은 상단 52px Topbar로 이동) */}
+        {/* Nav (순수 내비 집중 — 전역 검색은 상단 Topbar로 이동) */}
         <nav className="tm-admin-sidebar-nav flex-1 overflow-y-auto py-2.5" aria-label="주 메뉴">
           {navGroups.map((group, index) => (
             <div
@@ -642,10 +656,10 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         />
       </div>
 
-      {/* ── Right column: 56px sticky topbar + main ───────────────────────── */}
-      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] [--admin-sticky-top:56px] transition-[padding] duration-150">
+      {/* ── Right column: sticky topbar + main ────────────────────────────── */}
+      <div className="flex flex-col flex-1 min-w-0 lg:pl-[var(--admin-sidebar-width)] [--admin-sticky-top:var(--admin-topbar-h)] [--admin-gutter:1.25rem] xl:[--admin-gutter:1.5rem] transition-[padding] duration-150">
         {/* Sticky Topbar (<lg & lg+ 단일 landmark) */}
-        <header className="sticky top-0 z-20 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] h-[56px] flex items-center px-2 lg:px-8 gap-3">
+        <header className="sticky top-0 z-20 bg-[var(--card-surface)] border-b border-[var(--list-row-border)] h-[var(--admin-topbar-h)] flex items-center px-2 lg:px-[var(--admin-gutter)] gap-3">
           {/* Mobile (<lg) left/center/right */}
           <button
             ref={hamburgerRef}
@@ -719,7 +733,7 @@ export function AdminShell({ children, adminName, adminRoleLabel, canManageAdmin
         </header>
 
         {/* Page content */}
-        <main className="flex-1 px-5 md:px-8 lg:px-8 xl:px-10 py-6 md:py-8 [--admin-gutter:1.25rem] md:[--admin-gutter:2rem] lg:[--admin-gutter:2rem] xl:[--admin-gutter:2.5rem]">
+        <main className="flex-1 px-[var(--admin-gutter)] py-5 md:py-6">
           <div className={`${wide ? 'max-w-[1440px]' : 'max-w-[1200px] xl:max-w-[1320px]'} mx-auto w-full`}>{children}</div>
         </main>
       </div>

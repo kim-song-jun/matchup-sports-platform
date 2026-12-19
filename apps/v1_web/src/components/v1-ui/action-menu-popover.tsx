@@ -14,6 +14,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { ActionLabel, type ActionSheetAction } from './action-sheet';
+import { useOverlayScopeClass, withOverlayScope } from './overlay-scope';
 import { useTopmostEscape } from './use-topmost-escape';
 
 const MARGIN = 16;
@@ -65,6 +66,7 @@ export function ActionMenuPopover({ label, subtitle, actions, header, align, anc
   const panelRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const subtitleId = useId();
+  const scopeClass = useOverlayScopeClass();
   const [position, setPosition] = useState<CSSProperties | null>(null);
 
   useLayoutEffect(() => {
@@ -158,7 +160,7 @@ export function ActionMenuPopover({ label, subtitle, actions, header, align, anc
     <div
       ref={panelRef}
       onKeyDown={onKeyDown}
-      className="w-[360px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-2 shadow-[var(--shadow-dropdown)]"
+      className={withOverlayScope('w-[360px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-2 shadow-[var(--shadow-dropdown)]', scopeClass)}
       style={{
         position: 'fixed',
         // SideSheet(--z-modal) 안의 트리거에서도 열려야 해서 그 위 층이다.

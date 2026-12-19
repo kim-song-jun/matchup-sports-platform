@@ -3,6 +3,7 @@ import { Prisma, V1AccountStatus, V1AuthProvider } from '@prisma/client';
 import { NotificationsService, type DeliveredNotification } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildOnboardingSummary, hasAcceptedRequiredTerms } from '../onboarding/onboarding-summary';
+import { analyticsUserId } from './analytics-user-id';
 import { AppleLoginDto } from './dto/apple-login.dto';
 import { AppleIdentityService } from './apple-identity.service';
 import type { AppleIdentityClaims } from './apple-identity-token';
@@ -1533,6 +1534,8 @@ export class AuthService {
       socialSignupPrefill,
       socialSignupNickname,
       socialSignupCanDefer: canDeferSocialSignup({ onboardingStatus: user.onboardingStatus, identities: user.authIdentities }),
+      // `readOnly` is an operator viewing the member through member access: that browsing is not the member's.
+      analyticsUserId: readOnly ? null : analyticsUserId(user.id),
       user: {
         id: user.id,
         email: user.email,

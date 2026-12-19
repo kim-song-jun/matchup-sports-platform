@@ -47,7 +47,7 @@ async function main() {
           if (!identity || identity.userId !== userId) throw Error('Existing identity mismatch');
         } else {
           await tx.v1User.create({ data: {
-            id: userId, email, phone: `0000016${tt}${pp}`, phoneVerifiedAt: now, emailVerifiedAt: now,
+            id: userId, email, phone: `0100000${9000 + (t - 1) * 7 + (p - 1)}`, phoneVerifiedAt: now, emailVerifiedAt: now,
             accountStatus: 'active', onboardingStatus: 'completed',
             profile: { create: { nickname: `${stamp}t${tt}p${pp}`, displayName: `sm ${tt}팀 ${pp}선수`, realName: `sm${tt}${pp}`, gender: 'male', birthDate: '2000-01-01', bio: 'Alpha test fixture; not a real person.' } },
             authIdentities: { create: { provider: 'email', providerUserKey: email, email, passwordHash, status: 'active' } },

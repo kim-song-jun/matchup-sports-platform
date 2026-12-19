@@ -171,6 +171,7 @@
 - Radius: content card보다 chrome이 더 둥글어 보이지 않도록 통제한다.
 - Spacing: section 간 rhythm과 CTA proximity가 카드 장식보다 우선이다.
 - Motion: `transition-all` 대신 목적이 분명한 property만 전환한다.
+- Admin density: `/admin` 셸(`.tm-admin-shell`)과 그 포털 오버레이(`.tm-admin-scope`)는 `apps/v1_web/src/components/admin/admin-density.css` 에서 글자 단계를 한 단계 낮춘 값(제목 24 · 본문 13 · 숫자 카드 28)과 컨트롤 높이(버튼 36, 누름 자리 44)를 쓴다. `micro`·`caption`·`label`·입력(16)은 읽기 하한이라 전역 그대로여서, 어드민에서는 `body-sm` 과 `label` 이 둘 다 13px 이 된다 — 같은 값을 갖는 단계는 이 한 쌍뿐이고(굵기로 구분), 나머지 단계의 큰→작은 순서는 `admin-density.test.ts` 가 고정한다. 사용자 화면이 쓰는 전역 토큰(`globals.css` `:root`)은 바꾸지 않는다.
 
 ## 7. Component Guidance
 
@@ -266,7 +267,7 @@ TeamMeet은 금융 앱이 아니다. 사용자가 첫 3초에 읽어야 할 것�
 **큰 숫자(`text-3xl`)가 허용되는 곳:**
 - 프로필 통계 카드 (매너 점수, 총 매치 수, 종목 수) — `grid grid-cols-3 text-center`
 - Admin 대시보드 KPI 카드 — 메트릭 카드 패턴
-- 전광판(`/tournaments/:id/scoreboard`) — 멀리 떨어진 TV 에서 읽는 화면이라 점수·시계·팀 이름에 전광판 전용 크기 단계(`--sb-*`, `globals.css`)를 쓴다. 글자 토큰 사다리(11–24px)는 휴대폰·데스크톱 화면용이라 전광판 밖에서는 이 단계를 쓰지 않는다
+- 전광판(`/tournaments/:id/scoreboard`) — 멀리 떨어진 TV 에서 읽는 화면이라 점수·시계·팀 이름에 전광판 전용 크기 단계(`--sb-*`, `globals.css`)를 쓴다. 글자 토큰 사다리(11–24px)는 휴대폰·데스크톱 화면용이라 전광판 밖에서는 이 단계를 쓰지 않는다. 전광판의 다크 화면색도 앱 다크 토큰이 아니라 경기장 고대비 화면색(검정 바탕·흰 글씨·노란 점수)이며, 노란 점수는 "파랑 하나만 강조색" 원칙의 전광판 한정 예외다 — 토큰은 전광판 루트 안에서만 덮는다(`scoreboard.module.css`)
 - 그 외 모든 곳에서 `text-3xl` 숫자는 과잉이다
 
 **숫자 표기 규칙:**

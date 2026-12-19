@@ -13,6 +13,7 @@ import {
   type NotificationsService,
 } from '../notifications/notifications.service';
 import type { WebPushService } from '../notifications/web-push.service';
+import type { AlimtalkRequest } from '../notifications/alimtalk/alimtalk-request';
 import { isBracketPublished } from './tournament-detail.presenter';
 import { ALL_COMPETITION_KINDS, findTournamentOnSurface, type TournamentSurfaceClient } from './tournament-surface-lookup';
 
@@ -35,6 +36,7 @@ export type FixtureScheduleBefore = Pick<FixtureScheduleSnapshot, 'id' | 'startA
 export interface TeamFixtureEntry {
   readonly fixtureId: string;
   readonly teamId: string;
+  readonly teamName: string | null;
   readonly opponentTeamId: string | null;
   readonly opponentName: string | null;
   readonly startAt: Date;
@@ -153,8 +155,8 @@ export function planFixtureScheduleEntries(input: {
   for (const fixture of input.after) {
     if (fixture.startAt === null || fixture.startAt.getTime() <= input.now.getTime()) continue;
     const sides = [
-      { teamId: fixture.hostTeamId, opponentTeamId: fixture.awayTeamId, opponentName: fixture.awayTeamName },
-      { teamId: fixture.awayTeamId, opponentTeamId: fixture.hostTeamId, opponentName: fixture.hostTeamName },
+      { teamId: fixture.hostTeamId, teamName: fixture.hostTeamName, opponentTeamId: fixture.awayTeamId, opponentName: fixture.awayTeamName },
+      { teamId: fixture.awayTeamId, teamName: fixture.awayTeamName, opponentTeamId: fixture.hostTeamId, opponentName: fixture.hostTeamName },
     ];
     const previous = input.before?.get(fixture.id);
     for (const side of sides) {
@@ -171,6 +173,7 @@ export function planFixtureScheduleEntries(input: {
       entries.push({
         fixtureId: fixture.id,
         teamId: side.teamId,
+        teamName: side.teamName,
         opponentTeamId: side.opponentTeamId,
         opponentName: side.opponentName,
         startAt: fixture.startAt,
@@ -264,6 +267,20 @@ export function fixtureScheduleMatchup(notice: Pick<FixtureScheduleNotice, 'head
   ]
     .filter((part): part is string => part !== null && part !== '')
     .join(' · ');
+}
+
+/** Alimtalk content of a schedule notice: the headline fixture, with the other changed fixtures counted. */
+export function fixtureScheduleAlimtalk(notice: FixtureScheduleNotice, competitionTitle: string): AlimtalkRequest {
+  const { headline, others } = notice;
+  return {
+    template: 'fixture_schedule',
+    prefField: 'teamMatchEnabled',
+    changed: notice.type === 'competition_fixture_changed',
+    competition: competitionTitle,
+    match: `${headline.teamName ?? '우리 팀'} vs ${headline.opponentName ?? '상대 미정'}${others > 0 ? ` 외 ${others}경기` : ''}`,
+    when: formatKstMonthDayTime(headline.startAt),
+    place: headline.placeName,
+  };
 }
 
 export interface FixtureScheduleNoticeDeps {
@@ -365,6 +382,7 @@ export async function sendFixtureScheduleNotices(deps: FixtureScheduleNoticeDeps
       vars,
       businessKey: noticeBusinessKey(plan, notice),
       competitionKind: plan.competition.kind,
+      alimtalk: fixtureScheduleAlimtalk(notice, plan.competition.title),
     });
   }
 }
@@ -410,6 +428,7 @@ export async function deliverFixtureScheduleNoticesInTx(
       matchup: fixtureScheduleMatchup(notice),
     });
     const businessKey = noticeBusinessKey(plan, notice);
+    const alimtalk = fixtureScheduleAlimtalk(notice, plan.competition.title);
     await deliverReminderRows(
       tx,
       userIds.map((userId) => ({
@@ -420,6 +439,7 @@ export async function deliverFixtureScheduleNoticesInTx(
         body: copy.defaultBody,
         deepLink: copy.deepLink,
         businessKey: `${businessKey}:${userId}`,
+        alimtalk,
       })),
       {
         prefField: 'teamMatchEnabled',

@@ -74,6 +74,8 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' http://localhost:3013/v1/home)" 
 | `KAKAO_REDIRECT_URI` | Kakao OAuth callback, 선택 |
 | `V1_HOST_ADMIN_PASSWORD` | v1 host admin password |
 | `GA_PROD` | production GA4 Measurement ID, 선택 |
+| `GA_USER_ID_SECRET` | GA4 `user_id` 로 보내는 회원 가명 식별값(`GET /auth/me` 의 `analyticsUserId`)을 만드는 HMAC 키, 32자 이상, 선택. 비면 값이 `null` 이다. **production 환경 secret 으로 넣는 것을 권한다**(`qa:production-deploy-security` 가 승인된 `deploy` job 에서만 읽게 강제). `v1_api` 에만 전달한다. 절차: `docs/ops/ga-user-id-setup.md` |
+| `GA_USER_ID_ENABLED` (repository **variable**) | 위 식별값 스위치. 정확히 `true` 일 때만 켜진다. 처리방침에 항목이 게시되기 전에는 켜지 않는다. 끌 때는 비우지 말고 `false` (비우면 동기화가 건너뛰어 서버 값이 남는다) |
 | `NAVER_SITE_VERIFICATION` · `GOOGLE_SITE_VERIFICATION` · `BING_SITE_VERIFICATION` (repository **variable**) | 네이버 서치어드바이저·구글 서치콘솔·빙 웹마스터 소유확인 코드, 각각 선택. Web 이미지 build-arg 로만 들어가므로 값을 바꾼 뒤 **새 커밋의 이미지가 빌드돼야** 반영된다. alpha 에는 넘기지 않는다(다른 호스트) |
 | `VAPID_PUBLIC_KEY` | Web Push VAPID public key, 선택 (미설정 시 `WebPushService`가 graceful disable) |
 | `VAPID_PRIVATE_KEY` | Web Push VAPID private key, 선택 (미설정 시 `WebPushService`가 graceful disable) |
@@ -179,6 +181,7 @@ gh workflow run rollback-prod.yml -f expected_active_sha=<되돌리기 직전 ac
 | `DEPLOY_SYNC_V1_SEED_DATA` | 검토된 v1 seed sync opt-in; 기본 비활성 |
 | `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`, `KAKAO_APP_ID` | Kakao OAuth |
 | `KAKAO_ADMIN_KEY` | 카카오 연결 해제 호출·웹훅 인증(선택, 비면 꺼진다). 4절 "카카오 관리자 키" 참조 |
+| `GA_USER_ID_ENABLED`, `GA_USER_ID_SECRET` | GA4 `user_id` 회원 가명 식별값(`analyticsUserId`). 스위치가 정확히 `true` 이고 키가 32자 이상일 때만 값이 나가고 기본은 꺼짐. 4절 표와 `docs/ops/ga-user-id-setup.md` 참조 |
 | `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY`, `TOSS_WEBHOOK_SECRET` | 결제 연동 |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push (`WebPushService`); 셋 중 하나라도 비어 있으면 graceful disable. 생성·회전 절차는 `docs/ops/vapid-setup.md` 참조 |
 

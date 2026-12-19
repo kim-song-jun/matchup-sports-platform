@@ -434,6 +434,7 @@ pnpm test:e2e:v1                       # Playwright — e2e/v1.config.ts (v1 스
    **`generated no new comments`(clean) 나올 때까지 반복.**
    `429 rate_limit`이나 모델 세션 생성 실패는 분석 결과가 아니다. 재설정 시각 전 반복 요청하거나
    모델·계정·요금제·머지 규칙을 바꾸지 말고 외부 차단을 기록한다. 이전 head 리뷰나 별도 독립 리뷰를 최신 Copilot clean으로 표시하지 않는다.
+   사용자가 그 PR 에 대해 대체를 승인하면(2026-12-20 사용자 확정: 한도로 막힌 동안 「직접 리뷰하고 머지」) 최신 head 전체 diff 를 별도 리뷰 에이전트(읽기 전용 detached worktree)로 독립 리뷰해 real 지적만 고치고, 「Copilot 대신 직접 리뷰 — Copilot clean 아님」을 PR 코멘트로 남긴 뒤 머지할 수 있다.
 3. **300-파일 한도**: 변경 파일 300개 초과 시 Copilot 리뷰 거부. 커밋된 스크린샷 PNG가 원인이면
    **트리에서 `git rm`** — 갤러리 코멘트는 **SHA 고정 raw URL**
    (`raw.githubusercontent.com/<owner>/<repo>/<SHA>/...`)이라 그대로 렌더된다.
@@ -446,8 +447,6 @@ pnpm test:e2e:v1                       # Playwright — e2e/v1.config.ts (v1 스
    - 브라우저 검증·QA는 **항상 `ego-browser` 스킬(ego-lite)** 로 한다(2026-11-10 사용자 지시 — 전역 지침).
      Playwright MCP·내장 브라우저·Claude in Chrome 등 다른 browser-use 도구는 쓰지 않고, 서브에이전트·
      워크플로 에이전트에게 QA를 맡길 때도 프롬프트에 ego-lite 사용을 명시한다.
-     `.codex/qa-rules.md`의 "Headed Playwright MCP only" 절은 이 규칙과 충돌하는 옛 지침이므로
-     이 규칙이 우선하며, 해당 절은 후속 정리 대상이다.
      MD-QA 보드(`teameet.jmandu.kr/projects/1`) 조회·댓글도 같은 ego-lite 세션으로 한다.
      alpha에 실제 로그인해 사용자 흐름을 클릭으로 밟고 단계별 스크린샷·판정을 남긴다.
      API 실측은 보조 근거이고 PASS 판정은 화면으로 한다.

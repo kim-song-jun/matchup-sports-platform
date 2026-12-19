@@ -56,7 +56,7 @@ export function BracketGroupBlock({ block, hasSplitQualification, canWrite, lock
             <li
               key={slot.id}
               draggable={draggable}
-              className={`border-t border-[var(--border)]${draggable ? ' cursor-grab' : ''}`}
+              className={`border-t border-[var(--border)] ${draggable ? 'cursor-grab' : ''}`}
               style={{ height: CANVAS_ROW_HEIGHT }}
               onDragStart={
                 draggable
@@ -86,13 +86,13 @@ export function BracketGroupBlock({ block, hasSplitQualification, canWrite, lock
                 type="button"
                 aria-label={`${slot.label}, ${teamText}${placing ? ', 선택한 팀을 여기에 넣어요' : ''}`}
                 onClick={() => (placing ? onPlace(slot.id, pendingRegistrationId) : onOpenSlot(slot.id))}
-                className={`flex h-full w-full items-center gap-2 px-3 text-left transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500${placing ? ' tm-on-tint bg-[var(--blue50)]' : ''}`}
+                className={`flex h-full w-full items-center gap-2 px-3 text-left transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-blue-500 ${placing ? 'tm-on-tint bg-[var(--blue50)]' : ''}`}
               >
                 <span aria-hidden="true" className="tab-num tm-text-caption w-5 shrink-0 text-center" style={{ color: 'var(--text-muted)' }}>
                   {slot.position}
                 </span>
                 <span
-                  className={`tm-text-label min-w-0 flex-1 truncate${filled ? ' font-semibold' : ''}`}
+                  className={`tm-text-label min-w-0 flex-1 truncate ${filled ? 'font-semibold' : ''}`}
                   style={{ color: filled || placing ? 'var(--text-strong)' : 'var(--text-muted)' }}
                 >
                   {teamText}

@@ -929,6 +929,7 @@ export const v1SettingsFixture: V1Settings = {
     source: null,
     nextReconfirmDueAt: null,
   },
+  alimtalk: { available: false, maskedPhone: null, hasPushDevice: false },
 };
 
 export const v1HomeFixture: V1Home = {

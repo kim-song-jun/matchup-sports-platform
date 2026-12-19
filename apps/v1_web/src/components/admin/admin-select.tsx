@@ -26,7 +26,7 @@ interface AdminSelectProps {
 }
 
 /**
- * 어드민 필터·폼 공용 셀렉트 — 검색 입력과 같은 높이(40px/36px)·테두리·포커스 링을 쓴다.
+ * 어드민 필터·폼 공용 셀렉트 — 검색 입력과 같은 높이·테두리·포커스 링을 쓴다.
  */
 export function AdminSelect({
   id,
@@ -66,7 +66,7 @@ export function AdminSelect({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={[
-            'appearance-none h-[40px] rounded-xl border border-transparent bg-[var(--surface-soft)]',
+            'appearance-none h-[var(--admin-field-h,40px)] rounded-xl border border-transparent bg-[var(--surface-soft)]',
             'pl-3.5 pr-8 text-[length:var(--font-size-input)] md:text-[length:var(--font-size-label)] font-semibold text-[var(--text-strong)]',
             'transition-colors hover:bg-[var(--grey200)]/70 disabled:cursor-not-allowed disabled:opacity-50',
             'focus:outline-none focus:bg-[var(--card-surface)] focus:border-[var(--blue500)] focus:ring-2 focus:ring-blue-500/15',

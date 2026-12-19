@@ -41,9 +41,8 @@ const account = {
   nickname: `${PREFIX}${stamp}`,
   email: `${PREFIX}.${stamp}@example.com`,
   password: SIGNUP_PASSWORD,
-  // 010-0000-xxxx 는 어느 통신사에도 배정되지 않는다. 발송 경로가 꺼져 있으므로 어차피 아무
-  // 곳으로도 나가지 않지만, 실수로 실발송이 켜져 있어도 남의 폰이 울리지 않는 번호를 쓴다.
-  phone: `0100000${Math.floor(Math.random() * 10000).toString().padStart(4, '0')}`,
+  // 010-0000-xxxx 는 어느 통신사에도 배정되지 않는다. 9000~9139 는 provision-sm-ranked-leagues.cjs 가 쓴다.
+  phone: `0100000${9140 + Math.floor(Math.random() * 860)}`,
   realName: 'QA 이이삼',
   birthDate: '19950301',
   gender: 'male',

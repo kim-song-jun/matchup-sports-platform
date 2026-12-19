@@ -42,3 +42,11 @@ describe('AdminPageHeader 뒤로가기 버튼', () => {
     expect(navigation.router.push).not.toHaveBeenCalled();
   });
 });
+
+describe('AdminPageHeader 아래 간격', () => {
+  it('어드민 변수를 쓰고, 셸 밖(사용자용 /tournament-management)에서는 옛 값(1.25rem · md 1.5rem)으로 돌아간다', () => {
+    const { container } = render(<AdminPageHeader title="담당 대회 관리" />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveClass('mb-[var(--admin-header-mb,1.25rem)]', 'md:mb-[var(--admin-header-mb-md,1.5rem)]');
+  });
+});

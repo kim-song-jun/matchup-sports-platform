@@ -2081,7 +2081,7 @@ function TeamCard({ team }: { readonly team: TeamModel }) {
         <TeamAvatar teamId={team.id} name={team.name} logoUrl={team.logoUrl} size="lg" />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <div className={`tm-text-body-lg line-clamp-1${cornerBadge ? ' tm-team-card-name-with-badge' : ''}`} style={{ minWidth: 0 }}>{team.name}</div>
+            <div className={`tm-text-body-lg line-clamp-1 ${cornerBadge ? 'tm-team-card-name-with-badge' : ''}`} style={{ minWidth: 0 }}>{team.name}</div>
           </div>
           <div className="tm-text-caption" style={{ marginTop: 2 }}>{subLine}</div>
           <div className="tm-text-caption tm-team-card-meta" style={{ marginTop: 6 }}>

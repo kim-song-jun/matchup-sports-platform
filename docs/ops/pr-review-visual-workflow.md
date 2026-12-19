@@ -58,6 +58,7 @@ gh pr edit <N> --add-reviewer "@copilot"
   `requested_reviewers` 응답 배열이 비어 있어도 접수될 수 있으므로 실제 workflow와 최신 head 리뷰를 확인한다. [GitHub 공식 문서](https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/copilot-code-review).
 - 리뷰는 **비동기 ~3–8분 후** 도착. 새 코드 push마다 재요청.
 - `429 rate_limit` 또는 모델 세션 생성 실패는 리뷰가 아니다. 오류의 재설정 시각·run·head를 기록하고 그 시각 전 반복 요청하지 않는다. 모델·계정·요금제·머지 규칙 변경이나 이전 head/독립 리뷰로 최신 Copilot clean을 대체하지 않는다. 재개 후에도 §2.2-a의 다섯 게이트를 적용한다.
+  사용자가 그 PR 에 대해 대체를 승인하면(2026-12-20 사용자 확정: 한도로 막힌 동안 「직접 리뷰하고 머지」) 최신 head 전체 diff 를 별도 리뷰 에이전트(읽기 전용 detached worktree)로 독립 리뷰해 real 지적만 고치고, 「Copilot 대신 직접 리뷰 — Copilot clean 아님」을 PR 코멘트로 남긴 뒤 머지할 수 있다.
 
 ### 2.2 도착 폴링 (백그라운드)
 
@@ -287,7 +288,7 @@ await ctx.addInitScript(([id, email]) => {
 
 ### 3.5 라이브 시각 검증 (commit 전) + PR 첨부 필수 (예외 없음)
 
-- 레이아웃/마크업/CSS 변경은 commit·완료 보고 전 **Playwright로 실제 화면을 직접 보고** 검증(요소 존재/부재만으론 정렬·균형을 못 잡음).
+- 레이아웃/마크업/CSS 변경은 머지 뒤 alpha 에서 **`ego-browser`(ego-lite)로 실제 화면을 직접 보고** 검증한다(요소 존재/부재만으론 정렬·균형을 못 잡음). 로컬 next 서버로 렌더하지 않으므로 머지 전에는 코드로 로딩·에러·빈 목록 렌더 안전성을 확인한다.
 - 비시각 변경(a11y aria·로직·타이머)은 `tsc` + 테스트로 충분.
 - **UI 변경이 포함된 PR은 §3.4 갤러리 코멘트(📱mobile 390/📲tablet 768/🖥desktop 1440) 첨부가 완료의 필수 조건이다.** "라이브로 확인은 했지만 PR엔 안 올림"은 미완료 취급 — 코드 리뷰가 아닌 팀원도 PR만 보고 화면을 판단할 수 있어야 한다. PR을 이미 올린 뒤 UI 변경 사실을 뒤늦게 인지했을 때도 같은 PR에 갤러리 코멘트를 추가로 게시해 채운다.
 

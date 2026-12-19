@@ -243,7 +243,6 @@ function AdminInquiriesPageContent() {
               : undefined
           }
           tableMaxWidth="max-w-none"
-          dense
           stickyActions={false}
           onRowClick={(row) => router.push(`/admin/inquiries/${encodeURIComponent(row.inquiryId)}`)}
           rowClickLabel={(row) => `${row.title} 상세 보기`}

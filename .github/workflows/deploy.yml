@@ -236,6 +236,13 @@ jobs:
       - name: Compose DB dependency guard tests
         run: node --test scripts/qa/check-compose-db-dependency.test.mjs
 
+      # alpha 는 알림톡 수신자 허용 목록을 강제하고(시드 회원 번호가 실제 남의 번호일 수 있다), 운영 compose 에는 그 변수가 없어야 한다.
+      - name: Compose alimtalk allowlist (alpha yes, prod no)
+        run: pnpm qa:compose-alimtalk-allowlist
+
+      - name: Compose alimtalk allowlist guard tests
+        run: node --test scripts/qa/check-compose-alimtalk-allowlist.test.mjs
+
       # 종료 여유가 앱의 정리 시간보다 짧으면 배포마다 임대 해제·트랜잭션이 SIGKILL 로 잘린다.
       - name: Compose stop grace period (worker · api)
         run: pnpm qa:compose-stop-grace
@@ -1185,6 +1192,10 @@ jobs:
           SECRET_KAKAO_SCOPE: ${{ vars.KAKAO_SCOPE }}
           SECRET_V1_HOST_ADMIN_PASSWORD: ${{ secrets.V1_HOST_ADMIN_PASSWORD }}
           SECRET_GA_MEASUREMENT_ID: ${{ secrets.GA_PROD }}
+          # GA4 user_id 가명 식별값. 처리방침에 항목이 게시된 뒤에만 스위치를 "true" 로 켠다(docs/ops/ga-user-id-setup.md).
+          # 비워 두면 기존 값을 유지하므로 끌 때는 "false" 로 둔다.
+          SECRET_GA_USER_ID_ENABLED: ${{ vars.GA_USER_ID_ENABLED }}
+          SECRET_GA_USER_ID_SECRET: ${{ secrets.GA_USER_ID_SECRET }}
           SECRET_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           SECRET_VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           SECRET_VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
@@ -1211,6 +1222,10 @@ jobs:
           SECRET_SOLAPI_API_KEY: ${{ secrets.SOLAPI_API_KEY }}
           SECRET_SOLAPI_API_SECRET: ${{ secrets.SOLAPI_API_SECRET }}
           SECRET_SOLAPI_SENDER_NUMBER: ${{ secrets.SOLAPI_SENDER_NUMBER }}
+          # 카카오 알림톡 발신 프로필·템플릿 id(비밀 아님). 비워 두면 기존 값을 유지한다 — docs/ops/kakao-alimtalk.md
+          SECRET_SOLAPI_KAKAO_PF_ID: ${{ vars.SOLAPI_KAKAO_PF_ID }}
+          SECRET_SOLAPI_KAKAO_TEMPLATE_DAY_BEFORE: ${{ vars.SOLAPI_KAKAO_TEMPLATE_DAY_BEFORE }}
+          SECRET_SOLAPI_KAKAO_TEMPLATE_FIXTURE_SCHEDULE: ${{ vars.SOLAPI_KAKAO_TEMPLATE_FIXTURE_SCHEDULE }}
           SECRET_GABIA_SMS_ID: ${{ secrets.GABIA_SMS_ID }}
           SECRET_GABIA_API_KEY: ${{ secrets.GABIA_API_KEY }}
           SECRET_GABIA_SENDER_NUMBER: ${{ secrets.GABIA_SENDER_NUMBER }}

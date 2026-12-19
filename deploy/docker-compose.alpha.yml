@@ -55,6 +55,10 @@ services:
       SOLAPI_API_KEY: ${SOLAPI_API_KEY:-}
       SOLAPI_API_SECRET: ${SOLAPI_API_SECRET:-}
       SOLAPI_SENDER_NUMBER: ${SOLAPI_SENDER_NUMBER:-}
+      # 알림톡은 허용 목록(쉼표로 구분한 번호)이 있을 때만 켜지고, 목록 밖 번호에는 보내지 않는다(alpha 시드 회원 번호가 실제 남의 번호일 수 있다).
+      # 이 두 변수는 이 오버레이에만 있다 — 운영 compose 에는 없어서 운영은 목록 없이 전체 발송이다. docs/ops/kakao-alimtalk.md
+      ALIMTALK_REQUIRE_ALLOWLIST: "true"
+      ALIMTALK_RECIPIENT_ALLOWLIST: ${ALIMTALK_RECIPIENT_ALLOWLIST:-}
       SES_REGION: ap-northeast-2
       EMAIL_FROM: alpha-no-reply@teameet.co.kr
       SES_ACCESS_KEY_ID: ${ALPHA_SES_ACCESS_KEY_ID:-}
@@ -81,6 +85,9 @@ services:
       APPLE_SIGN_IN_AUDIENCES: kr.co.teameet.alpha
       WORKER_PORT: ${WORKER_PORT:-8122}
       FRONTEND_URL: https://alpha.teameet.co.kr
+      # 경기 전날 알림톡은 이 워커가 보낸다 — API 와 같은 허용 목록 규칙(위 v1_api 주석 참고).
+      ALIMTALK_REQUIRE_ALLOWLIST: "true"
+      ALIMTALK_RECIPIENT_ALLOWLIST: ${ALIMTALK_RECIPIENT_ALLOWLIST:-}
       # 리그 명단 자동 확정 잡은 이 값이 "false" 일 때만 돈다. 프로덕션은 alpha 실측 뒤 따로 켠다(Task 170 D3).
       DISABLE_LEAGUE_ROSTER_AUTOCONFIRM_CRON: "false"
     # 간격·명령 방식은 docker-compose.prod.yml 의 x-v1-web 건강검사와 같다. alpha 워커는 상태 코드만 본다.

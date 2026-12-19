@@ -455,7 +455,6 @@ export default function AdminAdminsPage() {
           keyExtractor={(row) => row.adminUserId}
           tableMaxWidth="max-w-none"
           fitContainer
-          dense
           stickyActions={false}
           rowTone={(row) =>
             row.status === 'revoked' ? 'danger' : row.status === 'suspended' ? 'warning' : undefined

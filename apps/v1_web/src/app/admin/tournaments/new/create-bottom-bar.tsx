@@ -49,7 +49,7 @@ export function CreateBottomBar({
     <div
       role="region"
       aria-label="만들기"
-      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--list-row-border)] bg-[var(--card-surface)]/95 px-5 pt-3 backdrop-blur md:px-8 lg:left-[var(--admin-sidebar-width,0px)] lg:px-8 xl:px-10"
+      className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--list-row-border)] bg-[var(--card-surface)]/95 px-[var(--admin-gutter,1.25rem)] pt-3 backdrop-blur lg:left-[var(--admin-sidebar-width,0px)]"
       style={{ paddingBottom: 'calc(12px + var(--v1-shell-safe-bottom, 0px))' }}
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">

@@ -80,7 +80,6 @@ export function FailureLogTable<T extends { id: string; acknowledgedAt: string |
       empty={<AdminEmpty title={emptyTitle} description={emptyDescription} />}
       tableMaxWidth="max-w-none"
       fitContainer
-      dense
       renderMobileCard={renderMobileCard}
     />
   );

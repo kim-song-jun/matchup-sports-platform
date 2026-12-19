@@ -463,7 +463,7 @@ function SingleBracketCanvas({
                 else onAssignSlot(slot.id, registrationId);
               }
             } : undefined}
-            className={`tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-[var(--blue500)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500${draggable ? ' cursor-grab' : ''}`}
+            className={`tm-on-tint absolute flex flex-col justify-center gap-1 rounded-2xl border border-dashed border-[var(--blue500)] bg-[var(--card-surface)] p-3 text-left focus-visible:outline-2 focus-visible:outline-blue-500 ${draggable ? 'cursor-grab' : ''}`}
             style={{ left: position.x, top: position.y, width: position.width, height: position.height, background: slot.registrationId !== null ? 'var(--blue50)' : undefined }}>
             <span className="inline-flex w-fit items-center rounded-md bg-[var(--tint-blue)] px-1.5 py-0.5 text-[length:var(--font-size-micro)] font-bold text-[var(--blue700)]">부전승</span><span className="tm-text-label truncate font-semibold">{slot.teamName ?? slot.label}</span>
           </button>;

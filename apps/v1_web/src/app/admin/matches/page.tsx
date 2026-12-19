@@ -153,7 +153,6 @@ function AdminMatchesPageContent() {
           rowClickLabel={(row) => `${row.title} 상세 보기`}
           tableMaxWidth="max-w-none"
           fitContainer
-          dense
           stickyActions={false}
           rowTone={(row) =>
             row.status === 'cancelled' ? 'danger' : row.status === 'closed' ? 'warning' : undefined

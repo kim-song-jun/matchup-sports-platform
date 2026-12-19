@@ -6,6 +6,7 @@ import { useId, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { closeOverlayThenNavigate, overlayLinkClick } from '@/lib/overlay-history';
+import { useOverlayScopeClass, withOverlayScope } from './overlay-scope';
 import { useModalA11y } from './use-modal-a11y';
 import { useScrollEdges } from './use-scroll-edges';
 
@@ -78,6 +79,7 @@ const ROW_CLASS =
  */
 export function ActionSheet({ open, title, subtitle, header, actions, onClose }: ActionSheetProps) {
   const titleId = useId();
+  const scopeClass = useOverlayScopeClass();
   const pathname = usePathname();
   const { dialogRef, onBackdropClick } = useModalA11y<HTMLElement, HTMLDivElement>({ open, onClose });
   // 항목이 제목 밑으로 스크롤됐을 때만 목록 위에 선을 긋는다(쉬는 동안은 선 없이 한 면).
@@ -89,7 +91,7 @@ export function ActionSheet({ open, title, subtitle, header, actions, onClose }:
   // 하단 고정 CTA·상단바와 겨루지 못해 시트가 그 아래에 깔린다(ConfirmModal 과 같은 이유).
   return createPortal(
     <div
-      className="fixed inset-0 flex items-end justify-center bg-gray-900/50 sm:items-center sm:p-4"
+      className={withOverlayScope('fixed inset-0 flex items-end justify-center bg-gray-900/50 sm:items-center sm:p-4', scopeClass)}
       style={{ zIndex: 'var(--z-modal)' }}
       onClick={onBackdropClick}
     >
@@ -203,7 +205,7 @@ export function ActionLabel({ action, children }: { action: ActionSheetAction; c
         ) : null}
       </span>
       {action.checked !== undefined ? (
-        <span aria-hidden="true" className={`tm-toggle ml-auto${action.checked ? ' tm-toggle-on' : ''}`} />
+        <span aria-hidden="true" className={`tm-toggle ml-auto ${action.checked ? 'tm-toggle-on' : ''}`} />
       ) : null}
     </>
   );

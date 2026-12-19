@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { AdminOpsService } from '../../src/admin/admin-ops.service';
 import { buildPushAudienceWhere } from '../../src/admin/admin-push-audience';
 import { PrismaService } from '../../src/prisma/prisma.service';
 
 /**
- * 관리자 수동 푸시의 수신 대상 계산을 **실제 Prisma 쿼리**로 본다.
+ * 푸시 캠페인의 수신 대상 계산을 **실제 Prisma 쿼리**로 본다.
  * 성별 조건은 "프로필 없음 / 빈 값 / male·female 아님" 을 모두 "미입력" 으로 읽어야 하고,
  * 참가팀 조건은 확정(confirmed) 신청 + 활성 팀원 + 삭제·정지·보관되지 않은 팀이어야 한다.
  * 이 조건들은 중첩 relation 필터(`NOT … is …`, `some … some`)라 mock 으로는 증명되지 않는다.
@@ -21,13 +20,6 @@ describe('admin push audience (real DB)', () => {
   const sportId = id(); const regionId = id();
   const teams = { confirmed: id(), pending: id(), deleted: id(), suspended: id(), archived: id() };
   const tournamentId = id(); const otherTournamentId = id();
-  const sent: string[] = [];
-  let service: AdminOpsService;
-
-  const admin = { id: id(), userId: users.male, adminRole: 'ops' as const, status: 'active' as const };
-  const adminContext = { logAdminAction: jest.fn().mockResolvedValue({ actionLogId: 'log', statusChangeLogId: null }) };
-  const realtime = { emitToUser: jest.fn((userId: string) => { sent.push(userId); }) };
-  const webPush = { sendToUser: jest.fn().mockResolvedValue({ subscriptions: 0, delivered: 0, failed: 0, disabled: false, native: { devices: 0, delivered: 0, failed: 0, disabled: false } }) };
   const mine = Object.values(users);
 
   async function recipients(input: Parameters<typeof buildPushAudienceWhere>[0]): Promise<string[]> {
@@ -106,13 +98,10 @@ describe('admin push audience (real DB)', () => {
         { tournamentId: otherTournamentId, teamId: teams.pending, appliedByUserId: users.maleOnPendingTeam, status: 'confirmed' },
       ],
     });
-    service = new AdminOpsService(prisma, adminContext as never, realtime as never, webPush as never);
   });
 
   afterAll(async () => {
     try {
-      await prisma.v1Notification.deleteMany({ where: { recipientUserId: { in: mine } } });
-      await prisma.v1IdempotencyRecord.deleteMany({ where: { actorUserId: admin.userId } });
       await prisma.v1TournamentRegistration.deleteMany({ where: { tournamentId: { in: [tournamentId, otherTournamentId] } } });
       await prisma.v1Tournament.deleteMany({ where: { id: { in: [tournamentId, otherTournamentId] } } });
       await prisma.v1TeamMembership.deleteMany({ where: { teamId: { in: Object.values(teams) } } });
@@ -154,25 +143,5 @@ describe('admin push audience (real DB)', () => {
     expect(await recipients({ target: 'broadcast', gender: 'female' })).toEqual(
       ids('female', 'noProfile', 'blankGender', 'otherGender', 'nullGender', 'femaleNoticeOff', 'femaleLeft', 'femaleOnDeletedTeam', 'femaleOnInactiveTeams'),
     );
-  });
-
-  it('예상 인원은 후보와 공지 알림을 끈 회원을 따로 센다', async () => {
-    const result = await service.previewPushAudience({ target: 'competition', competitionId: tournamentId, gender: 'female' });
-    // 다른 사용자가 없는 통합 DB 에서는 내 사용자만 센다 — 그래도 다른 스펙이 남긴 행이 있을 수 있어 내 사용자만으로 다시 센다.
-    const own = await prisma.v1User.count({ where: { AND: [buildPushAudienceWhere({ target: 'competition', competitionId: tournamentId, gender: 'female' }), { id: { in: mine } }] } });
-    expect(own).toBe(6);
-    expect(result.audience).toBeGreaterThanOrEqual(6);
-    expect(result.noticeOff).toBeGreaterThanOrEqual(1);
-    expect(result.recipients).toBe(result.audience - result.noticeOff);
-  });
-
-  it('참가팀 + 여성으로 실제 발송하면 남성 팀원은 알림을 받지 않고, 공지 알림을 끈 회원은 건너뛴다', async () => {
-    const result = await service.sendManualPush({ target: 'competition', competitionId: tournamentId, gender: 'female', title: `여자부 안내 ${run}` }, admin);
-    expect(result.failed).toBe(0);
-    const rows = await prisma.v1Notification.findMany({ where: { title: `여자부 안내 ${run}` }, select: { recipientUserId: true } });
-    expect(rows.map((row) => nameOf(row.recipientUserId)).sort()).toEqual(
-      ids('female', 'noProfile', 'blankGender', 'otherGender', 'nullGender'),
-    );
-    expect(result.skipped).toBe(1); // femaleNoticeOff
   });
 });

@@ -1,8 +1,9 @@
 import { Prisma } from '@prisma/client';
+import { ALPHA_TEST_PHONE_BLOCKS, alphaTestPhone } from './alpha-test-phone';
 
 const LOCAL_QA_USER_ID = 'e7e70000-0000-4000-8000-000000000001';
 const LOCAL_QA_USER_EMAIL = 'event.qa@teameet.local';
-const LOCAL_QA_USER_PHONE = '01003000001';
+export const LOCAL_QA_USER_PHONE = alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.localEventQa, 0);
 const LOCAL_QA_TEAM_ID = 'e7e70000-0000-4000-8000-000000000002';
 const LOCAL_QA_TEAM_NAME = '청라 블루웨이브 FC';
 const LOCAL_QA_STARTED_AT = new Date('2026-07-16T09:00:00.000Z');

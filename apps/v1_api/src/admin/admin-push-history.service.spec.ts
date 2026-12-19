@@ -11,7 +11,7 @@ const old = { title: '대회 안내', target: 'broadcast', sent: 2, skipped: 1, 
 
 describe('AdminPushHistoryService', () => {
   const prisma = {
-    v1AdminActionLog: { findMany: jest.fn(), findFirst: jest.fn() },
+    v1AdminActionLog: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn() },
     v1Notification: { findMany: jest.fn() },
   };
   const service = new AdminPushHistoryService(prisma as unknown as PrismaService);
@@ -19,44 +19,38 @@ describe('AdminPushHistoryService', () => {
 
   it('pages in stable descending time/id order with no duplicate boundary row', async () => {
     prisma.v1AdminActionLog.findMany.mockResolvedValue([log(old), { ...log(old), id: '00000000-0000-4000-8000-000000000000' }]);
-    const first = await service.list({ limit: 1, target: 'broadcast' });
+    const first = await service.list({ limit: 1 });
     expect(first.pageInfo.hasNextPage).toBe(true);
     expect(first.items).toHaveLength(1);
     expect(first.items[0]).toMatchObject({ title: '대회 안내', sent: 2, sender: { name: '운영자', role: 'ops' } });
     prisma.v1AdminActionLog.findMany.mockResolvedValue([]);
-    await service.list({ cursor: first.pageInfo.nextCursor!, target: 'broadcast', limit: 1 });
+    await service.list({ cursor: first.pageInfo.nextCursor!, limit: 1 });
     expect(prisma.v1AdminActionLog.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: { action: 'push.manual_send', targetType: 'push', targetId: 'broadcast', OR: [
+      where: { action: 'push.manual_send', targetType: 'push', OR: [
         { createdAt: { lt: at } }, { createdAt: at, id: { lt: id } },
       ] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 2,
     }));
   });
 
-  it('대회·리그 대상 발송은 이력에 대회와 성별을 싣고, 필터는 competition: 접두 targetId 로 건다', async () => {
+  it('지정한 시각 이후의 수동 발송 수를 센다 — 보드의 「최근 7일」에 옛 방식 발송도 넣기 위해서다', async () => {
+    const since = new Date('2026-12-12T03:00:00Z');
+    prisma.v1AdminActionLog.count.mockResolvedValue(3);
+    expect(await service.countSince(since)).toBe(3);
+    expect(prisma.v1AdminActionLog.count).toHaveBeenCalledWith({ where: { action: 'push.manual_send', targetType: 'push', createdAt: { gte: since } } });
+  });
+
+  it('대회·리그 대상 발송은 이력에 대회와 성별을 싣는다', async () => {
     const competitionId = '11111111-1111-4111-8111-111111111111';
     prisma.v1AdminActionLog.findMany.mockResolvedValue([{
       ...log({ title: '일정 안내', target: 'competition', gender: 'female', competitionId, competitionTitle: '11월 여자부 리그', sent: 4, skipped: 0, failed: 0 }),
       targetId: `competition:${competitionId}`,
     }]);
-    const page = await service.list({ target: 'competition' });
+    const page = await service.list({});
     expect(page.items[0]).toMatchObject({
       target: 'competition', gender: 'female', recipientUserId: null,
       competition: { id: competitionId, title: '11월 여자부 리그' },
     });
-    expect(prisma.v1AdminActionLog.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: { action: 'push.manual_send', targetType: 'push', targetId: { startsWith: 'competition:' } },
-    }));
-  });
-
-  it('개인 필터는 전체 발송과 대회·리그 발송을 모두 뺀다', async () => {
-    prisma.v1AdminActionLog.findMany.mockResolvedValue([]);
-    await service.list({ target: 'user' });
-    expect(prisma.v1AdminActionLog.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: { action: 'push.manual_send', targetType: 'push', AND: [
-        { targetId: { not: 'broadcast' } }, { NOT: { targetId: { startsWith: 'competition:' } } },
-      ] },
-    }));
   });
 
   it('예전 이력(성별·대회 칸이 없는 행)은 성별 null · 대회 null 로 읽는다', async () => {

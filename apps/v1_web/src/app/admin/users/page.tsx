@@ -312,7 +312,6 @@ function AdminUsersPageContent() {
           onRowClick={(row) => router.push(`/admin/users/${encodeURIComponent(row.userId)}`)}
           rowClickLabel={(row) => `${formatUserTitleWithRealName(row)} 상세 보기`}
           tableMaxWidth="max-w-none"
-          dense
           stickyActions={false}
           rowTone={(row) =>
             row.accountStatus === 'blocked' || row.accountStatus === 'deleted'

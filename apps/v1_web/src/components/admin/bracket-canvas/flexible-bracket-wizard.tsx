@@ -497,7 +497,7 @@ export function FlexibleBracketWizard(props: BracketTemplateDialogProps & { onLe
                     아직 확정된 참가팀이 없어요. 「빈 대진 먼저 만들기」를 선택하거나 이대로 다음으로 가면 모든 자리가 미정으로 생성돼요.
                   </p>
                 ) : (
-                  <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3${assignmentSlots.length > 24 ? ' max-h-96 overflow-y-auto pr-1' : ''}`}>{assignmentSlots.map((label, i) => {
+                  <div className={`grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 ${assignmentSlots.length > 24 ? 'max-h-96 overflow-y-auto pr-1' : ''}`}>{assignmentSlots.map((label, i) => {
                     const pickedId = assignments[i] ?? '';
                     const options = pickedId && !filteredTeams.some((team) => team.id === pickedId)
                       ? [...filteredTeams, ...teams.filter((team) => team.id === pickedId)]

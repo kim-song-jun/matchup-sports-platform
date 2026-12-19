@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { waitForOverlayHistory } from '@/lib/overlay-history';
+import { useOverlayScopeClass, withOverlayScope } from './overlay-scope';
 import { useModalA11y } from './use-modal-a11y';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -189,6 +190,7 @@ export function ConfirmModal({
   onCancel,
 }: ConfirmModalProps) {
   const idPrefix = useId();
+  const scopeClass = useOverlayScopeClass();
   const titleId = `${idPrefix}-confirm-title`;
   const messageId = `${idPrefix}-confirm-message`;
   const detailsId = `${idPrefix}-confirm-details`;
@@ -222,7 +224,7 @@ export function ConfirmModal({
   return createPortal(
     /* Backdrop */
     <div
-      className="fixed inset-0 flex items-end justify-center sm:items-center p-4"
+      className={withOverlayScope('fixed inset-0 flex items-end justify-center sm:items-center p-4', scopeClass)}
       style={{
         zIndex: topmost ? 'var(--z-top)' : 'var(--z-modal)',
         background: 'color-mix(in srgb, var(--static-ink) 45%, transparent)',

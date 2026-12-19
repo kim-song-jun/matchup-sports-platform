@@ -187,3 +187,14 @@ describe('AdminDataTable renderMobileCard', () => {
     expect(list.querySelector('dl')).toBeNull();
   });
 });
+
+describe('AdminDataTable 기본 밀도', () => {
+  it('데스크톱 머리·셀 여백은 어드민 변수에서 오고, 변수가 없는 운영자 화면에서는 예전 여백(14px·12px)으로 돌아간다', () => {
+    render(<AdminDataTable<Row> columns={columns} rows={rows} keyExtractor={(row) => row.id} />);
+    const table = screen.getByRole('table');
+    const header = within(table).getByRole('columnheader');
+    const cell = within(table).getByRole('cell');
+    expect(header).toHaveClass('px-[var(--admin-cell-px,0.875rem)]', 'py-[var(--admin-head-py,0.75rem)]');
+    expect(cell).toHaveClass('px-[var(--admin-cell-px,0.875rem)]', 'py-[var(--admin-cell-py,0.875rem)]');
+  });
+});

@@ -80,6 +80,15 @@ describe('PushCampaignDeliveryService', () => {
     expect([...w.notifications.values()][0]).toMatchObject({ pushCampaignId: CAMPAIGN_ID, targetType: 'notice', title: '공지' });
   });
 
+  it('바로 보낸 발송(처음부터 sending)도 첫 청크에서 시작 시각을 한 번 고정하고, 다음 청크가 바꾸지 않는다', async () => {
+    const w = world({ users: 150 });
+    await run(w, new PushCampaignDeliveryService(w.prisma as never, w.webPush as never, {}, daytime), { campaignId: CAMPAIGN_ID, version: 3, chunk: 0 });
+    expect(w.campaign.sendStartedAt).toEqual(daytime());
+    const later = () => kst('2026-12-19T14:05:00');
+    await run(w, new PushCampaignDeliveryService(w.prisma as never, w.webPush as never, {}, later), { campaignId: CAMPAIGN_ID, version: 3, chunk: 1 });
+    expect(w.campaign).toMatchObject({ status: 'sent', sendStartedAt: daytime(), sentAt: later() });
+  });
+
   it('같은 청크 일감이 다시 와도(재시도·중복) 아무것도 보내지 않는다', async () => {
     const w = world({ users: 150 });
     const service = new PushCampaignDeliveryService(w.prisma as never, w.webPush as never, {}, daytime);

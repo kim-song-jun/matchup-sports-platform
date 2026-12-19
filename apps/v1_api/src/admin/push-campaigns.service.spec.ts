@@ -258,6 +258,27 @@ describe('PushCampaignsService', () => {
         .toEqual([kst('2026-12-20T14:00:00'), kst('2026-12-19T16:00:00')]);
     });
 
+    it('만료 일감이 늦어도 만료 시각이 지난 승인 대기는 긴급 발송으로 우회할 수 없다', async () => {
+      const ctx = setup();
+      const row = await draft(ctx, notice({ urgentReason: '구장 침수' }), opsA);
+      await ctx.service.submit(row.id, { expectedVersion: 1 }, opsA);
+      jest.setSystemTime(kst('2026-12-20T13:59:00'));
+      expect(row.status).toBe('pending_approval');
+      jest.setSystemTime(kst('2026-12-20T14:00:00'));
+      expect(await code(ctx.service.sendUrgent(row.id, { expectedVersion: row.version }, opsA))).toBe('CAMPAIGN_EXPIRED');
+      expect(row.status).toBe('expired');
+      expect(ctx.outbox.filter((event) => event.type === PUSH_CAMPAIGN_DELIVER_TYPE)).toHaveLength(0);
+    });
+
+    it('만료 전 승인 대기는 긴급 발송으로 바로 보낼 수 있다', async () => {
+      const ctx = setup();
+      const row = await draft(ctx, notice({ urgentReason: '구장 침수' }), opsA);
+      await ctx.service.submit(row.id, { expectedVersion: 1 }, opsA);
+      jest.setSystemTime(kst('2026-12-20T13:59:00'));
+      await ctx.service.sendUrgent(row.id, { expectedVersion: row.version }, opsA);
+      expect(row.status).toBe('sending');
+    });
+
     it('만료 뒤 승인하면 만료로 바꾸고 거절한다', async () => {
       const ctx = setup();
       const row = await draft(ctx, notice(), opsA);

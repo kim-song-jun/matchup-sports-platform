@@ -228,11 +228,13 @@ export class PushCampaignsService {
   /** 긴급 공지(Q-urgent=a): 승인 없이 바로, 밤에도 나간다. 사유 필수·감사 로그·다른 owner·ops 에게 알림함 안내. 광고성은 불가. */
   async sendUrgent(id: string, dto: PushCampaignVersionDto, admin: V1ActiveAdmin) {
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.$transaction(async (tx) => {
       const campaign = await this.lock(tx, id);
       this.requireAuthor(campaign, admin);
       this.requireVersion(campaign, dto.expectedVersion);
       if (!['draft', 'rejected', 'pending_approval'].includes(campaign.status)) fail(ConflictException, 'CAMPAIGN_NOT_SUBMITTABLE', '초안·반려·승인 대기 발송만 긴급으로 보낼 수 있어요.');
+      // 만료 일감이 늦게 돌아도 승인과 같은 시점에 만료로 본다.
+      if (campaign.status === 'pending_approval' && campaign.expiresAt && campaign.expiresAt <= now) return this.expire(tx, campaign);
       if (campaign.isAdvertisement) fail(BadRequestException, 'CAMPAIGN_AD_URGENT_NOT_ALLOWED', '광고는 긴급 공지로 보낼 수 없어요.');
       if (!campaign.urgentReason) fail(BadRequestException, 'CAMPAIGN_URGENT_REASON_REQUIRED', '긴급 공지 사유를 적어 주세요.');
       const estimatedRecipients = await this.countRecipients(campaign, now, tx);
@@ -249,7 +251,9 @@ export class PushCampaignsService {
       await this.notifyAdmins(tx, others.map((row) => row.id), `push-campaign:${id}:urgent`, {
         title: '긴급 공지가 승인 없이 나갔어요', body: `「${campaign.title}」 · 사유: ${campaign.urgentReason}`,
       });
+      return 'sent' as const;
     });
+    if (outcome === 'expired') fail(ConflictException, 'CAMPAIGN_EXPIRED', '승인 요청이 만료됐어요. 새로 만들어 보내 주세요.');
     return this.reader.detail(id, admin);
   }
 

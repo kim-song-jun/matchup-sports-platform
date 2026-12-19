@@ -139,10 +139,11 @@ export class PushCampaignDeliveryService {
       await enqueueCampaignDelivery(tx, campaign, payload.chunk, resumeAt, `:after:${resumeAt.toISOString()}`);
       return;
     }
+    // 시작 시각은 첫 청크에서 한 번 고정한다 — 결과 공개 기준이고, 마지막 로그인 같은 상대 조건을 청크마다 같은 기준으로 센다.
     const startedAt = campaign.sendStartedAt ?? now;
-    if (campaign.status === 'scheduled') {
+    if (campaign.sendStartedAt === null) {
       const started = await tx.v1PushCampaign.updateMany({
-        where: { id: campaign.id, version: campaign.version, status: 'scheduled' },
+        where: { id: campaign.id, version: campaign.version, status: campaign.status, sendStartedAt: null },
         data: { status: 'sending', sendStartedAt: startedAt },
       });
       if (started.count === 0) return;

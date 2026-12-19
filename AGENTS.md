@@ -432,7 +432,7 @@ Global rules inherited from `~/.codex/AGENTS.md`:
   `reviewers: ["copilot-pull-request-reviewer[bot]"]`를 전달한다(2026-10-16 실제 접수·실행 확인). 도착은 비동기 ~3–8분.
   각 finding은 **적대적으로 검증해 real만 수정**한다 — Copilot도 틀린다. 스레드는 GraphQL
   `addPullRequestReviewThreadReply` + `resolveReviewThread`로 답변·resolve한다. **늦은 라운드에 나온 게 더 치명적일 수 있다.**
-  `429 rate_limit`·모델 세션 생성 실패는 분석 결과가 아니다. 재설정 전 반복 요청이나 모델·계정·요금제·머지 규칙 변경 없이 외부 차단을 기록하고, 이전 head/독립 리뷰를 최신 Copilot clean으로 표시하지 않는다.
+  `429 rate_limit`·모델 세션 생성 실패는 분석 결과가 아니다. 재설정 전 반복 요청이나 모델·계정·요금제·머지 규칙 변경 없이 외부 차단을 기록하고, 이전 head/독립 리뷰를 최신 Copilot clean으로 표시하지 않는다. 사용자가 그 PR 에 대해 대체를 승인하면(2026-12-20 사용자 확정: 한도로 막힌 동안 「직접 리뷰하고 머지」) 최신 head 전체 diff 를 별도 리뷰 에이전트(읽기 전용 detached worktree)로 독립 리뷰해 real 지적만 고치고, 「Copilot 대신 직접 리뷰 — Copilot clean 아님」을 PR 코멘트로 남긴 뒤 머지할 수 있다.
 - 머지 준비 = `MERGEABLE/CLEAN` + 미해결 스레드 0 + CI pass. 변경 파일 300개 초과 PR은 Copilot 리뷰 대상이 아니다.
 - CI flake(Postgres `40P01 deadlock` 등)는 내 변경과 무관함을 확인한 뒤 `gh run rerun <id> --failed`.
 - **로컬 tsc 통과 ≠ CI 빌드 통과.** CI는 **커밋본**을 빌드한다. push 전 커밋본 기준으로 확인하라.

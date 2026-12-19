@@ -297,3 +297,73 @@ describe('detectInAppBrowser', () => {
     expect(detectInAppBrowser(ua)).toBe(expected);
   });
 });
+
+describe('setAnalyticsUserId', () => {
+  // The user_id gtag.js ends up holding once it replays the queue: `set` merges, an undefined value clears.
+  function effectiveUserId(): unknown {
+    let held: unknown;
+    for (const command of queuedCommands()) {
+      if (command[0] === 'set' && typeof command[1] === 'object' && command[1] !== null && 'user_id' in command[1]) {
+        held = (command[1] as { user_id?: unknown }).user_id;
+      }
+    }
+    return held;
+  }
+  const userIdSets = () =>
+    queuedCommands().filter((c) => c[0] === 'set' && typeof c[1] === 'object' && c[1] !== null && 'user_id' in c[1]);
+
+  it('queues nothing when the measurement id is unset', async () => {
+    const { setAnalyticsUserId } = await loadAnalytics('');
+    setAnalyticsUserId('hashed-member');
+    expect(window.dataLayer).toBeUndefined();
+  });
+
+  it('sets user_id for a member without sending another page_view', async () => {
+    const { trackRoute, setAnalyticsUserId } = await loadAnalytics('G-TEST123');
+    trackRoute('/home');
+    setAnalyticsUserId('hashed-member');
+
+    expect(effectiveUserId()).toBe('hashed-member');
+    // A second config for the same id would send a second page_view, and send_page_view:false drops landing pages.
+    expect(queuedCommands().filter((c) => c[0] === 'config')).toEqual([['config', 'G-TEST123']]);
+    expect(queuedCommands().some((c) => c[0] === 'event' && c[1] === 'page_view')).toBe(false);
+    expect(JSON.stringify(queuedCommands())).not.toContain('send_page_view');
+  });
+
+  it('leaves gtag untouched for a signed-out visitor', async () => {
+    const { setAnalyticsUserId } = await loadAnalytics('G-TEST123');
+    setAnalyticsUserId(null);
+    expect(window.dataLayer).toBeUndefined();
+  });
+
+  it('does not repeat the same value', async () => {
+    const { setAnalyticsUserId } = await loadAnalytics('G-TEST123');
+    setAnalyticsUserId('hashed-member');
+    setAnalyticsUserId('hashed-member');
+    expect(userIdSets()).toHaveLength(1);
+  });
+
+  it('clears user_id on sign-out so the next visitor is not tied to the previous member', async () => {
+    const { setAnalyticsUserId } = await loadAnalytics('G-TEST123');
+    setAnalyticsUserId('hashed-member');
+    setAnalyticsUserId(null);
+
+    expect(userIdSets()).toHaveLength(2);
+    expect(effectiveUserId()).toBeUndefined();
+  });
+
+  it('replaces the previous member when another account signs in', async () => {
+    const { setAnalyticsUserId } = await loadAnalytics('G-TEST123');
+    setAnalyticsUserId('hashed-first');
+    setAnalyticsUserId('hashed-second');
+    expect(effectiveUserId()).toBe('hashed-second');
+  });
+
+  it('sets user_id again after a sign-out and a new sign-in', async () => {
+    const { setAnalyticsUserId } = await loadAnalytics('G-TEST123');
+    setAnalyticsUserId('hashed-first');
+    setAnalyticsUserId(null);
+    setAnalyticsUserId('hashed-first');
+    expect(effectiveUserId()).toBe('hashed-first');
+  });
+});

@@ -479,8 +479,12 @@ test('실제 deploy.yml 의 build-images 는 이 경계를 지킨다', () => {
 });
 
 // 승인 전 build-images 는 main 에 push 할 수 있는 누구든 스텝을 바꿔 실행시킬 수 있다. 앱 전체의
-// 회원 연결을 끊고 조회할 수 있는 카카오 관리자 키는 승인된 deploy job 의 Sync runtime env 로만 간다.
-const twoJobs = ({ buildStep = 'echo build', deployEnv = '          SECRET_KAKAO_ADMIN_KEY: ${{ secrets.KAKAO_ADMIN_KEY }}' } = {}) => `
+// 회원 연결을 끊고 조회할 수 있는 카카오 관리자 키와 GA4 가명 식별값 키는 승인된 deploy job 의 Sync runtime env 로만 간다.
+const approvedWiring = [
+  '          SECRET_KAKAO_ADMIN_KEY: ${{ secrets.KAKAO_ADMIN_KEY }}',
+  '          SECRET_GA_USER_ID_SECRET: ${{ secrets.GA_USER_ID_SECRET }}',
+].join('\n');
+const twoJobs = ({ buildStep = 'echo build', deployEnv = approvedWiring } = {}) => `
 jobs:
   build-images:
     runs-on: ubuntu-latest
@@ -514,8 +518,21 @@ test('승인 전 job 이 관리자 키를 읽으면 형태와 무관하게 탐�
 
 test('승인된 job 에 관리자 키 배선이 없으면 탐지한다', () => {
   const problems = findApprovedOnlySecretProblems(twoJobs({ deployEnv: '          SECRET_DB_PASSWORD: ${{ secrets.DB_PASSWORD }}' }));
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], /SECRET_KAKAO_ADMIN_KEY/);
+  assert.equal(problems.length, 2);
+  assert.match(problems.join('\n'), /SECRET_KAKAO_ADMIN_KEY/);
+  assert.match(problems.join('\n'), /SECRET_GA_USER_ID_SECRET/);
+});
+
+test('GA4 식별값 키도 승인 전 job 이 읽으면 탐지하고 승인된 job 배선이 없으면 탐지한다', () => {
+  const read = findApprovedOnlySecretProblems(twoJobs({ buildStep: 'echo ${{ secrets.GA_USER_ID_SECRET }}' }));
+  assert.equal(read.length, 1);
+  assert.match(read[0], /build-images/);
+  assert.match(read[0], /GA_USER_ID_SECRET/);
+  const unwired = findApprovedOnlySecretProblems(
+    twoJobs({ deployEnv: '          SECRET_KAKAO_ADMIN_KEY: ${{ secrets.KAKAO_ADMIN_KEY }}' }),
+  );
+  assert.equal(unwired.length, 1);
+  assert.match(unwired[0], /SECRET_GA_USER_ID_SECRET/);
 });
 
 test('주석 속 언급과 이름이 비슷한 secret 은 오탐하지 않는다', () => {

@@ -7,6 +7,7 @@ import { type ReactNode, useState } from 'react';
 import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile-required-modal';
 import { PendingSocialSignupGate } from '@/components/auth/pending-social-signup-gate';
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
+import { AnalyticsUserIdBridge } from '@/components/providers/analytics-user-id-bridge';
 import { ClientErrorListener } from '@/components/providers/client-error-listener';
 import { GoogleAnalytics } from '@/components/providers/google-analytics';
 import { getGaMeasurementId } from '@/lib/analytics';
@@ -54,7 +55,12 @@ export function Providers({ children }: { children: ReactNode }) {
         <ClientErrorListener />
         <NotificationSocketBridge />
         <PushOpenTracker />
-        {getGaMeasurementId() && <GoogleAnalytics />}
+        {getGaMeasurementId() && (
+          <>
+            <GoogleAnalytics />
+            <AnalyticsUserIdBridge />
+          </>
+        )}
         <MemberAccessBanner />
         <PendingSocialSignupGate>
           <AppShellFrame>{children}</AppShellFrame>

@@ -1185,6 +1185,10 @@ jobs:
           SECRET_KAKAO_SCOPE: ${{ vars.KAKAO_SCOPE }}
           SECRET_V1_HOST_ADMIN_PASSWORD: ${{ secrets.V1_HOST_ADMIN_PASSWORD }}
           SECRET_GA_MEASUREMENT_ID: ${{ secrets.GA_PROD }}
+          # GA4 user_id 가명 식별값. 처리방침에 항목이 게시된 뒤에만 스위치를 "true" 로 켠다(docs/ops/ga-user-id-setup.md).
+          # 비워 두면 기존 값을 유지하므로 끌 때는 "false" 로 둔다.
+          SECRET_GA_USER_ID_ENABLED: ${{ vars.GA_USER_ID_ENABLED }}
+          SECRET_GA_USER_ID_SECRET: ${{ secrets.GA_USER_ID_SECRET }}
           SECRET_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
           SECRET_VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           SECRET_VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}

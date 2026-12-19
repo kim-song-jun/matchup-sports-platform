@@ -126,6 +126,11 @@ export type V1AuthMe = {
    * 배포 직후 브라우저에 남은 이전 응답에는 키가 없어 optional 이며, `=== true` 로만 읽는다.
    */
   socialSignupCanDefer?: boolean;
+  /**
+   * GA4 `user_id` 로 쓰는 회원 가명 식별값(서버가 회원 id 를 비밀키로 해시한 값). 서버 스위치가 꺼져 있거나
+   * 운영자가 회원 대리 조회 중이면 null 이다. 이전 배포의 캐시 응답에는 키가 없어 optional 이다.
+   */
+  analyticsUserId?: string | null;
   user: {
     id: string;
     email: string | null;

@@ -356,9 +356,10 @@ export function findDirectWebUp(script) {
     .map(({ number }) => number);
 }
 
-// 앱 전체의 회원 연결을 끊고 조회할 수 있는 키는 승인된 deploy job 의 Sync runtime env 로만 넘긴다.
+// 앱 전체의 회원 연결을 끊고 조회할 수 있는 키(KAKAO_ADMIN_KEY)와, 회원 UUID 에서 GA4 가명 식별값을
+// 계산하는 키(GA_USER_ID_SECRET)는 승인된 deploy job 의 Sync runtime env 로만 넘긴다.
 // 승인 전 job 은 main 에 push 할 수 있는 누구든 스텝을 바꿔 실행시킬 수 있다.
-const APPROVED_ONLY_SECRETS = ['KAKAO_ADMIN_KEY'];
+const APPROVED_ONLY_SECRETS = ['KAKAO_ADMIN_KEY', 'GA_USER_ID_SECRET'];
 
 export function findApprovedOnlySecretProblems(workflow, names = APPROVED_ONLY_SECRETS) {
   const problems = [];

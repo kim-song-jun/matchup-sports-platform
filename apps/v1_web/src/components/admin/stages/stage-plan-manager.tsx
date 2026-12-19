@@ -31,8 +31,8 @@ function poolReadiness(pool: StagePoolView): { status: string; label: string } {
   const unassignedCount = Math.max(0, pool.capacity - pool.registrationIds.filter(Boolean).length);
   return { status: 'result_draft', label: `미배정 ${unassignedCount}` };
 }
-/** `initialPoolKey` opens that pool with its decision fields scrolled to the top (tie entry links). */
-export function StagePlanManager({ tournamentId, canWrite, canOverride = false, compactNavigation = false, tournamentStatus, initialPoolKey, onSaved, onNotify }: { tournamentId: string; canWrite: boolean; canOverride?: boolean; compactNavigation?: boolean; tournamentStatus?: string; initialPoolKey?: string; onSaved?: () => void; onNotify?: (message: string, variant?: 'success' | 'error') => void }) {
+/** `initialPoolKey` opens that pool with its decision fields scrolled to the top (tie entry links). Bump `initialPoolRequestId` to re-apply the same key. */
+export function StagePlanManager({ tournamentId, canWrite, canOverride = false, compactNavigation = false, tournamentStatus, initialPoolKey, initialPoolRequestId = 0, onSaved, onNotify }: { tournamentId: string; canWrite: boolean; canOverride?: boolean; compactNavigation?: boolean; tournamentStatus?: string; initialPoolKey?: string; initialPoolRequestId?: number; onSaved?: () => void; onNotify?: (message: string, variant?: 'success' | 'error') => void }) {
   // Written before the shared cache updates, so the render that shows the new server state already knows it is ours.
   const ownResult = useRef<StagePlanView | null>(null);
   const api = useStagePlan(tournamentId, { onResult: result => { ownResult.current = result; } }), bracket = useV1AdminBracket(tournamentId);
@@ -55,15 +55,17 @@ export function StagePlanManager({ tournamentId, canWrite, canOverride = false, 
     }
   }, [view, compactNavigation, editable, initialPoolKey]);
   // The inline workspace stays mounted, so a later tie link or 「단계·편성 편집」 only changes this prop.
-  const appliedInitialPoolKey = useRef(initialPoolKey);
+  // Each open action is a new request, so the same key opened again (after moving to another pool/panel) still applies.
+  const appliedInitialPool = useRef(`${initialPoolRequestId}:${initialPoolKey ?? ''}`);
   useEffect(() => {
-    if (initialPoolKey === appliedInitialPoolKey.current) return;
-    appliedInitialPoolKey.current = initialPoolKey;
+    const request = `${initialPoolRequestId}:${initialPoolKey ?? ''}`;
+    if (request === appliedInitialPool.current) return;
+    appliedInitialPool.current = request;
     if (!initialPoolKey) return;
     setKey(initialPoolKey);
     setFocusPoolKey(initialPoolKey);
     setPanel('teams');
-  }, [initialPoolKey]);
+  }, [initialPoolKey, initialPoolRequestId]);
   if (!view) return api.view.isError ? <ErrorState message={extractErrorMessage(api.view.error, '단계 구성을 불러오지 못했어요.')} onRetry={() => void api.view.refetch()} /> : <p role="status">단계 구성을 불러오고 있어요.</p>;
   const pool = view.pools.find(p => p.key === key) ?? view.pools[0];
   const counts = stagePlanCounts(view.config);

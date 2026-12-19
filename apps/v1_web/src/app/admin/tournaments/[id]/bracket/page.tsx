@@ -40,7 +40,8 @@ function BracketPageBody() {
   const { data: tournament } = useV1AdminTournament(tournamentId);
   const [stageKey, setStageKey] = useState('');
   const [poolKey, setPoolKey] = useState('');
-  const [stageInitialPoolKey, setStageInitialPoolKey] = useState<string | undefined>(undefined);
+  const [stagePoolRequest, setStagePoolRequest] = useState<{ key?: string; id: number }>({ id: 0 });
+  const requestStagePool = (key: string | undefined) => setStagePoolRequest(prev => ({ key, id: prev.id + 1 }));
   const [assignmentMode, setAssignmentMode] = useState<'time' | 'court' | null>(null);
   const [formatSwitchOpen, setFormatSwitchOpen] = useState(false);
   const controls = useBracketViewControls();
@@ -69,7 +70,7 @@ function BracketPageBody() {
   };
   const changeView = (next: BracketView) => router.replace(viewHref(next), { scroll: false });
   const openInlineStagePool = (nextPoolKey: string) => {
-    setStageInitialPoolKey(nextPoolKey || undefined);
+    requestStagePool(nextPoolKey || undefined);
     changeView('stages');
   };
   const registrations = regData?.items ?? [];
@@ -120,7 +121,7 @@ function BracketPageBody() {
     if (!tiePoolKey || !staged || handledTie.current === tiePoolKey) return;
     handledTie.current = tiePoolKey;
     // One replace: a second navigation built from the pre-render params would drop `view=stages`.
-    setStageInitialPoolKey(tiePoolKey);
+    requestStagePool(tiePoolKey);
     const params = new URLSearchParams(searchParams.toString());
     params.delete('tie');
     params.set('view', 'stages');
@@ -146,7 +147,8 @@ function BracketPageBody() {
         canWrite={canWrite}
         canOverride={role === 'PLATFORM_OPS'}
         compactNavigation
-        initialPoolKey={stageInitialPoolKey}
+        initialPoolKey={stagePoolRequest.key}
+        initialPoolRequestId={stagePoolRequest.id}
         onNotify={showToast}
       />
     </div>

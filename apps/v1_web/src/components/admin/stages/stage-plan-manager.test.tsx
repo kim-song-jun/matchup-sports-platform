@@ -253,6 +253,27 @@ describe('단계별 참가팀 확정', () => {
       restore();
     }
   });
+  it('같은 편성을 다시 열어 달라는 요청(요청 번호만 바뀜)도 다른 편성·패널로 옮겨 간 작업 공간을 그 편성으로 되돌린다', async () => {
+    const view = data(), second = tiedPool();
+    view.pools.push(second); view.config.stages.push({ key: 'next', name: '다음', pools: [second] });
+    server.use(http.get(base, () => success(view)));
+    const { restore } = recordScroll();
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const ui = (id: number) => <QueryClientProvider client={client}><StagePlanManager tournamentId="staged" canWrite compactNavigation initialPoolKey="second" initialPoolRequestId={id} /></QueryClientProvider>;
+      const { rerender } = render(ui(1));
+      const select = (await screen.findAllByRole('combobox', { name: '관리할 편성' }))[0];
+      await waitFor(() => expect(select).toHaveValue('second'));
+      fireEvent.change(select, { target: { value: 'league' } });
+      fireEvent.click(screen.getByRole('tab', { name: '구성 수정' }));
+      expect(select).toHaveValue('league');
+      rerender(ui(2));
+      await waitFor(() => expect(select).toHaveValue('second'));
+      expect(screen.getByRole('tab', { name: '참가팀 배정' })).toHaveAttribute('aria-selected', 'true');
+    } finally {
+      restore();
+    }
+  });
   it('동률 결정을 확정하면 같은 배정을 다시 보낼 수 없고, 자리나 사유가 바뀌면 다시 확정할 수 있다', async () => {
     let view = data();
     Object.assign(view.pools[0], { stageIndex: 1, candidates: [['r1', 'r2'], ['r1', 'r2']] });

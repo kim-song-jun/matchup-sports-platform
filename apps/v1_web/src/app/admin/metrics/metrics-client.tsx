@@ -33,6 +33,8 @@ import {
 } from './metrics-model';
 
 const DEFAULT_PERIOD: AdminMetricsPeriod = 30;
+// AdminButton sm 은 데스크톱에서 32px 로 줄어든다. 이 화면의 도구줄은 어느 폭에서도 44px 를 지킨다.
+const TOUCH_TARGET = '!min-h-[44px] md:!h-[44px]';
 
 function hasAnyRecord(daily: readonly AdminMetricsDay[]): boolean {
   return daily.some(
@@ -62,7 +64,7 @@ function PeriodSwitch({ value, onChange }: { value: AdminMetricsPeriod; onChange
             aria-pressed={selected}
             onClick={() => onChange(period)}
             className={[
-              'min-h-[44px] rounded-chip px-4 text-[length:var(--font-size-label)] transition-colors md:min-h-[36px]',
+              'min-h-[44px] rounded-chip px-4 text-[length:var(--font-size-label)] transition-colors',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue500)]',
               selected
                 ? 'bg-[var(--card-surface)] font-semibold text-[var(--text-strong)]'
@@ -354,6 +356,7 @@ export function MetricsClient() {
         <AdminButton
           size="sm"
           variant="secondary"
+          className={TOUCH_TARGET}
           aria-pressed={tableView}
           icon={tableView ? <BarChart3 size={14} aria-hidden="true" /> : <Table2 size={14} aria-hidden="true" />}
           onClick={() => setTableView((prev) => !prev)}
@@ -363,6 +366,7 @@ export function MetricsClient() {
         <AdminButton
           size="sm"
           variant="secondary"
+          className={TOUCH_TARGET}
           icon={<Download size={14} aria-hidden="true" />}
           disabled={!data || !records}
           onClick={() => data && downloadCsv(metricsCsvFilename(data), buildMetricsCsv(data.daily))}

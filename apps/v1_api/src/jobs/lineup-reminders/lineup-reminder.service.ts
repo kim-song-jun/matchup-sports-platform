@@ -241,10 +241,11 @@ function lineupNoticeOf(payload: unknown): { lineupId: string; addedUserId: stri
 }
 
 /**
- * 알림 행을 워커 트랜잭션으로 쓴다. 전달 순서는 schedule-reminder.service.ts 와 같다: 수신 설정을 거르고,
- * 이미 받은 사람을 먼저 조회한 뒤 행을 만들고(businessKey unique + skipDuplicates), **이번에 새로 만든
- * 사람에게만** 웹 푸시를 보낸다. 푸시는 `claim.afterCommit` 으로 커밋 뒤에만 나간다(2026-08-27 감사 41/44 —
- * 뒤이은 처리가 실패해 트랜잭션이 롤백되면 이미 나간 푸시를 되돌릴 수 없다).
+ * 알림 행을 워커 트랜잭션으로 쓴다. 수신 설정을 거르고, 행을 만들고(businessKey unique + skipDuplicates),
+ * **이 트랜잭션이 실제로 만든 행의** 사람에게만 웹 푸시를 보낸다. 만든 행은 `createManyAndReturn` 이 돌려준다 —
+ * 같은 키를 동시에 넣은 다른 트랜잭션이 이기면 이쪽은 그 커밋을 기다렸다가 건너뛰고 아무것도 돌려받지 않는다.
+ * 푸시는 `claim.afterCommit` 으로 커밋 뒤에만 나간다(2026-08-27 감사 41/44 — 뒤이은 처리가 실패해
+ * 트랜잭션이 롤백되면 이미 나간 푸시를 되돌릴 수 없다).
  */
 export async function deliverReminderRows(
   tx: Prisma.TransactionClient,

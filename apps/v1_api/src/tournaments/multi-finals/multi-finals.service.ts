@@ -1,5 +1,5 @@
 import { normalizeFinalColors, reconcileFinalColors } from './multi-finals-colors';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import type { V1AuthUser } from '../../auth/v1-auth-user';
@@ -8,6 +8,7 @@ import { AdminContextService, type V1TournamentManager } from '../../common/admi
 import { GamesService } from '../../games/games.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { captureCompetitionScheduleAfter, captureCompetitionScheduleBefore, notifyFixtureSchedule, type FixtureScheduleChange } from '../fixture-schedule-notice';
 import { lockCompetitionForBracketMutationInTx } from '../slots/competition-bracket-lock';
 import { loadGroupRankSources } from '../slots/load-group-rank-preview';
 import { drawnTieGroups, resolveStoredGroupRank } from '../slots/group-rank-preview';
@@ -38,10 +39,15 @@ function trimTrailingNulls(ids: ReadonlyArray<string | null>): Array<string | nu
 
 @Injectable()
 export class MultiFinalsService {
+  private readonly logger = new Logger(MultiFinalsService.name);
   constructor(private readonly prisma: PrismaService, private readonly admins: AdminContextService,
     private readonly games: GamesService, private readonly templates: BracketTemplateService,
-    // 선택값이다 — 진출 알림만 쓰고, 없으면(단위 시험) 알림 없이 배정만 한다.
-    private readonly notifications?: NotificationsService) {}
+    private readonly notifications: NotificationsService) {}
+
+  /** Tells the teams on the fixtures a finals assignment moved about their schedule, once the transaction has committed. */
+  private announceFixtureSchedule(id: string, notice: FixtureScheduleChange) {
+    notifyFixtureSchedule({ prisma: this.prisma, notifications: this.notifications }, { competitionId: id, ...notice }, this.logger);
+  }
 
   private async tournament(tx: Tx, id: string) {
     const row = await findTournamentOnSurface(tx, TOURNAMENT_KINDS, { where: { id, deletedAt: null }, select: {
@@ -296,7 +302,7 @@ export class MultiFinalsService {
     const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
     // 이번 확정으로 이 토너먼트에 새로 들어간 팀(자리 번호 = 시드). 같은 명단을 다시 확정해도 알리지 않는다.
     const advanced: { value: { title: string; entries: Array<{ registrationId: string; seed: number }> } | null } = { value: null };
-    const view = await this.prisma.$transaction(async tx => {
+    const { view, notice } = await this.prisma.$transaction(async tx => {
       const initial = await this.tournament(tx, id);
       await lockCompetitionForBracketMutationInTx(tx, initial);
       const tournament = await this.tournament(tx, id);
@@ -335,6 +341,7 @@ export class MultiFinalsService {
         throw new ConflictException({ code: 'MULTI_FINAL_BRACKET_REQUIRED', message: '해당 토너먼트의 빈 대진을 먼저 생성해 주세요.' });
       }
       if (crossGroups) await this.assertCrossGroupBracket(tx, id, dto.finalName, crossGroups, dto.registrationIds);
+      const scheduleBefore = await captureCompetitionScheduleBefore(tx, id);
       await assignSlotsBatchInTx(tx, { admin, adminContext: this.admins, games: this.games },
         slots.map((slot, index) => ({ slotId: slot.id, registrationId: dto.registrationIds[index] })));
       const next: Config = { ...config, finals };
@@ -344,15 +351,16 @@ export class MultiFinalsService {
           tiePicks: picks, standingsSnapshot: standingOrder(view.groupStandings, [...new Set(selected.rules.map(rule => rule.groupId))]) } }, tx);
       const previous = new Set(selected.registrationIds ?? []);
       advanced.value = { title: tournament.title, entries: dto.registrationIds.flatMap((registrationId, index) => previous.has(registrationId) ? [] : [{ registrationId, seed: index + 1 }]) };
-      return this.view(tx, id);
+      return { view: await this.view(tx, id), notice: { before: scheduleBefore, after: await captureCompetitionScheduleAfter(tx, id) } };
     }, options);
+    this.announceFixtureSchedule(id, notice);
     if (advanced.value) this.notifyAdvanced(id, dto.finalName, advanced.value);
     return view;
   }
   /** 진출한 팀의 팀장·매니저에게 알린다. 커밋 뒤 best-effort 라서 알림 실패가 확정을 되돌리지 않는다. */
   private notifyAdvanced(tournamentId: string, finalName: string, advanced: { title: string; entries: Array<{ registrationId: string; seed: number }> }) {
     for (const { registrationId, seed } of advanced.entries) {
-      this.notifications?.emitToManyDeferred(
+      this.notifications.emitToManyDeferred(
         async () => {
           const rows = await this.prisma.v1TeamMembership.findMany({
             where: { status: 'active', role: { in: ['owner', 'manager'] }, team: { tournamentRegistrations: { some: { id: registrationId } } } },
@@ -388,13 +396,13 @@ export class MultiFinalsService {
   }
   async generate(user: V1AuthUser, id: string, dto: MultiFinalGenerateDto) {
     const admin = await this.admins.getTournamentMutationAdmin(user.id, { tournamentId: id });
-    return this.prisma.$transaction(async tx => {
+    const { result, notice } = await this.prisma.$transaction(async tx => {
       const initial = await this.tournament(tx, id); await lockCompetitionForBracketMutationInTx(tx, initial);
       const prior = await findTournamentManagementAction(tx, { targetType: 'tournament', targetId: id, action: 'tournament.multi_finals.generate', afterJson: { path: ['requestId'], equals: dto.requestId } });
       if (prior) {
         const saved = prior.afterJson as { previewHash: string; revision: number };
         if (saved.previewHash !== dto.previewHash) throw stale();
-        return { revision: saved.revision, replayed: true };
+        return { result: { revision: saved.revision, replayed: true }, notice: null };
       }
       const preview = await this.previewInTx(tx, id);
       if (preview.previewHash !== dto.previewHash || preview.revision !== dto.expectedRevision) throw stale();
@@ -405,6 +413,7 @@ export class MultiFinalsService {
         where: { tournamentId: id, kind: 'GROUP_RANK', group: { phase: { not: 'group' } } },
         select: { id: true, position: true, group: { select: { phase: true, bracketTrack: true } } },
       });
+      const scheduleBefore = await captureCompetitionScheduleBefore(tx, id);
       const slotIds = new Map<string, string>();
       for (const slot of plan.slots) {
         const group = plan.groups.find(g => g.key === slot.groupKey)!;
@@ -430,7 +439,9 @@ export class MultiFinalsService {
       await tx.v1Tournament.update({ where: { id }, data: { multiFinals: JSON.parse(JSON.stringify(next)), multiFinalsRevision: { increment: 1 } } });
       const revision = tournament.multiFinalsRevision + 1;
       await this.admins.logAdminAction(admin, { action: 'tournament.multi_finals.generate', targetType: 'tournament', targetId: id, afterJson: { requestId: dto.requestId, previewHash: dto.previewHash, revision, counts: preview.counts, finals: JSON.parse(JSON.stringify(next.finals)) } }, tx);
-      return { revision, counts: preview.counts, replayed: false };
+      return { result: { revision, counts: preview.counts, replayed: false }, notice: { before: scheduleBefore, after: await captureCompetitionScheduleAfter(tx, id) } };
     }, options);
+    if (notice !== null) this.announceFixtureSchedule(id, notice);
+    return result;
   }
 }

@@ -1,5 +1,7 @@
-import { buildDailyMessages, buildRosterCheckMessages, LineupReminderService } from './lineup-reminder.service';
+import { buildDailyMessages, buildRosterCheckMessages, deliverReminderRows, LineupReminderService } from './lineup-reminder.service';
+import type { ReminderRow } from './game-attendee-reminders';
 import type { CompetitionRosterCheck, LineupTodo } from '../../team-lineups/lineup-todo.service';
+import { type InsertedNotification, notificationInserts } from '../../../test/helpers/notification-insert-store';
 
 /**
  * 2026-08-27 감사 41/44/45 회귀 커버리지.
@@ -141,11 +143,7 @@ describe('LineupReminderService', () => {
       alreadyDelivered?: string[];
     } = {},
   ) {
-    const existing = new Set(options.alreadyDelivered ?? []);
-    // skipDuplicates 처럼 이미 있는 businessKey 는 만들지도 돌려주지도 않는다.
-    const createManyAndReturn = jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) =>
-      Promise.resolve(data.filter((row) => !existing.has(row.businessKey)).map((row) => ({ id: `nid:${row.businessKey}`, ...row }))),
-    );
+    const createManyAndReturn = notificationInserts(new Set(options.alreadyDelivered ?? []));
     return {
       v1TeamMembership: {
         findMany: jest.fn(({ where }: { where: { teamId: string | { in: string[] } } }) =>
@@ -173,12 +171,7 @@ describe('LineupReminderService', () => {
         ),
       },
       v1NotificationPreference: { findMany: jest.fn().mockResolvedValue(options.preferences ?? []) },
-      v1Notification: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue((options.alreadyDelivered ?? []).map((businessKey) => ({ businessKey }))),
-        createManyAndReturn,
-      },
+      v1Notification: { createManyAndReturn },
     };
   }
 
@@ -302,7 +295,7 @@ describe('LineupReminderService', () => {
       const { service, webPush } = serviceWith(checks());
       const tx = fakeTx({ memberships: managers });
       // 이번 insert 직전에 경쟁 워커가 home-owner 키를 저장했다 — skipDuplicates 로 그 행은 돌아오지 않는다.
-      tx.v1Notification.createManyAndReturn.mockImplementationOnce(({ data }: { data: Array<{ businessKey: string }> }) =>
+      tx.v1Notification.createManyAndReturn.mockImplementationOnce(({ data }: { data: InsertedNotification[] }) =>
         Promise.resolve(
           data
             .filter((row) => row.businessKey !== 'roster-check:game-league:team-home:home-owner')
@@ -589,11 +582,7 @@ describe('LineupReminderService', () => {
             Promise.resolve(where.businessKey.in.filter((key) => existing.has(key)).map((businessKey) => ({ businessKey }))),
           ),
           // 쓴 키는 다음 조회에 보인다 — 같은 핸들러가 두 번 돌 때(재전달) 두 번째가 첫 번째 행을 봐야 한다.
-          createManyAndReturn: jest.fn().mockImplementation(({ data }: { data: Array<{ businessKey: string }> }) => {
-            const created = data.filter((row) => !existing.has(row.businessKey));
-            created.forEach((row) => existing.add(row.businessKey));
-            return Promise.resolve(created.map((row) => ({ id: `nid:${row.businessKey}`, ...row })));
-          }),
+          createManyAndReturn: notificationInserts(existing),
         },
       };
     }
@@ -794,5 +783,58 @@ describe('LineupReminderService', () => {
       expect(rowsTitled(night.tx, MISSING)).toHaveLength(1);
       expect(night.webPush.sendToUser).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('deliverReminderRows — 푸시는 이 트랜잭션이 실제로 만든 행에만 나간다', () => {
+  const row = (userId: string): ReminderRow => ({
+    userId,
+    targetType: 'tournament',
+    targetId: 'target-1',
+    title: '제목',
+    body: `${userId} 본문`,
+    deepLink: '/tournaments/t1',
+    businessKey: `reminder:${userId}`,
+  });
+
+  function deliver(options: { stored?: Set<string>; push?: boolean; withClaim?: boolean } = {}) {
+    const stored = options.stored ?? new Set<string>();
+    const tx = {
+      v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
+      v1Notification: { createManyAndReturn: notificationInserts(stored) },
+    };
+    const webPush = { sendToUser: jest.fn().mockResolvedValue(undefined) };
+    const afterCommit: Array<() => void> = [];
+    const claim = options.withClaim === false ? undefined : { afterCommit };
+    return {
+      tx,
+      webPush,
+      afterCommit,
+      run: (rows: ReminderRow[]) =>
+        deliverReminderRows(tx as never, rows, { prefField: 'teamMatchEnabled', webPush: webPush as never, claim: claim as never, push: options.push }),
+    };
+  }
+
+  it('두 트랜잭션이 같은 키를 넣으면 푸시는 한 번만 쌓인다', async () => {
+    const stored = new Set<string>();
+    const winner = deliver({ stored });
+    const loser = deliver({ stored });
+    await winner.run([row('u1')]);
+    await loser.run([row('u1')]);
+
+    expect(winner.afterCommit).toHaveLength(1);
+    expect(loser.afterCommit).toHaveLength(0);
+  });
+
+  it('밤 보류(push=false)는 알림함 행만 남기고 푸시를 쌓지 않으며, claim 이 없으면 만든 행에 바로 보낸다', async () => {
+    const night = deliver({ push: false });
+    await night.run([row('u1')]);
+    expect(night.tx.v1Notification.createManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(night.afterCommit).toHaveLength(0);
+    expect(night.webPush.sendToUser).not.toHaveBeenCalled();
+
+    const immediate = deliver({ stored: new Set(['reminder:u1']), withClaim: false });
+    await immediate.run([row('u1'), row('u2')]);
+    expect(immediate.webPush.sendToUser.mock.calls.map(([userId]) => userId)).toEqual(['u2']);
   });
 });

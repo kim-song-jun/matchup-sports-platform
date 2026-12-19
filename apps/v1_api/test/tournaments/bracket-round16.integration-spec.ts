@@ -10,11 +10,13 @@ import { competitionConfigFixture as ids, seedCompetitionConfigFixture } from '.
 import { seedBracketTournament } from '../helpers/bracket-canvas-fixture';
 import { TournamentStaffAccessService } from '../../src/tournaments/staff/tournament-staff-access.service';
 
+import { noopNotifications } from '../helpers/noop-notifications';
+
 const prisma = new PrismaService();
 const adminContext = new AdminContextService(prisma);
 const games = new GamesService(prisma, new OperationAuditWriterService(), new GameTakeoverService(), new TournamentStaffAccessService(prisma));
 const templates = new BracketTemplateService(prisma, adminContext, games);
-const bracket = new TournamentBracketService(prisma, adminContext, games);
+const bracket = new TournamentBracketService(prisma, adminContext, games, noopNotifications);
 const user = { id: ids.adminUserId, email: 'round16-admin@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
 
 const liveFixtures = (tournamentId: string) => prisma.v1TournamentMatchDetails.findMany({

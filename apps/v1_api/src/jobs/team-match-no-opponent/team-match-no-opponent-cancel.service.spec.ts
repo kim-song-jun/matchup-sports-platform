@@ -3,6 +3,7 @@ import {
   TEAM_MATCH_NO_OPPONENT_SCAN_TYPE,
   TeamMatchNoOpponentCancelService,
 } from './team-match-no-opponent-cancel.service';
+import { notificationInserts } from '../../../test/helpers/notification-insert-store';
 
 const NOW = new Date('2026-10-21T12:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
@@ -97,7 +98,7 @@ describe('TeamMatchNoOpponentCancelService.scanHandler', () => {
           where.teamId.in.map((teamId) => ({ userId: `${teamId}-manager` }))),
       },
       v1NotificationPreference: { findMany: jest.fn(async () => []) },
-      v1Notification: { createManyAndReturn: jest.fn(async () => []) },
+      v1Notification: { createManyAndReturn: notificationInserts() },
     };
     const scheduleTx = { v1OutboxEvent: { createMany: jest.fn(async () => ({ count: 1 })) } };
     const prisma = { $transaction: jest.fn(async (fn: (client: unknown) => unknown) => fn(scheduleTx)) };

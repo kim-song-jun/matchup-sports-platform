@@ -6,6 +6,8 @@ import type { BracketTemplateService } from '../templates/bracket-template.servi
 import { FOOTBALL_V1_CONFIG } from '../competition-config/competition-config.presets';
 import { assignSlotsBatchInTx } from '../slots/tournament-slot.service';
 import { MultiFinalsService } from './multi-finals.service';
+import * as scheduleNotice from '../fixture-schedule-notice';
+import { isScheduleCapture, scheduleCaptureRows, toldTeams } from '../../../test/helpers/fixture-schedule-store';
 
 jest.mock('../slots/tournament-slot.service', () => ({ assignSlotsBatchInTx: jest.fn() }));
 const user = { id: 'admin', email: 'admin@example.test', accountStatus: 'active' as const, onboardingStatus: 'completed' as const };
@@ -30,7 +32,17 @@ function harness() {
     v1TournamentGroup: { count: jest.fn(async () => 2) },
     v1TournamentSlot: { findMany: jest.fn(async ({ where }) => where.group ? [{ id: 's1', position: 1 }, { id: 's2', position: 2 }] : []) },
     v1AdminActionLog: { findFirst: jest.fn(async () => null) }, v1OperationAudit: { findFirst: jest.fn(async () => null) },
+    v1TeamMatch: { findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => (isScheduleCapture(where) ? scheduleCaptureRows(scheduled, where) : [])) },
   };
+  // The final's two slots become the home and away sides of its first fixture; the challenge final already has its opponents.
+  const scheduled: Record<string, unknown>[] = [
+    { id: 'premier-1', tournamentId: 't', startAt: new Date('2026-12-10T10:00:00Z'), hostTeamId: null, approvedApplicantTeamId: null },
+    { id: 'challenge-1', tournamentId: 't', startAt: new Date('2026-12-10T12:00:00Z'), hostTeamId: 'team-r3', approvedApplicantTeamId: 'team-r4' },
+  ];
+  jest.mocked(assignSlotsBatchInTx).mockImplementation(async (_tx, _ctx, changes) => {
+    Object.assign(scheduled[0], { hostTeamId: `team-${changes[0].registrationId}`, approvedApplicantTeamId: `team-${changes[1].registrationId}` });
+    return ['premier-1'];
+  });
   const admins = { getTournamentMutationAdmin: jest.fn(async () => ({ id: 'admin' })), logAdminAction: jest.fn() };
   const prisma = { $transaction: jest.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)), v1TeamMembership: { findMany: jest.fn(async () => [{ userId: 'owner' }, { userId: 'manager' }, { userId: 'owner' }]) } };
   const notifications = { emitToManyDeferred: jest.fn() };
@@ -38,7 +50,9 @@ function harness() {
   const input = { expectedRevision: 4, finalName: '프리미어', registrationIds: ['r1', 'r2'] };
   return { row, tx, admins, service, input, fixture, notifications, prisma, incomplete: () => { complete = false; } };
 }
-afterEach(() => jest.clearAllMocks());
+let notify: jest.SpyInstance;
+beforeEach(() => { notify = jest.spyOn(scheduleNotice, 'notifyFixtureSchedule').mockImplementation(() => undefined); });
+afterEach(() => { notify.mockRestore(); jest.clearAllMocks(); });
 describe('토너먼트 하나의 독립 진출팀 확정', () => {
   it('예선이 끝나 추천팀이 있어도 대진 생성은 명단을 자동 확정하지 않는다', async () => {
     const { service } = harness();
@@ -84,6 +98,17 @@ describe('토너먼트 하나의 독립 진출팀 확정', () => {
     // 받는 사람은 그 팀의 팀장·매니저이고 같은 사람이 겹쳐도 한 번만 나온다.
     await expect(resolveUserIds()).resolves.toEqual(['owner', 'manager']);
     expect(prisma.v1TeamMembership.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: 'active', role: { in: ['owner', 'manager'] } }) }));
+  });
+  it('진출팀 확정으로 상대가 정해진 결선 경기의 두 팀에게만 경기 일정을 알린다 — 다른 결선의 팀과 거절된 배정은 알리지 않는다', async () => {
+    const { service, input } = harness();
+    await service.assign(user, 't', input);
+    expect(notify).toHaveBeenCalledTimes(1);
+    const [, scheduleChange] = notify.mock.calls[0];
+    expect(scheduleChange.competitionId).toBe('t');
+    expect(toldTeams(scheduleChange)).toEqual(['team-r1', 'team-r2']);
+    notify.mockClear();
+    await expect(service.assign(user, 't', { ...input, registrationIds: ['r1'] })).rejects.toThrow();
+    expect(notify).not.toHaveBeenCalled();
   });
   it('이미 진출해 있던 팀은 순서만 바뀌어도 다시 알리지 않고, 거절된 배정도 알리지 않는다', async () => {
     const { row, service, input, notifications } = harness();

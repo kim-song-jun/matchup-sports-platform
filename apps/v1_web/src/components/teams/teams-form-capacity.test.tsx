@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { V1ApiError } from '@/lib/api-client';
 import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
+import { walkToLastStep } from '@/test/team-create-wizard';
 import { TeamCreatePageClient, TeamEditPageClient } from './teams-form-client';
 
 const api = vi.hoisted(() => ({ detail: vi.fn(), update: vi.fn(), create: vi.fn(), push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
@@ -253,8 +254,7 @@ describe('팀 정원 편집 — 실제 client/공용 폼/미저장 확인', () =
   it('작성 기본 정원24와 최소2/최대50 숫자 선택을 유지한다', async () => {
     window.history.replaceState({}, '', '/teams/new');
     render(<TeamCreatePageClient />);
-    fireEvent.change(screen.getByRole('textbox', { name: '팀 이름' }), { target: { value: '새 풋살 팀' } });
-    fireEvent.click(screen.getByRole('button', { name: /더 꾸미기/ }));
+    await walkToLastStep();
     const capacity = screen.getByRole('combobox', { name: '정원' });
     expect(capacity).toHaveValue('24');
     expect(within(capacity).queryByRole('option', { name: '정원 미정' })).not.toBeInTheDocument();

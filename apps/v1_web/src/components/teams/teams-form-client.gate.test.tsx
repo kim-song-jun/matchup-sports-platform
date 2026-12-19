@@ -11,6 +11,7 @@ import { ActivityProfileRequiredModal } from '@/components/auth/activity-profile
 import { PhoneVerificationRequiredModal } from '@/components/auth/phone-verification/phone-verification-required-modal';
 import { __resetNavigationHistoryForTests, installNavigationHistory } from '@/lib/navigation-history';
 import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { walkToLastStep } from '@/test/team-create-wizard';
 import { TeamCreatePageClient, TeamEditPageClient } from './teams-form-client';
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
@@ -49,21 +50,20 @@ type Surface = {
   path: string;
   open: () => Promise<void>;
   submit: string;
+  /** 저장이 거절됐을 때 폼 위에 뜨는 오류 카드의 제목. */
+  cardTitle: string;
   networkError: string;
 };
 
 const SURFACES: Surface[] = [
   {
-    name: '팀 만들기', url: '/teams/new', method: 'post', path: '*/api/v1/teams', submit: '팀 만들기',
+    name: '팀 만들기', url: '/teams/new', method: 'post', path: '*/api/v1/teams', submit: '팀 만들기', cardTitle: '만들 수 없어요',
     networkError: '팀을 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
-    open: async () => {
-      expect((await screen.findAllByRole('button', { name: '풋살' }))[0]).toBeInTheDocument();
-      fireEvent.change(await screen.findByLabelText('팀 이름'), { target: { value: '게이트 새 팀' } });
-      await waitFor(() => expect(screen.getByRole('combobox', { name: '시군구' })).toHaveValue('region-seoul'));
-    },
+    // 4단계 화면이라 마지막 단계까지 필수 항목을 채워 간다.
+    open: () => walkToLastStep({ name: '게이트 새 팀' }),
   },
   {
-    name: '팀 수정', url: '/teams/gate-team/edit', method: 'patch', path: '*/api/v1/teams/gate-team', submit: '저장',
+    name: '팀 수정', url: '/teams/gate-team/edit', method: 'patch', path: '*/api/v1/teams/gate-team', submit: '저장', cardTitle: '저장할 수 없어요',
     networkError: '팀 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.',
     open: async () => {
       const introduction = await screen.findByRole('textbox', { name: '팀 소개' });
@@ -127,7 +127,7 @@ describe.each(SURFACES)('$name — 저장 요청이 막힐 때', (surface) => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(screen.queryByText(message)).not.toBeInTheDocument();
-    expect(screen.queryByText('저장할 수 없어요')).not.toBeInTheDocument();
+    expect(screen.queryByText(surface.cardTitle)).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: surface.submit })[0]).toBeEnabled();
     expect(nav.push).not.toHaveBeenCalled();
@@ -142,7 +142,7 @@ describe.each(SURFACES)('$name — 저장 요청이 막힐 때', (surface) => {
     submit(surface);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(shown);
-    expect(screen.getByText('저장할 수 없어요')).toBeInTheDocument();
+    expect(screen.getByText(surface.cardTitle)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

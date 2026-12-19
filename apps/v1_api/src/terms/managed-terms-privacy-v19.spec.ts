@@ -28,7 +28,7 @@ describe('immutable privacy_policy v1.9', () => {
   const v18 = (JSON.parse(read('data/managed-terms-privacy-v1.8.json')).policies as Release[]).find(
     (policy) => policy.code === 'privacy_policy',
   )!;
-  const sql = read('migrations/20261220090000_privacy_policy_v19_logs_and_notifications/migration.sql');
+  const sql = read('migrations/20261220100000_privacy_policy_v19_logs_and_notifications/migration.sql');
   // Statements end at an INSERT's conflict clause or at a DO block's closing tag (the block body has its own `;`).
   const statements = sql.replace(/^--.*\n/gm, '').split(/(?<=DO NOTHING|\$);\n/).filter((statement) => statement.trim());
   const content = privacy.document.content;

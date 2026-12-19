@@ -27,6 +27,12 @@ export function tvGuide(): { desktopButton: string; desktopKey: string; mobile: 
   };
 }
 
+/**
+ * 폰을 세로로 든 좁은 화면. `scoreboard.module.css` 의 세로 규칙이 같은 질의 문구를 쓴다(스타일 시험이 둘이 같은지 지킨다).
+ * 태블릿(768)·세로 TV 는 폭이 넘어 TV 비율 무대를 그대로 쓴다.
+ */
+export const PORTRAIT_NARROW_QUERY = '(orientation: portrait) and (max-width: 600px)';
+
 /** 전광판의 모든 시간 상수. 화면·훅은 여기 값만 쓰고 리터럴을 두지 않는다. */
 export const SCOREBOARD_TIMING = {
   /** 끝난 경기를 처음 본 뒤 결과를 계속 보여 주는 시간 */
@@ -96,3 +102,30 @@ export const SCOREBOARD_LAYOUT = {
   /** 주소의 구장을 못 찾았다는 안내에 싣는 글자 수 — 주소로 긴 글을 화면에 올리지 못하게 */
   fieldParamDisplayMax: 40,
 } as const;
+
+/** C 오른쪽 판의 한 쪽에 담는 양 — 쪽을 나누는 기준(`rightPanelPages`). */
+export interface RightPanelLayout {
+  /** 순위표 한 쪽의 무게 상한(`standingsLoad`) */
+  standingsPageLoad: number;
+  bracketColumnsPerPage: number;
+  bracketMatchesPerColumn: number;
+  matchdayRowsPerPage: number;
+}
+
+export const TV_RIGHT_PANEL_LAYOUT: RightPanelLayout = {
+  standingsPageLoad: SCOREBOARD_LAYOUT.standingsDenseRows,
+  bracketColumnsPerPage: SCOREBOARD_LAYOUT.bracketColumnsPerPage,
+  bracketMatchesPerColumn: SCOREBOARD_LAYOUT.bracketMatchesPerColumn,
+  matchdayRowsPerPage: SCOREBOARD_LAYOUT.matchdayRowsPerPage,
+};
+
+/** 폰 세로에서는 오른쪽 판이 TV 의 절반도 안 되는 높이라 쪽을 잘게 나눈다. 판은 이 양이 한 쪽 안에 들게 그린다(`scoreboard.module.css` 의 세로 규칙). */
+export const PORTRAIT_RIGHT_PANEL_LAYOUT: RightPanelLayout = {
+  standingsPageLoad: 4,
+  bracketColumnsPerPage: 1,
+  bracketMatchesPerColumn: 2,
+  matchdayRowsPerPage: 3,
+};
+
+/** 폰 세로에서 띠 칸 「다음 일정」 대신 오른쪽 판이 한 쪽으로 보이는 예정 경기 수 */
+export const PORTRAIT_NEXT_MATCHES = 3;

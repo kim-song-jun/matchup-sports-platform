@@ -10,7 +10,13 @@ import { matchOutcomeReasonLabel, toDisplayableOutcomeReason } from '@/lib/match
 import { isKnockoutPhase, tournamentRoundLabel } from '@/lib/tournament-round-label';
 import type { ScoreboardDisplayOptions, ScoreboardOptionKey } from '@/lib/scoreboard-route';
 import type { V1BracketSource, V1TournamentDetail, V1TournamentFixture } from '@/types/api';
-import { SCOREBOARD_LAYOUT, SCOREBOARD_TIMING } from './scoreboard-constants';
+import {
+  PORTRAIT_NEXT_MATCHES,
+  SCOREBOARD_LAYOUT,
+  SCOREBOARD_TIMING,
+  TV_RIGHT_PANEL_LAYOUT,
+  type RightPanelLayout,
+} from './scoreboard-constants';
 
 // 이 파일의 목록 함수는 모두 `activeEntries`(취소 제외)를 거친 목록을 받는다.
 
@@ -279,6 +285,14 @@ export function sideTeamFitEm(ownName: string, otherName: string): number {
   return Math.max(teamNameFitEm(ownName), teamNameFitEm(otherName) * 0.65);
 }
 
+/**
+ * 점수 한 줄(`2 : 1`)이 차지할 폭을 글자 크기의 몇 배로 어림한다 — 숫자 자리마다 0.6, 가운데 구분 0.9(구분 기호와 양옆 틈).
+ * 폰 세로의 큰 점수가 두 자리 점수에서 칸 밖으로 나가지 않도록 글자 크기를 줄이는 기준이다.
+ */
+export function scoreWidthEm(home: number, away: number): number {
+  return (String(home).length + String(away).length) * 0.6 + 0.9;
+}
+
 export function sideCardCounts(entry: PublicScheduleEntry, side: 'home' | 'away'): { yellow: number; red: number } {
   if (!isScoreVisible(entry)) return { yellow: 0, red: 0 };
   let yellow = 0;
@@ -419,9 +433,9 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
  * 쪽 수를 1, 2, … 로 늘려 가며 `ceil(행 수 / 쪽 수)` 줄씩 자른 모든 쪽의 무게가 쪽 상한 이하가 되는 첫 쪽 수로 나눈다 —
  * 쪽마다 고르게 나뉘어 한 줄만 남은 쪽이 생기지 않는다.
  */
-function evenPages(rows: readonly PublicStandingRow[], liveKeys: ReadonlySet<string>): PublicStandingRow[][] {
+function evenPages(rows: readonly PublicStandingRow[], liveKeys: ReadonlySet<string>, pageLoad: number): PublicStandingRow[][] {
   const fits = (page: readonly PublicStandingRow[]) =>
-    standingsLoad(page.length, page.filter((row) => liveKeys.has(standingTeamKey(row))).length) <= SCOREBOARD_LAYOUT.standingsDenseRows;
+    standingsLoad(page.length, page.filter((row) => liveKeys.has(standingTeamKey(row))).length) <= pageLoad;
   for (let count = 1; count < rows.length; count += 1) {
     const pages = chunk(rows, Math.ceil(rows.length / count));
     if (pages.every(fits)) return pages;
@@ -486,8 +500,9 @@ function standingsPages(
   rows: readonly PublicStandingRow[],
   cut: { after: number; label: string } | null,
   liveKeys: ReadonlySet<string>,
+  layout: RightPanelLayout,
 ): RightPanelPage[] {
-  const pages = evenPages(sortedByPosition(rows), liveKeys);
+  const pages = evenPages(sortedByPosition(rows), liveKeys, layout.standingsPageLoad);
   const pageSize = pages[0]?.length ?? 0;
   return pages.map((pageRows, pageIndex) => {
     const cutAfter = cut === null ? 0 : cut.after - pageIndex * pageSize;
@@ -507,7 +522,12 @@ function bySortOrder(a: { sortOrder: number; name: string }, b: { sortOrder: num
   return a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'ko', { numeric: true });
 }
 
-function tournamentPages(detail: RightPanelDetail, input: RightPanelInput, liveKeys: ReadonlySet<string>): RightPanelPage[] {
+function tournamentPages(
+  detail: RightPanelDetail,
+  input: RightPanelInput,
+  liveKeys: ReadonlySet<string>,
+  layout: RightPanelLayout,
+): RightPanelPage[] {
   const groups = [...detail.groups].sort(bySortOrder);
   const knockoutGroups = groups.filter((group) => isKnockoutPhase(group.phase));
   const advanceTarget = knockoutGroups[0] ? tournamentRoundLabel(knockoutGroups[0].phase) : '진출';
@@ -519,7 +539,7 @@ function tournamentPages(detail: RightPanelDetail, input: RightPanelInput, liveK
     const advance = group.advanceCount;
     // 전원이 진출하면 가를 선이 없다
     const cut = advance !== null && advance > 0 && advance < rows.length ? { after: advance, label: `${advance}위까지 ${advanceTarget}` } : null;
-    pages.push(...standingsPages(group.id, `${group.name} 순위`, rows, cut, liveKeys));
+    pages.push(...standingsPages(group.id, `${group.name} 순위`, rows, cut, liveKeys, layout));
   }
 
   const columns = knockoutGroups
@@ -533,7 +553,7 @@ function tournamentPages(detail: RightPanelDetail, input: RightPanelInput, liveK
         .flatMap((fixture) => bracketMatch(fixture, input.entriesById.get(fixture.id)) ?? []),
     }))
     .filter((column) => column.matches.length > 0);
-  bracketColumnPages(columns).forEach((pageColumns, pageIndex) => {
+  bracketColumnPages(columns, layout).forEach((pageColumns, pageIndex) => {
     pages.push({ kind: 'bracket', title: pageTitle('결선 대진', pageIndex), columns: pageColumns });
   });
   return pages;
@@ -612,10 +632,10 @@ export function bracketPageEdges(columns: readonly BracketColumn[]): BracketEdge
   return edges;
 }
 
-/** 칸을 쪽당 4칸씩 묶고, 한 칸의 경기가 8개를 넘으면 그 묶음에 쪽을 더해 이어서 보인다. 이어지는 칸 이름 끝에는 쪽 번호. */
-function bracketColumnPages(columns: readonly BracketColumn[]): BracketColumn[][] {
-  const perColumn = SCOREBOARD_LAYOUT.bracketMatchesPerColumn;
-  return chunk(columns, SCOREBOARD_LAYOUT.bracketColumnsPerPage).flatMap((group) => {
+/** 칸을 쪽당 `bracketColumnsPerPage`(TV 4)칸씩 묶고, 한 칸의 경기가 `bracketMatchesPerColumn`(TV 8)개를 넘으면 그 묶음에 쪽을 더해 이어서 보인다. 이어지는 칸 이름 끝에는 쪽 번호. */
+function bracketColumnPages(columns: readonly BracketColumn[], layout: RightPanelLayout): BracketColumn[][] {
+  const perColumn = layout.bracketMatchesPerColumn;
+  return chunk(columns, layout.bracketColumnsPerPage).flatMap((group) => {
     const slices = Math.max(...group.map((column) => Math.ceil(column.matches.length / perColumn)));
     return Array.from({ length: slices }, (_, slice) =>
       group.flatMap((column) => {
@@ -628,7 +648,12 @@ function bracketColumnPages(columns: readonly BracketColumn[]): BracketColumn[][
 
 const LEAGUE_STANDINGS_NAME = '리그 순위';
 
-function leaguePages(detail: RightPanelDetail, input: RightPanelInput, liveKeys: ReadonlySet<string>): RightPanelPage[] {
+function leaguePages(
+  detail: RightPanelDetail,
+  input: RightPanelInput,
+  liveKeys: ReadonlySet<string>,
+  layout: RightPanelLayout,
+): RightPanelPage[] {
   const pages: RightPanelPage[] = [];
 
   // 리그 상세에는 `groups` 가 없어 순위는 일정 응답의 `groupId` 로 묶는다
@@ -637,7 +662,7 @@ function leaguePages(detail: RightPanelDetail, input: RightPanelInput, liveKeys:
   for (const [groupId, rows] of rowsByGroup) {
     const groupName = rows[0].groupName;
     const baseTitle = detail.status === 'completed' ? '최종 순위' : groupName === LEAGUE_STANDINGS_NAME ? groupName : `${groupName} 순위`;
-    pages.push(...standingsPages(groupId, baseTitle, rows, null, liveKeys));
+    pages.push(...standingsPages(groupId, baseTitle, rows, null, liveKeys, layout));
   }
 
   const today = todayEntries(input.entries, input.todayKst);
@@ -647,16 +672,43 @@ function leaguePages(detail: RightPanelDetail, input: RightPanelInput, liveKeys:
   const rounds = new Set(matchday.map((entry) => entry.round));
   const baseTitle = past !== null ? `${past.round} 결과` : rounds.size > 1 ? '오늘 경기' : `${matchday[0].round} 경기`;
   const fieldColumn = new Set(matchday.map((entry) => fieldOf(entry).name)).size > 1;
-  chunk(matchday, SCOREBOARD_LAYOUT.matchdayRowsPerPage).forEach((pageEntries, pageIndex) => {
+  chunk(matchday, layout.matchdayRowsPerPage).forEach((pageEntries, pageIndex) => {
     pages.push({ kind: 'matchday', title: pageTitle(baseTitle, pageIndex), entries: pageEntries, fieldColumn });
   });
   return pages;
 }
 
-/** C 오른쪽 판의 쪽들. 대회는 조 순위 → 결선 대진, 리그는 순위 → 그날 경기. */
-export function rightPanelPages(detail: RightPanelDetail, input: RightPanelInput): RightPanelPage[] {
+/** C 오른쪽 판의 쪽들. 대회는 조 순위 → 결선 대진, 리그는 순위 → 그날 경기. 한 쪽의 양은 `layout`(기본 TV)이 정한다. */
+export function rightPanelPages(
+  detail: RightPanelDetail,
+  input: RightPanelInput,
+  layout: RightPanelLayout = TV_RIGHT_PANEL_LAYOUT,
+): RightPanelPage[] {
   const liveKeys = liveTeamKeysOf(input.entries);
-  return scoreboardKindOf(detail) === 'league' ? leaguePages(detail, input, liveKeys) : tournamentPages(detail, input, liveKeys);
+  return scoreboardKindOf(detail) === 'league'
+    ? leaguePages(detail, input, liveKeys, layout)
+    : tournamentPages(detail, input, liveKeys, layout);
+}
+
+/**
+ * 오늘 남은 예정 경기 한 쪽 — 띠 칸의 「다음 일정」을 못 두는 폰 세로 화면에서 오른쪽 판의 쪽으로 보인다.
+ * 리그는 이미 그날 경기 쪽이 있어 `pages` 에 그날 경기 쪽이 있으면 더하지 않는다.
+ */
+export function upcomingMatchdayPage(
+  entries: readonly PublicScheduleEntry[],
+  nowMs: number,
+  todayKst: string,
+  existing: readonly RightPanelPage[],
+): RightPanelPage | null {
+  if (existing.some((page) => page.kind === 'matchday')) return null;
+  const upcoming = upcomingEntries(entries, nowMs, todayKst, PORTRAIT_NEXT_MATCHES);
+  if (upcoming.length === 0) return null;
+  return {
+    kind: 'matchday',
+    title: '다음 경기',
+    entries: upcoming,
+    fieldColumn: new Set(upcoming.map((entry) => fieldOf(entry).name)).size > 1,
+  };
 }
 
 export type ScoreboardScopeDetail = Pick<V1TournamentDetail, 'kind' | 'groups' | 'sport'> & {

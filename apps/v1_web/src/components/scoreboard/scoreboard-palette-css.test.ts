@@ -107,17 +107,42 @@ describe('처음 열 때의 전체 화면 안내는 무대 안 어떤 겹침보�
   });
 });
 
-describe('처음 열 때의 전체 화면 안내 카드 — 화면색과 상관없이 같은 대비', () => {
+describe('처음 열 때의 TV 준비 화면 — 화면색(라이트·다크)과 상관없이 검정 위에서 같은 대비', () => {
   const color = resolver(LIGHT_TOKENS);
+  const lastToken = (value: string | undefined) => /var\((--[a-z0-9-]+)\)\s*$/.exec(value ?? '')?.[1] ?? '';
+  const black = color(colorToken('.fsGate', 'background'));
+  const onBlack = (selector: string, property = 'color') => contrast(color(colorToken(selector, property)), black);
 
-  it('카드 글자는 흰 바탕 위 7:1, 버튼 글자는 파란 바탕 위 4.5:1 이상이다', () => {
-    expect(contrast(color(colorToken('.fsGateCard')), color(colorToken('.fsGateCard', 'background')))).toBeGreaterThanOrEqual(7);
-    expect(contrast(color(colorToken('.fsGateAction')), color(colorToken('.fsGateAction', 'background')))).toBeGreaterThanOrEqual(4.5);
+  it('바탕은 완전한 검정이다', () => {
+    expect(black).toBe('#000000');
   });
 
-  it('고정 토큰만 쓴다 — 다크에서 뒤집히는 토큰이면 흰 카드 위 글자가 사라진다', () => {
-    for (const token of [colorToken('.fsGateCard'), colorToken('.fsGateCard', 'background'), colorToken('.fsGateAction'), colorToken('.fsGateAction', 'background')]) {
-      expect(DARK_TOKENS[token], token).toBeUndefined();
+  it('제목·단계·버튼 글자는 검정 위 7:1 이상, 보조 글자·경고·남은 시간 글자는 4.5:1 이상이다', () => {
+    for (const selector of ['.fsGate', '.fsGateSteps > li', '.fsGateSkip']) {
+      expect(onBlack(selector), selector).toBeGreaterThanOrEqual(7);
     }
+    for (const selector of ['.fsGateEyebrow', '.fsGateStepNo', '.fsGateAlert', '.fsGateCountdown']) {
+      expect(onBlack(selector), selector).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('큰 버튼 글자는 파란 바탕 위 4.5:1 이상이고, 파란 바탕·다른 버튼의 테두리·남은 시간 막대는 검정 위 3:1 이상이다', () => {
+    expect(contrast(color(colorToken('.fsGateAction')), color(colorToken('.fsGateAction', 'background')))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color(colorToken('.fsGateAction', 'background')), black)).toBeGreaterThanOrEqual(3);
+    expect(contrast(color(lastToken(styleOf('.fsGateSkip').border)), black)).toBeGreaterThanOrEqual(3);
+    expect(contrast(color(colorToken('.fsGateFill', 'background')), black)).toBeGreaterThanOrEqual(3);
+    expect(contrast(color(colorToken('.fsGateFill', 'background')), color(colorToken('.fsGateTrack', 'background')))).toBeGreaterThanOrEqual(3);
+  });
+
+  it('고정 토큰만 쓴다 — 다크에서 뒤집히는 토큰이면 라이트 화면색에서 검정 위 글자가 사라진다', () => {
+    const used = [
+      ...['.fsGate', '.fsGateEyebrow', '.fsGateStepNo', '.fsGateAlert', '.fsGateCountdown', '.fsGateSkip', '.fsGateAction'].map((selector) => colorToken(selector)),
+      ...['.fsGate', '.fsGateAction', '.fsGateFill', '.fsGateTrack'].map((selector) => colorToken(selector, 'background')),
+      lastToken(styleOf('.fsGateSkip').border),
+      lastToken(styleOf('.fsGateIcon').border),
+      lastToken(styleOf('.fsGateSteps > li').border),
+    ];
+    expect(used).not.toContain('');
+    for (const token of used) expect(DARK_TOKENS[token], token).toBeUndefined();
   });
 });

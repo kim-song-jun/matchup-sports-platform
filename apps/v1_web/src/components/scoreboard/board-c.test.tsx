@@ -977,3 +977,103 @@ describe('정규 리그 C', () => {
     }
   });
 });
+
+describe('폰 세로(portrait) — 오른쪽 판을 잘게 나누고 「다음 일정」을 쪽으로 옮긴다', () => {
+  const live = liveAt('A');
+  const titles = (at: (nowMs: number) => void, count: number) =>
+    Array.from({ length: count }, (_, index) => {
+      at(NOW + index * SCOREBOARD_TIMING.cRightPageMs);
+      return rightTitle();
+    });
+  const rowCount = () => right().querySelectorAll('tbody tr').length;
+  const groupOnly = makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', sortOrder: 1, advanceCount: 2 })] });
+
+  it('여섯 팀 조는 TV 에서는 한 쪽이지만 폰 세로에서는 3줄씩 두 쪽이고, 어느 팀도 빠지지 않는다', () => {
+    const standings = standingsFor('group-a', 'A조', 6);
+
+    const tv = renderBoard({ entries: [live], detail: groupOnly, standings });
+    expect(rowCount()).toBe(6);
+    expect(screen.queryByTestId('c-rot-next')).toBeNull();
+    tv.unmount();
+
+    const { at } = renderBoard({ entries: [live], detail: groupOnly, standings, portrait: true });
+    const seen: string[] = [];
+    for (const index of [0, 1]) {
+      at(NOW + index * SCOREBOARD_TIMING.cRightPageMs);
+      expect(rowCount()).toBe(3);
+      seen.push(...[...right().querySelectorAll('tbody tr')].map((row) => row.querySelectorAll('td')[1].textContent ?? ''));
+    }
+    expect(seen).toEqual(['A조1팀', 'A조2팀', 'A조3팀', 'A조4팀', 'A조5팀', 'A조6팀']);
+  });
+
+  it('결선 대진은 한 칸씩, 한 칸 두 경기씩 쪽이 나뉘고 경기는 하나도 잘리지 않는다', () => {
+    const detail = makeDetail({
+      groups: [
+        makeGroup({ id: 'group-qf', name: '8강', phase: 'quarter', sortOrder: 1, advanceCount: null }),
+        makeGroup({ id: 'group-sf', name: '4강', phase: 'semi', sortOrder: 2, advanceCount: null }),
+      ],
+      fixtures: [
+        ...[1, 2, 3].map((n) => makeDetailFixture({ id: `q${n}`, groupId: 'group-qf', fixtureNumber: n })),
+        makeDetailFixture({ id: 's1', groupId: 'group-sf', fixtureNumber: 1, round: 'semi' }),
+      ],
+    });
+    const { at } = renderBoard({ entries: [live], detail, portrait: true });
+
+    const pageIds: string[][] = [];
+    for (let index = 0; index < 3; index += 1) {
+      at(NOW + index * SCOREBOARD_TIMING.cRightPageMs);
+      expect(right().querySelectorAll('h3')).toHaveLength(1);
+      pageIds.push([...right().querySelectorAll('[data-fixture-id]')].map((card) => card.getAttribute('data-fixture-id') ?? ''));
+    }
+    expect(pageIds).toEqual([['q1', 'q2'], ['q3'], ['s1']]);
+  });
+
+  it('오늘 남은 예정 경기는 마지막 쪽 「다음 경기」로 15초 순환에 들어가고, TV 에서는 그 쪽이 없다', () => {
+    const upcoming = [
+      scheduledAt('C', 14, 20, { fixtureId: 'n1', home: side('1h', '신촌 FC'), away: side('1a', '이태원 유나이티드') }),
+      scheduledAt('B', 14, 30, { fixtureId: 'n2', home: side('2h', '합정 FS'), away: side('2a', '연남 SC') }),
+    ];
+    const standings = standingsFor('group-a', 'A조');
+
+    const tv = renderBoard({ entries: [live, ...upcoming], detail: groupOnly, standings });
+    expect(screen.queryByTestId('c-rot-next')).toBeNull();
+    tv.unmount();
+
+    const { at } = renderBoard({ entries: [live, ...upcoming], detail: groupOnly, standings, portrait: true });
+    expect(titles(at, 3)).toEqual(['A조 순위', '다음 경기', 'A조 순위']);
+    at(NOW + SCOREBOARD_TIMING.cRightPageMs);
+    const rows = [...right().querySelectorAll('[data-sb-matchday-row]')];
+    expect(rows.map((row) => row.getAttribute('data-fixture-id'))).toEqual(['n1', 'n2']);
+    expect(rows[0]).toHaveTextContent('14:20');
+    expect(rows[0]).toHaveTextContent('신촌 FC');
+    expect(rows[0]).toHaveTextContent('이태원 유나이티드');
+  });
+
+  it('예정 경기가 없으면 「다음 경기」 쪽이 없고, 리그는 이미 있는 그날 경기 쪽과 겹치게 더하지 않는다', () => {
+    const none = renderBoard({ entries: [live], detail: groupOnly, standings: standingsFor('group-a', 'A조'), portrait: true });
+    expect(screen.queryByTestId('c-rot-next')).toBeNull();
+    none.unmount();
+
+    const day = [
+      makeLeagueEntry({ fixtureId: 'm1', scheduledAt: kst(14, 30), status: 'scheduled', scoreStatus: 'unavailable', score: null, clock: null }),
+    ];
+    const { at } = renderBoard({
+      entries: day,
+      detail: makeLeagueDetail({ entries: day }),
+      standings: [makeLeagueStanding({ teamId: 'team-lg-1', teamName: '리그1팀', position: 1 })],
+      portrait: true,
+    });
+    expect(titles(at, 2)).toEqual(['1부 순위', '3주차 경기']);
+  });
+
+  it('점수는 두 자리 점수에서 칸에 들도록 글자 폭 어림을 싣는다 — 한 자리 2 : 1 은 2.1, 두 자리 10 : 12 는 3.3', () => {
+    const score = (home: number, away: number) =>
+      liveAt('A', { score: { home, away, penalties: null } });
+    const first = renderBoard({ entries: [score(2, 1)], portrait: true });
+    expect(left().querySelector<HTMLElement>('[data-sb-score]')?.parentElement?.style.getPropertyValue('--sb-score-em')).toBe('2.1');
+    first.unmount();
+
+    renderBoard({ entries: [score(10, 12)], portrait: true });
+    expect(left().querySelector<HTMLElement>('[data-sb-score]')?.parentElement?.style.getPropertyValue('--sb-score-em')).toBe('3.3');
+  });
+});

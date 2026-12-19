@@ -37,6 +37,12 @@
   /* 라이트·다크 공통 흰 글자(--static-white) 위 WCAG AA(≥5.1:1) 채움 색. :root.dark 오버라이드 금지 */
   --static-green: #037a4a;
   --static-red: #b42332;
+  /* 테마와 무관하게 늘 검은 지면(전광판 TV 준비 화면) 위의 글자·선. :root.dark 오버라이드 금지.
+   * 검정 위 대비: soft 19.05 · muted 8.33 · line 4.55(비텍스트 3 이상) */
+  --static-on-black-soft: #f2f4f6;
+  --static-on-black-muted: #9aa4b2;
+  --static-on-black-line: #6b7684;
+  --static-on-black-track: #333a45;
   --blue50: #e8f3ff;
   --blue100: #d6e7ff;
   /* red/green 의 100 단계 — blue100 과 같은 비율로 만들었다(500 색을 흰 배경에 20%).

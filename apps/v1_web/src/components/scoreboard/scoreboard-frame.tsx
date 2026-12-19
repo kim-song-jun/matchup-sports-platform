@@ -112,7 +112,7 @@ export function ScoreboardFrame({
                   onBlur={() => setOptFocused(false)}
                 >
                   <SlidersHorizontal className={styles.fsIcon} aria-hidden="true" />
-                  표시 설정
+                  <span className={styles.btnLabel}>표시 설정</span>
                 </button>
                 {menuOpen ? (
                   <div id={optMenuId} className={styles.optMenu} role="dialog" aria-label="전광판 표시 설정">
@@ -157,7 +157,7 @@ export function ScoreboardFrame({
                 ) : (
                   <Maximize2 className={styles.fsIcon} aria-hidden="true" />
                 )}
-                {fullscreen.active ? '전체 화면 끝내기' : '전체 화면'}
+                <span className={styles.btnLabel}>{fullscreen.active ? '전체 화면 끝내기' : '전체 화면'}</span>
               </button>
             ) : null}
             {nowMs > 0 ? <span className={styles.now}>{KST_SECONDS.format(nowMs)}</span> : null}
@@ -186,7 +186,7 @@ export function ScoreboardFrame({
           )}
         </footer>
       </div>
-      <ScoreboardFullscreenGate gate={fullscreenGate} supported={fullscreen.supported} onEnter={fullscreen.enter} />
+      <ScoreboardFullscreenGate gate={fullscreenGate} title={title} supported={fullscreen.supported} onEnter={fullscreen.enter} />
     </main>
   );
 }

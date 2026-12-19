@@ -1,14 +1,15 @@
 'use client';
 
-import { Maximize2 } from 'lucide-react';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Maximize2, Tv } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
 import { SCOREBOARD_TIMING, tvGuide } from './scoreboard-constants';
 import styles from './scoreboard.module.css';
+import { usePortraitNarrow } from './use-board-env';
 
 /**
  * pending: 마운트 전 — 서버 HTML 과 첫 렌더에는 안내가 없다
- * card: 판 위를 덮은 안내 · collapsed: 안내를 접었지만 머리 줄 「전체 화면」 버튼을 계속 보여 준다 · closed: 끝
+ * card: 판을 통째로 덮은 TV 준비 화면 · collapsed: 안내를 접었지만 머리 줄 「전체 화면」 버튼을 계속 보여 준다 · closed: 끝
  */
 export type FullscreenGatePhase = 'pending' | 'card' | 'collapsed' | 'closed';
 
@@ -91,25 +92,36 @@ export function useFullscreenGate({ supported, active, idle }: { supported: bool
 
 export interface ScoreboardFullscreenGateProps {
   gate: FullscreenGate;
+  /** 대회 이름 — 준비 화면 맨 위 줄에 쓴다 */
+  title: string;
   /** `document.fullscreenEnabled` — false 면 버튼 대신 TV 설정 안내를 보인다 */
   supported: boolean;
   /** 전체 화면을 요청한다. 브라우저가 거절하면 false */
   onEnter: () => Promise<boolean>;
 }
 
-export function ScoreboardFullscreenGate({ gate, supported, onEnter }: ScoreboardFullscreenGateProps) {
+export function ScoreboardFullscreenGate({ gate, title, supported, onEnter }: ScoreboardFullscreenGateProps) {
   if (gate.phase !== 'card') return null;
-  return <GateDialog supported={supported} onEnter={onEnter} onDismiss={gate.dismiss} />;
+  return <GateDialog title={title} supported={supported} onEnter={onEnter} onDismiss={gate.dismiss} />;
 }
+
+const GATE_SECONDS = SCOREBOARD_TIMING.fullscreenGateMs / 1000;
+/** 남은 시간 막대는 안내를 접는 타이머와 같은 상수에서 길이를 받는다 */
+const GATE_BAR_STYLE = {
+  '--sb-gate-ms': `${SCOREBOARD_TIMING.fullscreenGateMs}ms`,
+  '--sb-gate-steps': GATE_SECONDS,
+} as CSSProperties;
 
 /**
  * 브라우저는 사용자가 한 번 눌러야만 전체 화면을 허락해서(주소창은 웹페이지가 지울 수 없다) 그 한 번을 화면 가운데에 크게 둔다.
- * 판 위를 덮는 모달이라 포커스 가두기·Esc·포커스 복원은 공용 모달 훅이 맡는다.
+ * 판을 통째로 덮는 검은 준비 화면이라 포커스 가두기·Esc·포커스 복원은 공용 모달 훅이 맡는다. 폰 세로에서는 문구·버튼 순서가 달라진다.
  */
-function GateDialog({ supported, onEnter, onDismiss }: { supported: boolean; onEnter: () => Promise<boolean>; onDismiss: () => void }) {
+function GateDialog({ title, supported, onEnter, onDismiss }: { title: string; supported: boolean; onEnter: () => Promise<boolean>; onDismiss: () => void }) {
   const titleId = useId();
+  const countdownId = useId();
   const [refused, setRefused] = useState(false);
-  const { dialogRef, initialFocusRef, onBackdropClick } = useModalA11y<HTMLButtonElement, HTMLDivElement>({
+  const narrow = usePortraitNarrow();
+  const { dialogRef, initialFocusRef } = useModalA11y<HTMLButtonElement, HTMLDivElement>({
     open: true,
     onClose: onDismiss,
     closeOnBack: false,
@@ -122,44 +134,69 @@ function GateDialog({ supported, onEnter, onDismiss }: { supported: boolean; onE
     else setRefused(true);
   }
 
+  const steps = supported
+    ? ['아래 버튼을 한 번 눌러요', narrow ? '뒤로 가기로 돌아와요' : 'Esc 를 누르면 원래대로 돌아와요']
+    : [guide.desktopKey, guide.mobile];
+  const skip = (
+    <button key="skip" type="button" className={styles.fsGateSkip} onClick={onDismiss}>
+      전광판 바로 보기
+    </button>
+  );
+  const primary = supported ? (
+    <button key="enter" ref={initialFocusRef} type="button" className={styles.fsGateAction} onClick={() => void enter()}>
+      <Maximize2 className={styles.fsGateButtonIcon} aria-hidden="true" />
+      전체 화면으로 보기
+    </button>
+  ) : (
+    <button key="ok" ref={initialFocusRef} type="button" className={styles.fsGateAction} onClick={onDismiss}>
+      확인했어요
+    </button>
+  );
+  const heading = !supported ? '주소창 없이 크게 보려면' : narrow ? '화면에 꽉 차게 볼까요?' : 'TV 에 꽉 차게 띄울까요?';
+
   return (
-    <div className={styles.fsGate} onClick={onBackdropClick}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={styles.fsGateCard}>
-        {supported ? (
-          <>
-            <h2 id={titleId} className={styles.fsGateTitle}>
-              TV 에 꽉 차게 띄울까요?
-            </h2>
-            <p className={styles.fsGateText}>한 번 누르면 주소창과 메뉴가 사라져요</p>
-            <button ref={initialFocusRef} type="button" className={styles.fsGateAction} onClick={() => void enter()}>
-              <Maximize2 className={styles.fsGateIcon} aria-hidden="true" />
-              전체 화면으로 보기
-            </button>
-            {refused ? (
-              <p role="alert" className={styles.fsGateText}>
-                {guide.refused}
-              </p>
-            ) : (
-              <p className={styles.fsGateText}>ESC 를 누르면 원래대로 돌아와요</p>
-            )}
-            <button type="button" className={styles.fsGateSkip} onClick={onDismiss}>
-              이대로 볼게요
-            </button>
-          </>
-        ) : (
-          <>
-            <h2 id={titleId} className={styles.fsGateTitle}>
-              주소창 없이 크게 보려면
-            </h2>
-            <ol className={styles.fsGateSteps}>
-              <li>{guide.desktopKey}</li>
-              <li>{guide.mobile}</li>
-            </ol>
-            <button ref={initialFocusRef} type="button" className={styles.fsGateAction} onClick={onDismiss}>
-              확인했어요
-            </button>
-          </>
-        )}
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      aria-describedby={countdownId}
+      tabIndex={-1}
+      className={styles.fsGate}
+      data-narrow={narrow ? 'true' : 'false'}
+    >
+      <p className={styles.fsGateEyebrow}>{narrow || title === '' ? '전광판 준비' : `${title} · 전광판 준비`}</p>
+      <span className={styles.fsGateIcon} aria-hidden="true">
+        <Tv className={styles.fsGateIconGlyph} />
+      </span>
+      <h2 id={titleId} className={styles.fsGateTitle}>
+        {heading}
+      </h2>
+      <ol className={styles.fsGateSteps} role="list">
+        {steps.map((step, index) => (
+          <li key={step}>
+            <b className={styles.fsGateStepNo} aria-hidden="true">
+              {index + 1}
+            </b>
+            {step}
+          </li>
+        ))}
+      </ol>
+      {refused ? (
+        <p role="alert" className={styles.fsGateAlert}>
+          {guide.refused}
+        </p>
+      ) : null}
+      <div className={styles.fsGateActions}>
+        {supported ? (narrow ? [primary, skip] : [skip, primary]) : primary}
+      </div>
+      <div className={styles.fsGateCountdown}>
+        <p id={countdownId} className={styles.fsGateCountdownText}>
+          {`${GATE_SECONDS}초 뒤 전광판이 나와요`}
+        </p>
+        <span className={styles.fsGateTrack} aria-hidden="true">
+          <i className={styles.fsGateFill} style={GATE_BAR_STYLE} />
+        </span>
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ import { DEFAULT_SCOREBOARD_OPTIONS } from '@/lib/scoreboard-route';
 import {
   UNASSIGNED_FIELD_NAME,
   type RightPanelInput,
+  type RightPanelPage,
   type ScoreboardScopeDetail,
   activeEntries,
   availableScoreboardOptions,
@@ -35,6 +36,7 @@ import {
   outcomeLabel,
   resolveField,
   rightPanelPages,
+  scoreWidthEm,
   scoreboardKindOf,
   sideCardCounts,
   sideName,
@@ -47,8 +49,10 @@ import {
   teamStandingForSide,
   todayEntries,
   upcomingEntries,
+  upcomingMatchdayPage,
   visibleScore,
 } from './scoreboard-model';
+import { PORTRAIT_RIGHT_PANEL_LAYOUT, TV_RIGHT_PANEL_LAYOUT } from './scoreboard-constants';
 
 /** 한국 시각 날짜·시각을 UTC ISO 로. 시험 러너의 타임존과 무관하다. */
 function kst(date: string, hour: number, minute = 0): string {
@@ -934,5 +938,64 @@ describe('결선 대진 연결선(bracketPageEdges)', () => {
       { id: 'q1:s1:home', sourceFixtureId: 'q1', targetFixtureId: 's1', side: 'home', decided: false },
       { id: 'q2:s1:away', sourceFixtureId: 'q2', targetFixtureId: 's1', side: 'away', decided: false },
     ]);
+  });
+});
+
+describe('오른쪽 판의 한 쪽 양(layout) — TV 기본과 폰 세로', () => {
+  const rows = (count: number) =>
+    Array.from({ length: count }, (_, i) => makeStanding({ groupId: 'group-a', groupName: 'A조', registrationId: `r${i + 1}`, teamId: `t${i + 1}`, teamName: `${i + 1}팀`, position: i + 1 }));
+  const oneGroup = makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: 2 })] });
+  const input = (count: number): RightPanelInput => ({ standings: rows(count), entries: [], entriesById: new Map(), todayKst: TODAY_KST });
+  const sizes = (layout?: typeof PORTRAIT_RIGHT_PANEL_LAYOUT) =>
+    rightPanelPages(oneGroup, input(10), layout).map((page) => (page.kind === 'standings' ? page.rows.length : 0));
+
+  it('layout 을 주지 않으면 TV 와 같다 — 10팀 조는 한 쪽, 결선은 한 칸 8경기', () => {
+    expect(sizes()).toEqual([10]);
+    expect(sizes(TV_RIGHT_PANEL_LAYOUT)).toEqual([10]);
+  });
+
+  it('폰 세로 layout 은 같은 10팀을 고르게 나눠 담고 순서와 인원은 그대로다', () => {
+    const pages = rightPanelPages(oneGroup, input(10), PORTRAIT_RIGHT_PANEL_LAYOUT);
+    const positions = pages.flatMap((page) => (page.kind === 'standings' ? page.rows.map((row) => row.position) : []));
+    expect(positions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(Math.max(...sizes(PORTRAIT_RIGHT_PANEL_LAYOUT))).toBeLessThanOrEqual(PORTRAIT_RIGHT_PANEL_LAYOUT.standingsPageLoad);
+    expect(sizes(PORTRAIT_RIGHT_PANEL_LAYOUT).length).toBeGreaterThan(2);
+  });
+
+  it('결선 한 칸의 경기는 layout 의 칸당 경기 수에서 쪽이 나뉘고 이어지는 칸 이름에 쪽 번호가 붙는다', () => {
+    const detail = makeDetail({
+      groups: [makeGroup({ id: 'group-qf', name: '8강', phase: 'quarter', sortOrder: 1, advanceCount: null })],
+      fixtures: [1, 2, 3].map((n) => makeDetailFixture({ id: `q${n}`, groupId: 'group-qf', fixtureNumber: n })),
+    });
+    const base = { standings: [], entries: [], entriesById: new Map<string, PublicScheduleEntry>(), todayKst: TODAY_KST };
+    expect(rightPanelPages(detail, base).map((page) => page.title)).toEqual(['결선 대진']);
+    expect(rightPanelPages(detail, base, PORTRAIT_RIGHT_PANEL_LAYOUT).map((page) => page.title)).toEqual(['결선 대진', '결선 대진 2']);
+  });
+});
+
+describe('폰 세로의 「다음 경기」 쪽', () => {
+  const sched = (id: string, hour: number, overrides: Partial<PublicScheduleEntry> = {}) =>
+    e('A', { fixtureId: id, status: 'scheduled', scoreStatus: 'unavailable', score: null, clock: null, scheduledAt: kst(TODAY_KST, hour), ...overrides });
+  const standingsPage: RightPanelPage = { kind: 'standings', groupId: 'g', title: 'A조 순위', rows: [], cutAfter: null, cutLabel: null };
+
+  it('오늘 남은 예정 경기를 시각순으로 3개까지 담고 구장이 둘 이상이면 구장 칸을 둔다', () => {
+    const entries = [sched('n4', 15), sched('n1', 11), sched('n2', 12), sched('n3', 13, { fieldName: 'B', fieldId: 'id-B' })];
+    const page = upcomingMatchdayPage(entries, NOW, TODAY_KST, [standingsPage]);
+    expect(page).toMatchObject({ kind: 'matchday', title: '다음 경기', fieldColumn: true });
+    expect(page?.kind === 'matchday' && page.entries.map((entry) => entry.fixtureId)).toEqual(['n1', 'n2', 'n3']);
+  });
+
+  it('남은 예정 경기가 없거나 그날 경기 쪽이 이미 있으면 쪽을 더하지 않는다', () => {
+    expect(upcomingMatchdayPage([], NOW, TODAY_KST, [standingsPage])).toBeNull();
+    const matchday: RightPanelPage = { kind: 'matchday', title: '3주차 경기', entries: [], fieldColumn: false };
+    expect(upcomingMatchdayPage([sched('n1', 11)], NOW, TODAY_KST, [standingsPage, matchday])).toBeNull();
+  });
+});
+
+describe('scoreWidthEm — 큰 점수가 차지할 폭 어림', () => {
+  it('자리마다 0.6em 에 가운데 구분 0.9em — 2 : 1 은 2.1, 10 : 2 는 2.7, 10 : 12 는 3.3', () => {
+    expect(scoreWidthEm(2, 1)).toBeCloseTo(2.1);
+    expect(scoreWidthEm(10, 2)).toBeCloseTo(2.7);
+    expect(scoreWidthEm(10, 12)).toBeCloseTo(3.3);
   });
 });

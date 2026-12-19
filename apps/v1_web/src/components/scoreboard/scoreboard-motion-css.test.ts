@@ -15,7 +15,11 @@ const SPEC = [
   { name: 'sb-chip-swap', time: 'var(--duration-base)', ease: null },
   { name: 'sb-banner-in', time: 'var(--sb-banner-in-duration)', ease: 'var(--ease-out)' },
   { name: 'sb-banner-out', time: 'var(--sb-banner-out-duration)', ease: 'var(--ease-standard)' },
+  { name: 'sb-gate-drain', time: 'var(--sb-gate-ms, 15s)', ease: 'linear' },
 ] as const;
+
+/** 움직임 줄이기에서 꺼지지 않고 끊어 움직이는 규칙 — 시간이 흐르는 걸 알려 주는 막대라 아예 멈추면 뜻이 사라진다 */
+const STEPPED_UNDER_REDUCED = ['.fsGateFill'];
 
 /** 규칙(최상위, `@media` 밖)에서 `animation` 을 선언한 것들 */
 const animatedRules = TOP.filter((block) => !block.header.startsWith('@')).flatMap((block) =>
@@ -26,7 +30,7 @@ const animatedRules = TOP.filter((block) => !block.header.startsWith('@')).flatM
 
 describe('전광판 움직임 — 키프레임 명세(§10.5)', () => {
   // 소스 이름이다 — CSS Modules 가 실행 때 `scoreboard_sb-…__해시` 로 바꾸므로 런타임 이름은 `_sb-` 를 포함한다.
-  it('키프레임은 일곱 개이고 소스 이름이 모두 sb- 로 시작한다', () => {
+  it('키프레임은 여덟 개이고 소스 이름이 모두 sb- 로 시작한다', () => {
     const names = KEYFRAMES.map((block) => block.header.replace('@keyframes', '').trim());
 
     expect(names.sort()).toEqual(SPEC.map((item) => item.name).sort());
@@ -119,11 +123,20 @@ describe('전광판 움직임 — 움직임 줄이기(§10.6)', () => {
     );
 
     expect(animatedRules.length).toBeGreaterThan(0);
-    for (const rule of animatedRules) {
+    for (const rule of animatedRules.filter((item) => !STEPPED_UNDER_REDUCED.includes(item.selector))) {
       for (const selector of rule.selector.split(',').map((item) => item.trim().replace(/\s+/g, ' '))) {
         expect(killed.has(selector), `${selector} 이 줄이기 블록에서 꺼져야 해요`).toBe(true);
       }
     }
+  });
+
+  it('남은 시간 막대는 줄이기에서 끊어서 움직이고(1초에 한 칸), 길이는 안내 타이머 상수에서 온다', () => {
+    const normal = animatedRules.find((rule) => rule.selector === '.fsGateFill');
+    expect(normal?.value).toBe('sb-gate-drain var(--sb-gate-ms, 15s) linear both');
+    const stepped = blocksOf(REDUCED[0].body).find((rule) => rule.header === '.fsGateFill');
+    expect(declarations(stepped?.body ?? '')).toContainEqual(['animation-timing-function', 'steps(var(--sb-gate-steps, 15), end)']);
+    // 전역 줄이기 규칙이 길이를 0.01ms 로 덮으므로, 같은 !important 로 길이를 되돌려야 끊어 움직일 시간이 생긴다
+    expect(declarations(stepped?.body ?? '')).toContainEqual(['animation-duration', 'var(--sb-gate-ms, 15s) !important']);
   });
 
   it('테두리는 줄이기에서 깜빡이지 않고 켜 둔다(불투명 1)', () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { PORTRAIT_NARROW_QUERY } from './scoreboard-constants';
 
 /** 마운트 전(서버 렌더 포함)에는 0 이다 — 시각을 그리는 쪽은 0 이면 비워 서버·클라이언트 HTML 이 같게 한다. */
 export function useNow(ms: number): number {
@@ -169,6 +170,21 @@ export function usePrefersReducedMotion(): boolean {
   return useSyncExternalStore(
     subscribeReducedMotion,
     () => window.matchMedia(REDUCED_MOTION_QUERY).matches,
+    () => false,
+  );
+}
+
+function subscribePortraitNarrow(onChange: () => void): () => void {
+  const media = window.matchMedia(PORTRAIT_NARROW_QUERY);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+/** 폰을 세로로 든 좁은 화면인가 — 서버 렌더·첫 렌더는 항상 false 이고, 안내·쪽 나누기처럼 마운트 뒤에 정해지는 곳에서만 쓴다. */
+export function usePortraitNarrow(): boolean {
+  return useSyncExternalStore(
+    subscribePortraitNarrow,
+    () => window.matchMedia(PORTRAIT_NARROW_QUERY).matches,
     () => false,
   );
 }

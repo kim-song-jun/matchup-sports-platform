@@ -234,52 +234,100 @@
   block-size: calc(1.5 * var(--sb-u));
 }
 
-/* ── 처음 열 때의 전체 화면 안내: 판 위를 덮고, 누르거나 닫으면 걷힌다. 카드는 화면색과 무관하게 흰 바탕이다 ── */
+/* ── 처음 열 때의 전체 화면 안내: 판을 통째로 덮는 검은 TV 준비 화면. 테마와 무관하게 늘 검정이라 글자·선은 고정 토큰만 쓴다 ── */
 
 .fsGate {
+  /* 크기는 max(읽기 바닥, N * u) — TV 는 무대 u 를 따라 커지고, 폰 세로는 u 를 0 으로 둬 바닥 크기만 쓴다 */
+  --sb-gate-u: var(--sb-u);
+
   position: absolute;
   inset: 0;
   z-index: 1;
-  display: grid;
-  place-items: center;
-  padding: calc(3 * var(--sb-u));
-  background: var(--scrim-dark-72);
-  cursor: default;
-}
-
-.fsGateCard {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(1.667 * var(--sb-u));
-  max-inline-size: 100%;
-  padding: calc(3.667 * var(--sb-u)) calc(5.333 * var(--sb-u));
-  border-radius: var(--radius-hero);
-  background: var(--static-white);
-  color: var(--static-ink);
+  gap: max(20px, calc(2.5 * var(--sb-gate-u, var(--sb-u))));
+  padding: max(24px, calc(4 * var(--sb-gate-u, var(--sb-u)))) max(20px, calc(4 * var(--sb-gate-u, var(--sb-u))));
+  overflow-y: auto;
+  background: var(--static-black);
+  color: var(--static-white);
   text-align: center;
   word-break: keep-all;
+  cursor: default;
+}
+
+/* 가운데에 놓되, 화면이 모자라면 위에서부터 스크롤된다(justify-content: center 는 위쪽을 잘라 먹는다) */
+.fsGate > :first-child {
+  margin-block-start: auto;
+}
+
+.fsGate > :last-child {
+  margin-block-end: auto;
+}
+
+.fsGateEyebrow {
+  margin: 0;
+  color: var(--static-on-black-muted);
+  font-size: max(var(--font-size-label), calc(1.5 * var(--sb-gate-u, var(--sb-u))));
+  font-weight: 700;
+}
+
+.fsGateIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: max(72px, calc(10 * var(--sb-gate-u, var(--sb-u))));
+  block-size: max(72px, calc(10 * var(--sb-gate-u, var(--sb-u))));
+  border: 1px solid var(--static-on-black-track);
+  border-radius: var(--radius-circle);
+}
+
+.fsGateIconGlyph {
+  inline-size: 45%;
+  block-size: 45%;
 }
 
 .fsGateTitle {
   margin: 0;
-  font-size: max(var(--font-size-heading), calc(3.667 * var(--sb-u)));
+  font-size: max(var(--font-size-heading), calc(4.5 * var(--sb-gate-u, var(--sb-u))));
   font-weight: 800;
-  line-height: 1.25;
-}
-
-.fsGateText {
-  margin: 0;
-  font-size: max(var(--font-size-body), calc(2 * var(--sb-u)));
-  line-height: 1.5;
+  line-height: 1.2;
 }
 
 .fsGateSteps {
+  display: flex;
+  gap: max(12px, calc(1.5 * var(--sb-gate-u, var(--sb-u))));
   margin: 0;
-  padding-inline-start: 1.25em;
-  font-size: max(var(--font-size-body), calc(2 * var(--sb-u)));
-  line-height: 1.6;
-  text-align: start;
+  padding: 0;
+  list-style: none;
+}
+
+.fsGateSteps > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: max(12px, calc(1 * var(--sb-gate-u, var(--sb-u)))) max(16px, calc(1.75 * var(--sb-gate-u, var(--sb-u))));
+  border: 1px solid var(--static-on-black-track);
+  border-radius: var(--radius-control);
+  color: var(--static-on-black-soft);
+  font-size: max(var(--font-size-body), calc(1.75 * var(--sb-gate-u, var(--sb-u))));
+  font-weight: 700;
+}
+
+.fsGateStepNo {
+  color: var(--yellow500);
+}
+
+.fsGateAlert {
+  margin: 0;
+  color: var(--yellow500);
+  font-size: max(var(--font-size-body), calc(1.75 * var(--sb-gate-u, var(--sb-u))));
+  font-weight: 700;
+}
+
+.fsGateActions {
+  display: flex;
+  gap: max(12px, calc(1.25 * var(--sb-gate-u, var(--sb-u))));
 }
 
 .fsGateAction,
@@ -287,33 +335,28 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(1.5 * var(--sb-u));
+  gap: 0.6em;
   min-inline-size: var(--size-touch-min);
-  min-block-size: var(--size-touch-min);
-  border: 0;
+  min-block-size: max(52px, calc(7 * var(--sb-gate-u, var(--sb-u))));
+  padding-inline: max(20px, calc(4 * var(--sb-gate-u, var(--sb-u))));
+  border-radius: var(--radius-container);
   font-family: inherit;
+  font-size: max(var(--font-size-body-lg), calc(2.5 * var(--sb-gate-u, var(--sb-u))));
   font-weight: 800;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .fsGateAction {
-  min-block-size: max(var(--size-touch-min), calc(7.333 * var(--sb-u)));
-  padding-inline: calc(4 * var(--sb-u));
-  border-radius: var(--radius-pill);
+  border: 0;
   background: var(--static-blue);
   color: var(--static-white);
-  font-size: max(var(--font-size-subhead), calc(2.667 * var(--sb-u)));
 }
 
 .fsGateSkip {
-  padding-inline: calc(2 * var(--sb-u));
-  border-radius: var(--radius-control);
+  border: 1px solid var(--static-on-black-line);
   background: transparent;
-  color: var(--static-ink);
-  font-size: max(var(--font-size-body), calc(2 * var(--sb-u)));
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  color: var(--static-white);
 }
 
 .fsGateAction:focus-visible,
@@ -322,9 +365,61 @@
   outline-offset: 2px;
 }
 
-.fsGateIcon {
-  inline-size: calc(3 * var(--sb-u));
-  block-size: calc(3 * var(--sb-u));
+.fsGateButtonIcon {
+  inline-size: 1.1em;
+  block-size: 1.1em;
+}
+
+.fsGateCountdown {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: max(8px, calc(1 * var(--sb-gate-u, var(--sb-u))));
+  color: var(--static-on-black-muted);
+  font-size: max(var(--font-size-label), calc(1.5 * var(--sb-gate-u, var(--sb-u))));
+}
+
+.fsGateCountdownText {
+  margin: 0;
+}
+
+/* 남은 시간 막대 — 길이는 안내를 접는 타이머와 같은 상수(--sb-gate-ms)에서 받는다. 글자가 같은 뜻을 말해 주므로 스크린 리더에서는 뺀다 */
+.fsGateTrack {
+  display: block;
+  inline-size: max(200px, calc(36 * var(--sb-gate-u, var(--sb-u))));
+  block-size: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--static-on-black-track);
+}
+
+.fsGateFill {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  background: var(--blue500);
+  transform-origin: 0 50%;
+  animation: sb-gate-drain var(--sb-gate-ms, 15s) linear both;
+}
+
+/* 폰 세로: 단계와 버튼을 세로로 쌓고 폭을 꽉 채운다 */
+.fsGate[data-narrow="true"] {
+  --sb-gate-u: 0px;
+}
+
+.fsGate[data-narrow="true"] .fsGateSteps,
+.fsGate[data-narrow="true"] .fsGateActions {
+  flex-direction: column;
+  inline-size: 100%;
+}
+
+.fsGate[data-narrow="true"] .fsGateSteps > li {
+  justify-content: center;
+}
+
+.fsGate[data-narrow="true"] .fsGateAction,
+.fsGate[data-narrow="true"] .fsGateSkip {
+  inline-size: 100%;
 }
 
 /* ── 상단 표시 설정 버튼 및 팝오버 메뉴 ── */
@@ -2268,6 +2363,15 @@
   }
 }
 
+@keyframes sb-gate-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
 /* 움직임 줄이기: 키프레임을 모두 끈다. 숫자는 곧바로 바뀌고, 띠는 곧바로 나타나 같은 시간 머문 뒤 곧바로 사라지고, 테두리는 깜빡이지 않고 켜 둔다 */
 @media (prefers-reduced-motion: reduce) {
   .body,
@@ -2289,5 +2393,339 @@
   .ring {
     animation: none;
     opacity: 1;
+  }
+
+  /* 남은 시간 막대는 매끄럽게 줄지 않고 1초에 한 칸씩 끊어서 줄어든다 */
+  .fsGateFill {
+    /* globals.css 의 줄이기 규칙(* { animation-duration: 0.01ms !important })을 이 막대만 되돌린다 — 안 그러면 첫 프레임에 빈다 */
+    animation-duration: var(--sb-gate-ms, 15s) !important;
+    animation-timing-function: steps(var(--sb-gate-steps, 15), end);
+  }
+}
+
+/*
+ * ── 폰 세로(모드 c) ──
+ * 질의 문구는 scoreboard-constants.ts 의 PORTRAIT_NARROW_QUERY 와 같다. 모드 c(주소의 기본 모드)에서만 쓰고,
+ * 구장·격자·자동 화면과 가로 화면은 위의 TV 비율 무대 그대로다. 위쪽에 점수 하나를 크게, 아래쪽 판은 15초마다 쪽이 넘어간다.
+ * 글자 토큰은 :root 에서 이미 u 로 풀려 있어 u 만 덮으면 따라오지 않는다 — 판 안에서 쓰는 토큰을 여기서 다시 선언한다.
+ */
+@media (orientation: portrait) and (max-width: 600px) {
+  .page[data-sb-mode="c"] .root {
+    --sb-u: clamp(10px, 3.0769vw, 13px);
+    --sb-zone-h: calc(7 * var(--sb-u));
+    --sb-text-xl: var(--font-size-body-lg);
+    --sb-text-lg: var(--font-size-body);
+    --sb-text-md: var(--font-size-body-sm);
+    --sb-text-sm: var(--font-size-label);
+    --sb-text-xs: var(--font-size-caption);
+    --sb-score-c: min(calc(9.333 * var(--sb-u)), 13.3dvh);
+    --sb-clock-c: min(calc(3.333 * var(--sb-u)), 4.7dvh);
+    --sb-team-c: min(var(--font-size-heading), 3dvh);
+    --sb-team-c-min: var(--font-size-body-lg);
+    --sb-note-c: var(--font-size-body);
+    --sb-banner-title: var(--font-size-subhead);
+    --sb-banner-score: var(--font-size-heading);
+    --sb-banner-lead: var(--font-size-body-lg);
+    --sb-banner-detail: var(--font-size-body-sm);
+    grid-template-columns: minmax(0, 1fr);
+    place-items: stretch;
+    block-size: 100dvh;
+  }
+
+  .page[data-sb-mode="c"] .stage {
+    grid-template-rows: auto calc(1 * var(--sb-u)) minmax(0, 1fr) calc(0.5 * var(--sb-u)) 0 auto;
+    inline-size: 100%;
+    block-size: 100%;
+    padding-block: calc(1 * var(--sb-u));
+    padding-inline: calc(1.333 * var(--sb-u));
+  }
+
+  /* 머리: 대회 이름(두 줄까지)과 장소는 왼쪽, 버튼과 시계는 오른쪽. 버튼은 아이콘만 두고 이름은 스크린 리더에 남긴다 */
+  .page[data-sb-mode="c"] .head {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: calc(1 * var(--sb-u));
+    align-items: center;
+  }
+
+  .page[data-sb-mode="c"] .title {
+    display: -webkit-box;
+    grid-column: 1;
+    grid-row: 1;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    word-break: keep-all;
+  }
+
+  .page[data-sb-mode="c"] .place {
+    grid-column: 1;
+    grid-row: 2;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+
+  .page[data-sb-mode="c"] .headAside {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    gap: calc(0.5 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .btnLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .page[data-sb-mode="c"] .fsButton,
+  .page[data-sb-mode="c"] .optButton {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  /* 표시 설정 메뉴는 머리 줄 오른쪽 끝에 붙여 화면 밖으로 나가지 않게 한다. 항목은 손가락 크기 */
+  .page[data-sb-mode="c"] .optWrap {
+    position: static;
+  }
+
+  .page[data-sb-mode="c"] .optMenu {
+    inset-block-start: calc(100% + calc(0.5 * var(--sb-u)));
+    inline-size: min(calc(22 * var(--sb-u)), 100%);
+  }
+
+  .page[data-sb-mode="c"] .optItem {
+    min-block-size: var(--size-touch-min);
+  }
+
+  /* 본문: 위 칸(지금 경기)이 5, 아래 칸(순위·대진·다음 경기)이 4 */
+  .page[data-sb-mode="c"] .cBoard {
+    display: flex;
+    flex-direction: column;
+    gap: calc(1 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cLeft {
+    flex: 5 1 0;
+  }
+
+  .page[data-sb-mode="c"] .cPanel[data-sb-right] {
+    display: grid;
+    flex: 4 1 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: calc(1 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cPanel {
+    padding: calc(1.333 * var(--sb-u));
+    border-radius: var(--radius-container);
+  }
+
+  .page[data-sb-mode="c"] .cPanelHead {
+    margin-block-end: calc(0.5 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cPanel[data-sb-right] > .cPanelHead {
+    grid-column: 1;
+  }
+
+  .page[data-sb-mode="c"] .cHeadNext {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    margin: 0;
+    padding: 0;
+    font-size: var(--sb-text-xs);
+  }
+
+  .page[data-sb-mode="c"] .cPanel[data-sb-right] > .cPanelBody {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  /* 위 칸: 팀 이름 · 점수 · 팀 이름을 세로로 쌓는다. 점수는 칸 폭에 맞춰 두 자리 점수에서만 줄어든다 */
+  .page[data-sb-mode="c"] .cMain {
+    justify-content: safe center;
+  }
+
+  .page[data-sb-mode="c"] .cVs {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: calc(0.25 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .teamBox {
+    align-self: auto;
+    inline-size: 100%;
+  }
+
+  .page[data-sb-mode="c"] .cTeam,
+  .page[data-sb-mode="c"] .cTeam[data-side="home"] {
+    text-align: center;
+  }
+
+  .page[data-sb-mode="c"] .teamBox > .teamChip {
+    inset-block-start: 50%;
+    translate: 0 -50%;
+  }
+
+  .page[data-sb-mode="c"] .cScoreCol {
+    inline-size: 100%;
+    container-type: inline-size;
+  }
+
+  .page[data-sb-mode="c"] .cScore {
+    font-size: min(var(--sb-score-c), calc(100cqw / var(--sb-score-em, 3)));
+  }
+
+  .page[data-sb-mode="c"] .cClock {
+    margin-block-start: calc(0.25 * var(--sb-u));
+  }
+
+  /* 다른 구장 줄은 TV 용이다 — 폰 세로는 위 칸이 진행 중 경기를 돌아가며(「1 / 2」) 보여 준다. 득점자는 한 줄 말줄임 그대로 — 위 칸은 overflow:hidden 이라 줄바꿈하면 작은 폰에서 아래 줄이 잘린다 */
+  .page[data-sb-mode="c"] .cOthers {
+    display: none;
+  }
+
+  /* 키가 작은 폰(SE 류)은 위 칸에 점수·시계·득점자만 둔다 — 순위·파울·카드 줄까지 담으면 시계가 밀려난다 */
+  @media (max-height: 760px) {
+    .page[data-sb-mode="c"] .matchMetaZone .teamMeta {
+      display: none;
+    }
+  }
+
+  /* 아래 칸: 순위표 — 여덟 열이 폭 안에 들게 열 폭을 줄인다 */
+  .page[data-sb-mode="c"] .cTable {
+    margin-block-start: calc(0.5 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cTable[data-density] {
+    font-size: var(--sb-text-lg);
+  }
+
+  .page[data-sb-mode="c"] .cTable th {
+    padding-block: calc(0.4 * var(--sb-u));
+    font-size: var(--sb-text-xs);
+    white-space: nowrap;
+  }
+
+  .page[data-sb-mode="c"] .cTable th,
+  .page[data-sb-mode="c"] .cTable td {
+    padding-inline: calc(0.2 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cTable[data-density] td {
+    padding-block: calc(0.6 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cTable th:nth-child(1),
+  .page[data-sb-mode="c"] .cTable td:nth-child(1) {
+    inline-size: calc(2.75 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cTable th:nth-child(n + 3):nth-child(-n + 6),
+  .page[data-sb-mode="c"] .cTable td:nth-child(n + 3):nth-child(-n + 6) {
+    inline-size: calc(2.5 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cTable th:nth-child(7),
+  .page[data-sb-mode="c"] .cTable td:nth-child(7) {
+    inline-size: calc(3.25 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cTable th:nth-child(8),
+  .page[data-sb-mode="c"] .cTable td:nth-child(8) {
+    inline-size: calc(2.75 * var(--sb-u));
+  }
+
+  /* 결선 대진: 한 칸씩, 카드는 위에서부터 */
+  .page[data-sb-mode="c"] .cBracket {
+    gap: calc(1 * var(--sb-u));
+    margin-block-start: calc(0.5 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cBracketList {
+    justify-content: flex-start;
+    gap: calc(0.75 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cCard {
+    padding-block: calc(0.75 * var(--sb-u));
+    padding-inline: calc(1 * var(--sb-u));
+  }
+
+  /* 그날 경기·다음 경기: 한 경기가 두 줄 — 위 줄에 시각·구장·상태, 아래 줄에 두 팀과 점수 */
+  .page[data-sb-mode="c"] .cDay {
+    margin-block-start: calc(0.5 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .cDayRow,
+  .page[data-sb-mode="c"] .cDay[data-field-col="true"] .cDayRow {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: calc(0.25 * var(--sb-u));
+    padding-block: calc(0.6 * var(--sb-u));
+    line-height: 1.3;
+  }
+
+  .page[data-sb-mode="c"] .cDayField {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .page[data-sb-mode="c"] .cDayChip {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .page[data-sb-mode="c"] .cDayTeams {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  /* 바닥 줄: 안내 문구는 자기 줄에, 연결 상태는 오른쪽에 */
+  .page[data-sb-mode="c"] .foot {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: calc(0.25 * var(--sb-u));
+  }
+
+  .page[data-sb-mode="c"] .footNote {
+    grid-column: 1;
+    grid-row: 1;
+    white-space: normal;
+  }
+
+  .page[data-sb-mode="c"] .sync {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .page[data-sb-mode="c"] .offline {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  /* 띠: 「다음 일정」 줄은 아래 칸의 한 쪽(다음 경기)으로 옮겼다. 띠는 아래 칸 바닥에 덮여 나오고 들어간다 */
+  .page[data-sb-mode="c"] .zone {
+    overflow: visible;
+  }
+
+  .page[data-sb-mode="c"] .zoneRow {
+    display: none;
+  }
+
+  .page[data-sb-mode="c"] .bannerSlot {
+    inset: auto 0 0;
+    block-size: var(--sb-zone-h);
+    pointer-events: none;
+  }
+
+  .page[data-sb-mode="c"] .banner {
+    padding-inline: calc(1.5 * var(--sb-u));
+    border-radius: var(--radius-container);
   }
 }

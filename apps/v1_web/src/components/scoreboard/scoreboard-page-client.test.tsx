@@ -27,7 +27,7 @@ import {
   restoreNotifyScheduler,
   useFakeClock,
 } from '@/test/scoreboard-fake-clock';
-import { SCOREBOARD_TIMING } from './scoreboard-constants';
+import { PORTRAIT_NARROW_QUERY, SCOREBOARD_TIMING } from './scoreboard-constants';
 import { ScoreboardFrame } from './scoreboard-frame';
 import type { ScoreboardScopeDetail } from './scoreboard-model';
 import { ScoreboardPageClient } from './scoreboard-page-client';
@@ -714,7 +714,7 @@ describe('ScoreboardPageClient', () => {
     it('같은 탭에서 안내를 닫은 뒤 다시 열면(자동 새로고침 등) 안내가 뜨지 않는다', async () => {
       const first = mount(tournamentBackend([live()]));
       await advance(100);
-      fireEvent.click(screen.getByRole('button', { name: '이대로 볼게요' }));
+      fireEvent.click(screen.getByRole('button', { name: '전광판 바로 보기' }));
       first.unmount();
 
       mount(tournamentBackend([live()]));
@@ -823,7 +823,7 @@ describe('ScoreboardPageClient', () => {
     it('표시 설정 팝오버는 Esc 로 닫힌다', async () => {
       mount(tournamentBackend([live()]));
       await advance(0);
-      fireEvent.click(screen.getByRole('button', { name: '이대로 볼게요' }));
+      fireEvent.click(screen.getByRole('button', { name: '전광판 바로 보기' }));
       fireEvent.click(screen.getByRole('button', { name: '표시 설정' }));
       expect(screen.getByRole('dialog', { name: '전광판 표시 설정' })).toBeInTheDocument();
 
@@ -1345,6 +1345,60 @@ describe('ScoreboardPageClient', () => {
       await advance(10_000);
       expect(container.querySelector('[data-sb-board]')).not.toBeNull();
       expect(foot(container)).toHaveTextContent('자동 · 다음:');
+    });
+  });
+
+  describe('폰 세로 — 모드 c 만 세로 무대, 나머지는 TV 비율 그대로', () => {
+    /** 폰 세로 질의만 참으로 답하는 matchMedia 스텁 — 불가피한 브라우저 API 대역 */
+    const stubPortraitNarrow = (matches: boolean) => {
+      window.matchMedia = ((query: string) => ({
+        matches: matches && query === PORTRAIT_NARROW_QUERY,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+    };
+    const detail = makeDetail({ groups: [makeGroup({ id: 'group-a', name: 'A조', advanceCount: 2 })] });
+    const sixTeams = Array.from({ length: 6 }, (_, i) =>
+      makeStanding({ registrationId: `reg-${i + 1}`, teamId: `team-${i + 1}`, teamName: `${i + 1}번팀`, position: i + 1 }),
+    );
+    const standingRows = (container: HTMLElement) => container.querySelectorAll('[data-sb-right] tbody tr').length;
+    const mountWith = async (portrait: boolean, mode: ScoreboardParams['mode'], entries: PublicScheduleEntry[]) => {
+      stubPortraitNarrow(portrait);
+      const backend = createScoreboardBackend({ detail, schedule: makeSchedule(entries, { standings: sixTeams }) });
+      const view = mount(backend, detail, { ...PARAMS, mode });
+      await advance(0);
+      return view;
+    };
+
+    it('모드 c + 폰 세로: 여섯 팀 조가 세 줄씩 나뉘고, 가로·큰 화면에서는 한 쪽에 여섯 줄이다', async () => {
+      const narrow = await mountWith(true, 'c', [live()]);
+      expect(standingRows(narrow.container)).toBe(3);
+      narrow.unmount();
+
+      const wide = await mountWith(false, 'c', [live()]);
+      expect(standingRows(wide.container)).toBe(6);
+    });
+
+    it('모드 c + 폰 세로: 오늘 남은 예정 경기가 마지막 쪽 「다음 경기」로 들어간다', async () => {
+      const later = scheduledLater({ fixtureId: 'fx-later', scheduledAt: '2026-12-06T05:00:00.000Z' });
+      const { container } = await mountWith(true, 'c', [live(), later]);
+      const rightTitles = async () => {
+        const titles: string[] = [];
+        for (let page = 0; page < 3; page += 1) {
+          titles.push(container.querySelector('[data-sb-right] h2')?.textContent ?? '');
+          await advance(SCOREBOARD_TIMING.cRightPageMs);
+        }
+        return titles;
+      };
+
+      expect(await rightTitles()).toEqual(['A조 순위', 'A조 순위 2', '다음 경기']);
+    });
+
+    it('모드 auto 는 폰 세로여도 TV 비율 쪽 나누기 그대로다 — 세로 무대는 c 전용이다', async () => {
+      const { container } = await mountWith(true, 'auto', [scheduledLater()]);
+
+      expect(standingRows(container)).toBe(6);
     });
   });
 });

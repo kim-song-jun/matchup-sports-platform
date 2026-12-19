@@ -28,7 +28,7 @@
 ## REST vs WebSocket 역할 분리
 
 - REST는 source of truth 조회/수정
-  - `/notifications`, `/notifications/unread-count`, `/notifications/:id/read`, `/notifications/read-all`
+  - `/notifications`, `/notifications/unread-count`, `/notifications/:id/read`, `/notifications/:id/opened`, `/notifications/read-all`
   - `/chat/rooms`, `/chat/rooms/:id/messages`, `/chat/rooms/:id/read`
 - WebSocket은 실시간 반영
   - `notification:new`, `notification:read`, `notification:read-all`

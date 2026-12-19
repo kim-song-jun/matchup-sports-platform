@@ -696,6 +696,7 @@ export class AdminOpsService {
 
       this.realtimeGateway.emitToUser(userId, 'notification:new', notification);
       const push = await this.webPushService.sendToUser(userId, {
+        notificationId: notification.id,
         title: dto.title,
         body: dto.body,
         url: dto.url,

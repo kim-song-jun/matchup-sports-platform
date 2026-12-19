@@ -11,15 +11,18 @@ import {
   compareRecruiting,
   effectiveClosedReason,
   isRecruitmentOpen,
-  matchesPreferredPosition,
-  nextStartedAt,
+  isRecruitmentScheduled,
+  matchesRecruitingPreference,
+  normalizeRecruitmentAgeGroups,
   normalizeRecruitmentMessage,
+  normalizeRecruitmentPeriod,
   normalizeRecruitmentPositions,
   parseCodeList,
   passesPositionFilter,
-  recruitmentEndsAt,
   recruitmentLockReason,
+  recruitmentPeriodDates,
   type RecruitingCandidate,
+  type RecruitingPreference,
   type RecruitmentClosedReason,
   type RecruitmentLockReason,
 } from './team-recruitment';
@@ -48,8 +51,9 @@ const MANAGED_TEAM_SELECT = {
 type ManagedTeam = Prisma.V1TeamGetPayload<{ select: typeof MANAGED_TEAM_SELECT }>;
 
 /**
- * 팀원 모집(2026-12-07 기획) — 팀장·매니저가 켜고, 30일 뒤 끝나고, 정원이 차거나 가입을 닫으면 끝난다.
- * 끝남 처리·알림은 워커 스캔(jobs/team-recruitment)이 하고, 여기서는 켜기·고치기·연장·끄기와 모집 목록을 맡는다.
+ * 팀원 모집(2026-12-07 기획, 2026-12-19 기간·나이대 개편) — 팀장·매니저가 기간(최대 30일)을 골라 시작하고, 마감일이 지나거나
+ * 정원이 차거나 가입을 닫으면 끝난다. 시작일이 오늘 이후면 그날까지 '모집 예정'이다.
+ * 끝남 처리·알림은 워커 스캔(jobs/team-recruitment)이 하고, 여기서는 시작·고치기·끝내기와 모집 목록을 맡는다.
  */
 @Injectable()
 export class TeamRecruitmentService {
@@ -58,7 +62,7 @@ export class TeamRecruitmentService {
     private readonly teams: TeamsService,
   ) {}
 
-  /** 운영 메뉴의 모집 설정 시트가 읽는 값. 꺼져 있어도 지난 포지션·문구를 채워 준다. */
+  /** 운영 메뉴의 모집 설정 시트가 읽는 값. 꺼져 있어도 지난 포지션·나이대·문구를 채워 준다(기간은 비운다). */
   async getForManager(user: V1AuthUser, teamId: string) {
     await this.teams.assertManagerOrOwner(user, teamId);
     return this.managerView(await this.loadTeam(this.prisma, teamId), new Date());
@@ -71,14 +75,15 @@ export class TeamRecruitmentService {
       const now = new Date();
       const lock = recruitmentLockReason(team);
       if (lock) throw new ConflictException(LOCK_MESSAGES[lock]);
-      if (isRecruitmentOpen(team.recruitment, team, now)) {
+      if (isRecruitmentOpen(team.recruitment, team, now) || isRecruitmentScheduled(team.recruitment, team, now)) {
         throw new ConflictException({ code: 'RECRUITMENT_ALREADY_OPEN', message: '이미 모집 중이에요.' });
       }
       const content = this.validContent(team, dto);
+      const period = this.validPeriod(dto, now);
       const data = {
         ...content,
-        startedAt: nextStartedAt(team.recruitment, now),
-        endsAt: recruitmentEndsAt(now),
+        ageGroups: content.ageGroups ?? [],
+        ...period,
         reminderSentAt: null,
         closedAt: null,
         closedReason: null,
@@ -89,30 +94,26 @@ export class TeamRecruitmentService {
     });
   }
 
-  /** 모집 중인 포지션·문구만 고친다. 기간은 그대로다. */
+  /**
+   * 모집 중이거나 예정인 모집의 포지션·나이대·문구·기간을 고친다. 이미 시작한 모집은 시작일을 바꿀 수 없고 마감일만 바꾼다
+   * (예전 '30일 연장' 버튼을 대신한다). 마감일이 바뀌면 마감 안내를 다시 보낼 수 있게 비운다.
+   */
   async update(user: V1AuthUser, teamId: string, dto: SaveTeamRecruitmentDto) {
     await this.assertCanMutate(user, teamId);
     return this.prisma.$transaction(async (tx) => {
       const team = await this.lockTeam(tx, teamId);
       const now = new Date();
       const current = this.requireOpen(team, now);
-      const saved = await tx.v1TeamRecruitment.update({ where: { id: current.id }, data: this.validContent(team, dto) });
-      return this.managerView({ ...team, recruitment: saved }, now, tx);
-    });
-  }
-
-  /** 오늘부터 30일로 연장한다. 처음 켠 날은 그대로라 목록 순서가 바뀌지 않는다. */
-  async extend(user: V1AuthUser, teamId: string) {
-    const actorRole = await this.assertCanMutate(user, teamId);
-    return this.prisma.$transaction(async (tx) => {
-      const team = await this.lockTeam(tx, teamId);
-      const now = new Date();
-      const current = this.requireOpen(team, now);
+      const started = isRecruitmentOpen(current, team, now);
+      const period = this.validPeriod(dto, now, started ? current.startedAt : undefined);
       const saved = await tx.v1TeamRecruitment.update({
         where: { id: current.id },
-        data: { endsAt: recruitmentEndsAt(now), reminderSentAt: null },
+        data: {
+          ...this.validContent(team, dto),
+          ...period,
+          ...(period.endsAt.getTime() !== current.endsAt.getTime() ? { reminderSentAt: null } : {}),
+        },
       });
-      await this.audit(tx, saved.id, 'open', 'open', user.id, `recruitment_extended_by_${actorRole}`);
       return this.managerView({ ...team, recruitment: saved }, now, tx);
     });
   }
@@ -126,7 +127,8 @@ export class TeamRecruitmentService {
       const current = team.recruitment;
       if (!current || current.closedAt !== null) return this.managerView(team, now, tx);
       // 기간이 이미 지났거나 팀 사정으로 닫힌 모집은 그 이유를 남긴다 — 워커가 늦게 닫는 것과 같은 결과다.
-      const reason: RecruitmentClosedReason = isRecruitmentOpen(current, team, now) ? 'manual' : effectiveClosedReason(current, team, now);
+      const reason: RecruitmentClosedReason =
+        isRecruitmentOpen(current, team, now) || isRecruitmentScheduled(current, team, now) ? 'manual' : effectiveClosedReason(current, team, now);
       const saved = await tx.v1TeamRecruitment.update({ where: { id: current.id }, data: { closedAt: now, closedReason: reason } });
       await this.audit(tx, saved.id, 'open', 'closed', user.id, `recruitment_closed_by_${actorRole}`);
       return this.managerView({ ...team, recruitment: saved }, now, tx);
@@ -141,10 +143,15 @@ export class TeamRecruitmentService {
     const now = new Date();
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
     const positionFilter = parseCodeList(query.positions);
-    const preferPositions = parseCodeList(query.preferPositions);
+    const pref: RecruitingPreference = {
+      sportIds: parseCodeList(query.preferSportIds),
+      positions: parseCodeList(query.preferPositions),
+      ageGroup: query.preferAgeGroup,
+    };
     const rows = await this.prisma.v1TeamRecruitment.findMany({
       where: {
         closedAt: null,
+        startedAt: { lte: now },
         endsAt: { gt: now, ...(query.deadline === 'within_7_days' ? { lte: new Date(now.getTime() + SEVEN_DAYS_MS) } : {}) },
         team: {
           status: 'active',
@@ -157,12 +164,14 @@ export class TeamRecruitmentService {
       select: {
         teamId: true,
         positions: true,
+        ageGroups: true,
         message: true,
         startedAt: true,
         endsAt: true,
         closedAt: true,
         team: {
           select: {
+            sportId: true,
             status: true,
             deletedAt: true,
             joinPolicy: true,
@@ -177,23 +186,25 @@ export class TeamRecruitmentService {
       .filter((row) => isRecruitmentOpen(row, row.team, now) && passesPositionFilter(row.positions, positionFilter))
       .map((row) => ({
         teamId: row.teamId,
+        sportId: row.team.sportId,
         positions: row.positions,
+        ageGroups: row.ageGroups,
         startedAt: row.startedAt,
         endsAt: row.endsAt,
         inPreferredRegion: isInPreferredRegion(row.team, query.preferRegionId),
       }))
-      .sort(compareRecruiting(query.sort ?? 'my_position', preferPositions));
+      .sort(compareRecruiting(query.sort ?? 'my_position', pref));
 
     const start = query.cursor ? candidates.findIndex((candidate) => candidate.teamId === query.cursor) + 1 || candidates.length : 0;
     const page = candidates.slice(start, start + limit);
     const hasNext = start + limit < candidates.length;
     const items = await this.teams.listItemsInOrder(user, page.map((candidate) => candidate.teamId));
+    const matchByTeam = new Map(page.map((candidate) => [candidate.teamId, matchesRecruitingPreference(candidate, pref)]));
     return {
       items: items.map((item) => ({
         ...item,
-        recruitment: item.recruitment
-          ? { ...item.recruitment, myPositionMatch: matchesPreferredPosition(item.recruitment.positions, preferPositions) }
-          : null,
+        // 이름은 예전 그대로지만 뜻은 '추천'이다 — 내 포지션을 콕 집어 구하거나, 같은 종목의 '포지션 무관' 팀이고, 나이대가 맞는다.
+        recruitment: item.recruitment ? { ...item.recruitment, myPositionMatch: matchByTeam.get(item.id) ?? false } : null,
       })),
       pageInfo: { nextCursor: hasNext ? page.at(-1)?.teamId ?? null : null, hasNext, totalCount: candidates.length },
     };
@@ -218,8 +229,9 @@ export class TeamRecruitmentService {
     return this.loadTeam(tx, teamId);
   }
 
+  /** 모집 중이거나 예정인 모집. 아니면 409. */
   private requireOpen(team: ManagedTeam, now: Date) {
-    if (!isRecruitmentOpen(team.recruitment, team, now)) {
+    if (!isRecruitmentOpen(team.recruitment, team, now) && !isRecruitmentScheduled(team.recruitment, team, now)) {
       throw new ConflictException({ code: 'RECRUITMENT_NOT_OPEN', message: '모집 중이 아니에요. 다시 시작해 주세요.' });
     }
     return team.recruitment as NonNullable<ManagedTeam['recruitment']>;
@@ -230,7 +242,23 @@ export class TeamRecruitmentService {
     if (!positions.ok) throw validationError(positions.reason, 'positions');
     const message = normalizeRecruitmentMessage(dto.message);
     if (!message.ok) throw validationError(message.reason, 'message');
-    return { positions: positions.value, message: message.value };
+    let ageGroups: string[] | undefined;
+    if (dto.ageGroups !== undefined) {
+      const normalized = normalizeRecruitmentAgeGroups(dto.ageGroups);
+      if (!normalized.ok) throw validationError(normalized.reason, 'ageGroups');
+      ageGroups = normalized.value;
+    }
+    return { positions: positions.value, message: message.value, ...(ageGroups !== undefined ? { ageGroups } : {}) } as {
+      positions: string[];
+      message: string;
+      ageGroups?: string[];
+    };
+  }
+
+  private validPeriod(dto: SaveTeamRecruitmentDto, now: Date, fixedStartedAt?: Date) {
+    const period = normalizeRecruitmentPeriod({ startDate: dto.startDate, endDate: dto.endDate }, now, fixedStartedAt);
+    if (!period.ok) throw validationError(period.reason, 'period');
+    return { startedAt: period.startedAt, endsAt: period.endsAt };
   }
 
   private async audit(tx: Prisma.TransactionClient, recruitmentId: string, from: string, to: string, actorUserId: string, reason: string) {
@@ -242,18 +270,25 @@ export class TeamRecruitmentService {
   private async managerView(team: ManagedTeam, now: Date, db: Prisma.TransactionClient | PrismaService = this.prisma) {
     const row = team.recruitment;
     const open = isRecruitmentOpen(row, team, now);
+    const scheduled = isRecruitmentScheduled(row, team, now);
+    const active = open || scheduled;
     const pendingJoinApplicationCount = await db.v1TeamJoinApplication.count({ where: { teamId: team.id, status: 'requested' } });
     return {
       teamId: team.id,
-      status: open ? ('open' as const) : ('closed' as const),
+      // scheduled: 시작일이 아직 오지 않은 모집(방문자에게는 안 보인다).
+      status: open ? ('open' as const) : scheduled ? ('scheduled' as const) : ('closed' as const),
       // 켤 수 없는 이유(정원 마감·가입 닫힘). 있으면 화면이 스위치를 잠그고 이유와 [팀 정보 수정]을 보여 준다.
       lockedReason: recruitmentLockReason(team),
       positions: row ? [...row.positions] : [],
+      ageGroups: row ? [...row.ageGroups] : [],
       message: row?.message ?? null,
       startedAt: row?.startedAt.toISOString() ?? null,
       endsAt: row?.endsAt.toISOString() ?? null,
-      closedAt: open || !row ? null : (row.closedAt ?? row.endsAt).toISOString(),
-      closedReason: open || !row ? null : (row.closedReason as RecruitmentClosedReason | null) ?? effectiveClosedReason(row, team, now),
+      // 시트의 기간 칸 — 모집 중·예정일 때만 채운다. 끝난 모집을 다시 시작할 때는 새로 고른다(2026-12-19 사용자 결정: 비워 두기).
+      startDate: active && row ? recruitmentPeriodDates(row).startDate : null,
+      endDate: active && row ? recruitmentPeriodDates(row).endDate : null,
+      closedAt: active || !row ? null : (row.closedAt ?? row.endsAt).toISOString(),
+      closedReason: active || !row ? null : (row.closedReason as RecruitmentClosedReason | null) ?? effectiveClosedReason(row, team, now),
       positionOptions: positionOptionsForSport(team.sport.code, POSITION_DEPS),
       pendingJoinApplicationCount,
     };

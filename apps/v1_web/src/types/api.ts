@@ -998,6 +998,10 @@ export type V1RecruitingTeamsQuery = {
   deadline?: 'within_7_days';
   sort?: V1RecruitingSort;
   preferPositions?: string;
+  /** 내 종목 id(쉼표로 잇는다) — 같은 종목의 '포지션 무관' 팀도 추천한다. */
+  preferSportIds?: string;
+  /** 내 나이대 — 팀이 나이대를 정했으면 그 안일 때만 추천한다. */
+  preferAgeGroup?: V1RecruitmentAgeGroup;
   preferRegionId?: string;
   limit?: number;
 };
@@ -1127,9 +1131,13 @@ export type V1TeamDetail = {
   dissolution?: V1TeamDissolutionInfo | null;
 };
 
-/** 팀 상세·목록에 실리는 열린 모집. positions 가 비어 있으면 '포지션 무관'이다. */
+/** 모집 나이대 코드(2026-12-19). */
+export type V1RecruitmentAgeGroup = 'teens' | '20s' | '30s' | '40s' | '50_plus';
+
+/** 팀 상세·목록에 실리는 열린 모집. positions·ageGroups 가 비어 있으면 '무관'이다. */
 export type V1TeamRecruitmentSummary = {
   positions: string[];
+  ageGroups: V1RecruitmentAgeGroup[];
   message: string | null;
   startedAt: string;
   endsAt: string;
@@ -1138,16 +1146,21 @@ export type V1TeamRecruitmentSummary = {
 /** 모집을 켤 수 없는 이유 — 정원 마감·가입 닫힘·활동 중이 아닌 팀. */
 export type V1TeamRecruitmentLockReason = 'TEAM_FULL' | 'JOIN_CLOSED' | 'TEAM_NOT_ACTIVE';
 
-/** GET·POST·PATCH /teams/:teamId/recruitment(·/extend·/close) — 운영진의 모집 설정 시트가 읽는 값. */
+/** GET·POST·PATCH /teams/:teamId/recruitment(·/close) — 운영진의 모집 설정 시트가 읽는 값. */
 export type V1TeamRecruitmentManager = {
   teamId: string;
-  status: 'open' | 'closed';
+  /** scheduled = 시작일이 아직 오지 않은 모집(방문자에게는 안 보인다). */
+  status: 'open' | 'scheduled' | 'closed';
   lockedReason: V1TeamRecruitmentLockReason | null;
-  /** 꺼져 있어도 지난번 포지션·문구가 남아 있다(다시 켤 때 채워 둔다). */
+  /** 꺼져 있어도 지난번 포지션·나이대·문구가 남아 있다(다시 켤 때 채워 둔다). */
   positions: string[];
+  ageGroups: V1RecruitmentAgeGroup[];
   message: string | null;
   startedAt: string | null;
   endsAt: string | null;
+  /** 모집 기간(KST 'YYYY-MM-DD', 마감일 포함). 모집 중·예정일 때만 있다. */
+  startDate: string | null;
+  endDate: string | null;
   closedAt: string | null;
   closedReason: string | null;
   /** 이 종목의 포지션. 비어 있으면 포지션 칸을 그리지 않는다. */
@@ -1157,7 +1170,10 @@ export type V1TeamRecruitmentManager = {
 
 export type V1SaveTeamRecruitmentPayload = {
   positions: string[];
-  message: string | null;
+  ageGroups: V1RecruitmentAgeGroup[];
+  message: string;
+  startDate: string;
+  endDate: string;
 };
 
 export type V1TeamDissolutionInfo = {

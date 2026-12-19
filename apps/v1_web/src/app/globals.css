@@ -7190,49 +7190,15 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 700;
 }
 
-/* 팀원 모집 설정 시트(2026-12-07 시안 확정) */
+/* 팀원 모집 설정 시트(2026-12-07 시안 확정, 2026-12-19 나이대·기간 달력·필수 소개로 개편) */
 .tm-recruit-sheet {
   display: grid;
   gap: var(--spacing-4);
   padding-bottom: var(--spacing-2);
 }
 
-.tm-recruit-desc {
-  margin: 0;
-  line-height: 1.5;
-}
-
 .tm-recruit-loading {
   margin: var(--spacing-4) 0;
-}
-
-.tm-recruit-switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-3);
-  width: 100%;
-  min-height: 56px;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  color: var(--text-strong);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.tm-recruit-switch:disabled {
-  cursor: not-allowed;
-}
-
-.tm-recruit-switch:disabled .tm-toggle {
-  opacity: 0.5;
-}
-
-.tm-recruit-switch-label {
-  font-weight: 700;
 }
 
 .tm-recruit-status {
@@ -7262,8 +7228,7 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   margin-top: var(--spacing-2);
 }
 
-.tm-recruit-warn,
-.tm-recruit-info {
+.tm-recruit-warn {
   padding: var(--spacing-3) var(--spacing-4);
   border-radius: var(--radius-control);
   background: var(--grey50);
@@ -7309,26 +7274,150 @@ html[data-teameet-native-keyboard="open"] .tm-modal-panel {
   font-weight: 500;
 }
 
-.tm-recruit-chips {
-  display: flex;
-  flex-wrap: wrap;
+/* 무관 + 선택지를 한 줄에 같은 폭으로 나눈다(2026-12-19 시안 확정 — 포지션 5칸·나이대 6칸이 390 에서 한 줄). */
+.tm-recruit-chip-row {
+  display: grid;
+  grid-template-columns: repeat(var(--tm-recruit-cols, 5), minmax(0, 1fr));
   gap: var(--spacing-2);
 }
 
-.tm-recruit-input-wrap {
-  position: relative;
+.tm-recruit-chip-row .tm-chip {
+  justify-content: center;
+  min-width: 0;
+  padding-right: var(--spacing-1);
+  padding-left: var(--spacing-1);
+  white-space: nowrap;
 }
 
-.tm-recruit-input-wrap .tm-input {
-  padding-right: 64px;
+.tm-recruit-period {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-height: 50px;
+  padding: 0 var(--spacing-4);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tm-recruit-period svg {
+  flex: none;
+  color: var(--blue500);
+}
+
+.tm-recruit-period-value {
+  min-width: 0;
+  color: var(--text-caption);
+}
+
+.tm-recruit-period-value b {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.tm-recruit-period-days {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: var(--font-size-label);
+}
+
+.tm-recruit-period[aria-expanded='true'] {
+  border-color: var(--blue500);
+  box-shadow: 0 0 0 3px var(--blue50);
+}
+
+.tm-recruit-period:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tm-recruit-cal {
+  display: grid;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-container);
+  background: var(--card-surface);
+}
+
+.tm-recruit-cal .tm-team-cal-month {
+  row-gap: 2px;
+  column-gap: 0;
+}
+
+.tm-recruit-cal .tm-team-cal-weekday.is-sunday {
+  color: var(--red700);
+}
+
+.tm-recruit-cal .tm-team-cal-day {
+  border-radius: 0;
+}
+
+.tm-recruit-cal .tm-team-cal-day:disabled {
+  cursor: not-allowed;
+}
+
+.tm-recruit-cal .tm-team-cal-day:disabled .tm-team-cal-day-num {
+  background: transparent;
+  color: var(--text-caption);
+  font-weight: 500;
+  opacity: 0.55;
+}
+
+.tm-recruit-cal .tm-team-cal-day.in-range {
+  background: var(--blue50);
+}
+
+.tm-recruit-cal .tm-team-cal-day.is-start:not(.is-single) {
+  background: linear-gradient(to right, transparent 50%, var(--blue50) 50%);
+}
+
+.tm-recruit-cal .tm-team-cal-day.is-end:not(.is-single) {
+  background: linear-gradient(to left, transparent 50%, var(--blue50) 50%);
+}
+
+.tm-recruit-cal .tm-team-cal-day.in-range .tm-team-cal-day-num {
+  color: var(--blue700);
+}
+
+.tm-recruit-cal .tm-team-cal-day.is-start .tm-team-cal-day-num,
+.tm-recruit-cal .tm-team-cal-day.is-end .tm-team-cal-day-num {
+  background: var(--blue500);
+  box-shadow: none;
+  color: var(--static-white);
+}
+
+.tm-recruit-cal .tm-btn-icon:disabled {
+  background: transparent;
+  opacity: 0.35;
+}
+
+.tm-recruit-cal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.tm-recruit-cal-foot .tm-text-caption {
+  color: var(--text-muted);
+}
+
+.tm-recruit-message {
+  min-height: 96px;
+  padding: var(--spacing-3) var(--spacing-4);
+  line-height: 1.5;
+  resize: none;
+}
+
+.tm-recruit-field textarea:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .tm-recruit-counter {
-  position: absolute;
-  top: 50%;
-  right: var(--spacing-4);
-  transform: translateY(-50%);
-  pointer-events: none;
+  justify-self: end;
+  color: var(--text-muted);
 }
 
 .tm-recruit-error {

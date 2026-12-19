@@ -57,6 +57,7 @@ function recruitingTeam(overrides: Partial<V1RecruitingTeam> & { recruitment?: V
     introductionPreview: '강서구 평일 풋살 팀이에요',
     recruitment: {
       positions: ['ala', 'pivo'],
+      ageGroups: [],
       message: '평일 저녁에 같이 뛸 아라 구해요',
       startedAt: '2026-12-01T03:00:00.000Z',
       endsAt: '2026-12-30T03:00:00.000Z',
@@ -67,19 +68,25 @@ function recruitingTeam(overrides: Partial<V1RecruitingTeam> & { recruitment?: V
 }
 
 describe('모집 카드 모델', () => {
-  it('내 주 포지션 코드를 전부 보내고, 안내 이름은 고른 종목(없으면 주 종목) 것을 쓴다', () => {
+  it('내 주 포지션·종목을 전부 보내고, 생년월일로 나이대를 세며, 안내 이름은 고른 종목(없으면 주 종목) 것을 쓴다', () => {
     const profileSports = [
       { sportId: SOCCER_ID, sportName: '축구', levelId: null, levelName: null, primary: false, preferredPosition: 'FW' },
       { sportId: FUTSAL_ID, sportName: '풋살', levelId: null, levelName: null, primary: true, preferredPosition: 'ala' },
     ];
-    expect(recruitingPreferences({ profileSports, masterSports: SPORTS, provinceId: SEOUL.id })).toEqual({
+    expect(recruitingPreferences({ profileSports, birthDate: '19950101', masterSports: SPORTS, provinceId: SEOUL.id, now: NOW })).toEqual({
       preferPositions: 'FW,ala',
+      preferSportIds: `${SOCCER_ID},${FUTSAL_ID}`,
+      preferAgeGroup: '30s',
       preferRegionId: SEOUL.id,
       myPositionLabel: '아라',
     });
+    // 주 포지션을 안 정해도 종목은 보낸다 — 같은 종목의 포지션 무관 팀이 추천이 된다.
+    expect(recruitingPreferences({ profileSports: [{ ...profileSports[1], preferredPosition: null }], masterSports: SPORTS }).preferSportIds).toBe(FUTSAL_ID);
     expect(recruitingPreferences({ profileSports, masterSports: SPORTS, sportId: SOCCER_ID }).myPositionLabel).toBe('공격수');
     expect(recruitingPreferences({ profileSports: undefined, masterSports: SPORTS })).toEqual({
       preferPositions: undefined,
+      preferSportIds: undefined,
+      preferAgeGroup: undefined,
       preferRegionId: undefined,
       myPositionLabel: undefined,
     });
@@ -98,7 +105,7 @@ describe('모집 카드 모델', () => {
       message: '평일 저녁에 같이 뛸 아라 구해요',
     });
     const soon = toRecruitingCard(recruitingTeam({
-      recruitment: { positions: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-10T03:00:00.000Z', myPositionMatch: false },
+      recruitment: { positions: [], ageGroups: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-10T03:00:00.000Z', myPositionMatch: false },
     }), SPORTS, NOW);
     expect(soon).toMatchObject({ positionsLabel: '포지션 무관', daysLeft: 3, endingSoon: true, note: '강서구 평일 풋살 팀이에요', message: '', myPosition: false });
     expect(toRecruitingCard(recruitingTeam({ recruitment: null }), SPORTS, NOW)).toBeNull();
@@ -108,12 +115,12 @@ describe('모집 카드 모델', () => {
 
   it('팀 상세 띠는 구하는 포지션 이름과 지원 수만 담는다', () => {
     const strip = buildTeamRecruitStrip(
-      { sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: ['ala', 'pivo'], message: ' 같이 뛰어요 ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', applicantCount: 3 } },
+      { sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: ['ala', 'pivo'], ageGroups: [], message: ' 같이 뛰어요 ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', applicantCount: 3 } },
       SPORTS,
     );
     expect(strip).toEqual({ positionLabels: ['아라', '피보'], applicantCount: 3 });
     // 지원 수를 모르는 옛 응답은 값 없이 둔다 — 화면은 그때 "N명 지원"을 쓰지 않는다.
-    expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: [], message: null, startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' } }, SPORTS))
+    expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: { positions: [], ageGroups: [], message: null, startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z' } }, SPORTS))
       .toEqual({ positionLabels: [], applicantCount: undefined });
     expect(buildTeamRecruitStrip({ sport: { sportId: FUTSAL_ID, name: '풋살' }, recruitment: null }, SPORTS)).toBeUndefined();
   });
@@ -158,7 +165,7 @@ describe('모집 카드 화면', () => {
     const withMessage = toRecruitingCard(recruitingTeam({ id: 'team-msg', teamId: 'team-msg', name: '설명있음' }), SPORTS, NOW)!;
     const withoutMessage = toRecruitingCard(recruitingTeam({
       id: 'team-none', teamId: 'team-none', name: '설명없음',
-      recruitment: { positions: ['ala'], message: '  ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', myPositionMatch: false },
+      recruitment: { positions: ['ala'], ageGroups: [], message: '  ', startedAt: '2026-12-01T03:00:00.000Z', endsAt: '2026-12-30T03:00:00.000Z', myPositionMatch: false },
     }), SPORTS, NOW)!;
     expect(withoutMessage.message).toBe('');
     const { container } = render(<TeamRecruitingStrip strip={{ total: 2, cards: [withMessage, withoutMessage], moreHref: '/teams/recruiting' }} />);
@@ -240,7 +247,7 @@ describe('/teams/recruiting 화면', () => {
   }
 
   it('조건 한 줄·팀 수·남은 날이 붙은 카드를 그리고, 정렬을 바꾸면 주소를 바꾼다', async () => {
-    start([recruitingTeam(), recruitingTeam({ id: 'team-b', teamId: 'team-b', name: 'FC 노을', recruitment: { positions: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-09T03:00:00.000Z', myPositionMatch: false } })]);
+    start([recruitingTeam(), recruitingTeam({ id: 'team-b', teamId: 'team-b', name: 'FC 노을', recruitment: { positions: [], ageGroups: [], message: null, startedAt: '2026-11-10T03:00:00.000Z', endsAt: '2026-12-09T03:00:00.000Z', myPositionMatch: false } })]);
     render(withQuery(<TeamRecruitingListPageClient />));
 
     expect(await screen.findByText('2팀')).toBeInTheDocument();

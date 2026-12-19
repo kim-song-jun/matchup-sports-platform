@@ -26,8 +26,8 @@ export interface AdminListFilterBarProps
   > {
   /** 「상세 필터」 패널의 영역 이름(스크린리더) — 예: `대회 상세 필터`. */
   readonly detailLabel: string;
-  /** 768px 이상에서 칩 줄 오른쪽에 그대로 펼쳐 두는 나머지 조건. */
-  readonly inline: ReactNode;
+  /** 768px 이상에서 칩 줄 오른쪽에 그대로 펼쳐 두는 나머지 조건. 없으면 모든 폭에서 「상세 필터」 로 묶는다. */
+  readonly inline?: ReactNode;
   /** 768px 미만에서 「상세 필터」 패널 안에 놓는 같은 조건들 — 줄마다 `AdminDetailFilterRow`. */
   readonly panel: ReactNode;
   /** 지금 걸린 상세 조건 하나당 하나. 개수가 「상세 필터」 버튼의 숫자가 되고, 누르면 그 조건만 풀린다. */
@@ -35,6 +35,8 @@ export interface AdminListFilterBarProps
   /** 검색어·상태·상세 조건 중 하나라도 걸려 있는지 — 「필터 초기화」 를 보일지 정한다. */
   readonly hasAnyFilter: boolean;
   readonly onReset: () => void;
+  /** 패널 아래 줄 왼쪽, 「닫기」 옆에 두는 짧은 안내. */
+  readonly panelNote?: ReactNode;
 }
 
 /** 패널 안 한 줄 — 조건 이름 아래에 컨트롤을 꽉 채워 놓는다. 컨트롤이 자기 이름(`aria-label`)을 가져야 한다. */
@@ -51,17 +53,17 @@ export function AdminDetailFilterRow({ label, children }: { label: string; child
 
 /**
  * 어드민 목록의 검색·상태 칩·나머지 조건 줄. 768px 이상은 나머지 조건을 칩 줄 오른쪽에 펼쳐 두고,
- * 폰은 회원 목록처럼 「상세 필터」 하나로 묶는다(버튼 숫자·걸린 조건 태그·필터 초기화·패널).
+ * 폰(또는 `inline` 이 없을 때)은 「상세 필터」 하나로 묶는다(버튼 숫자·걸린 조건 태그·필터 초기화·패널).
  */
-export function AdminListFilterBar({ inline, panel, detailLabel, tags, hasAnyFilter, onReset, ...bar }: AdminListFilterBarProps) {
+export function AdminListFilterBar({ inline, panel, detailLabel, tags, hasAnyFilter, onReset, panelNote, ...bar }: AdminListFilterBarProps) {
   const wide = useMediaQuery(MD_UP_MEDIA_QUERY);
-  if (wide) return <AdminFilterBar {...bar} rightSlot={inline} />;
-  return <PhoneFilterBar {...bar} detailLabel={detailLabel} panel={panel} tags={tags} hasAnyFilter={hasAnyFilter} onReset={onReset} />;
+  if (wide && inline !== undefined) return <AdminFilterBar {...bar} rightSlot={inline} />;
+  return <DetailFilterBar {...bar} detailLabel={detailLabel} panel={panel} tags={tags} hasAnyFilter={hasAnyFilter} onReset={onReset} panelNote={panelNote} />;
 }
 
-type PhoneFilterBarProps = Omit<AdminListFilterBarProps, 'inline'>;
+type DetailFilterBarProps = Omit<AdminListFilterBarProps, 'inline'>;
 
-function PhoneFilterBar({ panel, detailLabel, tags, hasAnyFilter, onReset, ...bar }: PhoneFilterBarProps) {
+function DetailFilterBar({ panel, detailLabel, tags, hasAnyFilter, onReset, panelNote, ...bar }: DetailFilterBarProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
@@ -140,7 +142,8 @@ function PhoneFilterBar({ panel, detailLabel, tags, hasAnyFilter, onReset, ...ba
           className="flex flex-col gap-3.5 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4"
         >
           {panel}
-          <div className="flex justify-end border-t border-[var(--border)] pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+            {panelNote ? <div className="tm-text-caption text-[var(--text-muted)]">{panelNote}</div> : <span aria-hidden="true" />}
             <AdminButton variant="subtle" size="sm" onClick={() => setOpen(false)}>
               닫기
             </AdminButton>

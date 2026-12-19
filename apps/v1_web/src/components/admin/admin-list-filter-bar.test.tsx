@@ -18,7 +18,7 @@ const STATUS_OPTIONS = [
 ];
 
 /** 실제 목록 화면처럼 조건 값을 들고 있는 호스트 — 패널 안 선택이 칩 줄·태그·초기화로 이어지는지 본다. */
-function Host({ onReset = () => {} }: { onReset?: () => void }) {
+function Host({ onReset = () => {}, withInline = true, panelNote }: { onReset?: () => void; withInline?: boolean; panelNote?: string }) {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [visibility, setVisibility] = useState('');
@@ -31,7 +31,8 @@ function Host({ onReset = () => {} }: { onReset?: () => void }) {
       activeStatus={status}
       onStatusChange={setStatus}
       detailLabel="테스트 상세 필터"
-      inline={<AdminVisibilityFilter value={visibility} onChange={setVisibility} />}
+      inline={withInline ? <AdminVisibilityFilter value={visibility} onChange={setVisibility} /> : undefined}
+      panelNote={panelNote}
       panel={
         <AdminDetailFilterRow label="공개 여부">
           <AdminVisibilityFilter hideLabel fullWidth value={visibility} onChange={setVisibility} />
@@ -166,5 +167,20 @@ describe('AdminListFilterBar — 768px 이상', () => {
     media.setWidth(390);
     expect(screen.getByRole('button', { name: '상세 필터 1' })).toBeInTheDocument();
     expect(screen.queryByLabelText('공개 여부')).not.toBeInTheDocument();
+  });
+});
+
+describe('AdminListFilterBar — 펼친 조건(inline)이 없을 때', () => {
+  it('넓은 폭에서도 「상세 필터」 로 묶고, 패널 아래에 안내를 함께 둔다(회원 목록)', async () => {
+    media.setWidth(1280);
+    const user = userEvent.setup();
+    render(<Host withInline={false} panelNote="여러 개 고를 수 있어요" />);
+    expect(screen.queryByLabelText('공개 여부')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '상세 필터' }));
+    const panel = screen.getByRole('region', { name: '테스트 상세 필터' });
+    expect(within(panel).getByText('여러 개 고를 수 있어요')).toBeInTheDocument();
+    await user.selectOptions(within(panel).getByRole('combobox'), 'hidden');
+    expect(screen.getByRole('button', { name: '상세 필터 1' })).toBeInTheDocument();
   });
 });

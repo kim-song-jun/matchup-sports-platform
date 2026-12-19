@@ -9,6 +9,7 @@ import {
 } from '@prisma/client';
 import { randomBytes, scrypt as scryptCallback } from 'crypto';
 import { promisify } from 'util';
+import { ALPHA_TEST_PHONE_BLOCKS, alphaTestPhone } from './alpha-test-phone';
 
 const prisma = new PrismaClient();
 
@@ -507,7 +508,7 @@ async function seedUsers() {
   });
 
   for (const [index, [email, nickname]] of users.entries()) {
-    const phone = `0109${String(index + 1).padStart(7, '0')}`;
+    const phone = alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.baseUsers, index);
     const user = await prisma.v1User.upsert({
       where: { email },
       update: {
@@ -1748,7 +1749,7 @@ async function seedCoverageUsers() {
       id,
       email,
       nickname,
-      phone: `0108${String(index + 1).padStart(7, '0')}`,
+      phone: alphaTestPhone(ALPHA_TEST_PHONE_BLOCKS.coverageUsers, index),
       accountStatus,
       onboardingStatus,
       trustState,

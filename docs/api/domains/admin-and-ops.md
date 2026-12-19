@@ -457,7 +457,7 @@ MSW의 `[샘플]` 이력은 전용 fixture이며 실제 발송 완료처럼 생�
 - 대상: 활성 회원 중 조건을 모두 만족하는 사람. 종목은 선호 종목, 지역은 그 지역과 바로 아래 지역, `inactive_over` 는 로그인 기록이 없는 사람도 포함한다. 광고성은 `marketingEnabled=true` 만, 모두 `noticeEnabled=false` 는 발송 때 건너뛴다(`skipped`). 1명 대상에는 조건(400 `CAMPAIGN_SEGMENT_BULK_ONLY`)·광고(400 `CAMPAIGN_AD_BULK_ONLY`)를 붙일 수 없다.
 - 2인 승인: 대량은 작성자와 다른 owner/ops 가 승인한다(403 `CAMPAIGN_SELF_APPROVAL`). 광고는 작성·승인 모두 owner(403 `CAMPAIGN_AD_OWNER_ONLY`)이고, 활성 owner 가 2명 미만이면 409 `CAMPAIGN_AD_NEEDS_TWO_OWNERS`.
 - 밤(21~09시 KST): 일반 공지의 「바로」는 다음 9시로 예약된다(`nightDeferred`). 긴급만 밤에 바로 나간다. 광고는 밤에 「바로」(409 `CAMPAIGN_AD_QUIET_HOURS`)도, 9~21시 밖 예약(400 `CAMPAIGN_SCHEDULE_OUT_OF_WINDOW`)도 안 된다. 발송 도중 21시가 되면 일반 공지의 남은 청크는 9시로 미뤄진다.
-- 광고 고정 틀: 제목 앞 `(광고) 팀밋 · ` 와 본문 끝 수신거부 안내를 서버가 붙인다. 링크는 `/events`·`/tournaments/campaigns/<slug>` 만(400 `CAMPAIGN_AD_LINK_NOT_EVENT_PAGE`). 서버 환경변수 `PUSH_AD_TEMPLATE_APPROVED=true` 전에는 승인 요청(409 `CAMPAIGN_AD_TEMPLATE_UNAPPROVED`)과 워커 발송이 막히고 시험 발송만 된다.
+- 광고 고정 틀: 제목 앞 `(광고) 팀밋 · ` 와 본문 끝 수신거부 안내를 서버가 붙인다. 링크는 `/events`·`/tournaments/campaigns/<slug>` 만(400 `CAMPAIGN_AD_LINK_NOT_EVENT_PAGE`). 서버 환경변수 `PUSH_AD_TEMPLATE_APPROVED=true`(운영 compose 가 `v1_api`·워커에 기본 `false` 로 넘긴다) 전에는 승인 요청(409 `CAMPAIGN_AD_TEMPLATE_UNAPPROVED`)과 워커 발송이 막히고 시험 발송만 된다.
 - 판 번호가 다르면 409 `CAMPAIGN_VERSION_CONFLICT`, 만료된 대기를 승인하면 409 `CAMPAIGN_EXPIRED`.
 - 발송: 워커 일감 `PUSH_CAMPAIGN_DELIVER` 가 100명씩 알림함 행(`targetType=notice`, `pushCampaignId`, 업무 키 `push-campaign:<id>:<userId>`)을 만들고 커밋 뒤 푸시한다. 워커가 죽어도 커서·청크 번호로 이어 가며 같은 사람에게 두 번 가지 않는다. 승인 대기 만료는 `PUSH_CAMPAIGN_EXPIRE`.
 - 열람 수(`opened`)는 지금 알림을 읽은 시각(`readAt`)으로 센다. 옛 이력 항목은 `null`.

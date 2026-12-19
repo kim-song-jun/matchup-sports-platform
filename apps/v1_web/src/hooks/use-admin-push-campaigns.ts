@@ -131,7 +131,8 @@ export function useAdminPushCampaignReject() {
 }
 
 export function useAdminPushCampaignCancel() {
-  return useCampaignMutation((id: string) => v1Post<PushCampaignDetail>(`${BASE}/${id}/cancel`));
+  return useCampaignMutation(({ id, expectedVersion }: { id: string; expectedVersion: number }) =>
+    v1Post<PushCampaignDetail>(`${BASE}/${id}/cancel`, { expectedVersion }));
 }
 
 export function useAdminPushCampaignSendUrgent() {

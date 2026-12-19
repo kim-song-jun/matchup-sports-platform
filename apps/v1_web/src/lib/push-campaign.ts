@@ -304,15 +304,18 @@ export function formFromCampaign(source: FormSource): CampaignForm {
 
 export type CampaignFormErrors = Partial<Record<'title' | 'recipient' | 'schedule' | 'urgentReason' | 'deepLink', string>>;
 
+/** `save` covers draft saves and test sends; `send` adds the checks that only apply when the send is actually requested. */
+export type CampaignFormPurpose = 'save' | 'send';
+
 /** Mirrors the server's input rules so the button explains itself; the server stays the authority. */
-export function validateCampaignForm(form: CampaignForm, now: Date): CampaignFormErrors {
+export function validateCampaignForm(form: CampaignForm, now: Date, purpose: CampaignFormPurpose): CampaignFormErrors {
   const errors: CampaignFormErrors = {};
   if (!form.title.trim()) errors.title = '제목을 적어 주세요.';
   if (form.target === 'user' && !form.user) errors.recipient = '받는 회원을 골라 주세요.';
   if (form.target === 'competition' && !form.competition) errors.recipient = '대회·리그를 골라 주세요.';
   const urgent = form.urgent;
   if (urgent && !form.urgentReason.trim()) errors.urgentReason = '긴급 공지 사유를 적어 주세요.';
-  if (form.isAdvertisement && !urgent && form.timing === 'asap' && isKstQuietHour(now)) {
+  if (purpose === 'send' && form.isAdvertisement && !urgent && form.timing === 'asap' && isKstQuietHour(now)) {
     errors.schedule = '지금은 광고를 보낼 수 없는 시간(21시~다음 날 9시)이에요. 9시~21시 사이로 예약해 주세요.';
   }
   if (!urgent && form.timing === 'scheduled') {

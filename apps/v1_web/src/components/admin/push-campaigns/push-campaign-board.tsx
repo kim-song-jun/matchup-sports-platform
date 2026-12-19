@@ -73,7 +73,12 @@ export function PushCampaignBoard({ canWrite, isOwner }: PushCampaignBoardProps)
   const [composeKey, setComposeKey] = useState(0);
 
   // Which pending cards this admin can approve right now — the server applies the author and ad-owner rules.
+  // Every page is loaded so a card past the first page keeps its mark.
   const mine = useAdminPushCampaignList('pending_approval', 'approval');
+  const { hasNextPage: moreApprovals, isFetchingNextPage: loadingApprovals, isFetchNextPageError: approvalsFailed, fetchNextPage: loadMoreApprovals } = mine;
+  useEffect(() => {
+    if (moreApprovals && !loadingApprovals && !approvalsFailed) void loadMoreApprovals();
+  }, [moreApprovals, loadingApprovals, approvalsFailed, loadMoreApprovals]);
   const approvalIds = useMemo(() => new Set((mine.data?.pages ?? []).flatMap((page) => page.items.map((item) => item.id))), [mine.data]);
 
   const counts = summary.data;

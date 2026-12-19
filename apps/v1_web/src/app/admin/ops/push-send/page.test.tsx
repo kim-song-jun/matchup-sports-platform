@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { __resetOverlayHistoryForTests } from '@/lib/overlay-history';
+import { __resetOverlayHistoryForTests, waitForOverlayHistory } from '@/lib/overlay-history';
 import { adminPushCampaignDetailFixture, adminPushCampaignFixture, adminPushCampaignLegacyFixture } from '@/test/msw/admin-push-campaign-handlers';
 import type { PushCampaignDetail, PushCampaignItem, PushCampaignListItem, PushCampaignStatus, PushCampaignSummary } from '@/types/admin-push-campaign';
 import AdminPushSendPage from './page';
@@ -34,12 +34,16 @@ interface Backend {
   summary?: Partial<PushCampaignSummary>;
   details?: PushCampaignDetail[];
   approveReplies?: Array<() => Response>;
+  cancelReplies?: Array<() => Response>;
+  /** One reply per audience count request, in order; the last one repeats. */
+  audienceReplies?: Array<() => Response>;
   submitReply?: (detail: PushCampaignDetail) => PushCampaignDetail;
 }
 
 function useBackend(backend: Backend = {}) {
-  const seen = { lists: [] as string[], approve: [] as Array<Record<string, unknown>>, create: [] as Array<Record<string, unknown>>, submit: [] as Array<Record<string, unknown>>, preview: [] as Array<Record<string, unknown>> };
+  const seen = { audience: 0, testSend: 0, cancel: [] as Array<Record<string, unknown>>, lists: [] as string[], approve: [] as Array<Record<string, unknown>>, create: [] as Array<Record<string, unknown>>, submit: [] as Array<Record<string, unknown>>, preview: [] as Array<Record<string, unknown>> };
   const approveReplies = [...(backend.approveReplies ?? [])];
+  const cancelReplies = [...(backend.cancelReplies ?? [])];
   const details = backend.details ?? [];
   const created = detailOf({ id: 'created-1', status: 'draft', version: 1, title: '새 발송' });
   server.use(
@@ -48,7 +52,18 @@ function useBackend(backend: Backend = {}) {
     http.get(`${api}/master/regions`, () => ok([{ id: 'r1', name: '서울', parentId: null }])),
     http.get(`${api}/admin/users`, () => ok({ items: [{ userId: 'user-9', nickname: '민수', displayName: null, email: 'minsu@example.com' }], pageInfo: { hasNextPage: false, nextCursor: null } })),
     http.get(`${api}/admin/push-campaigns/summary`, () => ok({ draft: 0, pendingApproval: 0, scheduled: 0, sending: 0, sentLast7Days: 0, awaitingMyApproval: backend.approvable?.length ?? 0, adTemplateApproved: true, ...backend.summary })),
-    http.get(`${api}/admin/push-campaigns/:id/audience`, () => ok({ audience: 24, noticeOff: 2, recipients: 22 })),
+    http.get(`${api}/admin/push-campaigns/:id/audience`, () => {
+      const replies = backend.audienceReplies ?? [];
+      const reply = replies[Math.min(seen.audience, replies.length - 1)];
+      seen.audience += 1;
+      return reply ? reply() : ok({ audience: 24, noticeOff: 2, recipients: 22 });
+    }),
+    http.post(`${api}/admin/push-campaigns/:id/test-send`, () => {
+      seen.testSend += 1;
+      return ok({ push: { subscriptions: 1, delivered: 1, failed: 0, disabled: false } });
+    }),
+    http.get(`${api}/admin/tournaments`, () => ok({ items: [], pageInfo: { hasNextPage: false, nextCursor: null } })),
+    http.get(`${api}/admin/league-matches`, () => ok({ items: [], pageInfo: { hasNextPage: false, nextCursor: null } })),
     http.post(`${api}/admin/push-campaigns/preview`, async ({ request }) => {
       seen.preview.push(await request.json() as Record<string, unknown>);
       return ok({ audience: 24, noticeOff: 2, recipients: 22 });
@@ -56,6 +71,10 @@ function useBackend(backend: Backend = {}) {
     http.post(`${api}/admin/push-campaigns/:id/approve`, async ({ request }) => {
       seen.approve.push(await request.json() as Record<string, unknown>);
       return (approveReplies.shift() ?? (() => ok(detailOf({ status: 'scheduled' }))))();
+    }),
+    http.post(`${api}/admin/push-campaigns/:id/cancel`, async ({ request }) => {
+      seen.cancel.push(await request.json() as Record<string, unknown>);
+      return (cancelReplies.shift() ?? (() => ok(detailOf({ status: 'cancelled' }))))();
     }),
     http.post(`${api}/admin/push-campaigns/:id/submit`, async ({ request }) => {
       const body = await request.json() as Record<string, unknown>;
@@ -77,7 +96,10 @@ function useBackend(backend: Backend = {}) {
       seen.lists.push(`${status}${scope ? `:${scope}` : ''}`);
       let items = backend.lists?.[status] ?? [];
       if (scope === 'approval') items = items.filter((item) => backend.approvable?.includes(item.id));
-      return ok({ items, pageInfo: { hasNextPage: false, nextCursor: null } });
+      const offset = Number(url.searchParams.get('cursor') ?? 0);
+      const limit = Number(url.searchParams.get('limit') ?? 20);
+      const next = offset + limit;
+      return ok({ items: items.slice(offset, next), pageInfo: { hasNextPage: next < items.length, nextCursor: next < items.length ? String(next) : null } });
     }),
   );
   return seen;
@@ -85,7 +107,7 @@ function useBackend(backend: Backend = {}) {
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
   render(<QueryClientProvider client={queryClient}><AdminPushSendPage /></QueryClientProvider>);
   return user;
 }
@@ -100,8 +122,9 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOON);
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await waitForOverlayHistory();
   __resetOverlayHistoryForTests();
   server.resetHandlers();
   vi.unstubAllEnvs();
@@ -180,6 +203,16 @@ describe('campaign board lanes', () => {
     expect(seen.lists).toContain('pending_approval:approval');
   });
 
+  it('marks an approvable send on a later page too, because every approval page is loaded', async () => {
+    const many = Array.from({ length: 22 }, (_, index) => campaign({ id: `c-${index}`, status: 'pending_approval', title: `대기 공지 ${index}` }));
+    useBackend({ lists: { pending_approval: many }, approvable: many.map((item) => item.id) });
+    const user = renderPage();
+
+    await user.click(await lane('승인 대기').findByRole('button', { name: '더 보기' }));
+    const lastCard = (await lane('승인 대기').findByText('대기 공지 21')).closest('li') as HTMLElement;
+    await waitFor(() => expect(within(lastCard).getByText('내 승인 필요')).toBeInTheDocument());
+  });
+
   it('hides the compose button from support, who can still read the board', async () => {
     useBackend({ role: 'support', lists: { draft: [rows.draft] } });
     renderPage();
@@ -222,13 +255,49 @@ describe('approving', () => {
     const user = renderPage();
     const panel = await openCard(user, '승인대기 공지');
 
-    expect(await panel.findByText('22명 (방금 다시 셌어요)')).toBeInTheDocument();
+    expect(await panel.findByText('22명')).toBeInTheDocument();
     await user.click(panel.getByRole('button', { name: '승인하고 보내기' }));
     const confirm = within(await screen.findByRole('dialog', { name: '승인하고 보낼까요?' }));
+    expect(confirm.getByText('예상 22명 (방금 다시 셌어요)')).toBeInTheDocument();
     expect(confirm.getByText('바로 보내요.')).toBeInTheDocument();
     await user.click(confirm.getByRole('button', { name: '승인하고 보내기' }));
 
     await waitFor(() => expect(seen.approve).toEqual([{ expectedVersion: 3 }]));
+  });
+
+  it('recounts the audience each time approve is pressed instead of showing the count from when the panel opened', async () => {
+    const counted = (recipients: number) => () => ok({ audience: recipients, noticeOff: 0, recipients });
+    useBackend({ lists: { pending_approval: [pendingItem] }, details: [pending], audienceReplies: [counted(21), counted(22), counted(23)] });
+    const user = renderPage();
+    const panel = await openCard(user, '승인대기 공지');
+    expect(await panel.findByText('21명')).toBeInTheDocument();
+
+    await user.click(panel.getByRole('button', { name: '승인하고 보내기' }));
+    const first = within(await screen.findByRole('dialog', { name: '승인하고 보낼까요?' }));
+    expect(first.getByText('예상 22명 (방금 다시 셌어요)')).toBeInTheDocument();
+    await user.click(first.getByRole('button', { name: '취소' }));
+
+    await user.click(panel.getByRole('button', { name: '승인하고 보내기' }));
+    expect(await within(await screen.findByRole('dialog', { name: '승인하고 보낼까요?' })).findByText('예상 23명 (방금 다시 셌어요)')).toBeInTheDocument();
+  });
+
+  it('does not open the approve dialog when the recount fails, and opens it on the next try', async () => {
+    const seen = useBackend({
+      lists: { pending_approval: [pendingItem] },
+      details: [pending],
+      audienceReplies: [() => ok({ audience: 24, noticeOff: 2, recipients: 22 }), () => fail(500, 'INTERNAL_ERROR'), () => ok({ audience: 24, noticeOff: 2, recipients: 22 })],
+    });
+    const user = renderPage();
+    const panel = await openCard(user, '승인대기 공지');
+    expect(await panel.findByText('22명')).toBeInTheDocument();
+
+    await user.click(panel.getByRole('button', { name: '승인하고 보내기' }));
+    expect(await panel.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '승인하고 보낼까요?' })).toBeNull();
+    expect(seen.approve).toEqual([]);
+
+    await user.click(panel.getByRole('button', { name: '승인하고 보내기' }));
+    expect(await screen.findByRole('dialog', { name: '승인하고 보낼까요?' })).toBeInTheDocument();
   });
 
   it('tells the approver an approval at night goes out at the next 09:00', async () => {
@@ -305,6 +374,50 @@ describe('approving', () => {
     expect(screen.queryByRole('dialog', { name: '보내기로 한 시각이 지났어요' })).toBeNull();
   });
 
+  describe('cancelling', () => {
+    const own = detailOf({ id: 'c-own', status: 'pending_approval', version: 3, title: '내가 쓴 공지', viewer: viewerFlags({ canCancel: true }) });
+    const ownItem = campaign({ id: 'c-own', status: 'pending_approval', title: '내가 쓴 공지' });
+
+    async function openCancelDialog(user: ReturnType<typeof userEvent.setup>) {
+      const panel = await openCard(user, '내가 쓴 공지');
+      await user.click(await panel.findByRole('button', { name: '발송 취소' }));
+      return within(await screen.findByRole('dialog', { name: '이 발송을 취소할까요?' }));
+    }
+
+    it('sends the version it opened, so a stale cancel can be refused', async () => {
+      const seen = useBackend({ lists: { pending_approval: [ownItem] }, details: [own] });
+      const user = renderPage();
+      const dialog = await openCancelDialog(user);
+      await user.click(dialog.getByRole('button', { name: '발송 취소' }));
+
+      await waitFor(() => expect(seen.cancel).toEqual([{ expectedVersion: 3 }]));
+    });
+
+    it('keeps the dialog open with the server words when the send changed meanwhile, then cancels the fresh version', async () => {
+      const details = [own];
+      const sent: unknown[] = [];
+      const message = '그 사이 내용이 바뀌었어요. 새로 불러온 뒤 다시 확인해 주세요.';
+      useBackend({ lists: { pending_approval: [ownItem] }, details });
+      server.use(http.post(`${api}/admin/push-campaigns/:id/cancel`, async ({ request }) => {
+        const { expectedVersion } = await request.json() as { expectedVersion: number };
+        sent.push(expectedVersion);
+        if (expectedVersion === 4) return ok(detailOf({ status: 'cancelled' }));
+        details[0] = { ...own, version: 4 };
+        return HttpResponse.json({ status: 'error', statusCode: 409, code: 'CAMPAIGN_VERSION_CONFLICT', message, details: { currentVersion: 4 }, timestamp: '2026-12-19T03:00:00.000Z' }, { status: 409 });
+      }));
+      const user = renderPage();
+      const dialog = await openCancelDialog(user);
+      await user.click(dialog.getByRole('button', { name: '발송 취소' }));
+
+      expect(await dialog.findByRole('alert')).toHaveTextContent(message);
+      expect(sent).toEqual([3]);
+      await waitFor(async () => {
+        if (!sent.includes(4)) await user.click(dialog.getByRole('button', { name: '발송 취소' }));
+        expect(sent).toContain(4);
+      });
+    });
+  });
+
   it('keeps the reject button closed until a reason is written, then sends the reason', async () => {
     let rejectBody: unknown;
     useBackend({ lists: { pending_approval: [pendingItem] }, details: [pending] });
@@ -344,7 +457,7 @@ describe('composing', () => {
     await waitFor(() => expect(seen.preview.at(-1)).toEqual({ target: 'broadcast', gender: 'female' }));
   });
 
-  it('previews an ad inside the fixed frame, owner only, and refuses to save it at night', async () => {
+  it('previews an ad inside the fixed frame and refuses to request it at night', async () => {
     vi.setSystemTime(NIGHT);
     const seen = useBackend();
     const user = renderPage();
@@ -359,6 +472,67 @@ describe('composing', () => {
     await user.click(composer.getByRole('button', { name: '승인 요청' }));
     expect(await composer.findByText(/광고를 보낼 수 없는 시간/)).toBeInTheDocument();
     expect(seen.create).toEqual([]);
+  });
+
+  it('at night an ad can still be saved as a draft', async () => {
+    vi.setSystemTime(NIGHT);
+    const seen = useBackend();
+    const user = renderPage();
+    const composer = await openComposer(user);
+    await user.type(composer.getByLabelText(/제목/), '신년 이벤트');
+    await user.click(composer.getByRole('checkbox', { name: /광고 푸시/ }));
+
+    await user.click(composer.getByRole('button', { name: '초안 저장' }));
+    await waitFor(() => expect(seen.create).toHaveLength(1));
+    expect(seen.create[0]).toMatchObject({ isAdvertisement: true, title: '신년 이벤트' });
+    expect(screen.queryByText(/광고를 보낼 수 없는 시간/)).toBeNull();
+  });
+
+  it('at night an ad can still be test-sent to the admin own device', async () => {
+    vi.setSystemTime(NIGHT);
+    const seen = useBackend();
+    const user = renderPage();
+    const composer = await openComposer(user);
+    await user.type(composer.getByLabelText(/제목/), '신년 이벤트');
+    await user.click(composer.getByRole('checkbox', { name: /광고 푸시/ }));
+
+    await user.click(composer.getByRole('button', { name: '내 기기로 시험 발송' }));
+    await waitFor(() => expect(seen.testSend).toBe(1));
+    expect(await composer.findByText('내 기기로 시험 발송했어요.')).toBeInTheDocument();
+    expect(composer.queryByText(/광고를 보낼 수 없는 시간/)).toBeNull();
+  });
+
+  it('keeps a competition target when the ad is turned on, and moves a single-user target to everyone', async () => {
+    const draft = detailOf({
+      id: 'c-comp', status: 'draft', version: 2, title: '대회 안내', deepLink: '/events', target: 'competition', competitionId: 't-1',
+      competition: { id: 't-1', title: '겨울컵' }, viewer: viewerFlags({ canEdit: true }),
+    });
+    let patched: Record<string, unknown> | undefined;
+    useBackend({ lists: { draft: [campaign({ id: 'c-comp', status: 'draft', title: '대회 안내', target: 'competition', competitionId: 't-1' })] }, details: [draft] });
+    server.use(http.patch(`${api}/admin/push-campaigns/:id`, async ({ request }) => {
+      patched = await request.json() as Record<string, unknown>;
+      return ok(detailOf({ id: 'c-comp', status: 'draft', version: 3 }));
+    }));
+    const user = renderPage();
+    await user.click((await lane('초안').findByText('대회 안내')).closest('button') as HTMLElement);
+    await user.click(await within(await screen.findByRole('dialog', { name: '발송 상세' })).findByRole('button', { name: '고치기' }));
+    const composer = within(await screen.findByRole('dialog', { name: '발송 고치기' }));
+
+    await user.click(composer.getByRole('checkbox', { name: /광고 푸시/ }));
+    expect(composer.getByRole('radio', { name: '참가팀' })).toBeChecked();
+    expect(composer.getByRole('radio', { name: '특정 유저' })).toBeDisabled();
+    await user.click(composer.getByRole('button', { name: '초안 저장' }));
+    await waitFor(() => expect(patched).toMatchObject({ expectedVersion: 2, target: 'competition', competitionId: 't-1', isAdvertisement: true }));
+  });
+
+  it('moves a single-user target to everyone when the ad is turned on', async () => {
+    useBackend();
+    const user = renderPage();
+    const composer = await openComposer(user);
+    await user.click(composer.getByRole('radio', { name: '특정 유저' }));
+    await user.click(composer.getByRole('checkbox', { name: /광고 푸시/ }));
+
+    expect(composer.getByRole('radio', { name: '전체 회원' })).toBeChecked();
   });
 
   it('lets an ops admin read the ad rule but not turn the ad on', async () => {

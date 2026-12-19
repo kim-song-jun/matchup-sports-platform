@@ -22,6 +22,7 @@ import {
   sendPlanText,
   validateCampaignForm,
   type CampaignForm,
+  type CampaignFormPurpose,
 } from '@/lib/push-campaign';
 import type { PushCampaignAudiencePayload, PushCampaignDetail, PushCampaignTestSendResult } from '@/types/admin-push-campaign';
 import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
@@ -74,7 +75,7 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
   const [confirm, setConfirm] = useState<PendingConfirm>(null);
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<PushCampaignTestSendResult['push'] | null>(null);
-  const [showErrors, setShowErrors] = useState(false);
+  const [attempted, setAttempted] = useState<CampaignFormPurpose | null>(null);
 
   const create = useAdminPushCampaignCreate();
   const update = useAdminPushCampaignUpdate();
@@ -85,8 +86,9 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
 
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const bulk = isBulkTarget(form.target);
-  const errors = useMemo(() => validateCampaignForm(form, now), [form, now]);
-  const visibleErrors = showErrors ? errors : {};
+  const saveErrors = useMemo(() => validateCampaignForm(form, now, 'save'), [form, now]);
+  const sendErrors = useMemo(() => validateCampaignForm(form, now, 'send'), [form, now]);
+  const visibleErrors = attempted === 'send' ? sendErrors : attempted === 'save' ? saveErrors : {};
 
   const audience = isAudienceReady(form) && bulk ? buildAudiencePayload(form) : null;
   const audienceKey = useDebounced(audience ? JSON.stringify(audience) : null, 300);
@@ -109,10 +111,10 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
     return detail;
   }
 
-  /** Runs an action that needs a saved draft; stops (without touching the server) while the form is still invalid. */
-  async function run(action: (draft: PushCampaignDetail) => Promise<void>) {
-    setShowErrors(true);
-    if (hasFormErrors(errors)) return;
+  /** Runs an action that needs a saved draft; stops (without touching the server) while the form is still invalid for that purpose. */
+  async function run(purpose: CampaignFormPurpose, action: (draft: PushCampaignDetail) => Promise<void>) {
+    setAttempted(purpose);
+    if (hasFormErrors(purpose === 'send' ? sendErrors : saveErrors)) return;
     setError(null);
     try {
       await action(await persist());
@@ -123,22 +125,22 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
     }
   }
 
-  const saveDraft = () => run(async (draft) => onFinished({ kind: 'draft', detail: draft }));
+  const saveDraft = () => run('save', async (draft) => onFinished({ kind: 'draft', detail: draft }));
 
   const requestApproval = () =>
-    run(async (draft) => {
+    run('send', async (draft) => {
       const result = await submit.mutateAsync({ id: draft.id, expectedVersion: draft.version });
       onFinished({ kind: 'submitted', detail: result, replayed: result.replayed === true });
     });
 
   const sendNowUrgent = () =>
-    run(async (draft) => {
+    run('send', async (draft) => {
       const result = await sendUrgent.mutateAsync({ id: draft.id, expectedVersion: draft.version });
       onFinished({ kind: 'urgent', detail: result, replayed: false });
     });
 
   const runTestSend = () =>
-    run(async (draft) => {
+    run('save', async (draft) => {
       const result = await testSend.mutateAsync(draft.id);
       setTestResult(result.push);
     });
@@ -150,8 +152,8 @@ export function PushCampaignComposer({ open, editing, isOwner, adTemplateApprove
   }
 
   function openConfirm(kind: Exclude<PendingConfirm, 'discard' | null>) {
-    setShowErrors(true);
-    if (!hasFormErrors(errors)) setConfirm(kind);
+    setAttempted('send');
+    if (!hasFormErrors(sendErrors)) setConfirm(kind);
   }
 
   const estimate = preview.data

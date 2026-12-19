@@ -132,7 +132,7 @@ export interface PushCampaignAudienceFieldsProps {
   form: CampaignForm;
   onChange: (patch: Partial<CampaignForm>) => void;
   disabled: boolean;
-  /** Ads can only go to the consenting members of a broadcast, so the other targets are off while ad is on. */
+  /** Ads reach only consenting members in bulk, so the single-user target is off while the ad is on. */
   advertisement: boolean;
 }
 
@@ -214,7 +214,7 @@ export function PushCampaignAudienceFields({ form, onChange, disabled, advertise
       <SegmentedChoice
         label="누구에게"
         value={form.target}
-        options={TARGET_OPTIONS.map((option) => ({ ...option, disabled: advertisement && option.value !== 'broadcast' }))}
+        options={TARGET_OPTIONS.map((option) => ({ ...option, disabled: advertisement && option.value === 'user' }))}
         onChange={(target) => onChange({ target })}
         disabled={disabled}
       />

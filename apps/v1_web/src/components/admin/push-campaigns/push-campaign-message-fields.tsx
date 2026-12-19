@@ -51,8 +51,8 @@ export function PushCampaignMessageFields({ form, errors, onChange, disabled, no
   const nightDefers = !form.isAdvertisement && !form.urgent && form.timing === 'asap' && isKstQuietHour(now);
 
   function toggleAdvertisement(isAdvertisement: boolean) {
-    // Ads are bulk-only, never urgent, and go to the whole consenting audience.
-    onChange(isAdvertisement ? { isAdvertisement, target: 'broadcast', user: null, competition: null, urgent: false, urgentReason: '' } : { isAdvertisement });
+    // Ads are bulk-only and never urgent; a competition target stays as picked.
+    onChange(isAdvertisement ? { isAdvertisement, ...(form.target === 'user' ? { target: 'broadcast', user: null } : {}), urgent: false, urgentReason: '' } : { isAdvertisement });
   }
 
   return (

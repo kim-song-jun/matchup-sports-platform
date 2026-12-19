@@ -108,35 +108,40 @@ describe('write payload', () => {
 
 describe('form validation', () => {
   it('passes a complete form', () => {
-    expect(validateCampaignForm(form(), NOON)).toEqual({});
+    expect(validateCampaignForm(form(), NOON, 'send')).toEqual({});
   });
 
   it('asks for a title, a recipient and an urgent reason', () => {
-    expect(validateCampaignForm(form({ title: '  ' }), NOON).title).toBeDefined();
-    expect(validateCampaignForm(form({ target: 'user' }), NOON).recipient).toBeDefined();
-    expect(validateCampaignForm(form({ target: 'competition' }), NOON).recipient).toBeDefined();
-    expect(validateCampaignForm(form({ urgent: true, urgentReason: ' ' }), NOON).urgentReason).toBeDefined();
-    expect(validateCampaignForm(form({ urgent: true, urgentReason: '변경' }), NOON).urgentReason).toBeUndefined();
+    expect(validateCampaignForm(form({ title: '  ' }), NOON, 'send').title).toBeDefined();
+    expect(validateCampaignForm(form({ target: 'user' }), NOON, 'send').recipient).toBeDefined();
+    expect(validateCampaignForm(form({ target: 'competition' }), NOON, 'send').recipient).toBeDefined();
+    expect(validateCampaignForm(form({ urgent: true, urgentReason: ' ' }), NOON, 'send').urgentReason).toBeDefined();
+    expect(validateCampaignForm(form({ urgent: true, urgentReason: '변경' }), NOON, 'send').urgentReason).toBeUndefined();
   });
 
   it('rejects a schedule that is in the past or inside quiet hours, accepts a daytime future one', () => {
-    const check = (local: string) => validateCampaignForm(form({ timing: 'scheduled', scheduledAtLocal: local }), NOON).schedule;
+    const check = (local: string) => validateCampaignForm(form({ timing: 'scheduled', scheduledAtLocal: local }), NOON, 'send').schedule;
     expect(check('2026-12-19T09:00')).toMatch(/지났/);
     expect(check('2026-12-20T22:00')).toMatch(/9시~21시/);
     expect(check('')).toBeDefined();
     expect(check('2026-12-20T10:00')).toBeUndefined();
   });
 
-  it('blocks an ad that would go out at night, but lets the same ad be scheduled for the day', () => {
-    expect(validateCampaignForm(form({ isAdvertisement: true }), MIDNIGHT).schedule).toMatch(/광고/);
-    expect(validateCampaignForm(form({ isAdvertisement: true }), NOON).schedule).toBeUndefined();
-    expect(validateCampaignForm(form({ isAdvertisement: true, timing: 'scheduled', scheduledAtLocal: '2026-12-20T10:00' }), MIDNIGHT).schedule).toBeUndefined();
+  it('blocks sending an ad at night, but lets the same ad be saved, test-sent, or scheduled for the day', () => {
+    expect(validateCampaignForm(form({ isAdvertisement: true }), MIDNIGHT, 'send').schedule).toMatch(/광고/);
+    expect(validateCampaignForm(form({ isAdvertisement: true }), MIDNIGHT, 'save').schedule).toBeUndefined();
+    expect(validateCampaignForm(form({ isAdvertisement: true }), NOON, 'send').schedule).toBeUndefined();
+    expect(validateCampaignForm(form({ isAdvertisement: true, timing: 'scheduled', scheduledAtLocal: '2026-12-20T10:00' }), MIDNIGHT, 'send').schedule).toBeUndefined();
+  });
+
+  it('keeps the other rules on a save: a past schedule still cannot be written', () => {
+    expect(validateCampaignForm(form({ timing: 'scheduled', scheduledAtLocal: '2026-12-19T09:00' }), NOON, 'save').schedule).toMatch(/지났/);
   });
 
   it('requires an in-app event page for an ad link only', () => {
-    expect(validateCampaignForm(form({ isAdvertisement: true, deepLink: '/tournaments/123' }), NOON).deepLink).toBeDefined();
-    expect(validateCampaignForm(form({ isAdvertisement: true, deepLink: '/events' }), NOON).deepLink).toBeUndefined();
-    expect(validateCampaignForm(form({ deepLink: '/tournaments/123' }), NOON).deepLink).toBeUndefined();
+    expect(validateCampaignForm(form({ isAdvertisement: true, deepLink: '/tournaments/123' }), NOON, 'send').deepLink).toBeDefined();
+    expect(validateCampaignForm(form({ isAdvertisement: true, deepLink: '/events' }), NOON, 'send').deepLink).toBeUndefined();
+    expect(validateCampaignForm(form({ deepLink: '/tournaments/123' }), NOON, 'send').deepLink).toBeUndefined();
   });
 });
 

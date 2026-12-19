@@ -65,12 +65,24 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
   const [error, setError] = useState<string | null>(null);
   const [late, setLate] = useState<{ scheduledAt: string | null } | null>(null);
   const [testResult, setTestResult] = useState<PushCampaignTestSendResult['push'] | null>(null);
+  const [recounting, setRecounting] = useState(false);
 
   function close() {
     setPending(null);
     setLate(null);
     setReason('');
     setError(null);
+  }
+
+  /** The approver confirms against a count taken now, so the dialog opens only once a fresh count is in. */
+  async function openApprove() {
+    setError(null);
+    setRecounting(true);
+    const recount = await audience.refetch();
+    setRecounting(false);
+    // A failed refetch keeps the previous count in `data`, so the status is what says the count is fresh.
+    if (!recount.isError && recount.data) setPending('approve');
+    else setError(extractErrorMessage(recount.error, '받는 사람 수를 다시 세지 못했어요. 잠시 뒤 다시 시도해 주세요.'));
   }
 
   /** Runs one write; a failure keeps the dialog open with the server's words so the operator can retry or back out. */
@@ -116,7 +128,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
   const { viewer } = detail;
   const people = [detail.createdBy && `작성 ${detail.createdBy.name ?? '운영자'}`, detail.approvedBy && `승인 ${detail.approvedBy.name ?? '운영자'}`].filter(Boolean);
   const expected = audience.data
-    ? `${audience.data.recipients.toLocaleString()}명 (방금 다시 셌어요)`
+    ? `${audience.data.recipients.toLocaleString()}명`
     : detail.estimatedRecipients === null ? null : `${detail.estimatedRecipients.toLocaleString()}명`;
 
   return (
@@ -187,9 +199,9 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
         {error && !pending && !late && <p role="alert" className="rounded-xl bg-[var(--red50)] px-3 py-2.5 text-[length:var(--font-size-label)] text-[var(--red700)]">{error}</p>}
 
         <div className="flex flex-col gap-2 pb-2">
-          {viewer.canApprove && (
-            <AdminButton variant="primary" disabled={busy} onClick={() => setPending('approve')} icon={<Check size={16} aria-hidden="true" />} className="w-full">
-              승인하고 보내기
+          {approvable && (
+            <AdminButton variant="primary" disabled={busy || recounting} onClick={() => void openApprove()} icon={<Check size={16} aria-hidden="true" />} className="w-full">
+              {recounting ? '받는 사람 수를 세는 중…' : '승인하고 보내기'}
             </AdminButton>
           )}
           {viewer.canSubmit && (
@@ -223,7 +235,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
         open={pending === 'approve'}
         title="승인하고 보낼까요?"
         message={sendPlanText(detail, now)}
-        details={<p className="tm-text-label">{expected ? `예상 ${expected}` : '예상 인원을 세는 중이에요…'}</p>}
+        details={<p className="tm-text-label">{audience.data ? `예상 ${audience.data.recipients.toLocaleString()}명 (방금 다시 셌어요)` : '예상 인원을 세는 중이에요…'}</p>}
         confirmLabel="승인하고 보내기"
         busy={approve.isPending}
         error={error}
@@ -251,7 +263,7 @@ export function PushCampaignDetailPanel({ id, now, names, onClose, onEdit, onToa
         tone="danger"
         busy={cancel.isPending}
         error={error}
-        onConfirm={() => void attempt(async () => { await cancel.mutateAsync(id); return '발송을 취소했어요.'; }, '취소하지 못했어요.')}
+        onConfirm={() => void attempt(async () => { await cancel.mutateAsync({ id, expectedVersion: detail.version }); return '발송을 취소했어요.'; }, '취소하지 못했어요.')}
         onCancel={close}
       />
       <ConfirmModal

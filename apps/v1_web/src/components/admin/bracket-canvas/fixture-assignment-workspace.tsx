@@ -318,7 +318,7 @@ export function FixtureAssignmentWorkspace({ tournamentId, canWrite, canManageFi
         return result.data;
       }} save={edit => edit.sources ? setSources.mutateAsync({ fixtureId: edit.fixtureId, ...edit.sources }) : update.mutateAsync({ fixtureId: edit.fixtureId, ...edit.patch })} />}
     <div className={mode && wide ? 'grid min-w-0 grid-cols-[minmax(0,1fr)_360px] items-start gap-4' : 'min-w-0'}>
-      <div className="min-w-0">{children}</div>
+      <div className="flex min-w-0 flex-col gap-4">{children}</div>
       {mode && wide ? <aside id={`${id}-panel`} className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card-surface)]">{panel}</aside> : null}
     </div>
     {!wide ? (

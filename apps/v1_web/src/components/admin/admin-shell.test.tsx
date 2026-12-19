@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminShell } from './admin-shell';
 import { AdminDialog } from './admin-dialog';
+import { ConfirmModal } from '@/components/v1-ui/confirm-modal';
 import { AdminTabNav } from '@/components/admin/admin-tab-nav';
 import { TAB_CONTAINER_SELECTOR, TAB_LINK_SELECTOR } from '@/components/v1-ui/navigation-tab-selectors';
 
@@ -295,6 +296,16 @@ describe('AdminShell 가 하위 탭 줄에 내려 주는 고정 기준', () => {
     const dialog = screen.getByRole('dialog', { name: '포털 확인' });
     expect(dialog.closest('.tm-admin-shell')).toBeNull();
     expect(dialog.parentElement).toHaveClass('tm-admin-scope');
+  });
+
+  it('셸 안의 공용 확인 모달도 어드민 크기 범위를 받고, 셸 밖의 같은 모달은 받지 않는다', () => {
+    const confirm = <ConfirmModal open title="삭제할까요?" message="되돌릴 수 없어요." onConfirm={() => {}} onCancel={() => {}} />;
+    const { unmount } = render(<AdminShell>{confirm}</AdminShell>);
+    expect(screen.getByRole('dialog', { name: '삭제할까요?' }).parentElement).toHaveClass('tm-admin-scope');
+    unmount();
+
+    render(confirm);
+    expect(screen.getByRole('dialog', { name: '삭제할까요?' }).parentElement).not.toHaveClass('tm-admin-scope');
   });
 
   it('/admin/reports/teams 경로에서는 섹션 라벨이 "신고 누적 팀"으로 표시된다', () => {

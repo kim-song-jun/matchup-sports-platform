@@ -6,6 +6,8 @@
  *
  * `--font-size-caption`, `--font-size-label` and `--font-size-micro` stay global: they are the
  * readability floor. `--font-size-input` stays 16px so iOS does not zoom on focus.
+ * Because of that floor, `--font-size-body-sm` (13px) equals `--font-size-label` (13px) here — the
+ * one intentional tie in the admin scale (DESIGN.md "Admin density"); weight tells them apart.
  */
 .tm-admin-shell,
 .tm-admin-scope {
@@ -21,6 +23,9 @@
   --admin-control-h: 36px;
   /* Text fields and selects have no pseudo-element target, so touch keeps the full 44px. */
   --admin-field-h: 36px;
+  /* Gap under AdminPageHeader (and its skeleton). Components fall back to the global 1.25rem / 1.5rem. */
+  --admin-header-mb: 1rem;
+  --admin-header-mb-md: 1.25rem;
 }
 
 @media (pointer: coarse) {

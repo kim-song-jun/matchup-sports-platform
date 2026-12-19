@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useModalA11y } from '../v1-ui/use-modal-a11y';
 import { useScrollEdges } from '../v1-ui/use-scroll-edges';
-import { useAdminScopeClass } from './admin-scope';
+import { useOverlayScopeClass } from '../v1-ui/overlay-scope';
 
 export type AdminDialogSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -59,7 +59,7 @@ export function AdminDialog({
   const titleId = useId();
   const subtitleId = useId();
   const { ref: bodyRef, scrolled } = useScrollEdges<HTMLDivElement>();
-  const scopeClass = useAdminScopeClass();
+  const scopeClass = useOverlayScopeClass();
 
   const requestClose = () => {
     if (pending) return;

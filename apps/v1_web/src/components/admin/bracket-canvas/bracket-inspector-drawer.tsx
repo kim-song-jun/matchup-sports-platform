@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
-import { useAdminScopeClass } from '../admin-scope';
+import { useOverlayScopeClass } from '@/components/v1-ui/overlay-scope';
 
 export interface BracketInspectorDrawerProps {
   open: boolean;
@@ -25,7 +25,7 @@ export function BracketInspectorDrawer({
   pending = false,
   children,
 }: BracketInspectorDrawerProps) {
-  const scopeClass = useAdminScopeClass();
+  const scopeClass = useOverlayScopeClass();
   const { dialogRef, onBackdropClick } = useModalA11y<HTMLElement, HTMLDivElement>({
     open,
     onClose,

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminDialog } from './admin-dialog';
-import { AdminScopeContext } from './admin-scope';
+import { OverlayScopeContext } from '../v1-ui/overlay-scope';
 
 describe('AdminDialog', () => {
   afterEach(() => {
@@ -28,9 +28,9 @@ describe('AdminDialog', () => {
 
   it('어드민 셸 아래에서 열면 포털 바깥에서도 어드민 크기 범위를 쓰고, 셸 밖에서는 쓰지 않는다', () => {
     const { rerender } = render(
-      <AdminScopeContext.Provider value>
+      <OverlayScopeContext.Provider value="tm-admin-scope">
         <AdminDialog open title="범위 확인" onClose={vi.fn()}>내용</AdminDialog>
-      </AdminScopeContext.Provider>,
+      </OverlayScopeContext.Provider>,
     );
     expect(screen.getByRole('dialog', { name: '범위 확인' }).parentElement).toHaveClass('tm-admin-scope');
 

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useAdminPushHistoryDetail } from '@/hooks/use-admin-push-history';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
-import { useAdminScopeClass } from './admin-scope';
+import { useOverlayScopeClass } from '@/components/v1-ui/overlay-scope';
 import { SectionTitle } from '@/components/v1-ui/primitives';
 import { formatAdminDateTime } from '@/lib/date-utils';
 import { extractErrorMessage } from '@/lib/error-message';
@@ -32,7 +32,7 @@ function ChannelResult({ label, value }: { label: string; value: AdminPushDelive
 
 export function PushHistoryDetail({ id, open, onClose }: { id: string | null; open: boolean; onClose: () => void }) {
   const query = useAdminPushHistoryDetail(id);
-  const scopeClass = useAdminScopeClass();
+  const scopeClass = useOverlayScopeClass();
   const { dialogRef, initialFocusRef, onBackdropClick, mounted, closing } = useModalA11y<HTMLButtonElement>({ open, onClose });
   if (!mounted) return null;
   const item = query.data;

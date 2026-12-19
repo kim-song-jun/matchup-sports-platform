@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { lockBodyScroll } from '@/lib/body-scroll-lock';
 import './admin-density.css';
-import { AdminScopeContext } from './admin-scope';
+import { OverlayScopeContext } from '@/components/v1-ui/overlay-scope';
 
 // ── Nav items (reviews/notifications removed per task-97 IA) ───────────────
 interface NavItem {
@@ -493,9 +493,9 @@ const SIDEBAR_COLLAPSED_STORAGE_KEY = 'teameet.admin.sidebarCollapsed';
 // ── Shell ─────────────────────────────────────────────────────────────────
 export function AdminShell(props: AdminShellProps) {
   return (
-    <AdminScopeContext.Provider value>
+    <OverlayScopeContext.Provider value="tm-admin-scope">
       <AdminShellFrame {...props} />
-    </AdminScopeContext.Provider>
+    </OverlayScopeContext.Provider>
   );
 }
 

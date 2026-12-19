@@ -39,8 +39,11 @@ VALUES ('a1200000-0000-4000-8000-000000000004', 'a1100000-0000-4000-8000-0000000
 문의 및 신고 처리 시:
 이름, 연락처, 이메일, 문의 내용, 신고 내용, 첨부 자료
 
+광고성 정보 수신 동의(선택) 시:
+동의 여부, 동의 일시, 동의 방법(회원가입 화면 또는 알림 설정)
+
 서비스 이용 과정에서 자동 생성되는 정보:
-접속 IP, 쿠키, 서비스 이용 기록, 접속 로그(접속 시각, 요청한 주소, 이전에 보던 주소 포함), 기기 정보, 브라우저 정보, 운영체제 정보, 불량 이용 기록
+접속 IP, 쿠키, 서비스 이용 기록, 푸시 알림 열람 기록(열람 일시), 일별 활동 기록(서비스를 이용한 날짜), 접속 로그(접속 시각, 요청한 주소, 이전에 보던 주소 포함), 기기 정보, 브라우저 정보, 운영체제 정보, 불량 이용 기록
 
 부정 이용 방지를 위해 자동 생성되는 정보:
 휴대전화 인증번호 발송 횟수, 로그인 시도 결과. 인증번호를 받는 휴대전화번호, 로그인에 입력한 이메일, 접속 IP는 회사만 아는 비밀값을 섞어 원래 값으로 되돌릴 수 없는 값(해시)으로 바꾸어 기록합니다.
@@ -81,6 +84,9 @@ VALUES ('a1200000-0000-4000-8000-000000000004', 'a1100000-0000-4000-8000-0000000
 웹 방화벽이 차단하거나 점검 대상으로 표시한 요청의 기록:
 기록한 날부터 30일
 
+접속·이용 기록(일별 활동 기록):
+기록한 날부터 90일이 지나면 파기합니다. 날짜별 합계 숫자는 개인을 알아볼 수 없어 계속 보관합니다.
+
 4. 만 14세 미만 아동의 개인정보 처리
 
 회사는 원칙적으로 만 14세 미만 아동의 회원가입 및 서비스 이용을 허용하지 않습니다.
@@ -98,7 +104,10 @@ VALUES ('a1200000-0000-4000-8000-000000000004', 'a1100000-0000-4000-8000-0000000
 회사는 원활한 서비스 제공을 위해 다음과 같이 개인정보 처리업무를 위탁하고 있습니다.
 
 솔라피 주식회사(SOLAPI):
-휴대전화 인증번호 문자 발송
+휴대전화 인증번호 문자 발송, 카카오 알림톡 발송(휴대전화번호, 경기 안내 내용)
+
+주식회사 카카오:
+카카오 알림톡 전달(휴대전화번호, 경기 안내 내용)
 
 Amazon Web Services Korea LLC:
 서버·데이터베이스 운영과 접속 기록·백업 보관(서울 리전), 인증 메일 발송(Amazon SES), 서비스 접속 전달(Amazon CloudFront), 웹 방화벽 운영(AWS WAF)
@@ -129,6 +138,8 @@ Slack Technologies, LLC:
 이용자는 언제든지 개인정보 열람, 정정, 삭제, 처리정지, 동의 철회, 회원 탈퇴를 요청할 수 있습니다.
 
 회사는 이용자의 요청을 확인한 후 관련 법령에 따라 지체 없이 조치합니다.
+
+이벤트, 대회, 제휴 혜택 안내와 같은 광고성 정보의 수신 동의는 선택이며, 동의하지 않아도 서비스를 이용할 수 있습니다. 동의는 회원가입 화면 또는 내 정보 > 알림 설정에서 할 수 있고, 철회는 내 정보 > 알림 설정에서 언제든 할 수 있습니다. 회사는 동의한 이용자에게 2년마다 수신 동의 여부를 다시 알립니다.
 
 9. 개인정보의 안전성 확보조치
 
@@ -204,7 +215,7 @@ Apple 로그인으로 가입하거나 연결하면 Apple로부터 서비스 회�
 회사는 서비스 제공을 위해 다음과 같이 개인정보를 국외로 이전합니다. 이전은 서비스를 이용할 때 네트워크를 통해 수시로 이루어집니다.
 
 Google LLC(미국, 개인정보 문의: https://policies.google.com/privacy):
-서비스 이용 통계 분석(Google Analytics) — 쿠키 식별값, 방문한 화면 주소, 서비스 이용 기록, 기기·브라우저 정보, 접속 IP. 보유 기간: 이벤트 데이터 2개월, 사용자 데이터 14개월(새 이용 기록이 생기면 그때부터 다시 계산)
+서비스 이용 통계 분석(Google Analytics) — 쿠키 식별값, 회원 식별값(가명 처리된 번호), 방문한 화면 주소, 서비스 이용 기록, 기기·브라우저 정보, 접속 IP. 보유 기간: 이벤트 데이터 2개월, 사용자 데이터 14개월(새 이용 기록이 생기면 그때부터 다시 계산)
 Android 앱 알림 전송(Firebase Cloud Messaging) — 앱 설치 식별자, FCM 토큰, 기기 정보, 알림 내용. 보유 기간: 알림 동의 철회 또는 회원 탈퇴 시까지
 
 Apple Inc.(미국, 개인정보 문의: https://www.apple.com/legal/privacy/contact/):
@@ -223,8 +234,8 @@ Amazon Web Services Korea LLC(개인정보 문의: https://aws.amazon.com/privac
 
 이 개인정보처리방침은 2026년 12월 8일부터 적용됩니다. 처리하는 개인정보의 항목이나 처리 목적처럼 이용자의 권리에 중요한 영향을 주는 내용이 바뀌면 시행 전 또는 시행과 동시에 바뀌기 전과 후를 비교해 서비스 공지로 안내합니다. 이전 개인정보처리방침은 고객센터에 요청하면 확인할 수 있습니다.
 
-최종 변경일: 2026년 12월 8일', 'ce00175db307e5a20bb5a74039d3b2096cc701775468584e0ada133fe51b1a1f', '부정 이용 방지 처리 목적, 인증번호 발송 횟수·로그인 시도 기록(해시) 30일, 서비스 접속 기록 90일, 웹 방화벽 기록 30일(미국 리전) 보관 추가', false, 'published'::"V1TermsDocumentStatus", ('2026-12-07T15:00:00.000Z'::timestamptz AT TIME ZONE 'UTC'), (CURRENT_TIMESTAMP AT TIME ZONE 'UTC'), 'a1190000-0000-4000-8000-000000000004', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+최종 변경일: 2026년 12월 8일', '4b46a4a09009647ac6f042e9c7dacc0bfa60ed0d04e1bd57c5fac62018c77f12', '부정 이용 방지 처리 목적, 인증번호 발송 횟수·로그인 시도 기록(해시) 30일, 서비스 접속 기록 90일, 웹 방화벽 기록 30일(미국 리전) 보관 추가, 알림·CRM 반영: 통계 분석(GA)에 회원 식별값(가명 처리된 번호), 카카오 알림톡 발송 위탁(솔라피·카카오), 광고성 정보 수신 동의(선택), 일별 활동 기록 90일, 푸시 알림 열람 기록 추가', false, 'published'::"V1TermsDocumentStatus", ('2026-12-07T15:00:00.000Z'::timestamptz AT TIME ZONE 'UTC'), (CURRENT_TIMESTAMP AT TIME ZONE 'UTC'), 'a1190000-0000-4000-8000-000000000004', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 ON CONFLICT ("policy_id", "version") DO NOTHING;
 DO $privacy_v19_guard$ BEGIN
- IF NOT EXISTS (SELECT 1 FROM "v1_managed_terms_documents" WHERE "id" = 'a1200000-0000-4000-8000-000000000004' AND "policy_id" = 'a1100000-0000-4000-8000-000000000004' AND "version" = 'v1.9' AND "title" = '개인정보처리방침' AND "subtitle" = '회원가입 및 서비스 이용에 필요한 개인정보 수집·이용 동의예요.' AND "change_summary" = '부정 이용 방지 처리 목적, 인증번호 발송 횟수·로그인 시도 기록(해시) 30일, 서비스 접속 기록 90일, 웹 방화벽 기록 30일(미국 리전) 보관 추가' AND "content_hash" = 'ce00175db307e5a20bb5a74039d3b2096cc701775468584e0ada133fe51b1a1f' AND md5("content") = '24ce5e2ce16d3434e72627dd7cf59a68' AND "requires_reconsent" = false AND "status" = 'published' AND "effective_at" = ('2026-12-07T15:00:00.000Z'::timestamptz AT TIME ZONE 'UTC') AND "published_at" IS NOT NULL AND "supersedes_document_id" = 'a1190000-0000-4000-8000-000000000004') THEN RAISE EXCEPTION 'Privacy v1.9 canonical document conflict' USING ERRCODE = '23514'; END IF;
+ IF NOT EXISTS (SELECT 1 FROM "v1_managed_terms_documents" WHERE "id" = 'a1200000-0000-4000-8000-000000000004' AND "policy_id" = 'a1100000-0000-4000-8000-000000000004' AND "version" = 'v1.9' AND "title" = '개인정보처리방침' AND "subtitle" = '회원가입 및 서비스 이용에 필요한 개인정보 수집·이용 동의예요.' AND "change_summary" = '부정 이용 방지 처리 목적, 인증번호 발송 횟수·로그인 시도 기록(해시) 30일, 서비스 접속 기록 90일, 웹 방화벽 기록 30일(미국 리전) 보관 추가, 알림·CRM 반영: 통계 분석(GA)에 회원 식별값(가명 처리된 번호), 카카오 알림톡 발송 위탁(솔라피·카카오), 광고성 정보 수신 동의(선택), 일별 활동 기록 90일, 푸시 알림 열람 기록 추가' AND "content_hash" = '4b46a4a09009647ac6f042e9c7dacc0bfa60ed0d04e1bd57c5fac62018c77f12' AND md5("content") = '33758b756af71903b4bfa2854b67fdf6' AND "requires_reconsent" = false AND "status" = 'published' AND "effective_at" = ('2026-12-07T15:00:00.000Z'::timestamptz AT TIME ZONE 'UTC') AND "published_at" IS NOT NULL AND "supersedes_document_id" = 'a1190000-0000-4000-8000-000000000004') THEN RAISE EXCEPTION 'Privacy v1.9 canonical document conflict' USING ERRCODE = '23514'; END IF;
 END $privacy_v19_guard$;

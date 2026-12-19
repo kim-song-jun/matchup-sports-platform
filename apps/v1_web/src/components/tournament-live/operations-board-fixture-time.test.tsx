@@ -214,14 +214,15 @@ describe('「⋯」를 누구에게 보이나', () => {
   ])('%s → 항목 %s (시간·구장 저장 권한과 같다)', async (role, shown) => {
     renderBoard(role);
     await screen.findByRole('article', { name: '홈1 vs 원정1' });
-    expect(screen.queryAllByRole('button', { name: /더보기$/ })).toHaveLength(shown ? rows.length : 0);
+    // 카드의 「<경기명> 더보기」만 센다 — 머리의 「설정·더보기」는 글자 사이에 공백이 없다.
+    expect(screen.queryAllByRole('button', { name: / 더보기$/ })).toHaveLength(shown ? rows.length : 0);
   });
 
   it('정규 리그 보드에는 없다 — 리그 시간은 리그 일정 화면에서 바꾼다', async () => {
     kind = 'regular_league';
     renderBoard();
     await screen.findByRole('article', { name: '홈1 vs 원정1' });
-    expect(screen.queryAllByRole('button', { name: /더보기$/ })).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: / 더보기$/ })).toHaveLength(0);
   });
 });
 

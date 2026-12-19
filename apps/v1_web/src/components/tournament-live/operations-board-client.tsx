@@ -6,13 +6,14 @@ import { Calendar, ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TriangleA
 import { ScopedLink as Link } from '@/components/providers/navigation-scope';
 import { AdminEmpty } from '@/components/admin/admin-empty';
 import { AdminButton, AdminLinkButton } from '@/components/admin/admin-button';
+import { AdminPageActions } from '@/components/admin/admin-page-actions';
 import { AdminListSkeleton } from '@/components/admin/admin-skeleton';
 import { AdminToasts, useAdminToast } from '@/components/admin/admin-toast';
 import { buildLeagueFixtureTitles } from '@/components/tournament-result-review/fixture-label';
 import { OpsPageHeader } from '@/components/tournament-ops/ops-page-header';
 import { canAssignOperations, useTournamentOpsRole } from '@/components/tournament-ops/role-context';
 import { ErrorState } from '@/components/v1-ui/primitives';
-import { ScoreboardEntryButton } from '@/components/scoreboard/scoreboard-entry';
+import { ScoreboardEntryButton, ScoreboardEntrySheet } from '@/components/scoreboard/scoreboard-entry';
 import { useConfirm } from '@/components/v1-ui/confirm-modal';
 import { SegmentedTabs } from '@/components/v1-ui/segmented-tabs';
 import {
@@ -34,7 +35,8 @@ import type { V1TournamentOperationsBoardItem } from '@/types/api';
 import { BoardCardView } from './board-card';
 import { FieldChips } from './field-chips';
 import { MatchInfoSheet } from './match-info-sheet';
-import { OperationsBoardPhoneHeader, type ParticipantView } from './operations-board-phone-header';
+import { buildOperationsBoardItems, type ParticipantView } from './operations-board-actions';
+import { OperationsBoardPhoneHeader } from './operations-board-phone-header';
 import { OperationsListView } from './operations-list-view';
 import { OperationsPhoneList } from './operations-phone-list';
 import { OperationsTimeline } from './operations-timeline';
@@ -116,6 +118,7 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const [infoFixtureId, setInfoFixtureId] = useState<string | null>(null);
   const [timeFixtureId, setTimeFixtureId] = useState<string | null>(null);
   const [slotTarget, setSlotTarget] = useState<CalendarSlotTarget | null>(null);
+  const [scoreboardOpen, setScoreboardOpen] = useState(false);
   const { toasts, showToast, dismiss } = useAdminToast();
   const { confirm, ConfirmModal } = useConfirm();
   const updateTournamentFixture = useV1UpdateFixture(tournamentId);
@@ -339,61 +342,63 @@ export function OperationsBoardClient({ tournamentId }: Props) {
   const headerTitle = `${tournament.data?.title ?? '대회 운영'}${eyebrowDay}`;
   const stats = `끝남 ${endedCount} · 진행 중 ${liveCount} · 남은 경기 ${remainingCount}`;
   const caption = `${updatedLabel} 기준 · ${refreshStalled ? '새로 고치지 못했어요' : '15초마다 새로 고쳐요'}`;
+  const hasPublicLink = publicView !== null && 'href' in publicView;
+  const blockedReason = publicView !== null && 'blockedReason' in publicView ? publicView.blockedReason : null;
+  const actions = (
+    <AdminPageActions
+      items={buildOperationsBoardItems({
+        expanded: isMdUp,
+        publicView,
+        canManageStaff: canAssignOperations(role),
+        staffHref: `${liveBase}/staff`,
+        isRefreshing,
+        onOpenScoreboard: () => setScoreboardOpen(true),
+        onRefresh: refresh,
+      })}
+      expanded={
+        <>
+          <AdminButton
+            variant="secondary"
+            size="sm"
+            onClick={refresh}
+            disabled={isRefreshing}
+            icon={<RefreshCw size={14} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />}
+          >
+            새로고침
+          </AdminButton>
+          {publicView === null ? null : hasPublicLink ? (
+            <>
+              <ScoreboardEntryButton
+                tournamentId={tournamentId}
+                defaultField={scoreboardDefaultField}
+                className={CONTROL_BUTTON}
+              />
+              <AdminLinkButton
+                href={publicView.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                variant="secondary"
+                size="sm"
+              >
+                참가자 화면 보기
+                <ExternalLink size={14} aria-hidden="true" />
+                <span className="sr-only">(새 탭에서 열려요)</span>
+              </AdminLinkButton>
+            </>
+          ) : (
+            <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{blockedReason}</p>
+          )}
+        </>
+      }
+    />
+  );
 
   return (
     <div className="tm-content-enter flex flex-col gap-3">
       {isMdUp ? (
-        <OpsPageHeader
-          tournamentTitle={headerTitle}
-          title="운영 보드"
-          description={`${stats} · ${caption}`}
-          action={
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-              <AdminButton
-                variant="secondary"
-                size="sm"
-                onClick={refresh}
-                disabled={isRefreshing}
-                icon={<RefreshCw size={14} aria-hidden="true" className={isRefreshing ? 'animate-spin' : ''} />}
-              >
-                새로고침
-              </AdminButton>
-              {publicView === null ? null : 'href' in publicView ? (
-                <>
-                  <ScoreboardEntryButton
-                    tournamentId={tournamentId}
-                    defaultField={scoreboardDefaultField}
-                    className={CONTROL_BUTTON}
-                  />
-                  <AdminLinkButton
-                    href={publicView.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    variant="secondary"
-                    size="sm"
-                  >
-                    참가자 화면 보기
-                    <ExternalLink size={14} aria-hidden="true" />
-                    <span className="sr-only">(새 탭에서 열려요)</span>
-                  </AdminLinkButton>
-                </>
-              ) : (
-                <p className="text-[length:var(--font-size-label)] text-[var(--text-body)]">{publicView.blockedReason}</p>
-              )}
-            </div>
-          }
-        />
+        <OpsPageHeader tournamentTitle={headerTitle} title="운영 보드" description={`${stats} · ${caption}`} action={actions} />
       ) : (
-        <OperationsBoardPhoneHeader
-          title={headerTitle}
-          stats={stats}
-          caption={caption}
-          publicView={publicView}
-          scoreboardTournamentId={publicView !== null && 'href' in publicView ? tournamentId : null}
-          scoreboardDefaultField={scoreboardDefaultField}
-          isRefreshing={isRefreshing}
-          onRefresh={refresh}
-        />
+        <OperationsBoardPhoneHeader title={headerTitle} stats={stats} caption={caption} blockedReason={blockedReason} actions={actions} />
       )}
 
       {refreshStalled ? (
@@ -711,6 +716,9 @@ export function OperationsBoardClient({ tournamentId }: Props) {
       />
       {ConfirmModal}
       <AdminToasts toasts={toasts} onDismiss={dismiss} />
+      {scoreboardOpen ? (
+        <ScoreboardEntrySheet tournamentId={tournamentId} defaultField={scoreboardDefaultField} onClose={() => setScoreboardOpen(false)} />
+      ) : null}
     </div>
   );
 }

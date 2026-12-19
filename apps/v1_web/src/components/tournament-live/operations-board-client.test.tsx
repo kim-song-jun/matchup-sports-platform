@@ -179,6 +179,21 @@ function renderBoard(role: V1TournamentStaffRole = 'PLATFORM_OPS', access: Publi
   );
 }
 
+/** 폰은 「설정」 시트, 넓은 화면은 「설정·더보기」 팝오버를 연다. */
+async function openHeaderPanel(user: ReturnType<typeof userEvent.setup>, phone: boolean) {
+  await user.click(await screen.findByRole('button', { name: phone ? '설정' : '설정·더보기' }));
+  return within(await screen.findByRole(phone ? 'dialog' : 'menu', { name: '설정·더보기' }));
+}
+
+/** 머리의 새로고침을 누른다 — 넓은 화면은 머리 버튼, 폰은 「설정」 시트의 같은 이름 행. */
+async function pressHeaderRefresh(user: ReturnType<typeof userEvent.setup>, phone: boolean) {
+  if (!phone) {
+    await user.click(screen.getByRole('button', { name: '새로고침' }));
+    return;
+  }
+  await user.click((await openHeaderPanel(user, true)).getByRole('button', { name: /^새로고침/ }));
+}
+
 describe('OperationsBoardClient — 데스크톱', () => {
   it('구장 열 머리와 시간 판을 그리고, 시간 미정 경기는 판 아래 묶음에 둔다', async () => {
     renderBoard();
@@ -289,6 +304,30 @@ function withFields(count: number, extra: V1TournamentOperationsBoardItem[]) {
   scenario.staff = [];
   scenario.fixtures = items.map((item) => ({ id: item.fixtureId, homeTeamName: `홈${item.fixtureNumber}`, awayTeamName: `원정${item.fixtureNumber}`, homeSlotLabel: null, awaySlotLabel: null }));
 }
+
+describe('OperationsBoardClient — 데스크톱 머리 버튼과 ⋯', () => {
+  it('새로고침·전체 화면 보기·참가자 화면 보기는 머리에 펼쳐 두고, ⋯ 에는 스태프·구장만 있다', async () => {
+    const user = userEvent.setup();
+    renderBoard('PLATFORM_OPS');
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+    expect(await screen.findByRole('link', { name: /참가자 화면 보기/ })).toHaveAttribute('href', '/tournaments/t-1');
+    expect(screen.getByRole('button', { name: '새로고침' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '전체 화면 보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '설정' })).not.toBeInTheDocument();
+
+    const menu = await openHeaderPanel(user, false);
+
+    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['스태프·구장구장 담당자를 정해요.']);
+  });
+
+  it('스태프를 정할 수 없는 역할은 ⋯ 자체가 없다 — 비어 있는 메뉴를 열게 하지 않는다', async () => {
+    renderBoard('FIELD_OPERATOR');
+    await screen.findByRole('columnheader', { name: /구장 1/ });
+
+    expect(screen.queryByRole('button', { name: '설정·더보기' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '새로고침' })).toBeInTheDocument();
+  });
+});
 
 describe('OperationsBoardClient — 구장 미정과 칩 모드', () => {
   const unassigned = () => fx(9, null, kst(D20, '10:00'), { warnings: ['MISSING_SCORER'] });
@@ -581,32 +620,84 @@ describe('OperationsBoardClient — 폰', () => {
     expect(screen.getByText('10:15 기준 · 15초마다 새로 고쳐요')).toBeInTheDocument();
   });
 
-  it('폰의 새로고침은 글자 없는 44×44 아이콘 버튼이고 누르면 운영 보드를 다시 읽는다', async () => {
+  it('머리에는 「설정」 하나만 있고 참가자 화면·전체 화면·새로고침 버튼은 화면에 없다', async () => {
+    restoreViewport();
+    restoreViewport = installViewport(390);
+    renderBoard();
+    await screen.findByRole('article', { name: '홈2 vs 원정2' });
+
+    expect(screen.getAllByRole('button', { name: '설정' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: '새로고침' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '전체 화면 보기' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
+    // 보드 자체의 조작(구장 칩 등)은 머리 정리와 무관하게 그대로 있다.
+    expect(screen.getByRole('group', { name: '구장 고르기' })).toBeInTheDocument();
+  });
+
+  it('「설정」 시트는 화면 보기 · 보드 · 운영 묶음 순서로 네 가지를 준다', async () => {
+    restoreViewport();
+    restoreViewport = installViewport(390);
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('article', { name: '홈2 vs 원정2' });
+    await waitFor(() => expect(detailRequests).toBe(1));
+    await settle();
+
+    const panel = await openHeaderPanel(user, true);
+    const text = screen.getByRole('dialog', { name: '설정·더보기' }).textContent ?? '';
+    const order = ['화면 보기', '참가자 화면 보기', '전체 화면 보기', '보드', '새로고침', '운영', '스태프·구장'].map((label) => text.indexOf(label));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
+    const link = panel.getByRole('link', { name: /참가자 화면 보기/ });
+    expect(link).toHaveAttribute('href', '/tournaments/t-1');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(panel.getByRole('link', { name: /스태프·구장/ })).toHaveAttribute('href', '/admin/live/t-1/staff');
+  });
+
+  it('시트의 새로고침은 운영 보드를 다시 읽는다', async () => {
     restoreViewport();
     restoreViewport = installViewport(390);
     const user = userEvent.setup();
     renderBoard();
     await screen.findByRole('article', { name: '홈2 vs 원정2' });
 
-    const refresh = screen.getByRole('button', { name: '새로고침' });
-    expect(refresh).toHaveTextContent('');
-    expect(refresh).toHaveClass('h-11', 'w-11');
     const before = operationRequests.length;
-    await user.click(refresh);
+    await pressHeaderRefresh(user, true);
 
     await waitFor(() => expect(operationRequests.length).toBeGreaterThan(before));
   });
 
-  it('폰의 「참가자 화면 보기」는 44px 높이의 글자 링크다', async () => {
+  it('시트의 전체 화면 보기는 전광판 시트를 연다', async () => {
     restoreViewport();
     restoreViewport = installViewport(390);
+    server.use(http.get('*/api/v1/tournaments/:id/schedule', () => ok({ items: [], nextCursor: null })));
+    const user = userEvent.setup();
     renderBoard();
     await screen.findByRole('article', { name: '홈2 vs 원정2' });
+    await waitFor(() => expect(detailRequests).toBe(1));
+    await settle();
 
-    const link = screen.getByRole('link', { name: /참가자 화면 보기/ });
-    expect(link).toHaveAttribute('href', '/tournaments/t-1');
-    expect(link).toHaveClass('min-h-11');
-    expect(link).not.toHaveClass('border');
+    await user.click((await openHeaderPanel(user, true)).getByRole('button', { name: /^전체 화면 보기/ }));
+
+    const dialog = await screen.findByRole('dialog', { name: '전체 화면 보기' });
+    expect(within(dialog).getByRole('link', { name: /새 창으로 열기/ })).toHaveAttribute('href', '/tournaments/t-1/scoreboard');
+  });
+
+  it.each<[V1TournamentStaffRole, boolean]>([
+    ['PLATFORM_OPS', true],
+    ['TOURNAMENT_DIRECTOR', true],
+    ['FIELD_OPERATOR', false],
+    ['SUPPORT_READONLY', false],
+  ])('%s → 스태프·구장 항목 %s (스태프를 정할 수 있는 역할만)', async (role, shown) => {
+    restoreViewport();
+    restoreViewport = installViewport(390);
+    const user = userEvent.setup();
+    renderBoard(role);
+    await screen.findByRole('article', { name: '홈2 vs 원정2' });
+
+    const panel = await openHeaderPanel(user, true);
+
+    expect(panel.queryAllByRole('link', { name: /스태프·구장/ })).toHaveLength(shown ? 1 : 0);
   });
 
   it('창 폭이 바뀌면 판과 목록이 바뀐다', async () => {
@@ -691,7 +782,14 @@ describe('OperationsBoardClient — 비공개 대회', () => {
 
     expect(await screen.findByText(REASON)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /참가자 화면 보기/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '새로고침' })).toBeInTheDocument();
+
+    // 시트의 참가자 화면 행은 눌 수 없고 같은 이유를 적는다. 새로고침은 그대로 쓸 수 있다.
+    const user = userEvent.setup();
+    const panel = await openHeaderPanel(user, true);
+    expect(panel.getByRole('button', { name: /참가자 화면 보기/ })).toBeDisabled();
+    expect(panel.getByText(REASON)).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: /^전체 화면 보기/ })).not.toBeInTheDocument();
+    expect(panel.getByRole('button', { name: /^새로고침/ })).toBeEnabled();
   });
 
   it('대조군: 공개 대회에는 이유 줄이 없고 링크가 있다', async () => {
@@ -719,7 +817,7 @@ describe('OperationsBoardClient — 공개 상세가 닫힌 대회는 공개 상
 
     expect(await screen.findByText(REASON)).toBeInTheDocument();
     expect((await screen.findAllByRole('article')).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole('button', { name: '새로고침' }));
+    await pressHeaderRefresh(user, width < 768);
     await waitFor(() => expect(operationRequests.length).toBeGreaterThan(1));
     await settle();
 
@@ -780,7 +878,7 @@ describe('OperationsBoardClient — 공개 상세를 읽기 전에는 참가자 
     detailGate = new Promise<void>((resolve) => { release = resolve; });
     const { container } = renderBoard();
 
-    await screen.findByRole('button', { name: '새로고침' });
+    await screen.findByRole('button', { name: width < 768 ? '설정' : '새로고침' });
     expect(container.querySelector('a[href="/tournaments/t-1"]')).toBeNull();
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
 

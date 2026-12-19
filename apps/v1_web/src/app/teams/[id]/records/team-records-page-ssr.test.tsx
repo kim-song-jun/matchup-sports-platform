@@ -42,7 +42,7 @@ function records(overrides: Partial<PublicTeamRecordsResponse> = {}): PublicTeam
     teamName: 'LAW OB',
     teamLogoUrl: null,
     summary: summary(1, 1, 0, 0, 2, 1),
-    availableSeasons: ['2026', '2025'],
+    availableSeasons: ['2026', '2025'], seasonCounts: [{ season: '2026', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }, { season: '2025', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }],
     items: [{
       gameId: 'game-real-1', teamMatchId: null, tournamentId: 'cup-1', tournamentTitle: '실제 풋살컵',
       leagueId: null, leagueTitle: null, type: 'tournament', opponentTeamId: 'team-away',

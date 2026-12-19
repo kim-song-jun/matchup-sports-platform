@@ -71,7 +71,7 @@ existing file changed.
 | `GET /tournaments/:id/schedule` | `cursor?`, `limit? (1-100, default 20)`, `round?`, `groupId?` | `{ tournamentId, tournamentTitle, bracketPublished, items[], unscheduled[], standings[], nextCursor }` |
 | `GET /tournaments/:id/matches/:fixtureId` | -- | one match projection (see below) |
 | `GET /tournaments/:id/player-records` | -- | `{ tournamentId, goals[], assists[], hiddenByEligibility }` -- per-user `{ userId, nickname, profileHref, goals, assists }`, desc-sorted, top 30 each; `hiddenByEligibility` is true when a row with goals/assists was left out for lack of public eligibility (same rule as the league endpoint, `isRankedRecordHiddenByEligibility`) |
-| `GET /teams/:id/records` | `cursor?`, `limit?`, `season? (YYYY)` | `{ teamId, teamName, teamLogoUrl, summary, availableSeasons[], items[] (including opponentTeamLogoUrl and isForfeit: true for a forfeit-decided game, always false on status_only rows), nextCursor }` |
+| `GET /teams/:id/records` | `cursor?`, `limit?`, `season? (YYYY)` | `{ teamId, teamName, teamLogoUrl, summary, availableSeasons[], seasonCounts[], items[] (including opponentTeamLogoUrl and isForfeit: true for a forfeit-decided game, always false on status_only rows), nextCursor }` |
 | `GET /users/:id/records` | `cursor?`, `limit?`, `season? (YYYY)` | `{ userId, nickname, summary, tournamentAwards[], items[], nextCursor }` |
 
 `standings[].sharedRank: number | null` 은 예선 조가 있는 대회(조별+결선 `group_knockout`, 정규리그+N개 토너먼트 `league_knockouts`)의 예선 조 순위 행에서 그 대회의 동점 순서로도 갈리지 않아 추첨으로 정한 팀의 공동 순위(동률 묶음의 최소 `position`)이고, 그 밖(편성 기준선 행·결선 조 등 `phase ≠ group` 행·리그 방식·토너먼트·정규 리그 거울)은 `null` 이다. 대회 상세 `groups[].standings[].sharedRank` 와 같은 값이다(`tournaments.md` 조 순위 항목).
@@ -92,6 +92,21 @@ updates the score without moving the match to the correction date.
 records page's season dropdown -- always computed from every year the team
 has a *current* official fact, independent of the request's own `season`/
 `type` filters (so picking one season never shrinks the option list itself).
+
+`seasonCounts` (2026-12-19) carries the same seasons in the same order with
+their game counts: `{ season, played, byType: { tournament, league, friendly } }`.
+The records tab's season list shows "N경기" on each row and switches to the
+`byType` count when a 구분 is picked, without refetching. Counts use the summary's
+rule (current official revision, `LIVE`/`OFFICIAL_ONLY` only, public competitions
+only), so a season whose games are all `STATUS_ONLY` stays in the list with `0`.
+
+`GET /teams/:teamId/player-records` (`season?`, `type?`) returns
+`{ teamId, players[], hiddenPlayerCount }` for the records tab's 명예의 전당 and
+full rankings. Since 2026-12-19 it follows the same access rule as
+`GET /teams/:id/records`: anyone (including anonymous callers, via
+`OptionalV1AuthGuard`) when the team's 기록 공개 is on, otherwise only active
+members (`403 TEAM_RECORDS_HIDDEN`). Before that it was member-only
+(`403 PERMISSION_DENIED`). Players still need public record consent to be listed.
 
 ### Server-enforced visibility (matches the frozen output matrix exactly)
 

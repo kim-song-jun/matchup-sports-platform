@@ -1,9 +1,8 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { PrismaService } from '../../prisma/prisma.service';
-import type { V1AuthUser } from '../../auth/v1-auth-user';
 import { TeamPlayerRecordsService } from './team-player-records.service';
 
-const viewer = { id: 'viewer-1' } as V1AuthUser;
+const viewer = 'viewer-1';
 const official = new Date('2026-11-01T10:00:00.000Z');
 
 type ResultRow = {
@@ -16,7 +15,8 @@ type ResultRow = {
 };
 
 function buildPrisma(options: {
-  team?: { id: string; memberships: { id: string }[] } | null;
+  team?: { id: string; recordsVisible: boolean } | null;
+  membership?: { id: string } | null;
   facts?: { gameId: string; revisionId: string }[];
   sides?: { id: string; gameId: string }[];
   results?: ResultRow[];
@@ -40,8 +40,11 @@ function buildPrisma(options: {
   const prisma = {
     v1Team: {
       findFirst: jest.fn().mockResolvedValue(
-        options.team === undefined ? { id: 'team-1', memberships: [{ id: 'membership-1' }] } : options.team,
+        options.team === undefined ? { id: 'team-1', recordsVisible: true } : options.team,
       ),
+    },
+    v1TeamMembership: {
+      findFirst: jest.fn().mockResolvedValue(options.membership === undefined ? { id: 'membership-1' } : options.membership),
     },
     $queryRaw: queryRaw,
     v1GameSide: { findMany: sideFindMany },
@@ -60,7 +63,13 @@ function buildPrisma(options: {
     v1GameParticipant: { findMany: jest.fn().mockResolvedValue(options.participants ?? []) },
     v1User: { findMany: jest.fn().mockResolvedValue(options.users ?? []) },
   };
-  return { prisma: prisma as unknown as PrismaService, queryRaw, resultFindMany, sideFindMany };
+  return {
+    prisma: prisma as unknown as PrismaService,
+    queryRaw,
+    resultFindMany,
+    sideFindMany,
+    membershipFindFirst: prisma.v1TeamMembership.findFirst,
+  };
 }
 
 function sqlText(call: unknown[]): string {
@@ -76,12 +85,45 @@ describe('TeamPlayerRecordsService', () => {
     );
   });
 
-  it('활동 중인 팀원이 아니면 403 을 돌려주고 기록을 읽지 않는다', async () => {
-    const { prisma, queryRaw } = buildPrisma({ team: { id: 'team-1', memberships: [] } });
-    await expect(new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {})).rejects.toBeInstanceOf(
-      ForbiddenException,
+  it('기록을 공개한 팀이면 비로그인·비회원도 본다 — 멤버십을 찾지 않는다', async () => {
+    const { prisma, queryRaw, membershipFindFirst } = buildPrisma({ membership: null, facts: [] });
+    const service = new TeamPlayerRecordsService(prisma);
+    await expect(service.getPlayerRecords(undefined, 'team-1', {})).resolves.toEqual({
+      teamId: 'team-1',
+      players: [],
+      hiddenPlayerCount: 0,
+    });
+    await expect(service.getPlayerRecords(viewer, 'team-1', {})).resolves.toMatchObject({ players: [] });
+    expect(membershipFindFirst).not.toHaveBeenCalled();
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('기록을 끈 팀이면 활동 팀원이 아닌 사람에게 403 TEAM_RECORDS_HIDDEN 을 돌려주고 기록을 읽지 않는다', async () => {
+    const { prisma, queryRaw, membershipFindFirst } = buildPrisma({
+      team: { id: 'team-1', recordsVisible: false },
+      membership: null,
+    });
+    const service = new TeamPlayerRecordsService(prisma);
+    const outsider = service.getPlayerRecords(viewer, 'team-1', {});
+    await expect(outsider).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(outsider).rejects.toMatchObject({ response: { code: 'TEAM_RECORDS_HIDDEN' } });
+    expect(membershipFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { teamId: 'team-1', userId: viewer, status: 'active' } }),
     );
+    // 비로그인은 멤버십 조회 없이 바로 막는다(userId 가 빠진 조건이 아무 멤버나 맞추지 않게).
+    membershipFindFirst.mockClear();
+    await expect(service.getPlayerRecords(undefined, 'team-1', {})).rejects.toMatchObject({
+      response: { code: 'TEAM_RECORDS_HIDDEN' },
+    });
+    expect(membershipFindFirst).not.toHaveBeenCalled();
     expect(queryRaw).not.toHaveBeenCalled();
+  });
+
+  it('기록을 끈 팀이어도 활동 팀원은 본다', async () => {
+    const { prisma } = buildPrisma({ team: { id: 'team-1', recordsVisible: false }, facts: [] });
+    await expect(new TeamPlayerRecordsService(prisma).getPlayerRecords(viewer, 'team-1', {})).resolves.toMatchObject({
+      players: [],
+    });
   });
 
   it('공식 경기가 없으면 빈 목록을 돌려준다', async () => {

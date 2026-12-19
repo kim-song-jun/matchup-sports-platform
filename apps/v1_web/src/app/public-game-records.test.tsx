@@ -221,7 +221,7 @@ function makeTeamRecords(overrides: Partial<PublicTeamRecordsResponse> = {}): Pu
     teamId: 'team-1',
     teamName: '서울 유나이티드',
     teamLogoUrl: '/uploads/teams/seoul.png',
-    availableSeasons: ['2026'],
+    availableSeasons: ['2026'], seasonCounts: [{ season: '2026', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }],
     summary: {
       played: 1,
       won: 1,

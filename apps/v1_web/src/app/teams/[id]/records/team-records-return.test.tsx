@@ -49,7 +49,7 @@ function totals(played: number) {
 function response(teamId: string, season?: string, type?: TeamRecordCategory): PublicTeamRecordsResponse {
   const seasonal = items.filter((entry) => !season || entry.playedAt.startsWith(season));
   return {
-    teamId, teamName: '합성 팀', teamLogoUrl: null, availableSeasons: ['2026', '2025'],
+    teamId, teamName: '합성 팀', teamLogoUrl: null, availableSeasons: ['2026', '2025'], seasonCounts: [{ season: '2026', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }, { season: '2025', played: 0, byType: { tournament: 0, league: 0, friendly: 0 } }],
     summary: { ...totals(seasonal.length), byType: {
       league: totals(seasonal.filter((entry) => entry.type === 'league').length),
       tournament: totals(seasonal.filter((entry) => entry.type === 'tournament').length),

@@ -3,6 +3,7 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import {
   ALPHA_QA_SQUAD_MEMBERS_PER_TEAM,
   ALPHA_QA_SQUAD_TEAM_COUNT,
+  alphaQaSquadPhone,
   seedAlphaQaSquads,
 } from '../../prisma/seed-alpha-qa-squads';
 
@@ -13,8 +14,7 @@ const PASSWORD_HASH = 'hash-copied-to-every-squad-account';
 const TRANSACTION_OPTIONS = { timeout: 15_000 } as const;
 const SQUAD_EMAIL_PREFIX = 'alpha.qa.t';
 const SQUAD_TEAM_NAME_PREFIX = '(테스트) QA 스쿼드';
-// 5번 팀 3번 선수의 휴대폰 번호(`0102` + 팀 2자리 + 선수 2자리 + `000`).
-const TEAM5_PLAYER3_PHONE = '01020503000';
+const TEAM5_PLAYER3_PHONE = alphaQaSquadPhone(5, 3);
 
 let sportId: string;
 let regionId: string;

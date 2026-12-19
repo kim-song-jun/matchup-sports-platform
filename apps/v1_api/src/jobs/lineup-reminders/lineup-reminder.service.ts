@@ -242,9 +242,11 @@ function lineupNoticeOf(payload: unknown): { lineupId: string; addedUserId: stri
 
 /**
  * 알림 행을 워커 트랜잭션으로 쓴다. 전달 순서는 schedule-reminder.service.ts 와 같다: 수신 설정을 거르고,
- * 이미 받은 사람을 먼저 조회한 뒤 행을 만들고(businessKey unique + skipDuplicates), **이번에 새로 만든
- * 사람에게만** 웹 푸시를 보낸다. 푸시는 `claim.afterCommit` 으로 커밋 뒤에만 나간다(2026-08-27 감사 41/44 —
- * 뒤이은 처리가 실패해 트랜잭션이 롤백되면 이미 나간 푸시를 되돌릴 수 없다).
+ * 행을 만들고(businessKey unique + skipDuplicates), **이 트랜잭션이 실제로 만든 행의 사람에게만** 웹 푸시를 보낸다.
+ * 만든 행은 `createManyAndReturn` 이 돌려준다 — 같은 키를 동시에 넣은 다른 트랜잭션이 이기면 이쪽은 그 커밋을 기다렸다가
+ * 건너뛰고 아무것도 돌려받지 않는다. 미리 조회해 비교하면 두 트랜잭션이 모두 "없음"을 보고 푸시를 두 번 예약한다.
+ * 푸시는 `claim.afterCommit` 으로 커밋 뒤에만 나간다(2026-08-27 감사 41/44 — 뒤이은 처리가 실패해 트랜잭션이
+ * 롤백되면 이미 나간 푸시를 되돌릴 수 없다).
  */
 export async function deliverReminderRows(
   tx: Prisma.TransactionClient,
@@ -260,13 +262,7 @@ export async function deliverReminderRows(
   const enabled = rows.filter((row) => !optedOut.has(row.userId));
   if (enabled.length === 0) return;
 
-  const alreadyDelivered = await tx.v1Notification.findMany({
-    where: { businessKey: { in: enabled.map((row) => row.businessKey) } },
-    select: { businessKey: true },
-  });
-  const deliveredKeys = new Set(alreadyDelivered.map((notification) => notification.businessKey));
-
-  await tx.v1Notification.createMany({
+  const created = await tx.v1Notification.createManyAndReturn({
     data: enabled.map((row) => ({
       recipientUserId: row.userId,
       targetType: row.targetType,
@@ -277,11 +273,16 @@ export async function deliverReminderRows(
       businessKey: row.businessKey,
     })),
     skipDuplicates: true,
+    select: { businessKey: true },
   });
 
   // push=false 는 밤에 보류한 알림 — 알림함 행은 위에서 이미 남겼다(H1-night).
   if (options.push === false) return;
-  for (const row of enabled.filter((candidate) => !deliveredKeys.has(candidate.businessKey))) {
+  const rowByKey = new Map<string, ReminderRow>();
+  for (const row of enabled) if (!rowByKey.has(row.businessKey)) rowByKey.set(row.businessKey, row);
+  for (const { businessKey } of created) {
+    const row = businessKey === null ? undefined : rowByKey.get(businessKey);
+    if (row === undefined) continue;
     const send = () =>
       void options.webPush
         ?.sendToUser(row.userId, { title: row.title, body: row.body, url: row.deepLink ?? undefined })

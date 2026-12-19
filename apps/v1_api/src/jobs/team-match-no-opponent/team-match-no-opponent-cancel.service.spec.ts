@@ -3,6 +3,7 @@ import {
   TEAM_MATCH_NO_OPPONENT_SCAN_TYPE,
   TeamMatchNoOpponentCancelService,
 } from './team-match-no-opponent-cancel.service';
+import { notificationInserts } from '../../../test/helpers/notification-insert-store';
 
 const NOW = new Date('2026-10-21T12:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
@@ -97,7 +98,7 @@ describe('TeamMatchNoOpponentCancelService.scanHandler', () => {
           where.teamId.in.map((teamId) => ({ userId: `${teamId}-manager` }))),
       },
       v1NotificationPreference: { findMany: jest.fn(async () => []) },
-      v1Notification: { findMany: jest.fn(async () => []), createMany: jest.fn(async () => ({ count: 0 })) },
+      v1Notification: { findMany: jest.fn(async () => []), createManyAndReturn: notificationInserts() },
     };
     const scheduleTx = { v1OutboxEvent: { createMany: jest.fn(async () => ({ count: 1 })) } };
     const prisma = { $transaction: jest.fn(async (fn: (client: unknown) => unknown) => fn(scheduleTx)) };
@@ -123,7 +124,7 @@ describe('TeamMatchNoOpponentCancelService.scanHandler', () => {
     expect(tx.v1StatusChangeLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ toStatus: 'cancelled', actorType: 'system', reason: 'no_opponent_auto_cancelled' }),
     });
-    const rows = (tx.v1Notification.createMany.mock.calls[0] as unknown as [{ data: Array<{ recipientUserId: string; body: string; deepLink: string }> }])[0].data;
+    const rows = (tx.v1Notification.createManyAndReturn.mock.calls[0] as unknown as [{ data: Array<{ recipientUserId: string; body: string; deepLink: string }> }])[0].data;
     expect(rows).toEqual([
       expect.objectContaining({ recipientUserId: 'team-host-manager', body: '상대 팀이 정해지지 않아 "토요일 친선" 팀매치가 취소됐어요.', deepLink: '/team-matches' }),
       expect.objectContaining({ recipientUserId: 'team-applicant-manager', body: '"토요일 친선" 팀매치가 취소되어 대기 중이던 신청이 종료됐어요.' }),
@@ -136,7 +137,7 @@ describe('TeamMatchNoOpponentCancelService.scanHandler', () => {
     await run();
 
     expect(tx.v1TeamMatch.update).toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('0팀이어도 대기 신청 팀에는 신청 종료를 알린다 — 확정 팀 알림은 없다', async () => {
@@ -144,7 +145,7 @@ describe('TeamMatchNoOpponentCancelService.scanHandler', () => {
 
     await run();
 
-    const rows = (tx.v1Notification.createMany.mock.calls[0] as unknown as [{ data: Array<{ recipientUserId: string; body: string }> }])[0].data;
+    const rows = (tx.v1Notification.createManyAndReturn.mock.calls[0] as unknown as [{ data: Array<{ recipientUserId: string; body: string }> }])[0].data;
     expect(rows).toEqual([
       expect.objectContaining({ recipientUserId: 'team-applicant-manager', body: '"토요일 친선" 팀매치가 취소되어 대기 중이던 신청이 종료됐어요.' }),
     ]);
@@ -156,7 +157,7 @@ describe('TeamMatchNoOpponentCancelService.scanHandler', () => {
     await run();
 
     expect(tx.v1TeamMatch.update).toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('잠근 뒤 다시 보니 상대가 정해졌으면(승인과 겹침) 아무것도 바꾸지 않는다', async () => {

@@ -1,6 +1,7 @@
 import { GameResultBracketProjectionService } from './game-result-bracket-projection.service';
 import type { OfficialRevisionRow, OfficialScore } from './game-result-official-projection.types';
 import * as sixTeamState from '../tournaments/six-team/six-team-state';
+import { notificationInserts } from '../../test/helpers/notification-insert-store';
 
 const SOURCE = 'team-match-source';
 const TARGET = 'team-match-target';
@@ -43,6 +44,7 @@ const PUBLISHED_TOURNAMENT = {
 function makeTx(options: TxOptions = {}) {
   const target = options.target ?? { hostTeamId: 'team-home', approvedApplicantTeamId: null, startAt: null };
   const created: Array<Record<string, unknown>> = [];
+  const inserts = notificationInserts();
   const memberships = [
     { teamId: 'team-home', userId: 'captain-home', role: 'owner' },
     { teamId: 'team-away', userId: 'captain-away', role: 'owner' },
@@ -89,9 +91,10 @@ function makeTx(options: TxOptions = {}) {
     v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
     v1Notification: {
       findMany: jest.fn().mockResolvedValue([]),
-      createMany: jest.fn(async ({ data }: { data: Array<Record<string, unknown>> }) => {
-        created.push(...data);
-        return { count: data.length };
+      createManyAndReturn: jest.fn(async (args: Parameters<typeof inserts>[0]) => {
+        const inserted = await inserts(args);
+        created.push(...inserted);
+        return inserted;
       }),
     },
     v1TournamentMatchDetails: { update: jest.fn() },

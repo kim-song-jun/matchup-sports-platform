@@ -1,4 +1,5 @@
 import { V1CompetitionKind } from '@prisma/client';
+import { notificationInserts } from '../../../test/helpers/notification-insert-store';
 import { BRACKET_PUBLISH_NOTICE_TYPE, BracketPublishNoticeService, scheduleBracketPublishNotice } from './bracket-publish-notice.service';
 
 type Row = Record<string, unknown>;
@@ -43,6 +44,7 @@ function fixture(id: string, host: string, away: string): Row {
 
 function setup(tournament: Row | null) {
   const created: Row[] = [];
+  const inserts = notificationInserts();
   const fixtures = [fixture('f1', 'team-a', 'team-b'), fixture('f2', 'team-c', 'team-d')];
   const memberships = [
     { teamId: 'team-a', userId: 'captain-a', role: 'owner' },
@@ -61,9 +63,10 @@ function setup(tournament: Row | null) {
     v1NotificationPreference: { findMany: jest.fn(async () => []) },
     v1Notification: {
       findMany: jest.fn(async () => []),
-      createMany: jest.fn(async ({ data }: { data: Row[] }) => {
-        created.push(...data);
-        return { count: data.length };
+      createManyAndReturn: jest.fn(async (args: Parameters<typeof inserts>[0]) => {
+        const inserted = await inserts(args);
+        created.push(...inserted);
+        return inserted;
       }),
     },
   };

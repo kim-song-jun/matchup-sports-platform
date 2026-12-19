@@ -1,4 +1,5 @@
 import { V1CompetitionKind } from '@prisma/client';
+import { notificationInserts } from '../../test/helpers/notification-insert-store';
 import {
   buildNoticesByUser,
   deliverFixtureScheduleNoticesInTx,
@@ -549,6 +550,7 @@ describe('대회 전체 조작과 워커 쪽 전달', () => {
 
   function database(options: { competition?: Row | null; fixtures: Row[]; preferences?: Row[]; delivered?: string[] }) {
     const created: Row[] = [];
+    const inserts = notificationInserts(new Set(options.delivered ?? []));
     const db = {
       v1Tournament: { findFirst: jest.fn(async ({ where }: { where: Row }) => (options.competition === null ? null : matches(options.competition ?? competition(), where) ? (options.competition ?? competition()) : null)) },
       v1TeamMatch: {
@@ -572,9 +574,10 @@ describe('대회 전체 조작과 워커 쪽 전달', () => {
       v1NotificationPreference: { findMany: jest.fn(async () => options.preferences ?? []) },
       v1Notification: {
         findMany: jest.fn(async () => (options.delivered ?? []).map((businessKey) => ({ businessKey }))),
-        createMany: jest.fn(async ({ data }: { data: Row[] }) => {
-          created.push(...data);
-          return { count: data.length };
+        createManyAndReturn: jest.fn(async (args: Parameters<typeof inserts>[0]) => {
+          const inserted = await inserts(args);
+          created.push(...inserted);
+          return inserted;
         }),
       },
     };
@@ -694,7 +697,7 @@ describe('대회 전체 조작과 워커 쪽 전달', () => {
       {},
     );
     expect(draft.created).toHaveLength(0);
-    expect(draft.db.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(draft.db.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
 
     const untimed = database({ fixtures: [fx('f1', '2026-12-05T10:00:00Z', 'team-a', 'team-b', { startAt: null })] });
     await deliverFixtureScheduleNoticesInTx(

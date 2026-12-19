@@ -1,4 +1,5 @@
 import { TEAM_RECRUITMENT_SCAN_TYPE, TeamRecruitmentScanService } from './team-recruitment-scan.service';
+import { notificationInserts } from '../../../test/helpers/notification-insert-store';
 
 // 낮 12시(KST 21시 전) — 밤 푸시 보류(isQuietHour)에 걸리지 않는 시각.
 const NOW = new Date('2026-12-07T03:00:00.000Z');
@@ -31,14 +32,14 @@ describe('TeamRecruitmentScanService.scanHandler', () => {
         findMany: jest.fn(async ({ where }: { where: { teamId: string } }) => [{ userId: `${where.teamId}-owner` }, { userId: `${where.teamId}-manager` }]),
       },
       v1NotificationPreference: { findMany: jest.fn(async () => []) },
-      v1Notification: { findMany: jest.fn(async () => []), createMany: jest.fn(async () => ({ count: 0 })) },
+      v1Notification: { findMany: jest.fn(async () => []), createManyAndReturn: notificationInserts() },
     };
     const scheduleTx = { v1OutboxEvent: { createMany: jest.fn(async () => ({ count: 1 })) } };
     const prisma = { $transaction: jest.fn(async (fn: (client: unknown) => unknown) => fn(scheduleTx)) };
     const service = new TeamRecruitmentScanService(prisma as never);
     const run = () => service.scanHandler({ afterCommit: [] } as never, tx as never);
     const notifications = () =>
-      (tx.v1Notification.createMany.mock.calls as unknown as Array<[{ data: Array<Record<string, string>> }]>).flatMap(([arg]) => arg.data);
+      (tx.v1Notification.createManyAndReturn.mock.calls as unknown as Array<[{ data: Array<Record<string, string>> }]>).flatMap(([arg]) => arg.data);
     return { tx, scheduleTx, run, notifications };
   }
 
@@ -87,7 +88,7 @@ describe('TeamRecruitmentScanService.scanHandler', () => {
     const { tx, run } = build([{ endsAt: at(20 * DAY), team: team({ status: 'archived' }) }]);
     await run();
     expect(tx.v1TeamRecruitment.updateMany.mock.calls[0]).toEqual([expect.objectContaining({ data: { closedAt: NOW, closedReason: 'team_archived' } })]);
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('끝나기 3일 전이면 한 번 연장 안내를 보낸다 — 키에 끝나는 시각이 있어 연장 뒤 다시 안내할 수 있다', async () => {
@@ -110,7 +111,7 @@ describe('TeamRecruitmentScanService.scanHandler', () => {
     await run();
     expect(tx.v1TeamRecruitment.updateMany).toHaveBeenCalledTimes(2);
     expect(tx.v1StatusChangeLog.create).not.toHaveBeenCalled();
-    expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+    expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
   });
 
   it('기간이 넉넉하거나 이미 안내한 모집은 건드리지 않는다', async () => {

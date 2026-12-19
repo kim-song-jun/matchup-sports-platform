@@ -1,5 +1,7 @@
-import { buildDailyMessages, buildRosterCheckMessages, LineupReminderService } from './lineup-reminder.service';
+import { buildDailyMessages, buildRosterCheckMessages, deliverReminderRows, LineupReminderService } from './lineup-reminder.service';
+import type { ReminderRow } from './game-attendee-reminders';
 import type { CompetitionRosterCheck, LineupTodo } from '../../team-lineups/lineup-todo.service';
+import { notificationInserts } from '../../../test/helpers/notification-insert-store';
 
 /**
  * 2026-08-27 감사 41/44/45 회귀 커버리지.
@@ -141,7 +143,7 @@ describe('LineupReminderService', () => {
       alreadyDelivered?: string[];
     } = {},
   ) {
-    const createMany = jest.fn().mockResolvedValue({ count: 0 });
+    const createManyAndReturn = notificationInserts(new Set(options.alreadyDelivered ?? []));
     return {
       v1TeamMembership: {
         findMany: jest.fn(({ where }: { where: { teamId: string | { in: string[] } } }) =>
@@ -173,7 +175,7 @@ describe('LineupReminderService', () => {
         findMany: jest
           .fn()
           .mockResolvedValue((options.alreadyDelivered ?? []).map((businessKey) => ({ businessKey }))),
-        createMany,
+        createManyAndReturn,
       },
     };
   }
@@ -232,7 +234,7 @@ describe('LineupReminderService', () => {
 
       // 아직 워커 트랜잭션이 커밋되지 않았다고 가정하는 시점 — 알림 row는 이미
       // durable하게 만들어졌지만 푸시가 나가면 안 된다.
-      expect(tx.v1Notification.createMany).toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalled();
       expect(webPush.sendToUser).not.toHaveBeenCalled();
       expect(afterCommit).toHaveLength(1);
 
@@ -278,7 +280,7 @@ describe('LineupReminderService', () => {
       const afterCommit: Array<() => void | Promise<void>> = [];
       await service.scanHandler(fakeClaim({ afterCommit }) as never, tx as never);
 
-      const rows = tx.v1Notification.createMany.mock.calls.flatMap(([arg]) => arg.data);
+      const rows = tx.v1Notification.createManyAndReturn.mock.calls.flatMap(([arg]) => arg.data);
       expect(rows.map((row: { recipientUserId: string; businessKey: string; body: string }) => [row.recipientUserId, row.businessKey, row.body])).toEqual([
         ['home-owner', 'roster-check:game-league:team-home:home-owner', '내일 경기 출전 10명 · 빠지는 사람이 있으면 조정해 주세요'],
         ['home-manager', 'roster-check:game-league:team-home:home-manager', '내일 경기 출전 10명 · 빠지는 사람이 있으면 조정해 주세요'],
@@ -302,7 +304,7 @@ describe('LineupReminderService', () => {
       const afterCommit: Array<() => void | Promise<void>> = [];
       await service.scanHandler(fakeClaim({ afterCommit }) as never, tx as never);
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
       expect(afterCommit).toHaveLength(0);
       expect(webPush.sendToUser).not.toHaveBeenCalled();
     });
@@ -312,7 +314,7 @@ describe('LineupReminderService', () => {
       const tx = fakeTx({ memberships: managers, preferences: [{ userId: 'home-manager', teamEnabled: false }] });
       await service.scanHandler(fakeClaim() as never, tx as never);
 
-      const recipients = tx.v1Notification.createMany.mock.calls.flatMap(([arg]) => arg.data).map((row: { recipientUserId: string }) => row.recipientUserId);
+      const recipients = tx.v1Notification.createManyAndReturn.mock.calls.flatMap(([arg]) => arg.data).map((row: { recipientUserId: string }) => row.recipientUserId);
       expect(recipients).toEqual(['home-owner']);
     });
 
@@ -323,7 +325,7 @@ describe('LineupReminderService', () => {
       await service.scanHandler(fakeClaim() as never, tx as never);
 
       expect(todoService.listCompetitionRosterChecks).not.toHaveBeenCalled();
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
   });
 
@@ -364,7 +366,7 @@ describe('LineupReminderService', () => {
       return { service: new LineupReminderService(todoService as never, fakePrisma().prisma as never, webPush as never), webPush };
     }
     const sentRows = (tx: ReturnType<typeof fakeTx>) =>
-      tx.v1Notification.createMany.mock.calls.flatMap(([arg]) => arg.data) as Array<{ recipientUserId: string; body: string; businessKey: string }>;
+      tx.v1Notification.createManyAndReturn.mock.calls.flatMap(([arg]) => arg.data) as Array<{ recipientUserId: string; body: string; businessKey: string }>;
 
     it('제출된 참석명단의 활성 팀원과 팀장·매니저가 받고, 명단 밖·탈퇴자·미제출 사이드는 받지 않는다', async () => {
       const { service } = serviceWithPush();
@@ -397,7 +399,7 @@ describe('LineupReminderService', () => {
       const afterCommit: Array<() => void | Promise<void>> = [];
       await service.scanHandler(fakeClaim({ afterCommit }) as never, tx as never);
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
       expect(afterCommit).toHaveLength(0);
       expect(webPush.sendToUser).not.toHaveBeenCalled();
     });
@@ -409,7 +411,7 @@ describe('LineupReminderService', () => {
       await service.scanHandler(fakeClaim() as never, tx as never);
 
       expect(tx.v1TeamMatch.findMany).not.toHaveBeenCalled();
-      expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
     });
   });
 
@@ -439,7 +441,7 @@ describe('LineupReminderService', () => {
       return { service: new LineupReminderService(todoService as never, fakePrisma().prisma as never, webPush as never), webPush };
     }
     const sentRows = (tx: ReturnType<typeof fakeTx>) =>
-      tx.v1Notification.createMany.mock.calls.flatMap(([arg]) => arg.data) as Array<{ recipientUserId: string; targetType: string; targetId: string; title: string; body: string; deepLink: string; businessKey: string }>;
+      tx.v1Notification.createManyAndReturn.mock.calls.flatMap(([arg]) => arg.data) as Array<{ recipientUserId: string; targetType: string; targetId: string; title: string; body: string; deepLink: string; businessKey: string }>;
 
     it('호스트와 확정 참가자에게 내일 시각·장소를 알림함에 남기고, 푸시는 커밋 뒤로 미룬다', async () => {
       const { service, webPush } = serviceWithPush();
@@ -482,7 +484,7 @@ describe('LineupReminderService', () => {
       const afterCommit: Array<() => void | Promise<void>> = [];
       await service.scanHandler(fakeClaim({ afterCommit }) as never, tx as never);
 
-      expect(tx.v1Notification.createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
+      expect(tx.v1Notification.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
       expect(afterCommit).toHaveLength(0);
       expect(webPush.sendToUser).not.toHaveBeenCalled();
     });
@@ -505,7 +507,7 @@ describe('LineupReminderService', () => {
       await service.scanHandler(fakeClaim() as never, night as never);
 
       expect(night.v1Match.findMany).not.toHaveBeenCalled();
-      expect(night.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(night.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
 
       jest.setSystemTime(new Date('2026-08-27T00:15:00Z')); // KST 09:15 — 첫 낮 스캔
       const morning = fakeTx({ matches: [personalMatch] });
@@ -562,10 +564,7 @@ describe('LineupReminderService', () => {
             Promise.resolve(where.businessKey.in.filter((key) => existing.has(key)).map((businessKey) => ({ businessKey }))),
           ),
           // 쓴 키는 다음 조회에 보인다 — 같은 핸들러가 두 번 돌 때(재전달) 두 번째가 첫 번째 행을 봐야 한다.
-          createMany: jest.fn(({ data }: { data: Array<{ businessKey: string }> }) => {
-            data.forEach((row) => existing.add(row.businessKey));
-            return Promise.resolve({ count: data.length });
-          }),
+          createManyAndReturn: notificationInserts(existing),
         },
       };
     }
@@ -581,7 +580,7 @@ describe('LineupReminderService', () => {
       return { webPush, done: service.lineupIncludedHandler(includedClaim(payload) as never, tx as never) };
     }
     const rowsOf = (tx: ReturnType<typeof includedTx>) =>
-      tx.v1Notification.createMany.mock.calls.flatMap(([arg]) => arg.data) as Array<Record<string, string>>;
+      tx.v1Notification.createManyAndReturn.mock.calls.flatMap(([arg]) => arg.data) as Array<Record<string, string>>;
     const kickoffKey = (userId: string, startAt = KICKOFF) => `game-kickoff:game-f:${startAt.getTime()}:${userId}`;
 
     it('명단에 오른 지금의 팀원만 받고(탈퇴자 제외) 우리 팀·상대·일시·장소를 싣는다', async () => {
@@ -630,7 +629,7 @@ describe('LineupReminderService', () => {
       for (const userId of ['', 42]) {
         const tx = includedTx({ listed: ['p1'] });
         await expect(run(tx, { lineupId: 'lineup-2', userId } as never).done).rejects.toThrow('userId');
-        expect(tx.v1Notification.createMany).not.toHaveBeenCalled();
+        expect(tx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
       }
     });
 
@@ -670,8 +669,8 @@ describe('LineupReminderService', () => {
       const noMatchTx = includedTx({ listed: ['p1'], matchFound: false });
       await run(noMatchTx).done;
 
-      expect(draftTx.v1Notification.createMany).not.toHaveBeenCalled();
-      expect(noMatchTx.v1Notification.createMany).not.toHaveBeenCalled();
+      expect(draftTx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
+      expect(noMatchTx.v1Notification.createManyAndReturn).not.toHaveBeenCalled();
       expect(noMatchTx.v1TeamMatch.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({ where: expect.objectContaining({ leagueId: null, tournamentId: null, status: 'matched' }) }),
       );
@@ -689,7 +688,7 @@ describe('LineupReminderService', () => {
       return { tx, webPush, todoService, done: service.scanHandler({ ...fakeClaim(), afterCommit: undefined } as never, tx as never) };
     }
     const rowsTitled = (tx: ReturnType<typeof fakeTx>, title: string) =>
-      (tx.v1Notification.createMany.mock.calls.flatMap(([arg]) => arg.data) as Array<Record<string, string>>).filter((row) => row.title === title);
+      (tx.v1Notification.createManyAndReturn.mock.calls.flatMap(([arg]) => arg.data) as Array<Record<string, string>>).filter((row) => row.title === title);
     const FINAL = '곧 경기가 시작돼요 — 참석명단을 확인해 주세요';
     const MISSING = '경기 시간이 됐어요 — 참석명단을 제출해 주세요';
 
@@ -766,5 +765,69 @@ describe('LineupReminderService', () => {
       expect(rowsTitled(night.tx, MISSING)).toHaveLength(1);
       expect(night.webPush.sendToUser).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('deliverReminderRows — 푸시는 이 트랜잭션이 실제로 만든 행에만 나간다', () => {
+  const row = (userId: string): ReminderRow => ({
+    userId,
+    targetType: 'tournament',
+    targetId: 'target-1',
+    title: '제목',
+    body: `${userId} 본문`,
+    deepLink: '/tournaments/t1',
+    businessKey: `reminder:${userId}`,
+  });
+
+  function deliver(options: { stored?: Set<string>; push?: boolean; withClaim?: boolean } = {}) {
+    const stored = options.stored ?? new Set<string>();
+    const tx = {
+      v1NotificationPreference: { findMany: jest.fn().mockResolvedValue([]) },
+      // 조회는 "아직 없음"만 본다 — 동시에 같은 키를 넣은 다른 트랜잭션의 행은 이 조회에 보이지 않는다.
+      v1Notification: { findMany: jest.fn().mockResolvedValue([]), createManyAndReturn: notificationInserts(stored) },
+    };
+    const webPush = { sendToUser: jest.fn().mockResolvedValue(undefined) };
+    const afterCommit: Array<() => void> = [];
+    const claim = options.withClaim === false ? undefined : { afterCommit };
+    return {
+      tx,
+      webPush,
+      afterCommit,
+      run: (rows: ReminderRow[]) =>
+        deliverReminderRows(tx as never, rows, { prefField: 'teamMatchEnabled', webPush: webPush as never, claim: claim as never, push: options.push }),
+    };
+  }
+
+  it('다른 트랜잭션이 이긴 키는 푸시하지 않는다 — 조회로는 보이지 않던 동시 삽입도 막는다', async () => {
+    const racing = deliver({ stored: new Set(['reminder:u1']) });
+    await racing.run([row('u1'), row('u2')]);
+    racing.afterCommit.forEach((send) => send());
+
+    expect(racing.tx.v1Notification.findMany).not.toHaveBeenCalled();
+    expect(racing.webPush.sendToUser).toHaveBeenCalledTimes(1);
+    expect(racing.webPush.sendToUser).toHaveBeenCalledWith('u2', { title: '제목', body: 'u2 본문', url: '/tournaments/t1' });
+  });
+
+  it('두 트랜잭션이 같은 키를 넣으면 푸시는 한 번만 쌓인다', async () => {
+    const stored = new Set<string>();
+    const winner = deliver({ stored });
+    const loser = deliver({ stored });
+    await winner.run([row('u1')]);
+    await loser.run([row('u1')]);
+
+    expect(winner.afterCommit).toHaveLength(1);
+    expect(loser.afterCommit).toHaveLength(0);
+  });
+
+  it('밤 보류(push=false)는 알림함 행만 남기고 푸시를 쌓지 않으며, claim 이 없으면 만든 행에 바로 보낸다', async () => {
+    const night = deliver({ push: false });
+    await night.run([row('u1')]);
+    expect(night.tx.v1Notification.createManyAndReturn).toHaveBeenCalledTimes(1);
+    expect(night.afterCommit).toHaveLength(0);
+    expect(night.webPush.sendToUser).not.toHaveBeenCalled();
+
+    const immediate = deliver({ stored: new Set(['reminder:u1']), withClaim: false });
+    await immediate.run([row('u1'), row('u2')]);
+    expect(immediate.webPush.sendToUser.mock.calls.map(([userId]) => userId)).toEqual(['u2']);
   });
 });

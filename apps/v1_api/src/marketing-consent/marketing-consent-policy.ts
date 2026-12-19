@@ -51,3 +51,13 @@ export function formatKstKoreanDateTime(at: Date): string {
   const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
   return `${formatKstKoreanDate(at)} ${hh}:${mm}`;
 }
+
+/**
+ * Whether advertising may go out. A bare `marketingEnabled=true` without a recorded consent (rows from
+ * before consent was recorded) is not consent, so every response reports it as off.
+ */
+export function hasMarketingConsent(
+  preference: { marketingEnabled: boolean; marketingConsentedAt?: Date | null } | null | undefined,
+): boolean {
+  return Boolean(preference?.marketingEnabled && preference.marketingConsentedAt);
+}

@@ -12,6 +12,7 @@ import {
 } from './dto/notifications.dto';
 import { REALTIME_NOTIFIER, RealtimeNotifierPort } from './realtime-notifier.port';
 import { WebPushService } from './web-push.service';
+import { hasMarketingConsent } from '../marketing-consent/marketing-consent-policy';
 
 /** Notification event types emitted by domain services. */
 export type NotificationEventType =
@@ -1399,12 +1400,13 @@ function toPreferencesResponse(preferences: {
   importantEnabled: boolean;
   activityEnabled: boolean;
   marketingEnabled: boolean;
+  marketingConsentedAt?: Date | null;
   updatedAt: Date;
 }) {
   return {
     importantEnabled: preferences.importantEnabled,
     activityEnabled: preferences.activityEnabled,
-    marketingEnabled: preferences.marketingEnabled,
+    marketingEnabled: hasMarketingConsent(preferences),
     updatedAt: preferences.updatedAt,
   };
 }

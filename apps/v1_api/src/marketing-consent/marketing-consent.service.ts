@@ -6,6 +6,7 @@ import { NotificationsService, type NotificationEventType } from '../notificatio
 import { PrismaService } from '../prisma/prisma.service';
 import {
   formatKstKoreanDateTime,
+  hasMarketingConsent,
   MARKETING_TERMS_POLICY_CODE,
   nextMarketingReconfirmDueAt,
 } from './marketing-consent-policy';
@@ -36,7 +37,7 @@ export function toMarketingConsentState(
 ): MarketingConsentState {
   const consentedAt = preference?.marketingConsentedAt ?? null;
   return {
-    marketingEnabled: preference?.marketingEnabled ?? false,
+    marketingEnabled: hasMarketingConsent(preference),
     consentedAt: consentedAt?.toISOString() ?? null,
     source: preference?.marketingConsentSource ?? null,
     nextReconfirmDueAt: consentedAt ? nextMarketingReconfirmDueAt(consentedAt, now).toISOString() : null,
@@ -141,9 +142,7 @@ export class MarketingConsentService {
       // Serialises two taps on the toggle so each change is recorded exactly once.
       await tx.$queryRaw`SELECT id FROM v1_notification_preferences WHERE user_id = ${user.id} FOR UPDATE`;
       const current = await tx.v1NotificationPreference.findUniqueOrThrow({ where: { userId: user.id } });
-      const unchanged = enabled
-        ? current.marketingEnabled && current.marketingConsentedAt !== null
-        : !current.marketingEnabled;
+      const unchanged = enabled ? hasMarketingConsent(current) : !current.marketingEnabled;
       if (unchanged) return { preference: current, notice: null };
       const pending = await applyMarketingConsentChange(tx, this.notifications, {
         userId: user.id,

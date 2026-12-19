@@ -57,6 +57,7 @@ import {
 } from './dto/profile.dto';
 import { readEmailChangeToken } from './email-change-token';
 import { toMarketingConsentState } from '../marketing-consent/marketing-consent.service';
+import { hasMarketingConsent } from '../marketing-consent/marketing-consent-policy';
 
 // v1_notification_preferences row가 아직 없는 사용자에게 읽기 전용으로 보여줄 기본값 —
 // Prisma 컬럼 @default 값과 동일하다. 저장 없이 조회만 하는 경로(settings GET, theme-only
@@ -1461,6 +1462,7 @@ function toSettingsNotifications(preferences: {
   chatEnabled?: boolean;
   noticeEnabled?: boolean;
   marketingEnabled: boolean;
+  marketingConsentedAt?: Date | null;
 }) {
   return {
     activityEnabled: preferences.activityEnabled,
@@ -1469,7 +1471,7 @@ function toSettingsNotifications(preferences: {
     teamMatchEnabled: preferences.teamMatchEnabled ?? preferences.activityEnabled,
     chatEnabled: preferences.chatEnabled ?? preferences.activityEnabled,
     noticeEnabled: preferences.noticeEnabled ?? preferences.activityEnabled,
-    marketingEnabled: preferences.marketingEnabled,
+    marketingEnabled: hasMarketingConsent(preferences),
   };
 }
 

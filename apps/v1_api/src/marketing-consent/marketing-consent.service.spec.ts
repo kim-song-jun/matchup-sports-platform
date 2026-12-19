@@ -3,7 +3,7 @@ import type { V1AuthUser } from '../auth/v1-auth-user';
 import { MARKETING_CONSENT_RECONFIRM_TYPE } from '../jobs/marketing-consent/marketing-consent-reconfirm.service';
 import { notificationCopyFor, type NotificationsService } from '../notifications/notifications.service';
 import type { PrismaService } from '../prisma/prisma.service';
-import { applyMarketingConsentChange, MarketingConsentService } from './marketing-consent.service';
+import { applyMarketingConsentChange, MarketingConsentService, toMarketingConsentState } from './marketing-consent.service';
 
 const AT = new Date('2026-12-19T05:32:00.000Z'); // 2026-12-19 14:32 KST
 
@@ -156,6 +156,11 @@ describe('MarketingConsentService (settings toggle)', () => {
 
     expect(store.state.events).toEqual([expect.objectContaining({ decision: 'granted' })]);
     expect(store.state.preference).toMatchObject({ marketingConsentedAt: AT });
+  });
+
+  it('reports a flag set without a consent record as off', () => {
+    expect(toMarketingConsentState({ marketingEnabled: true, marketingConsentedAt: null, marketingConsentSource: null }))
+      .toEqual({ marketingEnabled: false, consentedAt: null, source: null, nextReconfirmDueAt: null });
   });
 
   it('refuses a non-active account without writing anything', async () => {

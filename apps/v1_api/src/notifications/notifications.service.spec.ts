@@ -857,10 +857,19 @@ describe('NotificationsService', () => {
     expect(stored).toBeNull();
     const saved = { importantEnabled: false, activityEnabled: false, marketingEnabled: true,
       updatedAt: new Date('2026-01-01T00:00:00Z') };
-    stored = { ...saved };
+    stored = { ...saved, marketingConsentedAt: new Date('2025-12-31T00:00:00Z') };
     expect(await service.preferences(user)).toEqual(saved);
-    expect(stored).toEqual(saved);
+    expect(stored).toEqual({ ...saved, marketingConsentedAt: new Date('2025-12-31T00:00:00Z') });
     expect(prisma.v1NotificationPreference.upsert).not.toHaveBeenCalled();
+  });
+
+  it('preferences: 동의 기록 없이 켜져만 있던 옛 행은 광고 수신을 꺼짐으로 답한다', async () => {
+    prisma.v1NotificationPreference.findUnique.mockResolvedValue({
+      importantEnabled: true, activityEnabled: true, marketingEnabled: true, marketingConsentedAt: null,
+      updatedAt: new Date('2026-01-01T00:00:00Z'),
+    });
+
+    expect(await service.preferences(user)).toMatchObject({ marketingEnabled: false });
   });
 
   it('updatePreferences: 부분 업데이트 — 전달하지 않은 필드는 update payload에 포함되지 않는다', async () => {

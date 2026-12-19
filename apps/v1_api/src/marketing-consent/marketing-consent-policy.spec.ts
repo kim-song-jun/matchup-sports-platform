@@ -1,4 +1,5 @@
 import {
+  hasMarketingConsent,
   formatKstKoreanDate,
   formatKstKoreanDateTime,
   marketingReconfirmDueAt,
@@ -32,5 +33,14 @@ describe('marketing consent reconfirmation schedule', () => {
   it('formats dates in KST for notices', () => {
     expect(formatKstKoreanDate(consentedAt)).toBe('2026년 12월 19일');
     expect(formatKstKoreanDateTime(consentedAt)).toBe('2026년 12월 19일 14:32');
+  });
+});
+
+describe('hasMarketingConsent', () => {
+  it('counts only a switched-on preference that has a recorded consent', () => {
+    expect(hasMarketingConsent({ marketingEnabled: true, marketingConsentedAt: new Date() })).toBe(true);
+    expect(hasMarketingConsent({ marketingEnabled: true, marketingConsentedAt: null })).toBe(false);
+    expect(hasMarketingConsent({ marketingEnabled: false, marketingConsentedAt: new Date() })).toBe(false);
+    expect(hasMarketingConsent(null)).toBe(false);
   });
 });

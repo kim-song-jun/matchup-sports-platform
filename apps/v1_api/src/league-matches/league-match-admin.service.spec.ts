@@ -1082,19 +1082,25 @@ describe('LeagueMatchAdminService.generateFixtures — 자동 로스터와 신�
     });
     afterEach(() => announce.mockRestore());
 
-    it('수동으로 만든 경기 id 를 이전 상태 없이 넘긴다 — 새 경기는 비교할 이전 값이 없다', async () => {
+    const idsOf = (input: { after: Array<{ id: string }> }) => input.after.map((row) => row.id);
+
+    it('수동으로 만든 경기를 트랜잭션 안에서 쓴 뒤 읽은 상태로 이전 상태 없이 넘긴다 — 새 경기는 비교할 이전 값이 없다', async () => {
+      state.readOwnCreates = true;
       await service.createManualFixtures(adminUser, 'league-1', [{ ...manual }]);
 
       expect(announce).toHaveBeenCalledTimes(1);
-      expect(announce.mock.calls[0][1]).toEqual({ competitionId: 'league-1', fixtureIds: ['team-match-1'], before: undefined });
+      expect(announce.mock.calls[0][1]).toEqual({ competitionId: 'league-1', after: expect.any(Array), before: undefined });
+      expect(idsOf(announce.mock.calls[0][1])).toContain('created-0'); // 만든 경기가 읽혔다 = 쓰기 뒤에 읽었다
     });
 
-    it('자동 생성이 만든 경기 id 를 모두 넘긴다', async () => {
+    it('자동 생성이 만든 경기를 모두 넘긴다', async () => {
+      state.readOwnCreates = true;
       await service.generateFixtures(adminUser, 'league-1', { weeksCount: 1 });
 
       expect(announce).toHaveBeenCalledTimes(1);
       expect(announce.mock.calls[0][1].competitionId).toBe('league-1');
-      expect(announce.mock.calls[0][1].fixtureIds.length).toBe(state.teamMatchCreates.length);
+      expect(idsOf(announce.mock.calls[0][1])).toEqual(expect.arrayContaining(state.teamMatchCreates.map((_, index) => `created-${index}`)));
+      expect(state.teamMatchCreates.length).toBeGreaterThan(0);
     });
 
     it('재생성이 만든 경기 id 를 넘긴다', async () => {
@@ -1102,25 +1108,30 @@ describe('LeagueMatchAdminService.generateFixtures — 자동 로스터와 신�
       Object.assign(fake.tx, { v1TournamentSlot: { count: async () => 0 } });
       Object.assign(fake.tx.v1TeamMatch, { updateMany: async () => ({ count: 0 }) });
       fake.tx.v1Tournament.updateMany = async () => ({ count: 1 });
-      fake.tx.v1TeamMatch.findMany = async () => [];
+      // 만들기 전에는 기존 경기가 없고, 만든 뒤에는 만든 경기가 읽힌다.
+      fake.tx.v1TeamMatch.findMany = async () =>
+        fake.state.teamMatchCreates.map((row, index) => ({ id: `created-${index}`, title: row.title, startAt: row.startAt, endAt: row.endAt ?? null }));
       const regenerating = await createModule(fake.prisma, fake.games);
 
       await regenerating.regenerateFixtures(adminUser, 'league-1', { weeksCount: 1, reason: '일정 준비' });
 
       expect(announce).toHaveBeenCalledTimes(1);
-      expect(announce.mock.calls[0][1].fixtureIds.length).toBe(fake.state.teamMatchCreates.length);
       expect(fake.state.teamMatchCreates.length).toBeGreaterThan(0);
+      expect(idsOf(announce.mock.calls[0][1])).toEqual(fake.state.teamMatchCreates.map((_, index) => `created-${index}`));
     });
 
-    it('경기를 고치면 쓰기 전에 읽어 둔 이전 상태와 함께 그 경기만 넘긴다', async () => {
+    it('경기를 고치면 쓰기 전에 읽은 이전 상태와 쓴 뒤 읽은 결과를 함께 넘긴다', async () => {
       await service.updateFixture(adminUser, 'league-1', 'tm-1', { placeName: '망원 운동장' });
 
       expect(announce).toHaveBeenCalledTimes(1);
       const input = announce.mock.calls[0][1];
-      expect(input).toMatchObject({ competitionId: 'league-1', fixtureIds: ['tm-1'] });
+      expect(input).toMatchObject({ competitionId: 'league-1', after: expect.any(Array) });
       expect(input.before).toBeInstanceOf(Map);
-      // 이전 상태는 경기를 바꾸는 쓰기보다 먼저 읽어야 한다 — 뒤에 읽으면 바뀐 값을 "이전"으로 비교한다.
-      expect(state.calls.indexOf('v1TeamMatch.findMany')).toBeLessThan(state.calls.indexOf('v1TeamMatch.update'));
+      // 이전 상태는 경기를 바꾸는 쓰기보다 먼저(뒤에 읽으면 바뀐 값을 "이전"으로 비교한다), 결과는 쓰기 뒤에 읽는다.
+      const reads = state.calls.flatMap((call: string, index: number) => (call === 'v1TeamMatch.findMany' ? [index] : []));
+      const writeAt = state.calls.indexOf('v1TeamMatch.update');
+      expect(reads[0]).toBeLessThan(writeAt);
+      expect(reads[reads.length - 1]).toBeGreaterThan(writeAt);
     });
 
     it('거부된 조작은 알리지 않는다', async () => {
@@ -2486,7 +2497,8 @@ describe('LeagueMatchAdminService.swapFixturePair', () => {
 
       expect(announce).toHaveBeenCalledTimes(1);
       const input = announce.mock.calls[0][1];
-      expect(input).toMatchObject({ competitionId: 'league', fixtureIds: ['a', 'b'] });
+      expect(input).toMatchObject({ competitionId: 'league' });
+      expect(input.after.map((row: { id: string }) => row.id)).toEqual(['a', 'b']);
       expect([...input.before!.keys()]).toEqual(['a', 'b']);
       expect(input.before!.get('a')).toMatchObject({ hostTeamId: 'aH', awayTeamId: 'aA' });
     } finally {

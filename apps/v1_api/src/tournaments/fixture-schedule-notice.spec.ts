@@ -1,6 +1,8 @@
 import { V1CompetitionKind } from '@prisma/client';
 import {
   buildNoticesByUser,
+  captureCompetitionScheduleAfter,
+  captureFixtureScheduleAfter,
   captureFixtureScheduleBefore,
   fixtureScheduleMatchup,
   noticeRecipientsByTeam,
@@ -249,6 +251,18 @@ function matches(row: Row, where: Row): boolean {
 describe('sendFixtureScheduleNotices', () => {
   const COMPETITION_ID = 'comp-1';
 
+  /** 운영자 조작이 하듯 경기 상태를 먼저 잡아서(없으면 대회 전체) 알림에 넘긴다. */
+  async function send(
+    deps: { prisma: never; notifications: { emitToManyDeferred: jest.Mock } },
+    options: { fixtureIds?: string[]; before?: Awaited<ReturnType<typeof captureFixtureScheduleBefore>> } = {},
+  ) {
+    const after =
+      options.fixtureIds === undefined
+        ? await captureCompetitionScheduleAfter(deps.prisma, COMPETITION_ID)
+        : await captureFixtureScheduleAfter(deps.prisma, options.fixtureIds);
+    await sendFixtureScheduleNotices(deps, { competitionId: COMPETITION_ID, after, before: options.before, now: NOW });
+  }
+
   function setup(options: { competition?: Row | null; fixtures: Row[]; registrations?: Row[]; memberships?: Row[] }) {
     const competition = options.competition === undefined
       ? { id: COMPETITION_ID, title: '마포 주말 리그', kind: V1CompetitionKind.regular_league, status: 'active', deletedAt: null, bracketPublishedAt: null, bracketPublishScheduledAt: null }
@@ -310,7 +324,7 @@ describe('sendFixtureScheduleNotices', () => {
       memberships,
     });
 
-    await sendFixtureScheduleNotices(deps, { competitionId: COMPETITION_ID, fixtureIds: ['f-late', 'f-early', 'f-mid'], now: NOW });
+    await send(deps, { fixtureIds: ['f-late', 'f-early', 'f-mid'] });
 
     const notices = await sent();
     expect(notices).toHaveLength(2); // 팀 a, 팀 b — 팀마다 상대가 달라 알림 내용도 다르다
@@ -334,7 +348,7 @@ describe('sendFixtureScheduleNotices', () => {
       registrations,
       memberships,
     });
-    await sendFixtureScheduleNotices(changed.deps, { competitionId: COMPETITION_ID, fixtureIds: ['f-moved', 'f-other'], before, now: NOW });
+    await send(changed.deps, { fixtureIds: ['f-moved', 'f-other'], before });
     const notices = (await changed.sent()).flatMap((notice) => notice.userIds).sort();
     expect(notices).toEqual(['captain-a', 'captain-b', 'player-a']);
     expect(notices).not.toContain('captain-c');
@@ -345,7 +359,7 @@ describe('sendFixtureScheduleNotices', () => {
     ]);
 
     const unchanged = setup({ fixtures: [moved, unrelated], registrations, memberships });
-    await sendFixtureScheduleNotices(unchanged.deps, { competitionId: COMPETITION_ID, fixtureIds: ['f-moved', 'f-other'], before, now: NOW });
+    await send(unchanged.deps, { fixtureIds: ['f-moved', 'f-other'], before });
     expect(unchanged.notifications.emitToManyDeferred).not.toHaveBeenCalled();
   });
 
@@ -360,7 +374,7 @@ describe('sendFixtureScheduleNotices', () => {
       memberships,
     });
 
-    await sendFixtureScheduleNotices(deps, { competitionId: COMPETITION_ID, now: NOW });
+    await send(deps);
 
     expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
   });
@@ -372,7 +386,7 @@ describe('sendFixtureScheduleNotices', () => {
       null,
     ]) {
       const { deps, notifications } = setup({ competition, fixtures: [abFixture('f1', '2026-12-05T10:00:00Z')], registrations, memberships });
-      await sendFixtureScheduleNotices(deps, { competitionId: COMPETITION_ID, now: NOW });
+      await send(deps);
       expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
     }
   });
@@ -392,7 +406,7 @@ describe('sendFixtureScheduleNotices', () => {
 
     it('공개 전(초안)이면 아무도 받지 않는다', async () => {
       const { deps, notifications } = setup({ competition: tournament({}), fixtures: [tournamentFixture()], registrations, memberships });
-      await sendFixtureScheduleNotices(deps, { competitionId: COMPETITION_ID, now: NOW });
+      await send(deps);
       expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
     });
 
@@ -403,7 +417,7 @@ describe('sendFixtureScheduleNotices', () => {
         registrations,
         memberships,
       });
-      await sendFixtureScheduleNotices(deps, { competitionId: COMPETITION_ID, now: NOW });
+      await send(deps);
       expect(notifications.emitToManyDeferred).not.toHaveBeenCalled();
     });
 
@@ -414,7 +428,7 @@ describe('sendFixtureScheduleNotices', () => {
         registrations,
         memberships,
       });
-      await sendFixtureScheduleNotices(deps, { competitionId: COMPETITION_ID, now: NOW });
+      await send(deps);
 
       const notices = await sent();
       expect(notices).toHaveLength(2);
@@ -424,7 +438,7 @@ describe('sendFixtureScheduleNotices', () => {
       });
     });
 
-    it('fixtureIds 를 생략하면 그 대회의 모든 경기를 본다 — 다른 대회 경기는 보지 않는다', async () => {
+    it('대회 전체를 잡으면 그 대회의 모든 경기를 알린다 — 다른 대회 경기는 알리지 않는다', async () => {
       const { deps, sent } = setup({
         competition: tournament({ bracketPublishedAt: at('2026-11-30T00:00:00Z') }),
         fixtures: [
@@ -434,10 +448,34 @@ describe('sendFixtureScheduleNotices', () => {
         registrations,
         memberships,
       });
-      await sendFixtureScheduleNotices(deps, { competitionId: COMPETITION_ID, now: NOW });
+      await send(deps);
 
       expect((await sent()).flatMap((notice) => notice.userIds).sort()).toEqual(['captain-a', 'captain-b', 'player-a']);
     });
+  });
+
+  it('알림은 조작 트랜잭션에서 잡은 경기 상태로 만든다 — 그 뒤 다음 조작이 경기를 또 고쳐도 앞 조작은 자기 시각을 알리고 두 조작은 알림 키가 다르다', async () => {
+    const original = abFixture('f1', '2026-12-05T10:00:00Z', { updatedAt: at('2026-11-30T00:00:00Z') });
+    const afterFirstEdit = { ...original, startAt: at('2026-12-06T10:00:00Z'), updatedAt: at('2026-11-30T01:00:00Z') };
+    const afterSecondEdit = { ...original, startAt: at('2026-12-07T10:00:00Z'), updatedAt: at('2026-11-30T02:00:00Z') };
+
+    // 조작 1(토→일)과 조작 2(일→월)가 각자 트랜잭션 안에서 잡은 상태.
+    const before1 = await captureFixtureScheduleBefore(setup({ fixtures: [original] }).prisma as never, ['f1']);
+    const first = await captureFixtureScheduleAfter(setup({ fixtures: [afterFirstEdit] }).prisma as never, ['f1']);
+    const before2 = await captureFixtureScheduleBefore(setup({ fixtures: [afterFirstEdit] }).prisma as never, ['f1']);
+    const second = await captureFixtureScheduleAfter(setup({ fixtures: [afterSecondEdit] }).prisma as never, ['f1']);
+
+    // 조작 1 의 알림이 준비되는 시점에 DB 는 이미 조작 2 의 결과다.
+    const latest = setup({ fixtures: [afterSecondEdit], registrations, memberships });
+    await sendFixtureScheduleNotices(latest.deps, { competitionId: COMPETITION_ID, after: first, before: before1, now: NOW });
+    await sendFixtureScheduleNotices(latest.deps, { competitionId: COMPETITION_ID, after: second, before: before2, now: NOW });
+
+    expect(latest.prisma.v1TeamMatch.findMany).not.toHaveBeenCalled(); // 알림은 경기 행을 다시 읽지 않는다
+    const notices = await latest.sent();
+    const matchupsOf = (day: string) => notices.filter((notice) => notice.options.vars.matchup.startsWith(day));
+    expect(matchupsOf('12/6 (일) 19:00')).toHaveLength(2); // 조작 1: 팀마다 한 건
+    expect(matchupsOf('12/7 (월) 19:00')).toHaveLength(2); // 조작 2
+    expect(new Set(notices.map((notice) => notice.options.businessKey)).size).toBe(4);
   });
 
   it('같은 경기·같은 상태는 같은 businessKey, 그 사이 경기가 다시 저장되면 새 키다', async () => {
@@ -447,7 +485,7 @@ describe('sendFixtureScheduleNotices', () => {
         registrations,
         memberships,
       });
-      await sendFixtureScheduleNotices(deps, { competitionId: COMPETITION_ID, now: NOW });
+      await send(deps);
       return (await sent())[0].options.businessKey;
     };
 
@@ -462,7 +500,7 @@ describe('notifyFixtureSchedule', () => {
     const warn = jest.fn();
     const prisma = { v1Tournament: { findFirst: jest.fn().mockRejectedValue(new Error('db down')) } };
 
-    notifyFixtureSchedule({ prisma: prisma as never, notifications: { emitToManyDeferred: jest.fn() } }, { competitionId: 'comp-1' }, { warn });
+    notifyFixtureSchedule({ prisma: prisma as never, notifications: { emitToManyDeferred: jest.fn() } }, { competitionId: 'comp-1', after: [] }, { warn });
     await new Promise(setImmediate);
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('comp-1'));

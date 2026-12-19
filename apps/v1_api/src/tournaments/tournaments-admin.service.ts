@@ -14,7 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { buildPageInfo, paginationArgs } from '../common/pagination/page-args';
 import { V1AuthUser } from '../auth/v1-auth-user';
 import { rejectPartialPlaceUpdate, resolvePlaceSnapshot } from '../places/place-snapshot';
-import { notifyFixtureSchedule } from './fixture-schedule-notice';
+import { captureCompetitionScheduleAfter, notifyFixtureSchedule } from './fixture-schedule-notice';
 import { isBracketPublished } from './tournament-detail.presenter';
 import { TOURNAMENT_SURFACE_KIND } from './tournament-surface';
 import { findTournamentOnSurface, TOURNAMENT_KINDS } from './tournament-surface-lookup';
@@ -1101,7 +1101,7 @@ export class TournamentsAdminService {
       return this.scheduleBracketPublish(admin, tournamentId, scheduledAt);
     }
 
-    const result = await this.prisma.$transaction(async (tx) => {
+    const { result, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       const publishedAt = new Date();
       const transition = await tx.v1Tournament.updateMany({
         where: { id: tournamentId, deletedAt: null, bracketPublishedAt: null },
@@ -1123,10 +1123,13 @@ export class TournamentsAdminService {
           });
         }
         return {
-          tournamentId,
-          bracketPublishedAt: current.bracketPublishedAt.toISOString(),
-          bracketPublishScheduledAt: null,
-          alreadyPublished: true,
+          result: {
+            tournamentId,
+            bracketPublishedAt: current.bracketPublishedAt.toISOString(),
+            bracketPublishScheduledAt: null,
+            alreadyPublished: true,
+          },
+          scheduleAfter: null,
         };
       }
 
@@ -1142,15 +1145,18 @@ export class TournamentsAdminService {
       );
 
       return {
-        tournamentId,
-        bracketPublishedAt: publishedAt.toISOString(),
-        bracketPublishScheduledAt: null,
-        alreadyPublished: false,
+        result: {
+          tournamentId,
+          bracketPublishedAt: publishedAt.toISOString(),
+          bracketPublishScheduledAt: null,
+          alreadyPublished: false,
+        },
+        scheduleAfter: await captureCompetitionScheduleAfter(tx, tournamentId),
       };
     });
 
-    if (!result.alreadyPublished) {
-      notifyFixtureSchedule({ prisma: this.prisma, notifications: this.notifications }, { competitionId: tournamentId }, this.logger);
+    if (scheduleAfter !== null) {
+      notifyFixtureSchedule({ prisma: this.prisma, notifications: this.notifications }, { competitionId: tournamentId, after: scheduleAfter }, this.logger);
     }
     return result;
   }

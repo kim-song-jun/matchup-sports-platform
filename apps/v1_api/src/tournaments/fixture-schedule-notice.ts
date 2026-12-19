@@ -49,7 +49,7 @@ type ReadDb = Pick<Prisma.TransactionClient, 'v1TeamMatch' | 'v1TournamentRegist
 
 const LIVE_FIXTURE_WHERE = { deletedAt: null, status: { notIn: ['cancelled', 'archived'] } } satisfies Prisma.V1TeamMatchWhereInput;
 
-export async function loadFixtureScheduleSnapshots(
+async function loadFixtureScheduleSnapshots(
   db: Pick<ReadDb, 'v1TeamMatch'>,
   where: Prisma.V1TeamMatchWhereInput,
 ): Promise<FixtureScheduleSnapshot[]> {
@@ -78,13 +78,36 @@ export async function loadFixtureScheduleSnapshots(
   }));
 }
 
-/** Captures the pre-change state of the given fixtures; call it inside the transaction, before the first write. */
+/**
+ * Captures the pre-change state of the given fixtures. Call it inside the operator's transaction, before the first
+ * write, with the transaction client.
+ */
 export async function captureFixtureScheduleBefore(
   db: Pick<ReadDb, 'v1TeamMatch'>,
   fixtureIds: readonly string[],
 ): Promise<Map<string, FixtureScheduleBefore>> {
   const snapshots = await loadFixtureScheduleSnapshots(db, { id: { in: [...fixtureIds] } });
   return new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]));
+}
+
+/**
+ * Captures the state the operator's action produced. Call it inside the same transaction, after the last write, and
+ * hand the result to the notice: a later re-read could already include the next operator's edit, which would merge
+ * two actions into one notice.
+ */
+export function captureFixtureScheduleAfter(
+  db: Pick<ReadDb, 'v1TeamMatch'>,
+  fixtureIds: readonly string[],
+): Promise<FixtureScheduleSnapshot[]> {
+  return loadFixtureScheduleSnapshots(db, { id: { in: [...fixtureIds] } });
+}
+
+/** Same as {@link captureFixtureScheduleAfter} for every live fixture of a competition (a bracket publish). */
+export function captureCompetitionScheduleAfter(
+  db: Pick<ReadDb, 'v1TeamMatch'>,
+  competitionId: string,
+): Promise<FixtureScheduleSnapshot[]> {
+  return loadFixtureScheduleSnapshots(db, { OR: [{ leagueId: competitionId }, { tournamentId: competitionId }] });
 }
 
 function opponentOf(fixture: FixtureScheduleBefore, teamId: string): string | null | undefined {
@@ -232,8 +255,8 @@ export interface FixtureScheduleNoticeDeps {
 
 export interface FixtureScheduleNoticeInput {
   readonly competitionId: string;
-  /** Fixtures the operator action touched. Omit to cover every live fixture of the competition. */
-  readonly fixtureIds?: readonly string[];
+  /** The fixtures the operator action touched, as captured inside its transaction. */
+  readonly after: readonly FixtureScheduleSnapshot[];
   /** Pre-change state; omit when every fixture is new to its teams. */
   readonly before?: ReadonlyMap<string, FixtureScheduleBefore>;
   readonly now?: Date;
@@ -254,10 +277,7 @@ export async function sendFixtureScheduleNotices(deps: FixtureScheduleNoticeDeps
   const kind = competition.kind ?? V1CompetitionKind.regular_tournament;
   if (kind !== V1CompetitionKind.regular_league && !isBracketPublished(competition.bracketPublishedAt, competition.bracketPublishScheduledAt, now)) return;
 
-  const after = await loadFixtureScheduleSnapshots(deps.prisma, {
-    ...(input.fixtureIds === undefined ? { OR: [{ leagueId: input.competitionId }, { tournamentId: input.competitionId }] } : { id: { in: [...input.fixtureIds] } }),
-  });
-  const entriesByTeam = planFixtureScheduleEntries({ after, before: input.before, now });
+  const entriesByTeam = planFixtureScheduleEntries({ after: input.after, before: input.before, now });
   const teamIds = [...entriesByTeam.keys()];
   if (teamIds.length === 0) return;
 

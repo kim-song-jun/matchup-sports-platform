@@ -66,7 +66,7 @@ import { resolveLeagueFixtureDates } from './league-fixture-dates';
 import { resolveLeagueWeekNumbers } from './league-week-number';
 import { assertNextSeasonSourceInTx, findNextSeasonLeague, readLeagueConversion } from './league-season-link';
 import { copyPreviousSeasonRoster } from './league-roster-autofill';
-import { captureFixtureScheduleBefore, notifyFixtureSchedule, type FixtureScheduleBefore } from '../tournaments/fixture-schedule-notice';
+import { captureFixtureScheduleAfter, captureFixtureScheduleBefore, notifyFixtureSchedule, type FixtureScheduleBefore, type FixtureScheduleSnapshot } from '../tournaments/fixture-schedule-notice';
 import {
   AddLeagueTeamDto,
   AddPreviousSeasonTeamsDto,
@@ -769,7 +769,7 @@ export class LeagueMatchAdminService {
     // 날짜 검증은 **트랜잭션 밖**에서 한다 — 도메인 거부가 락을 잡을 이유가 없다.
     const matchdayStartAts = this.resolveScheduleStartAts(dto, matchdayCountOf(schedule, timing?.gamesPerDay));
 
-    const createdIds = await this.prisma.$transaction(async (tx) => {
+    const { ids: createdIds, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       // 락은 리그의 **정본 행**(`v1_tournaments`)에 건다. 문자열 안의 테이블명은 타입 시스템이
       // 못 보므로, 저장 축을 옮길 때마다 이 raw SQL 을 함께 옮기지 않으면 두 겹으로 위험하다:
       // ① 없는 행을 겨냥하면 `SELECT ... FOR UPDATE` 가 0행이라 아무것도 잠그지 않아 동시성
@@ -826,7 +826,7 @@ export class LeagueMatchAdminService {
         },
         tx,
       );
-      return ids;
+      return { ids, scheduleAfter: await captureFixtureScheduleAfter(tx, ids) };
     }, {
       // 팀 수 × 주차 수만큼 팀매치·게임·참가자 행을 한 트랜잭션에서 만들어, 대형 리그는
       // Prisma 기본 timeout(5초)을 쉽게 넘긴다.
@@ -841,7 +841,7 @@ export class LeagueMatchAdminService {
       maxWait: 5_000,
     });
 
-    if (createdIds.length > 0) this.announceFixtureSchedule(leagueId, createdIds);
+    if (createdIds.length > 0) this.announceFixtureSchedule(leagueId, scheduleAfter);
 
     // 그룹 B 감사 결함 2: 홀수 팀이면 매주 한 팀이 조용히 bye였다 — teamIds는 이 라운드로빈
     // 계산에 실제로 쓰인 팀 수라 여기서 판정한다(league.teams.length와 항상 같다).
@@ -1440,7 +1440,7 @@ export class LeagueMatchAdminService {
         },
         tx,
       );
-      return { cancelledCount, ids, cancelledFixtures };
+      return { cancelledCount, ids, cancelledFixtures, scheduleAfter: await captureFixtureScheduleAfter(tx, ids) };
     }, {
       // **앞단 CloudFront 오리진 응답 대기(60초)보다 낮아야 한다.** 예전 값 120초로는 운영자가 60초에
       // 504 를 받아 "실패했다"고 믿는 동안 백엔드가 계속 돌아 **그대로 커밋**했다 —
@@ -1453,7 +1453,7 @@ export class LeagueMatchAdminService {
       maxWait: 5_000,
     });
 
-    if (result.ids.length > 0) this.announceFixtureSchedule(leagueId, result.ids);
+    if (result.ids.length > 0) this.announceFixtureSchedule(leagueId, result.scheduleAfter);
     // 리그 대진은 team-matches.service.ts의 자가취소가 거부하므로(LEAGUE_FIXTURE_HOST_CANCEL_FORBIDDEN)
     // team_match_cancelled 로는 닿지 않는다 — 옛 대진이 취소됐다는 사실은 별도로 알린다.
     if (result.cancelledFixtures.length > 0) this.notifyFixturesCancelled(leagueId, result.cancelledFixtures, dto.reason);
@@ -1620,14 +1620,14 @@ export class LeagueMatchAdminService {
         },
         tx,
       );
-      return { slots: slotIds.length, fixtures: plan.fixtures.length, replaced, createdFixtureIds };
+      return { slots: slotIds.length, fixtures: plan.fixtures.length, replaced, createdFixtureIds, scheduleAfter: await captureFixtureScheduleAfter(tx, createdFixtureIds) };
     }, {
       // 일괄 생성과 같은 이유 — 앞단 오리진 응답 대기(60초)보다 낮아야 실패가 실제 실패와 일치한다.
       timeout: 45_000,
       maxWait: 5_000,
     });
     if (result.replaced.length > 0) this.notifyFixturesCancelled(leagueId, result.replaced, TEMPLATE_REPLACE_CANCEL_REASON);
-    if (result.createdFixtureIds.length > 0) this.announceFixtureSchedule(leagueId, result.createdFixtureIds);
+    if (result.createdFixtureIds.length > 0) this.announceFixtureSchedule(leagueId, result.scheduleAfter);
     return { slots: result.slots, fixtures: result.fixtures };
   }
 
@@ -1753,7 +1753,7 @@ export class LeagueMatchAdminService {
       ),
     ];
 
-    const createdIds = await this.prisma.$transaction(async (tx) => {
+    const { created: createdIds, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       // 일괄 생성과 같은 락. 같은 리그에 동시에 손대는 두 요청이 서로의 주차 계산을
       // 어긋나게 만들지 않는다 — 아래 형제 목록 조회가 이 락 안에서 일어나야 한다.
       await tx.$queryRaw`SELECT id FROM "v1_tournaments" WHERE id = ${leagueId} FOR UPDATE`;
@@ -1826,14 +1826,14 @@ export class LeagueMatchAdminService {
       }
       // 끼어든 경기 때문에 뒤 주차가 밀렸으면 저장된 제목도 따라간다.
       await syncLeagueFixtureWeekTitles(tx, league.id);
-      return created;
+      return { created, scheduleAfter: await captureFixtureScheduleAfter(tx, created) };
     }, {
       // 리그 행 락을 기다린다 — 템플릿·재생성이 그 락을 45초까지 쥘 수 있어 Prisma 기본 5초면 정상 대기도 만료된다.
       // 그 리그 레인과 같은 45초 + maxWait 5초(앞단 60초 안, 위 generateFixtures 주석).
       timeout: 45_000,
       maxWait: 5_000,
     });
-    this.announceFixtureSchedule(leagueId, createdIds);
+    this.announceFixtureSchedule(leagueId, scheduleAfter);
     return createdIds;
   }
 
@@ -1896,7 +1896,7 @@ export class LeagueMatchAdminService {
       ? teamMatch.endAt.getTime() - teamMatch.startAt.getTime()
       : null;
     const nextStartAt = dto.startsAt === undefined ? undefined : dto.startsAt === null ? null : new Date(dto.startsAt);
-    const { updated, scheduleBefore } = await this.prisma.$transaction(async (tx) => {
+    const { updated, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       // 끝남·취소만 막고 보류 중 수정은 허용한다. 여기 읽기는 빠른 거절용이고, 최종 판정은 쓰기 뒤 공유 잠금 아래에서 한다.
       await assertLeagueNotEndedInTx(tx, leagueId);
       const scheduleBefore = await captureFixtureScheduleBefore(tx, [teamMatchId]);
@@ -1982,12 +1982,12 @@ export class LeagueMatchAdminService {
         },
         tx,
       );
-      return { updated: result, scheduleBefore };
+      return { updated: result, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, [teamMatchId]) };
     }, {
       timeout: 45_000, // 템플릿·재생성이 같은 경기 행을 45초까지 쥘 수 있다 — 그 대기 한도(리그 행은 기다리지 않는다)
       maxWait: 5_000,
     });
-    this.announceFixtureSchedule(leagueId, [teamMatchId], scheduleBefore);
+    this.announceFixtureSchedule(leagueId, scheduleAfter, scheduleBefore);
     return {
       teamMatchId: updated.id,
       title: updated.title,
@@ -2059,7 +2059,7 @@ export class LeagueMatchAdminService {
     const admin = await this.adminContext.getMutationAdmin(user.id);
     if (first === second) throw new BadRequestException({ code: 'SAME_FIXTURE', message: '서로 다른 두 경기를 골라 주세요.' });
     const ids = [first, second].sort();
-    const { result, scheduleBefore } = await this.prisma.$transaction(async (tx) => {
+    const { result, scheduleBefore, scheduleAfter } = await this.prisma.$transaction(async (tx) => {
       await assertLeagueNotEndedUnderShareLockInTx(tx, leagueId);
       await tx.$queryRaw`SELECT id FROM v1_games WHERE team_match_id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM v1_team_matches WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
@@ -2092,9 +2092,9 @@ export class LeagueMatchAdminService {
         action: 'league_match.swap_fixture_pair', targetType: 'team_match', targetId: first,
         beforeJson: { pairs }, afterJson: { pairs: pairs.map(({ id }, i) => ({ ...pairs[1 - i], id })) },
       }, tx);
-      return { result: { teamMatchIds: ids }, scheduleBefore };
+      return { result: { teamMatchIds: ids }, scheduleBefore, scheduleAfter: await captureFixtureScheduleAfter(tx, ids) };
     }, { timeout: 20000 });
-    this.announceFixtureSchedule(leagueId, ids, scheduleBefore);
+    this.announceFixtureSchedule(leagueId, scheduleAfter, scheduleBefore);
     return result;
   }
 
@@ -3403,16 +3403,17 @@ export class LeagueMatchAdminService {
   /**
    * 대진이 만들어지거나 바뀐 뒤(트랜잭션 커밋 후) 그 경기에 걸린 팀의 임원·참가 명단 선수에게 일정을 알린다.
    * 한 번의 운영자 조작에서 한 사람이 받는 알림은 한 건이다(fixture-schedule-notice.ts).
+   * `after` 는 조작 트랜잭션 안에서 읽은 결과다 — 커밋 뒤에 다시 읽으면 바로 다음 조작의 수정이 섞여 두 조작이 한 알림으로 합쳐진다.
    * `before` 는 바뀐 경기에서 같은 값 저장을 걸러 내는 기준이라, 새로 만든 경기에는 넘기지 않는다.
    */
   private announceFixtureSchedule(
     leagueId: string,
-    fixtureIds: readonly string[],
+    after: readonly FixtureScheduleSnapshot[],
     before?: ReadonlyMap<string, FixtureScheduleBefore>,
   ): void {
     notifyFixtureSchedule(
       { prisma: this.prisma, notifications: this.notifications },
-      { competitionId: leagueId, fixtureIds, before },
+      { competitionId: leagueId, after, before },
       this.logger,
     );
   }

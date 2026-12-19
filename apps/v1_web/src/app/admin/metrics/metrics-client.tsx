@@ -368,7 +368,8 @@ export function MetricsClient() {
           variant="secondary"
           className={TOUCH_TARGET}
           icon={<Download size={14} aria-hidden="true" />}
-          disabled={!data || !records}
+          // 기간을 바꾸는 동안에는 직전 기간 데이터가 남아 있어, 선택한 기간과 다른 파일이 나가지 않게 막는다.
+          disabled={!data || !records || isPlaceholderData}
           onClick={() => data && downloadCsv(metricsCsvFilename(data), buildMetricsCsv(data.daily))}
         >
           CSV 내려받기

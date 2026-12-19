@@ -119,10 +119,12 @@ export function MetricsLineChart({
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const width = useElementWidth(containerRef);
-  const [active, setActive] = useState<number | null>(null);
+  const [pointed, setActive] = useState<number | null>(null);
   const [focused, setFocused] = useState(false);
 
   const count = pointTitles.length;
+  // 터치로 연 툴팁은 손을 떼도 남는다. 기간이 짧아져 칸 수가 줄면 그 칸은 없는 날이다.
+  const active = pointed !== null && pointed < count ? pointed : null;
   const hasValue = series.some((line) => line.values.some((value) => value !== null));
   const showEndLabels = series.length <= 3;
   const plotLeft = MARGIN.left;

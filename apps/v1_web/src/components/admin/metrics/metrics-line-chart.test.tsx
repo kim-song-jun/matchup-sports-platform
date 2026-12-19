@@ -130,4 +130,27 @@ describe('MetricsLineChart 값 읽기', () => {
     pointer('pointerout', { relatedTarget: document.body });
     expect(screen.queryByText('10명')).toBeNull();
   });
+
+  it('터치로 연 툴팁이 남은 채 기간이 짧아져 그 칸이 없어지면 툴팁을 닫는다', () => {
+    const { container, rerender } = chart(one([10, 50, 20, 30, 40]));
+    const overlay = container.querySelector('svg rect') as SVGRectElement;
+    fireEvent(overlay, Object.assign(new MouseEvent('pointerdown', { bubbles: true, clientX: 584 }), { pointerType: 'touch' }));
+    expect(screen.getByText('40명')).toBeInTheDocument();
+    // 터치는 손을 떼도(pointerleave) 툴팁을 닫지 않는다.
+    fireEvent(overlay, Object.assign(new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }), { pointerType: 'touch' }));
+    expect(screen.getByText('40명')).toBeInTheDocument();
+
+    rerender(
+      <MetricsLineChart
+        title="테스트 차트"
+        series={one([10, 50, 20])}
+        xLabels={LABELS.slice(0, 3)}
+        pointTitles={TITLES.slice(0, 3)}
+        formatValue={(value) => `${value}명`}
+      />,
+    );
+    expect(screen.queryByText(/undefined/)).toBeNull();
+    expect(screen.queryByText('12월 18일 (금)')).toBeNull();
+    expect(screen.queryByText('40명')).toBeNull();
+  });
 });

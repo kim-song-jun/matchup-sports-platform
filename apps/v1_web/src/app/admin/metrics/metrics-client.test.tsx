@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as clientErrorReporter from '@/lib/client-error-reporter';
 import { buildAdminMetricsFixture } from '@/test/msw/admin-metrics-handlers';
 import type { AdminMetricsDay, AdminMetricsPeriod, AdminMetricsResponse } from '@/types/admin-metrics';
 import { MetricsClient } from './metrics-client';
@@ -17,8 +18,8 @@ type Mutate = (day: AdminMetricsDay, indexFromOldest: number) => AdminMetricsDay
 function success(data: unknown) {
   return HttpResponse.json({ status: 'success', data, timestamp: NOW });
 }
-function failure(status: number, message: string) {
-  return HttpResponse.json({ status: 'error', statusCode: status, code: 'METRICS_TEST_ERROR', message, timestamp: NOW }, { status });
+function failure(status: number, message: string, code = 'METRICS_TEST_ERROR') {
+  return HttpResponse.json({ status: 'error', statusCode: status, code, message, timestamp: NOW }, { status });
 }
 
 /** 요청한 기간대로 응답을 만든다. 요청 기록은 `requestedDays` 에 쌓인다. */
@@ -185,8 +186,9 @@ describe('지표 화면 기록 없음', () => {
 });
 
 describe('지표 화면 권한·오류', () => {
-  it('403 이면 권한 안내와 돌아갈 곳만 보여 주고 기간 선택은 두지 않는다', async () => {
-    server.use(http.get('*/api/v1/admin/metrics', () => failure(403, '지표는 owner·ops 관리자만 볼 수 있어요.')));
+  it('403 이면 권한 안내와 돌아갈 곳만 보여 주고 기간 선택은 두지 않으며, 클라이언트 오류로 보고하지 않는다', async () => {
+    const reportSpy = vi.spyOn(clientErrorReporter, 'reportClientError').mockImplementation(() => {});
+    server.use(http.get('*/api/v1/admin/metrics', () => failure(403, '지표는 owner·ops 관리자만 볼 수 있어요.', 'PERMISSION_DENIED')));
     renderPage();
 
     expect(await screen.findByText('지표를 볼 수 없는 계정이에요')).toBeInTheDocument();
@@ -195,9 +197,12 @@ describe('지표 화면 권한·오류', () => {
     expect(screen.queryByRole('button', { name: /CSV 내려받기/ })).toBeNull();
     // 다시 해도 소용없는 막힘이라 재시도 버튼도 없다.
     expect(screen.queryByRole('button', { name: '다시 시도하기' })).toBeNull();
+    // 예상된 제품 상태라 모니터링에 오류로 쌓이지 않는다.
+    expect(reportSpy).not.toHaveBeenCalled();
   });
 
   it('서버 오류면 사유와 다시 시도를 보여 주고, 다시 시도하면 다시 요청해 화면을 채운다', async () => {
+    const reportSpy = vi.spyOn(clientErrorReporter, 'reportClientError').mockImplementation(() => {});
     let calls = 0;
     server.use(
       http.get('*/api/v1/admin/metrics', () => {
@@ -209,12 +214,57 @@ describe('지표 화면 권한·오류', () => {
 
     expect(await screen.findByText('지표를 불러오지 못했어요')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('집계 표를 읽지 못했어요.');
+    expect(reportSpy).toHaveBeenCalledTimes(1);
     // 오류여도 기간은 바꿀 수 있다.
     expect(screen.getByRole('button', { name: '7일' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '다시 시도하기' }));
     expect(await screen.findByText(/11월 19일 ~ 12월 18일/)).toBeInTheDocument();
     expect(calls).toBe(2);
+  });
+});
+
+describe('지표 화면 CSV 와 기간 전환', () => {
+  it('새 기간을 받아 오는 동안에는 직전 기간 데이터가 남아 있어도 CSV 를 막고, 도착하면 푼다', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/admin/metrics', async ({ request }) => {
+        const days = new URL(request.url).searchParams.get('days') ?? '';
+        if (days === '7') await gate;
+        return success(buildAdminMetricsFixture(Number(days) as AdminMetricsPeriod));
+      }),
+    );
+    renderPage();
+    await screen.findByText(/11월 19일 ~ 12월 18일/);
+    expect(screen.getByRole('button', { name: /CSV 내려받기/ })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '7일' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '7일' })).toHaveAttribute('aria-pressed', 'true'));
+    // 화면에는 아직 30일 범위가 남아 있다.
+    expect(screen.getByText(/11월 19일 ~ 12월 18일/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /CSV 내려받기/ })).toBeDisabled();
+
+    release();
+    expect(await screen.findByText(/12월 12일 ~ 12월 18일/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /CSV 내려받기/ })).toBeEnabled();
+  });
+
+  it('새 기간 요청이 실패하면 직전 기간 데이터로 CSV 를 받을 수 없다', async () => {
+    server.use(
+      http.get('*/api/v1/admin/metrics', ({ request }) => {
+        const days = new URL(request.url).searchParams.get('days') ?? '';
+        return days === '7' ? failure(500, '집계 표를 읽지 못했어요.') : success(buildAdminMetricsFixture(Number(days) as AdminMetricsPeriod));
+      }),
+    );
+    renderPage();
+    await screen.findByText(/11월 19일 ~ 12월 18일/);
+
+    fireEvent.click(screen.getByRole('button', { name: '7일' }));
+    expect(await screen.findByText('지표를 불러오지 못했어요')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /CSV 내려받기/ })).toBeDisabled();
   });
 });
 

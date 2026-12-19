@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { BrandMark } from '@/components/v1-ui/brand-logo';
 import { useModalA11y } from '@/components/v1-ui/use-modal-a11y';
@@ -10,6 +10,26 @@ import { canCheckNativeAppUpdate, NATIVE_UPDATE_READY_EVENT, requestNativeAppUpd
 
 const RECHECK_INTERVAL_MS = 3 * 60_000;
 const FOCUS_THROTTLE_MS = 1_000;
+
+let updateGateOpen = false;
+const updateGateListeners = new Set<() => void>();
+function setUpdateGateOpen(open: boolean) {
+  if (updateGateOpen === open) return;
+  updateGateOpen = open;
+  updateGateListeners.forEach((listener) => listener());
+}
+
+/** True while the mandatory update dialog is up. Other overlays wait for it instead of stacking under it. */
+export function useNativeAppUpdateGateOpen() {
+  return useSyncExternalStore(
+    (listener) => {
+      updateGateListeners.add(listener);
+      return () => updateGateListeners.delete(listener);
+    },
+    () => updateGateOpen,
+    () => false,
+  );
+}
 
 /** Store-confirmed native binary updates; separate from the web asset release watcher. */
 export function NativeAppUpdateGate() {
@@ -83,6 +103,11 @@ export function NativeAppUpdateGate() {
       window.removeEventListener(NATIVE_UPDATE_READY_EVENT, onReady);
     };
   }, []);
+
+  useEffect(() => {
+    setUpdateGateOpen(required !== null);
+    return () => setUpdateGateOpen(false);
+  }, [required]);
 
   if (!required) return null;
   return <RequiredUpdateDialog result={required} checking={checking} failed={failed} onCheck={() => checkRef.current()} />;

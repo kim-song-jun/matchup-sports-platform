@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { HOME_AD_POPUP_PATH, useNoticeAllowsHomeAd } from '@/components/ads/home-ad-popup-notice-gate';
 import { HomePopupDialog } from '@/components/home/home-notice-popup';
+import { usePrivacyNoticeTurn } from '@/components/popups/privacy-notice-sheet';
 import { useV1ActivePopup } from '@/hooks/use-v1-api';
 import { isSafePopupTargetPath, resolvePopupTargetScreen } from '@/lib/popup-targets';
 import { isScoreboardPath } from '@/lib/scoreboard-route';
@@ -36,12 +37,14 @@ function GlobalPopupForLocation() {
   // 광고 팝업은 홈에서만, 공지 조회가 끝나 띄울 공지가 없을 때만 순서가 온다(공지 우선).
   const onHome = pathname === HOME_AD_POPUP_PATH;
   const noticeAllowsAd = useNoticeAllowsHomeAd({ onHome, notice: popupQuery });
+  // 순서: 처리방침 변경 안내 → 관리자 공지 → 광고. 안내를 고르는 동안·떠 있는 동안 둘 다 기다린다.
+  const privacy = usePrivacyNoticeTurn(pathname);
 
   return (
     <>
       <HomePopupDialog
         location={pathname ? `${pathname}${search ? `?${search}` : ''}` : pathname}
-        popup={popup ? {
+        popup={privacy.done && popup ? {
           id: popup.popupId,
           title: popup.title,
           body: popup.body,
@@ -53,7 +56,8 @@ function GlobalPopupForLocation() {
           linkLabel: popup.linkLabel,
         } : null}
       />
-      {onHome ? <HomeAdPopup noticeAllowsAd={noticeAllowsAd} /> : null}
+      {onHome ? <HomeAdPopup noticeAllowsAd={noticeAllowsAd && privacy.done} /> : null}
+      {privacy.sheet}
     </>
   );
 }

@@ -3300,6 +3300,23 @@ export type V1CurrentTerms = {
 export type V1CurrentSignupTermsItem = V1CurrentTermsItem;
 export type V1CurrentSignupTerms = V1CurrentTerms & { context: 'signup' };
 
+/** 처리방침 변경 안내 한 줄(`GET /terms/privacy-notice` 의 notice.items). icon 은 서버가 정한 그림 이름이다. */
+export type V1PrivacyNoticeItem = { icon: string; title: string; body: string };
+
+export type V1PrivacyNotice = {
+  documentId: string;
+  policyCode: string;
+  version: string;
+  title: string;
+  effectiveAt: string | null;
+  changeSummary: string | null;
+  items: V1PrivacyNoticeItem[];
+};
+
+export type V1PrivacyNoticeStatus = { required: boolean; notice: V1PrivacyNotice | null };
+
+export type V1PrivacyNoticeAcknowledgement = { documentId: string; acknowledgedAt: string };
+
 export type V1AdminPopupStatus = 'draft' | 'published' | 'archived';
 
 export type V1AdminPopupRow = {

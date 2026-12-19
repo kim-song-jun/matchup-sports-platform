@@ -106,6 +106,12 @@ describe('ConsoleResultFix', () => {
     expect(await screen.findByRole('dialog', { name: '결과를 고칠까요?' })).toBeInTheDocument();
   });
 
+  it('열리면 이 영역이 포커스를 받아, 화면 아래에 있어도 시선이 닿는다', () => {
+    renderFix();
+
+    expect(screen.getByRole('region', { name: '결과 고치기' })).toHaveFocus();
+  });
+
   it('리그 대회면 무효화 안내가 리그 집계 문구로 나온다', async () => {
     renderFix();
 

@@ -10,12 +10,19 @@ export type NextFieldFixture =
       readonly label: string;
       /** 같은 구장의 이름. 구장이 배정되지 않은 경기끼리 이어질 때는 `null`. */
       readonly fieldName: string | null;
+      /** 두 팀이 모두 정해졌는가. 아직이면 자동으로 데려가지 않는다(앞 경기 승자를 기다리는 대진). */
+      readonly teamsDecided: boolean;
     }
   | { readonly kind: 'last'; readonly fieldName: string | null }
   /** 보드에서 현재 경기를 찾지 못했다 — 엉뚱한 경기를 "다음"이라 부르지 않는다. */
   | { readonly kind: 'unknown' };
 
 const NO_LEAGUE_TITLES: ReadonlyMap<string, string> = new Map();
+
+/** 한 쪽이라도 등록도 팀 이름도 없으면 아직 정해지지 않은 자리다. */
+function hasBothTeams(item: V1TournamentOperationsBoardItem): boolean {
+  return (item.homeRegistrationId !== null || item.homeTeamName !== null) && (item.awayRegistrationId !== null || item.awayTeamName !== null);
+}
 
 function isFinished(item: V1TournamentOperationsBoardItem): boolean {
   return item.gameState === 'ENDED' || item.gameState === 'CANCELLED';
@@ -44,5 +51,6 @@ export function findNextFieldFixture(
     fixtureId: next.fixtureId,
     label: resolveFixtureLabel(next, undefined, NO_LEAGUE_TITLES).title,
     fieldName: next.fieldName,
+    teamsDecided: hasBothTeams(next),
   };
 }

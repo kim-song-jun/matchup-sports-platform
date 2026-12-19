@@ -7,6 +7,7 @@ import { ConsoleNextSteps } from './console-next-steps';
 const mocks = vi.hoisted(() => ({
   useV1Tournament: vi.fn(),
   useOperationsBoardAll: vi.fn(),
+  refetch: vi.fn(),
   usePathname: vi.fn(),
   useTournamentOpsRole: vi.fn(),
   push: vi.fn(),
@@ -55,6 +56,11 @@ function boardItem(fixtureId: string, over: Partial<V1TournamentOperationsBoardI
   };
 }
 
+// 훅이 돌려주는 값 중 이 카드가 읽는 것만. 기본은 "확정 뒤 새로 받아 와 쉬는 중"이다.
+function boardOf(data: typeof BOARD | undefined, over: Record<string, unknown> = {}) {
+  return { data, isFetching: false, isFetchedAfterMount: true, isError: false, refetch: mocks.refetch, ...over };
+}
+
 // m1(A구장·방금 끝남) → m2(B구장) → m3(A구장) 순서로 일정이 잡혀 있다 — m1 다음 "같은 구장" 경기는 m3 다.
 const BOARD = {
   items: [
@@ -85,7 +91,7 @@ describe('ConsoleNextSteps', () => {
     mocks.usePathname.mockReturnValue('/admin/live/league-1/fixtures/m1/operate');
     mocks.useTournamentOpsRole.mockReturnValue('TOURNAMENT_DIRECTOR');
     mocks.useV1Tournament.mockReturnValue({ data: LEAGUE_DETAIL, isSuccess: true });
-    mocks.useOperationsBoardAll.mockReturnValue({ data: BOARD, isSuccess: true });
+    mocks.useOperationsBoardAll.mockReturnValue(boardOf(BOARD));
   });
 
   describe('이미 확정된 경기를 다시 연 경우 (자동 이동 없음)', () => {
@@ -118,7 +124,7 @@ describe('ConsoleNextSteps', () => {
     it('대회: 대회 결과 화면으로 이어지고, 같은 구장에 남은 경기가 없으면 다음 경기 링크가 없다', () => {
       mocks.usePathname.mockReturnValue('/tournament-ops/tournaments/t-1/fixtures/m1/operate');
       mocks.useV1Tournament.mockReturnValue({ isSuccess: true, data: { ...LEAGUE_DETAIL, kind: 'regular_tournament' } });
-      mocks.useOperationsBoardAll.mockReturnValue({ data: BOARD_LAST_ON_FIELD, isSuccess: true });
+      mocks.useOperationsBoardAll.mockReturnValue(boardOf(BOARD_LAST_ON_FIELD));
       renderSteps({ tournamentId: 't-1' });
 
       expect(screen.getByRole('link', { name: '대회 결과 보기' })).toHaveAttribute('href', '/tournaments/t-1/results');
@@ -127,8 +133,17 @@ describe('ConsoleNextSteps', () => {
       expect(screen.queryByText(/넘어갈 경기가 없어요/)).toBeNull();
     });
 
+    it('다음 경기의 팀이 아직 정해지지 않았으면 「다음 경기(팀 미정)」 링크로만 이어진다', () => {
+      mocks.useOperationsBoardAll.mockReturnValue(
+        boardOf({ items: [BOARD.items[0], boardItem('m5', { scheduledAt: '2026-12-20T02:00:00Z' })], liveWarnings: [] }),
+      );
+      renderSteps();
+
+      expect(screen.getByRole('link', { name: '다음 경기(팀 미정)' })).toHaveAttribute('href', '/admin/live/league-1/fixtures/m5/operate');
+    });
+
     it('보드를 아직 못 받았으면 다음 경기를 지어내지 않는다', () => {
-      mocks.useOperationsBoardAll.mockReturnValue({ data: undefined, isSuccess: false });
+      mocks.useOperationsBoardAll.mockReturnValue(boardOf(undefined, { isFetching: true, isFetchedAfterMount: false }));
       renderSteps();
 
       expect(screen.queryByRole('link', { name: /다음 경기/ })).toBeNull();
@@ -199,6 +214,11 @@ describe('ConsoleNextSteps', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
 
+    const NEXT_HREF = '/admin/live/league-1/fixtures/m3/operate';
+    const armedUi = (props: Partial<React.ComponentProps<typeof ConsoleNextSteps>> = {}) => (
+      <ConsoleNextSteps tournamentId="league-1" fixtureId="m1" autoAdvance onOpenFix={vi.fn()} {...props} />
+    );
+
     it('5초 세고 나서 같은 구장의 다음 경기 콘솔로 넘어간다', () => {
       renderSteps({ autoAdvance: true });
 
@@ -208,15 +228,36 @@ describe('ConsoleNextSteps', () => {
       tick(1);
 
       expect(mocks.push).toHaveBeenCalledTimes(1);
-      expect(mocks.push).toHaveBeenCalledWith('/admin/live/league-1/fixtures/m3/operate');
+      expect(mocks.push).toHaveBeenCalledWith(NEXT_HREF);
+    });
+
+    it('이동을 시작하면 카운트다운이 내려가 다시 부르지도, 멈춤으로 바뀌지도 않는다', () => {
+      renderSteps({ autoAdvance: true });
       tick(5);
+
+      expect(screen.getByRole('status')).toHaveTextContent('다음 경기로 이동하고 있어요.');
+      expect(screen.queryByRole('button', { name: '여기 있기' })).toBeNull();
+      // 이동하는 동안 화면을 눌러도 "멈췄어요"로 뒤바뀌지 않고, 시간이 더 흘러도 한 번 더 이동시키지 않는다.
+      fireEvent.pointerDown(document.body);
+      tick(10);
+
+      expect(screen.getByRole('status')).toHaveTextContent('다음 경기로 이동하고 있어요.');
       expect(mocks.push).toHaveBeenCalledTimes(1);
     });
 
-    it('세는 동안 「지금 가기」는 같은 목적지로 가는 링크다', () => {
+    it('「지금 가기」는 같은 목적지로 가는 링크고, 누르면 세던 카운트가 같은 곳으로 한 번 더 보내지 않는다', () => {
       renderSteps({ autoAdvance: true });
+      tick(2);
 
-      expect(screen.getByRole('link', { name: '지금 가기' })).toHaveAttribute('href', '/admin/live/league-1/fixtures/m3/operate');
+      const go = screen.getByRole('link', { name: '지금 가기' });
+      expect(go).toHaveAttribute('href', NEXT_HREF);
+      go.addEventListener('click', (event) => event.preventDefault()); // jsdom 은 실제 이동을 구현하지 않는다
+      fireEvent.click(go);
+      tick(10);
+
+      // 이동은 링크가 한다 — 카운트다운이 살아 있으면 여기서 push 가 한 번 더 불린다.
+      expect(mocks.push).not.toHaveBeenCalled();
+      expect(screen.getByRole('status')).toHaveTextContent('다음 경기로 이동하고 있어요.');
     });
 
     it('「여기 있기」를 누르면 멈추고, 수동 이동 링크가 남는다', () => {
@@ -229,31 +270,26 @@ describe('ConsoleNextSteps', () => {
       expect(mocks.push).not.toHaveBeenCalled();
       expect(screen.getByRole('status')).toHaveTextContent('자동 이동을 멈췄어요');
       expect(screen.queryByRole('button', { name: '여기 있기' })).toBeNull();
-      expect(screen.getByRole('link', { name: `다음 경기 · ${NEXT_LABEL}` })).toHaveAttribute('href', '/admin/live/league-1/fixtures/m3/operate');
+      expect(screen.getByRole('link', { name: `다음 경기 · ${NEXT_LABEL}` })).toHaveAttribute('href', NEXT_HREF);
     });
 
-    it('카드 밖을 누르면(다른 일을 하려는 것) 멈춘다', () => {
-      renderSteps({ autoAdvance: true });
+    it('이 영역 밖을 누르거나 키를 치면(다른 일을 하려는 것) 멈춘다', () => {
+      const { unmount } = renderSteps({ autoAdvance: true });
       tick(2);
-
       fireEvent.pointerDown(document.body);
       tick(10);
-
       expect(mocks.push).not.toHaveBeenCalled();
       expect(screen.getByRole('status')).toHaveTextContent('자동 이동을 멈췄어요');
-    });
+      unmount();
 
-    it('카드 밖에서 키를 치면 멈춘다', () => {
       renderSteps({ autoAdvance: true });
       tick(2);
-
       fireEvent.keyDown(document.body, { key: 'Tab' });
       tick(10);
-
       expect(mocks.push).not.toHaveBeenCalled();
     });
 
-    it('카드 안의 버튼을 누르는 것은 멈추지 않는다 — 카운트는 끝까지 센다', () => {
+    it('이 영역 안의 버튼을 누르는 것은 멈추지 않는다 — 카운트는 끝까지 센다', () => {
       renderSteps({ autoAdvance: true });
 
       fireEvent.pointerDown(screen.getByRole('link', { name: '지금 가기' }));
@@ -280,50 +316,162 @@ describe('ConsoleNextSteps', () => {
       const { rerender } = renderSteps({ autoAdvance: true, onAutoAdvanceConsumed: onConsumed });
       expect(onConsumed).toHaveBeenCalledTimes(1);
 
-      rerender(<ConsoleNextSteps tournamentId="league-1" fixtureId="m1" autoAdvance={false} onAutoAdvanceConsumed={onConsumed} onOpenFix={vi.fn()} />);
+      rerender(armedUi({ autoAdvance: false, onAutoAdvanceConsumed: onConsumed }));
       tick(5);
 
-      expect(mocks.push).toHaveBeenCalledWith('/admin/live/league-1/fixtures/m3/operate');
+      expect(mocks.push).toHaveBeenCalledWith(NEXT_HREF);
     });
 
-    it('세는 도중 보드가 새로 와도 처음 정한 목적지로 간다', () => {
-      const { rerender } = renderSteps({ autoAdvance: true });
-      tick(2);
+    describe('확정 이후에 새로 받은 보드로만 목적지를 정한다', () => {
+      // 확정 전에 받아 둔 캐시에는 m3 가 같은 구장의 다음 경기였지만, 확정 뒤 새 보드에는 그 사이에 m4 가 끼어 있다.
+      const FRESH = {
+        items: [...BOARD.items, boardItem('m4', { scheduledAt: '2026-12-20T01:10:00Z', homeTeamName: '새 팀', awayTeamName: '다른 팀' })],
+        liveWarnings: [],
+      };
 
-      mocks.useOperationsBoardAll.mockReturnValue({
-        data: { items: [...BOARD.items, boardItem('m4', { scheduledAt: '2026-12-20T01:10:00Z', homeTeamName: '새 팀', awayTeamName: '다른 팀' })], liveWarnings: [] },
-        isSuccess: true,
+      it('새로 받는 동안은 캐시의 옛 일정으로 세지 않고 확인 중이라 알린다', () => {
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(BOARD, { isFetching: true, isFetchedAfterMount: false }));
+        renderSteps({ autoAdvance: true });
+        tick(10);
+
+        expect(screen.getByRole('status')).toHaveTextContent('다음 경기를 확인하고 있어요.');
+        expect(screen.queryByText(/초 뒤/)).toBeNull();
+        expect(mocks.push).not.toHaveBeenCalled();
       });
-      rerender(<ConsoleNextSteps tournamentId="league-1" fixtureId="m1" autoAdvance onOpenFix={vi.fn()} />);
-      tick(3);
 
-      expect(mocks.push).toHaveBeenCalledWith('/admin/live/league-1/fixtures/m3/operate');
+      it('아직 받아 오기 시작하지 않은 캐시도 옛 것으로 보고 기다린다', () => {
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(BOARD, { isFetching: false, isFetchedAfterMount: false }));
+        renderSteps({ autoAdvance: true });
+        tick(10);
+
+        expect(screen.getByRole('status')).toHaveTextContent('다음 경기를 확인하고 있어요.');
+        expect(mocks.push).not.toHaveBeenCalled();
+      });
+
+      it('새 보드가 오면 바뀐 일정의 다음 경기로 간다', () => {
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(BOARD, { isFetching: true, isFetchedAfterMount: false }));
+        const { rerender } = renderSteps({ autoAdvance: true });
+        tick(3);
+
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(FRESH));
+        rerender(armedUi());
+        expect(screen.getByRole('status')).toHaveTextContent('새 팀 vs 다른 팀으로 넘어가요');
+        tick(5);
+
+        expect(mocks.push).toHaveBeenCalledTimes(1);
+        expect(mocks.push).toHaveBeenCalledWith('/admin/live/league-1/fixtures/m4/operate');
+      });
+
+      it('확인하는 동안 다른 곳을 눌렀으면 보드가 와도 세지 않고 수동 링크만 남긴다', () => {
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(BOARD, { isFetching: true, isFetchedAfterMount: false }));
+        const { rerender } = renderSteps({ autoAdvance: true });
+        fireEvent.pointerDown(document.body);
+
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(FRESH));
+        rerender(armedUi());
+        tick(10);
+
+        expect(mocks.push).not.toHaveBeenCalled();
+        expect(screen.queryByText(/초 뒤/)).toBeNull();
+        expect(screen.getByRole('link', { name: /다음 경기 · 새 팀 vs 다른 팀/ })).toBeInTheDocument();
+      });
+
+      it('세기 시작한 뒤에는 보드가 또 새로 와도(폴링) 처음 정한 목적지로 간다', () => {
+        const { rerender } = renderSteps({ autoAdvance: true });
+        tick(2);
+
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(FRESH, { isFetching: true }));
+        rerender(armedUi());
+        tick(1);
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(FRESH));
+        rerender(armedUi());
+        tick(2);
+
+        expect(mocks.push).toHaveBeenCalledTimes(1);
+        expect(mocks.push).toHaveBeenCalledWith(NEXT_HREF);
+      });
     });
 
-    it('같은 구장에 남은 경기가 없으면 넘어가지 않고 끝났다는 안내와 이동 링크를 보인다', () => {
-      mocks.useOperationsBoardAll.mockReturnValue({ data: BOARD_LAST_ON_FIELD, isSuccess: true });
-      renderSteps({ autoAdvance: true });
-      tick(10);
-
-      expect(mocks.push).not.toHaveBeenCalled();
-      expect(screen.queryByRole('button', { name: '여기 있기' })).toBeNull();
-      expect(screen.getByRole('status')).toHaveTextContent('A구장에서 이어서 넘어갈 경기가 없어요.');
-      expect(screen.getByRole('link', { name: '운영 보드로' })).toHaveAttribute('href', '/admin/live/league-1/operations');
-      expect(screen.getByRole('link', { name: '순위표 보기' })).toBeInTheDocument();
-    });
-
-    it('보드를 못 받은 동안에는 카운트를 시작하지 않고, 받으면 그때부터 센다', () => {
-      mocks.useOperationsBoardAll.mockReturnValue({ data: undefined, isSuccess: false });
+    it('읽어 주는 영역(status)은 확인 중에서 세는 중으로 바뀌어도 같은 요소다', () => {
+      mocks.useOperationsBoardAll.mockReturnValue(boardOf(undefined, { isFetching: true, isFetchedAfterMount: false }));
       const { rerender } = renderSteps({ autoAdvance: true });
-      tick(10);
-      expect(screen.queryByText(/초 뒤/)).toBeNull();
-      expect(mocks.push).not.toHaveBeenCalled();
+      const region = screen.getByRole('status');
+      expect(region).toHaveTextContent('다음 경기를 확인하고 있어요.');
 
-      mocks.useOperationsBoardAll.mockReturnValue({ data: BOARD, isSuccess: true });
-      rerender(<ConsoleNextSteps tournamentId="league-1" fixtureId="m1" autoAdvance onOpenFix={vi.fn()} />);
-      tick(5);
+      mocks.useOperationsBoardAll.mockReturnValue(boardOf(BOARD));
+      rerender(armedUi());
 
-      expect(mocks.push).toHaveBeenCalledWith('/admin/live/league-1/fixtures/m3/operate');
+      expect(screen.getByRole('status')).toBe(region);
+      expect(region).toHaveTextContent('넘어가요');
+    });
+
+    it('자동 이동을 켜지 않은 화면에도 읽어 주는 영역은 비어 있는 채로 있다', () => {
+      renderSteps();
+
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    describe('넘어갈 곳이 없거나 정할 수 없을 때', () => {
+      it('같은 구장에 남은 경기가 없으면 넘어가지 않고 끝났다는 안내와 이동 링크를 보인다', () => {
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(BOARD_LAST_ON_FIELD));
+        renderSteps({ autoAdvance: true });
+        tick(10);
+
+        expect(mocks.push).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: '여기 있기' })).toBeNull();
+        expect(screen.getByRole('status')).toHaveTextContent('A구장에서 이어서 넘어갈 경기가 없어요.');
+        expect(screen.getByRole('link', { name: '운영 보드로' })).toHaveAttribute('href', '/admin/live/league-1/operations');
+        expect(screen.getByRole('link', { name: '순위표 보기' })).toBeInTheDocument();
+      });
+
+      it('다음 경기의 팀이 정해지지 않았으면 넘어가지 않고 「다음 경기(팀 미정)」 링크만 보인다', () => {
+        mocks.useOperationsBoardAll.mockReturnValue(
+          boardOf({ items: [BOARD.items[0], boardItem('m5', { scheduledAt: '2026-12-20T02:00:00Z' })], liveWarnings: [] }),
+        );
+        renderSteps({ autoAdvance: true });
+        tick(10);
+
+        expect(mocks.push).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: '여기 있기' })).toBeNull();
+        expect(screen.getByRole('status')).toHaveTextContent('팀이 아직 정해지지 않아 자동으로 넘어가지 않아요');
+        expect(screen.getByRole('link', { name: '다음 경기(팀 미정)' })).toHaveAttribute('href', '/admin/live/league-1/fixtures/m5/operate');
+      });
+
+      it('보드를 받지 못하면 넘어가지 않고 다시 시도와 운영 보드 링크를 보인다', () => {
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(undefined, { isError: true }));
+        renderSteps({ autoAdvance: true });
+        tick(10);
+
+        expect(mocks.push).not.toHaveBeenCalled();
+        expect(screen.getByRole('status')).toHaveTextContent('다음 경기를 확인하지 못했어요.');
+        expect(screen.getByRole('link', { name: '운영 보드로' })).toHaveAttribute('href', '/admin/live/league-1/operations');
+
+        fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+        expect(mocks.refetch).toHaveBeenCalledTimes(1);
+      });
+
+      it('다시 시도해 받은 보드로는 이어서 센다', () => {
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(undefined, { isError: true }));
+        const { rerender } = renderSteps({ autoAdvance: true });
+        expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf(BOARD));
+        rerender(armedUi());
+        tick(5);
+
+        expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
+        expect(mocks.push).toHaveBeenCalledWith(NEXT_HREF);
+      });
+
+      it('보드에서 이 경기를 찾지 못하면 엉뚱한 곳으로 보내지 않고 같은 안내를 보인다', () => {
+        mocks.useOperationsBoardAll.mockReturnValue(boardOf({ items: BOARD.items.slice(1), liveWarnings: [] }));
+        renderSteps({ autoAdvance: true });
+        tick(10);
+
+        expect(mocks.push).not.toHaveBeenCalled();
+        expect(screen.getByRole('status')).toHaveTextContent('다음 경기를 확인하지 못했어요.');
+        expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+      });
     });
 
     it('화면을 떠나면(언마운트) 세던 카운트가 멈춰 이동하지 않는다', () => {

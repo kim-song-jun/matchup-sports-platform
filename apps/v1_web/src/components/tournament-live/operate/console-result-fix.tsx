@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { GameResultCorrectionPanel } from '@/components/tournament-result-review/game-result-correction-panel';
 import { Button } from '@/components/v1-ui/button';
 import { participantLinkOf, useOperationsTournamentDetail } from '../result-public-view';
@@ -20,9 +21,14 @@ export function ConsoleResultFix({
 }) {
   const participant = participantLinkOf(useOperationsTournamentDetail(tournamentId));
   const isRegularLeague = participant.state === 'open' && participant.isLeague;
+  const sectionRef = useRef<HTMLElement>(null);
+  // 열릴 때마다 이 영역으로 시선을 옮긴다 — 화면 아래에 있어도 닿고, 창을 닫으면 포커스가 이 영역으로 돌아온다.
+  useEffect(() => {
+    sectionRef.current?.focus();
+  }, []);
 
   return (
-    <section aria-label="결과 고치기" className="mt-4 flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
+    <section ref={sectionRef} tabIndex={-1} aria-label="결과 고치기" className="mt-4 flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--card-surface)] p-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-[length:var(--font-size-body-sm)] font-semibold text-[var(--text-strong)]">결과 고치기</h3>
         <Button variant="ghost" size="sm" onClick={onClose}>

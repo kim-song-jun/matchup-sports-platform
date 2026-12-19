@@ -8,6 +8,7 @@ export const v1Keys = {
   currentTerms: (context: 'signup' | 'tournament_application' | 'footer') =>
     [...v1Keys.all, 'terms', 'current', context] as const,
   currentSignupTerms: () => v1Keys.currentTerms('signup'),
+  privacyNotice: () => [...v1Keys.all, 'terms', 'privacy-notice'] as const,
   onboarding: () => [...v1Keys.all, 'onboarding'] as const,
   masterSports: () => [...v1Keys.all, 'master', 'sports'] as const,
   masterRegions: () => [...v1Keys.all, 'master', 'regions'] as const,

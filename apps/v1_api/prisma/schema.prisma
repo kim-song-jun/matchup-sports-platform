@@ -1013,10 +1013,11 @@ model V1ManagedTermsDocument {
   createdAt            DateTime              @default(now()) @map("created_at")
   updatedAt            DateTime              @updatedAt @map("updated_at")
 
-  policy             V1ManagedTermsPolicy         @relation(fields: [policyId], references: [id], onDelete: Restrict)
-  supersedesDocument V1ManagedTermsDocument?      @relation("V1ManagedTermsDocumentHistory", fields: [supersedesDocumentId], references: [id], onDelete: Restrict)
-  supersededBy       V1ManagedTermsDocument[]     @relation("V1ManagedTermsDocumentHistory")
-  consentEvents      V1ManagedTermsConsentEvent[]
+  policy                 V1ManagedTermsPolicy            @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  supersedesDocument     V1ManagedTermsDocument?         @relation("V1ManagedTermsDocumentHistory", fields: [supersedesDocumentId], references: [id], onDelete: Restrict)
+  supersededBy           V1ManagedTermsDocument[]        @relation("V1ManagedTermsDocumentHistory")
+  consentEvents          V1ManagedTermsConsentEvent[]
+  noticeAcknowledgements V1PolicyNoticeAcknowledgement[]
 
   @@unique([policyId, version])
   @@index([status, effectiveAt])
@@ -1088,6 +1089,21 @@ model V1MarketingConsentEvent {
 
   @@index([userId, occurredAt])
   @@map("v1_marketing_consent_events")
+}
+
+/// A member pressed "확인했어요" on the change notice of a published version. Evidence of notice, not consent:
+/// the consent judgment never reads it. userId is a plain column so the record outlives the account.
+model V1PolicyNoticeAcknowledgement {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  documentId     String   @map("document_id")
+  acknowledgedAt DateTime @default(now()) @map("acknowledged_at")
+
+  document V1ManagedTermsDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, documentId])
+  @@index([documentId])
+  @@map("v1_policy_notice_acknowledgements")
 }
 
 /// Immutable count/distribution evidence captured by a data migration.

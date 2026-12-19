@@ -4,6 +4,7 @@ import { adminPushCampaignMswHandlers } from './admin-push-campaign-handlers';
 import { adminMetricsMswHandlers } from './admin-metrics-handlers';
 import { memberBracketPreviewMswHandlers } from './member-bracket-preview-handlers';
 import { namedFinalsMsw } from './named-finals-handlers';
+import { v1PrivacyNoticeMswHandlers } from './privacy-notice-handlers';
 import { http, HttpResponse } from 'msw';
 import isISO8601 from 'validator/lib/isISO8601';
 import isEmail from 'validator/lib/isEmail';
@@ -868,6 +869,7 @@ export const v1MswHandlers = [
   ...v1VerificationEmailMswHandlers,
   ...v1AuthLoginMethodMswHandlers,
   ...v1AuthStepUpMswHandlers,
+  ...v1PrivacyNoticeMswHandlers,
   http.post(`${api}/auth/register`, async ({ request }) => {
     const body = await request.json();
     const issue = getRegisterIssue(body);

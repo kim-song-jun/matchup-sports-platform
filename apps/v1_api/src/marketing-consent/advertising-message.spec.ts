@@ -10,6 +10,8 @@ describe('advertising message rules', () => {
     expect(advertisingTitle('겨울 풋살 리그 접수 시작')).toBe('(광고) 팀밋 · 겨울 풋살 리그 접수 시작');
     expect(advertisingTitle('(광고) 겨울 풋살 리그 접수 시작')).toBe('(광고) 팀밋 · 겨울 풋살 리그 접수 시작');
     expect(advertisingTitle('(광고) 팀밋 · 겨울 풋살 리그 접수 시작')).toBe('(광고) 팀밋 · 겨울 풋살 리그 접수 시작');
+    expect(advertisingTitle('팀밋 · (광고) 겨울 풋살 리그 접수 시작')).toBe('(광고) 팀밋 · 겨울 풋살 리그 접수 시작');
+    expect(advertisingTitle('(광고)(광고) 팀밋 · 팀밋 · 겨울 풋살 리그 접수 시작')).toBe('(광고) 팀밋 · 겨울 풋살 리그 접수 시작');
   });
 
   it('ends the body with the opt-out line exactly once', () => {

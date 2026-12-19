@@ -23,7 +23,8 @@ export function advertisingRecipientWhere(): Prisma.V1UserWhereInput {
 
 /** "(광고) 팀밋 · {title}". A prefix the author already typed is replaced, not doubled. */
 export function advertisingTitle(title: string): string {
-  const core = title.trim().replace(/^\(광고\)\s*/, '').replace(new RegExp(`^${ADVERTISING_SENDER_NAME}\\s*·\\s*`), '');
+  const leading = new RegExp(`^(?:\\(광고\\)\\s*|${ADVERTISING_SENDER_NAME}\\s*·\\s*)+`);
+  const core = title.trim().replace(leading, '');
   return `${ADVERTISING_TITLE_PREFIX} ${ADVERTISING_SENDER_NAME} · ${core}`;
 }
 

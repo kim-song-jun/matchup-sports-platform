@@ -15,13 +15,8 @@ CREATE INDEX IF NOT EXISTS "v1_policy_notice_acknowledgements_document_id_idx"
 CREATE UNIQUE INDEX IF NOT EXISTS "v1_policy_notice_acknowledgements_user_id_document_id_key"
   ON "v1_policy_notice_acknowledgements"("user_id", "document_id");
 
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'v1_policy_notice_acknowledgements_document_id_fkey') THEN
-    ALTER TABLE "v1_policy_notice_acknowledgements" ADD CONSTRAINT "v1_policy_notice_acknowledgements_document_id_fkey"
-      FOREIGN KEY ("document_id") REFERENCES "v1_managed_terms_documents"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-  END IF;
-END $$;
+ALTER TABLE "v1_policy_notice_acknowledgements" ADD CONSTRAINT "v1_policy_notice_acknowledgements_document_id_fkey"
+  FOREIGN KEY ("document_id") REFERENCES "v1_managed_terms_documents"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- 처리방침 v1.9 의 안내 요약 5줄. 비어 있을 때만 채운다(다시 돌려도 같은 결과).
 UPDATE "v1_managed_terms_documents"

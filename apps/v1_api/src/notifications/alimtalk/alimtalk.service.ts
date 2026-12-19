@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { isQuietHour } from '../../common/quiet-hours';
 import { PrismaService } from '../../prisma/prisma.service';
+import { alimtalkRecipientPhone } from './alimtalk-recipient';
 import { alimtalkVariables, type AlimtalkRequest } from './alimtalk-request';
 import { SolapiAlimtalkSender } from './solapi-alimtalk-sender';
 
@@ -11,9 +12,13 @@ export type AlimtalkOutcome =
   | 'quiet_hours'
   | 'no_link'
   | 'ineligible'
+  | 'not_allowlisted'
   | 'already_claimed'
   | 'sent'
   | 'failed';
+
+/** Stored in `alimtalk_result_code` when the recipient is outside `ALIMTALK_RECIPIENT_ALLOWLIST`. */
+export const ALIMTALK_NOT_ALLOWLISTED_CODE = 'NOT_ALLOWLISTED';
 
 export interface AlimtalkFallbackInput {
   readonly userId: string;
@@ -42,7 +47,11 @@ export class AlimtalkService implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
-    if (!this.sender.enabled) this.logger.warn('Kakao alimtalk not configured (SOLAPI_KAKAO_*) — alimtalk disabled');
+    const reason = this.sender.disabledReason;
+    if (reason === 'not_configured') this.logger.warn('Kakao alimtalk not configured (SOLAPI_KAKAO_*) — alimtalk disabled');
+    if (reason === 'allowlist_required') {
+      this.logger.warn('ALIMTALK_REQUIRE_ALLOWLIST is set but ALIMTALK_RECIPIENT_ALLOWLIST is empty — alimtalk disabled');
+    }
   }
 
   async sendIfPushMissed(input: AlimtalkFallbackInput): Promise<AlimtalkOutcome> {
@@ -72,21 +81,16 @@ export class AlimtalkService implements OnModuleInit {
         notificationPreference: { select: { matchEnabled: true, teamMatchEnabled: true } },
       },
     });
-    const phone = user?.phone ?? null;
-    if (
-      user === null
-      || phone === null
-      || user.phoneVerifiedAt === null
-      || user.accountStatus !== 'active'
-      || user.deletedAt !== null
-      || user.notificationPreference?.[input.request.prefField] === false
-    ) return 'ineligible';
+    const phone = user === null ? null : alimtalkRecipientPhone(user);
+    if (user === null || phone === null || user.notificationPreference?.[input.request.prefField] === false) return 'ineligible';
 
+    const allowed = this.sender.isRecipientAllowed(phone);
     const claimed = await this.prisma.v1Notification.updateMany({
       where: { id: input.notificationId, recipientUserId: input.userId, alimtalkAttemptedAt: null },
-      data: { alimtalkAttemptedAt: now },
+      data: allowed ? { alimtalkAttemptedAt: now } : { alimtalkAttemptedAt: now, alimtalkResultCode: ALIMTALK_NOT_ALLOWLISTED_CODE },
     });
     if (claimed.count !== 1) return 'already_claimed';
+    if (!allowed) return 'not_allowlisted';
 
     const name = user.profile?.nickname ?? user.profile?.displayName ?? '회원';
     const result = await this.sender.send(phone, input.request.template, alimtalkVariables(input.request, name, input.linkPath));

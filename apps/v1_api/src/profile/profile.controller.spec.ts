@@ -9,6 +9,7 @@ import { APPLE_REVOKE_URL, APPLE_TOKEN_ENV, AppleTokenService } from '../auth/ap
 import { KakaoUnlinkService } from '../auth/kakao-unlink.service';
 import { OptionalV1AuthGuard } from '../auth/optional-v1-auth.guard';
 import { V1AuthGuard } from '../auth/v1-auth.guard';
+import { AlimtalkSettingsService } from '../notifications/alimtalk/alimtalk-settings.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ProfileController } from './profile.controller';
 import { ProfileService } from './profile.service';
@@ -37,6 +38,7 @@ describe('ProfileController', () => {
     v1AuthIdentity: { findMany: jest.fn().mockResolvedValue([]), update: jest.fn() },
   };
   const kakaoUnlink = { unlinkAllForUser: jest.fn() };
+  const alimtalkSettings = { forUser: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -45,6 +47,7 @@ describe('ProfileController', () => {
       controllers: [ProfileController],
       providers: [
         { provide: ProfileService, useValue: profileService },
+        { provide: AlimtalkSettingsService, useValue: alimtalkSettings },
         AppleTokenService,
         // Only sign-in verifies Apple tokens; withdrawal never reaches it.
         { provide: AppleIdentityService, useValue: {} },
@@ -98,9 +101,15 @@ describe('ProfileController', () => {
     });
   });
 
-  it('returns settings', async () => {
+  it('returns settings with the alimtalk state of the signed-in user', async () => {
     profileService.settings.mockResolvedValue({ account: { email: 'user@teameet.v1' } });
-    await expect(controller.settings(user)).resolves.toEqual({ account: { email: 'user@teameet.v1' } });
+    alimtalkSettings.forUser.mockResolvedValue({ available: true, maskedPhone: '010-****-5678', hasPushDevice: false });
+
+    await expect(controller.settings(user)).resolves.toEqual({
+      account: { email: 'user@teameet.v1' },
+      alimtalk: { available: true, maskedPhone: '010-****-5678', hasPushDevice: false },
+    });
+    expect(alimtalkSettings.forUser).toHaveBeenCalledWith('user-1');
   });
 
   it('updates settings', async () => {
@@ -254,6 +263,7 @@ describe('Profile withdrawal HTTP session contract', () => {
       controllers: [ProfileController],
       providers: [
         { provide: ProfileService, useValue: { withdrawalRequest } },
+        { provide: AlimtalkSettingsService, useValue: { forUser: jest.fn() } },
         { provide: AppleTokenService, useValue: { revokeForUser: jest.fn().mockResolvedValue(undefined) } },
         { provide: KakaoUnlinkService, useValue: { unlinkAllForUser: jest.fn().mockResolvedValue(undefined) } },
       ],

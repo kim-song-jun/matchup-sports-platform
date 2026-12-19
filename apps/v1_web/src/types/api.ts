@@ -2939,6 +2939,19 @@ export type V1Settings = {
     marketingEnabled: boolean;
   };
   marketingConsent: V1MarketingConsentState;
+  alimtalk: V1AlimtalkSettings;
+};
+
+/**
+ * 카카오 알림톡 상태(`GET /me/settings`). 알림톡이 꺼져 있으면 `available: false` 와 중립값이다.
+ * 안내는 `available` · `maskedPhone` 있음 · `hasPushDevice` 없음이 모두 맞을 때만 보인다.
+ */
+export type V1AlimtalkSettings = {
+  available: boolean;
+  /** `010-****-1234`. 인증된 번호가 있을 때만 값이 있다. */
+  maskedPhone: string | null;
+  /** 웹 푸시 구독이나 앱 기기가 하나라도 있다. */
+  hasPushDevice: boolean;
 };
 
 /** 광고성 정보 수신 동의. `consentedAt` 이 있을 때만 동의 기록이 있는 것이다. */

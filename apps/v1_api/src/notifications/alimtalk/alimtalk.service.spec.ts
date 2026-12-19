@@ -42,7 +42,7 @@ function database(row: UserRow | null) {
   const prisma = {
     v1User: { findUnique: jest.fn(async () => row) },
     v1Notification: {
-      updateMany: jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: { alimtalkAttemptedAt: Date } }) => {
+      updateMany: jest.fn(async ({ where, data }: { where: Record<string, unknown>; data: { alimtalkAttemptedAt: Date; alimtalkResultCode?: string } }) => {
         const unclaimedOnly = 'alimtalkAttemptedAt' in where && where.alimtalkAttemptedAt === null;
         const hit =
           where.id === notification.id &&
@@ -50,6 +50,7 @@ function database(row: UserRow | null) {
           (!unclaimedOnly || notification.alimtalkAttemptedAt === null);
         if (!hit) return { count: 0 };
         notification.alimtalkAttemptedAt = data.alimtalkAttemptedAt;
+        if (data.alimtalkResultCode !== undefined) notification.alimtalkResultCode = data.alimtalkResultCode;
         return { count: 1 };
       }),
       update: jest.fn(async ({ data }: { data: { alimtalkResultCode: string } }) => {
@@ -256,5 +257,118 @@ describe('AlimtalkService — 푸시가 닿지 않은 회원에게만 알림톡'
   it('딥링크가 없는 알림은 버튼을 채울 수 없어 보내지 않는다', async () => {
     expect(await service().instance.sendIfPushMissed(input({ linkPath: undefined }))).toBe('no_link');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('AlimtalkService — 수신자 허용 목록(alpha 안전장치)', () => {
+  const OLD_ENV = process.env;
+  const OLD_FETCH = global.fetch;
+  let fetchMock: jest.Mock;
+  const logger = { warn: jest.fn() };
+
+  beforeEach(() => {
+    process.env = { ...OLD_ENV, ...ENV };
+    delete process.env.ALIMTALK_RECIPIENT_ALLOWLIST;
+    delete process.env.ALIMTALK_REQUIRE_ALLOWLIST;
+    fetchMock = jest.fn().mockResolvedValue(okResponse());
+    global.fetch = fetchMock as unknown as typeof fetch;
+    logger.warn.mockClear();
+  });
+
+  afterAll(() => {
+    process.env = OLD_ENV;
+    global.fetch = OLD_FETCH;
+  });
+
+  function service(row: UserRow | null = user()) {
+    const db = database(row);
+    const instance = new AlimtalkService(db.prisma as unknown as PrismaService, new SolapiAlimtalkSender(), logger as unknown as PinoLogger);
+    return { instance, ...db };
+  }
+
+  it('목록이 있으면 목록 안 번호에는 보내고, 밖 번호에는 보내지 않고 「허용 목록 밖」 코드만 남긴다', async () => {
+    process.env.ALIMTALK_RECIPIENT_ALLOWLIST = '010-0000-0001, 010-1234-5678';
+
+    const inside = service(user({ phone: '01012345678' }));
+    expect(await inside.instance.sendIfPushMissed(input())).toBe('sent');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(inside.notification.alimtalkResultCode).toBe('200:2000');
+
+    fetchMock.mockClear();
+    const outside = service(user({ phone: '01099998888' }));
+    expect(await outside.instance.sendIfPushMissed(input())).toBe('not_allowlisted');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(outside.notification.alimtalkResultCode).toBe('NOT_ALLOWLISTED');
+    expect(outside.notification.alimtalkAttemptedAt).toEqual(DAYTIME);
+  });
+
+  it('허용 목록 밖으로 막힌 알림을 다시 처리해도 같은 행을 다시 판정하지 않는다', async () => {
+    process.env.ALIMTALK_RECIPIENT_ALLOWLIST = '01000000001';
+    const { instance, prisma } = service(user({ phone: '01099998888' }));
+
+    expect(await instance.sendIfPushMissed(input())).toBe('not_allowlisted');
+    expect(await instance.sendIfPushMissed(input())).toBe('already_claimed');
+    expect(prisma.v1Notification.updateMany).toHaveBeenCalledTimes(2);
+    expect(prisma.v1Notification.update).not.toHaveBeenCalled();
+  });
+
+  it('번호 인증이 없는 회원은 목록과 무관하게 먼저 걸러진다 — 허용 목록 코드를 남기지 않는다', async () => {
+    process.env.ALIMTALK_RECIPIENT_ALLOWLIST = '01000000001';
+    const { instance, notification } = service(user({ phone: '01099998888', phoneVerifiedAt: null }));
+    expect(await instance.sendIfPushMissed(input())).toBe('ineligible');
+    expect(notification.alimtalkResultCode).toBeNull();
+  });
+
+  it('값이 있으나 읽을 번호가 하나도 없으면 아무에게도 보내지 않는다 — 오타가 전체 발송으로 열리지 않는다', async () => {
+    process.env.ALIMTALK_RECIPIENT_ALLOWLIST = ' , abc ,';
+    const { instance, notification } = service(user({ phone: '01012345678' }));
+    expect(await instance.sendIfPushMissed(input())).toBe('not_allowlisted');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(notification.alimtalkResultCode).toBe('NOT_ALLOWLISTED');
+  });
+
+  it('alpha 강제(ALIMTALK_REQUIRE_ALLOWLIST=true)에 목록이 비어 있으면 0건이다 — 회원 조회도 하지 않는다', async () => {
+    process.env.ALIMTALK_REQUIRE_ALLOWLIST = 'true';
+    for (const empty of [undefined, '', '   ']) {
+      if (empty === undefined) delete process.env.ALIMTALK_RECIPIENT_ALLOWLIST;
+      else process.env.ALIMTALK_RECIPIENT_ALLOWLIST = empty;
+      const { instance, prisma, notification } = service();
+      expect(await instance.sendIfPushMissed(input())).toBe('disabled');
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(prisma.v1User.findUnique).not.toHaveBeenCalled();
+      expect(notification.alimtalkAttemptedAt).toBeNull();
+    }
+  });
+
+  it('alpha 강제에 목록이 있으면 목록 안 번호에만 보낸다', async () => {
+    process.env.ALIMTALK_REQUIRE_ALLOWLIST = 'true';
+    process.env.ALIMTALK_RECIPIENT_ALLOWLIST = '01012345678';
+
+    expect(await service(user({ phone: '010-1234-5678' })).instance.sendIfPushMissed(input())).toBe('sent');
+    expect(await service(user({ phone: '010-4321-8765' })).instance.sendIfPushMissed(input())).toBe('not_allowlisted');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('운영 설정(강제 없음·목록 없음)이면 기존 동작 그대로 — 어떤 번호든 보낸다', async () => {
+    expect(await service(user({ phone: '01099998888' })).instance.sendIfPushMissed(input())).toBe('sent');
+    expect(await service(user({ phone: '01011112222' })).instance.sendIfPushMissed(input())).toBe('sent');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('강제가 아닌 값("false")이면 목록이 비어도 꺼지지 않는다 — 켜는 값은 정확히 "true" 하나다', async () => {
+    process.env.ALIMTALK_REQUIRE_ALLOWLIST = 'false';
+    expect(await service().instance.sendIfPushMissed(input())).toBe('sent');
+  });
+
+  it('강제인데 목록이 비어 꺼진 환경이면 그 사유로 시작 경고를 남긴다', () => {
+    process.env.ALIMTALK_REQUIRE_ALLOWLIST = 'true';
+    service().instance.onModuleInit();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('ALIMTALK_RECIPIENT_ALLOWLIST'));
+  });
+
+  it('SOLAPI 설정이 빠진 경우의 시작 경고는 그대로다', () => {
+    delete process.env.SOLAPI_KAKAO_PF_ID;
+    service().instance.onModuleInit();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('SOLAPI_KAKAO_*'));
   });
 });

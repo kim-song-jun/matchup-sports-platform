@@ -64,6 +64,7 @@ describe('NotificationSettingsPageClient push toggle', () => {
           marketingEnabled: false,
         },
         marketingConsent: { marketingEnabled: false, consentedAt: null, source: null, nextReconfirmDueAt: null },
+        alimtalk: { available: false, maskedPhone: null, hasPushDevice: false },
       },
       isError: false,
       refetch: vi.fn(),

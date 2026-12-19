@@ -27,6 +27,8 @@ const fail = (Exception: new (body: object) => HttpException, code: string, mess
   throw new Exception({ code, message, ...(details ? { details } : {}) });
 };
 const timingFail = (error: TimingError): never => fail(error.code === 'CAMPAIGN_EXPIRED' ? ConflictException : BadRequestException, error.code, error.message, error.details);
+/** 승인을 거치는 긴급 공지(승인되면 야간에도 바로)는 요청·승인 감사 기록에 사유를 함께 남긴다. */
+const urgentAudit = (campaign: Pick<V1PushCampaign, 'urgentReason'>): Record<string, boolean> => (campaign.urgentReason ? { urgent: true } : {});
 
 /**
  * 어드민 발송 캠페인(Task 20261219 P2-2). 초안 → 승인 요청 → 다른 owner·ops 승인 → 예약·발송.
@@ -96,6 +98,8 @@ export class PushCampaignsService {
       this.requireAuthor(campaign, admin);
       this.requireVersion(campaign, dto.expectedVersion);
       if (campaign.status !== 'draft' && campaign.status !== 'rejected') fail(ConflictException, 'CAMPAIGN_NOT_SUBMITTABLE', '초안이나 반려된 발송만 요청할 수 있어요.');
+      // 승인 없이 나가는 긴급 발송(Q-urgent=a)은 사유 기록·사후 알림이 붙는 send-urgent 한 길로만 간다.
+      if (campaign.target === 'user' && campaign.urgentReason) fail(ConflictException, 'CAMPAIGN_URGENT_SEND_REQUIRED', '긴급 1명 발송은 긴급 발송으로 보내 주세요. 사유가 기록되고 다른 운영자에게 알려요.');
       await this.requireAdvertisingAllowed(tx, campaign, admin);
       const plan = planAtSubmit({ requestedSendAt: campaign.requestedSendAt, urgent: campaign.urgentReason !== null, advertisement: campaign.isAdvertisement }, now);
       if (plan.kind === 'error') return timingFail(plan.error);
@@ -111,7 +115,7 @@ export class PushCampaignsService {
         },
       });
       await enqueueCampaignExpiry(tx, pending, expiresAt);
-      await this.audit(tx, admin, pending, 'push_campaign.submit', campaign.status, 'pending_approval');
+      await this.audit(tx, admin, pending, 'push_campaign.submit', campaign.status, 'pending_approval', urgentAudit(campaign), campaign.urgentReason);
       return { id, replayed: false };
     });
     const detail = await this.reader.detail(result.id, admin);
@@ -187,7 +191,8 @@ export class PushCampaignsService {
       await enqueueCampaignDelivery(tx, approved, 0, plan.kind === 'schedule' ? plan.at : now);
       await this.audit(tx, approver, approved, 'push_campaign.approve', 'pending_approval', approved.status, {
         sendAt: (plan.kind === 'schedule' ? plan.at : now).toISOString(), nightDeferred: approved.nightDeferred, ...(late ? { lateSend: late.mode } : {}),
-      });
+        ...urgentAudit(campaign),
+      }, campaign.urgentReason);
       return 'approved' as const;
     });
     if (outcome === 'expired') fail(ConflictException, 'CAMPAIGN_EXPIRED', '승인 요청이 만료됐어요. 작성자가 다시 요청해야 해요.');

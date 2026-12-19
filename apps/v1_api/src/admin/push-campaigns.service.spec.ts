@@ -245,6 +245,46 @@ describe('PushCampaignsService', () => {
       expect(ctx.notifications.map((row) => row.recipientUserId).sort()).toEqual([ownerA.userId, ownerB.userId, opsB.userId].sort());
     });
 
+    it('긴급 1명 발송은 승인 요청 길로 못 보내고 send-urgent 로만 — 사유 기록과 다른 owner·ops 알림이 남는다', async () => {
+      const ctx = setup();
+      jest.setSystemTime(kst('2026-12-19T22:51:00'));
+      const row = await draft(ctx, notice({ target: 'user', targetUserId: RECIPIENT, urgentReason: '구장 침수' }), opsA);
+      expect(await code(ctx.service.submit(row.id, { expectedVersion: 1 }, opsA))).toBe('CAMPAIGN_URGENT_SEND_REQUIRED');
+      expect(row.status).toBe('draft');
+      expect(ctx.outbox.filter((event) => event.type === PUSH_CAMPAIGN_DELIVER_TYPE)).toHaveLength(0);
+
+      await ctx.service.sendUrgent(row.id, { expectedVersion: 1 }, opsA);
+      expect(row.status).toBe('sending');
+      expect(ctx.adminContext.logAdminAction).toHaveBeenCalledWith(opsA, expect.objectContaining({ action: 'push_campaign.urgent_send', reason: '구장 침수' }), expect.anything());
+      expect(ctx.notifications.map((n) => n.recipientUserId).sort()).toEqual([ownerA.userId, ownerB.userId, opsB.userId].sort());
+
+      // 긴급이 아닌 1명 발송은 그대로 승인 없이 요청되고, 밤이면 다음 9시로 미룬다.
+      const plain = await draft(ctx, notice({ target: 'user', targetUserId: OTHER_RECIPIENT }), opsA);
+      await ctx.service.submit(plain.id, { expectedVersion: 1 }, opsA);
+      expect(plain.status).toBe('scheduled');
+    });
+
+    it('승인을 거치는 긴급 공지는 밤에 승인되면 바로 나가고, 요청·승인 감사 기록에 사유가 남는다', async () => {
+      const ctx = setup();
+      jest.setSystemTime(kst('2026-12-19T22:51:00'));
+      const row = await draft(ctx, notice({ urgentReason: '내일 오전 경기 구장 침수로 취소' }), opsA);
+      await ctx.service.submit(row.id, { expectedVersion: 1 }, opsA);
+      await ctx.service.approve(row.id, { expectedVersion: row.version }, opsB);
+      expect(row.status).toBe('sending');
+      expect(ctx.adminContext.logAdminAction).toHaveBeenCalledWith(opsA, expect.objectContaining({
+        action: 'push_campaign.submit', reason: '내일 오전 경기 구장 침수로 취소', afterJson: expect.objectContaining({ urgent: true }),
+      }), expect.anything());
+      expect(ctx.adminContext.logAdminAction).toHaveBeenCalledWith(opsB, expect.objectContaining({
+        action: 'push_campaign.approve', reason: '내일 오전 경기 구장 침수로 취소', afterJson: expect.objectContaining({ urgent: true }),
+      }), expect.anything());
+
+      const plain = await draft(ctx, notice({ title: '주말 구장 점검 안내' }), opsA);
+      await ctx.service.submit(plain.id, { expectedVersion: 1 }, opsA);
+      await ctx.service.approve(plain.id, { expectedVersion: plain.version }, opsB);
+      expect(plain.status).toBe('scheduled');
+      expect(ctx.adminContext.logAdminAction).toHaveBeenCalledWith(opsB, expect.objectContaining({ action: 'push_campaign.approve', targetId: plain.id, reason: null }), expect.anything());
+    });
+
     it('사유가 없으면 긴급으로 보낼 수 없다', async () => {
       const ctx = setup();
       const row = await draft(ctx, notice(), opsA);

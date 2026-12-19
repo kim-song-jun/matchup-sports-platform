@@ -116,6 +116,7 @@ PROFILE_COMPLETION_REQUIRED`와 `details.missingFields`, `details.next.route = "
 
 - 조회 응답은 `account`, `profile`, `notifications`, `marketingConsent`를 반환한다.
   `marketingConsent`는 `{ marketingEnabled, consentedAt, source: 'signup'|'settings'|null, nextReconfirmDueAt }`다.
+  `notifications.marketingEnabled`와 `marketingConsent.marketingEnabled`는 같은 값이고, 동의 기록 없이 켜져만 있던 옛 행은 `false`다.
 - `UpdateSettingsDto.notifications`의 선택 boolean 필드: `activityEnabled`, `matchEnabled`, `teamEnabled`, `teamMatchEnabled`, `chatEnabled`, `noticeEnabled`.
   `marketingEnabled`는 받지 않는다(400) — 아래 `PUT /me/marketing-consent`로만 바꾼다.
 - 사용자 화면의 경기·대회 스위치는 `matchEnabled`, `teamMatchEnabled`, `activityEnabled`를 함께 갱신한다.
